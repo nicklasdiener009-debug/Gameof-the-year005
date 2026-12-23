@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 ff-base = { path = "../base" }
 ff-content = { path = "../content" }
+ff-economy = { path = "../economy" }
 ff-api = { path = "../api" }
 ff-factory = { path = "../factory" }
 ff-building = { path = "../building" }
@@ -21,4 +22,3 @@ ff-animals = { path = "../animals" }
 ff-terrain = { path = "../terrain" }
 ff-progress = { path = "../progress" }
 ff-trips = { path = "../trips" }
-ff-economy = { path = "../economy" }

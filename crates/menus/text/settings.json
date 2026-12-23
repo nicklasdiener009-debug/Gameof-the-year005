@@ -67,6 +67,9 @@
 	"settings.key.stage": "Stage and delivery",
 	"settings.key.health": "Health",
 	"settings.key.raid": "Raid hour",
+	"settings.key.contract": "Trade contract",
+	"settings.key.chat": "Team chat",
+	"settings.key.ping": "Point for the team",
 	"settings.key.help": "Notebook",
 	"settings.key.menu": "Close, or settings"
 }

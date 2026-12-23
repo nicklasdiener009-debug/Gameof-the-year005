@@ -32,16 +32,22 @@ mod view;
 mod walker;
 mod work;
 
+pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_combat::FINE;
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
-pub use ff_protocol::{BodyNews, Delivery, Doing, MarketGood, MarketNews, Moving, Offer, SwordDoing, TeamNews};
+pub use ff_protocol::{
+    BodyNews, Delivery, Doing, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing, TeamNews, TeamShare,
+    BUILT_SQUARE_M,
+};
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
-pub use view::{Cart, Happened, Me, Note, Other, Parcel, Party, RoundNews, State, Vehicle};
+pub use view::{
+    Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
+};
 
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
@@ -49,6 +55,7 @@ use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
 use ff_hands::Setting;
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
+use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
 use ff_terrain::Map;
 use offline::Offline;
@@ -369,6 +376,7 @@ impl Client {
     /// 0 to 999.
     pub fn update(&mut self, microseconds: u64) -> u32 {
         let before = self.view.notes.len();
+        self.view.talk.pass(microseconds);
         match &mut self.source {
             Source::Offline(s) => s.update(&mut self.view, microseconds),
             Source::Online(s) => s.update(&mut self.view, microseconds),
@@ -565,10 +573,55 @@ impl Client {
     }
 
     /// Coins, stage, deliveries and what the market offers.
+    /// The others of the own team, wherever they are, as of about a second ago.
+    pub fn mates(&self) -> &[Mate] {
+        &self.view.mates
+    }
+
+    /// Marks, found places and buildings of the own team.
+    pub fn team_map(&self) -> &TeamMap {
+        &self.view.team_map
+    }
+
+    /// Says a line to the own team. False without a server, or when it is empty or too long.
+    pub fn say(&mut self, text: &str) -> bool {
+        self.tell(&ClientMessage::Say { text: text.to_owned() })
+    }
+
+    /// Shows the own team where the player looks.
+    pub fn point(&mut self) -> bool {
+        let Some(pos) = self.pointed_at() else { return false };
+        self.tell(&ClientMessage::Point { pos })
+    }
+
+    fn tell(&mut self, message: &ClientMessage) -> bool {
+        let Source::Online(online) = &mut self.source else { return false };
+        let fits = message.encode().is_ok();
+        if fits {
+            online.put(message);
+        }
+        fits
+    }
+
+    /// The lines of chat of the own team, oldest first.
+    pub fn said(&self) -> &[Said] {
+        &self.view.talk.lines
+    }
+
+    /// The places the own team points at right now.
+    pub fn points(&self) -> &[Point] {
+        &self.view.talk.points
+    }
+
     /// The maker's mark on what a team makes, 1 to `ff_api::CRESTS`.
     pub fn crest(&self, team: ff_api::TeamId) -> u8 {
         let chosen = self.progress().crests.iter().find(|c| c.0 == team);
         ff_api::crest_of(chosen.map(|c| c.1), team)
+    }
+
+    /// The guild of the own player, and those of the others in the team.
+    pub fn guilds(&self) -> (Option<Guild>, Vec<Guild>) {
+        self.view.guilds()
     }
 
     pub fn progress(&self) -> &TeamNews {

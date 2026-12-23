@@ -689,7 +689,9 @@
      "iron_axle",
      "gear_shaft",
      "belt_roller",
-     "fodder"
+     "fodder",
+     "barley_bread",
+     "barley_pottage"
     ],
     "machines": [
      "water_wheel"
@@ -980,6 +982,8 @@
  "needs": {
   "recipes": [
    "arrow",
+   "barley_bread",
+   "barley_pottage",
    "belt_roller",
    "braced_frame",
    "brick",
@@ -1088,6 +1092,8 @@
   "items": [
    "arrow",
    "barley",
+   "barley_bread",
+   "barley_pottage",
    "belt_roller",
    "braced_frame",
    "brick",

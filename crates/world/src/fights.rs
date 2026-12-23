@@ -324,7 +324,14 @@ impl Fights {
     }
 
     /// Rest closes wounds, but only with the sword put away.
-    fn heal(&mut self, step: u64, after: u64, whole: u64, raiders: &BTreeSet<PlayerId>) {
+    fn heal(
+        &mut self,
+        step: u64,
+        after: u64,
+        whole: u64,
+        raiders: &BTreeSet<PlayerId>,
+        pcts: &BTreeMap<PlayerId, u32>,
+    ) {
         let life = self.rules.life * 1000;
         let part = |i: usize| self.rules.health[i] * 100;
         // once a second
@@ -340,8 +347,11 @@ impl Fights {
             if !rests || step < hurt.since + after * STEPS_PER_SECOND {
                 continue;
             }
-            hurt.life = (hurt.life + share(life)).min(life);
-            hurt.parts.iter_mut().enumerate().for_each(|(i, p)| *p = (*p + share(part(i))).min(part(i)));
+            let pct = i64::from(pcts.get(id).copied().unwrap_or(100));
+            hurt.life = (hurt.life + share(life) * pct / 100).min(life);
+            for (i, p) in hurt.parts.iter_mut().enumerate() {
+                *p = (*p + share(part(i)) * pct / 100).min(part(i));
+            }
             if let Some(f) = fighter {
                 f.life = hurt.life;
                 f.health.copy_from_slice(&hurt.parts);
@@ -643,7 +653,8 @@ impl World {
         if self.step.is_multiple_of(STEPS_PER_SECOND) {
             let (after, whole) = (self.number("fight_heal_after_s", 10), self.number("fight_heal_s", 60));
             let raiders: BTreeSet<PlayerId> = self.hours.raids.visitors().map(|(player, ..)| player).collect();
-            self.fights.heal(self.step, after, whole, &raiders);
+            let pcts = self.heal_pcts();
+            self.fights.heal(self.step, after, whole, &raiders, &pcts);
         }
     }
 
@@ -667,6 +678,10 @@ impl World {
             if let Some(body) = self.body_of(*id) {
                 g.field.follow(f, body.pos, body.turn);
             }
+        }
+        for (i, id) in g.who.iter().enumerate() {
+            let k = self.knack(*id);
+            g.fight.set_knack(i, i64::from(k.breath_pct) - 100, i64::from(k.knock_pct) - 100);
         }
         let wishes = &self.fights.wishes;
         let input: Vec<Input> = g
