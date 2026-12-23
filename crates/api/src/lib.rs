@@ -299,7 +299,7 @@ mod tests {
             (Event::GotUp { who }, &[54, 5]),
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 61)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -405,6 +405,9 @@ mod tests {
             (Event::PartLost { machine, item }, &[30, 5, 6]),
             (Event::AlarmRang { tool: structure, site: Some(SiteId(4)), raiders: Some(3) }, &[31, 5, 1, 4, 1, 3]),
             (Event::AlarmRang { tool: structure, site: None, raiders: None }, &[31, 5, 0, 0]),
+            (Event::ToolBeaten { tool: structure }, &[59, 5]),
+            (Event::WasFalse { machine }, &[60, 5]),
+            (Event::WasReal { machine }, &[61, 5]),
         ];
         for (event, bytes) in events {
             assert_eq!(event.to_bytes(), bytes, "{event:?}");

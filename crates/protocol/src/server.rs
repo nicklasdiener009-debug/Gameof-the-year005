@@ -18,7 +18,7 @@ const LONGEST_REASON: usize = 1000;
 /// Metres along a side of the squares in `TeamMap::built`.
 pub const BUILT_SQUARE_M: i32 = 8;
 pub const MOST_BUILT_SQUARES: usize = 8000;
-const MOST_MATES: usize = 8;
+const MOST_MATES: usize = 64;
 const MOST_FOUND: usize = 1024;
 /// Bytes.
 pub const LONGEST_WORLD_NAME: usize = 120;
@@ -94,8 +94,8 @@ messages! {
         /// hundredths of what is whole. `lies` is the step at which they get up again.
         31 Health { life: u8, parts: Vec<u8>, lies: Option<u64> } Reliable 32;
         /// Where the others of the own team are, wherever that is, once a second. Never
-        /// anybody of another team.
-        35 Mates { list: Vec<Mate> } Lossy LARGEST_LOSSY;
+        /// anybody of another team. Reliable, so that the last one is never lost.
+        35 Mates { list: Vec<Mate> } Reliable 8 * 1024;
         /// The own team's map, whenever something on it changes: the marks, the places that
         /// were found, and the squares of `BUILT_SQUARE_M` metres with something built in them.
         36 TeamMap { marks: Vec<MarkSeen>, found: Vec<(i32, i32)>, built: Vec<(i16, i16)> } Reliable LIST_BYTES;

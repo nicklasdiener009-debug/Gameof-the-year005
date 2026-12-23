@@ -136,7 +136,7 @@ if (Kind == 5)
             Two = round(Moves.Load(int3(Start + 2, Row, 0)) * 255.0);
             More = round(Moves.Load(int3(Start + 3, Row, 0)) * 255.0);
             ByOf[m] = float4(Two.x * 256.0 + Two.y, Two.z * 256.0 + Two.w, More.x * 256.0 + More.y, More.z * 256.0 + More.w);
-            AtOf[m] = (AtOf[m] - 32768.0) / 4096.0;
+            AtOf[m] = (AtOf[m] - 32768.0) / 1024.0;
             ByOf[m] = (ByOf[m] - 32768.0) / 32767.0;
         }
         // Where a table begins again, its part may be somewhere else, and must not fly there.

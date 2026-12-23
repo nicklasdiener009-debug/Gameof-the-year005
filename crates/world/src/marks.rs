@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// Who comes this close to a place has found it (starting value).
 const FOUND_MM: u64 = 80_000;
+/// A team remembers no more places, so that they always fit into one message.
+const MOST_FOUND: usize = 1024;
 /// Places that everybody knows of from the start, so there is nothing to find.
 const KNOWN: [&str; 3] = ["town", "visitor_gate", "raid_camp"];
 
@@ -68,7 +70,10 @@ impl World {
             for (_, p) in self.players.all().filter(|(_, p)| p.here && !p.put_away) {
                 let flat = Pos::new(place.x, p.pos.y, place.z);
                 if p.pos.within(flat, FOUND_MM) {
-                    self.marks.entry(p.team).or_default().found.insert(at);
+                    let found = &mut self.marks.entry(p.team).or_default().found;
+                    if found.len() < MOST_FOUND {
+                        found.insert(at);
+                    }
                 }
             }
         }
@@ -79,6 +84,7 @@ impl World {
         self.marks.iter().all(|(team, t)| {
             self.progress.team(*team).is_some()
                 && t.marks.len() <= MOST_MARKS
+                && t.found.len() <= MOST_FOUND
                 && t.marks.iter().all(|m| m.kind < MARK_KINDS && m.id.0 < self.next_entity && self.on_land(m.x, m.z))
         })
     }

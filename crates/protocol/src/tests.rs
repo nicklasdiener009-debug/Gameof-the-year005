@@ -259,7 +259,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         ),
         (
             Mates { list: vec![crate::Mate { player: PlayerId(1), name: "a".into(), x: 1, z: -1, turn: 2 }] },
-            Lossy,
+            Reliable,
             vec![35, 1, 1, 1, 97, 2, 1, 2],
         ),
         (
