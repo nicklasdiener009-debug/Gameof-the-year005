@@ -336,7 +336,10 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.raid = raid(client);
     game.deeds = deeds(client);
     game.machines = match question["ask"].as_str().unwrap_or_default() {
-        "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
+        "machine" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
+        "chest" => {
+            entity(question).and_then(|e| standing(client, e).or_else(|| carrier(client, e))).into_iter().collect()
+        }
         // All of the own machines that are in sight.
         "factory" => client.building().all().filter_map(|(e, _)| standing(client, e)).collect(),
         // Everything the team has stored within sight.
@@ -387,6 +390,32 @@ fn deeds(client: &Client) -> Deeds {
         }
     }
     deeds
+}
+
+/// What a horse or hand cart carries, shown like a chest. `None` when we may not open it.
+fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
+    let content = client.content();
+    let vehicle = client.vehicles().iter().find(|v| v.entity == entity)?;
+    let kind = content.transport(vehicle.kind)?;
+    let holds = vehicle
+        .luggage
+        .as_ref()?
+        .iter()
+        .filter_map(|s| Some(ff_screens::Stack { item: content.item(s.item)?.id.clone(), amount: s.amount }));
+    Some(Standing {
+        entity: u64::from(entity.0),
+        machine: kind.id.clone(),
+        work: String::new(),
+        setup: Setup::default(),
+        key_part_gone: false,
+        at: None,
+        richness_pct: 100.0,
+        on: true,
+        state: "working".to_owned(),
+        about: String::new(),
+        done_pct: 0.0,
+        holds: holds.collect(),
+    })
 }
 
 /// A machine or chest of the own team. `None` when it is gone, too far away or not ours.
@@ -645,7 +674,8 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let kind = content.find_transport(text("kind")).ok_or("invalid")?;
             PlayerCommand::AssignCart { route: route(wish)?, kind }
         }
-        // A round goes the way a building goes.
+        // A horse, a cart and a round go the way a building goes.
+        "give_back" => PlayerCommand::Remove { entity: entity()? },
         "end_round" => PlayerCommand::Remove { entity: route(wish)? },
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {
