@@ -23,10 +23,13 @@ const OURS: &[&str] = &[
     include_str!("../text/link.json"),
     include_str!("../text/machine.json"),
     include_str!("../text/map.json"),
+    include_str!("../text/news.json"),
     include_str!("../text/planner.json"),
     include_str!("../text/raid.json"),
+    include_str!("../text/rail.json"),
     include_str!("../text/settings.json"),
     include_str!("../text/stage.json"),
+    include_str!("../text/team.json"),
     include_str!("../text/start.json"),
 ];
 

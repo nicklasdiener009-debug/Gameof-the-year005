@@ -135,6 +135,7 @@ const KEYS: [(&str, &[&str]); 3] = [
             "contract",
             "stage",
             "health",
+            "team",
             "raid",
             "help",
             "menu",

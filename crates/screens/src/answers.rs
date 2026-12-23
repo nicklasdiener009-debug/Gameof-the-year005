@@ -46,7 +46,9 @@ impl Screens {
             "notebook" => Some(self.notebook()),
             "factory" => Some(self.factory()),
             "body" => Some(self.body()),
-            "gear" => Some(json!({"gear": self.game.gear, "armory": self.game.armory})),
+            "gear" => Some(json!({"gear": self.game.gear, "armory": self.game.armory, "numbers": self.all.fights})),
+            "team" => Some(json!({"members": self.members(), "mark": self.game.mark,
+                "marks_taken": self.game.marks_taken, "join_code": self.game.join_code})),
             "character" => Some(json!({"look": self.game.look})),
             "trades" => Some(self.trades()),
             "raid" => {
@@ -426,6 +428,17 @@ impl Screens {
     }
 
     /// The trades and what can be eaten and drunk, and what the player has of both.
+    /// Who of the team is here, with the names of their trades.
+    fn members(&self) -> Value {
+        let name = |id: &String| self.all.trades.get(id).map_or_else(|| id.clone(), |t| t.name.clone());
+        let one = |m: &crate::Mate| {
+            let mut out = json!(m);
+            out["trades"] = m.trades.iter().map(name).collect();
+            out
+        };
+        self.game.team.iter().map(one).collect()
+    }
+
     fn trades(&self) -> Value {
         let all = &self.all;
         let changes = |k: &Knack| k.changes().iter().map(|(of, n)| json!({"of": of, "n": n})).collect::<Vec<_>>();
