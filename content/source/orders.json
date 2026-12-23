@@ -1,0 +1,10 @@
+[
+  {"id": "order_cooldown_bells", "value": 2, "unit": "count", "min": 0, "max": 8, "note": "Hours before a filled order's good is ordered again."},
+  {"id": "order_max_rank", "value": 2, "unit": "count", "min": 0, "max": 4, "note": "How far orders grow."},
+  {"id": "order_wins_per_rank", "value": 3, "unit": "count", "min": 1, "max": 12, "note": "Filled orders for one rank more."},
+  {"id": "order_base_load_pct", "value": 50, "unit": "percent", "min": 12, "max": 200, "note": "An order, as a share of an hour's normal output."},
+  {"id": "order_load_step_pct", "value": 25, "unit": "percent", "min": 0, "max": 100, "note": "Added per rank."},
+  {"id": "order_bonus_pct", "value": 30, "unit": "percent", "min": 7, "max": 120, "note": "Paid above the price of the hour."},
+  {"id": "order_rank_bonus_pct", "value": 10, "unit": "percent", "min": 0, "max": 40, "note": "Paid above that per rank."},
+  {"id": "order_plans_every", "value": 3, "unit": "count", "min": 1, "max": 12, "note": "Every this many filled orders the reward is a drawing."}
+]

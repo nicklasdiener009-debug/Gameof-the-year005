@@ -45,6 +45,7 @@ fn prorate(hourly: i128, minutes: u32, bell: u64) -> i128 {
 }
 
 mod content;
+pub mod orders;
 mod save;
 use ff_api::TeamId;
 use ff_content::ItemId;
