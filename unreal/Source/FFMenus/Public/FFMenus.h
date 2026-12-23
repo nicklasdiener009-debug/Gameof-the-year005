@@ -44,6 +44,7 @@ struct FFFMenusSettings
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusOpen, bool);
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusSettings, const FFFMenusSettings&);
 DECLARE_MULTICAST_DELEGATE(FFFOnMenusLeave);
+DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusSound, const FString&);
 using FFFChangedKeys = TMap<FString, FKey>;
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnMenusKeys, const FFFChangedKeys&);
 DECLARE_MULTICAST_DELEGATE(FFFOnMenusUsualKeys);
@@ -84,6 +85,8 @@ public:
 	FFFOnMenusOpen OnOpen;
 	/// Something to build was chosen: its kind ("machine", "structure", "line", ...) and its id.
 	FFFOnMenusHold OnHold;
+	/// Something was pressed: the name of the sound to play.
+	FFFOnMenusSound OnSound;
 	/// The player changed something; this is all of it as it is now. Carry it out and keep it.
 	FFFOnMenusSettings OnSettings;
 	/// The player leaves the game.

@@ -1,7 +1,7 @@
-use crate::{DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, TeamId};
+use crate::{Arrival, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 wire_enum! {
     /// Everything that reaches the simulation from outside. All of it is logged.
@@ -141,6 +141,13 @@ wire_enum! {
         13 RaidCloses { raid: u64, called_off: bool },
         /// This hour has begun and no lobby finds opponents: the world matches its own teams.
         14 MatchHere { hour: u32 },
+        20 Depart { player: PlayerId, home: u64, host: u64 },
+        21 TripOpened { trip: TripId },
+        22 TripEnded { trip: TripId, goods: BTreeMap<ItemId,u64> },
+        23 OpenRound { size: Size },
+        24 Admit { group: Vec<Arrival> },
+        25 TurnAway { trip: TripId },
+        26 Settled { trip: TripId },
     }
 }
 

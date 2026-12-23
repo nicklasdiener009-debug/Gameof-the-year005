@@ -53,6 +53,7 @@ void AFFGameMode::StartPlay()
 	if (AFFSound* Sound = AFFSound::Of(GetWorld()); Sound && Menus)
 	{
 		Menus->OnOpen.AddWeakLambda(Sound, [Sound](bool bOpen) { Sound->Play(bOpen ? "menu_open" : "menu_close"); });
+		Menus->OnSound.AddWeakLambda(Sound, [Sound](const FString& Name) { Sound->Play(TCHAR_TO_ANSI(*Name)); });
 	}
 }
 

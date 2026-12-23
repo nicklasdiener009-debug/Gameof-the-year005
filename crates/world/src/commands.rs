@@ -53,10 +53,39 @@ impl World {
     }
 
     fn server(&mut self, command: &ServerCommand) -> Result<Option<PlayerId>, Refusal> {
+        use ServerCommand::*;
+        if self.expedition.is_some()
+            && !matches!(
+                command,
+                Started { .. } | Join { .. } | Leave { .. } | Admit { .. } | TurnAway { .. } | Settled { .. }
+            )
+        {
+            return Err(Refusal::NotPossibleHere {});
+        }
         match command {
+            OpenRound { size } => self.open_round(*size).map(|()| None),
+            Admit { group } => self.admit(group).map(|()| None),
+            TurnAway { trip } => {
+                self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?.round.turn_away(*trip).map(|()| None)
+            }
+            Settled { trip } => {
+                self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?.settled(*trip);
+                Ok(None)
+            }
+            ServerCommand::Depart { player, home, host } => self.depart(*player, *home, *host).map(|()| None),
+            ServerCommand::TripOpened { trip } => {
+                if let Some(t) = &mut self.travel {
+                    t.trips.opened(*trip);
+                }
+                Ok(None)
+            }
+            ServerCommand::TripEnded { trip, goods } => self.trip_ended(*trip, goods).map(|()| None),
             ServerCommand::Started { epoch } => {
                 if *epoch <= self.epoch {
                     return Err(Refusal::Invalid {});
+                }
+                if let Some(travel) = &mut self.travel {
+                    travel.trips.start(*epoch);
                 }
                 self.epoch = *epoch;
                 let here: Vec<PlayerId> = self.players.all().filter(|(_, p)| p.here).map(|(id, _)| id).collect();
@@ -77,6 +106,12 @@ impl World {
 
     /// A known name comes back as the same player, in the team it has always been in.
     fn join(&mut self, name: &str, team: TeamId) -> Result<PlayerId, Refusal> {
+        if self.players.all().any(|(id, p)| p.name == name && self.trips().is_some_and(|t| t.away(id).is_some())) {
+            return Err(Refusal::Busy {});
+        }
+        if self.players.all().any(|(id, p)| p.name == name && self.round().is_some_and(|r| r.finished(id))) {
+            return Err(Refusal::Busy {});
+        }
         let team = self.players.all().find(|(_, p)| p.name == name).map_or(team, |(_, p)| p.team);
         let new_team = match self.progress.team(team) {
             Some(_) => None,
@@ -88,6 +123,9 @@ impl World {
         };
         let first = !self.is_online(team);
         let player = self.players.join(name, team, self.map.start(team), self.most_players())?;
+        if let Some(e) = &mut self.expedition {
+            e.round.connected(player);
+        }
         self.left.remove(&player);
         self.raider_is_back(player);
         self.stand_free(player);
@@ -138,8 +176,12 @@ impl World {
         }
     }
 
-    fn leave(&mut self, player: PlayerId) -> Result<(), Refusal> {
+    pub(crate) fn leave(&mut self, player: PlayerId) -> Result<(), Refusal> {
         self.players.leave(player)?;
+        let now = self.tick();
+        if let Some(e) = &mut self.expedition {
+            e.round.disconnected(now, player);
+        }
         if let Some(team) = self.players.get(player).map(|p| p.team).filter(|t| !self.is_online(*t)) {
             self.tell_sites(team, false);
         }
@@ -154,6 +196,19 @@ impl World {
         let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let who = Who { id, team: player.team, pos: player.pos };
         use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, Sheathe, SignUp, StopCrafting};
+        if let Some(r) = self.round() {
+            if r.pocket(id).is_none() {
+                return Err(Refusal::NotInGame {});
+            }
+            match command {
+                Move { .. } | Fight { .. } | Draw {} | Sheathe {} => {}
+                PlayerCommand::Exit {} => return self.exit(id, who.pos),
+                PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
+                    return self.take_chest(id, who.pos, *entity, Stack { item: *item, amount: *amount })
+                }
+                _ => return Err(Refusal::NotPossibleHere {}),
+            }
+        }
         let needs_hands = match command {
             Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => false,
             Draw {} | Sheathe {} => self.fights.has_fallen(id),

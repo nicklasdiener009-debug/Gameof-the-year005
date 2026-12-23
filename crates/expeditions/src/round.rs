@@ -5,13 +5,7 @@ use ff_base::Pos;
 use ff_content::{Content, ItemId};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Somebody who wants to come in, with what the ledger lists for their trip.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Arrival {
-    pub trip: TripId,
-    pub player: PlayerId,
-    pub goods: Goods,
-}
+pub use ff_api::Arrival;
 
 /// The players' bags in this world. The pocket is not in them.
 pub trait Bags {
