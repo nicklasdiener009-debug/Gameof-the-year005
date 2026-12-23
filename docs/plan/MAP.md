@@ -16,6 +16,7 @@ commands (`crates/api`), in fixed steps.
 | Commands and what they do | `crates/api/src/command.rs`, `crates/world/src/commands.rs` |
 | Home trips | `crates/world/src/travel.rs`, `crates/trips` |
 | Expedition rounds | `crates/world/src/round.rs`, `crates/expeditions` |
+| What stands at the places of the big map, and their chests | `world/places_blocks.py`, `crates/world/src/caches.rs`, `content/source/caches.json` |
 | Abbey chests and guards | `world/build_abbey.py`, `crates/world/src/abbey.rs`, `crates/content/src/loot.rs` |
 | Two-player ledger crossing | `crates/crossing-tests/tests/crossing.rs` (set `FF_ABBEY` to the generated pack) |
 | Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |

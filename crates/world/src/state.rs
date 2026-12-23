@@ -33,11 +33,13 @@ const FIGHTS: u32 = 10;
 const PARCELS: u32 = 11;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
+/// Chests at places that were taken from. Only there when there are some.
+const CACHES: u32 = 27;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 13] = [
+const LAYOUTS: [(u32, u16); 14] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -51,8 +53,9 @@ const LAYOUTS: [(u32, u16); 13] = [
     (PARCELS, 1),
     (TRIPS, 1),
     (ROUND, 1),
+    (CACHES, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 4;
+const SITES_FROM: usize = LAYOUTS.len() - 5;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -99,6 +102,7 @@ impl World {
             + usize::from(!self.parcels.is_empty())
             + usize::from(self.travel.is_some())
             + usize::from(self.expedition.is_some())
+            + usize::from(!self.emptied.is_empty())
     }
 
     /// The place behind the sites.
@@ -112,6 +116,8 @@ impl World {
         let out = &mut bytes;
         let (entry, site) = if place < self.parcels_at() {
             (place.min(SITES_FROM), place.saturating_sub(SITES_FROM) as u16)
+        } else if place + 1 == self.section_count() && !self.emptied.is_empty() {
+            (SITES_FROM + 4, 0)
         } else if place == self.parcels_at() && !self.parcels.is_empty() {
             (SITES_FROM + 1, 0)
         } else {
@@ -136,6 +142,7 @@ impl World {
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
+            CACHES => self.emptied.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -158,6 +165,7 @@ impl World {
         let round = parts.remove(&(ROUND, 0));
         let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
+        let emptied = parts.remove(&(CACHES, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -199,6 +207,9 @@ impl World {
         }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
+        }
+        if let Some(bytes) = emptied {
+            world.emptied = read("caches", bytes, None, Wire::get)?;
         }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;

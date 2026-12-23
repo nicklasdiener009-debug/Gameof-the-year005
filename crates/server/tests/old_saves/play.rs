@@ -570,6 +570,9 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.server(ServerCommand::Started { epoch: 1 });
     let cleo = s.join("Cleo", 0);
     s.run(30);
+    // She finds the chest between the sites.
+    s.visit(cleo, &|x, z| (x * M / 10, z * M / 10), 0, -1000);
+    s.run(60);
     s.server(ServerCommand::Leave { player: cleo });
     let player = s.join("traveller", 0);
     s.server(ServerCommand::Depart { player, home: 1, host: 2 });

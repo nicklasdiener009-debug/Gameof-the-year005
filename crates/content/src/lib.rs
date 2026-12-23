@@ -5,6 +5,7 @@
 //! follow the alphabet, so they depend only on which ids exist. They are never written
 //! to a save without the list of names beside them.
 
+mod caches;
 mod load;
 mod loot;
 mod types;
