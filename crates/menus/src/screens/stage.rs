@@ -47,6 +47,7 @@ impl Stage {
         let mut left = cut_left(&mut room, 356.0);
         let head = cut_top(&mut left, 30.0);
         inside(ui, head, "delivery head", |ui| kit.heading(ui, &kit.say("stage.delivery")));
+        self.invite(ui, kit, &mut left);
         scrolled(ui, left, "delivery", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for d in list(&self.about["delivery"]) {
@@ -67,6 +68,23 @@ impl Stage {
             }
         }
         next
+    }
+
+    /// The letters that let others into the team, in two halves, as they are read out.
+    fn invite(&self, ui: &mut Ui, kit: &Kit, left: &mut Rect) {
+        let code = text_of(&self.about["join_code"]);
+        if code.is_empty() {
+            return;
+        }
+        let half = code.char_indices().nth(code.chars().count() / 2).map_or(0, |(at, _)| at);
+        let foot = cut_bottom(left, 52.0);
+        let foot = Rect::from_min_max(foot.min + vec2(0.0, 6.0), foot.max - vec2(19.0, 0.0));
+        let p = ui.painter();
+        kit.look.plate(p, "sunk", foot);
+        let (from, to) = (foot.left_center() + vec2(14.0, 0.0), foot.right_center() - vec2(14.0, 0.0));
+        let words = format!("{} {}", &code[..half], &code[half..]);
+        kit.write(p, to, Align2::RIGHT_CENTER, &words, BIG, HEAD, Weight::Bold);
+        kit.write(p, from, Align2::LEFT_CENTER, &kit.say("stage.invite"), BODY, TEXT, Weight::Regular);
     }
 
     fn stages(&self, p: &Painter, kit: &Kit, on: Rect) {

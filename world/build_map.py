@@ -24,7 +24,8 @@ from scipy.spatial import cKDTree
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "world"))
-import pack  # noqa: E402
+import pack
+import yard_blocks  # noqa: E402
 
 SIZE, CELL, COARSE = 8192, 2, 16
 N = SIZE // CELL
@@ -41,6 +42,8 @@ LOOK = {
     None: {"trees": .24, "pine": .6, "ground": "heath", "patch": "grass", "patches": .12},
 }
 ROAD_HALF, ROAD_SHOULDER = 2.6, 11.0
+# The causeway to the island town: from how far out to how far in it runs, and how high above the lake.
+CAUSEWAY_FROM, CAUSEWAY_TO, CAUSEWAY_UP = 860, 200, 1.5
 RIVER_HALF = 14.0
 FORD_DEPTH = .35
 FAR = 1e6
@@ -178,6 +181,15 @@ def between(a, step):
     v, u, r, c = t[:, None], t[None, :], whole[:, None], whole[None, :]
     low, high = a[r, c], a[r + 1, c + 1]
     return np.where(u >= v, low + (a[r, c + 1] - low) * u + (high - a[r, c + 1]) * v, low + (a[r + 1, c] - low) * v + (high - a[r + 1, c]) * u)
+
+
+def heights_at(h, x, z):
+    """The ground at a place in metres: two flat triangles a square, as the simulation reads it."""
+    c, r = (x + SIZE / 2) / CELL, (z + SIZE / 2) / CELL
+    i, j = int(r), int(c)
+    v, u = r - i, c - j
+    low, high = h[i, j], h[i + 1, j + 1]
+    return low + (h[i, j + 1] - low) * u + (high - h[i, j + 1]) * v if u >= v else low + (h[i + 1, j] - low) * v + (high - h[i + 1, j]) * u
 
 
 def level_places(h, places, water, flat=9, end=26, most=0):
@@ -390,6 +402,21 @@ def shape_yard(h, shaped, x, z, noise):
     return h * (1 - w) + (yard["height"] + swell) * w
 
 
+def tread(h, shaped, brook_d, veins, noise):
+    """Hollows and humps of a hand's height where the yard is level, none near water or ore, or nothing built there stands."""
+    yard = shaped["yard"]
+    x = z = np.arange(N, dtype=np.float32) * CELL - SIZE / 2
+    x, z = x[None, :], z[:, None]
+    w = 1 - smooth(2, 12, outside(yard["level"], *in_yard(shaped, x, z)))
+    w = w * smooth(6, 10, brook_d)
+    iron = yard["iron_ground"]
+    e, s = in_yard(shaped, x, z)
+    w *= smooth(iron[2], iron[2] + 5, np.hypot(e - iron[0], s - iron[1]))
+    for a, b in veins:
+        w *= smooth(14, 22, np.hypot(x - a, z - b))
+    return h + w * (.11 * noise(11) + .06 * noise(5))
+
+
 def build(plan_dir):
     shaped = json.load(open(ROOT / "world/shaped.json"))
     plan = json.load(open(plan_dir / "map.json"))
@@ -466,6 +493,14 @@ def build(plan_dir):
             rr, cc = index(line)
             lines.append(line)
             heights.append(gaussian_filter1d(gaussian_filter(h[rr, cc], 1), 12, mode="nearest"))
+    # The town lies on an island: a causeway leads there from the shore on the side of the first start.
+    home_x, home_z = plan["sites"][0]["x"] - plan["town"]["x"], plan["sites"][0]["z"] - plan["town"]["z"]
+    out = np.array([home_x, home_z]) / math.hypot(home_x, home_z)
+    town = np.array([plan["town"]["x"], plan["town"]["z"]])
+    line = resampled_line([town + out * CAUSEWAY_FROM, town + out * CAUSEWAY_TO], 2, 0)
+    rr, cc = index(line)
+    lines.append(line)
+    heights.append(np.maximum(gaussian_filter1d(gaussian_filter(h[rr, cc], 1), 12, mode="nearest"), LAKE + CAUSEWAY_UP))
     road_d, road_h = nearest(np.concatenate(lines), np.concatenate(heights), 40)
     w = np.where(road_d < 40, 1 - smooth(ROAD_HALF + 1, ROAD_SHOULDER, road_d), 0)
     w = np.where((river_d < 30) | (brook_d < 9), 0, w)
@@ -475,11 +510,12 @@ def build(plan_dir):
     h = np.where(ford, np.maximum(h, river_level - FORD_DEPTH), h)
     h = np.where((road_d < 7) & (brook_d < 5), np.maximum(h, brook_level - FORD_DEPTH), h)
 
-    # On foot everything can be reached, but for the town on its island.
+    # On foot everything can be reached.
     h = gentle_beds(h, water)
     start = plan["sites"][0]["x"], plan["sites"][0]["z"]
     goals = plan["places"] + plan["raid_camps"] + plan["lands"]["visitor_gates"] + plan["sites"] + plan["veins"]
     h, cut = ways_out(h, [(p["x"], p["z"]) for p in goals], water, start)
+    h = tread(h, shaped, brook_d, [(v["x"], v["z"]) for v in plan["veins"]], Noise(plan["seed"] + 5100))
 
     # Water levels, one every 8 m, a bit wider than the water so the shore is where they cross.
     sea = discs_grow((h < 0) & (r > 3000), 24)
@@ -600,6 +636,12 @@ def build(plan_dir):
             for i, (a, b) in enumerate(yard["oaks"])]
     props = np.concatenate([props, np.array(oaks, np.int64)])
 
+    standing = yard_blocks.build(yard, lambda a, b: float(heights_at(h, a, b)))
+    # No tree or rock grows into what stands about the yard.
+    at = np.array([b for _, b in standing]) / 1000
+    mid = (at[:, [0, 2]] + at[:, [3, 5]]) / 2
+    near = cKDTree(mid).query(props[:, 1:3] / 100 - SIZE / 2)[0] < 2.2
+    props = props[~near]
     props = props[~closes_the_way(h, water, props, start)]
 
     site_no = {s["id"]: i for i, s in enumerate(plan["sites"])}
@@ -623,7 +665,7 @@ def build(plan_dir):
     }
     cm = np.round(h * 100).astype(np.int32)
     water = np.where(np.isfinite(level[::4, ::4]), np.round(np.nan_to_num(level[::4, ::4]) * 100), pack.DRY).astype(np.int32)
-    return head, cm, ground, up[::8, ::8], water, props
+    return head, cm, ground, up[::8, ::8], water, props, standing
 
 
 def discs_grow(mask, metres):
@@ -642,8 +684,11 @@ def main():
             subprocess.run([sys.executable, tools / "mapgen.py", tools / "map_config_walls_and_wild.json",
                             ROOT / "content/data", plan], check=True)
         parts = build(plan)
-    data = pack.write(*parts)
+    *parts, standing = parts
+    boxes = yard_blocks.encode(standing)
+    data = pack.write(*parts) + boxes
     args.out.write_bytes(data)
+    args.out.with_suffix(".ffblocks").write_bytes(boxes)
     props = parts[5]
     print(json.dumps({"bytes": len(data), "sha256": pack.sha256(data), "lowest_cm": int(parts[1].min()), "highest_cm": int(parts[1].max()),
                       "props": {name: int((props[:, 0] == i).sum()) for i, (name, _, _) in enumerate(pack.PROPS)}}))

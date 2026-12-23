@@ -7,8 +7,9 @@ use ff_animals::{Animals, Outcome, Rules};
 use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, Refusal, SiteChange, SiteId, Stack, TeamId};
 use ff_base::STEPS_PER_TICK;
 use ff_building::Shape;
-use ff_content::{Content, Form, TransportKind};
+use ff_content::{Content, Form, MachineId, TransportId, TransportKind};
 use ff_factory::Factory;
+use ff_protocol::{BodyNews, Doing, ONE_ACT_TICKS};
 use std::collections::VecDeque;
 
 /// A bag that never gets empty: this much of everything solid.
@@ -23,6 +24,8 @@ pub struct Offline {
     next_number: u32,
     waiting: VecDeque<(u32, PlayerCommand)>,
     part: f32,
+    /// The tick from which the last act no longer shows.
+    act_ends: u64,
 }
 
 fn plenty(content: &Content) -> Vec<Option<Stack>> {
@@ -39,6 +42,7 @@ impl Offline {
     pub fn new(view: &mut View) -> Self {
         view.state = State::Playing;
         view.player = Some(PlayerId(1));
+        view.does.player = PlayerId(1);
         view.walker = Walker::at(view.land.start(TeamId(0)));
         view.slots = plenty(&view.content);
         view.unlocks = None;
@@ -51,7 +55,16 @@ impl Offline {
             let _ = factory.change(&view.content, site, &online);
         }
         let animals = Rules::new(&view.content).ok().map(Animals::new);
-        Self { factory, animals, step: 0, next_entity: 1, next_number: 1, waiting: VecDeque::new(), part: 0.0 }
+        Self {
+            factory,
+            animals,
+            step: 0,
+            next_entity: 1,
+            next_number: 1,
+            waiting: VecDeque::new(),
+            part: 0.0,
+            act_ends: 0,
+        }
     }
 
     pub fn send(&mut self, command: PlayerCommand) -> u32 {
@@ -78,7 +91,11 @@ impl Offline {
     pub fn update(&mut self, view: &mut View, microseconds: u64) {
         for _ in 0..view.walker.steps(microseconds) {
             while let Some((number, command)) = self.waiting.pop_front() {
+                let act = Doing::of(&command);
                 let done = self.run(view, command);
+                if let (Ok(()), Some((doing, at))) = (&done, act) {
+                    self.show_act(view, doing, at);
+                }
                 view.notes.push(done.map_or_else(|why| Note::Refused { number, why }, |()| Note::Done { number }));
             }
             self.ride(view);
@@ -90,8 +107,21 @@ impl Offline {
             }
         }
         self.show_vehicles(view);
+        let tick = self.step / STEPS_PER_TICK;
+        if view.does.doing != (Doing::Idle {}) && tick >= self.act_ends {
+            view.does = BodyNews { since: tick, ..BodyNews::nothing(view.does.player) };
+        }
         let steps = (self.step % STEPS_PER_TICK) as f32 + view.walker.part() as f32 / 1000.0;
         self.part = steps / STEPS_PER_TICK as f32;
+    }
+
+    /// Here everything is a single act, also gathering and crafting, which give nothing.
+    fn show_act(&mut self, view: &mut View, doing: Doing, at: Option<EntityId>) {
+        let tick = self.step / STEPS_PER_TICK;
+        let newest = (doing == Doing::Building {}).then(|| EntityId(self.next_entity - 1));
+        let since = if view.does.doing == doing && tick < self.act_ends { view.does.since } else { tick };
+        view.does = BodyNews { doing, since, at: at.or(newest), ..view.does };
+        self.act_ends = tick + ONE_ACT_TICKS;
     }
 
     fn run(&mut self, view: &mut View, command: PlayerCommand) -> Result<(), Refusal> {
@@ -103,6 +133,15 @@ impl Offline {
         let (site, change) = match command {
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => return self.build(view, &command),
             PlayerCommand::Remove { entity } => return self.remove(view, entity),
+            PlayerCommand::Replace { entity, kind } => return self.relay(view, entity, kind),
+            PlayerCommand::Refit { entity, kind } => return self.refit(view, entity, kind),
+            PlayerCommand::RemoveMany { entities } => {
+                // All have been looked at above. A line may have gone already with its machine.
+                for entity in entities.iter() {
+                    let _ = self.run(view, PlayerCommand::Remove { entity });
+                }
+                return Ok(());
+            }
             PlayerCommand::SetRecipe { entity, recipe } => {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetRecipe { entity, recipe })
@@ -133,6 +172,10 @@ impl Offline {
                     return Err(Refusal::NotPossibleHere {});
                 }
                 (site, SiteChange::KeyPart { entity, inside: true })
+            }
+            PlayerCommand::SetPart { machine, slot, item } => {
+                let (site, entity) = one(view, machine)?;
+                (site, SiteChange::SetPart { entity, slot, item })
             }
             PlayerCommand::SetDoor { entity, shut } => {
                 view.set_door(entity, shut);
@@ -298,6 +341,53 @@ impl Offline {
         }
         self.next_entity += 1;
         view.show(entity, plan.built);
+        Ok(())
+    }
+
+    fn relay(&mut self, view: &mut View, entity: EntityId, kind: TransportId) -> Result<(), Refusal> {
+        let plan = view.building.plan_relay(&view.content, entity, kind)?;
+        let gap = view.content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks.max(1);
+        let new = EntityId(self.next_entity);
+        let change = SiteChange::Relay { entity, new, kind, travel: travel(plan.length_mm, gap), gap };
+        self.factory.change(&view.content, plan.built.site, &change)?;
+        self.next_entity += 1;
+        view.hide(entity);
+        view.show(new, plan.built);
+        Ok(())
+    }
+
+    fn refit(&mut self, view: &mut View, entity: EntityId, kind: MachineId) -> Result<(), Refusal> {
+        let site = view.site_of(entity).ok_or(Refusal::NoSuchThing {})?;
+        let change = SiteChange::Refit { entity, kind };
+        self.factory.check(&view.content, site, &change)?;
+        let (content, land, bodies) = (view.content.clone(), view.land.clone(), view.bodies());
+        let (block, lines) = view.building.plan_refit(&content, &*land, &bodies, entity, kind)?;
+        let mut relays = vec![];
+        for (old, plan) in lines {
+            if view.building.get(old).is_some_and(|b| b.shape == plan.built.shape) {
+                continue;
+            }
+            let Shape::Line { kind, .. } = plan.built.shape else { return Err(Refusal::Invalid {}) };
+            let transport = content.transport(kind).ok_or(Refusal::NoSuchThing {})?;
+            let belt = matches!(transport.kind, TransportKind::Belt | TransportKind::Lift);
+            let gap = transport.gap_ticks.max(1);
+            let new = if belt { EntityId(self.next_entity + relays.len() as u32) } else { old };
+            let relay = SiteChange::Relay { entity: old, new, kind, travel: travel(plan.length_mm, gap), gap };
+            if belt {
+                self.factory.check(&content, site, &relay)?;
+            }
+            relays.push((old, new, plan, belt.then_some(relay)));
+        }
+        self.factory.change(&content, site, &change)?;
+        view.show(entity, block.built);
+        for (old, new, plan, relay) in relays {
+            if let Some(relay) = relay {
+                self.factory.change(&content, site, &relay)?;
+                self.next_entity = self.next_entity.max(new.0 + 1);
+                view.hide(old);
+            }
+            view.show(new, plan.built);
+        }
         Ok(())
     }
 

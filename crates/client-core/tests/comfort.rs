@@ -1,6 +1,6 @@
 //! Copying, pasting, areas and steps back, with the keys and without a server.
 
-use ff_api::{BuildKind, EntityId, PlayerCommand, QuarterTurn};
+use ff_api::{BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
 use ff_base::Pos;
 use ff_client_core::*;
 use ff_content::StructureId;
@@ -117,6 +117,53 @@ impl Hands {
         self.c.hold(None);
         assert_eq!(self.c.building().removal(b).len(), 2, "a belt: {:?}", self.c.notes());
     }
+}
+
+#[test]
+fn the_use_key_gets_on_a_horse_and_off_again() {
+    let mut me = Hands::new();
+    let feet = me.c.me().pos;
+    let id = me.c.content().find_transport("riding_horse").unwrap();
+    let (x, z) = (feet.x, feet.z + 1800);
+    let y = [-700, 0, 700].map(|a| [-700, 0, 700].map(|b| me.c.land().height(x + a, z + b)));
+    let pos = Pos::new(x, y.into_iter().flatten().max().unwrap(), z);
+    me.act(PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, turn: QuarterTurn::default() });
+    let horse = me.c.vehicles()[0].entity;
+    // From the player's own eyes, looking ahead and down at it; the second time anywhere.
+    // What a hint on screen would offer, before the key is pressed.
+    let would = |me: &mut Hands, way: [f64; 3]| {
+        let at = me.c.me().feet;
+        me.c.handle([at[0], at[1] + 1700.0, at[2]], way, Some(Fingers::default()), 0.0).0.use_would
+    };
+    assert_eq!(would(&mut me, [0.0, -600.0, 1800.0]), Use::GetOn);
+    let press = |me: &mut Hands, way: [f64; 3]| {
+        for pressed in [key::USE, 0] {
+            let at = me.c.me().feet;
+            me.c.handle([at[0], at[1] + 1700.0, at[2]], way, Some(Fingers { held: pressed, pressed, raise: 0 }), 0.0);
+            me.c.update(FRAME);
+        }
+    };
+    press(&mut me, [0.0, -600.0, 1800.0]);
+    assert_eq!(me.c.me().riding, Some(horse), "{:?}", me.c.notes());
+    me.rest(2);
+    assert_eq!(would(&mut me, [1.0, -1.0, 0.0]), Use::GetOff);
+    press(&mut me, [1.0, -1.0, 0.0]);
+    assert_eq!(me.c.me().riding, None, "{:?}", me.c.notes());
+}
+
+#[test]
+/// The ore looked at is out of reach here, and the answer shows that the wish went out.
+fn the_use_key_at_ore_asks_to_gather_it() {
+    let mut me = Hands::new();
+    let ore = me.c.land().deposits().next().expect("ore on the made-up land").1.pos;
+    me.at = [f64::from(ore.x), f64::from(ore.z)];
+    me.frame(0);
+    me.c.notes();
+    let seen = me.frame(key::USE);
+    assert!(seen.ore.is_some() && seen.use_would == Use::Nothing, "too far for a hint");
+    me.c.update(FRAME);
+    let notes = me.c.notes();
+    assert!(notes.iter().any(|n| matches!(n, Note::Refused { why: ff_api::Refusal::TooFar {}, .. })), "{notes:?}");
 }
 
 #[test]
@@ -511,4 +558,60 @@ fn a_blueprint_is_kept_as_text() {
         }
         me.frame(0);
     }
+}
+
+#[test]
+fn a_faster_belt_in_hand_takes_the_place_of_a_slower_one() {
+    let mut h = Hands::new();
+    let [slow, fast] = ["belt_1", "belt_2"].map(|id| h.c.content().find_transport(id).unwrap());
+    let chest = Choice::Block(BuildKind::Machine { id: h.c.content().find_machine("chest").unwrap() });
+    let [east, north] = h.at;
+    for at in [north, north + 5000.0] {
+        h.at = [east, at];
+        assert!(h.c.hold(Some(chest.clone())));
+        h.frame(0);
+        h.press(key::PLACE);
+        h.rest(1);
+    }
+    assert!(h.c.hold(Some(h.c.choice_of(slow))));
+    for at in [north, north + 5000.0] {
+        h.at = [east, at];
+        h.press(key::PLACE);
+        h.rest(1);
+    }
+    let line = |h: &Hands| {
+        let lines = h.all().into_iter().filter_map(|(e, s)| match s {
+            Shape::Line { kind, .. } => Some((e, kind)),
+            _ => None,
+        });
+        lines.collect::<Vec<_>>()
+    };
+    let [(first, was)] = line(&h)[..] else { panic!("{:?}", h.all()) };
+    assert_eq!(was, slow);
+
+    // On the long way back past the chests. The same kind in hand does nothing to it.
+    h.at = [east - 2000.0, north + 2500.0];
+    assert!(!h.frame(0).ghost.is_some_and(|g| g.ready));
+
+    assert!(h.c.hold(Some(h.c.choice_of(fast))));
+    let ghost = h.frame(0).ghost.unwrap();
+    assert!(matches!(&ghost.ghost, Ghost::Line { kind, .. } if *kind == fast));
+    assert_eq!((ghost.ready, &ghost.allowed), (true, &Ok(())));
+    assert!(!ghost.cost.is_empty());
+    h.press(key::PLACE);
+    h.rest(1);
+    let [(new, now)] = line(&h)[..] else { panic!("{:?}", h.all()) };
+    assert!(new != first && now == fast);
+
+    // A step back lays the old kind, a step on the new one, and after that the belt and the
+    // chests can still be taken back, whatever the belt is now called.
+    for (key, want) in [(key::UNDO, slow), (key::REDO, fast), (key::UNDO, slow)] {
+        h.press(key);
+        h.rest(1);
+        assert!(matches!(line(&h)[..], [(_, kind)] if kind == want), "{:?}", h.all());
+    }
+    h.press(key::UNDO);
+    h.rest(1);
+    assert!(line(&h).is_empty(), "{:?}", h.all());
+    assert_eq!(h.all().len(), 2);
 }

@@ -1,6 +1,8 @@
 //! Between JSON with the names of the content and the game's own types.
 
-use ff_api::{BuildKind, DepositId, EntityId, Event, Filter, Ground, PlayerCommand, PortRef, QuarterTurn, Stack};
+use ff_api::{
+    BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Stack,
+};
 use ff_base::Pos;
 use ff_client_core::{Client, MachineView, Note, Shape, State};
 use ff_content::Content;
@@ -54,6 +56,13 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
             via: from["via"].as_array().into_iter().flatten().map(pos).collect::<Read<_>>()?,
         },
         "Remove" => PlayerCommand::Remove { entity: entity()? },
+        "RemoveMany" => {
+            let one = |e: &Value| e.as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId);
+            let all = from["entities"].as_array().ok_or("entities is missing")?.iter().map(one);
+            let all: Vec<EntityId> = all.collect::<Option<_>>().ok_or("an entity is a number")?;
+            let entities = Marked::new(&all).ok_or("entities are 1 to 50, and none twice")?;
+            PlayerCommand::RemoveMany { entities }
+        }
         "SetRecipe" => {
             let recipe = if from["recipe"].is_null() { None } else { Some(id!(find_recipe "recipe")) };
             PlayerCommand::SetRecipe { entity: entity()?, recipe }
@@ -76,6 +85,7 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
             PlayerCommand::SetFilter { entity: entity()?, port: number(from, "port")?, filter }
         }
         "Upgrade" => PlayerCommand::Upgrade { entity: entity()? },
+        "Replace" => PlayerCommand::Replace { entity: entity()?, kind: id!(find_transport "transport") },
         "PlacePart" => PlayerCommand::PlacePart { machine: entity()?, item: id!(find_item "item") },
         "ResetPin" => PlayerCommand::ResetPin { entity: entity()? },
         "Take" => PlayerCommand::Take { entity: entity()?, item: id!(find_item "item"), amount: amount()? },
@@ -85,6 +95,10 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
             PlayerCommand::CraftByHand { recipe: id!(find_recipe "recipe"), times: number(from, "times")? }
         }
         "StopCrafting" => PlayerCommand::StopCrafting {},
+        "SignUp" => PlayerCommand::SignUp { hour: number(from, "hour")? },
+        "Damage" => PlayerCommand::Damage { structure: entity()? },
+        "Draw" => PlayerCommand::Draw {},
+        "Sheathe" => PlayerCommand::Sheathe {},
         "GiveForUnlock" => PlayerCommand::GiveForUnlock {
             unlock: id!(find_unlock "unlock"),
             item: id!(find_item "item"),

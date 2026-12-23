@@ -17,6 +17,9 @@ fn until(reach: &str) -> Option<&str> {
     reach.strip_prefix("stage:")
 }
 
+/// The one machine where goods are sold and bought.
+const MARKET: &str = "market_hall";
+
 impl Screens {
     pub fn new(all: Catalogue, game: Game) -> Self {
         Self { all, game, start: Start::default() }
@@ -34,6 +37,7 @@ impl Screens {
             "stage" => Some(self.stage()),
             "lesson" => Some(self.lesson()),
             "notebook" => Some(self.notebook()),
+            "factory" => Some(self.factory()),
             "body" => Some(self.body()),
             "raid" => {
                 let mut answer = json!(self.game.raid);
@@ -181,6 +185,20 @@ impl Screens {
         json!({"groups": groups})
     }
 
+    /// What can be sold from the bag, and what the hall sells to the team today.
+    fn market(&self) -> Value {
+        let value = |item: &str| self.all.items.get(item).and_then(|i| i.value).unwrap_or(0.0);
+        let mut sell: BTreeMap<&str, u32> = BTreeMap::new();
+        for s in self.game.bag.iter().filter(|s| value(&s.item) > 0.0) {
+            *sell.entry(&s.item).or_default() += s.amount;
+        }
+        let sell: Vec<Value> =
+            sell.into_iter().map(|(item, have)| json!({"item": item, "have": have, "value": value(item)})).collect();
+        let buy: Vec<Value> =
+            self.game.offers.iter().map(|o| json!({"item": o.item, "price": o.price, "left": o.left})).collect();
+        json!({"coins": self.game.coins, "sell": sell, "buy": buy})
+    }
+
     fn machine(&self, entity: u64) -> Option<Value> {
         let at = self.game.machine(entity)?;
         let all = &self.all;
@@ -254,6 +272,7 @@ impl Screens {
             "speed": at.setup.speed, "speed_pct": now.as_ref().map(|p| p.speed_pct), "speeds": speeds,
             "now": now, "holds": at.holds.iter().map(|s| json!({"item": s.item, "amount": s.amount})).collect::<Vec<_>>(),
             "choices": choices, "slots": slots,
+            "market": (m.id == MARKET).then(|| self.market()),
         }))
     }
 
@@ -361,7 +380,7 @@ impl Screens {
             })
             .collect();
         json!({"stage": self.game.stage, "order": all.stage_order(&self.game.stage), "stages": all.stages.len(),
-            "delivery": delivery, "steps": steps})
+            "join_code": self.game.join_code, "delivery": delivery, "steps": steps})
     }
 
     fn body(&self) -> Value {
@@ -441,6 +460,12 @@ impl Screens {
         let mut out = json!(answer);
         out["choices"] = json!(choices);
         out["engines"] = json!(engines);
+        // How many of each already stand in sight and do just this.
+        for s in out["steps"].as_array_mut().into_iter().flatten() {
+            let (machine, of) = (&s["process"]["machine"], &s["process"]["of"]);
+            let have = self.game.machines.iter().filter(|m| *machine == *m.machine && *of == *m.work).count();
+            s["have"] = json!(have);
+        }
         for c in out["cost"].as_array_mut().into_iter().flatten() {
             c["stock"] = json!(self.stock(c["item"].as_str().unwrap_or_default()));
         }

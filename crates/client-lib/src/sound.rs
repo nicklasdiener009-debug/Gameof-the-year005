@@ -2,9 +2,12 @@
 
 use crate::draw::{state, Drawing, SHAFT};
 use ff_api::{BuildKind, EntityId};
+use ff_client_core::c::{FfDoor, FfNote};
 use ff_client_core::{Client, Moving, NearMachine, Shape};
+use ff_content::ItemId;
 use ff_drawing::wrapped;
-use ff_sound::{desk, Air, Book, Ear, Head, Machine, Place, Post, Room, Speaker, State, Volumes, Walker};
+use ff_protocol::{BodyNews, Doing};
+use ff_sound::{desk, Air, Band, Book, Ear, Head, Machine, Mood, Place, Post, Room, Speaker, State, Volumes, Walker};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -25,6 +28,11 @@ const AROUND: f32 = 9.0;
 /// More than this comes into sight, and isn't built just now.
 const BUILT_AT_ONCE: usize = 3;
 
+/// Seconds between two strikes of somebody who goes on gathering or crafting.
+const STRIKES_EVERY: f64 = 0.9;
+/// Seconds for which the music is asked for its cue, so that the sound card's thread sees it.
+const CUE: f64 = 2.0;
+
 /// What only the engine knows.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Hears {
@@ -32,10 +40,13 @@ pub struct Hears {
     pub seconds: f32,
     /// The camera: metres, and radians clockwise from north.
     pub head: Head,
-    /// 0 to 1 each.
+    /// 0 to 1 each. Below 0: as the sky of the world has it.
     pub wind: f32,
     pub night: f32,
+    pub rain: f32,
     pub volumes: Volumes,
+    /// Volume of the music, 0 to 1.
+    pub music: f32,
 }
 
 /// What stands there, as the ear was told.
@@ -43,6 +54,19 @@ struct Known {
     at: Place,
     /// Told to the ear as a machine.
     sounds: bool,
+    /// As a player set it, when last looked at. `None` until then.
+    set: Option<Settings>,
+}
+
+/// What a player changes at a machine.
+#[derive(PartialEq)]
+struct Settings {
+    recipe: Option<u16>,
+    on: bool,
+    speed: u8,
+    tier: u8,
+    part_missing: bool,
+    parts: Vec<Option<ItemId>>,
 }
 
 /// The surroundings, looked at once a second.
@@ -64,6 +88,12 @@ pub struct Listening {
     land: Land,
     build: usize,
     remove: usize,
+    /// When each player who gathers or crafts strikes next.
+    working: BTreeMap<u32, (Doing, f64)>,
+    /// Until when the music is asked for the cue of a finished stage.
+    cue_until: f64,
+    ended: bool,
+    events: Vec<&'static str>,
 }
 
 impl Listening {
@@ -72,7 +102,8 @@ impl Listening {
         let book = Arc::new(Book::new()?);
         let need = |name: &str| book.find(name).ok_or_else(|| format!("there is no sound {name}"));
         let (build, remove) = (need("build")?, need("remove")?);
-        let (post, speaker) = desk(Arc::clone(&book));
+        let (post, mut speaker) = desk(Arc::clone(&book));
+        speaker.band(Band::new()?);
         let new = Self {
             ear: Ear::new(book)?,
             post,
@@ -84,6 +115,10 @@ impl Listening {
             land: Land::default(),
             build,
             remove,
+            working: BTreeMap::new(),
+            cue_until: 0.0,
+            ended: false,
+            events: vec![],
         };
         Ok((new, speaker))
     }
@@ -92,6 +127,91 @@ impl Listening {
     pub fn play(&mut self, name: &str, at: Option<Place>, strength: f32) -> bool {
         let sound = self.ear.book().find(name);
         sound.inspect(|&s| self.ear.happen(s, at, strength)).is_some()
+    }
+
+    /// The game events heard by the last [`Listening::hear`] and [`Listening::told`], for tests.
+    pub fn events(&self) -> &[&'static str] {
+        &self.events
+    }
+
+    fn event(&mut self, name: &'static str, which: usize, at: Option<Place>) {
+        if self.ear.event(name, which, at) {
+            self.events.push(name);
+        }
+    }
+
+    /// What the last update told, once, after [`Listening::hear`]. Built and removed things are
+    /// heard from `built` and `gone` there, so their notes add nothing.
+    pub fn told(&mut self, client: &Client, notes: &[FfNote], doors: &[FfDoor], built: &[EntityId]) {
+        let mut said: Vec<&str> = vec![];
+        for n in notes {
+            // The numbers are those of `FfNote.what` in `ff_client.h`.
+            let name = match n.what {
+                2 => "Answer.Refused",
+                3 => "Event.Joined",
+                4 => "Event.Left",
+                7 => "Event.GotItems",
+                8 => "Event.Crafted",
+                9 => "Event.Unlocked",
+                10 => "Event.StageReached",
+                11 => "Event.Finished",
+                40 => "Event.HorseDown",
+                41 => "Event.HorseUp",
+                42 => "Event.RouteSet",
+                43 => "Event.RouteGone",
+                _ => continue,
+            };
+            if matches!(n.what, 10 | 11) {
+                self.cue_until = self.now + CUE;
+            }
+            let at = matches!(n.what, 40 | 41)
+                .then(|| client.vehicles().iter().find(|v| v.entity.0 == n.entity))
+                .flatten()
+                .map(|v| v.feet.map(|mm| (mm / 1000.0) as f32));
+            // Many at once are one.
+            if !said.contains(&name) {
+                said.push(name);
+                self.event(name, 0, at);
+            }
+        }
+        for d in doors {
+            // A door that only comes into sight has not moved.
+            let e = EntityId(d.entity);
+            if self.now > 1.0 && !built.contains(&e) {
+                if let Some(at) = place(client, e) {
+                    self.event("Event.DoorMoved", usize::from(d.shut != 0), Some(at));
+                }
+            }
+        }
+        if !self.ended && client.end().is_some() {
+            self.ended = true;
+            self.event("ServerMessage.Bye", 0, None);
+        }
+    }
+
+    /// Picks and hammers of those who gather or craft.
+    fn workers(&mut self, client: &Client) {
+        let me = client.me();
+        let mut all: Vec<(u32, BodyNews, Option<Place>)> = vec![(0, me.does, None)];
+        all.extend(client.others().iter().map(|o| {
+            let at = o.feet.map(|mm| (mm / 1000.0) as f32);
+            (o.player.0.saturating_add(1), o.does, Some(at))
+        }));
+        let mut working = BTreeMap::new();
+        for (key, does, at) in all {
+            let name = match does.doing {
+                Doing::Gathering {} => "PlayerCommand.Mine",
+                Doing::Crafting {} => "PlayerCommand.CraftByHand",
+                _ => continue,
+            };
+            let mut next = self.working.get(&key).filter(|w| w.0 == does.doing).map_or(self.now, |w| w.1);
+            if self.now >= next {
+                self.event(name, 0, at);
+                next = self.now + STRIKES_EVERY;
+            }
+            working.insert(key, (does.doing, next));
+        }
+        self.working = working;
     }
 
     /// Once a picture, after the update and after [`Drawing::show`]. `built` and `gone`: what the
@@ -108,6 +228,7 @@ impl Listening {
         // The clock of the picture, so that a hammer is heard when it is seen to land.
         let clock = drawing.map_or(wrapped((tick as f64 + f64::from(part)) * TICK), |d| d.clock().into());
         self.now += f64::from(now.seconds.clamp(0.0, 1.0));
+        self.events.clear();
 
         for e in gone {
             if let Some(old) = self.known.remove(e) {
@@ -119,7 +240,7 @@ impl Listening {
         }
         for &e in built {
             let Some(at) = place(client, e) else { continue };
-            self.known.entry(e).or_insert(Known { at, sounds: false });
+            self.known.entry(e).or_insert(Known { at, sounds: false, set: None });
             if built.len() <= BUILT_AT_ONCE && self.now > 1.0 {
                 self.ear.happen(self.build, Some(at), 1.0);
             }
@@ -139,17 +260,35 @@ impl Listening {
                 // What is out of sight stops to be heard, or it would run on for ever.
                 for (e, k) in self.known.iter_mut().filter(|(e, k)| k.sounds && here.binary_search(&e.0).is_err()) {
                     self.ear.machine(e.0.into(), None);
-                    k.sounds = false;
+                    // What changes out of sight makes no sound when it is seen again.
+                    (k.sounds, k.set) = (false, None);
                 }
             }
         }
 
+        self.workers(client);
+        // The same for every player, from the tick alone.
+        let sky = ff_weather::at(0, tick);
+        let share = |n: i32| n as f32 / ff_weather::ALL as f32;
+        let or_sky = |told: f32, sky: i32| if told < 0.0 { share(sky) } else { told };
+        let wind = or_sky(now.wind, sky.wind);
+        let night = or_sky(now.night, sky.light.night);
+        let rain = or_sky(now.rain, sky.rain);
+
         self.ear.head(now.head);
         let Land { trees, water } = self.land;
-        self.ear.air(Air { wind: now.wind, trees, night: now.night, room: Room::Open, water });
+        self.ear.air(Air { wind, trees, night, room: Room::Open, water });
+        self.ear.rain(rain);
+        let region = region(client, now.head.at);
+        self.ear.land(region.into());
         self.ear.walkers(&walkers(client), now.seconds);
         self.ear.look(clock, self.post.played());
         self.post.hand_over(&mut self.ear, now.head, Room::Open, now.volumes);
+        // The client isn't told of raids yet, so there is no tension. Blows silence the music by themselves.
+        // Cue 1: a stage is finished.
+        let cue = u8::from(self.now < self.cue_until);
+        let stage = client.content().stage(client.progress().stage).map_or(1, |s| s.order.clamp(1, 5) as u8);
+        self.post.music(Mood { night, stage, region, cue, ..Mood::default() }, now.music);
     }
 
     fn machine(&mut self, client: &Client, drawing: Option<&Drawing>, m: &NearMachine) {
@@ -163,6 +302,34 @@ impl Listening {
         let Some(is) = content.machine(*id) else { return };
         let Some(kind) = self.ear.book().find_kind(&is.id) else { return };
         let Some(at) = place(client, entity) else { return };
+        let view = client.machine(entity);
+        let set = view.map(|v| Settings {
+            recipe: v.recipe.map(|r| r.0),
+            on: v.on,
+            speed: v.speed,
+            tier: v.tier,
+            part_missing: v.part_missing,
+            parts: v.parts.to_vec(),
+        });
+        // Without its key part it works like the tier before.
+        let level = set.as_ref().map_or(0, |s| s.tier.saturating_sub(s.part_missing.into()));
+        if let (Some(old), Some(new)) = (self.known.get(&entity).and_then(|k| k.set.as_ref()), &set) {
+            let changes = [
+                (old.recipe != new.recipe, "SiteChange.SetRecipe", 0),
+                (old.on != new.on, "SiteChange.SetSwitch", 0),
+                (old.speed != new.speed, "SiteChange.SetSpeed", 0),
+                (old.tier < new.tier, "SiteChange.Upgrade", 0),
+                (
+                    old.tier == new.tier && old.part_missing != new.part_missing,
+                    "SiteChange.KeyPart",
+                    new.part_missing.into(),
+                ),
+                (old.parts != new.parts, "SiteChange.SetPart", 0),
+            ];
+            for (_, name, which) in changes.into_iter().filter(|c| c.0) {
+                self.event(name, which, Some(at));
+            }
+        }
         let state = match state(Some(is.kind), m) {
             ff_drawing::State::Running => State::Running,
             ff_drawing::State::Waiting => State::Waiting,
@@ -174,8 +341,8 @@ impl Listening {
             || ((f64::from(m.entity) * 0.618_034).fract() as f32, SHAFT / ff_drawing::TURNS as f32),
             |c| (c.phase, c.rate),
         );
-        self.ear.machine(m.entity.into(), Some(Machine { kind, at, phase, rate, state }));
-        self.known.insert(entity, Known { at, sounds: true });
+        self.ear.machine(m.entity.into(), Some(Machine { kind, at, phase, rate, state, level }));
+        self.known.insert(entity, Known { at, sounds: true, set });
     }
 
     fn belts(&mut self, client: &Client, near: &ff_client_core::Near) {
@@ -226,17 +393,26 @@ fn place(client: &Client, entity: EntityId) -> Option<Place> {
     }
 }
 
-fn walkers(client: &Client) -> Vec<Walker> {
+/// Whose land the player stands on: 0 the wild, then the regions in their order.
+fn region(client: &Client, head: Place) -> u8 {
+    let [x, z] = [head[0], head[2]].map(|m| (m * 1000.0) as i32);
+    client.land().land().home_of(x, z).map_or(0, |r| r as u8 + 1)
+}
+
+/// Whose steps can be heard.
+#[doc(hidden)]
+pub fn walkers(client: &Client) -> Vec<Walker> {
     let me = client.me();
-    let walker = |key: u64, feet: [f64; 3], in_air: bool, own: bool| {
+    let walker = |key: u64, feet: [f64; 3], in_air: bool, own: bool, friend: bool| {
         let at = feet.map(|mm| (mm / 1000.0) as f32);
-        // The core doesn't tell armour or team yet. Until it does, all wear cloth, and nobody's
-        // steps turn the factory down, or it would swell with every step of the own team.
-        Walker { key, at, ground: ground(client, feet), in_air, armour: 0.0, own, friend: true }
+        // The core doesn't tell armour yet. Until it does, all wear cloth.
+        Walker { key, at, ground: ground(client, feet), in_air, armour: 0.0, own, friend }
     };
-    let others =
-        client.others().iter().map(|o| walker(u64::from(o.player.0) + 1, o.feet, o.moving.has(Moving::IN_AIR), false));
-    std::iter::once(walker(0, me.feet, !me.on_ground, true)).chain(others).collect()
+    // Only strangers turn the factory down, or it would swell with every step of the own team.
+    let others = client.others().iter().map(|o| {
+        walker(u64::from(o.player.0) + 1, o.feet, o.moving.has(Moving::IN_AIR), false, o.team == client.team())
+    });
+    std::iter::once(walker(0, me.feet, !me.on_ground, true, true)).chain(others).collect()
 }
 
 /// Its place in the list `grounds` of the sounds: the kinds of the land in their order, then

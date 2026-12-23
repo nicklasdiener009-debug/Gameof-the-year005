@@ -29,7 +29,7 @@
 extern "C" {
 #endif
 
-#define FF_CLIENT_VERSION 1
+#define FF_CLIENT_VERSION 2
 
 typedef struct FfClient FfClient;
 
@@ -83,7 +83,8 @@ enum {
     FF_STOP_CRAFTING = 15, /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
     FF_SET_SPEED = 16,   /* entity (a crafter or extractor), amount (percent): see ff_settings */
     FF_RESET_PIN = 17,   /* entity (a generator or gearbox that is FF_PIN_BROKEN); costs nothing */
-    FF_SET_FILTER = 18,  /* from (an exit of a sorter), id (FF_LETS_NOTHING and so on), items, item_count */
+    FF_SET_FILTER = 18,  /* from (an exit of a sorter or splitter), id (FF_LETS_NOTHING and so on), items, item_count */
+                         /* a splitter takes only FF_LETS_ANYTHING and FF_LETS_SHARE, with amount (1 to 8) */
     FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
     FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
@@ -91,16 +92,26 @@ enum {
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
     FF_ASSIGN_CART = 33, /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
     FF_SET_DOOR = 34,    /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
-    FF_UPGRADE = 35      /* entity (a machine): pays for its next tier; see ff_settings */
+    FF_UPGRADE = 35,     /* entity (a machine): pays for its next tier; see ff_settings */
+    FF_DRAW = 36,        /* nothing: takes the sword in the hand */
+    FF_SHEATHE = 37,     /* nothing: puts it away. FF_BUSY in the middle of a strike, a guard or a blow */
+    FF_FIGHT = 38,       /* right, forward, turn, yaw, pitch, reach, buttons; holds until the next one, in place
+                          * of FF_MOVE. Without a sword in the hand it is walking */
+    FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
+                          * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
+                          * offer this to players before the server tells clients about parcels. */,
+    FF_REPLACE = 41,      /* entity (a belt or lift), id (the transport to lay there instead) */
+    FF_REFIT = 45         /* entity (a machine that digs), id (the machine to set there instead) */
 };
 
-/* What an exit of a sorter lets through. */
+/* What an exit of a sorter or splitter lets through. */
 enum {
     FF_LETS_NOTHING = 1,
     FF_LETS_ANYTHING = 2,
     FF_LETS_ITEMS = 3,   /* the named ones: at least one, at most FfSettings.most_items */
     FF_LETS_UNNAMED = 4, /* what no exit of the sorter names */
-    FF_LETS_OVERFLOW = 5 /* what no other exit has room for */
+    FF_LETS_OVERFLOW = 5, /* what no other exit has room for */
+    FF_LETS_SHARE = 6     /* of a splitter: so many items in each round; the others get one */
 };
 
 /* One stop of a horse cart's round. */
@@ -130,9 +141,16 @@ typedef struct FfWish {
     int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
     const FfStop *stops; /* only FF_SET_ROUTE */
     size_t stop_count;
-    const int32_t *items; /* only FF_LETS_ITEMS; else NULL */
+    const int32_t *items; /* only FF_LETS_ITEMS and FF_REMOVE_MANY; else NULL */
     size_t item_count;
+    float yaw, pitch; /* only FF_FIGHT: where the hand points as seen from the body, in degrees, to the
+                       * right and up; 0 and 50 is a blade at rest */
+    int32_t reach;    /* 1 for a thrust, -1 for hands held close, else 0 */
+    uint32_t buttons; /* a sum of FF_STRIKE, FF_GUARD and FF_STEP_ASIDE */
 } FfWish;
+
+/* FfWish.buttons */
+enum { FF_STRIKE = 1, FF_GUARD = 2, FF_STEP_ASIDE = 4 };
 
 /* Answers of ff_can and ff_machine, FfNote.why and FfLook.why. */
 enum {
@@ -147,8 +165,30 @@ enum {
 
 /* FF_PLAYING: body, bag and what is near have arrived. */
 enum { FF_CONNECTING = 0, FF_PLAYING = 1, FF_ENDED = 2 };
+/* FfFrame.end */
+enum {
+    FF_END_OTHER = 1, /* only FfFrame.ended says it */
+    FF_END_CLOSED = 2, FF_END_SENT_AWAY = 3, FF_END_ELSEWHERE = 4, /* playing from another place now */
+    FF_END_WORLD_FULL = 5, FF_END_NOT_YOU = 6, /* the name belongs to somebody else there */
+    FF_END_BAD_NAME = 7, FF_END_NO_SUCH_TEAM = 8, FF_END_NEEDS_CODE = 9, FF_END_WRONG_CODE = 10,
+    FF_END_TEAM_FULL = 11, FF_END_VERSION = 20, FF_END_MAP = 21,
+    FF_END_STRANGER = 22 /* another computer answers at this address */
+};
 /* FfBody.moving is a sum of these. */
 enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4 };
+
+/* FfBody.doing and FfMe.doing. A single act, such as building something, shows for a second,
+ * and as long as the same is done again within that time. The others last as long as they last.
+ * What was refused never shows. */
+enum {
+    FF_IDLE = 0,
+    FF_BUILDING = 1,
+    FF_TAKING_AWAY = 2,
+    FF_WORKING = 3,   /* used a machine, chest, door or horse */
+    FF_CARRYING = 4,  /* something large, with both hands. Not before there are raids */
+    FF_GATHERING = 5, /* by hand, at an ore place */
+    FF_CRAFTING = 6   /* by hand */
+};
 
 typedef struct FfMe {
     int64_t player; /* -1 until the server has let us in */
@@ -157,6 +197,14 @@ typedef struct FfMe {
     FfPos pos;      /* in the simulation, at the end of the last step */
     uint32_t turn;
     uint32_t on_ground;
+    /* As others see it: see FfBody. The angle is there at once, the rest comes from the server
+     * and shows at the same moment as that of the others. */
+    float look_up;
+    uint32_t doing;
+    uint64_t doing_since;
+    uint32_t at;
+    int32_t in_hand;
+    int32_t worn[7];
 } FfMe;
 
 /* Somebody else. */
@@ -166,6 +214,13 @@ typedef struct FfBody {
     uint32_t moving;
     uint32_t team;
     FfPoint feet;
+    float look_up;        /* degrees, up is positive; sent in steps of 3 and evened out like `turn` */
+    uint32_t doing;       /* FF_IDLE and so on */
+    uint64_t doing_since; /* the tick of 50 ms in which it began, never later than FfFrame.tick */
+    uint32_t at;          /* the entity it is done to, or 0: nothing, or nothing we know of. What was
+                           * taken away has been in FfFrame.gone already */
+    int32_t in_hand;      /* an item, or -1 */
+    int32_t worn[7];      /* items, or -1: head, chest, stomach, left arm, right arm, left leg, right leg */
 } FfBody;
 
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */
@@ -290,6 +345,67 @@ typedef struct FfDoor {
     uint32_t shut; /* 0 or 1 */
 } FfDoor;
 
+/* What somebody does with a sword. */
+enum {
+    FF_AT_REST = 0, FF_WINDS_UP = 1, FF_STRIKES = 2, FF_RECOVERS = 3,
+    FF_REELS = 4, /* beaten back or exhausted */
+    FF_GUARDS = 5, FF_STEPS_ASIDE = 6,
+    FF_LIES = 7   /* on the ground */
+};
+
+/* Somebody with a sword in the hand, at the moment that is drawn. Whoever is also in FfFrame.bodies has
+ * the same number there. */
+typedef struct FfSword {
+    uint32_t player;
+    uint32_t team;
+    FfPoint feet;
+    float turn;         /* where the body faces, in degrees, clockwise from north */
+    float yaw, pitch;   /* where the blade points as seen from the body, in degrees, to the right and up */
+    float reach, lift;  /* how much further out and higher the hands are, in metres */
+    uint32_t doing;
+    uint32_t stab;      /* 1: a thrust, 0: a cut */
+    uint32_t spent;     /* 1: this strike has met something and does no more harm */
+    float since;        /* seconds since `doing` began */
+    float length;       /* seconds that FF_WINDS_UP takes in all */
+    float side;         /* from where on the clock a strike comes or a guard covers, in degrees: 0 above,
+                         * 90 right, -90 left, seen by whoever holds the sword */
+    uint32_t own;       /* 1 for the player's own, which obeys at once. It is the first one */
+} FfSword;
+
+enum {
+    FF_STRUCK = 1,    /* by, who, part, damage, at */
+    FF_BLOCKED_BLOW = 2, FF_PARRIED = 3, /* by, who (who held the guard), at */
+    FF_CLASHED = 4,   /* by, at: two blades, or a blade and a wall */
+    FF_FELL = 5,      /* by, who */
+    FF_GOT_UP = 6,    /* who */
+    FF_NEW_BREATH = 7 /* who; damage is the life that came back, 0 for others */
+};
+
+typedef struct FfBlow {
+    uint32_t what;
+    uint32_t by;
+    uint32_t who;
+    int32_t part;  /* 0 head, 1 chest, 2 belly, 3 left and 4 right arm, 5 left and 6 right leg, or -1 */
+    float damage;  /* in points; a whole life has 100. 0 when a blow only pushes,
+                    * and for a blow between others: how badly they are hurt is not told */
+    uint32_t reserved;
+    FfPoint at;
+} FfBlow;
+
+/* Everything about fights. */
+typedef struct FfFights {
+    uint32_t size;
+    uint32_t armed;        /* 1: the player has a sword in the hand */
+    const FfSword *swords; /* all in sight */
+    size_t sword_count;
+    const FfBlow *blows;   /* since the last ff_update, in order */
+    size_t blow_count;
+    uint32_t life;         /* of the player, in hundredths of what is whole */
+    uint32_t parts[7];     /* the same for the parts of the body, in the order of FfBlow.part */
+    uint32_t lies;         /* 1: the player lies on the ground */
+    float gets_up_in;      /* seconds until then */
+} FfFights;
+
 /* What there is to draw. Grows only at its end; `size` says how much is there. */
 typedef struct FfFrame {
     uint32_t size;
@@ -320,17 +436,26 @@ typedef struct FfFrame {
     size_t route_count;
     const FfDoor *doors;  /* since the last ff_update, in order, after `built`. New ones are open */
     size_t door_count;
+    uint32_t end;     /* why, once it is FF_ENDED: FF_END_OTHER and so on; else 0 */
+    uint32_t came_in; /* 1: the player was let in at least once, so a broken line is one that was lost */
+    float next_try;   /* seconds until the next try to connect; 0 while one runs or the line stands */
+    uint32_t reserved3;
+    const FfFights *fights; /* never NULL */
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */
 enum {
     FF_RESTS = 0, /* nothing to do by itself: chests, splitters, engines nobody needs now */
-    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3, FF_NO_POWER = 4, FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6,
+    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3,
+    FF_NO_POWER = 4, /* it hangs on shafts, but no generator there can run */
+    FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6,
     FF_SLOWED = 7, /* works with `power` percent of what it needs: a warning that the pin will break */
     /* The shaft network was overloaded. All of it stands still until somebody puts its safety
      * pin back: FF_RESET_PIN at any of its generators or gearboxes, which say this too. */
     FF_PIN_BROKEN = 8,
-    FF_NO_EXIT = 9 /* something has arrived at a sorter that none of its exits is for */
+    FF_NO_EXIT = 9, /* something has arrived at a sorter that none of its exits is for */
+    FF_NOT_CONNECTED = 10, /* it needs power and no shaft leads to it */
+    FF_NO_FUEL = 11 /* a generator without anything to burn */
 };
 
 /* A machine, chest, splitter, merger or gearbox. */
@@ -409,11 +534,12 @@ typedef struct FfMachine {
 typedef struct FfExit {
     uint32_t port;  /* place in the list of openings, as for FF_SET_FILTER */
     uint32_t lets;  /* FF_LETS_NOTHING and so on */
-    const int32_t *items; /* with FF_LETS_ITEMS */
+    const int32_t *items; /* with FF_LETS_ITEMS; with FF_LETS_SHARE one number, the share */
     size_t item_count;
 } FfExit;
 
-/* What a player can set at a machine or junction, and has set. Grows only at its end. */
+/* For the window of a machine or junction: what a player can set and has set, how it does, and
+ * its power network. Grows only at its end. */
 typedef struct FfSettings {
     uint32_t size;
     uint32_t on;
@@ -427,6 +553,14 @@ typedef struct FfSettings {
     uint32_t part_missing; /* 1: that isn't in, so it works like the tier before */
     const FfExit *exits; /* of a sorter */
     size_t exit_count;
+    int32_t about;    /* the item it waits for (FF_WAITS_FOR_INPUT), has no room for (FF_OUTPUT_FULL) or
+                       * has no exit for (FF_NO_EXIT): the first if there are several. Else -1 */
+    int32_t worked;   /* percent of the last minute that it was at work, at whatever speed. Counts anew
+                       * after a new recipe and when its site is sent again. -1: nothing to say */
+    /* The shaft network it hangs on, in watts; all 0 without one. */
+    uint64_t supply;  /* what the generators can give now */
+    uint64_t demand;  /* what the machines at work ask for; more than `supply`: all of them slow down */
+    uint64_t most;    /* if all its machines worked at once, each at the speed that is set */
 } FfSettings;
 
 typedef struct FfOnBelt {
@@ -718,6 +852,10 @@ typedef struct FfFelt {
     uint32_t on;
 } FfFelt;
 
+enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4,
+       FF_USE_STEAL = 5, FF_USE_STRIKE = 6, FF_USE_DROP = 7, FF_USE_PICK_UP = 8,
+       FF_USE_BEAT = 9 };
+
 typedef struct FfHands {
     uint32_t size;
     uint32_t list; /* what is in hand, as for ff_hold */
@@ -736,7 +874,7 @@ typedef struct FfHands {
     const uint32_t *going;
     size_t going_count;
     int32_t left_why; /* what most of it waits for, or FF_OK */
-    uint32_t reserved;
+    uint32_t use_would; /* with empty hands, what FF_KEY_USE would do: FF_USE_... */
 } FfHands;
 
 /* Where the eyes are: in one flowing line over steps and slopes. */
@@ -758,8 +896,12 @@ FfClient *ff_open(uint32_t version, const FfOpen *how, char *why, size_t why_siz
 void ff_close(FfClient *client);
 
 /* Queues a wish. Gives the number that FF_DONE, FF_REFUSED or FF_NOT_KNOWN will carry; 0 for
- * FF_MOVE and for a wish that can't be read. */
+ * FF_MOVE, FF_FIGHT and for a wish that can't be read. */
 uint32_t ff_send(FfClient *client, const FfWish *wish);
+/* Where the player looks, in degrees above the horizon, for others to see: FfBody.look_up. Call
+ * it when it changes; it holds until the next one. Beyond 90 it counts as 90. Gives 0 and changes
+ * nothing when it is no number or endless, else 1. */
+int32_t ff_look_up(FfClient *client, float degrees);
 /* Would it succeed right now? Writes up to `room` parts of the cost and their number. For
  * something to build the cost is also there when it is refused, if it is known. */
 int32_t ff_can(FfClient *client, const FfWish *wish, FfStack *cost, size_t room, size_t *count);

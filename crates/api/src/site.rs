@@ -34,7 +34,7 @@ wire_struct! {
 }
 
 wire_enum! {
-    /// What an exit of a sorter lets through.
+    /// What an exit of a sorter lets through, or how much of everything one of a splitter gets.
     #[derive(PartialOrd, Ord)]
     pub enum Filter {
         1 Nothing {},
@@ -45,6 +45,9 @@ wire_enum! {
         4 Unnamed {},
         /// What no other exit has room for at this moment, or ever.
         5 Overflow {},
+        /// Of a splitter only: this many items in each round, where an exit without a share
+        /// gets one.
+        6 Share { parts: u8 },
     }
 }
 
@@ -83,6 +86,12 @@ wire_enum! {
         15 Upgrade { entity: EntityId },
         /// The key part of its tier goes in, or comes out: a player's or a thief's.
         16 KeyPart { entity: EntityId, inside: bool },
+        /// Puts a part into a slot (0 tool, 1 drive, 2 mount), or takes it out.
+        17 SetPart { entity: EntityId, slot: u8, item: Option<ItemId> },
+        /// A belt or lift becomes another kind under the id `new`. Its goods stay where they are.
+        18 Relay { entity: EntityId, new: EntityId, kind: TransportId, travel: u32, gap: u32 },
+        /// A machine that digs becomes another kind. Its ground, shafts and belts stay.
+        19 Refit { entity: EntityId, kind: MachineId },
     }
 }
 

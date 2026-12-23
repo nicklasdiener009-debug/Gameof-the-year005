@@ -1,5 +1,6 @@
+use crate::doing::good_look;
 use crate::kinds::{messages, rising, split, HEAD};
-use crate::{JoinCode, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_POINTS};
+use crate::{JoinCode, Swing, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_POINTS};
 use ff_api::{Axis, PlayerCommand, SiteId, TeamId};
 use ff_base::{wire_struct, Bad, Reader, Wire};
 
@@ -9,6 +10,9 @@ pub const MOST_COMMANDS: usize = 64;
 pub const LAST_MOVES: usize = 6;
 const LONGEST_TOKEN: usize = 512;
 
+/// In `Hello`: the team that the join code belongs to, or without a code one that nobody has founded.
+pub const ANY_TEAM: TeamId = TeamId(u16::MAX - 1);
+
 messages! {
     /// From client to server. Nothing in here is believed, it is only what somebody wants.
     pub enum ClientMessage {
@@ -16,15 +20,17 @@ messages! {
         /// belong together. `run` is a random number that this program made when it started:
         /// two programs of one player must not take each other's answers for their own.
         /// `code` is for a new player in a team that has members already, else empty.
+        /// `team` may be `ANY_TEAM`.
         1 Hello { name: String, team: TeamId, token: Token, run: u64, code: JoinCode } Reliable 1024;
         /// Wishes, each with its number. The numbers of a player rise by one, across all
         /// connections: the first new one comes after `Welcome::done`. Whoever comes back
         /// repeats everything that was not answered, with the same numbers, if
         /// `Welcome::same_run`. A number that was carried out before gets its old answer
         /// and is not carried out again.
-        /// `PlayerCommand::Move` is refused here: it goes through `Moves`.
+        /// `PlayerCommand::Move` and `Fight` are refused here: they go through `Moves` and `Swings`.
         2 Commands { list: Vec<Numbered> } Reliable 32 * 1024;
-        /// The last few movement inputs, oldest first. See `MoveInbox`.
+        /// The last few movement inputs, oldest first. See `MoveInbox`. The largest one has
+        /// 92 bytes.
         3 Moves { list: Vec<Move> } Lossy 128;
         /// "My copy of this site differs."
         4 RequestSite { site: SiteId } Reliable 8;
@@ -32,6 +38,11 @@ messages! {
         5 Ping { id: u64 } Lossy 16;
         /// I leave.
         6 Bye {} Reliable 1;
+        /// "What world is this?" At most once on a connection, before `Hello`.
+        7 Ask {} Reliable 1;
+        /// In place of `Moves` for whoever has a sword in the hand, or is about to have one. Both
+        /// count the same steps, so each number is in one of the two.
+        8 Swings { list: Vec<Swing> } Lossy 256;
     }
 }
 
@@ -58,6 +69,9 @@ wire_struct! {
         pub turn: u16,
         pub jump: bool,
         pub sprint: bool,
+        /// How far up the player looks, in steps of 3 degrees, -30 to 30. Only for others to
+        /// see: it is no part of the command, so it is in no log and no save.
+        pub look_up: i8,
     }
 }
 
@@ -97,15 +111,13 @@ impl ClientMessage {
     pub(crate) fn fits(&self) -> bool {
         match self {
             Self::Hello { name, token, code, .. } => {
-                name.len() <= LONGEST_NAME_BYTES
-                    && token.0.len() <= LONGEST_TOKEN
-                    && code.text().len() <= JoinCode::LONGEST
+                name.len() <= LONGEST_NAME_BYTES && token.0.len() <= LONGEST_TOKEN && code.fits()
             }
             Self::Commands { list } => {
                 list.len() <= MOST_COMMANDS
                     && rising(list.iter().map(|c| c.number))
                     && list.iter().all(|c| match &c.command {
-                        PlayerCommand::Move { .. } => false,
+                        PlayerCommand::Move { .. } | PlayerCommand::Fight { .. } => false,
                         // Its two ends come on top of `via`.
                         PlayerCommand::PlaceLine { via, .. } => via.len() + 2 <= MOST_POINTS,
                         _ => true,
@@ -114,9 +126,14 @@ impl ClientMessage {
             Self::Moves { list } => {
                 (1..=LAST_MOVES).contains(&list.len())
                     && rising(list.iter().map(|m| m.number))
-                    && list.iter().all(|m| m.right > i8::MIN && m.forward > i8::MIN)
+                    && list.iter().all(|m| m.right > i8::MIN && m.forward > i8::MIN && good_look(m.look_up))
             }
-            Self::RequestSite { .. } | Self::Ping { .. } | Self::Bye {} => true,
+            Self::Swings { list } => {
+                (1..=LAST_MOVES).contains(&list.len())
+                    && rising(list.iter().map(|s| s.number))
+                    && list.iter().all(Swing::possible)
+            }
+            Self::RequestSite { .. } | Self::Ping { .. } | Self::Bye {} | Self::Ask {} => true,
         }
     }
 }

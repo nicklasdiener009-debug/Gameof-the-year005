@@ -11,7 +11,7 @@ mod record;
 
 use ff_api::{Box3, BuildKind, EntityId, Ground, PortRef, Refusal, SiteId, Solids, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire};
-use ff_content::{Amounts, Content, Flow, Port, PortKind, Transport, TransportId, TransportKind};
+use ff_content::{Amounts, Content, Flow, MachineId, Port, PortKind, Transport, TransportId, TransportKind};
 use grid::Grid;
 pub use patch::Patch;
 use patch::Patches;
@@ -86,6 +86,7 @@ struct Solid {
     /// Raiders have broken through: a wall stops nobody until it stands again, and of a door
     /// only the frame does.
     broken: bool,
+    climb: bool,
 }
 
 impl Solid {
@@ -143,10 +144,12 @@ fn block<'a>(content: &'a Content, kind: &BuildKind) -> Result<(Pos, &'a Amounts
         }
         BuildKind::Vehicle { .. } => Err(Refusal::NotPossibleHere {}),
         BuildKind::Junction { id } => {
-            use TransportKind::{Gearbox, Merger, PipeCross, Sorter, Splitter};
+            use TransportKind::{Gearbox, Merger, PipeCross, Post, Sorter, Splitter};
             let t = content.transport(*id).ok_or(unknown)?;
             match t.kind {
-                Splitter | Merger | Sorter | Gearbox | PipeCross => Ok((t.size, &t.build_cost, t.ports.as_slice())),
+                Splitter | Merger | Sorter | Post | Gearbox | PipeCross => {
+                    Ok((t.size, &t.build_cost, t.ports.as_slice()))
+                }
                 _ => Err(Refusal::NotPossibleHere {}),
             }
         }
@@ -168,6 +171,7 @@ fn solid(content: &Content, kind: &BuildKind, pos: Pos, size: Pos, turn: u8) -> 
         leaf: structure.and_then(|s| s.leaf.as_ref()).map(turned),
         shut: false,
         broken: false,
+        climb: structure.is_some_and(|s| s.climb),
     }
 }
 
@@ -191,6 +195,36 @@ fn fits(kind: &Transport, from: &Port, to: &Port) -> Result<(), Refusal> {
         _ => return Err(Refusal::NotPossibleHere {}),
     };
     good.then_some(()).ok_or(Refusal::WrongPort {})
+}
+
+/// The length of a line through these points, if a line of this kind may be that long and steep.
+fn within_limits(transport: &Transport, points: &[Pos]) -> Result<u64, Refusal> {
+    let length = line::length(points);
+    let longest = match transport.max_length_mm {
+        0 => LONGEST_LINE_MM,
+        mm => u64::from(mm).min(LONGEST_LINE_MM),
+    };
+    if length > longest {
+        return Err(Refusal::TooLong {});
+    }
+    let run = |p: &[Pos]| line::run_and_rise(p[0], p[1]).0;
+    let steep = match transport.kind {
+        // Goods must come out higher or lower by at least what they went sideways.
+        TransportKind::Lift => {
+            let ends = (points.first(), points.last());
+            let height = ends.0.zip(ends.1).map_or(0, |(a, b)| a.y.abs_diff(b.y));
+            u64::from(height) < points.windows(2).map(run).sum::<u64>()
+        }
+        _ if transport.max_slope_pct == 0 => false,
+        _ => points.windows(2).any(|p| {
+            let (run, rise) = line::run_and_rise(p[0], p[1]);
+            rise * 100 > run * u64::from(transport.max_slope_pct)
+        }),
+    };
+    if steep {
+        return Err(Refusal::TooSteep {});
+    }
+    Ok(length)
 }
 
 fn line_cost(kind: &Transport, length_mm: u64) -> Amounts {
@@ -397,29 +431,7 @@ impl Building {
         if points.windows(2).any(|p| p[0] == p[1]) {
             return Err(Refusal::Invalid {});
         }
-        let length = line::length(&points);
-        let longest = match transport.max_length_mm {
-            0 => LONGEST_LINE_MM,
-            mm => u64::from(mm).min(LONGEST_LINE_MM),
-        };
-        if length > longest {
-            return Err(Refusal::TooLong {});
-        }
-        let run = |p: &[Pos]| line::run_and_rise(p[0], p[1]).0;
-        let steep = match transport.kind {
-            // Goods must come out higher or lower by at least what they went sideways.
-            TransportKind::Lift => {
-                u64::from(first.pos.y.abs_diff(last.pos.y)) < points.windows(2).map(run).sum::<u64>()
-            }
-            _ if transport.max_slope_pct == 0 => false,
-            _ => points.windows(2).any(|p| {
-                let (run, rise) = line::run_and_rise(p[0], p[1]);
-                rise * 100 > run * u64::from(transport.max_slope_pct)
-            }),
-        };
-        if steep {
-            return Err(Refusal::TooSteep {});
-        }
+        let length = within_limits(transport, &points)?;
         self.way_free(ground, &points, [Some(from.entity), Some(to.entity)])?;
         Ok(Plan {
             cost: line_cost(transport, length),
@@ -427,6 +439,73 @@ impl Building {
             length_mm: length as u32,
             solid: None,
         })
+    }
+
+    /// The same line as another kind of belt or lift. It takes the place of the old one, so
+    /// nothing has to be looked for that could be in the way.
+    pub fn plan_relay(&self, content: &Content, entity: EntityId, kind: TransportId) -> Result<Plan, Refusal> {
+        let old = self.get(entity).ok_or(Refusal::NoSuchThing {})?;
+        let Shape::Line { kind: was, from, to, points } = old.shape.clone() else {
+            return Err(Refusal::NotPossibleHere {});
+        };
+        let transport = content.transport(kind).ok_or(Refusal::NoSuchThing {})?;
+        let belt = matches!(transport.kind, TransportKind::Belt | TransportKind::Lift);
+        if !belt || content.transport(was).is_none_or(|w| w.kind != transport.kind) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if was == kind {
+            return Err(Refusal::Invalid {});
+        }
+        let length = within_limits(transport, &points)?;
+        Ok(Plan {
+            cost: line_cost(transport, length),
+            built: Built { team: old.team, site: old.site, shape: Shape::Line { kind, from, to, points } },
+            length_mm: length as u32,
+            solid: None,
+        })
+    }
+
+    /// Another kind of machine where one stands, and the new ways of all that hangs on it:
+    /// its ports may lie elsewhere. Nothing changes here; `commit` does that.
+    pub fn plan_refit(
+        &mut self,
+        content: &Content,
+        ground: &dyn Ground,
+        bodies: &[Box3],
+        entity: EntityId,
+        kind: MachineId,
+    ) -> Result<(Plan, Vec<(EntityId, Plan)>), Refusal> {
+        let old = self.get(entity).ok_or(Refusal::NoSuchThing {})?.clone();
+        let Shape::Block { kind: BuildKind::Machine { id: was }, pos, turn } = old.shape else {
+            return Err(Refusal::NotPossibleHere {});
+        };
+        if was == kind {
+            return Err(Refusal::Invalid {});
+        }
+        // Out of the way while the new one is looked at, and back again whatever comes of it.
+        let hanging: Vec<EntityId> = self.lines.get(&entity).into_iter().flatten().copied().collect();
+        let lines: Vec<(EntityId, Standing)> =
+            hanging.into_iter().filter_map(|e| Some((e, self.take_out(e)?))).collect();
+        let standing = self.take_out(entity);
+        let kind = BuildKind::Machine { id: kind };
+        let plan = self.plan_block(content, ground, bodies, old.team, old.site, &kind, pos, turn).and_then(|plan| {
+            self.insert(entity, Standing { built: plan.built.clone(), solid: plan.solid.clone() });
+            let ways = lines.iter().map(|(e, line)| {
+                let Shape::Line { kind, from, to, points } = &line.built.shape else { return Err(Refusal::Invalid {}) };
+                let via = points.get(1..points.len().saturating_sub(1)).unwrap_or_default();
+                Ok((*e, self.plan_line(content, ground, old.team, *kind, *from, *to, via)?))
+            });
+            let ways = ways.collect::<Result<Vec<_>, _>>();
+            self.take_out(entity);
+            Ok((plan, ways?))
+        });
+        if let Some(standing) = standing {
+            self.insert(entity, standing);
+        }
+        for (e, line) in lines {
+            self.insert(e, line);
+        }
+        plan
     }
 
     /// Whether nothing is in the way of a line through these points. Close to
@@ -706,6 +785,14 @@ impl Default for Building {
 impl Solids for Building {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.blocks_in(area, |_, b| each(b));
+    }
+    fn ladders(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        for (entity, whole) in self.grid.overlapping(area) {
+            let solid = self.all.get(&entity).and_then(|s| s.solid.as_ref());
+            if solid.is_some_and(|s| s.climb && !s.broken) {
+                each(&whole);
+            }
+        }
     }
 }
 

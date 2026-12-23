@@ -1,0 +1,162 @@
+"""Everybody who isn't fighting, in Unreal: bodies on their skeleton, the own arms, what hands hold, and their materials.
+
+Runs in the editor. The files come from people_files.py; the module FFPeople draws with the result.
+"""
+import os
+
+import unreal
+
+from common import ASSETS, MODELS, bring, fail, fresh, picture, save
+from graph import Graph
+
+FOLDER = "/Game/Made/People"
+FROM = os.path.join(MODELS, "people")
+BODIES = ("worker", "worker_1", "worker_2", "arms")
+SAMPLES = {"colour": "COLOR", "normal": "NORMAL", "orm": "MASKS"}
+
+
+def pictures():
+    """{(material, colour, normal or orm): texture}"""
+    found = {}
+    for file in sorted(os.listdir(FROM)):
+        name, _, kind = os.path.splitext(file)[0].rpartition("_")
+        if file.endswith(".png") and kind in SAMPLES:
+            found[name, kind] = picture(os.path.join(FROM, file), FOLDER + "/Pictures", "data" if kind == "orm" else kind)
+    return found
+
+
+class Look:
+    """One material with its pictures, as far as the pack has them."""
+
+    def __init__(self, name, tex, borrowed=None):
+        self.g, self.name, self.tex, self.borrowed = Graph("M_" + name, FOLDER), name, tex, borrowed
+        self.g.owner.set_editor_property("used_with_skeletal_mesh", True)
+
+    def set(self, **settings):
+        for key, value in settings.items():
+            self.g.owner.set_editor_property(key, value)
+
+    def scan(self, kind):
+        texture = self.tex.get((self.name, kind)) or self.tex.get((self.borrowed, kind))
+        return texture and self.g.node("TextureSample", texture=texture, sampler_type=getattr(unreal.MaterialSamplerType, "SAMPLERTYPE_" + SAMPLES[kind]))
+
+    def number(self, value, *ends):
+        for end in ends:
+            self.g.end(self.g.node("Constant", r=value), end)
+
+    def surface(self, colour=(0.2, 0.2, 0.2), rough=0.6):
+        """Colour, relief, shade, roughness and metal; plain where a picture is missing. Gives the colour's node."""
+        seen, relief, orm = (self.scan(kind) for kind in SAMPLES)
+        self.g.end((seen, "RGB") if seen else self.g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 0.0)), "BASE_COLOR")
+        if relief:
+            self.g.end((relief, "RGB"), "NORMAL")
+        if orm:
+            for pin, end in (("R", "AMBIENT_OCCLUSION"), ("G", "ROUGHNESS"), ("B", "METALLIC")):
+                self.g.end((orm, pin), end)
+        else:
+            self.number(rough, "ROUGHNESS")
+        return seen
+
+
+def skin(name, tex):
+    """Light goes a little way through it. Without a profile of our own Unreal takes the one it has, which is skin."""
+    look = Look(name, tex)
+    look.set(shading_model=unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
+    look.surface((0.45, 0.28, 0.20), 0.5)
+    look.number(0.38, "SPECULAR")
+    look.number(1.0, "OPACITY")  # how much of it
+    return look.g.done()
+
+
+def eye(name, tex):
+    look = Look(name, tex)
+    look.surface((0.5, 0.45, 0.4), 0.08)
+    return look.g.done()
+
+
+def hair(name, tex):
+    """Flat strips with strands in their alpha. Unreal takes the normal of hair as the way the strands go: along v of the strip."""
+    look = Look(name, tex, "hair")
+    look.set(shading_model=unreal.MaterialShadingModel.MSM_HAIR, blend_mode=unreal.BlendMode.BLEND_MASKED, two_sided=True, dithered_lod_transition=True)
+    seen = look.scan("colour")
+    if seen:
+        look.g.end((seen, "RGB"), "BASE_COLOR")
+        look.g.end((seen, "A"), "OPACITY_MASK")
+    look.g.end(look.g.node("Constant3Vector", constant=unreal.LinearColor(0.0, 1.0, 0.0, 0.0)), "NORMAL")
+    look.number(0.45, "ROUGHNESS")
+    look.number(0.35, "SPECULAR")
+    return look.g.done()
+
+
+def glass(name, tex):
+    look = Look(name, tex)
+    look.set(blend_mode=unreal.BlendMode.BLEND_TRANSLUCENT, two_sided=True, translucency_lighting_mode=unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING)
+    look.surface((0.02, 0.025, 0.02), 0.06)
+    look.number(0.22, "OPACITY")
+    return look.g.done()
+
+
+def cloth(name, tex):
+    look = Look(name, tex)
+    look.set(two_sided=True)
+    look.surface(rough=0.85)
+    look.number(0.3, "SPECULAR")
+    return look.g.done()
+
+
+def kit(name, tex):
+    """Metal, leather and tools, and whatever the farther bodies put together in one."""
+    look = Look(name, tex)
+    look.surface()
+    return look.g.done()
+
+
+KINDS = {"head": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
+
+
+def imported(name, kind):
+    """The mesh of a file, under its own name, whatever the import calls it. Nothing else of the file is kept."""
+    inside = f"{FOLDER}/_{name}"
+    to = f"{FOLDER}/SK_{name}" if kind is unreal.SkeletalMesh else f"{FOLDER}/{name}"
+    bring(os.path.join(FROM, name + ".glb"), inside)
+    for path in ASSETS.list_assets(inside, recursive=True):
+        thing = ASSETS.load_asset(path)
+        if isinstance(thing, kind):
+            if not ASSETS.rename_asset(thing.get_path_name(), to):
+                fail(f"{path} can't be moved")
+            return ASSETS.load_asset(to)
+    return fail(f"nothing in {name}.glb")
+
+
+def make():
+    if not os.path.isdir(FROM):
+        unreal.log_warning(f"no people: nothing in {FROM}")
+        return
+    fresh(FOLDER)
+    tex, looks = pictures(), {}
+
+    def look(slot):
+        name = str(slot.get_editor_property("material_slot_name")).split(".")[0]
+        if name not in looks:
+            looks[name] = KINDS.get(name, kit)(name, tex)
+        return looks[name]
+
+    things = sorted(os.path.splitext(f)[0] for f in os.listdir(FROM) if f.endswith(".glb"))
+    for name in (n for n in things if n in BODIES):
+        mesh = imported(name, unreal.SkeletalMesh)
+        fine = mesh.get_editor_property("nanite_settings")
+        fine.set_editor_property("enabled", False)
+        mesh.set_editor_property("nanite_settings", fine)
+        slots = list(mesh.get_editor_property("materials"))
+        for slot in slots:
+            slot.set_editor_property("material_interface", look(slot))
+        mesh.set_editor_property("materials", slots)
+        unreal.log(f"People: {name}, {len(slots)} materials")
+    for name in (n for n in things if n not in BODIES):
+        mesh = imported(name, unreal.StaticMesh)
+        fine = mesh.get_editor_property("nanite_settings")
+        fine.set_editor_property("enabled", False)  # small, and drawn before the own eyes too
+        mesh.set_editor_property("nanite_settings", fine)
+        for i, slot in enumerate(mesh.get_editor_property("static_materials")):
+            mesh.set_material(i, look(slot))
+    save()

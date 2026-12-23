@@ -6,6 +6,8 @@
 // near by; each band has squares of its own size, so that few squares change as one walks.
 #include "FFCover.h"
 
+#include <cstring>
+
 namespace FFGrowth
 {
 	using namespace FFCover;
@@ -42,6 +44,8 @@ namespace FFGrowth
 		float Gentlest = 0.f;
 		/// It grows only at places of this kind, whatever the ground there.
 		int Of = FFOre::Nothing;
+		/// One of the small things that only make the land look lived in; ff.Land.Clutter leaves them away.
+		bool Clutter = false;
 	};
 
 	constexpr Plant Plants[] = {
@@ -57,7 +61,7 @@ namespace FFGrowth
 		{"shrub",          .020f, {.2f, .4f, .4f}, .7f, 1.5f, .04f, .2f, .05f, {.8f, .8f, .8f, .8f, 0, .3f, .25f, .6f, 0}, 17, .46f, .74f, {.6f, 1.1f, 1, .4f, 1.1f}, AsLeaf},
 		{"sapling",        .016f, {.2f, .4f, .4f}, .07f, .26f, .10f, 0, .04f, {.2f, 1, .5f, 0, 0, 0, .15f, .1f, 0}, 21, .42f, .72f, {1, .7f, .5f, .3f, 1.1f}, AsWood},
 		{"pebble",         1.10f, {1, 0, 0}, .04f, .13f, .16f, .5f, .4f, {.05f, .04f, .15f, .8f, 1, 0, 1, 0, .4f}, 4, .30f, .70f, {1.3f, 1.2f, .8f, .6f, .7f}, AsRock},
-		{"rock",           .075f, {.3f, .4f, .3f}, .16f, .60f, .20f, .6f, .25f, {.10f, .14f, .35f, .55f, .5f, 0, 1, .05f, .3f}, 14, .34f, .72f, {1.5f, 1.3f, .7f, .6f, .9f}, AsRock},
+		{"rock",           .075f, {.3f, .4f, .3f}, .16f, .45f, .20f, .6f, .25f, {.10f, .14f, .35f, .55f, .5f, 0, 1, .05f, .3f}, 14, .34f, .72f, {1.5f, 1.3f, .7f, .6f, .9f}, AsRock},
 		{"crag",           .010f, {0, .3f, .7f}, .9f, 2.4f, .30f, .6f, .20f, {.01f, .02f, .06f, .02f, 0, 0, 1, 0, .02f}, 24, .30f, .70f, {1.4f, 1.3f, .7f, .6f, .9f}, AsRock, 1000.f, 1.05f},
 		{"branches",       .060f, {.7f, .3f, 0}, .6f, 1.2f, -.02f, .95f, .05f, {.02f, 1, .02f, .1f, 0, .1f, 0, 0, .1f}, 8, .40f, .80f, {.8f, .8f, .8f, 1.2f, 1.2f}, AsWood},
 		{"log",            .0022f, {0, .4f, .6f}, .7f, 1.1f, .05f, .95f, .02f, {.05f, 1, .1f, .3f, 0, .5f, 0, 0, .1f}, 30, .30f, .70f, {.8f, .7f, .7f, 1.4f, 1.6f}, AsWood},
@@ -75,7 +79,46 @@ namespace FFGrowth
 		{"silk",           .16f, {.2f, .3f, .5f}, .80f, 1.20f, .03f, .2f, .05f, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Silk},
 		{"spring",         .040f, {0, .3f, .7f}, 1.10f, 2.60f, 0, 1, 0, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .12f, 0, FFOre::Spring},
 		{"spring_reed",    .42f, {.4f, .3f, .3f}, .45f, .80f, .05f, .2f, .05f, {}, 5, .30f, .60f, {1, 1, 1, 1, 1}, AsGrass, 1000.f, 0, FFOre::Spring},
+		// What makes the land look lived in: on trodden ground, under the trees, in the meadows.
+		// Likes: meadow under heath bank water swamp bare bloom shore trodden. All of it lower than a step.
+		{"tuft",          1.60f, {.6f, .4f, 0}, .45f, .80f, .02f, .9f, .05f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, 6, .42f, .72f, {1, 1, 1, 1, 1}, AsGrass, 1000.f, 0, FFOre::Nothing, true},
+		{"grit",          .60f, {1, 0, 0}, .04f, .11f, .10f, 1, .4f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, 5, .30f, .70f, {1, 1, 1, 1, 1}, AsRock, 1000.f, 0, FFOre::Nothing, true},
+		{"straw",         1.00f, {.7f, .3f, 0}, .7f, 1.3f, 0, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, 9, .55f, .85f, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Nothing, true},
+		{"chips",         .28f, {.7f, .3f, 0}, .7f, 1.3f, 0, 1, .02f, {0, .1f, 0, 0, 0, 0, 0, 0, 0, 1}, 11, .60f, .88f, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Nothing, true},
+		{"mushroom",      .12f, {1, 0, 0}, .7f, 1.4f, .005f, .5f, .08f, {.03f, 1, 0, 0, 0, .1f, 0, 0, 0, 0}, 7, .55f, .85f, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Nothing, true},
+		{"daisy",         .90f, {.6f, .4f, 0}, .7f, 1.3f, .005f, .9f, .08f, {1, .03f, 0, .3f, 0, 0, 0, .3f, 0, .03f}, 8, .60f, .85f, {1, 1, 1, 1, 1}, AsWood, 1000.f, 0, FFOre::Nothing, true},
+		{"camp",          .0012f, {0, .4f, .6f}, .85f, 1.1f, 0, 1, 0, {1, .6f, .5f, .2f, 0, 0, .2f, .3f, .3f, .6f}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"millstone",     .0006f, {0, .4f, .6f}, .8f, 1.1f, .04f, 1, .03f, {.5f, .3f, .3f, .5f, 0, 0, .3f, 0, 0, 1}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"planks",        .0010f, {0, .4f, .6f}, .85f, 1.05f, .02f, 1, .02f, {.4f, .5f, .1f, .2f, 0, 0, 0, 0, 0, 1}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		// Stones, roots, dead wood and the signs of animals.
+		{"stones",       .16f, {.5f, .35f, .15f}, .12f, .42f, .18f, .8f, .12f, {.25f, .35f, .5f, .6f, 0, .15f, .5f, .1f, .5f, .7f}, 7, .50f, .82f, {1, 1, 1, 1, 1}, AsRock, .6f, 0, FFOre::Nothing, true},
+		{"roots",        .030f, {.5f, .35f, .15f}, .7f, 1.25f, .015f, 1, 0, {.02f, 1, .08f, .25f, 0, .2f, 0, 0, 0, .03f}, 12, .35f, .70f, {1, 1, 1, 1, 1}, AsWood, .6f, 0, FFOre::Nothing, true},
+		{"deadwood",     .022f, {.5f, .35f, .15f}, 1.5f, 2.2f, .02f, 1, .01f, {.18f, 1, .25f, .5f, 0, .4f, .1f, .05f, .5f, .10f}, 15, .35f, .72f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"molehill",     .030f, {.7f, .3f, 0}, .7f, 1.2f, .01f, 1, .02f, {1, 0, .1f, .3f, 0, 0, 0, .6f, 0, .03f}, 13, .58f, .82f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"anthill",      .010f, {0, .4f, .6f}, .7f, 1.15f, .03f, .4f, .02f, {.45f, 1, .6f, .2f, 0, 0, 0, .1f, 0, 0}, 19, .40f, .72f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"burrow",       .004f, {0, .4f, .6f}, .8f, 1.2f, .02f, 1, .02f, {.6f, .8f, 1, .6f, 0, 0, 0, .3f, 0, 0}, 21, .45f, .75f, {1, 1, 1, 1, 1}, AsWood, .5f, 0, FFOre::Nothing, true},
+		{"bones",        .0016f, {0, .4f, .6f}, .8f, 1.1f, .01f, 1, .02f, {.6f, 1, .7f, .3f, 0, .3f, .3f, 0, .2f, .25f}, 25, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"feathers",     .012f, {.7f, .3f, 0}, .7f, 1.3f, .0f, 1, .02f, {.7f, .8f, .4f, .6f, 0, 0, 0, .3f, .6f, .4f}, 9, .45f, .80f, {1, 1, 1, 1, 1}, AsWood, .6f, 0, FFOre::Nothing, true},
+		{"nest",         .008f, {.7f, .3f, 0}, .8f, 1.2f, .015f, .8f, .03f, {.5f, .3f, .8f, 1, 0, .3f, 0, .3f, 0, 0}, 11, .45f, .75f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
 		{"seep",           .060f, {0, .3f, .7f}, 1.10f, 3.00f, 0, 1, 0, {}, 7, -1, 0, {1, 1, 1, 1, 1}, AsWood, .12f, 0, FFOre::Seep},
+		// What a team leaves about its start. Likes: ..., trodden, used, verge (the last two only at the start).
+		// Nothing of it is higher than a step.
+		//                 name          many  near  half  far   size        sunk  slope lean  likes                                        drift low  high
+		{"wheel", .030f, {0, .4f, .6f}, .85f, 1.1f, .01f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .40f, 1}, 9, .35f, .65f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"sacks", .065f, {0, .4f, .6f}, .8f, 1.1f, .02f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .30f, 1}, 8, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"crate", .055f, {0, .4f, .6f}, .8f, 1.1f, .02f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .30f, 1}, 11, .42f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"woodpile", .040f, {0, .4f, .6f}, .8f, 1.1f, .02f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .20f, 1}, 10, .42f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"chopping", .032f, {0, .4f, .6f}, .8f, 1.05f, .02f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .35f, 1}, 12, .42f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"bucket", .065f, {0, .4f, .6f}, .8f, 1.15f, .01f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .40f, 1}, 7, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"rope", .050f, {0, .4f, .6f}, .8f, 1.2f, .005f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .45f, 1}, 7, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"staves", .080f, {0, .4f, .6f}, .8f, 1.2f, .005f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, .55f, 1}, 9, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"scrap", .060f, {0, .4f, .6f}, .8f, 1.2f, .005f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .6f}, 6, .55f, .80f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"embers", .020f, {0, .4f, .6f}, .8f, 1.1f, .01f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .3f}, 13, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"hoofprints", .10f, {.6f, .4f, 0}, .9f, 1.1f, 0, 1, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .2f}, 9, .48f, .72f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		{"litter", .45f, {.6f, .4f, 0}, .7f, 1.3f, .0f, 1, .02f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, .8f}, 5, .40f, .70f, {1, 1, 1, 1, 1}, AsWood, .35f, 0, FFOre::Nothing, true},
+		// Laid along the ways of the start, not sown: see Ruts.
+		{"rut", 0, {0, 1, 0}, 1, 1, 0, 1, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0}, 5, 0, 1, {1, 1, 1, 1, 1}, AsWood, .35f},
+		{"weed", 2.4f, {.6f, .4f, 0}, .55f, 1.0f, .02f, 1, .06f, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, 4, .30f, .62f, {1, 1, 1, 1, 1}, AsGrass, .35f, 0, FFOre::Nothing, true},
 	};
 	constexpr int PlantCount = int(sizeof(Plants) / sizeof(Plants[0]));
 
@@ -144,6 +187,46 @@ namespace FFGrowth
 		return Most;
 	}
 
+	/// The ways carts have worn through the team's start, `paths` of the yard in world/shaped.json and one
+	/// through its middle: from and to, metres north and east in the world.
+	constexpr double Ways[][4] = {
+		{2027, 1770.6, 2056, 1770.6}, {2056, 1770.6, 2070, 1770.6}, {2070, 1770.6, 2092, 1766.6}, {2092, 1766.6, 2124, 1755.6},
+		{2027, 1770.6, 1992, 1770.6}, {1992, 1770.6, 1962, 1763.6}, {1962, 1763.6, 1930, 1729.6},
+		{2028, 1778.6, 2016, 1778.6}, {2027, 1770.6, 2028, 1778.6}};
+	/// Metres of one piece of rut.
+	constexpr double RutLong = 1.2;
+
+	/// The pieces of rut that lie in one square: end to end along the ways, wavering, here and there grown over.
+	inline void Ruts(const Tile& T, const Point* Cover, int Kind_, float Side, int Row, int Column, std::vector<Sprout>& Out)
+	{
+		for (const auto& Way : Ways)
+		{
+			const double Dn = Way[2] - Way[0], De = Way[3] - Way[1], Long = std::hypot(Dn, De);
+			for (int I = 0; (I + .5) * RutLong < Long; ++I)
+			{
+				const double Along = (I + .5) * RutLong / Long, N = Way[0] + Dn * Along, E = Way[1] + De * Along;
+				const float Aside = (Noise(N, E, 9, 71) - .5f) * .7f;
+				const float North = float(N - T.North - Aside * De / Long), East = float(E - T.East + Aside * Dn / Long);
+				if (North < Row * Side || North >= (Row + 1) * Side || East < Column * Side || East >= (Column + 1) * Side) continue;
+				// They end where the rest of what a team leaves ends.
+				if (std::hypot(N - StartNorth, E - StartEast) > StartReach + StartFade || At(Cover, North, East).Likes[Trodden] < .25f || Noise(N, E, 6, 72) < .12f) continue;
+				Sprout S{};
+				S.Plant = uint16_t(Kind_);
+				S.Pick = uint16_t(Mix(uint32_t(int32_t(N * 4)), uint32_t(int32_t(E * 4))) & 0xffff);
+				S.Size = 1;
+				float Up, RiseNorth, RiseEast;
+				Stand(T.Heights, North, East, Up, RiseNorth, RiseEast);
+				S.X = North * 100, S.Y = East * 100, S.Z = Up * 100;
+				S.Yaw = float(std::atan2(De, Dn) * 57.29578);
+				float Pitch, Roll;
+				Lean(RiseNorth, RiseEast, S.Yaw, 1, Pitch, Roll);
+				S.Pitch = Pitch * 57.29578f, S.Roll = Roll * 57.29578f;
+				for (float& Tone : S.Tint) Tone = .8f + .3f * Noise(N, E, 3, 73);
+				Out.push_back(S);
+			}
+		}
+	}
+
 	/// All that belongs to one square of a band. `Row` and `Column` count squares from the tile's corner.
 	inline void Grow(const Tile& T, const Point* Cover, int Band, int Row, int Column, std::vector<Sprout>& Out)
 	{
@@ -152,6 +235,7 @@ namespace FFGrowth
 		for (int K = 0; K < PlantCount; ++K)
 		{
 			const Plant& One = Plants[K];
+			if (One.Share[Band] > 0 && !std::strcmp(One.Name, "rut")) Ruts(T, Cover, K, Side, Row, Column, Out);
 			if (One.Of != FFOre::Nothing && !Reaches(T, One.Of, Row * Side, Column * Side, Side)) continue;
 			Dice Any{Mix(Seed, K)};
 			const int Tries = int(One.Many * One.Share[Band] * Side * Side + Any.Roll());

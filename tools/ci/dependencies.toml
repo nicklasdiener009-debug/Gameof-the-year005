@@ -1,5 +1,7 @@
 # Which crate may use which. Changed only together with docs/plan/STRUCTURE.md.
 [internal]
+# Test-only composition of worlds and ledger. No production crate depends on it.
+crossing-tests = ["api", "base", "content", "expeditions", "ledger", "protocol", "terrain", "world"]
 base = []
 content = ["base"]
 api = ["base", "content"]
@@ -12,10 +14,12 @@ expeditions = ["base", "content", "api"]
 animals = ["base", "content", "api"]
 terrain = ["base", "content", "api"]
 progress = ["base", "content", "api"]
+economy = ["base", "content", "api"]
 trips = ["base", "content", "api"]
 world = ["base", "content", "api", "factory", "building", "players", "combat", "raids", "expeditions", "animals", "terrain", "progress", "trips"]
 save = ["base"]
-protocol = ["base", "content", "api"]
+# The own fighter travels whole, as the fight counts it.
+protocol = ["base", "content", "api", "combat"]
 # Only its tests use the last four: they play whole trips with home, host and ledger.
 ledger = ["base", "protocol", "content", "api", "trips", "expeditions"]
 lobby = ["base", "protocol"]
@@ -23,28 +27,31 @@ net = ["base", "protocol"]
 screens = []
 sound = []
 drawing = []
-# The menus read the core and send wishes through it; the rest is for their tests on a real server.
-menus = ["screens", "client-core", "content", "api", "base", "server", "terrain", "net", "save"]
+# Day, night and weather from the tick alone, the same for every player.
+weather = ["base"]
+# The land is only for a picture of the map.
+menus = ["screens", "terrain"]
 # The server reads bodies and buildings out of the world to tell clients about them. Only
 # its tests use the client core: real clients play on a real server.
-server = ["base", "content", "api", "players", "building", "animals", "world", "terrain", "save", "protocol", "net", "client-core"]
+server = ["base", "content", "api", "players", "building", "combat", "animals", "world", "terrain", "save", "protocol", "net", "client-core"]
 # What a player points at and what a click means. Client side, without an engine.
 hands = ["base", "content", "api"]
 # The one library for engines: both C interfaces in one file.
-client-lib = ["client-core", "menus", "screens", "drawing", "sound", "base", "content", "api"]
+# It also runs the server, for a world on the player's own computer.
+client-lib = ["client-core", "menus", "screens", "drawing", "sound", "weather", "base", "content", "api", "protocol", "server", "terrain", "save"]
 # The client core walks, collides and checks a place to build with the server's own code.
-client-core = ["base", "content", "api", "factory", "players", "building", "animals", "terrain", "protocol", "net", "hands", "screens"]
+client-core = ["base", "content", "api", "factory", "players", "building", "animals", "combat", "terrain", "protocol", "net", "hands", "screens"]
 
 # Outside libraries, each with the crates that may use it. Empty at the start.
 [outside]
 blake3 = ["base"]
-serde = ["content", "screens"]
-serde_json = ["content", "screens", "menus", "sound", "client-lib"]
+serde = ["content", "screens", "economy"]
+serde_json = ["content", "screens", "menus", "sound", "client-lib", "economy"]
 zstd = ["save"]
 crc32fast = ["save"]
 quinn = ["net"]
 rustls = ["net"]
 rcgen = ["net"]
 tokio = ["net"]
-egui = ["menus"]
+egui = ["menus", "client-lib"]
 png = ["menus"]

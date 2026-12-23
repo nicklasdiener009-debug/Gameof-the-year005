@@ -20,8 +20,30 @@ pub(crate) struct Upgrades {
     pub sections: &'static [(u32, &'static [SectionStep])],
 }
 
-/// Everything ever released. Only version 1 exists so far.
-pub(crate) const UPGRADES: Upgrades = Upgrades { file: &[], sections: &[] };
+/// Everything ever released. The numbers of the sections
+/// stand in `crates/world/src/state.rs` and `crates/server/src/game.rs`.
+pub(crate) const UPGRADES: Upgrades = Upgrades {
+    file: &[],
+    sections: &[
+        (9, &[no_key_part_lies]),
+        // For the test below: a number that no world has, so that recovery itself is tested
+        // with a raised version.
+        #[cfg(test)]
+        (tests::RAISED, &[|b| Ok([b, &[7]].concat())]),
+    ],
+};
+
+/// The version of this section that `decode` brings old ones to. Whoever writes the section
+/// must write exactly this version.
+pub fn section_version(id: u32) -> u16 {
+    UPGRADES.section_version(id)
+}
+
+/// Section 9, the raids, ends since version 2 with where key parts lie: an empty list, as none
+/// could before.
+fn no_key_part_lies(old: &[u8]) -> Result<Vec<u8>, Bad> {
+    Ok([old, &[0]].concat())
+}
 
 impl Upgrades {
     pub fn file_version(&self) -> u16 {
@@ -32,9 +54,13 @@ impl Upgrades {
         self.sections.iter().find(|(i, _)| *i == id).map_or(&[], |(_, steps)| steps)
     }
 
+    fn section_version(&self, id: u32) -> u16 {
+        self.steps(id).len() as u16 + 1
+    }
+
     /// Refuses a section version that this build could not read back.
     pub fn check_version(&self, s: &Section) -> Result<(), Error> {
-        let known = self.steps(s.id).len() as u16 + 1;
+        let known = self.section_version(s.id);
         if s.version == 0 {
             return Err(Error::Upgrade { id: s.id, instance: s.instance, from: 0, why: Bad::Value });
         }
@@ -64,9 +90,72 @@ impl Upgrades {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::common::{Toy, BUILD, CONTENT};
     use crate::file::decode_with;
-    use crate::{encode, hash_sections};
+    use crate::sim::Sim;
+    use crate::store::recover_on;
+    use crate::{encode, hash_sections, Recovery, State, Store};
     use ff_base::Wire;
+    use std::sync::Arc;
+
+    pub const RAISED: u32 = 2000;
+
+    /// A world with one more section. The old build wrote it in version 1, today's build
+    /// writes version 2 and reads nothing else.
+    struct Raised {
+        toy: Toy,
+        old_build: bool,
+    }
+
+    impl State for Raised {
+        fn step(&self) -> u64 {
+            self.toy.step
+        }
+        fn sections(&self) -> Vec<Section> {
+            let (version, bytes) = if self.old_build { (1, vec![5]) } else { (2, vec![5, 7]) };
+            [self.toy.sections(), vec![section(RAISED, version, bytes)]].concat()
+        }
+        fn apply(&mut self, command: &[u8]) {
+            self.toy.apply(command);
+        }
+        fn advance(&mut self) {
+            self.toy.advance();
+        }
+    }
+
+    /// As the server does it: the old build stops in good order, the new one opens the same
+    /// folder, plays, saves and opens it again.
+    #[test]
+    fn a_world_goes_on_with_a_raised_section() {
+        let disk: Arc<Sim> = Arc::new(Sim::new());
+        let mut old = Raised { toy: Toy::new(2, 5), old_build: true };
+        let head = |s: &Raised| Head::new(s.step(), 1, CONTENT, &s.sections());
+        let mut store = Store::create_on(disk.clone(), BUILD, &head(&old), &old.sections()).unwrap();
+        old.toy.apply(&[3]);
+        store.command(0, 1, &[3]).unwrap();
+        (0..3).for_each(|_| old.advance());
+        store.begin_save(head(&old), old.sections()).unwrap();
+        store.finish(3, head(&old).hash).unwrap();
+
+        let make = |head: Head, mut sections: Vec<Section>| match sections.pop() {
+            Some(s) if s == section(RAISED, 2, vec![5, 7]) => {
+                Toy::load(head, sections).map(|toy| Raised { toy, old_build: false })
+            }
+            _ => Err(Bad::Value),
+        };
+        for start in 0..2 {
+            let r = recover_on(disk.clone(), &Recovery::new([1; 20], CONTENT), make).unwrap();
+            assert!(r.report().refused.is_empty() && r.report().differs.is_none(), "{:?}", r.report());
+            let (mut new, mut store) = r.start().unwrap();
+            assert_eq!(new.toy, old.toy, "start {start}");
+            for world in [&mut old, &mut new] {
+                (0..3).for_each(|_| world.advance());
+            }
+            store.begin_save(head(&new), new.sections()).unwrap();
+            store.finish(new.step(), head(&new).hash).unwrap();
+        }
+        assert_eq!((section_version(RAISED), section_version(RAISED + 1)), (2, 1));
+    }
 
     // An invented history. Section 1 was a u8, then a u32, then a u32 with a name.
     // Section 9 was called 8 in file version 1.

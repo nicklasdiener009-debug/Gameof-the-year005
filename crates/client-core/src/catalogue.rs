@@ -227,6 +227,7 @@ fn transport_sort(kind: TransportKind) -> u32 {
         Mount => 23,
         HandCart => 24,
         PipeCross => 25,
+        Post => 26,
     }
 }
 

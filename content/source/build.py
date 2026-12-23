@@ -120,7 +120,7 @@ for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
     machines.append(e)
 MST = {m["id"]: SID.index(m["stage"])+1 for m in machines}
 
-PARTS = {c[0]: c for _, c, _ in rows("parts.txt")}   # parts for machine slots
+PARTS = {c[0]: c for _, c, _ in rows("parts.txt")} | {"speed_spring": None}   # parts for machine slots; extras.py adds the speed part
 RAID = "wire_cutters soft_boots clapper_felt smoke_pot drowsy_bait iron_wedge winding_key touchstone".split()   # each beats one defence, see the raid rules
 TREAT = "linen_bandage splint tourniquet boiled_bandage herbal_salve strong_wine poppy_brew surgeon_kit".split()   # what each heals is the combat area's data
 recipes = []
@@ -172,6 +172,7 @@ for n,(nm,st,r,cost) in enumerate(B,1):
     tr(f"lift_{n}",nm.replace("Belt","Lift"),st,"lift",cost,per_min=r,max_length_cm=4500,cost_per_cm=200)
 tr("splitter","Goods Splitter",1,"splitter","2 cog_wheel, 4 plank",per_min=1200)
 tr("merger","Goods Merger",1,"merger","2 cog_wheel, 4 plank",per_min=1200)
+tr("goods_post","Belt Post",1,"post","1 timber_beam, 1 plank",per_min=1200)
 tr("sorter","Sorting Gate",2,"sorter","2 gear_pair, 4 steel_plate, 1 bronze_bearing",per_min=1200,rules_per_exit=1,note="One rule per exit: a product, everything else, or only when the others are full.")
 tr("programmable_sorter","Clerk's Sorting Gate",3,"sorter","1 gearbox, 4 movable_type, 4 steel_spring",per_min=1200,rules_per_exit=24)
 tr("priority_merger","Toll Merger",3,"merger","1 gearbox, 4 steel_spring",per_min=1200,priority=True)
@@ -190,6 +191,7 @@ tr("boat","River Barge",4,"boat","10 steel_frame, 40 sealed_canvas, 20 tarred_ro
 STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pieces share a 4 m storey and a 50 cm grid.
  "plank_floor": ("Plank Floor","floor",1,(400,20,400),400,"4 plank, 4 peg",{},""),
  "timber_stairs": ("Timber Stairs","stairs",1,(400,400,400),400,"6 plank, 2 timber_beam",{},"Rises one storey."),
+ "timber_ladder": ("Timber Ladder","ladder",1,(100,400,20),200,"1 timber_beam, 2 peg",{},""),
  "timber_post": ("Timber Post","support",1,(40,400,40),400,"1 timber_beam",{},""),
  "timber_wall": ("Boarded Wall","wall",1,(400,400,20),350,"5 plank, 3 peg",{},"Keeps out the weather, not a raider."),
  "timber_door": ("Boarded Door","gate",1,(400,400,60),350,"6 plank, 4 peg, 1 iron_bar",{},"A wall with a door in it."),
@@ -215,6 +217,21 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "tripwire": ("Tripwire with Bells","alarm",3,(400,50,20),50,"1 tripwire_set",{},""),
  "alarm_bell": ("Great Alarm Bell","alarm",4,(500,1200,500),4000,"1 alarm_works, 6 steel_frame",{},"Can be heard on the other side of a Raid Gate."),
  "mirror_tower": ("Mirror Watchtower","alarm",4,(500,1800,500),6000,"6 brass_mirror, 8 steel_frame, 4 oil_lantern",{},"Shows which site is under attack."),
+ # Decoration: what makes a factory one's own. Nothing depends on it.
+ "name_board": ("Name Board","decoration",1,(200,250,20),100,"2 plank, 2 nail",{},""),
+ "fingerpost": ("Fingerpost","decoration",1,(100,250,100),100,"1 timber_beam, 2 plank",{},""),
+ "lamp_post": ("Lamp Post","decoration",1,(80,270,80),150,"1 iron_bar, 2 plank",{},""),
+ "brazier": ("Brazier","decoration",1,(80,130,80),150,"2 iron_strap",{},""),
+ "banner": ("Banner","decoration",1,(100,360,40),100,"1 timber_beam, 1 linen_cloth",{},""),
+ "pennant_line": ("Pennant Line","decoration",1,(200,260,20),50,"2 rope, 1 linen_cloth",{},""),
+ "rail_fence": ("Rail Fence","decoration",1,(200,100,20),150,"2 plank, 2 peg",{},""),
+ "iron_railing": ("Iron Railing","decoration",2,(220,120,30),400,"3 iron_bar",{},""),
+ "hedge": ("Hedge","decoration",1,(200,80,60),100,"2 plank, 2 peg",{},""),
+ "flower_box": ("Flower Box","decoration",1,(150,70,50),100,"3 plank, 2 nail",{},""),
+ "bench": ("Bench","decoration",1,(180,100,60),100,"3 plank, 4 peg",{},""),
+ "trestle_table": ("Trestle Table","decoration",1,(220,110,100),100,"4 plank, 4 peg",{},""),
+ "rain_barrel": ("Rain Barrel","decoration",1,(100,120,80),150,"4 plank, 1 iron_strap",{},""),
+ "boardwalk": ("Boardwalk","floor",1,(400,20,200),300,"3 plank, 2 peg",{},""),
 }
 def steps(size, n): w, h, d = size; return [((-w//2, 0, d*k//n-d//2), (w//2, h*(k+1)//n, d*(k+1)//n-d//2)) for k in range(n)]   # up to the north
 def shell(size, n, tops): w, h, d = size; return [((-w//2, max(0, t-50), d*k//n-d//2), (w//2, t, d*(k+1)//n-d//2)) for k, t in enumerate(tops)]   # a roof: 50 cm thick, hollow below
@@ -260,7 +277,7 @@ mines = {rs["item"]: m["id"] for rs in resources for m in reversed(machines) if 
 EARLY = {"first_camp", "first_tools", "the_first_field", "fire_and_iron", "first_mine", "moving_goods"}
 def direct(u):
     """The unlocks whose recipes and machines this one cannot do without."""
-    want = [p["item"] for p in u.get("cost", [])]+[w.split()[2] for r in u["gives"].get("recipes", []) if r in PARTS for w in PARTS[r][3].split(", ") if w.startswith("supply")]; own = set(u["gives"].get("recipes", [])); out = set()
+    want = [p["item"] for p in u.get("cost", [])]+[w.split()[2] for r in u["gives"].get("recipes", []) if PARTS.get(r) for w in PARTS[r][3].split(", ") if w.startswith("supply")]; own = set(u["gives"].get("recipes", [])); out = set()
     for r in own: want += [p["item"] for p in RB[r]["inputs"]]; out.add(giver[RB[r]["machines"][0]]) if not RB[r].get("by_hand") else None
     for m in u["gives"].get("machines", [])+u["gives"].get("structures", []): want += [p["item"] for p in MB[m]["build_cost"]]
     for t in u["gives"].get("transports", []): want += [p["item"] for p in TB[t]["build_cost"]]

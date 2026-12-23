@@ -67,6 +67,8 @@ pub enum Want {
     Paste,
     /// This goes into the clipboard.
     Copy(String),
+    /// Something was pressed: play this sound of `crates/sound/data/sounds.json`.
+    Sound(&'static str),
 }
 
 /// The key of each action. The actions are the `settings.key.*` of `text/settings.json`.
@@ -176,7 +178,7 @@ const NOTICE: f64 = 2.6;
 pub struct Menus {
     pub play: Play,
     /// What the player can set, with its value now: "view" (degrees from left to right), "mouse",
-    /// "camera", "sound", "machines" (percent), "upside_down" (true or false), and "text": the size
+    /// "camera", "sound", "machines", "music" (percent), "upside_down" (true or false), and "text": the size
     /// of all menus in percent, which is carried out here. The page shows only what is here.
     pub settings: serde_json::Map<String, Value>,
     names: BTreeMap<String, String>,
@@ -203,6 +205,9 @@ pub struct Menus {
     /// No world runs: whatever closes, the main menu is there again.
     before: bool,
     link: Link,
+    /// The line that lets friends in.
+    /// Is there a server, and the line that lets friends in.
+    invite: (bool, String),
     hud: Hud,
     asked: f64,
     now: f64,
@@ -215,7 +220,7 @@ impl Menus {
     pub fn new(door: &dyn Door) -> Self {
         let ctx = egui::Context::default();
         let words = words::Words::new(door.ask(&json!({"ask": "catalogue"})));
-        let kit = Kit { look: Look::new(&ctx), words, spoken: Default::default() };
+        let kit = Kit { look: Look::new(&ctx), words, spoken: Default::default(), clicked: Default::default() };
         ctx.global_style_mut(style);
         Self {
             play: Play::default(),
@@ -241,6 +246,7 @@ impl Menus {
             start: Start::default(),
             before: false,
             link: Link::default(),
+            invite: Default::default(),
             hud: Hud::default(),
             asked: f64::NEG_INFINITY,
             now: 0.0,
@@ -391,6 +397,9 @@ impl Menus {
                 self.wants.push(Want::Copy(text.clone()));
             }
         }
+        if self.kit.clicked.take() {
+            self.wants.push(Want::Sound("menu_press"));
+        }
         self.follow(door, next);
         Painted {
             shapes: ctx.tessellate(out.shapes, out.pixels_per_point),
@@ -413,12 +422,15 @@ impl Menus {
             Some(Screen::Notebook) => self.notebook.refresh(door),
             Some(Screen::Map) => self.map.refresh(door),
             Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
-            Some(Screen::Settings) => {}
+            Some(Screen::Settings) => {
+                let about = door.ask(&json!({"ask": "invite"}));
+                self.invite = (kit::yes(&about["online"]), kit::text_of(&about["line"]).to_owned());
+            }
             Some(Screen::Raid) => self.raid.refresh(door),
             Some(Screen::RaidReport) => self.report.refresh(door),
             Some(Screen::WallStore(_)) => self.wall_store.refresh(door),
             Some(Screen::Start) => self.start.refresh(door),
-            None => self.hud.refresh(door, self.now),
+            None => self.hud.refresh(door, &self.planner.followed, self.now),
         }
     }
 
@@ -438,9 +450,15 @@ impl Menus {
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
             Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
             Some(Screen::WallStore(_)) => self.wall_store.show(ui, &self.kit),
-            Some(Screen::Settings) => {
-                screens::settings::show(ui, &self.kit, &mut self.settings, &self.play, &self.names, &mut self.waiting)
-            }
+            Some(Screen::Settings) => screens::settings::show(
+                ui,
+                &self.kit,
+                &mut self.settings,
+                &self.play,
+                &self.names,
+                &mut self.waiting,
+                (self.invite.0, &self.invite.1),
+            ),
             None => {
                 self.hud.show(ui, &self.kit, &self.play, self.now);
                 Next::Stay
@@ -498,8 +516,15 @@ impl Menus {
             }
             Next::Want(want) => {
                 // Whoever sets something goes on looking at the settings.
+                if matches!(want, Want::Leave | Want::Home) {
+                    // Another world has another stock of machines, and may know nothing of the plan.
+                    self.planner.followed = Value::Null;
+                }
                 if matches!(want, Want::Hold { .. } | Want::Leave | Want::Home) {
                     self.close();
+                }
+                if matches!(want, Want::Copy(_)) {
+                    self.notice = (self.kit.say("settings.copied"), self.now + NOTICE);
                 }
                 self.wants.push(want);
             }

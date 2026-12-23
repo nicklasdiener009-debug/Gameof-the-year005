@@ -270,6 +270,20 @@ fn removing_hands_back_everything() {
     g.assert_balanced();
 }
 
+#[test]
+fn a_line_goes_on_over_a_post() {
+    let Yard { mut g, x, z, chest, .. } = yard();
+    let post = g.place("goods_post", x + 1000, z + 6000, 0);
+    let far = g.place("chest", x - 4000, z + 8000, 0);
+    g.connect("belt_1", port(chest, 1), port(post, 0));
+    g.connect("belt_1", port(post, 1), port(far, 0));
+    let item = g.item("peg");
+    g.act(PlayerCommand::Put { entity: chest, item, amount: 10 });
+    g.run(3000);
+    assert_eq!(g.w.factory().view(g.w.content(), far).unwrap().inside[0].amount, 10);
+    g.assert_balanced();
+}
+
 /// A better machine: paid from the bag, its key part put in by hand, and all of it comes
 /// back when the machine goes.
 #[test]
@@ -310,6 +324,37 @@ fn a_machine_gets_better() {
 
     g.act(PlayerCommand::Remove { entity: machine });
     assert_eq!(bag(&g), before);
+    g.assert_balanced();
+}
+
+/// Two players of a team and one part slot: who fits pays, whoever swaps gets the old one.
+#[test]
+fn a_part_goes_into_a_slot_and_comes_back() {
+    let mut g = Game::new(easy_content(true));
+    g.conjure(&["plank", "iron_bar", "broad_cutter", "fine_cutter"]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let machine = g.place("shaping_bench", x - 5000, z, 0);
+    let (broad, fine) = (g.item("broad_cutter"), g.item("fine_cutter"));
+    let bag = |g: &Game| ["broad_cutter", "fine_cutter"].map(|i| g.has(i));
+    let before = bag(&g);
+    let fit = |item| PlayerCommand::SetPart { machine, slot: 0, item };
+
+    g.act(fit(Some(broad)));
+    assert_eq!(bag(&g), [before[0] - 1, before[1]]);
+    assert_eq!(g.w.factory().parts(machine)[0], Some(broad));
+    // A stranger can't touch it, and a teammate without the part has nothing to fit.
+    let other = g.join("Bea", 1);
+    assert!(g.try_as(other, fit(None)).is_err());
+    let friend = g.join("Cy", 0);
+    assert!(g.try_as(friend, fit(Some(fine))).is_err());
+    g.act(fit(Some(fine)));
+    assert_eq!(bag(&g), [before[0], before[1] - 1]);
+    g.try_as(friend, fit(None)).unwrap();
+    assert_eq!(g.w.factory().parts(machine), [None; 6]);
+    g.assert_balanced();
+    g.act(fit(Some(broad)));
+    g.act(PlayerCommand::Remove { entity: machine });
+    assert_eq!(bag(&g)[0], before[0]);
     g.assert_balanced();
 }
 
@@ -569,7 +614,7 @@ fn damaged_saves_never_panic() {
         assert!(loaded(&g.w, &bad).is_err());
         bad.pop();
         let last = bad.len() - 1;
-        bad[last].version = 2;
+        bad[last].version += 1;
         assert!(loaded(&g.w, &bad).is_err());
     }
     let mut bad = good.clone();
@@ -742,4 +787,61 @@ fn small_teams_deliver_less() {
     assert_eq!(asked(&w), part(55));
     act(&mut w, &join("Cem", 0)).unwrap();
     assert_eq!(asked(&w), full);
+}
+
+/// A belt is laid again in a faster kind: the goods stay on it, and the price of the old one
+/// comes back.
+#[test]
+fn a_belt_gets_faster_under_its_goods() {
+    let Yard { mut g, chest, bench, .. } = yard();
+    let item = g.item("peg");
+    g.connect("belt_1", port(chest, 1), port(bench, 0));
+    let belt = g.newest();
+    g.act(PlayerCommand::Put { entity: chest, item, amount: 10 });
+    g.run(900); // the bench wants no pegs, so they queue on the belt
+    let goods = g.w.factory().belt_items(belt).len();
+    assert!(goods > 1);
+    g.conjure(&["belt_roller", "woven_belting", "belt_roller", "woven_belting", "belt_roller", "woven_belting"]);
+    let kind = g.line("belt_2");
+    g.act(PlayerCommand::Replace { entity: belt, kind });
+    let new = g.newest();
+    assert_ne!(new, belt);
+    assert_eq!(g.w.factory().belt_items(new).len(), goods);
+    assert!(g.w.factory().belt_items(belt).is_empty());
+    assert_eq!(
+        g.w.apply(&Command::Player { player: g.me, command: PlayerCommand::Replace { entity: new, kind } }),
+        Err(Refusal::Invalid {})
+    );
+    g.assert_balanced();
+}
+
+/// A better mine head goes over the old one. Its belt stays, shorter by the difference of
+/// their ports, and goes on carrying.
+#[test]
+fn a_better_mine_goes_over_the_old_one() {
+    let mut g = Game::new(easy_content(true));
+    g.conjure(&["plank", "peg", "rope", "timber_beam", "iron_strap"]);
+    let (_, ore) = g.deposit(g.item("iron_ore")).unwrap();
+    g.walk(ore.x, ore.z + 6000);
+    let mine = g.place("mine_head_1", ore.x, ore.z, 0);
+    let chest = g.place("chest", ore.x, ore.z + 9000, 0);
+    g.connect("belt_1", port(mine, 0), port(chest, 0));
+    let belt = g.newest();
+    g.run(1800);
+    let length = |g: &Game, e| g.w.factory().belt_view(e).unwrap().travel;
+    let was = length(&g, belt);
+    g.conjure(&["braced_frame", "steel_bar", "windlass"]);
+    let kind = MachineId(g.w.content().machines.iter().position(|m| m.id == "mine_head_2").unwrap() as u16);
+    g.act(PlayerCommand::Refit { entity: mine, kind });
+    let new = g.newest();
+    assert_ne!(new, belt);
+    assert!(length(&g, new) < was);
+    assert!(g.w.building().get(belt).is_none());
+    g.assert_balanced();
+    let there = g.inside(chest, "iron_ore");
+    g.run(1800);
+    assert!(g.inside(chest, "iron_ore") > there);
+    g.assert_balanced();
+    let again = Command::Player { player: g.me, command: PlayerCommand::Refit { entity: mine, kind } };
+    assert_eq!(g.w.apply(&again), Err(Refusal::Invalid {}));
 }

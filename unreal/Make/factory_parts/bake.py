@@ -10,6 +10,8 @@ the texture coordinates 3 to 6 hold that:
     4: pivot up, kind + phase       6: axis up, turns
 
 in metres, in the axes of the engine after import (x north, y east, z up). Kinds are listed in KINDS.
+A part that is only seen in some states of its thing, such as the bell that rings, adds 32 for the first state, 64 for
+the second and so on to its kind, BY_STATE when its movement begins with the state, and ONCE when it ends there too.
 Kind TABLE is different: 5 holds the row of moves.png and the phase, 6 a nought and how often its row passes in one
 turn of the drive shaft. See Moves.
 It also writes `marks.txt`, the openings and ways of every model for `ff_draw_models`, in the axes
@@ -29,10 +31,11 @@ from pathlib import Path
 
 import standin
 
-STILL, SPIN, SWING, SLIDE, SIGNAL, TABLE, SCROLL, ROLL, STRIDE, COVER = 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
+STILL, SPIN, SWING, SLIDE, SIGNAL, TABLE, SCROLL, ROLL, STRIDE, COVER, OPEN, RAISE, LEVEL, CLIMB = range(14)
+STATES, BY_STATE, ONCE = 8, 1 << 13, 1 << 14
 KINDS = {"swing": SWING, "slide": SLIDE, "signal": SIGNAL, "scroll": SCROLL,
          # Of a horse: a leg. Of a cart: the cloth that hides a load. Its wheels are "wheel".
-         "wheel": ROLL, "stride": STRIDE, "cover": COVER}
+         "open": OPEN, "level": LEVEL, "wheel": ROLL, "stride": STRIDE, "cover": COVER}
 # A belt's picture repeats after this many metres; crates/drawing has the same number.
 BELT_CYCLE = 4.0
 # Laid one after the other along a way, so they begin at 0 instead of having their middle there.
@@ -45,7 +48,7 @@ LONG = 8
 VERSION = re.compile(r"_[2-9]$")
 # Edges this close to the end of such a piece go up to it, or one would see through the joints.
 ENDS = 0.02
-MARKS = ("port_belt_", "way_", "fire_", "smoke_", "light_", "gauge_")
+MARKS = ("port_belt_", "way_", "fire_", "smoke_", "steam_", "sparks_", "dust_", "light_", "gauge_")
 COMPONENTS = {5121: ("B", 255.0), 5123: ("H", 65535.0), 5125: ("I", 1.0), 5126: ("f", 1.0)}
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -104,8 +107,8 @@ class Moves:
     Unreal paints over what is fully see-through.
     """
     STEPS = 1024
-    # Metres, and stretches: 1 / 4096 is a quarter of a millimetre.
-    FINE, REACH = 4096.0, 7.9
+    # Metres, and stretches: 1 / 1024 is a millimetre, and 16 bits reach past the tallest towers.
+    FINE, REACH = 1024.0, 31.9
 
     def __init__(self):
         self.turns, self.lines = [], []
@@ -145,21 +148,31 @@ class Moves:
                                + chunk(b"IDAT", zlib.compress(b"".join(b"\0" + line for line in lines))) + chunk(b"IEND", b""))
 
 
+def seen(extras, states):
+    """What a part adds to its kind. `state` names the states in which it is there, `runs` is "state" when its movement
+    begins with the state; its `turns` are then turns or rounds a second. With `once` it stays at its end."""
+    names = extras.get("state", "").split()
+    if len(states) > STATES or not set(names) <= set(states):
+        raise ValueError(f"states {names}: the model has {states}, at most {STATES}")
+    return (32 * sum(1 << states.index(name) for name in set(names)) + (BY_STATE if extras.get("runs") == "state" else 0)
+            + (ONCE if extras.get("once") else 0))
+
+
 def motion(extras, turn, first=0, table=()):
     """Kind plus phase, axis times reach, turns."""
     name = extras.get("motion")
-    # How full a store is or how far a gate is open. Nothing tells us that yet.
-    if name in (None, "level", "open"):
+    if name is None:
         return STILL, (0.0, 0.0, 0.0), 0.0
     if name == "table":
         row = first + extras["row"]
         # In the order that `placed` turns into row, phase, 0.
-        return TABLE, ((extras.get("phase", 0.0) / 360.0) % 1.0, 0.0, -float(row)), 1.0 / table[row]
+        turns = table[row] if extras.get("runs") == "state" else 1.0 / table[row]
+        return TABLE, ((extras.get("phase", 0.0) / 360.0) % 1.0, 0.0, -float(row)), turns
     axis = rotate(turn, extras.get("axis", (0.0, 0.0, 1.0)))
     turns = extras.get("turns", 0.0)
     phase = (extras.get("phase", 0.0) / 360.0) % 1.0
     # Behind the point there must never be a full 1.
-    phase = min(phase, 0.999)
+    phase = min(phase, 0.99)
     # The engine's space is mirrored, so everything turns the other way round there.
     reach = -1.0
     if name == "spin":
@@ -173,6 +186,12 @@ def motion(extras, turn, first=0, table=()):
             reach = -math.radians(extras.get("amplitude", 0.0))
         elif kind == SLIDE:
             reach = extras.get("amplitude", 0.0)
+        elif kind == OPEN:
+            # A leaf turns by degrees, or with "rise" it goes up along the axis by metres.
+            kind, reach = (RAISE, extras["rise"]) if "rise" in extras else (OPEN, -math.radians(extras.get("amplitude", 90.0)))
+        elif kind == LEVEL:
+            # The same for how full a store is.
+            kind, reach = (CLIMB, extras["rise"]) if "rise" in extras else (LEVEL, -math.radians(extras.get("amplitude", 90.0)))
         elif kind == SIGNAL and extras.get("side", 1) < 0:
             reach = 1.0
         elif kind == ROLL:
@@ -189,7 +208,7 @@ def closed(along):
     return math.copysign(0.5, along) if 0.5 - ENDS < abs(along) < 0.5 else along
 
 
-def bake(glb, level, shift=0.0, row=0, table=()):
+def bake(glb, level, shift=0.0, row=0, table=(), states=()):
     """One level as lists per material: every corner's numbers, and the triangles."""
     out = {}
     # Some are one mesh under the name of the level, others have a node for each part below it.
@@ -199,7 +218,9 @@ def bake(glb, level, shift=0.0, row=0, table=()):
         turn = part.get("rotation", (0.0, 0.0, 0.0, 1.0))
         if any(abs(s - 1) > 1e-5 for s in part.get("scale", (1, 1, 1))):
             raise ValueError(f"{part.get('name')}: a part must not be scaled")
-        kind, axis, turns = motion(part.get("extras", {}), turn, row, table)
+        extras = part.get("extras", {})
+        kind, axis, turns = motion(extras, turn, row, table)
+        kind += seen(extras, states)
         pivot, axis = placed(at), placed(axis)
         pivot = (pivot[0] + shift, pivot[1], pivot[2])
         moves = ((pivot[0], pivot[1]), (pivot[2], kind), (axis[0], axis[1]), (axis[2], turns))
@@ -267,28 +288,15 @@ def write(path, name, materials):
                            + struct.pack("<I4s", len(data), b"BIN\0") + data)
 
 
-def puffs(count, radius, height):
-    """Many small squares for fire or smoke. Their places here only give the mesh its size: the
-    material puts every corner somewhere else, from its number (coordinate 1, the first half) and
-    its corner of the square (coordinate 0, 0 to 1)."""
-    m = {"at": [], "normal": [], "tangent": [], "colour": [], "index": [], "uv": [[] for _ in range(7)]}
-    for n in range(count):
-        first, turn = len(m["at"]), math.tau * n / count
-        for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
-            up = height * (n + v) / count
-            m["at"].append((radius * math.cos(turn + u), up, radius * math.sin(turn + u)))
-            for i in range(7):
-                m["uv"][i].append((0.0, 0.0))
-            m["uv"][0][-1], m["uv"][1][-1] = (float(u), float(v)), (n / count, 0.0)
-        m["index"] += [first + i for i in (0, 1, 2, 0, 2, 3)]
-    corners = len(m["at"])
-    m["normal"], m["tangent"] = [(0.0, 1.0, 0.0)] * corners, [(1.0, 0.0, 0.0, 1.0)] * corners
-    m["colour"] = [(1.0,) * 4] * corners
-    return m
+def states_of(glb):
+    """The words in `states` of the nearest level: all states of the thing, the usual one first."""
+    return next((n["extras"]["states"].split() for n in glb.top() if n["name"].endswith("_lod0") and "states" in n.get("extras", {})), [])
 
 
 def marks(name, glb):
     lines = [f"model {name}"]
+    if states := states_of(glb):
+        lines.append(" ".join(("states", *states)))
     for node in glb.top():
         if not node["name"].startswith(MARKS):
             continue
@@ -297,7 +305,7 @@ def marks(name, glb):
         extras = node.get("extras", {})
         if extras.get("wait") is True:
             line += " wait"
-        for key in ("at", "hot", "high"):
+        for key in ("at", "hot", "high", "size", "per"):
             if key in extras:
                 line += f" {key} {float(extras[key]):.4f}"
         lines.append(line)
@@ -342,7 +350,7 @@ def make(sources, target, content=None):
         # Not called lod: Unreal's import expects such names to be all levels of one mesh in one file.
         file = f"{name}_level{number}.glb"
         write(target / file, f"{name}_level{number}", baked)
-        kinds = sorted({int(uv[1]) for m in baked.values() for uv in m["uv"][4]})
+        kinds = sorted({int(uv[1]) % 32 for m in baked.values() for uv in m["uv"][4]})
         return {"file": file, "materials": list(baked), "kinds": kinds,
                 "triangles": sum(len(m["index"]) for m in baked.values()) // 3}
 
@@ -350,12 +358,12 @@ def make(sources, target, content=None):
     for path in (files[name] for name in sorted(files)):
         glb, name = Glb(path), path.stem
         shift = 0.5 if LAID.match(name) else 0.0
-        levels, row = {}, moves.add(path, shift)
+        levels, row, states = {}, moves.add(path, shift), states_of(glb)
         for node in glb.top():
             level = re.search(r"_lod(\d)$", node["name"])
             if not level:
                 continue
-            levels[level[1]] = bake(glb, node, shift, row, moves.turns)
+            levels[level[1]] = bake(glb, node, shift, row, moves.turns, states)
         if sorted(levels) != ["0", "1", "2", "3"]:
             raise ValueError(f"{name}: needs the levels 0 to 3, has {sorted(levels)}")
         if LAID.match(name) and not is_laid(levels["0"]):
@@ -380,8 +388,6 @@ def make(sources, target, content=None):
         listed[long] = {"0": put(long, 0, lengthened(level))}
     same.update({f"{name}_x{LONG}": f"{drawn}_x{LONG}" for name, drawn in same.items() if drawn in last})
     text += [f"model {name}" for name in same]
-    write(target / "fire.glb", "fire", {"fire": puffs(20, 0.6, 1.6)})
-    write(target / "smoke.glb", "smoke", {"smoke": puffs(18, 4.0, 9.5)})
     moves.write(target / "moves.png")
     (target / "marks.txt").write_text("\n".join(text) + "\n", "utf-8")
     (target / "models.json").write_text(json.dumps(listed, indent=1) + "\n", "utf-8")

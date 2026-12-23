@@ -38,6 +38,15 @@ class World(unittest.TestCase):
         self.assertIn("LIGHT[60]", code)
         self.assertEqual(shaders.linear("#FFFFFF"), [1.0, 1.0, 1.0])
 
+    def test_the_things_at_the_start_stay_at_the_yard(self):
+        """FFCover.h writes the team start down once more; moving the yard must move it too."""
+        root = Path(__file__).resolve().parents[2]
+        yard = json.loads((root / "world" / "shaped.json").read_text())["yard"]
+        cover = (root / "unreal" / "Source" / "FFWorld" / "Public" / "FFCover.h").read_text()
+        for name, key in (("StartNorth", "z"), ("StartEast", "x")):
+            found = float(re.search(name + r"\s*=\s*([\d.]+)", cover).group(1))
+            self.assertLess(abs(found - yard[key]), 25, name)
+
     def test_growth_knows_every_plant(self):
         code = shaders.read("growth", ORDER)[0]
         self.assertIn(f"MANY[{12 * len(plan.PLANTS)}]", code)
@@ -79,6 +88,23 @@ class World(unittest.TestCase):
             self.assertTrue((first[part]["p"] == again[part]["p"]).all(), part)
             self.assertLess(first[part]["i"].max(), len(first[part]["p"]))
         self.assertGreater(inside(first["Bark"]["p"], first["Bark"]["i"]), .1)
+
+    def test_every_tree_keeps_to_its_triangles_at_every_step(self):
+        try:
+            import scipy  # noqa: F401
+        except ImportError:
+            self.skipTest("scipy is not installed")
+        sys.path.insert(0, str(UNREAL.parent / "world/unreal"))
+        import trees
+
+        # docs/plan/DRAWING.md: a tree, by the metres from which a step stands. The great oak, which stands once,
+        # and bare dead oaks have no steps and are left to Nanite.
+        budget = lambda far: 100_000 if far < 25 else 10_000 if far < 60 else 1_500
+        for make, many in ((trees.oak, trees.OAKS[1:]), (trees.fir, trees.FIRS), (trees.oak, trees.BIRCHES)):
+            for one in many:
+                for step, far in enumerate(trees.FROM):
+                    size = sum(len(part["i"]) for part in make(one, step=step).values())
+                    self.assertLessEqual(size, budget(far), f"seed {one['seed']} from {far} m")
 
     def test_a_tile_is_drawn_as_a_body_walks_on_it(self):
         self.runs("tile")

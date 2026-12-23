@@ -176,6 +176,8 @@ fn walls_stay_as_they_are_during_a_raid() {
     assert_eq!(g.try_place("timber_wall", x, z - 6000, 0), Err(Refusal::Busy {}));
     assert_eq!(g.attempt(PlayerCommand::Remove { entity: wall }), Err(Refusal::Busy {}));
     let chest = g.place("chest", x + 5000, z, 0);
+    let both = PlayerCommand::RemoveMany { entities: Marked::new(&[chest, wall]).unwrap() };
+    assert_eq!(g.attempt(both), Err(Refusal::Busy {}));
     g.act(PlayerCommand::Remove { entity: chest }); // the factory goes on
     server(&mut g.w, ServerCommand::RaidCloses { raid: 1, called_off: false }).unwrap();
     g.place("timber_wall", x, z - 6000, 0);
@@ -205,10 +207,16 @@ fn key_parts_stay_where_they_are_after_signing_up() {
     g.act(put(whole));
 
     hour_ahead(&mut g);
+    let team = g.w.players().get(ada).unwrap().team;
+    assert_ne!(g.w.raid_news(team).hour, 0);
     sign_up(&mut g, ada).unwrap();
+    let news = g.w.raid_news(team);
+    assert_eq!((news.agreed, news.closed, news.raided), (vec![ada], false, false));
     for refused in [PlayerCommand::Upgrade { entity: plain }, put(better), PlayerCommand::Remove { entity: whole }] {
         assert_eq!(g.attempt(refused), Err(Refusal::Busy {}));
     }
+    let all = PlayerCommand::RemoveMany { entities: Marked::new(&[plain, whole]).unwrap() };
+    assert_eq!(g.attempt(all), Err(Refusal::Busy {}));
     g.act(PlayerCommand::Remove { entity: plain }); // there is no part in it, nor a place for one
     g.act(PlayerCommand::CancelSignUp {});
     g.act(put(better));
@@ -297,12 +305,15 @@ fn forged_saves_are_refused() {
 mod here {
     use super::*;
     use ff_base::Pos;
-    use ff_content::{Content, Flow};
+    use ff_content::{Content, Flow, ItemId, StageId};
     use ff_terrain::{Map, Pack};
     use std::sync::Arc;
 
     /// Ten minutes, walls that a few blows break, and sacks for forty planks.
     fn at_war(names: &[(&str, u16)]) -> (Game, Vec<PlayerId>) {
+        at_war_with(names, |_| {})
+    }
+    fn at_war_with(names: &[(&str, u16)], more: impl FnOnce(&mut Content)) -> (Game, Vec<PlayerId>) {
         let mut c = easy_content(true);
         let plank = c.item(c.find_item("plank").unwrap()).unwrap().value;
         for (id, value) in [
@@ -314,10 +325,13 @@ mod here {
             ("raid_first_played_hours", 0),
             ("raid_ram_health_1", 400),
             ("raid_cross_wait_seconds", 30),
+            ("raid_no_cross_after_hit_seconds", 80),
+            ("raid_defender_out_seconds", 30),
             ("raid_sack_value_stage_1", 40 * plank),
         ] {
             assert!(c.balance.insert(id.into(), value.into()).is_some(), "{id} is not in the balance files");
         }
+        more(&mut c);
         let map = with_a_third_home(&c);
         let mut w = World::new(Arc::new(c), Arc::new(map), 7).unwrap();
         w.apply(&started(1)).unwrap();
@@ -442,6 +456,74 @@ mod here {
         assert!(!g.w.may_hurt(eve, ada));
     }
 
+    /// `by` strikes at `who`, who does nothing, until `enough`.
+    fn strike(g: &mut Game, by: PlayerId, who: PlayerId, enough: impl Fn(&Game) -> bool) {
+        let me = std::mem::replace(&mut g.me, by);
+        g.act(PlayerCommand::Draw {});
+        for n in 0..6000 {
+            if enough(g) {
+                break;
+            }
+            let (from, to) = (g.w.players().get(by).unwrap().pos, g.w.players().get(who).unwrap().pos);
+            let (x, z) = (i64::from(to.x - from.x), i64::from(to.z - from.z));
+            let strike = PlayerCommand::Fight {
+                seen: g.w.step() + 1,
+                yaw: -70_000,
+                pitch: 30_000,
+                turn: ff_combat::Field::looks(ff_combat::maths::atan2(-x, z)),
+                reach: 0,
+                buttons: u8::from(n % 90 < 20),
+                right: Axis::default(),
+                forward: Axis::new(if x * x + z * z > 1200 * 1200 { 127 } else { 0 }),
+            };
+            g.act(strike);
+            g.w.advance();
+        }
+        g.me = me;
+        assert!(enough(g));
+    }
+    fn strike_down(g: &mut Game, by: PlayerId, who: PlayerId) {
+        strike(g, by, who, |g| g.w.fights().has_fallen(who));
+    }
+
+    /// A raider who was just hit can't slip out with the sack, and doesn't heal over there.
+    #[test]
+    fn a_hurt_raider_stays_hurt_and_cannot_leave_at_once() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        begin(&mut g, &all);
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x, a.z);
+        go(&mut g, ada, a.x, a.z - 1100);
+        let hurt = |g: &Game| g.w.fights().hurt(eve).is_some_and(|h| h.life < 100_000);
+        strike(&mut g, ada, eve, hurt);
+        let life = g.w.fights().hurt(eve).unwrap().life;
+        let me = std::mem::replace(&mut g.me, ada);
+        g.run(600);
+        g.act(PlayerCommand::Sheathe {});
+        g.me = me;
+        let b = home(&g, 1);
+        go(&mut g, eve, b.x, b.z);
+        assert_eq!(raiders(&g), [eve], "the walk home takes less than the wait after a hit");
+        seconds(&mut g, 80);
+        assert!(g.w.fights().hurt(eve).is_none_or(|h| h.life > life), "at home wounds close");
+    }
+
+    /// Who defends and falls is out for longer than usual, but not out of the raid.
+    #[test]
+    fn a_defender_who_falls_lies_longer() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        begin(&mut g, &all);
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x, a.z - 1100);
+        strike_down(&mut g, eve, ada);
+        seconds(&mut g, 28);
+        assert!(g.w.fights().has_fallen(ada) && raiders(&g) == [eve]);
+        seconds(&mut g, 4);
+        assert!(!g.w.fights().has_fallen(ada) && g.w.may_hurt(ada, eve));
+    }
+
     /// Whoever is struck down during a raid is out of it at once, and what they took stays.
     #[test]
     fn a_raider_who_falls_loses_the_sack() {
@@ -458,26 +540,7 @@ mod here {
         take(&mut g, eve, chest, 30).unwrap();
         let at = g.w.players().get(eve).unwrap().pos;
         go(&mut g, ada, at.x, at.z - 1100);
-        g.act(PlayerCommand::Draw {});
-        for n in 0..6000 {
-            if g.w.fights().has_fallen(eve) {
-                break;
-            }
-            let (from, to) = (g.w.players().get(ada).unwrap().pos, g.w.players().get(eve).unwrap().pos);
-            let (x, z) = (i64::from(to.x - from.x), i64::from(to.z - from.z));
-            let strike = PlayerCommand::Fight {
-                seen: g.w.step() + 1,
-                yaw: -70_000,
-                pitch: 30_000,
-                turn: ff_combat::Field::looks(ff_combat::maths::atan2(-x, z)),
-                reach: 0,
-                buttons: u8::from(n % 90 < 20),
-                right: Axis::default(),
-                forward: Axis::new(if x * x + z * z > 1200 * 1200 { 127 } else { 0 }),
-            };
-            g.act(strike);
-            g.w.advance();
-        }
+        strike_down(&mut g, ada, eve);
         assert!(g.w.fights().has_fallen(eve));
         assert!(raiders(&g).is_empty() && !g.w.may_hurt(ada, eve));
         assert_eq!(g.inside(chest, "plank"), 10);
@@ -726,4 +789,295 @@ mod here {
         g.run(2 * STEPS_PER_TICK as u32);
         assert_eq!(raiders(&g), [fay]);
     }
+
+    #[test]
+    fn a_tripwire_rings_for_a_raider() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["tripwire_set"]);
+        let a = home(&g, 0);
+        let wire = g.place("tripwire", a.x - 6000, a.z + 8000, 0);
+        begin(&mut g, &all);
+        let rang = |g: &mut Game| {
+            let events = g.w.take_events();
+            events.into_iter().filter(|e| matches!(e, Event::AlarmRang { tool, .. } if *tool == wire)).count()
+        };
+        go(&mut g, all[1], a.x + 6000, a.z);
+        seconds(&mut g, 2);
+        assert_eq!(rang(&mut g), 0);
+        go(&mut g, all[1], a.x - 6000, a.z + 8000);
+        g.w.take_events();
+        seconds(&mut g, 31);
+        assert_eq!(rang(&mut g), 1, "again after it has rested, and only once");
+    }
+
+    /// Ada's team has a shaping bench with its key part, and the raid has begun.
+    fn with_a_part() -> (Game, Vec<PlayerId>, EntityId, ItemId, Pos) {
+        with_a_part_and(|_, _| {})
+    }
+    /// `more` builds further things on Ada's land before the raid.
+    fn with_a_part_and(more: impl FnOnce(&mut Game, Pos)) -> (Game, Vec<PlayerId>, EntityId, ItemId, Pos) {
+        let mut name = String::new();
+        let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
+            let bench = c.find_machine("shaping_bench").unwrap();
+            let first = c.stages.iter().position(|s| s.order == 1).unwrap();
+            let tier = &mut c.machines[usize::from(bench.0)].tiers[0];
+            tier.stage = StageId(first as u16);
+            let item = tier.key_part.unwrap();
+            name = c.item(item).unwrap().id.clone();
+            c.balance.insert("raid_steal_tier".into(), 1);
+            c.balance.insert("raid_pull_seconds".into(), 3);
+        });
+        g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", &name]);
+        let a = home(&g, 0);
+        let bench = g.place("shaping_bench", a.x - 5000, a.z, 0);
+        g.act(PlayerCommand::Upgrade { entity: bench });
+        let item = g.item(&name);
+        g.act(PlayerCommand::PlacePart { machine: bench, item });
+        more(&mut g, a);
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x - 1000, a.z);
+        (g, all, bench, item, a)
+    }
+    fn has_part(g: &Game, bench: EntityId) -> bool {
+        !g.w.factory().view(g.w.content(), bench).unwrap().part_missing
+    }
+    fn held(g: &Game, player: PlayerId, item: ItemId) -> u32 {
+        g.w.players().get(player).unwrap().bag.count(item)
+    }
+    fn pull(g: &mut Game, eve: PlayerId, bench: EntityId) {
+        g.try_as(eve, PlayerCommand::Steal { machine: bench }).unwrap();
+        seconds(g, 5);
+    }
+
+    #[test]
+    fn a_key_part_is_carried_home() {
+        let (mut g, all, bench, item, _) = with_a_part();
+        let eve = all[1];
+        g.try_as(eve, PlayerCommand::Steal { machine: bench }).unwrap();
+        let step =
+            PlayerCommand::Move { right: Axis::new(10), forward: Axis::default(), turn: 0, jump: false, sprint: false };
+        g.try_as(eve, step).unwrap();
+        g.try_as(eve, stand()).unwrap();
+        seconds(&mut g, 5);
+        assert!(has_part(&g, bench), "moving stops the pull");
+        pull(&mut g, eve, bench);
+        assert!(!has_part(&g, bench));
+        g.assert_balanced();
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        let b = home(&g, 1);
+        go(&mut g, eve, b.x, b.z);
+        seconds(&mut g, 2);
+        assert_eq!(held(&g, eve, item), 1);
+        assert!(!has_part(&g, bench));
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_dropped_part_goes_back_when_a_defender_touches_it() {
+        let (mut g, all, bench, item, a) = with_a_part();
+        let (ada, eve) = (all[0], all[1]);
+        pull(&mut g, eve, bench);
+        g.try_as(eve, PlayerCommand::DropPart {}).unwrap();
+        g.assert_balanced();
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        go(&mut g, ada, a.x + 9000, a.z);
+        assert_eq!(g.try_as(ada, PlayerCommand::PickUpPart {}), Err(Refusal::TooFar {}));
+        go(&mut g, ada, a.x - 1500, a.z);
+        g.try_as(ada, PlayerCommand::PickUpPart {}).unwrap();
+        assert!(has_part(&g, bench));
+        assert_eq!(held(&g, eve, item), 0);
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_part_goes_back_when_the_raid_ends() {
+        let (mut g, all, bench, _, _) = with_a_part();
+        pull(&mut g, all[1], bench);
+        raid_is_over(&mut g);
+        assert!(has_part(&g, bench));
+        g.assert_balanced();
+    }
+
+    fn give(g: &mut Game, player: PlayerId, item: &str) -> ItemId {
+        let me = std::mem::replace(&mut g.me, player);
+        g.conjure(&[item]);
+        g.me = me;
+        g.item(item)
+    }
+    fn rang(events: &[Event], tool: EntityId) -> usize {
+        events.iter().filter(|e| matches!(e, Event::AlarmRang { tool: t, .. } if *t == tool)).count()
+    }
+
+    #[test]
+    fn a_beaten_tripwire_stays_quiet_and_the_cutters_are_used_up() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["tripwire_set"]);
+        let a = home(&g, 0);
+        let wire = g.place("tripwire", a.x - 6000, a.z + 8000, 0);
+        begin(&mut g, &all);
+        let eve = all[1];
+        let cutters = give(&mut g, eve, "wire_cutters");
+        let felt = give(&mut g, eve, "clapper_felt");
+        go(&mut g, eve, a.x - 6000, a.z + 5200);
+        let beat = |item| PlayerCommand::BeatTool { structure: wire, item };
+        assert_eq!(g.try_as(eve, beat(felt)), Err(Refusal::NotPossibleHere {}), "the wrong thing for a wire");
+        g.try_as(eve, beat(cutters)).unwrap();
+        assert_eq!(held(&g, eve, cutters), 19, "one of a stack of 20");
+        assert_eq!(held(&g, eve, felt), 20);
+        g.w.take_events();
+        seconds(&mut g, 5);
+        let events = g.w.take_events();
+        assert!(events.contains(&Event::ToolBeaten { tool: wire }));
+        go(&mut g, eve, a.x - 6000, a.z + 8000);
+        seconds(&mut g, 2);
+        assert_eq!(rang(&g.w.take_events(), wire), 0);
+        g.assert_balanced();
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+    }
+
+    #[test]
+    fn geese_hear_a_raider_and_soft_boots_get_closer() {
+        for (boots, heard) in [(false, 1), (true, 0)] {
+            let (mut g, all) = at_war(&[("Eve", 1)]);
+            g.conjure(&["timber_frame", "iron_wire", "fodder"]);
+            let a = home(&g, 0);
+            let pen = g.place("goose_pen", a.x - 6000, a.z + 14_000, 0);
+            begin(&mut g, &all);
+            if boots {
+                give(&mut g, all[1], "soft_boots");
+            }
+            g.w.take_events();
+            // About 8 metres from the pen. Standing there, geese call every 30 seconds.
+            go(&mut g, all[1], a.x - 6000, a.z + 6000);
+            g.w.take_events();
+            seconds(&mut g, 31);
+            assert_eq!(rang(&g.w.take_events(), pen), heard, "soft boots: {boots}");
+        }
+    }
+
+    #[test]
+    fn the_homing_stone_takes_a_raider_home() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (eve, a, b) = (all[1], home(&g, 0), home(&g, 1));
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x - 1000, a.z);
+        assert_eq!(g.try_as(eve, PlayerCommand::UseHomingStone {}), Err(Refusal::NoSuchThing {}), "no stone yet");
+
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let me = std::mem::replace(&mut g.me, all[1]);
+        g.conjure(&["homing_core", "marble_slab"]);
+        g.walk(b.x, b.z);
+        g.place("homing_stone", b.x + 4000, b.z, 0);
+        g.me = me;
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x - 1000, a.z);
+        assert_eq!(raiders(&g), [eve]);
+        g.try_as(eve, PlayerCommand::UseHomingStone {}).unwrap();
+        seconds(&mut g, 25);
+        assert!(raiders(&g).is_empty());
+        assert!(g.w.players().get(eve).unwrap().pos.within(b, 3000), "at home");
+        g.assert_balanced();
+    }
+
+    /// A portcullis two metres from Ada's bench.
+    fn with_a_gate() -> (Game, Vec<PlayerId>, EntityId, EntityId, ItemId, Pos) {
+        let mut gate = None;
+        let (g, all, bench, item, a) = with_a_part_and(|g, a| {
+            g.conjure(&["iron_grate", "gearbox", "iron_chain"]);
+            gate = Some(g.place("portcullis", a.x - 5000, a.z + 8000, 0));
+        });
+        (g, all, bench, gate.unwrap(), item, a)
+    }
+    fn down(g: &Game, gate: EntityId) -> bool {
+        g.w.building().shut(gate) == Some(true)
+    }
+
+    #[test]
+    fn a_portcullis_falls_when_a_part_is_pulled_and_rises_by_itself() {
+        let (mut g, all, bench, gate, _, _) = with_a_gate();
+        assert!(!down(&g, gate));
+        pull(&mut g, all[1], bench);
+        assert!(down(&g, gate));
+        let open = PlayerCommand::SetDoor { entity: gate, shut: false };
+        let near = home(&g, 0);
+        go(&mut g, all[0], near.x - 5000, near.z + 6500);
+        assert_eq!(g.try_as(all[0], open), Err(Refusal::Busy {}), "not even the owners");
+        seconds(&mut g, 125);
+        assert!(!down(&g, gate));
+    }
+
+    #[test]
+    fn a_wedge_or_the_part_coming_back_raises_a_portcullis() {
+        let (mut g, all, bench, gate, _, a) = with_a_gate();
+        let eve = all[1];
+        let wedge = give(&mut g, eve, "iron_wedge");
+        pull(&mut g, eve, bench);
+        go(&mut g, eve, a.x - 5000, a.z + 6500);
+        g.try_as(eve, PlayerCommand::BeatTool { structure: gate, item: wedge }).unwrap();
+        seconds(&mut g, 5);
+        assert!(!down(&g, gate), "wedged");
+        g.assert_balanced();
+
+        let (mut g, all, bench, gate, _, _) = with_a_gate();
+        pull(&mut g, all[1], bench);
+        g.try_as(all[1], PlayerCommand::DropPart {}).unwrap();
+        let ada = all[0];
+        let near = home(&g, 0);
+        go(&mut g, ada, near.x - 1500, near.z);
+        g.try_as(ada, PlayerCommand::PickUpPart {}).unwrap();
+        seconds(&mut g, 1);
+        assert!(!down(&g, gate), "the part is back");
+    }
+
+    #[test]
+    fn a_touchstone_tells_a_real_machine_and_a_false_one_gives_nothing() {
+        let mut heart = None;
+        let (mut g, all, bench, _, a) = with_a_part_and(|g, a| {
+            g.conjure(&["hollow_heart"]);
+            heart = Some(g.place("false_heart", a.x - 5000, a.z + 5000, 0));
+        });
+        let (eve, heart) = (all[1], heart.unwrap());
+        let stone = give(&mut g, eve, "touchstone");
+        g.try_as(eve, PlayerCommand::BeatTool { structure: bench, item: stone }).unwrap();
+        g.w.take_events();
+        seconds(&mut g, 5);
+        assert!(g.w.take_events().contains(&Event::WasReal { machine: bench }));
+        go(&mut g, eve, a.x - 4000, a.z + 4000);
+        g.try_as(eve, PlayerCommand::Steal { machine: heart }).unwrap();
+        g.w.take_events();
+        seconds(&mut g, 5);
+        assert!(g.w.take_events().contains(&Event::WasFalse { machine: heart }));
+        g.assert_balanced();
+    }
+}
+
+#[test]
+fn a_signed_up_team_cannot_hide_its_goods_in_a_parcel() {
+    let (mut g, [ada, bea, _]) = teams();
+    let chest = {
+        let c = g.w.content().clone();
+        let BuildKind::Machine { id } = kind(&c, "chest") else { panic!("a chest is a machine") };
+        for (item, n) in &c.machine(id).unwrap().build_cost {
+            while g.has(&c.item(*item).unwrap().id) < *n {
+                g.conjure(&[&c.item(*item).unwrap().id]);
+            }
+        }
+        let (x, z) = (g.pos().x, g.pos().z);
+        g.place("chest", x, z - 4500, 0)
+    };
+    // No begun stacks in the bag, or they would take some of it back.
+    g.conjure(&["nail"]);
+    let bag: Vec<Stack> = g.w.players().get(g.me).unwrap().bag.slots().iter().flatten().copied().collect();
+    for Stack { item, amount } in bag {
+        g.act(PlayerCommand::Put { entity: chest, item, amount });
+    }
+    while g.w.players().get(g.me).unwrap().bag.slots().iter().any(Option::is_none) {
+        g.conjure(&["cut_stone"]);
+    }
+    hour_ahead(&mut g);
+    [ada, bea].into_iter().for_each(|p| sign_up(&mut g, p).unwrap());
+    let all = PlayerCommand::RemoveMany { entities: Marked::new(&[chest]).unwrap() };
+    assert_eq!(g.try_as(ada, all), Err(Refusal::Busy {}));
+    assert!(g.w.parcels().is_empty());
+    g.assert_balanced();
 }

@@ -8,14 +8,15 @@ use crate::catalogue::{Catalogue, FfCatalogue};
 use crate::grip::{eyes, FfEyes, FfFingers, FfHands, Hands};
 use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
+use crate::swords::{FfFights, Swords};
 use crate::texts::{text, Lists};
 use crate::{
-    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
+    Choice, Client, Delivery, Ghost, Me, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
     Run, Shape, Sight, State, Unread,
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal,
     RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
@@ -27,7 +28,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 const BAD_CALL: i32 = -1;
 /// `FF_TURNS_BACK` and `FF_REMOVER`.
 pub(crate) const TURNS_BACK: i32 = 100;
@@ -144,9 +145,12 @@ c_structs! {
         pub stop_count: usize,
         pub items: *const i32,
         pub item_count: usize,
+        pub yaw: f32,
+        pub pitch: f32,
+        pub reach: i32,
+        pub buttons: u32,
     }
 
-    #[derive(Default)]
     pub struct FfMe {
         pub player: i64,
         pub feet: FfPoint,
@@ -154,6 +158,12 @@ c_structs! {
         pub pos: FfPos,
         pub turn: u32,
         pub on_ground: u32,
+        pub look_up: f32,
+        pub doing: u32,
+        pub doing_since: u64,
+        pub at: u32,
+        pub in_hand: i32,
+        pub worn: [i32; 7],
     }
 
     pub struct FfBody {
@@ -162,6 +172,12 @@ c_structs! {
         pub moving: u32,
         pub team: u32,
         pub feet: FfPoint,
+        pub look_up: f32,
+        pub doing: u32,
+        pub doing_since: u64,
+        pub at: u32,
+        pub in_hand: i32,
+        pub worn: [i32; 7],
     }
 
     pub struct FfBuilt {
@@ -218,6 +234,11 @@ c_structs! {
         pub route_count: usize,
         pub doors: *const FfDoor,
         pub door_count: usize,
+        pub end: u32,
+        pub came_in: u32,
+        pub next_try: f32,
+        pub reserved3: u32,
+        pub fights: *const FfFights,
     }
 
     pub struct FfDoor {
@@ -342,6 +363,11 @@ c_structs! {
         pub part_missing: u32,
         pub exits: *const FfExit,
         pub exit_count: usize,
+        pub about: i32,
+        pub worked: i32,
+        pub supply: u64,
+        pub demand: u64,
+        pub most: u64,
     }
 
     pub struct FfExit {
@@ -372,6 +398,8 @@ pub struct FfClient {
     pub client: Client,
     /// What the library around this one keeps with the handle. Goes with it.
     pub guest: Option<Box<dyn std::any::Any>>,
+    /// What happened before the engine had the handle: news of its first update.
+    early: Vec<Note>,
     frame: FfFrame,
     ended: CString,
     bodies: Vec<FfBody>,
@@ -380,6 +408,7 @@ pub struct FfClient {
     ways: Vec<Vec<FfPos>>,
     gone: Vec<u32>,
     doors: Vec<FfDoor>,
+    swords: Swords,
     notes: Vec<FfNote>,
     texts: Vec<CString>,
     slots: Vec<FfStack>,
@@ -649,7 +678,7 @@ pub unsafe fn write_text(s: &str, to: *mut c_char, size: usize) {
 
 /// Reads a struct that begins with its size. A shorter one comes from an engine built with
 /// an older header: what it doesn't have is 0. `least` is its size in the first version.
-unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
+pub unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
     // SAFETY: the caller passes a struct whose first field says how large it is, or null.
     let size = unsafe { from.cast::<u32>().as_ref() }.map(|size| *size as usize)?;
     if !(least..=size_of::<T>()).contains(&size) {
@@ -664,7 +693,7 @@ unsafe fn read_sized<T>(from: *const T, least: usize) -> Option<T> {
     }
 }
 
-unsafe fn read_text<'a>(from: *const c_char) -> Option<&'a str> {
+pub unsafe fn read_text<'a>(from: *const c_char) -> Option<&'a str> {
     // SAFETY: the caller passes a text that ends with a zero, or null.
     (!from.is_null()).then(|| unsafe { CStr::from_ptr(from) })?.to_str().ok()
 }
@@ -694,6 +723,27 @@ fn port(p: &PortRef) -> FfPort {
     FfPort { entity: p.entity.0, port: p.port.into() }
 }
 
+fn item_or_none(item: Option<ItemId>) -> i32 {
+    item.map_or(-1, |i| i.0.into())
+}
+
+fn me(me: &Me) -> FfMe {
+    FfMe {
+        player: me.player.map_or(-1, |p| p.0.into()),
+        feet: metres(me.feet),
+        speed: metres([me.speed.x.into(), me.speed.y.into(), me.speed.z.into()]),
+        pos: (&me.pos).into(),
+        turn: me.turn.into(),
+        on_ground: me.on_ground.into(),
+        look_up: me.look_up,
+        doing: me.does.doing.number().into(),
+        doing_since: me.does.since,
+        at: me.does.at.map_or(0, |e| e.0),
+        in_hand: item_or_none(me.does.in_hand),
+        worn: me.does.worn.0.map(item_or_none),
+    }
+}
+
 /// `FF_MACHINE` and so on, and the number in that list.
 pub(crate) fn numbers(kind: &BuildKind) -> (u32, i32) {
     match kind {
@@ -709,7 +759,7 @@ impl From<&Pos> for FfPos {
     }
 }
 
-fn metres(mm: [f64; 3]) -> FfPoint {
+pub(crate) fn metres(mm: [f64; 3]) -> FfPoint {
     FfPoint { x: mm[0] / 1000.0, y: mm[1] / 1000.0, z: mm[2] / 1000.0 }
 }
 
@@ -796,6 +846,8 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         35 => PlayerCommand::Upgrade { entity },
+        41 => PlayerCommand::Replace { entity, kind: TransportId(id.ok()?) },
+        45 => PlayerCommand::Refit { entity, kind: MachineId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
         16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },
@@ -811,12 +863,35 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
                 }
                 4 => Filter::Unnamed {},
                 5 => Filter::Overflow {},
+                6 => Filter::Share { parts: w.amount.try_into().ok()? },
                 _ => return None,
             };
             let PortRef { entity, port } = port(&w.from)?;
             PlayerCommand::SetFilter { entity, port, filter }
         }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
+        36 => PlayerCommand::Draw {},
+        37 => PlayerCommand::Sheathe {},
+        38 => {
+            // something that is no number becomes 0
+            let angle = |degrees: f32| (degrees.clamp(-180.0, 180.0) * 1000.0) as i32;
+            PlayerCommand::Fight {
+                seen: 0,
+                yaw: angle(w.yaw),
+                pitch: angle(w.pitch),
+                turn: w.turn as u16,
+                reach: w.reach.clamp(-1, 1) as i8,
+                buttons: (w.buttons & 7) as u8,
+                right: axis(w.right),
+                forward: axis(w.forward),
+            }
+        }
+        39 if !w.items.is_null() && w.item_count <= Marked::MOST => {
+            // SAFETY: the caller has `item_count` numbers at `items`.
+            let marked = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
+            let marked: Vec<EntityId> = marked.iter().map(|e| EntityId(*e as u32)).collect();
+            PlayerCommand::RemoveMany { entities: Marked::new(&marked)? }
+        }
         _ => return None,
     })
 }
@@ -831,6 +906,8 @@ struct Settings {
 fn named(filter: &Filter) -> Vec<i32> {
     match filter {
         Filter::Items { items } => items.iter().map(|i| i.0.into()).collect(),
+        // Not an item: how many of each round.
+        Filter::Share { parts } => vec![(*parts).into()],
         _ => vec![],
     }
 }
@@ -857,12 +934,12 @@ fn near_face(near: &Near) -> FfNear {
 }
 
 impl FfClient {
-    pub(crate) fn new(client: Client) -> Self {
+    pub fn new(client: Client) -> Self {
         let frame = FfFrame {
             size: size_of::<FfFrame>() as u32,
             state: 0,
             ended: null(),
-            me: FfMe { player: -1, ..FfMe::default() },
+            me: me(&client.me()),
             bodies: null(),
             body_count: 0,
             built: null(),
@@ -887,10 +964,16 @@ impl FfClient {
             route_count: 0,
             doors: null(),
             door_count: 0,
+            end: 0,
+            came_in: 0,
+            next_try: 0.0,
+            reserved3: 0,
+            fights: null(),
         };
         let mut new = Self {
             client,
             guest: None,
+            early: vec![],
             frame,
             ended: CString::default(),
             bodies: vec![],
@@ -898,6 +981,7 @@ impl FfClient {
             ways: vec![],
             gone: vec![],
             doors: vec![],
+            swords: Swords::default(),
             notes: vec![],
             texts: vec![],
             slots: vec![],
@@ -922,15 +1006,23 @@ impl FfClient {
         new
     }
 
+    /// For a client that has run already. What came into sight meanwhile isn't lost: it is told
+    /// with the first `ff_update`.
+    pub fn running(mut client: Client) -> Self {
+        let early = client.notes();
+        Self { early, ..Self::new(client) }
+    }
+
     /// Makes the frame anew.
     fn fill(&mut self) {
         self.built.clear();
         self.ways.clear();
         self.gone.clear();
         self.doors.clear();
+        self.swords.clear();
         self.notes.clear();
         self.texts.clear();
-        for note in self.client.notes() {
+        for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
             self.note(note);
         }
         let other = |o: &crate::Other| FfBody {
@@ -939,6 +1031,12 @@ impl FfClient {
             moving: o.moving.to_bytes().first().copied().unwrap_or(0).into(),
             team: o.team.0.into(),
             feet: metres(o.feet),
+            look_up: o.look_up,
+            doing: o.does.doing.number().into(),
+            doing_since: o.does.since,
+            at: o.does.at.map_or(0, |e| e.0),
+            in_hand: item_or_none(o.does.in_hand),
+            worn: o.does.worn.0.map(item_or_none),
         };
         self.bodies = self.client.others().iter().map(other).collect();
         let empty = FfStack { item: -1, amount: 0 };
@@ -993,20 +1091,14 @@ impl FfClient {
         }
 
         self.team.fill(&self.client);
+        self.swords.fill(&self.client);
         if let Some(catalogue) = &mut self.catalogue {
             catalogue.refresh(&self.client.view);
         }
 
-        let me = self.client.me();
+        let now = self.client.me();
         let f = &mut self.frame;
-        f.me = FfMe {
-            player: me.player.map_or(-1, |p| p.0.into()),
-            feet: metres(me.feet),
-            speed: metres([me.speed.x.into(), me.speed.y.into(), me.speed.z.into()]),
-            pos: (&me.pos).into(),
-            turn: me.turn.into(),
-            on_ground: me.on_ground.into(),
-        };
+        f.me = me(&now);
         (f.state, f.ended) = match self.client.state() {
             State::Connecting => (0, null()),
             State::Playing => (1, null()),
@@ -1015,8 +1107,12 @@ impl FfClient {
                 (2, self.ended.as_ptr())
             }
         };
+        f.end = self.client.end().map_or(0, |end| end.number().into());
+        f.came_in = self.client.came_in().into();
+        f.next_try = self.client.next_try_s().unwrap_or(0.0);
         (f.tick, f.tick_part) = self.client.moment();
         f.team = &*self.team.face;
+        f.fights = &*self.swords.face;
         (f.bodies, f.body_count) = (self.bodies.as_ptr(), self.bodies.len());
         (f.built, f.built_count) = (self.built.as_ptr(), self.built.len());
         (f.gone, f.gone_count) = (self.gone.as_ptr(), self.gone.len());
@@ -1026,7 +1122,7 @@ impl FfClient {
         (f.vehicles, f.vehicle_count) = (self.vehicles.as_ptr(), self.vehicles.len());
         (f.carts, f.cart_count) = (self.carts.as_ptr(), self.carts.len());
         (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
-        f.riding = me.riding.map_or(0, |e| e.0);
+        f.riding = now.riding.map_or(0, |e| e.0);
     }
 
     fn note(&mut self, note: Note) {
@@ -1050,6 +1146,7 @@ impl FfClient {
             Note::Done { number } => (new.what, new.number) = (1, number),
             Note::Refused { number, why } => (new.what, new.number, new.why) = (2, number, code(&why)),
             Note::NotKnown { number } => (new.what, new.number) = (12, number),
+            Note::Event(event) if self.swords.note(&event) => return,
             Note::Event(event) => match event {
                 Event::Joined { player, name, .. } => {
                     self.texts.push(text(&name));
@@ -1066,7 +1163,7 @@ impl FfClient {
                 Event::Finished {} => new.what = 11,
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
-                // Engines learn about fights together with the fighters.
+                // They are in `fights`.
                 Event::Struck { .. }
                 | Event::Blocked { .. }
                 | Event::Clashed { .. }
@@ -1087,7 +1184,10 @@ impl FfClient {
                 | Event::PartDropped { .. }
                 | Event::PartBack { .. }
                 | Event::PartLost { .. }
-                | Event::AlarmRang { .. } => return,
+                | Event::AlarmRang { .. }
+                | Event::ToolBeaten { .. }
+                | Event::WasFalse { .. }
+                | Event::WasReal { .. } => return,
                 Event::HorseDown { entity, thrown } => {
                     (new.what, new.entity, new.amount) = (40, entity.0, thrown.is_some().into());
                     new.player = thrown.map_or(0, |p| p.0);
@@ -1190,6 +1290,13 @@ pub unsafe extern "C" fn ff_close(client: *mut FfClient) {
 #[no_mangle]
 pub unsafe extern "C" fn ff_send(client: *mut FfClient, wish: *const FfWish) -> u32 {
     unsafe { with(client, 0, |c| command(&c.client, wish).map_or(0, |command| c.client.send(command))) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_look_up(client: *mut FfClient, degrees: f32) -> i32 {
+    unsafe { with(client, 0, |c| c.client.look_up(degrees).into()) }
 }
 
 /// # Safety
@@ -1311,7 +1418,9 @@ pub unsafe extern "C" fn ff_machine(
 pub unsafe extern "C" fn ff_settings(client: *mut FfClient, entity: u32) -> *const FfSettings {
     unsafe {
         with(client, null(), |c| {
-            let Some(view) = c.client.machine(EntityId(entity)) else { return null() };
+            let entity = EntityId(entity);
+            let Some(view) = c.client.machine(entity) else { return null() };
+            let net = c.client.power(entity).unwrap_or_default();
             let items: Vec<Vec<i32>> = view.filters.iter().map(|(_, f)| named(f)).collect();
             let exits = view.filters.iter().zip(&items);
             let exits: Vec<FfExit> = exits
@@ -1336,6 +1445,11 @@ pub unsafe extern "C" fn ff_settings(client: *mut FfClient, entity: u32) -> *con
                 part_missing: view.part_missing.into(),
                 exits: exits.as_ptr(),
                 exit_count: exits.len(),
+                about: view.about.map_or(-1, |i| i.0.into()),
+                worked: c.client.worked(entity).map_or(-1, i32::from),
+                supply: net.supply,
+                demand: net.demand,
+                most: net.most,
             };
             &c.settings.insert(Box::new(Settings { face, _exits: exits, _items: items })).face as *const FfSettings
         })
@@ -1453,7 +1567,7 @@ pub unsafe extern "C" fn ff_hands(
             let eye = [eye.x, eye.y, eye.z].map(|v| v * 1000.0);
             let (sight, felt) = c.client.handle(eye, [d.x, d.y, d.z], fingers.read(), fingers.seconds);
             c.look = Look::new(c.client.content(), &sight);
-            c.hands.fill(&c.client, &felt, &c.look.face)
+            c.hands.fill(&c.client, &felt, &c.look.face, sight.use_would)
         })
     }
 }

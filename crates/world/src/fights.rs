@@ -116,8 +116,20 @@ impl Fights {
     pub fn hurt(&self, player: PlayerId) -> Option<&Hurt> {
         self.hurt.get(&player)
     }
+    /// What each player with a sword in the hand wants, until their next wish.
+    pub fn wishes(&self) -> impl Iterator<Item = (PlayerId, &Wish)> + '_ {
+        self.wishes.iter().map(|(id, wish)| (*id, wish))
+    }
+    /// Who lies on the ground, with the step at which they get up.
+    pub fn fallen(&self) -> impl Iterator<Item = (PlayerId, u64)> + '_ {
+        self.fallen.iter().map(|(id, until)| (*id, *until))
+    }
     pub fn has_fallen(&self, player: PlayerId) -> bool {
         self.fallen.contains_key(&player)
+    }
+    /// The step at which somebody who lies on the ground gets up.
+    pub fn lies_until(&self, player: PlayerId) -> Option<u64> {
+        self.fallen.get(&player).copied()
     }
     /// Has this player a sword in the hand?
     pub fn is_armed(&self, player: PlayerId) -> bool {
@@ -257,7 +269,7 @@ impl Fights {
     }
 
     /// Rest closes wounds, but only with the sword put away.
-    fn heal(&mut self, step: u64, after: u64, whole: u64) {
+    fn heal(&mut self, step: u64, after: u64, whole: u64, raiders: &BTreeSet<PlayerId>) {
         let life = self.rules.life * 1000;
         let part = |i: usize| self.rules.health[i] * 100;
         // once a second
@@ -268,7 +280,8 @@ impl Fights {
                 let i = g.who.binary_search(id).ok()?;
                 g.fight.fighters.get_mut(i)
             });
-            let rests = fighter.as_ref().is_none_or(|f| f.bare) && !self.fallen.contains_key(id);
+            let rests =
+                fighter.as_ref().is_none_or(|f| f.bare) && !self.fallen.contains_key(id) && !raiders.contains(id);
             if !rests || step < hurt.since + after * STEPS_PER_SECOND {
                 continue;
             }
@@ -361,7 +374,11 @@ impl World {
     /// Everybody whose body stands here can be in a fight. Who rides can't, for now.
     fn look_around(&mut self, draws: Option<PlayerId>) {
         let riders: BTreeSet<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
-        let there = |(id, p): &(PlayerId, &Player)| !p.put_away && !riders.contains(id);
+        let there = |(id, p): &(PlayerId, &Player)| {
+            !p.put_away
+                && !riders.contains(id)
+                && self.expedition.as_ref().is_none_or(|e| e.round.pocket(*id).is_some())
+        };
         let bodies: BTreeMap<PlayerId, &Player> = self.players.all().filter(there).collect();
         self.fights.look_around(self.step, &bodies, draws);
     }
@@ -443,11 +460,16 @@ impl World {
         self.fights.groups = fights;
         // a raider is taken home at once, so no fight may hold on to their body
         for who in fell {
-            self.raider_fell(who);
+            if self.expedition.is_some() {
+                self.died(who);
+            } else {
+                self.raider_fell(who);
+            }
         }
         if self.step.is_multiple_of(STEPS_PER_SECOND) {
             let (after, whole) = (self.number("fight_heal_after_s", 10), self.number("fight_heal_s", 60));
-            self.fights.heal(self.step, after, whole);
+            let raiders: BTreeSet<PlayerId> = self.hours.raids.visitors().map(|(player, ..)| player).collect();
+            self.fights.heal(self.step, after, whole, &raiders);
         }
     }
 
@@ -500,13 +522,23 @@ impl World {
             let event = match (e.what, who) {
                 (What::Wound, Some(who)) => {
                     self.fights.note(who, &g.fight.fighters[e.who.unwrap_or(0)], self.step);
+                    if damage > 0 {
+                        let now = self.tick();
+                        if let Some(e) = &mut self.expedition {
+                            e.round.hit(now, who);
+                        } else {
+                            self.hit_in_raid(who);
+                        }
+                    }
                     Event::Struck { by, who, part: e.part.unwrap_or(1) as u8, damage, pos }
                 }
                 (What::Block, Some(who)) => Event::Blocked { by, who, parry: false, pos },
                 (What::Parry, Some(who)) => Event::Blocked { by, who, parry: true, pos },
                 (What::Clash | What::Wall, _) => Event::Clashed { by, pos },
                 (What::Death, Some(who)) => {
-                    self.fall(who);
+                    if self.expedition.is_none() {
+                        self.fall(who);
+                    }
                     fell.push(who);
                     Event::Fell { who, by }
                 }
@@ -523,13 +555,17 @@ impl World {
     /// Does a blade of `by` take life from `who`? Outside of raids and expeditions nobody loses any, so nobody is killed
     /// at the factory, except where the content says so.
     fn takes_life(&self, by: PlayerId, who: PlayerId) -> bool {
+        if let Some(r) = self.round() {
+            return by != who && !r.same_group(by, who);
+        }
         by != who && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
     }
 
     /// Somebody has no life left. Everything that follows from it begins here.
     fn fall(&mut self, who: PlayerId) {
         let lies = self.number("fight_lie_s", 8) * STEPS_PER_SECOND;
-        self.fights.fallen.insert(who, self.step + lies);
+        let until = self.back_after_raid(who).max(self.step + lies);
+        self.fights.fallen.insert(who, until);
         self.players.stop_mining(who);
         let turn = self.players.get(who).map_or(0, |p| p.input.turn);
         // who has left stands still already

@@ -1,6 +1,26 @@
 {
  "files": [
   {
+   "path": "assets/effects/fire.png",
+   "sha256": "2b64d8b114de9781522a1d08245ce732e97cec7c2fa604e91766fb778f4f7895",
+   "size": 106593,
+   "pack": "repository",
+   "source": "assets/effects/source/make_fire.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "assets/effects/smoke.png",
+   "sha256": "896ef6d49859de12e49677306a4242145ea43d41ee64f7454737b3f592e76a9f",
+   "size": 897572,
+   "pack": "repository",
+   "source": "assets/effects/source/make_smoke.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
    "path": "assets/style/tex/blade.png",
    "sha256": "0749705b00bb554865680ee1a783bfce6a77845c8589f542116cb58f72526302",
    "size": 8637,
@@ -256,6 +276,317 @@
    "size": 21301,
    "pack": "repository",
    "source": "assets/style/source/make_textures.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "crates/sound/data/instruments/bell.wav",
+   "sha256": "c93009ed5a9c2ba41fafa091672ddc11a8b40e075187b6a225197922f0cfe2ce",
+   "size": 336044,
+   "pack": "repository",
+   "source": "crates/sound/source/instruments.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "crates/sound/data/instruments/dulcimer.wav",
+   "sha256": "05f482a851b30956df7a1aac8ed18a0b1747819fedb356b1db11b6e8cff98a74",
+   "size": 483882,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "crates/sound/data/instruments/fiddle.wav",
+   "sha256": "6d53fe25abec5ea774775c159bce3fcd868a88d5036cba238dc981e4692e1f64",
+   "size": 370712,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "crates/sound/data/instruments/frame_drum.wav",
+   "sha256": "d9feb7bc0c8d068f00e0af2e87f7c68735612e9def403582a82c701333499190",
+   "size": 43244,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "crates/sound/data/instruments/great_drum.wav",
+   "sha256": "4110a304dc761d87040466190474edb70dbffde7e9a7b1036adcb36dfbd2ff5b",
+   "size": 76844,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "crates/sound/data/instruments/lute.wav",
+   "sha256": "4a67361f7ba994bcb2ed80bebabd4fb2e43de37b189029b24c864a67343509c8",
+   "size": 950436,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "crates/sound/data/instruments/pipe.wav",
+   "sha256": "01d19ce3cb8733aec2c354f07a308669efb274ec769e04a118a86ae925be4ddf",
+   "size": 113784,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "crates/sound/data/instruments/psaltery.wav",
+   "sha256": "5c8905e8249477942e296daebd33ce2942ef1d2d5934aa38a3e0af050f059f38",
+   "size": 823718,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "crates/sound/data/instruments/recorder.wav",
+   "sha256": "dfae5faef00a5173eeaa09307bed6306f2774d875107a613fd5f99d3f2677886",
+   "size": 149408,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "crates/sound/data/instruments/strings.wav",
+   "sha256": "38151182a5da9cda6a8d913ca668ca4eddabd7fd847b0f9a1e2cb7bcd96ef4a1",
+   "size": 569492,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "crates/sound/data/instruments/viol.wav",
+   "sha256": "fa04951b9e0e42c6884fbf912daea67c41ef43158a8acc68eb593cab96740378",
+   "size": 426650,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "crates/sound/data/instruments/voices.wav",
+   "sha256": "5be4fd0a34ee8d836e043a9b0a9297451670ccda51c3cdd3e1a2264f892c3ad2",
+   "size": 663792,
+   "pack": "repository",
+   "source": "FluidR3_GM.sf2, Ubuntu package fluid-soundfont-gm, http://www.musescore.org/download/fluid-soundfont.tar.gz",
+   "author": "Frank Wen, Toby Smithe and others",
+   "licence": "MIT",
+   "changes": "single notes, one channel, 24 kHz, retuned, evened out, new loops; crates/sound/source/instruments.py",
+   "notice": "crates/sound/data/instruments/NOTICE.txt"
+  },
+  {
+   "path": "client/game/feel/sounds/away_1.wav",
+   "sha256": "b7f123fe272d9bd3ab1def43742f52a23bcb893c403e4f01571ab091b22bc94e",
+   "size": 52964,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/away_2.wav",
+   "sha256": "2bfe53c6f35f6fe13250abc3de0c50106eebc447c4d83b4c103fcb22bb1d4f79",
+   "size": 52964,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/away_3.wav",
+   "sha256": "d3dbab6cf95802924b30858c479130fad42aeed2186e6661794da07670e97926",
+   "size": 52964,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/belt_1.wav",
+   "sha256": "53dba899ef24ba9ae5750ea3ab7650e0f81b8841697556719ea4053dbc229326",
+   "size": 35324,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/belt_2.wav",
+   "sha256": "ebcdead6a55a10c686c85196771e3f850d6ad06213cc99c432f81ab3db0a5125",
+   "size": 35324,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/belt_3.wav",
+   "sha256": "17f09ce30d834f29745b6e5ee968ec4c00526d914c449e93cda6fda2e390e457",
+   "size": 35324,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/heavy_1.wav",
+   "sha256": "c68a36267bd9e4eca62563090b0c64ae5c2e84b072e839aca4c336455e4cc954",
+   "size": 70604,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/heavy_2.wav",
+   "sha256": "d22412a612a53ea6fe042e73cbabfa9b63e74c9abd4493b7c1edf52701754f5a",
+   "size": 70604,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/heavy_3.wav",
+   "sha256": "83c7722fba5345291d1b415f945467268af1df5d8e53d98243569bf032d8b256",
+   "size": 70604,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/refuse_1.wav",
+   "sha256": "57617a08b8ab63bad7618cfe71d8ecc766080202299899f72eacd7a162784989",
+   "size": 22094,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/refuse_2.wav",
+   "sha256": "80d84dbe19502a8a80041ee90712edff16d8faec4317a7ab9b88bb7110bd5e2a",
+   "size": 22094,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/refuse_3.wav",
+   "sha256": "ab2fe9eb85b18b94411d55e59807158672efe8cf0d2580f6e8082cec32ee699d",
+   "size": 22094,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/timber_1.wav",
+   "sha256": "59b31f1284ee76ab839a15d995223c56bf4fbaf7670e7398084430cdebe76cb3",
+   "size": 48554,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/timber_2.wav",
+   "sha256": "9af9eb7132cf3e700676a619ebaee72534d03a686dba4a3f4aff9c627ea66d30",
+   "size": 48554,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/timber_3.wav",
+   "sha256": "734bd7bf3dd3ec504afea66fcc6f6ffa47a03fc33ec0066fddb0a00de752651f",
+   "size": 48554,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/turn_1.wav",
+   "sha256": "b6bf223dadb47012a94d3a2bdd19be09c318d9dac7730acceeca0216ba731224",
+   "size": 10628,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/turn_2.wav",
+   "sha256": "85ac9e40b49acfce7d2706a04c5bafaf1a0908f20a419e45822031810d5710ae",
+   "size": 10628,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
+   "author": "this project",
+   "licence": "own",
+   "changes": "none"
+  },
+  {
+   "path": "client/game/feel/sounds/turn_3.wav",
+   "sha256": "00e7df52dad16b8fd1232dcb4f1aa12906dfeff0766c2c7f3a4f1817f7122ad7",
+   "size": 10628,
+   "pack": "repository",
+   "source": "client/game/feel/make_sounds.py",
    "author": "this project",
    "licence": "own",
    "changes": "none"

@@ -1,5 +1,5 @@
 // What an engine does with the one library: loads it while running, opens a game, plays a
-// moment, and draws a menu and a chest. Argument: the library.
+// moment, and draws a menu and a chest. Arguments: the library, and a folder for the player.
 #include "ff_game.h"
 #include "ff_menus.h"
 #include <atomic>
@@ -22,7 +22,7 @@
     CHECK(name != nullptr)
 
 int main(int argc, char **argv) {
-    CHECK(argc == 2);
+    CHECK(argc == 3);
     void *library = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (library == nullptr) std::fprintf(stderr, "%s\n", dlerror());
     CHECK(library != nullptr);
@@ -38,6 +38,8 @@ int main(int argc, char **argv) {
     FETCH(ff_draw);
     FETCH(ff_draw_raise);
     FETCH(ff_draw_missing);
+    FETCH(ff_weather);
+    FETCH(ff_cover);
     FETCH(ff_sound_open);
     FETCH(ff_sound_hear);
     FETCH(ff_sound_play);
@@ -45,6 +47,12 @@ int main(int argc, char **argv) {
     FETCH(ff_sound_close);
     FETCH(ff_speaker_close);
     FETCH(ff_close);
+    FETCH(ff_start_open);
+    FETCH(ff_start_update);
+    FETCH(ff_start_problem);
+    FETCH(ff_start_leave);
+    FETCH(ff_start_close);
+    FETCH(ffm_open_start);
     FETCH(ffm_version);
     FETCH(ffm_open_game);
     FETCH(ffm_show);
@@ -114,6 +122,23 @@ int main(int argc, char **argv) {
     CHECK(ff_draw(game)->batch_count == 1 && ff_draw_missing(game) == nullptr);
     std::printf("walked %.1f m, menu of %zu triangles\n", end - start, triangles);
     CHECK(end > start + 1.0 && triangles > 1000 && textures > 0);
+    FfWeather sky{};
+    CHECK(ff_weather(game, nullptr, &sky) == FF_BAD_CALL);
+    sky.size = sizeof sky;
+    CHECK(ff_weather(game, nullptr, &sky) == FF_OK && sky.hour >= 8.0f && sky.hour < 8.1f && sky.sun_height > 20.0f);
+    CHECK(ff_weather(game, "hour=0,rain=0.5", &sky) == FF_OK && sky.night == 1.0f && sky.rain == 0.5f);
+    CHECK(ff_weather(game, "snow=1", &sky) == FF_BAD_CALL && ff_weather(nullptr, nullptr, &sky) == FF_BAD_CALL);
+    // The chest stands above the land around it, and nothing else does.
+    FfCover roofs{};
+    std::vector<float> heights(32 * 32);
+    CHECK(ff_cover(game, &roofs, heights.data()) == FF_BAD_CALL);
+    roofs.size = sizeof roofs;
+    roofs.east = place.pos.x - 4000;
+    roofs.north = place.pos.z - 4000;
+    roofs.cell = 250;
+    roofs.cells = 32;
+    CHECK(ff_cover(game, &roofs, nullptr) == FF_BAD_CALL && ff_cover(game, &roofs, heights.data()) == FF_OK);
+    CHECK(heights[16 * 32 + 16] > float(place.pos.y) / 1000 + 0.5f && heights[0] < heights[16 * 32 + 16] - 0.3f);
     // The sound card asks from a thread of its own.
     FfSpeaker *speaker = nullptr;
     FfSound *sound = ff_sound_open(&speaker);
@@ -132,6 +157,8 @@ int main(int argc, char **argv) {
     hears.size = sizeof hears;
     hears.seconds = 0.016667f;
     hears.wind = 0.5f;
+    hears.rain = 0.2f;
+    hears.music = 1.0f;
     hears.all = hears.people = hears.factory = hears.around = hears.menus = 1.0f;
     int wrong = ff_sound_play(sound, "menu_press", nullptr, 1.0f) != FF_OK;
     wrong += ff_sound_play(sound, "nothing", nullptr, 1.0f) != FF_NO_SUCH_THING;
@@ -150,5 +177,21 @@ int main(int argc, char **argv) {
 
     ffm_close(menus);
     ff_close(game);
+
+    // The start of the game, as the header says: its menus, a way in that is given up, and the end.
+    why[0] = 0;
+    FfStartHow before{};
+    before.size = sizeof before;
+    CHECK(ff_start_open(FF_CLIENT_VERSION, &before, why, sizeof why) == nullptr && why[0] != 0);
+    before.folder = argv[2];
+    FfStart *start_of_game = ff_start_open(FF_CLIENT_VERSION, &before, why, sizeof why);
+    CHECK(start_of_game != nullptr);
+    menus = ffm_open_start(FFM_VERSION, start_of_game);
+    CHECK(menus != nullptr);
+    CHECK(ff_start_update(start_of_game, 16667) == nullptr);
+    CHECK(ff_start_problem(start_of_game, why, sizeof why) == 0);
+    ffm_close(menus);
+    ff_start_leave(start_of_game);
+    ff_start_close(start_of_game);
     return dlclose(library);
 }

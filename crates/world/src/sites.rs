@@ -18,7 +18,7 @@ pub(crate) struct Sites {
     /// The team that begins on a site. From the map.
     homes: BTreeMap<SiteId, TeamId>,
     /// What stands on each site and counts, and whose it is. Computed from the buildings.
-    held: BTreeMap<SiteId, (TeamId, BTreeSet<EntityId>)>,
+    pub(crate) held: BTreeMap<SiteId, (TeamId, BTreeSet<EntityId>)>,
     /// For each start site of a team that has begun: the last tick at which one of its
     /// machines was seen working, or the team began. Part of the state.
     pub(crate) worked: BTreeMap<SiteId, u64>,

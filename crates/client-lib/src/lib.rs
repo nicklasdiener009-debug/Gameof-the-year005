@@ -6,14 +6,22 @@
 
 #[doc(hidden)]
 pub mod c;
+mod cover;
 mod draw;
+mod lobby;
 mod prepare;
 mod real;
 mod sound;
+mod weather;
 
+pub use cover::{cover, FfCover};
 pub use draw::Drawing;
 pub use ff_client_core as client_core;
 pub use ff_menus as menus;
+pub use lobby::Lobby;
 pub use prepare::prepare;
 pub use real::{Known, Real};
+#[doc(hidden)]
+pub use sound::walkers;
 pub use sound::{Hears, Listening};
+pub use weather::{weather, FfWeather};

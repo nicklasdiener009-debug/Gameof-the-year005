@@ -8,6 +8,8 @@ use std::path::Path;
 const TICKS_PER_MINUTE: u32 = 1200;
 /// Splitters and mergers are cubes of this size unless the data says otherwise.
 const JUNCTION_MM: i32 = 2000;
+/// A post is this wide.
+const POST_MM: i32 = 1000;
 /// Solid parts of one structure.
 const MOST_BOXES: usize = 32;
 
@@ -356,6 +358,10 @@ fn junction_ports(kind: TransportKind) -> Vec<Port> {
         TransportKind::Merger => {
             vec![side(0, 1, b, Flow::Out), side(-1, 0, b, Flow::In), side(0, -1, b, Flow::In), side(1, 0, b, Flow::In)]
         }
+        // In on one side, out on the other.
+        TransportKind::Post => [(-1, Flow::In), (1, Flow::Out)]
+            .map(|(z, flow)| Port { pos: Pos::new(0, 1000, z * POST_MM / 2), ..side(0, z, b, flow) })
+            .to_vec(),
         TransportKind::Gearbox => [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, s, Flow::Out)).to_vec(),
         TransportKind::PipeCross => {
             [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, PortKind::Pipe, Flow::Both)).to_vec()
@@ -392,7 +398,7 @@ fn entries(files: &BTreeMap<String, Vec<u8>>, kind: &str) -> Result<Vec<(String,
     Ok(all.into_iter().collect())
 }
 
-const KINDS: [&str; 12] = [
+const KINDS: [&str; 13] = [
     "items",
     "recipes",
     "machines",
@@ -405,6 +411,7 @@ const KINDS: [&str; 12] = [
     "clocks",
     "rarities",
     "balance",
+    "parts",
 ];
 
 impl Content {
@@ -681,14 +688,15 @@ impl Content {
                 "mount" => TransportKind::Mount,
                 "hand_cart" => TransportKind::HandCart,
                 "pipe_cross" => TransportKind::PipeCross,
+                "post" => TransportKind::Post,
                 k => return e.wrong(&format!("kind {k}")),
             };
             let per_min: u32 = e.or("per_min")?;
             if per_min > 0 && !TICKS_PER_MINUTE.is_multiple_of(per_min) {
                 return e.wrong("per_min must divide 1200");
             }
-            use TransportKind::{Belt, Lift, Merger, Sorter, Splitter};
-            if per_min == 0 && matches!(kind, Belt | Lift | Splitter | Merger | Sorter) {
+            use TransportKind::{Belt, Lift, Merger, Post, Sorter, Splitter};
+            if per_min == 0 && matches!(kind, Belt | Lift | Splitter | Merger | Sorter | Post) {
                 return e.wrong("needs per_min");
             }
             let own = ports(e.or("ports")?, &e.at)?;
@@ -708,7 +716,10 @@ impl Content {
                 slots: e.or("slots")?,
                 priority: e.or("priority")?,
                 ports: if own.is_empty() { junction_ports(kind) } else { own },
-                size: Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
+                size: match kind {
+                    Post => Pos::new(POST_MM, JUNCTION_MM, POST_MM),
+                    _ => Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
+                },
             };
             e.skip(&["name", "description", "litres_per_min", "power_w", "tank_l", "lift_cm"]);
             e.done()?;
@@ -729,8 +740,9 @@ impl Content {
                 build_cost: price(&mut e, "build_cost")?,
                 health: e.or("health")?,
                 upkeep: all_solid(&e.at, n.amounts(&e.at, upkeep)?)?,
+                climb: e.or::<String>("kind")? == "ladder",
             });
-            e.skip(&["name", "description", "kind"]);
+            e.skip(&["name", "description"]);
             e.done()?;
         }
 
@@ -821,6 +833,48 @@ impl Content {
             clocks.push(clock);
         }
 
+        let mut parts = Vec::new();
+        for (id, mut e) in each("parts") {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Fit {
+                machine: String,
+                from_tier: u8,
+            }
+            let item = ItemId(n.find(&e.at, "items", &id)?);
+            let slot = match e.need::<String>("slot")?.as_str() {
+                "tool" => 0,
+                "drive" => 1,
+                "mount" => 2,
+                "boost" => PART_SLOTS as u8,
+                s => return e.wrong(&format!("slot {s}")),
+            };
+            let mut fits = Vec::new();
+            for f in e.need::<Vec<Fit>>("fits")? {
+                fits.push((MachineId(n.find(&e.at, "machines", &f.machine)?), f.from_tier));
+            }
+            let part = SlotPart {
+                item,
+                slot,
+                fits,
+                speed_pct: e.maybe("speed_pct")?.unwrap_or(100),
+                power_pct: e.maybe("power_pct")?.unwrap_or(100),
+                free_run_every: e.maybe("free_run_every")?.unwrap_or(0),
+                max_setting_pct: e.maybe("max_setting_pct")?.unwrap_or(0),
+            };
+            let percent = 1..=1000;
+            if !percent.contains(&part.speed_pct) || !percent.contains(&part.power_pct) || part.free_run_every == 1 {
+                return e.wrong("speed_pct, power_pct or free_run_every is out of range");
+            }
+            let plain = (part.speed_pct, part.power_pct, part.free_run_every, part.max_setting_pct) == (100, 100, 0, 0);
+            if usize::from(part.slot) == PART_SLOTS && !plain {
+                return e.wrong("a boost part has no effects of its own");
+            }
+            e.done()?;
+            parts.push(part);
+        }
+        parts.sort_by_key(|p| p.item);
+
         let mut balance = BTreeMap::new();
         for (id, mut e) in each("balance") {
             let (value, low, high): (i64, i64, i64) = (e.need("value")?, e.need("min")?, e.need("max")?);
@@ -843,6 +897,7 @@ impl Content {
             stages,
             unlocks,
             clocks,
+            parts,
             titles,
             balance,
             hash,

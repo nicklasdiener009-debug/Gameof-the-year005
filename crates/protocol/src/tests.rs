@@ -4,7 +4,11 @@ use ff_base::{Bad, Pos, Rng, StateHash, Wire};
 use ff_content::*;
 
 fn step(number: u32) -> Move {
-    Move { number, right: -1, forward: 127, turn: 300, jump: true, sprint: false }
+    Move { number, right: -1, forward: 127, turn: 300, jump: true, sprint: false, look_up: 0 }
+}
+
+fn swing(number: u32) -> Swing {
+    Swing { number, seen: 300, yaw: -1, pitch: 1, turn: 300, reach: -1, buttons: 5, right: -1, forward: 127 }
 }
 
 /// One of each, as bytes. A change here means a new `PROTOCOL`.
@@ -34,14 +38,35 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
             vec![2, 2, 1, 0, 9, 4, 172, 2, 200, 1, 4, 200, 1],
         ),
         (
-            Moves { list: vec![step(1), step(2)] },
+            Moves { list: vec![Move { look_up: -30, ..step(1) }, step(2)] },
             Lossy,
-            vec![3, 2, 1, 1, 254, 1, 172, 2, 1, 0, 2, 1, 254, 1, 172, 2, 1, 0],
+            vec![3, 2, 1, 1, 254, 1, 172, 2, 1, 0, 59, 2, 1, 254, 1, 172, 2, 1, 0, 0],
         ),
         (RequestSite { site: SiteId(5) }, Reliable, vec![4, 5]),
         (Ping { id: 200 }, Lossy, vec![5, 200, 1]),
         (Bye {}, Reliable, vec![6]),
+        (Ask {}, Reliable, vec![7]),
+        (Swings { list: vec![swing(9)] }, Lossy, vec![8, 1, 9, 172, 2, 1, 2, 172, 2, 1, 5, 1, 254, 1]),
     ]
+}
+
+fn blade() -> Blade {
+    Blade {
+        player: PlayerId(4),
+        team: TeamId(1),
+        pos: Pos::new(1, -1, 2),
+        turn: 300,
+        going: (-1, 1),
+        yaw: -2,
+        pitch: 2,
+        yaw_speed: -3,
+        pitch_speed: 3,
+        reach: -4,
+        lift: 4,
+        doing: SwordDoing::WindsUp { stab: true, steps: 30 },
+        since: 9,
+        side: -90,
+    }
 }
 
 fn block() -> Placed {
@@ -89,6 +114,15 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         pos: Pos::new(1, -1, 2),
         turn: 300,
         moving: Moving::WALKS.and(Moving::IN_AIR),
+        look_up: 30,
+    };
+    let busy = BodyNews {
+        player: PlayerId(4),
+        doing: crate::Doing::Working {},
+        since: 100,
+        at: Some(EntityId(200)),
+        in_hand: Some(ItemId(3)),
+        worn: Worn([Some(ItemId(5)), None, None, None, None, None, Some(ItemId(300))]),
     };
     vec![
         (
@@ -135,12 +169,12 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (
             Bodies { step: 300, your_move: 9, you, list: vec![body] },
             Lossy,
-            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 5],
+            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 5, 60],
         ),
         (Events { list: vec![Event::Left { player: PlayerId(4) }] }, Reliable, vec![9, 1, 2, 4]),
         (Unlocks { list: vec![UnlockId(1), UnlockId(7)] }, Reliable, vec![10, 2, 1, 7]),
         (Pong { id: 200, step: 300 }, Lossy, vec![11, 200, 1, 172, 2]),
-        (Bye { reason: "ab".into(), again: true }, Reliable, vec![12, 2, 97, 98, 1]),
+        (Bye { reason: "ab".into(), again: true, end: End::Closed {} }, Reliable, vec![12, 2, 97, 98, 1, 2]),
         (SiteLeft { site: SiteId(5) }, Reliable, vec![13, 5]),
         (
             Team {
@@ -151,12 +185,31 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                     delivery: vec![Delivery { item: ItemId(4), all: 200, missing: 5 }],
                     begun: vec![(UnlockId(6), vec![(ItemId(7), 8)])],
                     offers: vec![Offer { item: ItemId(9), price: 10, left: 11 }],
+                    lessons: vec![LessonNews { unlock: UnlockId(3), done: 2, have: vec![5, 0] }],
+                    raid: RaidNews {
+                        hour: 3,
+                        starts: 200,
+                        closed: true,
+                        agreed: vec![PlayerId(4)],
+                        needed: 2,
+                        bound: true,
+                        raiding: false,
+                        raided: true,
+                    },
                 },
             },
             Reliable,
-            vec![14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11],
+            vec![
+                14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 1, 3, 2, 2, 5, 0, 3, 200, 1, 1, 1, 4,
+                2, 1, 0, 1,
+            ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
+        (
+            World { name: "ab".into(), teams: vec![TeamCount { members: 2, online: 1, places: 4 }] },
+            Reliable,
+            vec![16, 2, 97, 98, 1, 2, 1, 4],
+        ),
         (
             Mounts { step: 300, list: vec![mount], gone: vec![EntityId(6)] },
             Reliable,
@@ -188,6 +241,21 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             },
             Reliable,
             vec![23, 1, 7, 1, 5, 1, 0, 1, 2, 1, 4, 1, 6],
+        ),
+        (
+            Doing { step: 300, list: vec![BodyNews::nothing(PlayerId(1)), busy] },
+            Reliable,
+            vec![24, 172, 2, 2, 1, 0, 0, 0, 0, 0, 4, 3, 100, 1, 200, 1, 1, 3, 65, 5, 172, 2],
+        ),
+        (
+            Fighters { step: 300, your_move: 9, part: 1, you: None, list: vec![blade()] },
+            Lossy,
+            vec![30, 172, 2, 9, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 1, 2, 3, 4, 5, 6, 7, 8, 1, 1, 30, 9, 179, 1],
+        ),
+        (
+            Health { life: 90, parts: vec![100, 0, 1, 2, 3, 4, 5], lies: Some(300) },
+            Reliable,
+            vec![31, 90, 7, 100, 0, 1, 2, 3, 4, 5, 1, 172, 2],
         ),
     ]
 }
@@ -268,7 +336,7 @@ fn random_and_mutated_bytes_never_panic() {
             bytes = (0..rng.below(40)).map(|_| rng.next_u64() as u8).collect();
             // Otherwise most would fail at the first byte.
             if let Some(tag) = bytes.first_mut() {
-                *tag %= 14;
+                *tag %= 32;
             }
         }
         for _ in 0..=rng.below(3) {
@@ -332,6 +400,18 @@ fn limits_hold_in_both_directions() {
         ClientMessage::Moves { list: vec![step(2), step(1)] },
         ClientMessage::Moves { list: (1..=7).map(step).collect() },
         ClientMessage::Moves { list: vec![Move { right: -128, ..step(1) }] },
+        ClientMessage::Moves { list: vec![Move { look_up: 31, ..step(1) }] },
+        ClientMessage::Moves { list: vec![step(1), Move { look_up: -31, ..step(2) }] },
+        ClientMessage::Moves { list: vec![Move { look_up: i8::MIN, ..step(1) }] },
+        ClientMessage::Commands { list: vec![numbered(1, swing(1).command(true))] },
+        ClientMessage::Swings { list: vec![] },
+        ClientMessage::Swings { list: vec![swing(2), swing(1)] },
+        ClientMessage::Swings { list: (1..=7).map(swing).collect() },
+        ClientMessage::Swings { list: vec![Swing { forward: -128, ..swing(1) }] },
+        ClientMessage::Swings { list: vec![Swing { yaw: 180_001, ..swing(1) }] },
+        ClientMessage::Swings { list: vec![Swing { pitch: i32::MIN, ..swing(1) }] },
+        ClientMessage::Swings { list: vec![Swing { reach: 2, ..swing(1) }] },
+        ClientMessage::Swings { list: vec![Swing { buttons: 8, ..swing(1) }] },
     ];
     for message in bad {
         assert!(message.encode().is_err(), "{message:?}");
@@ -356,13 +436,57 @@ fn limits_hold_in_both_directions() {
         ..block()
     };
     assert!(ServerMessage::Buildings { placed: vec![odd], removed: vec![] }.encode().is_err());
+
+    let body =
+        |look_up| Body { player: PlayerId(4), team: TeamId(1), pos: point, turn: 0, moving: Moving::STANDS, look_up };
+    let nobody = BodyNews::nothing;
+    let bodies =
+        |look_up| ServerMessage::Bodies { step: 1, your_move: 1, you: OwnBody::default(), list: vec![body(look_up)] };
+    let doing = |list| ServerMessage::Doing { step: 300, list };
+    assert!(
+        bodies(-30).encode().is_ok() && doing(vec![BodyNews { since: 100, ..nobody(PlayerId(1)) }]).encode().is_ok()
+    );
+    let bad = [
+        bodies(31),
+        bodies(i8::MIN),
+        // Begun later than now, at nothing that has a number, twice the same, too many.
+        doing(vec![BodyNews { since: 101, ..nobody(PlayerId(1)) }]),
+        doing(vec![BodyNews { at: Some(EntityId(0)), ..nobody(PlayerId(1)) }]),
+        doing(vec![nobody(PlayerId(2)), nobody(PlayerId(2))]),
+        doing((1..=129).map(|n| nobody(PlayerId(n))).collect()),
+    ];
+    for message in bad {
+        assert!(message.encode().is_err(), "{message:?}");
+        assert_eq!(ServerMessage::decode(message.kind().channel, &message.to_bytes()), Err(Bad::Value), "{message:?}");
+    }
+    // No such doing, and an eighth thing to wear.
+    for bytes in [[24, 3, 1, 1, 7, 0, 0, 0, 0], [24, 3, 1, 1, 0, 0, 0, 0, 128]] {
+        assert_eq!(ServerMessage::decode(Channel::Reliable, &bytes), Err(Bad::Value));
+    }
 }
 
 #[test]
 fn the_largest_values_fit() {
-    let m = Move { number: u32::MAX, right: -127, forward: -127, turn: u16::MAX, jump: true, sprint: true };
+    let m =
+        Move { number: u32::MAX, right: -127, forward: -127, turn: u16::MAX, jump: true, sprint: true, look_up: -30 };
     let list = (0..6).map(|i| Move { number: u32::MAX - 5 + i, ..m }).collect();
-    assert!(ClientMessage::Moves { list }.encode().is_ok());
+    let (_, bytes) = ClientMessage::Moves { list }.encode().unwrap();
+    assert_eq!(bytes.len(), 92);
+    let s = Swing {
+        number: 0,
+        seen: u64::MAX,
+        yaw: -180_000,
+        pitch: -180_000,
+        turn: u16::MAX,
+        reach: -1,
+        buttons: 7,
+        right: -127,
+        forward: -127,
+    };
+    let list = (0..6).map(|i| Swing { number: u32::MAX - 5 + i, ..s }).collect();
+    assert!(ClientMessage::Swings { list }.encode().is_ok());
+    let health = ServerMessage::Health { life: 100, parts: vec![100; PARTS], lies: Some(u64::MAX) };
+    assert!(health.encode().is_ok());
     let hello = ClientMessage::Hello {
         name: "x".repeat(LONGEST_NAME_BYTES),
         team: TeamId(u16::MAX),
@@ -391,7 +515,7 @@ fn the_largest_values_fit() {
     assert!(ServerMessage::SiteHash { site: SiteId(u16::MAX), tick: u64::MAX, hash }.encode().is_ok());
     let slots = vec![Some(Stack { item: ItemId(u16::MAX), amount: u32::MAX }); MOST_SLOTS];
     assert!(ServerMessage::Bag { slots }.encode().is_ok());
-    assert!(ServerMessage::Bye { reason: "x".repeat(1000), again: true }.encode().is_ok());
+    assert!(ServerMessage::Bye { reason: "x".repeat(1000), again: true, end: End::Other {} }.encode().is_ok());
     let list = (0..4096).map(UnlockId).collect();
     assert!(ServerMessage::Unlocks { list }.encode().is_ok());
 }
@@ -407,6 +531,7 @@ fn long_lists_are_split() {
             pos: far,
             turn: u16::MAX,
             moving: Moving::STANDS,
+            look_up: -30,
         })
         .collect();
     let mut back = Vec::new();
@@ -427,6 +552,25 @@ fn long_lists_are_split() {
         back.extend(list);
     }
     assert_eq!(back, bodies);
+
+    let news: Vec<BodyNews> = (0..300)
+        .map(|i| BodyNews {
+            player: PlayerId(u32::MAX - 300 + i),
+            doing: Doing::Crafting {},
+            since: u64::MAX / 3,
+            at: Some(EntityId(u32::MAX)),
+            in_hand: Some(ItemId(u16::MAX)),
+            worn: Worn([Some(ItemId(u16::MAX)); 7]),
+        })
+        .collect();
+    let mut back = Vec::new();
+    for message in ServerMessage::doing(u64::MAX, news.clone()) {
+        let (channel, bytes) = message.encode().unwrap();
+        let Ok(ServerMessage::Doing { list, .. }) = ServerMessage::decode(channel, &bytes) else { panic!() };
+        back.extend(list);
+    }
+    assert_eq!(back, news);
+    assert_eq!(ServerMessage::doing(1, vec![]).count(), 0);
 
     let place = MountPlace {
         entity: EntityId(u32::MAX),
@@ -578,7 +722,7 @@ fn a_token_is_never_shown() {
 }
 
 fn drain(inbox: &mut MoveInbox) -> Vec<u32> {
-    std::iter::from_fn(|| inbox.next_step().map(|m| m.number)).collect()
+    std::iter::from_fn(|| inbox.next_step().map(|m| m.number())).collect()
 }
 
 #[test]
@@ -586,7 +730,7 @@ fn a_move_is_used_once_and_in_order() {
     let mut inbox = MoveInbox::default();
     inbox.receive(&[step(1), step(2)]);
     inbox.receive(&[step(1), step(2), step(3)]);
-    assert_eq!(inbox.next_step(), Some(step(1)));
+    assert_eq!(inbox.next_step(), Some(step(1).into()));
     inbox.receive(&[step(1), step(2), step(3), step(4)]); // the same packet late or twice
     assert_eq!(drain(&mut inbox), [2, 3, 4]);
     inbox.receive(&[step(3), step(4)]);
@@ -599,7 +743,43 @@ fn a_move_is_used_once_and_in_order() {
     // The first version of a number counts.
     inbox.receive(&[step(8)]);
     inbox.receive(&[Move { jump: false, ..step(8) }]);
-    assert_eq!(inbox.next_step(), Some(step(8)));
+    assert_eq!(inbox.next_step(), Some(step(8).into()));
+}
+
+#[test]
+fn a_held_step_is_told_as_walked() {
+    let mut inbox = MoveInbox::default();
+    assert_eq!((inbox.next_step(), inbox.walked()), (None, 0));
+    inbox.receive(&[step(1)]);
+    inbox.next_step();
+    // Two steps with nothing new: the body walked on.
+    inbox.next_step();
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (1, 3));
+    // The late ones arrive together: what still waits is walked already.
+    inbox.receive(&[step(2), step(3), step(4)]);
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (2, 4));
+    inbox.next_step();
+    inbox.next_step();
+    assert_eq!((inbox.done(), inbox.walked()), (4, 4));
+    // Never more than half a second ahead.
+    (0..100).for_each(|_| assert!(inbox.next_step().is_none()));
+    assert_eq!(inbox.walked(), 4 + MoveInbox::MOST_HELD);
+}
+
+/// A game that stood still made no movements for that time, so none are late.
+#[test]
+fn a_stall_is_forgotten_with_the_next_movement() {
+    let mut inbox = MoveInbox::default();
+    inbox.receive(&[step(1)]);
+    inbox.next_step();
+    (0..60).for_each(|_| assert!(inbox.next_step().is_none()));
+    for n in 2..100 {
+        inbox.receive(&[step(n)]);
+        inbox.next_step();
+        assert_eq!((inbox.done(), inbox.walked()), (n, n));
+    }
 }
 
 #[test]
@@ -613,6 +793,61 @@ fn nobody_saves_up_moves() {
     assert_eq!(drain(&mut inbox), [u32::MAX]);
     inbox.receive(&[step(u32::MAX), step(1)]);
     assert_eq!(drain(&mut inbox), [0; 0]);
+}
+
+/// Steps on foot and with a sword in the hand share their numbers, and only somebody who has one in the hand fights.
+#[test]
+fn moves_and_swings_take_turns() {
+    let mut inbox = MoveInbox::default();
+    inbox.receive(&[step(1), step(2)]);
+    inbox.receive(&[swing(2), swing(3), swing(4)]);
+    inbox.receive(&[step(4), step(5)]);
+    let all: Vec<Stride> = std::iter::from_fn(|| inbox.next_step()).collect();
+    assert_eq!(all, [step(1).into(), step(2).into(), swing(3).into(), swing(4).into(), step(5).into()]);
+    assert!(matches!(all[2].command(true), PlayerCommand::Fight { seen: 300, buttons: 5, .. }));
+    let PlayerCommand::Move { right, forward, turn: 300, jump: false, sprint: false } = all[2].command(false) else {
+        panic!()
+    };
+    assert_eq!((right.get(), forward.get()), (-1, 127));
+}
+
+/// However many are in sight, each message goes into one packet, and none are lost on the way.
+#[test]
+fn a_crowd_with_swords_is_split() {
+    let far = Pos::new(i32::MIN, i32::MAX, i32::MIN);
+    let large = |i| Blade {
+        player: PlayerId(u32::MAX - i),
+        team: TeamId(u16::MAX),
+        pos: far,
+        turn: u16::MAX,
+        going: (i16::MIN, i16::MIN),
+        yaw: i16::MIN,
+        pitch: i16::MIN,
+        yaw_speed: i32::MIN,
+        pitch_speed: i32::MIN,
+        reach: i16::MIN,
+        lift: i16::MIN,
+        doing: SwordDoing::WindsUp { stab: true, steps: 255 },
+        since: u16::MAX,
+        side: i16::MIN,
+    };
+    // a fighter for whom every number is as large as it can be
+    let mut bytes: Vec<u8> = vec![];
+    ff_combat::Fighter::extremes(&mut bytes);
+    let fighter = ff_combat::Fighter::from_bytes(&bytes).unwrap();
+    let you = Some(OwnFighter { middle: far, fighter });
+    let list: Vec<Blade> = (0..64).map(large).collect();
+    let (mut back, mut own) = (vec![], 0);
+    for m in ServerMessage::fighters(u64::MAX, u32::MAX, you, list.clone()) {
+        let (channel, bytes) = m.encode().unwrap();
+        assert!(bytes.len() <= LARGEST_LOSSY);
+        let Ok(ServerMessage::Fighters { you, list, .. }) = ServerMessage::decode(channel, &bytes) else { panic!() };
+        own += u32::from(you.is_some());
+        back.extend(list);
+    }
+    assert_eq!((back, own), (list, 1));
+    assert_eq!(ServerMessage::fighters(1, 1, None, vec![]).count(), 1);
+    assert_eq!(ServerMessage::fighters(1, 1, you, vec![]).count(), 1);
 }
 
 /// Packets lost, repeated and mixed up: what comes out always rises, and with six in
@@ -634,7 +869,7 @@ fn moves_over_a_bad_line() {
             }
             *at > now
         });
-        used.extend(inbox.next_step().map(|m| m.number));
+        used.extend(inbox.next_step().map(|m| m.number()));
     }
     assert!(used.windows(2).all(|two| two[0] < two[1]));
     assert!(used.len() > 5900, "only {} of 6000", used.len());
@@ -642,6 +877,10 @@ fn moves_over_a_bad_line() {
 
 #[test]
 fn a_join_code_can_be_read_out() {
+    // Only letters: it goes into the clipboard of the player.
+    let hello = |code: &str| [&[1, 1, 65, 0, 0, 0, code.len() as u8][..], code.as_bytes()].concat();
+    assert!(ClientMessage::decode(Channel::Reliable, &hello("ABC")).is_ok());
+    assert!(ClientMessage::decode(Channel::Reliable, &hello("A\nB")).is_err());
     let mut rng = Rng::new(4, "codes");
     let mut letters = std::collections::BTreeSet::new();
     for _ in 0..1000 {
@@ -652,4 +891,28 @@ fn a_join_code_can_be_read_out() {
         assert_eq!(JoinCode::typed(&format!(" {} - {b}\n", a.to_lowercase())), code);
     }
     assert_eq!(letters.iter().collect::<String>(), "ABCDEFGHJKMNPRSTWXYZ");
+}
+
+/// What is seen of a fighter is enough to put one there who looks the same.
+#[test]
+fn a_blade_makes_the_fighter_it_was_made_of() {
+    let whole = ff_combat::Fighter { alive: true, ..<_>::default() };
+    let field = ff_combat::Field { middle: Pos::new(5000, 100, -7000) };
+    let all = [
+        SwordDoing::Nothing {},
+        SwordDoing::WindsUp { stab: true, steps: 30 },
+        SwordDoing::Strikes { stab: false, spent: true },
+        SwordDoing::Strikes { stab: true, spent: false },
+        SwordDoing::Recovers {},
+        SwordDoing::Reels {},
+        SwordDoing::Guards {},
+        SwordDoing::StepsAside {},
+        SwordDoing::Lies {},
+    ];
+    for doing in all {
+        let one = Blade { doing, ..blade() };
+        assert_eq!(Blade::of(one.player, &field, &one.fighter(&field, whole)), one);
+    }
+    // from very far away it takes no part
+    assert!(!blade().fighter(&ff_combat::Field { middle: Pos::new(300_000, 0, 0) }, whole).alive);
 }

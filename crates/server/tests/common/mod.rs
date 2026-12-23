@@ -1,4 +1,10 @@
 //! A server and players in one thread: every call of `frame` lets one step pass for all.
+//!
+//! `Stage::new` connects through the real network. Its threads run in real time, so there a
+//! step takes `pace`, and on a busy machine the game and the line drift apart.
+//! `Stage::clocked` (in `clocked.rs`, which a test program takes in by itself) connects
+//! through lines that keep the game's clock: every run is the same. Whoever measures time or
+//! way takes this one.
 #![allow(dead_code)] // each test program uses only a part
 
 use ff_api::*;
@@ -8,6 +14,7 @@ use ff_content::*;
 use ff_server::{Options, Server};
 use ff_terrain::Map;
 use std::collections::BTreeMap;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -53,6 +60,12 @@ pub fn open() -> Options {
 pub struct Folder(pub PathBuf);
 
 impl Folder {
+    /// How much is in it.
+    pub fn bytes(&self) -> u64 {
+        let files = std::fs::read_dir(&self.0).unwrap().filter_map(|f| f.ok()?.metadata().ok());
+        files.filter(|m| m.is_file()).map(|m| m.len()).sum()
+    }
+
     pub fn new(name: &str) -> Self {
         let path = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
@@ -123,6 +136,14 @@ pub fn walk(right: i8, forward: i8) -> PlayerCommand {
     PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: true }
 }
 
+/// Lines that keep the game's clock. This file does not know which, because other crates
+/// take it in too.
+pub trait Lines {
+    /// The address of a new line without loss to the server.
+    fn open(&mut self, server: SocketAddr) -> SocketAddr;
+    fn pass(&mut self, microseconds: u64);
+}
+
 pub struct Stage {
     pub server: Option<Server>,
     pub players: Vec<Player>,
@@ -131,6 +152,8 @@ pub struct Stage {
     pub map: Arc<Map>,
     pub pace: Duration,
     next: Instant,
+    /// On the game's clock: the lines of those who come without a bad one.
+    pub near: Option<Box<dyn Lines>>,
     /// What the sites really were, tick by tick.
     truth: BTreeMap<(SiteId, u64), StateHash>,
 }
@@ -151,6 +174,7 @@ impl Stage {
             map,
             pace,
             next: Instant::now(),
+            near: None,
             truth: BTreeMap::new(),
         };
         new.start(Options { new: Some(7), ..open() });
@@ -170,9 +194,20 @@ impl Stage {
         Client::connect(self.content.clone(), self.map.clone(), address, name, TeamId(team), &token).unwrap()
     }
 
+    /// Where one more comes in without a bad line.
+    pub fn invitation(&mut self) -> String {
+        let direct = self.server().invitation();
+        let at = self.server().address();
+        let Some(near) = &mut self.near else { return direct };
+        let line = near.open(at);
+        let secret = direct.split_once('#').unwrap().1;
+        format!("{line}#{secret}")
+    }
+
     /// Lets a player in, and gives the number in `players`.
     pub fn join(&mut self, name: &str, team: u16) -> usize {
-        self.join_at(&self.server().invitation(), name, team)
+        let address = self.invitation();
+        self.join_at(&address, name, team)
     }
 
     pub fn join_at(&mut self, address: &str, name: &str, team: u16) -> usize {
@@ -201,6 +236,14 @@ impl Stage {
         for p in &mut self.players {
             p.client.update(STEP_US);
             p.notes.extend(p.client.notes());
+        }
+        self.wait();
+    }
+
+    /// Until the next step is due.
+    pub fn wait(&mut self) {
+        if let Some(lines) = &mut self.near {
+            return lines.pass(STEP_US);
         }
         self.next = (self.next + self.pace).max(Instant::now() - Duration::from_millis(50));
         std::thread::sleep(self.next.saturating_duration_since(Instant::now()));

@@ -19,14 +19,14 @@ TINT = {"grass_medium_01": (.95, 1.0, .58), "grass_medium_02": (.90, .88, .52), 
         "dead_tree_trunk_02": (.60, .55, .50), "tree_stump_01": (.60, .56, .50), "nettle_plant": (.60, .66, .45), "celandine_01": (.65, .70, .50), "shrub_02": (.70, .78, .48)}
 # Leaves of our own: colours by the tone of the corner (place, colour), whether leaf.png lies on them,
 # and how much light comes through.
-HERBS = [(.030, .050, .016), (.085, .120, .032), (.300, .235, .095), (.075, .036, .016), (.200, .060, .135), (.420, .270, .020), (.070, .095, .260), (.300, .035, .025), (.560, .520, .420), (.460, .330, .110)]
+HERBS = [(.030, .050, .016), (.085, .120, .032), (.300, .235, .095), (.075, .036, .016), (.200, .060, .135), (.420, .270, .020), (.070, .095, .260), (.300, .035, .025), (.560, .520, .420), (.460, .330, .110), (.012, .010, .009), (.150, .140, .125)]
 TONES = {
     "Leaf": ([(0, (.075, .10, .022)), (.72, (.16, .18, .035)), (.93, (.36, .24, .04)), (1, (.40, .16, .03))], True, .45),
     "Gold": ([(0, (.14, .13, .020)), (.45, (.36, .24, .025)), (1, (.52, .33, .035))], True, .50),
     "Needle": ([(0, (.012, .028, .014)), (1, (.045, .075, .030))], False, .25),
     "Beard": ([(0, (.07, .085, .06)), (1, (.17, .19, .13))], False, .30),
     "Dead": ([(0, (.10, .045, .015)), (1, (.34, .17, .05))], True, .20),
-    "Herb": ([(k / 9, colour) for k, colour in enumerate(HERBS)], False, .40),
+    "Herb": ([(k / 11, colour) for k, colour in enumerate(HERBS)], False, .40),
 }
 # How light the shaded corners of a leaf are.
 LOW = {"Herb": .25}
@@ -45,3 +45,13 @@ HAZE = 420.0
 BOXES = {"wall": (False, (1, .96, .88)), "stone": (False, (.80, .82, .84)), "pillar": (False, (1.1, 1.06, .98)), "stairs": (False, (.95, .92, .86)),
          "fence": (False, (.72, .74, .72)), "floor": (True, (.80, .72, .62)), "roof": (True, (.42, .40, .40)), "cover": (True, (1, .90, .76)),
          "timber": (True, (.86, .72, .58))}
+# The materials of the abbey's models (world/abbey), by their names there: the scan of the stone or of the timber
+# with a tint on top, or a plain metal or glowing colour of its own.
+ABBEY = {"rubble": ("stone", (.85, .83, .78)), "stone_cut": ("stone", (1, .96, .88)), "ashlar": ("stone", (1.05, 1, .92)),
+         "lime": ("stone", (1.5, 1.45, 1.3)), "paving": ("stone", (.70, .70, .68)), "cobble": ("stone", (.62, .60, .56)),
+         "slate": ("stone", (.40, .43, .50)), "slate_laid": ("stone", (.44, .47, .53)), "brick_fire": ("stone", (.90, .45, .32)),
+         "thatch": ("timber", (1.1, .95, .55)), "shingle_old": ("timber", (.55, .52, .48)), "oak": ("timber", (.86, .72, .58)),
+         "oak_dark": ("timber", (.50, .40, .32)), "rope": ("timber", (1.1, .95, .70)), "leather": ("timber", (.60, .35, .22)),
+         "iron_forged": ("metal", (.09, .09, .10)), "iron_cast": ("metal", (.06, .06, .07)), "bronze": ("metal", (.35, .22, .09)),
+         "brass": ("metal", (.55, .40, .14)), "copper": ("metal", (.55, .24, .12)),
+         "amber": ("glow", (1.6, .75, .18)), "fire": ("glow", (6, 2.2, .4)), "pale_glow": ("glow", (.9, 1.3, 1.6))}

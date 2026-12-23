@@ -1,18 +1,21 @@
 //! The running game behind the menus: what the client core knows, in the words of the screens,
 //! and the wishes of the screens as commands.
 //!
-//! What the client core doesn't tell yet stays empty: tiers, the speed setting, chosen parts,
-//! the body, what was done so far, raids. Such a wish is refused, and the server has the last word on all others.
+//! What the client core doesn't tell yet stays empty: the body, the report of a raid,
+//! expeditions. Such a wish is refused, and the server has the last word on all others.
 
-use ff_api::{BuildKind, EntityId, PlayerCommand, Refusal, SiteId, Stack};
-use ff_client_core::{Client, MachineState, Shape, State};
-use ff_content::{Content, ItemId, Machine, MachineKind};
+use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
+use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
+use ff_content::{
+    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, TransportKind, BOOST_SLOTS, PART_SLOTS,
+};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
-use ff_screens::{map, Catalogue, Files, Game, Screens, Standing};
+use ff_screens::start::{clean, Invitation};
+use ff_screens::{map, Catalogue, Deeds, Files, Game, Screens, Setup, Standing};
 use serde_json::{json, Value};
-use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// `content/extra`: what only the screens need. The client core has the rest.
@@ -23,17 +26,11 @@ pub struct Known {
     screens: RefCell<Screens>,
     /// Wishes the server hasn't answered yet, by number.
     sent: BTreeSet<u32>,
-    /// The player was in the world already, so a broken line is one that was lost.
-    before: Cell<bool>,
 }
 
 impl Known {
     pub fn new(language: &str) -> Result<Self, String> {
-        let data = ff_client_core::FILES.iter().map(|(name, bytes)| (format!("data/{name}"), bytes.to_vec()));
-        let extra = EXTRA.iter().map(|(name, bytes)| (format!("extra/{name}"), bytes.to_vec()));
-        let files: Files = data.chain(extra).collect();
-        let screens = Screens::new(Catalogue::from_files(&files, language)?, Game::default());
-        Ok(Self { screens: RefCell::new(screens), sent: BTreeSet::new(), before: Cell::new(false) })
+        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new() })
     }
 
     /// The name of a thing in the content, as the screens write it.
@@ -60,17 +57,34 @@ pub struct Real<'a> {
 impl Door for Real<'_> {
     fn ask(&self, question: &Value) -> Value {
         if question["ask"] == "link" {
-            return link(self.client.state(), &self.known.before);
+            return link(self.client);
+        }
+        if question["ask"] == "invite" {
+            return invite(self.client);
+        }
+        if question["ask"] == "machine" {
+            if let Some(sorter) = entity(question).and_then(|e| sorter(self.client, e)) {
+                return sorter;
+            }
         }
         let mut screens = self.known.screens.borrow_mut();
         let asked = if question["ask"] == "lesson" { screens.lesson_machines() } else { BTreeSet::new() };
         match question["ask"].as_str() {
             Some("land") => screens.game.land = land(self.client),
-            Some("map") => screens.game.around = around(self.client),
+            Some("map" | "factory") => screens.game.around = around(self.client),
             _ => {}
         }
         look(&mut screens.game, self.client, question, &asked);
-        screens.ask(question)
+        let mut answer = screens.ask(question);
+        if question["ask"] == "chest" && answer["machine"] == YARD {
+            if let Some(here) = entity(question) {
+                answer["rounds"] = rounds(self.client, here);
+            }
+        }
+        if question["ask"] == "machine" {
+            fit_to_this_world(&mut answer, self.client, entity(question));
+        }
+        answer
     }
 
     fn land(&self) -> Option<Arc<Relief>> {
@@ -104,20 +118,113 @@ impl Door for Real<'_> {
     }
 }
 
-/// How the line to the world is doing. The core doesn't tell yet when it tries again, nor the kind
-/// of an end, only words for a person.
-fn link(state: &State, before: &Cell<bool>) -> Value {
-    let (state, text) = match state {
+/// The screens know more than the game carries out. The speed lever ends where the machine does,
+/// only parts that work are offered, and a slot with none is left out.
+fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<EntityId>) {
+    let content = client.content();
+    let fastest = entity.and_then(|e| client.machine(e)).and_then(|m| m.fastest);
+    if let (Some(most), Some(speeds)) = (fastest, machine["speeds"].as_array_mut()) {
+        speeds.retain(|s| s["speed"].as_f64().is_some_and(|speed| speed <= f64::from(most)));
+    }
+    let known = |c: &Value| c["part"].as_str().is_some_and(|p| part(content, p).is_some());
+    let Some(slots) = machine["slots"].as_array_mut() else { return };
+    for slot in slots.iter_mut() {
+        if let Some(choices) = slot["choices"].as_array_mut() {
+            choices.retain(known);
+        }
+    }
+    slots.retain(|s| s["choices"].as_array().is_some_and(|c| !c.is_empty()));
+    slots.extend(entity.into_iter().flat_map(|e| boost_slots(client, e)));
+}
+
+/// The slots for parts that let the speed lever go higher. The screens' own data has none.
+fn boost_slots(client: &Client, entity: EntityId) -> Vec<Value> {
+    let content = client.content();
+    let of = |e| match client.building().get(e)?.shape {
+        Shape::Block { kind: BuildKind::Machine { id }, .. } => Some((id, client.machine(e)?)),
+        _ => None,
+    };
+    let Some((machine, view)) = of(entity) else { return vec![] };
+    let fits =
+        content.parts.iter().filter(|p| usize::from(p.slot) == PART_SLOTS && p.fits.iter().any(|f| f.0 == machine));
+    let carried = client.bag();
+    let choices: Vec<Value> = fits
+        .filter_map(|p| {
+            let item = &content.item(p.item)?.id;
+            let have = carried.get(&p.item).copied().unwrap_or(0);
+            let effects = json!({"top_speed_pct": content.balance.get("speed_pct_per_part")});
+            Some(json!({"part": item, "have": have, "known": true, "effects": effects}))
+        })
+        .collect();
+    if choices.is_empty() {
+        return vec![];
+    }
+    let inside = |n: usize| view.parts.get(n).copied().flatten().and_then(|i| content.item(i)).map_or("", |i| &i.id);
+    (0..BOOST_SLOTS)
+        .map(|n| json!({"slot": SLOTS[PART_SLOTS + n], "open": true, "from_tier": 0, "part": inside(PART_SLOTS + n), "choices": choices}))
+        .collect()
+}
+
+/// The slots by the number the game gives them.
+const SLOTS: [&str; PART_SLOTS + BOOST_SLOTS] = ["tool", "drive", "mount", "boost1", "boost2", "boost3"];
+
+fn part<'a>(content: &'a Content, id: &str) -> Option<&'a SlotPart> {
+    content.part(content.find_item(id)?)
+}
+
+/// What a friend needs to come into the own team, as one line. Empty without a server.
+fn invite(client: &Client) -> Value {
+    let code = client.join_code().unwrap_or_default().to_owned();
+    let line = Invitation { address: client.address().to_owned(), code }.to_string();
+    // The lobby takes the address away when friends may not come in.
+    let line = if client.address().is_empty() { "" } else { &line };
+    json!({"online": client.join_code().is_some(), "line": line})
+}
+
+/// Of what a server says, in letters.
+const LONGEST_TEXT: usize = 300;
+
+/// How the line to the world is doing.
+pub(crate) fn link(client: &Client) -> Value {
+    let (state, text) = match client.state() {
         State::Connecting => ("connecting", ""),
         State::Playing => ("playing", ""),
         State::Ended(why) => ("ended", why.as_str()),
     };
-    before.set(before.get() || state == "playing");
-    json!({"state": state, "before": before.get(), "text": text})
+    let why = client.end().map_or("", why);
+    let wait = client.next_try_s().unwrap_or(0.0);
+    json!({"state": state, "before": client.came_in(), "why": why, "text": clean(text, LONGEST_TEXT), "wait_s": wait})
+}
+
+/// By the words of `link.why.*` in the menus. "": the server's own words say more.
+fn why(end: End) -> &'static str {
+    match end {
+        End::Other {} | End::NoSuchTeam {} => "",
+        End::Closed {} => "closed",
+        End::SentAway {} => "sent_away",
+        End::Elsewhere {} => "elsewhere",
+        End::WorldFull {} => "world_full",
+        End::NotYou {} => "not_you",
+        End::BadName {} => "bad_name",
+        End::NeedsCode {} => "needs_code",
+        End::WrongCode {} => "code",
+        End::TeamFull {} => "team_full",
+        End::Version {} => "version",
+        End::Map {} => "map",
+        End::Stranger {} => "stranger",
+    }
 }
 
 fn metres(mm: i32) -> f64 {
     f64::from(mm) / 1000.0
+}
+
+/// The screens with the content of this library.
+pub(crate) fn screens(language: &str) -> Result<Screens, String> {
+    let data = ff_client_core::FILES.iter().map(|(name, bytes)| (format!("data/{name}"), bytes.to_vec()));
+    let extra = EXTRA.iter().map(|(name, bytes)| (format!("extra/{name}"), bytes.to_vec()));
+    let files: Files = data.chain(extra).collect();
+    Ok(Screens::new(Catalogue::from_files(&files, language)?, Game::default()))
 }
 
 /// What never moves on the map.
@@ -138,10 +245,16 @@ fn land(client: &Client) -> map::Land {
     map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }
 }
 
-/// The player and what the team built. The core doesn't tell yet who of the others is of the
-/// team, and strangers must never be seen here, so nobody else is shown.
+/// The player, those of the team that are in sight, and what the team built. Strangers must never
+/// be seen here. The core doesn't tell the names of others, nor where they are farther away.
 fn around(client: &Client) -> map::Around {
     let me = client.me();
+    let somebody = |feet: [f64; 3], turn: u16| map::Somebody {
+        name: String::new(),
+        x: feet[0] / 1000.0,
+        z: feet[2] / 1000.0,
+        turn: f64::from(turn) / 65536.0,
+    };
     let square = |v: i32| v.div_euclid(map::SQUARE * 1000);
     let mut built = BTreeSet::new();
     for (_, b) in client.building().all().filter(|(_, b)| b.team == client.team()) {
@@ -152,14 +265,51 @@ fn around(client: &Client) -> map::Around {
     }
     let middle = |n: i32| f64::from(n * map::SQUARE + map::SQUARE / 2);
     map::Around {
-        me: map::Somebody {
-            name: String::new(),
-            x: me.feet[0] / 1000.0,
-            z: me.feet[2] / 1000.0,
-            turn: f64::from(me.turn) / 65536.0,
-        },
-        team: vec![],
+        me: somebody(me.feet, me.turn),
+        team: client.others().iter().filter(|o| o.team == client.team()).map(|o| somebody(o.feet, o.turn)).collect(),
         built: built.into_iter().map(|(x, z)| [middle(x), middle(z)]).collect(),
+    }
+}
+
+/// The raid hour as the server tells it to the team. The core knows no names of others, and of
+/// the team only those in sight and those who agreed.
+fn raid(client: &Client) -> ff_screens::Raid {
+    let (content, news) = (client.content(), &client.progress().raid);
+    if news.hour == 0 && !news.raiding && !news.raided {
+        return Default::default();
+    }
+    let seconds = |ticks: u64| ticks as f64 / ff_base::TICKS_PER_SECOND as f64;
+    let number = |name: &str| content.balance.get(name).map_or(0.0, |v| *v as f64);
+    let now = client.moment().0;
+    let starts_s = seconds(news.starts.saturating_sub(now));
+    let phase = match () {
+        () if news.raiding || news.raided => "running",
+        () if news.closed && news.bound => "signed",
+        () => "open",
+    };
+    let me = client.player();
+    let mut team: BTreeSet<PlayerId> = news.agreed.iter().copied().collect();
+    team.extend(client.others().iter().filter(|o| o.team == client.team()).map(|o| o.player));
+    team.extend(me);
+    let member = |player: PlayerId| ff_screens::Member {
+        me: Some(player) == me,
+        online: true,
+        active: true,
+        agrees: news.agreed.contains(&player),
+        ..Default::default()
+    };
+    let mut members: Vec<_> = team.into_iter().map(member).collect();
+    members.sort_by_key(|m| !m.me);
+    let stage = content.stage(client.progress().stage).map_or(0, |s| s.order);
+    ff_screens::Raid {
+        phase: phase.to_owned(),
+        starts_s,
+        closes_s: if news.closed { 0.0 } else { (starts_s - number("raid_sign_up_closes_seconds")).max(0.0) },
+        ends_s: (number("raid_length_seconds") - seconds(now.saturating_sub(news.starts))).max(0.0),
+        members,
+        agree_need: news.needed.into(),
+        refused: if f64::from(stage) < number("raid_first_stage") { "stage".to_owned() } else { String::new() },
+        ..Default::default()
     }
 }
 
@@ -171,13 +321,24 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.bag_slots = client.slots().len();
     game.bag = client.slots().iter().flatten().filter_map(stack).collect();
     game.unlocked = client.unlocks().into_iter().filter_map(|u| Some(content.unlock(u)?.id.clone())).collect();
+    game.join_code = client.join_code().unwrap_or_default().to_owned();
     let team = client.progress();
     game.stage = content.stage(team.stage).map(|s| s.id.clone()).unwrap_or_default();
     let brought =
         |d: &ff_client_core::Delivery| Some((content.item(d.item)?.id.clone(), d.all.saturating_sub(d.missing)));
     game.delivered = team.delivery.iter().filter_map(brought).collect();
+    game.coins = team.coins;
+    let offer = |o: &ff_client_core::Offer| {
+        let item = content.item(o.item)?.id.clone();
+        Some(ff_screens::Offer { item, price: o.price, left: o.left })
+    };
+    game.offers = team.offers.iter().filter_map(offer).collect();
+    game.raid = raid(client);
+    game.deeds = deeds(client);
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
+        // All of the own machines that are in sight.
+        "factory" => client.building().all().filter_map(|(e, _)| standing(client, e)).collect(),
         // Everything the team has stored within sight.
         "stage" | "lesson" => {
             let stores = client.building().all().filter(|(_, b)| {
@@ -190,10 +351,48 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     };
 }
 
+/// What the team has done for its lessons, as the server tells it.
+fn deeds(client: &Client) -> Deeds {
+    let content = client.content();
+    let mut deeds = Deeds::default();
+    let item = |i: &ItemId| content.item(*i).map(|i| i.id.clone()).unwrap_or_default();
+    let machine = |m: &ff_content::MachineId| content.machine(*m).map(|m| m.id.clone()).unwrap_or_default();
+    for lesson in &client.progress().lessons {
+        let Some(unlock) = content.unlock(lesson.unlock) else { continue };
+        let mut have = lesson.have.iter().copied();
+        for (n, task) in unlock.tasks.iter().enumerate() {
+            if lesson.done.checked_shr(n as u32).unwrap_or(0) & 1 == 1 {
+                deeds.ticked.insert(format!("{}.{}", unlock.id, n + 1));
+                continue;
+            }
+            for condition in task {
+                let have = have.next().unwrap_or(0);
+                match condition {
+                    // Each lesson counts from its own beginning. The newest one is shown.
+                    Condition::Make { item: i, .. } => drop(deeds.made.insert(item(i), have)),
+                    Condition::ByHand { item: i, .. } => drop(deeds.by_hand.insert(item(i), have)),
+                    Condition::Run { machine: m, recipe, .. } => {
+                        let recipe = content.recipe(*recipe).map(|r| r.id.clone()).unwrap_or_default();
+                        deeds.runs.entry(machine(m)).or_default().insert(recipe, have);
+                    }
+                    Condition::Join { from, to } if have > 0 => {
+                        deeds.joined.extend(to.iter().map(|t| (machine(from), machine(t))));
+                    }
+                    Condition::Feed { machine: m, item: i } if have > 0 => {
+                        deeds.fed.insert((machine(m), item(i)));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    deeds
+}
+
 /// A machine or chest of the own team. `None` when it is gone, too far away or not ours.
 fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
     let content = client.content();
-    let Shape::Block { kind: BuildKind::Machine { id }, .. } = client.building().get(entity)?.shape else {
+    let Shape::Block { kind: BuildKind::Machine { id }, pos, .. } = client.building().get(entity)?.shape else {
         return None;
     };
     let (kind, view) = (content.machine(id)?, client.machine(entity)?);
@@ -217,6 +416,7 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         _ => None,
     };
     let (state, about) = match view.progress {
+        _ if view.state == MachineState::PinBroken => ("pin_broken", None),
         _ if kind.kind == MachineKind::Storage => ("working", None),
         _ if !view.on => ("off", None),
         _ if kind.kind == MachineKind::Crafter && recipe.is_none() => ("no_recipe", None),
@@ -225,7 +425,11 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         _ if view.power_pct == 0 => ("no_power", None),
         Some(_) => ("working", None),
         // A wheel turns without any run, and an engine rests while nobody draws its force.
-        None if kind.kind == MachineKind::Generator && view.state != MachineState::WaitsForInput => ("working", None),
+        None if kind.kind == MachineKind::Generator
+            && !matches!(view.state, MachineState::WaitsForInput | MachineState::NoFuel) =>
+        {
+            ("working", None)
+        }
         None if kind.kind == MachineKind::Generator => ("waiting", lacks(kind, inside)),
         None => ("waiting", missing()),
     };
@@ -244,13 +448,129 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         entity: u64::from(entity.0),
         machine: kind.id.clone(),
         work: work.unwrap_or_default(),
+        setup: Setup {
+            speed: f64::from(view.speed),
+            tier: view.tier.into(),
+            parts: view.parts.into_iter().flatten().map(name).collect(),
+        },
+        key_part_gone: view.part_missing,
+        at: Some([f64::from(pos.x) / 1000.0, f64::from(pos.z) / 1000.0]),
+        richness_pct: richness(client, kind, pos),
         on: view.on,
         state: state.to_owned(),
         about: about.map(name).unwrap_or_default(),
         done_pct: f64::from(view.progress.unwrap_or(0)) / 10.0,
         holds,
-        ..Standing::default()
     })
+}
+
+/// A sorting gate of the own team: the rule of each exit, and what can be named in one.
+fn sorter(client: &Client, entity: EntityId) -> Option<Value> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Junction { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let gate = content.transport(id).filter(|t| t.rules_per_exit > 0)?;
+    let view = client.machine(entity)?;
+    let name = |i: &ItemId| content.item(*i).map_or("", |i| i.id.as_str());
+    let exits: Vec<Value> = view
+        .filters
+        .iter()
+        .map(|(port, filter)| {
+            let (rule, items) = match filter {
+                Filter::Nothing {} => ("nothing", vec![]),
+                Filter::Anything {} => ("anything", vec![]),
+                Filter::Items { items } => ("items", items.iter().map(name).collect()),
+                Filter::Unnamed {} => ("unnamed", vec![]),
+                Filter::Overflow {} => ("overflow", vec![]),
+                // Only splitters have shares, and they are not shown here.
+                Filter::Share { .. } => ("anything", vec![]),
+            };
+            json!({"port": port, "rule": rule, "items": items})
+        })
+        .collect();
+    // What the team's machines can make or dig by now, and what is carried.
+    let unlocked = client.unlocks();
+    let mut can: BTreeSet<ItemId> = client.bag().into_keys().collect();
+    for unlock in unlocked.iter().filter_map(|u| content.unlock(*u)) {
+        for recipe in unlock.recipes.iter().filter_map(|r| content.recipe(*r)) {
+            can.extend(recipe.inputs.iter().chain(&recipe.outputs).map(|(i, _)| *i));
+        }
+    }
+    let solid = |i: &ItemId| content.item(*i).is_some_and(|i| i.form == Form::Solid);
+    // What is carried comes first: that is most likely what one wants to name.
+    let carried = client.bag();
+    let mut choices: Vec<ItemId> = can.into_iter().filter(solid).collect();
+    choices.sort_by_key(|i| (!carried.contains_key(i), name(i)));
+    let choices: Vec<&str> = choices.iter().map(name).collect();
+    Some(json!({"machine": gate.id, "sorter": {"exits": exits, "choices": choices, "most": gate.rules_per_exit}}))
+}
+
+/// The machine at which carts load and unload.
+const YARD: &str = "cart_stop";
+
+/// The cart rounds that stop at this yard, the other yards of the team, and the carts it can build.
+fn rounds(client: &Client, here: EntityId) -> Value {
+    let content = client.content();
+    let yard = content.find_machine(YARD);
+    let yards: BTreeMap<EntityId, ff_base::Pos> = client
+        .building()
+        .all()
+        .filter_map(|(e, b)| match b.shape {
+            Shape::Block { kind: BuildKind::Machine { id }, pos, .. }
+                if b.team == client.team() && Some(id) == yard =>
+            {
+                Some((e, pos))
+            }
+            _ => None,
+        })
+        .collect();
+    let Some(from) = yards.get(&here).copied() else { return Value::Null };
+    let place = |e: EntityId| {
+        let to = yards.get(&e).copied().unwrap_or(from);
+        let (x, z) = (f64::from(to.x - from.x) / 1000.0, f64::from(to.z - from.z) / 1000.0);
+        let eighth = (x.atan2(z) / std::f64::consts::TAU * 8.0).round().rem_euclid(8.0) as usize;
+        let toward = ["n", "ne", "e", "se", "s", "sw", "w", "nw"][eighth % 8];
+        json!({"yard": e.0, "here": e == here, "meters": x.hypot(z).round(), "toward": toward})
+    };
+    let driving = |route| client.carts().iter().filter(|c| c.trip.as_ref().is_some_and(|t| t.route == route)).count();
+    let routes: Vec<Value> = client
+        .routes()
+        .iter()
+        .filter(|(_, stops)| stops.iter().any(|s| s.yard == here))
+        .map(|(route, stops)| {
+            let stops: Vec<Value> = stops
+                .iter()
+                .map(|s| {
+                    let mut stop = place(s.yard);
+                    stop["load"] = json!(s.load);
+                    stop
+                })
+                .collect();
+            json!({"route": route.0, "stops": stops, "carts": driving(*route)})
+        })
+        .collect();
+    let unlocked = client.unlocks();
+    let mut kinds: Vec<&str> = unlocked
+        .iter()
+        .filter_map(|u| content.unlock(*u))
+        .flat_map(|u| &u.transports)
+        .filter_map(|t| content.transport(*t))
+        .filter(|t| t.kind == TransportKind::Cart)
+        .map(|t| t.id.as_str())
+        .collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    let others: Vec<Value> = yards.keys().filter(|e| **e != here).map(|e| place(*e)).collect();
+    json!({"routes": routes, "yards": others, "kinds": kinds})
+}
+
+/// How rich the vein under a machine is that digs; 100 for every other.
+fn richness(client: &Client, machine: &Machine, pos: ff_base::Pos) -> f64 {
+    let fits = client.land().deposits().filter(|(_, d)| machine.extracts.contains(&d.resource));
+    let flat = ff_base::Pos { y: 0, ..pos };
+    let near = fits.min_by_key(|(id, d)| (ff_base::Pos { y: 0, ..d.pos }.distance2(flat), *id));
+    near.map_or(100.0, |(_, d)| d.purity_pct.into())
 }
 
 /// What an engine that stands waits for: a fuel, or else what it uses besides.
@@ -264,6 +584,10 @@ fn lacks(engine: &Machine, inside: impl Fn(ItemId) -> u32) -> Option<ItemId> {
 
 fn entity(from: &Value) -> Option<EntityId> {
     from["entity"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId)
+}
+
+fn route(wish: &Value) -> Result<EntityId, &'static str> {
+    wish["route"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")
 }
 
 fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'static str> {
@@ -284,6 +608,60 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             PlayerCommand::SetRecipe { entity: entity()?, recipe }
         }
         "set_switch" => PlayerCommand::SetSwitch { entity: entity()?, on: wish["on"].as_bool().ok_or("invalid")? },
+        "set_speed" => {
+            let speed = wish["speed"].as_f64().ok_or("invalid")?;
+            PlayerCommand::SetSpeed { entity: entity()?, speed: speed as u8 }
+        }
+        "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
+        "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
+        "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
+        "stop_crafting" => PlayerCommand::StopCrafting {},
+        "raid_agree" => match wish["yes"].as_bool() {
+            Some(true) => PlayerCommand::SignUp { hour: client.progress().raid.hour },
+            _ => PlayerCommand::CancelSignUp {},
+        },
+        "set_filter" => {
+            let port = wish["port"].as_u64().and_then(|p| u8::try_from(p).ok()).ok_or("invalid")?;
+            let filter = match text("rule") {
+                "nothing" => Filter::Nothing {},
+                "anything" => Filter::Anything {},
+                "unnamed" => Filter::Unnamed {},
+                "overflow" => Filter::Overflow {},
+                "items" => {
+                    let named = wish["items"].as_array().ok_or("invalid")?;
+                    let find = |v: &Value| v.as_str().and_then(|i| content.find_item(i)).ok_or("invalid");
+                    Filter::Items { items: named.iter().map(find).collect::<Result<_, _>>()? }
+                }
+                _ => return Err("invalid"),
+            };
+            PlayerCommand::SetFilter { entity: entity()?, port, filter }
+        }
+        "new_round" => {
+            let to = wish["to"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")?;
+            let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![] };
+            PlayerCommand::SetRoute { route: None, stops: vec![stop(entity()?, true), stop(to, false)] }
+        }
+        "add_cart" => {
+            let kind = content.find_transport(text("kind")).ok_or("invalid")?;
+            PlayerCommand::AssignCart { route: route(wish)?, kind }
+        }
+        // A round goes the way a building goes.
+        "end_round" => PlayerCommand::Remove { entity: route(wish)? },
+        "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
+        "place_key_part" => {
+            let machine = entity()?;
+            let item = client.machine(machine).and_then(|m| m.key_part).ok_or("not_possible_here")?;
+            PlayerCommand::PlacePart { machine, item }
+        }
+        // No part takes out what is in the slot.
+        "place_part" => {
+            let slot = SLOTS.iter().position(|s| *s == text("slot")).ok_or("invalid")?;
+            let item = match text("part") {
+                "" => None,
+                _ => Some(content.find_item(text("part")).ok_or("invalid")?),
+            };
+            PlayerCommand::SetPart { machine: entity()?, slot: slot as u8, item }
+        }
         "take" => PlayerCommand::Take { entity: entity()?, item: item()?, amount },
         "put" => PlayerCommand::Put { entity: entity()?, item: item()?, amount },
         "craft_by_hand" => {

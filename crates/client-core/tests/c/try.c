@@ -105,6 +105,19 @@ int main(int argc, char **argv) {
     uint32_t line = newest;
     CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_PORT_TAKEN);
 
+    /* Everybody sees that something was built, for a second, and where the player looks. */
+    for (int i = 0; i < 60 && ff_frame(c)->me.at != line; i++) frame(c, 0);
+    f = ff_frame(c);
+    CHECK(f->me.doing == FF_BUILDING && f->me.at == line && f->me.doing_since <= f->tick);
+    CHECK(f->me.in_hand == -1 && f->me.worn[0] == -1 && f->me.worn[6] == -1);
+    for (int i = 0; i < 120; i++) frame(c, 0);
+    f = ff_frame(c);
+    CHECK(f->me.doing == FF_IDLE && f->me.at == 0 && f->me.doing_since <= f->tick);
+    volatile float none = 0.0f;
+    CHECK(ff_look_up(c, 31.0f) == 1 && ff_look_up(c, none / none) == 0 && ff_look_up(c, 1.0f / none) == 0);
+    frame(c, 0);
+    CHECK(ff_frame(c)->me.look_up == 30.0f && ff_look_up(NULL, 0.0f) == 0);
+
     /* Walk east for a second. */
     double before = ff_frame(c)->me.feet.x;
     w.what = FF_MOVE;
@@ -172,7 +185,7 @@ int main(int argc, char **argv) {
         w.id = FF_LETS_ITEMS;
         w.items = NULL;
         CHECK(ff_send(c, &w) == 0);
-        w.id = 6;
+        w.id = 7;
         CHECK(ff_send(c, &w) == 0);
         /* A wish from before there were filters is shorter. */
         w.what = FF_SET_SWITCH;
@@ -189,6 +202,7 @@ int main(int argc, char **argv) {
         w.pos.y = ff_height(c, w.pos.x, w.pos.z);
         CHECK(wish(c, &w, 1));
         w.entity = newest;
+        uint32_t hearth = newest;
         set = ff_settings(c, w.entity);
         CHECK(set->tier == 0 && set->tiers > 1 && set->key_part == -1 && set->part_missing == 0);
         uint32_t plain = set->watts;
@@ -207,6 +221,44 @@ int main(int argc, char **argv) {
         CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_NOT_POSSIBLE_HERE);
         set = ff_settings(c, w.entity);
         CHECK(set->part_missing == 0 && set->watts > plain);
+        /* Its window says why it stands still, and the numbers of its power network. */
+        CHECK(set->about == -1 && set->worked == -1 && set->supply == 0 && set->demand == 0 && set->most == 0);
+        w.what = FF_SET_RECIPE;
+        w.id = ff_find(c, FF_RECIPE, "iron_bar");
+        CHECK(wish(c, &w, 0));
+        frame(c, 0);
+        CHECK(ff_machine(c, hearth, &machine, NULL, 0, NULL) == FF_OK && machine.state == FF_NOT_CONNECTED);
+        CHECK(ff_settings(c, hearth)->about == -1);
+        w.what = FF_PLACE;
+        w.list = FF_MACHINE;
+        w.id = ff_find(c, FF_MACHINE, "windmill"); /* a water wheel would need a brook */
+        w.pos = ff_frame(c)->me.pos;
+        w.pos.x += 16000;
+        w.pos.y = ff_height(c, w.pos.x, w.pos.z);
+        CHECK(wish(c, &w, 1));
+        uint32_t wheel = newest;
+        w.what = FF_PLACE_LINE;
+        w.id = ff_find(c, FF_TRANSPORT, "shaft_1");
+        w.from.entity = wheel;
+        w.from.port = 0;
+        w.to.entity = hearth;
+        w.to.port = 3;
+        CHECK(wish(c, &w, 1));
+        for (int i = 0; i < 90; i++) frame(c, 0);
+        CHECK(ff_machine(c, hearth, &machine, NULL, 0, NULL) == FF_OK && machine.state == FF_WAITS_FOR_INPUT);
+        set = ff_settings(c, hearth);
+        CHECK(set->about == ff_find(c, FF_ITEM, "iron_ore") && set->worked == 0);
+        CHECK(set->supply >= 20000 && set->supply <= 100000 && set->demand == 0 && set->most == set->watts);
+        w.what = FF_PUT;
+        w.entity = hearth;
+        w.id = set->about;
+        w.amount = 30;
+        CHECK(wish(c, &w, 0));
+        for (int i = 0; i < 90; i++) frame(c, 0);
+        set = ff_settings(c, wheel);
+        CHECK(set->supply >= 20000 && set->supply <= 100000 && set->demand == set->most && set->most > 0 && set->worked == -1);
+        set = ff_settings(c, hearth);
+        CHECK(set->about == -1 && set->worked > 0 && set->worked < 100);
         /* A chest has no speed, and nothing there can be broken. */
         CHECK(ff_settings(c, ends[0])->exit_count == 0 && ff_settings(c, 9999) == NULL);
         w.what = FF_SET_SPEED;
@@ -214,6 +266,30 @@ int main(int argc, char **argv) {
         CHECK(ff_send(c, &w) != 0);
         w.what = FF_RESET_PIN;
         CHECK(ff_send(c, &w) != 0);
+    }
+    /* Two chests go at once, or none. */
+    {
+        int32_t both[2];
+        for (int i = 0; i < 2; i++) {
+            w.what = FF_PLACE;
+            w.list = FF_MACHINE;
+            w.id = ff_find(c, FF_MACHINE, "chest");
+            w.pos = ff_frame(c)->me.pos;
+            w.pos.x -= 4000 + 3000 * i;
+            w.pos.y = ff_height(c, w.pos.x, w.pos.z);
+            CHECK(wish(c, &w, 1));
+            both[i] = (int32_t)newest;
+        }
+        w.what = FF_REMOVE_MANY;
+        w.items = both;
+        w.item_count = 51;
+        CHECK(ff_send(c, &w) == 0);
+        w.item_count = 2;
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_OK && wish(c, &w, 0));
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_NO_SUCH_THING);
+        w.items = NULL;
+        w.item_count = 0;
+        CHECK(ff_send(c, &w) == 0);
     }
     /* A door is built open, and shuts. */
     w.what = FF_PLACE;
