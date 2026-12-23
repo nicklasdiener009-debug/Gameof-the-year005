@@ -114,8 +114,24 @@ class Waller(Partner):
             now = json.dumps(now, sort_keys=True)
             idle, before = (idle + 1 if now == before else 0), now
             self.hours(f"{what}: still {json.dumps(dict(+self.plan_.goal))}")
+            if idle and idle % 5 == 0:
+                self.make_good()
             if idle > 30:
                 raise Broken(f"no {dict(+self.plan_.goal)}: {self.standstill()}")
+
+    def make_good(self):
+        """What was made for a cell and went elsewhere, such as into a machine that was built by
+        hand, is made again. One step up the chain each time: the next standstill asks further."""
+        short = Counter()
+        for c in self.cells:
+            for item, per_run in amounts(c.recipe["inputs"]).items():
+                if item in c.fed:
+                    short[item] += max(0, c.runs * per_run - c.fed[item])
+        for item, n in short.items():
+            maker = next((c for c in self.cells if item in amounts(c.recipe["outputs"])), None)
+            n -= self.have(item)
+            if maker and n > 0 and all(maker.fed[i] >= maker.runs * a for i, a in amounts(maker.recipe["inputs"]).items() if i in maker.fed):
+                maker.runs += -(-n // amounts(maker.recipe["outputs"])[item])
 
     def put_aside(self):
         goal = self.plan_.goal

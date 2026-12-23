@@ -1,6 +1,12 @@
-# Test players and tools: handover (2026-12-22)
+# Test tools and bots: handover (2026-12-23)
 
-- Stage 1 by the real rules is proven on the real server (`tools/bots/stage.py`), endurance runs nightly (`endure.py`). Results in `tools/bots/README.md`.
-- The bots no longer overload a horse mill, so they keep working with the safety pin of pull request 146. 146 also needs `team` in two `AddMachine` calls of `tools/player/src/alone.rs`.
-- Unfinished: stage 2 with two players, on branch `tools/stage-two` (`walls.py`, map `two-stages`). It includes 146 and 152, is not checked, and stops where an extractor is placed on ground the team may not claim (NotYours at the second site's copper). Next: pick ores on the team's own site, then the liquid lines.
-- Open after that: a raid on a small base (needs 144), Unreal checks "an open screen sends nothing" and "two players see each other's floor".
+**Done and on main:** content checker, test factory generator, bad-line relay, two-player bots for stage 1 and the first liquid line, the two-team build, raid, fight and rejoin test (`tools/bots/loop.py`), and the budget run on a large factory (`ff-endure --serve`, `tools/budget/limits.json`). PR 224 adds 10,000 and 39,200 machines.
+
+**Open:**
+1. Stage 2 bot (`tools/bots/walls.py --until heavy_frames`, about 10 minutes). Branch `tools/stage-two-cloth` fixes the cloth standstill (`make_good`); it now unlocks glass_and_paper at 40.3 h, then stops with `no way to -155500, 157010`: a horse mill of the potash line stands on the row the bot walks east along to the corridor, with `lane` unset. Two tries at setting `lane` did not change the result, so change the plan: print the whole walk (who calls `to_corridor`, from where) or walk every way out of a line by a row without mills. Then send the hours per unlock to the content owner.
+2. Add stealing and expedition steps to `loop.py` when they land.
+3. The server is over the tick budget at 39,200 machines (29 to 33 ms, 15 allowed); told to the server owner.
+4. `test_a_fifth_slower_is_caught_every_time` failed twice in full local runs. 24 repeats under load did not miss; a failing run's output is needed (asked the merge owner).
+5. Unreal checks still to write: an open screen sends nothing; two players see each other's floor.
+
+**Traps:** slow bot tests need `pytest --slow`. Build folders reach 10 to 30 GB and fill the disk; delete your own `target` folders. A check after deleting them takes over its 10 minute limit; run it again warm. Bots build into `target/player`.
