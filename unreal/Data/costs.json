@@ -64,22 +64,18 @@
 		{"name": "older smoothing and all that at resolution 55", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 55, "r.Nanite": 1, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}}
 	],
 	"steps": {
-		"from": "middle", "also": {"ShowFlag.DynamicShadows": 2, "r.Shadow.Virtual.Cache.MaxMaterialPositionInvalidationRange": -1, "r.Shadow.NaniteLODBias": 1},
+		"from": "middle", "also": {"ShowFlag.DynamicShadows": 2, "r.Nanite.ComputeRasterization": 1, "r.Nanite.MeshShaderRasterization": 1, "r.Nanite.MinPixelsPerEdgeHW": 32},
 		"sets": [
 			{"name": "usual", "set": {}},
-			{"name": "no shadows", "set": {"ShowFlag.DynamicShadows": 0}},
-			{"name": "shadows sway up to 15 m", "set": {"r.Shadow.Virtual.Cache.MaxMaterialPositionInvalidationRange": 1500}},
-			{"name": "shadows never sway", "set": {"r.Shadow.Virtual.Cache.MaxMaterialPositionInvalidationRange": 0}},
-			{"name": "shadows of simpler shapes", "set": {"r.Shadow.NaniteLODBias": 2}},
-			{"name": "shadows of much simpler shapes", "set": {"r.Shadow.NaniteLODBias": 3}},
-			{"name": "both", "set": {"r.Shadow.Virtual.Cache.MaxMaterialPositionInvalidationRange": 1500, "r.Shadow.NaniteLODBias": 2}},
-			{"name": "plants thinner", "set": {"ff.Land.Plants": 0.7}},
-			{"name": "plants less far", "set": {"ff.Land.Reach": 0.7}},
+			{"name": "no small plants", "set": {"ff.Land.Plants": 0}},
+			{"name": "no small plants and no shadows", "set": {"ff.Land.Plants": 0, "ShowFlag.DynamicShadows": 0}},
+			{"name": "Nanite only by the hardware", "set": {"r.Nanite.ComputeRasterization": 0}},
+			{"name": "Nanite without mesh shaders", "set": {"r.Nanite.MeshShaderRasterization": 0}},
+			{"name": "Nanite more by software", "set": {"r.Nanite.MinPixelsPerEdgeHW": 128}},
+			{"name": "Nanite twice as coarse", "set": {"r.Nanite.MaxPixelsPerEdge": 2}},
 			{"name": "trees flat from nearer", "set": {"foliage.LODDistanceScale": 0.67}},
-			{"name": "no shadows of small plants", "set": {"ff.Land.PlantShadows": 0}},
-			{"name": "shadows one worse", "set": {"sg.ShadowQuality": 1}},
-			{"name": "drawn at 75 per cent", "set": {"r.ScreenPercentage": 75}},
-			{"name": "bounced light and reflections of high", "set": {"sg.GlobalIlluminationQuality": 2, "sg.ReflectionQuality": 2}}
+			{"name": "plants thinner and less far", "set": {"ff.Land.Plants": 0.7, "ff.Land.Reach": 0.7}},
+			{"name": "shadows one worse", "set": {"sg.ShadowQuality": 1}}
 		]
 	},
 	"places": {
