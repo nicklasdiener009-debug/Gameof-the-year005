@@ -41,3 +41,5 @@ Made by the UI area. None of these is a decision of the person.
 **2026-12-23, a plan can stay on the screen.** "Keep on screen" in the planner lists its machines at the top left, with how many of each already stand in sight and do just that; what is missing comes first. It lasts until it is taken off or the player leaves the world.
 
 **2026-12-23, a lesson shows the way.** A hint to gather or to place an extractor names the vein, field or grove, and shows an arrow from where the player looks and the metres to the nearest one (`crates/screens/src/hint.rs`). What the team already carries counts for everyone. All of stage 1 now has lessons.
+
+**2026-12-23, a parcel is opened like a chest.** Taking something down with a full bag no longer fails: the hands send `RemoveMany` for it, and the rest waits in a parcel. It is drawn as a heap of the goods themselves, the use key on it opens the chest screen with nothing to put in, and the screen closes when the last thing is taken. Sending goods to another player is not a feature; a team shares what lies there.

@@ -811,3 +811,34 @@ fn a_ladder_is_named_as_one() {
     ff_api::Solids::ladders(&s.b, &all, &mut |b| found.push(*b));
     assert_eq!(found, [s.b.solid(entity).unwrap()]);
 }
+
+#[test]
+fn floors_reach_out_from_floors_and_belts_pass_through_openings() {
+    let mut s = Site::new();
+    let (floor, post) = (structure(&s.c, "plank_floor"), structure(&s.c, "timber_post"));
+    s.put(post, 0, 0, 0, 0);
+    s.put(floor.clone(), 0, 4000, 0, 0);
+    // Beside it, again and again, with nothing under it. A corner or a gap holds nothing.
+    let at = |s: &Site, x, y, z| s.plan(&floor, Pos::new(x, y, z), 0).map(|_| ());
+    assert_eq!(at(&s, 4000, 4000, 4000), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(at(&s, 4500, 4000, 0), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(at(&s, 4000, 4500, 0), Err(Refusal::NotPossibleHere {}));
+    s.put(floor.clone(), 4000, 4000, 0, 0);
+    assert_eq!(at(&s, 8000, 4000, 1000), Ok(()));
+    // Only floors reach out.
+    let wall = structure(&s.c, "timber_wall");
+    assert_eq!(s.plan(&wall, Pos::new(8000, 4000, 0), 0), Err(Refusal::NotPossibleHere {}));
+
+    // A belt passes a wall only where an opening was made for it.
+    let (chest, open) = (junction(&s.c, "splitter"), structure(&s.c, "timber_belt_wall"));
+    let through = |wall: &BuildKind| {
+        let mut s = Site::new();
+        let from = s.put(chest.clone(), 0, 0, -6000, 0);
+        let to = s.put(chest.clone(), -1000, 0, 6000, 0);
+        // The way out of the first lies a metre to the side of its middle.
+        s.put(wall.clone(), -1000, 0, 0, 0);
+        s.belt("belt_1", from, to, &[]).map(|_| ())
+    };
+    assert_eq!(through(&wall), Err(Refusal::Blocked {}));
+    assert_eq!(through(&open), Ok(()));
+}

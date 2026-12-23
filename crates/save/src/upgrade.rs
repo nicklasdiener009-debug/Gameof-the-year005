@@ -26,6 +26,7 @@ pub(crate) const UPGRADES: Upgrades = Upgrades {
     file: &[],
     sections: &[
         (9, &[no_key_part_lies, no_wall_stores_or_hearts]),
+        (14, &[no_guards]),
         // For the test below: a number that no world has, so that recovery itself is tested
         // with a raised version.
         #[cfg(test)]
@@ -49,6 +50,11 @@ fn no_key_part_lies(old: &[u8]) -> Result<Vec<u8>, Bad> {
 /// none of either, so walls start weak as new ones do.
 fn no_wall_stores_or_hearts(old: &[u8]) -> Result<Vec<u8>, Bad> {
     Ok([old, &[0, 0]].concat())
+}
+
+/// Section 14, the round, ends since version 2 with the guards that stand: none, as there were none.
+fn no_guards(old: &[u8]) -> Result<Vec<u8>, Bad> {
+    Ok([old, &[0]].concat())
 }
 
 impl Upgrades {

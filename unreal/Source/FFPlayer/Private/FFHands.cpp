@@ -266,6 +266,11 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 			One.Points.Add(FFPlace::Vector(Place));
 		}
 	}
+	Parcels.Reset();
+	for (const FfParcel& Parcel : MakeArrayView(Frame.parcels, Frame.parcel_count))
+	{
+		Parcels.Add(Parcel.entity);
+	}
 	for (const FfNote& Note : MakeArrayView(Frame.notes, Frame.note_count))
 	{
 		if (Note.what == FF_REFUSED)
@@ -343,7 +348,15 @@ void AFFHands::Feel(const FfHands& Hands)
 		switch (Felt.what)
 		{
 		case FF_FELT_USES:
-			if (const FStanding* One = Standing.Find(Felt.entity))
+			// A parcel is looked into like a chest.
+			if (Parcels.Contains(Felt.entity))
+			{
+				Opened = Felt.entity;
+				OpenedAt = Clock;
+				bScreenCame = false;
+				OnUse.Broadcast(TEXT("chest"), Felt.entity);
+			}
+			else if (const FStanding* One = Standing.Find(Felt.entity))
 			{
 				const FfBuildable* Kind = Buildable(One->List, One->Id);
 				// A sorting gate is a junction, but has rules to set.
@@ -457,7 +470,9 @@ void AFFHands::Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& 
 	{
 	case FF_SIGNED_UP: Say(FString::Printf(TEXT("Raid at %02d:00: %u of %u agreed"), Note.item, Note.amount, Note.number), false); return;
 	case FF_SIGN_UP_CLOSED:
-		Say(FString::Printf(Note.amount ? TEXT("The raid at %02d:00 is on") : TEXT("Too few for the raid at %02d:00"), Note.item), false);
+		// Printf takes only a text that is written out, so one call for each.
+		Say(Note.amount ? FString::Printf(TEXT("The raid at %02d:00 is on"), Note.item)
+			: FString::Printf(TEXT("Too few for the raid at %02d:00"), Note.item), false);
 		return;
 	case FF_NO_RAID: Say(FString::Printf(TEXT("Nobody to raid at %02d:00"), Note.item), false); return;
 	case FF_RAID_STARTED: Say(Note.amount ? TEXT("Raiders are coming!") : TEXT("The raid has started"), Note.amount != 0); return;

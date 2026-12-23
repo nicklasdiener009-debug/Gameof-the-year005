@@ -51,6 +51,8 @@ A machine works for you as long as it has turning force. A horse mill gives that
 - **To build, Timber Post:** 1 Timber Beam; 400 health
 - **To build, Boarded Wall:** 5 Plank, 3 Oak Peg; 350 health
 - **To build, Boarded Door:** 6 Plank, 4 Oak Peg, 1 Iron Bar; 350 health
+- **To build, Boarded Wall with Opening:** 4 Plank, 3 Oak Peg; 300 health
+- **To build, Plank Floor with Opening:** 4 Plank, 4 Oak Peg; 350 health
 - **To build, Shingle Roof:** 6 Plank, 4 Oak Peg, 1 Timber Beam; 300 health
 - **To build, Shingle Ridge:** 5 Plank, 4 Oak Peg, 1 Timber Beam; 300 health
 - **To build, Boarded Gable:** 2 Plank, 2 Oak Peg; 300 health
@@ -445,6 +447,8 @@ Steel takes two melts: ore to pig iron, then pig iron to steel. Slag comes out a
 - **To build, Stone Pillar:** 2 Dressed Stone, 1 Lime Mortar; 900 health
 - **To build, Workshop Wall:** 8 Brick, 2 Lime Mortar; 700 health
 - **To build, Workshop Door:** 8 Brick, 2 Lime Mortar, 2 Iron Fitting; 700 health
+- **To build, Workshop Wall with Opening:** 7 Brick, 2 Lime Mortar; 600 health
+- **To build, Stone Floor with Opening:** 4 Dressed Stone, 1 Lime Mortar; 800 health
 - **To build, Iron Railing:** 3 Iron Bar; 400 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
