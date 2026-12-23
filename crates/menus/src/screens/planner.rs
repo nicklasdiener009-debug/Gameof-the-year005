@@ -458,8 +458,12 @@ impl Planner {
     fn product_picker(&mut self, ui: &mut Ui, kit: &Kit, mut room: Rect) -> Next {
         let mut next = Next::Stay;
         let mut top = cut_top(&mut room, 36.0);
-        let words = kit.say("planner.choose");
-        let wide = kit.write(ui.painter(), top.left_center(), Align2::LEFT_CENTER, &words, BIG, HEAD, Weight::Bold);
+        // With large text there is only room for the search, which says the same.
+        if top.width() > 700.0 {
+            let words = kit.say("planner.choose");
+            let at = top.left_center();
+            top.min.x += kit.write(ui.painter(), at, Align2::LEFT_CENTER, &words, BIG, HEAD, Weight::Bold) + 18.0;
+        }
         for (key, whole, wide) in [("planner.reach_stage", true, 150.0), ("planner.reach_now", false, 186.0)] {
             let on = Rect::from_min_max(pos2(top.right() - wide, top.top()), top.max);
             top.max.x = on.left() - 9.0;
@@ -468,7 +472,6 @@ impl Planner {
                 next = self.change();
             }
         }
-        top.min.x += wide + 18.0;
         kit.look.plate(ui.painter(), "sunk", top);
         fine::lens(ui.painter(), top.left_center() + vec2(18.0, 0.0));
         if self.search.is_empty() {

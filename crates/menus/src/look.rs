@@ -1,11 +1,13 @@
 //! Colours, letters and pictures of all screens. `fine.rs` draws what they stand on. Sizes are in
 //! points; a window is always 720 points high.
 
+use crate::figure::Figure;
 use egui::epaint::text::{FontData, FontDefinitions};
 use egui::{
     pos2, vec2, Color32, ColorImage, Context, FontFamily, FontId, Painter, Rect, TextureHandle, TextureOptions, Vec2,
 };
 use serde_json::Value;
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 pub const fn rgb(hex: u32) -> Color32 {
@@ -68,7 +70,14 @@ const SHEET: usize = 8;
 pub struct Look {
     icons: Sheet,
     /// Pictures of the finished models.
-    models: Vec<Sheet>,
+    models: Vec<Models>,
+    pub figure: Figure,
+}
+
+/// Pictures of models on one sheet, read when the first of them is seen.
+struct Models {
+    files: &'static [(&'static str, &'static [u8])],
+    sheet: OnceCell<Sheet>,
 }
 
 impl Look {
@@ -82,7 +91,8 @@ impl Look {
             cells["at"].as_object().into_iter().flatten().map(|(k, at)| (k.clone(), vec2(n(&at[0]), n(&at[1]))));
         Self {
             icons: Sheet::new(ctx, "icons", icons, cell, cell_of.collect()),
-            models: MODELS.chunks(SHEET * SHEET).map(|files| Sheet::of_files(ctx, "models", files, MODEL)).collect(),
+            models: MODELS.chunks(SHEET * SHEET).map(|files| Models { files, sheet: OnceCell::new() }).collect(),
+            figure: Figure::default(),
         }
     }
 
@@ -98,7 +108,11 @@ impl Look {
     pub fn icon(&self, p: &Painter, key: &str, on: Rect, tint: Color32) {
         let sign = key.strip_prefix("ui.");
         if !sign.is_some_and(|name| crate::fine::sign(p, name, on, tint)) {
-            self.model(key).unwrap_or(&self.icons).paint(p, key, on, tint);
+            match self.model(key) {
+                Some(m) => m.sheet.get_or_init(|| Sheet::of_files(p.ctx(), "models", m.files, MODEL)),
+                None => &self.icons,
+            }
+            .paint(p, key, on, tint);
         }
     }
 
@@ -107,8 +121,10 @@ impl Look {
         self.model(key).is_some()
     }
 
-    fn model(&self, key: &str) -> Option<&Sheet> {
-        self.models.iter().find(|m| m.at.contains_key(key))
+    fn model(&self, key: &str) -> Option<&Models> {
+        // `build.rs` sorts them.
+        let n = MODELS.binary_search_by_key(&key, |(k, _)| k).ok()?;
+        self.models.get(n / (SHEET * SHEET))
     }
 }
 
@@ -185,8 +201,11 @@ fn letters(ctx: &Context) {
     ctx.set_fonts(all);
 }
 
-fn read_png(bytes: &[u8]) -> ColorImage {
-    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().expect("our own picture");
+pub(crate) fn read_png(bytes: &[u8]) -> ColorImage {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    // Pictures of models keep their colours in a table, which makes them half as large.
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = decoder.read_info().expect("our own picture");
     let mut out = vec![0; reader.output_buffer_size().expect("our own picture")];
     let info = reader.next_frame(&mut out).expect("our own picture");
     let size = [info.width as usize, info.height as usize];
@@ -197,7 +216,7 @@ fn read_png(bytes: &[u8]) -> ColorImage {
     }
 }
 
-fn halved(p: &ColorImage) -> ColorImage {
+pub(crate) fn halved(p: &ColorImage) -> ColorImage {
     let size = [p.resolution()[0] / 2, p.resolution()[1] / 2];
     let at = |x: usize, y: usize| p.pixels()[y * p.resolution()[0] + x].to_array();
     let mut pixels = Vec::with_capacity(size[0] * size[1]);

@@ -151,6 +151,15 @@ pub fn window(p: &Painter, on: Rect) {
     }
 }
 
+/// A smaller plate beside the window, of the same make.
+pub fn panel(p: &Painter, on: Rect) {
+    let on = snap(p, on);
+    let shadow = Shadow { offset: [0, 10], blur: 40, spread: 2, color: Color32::from_black_alpha(170) };
+    p.add(shadow.as_shape(on, 0.0));
+    plain(p, on, rgb(0x1A1815).gamma_multiply(0.975), rgb(0x141210).gamma_multiply(0.975));
+    p.rect_stroke(on, 0.0, line(p, 0.55), StrokeKind::Inside);
+}
+
 /// Points of a circle's arc from one point to another, clockwise on the screen.
 fn arc(a: (f32, f32), b: (f32, f32), radius: f32) -> Vec<(f32, f32)> {
     let (dx, dy) = (b.0 - a.0, b.1 - a.1);
@@ -461,6 +470,54 @@ pub fn sign(p: &Painter, name: &str, on: Rect, tint: Color32) -> bool {
             p.circle_stroke(at(0.0, -0.22), size * 0.18, stroke);
             way(&[(-0.34, 0.42), (-0.3, 0.2), (-0.16, 0.08), (0.16, 0.08), (0.3, 0.2), (0.34, 0.42)], stroke);
             way(&[(-0.34, 0.42), (0.34, 0.42)], stroke);
+        }
+        "team" => {
+            for x in [-0.2, 0.2] {
+                p.circle_stroke(at(x, -0.2), size * 0.14, stroke);
+                way(&[(x - 0.24, 0.34), (x - 0.2, 0.12), (x, 0.04), (x + 0.2, 0.12), (x + 0.24, 0.34)], stroke);
+            }
+        }
+        "planner" => {
+            // A pair of compasses over the line it draws.
+            p.circle_stroke(at(0.0, -0.34), size * 0.08, stroke);
+            way(&[(-0.04, -0.27), (-0.28, 0.3)], stroke);
+            way(&[(0.04, -0.27), (0.28, 0.3)], stroke);
+            way(&[(-0.17, 0.04), (0.17, 0.04)], stroke);
+            way(&[(-0.42, 0.42), (0.42, 0.42)], stroke);
+        }
+        "scroll" => {
+            p.rect_stroke(Rect::from_min_max(at(-0.28, -0.42), at(0.28, 0.42)), 0.0, stroke, StrokeKind::Middle);
+            p.rect_stroke(Rect::from_min_max(at(-0.14, -0.24), at(0.14, 0.0)), 0.0, stroke, StrokeKind::Middle);
+            way(&[(-0.14, 0.14), (0.14, 0.14)], stroke);
+            way(&[(-0.14, 0.27), (0.04, 0.27)], stroke);
+        }
+        "map" => {
+            let sheet = [(-0.44, -0.28), (-0.15, -0.38), (0.15, -0.28), (0.44, -0.38)];
+            let foot = sheet.map(|(x, y)| (x, y + 0.66));
+            let around: Vec<Pos2> = sheet.iter().chain(foot.iter().rev()).map(|(x, y)| at(*x, *y)).collect();
+            p.add(Shape::closed_line(around, stroke));
+            way(&[sheet[1], foot[1]], stroke);
+            way(&[sheet[2], foot[2]], stroke);
+        }
+        "path" => {
+            // Three steps up to a pennant.
+            way(&[(-0.44, 0.4), (-0.18, 0.4), (-0.18, 0.2), (0.06, 0.2), (0.06, 0.0), (0.4, 0.0)], stroke);
+            way(&[(0.24, 0.0), (0.24, -0.42), (0.44, -0.31), (0.24, -0.2)], stroke);
+        }
+        "raid" => {
+            // Two crossed blades.
+            for side in [-1.0, 1.0] {
+                way(&[(-0.38 * side, -0.42), (0.26 * side, 0.26)], stroke);
+                way(&[(0.1 * side, 0.32), (0.34 * side, 0.1)], stroke);
+                way(&[(0.26 * side, 0.26), (0.4 * side, 0.4)], Stroke::new(stroke.width * 1.6, brass));
+            }
+        }
+        "book" => {
+            for side in [-1.0, 1.0] {
+                let leaf = [(0.0, -0.28), (0.18 * side, -0.38), (0.44 * side, -0.34)];
+                way(&[leaf[0], leaf[1], leaf[2], (0.44 * side, 0.3), (0.18 * side, 0.26), (0.0, 0.38)], stroke);
+            }
+            way(&[(0.0, -0.28), (0.0, 0.38)], stroke);
         }
         "bleed" => {
             let mut drop = vec![at(0.0, -0.44)];

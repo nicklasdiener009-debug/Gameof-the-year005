@@ -581,6 +581,39 @@ fn around(client: &Client) -> map::Around {
     }
 }
 
+/// The own player and the others of the team, wherever they are. Only of those in sight it is known what they wear.
+fn team_here(client: &Client) -> Vec<ff_screens::Mate> {
+    let (content, news, me) = (client.content(), client.progress(), client.me());
+    let one = |player: Option<PlayerId>, name: &str, at: [f64; 2], does: Option<&ff_protocol::BodyNews>| {
+        let guild = news.guilds.iter().find(|(p, _)| Some(*p) == player);
+        let folk = news.folk.iter().find(|f| Some(f.player) == player);
+        let make = |part: usize| {
+            let id = does.and_then(|d| d.worn.0[part]).and_then(|item| content.item(item)).map_or("", |i| &i.id);
+            let kinds = ["padded_", "riveted_", "plate_"];
+            kinds.iter().position(|kind| id.starts_with(kind)).map_or(0, |n| n as u8 + 1)
+        };
+        ff_screens::Mate {
+            name: clean(name, LONGEST_NAME),
+            me: player == client.player(),
+            guild: guild.map_or_else(String::new, |(_, g)| g.id().to_owned()),
+            trades: folk.into_iter().flat_map(|f| &f.trades).map(|t| t.id().to_owned()).collect(),
+            to: [(at[0] - me.feet[0]) / 1000.0, (at[1] - me.feet[2]) / 1000.0],
+            seen: does.is_some(),
+            look: does.map_or([0; 3], |d| d.look.bytes()),
+            worn: [make(0), make(1), make(3)],
+        }
+    };
+    let mut team = vec![one(client.player(), "", [me.feet[0], me.feet[2]], Some(&me.does))];
+    team.extend(client.mates().iter().filter(|m| Some(m.player) != client.player()).map(|m| {
+        let seen = client.others().iter().find(|o| o.player == m.player && o.team == client.team());
+        match seen {
+            Some(o) => one(Some(m.player), &m.name, [o.feet[0], o.feet[2]], Some(&o.does)),
+            None => one(Some(m.player), &m.name, [m.x.into(), m.z.into()], None),
+        }
+    }));
+    team
+}
+
 /// How near a guild clock the hands reach it, in millimetres. The server has the last word.
 const CLOCK_REACH_MM: f64 = 20_000.0;
 
@@ -855,6 +888,9 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.raid_report = client.raid_report().map(|r| raid_report(content, r));
     if question["ask"] == "body" {
         body(game, client);
+    }
+    if question["ask"] == "team" {
+        game.team = team_here(client);
     }
     if question["ask"] == "clocks" {
         game.clocks = clocks(client);
