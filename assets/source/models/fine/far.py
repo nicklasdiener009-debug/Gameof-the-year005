@@ -754,8 +754,12 @@ def near(full, seen, area_of, shapes):
 def as_job(things):
     """Surfaces, places in the scans and corner colours as make.py's job writes them. Gives the surfaces in use."""
     known, used, one = json.loads((make.SURFACES / "materials.json").read_text("utf-8")), set(), {}
+    done = set()
     for thing in things:
         mesh = thing.data
+        if mesh in done:                    # equal parts may share one mesh
+            continue
+        done.add(mesh)
         names = [m.name.split(".")[0] for m in mesh.materials]
         used |= set(names)
         for slot, name in enumerate(names):
@@ -801,6 +805,7 @@ def far(out, areas, name, folder, surfaces):
                 area_of[thing] = area.split("/")[-1]
             k += len(source.objects)
     marks = [t for t in things if t.type != "MESH"]
+    states = next((t["states"].split() for t in things if "states" in t), [])     # the part that names them may show nothing
     full = Full(things)
     afar = full.seen(.03 * grid, (.12, .6), 12)
     close = full.seen(.014 * grid, (.9, 1.7, 3.2, 5.2), 14, near=True)
@@ -843,8 +848,15 @@ def far(out, areas, name, folder, surfaces):
     extras = moves.for_game({t.name: (row, dict(t.items())) for t, row in run.rows.items()}, folder / f"{name}_moves")
     for thing in zero:                  # what waits for the game: a lid, the hand of a scale
         does = dict(thing.items())
-        if "motion" in does and thing.name not in extras:
-            extras[thing.name] = does | {"axis": [float(v) for v in {"x": (1, 0, 0), "y": (0, 0, -1), "z": (0, 1, 0)}[does["axis"]]]}
+        if "motion" in does and "axis" in does and thing.name not in extras:
+            axis = does["axis"]
+            way = {"x": (1, 0, 0), "y": (0, 0, -1), "z": (0, 1, 0)}[axis] if isinstance(axis, str) else (axis[0], axis[2], -axis[1])
+            extras[thing.name] = does | {"axis": [float(v) for v in way]}
+    for thing in zero:                  # in which states a part is there, whether it moves or not
+        does = dict(thing.items())
+        kept = {k: does[k] for k in ("state", "states", "runs", "once") if k in does}
+        if kept:
+            extras[thing.name] = kept | extras.get(thing.name, {})
     told(f"level 0: {sum(len(t.data.polygons) for t in zero)} triangles")
     places = {t.name: t.matrix_world.copy() for t in zero}
     used, one = as_job(zero)
@@ -864,6 +876,8 @@ def far(out, areas, name, folder, surfaces):
         root = bpy.data.objects.new(f"{name}_lod{level}", None)
         bpy.context.scene.collection.objects.link(root)
         roots.append(root)
+    if states:                          # all states of the machine, the usual one first
+        roots[0]["states"] = " ".join(states)
     for thing in zero:
         thing.data.name = thing.name
         for key in list(thing.keys()):
