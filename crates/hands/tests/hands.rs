@@ -484,3 +484,22 @@ fn many_go_at_once_lines_first_and_only_the_same_kind_if_asked() {
     assert_eq!(tool.propose(&c, &Flat, &scene, &sees(1, 0.0, 0.0)), None);
     assert!(tool.propose(&c, &Flat, &scene, &sees(4, 0.0, 0.0)).is_some());
 }
+
+#[test]
+fn a_better_mine_in_hand_goes_over_the_one_looked_at() {
+    let c = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap();
+    let id = |name: &str| c.find_machine(name).unwrap();
+    let mut scene = Scene::default();
+    scene.add(&c, EntityId(1), machine(&c, "mine_head_1", 0, 8000, 1));
+    let mut tool = Tool::default();
+    tool.choose(Some(Choice::Block(BuildKind::Machine { id: id("mine_head_2") })));
+    let at = look(&scene, [0.0, 3.0, -4.0], [0.0, 2.0, 8.0]);
+    let p = tool.propose(&c, &Flat, &scene, &at).unwrap();
+    assert_eq!(p.command(), Some(&PlayerCommand::Refit { entity: EntityId(1), kind: id("mine_head_2") }));
+    // A single click, not the start of a row.
+    assert!(!tool.press(&p, &at));
+    // The same kind in hand is an ordinary block again.
+    tool.choose(Some(Choice::Block(BuildKind::Machine { id: id("mine_head_1") })));
+    let p = tool.propose(&c, &Flat, &scene, &at).unwrap();
+    assert!(matches!(p.command(), Some(PlayerCommand::Place { .. })));
+}

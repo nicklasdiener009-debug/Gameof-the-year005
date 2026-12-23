@@ -588,6 +588,9 @@ fn planned(view: &View, p: &Proposal) -> Planned {
                 let price = view.swap_price(*entity, *kind).map(|(due, _)| due).unwrap_or_default();
                 (view.can(command).map(|_| ()), price)
             }
+            (PlayerCommand::Refit { entity, kind }, _) => {
+                (view.can(command).map(|_| ()), view.refit_price(*entity, *kind))
+            }
             (_, Ghost::Line { kind, points, .. }) => {
                 let (answer, price) = view.ask(command);
                 (answer, price.unwrap_or_else(|| view.line_price(*kind, points)))
