@@ -38,7 +38,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|
 | Session | Started {epoch}, Join {name, team}, Leave {player} |
 | Clock | HourAhead {hour, in ticks}, RaidOpens {raid, hour, team, side, raiders}, NoRaid {team, hour}, RaidCloses {raid, called off}, MatchHere {hour}, RoundEnds |
-| Trips | Depart {player, home, host}, TripOpened {trip}, TripEnded {trip, goods} |
+| Trips | Depart {player, home, host}, TripOpened {trip}, TripEnded {trip, goods}, OpenRound {size}, Admit {group}, TurnAway {trip}, Settled {trip} |
 
 `Started` carries only the epoch: build and content hash stand in the heads of save and log. A name has 1 to 24 characters. Player number 0 is never given out: in the log it stands for the server.
 
@@ -128,7 +128,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
                offset u64, stored length u64, unpacked length u64
                then the sections, each compressed with zstd
 
-Numbers are little-endian. In every version the version and the header length stay where they are, and the last 4 bytes of the header are its checksum: so a save of a later version is told from a damaged one. The **state hash** is not one hash over all bytes but the hash of a list with one entry per section: id u32, instance u32, version u16, length u64, 32 byte hash of its bytes. Sections: `core` (seed, epoch, id counters, random generators, waiting commands), `letters`, `names`, `players`, `teams`, `terrain`, `site` (one per site, told apart by `instance`), `progress`, `raids`, `animals`, `parcels` (only when there are some), `trips`, and `round` on an extraction map. Written today: `core`, `names`, `players`, `progress` (with the teams), `building`, `animals`, `carts`, `raids`, `fights`, `site`, `parcels`, `trips` (12 v1, retained after first departure), and `people` from the server (who plays, their last answers, the join codes). Each section has its own version. `names` lists the text ids behind the short numbers.
+Numbers are little-endian. In every version the version and the header length stay where they are, and the last 4 bytes of the header are its checksum: so a save of a later version is told from a damaged one. The **state hash** is not one hash over all bytes but the hash of a list with one entry per section: id u32, instance u32, version u16, length u64, 32 byte hash of its bytes. Sections: `core` (seed, epoch, id counters, random generators, waiting commands), `letters`, `names`, `players`, `teams`, `terrain`, `site` (one per site, told apart by `instance`), `progress`, `raids`, `animals`, `parcels` (only when there are some), `trips`, and `round` on an extraction map. Written today: `core`, `names`, `players`, `progress` (with the teams), `building`, `animals`, `carts`, `raids`, `fights`, `site`, `parcels`, `trips` (12 v1, retained after first departure), `round` (14 v1, expedition only), and `people` from the server (who plays, their last answers, the join codes). Each section has its own version. `names` lists the text ids behind the short numbers.
 
 - **Written safely**: to a new file, flushed to disk, then renamed. Always between two ticks. If that fails, the new file is deleted and play goes on with the log alone.
 - **Kept**: the newest 5 readable saves with different steps, and all logs from the oldest of them on. A save of a step that a newer save has, too, is deleted. So restarts without progress push nothing out.

@@ -15,6 +15,7 @@ mod mounts;
 mod parcels;
 mod raiders;
 mod raids;
+mod round;
 mod sites;
 mod state;
 mod travel;
@@ -60,6 +61,7 @@ pub struct World {
     parcels: BTreeMap<EntityId, Parcel>,
     sites: Sites,
     hours: RaidHours,
+    expedition: Option<round::Expedition>,
     travel: Option<travel::Travel>,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
@@ -98,6 +100,7 @@ impl World {
             parcels: BTreeMap::new(),
             sites,
             hours,
+            expedition: None,
             travel: None,
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
@@ -109,6 +112,7 @@ impl World {
 
     /// One step of a 60th of a second.
     pub fn advance(&mut self) {
+        let before = self.expedition.as_ref().map(|_| self.bodies().map(|(id, p)| (id, p.pos)).collect());
         let mut carried = self.ride();
         for player in self.fights.held() {
             if let Some(p) = self.players.get(player) {
@@ -134,6 +138,11 @@ impl World {
             }
         }
         self.fight();
+        if let Some(before) = before {
+            self.step += 1;
+            self.round_step(before);
+            return;
+        }
         if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
             self.drive();
         }
@@ -213,7 +222,7 @@ impl World {
     /// those who have left. After that a body is put away. Nobody sees it or bumps into
     /// it, until its player comes back to the same place.
     pub fn bodies(&self) -> impl Iterator<Item = (PlayerId, &Player)> {
-        self.players.all().filter(|(_, p)| !p.put_away)
+        self.players.all().filter(|(id, p)| !p.put_away && self.round().is_none_or(|r| r.pocket(*id).is_some()))
     }
     /// How many players a team can have.
     pub fn most_players(&self) -> usize {

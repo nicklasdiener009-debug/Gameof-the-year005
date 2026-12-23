@@ -56,3 +56,48 @@ fn two_bags_across_restarts() {
     replay(w, server(TripEnded { trip, goods: [(item, u64::from(u32::MAX))].into() })).unwrap();
     assert!(w.trips().unwrap().parcel(a).is_some());
 }
+
+#[test]
+fn round_admission_exit_and_disconnect() {
+    use ff_api::{Arrival, Size, TeamId, TripId};
+    use ff_terrain::{Map, Pack, Place};
+    use std::sync::Arc;
+    let mut c = real_content();
+    for (key, n) in [("first_exit", 0), ("exit", 1), ("body_stays", 1)] {
+        c.balance.insert(format!("expedition_{key}_seconds"), n);
+    }
+    let item = c.find_item("plank").unwrap();
+    let map = Map::test_map(&c);
+    let pos = map.start(TeamId(0));
+    let mut pack = Pack::read(&map.to_pack()).unwrap();
+    pack.places.push(Place { kind: "exit".into(), x: pos.x, z: pos.z });
+    let map = Map::new(&c, pack).unwrap();
+    let w = &mut World::new(Arc::new(c), Arc::new(map), 7).unwrap();
+    let server = |command| Command::Server { command };
+    replay(w, started(1)).unwrap();
+    replay(w, server(OpenRound { size: Size::Duo {} })).unwrap();
+    let a = replay(w, join("red", 0)).unwrap().unwrap();
+    let b = replay(w, join("blue", 1)).unwrap().unwrap();
+    let player = |player, command| Command::Player { player, command };
+    assert!(replay(w, player(a, stand())).is_err());
+    let trip = |counter| TripId { home: 1, epoch: 1, counter };
+    let arrival = |player, counter| Arrival { player, trip: trip(counter), goods: [(item, 1)].into() };
+    assert!(replay(w, server(Admit { group: vec![arrival(a, 1), arrival(a, 2)] })).is_err());
+    let group = vec![arrival(a, 1), arrival(b, 2)];
+    replay(w, server(Admit { group })).unwrap();
+    assert!(replay(w, player(a, PlayerCommand::StopCrafting {})).is_err());
+    assert!(replay(w, player(b, PlayerCommand::Exit {})).is_err());
+    replay(w, player(a, PlayerCommand::Exit {})).unwrap();
+    replay(w, leave(b)).unwrap();
+    for _ in 0..ff_base::STEPS_PER_SECOND {
+        w.advance();
+    }
+    assert_eq!(w.bodies().count(), 0);
+    assert_eq!(w.round().unwrap().piles().next().unwrap().1.amount, 1);
+    replay(w, server(TurnAway { trip: trip(3) })).unwrap();
+    assert_eq!(w.round().unwrap().to_settle().count(), 3);
+    for counter in 1..=3 {
+        replay(w, server(Settled { trip: trip(counter) })).unwrap();
+    }
+    assert!(replay(w, join("blue", 1)).is_err());
+}

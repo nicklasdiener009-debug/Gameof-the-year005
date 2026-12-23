@@ -1,4 +1,4 @@
-use crate::{DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, TeamId, TripId};
+use crate::{Arrival, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
@@ -139,6 +139,10 @@ wire_enum! {
         20 Depart { player: PlayerId, home: u64, host: u64 },
         21 TripOpened { trip: TripId },
         22 TripEnded { trip: TripId, goods: BTreeMap<ItemId,u64> },
+        23 OpenRound { size: Size },
+        24 Admit { group: Vec<Arrival> },
+        25 TurnAway { trip: TripId },
+        26 Settled { trip: TripId },
     }
 }
 

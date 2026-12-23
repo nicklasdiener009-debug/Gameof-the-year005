@@ -14,25 +14,7 @@ id! {
     PileId(u32);
 }
 
-wire_enum! {
-    /// The most who come and leave as a group. Rounds of different sizes never mix.
-    #[derive(Copy)]
-    pub enum Size {
-        1 Solo {},
-        2 Duo {},
-        3 Squad {},
-    }
-}
-
-impl Size {
-    pub fn most(self) -> usize {
-        match self {
-            Self::Solo {} => 1,
-            Self::Duo {} => 2,
-            Self::Squad {} => 4,
-        }
-    }
-}
+pub use ff_api::Size;
 
 wire_struct! {
     pub struct Pile {
@@ -122,6 +104,13 @@ pub struct Round {
 }
 
 impl Round {
+    pub fn inside_players(&self) -> impl Iterator<Item = PlayerId> + '_ {
+        self.people.keys().copied()
+    }
+    pub fn finished(&self, id: PlayerId) -> bool {
+        self.been.contains(&id) && !self.people.contains_key(&id)
+    }
+
     pub fn write(&self, out: &mut Vec<u8>) {
         self.size.put(out);
         (self.began, self.ends, self.groups).put(out);
