@@ -118,7 +118,10 @@ pub fn solve(cost: &[f64], rows: &[Row]) -> Option<Vec<f64>> {
         }
     }
     let size = rows.iter().fold(1.0, |m: f64, r| m.max(r.limit.abs()));
-    if !t.improve(&mut first, helper) || -first[width] > CLOSE * size {
+    // Where the search only walks on between equal corners, the helpers are down all the
+    // same, and that is all that is asked here.
+    t.improve(&mut first, helper);
+    if -first[width] > CLOSE * size {
         return None;
     }
     // Helpers that are still in use stand at zero; swap them for a real column or drop the row.
