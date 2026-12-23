@@ -75,13 +75,23 @@
     "structures": [
      "plank_floor",
      "timber_stairs",
+     "timber_ladder",
      "timber_post",
      "timber_wall",
      "timber_door",
      "shingle_roof",
      "shingle_ridge",
      "timber_gable",
-     "timber_gable_half"
+     "timber_gable_half",
+     "name_board",
+     "fingerpost",
+     "lamp_post",
+     "rail_fence",
+     "hedge",
+     "flower_box",
+     "bench",
+     "trestle_table",
+     "boardwalk"
     ]
    },
    "tasks": [
@@ -208,6 +218,10 @@
     ],
     "machines": [
      "hearth"
+    ],
+    "structures": [
+     "brazier",
+     "rain_barrel"
     ]
    },
    "tasks": [
@@ -324,7 +338,8 @@
      "cut_stone"
     ],
     "transports": [
-     "belt_1"
+     "belt_1",
+     "goods_post"
     ]
    },
    "tasks": [
@@ -583,18 +598,31 @@
   "transports": [
    "belt_1",
    "cargo_rope",
+   "goods_post",
    "shaft_1"
   ],
   "structures": [
+   "bench",
+   "boardwalk",
+   "brazier",
+   "fingerpost",
+   "flower_box",
+   "hedge",
+   "lamp_post",
+   "name_board",
    "plank_floor",
+   "rail_fence",
+   "rain_barrel",
    "shingle_ridge",
    "shingle_roof",
    "timber_door",
    "timber_gable",
    "timber_gable_half",
+   "timber_ladder",
    "timber_post",
    "timber_stairs",
-   "timber_wall"
+   "timber_wall",
+   "trestle_table"
   ],
   "items": [
    "barley",

@@ -270,6 +270,20 @@ fn removing_hands_back_everything() {
     g.assert_balanced();
 }
 
+#[test]
+fn a_line_goes_on_over_a_post() {
+    let Yard { mut g, x, z, chest, .. } = yard();
+    let post = g.place("goods_post", x + 1000, z + 6000, 0);
+    let far = g.place("chest", x - 4000, z + 8000, 0);
+    g.connect("belt_1", port(chest, 1), port(post, 0));
+    g.connect("belt_1", port(post, 1), port(far, 0));
+    let item = g.item("peg");
+    g.act(PlayerCommand::Put { entity: chest, item, amount: 10 });
+    g.run(3000);
+    assert_eq!(g.w.factory().view(g.w.content(), far).unwrap().inside[0].amount, 10);
+    g.assert_balanced();
+}
+
 /// A better machine: paid from the bag, its key part put in by hand, and all of it comes
 /// back when the machine goes.
 #[test]
@@ -600,7 +614,7 @@ fn damaged_saves_never_panic() {
         assert!(loaded(&g.w, &bad).is_err());
         bad.pop();
         let last = bad.len() - 1;
-        bad[last].version = 2;
+        bad[last].version += 1;
         assert!(loaded(&g.w, &bad).is_err());
     }
     let mut bad = good.clone();
@@ -773,4 +787,30 @@ fn small_teams_deliver_less() {
     assert_eq!(asked(&w), part(55));
     act(&mut w, &join("Cem", 0)).unwrap();
     assert_eq!(asked(&w), full);
+}
+
+/// A belt is laid again in a faster kind: the goods stay on it, and the price of the old one
+/// comes back.
+#[test]
+fn a_belt_gets_faster_under_its_goods() {
+    let Yard { mut g, chest, bench, .. } = yard();
+    let item = g.item("peg");
+    g.connect("belt_1", port(chest, 1), port(bench, 0));
+    let belt = g.newest();
+    g.act(PlayerCommand::Put { entity: chest, item, amount: 10 });
+    g.run(900); // the bench wants no pegs, so they queue on the belt
+    let goods = g.w.factory().belt_items(belt).len();
+    assert!(goods > 1);
+    g.conjure(&["belt_roller", "woven_belting", "belt_roller", "woven_belting", "belt_roller", "woven_belting"]);
+    let kind = g.line("belt_2");
+    g.act(PlayerCommand::Replace { entity: belt, kind });
+    let new = g.newest();
+    assert_ne!(new, belt);
+    assert_eq!(g.w.factory().belt_items(new).len(), goods);
+    assert!(g.w.factory().belt_items(belt).is_empty());
+    assert_eq!(
+        g.w.apply(&Command::Player { player: g.me, command: PlayerCommand::Replace { entity: new, kind } }),
+        Err(Refusal::Invalid {})
+    );
+    g.assert_balanced();
 }

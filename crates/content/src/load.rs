@@ -8,6 +8,8 @@ use std::path::Path;
 const TICKS_PER_MINUTE: u32 = 1200;
 /// Splitters and mergers are cubes of this size unless the data says otherwise.
 const JUNCTION_MM: i32 = 2000;
+/// A post is this wide.
+const POST_MM: i32 = 1000;
 /// Solid parts of one structure.
 const MOST_BOXES: usize = 32;
 
@@ -356,6 +358,10 @@ fn junction_ports(kind: TransportKind) -> Vec<Port> {
         TransportKind::Merger => {
             vec![side(0, 1, b, Flow::Out), side(-1, 0, b, Flow::In), side(0, -1, b, Flow::In), side(1, 0, b, Flow::In)]
         }
+        // In on one side, out on the other.
+        TransportKind::Post => [(-1, Flow::In), (1, Flow::Out)]
+            .map(|(z, flow)| Port { pos: Pos::new(0, 1000, z * POST_MM / 2), ..side(0, z, b, flow) })
+            .to_vec(),
         TransportKind::Gearbox => [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, s, Flow::Out)).to_vec(),
         TransportKind::PipeCross => {
             [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, PortKind::Pipe, Flow::Both)).to_vec()
@@ -682,14 +688,15 @@ impl Content {
                 "mount" => TransportKind::Mount,
                 "hand_cart" => TransportKind::HandCart,
                 "pipe_cross" => TransportKind::PipeCross,
+                "post" => TransportKind::Post,
                 k => return e.wrong(&format!("kind {k}")),
             };
             let per_min: u32 = e.or("per_min")?;
             if per_min > 0 && !TICKS_PER_MINUTE.is_multiple_of(per_min) {
                 return e.wrong("per_min must divide 1200");
             }
-            use TransportKind::{Belt, Lift, Merger, Sorter, Splitter};
-            if per_min == 0 && matches!(kind, Belt | Lift | Splitter | Merger | Sorter) {
+            use TransportKind::{Belt, Lift, Merger, Post, Sorter, Splitter};
+            if per_min == 0 && matches!(kind, Belt | Lift | Splitter | Merger | Sorter | Post) {
                 return e.wrong("needs per_min");
             }
             let own = ports(e.or("ports")?, &e.at)?;
@@ -709,7 +716,10 @@ impl Content {
                 slots: e.or("slots")?,
                 priority: e.or("priority")?,
                 ports: if own.is_empty() { junction_ports(kind) } else { own },
-                size: Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
+                size: match kind {
+                    Post => Pos::new(POST_MM, JUNCTION_MM, POST_MM),
+                    _ => Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
+                },
             };
             e.skip(&["name", "description", "litres_per_min", "power_w", "tank_l", "lift_cm"]);
             e.done()?;

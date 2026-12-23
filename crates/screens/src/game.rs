@@ -34,6 +34,8 @@ pub struct Standing {
     pub done_pct: f64,
     /// What lies inside. A chest has one entry for each slot in use.
     pub holds: Vec<Stack>,
+    /// Where it stands, metres east and north. `None` where the core doesn't say.
+    pub at: Option<[f64; 2]>,
 }
 
 impl Default for Standing {
@@ -50,6 +52,7 @@ impl Default for Standing {
             about: String::new(),
             done_pct: 0.0,
             holds: Vec::new(),
+            at: None,
         }
     }
 }
@@ -255,6 +258,10 @@ pub struct Game {
     pub delivered: BTreeMap<String, u32>,
     pub bag_slots: usize,
     pub bag: Vec<Stack>,
+    /// What the team has to spend at its market.
+    pub coins: u64,
+    /// What the market sells to the team today.
+    pub offers: Vec<Offer>,
     pub machines: Vec<Standing>,
     pub lines: Vec<Line>,
     pub body: Vec<BodyPart>,
@@ -266,6 +273,15 @@ pub struct Game {
     pub wall_stores: Vec<WallStore>,
     pub land: Land,
     pub around: Around,
+}
+
+/// `price` in coins for one; `left` for today.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Offer {
+    pub item: String,
+    pub price: u64,
+    pub left: u32,
 }
 
 impl Game {

@@ -197,3 +197,7 @@ def make():
     upper()
     for x in (X - .86, X + .28):
         stand(x, 0 if x < X - .3 else FLOOR)
+
+
+from carving_shop.slim import lighten  # noqa: E402
+make = lighten(make)

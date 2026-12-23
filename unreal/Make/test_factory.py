@@ -126,7 +126,7 @@ class Baked(unittest.TestCase):
                 eight = [data[i] * 256 + data[i + 1] - 32768 for i in range(at, at + 16, 2)]
                 turn = [v / 32767 for v in eight[4:]]
                 size = math.sqrt(sum(c * c for c in turn))
-                return [v / 4096 for v in eight[:3]], eight[3] / 4096, [c / size for c in turn]
+                return [v / bake.Moves.FINE for v in eight[:3]], eight[3] / bake.Moves.FINE, [c / size for c in turn]
 
             for _ in range(50):
                 row, was, now = dice.randrange(2), dice.randrange(steps), dice.randrange(steps)
@@ -238,6 +238,17 @@ class StandIns(unittest.TestCase):
                     for x, y, z in (v for m in level.values() for v in m["at"]):
                         self.assertTrue(abs(x) < north / 2 + 0.01 and -0.01 < y < up + 0.01 and abs(z) < east / 2 + 0.01, (one["id"], x, y, z))
 
+    def test_animal_yards_are_open_and_low(self):
+        yards = [o for o in standin.read(self.data, "machines") if o["id"] in standin.YARDS]
+        self.assertEqual(len(yards), len(standin.YARDS))
+        for one in yards:
+            east, _, north = (v / 100 for v in one["size_cm"])
+            for level in self.pieces[one["id"]][0]:
+                for x, y, z in (v for m in level.values() for v in m["at"]):
+                    # Only the collar of a shaft is higher than the fence, and nothing stands in the middle.
+                    self.assertTrue(y < 1.2 or one["id"] == "pasture" and y < 1.8 and abs(z) > east / 2 - 1.0, (one["id"], y))
+                    self.assertTrue(abs(x) > north / 2 - 1.0 or abs(z) > east / 2 - 1.0, (one["id"], x, z))
+
     def test_horses_and_carts_have_moving_parts(self):
         movers = standin.movers(self.data)
         self.assertEqual({"riding_horse", "cargo_rope", "cart", "rail_cart", "boat"}, set(movers))
@@ -335,6 +346,23 @@ class StandIns(unittest.TestCase):
                 self.assertTrue(not i or any(mask >> i & 1 for mask in masks), (name, state))
             self.assertTrue(all(mask < 1 << len(states) for mask in masks), name)
             self.assertEqual(any(line.startswith("states ") for line in standin.marks_of_new(one)), bool(states))
+
+    def test_working_machines_give_off_something(self):
+        machines = {one["id"]: one for one in standin.read(self.data, "machines")}
+        self.assertLessEqual(set(standin.WORKS), set(machines))
+        # Whatever burns fuel smokes.
+        for name, one in machines.items():
+            if one.get("source") == "fuel" and name != "horse_mill":
+                self.assertIn("smoke", standin.WORKS[name], name)
+        for name in standin.WORKS:
+            w, h, d = standin.metres(machines[name]["size_cm"])
+            marks = standin.marks_of_work(machines[name])
+            self.assertTrue(marks, name)
+            for mark in marks:
+                x, y, z = map(float, mark.split()[1:4])
+                self.assertTrue(abs(x) <= w / 2 and 0 <= y <= h and abs(z) <= d / 2 + 0.5, (name, mark))
+            if name in self.pieces:
+                self.assertLessEqual(set(marks), set(self.pieces[name][1]), name)
 
     def test_tanks_have_a_gauge_and_pipes_a_slit(self):
         for name in ("cistern", "great_cistern"):

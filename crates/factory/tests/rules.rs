@@ -424,6 +424,61 @@ fn splitters_and_mergers_take_turns() {
 }
 
 #[test]
+fn a_splitter_shares_out_exactly() {
+    let mut l = Lab::new();
+    for chest in [1, 2, 3] {
+        l.machine(chest, "chest");
+    }
+    l.junction(10, "splitter").unwrap();
+    l.put(1, "plank", 80).unwrap();
+    l.belt(20, (1, 1), (10, 0), 1).unwrap();
+    l.belt(21, (10, 1), (2, 0), 1).unwrap();
+    l.belt(22, (10, 2), (3, 0), 1).unwrap();
+    let entity = EntityId(10);
+    let share = |port, filter| SiteChange::SetFilter { entity, port, filter };
+    l.change(share(1, Filter::Share { parts: 3 }));
+    assert_eq!(l.f.view(&l.c, entity).unwrap().filters.len(), 3);
+    l.run(40 * l.gap());
+    // Saved and read back in the middle of a round, it goes on alike.
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    let mut twice = vec![];
+    again.write_site(SiteId(0), &mut twice);
+    assert_eq!(bytes, twice);
+    l.run(80 * l.gap());
+    assert_eq!([2, 3].map(|e| l.count(e, "plank")), [60, 20]);
+    // Without shares it is a plain splitter again.
+    l.change(share(1, Filter::Anything {}));
+    assert_eq!(l.f.view(&l.c, entity).unwrap().filters, vec![]);
+}
+
+#[test]
+fn a_priority_merger_serves_its_first_entrance_first() {
+    let mut l = Lab::new();
+    for chest in [1, 2, 3] {
+        l.machine(chest, "chest");
+    }
+    l.junction(10, "priority_merger").unwrap();
+    l.put(1, "plank", 30).unwrap();
+    l.put(2, "iron_bar", 30).unwrap();
+    // The goods that wait are already there when the merger starts to take them.
+    l.belt(20, (1, 1), (10, 1), 1).unwrap();
+    l.belt(21, (2, 1), (10, 2), 1).unwrap();
+    l.run(20 * l.gap());
+    l.belt(22, (10, 0), (3, 0), 1).unwrap();
+    l.run(25 * l.gap());
+    // Both belts are full all the time, and only the first one gets through, apart from one
+    // item that took the empty place while the first belt moved up.
+    assert!(l.count(3, "plank") >= 20, "{}", l.count(3, "plank"));
+    assert!(l.count(3, "iron_bar") <= 1, "{}", l.count(3, "iron_bar"));
+    // When the first has nothing left, the second goes on.
+    l.run(80 * l.gap());
+    assert_eq!((l.count(3, "plank"), l.count(3, "iron_bar")), (30, 30));
+}
+
+#[test]
 fn a_belt_waits_with_an_item_nobody_needs() {
     let mut l = Lab::new();
     l.machine(1, "chest");
@@ -501,7 +556,6 @@ fn what_cannot_work_yet_is_refused() {
     l.c.machines[usize::from(great.0)].fuels[0].leaves[0].item = water;
     let add = SiteChange::AddMachine { entity: EntityId(1), kind: great, deposit: None, team: TeamId(0) };
     assert_eq!(l.try_change(add), refused);
-    assert_eq!(l.junction(1, "priority_merger"), refused);
     l.junction(1, "merger").unwrap();
 }
 
@@ -966,4 +1020,53 @@ fn an_engine_full_of_leftovers_stops() {
     l.take(1, "clinker", 2).unwrap();
     l.run(65 * 10);
     assert_eq!(l.f.flows()[&clinker].made, 4);
+}
+
+/// Ten belts of ten places over nine posts, from one chest to whatever takes at the end.
+fn long_line(to: &str, recipe: Option<&str>, planks: u32) -> Lab {
+    let mut l = Lab::new();
+    l.machine(1, "chest");
+    l.machine(2, to);
+    if let Some(r) = recipe {
+        l.recipe(2, r).unwrap();
+    }
+    l.put(1, "plank", planks).unwrap();
+    (1..10).for_each(|post| {
+        l.junction(100 + post, "goods_post").unwrap();
+    });
+    for n in 0..10 {
+        let from = if n == 0 { (1, 1) } else { (100 + n, 1) };
+        let end = if n == 9 { (2, 0) } else { (101 + n, 0) };
+        l.belt(200 + n, from, end, 10).unwrap();
+    }
+    l
+}
+
+fn on_the_line(l: &Lab) -> Vec<usize> {
+    (200..210).map(|b| l.f.belt_items(EntityId(b)).len()).collect()
+}
+
+#[test]
+fn posts_make_a_line_long_and_add_no_pause() {
+    let mut l = long_line("chest", None, 200);
+    // The first one needs as long as on one belt of the whole length.
+    l.run(100 * l.gap());
+    assert_eq!(l.count(2, "plank"), 0);
+    l.run(2);
+    assert_eq!(l.count(2, "plank"), 1);
+    l.run(50 * l.gap());
+    assert_eq!(l.count(2, "plank"), 51);
+}
+
+#[test]
+fn a_blocked_line_fills_every_piece_and_the_posts_hold_nothing() {
+    let mut l = long_line("hearth", Some("iron_bar"), 200);
+    l.run(300 * l.gap());
+    assert_eq!(on_the_line(&l), vec![11; 10]);
+    assert_eq!(l.count(1, "plank"), 90);
+    // Whatever goes at the end, the line up to the last post keeps its goods.
+    l.change(SiteChange::Remove { entity: EntityId(209) });
+    l.change(SiteChange::Remove { entity: EntityId(2) });
+    assert_eq!(on_the_line(&l)[..9], [11; 9]);
+    assert_conserved(&l.f, "with an open end");
 }

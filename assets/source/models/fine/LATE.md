@@ -66,7 +66,7 @@ A tall pointed stone of white marble, split from tip to foot, its halves a hand 
 Must look exactly like a true key part in its cage from three metres: same cage, same glow, same beat (`hearth/dial.py` and wherever the heart is made). It stands on a low bronze foot with a clamp. Only close by, an attentive eye finds that it is hollow: a hair-thin seam, a tiny keyhole at the back.
 
 ### portal, the World Portal (18 x 6, 20 high)
-**The face of the great clock with a way through it.** A ring of twelve keystones of dark stone and gold ribs, 14 m across, each with a star heart, standing in a cradle of two raking buttresses whose feet take the shafts from west and east. In the ring turn **three rings of blue enamel with gold stars**, one within the other, on true trunnions, like the rings of an armillary; shut they lie across each other and fill the way, open they lie in one plane and the way is free. On the outer ring seven planets on arms go round at their own paces, driven by gears that show. A stair of nine shallow steps on both sides. `gate_1` marks the plane of the way.
+**The face of the great clock with a way through it.** A ring of twelve keystones of dark stone and gold ribs, 14 m across, each with a star heart, standing in a cradle of two raking buttresses whose feet take the shafts from west and east. In the ring stands a face of blue enamel with gold stars: **ten leaves and a sill leaf**. Each leaf is a twelfth of a turn and folds in three like a screen against a twelve-sided frame; the two twelfths below the middle are five slats that sink through a slot in the bottom stones under the floor. Shut, no way is through, and the joints make three enamel rings round a great star; open, the leaves lie as packets 1.9 m deep against the frame on the north side and nothing stands within 5 m of the middle above the floor. Each part of a leaf only moves outwards within its own slice, so none can cross another. The slats rise and fall and the outer parts of the leaves turn (`motion="open"`); the inner two parts turn and shift together and need a table of their own. On the outer ring seven planets on arms go round at their own paces, driven by gears that show. A stair of nine shallow steps on both sides. `gate_1` marks the plane of the way.
 
 ## States
 
@@ -80,7 +80,7 @@ Agreed with the drawing side:
 
 ## State of the work (2026-12-22)
 
-All fifteen have rough shapes and movement, as concepts: still, printing_house, raid_gate, tripwire, alarm_bell, portcullis, bastion_wall, carving_shop, blast_works, masters_hall, clockwork_guard, homing_stone, false_heart, portal, mirror_tower. None is judged, has far levels or is made for the game. Known weak: the shut portal does not fill its way; blast works, masters hall and mirror tower use far more than 8 surfaces.
+All fifteen have rough shapes and movement, as concepts: still, printing_house, raid_gate, tripwire, alarm_bell, portcullis, bastion_wall, carving_shop, blast_works, masters_hall, clockwork_guard, homing_stone, false_heart, portal, mirror_tower. None is judged, has far levels or is made for the game. Known weak: blast works and masters hall use far more than 8 surfaces.
 
 ## New machines (depth)
 

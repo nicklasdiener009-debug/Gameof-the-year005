@@ -299,7 +299,11 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng, swords: bool) -> Option<Play
         8..=11 => {
             let machines = (0..c.machines.len() as u16).map(MachineId).filter(|m| team.may_build_machine(*m));
             let machines = machines.map(|id| BuildKind::Machine { id });
+            // Posts have tests of their own. More of them here only makes rare things, such as a
+            // broken pin, rarer still.
+            let post = c.find_transport("goods_post").unwrap();
             let junctions = (0..c.transports.len() as u16).map(TransportId).filter(|t| team.may_build_transport(*t));
+            let junctions = junctions.filter(|t| *t != post);
             let junctions = junctions.map(|id| BuildKind::Junction { id });
             let structures = (0..c.structures.len() as u16).map(StructureId).filter(|s| team.may_build_structure(*s));
             let structures = structures.map(|id| BuildKind::Structure { id });

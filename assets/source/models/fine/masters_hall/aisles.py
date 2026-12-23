@@ -3,6 +3,8 @@ pointed arches of bronze, open sides with benches, a tiled roof with a gilded cr
 over each opening. The outer two bend towards the middle."""
 from masters_hall.common import *
 
+spare(globals(), FINE)
+
 HW, EAVE_, RIDGE = 2.35, 3.3, 5.5
 
 
@@ -122,3 +124,4 @@ def aisle(number):
 def make():
     for number in (1, 2, 3, 4):
         aisle(number)
+    light()
