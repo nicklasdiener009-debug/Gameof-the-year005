@@ -38,6 +38,10 @@
 		{ "name": "no fog in the air", "set": { "r.VolumetricFog": 0 } },
 		{ "name": "no brook", "set": { "r.Water.SingleLayer": 0 } },
 		{ "name": "no see-through things", "set": { "ShowFlag.Translucency": 0 } },
+		{ "name": "no moving shadows", "set": { "ff.Factory.MovingShadows": 0 } },
+		{ "name": "moving shadows everywhere", "set": { "ff.Factory.MovingShadows": 100000 } },
+		{ "name": "sky light taken once", "set": { "r.SkyLight.RealTimeReflectionCapture": 0 } },
+		{ "name": "light plants and trees", "only": ["brook", "game"], "set": { "foliage.LODDistanceScale": 0.67, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.8, "ff.Land.Reach": 0.8, "ff.Land.PlantShadows": 0 } },
 		{ "name": "no soft far shadows", "set": { "r.DistanceFieldShadowing": 0 } },
 		{ "name": "no contact shadows", "set": { "r.ContactShadows": 0 } },
 		{ "name": "bounced light from fewer points", "set": { "r.Lumen.ScreenProbeGather.DownsampleFactor": 32 } },
@@ -69,6 +73,11 @@
 			{"name": "light", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 1, "foliage.LODDistanceScale": 0.67, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.8, "ff.Land.Reach": 0.8, "ff.Land.PlantShadows": 1, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 0, "r.Water.SingleLayer": 1}},
 			{"name": "lighter", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 2, "foliage.LODDistanceScale": 0.45, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.55, "ff.Land.Reach": 0.6, "ff.Land.PlantShadows": 0, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 0, "r.Water.SingleLayer": 1}},
 			{"name": "lightest", "set": {"r.Shadow.Virtual.Enable": 1, "r.Nanite.MaxPixelsPerEdge": 3, "foliage.LODDistanceScale": 0.3, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.35, "ff.Land.Reach": 0.45, "ff.Land.PlantShadows": 0, "ff.Land.Clutter": 1, "ff.Land.PlainWater": 1, "r.Water.SingleLayer": 1}}
+		] },
+		"game": { "map": "client/world/maps/world.ffmap", "prepare": "factory.json", "settle": 20, "measure": 20, "views": [
+			{ "name": "game-hearth", "player": true, "eye": [1, 1, -1], "on": [6, 1, -9] },
+			{ "name": "game-land", "player": true, "eye": [0, 1, 2], "on": [-60, 0, 20] },
+			{ "name": "game-wood", "eye": [1802, 117, -2030], "on": [1780, 116, -2060] }
 		] },
 		"stage": { "job": true, "bare": true, "views": "stage/stage.json", "light": "stage/light.json" },
 		"yard": { "views": [

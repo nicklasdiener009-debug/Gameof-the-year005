@@ -65,6 +65,12 @@ class Costs(unittest.TestCase):
         self.assertIn("here: up to low", said)
         self.assertIn("no level yet", costs.reached([row("low", 20)], QUALITY))
 
+    def test_the_parts_of_a_picture(self):
+        row_ = "x ┃ 0 │ 0 │ 0.0% ┊ │ {} ms ┃ 0 │ 9.0% ┊ │ {} ms ┃   {}   ┃"
+        log = "\n".join(["LogFFCosts: Display: PARTS yard-front,normal", row_.format("0.000", "9.0", "Frame 91"), row_.format("2.5", "2.5", "Shadows"),
+                         row_.format("1.0", "1.0", "Shadows"), row_.format("0.05", "0.05", "Small"), row_.format("5.0", "5.0", "Clouds")])
+        self.assertEqual(costs.parts(log), "yard-front, normal: 8.6 ms on the graphics chip\n     5.00 ms  Clouds\n     3.50 ms  Shadows\n")
+
     def test_some_views_only(self):
         self.assertEqual([v["name"] for v in costs.plan(ABOUT, "yard", Path(), True, ["yard-hearth"])["views"]], ["yard-hearth"])
         with self.assertRaises(ValueError):

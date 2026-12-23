@@ -23,6 +23,9 @@ DECLARE_CYCLE_STAT(TEXT("Goods"), STAT_FFFactoryGoods, STATGROUP_FFFactory);
 DECLARE_DWORD_COUNTER_STAT(TEXT("Goods shown"), STAT_FFFactoryGoodsShown, STATGROUP_FFFactory);
 DECLARE_DWORD_COUNTER_STAT(TEXT("Batches changed"), STAT_FFFactoryChanged, STATGROUP_FFFactory);
 
+static TAutoConsoleVariable<int32> ShadowReach(TEXT("ff.Factory.MovingShadows"), 40,
+	TEXT("Up to how many metres the parts of machines move in their shadows too."), ECVF_Scalability);
+
 namespace
 {
 /** As in crates/drawing. */
@@ -31,6 +34,8 @@ constexpr double SquareSide = 6400.0;
 constexpr int32 MovesWithin = 20000;
 constexpr int32 EffectsWithin = 25000;
 constexpr float LightsWithin = 6000.f;
+/** The eye goes so far, in cm, before it is asked again which shadows move. */
+constexpr double ShadowStep = 800.0;
 constexpr int32 RoomStep = 256;
 constexpr int32 MovedStep = 16;
 
@@ -172,6 +177,7 @@ void AFFFactory::Show(const FfDraw& Draw, const FVector& From)
 			ShowBatch(Draw.batches[i], Draw.rows + Draw.batches[i].first);
 		}
 	}
+	StillShadows(From);
 	ShowGoods(Draw);
 	ShowMoved(Draw);
 	ShowLights(From, Draw.clock);
@@ -189,6 +195,37 @@ void AFFFactory::SetClock(float Clock)
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Air, TEXT("Time"), Clock);
 	}
 	LastClock = Clock;
+}
+
+void AFFFactory::StillShadows(const FVector& From)
+{
+	const FIntPoint Here(FMath::FloorToInt32(From.X / ShadowStep), FMath::FloorToInt32(From.Y / ShadowStep));
+	const int32 Within = ShadowReach.GetValueOnGameThread();
+	if (Here == ShadowsFor && Within == ShadowsWithin && !bNewBatches)
+	{
+		return;
+	}
+	ShadowsFor = Here;
+	ShadowsWithin = Within;
+	bNewBatches = false;
+	for (TPair<uint64, FFFBatchView>& Each : Batches)
+	{
+		FFFBatchView& View = Each.Value;
+		if (!View.Copies || !View.Copies->CastShadow)
+		{
+			continue;
+		}
+		const FVector2D Low(View.Square.X * SquareSide, View.Square.Y * SquareSide);
+		const double Away = FMath::Sqrt(FBox2D(Low, Low + FVector2D(SquareSide, SquareSide)).ComputeSquaredDistanceToPoint(FVector2D(From)));
+		// Belts, pipes and legs keep their outline while they run.
+		const bool bMoves = View.bMachine && Away < Within * 100.0;
+		if (bMoves != View.bShadowMoves)
+		{
+			View.bShadowMoves = bMoves;
+			View.Copies->ShadowCacheInvalidationBehavior = bMoves ? EShadowCacheInvalidationBehavior::Auto : EShadowCacheInvalidationBehavior::Rigid;
+			View.Copies->MarkRenderStateDirty();
+		}
+	}
 }
 
 UStaticMesh* AFFFactory::MeshOf(const FfBatch& Batch) const
@@ -264,6 +301,9 @@ void AFFFactory::ShowBatch(const FfBatch& Batch, const FfRow* Rows)
 			View.Copies->SetCastShadow(false);
 			View.Copies->SetCullDistances(EffectsWithin * 9 / 10, EffectsWithin);
 		}
+		View.Square = FIntPoint(Batch.north, Batch.east);
+		View.bMachine = Batch.kind == FF_DRAW_MACHINE;
+		bNewBatches = true;
 	}
 
 	if (bNew || Batch.moved)

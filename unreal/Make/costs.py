@@ -28,6 +28,8 @@ def plan(costs, name, made, compare=False, only=()):
         raise ValueError(f"unknown place {name}; there are {' '.join(costs['places'])}")
     where = costs["places"][name]
     views, middle = where["views"], YARD
+    if "map" in where:
+        middle = (0.0, 0.0, 0.0)
     if isinstance(views, str):
         views, middle = json.loads((made / views).read_text("utf-8"))["views"], (0.0, 0.0, 0.0)
     if unknown := set(only) - {v["name"] for v in views}:
@@ -44,16 +46,16 @@ def plan(costs, name, made, compare=False, only=()):
             raise ValueError(f"{trial['name']}: levels of a group come before single settings")
         single = single or False in groups
         if i % costs["normal_every"] == 0:
-            trials.append({"name": NORMAL, "set": always, "picture": i == 0})
-        trials.append({"name": trial["name"], "set": {**always, **{k: str(v) for k, v in changes.items()}}, "picture": True,
+            trials.append({"name": NORMAL, "set": always, "picture": i == 0, "parts": i == 0})
+        trials.append({"name": trial["name"], "set": {**always, **{k: str(v) for k, v in changes.items()}}, "picture": True, "parts": False,
                        "hide": trial.get("hide", []), "beyond": 100 * trial.get("beyond", 0)})
-    trials.append({"name": NORMAL, "set": always, "picture": False})
+    trials.append({"name": NORMAL, "set": always, "picture": False, "parts": False})
     return finished(costs, where, views, middle, trials)
 
 
 def finished(costs, where, views, middle, trials):
     return {"settle": where.get("settle", costs["settle"]), "measure": where.get("measure", costs["measure"]), "trials": trials,
-            "views": [{"name": v["name"], "eye": place(v["eye"], middle), "on": place(v["on"], middle), "wide": v.get("wide", 75)} for v in views]}
+            "views": [{"name": v["name"], "eye": place(v["eye"], middle), "on": place(v["on"], middle), "wide": v.get("wide", 75), **({"player": True} if v.get("player") else {})} for v in views]}
 
 
 def turns(costs, where={}):
@@ -61,7 +63,7 @@ def turns(costs, where={}):
     whole = where.get("whole", costs["whole"])
     if any(one["set"].keys() != whole[0]["set"].keys() for one in whole):
         raise ValueError("every whole set must name the same settings, or it keeps some of the one before it")
-    return [{"name": one["name"], "set": {k: str(v) for k, v in one["set"].items()}, "picture": n == 0}
+    return [{"name": one["name"], "set": {k: str(v) for k, v in one["set"].items()}, "picture": n == 0, "parts": n == 0}
             for n in range(costs["rounds"]) for one in (whole if n % 2 == 0 else whole[::-1])]
 
 
@@ -136,6 +138,31 @@ def table(rows):
         for name, took, saves in sorted(v["trials"], key=lambda t: -t[2]):
             text.append(f"  {saves:+7.1f} ms  {name} ({took:.1f}){'' if abs(saves) >= NOISE else '  maybe chance'}")
         text.append("")
+    return "\n".join(text)
+
+
+def parts(log, least=0.15):
+    """What the engine wrote about each part of a picture, from the longest: ProfileGPU's table, in which every part
+    has its own time and that of all inside it. Only its own is kept, so that they add up."""
+    text, title, took, whole = [], None, {}, 0.0
+
+    def close():
+        if took:
+            text.append(f"{title}: {whole:.1f} ms on the graphics chip")
+            text.extend(f"  {ms:7.2f} ms  {name}" for name, ms in sorted(took.items(), key=lambda t: -t[1]) if ms >= least)
+            text.append("")
+
+    for line in log.splitlines():
+        if found := re.search(r"PARTS (.+)", line):
+            close()
+            title, took, whole = found[1].replace(",", ", "), {}, 0.0
+            continue
+        cells = line.split("┃")
+        own, name = re.search(r"([\d.]+) ms", cells[1]) if len(cells) > 4 else None, cells[3].strip() if len(cells) > 4 else ""
+        if title and own and name:
+            took[name] = took.get(name, 0.0) + float(own[1])
+            whole += float(own[1])
+    close()
     return "\n".join(text)
 
 

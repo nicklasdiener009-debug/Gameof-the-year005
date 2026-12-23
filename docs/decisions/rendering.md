@@ -63,3 +63,11 @@ Made by the rendering thread. None of these is a decision of the person.
 **2026-12-22, the game smooths edges the older way.** `DefaultEngine.ini` still named the newer kind (TSR), which cost 8 to 11 ms more a picture than the older one in the forge yard on the Mac, more than any other setting of ours. The level for the MacBook already named the older kind, but the game without a chosen level took the dearer one. Edges get a little softer. The high level keeps the newer kind. Not measured again since the change.
 
 **2026-12-23, the movement table reaches 31.9 m.** It stopped at 7.9 m, which the winch mine head (rope wheels at 10.5 m) and the other tall machines pass, and one such model stopped the whole bake. Its 16-bit numbers now count millimetres instead of quarters of one; other way: a scale per model, which every reader would have to carry.
+
+**2026-12-23, our own sky instead of clouds with volume.** Unreal's clouds took 10 to 12 ms a picture in the yard. A ball round the land with two flat layers of clouds (`unreal/Make/sky.py`) replaces them; its light follows the sun and the moon.
+
+**2026-12-23, a new player gets the middle level, and the number of pixels follows the graphics chip.** `ff.Quality` -1 means the middle level in play; films and measurements still take the settings file. The levels now also say how many plants grow, how simple the shadows of trees are and how far machines move in their shadows. While the chip needs more than 15.8 ms for a picture, fewer pixels are drawn, down to 70% of what the level wants, and more again below 12.5 ms (`FFAdapt.h`, tested; `ff.Adapt 0` switches it off). It is for warm computers and full places, not instead of making things cheaper.
+
+**2026-12-23, only near machines move in their shadows.** What a material moves makes Unreal draw its shadow anew in every picture. Belts, pipes and legs keep their outline, so their shadows are kept; machines move in theirs up to 40 m (`ff.Factory.MovingShadows`).
+
+**2026-12-23, `make.py costs` also says what each part of a picture takes.** `parts.txt` holds the time of every pass on the graphics chip; the place `game` is the real land with a running factory.

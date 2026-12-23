@@ -97,7 +97,7 @@ The yard took 6 to 7 GB in Unreal's editor. The game shares 16 GB with everythin
 
 ## How it is measured
 
-`make.py costs --place=NAME --out=FOLDER` for single settings, `--compare` for whole sets while walking, `--levels` for low, middle and high; that says at the end which of them reaches 60 on this computer, and names the graphics chip; places are the yard, the brook, a sample factory with 40,000 machines, and new models before they are in the game (`--place=stage --job=FOLDER`). The result says whether the Mac was on its charger and warm. Whoever adds something large measures its place before and after.
+`make.py costs --place=NAME --out=FOLDER` for single settings, `--compare` for whole sets while walking, `--levels` for low, middle and high; `parts.txt` next to the result says what each part of the picture took; that says at the end which of them reaches 60 on this computer, and names the graphics chip; places are the yard, the brook, the real land with a running factory (`game`), a sample factory with 40,000 machines, and new models before they are in the game (`--place=stage --job=FOLDER`). The result says whether the Mac was on its charger and warm. Whoever adds something large measures its place before and after.
 
 ## How far things are drawn
 

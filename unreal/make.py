@@ -334,9 +334,9 @@ def staged(job):
     import stage
     prepared = HERE / "Data/Made/stage"
     asked = stage.prepare(job, prepared, HERE / "Data/light.json")
-    more = {"FF_AREAS": "look"}
+    more = {"FF_AREAS": "sky,look"}
     if asked.get("style"):
-        more = {"FF_AREAS": "style,look", "FF_STYLE": str(style_of(asked["style"]))}
+        more = {"FF_AREAS": "style,sky,look", "FF_STYLE": str(style_of(asked["style"]))}
     assets(**more)
     return prepared
 
@@ -417,6 +417,10 @@ def costs():
         more.append(f"-FFStage={shots}")
     if "sample" in where:
         more.append(f"-FFFactorySample={where['sample']}")
+    if "map" in where:
+        more.append(f"-FFMap={ROOT / where['map']}")
+    if "prepare" in where:
+        more.append(f"-FFPrepare={HERE / 'Data' / where['prepare']}")
     if "light" in where:
         more.append(f"-FFLight={HERE / 'Data/Made' / where['light']}")
     before = condition()
@@ -433,6 +437,7 @@ def costs():
     card = [line for line in drew.read_text("utf-8-sig").splitlines() if line.startswith(("card", "size"))] if drew.exists() else []
     text += f"\n{'; '.join(card)}\nbefore: {before}\nafter: {condition()}\n"
     (target / "costs.txt").write_text(text, "utf-8")
+    (target / "parts.txt").write_text(part.parts((HERE / "Saved/Logs/FactoryFighter.log").read_text("utf-8-sig", "replace")), "utf-8")
     print(text)
     for file in ("costs.csv", "settings.txt"):
         if (shots / file).exists():

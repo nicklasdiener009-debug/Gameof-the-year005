@@ -21,6 +21,11 @@ struct FFFBatchView
 
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> Copies;
+	/** The square, for how far away it is. */
+	FIntPoint Square = FIntPoint::ZeroValue;
+	/** Its parts move in its shadow too. */
+	bool bShadowMoves = true;
+	bool bMachine = false;
 };
 
 /** All goods of one item. Has more copies than are used; those left over have size 0. */
@@ -89,6 +94,8 @@ private:
 	void ShowMoved(const FfDraw& Draw);
 	void ShowLights(const FVector& From, float Clock);
 	void SetClock(float Clock);
+	/** Unreal draws a shadow anew for every picture in which its thing moves. Only near machines are worth that. */
+	void StillShadows(const FVector& From);
 	UInstancedStaticMeshComponent* NewCopies(UStaticMesh* Mesh, const FVector& At, int32 Numbers);
 	UStaticMesh* MeshOf(const FfBatch& Batch) const;
 
@@ -124,5 +131,8 @@ private:
 	TMap<FIntPoint, TArray<FVector>> Burning;
 	FDelegateHandle Listening;
 	float LastClock = 0.f;
+	FIntPoint ShadowsFor = FIntPoint(MIN_int32, MIN_int32);
+	int32 ShadowsWithin = -1;
+	bool bNewBatches = false;
 	double SampleTime = 0.0;
 };

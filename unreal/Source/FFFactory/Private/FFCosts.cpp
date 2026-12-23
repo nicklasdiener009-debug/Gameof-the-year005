@@ -33,7 +33,7 @@ namespace
 /** Seconds that Unreal may take to prepare shaders after a change. */
 constexpr double Patience = 600.0;
 /** Pictures after a screenshot was asked for, before anything changes again. */
-constexpr int32 Linger = 5;
+constexpr int32 Linger = 5, LingerParts = 20;
 
 FVector Place(const TArray<TSharedPtr<FJsonValue>>& V)
 {
@@ -106,12 +106,12 @@ bool AFFCosts::Read(const FString& Plan)
 	{
 		const TSharedPtr<FJsonObject> One = Value->AsObject();
 		Views.Add({One->GetStringField(TEXT("name")), Place(One->GetArrayField(TEXT("eye"))), Place(One->GetArrayField(TEXT("on"))),
-			One->GetNumberField(TEXT("wide"))});
+			One->GetNumberField(TEXT("wide")), One->HasTypedField<EJson::Boolean>(TEXT("player"))});
 	}
 	for (const TSharedPtr<FJsonValue>& Value : All->GetArrayField(TEXT("trials")))
 	{
 		const TSharedPtr<FJsonObject> One = Value->AsObject();
-		FTrial& Added = Trials.Add_GetRef({One->GetStringField(TEXT("name")), {}, {}, 0, One->GetBoolField(TEXT("picture"))});
+		FTrial& Added = Trials.Add_GetRef({One->GetStringField(TEXT("name")), {}, {}, 0, One->GetBoolField(TEXT("picture")), One->GetBoolField(TEXT("parts"))});
 		for (const auto& [Name, To] : One->GetObjectField(TEXT("set"))->Values)
 		{
 			Added.Set.Emplace(FString(Name), To->AsString());
@@ -192,6 +192,18 @@ void AFFCosts::Tick(float DeltaTime)
 	}
 	// Walking past, and at the view's own place when the picture is taken: whoever walks sees what flickers and
 	// smears, and shadows kept from the picture before help less than when standing still.
+	if (FView& Here = Views[View]; Here.bPlayer)
+	{
+		const APlayerController* Eyes = GetWorld()->GetFirstPlayerController();
+		if (!Eyes || !Eyes->GetPawn() || FFReady::Missing(GetWorld()) > 0)
+		{
+			return;
+		}
+		Here.bPlayer = false;
+		Here.Eye += Eyes->GetPawn()->GetActorLocation();
+		Here.On += Eyes->GetPawn()->GetActorLocation();
+		Camera->SetActorRotation((Here.On - Here.Eye).Rotation());
+	}
 	Camera->SetActorLocation(Views[View].Eye + Camera->GetActorRightVector() * (Step * (Drawn - Settle - Measure)));
 	const double Now = FPlatformTime::Seconds();
 	const double Whole = Now - Last;
@@ -227,7 +239,12 @@ void AFFCosts::Tick(float DeltaTime)
 			FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(File), false, false);
 		}
 	}
-	if (Drawn < Settle + Measure + Linger)
+	if (Drawn == Settle + Measure + Linger && Trials[Trial].bParts)
+	{
+		UE_LOG(LogFFCosts, Display, TEXT("PARTS %s,%s"), *Views[View].Name, *Trials[Trial].Name);
+		GEngine->Exec(GetWorld(), TEXT("ProfileGPU"));
+	}
+	if (Drawn < Settle + Measure + (Trials[Trial].bParts ? LingerParts : Linger))
 	{
 		return;
 	}
