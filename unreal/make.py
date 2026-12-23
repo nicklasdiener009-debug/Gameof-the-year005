@@ -407,7 +407,7 @@ def costs():
     quality = json.loads((HERE / "Data/quality.json").read_text("utf-8")) if "--levels" in sys.argv else None
     compare = quality or "--compare" in sys.argv or "--steps" in sys.argv
     if "--steps" in sys.argv:
-        about = part.steps(about, json.loads((HERE / "Data/quality.json").read_text("utf-8")))
+        about = part.steps(about, json.loads((HERE / "Data/quality.json").read_text("utf-8")), name)
     about = part.levels(about, quality) if quality else about
     where = about["places"][name]
     if where.get("job"):

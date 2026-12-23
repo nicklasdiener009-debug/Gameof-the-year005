@@ -110,6 +110,19 @@
 		"factory": { "sample": 40000, "views": [
 			{ "name": "factory-between", "eye": [606, 1.7, 3234], "on": [601, 1.2, 3180] },
 			{ "name": "factory-above", "eye": [600, 35, 3290], "on": [600, 0, 3140] }
-		] }
+		], "steps": {
+			"from": "middle", "also": {"r.ForceLOD": -1, "ShowFlag.DynamicShadows": 2, "ShowFlag.Lighting": 2, "r.MaxAnisotropy": 4, "r.ViewDistanceScale": 1.0},
+			"sets": [
+				{"name": "usual", "set": {}},
+				{"name": "next shape from half as far", "set": {"r.StaticMeshLODDistanceScale": 2}},
+				{"name": "next shape from a quarter as far", "set": {"r.StaticMeshLODDistanceScale": 4}},
+				{"name": "only the farthest shapes", "set": {"r.ForceLOD": 3}},
+				{"name": "no shadows", "set": {"ShowFlag.DynamicShadows": 0}},
+				{"name": "no light", "set": {"ShowFlag.Lighting": 0}},
+				{"name": "blurrier pictures", "set": {"r.MaxAnisotropy": 1}},
+				{"name": "half the pixels", "set": {"r.ScreenPercentage": 46}},
+				{"name": "everything far left out", "set": {"r.ViewDistanceScale": 0.3}}
+			]
+		} }
 	}
 }
