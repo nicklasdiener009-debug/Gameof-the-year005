@@ -330,6 +330,10 @@ void AFFPlayerController::FollowWatch(const UFFLinkSubsystem& Game, double Secon
 		PutEyes(Eyes, Way);
 		WatchTime += WatchFor <= 0.f || IsLoaded() ? Seconds : 0.0;
 	}
+	if (WatchFor > 0.f && WatchTime >= WatchFor / 2 && NextPicture == 0)
+	{
+		TakePicture();
+	}
 	if (WatchFor > 0.f && WatchTime >= WatchFor)
 	{
 		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
@@ -364,7 +368,17 @@ FFFWish AFFPlayerController::FromAct(double Seconds)
 	const FfFrame* Frame = Game ? Game->Frame() : nullptr;
 	if (!Frame || Frame->state != FF_PLAYING || !IsLoaded())
 	{
+		// Real seconds, as a film counts only its pictures. A world that never comes must not keep the computer busy.
+		if (FPlatformTime::Seconds() - GStartTime > 900.0)
+		{
+			UE_LOG(LogFFLink, Error, TEXT("No game to play in after a quarter of an hour."));
+			UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
+		}
 		return {};
+	}
+	if (ActTime >= 5.0 * NextPicture + 1.0)
+	{
+		TakePicture();
 	}
 	if (ActTime >= Script.Seconds)
 	{
@@ -374,6 +388,16 @@ FFFWish AFFPlayerController::FromAct(double Seconds)
 	const double From = ActTime;
 	ActTime += Seconds;
 	return Script.Between(From, ActTime);
+}
+
+void AFFPlayerController::TakePicture()
+{
+	if (!Pictures.IsEmpty())
+	{
+		const FString File = Pictures / FString::Printf(TEXT("screens_%02d.png"), NextPicture);
+		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(File), true, false);
+	}
+	++NextPicture;
 }
 
 void AFFPlayerController::FollowWalk(double DeltaTime)

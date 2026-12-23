@@ -14,7 +14,8 @@ Steps:
     test      the automatic tests named FactoryFighter
     walk, pictures, editor
     play      the game itself, for a person: the main menu, their own worlds and settings, on the real land.
-              --script=FILE --out=FOLDER films it instead: past the menu into a new world of its own, in Saved/Runs
+              --script=FILE --out=FOLDER films it instead: past the menu into a new world of its own, in Saved/Runs; --screens saves a few pictures
+              with the menus and the bar on them instead of a film
     menu      the main menu with its factory behind it; --map=FILE for real land, --out=FOLDER films it
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
     land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook];
@@ -304,6 +305,10 @@ def film(script, *more, real=False):
     # Counts frames, not time: 30 for every second, however long each takes.
     # With `real` the clock goes on as always, and the pictures come as fast as they are drawn.
     clock = [] if real else ["-benchmark", "-fps=30"]
+    if "--screens" in sys.argv:
+        # A film leaves out the menus and the bar. These few pictures show what the player sees.
+        game("-RenderOffScreen", settings(), *more, *clock, "-unattended", f"-FFPictures={folder}")
+        return
     game("-RenderOffScreen", settings(), *more, *clock, "-dumpmovie", "-unattended")
     found = sorted(frames.rglob("MovieFrame*"), key=lambda f: int(re.search(r"(\d+)\.\w+$", f.name)[1]))
     if not found:
