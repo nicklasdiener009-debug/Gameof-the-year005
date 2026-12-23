@@ -51,6 +51,8 @@ c_structs! {
         pub map: *const u8,
         pub map_size: usize,
         pub code: *const c_char,
+        pub round_map: *const u8,
+        pub round_map_size: usize,
     }
 
     #[derive(Clone, Copy, Default)]
@@ -1220,9 +1222,8 @@ impl FfClient {
                 | Event::Clashed { .. }
                 | Event::Fell { .. }
                 | Event::GotUp { .. }
-                | Event::NewBreath { .. }
-                // the C interface learns of rounds with the menus
-                | Event::TripOver { .. } => return,
+                | Event::NewBreath { .. } => return,
+                Event::TripOver { out } => (new.what, new.amount) = (70, out.into()),
                 // Raid news, numbered as the events are.
                 Event::SignedUp { hour, agreed, needed } => {
                     (new.what, new.item, new.amount, new.number) = (20, hour as i32, agreed.into(), needed.into())
@@ -1324,7 +1325,14 @@ pub unsafe extern "C" fn ff_open(version: u32, how: *const FfOpen, why: *mut c_c
         // SAFETY: the same.
         let code = unsafe { read_text(how.code) }.unwrap_or_default();
         let team = TeamId(how.team.try_into().map_err(|_| "there is no such team")?);
-        Client::connect_with_code(content, land, address, name, team, token, code)
+        let client = Client::connect_with_code(content.clone(), land, address, name, team, token, code)?;
+        if how.round_map.is_null() {
+            return Ok(client);
+        }
+        // SAFETY: the caller has `round_map_size` bytes at `round_map`.
+        let bytes = unsafe { std::slice::from_raw_parts(how.round_map, how.round_map_size) };
+        let round = Map::from_pack(&content, bytes).map_err(|e| format!("the map of the rounds can't be read: {e}"))?;
+        Ok(client.with_round_land(Arc::new(round)))
     };
     let made = catch_unwind(AssertUnwindSafe(|| start().map(|c| Box::new(FfClient::new(c)))));
     match made.unwrap_or_else(|_| Err("a mistake inside the client core".into())) {

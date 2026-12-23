@@ -1,8 +1,8 @@
 //! One machine: what it does now, what goes in and comes out, its recipe, speed, parts and
 //! tier. Extractors and engines use the same window without the parts they don't have.
 
-use crate::fine::{self, BRASS, NAME};
 use super::gate;
+use crate::fine::{self, BRASS, NAME};
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next};

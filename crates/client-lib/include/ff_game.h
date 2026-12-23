@@ -75,6 +75,8 @@ typedef struct FfStartHow {
     const char *folder; /* of the player: their worlds, and the secrets that prove who they are */
     const uint8_t *map; /* as in FfOpen */
     size_t map_size;
+    const uint8_t *round_map; /* as in FfOpen */
+    size_t round_map_size;
 } FfStartHow;
 
 /* `version` is FF_CLIENT_VERSION. NULL, and then `why` (may be NULL) says for a person what is wrong. */

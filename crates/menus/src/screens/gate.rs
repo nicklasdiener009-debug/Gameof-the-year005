@@ -25,14 +25,10 @@ pub fn show(ui: &mut Ui, kit: &Kit, gate: &Value, carried: &BTreeMap<String, f64
         if !why.is_empty() {
             kit.text(ui, kit.say(&format!("machine.gate.why.{why}")), BODY, BAD, Weight::Medium);
         }
-        let party = list(&gate["party"]);
-        if !party.is_empty() {
-            kit.heading(ui, &kit.say("machine.gate.party"));
-            for one in party {
-                let key = if yes(&one["ready"]) { "machine.gate.is_ready" } else { "machine.gate.not_ready" };
-                let words = kit.words.with(key, &[("name", text_of(&one["name"]))]);
-                kit.text(ui, words, BODY, TEXT, Weight::Regular);
-            }
+        let others = num(&gate["others_ready"]);
+        if others > 0.0 {
+            let n = kit.words.number(others, 0);
+            kit.text(ui, kit.words.with("machine.gate.others", &[("n", &n)]), BODY, TEXT, Weight::Regular);
         }
         kit.heading(ui, &kit.say("machine.gate.bag"));
         if carried.is_empty() {

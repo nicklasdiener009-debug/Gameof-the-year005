@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use ff_api::{Event, PlayerCommand, PlayerId, TeamId};
 use ff_base::Pos;
-use ff_client_core::{Client, Note, State};
+use ff_client_core::{key, Client, Fingers, Note, State, Use};
 use ff_protocol::LineState;
 use ff_server::{Options, Server};
 use ff_terrain::{Blocks, Map, Pack, Place, Spot};
@@ -78,6 +78,15 @@ impl Trip {
     }
 }
 
+/// One press of the use key, looking ahead. Gives what the hint said it would do.
+fn use_key(t: &mut Trip, who: usize) -> Use {
+    let client = &mut t.s.players[who].client;
+    let feet = client.me().pos;
+    let eye = [f64::from(feet.x), f64::from(feet.y) + 1600.0, f64::from(feet.z)];
+    let fingers = Fingers { held: key::USE, pressed: key::USE, raise: 0 };
+    client.handle(eye, [0.0, 0.0, 1.0], Some(fingers), 0.05).0.use_would
+}
+
 fn goes_out_and_home(name: &str, kill: bool) {
     let mut t = Trip::new(name);
     let (ada, bob) = (t.join("Ada"), t.join("Bob"));
@@ -134,7 +143,9 @@ fn goes_out_and_home(name: &str, kill: bool) {
     t.s.until(20, "a chest", |s| s.players[ada].client.round().is_some_and(|r| !r.chests.is_empty()));
     let (entity, item, amount) = t.client(ada).round().unwrap().chests[0];
     let had = t.s.players[ada].client.bag().get(&item).copied().unwrap_or(0);
-    t.s.act(ada, PlayerCommand::Take { entity, item, amount });
+    // With the hands, as a player does: the use key on the chest that is within reach.
+    assert_eq!(use_key(&mut t, ada), Use::Loot);
+    let _ = (entity, amount);
     t.s.until(20, "loot", |s| s.players[ada].client.bag().get(&item) == Some(&(had + amount)));
 
     // Bob's line breaks for good.
@@ -145,10 +156,11 @@ fn goes_out_and_home(name: &str, kill: bool) {
     go(&mut t.s, ada, exit);
     for tries in 0.. {
         assert!(tries < 30, "the exit never opens");
-        if t.s.attempt(ada, PlayerCommand::Exit {}).is_ok() {
+        assert_eq!(use_key(&mut t, ada), Use::Leave);
+        t.s.run(30);
+        if t.client(ada).round().is_none_or(|r| r.leaves.is_some()) {
             break;
         }
-        t.s.run(30);
     }
     if kill {
         // Out of the round, not yet home.

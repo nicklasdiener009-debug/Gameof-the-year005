@@ -47,6 +47,8 @@ typedef struct FfOpen {
     const char *code; /* only for a new player in a team that has members already: one of them reads
                        * out their FfTeam.join_code. Small letters, spaces and dashes don't matter.
                        * Else NULL */
+    const uint8_t *round_map; /* the pack of the map of the expeditions, or NULL: then one can't set off */
+    size_t round_map_size;
 } FfOpen;
 
 /* A place in millimetres, exactly as in the simulation. */
@@ -301,6 +303,7 @@ enum {
     FF_NOT_KNOWN = 12, /* number: nobody can say whether it was done, because the same player has
                        * played from another place meanwhile. It is not tried again */
     FF_CLOCK_CHANGED = 13, /* item (the number of the guild clock): it runs, or has another bonus */
+    FF_TRIP_OVER = 70,  /* back home: amount is 1 when what was carried came along */
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
@@ -892,7 +895,8 @@ typedef struct FfFelt {
 
 enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4,
        FF_USE_STEAL = 5, FF_USE_STRIKE = 6, FF_USE_DROP = 7, FF_USE_PICK_UP = 8,
-       FF_USE_BEAT = 9, FF_USE_LEAVE = 10 };
+       FF_USE_BEAT = 9, FF_USE_LEAVE = 10,
+       FF_USE_LOOT = 11 };
 
 typedef struct FfHands {
     uint32_t size;

@@ -229,7 +229,7 @@ unlock.choice_of_tools.task_2 | Put a Fine Cutter in a bench where materials are
 unlock.field_dressings.lesson | Your cloth line can look after people too. Wounds need different things, so carry a few of each before you go anywhere dangerous.
 unlock.field_dressings.task_1 | Make linen bandages from your own cloth.
 unlock.field_dressings.task_2 | Make splints and a tourniquet, and put them in your pack.
-unlock.great_foundations.lesson | The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it.
+unlock.great_foundations.lesson | The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it. It also opens the Expedition Gate: stand at it, choose Ready to set off, and bring home what you find in the ruins.
 unlock.great_foundations.task_1 | Build a line that makes foundation courses without your help.
 unlock.great_foundations.task_2 | Build a line for builder's hoists.
 unlock.great_foundations.task_3 | Deliver both to the building site. Sell what is left over in the Market Hall.

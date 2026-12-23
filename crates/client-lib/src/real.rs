@@ -60,6 +60,11 @@ impl Door for Real<'_> {
         if question["ask"] == "link" {
             return link(self.client);
         }
+        if question["ask"] == "expedition" {
+            return self.client.round_times().map_or(Value::Null, |(ends, exits, leaves)| {
+                json!({"ends_s": ends.ceil(), "exits_s": exits.ceil(), "leaves_s": leaves.map(f64::ceil)})
+            });
+        }
         if question["ask"] == "invite" {
             return invite(self.client);
         }
@@ -94,6 +99,9 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "machine" {
             fit_to_this_world(&mut answer, self.client, entity(question));
+            if answer["machine"] == GATE {
+                answer["gate"] = gate(self.client);
+            }
             if let Some(season) = entity(question).and_then(|e| season_of(self.client, e)) {
                 answer["season"] = season;
             }
@@ -117,6 +125,11 @@ impl Door for Real<'_> {
     }
 
     fn send(&mut self, wish: &Value) -> Value {
+        // Not a command of the world: the server gathers who wants to go.
+        if wish["do"] == "set_off" {
+            self.client.ready(wish["on"].as_bool().unwrap_or(false));
+            return json!({"ok": true});
+        }
         let sent = commands(self.client, wish).and_then(|all| {
             // Said at once when it is clear already.
             all.iter().try_for_each(|c| self.client.can(c).map(drop)).map_err(|why| word(&why))?;
@@ -130,6 +143,19 @@ impl Door for Real<'_> {
             Err(why) => json!({"refused": why}),
         }
     }
+}
+
+/// The machine from which a team sets off on an expedition.
+const GATE: &str = "expedition_gate";
+
+/// Who of the team wants to go. The core knows no names of others.
+fn gate(client: &Client) -> Value {
+    let me = client.player();
+    let party = client.party();
+    let ready = party.is_some_and(|p| me.is_some_and(|me| p.ready.contains(&me)));
+    let others = party.map_or(0, |p| p.ready.iter().filter(|r| Some(**r) != me).count());
+    let why = if !client.has_round_land() { "no_land" } else { party.and_then(|p| p.why.as_ref()).map_or("", word) };
+    json!({"ready": ready, "others_ready": others, "why": why})
 }
 
 /// The screens know more than the game carries out. The speed lever ends where the machine does,
