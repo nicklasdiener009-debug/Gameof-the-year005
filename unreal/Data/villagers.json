@@ -1,0 +1,16 @@
+{
+	"about": "The villagers of a village, to film: make.py act --map=world.ffmap --script=unreal/Data/villagers.json. The player is stood south of the first village's square and looks over it; `yard` and `do` are explained in factory.json and act.json.",
+	"seconds": 10,
+	"yard": {
+		"ahead": 5,
+		"steps": [
+			{ "stand": "village", "east": 0, "north": -9 }
+		]
+	},
+	"do": [
+		{ "at": 0, "for": 2.5, "turn": -40 },
+		{ "at": 2.5, "for": 4, "turn": 80 },
+		{ "at": 6.5, "for": 1.5, "turn": -40 },
+		{ "at": 7, "for": 3, "forward": 1 }
+	]
+}
