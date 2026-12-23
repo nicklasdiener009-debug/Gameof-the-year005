@@ -331,6 +331,8 @@ impl World {
             PlayerCommand::Dismount {} => self.dismount(who),
             PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),
             PlayerCommand::AssignCart { route, kind } => self.assign_cart(who, route, kind),
+            PlayerCommand::OfferTrade { yard, offer } => self.offer_trade(who, yard, offer),
+            PlayerCommand::RobCart { cart } => self.rob_cart(who, cart),
         }?;
         self.players.stop_mining(id);
         Ok(())
@@ -704,7 +706,7 @@ impl World {
     /// Adds to `going` what goes when this player takes down `entity`, if they may.
     pub(crate) fn goes(&self, who: Who, entity: EntityId, going: &mut Going) -> Result<(), Refusal> {
         let site = self.own(who, entity, BUILD_REACH_MM)?;
-        if self.carts.stops_at(entity) {
+        if self.carts.stops_at(entity, who.team) {
             return Err(Refusal::Busy {}); // a route goes there
         }
         let shape = self.building.get(entity).map(|b| &b.shape);
@@ -749,6 +751,7 @@ impl World {
             }
             self.building.remove(&content, entity);
             self.hours.raiders.broken.remove(&entity);
+            self.carts.set_offer(entity, None);
             self.hours.decoys.remove(&entity);
             self.sites.remove(entity, site);
             self.events.push((Audience::Place { pos }, Event::Removed { entity, site, by: who.id }));

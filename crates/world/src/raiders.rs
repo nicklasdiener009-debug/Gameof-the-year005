@@ -18,6 +18,10 @@ use std::sync::Arc;
 pub(crate) const OWN_RAIDS: u64 = 1 << 63;
 /// Defenders this near to a wall fight for it.
 const GUARD_MM: u64 = 5000;
+/// A raider this near to a cart of the raided team on the road is in the raid, wherever that
+/// is, and stays in it until this far from all of them and off the raided land.
+const AMBUSH_MM: u64 = 30_000;
+const AWAY_MM: u64 = 120_000;
 /// After the raid a broken wall waits this long for people to step out of it.
 const STEP_OUT: u64 = 60 * TICKS_PER_SECOND;
 
@@ -225,7 +229,12 @@ impl World {
             }
             let theirs = self.players.all().filter(|(_, p)| p.team == m.raiders && p.here);
             for player in theirs.map(|(player, _)| player).collect::<Vec<_>>() {
-                let there = self.stands_on_land_of(player, m.raided);
+                let reach = if inside.contains_key(&player) { AWAY_MM } else { AMBUSH_MM };
+                let pos = self.players.get(player).map(|p| p.pos);
+                let there = self.stands_on_land_of(player, m.raided)
+                    // Somebody at home isn't drawn in by a cart that is driven past.
+                    || !self.stands_on_land_of(player, m.raiders)
+                        && pos.is_some_and(|pos| self.caravan_near(m.raided, pos, reach));
                 match (there, inside.contains_key(&player)) {
                     (true, false) => self.raider_comes(now, player, m, RaidId(id)),
                     (false, true) => self.raider_goes(now, player),

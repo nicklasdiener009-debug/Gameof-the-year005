@@ -21,5 +21,7 @@
   {"id": "cart_routes_each_team", "value": 64, "unit": "count", "min": 8, "max": 1000, "note": "Rounds that horse carts drive."},
   {"id": "carts_each_route", "value": 16, "unit": "count", "min": 1, "max": 100},
   {"id": "cart_stop_seconds", "value": 10, "unit": "seconds", "min": 1, "max": 600, "note": "At its end the whole load changes hands."},
-  {"id": "cart_wait_seconds", "value": 60, "unit": "seconds", "min": 0, "max": 3600, "note": "So long a cart waits to be full, after the stop. Then it leaves with what it has."}
+  {"id": "cart_wait_seconds", "value": 60, "unit": "seconds", "min": 0, "max": 3600, "note": "So long a cart waits to be full, after the stop. Then it leaves with what it has."},
+  {"id": "trade_offers_each_team", "value": 8, "unit": "count", "min": 1, "max": 32},
+  {"id": "caravan_held_seconds", "value": 30, "unit": "seconds", "min": 5, "max": 600, "note": "So long a cart stands after a raider robbed it on the road."}
 ]

@@ -282,6 +282,21 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![32, 1, 7, 2, 1, 4, 1, 3, 50, 1, 6],
         ),
+        (
+            TradeOffers {
+                list: vec![OfferSeen {
+                    yard: EntityId(7),
+                    team: TeamId(1),
+                    pos: Pos::new(1, -1, 64),
+                    barter: Barter {
+                        give: Stack { item: ItemId(2), amount: 10 },
+                        want: Stack { item: ItemId(3), amount: 20 },
+                    },
+                }],
+            },
+            Reliable,
+            vec![37, 1, 7, 1, 2, 1, 128, 1, 2, 10, 3, 20],
+        ),
         (Party { ready: vec![PlayerId(4)], why: Some(Refusal::NoRoom {}) }, Reliable, vec![38, 1, 4, 1, 6]),
         (
             Round { exits_open: 300, ends: 400, leaves: Some(9), chests: vec![(EntityId(1), ItemId(3), 5)] },

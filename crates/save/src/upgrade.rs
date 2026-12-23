@@ -25,6 +25,7 @@ pub(crate) struct Upgrades {
 pub(crate) const UPGRADES: Upgrades = Upgrades {
     file: &[],
     sections: &[
+        (8, &[no_trade_offers]),
         (9, &[no_key_part_lies, no_wall_stores_or_hearts]),
         (14, &[no_guards]),
         // For the test below: a number that no world has, so that recovery itself is tested
@@ -55,6 +56,12 @@ fn no_wall_stores_or_hearts(old: &[u8]) -> Result<Vec<u8>, Bad> {
 /// Section 14, the round, ends since version 2 with the guards that stand: none, as there were none.
 fn no_guards(old: &[u8]) -> Result<Vec<u8>, Bad> {
     Ok([old, &[0]].concat())
+}
+
+/// Section 8, the horse carts, ends since version 2 with trade offers and what teams agreed
+/// to: two empty lists, as there was no trade before.
+fn no_trade_offers(old: &[u8]) -> Result<Vec<u8>, Bad> {
+    Ok([old, &[0, 0]].concat())
 }
 
 impl Upgrades {

@@ -79,6 +79,8 @@ wire_enum! {
         55 NewBreath { who: PlayerId, life: u32 },
         /// The team's guild clock runs again, or has another bonus.
         62 ClockChanged { clock: ClockId },
+        /// To the raided team: raiders hold up one of its carts.
+        73 CartRobbed { cart: EntityId, pos: Pos },
         /// A player's trip into a round is over: `out` alive, or else lost. Told only to them,
         /// before they are sent home.
         74 TripOver { out: bool },

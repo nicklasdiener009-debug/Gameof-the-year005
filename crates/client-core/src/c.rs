@@ -8,7 +8,8 @@ use crate::catalogue::{Catalogue, FfCatalogue};
 use crate::grip::{eyes, FfEyes, FfFingers, FfHands, Hands};
 use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
-use crate::swords::{FfFights, Swords};
+use crate::swords::Swords;
+pub use crate::swords::{FfBlow, FfFights};
 use crate::texts::{text, Lists};
 use crate::{
     Choice, Client, Delivery, Ghost, Me, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
@@ -866,6 +867,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         35 => PlayerCommand::Upgrade { entity },
+        51 => PlayerCommand::RobCart { cart: entity },
         41 => PlayerCommand::Replace { entity, kind: TransportId(id.ok()?) },
         45 => PlayerCommand::Refit { entity, kind: MachineId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
@@ -1245,6 +1247,7 @@ impl FfClient {
                 Event::HorseUp { entity } => (new.what, new.entity) = (41, entity.0),
                 Event::RouteSet { route, by } => (new.what, new.entity, new.player) = (42, route.0, by.0),
                 Event::RouteGone { route, by } => (new.what, new.entity, new.player) = (43, route.0, by.0),
+                Event::CartRobbed { cart, .. } => (new.what, new.entity) = (73, cart.0),
             },
         }
         self.notes.push(new);

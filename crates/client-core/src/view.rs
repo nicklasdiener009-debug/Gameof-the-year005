@@ -13,7 +13,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, TransportKind, Unlock, UnlockId};
 use ff_hands::{Section, What};
-use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
+use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, OfferSeen, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -36,6 +36,14 @@ pub enum State {
     Playing,
     /// Over, and why, for a person to read.
     Ended(String),
+}
+
+/// What [`Client::happened`](crate::Client::happened) tells.
+#[derive(Clone, Debug)]
+pub enum Happened {
+    Event(Event),
+    /// A wish of the own player that was carried out.
+    Did(PlayerCommand),
 }
 
 /// What happened. The engine reads them once, in order.
@@ -210,6 +218,8 @@ pub struct View {
     pub carts: Vec<Cart>,
     /// Of the own team.
     pub routes: BTreeMap<EntityId, Vec<RouteStop>>,
+    /// Barter offers of all teams, by yard.
+    pub offers: BTreeMap<EntityId, OfferSeen>,
     /// Those of the own team in sight.
     pub parcels: BTreeMap<EntityId, Parcel>,
     pub building: Building,
@@ -233,6 +243,10 @@ pub struct View {
     /// In a round.
     pub round: Option<RoundNews>,
     pub notes: Vec<Note>,
+    /// Wishes not yet answered, by their numbers.
+    pub asked: BTreeMap<u32, PlayerCommand>,
+    /// What happened in the last update, for whoever must not take the notes away.
+    pub happened: Vec<Happened>,
 }
 
 impl View {
@@ -257,6 +271,7 @@ impl View {
             others: vec![],
             carts: vec![],
             routes: BTreeMap::new(),
+            offers: BTreeMap::new(),
             parcels: BTreeMap::new(),
             vehicles: vec![],
             building: Building::new(),
@@ -271,6 +286,8 @@ impl View {
             party: None,
             round: None,
             notes: vec![],
+            asked: BTreeMap::new(),
+            happened: vec![],
         }
     }
 
@@ -584,6 +601,11 @@ impl View {
     }
 
     /// The load of a cart, if it is ours and near enough.
+    /// Whether this yard belongs to another team that offers a trade there.
+    pub(crate) fn foreign(&self, yard: EntityId) -> bool {
+        self.offers.get(&yard).is_some_and(|o| o.team != self.team)
+    }
+
     fn reach_cart(&self, cart: &Cart, reach: u64) -> Result<Vec<Stack>, Refusal> {
         let trip = cart.trip.as_ref().ok_or(Refusal::NotYours {})?;
         let [x, y, z] = cart.feet.map(|v| v as i32);
@@ -631,7 +653,8 @@ impl View {
                 }
                 route.iter().try_for_each(|r| free(r).map(|_| ()))?;
                 stops.iter().try_for_each(|s| self.yard(s.yard).map(|_| ()))?;
-                near(stops)?;
+                let own: Vec<RouteStop> = stops.iter().filter(|s| !self.foreign(s.yard)).cloned().collect();
+                near(&own)?;
                 carts::plan(stops, self, &*self.land, &(&*self.land, &self.building)).map(|_| vec![])
             })(),
             PlayerCommand::AssignCart { route, kind } => (|| {
@@ -649,6 +672,18 @@ impl View {
                 known.build_cost.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
                 Ok(known.build_cost.clone())
             })(),
+            // Only the server knows whether a raid is on.
+            PlayerCommand::RobCart { cart } => {
+                let cart = self.carts.iter().find(|c| c.entity == *cart)?;
+                (cart.team != self.team).then_some(vec![]).ok_or(Refusal::NotPossibleHere {})
+            }
+            PlayerCommand::OfferTrade { yard, .. } => {
+                let near = carts::Built::distance(self, *yard, self.walker.pos) <= BUILD_REACH_MM;
+                let own = self.building.get(*yard).is_some_and(|b| b.team == self.team);
+                own.then_some(())
+                    .ok_or(Refusal::NotPossibleHere {})
+                    .and(near.then_some(vec![]).ok_or(Refusal::TooFar {}))
+            }
             PlayerCommand::Take { entity, item, amount } => {
                 let cart = self.carts.iter().find(|c| c.entity == *entity)?;
                 self.reach_cart(cart, HAND_REACH_MM).and_then(|load| {
@@ -842,7 +877,11 @@ impl View {
                 return self.walker.riding.map(|_| vec![]).ok_or(Refusal::NotPossibleHere {});
             }
             // Answered above.
-            PlayerCommand::Mount { .. } | PlayerCommand::SetRoute { .. } | PlayerCommand::AssignCart { .. } => {
+            PlayerCommand::Mount { .. }
+            | PlayerCommand::SetRoute { .. }
+            | PlayerCommand::AssignCart { .. }
+            | PlayerCommand::OfferTrade { .. }
+            | PlayerCommand::RobCart { .. } => {
                 return Err(Refusal::NoSuchThing {});
             }
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => {
@@ -948,6 +987,10 @@ impl View {
 
 impl carts::Built for View {
     fn yard(&self, entity: EntityId) -> Result<Pos, Refusal> {
+        // Another team's yard with an offer, however far.
+        if let Some(offer) = self.offers.get(&entity).filter(|o| o.team != self.team) {
+            return Ok(offer.pos);
+        }
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
         if built.team != self.team {
             return Err(Refusal::NotYours {});
