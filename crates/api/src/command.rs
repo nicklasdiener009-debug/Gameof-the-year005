@@ -279,19 +279,29 @@ wire_struct! {
     /// How a player has chosen to look: each a place in its list of choices. Only the picture
     /// reads it. All zero is how everybody looks who never chose.
     #[derive(Copy, Default)]
-    pub struct Look { pub skin: u8, pub hair: u8, pub bare: u8, pub dye: u8 }
+    pub struct Look { pub skin: u8, pub bare: u8, pub dye: u8 }
 }
 
 impl Look {
-    /// How long each list is, in the order of the fields. `bare` 1 is without the hair.
-    pub const CHOICES: [u8; 4] = [5, 6, 2, 6];
+    /// How long each list is, in the order of the fields. `bare` 1 is without the cap.
+    pub const CHOICES: [u8; 3] = [5, 2, 6];
 
-    pub fn bytes(self) -> [u8; 4] {
-        [self.skin, self.hair, self.bare, self.dye]
+    pub fn bytes(self) -> [u8; 3] {
+        [self.skin, self.bare, self.dye]
     }
 
-    pub fn from_bytes([skin, hair, bare, dye]: [u8; 4]) -> Option<Self> {
-        let good = [skin, hair, bare, dye].iter().zip(Self::CHOICES).all(|(n, of)| *n < of);
-        good.then_some(Self { skin, hair, bare, dye })
+    pub fn from_bytes([skin, bare, dye]: [u8; 3]) -> Option<Self> {
+        let good = [skin, bare, dye].iter().zip(Self::CHOICES).all(|(n, of)| *n < of);
+        good.then_some(Self { skin, bare, dye })
+    }
+
+    /// In one number, as the engine has it: skin | bare << 8 | dye << 16.
+    pub fn packed(self) -> u32 {
+        u32::from_le_bytes([self.skin, self.bare, self.dye, 0])
+    }
+
+    pub fn from_packed(packed: u32) -> Option<Self> {
+        let [skin, bare, dye, 0] = packed.to_le_bytes() else { return None };
+        Self::from_bytes([skin, bare, dye])
     }
 }

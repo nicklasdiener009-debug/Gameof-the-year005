@@ -209,7 +209,7 @@ typedef struct FfMe {
     uint32_t at;
     int32_t in_hand;
     int32_t worn[7];
-    uint32_t look;        /* as chosen: skin | hair << 8 | bare << 16 | dye << 24; 0: never chose */
+    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
 } FfMe;
 
 /* Somebody else. */
@@ -226,7 +226,7 @@ typedef struct FfBody {
                            * taken away has been in FfFrame.gone already */
     int32_t in_hand;      /* an item, or -1 */
     int32_t worn[7];      /* items, or -1: head, chest, stomach, left arm, right arm, left leg, right leg */
-    uint32_t look;        /* as chosen: skin | hair << 8 | bare << 16 | dye << 24; 0: never chose */
+    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
 } FfBody;
 
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */

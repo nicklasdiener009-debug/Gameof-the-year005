@@ -198,7 +198,7 @@ impl World {
             world.fights = read("fights", bytes, None, |r| Fights::read(&c, step, r))?;
         }
         if let Some(bytes) = looks {
-            for (player, look) in read::<BTreeMap<PlayerId, [u8; 4]>>("looks", bytes, None, Wire::get)? {
+            for (player, look) in read::<BTreeMap<PlayerId, [u8; 3]>>("looks", bytes, None, Wire::get)? {
                 let look = Look::from_bytes(look).filter(|_| world.players.get(player).is_some());
                 world.looks.insert(player, look.ok_or("looks: a choice or a player that there is not")?);
             }

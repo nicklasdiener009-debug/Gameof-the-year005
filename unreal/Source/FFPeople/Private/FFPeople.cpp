@@ -287,10 +287,52 @@ void AFFPeople::Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], 
 	USkeletalMeshComponent* Body = Bodies[One.Body];
 	if (One.Level == 0 && Bare)
 	{
-		USkeletalMesh* Under = Tier(0) ? Bare.Get() : Meshes[0].Get();
+		// Nor on who chose to go without.
+		USkeletalMesh* Under = Tier(0) || (Is.look >> 8 & 0xff) ? Bare.Get() : Meshes[0].Get();
 		if (Body->GetSkeletalMeshAsset() != Under)
 		{
 			Body->SetSkeletalMeshAsset(Under);
+		}
+	}
+	Tone(Body, Is.look);
+}
+
+void AFFPeople::Tone(USkeletalMeshComponent* Body, uint32 Look)
+{
+	TPair<const USkeletalMesh*, uint32>& Done = In->Toned.FindOrAdd(Body);
+	const TPair<const USkeletalMesh*, uint32> Now(Body->GetSkeletalMeshAsset(), Look);
+	if (Done == Now)
+	{
+		return;
+	}
+	Done = Now;
+	// Overrides go by number, and another mesh has other materials under the same numbers.
+	Body->EmptyOverrideMaterials();
+	if (!Look)
+	{
+		return;
+	}
+	// What the character screen shows, `crates/menus/src/screens/character.rs`; the first is as painted.
+	static const FColor Skin[] = {FColor(0xC0, 0x8A, 0x68), FColor(0xD9, 0xA9, 0x8A), FColor(0xA8, 0x70, 0x4C), FColor(0x7E, 0x4F, 0x35), FColor(0x57, 0x37, 0x2A)};
+	static const FColor Dye[] = {FColor(0x8A, 0x7A, 0x5C), FColor(0x6E, 0x2A, 0x22), FColor(0x2E, 0x4A, 0x63), FColor(0x3F, 0x5A, 0x34), FColor(0x8C, 0x6A, 0x24), FColor(0x4A, 0x35, 0x50)};
+	const auto Times = [](const FColor& Chosen, const FColor& Painted)
+	{
+		const FLinearColor A(Chosen), B(Painted);
+		return FLinearColor(A.R / B.R, A.G / B.G, A.B / B.B);
+	};
+	const FLinearColor OnSkin = Times(Skin[FMath::Min<uint32>(Look & 0xff, UE_ARRAY_COUNT(Skin) - 1)], Skin[0]);
+	const FLinearColor OnCloth = Times(Dye[FMath::Min<uint32>(Look >> 16 & 0xff, UE_ARRAY_COUNT(Dye) - 1)], Dye[0]);
+	const TArray<FName> Slots = Body->GetMaterialSlotNames();
+	for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
+	{
+		const FString Name = Slots[Slot].ToString();
+		const bool bSkin = Name.StartsWith(TEXT("head")) || Name.StartsWith(TEXT("hand"));
+		if (bSkin || Name.StartsWith(TEXT("cloth")))
+		{
+			if (UMaterialInstanceDynamic* Paint = Body->CreateAndSetMaterialInstanceDynamic(Slot))
+			{
+				Paint->SetVectorParameterValue(TEXT("Tone"), bSkin ? OnSkin : OnCloth);
+			}
 		}
 	}
 }

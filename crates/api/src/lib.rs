@@ -185,7 +185,7 @@ mod tests {
                 PlayerCommand::RemoveMany { entities: Marked::new(&[EntityId(200), EntityId(7)]).unwrap() },
                 &[39, 2, 7, 200, 1],
             ),
-            (PlayerCommand::SetLook { look: crate::Look { skin: 1, hair: 2, bare: 1, dye: 3 } }, &[58, 1, 2, 1, 3]),
+            (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
         ];
         golden(cases);
         tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (58, 58)]);

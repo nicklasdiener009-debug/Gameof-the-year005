@@ -9,15 +9,14 @@ use serde_json::{json, Value};
 /// The colours to choose from, in the order of `ff_api::Look`. `FFPeople` in the engine paints
 /// with the same ones; the first of each list is the model as it was painted.
 const SKIN: [u32; 5] = [0xC08A68, 0xD9A98A, 0xA8704C, 0x7E4F35, 0x57372A];
-const HAIR: [u32; 6] = [0x4A3322, 0x1C1712, 0x8A5A2B, 0xC9A45C, 0x7B2E1B, 0xA9A49B];
 const DYE: [u32; 6] = [0x8A7A5C, 0x6E2A22, 0x2E4A63, 0x3F5A34, 0x8C6A24, 0x4A3550];
 const SWATCH: f32 = 44.0;
 
 #[derive(Default)]
 pub struct Character {
-    look: [u8; 4],
+    look: [u8; 3],
     /// Chosen here and not yet heard back, so that a quick second choice keeps the first.
-    wished: Option<[u8; 4]>,
+    wished: Option<[u8; 3]>,
     parts: Value,
 }
 
@@ -48,7 +47,7 @@ impl Character {
     }
 
     /// The rows of choices. Gives the whole new look when one was pressed.
-    fn choices(&self, ui: &mut Ui, kit: &Kit, room: Rect) -> Option<[u8; 4]> {
+    fn choices(&self, ui: &mut Ui, kit: &Kit, room: Rect) -> Option<[u8; 3]> {
         let p = ui.painter().clone();
         let at = room.min;
         kit.write(&p, at, Align2::LEFT_TOP, &kit.say("character.look"), 22.0, HEAD, Weight::Title);
@@ -62,7 +61,7 @@ impl Character {
             Weight::Regular,
         );
         let mut chosen = None;
-        let rows: [(&str, usize, &[u32]); 3] = [("skin", 0, &SKIN), ("hair", 1, &HAIR), ("dye", 3, &DYE)];
+        let rows: [(&str, usize, &[u32]); 2] = [("skin", 0, &SKIN), ("dye", 2, &DYE)];
         let mut y = at.y + 96.0;
         for (name, field, colours) in rows {
             let label = kit.say(&format!("character.{name}"));
@@ -89,12 +88,12 @@ impl Character {
             y += 96.0;
         }
         kit.write(&p, pos2(at.x, y), Align2::LEFT_TOP, &kit.say("character.head"), BODY, TEXT, Weight::Bold);
-        for (i, name) in ["character.full", "character.bare"].into_iter().enumerate() {
+        for (i, name) in ["character.cap", "character.bare"].into_iter().enumerate() {
             let on = Rect::from_min_size(pos2(at.x + i as f32 * 140.0, y + 26.0), vec2(130.0, 38.0));
-            let kind = if self.look[2] == i as u8 { Kind::Main } else { Kind::Plain };
+            let kind = if self.look[1] == i as u8 { Kind::Main } else { Kind::Plain };
             if kit.button_at(ui, on, &kit.say(name), kind, true).clicked() {
                 let mut look = self.look;
-                look[2] = i as u8;
+                look[1] = i as u8;
                 chosen = Some(look);
             }
         }

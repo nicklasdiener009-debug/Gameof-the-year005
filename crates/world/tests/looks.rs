@@ -14,7 +14,7 @@ fn a_look_is_checked_saved_and_read_back() {
     for wrong in [Look { skin: 5, ..Look::default() }, Look { bare: 2, ..Look::default() }] {
         assert_eq!(act(&mut w, &choose(wrong)), Err(Refusal::Invalid {}));
     }
-    let look = Look { skin: 4, hair: 5, bare: 1, dye: 2 };
+    let look = Look { skin: 4, bare: 1, dye: 2 };
     act(&mut w, &choose(look)).unwrap();
     let again = loaded(&w, &w.sections()).unwrap();
     assert_eq!(again.look(ada), look);
