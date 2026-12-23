@@ -124,3 +124,19 @@ impl World {
         }
     }
 }
+
+/// Only linked by tests. Bulk supplies never count as work towards a lesson.
+#[cfg(feature = "campaign-test")]
+impl World {
+    pub fn stock_bag(&mut self, player: PlayerId, stacks: &[ff_api::Stack]) {
+        let bag = self.players.bag_mut(player).unwrap();
+        let mut next = ff_players::Bag::new(bag.slots().len() as u16);
+        next.add(&self.content, stacks).unwrap();
+        *bag = next;
+    }
+
+    pub fn stock_tank(&mut self, tank: EntityId, item: ItemId) {
+        assert_eq!(self.content.item(item).unwrap().form, ff_content::Form::Liquid);
+        self.factory.stock_tank(tank, item);
+    }
+}

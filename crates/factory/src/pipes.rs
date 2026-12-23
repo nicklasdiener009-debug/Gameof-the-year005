@@ -382,3 +382,16 @@ impl Site {
         part.map_or(0, |p| p.limit.saturating_sub(p.have).into())
     }
 }
+
+#[cfg(feature = "campaign-test")]
+impl crate::Factory {
+    /// Bulk supply for server tests. Only a real empty tank, before connecting the pipe.
+    pub fn stock_tank(&mut self, entity: EntityId, item: ItemId) {
+        let site = self.sites.iter_mut().find(|s| s.built.contains_key(&entity)).unwrap();
+        let n = site.node(entity).unwrap();
+        let What::Tank(tank) = &mut site.nodes[n].what else { panic!("expected a tank") };
+        assert_eq!(tank.have, 0);
+        tank.item = item;
+        tank.have = tank.litres;
+    }
+}
