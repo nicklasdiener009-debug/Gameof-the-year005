@@ -191,6 +191,8 @@ pub struct View {
     pub unlocks: Option<BTreeSet<UnlockId>>,
     /// Coins, stage, deliveries and offers of the team.
     pub progress: TeamNews,
+    /// Where a key part lies on the ground, as the raid news last told it.
+    pub part_lies: Option<Pos>,
     /// Lets others into the team. Empty before the server has let us in, and without one.
     pub join_code: JoinCode,
     /// Counts the changes of `unlocks`, `progress` and `join_code`.
@@ -227,6 +229,7 @@ impl View {
             slots: vec![],
             unlocks: Some(BTreeSet::new()),
             progress: TeamNews::default(),
+            part_lies: None,
             join_code: JoinCode::default(),
             learned: 0,
             notes: vec![],
