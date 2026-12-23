@@ -5,7 +5,7 @@
 **Codex builds the whole expedition world** (trips, ledger link, lobby, crossing, rejoin). Its api and world changes are reviewed by the structure owner; server, protocol, save and client-core changes by this area.
 
 **Open, in this order:**
-1. Server tick over budget at full scale: 39,200 machines and 40 players take 29 to 33 ms at the 99th percentile (budget 15 ms). `ff-endure --serve 30 --players 40 --modules 196` in `tools/player`. Not profiled.
+1. Server tick at full scale is within budget (2026-12-23, `docs/decisions/factory.md`).
 2. A slow disk stalls the step: write the log on its own thread, `say` that never blocks, a real error type for `Server::open` that says where a replay differs. An unfinished local draft was lost with its machine.
 3. Gear and guild commands and saves (`docs/decisions/depth.md`, task 5).
 4. Whole-factory summaries of far sites for the menus overview; tell that area the message format.

@@ -77,3 +77,13 @@ half its budget again with bigger factories.
 
 **2026-12-23, walking on belts.** A belt is a floor only from above: whoever lands on it, or finds it a small step up, stands on it and moves with its goods. From below and from the side it stops nobody. Solid belts would have walled players in at every machine, and nothing new has to be checked against bodies when a belt is laid. It carries also while it has nothing to carry. Raids: a belt is a way up and in.
 **2026-12-23, the guild of each player.** Free the first time from stage 2, later for a large price from the bag. A machine takes the craft of the last one who builds or sets it up and whose guild has that machine; others never take it away. Smiths: 25% faster furnaces. Weavers: every 8th run takes nothing. Millwrights: 25% more force. Carters: 25% more room in carts and saddlebags, belts carry 25% more (the fastest belt is already at its limit). Alchemists: every 8th run of a recipe with a by-product gives the main product twice, so no wiring changes. Each also works 50% faster by hand on its own goods. The numbers are in `content/source/guilds.json`. A check that no guild wins everywhere is still to be written.
+
+
+**2026-12-23, nothing that runs all the time goes through everything that stands.** The buildings keep what each team has of
+each kind (`Building::of_team`, `of_kinds`, computed, not saved). The lessons, the wall stores, the alarms and gates of a raid
+and the pens ask that instead. Whether two machines are joined (`Building::leads`) is searched from both ends in turns, so a
+new machine beside a large factory is answered at once. Measured with 39,200 machines: 5 teams, step with a factory tick,
+99% 17.5 ms before, 1.4 ms after; server with 40 players (`ff-endure --serve 30 --players 40 --modules 196`), middle tick
+8.8 to 5.1 ms, 99% 12.3 to 7.6 ms, worst 31 to 20 ms. The worst one left is the tick every 10 seconds that writes the whole
+state for the hash. Traffic (8 kbit/s a player) and the save (3.6 MB) are far below their limits, so far sites still need no
+simulation of their own.

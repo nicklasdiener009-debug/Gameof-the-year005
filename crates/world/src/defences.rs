@@ -6,8 +6,8 @@ use crate::commands::Who;
 use crate::World;
 use ff_api::{Audience, Box3, BuildKind, EntityId, Event, PlayerId, Refusal, SiteChange, SiteId, TeamId};
 use ff_base::{Pos, TICKS_PER_SECOND};
-use ff_building::{Built, Shape};
-use ff_content::ItemId;
+use ff_building::{Built, Kind, Shape};
+use ff_content::{ItemId, StructureId};
 use ff_players::Input;
 use ff_raids::{Beating, Sign, Standing, Tool, Trick};
 use std::collections::BTreeSet;
@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 const WIRE_MM: u64 = 2500;
 /// Where geese and dogs live.
 const ANIMAL_HOMES: [&str; 2] = ["goose_pen", "kennel"];
+const FALSE_HEART: &str = "false_heart";
 /// What geese and dogs eat.
 const FODDER: &str = "fodder";
 /// Who wears them gets closer to geese.
@@ -38,6 +39,18 @@ fn trick(item: &str) -> Option<Trick> {
         "iron_wedge" => Trick::Wedge {},
         "winding_key" => Trick::Key {},
         "touchstone" => Trick::Touchstone {},
+        _ => return None,
+    })
+}
+
+fn structure_tool(id: &str) -> Option<Tool> {
+    Some(match id {
+        "tripwire" => Tool::Tripwire {},
+        "alarm_bell" => Tool::Bell {},
+        "mirror_tower" => Tool::Mirror {},
+        "portcullis" => Tool::Portcullis {},
+        "spike_bed" => Tool::SpikeBed {},
+        "snare" => Tool::Snare {},
         _ => return None,
     })
 }
@@ -76,20 +89,12 @@ impl World {
             return Some(Placed { on, pos });
         }
         let tool = match *kind {
-            BuildKind::Structure { id } => match self.content.structure(id)?.id.as_str() {
-                "tripwire" => Tool::Tripwire {},
-                "alarm_bell" => Tool::Bell {},
-                "mirror_tower" => Tool::Mirror {},
-                "portcullis" => Tool::Portcullis {},
-                "spike_bed" => Tool::SpikeBed {},
-                "snare" => Tool::Snare {},
-                _ => return None,
-            },
+            BuildKind::Structure { id } => structure_tool(&self.content.structure(id)?.id)?,
             BuildKind::Machine { id: machine } => match self.content.machine(machine)?.id.as_str() {
                 // A hungry animal warns nobody.
                 "goose_pen" if self.is_fed(id) => Tool::Geese {},
                 "kennel" if self.is_fed(id) => Tool::Dogs {},
-                "false_heart" => Tool::FalseHeart {},
+                FALSE_HEART => Tool::FalseHeart {},
                 // To a touchstone a machine with a key part is one too.
                 _ if real && self.factory.key_part(&self.content, id).is_some() => Tool::RealHeart {},
                 _ => return None,
@@ -121,12 +126,9 @@ impl World {
         if every == 0 || !self.tick().is_multiple_of(every) {
             return;
         }
-        let hungry: Vec<(EntityId, SiteId, ItemId)> = self
-            .building
-            .all()
-            .filter(|(_, b)| self.is_animal_home(&b.shape))
-            .filter_map(|(id, b)| Some((id, b.site, self.fodder_in(id)?)))
-            .collect();
+        let homes = ANIMAL_HOMES.iter().filter_map(|id| self.content.find_machine(id)).map(Kind::Machine);
+        let hungry: Vec<(EntityId, SiteId, ItemId)> =
+            self.standing(homes).filter_map(|(id, b)| Some((id, b.site, self.fodder_in(id)?))).collect();
         for (entity, site, item) in hungry {
             let change = SiteChange::Take { entity, item, amount: 1 };
             if self.factory.check(&self.content, site, &change).is_ok() {
@@ -140,8 +142,14 @@ impl World {
         self.tool(id, self.building.get(id)?, true)
     }
 
+    /// Asked in every tick of a raid.
     fn tools_of(&self, team: TeamId) -> impl Iterator<Item = Placed> + '_ {
-        self.building.all().filter(move |(_, b)| b.team == team).filter_map(|(id, b)| self.tool(id, b, false))
+        let structures = self.content.structures.iter().zip(0..).filter(|(s, _)| structure_tool(&s.id).is_some());
+        let machines = ANIMAL_HOMES.iter().chain([&FALSE_HEART]).filter_map(|id| self.content.find_machine(id));
+        let kinds = structures.map(|(_, n)| Kind::Structure(StructureId(n))).chain(machines.map(Kind::Machine));
+        // In the order of all that stands: the first bell of a site is the one that rings.
+        let all: BTreeSet<EntityId> = kinds.flat_map(|kind| self.building.of_team(team, kind)).collect();
+        all.into_iter().filter_map(|id| self.tool(id, self.building.get(id)?, false))
     }
 
     /// Traps, wires, geese and watchtowers look out for raiders. Bells hear blows, see `bells_ring`.
