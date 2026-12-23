@@ -10,6 +10,8 @@
 	"raid.nobody": "No other team was found. This hour stays quiet.",
 	"raid.running": "The gates are open.",
 	"raid.team": "Your team",
+	"raid.you": "You",
+	"raid.teammate": "Teammate",
 	"raid.agrees": "Agrees",
 	"raid.not_yet": "Not yet",
 	"raid.offline": "Offline",

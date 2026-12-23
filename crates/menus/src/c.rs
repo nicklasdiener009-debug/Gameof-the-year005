@@ -481,6 +481,7 @@ pub unsafe extern "C" fn ffm_frame(menus: *mut FfmMenus, width: u32, height: u32
                     Want::Home => m.tell(&json!({"home": true})),
                     Want::Paste => m.tell(&json!({"paste": true})),
                     Want::Copy(text) => m.tell(&json!({"copy": text})),
+                    Want::Sound(name) => m.tell(&json!({"sound": name})),
                 }
             }
             m.kept.keep(painted, holds, m.menus.is_open())

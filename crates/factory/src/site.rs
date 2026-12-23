@@ -91,6 +91,8 @@ pub enum Plan {
     Remove(EntityId),
     /// Old id, new id, kind, travel, gap.
     Relay(EntityId, EntityId, TransportId, u32, u32),
+    /// Node, what it becomes, and the goods that don't fit into it.
+    Refit(u32, Box<Node>, Vec<Stack>),
     Recipe(u32, Box<Works>),
     Switch(u32, bool),
     Speed(u32, Box<Works>),
@@ -153,6 +155,13 @@ pub fn works(watts: u32) -> Works {
         job: Job::Idle,
         run: Run::default(),
         share: Share::default(),
+    }
+}
+
+fn deposit_of(node: &Node) -> Option<Deposit> {
+    match &node.what {
+        What::Works(w) => w.deposit,
+        _ => None,
     }
 }
 
@@ -450,6 +459,11 @@ impl Site {
                 }
                 Ok(Plan::Relay(*entity, *new, *kind, *travel, *gap))
             }
+            SiteChange::Refit { entity, kind } => {
+                let n = self.node(*entity)?;
+                let (node, out) = self.refitted(content, n, *kind)?;
+                Ok(Plan::Refit(n, Box::new(node), out))
+            }
             SiteChange::AddShaft { entity, kind, a, b } => {
                 unused(entity)?;
                 if content.transport(*kind).ok_or(Refusal::NoSuchThing {})?.kind != TransportKind::Shaft {
@@ -678,6 +692,45 @@ impl Site {
         Ok(Plan::Grade(n, grade, Box::new(node.what)))
     }
 
+    /// A machine that digs as another kind of them, and the goods that have no room in it. The
+    /// new one starts at the lowest tier and keeps the parts that fit it there.
+    pub(crate) fn refitted(&self, content: &Content, n: u32, id: MachineId) -> Result<(Node, Vec<Stack>), Refusal> {
+        let old = &self.nodes[n];
+        let (m, new) = (self.machine_at(content, n)?, content.machine(id).ok_or(Refusal::NoSuchThing {})?);
+        let (What::Works(was), Some(deposit)) = (&old.what, deposit_of(old)) else {
+            return Err(Refusal::NotPossibleHere {});
+        };
+        // The same sides in the same order, or belts and shafts would hang on the wrong ones.
+        let same_ports = m.ports.len() == new.ports.len()
+            && m.ports.iter().zip(&new.ports).all(|(a, b)| (a.kind, a.flow) == (b.kind, b.flow));
+        if old.kind == Kind::Machine(id) {
+            return Err(Refusal::Invalid {});
+        }
+        if new.kind != MachineKind::Extractor || !same_ports {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        let mut works = extractor(content, new, deposit)?;
+        works.speed = was.speed;
+        let mut out = vec![];
+        for (to, from) in works.outputs.iter_mut().zip(&was.outputs) {
+            to.have = from.have.min(to.limit);
+            if from.have > to.have {
+                out.push(Stack { item: from.item, amount: from.have - to.have });
+            }
+        }
+        let mut node =
+            Node { kind: Kind::Machine(id), grade: Grade::default(), what: What::Works(works), ..old.clone() };
+        for (slot, item) in node.parts.iter_mut().enumerate() {
+            let stays = item.and_then(|i| content.part(i)).is_some_and(|p| fits(p, slot, id) == Some(0));
+            if !stays {
+                *item = None;
+            }
+        }
+        node.fit(content);
+        node.slow_down(content);
+        Ok((node, out))
+    }
+
     fn has_lines(&self, entity: EntityId) -> bool {
         self.ports.range(PortRef { entity, port: 0 }..=PortRef { entity, port: u8::MAX }).next().is_some()
     }
@@ -736,6 +789,15 @@ impl Site {
             Plan::Remove(entity) => {
                 let out = self.stacks(entity, true);
                 self.remove(entity);
+                out
+            }
+            Plan::Refit(n, mut node, out) => {
+                if let What::Works(w) = &mut node.what {
+                    w.share = Share::starting(self.floor.clock.now);
+                }
+                self.nodes[n] = *node;
+                self.repace(n);
+                self.floor.clock.call(n, next);
                 out
             }
             Plan::Recipe(n, mut works) => {

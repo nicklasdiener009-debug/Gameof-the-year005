@@ -324,3 +324,47 @@ fn relaid_belts_equal_the_slow_reference() {
     }
     assert!(relaid > 300 && full > 50, "{relaid} {full}");
 }
+
+/// Mines of all kinds go over each other while they dig, with their belts and shafts on them.
+#[test]
+fn refitted_mines_equal_the_slow_reference() {
+    let c = fast(with_wide_tanks());
+    let diggers: Vec<MachineId> = (0..c.machines.len() as u16)
+        .map(MachineId)
+        .filter(|m| c.machine(*m).unwrap().kind == MachineKind::Extractor)
+        .collect();
+    let (mut seen, mut refitted) = (Seen::default(), 0);
+    for seed in 1..9 {
+        let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
+        let mut m = Maker::new(&c, seed, 0);
+        m.build(&mut f, 30 + seed as usize * 5, &mut |change, _| {
+            s.change(change);
+        });
+        let mut rng = Rng::new(seed, "refit");
+        let all = s.entities();
+        let digging: Vec<EntityId> = all
+            .into_iter()
+            .filter(|e| diggers.iter().any(|d| s.allows(&SiteChange::Refit { entity: *e, kind: *d })))
+            .collect();
+        for tick in 1..=1500 {
+            f.tick(&c);
+            s.tick();
+            if tick % 40 == 0 && !digging.is_empty() {
+                let entity = digging[rng.below(digging.len() as u64) as usize];
+                let kind = diggers[rng.below(diggers.len() as u64) as usize];
+                let change = SiteChange::Refit { entity, kind };
+                let fast_one = f.change(&c, SiteId(0), &change);
+                assert_eq!(fast_one.is_ok(), s.allows(&change), "seed {seed}, tick {tick}: {change:?}");
+                if let Ok(out) = fast_one {
+                    assert_eq!(out, s.change(&change), "seed {seed}, tick {tick}");
+                    refitted += 1;
+                }
+            }
+            if tick % 3 == 0 {
+                compare(&f, &s, &m, &format!("seed {seed}, tick {tick}"), &mut seen);
+            }
+        }
+        assert_conserved(&f, &format!("seed {seed}"));
+    }
+    assert!(refitted > 50, "{refitted}");
+}
