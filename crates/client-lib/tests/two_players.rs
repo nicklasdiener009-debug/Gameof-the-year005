@@ -984,7 +984,7 @@ fn a_blueprint_goes_from_one_player_to_the_other() {
     g.run(60);
     g.open(1, Screen::Blueprints);
     g.click(1, "Paste from clipboard");
-    assert_eq!(g.desks[1].menus.wants(), vec![Want::Paste]);
+    assert_eq!(g.wants(1), vec![Want::Paste]);
     g.desks[1].menus.paste(&shared);
     g.run(30);
     g.click(1, "Blueprint 1");
