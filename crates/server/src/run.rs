@@ -51,7 +51,10 @@ pub fn run(
     let mut second = Second::default();
     while left > 0 && !stop.asked() {
         let start = Instant::now();
-        server.step()?;
+        match speed {
+            Speed::Max => server.step()?,
+            Speed::Real => server.step_ahead()?,
+        }
         second.add(start.elapsed(), server.last_flush);
         left -= 1;
         if server.game().world.step().is_multiple_of(STEPS_PER_SECOND) {
@@ -69,7 +72,8 @@ pub fn run(
         next += STEP;
         let now = Instant::now();
         if next > now {
-            std::thread::sleep(next - now);
+            server.rest(next - now)?;
+            std::thread::sleep(next.saturating_duration_since(Instant::now()));
         } else if now - next > MOST_BEHIND {
             second.behind_ms += (now - next).as_millis();
             next = now;

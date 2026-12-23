@@ -8,6 +8,7 @@ use crate::{Error, Recovered, Recovery, State, Store, KEPT_SAVES};
 use ff_base::Rng;
 use std::io::ErrorKind;
 use std::sync::Arc;
+use std::time::Duration;
 
 const CRASHES: [Crash; 4] = [Crash::Killed, Crash::PowerCut, Crash::PowerCutMixed, Crash::PowerCutSectors];
 
@@ -38,6 +39,8 @@ struct Life {
     rng: Rng,
     /// Saves are written by a real thread instead of at a chosen step.
     threads: bool,
+    /// Nobody waits for a flush. Without `threads` the disk does its work at chosen moments.
+    soon: bool,
     /// The longest command, in bytes.
     longest: u64,
     /// Saves that found no space while play went on.
@@ -61,6 +64,7 @@ impl Life {
             epochs: vec![],
             rng,
             threads: false,
+            soon: false,
             longest: 4,
             failed_saves: 0,
         }
@@ -113,12 +117,17 @@ impl Life {
             }
         };
         store.hold_saves = !self.threads;
+        store.writer.hold = !self.threads;
         let mut write_at = None;
         let end = world.step + session.steps;
         while world.step < end {
             if world.step.is_multiple_of(session.save_every) && !store.is_saving() {
-                store.begin_save(world.head(), world.sections())?;
-                self.promised = (self.commands.len(), world.step);
+                if self.soon {
+                    store.begin_save_soon(world.head(), world.sections())?;
+                } else {
+                    store.begin_save(world.head(), world.sections())?;
+                    self.promised = (self.commands.len(), world.step);
+                }
                 write_at = Some(world.step + self.rng.below(session.save_every));
             }
             for _ in 0..self.rng.below(3) {
@@ -132,7 +141,18 @@ impl Life {
             if self.rng.below(12) == 0 {
                 store.hash(world.step, world.head().hash)?;
             }
-            if self.rng.below(5) == 0 {
+            if self.soon {
+                if self.rng.below(3) == 0 {
+                    store.flush_soon(world.step)?;
+                }
+                if self.rng.below(3) == 0 {
+                    store.writer.let_go();
+                }
+                store.wait_flushed(Duration::ZERO)?;
+                let safe = store.flushed_up_to();
+                assert!(safe <= world.step && safe >= self.promised.1);
+                self.promised = (self.commands.iter().filter(|c| c.0 < safe).count(), safe);
+            } else if self.rng.below(5) == 0 {
                 store.flush(world.step)?;
                 assert!(store.may_leave(world.step - 1) && !store.may_leave(world.step));
                 self.promised = (self.commands.len(), world.step);
@@ -184,15 +204,28 @@ impl Life {
 const LONG: Session = Session { steps: 75, save_every: 12, finish: true };
 const SHORT: Session = Session { steps: 10, save_every: 6, finish: false };
 
+fn waiting_or_not(seed: u64, soon: bool) -> Life {
+    Life { soon, ..Life::new(seed) }
+}
+
 #[test]
 fn stopped_at_every_operation() {
-    let mut whole = Life::new(1);
+    stops_at_every_operation(false);
+}
+
+#[test]
+fn stopped_at_every_operation_while_nobody_waits_for_the_disk() {
+    stops_at_every_operation(true);
+}
+
+fn stops_at_every_operation(soon: bool) {
+    let mut whole = waiting_or_not(1, soon);
     whole.play(&LONG);
     let all = whole.disk.changes();
     assert!(all > 100, "{all}");
     for at in 1..=all {
         for crash in CRASHES {
-            let mut life = Life::new(1);
+            let mut life = waiting_or_not(1, soon);
             life.disk.stop_in(at, at);
             life.play(&LONG);
             assert!(life.disk.is_off());
@@ -236,6 +269,7 @@ fn many_random_lives() {
         let mut life = Life::new(seed);
         // Every fourth with real threads, so that log and save are written at once.
         life.threads = seed % 4 == 0;
+        life.soon = seed % 5 < 3;
         life.longest = [4, 4, 60][seed as usize % 3];
         for _ in 0..6 {
             let at = 1 + life.rng.below(150);
@@ -260,16 +294,18 @@ fn many_random_lives() {
 
 #[test]
 fn every_operation_may_fail() {
-    let mut whole = Life::new(1);
-    whole.play(&LONG);
-    for at in 1..=whole.disk.changes() {
-        for crash in CRASHES {
-            let mut life = Life::new(1);
-            life.disk.fail_in(at);
-            life.play(&LONG);
-            life.disk.restart(crash);
-            life.check_older_saves();
-            life.play(&SHORT);
+    for soon in [false, true] {
+        let mut whole = waiting_or_not(1, soon);
+        whole.play(&LONG);
+        for at in 1..=whole.disk.changes() {
+            for crash in CRASHES {
+                let mut life = waiting_or_not(1, soon);
+                life.disk.fail_in(at);
+                life.play(&LONG);
+                life.disk.restart(crash);
+                life.check_older_saves();
+                life.play(&SHORT);
+            }
         }
     }
 }
@@ -298,12 +334,10 @@ fn a_started_log_that_was_given_up_is_passed_over() {
 
 #[test]
 fn a_full_disk_at_every_byte() {
-    let mut whole = Life::new(4);
-    whole.play(&LONG);
     let mut played_on = 0;
     for space in (0..6000).step_by(11) {
         for crash in CRASHES {
-            let mut life = Life::new(4);
+            let mut life = waiting_or_not(4, space % 2 == 0);
             life.play(&SHORT);
             life.disk.leave_space(space);
             life.play(&LONG);
@@ -540,4 +574,74 @@ fn stopped_while_going_back() {
         }
     }
     assert!(seen[0] > 5 && seen[1] > 5, "{seen:?}");
+}
+
+/// The save gave its space back before anybody asked how the flush went.
+#[test]
+fn a_flush_beside_a_save_that_failed_is_tried_again() {
+    let (mut world, disk) = (toy(), Sim::new());
+    let mut store = Store::create_on(Arc::new(disk.clone()), BUILD, &world.head(), &world.sections()).unwrap();
+    store.wait_save().unwrap().unwrap();
+    store.hold_saves = true;
+    store.writer.hold = true;
+    disk.leave_space(311);
+    store.begin_save(world.head(), world.sections()).unwrap();
+    disk.fill("0000000002.save.tmp");
+    let command = [5; 40];
+    store.command(0, 1, &command).unwrap();
+    world.apply(&command);
+    store.flush_soon(1).unwrap();
+    store.writer.let_go();
+    assert!(disk.was_full() && is_full(&store.wait_save().unwrap().unwrap_err()));
+    assert!(store.wait_flushed(Duration::ZERO).unwrap());
+    drop(store);
+    disk.restart(Crash::PowerCut);
+    (0..3).for_each(|_| world.advance());
+    assert_eq!(open(&disk, &how()).unwrap().state(), &world);
+}
+
+/// What is noted while a flush or a new log is on its way comes after it, in whichever log goes on.
+#[test]
+fn play_goes_on_while_the_disk_works() {
+    for new_log_fails in [false, true] {
+        let (mut world, disk) = (toy(), Sim::new());
+        let mut store = Store::create_on(Arc::new(disk.clone()), BUILD, &world.head(), &world.sections()).unwrap();
+        store.wait_save().unwrap().unwrap();
+        store.writer.hold = true;
+        let act = |world: &mut Toy, store: &mut Store, byte| {
+            store.command(world.step, 1, &[byte]).unwrap();
+            world.apply(&[byte]);
+            world.advance();
+        };
+        act(&mut world, &mut store, 1);
+        store.flush_soon(1).unwrap();
+        act(&mut world, &mut store, 2);
+        act(&mut world, &mut store, 3);
+        store.begin_save_soon(world.head(), world.sections()).unwrap();
+        assert!(store.is_saving());
+        assert!(matches!(store.begin_save_soon(world.head(), world.sections()), Err(Error::SaveRunning)));
+        act(&mut world, &mut store, 4);
+        store.flush_soon(4).unwrap();
+        assert!(!store.wait_flushed(Duration::ZERO).unwrap() && store.flushed_up_to() == 0);
+        store.writer.let_go();
+        assert!(!store.wait_flushed(Duration::ZERO).unwrap());
+        assert_eq!(store.flushed_up_to(), 1);
+        if new_log_fails {
+            // After the end of the old log: create.
+            disk.fail_in(3);
+        }
+        store.writer.let_go();
+        assert!(!store.wait_flushed(Duration::ZERO).unwrap());
+        assert_eq!(store.flushed_up_to(), 3);
+        store.writer.let_go();
+        assert!(store.wait_flushed(Duration::ZERO).unwrap());
+        assert!(store.may_leave(3) && !store.may_leave(4));
+        assert_eq!(store.wait_save().unwrap().is_err(), new_log_fails);
+        drop(store);
+        disk.restart(Crash::PowerCut);
+        let r = open(&disk, &how()).unwrap();
+        // A recovery ends with a whole tick.
+        (0..2).for_each(|_| world.advance());
+        assert_eq!((r.state(), r.report().save), (&world, if new_log_fails { 1 } else { 2 }));
+    }
 }

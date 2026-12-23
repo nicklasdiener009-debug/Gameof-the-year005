@@ -1,7 +1,10 @@
 //! The server without a clock: every call of `step` computes one 60th of a second.
 //!
 //! In each step: take in messages, note each command in the log, carry it out, advance.
-//! After each tick the log is flushed, and only then anything about that tick leaves.
+//! After each tick the log is flushed, and only then anything about that tick leaves that
+//! somebody could rely on. Another thread flushes, so on a slow disk the world goes on, and
+//! what is to be told waits (`Held`). Only the lossy messages don't: where bodies and blades
+//! are may be wrong after a crash, because everybody comes in anew then.
 
 use crate::abroad::{Abroad, TICKET};
 use crate::files;
@@ -9,7 +12,7 @@ use crate::game::{token_hash, Entry, Game, No};
 use crate::guesses::Guesses;
 use crate::guest::Guest;
 use crate::hours;
-use crate::place::Place;
+use crate::place::{Place, ROOM_FOR_PARTS};
 use crate::rounds::Rounds;
 use crate::talk::Talk;
 use ff_api::{Axis, PlayerCommand, PlayerId, ServerCommand, TeamId};
@@ -22,12 +25,12 @@ use ff_protocol::{
 };
 use ff_save::{Head, Recovery, State, Store};
 use ff_terrain::Map;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::Write;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Whoever hasn't said who they are by then has to go: there are few places for strangers.
 const HELLO_WITHIN_STEPS: u64 = 5 * STEPS_PER_SECOND;
@@ -134,12 +137,22 @@ pub(crate) enum Client {
     Playing(Box<Guest>),
 }
 
+/// Something for a client that may leave only once the world `at` is safe up to `step`.
+struct Held {
+    at: Option<u64>,
+    step: u64,
+    /// A reliable message, or the end of the connection.
+    bytes: Option<Vec<u8>>,
+}
+
 pub struct Server {
     pub(crate) home: Place,
     pub(crate) rounds: Rounds,
     pub(crate) abroad: Option<Abroad>,
     pub(crate) listener: Listener,
     pub(crate) clients: BTreeMap<ConnectionId, Client>,
+    /// In their order. Nothing reliable overtakes them.
+    held: BTreeMap<ConnectionId, VecDeque<Held>>,
     guesses: Guesses,
     /// How much each player may still say. It outlives their connection.
     talk: BTreeMap<String, Talk>,
@@ -151,7 +164,8 @@ pub struct Server {
     breakdowns: (u32, u64),
     /// Bytes handed to the network so far, for measurements.
     pub bytes_out: u64,
-    /// The time the last flush took. Nothing in the game depends on it.
+    /// The time the last flush took, or how long `step` waited for it. Nothing in the game
+    /// depends on it.
     pub last_flush: Duration,
 }
 
@@ -209,6 +223,7 @@ impl Server {
             abroad,
             listener,
             clients: BTreeMap::new(),
+            held: BTreeMap::new(),
             guesses: Guesses::default(),
             talk: BTreeMap::new(),
             opening: Opening::ours(content.hash),
@@ -224,7 +239,7 @@ impl Server {
             .home
             .carry_out(&Entry::Server { command: ServerCommand::Started { epoch } })?
             .map_err(|w| format!("{w:?}"))?;
-        server.last_flush = server.home.flush()?;
+        server.home.flush()?;
         Ok(server)
     }
 
@@ -246,15 +261,53 @@ impl Server {
         self.clients.values().filter(|c| matches!(c, Client::Playing(_))).count()
     }
 
-    /// Computes one step. After an error the server must stop: the next start recovers
-    /// everything that anybody was told.
+    /// Computes one step and waits until all of it is safe and has left. After an error the
+    /// server must stop: the next start recovers everything that anybody was told.
     pub fn step(&mut self) -> Result<(), String> {
+        self.step_ahead()?;
+        let start = Instant::now();
+        while !self.rest(Duration::from_secs(1))? {}
+        self.last_flush = start.elapsed();
+        Ok(())
+    }
+
+    /// Sends what is safe by now. For at most this long it waits for the disk; it says whether
+    /// nothing is left to wait for.
+    pub fn rest(&mut self, most: Duration) -> Result<bool, String> {
+        let end = Instant::now() + most;
+        loop {
+            let mut busy = None;
+            for place in std::iter::once(&mut self.home).chain(self.rounds.places.values_mut()) {
+                if !place.store.wait_flushed(Duration::ZERO).map_err(|e| e.to_string())? {
+                    busy = Some(place);
+                }
+            }
+            let left = end.saturating_duration_since(Instant::now());
+            let Some(place) = busy else {
+                self.release();
+                return Ok(true);
+            };
+            if left.is_zero() {
+                self.release();
+                return Ok(false);
+            }
+            // Not longer, because another world may be ready before.
+            place.store.wait_flushed(left.min(Duration::from_millis(1))).map_err(|e| e.to_string())?;
+            self.release();
+        }
+    }
+
+    /// Computes one step without waiting for the disk. `rest` must follow, as long as there is
+    /// time until the next one.
+    pub fn step_ahead(&mut self) -> Result<(), String> {
+        self.rest(Duration::ZERO)?;
         for (id, event) in self.listener.poll() {
             match event {
                 Event::Connected => {
                     self.clients.insert(id, Client::New { since: self.home.game.step() });
                 }
                 Event::Disconnected { reason } => {
+                    self.held.remove(&id);
                     if let Some(name) = self.leave(id)? {
                         say(&format!("{name} left: {reason}"));
                     }
@@ -421,32 +474,82 @@ impl Server {
             .collect();
         let players = guests.len();
         let Some(place) = at.map_or(Some(&mut self.home), |id| self.rounds.places.get_mut(&id)) else { return Ok(()) };
-        let (out, flushed) =
-            place.after_tick(&self.options, self.opening.content, players, guests.into_iter(), &self.listener)?;
+        let (listener, held) = (&self.listener, &self.held);
+        let waits = |id| held.get(&id).into_iter().flatten().flat_map(|h| &h.bytes).map(Vec::len).sum::<usize>();
+        let room = |id| listener.waiting(id) + waits(id) < ROOM_FOR_PARTS;
+        let out = place.after_tick(&self.options, self.opening.content, players, guests.into_iter(), room)?;
         place.news.forget();
-        self.last_flush = flushed.unwrap_or(self.last_flush);
+        self.last_flush = place.store.last_flush();
+        let step = place.game.step();
         for (id, messages) in out {
-            messages.iter().for_each(|m| self.send(id, m));
+            messages.iter().for_each(|m| self.tell(id, m, Some((at, step))));
         }
         self.cross_over(at);
         Ok(())
     }
 
+    /// Something that is not about what happened in a world.
     pub(crate) fn send(&mut self, id: ConnectionId, message: &ServerMessage) {
+        self.tell(id, message, None);
+    }
+
+    /// `of`: the world and the step that the message is about.
+    fn tell(&mut self, id: ConnectionId, message: &ServerMessage, of: Option<(Option<u64>, u64)>) {
         match message.encode() {
+            Ok((Channel::Lossy, bytes)) => self.put_out(id, Channel::Lossy, bytes),
             Ok((channel, bytes)) => {
-                self.bytes_out += bytes.len() as u64;
-                // If the connection is over, `Disconnected` says so.
-                let _ = self.listener.send(id, channel, bytes);
+                let of = of.filter(|(at, step)| !self.is_safe(*at, *step));
+                match of.or_else(|| self.held.get(&id)?.back().map(|h| (h.at, h.step))) {
+                    None => self.put_out(id, channel, bytes),
+                    Some((at, step)) => self.hold(id, Held { at, step, bytes: Some(bytes) }),
+                }
             }
             Err(e) => say(&format!("a mistake in this program: {e}")),
         }
     }
 
+    fn put_out(&mut self, id: ConnectionId, channel: Channel, bytes: Vec<u8>) {
+        self.bytes_out += bytes.len() as u64;
+        // If the connection is over, `Disconnected` says so.
+        let _ = self.listener.send(id, channel, bytes);
+    }
+
+    fn hold(&mut self, id: ConnectionId, held: Held) {
+        self.held.entry(id).or_default().push_back(held);
+    }
+
+    /// A round that is gone was over, and its last goods are in the ledger.
+    fn is_safe(&self, at: Option<u64>, step: u64) -> bool {
+        at.map_or(Some(&self.home), |id| self.rounds.places.get(&id)).is_none_or(|place| place.is_safe(step))
+    }
+
+    fn release(&mut self) {
+        let mut held = std::mem::take(&mut self.held);
+        held.retain(|id, list| {
+            while list.front().is_some_and(|h| self.is_safe(h.at, h.step)) {
+                match list.pop_front().and_then(|h| h.bytes) {
+                    Some(bytes) => self.put_out(*id, Channel::Reliable, bytes),
+                    None => self.listener.disconnect(*id),
+                }
+            }
+            !list.is_empty()
+        });
+        self.held = held;
+    }
+
+    /// From now on every flush of the worlds that are open takes this much longer. For tests.
+    pub fn slow_disk(&mut self, by: Duration) {
+        self.home.store.slow_down(by);
+        self.rounds.places.values_mut().for_each(|p| p.store.slow_down(by));
+    }
+
     /// Ends a connection and says why.
     pub(crate) fn part(&mut self, id: ConnectionId, reason: &str, again: bool, end: End) {
         self.send(id, &ServerMessage::Bye { reason: reason.into(), again, end });
-        self.listener.disconnect(id);
+        match self.held.get(&id).and_then(|list| list.back()).map(|h| (h.at, h.step)) {
+            Some((at, step)) => self.hold(id, Held { at, step, bytes: None }),
+            None => self.listener.disconnect(id),
+        }
         self.clients.remove(&id);
     }
 
@@ -560,6 +663,7 @@ impl Server {
             ClientMessage::Ready { yes, map } => guest.ready = yes.then_some(map),
             ClientMessage::Bye {} => {
                 self.leave(id)?;
+                self.held.remove(&id);
                 self.listener.disconnect(id);
             }
             ClientMessage::Say { text } => {
@@ -763,6 +867,7 @@ impl Server {
 
     /// Stops in good order: everybody leaves, a last save is written, and the log is closed.
     pub fn stop(mut self) -> Result<(), String> {
+        while !self.rest(Duration::from_secs(1))? {}
         let all: Vec<ConnectionId> = self.clients.keys().copied().collect();
         for id in all {
             if matches!(self.clients.get(&id), Some(Client::New { .. })) {

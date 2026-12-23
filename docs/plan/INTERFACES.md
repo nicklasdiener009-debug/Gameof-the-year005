@@ -181,7 +181,7 @@ Then batches. Each flush writes exactly one:
 
 **Epoch.** The file `epoch` holds a number that rises at every start. It has two places, at bytes 0 and 4096, each `magic "FFEP", epoch u32, CRC-32`. The new number goes over the older one and is flushed, so one good place is always left. If only one can be read, one number is skipped.
 
-**When is something on disk?** The log is flushed at least once a second. A crash can therefore take back up to one second of ordinary play, the same for everybody. **Nothing that is still only in memory may leave the server for the ledger**: such a message waits until the log up to that step is flushed (a few milliseconds; waiting messages share one flush).
+**When is something on disk?** The log is flushed at least once a second. A crash can therefore take back up to one second of ordinary play, the same for everybody. **Nothing that is still only in memory may leave the server for the ledger**: such a message waits until the log up to that step is flushed (a few milliseconds; waiting messages share one flush). For the players the same holds for every reliable message. The lossy ones, which say where bodies and blades are, leave at once: after a crash everybody comes in anew.
 
 **After a crash** the server restores with the build and content that wrote the log, and saves. Only then may it be updated.
 

@@ -306,8 +306,8 @@ impl Server {
         Ok(())
     }
 
-    /// Takes the next step of every trip. Called after what the clients were told of this
-    /// tick has left, so they hear of what happens here only after the next flush.
+    /// Takes the next step of every trip. Called after the clients' messages of this
+    /// tick were made, so they hear of what happens here only with the next ones.
     pub(crate) fn pump(&mut self) -> Result<(), String> {
         if self.rounds.ledger.is_none() {
             return Ok(());
@@ -582,15 +582,11 @@ impl Server {
                 _ => None,
             })
             .collect();
-        for (id, player) in gone {
-            place.news.doings.left(player);
-            self.clients.remove(&id);
-            let bye = ServerMessage::Bye { reason: "You cross over.".into(), again: true, end: End::Crossing {} };
-            if let Ok((channel, bytes)) = bye.encode() {
-                self.bytes_out += bytes.len() as u64;
-                let _ = self.listener.send(id, channel, bytes);
-            }
-            self.listener.disconnect(id);
+        for (_, player) in &gone {
+            place.news.doings.left(*player);
+        }
+        for (id, _) in gone {
+            self.part(id, "You cross over.", true, End::Crossing {});
         }
     }
 }

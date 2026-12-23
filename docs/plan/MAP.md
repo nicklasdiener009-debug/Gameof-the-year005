@@ -36,7 +36,7 @@ commands (`crates/api`), in fixed steps.
 | Team chat and pointing | `crates/server/src/talk.rs`, `crates/menus/src/screens/chat.rs`, signs over the world in `screens/hud.rs` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |
 | Rounds on the live server (setting off, ledger, crossing) | `crates/server/src/rounds.rs`, one world each: `place.rs`; test `crates/server/tests/expedition.rs` |
-| How play feels on bad lines (dead lines, rejoining, trips, traffic) | `crates/server/tests/feel.rs`, `crates/server/tests/waits/`; lines of the tests: `crates/net/src/clockwork.rs` |
+| How play feels on bad lines and slow disks (dead lines, rejoining, trips, traffic) | `crates/server/tests/feel.rs`, `crates/server/tests/slow_disk.rs`, `crates/server/tests/waits/`; lines of the tests: `crates/net/src/clockwork.rs` |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
 | Copy, undo, blueprints | `crates/hands` (`section.rs`, `blueprint.rs`), `crates/client-core/src/work.rs`, kept by `crates/client-lib/src/shelf.rs`, screen in `crates/menus` |
 | Horse carts, rail carts, barges and finding their way | `crates/animals/src/carts.rs`, `crates/world/src/carts.rs` |
@@ -62,7 +62,6 @@ requests.
 
 Remove a line when it is fixed. These were seen in reviews and have not been rechecked since 2026-12-22.
 
-- Server: the log is flushed on the server's step; up to 330 ms was measured.
 - Server: writing its messages can block when nobody reads them.
 - Raids: if the computer's clock is set back just after a full hour, that hour may be told again.
 - Saves made before speed and sorters no longer load and are reported as damaged (there are no players' saves yet).
