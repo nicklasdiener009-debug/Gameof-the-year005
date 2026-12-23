@@ -129,6 +129,10 @@ impl World {
                 *sum.entry(*item).or_default() += n;
             }
         }
+        if let Some(carried) = self.carried.remove(&trip) {
+            self.drop_pieces(id, &carried.took);
+            self.unpack_pieces(id, &carried.pieces, false);
+        }
         self.collect_returns();
         Ok(())
     }

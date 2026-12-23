@@ -90,6 +90,8 @@ impl World {
                 self.raider_is_back(player);
                 self.stand_free(player);
             }
+            // they are here with their pieces already
+            self.carried.remove(&trip);
             return Ok(player);
         }
         if self.guests.leaving.contains_key(&trip) {
@@ -113,6 +115,9 @@ impl World {
             self.tell_sites(m.raiders, true);
         }
         self.guests.here.insert(player, Guest { trip, raid });
+        if let Some(carried) = self.carried.remove(&trip) {
+            self.unpack_pieces(player, &carried.pieces, true);
+        }
         for (&item, &n) in goods {
             add(&mut self.guests.brought, item, n);
         }
@@ -131,6 +136,7 @@ impl World {
 
     /// The server has had the ledger close the trip.
     pub(crate) fn visit_settled(&mut self, trip: TripId) -> Result<(), Refusal> {
+        self.carried.remove(&trip);
         self.guests.leaving.remove(&trip).map(drop).ok_or(Refusal::NoSuchThing {})
     }
 
@@ -164,6 +170,12 @@ impl World {
         };
         *self.players.bag_mut(player).expect("known player") = Bag::with_slots(vec![None; slots]);
         self.fights.send_off(player);
+        self.carried.remove(&guest.trip);
+        let pieces = self.pack_pieces(player);
+        if alive && !pieces.is_empty() {
+            self.carried.insert(guest.trip, crate::Carried { took: vec![], pieces });
+        }
+        self.take_off_missing(player);
         if here {
             let _ = self.leave(player);
         }

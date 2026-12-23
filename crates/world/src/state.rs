@@ -69,11 +69,13 @@ const ARROWS: u32 = 19;
 const SPELLS: u32 = 23;
 /// The pieces of gear that players own. Only there when somebody owns one.
 const PIECES: u32 = 28;
+/// The pieces of gear that are between worlds. Only there while some are.
+const CARRIED: u32 = 36;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 26] = [
+const LAYOUTS: [(u32, u16); 27] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -100,6 +102,7 @@ const LAYOUTS: [(u32, u16); 26] = [
     (SPELLS, 1),
     (PIECES, 1),
     (MARKS, 1),
+    (CARRIED, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -172,6 +175,7 @@ impl World {
             !self.fights.spells().is_empty(),
             self.fights.has_pieces(),
             !self.marks.is_empty(),
+            !self.carried.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -217,6 +221,7 @@ impl World {
             FOLK => self.folk.put(out),
             GUILDS => self.guilds.write(out),
             MARKS => self.marks.put(out),
+            CARRIED => self.carried.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -252,6 +257,7 @@ impl World {
         let arrows = parts.remove(&(ARROWS, 0));
         let spells = parts.remove(&(SPELLS, 0));
         let marks = parts.remove(&(MARKS, 0));
+        let carried = parts.remove(&(CARRIED, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -313,6 +319,9 @@ impl World {
         }
         if let Some(bytes) = guests {
             world.guests = read("guests", bytes, names, |r| crate::guests::Guests::read(&world, r))?;
+        }
+        if let Some(bytes) = carried {
+            world.carried = read("carried", bytes, names, Wire::get)?;
         }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;

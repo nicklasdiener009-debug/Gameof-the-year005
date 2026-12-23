@@ -113,7 +113,7 @@ pub struct BodyPart {
 
 /// One choice on the gear screen that takes goods: which of the four it sets (the weapon, head, body, limbs) and to
 /// what. For a weapon it is the fine one.
-#[derive(Clone, Copy, Debug, Default, Deserialize, serde::Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, serde::Serialize)]
 #[serde(default)]
 pub struct Armed {
     pub sets: u8,
@@ -125,6 +125,9 @@ pub struct Armed {
     pub left: u16,
     /// The number, from 1, of the team whose mark the piece in use carries, when it is not the own.
     pub mark: u16,
+    /// The goods, and what mending the piece in use costs: empty when there is nothing to mend.
+    pub item: String,
+    pub cost: Vec<Stack>,
 }
 
 /// What a treatment is good for.

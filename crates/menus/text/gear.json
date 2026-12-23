@@ -24,5 +24,6 @@
 	"gear.theirs": "team {team}'s mark, {left} left",
 	"gear.bag": "{n} in bag",
 	"gear.none": "not made yet",
-	"gear.about": "Plain weapons and work clothes are free. Armour and fine weapons are made in the factory: choose one you carry and it is yours, with your team's mark. Pieces wear out, and whoever strikes you down takes them. Padding stops blunt blows, rivets cuts, plate cuts and thrusts but not a mace. Heavy armour slows you. Bows need arrows: hold to draw, let go to shoot. A shield stops arrows while you guard. With a staff, hold to call and let go to lay the spell, which uses casting salt. No change while a sword is drawn nearby."
+	"gear.mend": "Mend for {cost}",
+	"gear.about": "Plain weapons and work clothes are free. Armour and fine weapons are made in the factory: choose one you carry and it is yours, with your team's mark. Pieces wear out, can be mended for part of their materials, and whoever strikes you down takes them. Padding stops blunt blows, rivets cuts, plate cuts and thrusts but not a mace. Heavy armour slows you. Bows need arrows: hold to draw, let go to shoot. A shield stops arrows while you guard. With a staff, hold to call and let go to lay the spell, which uses casting salt. No change while a sword is drawn nearby."
 }

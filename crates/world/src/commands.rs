@@ -62,7 +62,13 @@ impl World {
         if self.expedition.is_some()
             && !matches!(
                 command,
-                Started { .. } | Join { .. } | Leave { .. } | Admit { .. } | TurnAway { .. } | Settled { .. }
+                Started { .. }
+                    | Join { .. }
+                    | Leave { .. }
+                    | Admit { .. }
+                    | TurnAway { .. }
+                    | Settled { .. }
+                    | CarryPieces { .. }
             )
         {
             return Err(Refusal::NotPossibleHere {});
@@ -75,6 +81,7 @@ impl World {
             }
             Settled { trip } => {
                 self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?.settled(*trip);
+                self.carried.remove(trip);
                 Ok(None)
             }
             ServerCommand::Depart { player, home, host } => self.depart(*player, *home, *host).map(|()| None),
@@ -106,6 +113,7 @@ impl World {
             ServerCommand::NoRaid { team, hour } => self.no_raid(*team, *hour).map(|()| None),
             ServerCommand::RaidCloses { raid, called_off } => self.raid_closes(*raid, *called_off).map(|()| None),
             ServerCommand::VisitRaid { raid, name, trip, goods } => self.visit(*raid, name, *trip, goods).map(Some),
+            ServerCommand::CarryPieces { trip, took, pieces } => self.carry_pieces(*trip, took, pieces).map(|()| None),
             ServerCommand::VisitSettled { trip } => self.visit_settled(*trip).map(|()| None),
             ServerCommand::MatchHere { hour } => self.match_here(*hour).map(|()| None),
         }
@@ -214,7 +222,12 @@ impl World {
                 return Err(Refusal::NotInGame {});
             }
             match command {
-                Move { .. } | Fight { .. } | Draw {} | Sheathe {} | PlayerCommand::Equip { .. } => {}
+                Move { .. }
+                | Fight { .. }
+                | Draw {}
+                | Sheathe {}
+                | PlayerCommand::Equip { .. }
+                | PlayerCommand::Mend { .. } => {}
                 PlayerCommand::Exit {} => return self.exit(id, who.pos),
                 PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
                     let stack = Stack { item: *item, amount: *amount };
@@ -257,6 +270,7 @@ impl World {
                 Ok(())
             }
             PlayerCommand::Equip { gear } => self.equip(who, gear),
+            PlayerCommand::Mend { item } => self.mend(who, item),
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
                 let (right, forward) = if self.is_snared(id) {

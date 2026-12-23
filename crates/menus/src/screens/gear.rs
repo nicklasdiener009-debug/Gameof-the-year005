@@ -40,10 +40,14 @@ impl Gear {
         self.armory = answer["armory"].as_array().cloned().unwrap_or_default();
     }
 
+    /// What the core told of the goods that a choice takes.
+    fn of(&self, sets: usize, choice: u64) -> Option<&serde_json::Value> {
+        self.armory.iter().find(|a| a["sets"] == sets as u64 && a["choice"] == choice)
+    }
+
     /// The line under a choice: what there is of the goods it takes. `None` for the free ones.
     fn holds(&self, kit: &Kit, sets: usize, choice: u64) -> Option<String> {
-        let is = |a: &&serde_json::Value| a["sets"] == sets as u64 && a["choice"] == choice;
-        let of = self.armory.iter().find(is)?;
+        let of = self.of(sets, choice)?;
         let number = |key: &str| of[key].as_u64().unwrap_or(0).to_string();
         let gaps = [("left", number("left")), ("n", number("bag")), ("team", number("mark"))];
         let gaps = gaps.each_ref().map(|(gap, words)| (*gap, words.as_str()));
@@ -71,6 +75,15 @@ impl Gear {
             let line = cut_top(&mut room, 82.0);
             let p = ui.painter().clone();
             kit.write(&p, line.min, egui::Align2::LEFT_TOP, &kit.say(name), 18.0, HEAD, Weight::Bold);
+            // the piece that is on can be mended beside the name of its row
+            let on = self.of(*sets, self.worn[*sets]).filter(|_| *sets != 0 || self.fine);
+            if let Some((item, cost)) = on.and_then(|of| mending(kit, of)) {
+                let place = egui::Rect::from_min_size(line.min + vec2(200.0, -4.0), vec2(line.width() - 200.0, 30.0));
+                let words = kit.words.with("gear.mend", &[("cost", &cost)]);
+                if ui.push_id(("mend", row), |ui| kit.button_at(ui, place, &words, Kind::Plain, true)).inner.clicked() {
+                    next = Next::Wishes(vec![json!({"do": "mend", "item": item})]);
+                }
+            }
             let wide = (line.width() / choices.len() as f32).min(170.0);
             for (i, choice) in choices.iter().enumerate() {
                 let at = line.min + vec2(i as f32 * wide, 30.0);
@@ -97,4 +110,15 @@ impl Gear {
         p.galley(room.min, about, SOFT);
         next
     }
+}
+
+/// The goods of a piece that can be mended, and what that costs, in words.
+fn mending(kit: &Kit, of: &serde_json::Value) -> Option<(String, String)> {
+    let cost = of["cost"].as_array()?.iter().filter_map(|s| {
+        let item = s["item"].as_str()?;
+        let amount = s["amount"].as_u64()?;
+        Some(format!("{amount} {}", kit.words.name("item", item)))
+    });
+    let cost = cost.collect::<Vec<_>>().join(", ");
+    (!cost.is_empty()).then_some((of["item"].as_str()?.to_owned(), cost))
 }

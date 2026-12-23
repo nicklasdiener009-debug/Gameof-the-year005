@@ -4,39 +4,31 @@
 //!
 //! What a player is shown to fight with and wear (`Fights::gear`) never has more than their pieces give.
 //!
-//! On an expedition nobody has pieces: the goods are only carried, and what lies in the pocket can be worn. So they
-//! come home or are lost like all other goods.
+//! The pieces a player has on cross to other worlds with them (`carried.rs`). On an expedition nothing new is made
+//! into a piece: what lies in the pocket can be worn, and comes home or is lost like all other goods.
 
 use crate::commands::Who;
 use crate::guards::is_guard;
 use crate::World;
-use ff_api::{PlayerId, Refusal, TeamId};
-use ff_base::wire_struct;
-use ff_combat::{armour_item, fine_item, Gear, MAKES, PIECE, WEAPONS};
+pub use ff_api::Piece;
+use ff_api::{PlayerId, Refusal, OWN_MAKER};
+use ff_combat::{armour_item, fine_item, full_wear, mend_cost, Gear, MAKES, PIECE, WEAPONS};
 use ff_content::{Content, ItemId};
 use ff_players::Bag;
 
 /// So many pieces of one kind a player can own; a fourth stays with whoever wore it.
 pub(crate) const MOST_OF_A_KIND: usize = 3;
 
-wire_struct! {
-    /// One piece that a player owns.
-    #[derive(Copy)]
-    pub struct Piece {
-        /// The goods it was made from.
-        pub item: ItemId,
-        /// Whose maker's mark it carries: the team of whoever first put it on.
-        pub maker: TeamId,
-        /// The blows it can still take or give.
-        pub left: u16,
-    }
-}
-
 /// The goods of every kind of piece there is in this content.
 pub(crate) fn kinds(content: &Content) -> impl Iterator<Item = ItemId> + '_ {
     let armour = (0..3).flat_map(|part| (1..MAKES.len() as u8).filter_map(move |make| armour_item(part, make)));
     let weapons = (0..WEAPONS.len() as u8).filter_map(fine_item);
     armour.chain(weapons).filter_map(|name| content.find_item(name))
+}
+
+/// The most worn one of a kind is in use.
+fn in_use(pieces: &[Piece], item: ItemId) -> Option<usize> {
+    (0..pieces.len()).filter(|n| pieces[*n].item == item).min_by_key(|n| pieces[*n].left)
 }
 
 /// What a choice comes to: what is really worn, and what making the missing pieces costs.
@@ -56,14 +48,7 @@ impl World {
     /// is chosen and not owned yet is made of goods from the bag.
     pub(crate) fn equip(&mut self, who: Who, bytes: [u8; 4]) -> Result<(), Refusal> {
         let mut gear = Gear::from_bytes(bytes).ok_or(Refusal::NotPossibleHere {})?;
-        if self.fights.place(who.id).is_some() || self.fights.has_fallen(who.id) {
-            return Err(Refusal::Busy {});
-        }
-        // a rider is in no fight, and could get down again next to a blade
-        let rides = self.animals.all().any(|(_, m)| m.rider == Some(who.id));
-        if rides || self.hours.raids.visitors().any(|(player, ..)| player == who.id) {
-            return Err(Refusal::NotPossibleHere {});
-        }
+        self.may_change_gear(who.id)?;
         // whether it is a fine one is not a wish
         gear.fine = false;
         let fitted = self.fitted(who.id, gear, true)?;
@@ -76,6 +61,112 @@ impl World {
         Ok(())
     }
 
+    /// Makes the piece of this kind that is in use whole again. It costs a share of what the goods are made of, in
+    /// proportion to what is worn off, and no less than one of each.
+    pub(crate) fn mend(&mut self, who: Who, item: ItemId) -> Result<(), Refusal> {
+        self.may_change_gear(who.id)?;
+        // out on an expedition there is no workshop
+        if self.expedition.is_some() {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        let n = in_use(self.pieces(who.id), item).ok_or(Refusal::NoSuchThing {})?;
+        let cost = mend_cost(&self.content, item, self.pieces(who.id)[n].left).ok_or(Refusal::NotPossibleHere {})?;
+        let mut bag = self.players.get(who.id).ok_or(Refusal::NotInGame {})?.bag.clone();
+        bag.take(&cost)?;
+        self.count(|b| &mut b.used, &cost);
+        let full = full_wear(&self.content, item);
+        if let Some(pieces) = self.fights.pieces.get_mut(&who.id) {
+            pieces[n].left = full;
+        }
+        self.set_bag(who, bag);
+        Ok(())
+    }
+
+    /// Whoever is in a fight, lies on the ground, rides or raids can't change.
+    fn may_change_gear(&self, id: PlayerId) -> Result<(), Refusal> {
+        if self.fights.place(id).is_some() || self.fights.has_fallen(id) {
+            return Err(Refusal::Busy {});
+        }
+        // a rider is in no fight, and could get down again next to a blade
+        let rides = self.animals.all().any(|(_, m)| m.rider == Some(id));
+        if rides || self.hours.raids.visitors().any(|(player, ..)| player == id) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        Ok(())
+    }
+
+    /// The pieces a player has on: those they take to another world. The maker is told as [`OWN_MAKER`] when it is
+    /// their own team.
+    pub fn worn_pieces(&self, player: PlayerId) -> Vec<Piece> {
+        let gear = self.fights.gear(player);
+        let armour = (0..3).filter_map(|part| armour_item(part, gear.armour[part]));
+        let weapon = if gear.fine { fine_item(gear.weapon) } else { None };
+        let on = armour.chain(weapon).filter_map(|name| self.content.find_item(name));
+        let pieces = self.pieces(player);
+        self.marked_own(player, on.filter_map(|item| in_use(pieces, item).map(|n| pieces[n])))
+    }
+
+    fn marked_own(&self, player: PlayerId, pieces: impl Iterator<Item = Piece>) -> Vec<Piece> {
+        let team = self.players.get(player).map(|p| p.team);
+        pieces.map(|p| if Some(p.maker) == team { Piece { maker: OWN_MAKER, ..p } } else { p }).collect()
+    }
+
+    /// Takes every piece of a player out of this world, to go home with them.
+    pub(crate) fn pack_pieces(&mut self, player: PlayerId) -> Vec<Piece> {
+        let pieces = self.fights.pieces.remove(&player).unwrap_or_default();
+        self.marked_own(player, pieces.into_iter())
+    }
+
+    /// Takes away one piece for each of `took`, as far as they are there.
+    pub(crate) fn drop_pieces(&mut self, player: PlayerId, took: &[Piece]) {
+        let Some(team) = self.players.get(player).map(|p| p.team) else { return };
+        let Some(pieces) = self.fights.pieces.get_mut(&player) else { return };
+        for t in took {
+            let maker = if t.maker == OWN_MAKER { team } else { t.maker };
+            if let Some(n) = pieces.iter().position(|p| *p == Piece { maker, ..*t }) {
+                pieces.remove(n);
+            }
+        }
+        if pieces.is_empty() {
+            self.fights.pieces.remove(&player);
+        }
+    }
+
+    /// Gives a player pieces that have crossed from another world. Of one kind the best three stay. With `put_on` the
+    /// player has them on at once.
+    pub(crate) fn unpack_pieces(&mut self, player: PlayerId, new: &[Piece], put_on: bool) {
+        let Some(team) = self.players.get(player).map(|p| p.team) else { return };
+        let kinds: Vec<ItemId> = kinds(&self.content).collect();
+        for &p in new.iter().filter(|p| kinds.contains(&p.item) && p.left > 0) {
+            let maker = if p.maker == OWN_MAKER { team } else { p.maker };
+            let left = p.left.min(full_wear(&self.content, p.item));
+            let pieces = self.fights.pieces.entry(player).or_default();
+            pieces.push(Piece { maker, left, ..p });
+            let same = || pieces.iter().enumerate().filter(|(_, q)| q.item == p.item);
+            if same().count() > MOST_OF_A_KIND {
+                let worst = same().min_by_key(|(_, q)| q.left).map(|(n, _)| n).expect("counted");
+                pieces.remove(worst);
+            }
+        }
+        if put_on {
+            let mut gear = self.fights.gear(player);
+            let has = |name: Option<&str>| {
+                let item = name.and_then(|n| self.content.find_item(n));
+                new.iter().any(|p| Some(p.item) == item)
+            };
+            for part in 0..3 {
+                if let Some(make) = (1..MAKES.len() as u8).find(|&m| has(armour_item(part, m))) {
+                    gear.armour[part] = make;
+                }
+            }
+            if let Some(weapon) = (0..WEAPONS.len() as u8).find(|&w| has(fine_item(w))) {
+                (gear.weapon, gear.fine) = (weapon, true);
+            }
+            self.set_gear(player, gear);
+        }
+        self.take_off_missing(player);
+    }
+
     /// With `make`, what is missing is made from the bag, and armour that can't be had refuses the whole wish. Without,
     /// it is left off.
     fn fitted(&self, id: PlayerId, mut gear: Gear, make: bool) -> Result<Fitted, Refusal> {
@@ -84,19 +175,16 @@ impl World {
         let away = self.expedition.is_some();
         let team = player.team;
         let mut have = |item: ItemId| {
-            if away {
-                return bag.count(item) > 0;
-            }
             if self.pieces(id).iter().any(|p| p.item == item) {
                 return true;
+            }
+            if away {
+                return bag.count(item) > 0;
             }
             if !make || bag.take(&vec![(item, 1)]).is_err() {
                 return false;
             }
-            let fine = self.content.item(item).is_some_and(|i| i.id.starts_with("fine_"));
-            let wear = if fine { ("gear_wear_weapon", 60) } else { ("gear_wear_armour", 30) };
-            let left = self.number(wear.0, wear.1).clamp(1, u16::MAX.into()) as u16;
-            new.push(Piece { item, maker: team, left });
+            new.push(Piece { item, maker: team, left: full_wear(&self.content, item) });
             true
         };
         for part in 0..3 {
@@ -146,10 +234,7 @@ impl World {
     fn wear(&mut self, id: PlayerId, item: Option<&str>) {
         let Some(item) = item.and_then(|name| self.content.find_item(name)) else { return };
         let Some(pieces) = self.fights.pieces.get_mut(&id) else { return };
-        // the most worn one is in use
-        let Some(n) = (0..pieces.len()).filter(|n| pieces[*n].item == item).min_by_key(|n| pieces[*n].left) else {
-            return;
-        };
+        let Some(n) = in_use(pieces, item) else { return };
         pieces[n].left -= 1;
         if pieces[n].left == 0 {
             pieces.remove(n);
@@ -175,9 +260,7 @@ impl World {
                 continue;
             }
             let Some(pieces) = self.fights.pieces.get_mut(&who) else { break };
-            let Some(n) = (0..pieces.len()).filter(|n| pieces[*n].item == item).min_by_key(|n| pieces[*n].left) else {
-                continue;
-            };
+            let Some(n) = in_use(pieces, item) else { continue };
             let piece = pieces.remove(n);
             if pieces.is_empty() {
                 self.fights.pieces.remove(&who);

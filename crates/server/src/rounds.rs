@@ -11,12 +11,12 @@ use crate::game::{is_visitor, Entry, Game};
 use crate::guest::Guest;
 use crate::place::Place;
 use crate::server::{say, Client, Options, Server};
-use ff_api::{Arrival, PlayerId, ServerCommand, Size, TeamId, TripId};
+use ff_api::{Arrival, Piece, PlayerId, ServerCommand, Size, TeamId, TripId};
 use ff_base::{StateHash, TICKS_PER_SECOND};
 use ff_content::{Content, ItemId};
 use ff_expeditions::Settle;
 use ff_ledger::{Asker, Ledger};
-use ff_protocol::{End, LedgerAnswer, LedgerNo, LedgerRequest, LineState, NamedGoods, ServerMessage};
+use ff_protocol::{End, LedgerAnswer, LedgerNo, LedgerRequest, Line, LineState, NamedGoods, ServerMessage};
 use ff_save::{Head, Recovery, State, Store};
 use ff_terrain::Map;
 use std::collections::BTreeMap;
@@ -49,9 +49,46 @@ pub(crate) fn named(content: &Content, goods: impl IntoIterator<Item = (ItemId, 
     goods.into_iter().filter_map(|(i, n)| Some((content.item(i)?.id.clone(), n))).collect()
 }
 
-/// `None` when the content no longer has one of them.
-pub(crate) fn numbered(content: &Content, goods: &NamedGoods) -> Option<BTreeMap<ItemId, u64>> {
-    goods.iter().map(|(id, n)| Some((content.find_item(id)?, *n))).collect()
+/// So many pieces alike may stand in one line of a list.
+const MOST_ALIKE: u64 = 16;
+
+/// Pieces of gear stand in the same lists as the goods, as `item@maker.left`, so that the ledger judges both at once.
+pub(crate) fn add_pieces(goods: &mut NamedGoods, content: &Content, pieces: &[Piece]) {
+    for p in pieces {
+        if let Some(item) = content.item(p.item) {
+            *goods.entry(format!("{}@{}.{}", item.id, p.maker.0, p.left)).or_default() += 1;
+        }
+    }
+}
+
+/// The goods and the pieces of a list. `None` when the content no longer has one of them.
+pub(crate) fn numbered(content: &Content, list: &NamedGoods) -> Option<(BTreeMap<ItemId, u64>, Vec<Piece>)> {
+    let (mut goods, mut pieces) = (BTreeMap::new(), vec![]);
+    for (name, &n) in list {
+        match name.split_once('@') {
+            None => drop(goods.insert(content.find_item(name)?, n)),
+            Some((id, about)) => {
+                let (maker, left) = about.split_once('.')?;
+                let maker = TeamId(maker.parse().ok()?);
+                let piece = Piece { item: content.find_item(id)?, maker, left: left.parse().ok()? };
+                pieces.extend(std::iter::repeat_n(piece, usize::try_from(n).ok().filter(|_| n <= MOST_ALIKE)?));
+            }
+        }
+    }
+    Some((goods, pieces))
+}
+
+/// What a home world does with a trip that has ended: the pieces first, then the goods.
+pub(crate) fn coming_home(content: &Content, line: &Line, list: &NamedGoods) -> Option<Vec<ServerCommand>> {
+    let (goods, pieces) = numbered(content, list)?;
+    let (_, took) = numbered(content, &line.brought)?;
+    let trip = line.trip;
+    let mut commands = vec![];
+    if !(took.is_empty() && pieces.is_empty()) {
+        commands.push(ServerCommand::CarryPieces { trip, took, pieces });
+    }
+    commands.push(ServerCommand::TripEnded { trip, goods });
+    Some(commands)
 }
 
 fn fail(what: &Path, why: impl std::fmt::Display) -> String {
@@ -351,11 +388,14 @@ impl Server {
             .into_iter()
             .flat_map(|t| t.to_open())
             .filter(|(_, a)| !abroad(a.host))
-            .filter_map(|(player, a)| Some((world.players().get(player)?.name.clone(), a.clone())))
+            .filter_map(|(player, a)| {
+                Some((world.players().get(player)?.name.clone(), a.clone(), world.worn_pieces(player)))
+            })
             .collect();
         let home = self.home.world;
-        for (player, away) in opens {
-            let goods = named(&content, away.goods.iter().map(|(i, n)| (*i, *n)));
+        for (player, away, pieces) in opens {
+            let mut goods = named(&content, away.goods.iter().map(|(i, n)| (*i, *n)));
+            add_pieces(&mut goods, &content, &pieces);
             let request =
                 LedgerRequest::Open { trip: away.trip, player, host: away.host, content: content.hash, goods };
             match self.ask(home, &request)? {
@@ -389,8 +429,8 @@ impl Server {
                 LineState::Cancelled {} => &line.brought,
                 LineState::Void {} => &line.owns,
             };
-            match numbered(content, goods) {
-                Some(goods) => commands.push(ServerCommand::TripEnded { trip, goods }),
+            match coming_home(content, line, goods) {
+                Some(more) => commands.extend(more),
                 None => say(&format!("trip {trip:?} brings goods that this content does not know")),
             }
         }
@@ -409,7 +449,10 @@ impl Server {
         for (host, trip, settle) in settles {
             let request = match settle {
                 Settle::Close { home } => {
-                    let goods = named(&content, home.into_iter().map(|(i, n)| (i, u64::from(n))));
+                    let mut goods = named(&content, home.into_iter().map(|(i, n)| (i, u64::from(n))));
+                    if let Some(place) = self.rounds.places.get(&host) {
+                        add_pieces(&mut goods, &content, place.game.world.carried_pieces(trip));
+                    }
                     LedgerRequest::Close { trip, home: goods }
                 }
                 Settle::Cancel {} => LedgerRequest::Cancel { trip },
@@ -475,15 +518,15 @@ impl Server {
                 .iter()
                 .map(|(name, team, away)| {
                     let line = line(away.trip).filter(|l| l.state == LineState::Open {})?;
-                    let goods = numbered(&self.rounds.content, &line.brought)?;
+                    let (goods, pieces) = numbered(&self.rounds.content, &line.brought)?;
                     let goods: Option<BTreeMap<ItemId, u32>> =
                         goods.into_iter().map(|(i, n)| Some((i, u32::try_from(n).ok()?))).collect();
-                    Some((at_door(name)?, *team, away.trip, goods?))
+                    Some((at_door(name)?, *team, away.trip, goods?, pieces))
                 })
                 .collect();
             let Some(ready) = ready else { continue };
             let mut arrivals = vec![];
-            for ((client, waiting), team, trip, goods) in &ready {
+            for ((client, waiting), team, trip, goods, _) in &ready {
                 let team = *team;
                 if let Some(player) = self.join_round(id, waiting, team)? {
                     arrivals.push((
@@ -497,10 +540,14 @@ impl Server {
             let whole = arrivals.len() == ready.len();
             let group = arrivals.iter().map(|a| a.3.clone()).collect();
             let Some(place) = self.rounds.places.get_mut(&id) else { continue };
+            for (_, _, trip, _, pieces) in ready.iter().filter(|r| !r.4.is_empty()) {
+                let command = ServerCommand::CarryPieces { trip: *trip, took: vec![], pieces: pieces.clone() };
+                place.carry_out(&Entry::Server { command })?.map_err(|why| format!("pieces: {why:?}"))?;
+            }
             let admitted =
                 whole && place.carry_out(&Entry::Server { command: ServerCommand::Admit { group } })?.is_ok();
             if !admitted {
-                for (_, _, trip, _) in &ready {
+                for (_, _, trip, ..) in &ready {
                     self.turn_away(id, *trip)?;
                 }
                 continue;

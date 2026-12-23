@@ -786,3 +786,53 @@ fn a_worn_out_piece_is_gone() {
     assert!(d.w.pieces(d.a).is_empty() && !d.w.fights().gear(d.a).fine);
     assert!(!d.w.fights().fighter(d.a).unwrap().gear.fine);
 }
+
+/// A worn piece is made whole again for a part of its materials, and crosses to another world and back exactly once.
+#[test]
+fn gear_is_mended_and_travels() {
+    use ff_api::ServerCommand;
+    let mut d = Duel::new(true);
+    let who = d.a;
+    craft(&mut d, who, "~fine_longsword");
+    d.act(d.a, PlayerCommand::Equip { gear: [0; 4] }).unwrap();
+    let sword = d.w.content().find_item("fine_longsword").unwrap();
+    // nothing to mend on a new one, and no piece of what was never made
+    assert_eq!(d.act(d.a, PlayerCommand::Mend { item: sword }), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(d.act(d.b, PlayerCommand::Mend { item: sword }), Err(Refusal::NoSuchThing {}));
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(60);
+    d.strike(None);
+    assert_eq!(d.w.pieces(d.a)[0].left, 59);
+    // not with the blade out
+    assert_eq!(d.act(d.a, PlayerCommand::Mend { item: sword }), Err(Refusal::Busy {}));
+    d.act(d.a, PlayerCommand::Sheathe {}).unwrap();
+    d.run(600);
+    let cost = ff_combat::mend_cost(d.w.content(), sword, 59).unwrap();
+    for &(item, n) in &cost {
+        assert_eq!(n, 1);
+        let name = d.w.content().item(item).unwrap().id.clone();
+        let who = d.a;
+        craft(&mut d, who, &format!("~{name}"));
+    }
+    d.act(d.a, PlayerCommand::Mend { item: sword }).unwrap();
+    assert_eq!(d.w.pieces(d.a)[0].left, 60);
+    assert!(d.w.imbalance().is_empty());
+
+    // away with it: what comes back replaces what was taken, also when the answer is heard twice
+    let own = d.w.pieces(d.a).to_vec();
+    let server = |d: &mut Duel, command| act(&mut d.w, &Command::Server { command }).map(drop);
+    let player = d.a;
+    server(&mut d, ServerCommand::Depart { player, home: 1, host: 2 }).unwrap();
+    let took = d.w.worn_pieces(d.a);
+    assert_eq!(took.iter().map(|p| (p.maker, p.left)).collect::<Vec<_>>(), [(ff_api::OWN_MAKER, 60)]);
+    let trip = d.w.trips().unwrap().away(d.a).unwrap().trip;
+    let goods = d.w.trips().unwrap().away(d.a).unwrap().goods.clone();
+    let back = vec![ff_api::Piece { left: 41, ..took[0] }];
+    for _ in 0..2 {
+        server(&mut d, ServerCommand::CarryPieces { trip, took: took.clone(), pieces: back.clone() }).unwrap();
+        let again = loaded(&d.w, &d.w.sections()).unwrap();
+        assert_eq!(again.sections(), d.w.sections());
+        server(&mut d, ServerCommand::TripEnded { trip, goods: goods.clone() }).unwrap();
+        assert_eq!(d.w.pieces(d.a), [ff_world::Piece { left: 41, ..own[0] }]);
+    }
+}

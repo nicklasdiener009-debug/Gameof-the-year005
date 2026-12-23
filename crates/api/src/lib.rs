@@ -8,8 +8,8 @@ mod space;
 mod trip;
 
 pub use command::{
-    crest_of, Axis, BuildKind, Command, Look, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand,
-    CRESTS, MARK_KINDS, MOST_MARKS,
+    crest_of, Axis, BuildKind, Command, Look, Marked, Piece, PlayerCommand, QuarterTurn, RaidSide, Refusal,
+    ServerCommand, CRESTS, MARK_KINDS, MOST_MARKS, OWN_MAKER,
 };
 pub use event::{Audience, Event};
 pub use ff_content::{Guild, Trade};
@@ -178,6 +178,7 @@ mod tests {
             (PlayerCommand::Draw {}, &[36]),
             (PlayerCommand::Sheathe {}, &[37]),
             (PlayerCommand::Equip { gear: [1, 2, 3, 0] }, &[44, 1, 2, 3, 0]),
+            (PlayerCommand::Mend { item: ItemId(4) }, &[62, 4]),
             (
                 PlayerCommand::Fight {
                     seen: 300,

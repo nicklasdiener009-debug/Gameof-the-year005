@@ -113,6 +113,7 @@ pub struct Armed {
     pub left: u16,
     /// The number, from 1, of the team whose mark the piece in use carries, when it is not the own.
     pub mark: u16,
+    pub item: ItemId,
 }
 /// The item that looks like any key part in a machine and is none.
 pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
@@ -444,9 +445,15 @@ impl Client {
             let used = pieces.clone().min_by_key(|p| p.left);
             let mark = used.map_or(0, |p| if p.maker == own { 0 } else { p.maker.0 + 1 });
             let (count, left) = (pieces.count() as u32, used.map_or(0, |p| p.left));
-            Some(Armed { sets, choice, bag, own: count, left, mark })
+            Some(Armed { sets, choice, bag, own: count, left, mark, item })
         };
         armour.chain(weapons).filter_map(has).collect()
+    }
+
+    /// What mending the own piece of these goods costs that is in use. `None` when there is nothing to mend.
+    pub fn mend_cost(&self, item: ItemId) -> Option<Vec<(ItemId, u32)>> {
+        let used = self.view.pieces.iter().filter(|p| p.item == item).map(|p| p.left).min()?;
+        ff_combat::mend_cost(&self.view.content, item, used)
     }
 
     /// How fast an arrow sinks.
@@ -509,7 +516,7 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Equip, Fight, OfferTrade, RobCart, SetRoute, Sheathe};
+        use PlayerCommand::{AssignCart, Draw, Equip, Fight, Mend, OfferTrade, RobCart, SetRoute, Sheathe};
         let needs_server = matches!(
             command,
             SetRoute { .. }
@@ -520,6 +527,7 @@ impl Client {
                 | Sheathe {}
                 | Fight { .. }
                 | Equip { .. }
+                | Mend { .. }
         );
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});

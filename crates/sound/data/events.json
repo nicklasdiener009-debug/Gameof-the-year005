@@ -102,6 +102,7 @@
     "Draw": "sword_draw",
     "Sheathe": "sword_sheathe",
     "Equip": {"silent": "chosen on a screen; the buttons there are heard"},
+    "Mend": {"silent": "chosen on a screen; the buttons there are heard"},
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
     "RemoveMany": {"silent": "heard as each removal in the site changes"},
     "Replace": {"silent": "heard as SiteChange.Relay"},
