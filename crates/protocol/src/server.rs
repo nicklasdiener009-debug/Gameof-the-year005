@@ -4,7 +4,7 @@ use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{BodyNews, JoinCode, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
-use ff_content::{ItemId, StageId, TransportId, UnlockId};
+use ff_content::{ClockId, ItemId, StageId, TransportId, UnlockId};
 
 pub const MOST_SLOTS: usize = 256;
 const LIST_BYTES: usize = 64 * 1024;
@@ -219,6 +219,22 @@ wire_struct! {
         pub offers: Vec<Offer>,
         /// The lessons this team has begun.
         pub lessons: Vec<LessonNews>,
+        /// The guild clocks this team has brought goods to or mended, in rising order.
+        pub clocks: Vec<ClockNews>,
+    }
+}
+
+wire_struct! {
+    pub struct ClockNews {
+        pub clock: ClockId,
+        /// It runs, and it is this team that mended it.
+        pub mended: bool,
+        /// 1 to 4 as in `GiveForClock`, 0 while the team has not chosen.
+        pub bonus: u8,
+        /// What is still missing to mend it, or for the bonus now being paid.
+        pub missing: Vec<(ItemId, u32)>,
+        /// Drawings the team may keep one of. Empty when it has chosen.
+        pub drawings: Vec<UnlockId>,
     }
 }
 

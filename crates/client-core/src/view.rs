@@ -757,9 +757,13 @@ impl View {
                 self.touch(*entity, HAND_REACH_MM)?;
                 self.hold(*item, *amount)?;
             }
-            PlayerCommand::GiveForUnlock { item, amount, .. } | PlayerCommand::GiveForStage { item, amount } => {
+            PlayerCommand::GiveForUnlock { item, amount, .. }
+            | PlayerCommand::GiveForClock { item, amount, .. }
+            | PlayerCommand::GiveForStage { item, amount } => {
                 self.hold(*item, *amount)?;
             }
+            // Where the clock stands is checked by the server.
+            PlayerCommand::KeepDrawing { .. } => {}
             PlayerCommand::Mine { deposit } => {
                 let ore = self.land.deposit(*deposit).ok_or(Refusal::NoSuchThing {})?;
                 if !self.walker.pos.within(ore.pos, HAND_REACH_MM) {
