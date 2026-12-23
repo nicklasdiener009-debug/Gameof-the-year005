@@ -166,7 +166,8 @@
     "Carts": {"silent": "positions of carts, not a happening"},
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
     "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"},
-    "Parcels": {"silent": "state; taking things down has its own sound"}
+    "Parcels": {"silent": "state; taking things down has its own sound"},
+    "OldMachines": {"silent": "the plan it gives has its own sound"}
   },
   "End": {
     "Other": "link_lost",
