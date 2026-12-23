@@ -37,7 +37,8 @@ fn told(step: u64, done_before: u32, lies: Vec<ServerMessage>) -> (State, Durati
         while done.is_none_or(|at: Instant| at.elapsed() < Duration::from_secs(1)) {
             assert!(begin.elapsed() < Duration::from_secs(20), "never got through");
             for (from, event) in server.poll() {
-                let Event::Message { bytes, .. } = event else { continue };
+                // A lossy message may overtake the first one, and the real server passes over it too.
+                let Event::Message { channel: Channel::Reliable, bytes } = event else { continue };
                 heard += 1;
                 if heard == 1 {
                     let reply = Reply { server: Opening::decode(&bytes).unwrap(), refusal: None };

@@ -795,8 +795,8 @@ impl Online {
     fn bodies(&mut self, view: &mut View, step: u64, your_move: u32, you: &OwnBody, list: Vec<Body>) {
         // with a sword in the hand it is the fight that says where we are
         self.heard_us = self.now_us;
-        if step > self.times.last() + GAP_STEPS {
-            self.all_stay = step + GAP_STEPS;
+        if step.saturating_sub(self.times.last()) > GAP_STEPS {
+            self.all_stay = step.saturating_add(GAP_STEPS);
         }
         let news = self.times.heard(step);
         self.fights.quiet(self.times.last());
