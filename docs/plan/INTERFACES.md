@@ -5,7 +5,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Interface | Owner area | Where | Version |
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
-| Commands, events, letters | simulation core | `crates/api/` | 1 |
+| Commands, events, letters | simulation core | `crates/api/` | 2 |
 | Messages | networking and server | `crates/protocol/` | 57 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
@@ -65,10 +65,13 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | From | Message | Channel | Contents |
 |---|---|---|---|
 | client | Hello | reliable | name, team, access token or ticket, the random number of this run of the program, and the join code of the team. The first use of a name claims it for that token; team and code count only then |
-| server | Welcome | reliable | player id, team, current step, number of the last command that was carried out and whether this same run gave it, hash of the map, join code of the own team. Never the world seed: with it, loot could be calculated in advance |
+| server | Welcome | reliable | player id, team, current step, number of the last command that was carried out and whether this same run gave it, hash of the map, join code of the own team, number of the world. Never the world seed: with it, loot could be calculated in advance |
 | client | Commands | reliable | number, number of the last move made before it, and body, several at once. The numbers of a player rise by one across all connections |
 | client | Moves | lossy | last 6 steps of movement, so one lost packet does no harm. With each how far up the player looks, in steps of 3 degrees from -30 to 30; anything else is refused. It is only for others to see and never gets into the simulation, the log or a save |
 | client | Swings | lossy | in place of Moves for whoever has a sword in the hand, or is about to: the last 6 steps of where the hand points, buttons, way and the step the others were seen at. Counted together with Moves, so at most one of the two a step. Without a sword in the hand it is a step on foot |
+| client | Ready (9) | reliable | yes or no to setting off into a round, and the hash of the map of the rounds that the client has. Not saved. The team sets off when all of it who are online say yes |
+| server | Party (38) | reliable | who of the own team is ready, and why they can't set off although they want to; when it changes |
+| server | Round (39) | reliable | in a round: the step at which the exits open and the one at which it ends, when the exit lets this player out, and the chests within 10 m; when it changes |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
 | server | SiteSnapshot | reliable, in parts | full state of one site at a tick |
@@ -103,6 +106,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 
 **Two connections during a raid hour.** A player in another world keeps a **home line** to their own world. It carries the team's events (alarm with the site and what set it off, team chat, who is where) and nothing else, about 1 kbit/s. So the alarm at home rings in the other world within a second, if the team has built an alarm.
 
+**Crossing over.** One server holds the home world and the rounds, and a player is in one of them. To move them it sends `Bye` with `again` and the end `Crossing` (23). The client connects again at once with the same `Hello`; the server knows from the name where they belong. A `Welcome` with another world number than before means: nothing of the old world holds any more. The client takes the land with the hash of the `Welcome` (the home land or the round land, both of which it carries), forgets buildings, copies, bag, routes and wounds, and answers every open wish with "not known" without sending it again.
+
 **Coming back.** The client repeats every command that was not answered, with its old number. A number that was carried out before gets its old answer (the last 128 are kept, and saved) and is not carried out again. So a wish is done once, also when the server was killed in between. A new connection of the same player ends the older one. A number that skips some ends the connection.
 
 **Who comes in.** Only teams with a start on the map exist. The first player of an empty team founds it, and the server makes its join code: 8 letters, random, noted in the log together with the command that founds the team. All members see it. A new player of a team with members needs it. After a wrong code the address (IPv6: its /56 network) waits 1 s, then twice as long each time, up to 10 minutes; meanwhile no code from there is looked at. A team has at most `team_most_players` players. What is refused is not noted, so strangers leave no trace. A client that knows no team number says `ANY_TEAM`: the server takes the team of the code, or without a code the first one nobody has founded. With `--one-team` only the first player founds a team. `--open-teams` lets everybody into every team, up to 1000 players in all: for tests, bots and playing at home.
@@ -114,6 +119,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 **Lost connection.** The body stays where it is, can be attacked, and can be taken over again for 5 minutes (`away_body_seconds`). After that: on a host it counts as dying there; at home it is put safely away. Nobody sees it or bumps into it, and it comes back at the same place, or on top of what was built there. Once the world has raids, it stays while one is running at that place. A ticket belongs to one player and one trip and works again until the trip ends.
 
 **Never trusted from a client**: positions beyond walking speed, reach, hits, amounts, time, ids.
+
+**Rounds on one server.** A server started with `--round-map` keeps the home world and each round as worlds of their own, on one listener, with the ledger inside the world folder (`rounds/<id>/`, `ledger/{a,b}/`). Home is the door: whoever says `Hello` with a name that is away joins that round if they are inside, and else waits for their `Welcome`. After each tick the server takes the next step of every trip from what is saved and what the ledger says, and flushes a world before it reads requests out of it. A group is let in when all of it waits; whoever is not there after 30 s of the round is turned away, and the group with them. Who got out or was lost is told by the event `TripOver {out}` before the `Bye`. A round is deleted once nobody is in it or on the way and the ledger, shut for it, has no open trip. A round that does not recover stops the server; only with `--recover-to` or `--accept-difference` is it renamed to `<id>.void` and its trips voided. Without the ledger files nothing is started while there are trips.
 
 ## 4. Save file and action log
 
@@ -155,7 +162,7 @@ Then batches. Each flush writes exactly one:
     length u64   of the records
     CRC-32       of the records
     CRC-32       of the 16 bytes before
-    records      kind u8     1 command, 2 state hash (once a second), 3 end
+    records      kind u8     1 command, 2 state hash (every 10 s), 3 end
                  length u32
                  body        command: step u64, player u32 (0 = the server), command bytes
                              hash: step u64, hash 16 bytes

@@ -253,6 +253,19 @@ impl Factory {
         all
     }
 
+    /// The solids in a machine, one pile at a time: what `contents` would give, without
+    /// searching the sites or making a list. For whoever looks through a whole factory.
+    pub fn each_inside(&self, content: &Content, site: SiteId, entity: EntityId, mut each: impl FnMut(ItemId, u32)) {
+        let Some(site) = self.sites.get(usize::from(site.0)) else { return };
+        if let Some(Built::Node(n)) = site.built.get(&entity) {
+            site::each_held(&site.nodes[*n], true, &mut |item, amount| {
+                if site::is_solid(content, item) {
+                    each(item, amount);
+                }
+            });
+        }
+    }
+
     /// What the tiers of a machine have cost, with the key parts that are in it.
     pub fn built_in(&self, content: &Content, entity: EntityId) -> Amounts {
         let Some((m, grade)) = self.graded(content, entity) else { return vec![] };

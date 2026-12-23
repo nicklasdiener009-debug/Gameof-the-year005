@@ -1,0 +1,265 @@
+//! Two players set off from home into a round on the live server: one takes from a chest and
+//! gets out, the other drops out and loses. The same with the server killed on the way.
+
+mod common;
+
+use common::*;
+use ff_api::{Event, PlayerCommand, PlayerId, TeamId};
+use ff_base::Pos;
+use ff_client_core::{Client, Note, State};
+use ff_protocol::LineState;
+use ff_server::{Options, Server};
+use ff_terrain::{Blocks, Map, Pack, Place, Spot};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The test map with two entrances, an exit 3 m from the first and a chest at it.
+fn round_map(s: &Stage) -> Arc<Map> {
+    let at = s.map.start(TeamId(0));
+    let mut pack = Pack::read(&s.map.to_pack()).unwrap();
+    let place = |kind: &str, x| Place { kind: kind.into(), x: at.x + x, z: at.z };
+    pack.places.extend([place("entrance", 0), place("entrance", 3000), place("exit", 3000)]);
+    let spot = |kind: &str| Spot { kind: kind.into(), place: "yard".into(), tier: 1, pos: at };
+    pack.blocks = Blocks::new(vec![], vec![], vec![spot("guard"), spot("chest")]).unwrap();
+    Arc::new(Map::from_pack(&s.content, &pack.write()).unwrap())
+}
+
+struct Trip {
+    s: Stage,
+    round_map: Arc<Map>,
+    home: u64,
+}
+
+impl Trip {
+    fn new(name: &str) -> Self {
+        let mut content = easy_content();
+        for (number, value) in [("first_exit", 2), ("exit", 2), ("body_stays", 4)] {
+            content.balance.insert(format!("expedition_{number}_seconds"), value);
+        }
+        let mut s = Stage::with(name, FAST, content);
+        let round_map = round_map(&s);
+        s.server.take().unwrap().stop().unwrap();
+        s.start(Options { round_map: Some(round_map.clone()), ..open() });
+        Self { s, round_map, home: 0 }
+    }
+
+    /// The server dies where it stands, and starts again at the same address.
+    fn kill(&mut self) {
+        let listen = self.s.server().address();
+        self.s.server.take();
+        std::thread::sleep(Duration::from_millis(300));
+        self.s.start(Options { listen, round_map: Some(self.round_map.clone()), ..open() });
+    }
+
+    fn join(&mut self, name: &str) -> usize {
+        let address = self.s.invitation();
+        let client = self.s.client(&address, name, 0).with_round_land(self.round_map.clone());
+        self.s.players.push(Player { client, notes: vec![] });
+        let n = self.s.players.len() - 1;
+        self.s.until(30, "joining", |s| *s.players[n].client.state() == State::Playing);
+        self.s.until(30, "a bag", |s| !s.players[n].client.slots().is_empty());
+        n
+    }
+
+    fn client(&self, who: usize) -> &Client {
+        &self.s.players[who].client
+    }
+
+    fn at_home(&self, who: usize) -> bool {
+        self.client(who).world_id() == Some(self.home) && *self.client(who).state() == State::Playing
+    }
+
+    fn away(&self, who: usize) -> bool {
+        self.client(who).world_id().is_some_and(|w| w != self.home) && *self.client(who).state() == State::Playing
+    }
+
+    fn travellers(&self) -> usize {
+        self.s.server().game().world.trips().map_or(0, |t| t.travellers().count())
+    }
+}
+
+fn goes_out_and_home(name: &str, kill: bool) {
+    let mut t = Trip::new(name);
+    let (ada, bob) = (t.join("Ada"), t.join("Bob"));
+    t.home = t.client(ada).world_id().unwrap();
+    t.s.conjure(ada, &["plank"]);
+    t.s.conjure(bob, &["peg"]);
+    t.s.run(30);
+    let planks = t.s.players[ada].has("plank");
+
+    // One alone is not the party.
+    t.s.players[ada].client.ready(true);
+    t.s.until(10, "party", |s| s.players[bob].client.party().is_some_and(|p| p.ready.len() == 1));
+    t.s.run(30);
+    assert_eq!(t.client(bob).party().unwrap().why, None);
+    assert_eq!(t.travellers(), 0);
+    let wish = t.s.players[bob].client.send(PlayerCommand::StopCrafting {});
+    t.s.players[bob].client.ready(true);
+    t.s.until(20, "departure", |s| s.server().game().world.trips().is_some_and(|x| x.travellers().count() == 2));
+    if kill {
+        t.kill();
+    }
+    t.s.until(60, "both in the round", |s| {
+        s.server().rounds().count() == 1
+            && [ada, bob].iter().all(|p| {
+                let c = &s.players[*p].client;
+                *c.state() == State::Playing && c.round().is_some()
+            })
+    });
+    assert!(t.away(ada) && t.away(bob));
+    assert_eq!(t.client(ada).world_id(), t.client(bob).world_id());
+    // Answered or told that nobody knows, once.
+    assert_eq!(
+        t.s.players[bob]
+            .notes
+            .iter()
+            .filter(|n| matches!(n, Note::Done { number } | Note::NotKnown { number } if *number == wish))
+            .count(),
+        1
+    );
+    assert_eq!((t.s.players[ada].has("plank"), t.s.players[bob].has("peg") > 0), (planks, true));
+    assert_ne!(t.client(ada).me().pos, Pos::default());
+    if kill {
+        let before = t.client(ada).world_id();
+        t.kill();
+        t.s.until(10, "broken lines", |s| *s.players[ada].client.state() == State::Connecting);
+        t.s.until(60, "back in the round", |s| {
+            [ada, bob].iter().all(|p| *s.players[*p].client.state() == State::Playing)
+        });
+        assert_eq!(t.client(ada).world_id(), before);
+        assert_eq!(t.s.players[ada].has("plank"), planks);
+    }
+
+    // Ada takes what is in the chest.
+    t.s.until(20, "a chest", |s| s.players[ada].client.round().is_some_and(|r| !r.chests.is_empty()));
+    let (entity, item, amount) = t.client(ada).round().unwrap().chests[0];
+    let had = t.s.players[ada].client.bag().get(&item).copied().unwrap_or(0);
+    t.s.act(ada, PlayerCommand::Take { entity, item, amount });
+    t.s.until(20, "loot", |s| s.players[ada].client.bag().get(&item) == Some(&(had + amount)));
+
+    // Bob's line breaks for good.
+    t.s.players.remove(bob);
+
+    // Ada walks to the exit and waits there.
+    let exit = t.round_map.places().iter().find(|p| p.kind == "exit").unwrap().x;
+    go(&mut t.s, ada, exit);
+    for tries in 0.. {
+        assert!(tries < 30, "the exit never opens");
+        if t.s.attempt(ada, PlayerCommand::Exit {}).is_ok() {
+            break;
+        }
+        t.s.run(30);
+    }
+    if kill {
+        // Out of the round, not yet home.
+        t.s.until(30, "out", |s| {
+            s.server().rounds().any(|(_, g)| g.world.round().is_some_and(|r| r.finished(PlayerId(1))))
+        });
+        t.kill();
+    }
+    t.s.until(60, "home", |s| {
+        s.players[ada].client.world_id() == Some(t.home) && *s.players[ada].client.state() == State::Playing
+    });
+    assert!(t.at_home(ada));
+    if !kill {
+        let out = |n: &Note| matches!(n, Note::Event(Event::TripOver { out: true }));
+        assert_eq!(t.s.players[ada].notes.iter().filter(|n| out(n)).count(), 1);
+    }
+    // What she brought and what she took, each once.
+    let loot_is_plank = item == t.s.players[ada].item("plank");
+    t.s.until(20, "the parcel", |s| s.players[ada].has("plank") >= planks);
+    assert_eq!(t.s.players[ada].has("plank"), planks + if loot_is_plank { amount } else { 0 });
+    assert_eq!(t.client(ada).bag().get(&item).copied().unwrap_or(0), had + amount);
+
+    // Bob's body counts as dead after a while, and the round is over.
+    t.s.until(60, "no round", |s| {
+        s.server().rounds().count() == 0 && s.server().game().world.trips().unwrap().travellers().count() == 0
+    });
+    let lines: Vec<_> = t.s.server().ledger().unwrap().book().lines().collect();
+    assert_eq!(lines.len(), 2);
+    assert!(lines.iter().all(|l| matches!(l.state, LineState::Closed { .. })), "{lines:?}");
+    let lost = lines.iter().find(|l| l.player == "Bob").unwrap();
+    assert_eq!(lost.state, LineState::Closed { home: Default::default() });
+    let left = std::fs::read_dir(t.s.folder.0.join("rounds")).unwrap().count();
+    assert_eq!(left, 0);
+    let bob = t.join("Bob");
+    assert!(t.at_home(bob));
+    assert_eq!(t.s.players[bob].has("peg"), 0);
+    assert_eq!(t.s.server().game().world.imbalance(), []);
+    assert_eq!(t.travellers(), 0);
+}
+
+#[test]
+fn one_gets_out_and_one_is_lost() {
+    goes_out_and_home("expedition", false);
+}
+
+#[test]
+fn and_nothing_is_doubled_when_the_server_is_killed_on_the_way() {
+    goes_out_and_home("expedition-killed", true);
+}
+
+/// Both ready, and until both are in the round.
+fn set_off(t: &mut Trip) -> (usize, usize) {
+    let (ada, bob) = (t.join("Ada"), t.join("Bob"));
+    t.home = t.client(ada).world_id().unwrap();
+    t.s.conjure(ada, &["plank"]);
+    t.s.conjure(bob, &["peg"]);
+    t.s.players[ada].client.ready(true);
+    t.s.players[bob].client.ready(true);
+    (ada, bob)
+}
+
+#[test]
+fn whoever_never_arrives_turns_the_group_back() {
+    let mut t = Trip::new("expedition-away");
+    let (ada, bob) = set_off(&mut t);
+    let planks = t.s.players[ada].has("plank");
+    t.s.until(20, "departure", |s| s.server().game().world.trips().is_some_and(|x| x.travellers().count() == 2));
+    t.s.players.remove(bob);
+    // Nobody is let in alone, and after half a minute of the round both trips are called off.
+    t.s.until(90, "home again", |s| {
+        s.server().rounds().count() == 0 && *s.players[ada].client.state() == State::Playing
+    });
+    assert!(t.at_home(ada));
+    assert_eq!(t.s.players[ada].has("plank"), planks);
+    let lines: Vec<_> = t.s.server().ledger().unwrap().book().lines().map(|l| l.state.clone()).collect();
+    assert_eq!(lines, [LineState::Cancelled {}, LineState::Cancelled {}]);
+    let bob = t.join("Bob");
+    assert!(t.s.players[bob].has("peg") > 0);
+    assert_eq!(t.s.server().game().world.imbalance(), []);
+}
+
+#[test]
+fn a_round_that_does_not_recover_is_given_up_only_by_the_operator() {
+    let mut t = Trip::new("expedition-void");
+    let (ada, bob) = set_off(&mut t);
+    let planks = t.s.players[ada].has("plank");
+    t.s.until(60, "both in the round", |s| [ada, bob].iter().all(|p| s.players[*p].client.round().is_some()));
+    t.s.run(70);
+    let listen = t.s.server().address();
+    t.s.server.take();
+    std::thread::sleep(Duration::from_millis(300));
+    let rounds = t.s.folder.0.join("rounds");
+    let round = std::fs::read_dir(&rounds).unwrap().next().unwrap().unwrap().path();
+    for file in std::fs::read_dir(&round).unwrap() {
+        std::fs::remove_file(file.unwrap().path()).unwrap();
+    }
+    let options = Options { listen, round_map: Some(t.round_map.clone()), ..open() };
+    let why = Server::open(&t.s.folder.0, t.s.content.clone(), t.s.map.clone(), options).err().unwrap();
+    assert!(why.contains(&round.display().to_string()), "{why}");
+    let options = Options { listen, round_map: Some(t.round_map.clone()), accept_difference: true, ..open() };
+    t.s.start(options);
+    t.s.until(10, "broken line", |s| *s.players[ada].client.state() == State::Connecting);
+    t.s.until(60, "home", |s| {
+        [ada, bob]
+            .iter()
+            .all(|p| s.players[*p].client.world_id() == Some(t.home) && *s.players[*p].client.state() == State::Playing)
+    });
+    t.s.run(30);
+    assert_eq!(t.s.players[ada].has("plank"), planks);
+    assert!(t.s.players[bob].has("peg") > 0);
+    assert_eq!(t.travellers(), 0);
+    assert!(round.with_extension("void").exists() && !round.exists());
+    assert_eq!(t.s.server().game().world.imbalance(), []);
+}

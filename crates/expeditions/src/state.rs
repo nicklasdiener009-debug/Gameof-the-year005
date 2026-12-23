@@ -104,6 +104,21 @@ pub struct Round {
 }
 
 impl Round {
+    /// The tick at which the round began, and the one at which it ends.
+    pub fn began(&self) -> u64 {
+        self.began
+    }
+    pub fn ends(&self) -> u64 {
+        self.ends
+    }
+    /// The tick at which the exit lets this player out, while they stand there.
+    pub fn leaves(&self, id: PlayerId) -> Option<u64> {
+        self.people.get(&id).and_then(|t| t.leaves)
+    }
+    /// Has this trip come in or been turned away? Then it never comes in again.
+    pub fn knows(&self, trip: TripId) -> bool {
+        self.known.contains(&trip)
+    }
     pub fn groups(&self) -> u32 {
         self.groups
     }

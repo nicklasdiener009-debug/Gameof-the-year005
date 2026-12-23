@@ -329,8 +329,9 @@ mod tests {
             (Event::GotUp { who }, &[54, 5]),
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
             (Event::CartRobbed { cart: EntityId(7), pos }, &[73, 7, 2, 1, 4]),
+            (Event::TripOver { out: true }, &[74, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62), (73, 73)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62), (73, 74)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
