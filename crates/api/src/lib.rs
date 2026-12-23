@@ -107,6 +107,11 @@ mod tests {
             (PlayerCommand::CraftByHand { recipe: RecipeId(4), times: 5 }, &[10, 4, 5]),
             (PlayerCommand::GiveForUnlock { unlock: UnlockId(7), item: ItemId(2), amount: 200 }, &[11, 7, 2, 200, 1]),
             (PlayerCommand::GiveForStage { item: ItemId(2), amount: 3 }, &[12, 2, 3]),
+            (
+                PlayerCommand::GiveForClock { clock: ClockId(4), bonus: 1, item: ItemId(2), amount: 3 },
+                &[42, 4, 1, 2, 3],
+            ),
+            (PlayerCommand::KeepDrawing { clock: ClockId(4), unlock: UnlockId(7) }, &[43, 4, 7]),
             (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
             (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
             (PlayerCommand::StopCrafting {}, &[15]),
@@ -180,7 +185,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 41), (45, 45)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -308,7 +313,7 @@ mod tests {
             (Event::GotUp { who }, &[54, 5]),
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 61)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -418,6 +423,7 @@ mod tests {
             (Event::ToolBeaten { tool: structure }, &[59, 5]),
             (Event::WasFalse { machine }, &[60, 5]),
             (Event::WasReal { machine }, &[61, 5]),
+            (Event::ClockChanged { clock: ClockId(4) }, &[62, 4]),
         ];
         for (event, bytes) in events {
             assert_eq!(event.to_bytes(), bytes, "{event:?}");

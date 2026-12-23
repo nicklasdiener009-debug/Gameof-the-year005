@@ -4,7 +4,7 @@ use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
-use ff_content::{ItemId, StageId, TransportId, UnlockId};
+use ff_content::{ClockId, ItemId, StageId, TransportId, UnlockId};
 
 pub const MOST_SLOTS: usize = 256;
 const LIST_BYTES: usize = 64 * 1024;
@@ -229,6 +229,22 @@ wire_struct! {
         /// The lessons this team has begun.
         pub lessons: Vec<LessonNews>,
         pub raid: RaidNews,
+        /// The guild clocks this team has brought goods to or mended, in rising order.
+        pub clocks: Vec<ClockNews>,
+    }
+}
+
+wire_struct! {
+    pub struct ClockNews {
+        pub clock: ClockId,
+        /// It runs, and it is this team that mended it.
+        pub mended: bool,
+        /// 1 to 4 as in `GiveForClock`, 0 while the team has not chosen.
+        pub bonus: u8,
+        /// What is still missing to mend it, or for the bonus now being paid.
+        pub missing: Vec<(ItemId, u32)>,
+        /// Drawings the team may keep one of. Empty when it has chosen.
+        pub drawings: Vec<UnlockId>,
     }
 }
 
@@ -481,12 +497,16 @@ impl ServerMessage {
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
-                let lists = [news.delivery.len(), news.begun.len(), news.offers.len(), news.lessons.len()];
+                let n = &news;
+                let lists = [n.delivery.len(), n.begun.len(), n.offers.len(), n.lessons.len(), n.clocks.len()];
                 lists.iter().all(|n| *n <= MOST_WANTED)
                     && news.lessons.iter().all(|l| l.have.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.lessons.iter().map(|l| l.unlock))
                     && news.begun.iter().all(|(_, missing)| missing.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.begun.iter().map(|b| b.0))
+                    && (news.clocks.iter())
+                        .all(|c| c.bonus <= 4 && c.missing.len() <= MOST_WANTED && c.drawings.len() <= MOST_WANTED)
+                    && crate::kinds::rising(news.clocks.iter().map(|c| c.clock))
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,

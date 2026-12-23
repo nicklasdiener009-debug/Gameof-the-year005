@@ -20,7 +20,7 @@ use ff_api::{
     RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
-use ff_content::{Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use ff_content::{ClockId, Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use ff_terrain::Map;
 use std::ffi::{c_char, CStr, CString};
 use std::mem::{offset_of, MaybeUninit};
@@ -819,6 +819,13 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         10 => PlayerCommand::CraftByHand { recipe: RecipeId(id.ok()?), times: w.amount.try_into().ok()? },
         11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id.ok()?), item: item(w.item)?, amount: w.amount },
         12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
+        42 => PlayerCommand::GiveForClock {
+            clock: ClockId(id.ok()?),
+            bonus: w.list.try_into().ok()?,
+            item: item(w.item)?,
+            amount: w.amount,
+        },
+        43 => PlayerCommand::KeepDrawing { clock: ClockId(id.ok()?), unlock: UnlockId(w.item.try_into().ok()?) },
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
         19 => PlayerCommand::UseHomingStone {},
         26 => PlayerCommand::PlacePart { machine: entity, item: item(w.id)? },
@@ -1161,6 +1168,7 @@ impl FfClient {
                 Event::Unlocked { unlock } => (new.what, new.item) = (9, unlock.0.into()),
                 Event::StageReached { stage } => (new.what, new.item) = (10, stage.0.into()),
                 Event::Finished {} => new.what = 11,
+                Event::ClockChanged { clock } => (new.what, new.item) = (13, clock.0.into()),
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
                 // They are in `fights`.
