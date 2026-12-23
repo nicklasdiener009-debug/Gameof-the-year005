@@ -286,6 +286,9 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         |d: &ff_client_core::Delivery| Some((content.item(d.item)?.id.clone(), d.all.saturating_sub(d.missing)));
     game.delivered = team.delivery.iter().filter_map(brought).collect();
     game.coins = team.coins;
+    let (mine, mates) = client.guilds();
+    game.guild = mine.map_or_else(String::new, |g| g.id().to_owned());
+    game.mates = mates.iter().map(|g| g.id().to_owned()).collect();
     let offer = |o: &ff_client_core::Offer| {
         let item = content.item(o.item)?.id.clone();
         Some(ff_screens::Offer { item, price: o.price, left: o.left })
@@ -409,7 +412,9 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
             speed: f64::from(view.speed),
             tier: view.tier.into(),
             parts: view.parts.into_iter().flatten().map(name).collect(),
+            craft: String::new(),
         },
+        craft: view.guild.map_or_else(String::new, |g| g.id().to_owned()),
         key_part_gone: view.part_missing,
         richness_pct: richness(client, kind, pos),
         on: view.on,
@@ -567,6 +572,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "set_speed" => {
             let speed = wish["speed"].as_f64().ok_or("invalid")?;
             PlayerCommand::SetSpeed { entity: entity()?, speed: speed as u8 }
+        }
+        "choose_guild" => {
+            let guild = ff_client_core::Guild::ALL.into_iter().find(|g| g.id() == text("guild")).ok_or("invalid")?;
+            PlayerCommand::ChooseGuild { guild }
         }
         "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },

@@ -188,6 +188,25 @@ pub struct Resource {
     pub item: String,
 }
 
+/// One guild: what it gives, to whom and at what price.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Guild {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub machines: Vec<String>,
+    pub speed_pct: f64,
+    pub force_pct: f64,
+    pub free_run_every: f64,
+    pub extra_run_every: f64,
+    pub carry_pct: f64,
+    pub belt_gap_pct: f64,
+    pub hand: Vec<String>,
+    pub hand_speed_pct: f64,
+    pub change_cost: Vec<Amount>,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct Stage {
     pub id: String,
@@ -335,6 +354,7 @@ pub struct Catalogue {
     pub resources: BTreeMap<String, Resource>,
     pub regions: BTreeMap<String, Region>,
     pub stages: BTreeMap<String, Stage>,
+    pub guilds: BTreeMap<String, Guild>,
     pub unlocks: BTreeMap<String, Unlock>,
     pub parts: BTreeMap<String, Part>,
     pub slots: Vec<Slot>,
@@ -405,6 +425,8 @@ impl Catalogue {
             resources: list(files, "resources")?,
             regions: list(files, "regions")?,
             stages: list(files, "stages")?,
+            // A folder without guilds is a game without them.
+            guilds: list(files, "guilds").unwrap_or_default(),
             unlocks: list(files, "unlocks")?,
             ..Self::default()
         };
@@ -445,6 +467,7 @@ impl Catalogue {
             "structure" => self.structures.get(id).map(|e| e.name.as_str()),
             "region" => self.regions.get(id).map(|e| e.name.as_str()),
             "stage" => self.stages.get(id).map(|e| e.name.as_str()),
+            "guild" => self.guilds.get(id).map(|e| e.name.as_str()),
             "unlock" => self.unlocks.get(id).map(|e| e.name.as_str()),
             "resource" => self.resources.get(id).map(|e| e.name.as_str()),
             _ => None,

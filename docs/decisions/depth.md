@@ -21,7 +21,7 @@ Two factories at the same stage should look and run differently.
 | Weavers | looms and vats need fewer inputs |
 | Millwrights | wheels and engines give more force |
 | Carters | carts and belts carry more |
-| Alchemists | by-products become useful goods |
+| Alchemists | more out of recipes that leave something over |
 
 - **Machine slots:** tool, drive and mount (28 parts, `source/parts.txt`). Fast and hungry, slow and thrifty, more buffer, harder to steal from. Designed, not yet in the game; the biggest gain.
 - **Recipes:** alternates found on expeditions (`source/alternates.txt`): short chain with more ore, or long chain with less. A team can't find them all quickly, so trade and travel matter.

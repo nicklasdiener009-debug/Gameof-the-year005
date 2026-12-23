@@ -223,6 +223,13 @@ impl View {
         (self.over, self.state) = (Some(why), State::Ended(words));
     }
 
+    /// The guild of the own player, and those of the others in the team.
+    pub fn guilds(&self) -> (Option<Guild>, Vec<Guild>) {
+        let mine = self.player.and_then(|p| self.guild_of(p));
+        let others = self.progress.guilds.iter().filter(|(p, _)| Some(*p) != self.player);
+        (mine, others.map(|(_, g)| *g).collect())
+    }
+
     /// The guild of the own player, or of a teammate.
     pub fn guild_of(&self, player: PlayerId) -> Option<Guild> {
         self.progress.guilds.iter().find(|(p, _)| *p == player).map(|(_, g)| *g)

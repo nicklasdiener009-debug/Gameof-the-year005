@@ -355,6 +355,11 @@ impl Client {
     }
 
     /// Coins, stage, deliveries and what the market offers.
+    /// The guild of the own player, and those of the others in the team.
+    pub fn guilds(&self) -> (Option<Guild>, Vec<Guild>) {
+        self.view.guilds()
+    }
+
     pub fn progress(&self) -> &TeamNews {
         &self.view.progress
     }
