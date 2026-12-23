@@ -638,7 +638,7 @@ impl Slow {
     }
 
     fn is_tank(&self, n: &Node) -> bool {
-        self.machine(n).is_some_and(|m| m.kind == MachineKind::Storage && m.slots == 0 && m.tank_l > 0)
+        self.machine(n).is_some_and(|m| m.kind == MachineKind::Storage && m.tank_l > 0)
     }
 
     fn is_cross(&self, n: &Node) -> bool {
@@ -677,7 +677,7 @@ impl Slow {
 
     fn in_tanks<'a>(&'a self, main: &'a BTreeSet<PortRef>) -> impl Iterator<Item = (ItemId, u32)> + 'a {
         let tanks = main.iter().map(|p| &self.nodes[&p.entity]).filter(|n| self.is_tank(n));
-        tanks.flat_map(|n| n.input.iter().map(|(i, c)| (*i, *c)))
+        tanks.flat_map(|n| n.input.iter().filter(|(i, _)| !self.solid(**i)).map(|(i, c)| (*i, *c)))
     }
 
     /// What goes with one piece of this fuel.
@@ -822,7 +822,8 @@ impl Slow {
 
         // A machine drinks at the first opening that the liquid gets to.
         let mut all: Vec<_> = outs.iter().filter(|p| ready(self, **p).unwrap().0 == item).copied().collect();
-        all.extend(spots.iter().filter(|p| is_tank(self, p) && !self.nodes[&p.entity].input.is_empty()));
+        let filled = |p: &&PortRef| self.in_tanks(&BTreeSet::from([**p])).next().is_some();
+        all.extend(spots.iter().filter(|p| is_tank(self, p)).filter(filled));
         let all: Vec<_> = all.iter().map(|p| (zone_of(*p).unwrap(), gives(self, *p).0)).collect();
         let mut takers: Vec<Taker> = vec![];
         for p in spots.iter().filter(|p| is_in(self, **p)) {
@@ -1026,7 +1027,10 @@ impl Slow {
             less(&mut self.nodes.get_mut(&p.entity).unwrap().output, item, *n);
         }
         for (p, n) in moves.level {
-            self.nodes.get_mut(&p.entity).unwrap().input = [(item, n)].into_iter().filter(|i| i.1 > 0).collect();
+            let input = &mut self.nodes.get_mut(&p.entity).unwrap().input;
+            input.remove(&item);
+            more(input, item, n);
+            input.retain(|_, n| *n > 0);
         }
     }
 
@@ -1185,7 +1189,7 @@ impl Slow {
                     }
                 }
                 for b in outs {
-                    if let Some(item) = n.input.keys().next().copied().filter(|_| self.free(b)) {
+                    if let Some(item) = n.input.keys().copied().find(|i| self.solid(*i)).filter(|_| self.free(b)) {
                         self.push(b, item);
                         less(&mut n.input, item, 1);
                     }
@@ -1329,10 +1333,15 @@ impl Slow {
     }
 
     fn room(&self, n: &Node, item: ItemId) -> u32 {
-        if self.is_tank(n) {
+        if self.machine(n).is_some_and(|m| m.slots == 0) {
             return 0;
         }
-        let full = n.input.iter().filter(|(i, _)| **i != item).map(|(i, c)| c.div_ceil(self.stack(*i))).sum::<u32>();
+        let full = n
+            .input
+            .iter()
+            .filter(|(i, _)| **i != item && self.solid(**i))
+            .map(|(i, c)| c.div_ceil(self.stack(*i)))
+            .sum::<u32>();
         (u32::from(self.machine(n).unwrap().slots) - full) * self.stack(item) - count(&n.input, item)
     }
 
@@ -1699,6 +1708,16 @@ impl Slow {
                 let limit = per.map_or(0, |per| self.stack(*item).max(2 * per));
                 (1..=limit.saturating_sub(count(&n.input, *item))).contains(amount)
             }
+            SiteChange::Pour { entity, item, litres, out } => {
+                let Some(n) = self.nodes.get(entity).filter(|n| self.is_tank(n)) else { return false };
+                let m = self.machine(n).unwrap();
+                let (have, there) = (count(&n.input, *item), self.stored(PortRef { entity: *entity, port: 0 }));
+                let room = if *out { have } else { m.tank_l - have };
+                m.slots > 0
+                    && !self.solid(*item)
+                    && (*out || there.is_none_or(|t| t == *item))
+                    && (1..=room).contains(litres)
+            }
         }
     }
 
@@ -2019,6 +2038,16 @@ impl Slow {
             SiteChange::Put { entity, item, amount } => {
                 more(&mut self.nodes.get_mut(&entity).unwrap().input, item, amount);
                 self.flow(item).put += u64::from(amount);
+            }
+            SiteChange::Pour { entity, item, litres, out } => {
+                let tank = &mut self.nodes.get_mut(&entity).unwrap().input;
+                if out {
+                    less(tank, item, litres);
+                    self.flow(item).taken += u64::from(litres);
+                } else {
+                    more(tank, item, litres);
+                    self.flow(item).put += u64::from(litres);
+                }
             }
         }
         for s in &out {

@@ -86,8 +86,9 @@ wire_enum! {
         /// Puts a defence tool of the raided team out of order with an item, which is used up.
         /// The server finishes it; moving or a hit stops it.
         29 BeatTool { structure: EntityId, item: ItemId },
-        /// Into the saddle of a horse, or to the handles of a hand cart. From then on `Move`
-        /// steers it, and the player is where it is.
+        /// Into the saddle of a horse, into a skiff or to the handles of a hand cart. From then on
+        /// `Move` steers it, and the player is where it is. Or along on a cart, wagon or barge
+        /// of the own team, which goes on with its round.
         30 Mount { entity: EntityId },
         /// Off again, to a free place beside it.
         31 Dismount {},
@@ -173,6 +174,8 @@ wire_enum! {
         54 SetCrest { crest: u8 },
         /// Chooses how to look, to others and in the own hands. Holds from then on; at any time.
         58 SetLook { look: Look },
+        /// The nearest free horse of the team comes here, if it hears it: within `horse_call_mm`.
+        77 CallHorse {},
     }
 }
 

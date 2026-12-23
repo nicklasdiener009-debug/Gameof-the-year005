@@ -461,12 +461,22 @@ impl View {
         self.progress.guilds.iter().find(|(p, _)| *p == player).map(|(_, g)| *g)
     }
 
+    /// Where the own seat on a cart is drawn: with the cart, not where the last news put us.
+    fn seat(&self) -> Option<[f64; 3]> {
+        let ride = self.walker.riding?;
+        let back = f64::from(ff_animals::SEAT_MM) * f64::from(ride.seat?);
+        let cart = self.carts.iter().find(|c| c.entity == ride.entity)?;
+        let (sin, cos) = (f64::from(cart.heading) / 65536.0 * std::f64::consts::TAU).sin_cos();
+        let [x, y, z] = cart.feet;
+        Some([x - sin * back, y + f64::from(ff_animals::DECK_MM), z - cos * back])
+    }
+
     pub fn me(&self) -> Me {
         let w = &self.walker;
         let speed = |a: i32, b: i32| (b - a) * STEPS_PER_SECOND as i32;
         Me {
             player: self.player,
-            feet: w.feet(),
+            feet: self.seat().unwrap_or_else(|| w.feet()),
             pos: w.pos,
             speed: Pos::new(speed(w.before.x, w.pos.x), speed(w.before.y, w.pos.y), speed(w.before.z, w.pos.z)),
             on_ground: match &w.riding {
@@ -694,10 +704,14 @@ impl View {
         if !ff_animals::is_mount(&self.content, kind) {
             return Err(Refusal::NotPossibleHere {});
         }
+        let limits =
+            ff_animals::Rules::new(&self.content).map_err(|_| Refusal::NotPossibleHere {})?.limits(&self.content, kind);
+        let pos =
+            ff_animals::put_down(&self.content, &limits, kind, pos, &*self.land).ok_or(Refusal::NotPossibleHere {})?;
         let space = ff_animals::body(pos);
         let free = self.vehicles.iter().all(|v| !ff_animals::body(v.pos).overlaps(&space));
         if !free
-            || !ff_animals::fits(pos, &*self.land, &(&*self.land, &self.building))
+            || !ff_animals::fits(pos, &limits, &*self.land, &(&*self.land, &self.building))
             || !ff_animals::free_way(self.walker.pos, pos, &(&*self.land, &self.building))
         {
             return Err(Refusal::Blocked {});
@@ -708,21 +722,28 @@ impl View {
     /// The same for something to do with one that is there. `None` if it is no such thing.
     fn use_vehicle(&self, command: &PlayerCommand) -> Option<Result<(), Refusal>> {
         let (entity, reach) = match *command {
-            PlayerCommand::Mount { entity } => (entity, ff_animals::HOLD_REACH_MM),
+            PlayerCommand::Mount { entity } => (entity, 0),
             PlayerCommand::Remove { entity } => (entity, BUILD_REACH_MM),
             PlayerCommand::Take { entity, .. } | PlayerCommand::Put { entity, .. } => (entity, HAND_REACH_MM),
             _ => return None,
         };
         let mount = matches!(command, PlayerCommand::Mount { .. });
+        if let Some(cart) = self.carts.iter().find(|c| mount && c.entity == entity) {
+            return Some(self.board(cart));
+        }
         let Some(v) = self.vehicle(entity) else {
             return mount.then_some(Err(Refusal::NoSuchThing {}));
         };
         let hands = matches!(command, PlayerCommand::Take { .. } | PlayerCommand::Put { .. });
         let me = self.walker.pos;
-        let far = if mount { v.pos.distance(me) } else { ff_animals::body(v.pos).distance(me) };
+        let far = if mount {
+            !ff_animals::in_reach(me, v.pos, &*self.land)
+        } else {
+            ff_animals::body(v.pos).distance(me) > reach
+        };
         Some(if v.team != self.team && !(hands && v.down) {
             Err(Refusal::NotYours {})
-        } else if far > reach || mount && v.pos.y.abs_diff(me.y) > ff_animals::HOLD_HEIGHT_MM {
+        } else if far {
             Err(Refusal::TooFar {})
         } else if !hands && (v.down || v.rider.is_some() && !(mount && v.rider_away))
             || mount && self.walker.riding.is_some()
@@ -739,6 +760,28 @@ impl View {
                 _ => Ok(()),
             }
         })
+    }
+
+    /// Whether we can ride along on it.
+    fn board(&self, cart: &Cart) -> Result<(), Refusal> {
+        self.reach_cart(cart, ff_animals::BOARD_MM)?;
+        let round = cart.trip.as_ref().and_then(|t| self.routes.get(&t.route)).ok_or(Refusal::NotYours {})?;
+        if round.iter().any(|s| self.foreign(s.yard)) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        self.walker.riding.is_none().then_some(()).ok_or(Refusal::Busy {})
+    }
+
+    /// Whether one of our horses would hear a call.
+    fn call_horse(&self) -> Result<(), Refusal> {
+        if self.walker.riding.is_some() {
+            return Err(Refusal::Busy {});
+        }
+        let horse = |v: &&Vehicle| self.content.transport(v.kind).is_some_and(|t| t.kind == TransportKind::Mount);
+        let own = self.vehicles.iter().filter(horse).filter(|v| v.team == self.team && v.rider.is_none() && !v.down);
+        let near = own.map(|v| v.pos.distance(self.walker.pos)).min().ok_or(Refusal::NoSuchThing {})?;
+        let reach = self.content.balance.get("horse_call_mm").map_or(ff_animals::CALL_MM, |n| *n as u64);
+        (near <= reach).then_some(()).ok_or(Refusal::TooFar {})
     }
 
     /// Taking out of a parcel. `None` if it is no parcel.
@@ -811,6 +854,17 @@ impl View {
                 if stops.iter().any(|s| s.only.is_some_and(|i| self.content.item(i).is_none())) {
                     return Err(Refusal::NoSuchThing {});
                 }
+                // Carts stay on it while it only changes what is done at the same yards.
+                let same = |a: &RouteStop, b: &RouteStop| a.yard == b.yard && (b.via.is_empty() || a.via == b.via);
+                let old = route.as_ref().and_then(|r| self.routes.get(r));
+                let driven = route.is_some_and(|r| count(r) > 0);
+                if driven && old.is_some_and(|o| o.len() == stops.len() && o.iter().zip(stops).all(|(a, b)| same(a, b)))
+                {
+                    let both = stops.iter().any(|s| s.load) && stops.iter().any(|s| !s.load);
+                    both.then_some(()).ok_or(Refusal::Invalid {})?;
+                    let own: Vec<RouteStop> = stops.iter().filter(|s| !self.foreign(s.yard)).cloned().collect();
+                    return near(&own).map(|()| vec![]);
+                }
                 route.iter().try_for_each(|r| free(r).map(|_| ()))?;
                 stops.iter().try_for_each(|s| self.yard(s.yard).map(|_| ()))?;
                 let own: Vec<RouteStop> = stops.iter().filter(|s| !self.foreign(s.yard)).cloned().collect();
@@ -861,6 +915,8 @@ impl View {
                 }
                 let cart = self.carts.iter().find(|c| c.entity == *entity)?;
                 self.reach_cart(cart, BUILD_REACH_MM).and_then(|mut back| {
+                    // What is in its tank runs out.
+                    back.retain(|s| self.content.item(s.item).is_some_and(|i| i.form == ff_content::Form::Solid));
                     let cost = self.content.transport(cart.kind).into_iter().flat_map(|t| &t.build_cost);
                     back.extend(cost.map(|&(item, amount)| Stack { item, amount }));
                     self.room(&back)
@@ -1072,6 +1128,7 @@ impl View {
                 cost.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
                 return Ok(cost);
             }
+            PlayerCommand::CallHorse {} => return self.call_horse().map(|()| vec![]),
             PlayerCommand::Dismount {} => {
                 return self.walker.riding.map(|_| vec![]).ok_or(Refusal::NotPossibleHere {});
             }

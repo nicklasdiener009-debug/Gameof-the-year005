@@ -102,9 +102,14 @@ fn obstacles(land: Land, low: (i64, i64), high: (i64, i64)) -> Vec<Rect> {
 
 /// The place itself if a body may stand there, else the nearest such within `reach`.
 pub fn free_near(land: Land, spot: Spot, reach: i32) -> Option<Spot> {
+    free_near_where(land, spot, reach, &|_| true)
+}
+
+/// The same, only where `good` says so.
+pub fn free_near_where(land: Land, spot: Spot, reach: i32, good: &dyn Fn(Spot) -> bool) -> Option<Spot> {
     let (x, z, r) = (i64::from(spot.0), i64::from(spot.1), i64::from(reach));
     // Nearly always nothing is there, and then nothing more is looked at.
-    if !obstacles(land, (x, z), (x, z)).iter().any(|o| o.holds(spot)) {
+    if !obstacles(land, (x, z), (x, z)).iter().any(|o| o.holds(spot)) && good(spot) {
         return Some(spot);
     }
     let rects = obstacles(land, (x - r, z - r), (x + r, z + r));
@@ -113,7 +118,7 @@ pub fn free_near(land: Land, spot: Spot, reach: i32) -> Option<Spot> {
         let at = |dx: i64, dz: i64| ((x + dx * CELL_MM) as i32, (z + dz * CELL_MM) as i32);
         let found = (-ring..=ring)
             .flat_map(|i| [(i, -ring), (i, ring), (-ring, i), (ring, i)])
-            .filter(|(dx, dz)| free(at(*dx, *dz)))
+            .filter(|(dx, dz)| free(at(*dx, *dz)) && good(at(*dx, *dz)))
             .min_by_key(|(dx, dz)| (dx * dx + dz * dz, *dx, *dz));
         if let Some((dx, dz)) = found {
             return Some(at(dx, dz));

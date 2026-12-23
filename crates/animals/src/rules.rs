@@ -27,6 +27,7 @@ pub struct Rules {
     pub(crate) again_steps: u32,
     horse: Kind,
     cart: Kind,
+    skiff: Kind,
 }
 
 impl Rules {
@@ -36,11 +37,18 @@ impl Rules {
             let value = content.balance.get(id).ok_or(format!("balance: {id} is missing"))?;
             u32::try_from(*value).ok().filter(|v| *v <= most).ok_or(format!("balance: {id} is out of range"))
         };
+        // A number that contents from before horses swam don't have.
+        let newer = |id: &str, most: u32, before: u32| match content.balance.get(id) {
+            Some(_) => number(id, most),
+            None => Ok(before),
+        };
         let limits = |who: &str| {
             let get = |what: &str, most| number(&format!("{who}_{what}"), most);
             Ok::<_, String>(Limits {
                 spurred: who == "horse",
                 fastest: 0,
+                afloat: 0,
+                draught: i32::MAX,
                 easy_pct: get("easy_pct", 100)?,
                 back: per_step(get("back_mm_per_s", 5000)?),
                 gain: per_step(get("gain_mm_per_s2", 100_000)?) / STEPS_PER_SECOND as i32,
@@ -49,27 +57,45 @@ impl Rules {
                 turn_fast: turn(get("turn_fast_deg_per_s", 720)?),
             })
         };
+        let without_health = |limits| Kind {
+            limits,
+            health: 0,
+            heals_per_step: 0,
+            down_steps: 0,
+            safe_fall_mm_per_s: 0,
+            fall_points_per_m_per_s: 0,
+        };
+        let mut horse = limits("horse")?;
+        horse.afloat = per_step(newer("horse_swim_mm_per_s", 10_000, 3000)?);
+        horse.draught = newer("horse_draught_mm", 2000, 1500)? as i32;
+        let skiff = Limits {
+            spurred: false,
+            // On land it is only pushed.
+            fastest: per_step(newer("skiff_push_mm_per_s", 3000, 800)?),
+            afloat: 0,
+            draught: newer("skiff_draught_mm", 1000, 250)? as i32,
+            easy_pct: newer("skiff_easy_pct", 100, 70)?,
+            back: per_step(newer("skiff_back_mm_per_s", 5000, 1500)?),
+            gain: per_step(newer("skiff_gain_mm_per_s2", 100_000, 2500)?) / STEPS_PER_SECOND as i32,
+            brake: per_step(newer("skiff_brake_mm_per_s2", 100_000, 2500)?) / STEPS_PER_SECOND as i32,
+            turn_slow: turn(newer("skiff_turn_slow_deg_per_s", 720, 90)?),
+            turn_fast: turn(newer("skiff_turn_fast_deg_per_s", 720, 45)?),
+        };
         let steps = STEPS_PER_SECOND as u32;
         let again = number("mount_again_ms", 60_000)?;
         Ok(Self {
             each_team: number("mounts_each_team", 1000)? as usize,
             again_steps: (again * steps / 1000).max(1),
             horse: Kind {
-                limits: limits("horse")?,
+                limits: horse,
                 health: number("horse_health", 10_000)? * POINT,
                 heals_per_step: number("horse_heals_per_minute", 60_000)?,
                 down_steps: number("horse_down_seconds", 3600)? * steps,
                 safe_fall_mm_per_s: number("horse_safe_fall_mm_per_s", 50_000)?,
                 fall_points_per_m_per_s: number("horse_fall_points", 1000)?,
             },
-            cart: Kind {
-                limits: limits("hand_cart")?,
-                health: 0,
-                heals_per_step: 0,
-                down_steps: 0,
-                safe_fall_mm_per_s: 0,
-                fall_points_per_m_per_s: 0,
-            },
+            cart: without_health(limits("hand_cart")?),
+            skiff: without_health(skiff),
         })
     }
 
@@ -77,9 +103,14 @@ impl Rules {
         let transport = content.transport(kind);
         let mut rules = match transport.map(|t| t.kind) {
             Some(TransportKind::Mount) => self.horse,
+            Some(TransportKind::Skiff) => self.skiff,
             _ => self.cart,
         };
-        rules.limits.fastest = per_step(transport.map_or(0, |t| t.speed_mm_per_s).min(40_000));
+        let speed = per_step(transport.map_or(0, |t| t.speed_mm_per_s).min(40_000));
+        match transport.map(|t| t.kind) {
+            Some(TransportKind::Skiff) => rules.limits.afloat = speed,
+            _ => rules.limits.fastest = speed,
+        }
         rules
     }
 

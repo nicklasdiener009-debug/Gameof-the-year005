@@ -232,6 +232,7 @@ impl Map {
         self.ores(ui, kit, &p, &view, over, &mut tip);
         self.places(kit, &p, &view, over, &mut tip);
         self.marks(kit, &p, &view, over, &mut tip);
+        self.vehicles(kit, &p, &view, over, &mut tip);
         self.names(kit, &p, &view);
         self.people(ui, kit, &p, &view);
         self.finds(kit, &p, &view, over, &mut tip);
@@ -329,6 +330,41 @@ impl Map {
             }
         }
         p.add(Shape::mesh(mesh));
+    }
+
+    /// Carts, trains and barges on their roads: green while they go, gold while they wait.
+    fn vehicles(&self, kit: &Kit, p: &Painter, view: &View, over: Option<Pos2>, tip: &mut Option<(String, Vec2)>) {
+        let all = list(&self.around["vehicles"]);
+        for road in all.iter().map(|v| list(&v["way"])) {
+            let points = road.iter().map(|w| view.at(num(&w[0]) as f32, num(&w[1]) as f32)).collect();
+            p.add(Shape::line(points, Stroke::new(1.5, CALM.gamma_multiply(0.45))));
+        }
+        for v in all {
+            let on = place(v);
+            let at = view.at(on.x, on.y);
+            if !view.room.expand(20.0).contains(at) {
+                continue;
+            }
+            let why = text_of(&v["why"]);
+            let colour = if why.is_empty() { CALM } else { GOLD };
+            let (wide, high) = (6.5, 4.5);
+            let body = Rect::from_center_size(at - vec2(0.0, 2.0), vec2(2.0 * wide, 2.0 * high));
+            p.rect_filled(body.expand(1.5), 2.0, fine::DEEP);
+            p.rect_filled(body, 1.0, colour);
+            for x in [-3.5, 3.5] {
+                p.circle(at + vec2(x, high - 1.0), 2.4, colour, Stroke::new(1.0, fine::DEEP));
+            }
+            if over.is_some_and(|m| m.distance(at) < 11.0) {
+                let (cart, load) = (kit.words.name("transport", text_of(&v["kind"])), text_of(&v["load"]));
+                let key = match (why, load) {
+                    ("", "") => "map.vehicle.empty".to_owned(),
+                    ("", _) => "map.vehicle".to_owned(),
+                    _ => format!("map.vehicle.{why}"),
+                };
+                let load = kit.words.name("item", load);
+                *tip = Some((kit.words.with(&key, &[("cart", &*cart), ("load", &*load)]), on));
+            }
+        }
     }
 
     /// The regions, as long as much of the land is seen.
