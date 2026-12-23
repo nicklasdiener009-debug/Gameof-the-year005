@@ -259,6 +259,7 @@ impl World {
             PlayerCommand::RemoveMany { ref entities } => self.remove_many(who, entities),
             PlayerCommand::SetRecipe { entity, recipe } => self.set_recipe(who, entity, recipe),
             PlayerCommand::SetSwitch { entity, on } => self.set(who, entity, SiteChange::SetSwitch { entity, on }),
+            PlayerCommand::SetRank { entity, rank } => self.set(who, entity, SiteChange::SetRank { entity, rank }),
             PlayerCommand::SetSpeed { entity, speed } => self.set(who, entity, SiteChange::SetSpeed { entity, speed }),
             PlayerCommand::ResetPin { entity } => self.set(who, entity, SiteChange::ResetPin { entity }),
             PlayerCommand::SetFilter { entity, port, ref filter } => {

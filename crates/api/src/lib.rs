@@ -103,6 +103,7 @@ mod tests {
             (PlayerCommand::Remove { entity: EntityId(200) }, &[4, 200, 1]),
             (PlayerCommand::SetRecipe { entity: EntityId(1), recipe: Some(RecipeId(9)) }, &[5, 1, 1, 9]),
             (PlayerCommand::SetSwitch { entity: EntityId(1), on: false }, &[6, 1, 0]),
+            (PlayerCommand::SetRank { entity: EntityId(1), rank: 2 }, &[49, 1, 2]),
             (PlayerCommand::Take { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[7, 1, 2, 3]),
             (PlayerCommand::Put { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[8, 1, 2, 3]),
             (PlayerCommand::Mine { deposit: DepositId(4) }, &[9, 4]),
@@ -199,7 +200,7 @@ mod tests {
             (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (50, 51), (54, 54)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (49, 51), (54, 54)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -372,6 +373,7 @@ mod tests {
             (SiteChange::SetRecipe { entity, recipe: Some(RecipeId(9)) }, &[6, 172, 2, 1, 9]),
             (SiteChange::SetRecipe { entity, recipe: None }, &[6, 172, 2, 0]),
             (SiteChange::SetSwitch { entity, on: true }, &[7, 172, 2, 1]),
+            (SiteChange::SetRank { entity, rank: 2 }, &[22, 172, 2, 2]),
             (SiteChange::Take { entity, item: ItemId(2), amount: 3 }, &[8, 172, 2, 2, 3]),
             (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
             (
@@ -412,7 +414,7 @@ mod tests {
                 &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
             ),
         ]);
-        tags_with::<SiteChange>(19, &[(21, 21)]);
+        tags_with::<SiteChange>(19, &[(21, 22)]);
         tags::<Filter>(6);
     }
 

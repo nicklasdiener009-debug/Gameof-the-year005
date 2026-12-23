@@ -170,7 +170,7 @@ impl Screens {
             let facts = json!({"per_min": per_min, "litres_per_min": litres_per_min, "carries_kw": t.max_power_w / 1000.0,
                 "speed_m_s": speed_cm_per_s / 100.0, "slots": t.slots, "longest_m": max_length_cm / 100.0,
                 "metres_per_price": t.cost_per_cm.map_or(0.0, |c| c / 100.0)});
-            let group = if matches!(t.kind.as_str(), "shaft" | "gearbox") { "force" } else { "move" };
+            let group = if matches!(t.kind.as_str(), "shaft" | "gearbox" | "clutch") { "force" } else { "move" };
             add(group, kind, "transport", &t.id, open.transports.contains(&t.id), &t.build_cost, facts);
         }
         for s in self.all.structures.values() {

@@ -194,7 +194,7 @@ FIELDS = {
          "needs": list_of(record({"item": identifier, "per_min": integer(1)}), 1,
                           unique=lambda n: n["item"]),
          "min_w": integer(), "max_w": integer(1),
-         "stores_kj": integer(1), "max_in_w": integer(1), "max_out_w": integer(1),
+         "stores_kj": integer(1), "max_in_w": integer(0), "max_out_w": integer(1),
          "tiers": list_of(record({"name": text, "stage": identifier,
                                   "speed_pct": integer(1, 10000), "power_pct": integer(1, 10000),
                                   "build_cost": stacks}, {"key_part": identifier}), 1),
@@ -211,7 +211,7 @@ FIELDS = {
     "transports": record(
         {"id": identifier, "name": text, "stage": identifier,
          "kind": one_of("belt", "lift", "splitter", "merger", "sorter", "pipe",
-                        "pump", "shaft", "gearbox", "cart", "rail", "boat", "mount", "hand_cart",
+                        "pump", "shaft", "gearbox", "clutch", "cart", "rail", "boat", "mount", "hand_cart",
                         "pipe_cross", "post"),
          "build_cost": stacks},
         {**COMMON_OPT, "description": text,
@@ -466,7 +466,7 @@ def check_links(data, problems):
 
     need_by_kind = {"belt": "per_min", "lift": "per_min", "splitter": "per_min",
                     "merger": "per_min", "sorter": "per_min", "pipe": "litres_per_min",
-                    "pump": "litres_per_min", "shaft": "max_power_w", "gearbox": "max_power_w",
+                    "pump": "litres_per_min", "shaft": "max_power_w", "gearbox": "max_power_w", "clutch": "max_power_w",
                     "cart": "speed_cm_per_s", "rail": "speed_cm_per_s", "boat": "speed_cm_per_s",
                     "mount": "speed_cm_per_s", "hand_cart": "speed_cm_per_s"}
     for t in data["transports"].values():

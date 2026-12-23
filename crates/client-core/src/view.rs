@@ -864,6 +864,7 @@ impl View {
             PlayerCommand::SetSwitch { entity, .. }
             | PlayerCommand::SetSpeed { entity, .. }
             | PlayerCommand::ResetPin { entity }
+            | PlayerCommand::SetRank { entity, .. }
             | PlayerCommand::SetFilter { entity, .. }
             | PlayerCommand::Take { entity, .. }
             | PlayerCommand::Upgrade { entity } => {

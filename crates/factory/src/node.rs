@@ -145,6 +145,8 @@ pub enum What {
     Store(Store),
     Tank(Tank),
     Junction(Junction),
+    Tower(Tower),
+    Clutch(Clutch),
 }
 
 /// One kind of item going into or out of a machine.
@@ -332,6 +334,54 @@ pub struct Store {
     pub later: bool,
 }
 
+/// Stores force: a weight that is wound up with what the others leave, or a mill pond that
+/// its river fills. It gives that back when the generators of its network are too weak.
+///
+/// Its charge is in watt-ticks and follows from `flow` and the time alone, so it may be
+/// weighed at any tick.
+#[derive(Clone, Default)]
+pub struct Tower {
+    /// At the tick `since`.
+    pub charge: u64,
+    /// In watts since then: more than 0 while it fills.
+    pub flow: i64,
+    pub since: u64,
+    pub most: u64,
+    /// What it takes from the generators, and what it gives.
+    pub max_in: u32,
+    pub max_out: u32,
+    /// What its river pours in, whatever the network does.
+    pub inflow: u32,
+}
+
+impl Tower {
+    pub fn at(&self, now: u64) -> u64 {
+        let past = i64::try_from(now - self.since).unwrap_or(i64::MAX);
+        self.charge.saturating_add_signed(self.flow.saturating_mul(past)).min(self.most)
+    }
+    /// From now on it fills with `flow`.
+    pub fn set(&mut self, now: u64, flow: i64) {
+        (self.charge, self.since, self.flow) = (self.at(now), now, flow);
+    }
+    /// What it can give at most, evenly over the next second.
+    pub fn can_give(&self, now: u64) -> u64 {
+        u64::from(self.max_out).min(u64::from(self.inflow) + self.at(now) / TICKS_PER_SECOND)
+    }
+    pub fn gives(&self) -> u64 {
+        (i64::from(self.inflow) - self.flow).max(0) as u64
+    }
+}
+
+/// A clutch in a shaft line. Switched off it cuts the line. With a rank it opens by itself
+/// before a pin would break, the lowest rank first, and only a player closes it again.
+#[derive(Clone, Copy, Default)]
+pub struct Clutch {
+    pub rank: u8,
+}
+
+/// No clutch has a higher rank.
+pub const MOST_RANK: u8 = 3;
+
 /// A tank for one liquid at a time.
 #[derive(Clone, Default)]
 pub struct Tank {
@@ -480,7 +530,7 @@ impl Node {
     pub fn act(&mut self, content: &Content, floor: &mut Floor) -> u64 {
         match &mut self.what {
             // Pipes fill and empty tanks: see `pipes.rs`.
-            What::Nothing | What::Tank(_) => NEVER,
+            What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) => NEVER,
             What::Works(w) => w.act(self.on && (w.watts == 0 || self.net != NONE), &self.ins, &self.outs, floor),
             What::Engine(e) => e.act(&self.ins, &self.outs, floor),
             What::Store(s) => s.act(content, &self.ins, &self.outs, floor),

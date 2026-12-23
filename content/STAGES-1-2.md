@@ -411,8 +411,10 @@ Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is ful
 - **Machine, Cistern:** built from 8 Brick Panel, 10 Copper Foil; holds 5,000 litres
 - **Machine, Ore Washer:** built from 10 Braced Frame, 20 Copper Foil, 20 Dressed Stone; uses 8 kW
 - **Machine, Rendering Vat:** built from 20 Brick Panel, 20 Copper Foil, 10 Braced Frame; uses 20 kW
+- **Machine, Millpond Wheel:** built from 16 Pegged Frame, 8 Wooden Cog, 4 Iron Axle, 80 Brick; gives 30 kW
 - **Transport, Copper Pipe:** 2 Copper Foil per 2 m; 3,000 litres a minute
 - **Transport, Pipe Cross:** 4 Copper Foil
+- **Transport, Shaft Clutch:** 2 Wooden Cog, 2 Iron Axle, 1 Rope Pulley; carries 2,000 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

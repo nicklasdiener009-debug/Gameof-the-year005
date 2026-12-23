@@ -91,6 +91,8 @@ wire_enum! {
         13 Online { team: TeamId, online: bool },
         /// Of the exit `port` of a sorter. What already waits at that exit still goes out there.
         14 SetFilter { entity: EntityId, port: u8, filter: Filter },
+        /// Of a clutch: see `PlayerCommand::SetRank`.
+        22 SetRank { entity: EntityId, rank: u8 },
         /// The machine becomes one tier better. If that tier asks for a key part, it goes on
         /// like before until the part is in.
         15 Upgrade { entity: EntityId },

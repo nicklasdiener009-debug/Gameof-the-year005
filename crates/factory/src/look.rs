@@ -171,7 +171,7 @@ impl MachineLook<'_> {
             What::Tank(t) if t.have > 0 => {
                 each(Store { port: NO_PORT, item: t.item, amount: t.have, most: t.litres });
             }
-            What::Nothing | What::Tank(_) => {}
+            What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) => {}
         }
     }
 }
@@ -223,7 +223,19 @@ impl Site {
                 let about = arrived.find(|item| j.is_lost(*item, &node.outs));
                 MachineLook { state: if about.is_some() { State::NoExit } else { State::Rests }, about, ..look }
             }
-            What::Store(_) | What::Tank(_) | What::Junction(_) | What::Nothing => look,
+            What::Tower(t) => {
+                let state = match (node.on, broken) {
+                    (false, _) => State::SwitchedOff,
+                    (_, true) => State::PinBroken,
+                    _ if t.flow != 0 || t.gives() > 0 => State::Runs,
+                    _ => State::Rests,
+                };
+                // How full it is.
+                let full = (t.at(now).saturating_mul(1000)).checked_div(t.most).map(|f| f as u16);
+                MachineLook { state, progress: full, ..look }
+            }
+            What::Clutch(_) if !node.on => MachineLook { state: State::SwitchedOff, ..look },
+            What::Store(_) | What::Tank(_) | What::Junction(_) | What::Nothing | What::Clutch(_) => look,
         }
     }
 
@@ -292,6 +304,10 @@ impl Site {
             part_missing: machine.is_some_and(|m| node.grade.is_missing(m)),
             recipe,
             on: node.on,
+            rank: match node.what {
+                What::Clutch(c) => c.rank,
+                _ => 0,
+            },
             state,
             about,
             inside: to_stacks(held(node, false)),

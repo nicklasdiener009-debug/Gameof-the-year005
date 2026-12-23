@@ -95,10 +95,12 @@ fn equals_the_slow_reference() {
     updates[1].balance.insert("speed_pct_without_parts".into(), 120);
     // In game 0 the few machines are torn down before they have made much. The last one
     // has a sorter with two exits for what is too much.
-    // Game 2 builds too little to tell anything: a change of the content shuffled it.
-    for seed in [1].into_iter().chain(3..19).chain([102]) {
+    // Games 2, 4 and 16 build too little to tell anything: a change of the content shuffled
+    // them. Others stand in for them.
+    for seed in [1, 3].into_iter().chain(5..16).chain(17..21).chain([102]) {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
+        m.grid = true;
         m.build(&mut f, 22 + seed as usize % 16 * 3 + seed as usize % 2 * 20, &mut |change, _| {
             s.change(change);
         });
@@ -291,6 +293,7 @@ fn relaid_belts_equal_the_slow_reference() {
     for seed in [1].into_iter().chain(3..9) {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
+        m.grid = true;
         m.build(&mut f, 30 + seed as usize * 5, &mut |change, _| {
             s.change(change);
         });
