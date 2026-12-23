@@ -204,7 +204,11 @@ impl World {
                 Move { .. } | Fight { .. } | Draw {} | Sheathe {} => {}
                 PlayerCommand::Exit {} => return self.exit(id, who.pos),
                 PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
-                    return self.take_chest(id, who.pos, *entity, Stack { item: *item, amount: *amount })
+                    let stack = Stack { item: *item, amount: *amount };
+                    if self.dropped().any(|(pile, _)| pile == *entity) {
+                        return self.take_pile(id, who.pos, *entity, stack);
+                    }
+                    return self.take_chest(id, who.pos, *entity, stack);
                 }
                 _ => return Err(Refusal::NotPossibleHere {}),
             }

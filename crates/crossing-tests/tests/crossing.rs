@@ -46,8 +46,10 @@ fn pack(c: &Content) -> Map {
     let mut pack = Pack::read(&map.to_pack()).unwrap();
     let place = |kind: &str, x| Place { kind: kind.into(), x: at.x + x, z: at.z };
     pack.places.extend([place("entrance", 0), place("entrance", 3000), place("exit", 3000)]);
-    let spot = |kind: &str| Spot { kind: kind.into(), place: "yard".into(), tier: 1, pos: at };
-    pack.blocks = Blocks::new(vec![], vec![], vec![spot("guard"), spot("chest")]).unwrap();
+    let spot = |kind: &str, pos| Spot { kind: kind.into(), place: "yard".into(), tier: 1, pos };
+    // The guard stands well out of the way: this is about the crossing, `ff-world` tests the guards.
+    let aside = map.land().on_ground(at.x + 60_000, at.z);
+    pack.blocks = Blocks::new(vec![], vec![], vec![spot("guard", aside), spot("chest", at)]).unwrap();
     Map::from_pack(c, &pack.write()).unwrap()
 }
 
@@ -109,6 +111,8 @@ fn duel(w: &mut World, a: PlayerId, b: PlayerId) {
 #[test]
 fn an_extraction_and_a_death() {
     let mut c = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap();
+    // With the real abbey the walk below leads past its guards, who see nobody here.
+    c.balance.insert("expedition_guard_notice_mm".into(), 0);
     // Give both home players one stack through ordinary crafting and accounting.
     let item = c.find_item("plank").unwrap();
     let recipe = RecipeId(c.recipes.len() as u16);

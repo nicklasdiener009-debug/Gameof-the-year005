@@ -12,6 +12,7 @@ mod carts;
 mod commands;
 mod defences;
 mod fights;
+mod guards;
 mod lessons;
 mod mounts;
 mod parcels;
