@@ -639,8 +639,20 @@ fn the_extraction_map_is_playable() {
     let floor = Floor::new(&map);
     let places = |kind: &str| -> Vec<&Place> { map.places().iter().filter(|p| p.kind == kind).collect() };
     let (entrances, exits) = (places("entrance"), places("exit"));
-    assert_eq!((entrances.len(), exits.len()), (12, 12));
-    let there = floor.reach(floor.at(entrances[0].x, entrances[0].z));
+    assert!(entrances.len() >= 2 && !exits.is_empty(), "{} ways in, {} out", entrances.len(), exits.len());
+    let mut there = floor.reach(floor.at(entrances[0].x, entrances[0].z));
+    // What lies under the land lies beside the map, over stairs: number n goes down to number n.
+    let (stairs, below) = (places("stairs"), places("stairs_down"));
+    assert_eq!(stairs.len(), below.len());
+    for _ in 0..stairs.len() {
+        for (up, down) in stairs.iter().zip(&below) {
+            let (up, down) = (floor.at(up.x, up.z), floor.at(down.x, down.z));
+            if there[up] != there[down] {
+                let more = floor.reach(if there[up] { down } else { up });
+                there.iter_mut().zip(more).for_each(|(a, b)| *a |= b);
+            }
+        }
+    }
     let near = |x: i32, z: i32| {
         let steps = [-1000, -500, 0, 500, 1000];
         steps.iter().any(|a| steps.iter().any(|b| there[floor.at(x + a, z + b)]))

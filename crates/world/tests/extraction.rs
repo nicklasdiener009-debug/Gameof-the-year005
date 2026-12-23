@@ -121,6 +121,19 @@ fn two_players_loot_the_extraction_map_and_get_out() {
     let pos = |w: &World, id| w.players().get(id).unwrap().pos;
     assert!(pos(&w, players[0]).distance(pos(&w, players[1])) > 100_000, "both came in at one place");
 
+    // Stairs, where a map has them, lead down and back.
+    let stairs: Vec<Pos> =
+        map.places().iter().filter(|p| p.kind == "stairs").map(|p| map.land().on_ground(p.x, p.z)).collect();
+    if !stairs.is_empty() {
+        let ways = vec![way(&map, pos(&w, players[0]), |q| stairs.iter().any(|s| s.distance(q) < 900))];
+        walk(&mut w, &players[..1], &ways);
+        let up = pos(&w, players[0]);
+        act_as(&mut w, players[0], PlayerCommand::Exit {});
+        assert!(pos(&w, players[0]).distance(up) > 100_000, "the stairs led nowhere");
+        act_as(&mut w, players[0], PlayerCommand::Exit {});
+        assert!(pos(&w, players[0]).distance(up) < 3000, "the stairs led back somewhere else");
+    }
+
     // Each to the chest that is nearest on foot and still free.
     let chests: Vec<_> = w.chests().map(|(id, spot, stack)| (id, spot.pos, stack)).collect();
     let (mut ways, mut mine) = (vec![], vec![]);
