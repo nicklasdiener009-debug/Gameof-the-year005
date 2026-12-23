@@ -45,10 +45,10 @@ impl Raid {
                 member(ui, kit, m, phase);
             }
         });
-        inside(ui, room, "how", |ui| {
+        scrolled(ui, room, "how", |ui| {
             kit.heading(ui, &kit.say("raid.how"));
             let ahead = ((num(&r["starts_s"]) - num(&r["closes_s"])) / 60.0).round();
-            for n in 1..=5 {
+            for n in 1..=6 {
                 let words = kit.words.with(&format!("raid.how_{n}"), &[("n", &kit.words.number(ahead, 0))]);
                 kit.text(ui, words, BODY, TEXT, Weight::Regular);
             }
