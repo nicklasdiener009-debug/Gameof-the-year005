@@ -290,9 +290,15 @@ impl Gear {
             }
         }
         let p = ui.painter().clone();
-        let picture = cut_top(&mut room, 128.0);
+        let how = if self.open == 0 { WEAPONS[shown as usize % 10].0 } else { MAKES[shown as usize % 4] };
+        let words = p.layout(kit.say(&format!("gear.how.{how}")), Weight::Regular.font(BODY), TEXT, room.width());
+        let facts = if self.open == 0 { self.of_weapon(kit, shown) } else { self.of_make(kit, shown) };
+        // The picture gives way where many numbers meet large letters.
+        let below = 95.0 + words.size().y + 38.0 * facts.len() as f32;
+        let tall = (room.height() - below).clamp(56.0, 128.0);
+        let picture = cut_top(&mut room, tall);
         let key = self.picture(self.open, shown);
-        kit.draw_icon(&p, &key, Rect::from_center_size(picture.center(), Vec2::splat(124.0)), Color32::WHITE);
+        kit.draw_icon(&p, &key, Rect::from_center_size(picture.center(), Vec2::splat(tall - 4.0)), Color32::WHITE);
         let name = self.name(kit, self.open, shown);
         let head = cut_top(&mut room, 30.0);
         kit.write_in(&p, head.min, head.width(), &name, 24.0, HEAD, Weight::Title);
@@ -300,16 +306,15 @@ impl Gear {
             let line = cut_top(&mut room, 21.0);
             kit.write_in(&p, line.min, line.width(), &words, SMALL, SOFT, Weight::Medium);
         }
-        let how = if self.open == 0 { WEAPONS[shown as usize % 10].0 } else { MAKES[shown as usize % 4] };
-        let words = p.layout(kit.say(&format!("gear.how.{how}")), Weight::Regular.font(BODY), TEXT, room.width());
         let line = cut_top(&mut room, words.size().y + 8.0);
         p.galley(line.min, words, TEXT);
-        let facts = if self.open == 0 { self.of_weapon(kit, shown) } else { self.of_make(kit, shown) };
+        // Each strip is followed by a gap of 12.
+        let step = (room.height() / facts.len().max(1) as f32 - 12.0).clamp(22.0, 34.0);
         for fact in facts {
-            if room.height() < 30.0 {
+            if room.height() < 26.0 {
                 break;
             }
-            let line = cut_top(&mut room, 34.0);
+            let line = cut_top(&mut room, step);
             row(&p, kit, line, &fact);
         }
         mend
