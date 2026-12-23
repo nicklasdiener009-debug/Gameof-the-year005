@@ -2011,6 +2011,7 @@ impl Slow {
             None => self.state(n, power_pct),
         };
         Some(View {
+            pattern: vec![],
             tier: n.tier as u8,
             tiers: self.machine(n).map_or(0, |m| m.tiers.len() as u8),
             key_part: last.and_then(|t| t.key_part),

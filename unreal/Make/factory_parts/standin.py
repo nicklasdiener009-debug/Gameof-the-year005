@@ -404,9 +404,9 @@ def newcomer(one, level):
         for i, side in enumerate((-1, 1)):
             p.part(2, (side * x * 0.6, h - 0.8, 0.0), (0.0, 0.0, side * 0.6), 2.0, 0.5 * i)
             box("iron", (side * x * 0.6 - 0.15, h - 2.0, -0.15), (side * x * 0.6 + 0.15, h - 0.8, 0.15))
-        p.part(1, (0.0, h - 0.8, -z), (0.0, 0.0, 1.0), 1.0)
+        p.part(1, (0.0, h - 0.9, -z), (0.0, 0.0, 1.0), 1.0)
         for turn in ((0.9, 0.15), (0.15, 0.9)):
-            box("bronze", (-turn[0], h - 0.8 - turn[1], -z - 0.1), (turn[0], h - 0.8 + turn[1], -z + 0.1))
+            box("bronze", (-turn[0], h - 0.9 - turn[1], -z - 0.1), (turn[0], h - 0.9 + turn[1], -z + 0.1))
     p.part()
     return p
 

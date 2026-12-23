@@ -54,6 +54,9 @@ MACH = {
 "printing_house": ("Printing House",3,"crafter",(1200,900,1400),24000,2,1,1,0,"2 printing_press, 10 steel_frame, 30 glass_pane",{}),
 "carving_shop": ("Carving Shop",4,"crafter",(1000,800,900),22000,1,0,2,0,"15 steel_frame, 10 gearbox, 40 crucible_steel",{}),
 "masters_hall": ("Masters' Hall",4,"crafter",(3800,1800,3000),800000,4,1,1,1,"60 steel_frame, 40 gilded_panel, 20 clock_movement, 60 stained_panel",{}),
+"fractionating_tower": ("Fractionating Tower",3,"crafter",(900,2400,900),80000,1,1,1,2,"10 steel_frame, 30 lead_sheet, 20 glass_pane",{}),
+"clockwork_assembler": ("Clockwork Assembler",4,"crafter",(1800,1000,1800),150000,4,0,1,0,"40 steel_frame, 20 gear_train, 20 crucible_steel",{}),
+"pattern_loom": ("Pattern Loom",4,"crafter",(900,900,1400),40000,3,0,1,0,"20 steel_frame, 10 gearbox, 20 linen_cloth",G(pattern=3)),
 "mine_head_1": ("Timber Mine Head",1,"extractor",(700,900,700),4000,0,0,1,0,"20 timber_beam, 6 iron_strap, 4 rope",G(extracts=GROUP["vein"],extract_per_min=50)),
 "mine_head_2": ("Winch Mine Head",2,"extractor",(700,1200,900),11000,0,0,1,0,"10 braced_frame, 10 steel_bar, 6 windlass",G(extracts=GROUP["vein"],extract_per_min=110)),
 "mine_head_3": ("Deep Mine Head",4,"extractor",(900,1800,1200),36000,0,0,1,0,"20 steel_frame, 20 crucible_steel, 10 gearbox",G(extracts=GROUP["vein"],extract_per_min=220)),
@@ -132,7 +135,7 @@ def recipe(i, name, st, mach, t, ins, outs, **k):
     e = {"id":i,"name":name,"stage":SID[st-1],"machines":mach,"inputs":ins,"outputs":[dict(o, **({"by_product":True} if n else {})) for n,o in enumerate(outs)],"duration_ms":t*1000}
     e.update(k); recipes.append(e)
 HAND = "iron_bar plank timber_beam peg nail iron_strap flax_fibre linen_thread rope copper_bar charcoal wet_brick cut_stone linen_cloth cog_wheel linen_bandage splint".split()
-CAT = {"hearth":"metal","crucible":"metal","blast_works":"metal","shaping_bench":"part","joiner_bench":"part","mill":"material","kiln":"material","weaving_shed":"textile","boiling_vat":"material","still":"alchemy","grand_workshop":"assembly","masters_hall":"masterwork","printing_house":"material","carving_shop":"part","ore_washer":"material","rendering_vat":"material"}
+CAT = {"hearth":"metal","crucible":"metal","blast_works":"metal","shaping_bench":"part","joiner_bench":"part","mill":"material","kiln":"material","weaving_shed":"textile","boiling_vat":"material","still":"alchemy","fractionating_tower":"alchemy","pattern_loom":"textile","clockwork_assembler":"assembly","grand_workshop":"assembly","masters_hall":"masterwork","printing_house":"material","carving_shop":"part","ore_washer":"material","rendering_vat":"material"}
 for sec, c, n in rows("recipes.txt"):
     st = int(sec.split()[1])
     if c[0].startswith("="):
@@ -148,6 +151,9 @@ for sec, c, n in rows("recipes.txt"):
         if i in PARTS: items[i].update(category="machine_part", stack=20)
     k = {"by_hand":True} if i in HAND else {}
     recipe(i,name,st,[m],int(t),parts(a),outs,**k)
+# The loom weaves what the shed weaves, up to three kinds in turn.
+for r in recipes:
+    if r["machines"] == ["weaving_shed"] and not r.get("alternate") and items[r["outputs"][0]["item"]]["category"] == "textile": r["machines"] = ["weaving_shed", "pattern_loom"]
 # How a liquid looks in the slit of a pipe and on the gauge of a tank.
 COLOR = dict(x.split(":") for x in """water:3f7fa6 coal_tar:17120f tannin:7a3b17 dirty_water:6b6248 paper_pulp:d8cdb0 kings_water:c98a1c
 polishing_paste:a8543a amber_oil:e0962a star_varnish:5a5fc0 varnish:b5722b quicksilver:c5ccd2 gilding_amalgam:d9bf6a rock_oil:2b2118

@@ -312,7 +312,12 @@ impl Site {
             Kind::Machine(id) => content.machine(id),
             Kind::Junction(_) => None,
         };
+        let pattern = match &node.what {
+            What::Works(w) if w.pattern => w.chosen(),
+            _ => vec![],
+        };
         Some(View {
+            pattern,
             tier: node.grade.tier,
             tiers: machine.map_or(0, |m| m.tiers.len().min(255) as u8),
             key_part: machine.and_then(|m| node.grade.key_part(m)),

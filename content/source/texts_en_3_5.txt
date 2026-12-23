@@ -492,3 +492,6 @@ item.drowsy_bait.description | Guard dogs like it. A minute later they like lyin
 item.iron_wedge.description | Keeps a portcullis from coming down behind you. It won't open one for you.
 item.winding_key.description | Turn it backwards and a clockwork guard forgets its orders for a while.
 item.touchstone.description | Rub a key part on it. A false one leaves no mark.
+machine.fractionating_tower.description | A tall column over a fire. One tap for each product, and you choose which one runs strongest.
+machine.clockwork_assembler.description | Puts many parts together at once. It waits for whichever arrives last.
+machine.pattern_loom.description | Weaves up to three cloths in turn. Choose a cloth to add it, choose it again to take it out.

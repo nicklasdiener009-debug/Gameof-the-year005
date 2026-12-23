@@ -20,6 +20,8 @@ pub struct Standing {
     pub machine: String,
     /// Its recipe, resource or fuel; empty when none is chosen.
     pub work: String,
+    /// The recipes a pattern takes in turn; empty for every other machine.
+    pub pattern: Vec<String>,
     pub setup: Setup,
     /// The key part of its tier has been stolen, so it works one tier lower.
     pub key_part_gone: bool,
@@ -44,6 +46,7 @@ impl Default for Standing {
             entity: 0,
             machine: String::new(),
             work: String::new(),
+            pattern: Vec::new(),
             setup: Setup::default(),
             key_part_gone: false,
             richness_pct: 100.0,

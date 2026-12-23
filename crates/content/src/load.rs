@@ -688,6 +688,7 @@ impl Content {
                 max_in_w: e.or("max_in_w")?,
                 max_out_w: e.or("max_out_w")?,
                 upkeep_range_mm: e.or::<u32>("upkeep_range_cm")?.saturating_mul(10),
+                pattern: e.or("pattern")?,
                 tiers,
             };
             if machine.ports.len() > 255 {

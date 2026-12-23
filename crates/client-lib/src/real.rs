@@ -547,6 +547,7 @@ fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
         machine: kind.id.clone(),
         work: String::new(),
         setup: Setup::default(),
+        pattern: Vec::new(),
         key_part_gone: false,
         at: None,
         richness_pct: 100.0,
@@ -618,6 +619,7 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         entity: u64::from(entity.0),
         machine: kind.id.clone(),
         work: work.unwrap_or_default(),
+        pattern: view.pattern.iter().filter_map(|r| content.recipe(*r)).map(|r| r.id.clone()).collect(),
         setup: Setup {
             speed: f64::from(view.speed),
             tier: view.tier.into(),

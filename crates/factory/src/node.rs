@@ -164,13 +164,15 @@ pub struct Part {
     pub taken: u32,
     /// Most a player can put in, or that products pile up to.
     pub limit: u32,
+    /// The most that any recipe of a pattern takes in one run; 0 without a pattern.
+    pub most: u32,
 }
 
 impl Part {
     pub fn new(content: &Content, item: ItemId, per: u32) -> Self {
         let liquid = content.item(item).is_some_and(|i| i.form == Form::Liquid);
         let limit = stack(content, item).max(per.saturating_mul(2));
-        Self { item, liquid, per, have: 0, taken: 0, limit }
+        Self { item, liquid, per, have: 0, taken: 0, limit, most: 0 }
     }
     /// Mains share out once a second, so a machine has room for two seconds of its work.
     /// A run takes `work`, and a tick does `pace` of it.
@@ -186,7 +188,7 @@ impl Part {
     }
     /// Belts bring only enough for two runs.
     fn wanted(&self) -> bool {
-        self.have < self.per.saturating_mul(2)
+        self.have < self.per.max(self.most).saturating_mul(2)
     }
 }
 
@@ -233,10 +235,25 @@ impl Run {
     }
 }
 
+/// One recipe of a pattern, with its amounts of every input and output of the pattern.
+#[derive(Clone)]
+pub struct Turn {
+    pub recipe: RecipeId,
+    pub takes: Vec<u32>,
+    pub makes: Vec<u32>,
+    pub work: u64,
+}
+
 /// A crafter with its recipe, or an extractor, which is a crafter without inputs.
 #[derive(Clone)]
 pub struct Works {
     pub recipe: Option<RecipeId>,
+    /// The recipes a pattern works through, in their order; empty with fewer than two.
+    /// `recipe`, `work` and the amounts of the parts are those of the one at `turn`.
+    pub turns: Vec<Turn>,
+    pub turn: usize,
+    /// The machine can hold a pattern: its save says which recipes follow.
+    pub pattern: bool,
     pub deposit: Option<Deposit>,
     pub inputs: Vec<Part>,
     pub outputs: Vec<Part>,
@@ -573,10 +590,25 @@ impl Works {
         let Effects { speed, power, free_every, most_setting } = effects(content, id, m, grade, parts);
         self.free_every = free_every;
         self.runs = if free_every == 0 { 0 } else { self.runs.min(free_every - 1) };
-        let recipe = self.recipe.and_then(|r| content.recipe(r));
+        // A pattern draws what the machine draws, whichever recipe is on.
+        let recipe = self.recipe.filter(|_| self.turns.is_empty()).and_then(|r| content.recipe(r));
         self.gain = speed;
         self.watts = percent(recipe.and_then(|r| r.power_w).unwrap_or(m.power_w), power);
         self.set_speed(&m.speed_curve, self.speed.min(most_setting));
+    }
+    /// Moves on to the recipe at `turn`.
+    pub fn take_turn(&mut self, turn: usize) {
+        let Some(next) = self.turns.get(turn) else { return };
+        (self.turn, self.recipe, self.work) = (turn, Some(next.recipe), next.work);
+        self.inputs.iter_mut().zip(&next.takes).for_each(|(p, per)| p.per = *per);
+        self.outputs.iter_mut().zip(&next.makes).for_each(|(p, per)| p.per = *per);
+    }
+    /// The recipes chosen, the one being worked on first.
+    pub fn chosen(&self) -> Vec<RecipeId> {
+        if self.turns.is_empty() {
+            return self.recipe.into_iter().collect();
+        }
+        self.turns.iter().cycle().skip(self.turn).take(self.turns.len()).map(|t| t.recipe).collect()
     }
     /// `curve` is that of the machine. Work that is done stays done, but `repace` has to
     /// follow.
@@ -635,6 +667,9 @@ impl Works {
             }
             self.job = Job::Idle;
             floor.finished = self.recipe;
+            if !self.turns.is_empty() {
+                self.take_turn((self.turn + 1) % self.turns.len());
+            }
         }
         if self.job == Job::Idle && may_start && self.supplied() {
             // The run that a part gives for free needs its inputs there, but leaves them.

@@ -115,6 +115,9 @@ lamp_oil | ~Lamp Oil | boiling_vat 8 | 1 quicklime, 7 ~rock_oil | 5 ~lamp_oil, 2
 rock_wax | Rock Wax | boiling_vat 10 | 1 potash, 7 ~rock_oil | 5 rock_wax, 2 ~heavy_oil
 = ~heavy_oil | Heavy Oil
 heavy_oil_boil | Heavy Oil Boiling | boiling_vat 10 | 5 ~heavy_oil | 4 pitch
+tower_lamp_oil | Tower Run for Lamp Oil | fractionating_tower 20 | 1 potash, 14 ~rock_oil | 10 ~lamp_oil, 2 ~heavy_oil, 3 pitch
+tower_heavy_oil | Tower Run for Heavy Oil | fractionating_tower 20 | 1 potash, 14 ~rock_oil | 8 ~heavy_oil, 3 ~lamp_oil, 3 pitch
+tower_pitch | Tower Run for Pitch | fractionating_tower 20 | 1 potash, 14 ~rock_oil | 8 pitch, 3 ~lamp_oil, 2 ~heavy_oil
 tarred_rope | Tarred Rope | joiner_bench 8 | 4 rope, 1 pitch | 4 tarred_rope
 sealed_canvas | Waxed Canvas | joiner_bench 10 | 4 linen_cloth, 3 rock_wax | 4 sealed_canvas
 vitriol | ~Oil of Vitriol | still 8 | 4 brimstone, 4 ~water | 5 ~vitriol
@@ -199,6 +202,9 @@ clock_movement | Clock Movement | grand_workshop 40 | 3 gear_train, 1 escapement
 enamel | Fired Enamel | crucible 8 | 3 blue_glass, 1 silver_bar, 1 soot | 4 enamel
 clock_dial | Enamelled Dial | grand_workshop 24 | 3 enamel, 4 copper_foil, 1 gilt_brass, 2 glass_pane, 1 ~ink | 2 clock_dial
 mechanical_clock | Mechanical Clock | grand_workshop 60 | 1 clock_movement, 1 clock_dial, 1 clock_case, 1 strike_train | 1 mechanical_clock
+asm_clock_movement | Assembled Clock Movements | clockwork_assembler 240 | 12 gear_train, 4 escapement, 8 fusee_drive, 8 bronze_bearing | 4 clock_movement
+asm_strike_train | Assembled Striking Works | clockwork_assembler 216 | 4 gear_train, 4 count_wheel, 8 strike_hammer, 4 clock_weight | 4 strike_train
+asm_mechanical_clock | Assembled Mechanical Clocks | clockwork_assembler 360 | 4 clock_movement, 4 clock_dial, 4 clock_case, 4 strike_train | 4 mechanical_clock
 carillon | Carillon | grand_workshop 90 | 5 hung_bell, 2 steel_frame, 1 strike_train, 6 tarred_rope | 1 carillon
 blackfire_cake | Blackfire Cake | still 12 | 6 coke, 4 brimstone, 3 ~heavy_oil, 1 ~coal_tar | 4 blackfire_cake
 = clinker | Blackfire Clinker
