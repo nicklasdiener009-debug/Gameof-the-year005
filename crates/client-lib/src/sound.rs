@@ -2,9 +2,9 @@
 
 use crate::draw::{state, Drawing, SHAFT};
 use ff_api::{BuildKind, EntityId};
-use ff_client_core::c::{FfDoor, FfNote};
-use ff_client_core::{Client, Moving, NearMachine, Shape};
-use ff_content::ItemId;
+use ff_client_core::c::{FfBlow, FfDoor, FfNote};
+use ff_client_core::{Client, Moving, NearMachine, Shape, SwordDoing};
+use ff_content::{ItemId, StructureId};
 use ff_drawing::wrapped;
 use ff_protocol::{BodyNews, Doing};
 use ff_sound::{desk, Air, Band, Book, Ear, Head, Machine, Mood, Place, Post, Room, Speaker, State, Volumes, Walker};
@@ -47,6 +47,8 @@ pub struct Hears {
     pub volumes: Volumes,
     /// Volume of the music, 0 to 1.
     pub music: f32,
+    /// The main menu is shown: it has a piece of its own.
+    pub menu: bool,
 }
 
 /// What stands there, as the ear was told.
@@ -93,6 +95,8 @@ pub struct Listening {
     /// Until when the music is asked for the cue of a finished stage.
     cue_until: f64,
     ended: bool,
+    /// Who holds a sword, and whether they strike.
+    armed: BTreeMap<u32, bool>,
     events: Vec<&'static str>,
 }
 
@@ -118,6 +122,7 @@ impl Listening {
             working: BTreeMap::new(),
             cue_until: 0.0,
             ended: false,
+            armed: BTreeMap::new(),
             events: vec![],
         };
         Ok((new, speaker))
@@ -159,19 +164,44 @@ impl Listening {
                 41 => "Event.HorseUp",
                 42 => "Event.RouteSet",
                 43 => "Event.RouteGone",
+                20 => "Event.SignedUp",
+                21 => "Event.SignUpClosed",
+                22 => "Event.NoRaid",
+                23 => "Event.RaidStarted",
+                24 => "Event.RaidEnded",
+                25 => "Event.WallAttacked",
+                26 => "Event.WallBroken",
+                27 => "Event.PartStolen",
+                28 => "Event.PartDropped",
+                29 => "Event.PartBack",
+                30 => "Event.PartLost",
+                31 => "Event.AlarmRang",
+                44 => "Event.WallStands",
+                45 => "Event.InSack",
+                59 => "Event.ToolBeaten",
                 _ => continue,
             };
             if matches!(n.what, 10 | 11) {
                 self.cue_until = self.now + CUE;
             }
-            let at = matches!(n.what, 40 | 41)
-                .then(|| client.vehicles().iter().find(|v| v.entity.0 == n.entity))
-                .flatten()
-                .map(|v| v.feet.map(|mm| (mm / 1000.0) as f32));
+            let at = match n.what {
+                40 | 41 => client
+                    .vehicles()
+                    .iter()
+                    .find(|v| v.entity.0 == n.entity)
+                    .map(|v| v.feet.map(|mm| (mm / 1000.0) as f32)),
+                25..=31 | 44 | 59 => place(client, EntityId(n.entity)),
+                _ => None,
+            };
+            let which = match n.what {
+                25 => usize::from(!is_of_wood(client, EntityId(n.entity))),
+                31 => alarm(client, EntityId(n.entity)),
+                _ => 0,
+            };
             // Many at once are one.
             if !said.contains(&name) {
                 said.push(name);
-                self.event(name, 0, at);
+                self.event(name, which, at);
             }
         }
         for d in doors {
@@ -187,6 +217,64 @@ impl Listening {
             self.ended = true;
             self.event("ServerMessage.Bye", 0, None);
         }
+    }
+
+    /// What the blows of this update did, once, after [`Listening::hear`].
+    pub fn fought(&mut self, client: &Client, blows: &[FfBlow]) {
+        let me = client.player().map(|p| p.0);
+        for b in blows {
+            // The numbers are those of `FfBlow.what` in `ff_client.h`.
+            let name = match b.what {
+                1 => "Event.Struck",
+                2 | 3 => "Event.Blocked",
+                4 => "Event.Clashed",
+                5 => "Event.Fell",
+                6 => "Event.GotUp",
+                // Only the own breath is near enough to be heard.
+                7 if Some(b.who) == me => "Event.NewBreath",
+                _ => continue,
+            };
+            // Falling and getting up come without a place: it is where the body is.
+            let at = if b.what <= 4 {
+                Some([b.at.x, b.at.y, b.at.z].map(|v| v as f32))
+            } else if Some(b.who) == me {
+                None
+            } else {
+                let body = client.others().iter().find(|o| o.player.0 == b.who);
+                let Some(body) = body else { continue };
+                Some(body.feet.map(|mm| (mm / 1000.0) as f32))
+            };
+            self.event(name, 0, at);
+        }
+    }
+
+    /// Swords that are drawn, put away and swung. What a blow does is told by [`Listening::fought`].
+    fn swords(&mut self, client: &Client) {
+        let me = client.player();
+        let mut armed = BTreeMap::new();
+        for s in client.swords() {
+            let at = (Some(s.player) != me).then(|| s.feet.map(|mm| (mm / 1000.0) as f32));
+            let strikes = matches!(s.doing, SwordDoing::Strikes { .. });
+            match self.armed.get(&s.player.0).copied() {
+                None if self.now > 1.0 => self.event("PlayerCommand.Draw", 0, at),
+                Some(false) if strikes && self.play("swing_sword", at, 1.0) => self.events.push("swing_sword"),
+                _ => {}
+            }
+            armed.insert(s.player.0, strikes);
+        }
+        for &player in self.armed.keys().filter(|p| !armed.contains_key(p)).copied().collect::<Vec<_>>().iter() {
+            // Whoever went out of sight with the sword in the hand is not heard to put it away.
+            let at = if me.is_some_and(|m| m.0 == player) {
+                Some(None)
+            } else {
+                let body = client.others().iter().find(|o| o.player.0 == player);
+                body.map(|o| Some(o.feet.map(|mm| (mm / 1000.0) as f32)))
+            };
+            if let Some(at) = at {
+                self.event("PlayerCommand.Sheathe", 0, at);
+            }
+        }
+        self.armed = armed;
     }
 
     /// Picks and hammers of those who gather or craft.
@@ -267,6 +355,7 @@ impl Listening {
         }
 
         self.workers(client);
+        self.swords(client);
         // The same for every player, from the tick alone.
         let sky = ff_weather::at(0, tick);
         let share = |n: i32| n as f32 / ff_weather::ALL as f32;
@@ -284,11 +373,18 @@ impl Listening {
         self.ear.walkers(&walkers(client), now.seconds);
         self.ear.look(clock, self.post.played());
         self.post.hand_over(&mut self.ear, now.head, Room::Open, now.volumes);
-        // The client isn't told of raids yet, so there is no tension. Blows silence the music by themselves.
+        let raid = &client.progress().raid;
+        let tension = match () {
+            () if raid.raiding || raid.raided => 1.0,
+            () if raid.bound => 0.5,
+            () => 0.0,
+        };
+        let scene = u8::from(now.menu);
+        // Blows silence the music by themselves.
         // Cue 1: a stage is finished.
         let cue = u8::from(self.now < self.cue_until);
         let stage = client.content().stage(client.progress().stage).map_or(1, |s| s.order.clamp(1, 5) as u8);
-        self.post.music(Mood { night, stage, region, cue, ..Mood::default() }, now.music);
+        self.post.music(Mood { tension, night, stage, region, cue, scene, ..Mood::default() }, now.music);
     }
 
     fn machine(&mut self, client: &Client, drawing: Option<&Drawing>, m: &NearMachine) {
@@ -391,6 +487,24 @@ fn place(client: &Client, entity: EntityId) -> Option<Place> {
         Shape::Block { pos, .. } => Some(metres(pos)),
         Shape::Line { points, .. } => points.get(points.len() / 2).map(metres),
     }
+}
+
+fn structure(client: &Client, entity: EntityId) -> Option<&str> {
+    let Shape::Block { kind: BuildKind::Structure { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let id: StructureId = id;
+    client.content().structure(id).map(|s| s.id.as_str())
+}
+
+fn is_of_wood(client: &Client, entity: EntityId) -> bool {
+    structure(client, entity).is_some_and(|id| id.starts_with("timber") || id == "palisade")
+}
+
+/// Its place in the list of `Event.AlarmRang` in `events.json`: wire, geese, bell, mirror, dog.
+fn alarm(client: &Client, entity: EntityId) -> usize {
+    let id = structure(client, entity).unwrap_or_default();
+    ["wire", "geese", "bell", "mirror", "dog"].iter().position(|w| id.contains(w)).unwrap_or(0)
 }
 
 /// Whose land the player stands on: 0 the wild, then the regions in their order.

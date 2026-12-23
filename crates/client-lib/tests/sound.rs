@@ -2,7 +2,7 @@
 
 use ff_api::{BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
 use ff_base::Pos;
-use ff_client_core::c::{FfDoor, FfNote};
+use ff_client_core::c::{FfBlow, FfDoor, FfNote};
 use ff_client_core::{content, Client, Note};
 use ff_game::{Hears, Listening};
 use std::sync::Arc;
@@ -56,4 +56,20 @@ fn a_changed_machine_is_heard() {
     client.send(PlayerCommand::SetSwitch { entity, on: false });
     let heard: Vec<_> = (0..20).flat_map(|_| frame(&mut client, &mut sound).1).collect();
     assert_eq!(heard.iter().filter(|e| **e == "SiteChange.SetSwitch").count(), 1, "{heard:?}");
+}
+
+#[test]
+fn raid_news_and_blows_are_heard() {
+    let (mut client, (mut sound, _speaker)) = (client(), Listening::new().unwrap());
+    frame(&mut client, &mut sound);
+    let notes: Vec<_> = [20, 22, 23, 26, 28, 31].into_iter().map(note).collect();
+    sound.told(&client, &notes, &[], &[]);
+    let raid = ["SignedUp", "NoRaid", "RaidStarted", "WallBroken", "PartDropped", "AlarmRang"];
+    assert_eq!(sound.events(), raid.map(|e| format!("Event.{e}")));
+
+    frame(&mut client, &mut sound);
+    let at = ff_client_core::c::FfPoint { x: 1.0, y: 0.0, z: 1.0 };
+    let blow = |what| FfBlow { what, by: 1, who: 2, part: -1, damage: 0.0, reserved: 0, at };
+    sound.fought(&client, &[blow(1), blow(3), blow(4)]);
+    assert_eq!(sound.events(), ["Event.Struck", "Event.Blocked", "Event.Clashed"]);
 }
