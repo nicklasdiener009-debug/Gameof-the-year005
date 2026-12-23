@@ -388,7 +388,7 @@ impl Drawing {
             let kind = self.machine(m.entity).and_then(|id| content.machine(id)).map(|m| m.kind);
             // A store stands still, and a splitter runs with its belts.
             if kind.is_some_and(|k| k != MachineKind::Storage) {
-                self.scene.machine_speed(m.entity, SHAFT * speed as f32 / 100.0);
+                self.scene.machine_speed(m.entity, SHAFT * pace(speed, m) / 100.0);
             }
             self.scene.machine_state(m.entity, state(kind, m));
             if kind == Some(MachineKind::Storage) {
@@ -429,7 +429,7 @@ impl Drawing {
             let Some(&drive) = drives.of.get(&EntityId(m.entity)) else { continue };
             let kind = self.machine(m.entity).and_then(|id| content.machine(id));
             if kind.is_some_and(|k| k.power_w > 0 || k.kind == MachineKind::Generator) {
-                *turns.entry(drive).or_default() |= m.state == MachineState::Runs as u32;
+                *turns.entry(drive).or_default() |= works(m);
             }
         }
         for (drive, turns) in turns {
@@ -507,7 +507,7 @@ impl Drawing {
             openings.map(|(port, _)| store(port)).collect()
         };
         Some(Work {
-            busy: m.state == MachineState::Runs as u32 && m.progress >= 0,
+            busy: works(m) && m.progress >= 0,
             progress: m.progress.max(0) as f32 / 1000.0,
             takes: side(Flow::In),
             gives: side(Flow::Out),
@@ -515,9 +515,20 @@ impl Drawing {
     }
 }
 
+/// At work, at full speed or slowed by too little power.
+fn works(m: &NearMachine) -> bool {
+    m.state == MachineState::Runs as u32 || m.state == MachineState::Slowed as u32
+}
+
+/// The speed in percent that is seen: what the machine is set to, less when power is short.
+fn pace(set: u32, m: &NearMachine) -> f32 {
+    let power = if m.state == MachineState::Slowed as u32 { m.power } else { 100 };
+    set as f32 * power as f32 / 100.0
+}
+
 pub fn state(kind: Option<MachineKind>, m: &NearMachine) -> State {
     let is = |state: MachineState| m.state == state as u32;
-    if is(MachineState::Runs) {
+    if works(m) {
         State::Running
     } else if is(MachineState::OutputFull) {
         State::Blocked
@@ -592,7 +603,28 @@ fn belt_speed(content: &Content, kind: TransportId) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::rests_on;
+    use super::{pace, rests_on, state, works};
+    use ff_client_core::NearMachine;
+    use ff_drawing::State;
+
+    #[test]
+    fn a_machine_short_of_power_is_seen_working_slowly() {
+        let of = |is: super::MachineState, power| {
+            let m = NearMachine {
+                entity: 1,
+                state: is as u32,
+                progress: 0,
+                power,
+                recipe: 0,
+                first_store: 0,
+                store_count: 0,
+            };
+            (works(&m), matches!(state(None, &m), State::Running), pace(150, &m))
+        };
+        assert_eq!(of(super::MachineState::Runs, 100), (true, true, 150.0));
+        assert_eq!(of(super::MachineState::Slowed, 40), (true, true, 60.0));
+        assert_eq!(of(super::MachineState::PinBroken, 0), (false, false, 150.0));
+    }
 
     #[test]
     fn legs_stand_on_the_highest_floor_and_not_on_machines() {
