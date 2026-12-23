@@ -1044,7 +1044,9 @@ impl Content {
                 },
             };
             let more = [part.buffer_pct, part.pull_pct, part.output_pct, part.fuel_time_pct];
-            if more.iter().any(|p| !(10..=1000).contains(p)) || part.by_product_pct > 200 || part.buffer_pct % 100 != 0
+            if more.iter().any(|p| !(10..=1000).contains(p))
+                || part.by_product_pct > 200
+                || !part.buffer_pct.is_multiple_of(100)
             {
                 return e.wrong("by_product_pct up to 200, buffer_pct whole hundreds, the others from 10 to 1000");
             }
