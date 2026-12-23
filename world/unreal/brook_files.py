@@ -25,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 SCANS = HERE / "scans"
 OUT = HERE.parents[1] / "unreal/Data/Made/brook"
 sys.path.insert(0, str(HERE.parents[1] / "unreal/Make"))
+import calm  # noqa: E402
 import land_numbers as numbers  # noqa: E402
 import stage  # noqa: E402  the reader of glTF tables, of the shared Unreal project
 from preview_views import VIEWS  # noqa: E402
@@ -64,8 +65,9 @@ def soil_pictures(name, to):
     """Two pictures instead of four, or the ground reads two dozen at every point: the colour with
     its hollows darkened, and the relief's two directions with the height."""
     folder = SCANS / name
-    open_ = lambda file: np.asarray(Image.open(folder / file)).astype("f4")
-    colour, normal, arm, high = open_("colour.jpg"), open_("normal.jpg"), open_("arm.jpg"), open_("height.png")
+    open_ = lambda file: np.asarray(Image.open(folder / file))
+    colour, normal, arm = calm.calm(name, *(open_(f"{kind}.jpg") for kind in ("colour", "normal", "arm")))
+    colour, normal, arm, high = (a.astype("f4") for a in (colour, normal, arm, open_("height.png")))
     high = high if high.ndim == 2 else high[..., 0]
     low, top = np.percentile(high, (.5, 99.5))
     high = np.clip((high - low) / (top - low), 0, 1) * 255
@@ -79,10 +81,11 @@ def pictures(name, to):
     """colour, normal, orm of a scan; where leaves are cut out, the cut goes in the colour's alpha."""
     folder = SCANS / name
     if (folder / "colour.jpg").exists():
-        for kind in ("colour", "arm"):
-            shutil.copyfile(folder / f"{kind}.jpg", to / f"{name}_{kind}.jpg")
+        colour, normal, arm = calm.calm(name, *(np.asarray(Image.open(folder / f"{kind}.jpg").convert("RGB")) for kind in ("colour", "normal", "arm")))
+        for kind, a in (("colour", colour), ("arm", arm)):
+            Image.fromarray(a).save(to / f"{name}_{kind}.jpg", quality=93, subsampling=0)
         # These come with green down, those of the models with green up; Unreal is told that all are green up.
-        red, green, blue = Image.open(folder / "normal.jpg").convert("RGB").split()
+        red, green, blue = Image.fromarray(normal).split()
         Image.merge("RGB", (red, green.point(lambda v: 255 - v), blue)).save(to / f"{name}_normal.jpg", quality=93, subsampling=0)
         # 16 bits are more than the blend of two layers needs.
         high = np.asarray(Image.open(folder / "height.png")).astype("f4")

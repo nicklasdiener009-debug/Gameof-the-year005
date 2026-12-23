@@ -104,6 +104,18 @@ class NightTest(unittest.TestCase):
         self.assertEqual(allowed["external_directory"], "deny")
         self.assertEqual(set(allowed) - {"*", "external_directory"}, {"read", "glob", "grep", "list", "edit", "write"})
 
+    def test_a_16_gb_card_is_filled_and_a_small_one_keeps_the_experts_in_memory(self):
+        context, settings = night.plan(16380)
+        self.assertEqual(context, 131072)
+        for word in ("-ngl", "-cmoe", "-ot"):  # any of these stops llama.cpp from fitting by itself
+            self.assertNotIn(word, settings[0])
+        for memory in (0, 8188):
+            context, settings = night.plan(memory)
+            self.assertEqual(context, 65536)
+            self.assertIn("-cmoe", settings[0])
+        self.assertEqual(night.config(JOB["file"], context=131072)["provider"]["local"]["models"]["qwen"]["limit"]
+                         ["context"], 131072)
+
     def test_jobs_are_new_files_in_crates_that_exist(self):
         root = Path(__file__).resolve().parents[2]
         jobs = night.watch.get(root / "tools/local-ai/jobs.json", {})["jobs"]
