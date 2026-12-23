@@ -168,7 +168,7 @@ impl World {
         }
         for a in group {
             if let Some(carried) = self.carried.remove(&a.trip) {
-                self.unpack_pieces(a.player, &carried.pieces, true);
+                self.unpack_pieces(a.player, &carried.pieces, &carried.pieces);
             }
         }
         Ok(())

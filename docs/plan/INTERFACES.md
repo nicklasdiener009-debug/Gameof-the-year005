@@ -39,7 +39,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|
 | Session | Started {epoch}, Join {name, team}, Leave {player} |
 | Clock | HourAhead {hour, in ticks}, RaidOpens {raid, hour, team, side, raiders}, NoRaid {team, hour}, RaidCloses {raid, called off}, MatchHere {hour}, RoundEnds |
-| Trips | Depart {player, home, host}, TripOpened {trip}, TripEnded {trip, goods}, OpenRound {size}, Admit {group}, TurnAway {trip}, Settled {trip}, CarryPieces {trip, took, pieces} |
+| Trips | Depart {player, home, host}, TripOpened {trip}, TripEnded {trip, goods}, OpenRound {size}, Admit {group}, TurnAway {trip}, Settled {trip}, CarryPieces {trip, pieces} |
 
 `Started` carries only the epoch: build and content hash stand in the heads of save and log. A name has 1 to 24 characters. Player number 0 is never given out: in the log it stands for the server.
 
@@ -248,7 +248,7 @@ A line leaves `open` once and never changes again. A known id with other content
 7. **Come home.** The home world adds the list once and marks the trip settled in the same step. If the bags are full, the rest waits in a parcel. The next trip can start right after.
 8. **The host is gone.** Only an operator, after making sure that the machine is stopped and its disk unreadable, declares a host lost. All its open trips become void in one write. If it does return, it hears that its trips ended in another way, drops everything that visitors brought and keeps its own. A round of an extraction map is simply over then.
 
-**Pieces of gear.** The pieces a player has on go with them, and stand in the same list as the goods, each as `item@maker.left`: the maker is 65535 when it is the carrier's own team, for team numbers differ from world to world. Home keeps its pieces until the trip ends and then takes away those that the line says it brought, and adds those that the line says come home, in one step with the goods. On the way they are the host's: they wear, they can be taken from whoever is struck down, and whoever doesn't get out loses them. `CarryPieces` brings them to a world just before the command that moves the player.
+**Pieces of gear.** The pieces a player has on go with them, and stand in the same list as the goods, each as `item@maker.left`: the maker is 65535 when it is the carrier's own team, for team numbers differ from world to world. Home takes them off their owner in the step the trip starts, and when it ends gives back those that the line says come home, in one step with the goods. Of one kind a player keeps the best three; a fourth that comes home is gone. On the way they are the host's: they wear, they can be taken from whoever is struck down, and whoever doesn't get out loses them. `CarryPieces` brings them to a world just before the command that moves the player.
 
 **Stacks.** Brought and own goods are not mixed in one stack until the hand-over is done, so a returning host knows which are which. Things used up during a trip, such as bandages, come back if the host is lost. That is accepted.
 

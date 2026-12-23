@@ -818,21 +818,32 @@ fn gear_is_mended_and_travels() {
     assert_eq!(d.w.pieces(d.a)[0].left, 60);
     assert!(d.w.imbalance().is_empty());
 
-    // away with it: what comes back replaces what was taken, also when the answer is heard twice
+    // away with it: the pieces leave with the trip, and what comes back is added once, also when heard twice
     let own = d.w.pieces(d.a).to_vec();
     let server = |d: &mut Duel, command| act(&mut d.w, &Command::Server { command }).map(drop);
     let player = d.a;
     server(&mut d, ServerCommand::Depart { player, home: 1, host: 2 }).unwrap();
-    let took = d.w.worn_pieces(d.a);
-    assert_eq!(took.iter().map(|p| (p.maker, p.left)).collect::<Vec<_>>(), [(ff_api::OWN_MAKER, 60)]);
+    assert!(d.w.pieces(d.a).is_empty());
     let trip = d.w.trips().unwrap().away(d.a).unwrap().trip;
+    let took = d.w.taken_pieces(trip).to_vec();
+    assert_eq!(took.iter().map(|p| (p.maker, p.left)).collect::<Vec<_>>(), [(ff_api::OWN_MAKER, 60)]);
     let goods = d.w.trips().unwrap().away(d.a).unwrap().goods.clone();
     let back = vec![ff_api::Piece { left: 41, ..took[0] }];
     for _ in 0..2 {
-        server(&mut d, ServerCommand::CarryPieces { trip, took: took.clone(), pieces: back.clone() }).unwrap();
+        server(&mut d, ServerCommand::CarryPieces { trip, pieces: back.clone() }).unwrap();
         let again = loaded(&d.w, &d.w.sections()).unwrap();
         assert_eq!(again.sections(), d.w.sections());
         server(&mut d, ServerCommand::TripEnded { trip, goods: goods.clone() }).unwrap();
         assert_eq!(d.w.pieces(d.a), [ff_world::Piece { left: 41, ..own[0] }]);
+        // back in the hand
+        assert!(d.w.fights().gear(d.a).fine);
     }
+
+    // a trip that was never opened gives back what it took
+    server(&mut d, ServerCommand::Join { name: "Ada".into(), team: TeamId(0) }).unwrap();
+    server(&mut d, ServerCommand::Depart { player, home: 1, host: 2 }).unwrap();
+    let trip = d.w.trips().unwrap().away(d.a).unwrap().trip;
+    let goods = d.w.trips().unwrap().away(d.a).unwrap().goods.clone();
+    server(&mut d, ServerCommand::TripEnded { trip, goods }).unwrap();
+    assert_eq!(d.w.pieces(d.a), [ff_world::Piece { left: 41, ..own[0] }]);
 }

@@ -282,10 +282,10 @@ impl Server {
             .into_iter()
             .flat_map(|t| t.travellers())
             .filter(|(_, away)| !self.rounds.is_round(away.host))
-            .filter_map(|(p, away)| Some((p, world.players().get(p)?.name.clone(), away)))
-            .map(|(p, name, away)| {
+            .filter_map(|(p, away)| Some((world.players().get(p)?.name.clone(), away)))
+            .map(|(name, away)| {
                 let mut goods = named(content, away.goods.iter().map(|(i, n)| (*i, *n)));
-                add_pieces(&mut goods, content, &world.worn_pieces(p));
+                add_pieces(&mut goods, content, world.taken_pieces(away.trip));
                 (name, away.trip, away.host, away.stage == (ff_trips::Stage::Departing {}), goods)
             })
             .collect();
@@ -507,7 +507,7 @@ impl Server {
             let (raid, name, trip, run) = (v.raid, v.name.clone(), v.trip, who.run);
             let visit = Entry::Visit { raid, name, trip, goods, token: hash, run };
             if !pieces.is_empty() {
-                let command = ServerCommand::CarryPieces { trip, took: vec![], pieces };
+                let command = ServerCommand::CarryPieces { trip, pieces };
                 self.home.carry_out(&Entry::Server { command })?.map_err(|why| format!("pieces: {why:?}"))?;
             }
             match self.home.carry_out(&visit)? {
@@ -524,6 +524,9 @@ impl Server {
                 }
                 Err(why) => {
                     say(&format!("{} can't come in: {why:?}", who.name));
+                    // their pieces go home with the ledger, so none are kept here
+                    let command = ServerCommand::CarryPieces { trip, pieces: vec![] };
+                    self.home.carry_out(&Entry::Server { command })?.map_err(|why| format!("pieces: {why:?}"))?;
                     if before.is_none() {
                         self.cancel(a, trip)?;
                     }

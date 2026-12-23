@@ -120,6 +120,7 @@
     "TripOpened": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "TurnAway": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "VisitRaid": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "CarryPieces": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "VisitSettled": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Join": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Leave": {"silent": "never reaches a player as it is; what they hear of it is an Event"},

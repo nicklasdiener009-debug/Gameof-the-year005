@@ -116,7 +116,7 @@ impl World {
         }
         self.guests.here.insert(player, Guest { trip, raid });
         if let Some(carried) = self.carried.remove(&trip) {
-            self.unpack_pieces(player, &carried.pieces, true);
+            self.unpack_pieces(player, &carried.pieces, &carried.pieces);
         }
         for (&item, &n) in goods {
             add(&mut self.guests.brought, item, n);
@@ -175,7 +175,7 @@ impl World {
         if alive && !pieces.is_empty() {
             self.carried.insert(guest.trip, crate::Carried { took: vec![], pieces });
         }
-        self.take_off_missing(player);
+        self.fights.erase(player);
         if here {
             let _ = self.leave(player);
         }

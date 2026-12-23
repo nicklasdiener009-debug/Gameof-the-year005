@@ -212,9 +212,9 @@ wire_enum! {
         /// The ledger has closed that trip with what the world said goes home.
         31 VisitSettled { trip: TripId },
         /// The pieces of gear that cross with a trip. It comes just before the command that moves the player: at home
-        /// before `TripEnded`, with the pieces the trip `took` along and those that come back; on the host before
-        /// `Admit` or `VisitRaid`, with those that arrive.
-        32 CarryPieces { trip: TripId, took: Vec<Piece>, pieces: Vec<Piece> },
+        /// before `TripEnded`, with those that come back; on the host before `Admit` or `VisitRaid`, with those that
+        /// arrive.
+        32 CarryPieces { trip: TripId, pieces: Vec<Piece> },
     }
 }
 

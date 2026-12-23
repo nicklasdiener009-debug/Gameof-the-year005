@@ -84,8 +84,9 @@ pub(crate) fn coming_home(content: &Content, line: &Line, list: &NamedGoods) -> 
     let (_, took) = numbered(content, &line.brought)?;
     let trip = line.trip;
     let mut commands = vec![];
+    // also when none come back: then those it took are gone
     if !(took.is_empty() && pieces.is_empty()) {
-        commands.push(ServerCommand::CarryPieces { trip, took, pieces });
+        commands.push(ServerCommand::CarryPieces { trip, pieces });
     }
     commands.push(ServerCommand::TripEnded { trip, goods });
     Some(commands)
@@ -389,7 +390,7 @@ impl Server {
             .flat_map(|t| t.to_open())
             .filter(|(_, a)| !abroad(a.host))
             .filter_map(|(player, a)| {
-                Some((world.players().get(player)?.name.clone(), a.clone(), world.worn_pieces(player)))
+                Some((world.players().get(player)?.name.clone(), a.clone(), world.taken_pieces(a.trip).to_vec()))
             })
             .collect();
         let home = self.home.world;
@@ -541,7 +542,7 @@ impl Server {
             let group = arrivals.iter().map(|a| a.3.clone()).collect();
             let Some(place) = self.rounds.places.get_mut(&id) else { continue };
             for (_, _, trip, _, pieces) in ready.iter().filter(|r| !r.4.is_empty()) {
-                let command = ServerCommand::CarryPieces { trip: *trip, took: vec![], pieces: pieces.clone() };
+                let command = ServerCommand::CarryPieces { trip: *trip, pieces: pieces.clone() };
                 place.carry_out(&Entry::Server { command })?.map_err(|why| format!("pieces: {why:?}"))?;
             }
             let admitted =

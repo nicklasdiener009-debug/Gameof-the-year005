@@ -170,6 +170,8 @@ fn a_raider_crosses_to_another_server_and_comes_home() {
     // The axe is back, once, and nothing of it stayed over there.
     w.until("the axe at home", |w| pieces(&w.at[0]) == own);
     assert_eq!(pieces(&w.at[1]), []);
+    // the host can still be saved and loaded: nothing of the guest is left in its fights
+    w.kill(1);
     let lines: Vec<_> = w.lobby.1.book().lines().collect();
     assert_eq!(lines.len(), 1);
     assert!(matches!(lines[0].state, LineState::Closed { .. }), "{lines:?}");

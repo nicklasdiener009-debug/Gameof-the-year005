@@ -113,7 +113,10 @@ impl World {
             ServerCommand::NoRaid { team, hour } => self.no_raid(*team, *hour).map(|()| None),
             ServerCommand::RaidCloses { raid, called_off } => self.raid_closes(*raid, *called_off).map(|()| None),
             ServerCommand::VisitRaid { raid, name, trip, goods } => self.visit(*raid, name, *trip, goods).map(Some),
-            ServerCommand::CarryPieces { trip, took, pieces } => self.carry_pieces(*trip, took, pieces).map(|()| None),
+            ServerCommand::CarryPieces { trip, pieces } => {
+                self.carry_pieces(*trip, pieces);
+                Ok(None)
+            }
             ServerCommand::VisitSettled { trip } => self.visit_settled(*trip).map(|()| None),
             ServerCommand::MatchHere { hour } => self.match_here(*hour).map(|()| None),
         }

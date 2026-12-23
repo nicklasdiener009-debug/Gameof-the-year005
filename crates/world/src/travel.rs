@@ -89,17 +89,19 @@ impl World {
             *goods.entry(s.item).or_default() += u64::from(s.amount);
         }
         let empty = Bag::with_slots(vec![None; p.bag.slots().len()]);
-        if let Some(t) = &mut self.travel {
+        let trip = if let Some(t) = &mut self.travel {
             if t.trips.identity().0 != home {
                 return Err(Refusal::Invalid {});
             }
-            t.trips.depart(player, host, goods)?;
+            t.trips.depart(player, host, goods)?
         } else {
             let mut trips = Trips::new(home);
             trips.start(self.epoch);
-            trips.depart(player, host, goods)?;
+            let trip = trips.depart(player, host, goods)?;
             self.travel = Some(Travel { trips, brought: Goods::new(), left: Goods::new() });
-        }
+            trip
+        };
+        self.pack_for(trip, player);
         self.leave(player).expect("present player");
         self.fights.send_off(player);
         self.left.remove(&player);
@@ -130,8 +132,7 @@ impl World {
             }
         }
         if let Some(carried) = self.carried.remove(&trip) {
-            self.drop_pieces(id, &carried.took);
-            self.unpack_pieces(id, &carried.pieces, false);
+            self.unpack_pieces(id, &carried.pieces, &carried.took);
         }
         self.collect_returns();
         Ok(())

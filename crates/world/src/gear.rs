@@ -132,9 +132,9 @@ impl World {
         }
     }
 
-    /// Gives a player pieces that have crossed from another world. Of one kind the best three stay. With `put_on` the
-    /// player has them on at once.
-    pub(crate) fn unpack_pieces(&mut self, player: PlayerId, new: &[Piece], put_on: bool) {
+    /// Gives a player pieces that have crossed from another world. Of one kind the best three stay. The kinds in `on`
+    /// they have on at once, as far as they are there.
+    pub(crate) fn unpack_pieces(&mut self, player: PlayerId, new: &[Piece], on: &[Piece]) {
         let Some(team) = self.players.get(player).map(|p| p.team) else { return };
         let kinds: Vec<ItemId> = kinds(&self.content).collect();
         for &p in new.iter().filter(|p| kinds.contains(&p.item) && p.left > 0) {
@@ -148,11 +148,11 @@ impl World {
                 pieces.remove(worst);
             }
         }
-        if put_on {
+        if !on.is_empty() {
             let mut gear = self.fights.gear(player);
             let has = |name: Option<&str>| {
                 let item = name.and_then(|n| self.content.find_item(n));
-                new.iter().any(|p| Some(p.item) == item)
+                on.iter().any(|p| Some(p.item) == item)
             };
             for part in 0..3 {
                 if let Some(make) = (1..MAKES.len() as u8).find(|&m| has(armour_item(part, m))) {
