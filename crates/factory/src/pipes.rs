@@ -181,7 +181,13 @@ impl Site {
         }
     }
 
-    fn members(&self, content: &Content, zone: usize, main: &Main, high: &BTreeMap<PortRef, i64>) -> Vec<(PortRef, Member)> {
+    fn members(
+        &self,
+        content: &Content,
+        zone: usize,
+        main: &Main,
+        high: &BTreeMap<PortRef, i64>,
+    ) -> Vec<(PortRef, Member)> {
         let mut spots = main.spots.clone();
         spots.sort_unstable();
         let mut all: Vec<(PortRef, Member)> = Vec::with_capacity(spots.len());
@@ -205,7 +211,8 @@ impl Site {
             };
             let high = high.get(&spot).copied().unwrap_or(0);
             // Two entrances of one machine on the same main bring no more than one.
-            let twin = all.iter_mut().rev().map(|m| &mut m.1).take_while(|m| m.node == node).find(|m| m.role == Role::In);
+            let twin =
+                all.iter_mut().rev().map(|m| &mut m.1).take_while(|m| m.node == node).find(|m| m.role == Role::In);
             match twin.filter(|_| role == Role::In) {
                 Some(twin) => twin.high = twin.high.min(high),
                 None => all.push((spot, Member { node, role, zone, high, deep: deep.map(|f| f.deep_mm.into()) })),

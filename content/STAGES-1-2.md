@@ -509,7 +509,7 @@ Leather makes foul water. Settle it with lime, and most of it can go back into t
 - **Costs:** 200 Steel Rod Shaft, 200 Steel Plate, 600 Dressed Stone
 - **To pay in 20 minutes:** 2 Crucible Furnace, 2 Shaping Bench, 1 Draught Kiln, 1 Trip Mill (66 kW)
 - **Machine, Pasture Yard:** built from 20 Pegged Frame, 20 Iron Fitting, 20 Fodder Bale; uses 4 kW; 60 a minute on a normal vein
-- **Transport, Bellows Pump:** 2 Forge Bellows, 4 Copper Foil; 3,000 litres a minute
+- **Transport, Bellows Pump:** 2 Forge Bellows, 4 Copper Foil; 3,000 litres a minute; lifts 15 m, uses 4 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

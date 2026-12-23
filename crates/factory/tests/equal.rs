@@ -413,7 +413,10 @@ fn pumps_equal_the_slow_reference() {
             let (change, ports) = match rng.below(16) {
                 0..2 => dig("water_intake", "water"),
                 2..4 => dig("deep_shaft", "iron_ore"),
-                4 => dig(if seed % 3 == 0 { "oil_well" } else { "water_intake" }, if seed % 3 == 0 { "rock_oil" } else { "water" }),
+                4 => dig(
+                    if seed % 3 == 0 { "oil_well" } else { "water_intake" },
+                    if seed % 3 == 0 { "rock_oil" } else { "water" },
+                ),
                 5..7 => plain("cistern"),
                 7..9 => plain("boiling_vat"),
                 9 => plain("coal_engine"),
@@ -429,11 +432,21 @@ fn pumps_equal_the_slow_reference() {
                     nodes.push((entity, floor, c.transport(kind).unwrap().ports.clone()));
                     // Mostly a mill of its own, and some that several share.
                     next += 1;
-                    let wheel = SiteChange::AddMachine { entity: EntityId(next), kind: machine("water_wheel"), deposit: None, team };
+                    let wheel = SiteChange::AddMachine {
+                        entity: EntityId(next),
+                        kind: machine("water_wheel"),
+                        deposit: None,
+                        team,
+                    };
                     change_both(&mut f, &mut s, &c, &wheel, "start").unwrap();
                     let a = PortRef { entity: EntityId(next), port: 0 };
                     next += 1;
-                    let shaft = SiteChange::AddShaft { entity: EntityId(next), kind: line("shaft_1"), a, b: PortRef { entity, port: 2 } };
+                    let shaft = SiteChange::AddShaft {
+                        entity: EntityId(next),
+                        kind: line("shaft_1"),
+                        a,
+                        b: PortRef { entity, port: 2 },
+                    };
                     change_both(&mut f, &mut s, &c, &shaft, "start").unwrap();
                     lines.push(EntityId(next));
                     continue;
@@ -449,14 +462,16 @@ fn pumps_equal_the_slow_reference() {
                 }
             }
             if ports == machine("coal_engine") {
-                change_both(&mut f, &mut s, &c, &SiteChange::Put { entity, item: item("coal"), amount: 50 }, "start").unwrap();
+                change_both(&mut f, &mut s, &c, &SiteChange::Put { entity, item: item("coal"), amount: 50 }, "start")
+                    .unwrap();
             }
         }
         let pipe = |rng: &mut Rng, next: &mut u32| {
             let mut end = |flow: Flow| {
                 let (entity, floor, ports) = &nodes[rng.below(nodes.len() as u64) as usize];
-                let fits: Vec<usize> =
-                    (0..ports.len()).filter(|i| ports[*i].kind == PortKind::Pipe && ports[*i].flow.fits(flow)).collect();
+                let fits: Vec<usize> = (0..ports.len())
+                    .filter(|i| ports[*i].kind == PortKind::Pipe && ports[*i].flow.fits(flow))
+                    .collect();
                 let port = *fits.get(rng.below(fits.len().max(1) as u64) as usize)?;
                 Some((PortRef { entity: *entity, port: port as u8 }, floor + ports[port].pos.y))
             };
@@ -520,7 +535,9 @@ fn pumps_equal_the_slow_reference() {
                         changed += 1;
                         match change {
                             SiteChange::Remove { entity } => lines.retain(|l| *l != entity),
-                            SiteChange::AddPipe { entity, .. } | SiteChange::AddShaft { entity, .. } => lines.push(entity),
+                            SiteChange::AddPipe { entity, .. } | SiteChange::AddShaft { entity, .. } => {
+                                lines.push(entity)
+                            }
                             _ => {}
                         }
                     }

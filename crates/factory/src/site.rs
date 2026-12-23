@@ -350,13 +350,7 @@ fn extractor(content: &Content, machine: &Machine, deposit: Deposit) -> Result<W
     let part = |item, per: u64| Part::new(content, item, per as u32).lasting(quickest, 1);
     let mut outputs = vec![part(deposit.item, per)];
     outputs.extend(machine.floods.map(|f| part(f.item, per * u64::from(f.litres_per_item))));
-    Ok(Works {
-        deposit: Some(deposit),
-        outputs,
-        work: per * ITEM_WORK,
-        rate,
-        ..works(machine.power_w)
-    })
+    Ok(Works { deposit: Some(deposit), outputs, work: per * ITEM_WORK, rate, ..works(machine.power_w) })
 }
 
 pub fn is_solid(content: &Content, item: ItemId) -> bool {

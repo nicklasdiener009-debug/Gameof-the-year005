@@ -119,8 +119,13 @@ fn before_the_shaft(n: u16) -> MachineId {
 /// they were, or all that comes later would be another factory.
 fn no_pump(kind: TransportId) -> TransportId {
     static PUMPS: std::sync::OnceLock<Vec<TransportId>> = std::sync::OnceLock::new();
-    let pumps = PUMPS.get_or_init(|| ["pump_1", "pump_2", "pipe_1"].map(|t| content().find_transport(t).unwrap()).to_vec());
-    if pumps.contains(&kind) { pumps[2] } else { kind }
+    let pumps =
+        PUMPS.get_or_init(|| ["pump_1", "pump_2", "pipe_1"].map(|t| content().find_transport(t).unwrap()).to_vec());
+    if pumps.contains(&kind) {
+        pumps[2]
+    } else {
+        kind
+    }
 }
 
 /// A change without any plan behind it, mostly impossible.
@@ -674,7 +679,13 @@ impl<'a> Maker<'a> {
             };
             let side = if to == engine { 2 } else { 1 };
             let (from, to) = (end(from, name, Flow::Out, side), end(to, to_name, Flow::In, 0));
-            changes.push(SiteChange::AddPipe { entity: self.new_id(), kind: line("pipe_1"), from, to, heights: (0, 0) });
+            changes.push(SiteChange::AddPipe {
+                entity: self.new_id(),
+                kind: line("pipe_1"),
+                from,
+                to,
+                heights: (0, 0),
+            });
         }
         for change in changes {
             assert!(self.apply(f, Some(change.clone()), each), "{change:?}");

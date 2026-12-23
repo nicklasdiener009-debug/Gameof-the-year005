@@ -72,8 +72,8 @@ A Pumped Heart is built around a Geared Heart, so yesterday's best product is no
 - **Costs:** 400 Waxed Canvas, 1,200 Bronze Bar, 200 Steel-Bound Frame
 - **To pay in 20 minutes:** 6 Shaping Bench, 5 Joiner's Bench, 4 Smelting Hearth, 4 Grand Workshop, 4 Crucible Furnace, 2 Trip Mill, 2 Draught Kiln, 1 Weaving Shed, 1 Boiling Vat (422 kW)
 - **Machine, Great Cistern:** built from 20 Lead Sheet, 10 Steel-Bound Frame, 20 Brick Panel; holds 30,000 litres
-- **Machine, Deep Shaft:** built from 24 Steel-Bound Frame, 30 Iron Chain, 12 Piston Pump, 20 Brick Panel; uses 26 kW; 180 a minute on a normal vein
-- **Transport, Piston Lift Pump:** 2 Piston Pump, 4 Lead Sheet; 6,000 litres a minute
+- **Machine, Deep Shaft:** built from 24 Steel-Bound Frame, 30 Iron Chain, 12 Piston Pump, 20 Brick Panel; uses 26 kW; 180 a minute on a normal vein; 4 l Water to pump out for each piece
+- **Transport, Piston Lift Pump:** 2 Piston Pump, 4 Lead Sheet; 6,000 litres a minute; lifts 40 m, uses 8 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

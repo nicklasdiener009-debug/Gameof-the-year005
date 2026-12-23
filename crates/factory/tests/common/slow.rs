@@ -229,7 +229,9 @@ fn pour(pumps: &mut [Pump], zone: usize, reach: i64, amount: u32, takers: &mut [
         let most = way.through.iter().map(|p| pumps[*p].left).min().unwrap_or(left);
         let mut n = left.min(room).min(most);
         left -= n;
-        way.through.iter().for_each(|p| (pumps[*p].left, pumps[*p].passed) = (pumps[*p].left - n, pumps[*p].passed + n));
+        way.through
+            .iter()
+            .for_each(|p| (pumps[*p].left, pumps[*p].passed) = (pumps[*p].left - n, pumps[*p].passed + n));
         // Who gets what is only settled at the end: see `settle`.
         for t in takers.iter_mut().filter(equal) {
             let some = n.min(t.room);
@@ -480,7 +482,11 @@ impl Slow {
         let used: BTreeSet<PortRef> = ends().flatten().collect();
         let mut mains = joined(ends());
         mains.sort();
-        let pumps = self.nodes.iter().filter(|(_, n)| self.is_pump(n)).map(|(e, _)| [0, 1].map(|port| PortRef { entity: *e, port }));
+        let pumps = self
+            .nodes
+            .iter()
+            .filter(|(_, n)| self.is_pump(n))
+            .map(|(e, _)| [0, 1].map(|port| PortRef { entity: *e, port }));
         let through = joined(ends().chain(pumps.filter(|p| p.iter().all(|p| used.contains(p)))));
         let of = |body: &BTreeSet<PortRef>| mains.iter().filter(|m| m.is_subset(body)).cloned().collect();
         through.iter().map(of).collect()
@@ -703,11 +709,12 @@ impl Slow {
 
         // Takers get waste first, then what tanks have too much of, then from wells, then from
         // tanks. The rest goes into tanks, and from tank to tank.
-        let drink = |left: &mut BTreeMap<(bool, i64, usize), u32>, well, pumps: &mut Vec<Pump>, takers: &mut Vec<Taker>| {
-            for (key, n) in left.iter_mut().filter(|l| l.0 .0 == well) {
-                *n -= pour(pumps, key.2, key.1, *n, takers);
-            }
-        };
+        let drink =
+            |left: &mut BTreeMap<(bool, i64, usize), u32>, well, pumps: &mut Vec<Pump>, takers: &mut Vec<Taker>| {
+                for (key, n) in left.iter_mut().filter(|l| l.0 .0 == well) {
+                    *n -= pour(pumps, key.2, key.1, *n, takers);
+                }
+            };
         drink(&mut left, false, &mut pumps, &mut takers);
         for b in &mut basins {
             b.level -= pour(&mut pumps, b.zone, b.reach, b.level.saturating_sub(b.most), &mut takers);
@@ -761,7 +768,9 @@ impl Slow {
     /// What there is to see of pumps: what went through, and whether something waits.
     fn tell(&mut self, pumps: &[Pump], left: &[(usize, i64)], item: Option<ItemId>) {
         for p in pumps {
-            let waits = left.iter().any(|(z, r)| ways(pumps, *z, *r).iter().any(|w| w.zone == p.from && w.reach >= p.at - p.suck * p.force / 100));
+            let waits = left.iter().any(|(z, r)| {
+                ways(pumps, *z, *r).iter().any(|w| w.zone == p.from && w.reach >= p.at - p.suck * p.force / 100)
+            });
             self.nodes.get_mut(&p.entity).unwrap().pumped = (p.passed, waits, item);
         }
     }
@@ -1137,8 +1146,9 @@ impl Slow {
             }
             SiteChange::AddJunction { entity, kind, .. } => {
                 use TransportKind::*;
-                let known =
-                    |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | Clutch | PipeCross | Pump);
+                let known = |t: &Transport| {
+                    matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | Clutch | PipeCross | Pump)
+                };
                 new(entity) && c.transport(*kind).is_some_and(known)
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {

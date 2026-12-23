@@ -203,6 +203,8 @@ impl World {
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
+            let building = &world.building;
+            world.factory.level_pipes(SiteId(site), |port| building.port(&c, port).map(|p| p.pos.y));
         }
         if let Some((id, instance)) = parts.keys().next() {
             return Err(format!("section {id}/{instance} is unknown"));

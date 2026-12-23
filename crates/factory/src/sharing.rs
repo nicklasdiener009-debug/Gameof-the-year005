@@ -379,7 +379,8 @@ impl Site {
         let twins = |a: &Member, b: &Member| a.node == b.node && a.role == Role::In && b.role == Role::In;
         let mut near = vec![];
         if body.members.windows(2).any(|w| twins(&w[0], &w[1])) {
-            near = self.ready(body, push).into_iter().find(|r| r.0 == item).map_or(vec![NOWHERE; ways.out.len()], |r| r.1);
+            near =
+                self.ready(body, push).into_iter().find(|r| r.0 == item).map_or(vec![NOWHERE; ways.out.len()], |r| r.1);
             for m in body.members.iter().filter(|m| self.tank_of(m).is_some_and(|t| t.have > 0)) {
                 near[m.zone] = near[m.zone].max(Self::reach(m, push));
             }
@@ -478,9 +479,7 @@ impl Site {
         let given = each(&wants, |(zone, high)| thirst.got(zone, high));
         let used = |list: &[(usize, i64, u64)], from: &[Source]| {
             let weights: Vec<((i64, usize), u64)> = list.iter().map(|(z, r, n)| ((*r, *z), *n)).collect();
-            each(&weights, |key| {
-                from.binary_search_by_key(&key, |s| (s.reach, s.zone)).map_or(0, |i| from[i].used)
-            })
+            each(&weights, |key| from.binary_search_by_key(&key, |s| (s.reach, s.zone)).map_or(0, |i| from[i].used))
         };
         let (waste, fresh) = (used(&waste, &from_waste), used(&fresh, &from_fresh));
         for (i, m) in body.members.iter().enumerate() {
@@ -508,7 +507,8 @@ impl Site {
         }
         for b in &basins {
             let nodes: Vec<u32> = b.tanks.iter().map(|i| body.members[*i].node).collect();
-            let sizes: Vec<u64> = b.tanks.iter().map(|i| self.tank_of(&body.members[*i]).map_or(0, |t| t.litres.into())).collect();
+            let sizes: Vec<u64> =
+                b.tanks.iter().map(|i| self.tank_of(&body.members[*i]).map_or(0, |t| t.litres.into())).collect();
             for (n, level) in nodes.into_iter().zip(split(b.level, &sizes)) {
                 if let What::Tank(t) = &mut self.nodes[n].what {
                     (t.item, t.have) = (item, level as u32);
