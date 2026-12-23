@@ -44,6 +44,9 @@ fn prorate(hourly: i128, minutes: u32, bell: u64) -> i128 {
     (start + i128::from(minutes)) * hourly / 60 - start * hourly / 60
 }
 
+/// The tuning that ships with the game.
+pub const DATA: &str = include_str!("../market.json");
+
 mod content;
 mod save;
 use ff_api::TeamId;
@@ -139,6 +142,25 @@ impl Market {
     }
     pub fn quota(&self, item: ItemId) -> Option<i128> {
         self.rules.goods.get(&item).map(|&q| prorate(q.into(), self.rules.minutes, self.bell()))
+    }
+    /// The tick at which the next bell rings.
+    pub fn next_bell(&self) -> u64 {
+        (self.bell() + 1) * self.rules.ticks
+    }
+    /// The goods with a price of their own, in item order.
+    pub fn goods(&self) -> impl Iterator<Item = ItemId> + '_ {
+        self.prices.keys().copied()
+    }
+    /// Whole coins that a team still gets in full before the next bell.
+    pub fn full_left(&self, team: TeamId) -> Option<u64> {
+        let left = (self.rules.allowance(self.bell()) - self.seats.get(&team)?.gross).max(0);
+        u64::try_from(left / 100).ok()
+    }
+    /// Pieces that may still sell above par: made this bell and not sold yet.
+    pub fn fresh(&self, team: TeamId, item: ItemId) -> u64 {
+        let flow = self.flow(team, item).unwrap_or_default();
+        let most = self.quota(item).and_then(|q| u64::try_from(q).ok()).unwrap_or(0);
+        most.min(flow.made).saturating_sub(flow.surrendered)
     }
     pub fn flow(&self, team: TeamId, item: ItemId) -> Result<Flow, Error> {
         Ok(self.seats.get(&team).ok_or(UnknownTeam)?.flows.get(&item).copied().unwrap_or_default())

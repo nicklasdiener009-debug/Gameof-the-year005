@@ -34,7 +34,7 @@ mod work;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
-pub use ff_protocol::{BodyNews, Delivery, Doing, Moving, Offer, SwordDoing, TeamNews};
+pub use ff_protocol::{BodyNews, Delivery, Doing, MarketGood, MarketNews, Moving, Offer, SwordDoing, TeamNews};
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
@@ -444,6 +444,12 @@ impl Client {
     }
 
     /// Coins, stage, deliveries and what the market offers.
+    /// The maker's mark on what a team makes, 1 to `ff_api::CRESTS`.
+    pub fn crest(&self, team: ff_api::TeamId) -> u8 {
+        let chosen = self.progress().crests.iter().find(|c| c.0 == team);
+        ff_api::crest_of(chosen.map(|c| c.1), team)
+    }
+
     pub fn progress(&self) -> &TeamNews {
         &self.view.progress
     }

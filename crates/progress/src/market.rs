@@ -34,6 +34,11 @@ impl TeamProgress {
         Ok(sum)
     }
 
+    pub(crate) fn earn(&mut self, coins: u64) -> Result<(), Refusal> {
+        self.coins = self.coins.checked_add(coins).ok_or(Refusal::NoRoom {})?;
+        Ok(())
+    }
+
     pub(crate) fn offers(&self, content: &Content, now: u64) -> Vec<Offer> {
         let balance = |key: &str| content.balance.get(key).and_then(|v| u64::try_from(*v).ok()).unwrap_or(0);
         let Some(order) = content.stage(self.stage).map(|s| s.order) else { return vec![] };
