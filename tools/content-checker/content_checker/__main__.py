@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 
 from .checks import run_checks
-from .hours import check_hours, estimate, load_assumptions
+from .hours import check_hours, check_pace, estimate, load_assumptions
 from .load import LoadError, convert, read_folder
 
 
@@ -43,10 +43,16 @@ def main(argv=None):
         team = o.team or a["team_size"]
         with ProcessPoolExecutor(mp_context=get_context("spawn")) as pool:  # one estimate per player type, side by side
             jobs = {n: pool.submit(estimate, c, p, team, a["team_exponent"]) for n, p in a["profiles"].items()}
+            smaller = {n: pool.submit(estimate, c, a["profiles"]["typical"], n, a["team_exponent"]) for n in range(1, team)}
+            smaller = {n: j.result() for n, j in smaller.items()}
             ests = {n: j.result() for n, j in jobs.items()}
         findings += check_hours(c, ests["typical"], a["tolerance"],
-                                a["min_total_hours"] if o.min_total is None else o.min_total, a["measured"])
+                                a["min_total_hours"] if o.min_total is None else o.min_total)
+        if team == a["team_size"]:
+            findings += check_pace(c, ests["typical"], a["longest_unlock_hours"], a["longest_delivery_share"], a["landmarks"])
         print_hours(c, ests, team)
+        for n, e in smaller.items():
+            print(f"{f'typical, team of {n}':28}" + " / ".join(f"{h:.0f}" for h in e.per_stage().values()) + f" = {sum(e.per_stage().values()):.0f} h")
         hours = {n: [dict(vars(g), hours=g.hours) for g in e.goals] for n, e in ests.items()}
     for f in sorted(findings, key=lambda f: ("error", "warning", "info").index(f.level)):
         print(f"{f.level.upper():7} {f.code:18} {f.subject}: {f.text}")

@@ -20,22 +20,24 @@ Exit code 0 = fine, 1 = errors in the content, 2 = the folder is not well-formed
 | JAM | A left-over that has no use at that point. A liquid or gas stops the line (error), a solid fills storage (warning). |
 | FREE_ITEMS | Recipes that together make items out of nothing. |
 | NEVER_RUNS, NOT_BUILDABLE, UNLOCKED_TOO_EARLY, NEEDS_ORDER, MACHINE_UNUSED | Mistakes in unlocks and buildings. |
-| HOURS_OFF, TOO_SHORT | A stage is more than 30% off its planned hours, or the game is under 100 hours. A warning until `measured` is true in `assumptions.json`, then an error. |
+| HOURS_OFF, TOO_SHORT | A stage is more than 15% off its planned hours, or the game is under 100 hours. |
+| STEP_TOO_LONG | An unlock takes more than 3.5 hours, or a great delivery more than 35% of its stage: too long without something new. |
+| LANDMARK | The Expedition Gate, the Raid Gate or the Great Alarm Bell opens outside its hours. All these limits are in `assumptions.json`. |
 | TRADE_FROM | Information only: from which goal on a region needs other regions. It looks at whether a resource occurs there, not at how much. |
 
 ## How the hours are estimated
 
 For each goal, in order, a simulated team plans the new recipes, finds new raw resources, builds machines and waits for production. It picks the number of machines that finishes soonest. Machines stay and keep working. The parts for new machines come from the machines already there, so a factory grows at a limited pace. A quick, a typical and a slow player are shown; the typical one is compared with the plan.
 
-Planning a recipe takes longer the more it has to connect: every belt counts once, every pipe twice.
+Planning a recipe takes longer the more it has to connect: every belt counts once, every pipe twice. Work by hand and a better mine on an ore the team already digs need no plan. Smaller teams bring their share of each great delivery (`team_delivery_pct_*`); their hours are shown, not judged.
 
 ### Where the numbers come from
 
-Nothing is measured in our game yet, so wrong hours only warn. Use the hours to compare stages and to see the effect of a change.
+Nothing is measured with people in our game yet. The hours are still a rule, so that no change makes a stage longer or shorter unnoticed; when playtests give real numbers, change `assumptions.json`, not the rule.
 
 - **Yardstick:** Satisfactory 1.0, put into our format by `content/reference/yardstick.py`, comes out at 70 / 101 / 158 hours for one quick, typical or slow player. Real players say 70 and 113 hours, and first runs 100 to 200 ([player reports](https://steamcommunity.com/app/526870/discussions/0/4843149028231506387)). Its director said 80 to 100 ([interview](https://www.pcgamesn.com/satisfactory/satisfactory-game-length)). All player speeds were multiplied until this fitted. How the time splits between planning, building and exploring is still a guess.
 - **Several players:** a team of n works n^0.8 times as fast. This is a guess without a source, and it matters a lot.
 - **Expeditions:** 25 minutes each, half succeed, a success gives one found recipe. These are proposals, not decided.
 - `ranges` holds a low and a high value for every guess. `study` tries them one by one.
 
-Not counted yet: transport costs and routes, walking, machine tiers and speed settings, resource limits per site, raids, trade delays, and expedition loot other than recipes. Extractors run at 100% purity. Basic raw solids can also be picked up by hand.
+Not counted yet: transport costs and routes, walking, machine tiers and speed settings, raids, trade delays, and expedition loot other than recipes. Extractors run at 100% purity. Whether the ore places on the map give enough is checked by `content/supply.py`. Basic raw solids can also be picked up by hand.

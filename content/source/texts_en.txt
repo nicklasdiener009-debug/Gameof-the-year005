@@ -39,6 +39,9 @@ item.brick_panel.description | A ready piece of wall. Furnaces, vats and engines
 item.foundation_course.description | One layer of the new Clock House, right where the old one stood. Everything else will rest on it.
 item.roof_tile.description | Glazed with lead, so the rain takes the short way down.
 item.vault_rib.description | A curved stone arm that carries a ceiling. Lean enough of them together and you get the guild's pointed arch.
+item.washed_iron_ore.description | Clean lumps from the washer's drum. In the hearth they give more iron than ore straight from the ground.
+item.washed_copper_ore.description | Copper ore without its dirt. The hearth gets more copper out of it than out of the raw lumps.
+item.ore_mud.description | What the washer leaves in its pit. Boil it down with water and it becomes clay again.
 item.slag.description | What the furnace didn't want. It fills walls and paths, so don't throw it away.
 item.slag_block.description | Slag and clay, melted into a rough block. It costs little and heat doesn't bother it.
 item.sludge.description | Lime mud from the settling tank. Burn it and you have quicklime again.

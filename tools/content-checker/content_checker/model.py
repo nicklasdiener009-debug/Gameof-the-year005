@@ -45,6 +45,7 @@ class Goal:
     stage: str
     cost: dict
     unlocks: frozenset = frozenset()
+    delivery: bool = False       # the great delivery that ends a stage; a small team brings a share
 
 
 @dataclass
@@ -64,6 +65,7 @@ class Content:
     found_unlocks: frozenset = frozenset()   # only by exploring
     finds: list = field(default_factory=list)  # (stage number, unlock names), earliest first
     regions: dict = field(default_factory=dict)  # region id -> set of resource ids
+    team_share: dict = field(default_factory=dict)  # players -> part of a great delivery they bring
 
 
 @dataclass(frozen=True)

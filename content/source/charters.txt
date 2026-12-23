@@ -41,7 +41,7 @@ Pumps and Pistons | 200 sealed_canvas, 600 bronze_bar, 100 steel_frame | steel_s
 The Raid Gate | 40 pumped_heart, 150 piston_pump, 100 steel_frame | | raid_gate, bound_wall |
 Hubs and Beds | 200 steel_spring, 60 vault_rib, 60 bronze_valve | catch_tray, lean_tray, stone_bed, locked_hub, deep_hopper | |
 Alchemy | 200 sealed_canvas, 400 glass_pane, 200 lead_sheet | vitriol, alum, barrels:vitriol | still |
-Wine and Poppy | 200 glass_jar, 100 alum, 60 herbal_salve | barley_mash, strong_wine, poppy_brew | |
+Wine and Poppy | 200 glass_jar, 100 alum, 60 boiled_bandage | barley_mash, strong_wine, poppy_brew | |
 Wool and Dyes | 300 alum, 200 sealed_canvas, 100 steel_frame | madder_dye, woad_dye, wool_yarn, wool_cloth, red_cloth, blue_cloth, tapestry, barrels:madder_dye, barrels:woad_dye | |
 Rail Carts | 120 steel_frame, 500 steel_shaft, 200 tarred_rope, 100 red_cloth | | rail_station | rail_cart, belt_4, lift_4
 Coloured Glass | 200 blue_cloth, 500 glass_pane, 400 lead_sheet | silver_bar, red_glass, blue_glass, lead_came, stained_panel | |
@@ -79,8 +79,8 @@ Wandering Stars | 50 astrolabe, 400 jewel_bearing, 300 electrum | orbit_ring, en
 Amber and Light | 60 planet_arm, 10 observatory_frame, 200 mirror_glass | amber_oil, star_varnish, sun_lamp, barrels:amber_oil | |
 Jewelled Works | 400 jewel_bearing, 200 damask_steel, 40 greased_drive | star_grinder, jewelled_drive | |
 Seven Lights | 40 sun_lamp, 100 deferent_arm, 300 gilt_brass | sun_sphere, moon_sphere, swift_star, evening_star, red_star, great_star, slow_star, inner_heavens, outer_heavens | |
-Dials of Heaven | 60 planet_arm, 100 clock_dial, 100 star_chart | moon_dial, calendar_wheel, zodiac_dial, eclipse_work, leap_cam, month_ring, feast_table, zodiac_tile, starry_vault | |
-Automata | 50 moon_dial, 400 damask_pinion, 200 gilded_panel | chime_drum, automaton_joint, automaton_figure, automaton_procession, cam_stack, wax_face, silk_robe, voice_pipe, crowing_cock | |
-The Great Movement | 40 automaton_figure, 50 calendar_wheel, 60 astrolabe | master_regulator, planetary_train, heavens_movement, star_heart, balance_rod, even_force_drive, clock_cabinet | |
-Last Defences | 100 automaton_joint, 100 lodestone_needle, 40 balance_rod | guard_body, homing_core, hollow_heart, winding_key, touchstone | clockwork_guard, homing_stone, false_heart |
-The Portal | 40 master_regulator, 100 astrolabe, 500 electrum, 10 star_heart | portal_keystone | portal |
+Dials of Heaven | 30 sun_sphere, 30 moon_sphere, 100 clock_dial, 100 star_chart | moon_dial, calendar_wheel, zodiac_dial, eclipse_work, leap_cam, month_ring, feast_table, zodiac_tile, starry_vault | |
+Automata | 50 moon_dial, 40 calendar_wheel, 400 damask_pinion | chime_drum, automaton_joint, automaton_figure, automaton_procession, cam_stack, wax_face, silk_robe, voice_pipe, crowing_cock | |
+The Great Movement | 40 automaton_figure, 60 zodiac_tile, 60 astrolabe | master_regulator, planetary_train, heavens_movement, star_heart, balance_rod, even_force_drive, clock_cabinet | |
+Last Defences | 20 crowing_cock, 100 lodestone_needle, 40 balance_rod | guard_body, homing_core, hollow_heart, winding_key, touchstone | clockwork_guard, homing_stone, false_heart |
+The Portal | 40 master_regulator, 10 inner_heavens, 500 electrum, 10 star_heart | portal_keystone | portal |

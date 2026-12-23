@@ -46,7 +46,7 @@ O.mkdir();(O/'format.json').write_text('{"format":1}')
 its=made|use
 allcost={i for g in goals for i in g[3]}|{byname[x] for p in P.values() for x in p}
 its|=allcost
-put('items',[dict(id=sid(i),name=i,form='liquid' if liq(i) else 'solid',stage=S(ist.get(i,1)),category='c',**({} if liq(i) else {'stack':100}),**({'raw':True} if i in raws else {}),**({} if liq(i) else {'disposable':True})) for i in sorted(its)])
+put('items',[dict(id=sid(i),name=i,form='liquid' if liq(i) else 'solid',stage=S(ist.get(i,1)),category='c',**({'color':'#3f7fa6'} if liq(i) else {'stack':100}),**({'raw':True} if i in raws else {}),**({} if liq(i) else {'disposable':True})) for i in sorted(its)])
 mach={}
 src=(pathlib.Path(__file__).resolve().parents[1]/"source/build.py").read_text();exec(src[src.index("def ports("):src.index("machines = []")])
 used={r['producedIn'][0] for r in recs.values()}

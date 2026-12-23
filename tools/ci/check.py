@@ -12,8 +12,10 @@ Exit code 0 when all are green. Prints the time of each step.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
 import venv
@@ -284,10 +286,18 @@ def check_unreal(root=ROOT):
 
 
 def check_content(root=ROOT):
+    """Every product can be made, nothing leads nowhere, the hours per stage hold, and content/data is what content/source gives."""
     tools = root / "tools"
+    with tempfile.TemporaryDirectory() as folder:   # built in a copy, so that a check changes no file
+        copy = Path(folder) / "content"
+        shutil.copytree(root / "content", copy, ignore=shutil.ignore_patterns("__pycache__"))
+        for name in ("tools", "docs"):
+            (Path(folder) / name).symlink_to(root / name)
+        design = run("sh", str(copy / "check_all.sh"), python())
+        stale = [] if design else run("diff", "-rq", "-x", "__pycache__", str(root / "content"), str(copy))
+        design += ["content/ is not what content/source gives; run sh content/check_all.sh and commit what it writes\n" + s for s in stale]
     return (run(python(), "-m", "unittest", "-q", "test_check_content", folder=tools / "content-format")
-            + (run(python(), str(tools / "content-format/check_content.py"), str(root / "content/data"))
-               or run(python(), "-m", "content_checker", str(root / "content/data"), folder=tools / "content-checker"))
+            + design
             + run(python(), "-m", "pytest", "-q", "tests", folder=tools / "content-checker"))
 
 
@@ -352,6 +362,7 @@ MACHINES = {
 # files from here.
 AFFECTS = (
     (r"docs/proofs/", ("proofs",)),
+    (r"docs/plan/world-art/map/", ("content",)),   # where the ore lies
     (r"docs/.*|[^/]*\.md$", ()),
     (r"assets/source/", ()),            # model scripts; nothing that is checked reads them
     (r"assets/(?!assets\.json)", ("tools",)),
