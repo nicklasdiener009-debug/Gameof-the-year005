@@ -3,13 +3,8 @@
 #include "HAL/PlatformProcess.h"
 #include "Misc/Paths.h"
 
-FFFLibrary::~FFFLibrary()
-{
-	if (Handle)
-	{
-		FPlatformProcess::FreeDllHandle(Handle);
-	}
-}
+// The library stays loaded until the program ends: a thread of it may still be telling a slow router to close.
+FFFLibrary::~FFFLibrary() = default;
 
 FString FFFLibrary::Load()
 {

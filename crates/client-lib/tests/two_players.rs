@@ -688,13 +688,16 @@ fn the_settings_copy_an_invitation() {
     let mut g = Game::new("menus-invite");
     g.run(30);
     g.open(1, Screen::Settings);
-    g.click(1, "Copy an invitation for friends");
+    g.click(1, "Playing together");
+    (0..3).for_each(|_| g.draw(1, vec![]));
+    g.click(1, "Copy an invitation");
     let line = match &g.wants(1)[..] {
         [Want::Copy(line)] => line.parse::<ff_screens::start::Invitation>().unwrap(),
         other => panic!("{other:?}"),
     };
     assert_eq!(line.address, g.stage.server.as_ref().unwrap().invitation());
     assert_eq!(Some(line.code.as_str()), g.stage.players[0].client.join_code());
+    g.open(1, Screen::Settings);
     g.click(1, "Main menu");
     assert_eq!(g.wants(1), vec![Want::Home]);
 }

@@ -5,7 +5,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
-use crate::{Next, Play, Want, ESCAPE};
+use crate::{Next, Play, Screen, Want, ESCAPE};
 use egui::{pos2, vec2, Align2, Key, Rect, Sense, Ui};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -141,7 +141,7 @@ const KEYS: [(&str, &[&str]); 3] = [
     ),
 ];
 
-/// `online`: there is a server. `invite` is the line that lets friends in, or "" when they may not come.
+/// `online`: there is a server.
 /// `names` holds the actions whose key can change, `waiting` is the action that gets the next key that is pressed.
 pub fn show(
     ui: &mut Ui,
@@ -150,7 +150,7 @@ pub fn show(
     play: &Play,
     names: &BTreeMap<String, String>,
     waiting: &mut Option<String>,
-    (online, invite): (bool, &str),
+    online: bool,
 ) -> Next {
     let open = egui::Id::unique("credits");
     if ui.data(|d| d.get_temp(open)) == Some(true) {
@@ -192,18 +192,8 @@ pub fn show(
         if kit.button_at(ui, home, &kit.say("settings.home"), Kind::Plain, true).clicked() {
             next = Next::Want(Want::Home);
         }
-        if invite.is_empty() {
-            kit.write_in(
-                ui.painter(),
-                row.min + vec2(0.0, 10.0),
-                row.width(),
-                &kit.say("settings.alone"),
-                SMALL,
-                SOFT,
-                Weight::Regular,
-            );
-        } else if kit.button_at(ui, row, &kit.say("settings.invite"), Kind::Plain, true).clicked() {
-            next = Next::Want(Want::Copy(invite.to_owned()));
+        if kit.button_at(ui, row, &kit.say("friends.title"), Kind::Plain, true).clicked() {
+            next = Next::Open(Screen::Friends);
         }
     }
     if !names.is_empty() {

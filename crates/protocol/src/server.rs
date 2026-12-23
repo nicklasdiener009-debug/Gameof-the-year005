@@ -154,6 +154,10 @@ messages! {
         /// The chests of the big map that are empty and near, whenever that changes: where
         /// each stands. The list replaces the one before.
         47 EmptyChests { at: Vec<Pos> } Reliable 1024;
+        /// What an invitation to the own team says now, when that is something else than before: the
+        /// code after somebody was sent out, and each `host:port` where this server is found. No places
+        /// means that the server doesn't know them, and the player keeps the one they came by.
+        53 WayIn { code: JoinCode, places: Vec<String> } Reliable 2048;
         /// What the wall stores of the own team feed and guard, whenever that changes. The list
         /// replaces the one before.
         54 WallStores { list: Vec<WallStoreSeen> } Reliable 32 * 1024;
@@ -210,6 +214,17 @@ wire_struct! {
     /// A deer, boar or hare (`kind` 0, 1, 2). `pos` is between its feet, `heading` in 1/65536 of a turn.
     #[derive(Copy)]
     pub struct GameSeen { pub id: u16, pub kind: u8, pub pos: Pos, pub heading: u16, pub fleeing: bool }
+}
+
+/// More places than this one server isn't found in.
+pub const MOST_PLACES: usize = 8;
+const LONGEST_PLACE: usize = 200;
+
+/// `host:port`, with nothing in it that could change an invitation it is copied into.
+fn is_place(text: &str) -> bool {
+    let host = |h: &str| !h.is_empty() && h.bytes().all(|c| c.is_ascii_alphanumeric() || b".-:[]".contains(&c));
+    text.len() <= LONGEST_PLACE
+        && text.rsplit_once(':').is_some_and(|(h, port)| host(h) && port.parse::<u16>().is_ok_and(|p| p > 0))
 }
 
 /// No more of the game is told at once.
@@ -760,6 +775,9 @@ impl ServerMessage {
 
     pub(crate) fn fits(&self) -> bool {
         match self {
+            Self::WayIn { code, places } => {
+                code.fits() && places.len() <= MOST_PLACES && places.iter().all(|p| is_place(p))
+            }
             Self::Answers { list } => list.len() <= MOST_COMMANDS,
             Self::SiteSnapshot { part, parts, bytes, .. } => {
                 part < parts && *parts <= MOST_PARTS && bytes.0.len() <= PART_BYTES

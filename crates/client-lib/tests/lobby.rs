@@ -79,6 +79,12 @@ impl Home {
         door.ask(&json!({"ask": "invite"}))["line"].as_str().unwrap().to_owned()
     }
 
+    /// Something for the menus of the running game.
+    fn wish(&mut self, wish: Value) -> Value {
+        let mut known = Known::new("en").unwrap();
+        known.door(self.game.as_mut().unwrap()).send(&wish)
+    }
+
     fn leave(&mut self) {
         self.game = None;
         self.lobby.leave();
@@ -189,6 +195,54 @@ fn a_friend_comes_in_by_the_second_address() {
     until(&mut [&mut ada, &mut bob], "Bob is back", |h| {
         h[0].game.is_some() && *h[1].game().state() == State::Playing && h[0].game().others().len() == 1
     });
+}
+
+/// Ada begins alone, lets friends in while playing, sends Bob out and back in, and shuts the world.
+#[test]
+fn a_world_is_opened_and_shut_while_it_is_played() {
+    let _ports = all_ports();
+    let folder = Folder::new("lobby-while");
+    let (mut ada, mut bob) = (Home::new(&folder, "Ada"), Home::new(&folder, "Bob"));
+    ada.send(json!({"do": "start_world", "name": "Mill valley", "friends": false, "open": false}));
+    until(&mut [&mut ada], "a code", |h| h[0].game.as_ref().is_some_and(|g| g.join_code().is_some()));
+    assert_eq!(ada.invitation(), "", "nobody may come in yet");
+    assert_eq!(ada.wish(json!({"do": "let_friends_in", "friends": true})), json!({"ok": true}));
+    let line = ada.invitation();
+    let join = |line: &str| json!({"do": "join_world", "invitation": nearby(line)});
+    bob.send(join(&line));
+    until(&mut [&mut ada, &mut bob], "Bob is in", |h| {
+        assert_eq!(*h[0].game().state(), State::Playing, "Ada notices nothing");
+        h[1].game.is_some() && h[0].game().others().len() == 1
+    });
+    let who = bob.game().player();
+    // Bob's list knows every way to Ada from now on, the one that led there first.
+    until(&mut [&mut ada, &mut bob], "Bob's game is told", |h| h[1].game().address() == h[0].game().address());
+    assert!(bob.lobby.problem().is_none());
+    let book: Value = serde_json::from_slice(&std::fs::read(folder.0.join("Bob/worlds.json")).unwrap()).unwrap();
+    let kept = book["worlds"][0]["address"].as_str().unwrap().to_owned();
+    assert!(kept.starts_with("127.0.0.1:") && kept.ends_with(&bob.game().address()), "{kept}");
+
+    assert_eq!(bob.wish(json!({"do": "send_out", "name": "Ada"})), json!({"refused": "not_possible_here"}));
+    assert_eq!(ada.wish(json!({"do": "send_out", "name": "Bob"})), json!({"ok": true}));
+    until(&mut [&mut ada, &mut bob], "Bob is out", |h| h[1].game().end().is_some());
+    bob.leave();
+    until(&mut [&mut ada], "a new code", |h| !line.ends_with(h[0].game().join_code().unwrap()));
+    bob.send(join(&line));
+    until(&mut [&mut ada, &mut bob], "the old invitation is no good", |h| h[1].link()["state"] == "ended");
+    assert_eq!(bob.link()["why"], "code");
+    // Bob has another computer now, which knows nothing.
+    let mut bob = Home { lobby: lobby(folder.0.join("Bob's new one")), game: None };
+    bob.send(json!({"do": "rename_player", "name": "Bob"}));
+    std::thread::sleep(Duration::from_secs(1)); // a wrong code costs that
+    bob.send(join(&ada.invitation()));
+    until(&mut [&mut ada, &mut bob], "Bob is back", |h| h[1].game.is_some());
+    assert_eq!(bob.game().player(), who);
+
+    ada.wish(json!({"do": "let_friends_in", "friends": false}));
+    until(&mut [&mut ada, &mut bob], "Bob's line ends", |h| *h[1].game().state() == State::Connecting);
+    assert_eq!(ada.invitation(), "");
+    ada.leave();
+    assert_eq!(ada.worlds()[0]["friends"], false, "the list keeps it");
 }
 
 #[test]

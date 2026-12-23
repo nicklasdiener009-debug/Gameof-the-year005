@@ -831,7 +831,63 @@ fn walls_are_fed_from_the_bag() {
 fn without_a_server_nobody_can_be_invited() {
     let mut p = at_the_start(true);
     p.open(Screen::Settings);
-    assert!(p.menus.place_of("Copy an invitation for friends").is_none());
+    assert!(p.menus.place_of("Playing together").is_none());
+}
+
+/// Our own world with two friends who were in it.
+#[derive(Default)]
+struct Hosting(std::cell::RefCell<Vec<Value>>);
+
+impl Door for Hosting {
+    fn ask(&self, _: &Value) -> Value {
+        json!({
+            "online": true, "mine": true, "line": "the line", "friends": true, "far": true, "door": "shared",
+            "people": [
+                {"name": "Ada", "team": 0, "online": true, "me": true},
+                {"name": "Bob", "team": 0, "online": true, "me": false},
+                {"name": "A name of twenty-4 signs", "team": 1, "online": false, "me": false},
+                {"name": "Cid", "team": 1, "online": false, "me": false, "out": true, "line": "the way back"},
+            ],
+        })
+    }
+    fn send(&mut self, wish: &Value) -> Value {
+        self.0.borrow_mut().push(wish.clone());
+        json!({"ok": true})
+    }
+}
+
+#[test]
+fn the_owner_lets_friends_in_and_sends_one_out() {
+    for (size, text) in [([1280, 720], 115), ([1280, 720], 80), ([1024, 768], 115)] {
+        let mut door = Hosting::default();
+        let mut menus = Menus::new(&Player::new().door);
+        menus.settings.insert("text".into(), json!(text));
+        menus.open(Screen::Friends);
+        let mut now = 0.0;
+        let mut frame = |menus: &mut Menus, door: &mut Hosting, events| {
+            now += 0.1;
+            menus.frame(door, size, now, events).textures.clear();
+        };
+        (0..5).for_each(|_| frame(&mut menus, &mut door, vec![]));
+        for word in ["Copy invitation", "Also from other houses", "Send out", "Really send out", "Friends may come in"]
+        {
+            let pos = menus.place_of(word).unwrap_or_else(|| panic!("{word} at {size:?}, {text}")).center();
+            assert!(egui::Rect::from_min_size(Pos2::ZERO, menus.points()).contains(pos));
+            frame(&mut menus, &mut door, vec![Event::PointerMoved(pos)]);
+            for pressed in [true, false] {
+                let (button, modifiers) = (egui::PointerButton::Primary, egui::Modifiers::NONE);
+                frame(&mut menus, &mut door, vec![Event::PointerButton { pos, button, pressed, modifiers }]);
+            }
+            (0..3).for_each(|_| frame(&mut menus, &mut door, vec![]));
+        }
+        assert!(menus.wants().contains(&Want::Copy("the way back".into())));
+        let wishes = door.0.into_inner();
+        assert_eq!(wishes.len(), 3, "{wishes:?}");
+        assert_eq!(wishes[0], json!({"do": "let_friends_in", "far": false}));
+        assert_eq!(wishes[1]["do"], "send_out");
+        assert_ne!(wishes[1]["name"], "Ada");
+        assert_eq!(wishes[2], json!({"do": "let_friends_in", "friends": false}));
+    }
 }
 
 #[test]
