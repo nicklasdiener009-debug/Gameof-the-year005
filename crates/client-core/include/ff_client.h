@@ -100,7 +100,10 @@ enum {
     FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
                           * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE).
                           * The hands send it for a thing that doesn't fit into a full bag. */,
-    FF_REPLACE = 41       /* entity (a belt or lift), id (the transport to lay there instead) */,
+    FF_REPLACE = 41,      /* entity (a belt or lift), id (the transport to lay there instead) */
+    FF_GIVE_FOR_CLOCK = 42, /* id (guild clock), item, amount; list 0: mend it, 1 to 4: choose its bonus
+                             * (the first choice is free, amount 0). Within 20 m of the clock */
+    FF_KEEP_DRAWING = 43,   /* id (guild clock), item (the number of the unlock). Within 20 m */
     FF_REFIT = 45         /* entity (a machine that digs), id (the machine to set there instead) */
 };
 
@@ -138,7 +141,7 @@ typedef struct FfWish {
     FfPort from, to;
     const FfPos *via; /* may be NULL when via_count is 0 */
     size_t via_count;
-    int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
+    int32_t item;     /* FF_GIVE_FOR_UNLOCK, FF_GIVE_FOR_CLOCK and FF_KEEP_DRAWING */
     const FfStop *stops; /* only FF_SET_ROUTE */
     size_t stop_count;
     const int32_t *items; /* only FF_LETS_ITEMS and FF_REMOVE_MANY; else NULL */
@@ -295,6 +298,7 @@ enum {
     FF_FINISHED = 11,
     FF_NOT_KNOWN = 12, /* number: nobody can say whether it was done, because the same player has
                        * played from another place meanwhile. It is not tried again */
+    FF_CLOCK_CHANGED = 13, /* item (the number of the guild clock): it runs, or has another bonus */
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
