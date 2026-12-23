@@ -178,8 +178,8 @@ Nothing is built. Sites exchange goods by letters, and a route takes at least 20
 | If the bag is full, the rest lies in a crate | Players only refuse what doesn't fit; the world has no rule yet | missing | 6 |
 | Mark many things and remove them at once | One at a time | missing | 6 |
 | When a machine goes, its belts stay | They go with it (`Building::removal`), up to 50 m of belt | same: only the piece at the machine goes | 2 |
-| The first floor touches the ground, later ones attach to it, nothing falls down | Above 3 m something must stand right under a floor (`where_blocks_may_stand`). **No bridge or overhang** | change | 7 |
-| Machines never overlap; belts, pipes and poles may, with a warning | Blocks never overlap. A block may stand on an existing belt without a word | change for walls and machines | 7 |
+| The first floor touches the ground, later ones attach to it, nothing falls down | A floor also holds on to a floor beside it, so bridges and overhangs work (`floors_reach_out_from_floors_and_belts_pass_through_openings`) | same | 7 |
+| Machines never overlap; belts, pipes and poles may, with a warning | Blocks never overlap, and none may stand on a belt. Belts pass walls through a wall with an opening, lifts pass floors through a floor with one | same | 7 |
 | Highest building point *(not confirmed)* | 200 m above the land | same for all practical use | |
 | Most things in one world *(not confirmed)* | The budget is 40,000 machines ([QUALITY.md](QUALITY.md)); no limit for players | open: a limit per team, before others can join | |
 | Lines snap to openings and floors; holding the ghost still and nudging it | `crates/hands` | same | |
@@ -220,7 +220,7 @@ Tests: goods stay on the belt in order and at the same place in metres; nothing 
 Goal: up to 50 things in one command; what the bag can't hold waits in a parcel on the spot. Files: `crates/api`, `crates/world`, `crates/players`.
 Tests: removing a random factory with a full bag loses nothing; two players removing the same thing get it once.
 
-**7. Floors that reach out, and openings for belts** (building, content data)
+**7. Floors that reach out, and openings for belts: built.** (building, content data)
 Goal: floors attach to floors beside them; belts and lifts pass walls and floors only through an opening; no machine or wall on top of a belt.
 Files: `crates/building/src/{lib,line,grid}.rs`, `content/source`.
 Tests: a 20 m bridge between two towers; a wall over a belt is refused, a belt through an opening is not; random building still never overlaps. Raiding and defence reviews how strong an opening is.
