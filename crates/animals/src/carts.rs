@@ -597,7 +597,7 @@ fn leave(content: &Content, kind: TransportId, road: &[Pos], now: u64, stop_tick
     Phase::Road { left: now, arrives: now + ticks }
 }
 
-/// Swaps lot by lot at another team's yard, as long as the offer there is the one agreed to.
+/// Swaps whole lots at another team's yard, as long as the offer there is the one agreed to.
 /// Tells whether anything moved, and whether the cart has no lot left to pay with.
 fn barter(
     content: &Content,
@@ -609,30 +609,33 @@ fn barter(
 ) -> (bool, bool) {
     let mut moved = false;
     let Barter { give, want } = terms;
-    while let Some(offer) = offer.filter(|o| o.barter == terms) {
-        if cart.luggage.count(want.item) < want.amount {
-            break;
-        }
-        let Some((slots, inside)) = yards.look(yard, offer.team) else { break };
+    let there_now = offer.filter(|o| o.barter == terms).and_then(|o| yards.look(yard, o.team));
+    if let Some((slots, inside)) = there_now {
         let mut there = Luggage::new(slots);
         for s in &inside {
             there.lay(s.item, s.amount);
         }
-        let mut luggage = cart.luggage.clone();
-        let paid = luggage.take(&vec![(want.item, want.amount)]).is_ok();
-        let loaded = luggage.put(content, &vec![(give.item, give.amount)]).is_ok();
-        let stocked =
-            there.take(&vec![(give.item, give.amount)]).is_ok() && there.room(content, want.item) >= want.amount;
-        if !(paid && loaded && stocked && yards.take(yard, give)) {
-            break;
+        // As many lots as both sides have, halved until they fit: one take and one put.
+        let mut lots = (cart.luggage.count(want.item) / want.amount).min(there.count(give.item) / give.amount);
+        while lots > 0 {
+            // Both at most what is there, so neither overflows.
+            let (paid, got) = (want.amount * lots, give.amount.saturating_mul(lots));
+            let (mut luggage, mut after) = (cart.luggage.clone(), there.clone());
+            let fits = luggage.take(&vec![(want.item, paid)]).is_ok()
+                && luggage.put(content, &vec![(give.item, got)]).is_ok()
+                && after.take(&vec![(give.item, got)]).is_ok()
+                && after.room(content, want.item) >= paid;
+            if fits && yards.take(yard, Stack { item: give.item, amount: got }) {
+                if yards.put(yard, Stack { item: want.item, amount: paid }) {
+                    cart.luggage = luggage;
+                    moved = true;
+                    break;
+                }
+                // The yard didn't take it after all: its goods go back.
+                yards.put(yard, Stack { item: give.item, amount: got });
+            }
+            lots /= 2;
         }
-        if !yards.put(yard, want) {
-            // The yard didn't take it after all: its goods go back.
-            yards.put(yard, give);
-            break;
-        }
-        cart.luggage = luggage;
-        moved = true;
     }
     (moved, cart.luggage.count(want.item) < want.amount)
 }

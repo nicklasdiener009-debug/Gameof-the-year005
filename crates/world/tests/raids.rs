@@ -1104,6 +1104,10 @@ mod here {
         let offer = |yard| PlayerCommand::OfferTrade { yard, offer: Some(barter) };
         assert_eq!(g.try_as(ada, offer(theirs)), Err(Refusal::NotPossibleHere {}), "not her yard");
 
+        let part = g.w.content().machines.iter().flat_map(|m| &m.tiers).find_map(|t| t.key_part).unwrap();
+        let heart = Barter { give: Stack { item: part, amount: 1 }, ..barter };
+        let barter_heart = PlayerCommand::OfferTrade { yard: theirs, offer: Some(heart) };
+        assert_eq!(g.try_as(eve, barter_heart), Err(Refusal::Invalid {}), "a key part is not for trade");
         let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![] };
         let stops = vec![stop(mine, true, Some(ore)), stop(theirs, false, None), stop(mine, false, Some(plank))];
         let set = PlayerCommand::SetRoute { route: None, stops };

@@ -211,7 +211,9 @@ impl World {
                 let reach = if inside.contains_key(&player) { AWAY_MM } else { AMBUSH_MM };
                 let pos = self.players.get(player).map(|p| p.pos);
                 let there = self.stands_on_land_of(player, m.raided)
-                    || pos.is_some_and(|pos| self.caravan_near(m.raided, pos, reach));
+                    // Somebody at home isn't drawn in by a cart that is driven past.
+                    || !self.stands_on_land_of(player, m.raiders)
+                        && pos.is_some_and(|pos| self.caravan_near(m.raided, pos, reach));
                 match (there, inside.contains_key(&player)) {
                     (true, false) => self.raider_comes(now, player, m, RaidId(id)),
                     (false, true) => self.raider_goes(now, player),

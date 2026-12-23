@@ -99,7 +99,10 @@ impl World {
             if others as u64 >= self.number("trade_offers_each_team", 8) {
                 return Err(Refusal::NoRoom {});
             }
-            let solid = |s: Stack| self.content.item(s.item).is_some_and(|i| i.form == Form::Solid && i.stack > 0);
+            let solid = |s: Stack| {
+                !self.is_key_part(s.item)
+                    && self.content.item(s.item).is_some_and(|i| i.form == Form::Solid && i.stack > 0)
+            };
             if give.amount == 0 || want.amount == 0 || give.item == want.item || !solid(give) || !solid(want) {
                 return Err(Refusal::Invalid {});
             }
@@ -119,6 +122,10 @@ impl World {
     /// A raider takes what fits into the sack from a cart of the raided team, and holds it up.
     pub(crate) fn rob_cart(&mut self, who: Who, id: EntityId) -> Result<(), Refusal> {
         let cart = self.carts.get(id).ok_or(Refusal::NoSuchThing {})?;
+        // On the road only: at a yard it is part of the base, with the base's rules.
+        if matches!(cart.phase, Phase::Stop { .. }) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         let owner = self.carts.route(cart.route).ok_or(Refusal::NoSuchThing {})?.team;
         if !self.hours.raids.visitors().any(|(p, _, team)| p == who.id && team == owner) {
             return Err(Refusal::NotPossibleHere {});
@@ -129,7 +136,8 @@ impl World {
         let fresh = !matches!(cart.phase, Phase::Held { .. });
         let mut room = self.hours.raids.room_in_sack(&self.hours.rules, who.id);
         let (mut taken, mut value) = (Vec::new(), 0u64);
-        for &(item, there) in &load {
+        // A key part has its own rules, so no sack takes one.
+        for &(item, there) in load.iter().filter(|(item, _)| !self.is_key_part(*item)) {
             let each = self.content.item(item).map_or(0, |i| u64::from(i.value));
             // A thing without value takes no room.
             let fits = room.checked_div(each).map_or(there, |n| u32::try_from(n).unwrap_or(u32::MAX).min(there));
@@ -139,7 +147,7 @@ impl World {
                 taken.push((item, fits));
             }
         }
-        if taken.is_empty() && !load.is_empty() {
+        if taken.is_empty() && load.iter().any(|(item, _)| !self.is_key_part(*item)) {
             return Err(Refusal::NoRoom {});
         }
         let now = self.tick();
@@ -159,6 +167,10 @@ impl World {
             self.tell_team(owner, Event::CartRobbed { cart: id, pos });
         }
         Ok(())
+    }
+
+    fn is_key_part(&self, item: ItemId) -> bool {
+        self.content.machines.iter().flat_map(|m| &m.tiers).any(|t| t.key_part == Some(item))
     }
 
     /// Whether a cart of this team that is on the road, or held up there, is this near.
