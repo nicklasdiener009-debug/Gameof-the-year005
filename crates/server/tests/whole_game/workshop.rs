@@ -226,7 +226,7 @@ impl Run {
 
             let clinker = c.find_item("clinker").unwrap();
             for _ in 0..r.ticks * 2 + 200 {
-                self.step(3);
+                self.step(ff_base::STEPS_PER_TICK);
                 if self.game.world.tick().is_multiple_of(100) {
                     let v = self.game.world.factory().view(&c, engine.entity).unwrap();
                     let stock = |item| v.inside.iter().filter(|s| s.item == item).map(|s| s.amount).sum::<u32>();
@@ -302,6 +302,7 @@ impl Run {
             .unwrap();
         self.extract(id, resource);
     }
+
     pub(super) fn extract(&mut self, id: MachineId, resource: ff_content::ResourceId) {
         let c = self.c.clone();
         let m = c.machine(id).unwrap();
@@ -319,6 +320,8 @@ impl Run {
             .map(|(_, d)| d.pos)
             .collect();
         deposits.sort_by_key(|p| p.distance(self.feet()));
+        // If a cliff defeats the walker, return to the last save and
+        // walk to another deposit. Only keep a fully traversed path.
         let save = self.game.sections();
         let at = deposits
             .into_iter()

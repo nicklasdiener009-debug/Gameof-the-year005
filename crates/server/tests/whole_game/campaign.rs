@@ -18,14 +18,15 @@ mod discoveries;
 mod walk;
 #[path = "workshop.rs"]
 mod workshop;
+
 const TEAM: TeamId = TeamId(0);
+
 struct Run {
     game: Game,
     c: Arc<Content>,
     map: Arc<Map>,
     player: PlayerId,
     payer: PlayerId,
-
     made: BTreeSet<ItemId>,
     built: BTreeSet<MachineId>,
     ran: BTreeSet<RecipeId>,
@@ -109,7 +110,7 @@ impl Run {
         let r = c.recipe(id).unwrap();
         self.stock(self.player, &r.inputs);
         self.act(Cmd::CraftByHand { recipe: id, times: 1 });
-        self.step(u64::from(r.ticks) * 3 + 3);
+        self.step((u64::from(r.ticks) + 1) * ff_base::STEPS_PER_TICK);
         for &(item, n) in &r.outputs {
             assert!(self.game.world.players().get(self.player).unwrap().bag.count(item) >= n, "{}", r.id);
             self.made.insert(item);
@@ -126,7 +127,9 @@ impl Run {
                     Some(unlock) => Cmd::GiveForUnlock { unlock, item, amount },
                     None => Cmd::GiveForStage { item, amount },
                 };
-                self.send(self.payer, cmd).unwrap();
+                self.send(self.payer, cmd).unwrap_or_else(|e| {
+                    panic!("payment for {unlock:?}, {} x {amount}: {e:?}", self.c.item(item).unwrap().id)
+                });
                 left -= amount;
             }
         }
@@ -266,9 +269,15 @@ impl Run {
             assert_eq!(u64::from(team.delivery_pct()), share);
             let delivery: Vec<_> =
                 s.delivery.iter().map(|&(i, n)| (i, (u64::from(n) * share).div_ceil(100) as u32)).collect();
+            assert!(!delivery.is_empty());
+            assert!(team.delivery(&c).iter().all(|(_, total, left)| total == left));
             self.game.world.take_events();
             self.pay(None, &delivery);
             let events = self.game.world.take_events();
+            assert_eq!(
+                events.iter().filter(|e| matches!(e, Event::StageReached { .. } | Event::Finished {})).count(),
+                1
+            );
             assert_eq!(u32::from(self.game.world.progress().great_clock(&c).built), s.order);
             let team = self.game.world.progress().team(TEAM).unwrap();
             if s.order as usize == c.stages.len() {
