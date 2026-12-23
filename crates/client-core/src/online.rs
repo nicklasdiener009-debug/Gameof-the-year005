@@ -703,7 +703,7 @@ impl Online {
                         seen.heard(step, body);
                     }
                 }
-                self.fights.heard(step, list);
+                self.fights.heard(step, list.0);
                 // the own fighter is only in the first part
                 if part == 0 && self.fights.is_news(step) {
                     self.fighter(view, your_move, you);
@@ -719,11 +719,13 @@ impl Online {
                 self.fights.wear(gear);
             }
             ServerMessage::Pieces { list } => view.pieces = list,
-            ServerMessage::Party { ready, why } => view.party = Some(Party { ready, why }),
+            ServerMessage::Party { ready, why, open } => view.party = Some(Party { ready, why, open }),
             ServerMessage::Round { exits_open, ends, leaves, danger, chests } => {
                 view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests });
             }
             ServerMessage::EmptyChests { at } => view.empty_chests = at,
+            ServerMessage::WallStores { list } => view.wall_stores = list,
+            ServerMessage::RaidReport { report } => view.raid_report = Some(report),
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -738,7 +740,7 @@ impl Online {
                 if !motion.possible() || !places.into_iter().all(|p| view.in_the_world(p)) {
                     self.impossible(view);
                 } else {
-                    self.bodies(view, step, your_move, &you, list);
+                    self.bodies(view, step, your_move, &you, list.0);
                 }
             }
             ServerMessage::Doing { step, list } => {
@@ -902,6 +904,8 @@ impl Online {
         view.treating = None;
         (view.party, view.round) = (None, None);
         view.empty_chests.clear();
+        view.wall_stores.clear();
+        view.raid_report = None;
         self.times.start(step);
         self.heard_us = self.now_us;
         self.lost_abroad_us = None;

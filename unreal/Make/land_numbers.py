@@ -2,7 +2,7 @@
 world/unreal/valley.py for test pictures, so that both show the same land."""
 
 # For each layer of the ground: metres that its picture covers, its tint, its turn, how rough it is.
-SOIL = [(2.0, (.62, .74, .34), 0.0, .92), (3.0, (.36, .32, .25), .7, .90), (2.3, (.80, .74, .68), 1.4, .86), (2.2, (.42, .41, .38), 2.1, .72),
+SOIL = [(2.0, (.64, .92, .44), 0.0, .92), (3.0, (.36, .32, .25), .7, .90), (2.3, (.80, .74, .68), 1.4, .86), (2.2, (.42, .41, .38), 2.1, .72),
         (5.4, (.36, .42, .50), .4, .80), (3.6, (.92, .96, 1.04), 1.1, .60)]
 DAMP = (.42, .40, .38)
 # The seasons on the land. What dried and turned green looks like, as parts of its own lightness, and snow.
@@ -14,7 +14,7 @@ SNOW = (.72, .77, .85)
 YEAR = {"Leaf": (.25, 1.0, .65), "Gold": (.25, .80, .65), "Needle": (0, .10, .75), "Beard": (0, 0, .5), "Dead": (0, 0, .8), "Herb": (.8, .8, .8),
         "turf": (1.0, .75, .85), "plant": (.6, .9, .7), "solid": (0, 0, 1.0)}
 # How much lighter a meadow is with its blades than its bare ground, for where they are too far to draw.
-MEADOW = (1.55, 1.38, 1.15)
+MEADOW = (1.38, 1.36, 1.22)
 # What stands for the bed under water that nobody can look into.
 POOL = (.030, .027, .014)
 BARK = {"Bark": (.62, .56, .50), "Pine": (.60, .50, .44), "Birch": (.80, .78, .74)}
@@ -22,8 +22,12 @@ BARK = {"Bark": (.62, .56, .50), "Pine": (.60, .50, .44), "Birch": (.80, .78, .7
 TAR = ((.006, .005, .004), .12, .24)
 # The water of a spring, that nobody can look into.
 WELL = ((.020, .028, .022), .06, .30)
+# Grass: its colour at the root and at the tip, the tip's height in cm, how much of the picture's light and dark and
+# how much of its own hue is left. Then how light each picture is on the whole.
+GRASS = ((.062, .078, .020), (.150, .185, .040), 38, .45, .25)
+MIDDLE = {"grass_medium_01": .107, "grass_medium_02": .297}
 # The scans were lit by another sun than ours; these bring them together.
-TINT = {"grass_medium_01": (.95, 1.0, .58), "grass_medium_02": (.90, .88, .52), "fern_02": (.75, .85, .50), "rock_moss_set_02": (.62, .62, .60), "rock_moss_set_01": (.58, .58, .56),
+TINT = {"fern_02": (.75, .85, .50), "rock_moss_set_02": (.62, .62, .60), "rock_moss_set_01": (.58, .58, .56),
         "dead_tree_trunk_02": (.60, .55, .50), "tree_stump_01": (.60, .56, .50), "nettle_plant": (.60, .66, .45), "celandine_01": (.65, .70, .50), "shrub_02": (.70, .78, .48)}
 # Leaves of our own: colours by the tone of the corner (place, colour), whether leaf.png lies on them,
 # and how much light comes through.

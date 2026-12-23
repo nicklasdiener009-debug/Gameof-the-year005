@@ -879,3 +879,33 @@ fn floors_reach_out_from_floors_and_belts_pass_through_openings() {
     assert_eq!(through(&wall), Err(Refusal::Blocked {}));
     assert_eq!(through(&open), Ok(()));
 }
+
+#[test]
+fn the_squares_of_a_team_are_what_a_walk_through_everything_finds() {
+    let mut s = random_site(8, 1500);
+    let walk = |b: &Building| {
+        let square = |v: i32| v.div_euclid(ff_building::MARK_M * 1000) as i16;
+        let mut all = std::collections::BTreeSet::new();
+        for (_, built) in b.all().filter(|(_, built)| built.team == US) {
+            match &built.shape {
+                Shape::Block { pos, .. } => drop(all.insert((square(pos.x), square(pos.z)))),
+                Shape::Line { points, .. } => all.extend(points.iter().map(|p| (square(p.x), square(p.z)))),
+            }
+        }
+        all.into_iter().collect::<Vec<_>>()
+    };
+    let marks = |b: &Building| b.marks(US).collect::<Vec<_>>();
+    assert!(marks(&s.b).len() > 20);
+    assert_eq!(marks(&s.b), walk(&s.b));
+    assert_eq!(marks(&read(&s.c, &s.bytes()).unwrap()), walk(&s.b));
+    let things: Vec<EntityId> = s.b.all().map(|(e, _)| e).collect();
+    for (i, e) in things.into_iter().enumerate() {
+        for e in s.b.removal(e) {
+            s.b.remove(&s.c, e);
+        }
+        if i % 50 == 0 {
+            assert_eq!(marks(&s.b), walk(&s.b));
+        }
+    }
+    assert_eq!(marks(&s.b), []);
+}

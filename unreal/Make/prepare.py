@@ -7,8 +7,11 @@ import os
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import calm
+import layers as looks
 import turn
 
 sys.path[:0] = [str(Path(__file__).resolve().parent / part) for part in ("factory_parts", "effects_parts")]
@@ -59,15 +62,19 @@ def factory():
         print("no finished machines, belts and goods: only plain pieces")
     listed = bake.make(sources, target, UNREAL.parent / "content/data")
     used = {material for levels in listed.values() for level in levels.values() for material in level["materials"]}
-    layers = {}
+    layers, scans = {}, {}
     for source in sources:
         for material in used:
+            if (source / f"{material}_colour.png").exists() and not calm.left(material):
+                scans[material] = source
             for end in ("colour", "normal", "orm", "glow"):
                 if (source / f"{material}_{end}.png").exists():
                     shutil.copyfile(source / f"{material}_{end}.png", target / f"{material}_{end}.png")
         if (source / "layers.json").exists():
             layers.update(json.loads((source / "layers.json").read_text("utf-8")))
-    (target / "layers.json").write_text(json.dumps({k: v for k, v in layers.items() if k in used}, indent=1), "utf-8")
+    with ThreadPoolExecutor(min(os.cpu_count() or 1, 4)) as many:
+        list(many.map(lambda one: calm.surface(one[0], one[1], target), scans.items()))
+    (target / "layers.json").write_text(json.dumps({k: {**layers.get(k, {}), **looks.house(k)} for k in sorted(used) if k in layers or looks.house(k)}, indent=1), "utf-8")
 
 
 def effects():

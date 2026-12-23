@@ -17,8 +17,8 @@ use ff_content::{
 };
 use ff_hands::{Section, What};
 use ff_protocol::{
-    BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, Swing,
-    TeamCount, TeamNews, LOOK_UP_DEGREES,
+    BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, RaidReport,
+    Swing, TeamCount, TeamNews, WallStoreSeen, LOOK_UP_DEGREES,
 };
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
@@ -94,6 +94,7 @@ pub struct Party {
     pub ready: Vec<PlayerId>,
     /// Why they can't although they want to.
     pub why: Option<Refusal>,
+    pub open: Vec<ff_base::StateHash>,
 }
 
 /// What the server tells of the round one is in.
@@ -356,6 +357,10 @@ pub struct View {
     pub round: Option<RoundNews>,
     /// Where the chests of the big map stand that are empty, as far as the server told.
     pub empty_chests: Vec<Pos>,
+    /// What the wall stores of the own team feed and guard.
+    pub wall_stores: Vec<WallStoreSeen>,
+    /// How the last raid hour went, once there has been one.
+    pub raid_report: Option<RaidReport>,
     pub notes: Vec<Note>,
     /// Wishes not yet answered, by their numbers.
     pub asked: BTreeMap<u32, PlayerCommand>,
@@ -411,6 +416,8 @@ impl View {
             party: None,
             round: None,
             empty_chests: Vec::new(),
+            wall_stores: Vec::new(),
+            raid_report: None,
             notes: vec![],
             asked: BTreeMap::new(),
             happened: vec![],
@@ -433,6 +440,8 @@ impl View {
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
         self.empty_chests.clear();
+        self.wall_stores.clear();
+        self.raid_report = None;
         self.learned += 1;
     }
 
@@ -943,7 +952,16 @@ impl View {
             let space = section.space(content, i).ok_or(Refusal::NoSuchThing {})?;
             self.deposit(&p.kind, &space)?;
         }
-        section.runs.iter().try_for_each(|r| self.building.way_free(land, &r.points, [None, None]))
+        section.runs.iter().try_for_each(|r| self.building.way_free(land, &r.points, [r.from, r.to].map(standing)))
+    }
+
+    /// Whether a line may come along by itself: of a kind that is known, to things of the own team,
+    /// and with nothing in its way.
+    pub(crate) fn line_may_come(&self, kind: TransportId, points: &[Pos], ends: [Option<EntityId>; 2]) -> bool {
+        let ours = |e: &EntityId| self.building.get(*e).is_some_and(|b| b.team == self.team);
+        self.may(|u| u.transports.contains(&kind)).is_ok()
+            && ends.iter().flatten().all(ours)
+            && self.building.way_free(&*self.land, points, ends).is_ok()
     }
 
     /// The price of a line of this way. For ghosts of lines that can't be built or aren't
@@ -1192,8 +1210,10 @@ impl View {
                 }
                 self.hold(*item, 1)?;
             }
+            // Whether a raid is on, and what stands above a wall, the server knows.
+            PlayerCommand::BeatTool { item, .. } => self.hold(*item, 1)?,
             // Not part of the world yet.
-            PlayerCommand::Exit {} | PlayerCommand::BeatTool { .. } => return Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Exit {} => return Err(Refusal::NotPossibleHere {}),
         }
         Ok(vec![])
     }
@@ -1234,6 +1254,14 @@ impl carts::Built for View {
     }
     fn water(&self, x: i32, z: i32) -> Option<i32> {
         self.land.land().water(x, z)
+    }
+}
+
+/// The thing that stands already at this end of a planned line.
+fn standing(end: ff_hands::End) -> Option<EntityId> {
+    match end {
+        ff_hands::End::Thing(port) => Some(port.entity),
+        ff_hands::End::Part(..) => None,
     }
 }
 

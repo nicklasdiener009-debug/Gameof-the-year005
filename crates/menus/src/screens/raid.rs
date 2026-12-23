@@ -45,10 +45,10 @@ impl Raid {
                 member(ui, kit, m, phase);
             }
         });
-        inside(ui, room, "how", |ui| {
+        scrolled(ui, room, "how", |ui| {
             kit.heading(ui, &kit.say("raid.how"));
             let ahead = ((num(&r["starts_s"]) - num(&r["closes_s"])) / 60.0).round();
-            for n in 1..=5 {
+            for n in 1..=6 {
                 let words = kit.words.with(&format!("raid.how_{n}"), &[("n", &kit.words.number(ahead, 0))]);
                 kit.text(ui, words, BODY, TEXT, Weight::Regular);
             }
@@ -196,7 +196,7 @@ impl Report {
         left.max.x -= 20.0;
         room.min.x += 20.0;
         scrolled(ui, left, "lost", |ui| {
-            team(ui, kit, "raid.by", text_of(&r["raided_by"]));
+            team(ui, kit, "raid.by", text_of(&r["raided_by"]), yes(&r["by_far"]));
             kit.heading(ui, &kit.say("raid.lost"));
             loot(ui, kit, &r["lost"], "raid.lost_none");
             ui.add_space(6.0);
@@ -208,7 +208,7 @@ impl Report {
             kit.text(ui, words, BODY, SOFT, Weight::Regular);
         });
         scrolled(ui, room, "won", |ui| {
-            team(ui, kit, "raid.at", text_of(&r["raided"]));
+            team(ui, kit, "raid.at", text_of(&r["raided"]), yes(&r["at_far"]));
             kit.heading(ui, &kit.say("raid.won"));
             loot(ui, kit, &r["won"], "raid.won_none");
             if !list(&r["dropped"]).is_empty() {
@@ -221,8 +221,9 @@ impl Report {
     }
 }
 
-fn team(ui: &mut Ui, kit: &Kit, key: &str, name: &str) {
+fn team(ui: &mut Ui, kit: &Kit, key: &str, name: &str, far: bool) {
     let words = match name {
+        "" if far => kit.say(&format!("{key}_far")),
         "" => kit.say(&format!("{key}_nobody")),
         name => kit.words.with(&format!("{key}_team"), &[("team", name)]),
     };

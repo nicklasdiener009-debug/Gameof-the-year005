@@ -17,6 +17,7 @@ import unittest
 import zlib
 from array import array
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent / "factory_parts"))
@@ -173,6 +174,16 @@ class Baked(unittest.TestCase):
                 for a, b in zip(got, want, strict=True):
                     self.assertAlmostEqual(a, b, places=6)
             self.assertEqual(glb.read(attributes["TEXCOORD_6"]), [(0, 0)] * 3)
+
+    def test_a_mark_that_the_game_cannot_read_never_gets_to_it(self):
+        def named(*names):
+            return SimpleNamespace(top=lambda: [{"name": n} for n in names], json={})
+        with mock.patch.object(bake, "states_of", return_value=[]):
+            # where hands work means nothing to the game
+            self.assertEqual(bake.marks("loom", named("way_work_1", "way_in_1_2")), ["model loom", "way_in_1_2 0.0000 0.0000 -0.0000"])
+            for bad in ("way_in_first", "port_belt_left_1"):
+                with self.assertRaises(ValueError):
+                    bake.marks("loom", named(bad))
 
     def test_laid_pieces_touch(self):
         self.assertEqual([bake.closed(x) for x in (-0.486, 0.486, 0.5, 0.47, 0.0)], [-0.5, 0.5, 0.5, 0.47, 0.0])

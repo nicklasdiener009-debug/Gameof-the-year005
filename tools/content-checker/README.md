@@ -35,9 +35,13 @@ Planning a recipe takes longer the more it has to connect: every belt counts onc
 
 Nothing is measured with people in our game yet. The hours are still a rule, so that no change makes a stage longer or shorter unnoticed; when playtests give real numbers, change `assumptions.json`, not the rule.
 
-- **Yardstick:** Satisfactory 1.0, put into our format by `content/reference/yardstick.py`, comes out at 70 / 101 / 158 hours for one quick, typical or slow player. Real players say 70 and 113 hours, and first runs 100 to 200 ([player reports](https://steamcommunity.com/app/526870/discussions/0/4843149028231506387)). Its director said 80 to 100 ([interview](https://www.pcgamesn.com/satisfactory/satisfactory-game-length)). All player speeds were multiplied until this fitted. How the time splits between planning, building and exploring is still a guess.
+- **Yardstick:** Satisfactory 1.0, put into our format by `content/reference/yardstick.py`, comes out at 70 / 101 / 158 hours for one quick, typical or slow player. Real players say 70 and 113 hours, and first runs 100 to 200 ([player reports](https://steamcommunity.com/app/526870/discussions/0/4843149028231506387)). Its director said 80 to 100 ([interview](https://www.pcgamesn.com/satisfactory/satisfactory-game-length)). All player speeds were multiplied until this fitted (again on 2026-12-23, when carrying came in: times 0.945). How the time splits between planning, building and exploring is still a guess.
 - **Several players:** a team of n works n^0.8 times as fast. This is a guess without a source, and it matters a lot.
 - **Expeditions:** 25 minutes each, half succeed, a success gives one found recipe. These are proposals, not decided.
 - `ranges` holds a low and a high value for every guess. `study` tries them one by one.
 
-Not counted yet: transport costs and routes, walking, machine tiers and speed settings, raids, trade delays, and expedition loot other than recipes. Extractors run at 100% purity. Whether the ore places on the map give enough is checked by `content/supply.py`. Basic raw solids can also be picked up by hand.
+- **Carrying:** prices and the parts for new machines are carried by hand, one round for every kind of goods, 200 m each way, on foot or with the best horse, half as often once horse carts drive. A guess.
+- **Used up again and again:** a meal and a drink for each player every half hour, and what 200 pieces of the newest wall eat, at 3 played hours a day. A guess.
+- **One player alone:** the planned hours are for a team of four. Alone it takes about 3 times as long, mostly because every line must be planned by the same head; the check only holds it under 3.3 times.
+
+Not counted yet: transport costs and routes, walking between machines beyond that, machine tiers and speed settings, raids, trade delays, and expedition loot other than recipes. Extractors run at 100% purity. Whether the ore places on the map give enough is checked by `content/supply.py`. Basic raw solids can also be picked up by hand.

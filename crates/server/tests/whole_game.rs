@@ -1,10 +1,12 @@
-//! Two players of one team begin a new game on the real land with the real content, and do only
-//! what the engine lets a person do: walk, look, press keys, and send what the screens send.
+//! Opening games over client connections and whole campaigns through the server action log.
+//! The campaigns supply repeat batches of proven goods. See docs/playthrough.md.
 //!
 //! The land is not in git, so it is asked for by name:
 //!
 //!     FF_MAP=... cargo test --release -p ff-server --test whole_game -- --ignored --nocapture
 
+#[path = "whole_game/campaign.rs"]
+mod campaign;
 #[path = "common/clocked.rs"]
 mod clocked;
 mod common;

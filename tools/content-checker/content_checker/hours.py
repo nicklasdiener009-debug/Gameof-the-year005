@@ -5,6 +5,11 @@ for production. More machines mean more building and less waiting; the player pi
 mix that finishes the goal soonest. Machines stay for later goals and keep working while
 the player plans and builds. The parts for new machines are made by the machines the player
 already has, so a factory can only grow at a certain pace.
+
+Two more things take time. Hauling: prices and the parts for new machines are carried by hand,
+one round for every kind of goods and more when it doesn't fit on one, faster and in bigger loads
+with a horse, and less often once carts drive by themselves. And goods that are used up and made
+again all the time: meals, drinks and what walls eat.
 """
 import json
 import math
@@ -28,10 +33,11 @@ class Plan:
     new: dict
     used: set
     raws: set
+    haul: float = 0.0
 
     @property
     def hours(self):
-        return self.design + self.explore + self.build + self.wait
+        return self.design + self.explore + self.build + self.wait + self.haul
 
 
 @dataclass
@@ -46,10 +52,11 @@ class GoalTime:
     expedition: float            # only the part that did not fit into waiting for production
     new_machines: int
     machines_total: int
+    haul: float = 0.0
 
     @property
     def hours(self):
-        return self.design + self.explore + self.build + self.wait + self.overhead + self.expedition
+        return self.design + self.explore + self.build + self.wait + self.haul + self.overhead + self.expedition
 
 
 @dataclass
@@ -64,8 +71,15 @@ class Estimate:
         return out
 
 
+# Carrying and upkeep are the same for every kind of player. These values count neither.
+CHORES = {"walk_m_per_s": 5.0, "bag_places": 40, "haul_metres": 0, "cart_trips_left": 1.0, "wall_pieces": 0, "played_hours_per_day": 1}
+
+
 def load_assumptions(path=None):
-    return json.loads(Path(path or Path(__file__).with_name("assumptions.json")).read_text(encoding="utf-8"))
+    a = json.loads(Path(path or Path(__file__).with_name("assumptions.json")).read_text(encoding="utf-8"))
+    for profile in a["profiles"].values():
+        profile.update({k: a[k] for k in CHORES})
+    return a
 
 
 def _plan(c, runs, owned, wait, lead, a, team):
@@ -105,7 +119,30 @@ def effort(c, process):
     return max(1.0, sum(1 if c.items[i].form == "solid" else 2 for i in links) / 2)
 
 
-def _finish(c, net, goal_runs, wait, owned, known, found, a, team):
+def _haul(c, loads, unlocked, a):
+    """Hours one pair of hands needs to carry `loads` home: {item: amount} for each."""
+    speed, places, drives = a["walk_m_per_s"], a["bag_places"], bool(c.carts & unlocked)
+    for name, mps, slots in c.mounts:
+        if name in unlocked:
+            speed, places = max(speed, mps), places + slots
+    trips = sum(math.ceil(n / (c.items[i].stack * places)) for load in loads for i, n in load.items() if c.items[i].stack)
+    return trips * 2 * a["haul_metres"] / speed / 3600 * (a["cart_trips_left"] if drives else 1.0)
+
+
+def _upkeep(c, goal, unlocked, made, a, team_size, hours):
+    """What gets used up in the `hours` a goal is planned to take, and has to be made again."""
+    used = {}
+    for items in c.fare.values():
+        if ready := [i for i in items if i in made]:
+            used[ready[0]] = used.get(ready[0], 0) + team_size * hours / c.fare_hours
+    if walls := [eats for name, eats in c.walls if name in unlocked]:
+        for i, per_day in walls[-1].items():  # the newest kind of wall stands round the base
+            if i in made:
+                used[i] = used.get(i, 0) + a["wall_pieces"] * per_day * hours / a["played_hours_per_day"]
+    return {i: math.ceil(n) for i, n in used.items()}
+
+
+def _finish(c, net, goal_runs, wait, owned, known, found, a, team, price, unlocked):
     """How the team reaches a goal with `wait` hours of production."""
     material_runs = {}
     for _ in range(4):  # the parts for new machines need machines of their own
@@ -132,17 +169,18 @@ def _finish(c, net, goal_runs, wait, owned, known, found, a, team):
     size, added = sum(owned.values()) + team, sum(new.values())
     work = sum(x * c.processes[p].seconds for p, x in material_runs.items() if c.processes[p].machine) / 3600
     growth = work / added * math.log((size + added) / size) if added else 0.0
-    return Plan(design, explore, build + hand, wait + max(0.0, growth - build), new, runs, raws)
+    haul = _haul(c, (price, parts), unlocked, a) / team
+    return Plan(design, explore, build + hand, wait + max(0.0, growth - build), new, runs, raws, haul)
 
 
-def _best_plan(c, usable, goal, owned, known, found, a, team):
+def _best_plan(c, usable, goal, used_up, unlocked, owned, known, found, a, team):
     net = Network(c, usable)
-    goal_runs = _make(net, goal.cost)
+    goal_runs = _make(net, {i: goal.cost.get(i, 0) + used_up.get(i, 0) for i in goal.cost.keys() | used_up.keys()})
     plans = {}
 
     def hours(k):
         if k not in plans:
-            plans[k] = _finish(c, net, goal_runs, WAITS[k], owned, known, found, a, team)
+            plans[k] = _finish(c, net, goal_runs, WAITS[k], owned, known, found, a, team, goal.cost, unlocked)
         return plans[k].hours
 
     # Coarse steps first, then the neighbours of the best one.
@@ -152,11 +190,16 @@ def _best_plan(c, usable, goal, owned, known, found, a, team):
 
 def estimate(c, a, team_size, team_exponent, expeditions=None):
     """`expeditions`: None, or how much of its playing time the team spends there (see assumptions)."""
+    a = {**CHORES, **a}
     team = team_size ** team_exponent
     est, owned, known, found = Estimate(), {}, set(), set()
     stage_number = {s.id: n for n, s in enumerate(c.stages)}
     trip_hours, books = 0.0, list(c.finds)
     lucky = set()
+    goals_in = {}
+    for g in c.goals:
+        goals_in[g.stage] = goals_in.get(g.stage, 0) + 1
+    planned = {s.id: s.planned_hours for s in c.stages}
     for g, unlocked in timeline(c):
         if expeditions:
             wins = trip_hours * 60 / expeditions["minutes"] * expeditions["success"] * expeditions["finds_per_success"]
@@ -168,10 +211,11 @@ def estimate(c, a, team_size, team_exponent, expeditions=None):
         if any(i not in made for i in g.cost):
             est.blocked = g.id
             return est
-        plan = _best_plan(c, usable, g, owned, known, found, a, team)
+        used_up = _upkeep(c, g, unlocked, made, a, team_size, planned[g.stage] / goals_in[g.stage])
+        plan = _best_plan(c, usable, g, used_up, unlocked, owned, known, found, a, team)
         if lucky:  # a found recipe is only used when it saves more time than learning it costs
             _, more = reach(c, unlocked | lucky, optional=True)
-            plan = min(plan, _best_plan(c, more, g, owned, known, found, a, team), key=lambda x: x.hours)
+            plan = min(plan, _best_plan(c, more, g, used_up, unlocked | lucky, owned, known, found, a, team), key=lambda x: x.hours)
         for p, n in plan.new.items():
             owned[p] = owned.get(p, 0) + n
         known |= {c.processes[p].resource or p for p in plan.used}   # a better mine on an ore you know needs no new plan
@@ -181,7 +225,7 @@ def estimate(c, a, team_size, team_exponent, expeditions=None):
             away = expeditions["share"] / (1 - expeditions["share"]) * (plan.hours - plan.wait) * a["overhead"]
             trip_hours += away
         est.goals.append(GoalTime(g.id, g.stage, plan.design, plan.explore, plan.build, plan.wait,
-                                  (a["overhead"] - 1) * plan.hours, max(0.0, away - plan.wait), sum(plan.new.values()), sum(owned.values())))
+                                  (a["overhead"] - 1) * plan.hours, max(0.0, away - plan.wait), sum(plan.new.values()), sum(owned.values()), plan.haul))
     return est
 
 
@@ -201,6 +245,15 @@ def check_hours(c, est, tolerance, min_total):
     if min_total and total < min_total:
         out.append(Finding("error", "TOO_SHORT", "whole game", f"takes about {total:.0f} h, less than {min_total:g} h"))
     return out
+
+
+def check_solo(c, est, longest):
+    """One player alone: no stage may take more than `longest` times what is planned for a whole team."""
+    if est.blocked:
+        return [Finding("error", "HOURS_BLOCKED", est.blocked, "a player alone can't finish this goal")]
+    per = est.per_stage()
+    return [Finding("error", "SOLO_TOO_LONG", s.id, f"takes one player alone about {per[s.id]:.0f} h, more than {longest:g} times the planned {s.planned_hours:g} h")
+            for s in c.stages if per.get(s.id, 0) > longest * s.planned_hours]
 
 
 def check_pace(c, est, longest_unlock, delivery_share, landmarks):

@@ -37,10 +37,12 @@ pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_combat::FINE;
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
-pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
+pub use ff_hands::{
+    key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Setting, Unread,
+};
 pub use ff_protocol::{
-    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing,
-    TeamNews, TeamShare, BUILT_SQUARE_M,
+    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, RaidLoot,
+    RaidReport, SwordDoing, TeamNews, TeamShare, WallStoreSeen, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
@@ -55,7 +57,6 @@ use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack,
 use ff_base::{Pos, StateHash};
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
-use ff_hands::Setting;
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
@@ -278,6 +279,12 @@ impl Client {
         )
     }
 
+    /// Whether a round at the selected destination has room for our team.
+    pub fn round_open(&self) -> bool {
+        let Source::Online(s) = &self.source else { return false };
+        s.rounds.get(s.selected).is_some_and(|(_, hash)| self.party().is_some_and(|p| p.open.contains(hash)))
+    }
+
     /// Changing plans withdraws a previous Ready, including one still on the wire.
     pub fn select_destination(&mut self, index: usize) -> bool {
         let Source::Online(s) = &mut self.source else { return false };
@@ -305,6 +312,16 @@ impl Client {
     /// Where the chests of the big map stand that are empty, near the player.
     pub fn empty_chests(&self) -> &[Pos] {
         &self.view.empty_chests
+    }
+
+    /// What the wall stores of the own team feed and guard, as the server told.
+    pub fn wall_stores(&self) -> &[WallStoreSeen] {
+        &self.view.wall_stores
+    }
+
+    /// How the last raid hour went, once there has been one.
+    pub fn raid_report(&self) -> Option<&RaidReport> {
+        self.view.raid_report.as_ref()
     }
 
     /// The round one is in, with the chests nearby.

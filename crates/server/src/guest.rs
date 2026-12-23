@@ -13,8 +13,9 @@ use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
-    OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape,
-    TeamNews, TeamShare, BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME,
+    OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride, RouteSeen,
+    ServerMessage, Shape, TeamNews, TeamShare, WallStoreSeen, BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS,
+    MOST_GAME, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -129,8 +130,8 @@ impl News {
         self.hashes = sites.map(|s| (SiteId(s.instance as u16), StateHash::of(&s.bytes))).collect();
     }
 
-    /// The squares of the map with something of the team in them. Going through everything that
-    /// stands takes a while in a large factory, so it is done only every few seconds.
+    /// The squares of the map with something of the team in them, looked at only every few
+    /// seconds, so that building doesn't send the whole list again at every step.
     fn built(&mut self, game: &Game, team: TeamId) -> &[(i16, i16)] {
         let now = game.world.step();
         let old = self.built.get(&team).is_none_or(|(at, _)| now >= at + BUILT_EVERY_STEPS);
@@ -208,6 +209,9 @@ pub struct Guest {
     bag: Option<Vec<Option<Stack>>>,
     /// Where the empty chests near by stand, as last told.
     empty_chests: Vec<Pos>,
+    /// The wall stores of the team and its last raid hour, as last told.
+    wall_stores: Vec<WallStoreSeen>,
+    raid_report: Option<RaidReport>,
     unlocks: usize,
     told: Option<TeamNews>,
     /// The finds, as it was told.
@@ -222,6 +226,7 @@ pub struct Guest {
     calls: Vec<CallSeen>,
     /// See `fights::fighters`.
     fights_over: u32,
+    swords_told: fights::Told,
     /// The last `Health`; none yet is a whole one.
     health: Option<ServerMessage>,
     /// What was last said in `Gear`.
@@ -271,6 +276,41 @@ fn calls_for(world: &World, team: TeamId) -> Vec<CallSeen> {
         })
     };
     world.calls().iter().filter_map(seen).collect()
+}
+
+/// The wall stores of the team. Their looks change with every meal of the walls at most.
+fn stores_for(world: &World, team: TeamId) -> Vec<WallStoreSeen> {
+    let seen = |s: &ff_world::StoreLook| WallStoreSeen {
+        store: s.store,
+        health_pct: s.health_pct,
+        walls: s.walls.iter().map(|(id, n)| (*id, *n)).collect(),
+        eats: s.eats.iter().map(|(id, n)| (*id, *n)).collect(),
+        pct: s.pct,
+        parts: s.parts.iter().map(|(tier, n)| (*tier, *n)).collect(),
+        joined: s.joined,
+        tools: s.tools.clone(),
+    };
+    world.store_looks(team).take(MOST_STORES).map(seen).collect()
+}
+
+/// How the last raid hour went, but not while one goes on: what is in a sack may still come back.
+fn raid_report(world: &World, team: TeamId) -> Option<RaidReport> {
+    let raids = world.raids();
+    let r = world.raid_report(team).filter(|_| !raids.is_raided(team) && !raids.is_raiding(team))?;
+    let loot = |list: &[ff_world::Taken]| {
+        list.iter().map(|t| RaidLoot { item: t.item, amount: t.amount, part: t.part, from: t.from }).collect()
+    };
+    let (bonus_pct, bonus_days) = raids.bonus_left(team).unwrap_or((0, 0));
+    Some(RaidReport {
+        by: r.by.clone(),
+        at: r.at.clone(),
+        lost: loot(&r.lost),
+        won: loot(&r.won),
+        dropped: loot(&r.dropped),
+        walls_broken: r.walls_broken,
+        bonus_pct,
+        bonus_days,
+    })
 }
 
 fn old_machines(hunt: Option<&ff_world::Hunt>, at: Option<((i32, i32), u8)>) -> ServerMessage {
@@ -336,18 +376,11 @@ fn order_news(v: ff_world::OrderView) -> OrderNews {
     }
 }
 
+/// The protocol's squares are the ones that the building counts.
+const _: () = assert!(BUILT_SQUARE_M == ff_building::MARK_M);
+
 fn built_squares(game: &Game, team: TeamId) -> Vec<(i16, i16)> {
-    let square = |v: i32| v.div_euclid(BUILT_SQUARE_M * 1000) as i16;
-    let mut squares = BTreeSet::new();
-    for (_, b) in game.world.building().all().filter(|(_, b)| b.team == team) {
-        match &b.shape {
-            ff_building::Shape::Block { pos, .. } => drop(squares.insert((square(pos.x), square(pos.z)))),
-            ff_building::Shape::Line { points, .. } => {
-                squares.extend(points.iter().map(|p| (square(p.x), square(p.z))))
-            }
-        }
-    }
-    squares.into_iter().take(MOST_BUILT_SQUARES).collect()
+    game.world.building().marks(team).take(MOST_BUILT_SQUARES).collect()
 }
 
 fn market_news(m: ff_world::MarketView) -> MarketNews {
@@ -418,10 +451,13 @@ impl Guest {
             sites: BTreeMap::new(),
             bag: None,
             empty_chests: Vec::new(),
+            wall_stores: Vec::new(),
+            raid_report: None,
             unlocks: 0,
             told: None,
             old_machines: old_machines(None, None),
             fights_over: 0,
+            swords_told: Default::default(),
             health: None,
             finds: vec![],
             mates_told: false,
@@ -561,6 +597,16 @@ impl Guest {
             self.calls.clone_from(&calls);
             out.push(ServerMessage::Calls { list: calls });
         }
+        let stores = stores_for(world, self.team);
+        if self.wall_stores != stores {
+            self.wall_stores.clone_from(&stores);
+            out.push(ServerMessage::WallStores { list: stores });
+        }
+        let report = raid_report(world, self.team).filter(|r| self.raid_report.as_ref() != Some(r));
+        if let Some(report) = report {
+            self.raid_report = Some(report.clone());
+            out.push(ServerMessage::RaidReport { report });
+        }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));
         out.extend(ServerMessage::events(events.map(|(_, e)| fights::as_told(e, self.player)).collect()));
@@ -587,10 +633,11 @@ impl Guest {
         }
         self.look_at_doings(game, me, news, &known, &mut out);
         let mut still = self.fights_over;
+        let mut told = std::mem::take(&mut self.swords_told);
         let sees = |team, pos| self.sees(me, team, pos, 0);
-        let swords = fights::fighters(world, self.player, self.moves.walked(), &mut still, sees);
-        self.fights_over = still;
-        out.extend(self.bodies(game, me, news, tick, &swords));
+        let (swords, armed) = fights::fighters(world, self.player, self.moves.walked(), &mut still, &mut told, sees);
+        (self.fights_over, self.swords_told) = (still, told);
+        out.extend(self.bodies(game, me, news, tick, &armed));
         out.extend(swords);
         let gear = world.fights().gear(self.player).bytes();
         if gear != self.gear {
@@ -634,6 +681,11 @@ impl Guest {
         match to {
             Player { player } => *player == self.player,
             Team { team } => *team == self.team,
+            World {} if game.world.round().is_some() => match event {
+                Event::Joined { team, .. } => *team == self.team,
+                Event::Left { player } => game.world.players().get(*player).is_some_and(|p| p.team == self.team),
+                _ => true,
+            },
             World {} => true,
             Place { pos } => {
                 let by = match event {
@@ -967,15 +1019,16 @@ impl Guest {
         out.extend(ServerMessage::doing(game.world.step(), new));
     }
 
-    /// Everybody in sight of whom something is new. `swords`: what is told of fights in this tick. It says where those
-    /// with a sword in the hand are, so that is not said twice.
+    /// Everybody in sight of whom something is new. `armed`: those with a sword in the hand. The news of fights says
+    /// where they are, so that is not said twice. A guard that only turns, looking around at its post, is said every
+    /// other tick.
     fn bodies(
         &mut self,
         game: &Game,
         me: &Player,
         news: &News,
         tick: u64,
-        swords: &[ServerMessage],
+        armed: &BTreeSet<PlayerId>,
     ) -> impl Iterator<Item = ServerMessage> {
         let players = game.world.players();
         let near = game.world.bodies().filter(|(id, p)| *id != self.player && self.sees(me, p.team, p.pos, 0));
@@ -1005,11 +1058,6 @@ impl Guest {
             moving: Moving::STANDS,
             look_up: 0,
         };
-        let blades = swords.iter().flat_map(|m| match m {
-            ServerMessage::Fighters { list, .. } => list.as_slice(),
-            _ => &[],
-        });
-        let armed: BTreeSet<PlayerId> = blades.map(|b| b.player).collect();
         let all: Vec<Body> = near.map(body).chain(guards.map(guard)).collect();
         let mut before = std::mem::take(&mut self.bodies);
         let mut list = Vec::new();
@@ -1020,8 +1068,14 @@ impl Guest {
                     if armed.contains(&body.player) { Body { pos: old.pos, turn: old.turn, ..body } } else { body };
                 *old == there
             });
+            let turns = body.team == GUARD_TEAM
+                && known
+                    .as_ref()
+                    .is_some_and(|(old, _)| old.turn != body.turn && Body { turn: body.turn, ..*old } == body);
             let left = if same { known.map_or(0, |k| k.1) } else { BODY_NEW_TICKS };
-            if left > 0 || (tick + u64::from(body.player.0)).is_multiple_of(BODY_AGAIN_TICKS) {
+            let again = (tick + u64::from(body.player.0)).is_multiple_of(BODY_AGAIN_TICKS);
+            let waits = turns && !(tick + u64::from(body.player.0)).is_multiple_of(2);
+            if !waits && (left > 0 || again) {
                 list.push(body);
             }
             self.bodies.insert(body.player, (body, left.saturating_sub(1)));

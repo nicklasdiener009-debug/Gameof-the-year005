@@ -11,3 +11,6 @@ workspace = true
 ff-base = { path = "../base" }
 ff-content = { path = "../content" }
 ff-api = { path = "../api" }
+
+[features]
+campaign-test = []

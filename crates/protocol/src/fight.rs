@@ -1,9 +1,9 @@
 //! Fights on the wire: what somebody with a sword in the hand wants, and what they see of the others.
 
-use crate::kinds::split;
+use crate::packed::{self, Packed};
 use crate::{ServerMessage, LARGEST_LOSSY};
 use ff_api::{Axis, PlayerCommand, PlayerId, TeamId};
-use ff_base::{wire_struct, Pos};
+use ff_base::{wire_struct, Bad, Pos, Reader, Wire};
 use ff_combat::{Field, Fighter, FREE, OPEN, RECOVER, SWING, WIND};
 
 /// The parts of a body that can be hurt.
@@ -55,13 +55,24 @@ impl Swing {
     }
 }
 
-wire_struct! {
-    /// The own fighter with everything that is needed to go on from there, as `ff_combat` counts: from `middle`, and
-    /// x to the left.
-    #[derive(Copy)]
-    pub struct OwnFighter {
-        pub middle: Pos,
-        pub fighter: Fighter,
+/// The own fighter with everything that is needed to go on from there, as `ff_combat` counts: from `middle`, and
+/// x to the left.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct OwnFighter {
+    pub middle: Pos,
+    pub fighter: Fighter,
+}
+
+/// Most of a fighter's numbers are zero, so they are told squeezed.
+impl Wire for OwnFighter {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.middle.put(out);
+        packed::squeeze(&self.fighter.to_bytes(), out);
+    }
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        let middle = Pos::get(r)?;
+        let fighter = Fighter::from_bytes(&packed::unsqueeze(r, OWN_BYTES)?)?;
+        Ok(Self { middle, fighter })
     }
 }
 
@@ -77,12 +88,12 @@ wire_struct! {
         pub turn: u16,
         /// Millimetres per second, to the east and to the north.
         pub going: (i16, i16),
-        /// Where the blade points as seen from the body, in 1/100 degree, `yaw` to the right, and how much that
-        /// changes in a second.
+        /// Where the blade points as seen from the body, in 1/100 degree, `yaw` to the right, and how many degrees
+        /// that changes in a second.
         pub yaw: i16,
         pub pitch: i16,
-        pub yaw_speed: i32,
-        pub pitch_speed: i32,
+        pub yaw_speed: i16,
+        pub pitch_speed: i16,
         /// How much further out and higher the hands are, in millimetres.
         pub reach: i16,
         pub lift: i16,
@@ -119,12 +130,15 @@ ff_base::wire_enum! {
 /// In a fight: hundredths of a millimetre in one, and thousandths of a degree in what a `Blade` counts angles in.
 const MM: i64 = 100;
 const ANGLE: i64 = 10;
+/// Speeds are told in whole degrees: finer is not seen, and costs a byte each.
+const SPEED: i64 = 1000;
 
 impl Blade {
     /// What can be seen of a fighter. A fight counts x and angles to the left, the world to the right.
     pub fn of(player: PlayerId, field: &Field, f: &Fighter) -> Self {
         let short = |n: i64| n.clamp(i16::MIN.into(), i16::MAX.into()) as i16;
         let long = |n: i64| n.clamp(i32::MIN.into(), i32::MAX.into()) as i32;
+        let whole = |n: i64| short((n + n.signum() * SPEED / 2) / SPEED);
         let (mut pos, turn) = field.stands(f);
         // on a stair the body is still on its way
         pos.y = pos.y.saturating_sub(long(f.sunk / MM));
@@ -148,8 +162,8 @@ impl Blade {
             going: (short(-(f.vx + f.kx) / MM), short((f.vz + f.kz) / MM)),
             yaw: short(-f.yaw / ANGLE),
             pitch: short(f.pitch / ANGLE),
-            yaw_speed: long(-f.wy / ANGLE),
-            pitch_speed: long(f.wp / ANGLE),
+            yaw_speed: whole(-f.wy),
+            pitch_speed: whole(f.wp),
             reach: short(f.reach / MM),
             lift: short(f.lift / MM),
             doing,
@@ -168,7 +182,7 @@ impl Blade {
         (f.vx, f.vz) = (-i64::from(self.going.0) * MM, i64::from(self.going.1) * MM);
         // the server may lie, and no fight has other angles and speeds than these
         let angle = |n: i16| (i64::from(n) * ANGLE).clamp(-180_000, 180_000);
-        let speed = |n: i32| (i64::from(n) * ANGLE).clamp(-10_000_000, 10_000_000);
+        let speed = |n: i16| (i64::from(n) * SPEED).clamp(-10_000_000, 10_000_000);
         (f.yaw, f.pitch) = (-angle(self.yaw), angle(self.pitch));
         (f.wy, f.wp) = (-speed(self.yaw_speed), speed(self.pitch_speed));
         (f.aim_y, f.aim_p) = (f.yaw, f.pitch);
@@ -209,9 +223,9 @@ impl ServerMessage {
         mut you: Option<OwnFighter>,
         list: Vec<Blade>,
     ) -> impl Iterator<Item = Self> {
-        let mut pieces = split(list, MOST_BLADES, LARGEST_LOSSY - OWN_BYTES);
+        let mut pieces = packed::split(list, MOST_BLADES, LARGEST_LOSSY - OWN_BYTES);
         if pieces.is_empty() {
-            pieces.push(Vec::new());
+            pieces.push(Packed::default());
         }
         let all = (0..).zip(pieces);
         all.map(move |(part, list)| Self::Fighters { step, your_move, part, you: you.take(), list })

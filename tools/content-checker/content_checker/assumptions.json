@@ -1,17 +1,24 @@
 {
   "note": "Not measured in our game yet. Change numbers here, never in code. Where they come from: README, 'Where the numbers come from'.",
   "gather_seconds": 2.0,
+  "walk_m_per_s": 5.0,
+  "bag_places": 40,
+  "haul_metres": 200,
+  "cart_trips_left": 0.5,
+  "wall_pieces": 200,
+  "played_hours_per_day": 3,
   "team_size": 4,
   "team_exponent": 0.8,
   "tolerance": 0.15,
   "min_total_hours": 100,
+  "solo_longest_factor": 3.3,
   "longest_unlock_hours": 3.5,
   "longest_delivery_share": 0.35,
   "landmarks": {"machines/expedition_gate": [8, 13], "machines/raid_gate": [26, 36], "structures/alarm_bell": [60, 1000]},
   "profiles": {
-    "quick":   {"design_min_per_goal": 10, "design_min_per_new_recipe": 12, "build_sec_per_machine": 60, "build_exponent": 0.9, "explore_min_per_new_raw": 30, "overhead": 1.2},
-    "typical": {"design_min_per_goal": 14, "design_min_per_new_recipe": 17, "build_sec_per_machine": 86, "build_exponent": 0.9, "explore_min_per_new_raw": 43, "overhead": 1.2},
-    "slow":    {"design_min_per_goal": 25, "design_min_per_new_recipe": 30, "build_sec_per_machine": 150, "build_exponent": 0.9, "explore_min_per_new_raw": 75, "overhead": 1.2}
+    "quick":   {"design_min_per_goal": 9.5, "design_min_per_new_recipe": 11.4, "build_sec_per_machine": 56.7, "build_exponent": 0.9, "explore_min_per_new_raw": 28.4, "overhead": 1.2},
+    "typical": {"design_min_per_goal": 13.2, "design_min_per_new_recipe": 16.1, "build_sec_per_machine": 81.3, "build_exponent": 0.9, "explore_min_per_new_raw": 40.6, "overhead": 1.2},
+    "slow":    {"design_min_per_goal": 23.6, "design_min_per_new_recipe": 28.4, "build_sec_per_machine": 141.8, "build_exponent": 0.9, "explore_min_per_new_raw": 70.9, "overhead": 1.2}
   },
   "ranges": {
     "design_min_per_goal": [5, 30],

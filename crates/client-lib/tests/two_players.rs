@@ -76,9 +76,27 @@ impl Game {
         }
     }
 
+    /// Runs until it is so: on a busy machine the server's answer can take longer than usual.
+    #[track_caller]
+    fn until(&mut self, what: &str, mut so: impl FnMut(&mut Self) -> bool) {
+        for _ in 0..60 * 20 {
+            if so(self) {
+                return;
+            }
+            self.run(1);
+        }
+        panic!("no {what} after 20 s");
+    }
+
     fn open(&mut self, who: usize, screen: Screen) {
         self.desks[who].menus.open(screen);
         (0..6).for_each(|_| self.draw(who, vec![]));
+    }
+
+    /// What comes up when the engine says that something was used.
+    fn engine_opens(&mut self, who: usize, name: &str, about: u64) -> Screen {
+        let screen = Screen::named(name, about).unwrap();
+        screen.of_store(&self.desks[who].known.door(&mut self.stage.players[who].client))
     }
 
     /// Presses and lets go, before the server hears of it.
@@ -369,23 +387,20 @@ fn springs_let_the_speed_lever_go_higher_for_both() {
     let bench = g.put_up("shaping_bench", 0);
     g.run(30);
     let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": bench.0}));
-    let fastest = |m: &Value| m["speeds"].as_array().unwrap().last().unwrap()["speed"].clone();
+    let fastest = |m: &Value| m["speeds"].as_array().and_then(|all| Some(all.last()?["speed"].clone()));
     let recipe = json!({"do": "set_recipe", "entity": bench.0, "recipe": "peg"});
     assert_eq!(g.send(0, recipe), json!({"ok": true}));
-    g.run(30);
-    assert_eq!(fastest(&see(&mut g, 1)), 100.0);
+    g.until("usual speed", |g| fastest(&see(g, 1)) == Some(json!(100.0)));
 
     let spring = json!({"do": "place_part", "entity": bench.0, "slot": "boost2", "part": "speed_spring"});
     assert_eq!(g.send(0, spring), json!({"ok": true}));
-    g.run(120);
+    g.until("higher speed", |g| fastest(&see(g, 1)) == Some(json!(150.0)));
     let shown = see(&mut g, 1);
-    assert_eq!(fastest(&shown), 150.0, "{shown}");
     let second = shown["slots"].as_array().unwrap().iter().find(|s| s["slot"] == "boost2").unwrap();
     assert_eq!(second["part"], "speed_spring");
     let speed = json!({"do": "set_speed", "entity": bench.0, "speed": 150});
     assert_eq!(g.send(1, speed), json!({"ok": true}));
-    g.run(120);
-    assert_eq!(see(&mut g, 0)["speed"], 150.0);
+    g.until("speed that the other one set", |g| see(g, 0)["speed"] == 150.0);
 }
 
 #[test]
@@ -715,9 +730,27 @@ fn a_team_learns_together() {
     };
     assert_eq!(gate(&g), 0);
     g.stage.conjure(0, &["brick_panel", "iron_fitting", "cut_stone"]);
-    g.put_up("wall_store", 0);
+    let store = g.put_up("wall_store", 0);
     g.run(90);
     assert_eq!(gate(&g), 0b1);
+
+    // Both read there what it feeds.
+    let start = g.stage.players[0].client.me().pos;
+    let id = g.stage.content.find_structure("palisade").unwrap();
+    let pos = ff_base::Pos::new(start.x, start.y, start.z + 5000);
+    let kind = ff_api::BuildKind::Structure { id };
+    g.stage.build(0, PlayerCommand::Place { kind, pos, turn: ff_api::QuarterTurn::new(0) });
+    // The walls eat every 10 seconds.
+    g.run(660);
+    for who in 0..2 {
+        let seen = g.ask(who, json!({"ask": "wall_store", "entity": store.0}));
+        assert_eq!((&seen["walls"][0]["structure"], &seen["walls"][0]["count"]), (&json!("palisade"), &json!(1)));
+        assert!(seen["eats"][0]["per_day"].as_f64().is_some_and(|n| n > 0.0), "{seen}");
+        assert!(seen["lasts_h"] == 0.0 && seen["tools_most"] == 3 && seen["joined"] == 1, "{seen}");
+        // To the engine it is a store like others.
+        let screen = g.engine_opens(who, "chest", store.0.into());
+        assert_eq!(screen, Screen::WallStore(store.0.into()));
+    }
 }
 
 #[test]
@@ -857,9 +890,7 @@ fn both_see_the_guild_clocks_and_one_far_off_takes_nothing() {
     assert!(!nearest["missing"].as_array().unwrap().is_empty(), "{nearest}");
     let wish = json!({"do": "clock_bring", "clock": "wreckers_clock"});
     assert_eq!(g.send(0, wish), json!({"ok": true}));
-    g.run(30);
-    let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
-    assert!(last.is_some(), "too far from it");
+    g.until("refusal: too far from it", |g| g.stage.players[0].notes.iter().any(|n| matches!(n, Note::Refused { .. })));
     g.open(0, Screen::Stage);
     g.click(0, "Guild clocks");
     g.run(30);
@@ -1274,13 +1305,12 @@ fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
     g.run(30);
     g.open(1, Screen::Trades);
     g.click(1, "Scout");
-    g.run(60);
     let mine = |g: &mut Game, who| {
         let seen = g.ask(who, json!({"ask": "trades"}));
         let all = seen["trades"].as_array().unwrap().iter();
         all.filter(|t| t["mine"] == true).map(|t| t["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
     };
-    assert_eq!(mine(&mut g, 1), ["scout"]);
+    g.until("trade of the second player", |g| mine(g, 1) == ["scout"]);
     assert_eq!(mine(&mut g, 0), Vec::<String>::new(), "the other has their own choice to make");
 
     let bread = |g: &mut Game| {
@@ -1290,8 +1320,7 @@ fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
     };
     let had = bread(&mut g).0;
     assert_eq!(g.send(0, json!({"do": "eat", "item": "barley_bread"})), json!({"ok": true}));
-    g.run(60);
-    assert_eq!(bread(&mut g), (had - 1, 30));
+    g.until("bread eaten", |g| bread(g) == (had - 1, 30));
 
     // The scout walks faster, and their own screen knows it without being pulled back.
     let at = |g: &Game| [0, 1].map(|who| g.stage.players[who].client.me().pos.z);

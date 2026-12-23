@@ -658,13 +658,13 @@ void AFFHands::Say(const FString& Text, bool bBad)
 FString AFFHands::Lacking(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfLook& Look) const
 {
 	const FfCatalogue* All = Game.Library().catalogue(Game.Client());
-	const FfBuildable* Kind = Buildable(Look.list, Look.id);
-	if (!All || !Kind || Kind->cost_count == 0)
+	if (!All || Look.cost_count == 0)
 	{
 		return FString();
 	}
+	// Of all that is planned, only what the bag lacks.
 	TArray<FString> Parts;
-	for (const FfStack& Cost : MakeArrayView(Kind->cost, Kind->cost_count))
+	for (const FfStack& Cost : MakeArrayView(Look.cost, Look.cost_count))
 	{
 		if (Cost.item < 0 || Cost.item >= int32(All->item_count))
 		{
@@ -675,14 +675,16 @@ FString AFFHands::Lacking(UFFLinkSubsystem& Game, const FfFrame& Frame, const Ff
 		{
 			Held += Stack.item == Cost.item ? Stack.amount : 0;
 		}
-		Parts.Add(FString::Printf(TEXT("%u %s (%u in the bag)"), Cost.amount, UTF8_TO_TCHAR(All->items[Cost.item].name), Held));
+		if (Held < Cost.amount)
+		{
+			Parts.Add(FString::Printf(TEXT("%u %s (%u in the bag)"), Cost.amount, UTF8_TO_TCHAR(All->items[Cost.item].name), Held));
+		}
 	}
-	FString Line = TEXT("Needs ") + FString::Join(Parts, TEXT(", "));
-	if (Kind->cost_per_mm > 0)
+	if (Parts.IsEmpty())
 	{
-		Line += FString::Printf(TEXT(" for every %g m"), Kind->cost_per_mm / 1000.0);
+		return FString();
 	}
-	return Line;
+	return TEXT("Needs ") + FString::Join(Parts, TEXT(", ")) + TEXT("  ·  look at a chest to fetch them");
 }
 
 void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands& Hands)
@@ -697,6 +699,11 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 	if (HomeAt > Clock)
 	{
 		Now.Hint = FString::Printf(TEXT("Going home in %d s  ·  stand still"), FMath::CeilToInt32(HomeAt - Clock));
+		return;
+	}
+	if (Hands.use_would == FF_USE_FETCH)
+	{
+		Now.Hint = FString::Printf(TEXT("%s  take what you still need for this out of the chest"), *Key(TEXT("interact")));
 		return;
 	}
 	const int32 Left = int32(Hands.left_count + Hands.going_count);
@@ -733,6 +740,7 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 			: Hands.use_would == FF_USE_DROP ? TEXT("put the key part down")
 			: Hands.use_would == FF_USE_PICK_UP ? TEXT("take up the key part")
 			: Hands.use_would == FF_USE_BEAT ? TEXT("work on it with your raid tool")
+			: Hands.use_would == FF_USE_CLIMB ? TEXT("climb over with your hook  ·  look level to strike")
 			: Hands.use_would == FF_USE_ROB ? TEXT("rob the cart")
 			: Hands.use_would == FF_USE_REPAIR ? TEXT("mend")
 			: Hands.use_would == FF_USE_DECOY ? TEXT("put in the false key part")
@@ -760,6 +768,10 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 		{
 			Now.Hint += FString::Printf(TEXT("  ·  %d"), int32(Look.marked_count));
 		}
+		else if (Look.marked_count == 0)
+		{
+			Now.Hint += TEXT("  ·  pull over the ground to mark an area");
+		}
 		Now.Hint += FString::Printf(TEXT("  ·  %s picks more  ·  %s done"), *Key(TEXT("build_many")), *Key(TEXT("build_remove")));
 		return;
 	}
@@ -777,7 +789,7 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 	{
 		if (Look.point_count < 2)
 		{
-			Now.Hint = TEXT("Click an opening to start, or a slower belt to replace it");
+			Now.Hint = TEXT("Click an opening to start, or a slower belt to replace it  ·  pull over an area to replace all of them");
 			return;
 		}
 		if (Look.ready && !Look.from.entity)
@@ -794,6 +806,10 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 		Now.Hint = FString::Printf(TEXT("%s  ·  %.0f m"),
 			Look.ready ? TEXT("Click to connect") : TEXT("Click an opening, or the ground for a corner"), Length / 100.0);
 	}
+	else if (Look.ghost == FF_GHOST_MARK && Hands.list == FF_TRANSPORT && Look.point_count == 2)
+	{
+		Now.Hint = FString::Printf(TEXT("Let go to lay %d anew"), int32(Look.marked_count));
+	}
 	else if (Look.ghost == FF_GHOST_MARK)
 	{
 		// Belts that are laid anew, or machines that are set like the one in hand.
@@ -807,11 +823,17 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 	}
 	else if (Look.point_count > 1)
 	{
-		Now.Hint = FString::Printf(TEXT("%d pieces"), int32(Look.point_count));
+		Now.Hint = FString::Printf(TEXT("%d pieces%s"), int32(Look.point_count),
+			Look.list == FF_STRUCTURE ? TEXT("") : TEXT("  ·  Wheel: closer or farther apart"));
+	}
+	else if (Look.ghost == FF_GHOST_SECTION && Hands.list != FF_SECTION)
+	{
+		Now.Hint = FString::Printf(TEXT("%d pieces, what fits joins by itself  ·  %s: only the thing  ·  Pull for a row, wheel for the room between"),
+			int32(Look.piece_count), *Key(TEXT("build_many")));
 	}
 	else if (Look.ghost == FF_GHOST_SECTION)
 	{
-		Now.Hint = FString::Printf(TEXT("%d pieces  ·  %s turn  ·  %s keep in place  ·  Wheel height"),
+		Now.Hint = FString::Printf(TEXT("%d pieces  ·  Pull to repeat it  ·  %s turn  ·  %s keep in place  ·  Wheel height"),
 			int32(Look.piece_count), *Key(TEXT("build_rotate")), *Key(TEXT("build_lock")));
 	}
 	else
