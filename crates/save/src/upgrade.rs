@@ -26,6 +26,7 @@ pub(crate) const UPGRADES: Upgrades = Upgrades {
     file: &[],
     sections: &[
         (9, &[no_key_part_lies]),
+        (14, &[no_guards]),
         // For the test below: a number that no world has, so that recovery itself is tested
         // with a raised version.
         #[cfg(test)]
@@ -42,6 +43,11 @@ pub fn section_version(id: u32) -> u16 {
 /// Section 9, the raids, ends since version 2 with where key parts lie: an empty list, as none
 /// could before.
 fn no_key_part_lies(old: &[u8]) -> Result<Vec<u8>, Bad> {
+    Ok([old, &[0]].concat())
+}
+
+/// Section 14, the round, ends since version 2 with the guards that stand: none, as there were none.
+fn no_guards(old: &[u8]) -> Result<Vec<u8>, Bad> {
     Ok([old, &[0]].concat())
 }
 
