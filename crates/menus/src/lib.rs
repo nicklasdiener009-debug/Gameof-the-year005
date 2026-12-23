@@ -3,6 +3,7 @@
 //! the mouse, the keys and the size of the window. See README.md.
 
 pub mod c;
+mod figure;
 mod fine;
 pub mod kit;
 pub mod look;
@@ -33,8 +34,10 @@ use screens::{
     notebook::Notebook,
     planner::Planner,
     raid::{Raid, Report},
+    rail,
     stage::Stage,
     start::Start,
+    team::Team,
     trades::Trades,
     wall_store::WallStore,
 };
@@ -55,6 +58,11 @@ pub trait Door {
     /// to be cheap; none where nothing is fought.
     fn fight(&mut self) -> Option<Fight> {
         None
+    }
+    /// What happened since the last picture, each with a word for it: `news.<what>` in the texts.
+    /// Asked once a picture.
+    fn news(&mut self) -> Vec<Value> {
+        vec![]
     }
     /// Why wishes failed that were sent before, by the words of [`Menus::refuse`]. Asked once a picture.
     fn refused(&mut self) -> Vec<String> {
@@ -170,6 +178,8 @@ pub enum Screen {
     RaidReport,
     Clocks,
     WallStore(u64),
+    /// Who is in the team, its mark and the code that lets others in.
+    Team,
     /// The chat of the team.
     Chat,
     /// The main menu, before any world.
@@ -185,6 +195,7 @@ impl Screen {
             "stage" => Some(Self::Stage),
             "contract" => Some(Self::Contract),
             "guild" => Some(Self::Guild),
+            "team" => Some(Self::Team),
             "health" => Some(Self::Health),
             "gear" => Some(Self::Gear),
             "character" => Some(Self::Character),
@@ -231,6 +242,8 @@ pub struct Menus {
     taken: Vec<String>,
     /// The action that gets the next key.
     waiting: Option<String>,
+    /// A key that was just chosen turns no page yet: it may still be held down.
+    chosen_at: f64,
     /// The size of everything, once the player lets go of its knob.
     scale: f32,
     ctx: egui::Context,
@@ -242,6 +255,7 @@ pub struct Menus {
     stage: Stage,
     contract: Contract,
     guild: Guild,
+    team: Team,
     health: Health,
     gear: Gear,
     character: Character,
@@ -288,7 +302,14 @@ impl Menus {
     pub fn new(door: &dyn Door) -> Self {
         let ctx = egui::Context::default();
         let words = words::Words::new(door.ask(&json!({"ask": "catalogue"})));
-        let kit = Kit { look: Look::new(&ctx), words, spoken: Default::default(), clicked: Default::default() };
+        let kit = Kit {
+            look: Look::new(&ctx),
+            words,
+            spoken: Default::default(),
+            clicked: Default::default(),
+            rail: Default::default(),
+            top: Default::default(),
+        };
         ctx.global_style_mut(style);
         Self {
             play: Play::default(),
@@ -296,6 +317,7 @@ impl Menus {
             names: BTreeMap::new(),
             taken: vec![],
             waiting: None,
+            chosen_at: f64::MIN,
             scale: 1.0,
             ctx,
             kit,
@@ -306,6 +328,7 @@ impl Menus {
             stage: Stage::default(),
             contract: Contract::default(),
             guild: Guild::default(),
+            team: Team::default(),
             health: Health::default(),
             gear: Gear::default(),
             character: Character::default(),
@@ -346,6 +369,7 @@ impl Menus {
             Screen::Stage => self.stage = Stage::default(),
             Screen::Contract => self.contract = Contract::default(),
             Screen::Guild => self.guild = Guild::default(),
+            Screen::Team => self.team = Team::default(),
             Screen::Health => self.health = Health::default(),
             Screen::Gear => self.gear = Gear::default(),
             Screen::Character => self.character = Character::default(),
@@ -375,6 +399,7 @@ impl Menus {
             self.wants.push(Want::Sound("chest_shuts"));
         }
         self.open = self.before.then_some(Screen::Start);
+        self.waiting = None;
         self.asked = f64::NEG_INFINITY;
     }
 
@@ -400,6 +425,14 @@ impl Menus {
         let key = format!("refused.{why}");
         let key = if self.kit.words.knows(&key) { &key } else { "refused.other" };
         self.notice = (self.kit.say(key), self.now + NOTICE);
+    }
+
+    /// Something happened. It stands in the list during play, and what can't wait also shows over an open page.
+    pub fn hear(&mut self, news: &Value) {
+        let Some(line) = self.hud.news.hear(&self.kit.words, news, self.now) else { return };
+        if self.open.is_some() && line.mood == screens::news::Mood::Bad {
+            self.notice = (line.words, self.now + NOTICE * 2.0);
+        }
     }
 
     /// Where in points the first thing lies that can be pressed and begins with these words.
@@ -429,15 +462,16 @@ impl Menus {
     /// Tells of a key or mouse button that went down, by the engine's name for it. True: it was
     /// waited for and is used up, so nothing else may happen with it.
     pub fn pressed(&mut self, key: &str) -> bool {
-        if key == ESCAPE || self.open != Some(Screen::Settings) {
+        if key == ESCAPE {
             return false;
         }
-        let Some(action) = self.waiting.clone() else { return false };
+        let Some(action) = self.waiting.clone() else { return self.turn(key) };
         if self.taken.iter().any(|t| t == key) {
             self.notice = (self.kit.say("settings.taken_key"), self.now + NOTICE);
             return true;
         }
         self.waiting = None;
+        self.chosen_at = self.now;
         let old = self.names.insert(action.clone(), key.to_owned()).unwrap_or_default();
         if old == key {
             return true;
@@ -451,6 +485,25 @@ impl Menus {
             }
         }
         self.wants.push(Want::Keys(changed));
+        true
+    }
+
+    /// The key of a page turns to it while another one is open, and closes its own. Not while the
+    /// player writes something.
+    fn turn(&mut self, key: &str) -> bool {
+        let Some(open) = self
+            .open
+            .filter(|_| self.now - self.chosen_at > 0.6 && !self.before && !self.ctx.egui_wants_keyboard_input())
+        else {
+            return false;
+        };
+        let actions = self.names.iter().filter(|(_, its)| *its == key);
+        let Some(to) = actions.filter_map(|(action, _)| rail::by_key(action, open)).next() else { return false };
+        match to {
+            Some(page) => self.open(page),
+            None => self.close(),
+        }
+        self.wants.push(Want::Sound("menu_press"));
         true
     }
 
@@ -534,6 +587,7 @@ impl Menus {
             Some(Screen::Stage) => self.stage.refresh(door),
             Some(Screen::Contract) => self.contract.refresh(door),
             Some(Screen::Guild) => self.guild.refresh(door),
+            Some(Screen::Team) => self.team.refresh(door),
             Some(Screen::Health) => self.health.refresh(door),
             Some(Screen::Gear) => self.gear.refresh(door),
             Some(Screen::Character) => self.character.refresh(door),
@@ -557,6 +611,10 @@ impl Menus {
     }
 
     fn show(&mut self, ui: &mut Ui) -> Next {
+        // Before the game there is nothing to turn to.
+        let page = self.open.filter(|s| !self.before && rail::entry(*s).is_some());
+        self.kit.rail.set(page.is_some());
+        self.kit.top.set(None);
         let mut next = match self.open {
             // Nothing else can be done any more.
             _ if self.link.ended() => Next::Stay,
@@ -566,6 +624,7 @@ impl Menus {
             Some(Screen::Bag | Screen::Chest(_)) => self.bag.show(ui, &self.kit),
             Some(Screen::Stage) => self.stage.show(ui, &self.kit),
             Some(Screen::Contract) => self.contract.show(ui, &self.kit),
+            Some(Screen::Team) => self.team.show(ui, &self.kit),
             Some(Screen::Guild) => self.guild.show(ui, &self.kit),
             Some(Screen::Health) => self.health.show(ui, &self.kit),
             Some(Screen::Gear) => self.gear.show(ui, &self.kit),
@@ -595,6 +654,9 @@ impl Menus {
                 Next::Stay
             }
         };
+        if let (Some(page), Some(top), Next::Stay) = (page, self.kit.top.get(), &next) {
+            next = rail::show(ui, &self.kit, page, top, &self.play.keys).map_or(Next::Stay, Next::Open);
+        }
         if !self.before {
             next = self.link.show(ui, &self.kit, self.now).unwrap_or(next);
         }

@@ -17,6 +17,8 @@ struct Desk {
     known: Known,
     now: f64,
     refused: Vec<&'static str>,
+    /// What the menus were told has happened.
+    told: Vec<Value>,
     /// Notes of the player that were passed on already.
     heard: usize,
 }
@@ -24,6 +26,14 @@ struct Desk {
 struct Game {
     stage: Stage,
     desks: Vec<Desk>,
+}
+
+fn event_of(note: &Note) -> Option<&ff_api::Event> {
+    if let Note::Event(event) = note {
+        Some(event)
+    } else {
+        None
+    }
 }
 
 fn word(why: &Refusal) -> &'static str {
@@ -44,7 +54,7 @@ impl Game {
             let n = stage.join(who, 0);
             let mut known = Known::new("en").unwrap();
             let menus = Menus::new(&known.door(&mut stage.players[n].client));
-            Desk { menus, known, now: 0.0, refused: vec![], heard: 0 }
+            Desk { menus, known, now: 0.0, refused: vec![], told: vec![], heard: 0 }
         });
         Self { stage, desks: desks.into() }
     }
@@ -52,6 +62,10 @@ impl Game {
     fn draw(&mut self, who: usize, events: Vec<Event>) {
         let (d, p) = (&mut self.desks[who], &mut self.stage.players[who]);
         for note in &p.notes[d.heard..] {
+            if let Some(told) = event_of(note).and_then(|e| ff_game::news(&p.client, e)) {
+                d.menus.hear(&told);
+                d.told.push(told);
+            }
             let (number, why) = match note {
                 Note::Done { number } => (*number, None),
                 Note::Refused { number, why } => (*number, Some(word(why))),
@@ -446,6 +460,7 @@ fn rounds_of_two(name: &str, goods: &[&str], machine: &str, window: &str, vehicl
     let station = usize::from(content.find_machine("rail_station").unwrap().0);
     content.machines[station].size = small;
     let mut g = Game::on(Stage::with(name, FAST, content));
+    let stranger = g.stage.join("Cy", 1);
     (0..3).for_each(|_| g.stage.conjure(0, goods));
     let here = g.put_up(machine, north);
     let there = g.put_up(machine, -north - 8000);
@@ -462,11 +477,58 @@ fn rounds_of_two(name: &str, goods: &[&str], machine: &str, window: &str, vehicl
     let add = json!({"do": "add_cart", "route": route["route"], "kind": vehicle});
     assert_eq!(g.send(0, add), json!({"ok": true}), "{shown}");
     g.run(120);
-    assert_eq!(see(&mut g, 1)["routes"][0]["carts"], 1);
+    let shown = see(&mut g, 1);
+    assert_eq!((&shown["routes"][0]["carts"], &shown["routes"][0]["on"][0]["kind"]), (&json!(1), &json!(vehicle)));
+    // It is on the map of its team.
+    let map = g.ask(1, json!({"ask": "map"}));
+    assert_eq!(map["vehicles"][0]["kind"], vehicle, "{map}");
+    assert_eq!(g.ask_stranger(stranger)["vehicles"], json!([]));
+    // Bob rides along, and Ada sees him go with it.
+    let cart = g.stage.players[1].client.carts()[0].entity;
+    g.stage.act(1, PlayerCommand::Mount { entity: cart });
+    g.run(60);
+    assert_eq!(g.stage.players[1].client.me().riding, Some(cart));
+    for who in 0..2 {
+        let client = &g.stage.players[who].client;
+        let at = if who == 1 { client.me().feet } else { client.others()[0].feet };
+        let on = client.carts()[0].feet;
+        assert!((at[0] - on[0]).hypot(at[2] - on[2]) < 1500.0 && at[1] - on[1] > 500.0, "{at:?} {on:?}");
+    }
+    g.stage.act(1, PlayerCommand::Dismount {});
+    g.run(60);
+    assert_eq!(g.stage.players[1].client.me().riding, None);
+    // While it drives, what is done at a stop can still change.
+    g.click(0, "1: Change");
+    g.run(10);
+    g.click(0, "1: Waits a minute");
+    g.run(10);
+    g.click(0, "Keep the changes");
+    g.run(120);
+    assert_eq!(see(&mut g, 1)["routes"][0]["stops"][0]["wait"], 0);
+    // Another round, put together stop by stop, that takes only one thing.
+    g.click(0, "Plan a round");
+    g.run(10);
+    g.click(0, "+ the yard");
+    g.run(10);
+    g.click(0, "+ this yard");
+    g.run(10);
+    g.click(0, "1: All goods");
+    g.run(10);
+    g.click(0, "Search a product");
+    g.draw(0, vec![Event::Text("plank".into())]);
+    g.run(10);
+    g.click(0, "Plank");
+    g.run(10);
+    g.click(0, "Start this round");
+    g.run(120);
+    let shown = see(&mut g, 1);
+    let of = |n: usize, key: &str| shown["routes"][1]["stops"][n][key].clone();
+    assert_eq!(shown["routes"][1]["stops"].as_array().map(Vec::len), Some(3), "{shown}");
+    assert_eq!((of(0, "only"), of(0, "load"), of(1, "load")), (json!("plank"), json!(true), json!(false)));
     let end = json!({"do": "end_round", "route": route["route"]});
     g.send(1, end.clone());
     g.run(60);
-    assert_eq!(see(&mut g, 0)["routes"].as_array().unwrap().len(), 1, "a cart is on it");
+    assert_eq!(see(&mut g, 0)["routes"].as_array().unwrap().len(), 2, "a cart is on it");
 }
 
 #[test]
@@ -624,6 +686,19 @@ fn the_stage_shows_the_code_for_friends() {
     for who in 0..2 {
         assert_eq!(g.ask(who, json!({"ask": "stage"}))["join_code"], code, "both are in the same team");
     }
+}
+
+#[test]
+fn each_is_told_who_came_and_what_they_made() {
+    let mut g = Game::new("menus-news");
+    let heard = |g: &mut Game, who: usize, what: &str| {
+        g.draw(who, vec![]);
+        g.desks[who].told.iter().rfind(|n| n["what"] == what).cloned()
+    };
+    g.until("word that the other came", |g| heard(g, 0, "joined").is_some_and(|n| n["name"] == "Bob"));
+    g.stage.conjure(0, &["plank"]);
+    g.until("word of what was made", |g| heard(g, 0, "crafted").is_some_and(|n| n["item"] == "plank"));
+    assert!(heard(&mut g, 1, "crafted").is_none(), "that goes to whoever made it");
 }
 
 #[test]
@@ -867,13 +942,19 @@ fn the_makers_mark_one_chooses_is_the_others_too() {
     let mut g = Game::new("menus-mark");
     let team = g.stage.players[0].client.team();
     assert_eq!(g.stage.players[1].client.crest(team), 1, "a team begins with the mark of its number");
-    g.open(0, Screen::Stage);
-    g.open(1, Screen::Stage);
+    g.open(0, Screen::Team);
+    g.open(1, Screen::Team);
     g.click(0, "Maker's mark 9");
-    g.run(30);
     for who in 0..2 {
-        assert_eq!(g.stage.players[who].client.crest(team), 9);
-        assert_eq!(g.ask(who, json!({"ask": "stage"}))["mark"], 9);
+        g.until("new mark", |g| g.stage.players[who].client.crest(team) == 9);
+        g.until("word of the other", |g| g.ask(who, json!({"ask": "team"}))["members"][1]["seen"] == true);
+        let about = g.ask(who, json!({"ask": "team"}));
+        assert_eq!(about["mark"], 9);
+        // Each sees itself first and then the other, with their name and looks.
+        let members = about["members"].as_array().unwrap();
+        assert_eq!(members.len(), 2, "{members:?}");
+        assert!(members[0]["me"] == true && members[1]["me"] == false, "{members:?}");
+        assert_eq!(members[1]["name"], ["Bob", "Ada"][who]);
     }
     assert_eq!(g.desks[0].refused, Vec::<&str>::new());
 }
@@ -892,7 +973,7 @@ fn both_see_the_guild_clocks_and_one_far_off_takes_nothing() {
     assert_eq!(g.send(0, wish), json!({"ok": true}));
     g.until("refusal: too far from it", |g| g.stage.players[0].notes.iter().any(|n| matches!(n, Note::Refused { .. })));
     g.open(0, Screen::Stage);
-    g.click(0, "Guild clocks");
+    g.click(0, "Clocks");
     g.run(30);
     assert!(g.sees(0, nearest["name"].as_str().unwrap()));
 }

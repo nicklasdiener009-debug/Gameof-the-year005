@@ -92,6 +92,8 @@ private:
 	void FeelBlows(const FfFrame& Frame);
 	void FollowWalk(double DeltaTime);
 	void FollowWatch(const UFFLinkSubsystem& Game, double Seconds);
+	/// Dark until new land and what stands on it can be seen: at the start and after a crossing.
+	void Cover(const FfFrame* Frame);
 	/// Everything has been loaded and seen once, or it took too long.
 	bool IsLoaded();
 	/// One with the screens and the bar on it, for a film leaves those out. Only with -FFPictures.
@@ -130,6 +132,10 @@ private:
 	/// The walk begins when everything is loaded, or after some patience.
 	bool bLoaded = false;
 	double Waiting = 0.0;
+	/// The land that was last covered, since when it has been dark (0: it is light), and when to look again.
+	TOptional<uint32> Land;
+	double DarkSince = 0.0;
+	double NextLook = 0.0;
 	FString Pictures;
 	int32 NextPicture = 0;
 };

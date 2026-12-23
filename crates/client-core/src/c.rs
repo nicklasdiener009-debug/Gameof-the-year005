@@ -486,6 +486,8 @@ pub struct FfClient {
     swords: Swords,
     feel: Feel,
     notes: Vec<FfNote>,
+    /// What happened since the last update, for whoever shares this library and wants more than a note.
+    pub events: Vec<Event>,
     texts: Vec<CString>,
     slots: Vec<FfStack>,
     near: Near,
@@ -917,6 +919,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         26 => PlayerCommand::PlacePart { machine: entity, item: item(w.id)? },
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
+        77 => PlayerCommand::CallHorse {},
         32 => {
             if w.stop_count > carts::MOST_STOPS || (w.stops.is_null() && w.stop_count > 0) {
                 return None;
@@ -933,7 +936,10 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
                     n => unsafe { std::slice::from_raw_parts(s.via, n) }.iter().map(at).collect(),
                 };
                 let only = if s.only < 0 { None } else { Some(item(s.only)?) };
-                stops.push(RouteStop { yard: EntityId(s.yard), load: s.load != 0, only, via });
+                // The engine doesn't know of waiting times: those of the old stops stay.
+                let old = client.routes().get(&entity).and_then(|r| r.get(i));
+                let wait = old.filter(|o| o.yard.0 == s.yard && o.load == (s.load != 0)).and_then(|o| o.wait);
+                stops.push(RouteStop { yard: EntityId(s.yard), load: s.load != 0, only, via, wait });
             }
             PlayerCommand::SetRoute { route: (w.entity != 0).then_some(entity), stops }
         }
@@ -1119,6 +1125,7 @@ impl FfClient {
             swords: Swords::default(),
             feel: Feel::default(),
             notes: vec![],
+            events: vec![],
             texts: vec![],
             slots: vec![],
             near: Near::default(),
@@ -1163,6 +1170,7 @@ impl FfClient {
         self.doors.clear();
         self.swords.clear();
         self.notes.clear();
+        self.events.clear();
         self.texts.clear();
         if !Arc::ptr_eq(&self.stood_on, self.client.land()) {
             self.stood_on = Arc::clone(self.client.land());
@@ -1171,6 +1179,9 @@ impl FfClient {
             self.frame.destination = self.client.active_destination();
         }
         for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
+            if let Note::Event(event) = &note {
+                self.events.push(event.clone());
+            }
             self.note(note);
         }
         let other = |o: &crate::Other| FfBody {

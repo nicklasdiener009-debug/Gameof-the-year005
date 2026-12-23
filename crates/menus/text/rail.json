@@ -1,0 +1,22 @@
+{
+	"rail.bag": "Bag",
+	"rail.player": "You",
+	"rail.hammer": "Build",
+	"rail.planner": "Planner",
+	"rail.scroll": "Blueprints",
+	"rail.map": "Map",
+	"rail.path": "Path",
+	"rail.team": "Team",
+	"rail.raid": "Raid",
+	"rail.book": "Notebook",
+	"rail.power": "Settings",
+	"rail.key": "{name}, key {key}",
+	"rail.health": "Health",
+	"rail.gear": "Weapons",
+	"rail.trades": "Trades and meals",
+	"rail.look": "Looks",
+	"rail.unlocks": "Stages",
+	"rail.guilds": "Guilds",
+	"rail.clocks": "Clocks",
+	"rail.contract": "Contract"
+}

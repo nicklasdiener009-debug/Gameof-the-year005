@@ -188,7 +188,7 @@ impl World {
 
     /// Everybody whom a shot or a spell of `by` can meet, and where they stand. Those of guards spare other guards.
     pub(crate) fn targets(&self, by: PlayerId) -> Vec<(PlayerId, Pos)> {
-        let riders: Vec<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
+        let riders: Vec<PlayerId> = self.animals.carried().collect();
         let players = self.players.all().filter(|(id, p)| {
             let outside = self.expedition.as_ref().is_some_and(|e| e.round.pocket(*id).is_none());
             !(p.put_away || outside || self.fights.has_fallen(*id) || riders.contains(id))

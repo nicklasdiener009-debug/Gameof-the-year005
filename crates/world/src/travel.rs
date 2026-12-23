@@ -67,7 +67,7 @@ impl World {
             || self.fights.is_open(player)
             || self.fights.is_armed(player)
             || self.fights.has_fallen(player)
-            || self.animals.all().any(|(_, m)| m.rider == Some(player))
+            || self.animals.carries(player)
             || self.players.crafting(player).next().is_some()
             || self.trips().is_some_and(|t| t.away(player).is_some())
         {

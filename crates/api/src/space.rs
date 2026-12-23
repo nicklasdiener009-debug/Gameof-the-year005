@@ -44,6 +44,10 @@ pub trait Ground {
     fn height(&self, x: i32, z: i32) -> i32;
     /// False outside the map.
     fn inside(&self, x: i32, z: i32) -> bool;
+    /// Height of the water here, where there is any.
+    fn water(&self, _x: i32, _z: i32) -> Option<i32> {
+        None
+    }
     /// Something that stands from the start fills this space, so nothing may be built into it.
     fn taken(&self, _area: &Box3) -> bool {
         false

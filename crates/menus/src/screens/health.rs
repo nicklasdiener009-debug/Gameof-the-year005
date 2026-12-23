@@ -3,7 +3,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
-use crate::{Door, Next, Screen};
+use crate::{Door, Next};
 use egui::{pos2, vec2, Align2, Color32, Id, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
 
@@ -132,21 +132,9 @@ impl Health {
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
         let top = cut_top(&mut room, 72.0);
-        let button = Rect::from_min_size(top.right_center() - vec2(184.0, 20.0), vec2(168.0, 40.0));
         self.summary(ui.painter(), kit, top);
-        if kit.button_at(ui, button, &kit.say("character.open"), Kind::Plain, true).clicked() {
-            next = Next::Open(Screen::Character);
-        }
-        let words = kit.say("trades.open");
-        let on = button.translate(vec2(-172.0, 0.0)).with_max_x(button.left() - 8.0);
-        if kit.button_at(ui, on, &words, Kind::Plain, true).clicked() {
-            next = Next::Open(Screen::Trades);
-        }
-        let weapons = Rect::from_min_size(on.left_top() - vec2(204.0, 0.0), vec2(196.0, 40.0));
-        if kit.button_at(ui, weapons, &kit.say("gear.open"), Kind::Plain, true).clicked() {
-            next = Next::Open(Screen::Gear);
-        }
-        let side = cut_right(&mut room, 500.0);
+        let wide = room.width();
+        let side = cut_right(&mut room, 500.0_f32.min(wide * 0.43));
         self.body(ui, kit, room);
         if let Some(part) = self.part(&self.chosen) {
             if let Some(item) = detail(ui, kit, part, side, self.treating.is_null()) {

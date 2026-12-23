@@ -2,6 +2,7 @@
 
 use crate::fine;
 use crate::look::*;
+use crate::screens::rail;
 use crate::words::Words;
 use egui::{
     pos2, vec2, Align, Align2, Color32, Id, Layout, Painter, Pos2, Rect, Response, Sense, Stroke, Ui, UiBuilder, Vec2,
@@ -35,6 +36,10 @@ pub struct Kit {
     pub spoken: std::cell::RefCell<Vec<(String, Rect, bool)>>,
     /// One of them was pressed on this frame, for the click that is heard.
     pub clicked: std::cell::Cell<bool>,
+    /// The open page has the bar of `screens/rail.rs` beside it.
+    pub rail: std::cell::Cell<bool>,
+    /// The room beside the title of the last window, for the tabs.
+    pub top: std::cell::Cell<Option<Rect>>,
 }
 
 /// A number in an answer of the core.
@@ -351,11 +356,13 @@ impl Kit {
     // Windows
 
     /// The plate and the title. Returns the room for the content and whether the
-    /// player wants to close it. `top` is the room beside the title.
+    /// player wants to close it. `top` is the room beside the title. A page beside the bar has
+    /// the size of all pages, whatever `size` says.
     pub fn window(&self, ui: &mut Ui, title: &str, size: Vec2) -> Window {
         let screen = ui.ctx().content_rect();
-        let place =
-            Rect::from_center_size(screen.center() + vec2(0.0, 4.0), size.min(screen.size() - vec2(20.0, 26.0)));
+        let alone =
+            || Rect::from_center_size(screen.center() + vec2(0.0, 4.0), size.min(screen.size() - vec2(20.0, 26.0)));
+        let place = if self.rail.get() { rail::places(screen).1 } else { alone() };
         let p = ui.painter();
         p.rect_filled(ui.ctx().content_rect(), 0.0, Color32::from_rgba_unmultiplied(5, 5, 6, 165));
         fine::window(p, place);
@@ -367,6 +374,7 @@ impl Kit {
         let closed = self.button_at(ui, close, &self.say("kit.close"), Kind::Plain, true).clicked();
         let top =
             Rect::from_min_max(pos2(head.left() + wide + 44.0, head.top()), pos2(close.left() - 12.0, head.bottom()));
+        self.top.set(Some(top));
         Window { room, top, closed }
     }
 

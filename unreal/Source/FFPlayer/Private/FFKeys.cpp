@@ -26,6 +26,7 @@ namespace
 			{TEXT("blueprints"), EKeys::L, TEXT("blueprints")},
 			{TEXT("stage"), EKeys::J, TEXT("stage")},
 			{TEXT("health"), EKeys::H, TEXT("health")},
+			{TEXT("team"), EKeys::U, TEXT("team")},
 			{TEXT("raid"), EKeys::K, TEXT("raid")},
 			{TEXT("contract"), EKeys::O, TEXT("contract")},
 			{TEXT("help"), EKeys::F1, TEXT("notebook")},
@@ -46,6 +47,7 @@ namespace
 			{TEXT("interact"), EKeys::E},
 			{TEXT("go_home"), EKeys::T},
 			{TEXT("weapon"), EKeys::F},
+			{TEXT("call_horse"), EKeys::N},
 		};
 	}
 

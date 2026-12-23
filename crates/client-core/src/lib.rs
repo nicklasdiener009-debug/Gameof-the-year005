@@ -33,6 +33,7 @@ mod walker;
 mod why;
 mod work;
 
+pub use ff_animals::DECK_MM;
 pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_combat::FINE;
@@ -581,6 +582,14 @@ impl Client {
         &self.view.carts
     }
 
+    /// Where one of them drives, with the tick it is at each point; nothing in a game without them.
+    pub fn cart_way(&self, cart: EntityId) -> &[(u64, Pos)] {
+        match &self.source {
+            Source::Offline(_) => &[],
+            Source::Online(s) => s.cart_way(cart),
+        }
+    }
+
     /// Barter offers of all teams, by yard.
     pub fn offers(&self) -> &BTreeMap<EntityId, ff_protocol::OfferSeen> {
         &self.view.offers
@@ -620,11 +629,14 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe};
+        use PlayerCommand::{
+            AssignCart, CallHorse, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe,
+        };
         let needs_server = matches!(
             command,
             SetRoute { .. }
                 | AssignCart { .. }
+                | CallHorse {}
                 | OfferTrade { .. }
                 | RobCart { .. }
                 | RobStore { .. }

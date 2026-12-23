@@ -94,7 +94,13 @@ fn nonsense(rng: &mut Rng) -> PlayerCommand {
         19 => PlayerCommand::Mount { entity },
         20 if id.is_multiple_of(3) => PlayerCommand::AssignCart { route: entity, kind: TransportId(id) },
         20 if id % 3 == 1 => {
-            let stop = |yard, load| RouteStop { yard, load, only: Some(item), via: vec![pos; usize::from(id % 20)] };
+            let stop = |yard, load| RouteStop {
+                yard,
+                load,
+                only: Some(item),
+                via: vec![pos; usize::from(id % 20)],
+                wait: None,
+            };
             let stops = vec![stop(entity, true), stop(EntityId(amount), false)];
             PlayerCommand::SetRoute { route: (id > 150).then_some(entity), stops }
         }

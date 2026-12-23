@@ -104,6 +104,7 @@
     "Cross": "portal_cross",
     "Exit": "portal_cross",
     "BeatTool": {"silent": "each trick has its own sound: Trick.*"},
+    "CallHorse": "whistle",
     "Mount": "saddle",
     "Dismount": "saddle",
     "SetRoute": {"silent": "heard as Event.RouteSet"},
@@ -148,6 +149,7 @@
     "MatchHere": {"silent": "never reaches a player as it is; what they hear of it is an Event"}
   },
   "SiteChange": {
+    "Pour": {"silent": "a pump of the yard is heard as its machine"},
     "AddMachine": {"silent": "heard as Event.Placed"},
     "AddJunction": {"silent": "heard as Event.Placed"},
     "AddBelt": {"silent": "heard as Event.Placed"},
@@ -310,6 +312,7 @@
     "Bag": "menu_open",
     "Chest": "chest_opens",
     "Stage": "menu_open",
+    "Team": "menu_open",
     "Contract": "menu_open",
     "Guild": "menu_open",
     "Health": "menu_open",
