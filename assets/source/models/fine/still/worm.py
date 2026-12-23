@@ -501,3 +501,7 @@ def make():
         stem()
         lantern()
         pump()
+
+
+from still.slim import lighten  # noqa: E402
+make = lighten(make)

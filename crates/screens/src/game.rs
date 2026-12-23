@@ -36,6 +36,8 @@ pub struct Standing {
     pub done_pct: f64,
     /// What lies inside. A chest has one entry for each slot in use.
     pub holds: Vec<Stack>,
+    /// Where it stands, metres east and north. `None` where the core doesn't say.
+    pub at: Option<[f64; 2]>,
 }
 
 impl Default for Standing {
@@ -53,6 +55,7 @@ impl Default for Standing {
             about: String::new(),
             done_pct: 0.0,
             holds: Vec::new(),
+            at: None,
         }
     }
 }

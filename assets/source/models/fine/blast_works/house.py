@@ -3,6 +3,8 @@ traceried gables, and a lantern on the ridge. The inner piers also take the flyi
 from blast_works.common import *
 from kit import *
 
+spare(globals())
+
 INNER, OUTER = 9.45, 14.42
 MID = (INNER + OUTER) / 2
 YS = (-5.75, -2.2, 2.2, 5.75)

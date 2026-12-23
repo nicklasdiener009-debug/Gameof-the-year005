@@ -8,6 +8,7 @@ use crate::catalogue::{Catalogue, FfCatalogue};
 use crate::grip::{eyes, FfEyes, FfFingers, FfHands, Hands};
 use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
+use crate::swords::{FfFights, Swords};
 use crate::texts::{text, Lists};
 use crate::{
     Choice, Client, Delivery, Ghost, Me, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
@@ -144,6 +145,10 @@ c_structs! {
         pub stop_count: usize,
         pub items: *const i32,
         pub item_count: usize,
+        pub yaw: f32,
+        pub pitch: f32,
+        pub reach: i32,
+        pub buttons: u32,
     }
 
     pub struct FfMe {
@@ -233,6 +238,7 @@ c_structs! {
         pub came_in: u32,
         pub next_try: f32,
         pub reserved3: u32,
+        pub fights: *const FfFights,
     }
 
     pub struct FfDoor {
@@ -402,6 +408,7 @@ pub struct FfClient {
     ways: Vec<Vec<FfPos>>,
     gone: Vec<u32>,
     doors: Vec<FfDoor>,
+    swords: Swords,
     notes: Vec<FfNote>,
     texts: Vec<CString>,
     slots: Vec<FfStack>,
@@ -752,7 +759,7 @@ impl From<&Pos> for FfPos {
     }
 }
 
-fn metres(mm: [f64; 3]) -> FfPoint {
+pub(crate) fn metres(mm: [f64; 3]) -> FfPoint {
     FfPoint { x: mm[0] / 1000.0, y: mm[1] / 1000.0, z: mm[2] / 1000.0 }
 }
 
@@ -839,6 +846,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         35 => PlayerCommand::Upgrade { entity },
+        41 => PlayerCommand::Replace { entity, kind: TransportId(id.ok()?) },
         // `id` is the guild: 1 smiths, 2 weavers, 3 millwrights, 4 carters, 5 alchemists.
         46 => PlayerCommand::ChooseGuild { guild: *Guild::ALL.get(usize::from(id.ok()?).checked_sub(1)?)? },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
@@ -863,6 +871,22 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
             PlayerCommand::SetFilter { entity, port, filter }
         }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
+        36 => PlayerCommand::Draw {},
+        37 => PlayerCommand::Sheathe {},
+        38 => {
+            // something that is no number becomes 0
+            let angle = |degrees: f32| (degrees.clamp(-180.0, 180.0) * 1000.0) as i32;
+            PlayerCommand::Fight {
+                seen: 0,
+                yaw: angle(w.yaw),
+                pitch: angle(w.pitch),
+                turn: w.turn as u16,
+                reach: w.reach.clamp(-1, 1) as i8,
+                buttons: (w.buttons & 7) as u8,
+                right: axis(w.right),
+                forward: axis(w.forward),
+            }
+        }
         39 if !w.items.is_null() && w.item_count <= Marked::MOST => {
             // SAFETY: the caller has `item_count` numbers at `items`.
             let marked = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
@@ -945,6 +969,7 @@ impl FfClient {
             came_in: 0,
             next_try: 0.0,
             reserved3: 0,
+            fights: null(),
         };
         let mut new = Self {
             client,
@@ -957,6 +982,7 @@ impl FfClient {
             ways: vec![],
             gone: vec![],
             doors: vec![],
+            swords: Swords::default(),
             notes: vec![],
             texts: vec![],
             slots: vec![],
@@ -994,6 +1020,7 @@ impl FfClient {
         self.ways.clear();
         self.gone.clear();
         self.doors.clear();
+        self.swords.clear();
         self.notes.clear();
         self.texts.clear();
         for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
@@ -1065,6 +1092,7 @@ impl FfClient {
         }
 
         self.team.fill(&self.client);
+        self.swords.fill(&self.client);
         if let Some(catalogue) = &mut self.catalogue {
             catalogue.refresh(&self.client.view);
         }
@@ -1085,6 +1113,7 @@ impl FfClient {
         f.next_try = self.client.next_try_s().unwrap_or(0.0);
         (f.tick, f.tick_part) = self.client.moment();
         f.team = &*self.team.face;
+        f.fights = &*self.swords.face;
         (f.bodies, f.body_count) = (self.bodies.as_ptr(), self.bodies.len());
         (f.built, f.built_count) = (self.built.as_ptr(), self.built.len());
         (f.gone, f.gone_count) = (self.gone.as_ptr(), self.gone.len());
@@ -1118,6 +1147,7 @@ impl FfClient {
             Note::Done { number } => (new.what, new.number) = (1, number),
             Note::Refused { number, why } => (new.what, new.number, new.why) = (2, number, code(&why)),
             Note::NotKnown { number } => (new.what, new.number) = (12, number),
+            Note::Event(event) if self.swords.note(&event) => return,
             Note::Event(event) => match event {
                 Event::Joined { player, name, .. } => {
                     self.texts.push(text(&name));
@@ -1136,6 +1166,7 @@ impl FfClient {
                 Event::DoorMoved { .. } => return,
                 // The screens show who has joined what.
                 Event::GuildChosen { .. } => return,
+                // They are in `fights`.
                 // Engines learn about fights together with the fighters.
                 Event::Struck { .. }
                 | Event::Blocked { .. }
@@ -1157,7 +1188,10 @@ impl FfClient {
                 | Event::PartDropped { .. }
                 | Event::PartBack { .. }
                 | Event::PartLost { .. }
-                | Event::AlarmRang { .. } => return,
+                | Event::AlarmRang { .. }
+                | Event::ToolBeaten { .. }
+                | Event::WasFalse { .. }
+                | Event::WasReal { .. } => return,
                 Event::HorseDown { entity, thrown } => {
                     (new.what, new.entity, new.amount) = (40, entity.0, thrown.is_some().into());
                     new.player = thrown.map_or(0, |p| p.0);
@@ -1537,7 +1571,7 @@ pub unsafe extern "C" fn ff_hands(
             let eye = [eye.x, eye.y, eye.z].map(|v| v * 1000.0);
             let (sight, felt) = c.client.handle(eye, [d.x, d.y, d.z], fingers.read(), fingers.seconds);
             c.look = Look::new(c.client.content(), &sight);
-            c.hands.fill(&c.client, &felt, &c.look.face)
+            c.hands.fill(&c.client, &felt, &c.look.face, sight.use_would)
         })
     }
 }

@@ -19,6 +19,7 @@ commands (`crates/api`), in fixed steps.
 | Messages and their version | `crates/protocol/src/` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
+| Sword fights online | `crates/server/src/fights.rs`, `crates/client-core/src/fights.rs`, `crates/protocol/src/fight.rs` |
 | Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
 | Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; draft extraction maps: `world/build_extraction.py` |
@@ -26,7 +27,7 @@ commands (`crates/api`), in fixed steps.
 ## Crates
 
 - Base: `base`, `content`, `api`, `net`, `protocol`, `save`
-- Simulation: `factory`, `building`, `players`, `animals`, `progress`, `terrain`, `world`
+- Simulation: `factory`, `building`, `players`, `animals`, `progress`, `economy`, `terrain`, `world`
 - Fights and between worlds: `combat`, `raids`, `expeditions`, `lobby`, `trips`, `ledger`
 - What players see and use: `client-core`, `client-lib`, `drawing`, `hands`, `screens`, `menus`, `sound`
 

@@ -9,6 +9,7 @@ FOOT, NECK = .5, 11.6
 RISE, STEPS_, TURN_ = .178, 59, 24          # stair: rise, treads, degrees a tread
 START = -66
 OUT = 1.95
+from mirror_tower.common import few
 
 
 def apothem(z):
@@ -218,3 +219,4 @@ def make():
     platform()
     head()
     dial()
+    few()

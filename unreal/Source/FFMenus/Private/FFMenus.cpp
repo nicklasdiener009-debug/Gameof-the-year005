@@ -36,6 +36,7 @@ namespace
 	constexpr FOwn Owns[] = {
 		{TEXT("sound"), 0.0, 100.0, TEXT("ff.Volume")},
 		{TEXT("machines"), 0.0, 100.0, TEXT("ff.VolumeMachines")},
+		{TEXT("music"), 0.0, 100.0, TEXT("ff.VolumeMusic")},
 		// The library draws all menus in this size.
 		{TEXT("text"), 80.0, 115.0, nullptr},
 	};
@@ -105,6 +106,11 @@ void AFFMenus::BeginPlay()
 
 	for (const FOwn& One : Owns)
 	{
+		// What nothing carries out isn't offered.
+		if (One.Variable && !IConsoleManager::Get().FindConsoleVariable(One.Variable))
+		{
+			continue;
+		}
 		double Percent = 100.0;
 		GConfig->GetDouble(Kept, One.Name, Percent, GGameUserSettingsIni);
 		// The file can hold anything.

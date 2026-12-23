@@ -11,6 +11,7 @@ type Bag = BTreeMap<ItemId, u32>;
 
 #[derive(Clone)]
 struct Belt {
+    kind: TransportId,
     from: PortRef,
     to: PortRef,
     travel: u32,
@@ -836,6 +837,16 @@ impl Slow {
                     && self.is_open(*from, PortKind::Belt, Some(Flow::Out))
                     && self.is_open(*to, PortKind::Belt, Some(Flow::In))
             }
+            SiteChange::Relay { entity, new: id, kind, travel, gap } => {
+                new(id)
+                    && self.belts.get(entity).is_some_and(|b| {
+                        let t = c.transport(*kind);
+                        let old = c.transport(b.kind).unwrap().kind;
+                        t.is_some_and(|t| t.kind == old && t.gap_ticks == *gap)
+                            && (*gap..=100_000).contains(travel)
+                            && (b.items.len().saturating_sub(1) as u64) * u64::from(*gap) <= u64::from(*travel)
+                    })
+            }
             SiteChange::AddShaft { entity, kind, a, b } => {
                 new(entity)
                     && c.transport(*kind).is_some_and(|t| t.kind == TransportKind::Shaft)
@@ -1050,8 +1061,8 @@ impl Slow {
                 };
                 self.nodes.insert(entity, Node { transport: Some(kind), team, ..junction });
             }
-            SiteChange::AddBelt { entity, from, to, travel, gap, .. } => {
-                self.belts.insert(entity, Belt { from, to, travel, gap, items: vec![] });
+            SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
+                self.belts.insert(entity, Belt { kind, from, to, travel, gap, items: vec![] });
             }
             SiteChange::AddShaft { entity, a, b, .. } => {
                 self.shafts.insert(entity, (a, b));
@@ -1059,6 +1070,20 @@ impl Slow {
             }
             SiteChange::AddPipe { entity, from, to, .. } => {
                 self.pipes.insert(entity, (from, to));
+            }
+            SiteChange::Relay { entity, new, kind, travel, gap } => {
+                let mut b = self.belts.remove(&entity).unwrap();
+                let mut most = travel;
+                let count = b.items.len();
+                for (n, item) in b.items.iter_mut().enumerate() {
+                    let scaled = u64::from(item.1) * u64::from(travel) / u64::from(b.travel);
+                    let least = (count - 1 - n) as u32 * gap;
+                    // Nothing has travelled for longer than the world is old.
+                    item.1 = (scaled as u32).max(least).min(most).min(self.now as u32);
+                    most = item.1.saturating_sub(gap);
+                }
+                (b.kind, b.travel, b.gap) = (kind, travel, gap);
+                self.belts.insert(new, b);
             }
             SiteChange::Remove { entity } => {
                 out = self.empty(entity);

@@ -20,6 +20,8 @@ Extras: motion="open", axis, amplitude in degrees; 0 is shut, 1 is open."""
 import kit
 from kit import *
 from parts.shared import many
+from raid_gate.common import lighten
+
 
 GROUND = False
 MIDDLE = 3.02                           # height of the middle of the ring
@@ -176,8 +178,8 @@ def root(mirror):
     z = ground(RP) - .0015
     thorns = ((math.radians(203), .72, .50), (math.radians(166), .40, .34), (math.radians(240), .40, .34))
     line = []
-    for i in range(120):
-        t = 2 * pi * i / 120
+    for i in range(60):
+        t = 2 * pi * i / 60
         r = .098
         for way, long, wide in thorns:
             r = max(r, .098 + (long - .098) * max(0, 1 - abs(t - way) / wide) ** 2.3)
@@ -194,14 +196,14 @@ def root(mirror):
 
 
 def stud(place, turn=None, r=.01, surface="iron_forged"):
-    kit._repeat(("stud", r, surface), lambda: lathe(surface, [(r, -.001), (r * .92, r * .34), (r * .58, r * .62), (0, r * .74)], sides=8), at(place, turn))
+    kit._repeat(("stud", r, surface), lambda: lathe(surface, [(r, -.001), (r * .92, r * .34), (r * .58, r * .62), (0, r * .74)], sides=6), at(place, turn))
 
 
 # ------------------------------------------------------------------------------------------------ wheels
 
 def teeth_line(teeth, module=MODULE, phase=0.0):
     r = teeth * module / 2
-    flank = ((-.64, r - 1.2 * module), (-.45, r), (-.20, r + .95 * module), (.20, r + .95 * module), (.45, r), (.64, r - 1.2 * module))
+    flank = ((-.64, r - 1.2 * module), (-.22, r + .95 * module), (.22, r + .95 * module), (.64, r - 1.2 * module))
     return [(q * math.cos(a), q * math.sin(a)) for i in range(teeth) for f, q in flank for a in (2 * pi * i / teeth + phase + pi / teeth * f,)]
 
 
@@ -226,12 +228,12 @@ def cog(surface, teeth, thick, spokes, hub, bore, z=0.0, module=MODULE, rim=2.6,
     for i in range(spokes):
         a = 2 * pi * (i + .5) / spokes
         c, s = math.cos(a), math.sin(a)
-        holes.append([(x * c - y * s, x * s + y * c) for x, y in petal(hub * 1.3, inner, pi / spokes * .86)])
-    plate(surface, teeth_line(teeth, module, phase), thick, (0, 0, z + thick / 2), holes=holes or [circle(bore, 24)], edge=edge, rounds=1)
+        holes.append([(x * c - y * s, x * s + y * c) for x, y in petal(hub * 1.3, inner, pi / spokes * .86, 4)])
+    plate(surface, teeth_line(teeth, module, phase), thick, (0, 0, z + thick / 2), holes=holes or [circle(bore, 14)], edge=edge if teeth > 40 else 0, rounds=1)
     if ring:
         w = rim * module
-        lathe(surface, [(inner + w * .25, z + thick - .001), (inner + w * .35, z + thick + .004), (inner + w * .75, z + thick + .004), (inner + w * .85, z + thick - .001)], sides=min(96, teeth * 2))
-    lathe(surface, [(bore, z - .003), (hub * .9, z - .003), (hub, z), (hub, z + thick + .006), (hub * .92, z + thick + .010), (hub * .74, z + thick + .010), (hub * .70, z + thick + .016), (bore, z + thick + .016)], sides=28)
+        lathe(surface, [(inner + w * .25, z + thick - .001), (inner + w * .35, z + thick + .004), (inner + w * .75, z + thick + .004), (inner + w * .85, z + thick - .001)], sides=min(40, teeth))
+    lathe(surface, [(bore, z - .003), (hub * .9, z - .003), (hub, z), (hub, z + thick + .006), (hub * .92, z + thick + .010), (hub * .74, z + thick + .010), (hub * .70, z + thick + .016), (bore, z + thick + .016)], sides=14)
 
 
 def cap(z, r=.030, surface="iron_forged"):
@@ -269,7 +271,7 @@ def rings():
                 points = [(x, y, z) for ring, z in ((line, low), (line, high), (back, high), (back, low)) for x, y in ring]
                 finish(raw(points, [(q * n + i, q * n + (i + 1) % n, (q + 1) % 4 * n + (i + 1) % n, (q + 1) % 4 * n + i) for q in range(4) for i in range(n)]), "bronze", edge=0)
                 lathe("bronze", [(2.4245, low - .0015), (2.480, low - .0015), (2.480, high), (2.500, high), (2.500, high + .012), (2.496, high + .014), (2.480, high + .014), (2.476, high + .017), (2.470, high + .021),
-                                 (2.462, high + .021), (2.458, high + .016), (2.446, high + .013), (2.440, high + .018), (2.432, high + .020), (2.426, high + .016), (2.4245, high + .010), (2.4245, low - .0015)], sides=240)
+                                 (2.462, high + .021), (2.458, high + .016), (2.446, high + .013), (2.440, high + .018), (2.432, high + .020), (2.426, high + .016), (2.4245, high + .010), (2.4245, low - .0015)], sides=128)
                 for k in range(12):
                     a = k * pi / 6 + pi / 12 + FRONT_AT
                     with placed(turn=turned(0, 0, a * side)):          # a rosette stands over every joint
@@ -381,3 +383,4 @@ def make():
     blades()
     rings()
     carriers()
+    lighten()

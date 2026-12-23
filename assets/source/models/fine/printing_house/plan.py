@@ -187,7 +187,7 @@ def _way(ys):
         heading += turns[i] * pi / 2
         marks_[f"out{i}"] = long
     knots = [(0, LOW), (CX + 3.30, LOW), (marks_["out0"] - R * pi / 4, LOW + .545), (marks_["out1"], Z1), (marks_["in2"] - .3, Z2), (marks_["out2"] + .3, Z2), (marks_["in3"] - .3, Z3), (marks_["out3"] + .2, Z3), (marks_["in4"] - .3, TOP_),
-             (marks_["out4"] + 2.9, TOP_), (marks_["in5"] - .35, LOW), (long, LOW)]
+             (marks_["out4"] + 3.4, TOP_), (marks_["in5"] - .35, LOW), (long, LOW)]
 
     def level(h):
         h = min(long, max(0, h))
@@ -282,10 +282,25 @@ def clip_run(k, T):
     return S_WEST + k + T - 2 * TAKEN
 
 
+def pitch_at(s):
+    """How far clip and sheet must tip along the way, as a slope, so that the sheet's upper corners stay under the chain
+    where the way climbs: as little as will do."""
+    p = spot(s)[0]
+    low, high = -9.0, 9.0
+    for i in (-4, -3, -2, -1, 1, 2, 3, 4):
+        q = spot(s + i * .09)[0]
+        d = math.copysign(math.dist(q[:2], p[:2]), i)
+        if abs(d) > SHEET[0] / 2 + .06 or not d:
+            continue
+        most = (q.z - p.z + .052) / d
+        low, high = (low, min(high, most)) if d > 0 else (max(low, most), high)
+    return (low + high) / 2 if low > high else min(high, max(low, 0.0))
+
+
 def clip_place(s, lean=0.0):
-    """A clip and its sheet hang straight down and swing a little."""
+    """A clip and its sheet hang straight down and swing a little; on a climb they tip with the way (pitch_at)."""
     p, w, _ = spot(s)
-    return Matrix.Translation(p) @ Matrix.Rotation(w, 4, "Z") @ Matrix.Rotation(lean, 4, "X")
+    return Matrix.Translation(p) @ Matrix.Rotation(w, 4, "Z") @ Matrix.Rotation(-math.atan(pitch_at(s)), 4, "Y") @ Matrix.Rotation(lean, 4, "X")
 
 
 def lean(s):

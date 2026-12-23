@@ -2,6 +2,7 @@
 
 use crate::cart_news::{glimpse, CartNews};
 use crate::doing::Doings;
+use crate::fights;
 use crate::game::{Game, KEPT_ANSWERS};
 use ff_animals::Gait;
 use ff_api::{BuildKind, EntityId, Event, PlayerCommand, PlayerId, SiteChange, SiteId, Stack, TeamId};
@@ -161,6 +162,10 @@ pub struct Guest {
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
     told: Option<TeamNews>,
+    /// See `fights::fighters`.
+    fights_over: u32,
+    /// The last `Health`; none yet is a whole one.
+    health: Option<ServerMessage>,
 }
 
 fn team_news(game: &Game, team: TeamId) -> TeamNews {
@@ -230,6 +235,8 @@ impl Guest {
             bag: None,
             unlocks: 0,
             told: None,
+            fights_over: 0,
+            health: None,
         }
     }
 
@@ -315,7 +322,7 @@ impl Guest {
         }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));
-        out.extend(ServerMessage::events(events.map(|(_, e)| e.clone()).collect()));
+        out.extend(ServerMessage::events(events.map(|(_, e)| fights::as_told(e, self.player)).collect()));
         // Something that is taken away in this tick was known until now.
         news.carts.look(game, tick);
         let known: BTreeSet<EntityId> = news.doings.things().filter(|e| self.knows(news, *e)).collect();
@@ -334,6 +341,15 @@ impl Guest {
         self.look_at_carts(game, me, news, tick, &mut out);
         self.look_at_doings(game, me, news, &known, &mut out);
         out.extend(self.bodies(game, me, news));
+        let mut still = self.fights_over;
+        let sees = |team, pos| self.sees(me, team, pos, 0);
+        out.extend(fights::fighters(world, self.player, self.moves.walked(), &mut still, sees));
+        self.fights_over = still;
+        let health = fights::health(world, self.player);
+        if health != self.health {
+            out.push(health.clone().unwrap_or_else(fights::whole));
+            self.health = health;
+        }
         out
     }
 

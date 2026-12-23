@@ -11,13 +11,14 @@ Here everything rests, as in the states ready and felted; the nodes that swing a
 from parts.shared import *
 from alarm_bell.light import each, gear, rivet
 from alarm_bell.frame import AXLE, HIGH
+from alarm_bell.light import slim
 
 R = 1.10
 CROWN, MOUTH = -.14, -1.84
 OUTER = [(1.066, 0), (1.090, .012), (1.100, .040), (1.0985, .085), (1.083, .150), (1.043, .235), (.985, .330), (.918, .440), (.852, .565), (.795, .705), (.750, .860), (.716, 1.030), (.692, 1.200), (.674, 1.360),
          (.655, 1.480), (.622, 1.575), (.565, 1.640), (.480, 1.680), (.360, 1.697), (0, 1.700)]       # radius, height over the mouth
 INNER = [(0, 1.585), (.44, 1.575), (.535, 1.530), (.585, 1.450), (.612, 1.320), (.640, 1.150), (.668, .980), (.705, .800), (.752, .640), (.802, .500), (.850, .380), (.888, .280), (.916, .190), (.958, .100), (1.010, .035), (1.045, .006), (1.066, 0)]
-WHEEL_R, WHEEL_Y = 1.18, 1.00
+WHEEL_R, WHEEL_Y = 1.18, 1.15             # the rope hangs outside the reach of the lip (1.10)
 ROPE_X = -(WHEEL_R - .012)
 
 
@@ -209,6 +210,7 @@ def rope_end():
     lathe("rope", [(.012, .28), (.026, .29), (.026, .36), (.012, .37)], sides=12)
 
 
+@slim()
 def make():
     for turn in (Matrix(), turned(0, 0, pi)):
         with placed((0, 0, 0), turn):

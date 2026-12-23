@@ -9,6 +9,7 @@
 
 mod carts;
 mod commands;
+mod defences;
 mod fights;
 mod guilds;
 mod lessons;

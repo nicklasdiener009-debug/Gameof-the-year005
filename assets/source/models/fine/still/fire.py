@@ -169,7 +169,12 @@ def hearth_bed():
     for i in range(count):
         q, t = 1.44 * math.sqrt((i + .5) / count), i * 2.39996 + dice().uniform(-.05, .05)
         kind = dice().choice(("fire", "hot_red", "hot_red", "heart", "slate") if q < .75 else ("hot_red", "hot_red", "slate", "slate", "fire") if q < 1.15 else ("slate",) * 4 + ("hot_red",))
-        furnace.coal(polar(q, t, .955 + high(q) + dice().uniform(-.014, .014)), dice().uniform(.070, .110), kind, dice().randrange(5))
+        z, size = .955 + high(q) + dice().uniform(-.014, .014), dice().uniform(.070, .110)
+        p = polar(q, t, z)
+        along = p.x * math.cos(HOLE) + p.y * math.sin(HOLE)
+        if along > .6 and abs(p.y * math.cos(HOLE) - p.x * math.sin(HOLE)) < .30:        # raked low where the fire iron runs
+            p.z = min(z, 1.14 - size)
+        furnace.coal(p, size, kind, dice().randrange(5))
     # tongues of flame that lick up to the pan
     for i in range(15):
         q, t = dice().uniform(.15, 1.15), i * 2.39996
@@ -240,3 +245,7 @@ def make():
         mark("fire_1", (0, 0, 1.55))
         mark("fire_2", (.0, -1.0, 1.5))
         mark("smoke_1", (0, 2.2, TOP + .2))
+
+
+from still.slim import lighten  # noqa: E402
+make = lighten(make)

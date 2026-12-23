@@ -1,0 +1,376 @@
+//! Fights as the player sees them: the own fighter at once, with the server's own code, and the others a moment ago.
+
+use crate::walker::{fade, Around, Walker};
+use ff_api::{PlayerId, TeamId};
+use ff_base::{Pos, STEPS_PER_SECOND};
+use ff_building::Building;
+use ff_combat::{Field, Fighter, Ghost, Input, Pairs, Rules};
+use ff_content::Content;
+use ff_protocol::{Blade, OwnFighter, Swing, SwordDoing, PARTS};
+use ff_terrain::Map;
+use std::collections::{BTreeMap, VecDeque};
+
+/// Where a blade rests when nobody says anything else, in 1/1000 degree.
+const REST_PITCH: i32 = 50_000;
+/// So many steps of the others are kept, to go through the last own steps again: more than anybody's line needs.
+const KEPT_STEPS: u64 = 90;
+/// Whoever wasn't named for so long, while others were, has put the sword away.
+const SILENT_STEPS: u64 = 12;
+/// When the server goes on talking and says nothing of fights for so long, there are none. That they are over is said for
+/// a second, but the line may have been dead then.
+const OVER_STEPS: u64 = 60;
+/// More than any server has in one place, so that one that lies can't fill the memory or stop the clock.
+const MOST_OTHERS: usize = 64;
+const MOST_PLACES: usize = 128;
+/// Whoever is further away than this can't touch the own fighter in the next step, in millimetres.
+const NEAR_MM: u64 = 6000;
+
+/// Somebody with a sword in the hand, as they are to be drawn right now.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Sword {
+    pub player: PlayerId,
+    pub team: TeamId,
+    /// In millimetres: x east, y up, z north.
+    pub feet: [f64; 3],
+    /// Where the body faces, in degrees, clockwise from north.
+    pub turn: f64,
+    /// Where the blade points as seen from the body, in degrees: `yaw` to the right, `pitch` up.
+    pub yaw: f64,
+    pub pitch: f64,
+    /// How much further out and higher the hands are, in millimetres.
+    pub reach: f64,
+    pub lift: f64,
+    pub doing: SwordDoing,
+    /// The steps since that began.
+    pub since: f64,
+    /// From where on the clock a strike comes or a guard covers, in degrees: 0 above, 90 right, -90 left.
+    pub side: i16,
+}
+
+/// How the own body is: life and its parts in hundredths of what is whole.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Health {
+    pub life: u8,
+    pub parts: [u8; PARTS],
+    /// The step of the server at which somebody who has fallen gets up again.
+    pub lies_until: Option<u64>,
+}
+
+impl Default for Health {
+    fn default() -> Self {
+        Self { life: 100, parts: [100; PARTS], lies_until: None }
+    }
+}
+
+/// What somebody with a sword in the hand wants when they say nothing about it.
+pub fn at_rest() -> Swing {
+    Swing { number: 0, seen: 0, yaw: 0, pitch: REST_PITCH, turn: 0, reach: 0, buttons: 0, right: 0, forward: 0 }
+}
+
+/// Is what we thought so near to what is right that nobody can see a difference? A step is cut into more pieces when
+/// others nearby move fast, and here they are known a little later than on the server. That leaves differences of a
+/// few hundredths of a millimetre, which are no reason to go through the last steps again.
+fn as_good_as(mut thought: Fighter, right: &Fighter) -> bool {
+    // in 1/100 mm and 1/1000 degree, and of speeds in these a second
+    const PLACE: i64 = 200;
+    const ANGLE: i64 = 300;
+    const SPEED: i64 = 5000;
+    macro_rules! forget {
+        ($($most:ident: $($field:ident)*);*) => {
+            $($(if (thought.$field - right.$field).abs() <= $most { thought.$field = right.$field })*)*
+        };
+    }
+    forget!(PLACE: x z floor sunk reach lift; ANGLE: body yaw pitch aim_y aim_p stamina;
+        SPEED: vx vz kx kz turning wy wp aim_vy aim_vp wr);
+    thought.from = right.from;
+    thought == *right
+}
+
+struct Own {
+    field: Field,
+    now: Fighter,
+    before: Fighter,
+    pairs: Pairs,
+    /// What is drawn is this far from what is right, in degrees and millimetres. It fades away.
+    slip: [f64; 5],
+}
+
+pub struct Fights {
+    rules: Rules,
+    own: Option<Own>,
+    others: BTreeMap<PlayerId, VecDeque<(u64, Blade)>>,
+    /// The newest step of which we have heard.
+    last: u64,
+}
+
+/// Turn, yaw, pitch, reach and lift.
+fn angles(b: &Blade) -> [f64; 5] {
+    let turn = f64::from(b.turn) * 360.0 / 65_536.0;
+    [turn, f64::from(b.yaw) / 100.0, f64::from(b.pitch) / 100.0, b.reach.into(), b.lift.into()]
+}
+
+/// The short way round, in degrees.
+fn round(degrees: f64) -> f64 {
+    (degrees + 180.0).rem_euclid(360.0) - 180.0
+}
+
+/// Between two moments that lie `steps` apart. The blade goes on with the speed it has at both ends, so that a quick
+/// cut is no broken line.
+fn between(a: &Blade, b: &Blade, steps: f64, part: f64) -> ([f64; 3], [f64; 5]) {
+    let line = |a: f64, b: f64| a + (b - a) * part;
+    let time = steps / STEPS_PER_SECOND as f64;
+    let curve = |a: f64, b: f64, va: i32, vb: i32| {
+        let (u2, u3) = (part * part, part * part * part);
+        let (va, vb) = (f64::from(va) / 100.0 * time, f64::from(vb) / 100.0 * time);
+        a * (2.0 * u3 - 3.0 * u2 + 1.0) + va * (u3 - 2.0 * u2 + part) + b * (3.0 * u2 - 2.0 * u3) + vb * (u3 - u2)
+    };
+    let (x, y) = (angles(a), angles(b));
+    let feet = [(a.pos.x, b.pos.x), (a.pos.y, b.pos.y), (a.pos.z, b.pos.z)].map(|(a, b)| line(a.into(), b.into()));
+    let turn = x[0] + round(y[0] - x[0]) * part;
+    let yaw = curve(x[1], y[1], a.yaw_speed, b.yaw_speed);
+    let pitch = curve(x[2], y[2], a.pitch_speed, b.pitch_speed);
+    (feet, [turn, yaw, pitch, line(x[3], y[3]), line(x[4], y[4])])
+}
+
+/// Somebody at a moment. Outside of what is known they stand still.
+fn at(places: &VecDeque<(u64, Blade)>, now: f64) -> Option<Sword> {
+    let next = places.iter().position(|(step, _)| *step as f64 > now).unwrap_or(places.len());
+    let (from, a) = places.get(next.saturating_sub(1))?;
+    let (to, b) = places.get(next).unwrap_or(&places[places.len() - 1]);
+    let steps = to.saturating_sub(*from) as f64;
+    let part = if steps > 0.0 { ((now - *from as f64) / steps).clamp(0.0, 1.0) } else { 0.0 };
+    let (feet, [turn, yaw, pitch, reach, lift]) = between(a, b, steps, part);
+    // what the first of the two was doing goes on until the second one says something else
+    let is = if part < 1.0 { a } else { b };
+    let since = f64::from(is.since) + if part < 1.0 { part * steps } else { 0.0 };
+    Some(Sword {
+        player: a.player,
+        team: a.team,
+        feet,
+        turn: turn.rem_euclid(360.0),
+        yaw,
+        pitch,
+        reach,
+        lift,
+        doing: is.doing,
+        since,
+        side: is.side,
+    })
+}
+
+/// The same as a fighter for the own one to meet.
+fn ghost(places: &VecDeque<(u64, Blade)>, step: u64, field: &Field, whole: Fighter) -> Option<Fighter> {
+    let s = at(places, step as f64)?;
+    let near = places.iter().rev().find(|(at, _)| *at <= step).or(places.front())?.1;
+    let mm = |n: f64| n.round() as i32;
+    let seen = Blade {
+        pos: Pos::new(mm(s.feet[0]), mm(s.feet[1]), mm(s.feet[2])),
+        turn: (s.turn / 360.0 * 65_536.0).round() as i64 as u16,
+        yaw: (s.yaw * 100.0).round() as i16,
+        pitch: (s.pitch * 100.0).round() as i16,
+        reach: s.reach.round() as i16,
+        lift: s.lift.round() as i16,
+        doing: s.doing,
+        since: s.since.round() as u16,
+        side: s.side,
+        ..near
+    };
+    Some(seen.fighter(field, whole))
+}
+
+impl Own {
+    fn input(swing: &Swing) -> Input {
+        // the world counts to the right, a fight to the left
+        let axis = |a: i8| (i32::from(a) * 100 / 127) as i8;
+        Input {
+            // only the server needs it
+            seen: 0,
+            yaw: -swing.yaw,
+            pitch: swing.pitch,
+            face: Field::angle(swing.turn) as i32,
+            reach: swing.reach,
+            buttons: swing.buttons,
+            left: -axis(swing.right),
+            forward: axis(swing.forward),
+        }
+    }
+
+    fn step(
+        &mut self,
+        rules: &Rules,
+        others: &BTreeMap<PlayerId, VecDeque<(u64, Blade)>>,
+        (land, building): (&Map, &Building),
+        swing: &Swing,
+    ) {
+        let whole = Fighter::new(rules, 0);
+        let me = self.field.stands(&self.now).0;
+        // all of them, or their places in the list would change; who is far away is not in reach of anything
+        let ghosts: Vec<Ghost> = others
+            .values()
+            .filter_map(|places| {
+                let one = |step| ghost(places, step, &self.field, whole);
+                let (mut a, mut b) = (one(swing.seen)?, one(swing.seen.saturating_add(1))?);
+                let near = places.back().is_some_and(|(_, b)| b.pos.within(me, NEAR_MM));
+                (a.alive, b.alive) = (a.alive && near, b.alive && near);
+                Some((a, b))
+            })
+            .collect();
+        self.before = self.now;
+        let solids = Around { land, building, body: ff_players::body(me) };
+        self.field.foresee(&mut self.now, &mut self.pairs, rules, land, &solids, &ghosts, &Self::input(swing));
+    }
+
+    fn drawn(&self, part: f64) -> ([f64; 3], [f64; 5], Blade) {
+        let of = |f| Blade::of(PlayerId(0), &self.field, f);
+        let (a, b) = (of(&self.before), of(&self.now));
+        let (feet, angles) = between(&a, &b, 1.0, part);
+        (feet, angles, b)
+    }
+}
+
+impl Fights {
+    pub fn new(content: &Content) -> Result<Self, String> {
+        Ok(Self { rules: Field::rules(Rules::new(content)?), own: None, others: BTreeMap::new(), last: 0 })
+    }
+
+    /// A new connection: everything will be said again.
+    pub fn forget(&mut self) {
+        (self.own, self.last) = (None, 0);
+        self.others.clear();
+    }
+
+    /// Has the player a sword in the hand, as far as we know?
+    pub fn is_armed(&self) -> bool {
+        self.own.is_some()
+    }
+
+    pub fn own(&self) -> Option<&Fighter> {
+        self.own.as_ref().map(|o| &o.now)
+    }
+
+    /// Others with a sword in the hand.
+    pub fn heard(&mut self, step: u64, list: Vec<Blade>) {
+        for blade in list {
+            if self.others.len() >= MOST_OTHERS && !self.others.contains_key(&blade.player) {
+                continue;
+            }
+            let places = self.others.entry(blade.player).or_default();
+            if places.back().is_none_or(|(at, _)| *at < step) {
+                places.push_back((step, blade));
+                if places.len() > MOST_PLACES {
+                    places.pop_front();
+                }
+            }
+        }
+    }
+
+    /// Is this the newest word? Older ones may come later.
+    pub fn is_news(&mut self, step: u64) -> bool {
+        let new = step > self.last;
+        self.last = self.last.max(step);
+        new
+    }
+
+    /// The newest step of which the server has said anything at all.
+    pub fn quiet(&mut self, step: u64) {
+        if self.last.saturating_add(OVER_STEPS) < step {
+            self.own = None;
+            self.others.retain(|_, places| places.back().is_some_and(|(at, _)| at.saturating_add(OVER_STEPS) >= step));
+        }
+    }
+
+    /// The server's word on the own fighter. `then`: what we thought it was at that step.
+    /// True when the steps since then have to be gone through again.
+    pub fn correct(&mut self, you: Option<OwnFighter>, then: Option<Fighter>) -> bool {
+        let Some(OwnFighter { middle, fighter }) = you.filter(|y| !y.fighter.bare) else {
+            self.own = None;
+            return false;
+        };
+        let field = Field { middle };
+        match &mut self.own {
+            Some(own) if own.field == field => {
+                if then.is_some_and(|then| as_good_as(then, &fighter)) {
+                    return false;
+                }
+                (own.now, own.before) = (fighter, fighter);
+            }
+            Some(own) => {
+                *own = Own { field, now: fighter, before: fighter, pairs: Pairs::default(), slip: own.slip };
+            }
+            None => {
+                let pairs = Pairs::default();
+                self.own = Some(Own { field, now: fighter, before: fighter, pairs, slip: [0.0; 5] });
+            }
+        }
+        true
+    }
+
+    /// Lets the own fighter go one step, and the body in `walker` with it.
+    pub fn step(&mut self, walker: &mut Walker, around: (&Map, &Building), swing: &Swing) {
+        let Some(own) = &mut self.own else { return };
+        own.step(&self.rules, &self.others, around, swing);
+        (walker.before, walker.pos) = self.stands().unwrap_or((walker.before, walker.pos));
+        walker.motion = Default::default();
+    }
+
+    /// Where the own fighter stands, one step ago and now.
+    pub fn stands(&self) -> Option<(Pos, Pos)> {
+        let own = self.own.as_ref()?;
+        let place = |f| Blade::of(PlayerId(0), &own.field, f).pos;
+        Some((place(&own.before), place(&own.now)))
+    }
+
+    /// Where the blade is drawn now, to let it glide after a correction.
+    pub fn drawn(&self, part: f64) -> Option<[f64; 5]> {
+        let own = self.own.as_ref()?;
+        let mut angles = own.drawn(part).1;
+        angles.iter_mut().zip(own.slip).for_each(|(a, s)| *a += s);
+        Some(angles)
+    }
+
+    /// The blade was drawn there and is really somewhere else.
+    pub fn glide(&mut self, was: Option<[f64; 5]>, part: f64) {
+        if let (Some(own), Some(was)) = (&mut self.own, was) {
+            let is = own.drawn(part).1;
+            own.slip = std::array::from_fn(|i| if i < 3 { round(was[i] - is[i]) } else { was[i] - is[i] });
+        }
+    }
+
+    pub fn pass(&mut self, microseconds: u64) {
+        if let Some(own) = &mut self.own {
+            // the blade is right again sooner than the body
+            fade(&mut own.slip, microseconds * 2);
+        }
+    }
+
+    /// Everybody with a sword in the hand at the moment that is drawn; the own one first.
+    pub fn show(&mut self, now: f64, me: Option<(PlayerId, TeamId)>, walker: &Walker, out: &mut Vec<Sword>) {
+        out.clear();
+        let last = self.last;
+        self.others.retain(|_, places| {
+            while places.len() > 2 && places[1].0.saturating_add(KEPT_STEPS) < last {
+                places.pop_front();
+            }
+            places.back().is_some_and(|(at, _)| at.saturating_add(SILENT_STEPS) >= last)
+        });
+        let part = f64::from(walker.part()) / 1000.0;
+        if let (Some(own), Some((player, team))) = (&self.own, me) {
+            let (_, angles, b) = own.drawn(part);
+            let [turn, yaw, pitch, reach, lift] = std::array::from_fn(|i| angles[i] + own.slip[i]);
+            out.push(Sword {
+                player,
+                team,
+                feet: walker.feet(),
+                turn: turn.rem_euclid(360.0),
+                yaw,
+                pitch,
+                reach,
+                lift,
+                doing: b.doing,
+                since: (f64::from(b.since) + part - 1.0).max(0.0),
+                side: b.side,
+            });
+        }
+        out.extend(self.others.values().filter_map(|places| at(places, now)));
+    }
+}

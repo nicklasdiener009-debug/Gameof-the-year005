@@ -13,7 +13,10 @@ Drive: the shaft runs north of the column. A crank disc on it drives a pump thro
 wheels turns an upright spindle to the crown: a 24 tooth pinion on a 48 tooth wheel with three flying balls, which keeps
 the boil even.
 """
+from blast_works.thrift import diet
 from parts.machine import *
+
+SAME = {"oak_dark": "oak", "steel": "iron_forged", "heart": "fire"}      # near twins drawn as one surface
 
 STATES = ("first", "second", "third")
 BACK = 2.2          # y of the main shaft and of the upright spindle
@@ -106,7 +109,7 @@ def bough(i):
         rod("iron_forged", (x, y, h), way * .7 + V((0, 0, h + .2)), .025, 8)
         ring("iron_forged", h, .15, .04, (x, y, 0), 16)
     mark(f"way_out_{i + 1}_1", end)
-    valve(i, at_(wide + .34, start + .02), pipe)
+    valve(i, at_(wide + .22, start + .02), pipe)
 
 
 def valve(i, place, pipe):
@@ -146,7 +149,7 @@ def chooser():
             a_, b_ = .075 * (k - i / 2), 0
             lathe("iron_forged", [(0, 0), (.028, 0), (.018, .03), (0, .04)], end + V((a_, -.04, b_)), X90, 8)
         with moving(f"hand_{i + 1}", pivot, turned(0, a, 0), state=STATES[i]):
-            plate("iron_forged", [(-.05, -.22), (.05, -.22), (.028, .5), (.09, .6), (0, .82), (-.09, .6), (-.028, .5)], .03, (0, -.02, 0), X90)
+            plate("iron_forged", [(-.05, -.22), (.05, -.22), (.028, .46), (.08, .55), (0, .75), (-.08, .55), (-.028, .46)], .03, (0, -.02, 0), X90)
     lathe("bronze", [(0, 0), (.11, 0), (.09, .08), (0, .11)], pivot + V((0, -.02, 0)), X90, 24)
     # one rod from the dial to each valve
     for i in range(3):
@@ -154,7 +157,7 @@ def chooser():
         low, high, wide = DRUMS[i]
         way = V((x, yb, 0)).normalized()
         start = low + (high - low) * .66
-        valve_at = way * (wide + .34) + V((0, 0, start + .02))
+        valve_at = way * (wide + .22) + V((0, 0, start + .02))
         a = .35 * (i - 1)
         foot = V((a, y + .12, 2.3 - .25 * abs(i - 1)))
         knee = V((a, -1.95 - .05 * i, 2.9))
@@ -164,17 +167,17 @@ def chooser():
 def pump():
     with placed((-2.5, BACK, 0)):
         # a round eccentric on the shaft in a level yoke, which the guides let only rise and fall
-        for y in (-.53, .53):
+        for y in (-.62, .62):
             rod("iron_forged", (0, y, .1), (0, y, 3.0), .035, 10)
-        box("oak", (.16, 1.3, .14), (0, 0, 3.05))
+        box("oak", (.16, 1.48, .14), (0, 0, 3.05))
         with moving("pump_head", (0, 0, SHAFT + THROW), slide="z", amount=THROW, ratio=1.0, phase=.25):
-            for h in (-.27, .27):
-                box("iron_forged", (.07, 1.16, .07), (0, 0, h))
-            for y in (-.53, .53):
-                tube("bronze", (0, y, -.33), (0, y, .33), .065, .037, 16)
-            rod("iron_forged", (0, 0, .27), (0, 0, .95), .035, 10)
+            for h in (-.33, .33):
+                box("iron_forged", (.07, 1.15, .07), (0, 0, h))
+            for y in (-.62, .62):
+                tube("bronze", (0, y, -.39), (0, y, .39), .065, .039, 16)
+            rod("iron_forged", (0, 0, .33), (0, 0, 1.05), .035, 10)
         lathe("bronze", [(.05, 2.25), (.2, 2.25), (.22, 2.35), (.16, 2.45), (.16, 2.9), (.2, 3.0), (.05, 3.0)], (0, 0, 0), sides=24)
-    rod("copper", (-2.5, BACK, 2.5), (-1.2, BACK, 2.5), .09, 12)
+    rod("copper", (-2.34, BACK, 2.5), (-1.2, BACK, 2.5), .09, 12)
     rod("copper", (-1.2, 4, 2.5), (-1.2, 1.2, 2.5), .10, 16)
     tube("bronze", (-1.2, 3.92, 2.5), (-1.2, 4, 2.5), .19, .09, 24)
     lathe("bronze", [(0, -.14), (.16, 0), (0, .14)], (-1.2, BACK, 2.5), sides=16)
@@ -186,7 +189,7 @@ def drive():
         with moving("main_shaft", (0, 0, SHAFT), spin="x", ratio=-1.0):
             shaft(4.0, (-3.6, -1.6, 1.6, 3.6), close=(-1.6,))
             gear("bronze", 24, .025, .08, (-.30, 0, 0), Y90, bore=.045)
-            lathe("iron_forged", [(0, -.05), (.23, -.05), (.23, .05), (0, .05)], (-2.5, 0, THROW), Y90, 32)
+            lathe("iron_forged", [(0, -.05), (.29, -.05), (.29, .05), (0, .05)], (-2.5, 0, THROW), Y90, 32)
         for x in (-3.6, -1.6, 1.6, 3.6):
             stand(x, 0, braced=False)
     with moving("spindle", (0, BACK, 0), spin="z", ratio=1.0):
@@ -215,5 +218,6 @@ def make():
     pump()
     drive()
     first = dict(states=" ".join(STATES))
-    with moving("states_mark", (0, 0, .25), **first):
+    with moving("states_mark", (0, 0, .1), **first):       # nothing to see: it only tells the states, inside the stone
         ring("bronze", 0, .1, .02)
+    diet(SAME, small=.2, thin=.004, grid=.35)

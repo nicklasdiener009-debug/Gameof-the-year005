@@ -53,6 +53,8 @@
 
 **2026-12-22, one sees from afar what a place gives.** All 28 resources that are not trees have their own ground in `FFOre.h`, and fields, pastures, springs and seeps have plants in `FFGrowth.h` that grow only there: barley, flax, herbs, poppies, woad and madder in stands of 13 m around the middle, dropped antlers on hide pastures, tufts of wool, mulberry bushes with cocoons, small pools with reeds, and pools of oil. Nobody bumps into them, so a machine can be built there. A test keeps a look for every resource that a machine digs or gathers.
 
+**2026-12-23, the abbey's models stand where its boxes are, and the boxes stay.** A building that has models is not drawn as boxes, but stops a body exactly as before, so play doesn't change. The models wear the two scans of the boxes with a tint for each material, and plain metal and glow: their own surfaces wait for the finish. Without the model files, which are not in git, the boxes are drawn.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.

@@ -1,6 +1,6 @@
 use crate::doing::good_look;
 use crate::kinds::{messages, rising, split, HEAD};
-use crate::{JoinCode, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_POINTS};
+use crate::{JoinCode, Swing, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_POINTS};
 use ff_api::{Axis, PlayerCommand, SiteId, TeamId};
 use ff_base::{wire_struct, Bad, Reader, Wire};
 
@@ -27,7 +27,7 @@ messages! {
         /// repeats everything that was not answered, with the same numbers, if
         /// `Welcome::same_run`. A number that was carried out before gets its old answer
         /// and is not carried out again.
-        /// `PlayerCommand::Move` is refused here: it goes through `Moves`.
+        /// `PlayerCommand::Move` and `Fight` are refused here: they go through `Moves` and `Swings`.
         2 Commands { list: Vec<Numbered> } Reliable 32 * 1024;
         /// The last few movement inputs, oldest first. See `MoveInbox`. The largest one has
         /// 92 bytes.
@@ -40,6 +40,9 @@ messages! {
         6 Bye {} Reliable 1;
         /// "What world is this?" At most once on a connection, before `Hello`.
         7 Ask {} Reliable 1;
+        /// In place of `Moves` for whoever has a sword in the hand, or is about to have one. Both
+        /// count the same steps, so each number is in one of the two.
+        8 Swings { list: Vec<Swing> } Lossy 256;
     }
 }
 
@@ -114,7 +117,7 @@ impl ClientMessage {
                 list.len() <= MOST_COMMANDS
                     && rising(list.iter().map(|c| c.number))
                     && list.iter().all(|c| match &c.command {
-                        PlayerCommand::Move { .. } => false,
+                        PlayerCommand::Move { .. } | PlayerCommand::Fight { .. } => false,
                         // Its two ends come on top of `via`.
                         PlayerCommand::PlaceLine { via, .. } => via.len() + 2 <= MOST_POINTS,
                         _ => true,
@@ -124,6 +127,11 @@ impl ClientMessage {
                 (1..=LAST_MOVES).contains(&list.len())
                     && rising(list.iter().map(|m| m.number))
                     && list.iter().all(|m| m.right > i8::MIN && m.forward > i8::MIN && good_look(m.look_up))
+            }
+            Self::Swings { list } => {
+                (1..=LAST_MOVES).contains(&list.len())
+                    && rising(list.iter().map(|s| s.number))
+                    && list.iter().all(Swing::possible)
             }
             Self::RequestSite { .. } | Self::Ping { .. } | Self::Bye {} | Self::Ask {} => true,
         }

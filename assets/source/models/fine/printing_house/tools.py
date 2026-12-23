@@ -59,10 +59,10 @@ def prism(surface, outline, low, high, edge=.004, **more):
     return loft(surface, [[(x, y, z) for x, y in outline] for z in (low, high)], edge=edge, **more)
 
 
-def screw(surface, radius, lead, starts, low, high, deep=.011, around=40):
+def screw(surface, radius, lead, starts, low, high, deep=.011, around=24):
     """A thread with several starts round z. Its flanks are square with broken edges, as a press screw is cut."""
     pitch = lead / starts
-    rows = max(4, round((high - low) / pitch * 8))
+    rows = max(4, round((high - low) / pitch * 6))
     points, faces = [], []
 
     def out(share):
@@ -204,7 +204,7 @@ def page(seed, z=lambda x, y: 0, up=.0010, side_=1, ink="iron_cast", wide=P.SHEE
                 continue
             end = left + col * (rnd.uniform(.35, .8) if rnd.random() < .12 else 1)
             while x < end - .02:
-                long = min(rnd.choice((.022, .036, .050, .068)), end - x)
+                long = min(rnd.choice((.036, .058, .080, .105)), end - x)
                 patch(x, x + long, y1 - line * .52, y1)
                 x += long + .009
     x0, y1 = -gap / 2 - col, top - .012
@@ -226,7 +226,6 @@ def page(seed, z=lambda x, y: 0, up=.0010, side_=1, ink="iron_cast", wide=P.SHEE
 
 
 def printed(seed, bend=.018):
-    """A dry page as it hangs in the line, printed on its face; the ink shows through a little on its back."""
+    """A dry page as it hangs in the line, printed on its face."""
     z = paper(bend=bend)
     page(seed, z)
-    page(seed + 50, z, side_=-1, ink="lead")
