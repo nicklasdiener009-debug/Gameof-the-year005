@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "FFDoings.h"
+#include "FFInside.h"
 #include "FFLibrary.h"
 #include "FFLinkSubsystem.h"
 #include "FFPeople.h"
@@ -12,14 +13,10 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
-// 1 as soon as ff_client.h has FfFrame.fights (protocol 18). Until then nobody has a sword.
-#define FF_FIGHTS_THERE 0
-
 using namespace FFPerson;
 
 namespace
 {
-	const FLinearColor TeamColours[] = {{.55f, .09f, .06f}, {.05f, .16f, .45f}, {.06f, .30f, .08f}, {.55f, .38f, .03f}, {.25f, .06f, .35f}};
 	// Centimetres. The arm and blade are where the fight rules have them.
 	const FLinearColor Plate(.045f, .045f, .05f);
 	const FLinearColor Thing(.32f, .18f, .07f);
@@ -173,7 +170,7 @@ void AFFStandIns::Tick(float DeltaTime)
 			{
 				if (UMaterialInstanceDynamic* Paint = Part->CreateAndSetMaterialInstanceDynamic(0))
 				{
-					Paint->SetVectorParameterValue(TEXT("Color"), TeamColours[Team % UE_ARRAY_COUNT(TeamColours)]);
+					Paint->SetVectorParameterValue(TEXT("Color"), FFTeamColours[Team % UE_ARRAY_COUNT(FFTeamColours)]);
 				}
 			}
 		}
@@ -205,12 +202,10 @@ void AFFStandIns::Tick(float DeltaTime)
 	if (Frame && Frame->state == FF_PLAYING)
 	{
 		TMap<uint32, int32> Armed; // player to sword
-#if FF_FIGHTS_THERE
 		for (size_t I = 0; I < Frame->fights->sword_count; ++I)
 		{
 			Armed.Add(Frame->fights->swords[I].player, int32(I));
 		}
-#endif
 		for (size_t I = 0; !bDrawnElsewhere && I < Frame->body_count; ++I)
 		{
 			const FfBody& Is = Frame->bodies[I];
@@ -249,8 +244,7 @@ void AFFStandIns::Tick(float DeltaTime)
 			if (Right >= 0.0) { One.Arms[1]->SetRelativeRotation(FRotator(Right, 0.0, 0.0)); }
 			One.Upper->SetRelativeRotation(FRotator(-Bend, 0.0, 0.0));
 		}
-#if FF_FIGHTS_THERE
-		for (size_t I = 0; I < Frame->fights->sword_count; ++I)
+		for (size_t I = 0; !bDrawnElsewhere && I < Frame->fights->sword_count; ++I)
 		{
 			const FfSword& Is = Frame->fights->swords[I];
 			FOne& One = Stand(Is.player, Is.team, Is.feet, Is.turn);
@@ -283,7 +277,6 @@ void AFFStandIns::Tick(float DeltaTime)
 				}
 			}
 		}
-#endif
 	}
 	for (const TPair<uint32, int32>& One : In->Of)
 	{

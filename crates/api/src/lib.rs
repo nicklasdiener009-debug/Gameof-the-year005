@@ -385,8 +385,22 @@ mod tests {
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
             (SiteChange::Refit { entity, kind: MachineId(5) }, &[19, 172, 2, 5]),
+            (
+                SiteChange::Split {
+                    entity,
+                    junction: EntityId(4),
+                    kind: TransportId(5),
+                    inlet: 0,
+                    outlet: 1,
+                    first: EntityId(6),
+                    second: EntityId(7),
+                    travel_first: 8,
+                    travel_second: 9,
+                },
+                &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
+            ),
         ]);
-        tags::<SiteChange>(19);
+        tags_with::<SiteChange>(19, &[(21, 21)]);
         tags::<Filter>(6);
     }
 

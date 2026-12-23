@@ -490,11 +490,11 @@
       {"kind": "raid_camp", "x": -1224, "z": 1672}
     ],
     "regions": [
-      {"id": "iron_hills", "x": 0, "z": 2150},
-      {"id": "stonevale", "x": 2045, "z": 664},
-      {"id": "dyers_meadow", "x": 1264, "z": -1739},
-      {"id": "tar_marsh", "x": -1264, "z": -1739},
-      {"id": "greatwood", "x": -2045, "z": 664}
+      {"id": "iron_hills", "own": ["brimstone", "gold_ore", "sky_iron"], "x": 0, "z": 2150},
+      {"id": "stonevale", "own": ["wool", "marble", "rough_garnet"], "x": 2045, "z": 664},
+      {"id": "dyers_meadow", "own": ["madder", "woad", "cinnabar"], "x": 1264, "z": -1739},
+      {"id": "tar_marsh", "own": ["rock_oil", "rock_salt"], "x": -1264, "z": -1739},
+      {"id": "greatwood", "own": ["silk_cocoon", "calamine", "amber"], "x": -2045, "z": 664}
     ]
   },
   "around": {

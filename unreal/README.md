@@ -69,7 +69,7 @@ A model says where it gives off what, with empty nodes: `fire_1`, `smoke_1`, `st
 whole number, and `at` at which share of a stroke it strikes. They only show while the machine works. A plain piece, which stands in for a machine without a finished model, takes its
 marks and chimneys from `WORKS` in `Make/factory_parts/standin.py`.
 
-Rain and leaves follow `ff_weather`, the same for every player. `-FFWeather=hour=18.5,rain=0.6` holds the weather still
+Rain and leaves follow `ff_weather`, the same for every player. `-FFWeather=hour=18.5,rain=0.6` holds the weather still (`dry=1`, `turned=1` or `snow=1` the season)
 for a film; without it, runs without a person have none.
 
 ## Looking at a model

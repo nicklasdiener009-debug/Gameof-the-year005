@@ -37,7 +37,7 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | Slopes up to about 35 degrees | 65%, about 33 degrees | same | |
 | Lifts go straight up, reach nearly 50 m, can be chained, and pass floors through a hole | 45 m; at least as much up as sideways; no chaining, no hole | missing | 2, 7 |
 | A better belt is drawn over the old one; the old cost comes back | Remove and build anew; the goods end up in the bag | missing | 5 |
-| A splitter or merger can be set onto a running belt | The belt has to be removed first | missing | 5 |
+| A splitter or merger can be set onto a running belt | Placing it on a level belt cuts the belt there; the goods stay (`a_splitter_goes_onto_a_running_belt`) | same | 5 |
 | Belts need no power | None | same | |
 | You can walk on belts and they carry you | Belts are not solid: you walk through them (`Building::solid`) | missing | 8 |
 | Goods can be taken off a belt by hand *(not confirmed; the wiki says only that it can't be done on lifts)* | Refused: `Take` works on machines and chests only | missing | 5 |
