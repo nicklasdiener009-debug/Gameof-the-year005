@@ -305,7 +305,25 @@ enum {
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
-    FF_ROUTE_GONE = 43  /* entity (the route), player */
+    FF_ROUTE_GONE = 43, /* entity (the route), player */
+    /* Raid news. */
+    FF_SIGNED_UP = 20,      /* item (the hour); amount have agreed, number are needed */
+    FF_SIGN_UP_CLOSED = 21, /* item (the hour); amount is 1 when enough agreed */
+    FF_NO_RAID = 22,        /* item (the hour) */
+    FF_RAID_STARTED = 23,   /* amount is 1 when raiders come here, 0 when we go there */
+    FF_RAID_ENDED = 24,     /* amount is 1 when it counted */
+    FF_WALL_ATTACKED = 25,  /* entity */
+    FF_WALL_BROKEN = 26,    /* entity */
+    FF_PART_STOLEN = 27,    /* entity (the machine), item */
+    FF_PART_DROPPED = 28,
+    FF_PART_BACK = 29,      /* entity */
+    FF_PART_LOST = 30,      /* entity, item */
+    FF_ALARM_RANG = 31,     /* entity (the tool), amount (raiders seen, or 0) */
+    FF_WALL_STANDS = 44,    /* entity */
+    FF_IN_SACK = 45,        /* item, amount */
+    FF_TOOL_BEATEN = 59,    /* entity */
+    FF_WAS_FALSE = 60,      /* entity */
+    FF_WAS_REAL = 61        /* entity */
 };
 
 typedef struct FfNote {

@@ -179,16 +179,15 @@ def for_shapes(name, order, pictures):
     m.set_editor_property("used_with_instanced_static_meshes", True)
     m.set_editor_property("used_with_nanite", True)
     paint = node(m, "VertexColor", -800, 200)
-    # All four for the look: Unreal's node gives three together and the fourth apart.
-    corner = node(m, "AppendVector", -600, 200)
-    link(paint, "", corner, "A")
-    link(paint, "A", corner, "B")
     push = text(m, "sway", order, pictures, {
         "P": (node(m, "WorldPosition", -800, 900, world_position_shader_offset=unreal.WorldPositionIncludedOffsets.WPT_EXCLUDE_ALL_SHADER_OFFSETS), ""),
         "Root": (node(m, "ObjectPositionWS", -800, 1000), ""), "Much": (paint, "A"), "Time": (node(m, "Time", -800, 1200), "")}, 900)
     ends(push, "", "WORLD_POSITION_OFFSET")
     tint = node(m, "PerInstanceCustomData3Vector", -800, 500, data_index=0, const_default_value=unreal.LinearColor(.8, .8, .8, 1))
-    return m, {**common_inputs(m), "Paint": (corner, ""), "Tint": (tint, ""),
+    whole = node(m, "AppendVector", -600, 200)   # the node has no output with all four
+    link(paint, "", whole, "A")
+    link(paint, "A", whole, "B")
+    return m, {**common_inputs(m), "Paint": (whole, ""), "Tint": (tint, ""),
                "Sort": (node(m, "ScalarParameter", -800, 300, parameter_name="Sort", default_value=0.0), "")}
 
 
