@@ -6,7 +6,7 @@ use crate::{Catalogue, PerMin, Setup};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub struct Stack {
     pub item: String,
     pub amount: u32,
@@ -129,6 +129,8 @@ pub struct Deeds {
     pub joined: BTreeSet<(String, String)>,
     /// Kinds of machine and an item that lies in one of them.
     pub fed: BTreeSet<(String, String)>,
+    /// Items of which the team carries as many as an open task asks.
+    pub held: BTreeSet<String>,
     /// Tasks that were done once, as `<unlock>.<number>`. They stay done when the goods are spent.
     pub ticked: BTreeSet<String>,
 }
@@ -146,6 +148,23 @@ pub struct Member {
     pub agrees: bool,
     /// In another world right now.
     pub abroad: bool,
+}
+
+/// A guild clock as the team knows it. One that isn't here was not found by the game.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct ClockState {
+    pub id: String,
+    /// Metres from the player.
+    pub away_m: f64,
+    /// Near enough to bring goods and choose.
+    pub here: bool,
+    /// The team has mended it.
+    pub mended: bool,
+    /// What is still to be brought, when the team has begun.
+    pub missing: Option<Vec<Stack>>,
+    /// The drawings to choose one of, as ids of unlocks.
+    pub drawings: Vec<String>,
 }
 
 /// The raid hour of now or the next one. The rules fill it; the screens only show it.
@@ -268,6 +287,7 @@ pub struct Game {
     pub treatments: Vec<Treatment>,
     pub deeds: Deeds,
     pub raid: Raid,
+    pub clocks: Vec<ClockState>,
     /// None before the first raid hour.
     pub raid_report: Option<RaidReport>,
     pub wall_stores: Vec<WallStore>,

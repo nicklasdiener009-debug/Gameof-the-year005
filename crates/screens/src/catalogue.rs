@@ -325,6 +325,14 @@ pub struct Region {
     pub name: String,
 }
 
+/// A stopped guild clock.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Clock {
+    pub name: String,
+    pub region: String,
+    pub goods: Vec<Amount>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Catalogue {
     pub items: BTreeMap<String, Item>,
@@ -334,6 +342,7 @@ pub struct Catalogue {
     pub structures: BTreeMap<String, Structure>,
     pub resources: BTreeMap<String, Resource>,
     pub regions: BTreeMap<String, Region>,
+    pub clocks: BTreeMap<String, Clock>,
     pub stages: BTreeMap<String, Stage>,
     pub unlocks: BTreeMap<String, Unlock>,
     pub parts: BTreeMap<String, Part>,
@@ -404,6 +413,7 @@ impl Catalogue {
             structures: list(files, "structures")?,
             resources: list(files, "resources")?,
             regions: list(files, "regions")?,
+            clocks: list(files, "clocks")?,
             stages: list(files, "stages")?,
             unlocks: list(files, "unlocks")?,
             ..Self::default()
