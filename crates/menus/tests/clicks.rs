@@ -119,10 +119,10 @@ fn a_building_comes_from_the_menu_into_the_hands() {
 #[test]
 fn a_press_is_heard_once() {
     let mut p = Player::new();
-    p.open(Screen::Planner);
+    p.open(Screen::Build);
     p.rest();
     p.menus.wants();
-    p.click("List");
+    p.click("Store");
     assert_eq!(p.menus.wants(), vec![Want::Sound("menu_press")]);
     p.rest();
     assert_eq!(p.menus.wants(), vec![]);
@@ -768,4 +768,25 @@ fn without_a_server_nobody_can_be_invited() {
     let mut p = at_the_start(true);
     p.open(Screen::Settings);
     assert!(p.menus.place_of("Copy an invitation for friends").is_none());
+}
+
+#[test]
+fn a_plan_kept_on_the_screen_stays_during_play() {
+    let mut p = Player::new();
+    p.open(Screen::Planner);
+    p.rest();
+    p.click("Plank");
+    p.rest();
+    p.click("Keep on screen");
+    p.rest();
+    assert!(p.menus.place_of("Take off the screen").is_some());
+    p.menus.close();
+    p.rest();
+    let with = p.frame(vec![]);
+    p.open(Screen::Planner);
+    p.rest();
+    p.click("Take off the screen");
+    p.menus.close();
+    p.rest();
+    assert!(p.frame(vec![]) < with, "the list is gone from the screen");
 }

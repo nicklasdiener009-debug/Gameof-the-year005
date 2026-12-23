@@ -430,7 +430,7 @@ impl Menus {
             Some(Screen::RaidReport) => self.report.refresh(door),
             Some(Screen::WallStore(_)) => self.wall_store.refresh(door),
             Some(Screen::Start) => self.start.refresh(door),
-            None => self.hud.refresh(door, self.now),
+            None => self.hud.refresh(door, &self.planner.followed, self.now),
         }
     }
 
@@ -516,6 +516,10 @@ impl Menus {
             }
             Next::Want(want) => {
                 // Whoever sets something goes on looking at the settings.
+                if matches!(want, Want::Leave | Want::Home) {
+                    // Another world has another stock of machines, and may know nothing of the plan.
+                    self.planner.followed = Value::Null;
+                }
                 if matches!(want, Want::Hold { .. } | Want::Leave | Want::Home) {
                     self.close();
                 }
