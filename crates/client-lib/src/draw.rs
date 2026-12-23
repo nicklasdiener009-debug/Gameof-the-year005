@@ -137,6 +137,11 @@ impl Drawing {
         let movers = self.moving(client);
         let ground = |at: Vec3| client.land().height((at.x * 1000.0) as i32, (at.z * 1000.0) as i32) as f32 / 1000.0;
         self.scene.moving(self.now, Vec3::new(x, y, z), &movers, ground);
+        let heaps = client.parcels().values().map(|p| {
+            let holds = p.items.iter().map(|&(item, n)| (u32::from(item.0), n)).collect();
+            (metres(&p.pos), holds)
+        });
+        self.scene.loose(heaps);
         self.table.fill(&mut self.scene, self.now);
         self.table.clock = wrapped(self.now) as f32;
         &self.table
