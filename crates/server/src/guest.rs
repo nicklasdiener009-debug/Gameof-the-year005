@@ -11,10 +11,10 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen, LessonNews,
-    MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen,
-    OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
-    TeamShare, BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME,
+    Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
+    LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
+    OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape,
+    TeamNews, TeamShare, BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -206,6 +206,8 @@ pub struct Guest {
     doings: BTreeMap<PlayerId, (BodyNews, BodyNews)>,
     sites: BTreeMap<SiteId, Mirrored>,
     bag: Option<Vec<Option<Stack>>>,
+    /// Where the empty chests near by stand, as last told.
+    empty_chests: Vec<Pos>,
     unlocks: usize,
     told: Option<TeamNews>,
     /// The finds, as it was told.
@@ -216,6 +218,8 @@ pub struct Guest {
     mates_told: bool,
     /// The team's map as the client was told.
     map_told: Option<ServerMessage>,
+    /// The calls, as it was told.
+    calls: Vec<CallSeen>,
     /// See `fights::fighters`.
     fights_over: u32,
     /// The last `Health`; none yet is a whole one.
@@ -246,6 +250,27 @@ fn finds_for(world: &World, team: TeamId) -> Vec<FindSeen> {
         })
     };
     world.finds().iter().filter_map(seen).collect()
+}
+
+/// The calls as a member of `team` learns of them.
+fn calls_for(world: &World, team: TeamId) -> Vec<CallSeen> {
+    let tick = world.step() / STEPS_PER_TICK;
+    let at = |played: u64| (tick + played).saturating_sub(world.call_ticks());
+    let kind = |id: &str| world.content().calls.iter().position(|k| k.id == id);
+    let seen = |c: &ff_world::Call| {
+        let share = c.teams.get(&team);
+        Some(CallSeen {
+            number: c.number,
+            kind: kind(&c.kind)? as u16,
+            pos: c.pos,
+            begins: at(c.begins),
+            ends: at(c.ends),
+            given: share.map_or(0, |s| s.given),
+            answered: share.is_some_and(|s| s.answered),
+            left: share.map_or(0, |s| s.left.values().sum()),
+        })
+    };
+    world.calls().iter().filter_map(seen).collect()
 }
 
 fn old_machines(hunt: Option<&ff_world::Hunt>, at: Option<((i32, i32), u8)>) -> ServerMessage {
@@ -392,6 +417,7 @@ impl Guest {
             doings: BTreeMap::new(),
             sites: BTreeMap::new(),
             bag: None,
+            empty_chests: Vec::new(),
             unlocks: 0,
             told: None,
             old_machines: old_machines(None, None),
@@ -402,6 +428,7 @@ impl Guest {
             map_told: None,
             gear: [0; 4],
             pieces: vec![],
+            calls: vec![],
         }
     }
 
@@ -529,6 +556,11 @@ impl Guest {
             out.push(old);
         }
         self.look_at_map(game, news, tick, &mut out);
+        let calls = calls_for(world, self.team);
+        if self.calls != calls {
+            self.calls.clone_from(&calls);
+            out.push(ServerMessage::Calls { list: calls });
+        }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));
         out.extend(ServerMessage::events(events.map(|(_, e)| fights::as_told(e, self.player)).collect()));
@@ -579,6 +611,15 @@ impl Guest {
         if self.party != self.party_told {
             out.extend(self.party.clone());
             self.party_told = self.party.clone();
+        }
+        let empty: Vec<Pos> = (world.map().blocks().spots.iter())
+            .filter(|s| s.kind == "cache" && s.pos.within(me.pos, SIGHT_MM) && world.cache_is_empty(s.pos))
+            .map(|s| s.pos)
+            .take(MOST_CHESTS)
+            .collect();
+        if empty != self.empty_chests {
+            self.empty_chests.clone_from(&empty);
+            out.push(ServerMessage::EmptyChests { at: empty });
         }
         let round = round_news(game, me, self.player);
         if round != self.round_told {

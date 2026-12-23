@@ -13,7 +13,7 @@ use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
 use ff_combat::{Field, Fight, Fighter, Gear, Input, Rules, What, MOST_FIGHTERS, PARTS_OF_BODY};
-use ff_content::{Content, ItemId};
+use ff_content::{Content, ItemId, Treatment};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Whoever is further from a drawn sword than this is in no fight with it. Nobody reaches half as far, and nobody gets
@@ -269,21 +269,18 @@ impl Fights {
         self.wishes.insert(id, wish);
     }
 
-    /// A guard that was struck down, or a guest who has gone home: nothing of them is left.
+    /// Where a fight has somebody who holds a sword, and where they look.
+    pub(crate) fn stands(&self, id: PlayerId) -> Option<(Pos, u16)> {
+        let (g, i) = self.place(id)?;
+        let group = &self.groups[g];
+        Some(&group.fight.fighters[i]).filter(|f| !f.bare).map(|f| group.field.stands(f))
+    }
+
+    /// Somebody who is no more, a guard or a visitor from another world: nothing of them is left. A save that names
+    /// them couldn't be read.
     pub(crate) fn forget(&mut self, id: PlayerId) {
         self.send_off(id);
         self.hurt.remove(&id);
-        self.fallen.remove(&id);
-        self.gear.remove(&id);
-        self.pieces.remove(&id);
-        self.arrows.retain(|a| a.by != id);
-        self.spells.retain(|s| s.by != id);
-    }
-
-    /// Somebody who leaves this world for good, as a guest does: nothing is kept under their number, or a save would
-    /// name a player who is not there.
-    pub(crate) fn erase(&mut self, id: PlayerId) {
-        self.forget(id);
         self.fallen.remove(&id);
         self.gear.remove(&id);
         self.pieces.remove(&id);
@@ -775,7 +772,8 @@ impl World {
             let inside = is_guard(by) || r.pocket(by).is_some();
             return by != who && inside && !r.same_group(by, who) && !(is_guard(by) && is_guard(who));
         }
-        by != who && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
+        let sparring = is_guard(by) || is_guard(who);
+        by != who && !sparring && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
     }
 
     /// The spikes of a trap go into a leg. They never take the last of anybody's life.
@@ -836,6 +834,36 @@ impl World {
 }
 
 impl Fights {
+    /// How this player would be after that treatment. None: it would not help.
+    pub(crate) fn treated(&self, id: PlayerId, t: &Treatment, part: usize) -> Option<Hurt> {
+        let hurt = self.hurt.get(&id)?;
+        let better = |now: i64, whole: i64, pct: u32| {
+            let most = whole * i64::from(t.most_pct) / 100;
+            now.max((now + whole * i64::from(pct) / 100).min(most))
+        };
+        let mut new = hurt.clone();
+        new.life = better(hurt.life, self.rules.life * 1000, t.life_pct);
+        for (i, p) in new.parts.iter_mut().enumerate().filter(|(i, _)| t.all_parts || *i == part) {
+            *p = better(*p, self.rules.health[i] * 100, t.part_pct);
+        }
+        (new != *hurt).then_some(new)
+    }
+
+    /// Heals somebody, in a fight that goes on around them too.
+    pub(crate) fn set_hurt(&mut self, id: PlayerId, new: Hurt) {
+        if let Some((g, i)) = self.place(id) {
+            let f = &mut self.groups[g].fight.fighters[i];
+            f.life = new.life;
+            f.health.copy_from_slice(&new.parts);
+        }
+        let part = |(i, p): (usize, &i64)| *p == self.rules.health[i] * 100;
+        if new.life == self.rules.life * 1000 && new.parts.iter().enumerate().all(part) {
+            self.hurt.remove(&id);
+        } else {
+            self.hurt.insert(id, new);
+        }
+    }
+
     /// Remembers how somebody is after a blow.
     pub(crate) fn note(&mut self, id: PlayerId, f: &Fighter, step: u64) {
         let since = self.hurt.get(&id).map_or(step, |h| h.since);

@@ -3,8 +3,9 @@
 use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
-    boosts, craft, effects, fastest, fits, needed, Clutch, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node,
-    Part, Pump, Run, Slots, Store, Tank, Tower, Turn, What, Works, MOST_EXITS, MOST_RANK, MOST_SHARE, MOST_SPEED, NONE,
+    boosts, craft, effects, fastest, fits, needed, Aid, Clutch, Engine, Floor, Grade, Job, Junction, Kind, Leaving,
+    Node, Part, Pump, Run, Slots, Store, Tank, Tower, Turn, What, Works, MOST_EXITS, MOST_RANK, MOST_SHARE, MOST_SPEED,
+    NONE,
 };
 use crate::pipes::Main;
 use crate::power::{Net, Pin};
@@ -114,6 +115,7 @@ pub enum Plan {
     Rank(u32, u8),
     Speed(u32, Box<Works>),
     Grade(u32, Grade, Box<What>),
+    Aid(u32, Aid, Box<What>),
     Craft(u32, Option<Guild>, Box<What>),
     Pin(u32),
     Online(TeamId, bool),
@@ -685,7 +687,8 @@ impl Site {
                             };
                             if let What::Works(old) = &self.nodes[n].what {
                                 new.speed = old.speed;
-                                new.fit(content, id, m, self.nodes[n].grade, &self.nodes[n].parts, self.nodes[n].guild);
+                                let node = &self.nodes[n];
+                                new.fit(content, id, m, node.grade, &node.parts, node.guild, node.aid);
                             }
                             Ok(Plan::Recipe(n, Box::new(new)))
                         }
@@ -719,7 +722,8 @@ impl Site {
                 };
                 let most = fastest(content, node.kind, boosts(&node.parts)).ok_or(Refusal::NotPossibleHere {})?;
                 let m = self.machine_at(content, n)?;
-                let most = most.min(effects(content, id, m, node.grade, &node.parts, node.guild).most_setting);
+                let most =
+                    most.min(effects(content, id, m, node.grade, &node.parts, node.guild, node.aid).most_setting);
                 if !(1..=most).contains(speed) {
                     return Err(Refusal::Invalid {});
                 }
@@ -765,6 +769,19 @@ impl Site {
                     w.drop_free_run();
                 }
                 Ok(Plan::Craft(n, *guild, Box::new(new.what)))
+            }
+            SiteChange::Aid { entity, speed, force } => {
+                let n = self.node(*entity)?;
+                let (node, aid) = (&self.nodes[n], Aid { speed: *speed, force: *force });
+                if !matches!(node.what, What::Works(_)) {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                if node.aid == aid || !aid.is_possible() {
+                    return Err(Refusal::Invalid {});
+                }
+                let mut new = Node { aid, ..node.clone() };
+                new.fit(content, self.floor.clock.now);
+                Ok(Plan::Aid(n, aid, Box::new(new.what)))
             }
             SiteChange::SetPart { entity, slot, item } => {
                 let n = self.node(*entity)?;
@@ -1098,6 +1115,12 @@ impl Site {
                 self.floor.clock.call(n, next);
                 vec![]
             }
+            Plan::Aid(n, aid, what) => {
+                (self.nodes[n].aid, self.nodes[n].what) = (aid, *what);
+                self.repace(n);
+                self.floor.clock.call(n, next);
+                vec![]
+            }
             Plan::Grade(n, grade, what) => {
                 (self.nodes[n].grade, self.nodes[n].what) = (grade, *what);
                 self.repace(n);
@@ -1230,6 +1253,7 @@ impl Site {
 pub fn new_node(content: &Content, entity: EntityId, kind: Kind, team: TeamId, what: What) -> Node {
     let count = |flow| ports_of(content, kind).iter().filter(|p| p.kind == PortKind::Belt && p.flow == flow).count();
     Node {
+        aid: Aid::default(),
         grade: Grade::default(),
         parts: Slots::default(),
         guild: None,

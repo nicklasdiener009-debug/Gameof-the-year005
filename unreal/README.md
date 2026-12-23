@@ -4,7 +4,7 @@ Unreal 5.9. It draws the world and takes input; every rule is in the Rust librar
 **State: written as text, not compiled yet.**
 
     python3 unreal/make.py            # models, library, compile, assets
-    python3 unreal/make.py play
+    python3 unreal/make.py play                 # the game, for a person: main menu, own worlds, the big map
     python3 unreal/make.py menu                 # the main menu, with a running factory behind it (Data/menu.json)
     python3 unreal/make.py walk --out=FOLDER    # the fixed walk, to film
     python3 unreal/make.py act --out=FOLDER     # the player walks and builds by itself (Data/act.json); --map=FILE for real land,
@@ -70,7 +70,7 @@ whole number, and `at` at which share of a stroke it strikes. They only show whi
 marks and chimneys from `WORKS` in `Make/factory_parts/standin.py`.
 
 Rain and leaves follow `ff_weather`, the same for every player. `-FFWeather=hour=18.5,rain=0.6` holds the weather still (`dry=1`, `turned=1` or `snow=1` the season)
-for a film; without it, runs without a person have none.
+for a film; `wet=1` shows the soaked ground of the brook (`make.py act --weather=hour=0` passes it on); without it, runs without a person have none.
 
 ## Looking at a model
 

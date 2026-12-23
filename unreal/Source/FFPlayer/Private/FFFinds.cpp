@@ -129,4 +129,78 @@ void AFFFinds::OnFrame(const FfFrame& Frame)
 			Shape.Kinds[Kind]->SetVisibility(bDown && uint32(Kind) == Find.kind % 3, true);
 		}
 	}
+
+	const int32 CallCount = int32(Frame.call_count);
+	while (Calls.Num() < CallCount)
+	{
+		FCallShape Shape;
+		USceneComponent* Root = Group(RootComponent);
+		Shape.Root = Root;
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			const FVector At(Side ? 600 : -600, 0, 3000);
+			Shape.Columns[Side] = Make(Root, Cylinder, At, FVector(.35, .35, 60), FRotator::ZeroRotator, Held[0]);
+		}
+		// By the place of the kind in the content: a fair, a plague, a siege.
+		USceneComponent* Fair = Group(Root);
+		for (int32 Tent = -1; Tent <= 1; ++Tent)
+		{
+			const FVector At(Tent * 300, 250, 0);
+			Make(Fair, Cube, At + FVector(0, 0, 80), FVector(1.8, 1.8, 1.6), FRotator::ZeroRotator, Wood);
+			Make(Fair, Cube, At + FVector(0, 0, 190), FVector(1.3, 1.3, 1.3), FRotator(0, 0, 45), Held[Tent ? 0 : 2]);
+		}
+		USceneComponent* Plague = Group(Root);
+		for (int32 Hearth = -1; Hearth <= 1; ++Hearth)
+		{
+			const FVector At(Hearth * 300, 250, 0);
+			Make(Plague, Cylinder, At + FVector(0, 0, 50), FVector(1.4, 1.4, 1), FRotator::ZeroRotator, Dark);
+			Make(Plague, Sphere, At + FVector(0, 0, 130), FVector(.8, .8, 1.2), FRotator::ZeroRotator, Held[2]);
+		}
+		USceneComponent* Siege = Group(Root);
+		Make(Siege, Cube, FVector(0, 250, 200), FVector(9, 1.6, .3), FRotator::ZeroRotator, Wood);
+		for (int32 Leg = -2; Leg <= 2; ++Leg)
+		{
+			Make(Siege, Cube, FVector(Leg * 200, 250, 100), FVector(.3, 1.2, 2), FRotator::ZeroRotator, Wood);
+		}
+		Shape.Kinds[0] = Fair;
+		Shape.Kinds[1] = Plague;
+		Shape.Kinds[2] = Siege;
+		Calls.Add(Shape);
+	}
+	for (int32 Index = 0; Index < Calls.Num(); ++Index)
+	{
+		FCallShape& Shape = Calls[Index];
+		const bool bThere = Index < CallCount;
+		Shape.Root->SetVisibility(bThere, true);
+		if (!bThere)
+		{
+			continue;
+		}
+		const FfCall& Call = Frame.calls[Index];
+		const FFPlace::Cm At = FFPlace::FromMillimetres(Call.pos.x, Call.pos.y, Call.pos.z);
+		Shape.Root->SetWorldLocation(FVector(At.X, At.Y, At.Z));
+		// Thin while it is still to come.
+		const bool bOn = Call.begins_in <= 0.f;
+		for (int32 Side = 0; Side < 2; ++Side)
+		{
+			UStaticMeshComponent* Column = Cast<UStaticMeshComponent>(Shape.Columns[Side].Get());
+			if (!Column)
+			{
+				continue;
+			}
+			Column->SetRelativeScale3D(bOn ? FVector(.35, .35, 60) : FVector(.12, .12, 60));
+			if (Shape.Answered != Call.answered)
+			{
+				if (UMaterialInstanceDynamic* Painted = Column->CreateAndSetMaterialInstanceDynamic(0))
+				{
+					Painted->SetVectorParameterValue(TEXT("Color"), Held[Call.answered ? 1 : 0]);
+				}
+			}
+		}
+		Shape.Answered = Call.answered;
+		for (int32 Kind = 0; Kind < 3; ++Kind)
+		{
+			Shape.Kinds[Kind]->SetVisibility(bOn && uint32(Kind) == Call.kind % 3, true);
+		}
+	}
 }

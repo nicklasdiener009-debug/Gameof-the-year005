@@ -393,7 +393,9 @@ fn the_market_sells_and_buys() {
     // In full up to what the market pays between two bells, and a fifth of the rest.
     let value = u64::from(amount) * u64::from(c.item(item).unwrap().value);
     assert!(full > 0 && value > full);
-    assert_eq!(coins, full + (value - full) / 5);
+    // `full_left` leaves out the last part of a coin.
+    let least = full + (value - full) / 5;
+    assert!((least..=least + 1).contains(&coins), "{coins} coins, not {least}");
     assert_eq!(g.attempt(buy(offer.left + 1)), Err(Refusal::NoRoom {}), "more than a bag holds");
     g.act(buy(1));
     assert_eq!(g.w.progress().team(TeamId(0)).unwrap().coins(), coins - offer.price);
@@ -638,9 +640,9 @@ fn damaged_saves_never_panic() {
     for i in 0..good.len() {
         let mut bad = good.clone();
         let one = bad.remove(i);
-        // worlds from before there were swords have no section 10, none before finds have 17, and 29 is only there
-        // while the game is disturbed
-        assert_eq!(loaded(&g.w, &bad).is_err(), ![10, 17, 29].contains(&one.id));
+        // worlds from before there were swords have no section 10, before finds 17, before calls 32, and 29 is only
+        // there while the game is disturbed
+        assert_eq!(loaded(&g.w, &bad).is_err(), ![10, 17, 29, 32].contains(&one.id));
         bad.extend([one.clone(), one.clone()]);
         assert!(loaded(&g.w, &bad).is_err());
         bad.pop();

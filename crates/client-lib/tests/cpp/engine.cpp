@@ -50,6 +50,7 @@ int main(int argc, char **argv) {
     FETCH(ff_start_open);
     FETCH(ff_start_update);
     FETCH(ff_start_problem);
+    FETCH(ff_start_first);
     FETCH(ff_start_leave);
     FETCH(ff_start_close);
     FETCH(ffm_open_start);

@@ -7,5 +7,8 @@
     {"kind": "meet", "at": [-18, 84, 60]},
     {"kind": "danger", "at": [120, 90, -40]},
     {"kind": "point", "name": "Ash", "at": [6, 87, 24]}
-  ]}
+  ]},
+  "glance": {"kind": "machine", "id": "shaping_bench", "state": "waiting", "about": "plank", "work": "peg", "worked_pct": 34,
+    "why": {"entity": 7, "kind": "machine", "id": "coal_engine", "m": 40, "eighth": 0, "state": "waiting", "steps": 3,
+      "beginning": "nobody_brings", "about": "coal"}}
 }

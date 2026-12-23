@@ -17,14 +17,17 @@ commands (`crates/api`), in fixed steps.
 | Commands and what they do | `crates/api/src/command.rs`, `crates/world/src/commands.rs` |
 | Gear made in the factory: owned pieces, wear, loot, mending; crossing to other worlds | `crates/world/src/gear.rs`, `carried.rs`; lists for the ledger in `crates/server/src/rounds.rs` |
 | Market prices | `crates/economy` (numbers: `market.json`), `crates/world/src/market.rs` |
+| Bandages and other treatments | `crates/world/src/tend.rs`, `content/source/treatments.json` |
+| What guild clocks and raids give machines | `crates/world/src/aid.rs`, `crates/progress/src/clocks.rs` |
 | Trade contracts | `crates/economy/src/orders.rs` (numbers: `content/source/orders.json`), `crates/world/src/orders.rs`, screen `menus/src/screens/contract.rs` |
 | Trades, meals and drinks | `crates/world/src/folk.rs`, `content/source/trades.json` |
 | Home trips | `crates/world/src/travel.rs`, `crates/trips` |
 | Expedition rounds | `crates/world/src/round.rs`, `crates/expeditions` |
 | Setting off from the game | `crates/menus/src/screens/gate.rs`, the use key in `crates/client-core/src/hands.rs`, two teams in `crates/server/tests/expedition.rs` and `crates/server/tests/destinations.rs` |
 
-| What stands at the places of the big map, and their chests | `world/places_blocks.py`, `crates/world/src/caches.rs`, `content/source/caches.json` |
+| What stands at the places of the big map, and their chests | `world/places_blocks.py`, `crates/world/src/caches.rs`, `content/source/caches.json`; drawn, lids too, by `unreal/Source/FFWorld/Private/FFBlocks.cpp` |
 | Abbey chests and guard spots | `world/build_abbey.py`, `crates/world/src/abbey.rs`, `crates/content/src/loot.rs` |
+| The sparring guard at home | `crates/world/src/sparring.rs`, numbers in `content/source/expeditions.json` |
 | Expedition guards (kinds, senses, calling, falling back) | `crates/world/src/guards.rs`, how they walk round things `ways.rs`, numbers in `content/source/expeditions.json` |
 | Danger that rises with what a group has found, and the hunters it sends | `crates/world/src/danger.rs`, shown by `crates/menus/src/screens/hud.rs` |
 | Old machines that give plans (blueprint hunting) | `crates/world/src/blueprints.rs`, `Map::old_machines`, HUD in `crates/menus/src/screens/hud.rs` |
@@ -33,6 +36,7 @@ commands (`crates/api`), in fixed steps.
 | Seasons (what they are and change) | `crates/content/src/season.rs`, numbers `season_*` in `content/source/factory.json`; the look of the land: `unreal/Make/brook.py` (colours in `land_numbers.py`), set by `FFLand` |
 | The great clock: what stands, its picture, its model | `crates/progress` `great_clock`, `crates/client-lib/src/clock.rs`, `unreal/Make/factory_parts/clock.py` (foundations: `crates/terrain`) |
 | Guilds: rules, numbers, screen | `crates/world/src/guilds.rs`, `content/source/guilds.json`, `crates/menus/src/screens/guild.rs` |
+| What stands of a kind, what is joined to what | `crates/building/src/ways.rs`; use it instead of `building.all()` in anything that runs every tick |
 | Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |
 | Own world, invitations, joining from the menu | `crates/client-lib/src/lobby.rs`, `crates/screens/src/start.rs` (the invitation), `crates/client-core/src/online.rs` (`Address`) |
 | Lobby: matching across worlds, `ff-lobby` program | `crates/lobby/src/` (messages `crates/protocol/src/lobby.rs`) |
@@ -44,17 +48,24 @@ commands (`crates/api`), in fixed steps.
 | How play feels on bad lines and slow disks (dead lines, rejoining, trips, traffic) | `crates/server/tests/feel.rs`, `crates/server/tests/slow_disk.rs`, `crates/server/tests/waits/`; lines of the tests: `crates/net/src/clockwork.rs` |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
 | Copy, undo, blueprints | `crates/hands` (`section.rs`, `blueprint.rs`), `crates/client-core/src/work.rs`, kept by `crates/client-lib/src/shelf.rs`, screen in `crates/menus` |
-| Ways round walls and buildings for what walks by itself | `crates/animals/src/way.rs`; wild game `animals/src/wild.rs` |
+| Ways round walls and buildings for what walks by itself | `crates/animals/src/way.rs` (stairs and floors: `way/climb.rs`); wild game `animals/src/wild.rs` |
+| Junction into a belt, a whole line anew, a sample's settings | `crates/hands/src/onto.rs`, undone in `crates/client-core/src/work.rs` |
+| Why something stands still, back to the first cause | `crates/client-core/src/why.rs`, told by `crates/client-lib/src/glance.rs`, shown by `crates/menus/src/screens/glance.rs` |
 | Horse carts, rail carts, barges and finding their way | `crates/animals/src/carts.rs`, `crates/world/src/carts.rs` |
 | Sword fights online | `crates/server/src/fights.rs`, `crates/client-core/src/fights.rs`, `crates/protocol/src/fight.rs` |
 | How moving and fighting feel | `crates/client-core/src/feel.rs`, `unreal/Source/FFPlayer/Public/FFAim.h`, `FFPeople/Private/FFHitStop.h`, `FFCombat/Private/FFBlows.cpp`; test `unreal/Tests/feel.cpp` |
 | What a fighter sees on the screen (ring, breath, blows) | `crates/menus/src/screens/fight.rs`, told each picture by `Door::fight` in `crates/client-lib/src/c.rs` |
 | Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |
+| The start of a real game, played by two on the real land | `crates/server/tests/whole_game.rs` (by hand, needs the map pack: `FF_MAP`) |
+| What stands on a land from the start, drawn | `ff_buildings` in `ff_client.h`, `unreal/Source/FFWorld/Private/FFBlocks.cpp`; anew after each crossing |
+| Which land a game from the main menu gets | `unreal/Data/Made/world.ffmap` (put there by `make.py library`), else a small made-up one: `FFLinkSubsystem.cpp` |
 | Very rare finds | `crates/world/src/finds.rs`, numbers in `content/source/world_finds.json`; HUD `crates/menus/src/screens/hud.rs`, Unreal stand-ins `FFFinds` |
+| Hours per stage, dead ends, enough ore | `tools/content-checker` (limits: `assumptions.json`), `content/supply.py`; all content checks: `sh content/check_all.sh python3` |
+| Great fair, plague, siege | `crates/world/src/calls.rs`, numbers and kinds in `content/source/world_finds.json` (`calls`); HUD `hud.rs`, Unreal stand-ins `FFFinds` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
+| Free local model that writes tests overnight | `tools/local-ai/` (start in its README) |
 | Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; 2 km packs: `world/build_extraction.py --packs-only`, mine chambers: `world/abbey/export.py` |
 | Machine models and their game files | `assets/source/models/` (`fine/<id>/`, all in one go: `fine/game.py`) |
-| Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; draft extraction maps: `world/build_extraction.py` |
 
 ## Crates
 

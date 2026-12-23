@@ -291,6 +291,9 @@ impl World {
             PlayerCommand::Move { .. } if self.fights.is_armed(id) || self.fights.has_fallen(id) => return Ok(()),
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
                 let (right, forward) = (right.get(), forward.get());
+                if right != 0 || forward != 0 || jump {
+                    self.stop_tending(id);
+                }
                 if right != 0 || forward != 0 {
                     self.hours.raids.stop_pulling(id); // pulling a part takes both hands and standing still
                 }
@@ -302,6 +305,7 @@ impl World {
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
             PlayerCommand::ChooseTrades { first, second } => self.choose_trades(who, [first, second]),
             PlayerCommand::Eat { item } => self.eat(who, item),
+            PlayerCommand::Treat { item, part } => self.treat(who, item, part),
             // Nor builds.
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } if self.hours.raids.carries(id).is_some() => {
                 Err(Refusal::Busy {})
@@ -381,6 +385,9 @@ impl World {
         }?;
         self.mark_craft(id, command, built);
         self.players.stop_mining(id);
+        if !matches!(command, PlayerCommand::Treat { .. }) {
+            self.stop_tending(id); // the hands do something else now
+        }
         Ok(())
     }
 
@@ -393,7 +400,9 @@ impl World {
         if self.content.item(item).is_none_or(|i| i.form != Form::Solid) {
             return Err(Refusal::NotPossibleHere {});
         }
-        self.players.mine(who.id, item)
+        self.players.mine(who.id, item)?;
+        self.stop_tending(who.id);
+        Ok(())
     }
 
     fn place(&mut self, who: Who, kind: &BuildKind, pos: Pos, turn: u8) -> Result<(), Refusal> {
@@ -651,6 +660,9 @@ impl World {
         if !self.progress.team(who.team).is_some_and(|t| t.may_build_machine(kind)) {
             return Err(Refusal::NotUnlocked {});
         }
+        if self.hours.decoys.contains(&entity) {
+            return Err(Refusal::Busy {}); // the hollow heart comes out first
+        }
         if self.factory.key_part(&content, entity).is_some() {
             self.may_touch_parts(who.team)?;
         }
@@ -812,7 +824,12 @@ impl World {
     /// What this team can't build into or shut a door on.
     pub(crate) fn in_the_way(&self, team: TeamId) -> Vec<Box3> {
         let people = self.bodies().map(|(_, p)| body(p.pos));
-        people.chain(self.animals.in_the_way(team)).collect()
+        // A sparring guard keeps its place, also while it is away from it.
+        let guards = self
+            .sparring
+            .iter()
+            .flat_map(|(id, home)| [body(*home), body(self.fights.stands(*id).map_or(*home, |s| s.0))]);
+        people.chain(guards).chain(self.animals.in_the_way(team)).collect()
     }
 
     /// Only the own team has a hand on the latch. An open door lets everybody through.
@@ -940,7 +957,7 @@ impl World {
         let site = self.own(who, entity, HAND_REACH_MM)?;
         let view = self.factory.view(&self.content, entity).ok_or(Refusal::NotPossibleHere {})?;
         // Raiders may only try it where they could try a real part, or the refusal would tell.
-        let worth_taking = u64::from(view.tier) >= self.hours.rules.steal_tier;
+        let worth_taking = u64::from(view.shown_tier()) >= self.hours.rules.steal_tier;
         if view.key_part.is_none() || !view.part_missing || view.on || !worth_taking {
             return Err(Refusal::NotPossibleHere {});
         }
@@ -1105,14 +1122,7 @@ impl World {
         self.at_clock(who, clock)?;
         let goal = match bonus {
             0 => Goal::Clock(clock),
-            n => {
-                let bonus = Bonus::ALL.get(usize::from(n) - 1).ok_or(Refusal::Invalid {})?;
-                // Bonuses don't act on the simulation yet, so nobody pays for changing one.
-                if stack.amount != 0 {
-                    return Err(Refusal::NotPossibleHere {});
-                }
-                Goal::Bonus(clock, *bonus)
-            }
+            n => Goal::Bonus(clock, *Bonus::ALL.get(usize::from(n) - 1).ok_or(Refusal::Invalid {})?),
         };
         self.give(who, goal, stack)
     }
@@ -1202,6 +1212,7 @@ impl World {
     /// in which buildings and factory don't fit together, could make it fail.
     pub(crate) fn change(&mut self, site: SiteId, change: SiteChange) {
         if self.factory.change(&self.content, site, &change).is_ok() {
+            self.aided.note(&change);
             self.changes.push((site, self.tick(), change));
         }
     }
@@ -1256,6 +1267,7 @@ fn guests_may(command: &PlayerCommand) -> bool {
             | C::RobCart { .. }
             | C::RobStore { .. }
             | C::Equip { .. }
+            | C::Treat { .. }
             | C::Exit {}
     )
 }

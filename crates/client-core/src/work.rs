@@ -8,7 +8,7 @@
 use crate::view::{Note, View};
 use ff_api::{BuildKind, EntityId, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal};
 use ff_base::Pos;
-use ff_content::{Amounts, RecipeId, TransportId};
+use ff_content::{Amounts, TransportId};
 use ff_hands::{End, Part, Run, Section, Setting, What};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -50,8 +50,10 @@ enum Do {
     /// Of a part, the exit of this number in its list.
     Filter(usize, usize),
     Take(EntityId),
-    /// Lays the only run of the section anew, in the kind that it names.
-    Swap,
+    /// Lays this run of the section anew, in the kind that it names.
+    Swap(usize),
+    /// Lays the belt whole again that a junction had cut in two.
+    Heal,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -98,8 +100,10 @@ struct Job {
     still: f64,
     /// Something new was built meanwhile, so nobody can do this again.
     late: bool,
-    /// For a swap, the kind that the line was before.
+    /// For a swap, the kind that the lines were before.
     was: Option<TransportId>,
+    /// The belt that the only part of the section, a junction, goes into or comes out of.
+    cut: Option<Run>,
 }
 
 /// Something done. The parts and lines carry the names that they have, or had.
@@ -107,8 +111,10 @@ struct Step {
     number: u64,
     built: bool,
     section: Section,
-    /// A swap of one belt or lift: the kind that taking it back (or doing it again) lays.
+    /// A swap of belts or lifts: the kind that taking it back (or doing it again) lays.
     swap: Option<TransportId>,
+    /// The belt, whole, that the only part of the section was set into.
+    cut: Option<Run>,
 }
 
 /// What the work needs from the game besides what is in view.
@@ -163,7 +169,17 @@ impl Work {
     }
 
     fn start(&mut self, how: How, number: u64, section: Section, tasks: Vec<Task>) {
-        self.jobs.push(Job { how, number, section, tasks, stops: false, still: 0.0, late: false, was: None });
+        self.jobs.push(Job {
+            how,
+            number,
+            section,
+            tasks,
+            stops: false,
+            still: 0.0,
+            late: false,
+            was: None,
+            cut: None,
+        });
     }
 
     fn start_building(&mut self, view: &View, section: Section, how: How, number: u64) {
@@ -199,22 +215,44 @@ impl Work {
         self.start(how, number, section, tasks);
     }
 
-    /// Lays a belt or lift anew in another kind, where it stands.
-    pub fn swap(&mut self, view: &View, entity: EntityId, kind: TransportId) {
+    /// Lays belts or lifts of one kind anew in another, where they stand.
+    pub fn swap(&mut self, view: &View, entities: &[EntityId], kind: TransportId) {
         let number = self.click();
-        self.start_swapping(view, entity, kind, How::New, number);
+        self.start_swapping(view, entities, kind, How::New, number);
     }
 
-    fn start_swapping(&mut self, view: &View, entity: EntityId, kind: TransportId, how: How, number: u64) {
-        let Some(What::Line { kind: was, from, to, points }) = view.hands.scene.get(entity).map(|t| &t.what) else {
-            return;
-        };
-        let (from, to) = (End::Thing(*from), End::Thing(*to));
-        let run = Run { kind, from, to, points: points.clone(), was: Some(entity) };
-        let section = Section { runs: vec![run], ..Section::default() };
-        self.start(how, number, section, vec![Task::new(Do::Swap)]);
+    fn start_swapping(&mut self, view: &View, entities: &[EntityId], kind: TransportId, how: How, number: u64) {
+        let mut section = Section::default();
+        let mut before = None;
+        for entity in entities {
+            let Some(run) = run_of(view, *entity).filter(|r| *before.get_or_insert(r.kind) == r.kind) else {
+                continue;
+            };
+            section.runs.push(Run { kind, ..run });
+        }
+        let Some(before) = before else { return };
+        let tasks = (0..section.runs.len()).map(|i| Task::new(Do::Swap(i))).collect();
+        self.start(how, number, section, tasks);
         if let Some(job) = self.jobs.last_mut() {
-            job.was = Some(*was);
+            job.was = Some(before);
+        }
+    }
+
+    /// Sets a junction, the only part of `section`, into a belt.
+    pub fn cut(&mut self, view: &View, section: &Section, belt: EntityId) {
+        let number = self.click();
+        self.start_building(view, section.clone(), How::New, number);
+        if let Some(job) = self.jobs.last_mut() {
+            job.cut = run_of(view, belt);
+        }
+    }
+
+    /// Takes the junction out again and lays the belt whole.
+    fn start_healing(&mut self, junction: EntityId, step: Step, how: How) {
+        let tasks = vec![Task::new(Do::Take(junction)), Task::new(Do::Heal)];
+        self.start(how, step.number, step.section, tasks);
+        if let Some(job) = self.jobs.last_mut() {
+            job.cut = step.cut;
         }
     }
 
@@ -252,16 +290,46 @@ impl Work {
         self.wanted.remove(0);
         let how = if again { How::Redo } else { How::Undo };
         let Some(step) = (if again { self.future.pop() } else { self.past.pop() }) else { return };
+        let number = step.number;
         if let Some(kind) = step.swap {
-            // Only what still lies there as this step left it.
-            let run = &step.section.runs[0];
-            let Some(entity) = run.was else { return };
-            match view.hands.scene.get(entity).map(|t| &t.what) {
-                Some(What::Line { kind: now, points, .. }) if (now, points) == (&run.kind, &run.points) => {
-                    self.start_swapping(view, entity, kind, how, step.number);
+            // Only what still lies there as this step left it. Out of sight it may still lie there.
+            let s = &step.section;
+            let seen = |i: &usize| s.runs[*i].was.and_then(|e| view.hands.scene.get(e)).map(|t| &t.what);
+            let far = |i: usize| {
+                let start = s.runs[i].points.first();
+                seen(&i).is_none() && start.is_some_and(|p| !p.within(view.walker.pos, SURELY_SEEN_MM))
+            };
+            let same = |i: &usize| {
+                matches!(seen(i), Some(What::Line { kind, points, .. })
+                    if (kind, points) == (&s.runs[*i].kind, &s.runs[*i].points))
+            };
+            let all: Vec<EntityId> = (0..s.runs.len()).filter(same).filter_map(|i| s.runs[i].was).collect();
+            if let Some(rest) = s.only(&|_| false, &far) {
+                self.said = Some(Refusal::TooFar {});
+                let steps = if again { &mut self.future } else { &mut self.past };
+                keep(steps, again, Step { section: rest, ..step });
+            }
+            if !all.is_empty() {
+                self.start_swapping(view, &all, kind, how, number);
+            }
+            return;
+        }
+        if step.cut.is_some() {
+            let Some(part) = step.section.parts.first() else { return };
+            if !step.built {
+                let cut = step.cut.clone();
+                self.start_building(view, step.section, how, step.number);
+                if let Some(job) = self.jobs.last_mut() {
+                    job.cut = cut;
                 }
-                // Out of sight it may still lie there.
-                None if run.points.first().is_some_and(|p| !p.within(view.walker.pos, SURELY_SEEN_MM)) => {
+                return;
+            }
+            let Some(junction) = part.was else { return };
+            match view.hands.scene.get(junction).map(|t| &t.what) {
+                Some(What::Block { kind, pos, turn }) if (kind, pos, turn) == (&part.kind, &part.pos, &part.turn) => {
+                    self.start_healing(junction, step, how);
+                }
+                None if !part.pos.within(view.walker.pos, SURELY_SEEN_MM) => {
                     self.said = Some(Refusal::TooFar {});
                     keep(if again { &mut self.future } else { &mut self.past }, again, step);
                 }
@@ -334,9 +402,10 @@ impl Work {
         let mut names = vec![];
         let mut swapped = vec![];
         for job in &mut self.jobs {
-            let new = watch(view, &job.section, &mut job.tasks, seconds);
+            let new = watch(view, &job.section, job.cut.as_ref(), &mut job.tasks, seconds);
             if job.was.is_some() {
-                swapped.extend(new.first().zip(job.section.runs.first()).map(|((old, _), r)| (*old, r.kind)));
+                let kind = job.section.runs.first().map(|r| r.kind);
+                swapped.extend(new.iter().filter_map(|(old, _)| Some((*old, kind?))));
             }
             names.extend(new);
         }
@@ -369,6 +438,9 @@ impl Work {
     fn finish(&mut self, job: Job) {
         if let Some(was) = job.was {
             return self.finish_swap(job, was);
+        }
+        if job.cut.is_some() {
+            return self.finish_cut(job);
         }
         let Job { how, number, mut section, tasks, stops, late, .. } = job;
         let takes = tasks.iter().any(|t| matches!(t.what, Do::Take(_)));
@@ -417,7 +489,7 @@ impl Work {
         let any = done.is_some();
         if let Some(section) = done.filter(|_| how != How::Undo || !late) {
             let steps = if how == How::Undo { &mut self.future } else { &mut self.past };
-            keep(steps, how == How::Undo, Step { number, built: !takes, section, swap: None });
+            keep(steps, how == How::Undo, Step { number, built: !takes, section, swap: None, cut: None });
         }
         let Some(rest) = rest.filter(|_| how == How::Undo || how == How::Redo && !late) else { return };
         let why = tasks.iter().filter(|t| t.state == State::Failed).find_map(|t| t.why.clone());
@@ -428,7 +500,7 @@ impl Work {
             // What stood on something that was taken away before it comes back together with that.
             Some(older) if !takes && !older.built => older.section.join(rest),
             _ if any || can_wait => {
-                keep(steps, how == How::Redo, Step { number, built: takes, section: rest, swap: None })
+                keep(steps, how == How::Redo, Step { number, built: takes, section: rest, swap: None, cut: None })
             }
             _ => {}
         }
@@ -436,21 +508,54 @@ impl Work {
 
     fn finish_swap(&mut self, job: Job, was: TransportId) {
         let Job { how, number, mut section, tasks, late, .. } = job;
+        for (run, task) in section.runs.iter_mut().zip(&tasks) {
+            run.was = task.entity().or(run.was);
+        }
+        let done = |i: usize| tasks[i].entity().is_some();
+        let step = |section| Step { number, built: true, section, swap: Some(was), cut: None };
+        if let Some(section) = section.only(&|_| false, &done).filter(|_| how != How::Undo || !late) {
+            let steps = if how == How::Undo { &mut self.future } else { &mut self.past };
+            keep(steps, how == How::Undo, step(section));
+        }
+        // What didn't happen is still there to try.
+        let failed = tasks.iter().filter(|t| t.entity().is_none());
+        let why = failed.clone().find_map(|t| t.why.clone());
+        let again = |i: usize| !done(i) && tasks[i].why.as_ref().is_none_or(passes);
+        let rest = section.only(&|_| false, &again).filter(|_| how != How::New);
+        if how != How::New && failed.count() > 0 {
+            self.said = why.or(self.said.take());
+        }
+        if let Some(mut rest) = rest {
+            let kind = rest.runs.first().map(|r| r.kind);
+            rest.runs.iter_mut().for_each(|r| r.kind = was);
+            let steps = if how == How::Undo { &mut self.past } else { &mut self.future };
+            keep(steps, how == How::Redo, Step { swap: kind, ..step(rest) });
+        }
+    }
+
+    /// A junction is in a belt now, or out of it and the belt whole again.
+    fn finish_cut(&mut self, job: Job) {
+        let Job { how, number, mut section, tasks, late, cut, .. } = job;
         let Some(task) = tasks.first() else { return };
-        let Some(run) = section.runs.first_mut() else { return };
+        let healed = tasks.iter().find(|t| t.what == Do::Heal);
+        let built = healed.is_none();
+        let step = |section, built| Step { number, built, section, swap: None, cut };
         if let Some(entity) = task.entity() {
-            run.was = Some(entity);
+            if let Some(part) = section.parts.first_mut() {
+                part.was = Some(entity);
+            }
+            if let Some(why) = healed.filter(|t| t.state == State::Failed).and_then(|t| t.why.clone()) {
+                self.said = Some(why);
+            }
             if how != How::Undo || !late {
                 let steps = if how == How::Undo { &mut self.future } else { &mut self.past };
-                keep(steps, how == How::Undo, Step { number, built: true, section, swap: Some(was) });
+                keep(steps, how == How::Undo, step(section, built));
             }
         } else if how != How::New {
-            // It didn't happen, so the step is still there to try.
             self.said = task.why.clone().or(self.said.take());
             if task.why.as_ref().is_none_or(passes) {
-                let kind = std::mem::replace(&mut run.kind, was);
                 let steps = if how == How::Undo { &mut self.past } else { &mut self.future };
-                keep(steps, how == How::Redo, Step { number, built: true, section, swap: Some(kind) });
+                keep(steps, how == How::Redo, step(section, !built));
             }
         }
     }
@@ -481,10 +586,19 @@ impl Work {
                 }
             }
         };
+        // The belt that was cut goes by the same names.
+        let in_belt = |cut: &mut Option<Run>| {
+            let Some(run) = cut.take() else { return };
+            let mut one = Section { runs: vec![run], ..Section::default() };
+            in_section(&mut one);
+            *cut = one.runs.pop();
+        };
         for step in self.past.iter_mut().chain(&mut self.future) {
+            in_belt(&mut step.cut);
             in_section(&mut step.section);
         }
         for job in &mut self.jobs {
+            in_belt(&mut job.cut);
             in_section(&mut job.section);
         }
     }
@@ -499,7 +613,8 @@ impl Work {
                     Do::Part(i) => left.parts.push(job.section.parts[i].clone()),
                     Do::Run(i) => left.runs.push(job.section.runs[i].clone()),
                     Do::Take(e) => left.going.push(e),
-                    Do::Swap => left.runs.extend(job.section.runs.first().cloned()),
+                    Do::Swap(i) => left.runs.push(job.section.runs[i].clone()),
+                    Do::Heal => left.runs.extend(job.cut.clone()),
                     Do::Recipe(_) | Do::Speed(_) | Do::Filter(..) => continue,
                 }
                 if let Some(why) = &task.why {
@@ -525,7 +640,13 @@ fn keep(steps: &mut Vec<Step>, again: bool, new: Step) {
 }
 
 /// Finds out what has come to stand, or is gone. Gives the old and new names of what is back.
-fn watch(view: &View, section: &Section, tasks: &mut [Task], seconds: f64) -> Vec<(EntityId, EntityId)> {
+fn watch(
+    view: &View,
+    section: &Section,
+    cut: Option<&Run>,
+    tasks: &mut [Task],
+    seconds: f64,
+) -> Vec<(EntityId, EntityId)> {
     let mut names = vec![];
     for i in 0..tasks.len() {
         let State::Shows { left, sure } = tasks[i].state else { continue };
@@ -537,17 +658,16 @@ fn watch(view: &View, section: &Section, tasks: &mut [Task], seconds: f64) -> Ve
             }
             Do::Recipe(n) | Do::Speed(n) | Do::Filter(n, _) => entity_of(tasks, n),
             Do::Take(e) => view.building.get(e).is_none().then_some(e),
-            Do::Swap => section.runs.first().and_then(|run| {
-                let (End::Thing(from), End::Thing(to)) = (run.from, run.to) else { return None };
-                lies(view, run, from, to)
-            }),
+            Do::Swap(n) => again(view, &section.runs[n]),
+            Do::Heal => cut.and_then(|run| again(view, run)),
         };
         tasks[i].state = match found {
             Some(entity) => {
                 let was = match tasks[i].what {
                     Do::Part(n) => section.parts[n].was,
                     Do::Run(n) => section.runs[n].was,
-                    Do::Swap => section.runs.first().and_then(|r| r.was),
+                    Do::Swap(n) => section.runs[n].was,
+                    Do::Heal => cut.and_then(|r| r.was),
                     _ => None,
                 };
                 names.extend(was.map(|w| (w, entity)));
@@ -607,6 +727,21 @@ fn lies(view: &View, run: &Run, a: PortRef, b: PortRef) -> Option<EntityId> {
     view.building.removal(a.entity).into_iter().find(same)
 }
 
+/// The line that lies between the two things that this one runs between.
+fn again(view: &View, run: &Run) -> Option<EntityId> {
+    let (End::Thing(from), End::Thing(to)) = (run.from, run.to) else { return None };
+    lies(view, run, from, to)
+}
+
+/// A line that lies there, by itself.
+fn run_of(view: &View, entity: EntityId) -> Option<Run> {
+    let Some(What::Line { kind, from, to, points }) = view.hands.scene.get(entity).map(|t| &t.what) else {
+        return None;
+    };
+    let (from, to) = (End::Thing(*from), End::Thing(*to));
+    Some(Run { kind: *kind, from, to, points: points.clone(), was: Some(entity) })
+}
+
 /// Whether waiting can help.
 fn passes(why: &Refusal) -> bool {
     use Refusal::{Blocked, Busy, NoRoom, NotEnoughItems, TooFar};
@@ -618,6 +753,11 @@ impl Job {
         match what {
             Do::Part(i) => view.block_price(&self.section.parts[i].kind).unwrap_or_default(),
             Do::Run(i) => view.line_price(self.section.runs[i].kind, &self.section.runs[i].points),
+            Do::Swap(i) => {
+                let run = &self.section.runs[i];
+                run.was.and_then(|e| view.swap_price(e, run.kind).ok()).map_or(vec![], |(due, _)| due)
+            }
+            Do::Heal => self.cut.as_ref().map_or(vec![], |r| view.line_price(r.kind, &r.points)),
             _ => vec![],
         }
     }
@@ -724,11 +864,21 @@ impl Job {
                 Some(PlayerCommand::RemoveMany { entities: Marked::new(&[entity]).ok_or(())? })
             }
             Do::Take(entity) => Some(PlayerCommand::Remove { entity }),
-            Do::Swap => {
-                let run = self.section.runs.first().ok_or(())?;
+            Do::Swap(i) => {
+                let run = &self.section.runs[i];
                 let entity = run.was.ok_or(())?;
                 Some(PlayerCommand::Replace { entity, kind: run.kind })
             }
+            Do::Heal => match self.tasks.first().map(|t| t.state) {
+                Some(State::Done(_)) => {
+                    let run = self.cut.as_ref().ok_or(())?;
+                    let (End::Thing(from), End::Thing(to)) = (run.from, run.to) else { return Err(()) };
+                    let via: Vec<Pos> = run.points[1..run.points.len() - 1].to_vec();
+                    Some(PlayerCommand::PlaceLine { kind: run.kind, from, to, via })
+                }
+                Some(State::Failed) | None => return Err(()),
+                Some(_) => None,
+            },
         })
     }
 
@@ -767,14 +917,13 @@ fn settings_of(part: usize, set: &Setting) -> impl Iterator<Item = Do> {
 
 /// The wishes of one click as a section. `None` when they are something else: horses and
 /// hand carts are nobody's step back.
-pub fn section_of(view: &View, commands: &[PlayerCommand], recipe: Option<RecipeId>) -> Option<Section> {
+pub fn section_of(view: &View, commands: &[PlayerCommand], like: &Setting) -> Option<Section> {
     let mut new = Section::default();
     for command in commands {
         match command {
             PlayerCommand::Place { kind: BuildKind::Vehicle { .. }, .. } => return None,
             PlayerCommand::Place { kind, pos, turn } => {
-                let recipe = recipe.filter(|_| matches!(kind, BuildKind::Machine { .. }));
-                let set = Setting { recipe, ..Setting::default() };
+                let set = like.clone();
                 new.parts.push(Part { kind: kind.clone(), pos: *pos, turn: turn.get(), set, was: None });
             }
             PlayerCommand::PlaceLine { kind, from, to, via } => {

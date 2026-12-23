@@ -3,10 +3,15 @@
 #include "GameFramework/Actor.h"
 #include "FFBlocks.generated.h"
 
-/// Draws the buildings that stand on an extraction map from the start, as the plain boxes that stop a
-/// body there. They come from the file with the ending .ffblocks beside the active map;
-/// the big world has none. Where a .ffmodels lies beside the map too, its modelled buildings are drawn instead
-/// of the boxes they cover. What stops a body is up to the simulation, which has the same boxes.
+struct FfFrame;
+class UFFLinkSubsystem;
+
+/// Draws what stands on the land from the start, as the plain boxes that stop a body there: the buildings of an
+/// expedition's land, and what lies about the team's start at home. The running game tells what stands
+/// (ff_buildings), so a crossing to other land takes the old ones away and puts up the new ones. Where modelled
+/// buildings were made for a land (a .ffmodels file), they are drawn instead of the boxes that they cover.
+///
+/// The chests of the big map (spots of the kind "cache") stand open while they are empty.
 UCLASS()
 class FFWORLD_API AFFBlocks : public AActor
 {
@@ -15,8 +20,39 @@ class FFWORLD_API AFFBlocks : public AActor
 public:
 	AFFBlocks();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void Tick(float Seconds) override;
 
 private:
-	FString Current;
-	void DrawMap(const FString& Map);
+	void OnFrame(const FfFrame& Frame);
+	/// Takes down what is drawn, and draws what stands on the land where the player is now.
+	void PutUp();
+
+	UFFLinkSubsystem* Link = nullptr;
+	FDelegateHandle Listening;
+	/// FfFrame.land of what is drawn.
+	TOptional<uint32> Stood;
+
+	/// A box of a chest's lid, as it lies shut, or the dark inside, which is only there when it is open.
+	struct FLidPart
+	{
+		FVector Middle, Size;
+		bool Inside;
+	};
+	struct FChest
+	{
+		/// Where it stands, in mm, as the game tells it.
+		FIntVector At;
+		/// The back edge of the lid, around which it swings.
+		FVector Hinge;
+		TArray<FLidPart> Parts;
+		/// The number of its first part among the copies.
+		int32 First = 0;
+		bool Open = false;
+	};
+	TArray<FChest> Chests;
+	UPROPERTY()
+	TObjectPtr<class UInstancedStaticMeshComponent> Lids;
+
+	static FTransform Lie(const FChest& Chest, const FLidPart& Part);
 };

@@ -52,6 +52,9 @@ impl Work<'_> {
         if step["go"] == true {
             return self.go(step);
         }
+        if let Some(kind) = step["stand"].as_str() {
+            return self.stand(kind, step);
+        }
         let command = if let Some(id) = step["build"].as_str() {
             let machine = content.find_machine(id).map(|id| BuildKind::Machine { id });
             let structure = || content.find_structure(id).map(|id| BuildKind::Structure { id });
@@ -73,7 +76,7 @@ impl Work<'_> {
             let amount = step["amount"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("\"amount\" is missing")?;
             PlayerCommand::Put { entity: self.named(text(step, "in")?)?, item, amount }
         } else {
-            return Err("it is no build, line, recipe, put or go".into());
+            return Err("it is no build, line, recipe, put, go or stand".into());
         };
         let built = self.send(command)?;
         if let (Some(name), Some(entity)) = (step["as"].as_str(), built) {
@@ -122,6 +125,18 @@ impl Work<'_> {
             self.client.update(FRAME);
         }
         Err("something is in the way".into())
+    }
+
+    /// Stands beside the first place of a kind of the map, however far. What follows counts from there.
+    fn stand(&mut self, kind: &str, step: &Value) -> Result<(), String> {
+        let mm = |field: &str| (step[field].as_f64().unwrap_or(0.0) * 1000.0).round() as i32;
+        let land = self.client.land();
+        let place = land.places().iter().find(|p| p.kind == kind).ok_or_else(|| format!("the map has no {kind}"))?;
+        let (x, z) = (place.x + mm("east"), place.z + mm("north"));
+        self.client.stand_at(x, z);
+        self.client.update(FRAME);
+        self.middle = self.client.me().pos;
+        Ok(())
     }
 
     /// Without a server every wish is answered in the next step.

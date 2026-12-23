@@ -278,6 +278,20 @@ fn the_main_menu_draws_with_it() {
     assert!(menus.place_of("Mill valley").is_some());
 }
 
+/// The way in without a click, for the engine's runs by themselves.
+#[test]
+fn the_first_world_opens_by_itself_and_again() {
+    let _ports = shared_ports();
+    let folder = Folder::new("lobby-first");
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    assert!(ada.lobby.first());
+    until(&mut [&mut ada], "a new world", |h| h[0].game.is_some());
+    ada.leave();
+    assert!(ada.lobby.first());
+    until(&mut [&mut ada], "the same world", |h| h[0].game.is_some());
+    assert_eq!(ada.worlds().len(), 1);
+}
+
 #[test]
 fn a_new_name_counts_for_new_worlds() {
     let _ports = shared_ports();

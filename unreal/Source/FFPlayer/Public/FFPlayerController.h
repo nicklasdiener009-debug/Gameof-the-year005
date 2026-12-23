@@ -50,7 +50,7 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnScreenWanted, const TCHAR*);
 ///
 ///     -FFWalk               the fixed walk of Data/walk.json, then quit; no input
 ///     -FFWalkFile=file      another path than Data/walk.json
-///     -FFPictures=folder    with it: only save its fixed moments
+///     -FFPictures=folder    with it: only save its fixed moments; with -FFAct or behind the menu: what the player sees, screens too
 ///     -FFWatchFor=seconds   behind the main menu: then quit
 ///     -FFAct[=file]         the player does by itself what Data/act.json says, then quit; no input
 UCLASS()
@@ -94,6 +94,8 @@ private:
 	void FollowWatch(const UFFLinkSubsystem& Game, double Seconds);
 	/// Everything has been loaded and seen once, or it took too long.
 	bool IsLoaded();
+	/// One with the screens and the bar on it, for a film leaves those out. Only with -FFPictures.
+	void TakePicture();
 	FFFWish FromAct(double Seconds);
 	void PutEyes(const FVector& Place, const FRotator& Way);
 	UFFLinkSubsystem* Link() const;

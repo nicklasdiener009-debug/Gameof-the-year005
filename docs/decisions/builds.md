@@ -15,3 +15,7 @@
 **2026-12-22, numbers that must be unique are handed out**, not chosen: doors and pipes both had protocol 3. A gap in the numbers does no harm.
 
 **2026-12-22, assets under the MIT licence are allowed** when `assets.json` names the file with the whole licence text (`notice`). It lets us share and sell, as long as that text goes along, so the game has to show it too.
+
+**2026-12-23, a free local model works the nights** (`tools/local-ai/`): tests only, one new file per job, a draft
+pull request from `local-ai/<job>` that is not merged before Claude has reviewed it. A weak model can't do harm with a
+new test file; wider jobs wait until its tests have proved good.

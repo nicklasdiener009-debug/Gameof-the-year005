@@ -777,7 +777,13 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 	{
 		if (Look.point_count < 2)
 		{
-			Now.Hint = TEXT("Click an opening to start");
+			Now.Hint = TEXT("Click an opening to start, or a slower belt to replace it");
+			return;
+		}
+		if (Look.ready && !Look.from.entity)
+		{
+			// Over a belt that stands: it is laid anew.
+			Now.Hint = FString::Printf(TEXT("Click to replace this one  ·  %s the whole line"), *Key(TEXT("build_many")));
 			return;
 		}
 		double Length = 0.0;
@@ -787,6 +793,12 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 		}
 		Now.Hint = FString::Printf(TEXT("%s  ·  %.0f m"),
 			Look.ready ? TEXT("Click to connect") : TEXT("Click an opening, or the ground for a corner"), Length / 100.0);
+	}
+	else if (Look.ghost == FF_GHOST_MARK)
+	{
+		// Belts that are laid anew, or machines that are set like the one in hand.
+		Now.Hint = FString::Printf(TEXT("Click to change %d  ·  %s takes all that belong together"),
+			int32(Look.marked_count), *Key(TEXT("build_many")));
 	}
 	else if (Hands.kept)
 	{
@@ -864,7 +876,8 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 {
 	const FfLook& Look = *Hands.look;
 	FSketch Sketch;
-	Sketch.Colour = Look.ghost == FF_GHOST_MARK ? (Hands.list == FF_COPIER ? Good : Going) : Look.why == FF_OK ? Good : Bad;
+	Sketch.Colour = Look.ghost == FF_GHOST_MARK && Hands.list == FF_REMOVER ? Going
+		: Hands.list == FF_COPIER || Look.why == FF_OK ? Good : Bad;
 	FTransform Place = FTransform::Identity;
 	bool bGlides = false;
 	const FfBuildable* Kind = Buildable(Look.list, Look.id);

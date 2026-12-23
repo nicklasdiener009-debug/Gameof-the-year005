@@ -185,7 +185,7 @@ fn going_back_takes_one_step_at_a_time() {
     let s = scene.sockets(&scene.get(EntityId(1)).unwrap().bounds, ff_content::PortKind::Belt)[0];
     assert_eq!(s.port, PortRef { entity: EntityId(1), port: 0 });
     let from = Ghost::Line { kind: ff_content::TransportId(belt as u16), points: vec![s.pos], from: Some(s), to: None };
-    tool.click(&Proposal { ghost: from, commands: vec![], folded: false, recipe: None });
+    tool.click(&Proposal { ghost: from, commands: vec![], folded: false, single: false, set: Default::default() });
     let p = tool.propose(&c, &Flat, &scene, &look(&scene, [-20.0, 1.7, -20.0], [-20.0, 0.0, -15.0])).unwrap();
     assert_eq!(tool.click(&p), vec![]);
     assert!(tool.back() && tool.back() && tool.choice().is_some());

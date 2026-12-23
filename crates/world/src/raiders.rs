@@ -4,7 +4,6 @@
 
 use crate::commands::{Who, HAND_REACH_MM};
 use crate::World;
-use ff_api::Solids;
 use ff_api::{Audience, Box3, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
 use ff_base::{wire_struct, Pos, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Shape;
@@ -23,9 +22,8 @@ const GUARD_MM: u64 = 5000;
 /// is, and stays in it until this far from all of them and off the raided land.
 const AMBUSH_MM: u64 = 30_000;
 const AWAY_MM: u64 = 120_000;
-/// A raider's eyes, above their feet, and how finely the way to a thing is looked along.
+/// Eyes above the ground.
 const EYES_MM: i32 = 1600;
-const LOOK_MM: u64 = 50;
 /// After the raid a broken wall waits this long for people to step out of it.
 const STEP_OUT: u64 = 60 * TICKS_PER_SECOND;
 
@@ -63,7 +61,7 @@ fn add(to: &mut Goods, goods: Goods) {
 pub(crate) fn part_in(content: &Content, factory: &Factory, machine: EntityId) -> Option<KeyPart> {
     let item = factory.key_part(content, machine)?;
     let view = factory.view(content, machine)?;
-    (!view.part_missing).then_some(KeyPart { number: machine.0.into(), item, tier: view.tier })
+    (!view.part_missing).then_some(KeyPart { number: machine.0.into(), item, tier: view.shown_tier() })
 }
 
 fn as_much_as_fits(content: &Content, bag: &mut Bag, item: ItemId, amount: u64) -> u32 {
@@ -123,6 +121,11 @@ impl World {
         }
         let mut teams: Vec<(u32, TeamId)> = Vec::new();
         let mut alone: Vec<TeamId> = Vec::new();
+        // Nobody raids while the plague is about, also those who agreed before it came.
+        if self.raids_paused() {
+            alone = self.hours.raids.bound_teams().collect();
+            return alone.into_iter().try_for_each(|team| self.no_raid(team, hour));
+        }
         for team in self.hours.raids.bound_teams() {
             match self.raid_stage(team) {
                 Ok(stage) if self.hours.raids.can_be_raided(&self.hours.rules, team, hour) => teams.push((stage, team)),
@@ -211,6 +214,7 @@ impl World {
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.mend_walls();
             self.feed_walls();
+            self.aid_machines();
             self.hand_out();
         }
     }
@@ -422,6 +426,39 @@ impl World {
         (far <= HAND_REACH_MM).then_some(()).ok_or(Refusal::TooFar {})
     }
 
+    /// Within reach, and no wall is in the way of hand and eye. A client that says otherwise lies.
+    fn within_grasp(&self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+        self.within_reach(who, entity)?;
+        let Some(Shape::Block { kind, pos, turn }) = self.building.get(entity).map(|b| &b.shape) else {
+            return Ok(());
+        };
+        let size = match *kind {
+            BuildKind::Machine { id } => self.content.machine(id).map(|m| m.size),
+            BuildKind::Junction { id } | BuildKind::Vehicle { id } => self.content.transport(id).map(|t| t.size),
+            BuildKind::Structure { id } => self.content.structure(id).map(|s| s.size),
+        };
+        let space = Box3::standing(*pos, size.unwrap_or_default(), *turn);
+        let eye = who.pos.plus(Pos::new(0, EYES_MM, 0));
+        let near = |y: i32| Pos::new(eye.x.clamp(space.low.x, space.high.x), y, eye.z.clamp(space.low.z, space.high.z));
+        let middle = |y: i32| Pos::new(space.low.x.midpoint(space.high.x), y, space.low.z.midpoint(space.high.z));
+        let (level, half) = (eye.y.clamp(space.low.y, space.high.y), space.low.y.midpoint(space.high.y));
+        let spots = [near(level), near(half), middle(level), middle(half)];
+        self.not_behind_a_wall(who, &spots, entity)
+    }
+
+    /// One of these places is free to the eye. `but`: a thing that is not in the way.
+    pub(crate) fn not_behind_a_wall(&self, who: Who, spots: &[Pos], but: EntityId) -> Result<(), Refusal> {
+        let eye = who.pos.plus(Pos::new(0, EYES_MM, 0));
+        let free = spots.iter().any(|spot| !self.building.wall_between(eye, *spot, but));
+        free.then_some(()).ok_or(Refusal::Blocked {})
+    }
+
+    /// The same for what lies or stands at a place without being built there.
+    pub(crate) fn sees_there(&self, who: Who, pos: Pos) -> Result<(), Refusal> {
+        let spots = [300, EYES_MM].map(|up| pos.plus(Pos::new(0, up, 0)));
+        self.not_behind_a_wall(who, &spots, EntityId::default())
+    }
+
     /// One blow against a wall, floor, door or gate of the raided team.
     pub(crate) fn strike_wall(&mut self, who: Who, wall: EntityId) -> Result<(), Refusal> {
         let built = self.building.get(wall).ok_or(Refusal::NoSuchThing {})?;
@@ -513,8 +550,7 @@ impl World {
 
     /// Goods from a machine or store of the raided team.
     pub(crate) fn fill_sack(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
-        self.within_reach(who, entity)?;
-        self.nothing_between(who, entity)?;
+        self.within_grasp(who, entity)?;
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
         // Goods on the move are no raider's: a sack is filled at what stands.
         if matches!(built.shape, Shape::Line { .. }) {
@@ -554,8 +590,7 @@ impl World {
             return Err(Refusal::NotPossibleHere {});
         }
         // Before anything about the contents is answered.
-        self.within_reach(who, store)?;
-        self.nothing_between(who, store)?;
+        self.within_grasp(who, store)?;
         let built = self.building.get(store).ok_or(Refusal::NoSuchThing {})?;
         if matches!(built.shape, Shape::Line { .. }) || self.is_animal_home(&built.shape) {
             return Err(Refusal::NotPossibleHere {});
@@ -594,49 +629,6 @@ impl World {
             }
         }
         (taken, value)
-    }
-
-    /// Raiders reach through no wall: the arm needs a free way from the eyes to some part of
-    /// what it is after, or a base could be robbed from outside without a blow.
-    pub(crate) fn nothing_between(&self, who: Who, entity: EntityId) -> Result<(), Refusal> {
-        let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
-        let Shape::Block { kind, pos, turn } = &built.shape else { return Ok(()) };
-        let size = match *kind {
-            BuildKind::Machine { id } => self.content.machine(id).map(|m| m.size),
-            BuildKind::Junction { id } => self.content.transport(id).map(|t| t.size),
-            BuildKind::Structure { id } => self.content.structure(id).map(|s| s.size),
-            BuildKind::Vehicle { .. } => None,
-        };
-        let Some(size) = size else { return Ok(()) };
-        let whole = Box3::standing(*pos, size, *turn);
-        let eyes = Pos::new(who.pos.x, who.pos.y.saturating_add(EYES_MM), who.pos.z);
-        let near = Pos::new(
-            eyes.x.clamp(whole.low.x, whole.high.x - 1),
-            eyes.y.clamp(whole.low.y, whole.high.y - 1),
-            eyes.z.clamp(whole.low.z, whole.high.z - 1),
-        );
-        let middle = |low: i32, high: i32| low + (high - low) / 2;
-        let (x, z) = (middle(whole.low.x, whole.high.x), middle(whole.low.z, whole.high.z));
-        let to = [near, Pos::new(x, middle(whole.low.y, whole.high.y), z), Pos::new(x, whole.high.y - 1, z)];
-        let theirs = self.building.of(built.team);
-        let free = |to: Pos| {
-            let steps = i64::try_from(eyes.distance(to) / LOOK_MM).unwrap_or(1).max(1);
-            let part = |a: i32, b: i32, n: i64| (i64::from(a) + (i64::from(b) - i64::from(a)) * n / steps) as i32;
-            for n in 1..steps {
-                let at = Pos::new(part(eyes.x, to.x, n), part(eyes.y, to.y, n), part(eyes.z, to.z, n));
-                let dot = Box3 { low: at, high: Pos::new(at.x + 1, at.y + 1, at.z + 1) };
-                if dot.overlaps(&whole) {
-                    break;
-                }
-                let mut open = true;
-                theirs.solids(&dot, &mut |b| open &= !dot.overlaps(b));
-                if !open {
-                    return false;
-                }
-            }
-            true
-        };
-        to.into_iter().any(free).then_some(()).ok_or(Refusal::NotPossibleHere {})
     }
 
     /// Raids between teams of this world, what was taken in them and the walls that lie open.
@@ -695,8 +687,7 @@ const PULL_PCT: u16 = 100;
 impl World {
     pub(crate) fn steal(&mut self, who: Who, machine: EntityId) -> Result<(), Refusal> {
         let owner = self.building.get(machine).ok_or(Refusal::NoSuchThing {})?.team;
-        self.within_reach(who, machine)?;
-        self.nothing_between(who, machine)?;
+        self.within_grasp(who, machine)?;
         if let Some(heart) = self.placed(machine).filter(|p| p.on.tool == Tool::FalseHeart {}) {
             let now = self.tick();
             let hours = &mut self.hours;
@@ -726,6 +717,7 @@ impl World {
         }
         match visit {
             Some(raid) => {
+                self.sees_there(who, pos)?;
                 let now = self.tick();
                 self.hours.raids.pick_up_part(now, who.id)?;
                 self.hours.lying.remove(&raid.0);

@@ -74,6 +74,11 @@ int main(int argc, char **argv) {
     if (f->ended != NULL) fprintf(stderr, "ended: %s\n", f->ended);
     CHECK(f->size == sizeof(FfFrame) && f->state == FF_PLAYING && f->me.player >= 0);
 
+    /* What stands on the land: first its length, then as much as there is room for. */
+    uint8_t stands[8] = {0};
+    CHECK(ff_buildings(c, NULL, 0) > 6 && ff_buildings(c, stands, 4) == ff_buildings(c, NULL, 0));
+    CHECK(memcmp(stands, "FFBL\0", 5) == 0 && ff_buildings(NULL, stands, 8) == 0);
+
     int32_t chest = ff_find(c, FF_MACHINE, "chest"), belt = ff_find(c, FF_TRANSPORT, "belt_1");
     CHECK(chest >= 0 && belt >= 0 && ff_find(c, FF_MACHINE, "no such thing") == -1);
     CHECK(ff_name(c, FF_MACHINE, chest, text, 4) == 5 && strcmp(text, "che") == 0);

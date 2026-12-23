@@ -17,8 +17,8 @@ use ff_content::{
 };
 use ff_hands::{Section, What};
 use ff_protocol::{
-    BodyNews, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, Swing, TeamCount,
-    TeamNews, LOOK_UP_DEGREES,
+    BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, Swing,
+    TeamCount, TeamNews, LOOK_UP_DEGREES,
 };
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
@@ -337,12 +337,16 @@ pub struct View {
     pub progress: TeamNews,
     /// The very rare finds there are just now.
     pub finds: Vec<FindSeen>,
+    /// The great fair, plague or siege there is just now.
+    pub calls: Vec<CallSeen>,
     /// Where a key part lies on the ground, as the raid news last told it.
     pub part_lies: Option<Pos>,
     /// The others of the own team, wherever they are.
     pub mates: Vec<Mate>,
     pub team_map: TeamMap,
     pub talk: Talk,
+    /// What the player heals a wound with now, on which part, and the step at which it works.
+    pub treating: Option<(ItemId, u8, u64)>,
     /// Lets others into the team. Empty before the server has let us in, and without one.
     pub join_code: JoinCode,
     /// Counts the changes of `unlocks`, `progress` and `join_code`.
@@ -351,6 +355,8 @@ pub struct View {
     pub party: Option<Party>,
     /// In a round.
     pub round: Option<RoundNews>,
+    /// Where the chests of the big map stand that are empty, as far as the server told.
+    pub empty_chests: Vec<Pos>,
     pub notes: Vec<Note>,
     /// Wishes not yet answered, by their numbers.
     pub asked: BTreeMap<u32, PlayerCommand>,
@@ -395,14 +401,17 @@ impl View {
             unlocks: Some(BTreeSet::new()),
             progress: TeamNews::default(),
             finds: vec![],
+            calls: vec![],
             part_lies: None,
             mates: vec![],
             team_map: TeamMap::default(),
             talk: Talk::default(),
+            treating: None,
             join_code: JoinCode::default(),
             learned: 0,
             party: None,
             round: None,
+            empty_chests: Vec::new(),
             notes: vec![],
             asked: BTreeMap::new(),
             happened: vec![],
@@ -420,9 +429,11 @@ impl View {
         (self.swords, self.others, self.vehicles, self.carts) = (vec![], vec![], vec![], vec![]);
         (self.hands, self.index, self.slots, self.routes) = (fresh.hands, fresh.index, vec![], fresh.routes);
         (self.health, self.does, self.part_lies) = (fresh.health, fresh.does, None);
+        self.treating = None;
         self.parcels = fresh.parcels;
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
+        self.empty_chests.clear();
         self.learned += 1;
     }
 
@@ -954,6 +965,15 @@ impl View {
         Ok((due, back))
     }
 
+    /// The belt that this wish cuts in two by setting a junction into it.
+    pub fn cut_by(&self, command: &PlayerCommand) -> Option<EntityId> {
+        let PlayerCommand::Place { kind: BuildKind::Junction { id }, pos, turn } = command else { return None };
+        let on = (self.team, self.land.site_at(pos.x, pos.z));
+        let (bodies, new) = (self.bodies(), EntityId(u32::MAX));
+        let split = self.building.plan_onto_belt(&self.content, &*self.land, &bodies, on, *id, *pos, turn.get(), new);
+        split.ok().map(|s| s.belt)
+    }
+
     /// What setting another mine over one costs: the difference of the two machines. The
     /// belts to it may change the price by a little.
     pub fn refit_price(&self, entity: EntityId, kind: MachineId) -> Amounts {
@@ -1160,6 +1180,17 @@ impl View {
             PlayerCommand::ChooseTrades { .. } => {}
             PlayerCommand::Eat { item } => {
                 self.content.fare(*item).ok_or(Refusal::NotPossibleHere {})?;
+                self.hold(*item, 1)?;
+            }
+            // Whether it would help there, the server knows better.
+            PlayerCommand::Treat { item, part } => {
+                self.content.treatment(*item).ok_or(Refusal::NotPossibleHere {})?;
+                if usize::from(*part) >= ff_protocol::PARTS {
+                    return Err(Refusal::Invalid {});
+                }
+                if self.treating.is_some() || self.walker.riding.is_some() {
+                    return Err(Refusal::Busy {});
+                }
                 self.hold(*item, 1)?;
             }
             // Not part of the world yet.

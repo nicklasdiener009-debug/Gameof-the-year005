@@ -305,11 +305,46 @@ class Animals(unittest.TestCase):
             subprocess.run(["c++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow", "-Werror", f"-I{SOURCE}", HERE / "people_test/animals.cpp", "-o", program], check=True)
             yards = json.loads(subprocess.run([program], capture_output=True, text=True, check=True).stdout)
         for got in yards:
+            self.assertLess(got["slides"], 0.001, "a foot on the ground slides (metres)")
             self.assertLessEqual(got["out"], 0.001, "an animal leaves its yard (metres)")
             self.assertLess(got["fastest"], 1.01, "faster than it walks, or a jump")
             self.assertLess(got["turning"], 5, "turns at once (radians a second)")
             self.assertLess(got["gait"], 1.01)
             self.assertTrue(0.1 < got["walking"] < 0.8, f"walks {got['walking']:.0%} of the time")
+
+
+def to_wall(a, b, box):
+    """How near the walk from a to b comes to a box, both seen from above, sampled every 10 cm."""
+    x0, z0, x1, z1 = box
+    steps = int(math.dist(a, b) / 0.1) + 1
+    near = 1e9
+    for k in range(steps + 1):
+        x, z = (a[i] + (b[i] - a[i]) * k / steps for i in (0, 1))
+        near = min(near, math.hypot(max(x0 - x, 0, x - x1), max(z0 - z, 0, z - z1)))
+    return near
+
+
+class Villagers(unittest.TestCase):
+    def test_they_walk_round_what_stands_in_their_places(self):
+        import sys
+        sys.path.insert(0, str(UNREAL.parent / "world"))
+        import places_blocks
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "villagers"
+            subprocess.run(["c++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow", "-Werror", f"-I{SOURCE}", HERE / "people_test/villagers.cpp", "-o", program], check=True)
+            places = json.loads(subprocess.run([program], capture_output=True, text=True, check=True).stdout)
+        for kind, got in zip(("village", "town"), places):
+            blocks, _ = places_blocks.build([(kind, 0, 0, 2)], lambda x, z: 0.0)
+            # What stands between the knees and the head.
+            boxes = [(a[0] / 1000, a[2] / 1000, a[3] / 1000, a[5] / 1000) for _, a in blocks if a[4] > 300 and a[1] < 1800]
+            for number, round_ in enumerate(got["rounds"]):
+                for i, start in enumerate(round_):
+                    end = round_[(i + 1) % len(round_)]
+                    near = min(to_wall(start, end, box) for box in boxes)
+                    self.assertGreater(near, 0.3, f"{kind}, villager {number}: walks into something between {start} and {end}")
+            self.assertLess(got["fastest"], 1.31, "faster than a walk, or a jump")
+            self.assertLess(got["turning"], 4.5, "turns at once (radians a second)")
+            self.assertTrue(0.2 < got["walking"] < 0.8, f"walks {got['walking']:.0%} of the time")
 
 
 class Files(unittest.TestCase):

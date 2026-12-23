@@ -2,7 +2,20 @@
 
 Goal: 60 pictures a second on a MacBook Air M5 with 16 GB, at 1920 x 1080 drawn at 65% and scaled up, so 16.6 ms a picture, also when the computer is warm. Owner: rendering and performance.
 
-**This is a draft.** "Measured" comes from one run of `make.py costs` in the forge yard, on a nearly empty battery, with a whole picture drifting between 43 and 62 ms; only differences above about 10 ms can be trusted. The limits are set by hand so that they add up. Both are replaced after the next run on a charged Mac.
+**Measured in the game on 2026-12-23**, on the charger, 1920 x 1080 drawn at 65%, middle values of `make.py costs --levels` (one picture, ms; before is the same day's first run):
+
+| Place | Low before, now | Middle before, now | High before, now |
+|---|---|---|---|
+| Land, by a hearth | 9.6 | 14.3, now 12.4 | 32.9 |
+| Open land | 8.3 | 12.2, now 11.4 | 27.9 |
+| Wood | 8.8 (plants were still loading) | 23.5 | 41.0 (plants were still loading) |
+| Brook, all plants | 26.3, now 30.7 | 23.2, now 29.1 | 23.0, now 26.8 |
+| Large factory, between the machines | 40.3, now 10.5 | 83.8, now 14.9 | 122.8, now 26.2 |
+| Large factory, from above | 52.9, now 30.7 | 93.0, now 41.7 | 127.2, now 55.7 |
+
+The middle level now has the plants, materials and view distance of the high one. Not there yet: the wood, the brook and a factory seen from above. By the brook drawing the plants themselves takes 10 of 24 ms on the chip, and leaving out all shadows saves only 3 to 4.
+
+**The limits below are a draft.** "Measured" there comes from one run of `make.py costs` in the forge yard, on a nearly empty battery, with a whole picture drifting between 43 and 62 ms; only differences above about 10 ms can be trusted. The limits are set by hand so that they add up. Both are replaced after the next run on a charged Mac.
 
 ## Time on the graphics chip
 
@@ -97,7 +110,7 @@ The yard took 6 to 7 GB in Unreal's editor. The game shares 16 GB with everythin
 
 ## How it is measured
 
-`make.py costs --place=NAME --out=FOLDER` for single settings, `--compare` for whole sets while walking, `--levels` for low, middle and high; that says at the end which of them reaches 60 on this computer, and names the graphics chip; places are the yard, the brook, a sample factory with 40,000 machines, and new models before they are in the game (`--place=stage --job=FOLDER`). The result says whether the Mac was on its charger and warm. Whoever adds something large measures its place before and after.
+`make.py costs --place=NAME --out=FOLDER` for single settings, `--compare` for whole sets while walking, `--levels` for low, middle and high; `parts.txt` next to the result says what each part of the picture took; that says at the end which of them reaches 60 on this computer, and names the graphics chip; places are the yard, the brook, the real land with a running factory (`game`), a sample factory with 40,000 machines, and new models before they are in the game (`--place=stage --job=FOLDER`). The result says whether the Mac was on its charger and warm. Whoever adds something large measures its place before and after.
 
 ## How far things are drawn
 

@@ -1146,6 +1146,127 @@ fn a_blueprint_goes_from_one_player_to_the_other() {
     assert!(held.contains("splitter") && held.contains("merger"), "{held}");
 }
 
+/// One builds and the other breaks the chain: both read where the trouble begins.
+#[test]
+fn both_read_where_the_trouble_begins() {
+    let mut g = Game::new("menus-why");
+    (0..3).for_each(|_| g.stage.conjure(0, &GOODS));
+    let store = g.put_up("chest", -7000);
+    let [saw, bench] = [-1000, 8000].map(|north| g.put_up("shaping_bench", north));
+    g.run(30);
+    let content = g.stage.players[0].client.content().clone();
+    for (entity, recipe) in [(saw, "plank"), (bench, "peg")] {
+        g.stage.act(0, PlayerCommand::SetRecipe { entity, recipe: content.find_recipe(recipe) });
+    }
+    let port = |machine: &str, flow, entity| {
+        let ports = &content.machine(content.find_machine(machine).unwrap()).unwrap().ports;
+        let fits = |p: &ff_content::Port| p.kind == ff_content::PortKind::Belt && p.flow == flow;
+        ff_api::PortRef { entity, port: ports.iter().position(fits).unwrap() as u8 }
+    };
+    let kind = content.find_transport("belt_1").unwrap();
+    use ff_content::Flow::{In, Out};
+    let ends = [
+        (port("chest", Out, store), port("shaping_bench", In, saw)),
+        (port("shaping_bench", Out, saw), port("shaping_bench", In, bench)),
+    ];
+    let belts = ends.map(|(from, to)| g.stage.build(0, PlayerCommand::PlaceLine { kind, from, to, via: vec![] }));
+    g.run(30);
+    let why = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": bench.0}))["why"].clone();
+
+    // The peg bench waits for planks, because the saw waits for wood that nobody puts in the chest.
+    for who in 0..2 {
+        let w = why(&mut g, who);
+        assert_eq!((&w["entity"], &w["steps"]), (&json!(saw.0), &json!(2)), "{w}");
+        assert_eq!((&w["state"], &w["beginning"]), (&json!("waiting"), &json!("nobody_brings")), "{w}");
+    }
+    // The friend switches the saw off: now that is where it begins, and the page counts what it holds up.
+    g.stage.act(1, PlayerCommand::SetSwitch { entity: saw, on: false });
+    g.run(30);
+    for who in 0..2 {
+        let w = why(&mut g, who);
+        assert_eq!((&w["entity"], &w["state"], &w["beginning"]), (&json!(saw.0), &json!("off"), &json!("")), "{w}");
+        let roots = g.ask(who, json!({"ask": "factory"}))["roots"].clone();
+        assert_eq!((roots.as_array().unwrap().len(), &roots[0]["others"]), (1, &json!(1)), "{roots}");
+    }
+    g.open(1, Screen::Machine(u64::from(bench.0)));
+    assert!(g.desks[1].menus.place_of("Switch off").is_some());
+
+    // Planks by hand get the bench going, and once its products pile up nothing takes them away.
+    let put = g.stage.players[0].put(bench, "plank", 20);
+    g.stage.act(0, put);
+    g.run(30);
+    assert_eq!(why(&mut g, 1), Value::Null);
+
+    // Looking at the bench with empty hands tells the same, and at the belt what runs on it.
+    let glance = |g: &mut Game, who: usize, at: ff_base::Pos| {
+        let client = &mut g.stage.players[who].client;
+        let to = [at.x, at.y, at.z].map(f64::from);
+        let eye = [to[0], to[1] + 6000.0, to[2] - 100.0];
+        client.handle(eye, std::array::from_fn(|i| to[i] - eye[i]), Some(Fingers::default()), 1.0 / 60.0);
+        g.ask(who, json!({"ask": "glance"}))
+    };
+    let middle = |g: &Game, e| {
+        let b = g.stage.players[0].client.building().solid(e).unwrap();
+        ff_base::Pos::new((b.low.x + b.high.x) / 2, (b.low.y + b.high.y) / 2, (b.low.z + b.high.z) / 2)
+    };
+    let at = middle(&g, saw);
+    for who in 0..2 {
+        let a = glance(&mut g, who, at);
+        assert_eq!((&a["id"], &a["state"]), (&json!("shaping_bench"), &json!("off")), "{a}");
+    }
+    let points = match &g.stage.players[0].client.building().get(belts[1]).unwrap().shape {
+        ff_client_core::Shape::Line { points, .. } => points.clone(),
+        other => panic!("{other:?}"),
+    };
+    let (a, b) = (points[0], points[points.len() - 1]);
+    let between = ff_base::Pos::new((a.x + b.x) / 2, a.y, (a.z + b.z) / 2);
+    let belt = glance(&mut g, 1, between);
+    assert_eq!((&belt["id"], &belt["belt"]["most"]), (&json!("belt_1"), &json!(60)), "{belt}");
+    g.run(30);
+}
+
+/// One sets a splitter into the belt of the other, by looking at it, and takes it out again.
+#[test]
+fn a_splitter_one_sets_into_a_belt_shows_for_the_other() {
+    let mut g = Game::new("menus-cut");
+    (0..3).for_each(|_| g.stage.conjure(0, &GOODS));
+    (0..2).for_each(|_| g.stage.conjure(1, &["cog_wheel", "plank", "belt_roller", "rope"]));
+    let (a, b) = (g.put_up("chest", 0), g.put_up("chest", 9000));
+    g.run(30);
+    let content = g.stage.players[0].client.content().clone();
+    let port = |entity, port| ff_api::PortRef { entity, port };
+    let kind = content.find_transport("belt_1").unwrap();
+    g.stage.build(0, PlayerCommand::PlaceLine { kind, from: port(a, 1), to: port(b, 0), via: vec![] });
+    g.run(30);
+    let what = |g: &Game, who: usize| {
+        let all = g.stage.players[who].client.building().all();
+        let lines = all.filter(|(_, b)| matches!(b.shape, ff_client_core::Shape::Line { .. })).count();
+        (lines, g.stage.players[who].client.building().all().count())
+    };
+    let splitter = content.find_transport("splitter").unwrap();
+    let start = g.stage.players[0].client.me().pos;
+    let press = |g: &mut Game, key: u32| {
+        for keys in [0, key, 0] {
+            let client = &mut g.stage.players[1].client;
+            let feet = client.me().feet;
+            let eye = [feet[0], feet[1] + 1700.0, feet[2]];
+            let at = [f64::from(start.x + 4000), f64::from(start.y) + 1000.0, f64::from(start.z) + 4500.0];
+            let fingers = Fingers { held: keys, pressed: keys, raise: 0 };
+            let way = std::array::from_fn(|i| at[i] - eye[i]);
+            client.handle(eye, way, Some(fingers), 1.0 / 60.0);
+        }
+        g.run(120);
+    };
+    let choice = g.stage.players[1].client.choice_of(splitter);
+    assert!(g.stage.players[1].client.hold(Some(choice)));
+    for (pressed, want) in [(key::PLACE, (2, 5)), (key::UNDO, (1, 3)), (key::REDO, (2, 5)), (key::UNDO, (1, 3))] {
+        press(&mut g, pressed);
+        for who in 0..2 {
+            assert_eq!(what(&g, who), want, "player {who}: {:?}", g.stage.players[1].notes);
+        }
+    }
+}
+
 #[test]
 fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
     let mut g = Game::new("menus-trades");
@@ -1173,7 +1294,7 @@ fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
     assert_eq!(bread(&mut g), (had - 1, 30));
 
     // The scout walks faster, and their own screen knows it without being pulled back.
-    let start: Vec<_> = (0..2).map(|who| g.stage.players[who].client.me().pos).collect();
+    let at = |g: &Game| [0, 1].map(|who| g.stage.players[who].client.me().pos.z);
     for player in &mut g.stage.players {
         player.client.send(PlayerCommand::Move {
             right: Axis::default(),
@@ -1183,8 +1304,12 @@ fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
             sprint: false,
         });
     }
+    // On a busy machine the first steps reach the server late and are set right: the stretch begins behind them.
+    g.run(30);
+    let start = at(&g);
     g.run(90);
-    let gone: Vec<i32> = (0..2).map(|who| g.stage.players[who].client.me().pos.z - start[who].z).collect();
+    let end = at(&g);
+    let gone = [0, 1].map(|who| end[who] - start[who]);
     assert!(gone[1] * 100 > gone[0] * 108, "{gone:?}");
 }
 
@@ -1230,4 +1355,56 @@ fn what_one_says_and_points_at_reaches_the_team_and_no_strangers() {
     // It goes away by itself.
     g.run(60 * 14);
     assert!(g.stage.players[1].client.points().is_empty());
+}
+
+/// Eve wounds Bob, who treats himself on the health screen. Ada, who is well, has nothing to treat.
+#[test]
+fn a_wounded_player_treats_themselves_on_the_health_screen() {
+    let mut content = easy_content();
+    content.balance.insert("fight_wounds_at_home".into(), 1);
+    let mut g = Game::on(Stage::with("menus-health", FAST, content));
+    let eve = g.stage.join("Eve", 2);
+    // Ada stands aside, so that Eve comes past her.
+    let away = g.stage.players[0].client.me().pos.x - 15_000;
+    go(&mut g.stage, 0, away);
+    g.stage.conjure(1, &["herbal_salve"]);
+    let had = g.stage.players[1].has("herbal_salve");
+    let life = |g: &mut Game, who| g.ask(who, json!({"ask": "body"}))["life"].as_f64().unwrap();
+    assert_eq!((life(&mut g, 0), life(&mut g, 1)), (100.0, 100.0));
+
+    g.stage.act(eve, PlayerCommand::Draw {});
+    for n in 0..9000 {
+        let (from, to) = (g.stage.players[eve].client.me().pos, g.stage.players[1].client.me().pos);
+        let (x, z) = (f64::from(to.x - from.x), f64::from(to.z - from.z));
+        let turn = (x.atan2(z) / std::f64::consts::TAU * 65_536.0).round() as i32 as u16;
+        let near = x.hypot(z) <= 1150.0;
+        let (right, forward) = (Axis::new(0), Axis::new(if near { 0 } else { 127 }));
+        let buttons = u8::from(near && n % 60 < 20);
+        let strike =
+            PlayerCommand::Fight { seen: 0, yaw: -60_000, pitch: 40_000, turn, reach: 0, buttons, right, forward };
+        g.stage.players[eve].client.send(strike);
+        g.stage.frame();
+        if g.stage.players[1].client.health().life < 100 {
+            break;
+        }
+    }
+    // Eve lowers the sword and puts it away.
+    let (right, forward) = (Axis::new(0), Axis::new(0));
+    let rest = PlayerCommand::Fight { seen: 0, yaw: 0, pitch: 50_000, turn: 0, reach: 0, buttons: 0, right, forward };
+    g.stage.players[eve].client.send(rest);
+    g.run(150);
+    g.stage.act(eve, PlayerCommand::Sheathe {});
+    let hurt = life(&mut g, 1);
+    assert_eq!((hurt < 100.0, life(&mut g, 0)), (true, 100.0));
+
+    g.open(1, Screen::Health);
+    g.click(1, "Use");
+    g.stage.until(20, "a treatment begins", |s| s.players[1].client.treating().is_some());
+    assert_eq!(g.ask(1, json!({"ask": "body"}))["treating"]["item"], "herbal_salve");
+    g.stage.until(60, "it is over", |s| s.players[1].client.treating().is_none());
+    g.run(30);
+    assert!(g.ask(1, json!({"ask": "body"}))["treating"].is_null());
+    assert!(life(&mut g, 1) > hurt);
+    assert_eq!(g.stage.players[1].has("herbal_salve"), had - 1);
+    assert_eq!(g.send(0, json!({"do": "treat", "part": "head", "item": "herbal_salve"}))["ok"], Value::Null);
 }

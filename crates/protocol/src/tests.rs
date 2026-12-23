@@ -382,6 +382,23 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Lossy,
             vec![44, 172, 2, 1, 7, 2, 2, 1, 4, 172, 2, 1],
         ),
+        (
+            Calls {
+                list: vec![CallSeen {
+                    number: 1,
+                    kind: 2,
+                    pos: Pos::new(1, -1, 2),
+                    begins: 300,
+                    ends: 200,
+                    given: 7,
+                    answered: true,
+                    left: 5,
+                }],
+            },
+            Reliable,
+            vec![46, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 7, 1, 5],
+        ),
+        (EmptyChests { at: vec![Pos::new(1, -1, 2)] }, Reliable, vec![47, 1, 2, 1, 4]),
     ]
 }
 

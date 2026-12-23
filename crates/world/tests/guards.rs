@@ -37,14 +37,25 @@ fn walk(w: &mut World, player: PlayerId, to: Pos) {
     panic!("stuck at {:?}", pos(w, player));
 }
 
-/// An open place with the way in, and one guard 25 m to the north of it.
-fn open(content: &Arc<ff_content::Content>) -> (Arc<Map>, Pos) {
+/// Puts the sword away as soon as a blow or a strike lets go.
+fn put_away(w: &mut World, player: PlayerId) {
+    for _ in 0..5 * STEPS_PER_SECOND {
+        if w.apply(&Command::Player { player, command: PlayerCommand::Sheathe {} }).is_ok() {
+            return;
+        }
+        w.advance();
+    }
+    panic!("never put away");
+}
+
+/// An open place with the way in, and one guard of this kind 25 m to the north of it.
+fn open(content: &Arc<ff_content::Content>, kind: &str) -> (Arc<Map>, Pos) {
     let map = Map::test_map(content);
     let from = map.start(TeamId(1));
     let mut pack = Pack::read(&map.to_pack()).unwrap();
     pack.places.push(Place { kind: "entrance".into(), x: from.x, z: from.z });
     let spot = map.land().on_ground(from.x, from.z + 25_000);
-    let guard = Spot { kind: "guard".into(), place: "yard".into(), tier: 1, pos: spot };
+    let guard = Spot { kind: kind.into(), place: "yard".into(), tier: 1, pos: spot };
     pack.blocks = Blocks::new(vec![], vec![], vec![guard]).unwrap();
     (Arc::new(Map::from_pack(content, &pack.write()).unwrap()), spot)
 }
@@ -52,7 +63,7 @@ fn open(content: &Arc<ff_content::Content>) -> (Arc<Map>, Pos) {
 #[test]
 fn a_guard_fights_and_what_the_fallen_leave_is_picked_up() {
     let content = Arc::new(real_content());
-    let (map, spot) = open(&content);
+    let (map, spot) = open(&content, "guard");
     let mut w = World::new(content.clone(), map.clone(), 7).unwrap();
     let server = |command| Command::Server { command };
     w.apply(&started(1)).unwrap();
@@ -160,4 +171,130 @@ fn a_guard_fights_and_what_the_fallen_leave_is_picked_up() {
     assert!(w.imbalance().is_empty());
     let again = World::from_sections(content, map, &w.sections()).unwrap();
     assert_eq!(again.sections(), w.sections());
+}
+
+/// At home one guard stands to practise with: it leaves everybody alone until a sword is drawn beside it, strikes
+/// without taking life, and goes back to its spot.
+#[test]
+fn a_sparring_guard_answers_a_drawn_sword_and_hurts_nobody() {
+    let content = Arc::new(real_content());
+    let (map, spot) = open(&content, "sparring");
+    let mut w = World::new(content.clone(), map.clone(), 7).unwrap();
+    w.apply(&started(1)).unwrap();
+    let ada = w.apply(&join("Ada", 1)).unwrap().unwrap();
+    let bo = w.apply(&join("Bo", 1)).unwrap().unwrap();
+    let guard = |w: &World| w.guards().next().map(|(id, at, _)| (id, at)).unwrap();
+    walk(&mut w, ada, Pos::new(spot.x, spot.y, spot.z - 4000));
+    for _ in 0..5 * STEPS_PER_SECOND {
+        w.advance();
+    }
+    assert_eq!(guard(&w).1, spot, "nobody has drawn a sword");
+
+    act_as(&mut w, ada, PlayerCommand::Draw {});
+    w.take_events();
+    let (mut struck, mut hits) = (0, 0);
+    let mut loaded: Option<World> = None;
+    for n in 0..30 * STEPS_PER_SECOND {
+        // Ada strikes now and then and never holds against it.
+        let command = PlayerCommand::Fight {
+            seen: w.step() + 1,
+            yaw: -70_000,
+            pitch: 30_000,
+            turn: 0,
+            reach: 0,
+            buttons: if n % 100 < 20 { POWER } else { 0 },
+            right: Axis::new(0),
+            forward: Axis::new(0),
+        };
+        if let Some(again) = &mut loaded {
+            act_as(again, ada, command.clone());
+            again.advance();
+        }
+        act_as(&mut w, ada, command);
+        w.advance();
+        for e in w.take_events() {
+            match e {
+                Event::Struck { who, damage, .. } if who == ada => {
+                    assert_eq!(damage, 0);
+                    struck += 1;
+                }
+                Event::Struck { by, damage, .. } if by == ada => {
+                    assert_eq!(damage, 0);
+                    hits += 1;
+                }
+                Event::Fell { .. } => panic!("somebody fell"),
+                _ => {}
+            }
+        }
+        if n == 10 * STEPS_PER_SECOND {
+            let again = World::from_sections(content.clone(), map.clone(), &w.sections()).unwrap();
+            assert!(again.guards().eq(w.guards()) && guard(&w).1 != spot);
+            loaded = Some(again);
+        }
+        if n == 25 * STEPS_PER_SECOND {
+            assert_eq!(loaded.take().unwrap().sections(), w.sections(), "a loaded world goes on in the same way");
+        }
+    }
+    assert!(struck > 0 && hits > 0, "it struck her {struck} times and she it {hits}");
+    assert!(w.fights().fighter(bo).is_none_or(|f| f.bare), "Bo has nothing to do with it");
+
+    put_away(&mut w, ada);
+    for _ in 0..20 * STEPS_PER_SECOND {
+        w.advance();
+    }
+    assert!(guard(&w).1.distance(spot) <= 700, "it went back: {:?}", guard(&w).1);
+    assert!(w.fights().fighter(guard(&w).0).is_none_or(|f| f.bare), "and put its sword away");
+}
+
+/// Whenever the player puts the sword away, also in the middle of a strike of the guard beside its own spot, it rests.
+#[test]
+fn a_sparring_guard_always_puts_its_sword_away() {
+    let content = Arc::new(real_content());
+    let (map, spot) = open(&content, "sparring");
+    let mut w = World::new(content.clone(), map.clone(), 7).unwrap();
+    w.apply(&started(1)).unwrap();
+    let ada = w.apply(&join("Ada", 1)).unwrap().unwrap();
+    walk(&mut w, ada, Pos::new(spot.x, spot.y, spot.z - 1200));
+    let id = w.guards().next().unwrap().0;
+    let start = w.sections();
+    for offset in (0..150).step_by(5) {
+        let mut w = World::from_sections(content.clone(), map.clone(), &start).unwrap();
+        act_as(&mut w, ada, PlayerCommand::Draw {});
+        for _ in 0..4 * STEPS_PER_SECOND + offset {
+            w.advance();
+        }
+        put_away(&mut w, ada);
+        for _ in 0..10 * STEPS_PER_SECOND {
+            w.advance();
+        }
+        assert!(w.fights().fighter(id).is_none_or(|f| f.bare), "still armed after {offset} steps");
+    }
+}
+
+/// A world outlives its map: with one more spot before it, the guard is still the same one, at its new home.
+#[test]
+fn a_changed_map_still_loads_with_its_sparring_guard() {
+    let content = Arc::new(real_content());
+    let (map, spot) = open(&content, "sparring");
+    let mut w = World::new(content.clone(), map.clone(), 7).unwrap();
+    w.apply(&started(1)).unwrap();
+    let ada = w.apply(&join("Ada", 1)).unwrap().unwrap();
+    walk(&mut w, ada, Pos::new(spot.x, spot.y, spot.z - 4000));
+    act_as(&mut w, ada, PlayerCommand::Draw {});
+    for _ in 0..3 * STEPS_PER_SECOND {
+        w.advance();
+    }
+    assert!(w.guards().any(|(_, at, _)| at != spot));
+    let mut pack = Pack::read(&map.to_pack()).unwrap();
+    let chest = Spot { kind: "chest".into(), place: "mill".into(), tier: 1, pos: spot };
+    let moved = Spot { pos: map.land().on_ground(spot.x + 1000, spot.z), ..pack.blocks.spots[0].clone() };
+    pack.blocks = Blocks::new(vec![], vec![], vec![chest, moved.clone()]).unwrap();
+    let other = Arc::new(Map::from_pack(&content, &pack.write()).unwrap());
+    let mut again = World::from_sections(content, other, &w.sections()).unwrap();
+    assert!(again.guards().eq(w.guards()));
+    put_away(&mut again, ada);
+    for _ in 0..20 * STEPS_PER_SECOND {
+        again.advance();
+    }
+    assert!(again.guards().next().unwrap().1.distance(moved.pos) <= 700);
 }

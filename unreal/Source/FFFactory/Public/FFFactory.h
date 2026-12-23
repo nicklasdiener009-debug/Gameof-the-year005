@@ -11,6 +11,7 @@ class UStaticMesh;
 struct FfBatch;
 struct FfDraw;
 struct FfFrame;
+struct FfGood;
 struct FfRow;
 
 /** All copies of one model in one square of land. */
@@ -21,6 +22,12 @@ struct FFFBatchView
 
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> Copies;
+	/** The square, for how far away it is. */
+	FIntPoint Square = FIntPoint::ZeroValue;
+	/** Its parts move in its shadow too. */
+	bool bShadowMoves = true;
+	bool bMachine = false;
+	bool bStill = false;
 };
 
 /** All goods of one item. Has more copies than are used; those left over have size 0. */
@@ -85,10 +92,13 @@ private:
 	/** The text id behind the number of an item. */
 	FString ItemName(uint32 Item) const;
 	void ShowBatch(const FfBatch& Batch, const FfRow* Rows);
-	void ShowGoods(const FfDraw& Draw);
+	void ShowGoods(const FfDraw& Draw, const FVector& From);
+	void ShowPile(uint32 Item, bool bShadow, TConstArrayView<const FfGood*> Goods);
 	void ShowMoved(const FfDraw& Draw);
 	void ShowLights(const FVector& From, float Clock);
 	void SetClock(float Clock);
+	/** Unreal draws a shadow anew for every picture in which its thing moves. Only near machines are worth that. Far squares stand still as a whole. */
+	void StillShadows(const FVector& From);
 	UInstancedStaticMeshComponent* NewCopies(UStaticMesh* Mesh, const FVector& At, int32 Numbers);
 	UStaticMesh* MeshOf(const FfBatch& Batch) const;
 
@@ -107,8 +117,9 @@ private:
 	UPROPERTY()
 	TMap<uint64, FFFBatchView> Batches;
 
+	/** By item, and whether they throw a shadow: only those near by do. */
 	UPROPERTY()
-	TMap<uint32, FFFPileView> Piles;
+	TMap<uint64, FFFPileView> Piles;
 
 	/** By model. */
 	UPROPERTY()
@@ -124,5 +135,8 @@ private:
 	TMap<FIntPoint, TArray<FVector>> Burning;
 	FDelegateHandle Listening;
 	float LastClock = 0.f;
+	FIntPoint ShadowsFor = FIntPoint(MIN_int32, MIN_int32);
+	int32 ShadowsWithin = -1;
+	bool bNewBatches = false;
 	double SampleTime = 0.0;
 };

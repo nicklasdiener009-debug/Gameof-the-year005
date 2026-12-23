@@ -350,6 +350,8 @@ mod here {
         (third.x, third.z) = (0, 60_000);
         pack.sites.push(third);
         pack.starts.push(2);
+        let start = pack.sites[usize::from(pack.starts[0])].clone();
+        pack.places.push(ff_terrain::Place { kind: "ruin".into(), x: start.x, z: start.z });
         Map::new(c, pack).unwrap()
     }
     fn begin(g: &mut Game, all: &[PlayerId]) {
@@ -430,6 +432,9 @@ mod here {
         assert_eq!(raiders(&g), [zed]);
         assert!(g.w.may_hurt(zed, all[0]) && g.w.may_hurt(all[0], zed));
         assert_eq!(g.try_as(zed, PlayerCommand::Exit {}), Err(Refusal::NotPossibleHere {}), "walk out");
+        // Bandages work for them as for everybody: only the part of the body is wrong here.
+        let salve = PlayerCommand::Treat { item: g.item("herbal_salve"), part: 7 };
+        assert_eq!(g.try_as(zed, salve), Err(Refusal::Invalid {}));
         // A save in the middle of it.
         let saved = loaded(&g.w, &g.w.sections()).unwrap();
         assert_eq!(saved.guests(), g.w.guests());
@@ -520,14 +525,75 @@ mod here {
         begin(&mut g, &all);
         go(&mut g, eve, a.x, a.z + 7000);
         let rob = PlayerCommand::RobStore { store: chest };
-        assert_eq!(g.try_as(eve, rob.clone()), Err(Refusal::NotPossibleHere {}));
-        assert_eq!(take(&mut g, eve, chest, 10), Err(Refusal::NotPossibleHere {}));
+        assert_eq!(g.try_as(eve, rob.clone()), Err(Refusal::Blocked {}));
+        assert_eq!(take(&mut g, eve, chest, 10), Err(Refusal::Blocked {}));
         while !g.w.raids().is_broken(wall) {
             g.try_as(eve, PlayerCommand::Damage { structure: wall }).unwrap();
             seconds(&mut g, 1);
         }
         g.try_as(eve, rob).unwrap();
         assert_eq!(g.inside(chest, "plank"), 0);
+        g.assert_balanced();
+    }
+
+    /// Whatever a visitor did, a save of any moment after it can be read, and what they wore out
+    /// or struck down is still somebody's.
+    #[test]
+    fn a_save_survives_every_visitor() {
+        for dies in [false, true] {
+            let (mut g, all) = at_war(&[("Eve", 1)]);
+            let ada = all[0];
+            g.conjure(&["padded_jack"]);
+            g.act(PlayerCommand::Equip { gear: [0, 0, 1, 0] });
+            assert_eq!(g.w.pieces(ada).len(), 1);
+            from_outside(&mut g, &all, 700);
+            let zed = visits(&mut g, 700, 1, 5);
+            let reads = |g: &Game, when: &str| {
+                loaded(&g.w, &g.w.sections()).unwrap_or_else(|e| panic!("dies {dies}, {when}: {e}"));
+            };
+            let a = home(&g, 0);
+            go(&mut g, zed, a.x, a.z);
+            seconds(&mut g, 2);
+            reads(&g, "on the land");
+            act(&mut g.w, &Command::Server { command: ServerCommand::Leave { player: zed } }).unwrap();
+            reads(&g, "without a line");
+            assert_eq!(visits(&mut g, 700, 1, 5), zed);
+            reads(&g, "back again");
+            let (by, who) = if dies { (ada, zed) } else { (zed, ada) };
+            let struck = g.w.players().get(who).map(|p| p.pos).unwrap();
+            go(&mut g, by, struck.x, struck.z - 1500);
+            strike(&mut g, by, who, |g| g.w.players().get(who).is_none() || g.w.fights().has_fallen(who));
+            assert_eq!(g.w.players().get(who).is_none(), dies);
+            for second in 0..20 {
+                reads(&g, &format!("{second} s after the blow"));
+                seconds(&mut g, 1);
+            }
+            if !dies {
+                g.try_as(zed, PlayerCommand::Sheathe {}).unwrap();
+                let right = Axis::new(127);
+                let step = PlayerCommand::Move { right, forward: Axis::new(0), turn: 0, jump: false, sprint: true };
+                g.try_as(zed, step).unwrap();
+                seconds(&mut g, 90);
+                assert!(g.w.players().get(zed).is_none());
+            }
+            reads(&g, "gone");
+            assert_eq!(g.w.pieces(ada).len(), 1, "nobody else owns what a visitor struck off");
+            seconds(&mut g, 700);
+            reads(&g, "after the raid");
+            g.assert_balanced();
+        }
+    }
+
+    /// A porter's bag is bigger than others', and all of it crosses.
+    #[test]
+    fn a_porter_comes_with_a_full_bag() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        from_outside(&mut g, &all, 700);
+        let plank = g.item("plank");
+        let stack = g.w.content().item(plank).unwrap().stack;
+        let zed = visits(&mut g, 700, 1, u64::from(stack) * 45);
+        assert_eq!(count(&g, zed, "plank"), stack * 45);
+        loaded(&g.w, &g.w.sections()).unwrap();
         g.assert_balanced();
     }
 
@@ -606,6 +672,47 @@ mod here {
         assert!(g.w.take_events().contains(&Event::WallStands { structure: wall }));
         assert_eq!(g.w.building().shut(wall), None);
         assert!(!g.w.may_hurt(eve, ada));
+    }
+
+    /// A chest behind a whole wall is out of a raider's reach, however near it is.
+    #[test]
+    fn nobody_reaches_through_a_wall() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let a = home(&g, 0);
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        let chest = g.place("chest", a.x, a.z + 3000, 0);
+        g.conjure(&["plank"]);
+        let item = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item, amount: 60 });
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x, a.z + 7000);
+        assert_eq!(raiders(&g), [eve]);
+        assert_eq!(take(&mut g, eve, chest, 10), Err(Refusal::Blocked {}));
+        // The owners reach their own things as before.
+        go(&mut g, ada, a.x + 9000, a.z + 7000);
+        go(&mut g, ada, a.x + 1000, a.z + 7000);
+        take(&mut g, ada, chest, 10).unwrap();
+        while !g.w.raids().is_broken(wall) {
+            g.try_as(eve, PlayerCommand::Damage { structure: wall }).unwrap();
+            seconds(&mut g, 1);
+        }
+        take(&mut g, eve, chest, 10).unwrap();
+        g.assert_balanced();
+    }
+
+    /// A visitor's trip belongs to their own world. Setting off from here would copy the bag
+    /// and leave the trip without a traveller.
+    #[test]
+    fn a_visitor_does_not_set_off_from_here() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        from_outside(&mut g, &all, 700);
+        let zed = visits(&mut g, 700, 1, 5);
+        let depart = ServerCommand::Depart { player: zed, home: 1, host: 2 };
+        assert!(g.w.may_depart(zed).is_err());
+        assert!(server(&mut g.w, depart).is_err());
+        g.assert_balanced();
     }
 
     /// `by` strikes at `who`, who does nothing, until `enough`.
@@ -832,6 +939,28 @@ mod here {
         }
     }
 
+    /// Who goes out on a raid has faster high tiers for some days. A plain machine is tier 1.
+    #[test]
+    fn going_out_makes_the_high_tiers_faster() {
+        let (mut g, all, bench, _, a) = with_a_part_and(|g, a| {
+            g.place("shaping_bench", a.x - 5000, a.z - 9000, 0);
+        });
+        let b = home(&g, 1);
+        go(&mut g, all[0], b.x, b.z);
+        seconds(&mut g, 320);
+        go(&mut g, all[0], a.x, a.z);
+        raid_is_over(&mut g);
+        seconds(&mut g, 2);
+        let speeds = |g: &Game| -> Vec<_> {
+            let all = g.w.building().all().filter_map(|(id, _)| Some((id, g.w.factory().aid(id)?.speed)));
+            all.collect()
+        };
+        let speeds = speeds(&g);
+        assert_eq!(speeds.len(), 2);
+        // She only went out and didn't attack: that earns most of the 10% but not all.
+        assert!(speeds.iter().all(|(id, speed)| *speed == if *id == bench { 7 } else { 0 }), "{speeds:?}");
+    }
+
     /// Nobody keeps a wall open for ever by standing in it.
     #[test]
     fn a_wall_waits_a_minute_and_then_lifts_people_out() {
@@ -976,8 +1105,9 @@ mod here {
             tier.stage = StageId(first as u16);
             let item = tier.key_part.unwrap();
             name = c.item(item).unwrap().id.clone();
-            c.balance.insert("raid_steal_tier".into(), 1);
+            c.balance.insert("raid_steal_tier".into(), 2);
             c.balance.insert("raid_pull_seconds".into(), 3);
+            c.balance.insert("raid_leave_bonus_tier".into(), 2);
         });
         g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", &name]);
         let a = home(&g, 0);
@@ -1020,6 +1150,28 @@ mod here {
         go(&mut g, eve, b.x, b.z);
         seconds(&mut g, 2);
         assert_eq!(held(&g, eve, item), 1);
+        assert!(!has_part(&g, bench));
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn no_part_is_handed_through_a_wall() {
+        let (mut g, all, bench, _, a) = with_a_part_and(|g, a| {
+            g.conjure(&["plank", "peg", "rope", "nail", "timber_beam", "iron_strap"]);
+            g.place("timber_wall", a.x, a.z + 5000, 0);
+        });
+        let eve = all[1];
+        pull(&mut g, eve, bench);
+        go(&mut g, eve, a.x, a.z + 3000);
+        g.try_as(eve, PlayerCommand::DropPart {}).unwrap();
+        go(&mut g, eve, a.x + 5000, a.z + 2000);
+        go(&mut g, eve, a.x + 5000, a.z + 7000);
+        go(&mut g, eve, a.x, a.z + 7000);
+        assert_eq!(g.try_as(eve, PlayerCommand::PickUpPart {}), Err(Refusal::Blocked {}));
+        go(&mut g, eve, a.x + 5000, a.z + 7000);
+        go(&mut g, eve, a.x + 5000, a.z + 2000);
+        go(&mut g, eve, a.x + 1000, a.z + 2000);
+        g.try_as(eve, PlayerCommand::PickUpPart {}).unwrap();
         assert!(!has_part(&g, bench));
         g.assert_balanced();
     }
@@ -1578,6 +1730,28 @@ fn a_signed_up_team_cannot_hide_its_goods_in_a_parcel() {
     assert_eq!(g.try_as(ada, all), Err(Refusal::Busy {}));
     assert!(g.w.parcels().is_empty());
     g.assert_balanced();
+}
+
+#[test]
+fn no_raid_opens_while_the_plague_is_about() {
+    let (mut g, [ada, bea, eve]) = teams_with(|c| {
+        c.finds.clear();
+        c.calls.retain(|k| k.pauses_raids);
+        for (id, value) in [("call_gap_min_minutes", 1), ("call_gap_max_minutes", 1), ("call_warning_minutes", 5)] {
+            c.balance.insert(id.into(), value);
+        }
+    });
+    // Agreed before anybody has heard of it.
+    seconds(&mut g, 50);
+    assert!(g.w.calls().is_empty());
+    hour_ahead(&mut g);
+    [ada, bea, eve].into_iter().for_each(|p| sign_up(&mut g, p).unwrap());
+    seconds(&mut g, 21);
+    assert!(!g.w.calls().is_empty(), "foretold");
+    g.w.take_events();
+    server(&mut g.w, ServerCommand::MatchHere { hour: HOUR }).unwrap();
+    let none = Event::NoRaid { hour: HOUR };
+    assert_eq!(told(&mut g), [(0, none.clone()), (1, none)]);
 }
 
 #[test]

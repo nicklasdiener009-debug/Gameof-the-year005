@@ -1,21 +1,38 @@
 // The quality level of the whole picture. What each level sets stands in Data/quality.json.
 
+#include "Containers/Ticker.h"
 #include "Dom/JsonObject.h"
+#include "DynamicRHI.h"
+#include "FFAdapt.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
+#include "Misc/DelayedAutoRegister.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "RHIStats.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFFQuality, Log, All);
 
-static void SetLevel(IConsoleVariable* Variable)
+namespace
 {
-	const int32 Level = Variable->GetInt();
-	if (Level < 0)
+	/// What a player has who never chose: middle.
+	constexpr int32 Usual = 1;
+	FFAdapt Pixels;
+	bool bChosen = false;
+	TArray<float> Chip;
+	double Since = 0.0;
+
+	/// Films, pictures and measurements say themselves what they are drawn with.
+	bool IsPlayed()
 	{
-		return;
+		return !GIsEditor && !IsRunningCommandlet() && !FApp::IsBenchmarking() && !FApp::IsUnattended();
 	}
+}
+
+static void Apply(int32 Level)
+{
 	FString Text;
 	TSharedPtr<FJsonObject> All;
 	const TArray<TSharedPtr<FJsonValue>>* Levels = nullptr;
@@ -50,7 +67,60 @@ static void SetLevel(IConsoleVariable* Variable)
 		}
 	}
 	UE_LOG(LogFFQuality, Display, TEXT("Quality level %d, %s"), Level, *One->GetStringField(TEXT("name")));
+	bChosen = true;
+	Pixels.Begin(float(Set->GetNumberField(TEXT("r.ScreenPercentage"))));
+	Chip.Reset();
+}
+
+static void SetLevel(IConsoleVariable* Variable)
+{
+	if (const int32 Level = Variable->GetInt(); Level >= 0)
+	{
+		Apply(Level);
+	}
+	else if (IsPlayed())
+	{
+		Apply(Usual);
+	}
 }
 
 static TAutoConsoleVariable<int32> Quality(TEXT("ff.Quality"), -1,
-	TEXT("0 low, 1 middle, 2 high; -1 leaves the settings as they are."), FConsoleVariableDelegate::CreateStatic(&SetLevel));
+	TEXT("0 low, 1 middle, 2 high; -1 the usual one in play, and in films and measurements the settings as they are."), FConsoleVariableDelegate::CreateStatic(&SetLevel));
+
+static TAutoConsoleVariable<int32> Adapt(TEXT("ff.Adapt"), 1, TEXT("1: draws fewer pixels while the graphics chip is too slow for 60 pictures a second."));
+
+static bool Watch(float)
+{
+	if (!bChosen && Quality.GetValueOnGameThread() < 0)
+	{
+		Apply(Usual);
+	}
+	const double Now = FPlatformTime::Seconds();
+	Chip.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+	if (Now - Since < 1.0)
+	{
+		return true;
+	}
+	Since = Now;
+	// The middle one, so that a single hitch while land is loading changes nothing.
+	Chip.Sort();
+	const float Middle = Chip[Chip.Num() / 2];
+	Chip.Reset();
+	if (bChosen && Adapt.GetValueOnGameThread() && Pixels.Second(Middle))
+	{
+		if (IConsoleVariable* Found = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
+		{
+			Found->Set(Pixels.Now, ECVF_SetByGameOverride);
+			UE_LOG(LogFFQuality, Display, TEXT("%.1f ms on the graphics chip: drawn at %.0f%%"), Middle, Pixels.Now);
+		}
+	}
+	return true;
+}
+
+static FDelayedAutoRegisterHelper Watching(EDelayedRegisterRunPhase::EndOfEngineInit, []
+{
+	if (IsPlayed())
+	{
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&Watch));
+	}
+});
