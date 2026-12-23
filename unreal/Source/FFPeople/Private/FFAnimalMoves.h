@@ -23,9 +23,9 @@ namespace FFAnimal
 	{
 		switch (What)
 		{
-		case Kind::Sheep: return {5, 16.0, 1.8, 0.6, 1.0};
-		case Kind::Goose: return {4, 9.0, 0.8, 0.5, 0.5};
-		default: return {2, 8.0, 1.5, 1.2, 0.8};
+		case Kind::Sheep: return {5, 16.0, 1.8, 0.6, 1.3};
+		case Kind::Goose: return {4, 9.0, 0.8, 0.5, 0.95};
+		default: return {2, 8.0, 1.5, 1.2, 1.1};
 		}
 	}
 
