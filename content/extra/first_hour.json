@@ -559,18 +559,439 @@
      ]
     }
    ]
+  },
+  {
+   "unlock": "splitting_and_joining",
+   "lesson": "unlock.splitting_and_joining.lesson",
+   "story": "unlock.splitting_and_joining.story",
+   "cost": [
+    {
+     "item": "cog_wheel",
+     "amount": 50
+    },
+    {
+     "item": "iron_strap",
+     "amount": 100
+    },
+    {
+     "item": "plank",
+     "amount": 100
+    }
+   ],
+   "gives": {
+    "machines": [
+     "storehouse"
+    ],
+    "transports": [
+     "splitter",
+     "merger",
+     "lift_1"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.splitting_and_joining.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "storehouse",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.splitting_and_joining.task_2",
+     "done_when": [
+      {
+       "kind": "join",
+       "from": "shaping_bench",
+       "to": [
+        "storehouse"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "weaving",
+   "lesson": "unlock.weaving.lesson",
+   "story": "unlock.weaving.story",
+   "cost": [
+    {
+     "item": "timber_frame",
+     "amount": 50
+    },
+    {
+     "item": "linen_thread",
+     "amount": 150
+    },
+    {
+     "item": "copper_bar",
+     "amount": 60
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "linen_cloth",
+     "woven_belting",
+     "copper_foil"
+    ],
+    "machines": [
+     "weaving_shed"
+    ],
+    "structures": [
+     "banner",
+     "pennant_line"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.weaving.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "weaving_shed",
+       "amount": 1
+      },
+      {
+       "kind": "run",
+       "machine": "weaving_shed",
+       "recipe": "linen_cloth",
+       "runs": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "water_wheels",
+   "lesson": "unlock.water_wheels.lesson",
+   "story": "unlock.water_wheels.story",
+   "cost": [
+    {
+     "item": "cog_wheel",
+     "amount": 60
+    },
+    {
+     "item": "pulley",
+     "amount": 60
+    },
+    {
+     "item": "brick",
+     "amount": 200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "iron_axle",
+     "gear_shaft",
+     "belt_roller",
+     "fodder"
+    ],
+    "machines": [
+     "water_wheel"
+    ],
+    "transports": [
+     "gearbox_1"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.water_wheels.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "water_wheel",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.water_wheels.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "gear_shaft",
+       "amount": 10
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "into_the_saddle",
+   "lesson": "unlock.into_the_saddle.lesson",
+   "story": "unlock.into_the_saddle.story",
+   "cost": [
+    {
+     "item": "linen_cloth",
+     "amount": 40
+    },
+    {
+     "item": "rope",
+     "amount": 60
+    },
+    {
+     "item": "fodder",
+     "amount": 60
+    }
+   ],
+   "gives": {
+    "transports": [
+     "riding_horse"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.into_the_saddle.task_1",
+     "done_when": [
+      {
+       "kind": "hold",
+       "item": "fodder",
+       "amount": 20
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "strong_frames",
+   "lesson": "unlock.strong_frames.lesson",
+   "story": "unlock.strong_frames.story",
+   "cost": [
+    {
+     "item": "timber_frame",
+     "amount": 80
+    },
+    {
+     "item": "nail",
+     "amount": 400
+    },
+    {
+     "item": "iron_strap",
+     "amount": 200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "iron_fitting",
+     "braced_frame"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.strong_frames.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "braced_frame",
+       "amount": 10
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "faster_belts",
+   "lesson": "unlock.faster_belts.lesson",
+   "story": "unlock.faster_belts.story",
+   "cost": [
+    {
+     "item": "belt_roller",
+     "amount": 60
+    },
+    {
+     "item": "woven_belting",
+     "amount": 40
+    },
+    {
+     "item": "braced_frame",
+     "amount": 40
+    }
+   ],
+   "gives": {
+    "transports": [
+     "belt_2",
+     "lift_2"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.faster_belts.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "belt_roller",
+       "amount": 20
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "choice_of_tools",
+   "lesson": "unlock.choice_of_tools.lesson",
+   "story": "unlock.choice_of_tools.story",
+   "cost": [
+    {
+     "item": "gear_shaft",
+     "amount": 40
+    },
+    {
+     "item": "iron_strap",
+     "amount": 80
+    },
+    {
+     "item": "cut_stone",
+     "amount": 60
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "broad_cutter",
+     "fine_cutter"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.choice_of_tools.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "broad_cutter",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "field_dressings",
+   "lesson": "unlock.field_dressings.lesson",
+   "story": "unlock.field_dressings.story",
+   "cost": [
+    {
+     "item": "linen_cloth",
+     "amount": 60
+    },
+    {
+     "item": "woven_belting",
+     "amount": 40
+    },
+    {
+     "item": "plank",
+     "amount": 100
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "linen_bandage",
+     "splint",
+     "tourniquet",
+     "casting_salt"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.field_dressings.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "linen_bandage",
+       "amount": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "great_foundations",
+   "lesson": "unlock.great_foundations.lesson",
+   "story": "unlock.great_foundations.story",
+   "cost": [
+    {
+     "item": "braced_frame",
+     "amount": 100
+    },
+    {
+     "item": "mortar",
+     "amount": 300
+    },
+    {
+     "item": "brick",
+     "amount": 400
+    },
+    {
+     "item": "gear_shaft",
+     "amount": 40
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "brick_panel",
+     "foundation_course",
+     "windlass",
+     "builders_hoist"
+    ],
+    "machines": [
+     "market_hall",
+     "expedition_gate",
+     "wall_store"
+    ],
+    "structures": [
+     "palisade"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.great_foundations.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "expedition_gate",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.great_foundations.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "market_hall",
+       "amount": 1
+      }
+     ]
+    }
+   ]
   }
  ],
  "needs": {
   "recipes": [
+   "belt_roller",
+   "braced_frame",
    "brick",
+   "brick_panel",
+   "broad_cutter",
+   "builders_hoist",
+   "casting_salt",
    "charcoal",
    "cog_wheel",
    "copper_bar",
+   "copper_foil",
    "cut_stone",
+   "fine_cutter",
    "flax_fibre",
+   "fodder",
+   "foundation_course",
+   "gear_shaft",
+   "iron_axle",
    "iron_bar",
+   "iron_fitting",
    "iron_strap",
+   "linen_bandage",
+   "linen_cloth",
    "linen_thread",
    "mortar",
    "nail",
@@ -579,29 +1000,47 @@
    "pulley",
    "quicklime",
    "rope",
+   "splint",
    "timber_beam",
    "timber_frame",
-   "wet_brick"
+   "tourniquet",
+   "wet_brick",
+   "windlass",
+   "woven_belting"
   ],
   "machines": [
    "chest",
+   "expedition_gate",
    "farmstead",
    "foresters_lodge",
    "hearth",
    "horse_mill",
    "joiner_bench",
    "kiln",
+   "market_hall",
    "mill",
    "mine_head_1",
-   "shaping_bench"
+   "shaping_bench",
+   "storehouse",
+   "wall_store",
+   "water_wheel",
+   "weaving_shed"
   ],
   "transports": [
    "belt_1",
+   "belt_2",
    "cargo_rope",
+   "gearbox_1",
    "goods_post",
-   "shaft_1"
+   "lift_1",
+   "lift_2",
+   "merger",
+   "riding_horse",
+   "shaft_1",
+   "splitter"
   ],
   "structures": [
+   "banner",
    "bench",
    "boardwalk",
    "brazier",
@@ -610,6 +1049,8 @@
    "hedge",
    "lamp_post",
    "name_board",
+   "palisade",
+   "pennant_line",
    "plank_floor",
    "rail_fence",
    "rain_barrel",
@@ -626,20 +1067,35 @@
   ],
   "items": [
    "barley",
+   "belt_roller",
+   "braced_frame",
    "brick",
+   "brick_panel",
+   "broad_cutter",
+   "builders_hoist",
+   "casting_salt",
    "chaff",
    "charcoal",
    "clay",
    "cog_wheel",
    "copper_bar",
+   "copper_foil",
    "copper_ore",
    "cut_stone",
+   "fine_cutter",
    "flax",
    "flax_fibre",
+   "fodder",
+   "foundation_course",
+   "gear_shaft",
+   "iron_axle",
    "iron_bar",
+   "iron_fitting",
    "iron_ore",
    "iron_strap",
    "limestone",
+   "linen_bandage",
+   "linen_cloth",
    "linen_thread",
    "mortar",
    "nail",
@@ -650,9 +1106,13 @@
    "quicklime",
    "rope",
    "sand",
+   "splint",
    "timber_beam",
    "timber_frame",
-   "wet_brick"
+   "tourniquet",
+   "wet_brick",
+   "windlass",
+   "woven_belting"
   ]
  },
  "near_the_camp": [

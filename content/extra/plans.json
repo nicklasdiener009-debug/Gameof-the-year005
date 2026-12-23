@@ -24,6 +24,34 @@
   ]
  },
  {
+  "id": "plan_wet_brick",
+  "name": "Plan: Clay Block",
+  "stage": "settlement",
+  "makes": "wet_brick",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "wet_brick",
+    "count": 2
+   },
+   {
+    "recipe": "mud_settling",
+    "count": 5
+   }
+  ],
+  "needs": [
+   {
+    "item": "ore_mud",
+    "per_min": 120.0
+   },
+   {
+    "item": "water",
+    "per_min": 600.0
+   }
+  ]
+ },
+ {
   "id": "plan_brick",
   "name": "Plan: Brick",
   "stage": "settlement",
@@ -89,7 +117,7 @@
   "stage": "settlement",
   "makes": "mortar",
   "per_min": 180.0,
-  "slowest_supply_busy_pct": 100,
+  "slowest_supply_busy_pct": 93,
   "machines": [
    {
     "recipe": "mortar",
@@ -98,13 +126,13 @@
    {
     "recipe": "quicklime",
     "count": 2
+   },
+   {
+    "recipe": "slag_crushing",
+    "count": 9
    }
   ],
   "needs": [
-   {
-    "item": "sand",
-    "per_min": 150.0
-   },
    {
     "item": "limestone",
     "per_min": 80.0
@@ -112,6 +140,14 @@
    {
     "item": "charcoal",
     "per_min": 20.0
+   },
+   {
+    "item": "slag",
+    "per_min": 200.0
+   },
+   {
+    "item": "water",
+    "per_min": 1000.0
    }
   ]
  },
@@ -945,7 +981,7 @@
   "stage": "walls",
   "makes": "slag_block",
   "per_min": 37.5,
-  "slowest_supply_busy_pct": 100,
+  "slowest_supply_busy_pct": 83,
   "machines": [
    {
     "recipe": "slag_block",
@@ -954,13 +990,13 @@
    {
     "recipe": "clinker_quenching",
     "count": 3
+   },
+   {
+    "recipe": "mud_settling",
+    "count": 1
    }
   ],
   "needs": [
-   {
-    "item": "clay",
-    "per_min": 15.0
-   },
    {
     "item": "clinker",
     "per_min": 60.0
@@ -971,7 +1007,11 @@
    },
    {
     "item": "water",
-    "per_min": 900.0
+    "per_min": 1000.0
+   },
+   {
+    "item": "ore_mud",
+    "per_min": 20.0
    }
   ]
  },
@@ -1317,11 +1357,15 @@
   "stage": "walls",
   "makes": "glass_batch",
   "per_min": 135.0,
-  "slowest_supply_busy_pct": 100,
+  "slowest_supply_busy_pct": 94,
   "machines": [
    {
     "recipe": "glass_batch",
     "count": 3
+   },
+   {
+    "recipe": "slag_crushing",
+    "count": 8
    },
    {
     "recipe": "potash",
@@ -1330,16 +1374,16 @@
   ],
   "needs": [
    {
-    "item": "sand",
-    "per_min": 135.0
+    "item": "slag",
+    "per_min": 180.0
+   },
+   {
+    "item": "water",
+    "per_min": 1500.0
    },
    {
     "item": "wood_ash",
     "per_min": 60.0
-   },
-   {
-    "item": "water",
-    "per_min": 600.0
    }
   ]
  },
@@ -1560,14 +1604,22 @@
     "count": 5
    },
    {
+    "recipe": "mud_settling",
+    "count": 10
+   },
+   {
     "recipe": "lead_bar",
     "count": 1
    }
   ],
   "needs": [
    {
-    "item": "clay",
-    "per_min": 180.0
+    "item": "ore_mud",
+    "per_min": 240.0
+   },
+   {
+    "item": "water",
+    "per_min": 1200.0
    },
    {
     "item": "lead_ore",
@@ -2692,6 +2744,138 @@
   ]
  },
  {
+  "id": "plan_washed_iron_ore",
+  "name": "Plan: Washed Iron Ore",
+  "stage": "walls",
+  "makes": "washed_iron_ore",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 90,
+  "machines": [
+   {
+    "recipe": "washed_iron_ore",
+    "count": 2
+   },
+   {
+    "recipe": "settled_water",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "iron_ore",
+    "per_min": 120.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 9.0
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 540.0
+   }
+  ]
+ },
+ {
+  "id": "plan_washed_copper_ore",
+  "name": "Plan: Washed Copper Ore",
+  "stage": "walls",
+  "makes": "washed_copper_ore",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 90,
+  "machines": [
+   {
+    "recipe": "washed_copper_ore",
+    "count": 2
+   },
+   {
+    "recipe": "settled_water",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "copper_ore",
+    "per_min": 120.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 9.0
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 540.0
+   }
+  ]
+ },
+ {
+  "id": "plan_clay",
+  "name": "Plan: Clay",
+  "stage": "walls",
+  "makes": "clay",
+  "per_min": 72.0,
+  "slowest_supply_busy_pct": 96,
+  "machines": [
+   {
+    "recipe": "mud_settling",
+    "count": 4
+   },
+   {
+    "recipe": "settled_water",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "ore_mud",
+    "per_min": 96.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 9.6
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 576.0
+   }
+  ]
+ },
+ {
+  "id": "plan_sand",
+  "name": "Plan: Sand",
+  "stage": "walls",
+  "makes": "sand",
+  "per_min": 54.0,
+  "slowest_supply_busy_pct": 90,
+  "machines": [
+   {
+    "recipe": "slag_crushing",
+    "count": 3
+   },
+   {
+    "recipe": "clinker_quenching",
+    "count": 5
+   },
+   {
+    "recipe": "settled_water",
+    "count": 4
+   }
+  ],
+  "needs": [
+   {
+    "item": "clinker",
+    "per_min": 96.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 84.0
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 2160.0
+   }
+  ]
+ },
+ {
   "id": "plan_rock_wax",
   "name": "Plan: Rock Wax",
   "stage": "windows",
@@ -2808,22 +2992,26 @@
     "count": 3
    },
    {
+    "recipe": "mud_settling",
+    "count": 5
+   },
+   {
     "recipe": "vitriol",
     "count": 2
    }
   ],
   "needs": [
    {
-    "item": "clay",
-    "per_min": 90.0
+    "item": "ore_mud",
+    "per_min": 120.0
+   },
+   {
+    "item": "water",
+    "per_min": 1140.0
    },
    {
     "item": "brimstone",
     "per_min": 54.0
-   },
-   {
-    "item": "water",
-    "per_min": 540.0
    }
   ]
  },
@@ -4416,30 +4604,38 @@
   "name": "Plan: Hand Bell",
   "stage": "windows",
   "makes": "hand_bell",
-  "per_min": 90.0,
-  "slowest_supply_busy_pct": 100,
+  "per_min": 157.5,
+  "slowest_supply_busy_pct": 88,
   "machines": [
    {
     "recipe": "hand_bell",
-    "count": 4
+    "count": 7
    },
    {
     "recipe": "bronze_bar",
-    "count": 1
+    "count": 2
+   },
+   {
+    "recipe": "slag_crushing",
+    "count": 3
    }
   ],
   "needs": [
    {
-    "item": "sand",
-    "per_min": 30.0
-   },
-   {
     "item": "copper_bar",
-    "per_min": 60.0
+    "per_min": 105.0
    },
    {
     "item": "tin_bar",
-    "per_min": 10.0
+    "per_min": 17.5
+   },
+   {
+    "item": "slag",
+    "per_min": 70.0
+   },
+   {
+    "item": "water",
+    "per_min": 350.0
    }
   ]
  },
@@ -5192,14 +5388,22 @@
     "count": 3
    },
    {
+    "recipe": "mud_settling",
+    "count": 5
+   },
+   {
     "recipe": "rock_wax",
     "count": 1
    }
   ],
   "needs": [
    {
-    "item": "clay",
-    "per_min": 90.0
+    "item": "ore_mud",
+    "per_min": 120.0
+   },
+   {
+    "item": "water",
+    "per_min": 600.0
    },
    {
     "item": "potash",

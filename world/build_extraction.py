@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Draft terrain layouts of the three extraction maps, 2 x 2 km each.
 
-    python3 world/build_extraction.py OUT_FOLDER [--picture FILE] [--only abbey,salt_mine,kings_road]
+    python3 world/build_extraction.py OUT_FOLDER [--picture FILE] [--only abbey,salt_mine,kings_road] [--pack]
 
 Writes per map a picture, the heights (cm, .npz) and the layout (.json), and one picture of all three.
 Names, positions and ways out come from the lists in world/extraction/. Each map is a description below: land features, places, starts, ways out. The same code turns any
 of them into land, paths, cover and loot, and then checks on a grid of half a metre that a body on
-foot gets from every start to every place, way out and loot spot. These are drafts to look at:
-no map pack is written and nothing here is read by the game. Needs numpy, scipy and Pillow.
+foot gets from every start to every place, way out and loot spot. With --pack each map is
+also written as a map pack that the game loads. Needs numpy, scipy and Pillow.
 """
 import argparse
 import json
@@ -23,7 +23,9 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra, minimum_spanning_tree
 from scipy.spatial import cKDTree
 
+import abbey_blocks
 import build_map as land
+import pack
 from build_map import CELL, Noise, index, nearest, resampled_line, smooth
 
 SIZE = 2048
@@ -812,7 +814,7 @@ def build(key, d):
         "things": len(things), "path_km": round(sum(float(np.hypot(*np.diff(l, axis=0).T).sum()) for l in lines) / 1000, 1),
     }
     return {"d": d, "bridges": bridges, "ground": ground, "ground_water": ground_water, "h": ground, "water": ground_water, "lines": lines, "main_roads": main_roads, "things": things, "loot": loot,
-            "kind": kind, "floors": floors, "check": check}
+            "kind": kind, "floors": floors, "check": check, "walk": h, "dry": water, "spot": spot}
 
 
 def font(size, bold=False):
@@ -1085,11 +1087,94 @@ def Noise_(rng, n):
     return gaussian_filter(rng.standard_normal((n, n)), 6) * 8
 
 
+# What a thing of the draft is in a map pack: a tree or rock of the pack's own kinds, or boxes that stop a body.
+PROPS_AS = {"oak": "oak", "pine": "pine", "dead_tree": "dead_tree", "boulder": "boulder"}
+BLOCK_AS = {"wall": "wall", "broken_wall": "stone", "crag": "stone", "salt_heap": "stone", "fence": "fence",
+            "hedge": "cover", "cart": "timber", "barrels": "cover", "woodpile": "timber", "way_stone": "pillar",
+            "landmark": "pillar"}
+
+
+def boxes_of(x, z, turn, hw, hd):
+    """Upright boxes (west, south, east, north) that stand for a turned one: one box when it lies
+    along an axis, else small squares along its long side, close enough that nobody slips between."""
+    off = turn % (math.pi / 2)
+    if min(off, math.pi / 2 - off) < .12 or max(hw, hd) < 1.6 * min(hw, hd):
+        if round(turn / (math.pi / 2)) % 2:
+            hw, hd = hd, hw
+        return [(x - hw, z - hd, x + hw, z + hd)]
+    if hd > hw:
+        hw, hd, turn = hd, hw, turn + math.pi / 2
+    half = max(hd, .6)
+    n = max(1, math.ceil((hw - half) / half))
+    cos, sin = math.cos(turn), math.sin(turn)
+    at = [(-hw + half) + k * 2 * (hw - half) / n for k in range(n + 1)]
+    return [(x + u * cos - half, z + u * sin - half, x + u * cos + half, z + u * sin + half) for u in at]
+
+
+def map_pack(key, m):
+    """The map as the game loads it (crates/terrain/PACK.md): the pack and its buildings alone.
+    Players come in at the starts (`entrance`), leave at the ways out (`exit`), and the loot
+    spots are `chest` spots."""
+    d, h, water, spot = m["d"], m["walk"], m["dry"], m["spot"]
+    n = len(h)
+    height = lambda x, z: float(h[index([(x, z)])][0])
+    gz, gx = np.gradient(h, CELL)
+    ground = np.full((n, n), land.GROUND["grass"], np.uint8)
+    ground[Noise(d["seed"] + 1)(60) > .3] = land.GROUND["forest"]
+    ground[np.hypot(gx, gz) > .7] = land.GROUND["rock"]
+    away, _ = nearest(np.concatenate(m["lines"]), np.zeros(sum(map(len, m["lines"]))), 8)
+    ground[away < 1.8] = land.GROUND["road"]
+    ground[h < np.nan_to_num(water, nan=-1e9)] = land.GROUND["bed"]
+
+    props, blocks = [], []
+    names = [name for name, *_ in pack.PROPS]
+    mm = lambda v: round(float(v) * 1000)
+    for name, x, z, turn, hw, hd, tall in m["things"]:
+        if not (abs(x) < HALF - 1 and abs(z) < HALF - 1):
+            continue
+        if name in PROPS_AS:
+            kind = names.index(PROPS_AS[name])
+            size = round(100 * min(2.0, max(.6, hw * 1000 / pack.PROPS[kind][1])))
+            props.append((kind, round((x + HALF) * 100), round((z + HALF) * 100), int(turn * 40) % 256, size))
+        elif name in BLOCK_AS:
+            for west, south, east, north in boxes_of(x, z, turn, hw, hd):
+                floors = [height(a, b) for a in (west, east) for b in (south, north)]
+                blocks.append((abbey_blocks.KINDS.index(BLOCK_AS[name]),
+                               [mm(west), mm(min(floors) - .3), mm(south), mm(east), mm(max(floors) + tall), mm(north)]))
+
+    spots = [("chest", name, tier, [mm(x), mm(height(x, z)), mm(z)]) for x, z, tier, name in m["loot"]]
+    for p in d["places"]:
+        if p["tier"] >= 3:
+            x, z = spot(*p.get("goal", (p["x"], p["z"])))
+            spots.append(("guard", p["name"], p["tier"], [mm(x), mm(height(x, z)), mm(z)]))
+
+    slug = lambda s: s.lower().replace("'", "").replace(" ", "_")
+    places = [("entrance", mm(p["x"]), mm(p["z"])) for p in d["starts"]]
+    places += [("exit", *(mm(v) for v in spot(p["x"], p["z"]))) for p in d["exits"]]
+    places += [(slug(p["name"]), mm(p["x"]), mm(p["z"])) for p in d["places"]]
+    first = d["starts"][0]
+    head = {
+        "regions": ["greatwood"], "resources": [], "site_kinds": ["expedition"],
+        "sites": [(key, 0, 1, 0, 0, int(HALF)), ("first_entrance", 0, 1, mm(first["x"]), mm(first["z"]), 10)],
+        "starts": [1], "deposits": [], "places": places,
+        "roads": [[(mm(a), mm(b)) for a, b in line[::5]] for line in m["lines"][:m["main_roads"]]],
+    }
+    levels = np.where(np.isfinite(water[::4, ::4]), np.round(np.nan_to_num(water[::4, ::4]) * 100), pack.DRY)
+    packed = (b"FFBL" + (1).to_bytes(2, "little") + pack.many(map(pack.text, abbey_blocks.KINDS))
+              + pack.many(bytes([k]) + pack.signed(at) for k, at in blocks)
+              + pack.many(pack.text(kind) + pack.text(name) + bytes([tier]) + pack.signed(at)
+                          for kind, name, tier, at in spots))
+    data = pack.write(head, np.round(h * 100).astype(np.int32), ground, np.ones((n // 8, n // 8), np.uint8),
+                      levels.astype(np.int32), np.array(props, np.int64)) + packed
+    return data, packed, len(blocks), len(spots)
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("out", type=pathlib.Path)
     a.add_argument("--picture", type=pathlib.Path, help="where the picture of all maps goes")
     a.add_argument("--only", default=",".join(MAPS))
+    a.add_argument("--pack", action="store_true", help="also write each map as KEY.ffmap and KEY.ffblocks")
     args = a.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     shots, bad, strip = [], [], None
@@ -1097,6 +1182,11 @@ def main():
         d = MAPS[key]
         m = build(key, d)
         d = m["d"]
+        if args.pack:
+            data, packed, boxes, spots = map_pack(key, m)
+            (args.out / f"{key}.ffmap").write_bytes(data)
+            (args.out / f"{key}.ffblocks").write_bytes(packed)
+            print(json.dumps({"map": key, "bytes": len(data), "sha256": pack.sha256(data), "blocks": boxes, "spots": spots}))
         img = picture(d, m)
         img.save(args.out / f"{key}.png", optimize=True)
         shots.append(img)

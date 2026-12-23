@@ -1,6 +1,6 @@
 use crate::{EntityId, PlayerId, RaidSide, SiteId, TeamId};
 use ff_base::{wire_enum, Pos};
-use ff_content::{ItemId, StageId, UnlockId};
+use ff_content::{ClockId, ItemId, StageId, UnlockId};
 
 wire_enum! {
     /// Who may learn about an event.
@@ -77,6 +77,8 @@ wire_enum! {
         54 GotUp { who: PlayerId },
         /// Whoever struck somebody down gets back so much life, in hundredths of a point.
         55 NewBreath { who: PlayerId, life: u32 },
+        /// The team's guild clock runs again, or has another bonus.
+        62 ClockChanged { clock: ClockId },
         /// An arrow left a bow at this place. `speed` is in mm in a second; it falls as the content says.
         71 Loosed { by: PlayerId, pos: Pos, speed: Pos },
         /// The oldest arrow of `by` near this place is gone: it met a wall, the ground or somebody.

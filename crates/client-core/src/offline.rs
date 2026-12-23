@@ -195,6 +195,8 @@ impl Offline {
             | PlayerCommand::StopCrafting {}
             | PlayerCommand::GiveForUnlock { .. }
             | PlayerCommand::GiveForStage { .. }
+            | PlayerCommand::GiveForClock { .. }
+            | PlayerCommand::KeepDrawing { .. }
             | PlayerCommand::Sell { .. }
             | PlayerCommand::Buy { .. } => return Ok(()),
             // Nobody raids on the made-up land.

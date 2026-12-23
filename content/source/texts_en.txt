@@ -138,6 +138,8 @@ machine.mine_head_2.description | A stronger winch and deeper buckets. Swap it i
 machine.foresters_lodge.description | Fells oak and plants new ones. The grove never runs out, but it gives only so much a minute.
 machine.farmstead.description | Grows flax, barley, herbs or poppies, depending on the field it stands on.
 machine.pasture.description | A fenced yard with animals. Gives hides for leather.
+machine.ore_washer.description | Washes ore before the hearth, so the same ore gives more metal. Needs water and leaves mud behind.
+machine.rendering_vat.description | Gets useful goods back out of mud, slag and tar.
 machine.water_intake.description | Draws water from a spring and pushes it into your pipes.
 machine.horse_mill.description | A horse walks in circles and your machines turn. Keep the feed box full.
 machine.water_wheel.description | The river does the work and never asks for food. Build it where the water runs.

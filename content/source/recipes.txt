@@ -103,6 +103,14 @@ boiled_bandage | Boiled Bandage | boiling_vat 10 | 7 linen_bandage, 1 potash, 4 
 herb_paste | Herb Paste | boiling_vat 10 | 5 wild_herb, 1 pitch, 3 ~water | 4 herb_paste
 glass_jar | Glass Jar | kiln 10 | 5 glass_batch, 1 charcoal | 4 glass_jar
 herbal_salve | Herbal Salve | joiner_bench 10 | 3 herb_paste, 2 glass_jar | 2 herbal_salve
+washed_iron_ore | Washed Iron Ore | ore_washer 8 | 8 iron_ore, 3 ~water | 8 washed_iron_ore, 1 ore_mud
+= ore_mud | Ore Mud
+washed_copper_ore | Washed Copper Ore | ore_washer 8 | 8 copper_ore, 3 ~water | 8 washed_copper_ore, 1 ore_mud
+washed_iron_bar | Iron Bar from Washed Ore | hearth 4 | 3 washed_iron_ore | 3 iron_bar
+washed_copper_bar | Copper Bar from Washed Ore | hearth 4 | 3 washed_copper_ore | 3 copper_bar
+mud_settling | Clay from Ore Mud | rendering_vat 10 | 4 ore_mud, 2 ~water | 3 clay
+slag_crushing | Sand from Slag | rendering_vat 10 | 4 slag, 2 ~water | 3 sand
+tar_rendering | Pitch from Rendered Tar | rendering_vat 8 | 5 ~coal_tar, 2 ~water | 5 pitch
 ## stage 3
 lamp_oil | ~Lamp Oil | boiling_vat 8 | 1 quicklime, 7 ~rock_oil | 5 ~lamp_oil, 2 pitch
 rock_wax | Rock Wax | boiling_vat 10 | 1 potash, 7 ~rock_oil | 5 rock_wax, 2 ~heavy_oil
