@@ -125,6 +125,12 @@ pub fn ports_of(content: &Content, kind: Kind) -> &[Port] {
 }
 
 /// The amounts of a recipe, with an item that is listed twice added up.
+/// The gap of a belt is that of its kind, or the closer one of a belt that a carter lays.
+fn gap_fits(content: &Content, kind: &Transport, gap: u32) -> bool {
+    let carters = content.guild(Guild::Carters {});
+    kind.gap_ticks == gap || carters.is_some_and(|g| g.belt_gap(kind.gap_ticks) == gap)
+}
+
 fn parts(content: &Content, amounts: &[(ItemId, u32)], ticks: u64) -> Vec<Part> {
     let mut sums: Vec<(ItemId, u32)> = vec![];
     for (item, n) in amounts {
@@ -430,11 +436,7 @@ impl Site {
                 Ok(Plan::Node(*entity, Box::new(new_node(content, *entity, Kind::Junction(*kind), *team, what))))
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
-                // A belt that a carter lays holds more.
-                let carters = content.guild(Guild::Carters {});
-                let fits =
-                    |t: &Transport| t.gap_ticks == *gap || carters.is_some_and(|g| g.belt_gap(t.gap_ticks) == *gap);
-                if content.transport(*kind).is_some_and(|t| !fits(t)) {
+                if content.transport(*kind).is_some_and(|t| !gap_fits(content, t, *gap)) {
                     return Err(Refusal::Invalid {});
                 }
                 self.belt(content, *entity, *kind, [*from, *to], *travel, *gap)
@@ -448,7 +450,7 @@ impl Site {
                 if content.transport(*old).is_none_or(|o| o.kind != t.kind) {
                     return Err(Refusal::NotPossibleHere {});
                 }
-                if t.gap_ticks != *gap || *gap == 0 || !(*gap..=LONGEST_TRAVEL).contains(travel) {
+                if !gap_fits(content, t, *gap) || *gap == 0 || !(*gap..=LONGEST_TRAVEL).contains(travel) {
                     return Err(Refusal::Invalid {});
                 }
                 if !self.floor.belts[*at].fits(*travel, *gap) {

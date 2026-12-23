@@ -387,7 +387,7 @@ impl World {
             return Err(Refusal::NotUnlocked {});
         }
         let plan = self.building.plan_relay(&content, entity, kind)?;
-        let gap = content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks;
+        let gap = self.belt_gap(who.id, content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks);
         let ticks = (u64::from(plan.length_mm) * u64::from(gap)).div_ceil(ITEM_SPACING_MM);
         let travel = u32::try_from(ticks).unwrap_or(u32::MAX).max(gap);
         let (new, next) = self.new_entity()?;

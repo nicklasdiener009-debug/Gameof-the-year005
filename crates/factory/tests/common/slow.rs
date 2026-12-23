@@ -832,7 +832,7 @@ impl Slow {
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
                 let is_belt = |t: &Transport| matches!(t.kind, TransportKind::Belt | TransportKind::Lift);
                 new(entity)
-                    && c.transport(*kind).is_some_and(|t| is_belt(t) && t.gap_ticks == *gap)
+                    && c.transport(*kind).is_some_and(|t| is_belt(t) && carried_gap(c, t, *gap))
                     && (*gap..=100_000).contains(travel)
                     && self.is_open(*from, PortKind::Belt, Some(Flow::Out))
                     && self.is_open(*to, PortKind::Belt, Some(Flow::In))
@@ -842,7 +842,7 @@ impl Slow {
                     && self.belts.get(entity).is_some_and(|b| {
                         let t = c.transport(*kind);
                         let old = c.transport(b.kind).unwrap().kind;
-                        t.is_some_and(|t| t.kind == old && t.gap_ticks == *gap)
+                        t.is_some_and(|t| t.kind == old && carried_gap(c, t, *gap))
                             && (*gap..=100_000).contains(travel)
                             && (b.items.len().saturating_sub(1) as u64) * u64::from(*gap) <= u64::from(*travel)
                     })
@@ -1349,4 +1349,9 @@ impl Slow {
         };
         (plain, None)
     }
+}
+
+fn carried_gap(c: &Content, kind: &ff_content::Transport, gap: u32) -> bool {
+    let carters = c.guild(ff_api::Guild::Carters {});
+    kind.gap_ticks == gap || carters.is_some_and(|g| g.belt_gap(kind.gap_ticks) == gap)
 }
