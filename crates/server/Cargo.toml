@@ -22,5 +22,6 @@ ff-protocol = { path = "../protocol" }
 ff-net = { path = "../net" }
 
 [dev-dependencies]
+ff-lobby = { path = "../lobby" }
 ff-client-core = { path = "../client-core" }
 ff-net = { path = "../net", features = ["relay"] }

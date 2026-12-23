@@ -20,8 +20,6 @@ const DECIDES_BEFORE: u64 = 120;
 const KEPT_AFTER: u64 = 300;
 /// The same two teams don't meet again within a week.
 const APART_HOURS: u32 = 7 * 24;
-/// The lobby's raid ids start here. A world's own ones have the highest bit.
-const FIRST_RAID: u64 = 1;
 
 /// A world and one of its teams.
 type Who = (u64, u32);
@@ -50,7 +48,6 @@ pub struct Book {
     hours: BTreeMap<u32, Hour>,
     /// The hour in which two teams last met.
     met: BTreeMap<(Who, Who), u32>,
-    raids: u64,
 }
 
 /// Similar: the weaker one has at least two thirds of the stronger one.
@@ -177,11 +174,14 @@ impl Book {
             });
         }
         let mut matched: BTreeMap<u64, Vec<Matched>> = BTreeMap::new();
+        // With the hour in it, an id never comes again, also after a restart. A world's own
+        // raids have the highest bit.
+        let mut number = u64::from(hour) << 16;
         for ring in rings {
             for (i, (raider, _, team)) in ring.iter().enumerate() {
                 let (raided, _, other) = &ring[(i + 1) % ring.len()];
-                let raid = FIRST_RAID + self.raids;
-                self.raids += 1;
+                number += 1;
+                let raid = number;
                 self.met.insert(((*raider).min(*raided), (*raider).max(*raided)), hour);
                 for (me, them, mine, raiding) in [(raider, raided, team, true), (raided, raider, other, false)] {
                     matched.entry(me.0).or_default().push(Matched {

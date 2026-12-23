@@ -334,3 +334,34 @@ impl World {
         Ok(())
     }
 }
+
+/// What the server tells a lobby about a bound team.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bound {
+    pub team: TeamId,
+    pub stage: u32,
+    /// Members who played in the last days, and those here now.
+    pub active: u8,
+    pub online: u8,
+    pub may_be_raided: bool,
+}
+
+impl World {
+    /// Once sign-up for `hour` has closed: the teams that are bound to it.
+    pub fn bound_for_raids(&self) -> Option<(u32, Vec<Bound>)> {
+        let raids = &self.hours.raids;
+        let (hour, _) = raids.next_hour().filter(|_| raids.sign_up_closed())?;
+        let since = self.tick().saturating_sub(self.hours.rules.active_days.saturating_mul(DAY));
+        let here = Here { players: &self.players, seen: &self.hours.seen, since };
+        let teams = raids.bound_teams().filter_map(|team| {
+            Some(Bound {
+                team,
+                stage: self.raid_stage(team).ok()?,
+                active: here.active(team),
+                online: here.online(team),
+                may_be_raided: raids.can_be_raided(&self.hours.rules, team, hour),
+            })
+        });
+        Some((hour, teams.collect()))
+    }
+}

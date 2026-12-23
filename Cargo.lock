@@ -605,6 +605,7 @@ dependencies = [
  "ff-client-core",
  "ff-combat",
  "ff-content",
+ "ff-lobby",
  "ff-net",
  "ff-players",
  "ff-protocol",
