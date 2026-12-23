@@ -88,7 +88,33 @@ fn round_admission_exit_and_disconnect() {
     assert!(replay(w, player(a, PlayerCommand::StopCrafting {})).is_err());
     assert!(replay(w, player(b, PlayerCommand::Exit {})).is_err());
     replay(w, player(a, PlayerCommand::Exit {})).unwrap();
-    replay(w, leave(b)).unwrap();
+    // A restart interrupts extraction, leaves both bodies and starts the
+    // disconnect countdown. Reconnecting cancels it for only one of them.
+    replay(w, started(2)).unwrap();
+    assert_eq!(w.bodies().count(), 2);
+    assert_eq!(replay(w, join("red", 0)).unwrap(), Some(a));
+    replay(w, player(a, PlayerCommand::Exit {})).unwrap();
+    replay(
+        w,
+        player(
+            a,
+            PlayerCommand::Move {
+                right: ff_api::Axis::new(127),
+                forward: Default::default(),
+                turn: 0,
+                jump: false,
+                sprint: false,
+            },
+        ),
+    )
+    .unwrap();
+    w.advance();
+    replay(w, player(a, stand())).unwrap();
+    for _ in 0..ff_base::STEPS_PER_SECOND {
+        w.advance();
+    }
+    assert_eq!(w.bodies().count(), 1);
+    replay(w, player(a, PlayerCommand::Exit {})).unwrap();
     for _ in 0..ff_base::STEPS_PER_SECOND {
         w.advance();
     }

@@ -22,12 +22,8 @@ fn record() {
     let files = keep::files_of_today();
     let (s, things) = play(|| Content::from_files(&files).unwrap());
     everything_is_there(&s, &things);
+    // Allocate the next two numbers in sequence, even with parallel tests.
     save(s);
-}
-
-#[test]
-#[ignore = "writes into tests/saves"]
-fn keep_expedition() {
     save(crate::play::expedition(keep::today()));
 }
 
