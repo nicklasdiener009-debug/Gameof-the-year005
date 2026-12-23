@@ -712,6 +712,7 @@ def build(plan_dir):
               + [("raid_camp", c["x"], c["z"], 3) for c in plan["raid_camps"]]
               + [("visitor_gate", g["x"], g["z"], 1) for g in plan["lands"]["visitor_gates"]])
     built, spots = places_blocks.build(stands, ground_at)
+    spots.append(yard_blocks.sparring(yard, ground_at))
     standing += built
     props = props[~closes_the_way(h, water, props, start)]
 

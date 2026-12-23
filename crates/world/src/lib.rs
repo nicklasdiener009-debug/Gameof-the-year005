@@ -76,6 +76,8 @@ pub struct World {
     sites: Sites,
     hours: RaidHours,
     expedition: Option<round::Expedition>,
+    /// Guards to practise with, where the map has a spot for one.
+    sparring: guards::Guards,
     /// Only those that are not how everybody starts.
     looks: BTreeMap<PlayerId, Look>,
     travel: Option<travel::Travel>,
@@ -100,6 +102,7 @@ impl World {
         let sites = Sites::new(&map);
         let hours = RaidHours::new(&content)?;
         let market = market::new(&content, &map);
+        let sparring = guards::sparring(&map);
         Ok(Self {
             content,
             map,
@@ -120,6 +123,7 @@ impl World {
             sites,
             hours,
             expedition: None,
+            sparring,
             looks: BTreeMap::new(),
             travel: None,
             emptied: BTreeMap::new(),

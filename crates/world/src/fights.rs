@@ -607,7 +607,8 @@ impl World {
         if let Some(r) = self.round() {
             return by != who && !r.same_group(by, who) && !(is_guard(by) && is_guard(who));
         }
-        by != who && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
+        let sparring = is_guard(by) || is_guard(who);
+        by != who && !sparring && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
     }
 
     /// The spikes of a trap go into a leg. They never take the last of anybody's life.
