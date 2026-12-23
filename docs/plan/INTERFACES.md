@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 2 |
-| Messages | networking and server | `crates/protocol/` | 23 |
+| Messages | networking and server | `crates/protocol/` | 37 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -64,7 +64,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | From | Message | Channel | Contents |
 |---|---|---|---|
 | client | Hello | reliable | name, team, access token or ticket, the random number of this run of the program, and the join code of the team. The first use of a name claims it for that token; team and code count only then |
-| server | Welcome | reliable | player id, team, current step, number of the last command that was carried out and whether this same run gave it, hash of the map, join code of the own team. Never the world seed: with it, loot could be calculated in advance |
+| server | Welcome | reliable | player id, team, current step, number of the last command that was carried out and whether this same run gave it, hash of the map, join code of the own team, number of the world. Never the world seed: with it, loot could be calculated in advance |
 | client | Commands | reliable | number, number of the last move made before it, and body, several at once. The numbers of a player rise by one across all connections |
 | client | Moves | lossy | last 6 steps of movement, so one lost packet does no harm. With each how far up the player looks, in steps of 3 degrees from -30 to 30; anything else is refused. It is only for others to see and never gets into the simulation, the log or a save |
 | client | Swings | lossy | in place of Moves for whoever has a sword in the hand, or is about to: the last 6 steps of where the hand points, buttons, way and the step the others were seen at. Counted together with Moves, so at most one of the two a step. Without a sword in the hand it is a step on foot |
@@ -99,6 +99,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 **What others do.** The server works it out beside the simulation, from commands that were carried out and from events, so it is in no log, save or hash. What was refused shows nothing. A single act shows for a second (20 ticks); the same kind again within that time keeps its beginning and only moves to the new thing. Gathering and crafting show while they go on. The thing is named only to those who were told of it before. Carrying, hand and clothes are always empty until there are raids and weapons; what is only in the bag is never told.
 
 **Two connections during a raid hour.** A player in another world keeps a **home line** to their own world. It carries the team's events (alarm with the site and what set it off, team chat, who is where) and nothing else, about 1 kbit/s. So the alarm at home rings in the other world within a second, if the team has built an alarm.
+
+**Crossing over.** One server holds the home world and the rounds, and a player is in one of them. To move them it sends `Bye` with `again` and the end `Crossing` (23). The client connects again at once with the same `Hello`; the server knows from the name where they belong. A `Welcome` with another world number than before means: nothing of the old world holds any more. The client takes the land with the hash of the `Welcome` (the home land or the round land, both of which it carries), forgets buildings, copies, bag, routes and wounds, and answers every open wish with "not known" without sending it again.
 
 **Coming back.** The client repeats every command that was not answered, with its old number. A number that was carried out before gets its old answer (the last 128 are kept, and saved) and is not carried out again. So a wish is done once, also when the server was killed in between. A new connection of the same player ends the older one. A number that skips some ends the connection.
 

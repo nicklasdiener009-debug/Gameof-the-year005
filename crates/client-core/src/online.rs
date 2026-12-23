@@ -19,10 +19,12 @@ use ff_protocol::{
     Answer, Answered, Body, CartSeen, ClientMessage, End, JoinCode, Mount, MountPlace, Move, Numbered, Opening,
     OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES, LOOK_UP_DEGREES,
 };
+use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::Arc;
 
 /// The server keeps the answers to the last 128 commands. With fewer under way, none that
 /// has to be asked for again can be missing.
@@ -193,7 +195,13 @@ pub struct Online {
     lookup: Option<Receiver<SocketAddr>>,
     hello: ClientMessage,
     content: [u8; 32],
-    map: StateHash,
+    /// The home world's land and its hash, and those of the rounds if the game has them.
+    home: (Arc<Map>, StateHash),
+    round: Option<(Arc<Map>, StateHash)>,
+    /// Of the last `Welcome`.
+    world: Option<u64>,
+    /// The server has sent us to another of its worlds.
+    crossing: bool,
     line: Option<Connection>,
     phase: Phase,
     /// Time since the start, and when to try the next connection.
@@ -254,7 +262,10 @@ impl Online {
             lookup: None,
             hello,
             content: view.content.hash,
-            map: StateHash::of(&view.land.to_pack()),
+            home: (view.land.clone(), StateHash::of(&view.land.to_pack())),
+            round: None,
+            world: None,
+            crossing: false,
             line: None,
             phase: Phase::Opening,
             now_us: 0,
@@ -282,6 +293,17 @@ impl Online {
             old: BTreeSet::new(),
             differences: 0,
         })
+    }
+
+    /// The land of the rounds, which the server may send this player into.
+    pub fn set_round_land(&mut self, land: Arc<Map>) {
+        let hash = StateHash::of(&land.to_pack());
+        self.round = Some((land, hash));
+    }
+
+    /// The number of the world we were let into last.
+    pub fn world(&self) -> Option<u64> {
+        self.world
     }
 
     /// Seconds until the next try to connect. `None` while one runs or the line stands.
@@ -333,6 +355,12 @@ impl Online {
                 Event::Connected => {}
                 Event::Message { channel, bytes } => self.message(view, channel, &bytes),
                 Event::Disconnected { reason } => self.broken(view, reason),
+            }
+            if std::mem::take(&mut self.crossing) {
+                // At once, with the same `Hello`: the server knows where we belong now.
+                (self.line, self.try_at_us, self.wait_us) = (None, self.now_us, TRY_AGAIN_US);
+                view.state = State::Connecting;
+                break;
             }
             if matches!(view.state, State::Ended(_)) {
                 self.line = None;
@@ -428,14 +456,19 @@ impl Online {
 
     fn news(&mut self, view: &mut View, message: ServerMessage) {
         match message {
-            ServerMessage::Welcome { player, team, step, done, same_run, map, code } => {
+            ServerMessage::Welcome { player, team, step, done, same_run, map, code, world } => {
                 if done > u32::MAX / 2 {
                     return self.impossible(view);
                 }
-                if map != self.map {
+                let lands = std::iter::once(&self.home).chain(&self.round);
+                let Some(land) = lands.into_iter().find(|l| l.1 == map).map(|l| l.0.clone()) else {
                     view.end(End::Map {}, "this server has another map than your game".into());
                     return;
+                };
+                if self.world.replace(world).is_some_and(|before| before != world) {
+                    self.cross(view);
                 }
+                view.land = land;
                 (view.player, view.team) = (Some(player), team);
                 view.join_code(code);
                 self.come_in(view, step, done, same_run);
@@ -563,6 +596,7 @@ impl Online {
                 self.mirrors.remove(&site);
             }
             ServerMessage::Pong { .. } => {}
+            ServerMessage::Bye { end: End::Crossing {}, again: true, .. } => self.crossing = true,
             ServerMessage::Bye { reason, again: false, end } => view.end(end, reason),
             ServerMessage::World { name, teams } => view.world = Some((name, teams)),
             ServerMessage::Bye { again: true, .. } => {}
@@ -571,6 +605,19 @@ impl Online {
 
     fn impossible(&mut self, view: &mut View) {
         view.end(End::Other {}, "the server sent something impossible".into());
+    }
+
+    /// Another world: nothing of the one before holds here. What was wished there and not
+    /// answered is not known, and is never sent again.
+    fn cross(&mut self, view: &mut View) {
+        for wish in self.wishes.drain(..) {
+            view.notes.push(Note::NotKnown { number: wish.ticket });
+        }
+        let built: Vec<EntityId> = view.building.all().map(|(e, _)| e).collect();
+        built.into_iter().for_each(|e| view.hide(e));
+        self.mirrors.clear();
+        self.times = Times::default();
+        view.leave_world();
     }
 
     /// Everything that was not answered is sent again. What the server had carried out

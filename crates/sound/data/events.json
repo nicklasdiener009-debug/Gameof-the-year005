@@ -178,7 +178,8 @@
     "TeamFull": "link_lost",
     "Version": "link_lost",
     "Map": "link_lost",
-    "Stranger": "link_lost"
+    "Stranger": "link_lost",
+    "Crossing": {"silent": "the game goes on in another world"}
   },
   "Answer": {
     "Done": {"silent": "what was done has its own sound"},

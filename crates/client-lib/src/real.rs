@@ -212,6 +212,8 @@ fn why(end: End) -> &'static str {
         End::Version {} => "version",
         End::Map {} => "map",
         End::Stranger {} => "stranger",
+        // the client core crosses over by itself
+        End::Crossing {} => "",
     }
 }
 

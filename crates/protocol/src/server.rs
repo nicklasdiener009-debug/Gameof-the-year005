@@ -27,9 +27,11 @@ messages! {
         /// out, 0 if none. `same_run`: no other program of this player has given commands
         /// since the last connection, so the numbers up to `done` mean the same to both
         /// sides. `map` is the hash of the map pack: walking is only predicted
-        /// rightly on the same land. `code` lets others into this team.
+        /// rightly on the same land. `code` lets others into this team. `world` is the number of
+        /// the world this is: when it is another than before, the player has crossed over.
         1 Welcome {
             player: PlayerId, team: TeamId, step: u64, done: u32, same_run: bool, map: StateHash, code: JoinCode,
+            world: u64,
         } Reliable 128;
         /// What became of commands. Sent only when it is safely on the server's disk.
         2 Answers { list: Vec<Answered> } Reliable 2048;
@@ -116,6 +118,9 @@ wire_enum! {
         20 Version {},
         21 Map {},
         22 Stranger {},
+        /// The player goes to another world of this server: connect again at once, with the
+        /// same `Hello`.
+        23 Crossing {},
     }
 }
 

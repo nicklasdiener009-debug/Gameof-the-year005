@@ -181,6 +181,24 @@ impl Client {
         Ok(Self { view, source, address, remark: None })
     }
 
+    /// The land of the rounds (the pack that `--round-map` of the server names). Without
+    /// it a game that is sent into a round ends with `Parting::Map`.
+    pub fn with_round_land(mut self, land: Arc<Map>) -> Self {
+        if let Source::Online(s) = &mut self.source {
+            s.set_round_land(land);
+        }
+        self
+    }
+
+    /// The number of the world the server has let the player into. It changes when the
+    /// player crosses over; then `land` is another, too.
+    pub fn world_id(&self) -> Option<u64> {
+        match &self.source {
+            Source::Offline(_) => None,
+            Source::Online(s) => s.world(),
+        }
+    }
+
     /// The own player, once the server has said who that is.
     pub fn player(&self) -> Option<ff_api::PlayerId> {
         self.view.player

@@ -94,6 +94,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
     let mut welcome = vec![1, 4, 3, 172, 2, 200, 1, 1];
     welcome.extend([7; 16]);
     welcome.extend(b"\x08JBAAAAAA");
+    welcome.extend([172, 2]);
     let answered = |number, answer| Answered { number, step: 300, answer };
     let you = OwnBody { pos: Pos::new(1, -1, 2), rest: (1, 2, 300), up: -1, ride: None };
     let place = MountPlace {
@@ -134,6 +135,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 same_run: true,
                 map: StateHash([7; 16]),
                 code: JoinCode::from_random(28),
+                world: 300,
             },
             Reliable,
             welcome,
@@ -505,7 +507,8 @@ fn the_largest_values_fit() {
         done: u32::MAX,
         same_run: true,
         map,
-        code: JoinCode::typed(&"x".repeat(100))
+        code: JoinCode::typed(&"x".repeat(100)),
+        world: u64::MAX,
     }
     .encode()
     .is_ok());

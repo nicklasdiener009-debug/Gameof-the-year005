@@ -13,6 +13,7 @@ mod game;
 mod guesses;
 mod guest;
 mod hours;
+mod place;
 pub mod program;
 mod run;
 mod server;

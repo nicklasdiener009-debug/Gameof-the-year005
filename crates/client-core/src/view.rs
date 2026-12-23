@@ -236,6 +236,21 @@ impl View {
         }
     }
 
+    /// The player is in another world now. What was built has been hidden already; what
+    /// the keys hold stays.
+    pub fn leave_world(&mut self) {
+        let input = self.walker.input;
+        let fresh = Self::new(self.content.clone(), self.land.clone());
+        self.walker = fresh.walker;
+        self.walker.input = input;
+        (self.swing, self.pressed, self.armed) = (None, 0, false);
+        (self.swords, self.others, self.vehicles, self.carts) = (vec![], vec![], vec![], vec![]);
+        (self.hands, self.index, self.slots, self.routes) = (fresh.hands, fresh.index, vec![], fresh.routes);
+        (self.health, self.does, self.part_lies) = (fresh.health, fresh.does, None);
+        (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
+        self.learned += 1;
+    }
+
     pub fn end(&mut self, why: End, words: String) {
         (self.over, self.state) = (Some(why), State::Ended(words));
     }
