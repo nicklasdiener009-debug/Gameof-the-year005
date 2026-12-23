@@ -2,6 +2,7 @@
 //! tier. Extractors and engines use the same window without the parts they don't have.
 
 use crate::fine::{self, BRASS, NAME};
+use super::gate;
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next};
@@ -69,6 +70,9 @@ impl Machine {
         }
         if !a["sorter"].is_null() {
             return self.sorter(ui, kit, &a);
+        }
+        if !a["gate"].is_null() {
+            return gate::show(ui, kit, &a["gate"], &self.carried);
         }
         let id = text_of(&a["machine"]);
         let crafts = a["kind"] == "crafter";

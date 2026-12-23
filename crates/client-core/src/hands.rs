@@ -61,6 +61,8 @@ pub enum Use {
     PickUp,
     /// Use the raid tool in the bag against another team's defence.
     Beat,
+    /// Leave an expedition at the way out, or take its stairs.
+    Leave,
 }
 
 /// What a click would do.
@@ -340,6 +342,13 @@ fn used(
     // With a key part in both arms the hands can do nothing else.
     if view.does.doing == (Doing::Carrying {}) {
         return (Use::Drop, Some(PlayerCommand::DropPart {}));
+    }
+    // Only extraction maps have ways out and stairs.
+    if view.land.places().iter().any(|p| {
+        matches!(p.kind.as_str(), "exit" | "deep_exit" | "stairs" | "stairs_down")
+            && view.land.land().on_ground(p.x, p.z).distance(view.walker.pos) <= HAND_REACH_MM
+    }) {
+        return (Use::Leave, Some(PlayerCommand::Exit {}));
     }
     if let Some(entity) = look.hit.and_then(|h| h.entity) {
         let reach = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(near);

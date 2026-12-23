@@ -87,6 +87,7 @@ enum {
                          /* a splitter takes only FF_LETS_ANYTHING and FF_LETS_SHARE, with amount (1 to 8) */
     FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
     FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
+    FF_EXIT = 28,        /* nothing: on an expedition, begins to leave at the exit one stands in */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
     FF_DISMOUNT = 31,    /* nothing else */
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
@@ -456,6 +457,9 @@ typedef struct FfFrame {
     const FfFights *fights; /* never NULL */
     const FfParcel *parcels; /* all of the own team in sight */
     size_t parcel_count;
+    uint32_t land; /* counts up when the player is on other land, as after a crossing to or from
+                    * an expedition: ask ff_land and ff_tile anew and drop what was built from them */
+    uint32_t reserved4;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */
@@ -869,7 +873,7 @@ typedef struct FfFelt {
 
 enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4,
        FF_USE_STEAL = 5, FF_USE_STRIKE = 6, FF_USE_DROP = 7, FF_USE_PICK_UP = 8,
-       FF_USE_BEAT = 9 };
+       FF_USE_BEAT = 9, FF_USE_LEAVE = 10 };
 
 typedef struct FfHands {
     uint32_t size;

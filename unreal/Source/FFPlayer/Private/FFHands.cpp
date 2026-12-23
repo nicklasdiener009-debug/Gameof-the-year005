@@ -549,6 +549,7 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 			: Hands.use_would == FF_USE_DROP ? TEXT("put the key part down")
 			: Hands.use_would == FF_USE_PICK_UP ? TEXT("take up the key part")
 			: Hands.use_would == FF_USE_BEAT ? TEXT("work on it with your raid tool")
+			: Hands.use_would == FF_USE_LEAVE ? TEXT("leave from here, or take the stairs  ·  stand still")
 			: nullptr;
 		if (Use)
 		{

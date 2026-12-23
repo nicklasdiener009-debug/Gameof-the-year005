@@ -248,6 +248,8 @@ c_structs! {
         pub fights: *const FfFights,
         pub parcels: *const FfParcel,
         pub parcel_count: usize,
+        pub land: u32,
+        pub reserved4: u32,
     }
 
     pub struct FfDoor {
@@ -433,6 +435,8 @@ pub struct FfClient {
     catalogue: Option<Catalogue>,
     land: Option<Land>,
     tile: Tile,
+    /// The map that was stood on at the last frame: another one after a crossing.
+    stood_on: Arc<Map>,
     vehicles: Vec<FfVehicle>,
     carts: Vec<FfCart>,
     routes: Vec<FfRoute>,
@@ -841,6 +845,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         43 => PlayerCommand::KeepDrawing { clock: ClockId(id.ok()?), unlock: UnlockId(w.item.try_into().ok()?) },
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
         19 => PlayerCommand::UseHomingStone {},
+        28 => PlayerCommand::Exit {},
         26 => PlayerCommand::PlacePart { machine: entity, item: item(w.id)? },
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
@@ -991,7 +996,10 @@ impl FfClient {
             fights: null(),
             parcels: null(),
             parcel_count: 0,
+            land: 0,
+            reserved4: 0,
         };
+        let stood_on = Arc::clone(client.land());
         let mut new = Self {
             client,
             guest: None,
@@ -1017,6 +1025,7 @@ impl FfClient {
             catalogue: None,
             land: None,
             tile: Tile::default(),
+            stood_on,
             vehicles: vec![],
             carts: vec![],
             routes: vec![],
@@ -1046,6 +1055,11 @@ impl FfClient {
         self.swords.clear();
         self.notes.clear();
         self.texts.clear();
+        if !Arc::ptr_eq(&self.stood_on, self.client.land()) {
+            self.stood_on = Arc::clone(self.client.land());
+            (self.land, self.tile) = (None, Tile::default());
+            self.frame.land += 1;
+        }
         for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
             self.note(note);
         }

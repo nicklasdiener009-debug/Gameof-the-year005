@@ -67,6 +67,8 @@ private:
 	bool Plant(const FVector& Eyes, double Within);
 	/// Keeps in mind where something is built: nothing grows through a floor.
 	void OnFrame(const FfFrame& Frame);
+	/// Takes down all land, to be laid anew.
+	void Clear();
 	/// Takes away the plants that stand where something was just built, or lets them grow again.
 	void Regrow(const FBox2D& Floor);
 	bool IsBuiltOver(const FVector& Foot) const;
@@ -84,6 +86,8 @@ private:
 	UFFLinkSubsystem* Link = nullptr;
 	/// Tiles along a side, and the south-west corner in cm.
 	int32 Tiles = 0;
+	/// FfFrame.land of what is laid: another number is other land, after a crossing.
+	uint32 Stood = 0;
 	double Corner = 0.0;
 	TMap<FIntPoint, FTile> Drawn;
 	TMap<FIntPoint, FRaw> Known;
