@@ -60,6 +60,7 @@ impl Player {
             look,
             turn: 0,
             setting: &|_| Default::default(),
+            free: &|_, _, _| true,
         };
         let no = self.refusal.clone();
         self.grip.step(&sight, fingers, seconds, &mut |_| no.clone())
@@ -106,6 +107,7 @@ fn a_very_short_click_counts() {
         look,
         turn: 0,
         setting: &|_| Default::default(),
+        free: &|_, _, _| true,
     };
     let click = Fingers { held: 0, pressed: key::PLACE, raise: 0 };
     let first = me.grip.step(&sight, click, FRAME, &mut |_| None).commands;

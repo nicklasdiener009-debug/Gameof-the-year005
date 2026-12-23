@@ -780,3 +780,177 @@ fn the_use_key_takes_the_goods_off_a_belt() {
     assert_eq!(me.frame(0).use_would, Use::Nothing);
     assert!(!me.felt.contains(&Felt::Uses(belt)), "{:?}", me.felt);
 }
+
+impl Hands {
+    fn transport(&self, id: &str) -> Choice {
+        self.c.choice_of(self.c.content().find_transport(id).unwrap())
+    }
+
+    /// Somebody who has laid belts before: the last one comes along by itself.
+    fn knows(&mut self, id: &str, from: EntityId, to: EntityId) {
+        let line = self.transport(id);
+        self.c.hold(Some(line));
+        for (entity, side) in [(from, 1), (to, -1)] {
+            let around = self.c.building().solid(entity).unwrap();
+            let z = if side > 0 { around.high.z } else { around.low.z };
+            self.at = [f64::from(around.low.x + (around.high.x - around.low.x) / 2), f64::from(z + side * 300)];
+            self.frame(0);
+            self.press(key::PLACE);
+        }
+        self.rest(1);
+    }
+
+    fn number(&self, lines: bool) -> usize {
+        self.all().iter().filter(|(_, s)| matches!(s, Shape::Line { .. }) == lines).count()
+    }
+
+    fn wheel(&mut self, held: u32, raise: i32) -> Sight {
+        self.c.update(FRAME);
+        let up = self.c.me().feet[1] + 12_000.0;
+        let fingers = Fingers { held, pressed: held & !self.held, raise };
+        self.held = held;
+        self.c.handle([self.at[0], up, self.at[1] - 100.0], [0.0, -120.0, 1.0], Some(fingers), 1.0 / 60.0).0
+    }
+}
+
+/// Splitters pulled along a row of machines stand before each of them, and all belts come with
+/// the click: into every machine and from one splitter to the next. One key takes it all back.
+#[test]
+fn splitters_pulled_along_machines_are_a_bus() {
+    let mut me = Hands::new();
+    let feet = me.c.me().pos;
+    let (a, b) = (me.machine("chest", -14_000, 2000), me.machine("chest", -14_000, 10_000));
+    me.knows("belt_1", a, b);
+    assert_eq!(me.number(true), 1, "{:?}", me.felt);
+    let hearths = [-4000, 4500, 13_000].map(|x| me.machine("hearth", x, 9000));
+    let before = me.picture();
+
+    let splitter = me.transport("splitter");
+    me.c.hold(Some(splitter));
+    me.c.rotate(1);
+    me.at = [f64::from(feet.x - 4000), f64::from(feet.z + 2500)];
+    me.frame(0);
+    me.pull(17_000.0, 0.0, 0);
+    me.rest(2);
+    assert_eq!(me.c.left(), Left::default());
+    // Three splitters, three belts to the hearths and two between the splitters.
+    assert_eq!((me.number(false), me.number(true)), (2 + 3 + 3, 1 + 5), "{:#?}", me.picture());
+    for hearth in hearths {
+        assert_eq!(me.c.building().removal(hearth).len(), 2, "a belt into each");
+    }
+    me.press(key::UNDO);
+    me.rest(2);
+    assert_eq!(me.picture(), before);
+}
+
+/// With the key for many held, nothing comes along.
+#[test]
+fn lines_stay_away_when_told_so() {
+    let mut me = Hands::new();
+    let feet = me.c.me().pos;
+    let (a, b) = (me.machine("chest", -14_000, 2000), me.machine("chest", -14_000, 10_000));
+    me.knows("belt_1", a, b);
+    me.machine("hearth", 0, 9000);
+    let splitter = me.transport("splitter");
+    me.c.hold(Some(splitter));
+    me.c.rotate(1);
+    me.at = [f64::from(feet.x), f64::from(feet.z + 2500)];
+    assert!(matches!(me.frame(0).ghost.unwrap().ghost, Ghost::Section { .. }));
+    assert!(matches!(me.frame(key::MANY).ghost.unwrap().ghost, Ghost::Block { .. }));
+    me.press(key::MANY | key::PLACE);
+    me.rest(1);
+    assert_eq!((me.number(false), me.number(true)), (4, 1));
+}
+
+/// A copy pulled along the ground is built again and again, and the wheel moves the copies apart.
+#[test]
+fn a_copy_is_pulled_into_a_row() {
+    let mut me = Hands::new();
+    me.little_factory();
+    let feet = me.c.me().feet;
+    me.at = [feet[0] - 8000.0, feet[2] + 3000.0];
+    me.press(key::COPY);
+    me.pull(16_000.0, 14_000.0, 0);
+    assert!(matches!(me.c.grip().choice(), Some(Choice::Section(_))));
+    let one = me.frame(0).ghost.unwrap().cost;
+
+    me.at = [feet[0] - 14_000.0, feet[2] - 12_000.0];
+    me.frame(0);
+    me.frame(key::PLACE);
+    me.at[0] += 14_000.0;
+    let wide = |s: &Sight| {
+        let Some(Planned { ghost: Ghost::Section { section, .. }, .. }) = &s.ghost else { panic!() };
+        let xs: std::collections::BTreeSet<i32> = section.parts.iter().map(|p| p.pos.x).collect();
+        (section.len(), xs.last().unwrap() - xs.first().unwrap())
+    };
+    let close = me.frame(key::PLACE);
+    let apart = me.wheel(key::PLACE, 1);
+    let (n, far) = wide(&close);
+    assert!(n == 9 && wide(&apart).1 == far + 1000, "{n} {far} {:?}", wide(&apart));
+    // Never closer than side by side, however far the wheel was turned.
+    me.wheel(key::PLACE, -9);
+    me.wheel(key::PLACE, 1);
+    assert_eq!(wide(&me.wheel(key::PLACE, 0)).1, far + 1000);
+    let plan = close.ghost.unwrap();
+    assert_eq!(plan.allowed, Ok(()));
+    assert!(plan.cost.iter().all(|(item, n)| one.contains(&(*item, n / 3))), "{one:?} {:?}", plan.cost);
+    me.frame(0);
+    me.rest(2);
+    assert_eq!((me.all().len(), me.c.left()), (3 + 9, Left::default()));
+    me.press(key::UNDO);
+    me.rest(2);
+    assert_eq!(me.all().len(), 3);
+}
+
+/// With a better belt in hand a pull over the ground lays every slower one in the area anew.
+#[test]
+fn an_area_gets_better_belts() {
+    let mut me = Hands::new();
+    let mut ends = vec![];
+    for x in [-6000, 0, 6000] {
+        ends.push((me.machine("chest", x, 2000), me.machine("chest", x, 10_000)));
+    }
+    for (kind, (a, b)) in ["belt_1", "belt_1", "belt_3"].into_iter().zip(ends) {
+        me.knows(kind, a, b);
+    }
+    let kinds = |me: &Hands| {
+        let kind = |(_, s): (EntityId, Shape)| match s {
+            Shape::Line { kind, .. } => Some(me.c.content().transport(kind).unwrap().id.clone()),
+            _ => None,
+        };
+        let mut all: Vec<String> = me.all().into_iter().filter_map(kind).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(kinds(&me), ["belt_1", "belt_1", "belt_3"]);
+    let better = me.transport("belt_2");
+    me.c.hold(Some(better));
+    let feet = me.c.me().feet;
+    me.at = [feet[0] - 9500.0, feet[2] + 500.0];
+    me.pull(19_000.0, 13_000.0, 0);
+    me.rest(2);
+    assert_eq!(kinds(&me), ["belt_2", "belt_2", "belt_3"]);
+    me.press(key::UNDO);
+    me.rest(2);
+    assert_eq!(kinds(&me), ["belt_1", "belt_1", "belt_3"]);
+}
+
+/// Taking away: a pull from the bare ground marks an area, and holding the button takes it away.
+#[test]
+fn an_area_is_taken_away() {
+    let mut me = Hands::new();
+    me.little_factory();
+    let far = me.machine("chest", -14_000, 10_000);
+    let feet = me.c.me().feet;
+    me.at = [feet[0] - 8000.0, feet[2] + 3000.0];
+    me.press(key::REMOVE);
+    me.pull(16_000.0, 14_000.0, 0);
+    let marked = |s: &Sight| match s.ghost.as_ref().map(|p| &p.ghost) {
+        Some(Ghost::Mark { entities, .. }) => entities.len(),
+        _ => 0,
+    };
+    assert_eq!((marked(&me.frame(0)), me.all().len()), (3, 4), "marked, and still there");
+    (0..60).for_each(|_| _ = me.frame(key::PLACE));
+    me.rest(1);
+    assert_eq!(me.all().iter().map(|(e, _)| *e).collect::<Vec<_>>(), [far]);
+}
