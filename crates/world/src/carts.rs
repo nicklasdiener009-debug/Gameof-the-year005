@@ -90,6 +90,7 @@ impl World {
         self.count(|b| &mut b.spent, cost);
         self.next_entity = next;
         self.carts.add(&content, id, route, kind, stop as u8, self.tick());
+        self.mark_vehicle(who.id, id);
         Ok(())
     }
 
@@ -117,6 +118,7 @@ impl World {
         self.set_bag(who, bag);
         self.count(|b| &mut b.refunded, cost);
         self.carts.remove(id);
+        self.guilds.roomy.remove(&id);
         self.got(who, &back);
         Ok(())
     }

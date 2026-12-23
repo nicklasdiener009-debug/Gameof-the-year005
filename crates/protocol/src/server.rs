@@ -2,7 +2,9 @@ use crate::doing::{good_look, NEWS_BYTES};
 use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{BodyNews, JoinCode, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
-use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{
+    BuildKind, EntityId, Event, Guild, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId,
+};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ItemId, StageId, TransportId, UnlockId};
 
@@ -220,6 +222,8 @@ wire_struct! {
         /// The lessons this team has begun.
         pub lessons: Vec<LessonNews>,
         pub raid: RaidNews,
+        /// Who of the team has joined which guild, by player in rising order.
+        pub guilds: Vec<(PlayerId, Guild)>,
     }
 }
 
@@ -474,6 +478,8 @@ impl ServerMessage {
                     && crate::kinds::rising(news.lessons.iter().map(|l| l.unlock))
                     && news.begun.iter().all(|(_, missing)| missing.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.begun.iter().map(|b| b.0))
+                    && news.guilds.len() <= MOST_WANTED
+                    && crate::kinds::rising(news.guilds.iter().map(|g| g.0))
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,

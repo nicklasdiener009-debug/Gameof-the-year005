@@ -9,6 +9,7 @@ mod trip;
 
 pub use command::{Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
 pub use event::{Audience, Event};
+pub use ff_content::Guild;
 pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
 pub use trip::TripId;
@@ -176,9 +177,10 @@ mod tests {
                 PlayerCommand::RemoveMany { entities: Marked::new(&[EntityId(200), EntityId(7)]).unwrap() },
                 &[39, 2, 7, 200, 1],
             ),
+            (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 40)]);
+        tags_with::<PlayerCommand>(18, &[(19, 40), (46, 46)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -292,8 +294,9 @@ mod tests {
             (Event::Fell { who, by }, &[53, 5, 4]),
             (Event::GotUp { who }, &[54, 5]),
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
+            (Event::GuildChosen { player: who, guild: Guild::Smiths {} }, &[63, 5, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (63, 63)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -357,8 +360,9 @@ mod tests {
             (SiteChange::Upgrade { entity }, &[15, 172, 2]),
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
+            (SiteChange::Craft { entity, guild: Some(Guild::Weavers {}) }, &[20, 172, 2, 1, 2]),
         ]);
-        tags::<SiteChange>(17);
+        tags_with::<SiteChange>(17, &[(20, 20)]);
         tags::<Filter>(6);
     }
 

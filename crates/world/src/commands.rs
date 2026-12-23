@@ -162,7 +162,9 @@ impl World {
         if needs_hands {
             return Err(Refusal::Busy {});
         }
+        let built = EntityId(self.next_entity);
         match *command {
+            PlayerCommand::ChooseGuild { guild } => self.choose_guild(who, guild),
             PlayerCommand::Draw {} => self.draw(who),
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
@@ -227,6 +229,7 @@ impl World {
             PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),
             PlayerCommand::AssignCart { route, kind } => self.assign_cart(who, route, kind),
         }?;
+        self.mark_craft(id, command, built);
         self.players.stop_mining(id);
         Ok(())
     }
@@ -349,7 +352,7 @@ impl World {
         let site = plan.built.site;
         let change = match transport.kind {
             TransportKind::Belt | TransportKind::Lift => {
-                let gap = transport.gap_ticks;
+                let gap = self.belt_gap(who.id, transport.gap_ticks);
                 let ticks = (u64::from(plan.length_mm) * u64::from(gap)).div_ceil(ITEM_SPACING_MM);
                 let travel = u32::try_from(ticks).unwrap_or(u32::MAX).max(gap);
                 SiteChange::AddBelt { entity, kind, from, to, travel, gap }

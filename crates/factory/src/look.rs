@@ -273,7 +273,7 @@ impl Site {
         let mut fastest = fastest(content, node.kind, boosts(&node.parts));
         if let Kind::Machine(id) = node.kind {
             if let Some(m) = content.machine(id) {
-                let most = effects(content, id, m, node.grade, &node.parts).most_setting;
+                let most = effects(content, id, m, node.grade, &node.parts, node.guild).most_setting;
                 fastest = fastest.map(|f| f.min(most));
             }
         }
@@ -287,6 +287,7 @@ impl Site {
         };
         Some(View {
             tier: node.grade.tier,
+            guild: node.guild,
             tiers: machine.map_or(0, |m| m.tiers.len().min(255) as u8),
             key_part: machine.and_then(|m| node.grade.key_part(m)),
             part_missing: machine.is_some_and(|m| node.grade.is_missing(m)),

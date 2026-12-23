@@ -34,6 +34,9 @@ struct Node {
     /// In the slots, and the runs since the last free one.
     parts: [Option<ItemId>; 6],
     runs: u32,
+    /// Whose craft it carries, and the runs with a by-product since the last gift.
+    guild: Option<Guild>,
+    extras: u32,
     /// Pieces of a fuel that have burnt since it last left this.
     burnt_since: BTreeMap<(ItemId, ItemId), u32>,
     input: Bag,
@@ -196,6 +199,9 @@ impl Slow {
         let mut counts =
             m.tiers[..n.tier].iter().enumerate().filter(|(i, t)| i + 1 < n.tier || n.part || t.key_part.is_none());
         let (mut speed, mut power) = counts.next_back().map_or((100, 100), |(_, t)| (t.speed_pct, t.power_pct));
+        if let Some(craft) = self.craft(n).filter(|_| m.kind != MachineKind::Generator) {
+            speed = (speed * craft.speed_pct).div_ceil(100);
+        }
         for part in self.working_parts(n) {
             speed = (speed * part.speed_pct / 100).max(1);
             power = (power * part.power_pct).div_ceil(100);
@@ -213,9 +219,39 @@ impl Slow {
         inside.filter(awake).collect()
     }
 
+    /// What its guild gives this machine.
+    fn craft(&self, n: &Node) -> Option<&GuildRules> {
+        let rules = self.content.guild(n.guild?)?;
+        rules.machines.contains(&n.machine?).then_some(rules)
+    }
+
     fn free_every(&self, n: &Node) -> u32 {
         let each = self.working_parts(n).into_iter().map(|p| u32::from(p.free_run_every));
-        each.filter(|e| *e > 0).min().unwrap_or(0)
+        let craft = self.craft(n).map(|c| u32::from(c.free_run_every));
+        each.chain(craft).filter(|e| *e > 0).min().unwrap_or(0)
+    }
+
+    fn extra_every(&self, n: &Node) -> u32 {
+        self.craft(n).map_or(0, |c| u32::from(c.extra_run_every))
+    }
+
+    /// The run at work is one that gives its first product twice.
+    fn gives_more(&self, n: &Node, outputs: &Amounts) -> bool {
+        let every = self.extra_every(n);
+        every > 0 && outputs.len() > 1 && n.extras + 1 >= every
+    }
+
+    /// Is there room for all that the run at work gives?
+    fn room_for(&self, n: &Node, outputs: &Amounts, quickest: i64, at: usize) -> bool {
+        let o = outputs[at];
+        let times = if at == 0 && self.gives_more(n, outputs) { 2 } else { 1 };
+        count(&n.output, o.0) + o.1 * times <= self.limit(o, quickest)
+    }
+
+    /// What a generator gives in watts.
+    fn gives(&self, n: &Node, m: &Machine) -> u64 {
+        let force = self.craft(n).map_or(100, |c| c.force_pct);
+        u64::from((m.generates_w * self.percent(n).0).div_ceil(100) * force).div_ceil(100)
     }
 
     /// What a new grade or new parts make of the setting and of the count of runs.
@@ -226,6 +262,8 @@ impl Slow {
         }
         let every = self.free_every(&n);
         n.runs = if every == 0 { 0 } else { n.runs.min(every - 1) };
+        let extra = self.extra_every(&n);
+        n.extras = if extra == 0 { 0 } else { n.extras.min(extra - 1) };
         let has_inputs = n.recipe.and_then(|r| self.content.recipe(r)).is_some_and(|r| !r.inputs.is_empty());
         if every == 0 && n.deposit.is_none() && has_inputs && n.taken.is_empty() {
             (n.left, n.blocked) = (None, false);
@@ -581,14 +619,17 @@ impl Slow {
                     n.left = None;
                     n.blocked = true;
                 }
-                if n.blocked
-                    && outputs.iter().all(|o| count(&n.output, o.0) + o.1 <= self.limit(*o, quickest(&m, ticks, rate)))
-                {
+                if n.blocked && (0..outputs.len()).all(|i| self.room_for(n, &outputs, quickest(&m, ticks, rate), i)) {
                     std::mem::take(&mut n.taken).iter().for_each(|(i, c)| self.flow(*i).used += u64::from(*c));
-                    for (i, per) in &outputs {
-                        more(&mut n.output, *i, *per);
+                    let gift = self.gives_more(n, &outputs);
+                    if self.extra_every(n) > 0 && outputs.len() > 1 {
+                        n.extras = if gift { 0 } else { n.extras + 1 };
+                    }
+                    for (k, (i, per)) in outputs.iter().enumerate() {
+                        let made = if gift && k == 0 { per * 2 } else { *per };
+                        more(&mut n.output, *i, made);
                         let f = self.flow(*i);
-                        *if n.deposit.is_some() { &mut f.extracted } else { &mut f.made } += u64::from(*per);
+                        *if n.deposit.is_some() { &mut f.extracted } else { &mut f.made } += u64::from(made);
                     }
                     n.blocked = false;
                 }
@@ -693,8 +734,7 @@ impl Slow {
             let n = &self.nodes[e];
             let Some(m) = self.machine(n).filter(|_| n.on) else { continue };
             if m.kind == MachineKind::Generator {
-                supply +=
-                    if self.has_fuel(n, m) { u64::from((m.generates_w * self.percent(n).0).div_ceil(100)) } else { 0 };
+                supply += if self.has_fuel(n, m) { self.gives(n, m) } else { 0 };
             } else if n.left.is_some() {
                 demand += u64::from(self.job(n).unwrap().4);
             }
@@ -844,6 +884,11 @@ impl Slow {
                 let Some(m) = self.machine(n) else { return false };
                 n.tier > 0 && m.tiers[n.tier - 1].key_part.is_some() && n.part != *inside
             }
+            SiteChange::Craft { entity, guild } => {
+                let Some(n) = self.nodes.get(entity) else { return false };
+                let ours = |g: Guild| c.guild(g).is_some_and(|r| n.machine.is_some_and(|m| r.machines.contains(&m)));
+                n.machine.is_some() && n.guild != *guild && guild.is_none_or(ours)
+            }
             SiteChange::SetPart { entity, slot, item } => {
                 let Some(n) = self.nodes.get(entity) else { return false };
                 let Some(m) = self.machine(n) else { return false };
@@ -950,6 +995,8 @@ impl Slow {
                         part: n.part,
                         parts: n.parts,
                         runs: n.runs,
+                        guild: n.guild,
+                        extras: n.extras,
                         burnt_since: n.burnt_since,
                         net: n.net,
                         team: n.team,
@@ -1035,6 +1082,7 @@ impl Slow {
                 *n = Node {
                     recipe,
                     runs: 0,
+                    extras: 0,
                     input: Bag::new(),
                     output: Bag::new(),
                     taken: Bag::new(),
@@ -1057,6 +1105,11 @@ impl Slow {
             }
             SiteChange::KeyPart { entity, inside } => {
                 self.nodes.get_mut(&entity).unwrap().part = inside;
+                self.refit(entity);
+            }
+            SiteChange::Craft { entity, guild } => {
+                let n = self.nodes.get_mut(&entity).unwrap();
+                (n.guild, n.runs, n.extras) = (guild, 0, 0);
                 self.refit(entity);
             }
             SiteChange::SetPart { entity, slot, item } => {
@@ -1184,6 +1237,7 @@ impl Slow {
             power_pct,
             speed: n.speed,
             parts: n.parts,
+            guild: n.guild,
             fastest: self.fastest(n),
             watts,
             state,
@@ -1211,7 +1265,7 @@ impl Slow {
                     sum.demand += if n.on && n.left.is_some() { watts } else { 0 };
                 }
                 MachineKind::Generator if n.on && self.has_fuel(n, m) => {
-                    sum.supply += u64::from((m.generates_w * self.percent(n).0).div_ceil(100));
+                    sum.supply += self.gives(n, m);
                 }
                 _ => {}
             }
@@ -1241,8 +1295,8 @@ impl Slow {
                     return (State::SwitchedOff, None);
                 }
                 let Some((inputs, outputs, ticks, rate, watts)) = self.job(n) else { return (State::NoRecipe, None) };
-                let full = |o: &&(ItemId, u32)| count(&n.output, o.0) + o.1 > self.limit(**o, quickest(m, ticks, rate));
-                let full = outputs.iter().find(full).filter(|_| n.blocked);
+                let full = (0..outputs.len()).find(|i| !self.room_for(n, &outputs, quickest(m, ticks, rate), *i));
+                let full = full.map(|i| &outputs[i]).filter(|_| n.blocked);
                 let lacks = inputs.iter().find(|(i, per)| count(&n.input, *i) < *per).filter(|_| !busy);
                 if let Some(o) = full {
                     return (State::OutputFull, Some(o.0));

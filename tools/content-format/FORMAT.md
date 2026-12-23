@@ -13,7 +13,7 @@ Everything in the game that is a thing or a number lives here, not in code.
     <folder>/format.json          {"format": 1}
     <folder>/<kind>/<any>.json    a list of entries
 
-Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts`.
+Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts guilds`.
 Split a kind over as many files as you like (one per stage works well), so that people can work side by side.
 
 ## Rules for every entry
@@ -79,6 +79,8 @@ Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions
 **clocks**: `id* name* region* stage* at_m* reach_m* strength_pct* goods*`. A stopped clock in the world at `[x, z]` that a team can mend with `goods`. It then helps everything within its reach.
 
 **rarities**: `id* name* order* color*` such as `#3a7bd5`. The colour tiers of weapons and loot, from common to rarest. Show the name as well as the colour, because not everyone sees colours the same.
+
+**guilds**: `id* name* change_cost* machines speed_pct force_pct free_run_every extra_run_every carry_pct belt_gap_pct hand hand_speed_pct`. `id` is `smiths`, `weavers`, `millwrights`, `carters` or `alchemists`. A guild only gains: percent of the same thing without it (`force_pct` for what generators give; `belt_gap_pct` below 100 packs belts closer, never below two ticks). Every `free_run_every` runs of its machines one takes nothing; every `extra_run_every` runs of a recipe with a by-product one gives its first product twice. `hand` lists what such a player makes `hand_speed_pct` as fast by hand. `change_cost` is what it takes out of the bag to change over from another guild.
 
 **parts**: `id* slot* fits* speed_pct power_pct free_run_every max_setting_pct`. A part for a slot of a machine; `id` is its item, `slot` is `tool`, `drive`, `mount` or `boost`, `fits` lists `{machine, from_tier}`. Percent of the machine without it; every `free_run_every` runs one takes nothing. A machine has three `boost` slots; each one that is filled raises the highest speed that can be set by the balance number `speed_pct_per_part`; a `boost` part has no effects of its own.
 

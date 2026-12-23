@@ -34,6 +34,7 @@ impl World {
         self.count(|b| &mut b.spent, cost);
         self.next_entity = next;
         self.animals.add(&content, entity, kind, who.team, pos, u16::from(turn) << 14);
+        self.mark_vehicle(who.id, entity);
         let site = self.map.site_at(pos.x, pos.z);
         self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
         Ok(())
@@ -65,6 +66,7 @@ impl World {
     /// Everything about it has been checked, and the goods are somewhere else already.
     pub(crate) fn give_mount_back(&mut self, who: Who, entity: EntityId) {
         let Some(pos) = self.animals.remove(entity).map(|m| m.pos) else { return };
+        self.guilds.roomy.remove(&entity);
         let site = self.map.site_at(pos.x, pos.z);
         self.events.push((Audience::Place { pos }, Event::Removed { entity, site, by: who.id }));
     }

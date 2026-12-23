@@ -295,6 +295,13 @@ impl Carts {
         (self.on(route) < self.rules.each_route).then_some(there).ok_or(Refusal::NoRoom {})
     }
     /// A new cart begins at this stop. The caller has checked and paid.
+    /// Room for more: what a carter's has.
+    pub fn widen(&mut self, id: EntityId, slots: u16) {
+        if let Some(cart) = self.all.get_mut(&id) {
+            cart.luggage.set_slots(slots);
+        }
+    }
+
     pub fn add(&mut self, content: &Content, id: EntityId, route: EntityId, kind: TransportId, stop: u8, now: u64) {
         let slots = content.transport(kind).map_or(0, |t| t.slots);
         let phase = Phase::Stop { since: now, next: now + self.rules.stop_ticks, done: false };

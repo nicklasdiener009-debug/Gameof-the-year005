@@ -1,6 +1,6 @@
 use crate::{EntityId, TeamId};
 use ff_base::{id, wire_enum, wire_struct, Pos};
-use ff_content::{ItemId, MachineId, RecipeId, TransportId};
+use ff_content::{Guild, ItemId, MachineId, RecipeId, TransportId};
 use std::collections::BTreeSet;
 
 wire_struct! {
@@ -88,6 +88,8 @@ wire_enum! {
         16 KeyPart { entity: EntityId, inside: bool },
         /// Puts a part into a slot (0 tool, 1 drive, 2 mount), or takes it out.
         17 SetPart { entity: EntityId, slot: u8, item: Option<ItemId> },
+        /// Whose craft a machine carries from now on.
+        20 Craft { entity: EntityId, guild: Option<Guild> },
     }
 }
 

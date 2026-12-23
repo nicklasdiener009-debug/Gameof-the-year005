@@ -1,6 +1,6 @@
 use crate::{DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, TeamId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
-use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use ff_content::{Guild, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use std::collections::BTreeSet;
 
 wire_enum! {
@@ -102,6 +102,9 @@ wire_enum! {
         /// What doesn't fit into the bag waits in a parcel at the player's feet; `Take`
         /// empties it. Horses and hand carts too, but no carts on routes and no routes.
         39 RemoveMany { entities: Marked },
+        /// Joins a guild, from the second stage on. The first one is free; changing over takes
+        /// that guild's price out of the bag.
+        46 ChooseGuild { guild: Guild },
     }
 }
 

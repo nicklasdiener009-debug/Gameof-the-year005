@@ -18,7 +18,7 @@ TICK_MS = 50          # one simulation tick
 TICKS_PER_MIN = 1200
 MOST_BOXES = 32       # solid boxes of one structure
 KINDS = ("items", "recipes", "machines", "transports", "structures", "resources",
-         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts")
+         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "guilds")
 ID = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*\Z")
 FORMS = ("solid", "liquid", "gas")
 FACINGS = ("north", "east", "south", "west", "up", "down")
@@ -255,6 +255,13 @@ FIELDS = {
          "fits": list_of(record({"machine": identifier, "from_tier": integer(0, 10)}), 1)},
         {"speed_pct": integer(1, 1000), "power_pct": integer(1, 1000), "free_run_every": integer(2, 250),
          "max_setting_pct": integer(1, 1000)}),
+    "guilds": record(
+        {"id": one_of("smiths", "weavers", "millwrights", "carters", "alchemists"), "name": text,
+         "change_cost": stacks},
+        {"description": text, "machines": list_of(identifier), "speed_pct": integer(100, 200),
+         "force_pct": integer(100, 200), "free_run_every": integer(2, 250), "extra_run_every": integer(2, 250),
+         "carry_pct": integer(100, 200), "belt_gap_pct": integer(50, 100), "hand": list_of(identifier),
+         "hand_speed_pct": integer(100, 200)}),
     "balance": record(
         {"id": identifier, "value": integer(-2**53 + 1), "unit": text,
          "min": integer(-2**53 + 1), "max": integer(-2**53 + 1)}, COMMON_OPT),
@@ -342,11 +349,17 @@ def check_links(data, problems):
             where = f"{kind}/{entry['id']}"
             if "stage" in entry:
                 ref(where, "stages", entry["stage"])
-            for field in ("inputs", "outputs", "build_cost", "delivery", "cost", "fuels", "goods"):
+            for field in ("inputs", "outputs", "build_cost", "delivery", "cost", "fuels", "goods", "change_cost"):
                 for s in entry.get(field, ()):
                     item = ref(f"{where}.{field}", "items", s["item"])
-                    if item and item["form"] != "solid" and field in ("build_cost", "cost", "delivery", "goods"):
+                    if item and item["form"] != "solid" and field in ("build_cost", "cost", "delivery", "goods", "change_cost"):
                         problems.append(f"{where}.{field}: {s['item']} must be solid")
+
+    for g in data["guilds"].values():
+        for m in g.get("machines", ()):
+            ref(f"guilds/{g['id']}.machines", "machines", m)
+        for i in g.get("hand", ()):
+            ref(f"guilds/{g['id']}.hand", "items", i)
 
     order_of = {}
     for x in data["rarities"].values():

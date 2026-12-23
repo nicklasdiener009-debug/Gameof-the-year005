@@ -153,14 +153,20 @@ impl Who {
     }
 
     /// Gives what was used and made by a run that ends in this step.
-    fn craft(&mut self, content: &Content) -> Option<(RecipeId, Vec<Stack>, Vec<Stack>)> {
+    fn craft(
+        &mut self,
+        content: &Content,
+        pace: impl Fn(&Recipe) -> u32,
+    ) -> Option<(RecipeId, Vec<Stack>, Vec<Stack>)> {
         let (id, times) = self.queue.front_mut()?;
         let id = *id;
         let recipe = content.recipe(id)?;
         let stacks = |list: &Amounts| list.iter().map(|&(item, amount)| Stack { item, amount }).collect::<Vec<_>>();
         if self.working.is_none() {
             self.player.bag.take(&recipe.inputs).ok()?;
-            let steps_left = recipe.ticks.saturating_mul(STEPS_PER_TICK as u32);
+            // `pace` is how fast this player makes it, in percent of the usual.
+            let steps = u64::from(recipe.ticks) * STEPS_PER_TICK * 100 / u64::from(pace(recipe).max(100));
+            let steps_left = u32::try_from(steps.max(1)).unwrap_or(u32::MAX);
             self.working = Some((steps_left, stacks(&recipe.inputs)));
         }
         let (steps_left, _) = self.working.as_mut()?;
@@ -375,6 +381,7 @@ impl Players {
         carried: &BTreeMap<PlayerId, Pos>,
         ground: &dyn Ground,
         solids: &dyn Solids,
+        pace: &dyn Fn(PlayerId, &Recipe) -> u32,
     ) -> Vec<Done> {
         carried.iter().for_each(|(player, pos)| self.carry_to(*player, *pos));
         let mut done = Vec::new();
@@ -387,7 +394,12 @@ impl Players {
             }
             let mined = who.mine(content);
             done.extend(mined.map(|Stack { item, amount }| Done::Mined { player, item, amount }));
-            done.extend(who.craft(content).map(|(recipe, used, made)| Done::Crafted { player, recipe, used, made }));
+            done.extend(who.craft(content, |r| pace(player, r)).map(|(recipe, used, made)| Done::Crafted {
+                player,
+                recipe,
+                used,
+                made,
+            }));
         }
         done
     }

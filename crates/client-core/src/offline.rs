@@ -189,6 +189,7 @@ impl Offline {
             }
             // The bag already holds everything, and nothing is locked.
             PlayerCommand::Mine { .. }
+            | PlayerCommand::ChooseGuild { .. }
             | PlayerCommand::CraftByHand { .. }
             | PlayerCommand::StopCrafting {}
             | PlayerCommand::GiveForUnlock { .. }

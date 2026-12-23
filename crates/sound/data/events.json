@@ -8,6 +8,7 @@
     "Crafted": "craft_done",
     "Unlocked": "unlock",
     "StageReached": "stage_reached",
+    "GuildChosen": "unlock",
     "Finished": "stage_reached",
     "DoorMoved": ["door_opens", "door_shuts"],
     "SignedUp": "sign_up",
@@ -72,6 +73,7 @@
     "SetDoor": {"silent": "heard as Event.DoorMoved"},
     "Upgrade": {"silent": "heard as SiteChange.Upgrade"},
     "SetPart": {"silent": "heard as SiteChange.SetPart"},
+    "ChooseGuild": {"silent": "heard as Event.GuildChosen"},
     "Draw": "sword_draw",
     "Sheathe": "sword_sheathe",
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
@@ -104,7 +106,8 @@
     "SetFilter": "lever",
     "Upgrade": "upgrade",
     "KeyPart": ["part_set", "part_pulled"],
-    "SetPart": "part_set"
+    "SetPart": "part_set",
+    "Craft": {"silent": "comes with the building or tuning, which is heard"}
   },
   "Refusal": {
     "NoSuchThing": "menu_no",

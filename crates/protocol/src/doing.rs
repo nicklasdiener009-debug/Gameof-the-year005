@@ -74,6 +74,7 @@ impl Doing {
             | AssignCart { .. }
             | Mount { .. }
             | Dismount {}
+            | ChooseGuild { .. }
             // Fighters are told apart, with their swords.
             | Draw {}
             | Sheathe {}

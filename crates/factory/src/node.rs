@@ -9,7 +9,8 @@ use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
 use ff_base::TICKS_PER_SECOND;
 use ff_content::{
-    Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, BOOST_SLOTS, PART_SLOTS,
+    Content, Form, Guild, GuildRules, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId,
+    BOOST_SLOTS, PART_SLOTS,
 };
 use std::collections::BTreeMap;
 
@@ -83,15 +84,34 @@ pub struct Effects {
     pub power: u32,
     /// Every so many runs one takes nothing. 0: never.
     pub free_every: u8,
+    /// Every so many runs of a recipe with a by-product one gives its first product twice.
+    /// 0: never.
+    pub extra_every: u8,
     /// The speed setting can't go above this.
     pub most_setting: u8,
 }
 
+/// What a guild gives this machine: nothing outside its craft.
+pub fn craft(content: &Content, id: MachineId, guild: Option<Guild>) -> Option<&GuildRules> {
+    content.guild(guild?).filter(|g| g.has_machine(id))
+}
+
 /// A part in a slot that its tier doesn't give yet, or whose key part is missing, sleeps.
-pub fn effects(content: &Content, id: MachineId, m: &Machine, grade: Grade, parts: &Slots) -> Effects {
+pub fn effects(
+    content: &Content,
+    id: MachineId,
+    m: &Machine,
+    grade: Grade,
+    parts: &Slots,
+    guild: Option<Guild>,
+) -> Effects {
     let (speed, power) = grade.percent(m);
     let tier = usize::from(grade.tier) - usize::from(grade.is_missing(m));
-    let mut e = Effects { speed, power, free_every: 0, most_setting: u8::MAX };
+    let mut e = Effects { speed, power, free_every: 0, extra_every: 0, most_setting: u8::MAX };
+    if let Some(craft) = craft(content, id, guild) {
+        e.speed = percent(e.speed, craft.speed_pct);
+        (e.free_every, e.extra_every) = (craft.free_run_every, craft.extra_run_every);
+    }
     for (slot, item) in parts.iter().enumerate() {
         let Some(part) = item.and_then(|i| content.part(i)) else { continue };
         if fits(part, slot, id).is_none_or(|from| usize::from(from) > tier) {
@@ -116,6 +136,9 @@ pub struct Node {
     /// Of a machine.
     pub grade: Grade,
     pub parts: Slots,
+    /// Whose craft it carries: that of the last player of a fitting guild who built or
+    /// tuned it.
+    pub guild: Option<Guild>,
     pub team: TeamId,
     /// Index of the power network, or `NONE`.
     pub net: u32,
@@ -177,8 +200,8 @@ impl Part {
         }
         self
     }
-    fn has_room(&self) -> bool {
-        u64::from(self.have) + u64::from(self.per) <= u64::from(self.limit)
+    fn has_room_for(&self, runs: u32) -> bool {
+        u64::from(self.have) + u64::from(self.per) * u64::from(runs) <= u64::from(self.limit)
     }
     /// Belts bring only enough for two runs.
     fn wanted(&self) -> bool {
@@ -245,6 +268,10 @@ pub struct Works {
     /// Of its parts: every so many runs one takes nothing, and how many have begun since.
     pub free_every: u8,
     pub runs: u8,
+    /// Of its craft: every so many runs with a by-product one gives more, and how many have
+    /// ended since.
+    pub extra_every: u8,
+    pub extras: u8,
     /// What it draws while it works, at the speed of 100% and at the one that is set.
     pub watts: u32,
     pub draw: u32,
@@ -435,11 +462,12 @@ impl Node {
         let Kind::Machine(id) = self.kind else { return };
         let Some(m) = content.machine(id) else { return };
         match &mut self.what {
-            What::Works(w) => w.fit(content, id, m, self.grade, &self.parts),
+            What::Works(w) => w.fit(content, id, m, self.grade, &self.parts, self.guild),
             // One that can't do its work any more has nothing to burn.
             What::Engine(e) if e.free || !e.fuels.is_empty() => {
                 let (speed, power) = self.grade.percent(m);
-                (e.watts, e.burns) = (percent(m.generates_w, speed), power);
+                let force = craft(content, id, self.guild).map_or(100, |g| g.force_pct);
+                (e.watts, e.burns) = (percent(percent(m.generates_w, speed), force), power);
             }
             _ => {}
         }
@@ -477,8 +505,19 @@ fn percent(of: u32, pct: u32) -> u32 {
 
 impl Works {
     /// See `Node::fit`.
-    pub fn fit(&mut self, content: &Content, id: MachineId, m: &Machine, grade: Grade, parts: &Slots) {
-        let Effects { speed, power, free_every, most_setting } = effects(content, id, m, grade, parts);
+    pub fn fit(
+        &mut self,
+        content: &Content,
+        id: MachineId,
+        m: &Machine,
+        grade: Grade,
+        parts: &Slots,
+        guild: Option<Guild>,
+    ) {
+        let Effects { speed, power, free_every, extra_every, most_setting } =
+            effects(content, id, m, grade, parts, guild);
+        self.extra_every = extra_every;
+        self.extras = if extra_every == 0 { 0 } else { self.extras.min(extra_every - 1) };
         self.free_every = free_every;
         self.runs = if free_every == 0 { 0 } else { self.runs.min(free_every - 1) };
         let recipe = self.recipe.and_then(|r| content.recipe(r));
@@ -515,7 +554,13 @@ impl Works {
     }
     /// The first product that has no room.
     pub fn too_much(&self) -> Option<ItemId> {
-        self.outputs.iter().find(|p| !p.has_room()).map(|p| p.item)
+        let twice = |i| i == 0 && self.gives_more();
+        let full = |(i, p): &(usize, &Part)| !p.has_room_for(if twice(*i) { 2 } else { 1 });
+        self.outputs.iter().enumerate().find(full).map(|(_, p)| p.item)
+    }
+    /// The run at work is one that gives its first product twice.
+    pub fn gives_more(&self) -> bool {
+        self.extra_every > 0 && self.outputs.len() > 1 && self.extras + 1 >= self.extra_every
     }
     /// After every change of `job` or of the pace.
     pub fn note(&mut self, now: u64) {
@@ -535,11 +580,16 @@ impl Works {
                 let f = floor.flow(p.item);
                 f.used = f.used.saturating_add(u64::from(std::mem::take(&mut p.taken)));
             }
-            for p in &mut self.outputs {
-                p.have += p.per;
+            let more = self.gives_more();
+            if self.extra_every > 0 && self.outputs.len() > 1 {
+                self.extras = if more { 0 } else { self.extras + 1 };
+            }
+            for (i, p) in self.outputs.iter_mut().enumerate() {
+                let made = if more && i == 0 { p.per.saturating_mul(2) } else { p.per };
+                p.have += made;
                 let f = floor.flow(p.item);
                 let count = if self.recipe.is_some() { &mut f.made } else { &mut f.extracted };
-                *count = count.saturating_add(u64::from(p.per));
+                *count = count.saturating_add(u64::from(made));
             }
             self.job = Job::Idle;
             floor.finished = self.recipe;

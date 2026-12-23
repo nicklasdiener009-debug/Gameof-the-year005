@@ -15,8 +15,8 @@ use crate::{
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal,
-    RouteStop, Stack, TeamId,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Guild, Marked, PlayerCommand, PortRef, QuarterTurn,
+    Refusal, RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
 use ff_content::{Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
@@ -839,6 +839,8 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         35 => PlayerCommand::Upgrade { entity },
+        // `id` is the guild: 1 smiths, 2 weavers, 3 millwrights, 4 carters, 5 alchemists.
+        46 => PlayerCommand::ChooseGuild { guild: *Guild::ALL.get(usize::from(id.ok()?).checked_sub(1)?)? },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
         16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },
@@ -1132,6 +1134,8 @@ impl FfClient {
                 Event::Finished {} => new.what = 11,
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
+                // The screens show who has joined what.
+                Event::GuildChosen { .. } => return,
                 // Engines learn about fights together with the fighters.
                 Event::Struck { .. }
                 | Event::Blocked { .. }

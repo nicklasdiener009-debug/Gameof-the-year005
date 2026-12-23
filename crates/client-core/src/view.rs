@@ -5,8 +5,8 @@ use crate::near::{around, Index};
 use crate::walker::Walker;
 use ff_animals::carts::{self, Built as _};
 use ff_api::{
-    Box3, BuildKind, Deposit, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal, RouteStop, SiteId, Stack,
-    TeamId,
+    Box3, BuildKind, Deposit, EntityId, Event, Guild, PlayerCommand, PlayerId, PortRef, Refusal, RouteStop, SiteId,
+    Stack, TeamId,
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
@@ -221,6 +221,11 @@ impl View {
 
     pub fn end(&mut self, why: End, words: String) {
         (self.over, self.state) = (Some(why), State::Ended(words));
+    }
+
+    /// The guild of the own player, or of a teammate.
+    pub fn guild_of(&self, player: PlayerId) -> Option<Guild> {
+        self.progress.guilds.iter().find(|(p, _)| *p == player).map(|(_, g)| *g)
     }
 
     pub fn me(&self) -> Me {
@@ -726,6 +731,18 @@ impl View {
                 self.touch(*entity, BUILD_REACH_MM)?;
                 if let Some(recipe) = recipe {
                     self.may(|u| u.recipes.contains(recipe))?;
+                }
+            }
+            PlayerCommand::ChooseGuild { guild } => {
+                let rules = self.content.guild(*guild).ok_or(Refusal::NotPossibleHere {})?;
+                let before = self.player.and_then(|p| self.guild_of(p));
+                if before == Some(*guild) {
+                    return Err(Refusal::Invalid {});
+                }
+                if before.is_some() {
+                    for (item, amount) in &rules.change_cost {
+                        self.hold(*item, *amount)?;
+                    }
                 }
             }
             PlayerCommand::SetSwitch { entity, .. }
