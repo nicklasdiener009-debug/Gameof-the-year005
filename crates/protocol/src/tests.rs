@@ -257,6 +257,23 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![31, 90, 7, 100, 0, 1, 2, 3, 4, 5, 1, 172, 2],
         ),
+        (
+            Finds {
+                list: vec![FindSeen {
+                    number: 1,
+                    kind: 2,
+                    pos: Pos::new(1, -1, 2),
+                    lands: 300,
+                    ends: 200,
+                    holder: Some(TeamId(3)),
+                    percent: 60,
+                    opened: None,
+                    left: 5,
+                }],
+            },
+            Reliable,
+            vec![34, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 1, 3, 60, 0, 5],
+        ),
     ]
 }
 
