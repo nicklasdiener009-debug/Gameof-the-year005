@@ -65,6 +65,8 @@ pub enum Use {
     PickUp,
     /// Use the raid tool in the bag against another team's defence.
     Beat,
+    /// Take from another team's cart, in a raid on it.
+    Rob,
 }
 
 /// What a click would do.
@@ -431,6 +433,10 @@ fn used(
     if view.part_lies.is_some_and(|at| view.walker.pos.within(at, HAND_REACH_MM)) {
         return (Use::PickUp, Some(PlayerCommand::PickUpPart {}));
     }
+    // Only the server knows whether a raid is on, so the wish goes out and it decides.
+    if let Some(cart) = cart_at(view, eye, direction) {
+        return (Use::Rob, Some(PlayerCommand::RobCart { cart }));
+    }
     let Some(deposit) = ore else { return (Use::Nothing, None) };
     let reach = view.land.deposit(deposit).is_some_and(|o| view.walker.pos.within(o.pos, HAND_REACH_MM));
     (if reach { Use::Gather } else { Use::Nothing }, Some(PlayerCommand::Mine { deposit }))
@@ -463,10 +469,24 @@ fn bags_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> 
 
 /// The horse or cart looked at, the nearest one within reach of the eye.
 fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
+    looked_at(view.vehicles.iter().map(|v| (v.entity, v.pos)), eye, direction)
+}
+
+/// Another team's cart on its round that is looked at, within reach.
+fn cart_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
+    let others = view.carts.iter().filter(|c| c.team != view.team);
+    looked_at(
+        others.map(|c| (c.entity, Pos::new(c.feet[0] as i32, c.feet[1] as i32, c.feet[2] as i32))),
+        eye,
+        direction,
+    )
+}
+
+fn looked_at(all: impl Iterator<Item = (EntityId, Pos)>, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
     let way = unit(direction);
-    let near = view.vehicles.iter().filter_map(|v| {
-        let body = ff_animals::body(v.pos);
-        Some((enters(body.low, body.high, eye, way, MOUNT_MM)?, v.entity))
+    let near = all.filter_map(|(entity, pos)| {
+        let body = ff_animals::body(pos);
+        Some((enters(body.low, body.high, eye, way, MOUNT_MM)?, entity))
     });
     near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
 }

@@ -11,7 +11,7 @@ pub use command::{
     crest_of, Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand, CRESTS,
 };
 pub use event::{Audience, Event};
-pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
+pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
 pub use trip::{Arrival, Size, TripId};
 
@@ -186,9 +186,20 @@ mod tests {
                 PlayerCommand::RemoveMany { entities: Marked::new(&[EntityId(200), EntityId(7)]).unwrap() },
                 &[39, 2, 7, 200, 1],
             ),
+            (
+                PlayerCommand::OfferTrade {
+                    yard: EntityId(7),
+                    offer: Some(Barter {
+                        give: Stack { item: ItemId(2), amount: 10 },
+                        want: Stack { item: ItemId(3), amount: 200 },
+                    }),
+                },
+                &[50, 7, 1, 2, 10, 3, 200, 1],
+            ),
+            (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (54, 54)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (50, 51), (54, 54)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -315,8 +326,9 @@ mod tests {
             (Event::Fell { who, by }, &[53, 5, 4]),
             (Event::GotUp { who }, &[54, 5]),
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
+            (Event::CartRobbed { cart: EntityId(7), pos }, &[73, 7, 2, 1, 4]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62), (73, 73)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),

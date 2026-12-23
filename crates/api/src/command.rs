@@ -1,4 +1,4 @@
-use crate::{Arrival, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
+use crate::{Arrival, Barter, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ClockId, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
@@ -112,6 +112,12 @@ wire_enum! {
         42 GiveForClock { clock: ClockId, bonus: u8, item: ItemId, amount: u32 },
         /// Keeps one of the drawings that a clock of the team offers.
         43 KeepDrawing { clock: ClockId, unlock: UnlockId },
+        /// Puts a barter offer on a cart yard of the own team, within reach, or takes it off.
+        /// Carts of other teams with a stop there swap goods as it says.
+        50 OfferTrade { yard: EntityId, offer: Option<Barter> },
+        /// A raider takes from a cart of the raided team what the sack still holds, and stops
+        /// it for a while.
+        51 RobCart { cart: EntityId },
         /// The team's maker's mark, 1 to [`CRESTS`]. No two teams have the same.
         54 SetCrest { crest: u8 },
     }

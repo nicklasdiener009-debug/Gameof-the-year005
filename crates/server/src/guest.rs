@@ -12,7 +12,7 @@ use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, MarketGood, MarketNews, Mount,
-    MountPlace, MoveInbox, Moving, Numbered, Offer, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen,
+    MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen,
     ServerMessage, Shape, TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -160,6 +160,8 @@ pub struct Guest {
     parcels: BTreeMap<EntityId, ParcelSeen>,
     /// Its team's carts and routes have been told, so from now on only what is new.
     knows_carts: bool,
+    /// The barter offers last told.
+    offers: Vec<OfferSeen>,
     /// Carts of other teams that it sees.
     carts: BTreeMap<EntityId, CartSeen>,
     /// What the bodies in sight do, the own one too: as it is, and as this client was told.
@@ -246,6 +248,7 @@ impl Guest {
             mounts: BTreeMap::new(),
             parcels: BTreeMap::new(),
             knows_carts: false,
+            offers: Vec::new(),
             carts: BTreeMap::new(),
             doings: BTreeMap::new(),
             sites: BTreeMap::new(),
@@ -359,6 +362,7 @@ impl Guest {
         self.look_at_mounts(game, me, tick, &mut out);
         self.look_at_parcels(game, me, &mut out);
         self.look_at_carts(game, me, news, tick, &mut out);
+        self.look_at_offers(game, &mut out);
         self.look_at_doings(game, me, news, &known, &mut out);
         out.extend(self.bodies(game, me, news));
         let mut still = self.fights_over;
@@ -631,6 +635,19 @@ impl Guest {
             }
         }
         out.extend(ServerMessage::carts(new, gone));
+    }
+
+    /// What all teams offer to barter. There are few of them.
+    fn look_at_offers(&mut self, game: &Game, out: &mut Vec<ServerMessage>) {
+        let now: Vec<OfferSeen> = game
+            .world
+            .trade_offers()
+            .map(|(yard, o, pos)| OfferSeen { yard, team: o.team, pos, barter: o.barter })
+            .collect();
+        if now != self.offers {
+            self.offers.clone_from(&now);
+            out.push(ServerMessage::TradeOffers { list: now });
+        }
     }
 
     /// Whether the client was told of this thing and not yet that it is gone.

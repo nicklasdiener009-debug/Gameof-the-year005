@@ -159,6 +159,7 @@ impl Listening {
                 41 => "Event.HorseUp",
                 42 => "Event.RouteSet",
                 43 => "Event.RouteGone",
+                73 => "Event.CartRobbed",
                 _ => continue,
             };
             if matches!(n.what, 10 | 11) {

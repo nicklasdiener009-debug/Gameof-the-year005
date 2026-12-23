@@ -2,7 +2,9 @@ use crate::doing::{good_look, NEWS_BYTES};
 use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
-use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{
+    Barter, BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId,
+};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ClockId, ItemId, StageId, TransportId, UnlockId};
 
@@ -91,6 +93,8 @@ messages! {
         /// Parcels of the own team in sight: those that are new, fell or had something
         /// taken out, and those that are gone.
         32 Parcels { list: Vec<ParcelSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// All barter offers of all teams, whenever they change. The list replaces the one before.
+        37 TradeOffers { list: Vec<OfferSeen> } Reliable LIST_BYTES;
     }
 }
 
@@ -205,6 +209,11 @@ wire_struct! {
 
 wire_struct! {
     pub struct RouteSeen { pub entity: EntityId, pub stops: Vec<RouteStop> }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct OfferSeen { pub yard: EntityId, pub team: TeamId, pub pos: Pos, pub barter: Barter }
 }
 
 wire_struct! {
@@ -524,6 +533,7 @@ impl ServerMessage {
             Self::Parcels { list, gone } => {
                 list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(|p| p.items.len() <= MOST_ENTRIES)
             }
+            Self::TradeOffers { list } => list.len() <= MOST_ENTRIES,
             Self::Rides { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|m| m.health_pct <= 100),
             Self::Events { list } => {
                 list.len() <= MOST_ENTRIES

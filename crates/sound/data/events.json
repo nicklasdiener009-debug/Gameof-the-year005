@@ -37,7 +37,8 @@
     "Clashed": "blade_clash",
     "Fell": "body_falls",
     "GotUp": "armour_leather",
-    "NewBreath": "breath"
+    "NewBreath": "breath",
+    "CartRobbed": "blade_clash"
   },
   "PlayerCommand": {
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
@@ -84,7 +85,9 @@
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
     "RemoveMany": {"silent": "heard as each removal in the site changes"},
     "Replace": {"silent": "heard as SiteChange.Relay"},
-    "Refit": {"silent": "heard as SiteChange.Refit"}
+    "Refit": {"silent": "heard as SiteChange.Refit"},
+    "OfferTrade": {"silent": "a word on a notice board"},
+    "RobCart": {"silent": "heard as Event.InSack and CartRobbed"}
   },
   "ServerCommand": {
     "Started": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
@@ -168,7 +171,8 @@
     "Carts": {"silent": "positions of carts, not a happening"},
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
     "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"},
-    "Parcels": {"silent": "state; taking things down has its own sound"}
+    "Parcels": {"silent": "state; taking things down has its own sound"},
+    "TradeOffers": {"silent": "state, shown on the screen of a cart yard"}
   },
   "End": {
     "Other": "link_lost",

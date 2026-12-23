@@ -304,6 +304,7 @@ fn forged_saves_are_refused() {
 /// Raids between teams of this world, with the server saying only which hour begins.
 mod here {
     use super::*;
+    use ff_animals::carts::Phase;
     use ff_base::Pos;
     use ff_content::{Content, Flow, ItemId, StageId};
     use ff_terrain::{Map, Pack};
@@ -1099,6 +1100,128 @@ mod here {
         seconds(&mut g, 5);
         assert!(g.w.take_events().contains(&Event::WasFalse { machine: heart }));
         g.assert_balanced();
+    }
+
+    fn as_player<T>(g: &mut Game, player: PlayerId, f: impl FnOnce(&mut Game) -> T) -> T {
+        let me = std::mem::replace(&mut g.me, player);
+        let out = f(g);
+        g.me = me;
+        out
+    }
+    fn yard_at(g: &mut Game, player: PlayerId, x: i32, z: i32) -> EntityId {
+        as_player(g, player, |g| {
+            let c = g.w.content().clone();
+            for (item, n) in &c.machine(c.find_machine("cart_stop").unwrap()).unwrap().build_cost {
+                let id = c.item(*item).unwrap().id.clone();
+                while g.has(&id) < *n {
+                    g.conjure(&[&id]);
+                }
+            }
+            g.walk(x, z - 9000);
+            g.place("cart_stop", x, z, 0)
+        })
+    }
+    fn store(g: &mut Game, player: PlayerId, yard: EntityId, id: &str, amount: u32) {
+        as_player(g, player, |g| {
+            while g.has(id) < amount {
+                g.conjure(&[id]);
+            }
+            let item = g.item(id);
+            g.act(PlayerCommand::Put { entity: yard, item, amount });
+        });
+    }
+    fn until(g: &mut Game, most: u64, what: &str, good: impl Fn(&Game) -> bool) {
+        let start = g.w.tick();
+        while !good(g) {
+            assert!(g.w.tick() < start + most, "{what}");
+            g.run(3);
+            g.assert_balanced();
+        }
+    }
+
+    /// Eve offers planks for iron ore. Ada's cart swaps them there and brings them home; in the
+    /// raid hour Eve holds it up on the road.
+    #[test]
+    fn a_caravan_trades_between_teams_and_can_be_robbed_on_the_road() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        let (a, b) = (home(&g, 0), home(&g, 1));
+        let mine = yard_at(&mut g, ada, a.x, a.z + 14_000);
+        let theirs = yard_at(&mut g, eve, b.x, b.z + 14_000);
+        store(&mut g, eve, theirs, "plank", 100);
+        store(&mut g, ada, mine, "iron_ore", 200);
+        let (plank, ore) = (g.item("plank"), g.item("iron_ore"));
+        let barter = Barter { give: Stack { item: plank, amount: 10 }, want: Stack { item: ore, amount: 20 } };
+        let offer = |yard| PlayerCommand::OfferTrade { yard, offer: Some(barter) };
+        assert_eq!(g.try_as(ada, offer(theirs)), Err(Refusal::NotPossibleHere {}), "not her yard");
+
+        let part = g.w.content().machines.iter().flat_map(|m| &m.tiers).find_map(|t| t.key_part).unwrap();
+        let heart = Barter { give: Stack { item: part, amount: 1 }, ..barter };
+        let barter_heart = PlayerCommand::OfferTrade { yard: theirs, offer: Some(heart) };
+        assert_eq!(g.try_as(eve, barter_heart), Err(Refusal::Invalid {}), "a key part is not for trade");
+        let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![] };
+        let stops = vec![stop(mine, true, Some(ore)), stop(theirs, false, None), stop(mine, false, Some(plank))];
+        let set = PlayerCommand::SetRoute { route: None, stops };
+        assert_eq!(g.try_as(ada, set.clone()), Err(Refusal::NotYours {}), "no offer there yet");
+        g.try_as(eve, offer(theirs)).unwrap();
+        go(&mut g, ada, a.x, a.z + 2000);
+        g.try_as(ada, set).unwrap();
+        let route = g.w.carts().routes().next().unwrap().0;
+        let kind = g.line("cart");
+        as_player(&mut g, ada, |g| {
+            for (item, n) in g.w.content().transport(kind).unwrap().build_cost.clone() {
+                let id = g.w.content().item(item).unwrap().id.clone();
+                while g.has(&id) < n {
+                    g.conjure(&[&id]);
+                }
+            }
+        });
+        g.try_as(ada, PlayerCommand::AssignCart { route, kind }).unwrap();
+        let cart = g.w.carts().all().next().unwrap().0;
+
+        // There with ore, back with planks: ten lots for two hundred ore.
+        until(&mut g, 20_000, "no planks come home", |g| g.inside(mine, "plank") == 100);
+        assert_eq!((g.inside(theirs, "iron_ore"), g.inside(theirs, "plank")), (200, 0));
+        assert_eq!(g.inside(mine, "iron_ore"), 0);
+
+        // Another load, and this time Eve lies in wait.
+        store(&mut g, eve, theirs, "plank", 100);
+        store(&mut g, ada, mine, "iron_ore", 200);
+        let rob = PlayerCommand::RobCart { cart };
+        assert_eq!(g.try_as(eve, rob.clone()), Err(Refusal::NotPossibleHere {}), "no raid");
+        until(&mut g, 3000, "it doesn't set out", |g| {
+            let c = g.w.carts().get(cart).unwrap();
+            c.stop == 1 && matches!(c.phase, Phase::Road { .. })
+        });
+        let place = |g: &Game| g.w.carts().place(g.w.carts().get(cart).unwrap(), g.w.tick(), &**g.w.map());
+        // She walks to the road, and then the raid hour begins.
+        let road = g.w.carts().route(route).unwrap().roads[0].clone();
+        go(&mut g, eve, (road[0].x + road[1].x) / 2, (road[0].z + road[1].z) / 2);
+        begin(&mut g, &all);
+        until(&mut g, 6000, "it doesn't pass", |g| place(g).within(g.w.players().get(eve).unwrap().pos, 2500));
+        assert_eq!(raiders(&g), [eve], "near the caravan she is in the raid");
+        let load = g.w.carts().get(cart).unwrap().luggage.items().next().unwrap();
+        g.w.take_events();
+        g.try_as(eve, rob.clone()).unwrap();
+        let heard = g.w.take_events();
+        assert!(heard.iter().any(|e| matches!(e, Event::CartRobbed { cart: c, .. } if *c == cart)));
+        assert!(heard.iter().any(|e| matches!(e, Event::InSack { item, .. } if *item == load.0)));
+        assert!(matches!(g.w.carts().get(cart).unwrap().phase, Phase::Held { .. }));
+        assert!(g.w.carts().get(cart).unwrap().luggage.count(load.0) < load.1);
+        g.assert_balanced();
+
+        // It stands where it was, also after saving and loading, and drives on later.
+        let stands = place(&g);
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        seconds(&mut g, 20);
+        assert_eq!(place(&g), stands);
+        seconds(&mut g, 15);
+        assert!(matches!(g.w.carts().get(cart).unwrap().phase, Phase::Road { .. }));
+        // What she took counts once she is away from the carts and home.
+        go(&mut g, eve, b.x, b.z - 20_000);
+        until(&mut g, 4000, "she doesn't get home", |g| {
+            raiders(g).is_empty() && count(g, eve, "iron_ore") + count(g, eve, "plank") > 0
+        });
     }
 }
 

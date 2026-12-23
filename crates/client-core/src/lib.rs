@@ -339,6 +339,11 @@ impl Client {
         &self.view.carts
     }
 
+    /// Barter offers of all teams, by yard.
+    pub fn offers(&self) -> &BTreeMap<EntityId, ff_protocol::OfferSeen> {
+        &self.view.offers
+    }
+
     /// The own team's routes for them.
     pub fn routes(&self) -> &BTreeMap<EntityId, Vec<RouteStop>> {
         &self.view.routes
@@ -363,8 +368,17 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Fight, SetRoute, Sheathe};
-        let needs_server = matches!(command, SetRoute { .. } | AssignCart { .. } | Draw {} | Sheathe {} | Fight { .. });
+        use PlayerCommand::{AssignCart, Draw, Fight, OfferTrade, RobCart, SetRoute, Sheathe};
+        let needs_server = matches!(
+            command,
+            SetRoute { .. }
+                | AssignCart { .. }
+                | OfferTrade { .. }
+                | RobCart { .. }
+                | Draw {}
+                | Sheathe {}
+                | Fight { .. }
+        );
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});
         }
