@@ -184,9 +184,11 @@ mod tests {
                 PlayerCommand::RemoveMany { entities: Marked::new(&[EntityId(200), EntityId(7)]).unwrap() },
                 &[39, 2, 7, 200, 1],
             ),
+            (PlayerCommand::ChooseTrades { first: Some(Trade::Porter {}), second: None }, &[56, 1, 1, 0]),
+            (PlayerCommand::Eat { item: ItemId(300) }, &[57, 172, 2]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (56, 57)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
