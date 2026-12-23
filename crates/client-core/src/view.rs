@@ -816,9 +816,9 @@ impl View {
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::UseHomingStone {} => {}
             // Not part of the world yet.
-            PlayerCommand::Cross { .. }
-            | PlayerCommand::Exit {}
-            | PlayerCommand::BeatTool { .. } => return Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Cross { .. } | PlayerCommand::Exit {} | PlayerCommand::BeatTool { .. } => {
+                return Err(Refusal::NotPossibleHere {})
+            }
         }
         Ok(vec![])
     }
