@@ -7,8 +7,10 @@
 
 mod load;
 mod loot;
+mod season;
 mod types;
 
+pub use season::{Season, Yield};
 pub use types::*;
 
 /// Content ids know their kind, so a save made with other content can be read.

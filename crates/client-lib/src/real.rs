@@ -7,7 +7,8 @@
 use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
 use ff_content::{
-    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, TransportKind, BOOST_SLOTS, PART_SLOTS,
+    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, Source, TransportKind, Yield, BOOST_SLOTS,
+    PART_SLOTS,
 };
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
@@ -62,6 +63,9 @@ impl Door for Real<'_> {
         if question["ask"] == "invite" {
             return invite(self.client);
         }
+        if question["ask"] == "season" {
+            return season(self.client);
+        }
         if question["ask"] == "machine" {
             if let Some(sorter) = entity(question).and_then(|e| sorter(self.client, e)) {
                 return sorter;
@@ -83,6 +87,9 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "machine" {
             fit_to_this_world(&mut answer, self.client, entity(question));
+            if let Some(season) = entity(question).and_then(|e| season_of(self.client, e)) {
+                answer["season"] = season;
+            }
         }
         answer
     }
@@ -135,6 +142,37 @@ fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<Entity
     }
     slots.retain(|s| s["choices"].as_array().is_some_and(|c| !c.is_empty()));
     slots.extend(entity.into_iter().flat_map(|e| boost_slots(client, e)));
+}
+
+/// The season of now, with what it does to fields, water and wind. Null without seasons.
+fn season(client: &Client) -> Value {
+    let content = client.content();
+    let tick = client.moment().0;
+    let Some(left) = content.season_left(tick) else { return Value::Null };
+    let now = content.season(tick);
+    let pct = |of| content.season_pct(now, of);
+    // 20 factory ticks a second.
+    json!({"season": now.id(), "next": now.next().id(), "left_min": left.div_ceil(20 * 60),
+        "field": pct(Yield::Field), "water": pct(Yield::Water), "wind": pct(Yield::Wind)})
+}
+
+/// Whether the season changes how this machine works, and how much.
+fn season_of(client: &Client, entity: EntityId) -> Option<Value> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Machine { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let machine = content.machine(id)?;
+    let grows = |r: &ff_content::ResourceId| content.resource(*r).is_some_and(|r| content.grows(r.item));
+    let of = match machine.source {
+        Some(Source::Water) => Yield::Water,
+        Some(Source::Wind) => Yield::Wind,
+        _ if machine.extracts.iter().any(grows) => Yield::Field,
+        _ => return None,
+    };
+    let now = content.season(client.moment().0);
+    let pct = content.season_pct(now, of);
+    (pct != 100).then(|| json!({"season": now.id(), "pct": pct}))
 }
 
 /// The slots for parts that let the speed lever go higher. The screens' own data has none.
@@ -239,7 +277,14 @@ fn land(client: &Client) -> map::Land {
     // A region is named where its first site lies, the home.
     let regions = land.regions().iter().zip(1u8..).filter_map(|(id, number)| {
         let home = (0..land.sites()).filter_map(|i| land.site(SiteId(i))).find(|s| s.region == number)?;
-        Some(map::Region { id: id.clone(), x: metres(home.x), z: metres(home.z) })
+        // What is dug in this region and not in every other.
+        let own = land.deposits().filter_map(|(_, d)| {
+            let site = land.site(land.site_at(d.pos.x, d.pos.z))?;
+            let resource = content.resource(d.resource).filter(|r| !r.basic && site.region == number)?;
+            Some(content.item(resource.item)?.id.clone())
+        });
+        let own = own.collect::<BTreeSet<_>>().into_iter().collect();
+        Some(map::Region { id: id.clone(), x: metres(home.x), z: metres(home.z), own })
     });
     let side = metres(-2 * land.land().corner_mm());
     map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }

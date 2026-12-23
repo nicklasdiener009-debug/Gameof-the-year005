@@ -9,7 +9,8 @@ use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
 use ff_base::TICKS_PER_SECOND;
 use ff_content::{
-    Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, BOOST_SLOTS, PART_SLOTS,
+    Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, Source, TransportId, Yield,
+    BOOST_SLOTS, PART_SLOTS,
 };
 use std::collections::BTreeMap;
 
@@ -431,15 +432,30 @@ impl Floor {
 
 impl Node {
     /// Makes speed and power fit to the grade. `repace` has to follow.
-    pub fn fit(&mut self, content: &Content) {
+    /// `now` is the factory tick: what grows and what turns in water or wind follows the season.
+    pub fn fit(&mut self, content: &Content, now: u64) {
+        let season = content.season(now);
         let Kind::Machine(id) = self.kind else { return };
         let Some(m) = content.machine(id) else { return };
         match &mut self.what {
-            What::Works(w) => w.fit(content, id, m, self.grade, &self.parts),
+            What::Works(w) => {
+                w.fit(content, id, m, self.grade, &self.parts);
+                if w.deposit.is_some_and(|d| content.grows(d.item)) {
+                    w.gain = percent(w.gain, content.season_pct(season, Yield::Field));
+                }
+            }
             // One that can't do its work any more has nothing to burn.
             What::Engine(e) if e.free || !e.fuels.is_empty() => {
                 let (speed, power) = self.grade.percent(m);
                 (e.watts, e.burns) = (percent(m.generates_w, speed), power);
+                let driven = match m.source {
+                    Some(Source::Water) => Some(Yield::Water),
+                    Some(Source::Wind) => Some(Yield::Wind),
+                    _ => None,
+                };
+                if let Some(driven) = driven {
+                    e.watts = percent(e.watts, content.season_pct(season, driven));
+                }
             }
             _ => {}
         }

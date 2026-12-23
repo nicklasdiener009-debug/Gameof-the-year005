@@ -354,7 +354,7 @@ impl Site {
             if let What::Works(w) = &mut node.what {
                 w.runs = runs;
             }
-            node.fit(content);
+            node.fit(content, self.floor.clock.now);
             if let What::Works(w) = &mut node.what {
                 w.drop_free_run();
             }
@@ -596,7 +596,7 @@ impl Site {
                 )?;
             }
         }
-        node.fit(content);
+        node.fit(content, self.floor.clock.now);
         self.apply(content, Plan::Node(entity, Box::new(node)));
         Ok(())
     }
