@@ -1255,6 +1255,8 @@ impl Slow {
 
     /// How much of the last minute it has worked, with what has begun of the next 10 seconds.
     pub fn worked(&self, entity: EntityId) -> Option<u8> {
+        // A machine that a new content left without its work has no share of it any more.
+        self.job(self.nodes.get(&entity)?)?;
         let all = self.worked.get(&entity)?;
         let recent = &all[all.len().saturating_sub(1200 + self.now as usize % 200)..];
         Some((recent.iter().filter(|w| **w).count() * 100 / recent.len()) as u8)
