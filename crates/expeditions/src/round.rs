@@ -225,6 +225,48 @@ impl Round {
         }
     }
 
+    /// Takes `amount` of an item out of the heap that pile `id` belongs to: everything of nobody that lies at the same
+    /// spot. A heap is known by one of its numbers, and keeps that one as long as anything is left of it.
+    pub fn take_from_heap(
+        &mut self,
+        now: u64,
+        player: PlayerId,
+        id: PileId,
+        item: ItemId,
+        amount: u32,
+        bags: &dyn Bags,
+    ) -> Result<(), Refusal> {
+        self.inside(now, player)?;
+        let pile = self.piles.get(&id).ok_or(Refusal::NoSuchThing {})?;
+        // What somebody brought stays their trip's until the ledger has closed it.
+        if pile.of.is_some() {
+            return Err(Refusal::Busy {});
+        }
+        let pos = pile.pos;
+        let here = |p: &Pile| p.of.is_none() && p.pos == pos;
+        let there: u64 = self.piles.values().filter(|p| here(p) && p.item == item).map(|p| u64::from(p.amount)).sum();
+        if amount == 0 || there < u64::from(amount) {
+            return Err(Refusal::NotEnoughItems {});
+        }
+        if !bags.has_room(player, item, amount) {
+            return Err(Refusal::NoRoom {});
+        }
+        let mut wanted = amount;
+        for p in self.piles.values_mut().rev().filter(|p| here(p) && p.item == item) {
+            let got = wanted.min(p.amount);
+            (p.amount, wanted) = (p.amount - got, wanted - got);
+        }
+        self.piles.retain(|_, p| p.amount > 0);
+        if !self.piles.contains_key(&id) {
+            if let Some(next) = self.piles.iter().find(|(_, p)| here(p)).map(|(&next, _)| next) {
+                let kept = self.piles.remove(&next).expect("found");
+                self.piles.insert(id, kept);
+            }
+        }
+        self.inside(now, player)?.leaves = None;
+        Ok(())
+    }
+
     /// Picks up a whole pile. `Some` when the player has it at once. `None` when it belongs to
     /// somebody else's trip: then the ledger is asked, and `answer` brings the goods. Each
     /// player can wait for one answer, so nobody fills the queue of the others. `epoch` is

@@ -156,7 +156,7 @@ pub struct Guest {
     /// A yard came or went since the last look at them.
     yards_new: bool,
     mounts: BTreeMap<EntityId, Told>,
-    /// Parcels of its team that it sees, as it was told.
+    /// Parcels of its team, and heaps of the fallen, that it sees, as it was told.
     parcels: BTreeMap<EntityId, ParcelSeen>,
     /// Its team's carts and routes have been told, so from now on only what is new.
     knows_carts: bool,
@@ -589,14 +589,17 @@ impl Guest {
     fn look_at_parcels(&mut self, game: &Game, me: &Player, out: &mut Vec<ServerMessage>) {
         let mut new = Vec::new();
         let mut before = std::mem::take(&mut self.parcels);
-        for (&entity, p) in game.world.parcels().iter().filter(|(_, p)| p.team == self.team) {
+        // On an expedition, what the fallen left lies there for whoever finds it, and is shown the same way.
+        let own = game.world.parcels().iter().filter(|(_, p)| p.team == self.team);
+        let own = own.map(|(&entity, p)| (entity, p.team, p.pos, p.items.clone()));
+        let found = game.world.heaps().map(|(entity, pos, items)| (entity, GUARD_TEAM, pos, items));
+        for (entity, team, pos, items) in own.chain(found) {
             let old = before.remove(&entity);
-            if !self.sees(me, p.team, p.pos, if old.is_some() { MARGIN_MM } else { 0 }) {
+            if !self.sees(me, team, pos, if old.is_some() { MARGIN_MM } else { 0 }) {
                 before.extend(old.map(|o| (entity, o)));
                 continue;
             }
-            let items = p.items.iter().map(|(&item, &n)| (item, n)).collect();
-            let seen = ParcelSeen { entity, pos: p.pos, items };
+            let seen = ParcelSeen { entity, pos, items: items.into_iter().collect() };
             if old.as_ref() != Some(&seen) {
                 new.push(seen.clone());
             }
@@ -868,7 +871,7 @@ mod tests {
     /// Two players on an expedition. Both are told of a guard like of another player, long before it draws. One walks
     /// up to it and is struck, and both are told of its sword.
     #[test]
-    fn two_players_see_a_guard_and_it_fights() {
+    fn two_players_see_a_guard_that_fights_and_one_takes_what_the_other_left() {
         use ff_api::{Arrival, Axis, PlayerCommand, ServerCommand, Size, TripId};
         use ff_terrain::{Blocks, Map, Pack, Place, Spot};
         let c = Arc::new(ff_client_core::content().unwrap());
@@ -880,6 +883,7 @@ mod tests {
         let guard = Spot { kind: "guard".into(), place: "yard".into(), tier: 1, pos: spot };
         pack.blocks = Blocks::new(vec![], vec![], vec![guard]).unwrap();
         let map = Arc::new(Map::from_pack(&c, &pack.write()).unwrap());
+        let plank = c.find_item("plank").unwrap();
         let mut game = Game::new(c, map, 1).unwrap();
         let server = |game: &mut Game, command| game.carry_out(&Entry::Server { command }).unwrap();
         server(&mut game, ServerCommand::Started { epoch: 1 });
@@ -891,7 +895,8 @@ mod tests {
             game.carry_out(&join).unwrap();
             let player = game.world.players().all().last().unwrap().0;
             let trip = TripId { home: 1, epoch: 1, counter: n as u32 + 1 };
-            group.push(Arrival { player, trip, goods: Default::default() });
+            let goods = if n == 0 { [(plank, 6)].into() } else { Default::default() };
+            group.push(Arrival { player, trip, goods });
         }
         let ids: Vec<PlayerId> = group.iter().map(|a| a.player).collect();
         server(&mut game, ServerCommand::Admit { group });
@@ -931,10 +936,44 @@ mod tests {
             }
             news.forget();
             if struck == [true; 2] && swords == [true; 2] {
-                return;
+                break;
             }
             assert!(tick < 599, "struck {struck:?}, swords {swords:?}");
         }
+
+        // She stays until she falls. What she brought shows as a heap once the ledger has closed her trip.
+        let mut wait = 0;
+        while game.world.dropped().next().is_none() {
+            (0..STEPS_PER_TICK).for_each(|_| game.world.advance());
+            wait += 1;
+            assert!(wait < 1200, "she doesn't fall");
+        }
+        assert_eq!(game.world.heaps().count(), 0);
+        server(&mut game, ServerCommand::Settled { trip: TripId { home: 1, epoch: 1, counter: 1 } });
+        // Bo walks up until he is told of it, and takes it.
+        let mut heap = None;
+        for tick in 0..600 {
+            for message in guests[1].tell(&game, &mut News::default(), true) {
+                if let ServerMessage::Parcels { list, gone } = message {
+                    heap = list.into_iter().next().or(heap.filter(|h: &ParcelSeen| !gone.contains(&h.entity)));
+                }
+            }
+            let at = game.world.players().get(ids[1]).unwrap().pos;
+            if let Some(h) = heap.as_ref().filter(|h| at.distance(h.pos) < 2500) {
+                assert_eq!(h.items, vec![(plank, 6)]);
+                let command = PlayerCommand::Take { entity: h.entity, item: plank, amount: 6 };
+                game.world.apply(&Command::Player { player: ids[1], command }).unwrap();
+                break;
+            }
+            let forward = Axis::new(127);
+            let command = PlayerCommand::Move { right: Axis::new(0), forward, turn: 0, jump: false, sprint: false };
+            let _ = game.world.apply(&Command::Player { player: ids[1], command });
+            (0..STEPS_PER_TICK).for_each(|_| game.world.advance());
+            assert!(tick < 599, "no heap: {heap:?}");
+        }
+        assert_eq!(game.world.players().get(ids[1]).unwrap().bag.count(plank), 6);
+        let told = guests[1].tell(&game, &mut News::default(), true);
+        assert!(told.iter().any(|m| matches!(m, ServerMessage::Parcels { gone, .. } if !gone.is_empty())));
     }
 
     /// Two teams with as many carts as they may have, going to and fro beside their start.
