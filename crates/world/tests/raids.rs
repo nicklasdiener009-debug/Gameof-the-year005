@@ -781,6 +781,26 @@ mod here {
         g.run(2 * STEPS_PER_TICK as u32);
         assert_eq!(raiders(&g), [fay]);
     }
+
+    #[test]
+    fn a_tripwire_rings_for_a_raider() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["tripwire_set"]);
+        let a = home(&g, 0);
+        let wire = g.place("tripwire", a.x - 6000, a.z + 8000, 0);
+        begin(&mut g, &all);
+        let rang = |g: &mut Game| {
+            let events = g.w.take_events();
+            events.into_iter().filter(|e| matches!(e, Event::AlarmRang { tool, .. } if *tool == wire)).count()
+        };
+        go(&mut g, all[1], a.x + 6000, a.z);
+        seconds(&mut g, 2);
+        assert_eq!(rang(&mut g), 0);
+        go(&mut g, all[1], a.x - 6000, a.z + 8000);
+        g.w.take_events();
+        seconds(&mut g, 31);
+        assert_eq!(rang(&mut g), 1, "again after it has rested, and only once");
+    }
 }
 
 #[test]

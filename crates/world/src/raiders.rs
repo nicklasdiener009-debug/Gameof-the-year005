@@ -5,12 +5,20 @@
 use crate::commands::{Who, HAND_REACH_MM};
 use crate::World;
 use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
-use ff_base::{wire_struct, STEPS_PER_TICK, TICKS_PER_SECOND};
-use ff_building::Shape;
+use ff_base::{wire_struct, Pos, STEPS_PER_TICK, TICKS_PER_SECOND};
+use ff_building::{Built, Shape};
 use ff_content::{Content, Form, ItemId};
 use ff_players::{body, Bag, Player};
-use ff_raids::{RaidId, Side, WallNow};
-use std::collections::BTreeMap;
+use ff_raids::{RaidId, Side, Sign, Standing, Tool, WallNow};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// So near to the middle of a tripwire one has walked into it.
+const WIRE_MM: u64 = 2500;
+
+struct Placed {
+    on: Standing,
+    pos: Pos,
+}
 
 /// Ids that a lobby gives out are below this.
 const OWN_RAIDS: u64 = 1 << 63;
@@ -170,9 +178,60 @@ impl World {
             }
         }
         self.let_in_and_out(now);
+        self.ring_alarms();
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.mend_walls();
             self.hand_out();
+        }
+    }
+
+    /// The team's alarms that stand in the world.
+    fn alarms_of(&self, team: TeamId) -> Vec<Placed> {
+        let alarm = |(id, built): (EntityId, &Built)| {
+            let Shape::Block { kind: BuildKind::Structure { id: kind }, pos, .. } = built.shape else { return None };
+            let tool = match self.content.structure(kind)?.id.as_str() {
+                "tripwire" => Tool::Tripwire {},
+                "alarm_bell" => Tool::Bell {},
+                "mirror_tower" => Tool::Mirror {},
+                _ => return None,
+            };
+            Some(Placed { on: Standing { id, tool, site: built.site, owner: built.team }, pos })
+        };
+        self.building.all().filter(|(_, b)| b.team == team).filter_map(alarm).collect()
+    }
+
+    /// Wires and watchtowers look out for raiders. Bells hear blows, see `strike_wall`.
+    fn ring_alarms(&mut self) {
+        let raiders: Vec<(PlayerId, TeamId)> = self.hours.raids.visitors().map(|(p, _, team)| (p, team)).collect();
+        let teams: BTreeSet<TeamId> = raiders.iter().map(|(_, team)| *team).collect();
+        for team in teams {
+            let alarms = self.alarms_of(team);
+            let there: Vec<(PlayerId, Pos)> = raiders
+                .iter()
+                .filter(|(_, t)| *t == team)
+                .filter_map(|(p, _)| Some((*p, self.players.get(*p)?.pos)))
+                .collect();
+            let count = there.len().min(255) as u8;
+            for alarm in &alarms {
+                let bell = alarms.iter().find(|a| a.on.tool == Tool::Bell {} && a.on.site == alarm.on.site);
+                for (player, pos) in &there {
+                    let sign = match alarm.on.tool {
+                        Tool::Tripwire {} if pos.within(alarm.pos, WIRE_MM) => Sign::Through,
+                        Tool::Mirror {} => Sign::Seen { mm: alarm.pos.distance(*pos), raiders: count },
+                        _ => continue,
+                    };
+                    self.ring(*player, alarm.on, sign, bell.map(|b| b.on.id));
+                }
+            }
+        }
+    }
+
+    fn ring(&mut self, raider: PlayerId, on: Standing, sign: Sign, bell: Option<EntityId>) {
+        let now = self.tick();
+        let hours = &mut self.hours;
+        if let Some(alarm) = hours.raids.notice(&hours.rules, now, raider, on, sign, bell) {
+            let event = Event::AlarmRang { tool: alarm.tool, site: alarm.site, raiders: alarm.raiders };
+            self.tell_team(on.owner, event);
         }
     }
 
@@ -364,6 +423,11 @@ impl World {
         let blow = hours.raids.strike_wall(&hours.rules, now, who.id, wall, owner, state)?;
         if blow.first {
             self.tell_team(owner, Event::WallAttacked { structure: wall });
+        }
+        if let Some(site) = self.building.get(wall).map(|b| b.site) {
+            for bell in self.alarms_of(owner).into_iter().filter(|a| a.on.tool == Tool::Bell {} && a.on.site == site) {
+                self.ring(who.id, bell.on, Sign::Blow, None);
+            }
         }
         if blow.breaks {
             self.hours.raiders.broken.insert(wall, 0);
