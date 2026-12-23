@@ -59,6 +59,7 @@ private:
 	/// Skin and clothes as somebody chose them, `FfBody.look`.
 	void Tone(USkeletalMeshComponent* Body, uint32 Look);
 	void Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
+	void AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& From, TArray<FfBody>& To) const;
 	void DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 
 	/// Near, farther, far.
