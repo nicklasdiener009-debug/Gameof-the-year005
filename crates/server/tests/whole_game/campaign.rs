@@ -57,23 +57,56 @@ impl Run {
 
     fn feet(&self)->Pos{self.game.world.players().get(self.player).unwrap().pos}
 
+    fn move_for(&mut self,turn:u16,forward:i8,jump:bool,n:u64){
+        let command=Cmd::Move{right:Axis::new(0),forward:Axis::new(forward),turn,jump,sprint:true};
+        self.game.carry_out(&Entry::Move{player:self.player,command}).unwrap();
+        self.step(n);
+    }
+
+    // When the straight path hits a cliff or a tree, preview short runs using
+    // the same collision and jumping rules as a player. Replay the way out.
+    fn detour(&mut self,to:Pos){
+        let distance=|p:Pos|p.distance(Pos::new(to.x,p.y,to.z));
+        let start=distance(self.feet());
+        let mut queue=std::collections::BinaryHeap::new();
+        let mut seen=BTreeSet::new();
+        let mut paths=vec![(self.feet(),self.game.world.players().motion(self.player).unwrap(),vec![])];
+        queue.push((std::cmp::Reverse(start),0usize));
+        while let Some((_,k))=queue.pop(){
+            let (at,motion,path)=paths[k].clone();
+            if distance(at)+3000<start||distance(at)<1500{
+                for turn in path{self.move_for(turn,127,true,30);}
+                return
+            }
+            if paths.len()>10000{break}
+            for i in 0..8{
+                let turn=i*8192;
+                let input=ff_players::Input{forward:127,turn,jump:true,sprint:true,right:0};
+                let (mut p,mut m)=(at,motion);
+                for _ in 0..30{ff_players::walk(&mut p,&mut m,&input,100,&*self.map,&(&*self.map,self.game.world.building()));}
+                if !seen.insert((p.x/2000,p.z/2000)){continue}
+                let mut next=path.clone();
+                next.push(turn);
+                queue.push((std::cmp::Reverse(distance(p)+next.len() as u64*1800),paths.len()));
+                paths.push((p,m,next));
+            }
+        }
+        panic!("no detour from {:?} towards {to:?}",self.feet());
+    }
+
     fn walk(&mut self,to:Pos,near:i32){
-        let mut last=self.feet();
-        let mut around=0;
+        let mut best=u64::MAX;
         for i in 0..20000{
             let at=self.feet();
             let (x,z)=(f64::from(to.x-at.x),f64::from(to.z-at.z));
-            let there=x.hypot(z)<f64::from(near);
-            if i%5==4{
-                around=if around==0 && at.distance(last)<400 {5} else {(around-1).max(0)};
-                last=at;
+            if x.hypot(z)<f64::from(near){return self.move_for(0,0,false,6)}
+            if i%5==0{
+                let distance=at.distance(Pos::new(to.x,at.y,to.z));
+                if distance+200>=best{self.detour(to);best=u64::MAX;continue}
+                best=distance;
             }
             let turn=(x.atan2(z)/std::f64::consts::TAU*65536.0).round() as i32 as u16;
-            let turn=if around>0 {turn.wrapping_add(16384)}else{turn};
-            let command=Cmd::Move{right:Axis::new(0),forward:Axis::new(if there{0}else{127}),turn,jump:!there&&around>0,sprint:true};
-            self.game.carry_out(&Entry::Move{player:self.player,command}).unwrap();
-            self.step(6);
-            if there{return}
+            self.move_for(turn,127,false,6);
         }
         panic!("stuck at {:?} heading to {to:?}",self.feet());
     }
@@ -154,7 +187,12 @@ impl Run{
 
     fn remove(&mut self,b:Block){
         self.stock(self.player,&[]);
+        let aisle=self.feet();
+        let far=b.id==self.machine("cistern")&&aisle.distance(b.pos)>25000;
+        let corner=Pos::new(aisle.x,aisle.y,b.pos.z+2000);
+        if far{self.walk(corner,500);self.walk(Pos::new((b.pos.x+aisle.x)/2,aisle.y,corner.z),500);}
         self.act(Cmd::Remove{entity:b.entity});
+        if far{self.walk(corner,500);self.walk(aisle,500);}
     }
 
     fn line(&mut self,name:&str,from:PortRef,to:PortRef){
@@ -175,10 +213,16 @@ impl Run{
         let offset=if count<2{0}else if index==0{-2000}else{2000};
         let x=b.pos.x+p.pos.x-q.pos.x+offset;
         let z=b.pos.z+p.pos.z-q.pos.z-4500;
+        let aisle=self.feet();
+        let far=aisle.distance(Pos::new(x,aisle.y,z))>25000;
+        let corner=Pos::new(aisle.x,aisle.y,z+2000);
+        let side=Pos::new((aisle.x+x)/2,aisle.y,z+2000);
+        if far{self.walk(corner,500);self.walk(side,500);}
         let tank=self.place(tank,x,z);
         assert!(self.made.contains(&item));
         self.game.world.stock_tank(tank.entity,item);
         self.line("pipe_1",PortRef{entity:tank.entity,port:out as u8},PortRef{entity:b.entity,port:port as u8});
+        if far{self.walk(corner,500);self.walk(aisle,500);}
         tank
     }
 
@@ -233,8 +277,29 @@ impl Run{
                 else{blocks.push(self.liquid(b,item,pipe));pipe+=1;}
             }
             let site=self.game.world.building().get(entity).unwrap().site;
+            let engine=blocks[1];
+            let motor=c.machine(engine.id).unwrap();
+            let fuel=motor.fuels[0].item;
+            let clinker=c.find_item("clinker").unwrap();
             for _ in 0..r.ticks*2+200{
                 self.step(3);
+                if self.game.world.tick().is_multiple_of(100){
+                    let v=self.game.world.factory().view(&c,engine.entity).unwrap();
+                    let stock=|item|v.inside.iter().filter(|s|s.item==item).map(|s|s.amount).sum::<u32>();
+                    if stock(clinker)>0{
+                        self.stock(self.player,&[]);
+                        self.act(Cmd::Take{entity:engine.entity,item:clinker,amount:stock(clinker)});
+                        self.made.insert(clinker);
+                    }
+                    if c.item(fuel).unwrap().form==Form::Solid&&stock(fuel)<10{self.put(engine,fuel,50);}
+                    if let Some(&(item,_))=motor.needs.first(){
+                        let tank=blocks[2];
+                        if self.game.world.factory().view(&c,tank.entity).unwrap().inside.is_empty(){
+                            self.remove(tank);
+                            blocks[2]=self.liquid(engine,item,0);
+                        }
+                    }
+                }
                 if self.game.world.factory().finished(site).any(|(machine,job,n)|machine==id&&Some(job)==recipe&&n>0){break}
             }
             let view=self.game.world.factory().view(&c,entity).unwrap();
@@ -259,7 +324,7 @@ impl Run{
     fn dig(&mut self,id:MachineId){
         let c=self.c.clone();
         let m=c.machine(id).unwrap();
-        let resource=m.extracts[0];
+        let resource=*m.extracts.iter().min_by_key(|&&r|self.map.deposits().filter(|(_,d)|d.resource==r).map(|(_,d)|d.pos.distance(self.yard)).min()).unwrap();
         let item=c.resource(resource).unwrap().item;
         let at=self.map.deposits().filter(|(_,d)|d.resource==resource && self.game.world.owner(d.site).is_none_or(|t|t==TEAM))
             .map(|(_,d)|d.pos).min_by_key(|p|p.distance(self.yard)).unwrap();
@@ -281,6 +346,10 @@ impl Run{
         let c=self.c.clone();
         loop{
             let before=(self.built.len(),self.ran.len());
+            for (i,m) in c.machines.iter().enumerate(){
+                let id=MachineId(i as u16);
+                if m.kind==MachineKind::Extractor&&!self.built.contains(&id)&&self.game.world.progress().team(TEAM).unwrap().may_build_machine(id)&&self.available(&m.build_cost){self.dig(id);}
+            }
             for (i,r) in c.recipes.iter().enumerate(){
                 let id=RecipeId(i as u16);
                 let team=self.game.world.progress().team(TEAM).unwrap();
@@ -293,7 +362,7 @@ impl Run{
                 let id=MachineId(i as u16);
                 if self.built.contains(&id)||!self.game.world.progress().team(TEAM).unwrap().may_build_machine(id)||!self.available(&m.build_cost){continue}
                 match m.kind{
-                    MachineKind::Extractor=>self.dig(id),
+                    MachineKind::Extractor=>continue,
                     _ if m.source==Some(Source::Water)=>self.wheel(id),
                     MachineKind::Generator if m.source==Some(Source::Fuel)=>continue,
                     _=>self.workshop(id,None),
