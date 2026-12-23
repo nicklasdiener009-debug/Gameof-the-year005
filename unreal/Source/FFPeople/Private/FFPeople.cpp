@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "FFInside.h"
 #include "FFLinkSubsystem.h"
+#include "FFVillagers.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
@@ -29,6 +30,9 @@ namespace
 	constexpr float SeenTo = 40000.f;
 	/// Height of a saddle above the ground, in metres.
 	constexpr float Saddle = 1.35f;
+	/// Villagers are numbered from here on, above any player and below the guards. Nearer than this a place is peopled.
+	constexpr uint32 Villagers = 0x40000000u;
+	constexpr double Peopled = 90.0; // metres
 
 	template <class T> T* Asset(const TCHAR* Name)
 	{
@@ -363,6 +367,12 @@ UStaticMesh* AFFPeople::InHand(const UFFLinkSubsystem& Link, int32 Item)
 /// What the catalogue says, once.
 void AFFPeople::Learn(const UFFLinkSubsystem& Link)
 {
+	if (!In->bPlacesKnown && Link.Library().catalogue(Link.Client()))
+	{
+		In->Places.SetNumZeroed(int32(Link.Library().settlements(Link.Client(), nullptr, 0)));
+		Link.Library().settlements(Link.Client(), In->Places.GetData(), size_t(In->Places.Num()));
+		In->bPlacesKnown = true;
+	}
 	const FfCatalogue* All = In->bMountsKnown ? nullptr : Link.Library().catalogue(Link.Client());
 	if (!All)
 	{
@@ -423,6 +433,8 @@ void AFFPeople::OnFrame(const FfFrame& Frame)
 		In->Sizes.Reset();
 		In->Mounts.Reset();
 		In->bMountsKnown = false;
+		In->Places.Reset();
+		In->bPlacesKnown = false;
 		Held.Reset();
 	}
 	Learn(*Link);
@@ -511,6 +523,44 @@ void AFFPeople::Tick(float DeltaTime)
 	}
 }
 
+/// The people of the villages and the town near the eyes. Nobody else knows them.
+void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& From, TArray<FfBody>& To) const
+{
+	const double Time = FFPerson::Now(Frame);
+	for (int32 Place = 0; Place < In->Places.Num(); ++Place)
+	{
+		const FfSettlement& Is = In->Places[Place];
+		const double East = Is.x / 1000.0, North = Is.z / 1000.0;
+		// Unreal: X north, Y east, in centimetres.
+		if (FMath::Square(From.X / 100.0 - North) + FMath::Square(From.Y / 100.0 - East) > Peopled * Peopled)
+		{
+			continue;
+		}
+		for (int32 Index = 0; Index < FFVillage::Count(Is.town != 0); ++Index)
+		{
+			const FFVillage::Pose Now = FFVillage::At(Is.town != 0, uint32(Place + 1), Index, Time);
+			FfBody Body = {};
+			Body.player = Villagers + uint32(Place * 32 + Index);
+			const double X = East + Now.East, Z = North + Now.North;
+			Body.feet.x = float(X);
+			Body.feet.z = float(Z);
+			Body.feet.y = float(Link.Library().height(Link.Client(), FMath::RoundToInt32(X * 1000.0), FMath::RoundToInt32(Z * 1000.0)) / 1000.0);
+			Body.turn = uint32(FMath::Fmod(Now.Heading / (2.0 * UE_DOUBLE_PI) + 2.0, 1.0) * 65536.0);
+			Body.doing = uint32(Now.What);
+			Body.doing_since = uint64(FMath::Max(Now.Since, 0.0) * 20.0);
+			Body.in_hand = -1;
+			for (int32& Piece : Body.worn)
+			{
+				Piece = -1;
+			}
+			// Skin, cap or bare head, and clothes dye, each their own.
+			const uint32 Mix = Body.player * 2654435761u >> 8;
+			Body.look = Mix % 5 | (Mix / 5 % 3 == 0 ? 1u : 0u) << 8 | (1 + Mix / 15 % 5) << 16;
+			To.Add(Body);
+		}
+	}
+}
+
 void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time)
 {
 	TMap<uint32, const FfVehicle*> Rides;
@@ -528,9 +578,10 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 	{
 		One.Value.bStillThere = false;
 	}
-	for (size_t I = 0; I < Frame.body_count; ++I)
+	TArray<FfBody> Everybody(Frame.bodies, int32(Frame.body_count));
+	AddVillagers(Link, Frame, From, Everybody);
+	for (const FfBody& Is : Everybody)
 	{
-		const FfBody& Is = Frame.bodies[I];
 		FPerson& One = In->People.FindOrAdd(Is.player);
 		One.bStillThere = true;
 		const FfVehicle* const* Ride = Rides.Find(Is.player);
@@ -670,6 +721,10 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		if (!bGuard)
 		{
 			Dress(One, Is, Wears, Away < SimplerFrom[1]);
+			if (Is.player >= Villagers && Is.player < 0x80000000u)
+			{
+				Sashes[One.Body]->SetVisibility(false); // of no team
+			}
 		}
 	}
 	for (auto One = In->People.CreateIterator(); One; ++One)

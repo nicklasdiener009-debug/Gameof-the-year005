@@ -1083,6 +1083,14 @@ size_t ff_belt(FfClient *client, uint32_t entity, FfOnBelt *items, size_t room);
 
 /* Height of the land in millimetres. */
 int32_t ff_height(FfClient *client, int32_t x, int32_t z);
+/* A village or the town of the land, at its middle, in millimetres. Writes up to `room` and gives how many
+ * there are. */
+typedef struct FfSettlement {
+    int32_t x;
+    int32_t z;
+    uint32_t town;
+} FfSettlement;
+size_t ff_settlements(FfClient *client, FfSettlement *out, size_t room);
 /* The number behind a text id such as "belt_1", or -1. */
 int32_t ff_find(FfClient *client, uint32_t list, const char *id);
 /* Writes the text id behind a number, cut to `size`. Gives its full length, 0 if unknown. */

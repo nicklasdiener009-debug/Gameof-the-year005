@@ -817,6 +817,14 @@ impl Client {
             StructureId structures, ResourceId resources, UnlockId unlocks)
     }
 
+    /// Without a server only: stands the player at a place on the ground, to film what is far away.
+    pub fn stand_at(&mut self, x: i32, z: i32) {
+        if let Source::Offline(_) = self.source {
+            let y = ff_api::Ground::height(&*self.view.land, x, z);
+            self.view.walker = walker::Walker::at(ff_base::Pos::new(x, y, z));
+        }
+    }
+
     /// The land: heights through `ff_api::Ground`, ore places, sites.
     pub fn land(&self) -> &Arc<Map> {
         &self.view.land
