@@ -8,7 +8,8 @@ use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, Rout
 use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
 use ff_content::{
-    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, Source, Yield, BOOST_SLOTS, PART_SLOTS,
+    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, Source, TransportKind, Yield, BOOST_SLOTS,
+    PART_SLOTS,
 };
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
@@ -69,6 +70,12 @@ impl Door for Real<'_> {
         if question["ask"] == "machine" {
             if let Some(sorter) = entity(question).and_then(|e| sorter(self.client, e)) {
                 return sorter;
+            }
+            if let Some(clutch) = entity(question).and_then(|e| clutch(self.client, e)) {
+                return clutch;
+            }
+            if let Some(pump) = entity(question).and_then(|e| pump(self.client, e)) {
+                return pump;
             }
         }
         let mut screens = self.known.screens.borrow_mut();
@@ -136,6 +143,12 @@ impl Door for Real<'_> {
 /// only parts that work are offered, and a slot with none is left out.
 fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<EntityId>) {
     let content = client.content();
+    // A weight tower or a mill pond says how full it is.
+    let stores = content.find_machine(machine["machine"].as_str().unwrap_or_default());
+    if stores.and_then(|m| content.machine(m)).is_some_and(|m| m.kind == MachineKind::PowerStorage) {
+        let full = entity.and_then(|e| client.machine(e)).and_then(|m| m.progress);
+        machine["stored_pct"] = json!(f64::from(full.unwrap_or(0)) / 10.0);
+    }
     let fastest = entity.and_then(|e| client.machine(e)).and_then(|m| m.fastest);
     if let (Some(most), Some(speeds)) = (fastest, machine["speeds"].as_array_mut()) {
         speeds.retain(|s| s["speed"].as_f64().is_some_and(|speed| speed <= f64::from(most)));
@@ -547,10 +560,11 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
     let (state, about) = match view.progress {
         _ if view.state == MachineState::PinBroken => ("pin_broken", None),
         _ if kind.kind == MachineKind::Storage => ("working", None),
+        _ if kind.kind == MachineKind::PowerStorage && view.on => ("working", None),
         _ if !view.on => ("off", None),
         _ if kind.kind == MachineKind::Crafter && recipe.is_none() => ("no_recipe", None),
         // A finished run that finds no room.
-        Some(1000) => ("blocked", recipe.and_then(|r| r.outputs.first()).map(|(i, _)| *i)),
+        Some(1000) => ("blocked", view.about.or_else(|| recipe.and_then(|r| r.outputs.first()).map(|(i, _)| *i))),
         _ if view.power_pct == 0 => ("no_power", None),
         Some(_) => ("working", None),
         // A wheel turns without any run, and an engine rests while nobody draws its force.
@@ -591,6 +605,44 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         done_pct: f64::from(view.progress.unwrap_or(0)) / 10.0,
         holds,
     })
+}
+
+/// A clutch of the own team: whether it is closed, and its rank.
+fn clutch(client: &Client, entity: EntityId) -> Option<Value> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Junction { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let clutch = content.transport(id).filter(|t| t.kind == TransportKind::Clutch)?;
+    let view = client.machine(entity)?;
+    let broken = view.state == MachineState::PinBroken;
+    Some(json!({"machine": clutch.id, "clutch": {"on": view.on, "rank": view.rank, "broken": broken}}))
+}
+
+/// A pump of the own team: what it does, and how high it can lift.
+fn pump(client: &Client, entity: EntityId) -> Option<Value> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Junction { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let pump = content.transport(id).filter(|t| t.kind == TransportKind::Pump)?;
+    let view = client.machine(entity)?;
+    let state = match view.state {
+        MachineState::SwitchedOff => "off",
+        MachineState::PinBroken => "pin_broken",
+        MachineState::NotConnected | MachineState::NoPower => "no_power",
+        MachineState::Slowed => "pump_slowed",
+        MachineState::OutputFull => "pump_blocked",
+        MachineState::WaitsForInput => "pump_waiting",
+        _ => "pump_working",
+    };
+    let about = view.about.and_then(|i| content.item(i)).map_or("", |i| i.id.as_str());
+    Some(json!({
+        "machine": pump.id, "on": view.on, "state": state, "about": about,
+        "now": {"power_kw": f64::from(pump.power_w) / 1000.0},
+        "pump": {"force_pct": view.power_pct, "lifts_m": f64::from(pump.lift_mm) / 1000.0,
+            "litres_per_min": pump.litres_per_min},
+    }))
 }
 
 /// A sorting gate of the own team: the rule of each exit, and what can be named in one.
@@ -745,6 +797,7 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
+        "set_rank" => PlayerCommand::SetRank { entity: entity()?, rank: wish["rank"].as_u64().ok_or("invalid")? as u8 },
         "stop_crafting" => PlayerCommand::StopCrafting {},
         // All that is carried and still missing, item by item.
         "clock_bring" => {

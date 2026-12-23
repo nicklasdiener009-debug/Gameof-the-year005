@@ -150,6 +150,10 @@ impl Offline {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetSwitch { entity, on })
             }
+            PlayerCommand::SetRank { entity, rank } => {
+                let (site, entity) = one(view, entity)?;
+                (site, SiteChange::SetRank { entity, rank })
+            }
             PlayerCommand::SetSpeed { entity, speed } => {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetSpeed { entity, speed })
@@ -383,7 +387,10 @@ impl Offline {
                 let (kind, from, to) = (*kind, *from, *to);
                 Some(match t.kind {
                     TransportKind::Shaft => SiteChange::AddShaft { entity, kind, a: from, b: to },
-                    TransportKind::Pipe => SiteChange::AddPipe { entity, kind, from, to },
+                    TransportKind::Pipe => {
+                        let height = |end| view.building.port(content, end).map_or(0, |p| p.pos.y);
+                        SiteChange::AddPipe { entity, kind, from, to, heights: (height(from), height(to)) }
+                    }
                     _ => {
                         let gap = t.gap_ticks.max(1);
                         SiteChange::AddBelt { entity, kind, from, to, travel: travel(plan.length_mm, gap), gap }

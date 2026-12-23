@@ -1,14 +1,16 @@
-# Handover: depth design, content and factory simulation (2026-12-23, after guild clocks, ore washer and rendering vat)
+# Handover: depth design, content and factory simulation (2026-12-23, after the power grid, pumps and the Deep Shaft)
 
 Areas: `content/`, `crates/content/`, `crates/progress/`, `crates/animals/`, factory simulation work, and the depth design in `docs/decisions/depth.md`.
 
 ## Done and merged
 Depth design with its task table, machine part slots (PR 185), engine leftovers and the great engine (189), Winding Springs for faster machines (207), priority merger and splitter shares (228).
 
+Power grid (weight towers, millpond wheel, shaft clutches with ranks) and pumps with pipe height and the Deep Shaft, both in one pull request with a two-player test each (`power_grid.rs`, `pumps.rs`).
+
 ## Next, in this order
-1. **Power grid.** `weight_tower` (`power_storage`) is buildable and does nothing. It needs stored energy per tower (saved), charging from surplus and discharging in `power.rs::weigh`, the same in `tests/common/slow.rs`; then switches and a priority switch. `weigh` runs once a second and also with 0 seconds after shaft changes, so energy must move by elapsed time only.
-2. **Millpond wheel** (stores water, gives a surge) on the same storage rule.
-3. **Pumps and flow limits** (branch `factory/pumps`, review faults in its copy of this file), then the **deep shaft** (stops unless pumped).
+1. Wind that swings (the one part of FACTORY-RULES task 14 not built).
+2. Pipe flow limits belong to the pipes thread (`flow.rs`); they add to `sharing.rs` too. Valves and a lever to empty a network are not built by anyone.
+3. A very long pump line still costs time that grows with the square of its length; `tests/speed.rs` `a_long_line_of_pumps` measures it.
 4. **Depth task 2:** weapon, armour, guild, meal and trade tables.
 5. Factory overview (menus' crate). Rail carts and barges belong to the farm and storage thread; fractionating tower, pattern loom and clockwork assembler to the late-stage machines thread.
 
