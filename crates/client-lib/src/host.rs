@@ -17,7 +17,8 @@ const LOOK_AGAIN: Duration = Duration::from_secs(10);
 const RENEW: Duration = Duration::from_secs(20 * 60);
 /// After a no.
 const ASK_AGAIN: Duration = Duration::from_secs(5 * 60);
-/// The end of the game waits so long for a slow router. The way in ends by itself later.
+/// The end of the game waits so long for a slow router. The thread finishes on its own after that, which is why
+/// the engine keeps the library loaded.
 const LAST_WAIT: Duration = Duration::from_secs(3);
 
 /// Who may come in.
@@ -94,12 +95,15 @@ impl Host {
             Door::No => "no",
         };
         let people = self.owner.people().into_iter();
-        let people = people.map(|p| json!({"name": p.name, "team": p.team, "online": p.online, "me": p.owner}));
+        let people = people.map(|p| json!({"name": p.name, "team": p.team, "online": p.online, "me": p.owner, "code": p.back_with.map(|c| c.text().to_owned())}));
         json!({
             "friends": state.open.friends, "far": state.open.far, "door": door, "people": people.collect::<Vec<_>>(),
         })
     }
 }
+
+/// One world at a time deals with the router.
+static ASKING: Mutex<()> = Mutex::new(());
 
 /// The thread that keeps the ways in to one running world.
 pub struct Ways {
@@ -141,6 +145,8 @@ impl Drop for Ways {
 fn look_after(host: &Host, port: u16, woken: &Receiver<()>) {
     // The hole, the addresses it was made for, and when to ask again.
     let mut hole: Option<Hole> = None;
+    // Of a world before this one the thread may still be closing its way in, which can be the same.
+    let mut alone = None;
     let (mut asked_from, mut again): (Vec<Ipv4Addr>, Option<Instant>) = (vec![], None);
     loop {
         let open = host.open();
@@ -149,18 +155,28 @@ fn look_after(host: &Host, port: u16, woken: &Receiver<()>) {
             let homes: Vec<Ipv4Addr> =
                 here.iter().copied().filter(|ip| !ip.is_loopback() && !is_private_link(*ip)).collect();
             if homes != asked_from || again.is_none_or(|at| Instant::now() >= at) {
+                alone.get_or_insert_with(|| ASKING.lock().unwrap_or_else(PoisonError::into_inner));
+                if homes != asked_from {
+                    // Another network: what was opened for the old address leads nowhere.
+                    hole.take().map(Hole::close);
+                }
                 let (door, wait) = match Routers::near(&homes).open(port) {
                     // This computer itself is on the internet.
                     Asked::No if homes.iter().any(|ip| !is_shared(*ip)) => {
-                        hole = None;
+                        hole.take().map(Hole::close);
                         (Door::Open, RENEW)
                     }
                     Asked::Open(new) => {
+                        if let Some(old) = hole.take().filter(|old| !new.is_same_way(old)) {
+                            old.close();
+                        }
                         hole = Some(new);
                         (Door::Open, RENEW)
                     }
+                    // One lost answer: what the router promised still holds.
+                    Asked::No if hole.as_ref().is_some_and(Hole::holds) => (Door::Open, ASK_AGAIN),
                     no => {
-                        hole = None;
+                        hole.take().map(Hole::close);
                         (if matches!(no, Asked::Shared) { Door::Shared } else { Door::No }, ASK_AGAIN)
                     }
                 };
@@ -176,6 +192,7 @@ fn look_after(host: &Host, port: u16, woken: &Receiver<()>) {
             hole.close();
         } else {
             again = None;
+            alone = None;
         }
         let near = here.iter().map(|ip| format!("{ip}:{port}"));
         let mut places: Vec<String> = near.chain(hole.as_ref().map(|h| h.outside.to_string())).collect();

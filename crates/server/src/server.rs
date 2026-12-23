@@ -828,6 +828,11 @@ impl Server {
             self.leave(older)?;
             self.part(older, "You are now playing from another place.", false, End::Elsewhere {});
         }
+        // Before anything else, also for somebody who is on a trip: from here on nobody else gets the name.
+        let key = Entry::Key { name: name.clone(), token: hash };
+        if known && !self.home.game.has_key(&name) {
+            let _ = self.home.carry_out(&key)?;
+        }
         let waiting = Waiting { name, team, token: token.clone(), run, code: code.clone() };
         // Home is the door: where somebody is, the home world says.
         let world = &self.home.game.world;
@@ -837,6 +842,11 @@ impl Server {
             .person(&waiting.name)
             .and_then(|p| Some((world.trips()?.away(p.player)?.host, world.players().get(p.player)?.team)));
         if let Some((host, team)) = away {
+            // A round has its own list, which may be behind: after a new key, or when the server died between the two.
+            let round = self.rounds.places.get_mut(&host);
+            if let Some(round) = round.filter(|p| p.game.person(&waiting.name).is_some_and(|p| p.token != hash)) {
+                let _ = round.carry_out(&key)?;
+            }
             let inside = self.rounds.places.get(&host).is_some_and(|p| {
                 let player = p.game.person(&waiting.name).map(|p| p.player);
                 player.is_some_and(|id| p.game.world.round().is_some_and(|r| r.pocket(id).is_some()))

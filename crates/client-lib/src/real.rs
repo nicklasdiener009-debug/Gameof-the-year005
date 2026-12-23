@@ -313,6 +313,14 @@ fn invite(client: &Client) -> Value {
     let shut = host.is_some_and(|h| !h.open().friends) || client.address().is_empty();
     let code = client.join_code().unwrap_or_default().to_owned();
     let line = Invitation { address: client.address(), code }.to_string();
+    // Whoever was sent out comes back with the code of their own team.
+    for one in about["people"].as_array_mut().into_iter().flatten() {
+        let code = one["code"].take();
+        if let Some(code) = code.as_str().filter(|_| !shut) {
+            one["line"] = json!(Invitation { address: client.address(), code: code.to_owned() }.to_string());
+        }
+        one["out"] = json!(!code.is_null());
+    }
     about["line"] = json!(if shut { "" } else { &line });
     about["online"] = json!(client.join_code().is_some());
     about["mine"] = json!(host.is_some());

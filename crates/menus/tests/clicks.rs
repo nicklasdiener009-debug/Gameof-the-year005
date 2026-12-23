@@ -822,6 +822,7 @@ impl Door for Hosting {
                 {"name": "Ada", "team": 0, "online": true, "me": true},
                 {"name": "Bob", "team": 0, "online": true, "me": false},
                 {"name": "A name of twenty-4 signs", "team": 1, "online": false, "me": false},
+                {"name": "Cid", "team": 1, "online": false, "me": false, "out": true, "line": "the way back"},
             ],
         })
     }
@@ -844,7 +845,8 @@ fn the_owner_lets_friends_in_and_sends_one_out() {
             menus.frame(door, size, now, events).textures.clear();
         };
         (0..5).for_each(|_| frame(&mut menus, &mut door, vec![]));
-        for word in ["Also from other houses", "Send out", "Really send out", "Friends may come in"] {
+        for word in ["Copy invitation", "Also from other houses", "Send out", "Really send out", "Friends may come in"]
+        {
             let pos = menus.place_of(word).unwrap_or_else(|| panic!("{word} at {size:?}, {text}")).center();
             assert!(egui::Rect::from_min_size(Pos2::ZERO, menus.points()).contains(pos));
             frame(&mut menus, &mut door, vec![Event::PointerMoved(pos)]);
@@ -854,6 +856,7 @@ fn the_owner_lets_friends_in_and_sends_one_out() {
             }
             (0..3).for_each(|_| frame(&mut menus, &mut door, vec![]));
         }
+        assert!(menus.wants().contains(&Want::Copy("the way back".into())));
         let wishes = door.0.into_inner();
         assert_eq!(wishes.len(), 3, "{wishes:?}");
         assert_eq!(wishes[0], json!({"do": "let_friends_in", "far": false}));

@@ -39,6 +39,7 @@ commands (`crates/api`), in fixed steps.
 | What stands of a kind, what is joined to what | `crates/building/src/ways.rs`; use it instead of `building.all()` in anything that runs every tick. Where each team has something, for its map: `marks.rs` |
 | Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |
 | Own world, invitations, joining from the menu | `crates/client-lib/src/lobby.rs`, `crates/screens/src/start.rs` (the invitation), `crates/client-core/src/online.rs` (`Address`) |
+| Friends while the world runs: who may come in, sending out, the router | `crates/server/src/owner.rs`, `crates/client-lib/src/host.rs`, `router.rs`, page `crates/menus/src/screens/friends.rs`; tests `crates/server/tests/owner.rs`, `crates/client-lib/tests/lobby.rs` |
 | Lobby: matching across worlds, `ff-lobby` program | `crates/lobby/src/` (messages `crates/protocol/src/lobby.rs`) |
 | Raids between two servers, the server's side | `crates/server/src/abroad.rs`, `matchmaking.rs`; test `crates/server/tests/other_worlds.rs` |
 | Messages and their version | `crates/protocol/src/` |

@@ -4,9 +4,11 @@
 
 use igd_next::{AddPortError, Gateway, PortMappingProtocol::UDP, SearchOptions};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-/// A way in that is not renewed is closed by the router after so many seconds: this program may crash.
+/// A way in that is not renewed is closed by the router after so many seconds: this program may crash. Some old
+/// routers know no end. There a crash leaves the port open to this computer, where nothing listens any more; the next
+/// time the world is open to other houses takes the same one, and closes it.
 const LEASE_S: u32 = 3600;
 /// Under this name the router lists it.
 const NAME: &str = "Factory game, friends";
@@ -41,6 +43,8 @@ pub struct Hole {
     pub outside: SocketAddrV4,
     port: u16,
     via: Via,
+    /// When the router forgets it. `None`: never.
+    until: Option<Instant>,
 }
 
 enum Via {
@@ -112,7 +116,7 @@ impl Routers {
             let answer = pmp(router, &[0, 0], 12)?;
             let ip = Ipv4Addr::new(answer[8], answer[9], answer[10], answer[11]);
             let outside = map_by_pmp(router, port, LEASE_S)?;
-            Some(Hole { outside: SocketAddrV4::new(ip, outside), port, via: Via::Pmp(router) })
+            Some(Hole { outside: SocketAddrV4::new(ip, outside), port, via: Via::Pmp(router), until: in_a_lease() })
         })
     }
 
@@ -123,19 +127,35 @@ impl Routers {
         let router = igd_next::search_gateway(how).ok()?;
         let here = SocketAddr::from((towards(router.addr)?, port));
         let IpAddr::V4(ip) = router.get_external_ip().ok()? else { return None };
-        let outside = (0..OTHER_PORTS).filter_map(|n| port.checked_add(n)).find_map(|outside| {
+        let (outside, until) = (0..OTHER_PORTS).filter_map(|n| port.checked_add(n)).find_map(|outside| {
             let ask = |lease| router.add_port(UDP, outside, here, lease, NAME);
-            let done = match ask(LEASE_S) {
-                Err(AddPortError::OnlyPermanentLeasesSupported) => ask(0),
-                done => done,
-            };
-            done.is_ok().then_some(outside)
+            match ask(LEASE_S) {
+                Err(AddPortError::OnlyPermanentLeasesSupported) => ask(0).ok().map(|()| (outside, None)),
+                done => done.ok().map(|()| (outside, in_a_lease())),
+            }
         })?;
-        Some(Hole { outside: SocketAddrV4::new(ip, outside), port, via: Via::Upnp(Box::new(router)) })
+        Some(Hole { outside: SocketAddrV4::new(ip, outside), port, via: Via::Upnp(Box::new(router)), until })
     }
 }
 
+fn in_a_lease() -> Option<Instant> {
+    Some(Instant::now() + Duration::from_secs(LEASE_S.into()))
+}
+
 impl Hole {
+    /// The router still keeps it, as far as we know.
+    pub fn holds(&self) -> bool {
+        self.until.is_none_or(|at| Instant::now() < at)
+    }
+
+    /// Closing the one would close the other: NAT-PMP goes by the port here, UPnP by the port outside.
+    pub fn is_same_way(&self, old: &Self) -> bool {
+        match (&self.via, &old.via) {
+            (Via::Pmp(new), Via::Pmp(old)) => new == old,
+            _ => self.outside.port() == old.outside.port(),
+        }
+    }
+
     /// Nobody comes in this way any more. The router forgets it by itself if it doesn't hear this.
     pub fn close(self) {
         match self.via {

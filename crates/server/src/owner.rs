@@ -34,6 +34,8 @@ pub struct Person {
     pub team: u16,
     pub online: bool,
     pub owner: bool,
+    /// Sent out: the code of their team lets them back in, which can be another team than the owner's.
+    pub back_with: Option<JoinCode>,
 }
 
 #[derive(Default)]
@@ -105,7 +107,9 @@ impl Server {
         let online = |name: &str| self.clients.values().any(|c| c.name() == Some(name));
         let all = game.people().filter_map(|(name, p)| {
             let team = game.world.players().get(p.player)?.team.0;
-            Some(Person { name: name.into(), team, online: online(name), owner: Some(p.token) == self.options.owner })
+            let back_with = if game.has_key(name) { None } else { Game::code(game, ff_api::TeamId(team)).cloned() };
+            let owner = Some(p.token) == self.options.owner;
+            Some(Person { name: name.into(), team, online: online(name), owner, back_with })
         });
         all.collect()
     }
@@ -129,7 +133,13 @@ impl Server {
         let ours = |c: &Client| c.name().is_some_and(|name| self.is_owner(name));
         let others: Vec<ConnectionId> = self.clients.iter().filter(|(_, c)| !ours(c)).map(|(id, _)| *id).collect();
         for id in others {
-            self.shut_out(id)?;
+            if matches!(self.clients.get(&id), Some(Client::New { .. })) {
+                // It waits for a `Reply` and would take a goodbye for a fault. It tries again and hears it then.
+                self.listener.disconnect(id);
+                self.clients.remove(&id);
+            } else {
+                self.shut_out(id)?;
+            }
         }
         Ok(())
     }

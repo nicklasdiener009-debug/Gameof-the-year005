@@ -44,6 +44,9 @@ wire_enum! {
         /// The owner sends somebody out: nobody has the key to this name any more, and the team gets
         /// another code. Who comes with both is this player from then on.
         6 Vacate { name: String, code: JoinCode },
+        /// This token opens the name from now on. The server has checked that it may: at home the name was
+        /// vacated and the code was right, and a round goes by what home says.
+        7 Key { name: String, token: [u8; 32] },
     }
 }
 
@@ -311,6 +314,10 @@ impl Game {
                 if let Some(old) = team.and_then(|team| self.codes.get_mut(&team)) {
                     *old = code.clone();
                 }
+                Ok(())
+            }
+            Entry::Key { name, token } => {
+                self.people.get_mut(name).ok_or(Refusal::Invalid {})?.token = *token;
                 Ok(())
             }
             Entry::Move { player, command } => self.act(*player, command),

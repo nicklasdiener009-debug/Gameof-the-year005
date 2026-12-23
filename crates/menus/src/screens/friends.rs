@@ -87,6 +87,7 @@ fn person(ui: &mut Ui, kit: &Kit, one: &Value, sure: &mut String) -> Option<Next
     kit.write_in(p, place.min + vec2(24.0, 3.0), wide, name, 18.0, fine::NAME, Weight::Bold);
     let word = match (yes(&one["me"]), online) {
         (true, _) => "friends.me",
+        _ if yes(&one["out"]) => "friends.out",
         (_, true) => "friends.online",
         _ => "friends.away",
     };
@@ -96,8 +97,13 @@ fn person(ui: &mut Ui, kit: &Kit, one: &Value, sure: &mut String) -> Option<Next
     if yes(&one["me"]) {
         return None;
     }
-    let asked = sure == name;
     let on = Rect::from_min_max(pos2(place.right() - 160.0, place.top() + 6.0), place.max - vec2(0.0, 6.0));
+    if yes(&one["out"]) {
+        let (line, words) = (text_of(&one["line"]), kit.say("friends.back"));
+        let button = ui.push_id(name, |ui| kit.button_at(ui, on, &words, Kind::Plain, !line.is_empty()));
+        return button.inner.clicked().then(|| Next::Want(Want::Copy(line.to_owned())));
+    }
+    let asked = sure == name;
     let words = kit.say(if asked { "friends.send_out_sure" } else { "friends.send_out" });
     // Everybody has a button of the same words.
     let clicked = ui.push_id(name, |ui| kit.button_at(ui, on, &words, Kind::Plain, true).clicked()).inner;
