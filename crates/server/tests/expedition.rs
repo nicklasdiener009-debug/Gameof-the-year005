@@ -15,14 +15,14 @@ use std::time::Duration;
 
 /// The test map with two entrances, an exit 3 m from the first, a chest at it, and a guard who stands too far off to
 /// notice anybody: on a slow machine he struck Ada down before she was out, and she came home with nothing, as she should.
-fn round_map(s: &Stage) -> Arc<Map> {
+fn round_map(s: &Stage, guard_mm: i32) -> Arc<Map> {
     let at = s.map.start(TeamId(0));
     let mut pack = Pack::read(&s.map.to_pack()).unwrap();
     let place = |kind: &str, x| Place { kind: kind.into(), x: at.x + x, z: at.z };
     pack.places.extend([place("entrance", 0), place("entrance", 3000), place("exit", 3000)]);
     let spot = |kind: &str, pos| Spot { kind: kind.into(), place: "yard".into(), tier: 1, pos };
     // The guard is far away: these trips are about the ledger, and no exit lets anybody out who is being struck.
-    let far = s.map.land().on_ground(at.x, at.z + 90_000);
+    let far = s.map.land().on_ground(at.x, at.z + guard_mm);
     pack.blocks = Blocks::new(vec![], vec![], vec![spot("guard", far), spot("chest", at)]).unwrap();
     Arc::new(Map::from_pack(&s.content, &pack.write()).unwrap())
 }
@@ -40,12 +40,17 @@ impl Trip {
 
     /// `body_stays`: seconds of the game, four times as fast as ours, until somebody without a line counts as dead.
     fn with(name: &str, body_stays: i64) -> Self {
+        Self::guarded(name, body_stays, 90_000)
+    }
+
+    /// `guard_mm`: how far along the land from the entrance the guard stands.
+    fn guarded(name: &str, body_stays: i64, guard_mm: i32) -> Self {
         let mut content = easy_content();
         for (number, value) in [("first_exit", 2), ("exit", 2), ("body_stays", body_stays)] {
             content.balance.insert(format!("expedition_{number}_seconds"), value);
         }
         let mut s = Stage::with(name, FAST, content);
-        let round_map = round_map(&s);
+        let round_map = round_map(&s, guard_mm);
         s.server.take().unwrap().stop().unwrap();
         s.start(Options { round_maps: vec![round_map.clone()], ..open() });
         Self { s, round_map, home: 0 }
@@ -317,7 +322,8 @@ fn a_round_that_does_not_recover_is_given_up_only_by_the_operator() {
 /// round goes on and nothing in it is given up.
 #[test]
 fn an_update_after_a_crash_keeps_the_round() {
-    let mut t = Trip::new("expedition-updated");
+    // Near enough that a guard who sees further finds them.
+    let mut t = Trip::guarded("expedition-updated", 4, -20_000);
     let (ada, bob) = (t.join("Ada"), t.join("Bob"));
     t.home = t.client(ada).world_id().unwrap();
     t.s.players[ada].client.ready(true);
@@ -335,10 +341,10 @@ fn an_update_after_a_crash_keeps_the_round() {
     content.balance.insert("expedition_guard_notice_mm".into(), 30_000);
     t.s.content = Arc::new(content);
 
-    let options = Options { listen, round_map: Some(t.round_map.clone()), ..open() };
+    let options = Options { listen, round_maps: vec![t.round_map.clone()], ..open() };
     let why = Server::open(&t.s.folder.0, t.s.content.clone(), t.s.map.clone(), options).err().unwrap();
     assert!(why.contains("differs"), "{why}");
-    let options = Options { listen, round_map: Some(t.round_map.clone()), accept_difference: true, ..open() };
+    let options = Options { listen, round_maps: vec![t.round_map.clone()], accept_difference: true, ..open() };
     t.s.start(options);
     assert!(round.exists() && !round.with_extension("void").exists(), "the round was given up");
     assert_eq!(t.s.server().rounds().count(), 1);
@@ -377,7 +383,7 @@ fn an_update_after_somebody_got_out_gives_the_round_up() {
     // Another build than the one that wrote the logs.
     let options = Options {
         listen,
-        round_map: Some(t.round_map.clone()),
+        round_maps: vec![t.round_map.clone()],
         build: [1; 20],
         accept_other_build: true,
         accept_difference: true,

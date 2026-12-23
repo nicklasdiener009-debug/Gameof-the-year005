@@ -797,12 +797,7 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         let armour = sword.map_or(0.0, |s| f32::from(s.gear[2].max(s.gear[3])) / 3.0);
         Walker { key, at, ground: ground(client, feet), in_air, armour, own, friend }
     };
-    let rides =
-        |player: Option<ff_api::PlayerId>| player.is_some() && client.vehicles().iter().any(|v| v.rider == player);
-    let on_foot = client.others().iter().filter(|o| !rides(Some(o.player)));
-    // Only strangers turn the factory down, or it would swell with every step of the own team.
-    let rides =
-        |player: Option<PlayerId>| player.is_some() && client.vehicles().iter().any(|v| v.rider == player);
+    let rides = |player: Option<PlayerId>| player.is_some() && client.vehicles().iter().any(|v| v.rider == player);
     let on_foot = client.others().iter().filter(|o| !rides(Some(o.player)));
     // Only strangers turn the factory down, or it would swell with every step of the own team.
     let others = on_foot.map(|o| {

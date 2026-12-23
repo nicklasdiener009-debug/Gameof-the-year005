@@ -40,8 +40,8 @@ mod spells;
 mod state;
 mod travel;
 mod walls;
-mod wild;
 mod ways;
+mod wild;
 
 pub use arrows::Arrow;
 pub use blueprints::Hunt;

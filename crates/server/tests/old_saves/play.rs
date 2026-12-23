@@ -49,7 +49,7 @@ pub struct Script {
 }
 
 /// The test land with an old machine where the first team begins.
-fn land(content: &Content) -> Map {
+pub fn land(content: &Content) -> Map {
     let mut pack = Pack::read(&Map::test_map(content).to_pack()).unwrap();
     let at = Map::test_map(content).start(TeamId(0));
     pack.places.push(Place { kind: "ruin".into(), x: at.x, z: at.z });

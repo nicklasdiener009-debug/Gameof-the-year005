@@ -1,7 +1,7 @@
 //! The files in `tests/saves`: `N.save`, the content that it was made with, packed, in
 //! `N.content`, and in `N.txt` what a reader finds in it.
 
-use ff_base::{Section, Wire};
+use ff_base::{Section, StateHash, Wire};
 use ff_content::Content;
 use ff_save::Head;
 use ff_server::Game;
@@ -14,6 +14,8 @@ pub const FOLDER: &str = "../../tests/saves";
 pub const TODAY: &str = "../../content/data";
 /// For the packed content, which borrows the save format. No world has this section.
 const FILES: u32 = 3000;
+/// The section in which a round names its map.
+const DESTINATION: u32 = 31;
 
 /// How people call the sections of the real world.
 pub const SECTIONS: [(u32, &str); 28] = [
@@ -147,5 +149,9 @@ impl Kept {
 }
 
 pub fn load(content: &Arc<Content>, sections: Vec<Section>) -> Result<Game, String> {
-    Game::from_sections(content.clone(), Arc::new(Map::test_map(content)), sections)
+    // A round names the map it is on: the script plays on the test land with an old machine.
+    let land = crate::play::land(content);
+    let named = sections.iter().any(|s| s.id == DESTINATION && s.bytes == StateHash::of(&land.to_pack()).0);
+    let map = if named { land } else { Map::test_map(content) };
+    Game::from_sections(content.clone(), Arc::new(map), sections)
 }
