@@ -84,6 +84,13 @@
   },
   "ServerCommand": {
     "Started": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "Admit": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "Depart": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "OpenRound": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "Settled": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TripEnded": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TripOpened": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TurnAway": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Join": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Leave": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "HourAhead": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
