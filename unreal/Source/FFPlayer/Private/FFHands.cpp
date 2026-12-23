@@ -447,11 +447,11 @@ void AFFHands::Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& 
 		? FString(UTF8_TO_TCHAR(All->items[Note.item].name)) : FString(TEXT("something"));
 	switch (Note.what)
 	{
-	case FF_SIGNED_UP: Say(FString::Printf(TEXT("Raid sign-up: %u of %u agreed"), Note.amount, Note.number), false); return;
+	case FF_SIGNED_UP: Say(FString::Printf(TEXT("Raid at %02d:00: %u of %u agreed"), Note.item, Note.amount, Note.number), false); return;
 	case FF_SIGN_UP_CLOSED:
-		Say(Note.amount ? TEXT("Your team is in the next raid") : TEXT("Too few agreed to raid"), false);
+		Say(FString::Printf(Note.amount ? TEXT("The raid at %02d:00 is on") : TEXT("Too few for the raid at %02d:00"), Note.item), false);
 		return;
-	case FF_NO_RAID: Say(TEXT("No other team to raid this time"), false); return;
+	case FF_NO_RAID: Say(FString::Printf(TEXT("Nobody to raid at %02d:00"), Note.item), false); return;
 	case FF_RAID_STARTED: Say(Note.amount ? TEXT("Raiders are coming!") : TEXT("The raid has started"), Note.amount != 0); return;
 	case FF_RAID_ENDED: Say(Note.amount ? TEXT("The raid is over") : TEXT("The raid is over and did not count"), false); return;
 	case FF_WALL_ATTACKED: Say(TEXT("A wall is under attack"), true); return;
@@ -586,11 +586,6 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 			Now.Hint = FString::Printf(TEXT("%s %s %s %s walk  ·  %s jump  ·  %s run  ·  1 to 0 build  ·  %s everything to build"),
 				*Key(TEXT("move_forward")), *Key(TEXT("move_left")), *Key(TEXT("move_back")), *Key(TEXT("move_right")),
 				*Key(TEXT("jump")), *Key(TEXT("sprint")), *Key(TEXT("build_menu")));
-		}
-		if (Now.Hint.IsEmpty() && Hands.raid_open)
-		{
-			Now.Hint = FString::Printf(TEXT("Raid sign-up is open  ·  %u of %u agreed  ·  K %s"),
-				Hands.raid_agreed, Hands.raid_needed, Hands.raid_mine ? TEXT("takes yours back") : TEXT("agrees"));
 		}
 		return;
 	}

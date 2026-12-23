@@ -94,7 +94,7 @@ FKey FFKeys::Of(const TCHAR* Name)
 TArray<FKey> FFKeys::Fixed()
 {
 	return {EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight,
-		EKeys::Nine, EKeys::Zero, EKeys::K, EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right};
+		EKeys::Nine, EKeys::Zero, EKeys::Up, EKeys::Down, EKeys::Left, EKeys::Right};
 }
 
 void FFKeys::Change(const TMap<FString, FKey>& Keys)

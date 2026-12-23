@@ -40,8 +40,6 @@ pub mod key {
     /// Takes back what was built or taken away last, and does it again.
     pub const UNDO: u32 = 1 << 15;
     pub const REDO: u32 = 1 << 16;
-    /// Agrees to the next raid hour, or takes that back.
-    pub const RAID: u32 = 1 << 17;
 }
 
 /// What the fingers do in one frame.

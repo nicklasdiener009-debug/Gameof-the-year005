@@ -145,7 +145,6 @@ FFFFingers AFFPlayerController::FingersFromKeys() const
 	Key(FFKeys::Of(TEXT("build_undo")), FF_KEY_UNDO);
 	Key(FFKeys::Of(TEXT("build_redo")), FF_KEY_REDO);
 	Key(FFKeys::Of(TEXT("interact")), FF_KEY_USE);
-	Key(EKeys::K, FF_KEY_RAID);
 	Key(EKeys::Right, FF_KEY_RIGHT);
 	Key(EKeys::Left, FF_KEY_LEFT);
 	Key(EKeys::Up, FF_KEY_AWAY);
