@@ -128,7 +128,24 @@ impl Screens {
             json!({"unlock": u.id, "cost": cost, "can_pay": can_pay})
         });
         json!({"unlock": lesson.unlock, "stage": self.game.stage, "order": n + 1, "of": self.all.lessons.len(),
-            "tasks": tasks, "done": tasks.iter().all(|t| t["done"] == true), "next": next, "hint": hint})
+            "tasks": tasks, "done": tasks.iter().all(|t| t["done"] == true), "next": next, "hint": hint,
+            "tip": self.tip(&lesson.unlock)})
+    }
+
+    /// What else is worth knowing just now, as a key in `crates/menus/text/hud.json`: first what
+    /// the player can act on, then what belongs to this lesson. Not every lesson has words.
+    fn tip(&self, unlock: &str) -> String {
+        let hurt = self.game.body.iter().any(|b| b.health < b.most || !b.wounds.is_empty());
+        let no_guild = self.game.guild.is_empty() && self.guilds_open();
+        if hurt {
+            "tip.hurt".to_owned()
+        } else if self.game.raid.phase == "open" {
+            "tip.raid".to_owned()
+        } else if no_guild {
+            "tip.guild".to_owned()
+        } else {
+            format!("tip.{unlock}")
+        }
     }
 
     /// The pages of the notebook the team has found, in the order of the path.
@@ -152,6 +169,19 @@ mod tests {
     use crate::{Catalogue, Game, Screens};
     use serde_json::{json, Value};
     use std::path::Path;
+
+    #[test]
+    fn a_tip_puts_what_can_be_done_now_before_what_the_lesson_adds() {
+        let mut s = screens(json!({}), json!(["first_camp"]));
+        assert_eq!(s.lesson()["tip"], "tip.first_camp");
+        s.game.stage = "walls".into();
+        s.game.unlocked.insert("carts_and_roads".into());
+        assert_eq!(s.lesson()["tip"], "tip.guild");
+        s.game.raid.phase = "open".into();
+        assert_eq!(s.lesson()["tip"], "tip.raid");
+        s.game.body = serde_json::from_value(json!([{"id": "chest", "health": 3.0, "most": 10.0}])).unwrap();
+        assert_eq!(s.lesson()["tip"], "tip.hurt");
+    }
 
     fn screens(deeds: Value, unlocked: Value) -> Screens {
         let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");

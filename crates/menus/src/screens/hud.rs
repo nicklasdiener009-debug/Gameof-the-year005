@@ -200,6 +200,12 @@ impl Hud {
             }
             y += 6.0;
         }
+        let tip = text_of(&l["tip"]);
+        if kit.words.knows(tip) {
+            let words = keyed(kit, play, tip);
+            put(&p, &mut lines, &mut y, inner, 0.0, &words, SMALL, SOFT, Weight::Regular);
+            y += 6.0;
+        }
         let next = &l["next"];
         let none = String::new();
         let key = |what: &str| play.keys.get(what).unwrap_or(&none).as_str();
@@ -477,6 +483,13 @@ fn put(
     *y += tall;
 }
 
+/// Words with the keys that they name.
+fn keyed(kit: &Kit, play: &Play, say: &str) -> String {
+    let gaps: Vec<(String, &str)> = play.keys.iter().map(|(k, v)| (format!("k_{k}"), v.as_str())).collect();
+    let gaps: Vec<(&str, &str)> = gaps.iter().map(|(a, b)| (a.as_str(), *b)).collect();
+    kit.words.with(say, &gaps)
+}
+
 /// The very next step, with the keys that belong to it.
 #[allow(clippy::too_many_arguments)]
 fn step(kit: &Kit, play: &Play, p: &Painter, lines: &mut Vec<Line>, y: &mut f32, x: f32, inner: f32, hint: &Value) {
@@ -648,7 +661,7 @@ mod tests {
         let read = |file: &str| serde_json::from_str::<Map<String, Value>>(file).unwrap();
         let (hud, settings) =
             (read(include_str!("../../text/hud.json")), read(include_str!("../../text/settings.json")));
-        let hints: Vec<_> = hud.iter().filter(|(k, _)| k.starts_with("hint.")).collect();
+        let hints: Vec<_> = hud.iter().filter(|(k, _)| k.starts_with("hint.") || k.starts_with("tip.")).collect();
         assert!(hints.len() > 10);
         for (name, words) in hints {
             // The distance beside the arrow is filled where the arrow is drawn, not by `step`.

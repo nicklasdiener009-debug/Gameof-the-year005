@@ -422,7 +422,7 @@ impl Screens {
             "marks_taken": self.game.marks_taken, "delivery": delivery, "steps": steps,
             "id": self.game.stage, "finished": self.game.finished, "great_clock": self.game.great_clock,
             "great_share": self.game.great_share,
-                "guild": self.game.guild, "guilds_open": !all.guilds.is_empty() && all.stage_order(&self.game.stage) >= GUILDS_FROM})
+                "guild": self.game.guild, "guilds_open": self.guilds_open()})
     }
 
     /// The trades and what can be eaten and drunk, and what the player has of both.
@@ -446,6 +446,10 @@ impl Screens {
     }
 
     /// The guilds, what each gives, and which the player and the others are in.
+    pub(crate) fn guilds_open(&self) -> bool {
+        !self.all.guilds.is_empty() && self.all.stage_order(&self.game.stage) >= GUILDS_FROM
+    }
+
     fn guild(&self) -> Value {
         let all = &self.all;
         let order = all.stage_order(&self.game.stage);
