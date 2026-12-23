@@ -320,7 +320,6 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 		Kinds.Empty();
 		Standing.Empty();
 		Dug = -1;
-		Names.Empty();
 		if (const FfCatalogue* All = Game.Library().catalogue(Game.Client()))
 		{
 			for (const FfBuildable& Kind : MakeArrayView(All->buildables, All->buildable_count))
@@ -380,10 +379,7 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 			HomeAt = 0.0;
 			Say(TEXT("Home"), false);
 		}
-		else
-		{
-			Hear(Game, Frame, Note);
-		}
+		// All other news stands in the list of the menus: crates/menus/src/screens/news.rs.
 	}
 }
 
@@ -571,89 +567,6 @@ FString AFFHands::Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const
 		Held += Stack.item == Dug ? Stack.amount : 0;
 	}
 	return FString::Printf(TEXT("Gathering %s  ·  %u in the bag  ·  walk to stop"), UTF8_TO_TCHAR(All->items[Dug].name), Held);
-}
-
-void AFFHands::Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& Note)
-{
-	const bool bOwn = int64(Note.player) == Frame.me.player;
-	if (Note.what == FF_JOINED && Note.text)
-	{
-		const FString& Name = Names.Add(Note.player, UTF8_TO_TCHAR(Note.text));
-		if (!bOwn)
-		{
-			Say(FString::Printf(TEXT("%s joined"), *Name), false);
-		}
-		return;
-	}
-	if (Note.what == FF_LEFT && !bOwn)
-	{
-		const FString* Name = Names.Find(Note.player);
-		Say(FString::Printf(TEXT("%s left"), Name ? **Name : TEXT("A player")), false);
-		return;
-	}
-	if (Note.what == FF_FINISHED)
-	{
-		Say(TEXT("Seven minutes later it's noon. The great clock runs."), false);
-		return;
-	}
-	const FfCatalogue* All = Game.Library().catalogue(Game.Client());
-	const FString Item = All && Note.item >= 0 && Note.item < int32(All->item_count)
-		? FString(UTF8_TO_TCHAR(All->items[Note.item].name)) : FString(TEXT("something"));
-	switch (Note.what)
-	{
-	case FF_SIGNED_UP: Say(FString::Printf(TEXT("Raid at %02d:00: %u of %u agreed"), Note.item, Note.amount, Note.number), false); return;
-	case FF_SIGN_UP_CLOSED:
-		// Printf takes only a text that is written out, so one call for each.
-		Say(Note.amount ? FString::Printf(TEXT("The raid at %02d:00 is on"), Note.item)
-			: FString::Printf(TEXT("Too few for the raid at %02d:00"), Note.item), false);
-		return;
-	case FF_NO_RAID: Say(FString::Printf(TEXT("Nobody to raid at %02d:00"), Note.item), false); return;
-	case FF_TRIP_OVER: Say(Note.amount ? TEXT("You made it home with what you carried") : TEXT("Lost out there. What you carried is gone"), !Note.amount); return;
-	case FF_DANGER:
-		Say(Note.item ? TEXT("Guards are coming for what you found!") : Note.amount > 1
-			? TEXT("What you carry draws the guards. Some will come") : TEXT("The guards look out for you now"), Note.item || Note.amount > 1);
-		return;
-	case FF_RAID_STARTED: Say(Note.amount ? TEXT("Raiders are coming!") : TEXT("The raid has started"), Note.amount != 0); return;
-	case FF_RAID_ENDED: Say(Note.amount ? TEXT("The raid is over") : TEXT("The raid is over and did not count"), false); return;
-	case FF_WALL_ATTACKED: Say(TEXT("A wall is under attack"), true); return;
-	case FF_WALL_BROKEN: Say(TEXT("A wall is broken"), false); return;
-	case FF_PART_STOLEN: Say(FString::Printf(TEXT("Your %s has been taken!"), *Item), true); return;
-	case FF_PART_DROPPED: Say(TEXT("A key part lies on the ground"), false); return;
-	case FF_PART_BACK: Say(TEXT("The key part is back in its machine"), false); return;
-	case FF_PART_LOST: Say(FString::Printf(TEXT("The %s was carried off"), *Item), true); return;
-	case FF_ALARM_RANG:
-		Say(Note.amount ? FString::Printf(TEXT("Alarm! %u raiders seen"), Note.amount) : FString(TEXT("Alarm!")), true);
-		return;
-	case FF_IN_SACK: Say(FString::Printf(TEXT("In the sack: %u × %s"), Note.amount, *Item), false); return;
-	case FF_TOOL_BEATEN: Say(TEXT("It is out of order now"), false); return;
-	case FF_WAS_FALSE: Say(TEXT("That was a false key part"), true); return;
-	case FF_WAS_REAL: Say(TEXT("This machine is real"), false); return;
-	default: break;
-	}
-	if (!All || Note.item < 0)
-	{
-		return;
-	}
-	const int32 Count = Note.what == FF_UNLOCKED ? int32(All->unlock_count)
-		: Note.what == FF_STAGE_REACHED ? int32(All->stage_count)
-		: Note.what == FF_CRAFTED ? int32(All->item_count)
-		: 0;
-	if (Note.item >= Count)
-	{
-		return;
-	}
-	if (Note.what == FF_UNLOCKED)
-	{
-		Say(FString::Printf(TEXT("Discovered: %s"), UTF8_TO_TCHAR(All->unlocks[Note.item].name)), false);
-	}
-	else if (Note.what == FF_STAGE_REACHED)
-	{
-		Say(FString::Printf(TEXT("New stage: %s"), UTF8_TO_TCHAR(All->stages[Note.item].name)), false);
-	}
-	else
-	{
-		Say(FString::Printf(TEXT("Made %u × %s"), Note.amount, UTF8_TO_TCHAR(All->items[Note.item].name)), false);
-	}
 }
 
 void AFFHands::Say(const FString& Text, bool bBad)
