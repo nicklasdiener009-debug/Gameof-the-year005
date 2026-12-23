@@ -406,6 +406,7 @@ mod here {
         assert_eq!(count(&g, zed, "plank"), 5);
         assert_eq!(take(&mut g, zed, chest, 10), Err(Refusal::NotYours {}), "a raider only raids");
         assert!(raiders(&g).is_empty(), "still beside the land");
+        let camp = g.w.players().get(zed).unwrap().pos;
 
         let a = home(&g, 0);
         go(&mut g, zed, a.x, a.z);
@@ -417,7 +418,17 @@ mod here {
         let saved = loaded(&g.w, &g.w.sections()).unwrap();
         assert_eq!(saved.guests(), g.w.guests());
 
-        go(&mut g, zed, a.x + 45_000, a.z);
+        // Home at the first step off the land.
+        let east = Axis::new(127);
+        let step = PlayerCommand::Move { right: east, forward: Axis::new(0), turn: 0, jump: false, sprint: true };
+        g.try_as(zed, step).unwrap();
+        for _ in 0..60 * 60 {
+            if !g.w.players().get(zed).unwrap().here {
+                break;
+            }
+            g.run(1);
+        }
+        assert!(camp.x > a.x);
         seconds(&mut g, 1);
         let trip = TripId { home: 9, epoch: 1, counter: 1 };
         let goods: u64 = g.w.guests().leaving[&trip].values().sum();
