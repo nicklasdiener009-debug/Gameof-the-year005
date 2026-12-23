@@ -5,6 +5,8 @@
 //! is nearly everywhere, asking costs one look at the solids along it. Where it is not, a
 //! search on a fine grid goes round, and is remembered until something there changes.
 
+pub mod climb;
+
 use ff_api::{Box3, Ground, Solids};
 use ff_base::Pos;
 use std::cmp::Reverse;
