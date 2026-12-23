@@ -336,6 +336,23 @@ class StandIns(unittest.TestCase):
             self.assertTrue(all(mask < 1 << len(states) for mask in masks), name)
             self.assertEqual(any(line.startswith("states ") for line in standin.marks_of_new(one)), bool(states))
 
+    def test_working_machines_give_off_something(self):
+        machines = {one["id"]: one for one in standin.read(self.data, "machines")}
+        self.assertLessEqual(set(standin.WORKS), set(machines))
+        # Whatever burns fuel smokes.
+        for name, one in machines.items():
+            if one.get("source") == "fuel" and name != "horse_mill":
+                self.assertIn("smoke", standin.WORKS[name], name)
+        for name in standin.WORKS:
+            w, h, d = standin.metres(machines[name]["size_cm"])
+            marks = standin.marks_of_work(machines[name])
+            self.assertTrue(marks, name)
+            for mark in marks:
+                x, y, z = map(float, mark.split()[1:4])
+                self.assertTrue(abs(x) <= w / 2 and 0 <= y <= h and abs(z) <= d / 2 + 0.5, (name, mark))
+            if name in self.pieces:
+                self.assertLessEqual(set(marks), set(self.pieces[name][1]), name)
+
     def test_tanks_have_a_gauge_and_pipes_a_slit(self):
         for name in ("cistern", "great_cistern"):
             levels, marks = self.pieces[name]
