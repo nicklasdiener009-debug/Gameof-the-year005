@@ -46,6 +46,10 @@ pub struct Limits {
     /// A rider can get more speed out of it: a horse, not a hand cart.
     pub spurred: bool,
     pub fastest: i32,
+    /// The same while water carries it.
+    pub afloat: i32,
+    /// How deep it lies in the water, in millimetres. `i32::MAX` for what doesn't float.
+    pub draught: i32,
     /// How much of the fastest it does without sprinting.
     pub easy_pct: u32,
     pub back: i32,
@@ -82,6 +86,33 @@ impl Gait {
     }
     pub(crate) fn rests(&self) -> bool {
         self.speed == 0 && self.up == 0 && self.y == 0
+    }
+}
+
+/// The land as something that floats feels it: where the water is deep enough, it is carried
+/// as high as that.
+pub(crate) struct Afloat<'a> {
+    pub ground: &'a dyn Ground,
+    pub draught: i32,
+}
+
+impl Afloat<'_> {
+    /// How high the water carries it here, where it is too deep to stand.
+    pub fn carries(&self, x: i32, z: i32) -> Option<i32> {
+        if self.draught == i32::MAX {
+            return None;
+        }
+        let high = self.ground.water(x, z)?.saturating_sub(self.draught);
+        (high > self.ground.height(x, z)).then_some(high)
+    }
+}
+
+impl Ground for Afloat<'_> {
+    fn height(&self, x: i32, z: i32) -> i32 {
+        self.carries(x, z).unwrap_or_else(|| self.ground.height(x, z))
+    }
+    fn inside(&self, x: i32, z: i32) -> bool {
+        self.ground.inside(x, z)
     }
 }
 
@@ -248,6 +279,13 @@ pub fn ride(
     solids: &dyn Solids,
 ) -> u32 {
     let mut limits = *limits;
+    let water = Afloat { ground, draught: limits.draught };
+    let ground: &dyn Ground = &water;
+    // Just above the water it is still in it, and falls no harder than that.
+    let floats = |p: Pos| water.carries(p.x, p.z).is_some_and(|high| p.y.saturating_sub(high) <= STAIR_MM);
+    if floats(*pos) {
+        limits.fastest = limits.afloat;
+    }
     if limits.spurred && reins.pct > 0 {
         let fast = i64::from(limits.fastest) * i64::from(reins.pct) / 100;
         limits.fastest = fast.min(i64::from(FASTEST)) as i32;
@@ -318,6 +356,9 @@ pub fn ride(
             p.y = floor;
             landed = (i64::from(-gait.up) * STEPS_PER_SECOND as i64 / i64::from(PARTS)) as u32;
             (gait.y, gait.up) = (0, 0);
+            if floats(p) {
+                landed = 0;
+            }
         }
     }
     *pos = p;

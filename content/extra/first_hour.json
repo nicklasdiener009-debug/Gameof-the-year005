@@ -743,7 +743,8 @@
    ],
    "gives": {
     "transports": [
-     "riding_horse"
+     "riding_horse",
+     "skiff"
     ]
    },
    "tasks": [
@@ -4957,6 +4958,7 @@
    "merger",
    "riding_horse",
    "shaft_1",
+   "skiff",
    "splitter"
   ],
   "structures": [

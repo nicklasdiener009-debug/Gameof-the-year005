@@ -318,10 +318,16 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 	UFFLinkSubsystem* Game = Link();
-	if (Game && Tool && bInControl && !Held && !bWalking && !bWatching && !bActing
-		&& WasInputKeyJustPressed(FFKeys::Of(TEXT("go_home"))))
+	if (Game && Tool && bInControl && !Held && !bWalking && !bWatching && !bActing)
 	{
-		Tool->GoHome(*Game);
+		if (WasInputKeyJustPressed(FFKeys::Of(TEXT("go_home"))))
+		{
+			Tool->GoHome(*Game);
+		}
+		if (WasInputKeyJustPressed(FFKeys::Of(TEXT("call_horse"))))
+		{
+			Tool->CallHorse(*Game);
+		}
 	}
 	if (Game)
 	{

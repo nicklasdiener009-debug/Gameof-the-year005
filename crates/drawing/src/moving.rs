@@ -38,6 +38,8 @@ const HAND_BED: Bed = Bed { room: [2, 3, 2], high: 0.8, ahead: 1.0 };
 /// On rails: longer than a horse cart and filled higher.
 const WAGON_BED: Bed = Bed { room: [3, 7, 3], high: 1.05, ahead: 0.0 };
 const BARGE_BED: Bed = Bed { room: [6, 14, 3], high: 0.55, ahead: 0.0 };
+/// Behind the one who rows it.
+const SKIFF_BED: Bed = Bed { room: [2, 2, 2], high: 0.2, ahead: -1.1 };
 const APART: f32 = 0.45;
 const LAYER: f32 = 0.34;
 /// Seconds that a good takes onto the bed or off it, and between two of them.
@@ -64,6 +66,8 @@ pub enum What {
     RailCart,
     /// Lies on the water, level, with nothing that turns.
     Barge,
+    /// A rowing boat.
+    Skiff,
 }
 
 /// What a mover carries, as far as we may know.
@@ -358,7 +362,7 @@ impl Known {
                 put(0, m.model, m.at, facing, hooves);
                 return;
             }
-            What::HandCart | What::RailCart | What::Barge => (m.at, self.turn),
+            What::HandCart | What::RailCart | What::Barge | What::Skiff => (m.at, self.turn),
             What::Cart { horse } => {
                 let ahead = self.drawn + Vec3::new(0.0, 0.0, self.reach).turned(self.turn);
                 let ahead = Vec3::new(ahead.x, ground(ahead), ahead.z);
@@ -368,7 +372,7 @@ impl Known {
                 (Vec3::new(axle.x, ground(axle), axle.z), self.behind)
             }
         };
-        let rise = if m.what == What::Barge { 0.0 } else { slope(at, turn, CART_HALF, ground) };
+        let rise = if matches!(m.what, What::Barge | What::Skiff) { 0.0 } else { slope(at, turn, CART_HALF, ground) };
         let facing = Facing { turn, rise };
         let [rolled, rate] = cycle(self.rolled, self.fast / (TAU * WHEEL));
         let covered = if m.load == Load::Hidden { 1.0 } else { 0.0 };
@@ -382,6 +386,7 @@ impl Known {
             What::HandCart => &HAND_BED,
             What::RailCart => &WAGON_BED,
             What::Barge => &BARGE_BED,
+            What::Skiff => &SKIFF_BED,
             What::Horse | What::Cart { .. } => &CART_BED,
         };
         self.bed.resize(bed.room.iter().product(), None);

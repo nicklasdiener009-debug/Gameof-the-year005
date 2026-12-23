@@ -273,6 +273,7 @@ Your works have grown wide. A horse is far faster than your own feet, and its sa
 - **Costs:** 40 Linen Cloth, 60 Laid Rope, 60 Fodder Bale
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Trip Mill, 1 Joiner's Bench, 1 Weaving Shed (31 kW)
 - **Transport, Riding Horse:** 4 Linen Cloth, 8 Laid Rope, 2 Iron Strap, 10 Fodder Bale; 14 m a second, 12 places
+- **Transport, River Skiff:** 20 Plank, 8 Oak Peg, 4 Laid Rope, 2 Iron Strap; 7 m a second, 30 places
 
 ### 1.13 Strong Frames
 

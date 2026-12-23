@@ -115,10 +115,13 @@ fn everything_is_there(s: &Script, t: &Things) {
     let kinds: Vec<_> = kinds.collect();
     let horse = kinds.iter().find(|(kind, _)| *kind == Mount).unwrap().1;
     assert!(horse.rider.is_some() && horse.gait.speed > 0 && horse.luggage.items().count() > 0);
+    assert_eq!(w.animals().aboard().count(), 1, "somebody rides along");
+    assert!(w.animals().is_calling(), "a horse is on its way to who called it");
     let cart = kinds.iter().find(|(kind, _)| *kind == HandCart).unwrap().1;
     assert!(cart.luggage.items().count() > 0);
     let (_, route) = w.carts().routes().next().unwrap();
     assert!(route.stops.iter().any(|s| s.only.is_some()) && route.roads.iter().any(|r| r.len() > 2));
+    assert!(route.stops.iter().any(|s| s.wait.is_some()));
     let carts: Vec<_> = w.carts().all().map(|(_, cart)| cart).collect();
     assert!(carts.iter().any(|c| matches!(c.phase, Phase::Road { .. }) && c.luggage.items().count() > 0));
     assert!(carts.iter().any(|c| matches!(c.phase, Phase::Stop { .. })));
