@@ -16,6 +16,9 @@ use ff_protocol::{
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
+/// What `world/guards.rs` gives the guards as a team, cut to the size of a team's number.
+const GUARD_TEAM: TeamId = TeamId(100_000u32 as u16);
+
 /// How far a team sees its own things, and those of others (starting values).
 const OWN_SIGHT_MM: u64 = 300_000;
 const SIGHT_MM: u64 = 80_000;
@@ -642,7 +645,18 @@ impl Guest {
         };
         let m = players.motion(self.player).unwrap_or_default();
         let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up, ride: ride(game, self.player) };
-        ServerMessage::bodies(game.world.step(), self.moves.walked(), you, near.map(body).collect())
+        // The guards of an expedition are bodies like those of players, also while they only stand.
+        let guards = game.world.guards().filter(|(_, pos, _)| self.sees(me, GUARD_TEAM, *pos, 0));
+        let guard = |(player, pos, turn): (PlayerId, Pos, u16)| Body {
+            player,
+            team: GUARD_TEAM,
+            pos,
+            turn,
+            moving: Moving::STANDS,
+            look_up: 0,
+        };
+        let list = near.map(body).chain(guards.map(guard)).collect();
+        ServerMessage::bodies(game.world.step(), self.moves.walked(), you, list)
     }
 }
 
@@ -765,6 +779,41 @@ mod tests {
             assert!(told.iter().all(|e| building.get(*e).is_some()));
         }
         assert!(came > 1000 && went > 500 && looks > 100_000, "{came} came, {went} went, {looks} looks");
+    }
+
+    /// Somebody on an expedition is told of a guard like of another player, long before it draws.
+    #[test]
+    fn a_standing_guard_is_seen() {
+        use ff_api::{Arrival, ServerCommand, Size, TripId};
+        use ff_terrain::{Blocks, Map, Pack, Place, Spot};
+        let c = Arc::new(ff_client_core::content().unwrap());
+        let land = Map::test_map(&c);
+        let from = land.start(TeamId(0));
+        let spot = land.land().on_ground(from.x, from.z + 40_000);
+        let mut pack = Pack::read(&land.to_pack()).unwrap();
+        pack.places.push(Place { kind: "entrance".into(), x: from.x, z: from.z });
+        let guard = Spot { kind: "guard".into(), place: "yard".into(), tier: 1, pos: spot };
+        pack.blocks = Blocks::new(vec![], vec![], vec![guard]).unwrap();
+        let map = Arc::new(Map::from_pack(&c, &pack.write()).unwrap());
+        let mut game = Game::new(c, map, 1).unwrap();
+        let open = ServerCommand::OpenRound { size: Size::Solo {} };
+        game.carry_out(&Entry::Server { command: ServerCommand::Started { epoch: 1 } }).unwrap();
+        game.carry_out(&Entry::Server { command: open }).unwrap();
+        game.carry_out(&Entry::Join { name: "Ada".into(), team: TeamId(0), token: [0; 32], run: 1, code: None })
+            .unwrap();
+        let player = game.world.players().all().next().unwrap().0;
+        let trip = TripId { home: 1, epoch: 1, counter: 1 };
+        let group = vec![Arrival { player, trip, goods: Default::default() }];
+        game.carry_out(&Entry::Server { command: ServerCommand::Admit { group } }).unwrap();
+        let welcome = ServerMessage::Pong { id: 0, step: 0 };
+        let mut guest = Guest::new(&game, "Ada".into(), player, TeamId(0), welcome);
+        let seen = guest.tell(&game, &mut News::default(), true).into_iter().find_map(|m| match m {
+            ServerMessage::Bodies { list, .. } => list.first().copied(),
+            _ => None,
+        });
+        let seen = seen.expect("the guard");
+        assert_eq!((seen.pos, seen.team), (spot, GUARD_TEAM));
+        assert!(seen.player.0 >= 1 << 31);
     }
 
     /// Two teams with as many carts as they may have, going to and fro beside their start.
