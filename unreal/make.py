@@ -297,11 +297,13 @@ def walk():
 
 
 def act():
-    """The player walks and builds by itself. --script=FILE instead of Data/act.json, --map=FILE for real land."""
+    """The player walks and builds by itself. --script=FILE instead of Data/act.json, --map=FILE for real land,
+    --weather=hour=0,rain=1 for night or rain (-FFWeather, see Source/FFLink/Public/FFLinkSubsystem.h)."""
+    sky = [f"-FFWeather={w[10:]}" for w in sys.argv[1:] if w.startswith("--weather=")]
     given = {w.split("=", 1)[0] for w in sys.argv[1:]}
     script = said("script") if "--script" in given else HERE / "Data/act.json"
     prepared = [f"-FFPrepare={script}"] if "yard" in json.loads(script.read_text("utf-8")) else []
-    film(script, f"-FFAct={script}", *prepared, *([f"-FFMap={said('map')}"] if "--map" in given else []))
+    film(script, f"-FFAct={script}", *prepared, *([f"-FFMap={said('map')}"] if "--map" in given else []), *sky)
 
 
 def duel():
