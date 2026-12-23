@@ -51,15 +51,8 @@ impl Character {
         let p = ui.painter().clone();
         let at = room.min;
         kit.write(&p, at, Align2::LEFT_TOP, &kit.say("character.look"), 22.0, HEAD, Weight::Title);
-        kit.write_in(
-            &p,
-            at + vec2(0.0, 30.0),
-            room.width() - 20.0,
-            &kit.say("character.about"),
-            BODY,
-            SOFT,
-            Weight::Regular,
-        );
+        let about = p.layout(kit.say("character.about"), Weight::Regular.font(BODY), SOFT, room.width() - 20.0);
+        p.galley(at + vec2(0.0, 30.0), about, SOFT);
         let mut chosen = None;
         let rows: [(&str, usize, &[u32]); 2] = [("skin", 0, &SKIN), ("dye", 2, &DYE)];
         let mut y = at.y + 96.0;

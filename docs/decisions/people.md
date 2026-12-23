@@ -34,3 +34,8 @@ the simulation first. Horses and carts are not theirs: the library's drawing alr
 **2026-12-23, the team is a cloth.** A red-to-purple kerchief with work clothes, and the cloth on the left hip over armour, both from the clothes models. Armour is one skinned mesh for each kind and each of head, body and limbs, decimated from the clothes models, and follows the body's bones. Under a helmet the worker's cap is left off.
 
 **2026-12-23, animals are drawn in parts.** Body, neck with head and legs, turned at joints by `FFAnimalMoves`, without a skeleton: they are small, many and seen from a few metres.
+
+**2026-12-23, one chooses how to look: skin, clothes dye, cap or bare head.** `SetLook`, saved in its own optional
+section, checked by the server, told with `BodyNews` to all who see the player. No rule reads it. Only what the body
+we have can show: hair and beard are painted into the face and the cap, so their colour can't be chosen yet. Strength
+is not picked there: the character screen shows life and armour, which gear, wounds and later food and trades decide.
