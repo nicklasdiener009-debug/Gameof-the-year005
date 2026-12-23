@@ -545,7 +545,8 @@ void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame,
 				const auto Mm = [](double Metres) { return FMath::RoundToInt32(Metres * 1000.0); };
 				const size_t Count = Link.Library().way(Link.Client(), Mm(East + A.East), Mm(North + A.North), Mm(East + B.East), Mm(North + B.North), Points, 32);
 				std::vector<FFVillage::Point> Path;
-				for (size_t I = 0; I < FMath::Min(Count, size_t(32)); ++I)
+				// More corners than fit: no way, rather than half of one.
+				for (size_t I = 0; Count <= 32 && I < Count; ++I)
 				{
 					Path.push_back({Points[2 * I] / 1000.0 - East, Points[2 * I + 1] / 1000.0 - North});
 				}

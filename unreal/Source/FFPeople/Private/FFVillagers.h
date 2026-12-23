@@ -131,7 +131,8 @@ namespace FFVillage
 		const Point& From = Is.At[Leg];
 		const std::vector<Point> Path = Way(From, Is.At[(Leg + 1) % Is.Count]);
 		Pose Now{From.East, From.North, 0.0, Busy::Nothing, Time - Into, false};
-		if (Path.size() < 2)
+		// Nobody runs: a way more than twice as long as the leg is not walked.
+		if (Path.size() < 2 || Length(Path) > 2.0 * Long[Leg] + 2.0)
 		{
 			Now.bGone = true;
 			return Now;

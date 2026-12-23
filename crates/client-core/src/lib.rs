@@ -844,7 +844,7 @@ impl Client {
         }
         let solids = (&*self.view.land, &self.view.building);
         let land = Land { ground: &*self.view.land, solids: &solids };
-        let end = |p| if way::clear(built, p, p) { Some(p) } else { way::free_near(land, p, 2000) };
+        let end = |p| if way::blocked(built, p) { way::free_near(land, p, 2000) } else { Some(p) };
         self.ways.find(land, end(from)?, end(to)?)
     }
 }
