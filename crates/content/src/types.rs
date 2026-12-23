@@ -167,7 +167,8 @@ pub struct Machine {
     pub slots: u16,
     /// Room for one liquid, in litres.
     pub tank_l: u32,
-    /// How many recipes it works through in turn; 0 or 1: one recipe.
+    /// How many recipes it works through in turn; 0 or 1: one recipe. A machine that saves
+    /// already hold must keep having it or not: the save says more for one that has it.
     pub pattern: u8,
     pub tiers: Vec<Tier>,
 }

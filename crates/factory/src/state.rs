@@ -479,10 +479,11 @@ impl Site {
                         let m = content.machine(id).ok_or(Bad::Value)?;
                         let recipe = r.content_id(RecipeId::KIND, number).ok().map(RecipeId);
                         let then = if m.pattern > 1 { Vec::<u16>::get(r)? } else { vec![] };
-                        let then: Vec<RecipeId> = then
-                            .into_iter()
-                            .filter_map(|n| r.content_id(RecipeId::KIND, n).ok().map(RecipeId))
-                            .collect();
+                        // Never more than a pattern holds, nor one twice.
+                        check(then.len() < 3 && (0..then.len()).all(|i| !then[..i].contains(&then[i])))?;
+                        check(then.iter().all(|n| *n != number))?;
+                        let then = then.into_iter().filter_map(|n| r.content_id(RecipeId::KIND, n).ok().map(RecipeId));
+                        let then: Vec<RecipeId> = then.take(usize::from(m.pattern.max(1)) - 1).collect();
                         // A recipe can also be gone altogether.
                         if let Some(recipe) = recipe {
                             let chosen: Vec<RecipeId> = [recipe].into_iter().chain(then).collect();

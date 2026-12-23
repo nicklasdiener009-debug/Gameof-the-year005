@@ -317,6 +317,8 @@ pub fn pattern(content: &Content, machine: &Machine, kind: Kind, chosen: &[Recip
                 None => all.push(Part { most: p.per, ..p.clone() }),
             }
         }
+        // By item, so that the order doesn't depend on whose turn it is: a save starts there.
+        all.sort_unstable_by_key(|p| p.item);
         all
     };
     let (inputs, outputs) = (union(|w| &w.inputs), union(|w| &w.outputs));
