@@ -99,7 +99,7 @@ async fn attend(
         let Ok(connecting) = endpoint.connect_with(config.clone(), server, "server") else { return Reason::Lost };
         let why = tokio::select! {
             reason = &mut ended => return reason,
-            done = timeout(limits.silence, connecting) => match done {
+            done = timeout(limits.silence.min(limits.answer), connecting) => match done {
                 Ok(Ok(connection)) => break connection,
                 Ok(Err(e)) => link::why(&e),
                 Err(_) => Reason::Silent,
