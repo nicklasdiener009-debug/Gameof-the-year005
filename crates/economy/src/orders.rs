@@ -3,7 +3,7 @@
 //! committed machine output, moves the goods and pays what `deliver` returns.
 
 use ff_base::{wire_struct, Bad, Reader, Wire};
-use ff_content::{Content, ItemId};
+use ff_content::{Content, ItemId, MachineId};
 use std::collections::{BTreeMap, BTreeSet};
 
 wire_struct! {
@@ -29,7 +29,7 @@ wire_struct! {
 #[derive(Clone, Copy, Debug)]
 pub struct Candidate {
     pub item: ItemId,
-    pub family: u16,
+    pub family: MachineId,
     pub index: u32,
     pub last_load: u32,
     /// Normal output of one team in this bell.
@@ -65,7 +65,7 @@ wire_struct! {
         /// Completed orders, ever.
         pub wins: u32,
         /// Families a machine of this team has ever finished.
-        pub families: BTreeSet<u16>,
+        pub families: BTreeSet<MachineId>,
         /// Good to the bell at which it was last completed.
         pub done: BTreeMap<ItemId, u64>,
         /// Half bells this seat has seen, plus one; 0 before the first.
@@ -132,6 +132,10 @@ impl Order {
     /// A larger team delivery share raises the order at once; a smaller one
     /// waits for the next. A closed first half stays as it was.
     pub fn grow(&mut self, terms: &Terms, pct: u32, second_half: bool) {
+        // A filled order is paid; its terms stay as they are.
+        if self.complete() {
+            return;
+        }
         let need = load_at(self.quota, pct, self.load(terms));
         if need > self.need {
             self.need = need;
@@ -230,7 +234,7 @@ impl Seat {
 
     /// A machine of this team finished `n` of an item of this family. Returns
     /// true when the output counts for the open order.
-    pub fn made(&mut self, terms: &Terms, item: ItemId, family: Option<u16>, n: u64) -> bool {
+    pub fn made(&mut self, terms: &Terms, item: ItemId, family: Option<MachineId>, n: u64) -> bool {
         self.families.extend(family);
         let Some(order) = self.order.as_mut() else { return false };
         if order.item != item || !order.accepted || order.complete() {
@@ -312,17 +316,17 @@ mod tests {
     };
 
     fn good(item: u16, family: u16, index: u32) -> Candidate {
-        Candidate { item: ItemId(item), family, index, last_load: 100, quota: 200, value: 39 }
+        Candidate { item: ItemId(item), family: MachineId(family), index, last_load: 100, quota: 200, value: 39 }
     }
 
     #[test]
     fn a_new_line_comes_first_and_a_done_good_waits() {
         let mut seat = Seat::default();
         let list = [good(1, 1, 90), good(2, 2, 140)];
-        seat.made(&TERMS, ItemId(2), Some(2), 1);
+        seat.made(&TERMS, ItemId(2), Some(MachineId(2)), 1);
         assert!(seat.post(&TERMS, 0, 1, 100, &list));
         assert_eq!(seat.order.as_ref().unwrap().item, ItemId(1));
-        seat.made(&TERMS, ItemId(1), Some(1), 1);
+        seat.made(&TERMS, ItemId(1), Some(MachineId(1)), 1);
         assert!(seat.post(&TERMS, 1, 1, 100, &list));
         assert_eq!(seat.order.as_ref().unwrap().item, ItemId(2));
         seat.done.insert(ItemId(2), 1);
@@ -340,20 +344,23 @@ mod tests {
         let order = seat.order.clone().unwrap();
         assert_eq!((order.need, order.first, order.rate), (150, 75, 150));
         assert_eq!(order.gross(), 877_500);
-        assert!(!seat.made(&TERMS, ItemId(1), Some(1), 100), "not before it is taken");
+        assert!(!seat.made(&TERMS, ItemId(1), Some(MachineId(1)), 100), "not before it is taken");
         assert_eq!(seat.deliver(0, 1, false), Err(Refused::NotAccepted));
         assert_eq!(seat.accept(false), Err(Refused::TooLate));
         seat.accept(true).unwrap();
         assert_eq!(seat.deliver(0, 1, false), Err(Refused::NotFresh));
-        assert!(seat.made(&TERMS, ItemId(1), Some(1), 1000));
+        assert!(seat.made(&TERMS, ItemId(1), Some(MachineId(1)), 1000));
         assert_eq!(seat.deliver(0, 76, false), Err(Refused::TooMany));
         assert_eq!(seat.deliver(0, 75, false), Ok(None));
         assert_eq!(seat.midpoint(), None);
         assert_eq!(seat.deliver(0, 75, true), Err(Refused::NotFresh), "old output is forgotten");
-        seat.made(&TERMS, ItemId(1), Some(1), 75);
+        seat.made(&TERMS, ItemId(1), Some(MachineId(1)), 75);
         let done = seat.deliver(0, 75, true).unwrap().unwrap();
         assert_eq!((done.gross, done.wins), (877_500, 1));
         assert_eq!(seat.deliver(0, 1, true), Err(Refused::TooMany));
+        let mut order = seat.order.clone().unwrap();
+        order.grow(&TERMS, 200, true);
+        assert_eq!((order.need, order.complete()), (150, true), "a paid order stays paid");
         assert_eq!(seat.close(), None);
     }
 
@@ -394,7 +401,7 @@ mod tests {
         let mut seat = Seat::default();
         seat.post(&TERMS, 3, 1, 55, &[good(4, 2, 100)]);
         seat.accept(true).unwrap();
-        seat.made(&TERMS, ItemId(4), Some(2), 9);
+        seat.made(&TERMS, ItemId(4), Some(MachineId(2)), 9);
         let mut bytes = Vec::new();
         seat.write(&mut bytes);
         let mut r = Reader::new(&bytes);

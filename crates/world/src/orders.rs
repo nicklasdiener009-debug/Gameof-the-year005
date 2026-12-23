@@ -78,10 +78,10 @@ impl World {
         let bell = self.bell_ticks().max(4);
         Some(OrderView {
             coins: u64::try_from(order.gross() / 100).unwrap_or(u64::MAX),
-            drawing: (seat.wins + 1).is_multiple_of(terms.plans_every.max(1)),
+            drawing: seat.wins.saturating_add(1).is_multiple_of(terms.plans_every.max(1)),
             half_ends: (self.tick() / (bell / 2) + 1) * (bell / 2),
             second: self.second_half(),
-            accept_ends: order.bell * bell + bell / 4,
+            accept_ends: order.bell.saturating_mul(bell).saturating_add(bell / 4),
             order,
         })
     }
@@ -120,7 +120,7 @@ impl World {
         let one = |item| {
             let price = market.price(item)?;
             let value = self.content.item(item)?.value;
-            let family = self.family(item)?.0;
+            let family = self.family(item)?;
             self.can_make(team, item, &mut BTreeSet::new()).then_some(Candidate {
                 item,
                 family,
@@ -153,7 +153,7 @@ impl World {
             for (_, recipe, runs) in self.factory.finished(*site) {
                 let Some(r) = self.content.recipe(recipe) else { continue };
                 for &(item, n) in &r.outputs {
-                    let family = r.machines.first().map(|m| m.0);
+                    let family = r.machines.first().copied();
                     seat.made(&terms, item, family, u64::from(n) * u64::from(runs));
                 }
             }
