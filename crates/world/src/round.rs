@@ -20,11 +20,13 @@ pub(crate) struct Expedition {
     pub chests: crate::abbey::Chests,
     /// Those that still stand.
     pub guards: guards::Guards,
+    /// What they have in mind, and the danger. Saved in a section of its own.
+    pub alarm: crate::danger::Alarm,
     // Goods received on admission or found here, less confirmed exports.
     stock: BTreeMap<ItemId, u64>,
 }
 
-struct Carried<'a>(&'a Players, &'a Content);
+pub(crate) struct Carried<'a>(&'a Players, &'a Content);
 impl Bags for Carried<'_> {
     fn all(&self, id: PlayerId) -> Goods {
         let mut goods = Goods::new();
@@ -75,7 +77,7 @@ impl Expedition {
         {
             return Err(Bad::Value);
         }
-        Ok(Self { round, rules, stock, chests, guards })
+        Ok(Self { round, rules, stock, chests, guards, alarm: Default::default() })
     }
     pub fn count(&self, mut add: impl FnMut(ItemId, u64, &[u64], &[u64])) {
         for s in self.chests.values() {
@@ -127,7 +129,10 @@ impl World {
             *stock.entry(s.item).or_default() += u64::from(s.amount);
         }
         let guards = self.new_guards();
-        self.expedition = Some(Expedition { round, rules, stock, chests, guards });
+        let ids: Vec<PlayerId> = guards.keys().copied().collect();
+        let alarm = crate::danger::Alarm { chest: self.chest_worth(&chests), ..Default::default() };
+        self.expedition = Some(Expedition { round, rules, stock, chests, guards, alarm });
+        ids.into_iter().for_each(|id| self.arm_guard(id));
         Ok(())
     }
 
@@ -191,7 +196,16 @@ impl World {
         }) {
             return Err(Refusal::TooFar {});
         }
-        e.round.start_leaving(&e.rules, now, id)
+        let new = e.round.leaves(id).is_none();
+        e.round.start_leaving(&e.rules, now, id)?;
+        if new {
+            self.exit_heard(pos);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn carried(&self) -> impl Bags + '_ {
+        Carried(&self.players, &self.content)
     }
 
     /// What lies on the ground, under the numbers that `Take` knows it by.
@@ -233,6 +247,7 @@ impl World {
 
     pub(crate) fn round_step(&mut self, before: Vec<(PlayerId, Pos)>) {
         let now = self.tick();
+        self.danger_grows();
         let Some(e) = &mut self.expedition else { return };
         for (id, pos) in before {
             if self.players.get(id).is_some_and(|p| p.pos != pos) {
@@ -250,16 +265,28 @@ impl World {
     }
 
     pub(crate) fn died(&mut self, id: PlayerId) {
-        let Some(e) = &mut self.expedition else { return };
         if guards::is_guard(id) {
-            e.guards.remove(&id);
-            self.fights.forget(id);
-            return;
+            return self.guard_falls(id);
         }
+        let Some(e) = &mut self.expedition else { return };
         let pos = self.players.get(id).expect("fighter").pos;
         if let Some(outcome) = e.round.died(id, pos, &Carried(&self.players, &self.content)) {
             self.finish(outcome);
         }
+    }
+
+    /// It lies there for the rest of the round, unless hunters are sent: see `danger.rs`.
+    fn guard_falls(&mut self, id: PlayerId) {
+        let left = self.captain_leaves(id);
+        let Some(e) = &mut self.expedition else { return };
+        let Some(guard) = e.guards.remove(&id) else { return };
+        e.alarm.minds.remove(&id);
+        if let Some(s) = left.filter(|_| e.alarm.paid.insert(id)) {
+            e.round.leave(s.item, s.amount, guard.pos);
+            *e.stock.entry(s.item).or_default() += u64::from(s.amount);
+        }
+        self.fights.forget(id);
+        self.fights.gear.remove(&id);
     }
 
     /// The tick at which the exits of a round open.

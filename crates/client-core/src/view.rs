@@ -102,6 +102,8 @@ pub struct RoundNews {
     pub ends: u64,
     /// When the exit lets this player out.
     pub leaves: Option<u64>,
+    /// How much the guards are after this player's group, 0 to 3.
+    pub danger: u8,
     /// Those within 10 m: number, item and how many. `PlayerCommand::Take` takes from one.
     pub chests: Vec<(EntityId, ItemId, u32)>,
 }

@@ -308,9 +308,9 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         ),
         (Party { ready: vec![PlayerId(4)], why: Some(Refusal::NoRoom {}) }, Reliable, vec![38, 1, 4, 1, 6]),
         (
-            Round { exits_open: 300, ends: 400, leaves: Some(9), chests: vec![(EntityId(1), ItemId(3), 5)] },
+            Round { exits_open: 300, ends: 400, leaves: Some(9), danger: 2, chests: vec![(EntityId(1), ItemId(3), 5)] },
             Reliable,
-            vec![39, 172, 2, 144, 3, 1, 9, 1, 1, 3, 5],
+            vec![39, 172, 2, 144, 3, 1, 9, 2, 1, 1, 3, 5],
         ),
     ]
 }

@@ -532,6 +532,7 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 Event::PartDropped { pos } => {
                     return Some(("Event.PartDropped".into(), 0, Some(metres(&pos))));
                 }
+                Event::Noticed { pos, .. } => return Some(("Event.Noticed".into(), 0, Some(metres(&pos)))),
                 Event::HorseDown { entity, .. } | Event::HorseUp { entity } => {
                     let v = client.vehicles().iter().find(|v| v.entity == entity);
                     let at = v.map(|v| v.feet.map(|mm| (mm / 1000.0) as f32));

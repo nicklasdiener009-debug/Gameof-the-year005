@@ -97,5 +97,10 @@ wire_enum! {
         /// A player's trip into a round is over: `out` alive, or else lost. Told only to them,
         /// before they are sent home.
         74 TripOver { out: bool },
+        /// On an expedition: a guard at this place has seen somebody and calls the others.
+        86 Noticed { by: PlayerId, who: PlayerId, pos: Pos },
+        /// To a group on an expedition: what they have found draws the guards, from level 1 to 3. `hunted`: some have
+        /// just set off after them.
+        87 Danger { level: u8, hunted: bool },
     }
 }

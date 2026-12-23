@@ -234,6 +234,11 @@ impl Client {
         Some((left(round.ends), left(round.exits_open), round.leaves.map(left)))
     }
 
+    /// In a round: how much the guards are after this player's group, 0 to 3.
+    pub fn danger(&self) -> u8 {
+        self.view.round.as_ref().map_or(0, |r| r.danger)
+    }
+
     /// The number of the world the server has let the player into. It changes when the
     /// player crosses over; then `land` is another, too.
     pub fn world_id(&self) -> Option<u64> {

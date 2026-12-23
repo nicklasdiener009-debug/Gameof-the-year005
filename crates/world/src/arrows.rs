@@ -1,5 +1,6 @@
 //! Arrows in the air: the server flies them, and they stop in what they meet. A shield held towards them stops them.
 
+use crate::guards::is_guard;
 use crate::World;
 use ff_api::{Audience, Box3, Event, Ground, PlayerId, Solids};
 use ff_base::{wire_struct, Pos, STEPS_PER_SECOND};
@@ -64,7 +65,7 @@ impl World {
             let shoulder = field.stands(&f).0.plus(Pos::new(0, UP_MM, 0));
             let at = shoulder.plus(Pos::new(-way(d.x, OUT_MM), way(d.y, OUT_MM), way(d.z, OUT_MM)));
             // content from before there were arrows asks for none
-            if let Some(item) = self.content.find_item(ARROW) {
+            if let Some(item) = self.content.find_item(ARROW).filter(|_| !is_guard(by)) {
                 if self.players.bag_mut(by).is_none_or(|bag| bag.take(&vec![(item, 1)]).is_err()) {
                     continue;
                 }
@@ -138,15 +139,10 @@ impl World {
                 first = Some(first.map_or(part, |f| f.min(part)));
             }
         });
-        let riders: Vec<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
         let mut hit = None;
-        for (id, p) in self.players.all() {
-            let outside = self.expedition.as_ref().is_some_and(|e| e.round.pocket(id).is_none());
-            if id == by || p.put_away || outside || self.fights.has_fallen(id) || riders.contains(&id) {
-                continue;
-            }
-            let low = p.pos.plus(Pos::new(-HALF_MM, 0, -HALF_MM));
-            let high = p.pos.plus(Pos::new(HALF_MM, TALL_MM, HALF_MM));
+        for (id, pos) in self.targets(by) {
+            let low = pos.plus(Pos::new(-HALF_MM, 0, -HALF_MM));
+            let high = pos.plus(Pos::new(HALF_MM, TALL_MM, HALF_MM));
             if let Some(part) = enters(from, to, low, high).filter(|part| first.is_none_or(|f| *part < f)) {
                 first = Some(part);
                 hit = Some(id);
@@ -155,13 +151,24 @@ impl World {
         (first, hit)
     }
 
+    /// Everybody whom a shot or a spell of `by` can meet, and where they stand. Those of guards spare other guards.
+    pub(crate) fn targets(&self, by: PlayerId) -> Vec<(PlayerId, Pos)> {
+        let riders: Vec<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
+        let players = self.players.all().filter(|(id, p)| {
+            let outside = self.expedition.as_ref().is_some_and(|e| e.round.pocket(*id).is_none());
+            !(p.put_away || outside || self.fights.has_fallen(*id) || riders.contains(id))
+        });
+        let guards = self.guards().filter(|_| !is_guard(by)).map(|(id, pos, _)| (id, pos));
+        players.map(|(id, p)| (id, p.pos)).chain(guards).filter(|(id, _)| *id != by).collect()
+    }
+
     /// Whoever a shot or a spell meets: their place in a fight, if they are in one, and how they stand.
     pub(crate) fn meet(&self, who: PlayerId) -> Option<(Option<(usize, usize)>, Fighter)> {
-        let player = self.players.get(who)?;
+        let body = self.body_of(who)?;
         let place = self.fights.place(who);
         let struck = match place {
             Some((g, i)) => self.fights.groups[g].fight.fighters[i],
-            None => self.fights.newcomer(who, self.body_of(who)?, &Field { middle: player.pos }),
+            None => self.fights.newcomer(who, body, &Field { middle: body.pos }),
         };
         Some((place, struck))
     }
@@ -187,6 +194,7 @@ impl World {
             self.fights.note(who, &struck, self.step);
             let now = self.tick();
             match &mut self.expedition {
+                Some(_) if is_guard(who) => self.guard_struck(who, by),
                 Some(e) => e.round.hit(now, who),
                 None => self.hit_in_raid(who),
             }
@@ -204,7 +212,7 @@ impl World {
     }
 
     fn strikes(&mut self, arrow: Arrow, who: PlayerId, at: Pos) {
-        let Some(feet) = self.players.get(who).map(|p| p.pos.y) else { return };
+        let Some(feet) = self.body_of(who).map(|b| b.pos.y) else { return };
         let Some((place, mut struck)) = self.meet(who) else { return };
         let rules = &self.fights.rules;
         let part = match at.y.saturating_sub(feet) {

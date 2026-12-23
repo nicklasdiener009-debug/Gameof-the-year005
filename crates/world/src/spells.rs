@@ -130,20 +130,15 @@ impl World {
     fn bursts(&mut self, cast: Cast) {
         let numbers = self.fights.rules.spells[usize::from(cast.spell)].clone();
         let radius = numbers.radius_mm;
-        let riders: Vec<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
         let at = cast.at;
         let mut met = vec![];
-        for (id, p) in self.players.all() {
-            let outside = self.expedition.as_ref().is_some_and(|e| e.round.pocket(id).is_none());
-            if id == cast.by || p.put_away || outside || self.fights.has_fallen(id) || riders.contains(&id) {
-                continue;
-            }
-            let near = maths::hyp(i64::from(p.pos.x) - i64::from(at.x), i64::from(p.pos.z) - i64::from(at.z));
-            let level = p.pos.y >= at.y.saturating_sub(BELOW_MM) && p.pos.y <= at.y.saturating_add(ABOVE_MM);
+        for (id, pos) in self.targets(cast.by) {
+            let near = maths::hyp(i64::from(pos.x) - i64::from(at.x), i64::from(pos.z) - i64::from(at.z));
+            let level = pos.y >= at.y.saturating_sub(BELOW_MM) && pos.y <= at.y.saturating_add(ABOVE_MM);
             // no wall or floor between the middle of the burst and the chest
             let from = at.plus(Pos::new(0, 1000, 0));
-            if near <= radius && level && !self.walled(from, p.pos.plus(Pos::new(0, 1200, 0))) {
-                met.push((id, p.pos));
+            if near <= radius && level && !self.walled(from, pos.plus(Pos::new(0, 1200, 0))) {
+                met.push((id, pos));
             }
         }
         let count = met.len().min(255) as u8;

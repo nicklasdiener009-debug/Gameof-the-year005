@@ -45,7 +45,9 @@
     "SpellBroken": "sorcery_broken",
     "NewBreath": "breath",
     "CartRobbed": "blade_clash",
-    "TripOver": {"silent": "no sound yet"}
+    "TripOver": {"silent": "no sound yet"},
+    "Noticed": "guard_call",
+    "Danger": "ruin_bell"
   },
   "PlayerCommand": {
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},

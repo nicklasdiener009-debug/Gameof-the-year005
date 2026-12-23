@@ -500,7 +500,9 @@ impl Fights {
     pub(crate) fn everybody(&self) -> impl Iterator<Item = PlayerId> + '_ {
         let known = self.wishes.keys().chain(self.hurt.keys()).chain(self.fallen.keys()).chain(self.gear.keys());
         let known = known.chain(self.pieces.keys());
-        let known = known.chain(self.arrows.iter().map(|a| &a.by)).chain(self.spells.iter().map(|s| &s.by));
+        // an arrow may fly on when the guard that sent it is no more
+        let arrows = self.arrows.iter().map(|a| &a.by).filter(|id| !is_guard(**id));
+        let known = known.chain(arrows).chain(self.spells.iter().map(|s| &s.by));
         self.groups.iter().flat_map(|g| &g.who).chain(known).copied()
     }
 }
@@ -703,7 +705,9 @@ impl World {
                     if damage > 0 {
                         blows.wounds.push((by, who, usize::from(e.part.unwrap_or(1) as u8)));
                         let now = self.tick();
-                        if let Some(e) = &mut self.expedition {
+                        if is_guard(who) {
+                            self.guard_struck(who, by);
+                        } else if let Some(e) = &mut self.expedition {
                             e.round.hit(now, who);
                         } else {
                             self.hit_in_raid(who);

@@ -566,6 +566,10 @@ void AFFHands::Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& 
 		return;
 	case FF_NO_RAID: Say(FString::Printf(TEXT("Nobody to raid at %02d:00"), Note.item), false); return;
 	case FF_TRIP_OVER: Say(Note.amount ? TEXT("You made it home with what you carried") : TEXT("Lost out there. What you carried is gone"), !Note.amount); return;
+	case FF_DANGER:
+		Say(Note.item ? TEXT("Guards are coming for what you found!") : Note.amount > 1
+			? TEXT("What you carry draws the guards. Some will come") : TEXT("The guards look out for you now"), Note.item || Note.amount > 1);
+		return;
 	case FF_RAID_STARTED: Say(Note.amount ? TEXT("Raiders are coming!") : TEXT("The raid has started"), Note.amount != 0); return;
 	case FF_RAID_ENDED: Say(Note.amount ? TEXT("The raid is over") : TEXT("The raid is over and did not count"), false); return;
 	case FF_WALL_ATTACKED: Say(TEXT("A wall is under attack"), true); return;

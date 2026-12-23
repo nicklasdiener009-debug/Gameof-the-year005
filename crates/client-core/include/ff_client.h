@@ -310,6 +310,7 @@ enum {
                        * played from another place meanwhile. It is not tried again */
     FF_CLOCK_CHANGED = 13, /* item (the number of the guild clock): it runs, or has another bonus */
     FF_TRIP_OVER = 70,  /* back home: amount is 1 when what was carried came along */
+    FF_DANGER = 87,     /* on an expedition: amount is the danger, 1 to 3; item is 1 when guards have just set off */
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */

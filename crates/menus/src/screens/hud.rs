@@ -205,9 +205,20 @@ impl Hud {
             () if exits > 0.0 => w.with("hud.expedition.closed", &[("time", &clock(exits))]),
             () => w.say("hud.expedition.open"),
         };
-        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 80.0), vec2(300.0, 50.0));
+        let danger = match num(&e["danger"]) as u8 {
+            0 => None,
+            1 => Some(("hud.expedition.danger_1", TEXT)),
+            2 => Some(("hud.expedition.danger_2", BAD)),
+            _ => Some(("hud.expedition.danger_3", BAD)),
+        };
+        let tall = if danger.is_some() { 72.0 } else { 50.0 };
+        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 80.0), vec2(300.0, tall));
         kit.look.plate(p, "leaf", place.expand(4.0));
         let middle = place.center().x;
+        if let Some((words, colour)) = danger {
+            let at = pos2(middle, place.top() + 57.0);
+            kit.write(p, at, Align2::CENTER_CENTER, &w.say(words), SMALL, colour, Weight::Medium);
+        }
         kit.write(p, pos2(middle, place.top() + 16.0), Align2::CENTER_CENTER, &title, BODY, HEAD, Weight::Bold);
         kit.write(p, pos2(middle, place.top() + 36.0), Align2::CENTER_CENTER, &under, SMALL, SOFT, Weight::Regular);
     }

@@ -218,6 +218,30 @@ impl Round {
         Ok(())
     }
 
+    /// Something of the place itself lies there from now on, and belongs to whoever finds it.
+    pub fn leave(&mut self, item: ItemId, amount: u32, pos: Pos) {
+        self.lay_down(item, amount, pos, None);
+    }
+
+    /// The number of the group that a player inside came with.
+    pub fn group(&self, player: PlayerId) -> Option<u32> {
+        self.people.get(&player).map(|t| t.group)
+    }
+
+    /// What a player inside carries and did not bring, also in the pocket.
+    pub fn found(&self, player: PlayerId, bags: &dyn Bags) -> Goods {
+        let Some(me) = self.people.get(&player) else { return Goods::new() };
+        let mut goods = bags.all(player);
+        me.pocket.iter().for_each(|(item, n)| add(&mut goods, *item, *n));
+        for (item, brought) in &me.brought {
+            if let Some(n) = goods.get_mut(item) {
+                *n = n.saturating_sub(*brought);
+            }
+        }
+        goods.retain(|_, n| *n > 0);
+        goods
+    }
+
     fn lay_down(&mut self, item: ItemId, amount: u32, pos: Pos, of: Option<TripId>) {
         if amount > 0 {
             self.piles.insert(PileId(self.next_pile), Pile { item, amount, pos, of, asked: false });
