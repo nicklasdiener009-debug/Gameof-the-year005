@@ -126,7 +126,7 @@ class Baked(unittest.TestCase):
                 eight = [data[i] * 256 + data[i + 1] - 32768 for i in range(at, at + 16, 2)]
                 turn = [v / 32767 for v in eight[4:]]
                 size = math.sqrt(sum(c * c for c in turn))
-                return [v / 4096 for v in eight[:3]], eight[3] / 4096, [c / size for c in turn]
+                return [v / bake.Moves.FINE for v in eight[:3]], eight[3] / bake.Moves.FINE, [c / size for c in turn]
 
             for _ in range(50):
                 row, was, now = dice.randrange(2), dice.randrange(steps), dice.randrange(steps)
