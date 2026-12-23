@@ -403,6 +403,8 @@ pub struct Game {
     pub armory: Vec<Armed>,
     pub deeds: Deeds,
     pub raid: Raid,
+    /// The villages would make goods for this small team, and it has asked for none yet.
+    pub village_waits: bool,
     pub contract: Contract,
     pub clocks: Vec<ClockState>,
     pub old_machine: Option<crate::map::OldMachine>,

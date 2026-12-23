@@ -400,6 +400,30 @@ wire_struct! {
         pub folk: Vec<FolkNews>,
         /// Who of the team has joined which guild, by player in rising order.
         pub guilds: Vec<(PlayerId, Guild)>,
+        /// What the villages make for the team.
+        pub village: VillageNews,
+    }
+}
+
+wire_struct! {
+    #[derive(Default)]
+    pub struct VillageNews {
+        /// In the order in which they were asked for; only the first `most` are brought.
+        pub goods: Vec<VillageGood>,
+        pub most: u32,
+        /// Milestones and great deliveries until there is one more; 0 when there never is.
+        pub next_in: u32,
+        /// The ticks at which villages that were sent home can make something else.
+        pub rest: Vec<u64>,
+    }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct VillageGood {
+        pub item: ItemId,
+        /// The chest it is brought to.
+        pub store: EntityId,
     }
 }
 

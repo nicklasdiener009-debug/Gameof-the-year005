@@ -478,6 +478,13 @@ impl Site {
         }
     }
 
+    pub(crate) fn room(&self, content: &Content, entity: EntityId, item: ItemId) -> Option<u32> {
+        match &self.nodes[self.node(entity).ok()?].what {
+            What::Store(s) => Some(s.room(content, item)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn node(&self, entity: EntityId) -> Result<u32, Refusal> {
         match self.built.get(&entity) {
             Some(Built::Node(n)) => Ok(*n),

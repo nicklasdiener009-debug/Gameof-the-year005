@@ -353,6 +353,7 @@ impl World {
             PlayerCommand::Sell { market, item, amount } => self.sell(who, market, Stack { item, amount }),
             PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
             PlayerCommand::AcceptOrder { market, item } => self.accept_order(who, market, item),
+            PlayerCommand::AskVillage { store, item } => self.ask_village(who, store, item),
             PlayerCommand::DeliverOrder { market, item, amount } => {
                 self.deliver_order(who, market, Stack { item, amount })
             }
@@ -1174,7 +1175,7 @@ impl World {
     }
 
     /// The site of something that this player's team has built and that is within reach.
-    fn own(&self, who: Who, entity: EntityId, reach_mm: u64) -> Result<SiteId, Refusal> {
+    pub(crate) fn own(&self, who: Who, entity: EntityId, reach_mm: u64) -> Result<SiteId, Refusal> {
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
         if built.team != who.team {
             return Err(Refusal::NotYours {});

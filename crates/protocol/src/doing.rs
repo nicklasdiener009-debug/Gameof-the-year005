@@ -69,6 +69,7 @@ impl Doing {
             | Buy { market: entity, .. }
             | AcceptOrder { market: entity, .. }
             | DeliverOrder { market: entity, .. }
+            | AskVillage { store: entity, .. }
             | PlacePart { machine: entity, .. }
             | SetPart { machine: entity, .. }
             | OfferTrade { yard: entity, .. }

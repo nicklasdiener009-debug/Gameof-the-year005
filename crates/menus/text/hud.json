@@ -76,6 +76,7 @@
 	"find.yours": "Yours. Still in it: {n}. Stand by it.",
 	"tip.raid": "A Raid Hour is coming. Press {k_raid} to see it and sign your team up.",
 	"tip.guild": "The guilds take members now, and your first is free. Press {k_stage}, then Guilds.",
+	"tip.village": "Your team is small, so the villages make some goods for you. Open a chest and press Ask the villages.",
 	"tip.first_camp": "With others: {k_ping} points at what you see, {k_chat} talks, {k_map} opens the map.",
 	"tip.first_tools": "Wrong spot? {k_build_remove} takes a building away and {k_build_undo} takes back your last step.",
 	"tip.splitting_and_joining": "Don't build it twice: {k_build_copy} copies part of your factory, and {k_blueprints} keeps it as a blueprint.",

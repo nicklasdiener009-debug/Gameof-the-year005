@@ -83,11 +83,13 @@ const PIECES: u32 = 28;
 const CARRIED: u32 = 36;
 /// What the guards of a round have in mind, and the danger of its groups. Rounds from before that have none.
 const ALARM: u32 = 35;
+/// What the villages make for small teams. Only there once a team has asked for something.
+const VILLAGES: u32 = 41;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 33] = [
+const LAYOUTS: [(u32, u16); 34] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -121,6 +123,7 @@ const LAYOUTS: [(u32, u16); 33] = [
     (ALARM, 1),
     (TENDING, 1),
     (CALLS, 1),
+    (VILLAGES, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -200,6 +203,7 @@ impl World {
             self.expedition.is_some(),
             !self.tending.is_empty(),
             self.calls != Default::default(),
+            !self.villages.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -252,6 +256,7 @@ impl World {
             MARKS => self.marks.put(out),
             CARRIED => self.carried.put(out),
             CALLS => self.calls.put(out),
+            VILLAGES => self.villages.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -294,6 +299,7 @@ impl World {
         let wild = parts.remove(&(WILD, 0));
         let tending = parts.remove(&(TENDING, 0));
         let calls = parts.remove(&(CALLS, 0));
+        let villages = parts.remove(&(VILLAGES, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -413,6 +419,13 @@ impl World {
         if let Some(bytes) = calls {
             world.calls = read("calls", bytes, names, Wire::get)?;
             world.forget_unknown_calls();
+        }
+        if let Some(bytes) = villages {
+            world.villages = read("villages", bytes, names, Wire::get)?;
+            world.forget_old_village_goods();
+            if !world.villages_fit() {
+                return Err("villages: not possible".into());
+            }
         }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;

@@ -9,7 +9,7 @@ from content import good, item, large, machine, recipe, stacks, unlock
 from content_checker.__main__ import main
 from content_checker.checks import reach, run_checks
 from content_checker.flow import Network
-from content_checker.hours import WAITS, check_hours, check_pace, effort, estimate, load_assumptions
+from content_checker.hours import WAITS, check_hours, check_pace, check_team_sizes, effort, estimate, load_assumptions
 from content_checker.load import FORMAT_CHECKER, LoadError, convert, read_folder
 
 A = load_assumptions()
@@ -404,3 +404,29 @@ def test_broken_folder_is_exit_code_2(tmp_path, capsys):
 def test_missing_format_checker():
     with pytest.raises(LoadError):
         read_folder(".", "/nowhere.py")
+
+
+def with_help(start, pct=0):
+    d = good()
+    numbers = {"goods_start_1": start, "goods_pct_1": pct, "machines_stage_1": 4, "machines_stage_2": 6}
+    d["balance"] = {f"village_{i}": {"id": f"village_{i}", "value": v} for i, v in numbers.items()}
+    return convert(d)[0]
+
+
+def test_villages_help_a_small_team_only():
+    hours = lambda c, team: sum(estimate(c, TYPICAL, team, 0.8).per_stage().values())
+    alone = [hours(with_help(start), 1) for start in (0, 1, 3)]
+    assert alone[1] < alone[0] and alone[2] <= alone[1]
+    assert hours(with_help(0, 100), 1) < alone[0], "with every step one more"
+    assert hours(with_help(1), 2) == hours(with_help(0), 2)
+
+
+def test_what_a_great_delivery_asks_for_the_villages_do_not_make():
+    assert [i for p in with_help(1).brought.values() for i in p.outputs] == ["charcoal"]
+
+
+def test_a_smaller_team_must_not_be_quicker():
+    c = convert(good())[0]
+    one, two = (estimate(c, TYPICAL, n, 0.8) for n in (1, 2))
+    assert check_team_sizes({1: one}, two) == []
+    assert [f.code for f in check_team_sizes({1: two}, one)] == ["SMALLER_IS_QUICKER"]

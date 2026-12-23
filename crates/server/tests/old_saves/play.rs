@@ -571,6 +571,24 @@ fn doors(s: &mut Script, who: PlayerId, at: Near) {
     s.act(who, PlayerCommand::Remove { entity: wall });
 }
 
+/// The villages make two goods for somebody alone, and are sent home with one of them.
+fn villages(s: &mut Script, who: PlayerId, team: u16, at: Near) {
+    s.buy_unlocks(who, team, None);
+    let known = s.game.world.progress().team(TeamId(team)).unwrap();
+    let good = |i: &ItemId| {
+        let id = &s.content.item(*i).unwrap().id;
+        s.content.village_recipe(*i).is_some() && known.may_make(s.content.find_recipe(id).unwrap())
+    };
+    let goods: Vec<ItemId> = (0..s.content.items.len() as u16).map(ItemId).filter(good).take(2).collect();
+    let chests = [30, -30].map(|x| s.machine(who, "chest", at(x, 0), 0));
+    for (store, item) in chests.into_iter().zip(goods) {
+        s.act(who, PlayerCommand::AskVillage { store, item: Some(item) });
+    }
+    let team = TeamId(team);
+    s.until(120, "goods from the villages", |s| s.game.world.village_view(team).goods.iter().all(|g| g.begun));
+    s.act(who, PlayerCommand::AskVillage { store: chests[0], item: None });
+}
+
 /// With every place in the bag taken, what a taken down chest held waits in a parcel.
 fn parcel(s: &mut Script, who: PlayerId, at: Near) {
     s.visit(who, at, 200, 0);
@@ -757,10 +775,12 @@ pub fn expedition(content: Content) -> Script {
 pub fn guests(content: Content) -> Script {
     use ff_api::{RaidSide, TripId};
     let mut s = Script::new(content.clone());
-    s.go_on_with(content);
     s.server(ServerCommand::Started { epoch: 1 });
     let (ada, bea) = (s.join("Ada", 0), s.join("Bea", 0));
-    s.join("Cy", 1);
+    let cy = s.join("Cy", 1);
+    let start = s.map.start(TeamId(1));
+    villages(&mut s, cy, 1, &|x, z| (start.x + x * M / 10, start.z + z * M / 10));
+    s.go_on_with(content);
     s.server(ServerCommand::HourAhead { hour: 500_000, in_ticks: 400 * 20 });
     for player in [ada, bea] {
         s.act(player, PlayerCommand::SignUp { hour: 500_000 });
@@ -775,6 +795,8 @@ pub fn guests(content: Content) -> Script {
         s.server(ServerCommand::VisitRaid { raid: 7, name: name.into(), trip, goods });
     }
     assert_eq!(s.game.world.guests().here.len(), 2);
+    let help = s.game.world.village_view(TeamId(1));
+    assert!(help.goods.iter().any(|g| g.begun) && !help.rest.is_empty(), "goods made for a small team");
     s.run(3);
     s
 }

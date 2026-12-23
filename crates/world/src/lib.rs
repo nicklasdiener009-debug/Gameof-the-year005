@@ -44,6 +44,7 @@ mod spells;
 mod state;
 mod tend;
 mod travel;
+mod village;
 mod walls;
 mod ways;
 mod wild;
@@ -79,6 +80,7 @@ use raids::RaidHours;
 use sites::Sites;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+pub use village::{VillageGood, VillageView, Villages};
 
 /// What a loaded world can't be: damaged, or made with something that no longer exists.
 pub type LoadError = String;
@@ -117,6 +119,7 @@ pub struct World {
     guests: guests::Guests,
     carried: std::collections::BTreeMap<ff_api::TripId, carried::Carried>,
     contracts: orders::Contracts,
+    villages: village::AllVillages,
     expedition: Option<round::Expedition>,
     /// Guards to practise with, where the map has a spot for one.
     sparring: BTreeMap<PlayerId, ff_base::Pos>,
@@ -179,6 +182,7 @@ impl World {
             guests: Default::default(),
             carried: Default::default(),
             contracts: Default::default(),
+            villages: Default::default(),
             expedition: None,
             sparring,
             looks: BTreeMap::new(),
@@ -265,6 +269,7 @@ impl World {
             self.factory.tick(&self.content);
             self.tick_market();
             self.tick_orders();
+            self.tick_villages();
             self.watch_sites();
             self.learn();
             self.tick_raids();

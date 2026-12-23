@@ -373,7 +373,14 @@ balance+=[{"id":"wall_store_full_hours","value":24,"unit":"hours","min":12,"max"
  *({"id":f"market_special_per_day_stage_{n}","value":v,"unit":"items_per_team","min":v//4,"max":v*5,"note":"For each special raw material while the team is in this stage. Liquids are sold in barrels, and a barrel counts as one."} for n,v in ((3,3000),(4,6000),(5,20000))),
  {"id":"expedition_special_crate","value":200,"unit":"items","min":50,"max":1000,"note":"One crate of a special raw material found on an expedition."},
  {"id":"water_wheels_per_river_site","value":8,"unit":"wheels","min":2,"max":30,"note":"Keeps horse mills, windmills and engines useful."}]
-balance+=[{"id":f"team_delivery_pct_{s['players']}","value":s["delivery_pct"],"unit":"percent","min":10,"max":100,"note":"What a team of this size delivers of the full amount for a stage."} for s in json.loads((H/"team_sizes.json").read_text())["sizes"]]
+TEAMS=json.loads((H/"team_sizes.json").read_text())
+balance+=[{"id":f"team_delivery_pct_{s['players']}","value":s["delivery_pct"],"unit":"percent","min":10,"max":100,"note":"What a team of this size delivers of the full amount for a stage."} for s in TEAMS["sizes"]]
+balance+=[b for s in TEAMS["sizes"] for b in (
+ {"id":f"village_goods_start_{s['players']}","value":s["village_goods_start"],"unit":"goods","min":0,"max":20,"note":"So many goods the villages make for a team of this size from the start, so that few players need not plan every line."},
+ {"id":f"village_goods_pct_{s['players']}","value":s["village_goods_pct"],"unit":"percent","min":0,"max":300,"note":"And so many more with every 100 milestones and great deliveries."})]
+balance+=[{"id":f"village_machines_stage_{n}","value":v,"unit":"machines","min":1,"max":100,"note":"As much of each of these goods as so many plain machines make, while the team is in this stage."} for n,v in enumerate(TEAMS["village_machines_per_stage"],1)]
+balance+=[{"id":"village_stacks","value":TEAMS["village_stacks"],"unit":"stacks","min":1,"max":20,"note":"The villages fill a chest up to so many stacks of their goods."},
+ {"id":"village_rest_minutes","value":TEAMS["village_rest_minutes"],"unit":"minutes","min":0,"max":240,"note":"So long a village that already brought something needs before it makes something else."}]
 balance+=[{"id":"alternate_choices_per_find","value":3,"unit":"recipes","min":2,"max":4,"note":"A find shows this many recipes, the player keeps one."}]
 balance+=[{"id":"blueprint_search_seconds","value":30,"unit":"seconds","min":5,"max":600,"note":"So long one stays by an old machine to work out its plan. Each more member of the team there counts as much."},
           {"id":"blueprint_reach_m","value":8,"unit":"metres","min":2,"max":30,"note":"So near the old machine one has to be."},

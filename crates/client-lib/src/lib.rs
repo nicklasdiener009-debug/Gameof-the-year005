@@ -15,6 +15,7 @@ mod prepare;
 mod real;
 mod shelf;
 mod sound;
+mod village;
 mod weather;
 
 pub use cover::{cover, FfCover};

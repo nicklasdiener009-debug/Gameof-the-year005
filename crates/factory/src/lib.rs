@@ -229,6 +229,11 @@ impl Factory {
         self.site_of(entity)?.view(content, entity)
     }
 
+    /// How many more of this item fit into a store; `None` for anything else.
+    pub fn room(&self, content: &Content, entity: EntityId, item: ItemId) -> Option<u32> {
+        self.site_of(entity)?.room(content, entity, item)
+    }
+
     /// How much of the last minute (60 to 70 seconds) a crafter or extractor has worked, in
     /// percent, at whatever speed. A new recipe and loading start it anew, so it is the same on
     /// the server and in a mirror only if both have run for that long: it is for showing, and

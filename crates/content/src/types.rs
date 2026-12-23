@@ -217,6 +217,16 @@ pub enum TransportKind {
     Post,
 }
 
+impl Machine {
+    /// Whether goods go in and out here by belt, as in a chest or a yard, and not into the ground,
+    /// a wall or an animal.
+    pub fn is_open_store(&self) -> bool {
+        self.kind == MachineKind::Storage
+            && self.slots > 0
+            && self.ports.iter().any(|p| p.kind == PortKind::Belt && p.flow == Flow::Out)
+    }
+}
+
 impl TransportKind {
     /// Stands at one place, with openings on its sides. The others are lines, or move.
     pub fn is_junction(self) -> bool {
@@ -542,6 +552,31 @@ impl Content {
         let pct = self.balance.get("clock_new_bonus_pct").copied().unwrap_or(10).clamp(0, 100) as u64;
         let part = |n: u32| (u64::from(n) * pct).div_ceil(100) as u32;
         goods.iter().map(|(i, n)| (*i, part(*n))).filter(|(_, n)| *n > 0).collect()
+    }
+
+    /// How the villages make this good for a small team: by its usual recipe, the one with its own id. Only solid
+    /// products that something else is made of or paid with; what a great delivery asks for a team makes itself.
+    /// `load.py` of the content checker counts by the same rule.
+    pub fn village_recipe(&self, item: ItemId) -> Option<&Recipe> {
+        let good = self.item(item).filter(|i| i.form == Form::Solid)?;
+        let recipe = self.recipe(self.find_recipe(&good.id)?)?;
+        let asks = |list: &Amounts| list.iter().any(|(i, _)| *i == item);
+        let used = self.recipes.iter().any(|r| asks(&r.inputs))
+            || self.unlocks.iter().any(|u| asks(&u.cost))
+            || self.machines.iter().any(|m| asks(&m.build_cost))
+            || self.transports.iter().any(|t| asks(&t.build_cost))
+            || self.structures.iter().any(|s| asks(&s.build_cost));
+        let makes = recipe.outputs.first().is_some_and(|(i, _)| *i == item);
+        (makes && used && !self.stages.iter().any(|s| asks(&s.delivery))).then_some(recipe)
+    }
+
+    /// Pieces of it, and the ticks the villages take for them while the team is in this stage.
+    pub fn village_rate(&self, item: ItemId, stage: StageId) -> Option<(u64, u64)> {
+        let recipe = self.village_recipe(item)?;
+        let key = format!("village_machines_stage_{}", self.stage(stage)?.order);
+        let machines = self.balance.get(&key).copied().unwrap_or(0).clamp(0, 1000) as u64;
+        let pieces = u64::from(recipe.outputs.first()?.1) * machines;
+        (pieces > 0).then_some((pieces, u64::from(recipe.ticks.max(1))))
     }
 
     pub fn treatment(&self, item: ItemId) -> Option<&Treatment> {

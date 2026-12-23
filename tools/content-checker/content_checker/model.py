@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 
 POWER = "$power"  # pseudo item: 1 unit = 1 kW for 1 second
+VILLAGE = "from the villages: "  # begins the names of the processes that stand for goods the villages bring
 
 
 @dataclass
@@ -72,6 +73,9 @@ class Content:
     fare: dict = field(default_factory=dict)  # "meal" or "drink" -> the items that are one
     fare_hours: float = 0.5                  # so long one meal or drink works
     walls: list = field(default_factory=list)  # (unlock name, {item: amount a day}), in the order they open
+    village: dict = field(default_factory=dict)  # players -> goods the villages make for them: (more per milestone or delivery, from the start)
+    brought: dict = field(default_factory=dict)  # the processes that stand for goods the villages bring
+    village_machines: list = field(default_factory=list)  # per stage: as fast as so many machines they make each of them
 
 
 @dataclass(frozen=True)

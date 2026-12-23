@@ -40,7 +40,7 @@ pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{
     BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing,
-    TeamNews, TeamShare, BUILT_SQUARE_M,
+    TeamNews, TeamShare, VillageNews, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
