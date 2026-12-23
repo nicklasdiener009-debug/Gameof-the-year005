@@ -15,7 +15,7 @@
 //! - Whoever lacks more gets more. Tanks on one main stand equally high.
 //! - A pipe carries so much a second and no more: see `flow.rs`.
 
-use crate::flow::Tree;
+use crate::flow::{Stocks, Tree};
 use crate::node::{Part, What};
 use crate::site::{ports_of, Built, Site};
 use crate::PipeView;
@@ -171,7 +171,9 @@ impl Site {
                 _ => Role::In,
             };
             // Two entrances of one machine on the same main bring no more than one.
-            let same = all.iter().rposition(|m| m.0 == n && m.1 == Role::In).filter(|_| role == Role::In);
+            // The openings of one machine follow each other in `spots`.
+            let mine = all.iter().enumerate().rev().take_while(|m| m.1 .0 == n);
+            let same = mine.filter(|_| role == Role::In).find(|m| m.1 .1 == Role::In).map(|m| m.0);
             let place = same.unwrap_or_else(|| {
                 all.push((n, role));
                 all.len() - 1
@@ -304,53 +306,59 @@ impl Site {
         let level = level + kept_fresh;
 
         let next = self.floor.clock.now + 1;
+        let all = [waste.clone(), fresh.clone()];
         let given = split(first + second + third, &wants);
         let waste = split(first + kept_waste, &waste);
         let fresh = split(second + kept_fresh, &fresh);
         let levels = split(level, &room);
 
-        // What goes out of and into each member, cut down to what the pipes carry.
-        let mut give: Vec<u64> = (0..members.len()).map(|i| waste[i] + fresh[i]).collect();
-        let mut take = given;
+        // What goes out of and into each, as far as that fits through the pipes.
+        let mut out: Vec<u64> = (0..members.len()).map(|i| waste[i] + fresh[i]).collect();
+        let mut into = given.clone();
         for (i, (_, role)) in members.iter().enumerate() {
             if *role == Role::Tank {
-                give[i] = tanks[i].saturating_sub(levels[i]);
-                take[i] = levels[i].saturating_sub(tanks[i]);
+                out[i] = tanks[i].saturating_sub(levels[i]);
+                into[i] = levels[i].saturating_sub(tanks[i]);
             }
         }
-        tree.fit(&mut give, &mut take);
+        let mut moved = first + second + third + kept_waste + kept_fresh;
+        let (given, waste, fresh, levels) = if tree.holds(&out, &into) {
+            (given, waste, fresh, levels)
+        } else {
+            let have = Stocks { want: &wants, waste: &all[0], fresh: &all[1], level: &tanks, room: &room };
+            let fits = tree.squeeze(&have, most);
+            moved = sum(&fits.0).max(sum(&fits.1) + sum(&fits.2));
+            fits
+        };
 
-        let (mut passed, mut left_tanks, mut entered_tanks) = (0, 0, 0);
         for (i, (n, role)) in members.iter().enumerate() {
-            match role {
+            let moved = match role {
                 Role::Tank => {
-                    (left_tanks, entered_tanks) = (left_tanks + give[i], entered_tanks + take[i]);
                     if let What::Tank(t) = &mut self.nodes[*n].what {
-                        (t.item, t.have) = (item, (tanks[i] + take[i] - give[i]) as u32);
+                        (t.item, t.have) = (item, levels[i] as u32);
                     }
-                    continue;
+                    0
                 }
                 Role::In => {
                     if let Some(p) = self.used(*n, item) {
-                        p.have += take[i] as u32;
+                        p.have += given[i] as u32;
                     }
+                    given[i]
                 }
                 Role::Out { slot, of } => {
-                    passed += give[i];
-                    let mut left = give[i];
+                    let mut left = waste[i] + fresh[i];
                     for p in self.made(*n, *slot, *of).filter(|p| p.item == item) {
                         let some = left.min(p.have.into());
                         p.have -= some as u32;
                         left -= some;
                     }
+                    waste[i] + fresh[i]
                 }
-            }
-            if give[i] + take[i] > 0 {
+            };
+            if moved > 0 {
                 self.floor.clock.call(*n, next);
             }
         }
-        // What one tank gives another is not counted.
-        let moved = passed + left_tanks.saturating_sub(entered_tanks);
         Some((item, u32::try_from(moved).unwrap_or(u32::MAX)))
     }
 }

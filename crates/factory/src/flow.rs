@@ -2,7 +2,7 @@
 //! a second, and this cuts it down to what fits through.
 //!
 //! The pipes are read as a tree: from the first spot outwards, pipes side by side adding up.
-//! A pipe that closes a ring carries nothing extra. On a tree there is one way between two
+//! A pipe that closes a ring carries nothing extra, and the widest pipes make the tree. On a tree there is one way between two
 //! spots, so matching what is given with what is taken as near as can be, and passing on only
 //! what fits, moves the most that can be moved. What is near is served first; what shares a
 //! pipe shares it by how much it could do.
@@ -37,11 +37,27 @@ impl Tree {
             let sum = wide.entry((*a.min(b), *a.max(b))).or_default();
             *sum = sum.saturating_add(*rate);
         }
+        // The widest first, so that a thin pipe across never takes the place of a wide one.
+        let mut wide: Vec<((usize, usize), u64)> = wide.into_iter().collect();
+        wide.sort_by_key(|(ends, rate)| (u64::MAX - rate, *ends));
+        let mut groups: Vec<usize> = (0..spots).collect();
+        fn group(groups: &mut [usize], mut s: usize) -> usize {
+            while groups[s] != s {
+                groups[s] = groups[groups[s]];
+                s = groups[s];
+            }
+            s
+        }
         let mut next: Vec<Vec<(usize, u64)>> = vec![vec![]; spots];
         for ((a, b), rate) in wide {
-            next[a].push((b, rate));
-            next[b].push((a, rate));
+            let (x, y) = (group(&mut groups, a), group(&mut groups, b));
+            if x != y {
+                groups[x] = y;
+                next[a].push((b, rate));
+                next[b].push((a, rate));
+            }
         }
+        next.iter_mut().for_each(|n| n.sort_unstable());
         let mut seen = vec![false; spots];
         let mut order: Vec<Hop> = Vec::with_capacity(spots);
         let mut narrowest = u64::MAX;
@@ -69,13 +85,27 @@ impl Tree {
         Self { order, narrowest }
     }
 
-    /// Cuts down what each spot gives and takes, so that no pipe carries more than it can.
-    /// What is given is as much as what is taken, before and after.
-    pub(crate) fn fit(&self, give: &mut [u64], take: &mut [u64]) {
+    /// Whether giving and taking so much, as much of the one as of the other, fits.
+    pub(crate) fn holds(&self, give: &[u64], take: &[u64]) -> bool {
         // Most mains never come near what their pipes can carry.
         if give.iter().sum::<u64>() <= self.narrowest {
-            return;
+            return true;
         }
+        // What goes from each spot towards the root.
+        let mut over: Vec<i64> = give.iter().zip(take).map(|(g, t)| *g as i64 - *t as i64).collect();
+        self.order.iter().rev().all(|hop| {
+            self.order[hop.from..hop.to].iter().all(|b| {
+                let sum = over[b.spot];
+                over[hop.spot] += sum;
+                sum.unsigned_abs() <= b.rate
+            })
+        })
+    }
+
+    /// Moves as much from those who give to those who take as still fits, and cuts `give`
+    /// and `take` down to that. `net` is what went towards the root from each spot already
+    /// in this second, and is brought up to date.
+    pub(crate) fn pass(&self, give: &mut [u64], take: &mut [u64], net: &mut [i64]) {
         let n = give.len();
         // What a spot and all behind it can give and lack.
         let (mut has, mut lacks) = (give.to_vec(), take.to_vec());
@@ -85,7 +115,9 @@ impl Tree {
             for behind in &self.order[hop.from..hop.to] {
                 let s = behind.spot;
                 let met = has[s].min(lacks[s]);
-                (up_has[s], up_lacks[s]) = ((has[s] - met).min(behind.rate), (lacks[s] - met).min(behind.rate));
+                let free = |used: i64| (behind.rate as i64 - used).max(0) as u64;
+                up_has[s] = (has[s] - met).min(free(net[s]));
+                up_lacks[s] = (lacks[s] - met).min(free(-net[s]));
                 has[hop.spot] += up_has[s];
                 lacks[hop.spot] += up_lacks[s];
             }
@@ -95,6 +127,7 @@ impl Tree {
         for hop in &self.order {
             let v = hop.spot;
             let met = has[v].min(lacks[v]);
+            net[v] += gives[v] as i64 - takes[v] as i64;
             let behind = &self.order[hop.from..hop.to];
             // Shared between the spot itself and those behind it by what each can do.
             let share = |asked: u64, own: u64, up: &[u64]| {
@@ -109,11 +142,57 @@ impl Tree {
             }
         }
     }
+
+    /// The sharing of one second when the pipes can't take all of it: the same order as
+    /// without them, one kind after the other through what is still free. So what a thin
+    /// pipe holds back is made up from whoever can still get there. `most` is how full
+    /// by-products let the spring fill the tanks. Returns what each gets, what each gives
+    /// of by-products and from the ground, and how full each tank is afterwards.
+    pub(crate) fn squeeze(&self, have: &Stocks, most: u64) -> (Vec<u64>, Vec<u64>, Vec<u64>, Vec<u64>) {
+        let n = have.want.len();
+        let mut net = vec![0; n];
+        let mut pass = |from: &mut [u64], to: &mut [u64]| {
+            let (mut give, mut take) = (from.to_vec(), to.to_vec());
+            self.pass(&mut give, &mut take, &mut net);
+            from.iter_mut().zip(&give).for_each(|(a, b)| *a -= b);
+            to.iter_mut().zip(&take).for_each(|(a, b)| *a -= b);
+            (give, take)
+        };
+        let over = |a: &[u64], b: &[u64]| -> Vec<u64> { a.iter().zip(b).map(|(a, b)| a.saturating_sub(*b)).collect() };
+        let (mut want, mut waste, mut fresh) = (have.want.to_vec(), have.waste.to_vec(), have.fresh.to_vec());
+        let mut level = have.level.to_vec();
+        let part = split(most, have.room);
+
+        pass(&mut waste, &mut want);
+        let gone = pass(&mut over(&level, &part), &mut want).0;
+        level = over(&level, &gone);
+        pass(&mut fresh, &mut want);
+        pass(&mut level, &mut want);
+        let came = pass(&mut waste, &mut over(have.room, &level)).1;
+        level.iter_mut().zip(came).for_each(|(a, b)| *a += b);
+        let came = pass(&mut fresh, &mut over(&part, &level)).1;
+        level.iter_mut().zip(came).for_each(|(a, b)| *a += b);
+        // Tanks come to stand equally high, as far as the pipes let them.
+        let even = split(level.iter().sum(), have.room);
+        let (gone, came) = pass(&mut over(&level, &even), &mut over(&even, &level));
+        level.iter_mut().zip(gone.iter().zip(&came)).for_each(|(a, (g, c))| *a = *a - g + c);
+
+        (over(have.want, &want), over(have.waste, &waste), over(have.fresh, &fresh), level)
+    }
+}
+
+/// What everybody on a main has or lacks, by their places.
+pub(crate) struct Stocks<'a> {
+    pub want: &'a [u64],
+    pub waste: &'a [u64],
+    pub fresh: &'a [u64],
+    pub level: &'a [u64],
+    pub room: &'a [u64],
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Tree;
+    use super::{Stocks, Tree};
     use ff_base::Rng;
 
     #[test]
@@ -121,13 +200,30 @@ mod tests {
         // Two givers, a pipe of 50 between two crosses, two takers.
         let tree = Tree::new(6, &[(0, 2, 100), (1, 2, 100), (2, 3, 50), (3, 4, 100), (3, 5, 100)]);
         let (mut give, mut take) = ([60, 60, 0, 0, 0, 0], [0, 0, 0, 0, 90, 30]);
-        tree.fit(&mut give, &mut take);
+        tree.pass(&mut give, &mut take, &mut [0; 6]);
         assert_eq!((give, take), ([25, 25, 0, 0, 0, 0], [0, 0, 0, 0, 38, 12]));
         // A second pipe beside it doubles what goes through.
         let tree = Tree::new(6, &[(0, 2, 100), (1, 2, 100), (2, 3, 50), (3, 2, 50), (3, 4, 100), (3, 5, 100)]);
         let (mut give, mut take) = ([60, 60, 0, 0, 0, 0], [0, 0, 0, 0, 90, 30]);
-        tree.fit(&mut give, &mut take);
+        tree.pass(&mut give, &mut take, &mut [0; 6]);
         assert_eq!((give.iter().sum::<u64>(), take.iter().sum::<u64>()), (100, 100));
+        // A thin pipe across a wide way takes nothing from it.
+        let tree = Tree::new(3, &[(0, 1, 100), (1, 2, 100), (0, 2, 50)]);
+        assert!(tree.holds(&[100, 0, 0], &[0, 0, 100]));
+    }
+
+    #[test]
+    fn what_a_thin_pipe_holds_back_comes_from_elsewhere() {
+        // A full spring behind a thin pipe, and a tank right beside the one who wants.
+        let tree = Tree::new(3, &[(0, 2, 50), (1, 2, 100)]);
+        let have = Stocks {
+            want: &[0, 0, 80],
+            waste: &[0, 0, 0],
+            fresh: &[200, 0, 0],
+            level: &[0, 500, 0],
+            room: &[0, 500, 0],
+        };
+        assert_eq!(tree.squeeze(&have, 500), (vec![0, 0, 80], vec![0, 0, 0], vec![50, 0, 0], vec![0, 470, 0]));
     }
 
     /// Any tree: nothing appears, nothing goes beyond what was asked or what a pipe carries,
@@ -146,7 +242,7 @@ mod tests {
                 take[b] += 1;
             }
             let (asked_give, asked_take) = (give.clone(), take.clone());
-            Tree::new(n, &pipes).fit(&mut give, &mut take);
+            Tree::new(n, &pipes).pass(&mut give, &mut take, &mut vec![0; n]);
             assert_eq!(give.iter().sum::<u64>(), take.iter().sum::<u64>(), "{round}");
             assert!((0..n).all(|v| give[v] <= asked_give[v] && take[v] <= asked_take[v]), "{round}");
             // What goes over the pipe below `v`, outwards counted negative.

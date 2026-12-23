@@ -63,6 +63,88 @@ struct Node {
     broken: bool,
 }
 
+type Bags = BTreeMap<PortRef, u32>;
+
+struct Tree {
+    main: Vec<PortRef>,
+    /// From the roots outwards.
+    order: Vec<PortRef>,
+    behind: BTreeMap<PortRef, Vec<(PortRef, u32)>>,
+}
+
+impl Tree {
+    fn holds(&self, moving: &BTreeMap<PortRef, (u32, u32)>) -> bool {
+        let mut over: BTreeMap<PortRef, i64> = BTreeMap::new();
+        for p in self.order.iter().rev() {
+            let (out, into) = moving.get(p).copied().unwrap_or_default();
+            let mut sum = i64::from(out) - i64::from(into);
+            for (b, rate) in self.behind.get(p).into_iter().flatten() {
+                if over[b].unsigned_abs() > u64::from(*rate) {
+                    return false;
+                }
+                sum += over[b];
+            }
+            over.insert(*p, sum);
+        }
+        true
+    }
+
+    /// From those who give to those who take through what is still free; takes away what
+    /// went. `net` is what has gone towards the root from each spot.
+    fn pass(&self, give: &mut Bags, take: &mut Bags, net: &mut BTreeMap<PortRef, i64>) {
+        let of = |bags: &Bags, p: &PortRef| bags.get(p).copied().unwrap_or(0);
+        let passes = |can: (u32, u32), rate: u32, used: i64| {
+            let met = can.0.min(can.1);
+            let free = |used: i64| (i64::from(rate) - used).max(0) as u32;
+            ((can.0 - met).min(free(used)), (can.1 - met).min(free(-used)))
+        };
+        let used = |net: &BTreeMap<PortRef, i64>, p: &PortRef| net.get(p).copied().unwrap_or(0);
+        let mut can: BTreeMap<PortRef, (u32, u32)> = BTreeMap::new();
+        for p in self.order.iter().rev() {
+            let mut sum = (of(give, p), of(take, p));
+            for (b, rate) in self.behind.get(p).into_iter().flatten() {
+                let up = passes(can[b], *rate, used(net, b));
+                sum = (sum.0 + up.0, sum.1 + up.1);
+            }
+            can.insert(*p, sum);
+        }
+        let mut asked: BTreeMap<PortRef, (u32, u32)> = BTreeMap::new();
+        let mut done: BTreeMap<PortRef, (u32, u32)> = BTreeMap::new();
+        for p in &self.order {
+            let from_root = asked.get(p).copied().unwrap_or_default();
+            let met = can[p].0.min(can[p].1);
+            let kids: Vec<_> = self
+                .behind
+                .get(p)
+                .into_iter()
+                .flatten()
+                .map(|(b, rate)| (*b, passes(can[b], *rate, used(net, b))))
+                .collect();
+            *net.entry(*p).or_default() += i64::from(from_root.0) - i64::from(from_root.1);
+            let shared = |total: u32, mine: u32, theirs: Vec<u32>| -> Vec<u32> {
+                let list: Vec<_> = std::iter::once(mine).chain(theirs).map(|w| (EntityId(0), w)).collect();
+                by_weight(total, &list).map(|s| s.1).collect()
+            };
+            let gives = shared(met + from_root.0, of(give, p), kids.iter().map(|k| k.1 .0).collect());
+            let takes = shared(met + from_root.1, of(take, p), kids.iter().map(|k| k.1 .1).collect());
+            done.insert(*p, (gives[0], takes[0]));
+            for (i, kid) in kids.iter().enumerate() {
+                asked.insert(kid.0, (gives[i + 1], takes[i + 1]));
+            }
+        }
+        // A second entrance of a machine brings nothing of its own.
+        for p in &self.main {
+            let went = done.get(p).copied().unwrap_or_default();
+            if let Some(n) = give.get_mut(p) {
+                *n -= went.0;
+            }
+            if let Some(n) = take.get_mut(p) {
+                *n -= went.1;
+            }
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Slow {
     content: Content,
@@ -479,7 +561,7 @@ impl Slow {
         let more_wells = (sum(&wells) - used_wells).min(room(up_to, level));
         level += more_wells;
 
-        let takers: Vec<_> = by_weight(used_waste + used_wells + used_tanks, &takers).collect();
+        let takers_get: Vec<_> = by_weight(used_waste + used_wells + used_tanks, &takers).collect();
         let givers: Vec<_> =
             by_weight(used_waste + more_waste, &waste).chain(by_weight(used_wells + more_wells, &wells)).collect();
         let levels: Vec<_> = by_weight(level, &tanks).collect();
@@ -493,32 +575,92 @@ impl Slow {
             };
             *main.iter().find(fits).unwrap()
         };
+        let out_of = |e: EntityId| *main.iter().find(|p| p.entity == e && self.comes_out(**p) == Some(item)).unwrap();
+        let before = |e: EntityId| count(&self.nodes[&e].input, item);
         let mut moving: BTreeMap<PortRef, (u32, u32)> = BTreeMap::new();
-        for (e, n) in &takers {
+        for (e, n) in &takers_get {
             moving.entry(place(*e, Some(Flow::In))).or_default().1 += n;
         }
         for (e, n) in &givers {
-            for p in main.iter().filter(|p| p.entity == *e && self.comes_out(**p) == Some(item)) {
-                moving.entry(*p).or_default().0 += n;
-            }
+            moving.entry(out_of(*e)).or_default().0 += n;
         }
-        let before = |e: EntityId| count(&self.nodes[&e].input, item);
         for (e, n) in &levels {
             let spot = moving.entry(place(*e, None)).or_default();
             *spot = (before(*e).saturating_sub(*n), n.saturating_sub(before(*e)));
         }
-        let moving = self.through_pipes(main, moving);
 
-        let into: Vec<_> = takers.iter().map(|(e, _)| (*e, moving[&place(*e, Some(Flow::In))].1)).collect();
+        // When the pipes can't take all that: one kind after the other through what is free.
+        let tree = self.tree(main);
+        if !tree.holds(&moving) {
+            let by = |list: &[(EntityId, u32)], at: &dyn Fn(EntityId) -> PortRef| -> Bags {
+                list.iter().map(|(e, n)| (at(*e), *n)).collect()
+            };
+            let mut want = by(&takers, &|e| place(e, Some(Flow::In)));
+            let had = [by(&waste, &out_of), by(&wells, &out_of)];
+            let [mut used, mut dug] = had.clone();
+            let room = by(&tanks, &|e| place(e, None));
+            let mut level: Bags = tanks.iter().map(|(e, _)| (place(*e, None), before(*e))).collect();
+            let spread = |total: u32| -> Bags { by_weight(total, &tanks).map(|(e, n)| (place(e, None), n)).collect() };
+            let part = spread(up_to);
+            let over = |a: &Bags, b: &Bags| -> Bags {
+                a.iter().map(|(p, n)| (*p, n.saturating_sub(b.get(p).copied().unwrap_or(0)))).collect()
+            };
+            let mut net = BTreeMap::new();
+
+            tree.pass(&mut used, &mut want, &mut net);
+            let mut too_full = over(&level, &part);
+            let was = too_full.clone();
+            tree.pass(&mut too_full, &mut want, &mut net);
+            level = over(&level, &over(&was, &too_full));
+            tree.pass(&mut dug, &mut want, &mut net);
+            tree.pass(&mut level, &mut want, &mut net);
+            for (from, up_to) in [(&mut used, &room), (&mut dug, &part)] {
+                let mut space = over(up_to, &level);
+                let was = space.clone();
+                tree.pass(from, &mut space, &mut net);
+                for (p, n) in over(&was, &space) {
+                    *level.get_mut(&p).unwrap() += n;
+                }
+            }
+            let even = spread(level.values().sum());
+            let (mut high, mut low) = (over(&level, &even), over(&even, &level));
+            let was = (high.clone(), low.clone());
+            tree.pass(&mut high, &mut low, &mut net);
+            for (p, n) in over(&was.0, &high) {
+                *level.get_mut(&p).unwrap() -= n;
+            }
+            for (p, n) in over(&was.1, &low) {
+                *level.get_mut(&p).unwrap() += n;
+            }
+
+            moving.clear();
+            for (e, lacked) in &takers {
+                let spot = place(*e, Some(Flow::In));
+                moving.entry(spot).or_default().1 = lacked - want[&spot];
+            }
+            for (list, had, left) in [(&waste, &had[0], &used), (&wells, &had[1], &dug)] {
+                for (e, _) in list.iter() {
+                    let spot = out_of(*e);
+                    moving.entry(spot).or_default().0 = had[&spot] - left[&spot];
+                }
+            }
+            for (p, n) in &level {
+                let had = before(p.entity);
+                moving.insert(*p, (had.saturating_sub(*n), n.saturating_sub(had)));
+            }
+        }
+
+        let moving = |p: &PortRef| moving.get(p).copied().unwrap_or_default();
+        let into: Vec<_> = takers.iter().map(|(e, _)| (*e, moving(&place(*e, Some(Flow::In))).1)).collect();
         let mine = |e: EntityId| main.iter().filter(move |p| p.entity == e);
         let out: Vec<_> = givers
             .iter()
-            .map(|(e, _)| (*e, mine(*e).filter(|p| self.comes_out(**p) == Some(item)).map(|p| moving[p].0).sum()))
+            .map(|(e, _)| (*e, mine(*e).filter(|p| self.comes_out(**p) == Some(item)).map(|p| moving(p).0).sum()))
             .collect();
         let levels: Vec<_> = levels
             .iter()
             .map(|(e, _)| {
-                let (out, into) = moving[&place(*e, None)];
+                let (out, into) = moving(&place(*e, None));
                 (*e, count(&self.nodes[e].input, item) + into - out)
             })
             .collect();
@@ -534,90 +676,60 @@ impl Slow {
         }
     }
 
-    /// No pipe carries more in a second than it can. The pipes are a tree from the spot where
-    /// the most of them meet; what is near is served first.
-    fn through_pipes(
-        &self,
-        main: &BTreeSet<PortRef>,
-        moving: BTreeMap<PortRef, (u32, u32)>,
-    ) -> BTreeMap<PortRef, (u32, u32)> {
+    /// The pipes of a main as a tree: the widest first, rooted where the most of them meet.
+    fn tree(&self, main: &BTreeSet<PortRef>) -> Tree {
         // Entrances of one machine are one spot.
         let way_in = |p: &PortRef| {
             let n = &self.nodes[&p.entity];
             !self.is_tank(n) && self.machine(n).is_some_and(|m| m.ports[usize::from(p.port)].flow == Flow::In)
         };
         let one = |p: PortRef| {
-            let first = main.iter().find(|q| q.entity == p.entity && way_in(q));
             if way_in(&p) {
-                *first.unwrap()
+                *main.iter().find(|q| q.entity == p.entity && way_in(q)).unwrap()
             } else {
                 p
             }
         };
-        let mut next: BTreeMap<PortRef, BTreeMap<PortRef, u32>> =
-            main.iter().map(|p| (one(*p), BTreeMap::new())).collect();
+        let mut pipes: BTreeMap<(PortRef, PortRef), u32> = BTreeMap::new();
         for (pipe, (a, b)) in &self.pipes {
             let (a, b) = (self.spot(*a), self.spot(*b));
             if main.contains(&a) && one(a) != one(b) {
-                *next.get_mut(&one(a)).unwrap().entry(one(b)).or_default() += self.rates[pipe];
-                *next.get_mut(&one(b)).unwrap().entry(one(a)).or_default() += self.rates[pipe];
+                *pipes.entry((one(a).min(one(b)), one(a).max(one(b)))).or_default() += self.rates[pipe];
+            }
+        }
+        let mut pipes: Vec<_> = pipes.into_iter().collect();
+        pipes.sort_by_key(|(ends, rate)| (u32::MAX - rate, *ends));
+        let mut next: BTreeMap<PortRef, BTreeMap<PortRef, u32>> =
+            main.iter().map(|p| (one(*p), BTreeMap::new())).collect();
+        let mut used = vec![];
+        for ((a, b), rate) in pipes {
+            let apart = joined(used.iter().copied()).iter().all(|g| !(g.contains(&a) && g.contains(&b)));
+            if apart {
+                used.push([a, b]);
+                next.get_mut(&a).unwrap().insert(b, rate);
+                next.get_mut(&b).unwrap().insert(a, rate);
             }
         }
         let mut roots: Vec<PortRef> = next.keys().copied().collect();
         roots.sort_by_key(|p| usize::MAX - next[p].len());
-        let mut behind: BTreeMap<PortRef, Vec<(PortRef, u32)>> = BTreeMap::new();
-        let mut order = vec![];
-        for root in &roots {
-            if order.contains(root) {
+        let mut tree = Tree { main: main.iter().copied().collect(), order: vec![], behind: BTreeMap::new() };
+        for root in roots {
+            if tree.order.contains(&root) {
                 continue;
             }
-            let mut at = order.len();
-            order.push(*root);
-            while at < order.len() {
-                for (to, rate) in &next[&order[at]] {
-                    if !order.contains(to) {
-                        order.push(*to);
-                        behind.entry(order[at]).or_default().push((*to, *rate));
+            let mut at = tree.order.len();
+            tree.order.push(root);
+            while at < tree.order.len() {
+                for (to, rate) in &next[&tree.order[at]] {
+                    if !tree.order.contains(to) {
+                        tree.order.push(*to);
+                        tree.behind.entry(tree.order[at]).or_default().push((*to, *rate));
                     }
                 }
                 at += 1;
             }
         }
-        // From the far ends: what a spot and all behind it can give and lack.
-        let mut can: BTreeMap<PortRef, (u32, u32)> = BTreeMap::new();
-        let passes = |(has, lacks): (u32, u32), rate: u32| {
-            let met = has.min(lacks);
-            ((has - met).min(rate), (lacks - met).min(rate))
-        };
-        for p in order.iter().rev() {
-            let mut sum = moving.get(p).copied().unwrap_or_default();
-            for (b, rate) in behind.get(p).into_iter().flatten() {
-                let up = passes(can[b], *rate);
-                sum = (sum.0 + up.0, sum.1 + up.1);
-            }
-            can.insert(*p, sum);
-        }
-        let mut asked: BTreeMap<PortRef, (u32, u32)> = BTreeMap::new();
-        let mut done = BTreeMap::new();
-        for p in &order {
-            let (has, lacks) = can[p];
-            let from_root = asked.get(p).copied().unwrap_or_default();
-            let met = has.min(lacks);
-            let own = moving.get(p).copied().unwrap_or_default();
-            let kids: Vec<_> = behind.get(p).into_iter().flatten().map(|(b, r)| (*b, passes(can[b], *r))).collect();
-            let shared = |total: u32, mine: u32, theirs: Vec<u32>| -> Vec<u32> {
-                let list: Vec<_> = std::iter::once(mine).chain(theirs).map(|w| (EntityId(0), w)).collect();
-                by_weight(total, &list).map(|s| s.1).collect()
-            };
-            let gives = shared(met + from_root.0, own.0, kids.iter().map(|k| k.1 .0).collect());
-            let takes = shared(met + from_root.1, own.1, kids.iter().map(|k| k.1 .1).collect());
-            done.insert(*p, (gives[0], takes[0]));
-            for (i, kid) in kids.iter().enumerate() {
-                asked.insert(kid.0, (gives[i + 1], takes[i + 1]));
-            }
-        }
-        // A second entrance of a machine brings nothing of its own.
-        main.iter().map(|p| (*p, done.get(p).copied().unwrap_or_default())).collect()
+        tree
     }
 
     fn act(&mut self, e: EntityId, n: &mut Node) {
