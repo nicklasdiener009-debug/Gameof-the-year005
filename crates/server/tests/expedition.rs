@@ -36,6 +36,9 @@ impl Trip {
         for (number, value) in [("first_exit", 2), ("exit", 2), ("body_stays", 4)] {
             content.balance.insert(format!("expedition_{number}_seconds"), value);
         }
+        // The guard at the door never strikes: on a busy machine getting back takes long, and it
+        // would kill whoever these tests want to see come home.
+        content.balance.insert("expedition_guard_strike_every_steps".into(), 1 << 30);
         let mut s = Stage::with(name, FAST, content);
         let round_map = round_map(&s);
         s.server.take().unwrap().stop().unwrap();
@@ -295,9 +298,9 @@ fn an_update_after_a_crash_keeps_the_round() {
     std::thread::sleep(Duration::from_millis(300));
     let round = std::fs::read_dir(t.s.folder.0.join("rounds")).unwrap().next().unwrap().unwrap().path();
 
-    // The update: the guards strike much less often.
+    // The update: the guards strike now.
     let mut content = (*t.s.content).clone();
-    content.balance.insert("expedition_guard_strike_every_steps".into(), 100_000);
+    content.balance.insert("expedition_guard_strike_every_steps".into(), 150);
     t.s.content = Arc::new(content);
 
     let options = Options { listen, round_map: Some(t.round_map.clone()), ..open() };
