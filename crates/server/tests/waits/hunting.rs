@@ -9,9 +9,11 @@ fn both_see_the_game_and_the_archer_gets_the_meat() {
     let mut content = easy_content();
     // nothing is shy, so that walking up to it is sure to work
     ["still", "walk", "run"].iter().for_each(|k| _ = content.balance.insert(format!("wild_wary_{k}_mm"), 0));
+    // and there is plenty, so that a deer is in sight wherever the server lets them in
+    content.balance.insert("wild_animals".into(), 400);
     let mut s = Stage::with("hunting", FAST, content);
     let (ada, eve) = (s.join("Ada", 0), s.join("Eve", 0));
-    s.until(20, "game", |s| !s.players[ada].client.animals().is_empty());
+    s.until(20, "a deer", |s| s.players[ada].client.animals().iter().any(|a| a.kind == 0));
 
     let feet = |s: &Stage, who: usize| s.players[who].client.me().feet;
     let far = |at: [f64; 3], from: [f64; 3]| (at[0] - from[0]).hypot(at[2] - from[2]);
