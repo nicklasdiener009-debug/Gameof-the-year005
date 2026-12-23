@@ -96,6 +96,8 @@ impl Machine {
             (_, 0..=1) => vec2(1000.0, 500.0),
             _ => vec2(1000.0, if a["next_tier"].is_null() { 610.0 } else { 690.0 }),
         };
+        // The market is two long lists.
+        let size = if a["market"].is_null() { size } else { vec2(1100.0, 690.0) };
         let mut title = kit.words.name("machine", id);
         let craft = text_of(&a["craft"]);
         if !craft.is_empty() {
@@ -536,24 +538,27 @@ impl Machine {
         let mut at = pos2(room.left(), track.bottom() + 36.0);
         let at_usual =
             |value: String| kit.words.with("machine.at_usual", &[("value", &value), ("at", &percent(kit, USUAL))]);
+        // Says where it ends, so that long amounts push the next one along.
         let compare = |at: egui::Pos2, icon: &str, value: String, before: String| {
             kit.draw_icon(&p, icon, Rect::from_min_size(at, Vec2::splat(34.0)), Color32::WHITE);
             let wide = kit.write(&p, at + vec2(43.0, 17.0), Align2::LEFT_CENTER, &value, BIG, TEXT, Weight::Bold);
+            let mut end = at.x + 43.0 + wide;
             if room.width() > 480.0 {
                 let beside = at + vec2(53.0 + wide, 18.0);
                 let words = at_usual(before);
-                kit.write(&p, beside, Align2::LEFT_CENTER, &words, SMALL, SOFT, Weight::Regular);
+                end = beside.x + kit.write(&p, beside, Align2::LEFT_CENTER, &words, SMALL, SOFT, Weight::Regular);
             }
+            end
         };
         if let Some(out) = list(&shown["outputs"]).first() {
             let item = text_of(&out["item"]);
-            compare(
+            let end = compare(
                 at,
                 &format!("item.{item}"),
                 kit.words.per_min(item, num(&out["per_min"])),
                 kit.words.per_min(item, num(&usual_now["outputs"][0]["per_min"])),
             );
-            at.x += room.width() / 2.0;
+            at.x = (at.x + room.width() / 2.0).max(end + 16.0);
         }
         compare(at, "ui.power", kit.words.force(num(&shown["power_kw"])), kit.words.force(num(&usual_now["power_kw"])));
         let extra = num(&shown["power_kw"]) - num(&usual_now["power_kw"]);
@@ -1035,30 +1040,37 @@ fn deal(ui: &mut Ui, kit: &Kit, side: &str, row: &Value, coins: f64) -> Option<f
     let price = kit.words.number(each, if selling && each.fract() != 0.0 { 1 } else { 0 });
     let moving = if row["percent"].is_null() { "" } else { "_moving" };
     let percent = number(num(&row["percent"]));
-    let words = kit.words.with(
+    let about = kit.words.with(
         &format!("machine.market.{side}_line{moving}"),
-        &[("item", &name), ("n", &count), ("price", &price), ("percent", &percent)],
+        &[("n", &count), ("price", &price), ("percent", &percent)],
     );
     let mut chosen = None;
-    ui.horizontal(|ui| {
-        let (icon, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
-        kit.draw_icon(ui.painter(), &format!("item.{item}"), icon, Color32::WHITE);
-        let wide = ui.available_width() - 196.0;
-        ui.allocate_ui(vec2(wide, 34.0), |ui| {
-            ui.set_width(wide);
-            kit.text(ui, words, SMALL, TEXT, Weight::Regular);
-        });
-        // Ten at a time, or all that there is.
-        for (key, amount) in [("one", 1.0), ("many", most.min(100.0))] {
-            let label = kit.words.with(&format!("machine.market.{side}_{key}"), &[("n", &number(amount.max(1.0)))]);
-            let spoken = format!("{label} {name}");
-            let button = kit.button(ui, &label, Kind::Plain, amount >= 1.0 && most >= 1.0, vec2(88.0, 32.0));
-            kit.speak(&button, &spoken, amount >= 1.0 && most >= 1.0);
-            if button.clicked() {
-                chosen = Some(amount);
-            }
+    let (on, _) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, 52.0), Sense::hover());
+    let p = ui.painter().clone();
+    kit.look.plate(&p, "card", on.expand(1.0));
+    let icon = Rect::from_center_size(pos2(on.left() + 26.0, on.center().y), Vec2::splat(36.0));
+    kit.draw_icon(&p, &format!("item.{item}"), icon, Color32::WHITE);
+    let x = on.left() + 52.0;
+    let wide = on.right() - x - 196.0;
+    kit.write_in(&p, pos2(x, on.top() + 8.0), wide, &name, BODY, TEXT, Weight::Bold);
+    kit.write_in(&p, pos2(x, on.top() + 29.0), wide, &about, SMALL, SOFT, Weight::Regular);
+    // One, or a whole load: a hundred at most.
+    let load = most.min(100.0);
+    for (n, (key, amount)) in [("one", 1.0), ("many", load)].into_iter().enumerate() {
+        // With one to deal in, the second button would only say the same again.
+        if key == "many" && load <= 1.0 {
+            continue;
         }
-    });
+        let label = kit.words.with(&format!("machine.market.{side}_{key}"), &[("n", &number(amount.max(1.0)))]);
+        let place = Rect::from_min_size(pos2(on.right() - 190.0 + n as f32 * 94.0, on.top() + 10.0), vec2(88.0, 32.0));
+        let can = most >= 1.0;
+        let button = kit.button_at(ui, place, &label, Kind::Plain, can);
+        kit.speak(&button, &format!("{label} {name}"), can);
+        if button.clicked() {
+            chosen = Some(amount);
+        }
+    }
+    ui.add_space(6.0);
     chosen
 }
 
