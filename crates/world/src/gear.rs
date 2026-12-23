@@ -164,8 +164,8 @@ impl World {
 
     /// Whoever strikes somebody down takes the pieces they had on.
     pub(crate) fn looted(&mut self, by: PlayerId, who: PlayerId) {
-        // a guard owns nothing
-        if by == who || is_guard(by) {
+        // a guard owns nothing, and what a guest wears on would be lost on the way home
+        if by == who || is_guard(by) || self.is_guest(by) {
             return;
         }
         let gear = self.fights.gear(who);

@@ -163,7 +163,7 @@ impl World {
             Goods::new()
         };
         *self.players.bag_mut(player).expect("known player") = Bag::with_slots(vec![None; slots]);
-        self.fights.send_off(player);
+        self.fights.forget(player);
         if here {
             let _ = self.leave(player);
         }

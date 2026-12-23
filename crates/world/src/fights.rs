@@ -269,10 +269,15 @@ impl Fights {
         self.wishes.insert(id, wish);
     }
 
-    /// A guard that was struck down: nothing of it is left.
+    /// A guard that was struck down, or a guest who has gone home: nothing of them is left.
     pub(crate) fn forget(&mut self, id: PlayerId) {
         self.send_off(id);
         self.hurt.remove(&id);
+        self.fallen.remove(&id);
+        self.gear.remove(&id);
+        self.pieces.remove(&id);
+        self.arrows.retain(|a| a.by != id);
+        self.spells.retain(|s| s.by != id);
     }
 
     /// Whoever is taken somewhere else is in no fight any more, and wants nothing with a sword.

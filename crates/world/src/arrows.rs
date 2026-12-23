@@ -102,7 +102,8 @@ impl World {
             arrow.speed.y -= drop;
             let s = arrow.speed;
             let to = arrow.at.plus(Pos::new(s.x / steps, s.y / steps, s.z / steps));
-            if !self.meets(arrow, to) && self.step < arrow.born + life {
+            // A guest who fell in this step has gone home, arrows and all.
+            if !self.meets(arrow, to) && self.step < arrow.born + life && self.body_of(arrow.by).is_some() {
                 arrow.at = to;
                 self.fights.arrows.push(arrow);
             }

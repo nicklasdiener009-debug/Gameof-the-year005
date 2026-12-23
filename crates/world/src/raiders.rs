@@ -561,7 +561,8 @@ impl World {
             return Err(Refusal::NotPossibleHere {});
         }
         let mut there: BTreeMap<ItemId, u32> = BTreeMap::new();
-        for stack in self.factory.contents(&self.content, store) {
+        // Not what a run has already taken in: nobody can get that out of a working machine.
+        for stack in self.factory.takeable(&self.content, store) {
             let sum = there.entry(stack.item).or_default();
             *sum = sum.saturating_add(stack.amount);
         }

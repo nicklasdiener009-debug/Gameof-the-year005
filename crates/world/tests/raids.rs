@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::{STEPS_PER_TICK, TICKS_PER_SECOND};
+use ff_combat::BOW;
 use ff_content::{Content, StageId};
 use ff_world::World;
 
@@ -487,7 +488,8 @@ mod here {
         let zed = visits(&mut g, 700, 1, 5);
         let rob = PlayerCommand::RobStore { store: chest };
         assert_eq!(g.try_as(zed, rob.clone()), Err(Refusal::NotPossibleHere {}), "not on the land yet");
-        g.try_as(zed, PlayerCommand::Equip { gear: [0; 4] }).unwrap();
+        // A bow, which nobody but the raided world remembers.
+        g.try_as(zed, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
         go(&mut g, zed, a.x, a.z);
         seconds(&mut g, 1);
         g.try_as(zed, rob.clone()).unwrap();
@@ -500,6 +502,7 @@ mod here {
         let trip = TripId { home: 9, epoch: 1, counter: 1 };
         assert_eq!(g.w.guests().leaving[&trip][&item], 45);
         g.assert_balanced();
+        loaded(&g.w, &g.w.sections()).unwrap();
     }
 
     /// A chest behind a wall is out of reach until the wall is broken, however near it is.
