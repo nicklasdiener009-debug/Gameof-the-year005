@@ -226,7 +226,9 @@ fn pour(pumps: &mut [Pump], zone: usize, reach: i64, amount: u32, takers: &mut [
         let Some((way, up)) = next else { break };
         let equal = |t: &&mut Taker| t.zone == way.zone && t.up == up;
         let room = takers.iter_mut().filter(equal).map(|t| t.room).sum::<u32>();
-        let most = way.through.iter().map(|p| pumps[*p].left).min().unwrap_or(left);
+        // A pump that is on the way twice carries it twice.
+        let twice = |p: &usize| way.through.iter().filter(|q| *q == p).count() as u32;
+        let most = way.through.iter().map(|p| pumps[*p].left / twice(p)).min().unwrap_or(left);
         let mut n = left.min(room).min(most);
         left -= n;
         way.through
