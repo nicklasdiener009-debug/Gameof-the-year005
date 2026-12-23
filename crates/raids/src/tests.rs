@@ -28,7 +28,7 @@ const NUMBERS: &str = "length_seconds 3600 sign_up_closes_seconds 300 opens_with
     upkeep_pct_team_4 100 upkeep_pct_at_0 60 upkeep_pct_at_5 100 upkeep_pct_at_10 170 upkeep_pct_at_20 285
     upkeep_pct_at_40 480 upkeep_pct_at_80 810 upkeep_pct_at_160 1360 upkeep_pct_at_320 2290
     part_points_tier_3 1 part_points_tier_4 2 part_points_tier_5 3 tools_per_site 3
-    alarm_again_seconds 30 beat_tool_seconds 4 smoke_seconds 60 bait_seconds 90
+    alarm_again_seconds 30 beat_tool_seconds 4 smoke_seconds 60 bait_seconds 90 fodder_seconds 600
     portcullis_seconds 120 homing_seconds 20 geese_metres 12 geese_soft_metres 3
     mirror_metres 150";
 

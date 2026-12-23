@@ -136,6 +136,16 @@ fn the_use_key_gets_on_a_horse_and_off_again() {
         me.c.handle([at[0], at[1] + 1700.0, at[2]], way, Some(Fingers::default()), 0.0).0.use_would
     };
     assert_eq!(would(&mut me, [0.0, -600.0, 1800.0]), Use::GetOn);
+    // A click opens what it carries.
+    let click = |me: &mut Hands, way: [f64; 3]| {
+        let at = me.c.me().feet;
+        let fingers = Fingers { held: key::PLACE, pressed: key::PLACE, raise: 0 };
+        me.c.handle([at[0], at[1] + 1700.0, at[2]], way, Some(fingers), 0.0).1
+    };
+    assert!(click(&mut me, [0.0, -600.0, 1800.0]).contains(&Felt::Uses(horse)));
+    assert!(!click(&mut me, [1.0, -1.0, 0.0]).contains(&Felt::Uses(horse)), "looking away");
+    let eyes = |me: &mut Hands| me.c.eyes(5.0, 0.0, 0).height - me.c.me().feet[1] / 1000.0;
+    let on_foot = eyes(&mut me);
     let press = |me: &mut Hands, way: [f64; 3]| {
         for pressed in [key::USE, 0] {
             let at = me.c.me().feet;
@@ -146,6 +156,8 @@ fn the_use_key_gets_on_a_horse_and_off_again() {
     press(&mut me, [0.0, -600.0, 1800.0]);
     assert_eq!(me.c.me().riding, Some(horse), "{:?}", me.c.notes());
     me.rest(2);
+    assert!(eyes(&mut me) - on_foot > 0.4, "from the saddle one sees farther");
+    assert!(click(&mut me, [1.0, -1.0, 0.0]).contains(&Felt::Uses(horse)), "the own saddlebags");
     assert_eq!(would(&mut me, [1.0, -1.0, 0.0]), Use::GetOff);
     press(&mut me, [1.0, -1.0, 0.0]);
     assert_eq!(me.c.me().riding, None, "{:?}", me.c.notes());

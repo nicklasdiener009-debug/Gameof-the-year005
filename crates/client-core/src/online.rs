@@ -857,6 +857,14 @@ impl Online {
         self.fights.show(now, me, &view.walker, &mut view.swords);
         view.armed = self.fights.is_armed();
         view.carts = self.carts.values().map(|c| drive(c, now / STEPS_PER_TICK as f64, &view.land)).collect();
+        // A barge floats on the water; everything else stands on the land.
+        for c in &mut view.carts {
+            if view.content.transport(c.kind).is_some_and(|t| t.kind == ff_content::TransportKind::Boat) {
+                if let Some(water) = view.land.land().water(c.feet[0] as i32, c.feet[2] as i32) {
+                    c.feet[1] = c.feet[1].max(f64::from(water));
+                }
+            }
+        }
         view.vehicles.clear();
         for Known { what, seen } in self.vehicles.values_mut() {
             let Some(d) = seen.show(now, microseconds) else { continue };

@@ -18,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-REPOSITORY = "https://github.com/nicklasdiener009-debug/Gameof-the-year005.git"
+REPOSITORY = "https://github.com/nicklasdiener009-debug/bbachjumper.git"
 # Minutes per step of unreal/make.py, in order. A step that takes longer is stopped and counts as failed.
 # The last four may first wait 20 minutes for enough free memory, the test twice.
 STEPS = {"space": 2, "models": 10, "library": 10, "compile": 80, "assets": 60, "test": 75, "walk": 50}
