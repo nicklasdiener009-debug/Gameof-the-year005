@@ -272,6 +272,8 @@
     "crucible",
     "boiling_vat",
     "cooperage",
+    "ore_washer",
+    "rendering_vat",
     "grand_workshop",
     "mine_head_2",
     "pasture",
@@ -306,6 +308,8 @@
     "crucible",
     "boiling_vat",
     "cooperage",
+    "ore_washer",
+    "rendering_vat",
     "grand_workshop",
     "mine_head_2",
     "pasture",
@@ -341,6 +345,8 @@
     "crucible",
     "boiling_vat",
     "cooperage",
+    "ore_washer",
+    "rendering_vat",
     "grand_workshop",
     "mine_head_2",
     "pasture",
@@ -381,6 +387,8 @@
     "crucible",
     "boiling_vat",
     "cooperage",
+    "ore_washer",
+    "rendering_vat",
     "grand_workshop",
     "mine_head_2",
     "pasture",
@@ -416,6 +424,8 @@
     "crucible",
     "boiling_vat",
     "cooperage",
+    "ore_washer",
+    "rendering_vat",
     "grand_workshop",
     "mine_head_2",
     "pasture",
@@ -455,6 +465,8 @@
     "crucible",
     "boiling_vat",
     "cooperage",
+    "ore_washer",
+    "rendering_vat",
     "grand_workshop",
     "mine_head_2",
     "pasture",
@@ -489,6 +501,8 @@
     "crucible",
     "boiling_vat",
     "cooperage",
+    "ore_washer",
+    "rendering_vat",
     "grand_workshop",
     "mine_head_2",
     "pasture",
@@ -523,6 +537,8 @@
     "crucible",
     "boiling_vat",
     "cooperage",
+    "ore_washer",
+    "rendering_vat",
     "grand_workshop",
     "mine_head_2",
     "pasture",
@@ -557,6 +573,8 @@
     "crucible",
     "boiling_vat",
     "cooperage",
+    "ore_washer",
+    "rendering_vat",
     "grand_workshop",
     "mine_head_2",
     "pasture",
@@ -591,6 +609,8 @@
     "crucible",
     "boiling_vat",
     "cooperage",
+    "ore_washer",
+    "rendering_vat",
     "grand_workshop",
     "mine_head_2",
     "pasture",
@@ -1125,6 +1145,66 @@
   },
   {
    "machine": "cooperage",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "ore_washer",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      400,
+      100,
+      300
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      400,
+      250,
+      300
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "ore_washer",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "rendering_vat",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      300,
+      100,
+      200
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      300,
+      250,
+      200
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "rendering_vat",
    "slot": "mount",
    "from_tier": 1
   },
