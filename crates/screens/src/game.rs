@@ -379,12 +379,14 @@ pub struct Game {
     pub raid: Raid,
     pub contract: Contract,
     pub clocks: Vec<ClockState>,
+    pub old_machine: Option<crate::map::OldMachine>,
     /// None before the first raid hour.
     pub raid_report: Option<RaidReport>,
     pub wall_stores: Vec<WallStore>,
     pub parcels: Vec<Parcel>,
     pub land: Land,
     pub around: Around,
+    pub finds: Vec<crate::map::Find>,
 }
 
 /// A good whose price moves: `percent` of its value, above 100 only for the `fresh` pieces.

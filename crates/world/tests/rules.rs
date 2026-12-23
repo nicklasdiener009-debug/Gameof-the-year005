@@ -638,8 +638,9 @@ fn damaged_saves_never_panic() {
     for i in 0..good.len() {
         let mut bad = good.clone();
         let one = bad.remove(i);
-        // worlds from before there were swords have no section 10, and 29 is only there while the game is disturbed
-        assert_eq!(loaded(&g.w, &bad).is_err(), ![10, 29].contains(&one.id));
+        // worlds from before there were swords have no section 10, none before finds have 17, and 29 is only there
+        // while the game is disturbed
+        assert_eq!(loaded(&g.w, &bad).is_err(), ![10, 17, 29].contains(&one.id));
         bad.extend([one.clone(), one.clone()]);
         assert!(loaded(&g.w, &bad).is_err());
         bad.pop();

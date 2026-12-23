@@ -17,8 +17,8 @@ use ff_content::{
 };
 use ff_hands::{Section, What};
 use ff_protocol::{
-    BodyNews, CartTrip, End, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, Swing, TeamCount, TeamNews,
-    LOOK_UP_DEGREES,
+    BodyNews, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, Swing, TeamCount,
+    TeamNews, LOOK_UP_DEGREES,
 };
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
@@ -318,6 +318,10 @@ pub struct View {
     pub offers: BTreeMap<EntityId, OfferSeen>,
     /// Those of the own team in sight.
     pub parcels: BTreeMap<EntityId, Parcel>,
+    /// The old machines the team has learned from, by x and z.
+    pub searched: BTreeSet<(i32, i32)>,
+    /// The one the player stands at, and how far the search is in percent.
+    pub searching: Option<((i32, i32), u8)>,
     pub building: Building,
     /// The same things to point at, and what the player holds.
     pub hands: Hands,
@@ -328,6 +332,8 @@ pub struct View {
     pub unlocks: Option<BTreeSet<UnlockId>>,
     /// Coins, stage, deliveries and offers of the team.
     pub progress: TeamNews,
+    /// The very rare finds there are just now.
+    pub finds: Vec<FindSeen>,
     /// Where a key part lies on the ground, as the raid news last told it.
     pub part_lies: Option<Pos>,
     /// The others of the own team, wherever they are.
@@ -375,6 +381,8 @@ impl View {
             routes: BTreeMap::new(),
             offers: BTreeMap::new(),
             parcels: BTreeMap::new(),
+            searched: BTreeSet::new(),
+            searching: None,
             vehicles: vec![],
             animals: vec![],
             building: Building::new(),
@@ -383,6 +391,7 @@ impl View {
             slots: vec![],
             unlocks: Some(BTreeSet::new()),
             progress: TeamNews::default(),
+            finds: vec![],
             part_lies: None,
             mates: vec![],
             team_map: TeamMap::default(),
@@ -1141,6 +1150,7 @@ impl View {
             | PlayerCommand::DropPart {}
             | PlayerCommand::Repair { .. }
             | PlayerCommand::PickUpPart {}
+            | PlayerCommand::UseHomingStone {}
             | PlayerCommand::Cross { .. } => {}
             // Only the server knows whose land this is.
             PlayerCommand::ChooseTrades { .. } => {}
@@ -1149,9 +1159,7 @@ impl View {
                 self.hold(*item, 1)?;
             }
             // Not part of the world yet.
-            PlayerCommand::Exit {} | PlayerCommand::BeatTool { .. } | PlayerCommand::UseHomingStone {} => {
-                return Err(Refusal::NotPossibleHere {})
-            }
+            PlayerCommand::Exit {} | PlayerCommand::BeatTool { .. } => return Err(Refusal::NotPossibleHere {}),
         }
         Ok(vec![])
     }
