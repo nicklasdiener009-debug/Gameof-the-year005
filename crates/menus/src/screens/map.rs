@@ -105,6 +105,8 @@ fn way(kit: &Kit, to: Vec2) -> String {
 
 impl Map {
     pub fn opened(&mut self) {
+        // The player may stand on other land than when it was last open.
+        (self.shape, self.land) = (None, Value::Null);
         self.to_me = true;
     }
 

@@ -193,6 +193,19 @@ impl Client {
         self
     }
 
+    /// Whether the land of the rounds was given, so that this game can follow into one.
+    pub fn has_round_land(&self) -> bool {
+        matches!(&self.source, Source::Online(s) if s.has_round_land())
+    }
+
+    /// In a round: seconds until it ends, until the exits open, and until the exit lets
+    /// this player out.
+    pub fn round_times(&self) -> Option<(f64, f64, Option<f64>)> {
+        let (Some(round), Source::Online(s)) = (&self.view.round, &self.source) else { return None };
+        let left = |step: u64| (step as f64 - s.shown_steps()).max(0.0) / ff_base::STEPS_PER_SECOND as f64;
+        Some((left(round.ends), left(round.exits_open), round.leaves.map(left)))
+    }
+
     /// The number of the world the server has let the player into. It changes when the
     /// player crosses over; then `land` is another, too.
     pub fn world_id(&self) -> Option<u64> {

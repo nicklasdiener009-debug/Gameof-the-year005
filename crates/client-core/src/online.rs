@@ -311,6 +311,10 @@ impl Online {
         self.round = Some((land, hash));
     }
 
+    pub fn has_round_land(&self) -> bool {
+        self.round.is_some()
+    }
+
     /// The number of the world we were let into last.
     pub fn world(&self) -> Option<u64> {
         self.world

@@ -19,6 +19,7 @@ use ff_terrain::Map;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::ffi::{c_char, CStr, CString};
+use std::mem::offset_of;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
@@ -417,6 +418,8 @@ pub struct FfStartHow {
     folder: *const c_char,
     map: *const u8,
     map_size: usize,
+    round_map: *const u8,
+    round_map_size: usize,
 }
 
 /// # Safety
@@ -430,7 +433,8 @@ pub unsafe extern "C" fn ff_start_open(
 ) -> *mut FfStart {
     let make = || -> Result<Lobby, String> {
         // SAFETY: the caller passes a struct whose first field says how large it is, or null.
-        let how = unsafe { read_sized(how, size_of::<FfStartHow>()) }.filter(|_| version == ff_client_core::c::VERSION);
+        let how = unsafe { read_sized(how, offset_of!(FfStartHow, round_map)) }
+            .filter(|_| version == ff_client_core::c::VERSION);
         let how = how.ok_or("the header and the library do not belong together")?;
         // SAFETY: the caller passes a text that ends with a zero, or null.
         let folder = unsafe { read_text(how.folder) }.filter(|f| !f.is_empty()).ok_or("the folder is missing")?;
@@ -442,7 +446,14 @@ pub unsafe extern "C" fn ff_start_open(
             let bytes = unsafe { std::slice::from_raw_parts(how.map, how.map_size) };
             Map::from_pack(&content, bytes).map_err(|e| format!("the map can't be read: {e}"))?
         };
-        Lobby::new(folder.into(), content, Arc::new(land))
+        let lobby = Lobby::new(folder.into(), content.clone(), Arc::new(land))?;
+        if how.round_map.is_null() {
+            return Ok(lobby);
+        }
+        // SAFETY: the caller has `round_map_size` bytes at `round_map`.
+        let bytes = unsafe { std::slice::from_raw_parts(how.round_map, how.round_map_size) };
+        let round = Map::from_pack(&content, bytes).map_err(|e| format!("the map of the rounds can't be read: {e}"))?;
+        Ok(lobby.with_round_land(Arc::new(round)))
     };
     match calm(Err("a mistake inside the library".into()), make) {
         Ok(lobby) => Box::into_raw(Box::new(FfStart(lobby))),
