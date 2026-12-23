@@ -334,7 +334,8 @@ impl Listening {
         self.ear.air(Air { wind, trees, night, room: Room::Open, water });
         self.ear.rain(rain);
         let map = client.land();
-        let away = !map.blocks().spots.is_empty();
+        // The big map has chests of its own now; only an expedition has other spots.
+        let away = map.blocks().spots.iter().any(|s| s.kind != "cache");
         let region = if away { 0 } else { region(client, now.head.at) };
         let land = if away { expedition(map.places(), now.head.at) } else { region.into() };
         self.ear.land(land);
