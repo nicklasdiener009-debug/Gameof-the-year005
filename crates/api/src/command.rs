@@ -1,6 +1,6 @@
 use crate::{DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, TeamId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
-use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use ff_content::{ClockId, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use std::collections::BTreeSet;
 
 wire_enum! {
@@ -105,6 +105,11 @@ wire_enum! {
         /// What doesn't fit into the bag waits in a parcel at the player's feet; `Take`
         /// empties it. Horses and hand carts too, but no carts on routes and no routes.
         39 RemoveMany { entities: Marked },
+        /// Brings goods to a guild clock within reach. `bonus` 0 mends it; 1 to 4 choose what
+        /// a mended clock helps with, and the first choice costs nothing: `amount` 0.
+        42 GiveForClock { clock: ClockId, bonus: u8, item: ItemId, amount: u32 },
+        /// Keeps one of the drawings that a clock of the team offers.
+        43 KeepDrawing { clock: ClockId, unlock: UnlockId },
     }
 }
 

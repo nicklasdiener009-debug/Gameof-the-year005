@@ -9,7 +9,7 @@ mod lessons;
 mod market;
 mod team;
 
-pub use clocks::{Bonus, Mended};
+pub use clocks::{Bonus, ClockLook, Mended};
 pub use lessons::{LessonLook, Work};
 pub use market::{Offer, TICKS_PER_DAY};
 pub use team::TeamProgress;

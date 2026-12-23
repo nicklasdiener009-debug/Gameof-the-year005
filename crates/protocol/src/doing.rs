@@ -71,6 +71,8 @@ impl Doing {
             | StopCrafting {}
             | GiveForUnlock { .. }
             | GiveForStage { .. }
+            | GiveForClock { .. }
+            | KeepDrawing { .. }
             | SetRoute { .. }
             | AssignCart { .. }
             | Mount { .. }

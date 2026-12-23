@@ -1,4 +1,4 @@
-# Handover: depth design, content and factory simulation (2026-12-23)
+# Handover: depth design, content and factory simulation (2026-12-23, after guild clocks, ore washer and rendering vat)
 
 Areas: `content/`, `crates/content/`, `crates/progress/`, `crates/animals/`, factory simulation work, and the depth design in `docs/decisions/depth.md`.
 
@@ -6,16 +6,16 @@ Areas: `content/`, `crates/content/`, `crates/progress/`, `crates/animals/`, fac
 Depth design with its task table, machine part slots (PR 185), engine leftovers and the great engine (189), Winding Springs for faster machines (207), priority merger and splitter shares (228).
 
 ## Next, in this order
-1. **Alternate recipes switchable once found** (depth.md task 3, factory gaps).
-2. **Power grid:** switches, priority switch, storage tower (`weight_tower` does nothing today).
-3. **Pumps and height, flow limits:** branch `factory/pumps` is not merged. Its `docs/handovers/factory.md` lists the review faults; keep that list when the two files meet.
-4. **Depth task 2:** weapon, armour, guild, meal and trade tables for the sword thread and the simulation.
-5. Factory overview in menus (menus' crate), rail carts and barges in the simulation.
+1. **Power grid.** `weight_tower` (`power_storage`) is buildable and does nothing. It needs stored energy per tower (saved), charging from surplus and discharging in `power.rs::weigh`, the same in `tests/common/slow.rs`; then switches and a priority switch. `weigh` runs once a second and also with 0 seconds after shaft changes, so energy must move by elapsed time only.
+2. **Millpond wheel** (stores water, gives a surge) on the same storage rule.
+3. **Pumps and flow limits** (branch `factory/pumps`, review faults in its copy of this file), then the **deep shaft** (stops unless pumped).
+4. **Depth task 2:** weapon, armour, guild, meal and trade tables.
+5. Factory overview (menus' crate). Rail carts and barges belong to the farm and storage thread; fractionating tower, pattern loom and clockwork assembler to the late-stage machines thread.
 
-The market and its sink are being built by Codex as `crates/economy` (draft PR 227). Don't build a second one.
+Alternate recipes are earned at guild clocks (`GiveForClock`, `KeepDrawing`). Open: the C interface has no clock list and no menu shows the choices; clock bonuses do nothing yet, so paid bonus changes are refused. The market is `crates/economy`, built by Codex.
 
 ## Promised to other threads
-They were told "go" and add their own lines: decoration entries in `content/source/build.py` and `charters.txt` (farm and storage), stage 1 lesson tasks in `first_hour.txt` (new-player guidance), content for ore washer, rendering vat, millpond wheel and deep shaft (power and water). They own the two-player tests for the power and workshop machines.
+They were told "go" and add their own lines: decoration entries in `content/source/build.py` and `charters.txt` (farm and storage), stage 1 lesson tasks in `first_hour.txt` (new-player guidance), They own the two-player tests for the power and workshop machines.
 
 ## Traps
 - `check.py content` does not build the content, so `content/data/` can fall behind `content/source/` unnoticed. Run `sh content/check_all.sh <python with numpy and scipy>` after any source change and commit what it writes. Making this an automatic check belongs to the owner of `tools/ci`.
