@@ -47,6 +47,7 @@ A machine works for you as long as it has turning force. A horse mill gives that
 - **Transport, Oak Driveshaft:** 2 Plank, 1 Oak Peg per 4 m; carries 200 kW
 - **To build, Plank Floor:** 4 Plank, 4 Oak Peg; 400 health
 - **To build, Timber Stairs:** 6 Plank, 2 Timber Beam; 400 health
+- **To build, Timber Ladder:** 1 Timber Beam, 2 Oak Peg; 200 health
 - **To build, Timber Post:** 1 Timber Beam; 400 health
 - **To build, Boarded Wall:** 5 Plank, 3 Oak Peg; 350 health
 - **To build, Boarded Door:** 6 Plank, 4 Oak Peg, 1 Iron Bar; 350 health
@@ -124,6 +125,7 @@ A belt carries goods from one machine to the next, so you don't have to. The slo
 - **Costs:** 80 Plank, 20 Iron Strap, 16 Laid Rope
 - **By hand:** about 6 minutes of making and 118 raw pieces to gather, for one player
 - **Transport, Rope Belt:** 1 Plank, 1 Laid Rope per 2 m; 60 a minute
+- **Transport, Belt Post:** 1 Timber Beam, 1 Plank; 1,200 a minute
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
