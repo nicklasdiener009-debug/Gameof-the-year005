@@ -1184,7 +1184,10 @@ impl FfClient {
                 | Event::PartDropped { .. }
                 | Event::PartBack { .. }
                 | Event::PartLost { .. }
-                | Event::AlarmRang { .. } => return,
+                | Event::AlarmRang { .. }
+                | Event::ToolBeaten { .. }
+                | Event::WasFalse { .. }
+                | Event::WasReal { .. } => return,
                 Event::HorseDown { entity, thrown } => {
                     (new.what, new.entity, new.amount) = (40, entity.0, thrown.is_some().into());
                     new.player = thrown.map_or(0, |p| p.0);

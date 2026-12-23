@@ -165,7 +165,10 @@ impl World {
             return Err(Refusal::Busy {});
         }
         match *command {
-            PlayerCommand::Draw {} => self.draw(who),
+            PlayerCommand::Draw {} => {
+                self.hours.raids.stop_pulling(id); // both hands are on the weapon
+                self.draw(who)
+            }
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
                 self.wish(who, (seen, turn), (yaw, pitch), (reach, buttons), (right, forward))
@@ -213,11 +216,10 @@ impl World {
             PlayerCommand::SignUp { hour } => return self.sign_up(who, hour),
             PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
             PlayerCommand::Damage { structure } => self.strike_wall(who, structure),
+            PlayerCommand::UseHomingStone {} => self.use_homing_stone(who),
+            PlayerCommand::BeatTool { structure, item } => self.beat_tool(who, structure, item),
             // Nobody can go to another world yet.
-            PlayerCommand::UseHomingStone {}
-            | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::Cross { .. }
-            | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Cross { .. } | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
             PlayerCommand::Replace { entity, kind } => self.replace(who, entity, kind),
             PlayerCommand::Refit { entity, kind } => self.refit(who, entity, kind),
@@ -580,6 +582,9 @@ impl World {
     /// Only the own team has a hand on the latch. An open door lets everybody through.
     fn set_door(&mut self, who: Who, entity: EntityId, shut: bool) -> Result<(), Refusal> {
         self.own(who, entity, HAND_REACH_MM)?;
+        if !shut && self.is_dropped(entity, self.tick()) {
+            return Err(Refusal::Busy {});
+        }
         let bodies = self.in_the_way(who.team);
         if self.building.may_set_door(entity, shut, &bodies)? {
             self.building.set_door(entity, shut);
