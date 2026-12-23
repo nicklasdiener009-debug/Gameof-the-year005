@@ -81,10 +81,15 @@ fn round_admission_exit_and_disconnect() {
     let player = |player, command| Command::Player { player, command };
     assert!(replay(w, player(a, stand())).is_err());
     let trip = |counter| TripId { home: 1, epoch: 1, counter };
-    let arrival = |player, counter| Arrival { player, trip: trip(counter), goods: [(item, 1)].into() };
+    let helm = w.content().find_item("plate_helm").unwrap();
+    let arrival = |player, counter| Arrival { player, trip: trip(counter), goods: [(item, 1), (helm, 1)].into() };
     assert!(replay(w, server(Admit { group: vec![arrival(a, 1), arrival(a, 2)] })).is_err());
     let group = vec![arrival(a, 1), arrival(b, 2)];
     replay(w, server(Admit { group })).unwrap();
+    // what lies in the pocket can be worn, and is no piece: it stays goods
+    replay(w, player(a, PlayerCommand::Equip { gear: [0, 3, 0, 0] })).unwrap();
+    assert_eq!((w.fights().gear(a).armour, w.pieces(a).len()), ([3, 0, 0], 0));
+    assert_eq!(w.players().get(a).unwrap().bag.count(helm), 1);
     assert!(replay(w, player(a, PlayerCommand::StopCrafting {})).is_err());
     assert!(replay(w, player(b, PlayerCommand::Exit {})).is_err());
     replay(w, player(a, PlayerCommand::Exit {})).unwrap();
@@ -119,6 +124,8 @@ fn round_admission_exit_and_disconnect() {
         w.advance();
     }
     assert_eq!(w.bodies().count(), 0);
+    // gone with the pocket
+    assert_eq!(w.fights().gear(a).armour, [0; 3]);
     assert_eq!(w.round().unwrap().piles().next().unwrap().1.amount, 1);
     replay(w, server(TurnAway { trip: trip(3) })).unwrap();
     assert_eq!(w.round().unwrap().to_settle().count(), 3);

@@ -87,6 +87,7 @@ int main(int argc, char **argv) {
     FfWish w = {0};
     w.size = sizeof w;
     uint32_t ends[2];
+    FfPos second = {0};
     for (int i = 0; i < 2; i++) {
         w.what = FF_PLACE;
         w.list = FF_MACHINE;
@@ -99,6 +100,7 @@ int main(int argc, char **argv) {
         CHECK(ff_can(c, &w, cost, 8, &parts) == FF_OK);
         CHECK(wish(c, &w, 1) && newest_list == FF_MACHINE);
         ends[i] = newest;
+        second = w.pos;
     }
     w.what = FF_PLACE_LINE;
     w.id = belt;
@@ -358,7 +360,13 @@ int main(int argc, char **argv) {
         w.entity = 0;
         w.stops = stops;
         w.stop_count = 2;
-        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_BLOCKED); /* by the second chest */
+        /* A point that the player chose stays: none through the second chest. Without points the
+         * way around it is found. */
+        stops[0].via = &second;
+        stops[0].via_count = 1;
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_BLOCKED);
+        stops[0].via_count = 0;
+        CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_OK);
         FfPos round = ff_frame(c)->me.pos;
         round.x += 20000;
         round.z += 26000;
