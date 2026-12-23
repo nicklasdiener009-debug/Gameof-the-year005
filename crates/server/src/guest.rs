@@ -488,7 +488,8 @@ impl Guest {
                 out.extend(parts.pop_front());
                 Mirrored { parts, since: game.world.step() }
             });
-            if tick.is_multiple_of(TICKS_PER_SECOND) {
+            // Once a second each, and the sites take turns: all in one tick is too much work.
+            if (tick + u64::from(site.0)).is_multiple_of(TICKS_PER_SECOND) {
                 let hash = news.hash(game, site);
                 out.push(ServerMessage::SiteHash { site, tick, hash });
             }

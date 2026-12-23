@@ -78,7 +78,7 @@ impl Default for Options {
             build: [0; 20],
             name: String::new(),
             save_every_steps: 300 * STEPS_PER_SECOND,
-            hash_every_steps: STEPS_PER_SECOND,
+            hash_every_steps: 10 * STEPS_PER_SECOND,
             longest_log: ff_save::MAX_LOG / 4,
             accept_difference: false,
             accept_other_build: false,

@@ -149,7 +149,7 @@ Then batches. Each flush writes exactly one:
     length u64   of the records
     CRC-32       of the records
     CRC-32       of the 16 bytes before
-    records      kind u8     1 command, 2 state hash (once a second), 3 end
+    records      kind u8     1 command, 2 state hash (every 10 s), 3 end
                  length u32
                  body        command: step u64, player u32 (0 = the server), command bytes
                              hash: step u64, hash 16 bytes
