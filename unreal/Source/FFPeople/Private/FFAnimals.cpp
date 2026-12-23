@@ -25,6 +25,8 @@ namespace
 		USceneComponent* Root;
 		USceneComponent* Neck;
 		TArray<USceneComponent*> Legs;
+		/// How high each leg began.
+		TArray<double> Hips;
 	};
 }
 
@@ -304,20 +306,26 @@ void AFFAnimals::Tick(float DeltaTime)
 		}
 		for (int32 Index = 0; Index < Yard.All.Num(); ++Index)
 		{
-			const FBeast& Beast = Yard.All[Index];
+			FBeast& Beast = Yard.All[Index];
 			const FFAnimal::Pose Is = FFAnimal::At(Yard.What, One.Key, Index, Yard.Half, Time);
+			// How high the legs begin, in metres, of each kind.
+			const double Hip = Yard.What == Kind::Goose ? 0.24 : Yard.What == Kind::Dog ? 0.47 : 0.45;
+			const FFAnimal::Limbs Limbs = FFAnimal::Move(Yard.What, Index, Is, Hip, Time);
 			// Unreal: X north, Y east, yaw clockwise from north.
-			Beast.Root->SetWorldLocationAndRotation(Yard.Middle + FVector(Is.North * 100.0, Is.East * 100.0, 0.0),
-				FRotator(0.0, FMath::RadiansToDegrees(Is.Heading), 0.0));
-			const double Stride = Yard.What == Kind::Goose ? 0.25 : 0.6;
-			const double Swing = 28.0 * Is.Gait * FMath::Sin(Is.Walked / Stride * UE_PI);
+			Beast.Root->SetWorldLocationAndRotation(Yard.Middle + FVector(Is.North * 100.0, Is.East * 100.0, Limbs.Bob * 100.0),
+				FRotator(0.0, FMath::RadiansToDegrees(Is.Heading), Limbs.Roll));
 			for (int32 Leg = 0; Leg < Beast.Legs.Num(); ++Leg)
 			{
-				// across from each other together
-				Beast.Legs[Leg]->SetRelativeRotation(FRotator(Leg == 0 || Leg == 3 ? Swing : -Swing, 0.0, 0.0));
+				USceneComponent* Hinge = Beast.Legs[Leg];
+				const FVector At = Hinge->GetRelativeLocation();
+				if (Beast.Hips.Num() <= Leg)
+				{
+					Beast.Hips.Add(At.Z);
+				}
+				Hinge->SetRelativeLocationAndRotation(FVector(At.X, At.Y, Beast.Hips[Leg] + Limbs.Lift[Leg] * 100.0),
+					FRotator(Limbs.Swing[Leg], 0.0, 0.0));
 			}
-			const double Down = Yard.What == Kind::Dog ? 25.0 : Yard.What == Kind::Goose ? 115.0 : 80.0;
-			Beast.Neck->SetRelativeRotation(FRotator(-Down * Is.Head, 0.0, 0.0));
+			Beast.Neck->SetRelativeRotation(FRotator(-Limbs.NeckDown, Limbs.NeckTurn, 0.0));
 		}
 	}
 }

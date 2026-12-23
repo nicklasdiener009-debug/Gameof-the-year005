@@ -8,3 +8,7 @@ armour, weapons and animals are in `characters/person/src/gear/`. After changing
 `FfSword.weapon` and `.armour` come with pull request 277; `FFDoings.h` takes them up by itself once they are there.
 
 Not yet seen in Unreal: fighters, armour and animals (compiled and drawn at the next run on the Mac).
+
+Villagers walk the villages and the town (`FFVillagers.h`, drawn by `AFFPeople::AddVillagers`, places from
+`ff_settlements`). Animals turn before they walk, their feet don't slide, and they nod, waddle and look about
+(`FFAnimalMoves.h`, `FFAnimal::Move`). Wild game (pull request 317) can take `Move` for its legs once it is merged.

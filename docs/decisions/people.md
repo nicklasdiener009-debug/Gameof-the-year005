@@ -43,3 +43,8 @@ fits. They wear no armour and no team cloth; without the model the stand-ins sho
 section, checked by the server, told with `BodyNews` to all who see the player. No rule reads it. Only what the body
 we have can show: hair and beard are painted into the face and the cap, so their colour can't be chosen yet. Strength
 is not picked there: the character screen shows life and armour, which gear, wounds and later food and trades decide.
+
+**2026-12-23, villagers are only drawn.** The ten villages and the town are peopled by the engine, out of the place and
+the shared clock, like the animals in their yards: everybody sees the same, nothing is kept or sent and no rule knows
+them. They walk fixed rounds between what `world/places_blocks.py` puts there; `test_people.py` holds the rounds
+against those walls, so whoever moves a house there moves a round in `FFVillagers.h`.
