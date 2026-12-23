@@ -561,6 +561,23 @@ fn sign(p: &Painter, kind: &str, at: Pos2, size: f32) {
     }
 }
 
+/// A gold star of four long points and four short ones.
+fn star(p: &Painter, at: Pos2, size: f32) {
+    let point = |k: usize| {
+        let far = if k % 2 == 1 {
+            3.5
+        } else if k.is_multiple_of(4) {
+            12.0
+        } else {
+            7.5
+        };
+        at + Vec2::angled(k as f32 * TAU / 16.0 - TAU / 4.0) * far * size
+    };
+    for k in (0..16).step_by(2) {
+        p.add(Shape::convex_polygon(vec![at, point(k + 15), point(k), point(k + 1)], GOLD, Stroke::NONE));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -581,22 +598,5 @@ mod tests {
         // North is up.
         assert!(view.at(300.0, 0.0).y < room.center().y);
         assert!((view.land(view.at(120.0, 77.0)) - vec2(120.0, 77.0)).length() < 0.01);
-    }
-}
-
-/// A gold star of four long points and four short ones.
-fn star(p: &Painter, at: Pos2, size: f32) {
-    let point = |k: usize| {
-        let far = if k % 2 == 1 {
-            3.5
-        } else if k.is_multiple_of(4) {
-            12.0
-        } else {
-            7.5
-        };
-        at + Vec2::angled(k as f32 * TAU / 16.0 - TAU / 4.0) * far * size
-    };
-    for k in (0..16).step_by(2) {
-        p.add(Shape::convex_polygon(vec![at, point(k + 15), point(k), point(k + 1)], GOLD, Stroke::NONE));
     }
 }

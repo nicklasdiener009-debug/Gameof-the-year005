@@ -499,6 +499,12 @@ pub fn icon_of(kind: &str, id: &str) -> String {
     }
 }
 
+/// Seconds as minutes and seconds.
+fn clock(s: f64) -> String {
+    let s = s.ceil().max(0.0) as u64;
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::{Map, Value};
@@ -521,10 +527,4 @@ mod tests {
             }
         }
     }
-}
-
-/// Seconds as minutes and seconds.
-fn clock(s: f64) -> String {
-    let s = s.ceil().max(0.0) as u64;
-    format!("{}:{:02}", s / 60, s % 60)
 }

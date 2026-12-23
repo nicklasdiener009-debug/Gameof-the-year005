@@ -142,14 +142,8 @@ impl World {
         let pos = self.rare_place(&mut Rng::new(self.seed, &format!("call {number}")));
         let kind = &self.content.calls[which];
         let begins = self.calls.played + rules.warning;
-        let call = Call {
-            number,
-            kind: kind.id.clone(),
-            pos,
-            begins,
-            ends: begins + length(kind),
-            teams: BTreeMap::new(),
-        };
+        let call =
+            Call { number, kind: kind.id.clone(), pos, begins, ends: begins + length(kind), teams: BTreeMap::new() };
         self.calls.list.push(call);
         self.events.push((Audience::World {}, Event::CallForetold { kind: which as u16, pos }));
         if rules.warning == 0 {
