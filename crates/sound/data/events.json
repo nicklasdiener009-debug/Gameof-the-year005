@@ -239,6 +239,7 @@
     "Chest": "chest_opens",
     "Stage": "menu_open",
     "Health": "menu_open",
+    "Character": "menu_open",
     "Notebook": "menu_open",
     "Map": "menu_open",
     "Planner": "menu_open",
