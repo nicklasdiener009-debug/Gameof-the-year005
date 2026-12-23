@@ -21,3 +21,15 @@ stone_and_lime | 1 | build kiln 1, run kiln charcoal 5
 stone_and_lime | 2 | build kiln 2, run kiln brick 5
 joinery | 1 | build joiner_bench 1, run joiner_bench cog_wheel 5
 joinery | 2 | join shaping_bench joiner_bench, make cog_wheel 50
+splitting_and_joining | 1 | build storehouse 1
+splitting_and_joining | 2 | join shaping_bench storehouse
+weaving | 1 | build weaving_shed 1, run weaving_shed linen_cloth 5
+water_wheels | 1 | build water_wheel 1
+water_wheels | 2 | make gear_shaft 10
+into_the_saddle | 1 | hold fodder 20
+strong_frames | 1 | make braced_frame 10
+faster_belts | 1 | make belt_roller 20
+choice_of_tools | 1 | make broad_cutter 1
+field_dressings | 1 | make linen_bandage 5
+great_foundations | 1 | build expedition_gate 1
+great_foundations | 2 | build market_hall 1

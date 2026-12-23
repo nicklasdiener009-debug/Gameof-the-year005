@@ -6,8 +6,8 @@ use crate::near::{around, Index};
 use crate::walker::Walker;
 use ff_animals::carts::{self, Built as _};
 use ff_api::{
-    Box3, BuildKind, Deposit, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal, RouteStop, SiteId, Stack,
-    TeamId,
+    Box3, BuildKind, Deposit, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal, RouteStop, SiteId,
+    Solids as _, Stack, TeamId,
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
@@ -171,6 +171,14 @@ pub struct Other {
     pub does: BodyNews,
 }
 
+/// Goods on the ground that wait to be taken.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Parcel {
+    pub pos: Pos,
+    /// Item and amount, in rising order.
+    pub items: Vec<(ItemId, u32)>,
+}
+
 pub struct View {
     pub content: Arc<Content>,
     pub land: Arc<Map>,
@@ -202,6 +210,8 @@ pub struct View {
     pub carts: Vec<Cart>,
     /// Of the own team.
     pub routes: BTreeMap<EntityId, Vec<RouteStop>>,
+    /// Those of the own team in sight.
+    pub parcels: BTreeMap<EntityId, Parcel>,
     pub building: Building,
     /// The same things to point at, and what the player holds.
     pub hands: Hands,
@@ -247,6 +257,7 @@ impl View {
             others: vec![],
             carts: vec![],
             routes: BTreeMap::new(),
+            parcels: BTreeMap::new(),
             vehicles: vec![],
             building: Building::new(),
             hands: Hands::default(),
@@ -274,6 +285,7 @@ impl View {
         (self.swords, self.others, self.vehicles, self.carts) = (vec![], vec![], vec![], vec![]);
         (self.hands, self.index, self.slots, self.routes) = (fresh.hands, fresh.index, vec![], fresh.routes);
         (self.health, self.does, self.part_lies) = (fresh.health, fresh.does, None);
+        self.parcels = fresh.parcels;
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
         self.learned += 1;
@@ -544,6 +556,25 @@ impl View {
         })
     }
 
+    /// Taking out of a parcel. `None` if it is no parcel.
+    fn use_parcel(&self, command: &PlayerCommand) -> Option<Result<(), Refusal>> {
+        let PlayerCommand::Take { entity, item, amount } = *command else { return None };
+        let parcel = self.parcels.get(&entity)?;
+        // As in the world: what has been built over it counts as a part of it.
+        let mut far = parcel.pos.distance(self.walker.pos);
+        self.building.solids(&ff_players::body(parcel.pos), &mut |b| far = far.min(b.distance(self.walker.pos)));
+        let there = parcel.items.iter().find(|i| i.0 == item).map_or(0, |i| i.1);
+        Some(if far > HAND_REACH_MM {
+            Err(Refusal::TooFar {})
+        } else if amount == 0 {
+            Err(Refusal::Invalid {})
+        } else if there < amount {
+            Err(Refusal::NotEnoughItems {})
+        } else {
+            self.room(&[Stack { item, amount }]).map(|_| ())
+        })
+    }
+
     /// The load of a cart, if it is ours and near enough.
     fn reach_cart(&self, cart: &Cart, reach: u64) -> Result<Vec<Stack>, Refusal> {
         let trip = cart.trip.as_ref().ok_or(Refusal::NotYours {})?;
@@ -788,6 +819,9 @@ impl View {
         if let Some(answer) = self.use_vehicle(command) {
             return answer.map(|()| vec![]);
         }
+        if let Some(answer) = self.use_parcel(command) {
+            return answer.map(|()| vec![]);
+        }
         match command {
             PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, .. } => {
                 let cost = self.new_vehicle(*id, *pos)?;
@@ -862,9 +896,13 @@ impl View {
                 self.touch(*entity, HAND_REACH_MM)?;
                 self.hold(*item, *amount)?;
             }
-            PlayerCommand::GiveForUnlock { item, amount, .. } | PlayerCommand::GiveForStage { item, amount } => {
+            PlayerCommand::GiveForUnlock { item, amount, .. }
+            | PlayerCommand::GiveForClock { item, amount, .. }
+            | PlayerCommand::GiveForStage { item, amount } => {
                 self.hold(*item, *amount)?;
             }
+            // Where the clock stands is checked by the server.
+            PlayerCommand::KeepDrawing { .. } => {}
             PlayerCommand::Mine { deposit } => {
                 let ore = self.land.deposit(*deposit).ok_or(Refusal::NoSuchThing {})?;
                 if !self.walker.pos.within(ore.pos, HAND_REACH_MM) {

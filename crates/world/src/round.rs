@@ -143,8 +143,29 @@ impl World {
         Ok(())
     }
 
+    /// Where the stairs within reach lead: nobody can be below the land, so what lies under
+    /// it is a hall or a level beside the map. Stairs number n go down to `stairs_down`
+    /// number n, and back.
+    fn stairs(&self, pos: Pos) -> Option<Pos> {
+        let all = |kind: &'static str| {
+            let places = self.map.places().iter().filter(move |p| p.kind == kind);
+            places.map(|p| self.map.land().on_ground(p.x, p.z))
+        };
+        [("stairs", "stairs_down"), ("stairs_down", "stairs")].into_iter().find_map(|(from, to)| {
+            let n = all(from).position(|at| at.distance(pos) <= HAND_REACH_MM)?;
+            all(to).nth(n)
+        })
+    }
+
+    /// Takes the way out, or the stairs, within reach.
     pub(crate) fn exit(&mut self, id: PlayerId, pos: Pos) -> Result<(), Refusal> {
         let now = self.tick();
+        if let Some(to) = self.stairs(pos) {
+            let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
+            e.round.stop_leaving(id);
+            self.players.put(id, to);
+            return Ok(());
+        }
         let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
         if !self.map.places().iter().any(|p| {
             matches!(p.kind.as_str(), "exit" | "deep_exit")

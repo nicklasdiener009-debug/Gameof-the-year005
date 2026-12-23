@@ -1,6 +1,6 @@
 use crate::{EntityId, PlayerId, RaidSide, SiteId, TeamId};
 use ff_base::{wire_enum, Pos};
-use ff_content::{ItemId, StageId, UnlockId};
+use ff_content::{ClockId, ItemId, StageId, UnlockId};
 
 wire_enum! {
     /// Who may learn about an event.
@@ -77,6 +77,8 @@ wire_enum! {
         54 GotUp { who: PlayerId },
         /// Whoever struck somebody down gets back so much life, in hundredths of a point.
         55 NewBreath { who: PlayerId, life: u32 },
+        /// The team's guild clock runs again, or has another bonus.
+        62 ClockChanged { clock: ClockId },
         /// A player's trip into a round is over: `out` alive, or else lost. Told only to them,
         /// before they are sent home.
         74 TripOver { out: bool },
