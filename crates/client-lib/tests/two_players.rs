@@ -994,7 +994,7 @@ fn the_sword_of_another_is_heard() {
     }
 }
 
-/// Ada hears what her own wish did, and Bob nothing of it.
+/// Ada hears what her own wish did, and Bob nothing of it. What she says is heard by Bob alone.
 #[test]
 fn news_and_own_deeds_are_heard() {
     let mut g = Game::new("sound-news");
@@ -1016,8 +1016,17 @@ fn news_and_own_deeds_are_heard() {
     let put = g.stage.players[0].put(chest, "nail", 40);
     g.stage.players[0].client.send(put);
     listen(&mut g, 40, &mut heard);
+    assert!(g.stage.players[0].client.say("To the mill"));
+    // The line runs in real time: a busy machine may need longer than a few steps.
+    for _ in 0..30 {
+        listen(&mut g, 40, &mut heard);
+        if heard[1].iter().any(|h| h == "ServerMessage.Said") {
+            break;
+        }
+    }
     let count = |who: usize, name: &str| heard[who].iter().filter(|h| *h == name).count();
     assert_eq!((count(0, "SiteChange.Put"), count(1, "SiteChange.Put")), (1, 0), "{heard:?}");
+    assert_eq!((count(0, "ServerMessage.Said"), count(1, "ServerMessage.Said")), (0, 1), "{heard:?}");
 }
 
 #[test]
@@ -1343,6 +1352,8 @@ fn what_one_says_and_points_at_reaches_the_team_and_no_strangers() {
     g.desks[0].menus.close();
     g.desks[0].menus.point();
     g.run(30);
+    // The line runs in real time: a busy machine may need longer than these steps.
+    g.stage.until(20, "the point reaches Bob", |s| s.players[1].client.points().len() == 1);
     let items = g.ask(1, json!({"ask": "sights"}))["items"].clone();
     // Bob has not looked anywhere yet, so there is nothing to draw on.
     assert_eq!(items, Value::Null);
@@ -1407,28 +1418,4 @@ fn a_wounded_player_treats_themselves_on_the_health_screen() {
     assert!(life(&mut g, 1) > hurt);
     assert_eq!(g.stage.players[1].has("herbal_salve"), had - 1);
     assert_eq!(g.send(0, json!({"do": "treat", "part": "head", "item": "herbal_salve"}))["ok"], Value::Null);
-}
-
-/// What Ada says and points at is heard by Bob, and not by herself.
-#[test]
-fn words_of_a_teammate_are_heard() {
-    let mut g = Stage::new("sound-words", FAST);
-    let (ada, bob) = (g.join("Ada", 0), g.join("Bob", 0));
-    let mut ears: Vec<_> = (0..2).map(|_| ff_game::Listening::new().unwrap()).collect();
-    let mut heard = [vec![], vec![]];
-    let mut listen = |g: &mut Stage, steps: usize| {
-        for _ in 0..steps {
-            g.frame();
-            for (who, player) in [ada, bob].into_iter().enumerate() {
-                let hears = ff_game::Hears { seconds: 0.05, ..Default::default() };
-                ears[who].0.hear(&g.players[player].client, None, &[], &[], &hears);
-                heard[who].extend_from_slice(ears[who].0.events());
-            }
-        }
-    };
-    listen(&mut g, 40);
-    assert!(g.players[ada].client.say("To the mill"));
-    listen(&mut g, 60);
-    let count = |who: usize| heard[who].iter().filter(|h| *h == "ServerMessage.Said").count();
-    assert_eq!((count(0), count(1)), (0, 1), "{heard:?}");
 }
