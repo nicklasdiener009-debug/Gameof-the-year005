@@ -159,6 +159,11 @@ impl Client {
     /// hollow heart in the bag and no real part.
     fn decoy(&self, entity: EntityId) -> Option<PlayerCommand> {
         let view = &self.view;
+        // From the first sign-up to the end of the raid the server lets nobody touch key parts.
+        let raid = &view.progress.raid;
+        if raid.raided || raid.raiding || !raid.agreed.is_empty() {
+            return None;
+        }
         let built = view.building.get(entity).filter(|b| b.team == view.team)?;
         if !matches!(built.shape, Shape::Block { kind: BuildKind::Machine { .. }, .. }) {
             return None;
@@ -230,8 +235,11 @@ impl Client {
         let ore = look.hit.and_then(|h| ore_at(view, &h));
         self.view.hands.grip = grip;
         let (would, command) = self.used(&look, eye, direction, ore);
-        // Ore is only asked for with empty hands.
-        let command = command.filter(|c| empty || !matches!(c, PlayerCommand::Mine { .. }));
+        // Ore is only asked for, and goods only spent, with empty hands.
+        let spends = |c: &PlayerCommand| {
+            matches!(c, PlayerCommand::Mine { .. } | PlayerCommand::Repair { .. } | PlayerCommand::PlacePart { .. })
+        };
+        let command = command.filter(|c| empty || !spends(c));
         if let Some(command) = command.filter(|_| fingers.pressed & key::USE != 0) {
             self.send(command);
         }
@@ -254,7 +262,7 @@ impl Client {
         let mut felt = shown.felt;
         felt.retain(|f| match f {
             // The false part goes in instead of the screen opening.
-            Felt::Uses(_) if would == Use::Decoy => false,
+            Felt::Uses(_) if empty && would == Use::Decoy => false,
             // Another team's things have no screen: the wish went out above.
             Felt::Uses(entity) if self.view.building.get(*entity).is_some_and(|b| b.team != self.view.team) => false,
             Felt::Uses(entity) if !self.view.building.is_door(*entity) => true,

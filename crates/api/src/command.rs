@@ -84,8 +84,8 @@ wire_enum! {
         /// Pays for the next tier of a machine. If it asks for a key part, `PlacePart` puts
         /// that in.
         35 Upgrade { entity: EntityId },
-        /// One blow of mending on an own wall, floor, door or gate during a raid: a share of
-        /// its health comes back for the same share of its price. `Busy` while a raider is at it.
+        /// Mends an own wall, floor, door or gate during a raid, for the share of its price
+        /// that the damage is of its health. `Busy` while a raider is at it.
         55 Repair { structure: EntityId },
         /// Puts a part from the bag into a slot of a machine (0 tool, 1 drive, 2 mount), or
         /// takes it out into the bag.

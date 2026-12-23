@@ -18,8 +18,6 @@ use std::sync::Arc;
 const OWN_RAIDS: u64 = 1 << 63;
 /// Defenders this near to a wall fight for it.
 const GUARD_MM: u64 = 5000;
-/// Mending a wall from nothing takes this many blows at most.
-const MOST_BLOWS: u32 = 10;
 /// After the raid a broken wall waits this long for people to step out of it.
 const STEP_OUT: u64 = 60 * TICKS_PER_SECOND;
 
@@ -395,8 +393,8 @@ impl World {
         Ok(())
     }
 
-    /// One blow of mending by the owner. What is paid is gone, and whole goods: each blow
-    /// costs its share rounded up, so many small blows never cost less than building.
+    /// The owner mends the whole wall with one blow and pays the share of its price that the
+    /// damage is of its health, rounded up: never more than building it anew.
     pub(crate) fn repair(&mut self, who: Who, wall: EntityId) -> Result<(), Refusal> {
         let built = self.building.get(wall).ok_or(Refusal::NoSuchThing {})?;
         if built.team != who.team {
@@ -408,15 +406,15 @@ impl World {
         self.within_reach(who, wall)?;
         let content = Arc::clone(&self.content);
         let structure = content.structure(id).ok_or(Refusal::NoSuchThing {})?;
-        let blows = structure.build_cost.iter().map(|(_, n)| *n).max().unwrap_or(1).clamp(1, MOST_BLOWS);
-        let cost: Amounts = structure.build_cost.iter().map(|(item, n)| (*item, n.div_ceil(blows))).collect();
+        let full = (u64::from(structure.health) * 100).max(1);
+        let damage = self.hours.raids.mendable(&self.hours.rules, self.tick(), wall)?.min(full);
+        let share = |n: u32| (u64::from(n) * damage).div_ceil(full) as u32;
+        let cost: Amounts = structure.build_cost.iter().map(|(item, n)| (*item, share(*n))).collect();
         let bag = self.bag_with(who, |bag| bag.take(&cost))?;
-        let now = self.tick();
-        let hours = &mut self.hours;
-        hours.raids.mend(&hours.rules, now, wall, (u64::from(structure.health) * 100).div_ceil(blows.into()))?;
 
         self.set_bag(who, bag);
         self.count(|b| &mut b.spent, &cost);
+        self.hours.raids.mended(wall);
         Ok(())
     }
 
