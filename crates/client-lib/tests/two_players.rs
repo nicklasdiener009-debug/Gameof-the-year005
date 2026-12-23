@@ -694,6 +694,10 @@ fn a_team_learns_together() {
     g.stage.conjure(0, &["cog_wheel"]);
     g.run(90);
     assert!(cogs(&g) > 0);
+    // Under the lesson each of the two gets the same tip.
+    let tips = [0, 1].map(|who| g.lesson(who)["tip"].as_str().unwrap().to_owned());
+    assert!(tips[0].starts_with("tip."), "{tips:?}");
+    assert_eq!(tips[0], tips[1]);
 
     g.stage.conjure(0, &["plank", "peg", "rope", "iron_bar", "nail", "iron_strap", "timber_beam", "cog_wheel"]);
     g.stage.conjure(0, &["iron_ore", "oak_log"]);
