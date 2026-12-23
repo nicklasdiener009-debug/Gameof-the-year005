@@ -222,6 +222,7 @@ pub struct Guest {
     calls: Vec<CallSeen>,
     /// See `fights::fighters`.
     fights_over: u32,
+    swords_told: fights::Told,
     /// The last `Health`; none yet is a whole one.
     health: Option<ServerMessage>,
     /// What was last said in `Gear`.
@@ -421,6 +422,7 @@ impl Guest {
             told: None,
             old_machines: old_machines(None, None),
             fights_over: 0,
+            swords_told: Default::default(),
             health: None,
             finds: vec![],
             mates_told: false,
@@ -586,10 +588,11 @@ impl Guest {
         }
         self.look_at_doings(game, me, news, &known, &mut out);
         let mut still = self.fights_over;
+        let mut told = std::mem::take(&mut self.swords_told);
         let sees = |team, pos| self.sees(me, team, pos, 0);
-        let swords = fights::fighters(world, self.player, self.moves.walked(), &mut still, sees);
-        self.fights_over = still;
-        out.extend(self.bodies(game, me, news, tick, &swords));
+        let (swords, armed) = fights::fighters(world, self.player, self.moves.walked(), &mut still, &mut told, sees);
+        (self.fights_over, self.swords_told) = (still, told);
+        out.extend(self.bodies(game, me, news, tick, &armed));
         out.extend(swords);
         let gear = world.fights().gear(self.player).bytes();
         if gear != self.gear {
@@ -971,15 +974,16 @@ impl Guest {
         out.extend(ServerMessage::doing(game.world.step(), new));
     }
 
-    /// Everybody in sight of whom something is new. `swords`: what is told of fights in this tick. It says where those
-    /// with a sword in the hand are, so that is not said twice.
+    /// Everybody in sight of whom something is new. `armed`: those with a sword in the hand. The news of fights says
+    /// where they are, so that is not said twice. A guard that only turns, looking around at its post, is said every
+    /// other tick.
     fn bodies(
         &mut self,
         game: &Game,
         me: &Player,
         news: &News,
         tick: u64,
-        swords: &[ServerMessage],
+        armed: &BTreeSet<PlayerId>,
     ) -> impl Iterator<Item = ServerMessage> {
         let players = game.world.players();
         let near = game.world.bodies().filter(|(id, p)| *id != self.player && self.sees(me, p.team, p.pos, 0));
@@ -1009,11 +1013,6 @@ impl Guest {
             moving: Moving::STANDS,
             look_up: 0,
         };
-        let blades = swords.iter().flat_map(|m| match m {
-            ServerMessage::Fighters { list, .. } => list.as_slice(),
-            _ => &[],
-        });
-        let armed: BTreeSet<PlayerId> = blades.map(|b| b.player).collect();
         let all: Vec<Body> = near.map(body).chain(guards.map(guard)).collect();
         let mut before = std::mem::take(&mut self.bodies);
         let mut list = Vec::new();
@@ -1024,8 +1023,14 @@ impl Guest {
                     if armed.contains(&body.player) { Body { pos: old.pos, turn: old.turn, ..body } } else { body };
                 *old == there
             });
+            let turns = body.team == GUARD_TEAM
+                && known
+                    .as_ref()
+                    .is_some_and(|(old, _)| old.turn != body.turn && Body { turn: body.turn, ..*old } == body);
             let left = if same { known.map_or(0, |k| k.1) } else { BODY_NEW_TICKS };
-            if left > 0 || (tick + u64::from(body.player.0)).is_multiple_of(BODY_AGAIN_TICKS) {
+            let again = (tick + u64::from(body.player.0)).is_multiple_of(BODY_AGAIN_TICKS);
+            let waits = turns && !(tick + u64::from(body.player.0)).is_multiple_of(2);
+            if !waits && (left > 0 || again) {
                 list.push(body);
             }
             self.bodies.insert(body.player, (body, left.saturating_sub(1)));

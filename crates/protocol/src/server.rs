@@ -1,5 +1,6 @@
 use crate::doing::{good_look, NEWS_BYTES};
 use crate::kinds::{messages, split, HEAD};
+use crate::packed::{self, Packed};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{
@@ -61,7 +62,7 @@ messages! {
         /// Bodies at the end of a step. More than fit are spread over several messages, so
         /// keep the newest step of each body. `your_move` is the last number of this
         /// client's `Moves` that is inside `you`, the own body, which is not in the list.
-        8 Bodies { step: u64, your_move: u32, you: OwnBody, list: Vec<Body> } Lossy LARGEST_LOSSY;
+        8 Bodies { step: u64, your_move: u32, you: OwnBody, list: Packed<Body> } Lossy LARGEST_LOSSY;
         9 Events { list: Vec<Event> } Reliable LIST_BYTES;
         /// Everything this team has unlocked, in rising order.
         10 Unlocks { list: Vec<UnlockId> } Reliable 16 * 1024;
@@ -100,7 +101,7 @@ messages! {
         /// messages, and `you` is in the one with `part` 0. When the last fight is over, that is said
         /// for another second. `your_move` is the last number of this client's `Moves` and
         /// `Swings` that is inside `you`.
-        30 Fighters { step: u64, your_move: u32, part: u8, you: Option<OwnFighter>, list: Vec<Blade> } Lossy LARGEST_LOSSY;
+        30 Fighters { step: u64, your_move: u32, part: u8, you: Option<OwnFighter>, list: Packed<Blade> } Lossy LARGEST_LOSSY;
         /// How this player is, whenever that changes: life and the parts of the body, in
         /// hundredths of what is whole. `lies` is the step at which they get up again.
         31 Health { life: u8, parts: Vec<u8>, lies: Option<u64> } Reliable 32;
@@ -581,7 +582,7 @@ wire_struct! {
 
 /// How a body moves, for its animation. A sum of the constants.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Moving(u8);
+pub struct Moving(pub(crate) u8);
 
 impl Moving {
     pub const STANDS: Self = Self(0);
@@ -657,9 +658,9 @@ impl ServerMessage {
 
     /// Always at least one, because of the own body.
     pub fn bodies(step: u64, your_move: u32, you: OwnBody, list: Vec<Body>) -> impl Iterator<Item = Self> {
-        let mut pieces = split(list, MOST_BODIES, LARGEST_LOSSY - 2 * HEAD);
+        let mut pieces = packed::split(list, MOST_BODIES, LARGEST_LOSSY - 2 * HEAD);
         if pieces.is_empty() {
-            pieces.push(Vec::new());
+            pieces.push(Packed::default());
         }
         pieces.into_iter().map(move |list| Self::Bodies { step, your_move, you, list })
     }
