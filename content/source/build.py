@@ -217,6 +217,21 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "tripwire": ("Tripwire with Bells","alarm",3,(400,50,20),50,"1 tripwire_set",{},""),
  "alarm_bell": ("Great Alarm Bell","alarm",4,(500,1200,500),4000,"1 alarm_works, 6 steel_frame",{},"Can be heard on the other side of a Raid Gate."),
  "mirror_tower": ("Mirror Watchtower","alarm",4,(500,1800,500),6000,"6 brass_mirror, 8 steel_frame, 4 oil_lantern",{},"Shows which site is under attack."),
+ # Decoration: what makes a factory one's own. Nothing depends on it.
+ "name_board": ("Name Board","decoration",1,(200,250,20),100,"2 plank, 2 nail",{},""),
+ "fingerpost": ("Fingerpost","decoration",1,(100,250,100),100,"1 timber_beam, 2 plank",{},""),
+ "lamp_post": ("Lamp Post","decoration",1,(80,270,80),150,"1 iron_bar, 2 plank",{},""),
+ "brazier": ("Brazier","decoration",1,(80,130,80),150,"2 iron_strap",{},""),
+ "banner": ("Banner","decoration",1,(100,360,40),100,"1 timber_beam, 1 linen_cloth",{},""),
+ "pennant_line": ("Pennant Line","decoration",1,(200,260,20),50,"2 rope, 1 linen_cloth",{},""),
+ "rail_fence": ("Rail Fence","decoration",1,(200,100,20),150,"2 plank, 2 peg",{},""),
+ "iron_railing": ("Iron Railing","decoration",2,(220,120,30),400,"3 iron_bar",{},""),
+ "hedge": ("Hedge","decoration",1,(200,80,60),100,"2 plank, 2 peg",{},""),
+ "flower_box": ("Flower Box","decoration",1,(150,70,50),100,"3 plank, 2 nail",{},""),
+ "bench": ("Bench","decoration",1,(180,100,60),100,"3 plank, 4 peg",{},""),
+ "trestle_table": ("Trestle Table","decoration",1,(220,110,100),100,"4 plank, 4 peg",{},""),
+ "rain_barrel": ("Rain Barrel","decoration",1,(100,120,80),150,"4 plank, 1 iron_strap",{},""),
+ "boardwalk": ("Boardwalk","floor",1,(400,20,200),300,"3 plank, 2 peg",{},""),
 }
 def steps(size, n): w, h, d = size; return [((-w//2, 0, d*k//n-d//2), (w//2, h*(k+1)//n, d*(k+1)//n-d//2)) for k in range(n)]   # up to the north
 def shell(size, n, tops): w, h, d = size; return [((-w//2, max(0, t-50), d*k//n-d//2), (w//2, t, d*(k+1)//n-d//2)) for k, t in enumerate(tops)]   # a roof: 50 cm thick, hollow below

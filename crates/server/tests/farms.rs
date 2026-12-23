@@ -5,6 +5,7 @@ mod common;
 
 use common::*;
 use ff_api::*;
+use ff_base::Pos;
 use ff_terrain::{Land, Map, Pack, PackDeposit, Site};
 use std::sync::Arc;
 
@@ -68,7 +69,10 @@ fn two_players_put_up_the_farm_and_storage_buildings() {
             s.until(20, id, seen);
         }
         let shape = s.server().game().world.building().get(*entity).map(|b| b.shape.clone());
-        assert!(matches!(shape, Some(ff_client_core::Shape::Block { kind: BuildKind::Machine { id: put }, .. }) if put == kind), "{id}: {shape:?}");
+        assert!(
+            matches!(shape, Some(ff_client_core::Shape::Block { kind: BuildKind::Machine { id: put }, .. }) if put == kind),
+            "{id}: {shape:?}"
+        );
     }
 
     // Ada fills the storehouse, Bob finds it there.
@@ -83,4 +87,51 @@ fn two_players_put_up_the_farm_and_storage_buildings() {
     s.run(120);
     s.assert_mirrors(ada, 1);
     s.assert_mirrors(bob, 1);
+}
+
+/// What makes a factory one's own. Both see every piece.
+const DECORATION: [&str; 14] = [
+    "name_board",
+    "fingerpost",
+    "lamp_post",
+    "brazier",
+    "banner",
+    "pennant_line",
+    "rail_fence",
+    "iron_railing",
+    "hedge",
+    "flower_box",
+    "bench",
+    "trestle_table",
+    "rain_barrel",
+    "boardwalk",
+];
+
+#[test]
+fn two_players_decorate() {
+    let mut s = Stage::new("decoration", FAST);
+    let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
+    let c = s.content.clone();
+    let at = s.players[ada].client.me().pos;
+    for (i, id) in (0..).zip(DECORATION) {
+        let kind = c.find_structure(id).unwrap();
+        let structure = c.structure(kind).unwrap();
+        for (item, n) in &structure.build_cost {
+            let item = c.item(*item).unwrap().id.as_str();
+            while s.players[ada].has(item) < *n {
+                s.conjure(ada, &[item]);
+            }
+        }
+        // Two rows beside the players, on the 50 cm grid of building pieces.
+        let grid = |v: i32| v.div_euclid(500) * 500;
+        let (x, z) = (grid(at.x) + 3000 + 5000 * (i / 2), grid(at.z) + if i % 2 == 0 { 4000 } else { -4000 });
+        let pos = Pos::new(x, s.players[ada].client.land().height(x, z), z);
+        go(&mut s, ada, x);
+        let kind_of = BuildKind::Structure { id: kind };
+        let entity = s.build(ada, PlayerCommand::Place { kind: kind_of, pos, turn: QuarterTurn::default() });
+        for who in [ada, bob] {
+            let seen = |s: &Stage| s.players[who].client.building().get(entity).is_some();
+            s.until(20, id, seen);
+        }
+    }
 }

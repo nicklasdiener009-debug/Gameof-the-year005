@@ -293,3 +293,17 @@ structure.stone_stairs.description | One storey of stone steps, for boots that c
 structure.stone_post.description | A slim stone pillar. It carries more than it looks like it could.
 structure.stone_wall.description | A thin brick wall for workshops. To stop raiders you need something thicker.
 structure.stone_door.description | A brick wall with a door in it, on proper iron hinges.
+structure.name_board.description | Say what this corner of the factory is, before anybody has to ask.
+structure.fingerpost.description | Points the way. Useful the day your factory outgrows your memory.
+structure.lamp_post.description | Two lanterns on an iron post. The night shift is grateful.
+structure.brazier.description | A basket of embers to stand around.
+structure.banner.description | Your colours, where visitors can see them.
+structure.pennant_line.description | Small flags on a rope. Nobody needs it, and everybody likes it.
+structure.rail_fence.description | Keeps paths apart from places where things swing.
+structure.iron_railing.description | Spiked iron on a stone foot, for yards you are proud of.
+structure.hedge.description | A clipped green row in a stone bed.
+structure.flower_box.description | A little colour between the gears.
+structure.bench.description | Sit down and watch it all work.
+structure.trestle_table.description | Room for a jug and two cups.
+structure.rain_barrel.description | Catches what the roof sheds.
+structure.boardwalk.description | Dry boards over the mud.
