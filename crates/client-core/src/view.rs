@@ -757,9 +757,9 @@ impl View {
 
     /// Are the hands free for this? The same rule as in the world; only the middle of a blow is not known here.
     fn hands_free(&self, command: &PlayerCommand) -> bool {
-        use PlayerCommand::{CancelSignUp, Draw, Fight, Move, Sheathe, SignUp, StopCrafting};
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Move, SetLook, Sheathe, SignUp, StopCrafting};
         match command {
-            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => true,
+            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} | SetLook { .. } => true,
             Draw {} | Sheathe {} => !self.lies() && self.armed == matches!(command, Sheathe {}),
             _ => !self.lies() && !self.armed,
         }
@@ -869,6 +869,9 @@ impl View {
             PlayerCommand::Draw {} if self.walker.riding.is_some() => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} => {}
+            PlayerCommand::SetLook { look } => {
+                ff_api::Look::from_bytes(look.bytes()).ok_or(Refusal::Invalid {})?;
+            }
             // Only the server knows the raid: it decides.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}

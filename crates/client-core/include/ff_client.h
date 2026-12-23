@@ -104,7 +104,8 @@ enum {
     FF_GIVE_FOR_CLOCK = 42, /* id (guild clock), item, amount; list 0: mend it, 1 to 4: choose its bonus
                              * (the first choice is free, amount 0). Within 20 m of the clock */
     FF_KEEP_DRAWING = 43,   /* id (guild clock), item (the number of the unlock). Within 20 m */
-    FF_REFIT = 45         /* entity (a machine that digs), id (the machine to set there instead) */
+    FF_REFIT = 45,        /* entity (a machine that digs), id (the machine to set there instead) */
+    FF_LOOK = 58          /* amount (as FfMe.look): how to look from now on */
 };
 
 /* What an exit of a sorter or splitter lets through. */
@@ -208,6 +209,7 @@ typedef struct FfMe {
     uint32_t at;
     int32_t in_hand;
     int32_t worn[7];
+    uint32_t look;        /* as chosen: skin | hair << 8 | bare << 16 | dye << 24; 0: never chose */
 } FfMe;
 
 /* Somebody else. */
@@ -224,6 +226,7 @@ typedef struct FfBody {
                            * taken away has been in FfFrame.gone already */
     int32_t in_hand;      /* an item, or -1 */
     int32_t worn[7];      /* items, or -1: head, chest, stomach, left arm, right arm, left leg, right leg */
+    uint32_t look;        /* as chosen: skin | hair << 8 | bare << 16 | dye << 24; 0: never chose */
 } FfBody;
 
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */

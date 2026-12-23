@@ -3,8 +3,8 @@
 
 use crate::{stacks, World};
 use ff_api::{
-    Audience, Box3, BuildKind, Command, Deposit, DepositId, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal,
-    ServerCommand, SiteChange, SiteId, Solids, Stack, TeamId,
+    Audience, Box3, BuildKind, Command, Deposit, DepositId, EntityId, Event, Look, PlayerCommand, PlayerId, PortRef,
+    Refusal, ServerCommand, SiteChange, SiteId, Solids, Stack, TeamId,
 };
 use ff_base::Pos;
 use ff_building::Shape;
@@ -198,7 +198,7 @@ impl World {
     fn player(&mut self, id: PlayerId, command: &PlayerCommand) -> Result<(), Refusal> {
         let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let who = Who { id, team: player.team, pos: player.pos };
-        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, Sheathe, SignUp, StopCrafting};
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, SetLook, Sheathe, SignUp, StopCrafting};
         if let Some(r) = self.round() {
             if r.pocket(id).is_none() {
                 return Err(Refusal::NotInGame {});
@@ -213,7 +213,7 @@ impl World {
             }
         }
         let needs_hands = match command {
-            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => false,
+            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} | SetLook { .. } => false,
             Draw {} | Sheathe {} => self.fights.has_fallen(id),
             // riders are in no fight, so that would be a way out of a blow that has landed
             Mount { .. } if self.fights.is_open(id) => true,
@@ -253,6 +253,7 @@ impl World {
                 self.set(who, entity, SiteChange::SetFilter { entity, port, filter: filter.clone() })
             }
             PlayerCommand::SetDoor { entity, shut } => self.set_door(who, entity, shut),
+            PlayerCommand::SetLook { look } => self.set_look(id, look),
             PlayerCommand::Take { entity, item, amount } => self.take(who, entity, Stack { item, amount }),
             PlayerCommand::Put { entity, item, amount } => self.put(who, entity, Stack { item, amount }),
             PlayerCommand::CraftByHand { recipe, times } => {
@@ -642,6 +643,22 @@ impl World {
     }
 
     /// Only the own team has a hand on the latch. An open door lets everybody through.
+    /// How somebody chose to look.
+    pub fn look(&self, player: PlayerId) -> Look {
+        self.looks.get(&player).copied().unwrap_or_default()
+    }
+
+    fn set_look(&mut self, player: PlayerId, look: Look) -> Result<(), Refusal> {
+        if Look::from_bytes(look.bytes()).is_none() {
+            return Err(Refusal::Invalid {});
+        }
+        match look == Look::default() {
+            true => self.looks.remove(&player),
+            false => self.looks.insert(player, look),
+        };
+        Ok(())
+    }
+
     fn set_door(&mut self, who: Who, entity: EntityId, shut: bool) -> Result<(), Refusal> {
         self.own(who, entity, HAND_REACH_MM)?;
         if !shut && self.is_dropped(entity, self.tick()) {

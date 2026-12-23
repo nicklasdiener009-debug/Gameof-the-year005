@@ -370,6 +370,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         game.clocks = clocks(client);
     }
     game.deeds = deeds(client);
+    game.look = client.me().does.look.bytes();
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
         // All of the own machines that are in sight.
@@ -637,6 +638,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
     let carried = client.bag();
     let carries = |i: ItemId| carried.get(&i).copied().unwrap_or(0);
     let one = match text("do") {
+        "look" => {
+            let chosen = serde_json::from_value(wish["look"].clone()).ok().and_then(ff_api::Look::from_bytes);
+            PlayerCommand::SetLook { look: chosen.ok_or("invalid")? }
+        }
         "set_recipe" => {
             let recipe = match text("recipe") {
                 "" => None,

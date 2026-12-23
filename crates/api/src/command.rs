@@ -1,5 +1,5 @@
 use crate::{Arrival, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
-use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
+use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, Wire};
 use ff_content::{ClockId, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -112,6 +112,8 @@ wire_enum! {
         42 GiveForClock { clock: ClockId, bonus: u8, item: ItemId, amount: u32 },
         /// Keeps one of the drawings that a clock of the team offers.
         43 KeepDrawing { clock: ClockId, unlock: UnlockId },
+        /// Chooses how to look, to others and in the own hands. Holds from then on; at any time.
+        58 SetLook { look: Look },
     }
 }
 
@@ -270,5 +272,26 @@ impl Wire for Marked {
     }
     fn get(r: &mut Reader) -> Result<Self, Bad> {
         Some(Self(Wire::get(r)?)).filter(Self::good).ok_or(Bad::Value)
+    }
+}
+
+wire_struct! {
+    /// How a player has chosen to look: each a place in its list of choices. Only the picture
+    /// reads it. All zero is how everybody looks who never chose.
+    #[derive(Copy, Default)]
+    pub struct Look { pub skin: u8, pub hair: u8, pub bare: u8, pub dye: u8 }
+}
+
+impl Look {
+    /// How long each list is, in the order of the fields. `bare` 1 is without the hair.
+    pub const CHOICES: [u8; 4] = [5, 6, 2, 6];
+
+    pub fn bytes(self) -> [u8; 4] {
+        [self.skin, self.hair, self.bare, self.dye]
+    }
+
+    pub fn from_bytes([skin, hair, bare, dye]: [u8; 4]) -> Option<Self> {
+        let good = [skin, hair, bare, dye].iter().zip(Self::CHOICES).all(|(n, of)| *n < of);
+        good.then_some(Self { skin, hair, bare, dye })
     }
 }

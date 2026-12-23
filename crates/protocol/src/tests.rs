@@ -123,6 +123,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         at: Some(EntityId(200)),
         in_hand: Some(ItemId(3)),
         worn: Worn([Some(ItemId(5)), None, None, None, None, None, Some(ItemId(300))]),
+        look: ff_api::Look { skin: 1, hair: 2, bare: 1, dye: 3 },
     };
     vec![
         (
@@ -252,7 +253,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (
             Doing { step: 300, list: vec![BodyNews::nothing(PlayerId(1)), busy] },
             Reliable,
-            vec![24, 172, 2, 2, 1, 0, 0, 0, 0, 0, 4, 3, 100, 1, 200, 1, 1, 3, 65, 5, 172, 2],
+            vec![24, 172, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 100, 1, 200, 1, 1, 3, 65, 5, 172, 2, 1, 2, 1, 3],
         ),
         (
             Fighters { step: 300, your_move: 9, part: 1, you: None, list: vec![blade()] },
@@ -576,6 +577,7 @@ fn long_lists_are_split() {
             at: Some(EntityId(u32::MAX)),
             in_hand: Some(ItemId(u16::MAX)),
             worn: Worn([Some(ItemId(u16::MAX)); 7]),
+            look: ff_api::Look { skin: 4, hair: 5, bare: 1, dye: 5 },
         })
         .collect();
     let mut back = Vec::new();

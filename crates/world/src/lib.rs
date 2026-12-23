@@ -29,7 +29,7 @@ pub use raids::RaidNews;
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};
-use ff_api::{Audience, EntityId, Event, PlayerId, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{Audience, EntityId, Event, Look, PlayerId, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_building::Building;
 use ff_content::{Content, ItemId, UnlockId};
@@ -65,6 +65,8 @@ pub struct World {
     sites: Sites,
     hours: RaidHours,
     expedition: Option<round::Expedition>,
+    /// Only those that are not how everybody starts.
+    looks: BTreeMap<PlayerId, Look>,
     travel: Option<travel::Travel>,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
@@ -104,6 +106,7 @@ impl World {
             sites,
             hours,
             expedition: None,
+            looks: BTreeMap::new(),
             travel: None,
             balance: BTreeMap::new(),
             left: BTreeMap::new(),

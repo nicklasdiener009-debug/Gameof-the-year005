@@ -2,7 +2,7 @@
 
 use crate::{Fights, LoadError, World};
 use ff_animals::{Animals, Carts, Rules};
-use ff_api::{BuildKind, PlayerId, Refusal, SiteChange, SiteId};
+use ff_api::{BuildKind, Look, PlayerId, Refusal, SiteChange, SiteId};
 use ff_base::{wire_struct, Bad, Reader, Renumber, Section, Wire};
 use ff_building::{Building, Shape};
 use ff_content::{Content, ItemId};
@@ -33,11 +33,13 @@ const FIGHTS: u32 = 10;
 const PARCELS: u32 = 11;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
+/// How players have chosen to look. Only there when somebody has chosen.
+const LOOKS: u32 = 26;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 13] = [
+const LAYOUTS: [(u32, u16); 14] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -51,8 +53,9 @@ const LAYOUTS: [(u32, u16); 13] = [
     (PARCELS, 1),
     (TRIPS, 1),
     (ROUND, 1),
+    (LOOKS, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 4;
+const SITES_FROM: usize = LAYOUTS.len() - 5;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -95,10 +98,14 @@ impl World {
     }
 
     pub fn section_count(&self) -> usize {
-        self.parcels_at()
-            + usize::from(!self.parcels.is_empty())
-            + usize::from(self.travel.is_some())
-            + usize::from(self.expedition.is_some())
+        self.parcels_at() + self.tail().len()
+    }
+
+    /// The entries of `LAYOUTS` behind the sites that have something to say.
+    fn tail(&self) -> Vec<usize> {
+        let there =
+            [!self.parcels.is_empty(), self.travel.is_some(), self.expedition.is_some(), !self.looks.is_empty()];
+        (0..there.len()).filter(|i| there[*i]).map(|i| SITES_FROM + 1 + i).collect()
     }
 
     /// The place behind the sites.
@@ -112,10 +119,8 @@ impl World {
         let out = &mut bytes;
         let (entry, site) = if place < self.parcels_at() {
             (place.min(SITES_FROM), place.saturating_sub(SITES_FROM) as u16)
-        } else if place == self.parcels_at() && !self.parcels.is_empty() {
-            (SITES_FROM + 1, 0)
         } else {
-            (SITES_FROM + 2 + usize::from(self.expedition.is_some()), 0)
+            (self.tail()[place - self.parcels_at()], 0)
         };
         let (id, version) = LAYOUTS[entry];
         match id {
@@ -136,6 +141,7 @@ impl World {
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
+            LOOKS => self.looks.iter().map(|(p, look)| (*p, look.bytes())).collect::<BTreeMap<_, _>>().put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -158,6 +164,7 @@ impl World {
         let round = parts.remove(&(ROUND, 0));
         let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
+        let looks = parts.remove(&(LOOKS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -189,6 +196,12 @@ impl World {
         world.hours = read("raids", part(RAIDS, 0)?, names, |r| new.read(now, r))?;
         if let Ok(bytes) = part(FIGHTS, 0) {
             world.fights = read("fights", bytes, None, |r| Fights::read(&c, step, r))?;
+        }
+        if let Some(bytes) = looks {
+            for (player, look) in read::<BTreeMap<PlayerId, [u8; 4]>>("looks", bytes, None, Wire::get)? {
+                let look = Look::from_bytes(look).filter(|_| world.players.get(player).is_some());
+                world.looks.insert(player, look.ok_or("looks: a choice or a player that there is not")?);
+            }
         }
         world.break_again();
         if let Some(bytes) = trips {
