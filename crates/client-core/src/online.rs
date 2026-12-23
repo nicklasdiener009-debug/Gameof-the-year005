@@ -703,7 +703,7 @@ impl Online {
                         seen.heard(step, body);
                     }
                 }
-                self.fights.heard(step, list);
+                self.fights.heard(step, list.0);
                 // the own fighter is only in the first part
                 if part == 0 && self.fights.is_news(step) {
                     self.fighter(view, your_move, you);
@@ -740,7 +740,7 @@ impl Online {
                 if !motion.possible() || !places.into_iter().all(|p| view.in_the_world(p)) {
                     self.impossible(view);
                 } else {
-                    self.bodies(view, step, your_move, &you, list);
+                    self.bodies(view, step, your_move, &you, list.0);
                 }
             }
             ServerMessage::Doing { step, list } => {
