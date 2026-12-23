@@ -1,4 +1,4 @@
-# Sets up the night worker on a Windows computer with an 8 GB Nvidia card and 64 GB memory. Run it once, by a person:
+# Sets up the night worker on a Windows computer with an Nvidia card (8 GB or more) and 64 GB memory. Run it once, by a person:
 #
 #     powershell -ExecutionPolicy Bypass -File setup.ps1 [-Folder C:\FactoryFighter]
 #

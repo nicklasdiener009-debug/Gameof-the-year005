@@ -19,3 +19,7 @@
 **2026-12-23, a free local model works the nights** (`tools/local-ai/`): tests only, one new file per job, a draft
 pull request from `local-ai/<job>` that is not merged before Claude has reviewed it. A weak model can't do harm with a
 new test file; wider jobs wait until its tests have proved good.
+
+**2026-12-23, the night worker uses a 16 GB card:** same model and file (Qwen4-35B-A3B Q4_K_M), more of it on the
+card and a context of 131072, chosen from the card's size at each start. Speculative decoding is off, because an
+unattended night must not end in a crash.
