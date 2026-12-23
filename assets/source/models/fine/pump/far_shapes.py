@@ -4,8 +4,9 @@ import math
 from pump import body as b
 
 SIZE, GRID, MARKS, INSIDE = 1024, .6, {}, {}
-OWN = {"shaft": 260, "crank": 800, "beam": 800, "west_plate": 240, "east_plate": 240, "west_pleats": 0, "east_pleats": 0, "west_strap": 0, "east_strap": 0}
-POINTS = {"port_pipe_in_1": ((0, -1, 2.5), {}), "port_pipe_out_1": ((0, 1, 2.5), {}), "port_drive": ((0, -1, b.SHAFT), {}), "slot_drive": ((0, -.95, b.SHAFT), {})}
+OWN = {"shaft": 420, "crank": 800, "beam": 800, "north_plate": 240, "south_plate": 240, "north_pleats": 0, "south_pleats": 0, "north_strap": 0, "south_strap": 0}
+POINTS = {"port_pipe_in_1": ((0, -1, 2.5), {}), "port_pipe_out_1": ((0, 1, 2.5), {}), "port_drive": ((-1, 0, b.SHAFT), {}), "port_drive_2": ((1, 0, b.SHAFT), {}),
+          "slot_drive": ((-.95, 0, b.SHAFT), {})}
 OUT = b.CLEAR / 2 + b.BAND / 2
 
 
@@ -35,18 +36,19 @@ def arches(d, steps, sides=4):
             out = b.outward(path, b.BAND / 2)
             out[0] = (path[0][0] - b.BAND / 2, b.SLAB)
             out[-1] = (0, out[-1][1])
-            d.bar([(-t * x, s * b.ARCH, z) for x, z in out], b.THICK, b.BAND, (0, 1, 0), sides, reach=.04)
+            d.bar([(s * b.ARCH, -t * x, z) for x, z in out], b.THICK, b.BAND, (1, 0, 0), sides, reach=.04)
 
 
 def leather(d, side, sides, folds):
     line = [(.262 if i % 2 else .342, b.STILL + (b.TOP - b.STILL) * i / (2 * folds)) for i in range(2 * folds + 1)] if folds else [(.32, b.STILL - .04), (.32, b.TOP + .08)]
-    d.lathe(line, (side * b.X, 0, 0), sides, reach=.05)
+    d.lathe(line, (0, side * b.X, 0), sides, reach=.05)
 
 
-def pipe(d, s, sides, points=None, **more):
-    x, y = -s * b.SIDEWAYS, s * b.RISER
-    way = points or [(x, y, b.SLAB), (x, y, 1.50), (x * .82, y, 1.67), (x * .16, y, 1.95), (0, y, 2.12), (0, y, 2.34), (0, y + s * .05, 2.455), (0, y + s * .16, 2.5)]
-    d.bar(way, 2 * b.WIDE, 2 * b.WIDE, (1, 0, 0), sides, reach=.04, deep=.08, **more)
+def pipe(d, s, sides, steps=0, wide=2 * b.WIDE, **more):
+    """steps: points in each bend, or sharp corners."""
+    way = b.way(s)
+    way[0] = (*way[0][:2], b.SLAB)
+    d.bar(b.bent(way, .170, steps) if steps else way, wide, wide, (0, 1, 0), sides, reach=.04, deep=.08, **more)
 
 
 def mouth(d, s, sides):
@@ -59,37 +61,38 @@ def one(d):
     slab(d, 1)
     arches(d, 7)
     for s in (-1, 1):
-        d.node = "east_pleats" if s > 0 else "west_pleats"
+        d.node = "north_pleats" if s > 0 else "south_pleats"
         leather(d, s, 16, 6)
-        d.node = "east_strap" if s > 0 else "west_strap"
-        d.bar([(s * (b.HEAD - .003), 0, b.BEAM), (s * (b.HEAD - .003), 0, b.TOP + .15)], .066, .008, (0, 1, 0), 4, reach=.02)
+        d.node = "north_strap" if s > 0 else "south_strap"
+        d.bar([(0, s * (b.HEAD - .003), b.BEAM), (0, s * (b.HEAD - .003), b.TOP + .15)], .066, .008, (1, 0, 0), 4, reach=.02)
         d.node = ""
-        d.lathe([(.12, .226), (.232, .29), (.27, .42), (.342, .436), (.342, .470)], (s * b.X, 0, 0), 14, reach=.03)
-        pipe(d, s, 12)
+        d.lathe([(.12, .226), (.232, .29), (.27, .42), (.342, .436), (.342, .470)], (0, s * b.X, 0), 14, reach=.03)
+        pipe(d, s, 12, 3)
         mouth(d, s, 14)
-    d.lathe([(.105, .60), (.174, .70), (.186, .80), (.186, .90), (.174, .99), (.105, 1.09)], (-b.SIDEWAYS, b.RISER, 0), 12, reach=.03)
+    d.lathe([(.105, .60), (.174, .70), (.186, .80), (.186, .90), (.174, .99), (.105, 1.09)], (b.RISER, b.SIDEWAYS, 0), 12, reach=.03)
 
 
 def two(d):
     slab(d, 2)
     arches(d, 3)
+    d.bar([(-1, 0, b.SHAFT), (1, 0, b.SHAFT)], .10, .10, (0, 1, 0), 4, reach=.05)
+    for s in (-1, 1):
+        d.bar([(s * .87, 0, b.SHAFT), (s, 0, b.SHAFT)][::s], .20, .20, (0, 1, 0), 6, ends=True, reach=.03)
     for s in (-1, 1):
         leather(d, s, 8, 2)
-        d.disc(.33, (s * b.X, 0, b.TOP + .06), 8, reach=.12, deep=.2)
-        x, y = -s * b.SIDEWAYS, s * b.RISER
-        pipe(d, s, 6, [(x, y, b.SLAB), (x, y, 1.58), (0, y, 2.06), (0, y, 2.40), (0, s * .90, 2.5)])
+        d.disc(.33, (0, s * b.X, b.TOP + .06), 8, reach=.12, deep=.2)
+        pipe(d, s, 6)
         mouth(d, s, 7)
-        d.bar([(s * .10, 0, b.BEAM), (s * .57, 0, b.BEAM)], .10, .17, (0, 1, 0), 4, ends=True, reach=.05)
-    d.lathe([(.105, .60), (.186, .78), (.186, .92), (.105, 1.09)], (-b.SIDEWAYS, b.RISER, 0), 6, reach=.04)
+        d.bar([(0, s * .10, b.BEAM), (0, s * .57, b.BEAM)], .10, .17, (1, 0, 0), 4, ends=True, reach=.05)
+    d.lathe([(.105, .60), (.186, .78), (.186, .92), (.105, 1.09)], (b.RISER, b.SIDEWAYS, 0), 6, reach=.04)
 
 
 def three(d):
     slab(d, 3)
     arches(d, 2, 3)
     for s in (-1, 1):
-        d.lathe([(.34, .14), (.34, b.TOP + .08)], (s * b.X, 0, 0), 4, reach=.1, deep=.3)
-        x, y = -s * b.SIDEWAYS, s * b.RISER
-        d.bar([(x, y, b.SLAB), (x, y, 1.6), (0, y, 2.1), (0, s * .98, 2.5)], .26, .26, (1, 0, 0), 3, reach=.08, deep=.15)
+        d.lathe([(.34, .14), (.34, b.TOP + .08)], (0, s * b.X, 0), 4, reach=.1, deep=.3)
+        pipe(d, s, 3, wide=.26)
 
 
 LEVELS = {1: (one, 9000, 1, .008), 2: (two, 1500, 1, .02), 3: (three, 0, 1, 0)}
