@@ -22,7 +22,7 @@ save = ["base"]
 protocol = ["base", "content", "api", "combat"]
 # Only its tests use the last four: they play whole trips with home, host and ledger.
 ledger = ["base", "protocol", "content", "api", "trips", "expeditions"]
-lobby = ["base", "protocol", "api"]
+lobby = ["base", "protocol", "net", "api"]
 net = ["base", "protocol"]
 screens = []
 sound = []

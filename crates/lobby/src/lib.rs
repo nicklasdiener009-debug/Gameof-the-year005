@@ -8,6 +8,8 @@
 //! the full hour, when all of them had time to arrive. Matched teams form rings: each raids
 //! the next one, so with three or more nobody is raided by the team they raid.
 
+pub mod service;
+
 use ff_protocol::{Entrant, LobbyAnswer, LobbyNo, LobbyRequest, Matched, LONGEST_ADDRESS, MOST_TEAMS};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,8 +28,7 @@ type Who = (u64, u32);
 
 /// One step of the search, the tightest first: how far apart the stages may be, whether the
 /// strength has to be similar, and the largest gap of the raiders' line.
-const STEPS: [(u32, bool, u32); 5] =
-    [(0, true, 40), (0, true, 70), (0, false, 70), (1, false, 70), (1, false, 120)];
+const STEPS: [(u32, bool, u32); 5] = [(0, true, 40), (0, true, 70), (0, false, 70), (1, false, 70), (1, false, 120)];
 
 struct World {
     content: [u8; 32],
@@ -154,9 +155,9 @@ impl Book {
                 let mut ring = vec![start];
                 loop {
                     let last = ring[ring.len() - 1];
-                    let next = (0..waiting.len()).map(|i| (start + 1 + i) % waiting.len()).find(|i| {
-                        !taken.contains(i) && !ring.contains(i) && fits(&waiting[last], &waiting[*i])
-                    });
+                    let next = (0..waiting.len())
+                        .map(|i| (start + 1 + i) % waiting.len())
+                        .find(|i| !taken.contains(i) && !ring.contains(i) && fits(&waiting[last], &waiting[*i]));
                     let Some(next) = next else { break };
                     ring.push(next);
                 }

@@ -113,3 +113,42 @@ fn a_raid_is_ready_when_both_worlds_confirmed() {
     let late = book.ask(START + 301, 1, LobbyRequest::Ready { hour: H });
     assert_eq!(late, LobbyAnswer::No { why: LobbyNo::Invalid {} });
 }
+
+#[test]
+fn a_world_asks_over_the_network_and_a_stranger_gets_nothing() {
+    use ff_base::Wire;
+    use ff_net::{Channel, Connection, Event, Identity, Limits, Listener};
+
+    let keys = service::read_keys(&format!("# worlds\n7 {}\n", "ab".repeat(32))).unwrap();
+    assert!(service::read_keys("7 xyz").is_err());
+    let identity = Identity::new().unwrap();
+    let mut listener = Listener::open("127.0.0.1:0".parse().unwrap(), &identity, Limits::server()).unwrap();
+    let mut book = Book::default();
+    let ask = |key: u8| {
+        let mut bytes = vec![key; 32];
+        LobbyRequest::Matches { hour: H }.put(&mut bytes);
+        let mut c = Connection::open(listener.address(), identity.fingerprint(), Limits::client()).unwrap();
+        c.send(Channel::Reliable, bytes).unwrap();
+        c
+    };
+    let (mut known, mut stranger) = (ask(0xab), ask(0xcd));
+    let (mut answer, mut gone) = (None, false);
+    for _ in 0..1000 {
+        service::step(&mut book, &keys, &mut listener, EARLY);
+        for e in known.poll() {
+            if let Event::Message { bytes, .. } = e {
+                answer = Some(LobbyAnswer::from_bytes(&bytes).unwrap());
+            }
+        }
+        for e in stranger.poll() {
+            assert!(!matches!(e, Event::Message { .. }));
+            gone |= matches!(e, Event::Disconnected { .. });
+        }
+        if answer.is_some() && gone {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(answer, Some(LobbyAnswer::Waiting {}));
+    assert!(gone);
+}
