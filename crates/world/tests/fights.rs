@@ -439,6 +439,9 @@ fn a_horse_is_no_way_out() {
     }
     assert!(refused > 5 && d.life(d.b) < 100_000);
     d.act(d.b, PlayerCommand::Mount { entity }).unwrap();
+    // nor for a change of armour: a rider is in no fight, and could get down next to the blade again
+    d.run(20);
+    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: [0, 3, 3, 3] }), Err(Refusal::NotPossibleHere {}));
 }
 
 /// Putting the sword away and taking it again gives no second step aside, and standing by without one says nothing

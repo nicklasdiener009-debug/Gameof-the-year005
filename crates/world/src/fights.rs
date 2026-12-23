@@ -441,7 +441,9 @@ impl World {
         if self.fights.place(who.id).is_some() || self.fights.has_fallen(who.id) {
             return Err(Refusal::Busy {});
         }
-        if self.hours.raids.visitors().any(|(player, ..)| player == who.id) {
+        // a rider is in no fight, and could get down again next to a blade
+        let rides = self.animals.all().any(|(_, m)| m.rider == Some(who.id));
+        if rides || self.hours.raids.visitors().any(|(player, ..)| player == who.id) {
             return Err(Refusal::NotPossibleHere {});
         }
         if gear == Gear::default() {
