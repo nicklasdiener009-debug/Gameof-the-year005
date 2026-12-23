@@ -420,6 +420,10 @@ impl Online {
         self.fights.breath()
     }
 
+    pub(crate) fn holds(&self) -> (f32, f32) {
+        self.fights.holds()
+    }
+
     /// The moment that is drawn, in steps of the server.
     pub fn shown_steps(&self) -> f64 {
         self.times.shown_steps()
@@ -428,6 +432,10 @@ impl Online {
     pub fn moment(&self) -> (u64, f32) {
         let ticks = self.times.shown_steps() / STEPS_PER_TICK as f64;
         (ticks as u64, ticks.fract() as f32)
+    }
+
+    pub(crate) fn cart_way(&self, cart: EntityId) -> &[(u64, Pos)] {
+        self.carts.get(&cart).map_or(&[], |c| &c.way)
     }
 
     /// The line stands, but for a moment nothing has come through it.
@@ -996,7 +1004,8 @@ impl Online {
         again.knack = view.walker.knack;
         again.riding = you.ride.zip(ride).map(|(r, (entity, gait))| {
             let limits = self.rules.limits(&view.content, r.kind);
-            Riding { entity, gait, limits }
+            let seat = ff_animals::carts::is_cart(&view.content, r.kind).then_some(r.rest.0);
+            Riding { entity, gait, limits, seat }
         });
         for a in &mut self.ahead {
             again.input = on_foot(&a.input);
@@ -1049,7 +1058,9 @@ impl Online {
         if self.fights.is_armed() {
             let swing = swing.unwrap_or_else(|| {
                 let Input { right, forward, turn, .. } = walker.input;
-                Swing { number, seen, right, forward, turn, ..at_rest() }
+                // a drawn bow goes down instead of shooting when the keys do something else
+                let buttons = if self.fights.holds_ready() { ff_combat::BRACE } else { 0 };
+                Swing { number, seen, right, forward, turn, buttons, ..at_rest() }
             });
             let swing = if silent { Swing { right: 0, forward: 0, ..swing } } else { swing };
             self.held = walker.input;

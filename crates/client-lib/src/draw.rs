@@ -236,6 +236,7 @@ impl Drawing {
                     Some(TransportKind::Mount) => What::Horse,
                     Some(TransportKind::Rail) => What::RailCart,
                     Some(TransportKind::Boat) => What::Barge,
+                    Some(TransportKind::Skiff) => What::Skiff,
                     _ => What::HandCart,
                 },
                 model,

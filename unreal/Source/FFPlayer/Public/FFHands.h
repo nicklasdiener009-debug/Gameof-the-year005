@@ -53,6 +53,8 @@ public:
 	void Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector& Way, const FFFFingers& Fingers, double Seconds, bool bAway);
 	/// Asks to be taken home by the team's Homing Stone. The server decides.
 	void GoHome(UFFLinkSubsystem& Game);
+	/** The nearest free horse of the team comes. */
+	void CallHorse(UFFLinkSubsystem& Game);
 
 	/// Takes something in hand, with the words of the menus: "machine", "junction", "structure",
 	/// "line" or "remove", and the id. Anything else empties the hands.
