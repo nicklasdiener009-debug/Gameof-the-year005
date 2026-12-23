@@ -162,8 +162,8 @@ fn two_players_bring_loot_home_from_each_destination() {
             });
         }
         let mut loot = vec![];
-        for who in 0..2 {
-            follow(&mut s, &plans[index][who]);
+        for (who, path) in plans[index].iter().take(2).enumerate() {
+            follow(&mut s, path);
             let p = &s.players[who].client;
             let (entity, item, amount) = p
                 .round()
