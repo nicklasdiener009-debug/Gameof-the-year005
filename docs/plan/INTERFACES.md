@@ -31,7 +31,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Progress | GiveForUnlock {unlock, item, amount}, GiveForStage {item, amount}, Sell {market, item, amount}, Buy |
 | Combat | Draw, Sheathe, Fight {where the hand points, facing, reach, strike, guard, step aside, right and forward, step of the others on the player's screen}. Fight comes once a step in place of Move, for whoever has a sword in the hand |
 | Raids | SignUp {hour}, CancelSignUp, Damage {structure}, Steal {machine}, DropPart, PickUpPart, PlacePart {machine, item}, Cross {raid}, Exit, BeatTool {structure, item}, UseHomingStone |
-| Trips | Exit |
+| Trips | Exit, Take {entity, item, amount} at a chest |
 | Riding | Mount {horse or hand cart}, Dismount. From then on Move steers it. Take, Put and Remove work with its id, too, and Place puts a new one down |
 
 | From the server | Commands |
@@ -293,3 +293,9 @@ Decided by the person: each team decides for itself. It signs up for the next fu
 | lobby | Teams {hour, list}, Confirm {match}, Queue {size, group, content hash}, Unqueue | match, round address, or "nobody found" |
 
 Every request can be repeated safely.
+
+### Expedition world commands (simulation core, v2)
+
+The server starts a fresh world with the map pack and opens one round before the first step. Join gives each connection a local player number. Until Admit succeeds the player has no body in the round. The server translates the ledger's item names into local numbers after checking the content hash. Admit takes the whole group with those numbers and trip ids. After refusal the server sends TurnAway for each unadmitted trip. Entrance order follows group order in the pack.
+
+Take names a chest by its one-based index among all pack spots. The round saves its remaining contents. Settlement and departure requests may leave the server only after the log is flushed. Settled acknowledges a persisted close or cancellation. TripEnded collects the ledger's final list at home, where Join brings the player back. These commands affect simulation, server replay, saves and ledger integration. The player command bytes are unchanged.

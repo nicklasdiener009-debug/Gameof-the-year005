@@ -7,6 +7,7 @@
 //! `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
+mod abbey;
 mod carts;
 mod commands;
 mod fights;

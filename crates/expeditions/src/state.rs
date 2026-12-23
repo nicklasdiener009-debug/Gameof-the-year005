@@ -104,6 +104,9 @@ pub struct Round {
 }
 
 impl Round {
+    pub fn groups(&self) -> u32 {
+        self.groups
+    }
     pub fn inside_players(&self) -> impl Iterator<Item = PlayerId> + '_ {
         self.people.keys().copied()
     }

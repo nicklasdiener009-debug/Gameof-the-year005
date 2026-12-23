@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 pub(crate) struct Expedition {
     pub round: Round,
     rules: Rules,
+    pub chests: crate::abbey::Chests,
     // Goods received on admission or found here, less confirmed exports.
     stock: BTreeMap<ItemId, u64>,
 }
@@ -35,11 +36,21 @@ impl Expedition {
     pub fn write(&self, out: &mut Vec<u8>) {
         self.round.write(out);
         self.stock.put(out);
+        self.chests.put(out);
     }
     pub fn read(w: &World, r: &mut Reader) -> Result<Self, Bad> {
         let rules = Rules::read(&w.content).map_err(|_| Bad::Value)?;
         let round = Round::read(r)?;
         let stock: BTreeMap<ItemId, u64> = Wire::get(r)?;
+        let chests: crate::abbey::Chests = Wire::get(r)?;
+        if chests.iter().any(|(id, s)| {
+            id.0 == 0
+                || s.amount == 0
+                || w.content.item(s.item).is_none()
+                || w.map.blocks().spots.get(id.0 as usize - 1).is_none_or(|spot| spot.kind != "chest")
+        }) {
+            return Err(Bad::Value);
+        }
         if w.travel.is_some()
             || stock.keys().any(|i| w.content.item(*i).is_none())
             || round.inside_players().any(|id| w.players.get(id).is_none_or(|p| p.put_away))
@@ -47,9 +58,12 @@ impl Expedition {
         {
             return Err(Bad::Value);
         }
-        Ok(Self { round, rules, stock })
+        Ok(Self { round, rules, stock, chests })
     }
     pub fn count(&self, mut add: impl FnMut(ItemId, u64, &[u64], &[u64])) {
+        for s in self.chests.values() {
+            add(s.item, s.amount.into(), &[], &[]);
+        }
         for (i, n) in &self.stock {
             add(*i, 0, &[*n], &[]);
         }
@@ -90,7 +104,12 @@ impl World {
         }
         let rules = Rules::read(&self.content).map_err(|_| Refusal::Invalid {})?;
         let round = Round::new(&rules, self.tick(), size);
-        self.expedition = Some(Expedition { round, rules, stock: BTreeMap::new() });
+        let chests = self.stock_chests()?;
+        let mut stock = BTreeMap::new();
+        for s in chests.values() {
+            *stock.entry(s.item).or_default() += u64::from(s.amount);
+        }
+        self.expedition = Some(Expedition { round, rules, stock, chests });
         Ok(())
     }
 
@@ -109,8 +128,13 @@ impl World {
             }
             bags.push(bag);
         }
+        let entrances: Vec<_> = self.map.places().iter().filter(|p| p.kind == "entrance").collect();
+        let entrance = entrances.get(e.round.groups() as usize % entrances.len().max(1));
         e.round.arrive(&e.rules, now, group)?;
         for (a, bag) in group.iter().zip(bags) {
+            if let Some(p) = entrance {
+                self.players.put(a.player, self.map.land().on_ground(p.x, p.z));
+            }
             *self.players.bag_mut(a.player).expect("checked") = bag;
             for (i, n) in &a.goods {
                 *e.stock.entry(*i).or_default() += u64::from(*n);

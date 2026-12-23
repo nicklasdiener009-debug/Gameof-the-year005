@@ -101,3 +101,34 @@ fn round_admission_exit_and_disconnect() {
     }
     assert!(replay(w, join("blue", 1)).is_err());
 }
+
+#[test]
+fn the_pack_places_players_and_loot() {
+    use ff_api::{Arrival, Size, TeamId, TripId};
+    use ff_terrain::{Blocks, Map, Pack, Place, Spot};
+    use std::sync::Arc;
+    let c = real_content();
+    let map = Map::test_map(&c);
+    let pos = map.start(TeamId(1));
+    let mut pack = Pack::read(&map.to_pack()).unwrap();
+    pack.places.push(Place { kind: "entrance".into(), x: pos.x, z: pos.z });
+    let spot = |kind: &str| Spot { kind: kind.into(), place: "yard".into(), tier: 1, pos };
+    pack.blocks = Blocks::new(vec![], vec![], vec![spot("guard"), spot("chest")]).unwrap();
+    let map = Map::from_pack(&c, &pack.write()).unwrap();
+    let w = &mut World::new(Arc::new(c), Arc::new(map), 7).unwrap();
+    let server = |command| Command::Server { command };
+    replay(w, started(1)).unwrap();
+    replay(w, server(OpenRound { size: Size::Solo {} })).unwrap();
+    let player = replay(w, join("red", 0)).unwrap().unwrap();
+    let trip = TripId { home: 1, epoch: 1, counter: 1 };
+    replay(w, server(Admit { group: vec![Arrival { player, trip, goods: Default::default() }] })).unwrap();
+    assert_eq!(w.players().get(player).unwrap().pos, pos);
+    assert_eq!(w.guard_spots().count(), 1);
+    let (entity, _, stack) = w.chests().next().unwrap();
+    let take =
+        Command::Player { player, command: PlayerCommand::Take { entity, item: stack.item, amount: stack.amount } };
+    replay(w, take.clone()).unwrap();
+    assert!(replay(w, take).is_err());
+    assert_eq!(w.chests().count(), 0);
+    assert_eq!(w.players().get(player).unwrap().bag.count(stack.item), stack.amount);
+}
