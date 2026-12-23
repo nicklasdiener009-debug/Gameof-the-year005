@@ -260,6 +260,18 @@ pub struct Menus {
     notice: (String, f64),
     wants: Vec<Want>,
     pasted: Vec<egui::Event>,
+    /// What came after a click in the same picture; see `one_click`.
+    later: Vec<egui::Event>,
+}
+
+/// egui looks where the mouse is at the end of a picture. With few pictures a second the mouse is often gone again by
+/// then, and the click would be lost: so whatever follows a click waits for the next picture.
+fn one_click(mut events: Vec<egui::Event>) -> (Vec<egui::Event>, Vec<egui::Event>) {
+    let click = |e: &egui::Event| matches!(e, egui::Event::PointerButton { .. });
+    let first = events.iter().position(click).unwrap_or(events.len());
+    let end = events[first..].iter().position(|e| !click(e)).map_or(events.len(), |n| first + n);
+    let later = events.split_off(end);
+    (events, later)
 }
 
 impl Menus {
@@ -292,6 +304,7 @@ impl Menus {
             map: Map::default(),
             chat: Chat::default(),
             pointing: false,
+            later: vec![],
             planner: Planner::default(),
             blueprints: Blueprints::default(),
             raid: Raid::default(),
@@ -441,8 +454,12 @@ impl Menus {
     }
 
     /// `size` in pixels, `now` in seconds since the start.
-    pub fn frame(&mut self, door: &mut dyn Door, size: [u32; 2], now: f64, mut events: Vec<egui::Event>) -> Painted {
-        events.append(&mut self.pasted);
+    pub fn frame(&mut self, door: &mut dyn Door, size: [u32; 2], now: f64, events: Vec<egui::Event>) -> Painted {
+        let mut all = std::mem::take(&mut self.later);
+        all.extend(events);
+        all.append(&mut self.pasted);
+        let (events, later) = one_click(all);
+        self.later = later;
         // Not while the mouse holds the knob, or that would run away from under it.
         if !self.ctx.input(|i| i.pointer.any_down()) {
             let percent = self.settings.get("text").and_then(Value::as_f64).unwrap_or(100.0);

@@ -25,6 +25,7 @@ commands (`crates/api`), in fixed steps.
 
 | What stands at the places of the big map, and their chests | `world/places_blocks.py`, `crates/world/src/caches.rs`, `content/source/caches.json` |
 | Abbey chests and guard spots | `world/build_abbey.py`, `crates/world/src/abbey.rs`, `crates/content/src/loot.rs` |
+| The sparring guard at home | `crates/world/src/sparring.rs`, numbers in `content/source/expeditions.json` |
 | Expedition guards (kinds, senses, calling, falling back) | `crates/world/src/guards.rs`, how they walk round things `ways.rs`, numbers in `content/source/expeditions.json` |
 | Danger that rises with what a group has found, and the hunters it sends | `crates/world/src/danger.rs`, shown by `crates/menus/src/screens/hud.rs` |
 | Old machines that give plans (blueprint hunting) | `crates/world/src/blueprints.rs`, `Map::old_machines`, HUD in `crates/menus/src/screens/hud.rs` |
@@ -53,6 +54,9 @@ commands (`crates/api`), in fixed steps.
 | How moving and fighting feel | `crates/client-core/src/feel.rs`, `unreal/Source/FFPlayer/Public/FFAim.h`, `FFPeople/Private/FFHitStop.h`, `FFCombat/Private/FFBlows.cpp`; test `unreal/Tests/feel.cpp` |
 | What a fighter sees on the screen (ring, breath, blows) | `crates/menus/src/screens/fight.rs`, told each picture by `Door::fight` in `crates/client-lib/src/c.rs` |
 | Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |
+| The start of a real game, played by two on the real land | `crates/server/tests/whole_game.rs` (by hand, needs the map pack: `FF_MAP`) |
+| What stands on a land from the start, drawn | `ff_buildings` in `ff_client.h`, `unreal/Source/FFWorld/Private/FFBlocks.cpp`; anew after each crossing |
+| Which land a game from the main menu gets | `unreal/Data/Made/world.ffmap` (put there by `make.py library`), else a small made-up one: `FFLinkSubsystem.cpp` |
 | Very rare finds | `crates/world/src/finds.rs`, numbers in `content/source/world_finds.json`; HUD `crates/menus/src/screens/hud.rs`, Unreal stand-ins `FFFinds` |
 | Hours per stage, dead ends, enough ore | `tools/content-checker` (limits: `assumptions.json`), `content/supply.py`; all content checks: `sh content/check_all.sh python3` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |

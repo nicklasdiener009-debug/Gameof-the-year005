@@ -38,7 +38,12 @@ FFFWayIn FFFWayIn::Menu()
 	FFFWayIn In;
 	In.bMenu = true;
 	In.Prepared = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/menu.json"));
-	FParse::Value(FCommandLine::Get(), TEXT("FFMap="), In.Map);
+	if (!FParse::Value(FCommandLine::Get(), TEXT("FFMap="), In.Map))
+	{
+		// The game's own land, which unreal/make.py puts there. Without it there is only a small made-up one.
+		const FString Home = FPaths::ProjectDir() / TEXT("Data/Made/world.ffmap");
+		In.Map = FPaths::FileExists(Home) ? Home : FString();
+	}
 	return In;
 }
 
@@ -97,7 +102,8 @@ void UFFLinkSubsystem::Begin()
 	ANSICHAR Why[512] = {};
 	if (In.bMenu && !Start)
 	{
-		const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Worlds"));
+		FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Worlds"));
+		FParse::Value(FCommandLine::Get(), TEXT("FFWorlds="), Folder);
 		const FTCHARToUTF8 FolderText(*Folder);
 		FfStartHow How = {};
 		How.size = sizeof(How);
@@ -110,6 +116,10 @@ void UFFLinkSubsystem::Begin()
 		if (!Start)
 		{
 			UE_LOG(LogFFLink, Error, TEXT("No main menu: %s"), UTF8_TO_TCHAR(Why));
+		}
+		else if (FParse::Param(FCommandLine::Get(), TEXT("FFFirst")) && Lib.start_first(Start) != FF_OK)
+		{
+			UE_LOG(LogFFLink, Error, TEXT("No first world."));
 		}
 	}
 

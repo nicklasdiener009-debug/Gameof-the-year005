@@ -523,6 +523,19 @@ pub unsafe extern "C" fn ff_start_open(
 /// # Safety
 /// See the header.
 #[no_mangle]
+pub unsafe extern "C" fn ff_start_first(start: *mut FfStart) -> i32 {
+    // SAFETY: the caller passes a handle that is open, or null.
+    let Some(start) = (unsafe { start.as_mut() }) else { return BAD_CALL };
+    if calm(false, || start.0.first()) {
+        0
+    } else {
+        BAD_CALL
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
 pub unsafe extern "C" fn ff_start_update(start: *mut FfStart, microseconds: u64) -> *mut FfClient {
     // SAFETY: the caller passes a handle that is open, or null.
     let Some(start) = (unsafe { start.as_mut() }) else { return null_mut() };

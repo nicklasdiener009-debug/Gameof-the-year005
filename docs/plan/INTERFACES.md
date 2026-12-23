@@ -214,6 +214,7 @@ A C header, so every engine can use it. No callbacks and no shared memory that b
     ff_look_up(handle, degrees) -> 1 or 0     where the player looks, for others to see
     ff_look, ff_click, ff_hold, ff_rotate     what the player points at, its ghost, building it
     ff_land, ff_tile, ff_catalogue            for the start: ground, ore, everything there is
+    ff_buildings                             what stands on the land from the start, also on an expedition
     ff_can, ff_machine, ff_belt, ff_height    questions: "can I build here", what is in it
     ff_way(handle, from, to)                  a way round what is built, for those who are only drawn
 
