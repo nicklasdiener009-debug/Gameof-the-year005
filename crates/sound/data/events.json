@@ -225,7 +225,8 @@
     "Round": {"silent": "state; no sound yet"},
     "OldMachines": {"silent": "the plan it gives has its own sound"},
     "Abroad": {"silent": "where to cross to; the crossing itself has no sound yet"},
-    "Round": {"silent": "state; no sound yet"}
+    "Round": {"silent": "state; no sound yet"},
+    "EmptyChests": {"silent": "state; whoever takes from a chest hears Event.GotItems"}
   },
   "End": {
     "Other": "link_lost",

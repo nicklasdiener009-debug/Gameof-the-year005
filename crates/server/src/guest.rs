@@ -206,6 +206,8 @@ pub struct Guest {
     doings: BTreeMap<PlayerId, (BodyNews, BodyNews)>,
     sites: BTreeMap<SiteId, Mirrored>,
     bag: Option<Vec<Option<Stack>>>,
+    /// Where the empty chests near by stand, as last told.
+    empty_chests: Vec<Pos>,
     unlocks: usize,
     told: Option<TeamNews>,
     /// The finds, as it was told.
@@ -392,6 +394,7 @@ impl Guest {
             doings: BTreeMap::new(),
             sites: BTreeMap::new(),
             bag: None,
+            empty_chests: Vec::new(),
             unlocks: 0,
             told: None,
             old_machines: old_machines(None, None),
@@ -579,6 +582,15 @@ impl Guest {
         if self.party != self.party_told {
             out.extend(self.party.clone());
             self.party_told = self.party.clone();
+        }
+        let empty: Vec<Pos> = (world.map().blocks().spots.iter())
+            .filter(|s| s.kind == "cache" && s.pos.within(me.pos, SIGHT_MM) && world.cache_is_empty(s.pos))
+            .map(|s| s.pos)
+            .take(MOST_CHESTS)
+            .collect();
+        if empty != self.empty_chests {
+            self.empty_chests.clone_from(&empty);
+            out.push(ServerMessage::EmptyChests { at: empty });
         }
         let round = round_news(game, me, self.player);
         if round != self.round_told {

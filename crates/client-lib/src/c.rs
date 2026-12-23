@@ -11,7 +11,7 @@ use crate::weather::{weather, FfWeather};
 use crate::Lobby;
 use ff_api::EntityId;
 use ff_client_core::c::{
-    ff_frame, read_sized, read_text, round_maps, with, write_text, FfBlow, FfClient, FfFights, FfMe, FfPoint,
+    ff_frame, read_sized, read_text, round_maps, with, write_text, FfBlow, FfClient, FfFights, FfMe, FfPoint, FfPos,
     FfRoundMap, FfSword,
 };
 use ff_drawing::{BatchHead, Good, Moved, Pile, Row};
@@ -654,6 +654,25 @@ pub unsafe extern "C" fn ff_weather(client: *mut FfClient, held: *const c_char, 
         *out = w;
         0
     })
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_empty_chests(client: *mut FfClient, at: *mut FfPos, room: usize) -> usize {
+    if at.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a handle that is open, or null.
+    unsafe {
+        with(client, 0, |c| {
+            let empty = c.client.empty_chests();
+            for (i, pos) in empty.iter().take(room).enumerate() {
+                at.add(i).write(FfPos::from(pos));
+            }
+            empty.len().min(room)
+        })
+    }
 }
 
 /// # Safety

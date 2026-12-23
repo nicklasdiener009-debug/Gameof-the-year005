@@ -143,6 +143,9 @@ messages! {
         /// The game in the wild that is near, at the end of a step. One that is in none of the
         /// newer ones is out of sight or gone.
         44 Game { step: u64, list: Vec<GameSeen> } Lossy LARGEST_LOSSY;
+        /// The chests of the big map that are empty and near, whenever that changes: where
+        /// each stands. The list replaces the one before.
+        47 EmptyChests { at: Vec<Pos> } Reliable 1024;
     }
 }
 
@@ -749,6 +752,7 @@ impl ServerMessage {
             Self::Welcome { code, .. } => code.fits(),
             Self::Party { ready, .. } => ready.len() <= MOST_PARTY,
             Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
+            Self::EmptyChests { at } => at.len() <= MOST_CHESTS,
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }

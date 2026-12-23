@@ -352,6 +352,8 @@ pub struct View {
     pub party: Option<Party>,
     /// In a round.
     pub round: Option<RoundNews>,
+    /// Where the chests of the big map stand that are empty, as far as the server told.
+    pub empty_chests: Vec<Pos>,
     pub notes: Vec<Note>,
     /// Wishes not yet answered, by their numbers.
     pub asked: BTreeMap<u32, PlayerCommand>,
@@ -405,6 +407,7 @@ impl View {
             learned: 0,
             party: None,
             round: None,
+            empty_chests: Vec::new(),
             notes: vec![],
             asked: BTreeMap::new(),
             happened: vec![],
@@ -426,6 +429,7 @@ impl View {
         self.parcels = fresh.parcels;
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
+        self.empty_chests.clear();
         self.learned += 1;
     }
 
