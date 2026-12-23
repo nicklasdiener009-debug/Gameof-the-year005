@@ -116,13 +116,16 @@ int main(int argc, char **argv) {
     CHECK(ffm_show(m, "settings", 0) == 1 && rest(m) != NULL && ffm_news(m) == NULL);
     click(m, 172, 160); /* the only box to tick */
     CHECK(rest(m) != NULL);
-    const char *news = ffm_news(m);
+    const char *news = ffm_news(m); /* the press is heard */
+    CHECK(news != NULL && strcmp(news, "{\"sound\":\"menu_press\"}") == 0);
+    news = ffm_news(m);
     CHECK(news != NULL && strstr(news, "\"set\":\"upside_down\"") != NULL && strstr(news, "true") != NULL);
     CHECK(ffm_news(m) == NULL);
     CHECK(ffm_settings(m, "{\"values\": {}, \"keys\": {\"bag\": \"I\"}, \"names\": {\"bag\": \"Tab\"}}") == 1);
     ffm_play(m, &play); /* leaves the keys as they are */
     click(m, 800, 163); /* the only action */
     CHECK(rest(m) != NULL);
+    CHECK((news = ffm_news(m)) != NULL && strstr(news, "menu_press") != NULL && ffm_news(m) == NULL);
     CHECK(ffm_pressed(m, "Escape") == 0 && ffm_pressed(m, NULL) == 0);
     CHECK(ffm_pressed(m, "LeftShift") == 1 && ffm_pressed(m, "LeftShift") == 0);
     CHECK(ffm_change_key(m, "bag") == 1 && ffm_change_key(m, "jump") == 0);

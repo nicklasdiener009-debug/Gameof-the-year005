@@ -1,7 +1,7 @@
-use crate::{DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, TeamId};
+use crate::{Arrival, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 wire_enum! {
     /// Everything that reaches the simulation from outside. All of it is logged.
@@ -90,6 +90,8 @@ wire_enum! {
         /// Lays a belt or lift of another kind in the place of this one. The goods stay on it, the
         /// price of the old one comes back and the new one is paid. It gets a new id.
         41 Replace { entity: EntityId, kind: TransportId },
+        /// A machine that digs becomes another kind where it stands, keeping what hangs on it.
+        45 Refit { entity: EntityId, kind: MachineId },
         /// Takes the sword in the hand. From then on `Fight` moves the player, not `Move`.
         36 Draw {},
         /// Puts it away. `Busy` in the middle of a strike, a guard or a blow whose end is still
@@ -144,6 +146,13 @@ wire_enum! {
         13 RaidCloses { raid: u64, called_off: bool },
         /// This hour has begun and no lobby finds opponents: the world matches its own teams.
         14 MatchHere { hour: u32 },
+        20 Depart { player: PlayerId, home: u64, host: u64 },
+        21 TripOpened { trip: TripId },
+        22 TripEnded { trip: TripId, goods: BTreeMap<ItemId,u64> },
+        23 OpenRound { size: Size },
+        24 Admit { group: Vec<Arrival> },
+        25 TurnAway { trip: TripId },
+        26 Settled { trip: TripId },
     }
 }
 

@@ -67,6 +67,11 @@ impl Player {
         out.shapes.iter().map(corners).sum::<usize>() / 3
     }
 
+    /// What the menus ask of the engine, without the sounds of the clicks.
+    fn wants(&mut self) -> Vec<Want> {
+        self.menus.wants().into_iter().filter(|w| !matches!(w, Want::Sound(_))).collect()
+    }
+
     fn open(&mut self, screen: Screen) {
         self.menus.open(screen);
         self.rest();
@@ -107,8 +112,20 @@ fn a_building_comes_from_the_menu_into_the_hands() {
     p.open(Screen::Build);
     p.click("Farmstead");
     p.click("Build it");
-    assert_eq!(p.menus.wants(), vec![Want::Hold { kind: "machine".into(), id: "farmstead".into() }]);
+    assert_eq!(p.wants(), vec![Want::Hold { kind: "machine".into(), id: "farmstead".into() }]);
     assert!(!p.menus.is_open());
+}
+
+#[test]
+fn a_press_is_heard_once() {
+    let mut p = Player::new();
+    p.open(Screen::Build);
+    p.rest();
+    p.menus.wants();
+    p.click("Store");
+    assert_eq!(p.menus.wants(), vec![Want::Sound("menu_press")]);
+    p.rest();
+    assert_eq!(p.menus.wants(), vec![]);
 }
 
 #[test]
@@ -125,7 +142,7 @@ fn what_is_too_dear_stays_in_the_menu() {
         modifiers: Default::default(),
     }]);
     assert!(p.menus.is_open());
-    assert_eq!(p.menus.wants(), vec![]);
+    assert_eq!(p.wants(), vec![]);
 }
 
 #[test]
@@ -364,12 +381,12 @@ fn an_action_gets_the_next_key() {
     assert!(!p.menus.pressed("K"), "nothing waits for it");
     p.click("Bag");
     assert!(p.menus.pressed("K"));
-    assert_eq!(p.menus.wants(), changed([("bag", "K")]));
+    assert_eq!(p.wants(), changed([("bag", "K")]));
     assert!(!p.menus.pressed("K"), "only the first one");
     // Any mouse button too, also the one that chose the action.
     p.click("Jump");
     assert!(p.menus.pressed("LeftMouseButton"));
-    assert_eq!(p.menus.wants(), changed([("jump", "LeftMouseButton")]));
+    assert_eq!(p.wants(), changed([("jump", "LeftMouseButton")]));
     assert!(p.menus.is_open());
 }
 
@@ -380,11 +397,11 @@ fn two_actions_swap_their_keys() {
     p.open(Screen::Settings);
     p.click("Bag");
     assert!(p.menus.pressed("SpaceBar"));
-    assert_eq!(p.menus.wants(), changed([("bag", "SpaceBar"), ("jump", "Tab")]));
+    assert_eq!(p.wants(), changed([("bag", "SpaceBar"), ("jump", "Tab")]));
     // Its own key again changes nothing, but is used up.
     p.click("Bag");
     assert!(p.menus.pressed("SpaceBar"));
-    assert_eq!(p.menus.wants(), vec![]);
+    assert_eq!(p.wants(), vec![]);
     // Whatever is pressed, no two actions ever have the same key and none is lost.
     let mut keys = some_keys().names;
     p.menus.set(Default::default(), some_keys());
@@ -393,7 +410,7 @@ fn two_actions_swap_their_keys() {
     for turn in 0..200_usize {
         p.click(["Bag", "Jump", "Run"][turn % 3]);
         p.menus.pressed(pool[turn * turn % 11 % pool.len()]);
-        for want in p.menus.wants() {
+        for want in p.wants() {
             let Want::Keys(new) = want else { panic!("{want:?}") };
             keys.extend(new);
         }
@@ -421,9 +438,9 @@ fn some_keys_stay_what_they_are() {
     // A number takes something in hand. It goes on waiting for a better one.
     p.click("Bag");
     assert!(p.menus.pressed("One"));
-    assert_eq!(p.menus.wants(), vec![]);
+    assert_eq!(p.wants(), vec![]);
     assert!(p.menus.pressed("K"));
-    assert_eq!(p.menus.wants(), changed([("bag", "K")]));
+    assert_eq!(p.wants(), changed([("bag", "K")]));
 
     // Escape keeps the old key, and only the next one closes.
     p.click("Bag");
@@ -432,7 +449,7 @@ fn some_keys_stay_what_they_are() {
     assert!(p.menus.is_open());
     assert!(!p.menus.pressed("K"), "nothing waits any more");
     p.click("Usual keys");
-    assert_eq!(p.menus.wants(), vec![Want::UsualKeys]);
+    assert_eq!(p.wants(), vec![Want::UsualKeys]);
     p.click("Bag");
     p.menus.close();
     assert!(!p.menus.pressed("K"), "closed is over");
@@ -440,7 +457,7 @@ fn some_keys_stay_what_they_are() {
     assert!(!p.menus.pressed("K"));
     p.frame(vec![escape()]);
     assert!(!p.menus.is_open());
-    assert_eq!(p.menus.wants(), vec![]);
+    assert_eq!(p.wants(), vec![]);
 }
 
 /// The player before any world, with those of `crates/screens/sample/start.json`.
@@ -504,7 +521,7 @@ fn an_invitation_brings_the_player_to_friends() {
     p.click("Join friends");
     assert!(p.menus.place_of("Join them").is_none(), "without an invitation");
     p.click("Paste");
-    assert_eq!(p.menus.wants(), vec![Want::Paste]);
+    assert_eq!(p.wants(), vec![Want::Paste]);
     p.menus.paste("nothing useful");
     p.rest();
     assert!(p.menus.place_of("Join them").is_none());
@@ -563,7 +580,7 @@ fn worlds_are_played_again_and_only_those_of_friends_forgotten() {
     p.click("Close");
     assert!(p.menus.place_of("The old mill").is_some());
     p.click("Leave");
-    assert_eq!(p.menus.wants(), vec![Want::Leave]);
+    assert_eq!(p.wants(), vec![Want::Leave]);
     assert!(p.menus.is_open());
 }
 
@@ -595,7 +612,7 @@ fn a_lost_line_is_told_and_takes_nothing_away() {
     assert!(p.menus.is_open());
     assert!(p.menus.place_of("Close").is_none());
     p.click("To the main menu");
-    assert_eq!(p.menus.wants(), vec![Want::Home]);
+    assert_eq!(p.wants(), vec![Want::Home]);
 }
 
 #[test]
@@ -692,7 +709,7 @@ fn settings_change_at_once_and_show_only_what_works() {
     p.open(Screen::Settings);
     assert!(p.menus.place_of("Mouse speed").is_none(), "nobody passed it in");
     p.click("Turn mouse");
-    assert_eq!(p.menus.wants(), vec![Want::Set { what: "upside_down".into(), to: json!(true) }]);
+    assert_eq!(p.wants(), vec![Want::Set { what: "upside_down".into(), to: json!(true) }]);
     assert!(p.menus.is_open());
 
     let bar = p.menus.place_of("Width of view").unwrap();
@@ -700,7 +717,7 @@ fn settings_change_at_once_and_show_only_what_works() {
     // On beyond the end, still held.
     p.frame(vec![Event::PointerMoved(bar.right_center() + egui::vec2(200.0, 0.0))]);
     p.mouse(bar.right_center(), false);
-    assert_eq!(p.menus.wants().last(), Some(&Want::Set { what: "view".into(), to: json!(120.0) }));
+    assert_eq!(p.wants().last(), Some(&Want::Set { what: "view".into(), to: json!(120.0) }));
 
     // The keyboard reaches it too.
     let press =
@@ -710,10 +727,10 @@ fn settings_change_at_once_and_show_only_what_works() {
         p.frame(vec![press(key)]);
         p.rest();
     }
-    assert_eq!(p.menus.wants(), vec![Want::Set { what: "view".into(), to: json!(119.0) }]);
+    assert_eq!(p.wants(), vec![Want::Set { what: "view".into(), to: json!(119.0) }]);
 
     p.click("Leave the game");
-    assert_eq!(p.menus.wants(), vec![Want::Leave]);
+    assert_eq!(p.wants(), vec![Want::Leave]);
 }
 
 #[test]
@@ -751,4 +768,25 @@ fn without_a_server_nobody_can_be_invited() {
     let mut p = at_the_start(true);
     p.open(Screen::Settings);
     assert!(p.menus.place_of("Copy an invitation for friends").is_none());
+}
+
+#[test]
+fn a_plan_kept_on_the_screen_stays_during_play() {
+    let mut p = Player::new();
+    p.open(Screen::Planner);
+    p.rest();
+    p.click("Plank");
+    p.rest();
+    p.click("Keep on screen");
+    p.rest();
+    assert!(p.menus.place_of("Take off the screen").is_some());
+    p.menus.close();
+    p.rest();
+    let with = p.frame(vec![]);
+    p.open(Screen::Planner);
+    p.rest();
+    p.click("Take off the screen");
+    p.menus.close();
+    p.rest();
+    assert!(p.frame(vec![]) < with, "the list is gone from the screen");
 }

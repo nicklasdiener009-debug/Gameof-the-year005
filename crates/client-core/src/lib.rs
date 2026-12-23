@@ -181,6 +181,11 @@ impl Client {
         Ok(Self { view, source, address, remark: None })
     }
 
+    /// The own player, once the server has said who that is.
+    pub fn player(&self) -> Option<ff_api::PlayerId> {
+        self.view.player
+    }
+
     /// The own team.
     pub fn team(&self) -> TeamId {
         self.view.team

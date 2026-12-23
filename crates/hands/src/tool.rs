@@ -623,6 +623,9 @@ impl Tool {
         };
         let caught = self.catch(scene, look, port);
         let Some(start) = self.start else {
+            if let Some(swap) = caught.is_none().then(|| swap(content, scene, look, kind)).flatten() {
+                return Some(swap);
+            }
             let points = caught.map(|s| s.pos).into_iter().collect();
             let ghost = Ghost::Line { kind, points, from: caught, to: None };
             return Some(Proposal::new(ghost, vec![]));
@@ -699,6 +702,18 @@ impl Tool {
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, s)| s)
     }
+}
+
+/// A belt or lift in hand, pointed at one of another kind: a click lays it anew where it stands.
+fn swap(content: &Content, scene: &Scene, look: &Look, kind: TransportId) -> Option<Proposal> {
+    let entity = look.hit?.entity?;
+    let What::Line { kind: was, points, .. } = &scene.get(entity)?.what else { return None };
+    let new = content.transport(kind)?.kind;
+    let fits = matches!(new, TransportKind::Belt | TransportKind::Lift) && content.transport(*was)?.kind == new;
+    (fits && *was != kind).then(|| {
+        let ghost = Ghost::Line { kind, points: points.clone(), from: None, to: None };
+        Proposal::new(ghost, vec![PlayerCommand::Replace { entity, kind }])
+    })
 }
 
 /// Where the look goes through a level that holds `point`. `None` when it looks along it

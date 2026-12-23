@@ -238,6 +238,12 @@ void AFFMenus::Hear(const FString& News)
 	{
 		return;
 	}
+	FString Sound;
+	if (Said->TryGetStringField(TEXT("sound"), Sound))
+	{
+		OnSound.Broadcast(Sound);
+		return;
+	}
 	bool bLeave = false;
 	if (Said->TryGetBoolField(TEXT("leave"), bLeave) && bLeave)
 	{
