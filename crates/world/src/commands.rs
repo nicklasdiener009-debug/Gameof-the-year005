@@ -235,8 +235,10 @@ impl World {
         if needs_hands {
             return Err(Refusal::Busy {});
         }
+        let built = EntityId(self.next_entity);
         match *command {
             PlayerCommand::SetCrest { crest } => self.set_crest(who.team, crest),
+            PlayerCommand::ChooseGuild { guild } => self.choose_guild(who, guild),
             PlayerCommand::Draw {} => {
                 self.hours.raids.stop_pulling(id); // both hands are on the weapon
                 self.draw(who)?;
@@ -340,6 +342,7 @@ impl World {
             PlayerCommand::OfferTrade { yard, offer } => self.offer_trade(who, yard, offer),
             PlayerCommand::RobCart { cart } => self.rob_cart(who, cart),
         }?;
+        self.mark_craft(id, command, built);
         self.players.stop_mining(id);
         Ok(())
     }
@@ -540,7 +543,7 @@ impl World {
         let site = plan.built.site;
         let change = match transport.kind {
             TransportKind::Belt | TransportKind::Lift => {
-                let gap = transport.gap_ticks;
+                let gap = self.belt_gap(who.id, transport.gap_ticks);
                 let travel = travel(plan.length_mm, gap);
                 SiteChange::AddBelt { entity, kind, from, to, travel, gap }
             }
@@ -574,7 +577,7 @@ impl World {
             return Err(Refusal::NotUnlocked {});
         }
         let plan = self.building.plan_relay(&content, entity, kind)?;
-        let gap = content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks;
+        let gap = self.belt_gap(who.id, content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks);
         let travel = travel(plan.length_mm, gap);
         let (new, next) = self.new_entity()?;
         let change = SiteChange::Relay { entity, new, kind, travel, gap };

@@ -455,6 +455,10 @@ impl<'a> Maker<'a> {
         if self.pipes() && self.rng.below(60) == 0 {
             return self.add_pipe(f);
         }
+        if self.rng.below(25) == 0 {
+            let at = self.rng.below(Guild::ALL.len() as u64 + 1) as usize;
+            return Some(SiteChange::Craft { entity, guild: Guild::ALL.get(at).copied() });
+        }
         if self.rng.below(20) == 0 {
             let parts: Vec<(u8, ItemId)> = self.c.parts.iter().map(|p| (p.slot, p.item)).collect();
             let (slot, item) = self.pick(&parts)?;

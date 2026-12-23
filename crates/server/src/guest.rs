@@ -213,6 +213,12 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
             .collect(),
         crests: world.crests().collect(),
         folk: folk_news(world, team),
+        guilds: world
+            .players()
+            .all()
+            .filter(|(_, p)| p.team == team)
+            .filter_map(|(id, _)| Some((id, world.guild_of(id)?)))
+            .collect(),
     }
 }
 

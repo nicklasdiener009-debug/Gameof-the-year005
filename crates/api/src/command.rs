@@ -1,6 +1,6 @@
 use crate::{Arrival, Barter, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, Wire};
-use ff_content::{ClockId, ItemId, MachineId, RecipeId, StructureId, Trade, TransportId, UnlockId};
+use ff_content::{ClockId, Guild, ItemId, MachineId, RecipeId, StructureId, Trade, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
 
 wire_enum! {
@@ -122,6 +122,9 @@ wire_enum! {
         42 GiveForClock { clock: ClockId, bonus: u8, item: ItemId, amount: u32 },
         /// Keeps one of the drawings that a clock of the team offers.
         43 KeepDrawing { clock: ClockId, unlock: UnlockId },
+        /// Joins a guild, from the second stage on. The first one is free; changing over takes
+        /// that guild's price out of the bag.
+        46 ChooseGuild { guild: Guild },
         /// Puts a barter offer on a cart yard of the own team, within reach, or takes it off.
         /// Carts of other teams with a stop there swap goods as it says.
         50 OfferTrade { yard: EntityId, offer: Option<Barter> },

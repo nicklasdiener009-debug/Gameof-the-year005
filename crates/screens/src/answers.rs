@@ -23,6 +23,9 @@ fn until(reach: &str) -> Option<&str> {
 /// The one machine where goods are sold and bought.
 const MARKET: &str = "market_hall";
 
+/// The first stage from which a player may join a guild; the server holds to the same.
+const GUILDS_FROM: u32 = 2;
+
 impl Screens {
     pub fn new(all: Catalogue, game: Game) -> Self {
         Self { all, game, start: Start::default() }
@@ -38,6 +41,7 @@ impl Screens {
             "bag" => Some(self.bag()),
             "chest" => self.chest(entity),
             "stage" => Some(self.stage()),
+            "guild" => Some(self.guild()),
             "lesson" => Some(self.lesson()),
             "notebook" => Some(self.notebook()),
             "factory" => Some(self.factory()),
@@ -97,6 +101,7 @@ impl Screens {
         names("resource", all.resources.keys().collect());
         names("region", all.regions.keys().collect());
         names("stage", all.stages.keys().collect());
+        names("guild", all.guilds.keys().collect());
         names("unlock", all.unlocks.keys().collect());
         for u in all.unlocks.values() {
             let from_data = format!("unlock.{}.name", u.id);
@@ -280,7 +285,7 @@ impl Screens {
         let key_part = at.setup.tier.checked_sub(1).and_then(|t| m.tiers.get(t)).and_then(|t| t.key_part.clone());
         Some(json!({
             "entity": entity, "machine": m.id, "kind": m.kind, "tier": tier, "built_tier": at.setup.tier,
-            "tier_name": tier.checked_sub(1).and_then(|t| m.tiers.get(t)).map(|t| &t.name),
+            "craft": at.craft, "tier_name": tier.checked_sub(1).and_then(|t| m.tiers.get(t)).map(|t| &t.name),
             "key_part_have": key_part.as_ref().map_or(0, |k| self.game.carries(k)), "key_part": key_part, "key_part_gone": at.key_part_gone, "next_tier": next,
             "work": at.work, "pattern": at.pattern, "turns": m.pattern, "worked_pct": at.worked, "on": at.on, "state": at.state, "about": at.about, "done_pct": at.done_pct,
             "seconds": all.recipes.get(&at.work).zip(now.as_ref())
@@ -409,7 +414,8 @@ impl Screens {
             .collect();
         json!({"stage": self.game.stage, "order": all.stage_order(&self.game.stage), "stages": all.stages.len(),
             "join_code": self.game.join_code, "mark": self.game.mark,
-            "marks_taken": self.game.marks_taken, "delivery": delivery, "steps": steps})
+            "marks_taken": self.game.marks_taken, "delivery": delivery, "steps": steps,
+            "guild": self.game.guild, "guilds_open": !all.guilds.is_empty() && all.stage_order(&self.game.stage) >= GUILDS_FROM})
     }
 
     /// The trades and what can be eaten and drunk, and what the player has of both.
@@ -430,6 +436,26 @@ impl Screens {
             })
             .collect();
         json!({"trades": trades, "fare": fare})
+    }
+
+    /// The guilds, what each gives, and which the player and the others are in.
+    fn guild(&self) -> Value {
+        let all = &self.all;
+        let order = all.stage_order(&self.game.stage);
+        let guilds: Vec<Value> = all
+            .guilds
+            .values()
+            .map(|g| {
+                let (cost, can_pay) = self.price(&g.change_cost);
+                json!({"id": g.id, "description": g.description, "machines": g.machines, "hand": g.hand,
+                    "speed_pct": g.speed_pct, "force_pct": g.force_pct, "free_run_every": g.free_run_every,
+                    "extra_run_every": g.extra_run_every, "carry_pct": g.carry_pct,
+                    "belt_gap_pct": g.belt_gap_pct, "hand_speed_pct": g.hand_speed_pct,
+                    "mates": self.game.mates.iter().filter(|m| **m == g.id).count(),
+                    "cost": cost, "can_pay": can_pay})
+            })
+            .collect();
+        json!({"mine": self.game.guild, "open": order >= GUILDS_FROM, "from": GUILDS_FROM, "guilds": guilds})
     }
 
     fn body(&self) -> Value {

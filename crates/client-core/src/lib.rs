@@ -31,6 +31,7 @@ mod view;
 mod walker;
 mod work;
 
+pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
@@ -510,6 +511,11 @@ impl Client {
     pub fn crest(&self, team: ff_api::TeamId) -> u8 {
         let chosen = self.progress().crests.iter().find(|c| c.0 == team);
         ff_api::crest_of(chosen.map(|c| c.1), team)
+    }
+
+    /// The guild of the own player, and those of the others in the team.
+    pub fn guilds(&self) -> (Option<Guild>, Vec<Guild>) {
+        self.view.guilds()
     }
 
     pub fn progress(&self) -> &TeamNews {

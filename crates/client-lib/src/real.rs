@@ -462,6 +462,9 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.trades = trades.map(|t| t.id().to_owned()).collect();
     let fed = folk.into_iter().flat_map(|f| [f.meal, f.drink]).flatten();
     game.fed = fed.filter_map(|(item, left)| Some((content.item(item)?.id.clone(), u32::from(left)))).collect();
+    let (mine, mates) = client.guilds();
+    game.guild = mine.map_or_else(String::new, |g| g.id().to_owned());
+    game.mates = mates.iter().map(|g| g.id().to_owned()).collect();
     let offer = |o: &ff_client_core::Offer| {
         let item = content.item(o.item)?.id.clone();
         Some(ff_screens::Offer { item, price: o.price, left: o.left })
@@ -563,6 +566,7 @@ fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
         pattern: Vec::new(),
         worked: None,
         key_part_gone: false,
+        craft: String::new(),
         at: None,
         richness_pct: 100.0,
         on: true,
@@ -638,7 +642,9 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
             speed: f64::from(view.speed),
             tier: view.tier.into(),
             parts: view.parts.into_iter().flatten().map(name).collect(),
+            craft: String::new(),
         },
+        craft: view.guild.map_or_else(String::new, |g| g.id().to_owned()),
         key_part_gone: view.part_missing,
         at: Some([f64::from(pos.x) / 1000.0, f64::from(pos.z) / 1000.0]),
         richness_pct: richness(client, kind, pos),
@@ -873,6 +879,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "set_speed" => {
             let speed = wish["speed"].as_f64().ok_or("invalid")?;
             PlayerCommand::SetSpeed { entity: entity()?, speed: speed as u8 }
+        }
+        "choose_guild" => {
+            let guild = ff_client_core::Guild::ALL.into_iter().find(|g| g.id() == text("guild")).ok_or("invalid")?;
+            PlayerCommand::ChooseGuild { guild }
         }
         "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },

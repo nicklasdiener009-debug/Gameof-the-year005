@@ -380,6 +380,174 @@ pub struct Clock {
 }
 
 wire_enum! {
+    /// The craft a player has chosen. The numbers are in saves and messages.
+    #[derive(Copy, PartialOrd, Ord, Hash)]
+    pub enum Guild {
+        1 Smiths {},
+        2 Weavers {},
+        3 Millwrights {},
+        4 Carters {},
+        5 Alchemists {},
+    }
+}
+
+impl Guild {
+    pub const ALL: [Self; 5] =
+        [Self::Smiths {}, Self::Weavers {}, Self::Millwrights {}, Self::Carters {}, Self::Alchemists {}];
+
+    /// The id in the content.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Smiths {} => "smiths",
+            Self::Weavers {} => "weavers",
+            Self::Millwrights {} => "millwrights",
+            Self::Carters {} => "carters",
+            Self::Alchemists {} => "alchemists",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|g| g.id() == id)
+    }
+}
+
+/// What a guild gives. Only ever a gain: outside its craft nothing changes.
+#[derive(Clone, Debug)]
+pub struct GuildRules {
+    pub guild: Guild,
+    /// The machines of its craft, in rising order. One that such a player builds or tunes
+    /// carries the craft.
+    pub machines: Vec<MachineId>,
+    /// Speed of its machines, in percent. 100: no change.
+    pub speed_pct: u32,
+    /// Force that its generators give, in percent, for the same fuel.
+    pub force_pct: u32,
+    /// Every so many runs of its machines one takes nothing. 0: never.
+    pub free_run_every: u8,
+    /// Every so many runs of a recipe with a by-product one gives its first product twice.
+    /// 0: never.
+    pub extra_run_every: u8,
+    /// Room of the carts and saddlebags that this player builds, in percent.
+    pub carry_pct: u32,
+    /// Ticks between two goods on belts that this player lays, in percent; never below two.
+    pub belt_gap_pct: u32,
+    /// What this player makes faster by hand, in rising order, and how fast in percent.
+    pub hand: Vec<ItemId>,
+    pub hand_speed_pct: u32,
+    /// What it takes out of the bag to change over to this guild from another.
+    pub change_cost: Amounts,
+}
+
+impl GuildRules {
+    pub fn has_machine(&self, machine: MachineId) -> bool {
+        self.machines.binary_search(&machine).is_ok()
+    }
+
+    /// The gap of a belt of this craft, from the gap of its kind.
+    pub fn belt_gap(&self, gap: u32) -> u32 {
+        let less = u64::from(gap) * u64::from(self.belt_gap_pct) / 100;
+        u32::try_from(less).unwrap_or(gap).max(2).min(gap)
+    }
+
+    /// The room of a cart of this craft, from the room of its kind.
+    pub fn room(&self, slots: u16) -> u16 {
+        u16::try_from(u32::from(slots) * self.carry_pct / 100).unwrap_or(u16::MAX).max(slots)
+    }
+}
+
+/// Everything from the content folder. An id is the place in its list.
+#[derive(Clone, Debug)]
+pub struct Content {
+    pub items: Vec<Item>,
+    pub recipes: Vec<Recipe>,
+    pub machines: Vec<Machine>,
+    pub transports: Vec<Transport>,
+    pub structures: Vec<Structure>,
+    pub resources: Vec<Resource>,
+    pub stages: Vec<Stage>,
+    pub unlocks: Vec<Unlock>,
+    pub clocks: Vec<Clock>,
+    /// What a player can put into the slots of a machine, by item.
+    pub parts: Vec<SlotPart>,
+    /// What each trade changes, in the order of [`Trade`].
+    pub trades: Vec<(Trade, Knack)>,
+    /// What can be eaten and drunk, by item.
+    pub fare: Vec<Fare>,
+    /// What each guild gives, in the order of [`Guild`].
+    pub guilds: Vec<GuildRules>,
+    /// The names for people of each list, by the name of its folder. See `title`.
+    pub titles: BTreeMap<&'static str, Vec<String>>,
+    pub balance: BTreeMap<String, i64>,
+    /// Over all files. Server and client must agree on it.
+    pub hash: [u8; 32],
+}
+
+macro_rules! lookup {
+    ($($list:ident, $one:ident, $find:ident, $id:ident, $t:ident;)*) => {
+        impl Content {$(
+            /// `None` for a number that doesn't exist, for example from a forged command.
+            pub fn $one(&self, id: $id) -> Option<&$t> { self.$list.get(usize::from(id.0)) }
+            pub fn $find(&self, name: &str) -> Option<$id> {
+                self.$list.binary_search_by(|e| e.id.as_str().cmp(name)).ok().map(|i| $id(i as u16))
+            }
+        )*}
+    };
+}
+impl Content {
+    pub fn trade(&self, trade: Trade) -> Option<&Knack> {
+        self.trades.iter().find(|(t, _)| *t == trade).map(|(_, k)| k)
+    }
+
+    pub fn fare(&self, item: ItemId) -> Option<&Fare> {
+        self.fare.binary_search_by_key(&item, |f| f.item).ok().map(|i| &self.fare[i])
+    }
+
+    pub fn guild(&self, guild: Guild) -> Option<&GuildRules> {
+        self.guilds.iter().find(|g| g.guild == guild)
+    }
+
+    pub fn part(&self, item: ItemId) -> Option<&SlotPart> {
+        self.parts.binary_search_by_key(&item, |p| p.item).ok().map(|i| &self.parts[i])
+    }
+}
+lookup! {
+    items, item, find_item, ItemId, Item;
+    recipes, recipe, find_recipe, RecipeId, Recipe;
+    machines, machine, find_machine, MachineId, Machine;
+    transports, transport, find_transport, TransportId, Transport;
+    structures, structure, find_structure, StructureId, Structure;
+    resources, resource, find_resource, ResourceId, Resource;
+    stages, stage, find_stage, StageId, Stage;
+    unlocks, unlock, find_unlock, UnlockId, Unlock;
+    clocks, clock, find_clock, ClockId, Clock;
+}
+
+impl Content {
+    /// The name for people of an entry, for example of `machines`. Empty when unknown.
+    pub fn title(&self, list: &str, number: u16) -> &str {
+        self.titles.get(list).and_then(|l| l.get(usize::from(number))).map_or("", |t| t)
+    }
+
+    /// The text ids behind the numbers, for the `names` section of a save.
+    pub fn names(&self) -> BTreeMap<u8, Vec<String>> {
+        macro_rules! ids {
+            ($($id:ident $list:ident),*) => {
+                BTreeMap::from([$(($id::KIND, self.$list.iter().map(|e| e.id.clone()).collect())),*])
+            };
+        }
+        ids!(ItemId items, RecipeId recipes, MachineId machines, TransportId transports,
+            StructureId structures, ResourceId resources, StageId stages, UnlockId unlocks, ClockId clocks)
+    }
+
+    /// How to read numbers that were written with the names `old`.
+    pub fn renumber(&self, old: &BTreeMap<u8, Vec<String>>) -> ff_base::Renumber {
+        let today = self.names();
+        let find = |kind: &u8, name: &String| today.get(kind)?.binary_search(name).ok().map(|i| i as u16);
+        ff_base::Renumber(old.iter().map(|(k, list)| (*k, list.iter().map(|n| find(k, n)).collect())).collect())
+    }
+}
+
+wire_enum! {
     /// A trade that a player has taken up. The numbers are in saves and messages.
     #[derive(Copy, PartialOrd, Ord, Hash)]
     pub enum Trade {
@@ -501,90 +669,4 @@ pub struct Fare {
     /// A player has one meal and one drink at a time.
     pub drink: bool,
     pub knack: Knack,
-}
-
-/// Everything from the content folder. An id is the place in its list.
-#[derive(Clone, Debug)]
-pub struct Content {
-    pub items: Vec<Item>,
-    pub recipes: Vec<Recipe>,
-    pub machines: Vec<Machine>,
-    pub transports: Vec<Transport>,
-    pub structures: Vec<Structure>,
-    pub resources: Vec<Resource>,
-    pub stages: Vec<Stage>,
-    pub unlocks: Vec<Unlock>,
-    pub clocks: Vec<Clock>,
-    /// What a player can put into the slots of a machine, by item.
-    pub parts: Vec<SlotPart>,
-    /// What each trade changes, in the order of [`Trade`].
-    pub trades: Vec<(Trade, Knack)>,
-    /// What can be eaten and drunk, by item.
-    pub fare: Vec<Fare>,
-    /// The names for people of each list, by the name of its folder. See `title`.
-    pub titles: BTreeMap<&'static str, Vec<String>>,
-    pub balance: BTreeMap<String, i64>,
-    /// Over all files. Server and client must agree on it.
-    pub hash: [u8; 32],
-}
-
-macro_rules! lookup {
-    ($($list:ident, $one:ident, $find:ident, $id:ident, $t:ident;)*) => {
-        impl Content {$(
-            /// `None` for a number that doesn't exist, for example from a forged command.
-            pub fn $one(&self, id: $id) -> Option<&$t> { self.$list.get(usize::from(id.0)) }
-            pub fn $find(&self, name: &str) -> Option<$id> {
-                self.$list.binary_search_by(|e| e.id.as_str().cmp(name)).ok().map(|i| $id(i as u16))
-            }
-        )*}
-    };
-}
-impl Content {
-    pub fn trade(&self, trade: Trade) -> Option<&Knack> {
-        self.trades.iter().find(|(t, _)| *t == trade).map(|(_, k)| k)
-    }
-
-    pub fn fare(&self, item: ItemId) -> Option<&Fare> {
-        self.fare.binary_search_by_key(&item, |f| f.item).ok().map(|i| &self.fare[i])
-    }
-
-    pub fn part(&self, item: ItemId) -> Option<&SlotPart> {
-        self.parts.binary_search_by_key(&item, |p| p.item).ok().map(|i| &self.parts[i])
-    }
-}
-lookup! {
-    items, item, find_item, ItemId, Item;
-    recipes, recipe, find_recipe, RecipeId, Recipe;
-    machines, machine, find_machine, MachineId, Machine;
-    transports, transport, find_transport, TransportId, Transport;
-    structures, structure, find_structure, StructureId, Structure;
-    resources, resource, find_resource, ResourceId, Resource;
-    stages, stage, find_stage, StageId, Stage;
-    unlocks, unlock, find_unlock, UnlockId, Unlock;
-    clocks, clock, find_clock, ClockId, Clock;
-}
-
-impl Content {
-    /// The name for people of an entry, for example of `machines`. Empty when unknown.
-    pub fn title(&self, list: &str, number: u16) -> &str {
-        self.titles.get(list).and_then(|l| l.get(usize::from(number))).map_or("", |t| t)
-    }
-
-    /// The text ids behind the numbers, for the `names` section of a save.
-    pub fn names(&self) -> BTreeMap<u8, Vec<String>> {
-        macro_rules! ids {
-            ($($id:ident $list:ident),*) => {
-                BTreeMap::from([$(($id::KIND, self.$list.iter().map(|e| e.id.clone()).collect())),*])
-            };
-        }
-        ids!(ItemId items, RecipeId recipes, MachineId machines, TransportId transports,
-            StructureId structures, ResourceId resources, StageId stages, UnlockId unlocks, ClockId clocks)
-    }
-
-    /// How to read numbers that were written with the names `old`.
-    pub fn renumber(&self, old: &BTreeMap<u8, Vec<String>>) -> ff_base::Renumber {
-        let today = self.names();
-        let find = |kind: &u8, name: &String| today.get(kind)?.binary_search(name).ok().map(|i| i as u16);
-        ff_base::Renumber(old.iter().map(|(k, list)| (*k, list.iter().map(|n| find(k, n)).collect())).collect())
-    }
 }

@@ -44,11 +44,13 @@ const CACHES: u32 = 27;
 const LOOKS: u32 = 26;
 /// Trades, meals and drinks. Only there when somebody has some.
 const FOLK: u32 = 25;
+/// The guild of each player and the carts of carters. Only there when there are some.
+const GUILDS: u32 = 16;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 18] = [
+const LAYOUTS: [(u32, u16); 19] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -67,6 +69,7 @@ const LAYOUTS: [(u32, u16); 18] = [
     (CACHES, 1),
     (LOOKS, 1),
     (FOLK, 1),
+    (GUILDS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -131,6 +134,7 @@ impl World {
             !self.emptied.is_empty(),
             !self.looks.is_empty(),
             !self.folk.is_empty(),
+            !self.guilds.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -168,6 +172,7 @@ impl World {
             CACHES => self.emptied.put(out),
             LOOKS => self.looks.iter().map(|(p, look)| (*p, look.bytes())).collect::<BTreeMap<_, _>>().put(out),
             FOLK => self.folk.put(out),
+            GUILDS => self.guilds.write(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -195,6 +200,7 @@ impl World {
         let emptied = parts.remove(&(CACHES, 0));
         let looks = parts.remove(&(LOOKS, 0));
         let folk = parts.remove(&(FOLK, 0));
+        let guilds = parts.remove(&(GUILDS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -268,6 +274,12 @@ impl World {
         }
         if let Some((id, instance)) = parts.keys().next() {
             return Err(format!("section {id}/{instance} is unknown"));
+        }
+        if let Some(bytes) = guilds {
+            world.guilds = read("guilds", bytes, None, crate::guilds::Guilds::read)?;
+            if world.guilds.is_empty() || !world.guilds_fit() {
+                return Err("guilds: they don't fit to the rest".into());
+            }
         }
         if !world.sites.read(&world.building) {
             return Err("building: two teams on one site".into());

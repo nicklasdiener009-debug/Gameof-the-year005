@@ -53,7 +53,7 @@ pub use site::takes;
 
 use ff_api::{EntityId, Filter, PortRef, Refusal, SiteChange, SiteId, Stack};
 use ff_base::{Bad, Reader};
-use ff_content::{Amounts, Content, ItemId, Machine, MachineId, RecipeId, Tier};
+use ff_content::{Amounts, Content, Guild, ItemId, Machine, MachineId, RecipeId, Tier};
 use node::{Grade, Kind, Slots};
 use site::{Built, Site};
 use std::collections::BTreeMap;
@@ -77,6 +77,8 @@ pub struct Flows {
 pub struct View {
     /// The recipes of a pattern, the one being worked on first; empty for every other machine.
     pub pattern: Vec<RecipeId>,
+    /// Whose craft it carries.
+    pub guild: Option<Guild>,
     /// How often it has been improved: the first tier of `Machine::tiers` is 1.
     pub tier: u8,
     /// How many tiers there are for this machine.
@@ -284,6 +286,15 @@ impl Factory {
             }
         }
         all
+    }
+
+    /// Whose craft a machine carries; `None` also when it is no machine.
+    pub fn craft(&self, entity: EntityId) -> Option<Guild> {
+        let site = self.site_of(entity)?;
+        match site.built.get(&entity)? {
+            Built::Node(n) => site.nodes[*n].guild,
+            _ => None,
+        }
     }
 
     /// What is in the slots of a machine: tool, drive, mount, then three for speed parts.

@@ -25,6 +25,8 @@ pub struct Standing {
     pub setup: Setup,
     /// The key part of its tier has been stolen, so it works one tier lower.
     pub key_part_gone: bool,
+    /// The guild whose craft it carries; empty for none.
+    pub craft: String,
     /// How rich its vein is; 100 for everything that isn't an extractor.
     pub richness_pct: f64,
     pub on: bool,
@@ -51,6 +53,7 @@ impl Default for Standing {
             pattern: Vec::new(),
             setup: Setup::default(),
             key_part_gone: false,
+            craft: String::new(),
             richness_pct: 100.0,
             on: true,
             state: "working".to_owned(),
@@ -76,7 +79,8 @@ impl Standing {
                 all.slots.iter().any(|s| s.machine == self.machine && s.slot == p.slot && s.from_tier <= tier)
             })
         };
-        Setup { speed: self.setup.speed, tier, parts: self.setup.parts.iter().filter(awake).cloned().collect() }
+        let parts = self.setup.parts.iter().filter(awake).cloned().collect();
+        Setup { speed: self.setup.speed, tier, parts, craft: self.craft.clone() }
     }
 }
 
@@ -291,6 +295,10 @@ pub struct Game {
     pub mark: u8,
     /// Marks that other teams have.
     pub marks_taken: Vec<u8>,
+    /// The guild of the player, by id; empty without one.
+    pub guild: String,
+    /// The guilds of the others in the team.
+    pub mates: Vec<String>,
     pub unlocked: BTreeSet<String>,
     pub delivered: BTreeMap<String, u32>,
     pub bag_slots: usize,

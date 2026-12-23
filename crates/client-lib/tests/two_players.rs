@@ -322,6 +322,46 @@ fn what_one_sells_at_the_market_is_the_teams_money() {
 }
 
 #[test]
+fn each_of_two_players_has_a_guild_and_both_see_it() {
+    let mut g = Game::new("menus-guild");
+    // Delivers until the team is in its second stage.
+    for _ in 0..200 {
+        let team = g.stage.players[0].client.progress().clone();
+        if g.ask(0, json!({"ask": "guild"}))["open"] == true {
+            break;
+        }
+        let content = g.stage.players[0].client.content().clone();
+        let Some(next) = team.delivery.iter().find(|d| d.missing > 0) else { break };
+        let id = content.item(next.item).unwrap().id.clone();
+        if g.stage.players[0].has(&id) == 0 {
+            g.stage.conjure(0, &[&id]);
+        }
+        assert_eq!(g.send(0, json!({"do": "deliver", "item": id})), json!({"ok": true}));
+        g.run(20);
+    }
+    g.open(0, Screen::Guild);
+    g.click(0, "Join");
+    g.run(60);
+    let mine = g.ask(0, json!({"ask": "guild"}))["mine"].as_str().unwrap().to_owned();
+    assert!(!mine.is_empty());
+    let seen = g.ask(1, json!({"ask": "guild"}));
+    assert_eq!(seen["mine"], "", "the other has their own choice to make");
+    let mates =
+        |v: &Value| v["guilds"].as_array().unwrap().iter().find(|x| x["id"] == mine.as_str()).unwrap()["mates"].clone();
+    assert_eq!(mates(&seen), 1, "{seen}");
+    assert_eq!(g.send(1, json!({"do": "choose_guild", "guild": "smiths"})), json!({"ok": true}));
+    g.run(60);
+    assert_eq!(g.ask(1, json!({"ask": "guild"}))["mine"], "smiths");
+    // A furnace of the smith carries the craft, for both of them to see.
+    g.stage.conjure(1, &["plank", "iron_strap", "limestone"]);
+    let start = g.stage.players[1].client.me().pos;
+    let command = g.stage.players[1].placing("hearth", start.x - 7000, start.z);
+    let hearth = g.stage.build(1, command);
+    g.run(60);
+    assert_eq!(g.ask(0, json!({"ask": "machine", "entity": hearth.0}))["craft"], "smiths");
+}
+
+#[test]
 fn springs_let_the_speed_lever_go_higher_for_both() {
     let mut g = Game::new("menus-springs");
     g.stage.conjure(0, &GOODS);

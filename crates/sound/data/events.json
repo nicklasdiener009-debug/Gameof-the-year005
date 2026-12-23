@@ -9,6 +9,7 @@
     "Unlocked": "unlock",
     "ClockChanged": "stage_reached",
     "StageReached": "stage_reached",
+    "GuildChosen": "unlock",
     "Finished": "stage_reached",
     "DoorMoved": ["door_opens", "door_shuts"],
     "SignedUp": "sign_up",
@@ -86,6 +87,7 @@
     "SetPart": {"silent": "heard as SiteChange.SetPart"},
     "ChooseTrades": {"silent": "the press in the menu is heard"},
     "Eat": {"silent": "the press in the menu is heard"},
+    "ChooseGuild": {"silent": "heard as Event.GuildChosen"},
     "Draw": "sword_draw",
     "Sheathe": "sword_sheathe",
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
@@ -133,7 +135,8 @@
     "SetPart": "part_set",
     "Relay": "upgrade",
     "Refit": "upgrade",
-    "Split": "upgrade"
+    "Split": "upgrade",
+    "Craft": {"silent": "comes with the building or tuning, which is heard"}
   },
   "Refusal": {
     "NoSuchThing": "menu_no",
@@ -255,6 +258,7 @@
     "Bag": "menu_open",
     "Chest": "chest_opens",
     "Stage": "menu_open",
+    "Guild": "menu_open",
     "Health": "menu_open",
     "Character": "menu_open",
     "Blueprints": "menu_open",

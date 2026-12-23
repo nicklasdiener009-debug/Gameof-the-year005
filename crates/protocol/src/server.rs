@@ -3,7 +3,8 @@ use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{
-    Barter, BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId, Trade,
+    Barter, BuildKind, EntityId, Event, Guild, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack,
+    TeamId, Trade,
 };
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ClockId, ItemId, StageId, TransportId, UnlockId};
@@ -273,6 +274,8 @@ wire_struct! {
         pub crests: Vec<(TeamId, u8)>,
         /// Who of the team has trades or has eaten, by player in rising order.
         pub folk: Vec<FolkNews>,
+        /// Who of the team has joined which guild, by player in rising order.
+        pub guilds: Vec<(PlayerId, Guild)>,
     }
 }
 
@@ -594,6 +597,8 @@ impl ServerMessage {
                     && news.folk.len() <= MOST_WANTED
                     && news.folk.iter().all(|f| f.trades.len() <= 2)
                     && crate::kinds::rising(news.folk.iter().map(|f| f.player))
+                    && news.guilds.len() <= MOST_WANTED
+                    && crate::kinds::rising(news.guilds.iter().map(|g| g.0))
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,

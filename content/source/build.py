@@ -401,6 +401,11 @@ if strangers: raise SystemExit(f"data/balance has {sorted(strangers)}, but no so
 # trades, and the meals and drinks that the factory makes
 TF=json.loads((H/"trades.json").read_text())
 balance.append({"id":"fare_minutes","value":TF["fare_minutes"],"unit":"count","min":1,"max":600,"note":"Minutes for which one meal or drink lasts."})
+# what each guild gives, and what changing to it costs
+guilds=[]
+for g in json.loads((H/"guilds.json").read_text())["guilds"]:
+    g["change_cost"]=parts(g["change_cost"])
+    guilds.append(g)
 
 if OUT.exists(): shutil.rmtree(OUT)
 def put(kind,name,lst):
@@ -420,5 +425,5 @@ for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("f
     balance+=[{"id":f"weapon_dealt_pct_{i}","value":dealt,"unit":"percent","min":100,"max":150,"note":"Damage that a weapon of this colour deals."},
               {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
 for one in ("animals","expeditions","factory","fights","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
-for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("trades",TF["trades"]),("fare",TF["fare"]),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
+for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("guilds",guilds),("trades",TF["trades"]),("fare",TF["fare"]),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

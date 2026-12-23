@@ -4,7 +4,7 @@
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
 //! taking down many things at once and what waits then, `sites.rs` whose site is whose,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
-//! `market.rs` the prices at the Market Hall, `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
+//! `market.rs` the prices at the Market Hall, `guilds.rs` the guild of each player, `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
@@ -14,8 +14,9 @@ mod commands;
 mod crests;
 mod defences;
 mod fights;
-mod guards;
 mod folk;
+mod guards;
+mod guilds;
 mod lessons;
 mod market;
 mod mounts;
@@ -75,6 +76,7 @@ pub struct World {
     /// None for a content that the market's tuning doesn't fit.
     market: Option<ff_economy::Market>,
     crests: BTreeMap<TeamId, u8>,
+    guilds: guilds::Guilds,
     sites: Sites,
     hours: RaidHours,
     expedition: Option<round::Expedition>,
@@ -120,6 +122,7 @@ impl World {
             parcels: BTreeMap::new(),
             market,
             crests: BTreeMap::new(),
+            guilds: guilds::Guilds::default(),
             sites,
             hours,
             expedition: None,
@@ -146,7 +149,16 @@ impl World {
         }
         // Trees and rocks belong to the land.
         let solids = (&*self.map, &self.building);
-        for done in self.players.step(&self.content, &carried, &*self.map, &solids) {
+        // What a guild member makes faster by hand, in percent of the usual speed.
+        let pace = |player, recipe: &ff_content::Recipe| {
+            let rules = self.guilds.joined.get(&player).and_then(|g| self.content.guild(*g));
+            let item = recipe.outputs.first().map(|o| o.0);
+            match rules {
+                Some(g) if item.is_some_and(|i| g.hand.binary_search(&i).is_ok()) => g.hand_speed_pct,
+                _ => 100,
+            }
+        };
+        for done in self.players.step(&self.content, &carried, &*self.map, &solids, &pace) {
             match done {
                 Done::Mined { player, item, amount } => {
                     self.count(|b| &mut b.gathered, &[(item, amount)]);
