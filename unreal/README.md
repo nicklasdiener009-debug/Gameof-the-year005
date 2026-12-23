@@ -70,7 +70,7 @@ whole number, and `at` at which share of a stroke it strikes. They only show whi
 marks and chimneys from `WORKS` in `Make/factory_parts/standin.py`.
 
 Rain and leaves follow `ff_weather`, the same for every player. `-FFWeather=hour=18.5,rain=0.6` holds the weather still (`dry=1`, `turned=1` or `snow=1` the season)
-for a film (`make.py act --weather=hour=0` passes it on); without it, runs without a person have none.
+for a film; `wet=1` shows the soaked ground of the brook (`make.py act --weather=hour=0` passes it on); without it, runs without a person have none.
 
 ## Looking at a model
 
