@@ -54,7 +54,7 @@ pub struct Main {
 
 /// Shares out `total` by weight, in whole numbers. What is left over goes to the first ones.
 /// Nobody gets more than their weight as long as `total` is not above the sum.
-fn split(total: u64, weights: &[u64]) -> Vec<u64> {
+pub(crate) fn split(total: u64, weights: &[u64]) -> Vec<u64> {
     let all = weights.iter().map(|w| u128::from(*w)).sum::<u128>().max(1);
     let share = |w: &u64| (u128::from(total) * u128::from(*w) / all) as u64;
     let mut parts: Vec<u64> = weights.iter().map(share).collect();

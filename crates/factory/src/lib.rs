@@ -33,6 +33,7 @@
 
 mod belt;
 mod clock;
+mod flow;
 mod look;
 mod node;
 mod pipes;
