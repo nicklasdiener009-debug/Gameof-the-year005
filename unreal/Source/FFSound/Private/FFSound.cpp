@@ -182,6 +182,7 @@ void AFFSound::OnFrame(const FfFrame&)
 	Hears.around = Around;
 	Hears.menus = Menus;
 	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	Hears.scene = Link->IsMenu() ? 1u : 0u;
 	Library->sound_hear(Sound, Link->Client(), &Hears);
 }
 
