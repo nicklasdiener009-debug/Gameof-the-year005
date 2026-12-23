@@ -3,7 +3,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
-use crate::{Door, Next};
+use crate::{Door, Next, Screen};
 use egui::{pos2, vec2, Align2, Color32, Painter, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
 
@@ -48,6 +48,11 @@ impl Stage {
         let head = cut_top(&mut left, 30.0);
         inside(ui, head, "delivery head", |ui| kit.heading(ui, &kit.say("stage.delivery")));
         self.invite(ui, kit, &mut left);
+        let foot = cut_bottom(&mut left, 44.0);
+        let on = Rect::from_min_size(foot.min + vec2(0.0, 6.0), vec2(foot.width() - 19.0, 34.0));
+        if kit.button_at(ui, on, &kit.say("clocks.open"), Kind::Plain, true).clicked() {
+            next = Next::Open(Screen::Clocks);
+        }
         scrolled(ui, left, "delivery", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for d in list(&self.about["delivery"]) {
