@@ -73,6 +73,7 @@ impl World {
                 self.events.push((Audience::Place { pos: stands }, Event::SpellBroken { by, pos: stands }));
                 return;
             }
+            self.count(|b| &mut b.used, &cost);
         }
         let limits = &self.fights.rules.limits;
         let yaw = yaw.clamp(-limits.yaw * 1000, limits.yaw * 1000);
