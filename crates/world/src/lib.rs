@@ -21,6 +21,7 @@ mod round;
 mod sites;
 mod state;
 mod travel;
+mod walls;
 
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use parcels::Parcel;

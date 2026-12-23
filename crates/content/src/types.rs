@@ -167,6 +167,8 @@ pub struct Machine {
     pub slots: u16,
     /// Room for one liquid, in litres.
     pub tank_l: u32,
+    /// Of a wall store: walls this near use up what is in it. 0 for everything else.
+    pub upkeep_range_mm: u32,
     pub tiers: Vec<Tier>,
 }
 

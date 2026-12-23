@@ -39,6 +39,10 @@ impl World {
     /// with `real`: asking the factory about every machine would cost too much each tick.
     fn tool(&self, id: EntityId, built: &Built, real: bool) -> Option<Placed> {
         let Shape::Block { ref kind, pos, .. } = built.shape else { return None };
+        if real && self.hours.decoys.contains(&id) {
+            let on = Standing { id, tool: Tool::FalseHeart {}, site: built.site, owner: built.team };
+            return Some(Placed { on, pos });
+        }
         let tool = match *kind {
             BuildKind::Structure { id } => match self.content.structure(id)?.id.as_str() {
                 "tripwire" => Tool::Tripwire {},
@@ -49,7 +53,6 @@ impl World {
             },
             BuildKind::Machine { id: machine } => match self.content.machine(machine)?.id.as_str() {
                 "goose_pen" => Tool::Geese {},
-                "false_heart" => Tool::FalseHeart {},
                 // To a touchstone a machine with a key part is one too.
                 _ if real && self.factory.key_part(&self.content, id).is_some() => Tool::RealHeart {},
                 _ => return None,

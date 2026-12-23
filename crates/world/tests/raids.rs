@@ -898,6 +898,37 @@ mod here {
         g.assert_balanced();
     }
 
+    #[test]
+    fn walls_eat_from_their_store_and_crumble_without_it() {
+        for fill in [true, false] {
+            let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
+                c.balance.insert("raid_wall_hunger_seconds".into(), 60);
+            });
+            g.conjure(&["brick_panel", "iron_fitting", "cut_stone", "timber_beam", "iron_strap"]);
+            let a = home(&g, 0);
+            let store = g.place("wall_store", a.x - 6000, a.z, 0);
+            let wall = g.place("palisade", a.x - 6000, a.z + 8000, 0);
+            let beam = g.item("timber_beam");
+            let held = |g: &Game| {
+                let view = g.w.factory().view(g.w.content(), store).unwrap();
+                view.inside.iter().filter(|s| s.item == beam).map(|s| s.amount).sum::<u32>()
+            };
+            if fill {
+                g.act(PlayerCommand::Put { entity: store, item: beam, amount: 10 });
+            }
+            seconds(&mut g, 75);
+            assert_eq!(held(&g), if fill { 9 } else { 0 }, "the first piece is due at once");
+            g.assert_balanced();
+            g.w = loaded(&g.w, &g.w.sections()).unwrap();
+            begin(&mut g, &all);
+            go(&mut g, all[1], a.x - 6000, a.z + 9200);
+            g.w.take_events();
+            g.try_as(all[1], PlayerCommand::Damage { structure: wall }).unwrap();
+            let broke = g.w.take_events().contains(&Event::WallBroken { structure: wall });
+            assert_eq!(broke, !fill, "fed: {fill}");
+        }
+    }
+
     fn give(g: &mut Game, player: PlayerId, item: &str) -> ItemId {
         let me = std::mem::replace(&mut g.me, player);
         g.conjure(&[item]);
@@ -1012,7 +1043,7 @@ mod here {
         let eve = all[1];
         let wedge = give(&mut g, eve, "iron_wedge");
         pull(&mut g, eve, bench);
-        go(&mut g, eve, a.x - 5000, a.z + 6500);
+        go(&mut g, eve, a.x - 5000, a.z + 4000);
         g.try_as(eve, PlayerCommand::BeatTool { structure: gate, item: wedge }).unwrap();
         seconds(&mut g, 5);
         assert!(!down(&g, gate), "wedged");
@@ -1033,20 +1064,43 @@ mod here {
     fn a_touchstone_tells_a_real_machine_and_a_false_one_gives_nothing() {
         let mut heart = None;
         let (mut g, all, bench, _, a) = with_a_part_and(|g, a| {
-            g.conjure(&["hollow_heart"]);
-            heart = Some(g.place("false_heart", a.x - 5000, a.z + 5000, 0));
+            g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", "hollow_heart"]);
+            let decoy = g.place("shaping_bench", a.x - 5000, a.z + 8000, 0);
+            g.act(PlayerCommand::Upgrade { entity: decoy });
+            let hollow = g.item("hollow_heart");
+            let put = PlayerCommand::PlacePart { machine: decoy, item: hollow };
+            assert_eq!(g.attempt(put.clone()), Err(Refusal::NotPossibleHere {}), "switch it off first");
+            g.act(PlayerCommand::SetSwitch { entity: decoy, on: false });
+            g.act(put);
+            heart = Some(decoy);
+            g.assert_balanced();
         });
-        let (eve, heart) = (all[1], heart.unwrap());
+        let (ada, eve, heart) = (all[0], all[1], heart.unwrap());
+        let look = |g: &Game, id| {
+            let view = g.w.factory().view(g.w.content(), id).unwrap();
+            (view.tier, view.key_part, view.part_missing)
+        };
+        assert_eq!(look(&g, heart), look(&g, bench), "to a client it has its part");
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
         let stone = give(&mut g, eve, "touchstone");
         g.try_as(eve, PlayerCommand::BeatTool { structure: bench, item: stone }).unwrap();
         g.w.take_events();
         seconds(&mut g, 5);
         assert!(g.w.take_events().contains(&Event::WasReal { machine: bench }));
-        go(&mut g, eve, a.x - 4000, a.z + 4000);
+        go(&mut g, eve, a.x - 5000, a.z + 4000);
         g.try_as(eve, PlayerCommand::Steal { machine: heart }).unwrap();
         g.w.take_events();
         seconds(&mut g, 5);
         assert!(g.w.take_events().contains(&Event::WasFalse { machine: heart }));
+        g.assert_balanced();
+        // After the raid the owners take it out by switching the machine on.
+        raid_is_over(&mut g);
+        go(&mut g, ada, a.x - 5000, a.z + 4000);
+        let hollow = g.item("hollow_heart");
+        let had = held(&g, ada, hollow);
+        g.try_as(ada, PlayerCommand::SetSwitch { entity: heart, on: true }).unwrap();
+        assert_eq!(held(&g, ada, hollow), had + 1);
+        assert!(look(&g, heart).2, "the part is missing again");
         g.assert_balanced();
     }
 }
