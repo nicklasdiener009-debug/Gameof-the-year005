@@ -152,6 +152,10 @@
     "from_tier": 0
    },
    {
+    "machine": "deep_shaft",
+    "from_tier": 0
+   },
+   {
     "machine": "foresters_lodge",
     "from_tier": 0
    },
@@ -366,6 +370,10 @@
     "from_tier": 0
    },
    {
+    "machine": "deep_shaft",
+    "from_tier": 0
+   },
+   {
     "machine": "oil_well",
     "from_tier": 0
    },
@@ -471,6 +479,10 @@
    },
    {
     "machine": "printing_house",
+    "from_tier": 0
+   },
+   {
+    "machine": "deep_shaft",
     "from_tier": 0
    },
    {
@@ -583,6 +595,10 @@
     "from_tier": 1
    },
    {
+    "machine": "deep_shaft",
+    "from_tier": 1
+   },
+   {
     "machine": "oil_well",
     "from_tier": 1
    },
@@ -688,6 +704,10 @@
    },
    {
     "machine": "printing_house",
+    "from_tier": 0
+   },
+   {
+    "machine": "deep_shaft",
     "from_tier": 0
    },
    {

@@ -421,6 +421,7 @@ alt_wax_lost_cam | melt | A wax cam is packed in sand, brass and steel are poure
 ## machines without recipes
 machine.mine_head_1 | dig | The winch turns, a bucket comes up full of ore from the shaft and tips it on the belt.
 machine.mine_head_2 | dig | Two buckets pass each other in the shaft, and each tips its load on the belt at the top.
+machine.deep_shaft | dig | A bucket sinks past the water line and comes up dripping and full. When nobody pumps, the water climbs and it hangs still.
 machine.mine_head_3 | dig | A long chain of buckets climbs out of the deep without a stop and pours ore on the belt.
 machine.foresters_lodge | dig | A saw fells a trunk, a crane swings it over the block, and logs roll on the belt while saplings grow behind.
 machine.farmstead | dig | A row of blades runs over the field, sheaves are thrown on the cart and forked on the belt.

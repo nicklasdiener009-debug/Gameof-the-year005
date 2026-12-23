@@ -6708,6 +6708,10 @@
    "motion": "dig",
    "line": "Two buckets pass each other in the shaft, and each tips its load on the belt at the top."
   },
+  "deep_shaft": {
+   "motion": "dig",
+   "line": "A bucket sinks past the water line and comes up dripping and full. When nobody pumps, the water climbs and it hangs still."
+  },
   "mine_head_3": {
    "motion": "dig",
    "line": "A long chain of buckets climbs out of the deep without a stop and pours ore on the belt."

@@ -188,6 +188,8 @@ FIELDS = {
          "speed_curve": curve,
          "extracts": list_of(identifier, 1, unique=str),
          "extract_per_min": integer(1, TICKS_PER_MIN),
+         "floods": record({"item": identifier, "litres_per_item": integer(1, 1000),
+                           "deep_cm": integer(0, 10000)}),
          "generates_w": integer(1), "source": one_of("fuel", "water", "wind", "animal"),
          "fuels": list_of(record({"item": identifier, "duration_ms": duration},
                                  {"leaves": leftovers}), 1, unique=lambda f: f["item"]),
@@ -413,6 +415,11 @@ def check_links(data, problems):
         for field in needed:
             if field not in m:
                 problems.append(f"{where}: a {m['kind']} needs {field}")
+        if "floods" in m:
+            item = ref(f"{where}.floods", "items", m["floods"]["item"])
+            pipe = any(p["kind"] == "pipe" and p["flow"] == "out" for p in m["ports"])
+            if m["kind"] != "extractor" or not pipe or (item and item["form"] != "liquid"):
+                problems.append(f"{where}: floods needs an extractor, a liquid and a pipe port out")
         if m["kind"] == "storage" and not ("slots" in m or "tank_l" in m):
             problems.append(f"{where}: a storage needs slots or tank_l")
         if (m.get("source") == "fuel") != ("fuels" in m):
@@ -473,6 +480,8 @@ def check_links(data, problems):
         where = f"transports/{t['id']}"
         if t["kind"] in need_by_kind and need_by_kind[t["kind"]] not in t:
             problems.append(f"{where}: a {t['kind']} needs {need_by_kind[t['kind']]}")
+        if t["kind"] == "pump" and not (t.get("litres_per_min", 0) >= 60 and "power_w" in t and "lift_cm" in t):
+            problems.append(f"{where}: a pump needs litres_per_min from 60, power_w and lift_cm")
         if "per_min" in t and TICKS_PER_MIN % t["per_min"]:
             problems.append(f"{where}: per_min must divide {TICKS_PER_MIN} evenly "
                             "(60, 80, 100, 120, 150, 200, 240, 300, 400, 600, 1200)")

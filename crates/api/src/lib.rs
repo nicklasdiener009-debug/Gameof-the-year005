@@ -362,8 +362,14 @@ mod tests {
             (SiteChange::Take { entity, item: ItemId(2), amount: 3 }, &[8, 172, 2, 2, 3]),
             (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
             (
-                SiteChange::AddPipe { entity, kind: TransportId(4), from: port(5, 1), to: port(6, 0) },
-                &[10, 172, 2, 4, 5, 1, 6, 0],
+                SiteChange::AddPipe {
+                    entity,
+                    kind: TransportId(4),
+                    from: port(5, 1),
+                    to: port(6, 0),
+                    heights: (-1, 300),
+                },
+                &[10, 172, 2, 4, 5, 1, 6, 0, 1, 216, 4],
             ),
             (SiteChange::SetSpeed { entity, speed: 250 }, &[11, 172, 2, 250, 1]),
             (SiteChange::ResetPin { entity }, &[12, 172, 2]),

@@ -143,6 +143,16 @@ pub struct Tier {
     pub key_part: Option<ItemId>,
 }
 
+/// Every piece that a machine digs lets so much of a liquid in. It stands below the opening
+/// for pipes, so somebody has to lift it out, and without room for more the machine stops.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Flood {
+    pub item: ItemId,
+    pub litres_per_item: u32,
+    /// So far below the opening.
+    pub deep_mm: i32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Machine {
     pub id: String,
@@ -161,6 +171,8 @@ pub struct Machine {
     pub needs: Amounts,
     pub extracts: Vec<ResourceId>,
     pub extract_per_min: u32,
+    /// Of a machine that digs: what runs in while it does.
+    pub floods: Option<Flood>,
     /// Speed and the power it takes, both in percent and rising, with 100 and 100 among
     /// them. In between it goes in straight lines. Empty: it has only one speed.
     pub speed_curve: Vec<(u32, u32)>,
@@ -200,6 +212,14 @@ pub enum TransportKind {
     Post,
 }
 
+impl TransportKind {
+    /// Stands at one place, with openings on its sides. The others are lines, or move.
+    pub fn is_junction(self) -> bool {
+        use TransportKind::{Clutch, Gearbox, Merger, PipeCross, Post, Pump, Sorter, Splitter};
+        matches!(self, Splitter | Merger | Sorter | Post | Gearbox | Clutch | PipeCross | Pump)
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Transport {
     pub id: String,
@@ -213,6 +233,12 @@ pub struct Transport {
     /// Ticks between two items at full speed; 0 when it carries no items.
     pub gap_ticks: u32,
     pub max_power_w: u32,
+    /// What it draws itself: pumps.
+    pub power_w: u32,
+    /// The most that goes through a pipe or a pump.
+    pub litres_per_min: u32,
+    /// How high above itself a pump lifts with all its force.
+    pub lift_mm: u32,
     /// Of a sorter: how many items can be named for one exit.
     pub rules_per_exit: u32,
     /// Of what moves by itself; 0 for the rest.

@@ -82,7 +82,8 @@ pub fn rebalanced(c: &Content, rng: &mut Rng) -> Content {
             _ => {}
         }
     }
-    for m in &mut new.machines {
+    // The shaft is in none of these factories, and one more would change this draw.
+    for m in new.machines.iter_mut().filter(|m| m.id != "deep_shaft") {
         match rng.below(6) {
             0 => m.tiers.truncate(1),
             1 => m.tiers.iter_mut().for_each(|t| t.speed_pct += 7),
@@ -106,6 +107,22 @@ pub fn rebalanced(c: &Content, rng: &mut Rng) -> Content {
     new
 }
 
+/// The machine with this number if there were no deep shaft, so that it means the same as
+/// before there was one.
+fn before_the_shaft(n: u16) -> MachineId {
+    static SHAFT: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
+    let shaft = *SHAFT.get_or_init(|| content().find_machine("deep_shaft").unwrap().0);
+    MachineId(n.saturating_add(u16::from(n >= shaft)))
+}
+
+/// Pumps have a test of their own. Here a pipe takes their place, which is as impossible as
+/// they were, or all that comes later would be another factory.
+fn no_pump(kind: TransportId) -> TransportId {
+    static PUMPS: std::sync::OnceLock<Vec<TransportId>> = std::sync::OnceLock::new();
+    let pumps = PUMPS.get_or_init(|| ["pump_1", "pump_2", "pipe_1"].map(|t| content().find_transport(t).unwrap()).to_vec());
+    if pumps.contains(&kind) { pumps[2] } else { kind }
+}
+
 /// A change without any plan behind it, mostly impossible.
 pub fn nonsense(rng: &mut Rng) -> SiteChange {
     // Small numbers hit existing things; the others are extreme.
@@ -122,11 +139,11 @@ pub fn nonsense(rng: &mut Rng) -> SiteChange {
     match n(16) {
         0 => SiteChange::AddMachine {
             entity,
-            kind: MachineId(n(50) as u16),
+            kind: before_the_shaft(n(50) as u16),
             deposit: (n(2) == 0).then(|| Deposit { item, purity_pct: n(300) as u16 }),
             team,
         },
-        1 => SiteChange::AddJunction { entity, kind, team },
+        1 => SiteChange::AddJunction { entity, kind: no_pump(kind), team },
         2 => SiteChange::AddBelt { entity, kind, from: a, to: b, travel: n(100) as u32, gap: n(20) as u32 },
         3 => SiteChange::AddShaft { entity, kind, a, b },
         4 => SiteChange::Remove { entity },
@@ -148,7 +165,7 @@ pub fn nonsense(rng: &mut Rng) -> SiteChange {
         13 => SiteChange::Upgrade { entity },
         14 => SiteChange::KeyPart { entity, inside: n(2) == 0 },
         10 => SiteChange::Online { team: TeamId(n(4) as u16), online: n(2) == 0 },
-        12 => SiteChange::AddPipe { entity, kind, from: a, to: b },
+        12 => SiteChange::AddPipe { entity, kind, from: a, to: b, heights: (0, 0) },
         _ => SiteChange::Put { entity, item, amount },
     }
 }
@@ -242,9 +259,11 @@ impl<'a> Maker<'a> {
 
     pub fn add_machine(&mut self) -> SiteChange {
         let machines = (0..self.c.machines.len() as u16).map(MachineId);
-        // Without the pond, what the other tests build stays as it was before there was one.
-        let pond = |m: &MachineId| self.c.machine(*m).unwrap().id == "millpond_wheel";
-        let machines: Vec<MachineId> = machines.filter(|m| self.grid || !pond(m)).collect();
+        // Without the pond and the shaft, what the other tests build stays as it was before
+        // there were any. Pumps and shafts have a test of their own.
+        let is = |m: &MachineId, name| self.c.machine(*m).unwrap().id == name;
+        let machines = machines.filter(|m| !is(m, "deep_shaft") && (self.grid || !is(m, "millpond_wheel")));
+        let machines: Vec<MachineId> = machines.collect();
         let entity = self.new_id();
         // Two teams share the site.
         let team = TeamId(1 + u16::from(self.rng.below(4) == 0));
@@ -357,7 +376,8 @@ impl<'a> Maker<'a> {
         if self.wants(f, to.0).is_none() {
             self.nodes[to.0].2.extend(carries);
         }
-        Some(SiteChange::AddPipe { entity: self.new_id(), kind: self.c.find_transport("pipe_1")?, from, to: to.1 })
+        let kind = self.c.find_transport("pipe_1")?;
+        Some(SiteChange::AddPipe { entity: self.new_id(), kind, from, to: to.1, heights: (0, 0) })
     }
     fn pick_len(&self) -> u64 {
         // Mostly short, so that much happens; some longer than the wake wheel.
@@ -533,7 +553,8 @@ impl<'a> Maker<'a> {
             MachineId(i.unwrap() as u16)
         };
         let raw = |m: &Machine| m.extracts.iter().map(|r| c.resource(*r).unwrap().item).find(|i| solid(*i));
-        let mine = find(&|m| m.kind == MachineKind::Extractor && raw(m).is_some());
+        // One that needs no pump.
+        let mine = find(&|m| m.kind == MachineKind::Extractor && raw(m).is_some() && m.floods.is_none());
         let deposit = raw(c.machine(mine).unwrap()).map(|item| Deposit { item, purity_pct: 100 });
         let is_works = |r: &&Recipe| r.stage <= stage && r.inputs.iter().chain(&r.outputs).all(|i| solid(i.0));
         let recipe = c.recipes.iter().find(is_works).unwrap();
@@ -653,7 +674,7 @@ impl<'a> Maker<'a> {
             };
             let side = if to == engine { 2 } else { 1 };
             let (from, to) = (end(from, name, Flow::Out, side), end(to, to_name, Flow::In, 0));
-            changes.push(SiteChange::AddPipe { entity: self.new_id(), kind: line("pipe_1"), from, to });
+            changes.push(SiteChange::AddPipe { entity: self.new_id(), kind: line("pipe_1"), from, to, heights: (0, 0) });
         }
         for change in changes {
             assert!(self.apply(f, Some(change.clone()), each), "{change:?}");
