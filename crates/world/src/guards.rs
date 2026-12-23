@@ -12,7 +12,7 @@ use crate::ways::MOST_CORNERS;
 use crate::World;
 use ff_api::{Audience, Axis, Box3, Event, PlayerId, Solids, Stack};
 use ff_base::{cos, isqrt, sin, wire_struct, Pos, STEPS_PER_SECOND};
-use ff_combat::{maths, Field, Fighter, Gear, BOW};
+use ff_combat::{maths, Field, Fighter, Gear, BOW, LOOSED};
 use ff_terrain::Spot;
 use std::collections::BTreeMap;
 
@@ -313,7 +313,10 @@ impl World {
         let there = self.players.all().filter(|(id, p)| !p.put_away && e.round.pocket(*id).is_some());
         there
             .map(|(id, p)| {
-                let strikes = self.fights.fighter(id).is_some_and(|f| !f.bare && f.phase == ff_combat::SWING);
+                // a shot is over at once, so it is heard until every guard has listened
+                let shot = |f: &Fighter| f.phase == ff_combat::RECOVER && f.spent == LOOSED && f.t < LOOK as i64;
+                let strikes =
+                    self.fights.fighter(id).is_some_and(|f| !f.bare && (f.phase == ff_combat::SWING || shot(f)));
                 let fast = p.input.right.unsigned_abs().max(p.input.forward.unsigned_abs()) > 64;
                 let noise = match () {
                     () if strikes => fights,
@@ -466,6 +469,12 @@ impl World {
         if calm && flat(g.pos, g.home) <= 600 {
             if armed {
                 self.guard_rests(id);
+                // whatever it had begun it breaks off, or it could never put the sword away
+                if let Some(me) = self.fights.fighter(id).filter(|f| !f.bare) {
+                    let buttons = if me.phase == ff_combat::WIND { ff_combat::BRACE } else { 0 };
+                    let wish = Wish { seen: self.step + 1, pitch: 50_000, turn: g.turn, buttons, ..Wish::default() };
+                    self.fights.wish_for(id, wish);
+                }
             } else {
                 // it looks around: another way every few seconds
                 let to = (draw(id, self.step / (4 * STEPS_PER_SECOND)) % 8 * 8192) as u16;
@@ -474,8 +483,9 @@ impl World {
             }
             return;
         }
-        // With nobody around to see it, it is simply back.
-        if calm && inside.iter().all(|p| flat(p.pos, g.pos) > 2 * n.notice) {
+        // With nobody around to see it, here or there, it is simply back.
+        let unseen = |p: &Inside| flat(p.pos, g.pos).min(flat(p.pos, g.home)) > 2 * n.notice;
+        if calm && inside.iter().all(unseen) {
             self.fights.send_off(id);
             self.carry_guard(id, g.home, g.turn);
             return;
@@ -659,6 +669,8 @@ struct Hands {
 }
 
 /// Can a guard have this in mind? Bytes may come from a damaged file.
-pub(crate) fn sound(m: &Mind, inside: impl Fn(Pos) -> bool) -> bool {
-    m.way.len() <= MOST_CORNERS && m.way.iter().chain(&m.lead).all(|p| inside(*p))
+pub(crate) fn sound(m: &Mind, step: u64, inside: impl Fn(Pos) -> bool) -> bool {
+    let latest = step.saturating_add(3600 * STEPS_PER_SECOND);
+    let times = m.planned <= step && [m.until, m.back, m.loose].iter().all(|t| *t <= latest);
+    times && m.way.len() <= MOST_CORNERS && m.way.iter().chain(&m.lead).all(|p| inside(*p))
 }

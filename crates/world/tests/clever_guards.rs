@@ -176,7 +176,7 @@ fn an_archer_keeps_away_and_hits() {
     panic!("{shot} shots, {hit} hits");
 }
 
-/// What the two have found brings danger: they are told, hunters come from afar, and it ends when they drop it all.
+/// What the two have found brings danger: they are told, and hunters come from afar.
 #[test]
 fn a_full_bag_brings_hunters() {
     let far = [(1, 0, 60_000), (1, 6000, 62_000), (1, -6000, 64_000)];
@@ -237,4 +237,57 @@ fn guards_do_the_same_every_time() {
         loaded.advance();
     }
     assert_eq!(loaded.sections(), two.sections());
+}
+
+/// Whoever stands on a gallery is not safe there: a guard below finds the stairs at its side.
+#[test]
+fn a_guard_climbs_to_whom_it_is_after() {
+    let floor = |x: (i32, i32), top: i32, thick: i32| Box3 {
+        low: Pos::new(x.0, top - thick, 4000),
+        high: Pos::new(x.1, top, 7000),
+    };
+    let mut solids = vec![floor((-3000, 3000), 2400, 200)];
+    solids.extend((0..6).map(|n| floor((3000 + 600 * n, 3600 + 600 * n), 2400 - 400 * n, 400)));
+    let y = yard(&[(1, 0, 14_000)], &solids, 0);
+    let (mut w, ada, _) = y.round();
+    walk(&mut w, ada, y.at(7500, 5500), false);
+    walk(&mut w, ada, y.at(0, 5500), false);
+    let up = pos(&w, ada).y;
+    assert!(up > y.at(0, 5500).y + 1500, "she is up there");
+    for _ in 0..60 * STEPS_PER_SECOND {
+        w.advance();
+        if w.guards().any(|(_, at, _)| at.y.abs_diff(up) < 500) {
+            return;
+        }
+    }
+    panic!("it stays below: {:?}", w.guards().next());
+}
+
+/// A shot is heard behind a wall like a strike.
+#[test]
+fn a_guard_hears_a_bow() {
+    let y = yard(&[(1, 0, 14_000)], &[wall((-5000, 5000), (8000, 8500))], 0);
+    let (mut w, ada, _) = y.round();
+    let bow = ff_combat::WEAPONS.iter().position(|w| *w == "bow").unwrap() as u8;
+    w.apply(&Command::Player { player: ada, command: PlayerCommand::Equip { gear: [bow, 0, 0, 0] } }).unwrap();
+    act_as(&mut w, ada, PlayerCommand::Draw {});
+    for n in 0..20 * STEPS_PER_SECOND {
+        let command = PlayerCommand::Fight {
+            seen: w.step() + 1,
+            yaw: 0,
+            pitch: 40_000,
+            // away from the guard, into the sky
+            turn: 32_768,
+            reach: 0,
+            buttons: if n % 200 < 100 { ff_combat::POWER } else { 0 },
+            right: Axis::new(0),
+            forward: Axis::new(0),
+        };
+        act_as(&mut w, ada, command);
+        w.advance();
+        if w.guards().next().unwrap().1.distance(y.at(0, 14_000)) > 1500 {
+            return;
+        }
+    }
+    panic!("it never heard a shot");
 }

@@ -373,6 +373,7 @@ impl Listening {
         let tension = match () {
             () if raid.raiding || raid.raided => 1.0,
             () if raid.bound => 0.5,
+            () if client.danger() > 0 => 0.5,
             () => 0.0,
         };
         let scene = match () {

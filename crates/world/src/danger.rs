@@ -1,6 +1,6 @@
 //! Danger on an expedition rises with what a group has found there. The guards see further, and sooner or later some
-//! come after whoever carries most: those nearby who still stand, and those who were struck down, wound up again. Who
-//! drops what they found is left alone again. Near the end of the round nobody is safe with anything.
+//! come after whoever carries most: those nearby who still stand, and those who were struck down, wound up again. Near
+//! the end of the round nobody is safe with anything.
 
 use crate::guards::{flat, Guard, Mind, Minds};
 use crate::World;
@@ -81,7 +81,7 @@ impl World {
             }
             all.0 += found;
         }
-        let left = (e.round.ends() * STEPS_PER_TICK).saturating_sub(self.step);
+        let left = (e.round.ends().saturating_mul(STEPS_PER_TICK)).saturating_sub(self.step);
         let late = left < self.number("expedition_danger_late_seconds", 480) * STEPS_PER_SECOND;
         let from =
             [("expedition_danger_1_chests", 2), ("expedition_danger_2_chests", 4), ("expedition_danger_3_chests", 7)]
@@ -105,7 +105,8 @@ impl World {
             }
             let mut now = Danger { level, next: was.next };
             if level < 2 {
-                now.next = 0;
+                // a short dip doesn't hold hunters off
+                now.next = if was.next > self.step { was.next } else { 0 };
             } else if now.next == 0 {
                 now.next = self.step + WARNING;
             } else if self.step >= now.next {
@@ -143,6 +144,7 @@ impl World {
                 Some(g) => (g.after.is_none() && e.alarm.minds.get(&id).is_none_or(|m| m.hunts.is_none()))
                     .then_some((id, g.pos)),
                 None => {
+                    // from beyond that nobody makes out how one gets up
                     let unseen = |p: &Pos| {
                         let away = flat(*p, spot.pos);
                         away >= NEAR_MM && (away > 2 * NEAR_MM || !self.sees(*p, spot.pos))
@@ -180,11 +182,13 @@ impl World {
     /// Whether this can be the alarm of the round that the world holds.
     pub(crate) fn alarm_fits(&self, alarm: &Alarm) -> bool {
         let Some(e) = &self.expedition else { return false };
-        alarm
-            .minds
+        let latest = self.step.saturating_add(3600 * STEPS_PER_SECOND);
+        alarm.minds.iter().all(|(id, m)| {
+            e.guards.contains_key(id) && crate::guards::sound(m, self.step, |p: Pos| self.map.inside(p.x, p.z))
+        }) && alarm
+            .groups
             .iter()
-            .all(|(id, m)| e.guards.contains_key(id) && crate::guards::sound(m, |p| self.map.inside(p.x, p.z)))
-            && alarm.groups.iter().all(|(group, d)| *group < e.round.groups() && d.level <= MOST_DANGER)
+            .all(|(group, d)| *group < e.round.groups() && d.level <= MOST_DANGER && d.next <= latest)
             && alarm.chest <= 1 << 40
     }
 
@@ -241,5 +245,33 @@ mod tests {
             assert!(w.send_hunters(player, 1));
             assert_eq!(w.guard_kind(captain), Kind::Captain);
         }
+    }
+
+    /// Times that no round can lead to are refused, or adding to them would stop the server.
+    #[test]
+    fn a_forged_alarm_is_refused() {
+        let content = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap();
+        let content = Arc::new(content);
+        let map = Map::test_map(&content);
+        let mut pack = Pack::read(&map.to_pack()).unwrap();
+        let guard = Spot { kind: "guard".into(), place: "yard".into(), tier: 1, pos: map.start(TeamId(1)) };
+        pack.blocks = Blocks::new(vec![], vec![], vec![guard]).unwrap();
+        let map = Arc::new(Map::from_pack(&content, &pack.write()).unwrap());
+        let mut w = World::new(content.clone(), map.clone(), 7).unwrap();
+        for command in [ServerCommand::Started { epoch: 1 }, ServerCommand::OpenRound { size: Size::Solo {} }] {
+            w.apply(&Command::Server { command }).unwrap();
+        }
+        let guard = w.guards().next().unwrap().0;
+        for bad in [
+            Mind { planned: u64::MAX, ..Mind::default() },
+            Mind { until: u64::MAX, ..Mind::default() },
+            Mind { back: u64::MAX, ..Mind::default() },
+            Mind { loose: u64::MAX, ..Mind::default() },
+        ] {
+            w.expedition.as_mut().unwrap().alarm.minds.insert(guard, bad);
+            assert!(World::from_sections(content.clone(), map.clone(), &w.sections()).is_err());
+        }
+        w.expedition.as_mut().unwrap().alarm.minds.insert(guard, Mind::default());
+        assert!(World::from_sections(content.clone(), map.clone(), &w.sections()).is_ok());
     }
 }
