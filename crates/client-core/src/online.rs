@@ -996,7 +996,8 @@ impl Online {
         again.knack = view.walker.knack;
         again.riding = you.ride.zip(ride).map(|(r, (entity, gait))| {
             let limits = self.rules.limits(&view.content, r.kind);
-            Riding { entity, gait, limits }
+            let seat = ff_animals::carts::is_cart(&view.content, r.kind).then_some(r.rest.0);
+            Riding { entity, gait, limits, seat }
         });
         for a in &mut self.ahead {
             again.input = on_foot(&a.input);

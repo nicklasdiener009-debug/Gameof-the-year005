@@ -33,6 +33,7 @@ mod walker;
 mod why;
 mod work;
 
+pub use ff_animals::DECK_MM;
 pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_combat::FINE;
@@ -609,11 +610,14 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe};
+        use PlayerCommand::{
+            AssignCart, CallHorse, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe,
+        };
         let needs_server = matches!(
             command,
             SetRoute { .. }
                 | AssignCart { .. }
+                | CallHorse {}
                 | OfferTrade { .. }
                 | RobCart { .. }
                 | RobStore { .. }

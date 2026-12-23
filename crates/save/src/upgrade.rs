@@ -26,6 +26,7 @@ pub(crate) struct Upgrades {
 pub(crate) const UPGRADES: Upgrades = Upgrades {
     file: &[],
     sections: &[
+        (7, &[nobody_called_or_aboard]),
         (8, &[no_trade_offers, no_waits_or_liquids]),
         (9, &[no_key_part_lies, no_wall_stores_or_hearts]),
         (14, &[no_guards]),
@@ -41,6 +42,12 @@ pub(crate) const UPGRADES: Upgrades = Upgrades {
 /// must write exactly this version.
 pub fn section_version(id: u32) -> u16 {
     UPGRADES.section_version(id)
+}
+
+/// Section 7, horses and hand carts, ends since version 2 with the horses that were called and
+/// with who rides along on a cart: none of either.
+fn nobody_called_or_aboard(old: &[u8]) -> Result<Vec<u8>, Bad> {
+    Ok([old, &[0, 0]].concat())
 }
 
 /// Section 9, the raids, ends since version 2 with where key parts lie: an empty list, as none

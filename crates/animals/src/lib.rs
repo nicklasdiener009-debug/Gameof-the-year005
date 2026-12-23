@@ -1,4 +1,4 @@
-//! What players ride and push: horses and hand carts. And the game in the wild (`wild`).
+//! What players ride, row and push: horses, skiffs and hand carts. And the game in the wild (`wild`).
 //!
 //! The world decides who may do what and moves the goods between bags and luggage. Here is
 //! where each animal and cart is, who holds it, what it carries and how it is doing. The
@@ -18,7 +18,7 @@ pub use rules::{Rules, POINT};
 pub use wild::{Wild, WildRules};
 
 use ff_api::{Box3, EntityId, Ground, PlayerId, Refusal, Solids, TeamId};
-use ff_base::{Bad, Pos, Reader, Wire};
+use ff_base::{wire_struct, Bad, Pos, Reader, Wire};
 use ff_content::{Content, ItemId, TransportId, TransportKind};
 use std::collections::BTreeMap;
 
@@ -26,6 +26,22 @@ use std::collections::BTreeMap;
 pub const HOLD_REACH_MM: u64 = 3000;
 /// How much higher or lower it may stand, so that nobody climbs a wall by way of a cart.
 pub const HOLD_HEIGHT_MM: u32 = 1000;
+/// Who swims below something afloat gets hold of it from this far down.
+const SWIM_MM: u32 = 12_000;
+/// This many players fit on one cart, wagon or barge.
+pub const SEATS: usize = 4;
+/// From this far they get on, sit this high above the road and so far behind each other.
+pub const BOARD_MM: u64 = 4000;
+pub const DECK_MM: i32 = 1000;
+pub const SEAT_MM: i32 = 900;
+/// So far a horse hears a call where the contents don't say.
+pub const CALL_MM: u64 = 200_000;
+/// How long a horse tries to come, in steps.
+const CALL_STEPS: u32 = 90 * ff_base::STEPS_PER_SECOND as u32;
+/// It stops this far from who called, passes corners this near, and hurries when they are far.
+const COMES_MM: u64 = 3000;
+const CORNER_MM: u64 = 1500;
+const HURRY_MM: u64 = 25_000;
 /// How far beside it a player gets off.
 const BESIDE_MM: i32 = 1100;
 /// A resting body looks this often, in steps, whether the ground is still there.
@@ -60,6 +76,16 @@ pub enum Outcome {
     },
 }
 
+wire_struct! {
+    /// The way of a horse that was called.
+    pub struct Call {
+        /// The corners that are still ahead, east and north.
+        pub way: Vec<(i32, i32)>,
+        /// Steps until it gives up.
+        pub left: u32,
+    }
+}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Animals {
     rules: Rules,
@@ -67,21 +93,48 @@ pub struct Animals {
     /// Who got off a moment ago, and the steps until they can get on again. Without it a
     /// row of carts would be faster than a horse.
     waits: BTreeMap<PlayerId, u32>,
+    /// Horses on their way to who called them.
+    calls: BTreeMap<EntityId, Call>,
+    /// Who rides along on which cart, wagon or barge of a round.
+    aboard: BTreeMap<PlayerId, EntityId>,
 }
 
 /// Can a new one be put here? Others of its kind don't count.
-pub fn fits(pos: Pos, ground: &dyn Ground, solids: &dyn Solids) -> bool {
+pub fn fits(pos: Pos, limits: &Limits, ground: &dyn Ground, solids: &dyn Solids) -> bool {
+    let ground = &gait::Afloat { ground, draught: limits.draught };
     gait::fits(pos, ground, solids) && gait::carried(pos, ground, solids)
 }
 
-/// Can this be ridden or pushed by a player?
+/// Whether a player here can take hold of what stands there. What floats is reached from the
+/// ground below it, too.
+pub fn in_reach(player: Pos, mount: Pos, ground: &dyn Ground) -> bool {
+    let level = Pos { y: mount.y, ..player };
+    let high = mount.y.abs_diff(player.y);
+    let below = player.y < mount.y && ground.water(mount.x, mount.z).is_some_and(|w| w >= mount.y);
+    let far = if below { level } else { player };
+    mount.within(far, HOLD_REACH_MM) && high <= if below { SWIM_MM } else { HOLD_HEIGHT_MM }
+}
+
+/// Where a new one of this kind goes: a skiff onto the water, all others where they were put.
+/// `None` for a skiff on dry land.
+pub fn put_down(content: &Content, rules: &Limits, kind: TransportId, pos: Pos, ground: &dyn Ground) -> Option<Pos> {
+    if content.transport(kind).is_none_or(|t| t.kind != TransportKind::Skiff) {
+        return Some(pos);
+    }
+    let water = gait::Afloat { ground, draught: rules.draught };
+    Some(Pos { y: water.carries(pos.x, pos.z)?, ..pos })
+}
+
+/// Can this be ridden, rowed or pushed by a player?
 pub fn is_mount(content: &Content, kind: TransportId) -> bool {
-    content.transport(kind).is_some_and(|t| matches!(t.kind, TransportKind::Mount | TransportKind::HandCart))
+    content
+        .transport(kind)
+        .is_some_and(|t| matches!(t.kind, TransportKind::Mount | TransportKind::HandCart | TransportKind::Skiff))
 }
 
 impl Animals {
     pub fn new(rules: Rules) -> Self {
-        Self { rules, all: BTreeMap::new(), waits: BTreeMap::new() }
+        Self { rules, all: BTreeMap::new(), waits: BTreeMap::new(), calls: BTreeMap::new(), aboard: BTreeMap::new() }
     }
 
     /// For a client, which works out the steps of its own one ahead of the server.
@@ -110,6 +163,63 @@ impl Animals {
     /// What this player rides or pushes.
     pub fn held_by(&self, player: PlayerId) -> Option<EntityId> {
         self.all.iter().find(|(_, m)| m.rider == Some(player)).map(|(id, _)| *id)
+    }
+
+    /// Everybody whom something else carries.
+    pub fn carried(&self) -> impl Iterator<Item = PlayerId> + '_ {
+        self.all.values().filter_map(|m| m.rider).chain(self.aboard.keys().copied())
+    }
+
+    pub fn carries(&self, player: PlayerId) -> bool {
+        self.aboard.contains_key(&player) || self.held_by(player).is_some()
+    }
+
+    /// Who rides along on which cart, and on which seat.
+    pub fn aboard(&self) -> impl Iterator<Item = (PlayerId, EntityId, usize)> + '_ {
+        self.aboard.iter().map(|(player, cart)| {
+            let before = self.aboard.range(..player).filter(|(_, c)| *c == cart).count();
+            (*player, *cart, before)
+        })
+    }
+
+    /// Takes a seat on a cart. The caller has checked whose it is and how far.
+    pub fn board(&mut self, player: PlayerId, cart: EntityId) -> Result<(), Refusal> {
+        if self.carries(player) || self.waits.contains_key(&player) {
+            return Err(Refusal::Busy {});
+        }
+        if self.aboard.values().filter(|c| **c == cart).count() >= SEATS {
+            return Err(Refusal::NoRoom {});
+        }
+        self.aboard.insert(player, cart);
+        Ok(())
+    }
+
+    /// Off the cart again. Tells which it was.
+    pub fn leave(&mut self, player: PlayerId) -> Option<EntityId> {
+        let cart = self.aboard.remove(&player)?;
+        self.waits.insert(player, self.rules.again_steps);
+        Some(cart)
+    }
+
+    /// The nearest free horse of the team sets out for this place. `way` finds how.
+    pub fn call(
+        &mut self,
+        content: &Content,
+        team: TeamId,
+        to: Pos,
+        reach_mm: u64,
+        way: &dyn Fn(Pos) -> Vec<(i32, i32)>,
+    ) -> Result<EntityId, Refusal> {
+        let horse = |m: &Mount| content.transport(m.kind).is_some_and(|t| t.kind == TransportKind::Mount);
+        let own = self.all.iter().filter(|(_, m)| m.team == team && horse(m));
+        let near = own.filter(|(_, m)| m.rider.is_none() && m.down == 0);
+        let nearest = near.map(|(id, m)| (m.pos.distance(to), *id, m.pos)).min_by_key(|m| (m.0, m.1));
+        let (far, id, pos) = nearest.ok_or(Refusal::NoSuchThing {})?;
+        if far > reach_mm {
+            return Err(Refusal::TooFar {});
+        }
+        self.calls.insert(id, Call { way: way(pos), left: CALL_STEPS });
+        Ok(id)
     }
 
     /// The space they take up.
@@ -150,7 +260,8 @@ impl Animals {
         if self.all.values().filter(|m| m.team == team).count() >= self.rules.each_team {
             return Err(Refusal::NoRoom {});
         }
-        let free = fits(pos, ground, solids) && self.boxes().all(|b| !b.overlaps(&body(pos)));
+        let free =
+            fits(pos, &self.limits(content, kind), ground, solids) && self.boxes().all(|b| !b.overlaps(&body(pos)));
         free.then_some(()).ok_or(Refusal::Blocked {})
     }
 
@@ -193,6 +304,7 @@ impl Animals {
     }
 
     pub fn remove(&mut self, entity: EntityId) -> Option<Mount> {
+        self.calls.remove(&entity);
         self.all.remove(&entity)
     }
 
@@ -226,14 +338,14 @@ impl Animals {
         ground: &dyn Ground,
         solids: &dyn Solids,
     ) -> Result<Option<(PlayerId, Pos)>, Refusal> {
-        if self.held_by(player).is_some() || self.waits.contains_key(&player) {
+        if self.carries(player) || self.waits.contains_key(&player) {
             return Err(Refusal::Busy {});
         }
         let mount = self.all.get_mut(&entity).ok_or(Refusal::NoSuchThing {})?;
         if mount.team != team {
             return Err(Refusal::NotYours {});
         }
-        if !mount.pos.within(pos, HOLD_REACH_MM) || mount.pos.y.abs_diff(pos.y) > HOLD_HEIGHT_MM {
+        if !in_reach(pos, mount.pos, ground) {
             return Err(Refusal::TooFar {});
         }
         if mount.down > 0 || mount.rider.is_some_and(here) {
@@ -243,6 +355,7 @@ impl Animals {
             return Err(Refusal::Blocked {});
         }
         let before = mount.rider.replace(player);
+        self.calls.remove(&entity);
         Ok(before.map(|p| (p, beside(mount, ground, solids))))
     }
 
@@ -275,6 +388,7 @@ impl Animals {
         }
         mount.down = kind.down_steps.max(1);
         mount.gait.speed = 0;
+        self.calls.remove(&entity);
         let rider = mount.rider.take().map(|p| (p, beside(mount, ground, solids)));
         self.waits.extend(rider.map(|(p, _)| (p, self.rules.again_steps)));
         Some(Outcome::Down { entity, rider })
@@ -307,7 +421,13 @@ impl Animals {
             } else if mount.health < kind.health {
                 mount.health = kind.health.min(mount.health + kind.heals_per_step);
             }
-            let held = mount.rider.and_then(reins).filter(|_| mount.down == 0);
+            let mut held = mount.rider.and_then(reins).filter(|_| mount.down == 0);
+            if let Some(call) = self.calls.get_mut(&entity) {
+                held = follow(call, mount.pos);
+                if held.is_none() {
+                    self.calls.remove(&entity);
+                }
+            }
             let look = now.wrapping_add(u64::from(entity.0)).is_multiple_of(LOOK_EVERY);
             if held.is_none() && mount.gait.rests() && !look {
                 continue;
@@ -342,6 +462,8 @@ impl Animals {
             (m.health, m.down).put(out);
         }
         self.waits.put(out);
+        self.calls.put(out);
+        self.aboard.put(out);
     }
 
     /// Bytes may come from a damaged file: they are checked and never cause a panic. `next`
@@ -371,8 +493,41 @@ impl Animals {
             return Err(Bad::Value);
         }
         new.waits.values_mut().for_each(|steps| *steps = (*steps).min(most));
+        (new.calls, new.aboard) = Wire::get(r)?;
+        let comes = |(id, c): (&EntityId, &Call)| {
+            let free = new.all.get(id).is_some_and(|m| m.rider.is_none() && m.down == 0);
+            free && c.left > 0 && c.left <= CALL_STEPS && !c.way.is_empty()
+        };
+        let sits = |p: &PlayerId| new.held_by(*p).is_none();
+        if !new.calls.iter().all(comes) || !new.aboard.keys().all(sits) {
+            return Err(Bad::Value);
+        }
         Ok(new)
     }
+}
+
+/// What a called horse does next, or `None` when it is there or gives up.
+fn follow(call: &mut Call, at: Pos) -> Option<Reins> {
+    let far = |(x, z): (i32, i32)| Pos { x, z, ..at }.distance(at);
+    while call.way.len() > 1 && far(call.way[0]) <= CORNER_MM {
+        call.way.remove(0);
+    }
+    let next = *call.way.first()?;
+    call.left = call.left.saturating_sub(1);
+    let away = far(next);
+    if call.left == 0 || call.way.len() == 1 && away <= COMES_MM {
+        return None;
+    }
+    // Slowly around corners and at the end, or it would circle around them.
+    let forward = if away > 8000 { 127 } else { 45 };
+    Some(Reins { forward, turn: toward(at, next), sprint: away > HURRY_MM, ..Reins::default() })
+}
+
+/// The way from here to there as the game counts angles, to one part in 64.
+fn toward(at: Pos, (x, z): (i32, i32)) -> u16 {
+    let (dx, dz) = (i64::from(x) - i64::from(at.x), i64::from(z) - i64::from(at.z));
+    let along = |a: u16| dx * i64::from(ff_base::sin(a)) + dz * i64::from(ff_base::cos(a));
+    (0..64u16).map(|n| n * 1024).rev().max_by_key(|a| along(*a)).unwrap_or(0)
 }
 
 /// Where someone gets off: to the left, to the right, behind or in front, on free ground
@@ -382,7 +537,10 @@ fn beside(mount: &Mount, ground: &dyn Ground, solids: &dyn Solids) -> Pos {
         let turn = mount.gait.heading.wrapping_add(side);
         let way = |v: i32| (i64::from(BESIDE_MM) * i64::from(v) / i64::from(ff_base::UNIT)) as i32;
         let spot = mount.pos.plus(Pos::new(way(ff_base::sin(turn)), 0, way(ff_base::cos(turn))));
-        Pos { y: spot.y.max(ground.height(spot.x, spot.z)), ..spot }
+        // Off a boat it goes into the water: people walk on its bed.
+        let wet = ground.water(spot.x, spot.z).is_some_and(|w| w >= spot.y);
+        let bed = ground.height(spot.x, spot.z);
+        Pos { y: if wet { bed } else { spot.y.max(bed) }, ..spot }
     });
     let good = |spot: &Pos| {
         ground.inside(spot.x, spot.z)

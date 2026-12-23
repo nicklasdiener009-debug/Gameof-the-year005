@@ -300,6 +300,7 @@ impl World {
         // a fight would carry their body back to where it was
         self.fights.send_off(player);
         let Some(team) = self.players.get(player).map(|p| p.team) else { return };
+        self.animals.leave(player);
         let _ = self.animals.dismount(player, &*self.map, &(&*self.map, &self.building));
         self.players.put(player, self.map.start(team));
         self.stand_free(player);

@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 2 |
-| Messages | networking and server | `crates/protocol/` | 94 |
+| Messages | networking and server | `crates/protocol/` | 95 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -33,7 +33,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Raids | SignUp {hour}, CancelSignUp, Damage {structure}, Steal {machine}, DropPart, PickUpPart, PlacePart {machine, item}, Cross {raid}, Exit, BeatTool {structure, item}, UseHomingStone, Treat {item, part of the body 0 to 6} |
 | Trips | Exit (at a way out, or at stairs, which lead to the matching stairs), Take {entity, item, amount} at a chest, or a whole pile on the ground (its number is 2^31 plus the pile's) |
 | Team | SetCrest {1 to 12}: the maker's mark, never another team's |
-| Riding | Mount {horse or hand cart}, Dismount. From then on Move steers it. Take, Put and Remove work with its id, too, and Place puts a new one down |
+| Riding | Mount {horse, skiff, hand cart, or a cart on its round to ride along}, Dismount, CallHorse (the nearest free one comes). From then on Move steers it. Take, Put and Remove work with its id, too, and Place puts a new one down |
 
 | From the server | Commands |
 |---|---|

@@ -248,7 +248,7 @@ impl World {
     }
 
     /// A cart at a stop stands in the middle of its yard, so there the yard counts.
-    fn cart_near(&self, who: Who, cart: &Cart, reach: u64) -> Result<(), Refusal> {
+    pub(crate) fn cart_near(&self, who: Who, cart: &Cart, reach: u64) -> Result<(), Refusal> {
         let route = self.carts.route(cart.route).filter(|_| matches!(cart.phase, Phase::Stop { .. }));
         let far = match route.and_then(|r| r.stops.get(usize::from(cart.stop))) {
             Some(stop) => Of(self, who.team).distance(stop.yard, who.pos),
@@ -257,7 +257,7 @@ impl World {
         (far <= reach).then_some(()).ok_or(Refusal::TooFar {})
     }
 
-    fn cart_on_the_way(&self, cart: &Cart) -> Pos {
+    pub(crate) fn cart_on_the_way(&self, cart: &Cart) -> Pos {
         let mut at = self.carts.place(cart, self.tick(), &*self.map);
         // A barge floats on the water, not on its bed.
         if self.content.transport(cart.kind).is_some_and(|t| t.kind == TransportKind::Boat) {

@@ -463,6 +463,20 @@ fn rounds_of_two(name: &str, goods: &[&str], machine: &str, window: &str, vehicl
     let map = g.ask(1, json!({"ask": "map"}));
     assert_eq!(map["vehicles"][0]["kind"], vehicle, "{map}");
     assert_eq!(g.ask_stranger(stranger)["vehicles"], json!([]));
+    // Bob rides along, and Ada sees him go with it.
+    let cart = g.stage.players[1].client.carts()[0].entity;
+    g.stage.act(1, PlayerCommand::Mount { entity: cart });
+    g.run(60);
+    assert_eq!(g.stage.players[1].client.me().riding, Some(cart));
+    for who in 0..2 {
+        let client = &g.stage.players[who].client;
+        let at = if who == 1 { client.me().feet } else { client.others()[0].feet };
+        let on = client.carts()[0].feet;
+        assert!((at[0] - on[0]).hypot(at[2] - on[2]) < 1500.0 && at[1] - on[1] > 500.0, "{at:?} {on:?}");
+    }
+    g.stage.act(1, PlayerCommand::Dismount {});
+    g.run(60);
+    assert_eq!(g.stage.players[1].client.me().riding, None);
     // While it drives, what is done at a stop can still change.
     g.click(0, "1: Change");
     g.run(10);

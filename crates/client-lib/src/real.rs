@@ -529,13 +529,25 @@ fn around(client: &Client) -> map::Around {
     };
     let places = client.land().places();
     let found = places.iter().filter(|p| known.found.contains(&(p.x, p.z)));
+    let carts = client.carts().iter().filter(|c| c.team == client.team()).map(|c| on_the_way(client, c));
+    // And what waits somewhere for a rider. Whoever rides is on the map themselves.
+    let waiting = client.vehicles().iter().filter(|v| v.team == client.team() && v.rider.is_none()).filter_map(|v| {
+        Some(map::Vehicle {
+            kind: client.content().transport(v.kind)?.id.clone(),
+            x: metres(v.pos.x),
+            z: metres(v.pos.z),
+            why: "stands".into(),
+            load: String::new(),
+            way: vec![],
+        })
+    });
     map::Around {
         me: somebody("", me.feet[0], me.feet[2], me.turn),
         team: team.collect(),
         points: client.points().iter().map(|p| somebody(&p.name, p.pos.x.into(), p.pos.z.into(), 0)).collect(),
         built: built.into_iter().map(|(x, z)| [middle(x), middle(z)]).collect(),
         marks: known.marks.iter().filter_map(mark).collect(),
-        vehicles: client.carts().iter().filter(|c| c.team == client.team()).map(|c| on_the_way(client, c)).collect(),
+        vehicles: carts.chain(waiting).collect(),
         found: found.map(|p| map::Place { kind: p.kind.clone(), x: metres(p.x), z: metres(p.z) }).collect(),
     }
 }

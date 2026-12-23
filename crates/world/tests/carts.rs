@@ -600,3 +600,86 @@ fn till_full_means_till_full_and_the_change_counts_at_once() {
     f.g.act(PlayerCommand::SetRoute { route: Some(route), stops });
     f.until(60, "it still waits", |f| !matches!(f.get(cart).phase, Phase::Stop { .. }));
 }
+
+#[test]
+fn the_team_rides_along_and_gets_off_on_free_ground() {
+    let mut f = farm();
+    let (me, ben) = (f.g.me, f.g.join("Ben", 0));
+    let eve = f.g.join("Eve", 1);
+    let route = f.set(f.stops()).unwrap();
+    let mine = f.mine;
+    f.at(mine);
+    let cart = f.cart(route).unwrap();
+    let mount = PlayerCommand::Mount { entity: cart };
+    assert_eq!(f.g.try_as(ben, mount.clone()), Err(Refusal::TooFar {}));
+    assert_eq!(f.g.try_as(eve, mount.clone()), Err(Refusal::NotYours {}));
+    f.g.act(mount.clone());
+    assert_eq!(f.g.attempt(mount), Err(Refusal::Busy {}));
+    // The way is that of the cart, and a save in between knows who sits there.
+    f.until(4000, "it doesn't leave", |f| matches!(f.get(cart).phase, Phase::Road { .. }));
+    let at = |f: &Farm, who| f.g.w.players().get(who).unwrap().pos;
+    let mut seen = vec![];
+    while matches!(f.get(cart).phase, Phase::Road { .. }) {
+        f.g.run(3);
+        let place = f.g.w.carts().place(f.get(cart), f.g.w.tick(), &**f.g.w.map());
+        assert!(at(&f, me).distance(place) <= 2500, "{:?} {place:?}", at(&f, me));
+        seen.push(at(&f, me).x);
+    }
+    assert!(seen.last().unwrap() - seen[0] > ROAD_MM - 5000, "{seen:?}");
+    let saved = loaded(&f.g.w, &f.g.w.sections()).unwrap();
+    assert_eq!(saved.animals().aboard().collect::<Vec<_>>(), [(me, cart, 0)]);
+    f.g.act(PlayerCommand::Dismount {});
+    let off = at(&f, me);
+    assert_eq!(off, f.g.w.map().land().on_ground(off.x, off.z));
+    let solid = f.g.w.building().solid(f.home).unwrap();
+    assert!(!solid.overlaps(&ff_players::body(off)), "it isn't in the fence");
+}
+
+#[test]
+fn nobody_sits_on_a_cart_that_is_gone_or_goes_to_others() {
+    let mut f = farm();
+    let (me, ben) = (f.g.me, f.g.join("Ben", 0));
+    let route = f.set(f.stops()).unwrap();
+    let mine = f.mine;
+    f.at(mine);
+    let cart = f.cart(route).unwrap();
+    f.g.act(PlayerCommand::Mount { entity: cart });
+    let low = f.g.w.building().solid(mine).unwrap().low;
+    f.g.me = ben;
+    f.g.walk(low.x + 5500, low.z - 3000);
+    f.g.me = me;
+    f.g.try_as(ben, PlayerCommand::Remove { entity: cart }).unwrap();
+    f.g.run(3);
+    assert!(f.g.w.carts().get(cart).is_none() && !f.g.w.animals().carries(me));
+    // Whoever drops out is no longer on it.
+    let cart = f.cart(route).unwrap();
+    f.g.run(120);
+    f.g.act(PlayerCommand::Mount { entity: cart });
+    f.g.w.apply(&leave(me)).unwrap();
+    f.g.run(3);
+    assert!(!f.g.w.animals().carries(me));
+}
+
+#[test]
+fn a_horse_comes_when_it_is_called() {
+    let mut g = Game::new(easy_content(true));
+    let ben = g.join("Ben", 0);
+    let start = g.pos();
+    assert_eq!(g.attempt(PlayerCommand::CallHorse {}), Err(Refusal::NoSuchThing {}));
+    let kind = kind(g.w.content(), "riding_horse");
+    afford(&mut g, &kind);
+    let pos = floor(&g.w, size(g.w.content(), &kind).unwrap(), start.x + 2000, start.z, 0);
+    g.act(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(0) });
+    let horse = g.w.animals().all().last().unwrap().0;
+    g.walk(start.x - 40_000, start.z);
+    g.try_as(ben, PlayerCommand::CallHorse {}).unwrap();
+    g.act(PlayerCommand::CallHorse {});
+    g.run(60);
+    let saved = loaded(&g.w, &g.w.sections());
+    assert_eq!(saved.err(), None);
+    g.run(60 * 25);
+    let there = g.w.animals().get(horse).unwrap().pos;
+    assert!(there.distance(g.pos()) <= 4000, "{there:?} {:?}", g.pos());
+    g.act(PlayerCommand::Mount { entity: horse });
+    assert_eq!(g.attempt(PlayerCommand::CallHorse {}), Err(Refusal::Busy {}));
+}

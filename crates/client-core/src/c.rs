@@ -917,6 +917,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         26 => PlayerCommand::PlacePart { machine: entity, item: item(w.id)? },
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
+        77 => PlayerCommand::CallHorse {},
         32 => {
             if w.stop_count > carts::MOST_STOPS || (w.stops.is_null() && w.stop_count > 0) {
                 return None;

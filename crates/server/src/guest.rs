@@ -832,7 +832,8 @@ impl Guest {
         let mut before = std::mem::take(&mut self.mounts);
         for (entity, m) in world.animals().all() {
             let old = before.remove(&entity);
-            if !self.sees(me, m.team, m.pos, if old.is_some() { MARGIN_MM } else { 0 }) {
+            // Everybody knows where the own horses are, to find them again.
+            if m.team != self.team && !self.sees(me, m.team, m.pos, if old.is_some() { MARGIN_MM } else { 0 }) {
                 before.extend(old.map(|o| (entity, o)));
                 continue;
             }
@@ -1050,6 +1051,11 @@ fn round_news(game: &Game, me: &Player, player: PlayerId) -> Option<ServerMessag
 
 fn ride(game: &Game, player: PlayerId) -> Option<Ride> {
     let animals = game.world.animals();
+    if let Some((_, entity, seat)) = animals.aboard().find(|(p, ..)| *p == player) {
+        // Nothing to work out for the client but where the cart is that it sees anyway.
+        let kind = game.world.carts().get(entity)?.kind;
+        return Some(Ride { entity, kind, heading: 0, speed: 0, rest: (seat as u16, 0, 0), up: 0 });
+    }
     let entity = animals.held_by(player)?;
     let mount = animals.get(entity)?;
     let Gait { heading, speed, x, y, z, up } = mount.gait;

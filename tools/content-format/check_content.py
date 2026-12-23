@@ -216,7 +216,7 @@ FIELDS = {
     "transports": record(
         {"id": identifier, "name": text, "stage": identifier,
          "kind": one_of("belt", "lift", "splitter", "merger", "sorter", "pipe",
-                        "pump", "shaft", "gearbox", "clutch", "cart", "rail", "boat", "mount", "hand_cart",
+                        "pump", "shaft", "gearbox", "clutch", "cart", "rail", "boat", "mount", "hand_cart", "skiff",
                         "pipe_cross", "post"),
          "build_cost": stacks},
         {**COMMON_OPT, "description": text,

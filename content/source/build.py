@@ -201,6 +201,7 @@ for n,(nm,st,w,cost,gc) in enumerate([("Oak Driveshaft",1,200000,"2 plank, 1 peg
     tr(f"shaft_{n}",nm,st,"shaft",cost,max_power_w=w,cost_per_cm=400); tr(f"gearbox_{n}",nm.replace("Driveshaft","Shaft Coupling"),st,"gearbox",gc,max_power_w=w)
 tr("cargo_rope","Hand Cart",1,"hand_cart","10 plank, 4 peg, 2 iron_strap",speed_cm_per_s=400,slots=24,note="Pushed by a player. A chest on wheels.")
 tr("riding_horse","Riding Horse",1,"mount","4 linen_cloth, 8 rope, 2 iron_strap, 10 fodder",speed_cm_per_s=1400,slots=12,note="One player rides it, and this is its gallop. The places are its saddlebags. Riding costs no fodder.")
+tr("skiff","River Skiff",1,"skiff","20 plank, 8 peg, 4 rope, 2 iron_strap",speed_cm_per_s=700,slots=30,note="Rowed by one player, and set down on water. On land it is only pushed.")
 tr("cart","Horse Cart",2,"cart","1 goods_cart, 10 rope",speed_cm_per_s=800,slots=40)
 tr("rail_cart","Rail Cart",3,"rail","2 goods_cart, 4 steel_frame, 4 gearbox",speed_cm_per_s=1800,slots=44,tank_l=16000,note="Per wagon.")
 tr("boat","River Barge",4,"boat","10 steel_frame, 40 sealed_canvas, 20 tarred_rope, 40 carved_oak",speed_cm_per_s=1000,slots=120,tank_l=60000)

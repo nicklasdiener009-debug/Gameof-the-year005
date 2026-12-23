@@ -19,6 +19,8 @@ pub struct Riding {
     pub entity: EntityId,
     pub gait: Gait,
     pub limits: Limits,
+    /// The seat on a cart that goes its round by itself; the player steers nothing.
+    pub seat: Option<u16>,
 }
 
 #[derive(Default)]
@@ -144,6 +146,7 @@ impl Walker {
         let body = if self.riding.is_some() { ff_animals::body } else { ff_players::body };
         let solids = Around { land, building, body: body(self.pos) };
         match &mut self.riding {
+            Some(r) if r.seat.is_some() => {}
             Some(r) => {
                 let reins = Reins { pct: self.knack.ride_pct, ..reins(&used) };
                 ff_animals::ride(&mut self.pos, &mut r.gait, &reins, &r.limits, land, &solids);

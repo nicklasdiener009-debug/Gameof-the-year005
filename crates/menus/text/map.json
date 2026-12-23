@@ -36,6 +36,7 @@
 	"map.place.old_workshop": "An old workshop",
 	"map.vehicle": "{cart}: {load}",
 	"map.vehicle.empty": "{cart}, empty",
+	"map.vehicle.stands": "Your {cart} stands here",
 	"map.vehicle.goods": "{cart} waits for goods",
 	"map.vehicle.room": "{cart} waits for room in the yard",
 	"map.vehicle.way": "{cart}: something stands in its way",

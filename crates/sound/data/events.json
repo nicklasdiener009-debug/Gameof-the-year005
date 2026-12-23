@@ -104,6 +104,7 @@
     "Cross": "portal_cross",
     "Exit": "portal_cross",
     "BeatTool": {"silent": "each trick has its own sound: Trick.*"},
+    "CallHorse": "whistle",
     "Mount": "saddle",
     "Dismount": "saddle",
     "SetRoute": {"silent": "heard as Event.RouteSet"},

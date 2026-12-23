@@ -538,7 +538,7 @@ fn within(a: Pos, b: Pos, mm: u32) -> bool {
 impl World {
     /// Everybody whose body stands here can be in a fight. Who rides can't, for now.
     fn look_around(&mut self, draws: Option<PlayerId>) {
-        let riders: BTreeSet<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
+        let riders: BTreeSet<PlayerId> = self.animals.carried().collect();
         let players = self.players.all().filter(|(id, p)| {
             !p.put_away
                 && !riders.contains(id)
@@ -553,7 +553,7 @@ impl World {
         if self.fights.is_armed(who.id) {
             return Err(Refusal::Busy {});
         }
-        if self.animals.all().any(|(_, m)| m.rider == Some(who.id)) {
+        if self.animals.carries(who.id) {
             return Err(Refusal::NotPossibleHere {});
         }
         self.take_off_missing(who.id);

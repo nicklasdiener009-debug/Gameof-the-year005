@@ -588,6 +588,14 @@ impl Carts {
         along(road, length(road) * gone / all).0
     }
 
+    /// Which way it goes at this tick, as steps east and north; none while it stands.
+    pub fn heads(&self, cart: &Cart, now: u64) -> Pos {
+        let Phase::Road { left, arrives } = cart.phase else { return Pos::default() };
+        let Some(road) = self.road_to(cart) else { return Pos::default() };
+        let (gone, all) = (now.saturating_sub(left).min(arrives - left), (arrives - left).max(1));
+        along(road, length(road) * gone / all).1
+    }
+
     /// Where a cart is and will be: ticks and places, with straight lines in between. Cut to
     /// what lies between two ticks, so that others don't learn where it goes.
     pub fn way(&self, cart: &Cart, from: u64, to: u64) -> Vec<(u64, Pos)> {

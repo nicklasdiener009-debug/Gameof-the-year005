@@ -223,7 +223,7 @@ impl World {
         };
         let Some(size) = self.content.structure(*id).map(|s| s.size) else { return false };
         let space = Box3::standing(*pos, size, *turn);
-        let mounted = self.animals.all().any(|(_, m)| m.rider == Some(player));
+        let mounted = self.animals.carries(player);
         self.players.get(player).is_some_and(|p| {
             let at = p.pos;
             !mounted

@@ -215,6 +215,8 @@ pub enum TransportKind {
     PipeCross,
     /// Carries a belt on: one way in, one way out. Makes a line as long as anybody likes.
     Post,
+    /// A boat that a player rows.
+    Skiff,
 }
 
 impl TransportKind {
