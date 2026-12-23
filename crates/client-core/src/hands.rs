@@ -7,7 +7,7 @@ use crate::work::{section_of, Left, Work};
 use crate::{Client, Shape};
 use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal};
 use ff_base::Pos;
-use ff_content::{Amounts, RecipeId, TransportId, TransportKind};
+use ff_content::{Amounts, ItemId, RecipeId, TransportId, TransportKind};
 use ff_hands::{
     key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Step, Unread, REACH,
 };
@@ -59,6 +59,8 @@ pub enum Use {
     Drop,
     /// Take up the key part that lies here, or send it home.
     PickUp,
+    /// Use the raid tool in the bag against another team's defence.
+    Beat,
 }
 
 /// What a click would do.
@@ -341,6 +343,10 @@ fn used(
         let reach = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(near);
         // Only the server knows whether a raid is on, so the wish goes out and it decides.
         if let Some(built) = view.building.get(entity).filter(|b| b.team != view.team) {
+            if let Some(item) = trick_for(view, &built.shape) {
+                let beat = PlayerCommand::BeatTool { structure: entity, item };
+                return (if reach { Use::Beat } else { Use::Nothing }, Some(beat));
+            }
             let (would, command) = match built.shape {
                 Shape::Block { kind: BuildKind::Machine { .. }, .. } => {
                     (Use::Steal, PlayerCommand::Steal { machine: entity })
@@ -373,6 +379,23 @@ fn used(
     let Some(deposit) = ore else { return (Use::Nothing, None) };
     let reach = view.land.deposit(deposit).is_some_and(|o| view.walker.pos.within(o.pos, HAND_REACH_MM));
     (if reach { Use::Gather } else { Use::Nothing }, Some(PlayerCommand::Mine { deposit }))
+}
+
+/// The raid tool in the bag that works against this, if it is a defence that one can see.
+/// The false key part is left out on purpose: a hint on it would give it away.
+fn trick_for(view: &View, shape: &Shape) -> Option<ItemId> {
+    let Shape::Block { kind, .. } = shape else { return None };
+    let tool = match *kind {
+        BuildKind::Structure { id } => match view.content.structure(id)?.id.as_str() {
+            "tripwire" => "wire_cutters",
+            "alarm_bell" => "clapper_felt",
+            "mirror_tower" => "smoke_pot",
+            "portcullis" => "iron_wedge",
+            _ => return None,
+        },
+        _ => return None,
+    };
+    view.content.find_item(tool).filter(|item| view.count(*item) > 0)
 }
 
 /// The horse or cart looked at, the nearest one within reach of the eye.
