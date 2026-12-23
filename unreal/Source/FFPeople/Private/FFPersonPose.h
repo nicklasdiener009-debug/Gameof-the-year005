@@ -36,6 +36,7 @@ namespace FFPerson
 		double For = 0;               // seconds since that began; the same for everybody who watches
 		bool bCarries = false;        // a load in both arms
 		float Seat = 0;               // height of the saddle, 0 on foot
+		bool bRows = false;           // on the bench of a rowing boat, whose keel is where the feet would stand
 		bool bHasThing = false;       // what the hands are at stands in this box
 		double Low[3] = {}, High[3] = {};
 		double RungsFrom = 0;         // height of the ladder's foot
@@ -73,7 +74,7 @@ namespace FFPerson
 		/// What decides which clips are shown. A change of it starts a new movement.
 		struct Doing
 		{
-			bool bFlying = false, bMoving = false, bCarries = false, bRides = false, bClimbs = false;
+			bool bFlying = false, bMoving = false, bCarries = false, bRides = false, bRows = false, bClimbs = false;
 			Does What = Does::Nothing;
 			bool operator==(const Doing&) const = default;
 		};
@@ -104,6 +105,7 @@ namespace FFPerson
 		void Wield();
 		void HoldHand(int Side, Vec At, Vec Along);
 		void Sit();
+		void Row();
 		void Aprons();
 		float Behind(Vec Hip, Vec Ball) const;
 		float Way() const;

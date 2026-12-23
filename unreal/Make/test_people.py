@@ -246,6 +246,13 @@ class People(unittest.TestCase):
             self.assertGreaterEqual(got["least_held"], 2, "fewer than two of hands and feet hold on")
             self.assertGreater(got["knees"], -0.001)
 
+    def test_a_rower_sits(self):
+        got = self.measured("row")
+        self.assertLess(got["hands"], 0.12, "the hands are not at the oars (metres)")
+        self.assertLess(got["hips"], 0.001)
+        self.assertGreater(got["soles"], 0.0, "the feet go through the boat")
+        self.assertGreater(got["knees"], 0.5, "the legs are not bent")
+
     def test_between_the_poses(self):
         """30 poses a second near, 10 far; what is drawn in between is as steady as the poses."""
         for rate in (60, 144):
