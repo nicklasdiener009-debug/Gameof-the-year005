@@ -112,15 +112,6 @@ fn each_team_wins_for_itself_and_the_next_one_is_another() {
 }
 
 #[test]
-fn nobody_signs_up_to_raid_while_the_plague_is_about() {
-    let mut c = quick();
-    c.calls.retain(|k| k.pauses_raids);
-    let mut g = Game::new(c);
-    begins(&mut g);
-    assert_eq!(g.attempt(PlayerCommand::SignUp { hour: 1 }), Err(Refusal::NotPossibleHere {}));
-}
-
-#[test]
 fn a_save_keeps_it_halfway() {
     let play = || {
         let mut g = Game::new(quick());

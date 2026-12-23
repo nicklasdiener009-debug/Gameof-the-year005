@@ -268,13 +268,7 @@ impl World {
             PlayerCommand::Sell { market, item, amount } => self.sell(who, market, Stack { item, amount }),
             PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
             // Words, not work: whatever the hands do goes on.
-            PlayerCommand::SignUp { hour } => {
-                // Nobody signs up to raid while the plague is about.
-                if self.raids_paused() {
-                    return Err(Refusal::NotPossibleHere {});
-                }
-                return self.sign_up(who, hour);
-            }
+            PlayerCommand::SignUp { hour } => return self.sign_up(who, hour),
             PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
             PlayerCommand::Damage { structure } => self.strike_wall(who, structure),
             PlayerCommand::UseHomingStone {} => self.use_homing_stone(who),
