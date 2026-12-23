@@ -676,7 +676,7 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     let horse = s.vehicle(dora, "riding_horse", blue(20, 0));
     s.put(dora, horse, "barley", 25);
     s.vehicle(dora, "riding_horse", blue(-20, 0));
-    s.visit(lou, &blue, -140, 0);
+    s.visit(lou, &blue, -180, 30);
     s.walk(ben, s.pos(ben).x, grove.1 + 12 * M);
     s.walk(ben, grove.0, grove.1 + 12 * M);
     s.walk(ben, grove.0, grove.1);
