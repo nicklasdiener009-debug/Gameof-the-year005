@@ -275,6 +275,17 @@ impl Fights {
         self.hurt.remove(&id);
     }
 
+    /// Somebody who leaves this world for good, as a guest does: nothing is kept under their number, or a save would
+    /// name a player who is not there.
+    pub(crate) fn erase(&mut self, id: PlayerId) {
+        self.forget(id);
+        self.fallen.remove(&id);
+        self.gear.remove(&id);
+        self.pieces.remove(&id);
+        self.arrows.retain(|a| a.by != id);
+        self.spells.retain(|s| s.by != id);
+    }
+
     /// Whoever is taken somewhere else is in no fight any more, and wants nothing with a sword.
     pub(crate) fn send_off(&mut self, id: PlayerId) {
         self.wishes.remove(&id);

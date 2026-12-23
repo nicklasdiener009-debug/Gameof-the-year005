@@ -101,6 +101,18 @@ fn goes_out_and_home(name: &str, kill: bool) {
     t.home = t.client(ada).world_id().unwrap();
     t.s.conjure(ada, &["plank"]);
     t.s.conjure(bob, &["peg"]);
+    // Each takes a piece of their own along.
+    t.s.conjure(ada, &["fine_axe"]);
+    t.s.conjure(bob, &["padded_jack"]);
+    t.s.act(ada, PlayerCommand::Equip { gear: [1, 0, 0, 0] });
+    t.s.act(bob, PlayerCommand::Equip { gear: [0, 0, 1, 0] });
+    let pieces = |t: &Trip, id| t.s.server().game().world.pieces(PlayerId(id)).to_vec();
+    t.s.until(20, "both wear theirs", |s| {
+        let w = &s.server().game().world;
+        !w.pieces(PlayerId(1)).is_empty() && !w.pieces(PlayerId(2)).is_empty()
+    });
+    let (own, jack) = (pieces(&t, 1), pieces(&t, 2));
+    assert_eq!((own.len(), jack.len()), (1, 1));
     t.s.run(30);
     let planks = t.s.players[ada].has("plank");
 
@@ -124,6 +136,16 @@ fn goes_out_and_home(name: &str, kill: bool) {
             })
     });
     assert!(t.away(ada) && t.away(bob));
+    // Their pieces are with them over there, and on.
+    t.s.until(20, "the axe over there", |s| {
+        s.players[ada].client.gear()[0] != 0 && s.players[bob].client.gear()[2] == 1
+    });
+    for (_, game) in t.s.server().rounds() {
+        let mut there: Vec<_> = game.world.players().all().flat_map(|(id, _)| game.world.pieces(id)).collect();
+        there.sort_by_key(|p| p.item);
+        assert_eq!(there.len(), 2);
+        assert!(there.iter().all(|p| own.iter().chain(&jack).any(|q| (q.item, q.left) == (p.item, p.left))));
+    }
     assert_eq!(t.client(ada).world_id(), t.client(bob).world_id());
     // Answered or told that nobody knows, once.
     assert_eq!(
@@ -191,6 +213,9 @@ fn goes_out_and_home(name: &str, kill: bool) {
     assert_eq!(t.s.players[ada].has("plank"), planks + if loot_is_plank { amount } else { 0 });
     assert_eq!(t.client(ada).bag().get(&item).copied().unwrap_or(0), had + amount);
 
+    // Her axe came home, once, with her team's mark.
+    assert_eq!(pieces(&t, 1), own);
+
     // Bob's body counts as dead after a while, and the round is over.
     t.s.until(60, "no round", |s| {
         s.server().rounds().count() == 0 && s.server().game().world.trips().unwrap().travellers().count() == 0
@@ -205,6 +230,8 @@ fn goes_out_and_home(name: &str, kill: bool) {
     let bob = t.join("Bob");
     assert!(t.at_home(bob));
     assert_eq!(t.s.players[bob].has("peg"), 0);
+    // what he had on is lost with him
+    assert_eq!((pieces(&t, 1), pieces(&t, 2)), (own, vec![]));
     assert_eq!(t.s.server().game().world.imbalance(), []);
     assert_eq!(t.travellers(), 0);
 }

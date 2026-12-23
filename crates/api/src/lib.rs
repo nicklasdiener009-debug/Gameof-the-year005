@@ -8,8 +8,8 @@ mod space;
 mod trip;
 
 pub use command::{
-    crest_of, Axis, BuildKind, Command, Look, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand,
-    CRESTS, MARK_KINDS, MOST_MARKS,
+    crest_of, Axis, BuildKind, Command, Look, Marked, Piece, PlayerCommand, QuarterTurn, RaidSide, Refusal,
+    ServerCommand, CRESTS, MARK_KINDS, MOST_MARKS, OWN_MAKER,
 };
 pub use event::{Audience, Event};
 pub use ff_content::{Guild, Trade};
@@ -178,6 +178,7 @@ mod tests {
             (PlayerCommand::Draw {}, &[36]),
             (PlayerCommand::Sheathe {}, &[37]),
             (PlayerCommand::Equip { gear: [1, 2, 3, 0] }, &[44, 1, 2, 3, 0]),
+            (PlayerCommand::Mend { item: ItemId(4) }, &[62, 4]),
             (
                 PlayerCommand::Fight {
                     seen: 300,
@@ -212,7 +213,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (62, 62)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -243,8 +244,12 @@ mod tests {
                 &[30, 4, 2, 65, 108, 1, 2, 3, 1, 5, 6],
             ),
             (ServerCommand::VisitSettled { trip }, &[31, 1, 2, 3]),
+            (
+                ServerCommand::CarryPieces { trip, pieces: vec![Piece { item: ItemId(4), maker: OWN_MAKER, left: 5 }] },
+                &[32, 1, 2, 3, 1, 4, 255, 255, 3, 5],
+            ),
         ]);
-        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 31)]);
+        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 32)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),

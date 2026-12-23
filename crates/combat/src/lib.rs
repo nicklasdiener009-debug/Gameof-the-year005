@@ -19,7 +19,8 @@ pub use feet::Around;
 pub use fight::{Event, Fight, What, MOST_FIGHTERS};
 pub use fighter::{blend, side_of, Fighter, Gear, Input, Pose, BRACE, DODGE, FREE, OPEN, POWER, RECOVER, SWING, WIND};
 pub use numbers::{
-    armour_item, fine_item, Rules, Spell, BOW, FINE, GALE, MAKES, PARTS_OF_BODY, PIECE, SHIELD, WEAPONS,
+    armour_item, fine_item, full_wear, mend_cost, Rules, Spell, BOW, FINE, GALE, MAKES, PARTS_OF_BODY, PIECE, SHIELD,
+    WEAPONS,
 };
 pub use place::Field;
 pub use strike::{arrow_damage, burst, covers, faces, guard_pose, spell_damage, wound, LOOSED};

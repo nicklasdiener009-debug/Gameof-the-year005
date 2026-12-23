@@ -166,6 +166,11 @@ impl World {
                 *e.stock.entry(*i).or_default() += u64::from(*n);
             }
         }
+        for a in group {
+            if let Some(carried) = self.carried.remove(&a.trip) {
+                self.unpack_pieces(a.player, &carried.pieces, &carried.pieces);
+            }
+        }
         Ok(())
     }
 
@@ -276,15 +281,21 @@ impl World {
     }
 
     fn finish(&mut self, outcome: Outcome) {
-        let (id, out) = match outcome {
-            Outcome::GotOut { player, .. } => (player, true),
-            Outcome::Lost { player, .. } => (player, false),
+        let (id, trip, out) = match outcome {
+            Outcome::GotOut { player, trip } => (player, trip, true),
+            Outcome::Lost { player, trip } => (player, trip, false),
             Outcome::Got { .. } => unreachable!("no handover in a tick"),
         };
         self.tell(id, Event::TripOver { out });
         let bag = self.players.bag_mut(id).expect("admitted");
         *bag = Bag::with_slots(vec![None; bag.slots().len()]);
         self.fights.send_off(id);
+        // own pieces go home with whoever gets out, and are lost with whoever doesn't
+        self.carried.remove(&trip);
+        let pieces = self.pack_pieces(id);
+        if out && !pieces.is_empty() {
+            self.carried.insert(trip, crate::Carried { took: vec![], pieces });
+        }
         // the pocket is empty: what was worn from it is gone
         self.take_off_missing(id);
         if self.players.get(id).is_some_and(|p| p.here) {

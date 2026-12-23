@@ -13,6 +13,7 @@ mod abbey;
 mod arrows;
 mod blueprints;
 mod caches;
+mod carried;
 mod carts;
 mod commands;
 mod crests;
@@ -41,6 +42,7 @@ mod walls;
 
 pub use arrows::Arrow;
 pub use blueprints::Hunt;
+pub use carried::Carried;
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use finds::{Find, Finds};
 pub use gear::Piece;
@@ -99,6 +101,7 @@ pub struct World {
     sites: Sites,
     hours: RaidHours,
     guests: guests::Guests,
+    carried: std::collections::BTreeMap<ff_api::TripId, carried::Carried>,
     contracts: orders::Contracts,
     expedition: Option<round::Expedition>,
     /// Only those that are not how everybody starts.
@@ -150,6 +153,7 @@ impl World {
             sites,
             hours,
             guests: Default::default(),
+            carried: Default::default(),
             contracts: Default::default(),
             expedition: None,
             looks: BTreeMap::new(),
