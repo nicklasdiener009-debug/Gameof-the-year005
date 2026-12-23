@@ -72,6 +72,13 @@ impl Door for Real<'_> {
         match question["ask"].as_str() {
             Some("land") => screens.game.land = land(self.client),
             Some("map" | "factory") => screens.game.around = around(self.client),
+            // A lesson points the way to veins and fields.
+            Some("lesson") => {
+                if screens.game.land.ore.is_empty() {
+                    screens.game.land = land(self.client);
+                }
+                screens.game.around.me = somebody(self.client.me().feet, self.client.me().turn);
+            }
             _ => {}
         }
         look(&mut screens.game, self.client, question, &asked);
@@ -245,16 +252,15 @@ fn land(client: &Client) -> map::Land {
     map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }
 }
 
+fn somebody(feet: [f64; 3], turn: u16) -> map::Somebody {
+    let (x, z) = (feet[0] / 1000.0, feet[2] / 1000.0);
+    map::Somebody { name: String::new(), x, z, turn: f64::from(turn) / 65536.0 }
+}
+
 /// The player, those of the team that are in sight, and what the team built. Strangers must never
 /// be seen here. The core doesn't tell the names of others, nor where they are farther away.
 fn around(client: &Client) -> map::Around {
     let me = client.me();
-    let somebody = |feet: [f64; 3], turn: u16| map::Somebody {
-        name: String::new(),
-        x: feet[0] / 1000.0,
-        z: feet[2] / 1000.0,
-        turn: f64::from(turn) / 65536.0,
-    };
     let square = |v: i32| v.div_euclid(map::SQUARE * 1000);
     let mut built = BTreeSet::new();
     for (_, b) in client.building().all().filter(|(_, b)| b.team == client.team()) {
@@ -404,6 +410,8 @@ fn deeds(client: &Client) -> Deeds {
                         let recipe = content.recipe(*recipe).map(|r| r.id.clone()).unwrap_or_default();
                         deeds.runs.entry(machine(m)).or_default().insert(recipe, have);
                     }
+                    // Anybody of the team may carry it, also out of sight.
+                    Condition::Hold { item: i, .. } if have > 0 => drop(deeds.held.insert(item(i))),
                     Condition::Join { from, to } if have > 0 => {
                         deeds.joined.extend(to.iter().map(|t| (machine(from), machine(t))));
                     }
