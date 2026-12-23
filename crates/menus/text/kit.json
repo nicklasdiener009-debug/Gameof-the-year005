@@ -25,5 +25,6 @@
 	"refused.not_known": "Nobody can say if that worked. Look first, then try again.",
 	"refused.no_blueprint": "That is no blueprint.",
 	"refused.shelf_full": "No room for more. Delete one first.",
+	"refused.row_too_long": "That row is too long to lay at once.",
 	"refused.other": "That didn't work."
 }

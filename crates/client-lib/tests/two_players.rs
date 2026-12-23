@@ -648,4 +648,11 @@ fn a_blueprint_goes_from_one_player_to_the_other() {
         assert_eq!(gate.filters[0].1, filter, "{who}");
     }
     let _ = std::fs::remove_dir_all(&folder);
+
+    // A step of the planner comes into the hands as a row with its recipe.
+    let row = json!({"do": "blueprint_row", "recipe": "peg", "machine": "shaping_bench", "count": 2});
+    assert_eq!(g.send(0, row), json!({"ok": true}));
+    let held = g.stage.players[0].client.blueprint().unwrap();
+    assert_eq!(held.matches("machine shaping_bench").count(), 2, "{held}");
+    assert!(held.contains("splitter") && held.contains("merger"), "{held}");
 }

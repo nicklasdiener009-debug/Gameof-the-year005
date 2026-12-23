@@ -2,8 +2,8 @@
 //! What one is, is `ff_hands`' text; here they are listed, read, saved and handed to the menus.
 
 use ff_api::BuildKind;
-use ff_client_core::{name_of, named, tidy_name, Client, Section};
-use ff_content::{Content, ItemId, UnlockId};
+use ff_client_core::{name_of, named, tidy_name, Client, Fittings, Section};
+use ff_content::{Content, ItemId, TransportId, TransportKind, UnlockId};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
@@ -89,6 +89,10 @@ impl Shelf {
     /// Carries out a wish about blueprints. `None` when it is another wish.
     pub fn send(&mut self, client: &mut Client, wish: &Value) -> Option<Result<Value, &'static str>> {
         let what = wish["do"].as_str()?.strip_prefix("blueprint_")?;
+        // A planner step needs no file.
+        if what == "row" {
+            return Some(row(client, wish));
+        }
         self.open(client);
         let id = wish["id"].as_u64();
         let at = id.and_then(|id| self.list.iter().position(|k| k.id == id));
@@ -148,6 +152,40 @@ impl Shelf {
         }
         Ok(json!({"ok": true}))
     }
+}
+
+/// A step of the factory planner comes into the hands: its machines side by side, with the
+/// best belt the team has.
+fn row(client: &mut Client, wish: &Value) -> Result<Value, &'static str> {
+    let content = client.content();
+    let recipe = wish["recipe"].as_str().and_then(|r| content.find_recipe(r)).ok_or("no_such_thing")?;
+    let machine = wish["machine"].as_str().and_then(|m| content.find_machine(m)).ok_or("no_such_thing")?;
+    let count = wish["count"].as_f64().filter(|n| (1.0..=100.0).contains(n)).ok_or("row_too_long")? as usize;
+    let have = client.unlocks();
+    let open = |id| {
+        content
+            .unlocks
+            .iter()
+            .enumerate()
+            .any(|(n, u)| u.transports.contains(&id) && have.iter().any(|h| usize::from(h.0) == n))
+    };
+    let best = |kind| {
+        let all = content.transports.iter().enumerate().filter(|(_, t)| t.kind == kind);
+        all.map(|(n, t)| (std::cmp::Reverse(t.gap_ticks), TransportId(n as u16)))
+            .filter(|(_, id)| open(*id))
+            .max()
+            .map(|(_, id)| id)
+    };
+    let (Some(belt), Some(splitter), Some(merger)) =
+        (best(TransportKind::Belt), best(TransportKind::Splitter), best(TransportKind::Merger))
+    else {
+        return Err("not_unlocked");
+    };
+    let with = Fittings { belt, splitter, merger };
+    let section = Section::row(content, recipe, machine, count, with).ok_or("row_too_long")?;
+    let text = section.text(content).ok_or("not_possible_here")?;
+    client.hold_blueprint(&text).map_err(|_| "not_possible_here")?;
+    Ok(json!({"ok": true}))
 }
 
 type Entries = (u64, Vec<(u64, String, String)>);
