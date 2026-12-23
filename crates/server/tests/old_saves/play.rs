@@ -49,11 +49,18 @@ pub struct Script {
 }
 
 /// The test land with an old machine where the first team begins.
-fn land(content: &Content) -> Map {
+pub fn land(content: &Content) -> Map {
     let mut pack = Pack::read(&Map::test_map(content).to_pack()).unwrap();
     let at = Map::test_map(content).start(TeamId(0));
     pack.places.push(Place { kind: "ruin".into(), x: at.x, z: at.z });
     Map::new(content, pack).unwrap()
+}
+
+thread_local! {
+    /// For `again.rs`: after every so many ticks the game is saved and loaded, as after a
+    /// restart, and the hash of each second is noted.
+    pub static RELOAD: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    pub static HASHES: std::cell::RefCell<Vec<(u64, ff_base::StateHash)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 impl Script {
@@ -122,7 +129,19 @@ impl Script {
 
     // Time and places.
     fn run(&mut self, steps: u64) {
-        (0..steps).for_each(|_| self.game.advance());
+        let every = RELOAD.get() * STEPS_PER_TICK;
+        for _ in 0..steps {
+            self.game.advance();
+            let step = self.game.step();
+            if step.is_multiple_of(STEPS_PER_SECOND) {
+                let hash = ff_save::hash_sections(&self.game.sections());
+                HASHES.with_borrow_mut(|h| h.push((step, hash)));
+            }
+            if every > 0 && step.is_multiple_of(every) {
+                let sections = self.game.sections();
+                self.game = Game::from_sections(self.content.clone(), self.map.clone(), sections).unwrap();
+            }
+        }
     }
     #[track_caller]
     fn until(&mut self, seconds: u64, what: &str, so: impl Fn(&Self) -> bool) {
@@ -720,9 +739,6 @@ pub fn expedition(content: Content) -> Script {
     use ff_api::{Arrival, Size, TripId};
     let mut s = Script::new(content.clone());
     s.go_on_with(content);
-    // A round keeps the hash of its map, and a kept save is loaded on the plain test land.
-    s.map = Arc::new(Map::test_map(&s.content));
-    s.game = Game::from_sections(s.content.clone(), s.map.clone(), s.game.sections()).unwrap();
     s.server(ServerCommand::Started { epoch: 1 });
     s.server(ServerCommand::OpenRound { size: Size::Duo {} });
     let item = s.content.find_item("plank").unwrap();

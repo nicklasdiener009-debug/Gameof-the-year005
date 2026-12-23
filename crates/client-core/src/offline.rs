@@ -236,6 +236,7 @@ impl Offline {
             | PlayerCommand::Draw {}
             | PlayerCommand::Sheathe {}
             | PlayerCommand::Equip { .. }
+            | PlayerCommand::Mend { .. }
             | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }
@@ -247,7 +248,8 @@ impl Offline {
             | PlayerCommand::Mark { .. }
             | PlayerCommand::Unmark { .. }
             | PlayerCommand::OfferTrade { .. }
-            | PlayerCommand::RobCart { .. } => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::RobCart { .. }
+            | PlayerCommand::RobStore { .. } => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),
         };
         self.factory.change(&view.content, site, &change).map(|_| ())

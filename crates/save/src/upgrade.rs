@@ -5,7 +5,8 @@
 //! `SAVE_VERSION` and add one function to `file`. Nothing here is ever deleted or edited.
 
 use crate::{Error, Head};
-use ff_base::{Bad, Section};
+use ff_base::{Bad, Reader, Section, Wire};
+use std::collections::BTreeMap;
 
 /// From one version of a section's bytes to the next.
 pub(crate) type SectionStep = fn(&[u8]) -> Result<Vec<u8>, Bad>;
@@ -28,6 +29,7 @@ pub(crate) const UPGRADES: Upgrades = Upgrades {
         (8, &[no_trade_offers]),
         (9, &[no_key_part_lies, no_wall_stores_or_hearts]),
         (14, &[no_guards]),
+        (29, &[no_flights]),
         // For the test below: a number that no world has, so that recovery itself is tested
         // with a raised version.
         #[cfg(test)]
@@ -56,6 +58,19 @@ fn no_wall_stores_or_hearts(old: &[u8]) -> Result<Vec<u8>, Bad> {
 /// Section 14, the round, ends since version 2 with the guards that stand: none, as there were none.
 fn no_guards(old: &[u8]) -> Result<Vec<u8>, Bad> {
     Ok([old, &[0]].concat())
+}
+
+/// Section 29, the wild game, holds since version 2 where a flight goes on the map, not how far
+/// off the animal's wander. Flights of before are forgotten: the animals are back at once.
+fn no_flights(old: &[u8]) -> Result<Vec<u8>, Bad> {
+    let mut r = Reader::new(old);
+    let gone = <BTreeMap<u16, u64> as Wire>::get(&mut r)?;
+    let hurt = <BTreeMap<u16, u8> as Wire>::get(&mut r)?;
+    let mut new = Vec::new();
+    gone.put(&mut new);
+    hurt.put(&mut new);
+    BTreeMap::<u16, u8>::new().put(&mut new);
+    Ok(new)
 }
 
 /// Section 8, the horse carts, ends since version 2 with trade offers and what teams agreed

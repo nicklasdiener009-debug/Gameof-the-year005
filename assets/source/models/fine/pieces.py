@@ -1,0 +1,335 @@
+"""The game files of the small pieces: decorations, floors, walls with a way through, sorting gates, the clutch and the
+belt post. One function a piece, named by its content id; the four levels and the limits are those of game.py.
+
+    python pieces.py WORK TO [ID...]      all pieces without ids. FF_SURFACES as for make.py.
+
+Metres, x east, y north, z up, from the middle of the floor. Decorations are squeezed into their size in content/data
+if they reach over it.
+"""
+import importlib
+import json
+import math
+import os
+import random
+import subprocess
+import sys
+import types
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[3]
+sys.path.insert(0, str(HERE))
+pi = math.pi
+
+# The way through a belt wall and a lift floor, see boxes_cm of stone_belt_wall and stone_belt_floor.
+SLOT, SLOT_LOW, SLOT_HIGH, SHAFT = .6, .6, 2.2, .55
+
+
+def _wall_belt_stone():
+    from kit import box, flat_wall
+    keep = lambda x, z: not (abs(x) < SLOT + .12 and SLOT_LOW - .06 < z < SLOT_HIGH + .2)
+    flat_wall("stone_cut", 4, 4, .2, .25, .5, keep=keep)
+    # the stones that were left out beside the way, cut to fit, and the frame of the way
+    for s in (-1, 1):
+        z = SLOT_LOW
+        while z < SLOT_HIGH - .01:
+            box("lime", (.16, .22, .316), (s * (SLOT + .08), 0, z + .16), edge=.012)
+            z += .32
+        box("stone_cut", (.5, .2, .1), (s * (SLOT + .25), 0, SLOT_LOW - .05), edge=.008)
+    box("lime", (2 * SLOT + .5, .23, .12), (0, 0, SLOT_LOW - .06), edge=.012)
+    box("lime", (2 * SLOT + .5, .23, .3), (0, 0, SLOT_HIGH + .15), edge=.012)
+    for x in (-.93, .93):
+        box("stone_cut", (.42, .2, SLOT_HIGH + .3 - SLOT_LOW), (x, 0, (SLOT_LOW + SLOT_HIGH + .3) / 2), edge=.008)
+
+
+def _wall_belt_timber():
+    from kit import beam, box
+    from parts.shared import peg
+    for x in (-1.92, -SLOT - .08, SLOT + .08, 1.92):
+        beam("oak_dark", (x, 0, 0), (x, 0, 3.84), .16, .2, edge=.012)
+    for z in (.08, SLOT_LOW - .07, SLOT_HIGH + .08, 3.92):
+        beam("oak_dark", (-2, 0, z), (2, 0, z), .2 if z > 3 else .16, .2, edge=.012)
+    d = random.Random(3)
+
+    def boards(x0, x1, z0, z1):
+        n = max(1, round((x1 - x0) / .2))
+        for i in range(n):
+            w = (x1 - x0) / n
+            box("oak", (w - .006, .08 + d.uniform(-.004, .004), z1 - z0), (x0 + w * (i + .5), 0, (z0 + z1) / 2), edge=.006, grain=2)
+    boards(-1.84, -SLOT - .16, .16, 3.84)
+    boards(SLOT + .16, 1.84, .16, 3.84)
+    boards(-SLOT, SLOT, .16, SLOT_LOW - .15)
+    boards(-SLOT, SLOT, SLOT_HIGH + .16, 3.84)
+    for x in (-1.92, -SLOT - .08, SLOT + .08, 1.92):
+        for z in (.08, 3.92):
+            peg((x, -.1, z), (0, -1, 0), .018, .01)
+
+
+def _floor(stone):
+    from kit import box
+    d = random.Random(5)
+    surface = "stone_cut" if stone else "oak"
+    step = .5 if stone else .25
+    x = -2.0
+    while x < 2.0 - 1e-6:
+        spans = [(-2.0, -SHAFT), (SHAFT, 2.0)] if x + step > -SHAFT and x < SHAFT else [(-2.0, 2.0)]
+        for y0, y1 in spans:
+            if stone:
+                y = y0
+                while y < y1 - 1e-6:
+                    long = min(d.uniform(.45, .8), y1 - y)
+                    if y1 - y - long < .2:
+                        long = y1 - y
+                    box(surface, (step - .012, long - .012, .2), (x + step / 2, y + long / 2, .1), edge=.012)
+                    y += long
+            else:
+                box(surface, (step - .008, y1 - y0, .06), (x + step / 2, (y0 + y1) / 2, .17), edge=.006, grain=1)
+        x += step
+    if not stone:
+        for y in (-1.9, -.75, .75, 1.9):
+            box("oak_dark", (4.0, .18, .14), (0, y, .07), edge=.012)
+    for s in (-1, 1):       # the iron rim round the way
+        box("iron_forged", (2 * SHAFT + .12, .06, .03), (0, s * (SHAFT + .03), .186), edge=.004)
+        box("iron_forged", (.06, 2 * SHAFT, .03), (s * (SHAFT + .03), 0, .186), edge=.004)
+
+
+def bound_wall():
+    from kit import box, flat_wall, rivet, towards
+    for s, depth in ((-1, -.5), (1, .5)):
+        flat_wall("stone_cut", 4, 1.6, .4, .4, .8, place=(0, depth, 0))
+        flat_wall("brick_laid", 4, 4.1, .2, .25, .5, place=(0, s * .48, 1.6))
+    box("cobble", (3.98, .76, 5.6), (0, 0, 2.8), edge=.02)
+    box("lime", (4.0, 1.4, .16), (0, 0, 1.68), edge=.03)
+    box("lime", (4.0, 1.36, .3), (0, 0, 5.85), edge=.05)
+    for z in (2.3, 3.6, 4.9):
+        for s in (-1, 1):
+            box("iron_forged", (4.0, .05, .16), (0, s * .6, z), edge=.008)
+            for i in range(8):
+                rivet((-1.75 + i * .5, s * .63, z), towards((0, s, 0)), .035)
+    for x in (-1.4, 0, 1.4):
+        for s in (-1, 1):
+            box("iron_forged", (.14, .06, 3.9), (x, s * .63, 3.7), edge=.008)
+
+
+def gravel_path():
+    from kit import box, turned
+    d = random.Random(11)
+    box("earth", (4.0, 4.0, .05), (0, 0, .025), edge=.01)
+    for i in range(26):
+        for j in range(26):
+            w = d.uniform(.07, .15)
+            place = (-1.86 + i * .149 + d.uniform(-.05, .05), -1.86 + j * .149 + d.uniform(-.05, .05), .05 + d.uniform(0, .012))
+            box("cobble" if d.random() < .7 else "stone_cut", (w, w * d.uniform(.6, 1.0), .045), place,
+                turned(d.uniform(-.2, .2), d.uniform(-.2, .2), d.uniform(0, pi)), edge=.012, rounds=1)
+
+
+def _decor(module, name):
+    def make():
+        getattr(importlib.import_module("decor." + module), name)(0, 0)
+    return make
+
+
+def _junction(kind):
+    def make():
+        from parts import junction
+        from kit import box, gear, lathe, rod, turned
+        junction.make(kind, {"south": -1, "west": 1, "north": 1, "east": 1} if "sorter" in kind else {"south": -1, "west": -1, "north": 1, "east": -1})
+        crown = 1.75
+        if "sorter" in kind:        # a reading wheel above the crown with a flag for every way out
+            rod("iron_forged", (0, 0, crown - .02), (0, 0, 1.96), .018, 8)
+            gear("bronze", 48, .008, .02, (0, 0, 1.84), spokes=8, bore=.02)
+            for i, cloth in enumerate(("melt4", "brass", "bronze")):
+                a = i * pi / 2
+                x, y = math.cos(a) * .2, math.sin(a) * .2
+                rod("iron_forged", (0, 0, 1.9), (x, y, 1.9), .008, 6)
+                lathe(cloth, [(0, -.045), (.045, 0), (0, .045)], (x, y, 1.9), sides=6)
+        if kind == "programmable_sorter":       # the clerk's drum of pegs, lying over two ways
+            for s in (-1, 1):
+                lathe("brass", [(0, 0), (.09, 0), (.09, .22), (0, .22)], (s * .36 - .11, -.71, 1.55), turned(0, pi / 2, 0), sides=24)
+                for i in range(18):
+                    a = i * 2.4
+                    rod("iron_forged", (s * .36 - .08 + (i % 6) * .03, -.71, 1.55), (s * .36 - .08 + (i % 6) * .03, -.71 + .105 * math.cos(a), 1.55 + .105 * math.sin(a)), .006, 5)
+        if kind == "priority_merger":       # a toll bar over the way that waits, and its bell
+            rod("oak_dark", (-.74, .5, 1.0), (-.74, .5, 1.62), .035, 8)
+            box("oak", (.09, .95, .07), (-.74, .05, 1.6), edge=.008)
+            for i in range(4):
+                box("linen", (.095, .1, .075), (-.74, -.33 + i * .24, 1.6), edge=.004)
+            lathe("iron_cast", [(0, 0), (.07, 0), (.07, .12), (0, .12)], (-.74, .62, 1.56), sides=12)
+            lathe("brass", [(.11, 0), (.085, .02), (.06, .11), (.02, .14), (0, .145)], (0, 0, 1.84), sides=20)
+    return make
+
+
+def clutch():
+    """The bevel drive of the gearbox with a lever that throws it out of gear."""
+    importlib.import_module("gearbox.body").make()
+    from kit import Y90, box, gear, lathe, rod
+    for s in (-1, 1):       # the sliding dog on the through shaft, both halves
+        gear("steel", 16, .02, .07, (s * .46, 0, 1.5), Y90, spokes=0, bore=.05)
+    rod("iron_forged", (.46, -.62, .5), (.46, -.62, 1.95), .025, 10)
+    rod("iron_forged", (.46, -.62, 1.5), (.46, -.1, 1.5), .02, 8)
+    lathe("melt4", [(0, -.07), (.06, 0), (0, .07)], (.46, -.62, 1.98), sides=10)
+    box("oak_dark", (.22, .22, .5), (.46, -.62, .25), edge=.015)
+    box("brass", (.03, .34, .06), (.46, -.62, .95), edge=.004)
+
+
+def goods_post():
+    """A post with a short bed of rollers, where a rope of goods is taken on and let go."""
+    from kit import X90, box, gear, lathe, rod
+    lathe("stone_cut", [(0, 0), (.36, 0), (.34, .1), (.24, .16), (0, .16)], (0, 0, 0), sides=8)
+    for x in (-.34, .34):
+        box("oak_dark", (.1, .12, 1.78), (x, 0, .89), edge=.012)
+        box("oak", (.05, 1.0, .12), (x * .82, 0, .9), edge=.008)
+    for i in range(6):
+        rod("iron_forged", (-.28, -.42 + i * .168, .96), (.28, -.42 + i * .168, .96), .04, 12)
+    box("oak_dark", (.82, .14, .12), (0, 0, 1.82), edge=.012)
+    gear("bronze", 24, .012, .05, (0, 0, 1.6), X90, spokes=6, bore=.025)
+    rod("iron_forged", (0, 0, 1.6), (0, 0, 1.78), .016, 8)
+    for y in (-.4, .4):
+        rod("oak_dark", (0, 0, .5), (0, y, .86), .035, 8)
+
+
+PIECES = {
+    "stone_belt_wall": _wall_belt_stone, "timber_belt_wall": _wall_belt_timber,
+    "stone_belt_floor": lambda: _floor(True), "plank_belt_floor": lambda: _floor(False),
+    "bound_wall": bound_wall, "gravel_path": gravel_path,
+    "iron_railing": _decor("more", "iron_railing"), "name_board": _decor("body", "name_board"), "fingerpost": _decor("body", "fingerpost"),
+    "lamp_post": _decor("body", "post_lamp"), "brazier": _decor("body", "brazier"), "banner": _decor("more", "banner"),
+    "pennant_line": _decor("more", "pennants"), "rail_fence": _decor("more", "rail_fence"), "hedge": _decor("more", "hedge"),
+    "flower_box": _decor("more", "flower_box"), "bench": _decor("more", "bench"), "trestle_table": _decor("more", "table_set"),
+    "rain_barrel": _decor("more", "rain_barrel"), "boardwalk": _decor("body", "boardwalk"),
+    "sorter": _junction("sorter"), "programmable_sorter": _junction("programmable_sorter"), "priority_merger": _junction("priority_merger"),
+    "clutch": clutch, "goods_post": goods_post,
+}
+# The content lays the boardwalk along x.
+TURNED = {"boardwalk": pi / 2}
+
+
+def sizes():
+    """{id: (wide, deep, high)} of the structures."""
+    out = {}
+    for file in (ROOT / "content/data/structures").glob("*.json"):
+        for one in json.loads(file.read_text("utf-8")):
+            w, h, d = (v / 100 for v in one["size_cm"])
+            out[one["id"]] = (w, d, h)
+    return out
+
+
+def fit(name):
+    """Turns a decoration as the content lays it and squeezes it into its size."""
+    import bpy
+    import kit
+    from mathutils import Matrix, Vector
+    size = sizes().get(name)
+    if not size:
+        return
+    bpy.context.view_layer.update()
+    things = [t for t, _ in kit.parts]
+    if name in TURNED:
+        for t in things:
+            t.matrix_world = Matrix.Rotation(TURNED[name], 4, "Z") @ t.matrix_world
+        bpy.context.view_layer.update()
+    corners = [t.matrix_world @ Vector(c) for t in things for c in t.bound_box]
+    low = [min(c[i] for c in corners) for i in range(3)]
+    high = [max(c[i] for c in corners) for i in range(3)]
+    middle = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, min(low[2], 0)]
+    scale = [min(1.0, size[i] / max(high[i] - (low[i] if i < 2 else middle[2]), 1e-6)) for i in range(3)]
+    change = Matrix.Diagonal((*scale, 1)) @ Matrix.Translation([-v for v in middle])
+    for t in things:
+        t.matrix_world = change @ t.matrix_world
+
+
+def one(work, to, name, coarse):
+    """Builds and finishes one piece, in a process of its own."""
+    import make
+    import far
+    import game
+    from parts import auto_far, moves as belt_moves
+    package = types.ModuleType("pieces")
+    package.__path__ = []
+    sys.modules["pieces"] = package
+    module = types.ModuleType("pieces." + name)
+
+    def build():
+        PIECES[name]()
+        fit(name)
+    module.make = build
+    sys.modules[module.__name__] = module
+
+    if name == "clutch":
+        movement = importlib.import_module("gearbox.moves")
+    elif name in ("sorter", "programmable_sorter", "priority_merger"):
+        movement = belt_moves
+    else:
+        movement = types.ModuleType("pieces.moves")
+        movement.special, movement.split = lambda *a: None, lambda *a: None
+    sys.modules["pieces.moves"] = movement
+    area = "pieces/" + name
+    make.build(work, area)
+
+    class Marks(dict):
+        def get(self, mark, default=None):
+            return mark if mark.startswith(("port_", "way_", "slot_", "fire_", "smoke_", "light_", "gauge_")) else default
+    shapes = types.ModuleType("pieces.far_shapes")
+    if name in ("sorter", "programmable_sorter", "priority_merger"):
+        from parts import far_shapes
+        setattr(shapes, name.upper(), far_shapes.SPLITTER if "sorter" in name else far_shapes.MERGER)
+    else:
+        w, d, h = sizes().get(name, (2.0, 2.0, 2.0) if name == "clutch" else (1.0, 1.0, 2.0))
+        shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path") else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=auto_far.near,
+                               LEVELS=auto_far.levels(((-w / 2 * .9, -d / 2 * .9, 0), (w / 2 * .9, d / 2 * .9, h * .9))))
+    sys.modules["pieces.far_shapes"] = shapes
+
+    fetch = far.make.fetch
+
+    def fetched(out, names):
+        import bpy
+        things = fetch(out, names)
+        meshes = [t.data for t in things if t.type == "MESH"]
+        count = {}
+        for mesh in meshes:
+            for face in mesh.polygons:
+                surface = mesh.materials[face.material_index].name.split(".")[0]
+                count[surface] = count.get(surface, 0) + 1
+        change = game.merged(count)
+        for mesh in meshes:
+            for slot, material in enumerate(mesh.materials):
+                surface = material.name.split(".")[0]
+                if surface in change:
+                    mesh.materials[slot] = next(m for m in bpy.data.materials if m.name.split(".")[0] == change[surface])
+        return things
+    far.make.fetch = fetched
+    if coarse > 1:
+        near = far.near
+
+        def coarser(full, seen, area_of, shapes_of):
+            own = shapes_of.near
+            shapes_of.near = lambda *a: (error := own(*a)) and error * coarse
+            try:
+                return near(full, seen, area_of, shapes_of)
+            finally:
+                shapes_of.near = own
+        far.near = coarser
+    far.far(work, [area], name, to / name, True)
+
+
+def main():
+    if sys.argv[1] == "--one":
+        return one(Path(sys.argv[2]), Path(sys.argv[3]), sys.argv[4], int(sys.argv[5]))
+    import game
+    work, to, failed = Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), []
+    work.mkdir(parents=True, exist_ok=True)
+    for name in sys.argv[3:] or PIECES:
+        log = work / f"{name}.log"
+        for coarse in (1, 2, 4, 8):
+            with open(log, "w", encoding="utf-8") as file:
+                good = subprocess.run([sys.executable, __file__, "--one", str(work / name), str(to), name, str(coarse)], cwd=HERE,
+                                      stdout=file, stderr=subprocess.STDOUT, env=os.environ).returncode == 0
+            if not good or game.near_triangles(to / name / f"{name}.glb") <= 30_000:
+                break
+        print(name, "ok" if good else f"FAILED, see {log}", flush=True)
+        failed += [] if good else [name]
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()

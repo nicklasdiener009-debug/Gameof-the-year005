@@ -15,13 +15,14 @@ use std::time::Duration;
 
 /// The test map with two entrances, an exit 3 m from the first, a chest at it, and a guard who stands too far off to
 /// notice anybody: on a slow machine he struck Ada down before she was out, and she came home with nothing, as she should.
-fn round_map(s: &Stage) -> Arc<Map> {
+fn round_map(s: &Stage, guard_mm: i32) -> Arc<Map> {
     let at = s.map.start(TeamId(0));
     let mut pack = Pack::read(&s.map.to_pack()).unwrap();
     let place = |kind: &str, x| Place { kind: kind.into(), x: at.x + x, z: at.z };
     pack.places.extend([place("entrance", 0), place("entrance", 3000), place("exit", 3000)]);
-    let far = Pos { z: at.z + 20_000, ..at };
     let spot = |kind: &str, pos| Spot { kind: kind.into(), place: "yard".into(), tier: 1, pos };
+    // The guard is far away: these trips are about the ledger, and no exit lets anybody out who is being struck.
+    let far = s.map.land().on_ground(at.x, at.z + guard_mm);
     pack.blocks = Blocks::new(vec![], vec![], vec![spot("guard", far), spot("chest", at)]).unwrap();
     Arc::new(Map::from_pack(&s.content, &pack.write()).unwrap())
 }
@@ -39,12 +40,17 @@ impl Trip {
 
     /// `body_stays`: seconds of the game, four times as fast as ours, until somebody without a line counts as dead.
     fn with(name: &str, body_stays: i64) -> Self {
+        Self::guarded(name, body_stays, 90_000)
+    }
+
+    /// `guard_mm`: how far along the land from the entrance the guard stands.
+    fn guarded(name: &str, body_stays: i64, guard_mm: i32) -> Self {
         let mut content = easy_content();
         for (number, value) in [("first_exit", 2), ("exit", 2), ("body_stays", body_stays)] {
             content.balance.insert(format!("expedition_{number}_seconds"), value);
         }
         let mut s = Stage::with(name, FAST, content);
-        let round_map = round_map(&s);
+        let round_map = round_map(&s, guard_mm);
         s.server.take().unwrap().stop().unwrap();
         s.start(Options { round_maps: vec![round_map.clone()], ..open() });
         Self { s, round_map, home: 0 }
@@ -101,6 +107,18 @@ fn goes_out_and_home(name: &str, kill: bool) {
     t.home = t.client(ada).world_id().unwrap();
     t.s.conjure(ada, &["plank"]);
     t.s.conjure(bob, &["peg"]);
+    // Each takes a piece of their own along.
+    t.s.conjure(ada, &["fine_axe"]);
+    t.s.conjure(bob, &["padded_jack"]);
+    t.s.act(ada, PlayerCommand::Equip { gear: [1, 0, 0, 0] });
+    t.s.act(bob, PlayerCommand::Equip { gear: [0, 0, 1, 0] });
+    let pieces = |t: &Trip, id| t.s.server().game().world.pieces(PlayerId(id)).to_vec();
+    t.s.until(20, "both wear theirs", |s| {
+        let w = &s.server().game().world;
+        !w.pieces(PlayerId(1)).is_empty() && !w.pieces(PlayerId(2)).is_empty()
+    });
+    let (own, jack) = (pieces(&t, 1), pieces(&t, 2));
+    assert_eq!((own.len(), jack.len()), (1, 1));
     t.s.run(30);
     let planks = t.s.players[ada].has("plank");
 
@@ -124,6 +142,16 @@ fn goes_out_and_home(name: &str, kill: bool) {
             })
     });
     assert!(t.away(ada) && t.away(bob));
+    // Their pieces are with them over there, and on.
+    t.s.until(20, "the axe over there", |s| {
+        s.players[ada].client.gear()[0] != 0 && s.players[bob].client.gear()[2] == 1
+    });
+    for (_, game) in t.s.server().rounds() {
+        let mut there: Vec<_> = game.world.players().all().flat_map(|(id, _)| game.world.pieces(id)).collect();
+        there.sort_by_key(|p| p.item);
+        assert_eq!(there.len(), 2);
+        assert!(there.iter().all(|p| own.iter().chain(&jack).any(|q| (q.item, q.left) == (p.item, p.left))));
+    }
     assert_eq!(t.client(ada).world_id(), t.client(bob).world_id());
     // Answered or told that nobody knows, once.
     assert_eq!(
@@ -191,6 +219,9 @@ fn goes_out_and_home(name: &str, kill: bool) {
     assert_eq!(t.s.players[ada].has("plank"), planks + if loot_is_plank { amount } else { 0 });
     assert_eq!(t.client(ada).bag().get(&item).copied().unwrap_or(0), had + amount);
 
+    // Her axe came home, once, with her team's mark.
+    assert_eq!(pieces(&t, 1), own);
+
     // Bob's body counts as dead after a while, and the round is over.
     t.s.until(60, "no round", |s| {
         s.server().rounds().count() == 0 && s.server().game().world.trips().unwrap().travellers().count() == 0
@@ -205,6 +236,8 @@ fn goes_out_and_home(name: &str, kill: bool) {
     let bob = t.join("Bob");
     assert!(t.at_home(bob));
     assert_eq!(t.s.players[bob].has("peg"), 0);
+    // what he had on is lost with him
+    assert_eq!((pieces(&t, 1), pieces(&t, 2)), (own, vec![]));
     assert_eq!(t.s.server().game().world.imbalance(), []);
     assert_eq!(t.travellers(), 0);
 }
@@ -281,5 +314,91 @@ fn a_round_that_does_not_recover_is_given_up_only_by_the_operator() {
     assert!(t.s.players[bob].has("peg") > 0);
     assert_eq!(t.travellers(), 0);
     assert!(round.with_extension("void").exists() && !round.exists());
+    assert_eq!(t.s.server().game().world.imbalance(), []);
+}
+
+/// The game is killed in the middle of an expedition and updated before it starts again, so
+/// that the round's log comes out a little differently. Accepted, as for the home world, the
+/// round goes on and nothing in it is given up.
+#[test]
+fn an_update_after_a_crash_keeps_the_round() {
+    // Near enough that a guard who sees further finds them.
+    let mut t = Trip::guarded("expedition-updated", 4, -20_000);
+    let (ada, bob) = (t.join("Ada"), t.join("Bob"));
+    t.home = t.client(ada).world_id().unwrap();
+    t.s.players[ada].client.ready(true);
+    t.s.players[bob].client.ready(true);
+    t.s.until(60, "both in the round", |s| [ada, bob].iter().all(|p| s.players[*p].client.round().is_some()));
+    // The log notes a hash every ten seconds.
+    t.s.run(700);
+    let listen = t.s.server().address();
+    t.s.server.take();
+    std::thread::sleep(Duration::from_millis(300));
+    let round = std::fs::read_dir(t.s.folder.0.join("rounds")).unwrap().next().unwrap().unwrap().path();
+
+    // The update: the guard sees further, and comes over.
+    let mut content = (*t.s.content).clone();
+    content.balance.insert("expedition_guard_notice_mm".into(), 30_000);
+    t.s.content = Arc::new(content);
+
+    let options = Options { listen, round_maps: vec![t.round_map.clone()], ..open() };
+    let why = Server::open(&t.s.folder.0, t.s.content.clone(), t.s.map.clone(), options).err().unwrap();
+    assert!(why.contains("differs"), "{why}");
+    let options = Options { listen, round_maps: vec![t.round_map.clone()], accept_difference: true, ..open() };
+    t.s.start(options);
+    assert!(round.exists() && !round.with_extension("void").exists(), "the round was given up");
+    assert_eq!(t.s.server().rounds().count(), 1);
+    assert_eq!(t.travellers(), 2);
+    assert_eq!(t.s.server().game().world.imbalance(), []);
+}
+
+/// The same, but one of the two got out before the crash. The replay by the new rules could
+/// still have them inside with what they already took home, so this round is given up.
+#[test]
+fn an_update_after_somebody_got_out_gives_the_round_up() {
+    let mut t = Trip::new("expedition-updated-late");
+    let (ada, bob) = set_off(&mut t);
+    let planks = t.s.players[ada].has("plank");
+    t.s.until(60, "both in the round", |s| [ada, bob].iter().all(|p| s.players[*p].client.round().is_some()));
+    let exit = t.round_map.places().iter().find(|p| p.kind == "exit").unwrap().x;
+    go(&mut t.s, ada, exit);
+    // A chest stands there too, and the use key empties it first.
+    assert_eq!(use_key(&mut t, ada), Use::Loot);
+    t.s.run(30);
+    for tries in 0.. {
+        assert!(tries < 30, "the exit never opens");
+        assert_eq!(use_key(&mut t, ada), Use::Leave);
+        t.s.run(30);
+        if t.client(ada).round().is_none_or(|r| r.leaves.is_some()) {
+            break;
+        }
+    }
+    t.s.until(60, "home", |s| {
+        s.players[ada].client.world_id() == Some(t.home) && *s.players[ada].client.state() == State::Playing
+    });
+    let listen = t.s.server().address();
+    t.s.server.take();
+    std::thread::sleep(Duration::from_millis(300));
+    let round = std::fs::read_dir(t.s.folder.0.join("rounds")).unwrap().next().unwrap().unwrap().path();
+    // Another build than the one that wrote the logs.
+    let options = Options {
+        listen,
+        round_maps: vec![t.round_map.clone()],
+        build: [1; 20],
+        accept_other_build: true,
+        accept_difference: true,
+        ..open()
+    };
+    t.s.start(options);
+    assert!(round.with_extension("void").exists() && !round.exists());
+    t.s.until(60, "both home", |s| {
+        [ada, bob]
+            .iter()
+            .all(|p| s.players[*p].client.world_id() == Some(t.home) && *s.players[*p].client.state() == State::Playing)
+    });
+    t.s.run(30);
+    assert!(t.s.players[ada].has("plank") >= planks);
+    assert!(t.s.players[bob].has("peg") > 0);
+    assert_eq!(t.travellers(), 0);
     assert_eq!(t.s.server().game().world.imbalance(), []);
 }

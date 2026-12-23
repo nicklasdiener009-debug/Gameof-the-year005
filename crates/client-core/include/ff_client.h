@@ -40,7 +40,7 @@ typedef struct FfRoundMap { const uint8_t *data; size_t size; } FfRoundMap;
 typedef struct FfOpen {
     uint32_t size;
     uint32_t team;
-    const char *address; /* "host:port#fingerprint", as the server prints it, or NULL */
+    const char *address; /* "host:port#fingerprint" (several "host:port" with commas are tried in turn), or NULL */
     const char *name;    /* of the player */
     const char *token;   /* a secret of at least 16 letters that proves who the player is; keep it */
     const uint8_t *map; /* the bytes of a map pack, the same as the server's; only read during
@@ -240,6 +240,15 @@ typedef struct FfBody {
     uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
 } FfBody;
 
+/* A deer, boar or hare in the wild. An arrow hunts it. */
+typedef struct FfAnimal {
+    uint32_t id;      /* stays for as long as the animal lives */
+    uint32_t kind;    /* 0 a deer, 1 a boar, 2 a hare */
+    FfPoint feet;
+    uint32_t heading; /* 1/65536 of a turn */
+    uint32_t fleeing; /* 1: it runs */
+} FfAnimal;
+
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */
 typedef struct FfVehicle {
     uint32_t entity;
@@ -314,6 +323,7 @@ enum {
                        * played from another place meanwhile. It is not tried again */
     FF_CLOCK_CHANGED = 13, /* item (the number of the guild clock): it runs, or has another bonus */
     FF_TRIP_OVER = 70,  /* back home: amount is 1 when what was carried came along */
+    FF_DANGER = 87,     /* on an expedition: amount is the danger, 1 to 3; item is 1 when guards have just set off */
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
@@ -485,6 +495,8 @@ typedef struct FfFights {
     size_t arrow_count;
     const FfSpell *spells; /* all marks that lie */
     size_t spell_count;
+    float breath;          /* of the player: 1 is full */
+    float strike_breath;   /* what the next strike or shot takes of it, 0 without a weapon */
 } FfFights;
 
 /* A very rare find that is foretold, lies somewhere, or was opened and is not yet empty. One
@@ -543,6 +555,8 @@ typedef struct FfFrame {
     uint32_t destination; /* 0 home, else one-based pack index, counting round_map first if present */
     const FfFind *finds; /* all there are, near or far */
     size_t find_count;
+    const FfAnimal *animals; /* the game in the wild that is near */
+    size_t animal_count;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */
@@ -920,7 +934,10 @@ enum {
     FF_KEY_USE = 512,      /* with empty hands: FF_FELT_USES */
     FF_KEY_RIGHT = 1024, FF_KEY_LEFT = 2048, FF_KEY_AWAY = 4096, FF_KEY_NEAR = 8192, /* move a kept ghost */
     FF_KEY_COPY = 16384,   /* then a click copies one thing, a pull all in an area; with FF_KEY_MANY more can follow */
-    FF_KEY_UNDO = 32768, FF_KEY_REDO = 65536 /* the last step of building or taking away */
+    FF_KEY_UNDO = 32768, FF_KEY_REDO = 65536, /* the last step of building or taking away */
+    /* Held, the keys for height, turning and moving repeat by themselves. These two only repeat:
+     * each notch still comes in FfFingers.raise. */
+    FF_KEY_RAISE = 131072, FF_KEY_LOWER = 262144
 };
 
 /* What the fingers do in this frame. */

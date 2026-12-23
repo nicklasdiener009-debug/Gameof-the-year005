@@ -9,14 +9,17 @@ use serde_json::{json, Value};
 pub const LONGEST_NAME: usize = 24;
 /// Of a name on the internet.
 const LONGEST_HOST: usize = 253;
+/// Places in one invitation, as many as the client core tries.
+const MOST_PLACES: usize = 8;
 /// More worlds than this and the oldest invitation is forgotten.
 const MOST_WORLDS: usize = 50;
 
 /// What a friend sends: where a world is, and the code of a team in it.
-/// `host:port#fingerprint/CODE`, or without the last part to begin a team of one's own.
+/// `host:port#fingerprint/CODE`, or without the last part to begin a team of one's own. Before the
+/// `#` there may be several `host:port` with commas between: at home and over a private network.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Invitation {
-    /// `host:port#fingerprint`, as the client core takes it.
+    /// `host:port#fingerprint`, or with several places, as the client core takes it.
     pub address: String,
     /// Empty when there is none.
     pub code: String,
@@ -31,12 +34,17 @@ impl std::str::FromStr for Invitation {
         let word = word.trim_matches(|c: char| !c.is_ascii_alphanumeric() && !"[]".contains(c));
         let (place, rest) = word.split_once('#').ok_or(())?;
         let (fingerprint, code) = rest.split_once('/').unwrap_or((rest, ""));
-        let (host, port) = place.rsplit_once(':').ok_or(())?;
+        let found = |place: &str| {
+            place.rsplit_once(':').is_some_and(|(host, port)| {
+                (1..=LONGEST_HOST).contains(&host.len())
+                    && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]%".contains(c))
+                    && port.parse::<u16>().is_ok_and(|p| p > 0)
+            })
+        };
         let plain = |t: &str| t.chars().all(|c| c.is_ascii_alphanumeric());
         let code: String = code.chars().filter(|c| *c != '-').collect();
-        let whole = (1..=LONGEST_HOST).contains(&host.len())
-            && host.chars().all(|c| c.is_ascii_alphanumeric() || ".-:[]%".contains(c))
-            && port.parse::<u16>().is_ok_and(|p| p > 0)
+        let whole = place.split(',').count() <= MOST_PLACES
+            && place.split(',').all(found)
             && fingerprint.len() == 64
             && fingerprint.chars().all(|c| c.is_ascii_hexdigit())
             && plain(&code);
@@ -135,6 +143,8 @@ pub struct Link {
     pub world: u64,
     /// It is our own and damaged, and the player may go back to its last good moment.
     pub mend: bool,
+    /// It is a friend's world, so the menus say what keeps one out of it.
+    pub friend: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -183,7 +193,7 @@ impl Start {
                 worlds.sort_by_key(|w| (std::cmp::Reverse(w.played), w.id));
                 let shown = worlds.iter().map(|w| {
                     let days = (w.played > 0).then(|| self.now.saturating_sub(w.played) / 86_400);
-                    let host = w.address.split('#').next().unwrap_or_default();
+                    let host = w.address.split(['#', ',']).next().unwrap_or_default();
                     json!({"id": w.id, "name": w.name, "mine": w.mine, "open": w.open, "friends": w.friends, "host": host, "days": days})
                 });
                 Some(json!({"name": self.book.name, "worlds": shown.collect::<Vec<_>>()}))
@@ -297,6 +307,9 @@ mod tests {
         assert_eq!(read.to_string(), whole);
         let typed: Invitation = format!("[::1]:4020#{PRINT}/abcd-efgh").parse().unwrap();
         assert_eq!((typed.to_string(), typed.code), (format!("[::1]:4020#{PRINT}/ABCDEFGH"), "ABCDEFGH".into()));
+        let both: Invitation = format!("192.168.1.5:4020,100.70.1.2:4020#{PRINT}/ABCDEFGH,").parse().unwrap();
+        assert_eq!(both.address, format!("192.168.1.5:4020,100.70.1.2:4020#{PRINT}"));
+        assert!(format!("a:1,b#{PRINT}").parse::<Invitation>().is_err());
         let own: Invitation = format!("10.0.0.2:4020#{PRINT}").parse().unwrap();
         assert_eq!(own.code, "");
         for bad in [

@@ -1370,10 +1370,13 @@
      "lime_reburning",
      "sawdust_briquette",
      "leather_belting",
-     "bellows"
+     "bellows",
+     "raw_meat",
+     "smoked_meat"
     ],
     "machines": [
-     "pasture"
+     "pasture",
+     "stock_pen"
     ],
     "transports": [
      "pump_1"

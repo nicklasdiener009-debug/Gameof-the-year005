@@ -48,6 +48,8 @@ private:
 	UStaticMesh* InHand(const UFFLinkSubsystem& Link, int32 Item);
 	void Learn(const UFFLinkSubsystem& Link);
 	void Remember(const FfFrame& Frame);
+	/// Weapons stick for a moment in what they meet, and who is struck jerks away.
+	void FeelBlows(const FfFrame& Frame);
 	int32 TakeBody();
 	void Leave(FPerson& One);
 	/// The mesh of a weapon as the fight rules count them, or null for fists.

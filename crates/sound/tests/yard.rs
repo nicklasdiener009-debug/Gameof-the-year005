@@ -421,6 +421,9 @@ fn every_land_has_its_own_voice() {
         .chain(["abbey", "salt_mine", "kings_road"])
         // And after those, single places inside them.
         .chain(["inn", "toll_bridge", "writing_room", "winding_hall", "pump_room", "salt_cathedral", "drowned_gallery"])
+        // Then the places of the big map.
+        .chain(["town", "village", "ruin", "cave", "shrine"])
+        .chain(["wreck", "watchtower", "old_workshop", "raid_camp", "visitor_gate"])
         .collect();
     assert_eq!(book().lands.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), wanted);
     let mut seen = BTreeSet::new();
@@ -730,4 +733,20 @@ fn jumping_landing_and_wading_are_heard() {
 
 fn floats(take: &[i16]) -> Vec<f32> {
     take.iter().map(|&x| ff_sound::value(x)).collect()
+}
+
+#[test]
+fn a_roof_takes_the_birds_but_not_the_guests_of_the_inn() {
+    let heard = |land, room| {
+        let mut y = Yard::new();
+        y.ear.air(Air { wind: 0.4, trees: 0.5, night: 0.0, room, water: None });
+        y.ear.land(land);
+        y.seconds(30.0);
+        loudness(&y.mono()[RATE..])
+    };
+    let lands = &book().lands;
+    let of = |name: &str| lands.iter().position(|l| l.name == name).unwrap();
+    let wood = of("greatwood");
+    assert!(heard(wood, Room::Hall) < heard(wood, Room::Open) - 6.0);
+    assert!(heard(of("inn"), Room::Hall) > heard(of("inn"), Room::Open) - 2.0);
 }

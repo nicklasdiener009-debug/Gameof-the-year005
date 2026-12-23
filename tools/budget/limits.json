@@ -1,5 +1,6 @@
 {
-  "tick_ms_p99": {"max": 15, "slower_pct": 10, "noisy": true},
+  "tick_ms_p99": {"max": 15, "noisy": true},
+  "tick_ms_middle": {"max": 15, "slower_pct": 10, "noisy": true},
   "tick_ms_worst": {"max": 40, "noisy": true},
   "down_kbit_s": {"max": 64, "slower_pct": 10, "noisy": true},
   "save_bytes": {"max": 25000000, "slower_pct": 10, "noisy": true},

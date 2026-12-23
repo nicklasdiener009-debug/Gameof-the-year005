@@ -13,6 +13,7 @@ mod log;
 mod replay;
 mod store;
 mod upgrade;
+mod writer;
 
 #[cfg(test)]
 extern crate self as ff_save;

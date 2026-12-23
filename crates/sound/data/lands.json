@@ -46,5 +46,15 @@
    "calls": [["salt_ping", 4, 8, 45, 10, []], ["drip_echo", 2, 8, 40, 8, []], ["stone_drop", 0.5, 20, 50, 2, []]]},
   {"name": "drowned_gallery",
    "beds": [["flood_lap", 1, []], ["cave", 0.25, []]],
-   "calls": [["flood_gulp", 3.5, 5, 30, 0, []], ["drip_echo", 7, 3, 25, 2, []], ["trunk", 0.8, 8, 30, 3, []]]}
+   "calls": [["flood_gulp", 3.5, 5, 30, 0, []], ["drip_echo", 7, 3, 25, 2, []], ["trunk", 0.8, 8, 30, 3, []]]},
+  {"name": "town", "beds": [["inn_murmur", 0.7, ["day"]], ["wind", 0.4, ["wind"]], ["crickets", 0.3, ["night", "calm"]]], "calls": [["market_coins", 2, 6, 30, 2, ["day"]], ["wagon_far", 1, 40, 100, 1, ["day"]], ["hammer", 2, 15, 50, 3, ["day"]], ["inn_laugh", 0.8, 12, 40, 2, []], ["dog_huff", 0.5, 15, 60, 1, []], ["door_shuts", 0.8, 10, 35, 1, []], ["owl", 0.4, 40, 90, 12, ["night"]]]},
+  {"name": "village", "beds": [["wind", 0.5, ["wind"]], ["leaves", 0.4, ["trees", "wind"]], ["crickets", 0.5, ["night", "calm"]]], "calls": [["ewe_bleat", 1, 12, 50, 1, ["day"]], ["cow_low", 0.6, 25, 70, 1, ["day"]], ["goose_mutter", 0.8, 8, 30, 0, ["day"]], ["dog_huff", 0.6, 12, 50, 1, []], ["hammer", 0.7, 20, 60, 3, ["day"]], ["door_shuts", 0.5, 10, 30, 1, []], ["blackbird", 2, 10, 35, 4, ["day", "calm"]], ["owl", 0.5, 35, 80, 12, ["night"]]]},
+  {"name": "ruin", "beds": [["ruin_wind", 0.7, ["wind"]], ["leaves", 0.3, ["trees", "wind"]]], "calls": [["stone_drop", 1, 8, 35, 3, []], ["raven", 0.9, 25, 60, 12, ["day"]], ["nightjar", 1, 20, 50, 5, ["night"]], ["scurry", 1, 3, 15, 0, []]]},
+  {"name": "cave", "beds": [["cave", 0.35, []]], "calls": [["drip_echo", 9, 3, 20, 3, []], ["stone_drop", 0.6, 8, 30, 3, []]]},
+  {"name": "shrine", "beds": [["wind", 0.5, ["wind"]], ["leaves", 0.4, ["trees", "wind"]]], "calls": [["dove_coo", 2, 6, 30, 5, ["day", "calm"]], ["bell_cracked", 0.3, 20, 60, 8, ["wind"]], ["cloth_flap", 2, 3, 12, 3, ["wind"]], ["owl", 0.6, 25, 60, 10, ["night"]]]},
+  {"name": "wreck", "beds": [["wind", 0.6, ["wind"]]], "calls": [["creak", 4, 2, 12, 1, []], ["cloth_flap", 2, 3, 14, 3, ["wind"]], ["raven", 0.6, 20, 50, 10, ["day"]], ["scurry", 0.8, 3, 14, 0, []]]},
+  {"name": "watchtower", "beds": [["wind_high", 0.9, ["wind"]], ["wind", 0.5, ["wind"]]], "calls": [["cloth_flap", 3, 4, 18, 8, ["wind"]], ["creak", 2, 3, 12, 6, ["wind"]], ["eagle_cry", 0.5, 40, 110, 30, ["day"]]]},
+  {"name": "old_workshop", "beds": [["ruin_wind", 0.4, ["wind"]]], "calls": [["creak", 2, 4, 18, 2, []], ["iron_cog", 1, 6, 25, 2, ["wind"]], ["drip_echo", 1, 5, 20, 3, []], ["scurry", 1, 3, 15, 0, []]]},
+  {"name": "raid_camp", "beds": [["wind", 0.5, ["wind"]], ["crickets", 0.3, ["night", "calm"]]], "calls": [["iron_knock", 1.5, 6, 30, 1, []], ["cloth_flap", 2, 4, 18, 4, ["wind"]], ["horse_snorts", 0.8, 8, 35, 1, []], ["inn_laugh", 0.8, 10, 40, 1, []], ["wolf", 0.3, 80, 180, 2, ["night"]]]},
+  {"name": "visitor_gate", "beds": [["portal_hum", 0.6, []], ["wind", 0.5, ["wind"]]], "calls": [["creak", 0.7, 4, 20, 4, ["wind"]], ["raven", 0.3, 30, 70, 12, ["day"]]]}
 ]

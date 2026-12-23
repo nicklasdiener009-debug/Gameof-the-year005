@@ -115,5 +115,10 @@ wire_enum! {
         66 FindOpened { kind: u16, pos: Pos, team: TeamId },
         /// Nobody came for it in time.
         67 FindGone { kind: u16 },
+        /// On an expedition: a guard at this place has seen somebody and calls the others.
+        86 Noticed { by: PlayerId, who: PlayerId, pos: Pos },
+        /// To a group on an expedition: what they have found draws the guards, from level 1 to 3. `hunted`: some have
+        /// just set off after them.
+        87 Danger { level: u8, hunted: bool },
     }
 }

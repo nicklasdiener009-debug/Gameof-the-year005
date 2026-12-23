@@ -13,6 +13,7 @@
 pub mod c;
 mod catalogue;
 mod doings;
+mod feel;
 mod fights;
 mod grip;
 mod hands;
@@ -33,6 +34,7 @@ mod work;
 
 pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
+pub use ff_combat::FINE;
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{
@@ -44,7 +46,7 @@ pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{
-    Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
+    Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
 };
 
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
@@ -113,6 +115,7 @@ pub struct Armed {
     pub left: u16,
     /// The number, from 1, of the team whose mark the piece in use carries, when it is not the own.
     pub mark: u16,
+    pub item: ItemId,
 }
 /// The item that looks like any key part in a machine and is none.
 pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
@@ -237,6 +240,11 @@ impl Client {
         let (Some(round), Source::Online(s)) = (&self.view.round, &self.source) else { return None };
         let left = |step: u64| (step as f64 - s.shown_steps()).max(0.0) / ff_base::STEPS_PER_SECOND as f64;
         Some((left(round.ends), left(round.exits_open), round.leaves.map(left)))
+    }
+
+    /// In a round: how much the guards are after this player's group, 0 to 3.
+    pub fn danger(&self) -> u8 {
+        self.view.round.as_ref().map_or(0, |r| r.danger)
     }
 
     /// The number of the world the server has let the player into. It changes when the
@@ -477,9 +485,15 @@ impl Client {
             let used = pieces.clone().min_by_key(|p| p.left);
             let mark = used.map_or(0, |p| if p.maker == own { 0 } else { p.maker.0 + 1 });
             let (count, left) = (pieces.count() as u32, used.map_or(0, |p| p.left));
-            Some(Armed { sets, choice, bag, own: count, left, mark })
+            Some(Armed { sets, choice, bag, own: count, left, mark, item })
         };
         armour.chain(weapons).filter_map(has).collect()
+    }
+
+    /// What mending the own piece of these goods costs that is in use. `None` when there is nothing to mend.
+    pub fn mend_cost(&self, item: ItemId) -> Option<Vec<(ItemId, u32)>> {
+        let used = self.view.pieces.iter().filter(|p| p.item == item).map(|p| p.left).min()?;
+        ff_combat::mend_cost(&self.view.content, item, used)
     }
 
     /// How fast an arrow sinks.
@@ -497,6 +511,12 @@ impl Client {
         &self.view.health
     }
 
+    /// Breath of the player and what the next strike takes, 1 is a full breath. Full and nothing without a weapon.
+    pub(crate) fn breath(&self) -> (f32, f32) {
+        let Source::Online(s) = &self.source else { return (1.0, 0.0) };
+        s.breath().unwrap_or((1.0, 0.0))
+    }
+
     /// In how many seconds the player gets up again. 0 for somebody who doesn't lie there.
     pub fn gets_up_in(&self) -> f64 {
         let (Some(until), Source::Online(s)) = (self.view.health.lies_until, &self.source) else { return 0.0 };
@@ -506,6 +526,11 @@ impl Client {
     /// Horses and hand carts in sight. The one the player rides is where the player is.
     pub fn vehicles(&self) -> &[Vehicle] {
         &self.view.vehicles
+    }
+
+    /// The deer, boar and hares that are near.
+    pub fn animals(&self) -> &[Animal] {
+        &self.view.animals
     }
 
     /// Horse carts on routes: all of the own team, and those of others in sight.
@@ -552,17 +577,19 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Equip, Fight, OfferTrade, RobCart, SetRoute, Sheathe};
+        use PlayerCommand::{AssignCart, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe};
         let needs_server = matches!(
             command,
             SetRoute { .. }
                 | AssignCart { .. }
                 | OfferTrade { .. }
                 | RobCart { .. }
+                | RobStore { .. }
                 | Draw {}
                 | Sheathe {}
                 | Fight { .. }
                 | Equip { .. }
+                | Mend { .. }
         );
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});

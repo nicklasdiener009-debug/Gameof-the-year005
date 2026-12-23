@@ -622,7 +622,11 @@ fn way(s: &Site, from: PortRef, to: PortRef) -> Vec<Pos> {
 fn random_kind(c: &Content, rng: &mut Rng) -> BuildKind {
     let all = ["splitter", "merger", "gearbox_1", "pipe_cross"];
     match rng.below(4) {
-        0 => BuildKind::Machine { id: ff_content::MachineId(rng.below(c.machines.len() as u64) as u16) },
+        0 => {
+            // Newer machines are left out: one more would change this draw.
+            let machines: Vec<usize> = (0..c.machines.len()).filter(|i| c.machines[*i].id != "stock_pen").collect();
+            BuildKind::Machine { id: ff_content::MachineId(machines[rng.below(machines.len() as u64) as usize] as u16) }
+        }
         1 => junction(c, all[rng.below(4) as usize]),
         _ => BuildKind::Structure { id: ff_content::StructureId(rng.below(c.structures.len() as u64) as u16) },
     }

@@ -178,8 +178,10 @@ def expedition_land(core):
     """Keep the original Abbey and the valley's identically named pack separate."""
     folder = HERE / "Data/Made"
     folder.mkdir(parents=True, exist_ok=True)
-    run(sys.executable, core / "world/build_abbey.py", folder / "abbey.ffmap")
-    run(sys.executable, core / "world/build_extraction.py", folder / "expeditions", "--packs-only")
+    for script, *out in (("build_abbey.py", folder / "abbey.ffmap"),
+                         ("build_extraction.py", folder / "expeditions", "--packs-only")):
+        if subprocess.run([sys.executable, str(core / "world" / script), *map(str, out)]).returncode:
+            print(f"make.py: world/{script} failed (it needs numpy and scipy): its expeditions can't be chosen")
 
 
 def library():
