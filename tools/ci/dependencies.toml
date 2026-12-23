@@ -1,5 +1,7 @@
 # Which crate may use which. Changed only together with docs/plan/STRUCTURE.md.
 [internal]
+# Test-only composition of worlds and ledger. No production crate depends on it.
+crossing-tests = ["api", "base", "content", "expeditions", "ledger", "protocol", "terrain", "world"]
 base = []
 content = ["base"]
 api = ["base", "content"]
