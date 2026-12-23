@@ -589,6 +589,15 @@ impl Online {
             }
             ServerMessage::Unlocks { list } => view.unlocked(&list),
             ServerMessage::Team { news } => view.team_news(news),
+            ServerMessage::Finds { mut list } => {
+                // The engine looks these up in its tables.
+                let kinds = view.content.finds.len();
+                list.retain(|f| usize::from(f.kind) < kinds);
+                if list.iter().any(|f| !view.in_the_world(f.pos)) {
+                    return self.impossible(view);
+                }
+                view.finds = list;
+            }
             ServerMessage::Mates { list } => view.mates = list,
             ServerMessage::Said { player, name, text } => view.talk.said(player, name, text),
             ServerMessage::Pointed { player, name, pos } => view.talk.pointed(player, name, pos),
@@ -695,6 +704,10 @@ impl Online {
             ServerMessage::Routes { list, gone } => {
                 gone.iter().for_each(|e| drop(view.routes.remove(e)));
                 view.routes.extend(list.into_iter().map(|r| (r.entity, r.stops)));
+            }
+            ServerMessage::OldMachines { searched, at, percent } => {
+                view.searched = searched.into_iter().collect();
+                view.searching = at.map(|at| (at, percent));
             }
             ServerMessage::Parcels { list, gone } => {
                 gone.iter().for_each(|e| drop(view.parcels.remove(e)));
@@ -817,6 +830,9 @@ impl Online {
         view.talk.points.clear();
         view.offers.clear();
         view.parcels.clear();
+        view.finds.clear();
+        view.searched.clear();
+        view.searching = None;
         self.asked.clear();
         self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();

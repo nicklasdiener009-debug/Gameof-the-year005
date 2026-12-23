@@ -4,6 +4,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
+use crate::screens::map;
 use crate::{Door, Play};
 use egui::{pos2, vec2, Align2, Color32, Id, Painter, Pos2, Rect, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
@@ -27,12 +28,14 @@ const USUAL_WIDE: f64 = 93.8;
 pub struct Hud {
     lesson: Value,
     body: Value,
+    old_machine: Value,
     talk: Value,
     /// Where the eye is and looks, and what of the team is marked or pointed at.
     pub sights: Value,
     season: Value,
     /// The clock of an expedition, or null at home.
     expedition: Value,
+    finds: Value,
     /// The answer to the plan kept on the screen.
     plan: Value,
     since: f64,
@@ -57,9 +60,11 @@ impl Hud {
         }
         self.lesson = lesson;
         self.body = door.ask(&json!({"ask": "body"}));
+        self.old_machine = door.ask(&json!({"ask": "old_machine"}));
         self.talk = door.ask(&json!({"ask": "talk"}));
         self.season = door.ask(&json!({"ask": "season"}));
         self.expedition = door.ask(&json!({"ask": "expedition"}));
+        self.finds = door.ask(&json!({"ask": "finds"}));
     }
 
     /// `wide` is how wide the player sees, in degrees.
@@ -74,6 +79,8 @@ impl Hud {
         self.plan(&p, kit, screen);
         hands(&p, kit, play, screen);
         self.wounds(&p, kit, play, screen);
+        self.old(&p, kit, screen);
+        self.find(&p, kit, screen);
     }
 
     /// Marks and places pointed at, where they are in the world. What is out of the picture
@@ -193,6 +200,12 @@ impl Hud {
             }
             y += 6.0;
         }
+        let tip = text_of(&l["tip"]);
+        if kit.words.knows(tip) {
+            let words = keyed(kit, play, tip);
+            put(&p, &mut lines, &mut y, inner, 0.0, &words, SMALL, SOFT, Weight::Regular);
+            y += 6.0;
+        }
         let next = &l["next"];
         let none = String::new();
         let key = |what: &str| play.keys.get(what).unwrap_or(&none).as_str();
@@ -231,6 +244,38 @@ impl Hud {
         }
         for (y, done) in marks {
             tick(kit, &p, at + vec2(1.0, y + 2.0), done.map_or(0.0, |at| ((now - at) / 0.5) as f32));
+        }
+    }
+
+    /// Where an old machine lies close by, and how far the search of it is.
+    fn old(&self, p: &Painter, kit: &Kit, screen: Rect) {
+        let m = &self.old_machine;
+        let kind = text_of(&m["kind"]);
+        if kind.is_empty() {
+            return;
+        }
+        let w = &kit.words;
+        let to = vec2(num(&m["dx"]) as f32, num(&m["dz"]) as f32);
+        let (there, percent) = (yes(&m["there"]), num(&m["percent"]));
+        let what = if !there {
+            w.with("hud.old.near", &[("distance", &map::metres(kit, to.length())), ("way", &map::way(kit, to))])
+        } else if percent < 100.0 {
+            w.with("hud.old.search", &[("n", &w.number(percent, 0))])
+        } else {
+            w.say("hud.old.not_yet")
+        };
+        let searching = there && percent < 100.0;
+        let tall = if searching { 90.0 } else { 70.0 };
+        let wide = 2.0 * LEAF;
+        let on = Rect::from_min_size(pos2(screen.center().x - wide / 2.0, screen.top() + 84.0), vec2(wide, tall));
+        kit.look.plate(p, "leaf", on.expand(4.0));
+        let at = on.min + vec2(16.0, 0.0);
+        let title = w.say(&format!("hud.old.{kind}"));
+        kit.write_in(p, at + vec2(0.0, 8.0), wide - 32.0, &title, BIG, HEAD, Weight::Title);
+        kit.write_in(p, at + vec2(0.0, 40.0), wide - 32.0, &what, SMALL, TEXT, Weight::Medium);
+        if searching {
+            let bar = Rect::from_min_size(at + vec2(0.0, 66.0), vec2(wide - 32.0, 13.0));
+            kit.bar(p, bar, percent as f32 / 100.0, GOLD);
         }
     }
 
@@ -279,6 +324,57 @@ impl Hud {
         let middle = place.center().x;
         kit.write(p, pos2(middle, place.top() + 16.0), Align2::CENTER_CENTER, &title, BODY, HEAD, Weight::Bold);
         kit.write(p, pos2(middle, place.top() + 36.0), Align2::CENTER_CENTER, &under, SMALL, SOFT, Weight::Regular);
+    }
+
+    /// Where the very rare find is, and what to do about it. Nothing while there is none.
+    fn find(&self, p: &Painter, kit: &Kit, screen: Rect) {
+        let all = list(&self.finds["list"]);
+        // One that everybody may still get matters most; then one with something of ours in it.
+        let open = all.iter().find(|f| text_of(&f["opened"]).is_empty());
+        let ours = || all.iter().find(|f| text_of(&f["opened"]) == "us" && num(&f["left"]) > 0.0);
+        let Some(f) = open.or_else(ours) else { return };
+        let w = &kit.words;
+        let to = vec2(
+            (num(&f["x"]) - num(&self.finds["me"]["x"])) as f32,
+            (num(&f["z"]) - num(&self.finds["me"]["z"])) as f32,
+        );
+        let place = w.with("find.place", &[("distance", &map::metres(kit, to.length())), ("way", &map::way(kit, to))]);
+        let clock = |s: f64| {
+            let s = s.ceil().max(0.0) as u64;
+            format!("{}:{:02}", s / 60, s % 60)
+        };
+        let percent = w.number(num(&f["percent"]), 0);
+        let (holder, falls) = (text_of(&f["holder"]), num(&f["falls_s"]));
+        let (when, what, colour) = if text_of(&f["opened"]) == "us" {
+            (String::new(), w.with("find.yours", &[("n", &w.number(num(&f["left"]), 0))]), GOLD)
+        } else if falls > 0.0 {
+            (w.with("find.coming", &[("time", &clock(falls))]), String::new(), TEXT)
+        } else {
+            let when = w.with("find.lies", &[("time", &clock(num(&f["gone_s"])))]);
+            match holder {
+                "us" => (when, w.with("find.ours", &[("n", &percent)]), GOLD),
+                "them" => (when, w.with("find.theirs", &[("n", &percent)]), BAD),
+                _ => (when, w.say("find.how"), TEXT),
+            }
+        };
+        let lines = [(place, TEXT), (when, SOFT), (what, colour)];
+        let lines: Vec<_> = lines.into_iter().filter(|(words, _)| !words.is_empty()).collect();
+        let opening = !holder.is_empty() && text_of(&f["opened"]).is_empty();
+        let tall = 46.0 + lines.len() as f32 * 24.0 + if opening { 20.0 } else { 0.0 };
+        let on = Rect::from_min_size(pos2(screen.left() + 16.0, screen.top() + 16.0), vec2(LEAF, tall));
+        kit.look.plate(p, "leaf", on.expand(4.0));
+        let at = on.min + vec2(16.0, 0.0);
+        let title = w.say(&format!("find.{}", text_of(&f["id"])));
+        kit.write_in(p, at + vec2(0.0, 8.0), LEAF - 32.0, &title, 27.0, HEAD, Weight::Title);
+        let mut y = 52.0;
+        for (words, colour) in lines {
+            kit.write(p, at + vec2(0.0, y), Align2::LEFT_CENTER, &words, SMALL, colour, Weight::Medium);
+            y += 24.0;
+        }
+        if opening {
+            let bar = Rect::from_min_size(at + vec2(0.0, y - 8.0), vec2(LEAF - 32.0, 13.0));
+            kit.bar(p, bar, num(&f["percent"]) as f32 / 100.0, if holder == "us" { GOLD } else { BAD });
+        }
     }
 
     /// What the plan kept on the screen still needs: each machine with how many stand of
@@ -385,6 +481,13 @@ fn put(
     let tall = galley.size().y;
     lines.push(Line::Words(vec2(x, *y), galley, colour));
     *y += tall;
+}
+
+/// Words with the keys that they name.
+fn keyed(kit: &Kit, play: &Play, say: &str) -> String {
+    let gaps: Vec<(String, &str)> = play.keys.iter().map(|(k, v)| (format!("k_{k}"), v.as_str())).collect();
+    let gaps: Vec<(&str, &str)> = gaps.iter().map(|(a, b)| (a.as_str(), *b)).collect();
+    kit.words.with(say, &gaps)
 }
 
 /// The very next step, with the keys that belong to it.
@@ -558,7 +661,7 @@ mod tests {
         let read = |file: &str| serde_json::from_str::<Map<String, Value>>(file).unwrap();
         let (hud, settings) =
             (read(include_str!("../../text/hud.json")), read(include_str!("../../text/settings.json")));
-        let hints: Vec<_> = hud.iter().filter(|(k, _)| k.starts_with("hint.")).collect();
+        let hints: Vec<_> = hud.iter().filter(|(k, _)| k.starts_with("hint.") || k.starts_with("tip.")).collect();
         assert!(hints.len() > 10);
         for (name, words) in hints {
             // The distance beside the arrow is filled where the arrow is drawn, not by `step`.

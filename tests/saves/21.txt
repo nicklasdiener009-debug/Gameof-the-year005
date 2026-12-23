@@ -1,10 +1,11 @@
 step 24003
-state hash 4592ddfef21955e62e5234f958d5238e
-sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 2, raids 3, fights 1, guests 1, people 1
+state hash e7f41d788f535e41adcd82daf9087023
+sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 2, raids 3, fights 1, finds 1, unknown 1, blueprints 1, guests 1, people 1
 
 # True with every content
 epoch 1
 team 0: stage settlement
+team 0: has find_bloomery_iron
 team 0: has first_camp
 team 1: stage settlement
 team 1: has first_camp

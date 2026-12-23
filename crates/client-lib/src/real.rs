@@ -99,12 +99,17 @@ impl Door for Real<'_> {
         match question["ask"].as_str() {
             Some("land") => screens.game.land = land(self.client),
             Some("map" | "factory") => screens.game.around = around(self.client),
+            Some("old_machine") => screens.game.old_machine = old_machine(self.client),
             // A lesson points the way to veins and fields.
             Some("lesson") => {
                 if screens.game.land.ore.is_empty() {
                     screens.game.land = land(self.client);
                 }
                 screens.game.around.me = somebody(self.client.me().feet, self.client.me().turn);
+            }
+            Some("finds") => {
+                screens.game.around.me = around_me(self.client);
+                screens.game.finds = finds(self.client);
             }
             _ => {}
         }
@@ -400,9 +405,59 @@ fn land(client: &Client) -> map::Land {
     map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }
 }
 
+/// Metres within which an old machine is noticed.
+const NOTICED_M: f64 = 200.0;
+
+fn old_machine(client: &Client) -> Option<map::OldMachine> {
+    let me = client.me().feet;
+    let (x, z) = (me[0] / 1000.0, me[2] / 1000.0);
+    let unsearched = client.land().old_machines().filter(|p| !client.searched().contains(&(p.x, p.z)));
+    let apart = |p: &&ff_terrain::Place| (metres(p.x) - x).hypot(metres(p.z) - z);
+    let nearest = unsearched.min_by(|a, b| apart(a).total_cmp(&apart(b)))?;
+    let studied = client.searching().filter(|(at, _)| *at == (nearest.x, nearest.z));
+    (studied.is_some() || apart(&nearest) <= NOTICED_M).then(|| map::OldMachine {
+        kind: nearest.kind.clone(),
+        dx: metres(nearest.x) - x,
+        dz: metres(nearest.z) - z,
+        there: studied.is_some(),
+        percent: studied.map_or(0.0, |s| s.1.into()),
+    })
+}
+
 fn somebody(feet: [f64; 3], turn: u16) -> map::Somebody {
     let (x, z) = (feet[0] / 1000.0, feet[2] / 1000.0);
     map::Somebody { name: String::new(), x, z, turn: f64::from(turn) / 65536.0 }
+}
+
+fn around_me(client: &Client) -> map::Somebody {
+    let me = client.me();
+    somebody(me.feet, me.turn)
+}
+
+fn finds(client: &Client) -> Vec<map::Find> {
+    let (tick, part) = client.moment();
+    let per_second = (ff_base::STEPS_PER_SECOND / ff_base::STEPS_PER_TICK) as f64;
+    let until = |at: u64| ((at.saturating_sub(tick) as f64 - f64::from(part)) / per_second).max(0.0);
+    let own = client.team();
+    let whose = |team| match team {
+        None => String::new(),
+        Some(t) if t == own => "us".into(),
+        Some(_) => "them".into(),
+    };
+    let known = |f: &ff_client_core::FindSeen| {
+        Some(map::Find {
+            id: client.content().finds.get(usize::from(f.kind))?.id.clone(),
+            x: metres(f.pos.x),
+            z: metres(f.pos.z),
+            falls_s: until(f.lands),
+            gone_s: if f.opened.is_some() { 0.0 } else { until(f.ends) },
+            percent: f.percent.into(),
+            holder: whose(f.holder),
+            opened: whose(f.opened),
+            left: f.left,
+        })
+    };
+    client.finds().iter().filter_map(known).collect()
 }
 
 /// The player, the rest of the team, what the team built, marked and found. Strangers must

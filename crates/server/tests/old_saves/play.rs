@@ -15,7 +15,7 @@ use ff_content::*;
 use ff_protocol::{Answer, JoinCode};
 use ff_save::State;
 use ff_server::{Entry, Game};
-use ff_terrain::Map;
+use ff_terrain::{Map, Pack, Place};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -48,10 +48,18 @@ pub struct Script {
     numbers: BTreeMap<PlayerId, u32>,
 }
 
+/// The test land with an old machine where the first team begins.
+fn land(content: &Content) -> Map {
+    let mut pack = Pack::read(&Map::test_map(content).to_pack()).unwrap();
+    let at = Map::test_map(content).start(TeamId(0));
+    pack.places.push(Place { kind: "ruin".into(), x: at.x, z: at.z });
+    Map::new(content, pack).unwrap()
+}
+
 impl Script {
     fn new(content: Content) -> Self {
         let content = Arc::new(war::with_early_raids(with_free_hands(content)));
-        let map = Arc::new(Map::test_map(&content));
+        let map = Arc::new(land(&content));
         let game = Game::new(content.clone(), map.clone(), 7).unwrap();
         Self { game, content, map, numbers: BTreeMap::new() }
     }
@@ -59,7 +67,7 @@ impl Script {
     /// From here on nobody makes anything out of nothing.
     fn go_on_with(&mut self, content: Content) {
         self.content = Arc::new(content);
-        self.map = Arc::new(Map::test_map(&self.content));
+        self.map = Arc::new(land(&self.content));
         self.game = Game::from_sections(self.content.clone(), self.map.clone(), self.game.sections()).unwrap();
     }
 
@@ -712,6 +720,9 @@ pub fn expedition(content: Content) -> Script {
     use ff_api::{Arrival, Size, TripId};
     let mut s = Script::new(content.clone());
     s.go_on_with(content);
+    // A round keeps the hash of its map, and a kept save is loaded on the plain test land.
+    s.map = Arc::new(Map::test_map(&s.content));
+    s.game = Game::from_sections(s.content.clone(), s.map.clone(), s.game.sections()).unwrap();
     s.server(ServerCommand::Started { epoch: 1 });
     s.server(ServerCommand::OpenRound { size: Size::Duo {} });
     let item = s.content.find_item("plank").unwrap();

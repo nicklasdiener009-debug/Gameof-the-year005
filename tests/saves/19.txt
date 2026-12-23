@@ -1,6 +1,6 @@
 step 98031
-state hash 94bdf754b8820de60f8ab800ad606b39
-sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 2, raids 3, fights 1, parcels 1, trips 1, gear 1, arrows 1, market 1, orders 1, looks 1, caches 1, pieces 1, people 1
+state hash 5baf32f2b7612585a124562656833953
+sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 2, raids 3, fights 1, parcels 1, trips 1, gear 1, finds 1, unknown 1, arrows 1, market 1, unknown 1, blueprints 1, looks 1, caches 1, pieces 1, people 1
 
 # True with every content
 epoch 2
@@ -15,6 +15,7 @@ team 0: has cooperage
 team 0: has crucible_craft
 team 0: has faster_belts
 team 0: has field_dressings
+team 0: has find_bloomery_iron
 team 0: has fire_and_iron
 team 0: has fire_and_sieve
 team 0: has first_camp

@@ -379,6 +379,19 @@ pub struct Clock {
     pub goods: Amounts,
 }
 
+/// Something rare that comes down somewhere in the world, for whoever gets there and holds
+/// the place. Saves name it by its text id.
+#[derive(Clone, Debug)]
+pub struct FindKind {
+    pub id: String,
+    /// Key parts for machine slots in it.
+    pub parts: u32,
+    /// Plans and recipes in it, out of those that are only ever found.
+    pub drawings: u32,
+    /// So long it lies there, in minutes of play, before it is gone.
+    pub stays_minutes: u32,
+}
+
 wire_enum! {
     /// The craft a player has chosen. The numbers are in saves and messages.
     #[derive(Copy, PartialOrd, Ord, Hash)]
@@ -467,6 +480,7 @@ pub struct Content {
     pub stages: Vec<Stage>,
     pub unlocks: Vec<Unlock>,
     pub clocks: Vec<Clock>,
+    pub finds: Vec<FindKind>,
     /// What a player can put into the slots of a machine, by item.
     pub parts: Vec<SlotPart>,
     /// What each trade changes, in the order of [`Trade`].
