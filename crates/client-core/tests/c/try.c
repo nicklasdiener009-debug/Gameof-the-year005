@@ -105,6 +105,19 @@ int main(int argc, char **argv) {
     uint32_t line = newest;
     CHECK(ff_can(c, &w, NULL, 0, NULL) == FF_PORT_TAKEN);
 
+    /* Everybody sees that something was built, for a second, and where the player looks. */
+    for (int i = 0; i < 60 && ff_frame(c)->me.at != line; i++) frame(c, 0);
+    f = ff_frame(c);
+    CHECK(f->me.doing == FF_BUILDING && f->me.at == line && f->me.doing_since <= f->tick);
+    CHECK(f->me.in_hand == -1 && f->me.worn[0] == -1 && f->me.worn[6] == -1);
+    for (int i = 0; i < 120; i++) frame(c, 0);
+    f = ff_frame(c);
+    CHECK(f->me.doing == FF_IDLE && f->me.at == 0 && f->me.doing_since <= f->tick);
+    volatile float none = 0.0f;
+    CHECK(ff_look_up(c, 31.0f) == 1 && ff_look_up(c, none / none) == 0 && ff_look_up(c, 1.0f / none) == 0);
+    frame(c, 0);
+    CHECK(ff_frame(c)->me.look_up == 30.0f && ff_look_up(NULL, 0.0f) == 0);
+
     /* Walk east for a second. */
     double before = ff_frame(c)->me.feet.x;
     w.what = FF_MOVE;
@@ -172,7 +185,7 @@ int main(int argc, char **argv) {
         w.id = FF_LETS_ITEMS;
         w.items = NULL;
         CHECK(ff_send(c, &w) == 0);
-        w.id = 6;
+        w.id = 7;
         CHECK(ff_send(c, &w) == 0);
         /* A wish from before there were filters is shorter. */
         w.what = FF_SET_SWITCH;

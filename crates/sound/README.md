@@ -24,7 +24,7 @@ Unreal gets it through `crates/client-lib` (`ff_sound_open` and on), and `unreal
 
 `Band` (`src/music.rs`) plays `data/music.json` on short recordings of instruments in `data/instruments/`, which `source/instruments.py` makes out of a free sound font (MIT, see NOTICE.txt there). `Mood` says what is going on: region, stage, night, tension, a fight.
 
-- **At home** a piece of two to three minutes, then three to six minutes of nothing. Each region has its own mode and leading instrument; night has a piece of its own. Each stage adds an instrument: drum, viol, voices, dulcimer.
+- **At home** a piece of two to three minutes, then three to six minutes of nothing. Each region has its own mode and two pieces that take turns, told apart by pace, metre and leading instrument; night has a piece of its own. No piece comes twice in a row. Each stage adds an instrument: drum, viol, voices, dulcimer.
 - **The main menu** (`scene` 1) and **expeditions** (`scene` 2, the sunken abbey) have a piece of their own, with short pauses.
 - **Cues** (`cue` 1 stage finished, 2 raid won, 3 raid lost) play once when `Mood::cue` changes to them, after a fight if one is on. They take the place of the piece and have no clock call; the stage cue quotes it and stops before its end.
 - **The great clock** ends every piece with twelve strokes, one a second, and stops after the eleventh. Only in the fifth stage does the twelfth sound.

@@ -29,7 +29,7 @@
 extern "C" {
 #endif
 
-#define FF_CLIENT_VERSION 1
+#define FF_CLIENT_VERSION 2
 
 typedef struct FfClient FfClient;
 
@@ -83,7 +83,8 @@ enum {
     FF_STOP_CRAFTING = 15, /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
     FF_SET_SPEED = 16,   /* entity (a crafter or extractor), amount (percent): see ff_settings */
     FF_RESET_PIN = 17,   /* entity (a generator or gearbox that is FF_PIN_BROKEN); costs nothing */
-    FF_SET_FILTER = 18,  /* from (an exit of a sorter), id (FF_LETS_NOTHING and so on), items, item_count */
+    FF_SET_FILTER = 18,  /* from (an exit of a sorter or splitter), id (FF_LETS_NOTHING and so on), items, item_count */
+                         /* a splitter takes only FF_LETS_ANYTHING and FF_LETS_SHARE, with amount (1 to 8) */
     FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
     FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
@@ -97,13 +98,14 @@ enum {
                           * offer this to players before the server tells clients about parcels. */
 };
 
-/* What an exit of a sorter lets through. */
+/* What an exit of a sorter or splitter lets through. */
 enum {
     FF_LETS_NOTHING = 1,
     FF_LETS_ANYTHING = 2,
     FF_LETS_ITEMS = 3,   /* the named ones: at least one, at most FfSettings.most_items */
     FF_LETS_UNNAMED = 4, /* what no exit of the sorter names */
-    FF_LETS_OVERFLOW = 5 /* what no other exit has room for */
+    FF_LETS_OVERFLOW = 5, /* what no other exit has room for */
+    FF_LETS_SHARE = 6     /* of a splitter: so many items in each round; the others get one */
 };
 
 /* One stop of a horse cart's round. */
@@ -162,6 +164,19 @@ enum {
 /* FfBody.moving is a sum of these. */
 enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4 };
 
+/* FfBody.doing and FfMe.doing. A single act, such as building something, shows for a second,
+ * and as long as the same is done again within that time. The others last as long as they last.
+ * What was refused never shows. */
+enum {
+    FF_IDLE = 0,
+    FF_BUILDING = 1,
+    FF_TAKING_AWAY = 2,
+    FF_WORKING = 3,   /* used a machine, chest, door or horse */
+    FF_CARRYING = 4,  /* something large, with both hands. Not before there are raids */
+    FF_GATHERING = 5, /* by hand, at an ore place */
+    FF_CRAFTING = 6   /* by hand */
+};
+
 typedef struct FfMe {
     int64_t player; /* -1 until the server has let us in */
     FfPoint feet;   /* where to draw them now */
@@ -169,6 +184,14 @@ typedef struct FfMe {
     FfPos pos;      /* in the simulation, at the end of the last step */
     uint32_t turn;
     uint32_t on_ground;
+    /* As others see it: see FfBody. The angle is there at once, the rest comes from the server
+     * and shows at the same moment as that of the others. */
+    float look_up;
+    uint32_t doing;
+    uint64_t doing_since;
+    uint32_t at;
+    int32_t in_hand;
+    int32_t worn[7];
 } FfMe;
 
 /* Somebody else. */
@@ -178,6 +201,13 @@ typedef struct FfBody {
     uint32_t moving;
     uint32_t team;
     FfPoint feet;
+    float look_up;        /* degrees, up is positive; sent in steps of 3 and evened out like `turn` */
+    uint32_t doing;       /* FF_IDLE and so on */
+    uint64_t doing_since; /* the tick of 50 ms in which it began, never later than FfFrame.tick */
+    uint32_t at;          /* the entity it is done to, or 0: nothing, or nothing we know of. What was
+                           * taken away has been in FfFrame.gone already */
+    int32_t in_hand;      /* an item, or -1 */
+    int32_t worn[7];      /* items, or -1: head, chest, stomach, left arm, right arm, left leg, right leg */
 } FfBody;
 
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */
@@ -429,7 +459,7 @@ typedef struct FfMachine {
 typedef struct FfExit {
     uint32_t port;  /* place in the list of openings, as for FF_SET_FILTER */
     uint32_t lets;  /* FF_LETS_NOTHING and so on */
-    const int32_t *items; /* with FF_LETS_ITEMS */
+    const int32_t *items; /* with FF_LETS_ITEMS; with FF_LETS_SHARE one number, the share */
     size_t item_count;
 } FfExit;
 
@@ -789,6 +819,10 @@ void ff_close(FfClient *client);
 /* Queues a wish. Gives the number that FF_DONE, FF_REFUSED or FF_NOT_KNOWN will carry; 0 for
  * FF_MOVE and for a wish that can't be read. */
 uint32_t ff_send(FfClient *client, const FfWish *wish);
+/* Where the player looks, in degrees above the horizon, for others to see: FfBody.look_up. Call
+ * it when it changes; it holds until the next one. Beyond 90 it counts as 90. Gives 0 and changes
+ * nothing when it is no number or endless, else 1. */
+int32_t ff_look_up(FfClient *client, float degrees);
 /* Would it succeed right now? Writes up to `room` parts of the cost and their number. For
  * something to build the cost is also there when it is refused, if it is known. */
 int32_t ff_can(FfClient *client, const FfWish *wish, FfStack *cost, size_t room, size_t *count);

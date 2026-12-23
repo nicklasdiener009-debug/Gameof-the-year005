@@ -28,7 +28,7 @@
 //! - Liquids count in litres and never leave a machine by hand. How pipes work is in
 //!   `pipes.rs`. Whoever takes down a machine or changes its recipe loses the liquid in it.
 //!
-//! Not there yet, and refused: gases, pumps, pipes that branch, carts, mergers with a priority,
+//! Not there yet, and refused: gases, pumps, pipes that branch, carts,
 //! machines with a second supply. Power storage does nothing, and shafts have no limit.
 
 mod belt;

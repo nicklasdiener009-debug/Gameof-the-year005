@@ -35,6 +35,7 @@ fn sign(state: &str) -> (&'static str, Color32) {
         "waiting" => ("ui.clock", BRASS),
         "blocked" => ("ui.warning", BAD),
         "no_power" => ("ui.power", BAD),
+        "pin_broken" => ("ui.warning", BAD),
         "off" => ("ui.minus", SOFT),
         "no_recipe" => ("ui.hammer", BRASS),
         _ => ("ui.tick", GOLD),
@@ -66,6 +67,9 @@ impl Machine {
             inside(ui, w.room, "gone", |ui| kit.text(ui, kit.say("machine.gone"), BODY, TEXT, Weight::Regular));
             return if w.closed { Next::Close } else { Next::Stay };
         }
+        if !a["sorter"].is_null() {
+            return self.sorter(ui, kit, &a);
+        }
         let id = text_of(&a["machine"]);
         let crafts = a["kind"] == "crafter";
         let speeds = list(&a["speeds"]).len();
@@ -85,6 +89,10 @@ impl Machine {
         say(self.state(ui, kit, &a, cut_top(&mut room, 74.0)));
         if let Some(slot) = self.picking.clone() {
             say(self.picker(ui, kit, &a, &slot, room));
+            return next;
+        }
+        if !a["market"].is_null() {
+            say(self.market(ui, kit, &a["market"], room));
             return next;
         }
         let give = if crafts && room.width() < WIDE { 50.0 } else { 0.0 };
@@ -160,6 +168,12 @@ impl Machine {
                 TEXT,
                 Weight::Bold,
             );
+        }
+        if state == "pin_broken" {
+            if kit.button_at(ui, switch, &kit.say("machine.reset_pin"), Kind::Main, true).clicked() {
+                return self.wish(json!({"do": "reset_pin"}));
+            }
+            return Next::Stay;
         }
         let on = yes(&a["on"]);
         let (key, kind) = if on { ("machine.switch_off", Kind::Plain) } else { ("machine.switch_on", Kind::Main) };
@@ -508,6 +522,128 @@ impl Machine {
         Next::Stay
     }
 
+    /// The market hall: what the bag holds goes out for coins, and coins buy raw materials.
+    fn market(&mut self, ui: &mut Ui, kit: &Kit, m: &Value, mut place: Rect) -> Next {
+        let mut next = Next::Stay;
+        let coins = kit.words.number(num(&m["coins"]), 0);
+        let head = cut_top(&mut place, 34.0);
+        inside(ui, head, "coins", |ui| {
+            kit.text(ui, kit.words.with("machine.market.coins", &[("n", &coins)]), BIG, HEAD, Weight::Bold);
+        });
+        let half = place.width() / 2.0 - 8.0;
+        let left = cut_left(&mut place, half);
+        cut_left(&mut place, 16.0);
+        for (side, place, key) in [("sell", left, "machine.market.sell"), ("buy", place, "machine.market.buy")] {
+            let mut room = place;
+            let head = cut_top(&mut room, 30.0);
+            inside(ui, head, key, |ui| kit.heading(ui, &kit.say(key)));
+            scrolled(ui, room, side, |ui| {
+                let rows = list(&m[side]);
+                if rows.is_empty() {
+                    let none = kit.say(&format!("machine.market.no_{side}"));
+                    kit.text(ui, none, BODY, SOFT, Weight::Regular);
+                }
+                for row in rows {
+                    let wish = ui.push_id(text_of(&row["item"]), |ui| deal(ui, kit, side, row, num(&m["coins"]))).inner;
+                    if let Some(amount) = wish {
+                        next = self.wish(json!({"do": side, "item": row["item"], "amount": amount}));
+                    }
+                }
+            });
+        }
+        next
+    }
+
+    /// A sorting gate: one rule for each exit, and the products that it names.
+    fn sorter(&mut self, ui: &mut Ui, kit: &Kit, a: &Value) -> Next {
+        let w = kit.window(ui, &kit.words.name("transport", text_of(&a["machine"])), vec2(1000.0, 620.0));
+        let mut next = if w.closed { Next::Close } else { Next::Stay };
+        let mut room = w.room;
+        let gate = &a["sorter"];
+        let exits = list(&gate["exits"]);
+        // The exit whose products are being named.
+        if let Some(port) = self.picking.clone() {
+            let Some(exit) = exits.iter().find(|e| e["port"].as_u64() == port.parse().ok()) else {
+                self.picking = None;
+                return next;
+            };
+            let named: Vec<&str> = list(&exit["items"]).iter().map(text_of).collect();
+            let head = cut_top(&mut room, 38.0);
+            let back = Rect::from_min_size(head.min, vec2(84.0, 36.0));
+            if kit.button_at(ui, back, &kit.say("machine.back"), Kind::Plain, true).clicked() {
+                self.picking = None;
+            }
+            let most = num(&gate["most"]) as usize;
+            let note = kit.words.with("machine.sorter.pick", &[("n", &most.to_string())]);
+            kit.write_in(
+                ui.painter(),
+                pos2(back.right() + 18.0, head.top() + 8.0),
+                700.0,
+                &note,
+                BODY,
+                SOFT,
+                Weight::Regular,
+            );
+            scrolled(ui, room, "products", |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for item in list(&gate["choices"]).iter().map(text_of) {
+                        let on = named.contains(&item);
+                        let kind = if on { Kind::Main } else { Kind::Plain };
+                        let name = kit.words.name("item", item);
+                        // One rule takes the place of another when there is room for only one.
+                        let can = on || most == 1 || named.len() < most;
+                        if kit.button(ui, &name, kind, can, vec2(228.0, 34.0)).clicked() {
+                            let items: Vec<&str> = if on {
+                                named.iter().copied().filter(|i| *i != item).collect()
+                            } else if most == 1 {
+                                vec![item]
+                            } else {
+                                named.iter().copied().chain([item]).collect()
+                            };
+                            let rule = if items.is_empty() { "nothing" } else { "items" };
+                            next = self
+                                .wish(json!({"do": "set_filter", "port": exit["port"], "rule": rule, "items": items}));
+                        }
+                    }
+                });
+            });
+            return next;
+        }
+        scrolled(ui, room, "exits", |ui| {
+            for (n, exit) in exits.iter().enumerate() {
+                let number = (n + 1).to_string();
+                let rule = text_of(&exit["rule"]);
+                let names: Vec<String> =
+                    list(&exit["items"]).iter().map(|i| kit.words.name("item", text_of(i))).collect();
+                let now = match rule {
+                    "items" => names.join(&kit.say("machine.comma")),
+                    _ => kit.say(&format!("machine.sorter.{rule}")),
+                };
+                kit.heading(ui, &kit.words.with("machine.sorter.exit", &[("n", &number), ("rule", &now)]));
+                ui.push_id(n, |ui| {
+                    ui.horizontal(|ui| {
+                        for choice in ["items", "anything", "unnamed", "overflow", "nothing"] {
+                            let kind = if choice == rule { Kind::Main } else { Kind::Plain };
+                            let label = kit.say(&format!("machine.sorter.set_{choice}"));
+                            let button = kit.button(ui, &label, kind, true, vec2(180.0, 34.0));
+                            kit.speak(&button, &format!("{number}: {label}"), true);
+                            if !button.clicked() {
+                                continue;
+                            }
+                            if choice == "items" {
+                                self.picking = Some(exit["port"].to_string());
+                            } else {
+                                next = self.wish(json!({"do": "set_filter", "port": exit["port"], "rule": choice}));
+                            }
+                        }
+                    });
+                });
+                ui.add_space(8.0);
+            }
+        });
+        next
+    }
+
     fn parts(&mut self, ui: &mut Ui, kit: &Kit, a: &Value, place: Rect) -> Next {
         let mut next = Next::Stay;
         scrolled(ui, place, "parts", |ui| {
@@ -554,7 +690,7 @@ impl Machine {
         let height = 54.0 + lines.iter().map(|g| g.size().y).sum::<f32>();
         let (space, _) = ui.allocate_exact_size(vec2(ui.available_width(), height + 4.0), Sense::hover());
         let on = Rect::from_min_size(space.min + vec2(0.0, 1.0), vec2(wide, height));
-        let kind = kit.say(&format!("machine.slot.{id}"));
+        let kind = kit.say(&format!("machine.slot.{}", kind_of(id)));
         let card =
             kit.card(ui, on, ui.scope_id().with(("slot", id)), &kind, if open { Card::Plain } else { Card::Off });
         let p = ui.painter();
@@ -687,12 +823,12 @@ impl Machine {
             &p,
             pos2(back.right() + 18.0, head.center().y),
             Align2::LEFT_CENTER,
-            &kit.say(&format!("machine.choose.{slot}")),
+            &kit.say(&format!("machine.choose.{}", kind_of(slot))),
             27.0,
             HEAD,
             Weight::Bold,
         );
-        let tip = kit.say(&format!("machine.slot_tip.{slot}"));
+        let tip = kit.say(&format!("machine.slot_tip.{}", kind_of(slot)));
         kit.write_in(
             &p,
             pos2(back.right() + 44.0 + wide, head.center().y - 9.0),
@@ -737,6 +873,45 @@ impl Machine {
         }
         next
     }
+}
+
+/// One line of the market with its two buttons. Returns how much to sell or buy.
+fn deal(ui: &mut Ui, kit: &Kit, side: &str, row: &Value, coins: f64) -> Option<f64> {
+    let item = text_of(&row["item"]);
+    let name = kit.words.name("item", item);
+    let selling = side == "sell";
+    let (most, each) = if selling {
+        (num(&row["have"]), num(&row["value"]))
+    } else {
+        let price = num(&row["price"]);
+        ((coins / price).floor().min(num(&row["left"])), price)
+    };
+    let number = |n: f64| kit.words.number(n, 0);
+    let count = number(if selling { num(&row["have"]) } else { num(&row["left"]) });
+    let words = kit
+        .words
+        .with(&format!("machine.market.{side}_line"), &[("item", &name), ("n", &count), ("price", &number(each))]);
+    let mut chosen = None;
+    ui.horizontal(|ui| {
+        let (icon, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());
+        kit.draw_icon(ui.painter(), &format!("item.{item}"), icon, Color32::WHITE);
+        let wide = ui.available_width() - 196.0;
+        ui.allocate_ui(vec2(wide, 34.0), |ui| {
+            ui.set_width(wide);
+            kit.text(ui, words, SMALL, TEXT, Weight::Regular);
+        });
+        // Ten at a time, or all that there is.
+        for (key, amount) in [("one", 1.0), ("many", most.min(100.0))] {
+            let label = kit.words.with(&format!("machine.market.{side}_{key}"), &[("n", &number(amount.max(1.0)))]);
+            let spoken = format!("{label} {name}");
+            let button = kit.button(ui, &label, Kind::Plain, amount >= 1.0 && most >= 1.0, vec2(88.0, 32.0));
+            kit.speak(&button, &spoken, amount >= 1.0 && most >= 1.0);
+            if button.clicked() {
+                chosen = Some(amount);
+            }
+        }
+    });
+    chosen
 }
 
 /// One part to choose. Returns what comes into the slot when its button is pressed.
@@ -873,6 +1048,11 @@ fn dial(ui: &Ui, middle: egui::Pos2, reach: f32, done: f32, tint: Color32, worki
 }
 
 /// What a part gives and what it takes, in words.
+/// `boost1` to `boost3` are three slots of one kind.
+fn kind_of(slot: &str) -> &str {
+    slot.trim_end_matches(|c: char| c.is_ascii_digit())
+}
+
 fn effects(kit: &Kit, effects: &Value) -> (Vec<String>, Vec<String>) {
     let w = &kit.words;
     let (mut good, mut bad) = (vec![], vec![]);
@@ -891,6 +1071,7 @@ fn effects(kit: &Kit, effects: &Value) -> (Vec<String>, Vec<String>) {
             }
             "free_run_every" => good.push(w.with("machine.effect.free_run_every", &[("n", &w.number(num(value), 0))])),
             "bell" => good.push(w.say("machine.effect.bell")),
+            "top_speed_pct" => good.push(w.with("machine.effect.top_speed_pct", &[("n", &w.number(num(value), 0))])),
             "max_setting_pct" => {
                 bad.push(w.with("machine.effect.max_setting_pct", &[("at", &percent(kit, num(value)))]))
             }

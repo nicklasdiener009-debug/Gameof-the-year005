@@ -34,7 +34,7 @@ wire_struct! {
 }
 
 wire_enum! {
-    /// What an exit of a sorter lets through.
+    /// What an exit of a sorter lets through, or how much of everything one of a splitter gets.
     #[derive(PartialOrd, Ord)]
     pub enum Filter {
         1 Nothing {},
@@ -45,6 +45,9 @@ wire_enum! {
         4 Unnamed {},
         /// What no other exit has room for at this moment, or ever.
         5 Overflow {},
+        /// Of a splitter only: this many items in each round, where an exit without a share
+        /// gets one.
+        6 Share { parts: u8 },
     }
 }
 

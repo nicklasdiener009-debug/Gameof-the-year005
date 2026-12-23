@@ -15,8 +15,11 @@ use std::collections::BTreeMap;
 
 /// No content allows a machine to run faster, in percent.
 pub const MOST_SPEED: u32 = 250;
-/// What is in the slots of a machine: tool, drive and mount.
+/// What is in the slots of a machine: tool, drive, mount, then three for speed parts.
 pub type Slots = [Option<ItemId>; PART_SLOTS + BOOST_SLOTS];
+
+/// The largest share an exit of a splitter can have.
+pub const MOST_SHARE: u8 = 8;
 
 /// No junction can have more.
 pub const MOST_EXITS: usize = 8;
@@ -334,19 +337,25 @@ pub struct Tank {
     pub have: u32,
 }
 
-/// Splitter, merger or sorter. Takes in one item per tick, from the entrances in turn, for
-/// the exit that has waited longest.
+/// Splitter, merger or sorter. Takes in one item per tick, from the entrances in turn or the
+/// first that has one, for the exit that has waited longest.
 #[derive(Clone, Default)]
 pub struct Junction {
     pub turn_in: u8,
+    /// The entrances don't take turns: the first in the order of the ports goes first.
+    pub first: bool,
     pub exits: u8,
     /// See `order()`. In here and not in a list of its own, which would lie elsewhere in memory.
     pub order: [u8; MOST_EXITS],
     /// An item for each exit that waits for room on its belt. So a slow belt always finds
     /// its next item, also when goods come in seldom.
     pub held: [Option<ItemId>; MOST_EXITS],
-    /// Of each exit of a sorter; others have none.
+    /// Of each exit of a sorter, and of a splitter with shares; others have none.
     pub filters: Vec<Filter>,
+    /// With shares: what each exit has got in this round.
+    pub given: [u8; MOST_EXITS],
+    /// A post holds no item of its own.
+    pub post: bool,
 }
 
 /// Everything of a site that nodes touch besides themselves.
@@ -725,19 +734,34 @@ impl Store {
 
 impl Junction {
     /// With at most `MOST_EXITS`.
-    pub fn new(exits: usize, sorts: bool) -> Self {
+    pub fn new(exits: usize, sorts: bool, first: bool) -> Self {
         Self {
+            first,
             exits: exits as u8,
             turn_in: 0,
             order: std::array::from_fn(|i| i as u8),
             held: [None; MOST_EXITS],
             filters: vec![Filter::Anything {}; if sorts { exits } else { 0 }],
+            given: [0; MOST_EXITS],
+            post: false,
         }
     }
 
     /// All exits, first the one that has got nothing for the longest time.
     pub fn order(&self) -> &[u8] {
         &self.order[..usize::from(self.exits)]
+    }
+
+    pub fn has_shares(&self) -> bool {
+        self.filters.iter().any(|f| matches!(f, Filter::Share { .. }))
+    }
+
+    /// How many items this exit gets in each round.
+    pub fn share(&self, exit: usize) -> u8 {
+        match self.filters.get(exit) {
+            Some(Filter::Share { parts }) => *parts,
+            _ => 1,
+        }
     }
 
     /// The first exit in `order` that is `open` and lets this item through. Those that are
@@ -750,12 +774,18 @@ impl Junction {
             let good = self.exits == 1 || soon(first);
             return if good { Some(first) } else { all.find(|o| soon(*o)).or(Some(first)) };
         }
+        if self.has_shares() {
+            // One that still has something to get in this round; if none that is open has,
+            // the next round begins.
+            let rank = |o: &usize| (self.given[*o] >= self.share(*o), !soon(*o));
+            return self.order().iter().map(|o| usize::from(*o)).filter(|o| open(*o)).min_by_key(rank);
+        }
         let names = |f: &Filter| matches!(f, Filter::Items { items } if items.contains(&item));
         let named = self.filters.iter().any(names);
         let mut best = None;
         for o in self.order().iter().map(|o| usize::from(*o)).filter(|o| open(*o)) {
             let fits = match self.filters.get(o) {
-                None | Some(Filter::Anything {} | Filter::Overflow {}) => true,
+                None | Some(Filter::Anything {} | Filter::Overflow {} | Filter::Share { .. }) => true,
                 Some(Filter::Nothing {}) => false,
                 Some(f @ Filter::Items { .. }) => names(f),
                 Some(Filter::Unnamed {}) => !named,
@@ -785,7 +815,7 @@ impl Junction {
                 held.take().into_iter().for_each(|item| floor.put(belt, item));
             }
         }
-        let mut turn = usize::from(self.turn_in);
+        let mut turn = if self.first { 0 } else { usize::from(self.turn_in) };
         for _ in ins {
             let entrance = ins[turn];
             turn = if turn + 1 == ins.len() { 0 } else { turn + 1 };
@@ -796,14 +826,23 @@ impl Junction {
             // The next item comes a gap later at the earliest: too late for some exits.
             let soon = |o: usize| floor.belts[outs[o]].free_within(from.gap, floor.clock.now);
             let Some(item) = from.first() else { continue };
-            let Some(o) = self.exit_for(item, |o| self.is_open(o, outs), soon) else { continue };
+            let open = |o| self.is_open(o, outs) && (!self.post || floor.is_free(outs[o]));
+            let Some(o) = self.exit_for(item, open, soon) else { continue };
             floor.take(entrance);
+            if self.has_shares() {
+                if self.given[o] >= self.share(o) {
+                    self.given = [0; MOST_EXITS];
+                }
+                self.given[o] += 1;
+            }
             if floor.is_free(outs[o]) {
                 floor.put(outs[o], item);
             } else {
                 self.held[o] = Some(item);
             }
-            self.turn_in = turn as u8;
+            if !self.first {
+                self.turn_in = turn as u8;
+            }
             let mut served = self.order().iter().position(|x| usize::from(*x) == o).unwrap_or(0) + 1;
             while served < usize::from(self.exits) {
                 self.order.swap(served - 1, served);
@@ -818,6 +857,11 @@ impl Junction {
             } else {
                 open |= belt != NONE;
             }
+        }
+        // A post waits for the belt behind it.
+        if self.post && open && !floor.is_free(outs[0]) {
+            next = next.min(floor.when_free(outs[0]));
+            open = false;
         }
         // What comes next can only go on if there is a place for it.
         if open {

@@ -17,6 +17,9 @@ fn until(reach: &str) -> Option<&str> {
     reach.strip_prefix("stage:")
 }
 
+/// The one machine where goods are sold and bought.
+const MARKET: &str = "market_hall";
+
 impl Screens {
     pub fn new(all: Catalogue, game: Game) -> Self {
         Self { all, game, start: Start::default() }
@@ -182,6 +185,20 @@ impl Screens {
         json!({"groups": groups})
     }
 
+    /// What can be sold from the bag, and what the hall sells to the team today.
+    fn market(&self) -> Value {
+        let value = |item: &str| self.all.items.get(item).and_then(|i| i.value).unwrap_or(0.0);
+        let mut sell: BTreeMap<&str, u32> = BTreeMap::new();
+        for s in self.game.bag.iter().filter(|s| value(&s.item) > 0.0) {
+            *sell.entry(&s.item).or_default() += s.amount;
+        }
+        let sell: Vec<Value> =
+            sell.into_iter().map(|(item, have)| json!({"item": item, "have": have, "value": value(item)})).collect();
+        let buy: Vec<Value> =
+            self.game.offers.iter().map(|o| json!({"item": o.item, "price": o.price, "left": o.left})).collect();
+        json!({"coins": self.game.coins, "sell": sell, "buy": buy})
+    }
+
     fn machine(&self, entity: u64) -> Option<Value> {
         let at = self.game.machine(entity)?;
         let all = &self.all;
@@ -255,6 +272,7 @@ impl Screens {
             "speed": at.setup.speed, "speed_pct": now.as_ref().map(|p| p.speed_pct), "speeds": speeds,
             "now": now, "holds": at.holds.iter().map(|s| json!({"item": s.item, "amount": s.amount})).collect::<Vec<_>>(),
             "choices": choices, "slots": slots,
+            "market": (m.id == MARKET).then(|| self.market()),
         }))
     }
 

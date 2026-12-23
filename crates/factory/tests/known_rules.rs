@@ -522,7 +522,11 @@ fn filters_that_make_no_sense_are_refused() {
         (1, 1, items(vec![ItemId(u16::MAX)]), Err(Refusal::NoSuchThing {})),
         (1, 0, ANYTHING, Err(Refusal::WrongPort {})),
         (1, 4, ANYTHING, Err(Refusal::WrongPort {})),
-        (3, 1, ANYTHING, Err(Refusal::NotPossibleHere {})),
+        // A splitter has shares and nothing else, a sorter has none.
+        (3, 1, NOTHING, Err(Refusal::Invalid {})),
+        (3, 1, Filter::Share { parts: 0 }, Err(Refusal::Invalid {})),
+        (3, 1, Filter::Share { parts: 9 }, Err(Refusal::Invalid {})),
+        (1, 1, Filter::Share { parts: 2 }, Err(Refusal::Invalid {})),
         (4, 1, ANYTHING, Err(Refusal::NotPossibleHere {})),
         (5, 1, ANYTHING, Err(Refusal::NoSuchThing {})),
     ] {
