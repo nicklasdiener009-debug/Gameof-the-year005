@@ -10,9 +10,9 @@ from pump import body as b
 
 
 def swing(u):
-    """Angle of the beam after the share u of a round of the crank, positive when its east end stands high."""
+    """Angle of the beam round x after the share u of a round of the crank, positive when its north end stands high."""
     a = 2 * math.pi * u
-    return math.atan2(b.THROW * math.sin(a), b.BEAM - b.CRANK - b.THROW * math.cos(a))
+    return -math.atan2(b.THROW * math.sin(a), b.BEAM - b.CRANK - b.THROW * math.cos(a))
 
 
 def special(name, does, rest, film=True):
@@ -20,7 +20,7 @@ def special(name, does, rest, film=True):
         return None
     turns, side = 1 / b.RATIO, does.get("side", 0)
     if does["swings"] == "beam":
-        return Row(name, turns, lambda u: (moved(rest, axis="y", angle=-swing(u)), 1.0))
+        return Row(name, turns, lambda u: (moved(rest, axis="x", angle=swing(u)), 1.0))
     rise = lambda u: side * b.HEAD * swing(u)
     if does["swings"] == "plate":
         return Row(name, turns, lambda u: (moved(rest, z=rise(u)), 1.0))
