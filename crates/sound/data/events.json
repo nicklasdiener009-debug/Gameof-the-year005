@@ -37,7 +37,8 @@
     "Clashed": "blade_clash",
     "Fell": "body_falls",
     "GotUp": "armour_leather",
-    "NewBreath": "breath"
+    "NewBreath": "breath",
+    "TripOver": {"silent": "no sound yet"}
   },
   "PlayerCommand": {
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
@@ -57,6 +58,7 @@
     "Sell": "market_coins",
     "Buy": "market_coins",
     "StopCrafting": "menu_press",
+    "SetCrest": "menu_press",
     "SetSpeed": {"silent": "heard as SiteChange.SetSpeed"},
     "ResetPin": {"silent": "heard as SiteChange.ResetPin"},
     "SetFilter": {"silent": "heard as SiteChange.SetFilter"},
@@ -167,7 +169,9 @@
     "Carts": {"silent": "positions of carts, not a happening"},
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
     "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"},
-    "Parcels": {"silent": "state; taking things down has its own sound"}
+    "Parcels": {"silent": "state; taking things down has its own sound"},
+    "Party": {"silent": "state; no sound yet"},
+    "Round": {"silent": "state; no sound yet"}
   },
   "End": {
     "Other": "link_lost",
@@ -183,7 +187,8 @@
     "TeamFull": "link_lost",
     "Version": "link_lost",
     "Map": "link_lost",
-    "Stranger": "link_lost"
+    "Stranger": "link_lost",
+    "Crossing": {"silent": "the game goes on in another world"}
   },
   "Answer": {
     "Done": {"silent": "what was done has its own sound"},

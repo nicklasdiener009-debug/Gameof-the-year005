@@ -1094,9 +1094,15 @@ fn in_hand(content: &Content, item: ItemId) -> Result<(), Refusal> {
 /// What is inside; `all` counts the inputs being worked on.
 pub fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
     let mut sum = BTreeMap::new();
+    each_held(node, all, &mut |item, n| *sum.entry(item).or_default() += u64::from(n));
+    sum
+}
+
+/// The same, one pile at a time and in no promised order. An item may come more than once.
+pub fn each_held(node: &Node, all: bool, each: &mut impl FnMut(ItemId, u32)) {
     let mut add = |item, n: u32| {
         if n > 0 {
-            *sum.entry(item).or_default() += u64::from(n);
+            each(item, n);
         }
     };
     node.parked.iter().for_each(|(i, n)| add(*i, *n));
@@ -1113,7 +1119,6 @@ pub fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
         What::Tank(t) => add(t.item, t.have),
         What::Nothing => {}
     }
-    sum
 }
 
 /// Parked items first, then products, then inputs.

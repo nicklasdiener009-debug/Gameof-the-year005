@@ -47,6 +47,7 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Bye {}, Reliable, vec![6]),
         (Ask {}, Reliable, vec![7]),
         (Swings { list: vec![swing(9)] }, Lossy, vec![8, 1, 9, 172, 2, 1, 2, 172, 2, 1, 5, 1, 254, 1]),
+        (Ready { yes: true, map: StateHash([7; 16]) }, Reliable, [vec![9, 1], vec![7; 16]].concat()),
     ]
 }
 
@@ -94,6 +95,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
     let mut welcome = vec![1, 4, 3, 172, 2, 200, 1, 1];
     welcome.extend([7; 16]);
     welcome.extend(b"\x08JBAAAAAA");
+    welcome.extend([172, 2]);
     let answered = |number, answer| Answered { number, step: 300, answer };
     let you = OwnBody { pos: Pos::new(1, -1, 2), rest: (1, 2, 300), up: -1, ride: None };
     let place = MountPlace {
@@ -134,6 +136,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 same_run: true,
                 map: StateHash([7; 16]),
                 code: JoinCode::from_random(28),
+                world: 300,
             },
             Reliable,
             welcome,
@@ -185,6 +188,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                     delivery: vec![Delivery { item: ItemId(4), all: 200, missing: 5 }],
                     begun: vec![(UnlockId(6), vec![(ItemId(7), 8)])],
                     offers: vec![Offer { item: ItemId(9), price: 10, left: 11 }],
+                    market: MarketNews {
+                        next_bell: 5,
+                        full_left: 6,
+                        goods: vec![MarketGood { item: ItemId(7), percent: 110, fresh: 8 }],
+                    },
                     lessons: vec![LessonNews { unlock: UnlockId(3), done: 2, have: vec![5, 0] }],
                     raid: RaidNews {
                         hour: 3,
@@ -203,12 +211,13 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         missing: vec![(ItemId(4), 5)],
                         drawings: vec![UnlockId(6)],
                     }],
+                    crests: vec![(TeamId(2), 9)],
                 },
             },
             Reliable,
             vec![
-                14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 1, 3, 2, 2, 5, 0, 3, 200, 1, 1, 1, 4,
-                2, 1, 0, 1, 1, 2, 1, 1, 1, 4, 5, 1, 6,
+                14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 5, 6, 1, 7, 110, 8, 1, 3, 2, 2, 5, 0,
+                3, 200, 1, 1, 1, 4, 2, 1, 0, 1, 1, 2, 1, 1, 1, 4, 5, 1, 6, 1, 2, 9,
             ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
@@ -271,6 +280,12 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             },
             Reliable,
             vec![32, 1, 7, 2, 1, 4, 1, 3, 50, 1, 6],
+        ),
+        (Party { ready: vec![PlayerId(4)], why: Some(Refusal::NoRoom {}) }, Reliable, vec![38, 1, 4, 1, 6]),
+        (
+            Round { exits_open: 300, ends: 400, leaves: Some(9), chests: vec![(EntityId(1), ItemId(3), 5)] },
+            Reliable,
+            vec![39, 172, 2, 144, 3, 1, 9, 1, 1, 3, 5],
         ),
     ]
 }
@@ -520,7 +535,8 @@ fn the_largest_values_fit() {
         done: u32::MAX,
         same_run: true,
         map,
-        code: JoinCode::typed(&"x".repeat(100))
+        code: JoinCode::typed(&"x".repeat(100)),
+        world: u64::MAX,
     }
     .encode()
     .is_ok());

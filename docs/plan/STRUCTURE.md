@@ -65,7 +65,8 @@ One owner per folder. Others ask the owner, or send a pull request that the owne
 | `crates/expeditions/` | rounds on an extraction map: entrances, exits, loot, end time | raiding and defence |
 | `crates/animals/` | horses, guard animals | animals and horses |
 | `crates/terrain/` | height map, ore places, collision of the land, region loading | world and terrain |
-| `crates/progress/` | stages, unlocks, deliveries, market | content data |
+| `crates/progress/` | stages, unlocks, deliveries, market |
+| `crates/economy/` | prices at the Market Hall that move with what is made and sold; `world` asks it, coins stay in `progress` | content data | content data |
 | `crates/content/` | loads and checks `content/` | content data |
 | `crates/protocol/` | messages, their encoding and version | networking and server |
 | `crates/server/` | the headless program | networking and server |
@@ -105,7 +106,7 @@ The test-only package `crates/crossing-tests` runs the two worlds and the ledger
 
 `base` ◄ `content`, `api` ◄ each system crate ◄ `world` ◄ `save`, `protocol` ◄ `server`, `client-core` ◄ `client-lib` ◄ engine.
 
-`client-core` also uses `hands`, and `factory`, `players`, `building` and `terrain`: it mirrors factories, predicts your own steps and says whether something can be built, all with the server's own code. `server` reads bodies and buildings out of `players` and `building` to tell clients about them, and only its tests use `client-core`: real clients play on a real server. `client-lib` runs that same `server` on a thread of its own when a player starts a world on their own computer; the player then joins it over the network like everybody else. System crates never import each other. They talk through commands, events and letters in `crates/api/`. A check in `tools/ci/` reads the dependency list and fails on a forbidden arrow, so this does not rest on discipline.
+`client-core` also uses `hands`, and `factory`, `players`, `building` and `terrain`: it mirrors factories, predicts your own steps and says whether something can be built, all with the server's own code. `server` reads bodies and buildings out of `players` and `building` to tell clients about them, and only its tests use `client-core`: real clients play on a real server. It holds the rounds and, with `ledger`, `trips` and `expeditions`, takes players into them and home. `client-lib` runs that same `server` on a thread of its own when a player starts a world on their own computer; the player then joins it over the network like everybody else. System crates never import each other. They talk through commands, events and letters in `crates/api/`. A check in `tools/ci/` reads the dependency list and fails on a forbidden arrow, so this does not rest on discipline.
 
 ## Names
 

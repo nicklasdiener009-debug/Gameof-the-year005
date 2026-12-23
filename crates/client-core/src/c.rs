@@ -875,6 +875,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         45 => PlayerCommand::Refit { entity, kind: MachineId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
+        54 => PlayerCommand::SetCrest { crest: w.amount.try_into().ok()? },
         16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },
         17 => PlayerCommand::ResetPin { entity },
         18 => {
@@ -1219,7 +1220,9 @@ impl FfClient {
                 | Event::Clashed { .. }
                 | Event::Fell { .. }
                 | Event::GotUp { .. }
-                | Event::NewBreath { .. } => return,
+                | Event::NewBreath { .. }
+                // the C interface learns of rounds with the menus
+                | Event::TripOver { .. } => return,
                 // Raid news, numbered as the events are.
                 Event::SignedUp { hour, agreed, needed } => {
                     (new.what, new.item, new.amount, new.number) = (20, hour as i32, agreed.into(), needed.into())

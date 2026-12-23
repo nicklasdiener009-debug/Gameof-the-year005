@@ -7,7 +7,9 @@ mod site;
 mod space;
 mod trip;
 
-pub use command::{Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
+pub use command::{
+    crest_of, Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand, CRESTS,
+};
 pub use event::{Audience, Event};
 pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
@@ -128,6 +130,7 @@ mod tests {
             (PlayerCommand::Refit { entity: EntityId(5), kind: MachineId(6) }, &[45, 5, 6]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::SetCrest { crest: 7 }, &[54, 7]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
             (PlayerCommand::Steal { machine: EntityId(5) }, &[23, 5]),
             (PlayerCommand::DropPart {}, &[24]),
@@ -185,7 +188,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (54, 54)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -312,8 +315,9 @@ mod tests {
             (Event::Fell { who, by }, &[53, 5, 4]),
             (Event::GotUp { who }, &[54, 5]),
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
+            (Event::TripOver { out: true }, &[74, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62), (74, 74)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),

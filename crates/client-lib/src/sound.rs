@@ -155,6 +155,20 @@ impl Listening {
                 9 => "Event.Unlocked",
                 10 => "Event.StageReached",
                 11 => "Event.Finished",
+                20 => "Event.SignedUp",
+                21 => "Event.SignUpClosed",
+                22 => "Event.NoRaid",
+                23 => "Event.RaidStarted",
+                24 => "Event.RaidEnded",
+                25 => "Event.WallAttacked",
+                26 => "Event.WallBroken",
+                27 => "Event.PartStolen",
+                28 => "Event.PartDropped",
+                29 => "Event.PartBack",
+                30 => "Event.PartLost",
+                31 => "Event.AlarmRang",
+                44 => "Event.WallStands",
+                45 => "Event.InSack",
                 40 => "Event.HorseDown",
                 41 => "Event.HorseUp",
                 42 => "Event.RouteSet",
@@ -164,10 +178,14 @@ impl Listening {
             if matches!(n.what, 10 | 11) {
                 self.cue_until = self.now + CUE;
             }
-            let at = matches!(n.what, 40 | 41)
-                .then(|| client.vehicles().iter().find(|v| v.entity.0 == n.entity))
-                .flatten()
-                .map(|v| v.feet.map(|mm| (mm / 1000.0) as f32));
+            let at = match n.what {
+                40 | 41 => {
+                    let horse = client.vehicles().iter().find(|v| v.entity.0 == n.entity);
+                    horse.map(|v| v.feet.map(|mm| (mm / 1000.0) as f32))
+                }
+                25..=27 | 29..=31 | 44 => place(client, EntityId(n.entity)),
+                _ => None,
+            };
             // Many at once are one.
             if !said.contains(&name) {
                 said.push(name);

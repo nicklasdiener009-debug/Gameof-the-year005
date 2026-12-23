@@ -383,9 +383,13 @@ fn the_market_sells_and_buys() {
     let buy = |amount| PlayerCommand::Buy { market, item: offer.item, amount };
     assert_eq!(g.attempt(buy(1)), Err(Refusal::NotEnoughItems {}), "no coins yet");
     let amount = g.has("builders_hoist");
+    let full = g.w.market_view(TeamId(0)).full_left;
     g.act(PlayerCommand::Sell { market, item, amount });
     let coins = g.w.progress().team(TeamId(0)).unwrap().coins();
-    assert_eq!(coins, u64::from(amount) * u64::from(c.item(item).unwrap().value));
+    // In full up to what the market pays between two bells, and a fifth of the rest.
+    let value = u64::from(amount) * u64::from(c.item(item).unwrap().value);
+    assert!(full > 0 && value > full);
+    assert_eq!(coins, full + (value - full) / 5);
     assert_eq!(g.attempt(buy(offer.left + 1)), Err(Refusal::NoRoom {}), "more than a bag holds");
     g.act(buy(1));
     assert_eq!(g.w.progress().team(TeamId(0)).unwrap().coins(), coins - offer.price);
@@ -393,6 +397,28 @@ fn the_market_sells_and_buys() {
     let b = g.w.balance();
     assert_eq!((b[&item].sold, b[&offer.item].bought), (u64::from(amount), 1));
     g.assert_balanced();
+}
+
+#[test]
+fn the_market_moves_its_prices_and_keeps_them_in_a_save() {
+    let mut g = Game::new(easy_content(true));
+    g.conjure(&["braced_frame", "brick", "linen_cloth"]);
+    let market = g.place("market_hall", g.pos().x + 10_000, g.pos().z, 0);
+    let (plank, bell) = (g.item("plank"), g.w.market_view(TeamId(0)).next_bell);
+    g.conjure(&["plank"]);
+    let amount = g.has("plank");
+    let full = g.w.market_view(TeamId(0)).full_left;
+    g.act(PlayerCommand::Sell { market, item: plank, amount });
+    assert!(g.w.market_view(TeamId(0)).full_left < full);
+    while g.w.tick() < bell {
+        g.w.advance();
+    }
+    // Some were brought to market and none made: the price has moved, and a save keeps it.
+    let view = g.w.market_view(TeamId(0));
+    let good = view.goods.iter().find(|good| good.item == plank).unwrap();
+    assert!(good.percent != 100, "{view:?}");
+    let back = loaded(&g.w, &g.w.sections()).unwrap();
+    assert_eq!(back.market_view(TeamId(0)), view);
 }
 
 #[test]

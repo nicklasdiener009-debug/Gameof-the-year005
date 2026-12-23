@@ -17,6 +17,7 @@ pub use patch::Patch;
 use patch::Patches;
 use record::Record;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, PoisonError};
 
 /// A floor may hang this far above the land (starting value).
 const MOST_ABOVE_MM: i64 = 3000;
@@ -140,6 +141,30 @@ pub struct Building {
     line_grid: Grid,
     patches: Patches,
     lines: BTreeMap<EntityId, BTreeSet<EntityId>>,
+    written: Written,
+}
+
+/// So many ids share a piece of the written form.
+const PIECE_IDS: u32 = 1024;
+
+/// The written form of `all`, in pieces. The server asks for the whole state once a second,
+/// and writing every thing anew costs more than a tick has left in a large factory. A piece
+/// is written again only after something in it changed: whatever changes what `write` gives
+/// has to drop it.
+#[derive(Default)]
+struct Written(Mutex<BTreeMap<u32, Vec<u8>>>);
+
+/// A copy writes its own.
+impl Clone for Written {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl Written {
+    fn drop_piece(&mut self, entity: EntityId) {
+        self.0.get_mut().unwrap_or_else(PoisonError::into_inner).remove(&(entity.0 / PIECE_IDS));
+    }
 }
 
 /// Size, cost and ports of a block. Refused for what isn't one.
@@ -246,6 +271,12 @@ fn line_cost(kind: &Transport, length_mm: u64) -> Amounts {
     kind.build_cost.iter().map(|(item, n)| (*item, n.saturating_mul(times))).collect()
 }
 
+/// A flat and broad structure, to walk on. Read from the shape, like the hands do.
+fn floor(content: &Content, kind: &BuildKind) -> bool {
+    let BuildKind::Structure { id } = kind else { return false };
+    content.structure(*id).is_some_and(|s| s.size.y <= 500 && s.size.x.min(s.size.z) >= 1000)
+}
+
 /// Walls stand on the edges between squares, so where two of them meet, or one meets a roof,
 /// each reaches half its thickness into the other. That far, and no farther, they may.
 fn joined(a: &Box3, b: &Box3) -> bool {
@@ -273,6 +304,7 @@ impl Building {
             line_grid: Grid::default(),
             patches: Patches::default(),
             lines: BTreeMap::new(),
+            written: Written::default(),
         }
     }
 
@@ -346,7 +378,8 @@ impl Building {
         if above.iter().any(|a| *a < -MOST_UNDER_MM) {
             return Err(Refusal::TooSteep {});
         }
-        if above.iter().any(|a| *a > MOST_ABOVE_MM) && !carried && !self.on_a_block(&solid) {
+        let held = || carried || self.on_a_block(&solid) || self.beside_a_floor(content, kind, &solid.whole);
+        if above.iter().any(|a| *a > MOST_ABOVE_MM) && !held() {
             let hangs = above.iter().all(|a| *a > MOST_ABOVE_MM);
             return Err(if hangs { Refusal::NotPossibleHere {} } else { Refusal::TooSteep {} });
         }
@@ -405,6 +438,24 @@ impl Building {
         let mut found = false;
         self.blocks_in(&under, |_, b| found |= b.high.y == floor);
         found
+    }
+
+    /// True for a floor with another floor at its height along one of its sides. So floors
+    /// reach out over a gap, piece by piece; a corner alone holds nothing.
+    fn beside_a_floor(&self, content: &Content, kind: &BuildKind, whole: &Box3) -> bool {
+        if !floor(content, kind) {
+            return false;
+        }
+        let mut near = *whole;
+        (near.low.x, near.low.z) = (near.low.x - 1, near.low.z - 1);
+        (near.high.x, near.high.z) = (near.high.x + 1, near.high.z + 1);
+        let shared = |a: (i32, i32), b: (i32, i32)| a.1.min(b.1) - a.0.max(b.0);
+        self.grid.overlapping(&near).iter().any(|(entity, other)| {
+            let is_floor = matches!(self.get(*entity), Some(Built { shape: Shape::Block { kind, .. }, .. }) if floor(content, kind));
+            let x = shared((whole.low.x, whole.high.x), (other.low.x, other.high.x));
+            let z = shared((whole.low.z, whole.high.z), (other.low.z, other.high.z));
+            is_floor && other.low.y == whole.low.y && x.min(z) == 0 && x.max(z) > 0
+        })
     }
 
     /// Ports must fit the kind of line and each other; both ends in one site. Whether a
@@ -673,11 +724,13 @@ impl Building {
                 self.lines.entry(end.entity).or_default().insert(entity);
             }
         }
+        self.written.drop_piece(entity);
         self.all.insert(entity, new);
     }
 
     fn take_out(&mut self, entity: EntityId) -> Option<Standing> {
         let old = self.all.remove(&entity)?;
+        self.written.drop_piece(entity);
         if let Some(solid) = &old.solid {
             self.grid.remove(entity, solid.whole);
             self.patches.remove(entity, &solid.whole);
@@ -731,6 +784,11 @@ impl Building {
 
     pub fn all(&self) -> impl Iterator<Item = (EntityId, &Built)> {
         self.all.iter().map(|(e, s)| (*e, &s.built))
+    }
+
+    /// What was built last and still stands.
+    pub fn last(&self) -> Option<(EntityId, &Built)> {
+        self.all.last_key_value().map(|(e, s)| (*e, &s.built))
     }
 
     /// The pieces of land around a place, with what is built there. Holds everything that is
@@ -793,7 +851,11 @@ impl Building {
     /// Moves the leaf without asking. False when nothing changed, or there is no leaf.
     pub fn set_door(&mut self, entity: EntityId, shut: bool) -> bool {
         let solid = self.all.get_mut(&entity).and_then(|s| s.solid.as_mut()).filter(|s| s.leaf.is_some());
-        solid.is_some_and(|s| std::mem::replace(&mut s.shut, shut) != shut)
+        let moved = solid.is_some_and(|s| std::mem::replace(&mut s.shut, shut) != shut);
+        if moved {
+            self.written.drop_piece(entity);
+        }
+        moved
     }
 
     /// A port with its place in the world and the direction it looks.
@@ -816,8 +878,22 @@ impl Building {
 
     pub fn write(&self, out: &mut Vec<u8>) {
         (self.all.len() as u64).put(out);
-        for (entity, Standing { built, solid }) in &self.all {
-            entity.put(out);
+        let mut pieces = self.written.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut from = 0;
+        while let Some((first, _)) = self.all.range(EntityId(from)..).next() {
+            let piece = first.0 / PIECE_IDS;
+            let last = EntityId(piece * PIECE_IDS + (PIECE_IDS - 1));
+            let bytes = pieces.entry(piece).or_insert_with(|| self.write_ids(*first, last));
+            out.extend_from_slice(bytes);
+            let Some(next) = last.0.checked_add(1) else { break };
+            from = next;
+        }
+    }
+
+    fn write_ids(&self, first: EntityId, last: EntityId) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (entity, Standing { built, solid }) in self.all.range(first..=last) {
+            entity.put(&mut out);
             let (team, site) = (built.team, built.site);
             let shut = solid.as_ref().is_some_and(|s| s.shut);
             let record = match &built.shape {
@@ -832,8 +908,9 @@ impl Building {
                     Record::Line { team, site, kind: *kind, from: *from, to: *to, via }
                 }
             };
-            record.put(out);
+            record.put(&mut out);
         }
+        out
     }
 
     /// Bytes may come from a damaged file: they are checked and never cause a panic.

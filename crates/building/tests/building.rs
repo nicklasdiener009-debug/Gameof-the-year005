@@ -512,6 +512,37 @@ fn walls_meet_at_corners() {
     assert_eq!((may(&bench, 1900 - half, 0, 0), may(&bench, 1901 - half, 0, 0)), (Ok(()), no));
 }
 
+/// The written form is kept in pieces. A copy keeps none, so it writes everything anew.
+#[test]
+fn what_is_written_follows_every_change() {
+    let mut s = Site::new();
+    let (chest, door) = (machine(&s.c, "chest"), structure(&s.c, "timber_door"));
+    let same = |s: &Site| {
+        let mut anew = vec![];
+        s.b.clone().write(&mut anew);
+        assert_eq!(s.bytes(), anew);
+    };
+    same(&s);
+    let mut standing = vec![];
+    for i in 0..12 {
+        // Some in each of several pieces, and some at their edges.
+        s.next = [1, 1022, 5000, u32::MAX - 20][i / 3].max(s.next);
+        let kind = if i % 3 == 1 { door.clone() } else { chest.clone() };
+        standing.push(s.put(kind, 4000 * i as i32, 0, 0, 0));
+        same(&s);
+    }
+    for (i, entity) in standing.iter().enumerate() {
+        if i % 3 == 1 {
+            assert!(s.b.set_door(*entity, true));
+            same(&s);
+        }
+    }
+    for entity in standing {
+        s.b.remove(&s.c, entity).unwrap();
+        same(&s);
+    }
+}
+
 #[test]
 fn doors_open_and_shut() {
     let mut s = Site::new();
@@ -810,4 +841,35 @@ fn a_ladder_is_named_as_one() {
     let mut found = vec![];
     ff_api::Solids::ladders(&s.b, &all, &mut |b| found.push(*b));
     assert_eq!(found, [s.b.solid(entity).unwrap()]);
+}
+
+#[test]
+fn floors_reach_out_from_floors_and_belts_pass_through_openings() {
+    let mut s = Site::new();
+    let (floor, post) = (structure(&s.c, "plank_floor"), structure(&s.c, "timber_post"));
+    s.put(post, 0, 0, 0, 0);
+    s.put(floor.clone(), 0, 4000, 0, 0);
+    // Beside it, again and again, with nothing under it. A corner or a gap holds nothing.
+    let at = |s: &Site, x, y, z| s.plan(&floor, Pos::new(x, y, z), 0).map(|_| ());
+    assert_eq!(at(&s, 4000, 4000, 4000), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(at(&s, 4500, 4000, 0), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(at(&s, 4000, 4500, 0), Err(Refusal::NotPossibleHere {}));
+    s.put(floor.clone(), 4000, 4000, 0, 0);
+    assert_eq!(at(&s, 8000, 4000, 1000), Ok(()));
+    // Only floors reach out.
+    let wall = structure(&s.c, "timber_wall");
+    assert_eq!(s.plan(&wall, Pos::new(8000, 4000, 0), 0), Err(Refusal::NotPossibleHere {}));
+
+    // A belt passes a wall only where an opening was made for it.
+    let (chest, open) = (junction(&s.c, "splitter"), structure(&s.c, "timber_belt_wall"));
+    let through = |wall: &BuildKind| {
+        let mut s = Site::new();
+        let from = s.put(chest.clone(), 0, 0, -6000, 0);
+        let to = s.put(chest.clone(), -1000, 0, 6000, 0);
+        // The way out of the first lies a metre to the side of its middle.
+        s.put(wall.clone(), -1000, 0, 0, 0);
+        s.belt("belt_1", from, to, &[]).map(|_| ())
+    };
+    assert_eq!(through(&wall), Err(Refusal::Blocked {}));
+    assert_eq!(through(&open), Ok(()));
 }

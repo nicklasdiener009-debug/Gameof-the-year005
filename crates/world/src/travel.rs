@@ -48,8 +48,12 @@ impl World {
         self.travel.as_ref().map(|t| &t.trips)
     }
 
-    pub(crate) fn depart(&mut self, player: PlayerId, home: u64, host: u64) -> Result<(), Refusal> {
-        let p = self.players.get(player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
+    /// Whether this player could set off now: `Depart` refuses for the same reasons.
+    pub fn may_depart(&self, player: PlayerId) -> Result<(), Refusal> {
+        self.players.get(player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
+        if self.expedition.is_some() {
+            return Err(Refusal::NotPossibleHere {});
+        }
         if self.body_has_to_stay(player)
             || self.hours.raids.visitors().any(|(id, ..)| id == player)
             || self.fights.is_open(player)
@@ -57,9 +61,16 @@ impl World {
             || self.fights.has_fallen(player)
             || self.animals.all().any(|(_, m)| m.rider == Some(player))
             || self.players.crafting(player).next().is_some()
+            || self.trips().is_some_and(|t| t.away(player).is_some())
         {
             return Err(Refusal::Busy {});
         }
+        Ok(())
+    }
+
+    pub(crate) fn depart(&mut self, player: PlayerId, home: u64, host: u64) -> Result<(), Refusal> {
+        self.may_depart(player)?;
+        let p = self.players.get(player).expect("checked");
         let mut goods = Goods::new();
         for s in p.bag.slots().iter().flatten() {
             *goods.entry(s.item).or_default() += u64::from(s.amount);

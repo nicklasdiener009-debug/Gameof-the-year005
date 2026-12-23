@@ -34,12 +34,12 @@ mod work;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
-pub use ff_protocol::{BodyNews, Delivery, Doing, Moving, Offer, SwordDoing, TeamNews};
+pub use ff_protocol::{BodyNews, Delivery, Doing, MarketGood, MarketNews, Moving, Offer, SwordDoing, TeamNews};
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
-pub use view::{Cart, Me, Note, Other, Parcel, State, Vehicle};
+pub use view::{Cart, Me, Note, Other, Parcel, Party, RoundNews, State, Vehicle};
 
 use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
@@ -179,6 +179,42 @@ impl Client {
         let (place, address): (Address, _) = (address.parse()?, address.to_owned());
         let source = Source::Online(Box::new(Online::new(&view, place, name, team, token, code)?));
         Ok(Self { view, source, address, remark: None })
+    }
+
+    /// The land of the rounds (the pack that `--round-map` of the server names). Without
+    /// it a game that is sent into a round ends with `Parting::Map`.
+    pub fn with_round_land(mut self, land: Arc<Map>) -> Self {
+        if let Source::Online(s) = &mut self.source {
+            s.set_round_land(land);
+        }
+        self
+    }
+
+    /// The number of the world the server has let the player into. It changes when the
+    /// player crosses over; then `land` is another, too.
+    pub fn world_id(&self) -> Option<u64> {
+        match &self.source {
+            Source::Offline(_) => None,
+            Source::Online(s) => s.world(),
+        }
+    }
+
+    /// At home: whether this player wants to set off into a round. The team sets off when
+    /// all of it who are online want to. Lost while the line is down.
+    pub fn ready(&mut self, yes: bool) {
+        if let Source::Online(s) = &mut self.source {
+            s.ready(yes);
+        }
+    }
+
+    /// Who of the team wants to set off, at home.
+    pub fn party(&self) -> Option<&Party> {
+        self.view.party.as_ref()
+    }
+
+    /// The round one is in, with the chests nearby.
+    pub fn round(&self) -> Option<&RoundNews> {
+        self.view.round.as_ref()
     }
 
     /// The own player, once the server has said who that is.
@@ -408,6 +444,12 @@ impl Client {
     }
 
     /// Coins, stage, deliveries and what the market offers.
+    /// The maker's mark on what a team makes, 1 to `ff_api::CRESTS`.
+    pub fn crest(&self, team: ff_api::TeamId) -> u8 {
+        let chosen = self.progress().crests.iter().find(|c| c.0 == team);
+        ff_api::crest_of(chosen.map(|c| c.1), team)
+    }
+
     pub fn progress(&self) -> &TeamNews {
         &self.view.progress
     }

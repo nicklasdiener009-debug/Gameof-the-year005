@@ -603,11 +603,14 @@ dependencies = [
  "ff-client-core",
  "ff-combat",
  "ff-content",
+ "ff-expeditions",
+ "ff-ledger",
  "ff-net",
  "ff-players",
  "ff-protocol",
  "ff-save",
  "ff-terrain",
+ "ff-trips",
  "ff-world",
 ]
 
@@ -653,6 +656,7 @@ dependencies = [
  "ff-building",
  "ff-combat",
  "ff-content",
+ "ff-economy",
  "ff-expeditions",
  "ff-factory",
  "ff-players",

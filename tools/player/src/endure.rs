@@ -203,7 +203,7 @@ impl Crew {
     }
 
     fn newest(&self) -> Done<EntityId> {
-        self.world.building().all().last().map(|(e, _)| e).ok_or("nothing stands".into())
+        self.world.building().last().map(|(e, _)| e).ok_or("nothing stands".into())
     }
 
     fn place(&mut self, i: usize, module: usize, part: usize) -> Done<EntityId> {
