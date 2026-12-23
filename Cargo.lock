@@ -444,6 +444,17 @@ name = "ff-drawing"
 version = "0.1.0"
 
 [[package]]
+name = "ff-economy"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ff-expeditions"
 version = "0.1.0"
 dependencies = [
