@@ -120,6 +120,8 @@ They hold for machines of 40 m too. A moving part costs no more than a still one
 
 **All in one go.** `game.py WORK TO ID...` does steps 7 to 9 for finished scripts: builds the areas, merges surfaces down to eight, makes the four levels (from the machine's size where it has no `far_shapes.py`), coarser near by until level 0 has at most 100,000 triangles or eight times the first error, and writes `TO/<id>/`. The largest halls need 8 GB and half an hour, so run those one at a time. Before delivering, shrink the far pictures to 512 wide: `make.py` pictures of all machines together are otherwise about 1 GB.
 
+**Small pieces** (decorations, belt walls and floors, sorting gates, clutch, belt post): `pieces.py WORK TO ID...`, one function each. **Better belts, lifts, shafts, gearboxes, pipes and pump:** `tiers.py SET TO` makes them from the first one's game files in other materials.
+
 ## The first way (`defs/`, `kit/`)
 
 Every model is a short Python file that adds beams, stones, gears and roofs to a `Model`. One command makes all of them again, so a change of style, size or texture reaches every model at once. Nothing comes from outside: shapes and textures are made by these scripts (licence: own).
