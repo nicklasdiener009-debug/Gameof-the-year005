@@ -163,6 +163,9 @@ FFFFingers AFFPlayerController::FingersFromKeys() const
 	Key(EKeys::Left, FF_KEY_LEFT);
 	Key(EKeys::Up, FF_KEY_AWAY);
 	Key(EKeys::Down, FF_KEY_NEAR);
+	// Only for repeating while held; the notch itself is counted below.
+	Key(FFKeys::Of(TEXT("build_raise")), FF_KEY_RAISE);
+	Key(FFKeys::Of(TEXT("build_lower")), FF_KEY_LOWER);
 
 	const auto Notch = [this](const TCHAR* Action, const FKey& Wheel)
 	{
@@ -178,6 +181,7 @@ FFFFingers AFFPlayerController::FingersFromKeys() const
 		{
 			Fingers.Slot = I;
 		}
+		Fingers.SlotsHeld |= IsInputKeyDown(Numbers[I]) ? 1u << I : 0u;
 	}
 	return Fingers;
 }

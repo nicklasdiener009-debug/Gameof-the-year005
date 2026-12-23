@@ -892,7 +892,10 @@ enum {
     FF_KEY_USE = 512,      /* with empty hands: FF_FELT_USES */
     FF_KEY_RIGHT = 1024, FF_KEY_LEFT = 2048, FF_KEY_AWAY = 4096, FF_KEY_NEAR = 8192, /* move a kept ghost */
     FF_KEY_COPY = 16384,   /* then a click copies one thing, a pull all in an area; with FF_KEY_MANY more can follow */
-    FF_KEY_UNDO = 32768, FF_KEY_REDO = 65536 /* the last step of building or taking away */
+    FF_KEY_UNDO = 32768, FF_KEY_REDO = 65536, /* the last step of building or taking away */
+    /* Held, the keys for height, turning and moving repeat by themselves. These two only repeat:
+     * each notch still comes in FfFingers.raise. */
+    FF_KEY_RAISE = 131072, FF_KEY_LOWER = 262144
 };
 
 /* What the fingers do in this frame. */

@@ -16,6 +16,8 @@ struct FFFFingers
 	int32 Raise = 0;
 	/// A number key that went down, from 0.
 	int32 Slot = INDEX_NONE;
+	/// The number keys that are down, a bit for each from 0.
+	uint32 SlotsHeld = 0;
 };
 
 /// What there is to read about the hands on the screen.
@@ -98,6 +100,13 @@ private:
 	FString Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const;
 	void Say(const FString& Text, bool bBad);
 	void Draw(const FfHands& Hands, double Seconds);
+	/// The number bar as the player set it, or the usual one.
+	void ReadBar(UFFLinkSubsystem& Game);
+	/// Puts what was in hand on the number whose key stays down.
+	void Pin(UFFLinkSubsystem& Game, uint32 SlotsHeld);
+	/// The outline of what was just placed lights up where it stands, and fades.
+	void StartFlash();
+	void FadeFlash();
 	/// Things that are planned, seen from `Place`.
 	void DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, const FTransform& Place) const;
 	void DrawPorts(FSketch& Sketch, const FfBuildable& Kind) const;
@@ -107,6 +116,9 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> Rods;
+	/// Stays where something was placed, while the rods go on with the next one.
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Flash;
 
 	/// By list and number. Its texts and tables live as long as the game.
 	TMap<TPair<uint32, int32>, const FfBuildable*> Kinds;
@@ -128,6 +140,20 @@ private:
 	FString DigLine;
 	double OpenedAt = 0.0;
 	bool bScreenCame = false;
+
+	/// The number whose key went down and is still down, what was in hand before, and when.
+	int32 Pinning = INDEX_NONE;
+	TPair<FString, FString> HeldBefore;
+	double PinningSince = 0.0;
+
+	/// What a click would place, as it was last drawn; empty when nothing would be placed.
+	FSketch LastGhost;
+	FTransform LastPlace;
+	TArray<float> FlashColours;
+	double FlashedAt = -1.0;
+	/// When a click was last refused, and which way the red sketch shakes then.
+	double ShookAt = -1.0;
+	FVector ShakeSide = FVector::RightVector;
 
 	/// The sketch glides from place to place instead of jumping along the grid.
 	bool bVisible = false;
