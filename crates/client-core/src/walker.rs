@@ -62,6 +62,8 @@ impl Solids for Around<'_> {
     }
 }
 
+/// Nobody sees an offset as small as this, also in degrees.
+const NOTHING_MM: f64 = 0.01;
 /// The difference halves in this time.
 const HALF_US: f64 = 150_000.0;
 /// Farther off than this, for example after a fall that we didn't know of: no gliding.
@@ -76,7 +78,8 @@ pub fn offset(drawn: [f64; 3], right: [f64; 3]) -> [f64; 3] {
 
 pub fn fade(offset: &mut [f64], microseconds: u64) {
     let part = (-(microseconds as f64) / HALF_US).exp2();
-    offset.iter_mut().for_each(|o| *o *= part);
+    // Halving alone never ends: whoever stands still would never be drawn exactly where they are.
+    offset.iter_mut().for_each(|o| *o = if o.abs() < NOTHING_MM { 0.0 } else { *o * part });
 }
 
 pub fn reins(input: &Input) -> Reins {
@@ -156,6 +159,14 @@ impl Walker {
 mod tests {
     use super::*;
     use std::sync::Arc;
+
+    /// A player who stands still is drawn exactly there soon after any correction.
+    #[test]
+    fn a_correction_ends() {
+        let mut off = [200.0, -3040.0, 0.3];
+        (0..240).for_each(|_| fade(&mut off, 16_667));
+        assert_eq!(off, [0.0; 3]);
+    }
 
     #[test]
     fn trees_stop_the_own_body() {

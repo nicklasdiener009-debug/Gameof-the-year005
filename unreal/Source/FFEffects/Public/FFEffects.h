@@ -59,6 +59,7 @@ private:
 	/** The light as it was found, from which every hour is worked out. */
 	FLinearColor SunColour = FLinearColor::White;
 	FLinearColor FogColour = FLinearColor::White;
+	FRotator Turned = FRotator(MAX_flt, 0.f, 0.f);
 	float SunLux = 0.f;
 	float SkyShare = 0.f;
 	float FogDense = 0.f;

@@ -42,6 +42,8 @@ const FLinearColor MoonColour(0.55f, 0.68f, 1.0f);
 /** Degrees: the sun or the moon gives its full light from here up. The moon is never drawn lower than the second. */
 constexpr float FullFrom = 8.f;
 constexpr float MoonLowest = 15.f;
+/** Degrees. */
+constexpr float SunStep = 0.2f;
 }
 
 AFFEffects::AFFEffects()
@@ -237,7 +239,13 @@ void AFFEffects::Turn(const FfWeather& Weather)
 	const float Height = bDay ? Weather.sun_height : FMath::Max(Weather.moon_height, MoonLowest);
 	const float From = bDay ? Weather.sun_from : Weather.moon_from;
 	const float Covered = 1.f - FMath::Min(0.45f * Weather.cloud + 0.4f * Weather.rain, 0.8f);
-	Sun->SetWorldRotation(FRotator(-Height, From + 180.f, 0.f));
+	// In steps: every change makes Unreal draw all shadows of the land anew, and between two of them it keeps them.
+	const FRotator Way(-FMath::GridSnap(Height, SunStep), FMath::GridSnap(From, SunStep) + 180.f, 0.f);
+	if (!Way.Equals(Turned, SunStep / 4.f))
+	{
+		Turned = Way;
+		Sun->SetWorldRotation(Way);
+	}
 	Sun->SetLightColor(bDay ? SunColour : MoonColour);
 	Sun->SetIntensity(SunLux * (bDay ? 1.f : Moon) * FMath::Clamp(Up / FullFrom, 0.f, 1.f) * Covered);
 	if (SkyLight.IsValid())
