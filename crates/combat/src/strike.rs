@@ -1,7 +1,7 @@
 //! The rules of a strike and a guard: which part comes next, and what each one leads to.
 use crate::fighter::*;
 use crate::maths::*;
-use crate::numbers::{Rules, Spell};
+use crate::numbers::{Ready, Rules, Spell};
 
 fn load_pose(side: i64, stab: bool) -> [i64; 2] {
     let (s, c) = (sin(side), cos(side));
@@ -34,7 +34,7 @@ pub fn covers(r: &Rules, d: &Fighter, side: i64, stab: bool) -> bool {
     d.alive
         && d.phase == FREE
         && d.guard >= r.guard.up
-        && d.beat <= r.guard.beat
+        && d.beat <= r.weapon(d).beat_steps
         && d.stamina > 0
         && turn(d.guard_side, -side).abs() <= w
 }
@@ -45,7 +45,7 @@ pub fn faces(r: &Rules, d: &Fighter, striker: (i64, i64)) -> bool {
 }
 /// Does the guard stand between the two, as they are now?
 pub fn stops(r: &Rules, d: &Fighter, striker: &Fighter) -> bool {
-    covers(r, d, striker.side, striker.stab) && faces(r, d, (striker.x, striker.z))
+    !r.grabs(striker, striker.stab) && covers(r, d, striker.side, striker.stab) && faces(r, d, (striker.x, striker.z))
 }
 /// A strike was stopped by a guard.
 pub fn blocked(r: &Rules, f: &mut Fighter, parry: bool) {
@@ -70,8 +70,8 @@ pub fn catch(r: &Rules, f: &mut Fighter) {
     f.spent = 1;
     f.caught = r.net.wait_cap_steps + r.net.jitter_steps;
 }
-/// The guard did its work.
-pub fn held(r: &Rules, f: &mut Fighter, parry: bool) {
+/// The guard did its work against a blow of `by`.
+pub fn held(r: &Rules, f: &mut Fighter, by: &Fighter, parry: bool) {
     if parry {
         f.stamina = (f.stamina + r.guard.parry_gain * 1000).min(100_000);
         f.quick = r.guard.answer;
@@ -79,7 +79,8 @@ pub fn held(r: &Rules, f: &mut Fighter, parry: bool) {
             f.spent = f.spent.max(-r.strike.wind_answer);
         }
     } else {
-        f.stamina = (f.stamina - r.guard.cost * 1000).max(0);
+        let cost = r.guard.cost * r.weapon(by).crush_pct * r.weapon(f).cover_pct / 10;
+        f.stamina = (f.stamina - cost).max(0);
         f.rest = 0;
         if f.stamina == 0 {
             f.enter(OPEN);
@@ -142,8 +143,10 @@ pub fn decide(r: &Rules, f: &mut Fighter, i: &Input) -> Plan {
     plan
 }
 
-/// `spent` of a bow that has just sent an arrow.
+/// `spent` of a bow or a staff that was let go: ready, a bow before it was full, and one held ready for long.
 pub const LOOSED: i64 = 2;
+pub const LOOSED_QUICK: i64 = 3;
+pub const LOOSED_LONG: i64 = 4;
 
 fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     let k = &r.strike;
@@ -161,7 +164,9 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
                 f.stamina = (f.stamina - k.cost_cancel * 1000).max(0);
                 f.rest = 0;
                 f.enter(FREE);
-            } else if let (true, Some(side), true) = (hit, elsewhere, f.stamina >= (k.cost + k.cost_redirect) * 1000) {
+            } else if let (true, Some(side), true) =
+                (hit, elsewhere, f.stamina >= r.strike_cost(f) + k.cost_redirect * 1000)
+            {
                 f.side = side;
                 f.stamina -= k.cost_redirect * 1000;
                 f.rest = 0;
@@ -170,7 +175,7 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
                 f.spent = -k.wind_redirect.max(left);
             } else if !hit && f.t >= -f.spent {
                 // the commitment: from here on the side can't change
-                f.stamina = (f.stamina - k.cost * 1000).max(0);
+                f.stamina = (f.stamina - r.strike_cost(f)).max(0);
                 f.rest = 0;
                 f.enter(SWING);
                 f.spent = 0;
@@ -210,39 +215,60 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
 }
 
 /// A bow is drawn as long as strike is held and looses when it is let go; a staff's spell is called the same way. Let
-/// go too early, or guard, and it goes down again. A full one that is let go is marked with `LOOSED` in `spent`.
-fn draw_bow(r: &Rules, f: &mut Fighter, i: &Input, (draw, reload, cost): (i64, i64, i64)) {
+/// go too early, or guard, and it goes down again. How long it was held is kept in `spent`, from `LOOSED` on. Holding
+/// it ready takes breath, and without enough for the shot it goes down.
+fn draw_bow(r: &Rules, f: &mut Fighter, i: &Input, ready: Ready) {
     let (hit, down) = (i.buttons & POWER != 0, i.buttons & BRACE != 0);
-    let cost = cost * 1000;
+    let cost = ready.cost * 1000;
     match f.phase {
         FREE if hit && !down && f.stamina >= cost => {
             f.stab = true;
             f.enter(WIND);
-            f.spent = -draw;
+            f.spent = -ready.make;
         }
-        WIND if down || !hit && f.t < -f.spent => {
+        WIND if down || !hit && f.t < ready.quick => {
             f.enter(FREE);
             f.spent = 0;
         }
         WIND if !hit => {
+            let held = f.t - ready.make;
             f.stamina = (f.stamina - cost).max(0);
             f.rest = 0;
             f.enter(RECOVER);
-            f.spent = LOOSED;
+            f.spent = match held {
+                ..0 => LOOSED_QUICK,
+                _ if held >= ready.long => LOOSED_LONG,
+                _ => LOOSED,
+            };
+        }
+        WIND if f.t > ready.make => {
+            f.stamina = (f.stamina - ready.tire * 1000 / HZ).max(0);
+            // what is left must pay for the shot
+            if f.stamina < cost {
+                f.enter(FREE);
+                f.spent = 0;
+            }
         }
         // only after a shot is a new arrow to be nocked
-        RECOVER if f.t >= if f.spent == LOOSED { reload } else { r.strike.recover } => {
+        RECOVER if f.t >= reload(r, f, ready) => {
             f.enter(FREE);
             f.spent = 0;
         }
         _ => {}
     }
 }
+fn reload(r: &Rules, f: &Fighter, ready: Ready) -> i64 {
+    match f.spent {
+        LOOSED_QUICK => ready.quick_reload,
+        LOOSED.. => ready.reload,
+        _ => r.strike.recover,
+    }
+}
 
 /// Starts a strike, if the player wants one and can. During the wind-up `spent` holds minus its length.
 fn wind_up(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) -> bool {
     let k = &r.strike;
-    if i.buttons & POWER == 0 || i.buttons & BRACE != 0 || f.locked > 0 || f.stamina < k.cost * 1000 {
+    if i.buttons & POWER == 0 || i.buttons & BRACE != 0 || f.locked > 0 || f.stamina < r.strike_cost(f) {
         return false;
     }
     let chained = f.phase == RECOVER;
@@ -272,7 +298,7 @@ fn wind_up(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) -> bool {
 fn raise_guard(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     let g = &r.guard;
     let hit = i.buttons & POWER != 0;
-    if f.beat > g.beat + g.beat_miss || f.beat < 0 {
+    if f.beat > r.weapon(f).beat_steps + g.beat_miss || f.beat < 0 {
         f.beat = -i64::from(hit);
     } else if f.beat > 0 {
         f.beat += 1;
@@ -304,7 +330,7 @@ fn raise_guard(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
 
 /// Where the blade and the hands go in this part of the strike.
 fn place(r: &Rules, f: &Fighter, i: &Input) -> Plan {
-    let (k, g, arms) = (&r.strike, &r.guard, &r.arms);
+    let (k, arms) = (&r.strike, &r.arms);
     let (weak, strong) = (r.strength_pct.light, r.strength_pct.power);
     let wish = [i64::from(i.yaw), i64::from(i.pitch)];
     let (load, end) = (load_pose(f.side, f.stab), end_pose(f.side, f.stab));
@@ -361,7 +387,7 @@ fn place(r: &Rules, f: &Fighter, i: &Input) -> Plan {
         _ if f.guard > 0 => {
             let lift = height(r.guard.lift, r.guard.sink, f.guard_side);
             let pose = guard_pose(r, f.guard_side);
-            if f.beat > g.beat {
+            if f.beat > r.weapon(f).beat_steps {
                 // swept past the blade it was meant for
                 return plan([pose[0] * 7 / 4, pose[1] * 2 / 3], arms.cut, strong, lift);
             }
@@ -491,30 +517,69 @@ pub fn burst(r: &Rules, struck: &mut Fighter, spell: &Spell, damage: i64, away: 
     let h = hyp(away.x, away.z).max(1);
     let push = spell.push_mm_s * MM;
     struck.push(r, away.x * push / h, away.z * push / h);
-    // never a shortcut: a longer stagger or the rest of a reload stays as it is
-    let left = match struck.phase {
-        OPEN => r.strike.broken - struck.t,
-        RECOVER if struck.spent == LOOSED => r.readies(struck).map_or(0, |(_, reload, _)| reload - struck.t),
-        _ => 0,
-    };
-    if spell.chill_steps > left && struck.phase != SWING {
-        struck.enter(OPEN);
-        struck.spent = 0;
-        struck.t = (r.strike.broken - spell.chill_steps).max(-100);
-    }
+    stagger(r, struck, spell.chill_steps);
     false
 }
+/// Opens somebody for so many steps. Never a shortcut: a longer stagger or the rest of a reload stays as it is, and a
+/// strike that is committed goes on.
+fn stagger(r: &Rules, f: &mut Fighter, steps: i64) {
+    let left = match f.phase {
+        OPEN => r.strike.broken - f.t,
+        RECOVER if f.spent >= LOOSED => r.readies(f).map_or(0, |ready| reload(r, f, ready) - f.t),
+        _ => 0,
+    };
+    if steps > left && f.phase != SWING {
+        f.enter(OPEN);
+        f.spent = 0;
+        f.t = (r.strike.broken - steps).max(-100);
+    }
+}
+/// Has this one stood or guarded long enough to be thrown? Whoever strikes, reels or has just come round is not.
+pub fn can_be_thrown(r: &Rules, f: &Fighter) -> bool {
+    f.alive && !f.bare && f.phase == FREE && f.t >= r.grab.footing_steps
+}
+/// Server only: what the weapon of `by` does beyond the wound, after a blow that landed. `throws` is given
+/// for a grab, and says whether the one it met could be thrown. `way` is where the blow went.
+pub fn landed(r: &Rules, by: &mut Fighter, struck: &mut Fighter, throws: Option<bool>, way: V3) {
+    let w = r.weapon(by);
+    // a grab leads to nothing quick, or one after the other would leave no time to answer
+    if w.flow_steps > 0 && throws.is_none() {
+        by.quick = by.quick.max(w.flow_steps);
+        // on a slow connection the next one has begun before this is known
+        if by.phase == WIND {
+            by.spent = by.spent.max(-r.strike.wind_answer);
+        }
+    }
+    if !struck.alive || struck.bare {
+        return;
+    }
+    if throws == Some(true) {
+        let (h, push) = (hyp(way.x, way.z).max(1), r.grab.push_mm_s * MM);
+        struck.push(r, way.x * push / h, way.z * push / h);
+        stagger(r, struck, r.grab.throw_steps);
+    } else if struck.phase == RECOVER && struck.t < 0 {
+        // they were just thrown out of what they did
+        struck.t = (struck.t - w.shake_steps).max(-100);
+    }
+}
+/// Whoever stands this far round from where the body faces stands behind it.
+const BEHIND: i64 = 115_000;
 /// What a blow of `by` on this part takes, in hundredths of a point.
 pub fn damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
     let k = &r.strike;
     let open = if struck.is_open() { k.open_pct } else { 100 };
     let stab = if by.stab { k.stab_pct } else { 100 };
     let plain = r.weapon(by).full_damage * r.part_pct[part] / 100 * open / 100 * stab * r.lets(by, struck, part) / 100;
-    if !by.gear.fine {
-        return plain;
+    let mut more = if by.gear.fine { r.fine_pct } else { 100 };
+    if r.grabs(by, by.stab) {
+        more = more * r.grab.harm_pct / 100;
     }
-    // a fine weapon takes a little more, but never turns a blow into one that takes more than 45 percent of a life
-    (plain * r.fine_pct / 100).min(plain.max(r.life * 45))
+    let back = r.weapon(by).back_pct;
+    if back != 100 && turn(atan2(by.x - struck.x, by.z - struck.z), struck.body).abs() > BEHIND {
+        more = more * back / 100;
+    }
+    // never turns a blow into one that takes more than 45 percent of a life
+    (plain * more / 100).min(plain.max(r.life * 45))
 }
 /// Server only: takes life, wears down the part that was hit, pushes the body. Returns true if this killed.
 /// Death comes only from the whole life running out, so no single place on the body is deadly by itself.

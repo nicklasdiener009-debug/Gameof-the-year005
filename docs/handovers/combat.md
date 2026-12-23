@@ -18,6 +18,8 @@
 
 **Sorcery:** weapons 7 to 9 are the staves; their numbers are `fight_gale_*`, `fight_frost_*`, `fight_ember_*` and `fight_spell_*`. A staff is readied like a bow (`Rules::readies`), `crates/world/src/spells.rs` lays and bursts the marks (save section 23, events `Chanting`, `SpellAimed`, `SpellBurst`, `SpellBroken`), `FfFights.spells` are the marks to draw. Not judged by a person yet, and the Unreal discs have not been compiled.
 
+**Each weapon's own way:** the last seven numbers of `Weapon` in `numbers.rs`, and `Grab`. What a blow does beyond its wound is `landed` in `strike.rs`; damage from behind is in `damage`; `Rules::grabs` says which thrust no guard stops. How a bow or staff was let go is kept in `spent` (`LOOSED`, `LOOSED_QUICK`, `LOOSED_LONG`). A deep spell is the spell's number plus `DEEP`. Gale and frost over embers: `stirs` in `spells.rs`. The ring for holding on is in `screens/fight.rs`, from `hold_least` and `hold_most` of `FfFights`.
+
 **How it feels:** nothing here changes a rule. `crates/client-core/src/feel.rs` shapes what the player wishes before it goes out: speed builds up and runs out over a few steps, a jump, strike or step aside pressed a moment too early is kept and done when it can be. In Unreal `FFPlayer/Public/FFAim.h` turns the mouse into the eyes and the side of the strike and kicks the camera, `FFPeople/Private/FFHitStop.h` holds both bodies for a moment on a hit and lets the struck one flinch, `FFCombat/FFBlows` draws streaks, glints, sparks, dust and bursts. The sounds of blows are in `crates/client-lib/src/sound.rs`, stamina, strike and result on screen in `crates/menus/src/screens/fight.rs`. `unreal/Tests/feel.cpp` tests the pure parts.
 
 **Next:**
