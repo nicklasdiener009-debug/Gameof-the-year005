@@ -209,6 +209,7 @@
     "World": {"silent": "fills the start screen"},
     "Mounts": {"silent": "state; falling and rising are Event.HorseDown and HorseUp"},
     "Rides": {"silent": "positions many times a second"},
+    "Game": {"silent": "where the game in the wild is; the arrows that hit it are heard"},
     "Carts": {"silent": "positions of carts, not a happening"},
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
     "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"},

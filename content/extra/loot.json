@@ -385,7 +385,7 @@
    "id": "crate_walls_1",
    "stage": "walls",
    "tier": 1,
-   "worth": 60,
+   "worth": 61,
    "one_of": [
     {
      "item": "bronze_bar",
@@ -439,7 +439,7 @@
    "id": "crate_walls_2",
    "stage": "walls",
    "tier": 2,
-   "worth": 121,
+   "worth": 122,
    "one_of": [
     {
      "item": "bronze_bearing",
@@ -523,7 +523,7 @@
    "id": "crate_walls_3",
    "stage": "walls",
    "tier": 3,
-   "worth": 181,
+   "worth": 183,
    "one_of": [
     {
      "item": "barrel",
@@ -607,7 +607,7 @@
    "id": "crate_walls_4",
    "stage": "walls",
    "tier": 4,
-   "worth": 302,
+   "worth": 305,
    "one_of": [
     {
      "item": "gear_pair",
@@ -691,7 +691,7 @@
    "id": "crate_walls_5",
    "stage": "walls",
    "tier": 5,
-   "worth": 423,
+   "worth": 428,
    "one_of": [
     {
      "item": "fine_dagger",

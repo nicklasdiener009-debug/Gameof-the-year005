@@ -59,11 +59,13 @@ pub fn assert_busy(f: &Factory, least: u64) {
     assert!(done >= least, "only {done} pieces made");
 }
 
-/// Gear, arrows and what can be eaten or drunk are goods like any other. Left out of the random choices, so that adding one does not change which
+/// Gear, arrows, meat and what can be eaten or drunk are goods like any other. Left out of the random choices, so that adding one does not change which
 /// lines every seed builds.
 fn gear(c: &Content, item: ItemId) -> bool {
     let id = &c.item(item).unwrap().id;
     id == "arrow"
+        || id == "raw_meat"
+        || id == "smoked_meat"
         || [
             "barley_bread",
             "barley_pottage",
@@ -111,8 +113,8 @@ pub fn rebalanced(c: &Content, rng: &mut Rng) -> Content {
             _ => {}
         }
     }
-    // The shaft is in none of these factories, and one more would change this draw.
-    for m in new.machines.iter_mut().filter(|m| m.id != "deep_shaft") {
+    // The shaft and the stock pen are in none of these factories, and one more would change this draw.
+    for m in new.machines.iter_mut().filter(|m| m.id != "deep_shaft" && m.id != "stock_pen") {
         match rng.below(6) {
             0 => m.tiers.truncate(1),
             1 => m.tiers.iter_mut().for_each(|t| t.speed_pct += 7),
@@ -296,7 +298,8 @@ impl<'a> Maker<'a> {
         // Without the pond and the shaft, what the other tests build stays as it was before
         // there were any. Pumps and shafts have a test of their own.
         let is = |m: &MachineId, name| self.c.machine(*m).unwrap().id == name;
-        let machines = machines.filter(|m| !is(m, "deep_shaft") && (self.grid || !is(m, "millpond_wheel")));
+        let machines =
+            machines.filter(|m| !is(m, "deep_shaft") && !is(m, "stock_pen") && (self.grid || !is(m, "millpond_wheel")));
         let machines: Vec<MachineId> = machines.collect();
         let entity = self.new_id();
         // Two teams share the site.

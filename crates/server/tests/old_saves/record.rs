@@ -154,6 +154,7 @@ fn everything_is_there(s: &Script, t: &Things) {
     assert!(players.iter().any(|(id, _)| fights.gear(*id) != Default::default()), "somebody has chosen");
     assert!(!fights.arrows().is_empty(), "an arrow in the air");
     assert!(players.iter().any(|(id, _)| !w.pieces(*id).is_empty()), "somebody owns a piece of gear");
+    assert!(!w.wild().is_quiet(), "game on the run");
 
     // Teams.
     let teams = [0, 1].map(|t| w.progress().team(TeamId(t)).unwrap());

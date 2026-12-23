@@ -10,6 +10,7 @@ mod course;
 mod doorways;
 mod fencing;
 mod honest;
+mod hunting;
 mod in_order;
 mod picture;
 mod plans;

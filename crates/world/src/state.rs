@@ -43,6 +43,8 @@ const FIGHTS: u32 = 10;
 const PARCELS: u32 = 11;
 /// The very rare finds and the clock of play they go by. Worlds from before have none.
 const FINDS: u32 = 17;
+/// Who of the game is gone, hit or on the run. Only there when there is something to say.
+const WILD: u32 = 29;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
 const GUESTS: u32 = 30;
@@ -79,7 +81,7 @@ const CARRIED: u32 = 36;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 29] = [
+const LAYOUTS: [(u32, u16); 30] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -109,6 +111,7 @@ const LAYOUTS: [(u32, u16); 29] = [
     (PIECES, 1),
     (MARKS, 1),
     (CARRIED, 1),
+    (WILD, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -184,6 +187,7 @@ impl World {
             self.fights.has_pieces(),
             !self.marks.is_empty(),
             !self.carried.is_empty(),
+            !self.wild.is_quiet(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -218,6 +222,7 @@ impl World {
             PIECES => self.fights.write_pieces(out),
             ARROWS => self.fights.write_arrows(out),
             SPELLS => self.fights.write_spells(out),
+            WILD => self.wild.write(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             GUESTS => self.guests.put(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
@@ -270,6 +275,7 @@ impl World {
         let spells = parts.remove(&(SPELLS, 0));
         let marks = parts.remove(&(MARKS, 0));
         let carried = parts.remove(&(CARRIED, 0));
+        let wild = parts.remove(&(WILD, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -307,6 +313,10 @@ impl World {
         }
         if let Some(bytes) = pieces {
             read("pieces", bytes, names, |r| world.fights.read_pieces(&c, r))?;
+        }
+        if let Some(bytes) = wild {
+            let fresh = world.wild.clone();
+            world.wild = read("wild", bytes, None, |r| fresh.read(step, r))?;
         }
         if let Some(bytes) = arrows {
             read("arrows", bytes, None, |r| world.fights.read_arrows(step, r))?;

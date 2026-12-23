@@ -370,6 +370,14 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![42, 1, 1, 97, 2, 1, 4],
         ),
+        (
+            Game {
+                step: 300,
+                list: vec![GameSeen { id: 7, kind: 2, pos: Pos::new(1, -1, 2), heading: 300, fleeing: true }],
+            },
+            Lossy,
+            vec![44, 172, 2, 1, 7, 2, 2, 1, 4, 172, 2, 1],
+        ),
     ]
 }
 

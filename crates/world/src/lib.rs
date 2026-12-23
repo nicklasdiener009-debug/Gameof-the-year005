@@ -6,7 +6,7 @@
 //! `blueprints.rs` old machines that give plans,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
 //! `market.rs` the prices at the Market Hall, `guilds.rs` the guild of each player, `fights.rs` who fights whom,
-//! `finds.rs` the very rare finds, `state.rs` how a world is written and read, and the proof
+//! `finds.rs` the very rare finds, `wild.rs` the game to hunt, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
@@ -39,6 +39,7 @@ mod spells;
 mod state;
 mod travel;
 mod walls;
+mod wild;
 
 pub use arrows::Arrow;
 pub use blueprints::Hunt;
@@ -86,6 +87,7 @@ pub struct World {
     building: Building,
     factory: Factory,
     animals: Animals,
+    wild: ff_animals::Wild,
     carts: Carts,
     fights: Fights,
     folk: folk::AllFolk,
@@ -128,6 +130,7 @@ impl World {
         let fights = Fights::new(&content)?;
         let sites = Sites::new(&map);
         let hours = RaidHours::new(&content)?;
+        let wild = wild::wild(&content, &map, seed);
         let market = market::new(&content, &map);
         Ok(Self {
             content,
@@ -141,6 +144,7 @@ impl World {
             building: Building::new(),
             factory,
             animals,
+            wild,
             carts,
             fights,
             folk: Default::default(),
@@ -246,6 +250,7 @@ impl World {
             self.tick_finds();
         }
         self.hunt_blueprints();
+        self.tick_wild();
     }
 
     pub fn step(&self) -> u64 {

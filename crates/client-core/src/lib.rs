@@ -44,7 +44,7 @@ pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{
-    Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
+    Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
 };
 
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
@@ -513,6 +513,11 @@ impl Client {
     /// Horses and hand carts in sight. The one the player rides is where the player is.
     pub fn vehicles(&self) -> &[Vehicle] {
         &self.view.vehicles
+    }
+
+    /// The deer, boar and hares that are near.
+    pub fn animals(&self) -> &[Animal] {
+        &self.view.animals
     }
 
     /// Horse carts on routes: all of the own team, and those of others in sight.

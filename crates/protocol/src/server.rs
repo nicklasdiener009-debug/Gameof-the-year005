@@ -140,8 +140,20 @@ messages! {
         41 Said { player: PlayerId, name: String, text: String } Reliable 1024;
         /// Somebody of the own team points at a place, oneself included.
         42 Pointed { player: PlayerId, name: String, pos: Pos } Reliable 256;
+        /// The game in the wild that is near, at the end of a step. One that is in none of the
+        /// newer ones is out of sight or gone.
+        44 Game { step: u64, list: Vec<GameSeen> } Lossy LARGEST_LOSSY;
     }
 }
+
+wire_struct! {
+    /// A deer, boar or hare (`kind` 0, 1, 2). `pos` is between its feet, `heading` in 1/65536 of a turn.
+    #[derive(Copy)]
+    pub struct GameSeen { pub id: u16, pub kind: u8, pub pos: Pos, pub heading: u16, pub fleeing: bool }
+}
+
+/// No more of the game is told at once.
+pub const MOST_GAME: usize = 48;
 
 wire_struct! {
     pub struct Mate { pub player: PlayerId, pub name: String, pub x: i32, pub z: i32, pub turn: u16 }
@@ -705,6 +717,7 @@ impl ServerMessage {
                     && found.len() <= MOST_FOUND
                     && built.len() <= MOST_BUILT_SQUARES
             }
+            Self::Game { list, .. } => list.len() <= MOST_GAME && list.iter().all(|a| a.kind < 3),
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
                 let n = &news;

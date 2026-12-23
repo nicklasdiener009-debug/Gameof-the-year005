@@ -116,6 +116,15 @@ c_structs! {
         pub reserved: u32,
     }
 
+    pub struct FfAnimal {
+        pub id: u32,
+        /// 0 a deer, 1 a boar, 2 a hare.
+        pub kind: u32,
+        pub feet: FfPoint,
+        pub heading: u32,
+        pub fleeing: u32,
+    }
+
     pub struct FfCart {
         pub entity: u32,
         pub team: u32,
@@ -279,6 +288,9 @@ c_structs! {
         pub destination: u32,
         pub finds: *const FfFind,
         pub find_count: usize,
+        /// The game in the wild that is near.
+        pub animals: *const FfAnimal,
+        pub animal_count: usize,
     }
 
     pub struct FfDoor {
@@ -468,6 +480,7 @@ pub struct FfClient {
     /// The map that was stood on at the last frame: another one after a crossing.
     stood_on: Arc<Map>,
     vehicles: Vec<FfVehicle>,
+    animals: Vec<FfAnimal>,
     carts: Vec<FfCart>,
     routes: Vec<FfRoute>,
     finds: Vec<FfFind>,
@@ -1029,6 +1042,8 @@ impl FfClient {
             team: null(),
             vehicles: null(),
             vehicle_count: 0,
+            animals: null(),
+            animal_count: 0,
             riding: 0,
             reserved2: 0,
             carts: null(),
@@ -1077,6 +1092,7 @@ impl FfClient {
             tile: Tile::default(),
             stood_on,
             vehicles: vec![],
+            animals: vec![],
             carts: vec![],
             routes: vec![],
             finds: vec![],
@@ -1148,6 +1164,15 @@ impl FfClient {
             reserved: 0,
         };
         self.vehicles = self.client.vehicles().iter().map(vehicle).collect();
+
+        let animal = |a: &crate::Animal| FfAnimal {
+            id: a.id.into(),
+            kind: a.kind.into(),
+            feet: metres(a.feet),
+            heading: a.heading.into(),
+            fleeing: a.fleeing.into(),
+        };
+        self.animals = self.client.animals().iter().map(animal).collect();
 
         let cart = |c: &crate::Cart| FfCart {
             entity: c.entity.0,
@@ -1239,6 +1264,7 @@ impl FfClient {
         (f.slots, f.slot_count) = (self.slots.as_ptr(), self.slots.len());
         (f.vehicles, f.vehicle_count) = (self.vehicles.as_ptr(), self.vehicles.len());
         (f.carts, f.cart_count) = (self.carts.as_ptr(), self.carts.len());
+        (f.animals, f.animal_count) = (self.animals.as_ptr(), self.animals.len());
         (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
         (f.parcels, f.parcel_count) = (self.parcels.as_ptr(), self.parcels.len());
         (f.finds, f.find_count) = (self.finds.as_ptr(), self.finds.len());

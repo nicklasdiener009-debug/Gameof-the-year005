@@ -240,6 +240,15 @@ typedef struct FfBody {
     uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
 } FfBody;
 
+/* A deer, boar or hare in the wild. An arrow hunts it. */
+typedef struct FfAnimal {
+    uint32_t id;      /* stays for as long as the animal lives */
+    uint32_t kind;    /* 0 a deer, 1 a boar, 2 a hare */
+    FfPoint feet;
+    uint32_t heading; /* 1/65536 of a turn */
+    uint32_t fleeing; /* 1: it runs */
+} FfAnimal;
+
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */
 typedef struct FfVehicle {
     uint32_t entity;
@@ -543,6 +552,8 @@ typedef struct FfFrame {
     uint32_t destination; /* 0 home, else one-based pack index, counting round_map first if present */
     const FfFind *finds; /* all there are, near or far */
     size_t find_count;
+    const FfAnimal *animals; /* the game in the wild that is near */
+    size_t animal_count;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */

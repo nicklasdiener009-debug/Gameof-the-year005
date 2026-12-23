@@ -154,6 +154,16 @@ pub struct Vehicle {
     pub luggage: Option<Vec<Stack>>,
 }
 
+/// A deer, boar or hare (`kind` 0, 1, 2). `feet` in millimetres, `heading` in 1/65536 of a turn.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Animal {
+    pub id: u16,
+    pub kind: u8,
+    pub feet: [f64; 3],
+    pub heading: u16,
+    pub fleeing: bool,
+}
+
 /// A horse cart on a route, with its driver and horse.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Cart {
@@ -300,6 +310,8 @@ pub struct View {
     /// All in sight, the own one included.
     pub vehicles: Vec<Vehicle>,
     pub carts: Vec<Cart>,
+    /// The game in the wild that is near.
+    pub animals: Vec<Animal>,
     /// Of the own team.
     pub routes: BTreeMap<EntityId, Vec<RouteStop>>,
     /// Barter offers of all teams, by yard.
@@ -372,6 +384,7 @@ impl View {
             searched: BTreeSet::new(),
             searching: None,
             vehicles: vec![],
+            animals: vec![],
             building: Building::new(),
             hands: Hands::default(),
             index: Index::default(),

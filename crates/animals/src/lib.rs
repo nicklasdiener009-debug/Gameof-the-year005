@@ -1,4 +1,4 @@
-//! What players ride and push: horses and hand carts.
+//! What players ride and push: horses and hand carts. And the game in the wild (`wild`).
 //!
 //! The world decides who may do what and moves the goods between bags and luggage. Here is
 //! where each animal and cart is, who holds it, what it carries and how it is doing. The
@@ -8,11 +8,13 @@ pub mod carts;
 mod gait;
 mod luggage;
 mod rules;
+pub mod wild;
 
 pub use carts::Carts;
 pub use gait::{body, free_way, ride, Gait, Limits, Reins};
 pub use luggage::Luggage;
 pub use rules::{Rules, POINT};
+pub use wild::{Wild, WildRules};
 
 use ff_api::{Box3, EntityId, Ground, PlayerId, Refusal, Solids, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire};
