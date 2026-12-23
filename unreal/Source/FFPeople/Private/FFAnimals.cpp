@@ -1,0 +1,274 @@
+#include "FFAnimals.h"
+
+#include "Camera/PlayerCameraManager.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/GameInstance.h"
+#include "Engine/StaticMesh.h"
+#include "FFAnimalMoves.h"
+#include "FFLibrary.h"
+#include "FFLinkSubsystem.h"
+#include "FFPlace.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "UObject/ConstructorHelpers.h"
+
+using FFAnimal::Kind;
+
+namespace
+{
+	const FLinearColor Wool(.62f, .58f, .48f), Face(.06f, .045f, .035f), Feather(.75f, .74f, .70f), Beak(.75f, .28f, .02f), Fur(.14f, .08f, .035f);
+	/// Further from the eyes than this, in centimetres, a yard stands still and unseen.
+	constexpr double Seen = 9000.0;
+
+	struct FBeast
+	{
+		USceneComponent* Root;
+		USceneComponent* Neck;
+		TArray<USceneComponent*> Legs;
+	};
+}
+
+struct AFFAnimals::FYard
+{
+	Kind What = Kind::Sheep;
+	FVector Middle;
+	double Half = 0.0; // metres
+	bool bShown = false;
+	TArray<FBeast> All;
+};
+
+struct AFFAnimals::FInside
+{
+	const void* Of = nullptr;
+	bool bLearned = false;
+	TMap<int32, TPair<Kind, double>> Kinds; // machine id to its animals and half its side in metres
+	TMap<uint32, FYard> Yards;              // by entity
+};
+
+AFFAnimals::AFFAnimals()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> C(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> S(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> B(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	Cylinder = C.Object;
+	Ball = S.Object;
+	Box = B.Object;
+}
+
+void AFFAnimals::BeginPlay()
+{
+	Super::BeginPlay();
+	In = MakeShared<FInside>();
+	if (UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>())
+	{
+		Listening = Link->OnFrame.AddUObject(this, &AFFAnimals::OnFrame);
+	}
+}
+
+void AFFAnimals::EndPlay(const EEndPlayReason::Type Why)
+{
+	if (UFFLinkSubsystem* Link = GetGameInstance() ? GetGameInstance()->GetSubsystem<UFFLinkSubsystem>() : nullptr)
+	{
+		Link->OnFrame.Remove(Listening);
+	}
+	Super::EndPlay(Why);
+}
+
+/// What was built is only there for one frame, so it is heard here and not while drawing.
+void AFFAnimals::OnFrame(const FfFrame& Frame)
+{
+	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	if (In->Of != Link->Client())
+	{
+		for (TPair<uint32, FYard>& One : In->Yards)
+		{
+			Empty(One.Value);
+		}
+		In->Yards.Reset();
+		In->Kinds.Reset();
+		In->bLearned = false;
+		In->Of = Link->Client();
+	}
+	if (!In->bLearned && Link->Library().catalogue)
+	{
+		if (const FfCatalogue* All = Link->Library().catalogue(Link->Client()))
+		{
+			for (size_t I = 0; I < All->buildable_count; ++I)
+			{
+				const FfBuildable& Is = All->buildables[I];
+				if (Is.list != FF_MACHINE)
+				{
+					continue;
+				}
+				const FString Key = UTF8_TO_TCHAR(Is.key);
+				if (Key == TEXT("pasture")) { In->Kinds.Add(Is.id, {Kind::Sheep, Is.extent.x / 2000.0}); }
+				if (Key == TEXT("goose_pen")) { In->Kinds.Add(Is.id, {Kind::Goose, Is.extent.x / 2000.0}); }
+				if (Key == TEXT("kennel")) { In->Kinds.Add(Is.id, {Kind::Dog, Is.extent.x / 2000.0}); }
+				In->bLearned = true;
+			}
+		}
+	}
+	for (size_t I = 0; I < Frame.gone_count; ++I)
+	{
+		if (FYard* Yard = In->Yards.Find(Frame.gone[I]))
+		{
+			Empty(*Yard);
+			In->Yards.Remove(Frame.gone[I]);
+		}
+	}
+	for (size_t I = 0; I < Frame.built_count; ++I)
+	{
+		const FfBuilt& Is = Frame.built[I];
+		const TPair<Kind, double>* Has = Is.list == FF_MACHINE ? In->Kinds.Find(Is.id) : nullptr;
+		if (!Has)
+		{
+			continue;
+		}
+		FYard& Yard = In->Yards.FindOrAdd(Is.entity);
+		Yard.What = Has->Key;
+		Yard.Half = Has->Value;
+		const FFPlace::Cm At = FFPlace::FromMillimetres(Is.pos.x, Is.pos.y, Is.pos.z);
+		Yard.Middle = FVector(At.X, At.Y, At.Z);
+	}
+}
+
+void AFFAnimals::Fill(FYard& Yard)
+{
+	const auto Joint = [this](USceneComponent* On, const FVector& At)
+	{
+		USceneComponent* Made = NewObject<USceneComponent>(this);
+		Made->SetupAttachment(On);
+		Made->SetRelativeLocation(At);
+		Made->RegisterComponent();
+		Parts.Add(Made);
+		return Made;
+	};
+	const auto Shape = [this](USceneComponent* On, UStaticMesh* Mesh, const FVector& At, const FVector& Size, const FLinearColor& Colour)
+	{
+		UStaticMeshComponent* Made = NewObject<UStaticMeshComponent>(this);
+		Made->SetStaticMesh(Mesh);
+		Made->SetupAttachment(On);
+		Made->SetRelativeLocation(At);
+		// the basic shapes are 100 cm across
+		Made->SetRelativeScale3D(Size / 100.0);
+		Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Made->RegisterComponent();
+		if (UMaterialInstanceDynamic* Paint = Made->CreateAndSetMaterialInstanceDynamic(0))
+		{
+			Paint->SetVectorParameterValue(TEXT("Color"), Colour);
+		}
+		Parts.Add(Made);
+	};
+	for (int32 Index = 0; Index < FFAnimal::Of(Yard.What).Count; ++Index)
+	{
+		FBeast Beast;
+		Beast.Root = Joint(RootComponent, Yard.Middle);
+		// Legs: how high the hip is, how far the legs stand apart and along, how thick.
+		const auto Legs = [&](int32 Pairs, double Hip, double Along, double Apart, double Thick, const FLinearColor& Colour)
+		{
+			for (int32 Leg = 0; Leg < Pairs * 2; ++Leg)
+			{
+				const double Forward = Pairs == 1 ? 0.0 : Leg < 2 ? Along : -Along;
+				USceneComponent* Made = Joint(Beast.Root, FVector(Forward, Leg % 2 ? Apart : -Apart, Hip));
+				Shape(Made, Cylinder, FVector(0.0, 0.0, -Hip / 2.0), FVector(Thick, Thick, Hip), Colour);
+				Beast.Legs.Add(Made);
+			}
+		};
+		switch (Yard.What)
+		{
+		case Kind::Sheep:
+			Shape(Beast.Root, Ball, FVector(0.0, 0.0, 62.0), FVector(105.0, 62.0, 62.0), Wool);
+			Beast.Neck = Joint(Beast.Root, FVector(40.0, 0.0, 70.0));
+			Shape(Beast.Neck, Ball, FVector(26.0, 0.0, 6.0), FVector(32.0, 20.0, 22.0), Face);
+			Legs(2, 42.0, 28.0, 18.0, 9.0, Face);
+			break;
+		case Kind::Goose:
+			Shape(Beast.Root, Ball, FVector(0.0, 0.0, 34.0), FVector(52.0, 26.0, 28.0), Feather);
+			Beast.Neck = Joint(Beast.Root, FVector(20.0, 0.0, 38.0));
+			Shape(Beast.Neck, Cylinder, FVector(3.0, 0.0, 16.0), FVector(8.0, 8.0, 34.0), Feather);
+			Shape(Beast.Neck, Ball, FVector(6.0, 0.0, 34.0), FVector(15.0, 11.0, 11.0), Feather);
+			Shape(Beast.Neck, Box, FVector(16.0, 0.0, 33.0), FVector(10.0, 5.0, 4.0), Beak);
+			Legs(1, 22.0, 0.0, 7.0, 4.0, Beak);
+			break;
+		case Kind::Dog:
+			Shape(Beast.Root, Box, FVector(0.0, 0.0, 50.0), FVector(68.0, 26.0, 28.0), Fur);
+			Shape(Beast.Root, Box, FVector(-44.0, 0.0, 66.0), FVector(8.0, 7.0, 30.0), Fur);
+			Beast.Neck = Joint(Beast.Root, FVector(32.0, 0.0, 58.0));
+			Shape(Beast.Neck, Box, FVector(10.0, 0.0, 14.0), FVector(24.0, 20.0, 20.0), Fur);
+			Shape(Beast.Neck, Box, FVector(26.0, 0.0, 11.0), FVector(14.0, 10.0, 9.0), Face);
+			Legs(2, 38.0, 25.0, 9.0, 8.0, Fur);
+			break;
+		}
+		Yard.All.Add(MoveTemp(Beast));
+	}
+}
+
+void AFFAnimals::Empty(FYard& Yard)
+{
+	for (const FBeast& Beast : Yard.All)
+	{
+		TArray<USceneComponent*> Children;
+		Beast.Root->GetChildrenComponents(true, Children);
+		Children.Add(Beast.Root);
+		for (USceneComponent* One : Children)
+		{
+			Parts.RemoveSwap(One);
+			One->DestroyComponent();
+		}
+	}
+	Yard.All.Reset();
+}
+
+void AFFAnimals::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	const FfFrame* Frame = Link ? Link->Frame() : nullptr;
+	const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0);
+	if (!Frame)
+	{
+		return;
+	}
+	const double Time = (double(Frame->tick) + Frame->tick_part) * 0.05;
+	for (TPair<uint32, FYard>& One : In->Yards)
+	{
+		FYard& Yard = One.Value;
+		const bool bNear = !Camera || FVector::DistSquared2D(Camera->GetCameraLocation(), Yard.Middle) < Seen * Seen;
+		if (bNear && Yard.All.IsEmpty())
+		{
+			Fill(Yard);
+			Yard.bShown = true;
+		}
+		if (Yard.bShown != bNear)
+		{
+			Yard.bShown = bNear;
+			for (const FBeast& Beast : Yard.All)
+			{
+				Beast.Root->SetVisibility(bNear, true);
+			}
+		}
+		if (!bNear)
+		{
+			continue;
+		}
+		for (int32 Index = 0; Index < Yard.All.Num(); ++Index)
+		{
+			const FBeast& Beast = Yard.All[Index];
+			const FFAnimal::Pose Is = FFAnimal::At(Yard.What, One.Key, Index, Yard.Half, Time);
+			// Unreal: X north, Y east, yaw clockwise from north.
+			Beast.Root->SetWorldLocationAndRotation(Yard.Middle + FVector(Is.North * 100.0, Is.East * 100.0, 0.0),
+				FRotator(0.0, FMath::RadiansToDegrees(Is.Heading), 0.0));
+			const double Stride = Yard.What == Kind::Goose ? 0.25 : 0.6;
+			const double Swing = 28.0 * Is.Gait * FMath::Sin(Is.Walked / Stride * UE_PI);
+			for (int32 Leg = 0; Leg < Beast.Legs.Num(); ++Leg)
+			{
+				// across from each other together
+				Beast.Legs[Leg]->SetRelativeRotation(FRotator(Leg == 0 || Leg == 3 ? Swing : -Swing, 0.0, 0.0));
+			}
+			const double Down = Yard.What == Kind::Dog ? 25.0 : Yard.What == Kind::Goose ? 115.0 : 80.0;
+			Beast.Neck->SetRelativeRotation(FRotator(-Down * Is.Head, 0.0, 0.0));
+		}
+	}
+}
