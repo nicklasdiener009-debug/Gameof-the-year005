@@ -67,9 +67,9 @@ between += 0.5 * max(Texture2DSampleBias(Tex, TexSampler, low + way, 3.0).r * 0.
 between += 0.3 * max(Texture2DSampleBias(Tex, TexSampler, low + way * 2.2, 3.0).r * 0.82 + 0.09 - thin, 0.0);
 between += 0.2 * max(Texture2DSampleBias(Tex, TexSampler, low + way * 4.0, 3.0).r * 0.82 + 0.09 - thin, 0.0);
 float thick = max(here - thin, 0.0);
-float bright = exp(-12.0 * between) * (0.55 + 0.45 * smoothstep(0.0, 0.45, thin + 0.45 - here));
+float bright = exp(-7.0 * between) * (0.55 + 0.45 * smoothstep(0.0, 0.45, thin + 0.45 - here));
 // Near the sun a cloud glows through where it is thin, and its edge is gold.
-float3 sun = SunLux * 0.16, cloud = Around * (0.80 + 0.40 * (1.0 - body) - 0.50 * smoothstep(0.1, 0.5, thick))
+float3 sun = SunLux * 0.16, cloud = Around * (0.80 + 0.40 * (1.0 - body) - 0.24 * smoothstep(0.1, 0.5, thick))
 	+ sun * (bright * (0.55 + 0.5 * near) + near * (0.22 + 1.5 * exp(-9.0 * thick)));
 // High ice clouds: two readings that cross each other, so that neither one's edge nor its steps can be seen.
 float streaks = Texture2DSampleBias(Tex, TexSampler, high * 1.7, 1.0).b * 0.6 + Texture2DSampleBias(Tex, TexSampler, high.yx * 0.55 + 0.21, 2.0).b * 0.4;
