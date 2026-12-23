@@ -100,7 +100,7 @@ fn share(left: u64, all: u64) -> Option<u16> {
 fn watts(content: &Content, kind: Kind) -> u32 {
     match kind {
         Kind::Machine(id) => content.machine(id).map_or(0, |m| m.power_w),
-        Kind::Junction(_) => 0,
+        Kind::Junction(id) => content.transport(id).map_or(0, |t| t.power_w),
     }
 }
 
@@ -171,7 +171,7 @@ impl MachineLook<'_> {
             What::Tank(t) if t.have > 0 => {
                 each(Store { port: NO_PORT, item: t.item, amount: t.have, most: t.litres });
             }
-            What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) => {}
+            What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) | What::Pump(_) => {}
         }
     }
 }
@@ -233,6 +233,21 @@ impl Site {
                 // How full it is.
                 let full = (t.at(now).saturating_mul(1000)).checked_div(t.most).map(|f| f as u16);
                 MachineLook { state, progress: full, ..look }
+            }
+            What::Pump(p) => {
+                let state = match power_pct {
+                    _ if !node.on => State::SwitchedOff,
+                    _ if broken => State::PinBroken,
+                    0 if node.net == NONE => State::NotConnected,
+                    0 => State::NoPower,
+                    100 if p.moved > 0 => State::Runs,
+                    _ if p.moved > 0 => State::Slowed,
+                    // It gets nobody who takes the liquid, or not so high.
+                    _ if p.waits => State::OutputFull,
+                    _ => State::WaitsForInput,
+                };
+                let about = p.item.filter(|_| state == State::OutputFull);
+                MachineLook { state, about, ..look }
             }
             What::Clutch(_) if !node.on => MachineLook { state: State::SwitchedOff, ..look },
             What::Store(_) | What::Tank(_) | What::Junction(_) | What::Nothing | What::Clutch(_) => look,

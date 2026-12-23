@@ -19,6 +19,14 @@ mod raw {
 
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
+    pub struct Flood {
+        pub item: String,
+        pub litres_per_item: u32,
+        pub deep_cm: i32,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
     pub struct Amount {
         pub item: String,
         pub amount: u32,
@@ -337,7 +345,8 @@ fn boxes(list: Vec<raw::Solid>, size: Pos, at: &str) -> Result<Vec<(Pos, Pos)>, 
 /// A splitter has its entrance south (port 0) and exits west, north, east (1 to 3).
 /// A merger is the same the other way round: exit north (0), entrances west, south,
 /// east (1 to 3). A gearbox joins shafts on all four sides, and a
-/// pipe cross pipes.
+/// pipe cross pipes. A pump takes in at the south (0) and gives out at the north (1); a shaft
+/// goes in at the west (2) and can go on at the east (3).
 fn junction_ports(kind: TransportKind) -> Vec<Port> {
     let side = |x: i32, z: i32, kind, flow| Port {
         kind,
@@ -364,6 +373,10 @@ fn junction_ports(kind: TransportKind) -> Vec<Port> {
             .to_vec(),
         TransportKind::Gearbox | TransportKind::Clutch => {
             [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, s, Flow::Out)).to_vec()
+        }
+        TransportKind::Pump => {
+            let p = PortKind::Pipe;
+            vec![side(0, -1, p, Flow::In), side(0, 1, p, Flow::Out), side(-1, 0, s, Flow::In), side(1, 0, s, Flow::Out)]
         }
         TransportKind::PipeCross => {
             [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, PortKind::Pipe, Flow::Both)).to_vec()
@@ -628,6 +641,16 @@ impl Content {
             if !speed_curve.is_empty() && (!rising || from_nothing || !speed_curve.contains(&(100, 100))) {
                 return e.wrong("speed_curve has to rise from above 0 through [100, 100]");
             }
+            let floods = match e.maybe::<raw::Flood>("floods")? {
+                None => None,
+                Some(f) => {
+                    let item = ItemId(n.find(&e.at, "items", &f.item)?);
+                    if !(1..=1000).contains(&f.litres_per_item) || !(0..=10_000).contains(&f.deep_cm) {
+                        return e.wrong("floods: litres_per_item from 1 to 1000, deep_cm up to 10000");
+                    }
+                    Some(Flood { item, litres_per_item: f.litres_per_item, deep_mm: f.deep_cm * 10 })
+                }
+            };
             let machine = Machine {
                 id,
                 kind: match e.need::<String>("kind")?.as_str() {
@@ -657,6 +680,7 @@ impl Content {
                 needs,
                 extracts: n.all(&e.at, "resources", extracts, ResourceId)?,
                 extract_per_min: e.or("extract_per_min")?,
+                floods,
                 speed_curve,
                 slots: e.or("slots")?,
                 tank_l: e.or("tank_l")?,
@@ -670,6 +694,14 @@ impl Content {
                 return e.wrong("more than 255 ports");
             }
             complete(&machine, &e)?;
+            if let Some(flood) = &machine.floods {
+                let form = |i: ItemId| items.get(usize::from(i.0)).map(|i| i.form);
+                let pipe = machine.ports.iter().any(|p| p.kind == PortKind::Pipe && p.flow == Flow::Out);
+                let digs = machine.kind == MachineKind::Extractor;
+                if !digs || !pipe || form(flood.item) != Some(Form::Liquid) {
+                    return e.wrong("floods: only a machine that digs, with a liquid and a pipe port out");
+                }
+            }
             e.skip(&["name", "description", "min_w", "max_w"]);
             e.done()?;
             machines.push(machine);
@@ -718,6 +750,9 @@ impl Content {
                 max_slope_pct: e.or("max_slope_pct")?,
                 gap_ticks: TICKS_PER_MINUTE.checked_div(per_min).unwrap_or(0),
                 max_power_w: e.or("max_power_w")?,
+                power_w: e.or("power_w")?,
+                litres_per_min: e.or("litres_per_min")?,
+                lift_mm: small(e.maybe("lift_cm")?),
                 rules_per_exit: e.or("rules_per_exit")?,
                 speed_mm_per_s: small(e.maybe("speed_cm_per_s")?),
                 slots: e.or("slots")?,
@@ -728,7 +763,11 @@ impl Content {
                     _ => Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
                 },
             };
-            e.skip(&["name", "description", "litres_per_min", "power_w", "tank_l", "lift_cm"]);
+            let pumps = transport.litres_per_min >= 60 && transport.power_w > 0 && transport.lift_mm > 0;
+            if kind == TransportKind::Pump && !pumps {
+                return e.wrong("a pump needs litres_per_min from 60, power_w and lift_cm");
+            }
+            e.skip(&["name", "description", "tank_l"]);
             e.done()?;
             transports.push(transport);
         }
@@ -891,6 +930,11 @@ impl Content {
             e.skip(&["unit"]);
             e.done()?;
             balance.insert(id, value);
+        }
+        for name in ["pipe_push_cm", "pump_suck_cm"] {
+            if transports.iter().any(|t| t.kind == TransportKind::Pump) && !balance.contains_key(name) {
+                return Err(format!("balance: pumps need {name}"));
+            }
         }
 
         let hash = hash32(&hashed);

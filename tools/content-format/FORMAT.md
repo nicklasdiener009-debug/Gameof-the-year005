@@ -46,6 +46,7 @@ Fields marked * are required.
 
 - A port is `{"id", "kind": belt/pipe/shaft, "flow": in/out, "pos_cm": [x,y,z], "facing"}`. x is east, y is up, z is north, measured from the middle of the machine's floor. A recipe needs one belt port per solid and one pipe port per liquid or gas, on each side. A shaft port carries power.
 - Generators may also have: in a fuel, `leaves: [{"item", "amount", "per_fuel"}]` (so many pieces after burning so many of that fuel); `needs: [{"item", "per_min"}]` for a second supply such as water; `min_w` and `max_w` for output that swings with the wind.
+- An extractor may have `floods: {"item", "litres_per_item", "deep_cm"}`: so much of a liquid runs in with every piece it digs, stands so far below its pipe port, and has to be pumped out.
 - `tiers`: `[{"name", "stage", "speed_pct", "power_pct", "build_cost", "key_part"}]`, better versions of the same machine in rising order, compared with the plain machine at 100. `key_part` is optional: the item that sits in the machine, and without it the machine works one tier lower. Raiders can steal it.
 - `speed_curve`: `[[speed %, power %], ...]`, must contain `[100, 100]`. Values between points lie on a straight line. Without it the machine has one speed.
 
@@ -54,7 +55,8 @@ Fields marked * are required.
 | kind | also needs |
 |---|---|
 | belt, lift, splitter, merger, sorter | `per_min`, one of 60 80 100 120 150 200 240 300 400 600 1200 (it must divide 1200 evenly) |
-| pipe, pump | `litres_per_min` |
+| pipe | `litres_per_min` |
+| pump (in at the south, out at the north, force goes in at the west and on at the east) | `litres_per_min` from 60, `power_w`, `lift_cm`; the balance needs `pipe_push_cm` and `pump_suck_cm` |
 | pipe_cross (joins up to four pipes, either way) | nothing |
 | post (one belt in, one out; carries a line further) | `per_min` |
 | shaft, gearbox, clutch | `max_power_w` |

@@ -733,6 +733,8 @@
  "machine.cooperage.name": "Cooper's Filling House",
  "machine.crucible.description": "Melts and mixes up to three things at a heat no hearth can reach. Clear the slag, or it stops.",
  "machine.crucible.name": "Crucible Furnace",
+ "machine.deep_shaft.description": "Digs far below the water, where the ore is thick. The water comes in too. Pump it out, or the digging stops.",
+ "machine.deep_shaft.name": "Deep Shaft",
  "machine.expedition_gate.description": "Leave through here to search the guild's ruins. What you carry back is yours. What you lose out there is gone.",
  "machine.expedition_gate.name": "Expedition Gate",
  "machine.false_heart.description": "Looks like a key part and is worth nothing. Let the thieves carry it all the way home.",

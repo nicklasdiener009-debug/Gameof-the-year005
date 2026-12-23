@@ -36,6 +36,7 @@
 	"build.carries": "Carries",
 	"build.speed": "Speed",
 	"build.speed_value": "{n} m / s",
+	"build.lifts": "Lifts liquid",
 	"build.longest": "Longest piece",
 	"build.metres": "{n} m",
 	"build.slots": "Slots",

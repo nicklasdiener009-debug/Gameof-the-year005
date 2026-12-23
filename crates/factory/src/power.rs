@@ -63,6 +63,10 @@ impl Site {
                         sum.demand += u64::from(w.draw);
                     }
                 }
+                What::Pump(p) => {
+                    sum.most += u64::from(p.watts);
+                    sum.demand += if node.on { p.watts.into() } else { 0 };
+                }
                 What::Engine(e) if node.on && e.fuelled() => sum.supply += u64::from(e.watts),
                 _ => {}
             }
@@ -198,6 +202,15 @@ impl Site {
             self.coupled(n, false);
         }
         changed
+    }
+
+    /// How much of its force gets to a node, in percent.
+    pub(crate) fn force(&self, n: u32) -> u8 {
+        match self.nodes[n].net {
+            NONE => 0,
+            k if self.nodes[n].on => self.nets[k].pct,
+            _ => 0,
+        }
     }
 
     /// Before the shafts of a network change, or when a switch has: weighed before the next tick.

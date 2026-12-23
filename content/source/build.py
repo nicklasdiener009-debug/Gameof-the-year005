@@ -57,6 +57,7 @@ MACH = {
 "mine_head_1": ("Timber Mine Head",1,"extractor",(700,900,700),4000,0,0,1,0,"20 timber_beam, 6 iron_strap, 4 rope",G(extracts=GROUP["vein"],extract_per_min=50)),
 "mine_head_2": ("Winch Mine Head",2,"extractor",(700,1200,900),11000,0,0,1,0,"10 braced_frame, 10 steel_bar, 6 windlass",G(extracts=GROUP["vein"],extract_per_min=110)),
 "mine_head_3": ("Deep Mine Head",4,"extractor",(900,1800,1200),36000,0,0,1,0,"20 steel_frame, 20 crucible_steel, 10 gearbox",G(extracts=GROUP["vein"],extract_per_min=220)),
+"deep_shaft": ("Deep Shaft",3,"extractor",(1000,2000,1000),26000,0,0,1,1,"24 steel_frame, 30 iron_chain, 12 piston_pump, 20 brick_panel",G(extracts=GROUP["vein"],extract_per_min=180,floods={"item":"water","litres_per_item":4,"deep_cm":500},note="Water runs in while it digs. A pump has to lift it out, or the digging stops.")),
 "foresters_lodge": ("Forester's Lodge",1,"extractor",(900,600,900),5000,0,0,1,0,"20 timber_beam, 20 nail, 4 iron_strap",G(extracts=GROUP["grove"],extract_per_min=80)),
 "farmstead": ("Farmstead",1,"extractor",(1200,600,1200),4000,0,0,1,0,"30 plank, 20 nail",G(extracts=GROUP["field"],extract_per_min=60)),
 "pasture": ("Pasture Yard",2,"extractor",(1600,500,1600),4000,0,0,1,0,"20 timber_frame, 20 iron_fitting, 20 fodder",G(extracts=GROUP["pasture"],extract_per_min=60)),

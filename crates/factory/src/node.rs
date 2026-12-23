@@ -147,6 +147,7 @@ pub enum What {
     Junction(Junction),
     Tower(Tower),
     Clutch(Clutch),
+    Pump(Pump),
 }
 
 /// One kind of item going into or out of a machine.
@@ -391,6 +392,24 @@ pub struct Tank {
     pub have: u32,
 }
 
+/// Lifts liquid from the main at its entrance into the one at its exit. It holds nothing, and
+/// draws its force as long as it is switched on, like a bellows that goes up and down.
+#[derive(Clone, Default)]
+pub struct Pump {
+    /// The numbers of its openings.
+    pub inlet: u8,
+    pub outlet: u8,
+    /// Litres a second.
+    pub most: u32,
+    pub watts: u32,
+    pub lift_mm: u32,
+    /// What went through in the last second, whether something waits before it, and what it
+    /// is. For the eye only.
+    pub moved: u32,
+    pub waits: bool,
+    pub item: Option<ItemId>,
+}
+
 /// Splitter, merger or sorter. Takes in one item per tick, from the entrances in turn or the
 /// first that has one, for the exit that has waited longest.
 #[derive(Clone, Default)]
@@ -510,6 +529,10 @@ impl Node {
                     e.watts = percent(e.watts, content.season_pct(season, driven));
                 }
             }
+            // A mill pond fills from its river as a wheel turns in it.
+            What::Tower(t) if m.source == Some(Source::Water) => {
+                t.inflow = percent(m.generates_w, content.season_pct(season, Yield::Water));
+            }
             _ => {}
         }
     }
@@ -530,7 +553,7 @@ impl Node {
     pub fn act(&mut self, content: &Content, floor: &mut Floor) -> u64 {
         match &mut self.what {
             // Pipes fill and empty tanks: see `pipes.rs`.
-            What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) => NEVER,
+            What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) | What::Pump(_) => NEVER,
             What::Works(w) => w.act(self.on && (w.watts == 0 || self.net != NONE), &self.ins, &self.outs, floor),
             What::Engine(e) => e.act(&self.ins, &self.outs, floor),
             What::Store(s) => s.act(content, &self.ins, &self.outs, floor),

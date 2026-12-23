@@ -32,8 +32,9 @@ pub struct Machine {
 /// The sign and the colour of a state; the words are in machine.json.
 fn sign(state: &str) -> (&'static str, Color32) {
     match state {
-        "waiting" => ("ui.clock", BRASS),
-        "blocked" => ("ui.warning", BAD),
+        "waiting" | "pump_waiting" => ("ui.clock", BRASS),
+        "pump_slowed" => ("ui.power", BRASS),
+        "blocked" | "pump_blocked" => ("ui.warning", BAD),
         "no_power" => ("ui.power", BAD),
         "pin_broken" => ("ui.warning", BAD),
         "off" => ("ui.minus", SOFT),
@@ -69,6 +70,9 @@ impl Machine {
         }
         if !a["clutch"].is_null() {
             return self.clutch(ui, kit, &a);
+        }
+        if !a["pump"].is_null() {
+            return self.pump(ui, kit, &a);
         }
         if !a["sorter"].is_null() {
             return self.sorter(ui, kit, &a);
@@ -623,6 +627,26 @@ impl Machine {
             {
                 next = self.wish(json!({"do": "set_rank", "rank": n}));
             }
+        }
+        next
+    }
+
+    /// A pump: whether it runs, what it could do, and what it lacks for that.
+    fn pump(&self, ui: &mut Ui, kit: &Kit, a: &Value) -> Next {
+        let w = kit.window(ui, &kit.words.name("transport", text_of(&a["machine"])), vec2(1000.0, 330.0));
+        let mut room = w.room;
+        let next = self.state(ui, kit, a, cut_top(&mut room, 74.0));
+        cut_top(&mut room, 20.0);
+        let (pump, words) = (&a["pump"], &kit.words);
+        let n = |what: &str| words.number(num(&pump[what]), 1);
+        let most = words.with("machine.pump.most", &[("m", &n("lifts_m")), ("litres", &n("litres_per_min"))]);
+        let force = words.with("machine.pump.force", &[("pct", &n("force_pct"))]);
+        for line in [most, force] {
+            let row = cut_top(&mut room, 56.0);
+            kit.write_in(ui.painter(), row.min, row.width(), &line, BODY, SOFT, Weight::Regular);
+        }
+        if w.closed {
+            return Next::Close;
         }
         next
     }

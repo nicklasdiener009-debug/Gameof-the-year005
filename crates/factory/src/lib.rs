@@ -28,8 +28,11 @@
 //! - Liquids count in litres and never leave a machine by hand. How pipes work is in
 //!   `pipes.rs`. Whoever takes down a machine or changes its recipe loses the liquid in it.
 //!
-//! Not there yet, and refused: gases, pumps, pipes that branch, carts,
-//! machines with a second supply. Power storage does nothing, and shafts have no limit.
+//! - What runs into a mine while it digs is a product that has to go out through pipes: without
+//!   room for it the digging stops.
+//!
+//! Not there yet, and refused: gases, carts, and machines other than engines with a second
+//! supply. Shafts have no limit.
 
 mod belt;
 mod clock;
@@ -38,6 +41,7 @@ mod node;
 mod pipes;
 mod power;
 mod share;
+mod sharing;
 mod site;
 mod slab;
 mod state;
@@ -383,6 +387,14 @@ impl Factory {
     pub fn write_site(&self, site: SiteId, out: &mut Vec<u8>) {
         if let Some(s) = self.sites.get(usize::from(site.0)) {
             s.write(out);
+        }
+    }
+
+    /// Tells the pipes of a site that have no heights where their ends are. Saves from before
+    /// heights counted have none; for all others this changes nothing.
+    pub fn level_pipes(&mut self, site: SiteId, high: impl Fn(PortRef) -> Option<i32>) {
+        if let Some(s) = self.sites.get_mut(usize::from(site.0)) {
+            s.level_pipes(high);
         }
     }
 

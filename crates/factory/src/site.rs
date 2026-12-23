@@ -4,7 +4,7 @@ use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
     boosts, effects, fastest, fits, needed, Clutch, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part,
-    Run, Slots, Store, Tank, Tower, What, Works, MOST_EXITS, MOST_RANK, MOST_SHARE, MOST_SPEED, NONE,
+    Pump, Run, Slots, Store, Tank, Tower, What, Works, MOST_EXITS, MOST_RANK, MOST_SHARE, MOST_SPEED, NONE,
 };
 use crate::pipes::Main;
 use crate::power::{Net, Pin};
@@ -46,6 +46,8 @@ pub enum Built {
         kind: TransportId,
         from: PortRef,
         to: PortRef,
+        /// Of both ends, in millimetres.
+        heights: (i32, i32),
     },
 }
 
@@ -61,6 +63,9 @@ pub struct Site {
     pub mains: Slab<Main>,
     /// The main of each opening that has a pipe. See `pipes.rs`.
     pub mains_at: BTreeMap<PortRef, u32>,
+    /// While a site is read, pipes are laid without looking at the liquids: they are looked at
+    /// once, when all pipes lie.
+    pub loading: bool,
     pub floor: Floor,
     /// Runs that ended in the last tick. News, not part of the state.
     pub finished: BTreeMap<(MachineId, RecipeId), u32>,
@@ -88,6 +93,7 @@ pub enum Plan {
         entity: EntityId,
         kind: TransportId,
         ends: [End; 2],
+        heights: (i32, i32),
     },
     Remove(EntityId),
     /// Old id, new id, kind, travel, gap.
@@ -307,6 +313,12 @@ pub fn junction(t: &Transport) -> Option<What> {
         TransportKind::Post => Some(What::Junction(Junction { post: true, ..Junction::new(1, false, false) })),
         TransportKind::Gearbox => Some(What::Nothing),
         TransportKind::Clutch => Some(What::Clutch(Clutch::default())),
+        TransportKind::Pump => {
+            let port = |flow| t.ports.iter().position(|p| p.kind == PortKind::Pipe && p.flow == flow);
+            let (inlet, outlet) = (port(Flow::In)? as u8, port(Flow::Out)? as u8);
+            let (most, watts, lift_mm) = (t.litres_per_min / 60, t.power_w, t.lift_mm);
+            Some(What::Pump(Pump { inlet, outlet, most, watts, lift_mm, ..Pump::default() }))
+        }
         // Like a tank without any room.
         TransportKind::PipeCross => Some(What::Tank(Tank::default())),
         _ => None,
@@ -351,15 +363,11 @@ fn extractor(content: &Content, machine: &Machine, deposit: Deposit) -> Result<W
     // As many items per run as needed for a run to last a tick even at the highest speed.
     let fastest = u64::from(MOST_SPEED) * u64::from(best_tier(machine));
     let per = (rate * 100 * fastest).div_ceil(ITEM_WORK).max(1);
-    Ok(Works {
-        deposit: Some(deposit),
-        outputs: vec![
-            Part::new(content, deposit.item, per as u32).lasting(per * ITEM_WORK / (rate * 100 * fastest).max(1), 1)
-        ],
-        work: per * ITEM_WORK,
-        rate,
-        ..works(machine.power_w)
-    })
+    let quickest = per * ITEM_WORK / (rate * 100 * fastest).max(1);
+    let part = |item, per: u64| Part::new(content, item, per as u32).lasting(quickest, 1);
+    let mut outputs = vec![part(deposit.item, per)];
+    outputs.extend(machine.floods.map(|f| part(f.item, per * u64::from(f.litres_per_item))));
+    Ok(Works { deposit: Some(deposit), outputs, work: per * ITEM_WORK, rate, ..works(machine.power_w) })
 }
 
 pub fn is_solid(content: &Content, item: ItemId) -> bool {
@@ -411,7 +419,7 @@ impl Site {
             let net = self.nodes[n].net;
             match self.nodes[n].what {
                 // Its force may have changed: the network is weighed again.
-                What::Engine(_) if net != NONE => self.touch(net),
+                What::Engine(_) | What::Tower(_) if net != NONE => self.touch(net),
                 _ => self.repace(n),
             }
             self.floor.clock.call(n, next);
@@ -579,7 +587,7 @@ impl Site {
                 }
                 Ok(Plan::Shaft { entity: *entity, kind: *kind, ends })
             }
-            SiteChange::AddPipe { entity, kind, from, to } => {
+            SiteChange::AddPipe { entity, kind, from, to, heights } => {
                 unused(entity)?;
                 if content.transport(*kind).ok_or(Refusal::NoSuchThing {})?.kind != TransportKind::Pipe {
                     return Err(Refusal::NotPossibleHere {});
@@ -592,12 +600,13 @@ impl Site {
                     return Err(Refusal::WrongPort {});
                 }
                 // Two tanks with different liquids never get together.
-                if let (Some(a), Some(b)) = (self.stored(*from), self.stored(*to)) {
+                let liquid = |end| (!self.loading).then(|| self.stored(end)).flatten();
+                if let (Some(a), Some(b)) = (liquid(*from), liquid(*to)) {
                     if a != b {
                         return Err(Refusal::NotPossibleHere {});
                     }
                 }
-                Ok(Plan::Pipe { entity: *entity, kind: *kind, ends })
+                Ok(Plan::Pipe { entity: *entity, kind: *kind, ends, heights: *heights })
             }
             SiteChange::Remove { entity } => match self.built.get(entity) {
                 None => Err(Refusal::NoSuchThing {}),
@@ -625,7 +634,9 @@ impl Site {
             SiteChange::SetSwitch { entity, on } => {
                 let n = self.node(*entity)?;
                 match self.nodes[n].what {
-                    What::Works(_) | What::Engine(_) | What::Tower(_) | What::Clutch(_) => Ok(Plan::Switch(n, *on)),
+                    What::Works(_) | What::Engine(_) | What::Tower(_) | What::Clutch(_) | What::Pump(_) => {
+                        Ok(Plan::Switch(n, *on))
+                    }
                     _ => Err(Refusal::NotPossibleHere {}),
                 }
             }
@@ -877,8 +888,8 @@ impl Site {
                 self.link(a.node, b.node);
                 vec![]
             }
-            Plan::Pipe { entity, kind, ends: [a, b] } => {
-                self.built.insert(entity, Built::Pipe { kind, from: a.port, to: b.port });
+            Plan::Pipe { entity, kind, ends: [a, b], heights } => {
+                self.built.insert(entity, Built::Pipe { kind, from: a.port, to: b.port, heights });
                 self.ports.insert(a.port, entity);
                 self.ports.insert(b.port, entity);
                 self.link_pipe(entity, a.port, b.port);
@@ -1086,6 +1097,18 @@ impl Site {
         }
     }
 
+    /// Tells pipes without heights, as they come from older saves, where their ends are.
+    pub fn level_pipes(&mut self, high: impl Fn(PortRef) -> Option<i32>) {
+        let mut mains = vec![];
+        for built in self.built.values_mut() {
+            if let Built::Pipe { from, to, heights: heights @ (0, 0), .. } = built {
+                *heights = (high(*from).unwrap_or(0), high(*to).unwrap_or(0));
+                mains.push(*from);
+            }
+        }
+        mains.into_iter().for_each(|port| self.measure(port));
+    }
+
     /// Everything inside one thing, liquids too; `all` counts the inputs being worked on.
     pub fn stacks(&self, entity: EntityId, all: bool) -> Vec<Stack> {
         to_stacks(match self.built.get(&entity) {
@@ -1151,7 +1174,7 @@ pub fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
         What::Store(s) => s.items.iter().for_each(|(i, n)| add(*i, *n)),
         What::Junction(j) => j.held.iter().flatten().for_each(|i| add(*i, 1)),
         What::Tank(t) => add(t.item, t.have),
-        What::Nothing | What::Tower(_) | What::Clutch(_) => {}
+        What::Nothing | What::Tower(_) | What::Clutch(_) | What::Pump(_) => {}
     }
     sum
 }
@@ -1187,7 +1210,7 @@ fn take(node: &mut Node, stack: Stack) {
                 held.take_if(|_| one == 0);
             }
         }
-        What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) => {}
+        What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) | What::Pump(_) => {}
     }
 }
 
@@ -1196,6 +1219,6 @@ fn put(node: &mut Node, s: Stack) {
         What::Works(w) => w.inputs.iter_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
         What::Engine(e) => e.parts_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
         What::Store(store) => store.add(s.item, s.amount),
-        What::Nothing | What::Tank(_) | What::Junction(_) | What::Tower(_) | What::Clutch(_) => {}
+        What::Nothing | What::Tank(_) | What::Junction(_) | What::Tower(_) | What::Clutch(_) | What::Pump(_) => {}
     }
 }

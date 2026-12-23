@@ -366,7 +366,7 @@ impl Link {
         for (i, t) in c.transports.iter().enumerate() {
             use TransportKind::*;
             match t.kind {
-                Splitter | Merger | Sorter | Gearbox | PipeCross => {
+                Splitter | Merger | Sorter | Gearbox | PipeCross | Pump => {
                     block(BuildKind::Junction { id: ff_content::TransportId(i as u16) }, t.stage, &t.build_cost);
                 }
                 _ => {}

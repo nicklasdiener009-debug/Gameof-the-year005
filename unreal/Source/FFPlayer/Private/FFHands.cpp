@@ -359,8 +359,8 @@ void AFFHands::Feel(const FfHands& Hands)
 			else if (const FStanding* One = Standing.Find(Felt.entity))
 			{
 				const FfBuildable* Kind = Buildable(One->List, One->Id);
-				// A sorting gate is a junction, but has rules to set.
-				if (Kind && (One->List == FF_MACHINE || (One->List == FF_TRANSPORT && (Kind->sort == FF_SORTER || Kind->sort == FF_CLUTCH))))
+				// These are junctions, but have something to set or to tell.
+				if (Kind && (One->List == FF_MACHINE || (One->List == FF_TRANSPORT && (Kind->sort == FF_SORTER || Kind->sort == FF_CLUTCH || Kind->sort == FF_PUMP))))
 				{
 					Opened = Felt.entity;
 					OpenedAt = Clock;
