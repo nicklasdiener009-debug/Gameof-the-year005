@@ -407,7 +407,7 @@ item.portal_keystone.description | A stone rib around a Star Heart. A full arch 
 item.star_grinder.description | A tool with jewelled edges for the costliest work. Free runs come most often, but nothing is slower.
 item.jewelled_drive.description | Turns so easily that the machine needs far less force. Only as long as the amber oil keeps flowing, though.
 # ---- machines
-machine.clockwork_guard.description | A guard of steel and springs, like those in the ruins but on your side. It never sleeps, eats or listens to excuses.
+machine.clockwork_guard.description | A guard of steel and springs, like those in the ruins but on your side. It goes for any raider in front of it, and hardly hears one behind.
 machine.homing_stone.description | Brings a defender home from a raid at once. Put it where you'd want to arrive.
 machine.portal.description | A ring of keystones, taller than your doubts. It drinks more force than anything else you'll build.
 # ---- moving goods
@@ -474,7 +474,8 @@ unlock.the_portal.task_2 | Save up enough force, then build the World Portal.
 machine.printing_house.description | Two presses under one roof. Paper, type and ink go in, and a great many words come out.
 machine.carving_shop.description | Chisels, saws and grinding wheels on one shaft. Cuts oak, marble, garnets and glass, and leaves dust.
 item.wire_cutters.description | Quiet hands cut a tripwire before it rings. Good for one night's work.
-item.soft_boots.description | Wool under leather. Geese hear a lot, but not these.
+item.soft_boots.description | Wool under leather. Geese hear a lot, but not these. Nor does a clockwork guard, from behind.
+item.grappling_hook.description | Over the wall instead of through it, and no bell rings. Good for one climb of up to nine metres, with empty arms.
 item.clapper_felt.description | Wrapped round a clapper, it turns a great bell into a dull thud.
 item.smoke_pot.description | Light it below a mirror tower and the watchman sees nothing but grey.
 item.drowsy_bait.description | Guard dogs like it. A minute later they like lying down.

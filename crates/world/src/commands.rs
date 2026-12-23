@@ -307,6 +307,8 @@ impl World {
             PlayerCommand::Eat { item } => self.eat(who, item),
             PlayerCommand::Treat { item, part } => self.treat(who, item, part),
             // Nor builds.
+            // Nor rides, or nobody could catch them.
+            PlayerCommand::Mount { .. } if self.hours.raids.carries(id).is_some() => Err(Refusal::Busy {}),
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } if self.hours.raids.carries(id).is_some() => {
                 Err(Refusal::Busy {})
             }
@@ -434,6 +436,9 @@ impl World {
         match kind {
             BuildKind::Structure { .. } => self.may_change_walls(who.team, site)?,
             _ => self.may_claim(who.team, site)?,
+        }
+        if self.is_watch_post(kind) {
+            self.may_change_walls(who.team, site)?; // one anew would be whole at once
         }
         if self.is_defence(kind) && !self.hours.rules.room_for_tool(self.tools_at(site)) {
             return Err(Refusal::NoRoom {});
@@ -776,6 +781,9 @@ impl World {
         if matches!(shape, Some(Shape::Block { kind: BuildKind::Structure { .. }, .. })) {
             self.may_change_walls(who.team, site)?;
         }
+        if matches!(shape, Some(Shape::Block { kind, .. }) if self.is_watch_post(kind)) {
+            self.may_change_walls(who.team, site)?;
+        }
         if self.factory.key_part(&self.content, entity).is_some() {
             self.may_touch_parts(who.team)?;
         }
@@ -814,6 +822,7 @@ impl World {
             }
             self.building.remove(&content, entity);
             self.hours.raiders.broken.remove(&entity);
+            self.watch_gone(entity);
             self.carts.set_offer(entity, None);
             self.hours.decoys.remove(&entity);
             self.sites.remove(entity, site);

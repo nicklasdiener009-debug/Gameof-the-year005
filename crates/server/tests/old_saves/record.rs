@@ -142,6 +142,7 @@ fn everything_is_there(s: &Script, t: &Things) {
     assert!(!raiders.sacks.is_empty() && !raiders.brought.is_empty() && !raiders.returned.is_empty());
     assert!(!raiders.broken.is_empty(), "a broken wall");
     assert!(w.raids().next_hour().is_some(), "an hour ahead");
+    assert!(w.raid_report(TeamId(0)).is_some_and(|r| r.by.is_some()), "a report of the raid");
     assert!(w.seen().count() > 0 && w.played().count() > 0 && w.played_today().count() > 0);
 
     // A fight.

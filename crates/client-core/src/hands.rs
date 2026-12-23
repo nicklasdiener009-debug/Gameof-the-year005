@@ -88,6 +88,8 @@ pub enum Use {
     Take,
     /// Take out of an own chest what the thing in hand still needs.
     Fetch,
+    /// Climb over another team's wall with the hook in the bag.
+    Climb,
 }
 
 /// What a click would do.
@@ -594,6 +596,11 @@ fn used(
         let reach = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(near);
         // Only the server knows whether a raid is on, so the wish goes out and it decides.
         if let Some(built) = view.building.get(entity).filter(|b| b.team != view.team) {
+            // A wall is struck looking ahead, and climbed looking up.
+            if let Some(item) = hook_for(view, &built.shape).filter(|_| unit(direction)[1] >= UPWARDS) {
+                let climb = PlayerCommand::BeatTool { structure: entity, item };
+                return (if reach { Use::Climb } else { Use::Nothing }, Some(climb));
+            }
             if let Some(item) = trick_for(view, &built.shape) {
                 let beat = PlayerCommand::BeatTool { structure: entity, item };
                 return (if reach { Use::Beat } else { Use::Nothing }, Some(beat));
@@ -665,17 +672,42 @@ fn mends(view: &View, shape: &Shape, entity: EntityId) -> bool {
 fn trick_for(view: &View, shape: &Shape) -> Option<ItemId> {
     let Shape::Block { kind, .. } = shape else { return None };
     let tool = match *kind {
-        BuildKind::Structure { id } => match view.content.structure(id)?.id.as_str() {
-            "tripwire" | "snare" => "wire_cutters",
-            "spike_bed" => "plank",
-            "alarm_bell" => "clapper_felt",
-            "mirror_tower" => "smoke_pot",
-            "portcullis" => "iron_wedge",
+        BuildKind::Structure { id } => against_structure(&view.content.structure(id)?.id)?,
+        BuildKind::Machine { id } => match view.content.machine(id)?.id.as_str() {
+            "kennel" => "drowsy_bait",
+            "clockwork_guard" => "winding_key",
             _ => return None,
         },
         _ => return None,
     };
-    view.content.find_item(tool).filter(|item| view.count(*item) > 0)
+    carried(view, tool)
+}
+
+fn against_structure(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "tripwire" | "snare" => "wire_cutters",
+        "spike_bed" => "plank",
+        "alarm_bell" => "clapper_felt",
+        "mirror_tower" => "smoke_pot",
+        "portcullis" => "iron_wedge",
+        _ => return None,
+    })
+}
+
+fn carried(view: &View, item: &str) -> Option<ItemId> {
+    view.content.find_item(item).filter(|item| view.count(*item) > 0)
+}
+
+/// The upward part of a look at a wall that means its top: 20 degrees.
+const UPWARDS: f64 = 0.34;
+/// As the world has it: what is lower nobody climbs with a hook.
+const CLIMBED_MM: i32 = 1500;
+
+/// The grappling hook in the bag, if this is a wall to climb. Defence tools have their own trick.
+fn hook_for(view: &View, shape: &Shape) -> Option<ItemId> {
+    let Shape::Block { kind: BuildKind::Structure { id }, .. } = shape else { return None };
+    let s = view.content.structure(*id)?;
+    (against_structure(&s.id).is_none() && s.size.y >= CLIMBED_MM).then(|| carried(view, "grappling_hook")).flatten()
 }
 
 /// The horse or cart looked at, if its bags are close enough and may be opened.
