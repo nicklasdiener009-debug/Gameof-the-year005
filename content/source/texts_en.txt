@@ -256,9 +256,10 @@ unlock.field_dressings.lesson | Your cloth line can look after people too. Wound
 unlock.field_dressings.task_1 | Make linen bandages from your own cloth.
 unlock.field_dressings.task_2 | Make splints and a tourniquet, and put them in your pack.
 unlock.great_foundations.lesson | The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it. It also opens the Expedition Gate: stand at it, choose Ready to set off, and bring home what you find in the ruins.
-unlock.great_foundations.task_1 | Build a line that makes foundation courses without your help.
-unlock.great_foundations.task_2 | Build a line for builder's hoists.
-unlock.great_foundations.task_3 | Deliver both to the building site. Sell what is left over in the Market Hall.
+unlock.great_foundations.task_1 | Build an Expedition Gate.
+unlock.great_foundations.task_2 | Build a Market Hall. Press E at it to sell what is left over.
+unlock.great_foundations.task_3 | Make foundation courses on a line that works without your help.
+unlock.great_foundations.task_4 | Make builder's hoists, then deliver both to the building site. Press J to see it.
 unlock.coal_and_coke.lesson | Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is full the kiln stops, so boil the tar to pitch. With coal and water, a fire engine gives force anywhere.
 unlock.coal_and_coke.task_1 | Bake coke and lead the coal tar to a Boiling Vat.
 unlock.coal_and_coke.task_2 | Build a Coal Fire Engine and give it coal and water.
@@ -268,19 +269,19 @@ unlock.crucible_craft.task_2 | Send the slag to its own line.
 unlock.crucible_craft.task_3 | Make your first steel bars.
 unlock.steel_shapes.lesson | Steel belts carry far more than your old ones. That makes it a good moment to rebuild your first lines instead of patching them again.
 unlock.steel_shapes.task_1 | Make steel plates and cut gears.
-unlock.steel_shapes.task_2 | Upgrade your main ore line to Steel Belts.
+unlock.steel_shapes.task_2 | Make steel shafts and gear pairs. Steel Belts carry your ore line faster.
 unlock.cooperage.lesson | A liquid in a barrel can ride a belt or a cart. The empty barrels have to come back, or you'll be making new ones forever.
 unlock.cooperage.task_1 | Fill barrels with water in a Cooper's Filling House.
 unlock.cooperage.task_2 | Empty them somewhere else and send the barrels back.
 unlock.carts_and_roads.lesson | Coal, tin, lead, hides and springs aren't at home. Set up a small outpost at your second site and let horse carts bring the goods. You set the route once.
 unlock.carts_and_roads.task_1 | Make spoked wheels and goods carts at a Joiner's Bench.
-unlock.carts_and_roads.task_2 | Build two Cart Yards and send a cart between them.
+unlock.carts_and_roads.task_2 | Build two Cart Yards. Press E at one and plan a cart's round between them.
 unlock.tanning.lesson | Leather makes foul water. Settle it with lime, and most of it can go back into the vat. The lime comes back too, if you burn the sludge.
 unlock.tanning.task_1 | Boil tannin from oak bark and tan your first hides.
 unlock.tanning.task_2 | Clean the foul water and pipe it back to the start.
 unlock.tin_lead_and_bronze.lesson | Bronze wants a lot of copper and only a little tin. When several products share one belt, a sorting gate sends each one home.
 unlock.tin_lead_and_bronze.task_1 | Make bronze bars in a Crucible Furnace.
-unlock.tin_lead_and_bronze.task_2 | Mix two products on one belt and split them again with a Sorting Gate.
+unlock.tin_lead_and_bronze.task_2 | Make lead sheets and roof tiles. A Sorting Gate splits two products on one belt.
 unlock.glass_and_paper.lesson | Glass and paper both want potash, and there's never quite enough. Decide who goes first, or build a second line.
 unlock.glass_and_paper.task_1 | Make potash from wood ash.
 unlock.glass_and_paper.task_2 | Run a glass line and a paper line at the same time.
@@ -299,7 +300,7 @@ unlock.fire_and_sieve.task_1 | Try a Thick Lining and a Strong Draught in two fu
 unlock.fire_and_sieve.task_2 | Fit a Choke Plate to an engine that is short of coal.
 unlock.heart_of_the_works.lesson | A Geared Heart makes a machine better. It's also the first thing raiders will look for. If they take it, the machine keeps running, one step weaker.
 unlock.heart_of_the_works.task_1 | Make a Geared Heart and fit it to the machine that needs it most.
-unlock.heart_of_the_works.task_2 | Think about where that machine stands, and who could reach it.
+unlock.heart_of_the_works.task_2 | Build a Wall Store and walls near that machine. Raiders want what is in it.
 # ---- building pieces
 structure.plank_floor.description | Something to stand on. Put it on posts and you have a second floor.
 structure.plank_belt_floor.description | A plank floor with a hole in the middle, for a lift to pass.

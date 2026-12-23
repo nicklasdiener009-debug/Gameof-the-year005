@@ -41,6 +41,8 @@ const RAIDS: u32 = 9;
 const FIGHTS: u32 = 10;
 /// What waits in parcels. Only there when there are some, as in saves from before.
 const PARCELS: u32 = 11;
+/// The very rare finds and the clock of play they go by. Worlds from before have none.
+const FINDS: u32 = 17;
 /// Who of the game is gone, hit or on the run. Only there when there is something to say.
 const WILD: u32 = 29;
 const TRIPS: u32 = 12;
@@ -57,6 +59,8 @@ const CRESTS: u32 = 22;
 const CACHES: u32 = 27;
 /// How players have chosen to look. Only there when somebody has chosen.
 const LOOKS: u32 = 26;
+/// What teams have learned from old machines. Worlds from before have none.
+const BLUEPRINTS: u32 = 24;
 /// Trade contracts. Only there once an order was posted.
 const ORDERS: u32 = 21;
 /// Trades, meals and drinks. Only there when somebody has some.
@@ -75,7 +79,7 @@ const PIECES: u32 = 28;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 27] = [
+const LAYOUTS: [(u32, u16); 29] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -93,6 +97,8 @@ const LAYOUTS: [(u32, u16); 27] = [
     (CRESTS, 1),
     (CACHES, 1),
     (LOOKS, 1),
+    (FINDS, 1),
+    (BLUEPRINTS, 1),
     (GUESTS, 1),
     (ORDERS, 1),
     (FOLK, 1),
@@ -108,7 +114,7 @@ const LAYOUTS: [(u32, u16); 27] = [
 const SITES_FROM: usize = 9;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
-const LAST_STEP: u64 = 1 << 47;
+pub(crate) const LAST_STEP: u64 = 1 << 47;
 
 wire_struct! {
     /// What became of one item outside the factories, since the world began.
@@ -166,6 +172,8 @@ impl World {
             !self.crests.is_empty(),
             !self.emptied.is_empty(),
             !self.looks.is_empty(),
+            self.finds != Default::default(),
+            !self.hunts.is_empty(),
             !self.guests.is_empty(),
             !self.contracts.seats.is_empty(),
             !self.folk.is_empty(),
@@ -219,6 +227,8 @@ impl World {
             CRESTS => self.crests.put(out),
             CACHES => self.emptied.put(out),
             LOOKS => self.looks.iter().map(|(p, look)| (*p, look.bytes())).collect::<BTreeMap<_, _>>().put(out),
+            FINDS => self.finds.put(out),
+            BLUEPRINTS => self.hunts.put(out),
             FOLK => self.folk.put(out),
             GUILDS => self.guilds.write(out),
             MARKS => self.marks.put(out),
@@ -249,6 +259,8 @@ impl World {
         let crests = parts.remove(&(CRESTS, 0));
         let emptied = parts.remove(&(CACHES, 0));
         let looks = parts.remove(&(LOOKS, 0));
+        let finds = parts.remove(&(FINDS, 0));
+        let hunts = parts.remove(&(BLUEPRINTS, 0));
         let orders = parts.remove(&(ORDERS, 0));
         let folk = parts.remove(&(FOLK, 0));
         let guilds = parts.remove(&(GUILDS, 0));
@@ -336,6 +348,13 @@ impl World {
         }
         if let Some(bytes) = emptied {
             world.emptied = read("caches", bytes, None, Wire::get)?;
+        }
+        if let Some(bytes) = finds {
+            world.finds = read("finds", bytes, names, Wire::get)?;
+            world.forget_unknown_finds();
+        }
+        if let Some(bytes) = hunts {
+            world.hunts = read("blueprints", bytes, names, Wire::get)?;
         }
         if let Some(bytes) = orders {
             read("orders", bytes, names, |r| world.contracts.read(r))?;
@@ -427,6 +446,8 @@ impl World {
         if !self.marks_fit() {
             return Err("marks: they don't fit to the rest".into());
         }
+        self.finds_fit()?;
+        self.hunts_fit()?;
         let standing = self.players.all().filter(|(_, p)| !p.here && !p.put_away).map(|(id, _)| id);
         if !standing.eq(self.left.keys().copied()) || self.left.values().any(|left| *left > self.step) {
             return Err("players: it is not clear who is away since when".into());

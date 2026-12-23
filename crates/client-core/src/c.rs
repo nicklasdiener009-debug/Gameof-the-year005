@@ -40,6 +40,9 @@ pub(crate) const SECTION: u32 = 102;
 const MOST_VIA: usize = 1024;
 const MOST_ITEMS: usize = 1024;
 
+/// Ticks of the simulation in one second.
+const TICKS_PER_SECOND: f32 = (ff_base::STEPS_PER_SECOND / ff_base::STEPS_PER_TICK) as f32;
+
 c_structs! {
     LAYOUT
 
@@ -125,6 +128,18 @@ c_structs! {
         pub route: u32,
         pub stop: u32,
         pub feet: FfPoint,
+    }
+
+    pub struct FfFind {
+        pub number: u32,
+        pub kind: u32,
+        pub pos: FfPos,
+        pub falls_in: f32,
+        pub gone_in: f32,
+        pub percent: u32,
+        pub holder: u32,
+        pub opened: u32,
+        pub left: u32,
     }
 
     pub struct FfRoute {
@@ -264,6 +279,8 @@ c_structs! {
         pub parcel_count: usize,
         pub land: u32,
         pub reserved4: u32,
+        pub finds: *const FfFind,
+        pub find_count: usize,
         /// The game in the wild that is near.
         pub animals: *const FfAnimal,
         pub animal_count: usize,
@@ -419,6 +436,7 @@ impl FfFrame {
         (self.carts, self.cart_count) = (null(), 0);
         (self.routes, self.route_count) = (null(), 0);
         (self.parcels, self.parcel_count) = (null(), 0);
+        (self.finds, self.find_count) = (null(), 0);
     }
 }
 
@@ -458,6 +476,7 @@ pub struct FfClient {
     animals: Vec<FfAnimal>,
     carts: Vec<FfCart>,
     routes: Vec<FfRoute>,
+    finds: Vec<FfFind>,
     /// What `routes` point to.
     stops: Vec<Vec<FfStop>>,
     via: Vec<Vec<FfPos>>,
@@ -1023,6 +1042,8 @@ impl FfClient {
             cart_count: 0,
             routes: null(),
             route_count: 0,
+            finds: null(),
+            find_count: 0,
             doors: null(),
             door_count: 0,
             end: 0,
@@ -1066,6 +1087,7 @@ impl FfClient {
             animals: vec![],
             carts: vec![],
             routes: vec![],
+            finds: vec![],
             stops: vec![],
             via: vec![],
             parcels: vec![],
@@ -1155,6 +1177,23 @@ impl FfClient {
             feet: metres(c.feet),
         };
         self.carts = self.client.carts().iter().map(cart).collect();
+        let (tick, part) = self.client.moment();
+        let own = self.client.team();
+        // Seconds from the moment that is drawn.
+        let until = |at: u64| ((at.saturating_sub(tick) as f32 - part) / TICKS_PER_SECOND).max(0.0);
+        let whose = |team: Option<TeamId>| team.map_or(0, |t| if t == own { 1 } else { 2 });
+        let finds = self.client.finds().iter().map(|f| FfFind {
+            number: f.number,
+            kind: f.kind.into(),
+            pos: (&f.pos).into(),
+            falls_in: until(f.lands),
+            gone_in: if f.opened.is_some() { 0.0 } else { until(f.ends) },
+            percent: f.percent.into(),
+            holder: whose(f.holder),
+            opened: whose(f.opened),
+            left: f.left,
+        });
+        self.finds = finds.collect();
         (self.routes, self.stops, self.via) = (vec![], vec![], vec![]);
         for (entity, stops) in self.client.routes() {
             let mut list = vec![];
@@ -1219,6 +1258,7 @@ impl FfClient {
         (f.animals, f.animal_count) = (self.animals.as_ptr(), self.animals.len());
         (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
         (f.parcels, f.parcel_count) = (self.parcels.as_ptr(), self.parcels.len());
+        (f.finds, f.find_count) = (self.finds.as_ptr(), self.finds.len());
         f.riding = now.riding.map_or(0, |e| e.0);
     }
 
@@ -1308,6 +1348,11 @@ impl FfClient {
                 Event::ToolBeaten { tool } => (new.what, new.entity) = (59, tool.0),
                 Event::WasFalse { machine } => (new.what, new.entity) = (60, machine.0),
                 Event::WasReal { machine } => (new.what, new.entity) = (61, machine.0),
+                Event::HomingBegun { ticks } => {
+                    (new.what, new.amount) = (74, u64::from(ticks).div_ceil(ff_base::TICKS_PER_SECOND) as u32);
+                }
+                Event::HomingBroken {} => new.what = 75,
+                Event::CameHome {} => new.what = 76,
                 Event::HorseDown { entity, thrown } => {
                     (new.what, new.entity, new.amount) = (40, entity.0, thrown.is_some().into());
                     new.player = thrown.map_or(0, |p| p.0);
@@ -1316,6 +1361,12 @@ impl FfClient {
                 Event::RouteSet { route, by } => (new.what, new.entity, new.player) = (42, route.0, by.0),
                 Event::RouteGone { route, by } => (new.what, new.entity, new.player) = (43, route.0, by.0),
                 Event::CartRobbed { cart, .. } => (new.what, new.entity) = (73, cart.0),
+                Event::FindForetold { kind, .. } => (new.what, new.item) = (64, kind.into()),
+                Event::FindFell { kind, .. } => (new.what, new.item) = (65, kind.into()),
+                Event::FindOpened { kind, team, .. } => {
+                    (new.what, new.item, new.amount) = (66, kind.into(), (team == self.client.team()).into());
+                }
+                Event::FindGone { kind } => (new.what, new.item) = (67, kind.into()),
             },
         }
         self.notes.push(new);

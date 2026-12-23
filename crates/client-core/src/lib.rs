@@ -36,8 +36,8 @@ pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{
-    BodyNews, Delivery, Doing, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing, TeamNews, TeamShare,
-    BUILT_SQUARE_M,
+    BodyNews, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing, TeamNews,
+    TeamShare, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
@@ -58,7 +58,7 @@ use ff_protocol::Swing;
 use ff_terrain::Map;
 use offline::Offline;
 use online::{Address, Online};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use view::View;
@@ -500,6 +500,16 @@ impl Client {
         &self.view.routes
     }
 
+    /// The old machines the team has learned from, by x and z.
+    pub fn searched(&self) -> &BTreeSet<(i32, i32)> {
+        &self.view.searched
+    }
+
+    /// The old machine the player stands at, and how far the search is in percent.
+    pub fn searching(&self) -> Option<((i32, i32), u8)> {
+        self.view.searching
+    }
+
     /// The own team's parcels in sight. `PlayerCommand::Take` empties them.
     pub fn parcels(&self) -> &BTreeMap<EntityId, Parcel> {
         &self.view.parcels
@@ -572,6 +582,12 @@ impl Client {
         }
         next.build_cost.iter().try_for_each(|(item, n)| self.view.hold(*item, *n))?;
         Ok(next.build_cost.clone())
+    }
+
+    /// The very rare finds that are foretold, lie somewhere or wait to be emptied. Their
+    /// times are ticks as in `moment`.
+    pub fn finds(&self) -> &[FindSeen] {
+        &self.view.finds
     }
 
     /// Coins, stage, deliveries and what the market offers.
