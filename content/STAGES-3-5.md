@@ -210,7 +210,7 @@ Far-off places used to be too far. Rail carts carry goods and liquids over long 
 
 - **Costs:** 180 Steel-Bound Frame, 750 Steel Rod Shaft, 300 Tarred Rope, 150 Scarlet Cloth
 - **To pay in 20 minutes:** 8 Shaping Bench, 5 Crucible Furnace, 4 Joiner's Bench, 3 Grand Workshop, 3 Draught Kiln, 2 Trip Mill, 1 Smelting Hearth, 1 Boiling Vat, 1 Weaving Shed, 1 Alchemist's Still (449 kW)
-- **Machine, Rail Yard:** built from 20 Steel-Bound Frame, 20 Gear Case, 20 Brick Panel; uses 30 kW; holds 88 places
+- **Machine, Rail Yard:** built from 20 Steel-Bound Frame, 20 Gear Case, 20 Brick Panel; uses 30 kW; holds 88 places; holds 32,000 litres
 - **Transport, Rail Cart:** 2 Goods Cart, 4 Steel-Bound Frame, 4 Gear Case; 18 m a second, 44 places
 - **Transport, Chain Belt:** 1 Leather Belting, 1 Iron Chain, 1 Steel Plate per 2 m; 300 a minute
 - **Transport, Chain Lift:** 1 Leather Belting, 1 Iron Chain, 1 Steel Plate per 2 m; 300 a minute
@@ -529,7 +529,7 @@ A barge is slower than a rail cart, but it holds far more. Send heavy goods in b
 
 - **Costs:** 300 Gilded Panel, 900 Waxed Canvas, 900 Crucible Steel, 600 Tarred Rope
 - **To pay in 20 minutes:** 8 Shaping Bench, 6 Draught Kiln, 5 Trip Mill, 5 Crucible Furnace, 4 Joiner's Bench, 4 Boiling Vat, 2 Weaving Shed, 2 Grand Workshop, 2 Great Blast Works, 2 Carving Shop, 1 Alchemist's Still (1,170 kW)
-- **Machine, River Dock:** built from 40 Steel-Bound Frame, 100 Tarred Rope, 20 Piston Pump; uses 30 kW; holds 240 places
+- **Machine, River Dock:** built from 40 Steel-Bound Frame, 100 Tarred Rope, 20 Piston Pump; uses 30 kW; holds 240 places; holds 120,000 litres
 - **Transport, River Barge:** 10 Steel-Bound Frame, 40 Waxed Canvas, 20 Tarred Rope, 40 Carved Oak; 10 m a second, 120 places
 
 ### 4.9 The Marble Yard

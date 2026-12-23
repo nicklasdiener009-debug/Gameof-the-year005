@@ -203,6 +203,15 @@ impl Site {
                 (aid != Aid::default()).then_some((*entity, (aid.speed, aid.force)))
             })
             .collect();
+        let tanks: Vec<_> = self
+            .built
+            .iter()
+            .filter_map(|(entity, b)| {
+                let Built::Node(n) = b else { return None };
+                let What::Store(s) = &self.nodes[*n].what else { return None };
+                (s.tank.have > 0).then_some((*entity, (s.tank.item, s.tank.have)))
+            })
+            .collect();
         let cared: Vec<_> = self
             .built
             .iter()
@@ -223,8 +232,10 @@ impl Site {
             })
             .collect();
         // Each of these lists stands after the ones before it, if need be empty ones.
-        let after_aids = !cared.is_empty();
-        let after_heights = !crafted.is_empty() || !aided.is_empty() || after_aids;
+        let after_tanks = !cared.is_empty();
+        let after_aids = !tanks.is_empty() || after_tanks;
+        let after_crafts = !aided.is_empty() || after_aids;
+        let after_heights = !crafted.is_empty() || after_crafts;
         let after_towers = !heights.is_empty() || after_heights;
         let after_yards = !towers.is_empty() || after_towers;
         let after_boosts = !yards.is_empty() || after_yards;
@@ -267,10 +278,13 @@ impl Site {
                 (runs, extras).put(out);
             }
         }
-        if !aided.is_empty() || after_aids {
+        if after_crafts {
             aided.put(out);
         }
         if after_aids {
+            tanks.put(out);
+        }
+        if after_tanks {
             cared.put(out);
         }
     }
@@ -417,6 +431,8 @@ impl Site {
                 site.apply(content, plan);
             }
             site.loading = false;
+            // Before yards had a tank, each of their pipe ports was for itself.
+            site.settle_yards();
             check(site.one_liquid_each())?;
         }
         let mut slotted_nodes = vec![];
@@ -463,8 +479,10 @@ impl Site {
             check(crafted > 0 || r.left() > 0)?;
         }
         if r.left() > 0 {
-            let aided = site.read_aids(content, r)?;
-            check(aided > 0 || r.left() > 0)?;
+            site.read_aids(content, r)?;
+        }
+        if r.left() > 0 {
+            site.read_tanks(content, r)?;
         }
         if r.left() > 0 {
             site.read_cares(content, r)?;
@@ -627,9 +645,9 @@ impl Site {
     }
 
     /// What comes to some machines from outside.
-    fn read_aids(&mut self, content: &Content, r: &mut Reader) -> Result<usize, Bad> {
+    fn read_aids(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
         let list = Vec::<(EntityId, (u8, u8))>::get(r)?;
-        let count = list.len();
+        check(!list.is_empty() || r.left() > 0)?;
         let mut last = None;
         for (entity, (speed, force)) in list {
             rising(&mut last, entity)?;
@@ -644,7 +662,7 @@ impl Site {
                 self.repace(n);
             }
         }
-        Ok(count)
+        Ok(())
     }
 
     /// The warmth of ovens, and what lies ready for parts that use something up.
@@ -682,6 +700,29 @@ impl Site {
             node.fit(content, now);
         }
         Ok(())
+    }
+
+    /// The liquid in the tanks of yards for wagons and barges.
+    fn read_tanks(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
+        let list = Vec::<(EntityId, (ItemId, u32))>::get(r)?;
+        check(!list.is_empty() || r.left() > 0)?;
+        let mut last = None;
+        for (entity, (item, have)) in list {
+            rising(&mut last, entity)?;
+            check(have > 0 && flows_or_lies(content, item) && !is_solid(content, item))?;
+            let n = self.node(entity).map_err(|_| Bad::Value)?;
+            let What::Store(s) = &mut self.nodes[n].what else { return Err(Bad::Value) };
+            // The tank may have become smaller since.
+            (s.tank.item, s.tank.have) = (item, have.min(s.tank.litres));
+            if have > s.tank.litres {
+                let more = have - s.tank.litres;
+                self.spill(item, more);
+            }
+            if self.nodes[n].what.tank().is_some_and(|t| t.have > 0) {
+                self.poured(n, item);
+            }
+        }
+        check(self.one_liquid_each())
     }
 
     /// For engines that leave something: how many of each fuel since the last time.

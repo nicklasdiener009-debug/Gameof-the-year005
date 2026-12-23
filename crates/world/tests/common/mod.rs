@@ -93,8 +93,7 @@ pub fn port(entity: EntityId, port: u8) -> PortRef {
 pub fn kind(c: &Content, id: &str) -> BuildKind {
     let machine = c.find_machine(id).map(|id| BuildKind::Machine { id });
     let junction = c.find_transport(id).map(|id| {
-        let mount = matches!(c.transport(id).unwrap().kind, TransportKind::Mount | TransportKind::HandCart);
-        if mount {
+        if ff_animals::is_mount(c, id) {
             BuildKind::Vehicle { id }
         } else {
             BuildKind::Junction { id }

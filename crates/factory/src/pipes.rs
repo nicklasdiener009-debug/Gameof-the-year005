@@ -24,6 +24,7 @@ use crate::PipeView;
 use ff_api::{EntityId, PortRef};
 use ff_base::TICKS_PER_SECOND;
 use ff_content::{Content, Flow, ItemId, PortKind};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// All openings of a tank or a cross.
@@ -50,7 +51,7 @@ pub struct Main {
 
 impl Site {
     fn spot(&self, port: PortRef) -> PortRef {
-        let tank = self.node(port.entity).is_ok_and(|n| matches!(self.nodes[n].what, What::Tank(_)));
+        let tank = self.node(port.entity).is_ok_and(|n| self.nodes[n].what.tank().is_some());
         PortRef { port: if tank { WHOLE } else { port.port }, ..port }
     }
 
@@ -92,6 +93,41 @@ impl Site {
         })
     }
 
+    /// Where a yard joins tanks with different liquids, the one with the most stays and the
+    /// others run out. Only a save from before yards had a tank can hold such a thing.
+    pub(crate) fn settle_yards(&mut self) {
+        let yards: Vec<PortRef> = (0..self.nodes.len())
+            .filter(|n| matches!(self.nodes[*n].what, What::Store(_)) && self.nodes[*n].what.tank().is_some())
+            .map(|n| PortRef { entity: self.nodes[n].entity, port: WHOLE })
+            .collect();
+        for yard in yards {
+            let Some(k) = self.mains_at.get(&yard).copied() else { continue };
+            let body = self.body_of(k);
+            let nodes = |s: &Self, k: u32| -> BTreeSet<u32> {
+                s.mains[k].spots.iter().filter_map(|spot| s.node(spot.entity).ok()).collect()
+            };
+            let all: BTreeSet<u32> = body.iter().flat_map(|k| nodes(self, *k)).collect();
+            let mut held = BTreeMap::<ItemId, u64>::new();
+            for tank in all.iter().filter_map(|n| self.nodes[*n].what.tank()).filter(|t| t.have > 0) {
+                *held.entry(tank.item).or_default() += u64::from(tank.have);
+            }
+            let Some((stays, _)) = held.iter().max_by_key(|(item, n)| (**n, Reverse(**item))) else { continue };
+            if held.len() < 2 {
+                continue;
+            }
+            for n in all {
+                let Some(tank) = self.nodes[n].what.tank_mut().filter(|t| t.have > 0 && t.item != *stays) else {
+                    continue;
+                };
+                let (item, litres) = (tank.item, std::mem::take(&mut tank.have));
+                self.spill(item, litres);
+            }
+            for k in body {
+                self.mains[k].stored = nodes(self, k).into_iter().find_map(|n| self.in_tank(n));
+            }
+        }
+    }
+
     /// The same without going through pumps.
     fn stored_here(&self, port: PortRef) -> Option<ItemId> {
         match self.main_of(port) {
@@ -101,9 +137,20 @@ impl Site {
     }
 
     fn in_tank(&self, n: u32) -> Option<ItemId> {
-        match &self.nodes[n].what {
-            What::Tank(t) if t.have > 0 => Some(t.item),
-            _ => None,
+        self.nodes[n].what.tank().filter(|t| t.have > 0).map(|t| t.item)
+    }
+
+    pub(crate) fn yard_tank(&self, entity: EntityId) -> Option<(Option<(ItemId, u32)>, u32)> {
+        let What::Store(s) = &self.nodes[self.node(entity).ok()?].what else { return None };
+        let t = Some(&s.tank).filter(|t| t.litres > 0)?;
+        Some(((t.have > 0).then_some((t.item, t.have)), t.litres.saturating_sub(t.have)))
+    }
+
+    /// The tanks that hang on this one now hold this liquid, until they are looked at again.
+    pub(crate) fn poured(&mut self, n: u32, item: ItemId) {
+        let spot = PortRef { entity: self.nodes[n].entity, port: WHOLE };
+        if let Some(k) = self.mains_at.get(&spot) {
+            self.mains[*k].stored = Some(item);
         }
     }
 

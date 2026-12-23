@@ -165,6 +165,9 @@ impl Ground for Map {
     fn inside(&self, x: i32, z: i32) -> bool {
         self.pack.land.inside(x, z)
     }
+    fn water(&self, x: i32, z: i32) -> Option<i32> {
+        self.pack.land.water(x, z)
+    }
     fn taken(&self, area: &Box3) -> bool {
         self.great_clock_foundations().is_some_and(|h| h.overlaps(area))
     }

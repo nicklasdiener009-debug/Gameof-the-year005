@@ -90,7 +90,7 @@ impl World {
             return Err(Refusal::Busy {});
         }
         // a rider is in no fight, and could get down again next to a blade
-        let rides = self.animals.all().any(|(_, m)| m.rider == Some(id));
+        let rides = self.animals.carries(id);
         if rides || self.hours.raids.visitors().any(|(player, ..)| player == id) {
             return Err(Refusal::NotPossibleHere {});
         }

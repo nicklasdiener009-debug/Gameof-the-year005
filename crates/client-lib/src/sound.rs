@@ -43,6 +43,8 @@ const MOVES: f64 = 0.2;
 /// Metres between two hoof falls, and seconds between two beginnings of rolling wheels.
 const HOOF_EVERY: f64 = 0.8;
 const ROLLS_EVERY: f64 = 4.5;
+/// Seconds between two strokes of the oars, or of legs that swim.
+const STROKE_EVERY: f64 = 1.5;
 /// The snow of a season covers the ground from this share of 1000.
 const SNOWED: u16 = 500;
 
@@ -115,7 +117,7 @@ pub struct Listening {
     /// Who holds a sword, and whether they strike.
     armed: BTreeMap<u32, bool>,
     events: Vec<String>,
-    /// When the next hoof falls and the wheels roll on, by horse or cart.
+    /// When the next hoof or stroke falls and the wheels roll on, by horse, cart or boat.
     rolling: BTreeMap<u32, (f64, f64)>,
     /// Machines of the own team whose key part raiders pulled in the raid that is on.
     robbed: Vec<EntityId>,
@@ -327,19 +329,34 @@ impl Listening {
         }
     }
 
-    /// Hooves of horses that go, and the wheels of carts.
+    /// Hooves of horses that go, the wheels of carts, and the water where any of them floats.
     fn riding(&mut self, client: &Client) {
-        let horses = client.vehicles().iter().map(|v| (v.entity.0, v.feet, f64::from(v.speed), false));
-        let carts = client.carts().iter().map(|c| (c.entity.0, c.feet, c.speed, true));
+        use ff_content::TransportKind::{Boat, Cart, Mount, Skiff};
+        let own = client.vehicles().iter().map(|v| (v.entity.0, v.feet, f64::from(v.speed), v.kind));
+        let carts = client.carts().iter().map(|c| (c.entity.0, c.feet, c.speed, c.kind));
         let mut rolling = BTreeMap::new();
-        for (key, feet, speed, cart) in horses.chain(carts) {
+        for (key, feet, speed, kind) in own.chain(carts) {
             let speed = speed.abs() / 1000.0;
             if speed < MOVES {
                 continue;
             }
             let at = feet.map(|mm| (mm / 1000.0) as f32);
+            let kind = client.content().transport(kind).map(|t| t.kind);
+            let water = client.land().land().water(feet[0] as i32, feet[2] as i32);
+            // A horse that swims is a metre and a half deep in it.
+            let floats = match kind {
+                Some(Boat | Skiff) => true,
+                Some(Mount) => water.is_some_and(|w| f64::from(w) > feet[1] + 1200.0),
+                _ => false,
+            };
+            let hoofs = !floats && matches!(kind, Some(Mount | Cart));
+            let cart = !floats && !matches!(kind, Some(Mount));
             let (mut hoof, mut wheels) = self.rolling.get(&key).copied().unwrap_or((self.now, self.now));
-            if self.now >= hoof {
+            if floats && self.now >= hoof {
+                self.play("splash", Some(at), 0.7);
+                hoof = self.now + STROKE_EVERY;
+            }
+            if hoofs && self.now >= hoof {
                 self.play("hoof", Some(at), 1.0);
                 hoof = self.now + (HOOF_EVERY / speed).clamp(0.14, 0.6);
             }
@@ -821,8 +838,15 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         let armour = sword.map_or(0.0, |s| f32::from(s.gear[2].max(s.gear[3])) / 3.0);
         Walker { key, at, ground: ground(client, feet), in_air, armour, own, friend }
     };
-    let rides = |player: Option<PlayerId>| player.is_some() && client.vehicles().iter().any(|v| v.rider == player);
-    let on_foot = client.others().iter().filter(|o| !rides(Some(o.player)));
+    // Nobody walks as high above the road as those who sit on a cart.
+    let sits = |feet: [f64; 3]| {
+        client.carts().iter().any(|c| {
+            let high = feet[1] - c.feet[1] - f64::from(ff_client_core::DECK_MM);
+            (feet[0] - c.feet[0]).hypot(feet[2] - c.feet[2]) < 3500.0 && high.abs() < 300.0
+        })
+    };
+    let rides = |player: PlayerId| client.vehicles().iter().any(|v| v.rider == Some(player));
+    let on_foot = client.others().iter().filter(|o| !rides(o.player) && !sits(o.feet));
     // Only strangers turn the factory down, or it would swell with every step of the own team.
     let others = on_foot.map(|o| {
         walker(
@@ -834,7 +858,7 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
             o.team == client.team(),
         )
     });
-    let own = (!rides(client.player())).then(|| walker(0, client.player(), me.feet, !me.on_ground, true, true));
+    let own = me.riding.is_none().then(|| walker(0, client.player(), me.feet, !me.on_ground, true, true));
     own.into_iter().chain(others).collect()
 }
 

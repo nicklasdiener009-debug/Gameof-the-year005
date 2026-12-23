@@ -538,6 +538,8 @@ pub struct Store {
     pub later: bool,
     /// What it draws all the time: a station that works by force. 0 for a plain store.
     pub draw: u32,
+    /// For what comes and goes with wagons and barges. Without room in all others.
+    pub tank: Tank,
 }
 
 /// Stores force: a weight that is wound up with what the others leave, or a mill pond that
@@ -595,6 +597,24 @@ pub struct Tank {
     /// Says nothing while it is empty.
     pub item: ItemId,
     pub have: u32,
+}
+
+impl What {
+    /// The tank of a cistern, a cross, or a yard for wagons and barges.
+    pub fn tank(&self) -> Option<&Tank> {
+        match self {
+            What::Tank(t) => Some(t),
+            What::Store(s) if s.tank.litres > 0 => Some(&s.tank),
+            _ => None,
+        }
+    }
+    pub fn tank_mut(&mut self) -> Option<&mut Tank> {
+        match self {
+            What::Tank(t) => Some(t),
+            What::Store(s) if s.tank.litres > 0 => Some(&mut s.tank),
+            _ => None,
+        }
+    }
 }
 
 /// Lifts liquid from the main at its entrance into the one at its exit. It holds nothing, and

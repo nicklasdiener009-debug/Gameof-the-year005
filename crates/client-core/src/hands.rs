@@ -131,10 +131,10 @@ impl Client {
 
     /// The way to hold a transport: some stand on the ground, others run between openings.
     pub fn choice_of(&self, id: TransportId) -> Choice {
-        use TransportKind::{Belt, HandCart, Lift, Mount, Pipe, Shaft};
+        use TransportKind::{Belt, HandCart, Lift, Mount, Pipe, Shaft, Skiff};
         match self.view.content.transport(id).map(|t| t.kind) {
             Some(Belt | Lift | Pipe | Shaft) => Choice::Line(id),
-            Some(Mount | HandCart) => Choice::Block(BuildKind::Vehicle { id }),
+            Some(Mount | HandCart | Skiff) => Choice::Block(BuildKind::Vehicle { id }),
             _ => Choice::Block(BuildKind::Junction { id }),
         }
     }
@@ -592,7 +592,17 @@ fn used(
     }) {
         return (Use::Leave, Some(PlayerCommand::Exit {}));
     }
-    if let Some(entity) = look.hit.and_then(|h| h.entity) {
+    // On a cart the key gets off: what goes by is out of reach in a moment.
+    if view.walker.riding.is_some_and(|r| r.seat.is_some()) {
+        return (Use::GetOff, Some(PlayerCommand::Dismount {}));
+    }
+    let hit = look.hit.and_then(|h| h.entity);
+    // An own cart, unless something stands before it. Around one in a yard is only the yard.
+    let yard = |hit| view.routes.values().flatten().any(|s| s.yard == hit);
+    if let Some(entity) = cart_at(view, eye, direction, true).filter(|_| hit.is_none_or(yard)) {
+        return (Use::GetOn, Some(PlayerCommand::Mount { entity }));
+    }
+    if let Some(entity) = hit {
         let reach = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(near);
         // Only the server knows whether a raid is on, so the wish goes out and it decides.
         if let Some(built) = view.building.get(entity).filter(|b| b.team != view.team) {
@@ -650,7 +660,7 @@ fn used(
         return (Use::PickUp, Some(PlayerCommand::PickUpPart {}));
     }
     // Only the server knows whether a raid is on, so the wish goes out and it decides.
-    if let Some(cart) = cart_at(view, eye, direction) {
+    if let Some(cart) = cart_at(view, eye, direction, false) {
         return (Use::Rob, Some(PlayerCommand::RobCart { cart }));
     }
     let Some(deposit) = ore else { return (Use::Nothing, None) };
@@ -723,14 +733,10 @@ fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityI
     looked_at(view.vehicles.iter().map(|v| (v.entity, v.pos)), eye, direction)
 }
 
-/// Another team's cart on its round that is looked at, within reach.
-fn cart_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
-    let others = view.carts.iter().filter(|c| c.team != view.team);
-    looked_at(
-        others.map(|c| (c.entity, Pos::new(c.feet[0] as i32, c.feet[1] as i32, c.feet[2] as i32))),
-        eye,
-        direction,
-    )
+/// A cart on its round that is looked at, within reach: one of our own, or of the others.
+fn cart_at(view: &View, eye: [f64; 3], direction: [f64; 3], own: bool) -> Option<EntityId> {
+    let all = view.carts.iter().filter(|c| (c.team == view.team) == own);
+    looked_at(all.map(|c| (c.entity, Pos::new(c.feet[0] as i32, c.feet[1] as i32, c.feet[2] as i32))), eye, direction)
 }
 
 fn looked_at(all: impl Iterator<Item = (EntityId, Pos)>, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {

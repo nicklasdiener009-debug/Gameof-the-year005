@@ -9,6 +9,7 @@ use std::path::Path;
 struct Land {
     height: fn(i32, i32) -> i32,
     solids: Vec<Box3>,
+    water: Option<i32>,
 }
 
 impl Ground for Land {
@@ -18,6 +19,9 @@ impl Ground for Land {
     fn inside(&self, x: i32, z: i32) -> bool {
         x.abs() <= 200_000 && z.abs() <= 200_000
     }
+    fn water(&self, x: i32, z: i32) -> Option<i32> {
+        self.water.filter(|w| self.height(x, z) < *w)
+    }
 }
 
 impl Solids for Land {
@@ -26,8 +30,18 @@ impl Solids for Land {
     }
 }
 
+const WATER: i32 = -500;
+
+/// A river from west to east, 40 to 80 m north: 5 m deep, with banks that a horse climbs.
+fn river(_: i32, z: i32) -> i32 {
+    match z {
+        40_000..=80_000 => -((z - 40_000).min(80_000 - z) / 2).min(5500),
+        _ => 0,
+    }
+}
+
 fn flat(solids: Vec<Box3>) -> Land {
-    Land { height: |_, _| 0, solids }
+    Land { height: |_, _| 0, solids, water: None }
 }
 
 fn wall(low: (i32, i32, i32), high: (i32, i32, i32)) -> Box3 {
@@ -156,10 +170,10 @@ fn nothing_thin_is_jumped_over_and_stairs_are_too_high() {
 
 #[test]
 fn steep_land_stops_it() {
-    let mut g = Game::ridden(Land { height: |_, z| (z - 20_000).max(0) * 2, solids: vec![] });
+    let mut g = Game::ridden(Land { height: |_, z| (z - 20_000).max(0) * 2, solids: vec![], water: None });
     g.run(600, GALLOP);
     assert!(g.horse().pos.z < 21_000, "{:?}", g.horse().pos);
-    let mut g = Game::ridden(Land { height: |_, z| (z - 20_000).max(0) / 2, solids: vec![] });
+    let mut g = Game::ridden(Land { height: |_, z| (z - 20_000).max(0) / 2, solids: vec![], water: None });
     g.run(600, GALLOP);
     assert!(g.horse().pos.z > 60_000, "{:?}", g.horse().pos);
 }
@@ -240,7 +254,7 @@ fn a_hurt_horse_lies_down_and_gets_up() {
 #[test]
 fn a_deep_fall_throws_the_rider() {
     let ledge = |deep: i32| wall((-5000, -deep, -5000), (5000, 0, 5000));
-    let mut g = Game::new(Land { height: |_, _| -3000, solids: vec![ledge(3000)] });
+    let mut g = Game::new(Land { height: |_, _| -3000, solids: vec![ledge(3000)], water: None });
     // Starts on the ledge and not on the land below it.
     let on = |g: &mut Game| {
         g.a.remove(HORSE);
@@ -250,10 +264,94 @@ fn a_deep_fall_throws_the_rider() {
     on(&mut g);
     assert_eq!(g.run(600, GALLOP), []);
     assert_eq!((g.horse().pos.y, g.horse().health), (-3000, 150 * POINT));
-    let mut g = Game::new(Land { height: |_, _| -30_000, solids: vec![ledge(30_000)] });
+    let mut g = Game::new(Land { height: |_, _| -30_000, solids: vec![ledge(30_000)], water: None });
     on(&mut g);
     let outcomes = g.run(600, GALLOP);
     assert!(matches!(outcomes[..], [Outcome::Down { rider: Some((ANN, _)), .. }]), "{outcomes:?}");
+}
+
+#[test]
+fn a_horse_swims_and_a_cart_walks_on_the_bed() {
+    let mut g = Game::new(Land { height: river, solids: vec![], water: Some(WATER) });
+    g.mount(HORSE, ANN, RED, g.a.get(HORSE).unwrap().pos).unwrap();
+    g.mount(CART, BEN, RED, g.a.get(CART).unwrap().pos).unwrap();
+    let (mut swam, mut deepest, mut fastest) = (0, 0, 0);
+    for _ in 0..60 * 60 {
+        assert!(g.run(1, GALLOP).is_empty(), "nobody is hurt");
+        let (horse, cart) = (g.a.get(HORSE).unwrap(), g.a.get(CART).unwrap());
+        if horse.pos.z > 60_000 && horse.pos.z < 65_000 {
+            (swam, fastest) = (swam + 1, fastest.max(horse.gait.mm_per_s()));
+            assert_eq!(horse.pos.y, WATER - 1500);
+        }
+        deepest = deepest.min(cart.pos.y);
+    }
+    let there = g.a.get(HORSE).unwrap().pos;
+    assert!(there.z > 90_000 && there.y == 0, "{there:?}");
+    assert!(swam > 60 && fastest <= 3000, "{swam} steps at {fastest}");
+    assert_eq!(deepest, -5500);
+}
+
+#[test]
+fn a_skiff_is_rowed_on_water_and_pushed_on_land() {
+    let mut g = Game::new(Land { height: river, solids: vec![], water: Some(WATER) });
+    let (skiff, id) = (kind(&g.c, "skiff"), EntityId(9));
+    let limits = g.a.limits(&g.c, skiff);
+    let put = |z| ff_animals::put_down(&g.c, &limits, skiff, Pos::new(-50_000, -5500, z), &g.land);
+    assert_eq!(put(0), None, "not on dry land");
+    let pos = put(60_000).unwrap();
+    assert_eq!(pos.y, WATER - 250);
+    g.a.add(&g.c, id, skiff, RED, pos, 16_384);
+    // From the bed below, but not from the bank.
+    let bed = Pos { y: -5500, ..pos };
+    assert_eq!(g.mount(id, ANN, RED, Pos { z: 50_000, ..bed }), Err(Refusal::TooFar {}));
+    assert_eq!(g.mount(id, ANN, RED, bed), Ok(None));
+    g.run(600, Reins { turn: 16_384, ..GALLOP });
+    let rowed = g.a.get(id).unwrap();
+    assert_eq!((rowed.pos.y, rowed.gait.mm_per_s()), (WATER - 250, 6999));
+    // Onto the bank it runs aground and is only pushed from there.
+    g.run(1200, GALLOP);
+    let aground = g.a.get(id).unwrap();
+    assert!(aground.pos.z > 79_000 && aground.gait.mm_per_s() <= 800, "{aground:?}");
+    assert_eq!(aground.pos.y, river(0, aground.pos.z));
+}
+
+#[test]
+fn a_called_horse_comes_around_corners() {
+    let mut g = Game::new(flat(vec![]));
+    let corners = |_| vec![(20_000, 0), (20_000, 30_000), (0, 30_000)];
+    let me = Pos::new(0, 0, 30_000);
+    assert_eq!(g.a.call(&g.c, BLUE, me, 100_000, &corners), Err(Refusal::NoSuchThing {}));
+    assert_eq!(g.a.call(&g.c, RED, me, 20_000, &corners), Err(Refusal::TooFar {}));
+    assert_eq!(g.a.call(&g.c, RED, me, 100_000, &corners), Ok(HORSE));
+    let mut east = 0;
+    for _ in 0..60 * 30 {
+        g.run(1, Reins::default());
+        east = east.max(g.a.get(HORSE).unwrap().pos.x);
+    }
+    let horse = g.a.get(HORSE).unwrap();
+    assert!(east > 18_000 && horse.pos.within(me, 4000) && horse.gait.speed == 0, "{east}: {horse:?}");
+    // Whoever gets on it in between has it.
+    g.a.call(&g.c, RED, Pos::new(0, 0, 0), 100_000, &|_| vec![(0, 0)]).unwrap();
+    g.mount(HORSE, ANN, RED, g.a.get(HORSE).unwrap().pos).unwrap();
+    let before = g.a.get(HORSE).unwrap().pos;
+    g.run(120, Reins::default());
+    assert!(g.a.get(HORSE).unwrap().pos.within(before, 1000));
+}
+
+#[test]
+fn four_ride_along() {
+    let mut g = Game::new(flat(vec![]));
+    let train = EntityId(50);
+    for n in 0..4 {
+        assert_eq!(g.a.board(PlayerId(10 + n), train), Ok(()));
+    }
+    assert_eq!(g.a.board(PlayerId(14), train), Err(Refusal::NoRoom {}));
+    assert_eq!(g.a.board(PlayerId(12), EntityId(51)), Err(Refusal::Busy {}));
+    let seats: Vec<_> = g.a.aboard().map(|(p, _, seat)| (p.0, seat)).collect();
+    assert_eq!(seats, [(10, 0), (11, 1), (12, 2), (13, 3)]);
+    assert_eq!(g.a.leave(PlayerId(11)), Some(train));
+    assert_eq!(g.a.board(PlayerId(11), train), Err(Refusal::Busy {}), "not in the same moment");
+    assert!(!g.a.carries(PlayerId(11)) && g.a.carries(PlayerId(12)));
 }
 
 #[test]
@@ -269,7 +367,7 @@ fn a_new_one_needs_free_ground() {
     }
     assert_eq!(check(&g, TransportId(999), free), Err(Refusal::NoSuchThing {}));
     for (n, t) in g.c.transports.iter().enumerate() {
-        let mount = ["riding_horse", "cargo_rope"].contains(&t.id.as_str());
+        let mount = ["riding_horse", "cargo_rope", "skiff"].contains(&t.id.as_str());
         assert_eq!(check(&g, TransportId(n as u16), free).is_ok(), mount, "{}", t.id);
     }
     assert_eq!(g.a.remove(HORSE).map(|m| m.team), Some(RED));
@@ -316,7 +414,7 @@ fn wild(rng: &mut Rng) -> Land {
     }
     let starts = [body(Pos::default()), body(Pos::new(5000, 0, 0))];
     solids.retain(|b| starts.iter().all(|s| !b.overlaps(s)));
-    Land { height, solids }
+    Land { height, solids, water: None }
 }
 
 /// After every step nothing stands in a solid or below the land, and a save in between

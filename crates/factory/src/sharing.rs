@@ -362,10 +362,7 @@ fn each<K: Ord + Copy>(list: &[(K, u64)], total: impl Fn(K) -> u64) -> Vec<u64> 
 
 impl Site {
     fn tank_of(&self, m: &Member) -> Option<&Tank> {
-        match &self.nodes[m.node].what {
-            What::Tank(t) if m.role == Role::Tank => Some(t),
-            _ => None,
-        }
+        self.nodes[m.node].what.tank().filter(|_| m.role == Role::Tank)
     }
 
     fn ways(&self, body: &Body, push: Push, always: bool) -> Ways {
@@ -588,7 +585,7 @@ impl Site {
             }
         }
         for (m, level) in body.members.iter().zip(level) {
-            if let What::Tank(t) = &mut self.nodes[m.node].what {
+            if let Some(t) = self.nodes[m.node].what.tank_mut() {
                 if m.role == Role::Tank && t.litres > 0 {
                     (t.item, t.have) = (item, level as u32);
                 }

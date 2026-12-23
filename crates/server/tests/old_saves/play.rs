@@ -379,7 +379,7 @@ impl Script {
         }
     }
     fn stop(yard: EntityId, load: bool, only: Option<ItemId>, via: Vec<Pos>) -> RouteStop {
-        RouteStop { yard, load, only, via }
+        RouteStop { yard, load, only, via, wait: None }
     }
 }
 
@@ -550,7 +550,8 @@ fn carts(s: &mut Script, who: PlayerId, at: Near) -> EntityId {
     s.visit(who, at, -140, 0);
     let (ore, (x, z)) = (s.item("iron_ore"), at(120, 250));
     let via = vec![Pos::new(x, 0, z)];
-    let stops = vec![Script::stop(mine, true, Some(ore), via), Script::stop(home, false, None, vec![])];
+    let mut stops = vec![Script::stop(mine, true, Some(ore), via), Script::stop(home, false, None, vec![])];
+    stops[0].wait = Some(45);
     s.act(who, PlayerCommand::SetRoute { route: None, stops });
     for _ in 0..6 {
         s.put(who, mine, "iron_ore", 100);
@@ -674,6 +675,8 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.visit(dora, &blue, 0, 0);
     let horse = s.vehicle(dora, "riding_horse", blue(20, 0));
     s.put(dora, horse, "barley", 25);
+    s.vehicle(dora, "riding_horse", blue(-20, 0));
+    s.visit(lou, &blue, -180, 30);
     s.walk(ben, s.pos(ben).x, grove.1 + 12 * M);
     s.walk(ben, grove.0, grove.1 + 12 * M);
     s.walk(ben, grove.0, grove.1);
@@ -696,6 +699,8 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     let cart = s.content.transport(kind).unwrap().build_cost.clone();
     assert!(cart.iter().all(|(item, n)| s.has(fay, *item) >= *n));
     s.act(fay, PlayerCommand::AssignCart { route, kind });
+    let newest = s.game.world.carts().all().last().unwrap().0;
+    s.act(lou, PlayerCommand::Mount { entity: newest });
     let nail = s.recipe("nail");
     s.act(ada, PlayerCommand::CraftByHand { recipe: nail, times: 1 });
     s.until(30, "nail made by hand", |s| s.game.world.players().crafting(ada).count() == 0);
@@ -714,6 +719,7 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.run(80);
     s.server(ServerCommand::Leave { player: fay });
     s.act(emil, PlayerCommand::Dismount {});
+    s.act(emil, PlayerCommand::CallHorse {});
     s.steer(emil, 0, -100, true);
     s.run(10);
     while !s.game.step().is_multiple_of(STEPS_PER_TICK) {

@@ -550,6 +550,14 @@ void AFFHands::GoHome(UFFLinkSubsystem& Game)
 	HomeWish = Game.Send(Wish);
 }
 
+void AFFHands::CallHorse(UFFLinkSubsystem& Game)
+{
+	FfWish Wish = {};
+	Wish.size = sizeof(Wish);
+	Wish.what = FF_CALL_HORSE;
+	Game.Send(Wish);
+}
+
 FString AFFHands::Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const
 {
 	const FfCatalogue* All = Game.Library().catalogue(Game.Client());
