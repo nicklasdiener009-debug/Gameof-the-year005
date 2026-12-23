@@ -479,7 +479,8 @@ impl Client {
     /// Tells everything that stands once more, for a listener that comes later.
     pub fn tell_built_again(&mut self) {
         let all = self.view.building.all();
-        let told = all.map(|(entity, b)| Note::Built { entity, team: b.team, shape: b.shape.clone() }).collect::<Vec<_>>();
+        let told =
+            all.map(|(entity, b)| Note::Built { entity, team: b.team, shape: b.shape.clone() }).collect::<Vec<_>>();
         self.view.notes.extend(told);
     }
 
