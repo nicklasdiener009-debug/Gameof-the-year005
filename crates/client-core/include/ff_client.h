@@ -851,7 +851,7 @@ typedef struct FfFelt {
     uint32_t on;
 } FfFelt;
 
-enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4 };
+enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4, FF_USE_ROB = 5 };
 
 typedef struct FfHands {
     uint32_t size;

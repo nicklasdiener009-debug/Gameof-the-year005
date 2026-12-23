@@ -544,6 +544,7 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 			: Hands.use_would == FF_USE_GATHER ? TEXT("gather by hand  ·  stand still")
 			: Hands.use_would == FF_USE_GET_ON ? TEXT("get on")
 			: Hands.use_would == FF_USE_GET_OFF ? TEXT("get off")
+			: Hands.use_would == FF_USE_ROB ? TEXT("rob the cart")
 			: nullptr;
 		if (Use)
 		{

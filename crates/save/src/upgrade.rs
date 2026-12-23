@@ -25,6 +25,7 @@ pub(crate) struct Upgrades {
 pub(crate) const UPGRADES: Upgrades = Upgrades {
     file: &[],
     sections: &[
+        (8, &[no_trade_offers]),
         (9, &[no_key_part_lies]),
         // For the test below: a number that no world has, so that recovery itself is tested
         // with a raised version.
@@ -43,6 +44,12 @@ pub fn section_version(id: u32) -> u16 {
 /// could before.
 fn no_key_part_lies(old: &[u8]) -> Result<Vec<u8>, Bad> {
     Ok([old, &[0]].concat())
+}
+
+/// Section 8, the horse carts, ends since version 2 with trade offers and what teams agreed
+/// to: two empty lists, as there was no trade before.
+fn no_trade_offers(old: &[u8]) -> Result<Vec<u8>, Bad> {
+    Ok([old, &[0, 0]].concat())
 }
 
 impl Upgrades {

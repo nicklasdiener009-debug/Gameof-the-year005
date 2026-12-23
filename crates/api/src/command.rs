@@ -1,4 +1,4 @@
-use crate::{DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, TeamId};
+use crate::{Barter, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, TeamId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use std::collections::BTreeSet;
@@ -105,6 +105,12 @@ wire_enum! {
         /// What doesn't fit into the bag waits in a parcel at the player's feet; `Take`
         /// empties it. Horses and hand carts too, but no carts on routes and no routes.
         39 RemoveMany { entities: Marked },
+        /// Puts a barter offer on a cart yard of the own team, within reach, or takes it off.
+        /// Carts of other teams with a stop there swap goods as it says.
+        50 OfferTrade { yard: EntityId, offer: Option<Barter> },
+        /// A raider takes from a cart of the raided team what the sack still holds, and stops
+        /// it for a while.
+        51 RobCart { cart: EntityId },
     }
 }
 

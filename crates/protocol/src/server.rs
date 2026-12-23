@@ -2,7 +2,9 @@ use crate::doing::{good_look, NEWS_BYTES};
 use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
-use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{
+    Barter, BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId,
+};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ItemId, StageId, TransportId, UnlockId};
 
@@ -88,6 +90,8 @@ messages! {
         /// How this player is, whenever that changes: life and the parts of the body, in
         /// hundredths of what is whole. `lies` is the step at which they get up again.
         31 Health { life: u8, parts: Vec<u8>, lies: Option<u64> } Reliable 32;
+        /// All barter offers of all teams, whenever they change. The list replaces the one before.
+        37 TradeOffers { list: Vec<OfferSeen> } Reliable LIST_BYTES;
     }
 }
 
@@ -193,6 +197,11 @@ wire_struct! {
 
 wire_struct! {
     pub struct RouteSeen { pub entity: EntityId, pub stops: Vec<RouteStop> }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct OfferSeen { pub yard: EntityId, pub team: TeamId, pub pos: Pos, pub barter: Barter }
 }
 
 wire_struct! {
@@ -469,6 +478,7 @@ impl ServerMessage {
                     |r: &RouteSeen| r.stops.len() <= MOST_STOPS && r.stops.iter().all(|s| s.via.len() <= MOST_WAY);
                 list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(good)
             }
+            Self::TradeOffers { list } => list.len() <= MOST_ENTRIES,
             Self::Rides { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|m| m.health_pct <= 100),
             Self::Events { list } => {
                 list.len() <= MOST_ENTRIES

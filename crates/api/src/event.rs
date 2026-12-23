@@ -77,5 +77,7 @@ wire_enum! {
         54 GotUp { who: PlayerId },
         /// Whoever struck somebody down gets back so much life, in hundredths of a point.
         55 NewBreath { who: PlayerId, life: u32 },
+        /// To the raided team: raiders hold up one of its carts.
+        73 CartRobbed { cart: EntityId, pos: Pos },
     }
 }

@@ -518,6 +518,10 @@ impl Online {
                     self.carts.insert(cart.entity, cart);
                 }
             }
+            ServerMessage::TradeOffers { list } => {
+                view.offers = list.into_iter().map(|o| (o.yard, o)).collect();
+                view.learned += 1;
+            }
             ServerMessage::Routes { list, gone } => {
                 gone.iter().for_each(|e| drop(view.routes.remove(e)));
                 view.routes.extend(list.into_iter().map(|r| (r.entity, r.stops)));
@@ -594,6 +598,7 @@ impl Online {
         self.vehicles.clear();
         self.carts.clear();
         view.routes.clear();
+        view.offers.clear();
         self.asked.clear();
         self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();

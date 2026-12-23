@@ -50,6 +50,8 @@ pub enum Use {
     Gather,
     GetOn,
     GetOff,
+    /// Take from another team's cart, in a raid on it.
+    Rob,
 }
 
 /// What a click would do.
@@ -339,6 +341,10 @@ fn used(
     if let Some(entity) = vehicle_at(view, eye, direction) {
         return (Use::GetOn, Some(PlayerCommand::Mount { entity }));
     }
+    // Only the server knows whether a raid is on, so the wish goes out and it decides.
+    if let Some(cart) = cart_at(view, eye, direction) {
+        return (Use::Rob, Some(PlayerCommand::RobCart { cart }));
+    }
     let Some(deposit) = ore else { return (Use::Nothing, None) };
     let reach = view.land.deposit(deposit).is_some_and(|o| view.walker.pos.within(o.pos, HAND_REACH_MM));
     (if reach { Use::Gather } else { Use::Nothing }, Some(PlayerCommand::Mine { deposit }))
@@ -346,10 +352,24 @@ fn used(
 
 /// The horse or cart looked at, the nearest one within reach of the eye.
 fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
+    looked_at(view.vehicles.iter().map(|v| (v.entity, v.pos)), eye, direction)
+}
+
+/// Another team's cart on its round that is looked at, within reach.
+fn cart_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
+    let others = view.carts.iter().filter(|c| c.team != view.team);
+    looked_at(
+        others.map(|c| (c.entity, Pos::new(c.feet[0] as i32, c.feet[1] as i32, c.feet[2] as i32))),
+        eye,
+        direction,
+    )
+}
+
+fn looked_at(all: impl Iterator<Item = (EntityId, Pos)>, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
     let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
     let way = direction.map(|d| d / long);
-    let near = view.vehicles.iter().filter_map(|v| {
-        let body = ff_animals::body(v.pos);
+    let near = all.filter_map(|(entity, pos)| {
+        let body = ff_animals::body(pos);
         let (low, high) = ([body.low.x, body.low.y, body.low.z], [body.high.x, body.high.y, body.high.z]);
         // Where the line of sight enters the box, and where it has left it again.
         let (mut enters, mut leaves) = (0.0_f64, MOUNT_MM);
@@ -357,7 +377,7 @@ fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityI
             let (a, b) = ((f64::from(low[i]) - eye[i]) / way[i], (f64::from(high[i]) - eye[i]) / way[i]);
             (enters, leaves) = (enters.max(a.min(b)), leaves.min(a.max(b)));
         }
-        (enters <= leaves).then_some((enters, v.entity))
+        (enters <= leaves).then_some((enters, entity))
     });
     near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
 }
