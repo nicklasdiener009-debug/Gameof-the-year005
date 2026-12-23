@@ -31,6 +31,9 @@ jobs:
       - run: python3 tools/ci/check.py --machine quick bots
       - run: ../../.venv/bin/python -m pytest -q . --slow   # the first two stages, and 25 crashing players
         working-directory: tools/bots
+      - run: cargo test -p ff-factory --release --test speed -- --ignored   # the budgets with a large test factory
+      - run: cargo build --release --manifest-path tools/player/Cargo.toml --target-dir target/player --bin ff-endure
+      - run: python3 tools/budget/budget.py --limits tools/budget/limits.json --rounds 1 --new "target/player/release/ff-endure --serve 30 --players 20 --modules 100 --bad-lines"
   land:   # the real maps are made here, because they are too large for git: can everybody get everywhere?
     runs-on: ubuntu-latest
     timeout-minutes: 45

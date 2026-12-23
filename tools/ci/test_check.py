@@ -62,6 +62,10 @@ class Checks(unittest.TestCase):
         found = " ".join(check.check_files(self.root))
         for expected in ("missing.md", "big.bin", "server.key"):
             self.assertIn(expected, found)
+        self.write("left.md", "kept\n" + "<" * 7 + " HEAD\nmine\n" + "=" * 7 + "\n" + ">" * 7 + " other\n")
+        found = " ".join(check.check_files(self.root))
+        self.assertIn("left.md:2: a marker", found)
+        self.assertIn("left.md:5: a marker", found)
 
     def test_secrets(self):
         subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
