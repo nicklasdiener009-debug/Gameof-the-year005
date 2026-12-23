@@ -21,7 +21,7 @@ namespace
 			{TEXT("bag"), EKeys::Tab, TEXT("bag")},
 			{TEXT("map"), EKeys::M, TEXT("map")},
 			{TEXT("planner"), EKeys::P, TEXT("planner")},
-			{TEXT("blueprints"), EKeys::K, TEXT("blueprints")},
+			{TEXT("blueprints"), EKeys::L, TEXT("blueprints")},
 			{TEXT("stage"), EKeys::J, TEXT("stage")},
 			{TEXT("health"), EKeys::H, TEXT("health")},
 			{TEXT("help"), EKeys::F1, TEXT("notebook")},
