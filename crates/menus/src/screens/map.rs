@@ -1,5 +1,6 @@
 //! The map of the whole land: hills and water as an engraved plate, squares to call a place by,
-//! what can be dug where, the team and what it built. Drag to move, wheel to zoom.
+//! what can be dug where, the team, what it built, found and marked. Drag to move, wheel to zoom,
+//! click to set a mark or to take one away.
 
 use crate::fine;
 use crate::kit::*;
@@ -20,6 +21,12 @@ const CLOSEST: f32 = 0.35;
 const FIRST: f32 = 2.6;
 /// From here on every ore has its picture; farther away it is a dot.
 const PICTURES: f32 = 3.4;
+/// The kinds of marks, as `ff-screens` calls them.
+const MARKS: [&str; 3] = ["meet", "danger", "dig"];
+/// A team has no more marks than this, as `ff-api` has it.
+const MOST_MARKS: usize = 20;
+/// So close to a mark a click means that mark, in points.
+const ON_MARK: f32 = 13.0;
 /// A lettered square of the map.
 const SQUARE: f32 = 1024.0;
 /// Pixels along a side of the picture of the whole land, and at most of a close one.
@@ -47,6 +54,10 @@ pub struct Map {
     to_me: bool,
     /// The item to look for, or "".
     find: String,
+    /// Which mark a click sets: an index of `MARKS`.
+    kind: usize,
+    /// What a click has asked for.
+    wish: Option<Value>,
 }
 
 /// Where the middle of the window lies on the land.
@@ -132,11 +143,15 @@ impl Map {
         let mut room = w.room;
         let side = cut_right(&mut room, SIDE);
         let foot = cut_bottom(&mut room, 32.0);
+        let mut side = side;
+        self.kinds(ui, kit, cut_top(&mut side, 62.0));
         self.finder(ui, kit, side);
         let over = self.sheet(ui, kit, room);
         self.foot(ui, kit, foot, room, over);
         if w.closed {
             Next::Close
+        } else if let Some(wish) = self.wish.take() {
+            Next::Wish(wish)
         } else {
             Next::Stay
         }
@@ -171,7 +186,35 @@ impl Map {
         }
         let free = (Vec2::splat(self.side()) - room.size() * self.scale).max(Vec2::ZERO) / 2.0;
         self.middle = self.middle.clamp(-free, free);
-        (View { room, middle: self.middle, scale: self.scale }, over)
+        let view = View { room, middle: self.middle, scale: self.scale };
+        if let Some(at) = r.interact_pointer_pos().filter(|at| r.clicked() && room.contains(*at)) {
+            self.click(&view, at);
+        }
+        (view, over)
+    }
+
+    /// Takes away the mark that was clicked, or sets one where nothing was.
+    fn click(&mut self, view: &View, at: Pos2) {
+        self.wish = Some(match self.mark_at(view, at) {
+            Some(mark) => json!({"do": "unmark", "mark": mark["id"]}),
+            None => {
+                let on = view.land(at);
+                let half = self.side() / 2.0;
+                if on.abs().max_elem() > half {
+                    return;
+                }
+                json!({"do": "mark", "x": on.x, "z": on.y, "kind": MARKS[self.kind]})
+            }
+        });
+    }
+
+    fn mark_at(&self, view: &View, at: Pos2) -> Option<&Value> {
+        let far = |m: &&Value| {
+            let on = place(m);
+            view.at(on.x, on.y).distance(at)
+        };
+        let nearest = list(&self.around["marks"]).iter().min_by(|a, b| far(a).total_cmp(&far(b)));
+        nearest.filter(|m| far(m) <= ON_MARK)
     }
 
     fn sheet(&mut self, ui: &mut Ui, kit: &Kit, room: Rect) -> Option<(Vec2, f32)> {
@@ -184,6 +227,7 @@ impl Map {
         let mut tip = None;
         self.ores(ui, kit, &p, &view, over, &mut tip);
         self.places(kit, &p, &view, over, &mut tip);
+        self.marks(kit, &p, &view, over, &mut tip);
         self.names(kit, &p, &view);
         self.people(ui, kit, &p, &view);
         self.measure(kit, &p, &view);
@@ -271,7 +315,7 @@ impl Map {
     }
 
     fn built(&self, p: &Painter, view: &View) {
-        let size = Vec2::splat((8.0 / view.scale).max(2.0));
+        let size = Vec2::splat((16.0 / view.scale).max(2.0));
         let mut mesh = Mesh::default();
         for b in list(&self.around["built"]) {
             let on = view.at(num(&b[0]) as f32, num(&b[1]) as f32);
@@ -343,7 +387,8 @@ impl Map {
     }
 
     fn places(&self, kit: &Kit, p: &Painter, view: &View, over: Option<Pos2>, tip: &mut Option<(String, Vec2)>) {
-        for l in list(&self.land["places"]) {
+        // What everybody knows, and what the own team has found.
+        for l in list(&self.land["places"]).iter().chain(list(&self.around["found"])) {
             let (on, kind) = (place(l), text_of(&l["kind"]));
             let at = view.at(on.x, on.y);
             if !view.room.expand(20.0).contains(at) {
@@ -357,6 +402,34 @@ impl Map {
             sign(p, kind, at, size);
             if over.is_some_and(|m| m.distance(at) < size * 0.6) {
                 *tip = Some((kit.say(&format!("map.place.{kind}")), on));
+            }
+        }
+    }
+
+    fn marks(&self, kit: &Kit, p: &Painter, view: &View, over: Option<Pos2>, tip: &mut Option<(String, Vec2)>) {
+        for m in list(&self.around["marks"]) {
+            let (on, kind) = (place(m), text_of(&m["kind"]));
+            let at = view.at(on.x, on.y);
+            if !view.room.expand(20.0).contains(at) {
+                continue;
+            }
+            flag(p, kind, at);
+            if over.is_some_and(|mouse| self.mark_at(view, mouse) == Some(m)) {
+                *tip = Some((kit.say(&format!("map.mark.{kind}.there")), on));
+            }
+        }
+    }
+
+    fn kinds(&mut self, ui: &Ui, kit: &Kit, on: Rect) {
+        let set = list(&self.around["marks"]).len();
+        let title = kit.words.with("map.marks", &[("n", &*set.to_string()), ("most", &*MOST_MARKS.to_string())]);
+        kit.write(ui.painter(), on.left_top() + vec2(0.0, 10.0), Align2::LEFT_CENTER, &title, SMALL, SOFT, Weight::Regular);
+        let wide = (on.width() - 2.0 * 6.0) / 3.0;
+        for (i, kind) in MARKS.iter().enumerate() {
+            let at = Rect::from_min_size(on.min + vec2(i as f32 * (wide + 6.0), 22.0), vec2(wide, 30.0));
+            let look = if i == self.kind { Kind::Main } else { Kind::Plain };
+            if kit.button_at(ui, at, &kit.say(&format!("map.mark.{kind}")), look, true).clicked() {
+                self.kind = i;
             }
         }
     }
@@ -497,11 +570,48 @@ fn needle(p: &Painter, at: Pos2, turn: f32, colour: Color32) {
     }
 }
 
+/// A mark: a small banner on a pole, whose foot is the place. Each kind has its own shape
+/// and colour.
+fn flag(p: &Painter, kind: &str, at: Pos2) {
+    let colour = match kind {
+        "danger" => BAD,
+        "dig" => CALM,
+        _ => GOLD,
+    };
+    let to = |x: f32, y: f32| at + vec2(x, y);
+    let shape = match kind {
+        "danger" => vec![to(0.0, -23.0), to(16.0, -16.0), to(0.0, -9.0)],
+        "dig" => vec![to(0.0, -23.0), to(13.0, -23.0), to(13.0, -10.0), to(0.0, -10.0)],
+        _ => vec![to(0.0, -23.0), to(17.0, -23.0), to(11.0, -16.0), to(17.0, -9.0), to(0.0, -9.0)],
+    };
+    // A dark edge around all of it, so that it stands out from any ground.
+    p.circle_filled(at, 4.5, fine::DEEP);
+    p.line_segment([at, to(0.0, -23.0)], Stroke::new(5.0, fine::DEEP));
+    p.add(Shape::closed_line(shape.clone(), Stroke::new(3.5, fine::DEEP)));
+    p.circle_filled(at, 3.0, colour);
+    p.line_segment([at, to(0.0, -22.0)], Stroke::new(2.0, colour));
+    // With its notch the banner isn't convex: it is painted in three parts.
+    let parts: &[[usize; 3]] = match shape.len() {
+        5 => &[[0, 1, 2], [2, 3, 4], [0, 2, 4]],
+        4 => &[[0, 1, 2], [0, 2, 3]],
+        _ => &[[0, 1, 2]],
+    };
+    for part in parts {
+        p.add(Shape::convex_polygon(part.iter().map(|&i| shape[i]).collect(), colour, Stroke::NONE));
+    }
+}
+
 /// The signs of places on a dark disc.
 fn sign(p: &Painter, kind: &str, at: Pos2, size: f32) {
     p.circle(at, size / 2.0, fine::DEEP.gamma_multiply(0.9), fine::line(p, 0.9));
     let to = |x: f32, y: f32| at + vec2(x, y) * size;
-    let stroke = Stroke::new((size * 0.07).max(1.0), if kind == "raid_camp" { BAD } else { HEAD });
+    let colour = match kind {
+        "raid_camp" => BAD,
+        "town" | "visitor_gate" => HEAD,
+        // What the team found itself.
+        _ => fine::NAME,
+    };
+    let stroke = Stroke::new((size * 0.07).max(1.0), colour);
     let ways: &[&[(f32, f32)]] = match kind {
         // A church between two roofs.
         "town" => &[
@@ -512,6 +622,39 @@ fn sign(p: &Painter, kind: &str, at: Pos2, size: f32) {
         "visitor_gate" => {
             &[&[(-0.2, 0.26), (-0.2, -0.04), (-0.12, -0.2), (0.0, -0.3), (0.12, -0.2), (0.2, -0.04), (0.2, 0.26)]]
         }
+        // A broken column beside a whole one.
+        "ruin" => &[
+            &[(-0.18, 0.24), (-0.18, -0.24), (-0.06, -0.24), (-0.06, 0.24)],
+            &[(0.08, 0.24), (0.08, -0.02), (0.13, 0.04), (0.2, -0.08), (0.2, 0.24)],
+            &[(-0.3, 0.24), (0.3, 0.24)],
+        ],
+        // The mouth of a cave.
+        "cave" => &[
+            &[(-0.3, 0.22), (-0.2, -0.1), (0.0, -0.26), (0.2, -0.1), (0.3, 0.22), (-0.3, 0.22)],
+            &[(-0.1, 0.22), (-0.06, 0.04), (0.02, -0.02), (0.11, 0.08), (0.12, 0.22)],
+        ],
+        // A small house with a pointed arch.
+        "shrine" => &[
+            &[(-0.2, 0.26), (-0.2, -0.06), (0.0, -0.3), (0.2, -0.06), (0.2, 0.26), (-0.2, 0.26)],
+            &[(-0.07, 0.26), (-0.07, 0.08), (0.0, -0.02), (0.07, 0.08), (0.07, 0.26)],
+        ],
+        // A broken wheel.
+        "wreck" => &[
+            &[(0.05, -0.27), (-0.19, -0.19), (-0.27, 0.0), (-0.19, 0.19), (0.0, 0.27), (0.19, 0.19), (0.27, 0.0)],
+            &[(0.0, 0.0), (-0.19, -0.19)],
+            &[(0.0, 0.0), (-0.19, 0.19)],
+            &[(0.0, 0.0), (0.27, 0.0)],
+        ],
+        "watchtower" => &[
+            &[(-0.14, 0.28), (-0.1, -0.1), (-0.16, -0.1), (-0.16, -0.28), (-0.05, -0.28), (-0.05, -0.2)],
+            &[(-0.05, -0.2), (0.05, -0.2), (0.05, -0.28), (0.16, -0.28), (0.16, -0.1), (0.1, -0.1), (0.14, 0.28)],
+            &[(-0.14, 0.28), (0.14, 0.28)],
+        ],
+        // A hammer.
+        "old_workshop" => &[
+            &[(-0.2, -0.18), (0.14, -0.26), (0.2, -0.1), (-0.14, -0.02), (-0.2, -0.18)],
+            &[(0.0, -0.06), (0.1, 0.28)],
+        ],
         // A tent.
         _ => &[&[(0.0, -0.26), (-0.28, 0.2), (0.28, 0.2), (0.0, -0.26)], &[(0.0, -0.02), (0.0, 0.2)]],
     };

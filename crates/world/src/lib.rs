@@ -11,6 +11,7 @@ mod carts;
 mod commands;
 mod fights;
 mod lessons;
+mod marks;
 mod mounts;
 mod parcels;
 mod raiders;
@@ -37,6 +38,7 @@ use raids::RaidHours;
 use sites::Sites;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+pub use marks::{Mark, TeamMarks};
 
 /// What a loaded world can't be: damaged, or made with something that no longer exists.
 pub type LoadError = String;
@@ -60,6 +62,7 @@ pub struct World {
     parcels: BTreeMap<EntityId, Parcel>,
     sites: Sites,
     hours: RaidHours,
+    marks: marks::Marks,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
     /// left.
@@ -97,6 +100,7 @@ impl World {
             parcels: BTreeMap::new(),
             sites,
             hours,
+            marks: BTreeMap::new(),
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -136,6 +140,7 @@ impl World {
             self.drive();
         }
         self.step += 1;
+        self.find_places();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
         let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();

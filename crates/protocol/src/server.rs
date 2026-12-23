@@ -15,6 +15,11 @@ const MOST_WAY: usize = 18;
 const MOST_STOPS: usize = 8;
 const MOST_WANTED: usize = 256;
 const LONGEST_REASON: usize = 1000;
+/// Metres along a side of the squares in `TeamMap::built`.
+pub const BUILT_SQUARE_M: i32 = 16;
+pub const MOST_BUILT_SQUARES: usize = 8000;
+const MOST_MATES: usize = 8;
+const MOST_FOUND: usize = 1024;
 /// Bytes.
 pub const LONGEST_WORLD_NAME: usize = 120;
 pub const MOST_TEAMS_TOLD: usize = 64;
@@ -88,7 +93,23 @@ messages! {
         /// How this player is, whenever that changes: life and the parts of the body, in
         /// hundredths of what is whole. `lies` is the step at which they get up again.
         31 Health { life: u8, parts: Vec<u8>, lies: Option<u64> } Reliable 32;
+        /// Where the others of the own team are, wherever that is, once a second. Never
+        /// anybody of another team.
+        35 Mates { list: Vec<Mate> } Lossy LARGEST_LOSSY;
+        /// The own team's map, whenever something on it changes: the marks, the places that
+        /// were found, and the squares of `BUILT_SQUARE_M` metres with something built in them.
+        36 TeamMap { marks: Vec<MarkSeen>, found: Vec<(i32, i32)>, built: Vec<(i16, i16)> } Reliable LIST_BYTES;
     }
+}
+
+wire_struct! {
+    pub struct Mate { pub player: PlayerId, pub name: String, pub x: i32, pub z: i32, pub turn: u16 }
+}
+
+wire_struct! {
+    /// Places in millimetres. `kind` is one of `ff_api::MARK_KINDS`.
+    #[derive(Copy)]
+    pub struct MarkSeen { pub id: EntityId, pub x: i32, pub z: i32, pub kind: u8 }
 }
 
 wire_struct! {
@@ -479,6 +500,15 @@ impl ServerMessage {
                 parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
+            Self::Mates { list } => {
+                list.len() <= MOST_MATES && list.iter().all(|m| m.name.len() <= LONGEST_NAME_BYTES)
+            }
+            Self::TeamMap { marks, found, built } => {
+                marks.len() <= ff_api::MOST_MARKS
+                    && marks.iter().all(|m| m.kind < ff_api::MARK_KINDS)
+                    && found.len() <= MOST_FOUND
+                    && built.len() <= MOST_BUILT_SQUARES
+            }
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
                 let lists = [news.delivery.len(), news.begun.len(), news.offers.len(), news.lessons.len()];

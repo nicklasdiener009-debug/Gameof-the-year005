@@ -105,6 +105,11 @@ wire_enum! {
         /// What doesn't fit into the bag waits in a parcel at the player's feet; `Take`
         /// empties it. Horses and hand carts too, but no carts on routes and no routes.
         39 RemoveMany { entities: Marked },
+        /// A mark on the team's map, at a place on the land in millimetres. `kind` is one of
+        /// `MARK_KINDS`.
+        47 Mark { x: i32, z: i32, kind: u8 },
+        /// Anybody of the team may take a mark away.
+        48 Unmark { mark: EntityId },
     }
 }
 
@@ -200,6 +205,11 @@ impl Wire for Axis {
         Some(i8::get(r)?).filter(|n| *n != i8::MIN).map(Self).ok_or(Bad::Value)
     }
 }
+
+/// Kinds of marks on the map: 0 meet here, 1 danger, 2 dig here.
+pub const MARK_KINDS: u8 = 3;
+/// A team has at most so many marks.
+pub const MOST_MARKS: usize = 20;
 
 /// How something stands: 0 to 3 quarter turns, see `Pos::quarter_turns`. Other bytes are
 /// refused.

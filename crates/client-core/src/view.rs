@@ -13,7 +13,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, Unlock, UnlockId};
 use ff_hands::{Section, What};
-use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
+use ff_protocol::{MarkSeen, Mate, BodyNews, CartTrip, End, JoinCode, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -150,6 +150,15 @@ pub struct Other {
     pub does: BodyNews,
 }
 
+/// The own team's map as the server last told it. Places in millimetres.
+#[derive(Clone, Default, Debug)]
+pub struct TeamMap {
+    pub marks: Vec<MarkSeen>,
+    pub found: Vec<(i32, i32)>,
+    /// By squares of `BUILT_SQUARE_M` metres.
+    pub built: Vec<(i16, i16)>,
+}
+
 pub struct View {
     pub content: Arc<Content>,
     pub land: Arc<Map>,
@@ -191,6 +200,9 @@ pub struct View {
     pub unlocks: Option<BTreeSet<UnlockId>>,
     /// Coins, stage, deliveries and offers of the team.
     pub progress: TeamNews,
+    /// The others of the own team, wherever they are.
+    pub mates: Vec<Mate>,
+    pub team_map: TeamMap,
     /// Lets others into the team. Empty before the server has let us in, and without one.
     pub join_code: JoinCode,
     /// Counts the changes of `unlocks`, `progress` and `join_code`.
@@ -227,6 +239,8 @@ impl View {
             slots: vec![],
             unlocks: Some(BTreeSet::new()),
             progress: TeamNews::default(),
+            mates: vec![],
+            team_map: TeamMap::default(),
             join_code: JoinCode::default(),
             learned: 0,
             notes: vec![],
@@ -807,6 +821,7 @@ impl View {
             PlayerCommand::Draw {} if self.walker.riding.is_some() => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} => {}
+            PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => {}
             // Only the server knows the raid: it decides.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}

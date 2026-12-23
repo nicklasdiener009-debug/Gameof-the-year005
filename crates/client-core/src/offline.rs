@@ -216,7 +216,10 @@ impl Offline {
             | PlayerCommand::Dismount {}
             // Carts drive on a server only.
             | PlayerCommand::SetRoute { .. }
-            | PlayerCommand::AssignCart { .. } => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::AssignCart { .. }
+            // A team's map is the server's.
+            | PlayerCommand::Mark { .. }
+            | PlayerCommand::Unmark { .. } => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),
         };
         self.factory.change(&view.content, site, &change).map(|_| ())

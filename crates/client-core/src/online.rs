@@ -5,7 +5,7 @@ use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Cart, Note, Other, State, Vehicle, View};
+use crate::view::{TeamMap, Cart, Note, Other, State, Vehicle, View};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
 use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
@@ -444,6 +444,8 @@ impl Online {
             ServerMessage::Events { list } => view.notes.extend(list.into_iter().map(Note::Event)),
             ServerMessage::Unlocks { list } => view.unlocked(&list),
             ServerMessage::Team { news } => view.team_news(news),
+            ServerMessage::Mates { list } => view.mates = list,
+            ServerMessage::TeamMap { marks, found, built } => view.team_map = TeamMap { marks, found, built },
             ServerMessage::Bag { slots } => {
                 view.slots = slots;
                 self.bag_came = true;
@@ -594,6 +596,7 @@ impl Online {
         self.vehicles.clear();
         self.carts.clear();
         view.routes.clear();
+        view.mates.clear();
         self.asked.clear();
         self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();

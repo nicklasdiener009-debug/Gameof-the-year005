@@ -60,6 +60,22 @@ pub struct Around {
     pub team: Vec<Somebody>,
     /// Squares of `SQUARE` metres with something in it that the team built, by their middle.
     pub built: Vec<[f64; 2]>,
+    /// What players of the team have set on the map.
+    pub marks: Vec<Mark>,
+    /// Places that somebody of the team has found by going there.
+    pub found: Vec<Place>,
 }
 
-pub const SQUARE: i32 = 8;
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct Mark {
+    pub id: u32,
+    /// One of `MARKS`.
+    pub kind: String,
+    pub x: f64,
+    pub z: f64,
+}
+
+/// The kinds of marks, by their numbers in the game.
+pub const MARKS: [&str; 3] = ["meet", "danger", "dig"];
+
+pub const SQUARE: i32 = 16;

@@ -73,6 +73,8 @@ impl Doing {
             | GiveForStage { .. }
             | SetRoute { .. }
             | AssignCart { .. }
+            | Mark { .. }
+            | Unmark { .. }
             | Mount { .. }
             | Dismount {}
             // Fighters are told apart, with their swords.

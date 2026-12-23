@@ -34,12 +34,12 @@ mod work;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
-pub use ff_protocol::{BodyNews, Delivery, Doing, Moving, Offer, SwordDoing, TeamNews};
+pub use ff_protocol::{MarkSeen, Mate, BUILT_SQUARE_M, BodyNews, Delivery, Doing, Moving, Offer, SwordDoing, TeamNews};
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
-pub use view::{Cart, Me, Note, Other, State, Vehicle};
+pub use view::{TeamMap, Cart, Me, Note, Other, State, Vehicle};
 
 use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
@@ -396,6 +396,16 @@ impl Client {
     }
 
     /// Coins, stage, deliveries and what the market offers.
+    /// The others of the own team, wherever they are, as of about a second ago.
+    pub fn mates(&self) -> &[Mate] {
+        &self.view.mates
+    }
+
+    /// Marks, found places and buildings of the own team.
+    pub fn team_map(&self) -> &TeamMap {
+        &self.view.team_map
+    }
+
     pub fn progress(&self) -> &TeamNews {
         &self.view.progress
     }

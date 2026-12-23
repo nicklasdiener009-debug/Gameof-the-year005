@@ -5,7 +5,7 @@
 //! is refused, and the server has the last word on all others.
 
 use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack};
-use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
+use ff_client_core::{Client, MachineState, MarkSeen, Parting as End, Shape, State, BUILT_SQUARE_M};
 use ff_content::{
     Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, TransportKind, BOOST_SLOTS, PART_SLOTS,
 };
@@ -183,6 +183,8 @@ fn invite(client: &Client) -> Value {
 
 /// Of what a server says, in letters.
 const LONGEST_TEXT: usize = 300;
+/// Of the name of somebody else on the map.
+const LONGEST_NAME: usize = 24;
 
 /// How the line to the world is doing.
 pub(crate) fn link(client: &Client) -> Value {
@@ -245,29 +247,36 @@ fn land(client: &Client) -> map::Land {
     map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }
 }
 
-/// The player, those of the team that are in sight, and what the team built. Strangers must never
-/// be seen here. The core doesn't tell the names of others, nor where they are farther away.
+/// The player, the rest of the team, what the team built, marked and found. Strangers must
+/// never be seen here, and the server tells nothing about them.
 fn around(client: &Client) -> map::Around {
     let me = client.me();
-    let somebody = |feet: [f64; 3], turn: u16| map::Somebody {
-        name: String::new(),
-        x: feet[0] / 1000.0,
-        z: feet[2] / 1000.0,
+    let somebody = |name: &str, x: f64, z: f64, turn: u16| map::Somebody {
+        name: clean(name, LONGEST_NAME),
+        x: x / 1000.0,
+        z: z / 1000.0,
         turn: f64::from(turn) / 65536.0,
     };
-    let square = |v: i32| v.div_euclid(map::SQUARE * 1000);
-    let mut built = BTreeSet::new();
-    for (_, b) in client.building().all().filter(|(_, b)| b.team == client.team()) {
-        match &b.shape {
-            Shape::Block { pos, .. } => drop(built.insert((square(pos.x), square(pos.z)))),
-            Shape::Line { points, .. } => built.extend(points.iter().map(|p| (square(p.x), square(p.z)))),
-        }
-    }
-    let middle = |n: i32| f64::from(n * map::SQUARE + map::SQUARE / 2);
+    // Whoever is in sight stands where they are seen, which is newer.
+    let seen = |player| client.others().iter().find(|o| o.player == player && o.team == client.team());
+    let team = client.mates().iter().map(|m| match seen(m.player) {
+        Some(o) => somebody(&m.name, o.feet[0], o.feet[2], o.turn),
+        None => somebody(&m.name, m.x.into(), m.z.into(), m.turn),
+    });
+    let known = client.team_map();
+    let middle = |n: i16| f64::from(i32::from(n) * BUILT_SQUARE_M + BUILT_SQUARE_M / 2);
+    let mark = |m: &MarkSeen| {
+        let kind = map::MARKS.get(usize::from(m.kind))?.to_string();
+        Some(map::Mark { id: m.id.0, kind, x: metres(m.x), z: metres(m.z) })
+    };
+    let places = client.land().places();
+    let found = places.iter().filter(|p| known.found.contains(&(p.x, p.z)));
     map::Around {
-        me: somebody(me.feet, me.turn),
-        team: client.others().iter().filter(|o| o.team == client.team()).map(|o| somebody(o.feet, o.turn)).collect(),
-        built: built.into_iter().map(|(x, z)| [middle(x), middle(z)]).collect(),
+        me: somebody("", me.feet[0], me.feet[2], me.turn),
+        team: team.collect(),
+        built: known.built.iter().map(|&(x, z)| [middle(x), middle(z)]).collect(),
+        marks: known.marks.iter().filter_map(mark).collect(),
+        found: found.map(|p| map::Place { kind: p.kind.clone(), x: metres(p.x), z: metres(p.z) }).collect(),
     }
 }
 
@@ -573,6 +582,15 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
         "stop_crafting" => PlayerCommand::StopCrafting {},
+        "mark" => {
+            let at = |name: &str| wish[name].as_f64().map(|m| (m * 1000.0) as i32).ok_or("invalid");
+            let kind = map::MARKS.iter().position(|k| Some(*k) == wish["kind"].as_str()).ok_or("invalid")?;
+            PlayerCommand::Mark { x: at("x")?, z: at("z")?, kind: kind as u8 }
+        }
+        "unmark" => {
+            let mark = wish["mark"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("invalid")?;
+            PlayerCommand::Unmark { mark: EntityId(mark) }
+        }
         "set_filter" => {
             let port = wish["port"].as_u64().and_then(|p| u8::try_from(p).ok()).ok_or("invalid")?;
             let filter = match text("rule") {
