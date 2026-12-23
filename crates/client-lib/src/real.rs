@@ -7,7 +7,9 @@
 use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
-use ff_content::{Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, BOOST_SLOTS, PART_SLOTS};
+use ff_content::{
+    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, TransportKind, BOOST_SLOTS, PART_SLOTS,
+};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
 use ff_screens::start::{clean, Invitation};
@@ -562,7 +564,12 @@ fn rounds(client: &Client, here: EntityId) -> Value {
     kinds.sort_unstable();
     kinds.dedup();
     let others: Vec<Value> = yards.keys().filter(|e| **e != here).map(|e| place(*e)).collect();
-    json!({"routes": routes, "yards": others, "kinds": kinds})
+    let way = match way {
+        TransportKind::Rail => "rail",
+        TransportKind::Boat => "water",
+        _ => "road",
+    };
+    json!({"way": way, "routes": routes, "yards": others, "kinds": kinds})
 }
 
 /// How rich the vein under a machine is that digs; 100 for every other.

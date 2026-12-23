@@ -696,6 +696,9 @@ impl Slow {
             if m.kind == MachineKind::Generator {
                 supply +=
                     if self.has_fuel(n, m) { u64::from((m.generates_w * self.percent(n).0).div_ceil(100)) } else { 0 };
+            } else if m.kind == MachineKind::Storage && m.slots > 0 {
+                // A station that works by force draws it all the time.
+                demand += u64::from(m.power_w);
             } else if n.left.is_some() {
                 demand += u64::from(self.job(n).unwrap().4);
             }
@@ -1269,6 +1272,10 @@ impl Slow {
                 MachineKind::Crafter | MachineKind::Extractor => {
                     sum.most += watts;
                     sum.demand += if n.on && n.left.is_some() { watts } else { 0 };
+                }
+                MachineKind::Storage if m.slots > 0 => {
+                    sum.most += u64::from(m.power_w);
+                    sum.demand += if n.on { u64::from(m.power_w) } else { 0 };
                 }
                 MachineKind::Generator if n.on && self.has_fuel(n, m) => {
                     sum.supply += u64::from((m.generates_w * self.percent(n).0).div_ceil(100));

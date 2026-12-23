@@ -216,7 +216,10 @@ impl Bag {
         let hint = cut_bottom(&mut room, 20.0);
         if !self.chest["rounds"].is_null() {
             let button = Rect::from_min_size(hint.left_top() - vec2(0.0, 8.0), vec2(150.0, 28.0));
-            if kit.button_at(ui, button, &kit.say("rounds.title"), Kind::Plain, true).clicked() {
+            if kit
+                .button_at(ui, button, &kit.say(super::rounds::title(&self.chest["rounds"])), Kind::Plain, true)
+                .clicked()
+            {
                 self.rounds = true;
             }
         }

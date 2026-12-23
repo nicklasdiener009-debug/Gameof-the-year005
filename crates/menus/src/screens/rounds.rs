@@ -1,4 +1,4 @@
-//! The rounds of the horse carts, as seen from one cart yard.
+//! The rounds of horse carts, rail carts and barges, as seen from one of their yards.
 
 use crate::kit::*;
 use crate::look::*;
@@ -6,9 +6,18 @@ use crate::Next;
 use egui::{vec2, Ui};
 use serde_json::{json, Value};
 
+/// What the rounds of this yard are called.
+pub fn title(rounds: &Value) -> &'static str {
+    match text_of(&rounds["way"]) {
+        "rail" => "rounds.title.rail",
+        "water" => "rounds.title.water",
+        _ => "rounds.title",
+    }
+}
+
 /// `yard` is the one the player stands at. Returns the wish, and whether to go back to the chest.
 pub fn show(ui: &mut Ui, kit: &Kit, yard: u64, rounds: &Value) -> (Next, bool) {
-    let w = kit.window(ui, &kit.say("rounds.title"), vec2(940.0, 600.0));
+    let w = kit.window(ui, &kit.say(title(rounds)), vec2(940.0, 600.0));
     let mut next = if w.closed { Next::Close } else { Next::Stay };
     let mut room = w.room;
     let head = cut_top(&mut room, 40.0);

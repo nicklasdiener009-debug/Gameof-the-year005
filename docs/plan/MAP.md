@@ -22,6 +22,7 @@ commands (`crates/api`), in fixed steps.
 | Messages and their version | `crates/protocol/src/` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
+| Horse carts, rail carts, barges and finding their way | `crates/animals/src/carts.rs`, `crates/world/src/carts.rs` |
 | Sword fights online | `crates/server/src/fights.rs`, `crates/client-core/src/fights.rs`, `crates/protocol/src/fight.rs` |
 | Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |

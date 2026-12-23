@@ -590,6 +590,13 @@ def line(kind, level):
         for side in (-1, 1):
             a, b = sorted((side * 0.36, side * 0.48))
             p.box("oak", (a, -0.22, 0.0), (b, 0.09, 1.0))
+    elif kind == "track":
+        # Two iron rails on oak sleepers, low enough that everything drives over them.
+        for side in (-1, 1):
+            a, b = sorted((side * 0.42, side * 0.52))
+            p.box("iron", (a, 0.06, 0.0), (b, 0.14, 1.0))
+        for north in (0.1, 0.6) if level < 3 else (0.35,):
+            p.box("dark_oak", (-0.75, 0.0, north), (0.75, 0.06, north + 0.22))
     elif kind == "shaft":
         p.rod("iron", (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.09, (12, 8, 6, 4)[level])
     else:
@@ -905,6 +912,7 @@ def all_of(data, finished):
         add(one["id"], lambda n, o=one: structure(o, n))
     for name, make in (("pipe_joint", joint), ("pipe_leg", pipe_leg), ("gauge", glass)):
         add(name, make)
+    add("rail_track", lambda n: line("track", n))
     first = {}
     for one in read(data, "transports"):
         kind = one["kind"]

@@ -181,7 +181,8 @@ impl World {
 
 impl Yards for World {
     fn look(&self, yard: EntityId, team: TeamId) -> Option<(u16, Vec<Stack>)> {
-        if !self.is_yard(yard, team) {
+        // A station that needs force stands still without it, and so does what waits there.
+        if !self.is_yard(yard, team) || !self.factory.powered(yard) {
             return None;
         }
         let slots = self.content.machine(self.yard_machine(yard)?)?.slots;
@@ -192,6 +193,9 @@ impl Yards for World {
     }
     fn put(&mut self, yard: EntityId, s: Stack) -> bool {
         self.trade(SiteChange::Put { entity: yard, item: s.item, amount: s.amount }, yard)
+    }
+    fn one_at_a_time(&self, yard: EntityId) -> bool {
+        self.yard_way(yard) == Some(TransportKind::Rail)
     }
     fn road_free(&self, road: &[Pos], ends: [EntityId; 2]) -> bool {
         // The team doesn't matter for distances.

@@ -14,7 +14,8 @@ use crate::{gait, Luggage};
 use ff_api::{EntityId, Ground, Refusal, RouteStop, Solids, Stack, TeamId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
 use ff_content::{Amounts, Content, ItemId, MachineId, TransportId, TransportKind};
-use std::collections::BTreeMap;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
 /// The shortest way between two yards takes 20 seconds. See docs/plan/SIMULATION.md.
 pub const LEAST_TICKS: u64 = 20 * TICKS_PER_SECOND;
@@ -40,6 +41,8 @@ const STEEPEST_ROAD: u64 = 84;
 const STEEPEST_RAIL: u64 = 25;
 /// Around a yard nothing is in the way: carts find their place there.
 const YARD_ROOM_MM: u64 = 3000;
+/// A barge gets this far over land to and from its dock: the water begins a little way out.
+const DOCK_ROOM_MM: u64 = 12_000;
 
 /// What was built, for those who plan or check a road.
 pub trait Built {
@@ -102,6 +105,8 @@ pub trait Yards {
     /// Take out or put in. All or nothing: `false` when nothing happened.
     fn take(&mut self, yard: EntityId, stack: Stack) -> bool;
     fn put(&mut self, yard: EntityId, stack: Stack) -> bool;
+    /// Whether only one vehicle of a route may be between two of its stops. A train can't pass.
+    fn one_at_a_time(&self, yard: EntityId) -> bool;
     /// Whether a cart gets from one yard to the other today.
     fn road_free(&self, road: &[Pos], ends: [EntityId; 2]) -> bool;
 }
@@ -147,36 +152,132 @@ pub fn road_free(
     ground: &dyn Ground,
     solids: &dyn Solids,
 ) -> bool {
-    let skip = |p| ends.iter().any(|e| built.distance(*e, p) <= YARD_ROOM_MM);
+    // Two docks side by side on dry land are no river.
+    let floats = built.way(ends[0]) == TransportKind::Boat && ends[0] != ends[1];
+    let wet = |k: u64| {
+        let (p, _) = along(road, k * LOOK_MM);
+        built.water(p.x, p.z).is_some()
+    };
+    piece_free(road, ends, built, ground, solids) && (!floats || (0..=length(road) / LOOK_MM).any(wet))
+}
+
+/// The same for a piece of a road, which may lie wholly beside the water.
+fn piece_free(road: &[Pos], ends: [EntityId; 2], built: &dyn Built, ground: &dyn Ground, solids: &dyn Solids) -> bool {
     let way = built.way(ends[0]);
+    let room = if way == TransportKind::Boat { DOCK_ROOM_MM } else { YARD_ROOM_MM };
+    let skip = |p| ends.iter().any(|e| built.distance(*e, p) <= room);
     let steepest = if way == TransportKind::Rail { STEEPEST_RAIL } else { STEEPEST_ROAD };
     let mut before: Option<Pos> = None;
-    let long = length(road);
-    let mut wet = false;
-    let free = (0..=long.div_ceil(LOOK_MM)).all(|k| {
-        let (p, _) = along(road, (k * LOOK_MM).min(long));
+    // Each straight piece is looked at from its own start, so that a road is free exactly
+    // when its pieces are: the search for a way goes piece by piece.
+    let samples = road.windows(2).flat_map(|piece| {
+        let long = length(piece);
+        (0..=long.div_ceil(LOOK_MM)).map(move |k| along(piece, (k * LOOK_MM).min(long)).0)
+    });
+    samples.chain(road.first().copied().filter(|_| road.len() == 1)).all(|p| {
         if !ground.inside(p.x, p.z) {
             return false;
         }
         let water = built.water(p.x, p.z);
-        wet |= water.is_some();
-        if way == TransportKind::Boat && water.is_none() && !skip(Pos { y: ground.height(p.x, p.z), ..p }) {
+        let under = Pos { y: ground.height(p.x, p.z), ..p };
+        if way == TransportKind::Boat && water.is_none() && !skip(under) {
             return false;
         }
-        // A barge floats; everything else is on the land.
-        let under = ground.height(p.x, p.z);
-        let here = Pos { y: if way == TransportKind::Boat { water.unwrap_or(under) } else { under }, ..p };
-        let flat = before.is_none_or(|b| {
-            let far = Pos { y: 0, ..b }.distance(Pos { y: 0, ..here }).max(LOOK_MM / 2);
-            u64::from(b.y.abs_diff(here.y)) * 100 <= far * steepest
-        });
-        // A barge has no slope between the dock on the bank and the water.
-        before = (way != TransportKind::Boat || water.is_some()).then_some(here);
+        // A barge floats, and a track crosses water on trestles.
+        let here = match way {
+            TransportKind::Boat => Pos { y: water.unwrap_or(under.y), ..p },
+            TransportKind::Rail => Pos { y: water.map_or(under.y, |w| w.max(under.y)), ..p },
+            _ => under,
+        };
+        // Water has no slope that would stop a barge.
+        let flat = way == TransportKind::Boat
+            || before.is_none_or(|b| {
+                let far = Pos { y: 0, ..b }.distance(Pos { y: 0, ..here }).max(LOOK_MM / 2);
+                u64::from(b.y.abs_diff(here.y)) * 100 <= far * steepest
+            });
+        before = Some(here);
         // Kerbs and floors that lie on the ground don't stop it.
         flat && (skip(here) || gait::room(Pos { y: here.y.saturating_add(gait::STAIR_MM), ..here }, solids))
-    });
-    // Two docks side by side on dry land are no river.
-    free && (way != TransportKind::Boat || wet || ends[0] == ends[1])
+    })
+}
+
+/// The way is searched on points this far apart, so many of them at most, and no farther
+/// from the straight line's surroundings than this.
+const GRID_MM: i64 = 8000;
+const MOST_LOOKED: usize = 12_000;
+const ASIDE_MM: i64 = 600_000;
+
+/// Points to steer by, where the straight line from one yard to the next is not free: around
+/// hills, along a river, past what stands there. `None` when no way was found.
+fn find_way(
+    [from, to]: [Pos; 2],
+    ends: [EntityId; 2],
+    built: &dyn Built,
+    ground: &dyn Ground,
+    solids: &dyn Solids,
+) -> Option<Vec<Pos>> {
+    let free = |a: Pos, b: Pos| piece_free(&[a, b], ends, built, ground, solids);
+    let at = |(x, z): (i64, i64)| {
+        let (x, z) = ((i64::from(from.x) + x * GRID_MM) as i32, (i64::from(from.z) + z * GRID_MM) as i32);
+        Pos::new(x, ground.height(x, z), z)
+    };
+    let flat = |a: Pos, b: Pos| Pos { y: 0, ..a }.distance(Pos { y: 0, ..b });
+    let within = |a: i32, b: i32, p: i32| {
+        (i64::from(a.min(b)) - ASIDE_MM..=i64::from(a.max(b)) + ASIDE_MM).contains(&i64::from(p))
+    };
+    // For each point: how far from the start, and from where.
+    let mut known: BTreeMap<(i64, i64), (u64, (i64, i64))> = BTreeMap::from([((0, 0), (0, (0, 0)))]);
+    let mut open = BinaryHeap::from([Reverse((flat(from, to), 0, (0i64, 0i64)))]);
+    let mut looked = 0;
+    let last = loop {
+        let Reverse((_, gone, spot)) = open.pop()?;
+        if known.get(&spot).is_some_and(|k| k.0 < gone) {
+            continue;
+        }
+        let here = at(spot);
+        if flat(here, to) <= 2 * GRID_MM as u64 && free(here, to) {
+            break spot;
+        }
+        looked += 1;
+        if looked > MOST_LOOKED {
+            return None;
+        }
+        for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
+            let next = (spot.0 + dx, spot.1 + dz);
+            let there = at(next);
+            let far = gone + flat(here, there);
+            if known.get(&next).is_some_and(|k| k.0 <= far)
+                || !within(from.x, to.x, there.x)
+                || !within(from.z, to.z, there.z)
+            {
+                continue;
+            }
+            if free(here, there) {
+                known.insert(next, (far, spot));
+                open.push(Reverse((far + flat(there, to), far, next)));
+            }
+        }
+    };
+    let mut path = vec![to];
+    let mut spot = last;
+    while spot != (0, 0) {
+        path.push(at(spot));
+        spot = known.get(&spot)?.1;
+    }
+    path.push(from);
+    path.reverse();
+    // Only the corners stay.
+    let (mut via, mut corner) = (Vec::new(), path[0]);
+    for k in 2..path.len() {
+        if !free(corner, path[k]) {
+            corner = path[k - 1];
+            via.push(corner);
+        }
+        if via.len() > MOST_VIA {
+            return None;
+        }
+    }
+    Some(via)
 }
 
 /// Checks a round of stops and gives it with its roads. The points of its roads lie on the
@@ -197,15 +298,27 @@ pub fn plan(
         }
         p.y = ground.height(p.x, p.z);
     }
-    let roads = Carts::roads(&stops, &|yard| built.yard(yard))?;
+    let mut roads = Carts::roads(&stops, &|yard| built.yard(yard))?;
     // One round is for one kind of vehicle.
     let one = stops.first().map(|s| built.way(s.yard));
     if stops.iter().any(|s| Some(built.way(s.yard)) != one) {
         return Err(Refusal::NotPossibleHere {});
     }
-    let ends = |i: usize| [stops[i].yard, stops[(i + 1) % stops.len()].yard];
-    if !roads.iter().enumerate().all(|(i, road)| road_free(road, ends(i), built, ground, solids)) {
-        return Err(Refusal::Blocked {});
+    for i in 0..stops.len() {
+        let ends = [stops[i].yard, stops[(i + 1) % stops.len()].yard];
+        if road_free(&roads[i], ends, built, ground, solids) {
+            continue;
+        }
+        // Points that a player chose stay as they are.
+        if !stops[i].via.is_empty() || roads[i].len() != 2 {
+            return Err(Refusal::Blocked {});
+        }
+        let found = find_way([roads[i][0], roads[i][1]], ends, built, ground, solids);
+        stops[i].via = found.ok_or(Refusal::Blocked {})?;
+        roads = Carts::roads(&stops, &|yard| built.yard(yard))?;
+        if !road_free(&roads[i], ends, built, ground, solids) {
+            return Err(Refusal::Blocked {});
+        }
     }
     Ok((stops, roads))
 }
@@ -407,6 +520,9 @@ impl Carts {
         let mut changed = Vec::new();
         // For each road that was wanted in this tick: is it free, and how many carts took it.
         let mut wanted: BTreeMap<(EntityId, usize), (bool, u64)> = BTreeMap::new();
+        // The stretches that carts are on, named by the stop at their end.
+        let mut taken: BTreeSet<(EntityId, u8)> =
+            self.all.values().filter(|c| matches!(c.phase, Phase::Road { .. })).map(|c| (c.route, c.stop)).collect();
         for (&id, cart) in &mut self.all {
             let Some(route) = self.routes.get(&cart.route) else { continue };
             let before = cart.phase;
@@ -427,7 +543,10 @@ impl Carts {
                     // Different routes look in different ticks. When a road is free, one cart
                     // after the other leaves, a second apart.
                     let mut wait = None;
-                    if ready {
+                    let onward = (cart.route, ((at + 1) % route.stops.len()) as u8);
+                    if ready && taken.contains(&onward) && yards.one_at_a_time(stop.yard) {
+                        wait = Some(LOOK_TICKS);
+                    } else if ready {
                         let look = || (yards.road_free(road, ends), 0);
                         let (free, before) = wanted.entry((cart.route, at)).or_insert_with(look);
                         let turn = (now + u64::from(cart.route.0)) % ROAD_TICKS;
@@ -444,6 +563,9 @@ impl Carts {
                         Phase::Stop { since, next: now + wait, done: true }
                     } else {
                         cart.stop = ((at + 1) % route.stops.len()) as u8;
+                        if road.len() > 1 {
+                            taken.insert(onward);
+                        }
                         leave(content, cart.kind, road, now, self.rules.stop_ticks)
                     };
                     if moved {
