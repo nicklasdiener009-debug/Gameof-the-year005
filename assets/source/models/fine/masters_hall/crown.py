@@ -3,6 +3,8 @@ between them stand panes of stained glass, above it is open. Outside, round the 
 railing and twelve pinnacles."""
 from masters_hall.common import *
 
+spare(globals(), FINE)
+
 TOP_R, TOP_Z, LOW_Z = 2.2, 16.15, 11.05
 
 
@@ -161,3 +163,4 @@ def make():
     pinnacles()
     gables()
     lantern()
+    light()

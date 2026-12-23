@@ -13,8 +13,8 @@ use ff_base::{Section, StateHash, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
 use ff_net::{Channel, ConnectionId, Event, Fingerprint, Limits, Listener};
 use ff_protocol::{
-    Answer, ClientMessage, End, JoinCode, Opening, ServerMessage, TeamCount, Token, ANY_TEAM, LONGEST_WORLD_NAME,
-    MOST_TEAMS_TOLD,
+    Answer, ClientMessage, End, JoinCode, Opening, ServerMessage, Stride, TeamCount, Token, ANY_TEAM,
+    LONGEST_WORLD_NAME, MOST_TEAMS_TOLD,
 };
 use ff_save::{Head, Recovery, State, Store};
 use ff_terrain::Map;
@@ -311,10 +311,15 @@ impl Server {
         // The body goes there at the end of the step, so a movement taken out now comes
         // after the commands.
         let walked = guest.moves.done();
+        let armed = self.game.world.fights().is_armed(player);
         if let Some(next) = guest.moves.next_step() {
-            self.news.doings.looks_up(player, next.look_up);
-            let command = next.command();
-            // An input holds until the next one, so only a new one has to be noted.
+            // who holds a sword says nothing about looking up
+            if let Stride::Walk(m) = next {
+                self.news.doings.looks_up(player, m.look_up);
+            }
+            let command = next.command(armed);
+            // An input holds until the next one, so only a new one has to be noted. That of a
+            // fight is always new: it says what the player has seen.
             if self.game.world.players().get(player).is_some_and(|p| !same_input(&p.input, &command)) {
                 let entry = Entry::Move { player, command: command.clone() };
                 if self.carry_out(&entry)?.is_ok() {
@@ -474,7 +479,7 @@ impl Server {
                 }
                 ClientMessage::Hello { name, team, token, run, code } => self.hello(id, name, team, &token, run, &code),
                 // The lossy ones may overtake the first message.
-                ClientMessage::Moves { .. } | ClientMessage::Ping { .. } => Ok(()),
+                ClientMessage::Moves { .. } | ClientMessage::Swings { .. } | ClientMessage::Ping { .. } => Ok(()),
                 _ => self.throw_out(id, BAD_MESSAGE),
             };
         }
@@ -487,6 +492,7 @@ impl Server {
                 }
             }
             ClientMessage::Moves { list } => guest.moves.receive(&list),
+            ClientMessage::Swings { list } => guest.moves.receive(&list),
             ClientMessage::RequestSite { site } => {
                 if guest.ask_again(site, self.game.step()) {
                     // The same changes must give the same site, so this is a bug to look into.

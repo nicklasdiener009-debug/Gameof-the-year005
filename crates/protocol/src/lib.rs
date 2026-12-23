@@ -11,6 +11,7 @@
 mod client;
 mod code;
 mod doing;
+mod fight;
 mod inbox;
 mod kinds;
 mod ledger;
@@ -21,7 +22,8 @@ mod snapshot;
 pub use client::{ClientMessage, Move, Numbered, Token, ANY_TEAM, LAST_MOVES, MOST_COMMANDS};
 pub use code::JoinCode;
 pub use doing::{BodyNews, Doing, Worn, LOOK_UP_DEGREES, MOST_LOOK_UP, ONE_ACT_TICKS};
-pub use inbox::MoveInbox;
+pub use fight::{Blade, OwnFighter, Swing, SwordDoing, PARTS};
+pub use inbox::{MoveInbox, Stride};
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};
 pub use ledger::{
     HandOverName, LedgerAnswer, LedgerNo, LedgerRequest, Line, LineState, NamedGoods, LONGEST_ID, MOST_KINDS,
@@ -30,8 +32,8 @@ pub use ledger::{
 pub use opening::{NotOurs, Opening, Reply};
 pub use server::{
     Answer, Answered, Blob, Body, CartSeen, CartTrip, Delivery, End, LessonNews, Mount, MountPlace, Moving, Offer,
-    OwnBody, Placed, Ride, RouteSeen, ServerMessage, Shape, TeamCount, TeamNews, LONGEST_WORLD_NAME, MOST_SLOTS,
-    MOST_TEAMS_TOLD,
+    OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamCount, TeamNews, LONGEST_WORLD_NAME,
+    MOST_SLOTS, MOST_TEAMS_TOLD,
 };
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
 
@@ -39,7 +41,7 @@ pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, P
 pub use ff_api::TripId;
 
 /// Goes up with every change to a message. Both sides must have the same.
-pub const PROTOCOL: u16 = 19;
+pub const PROTOCOL: u16 = 23;
 
 /// No name of a player is longer, in bytes.
 pub const LONGEST_NAME_BYTES: usize = 4 * ff_api::LONGEST_NAME;
