@@ -238,6 +238,17 @@ class StandIns(unittest.TestCase):
                     for x, y, z in (v for m in level.values() for v in m["at"]):
                         self.assertTrue(abs(x) < north / 2 + 0.01 and -0.01 < y < up + 0.01 and abs(z) < east / 2 + 0.01, (one["id"], x, y, z))
 
+    def test_animal_yards_are_open_and_low(self):
+        yards = [o for o in standin.read(self.data, "machines") if o["id"] in standin.YARDS]
+        self.assertEqual(len(yards), len(standin.YARDS))
+        for one in yards:
+            east, _, north = (v / 100 for v in one["size_cm"])
+            for level in self.pieces[one["id"]][0]:
+                for x, y, z in (v for m in level.values() for v in m["at"]):
+                    # Only the collar of a shaft is higher than the fence, and nothing stands in the middle.
+                    self.assertTrue(y < 1.2 or one["id"] == "pasture" and y < 1.8 and abs(z) > east / 2 - 1.0, (one["id"], y))
+                    self.assertTrue(abs(x) > north / 2 - 1.0 or abs(z) > east / 2 - 1.0, (one["id"], x, z))
+
     def test_horses_and_carts_have_moving_parts(self):
         movers = standin.movers(self.data)
         self.assertEqual({"riding_horse", "cargo_rope", "cart", "rail_cart", "boat"}, set(movers))
