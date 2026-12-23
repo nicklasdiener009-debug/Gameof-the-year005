@@ -288,7 +288,25 @@ enum {
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
-    FF_ROUTE_GONE = 43  /* entity (the route), player */
+    FF_ROUTE_GONE = 43, /* entity (the route), player */
+    /* Raids */
+    FF_SIGNED_UP = 20,      /* number (the hour); amount have agreed, item are needed */
+    FF_SIGN_UP_CLOSED = 21, /* number (the hour); amount is 1 when the team is bound to it */
+    FF_NO_RAID = 22,        /* number (the hour) */
+    FF_RAID_STARTED = 23,   /* number (the raid); amount is 1 when raiders come here, 0 when the team goes */
+    FF_RAID_ENDED = 24,     /* number (the raid); amount is 1 when it counted */
+    FF_WALL_ATTACKED = 25,  /* entity */
+    FF_WALL_BROKEN = 26,    /* entity */
+    FF_PART_STOLEN = 27,    /* entity (the machine), item */
+    FF_PART_DROPPED = 28,
+    FF_PART_BACK = 29,      /* entity (the machine) */
+    FF_PART_LOST = 30,      /* entity (the machine), item: it was carried out */
+    FF_ALARM_RANG = 31,     /* entity (the tool); item is the site or -1, amount the raiders seen or 0 */
+    FF_WALL_STANDS = 44,    /* entity */
+    FF_IN_SACK = 45,        /* item, amount; number is what the sack still holds, in value */
+    FF_TOOL_BEATEN = 59,    /* entity (the tool), to the raider */
+    FF_WAS_FALSE = 60,      /* entity (the machine): the pulled part was false */
+    FF_WAS_REAL = 61        /* entity (the machine): the touchstone says it is real */
 };
 
 typedef struct FfNote {

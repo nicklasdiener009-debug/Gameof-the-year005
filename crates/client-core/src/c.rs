@@ -16,8 +16,8 @@ use crate::{
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal,
-    RouteStop, Stack, TeamId,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, RaidSide,
+    Refusal, RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
 use ff_content::{Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
@@ -1125,6 +1125,7 @@ impl FfClient {
     }
 
     fn note(&mut self, note: Note) {
+        let short = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
         let mut new =
             FfNote { what: 0, number: 0, why: 0, player: 0, entity: 0, item: -1, amount: 0, reserved: 0, text: null() };
         match note {
@@ -1169,24 +1170,38 @@ impl FfClient {
                 | Event::Fell { .. }
                 | Event::GotUp { .. }
                 | Event::NewBreath { .. } => return,
-                // No world sends these yet. They get notes of their own together with the raids.
-                Event::SignedUp { .. }
-                | Event::SignUpClosed { .. }
-                | Event::NoRaid { .. }
-                | Event::RaidStarted { .. }
-                | Event::RaidEnded { .. }
-                | Event::WallAttacked { .. }
-                | Event::WallBroken { .. }
-                | Event::WallStands { .. }
-                | Event::InSack { .. }
-                | Event::PartStolen { .. }
-                | Event::PartDropped { .. }
-                | Event::PartBack { .. }
-                | Event::PartLost { .. }
-                | Event::AlarmRang { .. }
-                | Event::ToolBeaten { .. }
-                | Event::WasFalse { .. }
-                | Event::WasReal { .. } => return,
+                // Raids. `what` is the number of the event on the wire; see `ff_client.h`.
+                Event::SignedUp { hour, agreed, needed } => {
+                    (new.what, new.number, new.amount, new.item) = (20, hour, agreed.into(), needed.into());
+                }
+                Event::SignUpClosed { hour, enough } => (new.what, new.number, new.amount) = (21, hour, enough.into()),
+                Event::NoRaid { hour } => (new.what, new.number) = (22, hour),
+                Event::RaidStarted { raid, side } => {
+                    let raided = matches!(side, RaidSide::Raided {});
+                    (new.what, new.number, new.amount) = (23, short(raid), raided.into());
+                }
+                Event::RaidEnded { raid, counted } => {
+                    (new.what, new.number, new.amount) = (24, short(raid), counted.into())
+                }
+                Event::WallAttacked { structure } => (new.what, new.entity) = (25, structure.0),
+                Event::WallBroken { structure } => (new.what, new.entity) = (26, structure.0),
+                Event::PartStolen { machine, item } => {
+                    (new.what, new.entity, new.item) = (27, machine.0, item.0.into())
+                }
+                Event::PartDropped { .. } => new.what = 28,
+                Event::PartBack { machine } => (new.what, new.entity) = (29, machine.0),
+                Event::PartLost { machine, item } => (new.what, new.entity, new.item) = (30, machine.0, item.0.into()),
+                Event::AlarmRang { tool, site, raiders } => {
+                    (new.what, new.entity, new.amount) = (31, tool.0, raiders.unwrap_or(0).into());
+                    new.item = site.map_or(-1, |s| s.0.into());
+                }
+                Event::WallStands { structure } => (new.what, new.entity) = (44, structure.0),
+                Event::InSack { item, amount, room } => {
+                    (new.what, new.item, new.amount, new.number) = (45, item.0.into(), amount, short(room));
+                }
+                Event::ToolBeaten { tool } => (new.what, new.entity) = (59, tool.0),
+                Event::WasFalse { machine } => (new.what, new.entity) = (60, machine.0),
+                Event::WasReal { machine } => (new.what, new.entity) = (61, machine.0),
                 Event::HorseDown { entity, thrown } => {
                     (new.what, new.entity, new.amount) = (40, entity.0, thrown.is_some().into());
                     new.player = thrown.map_or(0, |p| p.0);
