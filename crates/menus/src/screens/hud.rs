@@ -4,6 +4,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
+use crate::screens::map;
 use crate::{Door, Play};
 use egui::{pos2, vec2, Align2, Color32, Id, Painter, Pos2, Rect, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
@@ -24,6 +25,7 @@ pub struct Hud {
     season: Value,
     /// The clock of an expedition, or null at home.
     expedition: Value,
+    finds: Value,
     /// The answer to the plan kept on the screen.
     plan: Value,
     since: f64,
@@ -50,6 +52,7 @@ impl Hud {
         self.body = door.ask(&json!({"ask": "body"}));
         self.season = door.ask(&json!({"ask": "season"}));
         self.expedition = door.ask(&json!({"ask": "expedition"}));
+        self.finds = door.ask(&json!({"ask": "finds"}));
     }
 
     pub fn show(&self, ui: &Ui, kit: &Kit, play: &Play, now: f64) {
@@ -61,6 +64,7 @@ impl Hud {
         self.plan(&p, kit, screen);
         hands(&p, kit, play, screen);
         self.wounds(&p, kit, play, screen);
+        self.find(&p, kit, screen);
     }
 
     /// A leaf from the notebook: the lesson and its tasks. After a while only the tasks stay.
@@ -207,6 +211,57 @@ impl Hud {
         let middle = place.center().x;
         kit.write(p, pos2(middle, place.top() + 16.0), Align2::CENTER_CENTER, &title, BODY, HEAD, Weight::Bold);
         kit.write(p, pos2(middle, place.top() + 36.0), Align2::CENTER_CENTER, &under, SMALL, SOFT, Weight::Regular);
+    }
+
+    /// Where the very rare find is, and what to do about it. Nothing while there is none.
+    fn find(&self, p: &Painter, kit: &Kit, screen: Rect) {
+        let all = list(&self.finds["list"]);
+        // One that everybody may still get matters most; then one with something of ours in it.
+        let open = all.iter().find(|f| text_of(&f["opened"]).is_empty());
+        let ours = || all.iter().find(|f| text_of(&f["opened"]) == "us" && num(&f["left"]) > 0.0);
+        let Some(f) = open.or_else(ours) else { return };
+        let w = &kit.words;
+        let to = vec2(
+            (num(&f["x"]) - num(&self.finds["me"]["x"])) as f32,
+            (num(&f["z"]) - num(&self.finds["me"]["z"])) as f32,
+        );
+        let place = w.with("find.place", &[("distance", &map::metres(kit, to.length())), ("way", &map::way(kit, to))]);
+        let clock = |s: f64| {
+            let s = s.ceil().max(0.0) as u64;
+            format!("{}:{:02}", s / 60, s % 60)
+        };
+        let percent = w.number(num(&f["percent"]), 0);
+        let (holder, falls) = (text_of(&f["holder"]), num(&f["falls_s"]));
+        let (when, what, colour) = if text_of(&f["opened"]) == "us" {
+            (String::new(), w.with("find.yours", &[("n", &w.number(num(&f["left"]), 0))]), GOLD)
+        } else if falls > 0.0 {
+            (w.with("find.coming", &[("time", &clock(falls))]), String::new(), TEXT)
+        } else {
+            let when = w.with("find.lies", &[("time", &clock(num(&f["gone_s"])))]);
+            match holder {
+                "us" => (when, w.with("find.ours", &[("n", &percent)]), GOLD),
+                "them" => (when, w.with("find.theirs", &[("n", &percent)]), BAD),
+                _ => (when, w.say("find.how"), TEXT),
+            }
+        };
+        let lines = [(place, TEXT), (when, SOFT), (what, colour)];
+        let lines: Vec<_> = lines.into_iter().filter(|(words, _)| !words.is_empty()).collect();
+        let opening = !holder.is_empty() && text_of(&f["opened"]).is_empty();
+        let tall = 46.0 + lines.len() as f32 * 24.0 + if opening { 20.0 } else { 0.0 };
+        let on = Rect::from_min_size(pos2(screen.left() + 16.0, screen.top() + 16.0), vec2(LEAF, tall));
+        kit.look.plate(p, "leaf", on.expand(4.0));
+        let at = on.min + vec2(16.0, 0.0);
+        let title = w.say(&format!("find.{}", text_of(&f["id"])));
+        kit.write_in(p, at + vec2(0.0, 8.0), LEAF - 32.0, &title, 27.0, HEAD, Weight::Title);
+        let mut y = 52.0;
+        for (words, colour) in lines {
+            kit.write(p, at + vec2(0.0, y), Align2::LEFT_CENTER, &words, SMALL, colour, Weight::Medium);
+            y += 24.0;
+        }
+        if opening {
+            let bar = Rect::from_min_size(at + vec2(0.0, y - 8.0), vec2(LEAF - 32.0, 13.0));
+            kit.bar(p, bar, num(&f["percent"]) as f32 / 100.0, if holder == "us" { GOLD } else { BAD });
+        }
     }
 
     /// What the plan kept on the screen still needs: each machine with how many stand of

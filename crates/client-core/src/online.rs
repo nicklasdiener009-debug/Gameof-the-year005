@@ -500,6 +500,15 @@ impl Online {
             }
             ServerMessage::Unlocks { list } => view.unlocked(&list),
             ServerMessage::Team { news } => view.team_news(news),
+            ServerMessage::Finds { mut list } => {
+                // The engine looks these up in its tables.
+                let kinds = view.content.finds.len();
+                list.retain(|f| usize::from(f.kind) < kinds);
+                if list.iter().any(|f| !view.in_the_world(f.pos)) {
+                    return self.impossible(view);
+                }
+                view.finds = list;
+            }
             ServerMessage::Bag { slots } => {
                 view.slots = slots;
                 self.bag_came = true;
@@ -689,6 +698,7 @@ impl Online {
         view.routes.clear();
         view.offers.clear();
         view.parcels.clear();
+        view.finds.clear();
         self.asked.clear();
         self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();

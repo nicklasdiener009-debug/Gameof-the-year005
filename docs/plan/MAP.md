@@ -32,6 +32,7 @@ commands (`crates/api`), in fixed steps.
 | Copy, undo, blueprints | `crates/hands` (`section.rs`, `blueprint.rs`), `crates/client-core/src/work.rs`, kept by `crates/client-lib/src/shelf.rs`, screen in `crates/menus` |
 | Sword fights online | `crates/server/src/fights.rs`, `crates/client-core/src/fights.rs`, `crates/protocol/src/fight.rs` |
 | Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |
+| Very rare finds | `crates/world/src/finds.rs`, numbers in `content/source/world_finds.json`; HUD `crates/menus/src/screens/hud.rs`, Unreal stand-ins `FFFinds` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
 | Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; draft extraction maps: `world/build_extraction.py` |
 

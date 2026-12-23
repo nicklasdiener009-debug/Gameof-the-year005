@@ -4,7 +4,8 @@
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
 //! taking down many things at once and what waits then, `sites.rs` whose site is whose,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
-//! `market.rs` the prices at the Market Hall, `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
+//! `market.rs` the prices at the Market Hall, `fights.rs` who fights whom, `finds.rs` the very rare finds,
+//! `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
@@ -14,6 +15,7 @@ mod commands;
 mod crests;
 mod defences;
 mod fights;
+mod finds;
 mod guards;
 mod lessons;
 mod market;
@@ -28,6 +30,7 @@ mod travel;
 mod walls;
 
 pub use fights::{Fights, Group, Hurt, Wish};
+pub use finds::{Find, Finds};
 pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
@@ -73,6 +76,7 @@ pub struct World {
     /// None for a content that the market's tuning doesn't fit.
     market: Option<ff_economy::Market>,
     crests: BTreeMap<TeamId, u8>,
+    finds: Finds,
     sites: Sites,
     hours: RaidHours,
     expedition: Option<round::Expedition>,
@@ -117,6 +121,7 @@ impl World {
             parcels: BTreeMap::new(),
             market,
             crests: BTreeMap::new(),
+            finds: Finds::default(),
             sites,
             hours,
             expedition: None,
@@ -190,6 +195,7 @@ impl World {
             self.learn();
             self.tick_raids();
             self.tick_raiders();
+            self.tick_finds();
         }
     }
 

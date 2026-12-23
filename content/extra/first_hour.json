@@ -1086,11 +1086,13 @@
      "coal_engine",
      "cistern",
      "ore_washer",
-     "rendering_vat"
+     "rendering_vat",
+     "millpond_wheel"
     ],
     "transports": [
      "pipe_1",
-     "pipe_cross"
+     "pipe_cross",
+     "clutch"
     ]
    },
    "tasks": [
@@ -1162,6 +1164,8 @@
      "stone_post",
      "stone_wall",
      "stone_door",
+     "stone_belt_wall",
+     "stone_belt_floor",
      "iron_railing"
     ]
    },
@@ -1844,6 +1848,9 @@
      "lamp_oil",
      "rock_wax",
      "heavy_oil_boil",
+     "tower_lamp_oil",
+     "tower_heavy_oil",
+     "tower_pitch",
      "fill_rock_oil",
      "empty_rock_oil",
      "fill_lamp_oil",
@@ -1852,7 +1859,8 @@
      "empty_heavy_oil"
     ],
     "machines": [
-     "oil_well"
+     "oil_well",
+     "fractionating_tower"
     ],
     "transports": [
      "pipe_2"
@@ -1983,7 +1991,8 @@
      "pumped_heart"
     ],
     "machines": [
-     "great_cistern"
+     "great_cistern",
+     "deep_shaft"
     ],
     "transports": [
      "pump_2"
@@ -2701,7 +2710,9 @@
     ],
     "structures": [
      "tripwire",
-     "gravel_path"
+     "gravel_path",
+     "spike_bed",
+     "snare"
     ]
    },
    "tasks": [
@@ -3618,7 +3629,14 @@
      "strike_train",
      "clock_case",
      "mechanical_clock",
-     "carillon"
+     "carillon",
+     "asm_clock_movement",
+     "asm_strike_train",
+     "asm_mechanical_clock"
+    ],
+    "machines": [
+     "clockwork_assembler",
+     "pattern_loom"
     ]
    },
    "tasks": [

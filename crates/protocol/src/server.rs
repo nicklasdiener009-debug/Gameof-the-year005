@@ -108,6 +108,9 @@ messages! {
         /// `leaves` the step at which the exit lets this player out. `chests` are those
         /// within reach of the eye, 10 m: number, item and how many.
         39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
+        /// All the very rare finds there are just now, whenever anything about them changes.
+        /// Everybody learns of them, wherever they are.
+        34 Finds { list: Vec<FindSeen> } Reliable 512;
     }
 }
 
@@ -147,6 +150,30 @@ impl End {
         self.to_bytes()[0]
     }
 }
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct FindSeen {
+        /// Counted from 1, never used twice in a world.
+        pub number: u32,
+        /// Its place among the finds of the content.
+        pub kind: u16,
+        pub pos: Pos,
+        /// The tick of the world at which it comes down, and at which it is gone if nobody
+        /// has it.
+        pub lands: u64,
+        pub ends: u64,
+        /// Who is on the way to open it, and how far in percent.
+        pub holder: Option<TeamId>,
+        pub percent: u8,
+        /// Whose it is, and for that team how many things still wait in it.
+        pub opened: Option<TeamId>,
+        pub left: u32,
+    }
+}
+
+/// More finds than this there never are at once.
+pub const MOST_FINDS: usize = 8;
 
 wire_struct! {
     /// `step` is when the command was carried out or refused, also for an old answer.
@@ -560,6 +587,7 @@ impl ServerMessage {
                 parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
+            Self::Finds { list } => list.len() <= MOST_FINDS && list.iter().all(|f| f.percent <= 100),
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
                 let n = &news;

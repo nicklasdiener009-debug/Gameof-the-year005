@@ -329,7 +329,12 @@ enum {
     FF_IN_SACK = 45,        /* item, amount */
     FF_TOOL_BEATEN = 59,    /* entity */
     FF_WAS_FALSE = 60,      /* entity */
-    FF_WAS_REAL = 61        /* entity */
+    FF_WAS_REAL = 61,       /* entity */
+    /* A very rare find, wherever it is. item: its kind, a place among the finds of the content. */
+    FF_FIND_FORETOLD = 64, /* item: it will come down soon; where: FfFrame.finds */
+    FF_FIND_FELL = 65,     /* item */
+    FF_FIND_OPENED = 66,   /* item; amount is 1 when the own team has it, else 0 */
+    FF_FIND_GONE = 67      /* item: nobody came for it */
 };
 
 typedef struct FfNote {
@@ -446,6 +451,20 @@ typedef struct FfFights {
     float gets_up_in;      /* seconds until then */
 } FfFights;
 
+/* A very rare find that is foretold, lies somewhere, or was opened and is not yet empty. One
+ * opens it by standing by it: two teams there hold each other up. */
+typedef struct FfFind {
+    uint32_t number; /* never twice in a world */
+    uint32_t kind;   /* a place among the finds of the content */
+    FfPos pos;
+    float falls_in; /* seconds until it comes down; 0 once it lies there */
+    float gone_in;  /* seconds until it is gone if nobody has it; 0 once somebody has */
+    uint32_t percent; /* how far whoever holds the place has come */
+    uint32_t holder;  /* 0 nobody, 1 the own team, 2 another */
+    uint32_t opened;  /* 0 not yet, 1 by the own team, 2 by another */
+    uint32_t left;    /* for the own team: things still in it, taken by standing by it */
+} FfFind;
+
 /* What there is to draw. Grows only at its end; `size` says how much is there. */
 typedef struct FfFrame {
     uint32_t size;
@@ -486,6 +505,8 @@ typedef struct FfFrame {
     uint32_t land; /* counts up when the player is on other land, as after a crossing to or from
                     * an expedition: ask ff_land and ff_tile anew and drop what was built from them */
     uint32_t reserved4;
+    const FfFind *finds; /* all there are, near or far */
+    size_t find_count;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */

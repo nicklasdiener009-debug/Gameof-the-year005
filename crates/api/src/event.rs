@@ -84,5 +84,12 @@ wire_enum! {
         /// A player's trip into a round is over: `out` alive, or else lost. Told only to them,
         /// before they are sent home.
         74 TripOver { out: bool },
+        /// Something rare will come down at this place soon. `kind` is its place in the content.
+        64 FindForetold { kind: u16, pos: Pos },
+        65 FindFell { kind: u16, pos: Pos },
+        /// This team held the place long enough, and it is theirs.
+        66 FindOpened { kind: u16, pos: Pos, team: TeamId },
+        /// Nobody came for it in time.
+        67 FindGone { kind: u16 },
     }
 }

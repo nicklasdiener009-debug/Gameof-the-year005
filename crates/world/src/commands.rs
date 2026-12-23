@@ -359,6 +359,10 @@ impl World {
         if self.is_trap(kind) && !self.room_for_trap(who.team, self.map.site_at(pos.x, pos.z)) {
             return Err(Refusal::NotPossibleHere {});
         }
+        // Nobody walls in what everybody may come for.
+        if self.find_in_the_way(pos) {
+            return Err(Refusal::Blocked {});
+        }
         let team = self.progress.team(who.team).ok_or(Refusal::NotUnlocked {})?;
         // Its kind would tell every client what it is: a hollow heart goes into a real
         // machine instead, see `put_heart_in`.

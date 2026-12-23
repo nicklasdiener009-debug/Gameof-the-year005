@@ -51,6 +51,7 @@ impl Screens {
             "clocks" => Some(self.clocks()),
             "land" => Some(json!(self.game.land)),
             "map" => Some(json!(self.game.around)),
+            "finds" => Some(json!({"me": self.game.around.me, "list": self.game.finds})),
             "wall_store" => self.wall_store(entity),
             "products" => Some(self.products(question["reach"].as_str().unwrap_or_default())),
             "plan" => self.plan(question),

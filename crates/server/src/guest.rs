@@ -11,10 +11,11 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, MarketGood, MarketNews, Mount,
-    MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen,
-    ServerMessage, Shape, TeamNews, MOST_CHESTS,
+    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, FindSeen, LessonNews, MarketGood, MarketNews,
+    Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OwnBody, ParcelSeen, Placed, RaidNews, Ride,
+    RouteSeen, ServerMessage, Shape, TeamNews, MOST_CHESTS,
 };
+use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// What `world/guards.rs` gives the guards as a team, cut to the size of a team's number.
@@ -180,10 +181,34 @@ pub struct Guest {
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
     told: Option<TeamNews>,
+    /// The finds, as it was told.
+    finds: Vec<FindSeen>,
     /// See `fights::fighters`.
     fights_over: u32,
     /// The last `Health`; none yet is a whole one.
     health: Option<ServerMessage>,
+}
+
+/// The finds as a member of `team` learns of them.
+fn finds_for(world: &World, team: TeamId) -> Vec<FindSeen> {
+    let tick = world.step() / STEPS_PER_TICK;
+    // While somebody is here, their clock of play runs with the world's.
+    let at = |played: u64| (tick + played).saturating_sub(world.play_ticks());
+    let kind = |id: &str| world.content().finds.iter().position(|k| k.id == id);
+    let seen = |f: &ff_world::Find| {
+        Some(FindSeen {
+            number: f.number,
+            kind: kind(&f.kind)? as u16,
+            pos: f.pos,
+            lands: at(f.lands),
+            ends: at(f.ends),
+            holder: f.holder,
+            percent: world.find_percent(f),
+            opened: f.opened,
+            left: if f.opened == Some(team) { f.left.values().sum() } else { 0 },
+        })
+    };
+    world.finds().iter().filter_map(seen).collect()
 }
 
 fn team_news(game: &Game, team: TeamId) -> TeamNews {
@@ -272,6 +297,7 @@ impl Guest {
             told: None,
             fights_over: 0,
             health: None,
+            finds: vec![],
         }
     }
 
@@ -356,6 +382,11 @@ impl Guest {
         if self.told.as_ref() != Some(news_of_team) {
             self.told = Some(news_of_team.clone());
             out.push(ServerMessage::Team { news: news_of_team.clone() });
+        }
+        let finds = finds_for(world, self.team);
+        if self.finds != finds {
+            self.finds.clone_from(&finds);
+            out.push(ServerMessage::Finds { list: finds });
         }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));

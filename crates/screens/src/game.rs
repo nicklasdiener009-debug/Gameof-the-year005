@@ -319,6 +319,7 @@ pub struct Game {
     pub parcels: Vec<Parcel>,
     pub land: Land,
     pub around: Around,
+    pub finds: Vec<crate::map::Find>,
 }
 
 /// A good whose price moves: `percent` of its value, above 100 only for the `fresh` pieces.
