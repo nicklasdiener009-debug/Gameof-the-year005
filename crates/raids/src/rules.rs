@@ -149,7 +149,8 @@ impl Rules {
             beat: time("beat_tool_seconds")?,
             smoke: time("smoke_seconds")?,
             bait: time("bait_seconds")?,
-            fodder: time("fodder_seconds")?,
+            // Content from before animals ate has none, and theirs never eat.
+            fodder: if content.balance.contains_key("raid_fodder_seconds") { time("fodder_seconds")? } else { 0 },
             portcullis: time("portcullis_seconds")?,
             homing: time("homing_seconds")?,
             geese_mm: some("geese_metres")? * 1000,
