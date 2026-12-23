@@ -5,6 +5,7 @@
 #![allow(unsafe_code)]
 
 use crate::catalogue::{Catalogue, FfCatalogue};
+use crate::feel::{Feel, Now};
 use crate::grip::{eyes, FfEyes, FfFingers, FfHands, Hands};
 use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
@@ -13,7 +14,7 @@ pub use crate::swords::{FfBlow, FfFights, FfSword};
 use crate::texts::{text, Lists};
 use crate::{
     Choice, Client, Delivery, Ghost, Me, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
-    Run, Shape, Sight, State, Unread,
+    Run, Shape, Sight, State, SwordDoing, Unread,
 };
 use ff_animals::carts;
 use ff_api::{
@@ -426,6 +427,7 @@ pub struct FfClient {
     gone: Vec<u32>,
     doors: Vec<FfDoor>,
     swords: Swords,
+    feel: Feel,
     notes: Vec<FfNote>,
     texts: Vec<CString>,
     slots: Vec<FfStack>,
@@ -978,6 +980,20 @@ fn near_face(near: &Near) -> FfNear {
 }
 
 impl FfClient {
+    /// What the keys ask for goes out as the body can follow it.
+    fn shape(&mut self, microseconds: u64) {
+        let own = self.client.swords().iter().find(|s| Some(s.player) == self.client.player()).map(|s| s.doing);
+        let now = Now {
+            on_ground: self.client.me().on_ground,
+            rides: self.client.view.walker.riding.is_some(),
+            winds_up: matches!(own, Some(SwordDoing::WindsUp { .. })),
+            steps_aside: matches!(own, Some(SwordDoing::StepsAside {})),
+        };
+        if let Some(wish) = self.feel.shape(now, microseconds as f64 / 1e6) {
+            self.client.send(wish);
+        }
+    }
+
     pub fn new(client: Client) -> Self {
         let frame = FfFrame {
             size: size_of::<FfFrame>() as u32,
@@ -1031,6 +1047,7 @@ impl FfClient {
             gone: vec![],
             doors: vec![],
             swords: Swords::default(),
+            feel: Feel::default(),
             notes: vec![],
             texts: vec![],
             slots: vec![],
@@ -1384,7 +1401,14 @@ pub unsafe extern "C" fn ff_close(client: *mut FfClient) {
 /// See the header.
 #[no_mangle]
 pub unsafe extern "C" fn ff_send(client: *mut FfClient, wish: *const FfWish) -> u32 {
-    unsafe { with(client, 0, |c| command(&c.client, wish).map_or(0, |command| c.client.send(command))) }
+    unsafe {
+        with(client, 0, |c| match command(&c.client, wish) {
+            // Walking and fighting go out with the next update, see `Feel`.
+            Some(command) if c.feel.take(&command) => 0,
+            Some(command) => c.client.send(command),
+            None => 0,
+        })
+    }
 }
 
 /// # Safety
@@ -1430,6 +1454,7 @@ pub unsafe extern "C" fn ff_can(
 pub unsafe extern "C" fn ff_update(client: *mut FfClient, microseconds: u64) {
     unsafe {
         with(client, (), |c| {
+            c.shape(microseconds);
             c.client.update(microseconds);
             c.swords.pass(microseconds);
             c.fill();
