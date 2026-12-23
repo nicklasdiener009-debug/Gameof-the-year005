@@ -3,7 +3,7 @@ import numpy as np
 from scipy.optimize import linprog
 from scipy.sparse import csr_matrix
 
-from .model import POWER
+from .model import POWER, VILLAGE
 
 
 def rates(p):
@@ -34,7 +34,7 @@ class Network:
         self.a = csr_matrix((v, (r, c)), shape=(len(self.items), len(self.pids)))
         self.free = np.array([i == POWER or content.items[i].disposable or content.items[i].sellable for i in self.items], dtype=bool)
         self.cost = np.array([
-            content.processes[p].seconds * (1 if content.processes[p].machine else MANUAL_PENALTY)
+            content.processes[p].seconds * (1 if content.processes[p].machine or p.startswith(VILLAGE) else MANUAL_PENALTY)
             for p in self.pids], dtype=float)
 
     def _demand(self, demand):

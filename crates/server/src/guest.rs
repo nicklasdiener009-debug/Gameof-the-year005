@@ -14,8 +14,8 @@ use ff_protocol::{
     Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
     OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride, RouteSeen,
-    ServerMessage, Shape, TeamNews, TeamShare, WallStoreSeen, BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS,
-    MOST_GAME, MOST_STORES,
+    ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
+    MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -355,7 +355,13 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
             .filter(|(_, p)| p.team == team)
             .filter_map(|(id, _)| Some((id, world.guild_of(id)?)))
             .collect(),
+        village: village_news(world.village_view(team)),
     }
+}
+
+fn village_news(v: ff_world::VillageView) -> VillageNews {
+    let good = |g: &ff_world::VillageGood| VillageGood { item: g.item, store: g.store };
+    VillageNews { goods: v.goods.iter().map(good).collect(), most: v.most, next_in: v.next_in, rest: v.rest }
 }
 
 fn order_news(v: ff_world::OrderView) -> OrderNews {

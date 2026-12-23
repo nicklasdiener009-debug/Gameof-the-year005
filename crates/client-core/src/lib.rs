@@ -42,7 +42,7 @@ pub use ff_hands::{
 };
 pub use ff_protocol::{
     BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, RaidLoot,
-    RaidReport, SwordDoing, TeamNews, TeamShare, WallStoreSeen, BUILT_SQUARE_M,
+    RaidReport, SwordDoing, TeamNews, TeamShare, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};

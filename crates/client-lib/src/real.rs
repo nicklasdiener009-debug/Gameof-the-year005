@@ -6,6 +6,7 @@
 
 use crate::glance;
 use crate::shelf::Shelf;
+use crate::village;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{Client, MachineState, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M};
@@ -81,6 +82,9 @@ impl Door for Real<'_> {
         if question["ask"] == "glance" {
             return glance::glance(self.client);
         }
+        if question["ask"] == "village" {
+            return entity(question).map_or(Value::Null, |e| village::answer(self.client, e));
+        }
         if question["ask"] == "season" {
             return season(self.client);
         }
@@ -124,6 +128,9 @@ impl Door for Real<'_> {
             if let Some(here) = entity(question) {
                 answer["rounds"] = rounds(self.client, here);
             }
+        }
+        if let (Some("chest"), Some(here)) = (question["ask"].as_str(), entity(question)) {
+            answer["village"] = json!(village::open_here(self.client, here));
         }
         if question["ask"] == "factory" {
             answer["roots"] = glance::roots(self.client);
@@ -810,6 +817,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.market_full_left = team.market.full_left;
     let ticks = team.market.next_bell.saturating_sub(client.moment().0);
     game.market_next_s = ticks as f64 / ff_base::TICKS_PER_SECOND as f64;
+    game.village_waits = team.village.most > 0 && team.village.goods.is_empty();
     game.raid = raid(client);
     game.contract = contract(client);
     game.raid_report = client.raid_report().map(|r| raid_report(content, r));
@@ -1235,6 +1243,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "choose_guild" => {
             let guild = ff_client_core::Guild::ALL.into_iter().find(|g| g.id() == text("guild")).ok_or("invalid")?;
             PlayerCommand::ChooseGuild { guild }
+        }
+        "ask_village" => {
+            let item = if text("item").is_empty() { None } else { Some(item()?) };
+            PlayerCommand::AskVillage { store: entity()?, item }
         }
         "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },

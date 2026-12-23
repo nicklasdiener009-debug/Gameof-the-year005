@@ -212,6 +212,7 @@ impl Offline {
             | PlayerCommand::Sell { .. }
             | PlayerCommand::Buy { .. }
             | PlayerCommand::AcceptOrder { .. }
+            | PlayerCommand::AskVillage { .. }
             | PlayerCommand::DeliverOrder { .. } => return Ok(()),
             // There is no other team, so every mark is free.
             PlayerCommand::SetCrest { crest } => {

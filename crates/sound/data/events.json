@@ -66,6 +66,7 @@
   },
   "PlayerCommand": {
     "Mark": "menu_press",
+    "AskVillage": "part_set",
     "Unmark": "menu_close",
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
     "Place": {"silent": "heard as Event.Placed"},

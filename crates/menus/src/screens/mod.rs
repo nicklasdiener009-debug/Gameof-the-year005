@@ -27,4 +27,5 @@ pub mod sheet;
 pub mod stage;
 pub mod start;
 pub mod trades;
+mod village;
 pub mod wall_store;

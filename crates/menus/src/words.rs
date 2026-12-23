@@ -28,6 +28,7 @@ const OURS: &[&str] = &[
     include_str!("../text/settings.json"),
     include_str!("../text/stage.json"),
     include_str!("../text/start.json"),
+    include_str!("../text/village.json"),
 ];
 
 pub struct Words {

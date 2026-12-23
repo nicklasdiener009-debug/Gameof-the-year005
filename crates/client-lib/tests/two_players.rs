@@ -176,6 +176,44 @@ fn two_players_use_the_same_chest() {
 }
 
 #[test]
+fn the_villages_bring_two_players_what_one_of_them_chose() {
+    let mut g = Game::new("menus-village");
+    g.stage.conjure(0, &GOODS);
+    let chest = g.put_up("chest", 0);
+    g.run(30);
+    (0..2).for_each(|who| g.open(who, Screen::Chest(u64::from(chest.0))));
+    let village = |g: &mut Game| g.ask(1, json!({"ask": "village", "entity": chest.0}));
+    let first = village(&mut g);
+    let choice = first["choices"][0].clone();
+    assert!(first["free"].as_u64() > Some(1) && choice["steps"].as_u64() > Some(1), "{choice}");
+
+    g.click(0, "Ask the villages");
+    g.run(30);
+    let id = choice["item"].as_str().unwrap().to_owned();
+    let name = g.desks[0].known.name("item", &id);
+    g.click(0, &format!("{name}: Bring it here"));
+    // What saves the most steps takes the villages a while too.
+    for _ in 0..40 {
+        g.run(600);
+        if g.stage.players[1].inside(chest, &id) > 0 {
+            break;
+        }
+    }
+    let news = village(&mut g);
+    assert_eq!((&news["goods"][0]["item"], &news["goods"][0]["here"]), (&choice["item"], &json!(true)), "{news}");
+    assert!(g.stage.players[1].inside(chest, &id) > 0);
+
+    // The other one sends them home again.
+    g.click(1, "Ask the villages");
+    g.run(30);
+    g.click(1, &format!("{name}: Send them home"));
+    g.run(120);
+    let news = village(&mut g);
+    assert_eq!((&news["goods"], news["rests"].as_array().unwrap().len()), (&json!([]), 1));
+    assert!(g.desks.iter().all(|d| d.refused.is_empty()));
+}
+
+#[test]
 fn two_players_open_the_same_saddlebags() {
     let mut g = Game::new("menus-horse");
     let horse = new_vehicle(&mut g.stage, 0, "riding_horse", 0);
