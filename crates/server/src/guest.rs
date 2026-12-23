@@ -14,8 +14,8 @@ use ff_protocol::{
     Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
     OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride, RouteSeen,
-    ServerMessage, Shape, TeamNews, TeamShare, WallStoreSeen, BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS,
-    MOST_GAME, MOST_STORES,
+    ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
+    MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -167,6 +167,8 @@ pub struct Guest {
     pub name: String,
     /// The round this one is in, `None` at home.
     pub at: Option<u64>,
+    /// Of the ways in that the server counts, the last this player was told.
+    pub way_told: u64,
     /// Wants to set off, with the hash of the map of the rounds that the client has.
     pub ready: Option<StateHash>,
     /// What the client is to know of the party, and what it was told.
@@ -357,7 +359,13 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
             .filter(|(_, p)| p.team == team)
             .filter_map(|(id, _)| Some((id, world.guild_of(id)?)))
             .collect(),
+        village: village_news(world.village_view(team)),
     }
+}
+
+fn village_news(v: ff_world::VillageView) -> VillageNews {
+    let good = |g: &ff_world::VillageGood| VillageGood { item: g.item, store: g.store };
+    VillageNews { goods: v.goods.iter().map(good).collect(), most: v.most, next_in: v.next_in, rest: v.rest }
 }
 
 fn order_news(v: ff_world::OrderView) -> OrderNews {
@@ -428,6 +436,7 @@ impl Guest {
             last: game.person(&name).map_or(0, |p| p.done),
             name,
             at: None,
+            way_told: 0,
             ready: None,
             party: None,
             party_told: None,
@@ -662,8 +671,8 @@ impl Guest {
             out.extend(self.party.clone());
             self.party_told = self.party.clone();
         }
-        let empty: Vec<Pos> = (world.map().blocks().spots.iter())
-            .filter(|s| s.kind == "cache" && s.pos.within(me.pos, SIGHT_MM) && world.cache_is_empty(s.pos))
+        let empty: Vec<Pos> = (world.map().blocks().finds_near(me.pos, SIGHT_MM as u32))
+            .filter(|s| world.cache_is_empty(s.pos))
             .map(|s| s.pos)
             .take(MOST_CHESTS)
             .collect();

@@ -1932,11 +1932,20 @@ pub unsafe extern "C" fn ff_height(client: *mut FfClient, x: i32, z: i32) -> i32
 pub unsafe extern "C" fn ff_settlements(client: *mut FfClient, out: *mut FfSettlement, room: usize) -> usize {
     unsafe {
         with(client, 0, |c| {
-            let places = c.client.land().places().iter().filter(|p| matches!(p.kind.as_str(), "town" | "village"));
+            let places =
+                c.client.land().places().iter().filter(|p| matches!(p.kind.as_str(), "town" | "village" | "farmstead"));
             let mut count = 0;
             for p in places {
                 if count < room && !out.is_null() {
-                    out.add(count).write(FfSettlement { x: p.x, z: p.z, town: u32::from(p.kind == "town") });
+                    out.add(count).write(FfSettlement {
+                        x: p.x,
+                        z: p.z,
+                        town: match p.kind.as_str() {
+                            "town" => 1,
+                            "farmstead" => 2,
+                            _ => 0,
+                        },
+                    });
                 }
                 count += 1;
             }

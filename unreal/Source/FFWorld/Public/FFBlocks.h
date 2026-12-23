@@ -11,7 +11,8 @@ class UFFLinkSubsystem;
 /// (ff_buildings), so a crossing to other land takes the old ones away and puts up the new ones. Where modelled
 /// buildings were made for a land (a .ffmodels file), they are drawn instead of the boxes that they cover.
 ///
-/// The chests of the big map (spots of the kind "cache") stand open while they are empty.
+/// The chests of the big map (spots of the kind "cache") stand open while they are empty, and what lies or grows about
+/// to be taken (spots of the kind "forage") is not there while it is taken.
 UCLASS()
 class FFWORLD_API AFFBlocks : public AActor
 {
@@ -54,5 +55,20 @@ private:
 	UPROPERTY()
 	TObjectPtr<class UInstancedStaticMeshComponent> Lids;
 
+	/// Something to be taken: a few copies of one shape about its spot.
+	struct FFind
+	{
+		/// Where it lies, in mm, as the game tells it.
+		FIntVector At;
+		/// Which of `Growing` it is among, and its first copy there.
+		int32 Shape = 0, First = 0;
+		TArray<FTransform, TInlineAllocator<4>> Copies;
+		bool Taken = false;
+	};
+	TArray<FFind> Finds;
+	UPROPERTY()
+	TArray<TObjectPtr<class UInstancedStaticMeshComponent>> Growing;
+
+	void PutUpFinds(const TArray<TPair<FString, FIntVector>>& Spots, const class UFFLandLooks& Looks);
 	static FTransform Lie(const FChest& Chest, const FLidPart& Part);
 };

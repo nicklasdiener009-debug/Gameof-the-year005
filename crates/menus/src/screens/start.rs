@@ -40,6 +40,7 @@ pub struct Start {
     name: Option<String>,
     world: String,
     friends: bool,
+    far: bool,
     open: bool,
     invitation: String,
     /// What the invitation says, and for which text.
@@ -97,6 +98,7 @@ impl Start {
         }
         let tall = match self.page {
             Page::Worlds => 196.0 + 72.0 * list(&self.about["worlds"]).len() as f32,
+            Page::Begin => 516.0,
             _ => 482.0,
         };
         let middle = pos2(place.center().x, screen.center().y + 26.0);
@@ -273,7 +275,12 @@ impl Start {
         if inside(ui, tick, "friends", |ui| kit.check(ui, &kit.say("start.friends"), self.friends)).clicked() {
             self.friends = !self.friends;
         }
-        room.min.y += 6.0;
+        room.min.y += 4.0;
+        let tick = cut_top(&mut room, 30.0);
+        if self.friends && inside(ui, tick, "far", |ui| kit.check(ui, &kit.say("start.far"), self.far)).clicked() {
+            self.far = !self.far;
+        }
+        room.min.y += 4.0;
         let tick = cut_top(&mut room, 30.0);
         if self.friends && inside(ui, tick, "open", |ui| kit.check(ui, &kit.say("start.open"), self.open)).clicked() {
             self.open = !self.open;
@@ -284,7 +291,7 @@ impl Start {
         inside(ui, place, "about", |ui| kit.text(ui, kit.say("start.begin_about"), BODY, SOFT, Weight::Regular));
         if kit.button_at(ui, button, &kit.say("start.begin_now"), Kind::Main, true).clicked() || entered {
             return self
-                .go(json!({"do": "start_world", "name": self.world, "friends": self.friends, "open": self.open}));
+                .go(json!({"do": "start_world", "name": self.world, "friends": self.friends, "far": self.far, "open": self.open}));
         }
         Next::Stay
     }

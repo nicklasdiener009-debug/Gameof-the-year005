@@ -190,6 +190,44 @@ fn two_players_use_the_same_chest() {
 }
 
 #[test]
+fn the_villages_bring_two_players_what_one_of_them_chose() {
+    let mut g = Game::new("menus-village");
+    g.stage.conjure(0, &GOODS);
+    let chest = g.put_up("chest", 0);
+    g.run(30);
+    (0..2).for_each(|who| g.open(who, Screen::Chest(u64::from(chest.0))));
+    let village = |g: &mut Game| g.ask(1, json!({"ask": "village", "entity": chest.0}));
+    let first = village(&mut g);
+    let choice = first["choices"][0].clone();
+    assert!(first["free"].as_u64() > Some(1) && choice["steps"].as_u64() > Some(1), "{choice}");
+
+    g.click(0, "Ask the villages");
+    g.run(30);
+    let id = choice["item"].as_str().unwrap().to_owned();
+    let name = g.desks[0].known.name("item", &id);
+    g.click(0, &format!("{name}: Bring it here"));
+    // What saves the most steps takes the villages a while too.
+    for _ in 0..40 {
+        g.run(600);
+        if g.stage.players[1].inside(chest, &id) > 0 {
+            break;
+        }
+    }
+    let news = village(&mut g);
+    assert_eq!((&news["goods"][0]["item"], &news["goods"][0]["here"]), (&choice["item"], &json!(true)), "{news}");
+    assert!(g.stage.players[1].inside(chest, &id) > 0);
+
+    // The other one sends them home again.
+    g.click(1, "Ask the villages");
+    g.run(30);
+    g.click(1, &format!("{name}: Send them home"));
+    g.run(120);
+    let news = village(&mut g);
+    assert_eq!((&news["goods"], news["rests"].as_array().unwrap().len()), (&json!([]), 1));
+    assert!(g.desks.iter().all(|d| d.refused.is_empty()));
+}
+
+#[test]
 fn two_players_open_the_same_saddlebags() {
     let mut g = Game::new("menus-horse");
     let horse = new_vehicle(&mut g.stage, 0, "riding_horse", 0);
@@ -725,13 +763,16 @@ fn the_settings_copy_an_invitation() {
     let mut g = Game::new("menus-invite");
     g.run(30);
     g.open(1, Screen::Settings);
-    g.click(1, "Copy an invitation for friends");
+    g.click(1, "Playing together");
+    (0..3).for_each(|_| g.draw(1, vec![]));
+    g.click(1, "Copy an invitation");
     let line = match &g.wants(1)[..] {
         [Want::Copy(line)] => line.parse::<ff_screens::start::Invitation>().unwrap(),
         other => panic!("{other:?}"),
     };
     assert_eq!(line.address, g.stage.server.as_ref().unwrap().invitation());
     assert_eq!(Some(line.code.as_str()), g.stage.players[0].client.join_code());
+    g.open(1, Screen::Settings);
     g.click(1, "Main menu");
     assert_eq!(g.wants(1), vec![Want::Home]);
 }
@@ -1106,7 +1147,7 @@ fn the_sword_of_another_is_heard() {
     }
 }
 
-/// Ada hears what her own wish did, and Bob nothing of it.
+/// Ada hears what her own wish did, and Bob nothing of it. What she says is heard by Bob alone.
 #[test]
 fn news_and_own_deeds_are_heard() {
     let mut g = Game::new("sound-news");
@@ -1128,8 +1169,17 @@ fn news_and_own_deeds_are_heard() {
     let put = g.stage.players[0].put(chest, "nail", 40);
     g.stage.players[0].client.send(put);
     listen(&mut g, 40, &mut heard);
+    assert!(g.stage.players[0].client.say("To the mill"));
+    // The line runs in real time: a busy machine may need longer than a few steps.
+    for _ in 0..30 {
+        listen(&mut g, 40, &mut heard);
+        if heard[1].iter().any(|h| h == "ServerMessage.Said") {
+            break;
+        }
+    }
     let count = |who: usize, name: &str| heard[who].iter().filter(|h| *h == name).count();
     assert_eq!((count(0, "SiteChange.Put"), count(1, "SiteChange.Put")), (1, 0), "{heard:?}");
+    assert_eq!((count(0, "ServerMessage.Said"), count(1, "ServerMessage.Said")), (0, 1), "{heard:?}");
 }
 
 #[test]
@@ -1453,6 +1503,8 @@ fn what_one_says_and_points_at_reaches_the_team_and_no_strangers() {
     g.desks[0].menus.close();
     g.desks[0].menus.point();
     g.run(30);
+    // The line runs in real time: a busy machine may need longer than these steps.
+    g.stage.until(20, "the point reaches Bob", |s| s.players[1].client.points().len() == 1);
     let items = g.ask(1, json!({"ask": "sights"}))["items"].clone();
     // Bob has not looked anywhere yet, so there is nothing to draw on.
     assert_eq!(items, Value::Null);

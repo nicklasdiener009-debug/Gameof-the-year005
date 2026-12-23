@@ -185,7 +185,8 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         _ => match small {
             0 => C::AcceptOrder { market: entity, item },
             1 => C::DeliverOrder { market: entity, item, amount },
-            2 if rng.below(4) == 0 => C::Draw {},
+            2 => C::AskVillage { store: entity, item: yes.then_some(item) },
+            3 if rng.below(4) == 0 => C::Draw {},
             _ => C::Sheathe {},
         },
     }

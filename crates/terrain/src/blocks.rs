@@ -10,6 +10,10 @@ const MAGIC: [u8; 4] = *b"FFBL";
 const VERSION: u16 = 1;
 /// Blocks are looked up by squares of this side.
 const SQUARE_MM: i32 = 8000;
+/// What is there to be taken is looked up by squares of this side.
+const FINDS_MM: i32 = 64_000;
+/// The kinds of spots from which whoever comes by takes something: a chest, and what lies or grows about.
+const TAKEN_FROM: [&str; 2] = ["cache", "forage"];
 /// Higher, wider or further out than this is a mistake in the file.
 const FAR_MM: i32 = 5_000_000;
 const MOST: usize = 65_535;
@@ -45,6 +49,8 @@ pub struct Blocks {
     pub spots: Vec<Spot>,
     /// Which blocks touch a square, in the order of `all`.
     squares: BTreeMap<(i32, i32), Vec<u32>>,
+    /// Which spots there is something to be taken from, by `FINDS_MM`.
+    finds: BTreeMap<(i32, i32), Vec<u32>>,
 }
 
 impl Blocks {
@@ -69,7 +75,21 @@ impl Blocks {
                 squares.entry(at).or_default().push(i);
             }
         }
-        Ok(Self { kinds, all, spots, squares })
+        let mut finds: BTreeMap<_, Vec<u32>> = BTreeMap::new();
+        for (i, s) in (0..).zip(&spots).filter(|(_, s)| TAKEN_FROM.contains(&s.kind.as_str())) {
+            finds.entry((s.pos.x.div_euclid(FINDS_MM), s.pos.z.div_euclid(FINDS_MM))).or_default().push(i);
+        }
+        Ok(Self { kinds, all, spots, squares, finds })
+    }
+
+    /// The spots within `reach` of a place, over the ground, from which something can be taken.
+    pub fn finds_near(&self, at: Pos, reach: u32) -> impl Iterator<Item = &Spot> {
+        let reach = reach.min(FAR_MM as u32) as i32;
+        let along =
+            move |v: i32| v.saturating_sub(reach).div_euclid(FINDS_MM)..=v.saturating_add(reach).div_euclid(FINDS_MM);
+        let squares = along(at.x).flat_map(move |x| along(at.z).map(move |z| (x, z)));
+        let near = move |s: &&Spot| Pos::new(s.pos.x, 0, s.pos.z).within(Pos::new(at.x, 0, at.z), reach as u64);
+        squares.filter_map(|q| self.finds.get(&q)).flatten().map(|i| &self.spots[*i as usize]).filter(near)
     }
 
     pub fn all(&self) -> &[Block] {
@@ -176,6 +196,19 @@ mod tests {
         made.solids(&world, &mut |_| many += 1);
         assert_eq!(many, 2);
         Blocks::default().solids(&world, &mut |_| panic!("nothing stands here"));
+    }
+
+    #[test]
+    fn what_can_be_taken_is_found_near_a_place() {
+        let spot =
+            |kind: &str, x| Spot { kind: kind.into(), place: "herbs_1".into(), tier: 1, pos: Pos::new(x, 9, -3) };
+        let spots = vec![spot("cache", -100), spot("lamp", 0), spot("forage", 64_100), spot("forage", 200_000)];
+        let made = Blocks::new(vec![], vec![], spots).unwrap();
+        let near = |x, reach| made.finds_near(Pos::new(x, 500, 0), reach).map(|s| s.pos.x).collect::<Vec<_>>();
+        assert_eq!(near(0, 80_000), [-100, 64_100]);
+        assert_eq!(near(63_000, 1600), [64_100]);
+        assert!(near(63_000, 1000).is_empty());
+        assert_eq!(near(i32::MAX, u32::MAX).len(), 0);
     }
 
     #[test]

@@ -52,3 +52,9 @@ against those walls, so whoever moves a house there moves a round in `FFVillager
 **2026-12-23, villagers walk round what players build.** Their rounds stay as they were. Where something built lies across
 a leg, the library gives a way round (`ff_way`, the same search as wild game uses) and they walk it in the same time, so
 the rounds stay in step for everybody. Where there is no way, the villager is not drawn for that leg.
+
+**2026-12-23, villages live by the hour.** By day everybody walks a round; before dusk they come together in the middle and
+talk; at night they go into the houses, and one keeps watch. All of it still comes from the place, the shared clock and
+the hour of the sky, so nothing is sent. They leave and join a round only where it begins, so nobody jumps. Villages, town
+and farmsteads have geese, sheep and dogs that belong to nobody. `test_people.py` holds the evening ways and the pens
+against the walls. Birds (`FFFlocks.h`) are made the same way, but whether crows were frightened is each player's own.

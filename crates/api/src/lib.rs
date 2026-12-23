@@ -135,6 +135,7 @@ mod tests {
             (PlayerCommand::Refit { entity: EntityId(5), kind: MachineId(6) }, &[45, 5, 6]),
             (PlayerCommand::AcceptOrder { market: EntityId(1), item: ItemId(2) }, &[52, 1, 2]),
             (PlayerCommand::DeliverOrder { market: EntityId(1), item: ItemId(2), amount: 3 }, &[53, 1, 2, 3]),
+            (PlayerCommand::AskVillage { store: EntityId(1), item: Some(ItemId(2)) }, &[76, 1, 1, 2]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::Mark { x: 1, z: -1, kind: 2 }, &[47, 2, 1, 2]),
@@ -219,7 +220,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (77, 77)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },

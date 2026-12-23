@@ -327,7 +327,14 @@ impl Wild {
         let many = self.homes.len();
         self.gone.retain(|id, _| usize::from(*id) < many);
         self.hurt.retain(|id, _| usize::from(*id) < many);
-        self.scares.retain(|id, _| usize::from(*id) < many);
+        // Homes move when the map or the balance changes. From a flight that ended too far away it would not get home.
+        // Flights of this game end where a way home was found, or on the way there, so none of those is dropped.
+        let homes = &self.homes;
+        let farthest = way::LONGEST_MM + 2 * self.rules.flee_mm + 2 * HOME_GIVES_MM as u64;
+        self.scares.retain(|id, s| {
+            let off = |h: &Spot| length(i64::from(s.tx) - i64::from(h.0), i64::from(s.tz) - i64::from(h.1));
+            homes.get(usize::from(*id)).is_some_and(|h| off(h) <= farthest)
+        });
         Ok(self)
     }
 }
@@ -387,6 +394,26 @@ mod tests {
         assert!(w.look(OPEN, 0, 400).unwrap().x - before.x > 20_000);
         w.tidy(5000);
         assert!(w.is_quiet());
+    }
+
+    #[test]
+    fn a_flight_from_an_old_save_far_from_its_home_is_forgotten() {
+        let mut w = wild();
+        w.scare(OPEN, 0, 100, (-9000, 0), |_, _| true);
+        let mut bytes = vec![];
+        w.write(&mut bytes);
+        assert!(!wild().read(110, &mut Reader::new(&bytes)).unwrap().is_quiet());
+        let moved = Wild::new(w.rules.clone(), 7, vec![(900_000, 0); 5]).read(110, &mut Reader::new(&bytes)).unwrap();
+        assert!(moved.is_quiet());
+        // Chased on and on, as far as it goes: that one is kept.
+        for n in 1..40 {
+            let at = w.look(OPEN, 0, n * 300).unwrap();
+            w.scare(OPEN, 0, n * 300, (at.x - 1000, at.z), |_, _| true);
+        }
+        assert!(w.look(OPEN, 0, 39 * 300).unwrap().x > 200_000);
+        let mut bytes = vec![];
+        w.write(&mut bytes);
+        assert_eq!(wild().read(39 * 300, &mut Reader::new(&bytes)).unwrap(), w);
     }
 
     #[test]

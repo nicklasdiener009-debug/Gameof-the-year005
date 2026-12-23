@@ -10,6 +10,10 @@ Two more things take time. Hauling: prices and the parts for new machines are ca
 one round for every kind of goods and more when it doesn't fit on one, faster and in bigger loads
 with a horse, and less often once carts drive by themselves. And goods that are used up and made
 again all the time: meals, drinks and what walls eat.
+
+A small team gets help: with every milestone and great delivery the villages can make some more
+goods for it, one alone. The player picks what saves the most planning. Such goods need no line,
+only a belt from the chest they are brought to, but they come no faster than the villages make them.
 """
 import json
 import math
@@ -18,7 +22,7 @@ from pathlib import Path
 
 from .checks import reach, timeline
 from .flow import Network
-from .model import POWER, Finding
+from .model import POWER, VILLAGE, Finding
 
 WAITS = [0.05 * 1.25 ** k for k in range(45)]  # hours of production to try, up to about 900
 COARSE = 4
@@ -113,10 +117,53 @@ def effort(c, process):
     One input and one output, both solid, counts as 1. Work by hand has no line to plan.
     """
     p = c.processes[process]
+    if process.startswith(VILLAGE):
+        return 0.5
     if p.machine is None:
         return 0.0
     links = [i for d in (p.inputs, p.outputs) for i in d if i != POWER]
     return max(1.0, sum(1 if c.items[i].form == "solid" else 2 for i in links) / 2)
+
+
+def _new_work(c, runs, known, found, a):
+    """Minutes one player needs to plan and find what is new in `runs`."""
+    raws = {c.processes[p].resource for p in runs} - {None} - found
+    return (a["design_min_per_new_recipe"] * sum(effort(c, p) for p in sorted(runs) if (c.processes[p].resource or p) not in known)
+            + a["explore_min_per_new_raw"] * len(raws))
+
+
+def _slowest(c, runs, villages):
+    """Hours until the villages have brought the last of what `runs` needs of them."""
+    return max((x * c.processes[p].seconds for p, x in runs.items() if p.startswith(VILLAGE)), default=0) / 3600 / villages
+
+
+def _ask_villages(c, usable, unlocked, goal, used_up, owned, known, found, a, free, villages):
+    """Up to `free` goods the villages had better make from this goal on: each time the one that saves the most."""
+    chosen, demand = set(), {i: goal.cost.get(i, 0) + used_up.get(i, 0) for i in goal.cost.keys() | used_up.keys()}
+    runs = _make(Network(c, usable), demand)
+    for p in runs:  # one machine of each new kind of work
+        if c.processes[p].machine and p not in owned:
+            for i, n in c.parts[c.processes[p].machine].build_cost.items():
+                demand[i] = demand.get(i, 0) + n
+    runs = _make(Network(c, usable), demand)
+
+    def minutes(runs):  # what comes too late is as bad as what has to be planned
+        work = _new_work(c, runs, known, found, a)
+        return max(work, 60 * _slowest(c, runs, villages))
+
+    work = minutes(runs)
+    while len(chosen) < free:
+        names = {VILLAGE + i for p in runs if (c.processes[p].resource or p) not in known for i in c.processes[p].outputs}
+        tries = {}
+        for name in sorted(n for n in names if n in c.processes and n not in usable | chosen and c.processes[n].needs <= unlocked | {n}):
+            with_it = _make(Network(c, usable | chosen | {name}), demand)
+            tries[name] = minutes(with_it), with_it
+        best = min(tries, key=lambda n: tries[n][0], default=None)
+        if best is None or tries[best][0] > work - 1:
+            break
+        chosen.add(best)
+        work, runs = tries[best]
+    return chosen
 
 
 def _haul(c, loads, unlocked, a):
@@ -142,7 +189,7 @@ def _upkeep(c, goal, unlocked, made, a, team_size, hours):
     return {i: math.ceil(n) for i, n in used.items()}
 
 
-def _finish(c, net, goal_runs, wait, owned, known, found, a, team, price, unlocked):
+def _finish(c, net, goal_runs, wait, owned, known, found, a, team, price, unlocked, villages):
     """How the team reaches a goal with `wait` hours of production."""
     material_runs = {}
     for _ in range(4):  # the parts for new machines need machines of their own
@@ -151,7 +198,7 @@ def _finish(c, net, goal_runs, wait, owned, known, found, a, team, price, unlock
         design = (a["design_min_per_goal"] + a["design_min_per_new_recipe"] * sum(effort(c, p) for p in sorted(runs) if (c.processes[p].resource or p) not in known)) / 60 / team
         explore = a["explore_min_per_new_raw"] * len(raws) / 60 / team
         hand = sum(x * c.processes[p].seconds for r in (goal_runs, material_runs) for p, x in r.items()
-                   if c.processes[p].machine is None) / 3600 / team
+                   if c.processes[p].machine is None and not p.startswith(VILLAGE)) / 3600 / team
         new, build = _plan(c, goal_runs, owned, wait, design + explore + hand, a, team)
         for p in material_runs:
             if c.processes[p].machine and p not in owned and p not in new:
@@ -170,17 +217,19 @@ def _finish(c, net, goal_runs, wait, owned, known, found, a, team, price, unlock
     work = sum(x * c.processes[p].seconds for p, x in material_runs.items() if c.processes[p].machine) / 3600
     growth = work / added * math.log((size + added) / size) if added else 0.0
     haul = _haul(c, (price, parts), unlocked, a) / team
+    both = {p: goal_runs.get(p, 0) + material_runs.get(p, 0) for p in goal_runs.keys() | material_runs.keys()}
+    wait = max(wait, _slowest(c, both, villages) - design - explore - hand - build)
     return Plan(design, explore, build + hand, wait + max(0.0, growth - build), new, runs, raws, haul)
 
 
-def _best_plan(c, usable, goal, used_up, unlocked, owned, known, found, a, team):
+def _best_plan(c, usable, goal, used_up, unlocked, owned, known, found, a, team, villages):
     net = Network(c, usable)
     goal_runs = _make(net, {i: goal.cost.get(i, 0) + used_up.get(i, 0) for i in goal.cost.keys() | used_up.keys()})
     plans = {}
 
     def hours(k):
         if k not in plans:
-            plans[k] = _finish(c, net, goal_runs, WAITS[k], owned, known, found, a, team, goal.cost, unlocked)
+            plans[k] = _finish(c, net, goal_runs, WAITS[k], owned, known, found, a, team, goal.cost, unlocked, villages)
         return plans[k].hours
 
     # Coarse steps first, then the neighbours of the best one.
@@ -191,11 +240,14 @@ def _best_plan(c, usable, goal, used_up, unlocked, owned, known, found, a, team)
 def estimate(c, a, team_size, team_exponent, expeditions=None):
     """`expeditions`: None, or how much of its playing time the team spends there (see assumptions)."""
     a = {**CHORES, **a}
+    if any(c.village.get(team_size, ())):
+        c = replace(c, processes=c.processes | c.brought)
     team = team_size ** team_exponent
     est, owned, known, found = Estimate(), {}, set(), set()
     stage_number = {s.id: n for n, s in enumerate(c.stages)}
     trip_hours, books = 0.0, list(c.finds)
-    lucky = set()
+    share, start = c.village.get(team_size, (0, 0))
+    lucky, helped = set(), set()
     goals_in = {}
     for g in c.goals:
         goals_in[g.stage] = goals_in.get(g.stage, 0) + 1
@@ -207,15 +259,21 @@ def estimate(c, a, team_size, team_exponent, expeditions=None):
                 lucky |= books.pop(0)[1]
         if g.delivery:
             g = replace(g, cost={i: math.ceil(n * c.team_share.get(team_size, 1.0)) for i, n in g.cost.items()})
-        made, usable = reach(c, unlocked)
+        made, usable = reach(c, unlocked | helped)
         if any(i not in made for i in g.cost):
             est.blocked = g.id
             return est
         used_up = _upkeep(c, g, unlocked, made, a, team_size, planned[g.stage] / goals_in[g.stage])
-        plan = _best_plan(c, usable, g, used_up, unlocked, owned, known, found, a, team)
+        villages = c.village_machines[stage_number[g.stage]] if c.village_machines else 1
+        free = int(start + share * len(est.goals) + 1e-9) - len(helped)
+        if free:
+            asked = _ask_villages(c, usable, unlocked, g, used_up, owned, known, found, a, free, villages)
+            helped |= asked
+            made, usable = reach(c, unlocked | helped)
+        plan = _best_plan(c, usable, g, used_up, unlocked, owned, known, found, a, team, villages)
         if lucky:  # a found recipe is only used when it saves more time than learning it costs
-            _, more = reach(c, unlocked | lucky, optional=True)
-            plan = min(plan, _best_plan(c, more, g, used_up, unlocked | lucky, owned, known, found, a, team), key=lambda x: x.hours)
+            _, more = reach(c, unlocked | helped | lucky, optional=True)
+            plan = min(plan, _best_plan(c, more, g, used_up, unlocked | lucky, owned, known, found, a, team, villages), key=lambda x: x.hours)
         for p, n in plan.new.items():
             owned[p] = owned.get(p, 0) + n
         known |= {c.processes[p].resource or p for p in plan.used}   # a better mine on an ore you know needs no new plan
@@ -254,6 +312,13 @@ def check_solo(c, est, longest):
     per = est.per_stage()
     return [Finding("error", "SOLO_TOO_LONG", s.id, f"takes one player alone about {per[s.id]:.0f} h, more than {longest:g} times the planned {s.planned_hours:g} h")
             for s in c.stages if per.get(s.id, 0) > longest * s.planned_hours]
+
+
+def check_team_sizes(smaller, est):
+    """The help for small teams never makes a player less in the team the quicker way through the game."""
+    totals = {**{n: sum(e.per_stage().values()) for n, e in smaller.items()}, max(smaller, default=0) + 1: sum(est.per_stage().values())}
+    return [Finding("error", "SMALLER_IS_QUICKER", f"team of {n}", f"needs about {totals[n]:.0f} h, one more player {totals[n + 1]:.0f} h")
+            for n in smaller if totals[n] <= totals[n + 1]]
 
 
 def check_pace(c, est, longest_unlock, delivery_share, landmarks):

@@ -23,7 +23,7 @@ Two factories at the same stage should look and run differently.
 | Carters | carts and belts carry more |
 | Alchemists | more out of recipes that leave something over |
 
-- **Machine slots:** tool, drive and mount (28 parts, `source/parts.txt`). Fast and hungry, slow and thrifty, more buffer, harder to steal from. Designed, not yet in the game; the biggest gain.
+- **Machine slots:** tool, drive and mount (28 parts, `source/parts.txt`). Fast and hungry, slow and thrifty, more buffer, harder to steal from. In the game except the sails, which wait for wind that swings.
 - **Recipes:** alternates found on expeditions (`source/alternates.txt`): short chain with more ore, or long chain with less. A team can't find them all quickly, so trade and travel matter.
 - **Power:** brook wheels (free, only by water), windmills, horse mill (eats fodder), coal engine (water in, tar out). Each shapes where and how you build.
 - **Moving goods:** belts, lifts, horse carts, pipes; later flow limits and pumps, so liquids need planning.

@@ -373,7 +373,11 @@ fn styles(book: &Arc<Book>) -> Result<Vec<(&'static str, Vec<f32>)>, String> {
 fn game_events(book: &Arc<Book>) -> Result<Vec<(&'static str, Vec<f32>)>, String> {
     let names = "player_joins player_leaves link_lost unlock stage_reached sign_up craft_done lever upgrade saddle \
                  sword_draw sword_sheathe breath portal_cross part_pulled part_dropped part_set false_heart \
-                 wire_cut smoke_puff alarm_mirror portcullis_falls";
+                 wire_cut smoke_puff alarm_mirror portcullis_falls build build_stone build_iron build_machine \
+                 build_line remove_stone remove_iron gate_opens gate_shuts tool_shovel tool_sickle tool_shears \
+                 water_scoop rummage heartbeat eat drink bandage gear_on deer_snort boar_squeal game_falls game_step \
+                 rail_rolls barge_glides thunder_far thunder_near star_falls find_lands round_bell exits_open \
+                 last_seconds map_unfolds book_opens book_shuts bag_opens quill_word points_out paper_stamp bad_news";
     let one = |name| {
         let sound = book.find(name).ok_or_else(|| format!("no sound {name}"))?;
         let take = &book.sounds[sound].takes[0];

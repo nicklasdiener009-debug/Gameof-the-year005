@@ -39,6 +39,9 @@ pub struct Bag {
     /// What is open turned out to be a parcel: once it is empty, it is gone, and the screen with it.
     parcel: bool,
     offer: super::rounds::Draft,
+    /// What the villages make is shown instead of the chest, with what is searched for there.
+    village: Option<String>,
+    villages: Value,
 }
 
 impl Bag {
@@ -51,6 +54,9 @@ impl Bag {
         if let Some(entity) = self.chest_id {
             self.chest = door.ask(&json!({"ask": "chest", "entity": entity}));
             self.parcel |= yes(&self.chest["parcel"]);
+            if self.village.is_some() {
+                self.villages = door.ask(&json!({"ask": "village", "entity": entity}));
+            }
         }
     }
 
@@ -74,6 +80,14 @@ impl Bag {
             let (next, back) =
                 super::rounds::show(ui, kit, yard, &self.chest["rounds"], &self.chest["stacks"], &mut self.offer);
             self.rounds = !back;
+            return next;
+        }
+        if let Some(search) = self.village.as_mut().filter(|_| yes(&self.chest["village"])) {
+            let chest = self.chest_id.unwrap_or_default();
+            let (next, back) = super::village::show(ui, kit, chest, &self.villages, search);
+            if back {
+                self.village = None;
+            }
             return next;
         }
         if num(&self.chest["slots"]) == 0.0 && !self.parcel {
@@ -240,6 +254,12 @@ impl Bag {
                 .clicked()
             {
                 self.rounds = true;
+            }
+        }
+        if yes(&self.chest["village"]) {
+            let place = Rect::from_min_size(hint.right_top() - vec2(170.0, 8.0), vec2(170.0, 28.0));
+            if kit.button_at(ui, place, &kit.say("village.open"), Kind::Plain, true).clicked() {
+                self.village = Some(String::new());
             }
         }
         if vehicle {

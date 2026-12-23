@@ -10,5 +10,14 @@
   ]},
   "glance": {"kind": "machine", "id": "shaping_bench", "state": "waiting", "about": "plank", "work": "peg", "worked_pct": 34,
     "why": {"entity": 7, "kind": "machine", "id": "coal_engine", "m": 40, "eighth": 0, "state": "waiting", "steps": 3,
-      "beginning": "nobody_brings", "about": "coal"}}
+      "beginning": "nobody_brings", "about": "coal"}},
+  "invite": {
+    "online": true, "mine": true, "line": "192.168.1.5:4020#sample/OAK7", "friends": true, "far": true, "door": "open",
+    "people": [
+      {"name": "Ash", "team": 0, "online": true, "me": true},
+      {"name": "Linden", "team": 0, "online": true},
+      {"name": "Rowan", "team": 1, "online": false},
+      {"name": "Hazel", "team": 0, "out": true, "line": "192.168.1.5:4020#sample/ELM3"}
+    ]
+  }
 }

@@ -5,7 +5,9 @@
 //! expeditions. Such a wish is refused, and the server has the last word on all others.
 
 use crate::glance;
+use crate::host::{Host, Open};
 use crate::shelf::Shelf;
+use crate::village;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{Client, MachineState, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M};
@@ -81,6 +83,9 @@ impl Door for Real<'_> {
         if question["ask"] == "glance" {
             return glance::glance(self.client);
         }
+        if question["ask"] == "village" {
+            return entity(question).map_or(Value::Null, |e| village::answer(self.client, e));
+        }
         if question["ask"] == "season" {
             return season(self.client);
         }
@@ -129,6 +134,9 @@ impl Door for Real<'_> {
                 answer["rounds"] = rounds;
             }
         }
+        if let (Some("chest"), Some(here)) = (question["ask"].as_str(), entity(question)) {
+            answer["village"] = json!(village::open_here(self.client, here));
+        }
         if question["ask"] == "factory" {
             answer["roots"] = glance::roots(self.client);
         }
@@ -169,6 +177,9 @@ impl Door for Real<'_> {
         };
         if let Some(told) = talked {
             return if told { json!({"ok": true}) } else { json!({"refused": "not_possible_here"}) };
+        }
+        if let Some(done) = as_host(self.client, wish) {
+            return done.map_or_else(|why| json!({"refused": why}), |()| json!({"ok": true}));
         }
         // Not a command of the world: the server gathers who wants to go.
         if wish["do"] == "destination" {
@@ -227,6 +238,10 @@ fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<Entity
     let fastest = entity.and_then(|e| client.machine(e)).and_then(|m| m.fastest);
     if let (Some(most), Some(speeds)) = (fastest, machine["speeds"].as_array_mut()) {
         speeds.retain(|s| s["speed"].as_f64().is_some_and(|speed| speed <= f64::from(most)));
+    }
+    if let Some(view) = entity.and_then(|e| client.machine(e)) {
+        machine["warm_pct"] = json!(view.warm_pct);
+        machine["hungry"] = json!(view.hungry.and_then(|i| content.item(i)).map(|i| &i.id));
     }
     let known = |c: &Value| c["part"].as_str().is_some_and(|p| part(content, p).is_some());
     let Some(slots) = machine["slots"].as_array_mut() else { return };
@@ -301,17 +316,48 @@ fn boost_slots(client: &Client, entity: EntityId) -> Vec<Value> {
 /// The slots by the number the game gives them.
 const SLOTS: [&str; PART_SLOTS + BOOST_SLOTS] = ["tool", "drive", "mount", "boost1", "boost2", "boost3"];
 
+/// What a player calls the first slot of an engine.
+const WORKS: &str = "works";
+
 fn part<'a>(content: &'a Content, id: &str) -> Option<&'a SlotPart> {
     content.part(content.find_item(id)?)
 }
 
-/// What a friend needs to come into the own team, as one line. Empty without a server.
+/// What a friend needs to come into the own team, as one line, and for whoever holds the world who may
+/// come in and who was here. The line is empty without a server and when friends may not come in.
 fn invite(client: &Client) -> Value {
+    let host = client.kept::<Host>();
+    let mut about = host.map_or_else(|| json!({}), Host::about);
+    let shut = host.is_some_and(|h| !h.open().friends) || client.address().is_empty();
     let code = client.join_code().unwrap_or_default().to_owned();
-    let line = Invitation { address: client.address().to_owned(), code }.to_string();
-    // The lobby takes the address away when friends may not come in.
-    let line = if client.address().is_empty() { "" } else { &line };
-    json!({"online": client.join_code().is_some(), "line": line})
+    let line = Invitation { address: client.address(), code }.to_string();
+    // Whoever was sent out comes back with the code of their own team.
+    for one in about["people"].as_array_mut().into_iter().flatten() {
+        let code = one["code"].take();
+        if let Some(code) = code.as_str().filter(|_| !shut) {
+            one["line"] = json!(Invitation { address: client.address(), code: code.to_owned() }.to_string());
+        }
+        one["out"] = json!(!code.is_null());
+    }
+    about["line"] = json!(if shut { "" } else { &line });
+    about["online"] = json!(client.join_code().is_some());
+    about["mine"] = json!(host.is_some());
+    about
+}
+
+/// What the owner of the world wishes. `None`: it is not one of these.
+fn as_host(client: &Client, wish: &Value) -> Option<Result<(), &'static str>> {
+    let what = wish["do"].as_str().filter(|what| matches!(*what, "let_friends_in" | "send_out"))?;
+    let Some(host) = client.kept::<Host>() else { return Some(Err("not_possible_here")) };
+    if what == "send_out" {
+        let Some(name) = wish["name"].as_str() else { return Some(Err("no_such_thing")) };
+        host.owner.wish(ff_server::Wish::SendOut(name.to_owned()));
+        return Some(Ok(()));
+    }
+    let now = host.open();
+    let yes = |key: &str, now| wish[key].as_bool().unwrap_or(now);
+    host.let_in(Open { friends: yes("friends", now.friends), far: yes("far", now.far) });
+    Some(Ok(()))
 }
 
 /// The lines of chat of the team. Their words are data from other computers.
@@ -871,6 +917,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.market_full_left = team.market.full_left;
     let ticks = team.market.next_bell.saturating_sub(client.moment().0);
     game.market_next_s = ticks as f64 / ff_base::TICKS_PER_SECOND as f64;
+    game.village_waits = team.village.most > 0 && team.village.goods.is_empty();
     game.raid = raid(client);
     game.contract = contract(client);
     game.raid_report = client.raid_report().map(|r| raid_report(content, r));
@@ -1343,6 +1390,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let guild = ff_client_core::Guild::ALL.into_iter().find(|g| g.id() == text("guild")).ok_or("invalid")?;
             PlayerCommand::ChooseGuild { guild }
         }
+        "ask_village" => {
+            let item = if text("item").is_empty() { None } else { Some(item()?) };
+            PlayerCommand::AskVillage { store: entity()?, item }
+        }
         "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
         "contract_accept" => PlayerCommand::AcceptOrder {
@@ -1516,7 +1567,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         }
         // No part takes out what is in the slot.
         "place_part" => {
-            let slot = SLOTS.iter().position(|s| *s == text("slot")).ok_or("invalid")?;
+            let slot = SLOTS
+                .iter()
+                .position(|s| *s == text("slot") || (text("slot") == WORKS && *s == "tool"))
+                .ok_or("invalid")?;
             let item = match text("part") {
                 "" => None,
                 _ => Some(content.find_item(text("part")).ok_or("invalid")?),

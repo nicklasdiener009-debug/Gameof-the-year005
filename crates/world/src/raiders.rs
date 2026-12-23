@@ -215,8 +215,12 @@ impl World {
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.mend_walls();
             self.feed_walls();
-            self.aid_machines();
             self.hand_out();
+        }
+        // Not in the ticks whose sites the players compare with their own: this comes after the factories, so a
+        // copy that is right would seem wrong and be sent anew.
+        if now % TICKS_PER_SECOND == TICKS_PER_SECOND / 2 {
+            self.aid_machines();
         }
     }
 
@@ -693,7 +697,7 @@ impl World {
     }
 }
 
-/// Pulling takes the usual time; fittings that change it don't exist yet.
+/// A false heart has no fittings, so pulling at one takes the usual time.
 const PULL_PCT: u16 = 100;
 
 /// Key parts.
@@ -710,9 +714,14 @@ impl World {
             return hours.raids.steal_false(&hours.rules, now, who.id, heart.on, PULL_PCT);
         }
         let part = part_in(&self.content, &self.factory, machine);
+        let (pull_pct, bell) = self.factory.guard(&self.content, machine);
         let now = self.tick();
         let hours = &mut self.hours;
-        hours.raids.steal(&hours.rules, now, who.id, machine, owner, part, PULL_PCT)
+        hours.raids.steal(&hours.rules, now, who.id, machine, owner, part, pull_pct)?;
+        if bell && hours.raids.hub_rings(&hours.rules, now, who.id, machine) {
+            self.tell_team(owner, Event::AlarmRang { tool: machine, site: None, raiders: None });
+        }
+        Ok(())
     }
 
     pub(crate) fn drop_part(&mut self, who: Who) -> Result<(), Refusal> {

@@ -31,8 +31,15 @@ fn two(wary: bool) -> (World, PlayerId, PlayerId) {
 }
 
 fn nearest(w: &World, from: Pos) -> Seen {
-    let far = |a: &Seen| Pos::new(a.x, 0, a.z).distance2(Pos::new(from.x, 0, from.z));
-    w.game_near(w.step(), &[(0, 0)], u64::MAX).into_iter().filter(|a| a.kind == 0).min_by_key(far).expect("deer")
+    nearest_beyond(w, from, 0)
+}
+
+/// The nearest deer that is not already this near.
+fn nearest_beyond(w: &World, from: Pos, near: u64) -> Seen {
+    let place = |a: &Seen| Pos::new(a.x, 0, a.z);
+    let from = Pos::new(from.x, 0, from.z);
+    let deer = w.game_near(w.step(), &[(0, 0)], u64::MAX).into_iter().filter(|a| a.kind == 0);
+    deer.filter(|a| near == 0 || !place(a).within(from, near)).min_by_key(|a| place(a).distance2(from)).expect("deer")
 }
 
 /// Runs straight at an animal until it is this near. Says whether it got there.
@@ -115,9 +122,31 @@ fn an_arrow_brings_meat_and_hides_to_one_of_two() {
 #[test]
 fn who_runs_up_sends_it_off() {
     let (mut w, a, _) = two(true);
-    let deer = nearest(&w, pos(&w, a));
+    let deer = nearest_beyond(&w, pos(&w, a), 40_000);
     assert!(approach(&mut w, a, deer.id, 25_000));
     assert!(w.game(deer.id, w.step()).unwrap().fleeing);
     let again = loaded(&w, &w.sections()).unwrap();
     assert_eq!(again.wild(), w.wild());
+}
+
+#[test]
+fn a_scared_deer_takes_its_herd_along() {
+    let (mut w, a, _) = two(true);
+    let step = w.step();
+    let start = pos(&w, a);
+    let first = nearest(&w, start);
+    let herd: Vec<u16> = (0..15).map(|n| first.id / 15 * 15 + n).filter(|id| id % 5 < 2).collect();
+    assert_eq!(herd.iter().filter(|id| w.game(**id, step).is_some()).count(), 6);
+    for _ in 0..60 * 120 {
+        let Some(at) = w.game(first.id, w.step()) else { break };
+        if herd.iter().filter(|id| w.game(**id, w.step()).is_some_and(|s| s.fleeing)).count() > 1 {
+            return;
+        }
+        let me = pos(&w, a);
+        let part = |d: i32| Axis::new(d.signum() as i8 * 127);
+        let (right, forward) = (part(at.x - me.x), part(at.z - me.z));
+        go(&mut w, a, PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: true });
+        w.advance();
+    }
+    panic!("no two of a herd fled together");
 }

@@ -11,7 +11,7 @@
   "team_exponent": 0.8,
   "tolerance": 0.15,
   "min_total_hours": 100,
-  "solo_longest_factor": 3.3,
+  "solo_longest_factor": 1.8,
   "longest_unlock_hours": 3.5,
   "longest_delivery_share": 0.35,
   "landmarks": {"machines/expedition_gate": [8, 13], "machines/raid_gate": [26, 36], "structures/alarm_bell": [60, 1000]},
