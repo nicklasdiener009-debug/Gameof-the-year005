@@ -1,6 +1,6 @@
 use crate::{EntityId, TeamId};
 use ff_base::{id, wire_enum, wire_struct, Pos};
-use ff_content::{ItemId, MachineId, RecipeId, TransportId};
+use ff_content::{Guild, ItemId, MachineId, RecipeId, TransportId};
 use std::collections::BTreeSet;
 
 wire_struct! {
@@ -105,6 +105,8 @@ wire_enum! {
         18 Relay { entity: EntityId, new: EntityId, kind: TransportId, travel: u32, gap: u32 },
         /// A machine that digs becomes another kind. Its ground, shafts and belts stay.
         19 Refit { entity: EntityId, kind: MachineId },
+        /// Whose craft a machine carries from now on.
+        20 Craft { entity: EntityId, guild: Option<Guild> },
         /// A junction goes onto the belt `entity`: the belt `first` ends at its port `inlet`
         /// and `second` starts at its port `outlet`. The goods stay where they are.
         21 Split { entity: EntityId, junction: EntityId, kind: TransportId, inlet: u8, outlet: u8,

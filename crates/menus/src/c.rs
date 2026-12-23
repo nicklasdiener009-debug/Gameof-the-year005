@@ -267,12 +267,19 @@ pub unsafe extern "C" fn ffm_close(menus: *mut FfmMenus) {
 #[no_mangle]
 pub unsafe extern "C" fn ffm_show(menus: *mut FfmMenus, screen: *const c_char, about: u64) -> u32 {
     unsafe {
-        with(menus, 0, |m| match read(screen).and_then(|name| Screen::named(&name, about)) {
-            Some(screen) => {
-                m.menus.open(screen);
+        with(menus, 0, |m| match read(screen) {
+            // A key of its own, but no screen: the team is shown where the player looks.
+            Some(name) if name == "ping" => {
+                m.menus.point();
                 1
             }
-            None => 0,
+            name => match name.and_then(|name| Screen::named(&name, about)) {
+                Some(screen) => {
+                    m.menus.open(screen);
+                    1
+                }
+                None => 0,
+            },
         })
     }
 }

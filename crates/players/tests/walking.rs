@@ -24,7 +24,7 @@ impl One {
     fn go(&mut self, input: Input, steps: u32, ground: &dyn Ground, solids: &dyn Solids) -> Pos {
         self.p.set_input(self.id, input).unwrap();
         for _ in 0..steps {
-            self.p.step(&self.c, &BTreeMap::new(), ground, solids);
+            self.p.step(&self.c, &BTreeMap::new(), ground, solids, &|_, _| 100);
         }
         self.p.get(self.id).unwrap().pos
     }
@@ -152,7 +152,7 @@ fn what_appears_around_a_body_pushes_it_up() {
     let mut one = One::at(1000, -300, 0);
     one.p.set_input(one.id, EAST).unwrap();
     one.p.leave(one.id).unwrap();
-    one.p.step(&one.c, &BTreeMap::new(), &Slope(10), &());
+    one.p.step(&one.c, &BTreeMap::new(), &Slope(10), &(), &|_, _| 100);
     assert_eq!(one.p.get(one.id).unwrap().pos, Pos::new(1000, 100, 0));
 }
 
@@ -189,7 +189,7 @@ fn wander(steps: u32, save_at: Option<u32>, mut check: impl FnMut(&Players, &Hil
             let at = p.get(PlayerId(1 + step / 100 % 36)).unwrap().pos;
             town.add(solid(at.x - 100, at.y + 200, at.z - 100, 900, 700, 900));
         }
-        p.step(&c, &BTreeMap::new(), &hills, &town);
+        p.step(&c, &BTreeMap::new(), &hills, &town, &|_, _| 100);
         check(&p, &hills, &town);
         if save_at == Some(step) {
             let mut bytes = vec![];
@@ -274,7 +274,7 @@ fn nobody_trembles_at_a_corner() {
         };
         let (mut pos, mut motion) = (Pos::new(-300 + rng.below(240) as i32, 0, -600), Motion::default());
         let mut step = || {
-            walk(&mut pos, &mut motion, &input, &Slope(0), &boxes);
+            walk(&mut pos, &mut motion, &input, 100, &Slope(0), &boxes);
             pos
         };
         let start = (0..600).map(|_| step()).last().unwrap();
@@ -318,7 +318,7 @@ fn up_and_down_a_ladder() {
     let input = |forward| Input { right: 0, forward, turn: 0, jump: false, sprint: false };
     let (mut pos, mut motion) = (Pos::new(0, 0, 0), Motion::default());
     let mut go = |built: &Ladders, forward, steps| {
-        (0..steps).for_each(|_| walk(&mut pos, &mut motion, &input(forward), &Slope(0), built));
+        (0..steps).for_each(|_| walk(&mut pos, &mut motion, &input(forward), 100, &Slope(0), built));
         pos
     };
     // To the ladder, then two seconds up it at 1.2 m a second.
@@ -337,10 +337,10 @@ fn up_and_down_a_ladder() {
     assert!(top.y == 4200 && top.z > 1500, "{top:?}");
     // A ladder that is taken away under somebody lets them fall.
     let (mut pos, mut motion) = (Pos::new(0, 0, 700), Motion::default());
-    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(127), &Slope(0), &built));
+    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(127), 100, &Slope(0), &built));
     assert!(pos.y > 1500);
     (built.all, built.ladders) = (List(vec![floor]), vec![]);
-    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(0), &Slope(0), &built));
+    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(0), 100, &Slope(0), &built));
     assert_eq!(pos.y, 0);
 }
 
@@ -353,7 +353,7 @@ fn a_ladder_catches_nobody() {
     let mut motion = Motion::default();
     let mut go = |pos: &mut Pos, forward, jump, steps| {
         (0..steps).fold(0, |highest, _| {
-            walk(pos, &mut motion, &input(forward, jump), &Slope(0), &built);
+            walk(pos, &mut motion, &input(forward, jump), 100, &Slope(0), &built);
             pos.y.max(highest)
         })
     };
@@ -375,7 +375,7 @@ fn past_a_ladder() {
     let built = Ladders { all: List(vec![ladder]), ladders: vec![ladder] };
     let input = Input { right: 127, forward: 0, turn: 0, jump: false, sprint: false };
     let (mut pos, mut motion) = (Pos::new(-2000, 0, 700), Motion::default());
-    (0..120).for_each(|_| walk(&mut pos, &mut motion, &input, &Slope(0), &built));
+    (0..120).for_each(|_| walk(&mut pos, &mut motion, &input, 100, &Slope(0), &built));
     assert!(pos.y == 0 && pos.x > 1000, "{pos:?}");
 }
 

@@ -13,6 +13,12 @@ use ff_api::{Box3, DepositId, Ground, SiteId, Solids, TeamId};
 use ff_base::{Bad, Pos, StateHash};
 use ff_content::{Content, ResourceId};
 
+/// The foundations of the great clock: half the width east and north, the height over the
+/// ground at their middle, and how far they reach down, so that no hollow shows under them.
+const CLOCK_HALF_MM: (i32, i32) = (11_000, 9_000);
+const CLOCK_PLINTH_MM: i32 = 2_000;
+const CLOCK_ROOT_MM: i32 = 4_000;
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct OrePlace {
     pub pos: Pos,
@@ -114,6 +120,22 @@ impl Map {
         water.is_some_and(|w| space.low.y < w && w < half(space.low.y, space.high.y))
     }
 
+    /// Where the house of the great clock stands: on the ground at the town. None on a map
+    /// without a town, such as a ruin of an expedition.
+    pub fn great_clock(&self) -> Option<Pos> {
+        let town = self.pack.places.iter().find(|p| p.kind == "town")?;
+        Some(self.pack.land.on_ground(town.x, town.z))
+    }
+
+    /// The old foundations of that house, which stand from the start and stop a body. The
+    /// pictures of `great_clock_*` (unreal/Make/factory_parts/clock.py) are made to these.
+    pub fn great_clock_foundations(&self) -> Option<Box3> {
+        let at = self.great_clock()?;
+        let (x, z) = CLOCK_HALF_MM;
+        let low = Pos::new(at.x - x, at.y - CLOCK_ROOT_MM, at.z - z);
+        Some(Box3 { low, high: Pos::new(at.x + x, at.y + CLOCK_PLINTH_MM, at.z + z) })
+    }
+
     /// How many teams can begin here.
     pub fn starts(&self) -> u16 {
         self.pack.starts.len() as u16
@@ -138,6 +160,9 @@ impl Ground for Map {
     fn inside(&self, x: i32, z: i32) -> bool {
         self.pack.land.inside(x, z)
     }
+    fn taken(&self, area: &Box3) -> bool {
+        self.great_clock_foundations().is_some_and(|h| h.overlaps(area))
+    }
 }
 
 /// Trees and rocks, then buildings that stand from the start.
@@ -145,5 +170,8 @@ impl Solids for Map {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.pack.land.solids(area, each);
         self.pack.blocks.solids(area, each);
+        if let Some(house) = self.great_clock_foundations().filter(|h| h.overlaps(area)) {
+            each(&house);
+        }
     }
 }

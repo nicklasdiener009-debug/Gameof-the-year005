@@ -689,7 +689,9 @@
      "iron_axle",
      "gear_shaft",
      "belt_roller",
-     "fodder"
+     "fodder",
+     "barley_bread",
+     "barley_pottage"
     ],
     "machines": [
      "water_wheel"
@@ -852,7 +854,14 @@
    "gives": {
     "recipes": [
      "broad_cutter",
-     "fine_cutter"
+     "fine_cutter",
+     "arrow",
+     "padded_cap",
+     "padded_jack",
+     "padded_hose",
+     "riveted_coif",
+     "riveted_shirt",
+     "riveted_hose"
     ]
    },
    "tasks": [
@@ -890,7 +899,8 @@
     "recipes": [
      "linen_bandage",
      "splint",
-     "tourniquet"
+     "tourniquet",
+     "casting_salt"
     ]
    },
    "tasks": [
@@ -971,12 +981,16 @@
  ],
  "needs": {
   "recipes": [
+   "arrow",
+   "barley_bread",
+   "barley_pottage",
    "belt_roller",
    "braced_frame",
    "brick",
    "brick_panel",
    "broad_cutter",
    "builders_hoist",
+   "casting_salt",
    "charcoal",
    "cog_wheel",
    "copper_bar",
@@ -996,10 +1010,16 @@
    "linen_thread",
    "mortar",
    "nail",
+   "padded_cap",
+   "padded_hose",
+   "padded_jack",
    "peg",
    "plank",
    "pulley",
    "quicklime",
+   "riveted_coif",
+   "riveted_hose",
+   "riveted_shirt",
    "rope",
    "splint",
    "timber_beam",
@@ -1070,13 +1090,17 @@
    "trestle_table"
   ],
   "items": [
+   "arrow",
    "barley",
+   "barley_bread",
+   "barley_pottage",
    "belt_roller",
    "braced_frame",
    "brick",
    "brick_panel",
    "broad_cutter",
    "builders_hoist",
+   "casting_salt",
    "chaff",
    "charcoal",
    "clay",
@@ -1103,10 +1127,16 @@
    "mortar",
    "nail",
    "oak_log",
+   "padded_cap",
+   "padded_hose",
+   "padded_jack",
    "peg",
    "plank",
    "pulley",
    "quicklime",
+   "riveted_coif",
+   "riveted_hose",
+   "riveted_shirt",
    "rope",
    "sand",
    "splint",

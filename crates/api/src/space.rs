@@ -44,6 +44,10 @@ pub trait Ground {
     fn height(&self, x: i32, z: i32) -> i32;
     /// False outside the map.
     fn inside(&self, x: i32, z: i32) -> bool;
+    /// Something that stands from the start fills this space, so nothing may be built into it.
+    fn taken(&self, _area: &Box3) -> bool {
+        false
+    }
 }
 
 /// Everything that a body can't walk through.

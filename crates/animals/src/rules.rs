@@ -39,6 +39,7 @@ impl Rules {
         let limits = |who: &str| {
             let get = |what: &str, most| number(&format!("{who}_{what}"), most);
             Ok::<_, String>(Limits {
+                spurred: who == "horse",
                 fastest: 0,
                 easy_pct: get("easy_pct", 100)?,
                 back: per_step(get("back_mm_per_s", 5000)?),

@@ -1,0 +1,25 @@
+{
+ "note": "A guild per player (docs/decisions/depth.md). Every entry only gains: outside its craft nothing changes. Percent of the same thing without a guild; hand = what a member makes faster by hand.",
+ "guilds": [
+  {"id": "smiths", "name": "Smiths", "description": "Their furnaces work faster.",
+   "machines": ["hearth", "kiln", "crucible", "blast_works"], "speed_pct": 125,
+   "hand": ["iron_bar", "copper_bar", "nail", "iron_strap"], "hand_speed_pct": 150,
+   "change_cost": "100 steel_plate, 50 gear_pair, 40 braced_frame"},
+  {"id": "weavers", "name": "Weavers", "description": "Their looms and vats need fewer inputs.",
+   "machines": ["weaving_shed", "boiling_vat"], "free_run_every": 8,
+   "hand": ["linen_thread", "rope", "linen_cloth", "linen_bandage"], "hand_speed_pct": 150,
+   "change_cost": "100 steel_plate, 50 gear_pair, 40 braced_frame"},
+  {"id": "millwrights", "name": "Millwrights", "description": "Their wheels and engines give more force.",
+   "machines": ["water_wheel", "windmill", "horse_mill", "coal_engine", "oil_engine", "great_engine"], "force_pct": 125,
+   "hand": ["cog_wheel", "timber_beam", "splint"], "hand_speed_pct": 150,
+   "change_cost": "100 steel_plate, 50 gear_pair, 40 braced_frame"},
+  {"id": "carters", "name": "Carters", "description": "Their carts and belts carry more.",
+   "carry_pct": 125, "belt_gap_pct": 80,
+   "hand": ["plank", "peg"], "hand_speed_pct": 150,
+   "change_cost": "100 steel_plate, 50 gear_pair, 40 braced_frame"},
+  {"id": "alchemists", "name": "Alchemists", "description": "Their machines get more out of recipes that leave something over.",
+   "machines": ["mill", "kiln", "crucible", "boiling_vat", "still", "blast_works", "carving_shop"], "extra_run_every": 8,
+   "hand": ["charcoal", "wet_brick", "cut_stone", "flax_fibre"], "hand_speed_pct": 150,
+   "change_cost": "100 steel_plate, 50 gear_pair, 40 braced_frame"}
+ ]
+}
