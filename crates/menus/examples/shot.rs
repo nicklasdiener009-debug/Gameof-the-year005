@@ -211,6 +211,8 @@ fn main() {
         menus.settings.insert(what.into(), to.into());
     }
     menus.settings.insert("upside_down".into(), true.into());
+    menus.settings.insert("quality".into(), (-1).into());
+    menus.settings.insert("fullscreen".into(), true.into());
     menus.settings.insert("text".into(), option("text=").map_or(100.0, |n| n.parse().expect("a percentage")).into());
     let keys = ff_menus::Keys { labels: menus.play.keys.clone(), names: menus.play.keys.clone(), taken: vec![] };
     menus.set(menus.settings.clone(), keys);
