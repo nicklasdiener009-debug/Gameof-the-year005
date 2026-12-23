@@ -79,6 +79,8 @@ impl Doing {
             Move { .. }
             | StopCrafting {}
             | SetCrest { .. }
+            | ChooseTrades { .. }
+            | Eat { .. }
             | GiveForUnlock { .. }
             | GiveForStage { .. }
             | GiveForClock { .. }
@@ -87,6 +89,7 @@ impl Doing {
             | AssignCart { .. }
             | Mount { .. }
             | Dismount {}
+            | ChooseGuild { .. }
             // Fighters are told apart, with their swords.
             | Draw {}
             | SetLook { .. }

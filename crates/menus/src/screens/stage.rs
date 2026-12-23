@@ -58,6 +58,9 @@ impl Stage {
         let head = cut_top(&mut left, 30.0);
         inside(ui, head, "delivery head", |ui| kit.heading(ui, &kit.say("stage.delivery")));
         self.invite(ui, kit, &mut left);
+        if self.guild_button(ui, kit, &mut left) {
+            next = Next::Open(Screen::Guild);
+        }
         if let Some(mark) = self.marks(ui, kit, &mut left) {
             next = Next::Wish(json!({"do": "mark", "mark": mark}));
         }
@@ -105,6 +108,22 @@ impl Stage {
             kit.text(ui, story, SMALL, SOFT, Weight::Regular);
         }
         ui.add_space(8.0);
+    }
+
+    /// The way to the guilds, once they take members. True when it is taken.
+    fn guild_button(&self, ui: &mut Ui, kit: &Kit, left: &mut Rect) -> bool {
+        if !yes(&self.about["guilds_open"]) {
+            return false;
+        }
+        let foot = cut_bottom(left, 38.0);
+        let on = Rect::from_min_max(foot.min, foot.max - vec2(19.0, 0.0));
+        let mine = text_of(&self.about["guild"]);
+        let words = if mine.is_empty() {
+            kit.say("guild.open")
+        } else {
+            kit.words.with("guild.yours", &[("guild", &kit.words.name("guild", mine))])
+        };
+        kit.button_at(ui, on, &words, Kind::Plain, true).clicked()
     }
 
     /// The letters that let others into the team, in two halves, as they are read out.

@@ -49,7 +49,7 @@ const BEN: PlayerId = PlayerId(2);
 const RED: TeamId = TeamId(1);
 const BLUE: TeamId = TeamId(2);
 /// To the north, at a gallop.
-const GALLOP: Reins = Reins { right: 0, forward: 127, turn: 0, sprint: true };
+const GALLOP: Reins = Reins { right: 0, forward: 127, turn: 0, sprint: true, pct: 100 };
 const TROT: Reins = Reins { sprint: false, ..GALLOP };
 
 /// A horse in the middle and a hand cart 5 m to the east.
@@ -332,6 +332,7 @@ fn random_rides_stay_out_of_everything() {
         for step in 0..3000 {
             if rng.below(40) == 0 {
                 reins = Reins {
+                    pct: 100,
                     right: rng.below(256) as u8 as i8,
                     forward: rng.below(128) as i8,
                     turn: rng.below(65_536) as u16,

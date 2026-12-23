@@ -322,6 +322,46 @@ fn what_one_sells_at_the_market_is_the_teams_money() {
 }
 
 #[test]
+fn each_of_two_players_has_a_guild_and_both_see_it() {
+    let mut g = Game::new("menus-guild");
+    // Delivers until the team is in its second stage.
+    for _ in 0..200 {
+        let team = g.stage.players[0].client.progress().clone();
+        if g.ask(0, json!({"ask": "guild"}))["open"] == true {
+            break;
+        }
+        let content = g.stage.players[0].client.content().clone();
+        let Some(next) = team.delivery.iter().find(|d| d.missing > 0) else { break };
+        let id = content.item(next.item).unwrap().id.clone();
+        if g.stage.players[0].has(&id) == 0 {
+            g.stage.conjure(0, &[&id]);
+        }
+        assert_eq!(g.send(0, json!({"do": "deliver", "item": id})), json!({"ok": true}));
+        g.run(20);
+    }
+    g.open(0, Screen::Guild);
+    g.click(0, "Join");
+    g.run(60);
+    let mine = g.ask(0, json!({"ask": "guild"}))["mine"].as_str().unwrap().to_owned();
+    assert!(!mine.is_empty());
+    let seen = g.ask(1, json!({"ask": "guild"}));
+    assert_eq!(seen["mine"], "", "the other has their own choice to make");
+    let mates =
+        |v: &Value| v["guilds"].as_array().unwrap().iter().find(|x| x["id"] == mine.as_str()).unwrap()["mates"].clone();
+    assert_eq!(mates(&seen), 1, "{seen}");
+    assert_eq!(g.send(1, json!({"do": "choose_guild", "guild": "smiths"})), json!({"ok": true}));
+    g.run(60);
+    assert_eq!(g.ask(1, json!({"ask": "guild"}))["mine"], "smiths");
+    // A furnace of the smith carries the craft, for both of them to see.
+    g.stage.conjure(1, &["plank", "iron_strap", "limestone"]);
+    let start = g.stage.players[1].client.me().pos;
+    let command = g.stage.players[1].placing("hearth", start.x - 7000, start.z);
+    let hearth = g.stage.build(1, command);
+    g.run(60);
+    assert_eq!(g.ask(0, json!({"ask": "machine", "entity": hearth.0}))["craft"], "smiths");
+}
+
+#[test]
 fn springs_let_the_speed_lever_go_higher_for_both() {
     let mut g = Game::new("menus-springs");
     g.stage.conjure(0, &GOODS);
@@ -374,22 +414,37 @@ fn the_rule_one_gives_a_sorting_gate_shows_for_the_other() {
 
 #[test]
 fn a_cart_round_one_starts_is_the_others_too() {
-    let mut g = Game::new("menus-rounds");
     let goods = ["braced_frame", "cut_stone", "gear_shaft", "goods_cart", "rope"];
-    (0..2).for_each(|_| g.stage.conjure(0, &goods));
-    let here = g.put_up("cart_stop", 11_000);
-    let there = g.put_up("cart_stop", -19_000);
+    rounds_of_two("menus-rounds", &goods, "cart_stop", "Cart rounds", "cart", 11_000);
+}
+
+#[test]
+fn a_rail_round_one_starts_is_the_others_too() {
+    let goods = ["steel_frame", "gearbox", "brick_panel", "goods_cart"];
+    rounds_of_two("menus-rail", &goods, "rail_station", "Rail rounds", "rail_cart", 11_000);
+}
+
+fn rounds_of_two(name: &str, goods: &[&str], machine: &str, window: &str, vehicle: &str, north: i32) {
+    let mut content = easy_content();
+    // The hills of the test map have no room for two rail yards: here they are as small as a cart yard.
+    let small = content.machine(content.find_machine("cart_stop").unwrap()).unwrap().size;
+    let station = usize::from(content.find_machine("rail_station").unwrap().0);
+    content.machines[station].size = small;
+    let mut g = Game::on(Stage::with(name, FAST, content));
+    (0..3).for_each(|_| g.stage.conjure(0, goods));
+    let here = g.put_up(machine, north);
+    let there = g.put_up(machine, -north - 8000);
     g.run(30);
     g.open(0, Screen::Chest(u64::from(here.0)));
-    g.click(0, "Cart rounds");
+    g.click(0, window);
     g.run(30);
-    g.click(0, "Bring to the yard 30 m");
+    g.click(0, "Bring to the yard");
     g.run(120);
     let see = |g: &mut Game, who| g.ask(who, json!({"ask": "chest", "entity": here.0}))["rounds"].clone();
     let shown = see(&mut g, 1);
     let route = &shown["routes"][0];
     assert_eq!(route["stops"][1]["yard"], there.0, "{shown}");
-    let add = json!({"do": "add_cart", "route": route["route"], "kind": "cart"});
+    let add = json!({"do": "add_cart", "route": route["route"], "kind": vehicle});
     assert_eq!(g.send(0, add), json!({"ok": true}), "{shown}");
     g.run(120);
     assert_eq!(see(&mut g, 1)["routes"][0]["carts"], 1);
@@ -1016,4 +1071,46 @@ fn a_blueprint_goes_from_one_player_to_the_other() {
     let held = g.stage.players[0].client.blueprint().unwrap();
     assert_eq!(held.matches("machine shaping_bench").count(), 2, "{held}");
     assert!(held.contains("splitter") && held.contains("merger"), "{held}");
+}
+
+#[test]
+fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
+    let mut g = Game::new("menus-trades");
+    g.stage.conjure(0, &["barley_bread"]);
+    g.run(30);
+    g.open(1, Screen::Trades);
+    g.click(1, "Scout");
+    g.run(60);
+    let mine = |g: &mut Game, who| {
+        let seen = g.ask(who, json!({"ask": "trades"}));
+        let all = seen["trades"].as_array().unwrap().iter();
+        all.filter(|t| t["mine"] == true).map(|t| t["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(mine(&mut g, 1), ["scout"]);
+    assert_eq!(mine(&mut g, 0), Vec::<String>::new(), "the other has their own choice to make");
+
+    let bread = |g: &mut Game| {
+        let seen = g.ask(0, json!({"ask": "trades"}));
+        let one = seen["fare"].as_array().unwrap().iter().find(|f| f["item"] == "barley_bread").unwrap().clone();
+        (one["have"].as_u64().unwrap(), one["left"].as_u64().unwrap())
+    };
+    let had = bread(&mut g).0;
+    assert_eq!(g.send(0, json!({"do": "eat", "item": "barley_bread"})), json!({"ok": true}));
+    g.run(60);
+    assert_eq!(bread(&mut g), (had - 1, 30));
+
+    // The scout walks faster, and their own screen knows it without being pulled back.
+    let start: Vec<_> = (0..2).map(|who| g.stage.players[who].client.me().pos).collect();
+    for player in &mut g.stage.players {
+        player.client.send(PlayerCommand::Move {
+            right: Axis::default(),
+            forward: Axis::new(127),
+            turn: 0,
+            jump: false,
+            sprint: false,
+        });
+    }
+    g.run(90);
+    let gone: Vec<i32> = (0..2).map(|who| g.stage.players[who].client.me().pos.z - start[who].z).collect();
+    assert!(gone[1] * 100 > gone[0] * 108, "{gone:?}");
 }

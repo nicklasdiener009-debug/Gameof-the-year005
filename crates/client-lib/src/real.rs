@@ -500,6 +500,14 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         |d: &ff_client_core::Delivery| Some((content.item(d.item)?.id.clone(), d.all.saturating_sub(d.missing)));
     game.delivered = team.delivery.iter().filter_map(brought).collect();
     game.coins = team.coins;
+    let folk = client.player().and_then(|p| team.folk.iter().find(|f| f.player == p));
+    let trades = folk.into_iter().flat_map(|f| &f.trades);
+    game.trades = trades.map(|t| t.id().to_owned()).collect();
+    let fed = folk.into_iter().flat_map(|f| [f.meal, f.drink]).flatten();
+    game.fed = fed.filter_map(|(item, left)| Some((content.item(item)?.id.clone(), u32::from(left)))).collect();
+    let (mine, mates) = client.guilds();
+    game.guild = mine.map_or_else(String::new, |g| g.id().to_owned());
+    game.mates = mates.iter().map(|g| g.id().to_owned()).collect();
     let offer = |o: &ff_client_core::Offer| {
         let item = content.item(o.item)?.id.clone();
         Some(ff_screens::Offer { item, price: o.price, left: o.left })
@@ -602,6 +610,7 @@ fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
         pattern: Vec::new(),
         worked: None,
         key_part_gone: false,
+        craft: String::new(),
         at: None,
         richness_pct: 100.0,
         on: true,
@@ -677,7 +686,9 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
             speed: f64::from(view.speed),
             tier: view.tier.into(),
             parts: view.parts.into_iter().flatten().map(name).collect(),
+            craft: String::new(),
         },
+        craft: view.guild.map_or_else(String::new, |g| g.id().to_owned()),
         key_part_gone: view.part_missing,
         at: Some([f64::from(pos.x) / 1000.0, f64::from(pos.z) / 1000.0]),
         richness_pct: richness(client, kind, pos),
@@ -854,7 +865,12 @@ fn rounds(client: &Client, here: EntityId) -> Value {
         content.recipes.iter().flat_map(|r| &r.outputs).map(|o| o.0).filter(|i| solid(*i)).map(item_name).collect();
     wants.sort_unstable();
     wants.dedup();
-    json!({"routes": routes, "yards": others, "kinds": kinds, "offers": offers, "offer": mine, "wants": wants})
+    let way = match way {
+        TransportKind::Rail => "rail",
+        TransportKind::Boat => "water",
+        _ => "road",
+    };
+    json!({"way": way, "routes": routes, "yards": others, "kinds": kinds, "offers": offers, "offer": mine, "wants": wants})
 }
 
 /// How rich the vein under a machine is that digs; 100 for every other.
@@ -908,6 +924,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let speed = wish["speed"].as_f64().ok_or("invalid")?;
             PlayerCommand::SetSpeed { entity: entity()?, speed: speed as u8 }
         }
+        "choose_guild" => {
+            let guild = ff_client_core::Guild::ALL.into_iter().find(|g| g.id() == text("guild")).ok_or("invalid")?;
+            PlayerCommand::ChooseGuild { guild }
+        }
         "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
         "contract_accept" => PlayerCommand::AcceptOrder {
@@ -941,6 +961,14 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let speed = (now.speed != speed).then_some(PlayerCommand::SetSpeed { entity, speed });
             return Ok(recipe.into_iter().chain(speed).collect());
         }
+        "choose_trades" => {
+            let chosen = wish["trades"].as_array().ok_or("invalid")?;
+            let trade = |v: &Value| ff_content::Trade::from_id(v.as_str()?);
+            let chosen: Option<Vec<_>> = chosen.iter().map(trade).collect();
+            let chosen = chosen.filter(|c| c.len() <= 2).ok_or("invalid")?;
+            PlayerCommand::ChooseTrades { first: chosen.first().copied(), second: chosen.get(1).copied() }
+        }
+        "eat" => PlayerCommand::Eat { item: item()? },
         // All that is carried and still missing, item by item.
         "clock_bring" => {
             let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;

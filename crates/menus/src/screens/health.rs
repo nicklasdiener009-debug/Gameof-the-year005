@@ -3,7 +3,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
-use crate::{Door, Next};
+use crate::{Door, Next, Screen};
 use egui::{pos2, vec2, Align2, Color32, Id, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
 
@@ -128,7 +128,12 @@ impl Health {
         let button = Rect::from_min_size(top.right_center() - vec2(184.0, 20.0), vec2(168.0, 40.0));
         self.summary(ui.painter(), kit, top);
         if kit.button_at(ui, button, &kit.say("character.open"), Kind::Plain, true).clicked() {
-            next = Next::Open(crate::Screen::Character);
+            next = Next::Open(Screen::Character);
+        }
+        let words = kit.say("trades.open");
+        let on = button.translate(vec2(-260.0, 0.0)).with_min_x(button.left() - 260.0 - 76.0);
+        if kit.button_at(ui, on, &words, Kind::Plain, true).clicked() {
+            next = Next::Open(Screen::Trades);
         }
         let side = cut_right(&mut room, 500.0);
         self.body(ui, kit, room);
@@ -161,7 +166,7 @@ impl Health {
         let more = kit.words.with(&format!("{key}.more"), &[("parts", &bleeding.join(&kit.say("health.and")))]);
         kit.write(p, on.min + vec2(82.0, 10.0), Align2::LEFT_TOP, &kit.say(key), 25.0, TEXT, Weight::Bold);
         let below = on.min + vec2(82.0, 41.0);
-        kit.write_in(p, below, on.width() - 96.0, &more, BODY, SOFT, Weight::Regular);
+        kit.write_in(p, below, on.width() - 370.0, &more, BODY, SOFT, Weight::Regular);
     }
 
     fn body(&mut self, ui: &mut Ui, kit: &Kit, room: Rect) {

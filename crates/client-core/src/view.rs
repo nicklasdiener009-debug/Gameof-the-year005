@@ -6,11 +6,12 @@ use crate::near::{around, Index};
 use crate::walker::Walker;
 use ff_animals::carts::{self, Built as _};
 use ff_api::{
-    Box3, BuildKind, Deposit, EntityId, Event, PlayerCommand, PlayerId, PortRef, Refusal, RouteStop, SiteId,
+    Box3, BuildKind, Deposit, EntityId, Event, Guild, PlayerCommand, PlayerId, PortRef, Refusal, RouteStop, SiteId,
     Solids as _, Stack, TeamId,
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
+use ff_content::Knack;
 use ff_content::{
     Amounts, Content, ItemId, MachineId, MachineKind, Source, TransportId, TransportKind, Unlock, UnlockId,
 };
@@ -314,6 +315,18 @@ impl View {
         (self.over, self.state) = (Some(why), State::Ended(words));
     }
 
+    /// The guild of the own player, and those of the others in the team.
+    pub fn guilds(&self) -> (Option<Guild>, Vec<Guild>) {
+        let mine = self.player.and_then(|p| self.guild_of(p));
+        let others = self.progress.guilds.iter().filter(|(p, _)| Some(*p) != self.player);
+        (mine, others.map(|(_, g)| *g).collect())
+    }
+
+    /// The guild of the own player, or of a teammate.
+    pub fn guild_of(&self, player: PlayerId) -> Option<Guild> {
+        self.progress.guilds.iter().find(|(p, _)| *p == player).map(|(_, g)| *g)
+    }
+
     pub fn me(&self) -> Me {
         let w = &self.walker;
         let speed = |a: i32, b: i32| (b - a) * STEPS_PER_SECOND as i32;
@@ -410,8 +423,19 @@ impl View {
         self.learned += 1;
     }
 
+    /// What the trades, the meal and the drink of the own player change.
+    fn own_knack(&self) -> Knack {
+        let folk = self.player.and_then(|p| self.progress.folk.iter().find(|f| f.player == p));
+        let Some(folk) = folk else { return Knack::default() };
+        let trades = folk.trades.iter().filter_map(|t| self.content.trade(*t));
+        let fare = [folk.meal, folk.drink].into_iter().flatten();
+        let fare = fare.filter_map(|(item, _)| Some(&self.content.fare(item)?.knack));
+        trades.chain(fare).fold(Knack::default(), |all, one| all.and(one))
+    }
+
     pub fn team_news(&mut self, news: TeamNews) {
         self.progress = news;
+        self.walker.knack = self.own_knack();
         self.learned += 1;
     }
 
@@ -928,6 +952,18 @@ impl View {
                     self.may(|u| u.recipes.contains(recipe))?;
                 }
             }
+            PlayerCommand::ChooseGuild { guild } => {
+                let rules = self.content.guild(*guild).ok_or(Refusal::NotPossibleHere {})?;
+                let before = self.player.and_then(|p| self.guild_of(p));
+                if before == Some(*guild) {
+                    return Err(Refusal::Invalid {});
+                }
+                if before.is_some() {
+                    for (item, amount) in &rules.change_cost {
+                        self.hold(*item, *amount)?;
+                    }
+                }
+            }
             PlayerCommand::SetSpeed { entity, .. } | PlayerCommand::SetFilter { entity, .. } => {
                 self.touch(*entity, BUILD_REACH_MM)?;
             }
@@ -1001,6 +1037,12 @@ impl View {
             | PlayerCommand::Repair { .. }
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::Cross { .. } => {}
+            // Only the server knows whose land this is.
+            PlayerCommand::ChooseTrades { .. } => {}
+            PlayerCommand::Eat { item } => {
+                self.content.fare(*item).ok_or(Refusal::NotPossibleHere {})?;
+                self.hold(*item, 1)?;
+            }
             // Not part of the world yet.
             PlayerCommand::Exit {} | PlayerCommand::BeatTool { .. } | PlayerCommand::UseHomingStone {} => {
                 return Err(Refusal::NotPossibleHere {})

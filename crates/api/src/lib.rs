@@ -12,6 +12,7 @@ pub use command::{
     CRESTS,
 };
 pub use event::{Audience, Event};
+pub use ff_content::{Guild, Trade};
 pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
 pub use trip::{Arrival, Size, TripId};
@@ -203,9 +204,12 @@ mod tests {
             ),
             (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
             (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
+            (PlayerCommand::ChooseTrades { first: Some(Trade::Porter {}), second: None }, &[56, 1, 1, 0]),
+            (PlayerCommand::Eat { item: ItemId(300) }, &[57, 172, 2]),
+            (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (49, 55), (58, 58)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 46), (49, 58)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -340,8 +344,9 @@ mod tests {
             (Event::CartRobbed { cart: EntityId(7), pos }, &[73, 7, 2, 1, 4]),
             (Event::TripOver { out: true }, &[74, 1]),
             (Event::OrderNews { item: ItemId(3), news: 2 }, &[75, 3, 2]),
+            (Event::GuildChosen { player: who, guild: Guild::Smiths {} }, &[63, 5, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62), (73, 75)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 63), (73, 75)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -417,6 +422,7 @@ mod tests {
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
             (SiteChange::Refit { entity, kind: MachineId(5) }, &[19, 172, 2, 5]),
+            (SiteChange::Craft { entity, guild: Some(Guild::Weavers {}) }, &[20, 172, 2, 1, 2]),
             (
                 SiteChange::Split {
                     entity,
@@ -432,7 +438,7 @@ mod tests {
                 &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
             ),
         ]);
-        tags_with::<SiteChange>(19, &[(21, 22)]);
+        tags_with::<SiteChange>(19, &[(20, 22)]);
         tags::<Filter>(6);
     }
 

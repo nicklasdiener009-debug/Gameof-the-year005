@@ -803,6 +803,7 @@ impl Online {
         // Walk again from there what the server hasn't seen yet.
         let mut again = Walker::at(you.pos);
         again.motion = motion;
+        again.knack = view.walker.knack;
         again.riding = you.ride.zip(ride).map(|(r, (entity, gait))| {
             let limits = self.rules.limits(&view.content, r.kind);
             Riding { entity, gait, limits }
@@ -834,6 +835,7 @@ impl Online {
         }
         self.words.1 += 1;
         let mut again = Walker::default();
+        again.knack = view.walker.knack;
         for a in &mut self.ahead {
             let swing = with_sword(&a.input);
             self.fights.step(&mut again, (&view.land, &view.building), &swing);
@@ -974,9 +976,10 @@ impl Online {
         self.fights.show(now, me, &view.walker, &mut view.swords);
         view.armed = self.fights.is_armed();
         view.carts = self.carts.values().map(|c| drive(c, now / STEPS_PER_TICK as f64, &view.land)).collect();
-        // A barge floats on the water; everything else stands on the land.
+        // A barge floats on the water, and a train crosses it on trestles.
         for c in &mut view.carts {
-            if view.content.transport(c.kind).is_some_and(|t| t.kind == ff_content::TransportKind::Boat) {
+            use ff_content::TransportKind::{Boat, Rail};
+            if view.content.transport(c.kind).is_some_and(|t| matches!(t.kind, Boat | Rail)) {
                 if let Some(water) = view.land.land().water(c.feet[0] as i32, c.feet[2] as i32) {
                     c.feet[1] = c.feet[1].max(f64::from(water));
                 }

@@ -1,6 +1,6 @@
 use crate::{Arrival, Barter, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, Wire};
-use ff_content::{ClockId, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use ff_content::{ClockId, Guild, ItemId, MachineId, RecipeId, StructureId, Trade, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
 
 wire_enum! {
@@ -112,11 +112,19 @@ wire_enum! {
         /// What doesn't fit into the bag waits in a parcel at the player's feet; `Take`
         /// empties it. Horses and hand carts too, but no carts on routes and no routes.
         39 RemoveMany { entities: Marked },
+        /// Takes up one or two trades, or lays them down. Only on the own team's land.
+        /// Refused when the bag holds more than would fit afterwards.
+        56 ChooseTrades { first: Option<Trade>, second: Option<Trade> },
+        /// Eats a meal or drinks a drink out of the bag.
+        57 Eat { item: ItemId },
         /// Brings goods to a guild clock within reach. `bonus` 0 mends it; 1 to 4 choose what
         /// a mended clock helps with, and the first choice costs nothing: `amount` 0.
         42 GiveForClock { clock: ClockId, bonus: u8, item: ItemId, amount: u32 },
         /// Keeps one of the drawings that a clock of the team offers.
         43 KeepDrawing { clock: ClockId, unlock: UnlockId },
+        /// Joins a guild, from the second stage on. The first one is free; changing over takes
+        /// that guild's price out of the bag.
+        46 ChooseGuild { guild: Guild },
         /// Puts a barter offer on a cart yard of the own team, within reach, or takes it off.
         /// Carts of other teams with a stop there swap goods as it says.
         50 OfferTrade { yard: EntityId, offer: Option<Barter> },
