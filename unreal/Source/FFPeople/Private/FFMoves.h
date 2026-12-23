@@ -72,6 +72,13 @@ namespace FFPerson
 		int Blows(Does What, double Seconds) const;
 		/// Where the thing in the right hand is: handle along x, striking face along y.
 		Place Held(const std::vector<Place>& Now) const { return Now[KeyBone[HandR]] * Grip; }
+		/// Where a weapon in the right hand is: origin at its guard, the blade along y, its edge along z.
+		Place Wielded(const std::vector<Place>& Now_) const
+		{
+			const Place Grip_ = Held(Now_);
+			const Vec Along = Grip_.R * Vec{1, 0, 0}, Edge = Grip_.R * Vec{0, 1, 0};
+			return {Quat::Of(Along.Cross(Edge), Along, Edge), Grip_.P + Along * 0.052f};
+		}
 		/// The middle of what both arms carry.
 		Place HeldInBoth(const std::vector<Place>& Now) const;
 		/// How far below the eyes the right hand is in this clip, on average, in radians.

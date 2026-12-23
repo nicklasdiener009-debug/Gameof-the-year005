@@ -34,6 +34,8 @@ pub struct Bag {
     all: Option<All>,
     /// The cart rounds are shown instead of the yard's load.
     rounds: bool,
+    /// The horse or cart shown was asked to go back into the bag.
+    gave: bool,
 }
 
 impl Bag {
@@ -53,6 +55,9 @@ impl Bag {
             return self.show_bag(ui, kit);
         }
         if self.chest["machine"].is_null() {
+            if self.gave {
+                return Next::Close;
+            }
             let w = kit.window(ui, &kit.say("bag.inside"), vec2(620.0, 220.0));
             kit.write_in(ui.painter(), w.room.min, w.room.width(), &kit.say("bag.gone"), BIG, TEXT, Weight::Medium);
             return if w.closed { Next::Close } else { Next::Stay };
@@ -209,7 +214,10 @@ impl Bag {
         let both = both.clamp(2 * FEWEST_COLUMNS, MOST_COLUMNS);
         let (columns, rows) = share_columns(slots_of(&self.chest), slots_of(&self.bag), both);
         let size = vec2(both as f32 * STEP + 126.0, HEAD_ROOM + rows as f32 * STEP + 212.0);
-        let title = kit.words.name("machine", text_of(&self.chest["machine"]));
+        // A horse or a hand cart is no chest, but opens the same way.
+        let vehicle = self.chest["of"] == "transport";
+        let of = if vehicle { "transport" } else { "machine" };
+        let title = kit.words.name(of, text_of(&self.chest["machine"]));
         let w = kit.window(ui, &title, size);
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
@@ -218,6 +226,13 @@ impl Bag {
             let button = Rect::from_min_size(hint.left_top() - vec2(0.0, 8.0), vec2(150.0, 28.0));
             if kit.button_at(ui, button, &kit.say("rounds.title"), Kind::Plain, true).clicked() {
                 self.rounds = true;
+            }
+        }
+        if vehicle {
+            let button = Rect::from_min_size(hint.left_top() - vec2(0.0, 8.0), vec2(150.0, 28.0));
+            if kit.button_at(ui, button, &kit.say("bag.give_back"), Kind::Plain, true).clicked() {
+                self.gave = true;
+                next = Next::Wish(json!({"do": "give_back", "entity": self.chest_id}));
             }
         }
         let words = kit.say("bag.hint");

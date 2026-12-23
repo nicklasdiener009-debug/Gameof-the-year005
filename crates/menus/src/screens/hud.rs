@@ -21,6 +21,7 @@ const WOUNDS: usize = 3;
 pub struct Hud {
     lesson: Value,
     body: Value,
+    season: Value,
     /// The answer to the plan kept on the screen.
     plan: Value,
     since: f64,
@@ -45,12 +46,14 @@ impl Hud {
         }
         self.lesson = lesson;
         self.body = door.ask(&json!({"ask": "body"}));
+        self.season = door.ask(&json!({"ask": "season"}));
     }
 
     pub fn show(&self, ui: &Ui, kit: &Kit, play: &Play, now: f64) {
         let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Background, Id::unique("hud")));
         let screen = ui.ctx().content_rect();
         self.leaf(&p, kit, play, screen, now);
+        self.season(&p, kit, screen);
         self.plan(&p, kit, screen);
         hands(&p, kit, play, screen);
         self.wounds(&p, kit, play, screen);
@@ -153,6 +156,27 @@ impl Hud {
         for (y, done) in marks {
             tick(kit, &p, at + vec2(1.0, y + 2.0), done.map_or(0.0, |at| ((now - at) / 0.5) as f32));
         }
+    }
+
+    /// The season and what it does, at the top. Known in advance, so that factories are
+    /// planned around it.
+    fn season(&self, p: &Painter, kit: &Kit, screen: Rect) {
+        let s = &self.season;
+        let id = text_of(&s["season"]);
+        if id.is_empty() {
+            return;
+        }
+        let w = &kit.words;
+        let left = w.number(num(&s["left_min"]), 0);
+        let title = w.with("hud.season", &[("season", &w.say(&format!("season.{id}"))), ("n", &left)]);
+        let pct = |key: &str| format!("{} %", w.number(num(&s[key]), 0));
+        let yields =
+            w.with("hud.season.yields", &[("field", &pct("field")), ("water", &pct("water")), ("wind", &pct("wind"))]);
+        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 16.0), vec2(300.0, 50.0));
+        kit.look.plate(p, "leaf", place.expand(4.0));
+        let middle = place.center().x;
+        kit.write(p, pos2(middle, place.top() + 16.0), Align2::CENTER_CENTER, &title, BODY, HEAD, Weight::Bold);
+        kit.write(p, pos2(middle, place.top() + 36.0), Align2::CENTER_CENTER, &yields, SMALL, SOFT, Weight::Regular);
     }
 
     /// What the plan kept on the screen still needs: each machine with how many stand of

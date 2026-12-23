@@ -28,3 +28,9 @@ What `unreal/Source/FFPeople` does: other players' bodies and the player's own a
 by the building, and their way is worked out from the building, their number and the shared clock, so everybody sees
 the same and nothing is sent or saved. A rule that needs them (geese that call, dogs that follow) has to put them in
 the simulation first. Horses and carts are not theirs: the library's drawing already moves those.
+
+**2026-12-23, whoever fights is a person like everybody else.** The same body and legs; the hands are put where the fight rules have the weapon (`FFDoings.h` holds the rules' numbers, a test holds them to `content/data/balance/fights.json`), and the own arms are drawn at that place, not before the eyes. Weapon and armour are read from the library's `FfSword`; while it doesn't say them, everybody has a longsword and work clothes.
+
+**2026-12-23, the team is a cloth.** A red-to-purple kerchief with work clothes, and the cloth on the left hip over armour, both from the clothes models. Armour is one skinned mesh for each kind and each of head, body and limbs, decimated from the clothes models, and follows the body's bones. Under a helmet the worker's cap is left off.
+
+**2026-12-23, animals are drawn in parts.** Body, neck with head and legs, turned at joints by `FFAnimalMoves`, without a skeleton: they are small, many and seen from a few metres.
