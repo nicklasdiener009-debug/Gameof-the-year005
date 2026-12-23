@@ -36,7 +36,8 @@
     "Clashed": "blade_clash",
     "Fell": "body_falls",
     "GotUp": "armour_leather",
-    "NewBreath": "breath"
+    "NewBreath": "breath",
+    "TripOver": {"silent": "no sound yet"}
   },
   "PlayerCommand": {
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
@@ -162,7 +163,9 @@
     "Rides": {"silent": "positions many times a second"},
     "Carts": {"silent": "positions of carts, not a happening"},
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
-    "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"}
+    "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"},
+    "Party": {"silent": "state; no sound yet"},
+    "Round": {"silent": "state; no sound yet"}
   },
   "End": {
     "Other": "link_lost",

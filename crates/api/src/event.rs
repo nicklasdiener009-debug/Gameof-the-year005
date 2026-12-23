@@ -77,5 +77,8 @@ wire_enum! {
         54 GotUp { who: PlayerId },
         /// Whoever struck somebody down gets back so much life, in hundredths of a point.
         55 NewBreath { who: PlayerId, life: u32 },
+        /// A player's trip into a round is over: `out` alive, or else lost. Told only to them,
+        /// before they are sent home.
+        74 TripOver { out: bool },
     }
 }

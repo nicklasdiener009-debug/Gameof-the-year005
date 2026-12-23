@@ -9,7 +9,8 @@ use crate::guesses::Guesses;
 use crate::guest::Guest;
 use crate::hours;
 use crate::place::Place;
-use ff_api::{Axis, PlayerCommand, Refusal, ServerCommand, TeamId};
+use crate::rounds::Rounds;
+use ff_api::{Axis, PlayerCommand, PlayerId, ServerCommand, TeamId};
 use ff_base::{StateHash, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
 use ff_net::{Channel, ConnectionId, Event, Fingerprint, Limits, Listener};
@@ -64,6 +65,8 @@ pub struct Options {
     pub one_team: bool,
     /// Only who has the token with this hash founds the first team. Until then all others wait.
     pub owner: Option<[u8; 32]>,
+    /// The map of the rounds, which clients carry too. With one, teams can set off.
+    pub round_map: Option<Arc<Map>>,
     /// The time since 1970. Tests bring their own.
     pub clock: fn() -> Duration,
     pub limits: Limits,
@@ -85,14 +88,25 @@ impl Default for Options {
             open_teams: false,
             one_team: false,
             owner: None,
+            round_map: None,
             clock: hours::clock,
             limits: Limits::server(),
         }
     }
 }
 
+/// Who somebody at the door says they are. It has been checked.
+#[derive(Clone)]
+pub(crate) struct Waiting {
+    pub name: String,
+    pub team: TeamId,
+    pub token: Token,
+    pub run: u64,
+    pub code: JoinCode,
+}
+
 /// How far a connection has got.
-enum Client {
+pub(crate) enum Client {
     New {
         since: u64,
     },
@@ -102,13 +116,16 @@ enum Client {
         /// It knows what world this is.
         asked: bool,
     },
+    /// Away on a trip and not yet in its round, or on the way home: asked again each tick.
+    Waiting(Box<Waiting>),
     Playing(Box<Guest>),
 }
 
 pub struct Server {
-    home: Place,
-    listener: Listener,
-    clients: BTreeMap<ConnectionId, Client>,
+    pub(crate) home: Place,
+    pub(crate) rounds: Rounds,
+    pub(crate) listener: Listener,
+    pub(crate) clients: BTreeMap<ConnectionId, Client>,
     guesses: Guesses,
     opening: Opening,
     map: StateHash,
@@ -163,11 +180,14 @@ impl Server {
                 (game, store, world)
             }
         };
+        let home = Place::new(world, game, store);
         let identity = files::identity(folder)?;
         let listener = Listener::open(options.listen, &identity, options.limits.clone())
             .map_err(|e| format!("can't listen on {}: {e}", options.listen))?;
+        let rounds = Rounds::open(folder, content.clone(), &options, &home)?;
         let mut server = Self {
-            home: Place::new(world, game, store),
+            home,
+            rounds,
             listener,
             clients: BTreeMap::new(),
             guesses: Guesses::default(),
@@ -181,9 +201,10 @@ impl Server {
         };
         let epoch = server.home.store.epoch();
         server
+            .home
             .carry_out(&Entry::Server { command: ServerCommand::Started { epoch } })?
             .map_err(|w| format!("{w:?}"))?;
-        server.flush()?;
+        server.last_flush = server.home.flush()?;
         Ok(server)
     }
 
@@ -203,16 +224,6 @@ impl Server {
 
     pub fn players(&self) -> usize {
         self.clients.values().filter(|c| matches!(c, Client::Playing(_))).count()
-    }
-
-    /// Notes an entry of the home world, then carries it out.
-    fn carry_out(&mut self, entry: &Entry) -> Result<Result<(), Refusal>, String> {
-        self.home.carry_out(entry)
-    }
-
-    fn flush(&mut self) -> Result<(), String> {
-        self.last_flush = self.home.flush()?;
-        Ok(())
     }
 
     /// Computes one step. After an error the server must stop: the next start recovers
@@ -243,8 +254,39 @@ impl Server {
             self.act(id)?;
         }
         self.home.advance();
-        if self.home.game.step().is_multiple_of(STEPS_PER_TICK) {
-            self.after_tick()?;
+        self.rounds.places.values_mut().for_each(Place::advance);
+        let home_tick = self.home.game.step().is_multiple_of(STEPS_PER_TICK);
+        if home_tick {
+            self.set_off()?;
+            self.after_tick(None)?;
+        }
+        let ids: Vec<u64> = self.rounds.places.keys().copied().collect();
+        for id in ids {
+            if self.rounds.places.get(&id).is_some_and(|p| p.game.step().is_multiple_of(STEPS_PER_TICK)) {
+                self.after_tick(Some(id))?;
+            }
+        }
+        if home_tick {
+            self.pump()?;
+            self.let_in_the_waiting()?;
+        }
+        Ok(())
+    }
+
+    /// Whoever waits at the door may be able to come in now: home again, or back into a round.
+    fn let_in_the_waiting(&mut self) -> Result<(), String> {
+        let waiting: Vec<(ConnectionId, Waiting)> = self
+            .clients
+            .iter()
+            .filter_map(|(id, c)| match c {
+                Client::Waiting(w) => Some((*id, (**w).clone())),
+                _ => None,
+            })
+            .collect();
+        for (id, w) in waiting {
+            if matches!(self.clients.get(&id), Some(Client::Waiting(_))) {
+                self.hello(id, w.name, w.team, &w.token, w.run, &w.code)?;
+            }
         }
         Ok(())
     }
@@ -275,12 +317,12 @@ impl Server {
         if let Some(command) = hours::due((self.options.clock)(), world.tick(), world.raids().next_hour(), |hour| {
             world.raids().is_over(hour)
         }) {
-            let _ = self.carry_out(&Entry::Server { command })?;
+            let _ = self.home.carry_out(&Entry::Server { command })?;
         }
         // No lobby yet, so nobody else can find an opponent.
         let world = &self.home.game.world;
         if let Some(hour) = world.raids().needs_match(world.tick()) {
-            let _ = self.carry_out(&Entry::Server { command: ServerCommand::MatchHere { hour } })?;
+            let _ = self.home.carry_out(&Entry::Server { command: ServerCommand::MatchHere { hour } })?;
         }
         Ok(())
     }
@@ -289,39 +331,47 @@ impl Server {
     fn act(&mut self, id: ConnectionId) -> Result<(), String> {
         let Some(Client::Playing(guest)) = self.clients.get_mut(&id) else { return Ok(()) };
         guest.refill();
-        let (player, step) = (guest.player, self.home.game.step());
+        let Some(place) = guest.at.map_or(Some(&mut self.home), |id| self.rounds.places.get_mut(&id)) else {
+            return Ok(());
+        };
+        let (player, step) = (guest.player, place.game.step());
         // The body goes there at the end of the step, so a movement taken out now comes
         // after the commands.
         let walked = guest.moves.done();
-        let armed = self.home.game.world.fights().is_armed(player);
+        let armed = place.game.world.fights().is_armed(player);
         if let Some(next) = guest.moves.next_step() {
             // who holds a sword says nothing about looking up
             if let Stride::Walk(m) = next {
-                self.home.news.doings.looks_up(player, m.look_up);
+                place.news.doings.looks_up(player, m.look_up);
             }
             let command = next.command(armed);
             // An input holds until the next one, so only a new one has to be noted. That of a
             // fight is always new: it says what the player has seen.
-            if self.home.game.world.players().get(player).is_some_and(|p| !same_input(&p.input, &command)) {
+            let new = |p: &ff_players::Player| p.here && !same_input(&p.input, &command);
+            if place.game.world.players().get(player).is_some_and(new) {
                 let entry = Entry::Move { player, command: command.clone() };
-                if self.carry_out(&entry)?.is_ok() {
-                    self.home.news.doings.did(player, &command, step);
+                if place.carry_out(&entry)?.is_ok() {
+                    place.news.doings.did(player, &command, step);
                 }
             }
         }
-        self.obey(id, step, walked)
+        self.obey(id, walked)
     }
 
     /// Carries out the commands of a player that don't have to wait any more.
-    fn obey(&mut self, id: ConnectionId, step: u64, walked: u32) -> Result<(), String> {
+    fn obey(&mut self, id: ConnectionId, walked: u32) -> Result<(), String> {
         loop {
             let Some(Client::Playing(guest)) = self.clients.get_mut(&id) else { return Ok(()) };
+            let Some(place) = guest.at.map_or(Some(&mut self.home), |id| self.rounds.places.get_mut(&id)) else {
+                return Ok(());
+            };
+            let step = place.game.step();
             let Some((number, command)) = guest.next_command(step, walked) else { return Ok(()) };
             let (player, name) = (guest.player, guest.name.clone());
-            let _ = self.carry_out(&Entry::Act { player, number, command: command.clone() })?;
-            let answer = self.home.game.person(&name).and_then(|p| p.answer(number)).cloned();
+            let _ = place.carry_out(&Entry::Act { player, number, command: command.clone() })?;
+            let answer = place.game.person(&name).and_then(|p| p.answer(number)).cloned();
             if answer.as_ref().is_some_and(|a| a.answer == Answer::Done {}) {
-                self.home.news.doings.did(player, &command, step);
+                place.news.doings.did(player, &command, step);
             }
             if let (Some(answer), Some(Client::Playing(guest))) = (answer, self.clients.get_mut(&id)) {
                 guest.answered(answer);
@@ -329,19 +379,26 @@ impl Server {
         }
     }
 
-    fn after_tick(&mut self) -> Result<(), String> {
-        let players = self.players();
-        let guests = self.clients.iter_mut().filter_map(|(id, c)| match c {
-            Client::Playing(guest) => Some((*id, &mut **guest)),
-            _ => None,
-        });
+    /// `at`: the round, `None` for the home world.
+    fn after_tick(&mut self, at: Option<u64>) -> Result<(), String> {
+        let guests: Vec<_> = self
+            .clients
+            .iter_mut()
+            .filter_map(|(id, c)| match c {
+                Client::Playing(guest) if guest.at == at => Some((*id, &mut **guest)),
+                _ => None,
+            })
+            .collect();
+        let players = guests.len();
+        let Some(place) = at.map_or(Some(&mut self.home), |id| self.rounds.places.get_mut(&id)) else { return Ok(()) };
         let (out, flushed) =
-            self.home.after_tick(&self.options, self.opening.content, players, guests, &self.listener)?;
+            place.after_tick(&self.options, self.opening.content, players, guests.into_iter(), &self.listener)?;
+        place.news.forget();
         self.last_flush = flushed.unwrap_or(self.last_flush);
         for (id, messages) in out {
             messages.iter().for_each(|m| self.send(id, m));
         }
-        self.home.news.forget();
+        self.cross_over(at);
         Ok(())
     }
 
@@ -357,7 +414,7 @@ impl Server {
     }
 
     /// Ends a connection and says why.
-    fn part(&mut self, id: ConnectionId, reason: &str, again: bool, end: End) {
+    pub(crate) fn part(&mut self, id: ConnectionId, reason: &str, again: bool, end: End) {
         self.send(id, &ServerMessage::Bye { reason: reason.into(), again, end });
         self.listener.disconnect(id);
         self.clients.remove(&id);
@@ -366,12 +423,15 @@ impl Server {
     /// The connection is over: the body stays and stands still. Commands that waited for a
     /// movement wait in vain now. Whoever put something away and quit has still done it.
     fn leave(&mut self, id: ConnectionId) -> Result<Option<String>, String> {
-        self.obey(id, self.home.game.step(), u32::MAX)?;
+        self.obey(id, u32::MAX)?;
         let Some(Client::Playing(guest)) = self.clients.remove(&id) else { return Ok(None) };
-        if self.home.game.world.players().get(guest.player).is_some_and(|p| p.here) {
-            let _ = self.carry_out(&Entry::Server { command: ServerCommand::Leave { player: guest.player } })?;
+        if let Some(place) = guest.at.map_or(Some(&mut self.home), |id| self.rounds.places.get_mut(&id)) {
+            // Who has set off or got out has left the world already.
+            if place.game.world.players().get(guest.player).is_some_and(|p| p.here) {
+                let _ = place.carry_out(&Entry::Server { command: ServerCommand::Leave { player: guest.player } })?;
+            }
+            place.news.doings.left(guest.player);
         }
-        self.home.news.doings.left(guest.player);
         Ok(Some(guest.name))
     }
 
@@ -388,7 +448,7 @@ impl Server {
         let now = self.home.game.step();
         let late = |c: &Client| match c {
             Client::New { since } | Client::Known { since, .. } => now > since + HELLO_WITHIN_STEPS,
-            Client::Playing(_) => false,
+            Client::Waiting(_) | Client::Playing(_) => false,
         };
         let gone: Vec<ConnectionId> = self.clients.iter().filter(|(_, c)| late(c)).map(|(id, _)| *id).collect();
         for id in gone {
@@ -406,6 +466,19 @@ impl Server {
                 return Ok(());
             }
             Some(Client::Known { since, asked }) => Some((*since, *asked)),
+            Some(Client::Waiting(_)) => {
+                return match ClientMessage::decode(channel, bytes) {
+                    Ok(ClientMessage::Moves { .. } | ClientMessage::Swings { .. } | ClientMessage::Ping { .. }) => {
+                        Ok(())
+                    }
+                    Ok(ClientMessage::Bye {}) => {
+                        self.listener.disconnect(id);
+                        self.clients.remove(&id);
+                        Ok(())
+                    }
+                    _ => self.throw_out(id, BAD_MESSAGE),
+                };
+            }
             Some(Client::Playing(_)) => None,
         };
         let Ok(message) = ClientMessage::decode(channel, bytes) else { return self.throw_out(id, BAD_MESSAGE) };
@@ -424,25 +497,29 @@ impl Server {
             };
         }
         let Some(Client::Playing(guest)) = self.clients.get_mut(&id) else { return Ok(()) };
+        let Some(place) = guest.at.map_or(Some(&mut self.home), |id| self.rounds.places.get_mut(&id)) else {
+            return Ok(());
+        };
         match message {
             ClientMessage::Hello { .. } | ClientMessage::Ask {} => return self.throw_out(id, BAD_MESSAGE),
             ClientMessage::Commands { list } => {
-                if let Err(why) = guest.receive(&self.home.game, list) {
+                if let Err(why) = guest.receive(&place.game, list) {
                     return self.throw_out(id, why);
                 }
             }
             ClientMessage::Moves { list } => guest.moves.receive(&list),
             ClientMessage::Swings { list } => guest.moves.receive(&list),
             ClientMessage::RequestSite { site } => {
-                if guest.ask_again(site, self.home.game.step()) {
+                if guest.ask_again(site, place.game.step()) {
                     // The same changes must give the same site, so this is a bug to look into.
                     say(&format!("site {} differs for {}", site.0, guest.name));
                 }
             }
             ClientMessage::Ping { id: ping } => {
-                let step = self.home.game.step();
+                let step = place.game.step();
                 self.send(id, &ServerMessage::Pong { id: ping, step });
             }
+            ClientMessage::Ready { yes, map } => guest.ready = yes.then_some(map),
             ClientMessage::Bye {} => {
                 self.leave(id)?;
                 self.listener.disconnect(id);
@@ -529,8 +606,15 @@ impl Server {
             self.part(id, no.text(), false, no.end());
             return Ok(());
         }
-        let same = |c: &Client| matches!(c, Client::Playing(g) if g.name == name);
-        let older = self.clients.iter().find(|(_, c)| same(c)).map(|(id, _)| *id);
+        let same = |(other, c): &(&ConnectionId, &Client)| {
+            **other != id
+                && match c {
+                    Client::Playing(g) => g.name == name,
+                    Client::Waiting(w) => w.name == name,
+                    _ => false,
+                }
+        };
+        let older = self.clients.iter().find(same).map(|(id, _)| *id);
         if !self.listener.admit(id, older) {
             self.part(id, "This server is full.", true, End::WorldFull {});
             return Ok(());
@@ -539,30 +623,67 @@ impl Server {
             self.leave(older)?;
             self.part(older, "You are now playing from another place.", false, End::Elsewhere {});
         }
+        let waiting = Waiting { name, team, token: token.clone(), run, code: code.clone() };
+        // Home is the door: where somebody is, the home world says.
+        let world = &self.home.game.world;
+        let away = self
+            .home
+            .game
+            .person(&waiting.name)
+            .and_then(|p| Some((world.trips()?.away(p.player)?.host, world.players().get(p.player)?.team)));
+        if let Some((host, team)) = away {
+            let inside = self.rounds.places.get(&host).is_some_and(|p| {
+                let player = p.game.person(&waiting.name).map(|p| p.player);
+                player.is_some_and(|id| p.game.world.round().is_some_and(|r| r.pocket(id).is_some()))
+            });
+            if inside && self.join_round(host, &waiting, team)?.is_some() {
+                self.welcome(id, Some(host), &waiting, team);
+            } else {
+                self.clients.insert(id, Client::Waiting(Box::new(waiting)));
+            }
+            return Ok(());
+        }
         let new = self.home.game.code(team).is_none().then(|| JoinCode::from_random(files::random()));
-        let join = Entry::Join { name: name.clone(), team, token: hash, run, code: new };
-        if self.carry_out(&join)?.is_err() {
+        let join = Entry::Join { name: waiting.name.clone(), team, token: hash, run, code: new };
+        if self.home.carry_out(&join)?.is_err() {
             self.part(id, "You can't join now.", false, End::Other {});
             return Ok(());
         }
-        let Some(person) = self.home.game.person(&name) else { return Ok(()) };
-        let (player, done, same_run) = (person.player, person.done, person.done_by == person.run);
-        let team = self.home.game.world.players().get(player).map_or(team, |p| p.team);
-        let code = self.home.game.code(team).cloned().unwrap_or_default();
-        let welcome = ServerMessage::Welcome {
-            player,
-            team,
-            step: self.home.game.step(),
-            done,
-            same_run,
-            map: self.map,
-            code,
-            world: self.home.world,
-        };
-        say(&format!("{name} joined team {}", team.0));
-        let guest = Guest::new(&self.home.game, name, player, team, welcome);
-        self.clients.insert(id, Client::Playing(Box::new(guest)));
+        let Some(person) = self.home.game.person(&waiting.name) else { return Ok(()) };
+        let team = self.home.game.world.players().get(person.player).map_or(team, |p| p.team);
+        say(&format!("{} joined team {}", waiting.name, team.0));
+        self.welcome(id, None, &waiting, team);
         Ok(())
+    }
+
+    /// Notes in a round that somebody is there, and gives their number in it.
+    pub(crate) fn join_round(&mut self, round: u64, who: &Waiting, team: TeamId) -> Result<Option<PlayerId>, String> {
+        let Some(place) = self.rounds.places.get_mut(&round) else { return Ok(None) };
+        let join =
+            Entry::Join { name: who.name.clone(), team, token: token_hash(&who.token), run: who.run, code: None };
+        if place.carry_out(&join)?.is_err() {
+            return Ok(None);
+        }
+        Ok(place.game.person(&who.name).map(|p| p.player))
+    }
+
+    /// Somebody who has joined the home world (`at: None`) or a round plays from now on.
+    pub(crate) fn welcome(&mut self, id: ConnectionId, at: Option<u64>, who: &Waiting, team: TeamId) {
+        let (place, map) = match at {
+            None => (&self.home, self.map),
+            Some(round) => match (self.rounds.places.get(&round), &self.rounds.map) {
+                (Some(place), Some((_, map))) => (place, *map),
+                _ => return,
+            },
+        };
+        let Some(person) = place.game.person(&who.name) else { return };
+        let (player, done, same_run) = (person.player, person.done, person.done_by == person.run);
+        let code = self.home.game.code(team).cloned().unwrap_or_default();
+        let step = place.game.step();
+        let welcome = ServerMessage::Welcome { player, team, step, done, same_run, map, code, world: place.world };
+        let mut guest = Guest::new(&place.game, who.name.clone(), player, team, welcome);
+        guest.at = at;
+        self.clients.insert(id, Client::Playing(Box::new(guest)));
     }
 
     /// Stops in good order: everybody leaves, a last save is written, and the log is closed.
@@ -578,6 +699,9 @@ impl Server {
             self.part(id, "The server stops.", true, End::Closed {});
         }
         self.listener.close();
+        for place in std::mem::take(&mut self.rounds.places).into_values() {
+            place.close(self.opening.content)?;
+        }
         self.home.close(self.opening.content)
     }
 }

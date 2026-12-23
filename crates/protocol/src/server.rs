@@ -18,6 +18,10 @@ const LONGEST_REASON: usize = 1000;
 /// Bytes.
 pub const LONGEST_WORLD_NAME: usize = 120;
 pub const MOST_TEAMS_TOLD: usize = 64;
+/// More than a team can have online.
+pub const MOST_PARTY: usize = 16;
+/// Chests told at once.
+pub const MOST_CHESTS: usize = 64;
 
 messages! {
     /// From server to client.
@@ -90,6 +94,13 @@ messages! {
         /// How this player is, whenever that changes: life and the parts of the body, in
         /// hundredths of what is whole. `lies` is the step at which they get up again.
         31 Health { life: u8, parts: Vec<u8>, lies: Option<u64> } Reliable 32;
+        /// At home, to the members of a team, whenever it changes: who of them wants to set
+        /// off, and why they can't although they want to.
+        38 Party { ready: Vec<PlayerId>, why: Option<Refusal> } Reliable 128;
+        /// In a round, whenever it changes. `exits_open` and `ends` are steps of this world,
+        /// `leaves` the step at which the exit lets this player out. `chests` are those
+        /// within reach of the eye, 10 m: number, item and how many.
+        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
     }
 }
 
@@ -496,6 +507,8 @@ impl ServerMessage {
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
             Self::Welcome { code, .. } => code.fits(),
+            Self::Party { ready, .. } => ready.len() <= MOST_PARTY,
+            Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }

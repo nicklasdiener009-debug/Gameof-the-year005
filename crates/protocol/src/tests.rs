@@ -47,6 +47,7 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Bye {}, Reliable, vec![6]),
         (Ask {}, Reliable, vec![7]),
         (Swings { list: vec![swing(9)] }, Lossy, vec![8, 1, 9, 172, 2, 1, 2, 172, 2, 1, 5, 1, 254, 1]),
+        (Ready { yes: true, map: StateHash([7; 16]) }, Reliable, [vec![9, 1], vec![7; 16]].concat()),
     ]
 }
 
@@ -258,6 +259,12 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Health { life: 90, parts: vec![100, 0, 1, 2, 3, 4, 5], lies: Some(300) },
             Reliable,
             vec![31, 90, 7, 100, 0, 1, 2, 3, 4, 5, 1, 172, 2],
+        ),
+        (Party { ready: vec![PlayerId(4)], why: Some(Refusal::NoRoom {}) }, Reliable, vec![38, 1, 4, 1, 6]),
+        (
+            Round { exits_open: 300, ends: 400, leaves: Some(9), chests: vec![(EntityId(1), ItemId(3), 5)] },
+            Reliable,
+            vec![39, 172, 2, 144, 3, 1, 9, 1, 1, 3, 5],
         ),
     ]
 }

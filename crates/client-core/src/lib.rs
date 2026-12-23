@@ -39,7 +39,7 @@ pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
-pub use view::{Cart, Me, Note, Other, State, Vehicle};
+pub use view::{Cart, Me, Note, Other, Party, RoundNews, State, Vehicle};
 
 use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
@@ -197,6 +197,24 @@ impl Client {
             Source::Offline(_) => None,
             Source::Online(s) => s.world(),
         }
+    }
+
+    /// At home: whether this player wants to set off into a round. The team sets off when
+    /// all of it who are online want to. Lost while the line is down.
+    pub fn ready(&mut self, yes: bool) {
+        if let Source::Online(s) = &mut self.source {
+            s.ready(yes);
+        }
+    }
+
+    /// Who of the team wants to set off, at home.
+    pub fn party(&self) -> Option<&Party> {
+        self.view.party.as_ref()
+    }
+
+    /// The round one is in, with the chests nearby.
+    pub fn round(&self) -> Option<&RoundNews> {
+        self.view.round.as_ref()
     }
 
     /// The own player, once the server has said who that is.

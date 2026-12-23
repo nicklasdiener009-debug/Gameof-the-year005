@@ -1,6 +1,6 @@
 //! One short-lived world. Round owns admission and settlement, Players owns bags.
 use crate::{commands::HAND_REACH_MM, World};
-use ff_api::{Arrival, PlayerId, Refusal, Stack, TripId};
+use ff_api::{Arrival, Event, PlayerId, Refusal, Stack, TripId};
 use ff_base::{Bad, Pos, Reader, Wire};
 use ff_content::{Content, ItemId};
 use ff_expeditions::{Bags, Goods, Outcome, Round, Rules, Settle, Size};
@@ -181,11 +181,18 @@ impl World {
         }
     }
 
+    /// The tick at which the exits of a round open.
+    pub fn exits_open(&self) -> Option<u64> {
+        self.expedition.as_ref().map(|e| e.round.began().saturating_add(e.rules.first_exit))
+    }
+
     fn finish(&mut self, outcome: Outcome) {
-        let id = match outcome {
-            Outcome::GotOut { player, .. } | Outcome::Lost { player, .. } => player,
+        let (id, out) = match outcome {
+            Outcome::GotOut { player, .. } => (player, true),
+            Outcome::Lost { player, .. } => (player, false),
             Outcome::Got { .. } => unreachable!("no handover in a tick"),
         };
+        self.tell(id, Event::TripOver { out });
         let bag = self.players.bag_mut(id).expect("admitted");
         *bag = Bag::with_slots(vec![None; bag.slots().len()]);
         self.fights.send_off(id);

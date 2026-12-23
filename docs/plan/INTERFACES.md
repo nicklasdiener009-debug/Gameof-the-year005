@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 2 |
-| Messages | networking and server | `crates/protocol/` | 37 |
+| Messages | networking and server | `crates/protocol/` | 38 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -68,6 +68,9 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | client | Commands | reliable | number, number of the last move made before it, and body, several at once. The numbers of a player rise by one across all connections |
 | client | Moves | lossy | last 6 steps of movement, so one lost packet does no harm. With each how far up the player looks, in steps of 3 degrees from -30 to 30; anything else is refused. It is only for others to see and never gets into the simulation, the log or a save |
 | client | Swings | lossy | in place of Moves for whoever has a sword in the hand, or is about to: the last 6 steps of where the hand points, buttons, way and the step the others were seen at. Counted together with Moves, so at most one of the two a step. Without a sword in the hand it is a step on foot |
+| client | Ready (9) | reliable | yes or no to setting off into a round, and the hash of the map of the rounds that the client has. Not saved. The team sets off when all of it who are online say yes |
+| server | Party (38) | reliable | who of the own team is ready, and why they can't set off although they want to; when it changes |
+| server | Round (39) | reliable | in a round: the step at which the exits open and the one at which it ends, when the exit lets this player out, and the chests within 10 m; when it changes |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
 | server | SiteSnapshot | reliable, in parts | full state of one site at a tick |
@@ -113,6 +116,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 **Lost connection.** The body stays where it is, can be attacked, and can be taken over again for 5 minutes (`away_body_seconds`). After that: on a host it counts as dying there; at home it is put safely away. Nobody sees it or bumps into it, and it comes back at the same place, or on top of what was built there. Once the world has raids, it stays while one is running at that place. A ticket belongs to one player and one trip and works again until the trip ends.
 
 **Never trusted from a client**: positions beyond walking speed, reach, hits, amounts, time, ids.
+
+**Rounds on one server.** A server started with `--round-map` keeps the home world and each round as worlds of their own, on one listener, with the ledger inside the world folder (`rounds/<id>/`, `ledger/{a,b}/`). Home is the door: whoever says `Hello` with a name that is away joins that round if they are inside, and else waits for their `Welcome`. After each tick the server takes the next step of every trip from what is saved and what the ledger says, and flushes a world before it reads requests out of it. A group is let in when all of it waits; whoever is not there after 30 s of the round is turned away, and the group with them. Who got out or was lost is told by the event `TripOver {out}` before the `Bye`. A round is deleted once nobody is in it or on the way and the ledger, shut for it, has no open trip. A round that does not recover stops the server; only with `--recover-to` or `--accept-difference` is it renamed to `<id>.void` and its trips voided. Without the ledger files nothing is started while there are trips.
 
 ## 4. Save file and action log
 

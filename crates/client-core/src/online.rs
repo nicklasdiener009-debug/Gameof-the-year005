@@ -5,7 +5,7 @@ use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Cart, Note, Other, State, Vehicle, View};
+use crate::view::{Cart, Note, Other, Party, RoundNews, State, Vehicle, View};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
 use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
@@ -295,6 +295,14 @@ impl Online {
         })
     }
 
+    /// Says whether this player wants to set off. Lost without a line.
+    pub fn ready(&mut self, yes: bool) {
+        let map = self.round.as_ref().map_or(StateHash([0; 16]), |r| r.1);
+        if self.phase == Phase::Playing {
+            self.put(&ClientMessage::Ready { yes, map });
+        }
+    }
+
     /// The land of the rounds, which the server may send this player into.
     pub fn set_round_land(&mut self, land: Arc<Map>) {
         let hash = StateHash::of(&land.to_pack());
@@ -517,6 +525,10 @@ impl Online {
                 let parts = parts.try_into().unwrap_or([life; ff_protocol::PARTS]);
                 view.health = Health { life, parts, lies_until: lies };
             }
+            ServerMessage::Party { ready, why } => view.party = Some(Party { ready, why }),
+            ServerMessage::Round { exits_open, ends, leaves, chests } => {
+                view.round = Some(RoundNews { exits_open, ends, leaves, chests });
+            }
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -644,6 +656,7 @@ impl Online {
         self.then = None;
         self.fights.forget();
         view.health = Health::default();
+        (view.party, view.round) = (None, None);
         self.times.start(step);
         self.others.clear();
         self.doings.clear();

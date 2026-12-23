@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 const USE: &str = "\
 ff-server run --world DIR [--new SEED] [--listen ADDR] [--content DIR] [--map FILE]
-              [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
+              [--round-map FILE] [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
               [--save-every TICKS] [--name NAME] [--open-teams] [--one-team] [--accept-difference]
               [--accept-other-build] [--recover-to STEP|damage]
 ff-server replay SAVE LOG [--until STEP] [--content DIR] [--map FILE]
@@ -25,6 +25,8 @@ ff-server check SAVE [--content DIR] [--map FILE]
 standard output is `ready ADDRESS#FINGERPRINT`, which is what a client needs.
 The first player of a team founds it and gets a join code, which others need to come in.
 NAME is how players see this world before they come in.
+With --round-map FILE (a pack of the map of the rounds, which players carry too) teams can
+set off into rounds; the folder then holds the rounds and the ledger of the trips.
 With --one-team nobody can found a second one.
 With --open-teams everybody may join every team: for tests, bots and playing at home.
 
@@ -114,6 +116,7 @@ fn serve(words: &[String]) -> Done {
         "name",
         "content",
         "map",
+        "round-map",
         "ticks",
         "speed",
         "metrics",
@@ -145,6 +148,10 @@ fn serve(words: &[String]) -> Done {
     let metrics = words.options.get("metrics").map(File::create).transpose();
     let metrics = metrics.map_err(|e| Failed(3, format!("--metrics: {e}")))?;
     let (content, map) = words.ground()?;
+    if let Some(file) = words.options.get("round-map") {
+        let round = Map::from_pack(&content, &load(file)?).map_err(|e| Failed(3, format!("{file}: {e}")))?;
+        options.round_map = Some(Arc::new(round));
+    }
 
     let stop = Stop::default();
     stop.on_signals();

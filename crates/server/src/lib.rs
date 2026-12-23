@@ -15,6 +15,7 @@ mod guest;
 mod hours;
 mod place;
 pub mod program;
+mod rounds;
 mod run;
 mod server;
 
