@@ -160,6 +160,9 @@ impl Ground for Map {
     fn inside(&self, x: i32, z: i32) -> bool {
         self.pack.land.inside(x, z)
     }
+    fn taken(&self, area: &Box3) -> bool {
+        self.great_clock_foundations().is_some_and(|h| h.overlaps(area))
+    }
 }
 
 /// Trees and rocks, then buildings that stand from the start.

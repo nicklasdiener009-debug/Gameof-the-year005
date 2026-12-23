@@ -2,7 +2,7 @@
 
 use crate::{Fights, LoadError, World};
 use ff_animals::{Animals, Carts, Rules};
-use ff_api::{BuildKind, PlayerId, Refusal, SiteChange, SiteId};
+use ff_api::{Box3, BuildKind, PlayerId, Refusal, SiteChange, SiteId, Solids};
 use ff_base::{wire_struct, Bad, Reader, Renumber, Section, Wire};
 use ff_building::{Building, Shape};
 use ff_content::{Content, ItemId};
@@ -11,6 +11,16 @@ use ff_progress::Progress;
 use ff_terrain::Map;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+struct Foundations<'a>(&'a Map);
+
+impl Solids for Foundations<'_> {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        if let Some(house) = self.0.great_clock_foundations().filter(|h| h.overlaps(area)) {
+            each(&house);
+        }
+    }
+}
 
 // Section numbers are in every save. One is never used again for something else.
 /// Seed, epoch, step, next id, balance, when machines last worked on start sites, who left when.
@@ -191,6 +201,8 @@ impl World {
             world.fights = read("fights", bytes, None, |r| Fights::read(&c, step, r))?;
         }
         world.break_again();
+        // A save from before the foundations of the great clock may have a horse inside them.
+        world.animals.make_way(&Foundations(&world.map));
         if let Some(bytes) = trips {
             world.travel = Some(read("trips", bytes, names, |r| crate::travel::Travel::read(&world, r))?);
         }
