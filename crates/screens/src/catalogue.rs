@@ -99,6 +99,9 @@ pub struct Tier {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Machine {
+    /// How many recipes it takes in turn; 0: one recipe.
+    #[serde(default)]
+    pub pattern: u8,
     pub id: String,
     pub name: String,
     pub stage: String,

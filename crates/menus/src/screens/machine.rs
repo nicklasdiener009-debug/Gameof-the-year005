@@ -187,6 +187,14 @@ impl Machine {
         let head = cut_top(&mut place, 30.0);
         inside(ui, head, "recipes head", |ui| kit.heading(ui, &kit.say("machine.recipes")));
         let mut next = Next::Stay;
+        // A loom holds several, in turn: choosing one of them again takes it out.
+        let turns = a["turns"].as_u64().unwrap_or(0);
+        if turns > 1 {
+            let line = cut_top(&mut place, 22.0);
+            inside(ui, line, "recipes turns", |ui| {
+                ui.label(egui::RichText::new(kit.say("machine.turns")).size(BODY).color(TEXT));
+            });
+        }
         // Beside each other when nothing else stands in the middle.
         let columns = if place.width() > 640.0 { 2 } else { 1 };
         scrolled(ui, place, "recipes", |ui| {
@@ -196,13 +204,14 @@ impl Machine {
             let all = ui.allocate_exact_size(vec2(place.width() - 14.0, rows as f32 * 70.0 + 4.0), Sense::hover()).0;
             for (i, c) in choices.iter().enumerate() {
                 let id = text_of(&c["recipe"]);
-                let chosen = a["work"] == id;
+                let held = list(&a["pattern"]).iter().any(|r| r == id);
+                let chosen = a["work"] == id || held;
                 let step = vec2((i % columns) as f32 * (wide + 12.0), (i / columns) as f32 * 70.0);
                 let on = Rect::from_min_size(all.min + vec2(0.0, 1.0) + step, vec2(wide, 60.0));
                 let name = kit.words.name("recipe", id);
                 let card =
                     kit.card(ui, on, ui.scope_id().with(id), &name, if chosen { Card::Chosen } else { Card::Plain });
-                if chosen && !self.seen {
+                if a["work"] == id && !self.seen {
                     card.scroll_to_me(Some(egui::Align::Center));
                 }
                 let p = ui.painter();
@@ -229,7 +238,7 @@ impl Machine {
                     "machine.recipe_tip",
                     &[("inputs", &spoken(kit, &c["inputs"])), ("outputs", &spoken(kit, &c["outputs"]))],
                 );
-                if kit.tip(card, &tip).clicked() && !chosen {
+                if kit.tip(card, &tip).clicked() && (held || !chosen) {
                     next = self.wish(json!({"do": "set_recipe", "recipe": id}));
                 }
             }

@@ -70,6 +70,8 @@ pub struct Flows {
 /// What a player sees when looking at a machine.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct View {
+    /// The recipes of a pattern, the one being worked on first; empty for every other machine.
+    pub pattern: Vec<RecipeId>,
     /// How often it has been improved: the first tier of `Machine::tiers` is 1.
     pub tier: u8,
     /// How many tiers there are for this machine.

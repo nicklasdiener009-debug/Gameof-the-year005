@@ -209,6 +209,13 @@ fn the_pattern_loom() {
     for recipe in chosen {
         s.act(ada, PlayerCommand::SetRecipe { entity: loom, recipe: Some(recipe) });
     }
+    // Both see all three on the loom's screen, and choosing one again takes it out.
+    s.until(30, "both see the three cloths", |s| {
+        [ada, bob].iter().all(|p| s.players[*p].client.machine(loom).is_some_and(|m| m.pattern.len() == 3))
+    });
+    s.act(bob, PlayerCommand::SetRecipe { entity: loom, recipe: Some(chosen[2]) });
+    s.until(30, "one is out", |s| s.players[ada].client.machine(loom).is_some_and(|m| m.pattern == chosen[..2]));
+    s.act(bob, PlayerCommand::SetRecipe { entity: loom, recipe: Some(chosen[2]) });
     let recipes = chosen.map(|r| s.content.recipe(r).unwrap().clone());
     for (item, amount) in recipes.iter().flat_map(|r| &r.inputs) {
         let item = s.content.item(*item).unwrap().id.clone();
