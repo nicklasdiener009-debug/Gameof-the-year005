@@ -67,6 +67,8 @@ pub enum Want {
     Paste,
     /// This goes into the clipboard.
     Copy(String),
+    /// Something was pressed: play this sound of `crates/sound/data/sounds.json`.
+    Sound(&'static str),
 }
 
 /// The key of each action. The actions are the `settings.key.*` of `text/settings.json`.
@@ -218,7 +220,7 @@ impl Menus {
     pub fn new(door: &dyn Door) -> Self {
         let ctx = egui::Context::default();
         let words = words::Words::new(door.ask(&json!({"ask": "catalogue"})));
-        let kit = Kit { look: Look::new(&ctx), words, spoken: Default::default() };
+        let kit = Kit { look: Look::new(&ctx), words, spoken: Default::default(), clicked: Default::default() };
         ctx.global_style_mut(style);
         Self {
             play: Play::default(),
@@ -394,6 +396,9 @@ impl Menus {
             if let egui::OutputCommand::CopyText(text) = command {
                 self.wants.push(Want::Copy(text.clone()));
             }
+        }
+        if self.kit.clicked.take() {
+            self.wants.push(Want::Sound("menu_press"));
         }
         self.follow(door, next);
         Painted {

@@ -365,6 +365,11 @@ impl Game {
         self.desks[who].known.door(&mut self.stage.players[who].client).send(&wish)
     }
 
+    /// What the menus ask of the engine, without the sounds of the clicks.
+    fn wants(&mut self, who: usize) -> Vec<Want> {
+        self.desks[who].menus.wants().into_iter().filter(|w| !matches!(w, Want::Sound(_))).collect()
+    }
+
     fn ask(&mut self, who: usize, question: Value) -> Value {
         self.desks[who].known.door(&mut self.stage.players[who].client).ask(&question)
     }
@@ -389,7 +394,7 @@ fn the_build_menu_counts_the_real_bag() {
     g.click(0, &name);
     g.click(0, "Build it");
     let hold = Want::Hold { kind: "machine".into(), id: "chest".into() };
-    assert_eq!(g.desks[0].menus.wants(), vec![hold]);
+    assert_eq!(g.wants(0), vec![hold]);
     let before = g.ask(0, json!({"ask": "bag"}));
     g.put_up("chest", 0);
     g.run(30);
@@ -480,14 +485,14 @@ fn the_settings_copy_an_invitation() {
     g.run(30);
     g.open(1, Screen::Settings);
     g.click(1, "Copy an invitation for friends");
-    let line = match &g.desks[1].menus.wants()[..] {
+    let line = match &g.wants(1)[..] {
         [Want::Copy(line)] => line.parse::<ff_screens::start::Invitation>().unwrap(),
         other => panic!("{other:?}"),
     };
     assert_eq!(line.address, g.stage.server.as_ref().unwrap().invitation());
     assert_eq!(Some(line.code.as_str()), g.stage.players[0].client.join_code());
     g.click(1, "Main menu");
-    assert_eq!(g.desks[1].menus.wants(), vec![Want::Home]);
+    assert_eq!(g.wants(1), vec![Want::Home]);
 }
 
 /// The lobby brings a player in before the engine has a handle.
