@@ -11,9 +11,9 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, GameSeen, LessonNews, MarketGood, MarketNews, Mount,
-    MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OwnBody, ParcelSeen, PieceSeen, Placed, RaidNews, Ride,
-    RouteSeen, ServerMessage, Shape, TeamNews, MOST_CHESTS, MOST_GAME,
+    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, GameSeen, LessonNews, MarketGood, MarketNews,
+    Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OwnBody, ParcelSeen, PieceSeen, Placed, RaidNews,
+    Ride, RouteSeen, ServerMessage, Shape, TeamNews, MOST_CHESTS, MOST_GAME,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
