@@ -17,6 +17,8 @@ WIDE = {"oak": 1.6, "dark_oak": 1.6, "pale_oak": 1.6, "black_wood": 1.6, "clay_t
 ROOFS = {"extractor": "clay_tile", "generator": "green_shingle"}
 # Two piers with a way through.
 GATES = ("raid_gate", "portal")
+# Open ground with a fence, so that the animals in it are seen.
+YARDS = ("pasture", "goose_pen", "kennel")
 # Horses and carts, which crates/drawing/src/moving.rs moves about.
 MOVERS = ("cart", "hand_cart", "mount", "rail", "boat")
 WHEEL = 0.55
@@ -196,6 +198,8 @@ def machine(one, level):
     w, h, d = size
     if one["id"] in GATES:
         return gate(size, ports, level)
+    if one["id"] in YARDS:
+        return yard(size, ports, level)
     if one["id"] in NEW:
         return newcomer(one, level)
     if h <= 4.0:
@@ -431,6 +435,40 @@ def coffer(size, ports, level):
             p.box("iron", (at - 0.05, 0.16, -z - 0.03), (at + 0.05, h - 0.15, z + 0.03))
     for port in ports:
         opening(p, port, level, False)
+    return p
+
+
+def yard(size, ports, level):
+    """A fence you can look over, with a gap on the east side and a trough along the side that has no belt."""
+    p, (w, _, d) = Piece(), size
+    x, z = w / 2 - 0.15, d / 2 - 0.15
+    gap = (z * 0.3, z * 0.3 + 1.4)
+    runs = [(0, side * z, -x, x) for side in (-1, 1)] + [(1, -x, -z, z), (1, x, -z, gap[0]), (1, x, gap[1], z)]
+    for way, at, start, end in runs:
+        def box(material, a, b, low, high, thick, shade=1.0):
+            ends = [(a, at - thick), (b, at + thick)] if way == 0 else [(at - thick, a), (at + thick, b)]
+            (e0, n0), (e1, n1) = ends
+            p.box(material, (e0, low, n0), (e1, high, n1), shade)
+        for up in (0.85, 0.45)[:1 if level == 3 else 2]:
+            box("pale_oak", start, end, up, up + 0.14, 0.04)
+        for i, along in enumerate(spread(start, end, 2.0 if level < 2 else 99.0) if level < 3 else ()):
+            along = max(start + 0.08, min(end - 0.08, along))
+            box("oak", along - 0.08, along + 0.08, 0.0, 1.15, 0.08, shade_of(i))
+    north = -1 if any(q["kind"] == "belt" and q["facing"] == "north" for q in ports) else 1
+    if level < 3:
+        a, b = sorted((north * (z - 0.2), north * (z - 0.7)))
+        p.box("dark_oak", (-x * 0.4, 0.15, a), (x * 0.4, 0.55, b))
+    for port in ports:
+        if port["kind"] != "belt":
+            opening(p, port, level)
+            continue
+        # A low chute where the belt comes through the fence.
+        east, up, n = metres(port["pos_cm"])
+        out_e, out_n = FACING[port["facing"]]
+        a, b = (east - abs(out_n) * 0.55, n - abs(out_e) * 0.55), (east - out_e * 0.6, n - out_n * 0.6)
+        c = (east + abs(out_n) * 0.55, n + abs(out_e) * 0.55)
+        es, ns = sorted((a[0], b[0], c[0])), sorted((a[1], b[1], c[1]))
+        p.box("black_wood", (es[0], up - 0.2, ns[0]), (es[-1], up + 0.15, ns[-1]))
     return p
 
 
