@@ -243,7 +243,7 @@ wire_struct! {
         pub raid: RaidNews,
         /// The guild clocks this team has brought goods to or mended, in rising order.
         pub clocks: Vec<ClockNews>,
-        /// The maker's marks that teams have chosen, of all teams.
+        /// The maker's mark of every team in the world.
         pub crests: Vec<(TeamId, u8)>,
     }
 }

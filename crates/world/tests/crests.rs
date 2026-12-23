@@ -25,8 +25,14 @@ fn a_mark_is_one_teams_and_is_saved() {
     assert_eq!(g.try_as(other, choose(first)), Ok(()));
     let second = first;
 
+    // A team that comes late doesn't get a mark that is taken.
+    g.act(choose(3));
+    let late = g.join("Cy", 2);
+    assert!(g.w.crest(TeamId(2)) != 3 && g.w.crest(TeamId(2)) != second);
+    assert_eq!(g.try_as(late, choose(3)), Err(Refusal::NotYours {}));
+
     assert_eq!(g.w.sections().len(), plain + 1);
     let back = loaded(&g.w, &g.w.sections()).unwrap();
-    assert_eq!((back.crest(ours), back.crest(theirs)), (9, second));
+    assert_eq!((back.crest(ours), back.crest(theirs)), (3, second));
     assert_eq!(back.sections(), g.w.sections());
 }

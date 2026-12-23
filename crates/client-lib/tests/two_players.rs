@@ -615,10 +615,6 @@ fn the_makers_mark_one_chooses_is_the_others_too() {
         assert_eq!(g.ask(who, json!({"ask": "stage"}))["mark"], 9);
     }
     assert_eq!(g.desks[0].refused, Vec::<&str>::new());
-    // Another team's mark is not to be had, however one asks.
-    let taken = g.stage.players[1].client.send(PlayerCommand::SetCrest { crest: 2 });
-    g.run(30);
-    assert!(g.stage.players[1].notes.iter().any(|n| matches!(n, Note::Refused { number, .. } if *number == taken)));
 }
 
 #[test]

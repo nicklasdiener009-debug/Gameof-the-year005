@@ -141,6 +141,7 @@ impl World {
         // Everybody who ever joined counts, here or not: nobody gains by staying away.
         let members = self.players.all().filter(|(_, p)| p.team == team).count();
         self.progress.set_delivery_pct(team, self.delivery_pct(members))?;
+        self.settle_crest(team);
         self.events.push((Audience::World {}, Event::Joined { player, name: name.into(), team }));
         Ok(player)
     }
