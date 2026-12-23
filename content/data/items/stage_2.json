@@ -65,6 +65,9 @@
   {"id": "herb_paste", "name": "Herb Paste", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 2},
   {"id": "glass_jar", "name": "Glass Jar", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 4},
   {"id": "herbal_salve", "name": "Herbal Salve", "form": "solid", "stage": "walls", "category": "treatment", "stack": 20, "value": 10},
+  {"id": "washed_iron_ore", "name": "Washed Iron Ore", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 1},
+  {"id": "ore_mud", "name": "Ore Mud", "form": "solid", "stage": "walls", "category": "by_product", "stack": 100, "value": 1},
+  {"id": "washed_copper_ore", "name": "Washed Copper Ore", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 1},
   {"id": "barrel_of_water", "name": "Barrel of Water", "form": "solid", "stage": "walls", "category": "barrel", "stack": 50, "value": 11},
   {"id": "barrel_of_coal_tar", "name": "Barrel of Coal Tar", "form": "solid", "stage": "walls", "category": "barrel", "stack": 50, "value": 10},
   {"id": "barrel_of_tannin", "name": "Barrel of Tannin", "form": "solid", "stage": "walls", "category": "barrel", "stack": 50, "value": 15}

@@ -775,7 +775,7 @@ fn a_plan_kept_on_the_screen_stays_during_play() {
     let mut p = Player::new();
     p.open(Screen::Planner);
     p.rest();
-    p.click("Plank");
+    p.click("Iron Bar");
     p.rest();
     p.click("Keep on screen");
     p.rest();
