@@ -328,6 +328,8 @@ def possible(c, data):
     if c["kind"] == "feed" and machine:
         eats = {f["item"] for f in [*machine.get("fuels", ()), *machine.get("needs", ())]}
         eats |= {p["item"] for r in recipes if c["machine"] in r["machines"] for p in r["inputs"]}
+        if c["machine"] == "wall_store":  # it takes what walls eat
+            eats |= {p["item"] for s in data["structures"].values() for p in s.get("upkeep", ())}
         return c["item"] in eats
     return True
 

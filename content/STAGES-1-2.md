@@ -347,9 +347,9 @@ The first great delivery. Don't make it by hand. Work out what it needs a minute
 
 *"I drew the Clock House from memory. Lay the foundations wide. What stands on them will be heavier than it looks, and it will move."*
 
-1. Build a line that makes foundation courses without your help.
-2. Build a line for builder's hoists.
-3. Deliver both to the building site. Sell what is left over in the Market Hall.
+1. Build an Expedition Gate.
+2. Build a Market Hall. Press E at it to sell what is left over.
+3. Make foundation courses on a line that works without your help.
 
 - **Costs:** 100 Braced Frame, 300 Lime Mortar, 400 Brick, 40 Cog Axle
 - **To pay in 20 minutes:** 3 Joiner's Bench, 3 Shaping Bench, 1 Draught Kiln, 1 Smelting Hearth (56 kW)
@@ -383,7 +383,7 @@ Coal, tin, lead, hides and springs aren't at home. Set up a small outpost at you
 *"The guild roads are still there under the grass. They all lead to the Clock House. We only stopped walking them."*
 
 1. Make spoked wheels and goods carts at a Joiner's Bench.
-2. Build two Cart Yards and send a cart between them.
+2. Build two Cart Yards. Press E at one and plan a cart's round between them.
 
 - **Costs:** 200 Cog Axle, 240 Braced Frame, 80 Windlass
 - **To pay in 20 minutes:** 9 Joiner's Bench, 7 Shaping Bench, 2 Smelting Hearth, 1 Trip Mill (145 kW)
@@ -466,7 +466,7 @@ Steel belts carry far more than your old ones. That makes it a good moment to re
 *"A good gear has twelve teeth, or twice twelve, or ten times twelve. Ask a guild master why, and he'll tell you it's obvious. It means he doesn't know."*
 
 1. Make steel plates and cut gears.
-2. Upgrade your main ore line to Steel Belts.
+2. Make steel shafts and gear pairs. Steel Belts carry your ore line faster.
 
 - **Costs:** 500 Steel Bar, 200 Cog Axle, 400 Dressed Stone
 - **To pay in 20 minutes:** 3 Shaping Bench, 2 Crucible Furnace, 2 Joiner's Bench, 1 Draught Kiln, 1 Smelting Hearth (92 kW)
@@ -534,7 +534,7 @@ Bronze wants a lot of copper and only a little tin. When several products share 
 *"Copper is soft and tin is softer. Together they're bronze. I wrote this on the wall of the meeting room once. Nobody understood, or everybody did."*
 
 1. Make bronze bars in a Crucible Furnace.
-2. Mix two products on one belt and split them again with a Sorting Gate.
+2. Make lead sheets and roof tiles. A Sorting Gate splits two products on one belt.
 
 - **Costs:** 500 Steel Plate, 200 Meshed Gear Pair, 400 Brick Panel
 - **To pay in 20 minutes:** 5 Draught Kiln, 5 Crucible Furnace, 3 Joiner's Bench, 3 Shaping Bench, 2 Trip Mill (207 kW)
@@ -684,7 +684,7 @@ A Geared Heart makes a machine better. It's also the first thing raiders will lo
 *"Now you know what they were guarding. A heart, small and warm, and it glows when it beats. The guild made five for the great clock, one from every hall."*
 
 1. Make a Geared Heart and fit it to the machine that needs it most.
-2. Think about where that machine stands, and who could reach it.
+2. Build a Wall Store and walls near that machine. Raiders want what is in it.
 
 - **Costs:** 160 Gear Case, 120 Steel-Bound Frame, 400 Clear Glass, 120 Forge Bellows
 - **To pay in 20 minutes:** 5 Shaping Bench, 5 Joiner's Bench, 4 Grand Workshop, 4 Crucible Furnace, 3 Draught Kiln, 2 Trip Mill, 2 Boiling Vat, 2 Smelting Hearth (431 kW)
