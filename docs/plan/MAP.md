@@ -14,6 +14,7 @@ commands (`crates/api`), in fixed steps.
 |---|---|
 | All fast checks | `tools/ci/check.py` (which crates may use which: `tools/ci/dependencies.toml`) |
 | Commands and what they do | `crates/api/src/command.rs`, `crates/world/src/commands.rs` |
+| Trades, meals and drinks | `crates/world/src/folk.rs`, `content/source/trades.json` |
 | Home trips | `crates/world/src/travel.rs`, `crates/trips` |
 | Expedition rounds | `crates/world/src/round.rs`, `crates/expeditions` |
 | Abbey chests and guards | `world/build_abbey.py`, `crates/world/src/abbey.rs`, `crates/content/src/loot.rs` |
