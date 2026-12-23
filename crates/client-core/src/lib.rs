@@ -37,7 +37,9 @@ pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_combat::FINE;
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
-pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
+pub use ff_hands::{
+    key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Setting, Unread,
+};
 pub use ff_protocol::{
     BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, RaidLoot,
     RaidReport, SwordDoing, TeamNews, TeamShare, WallStoreSeen, BUILT_SQUARE_M,
@@ -55,7 +57,6 @@ use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack,
 use ff_base::{Pos, StateHash};
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
-use ff_hands::Setting;
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
