@@ -274,6 +274,7 @@ impl World {
         }
         if let Some(bytes) = tending {
             world.tending = read("treatments", bytes, names, Wire::get)?;
+            world.forget_old_treatments();
             if !world.tending_fits() {
                 return Err("treatments: not possible".into());
             }

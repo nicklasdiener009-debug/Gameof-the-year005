@@ -183,7 +183,7 @@ impl Client {
         let inside = self.machine(entity)?;
         let tier = *view.content.balance.get("raid_steal_tier")?;
         let wanted = inside.key_part.filter(|part| view.count(*part) == 0)?;
-        let fits = near <= HAND_REACH_MM && inside.part_missing && !inside.on && i64::from(inside.tier) >= tier;
+        let fits = near <= HAND_REACH_MM && inside.part_missing && !inside.on && i64::from(inside.shown_tier()) >= tier;
         (fits && wanted != item && view.count(item) > 0).then_some(PlayerCommand::PlacePart { machine: entity, item })
     }
 

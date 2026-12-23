@@ -541,6 +541,11 @@ fn a_bandage_heals_after_some_seconds_of_standing_still() {
     d.act(d.b, step).unwrap();
     d.act(d.b, stand()).unwrap();
     assert!(d.w.tending(d.b).is_none() && used(&d) == 0);
+    // and so does other work for the hands
+    let recipe = d.w.content().find_recipe("~plank").unwrap();
+    d.act(d.b, treat.clone()).unwrap();
+    d.act(d.b, PlayerCommand::CraftByHand { recipe, times: 1 }).unwrap();
+    assert!(d.w.tending(d.b).is_none() && used(&d) == 0);
 
     let before = d.w.fights().hurt(d.b).unwrap().clone();
     d.act(d.b, treat).unwrap();

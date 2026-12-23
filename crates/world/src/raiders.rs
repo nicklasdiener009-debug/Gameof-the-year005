@@ -2,7 +2,6 @@
 //! onto the raided team's land, and are home again when they walk off it. Until then what
 //! they took is in their sack, which belongs to nobody yet.
 
-use crate::aid::tier_shown;
 use crate::commands::{Who, HAND_REACH_MM};
 use crate::World;
 use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
@@ -60,7 +59,7 @@ fn add(to: &mut Goods, goods: Goods) {
 pub(crate) fn part_in(content: &Content, factory: &Factory, machine: EntityId) -> Option<KeyPart> {
     let item = factory.key_part(content, machine)?;
     let view = factory.view(content, machine)?;
-    (!view.part_missing).then_some(KeyPart { number: machine.0.into(), item, tier: tier_shown(view.tier) })
+    (!view.part_missing).then_some(KeyPart { number: machine.0.into(), item, tier: view.shown_tier() })
 }
 
 fn as_much_as_fits(content: &Content, bag: &mut Bag, item: ItemId, amount: u64) -> u32 {

@@ -684,6 +684,8 @@ impl Online {
         self.then = None;
         self.fights.forget();
         view.health = Health::default();
+        // The server broke it off, and its word was lost with the line.
+        view.treating = None;
         (view.party, view.round) = (None, None);
         self.times.start(step);
         self.others.clear();

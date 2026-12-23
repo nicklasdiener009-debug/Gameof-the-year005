@@ -118,6 +118,13 @@ pub struct View {
     pub most_items: u32,
 }
 
+impl View {
+    /// The tier as players and the raid rules count it: a plain machine is tier 1.
+    pub fn shown_tier(&self) -> u8 {
+        self.tier.saturating_add(1)
+    }
+}
+
 /// A belt with everything on it, to draw it.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BeltView {

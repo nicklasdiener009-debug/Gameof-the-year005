@@ -1146,16 +1146,21 @@ fn a_wounded_player_treats_themselves_on_the_health_screen() {
             break;
         }
     }
-    g.stage.players[eve].client.send(walk(0, -127));
-    g.run(30);
+    // Eve lowers the sword and puts it away.
+    let (right, forward) = (Axis::new(0), Axis::new(0));
+    let rest = PlayerCommand::Fight { seen: 0, yaw: 0, pitch: 50_000, turn: 0, reach: 0, buttons: 0, right, forward };
+    g.stage.players[eve].client.send(rest);
+    g.run(150);
+    g.stage.act(eve, PlayerCommand::Sheathe {});
     let hurt = life(&mut g, 1);
     assert_eq!((hurt < 100.0, life(&mut g, 0)), (true, 100.0));
 
     g.open(1, Screen::Health);
     g.click(1, "Use");
-    g.run(60);
+    g.stage.until(20, "a treatment begins", |s| s.players[1].client.treating().is_some());
     assert_eq!(g.ask(1, json!({"ask": "body"}))["treating"]["item"], "herbal_salve");
-    g.run(6 * 60);
+    g.stage.until(60, "it is over", |s| s.players[1].client.treating().is_none());
+    g.run(30);
     assert!(g.ask(1, json!({"ask": "body"}))["treating"].is_null());
     assert!(life(&mut g, 1) > hurt);
     assert_eq!(g.stage.players[1].has("herbal_salve"), had - 1);

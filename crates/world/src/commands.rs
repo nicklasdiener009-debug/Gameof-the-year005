@@ -1,7 +1,6 @@
 //! What commands do. Each one checks everything first and only then changes anything, so a
 //! refused command leaves no trace.
 
-use crate::aid::tier_shown;
 use crate::{stacks, World};
 use ff_api::{
     Audience, Box3, BuildKind, Command, Deposit, DepositId, EntityId, Event, Look, PlayerCommand, PlayerId, PortRef,
@@ -349,6 +348,9 @@ impl World {
         }?;
         self.mark_craft(id, command, built);
         self.players.stop_mining(id);
+        if !matches!(command, PlayerCommand::Treat { .. }) {
+            self.stop_tending(id); // the hands do something else now
+        }
         Ok(())
     }
 
@@ -361,7 +363,9 @@ impl World {
         if self.content.item(item).is_none_or(|i| i.form != Form::Solid) {
             return Err(Refusal::NotPossibleHere {});
         }
-        self.players.mine(who.id, item)
+        self.players.mine(who.id, item)?;
+        self.stop_tending(who.id);
+        Ok(())
     }
 
     fn place(&mut self, who: Who, kind: &BuildKind, pos: Pos, turn: u8) -> Result<(), Refusal> {
@@ -903,7 +907,7 @@ impl World {
         let site = self.own(who, entity, HAND_REACH_MM)?;
         let view = self.factory.view(&self.content, entity).ok_or(Refusal::NotPossibleHere {})?;
         // Raiders may only try it where they could try a real part, or the refusal would tell.
-        let worth_taking = u64::from(tier_shown(view.tier)) >= self.hours.rules.steal_tier;
+        let worth_taking = u64::from(view.shown_tier()) >= self.hours.rules.steal_tier;
         if view.key_part.is_none() || !view.part_missing || view.on || !worth_taking {
             return Err(Refusal::NotPossibleHere {});
         }

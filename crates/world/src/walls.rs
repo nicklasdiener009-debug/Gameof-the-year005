@@ -1,7 +1,6 @@
 //! Walls use up what is in the wall store near them. The sums are `ff_raids::Walls`; this
 //! finds which walls a store feeds, takes the goods out of it and counts them as used.
 
-use crate::aid::tier_shown;
 use crate::World;
 use ff_api::{BuildKind, EntityId, SiteChange, SiteId, TeamId};
 use ff_base::{Pos, TICKS_PER_SECOND};
@@ -120,7 +119,7 @@ impl World {
                 continue;
             }
             if let Some(n) = stores.iter().position(|s| s.id == store.id) {
-                points[site[n]] += self.hours.rules.points(tier_shown(view.tier));
+                points[site[n]] += self.hours.rules.points(view.shown_tier());
             }
         }
         site.iter().map(|s| points[*s]).collect()

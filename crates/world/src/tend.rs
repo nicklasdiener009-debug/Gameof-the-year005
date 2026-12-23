@@ -104,12 +104,15 @@ impl World {
         self.tell(id, Event::Treated { item: now.item, part: now.part });
     }
 
+    /// What the content of today no longer knows ends with loading. Nothing is lost: it is used up only at the end.
+    pub(crate) fn forget_old_treatments(&mut self) {
+        let content = &self.content;
+        self.tending.retain(|_, t| content.treatment(t.item).is_some_and(|known| fits(known, t.part.into())));
+    }
+
     /// Only what can have begun is read from a save.
     pub(crate) fn tending_fits(&self) -> bool {
         let longest = self.step + 60 * STEPS_PER_SECOND;
-        self.tending.iter().all(|(player, t)| {
-            let known = self.content.treatment(t.item).is_some_and(|known| fits(known, t.part.into()));
-            self.players.get(*player).is_some() && known && t.until <= longest
-        })
+        self.tending.iter().all(|(player, t)| self.players.get(*player).is_some() && t.until <= longest)
     }
 }

@@ -26,11 +26,6 @@ struct Earned {
     raid_pct: u64,
 }
 
-/// The tier as players and the raid rules count it: a plain machine is tier 1.
-pub(crate) fn tier_shown(tier: u8) -> u8 {
-    tier.saturating_add(1)
-}
-
 impl Aided {
     pub(crate) fn note(&mut self, change: &SiteChange) {
         match change {
@@ -84,7 +79,7 @@ impl World {
         let view = self.factory.view(&self.content, entity)?;
         let brings_up = self.content.machine(id)?.kind == MachineKind::Extractor;
         let strike = if brings_up { self.clock_help(built.team, Bonus::DeepStrike, pos).into() } else { 0 };
-        let speed = strike + self.raid_pct(built.team, tier_shown(view.tier));
+        let speed = strike + self.raid_pct(built.team, view.shown_tier());
         let force = self.clock_help(built.team, Bonus::LightHour, pos).into();
         let most = |pct: u64| pct.min(Aid::MOST.into()) as u8;
         Some(Aid { speed: most(speed), force: most(force) })
