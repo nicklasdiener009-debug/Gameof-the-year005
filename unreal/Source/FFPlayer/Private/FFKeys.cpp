@@ -25,6 +25,7 @@ namespace
 			{TEXT("stage"), EKeys::J, TEXT("stage")},
 			{TEXT("health"), EKeys::H, TEXT("health")},
 			{TEXT("raid"), EKeys::K, TEXT("raid")},
+			{TEXT("contract"), EKeys::O, TEXT("contract")},
 			{TEXT("help"), EKeys::F1, TEXT("notebook")},
 			{TEXT("menu"), EKeys::Escape, TEXT("settings")},
 			{TEXT("build_place"), EKeys::LeftMouseButton},

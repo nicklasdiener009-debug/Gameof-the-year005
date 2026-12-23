@@ -963,10 +963,12 @@ impl View {
                 self.touch(*entity, HAND_REACH_MM)?;
                 self.building.may_set_door(*entity, *shut, &self.bodies())?;
             }
-            PlayerCommand::Buy { market, .. } => {
+            PlayerCommand::Buy { market, .. } | PlayerCommand::AcceptOrder { market, .. } => {
                 self.touch(*market, HAND_REACH_MM)?;
             }
-            PlayerCommand::Put { entity, item, amount } | PlayerCommand::Sell { market: entity, item, amount } => {
+            PlayerCommand::Put { entity, item, amount }
+            | PlayerCommand::Sell { market: entity, item, amount }
+            | PlayerCommand::DeliverOrder { market: entity, item, amount } => {
                 self.touch(*entity, HAND_REACH_MM)?;
                 self.hold(*item, *amount)?;
             }
@@ -997,12 +999,12 @@ impl View {
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::Repair { .. }
-            | PlayerCommand::PickUpPart {} => {}
+            | PlayerCommand::PickUpPart {}
+            | PlayerCommand::Cross { .. } => {}
             // Not part of the world yet.
-            PlayerCommand::Cross { .. }
-            | PlayerCommand::Exit {}
-            | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Exit {} | PlayerCommand::BeatTool { .. } | PlayerCommand::UseHomingStone {} => {
+                return Err(Refusal::NotPossibleHere {})
+            }
         }
         Ok(vec![])
     }

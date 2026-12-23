@@ -34,7 +34,9 @@ mod work;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
-pub use ff_protocol::{BodyNews, Delivery, Doing, MarketGood, MarketNews, Moving, Offer, SwordDoing, TeamNews};
+pub use ff_protocol::{
+    BodyNews, Delivery, Doing, MarketGood, MarketNews, Moving, Offer, SwordDoing, TeamNews, TeamShare,
+};
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};

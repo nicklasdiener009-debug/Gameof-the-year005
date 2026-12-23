@@ -261,6 +261,11 @@ impl Players {
 
     /// Takes the body of somebody who has left out of the world. Nothing happens to it
     /// there, and what they were making waits.
+    /// Drops somebody who was only here for a visit. Their number is never given out again.
+    pub fn forget(&mut self, player: PlayerId) {
+        self.all.remove(&player);
+    }
+
     pub fn put_away(&mut self, player: PlayerId) {
         if let Some(who) = self.all.get_mut(&player).filter(|w| !w.player.here) {
             who.player.put_away = true;

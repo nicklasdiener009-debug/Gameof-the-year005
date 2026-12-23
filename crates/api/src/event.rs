@@ -71,6 +71,9 @@ wire_enum! {
         51 Blocked { by: PlayerId, who: PlayerId, parry: bool, pos: Pos },
         /// This blade met another one, or a wall.
         52 Clashed { by: PlayerId, pos: Pos },
+        /// The team's trade contract for this good: `news` is 1 posted, 2 taken, 3 filled
+        /// and paid, 4 missed.
+        75 OrderNews { item: ItemId, news: u8 },
         /// No life left: they lie there for a while.
         53 Fell { who: PlayerId, by: PlayerId },
         /// They stand again.

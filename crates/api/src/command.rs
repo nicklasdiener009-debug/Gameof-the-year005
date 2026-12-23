@@ -123,6 +123,10 @@ wire_enum! {
         /// A raider takes from a cart of the raided team what the sack still holds, and stops
         /// it for a while.
         51 RobCart { cart: EntityId },
+        /// Takes the order the wharf posted to the team, at its Market Hall.
+        52 AcceptOrder { market: EntityId, item: ItemId },
+        /// Hands goods from the bag over for that order.
+        53 DeliverOrder { market: EntityId, item: ItemId, amount: u32 },
         /// The team's maker's mark, 1 to [`CRESTS`]. No two teams have the same.
         54 SetCrest { crest: u8 },
         /// Chooses how to look, to others and in the own hands. Holds from then on; at any time.
@@ -168,6 +172,10 @@ wire_enum! {
         24 Admit { group: Vec<Arrival> },
         25 TurnAway { trip: TripId },
         26 Settled { trip: TripId },
+        /// A raider from another world, whose trip is open. `raid` is the one they join.
+        30 VisitRaid { raid: u64, name: String, trip: TripId, goods: BTreeMap<ItemId,u64> },
+        /// The ledger has closed that trip with what the world said goes home.
+        31 VisitSettled { trip: TripId },
     }
 }
 

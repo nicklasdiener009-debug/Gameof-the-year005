@@ -434,8 +434,47 @@ fn raid(client: &Client) -> ff_screens::Raid {
         ends_s: (number("raid_length_seconds") - seconds(now.saturating_sub(news.starts))).max(0.0),
         members,
         agree_need: news.needed.into(),
+        abroad: news.away,
         refused: if f64::from(stage) < number("raid_first_stage") { "stage".to_owned() } else { String::new() },
         ..Default::default()
+    }
+}
+
+/// As the server has them.
+const HALL: &str = "market_hall";
+const HAND_REACH_MM: u64 = 6000;
+
+/// The Market Hall of the own team that is within reach.
+fn market(client: &Client) -> Option<EntityId> {
+    let content = client.content();
+    let hall = content.find_machine(HALL)?;
+    let me = client.me();
+    let near = client.building().all().filter_map(|(entity, built)| {
+        let fits = matches!(built.shape, Shape::Block { kind: BuildKind::Machine { id }, .. } if id == hall);
+        let far = client.building().distance(content, entity, me.pos)?;
+        (fits && built.team == client.team() && far <= HAND_REACH_MM).then_some((far, entity))
+    });
+    near.min().map(|(_, entity)| entity)
+}
+
+fn contract(client: &Client) -> ff_screens::Contract {
+    let Some(news) = &client.progress().order else { return Default::default() };
+    let seconds = |tick: u64| tick.saturating_sub(client.moment().0) as f64 / ff_base::TICKS_PER_SECOND as f64;
+    ff_screens::Contract {
+        item: client.content().item(news.item).map(|i| i.id.clone()).unwrap_or_default(),
+        need: news.need as f64,
+        first: news.first as f64,
+        delivered: news.delivered as f64,
+        ready: news.ready as f64,
+        have: client.bag().get(&news.item).copied().unwrap_or(0).into(),
+        accepted: news.accepted,
+        rank: news.rank,
+        coins: news.coins as f64,
+        drawing: news.drawing,
+        second: news.second,
+        half_s: seconds(news.half_ends),
+        accept_s: seconds(news.accept_ends),
+        at_market: market(client).is_some(),
     }
 }
 
@@ -453,6 +492,10 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.marks_taken = others.map(|c| c.1).collect();
     let team = client.progress();
     game.stage = content.stage(team.stage).map(|s| s.id.clone()).unwrap_or_default();
+    game.finished = team.finished;
+    game.great_clock = team.great_clock;
+    let own = team.great_shares.iter().find(|s| s.team == client.team());
+    game.great_share = own.map_or(0, |s| s.pct);
     let brought =
         |d: &ff_client_core::Delivery| Some((content.item(d.item)?.id.clone(), d.all.saturating_sub(d.missing)));
     game.delivered = team.delivery.iter().filter_map(brought).collect();
@@ -471,6 +514,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     let ticks = team.market.next_bell.saturating_sub(client.moment().0);
     game.market_next_s = ticks as f64 / ff_base::TICKS_PER_SECOND as f64;
     game.raid = raid(client);
+    game.contract = contract(client);
     if question["ask"] == "clocks" {
         game.clocks = clocks(client);
     }
@@ -866,6 +910,20 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         }
         "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
+        "contract_accept" => PlayerCommand::AcceptOrder {
+            market: market(client).ok_or("too_far")?,
+            item: client.progress().order.as_ref().ok_or("not_possible_here")?.item,
+        },
+        "contract_deliver" => {
+            let news = client.progress().order.as_ref().ok_or("not_possible_here")?;
+            let open = if news.second { news.need } else { news.first }.saturating_sub(news.delivered);
+            let amount = open.min(news.ready).min(carries(news.item).into());
+            PlayerCommand::DeliverOrder {
+                market: market(client).ok_or("too_far")?,
+                item: news.item,
+                amount: u32::try_from(amount).map_err(|_| "invalid")?,
+            }
+        }
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
         "set_rank" => PlayerCommand::SetRank { entity: entity()?, rank: wish["rank"].as_u64().ok_or("invalid")? as u8 },
         "stop_crafting" => PlayerCommand::StopCrafting {},
@@ -909,6 +967,7 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             Some(true) => PlayerCommand::SignUp { hour: client.progress().raid.hour },
             _ => PlayerCommand::CancelSignUp {},
         },
+        "raid_cross" => PlayerCommand::Cross { raid: client.progress().raid.away },
         "set_filter" => {
             let port = wish["port"].as_u64().and_then(|p| u8::try_from(p).ok()).ok_or("invalid")?;
             let filter = match text("rule") {

@@ -2,7 +2,7 @@
 
 use crate::{Fights, LoadError, World};
 use ff_animals::{Animals, Carts, Rules};
-use ff_api::{BuildKind, Look, PlayerId, Refusal, SiteChange, SiteId};
+use ff_api::{Box3, BuildKind, Look, PlayerId, Refusal, SiteChange, SiteId, Solids};
 use ff_base::{wire_struct, Bad, Reader, Renumber, Section, Wire};
 use ff_building::{Building, Shape};
 use ff_content::{Content, ItemId};
@@ -11,6 +11,16 @@ use ff_progress::Progress;
 use ff_terrain::Map;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+struct Foundations<'a>(&'a Map);
+
+impl Solids for Foundations<'_> {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        if let Some(house) = self.0.great_clock_foundations().filter(|h| h.overlaps(area)) {
+            each(&house);
+        }
+    }
+}
 
 // Section numbers are in every save. One is never used again for something else.
 /// Seed, epoch, step, next id, balance, when machines last worked on start sites, who left when.
@@ -33,6 +43,7 @@ const FIGHTS: u32 = 10;
 const PARCELS: u32 = 11;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
+const GUESTS: u32 = 30;
 /// The market's prices and what was made and sold since its last bell. Only there once
 /// somebody has.
 const MARKET: u32 = 20;
@@ -42,11 +53,13 @@ const CRESTS: u32 = 22;
 const CACHES: u32 = 27;
 /// How players have chosen to look. Only there when somebody has chosen.
 const LOOKS: u32 = 26;
+/// Trade contracts. Only there once an order was posted.
+const ORDERS: u32 = 21;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 17] = [
+const LAYOUTS: [(u32, u16); 19] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -64,6 +77,8 @@ const LAYOUTS: [(u32, u16); 17] = [
     (CRESTS, 1),
     (CACHES, 1),
     (LOOKS, 1),
+    (GUESTS, 1),
+    (ORDERS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -127,6 +142,8 @@ impl World {
             !self.crests.is_empty(),
             !self.emptied.is_empty(),
             !self.looks.is_empty(),
+            !self.guests.is_empty(),
+            !self.contracts.seats.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -156,7 +173,9 @@ impl World {
             CARTS => self.carts.write(out),
             RAIDS => self.hours.write(out),
             FIGHTS => self.fights.write(out),
+            ORDERS => self.contracts.write(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
+            GUESTS => self.guests.put(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
             MARKET => out.extend(self.market_state().expect("market section")),
@@ -185,10 +204,12 @@ impl World {
         let round = parts.remove(&(ROUND, 0));
         let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
+        let guests = parts.remove(&(GUESTS, 0));
         let market = parts.remove(&(MARKET, 0));
         let crests = parts.remove(&(CRESTS, 0));
         let emptied = parts.remove(&(CACHES, 0));
         let looks = parts.remove(&(LOOKS, 0));
+        let orders = parts.remove(&(ORDERS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -228,11 +249,16 @@ impl World {
             }
         }
         world.break_again();
+        // A save from before the foundations of the great clock may have a horse inside them.
+        world.animals.make_way(&Foundations(&world.map));
         if let Some(bytes) = trips {
             world.travel = Some(read("trips", bytes, names, |r| crate::travel::Travel::read(&world, r))?);
         }
         if let Some(bytes) = round {
             world.expedition = Some(read("round", bytes, names, |r| crate::round::Expedition::read(&world, r))?);
+        }
+        if let Some(bytes) = guests {
+            world.guests = read("guests", bytes, names, |r| crate::guests::Guests::read(&world, r))?;
         }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
@@ -246,6 +272,9 @@ impl World {
         }
         if let Some(bytes) = emptied {
             world.emptied = read("caches", bytes, None, Wire::get)?;
+        }
+        if let Some(bytes) = orders {
+            read("orders", bytes, names, |r| world.contracts.read(r))?;
         }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
@@ -370,6 +399,12 @@ impl World {
             for (item, n) in &t.left {
                 add(*item, 0, &[], &[*n]);
             }
+        }
+        for (item, n) in &self.guests.brought {
+            add(*item, 0, &[*n], &[]);
+        }
+        for (item, n) in &self.guests.left {
+            add(*item, 0, &[], &[*n]);
         }
         for (item, b) in &self.balance {
             let came = [b.gathered, b.crafted, b.refunded, b.bought];

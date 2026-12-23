@@ -108,6 +108,9 @@ messages! {
         /// `leaves` the step at which the exit lets this player out. `chests` are those
         /// within reach of the eye, 10 m: number, item and how many.
         39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
+        /// Before a `Bye` with `Crossing`: the other world's server is at `address`, and
+        /// `ticket` is the token to come in with. Its next `Bye` with `Crossing` means home.
+        45 Abroad { address: String, ticket: String } Reliable 512;
     }
 }
 
@@ -267,10 +270,49 @@ wire_struct! {
         /// The lessons this team has begun.
         pub lessons: Vec<LessonNews>,
         pub raid: RaidNews,
+        /// The trade contract the wharf has for the team.
+        pub order: Option<OrderNews>,
         /// The guild clocks this team has brought goods to or mended, in rising order.
         pub clocks: Vec<ClockNews>,
         /// The maker's mark of every team in the world.
         pub crests: Vec<(TeamId, u8)>,
+        /// How many parts of the house of the great clock stand in this world, 0 to 5: as many
+        /// stages as the leading team has completed. With the fifth the clock runs.
+        pub great_clock: u8,
+        /// Each team's part of all that was brought to the great clock, in whole percent.
+        pub great_shares: Vec<TeamShare>,
+    }
+}
+
+wire_struct! {
+    pub struct OrderNews {
+        pub item: ItemId,
+        /// Pieces in all, and those due by the half hour.
+        pub need: u64,
+        pub first: u64,
+        pub delivered: u64,
+        /// Pieces the machines have made that may be handed over now.
+        pub ready: u64,
+        pub accepted: bool,
+        /// Ranks above the first.
+        pub rank: u32,
+        /// What the whole order pays.
+        pub coins: u64,
+        /// The next filled order brings a drawing instead of a part.
+        pub drawing: bool,
+        /// The tick at which the half that runs ends, and whether it is the second.
+        pub half_ends: u64,
+        pub second: bool,
+        /// The tick until which it can be taken.
+        pub accept_ends: u64,
+    }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct TeamShare {
+        pub team: TeamId,
+        pub pct: u8,
     }
 }
 
@@ -306,6 +348,8 @@ wire_struct! {
         pub bound: bool,
         pub raiding: bool,
         pub raided: bool,
+        /// The raid in another world that members can cross to, 0 when there is none.
+        pub away: u64,
     }
 }
 
@@ -581,6 +625,7 @@ impl ServerMessage {
                     && crate::kinds::rising(news.clocks.iter().map(|c| c.clock))
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
+            Self::Abroad { address, ticket } => address.len() <= crate::LONGEST_ADDRESS && ticket.len() <= 128,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
             Self::Welcome { code, .. } => code.fits(),
             Self::Party { ready, .. } => ready.len() <= MOST_PARTY,

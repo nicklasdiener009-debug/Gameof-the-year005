@@ -66,6 +66,7 @@
 	"settings.key.stage": "Stage and delivery",
 	"settings.key.health": "Health",
 	"settings.key.raid": "Raid hour",
+	"settings.key.contract": "Trade contract",
 	"settings.key.help": "Notebook",
 	"settings.key.menu": "Close, or settings"
 }

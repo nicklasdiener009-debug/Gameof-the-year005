@@ -10,6 +10,8 @@ east, up, north from the middle of the floor, as in the content.
 import json
 import math
 
+import clock
+
 # Metres that one picture covers, see metres_per_picture in assets/style/looks.json.
 WIDE = {"oak": 1.6, "dark_oak": 1.6, "pale_oak": 1.6, "black_wood": 1.6, "clay_tile": 1.6, "green_shingle": 1.6,
         "stone": 1.8, "brick": 1.8, "slate": 1.8, "ore": 1.8, "coal": 1.8,
@@ -921,6 +923,10 @@ def all_of(data, finished):
         add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]) + marks_of_tank(one) + marks_of_new(one) + marks_of_work(one))
     for one in read(data, "structures"):
         add(one["id"], lambda n, o=one: structure(o, n))
+    # The house of the great clock is nothing that anybody builds, so the content doesn't name it.
+    for name, levels, marks in clock.all_of(Piece):
+        if name not in finished:
+            pieces[name] = (levels, marks)
     for name, make in (("pipe_joint", joint), ("pipe_leg", pipe_leg), ("gauge", glass)):
         add(name, make)
     for number, rows in json.loads((data.parent / "crests.json").read_text("utf-8")).items():

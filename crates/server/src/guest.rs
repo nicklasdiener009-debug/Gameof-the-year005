@@ -12,8 +12,8 @@ use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, MarketGood, MarketNews, Mount,
-    MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen,
-    ServerMessage, Shape, TeamNews, MOST_CHESTS,
+    MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OrderNews, OwnBody, ParcelSeen, Placed, RaidNews, Ride,
+    RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, MOST_CHESTS,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -192,6 +192,7 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
     let delivery = t.delivery(content).into_iter().map(|(item, all, missing)| Delivery { item, all, missing });
     let offers = world.progress().offers(content, team, world.tick()).unwrap_or_default();
     let lessons = world.lessons(team);
+    let great = world.progress().great_clock(content);
     TeamNews {
         stage: t.stage(),
         finished: t.finished(),
@@ -202,6 +203,7 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
         market: market_news(world.market_view(team)),
         lessons: lessons.map(|l| LessonNews { unlock: l.unlock, done: l.done, have: l.have }).collect(),
         raid: raid_news(world.raid_news(team)),
+        order: world.order_view(team).map(order_news),
         clocks: (world.progress().clock_looks(content, team).into_iter())
             .map(|c| ClockNews {
                 clock: c.clock,
@@ -212,6 +214,26 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
             })
             .collect(),
         crests: world.crests().collect(),
+        great_clock: great.built,
+        great_shares: great.shares.into_iter().map(|(team, pct)| TeamShare { team, pct }).collect(),
+    }
+}
+
+fn order_news(v: ff_world::OrderView) -> OrderNews {
+    let o = v.order;
+    OrderNews {
+        item: o.item,
+        need: o.need,
+        first: o.first,
+        delivered: o.delivered,
+        ready: o.ready,
+        accepted: o.accepted,
+        rank: o.rank,
+        coins: v.coins,
+        drawing: v.drawing,
+        half_ends: v.half_ends,
+        second: v.second,
+        accept_ends: v.accept_ends,
     }
 }
 
@@ -221,8 +243,8 @@ fn market_news(m: ff_world::MarketView) -> MarketNews {
 }
 
 fn raid_news(n: ff_world::RaidNews) -> RaidNews {
-    let ff_world::RaidNews { hour, starts, closed, agreed, needed, bound, raiding, raided } = n;
-    RaidNews { hour, starts, closed, agreed, needed, bound, raiding, raided }
+    let ff_world::RaidNews { hour, starts, closed, agreed, needed, bound, raiding, raided, away } = n;
+    RaidNews { hour, starts, closed, agreed, needed, bound, raiding, raided, away }
 }
 
 fn has_factory_part(shape: &ff_building::Shape) -> bool {

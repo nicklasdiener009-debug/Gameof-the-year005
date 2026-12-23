@@ -47,6 +47,7 @@ impl Screens {
                 answer["report"] = json!(self.game.raid_report.is_some());
                 Some(answer)
             }
+            "contract" => Some(json!(self.game.contract)),
             "raid_report" => self.game.raid_report.as_ref().map(|r| json!(r)),
             "clocks" => Some(self.clocks()),
             "land" => Some(json!(self.game.land)),
@@ -374,6 +375,7 @@ impl Screens {
             .stages
             .get(&self.game.stage)
             .into_iter()
+            .filter(|_| !self.game.finished)
             .flat_map(|s| &s.delivery)
             .map(|d| {
                 let done = self.game.delivered.get(&d.item).copied().unwrap_or(0);
@@ -407,7 +409,9 @@ impl Screens {
             .collect();
         json!({"stage": self.game.stage, "order": all.stage_order(&self.game.stage), "stages": all.stages.len(),
             "join_code": self.game.join_code, "mark": self.game.mark,
-            "marks_taken": self.game.marks_taken, "delivery": delivery, "steps": steps})
+            "marks_taken": self.game.marks_taken, "delivery": delivery, "steps": steps,
+            "id": self.game.stage, "finished": self.game.finished, "great_clock": self.game.great_clock,
+            "great_share": self.game.great_share})
     }
 
     fn body(&self) -> Value {

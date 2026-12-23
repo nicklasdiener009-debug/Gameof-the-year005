@@ -15,9 +15,11 @@ mod crests;
 mod defences;
 mod fights;
 mod guards;
+mod guests;
 mod lessons;
 mod market;
 mod mounts;
+mod orders;
 mod parcels;
 mod raiders;
 mod raids;
@@ -28,10 +30,11 @@ mod travel;
 mod walls;
 
 pub use fights::{Fights, Group, Hurt, Wish};
+pub use guests::{Guest, Guests};
 pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
-pub use raids::RaidNews;
+pub use raids::{Bound, RaidNews};
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};
@@ -43,6 +46,7 @@ use ff_factory::Factory;
 use ff_players::{Done, Player, Players};
 use ff_progress::Progress;
 use ff_terrain::Map;
+pub use orders::OrderView;
 use raids::RaidHours;
 use sites::Sites;
 use std::collections::BTreeMap;
@@ -75,6 +79,8 @@ pub struct World {
     crests: BTreeMap<TeamId, u8>,
     sites: Sites,
     hours: RaidHours,
+    guests: guests::Guests,
+    contracts: orders::Contracts,
     expedition: Option<round::Expedition>,
     /// Only those that are not how everybody starts.
     looks: BTreeMap<PlayerId, Look>,
@@ -119,6 +125,8 @@ impl World {
             crests: BTreeMap::new(),
             sites,
             hours,
+            guests: Default::default(),
+            contracts: Default::default(),
             expedition: None,
             looks: BTreeMap::new(),
             travel: None,
@@ -186,6 +194,7 @@ impl World {
         if self.step.is_multiple_of(STEPS_PER_TICK) {
             self.factory.tick(&self.content);
             self.tick_market();
+            self.tick_orders();
             self.watch_sites();
             self.learn();
             self.tick_raids();

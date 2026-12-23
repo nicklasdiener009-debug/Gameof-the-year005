@@ -108,12 +108,22 @@ impl Raids {
     }
 
     /// Every visitor with the raid and the team they are raiding.
+    /// The raid on another world that this player of ours has crossed to.
+    pub fn away_in(&self, player: PlayerId) -> Option<RaidId> {
+        self.away.get(&player).map(|a| a.raid)
+    }
+
     pub fn visitors(&self) -> impl Iterator<Item = (PlayerId, RaidId, TeamId)> + '_ {
         self.raids.iter().flat_map(|(id, r)| r.visitors.keys().map(|p| (*p, *id, r.team)))
     }
 
     pub fn is_running(&self, raid: RaidId) -> bool {
         self.raids.contains_key(&raid)
+    }
+
+    /// The raid in which this team goes over to others.
+    pub fn raid_by(&self, team: TeamId) -> Option<RaidId> {
+        self.raids.iter().find(|(_, r)| r.team == team && r.side == Side::Raiding {}).map(|(id, _)| *id)
     }
 
     /// The team of a running raid, and which side it is on.

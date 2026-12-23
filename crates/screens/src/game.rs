@@ -194,11 +194,38 @@ pub struct Raid {
     pub ends_s: f64,
     pub members: Vec<Member>,
     pub agree_need: usize,
+    /// The raid in another world that the member can go over to, 0 when there is none.
+    pub abroad: u64,
     /// Why the team can't sign up: `stage`, `hours`, `absent`, `suffered` or `busy`. Empty when it can.
     pub refused: String,
     /// Faster machines for going out, and for how many played days that still holds.
     pub bonus_pct: f64,
     pub bonus_days: f64,
+}
+
+/// The trade contract of this bell. The rules fill it; the screens only show it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Contract {
+    /// Empty when the wharf has none for the team.
+    pub item: String,
+    pub need: f64,
+    pub first: f64,
+    pub delivered: f64,
+    /// Fresh from the machines, and so may be handed over.
+    pub ready: f64,
+    /// Of the good, in the own bag.
+    pub have: f64,
+    pub accepted: bool,
+    pub rank: u32,
+    pub coins: f64,
+    pub drawing: bool,
+    pub second: bool,
+    /// Seconds to the end of this half, and to the end of taking it.
+    pub half_s: f64,
+    pub accept_s: f64,
+    /// A Market Hall of the team is within reach.
+    pub at_market: bool,
 }
 
 /// Something taken in a raid hour, by us or from us.
@@ -285,6 +312,12 @@ pub struct WallStore {
 #[serde(default)]
 pub struct Game {
     pub stage: String,
+    /// The team has made the last delivery.
+    pub finished: bool,
+    /// Parts of the house of the great clock that stand in this world; with all of them it runs.
+    pub great_clock: u8,
+    /// The team's part of all that was brought to it, in whole percent.
+    pub great_share: u8,
     /// Lets others into the team. Empty without a server.
     pub join_code: String,
     /// The team's maker's mark, 1 to 12; 0 where there is none to choose.
@@ -312,6 +345,7 @@ pub struct Game {
     pub treatments: Vec<Treatment>,
     pub deeds: Deeds,
     pub raid: Raid,
+    pub contract: Contract,
     pub clocks: Vec<ClockState>,
     /// None before the first raid hour.
     pub raid_report: Option<RaidReport>,

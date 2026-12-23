@@ -39,7 +39,8 @@
     "GotUp": "armour_leather",
     "NewBreath": "breath",
     "CartRobbed": "blade_clash",
-    "TripOver": {"silent": "no sound yet"}
+    "TripOver": {"silent": "no sound yet"},
+    "OrderNews": "market_coins"
   },
   "PlayerCommand": {
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
@@ -60,6 +61,8 @@
     "GiveForClock": "part_set",
     "KeepDrawing": {"silent": "heard as Event.Unlocked"},
     "Sell": "market_coins",
+    "AcceptOrder": "part_set",
+    "DeliverOrder": "part_set",
     "Buy": "market_coins",
     "StopCrafting": "menu_press",
     "SetCrest": "menu_press",
@@ -102,6 +105,8 @@
     "TripEnded": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "TripOpened": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "TurnAway": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "VisitRaid": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "VisitSettled": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Join": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Leave": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "HourAhead": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
@@ -179,6 +184,7 @@
     "Parcels": {"silent": "state; taking things down has its own sound"},
     "TradeOffers": {"silent": "state, shown on the screen of a cart yard"},
     "Party": {"silent": "state; no sound yet"},
+    "Abroad": {"silent": "where to cross to; the crossing itself has no sound yet"},
     "Round": {"silent": "state; no sound yet"}
   },
   "End": {
@@ -253,6 +259,7 @@
     "Bag": "menu_open",
     "Chest": "chest_opens",
     "Stage": "menu_open",
+    "Contract": "menu_open",
     "Health": "menu_open",
     "Character": "menu_open",
     "Blueprints": "menu_open",
