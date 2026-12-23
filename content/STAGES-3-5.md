@@ -316,6 +316,8 @@ These things don't stop anybody. They tell you that somebody is there, and that 
 - **Machine, Goose Pen:** built from 20 Pegged Frame, 20 Iron Wire, 20 Fodder Bale
 - **To build, Tripwire with Bells:** 1 Tripwire Set; 50 health
 - **To build, Gravel Path:** 12 Furnace Slag, 4 Lime Mortar; 500 health
+- **To build, Spike Bed:** 2 Plank, 8 Forged Nail, 2 Iron Strap; 100 health
+- **To build, Snare:** 4 Laid Rope, 2 Iron Strap; 100 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

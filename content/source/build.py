@@ -214,6 +214,9 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "brick_wall": ("Mortared Wall","wall",2,(400,500,100),1500,"2 brick_panel, 2 iron_strap",{'brick': 6, 'iron_strap': 2},"One 4 m piece."),
  "bound_wall": ("Iron-Bound Wall","wall",3,(400,600,140),2400,"4 brick_panel, 3 steel_plate, 4 cut_stone",{'brick': 12, 'steel_plate': 3},"One 4 m piece."),
  "bastion_wall": ("Bastion Wall","wall",4,(400,800,200),2800,"6 brick_panel, 1 steel_frame, 2 crucible_steel",{'cut_stone': 6, 'crucible_steel': 1},"One 4 m piece."),
+ "battlement": ("Battlement","wall",2,(400,180,40),900,"6 cut_stone, 2 mortar",{},"Chest high, with two gaps to shoot through. Makes the top of a tower."),
+ "spike_bed": ("Spike Bed","trap",3,(200,10,200),100,"2 plank, 8 nail, 2 iron_strap",{},"Wounds a raider who steps on it. A plank laid over it makes it harmless."),
+ "snare": ("Snare","trap",3,(100,10,100),100,"4 rope, 2 iron_strap",{},"Holds a raider where they stand. Wire cutters open it."),
  "gravel_path": ("Gravel Path","floor",3,(400,10,400),500,"12 slag, 4 mortar",{},"Steps on it can be heard."),
  "portcullis": ("Portcullis","gate",4,(400,500,60),2400,"4 iron_grate, 2 gearbox, 6 iron_chain",{'iron_bar': 2},""),
  "tripwire": ("Tripwire with Bells","alarm",3,(400,50,20),50,"1 tripwire_set",{},""),
@@ -235,13 +238,16 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "rain_barrel": ("Rain Barrel","decoration",1,(100,120,80),150,"4 plank, 1 iron_strap",{},""),
  "boardwalk": ("Boardwalk","floor",1,(400,20,200),300,"3 plank, 2 peg",{},""),
 }
+def battlement(size, low, gap):   # a breast wall over the whole width, and three merlons with a gap between each two
+    w, h, d = size; m = (w-2*gap)//3; xs = [-w//2, -w//2+m+gap, w//2-m]
+    return [((-w//2, 0, -d//2), (w//2, low, d//2))]+[((x, low, -d//2), (x+m, h, d//2)) for x in xs]
 def steps(size, n): w, h, d = size; return [((-w//2, 0, d*k//n-d//2), (w//2, h*(k+1)//n, d*(k+1)//n-d//2)) for k in range(n)]   # up to the north
 def shell(size, n, tops): w, h, d = size; return [((-w//2, max(0, t-50), d*k//n-d//2), (w//2, t, d*(k+1)//n-d//2)) for k, t in enumerate(tops)]   # a roof: 50 cm thick, hollow below
 def gable(size, n, tops): w, h, d = size; return [((w*k//n-w//2, 0, -d//2), (w*(k+1)//n-w//2, t, d//2)) for k, t in enumerate(tops)]
 UP = [25*(k+1) for k in range(16)]; TENT = UP[:8]+UP[7::-1]   # one storey up to the north or east; up and down again
 def doorway(size, wide, high): w, h, d = size; return [((-w//2, 0, -d//2), (-wide//2, h, d//2)), ((wide//2, 0, -d//2), (w//2, h, d//2)), ((-wide//2, high, -d//2), (wide//2, h, d//2))]
 BOXES = {"timber_stairs": steps((400,400,400), 16), "stone_stairs": steps((400,400,400), 16),
- "timber_door": doorway((400,400,60), 120, 250), "stone_door": doorway((400,400,60), 120, 250), "portcullis": doorway((400,500,60), 200, 300)}
+ "timber_door": doorway((400,400,60), 120, 250), "stone_door": doorway((400,400,60), 120, 250), "portcullis": doorway((400,500,60), 200, 300), "battlement": battlement((400,180,40), 110, 50)}
 for made_of, wall in (("shingle", "timber"), ("tile", "stone")):
     BOXES |= {f"{made_of}_roof": shell((400,400,400), 16, UP), f"{made_of}_ridge": shell((400,200,400), 16, TENT),
               f"{wall}_gable": gable((400,200,20), 16, TENT), f"{wall}_gable_half": gable((400,400,20), 16, UP)}
@@ -342,6 +348,9 @@ balance+=[{"id":"wall_store_full_hours","value":24,"unit":"hours","min":12,"max"
 balance+=[{"id":f"team_delivery_pct_{s['players']}","value":s["delivery_pct"],"unit":"percent","min":10,"max":100,"note":"What a team of this size delivers of the full amount for a stage."} for s in json.loads((H/"team_sizes.json").read_text())["sizes"]]
 balance+=[{"id":"alternate_choices_per_find","value":3,"unit":"recipes","min":2,"max":4,"note":"A find shows this many recipes, the player keeps one."}]
 balance+=[{"id":"sites_per_team","value":5,"unit":"sites","min":1,"max":20,"note":"The one where the team begins counts."},
+ {"id":"traps_per_site","value":4,"unit":"traps","min":1,"max":12,"note":"Spike beds and snares together."},
+ {"id":"spike_wound_pct","value":20,"unit":"percent_of_life","min":5,"max":40,"note":"It never takes the last of anybody's life."},
+ {"id":"snare_hold_seconds","value":5,"unit":"seconds","min":2,"max":15},
  {"id":"site_lapse_hours","value":24,"unit":"hours","min":1,"max":720,"note":"So long the empty start site of a team stays its own when no machine works there."}]
 
 # when each task of a lesson counts as done

@@ -355,6 +355,7 @@ The first great delivery. Don't make it by hand. Work out what it needs a minute
 - **Machine, Expedition Gate:** built from 10 Braced Frame, 20 Dressed Stone, 10 Laid Rope
 - **Machine, Wall Store:** built from 8 Brick Panel, 10 Iron Fitting, 20 Dressed Stone; holds 24 places
 - **To build, Timber Palisade:** 6 Timber Beam, 4 Iron Strap; 1,200 health; eats 2 Timber Beam a day
+- **To build, Battlement:** 6 Dressed Stone, 2 Lime Mortar; 900 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

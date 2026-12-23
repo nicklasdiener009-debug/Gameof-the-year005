@@ -448,7 +448,8 @@ fn trick_for(view: &View, shape: &Shape) -> Option<ItemId> {
     let Shape::Block { kind, .. } = shape else { return None };
     let tool = match *kind {
         BuildKind::Structure { id } => match view.content.structure(id)?.id.as_str() {
-            "tripwire" => "wire_cutters",
+            "tripwire" | "snare" => "wire_cutters",
+            "spike_bed" => "plank",
             "alarm_bell" => "clapper_felt",
             "mirror_tower" => "smoke_pot",
             "portcullis" => "iron_wedge",

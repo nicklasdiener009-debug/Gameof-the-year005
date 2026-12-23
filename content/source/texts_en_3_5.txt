@@ -86,6 +86,9 @@ machine.goose_pen.description | Geese call when a stranger comes near. They work
 # ---- walls and alarms
 structure.bound_wall.description | Brick and stone held with steel. Its Wall Store has to supply brick and steel plate, or it crumbles.
 structure.gravel_path.description | Slag set loosely in mortar. Every step on it can be heard, and nobody has ever tiptoed over it.
+structure.battlement.description | A chest-high wall with gaps in it. Put it on a floor high up and shoot down from behind it.
+structure.spike_bed.description | Nails through boards, hidden in the grass. A raider who jumps it or lays a plank over it gets past.
+structure.snare.description | A rope loop that catches an ankle and holds on for a moment. Wire cutters make short work of it.
 structure.tripwire.description | A wire at ankle height with bells on it. It stops no one, but you'll know they came.
 # ---- moving goods
 transport.belt_4.description | Leather on iron chain. For lines that make a steel belt look sleepy.
