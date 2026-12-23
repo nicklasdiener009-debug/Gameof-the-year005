@@ -228,7 +228,8 @@ impl Ways {
     fn climb(&self, mut best: Vec<i64>) -> Vec<i64> {
         let mut todo: Vec<usize> = (0..best.len()).filter(|z| best[*z] > NOWHERE).collect();
         while let Some(zone) = todo.pop() {
-            for way in self.out[zone].iter().map(|w| &self.all[*w]) {
+            // A pump that has done all it can lets nothing more get there.
+            for way in self.out[zone].iter().map(|w| &self.all[*w]).filter(|w| w.left > 0) {
                 if let Some(reach) = Self::through(way, best[zone]).filter(|r| *r > best[way.to]) {
                     best[way.to] = reach;
                     todo.push(way.to);
@@ -236,6 +237,12 @@ impl Ways {
             }
         }
         best
+    }
+
+    /// How much gets through all of these pumps, one of which may be among them twice.
+    fn most(&self, mut through: Vec<usize>, amount: u64) -> u64 {
+        through.sort_unstable();
+        through.chunk_by(|a, b| a == b).map(|same| self.all[same[0]].left / same.len() as u64).fold(amount, u64::min)
     }
 
     /// Gives up to `amount` from one main to whoever lacks it, first in the same main, then
@@ -273,11 +280,13 @@ impl Ways {
                 let back = |found: &[Found], at: usize| found[at].2;
                 // The way back is long, so it is only walked when somebody here takes.
                 let n = if takers.open(here, reach).is_some() {
-                    let (mut most, mut step) = (left, at);
+                    // A way round can lead through one pump twice, which then carries it twice.
+                    let (mut through, mut step) = (vec![], at);
                     while let Some((way, before)) = back(&found, step) {
-                        (most, step) = (most.min(self.all[way].left), before);
+                        through.push(way);
+                        step = before;
                     }
-                    takers.give(here, reach, most)
+                    takers.give(here, reach, self.most(through, left))
                 } else {
                     0
                 };

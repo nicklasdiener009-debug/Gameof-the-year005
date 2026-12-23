@@ -388,7 +388,9 @@ fn pumps_equal_the_slow_reference() {
     let item = |name: &str| c.find_item(name).unwrap();
     let (mut seen, mut lifted, mut stuck, mut slowed, mut changed) = (Seen::default(), 0, 0, 0, 0);
     let mut dug = 0;
-    for seed in 0..24 {
+    // The later ones also lay the wider pipe. In them a way led through one pump twice, and
+    // something waited behind a pump that had done all it could.
+    for seed in (0..24).chain([33, 430, 505, 585]) {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let m = Maker::new(&c, seed, 0);
         let mut rng = Rng::new(seed, "pumps");
@@ -480,7 +482,8 @@ fn pumps_equal_the_slow_reference() {
                 (a, b) = (i32::MAX, i32::MIN);
             }
             *next += 1;
-            Some(SiteChange::AddPipe { entity: EntityId(*next), kind: line("pipe_1"), from, to, heights: (a, b) })
+            let kind = line(if seed < 24 { "pipe_1" } else { ["pipe_1", "pipe_2"][rng.below(2) as usize] });
+            Some(SiteChange::AddPipe { entity: EntityId(*next), kind, from, to, heights: (a, b) })
         };
         let pumps: Vec<EntityId> = s.entities().into_iter().filter(|e| f.power(*e).is_some()).collect();
         for _ in 0..size * 8 {
