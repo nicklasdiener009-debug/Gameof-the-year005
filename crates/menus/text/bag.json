@@ -52,5 +52,6 @@
 	"bag.tank_of": "{amount} of {most}",
 	"bag.tank_empty": "The tank is empty.",
 	"bag.tank_hint": "Liquids don't go into a bag. Lead them away with a pipe, or fill them into barrels.",
-	"bag.gone": "This chest is not there any more."
+	"bag.gone": "This chest is not there any more.",
+	"bag.give_back": "Give back"
 }

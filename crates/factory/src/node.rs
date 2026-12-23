@@ -9,7 +9,8 @@ use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
 use ff_base::TICKS_PER_SECOND;
 use ff_content::{
-    Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, BOOST_SLOTS, PART_SLOTS,
+    Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, Source, TransportId, Yield,
+    BOOST_SLOTS, PART_SLOTS,
 };
 use std::collections::BTreeMap;
 
@@ -328,6 +329,9 @@ pub struct Store {
     pub slots: u16,
     /// In rising order, no zeros.
     pub items: Vec<(ItemId, u32)>,
+    /// A rail yard, river dock or animal pen. They held nothing before, so what is inside them is
+    /// saved after everything else, and old saves still load.
+    pub later: bool,
 }
 
 /// Stores force: a weight that is wound up with what the others leave, or a mill pond that
@@ -481,15 +485,34 @@ impl Floor {
 
 impl Node {
     /// Makes speed and power fit to the grade. `repace` has to follow.
-    pub fn fit(&mut self, content: &Content) {
+    /// `now` is the factory tick: what grows and what turns in water or wind follows the season.
+    pub fn fit(&mut self, content: &Content, now: u64) {
+        let season = content.season(now);
         let Kind::Machine(id) = self.kind else { return };
         let Some(m) = content.machine(id) else { return };
         match &mut self.what {
-            What::Works(w) => w.fit(content, id, m, self.grade, &self.parts),
+            What::Works(w) => {
+                w.fit(content, id, m, self.grade, &self.parts);
+                if w.deposit.is_some_and(|d| content.grows(d.item)) {
+                    w.gain = percent(w.gain, content.season_pct(season, Yield::Field));
+                }
+            }
             // One that can't do its work any more has nothing to burn.
             What::Engine(e) if e.free || !e.fuels.is_empty() => {
                 let (speed, power) = self.grade.percent(m);
                 (e.watts, e.burns) = (percent(m.generates_w, speed), power);
+                let driven = match m.source {
+                    Some(Source::Water) => Some(Yield::Water),
+                    Some(Source::Wind) => Some(Yield::Wind),
+                    _ => None,
+                };
+                if let Some(driven) = driven {
+                    e.watts = percent(e.watts, content.season_pct(season, driven));
+                }
+            }
+            // A mill pond fills from its river as a wheel turns in it.
+            What::Tower(t) if m.source == Some(Source::Water) => {
+                t.inflow = percent(m.generates_w, content.season_pct(season, Yield::Water));
             }
             _ => {}
         }

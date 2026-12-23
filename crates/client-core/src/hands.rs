@@ -19,6 +19,8 @@ use std::sync::Arc;
 const ORE_MM: u64 = 3000;
 /// How far off a horse or cart may be looked at to get on; the server says if it is too far.
 const MOUNT_MM: f64 = 4000.0;
+/// From the saddle one looks this much higher than on foot, in metres.
+const SADDLE_M: f64 = 0.55;
 /// Farther out there is no land, and whole numbers would overflow.
 const FARTHEST_MM: f64 = 100_000_000.0;
 
@@ -190,6 +192,9 @@ impl Client {
         let ore = look.hit.and_then(|h| ore_at(view, &h));
         self.view.hands.grip = grip;
         let (would, command) = used(&self.view, &look, eye, direction, ore);
+        // A click with empty hands on a horse or cart opens what it carries.
+        let clicked = empty && fingers.pressed & key::PLACE != 0 && look.hit.and_then(|h| h.entity).is_none();
+        let bags = clicked.then(|| bags_at(&self.view, eye, direction)).flatten();
         // Ore is only asked for with empty hands.
         let command = command.filter(|c| empty || !matches!(c, PlayerCommand::Mine { .. }));
         if let Some(command) = command.filter(|_| fingers.pressed & key::USE != 0) {
@@ -225,6 +230,7 @@ impl Client {
             },
             _ => true,
         });
+        felt.extend(bags.map(Felt::Uses));
         (Sight { hit: look.hit, ore, ghost: plan.filter(|_| shown.proposal.is_some()), use_would }, felt)
     }
 
@@ -301,10 +307,14 @@ impl Client {
     /// player wants to see, `turn` where they look.
     pub fn eyes(&mut self, seconds: f64, motion: f64, turn: u16) -> &Eyes {
         let me = self.view.me();
+        let in_saddle = me
+            .riding
+            .and_then(|e| self.view.vehicle(e))
+            .is_some_and(|v| self.view.content.transport(v.kind).is_some_and(|t| t.kind == TransportKind::Mount));
         let speed = [me.speed.x, me.speed.y, me.speed.z].map(|v| f64::from(v) / 1000.0);
         let (sin, cos) = (f64::from(turn) / 65536.0 * TAU).sin_cos();
-        let step =
-            Step { feet: me.feet[1] / 1000.0, speed, on_ground: me.on_ground, aside: speed[0] * cos - speed[2] * sin };
+        let feet = me.feet[1] / 1000.0 + if in_saddle { SADDLE_M } else { 0.0 };
+        let step = Step { feet, speed, on_ground: me.on_ground, aside: speed[0] * cos - speed[2] * sin };
         let eyes = &mut self.view.hands.eyes;
         eyes.motion = if motion.is_finite() { motion.clamp(0.0, 1.0) } else { 1.0 };
         eyes.follow(step, if seconds.is_finite() { seconds.clamp(0.0, 1.0) } else { 0.0 });
@@ -398,6 +408,14 @@ fn trick_for(view: &View, shape: &Shape) -> Option<ItemId> {
         _ => return None,
     };
     view.content.find_item(tool).filter(|item| view.count(*item) > 0)
+}
+
+/// The horse or cart looked at, if its bags are close enough and may be opened.
+fn bags_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
+    let entity = vehicle_at(view, eye, direction)?;
+    let v = view.vehicle(entity)?;
+    let near = ff_animals::body(v.pos).distance(view.walker.pos) <= HAND_REACH_MM;
+    (v.luggage.is_some() && near).then_some(entity)
 }
 
 /// The horse or cart looked at, the nearest one within reach of the eye.

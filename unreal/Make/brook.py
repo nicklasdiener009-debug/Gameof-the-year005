@@ -53,7 +53,17 @@ float wide = .5 + .25 * sin(q.x * .37 + 2 * sin(q.y * .23)) + .25 * sin(q.y * .4
 c *= lerp(lerp(float3(.74, .76, .72), float3(1.18, 1.13, 1.04), wide), float3(1, 1, 1), Full * .6);
 // Where the blades end, the ground takes over the colour that they gave the meadow.
 c *= lerp(float3(1, 1, 1), float3(MEADOW), Full * green * smoothstep(3000, 11000, Far));
-return c * lerp(float3(1, 1, 1), float3(DAMP), damp);
+// The seasons: the meadow dries and turns, then snow lies where it is flat enough, patchy while it comes and goes.
+float grey = dot(c, float3(.3, .6, .1));
+c = lerp(c, grey * float3(DRY), Dry * green * (.55 + .45 * wide));
+c = lerp(c, grey * float3(TURNED), Turned * green * .55);
+float lying = saturate(Snow * 1.6 - (1 - wide) * .6) * smoothstep(.55, .85, Level.z) * (1 - damp * .7);
+c = lerp(c, float3(SNOW), lying);
+now = lerp(now, float3(.5, .5, 1), lying * .6);
+Rough = lerp(Rough, .7, lying);
+Side = now.x;
+Up = now.y;
+return c * lerp(float3(1, 1, 1), float3(DAMP), damp * (1 - lying));
 """
 
 RIPPLES = """
@@ -70,6 +80,40 @@ for (int i = 0; i < 7; i++)
 }
 return normalize(float3(-slope * saturate(1.2 - Far / 6000), 1));
 """
+
+
+def year(g):
+    """The season on the land: dried, turned, snow, 0 to 1. FFLand sets them as the game goes."""
+    path = TO + "/Year"
+    made = ASSETS.load_asset(path) if ASSETS.does_asset_exist(path) else None
+    if not made:
+        made = create("Year", TO, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+        all_three = []
+        for name in ("Dry", "Turned", "Snow"):
+            one = unreal.CollectionScalarParameter()
+            one.set_editor_property("parameter_name", name)
+            one.set_editor_property("default_value", 0.0)
+            all_three.append(one)
+        made.set_editor_property("scalar_parameters", all_three)
+    return {name: g.node("CollectionParameter", collection=made, parameter_name=name) for name in ("Dry", "Turned", "Snow")}
+
+
+def turning(g, colour, kind):
+    """`colour` as the dry summer and the turned autumn leave it."""
+    dry, turned, _ = numbers.YEAR[kind]
+    if not (dry or turned):
+        return colour
+    on = year(g)
+    return g.code(f"""float grey = dot(C, float3(.3, .6, .1));
+float3 c = lerp(C, grey * float3{numbers.DRY}, Dry * {dry});
+return lerp(c, grey * float3{numbers.TURNED}, Turned * {turned});""",
+                  {"C": colour, "Dry": on["Dry"], "Turned": on["Turned"]}, name="turning")
+
+
+def snowed(g, colour, kind, low=.45, high=.85):
+    """`colour` with snow on what faces up. `low` and `high`: from how upright a face it lies."""
+    return g.code(f"return lerp(C, float3{numbers.SNOW}, Snow * {numbers.YEAR[kind][2]} * smoothstep({low}, {high}, N.z));",
+                  {"C": colour, "Snow": year(g)["Snow"], "N": g.node("VertexNormalWS")}, name="snow")
 
 
 def pictures(name, cut=False):
@@ -108,7 +152,10 @@ def scan(name, start, plant, cut):
     arm = sample(g, "arm", start["arm"], KINDS.SAMPLERTYPE_MASKS)
     own = g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
     c = g.of("Multiply", g.of("Multiply", (colour, "RGB"), g.vector("Tint", (1, 1, 1))), own)
-    g.end(c, "BASE_COLOR")
+    kind = "turf" if name == "M_Blade" else "plant" if plant else "solid"
+    c = turning(g, c, kind)
+    # Blades stand upright, so snow must lie on steeper faces than on rock.
+    g.end(snowed(g, c, kind, *((-.5, .8) if plant else (.45, .85))), "BASE_COLOR")
     g.end((sample(g, "normal", start["normal"], KINDS.SAMPLERTYPE_NORMAL), "RGB"), "NORMAL")
     g.end((arm, "G"), "ROUGHNESS")
     g.end((arm, "R"), "AMBIENT_OCCLUSION")
@@ -143,7 +190,8 @@ def tones(name, part, leaf):
         text += "c *= Leaf + .35;\n"
     low = numbers.LOW.get(part, .75)
     c = g.code(text + f"return c * Own * lerp({low}, 1, Paint.g);", sources, name=name)
-    g.end(c, "BASE_COLOR")
+    c = turning(g, c, part)
+    g.end(snowed(g, c, part, -.5, .8), "BASE_COLOR")
     g.end(g.node("Constant", r=.55), "ROUGHNESS")
     g.end(g.node("Constant", r=.25), "SPECULAR")
     leafy(g, c, much)
@@ -162,7 +210,7 @@ float3 grey = lerp(dot(Scan, float3(.3, .6, .1)), Scan, .5);
 return lerp(grey * float3(.38, .39, .39), lerp(float3(.016, .025, .008), float3(.055, .075, .022), High), much) * lerp(1, Arm.r, .8);""",
                   {"Paint": paint(g), "Scan": (colour, "RGB"), "Arm": (arm, "RGB"),
                    "High": (sample(g, "height", high, KINDS.SAMPLERTYPE_MASKS), "R")}, outs=("Rough",), name="guild stone")
-    g.end(look, "BASE_COLOR")
+    g.end(snowed(g, look, "solid"), "BASE_COLOR")
     g.end((look, "Rough"), "ROUGHNESS")
     g.end((sample(g, "normal", got["normal"], KINDS.SAMPLERTYPE_NORMAL), "RGB"), "NORMAL")
     g.end(g.node("Constant", r=.3), "SPECULAR")
@@ -184,7 +232,9 @@ def box_look(name, got, metres, tint=None, folder=TO):
     own = g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
     if tint:
         own = g.of("Multiply", own, g.node("Constant3Vector", constant=unreal.LinearColor(*tint, 1)))
-    g.end(g.of("Multiply", (sample(g, "colour", got["colour"], KINDS.SAMPLERTYPE_COLOR, at), "RGB"), own), "BASE_COLOR")
+    colour = g.of("Multiply", (sample(g, "colour", got["colour"], KINDS.SAMPLERTYPE_COLOR, at), "RGB"), own)
+    # Roofs of the brook's land get snow; other places that borrow this look have no seasons.
+    g.end(snowed(g, colour, "solid") if folder == TO else colour, "BASE_COLOR")
     g.end((arm, "G"), "ROUGHNESS")
     g.end((arm, "R"), "AMBIENT_OCCLUSION")
     g.end(g.node("Constant", r=.3), "SPECULAR")
@@ -200,7 +250,7 @@ def soil(names):
     g.owner.set_editor_property("used_with_nanite", True)
     place = g.node("WorldPosition")
     sources = {"P": place, "Mask": paint(g), "More": g.coordinate(1), "Warm": g.coordinate(2), "Blue": g.coordinate(3), "Full": g.scalar("Full", 1.0),
-               "Far": g.node("PixelDepth")}
+               "Far": g.node("PixelDepth"), "Level": g.node("VertexNormalWS"), **year(g)}
     for k, (name, (size, tint, turn, _)) in enumerate(zip(names, numbers.SOIL)):
         at = os.path.join(FROM, f"pictures/soil_{name}")
         colour, relief = picture(at + "_a.jpg", TO + "/Pictures"), picture(at + "_b.jpg", TO + "/Pictures", "data")
@@ -212,6 +262,8 @@ def soil(names):
         sources[f"B{k}"] = g.code(f"float s, c; sincos({turn}, s, c); float2 n = N.xy * 2 - 1; return float3(c * n.x + s * n.y, -s * n.x + c * n.y, N.z);",
                                   {"N": (sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, at), "RGB")}, name="relief")
     text = BLEND.replace("ROUGH", ", ".join(str(one[3]) for one in numbers.SOIL)).replace("DAMP", ", ".join(map(str, numbers.DAMP))).replace("MEADOW", ", ".join(map(str, numbers.MEADOW)))
+    for word, value in (("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
+        text = text.replace(f"float3({word})", f"float3{value}")
     look = g.code(text, sources, outs=("Rough", "Side", "Up"), name="soil")
     g.end(look, "BASE_COLOR")
     g.end((look, "Rough"), "ROUGHNESS")
@@ -244,7 +296,7 @@ def ore(got):
 return lerp(Scan * float3{bare}, Own * (Scan + .45), Paint.r);""",
                   {"Paint": paint(g), "Own": own, "Scan": (sample(g, "colour", got["colour"], KINDS.SAMPLERTYPE_COLOR), "RGB"),
                    "Arm": (sample(g, "arm", got["arm"], KINDS.SAMPLERTYPE_MASKS), "RGB")}, outs=("Rough",), name="ore")
-    g.end(look, "BASE_COLOR")
+    g.end(snowed(g, look, "solid"), "BASE_COLOR")
     g.end((look, "Rough"), "ROUGHNESS")
     g.end((sample(g, "normal", got["normal"], KINDS.SAMPLERTYPE_NORMAL), "RGB"), "NORMAL")
     g.end(g.node("Constant", r=.4), "SPECULAR")
