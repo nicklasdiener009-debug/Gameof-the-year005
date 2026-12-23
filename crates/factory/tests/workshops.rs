@@ -63,7 +63,7 @@ fn run(workshop: &str, recipe: usize) -> Result<(), String> {
             opening(&lab.c, target, PortKind::Pipe, Some(Flow::In)),
         );
         let (kind, from, to) = (lab.c.find_transport("pipe_1").unwrap(), port(next, from), port(1, to));
-        lab.change(SiteChange::AddPipe { entity: EntityId(next + 1), kind, from, to });
+        lab.change(SiteChange::AddPipe { entity: EntityId(next + 1), kind, from, to, heights: (0, 0) });
         next += 2;
     }
     for (item, amount) in solids {

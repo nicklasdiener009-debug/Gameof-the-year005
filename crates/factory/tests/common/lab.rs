@@ -73,10 +73,27 @@ impl Lab {
         let (a, b) = (port(a.0, a.1), port(b.0, b.1));
         self.try_change(SiteChange::AddShaft { entity: EntityId(e), kind, a, b })
     }
+    /// On flat ground.
     pub fn pipe(&mut self, e: u32, from: (u32, u8), to: (u32, u8)) -> Result<Vec<Stack>, Refusal> {
+        self.pipe_at(e, from, to, (0, 0))
+    }
+    /// With the heights of both ends in metres.
+    pub fn pipe_at(
+        &mut self,
+        e: u32,
+        from: (u32, u8),
+        to: (u32, u8),
+        metres: (i32, i32),
+    ) -> Result<Vec<Stack>, Refusal> {
         let kind = self.c.find_transport("pipe_1").unwrap();
         let (from, to) = (port(from.0, from.1), port(to.0, to.1));
-        self.try_change(SiteChange::AddPipe { entity: EntityId(e), kind, from, to })
+        self.try_change(SiteChange::AddPipe {
+            entity: EntityId(e),
+            kind,
+            from,
+            to,
+            heights: (metres.0 * 1000, metres.1 * 1000),
+        })
     }
     pub fn put(&mut self, e: u32, item: &str, amount: u32) -> Result<Vec<Stack>, Refusal> {
         let item = self.item(item);

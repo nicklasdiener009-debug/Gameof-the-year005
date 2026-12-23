@@ -32,8 +32,9 @@ pub struct Machine {
 /// The sign and the colour of a state; the words are in machine.json.
 fn sign(state: &str) -> (&'static str, Color32) {
     match state {
-        "waiting" => ("ui.clock", BRASS),
-        "blocked" => ("ui.warning", BAD),
+        "waiting" | "pump_waiting" => ("ui.clock", BRASS),
+        "pump_slowed" => ("ui.power", BRASS),
+        "blocked" | "pump_blocked" => ("ui.warning", BAD),
         "no_power" => ("ui.power", BAD),
         "pin_broken" => ("ui.warning", BAD),
         "off" => ("ui.minus", SOFT),
@@ -66,6 +67,12 @@ impl Machine {
             let w = kit.window(ui, &kit.say("machine.gone.title"), vec2(560.0, 230.0));
             inside(ui, w.room, "gone", |ui| kit.text(ui, kit.say("machine.gone"), BODY, TEXT, Weight::Regular));
             return if w.closed { Next::Close } else { Next::Stay };
+        }
+        if !a["clutch"].is_null() {
+            return self.clutch(ui, kit, &a);
+        }
+        if !a["pump"].is_null() {
+            return self.pump(ui, kit, &a);
         }
         if !a["sorter"].is_null() {
             return self.sorter(ui, kit, &a);
@@ -148,6 +155,19 @@ impl Machine {
             SOFT,
             Weight::Regular,
         );
+        if let Some(stored) = a["stored_pct"].as_f64() {
+            let x = switch.left() - 156.0;
+            kit.draw_icon(
+                &p,
+                "ui.power",
+                Rect::from_center_size(pos2(x, place.center().y), Vec2::splat(38.0)),
+                Color32::WHITE,
+            );
+            let at = pos2(x + 28.0, place.top() + 13.0);
+            kit.write(&p, at, Align2::LEFT_TOP, &kit.say("machine.stored"), SMALL, SOFT, Weight::Regular);
+            let at = pos2(x + 28.0, place.top() + 31.0);
+            kit.write(&p, at, Align2::LEFT_TOP, &percent(kit, stored), BIG, TEXT, Weight::Bold);
+        }
         let (gives, takes) = (num(&a["now"]["gives_kw"]), num(&a["now"]["power_kw"]));
         if gives > 0.0 || takes > 0.0 {
             let x = switch.left() - 156.0;
@@ -567,6 +587,66 @@ impl Machine {
                     }
                 }
             });
+        }
+        next
+    }
+
+    /// A clutch: open or close the line, and when it opens by itself.
+    fn clutch(&self, ui: &mut Ui, kit: &Kit, a: &Value) -> Next {
+        let w = kit.window(ui, &kit.words.name("transport", text_of(&a["machine"])), vec2(760.0, 320.0));
+        let mut next = if w.closed { Next::Close } else { Next::Stay };
+        let mut room = w.room;
+        let clutch = &a["clutch"];
+        let on = yes(&clutch["on"]);
+        let head = cut_top(&mut room, 60.0);
+        let words = if on { "machine.clutch.closed" } else { "machine.clutch.open" };
+        let at = pos2(head.left(), head.top() + 8.0);
+        kit.write_in(ui.painter(), at, head.width() - 200.0, &kit.say(words), BODY, TEXT, Weight::Regular);
+        let switch = Rect::from_min_size(pos2(head.right() - 180.0, head.top()), vec2(180.0, 40.0));
+        if yes(&clutch["broken"]) {
+            if kit.button_at(ui, switch, &kit.say("machine.reset_pin"), Kind::Main, true).clicked() {
+                next = self.wish(json!({"do": "reset_pin"}));
+            }
+        } else {
+            let (key, kind) = if on { ("machine.switch_off", Kind::Plain) } else { ("machine.switch_on", Kind::Main) };
+            if kit.button_at(ui, switch, &kit.say(key), kind, true).clicked() {
+                next = self.wish(json!({"do": "set_switch", "on": !on}));
+            }
+        }
+        cut_top(&mut room, 20.0);
+        let note = cut_top(&mut room, 56.0);
+        let at = pos2(note.left(), note.top());
+        kit.write_in(ui.painter(), at, note.width(), &kit.say("machine.clutch.rank"), BODY, SOFT, Weight::Regular);
+        let rank = num(&clutch["rank"]) as u64;
+        let row = cut_top(&mut room, 44.0);
+        for n in 0..=3u64 {
+            let place = Rect::from_min_size(pos2(row.left() + n as f32 * 150.0, row.top()), vec2(140.0, 40.0));
+            let kind = if n == rank { Kind::Main } else { Kind::Plain };
+            if kit.button_at(ui, place, &kit.say(&format!("machine.clutch.rank_{n}")), kind, true).clicked()
+                && n != rank
+            {
+                next = self.wish(json!({"do": "set_rank", "rank": n}));
+            }
+        }
+        next
+    }
+
+    /// A pump: whether it runs, what it could do, and what it lacks for that.
+    fn pump(&self, ui: &mut Ui, kit: &Kit, a: &Value) -> Next {
+        let w = kit.window(ui, &kit.words.name("transport", text_of(&a["machine"])), vec2(1000.0, 330.0));
+        let mut room = w.room;
+        let next = self.state(ui, kit, a, cut_top(&mut room, 74.0));
+        cut_top(&mut room, 20.0);
+        let (pump, words) = (&a["pump"], &kit.words);
+        let n = |what: &str| words.number(num(&pump[what]), 1);
+        let most = words.with("machine.pump.most", &[("m", &n("lifts_m")), ("litres", &n("litres_per_min"))]);
+        let force = words.with("machine.pump.force", &[("pct", &n("force_pct"))]);
+        for line in [most, force] {
+            let row = cut_top(&mut room, 56.0);
+            kit.write_in(ui.painter(), row.min, row.width(), &line, BODY, SOFT, Weight::Regular);
+        }
+        if w.closed {
+            return Next::Close;
         }
         next
     }
