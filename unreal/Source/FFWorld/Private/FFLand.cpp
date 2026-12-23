@@ -119,6 +119,7 @@ void AFFLand::TellSeason()
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Dry"), Weather->dry);
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Turned"), Weather->turned);
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Snow"), Weather->snow);
+		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Wet"), Weather->wet);
 	}
 }
 

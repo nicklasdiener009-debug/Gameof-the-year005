@@ -484,6 +484,8 @@ def make():
     with open(os.path.join(FROM, "layers.json"), encoding="utf-8") as file:
         used = json.load(file)
     assets = Assets()
+    # Left behind when an import was stopped half way, and in the way of the next one.
+    files.delete_directory(TO + "/Parts")
     # Always new. It goes first, because it holds on to all meshes.
     if files.does_asset_exist(TO + "/Models"):
         files.delete_asset(TO + "/Models")

@@ -12,7 +12,7 @@ import traceback
 import unreal
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-AREAS = ["style", "player", "yard", "effects", "factory", "world", "brook", "abbey", "fighters", "people"]
+AREAS = ["style", "sky", "player", "yard", "effects", "factory", "world", "brook", "abbey", "fighters", "people"]
 
 sys.path.insert(0, HERE)
 # Unreal does not hand on the exit code everywhere, so the result is left in a file.

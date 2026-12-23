@@ -1,0 +1,32 @@
+// A computer that is too slow, that cools down, and one that would swing to and fro.
+#include "FFAdapt.h"
+
+#include <cstdio>
+
+#define CHECK(What) if (!(What)) return std::printf("line %d: %s\n", __LINE__, #What), 1
+
+/// A chip whose time follows the number of pixels: `Fixed` ms and `Each` ms for a full picture.
+static float Time(const FFAdapt& A, float Fixed, float Each) { return Fixed + Each * A.Now * A.Now / 10000.f; }
+
+int main()
+{
+	FFAdapt A;
+	A.Begin(65);
+	for (int i = 0; i < 100; ++i) CHECK(!A.Second(14.f));
+	// Far too slow: down to the least, and no further.
+	for (int i = 0; i < 20; ++i) A.Second(40.f);
+	CHECK(A.Now == 65 * FFAdapt::Least);
+	CHECK(!A.Second(40.f));
+	// Cool again: back to what the level wants.
+	for (int i = 0; i < 60; ++i) A.Second(9.f);
+	CHECK(A.Now == 65);
+	// It settles below the limit, and in ten minutes tries more pixels only now and then.
+	A.Begin(65);
+	int Changes = 0;
+	for (int i = 0; i < 600; ++i) Changes += A.Second(Time(A, 4, 30));
+	CHECK(Changes <= 25);
+	CHECK(Time(A, 4, 30) <= FFAdapt::Slow);
+	// Without a measurement nothing happens.
+	for (int i = 0; i < 60; ++i) CHECK(!A.Second(0.f));
+	return 0;
+}

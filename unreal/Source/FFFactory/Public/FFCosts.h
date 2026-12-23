@@ -27,6 +27,8 @@ private:
 		FString Name;
 		FVector Eye, On;
 		double Wide;
+		/** Eye and On count from where the player stands. */
+		bool bPlayer;
 	};
 	struct FTrial
 	{
@@ -36,6 +38,8 @@ private:
 		TArray<FString> Hide;
 		int32 Beyond;
 		bool bPicture;
+		/** Writes into the log what each part of the picture took. */
+		bool bParts;
 	};
 
 	bool Read(const FString& Plan);

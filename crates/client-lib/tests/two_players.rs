@@ -1173,7 +1173,7 @@ fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
     assert_eq!(bread(&mut g), (had - 1, 30));
 
     // The scout walks faster, and their own screen knows it without being pulled back.
-    let start: Vec<_> = (0..2).map(|who| g.stage.players[who].client.me().pos).collect();
+    let at = |g: &Game| [0, 1].map(|who| g.stage.players[who].client.me().pos.z);
     for player in &mut g.stage.players {
         player.client.send(PlayerCommand::Move {
             right: Axis::default(),
@@ -1183,8 +1183,12 @@ fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
             sprint: false,
         });
     }
+    // On a busy machine the first steps reach the server late and are set right: the stretch begins behind them.
+    g.run(30);
+    let start = at(&g);
     g.run(90);
-    let gone: Vec<i32> = (0..2).map(|who| g.stage.players[who].client.me().pos.z - start[who].z).collect();
+    let end = at(&g);
+    let gone = [0, 1].map(|who| end[who] - start[who]);
     assert!(gone[1] * 100 > gone[0] * 108, "{gone:?}");
 }
 
