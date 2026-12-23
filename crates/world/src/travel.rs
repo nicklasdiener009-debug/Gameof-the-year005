@@ -48,9 +48,12 @@ impl World {
         self.travel.as_ref().map(|t| &t.trips)
     }
 
-    pub(crate) fn depart(&mut self, player: PlayerId, home: u64, host: u64) -> Result<(), Refusal> {
+    /// Whether this player is free to go to another world.
+    pub(crate) fn may_set_off(&self, player: PlayerId) -> Result<(), Refusal> {
         let p = self.players.get(player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
-        if self.body_has_to_stay(player)
+        // Going on a raid leaves the own land behind on purpose.
+        let bound = !self.hours.raids.is_raided(p.team) && self.hours.raids.is_bound(p.team);
+        if (self.body_has_to_stay(player) && !bound)
             || self.hours.raids.visitors().any(|(id, ..)| id == player)
             || self.fights.is_open(player)
             || self.fights.is_armed(player)
@@ -60,6 +63,15 @@ impl World {
         {
             return Err(Refusal::Busy {});
         }
+        Ok(())
+    }
+
+    pub(crate) fn depart(&mut self, player: PlayerId, home: u64, host: u64) -> Result<(), Refusal> {
+        // Whoever crossed to a raid has been asked already.
+        if self.hours.raids.away_in(player).is_none() {
+            self.may_set_off(player)?;
+        }
+        let p = self.players.get(player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let mut goods = Goods::new();
         for s in p.bag.slots().iter().flatten() {
             *goods.entry(s.item).or_default() += u64::from(s.amount);
@@ -97,7 +109,9 @@ impl World {
         if !fits(&t.brought, goods) || !fits(&t.left, &sent) || t.trips.parcel(id).is_some_and(|p| !fits(p, goods)) {
             return Err(Refusal::Invalid {});
         }
+        let now = self.step / ff_base::STEPS_PER_TICK;
         t.trips.ended(trip, goods.clone());
+        self.hours.raids.home_again(&self.hours.rules, now, id, true);
         for (sum, items) in [(&mut t.brought, goods), (&mut t.left, &sent)] {
             for (item, n) in items {
                 *sum.entry(*item).or_default() += n;

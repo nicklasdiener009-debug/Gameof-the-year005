@@ -33,11 +33,12 @@ const FIGHTS: u32 = 10;
 const PARCELS: u32 = 11;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
+const GUESTS: u32 = 30;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 13] = [
+const LAYOUTS: [(u32, u16); 14] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -51,8 +52,9 @@ const LAYOUTS: [(u32, u16); 13] = [
     (PARCELS, 1),
     (TRIPS, 1),
     (ROUND, 1),
+    (GUESTS, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 4;
+const SITES_FROM: usize = LAYOUTS.len() - 5;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -99,6 +101,7 @@ impl World {
             + usize::from(!self.parcels.is_empty())
             + usize::from(self.travel.is_some())
             + usize::from(self.expedition.is_some())
+            + usize::from(!self.guests.is_empty())
     }
 
     /// The place behind the sites.
@@ -112,10 +115,16 @@ impl World {
         let out = &mut bytes;
         let (entry, site) = if place < self.parcels_at() {
             (place.min(SITES_FROM), place.saturating_sub(SITES_FROM) as u16)
-        } else if place == self.parcels_at() && !self.parcels.is_empty() {
-            (SITES_FROM + 1, 0)
         } else {
-            (SITES_FROM + 2 + usize::from(self.expedition.is_some()), 0)
+            // What is there only sometimes follows the sites, in this order.
+            let some = [
+                (SITES_FROM + 1, !self.parcels.is_empty()),
+                (SITES_FROM + 2, self.travel.is_some()),
+                (SITES_FROM + 3, self.expedition.is_some()),
+                (SITES_FROM + 4, !self.guests.is_empty()),
+            ];
+            let mut there = some.into_iter().filter(|(_, is)| *is);
+            (there.nth(place - self.parcels_at()).expect("a section in this place").0, 0)
         };
         let (id, version) = LAYOUTS[entry];
         match id {
@@ -134,6 +143,7 @@ impl World {
             RAIDS => self.hours.write(out),
             FIGHTS => self.fights.write(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
+            GUESTS => self.guests.put(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
             _ => self.factory.write_site(SiteId(site), out),
@@ -158,6 +168,7 @@ impl World {
         let round = parts.remove(&(ROUND, 0));
         let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
+        let guests = parts.remove(&(GUESTS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -196,6 +207,9 @@ impl World {
         }
         if let Some(bytes) = round {
             world.expedition = Some(read("round", bytes, names, |r| crate::round::Expedition::read(&world, r))?);
+        }
+        if let Some(bytes) = guests {
+            world.guests = read("guests", bytes, names, |r| crate::guests::Guests::read(&world, r))?;
         }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
@@ -313,6 +327,12 @@ impl World {
             for (item, n) in &t.left {
                 add(*item, 0, &[], &[*n]);
             }
+        }
+        for (item, n) in &self.guests.brought {
+            add(*item, 0, &[*n], &[]);
+        }
+        for (item, n) in &self.guests.left {
+            add(*item, 0, &[], &[*n]);
         }
         for (item, b) in &self.balance {
             let came = [b.gathered, b.crafted, b.refunded, b.bought];

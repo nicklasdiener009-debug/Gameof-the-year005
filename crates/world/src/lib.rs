@@ -12,6 +12,7 @@ mod carts;
 mod commands;
 mod defences;
 mod fights;
+mod guests;
 mod lessons;
 mod mounts;
 mod parcels;
@@ -24,6 +25,7 @@ mod travel;
 mod walls;
 
 pub use fights::{Fights, Group, Hurt, Wish};
+pub use guests::{Guest, Guests};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
 pub use raids::{Bound, RaidNews};
@@ -65,6 +67,7 @@ pub struct World {
     parcels: BTreeMap<EntityId, Parcel>,
     sites: Sites,
     hours: RaidHours,
+    guests: guests::Guests,
     expedition: Option<round::Expedition>,
     travel: Option<travel::Travel>,
     balance: BTreeMap<ItemId, Balance>,
@@ -104,6 +107,7 @@ impl World {
             parcels: BTreeMap::new(),
             sites,
             hours,
+            guests: Default::default(),
             expedition: None,
             travel: None,
             balance: BTreeMap::new(),

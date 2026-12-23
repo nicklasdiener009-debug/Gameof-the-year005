@@ -153,6 +153,10 @@ wire_enum! {
         24 Admit { group: Vec<Arrival> },
         25 TurnAway { trip: TripId },
         26 Settled { trip: TripId },
+        /// A raider from another world, whose trip is open. `raid` is the one they join.
+        30 VisitRaid { raid: u64, name: String, trip: TripId, goods: BTreeMap<ItemId,u64> },
+        /// The ledger has closed that trip with what the world said goes home.
+        31 VisitSettled { trip: TripId },
     }
 }
 

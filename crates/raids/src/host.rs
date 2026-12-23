@@ -108,6 +108,11 @@ impl Raids {
     }
 
     /// Every visitor with the raid and the team they are raiding.
+    /// The raid on another world that this player of ours has crossed to.
+    pub fn away_in(&self, player: PlayerId) -> Option<RaidId> {
+        self.away.get(&player).map(|a| a.raid)
+    }
+
     pub fn visitors(&self) -> impl Iterator<Item = (PlayerId, RaidId, TeamId)> + '_ {
         self.raids.iter().flat_map(|(id, r)| r.visitors.keys().map(|p| (*p, *id, r.team)))
     }

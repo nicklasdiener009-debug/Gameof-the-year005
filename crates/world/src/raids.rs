@@ -6,6 +6,7 @@
 //! portal yet: that needs the trips between worlds.
 
 use crate::commands::Who;
+use crate::raiders::OWN_RAIDS;
 use crate::raiders::{part_in, Raiders};
 use crate::{LoadError, World};
 use ff_api::{Audience, EntityId, Event, PlayerId, RaidSide, Refusal, SiteId, TeamId};
@@ -209,6 +210,10 @@ impl World {
         let (rules, raids, here) = self.hours.ask(&self.players, now);
         raids.open(rules, now, Opening { raid: RaidId(raid), team, side, hour, raiders, stage }, &here)?;
         self.tell_team(team, Event::RaidStarted { raid, side });
+        // The raiders of a raid from another world are a team of their own here.
+        if side == (RaidSide::Raided {}) && raid < OWN_RAIDS {
+            self.expect_guests(raid, team, raiders)?;
+        }
         Ok(())
     }
 

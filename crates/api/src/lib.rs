@@ -211,8 +211,13 @@ mod tests {
             (ServerCommand::Admit { group }, &[24, 1, 1, 2, 3, 4, 1, 5, 6]),
             (ServerCommand::TurnAway { trip }, &[25, 1, 2, 3]),
             (ServerCommand::Settled { trip }, &[26, 1, 2, 3]),
+            (
+                ServerCommand::VisitRaid { raid: 4, name: "Al".into(), trip, goods: [(ItemId(5), 6)].into() },
+                &[30, 4, 2, 65, 108, 1, 2, 3, 1, 5, 6],
+            ),
+            (ServerCommand::VisitSettled { trip }, &[31, 1, 2, 3]),
         ]);
-        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26)]);
+        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 31)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
