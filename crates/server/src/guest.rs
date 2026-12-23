@@ -11,11 +11,12 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, FolkNews, LessonNews, MarkSeen, MarketGood,
-    MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OrderNews, OwnBody, ParcelSeen,
-    PieceSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, BUILT_SQUARE_M,
-    MOST_BUILT_SQUARES, MOST_CHESTS,
+    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, LessonNews, MarkSeen,
+    MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OrderNews, OwnBody,
+    ParcelSeen, PieceSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews, TeamShare,
+    BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS,
 };
+use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// What `world/guards.rs` gives the guards as a team, cut to the size of a team's number.
@@ -56,6 +57,11 @@ const LOOK_INTO_MM: u64 = 10_000;
 const CHESTS_MM: u64 = 10_000;
 /// Where a horse stands is told again so often although nothing changed.
 const PLACE_AGAIN_TICKS: u64 = TICKS_PER_SECOND;
+/// A body of which nothing is new is told so often all the same, because the news of it may have got lost. The client
+/// takes it for gone after `GONE_AFTER_STEPS`, which is five times as long.
+const BODY_AGAIN_TICKS: u64 = 8;
+/// Whatever is new of a body is told in so many ticks in a row.
+const BODY_NEW_TICKS: u8 = 3;
 /// A site is sent anew at most this often.
 const SITE_AGAIN_STEPS: u64 = 10 * STEPS_PER_SECOND;
 
@@ -184,6 +190,8 @@ pub struct Guest {
     /// A yard came or went since the last look at them.
     yards_new: bool,
     mounts: BTreeMap<EntityId, Told>,
+    /// The bodies it sees, as they were in the last tick, and in how many more ticks they are told.
+    bodies: BTreeMap<PlayerId, (Body, u8)>,
     /// Parcels of its team, and heaps of the fallen, that it sees, as it was told.
     parcels: BTreeMap<EntityId, ParcelSeen>,
     /// Its team's carts and routes have been told, so from now on only what is new.
@@ -198,6 +206,10 @@ pub struct Guest {
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
     told: Option<TeamNews>,
+    /// The finds, as it was told.
+    finds: Vec<FindSeen>,
+    /// What was told of old machines.
+    old_machines: ServerMessage,
     /// Whether the client was last told of somebody else of the team.
     mates_told: bool,
     /// The team's map as the client was told.
@@ -210,6 +222,33 @@ pub struct Guest {
     gear: [u8; 4],
     /// What was last said in `Pieces`.
     pieces: Vec<PieceSeen>,
+}
+
+/// The finds as a member of `team` learns of them.
+fn finds_for(world: &World, team: TeamId) -> Vec<FindSeen> {
+    let tick = world.step() / STEPS_PER_TICK;
+    // While somebody is here, their clock of play runs with the world's.
+    let at = |played: u64| (tick + played).saturating_sub(world.play_ticks());
+    let kind = |id: &str| world.content().finds.iter().position(|k| k.id == id);
+    let seen = |f: &ff_world::Find| {
+        Some(FindSeen {
+            number: f.number,
+            kind: kind(&f.kind)? as u16,
+            pos: f.pos,
+            lands: at(f.lands),
+            ends: at(f.ends),
+            holder: f.holder,
+            percent: world.find_percent(f),
+            opened: f.opened,
+            left: if f.opened == Some(team) { f.left.values().sum() } else { 0 },
+        })
+    };
+    world.finds().iter().filter_map(seen).collect()
+}
+
+fn old_machines(hunt: Option<&ff_world::Hunt>, at: Option<((i32, i32), u8)>) -> ServerMessage {
+    let searched = hunt.map_or(vec![], |h| h.searched.iter().copied().collect());
+    ServerMessage::OldMachines { searched, at: at.map(|a| a.0), percent: at.map_or(0, |a| a.1) }
 }
 
 fn team_news(game: &Game, team: TeamId) -> TeamNews {
@@ -343,6 +382,7 @@ impl Guest {
             yard_sites: BTreeSet::new(),
             yards_new: false,
             mounts: BTreeMap::new(),
+            bodies: BTreeMap::new(),
             parcels: BTreeMap::new(),
             knows_carts: false,
             offers: Vec::new(),
@@ -352,10 +392,12 @@ impl Guest {
             bag: None,
             unlocks: 0,
             told: None,
-            mates_told: false,
-            map_told: None,
+            old_machines: old_machines(None, None),
             fights_over: 0,
             health: None,
+            finds: vec![],
+            mates_told: false,
+            map_told: None,
             gear: [0; 4],
             pieces: vec![],
         }
@@ -474,6 +516,16 @@ impl Guest {
             self.told = Some(news_of_team.clone());
             out.push(ServerMessage::Team { news: news_of_team.clone() });
         }
+        let finds = finds_for(world, self.team);
+        if self.finds != finds {
+            self.finds.clone_from(&finds);
+            out.push(ServerMessage::Finds { list: finds });
+        }
+        let old = old_machines(world.hunt(self.team), world.searching(self.player));
+        if self.old_machines != old {
+            self.old_machines = old.clone();
+            out.push(old);
+        }
         self.look_at_map(game, news, tick, &mut out);
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));
@@ -497,11 +549,12 @@ impl Guest {
         self.look_at_carts(game, me, news, tick, &mut out);
         self.look_at_offers(game, &mut out);
         self.look_at_doings(game, me, news, &known, &mut out);
-        out.extend(self.bodies(game, me, news));
         let mut still = self.fights_over;
         let sees = |team, pos| self.sees(me, team, pos, 0);
-        out.extend(fights::fighters(world, self.player, self.moves.walked(), &mut still, sees));
+        let swords = fights::fighters(world, self.player, self.moves.walked(), &mut still, sees);
         self.fights_over = still;
+        out.extend(self.bodies(game, me, news, tick, &swords));
+        out.extend(swords);
         let gear = world.fights().gear(self.player).bytes();
         if gear != self.gear {
             self.gear = gear;
@@ -844,7 +897,16 @@ impl Guest {
         out.extend(ServerMessage::doing(game.world.step(), new));
     }
 
-    fn bodies(&self, game: &Game, me: &Player, news: &News) -> impl Iterator<Item = ServerMessage> {
+    /// Everybody in sight of whom something is new. `swords`: what is told of fights in this tick. It says where those
+    /// with a sword in the hand are, so that is not said twice.
+    fn bodies(
+        &mut self,
+        game: &Game,
+        me: &Player,
+        news: &News,
+        tick: u64,
+        swords: &[ServerMessage],
+    ) -> impl Iterator<Item = ServerMessage> {
         let players = game.world.players();
         let near = game.world.bodies().filter(|(id, p)| *id != self.player && self.sees(me, p.team, p.pos, 0));
         let body = |(player, p): (PlayerId, &Player)| {
@@ -873,7 +935,27 @@ impl Guest {
             moving: Moving::STANDS,
             look_up: 0,
         };
-        let list = near.map(body).chain(guards.map(guard)).collect();
+        let blades = swords.iter().flat_map(|m| match m {
+            ServerMessage::Fighters { list, .. } => list.as_slice(),
+            _ => &[],
+        });
+        let armed: BTreeSet<PlayerId> = blades.map(|b| b.player).collect();
+        let all: Vec<Body> = near.map(body).chain(guards.map(guard)).collect();
+        let mut before = std::mem::take(&mut self.bodies);
+        let mut list = Vec::new();
+        for body in all {
+            let known = before.remove(&body.player);
+            let same = known.as_ref().is_some_and(|(old, _)| {
+                let there =
+                    if armed.contains(&body.player) { Body { pos: old.pos, turn: old.turn, ..body } } else { body };
+                *old == there
+            });
+            let left = if same { known.map_or(0, |k| k.1) } else { BODY_NEW_TICKS };
+            if left > 0 || (tick + u64::from(body.player.0)).is_multiple_of(BODY_AGAIN_TICKS) {
+                list.push(body);
+            }
+            self.bodies.insert(body.player, (body, left.saturating_sub(1)));
+        }
         ServerMessage::bodies(game.world.step(), self.moves.walked(), you, list)
     }
 }
@@ -1375,6 +1457,8 @@ mod tests {
         type Copy = (Guest, BTreeSet<EntityId>, BTreeMap<PlayerId, BodyNews>);
         let mut guests: BTreeMap<&str, Copy> = BTreeMap::new();
         let (mut crafted, mut gathered, mut hidden, mut away, mut most) = (0, 0, 0, 0, 0);
+        type Told = BTreeMap<PlayerId, (u64, Pos, u16)>;
+        let mut heard_of: BTreeMap<PlayerId, Told> = BTreeMap::new();
         for tick in 0..12_000u64 {
             let mut busy = vec![];
             for _ in 0..STEPS_PER_TICK {
@@ -1431,6 +1515,7 @@ mod tests {
                             game.carry_out(&Entry::Server { command }).unwrap();
                             news.doings.left(player);
                             guests.remove(name);
+                            heard_of.remove(&player);
                             continue;
                         }
                         _ => continue,
@@ -1470,6 +1555,11 @@ mod tests {
             for (guest, known, told) in guests.values_mut() {
                 let before = known.clone();
                 let mut in_sight = BTreeSet::from([guest.player]);
+                let me = game.world.players().get(guest.player).unwrap();
+                let near = game.world.bodies().filter(|(_, p)| guest.sees(me, p.team, p.pos, 0));
+                in_sight.extend(near.map(|(id, _)| id));
+                let news_of_bodies = heard_of.entry(guest.player).or_default();
+                news_of_bodies.retain(|p, _| in_sight.contains(p));
                 for message in guest.tell(&game, &mut news, true) {
                     match message {
                         ServerMessage::Buildings { placed, removed } => {
@@ -1485,9 +1575,20 @@ mod tests {
                                 assert_ne!(told.insert(n.player, n), Some(n), "told twice");
                             }
                         }
-                        ServerMessage::Bodies { list, .. } => in_sight.extend(list.iter().map(|b| b.player)),
+                        ServerMessage::Bodies { list, .. } => {
+                            for b in list {
+                                assert!(in_sight.contains(&b.player), "told of somebody out of sight");
+                                news_of_bodies.insert(b.player, (tick, b.pos, b.turn));
+                            }
+                        }
                         _ => {}
                     }
+                }
+                // Whatever isn't told of a body is as it was told the last time, and that is not long ago.
+                for (id, p) in game.world.bodies().filter(|(id, _)| in_sight.contains(id) && *id != guest.player) {
+                    let (when, pos, turn) = news_of_bodies[&id];
+                    assert_eq!((pos, turn), (p.pos, p.input.turn), "{id:?}");
+                    assert!(tick - when < BODY_AGAIN_TICKS);
                 }
                 // Whoever goes out of sight is forgotten, here as in the client.
                 told.retain(|p, _| in_sight.contains(p));

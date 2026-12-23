@@ -65,7 +65,7 @@ impl Solids for Around<'_> {
 /// The difference halves in this time.
 const HALF_US: f64 = 150_000.0;
 /// Farther off than this, for example after a fall that we didn't know of: no gliding.
-const GLIDE_MM: f64 = 3000.0;
+const GLIDE_MM: f64 = 5000.0;
 
 /// What to add to the right place so that nothing jumps. Nothing if it is too far.
 pub fn offset(drawn: [f64; 3], right: [f64; 3]) -> [f64; 3] {

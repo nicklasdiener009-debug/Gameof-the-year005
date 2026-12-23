@@ -341,6 +341,28 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![39, 172, 2, 144, 3, 1, 9, 1, 1, 3, 5],
         ),
+        (
+            Finds {
+                list: vec![FindSeen {
+                    number: 1,
+                    kind: 2,
+                    pos: Pos::new(1, -1, 2),
+                    lands: 300,
+                    ends: 200,
+                    holder: Some(TeamId(3)),
+                    percent: 60,
+                    opened: None,
+                    left: 5,
+                }],
+            },
+            Reliable,
+            vec![34, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 1, 3, 60, 0, 5],
+        ),
+        (
+            OldMachines { searched: vec![(1, -1)], at: Some((2, 3)), percent: 40 },
+            Reliable,
+            vec![40, 1, 2, 1, 1, 4, 6, 40],
+        ),
         (Abroad { address: "ab".into(), ticket: "c".into() }, Reliable, vec![45, 2, 97, 98, 1, 99]),
         (Said { player: PlayerId(1), name: "a".into(), text: "hi".into() }, Reliable, vec![41, 1, 1, 97, 2, 104, 105]),
         (
@@ -837,6 +859,20 @@ fn a_move_is_used_once_and_in_order() {
     inbox.receive(&[step(8)]);
     inbox.receive(&[Move { jump: false, ..step(8) }]);
     assert_eq!(inbox.next_step(), Some(step(8).into()));
+}
+
+#[test]
+fn a_dead_line_is_noticed_once() {
+    let mut inbox = MoveInbox::default();
+    let noticed =
+        |inbox: &mut MoveInbox| (0..200).filter(|_| inbox.next_step().is_none() && inbox.fell_silent()).count();
+    assert_eq!(noticed(&mut inbox), 0, "nobody was under way");
+    inbox.receive(&[step(1)]);
+    assert_eq!(noticed(&mut inbox), 1);
+    assert_eq!(inbox.walked(), 1 + MoveInbox::MOST_HELD);
+    inbox.receive(&[step(90)]);
+    assert_eq!((inbox.next_step().is_some(), inbox.fell_silent()), (true, false));
+    assert_eq!(noticed(&mut inbox), 1);
 }
 
 #[test]
