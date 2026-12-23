@@ -102,6 +102,12 @@ c_structs! {
         pub via_count: usize,
     }
 
+    pub struct FfSettlement {
+        pub x: i32,
+        pub z: i32,
+        pub town: u32,
+    }
+
     pub struct FfVehicle {
         pub entity: u32,
         pub team: u32,
@@ -1865,6 +1871,49 @@ pub unsafe extern "C" fn ff_click(client: *mut FfClient) -> u32 {
 #[no_mangle]
 pub unsafe extern "C" fn ff_height(client: *mut FfClient, x: i32, z: i32) -> i32 {
     unsafe { with(client, 0, |c| c.client.land().height(x, z)) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_settlements(client: *mut FfClient, out: *mut FfSettlement, room: usize) -> usize {
+    unsafe {
+        with(client, 0, |c| {
+            let places = c.client.land().places().iter().filter(|p| matches!(p.kind.as_str(), "town" | "village"));
+            let mut count = 0;
+            for p in places {
+                if count < room && !out.is_null() {
+                    out.add(count).write(FfSettlement { x: p.x, z: p.z, town: u32::from(p.kind == "town") });
+                }
+                count += 1;
+            }
+            count
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_way(
+    client: *mut FfClient,
+    from_x: i32,
+    from_z: i32,
+    to_x: i32,
+    to_z: i32,
+    points: *mut i32,
+    room: usize,
+) -> usize {
+    unsafe {
+        with(client, 0, |c| {
+            let way = c.client.way((from_x, from_z), (to_x, to_z)).unwrap_or_default();
+            for (i, p) in way.iter().take(room).enumerate().filter(|_| !points.is_null()) {
+                points.add(2 * i).write(p.0);
+                points.add(2 * i + 1).write(p.1);
+            }
+            way.len()
+        })
+    }
 }
 
 /// # Safety

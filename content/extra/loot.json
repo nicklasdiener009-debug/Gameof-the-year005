@@ -88,31 +88,31 @@
    "id": "crate_settlement_1",
    "stage": "settlement",
    "tier": 1,
-   "worth": 11,
+   "worth": 6,
    "one_of": [
     {
      "item": "arrow",
-     "amount": 11
+     "amount": 6
     },
     {
      "item": "brick",
-     "amount": 11
+     "amount": 6
     },
     {
      "item": "casting_salt",
-     "amount": 11
+     "amount": 6
     },
     {
      "item": "charcoal",
-     "amount": 11
+     "amount": 6
     },
     {
      "item": "copper_bar",
-     "amount": 11
+     "amount": 6
     },
     {
      "item": "copper_foil",
-     "amount": 11
+     "amount": 6
     }
    ],
    "recipe_chance_pct": 0,
@@ -141,31 +141,31 @@
    "id": "crate_settlement_2",
    "stage": "settlement",
    "tier": 2,
-   "worth": 21,
+   "worth": 13,
    "one_of": [
     {
      "item": "arrow",
-     "amount": 20
+     "amount": 13
     },
     {
      "item": "brick",
-     "amount": 20
+     "amount": 13
     },
     {
      "item": "casting_salt",
-     "amount": 20
+     "amount": 13
     },
     {
      "item": "charcoal",
-     "amount": 20
+     "amount": 13
     },
     {
      "item": "copper_bar",
-     "amount": 20
+     "amount": 13
     },
     {
      "item": "copper_foil",
-     "amount": 20
+     "amount": 13
     }
    ],
    "recipe_chance_pct": 2,
@@ -202,31 +202,31 @@
    "id": "crate_settlement_3",
    "stage": "settlement",
    "tier": 3,
-   "worth": 32,
+   "worth": 19,
    "one_of": [
     {
      "item": "arrow",
-     "amount": 30
+     "amount": 19
     },
     {
      "item": "brick",
-     "amount": 30
+     "amount": 19
     },
     {
      "item": "casting_salt",
-     "amount": 30
+     "amount": 19
     },
     {
      "item": "charcoal",
-     "amount": 30
+     "amount": 19
     },
     {
      "item": "copper_bar",
-     "amount": 30
+     "amount": 19
     },
     {
      "item": "copper_foil",
-     "amount": 30
+     "amount": 19
     }
    ],
    "recipe_chance_pct": 6,
@@ -263,31 +263,31 @@
    "id": "crate_settlement_4",
    "stage": "settlement",
    "tier": 4,
-   "worth": 53,
+   "worth": 31,
    "one_of": [
     {
-     "item": "quicklime",
-     "amount": 25
+     "item": "arrow",
+     "amount": 30
     },
     {
-     "item": "timber_beam",
-     "amount": 25
+     "item": "brick",
+     "amount": 30
     },
     {
-     "item": "belt_roller",
-     "amount": 18
+     "item": "casting_salt",
+     "amount": 30
     },
     {
-     "item": "cog_wheel",
-     "amount": 13
+     "item": "charcoal",
+     "amount": 30
     },
     {
-     "item": "iron_axle",
-     "amount": 13
+     "item": "copper_bar",
+     "amount": 30
     },
     {
-     "item": "iron_fitting",
-     "amount": 13
+     "item": "copper_foil",
+     "amount": 30
     }
    ],
    "recipe_chance_pct": 15,
@@ -324,31 +324,31 @@
    "id": "crate_settlement_5",
    "stage": "settlement",
    "tier": 5,
-   "worth": 74,
+   "worth": 44,
    "one_of": [
     {
+     "item": "quicklime",
+     "amount": 20
+    },
+    {
+     "item": "timber_beam",
+     "amount": 20
+    },
+    {
      "item": "belt_roller",
-     "amount": 25
+     "amount": 15
     },
     {
-     "item": "cog_wheel",
-     "amount": 19
+     "item": "arrow",
+     "amount": 45
     },
     {
-     "item": "iron_axle",
-     "amount": 19
+     "item": "brick",
+     "amount": 45
     },
     {
-     "item": "iron_fitting",
-     "amount": 19
-    },
-    {
-     "item": "linen_cloth",
-     "amount": 19
-    },
-    {
-     "item": "rope",
-     "amount": 19
+     "item": "casting_salt",
+     "amount": 45
     }
    ],
    "recipe_chance_pct": 35,
@@ -385,31 +385,31 @@
    "id": "crate_walls_1",
    "stage": "walls",
    "tier": 1,
-   "worth": 61,
+   "worth": 42,
    "one_of": [
     {
      "item": "bronze_bar",
-     "amount": 30
+     "amount": 20
     },
     {
      "item": "glass_batch",
-     "amount": 30
+     "amount": 20
     },
     {
      "item": "herb_paste",
-     "amount": 30
+     "amount": 20
     },
     {
      "item": "iron_chain",
-     "amount": 30
+     "amount": 20
     },
     {
      "item": "lead_sheet",
-     "amount": 30
+     "amount": 20
     },
     {
      "item": "pig_iron",
-     "amount": 30
+     "amount": 20
     }
    ],
    "recipe_chance_pct": 0,
@@ -439,31 +439,31 @@
    "id": "crate_walls_2",
    "stage": "walls",
    "tier": 2,
-   "worth": 122,
+   "worth": 84,
    "one_of": [
     {
-     "item": "bronze_bearing",
-     "amount": 25
+     "item": "leather",
+     "amount": 30
     },
     {
-     "item": "cart_wheel",
-     "amount": 25
-    },
-    {
-     "item": "leather_belting",
-     "amount": 25
+     "item": "paper",
+     "amount": 30
     },
     {
      "item": "cut_gear",
-     "amount": 30
+     "amount": 20
     },
     {
      "item": "glass_jar",
-     "amount": 30
+     "amount": 20
     },
     {
      "item": "glass_pane",
-     "amount": 30
+     "amount": 20
+    },
+    {
+     "item": "potash",
+     "amount": 20
     }
    ],
    "recipe_chance_pct": 2,
@@ -523,31 +523,31 @@
    "id": "crate_walls_3",
    "stage": "walls",
    "tier": 3,
-   "worth": 183,
+   "worth": 126,
    "one_of": [
     {
-     "item": "barrel",
+     "item": "bronze_bearing",
      "amount": 25
     },
     {
-     "item": "steel_plate",
+     "item": "cart_wheel",
      "amount": 25
     },
     {
-     "item": "steel_shaft",
+     "item": "leather_belting",
+     "amount": 25
+    },
+    {
+     "item": "cut_gear",
      "amount": 30
     },
     {
-     "item": "bellows",
-     "amount": 20
+     "item": "glass_jar",
+     "amount": 30
     },
     {
-     "item": "fine_bow",
-     "amount": 18
-    },
-    {
-     "item": "bronze_bearing",
-     "amount": 35
+     "item": "glass_pane",
+     "amount": 30
     }
    ],
    "recipe_chance_pct": 6,
@@ -607,31 +607,31 @@
    "id": "crate_walls_4",
    "stage": "walls",
    "tier": 4,
-   "worth": 305,
+   "worth": 210,
    "one_of": [
     {
-     "item": "gear_pair",
+     "item": "barrel",
      "amount": 25
     },
     {
-     "item": "fine_bow",
-     "amount": 30
-    },
-    {
-     "item": "fine_dagger",
-     "amount": 18
-    },
-    {
      "item": "bellows",
-     "amount": 35
-    },
-    {
-     "item": "barrel",
-     "amount": 40
+     "amount": 25
     },
     {
      "item": "steel_plate",
-     "amount": 45
+     "amount": 30
+    },
+    {
+     "item": "fine_bow",
+     "amount": 20
+    },
+    {
+     "item": "steel_shaft",
+     "amount": 35
+    },
+    {
+     "item": "gear_pair",
+     "amount": 16
     }
    ],
    "recipe_chance_pct": 15,
@@ -691,31 +691,31 @@
    "id": "crate_walls_5",
    "stage": "walls",
    "tier": 5,
-   "worth": 428,
+   "worth": 294,
    "one_of": [
     {
-     "item": "fine_dagger",
+     "item": "gear_pair",
      "amount": 25
     },
     {
-     "item": "plate_helm",
-     "amount": 18
+     "item": "fine_bow",
+     "amount": 30
     },
     {
-     "item": "gear_pair",
+     "item": "barrel",
      "amount": 35
     },
     {
-     "item": "fine_axe",
+     "item": "bellows",
+     "amount": 35
+    },
+    {
+     "item": "fine_dagger",
      "amount": 17
     },
     {
-     "item": "fine_shield",
-     "amount": 17
-    },
-    {
-     "item": "fine_mace",
-     "amount": 15
+     "item": "steel_plate",
+     "amount": 40
     }
    ],
    "recipe_chance_pct": 35,
@@ -780,31 +780,31 @@
    "id": "crate_windows_1",
    "stage": "windows",
    "tier": 1,
-   "worth": 179,
+   "worth": 107,
    "one_of": [
     {
-     "item": "blue_glass",
+     "item": "printed_sheet",
      "amount": 25
     },
     {
-     "item": "red_cloth",
-     "amount": 25
-    },
-    {
-     "item": "sealed_canvas",
-     "amount": 25
+     "item": "red_glass",
+     "amount": 20
     },
     {
      "item": "illustrated_sheet",
-     "amount": 30
+     "amount": 18
     },
     {
      "item": "tarred_rope",
-     "amount": 30
+     "amount": 18
     },
     {
-     "item": "blue_cloth",
-     "amount": 20
+     "item": "alum",
+     "amount": 35
+    },
+    {
+     "item": "reeled_silk",
+     "amount": 35
     }
    ],
    "recipe_chance_pct": 0,
@@ -834,31 +834,31 @@
    "id": "crate_windows_2",
    "stage": "windows",
    "tier": 2,
-   "worth": 359,
+   "worth": 215,
    "one_of": [
     {
-     "item": "purple_cloth",
+     "item": "blue_cloth",
      "amount": 25
     },
     {
-     "item": "tripwire_set",
+     "item": "bronze_valve",
+     "amount": 25
+    },
+    {
+     "item": "silk_cloth",
+     "amount": 25
+    },
+    {
+     "item": "silver_bar",
+     "amount": 25
+    },
+    {
+     "item": "blue_glass",
      "amount": 30
     },
     {
-     "item": "oil_lantern",
-     "amount": 20
-    },
-    {
-     "item": "press_screw",
-     "amount": 35
-    },
-    {
-     "item": "blue_cloth",
-     "amount": 45
-    },
-    {
-     "item": "bronze_valve",
-     "amount": 45
+     "item": "red_cloth",
+     "amount": 30
     }
    ],
    "recipe_chance_pct": 2,
@@ -914,31 +914,31 @@
    "id": "crate_windows_3",
    "stage": "windows",
    "tier": 3,
-   "worth": 538,
+   "worth": 322,
    "one_of": [
     {
+     "item": "tripwire_set",
+     "amount": 25
+    },
+    {
+     "item": "press_screw",
+     "amount": 30
+    },
+    {
      "item": "oil_lantern",
-     "amount": 35
+     "amount": 20
     },
     {
      "item": "purple_cloth",
-     "amount": 35
+     "amount": 20
     },
     {
-     "item": "tapestry",
-     "amount": 15
+     "item": "blue_cloth",
+     "amount": 40
     },
     {
-     "item": "tripwire_set",
-     "amount": 45
-    },
-    {
-     "item": "book_block",
-     "amount": 13
-    },
-    {
-     "item": "stained_panel",
-     "amount": 13
+     "item": "bronze_valve",
+     "amount": 40
     }
    ],
    "recipe_chance_pct": 6,
@@ -1004,31 +1004,31 @@
    "id": "crate_windows_4",
    "stage": "windows",
    "tier": 4,
-   "worth": 897,
+   "worth": 537,
    "one_of": [
     {
+     "item": "oil_lantern",
+     "amount": 35
+    },
+    {
+     "item": "purple_cloth",
+     "amount": 35
+    },
+    {
      "item": "tapestry",
-     "amount": 25
+     "amount": 15
+    },
+    {
+     "item": "tripwire_set",
+     "amount": 45
     },
     {
      "item": "book_block",
-     "amount": 20
-    },
-    {
-     "item": "piston_pump",
-     "amount": 20
+     "amount": 13
     },
     {
      "item": "stained_panel",
-     "amount": 20
-    },
-    {
-     "item": "embroidered_banner",
-     "amount": 18
-    },
-    {
-     "item": "reading_desk",
-     "amount": 18
+     "amount": 13
     }
    ],
    "recipe_chance_pct": 15,
@@ -1094,31 +1094,31 @@
    "id": "crate_windows_5",
    "stage": "windows",
    "tier": 5,
-   "worth": 1256,
+   "worth": 752,
    "one_of": [
     {
-     "item": "embroidered_banner",
-     "amount": 25
-    },
-    {
-     "item": "reading_desk",
-     "amount": 25
+     "item": "tapestry",
+     "amount": 20
     },
     {
      "item": "book_block",
-     "amount": 30
-    },
-    {
-     "item": "piston_pump",
-     "amount": 30
+     "amount": 18
     },
     {
      "item": "stained_panel",
-     "amount": 30
+     "amount": 18
     },
     {
-     "item": "tapestry",
-     "amount": 35
+     "item": "piston_pump",
+     "amount": 17
+    },
+    {
+     "item": "embroidered_banner",
+     "amount": 15
+    },
+    {
+     "item": "reading_desk",
+     "amount": 15
     }
    ],
    "recipe_chance_pct": 35,
@@ -1189,31 +1189,31 @@
    "id": "crate_voices_1",
    "stage": "voices",
    "tier": 1,
-   "worth": 690,
+   "worth": 309,
    "one_of": [
     {
-     "item": "clock_dial",
+     "item": "gear_train",
      "amount": 25
     },
     {
-     "item": "fusee_drive",
+     "item": "gilded_panel",
      "amount": 25
     },
     {
-     "item": "iron_grate",
+     "item": "count_wheel",
+     "amount": 30
+    },
+    {
+     "item": "escapement",
+     "amount": 30
+    },
+    {
+     "item": "trumpet_pipe",
+     "amount": 30
+    },
+    {
+     "item": "bell_mould",
      "amount": 20
-    },
-    {
-     "item": "marble_column",
-     "amount": 20
-    },
-    {
-     "item": "bell_headstock",
-     "amount": 35
-    },
-    {
-     "item": "clock_case",
-     "amount": 35
     }
    ],
    "recipe_chance_pct": 0,
@@ -1243,31 +1243,31 @@
    "id": "crate_voices_2",
    "stage": "voices",
    "tier": 2,
-   "worth": 1380,
+   "worth": 618,
    "one_of": [
     {
-     "item": "surgeon_tools",
+     "item": "fusee_drive",
      "amount": 25
     },
     {
-     "item": "strike_train",
+     "item": "bell_headstock",
      "amount": 30
     },
     {
-     "item": "bronze_bell",
+     "item": "clock_dial",
      "amount": 20
     },
     {
-     "item": "pipe_rank",
+     "item": "iron_grate",
      "amount": 19
     },
     {
-     "item": "organ_keyboard",
-     "amount": 18
+     "item": "marble_column",
+     "amount": 19
     },
     {
-     "item": "wind_regulator",
-     "amount": 17
+     "item": "clock_case",
+     "amount": 35
     }
    ],
    "recipe_chance_pct": 2,
@@ -1324,31 +1324,31 @@
    "id": "crate_voices_3",
    "stage": "voices",
    "tier": 3,
-   "worth": 2070,
+   "worth": 927,
    "one_of": [
     {
-     "item": "organ_keyboard",
-     "amount": 25
-    },
-    {
-     "item": "wind_regulator",
-     "amount": 25
-    },
-    {
-     "item": "pipe_rank",
+     "item": "clock_dial",
      "amount": 30
     },
     {
-     "item": "bronze_bell",
+     "item": "iron_grate",
+     "amount": 30
+    },
+    {
+     "item": "marble_column",
+     "amount": 30
+    },
+    {
+     "item": "strike_train",
+     "amount": 19
+    },
+    {
+     "item": "fusee_drive",
      "amount": 35
     },
     {
-     "item": "hung_bell",
+     "item": "surgeon_tools",
      "amount": 17
-    },
-    {
-     "item": "clock_movement",
-     "amount": 16
     }
    ],
    "recipe_chance_pct": 6,
@@ -1416,31 +1416,31 @@
    "id": "crate_voices_4",
    "stage": "voices",
    "tier": 4,
-   "worth": 3450,
+   "worth": 1545,
    "one_of": [
     {
-     "item": "clock_movement",
+     "item": "bronze_bell",
      "amount": 25
     },
     {
-     "item": "wind_chest",
-     "amount": 25
-    },
-    {
-     "item": "hung_bell",
+     "item": "strike_train",
      "amount": 30
     },
     {
-     "item": "wind_regulator",
-     "amount": 40
+     "item": "surgeon_tools",
+     "amount": 30
     },
     {
      "item": "organ_keyboard",
-     "amount": 45
+     "amount": 20
     },
     {
-     "item": "mechanical_clock",
-     "amount": 13
+     "item": "pipe_rank",
+     "amount": 20
+    },
+    {
+     "item": "wind_regulator",
+     "amount": 19
     }
    ],
    "recipe_chance_pct": 15,
@@ -1508,31 +1508,31 @@
    "id": "crate_voices_5",
    "stage": "voices",
    "tier": 5,
-   "worth": 4830,
+   "worth": 2163,
    "one_of": [
     {
-     "item": "mechanical_clock",
-     "amount": 18
-    },
-    {
-     "item": "clock_movement",
-     "amount": 35
-    },
-    {
-     "item": "wind_chest",
-     "amount": 35
-    },
-    {
-     "item": "alarm_works",
-     "amount": 17
-    },
-    {
-     "item": "hung_bell",
-     "amount": 40
+     "item": "wind_regulator",
+     "amount": 25
     },
     {
      "item": "organ_keyboard",
-     "amount": 60
+     "amount": 30
+    },
+    {
+     "item": "pipe_rank",
+     "amount": 30
+    },
+    {
+     "item": "hung_bell",
+     "amount": 18
+    },
+    {
+     "item": "bronze_bell",
+     "amount": 35
+    },
+    {
+     "item": "clock_movement",
+     "amount": 17
     }
    ],
    "recipe_chance_pct": 35,
@@ -1605,31 +1605,31 @@
    "id": "crate_heavens_1",
    "stage": "heavens",
    "tier": 1,
-   "worth": 1234,
+   "worth": 978,
    "one_of": [
     {
-     "item": "balance_rod",
+     "item": "cam_stack",
      "amount": 25
     },
     {
-     "item": "chime_drum",
+     "item": "deferent_arm",
      "amount": 25
+    },
+    {
+     "item": "moon_sphere",
+     "amount": 25
+    },
+    {
+     "item": "evening_star",
+     "amount": 30
     },
     {
      "item": "engraved_ring",
-     "amount": 25
+     "amount": 20
     },
     {
      "item": "red_star",
-     "amount": 25
-    },
-    {
-     "item": "silk_robe",
-     "amount": 25
-    },
-    {
-     "item": "cam_stack",
-     "amount": 30
+     "amount": 20
     }
    ],
    "recipe_chance_pct": 0,
@@ -1659,31 +1659,31 @@
    "id": "crate_heavens_2",
    "stage": "heavens",
    "tier": 2,
-   "worth": 2468,
+   "worth": 1956,
    "one_of": [
     {
-     "item": "even_force_drive",
-     "amount": 25
-    },
-    {
-     "item": "month_ring",
-     "amount": 25
-    },
-    {
-     "item": "moon_dial",
-     "amount": 25
-    },
-    {
-     "item": "planet_arm",
-     "amount": 25
-    },
-    {
-     "item": "slow_star",
+     "item": "great_star",
      "amount": 30
     },
     {
-     "item": "astrolabe",
+     "item": "homing_core",
+     "amount": 30
+    },
+    {
+     "item": "even_force_drive",
      "amount": 20
+    },
+    {
+     "item": "planet_arm",
+     "amount": 20
+    },
+    {
+     "item": "slow_star",
+     "amount": 20
+    },
+    {
+     "item": "astrolabe",
+     "amount": 18
     }
    ],
    "recipe_chance_pct": 2,
@@ -1741,30 +1741,30 @@
    "id": "crate_heavens_3",
    "stage": "heavens",
    "tier": 3,
-   "worth": 3702,
+   "worth": 2935,
    "one_of": [
     {
-     "item": "observatory_frame",
-     "amount": 20
-    },
-    {
-     "item": "sun_sphere",
-     "amount": 20
-    },
-    {
      "item": "astrolabe",
-     "amount": 35
+     "amount": 25
     },
     {
      "item": "month_ring",
-     "amount": 35
+     "amount": 25
     },
     {
      "item": "moon_dial",
-     "amount": 35
+     "amount": 25
+    },
+    {
+     "item": "even_force_drive",
+     "amount": 30
     },
     {
      "item": "planet_arm",
+     "amount": 30
+    },
+    {
+     "item": "slow_star",
      "amount": 35
     }
    ],
@@ -1831,31 +1831,31 @@
    "id": "crate_heavens_4",
    "stage": "heavens",
    "tier": 4,
-   "worth": 6169,
+   "worth": 4891,
    "one_of": [
     {
-     "item": "starry_vault",
+     "item": "sun_sphere",
      "amount": 25
     },
     {
-     "item": "calendar_wheel",
+     "item": "observatory_frame",
      "amount": 30
     },
     {
-     "item": "observatory_frame",
-     "amount": 35
+     "item": "calendar_wheel",
+     "amount": 20
     },
     {
-     "item": "sun_sphere",
-     "amount": 35
+     "item": "starry_vault",
+     "amount": 18
     },
     {
      "item": "astrolabe",
-     "amount": 55
+     "amount": 45
     },
     {
-     "item": "moon_dial",
-     "amount": 55
+     "item": "month_ring",
+     "amount": 45
     }
    ],
    "recipe_chance_pct": 15,
@@ -1921,31 +1921,31 @@
    "id": "crate_heavens_5",
    "stage": "heavens",
    "tier": 5,
-   "worth": 8637,
+   "worth": 6847,
    "one_of": [
     {
      "item": "starry_vault",
-     "amount": 30
+     "amount": 25
     },
     {
      "item": "calendar_wheel",
-     "amount": 40
+     "amount": 30
     },
     {
      "item": "sun_sphere",
-     "amount": 45
+     "amount": 35
     },
     {
      "item": "observatory_frame",
-     "amount": 50
+     "amount": 40
     },
     {
      "item": "astrolabe",
-     "amount": 80
+     "amount": 60
     },
     {
      "item": "month_ring",
-     "amount": 80
+     "amount": 65
     }
    ],
    "recipe_chance_pct": 35,

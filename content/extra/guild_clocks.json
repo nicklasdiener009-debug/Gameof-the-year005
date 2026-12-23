@@ -53,19 +53,19 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1200
+     "amount": 1000
     },
     {
      "item": "bronze_valve",
-     "amount": 300
+     "amount": 250
     },
     {
      "item": "stained_panel",
-     "amount": 200
+     "amount": 170
     },
     {
      "item": "gearbox",
-     "amount": 200
+     "amount": 170
     }
    ],
    "strength_pct": 20,
@@ -206,8 +206,8 @@
     }
    ],
    "grade": 1,
-   "x_m": -544,
-   "z_m": 2285
+   "x_m": -1169,
+   "z_m": 2178
   },
   {
    "id": "pilgrim_clock",
@@ -248,23 +248,23 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1200
+     "amount": 1000
     },
     {
      "item": "bronze_valve",
-     "amount": 300
+     "amount": 250
     },
     {
      "item": "stained_panel",
-     "amount": 200
+     "amount": 170
     },
     {
      "item": "gearbox",
-     "amount": 200
+     "amount": 170
     },
     {
      "item": "press_screw",
-     "amount": 560
+     "amount": 470
     }
    ],
    "grade": 3,
@@ -434,23 +434,23 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1200
+     "amount": 1000
     },
     {
      "item": "bronze_valve",
-     "amount": 300
+     "amount": 250
     },
     {
      "item": "stained_panel",
-     "amount": 200
+     "amount": 170
     },
     {
      "item": "gearbox",
-     "amount": 200
+     "amount": 170
     },
     {
      "item": "wool_cloth",
-     "amount": 1800
+     "amount": 1600
     }
    ],
    "grade": 3,
@@ -620,23 +620,23 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1200
+     "amount": 1000
     },
     {
      "item": "bronze_valve",
-     "amount": 300
+     "amount": 250
     },
     {
      "item": "stained_panel",
-     "amount": 200
+     "amount": 170
     },
     {
      "item": "gearbox",
-     "amount": 200
+     "amount": 170
     },
     {
      "item": "red_cloth",
-     "amount": 790
+     "amount": 670
     }
    ],
    "grade": 3,
@@ -764,8 +764,8 @@
     }
    ],
    "grade": 1,
-   "x_m": -2001,
-   "z_m": -1463
+   "x_m": -2067,
+   "z_m": -1000
   },
   {
    "id": "pitch_clock",
@@ -806,23 +806,23 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1200
+     "amount": 1000
     },
     {
      "item": "bronze_valve",
-     "amount": 300
+     "amount": 250
     },
     {
      "item": "stained_panel",
-     "amount": 200
+     "amount": 170
     },
     {
      "item": "gearbox",
-     "amount": 200
+     "amount": 170
     },
     {
      "item": "oil_lantern",
-     "amount": 350
+     "amount": 290
     }
    ],
    "grade": 3,
@@ -992,23 +992,23 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1200
+     "amount": 1000
     },
     {
      "item": "bronze_valve",
-     "amount": 300
+     "amount": 250
     },
     {
      "item": "stained_panel",
-     "amount": 200
+     "amount": 170
     },
     {
      "item": "gearbox",
-     "amount": 200
+     "amount": 170
     },
     {
      "item": "silk_cloth",
-     "amount": 690
+     "amount": 590
     }
    ],
    "grade": 3,
@@ -1045,8 +1045,8 @@
     }
    ],
    "grade": 4,
-   "x_m": -2964,
-   "z_m": 2088
+   "x_m": -2281,
+   "z_m": 2555
   },
   {
    "id": "amber_clock",

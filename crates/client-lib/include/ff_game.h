@@ -23,9 +23,11 @@ extern "C" {
  *     {"line": "belt_1", "from": "ore.1", "to": "hearth.0"},
  *     {"recipe": "iron_bar", "in": "hearth"},
  *     {"put": "iron_ore", "in": "ore", "amount": 300},
- *     {"go": true, "east": 6, "north": 0}]}}
+ *     {"go": true, "east": 6, "north": 0},
+ *     {"stand": "village", "east": 0, "north": -9}]}}
  * Metres from the player's feet, and `up` from the ground; `turn` in quarters. "ore.1" is an opening:
- * its place in the content's list, from 0. "go" walks straight there, because a wish is refused from too far away.
+ * its place in the content's list, from 0. "go" walks straight there, because a wish is refused from too far away;
+ * "stand" puts the player beside the first such place of the map, and later steps count from there.
  * Every step is an ordinary wish and can be refused as such;
  * what has been built before that stays. In the end the game runs `ahead` seconds.
  * ff_draw shows what was built, but it isn't told in FfFrame.built.

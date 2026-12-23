@@ -53,6 +53,9 @@ struct AFFPeople::FInside
 	/// Transports that carry their rider on their back.
 	TSet<int32> Mounts;
 	bool bMountsKnown = false;
+	/// The villages and the town, where villagers walk.
+	TArray<FfSettlement> Places;
+	bool bPlacesKnown = false;
 
 	FFFPersonSuit ArmsSuit;
 	FFFPersonSuit GuardSuit;

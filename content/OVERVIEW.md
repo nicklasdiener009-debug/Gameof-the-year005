@@ -118,21 +118,23 @@ Eight treatments, made next to the main lines: linen bandage, splint and tourniq
 
 - `structure/content-format/check_content.py`: 0 problems.
 - `verify.py`: 0 problems. Every item can be made without found recipes, every unlock can be paid when it comes up, every by-product has a use from the stage it appears in, and no recipe needs more than 240 pieces a minute of one product.
-- The test tools' content checker, for a team of 4: 0 errors. 40 warnings: it does not count walls, machine parts and treatments as a use yet, and stages 3 and 4 run longer than planned.
+- The test tools' content checker, for a team of 4: 0 errors, 0 warnings.
 - Names shared with Satisfactory: only Charcoal, Coal, Copper Ore, Iron Ore, Iron Wire, Limestone and Water.
 
 ## Playtime: about 100 hours for a team of 4
 
 | Stage | Planned | Estimated |
 |---|---|---|
-| 1 | 10 h | 13 h |
-| 2 | 13 h | 16 h |
-| 3 | 18 h | 24 h |
-| 4 | 24 h | 31 h |
-| 5 | 35 h | 37 h |
-| Total | 100 h | 120 h |
+| 1 | 10 h | 11 h |
+| 2 | 13 h | 15 h |
+| 3 | 18 h | 21 h |
+| 4 | 24 h | 27 h |
+| 5 | 35 h | 38 h |
+| Total | 100 h | 111 h |
 
-The estimate comes from the test tools' content checker. The same checker gives Satisfactory 101 hours for one player, where its director says [80 to 100](https://www.pcgamesn.com/satisfactory/satisfactory-game-length). It may therefore run about a tenth too long, which would put us near 110. A quick team gets 90 hours and a slow one 193. Machine parts and treatments added about 5 hours; a team can skip most of them. Only playtests can confirm this. Raids, travel and machine tiers are not counted.
+The estimate comes from the content checker, and every change is checked: a stage may be at most 15% off its plan, an unlock takes at most 3.5 hours, and a great delivery at most 35% of its stage. The Expedition Gate opens after about 10 hours, the Raid Gate after 30. The same checker gives Satisfactory 101 hours for one player, where its director says [80 to 100](https://www.pcgamesn.com/satisfactory/satisfactory-game-length), so it may run about a tenth too long. A quick team gets 81 hours and a slow one 181. Teams of three, two and one need about 133, 174 and 282 hours. Only playtests can confirm this. Raids, travel and machine tiers are not counted.
+
+`supply.py` checks the real world map: with the five sites a team may hold, every region can dig all it needs in at most a third of a stage's hours.
 
 ## Regions (a suggestion, not confirmed)
 
