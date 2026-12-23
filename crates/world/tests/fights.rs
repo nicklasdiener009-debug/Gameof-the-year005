@@ -993,12 +993,13 @@ fn a_spell_held_for_long_is_a_deep_one_if_there_is_salt() {
 }
 
 /// An ember lies by `b`; then `a` changes the staff for another one, whose spell bursts over it.
-fn stirred(stave: u8) -> Vec<Event> {
+fn stirred(stave: u8, stirs: bool) -> Vec<Event> {
     let mut c = easy_content(true);
     c.balance.insert("fight_wounds_at_home".into(), 1);
     for (id, value) in [("gale_salt", 0), ("frost_salt", 0), ("ember_salt", 0), ("ember_warn_steps", 180)] {
         c.balance.insert(format!("fight_{id}"), value);
     }
+    c.balance.insert("fight_spell_stirs".into(), stirs.into());
     let mut d = Duel::with(c);
     let at = pos(&d.w, d.a);
     let friend = d.w.apply(&join("Cy", 0)).unwrap().unwrap();
@@ -1024,12 +1025,38 @@ fn stirred(stave: u8) -> Vec<Event> {
 #[test]
 fn a_gale_fans_an_ember_and_frost_puts_it_out() {
     let at = |events: &[Event], find: &dyn Fn(&Event) -> bool| events.iter().position(find);
-    let fanned = stirred(GALE);
+    let fanned = stirred(GALE, true);
     let gale = at(&fanned, &|e| matches!(e, Event::SpellBurst { spell: 0, .. })).unwrap();
     let ember = at(&fanned, &|e| matches!(e, Event::SpellBurst { spell: 5, .. }));
     assert_eq!(ember.map(|n| n > gale), Some(true), "{fanned:?}");
-    let quenched = stirred(GALE + 1);
+    let quenched = stirred(GALE + 1, true);
     assert!(at(&quenched, &|e| matches!(e, Event::SpellBurst { spell: 1, .. })).is_some());
     assert!(at(&quenched, &|e| matches!(e, Event::SpellBroken { .. })).is_some(), "{quenched:?}");
     assert!(at(&quenched, &|e| matches!(e, Event::SpellBurst { spell: 2.., .. })).is_none());
+    // in content from before that they pass each other by
+    for stave in [GALE, GALE + 1] {
+        let apart = stirred(stave, false);
+        assert!(!apart.iter().any(|e| matches!(e, Event::SpellBroken { .. } | Event::SpellBurst { spell: 5, .. })));
+    }
+}
+
+/// Whoever leaves while drawing sends no arrow and loses none.
+#[test]
+fn a_bow_goes_down_when_its_archer_leaves() {
+    let mut d = Duel::new(true);
+    d.act(d.a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+    let who = d.a;
+    craft(&mut d, who, "~arrow");
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    d.events.clear();
+    for _ in 0..70 {
+        let command = wish(&d.w, 0, (0, 0), POWER, 0);
+        d.act(d.a, command).unwrap();
+        d.run(1);
+    }
+    assert!(d.w.fights().rules().holds_ready(d.w.fights().fighter(d.a).unwrap()));
+    d.w.apply(&Command::Server { command: ServerCommand::Leave { player: d.a } }).unwrap();
+    d.run(120);
+    assert!(!d.events.iter().any(|e| matches!(e, Event::Loosed { .. })), "{:?}", d.events);
 }

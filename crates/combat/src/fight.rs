@@ -431,7 +431,7 @@ impl Fight {
             } else {
                 let damage = if (place.wounds)(b.by, struck) { b.damage } else { 0 };
                 events.push(event(What::Wound, damage));
-                let throws = grabs && can_be_thrown(rules, &self.fighters[struck]);
+                let throws = grabs.then(|| can_be_thrown(rules, &self.fighters[struck]));
                 let died = wound(rules, &mut self.fighters[struck], b.part, damage, b.way);
                 if let Ok([by, on]) = self.fighters.get_disjoint_mut([b.by, struck]) {
                     landed(rules, by, on, throws, b.way);

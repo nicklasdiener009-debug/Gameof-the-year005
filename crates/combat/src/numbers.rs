@@ -1,5 +1,5 @@
 //! Every number of a fight, read from the balance data. Nothing is written in the code.
-use crate::fighter::Fighter;
+use crate::fighter::{Fighter, WIND};
 use crate::strike::{LOOSED_LONG, LOOSED_QUICK};
 use ff_content::{Content, ItemId};
 
@@ -87,6 +87,8 @@ numbers! {
         deep_radius_pct,
         deep_salt_pct,
         tire_per_s,
+        // 1 when gale and frost act on embers that lie within them
+        stirs,
     }
     /// A thrust with bare fists: no guard stops it, and it throws whoever has stood long enough off their balance.
     Grab "grab" {
@@ -431,6 +433,7 @@ fn before_gear(content: &Content) -> Content {
     for (field, value) in [("deep_steps", NEVER), ("deep_radius_pct", 100), ("deep_salt_pct", 100), ("tire_per_s", 0)] {
         put(format!("fight_spell_{field}"), value);
     }
+    put("fight_spell_stirs".into(), 0);
     let held = [("quick_steps", NEVER), ("quick_pct", 100), ("quick_reload_steps", 90), ("steady_steps", NEVER)];
     for (field, value) in held.into_iter().chain([("steady_pct", 100), ("tire_per_s", 0)]) {
         put(format!("fight_bow_{field}"), value);
@@ -518,6 +521,10 @@ impl Rules {
             cost: b.cost,
             tire: b.tire_per_s,
         })
+    }
+    /// Is this one making a bow or a staff ready, or holding it so?
+    pub fn holds_ready(&self, f: &Fighter) -> bool {
+        !f.bare && f.phase == WIND && self.readies(f).is_some()
     }
     /// For a weapon that is held ready: the steps after which it can be let go, and after which it gives the most.
     pub fn holds(&self, f: &Fighter) -> Option<(i64, i64)> {

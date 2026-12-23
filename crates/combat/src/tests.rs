@@ -2403,6 +2403,7 @@ fn a_grab_goes_past_a_guard_and_throws_but_never_twice_in_a_row() {
     let thrown = duel.fighters[1];
     assert_eq!(thrown.phase, OPEN);
     assert!(thrown.kz > 0, "pushed away");
+    assert_eq!(duel.fighters[0].quick, 0, "only a punch leads to a quick one");
     assert!(duel.fighters[1].life > r.life * 850, "it hurts little");
     // whoever comes round has their feet again before the next grab can throw them
     let mut up = Fighter { phase: FREE, t: 0, ..thrown };
@@ -2470,7 +2471,7 @@ fn a_bow_and_a_staff_reward_the_patient_until_the_arms_tire() {
     assert_eq!((bow(50).0, bow(50).1), (RECOVER, LOOSED));
     assert_eq!((bow(90).0, bow(90).1), (RECOVER, LOOSED_LONG));
     assert!(bow(90).2 < bow(50).2);
-    assert_eq!(bow(560).0, FREE, "nobody holds it for ever");
+    assert_eq!(bow(500).0, FREE, "nobody holds it for ever");
     let speed = |spent| r.arrow_speed(&Fighter { spent, ..Fighter::default() });
     assert!(speed(LOOSED_QUICK) < speed(LOOSED) && speed(LOOSED) < speed(LOOSED_LONG));
     let gale = |steps| held_for(&r, "gale", steps);

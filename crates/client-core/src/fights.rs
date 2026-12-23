@@ -283,6 +283,11 @@ impl Fights {
         Some((f.stamina as f32 / 100_000.0, cost as f32 / 100.0))
     }
 
+    /// Is the own bow or staff being made ready, or held so?
+    pub fn holds_ready(&self) -> bool {
+        self.own().is_some_and(|f| self.rules.holds_ready(f))
+    }
+
     /// For a bow or a staff in the own hand: after how many seconds of holding it can be let go, and from when on it
     /// gives more than a plain shot. 0 for every other weapon.
     pub fn holds(&self) -> (f32, f32) {

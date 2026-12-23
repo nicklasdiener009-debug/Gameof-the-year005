@@ -216,7 +216,7 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
 
 /// A bow is drawn as long as strike is held and looses when it is let go; a staff's spell is called the same way. Let
 /// go too early, or guard, and it goes down again. How long it was held is kept in `spent`, from `LOOSED` on. Holding
-/// it ready takes breath, and without any it goes down.
+/// it ready takes breath, and without enough for the shot it goes down.
 fn draw_bow(r: &Rules, f: &mut Fighter, i: &Input, ready: Ready) {
     let (hit, down) = (i.buttons & POWER != 0, i.buttons & BRACE != 0);
     let cost = ready.cost * 1000;
@@ -243,7 +243,8 @@ fn draw_bow(r: &Rules, f: &mut Fighter, i: &Input, ready: Ready) {
         }
         WIND if f.t > ready.make => {
             f.stamina = (f.stamina - ready.tire * 1000 / HZ).max(0);
-            if f.stamina == 0 {
+            // what is left must pay for the shot
+            if f.stamina < cost {
                 f.enter(FREE);
                 f.spent = 0;
             }
@@ -537,15 +538,22 @@ fn stagger(r: &Rules, f: &mut Fighter, steps: i64) {
 pub fn can_be_thrown(r: &Rules, f: &Fighter) -> bool {
     f.alive && !f.bare && f.phase == FREE && f.t >= r.grab.footing_steps
 }
-/// Server only: what the weapon of `by` does beyond the wound, after a blow that landed. `throws`: it was a grab on
-/// somebody who could be thrown. `way` is where the blow went.
-pub fn landed(r: &Rules, by: &mut Fighter, struck: &mut Fighter, throws: bool, way: V3) {
+/// Server only: what the weapon of `by` does beyond the wound, after a blow that landed. `throws` is given
+/// for a grab, and says whether the one it met could be thrown. `way` is where the blow went.
+pub fn landed(r: &Rules, by: &mut Fighter, struck: &mut Fighter, throws: Option<bool>, way: V3) {
     let w = r.weapon(by);
-    by.quick = by.quick.max(w.flow_steps);
+    // a grab leads to nothing quick, or one after the other would leave no time to answer
+    if w.flow_steps > 0 && throws.is_none() {
+        by.quick = by.quick.max(w.flow_steps);
+        // on a slow connection the next one has begun before this is known
+        if by.phase == WIND {
+            by.spent = by.spent.max(-r.strike.wind_answer);
+        }
+    }
     if !struck.alive || struck.bare {
         return;
     }
-    if throws {
+    if throws == Some(true) {
         let (h, push) = (hyp(way.x, way.z).max(1), r.grab.push_mm_s * MM);
         struck.push(r, way.x * push / h, way.z * push / h);
         stagger(r, struck, r.grab.throw_steps);

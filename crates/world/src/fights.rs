@@ -585,8 +585,11 @@ impl World {
 
     /// Whoever leaves wants nothing more, also when they are back.
     pub(crate) fn let_go(&mut self, id: PlayerId) {
+        // a drawn bow goes down instead of shooting
+        let holds = self.fights.fighter(id).is_some_and(|f| self.fights.rules.holds_ready(f));
         if let Some(wish) = self.fights.wishes.get_mut(&id) {
-            *wish = Wish { turn: wish.turn, pitch: 50_000, ..Wish::default() };
+            let buttons = if holds { ff_combat::BRACE } else { 0 };
+            *wish = Wish { turn: wish.turn, pitch: 50_000, buttons, ..Wish::default() };
         }
     }
 

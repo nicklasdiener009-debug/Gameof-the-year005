@@ -154,12 +154,19 @@ impl World {
         let Some(numbers) = self.fights.rules.cast(cast.spell).filter(|_| kind == GALES || kind == FROST) else {
             return vec![];
         };
+        if self.fights.rules.casting.stirs == 0 {
+            return vec![];
+        }
+        let up = Pos::new(0, 1000, 0);
         let within = |c: &Cast| {
             let far = maths::hyp(i64::from(c.at.x) - i64::from(cast.at.x), i64::from(c.at.z) - i64::from(cast.at.z));
             let level = c.at.y.abs_diff(cast.at.y) <= BELOW_MM as u32;
-            c.spell % DEEP == EMBER && far <= numbers.radius_mm && level
+            c.spell % DEEP == EMBER
+                && far <= numbers.radius_mm
+                && level
+                && !self.walled(cast.at.plus(up), c.at.plus(up))
         };
-        let (met, left): (Vec<Cast>, Vec<Cast>) = std::mem::take(&mut self.fights.spells).into_iter().partition(within);
+        let (met, left): (Vec<Cast>, Vec<Cast>) = self.fights.spells.iter().copied().partition(within);
         self.fights.spells = left;
         if kind == GALES {
             return met.into_iter().map(|c| Cast { spell: EMBER + DEEP, ..c }).collect();

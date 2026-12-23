@@ -1049,7 +1049,9 @@ impl Online {
         if self.fights.is_armed() {
             let swing = swing.unwrap_or_else(|| {
                 let Input { right, forward, turn, .. } = walker.input;
-                Swing { number, seen, right, forward, turn, ..at_rest() }
+                // a drawn bow goes down instead of shooting when the keys do something else
+                let buttons = if self.fights.holds_ready() { ff_combat::BRACE } else { 0 };
+                Swing { number, seen, right, forward, turn, buttons, ..at_rest() }
             });
             let swing = if silent { Swing { right: 0, forward: 0, ..swing } } else { swing };
             self.held = walker.input;
