@@ -46,6 +46,8 @@ MACH = {
 "crucible": ("Crucible Furnace",2,"crafter",(1100,1200,1100),24000,3,0,2,0,"10 brick_panel, 6 braced_frame, 20 iron_fitting",{}),
 "boiling_vat": ("Boiling Vat",2,"crafter",(900,1100,1600),26000,2,1,1,1,"10 braced_frame, 30 copper_foil, 8 brick_panel",{}),
 "cooperage": ("Cooper's Filling House",2,"crafter",(700,600,1100),8000,1,1,1,1,"10 steel_plate, 30 copper_foil, 20 plank",{}),
+"ore_washer": ("Ore Washer",2,"crafter",(800,600,1200),8000,1,1,2,0,"10 braced_frame, 20 copper_foil, 20 cut_stone",{}),
+"rendering_vat": ("Rendering Vat",2,"crafter",(600,700,700),20000,1,2,1,1,"20 brick_panel, 20 copper_foil, 10 braced_frame",{}),
 "grand_workshop": ("Grand Workshop",2,"crafter",(2200,1000,1600),42000,4,1,1,0,"20 gear_pair, 20 braced_frame, 20 steel_plate, 10 woven_belting",{}),
 "still": ("Alchemist's Still",3,"crafter",(1500,1700,1500),60000,2,2,1,2,"20 gearbox, 40 glass_pane, 30 lead_sheet, 10 steel_frame",{}),
 "blast_works": ("Great Blast Works",4,"crafter",(3000,3200,2600),300000,3,1,2,1,"40 steel_frame, 100 brick_panel, 40 bellows, 20 piston_pump",{}),
@@ -128,7 +130,7 @@ def recipe(i, name, st, mach, t, ins, outs, **k):
     e = {"id":i,"name":name,"stage":SID[st-1],"machines":mach,"inputs":ins,"outputs":[dict(o, **({"by_product":True} if n else {})) for n,o in enumerate(outs)],"duration_ms":t*1000}
     e.update(k); recipes.append(e)
 HAND = "iron_bar plank timber_beam peg nail iron_strap flax_fibre linen_thread rope copper_bar charcoal wet_brick cut_stone linen_cloth cog_wheel linen_bandage splint".split()
-CAT = {"hearth":"metal","crucible":"metal","blast_works":"metal","shaping_bench":"part","joiner_bench":"part","mill":"material","kiln":"material","weaving_shed":"textile","boiling_vat":"material","still":"alchemy","grand_workshop":"assembly","masters_hall":"masterwork","printing_house":"material","carving_shop":"part"}
+CAT = {"hearth":"metal","crucible":"metal","blast_works":"metal","shaping_bench":"part","joiner_bench":"part","mill":"material","kiln":"material","weaving_shed":"textile","boiling_vat":"material","still":"alchemy","grand_workshop":"assembly","masters_hall":"masterwork","printing_house":"material","carving_shop":"part","ore_washer":"material","rendering_vat":"material"}
 for sec, c, n in rows("recipes.txt"):
     st = int(sec.split()[1])
     if c[0].startswith("="):

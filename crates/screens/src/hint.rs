@@ -1,11 +1,15 @@
 //! What to do next for the open task of the lesson: one step at a time, worked out from what the
 //! player carries and what stands there. The words are in `crates/menus/text/hud.json`.
 
+use crate::map::Ore;
 use crate::{Amount, Condition, Screens, Standing};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 
 /// A thing made of a thing made of a thing: no chain that is made by hand is longer.
 const DEEP: usize = 6;
+/// Metres within which a machine covers a place.
+const TAKEN_M: f64 = 4.0;
 
 impl Screens {
     /// The next step towards a condition that isn't met yet.
@@ -62,12 +66,60 @@ impl Screens {
     fn build(&self, machine: &str) -> Value {
         let cost = self.all.machines.get(machine).map_or(&[][..], |m| &m.build_cost);
         match self.towards(cost) {
-            Value::Null => json!({"say": "hint.build", "machine": machine}),
+            Value::Null => self.spot(machine),
             mut first => {
                 first["for"] = json!(machine);
                 first
             }
         }
+    }
+
+    /// Where to put it. An extractor only stands on a vein, field or grove.
+    fn spot(&self, machine: &str) -> Value {
+        let plain = json!({"say": "hint.build", "machine": machine});
+        let Some(m) = self.all.machines.get(machine).filter(|m| m.kind == "extractor") else { return plain };
+        let taken: Vec<&str> =
+            m.extracts.iter().filter_map(|r| self.all.resources.get(r)).map(|r| r.item.as_str()).collect();
+        // What the lesson asks for comes first: a farm for the mill's barley, not the flax nearby.
+        let asked = self.lesson_items();
+        let item = taken.iter().find(|i| asked.contains(**i)).or(taken.first());
+        let Some(item) = item else { return plain };
+        let Some(resource) = self.resource_of(item) else { return plain };
+        self.lead(json!({"say": "hint.build_on", "machine": machine, "resource": resource}), item)
+    }
+
+    /// The items the tasks of the lesson of now are about.
+    fn lesson_items(&self) -> BTreeSet<&str> {
+        let tasks = self.lesson_now().into_iter().flat_map(|(_, l)| &l.tasks);
+        tasks
+            .flat_map(|t| &t.done_when)
+            .filter_map(|c| match c {
+                Condition::Hold { item, .. } | Condition::Feed { item, .. } => Some(item.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn resource_of(&self, item: &str) -> Option<&str> {
+        self.all.resources.values().find(|r| r.item == item).map(|r| r.id.as_str())
+    }
+
+    /// Adds how far the nearest place with this item is, and where it is from the way the player
+    /// looks: parts of a full turn, clockwise from straight ahead. A place with a machine of the
+    /// lesson on it is taken.
+    fn lead(&self, mut hint: Value, item: &str) -> Value {
+        let me = &self.game.around.me;
+        let free = |o: &&Ore| {
+            !self.game.machines.iter().any(|m| m.at.is_some_and(|at| (at[0] - o.x).hypot(at[1] - o.z) < TAKEN_M))
+        };
+        let away = |o: &Ore| (o.x - me.x).hypot(o.z - me.z);
+        let ore = self.game.land.ore.iter().filter(|o| o.item == item).filter(free);
+        if let Some(o) = ore.min_by(|a, b| away(a).total_cmp(&away(b))) {
+            let from_north = (o.x - me.x).atan2(o.z - me.z) / std::f64::consts::TAU;
+            hint["m"] = json!(away(o).round());
+            hint["bearing"] = json!((from_north - me.turn).rem_euclid(1.0));
+        }
+        hint
     }
 
     /// `n` more of an item: from a chest, from a machine, by hand or from the land.
@@ -83,7 +135,9 @@ impl Screens {
         let open = self.all.open(&self.game.unlocked).recipes;
         let recipe = self.all.recipes.values().find(|r| r.by_hand && r.main() == item && open.contains(&r.id));
         let (Some(recipe), false, true) = (recipe, raw, deep > 0) else {
-            return json!({"say": if raw { "hint.gather" } else { "hint.missing" }, "item": item, "n": n});
+            let plain = json!({"say": if raw { "hint.gather" } else { "hint.missing" }, "item": item, "n": n});
+            let Some(resource) = self.resource_of(item).filter(|_| raw) else { return plain };
+            return self.lead(json!({"say": "hint.gather_at", "item": item, "n": n, "resource": resource}), item);
         };
         let each = recipe.outputs.iter().find(|o| o.item == item).map_or(1.0, |o| o.amount.max(1.0));
         let times = (f64::from(n) / each).ceil();
@@ -145,9 +199,45 @@ mod tests {
     fn it_goes_back_to_what_has_to_be_gathered() {
         let planks = json!({"kind": "by_hand", "item": "plank", "amount": 20});
         let first = hint(json!([]), json!([]), planks.clone());
-        assert_eq!((&first["say"], &first["item"]), (&json!("hint.gather"), &json!("oak_log")));
+        assert_eq!((&first["say"], &first["item"]), (&json!("hint.gather_at"), &json!("oak_log")));
         let then = hint(json!([{"item": "oak_log", "amount": 60}]), json!([]), planks);
         assert_eq!((&then["say"], &then["item"], &then["n"]), (&json!("hint.by_hand"), &json!("plank"), &json!(20)));
+    }
+
+    #[test]
+    fn it_points_at_the_nearest_vein_from_the_way_the_player_looks() {
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        // Looking east, at 10 m east and 30 m north of the middle.
+        let game: Game = serde_json::from_value(json!({"stage": "settlement", "unlocked": ["first_camp"],
+            "around": {"me": {"x": 10.0, "z": 30.0, "turn": 0.25}},
+            "land": {"ore": [{"item": "oak_log", "purity": 100, "x": 10.0, "z": 70.0}, {"item": "oak_log", "purity": 100, "x": 10.0, "z": 500.0},
+                {"item": "iron_ore", "purity": 100, "x": 13.0, "z": 30.0}]}}))
+        .unwrap();
+        let s = Screens::new(Catalogue::load(&content, "en").unwrap(), game);
+        let first = s.hint(&serde_json::from_value(json!({"kind": "hold", "item": "oak_log", "amount": 20})).unwrap());
+        assert_eq!((&first["say"], &first["resource"]), (&json!("hint.gather_at"), &json!("oak_log_grove")));
+        // The grove is north, which is to the left of someone who looks east.
+        assert_eq!((&first["m"], &first["bearing"]), (&json!(40.0), &json!(0.75)));
+    }
+
+    #[test]
+    fn a_farm_goes_on_the_field_the_lesson_wants() {
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let all = Catalogue::load(&content, "en").unwrap();
+        let bag: Vec<Value> = all.machines["farmstead"]
+            .build_cost
+            .iter()
+            .map(|a| json!({"item": a.item, "amount": a.amount as u32}))
+            .collect();
+        let game: Game = serde_json::from_value(json!({"stage": "settlement", "bag": bag,
+            "unlocked": ["first_camp", "first_tools", "the_first_field"],
+            "land": {"ore": [{"item": "flax", "purity": 100, "x": 5.0, "z": 0.0}, {"item": "barley", "purity": 100, "x": 0.0, "z": -60.0}]}}))
+        .unwrap();
+        let s = Screens::new(all, game);
+        let farm =
+            s.hint(&serde_json::from_value(json!({"kind": "build", "machine": "farmstead", "amount": 1})).unwrap());
+        assert_eq!((&farm["say"], &farm["resource"]), (&json!("hint.build_on"), &json!("barley_field")));
+        assert_eq!((&farm["m"], &farm["bearing"]), (&json!(60.0), &json!(0.5)));
     }
 
     #[test]
