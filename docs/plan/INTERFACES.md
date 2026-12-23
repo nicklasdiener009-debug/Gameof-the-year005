@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 2 |
-| Messages | networking and server | `crates/protocol/` | 72 |
+| Messages | networking and server | `crates/protocol/` | 73 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -53,7 +53,7 @@ Commands say what a player wants, never what happens. There is none that names a
 
 ## 2. Events and letters: what comes out
 
-- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, ToolBeaten, WasFalse, WasReal, PartStolen, Struck, Blocked, Clashed, Fell, GotUp, NewBreath, Loosed, ArrowStopped, Chanting, SpellAimed, SpellBurst, SpellBroken. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
+- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, ToolBeaten, WasFalse, WasReal, PartStolen, Struck, Blocked, Clashed, Fell, GotUp, NewBreath, HomingBegun, HomingBroken, CameHome, FindForetold, FindFell, FindOpened, FindGone, Loosed, ArrowStopped, Chanting, SpellAimed, SpellBurst, SpellBroken. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
 - **Letters** go from one system or site to another and take effect at a stated later tick, at least one tick ahead: CartArrives, PowerChanged, PartRemoved, UnlockGranted. Letters under way are part of the state, so they are saved and hashed.
 
 ## 3. Client-server messages
@@ -93,6 +93,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Parcels (32) | reliable | parcels of the own team in sight: new ones, those that fell or had something taken out, and those that are gone |
 | server | TradeOffers | reliable | barter offers of all teams with the place of their yards, the whole list when it changes |
 | server | Events | reliable | what happened, by audience |
+| server | OldMachines (40) | reliable | own team only, when it changes: the old machines it has learned from, and how far the search is at the one this player stands at |
 | server | Team | reliable | own team only, when it changes: stage, coins, the big delivery with what is missing, unlocks that something was brought for, market offers, market prices with the next bell and the coins still paid in full, the team's trade contract |
 | server | Said (41), Pointed (42) | reliable | to everybody of the sender's team who is in, the sender too: who, name, and the line or the place. Nobody else hears |
 | server | GoTo | reliable | address of another server and a ticket |

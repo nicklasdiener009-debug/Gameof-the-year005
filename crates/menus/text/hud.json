@@ -1,5 +1,11 @@
 {
 	"hud.lesson": "{n} of {of}",
+	"hud.old.old_workshop": "An old workshop",
+	"hud.old.wreck": "A wreck",
+	"hud.old.ruin": "A ruin",
+	"hud.old.near": "{distance} to the {way}. An old machine may lie there.",
+	"hud.old.search": "Stay and work out how it was built: {n} %",
+	"hud.old.not_yet": "You can't make sense of it yet. Come back when your team knows more.",
 	"hud.notebook": "{key}: open the notebook",
 	"hud.next": "Next: {name}. Unlock it with {key}.",
 	"hint.for": "For the {for}: {hint}",
@@ -53,5 +59,16 @@
 	"notebook.way.7": "north-west",
 	"notebook.per_min": "A minute, now",
 	"notebook.flow": "{item}: {made} made, {used} used",
-	"notebook.flow_short": "{item}: {made} made, {used} used. Short: can make {can}, needs {want}"
+	"notebook.flow_short": "{item}: {made} made, {used} used. Short: can make {can}, needs {want}",
+	"find.clockmakers_chest": "The Clockmaker's Chest",
+	"find.fallen_star": "The Fallen Star",
+	"find.lost_caravan": "The Lost Caravan",
+	"find.coming": "Comes down in {time}",
+	"find.lies": "Gone in {time}",
+	"find.place": "{distance} {way}",
+	"find.how": "Stand by it to open it.",
+	"find.ours": "You are opening it: {n}%",
+	"find.theirs": "Another team is opening it: {n}%",
+	"find.contested": "Fought over. Drive them off.",
+	"find.yours": "Yours. Still in it: {n}. Stand by it."
 }

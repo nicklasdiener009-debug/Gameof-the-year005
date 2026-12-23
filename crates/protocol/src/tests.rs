@@ -341,6 +341,28 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![39, 172, 2, 144, 3, 1, 9, 1, 1, 3, 5],
         ),
+        (
+            Finds {
+                list: vec![FindSeen {
+                    number: 1,
+                    kind: 2,
+                    pos: Pos::new(1, -1, 2),
+                    lands: 300,
+                    ends: 200,
+                    holder: Some(TeamId(3)),
+                    percent: 60,
+                    opened: None,
+                    left: 5,
+                }],
+            },
+            Reliable,
+            vec![34, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 1, 3, 60, 0, 5],
+        ),
+        (
+            OldMachines { searched: vec![(1, -1)], at: Some((2, 3)), percent: 40 },
+            Reliable,
+            vec![40, 1, 2, 1, 1, 4, 6, 40],
+        ),
         (Abroad { address: "ab".into(), ticket: "c".into() }, Reliable, vec![45, 2, 97, 98, 1, 99]),
         (Said { player: PlayerId(1), name: "a".into(), text: "hi".into() }, Reliable, vec![41, 1, 1, 97, 2, 104, 105]),
         (
