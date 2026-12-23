@@ -67,6 +67,8 @@ impl Doing {
             | Put { entity, .. }
             | Sell { market: entity, .. }
             | Buy { market: entity, .. }
+            | AcceptOrder { market: entity, .. }
+            | DeliverOrder { market: entity, .. }
             | PlacePart { machine: entity, .. }
             | SetPart { machine: entity, .. }
             | OfferTrade { yard: entity, .. }
@@ -86,6 +88,8 @@ impl Doing {
             | KeepDrawing { .. }
             | SetRoute { .. }
             | AssignCart { .. }
+            | Mark { .. }
+            | Unmark { .. }
             | Mount { .. }
             | Dismount {}
             | ChooseGuild { .. }
@@ -93,6 +97,7 @@ impl Doing {
             | Draw {}
             | SetLook { .. }
             | Sheathe {}
+            | Equip { .. }
             | Fight { .. } => return None,
             // No world carries these out yet. What they look like comes with the raids.
             SignUp { .. }

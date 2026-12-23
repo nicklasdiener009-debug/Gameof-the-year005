@@ -925,6 +925,14 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
                 forward: axis(w.forward),
             }
         }
+        // `id` is the weapon, `items` the armour on head, body and limbs
+        44 if !w.items.is_null() && w.item_count == 3 => {
+            // SAFETY: the caller has `item_count` numbers at `items`.
+            let worn = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
+            let byte = |n: i64| u8::try_from(n).ok();
+            let worn = |i: usize| byte(worn[i].into());
+            PlayerCommand::Equip { gear: [byte(w.id.into())?, worn(0)?, worn(1)?, worn(2)?] }
+        }
         39 if !w.items.is_null() && w.item_count <= Marked::MOST => {
             // SAFETY: the caller has `item_count` numbers at `items`.
             let marked = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
@@ -1225,6 +1233,8 @@ impl FfClient {
                 Event::Unlocked { unlock } => (new.what, new.item) = (9, unlock.0.into()),
                 Event::StageReached { stage } => (new.what, new.item) = (10, stage.0.into()),
                 Event::Finished {} => new.what = 11,
+                // The contract itself is in the team's news.
+                Event::OrderNews { .. } => return,
                 Event::ClockChanged { clock } => (new.what, new.item) = (13, clock.0.into()),
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
@@ -1237,7 +1247,13 @@ impl FfClient {
                 | Event::Clashed { .. }
                 | Event::Fell { .. }
                 | Event::GotUp { .. }
-                | Event::NewBreath { .. } => return,
+                | Event::NewBreath { .. }
+                | Event::Loosed { .. }
+                | Event::ArrowStopped { .. }
+                | Event::Chanting { .. }
+                | Event::SpellAimed { .. }
+                | Event::SpellBurst { .. }
+                | Event::SpellBroken { .. } => return,
                 Event::TripOver { out } => (new.what, new.amount) = (70, out.into()),
                 // Raid news, numbered as the events are.
                 Event::SignedUp { hour, agreed, needed } => {
@@ -1428,6 +1444,7 @@ pub unsafe extern "C" fn ff_update(client: *mut FfClient, microseconds: u64) {
     unsafe {
         with(client, (), |c| {
             c.client.update(microseconds);
+            c.swords.pass(microseconds);
             c.fill();
         })
     }

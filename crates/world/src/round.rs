@@ -285,6 +285,8 @@ impl World {
         let bag = self.players.bag_mut(id).expect("admitted");
         *bag = Bag::with_slots(vec![None; bag.slots().len()]);
         self.fights.send_off(id);
+        // the pocket is empty: what was worn from it is gone
+        self.take_off_missing(id);
         if self.players.get(id).is_some_and(|p| p.here) {
             self.leave(id).expect("present");
         }

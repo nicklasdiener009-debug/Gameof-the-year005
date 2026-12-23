@@ -129,12 +129,24 @@ wire_enum! {
         /// Joins a guild, from the second stage on. The first one is free; changing over takes
         /// that guild's price out of the bag.
         46 ChooseGuild { guild: Guild },
+        /// Chooses what to fight with and wear, as `ff-combat` counts them: the weapon, then head,
+        /// body and limbs. Holds from then on. `Busy` while a sword is drawn nearby.
+        44 Equip { gear: [u8; 4] },
+        /// A mark on the team's map, at a place on the land in millimetres. `kind` is one of
+        /// `MARK_KINDS`.
+        47 Mark { x: i32, z: i32, kind: u8 },
+        /// Anybody of the team may take a mark away.
+        48 Unmark { mark: EntityId },
         /// Puts a barter offer on a cart yard of the own team, within reach, or takes it off.
         /// Carts of other teams with a stop there swap goods as it says.
         50 OfferTrade { yard: EntityId, offer: Option<Barter> },
         /// A raider takes from a cart of the raided team what the sack still holds, and stops
         /// it for a while.
         51 RobCart { cart: EntityId },
+        /// Takes the order the wharf posted to the team, at its Market Hall.
+        52 AcceptOrder { market: EntityId, item: ItemId },
+        /// Hands goods from the bag over for that order.
+        53 DeliverOrder { market: EntityId, item: ItemId, amount: u32 },
         /// The team's maker's mark, 1 to [`CRESTS`]. No two teams have the same.
         54 SetCrest { crest: u8 },
         /// Chooses how to look, to others and in the own hands. Holds from then on; at any time.
@@ -180,6 +192,10 @@ wire_enum! {
         24 Admit { group: Vec<Arrival> },
         25 TurnAway { trip: TripId },
         26 Settled { trip: TripId },
+        /// A raider from another world, whose trip is open. `raid` is the one they join.
+        30 VisitRaid { raid: u64, name: String, trip: TripId, goods: BTreeMap<ItemId,u64> },
+        /// The ledger has closed that trip with what the world said goes home.
+        31 VisitSettled { trip: TripId },
     }
 }
 
@@ -241,6 +257,11 @@ impl Wire for Axis {
         Some(i8::get(r)?).filter(|n| *n != i8::MIN).map(Self).ok_or(Bad::Value)
     }
 }
+
+/// Kinds of marks on the map: 0 meet here, 1 danger, 2 dig here.
+pub const MARK_KINDS: u8 = 3;
+/// A team has at most so many marks.
+pub const MOST_MARKS: usize = 20;
 
 /// How something stands: 0 to 3 quarter turns, see `Pos::quarter_turns`. Other bytes are
 /// refused.

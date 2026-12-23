@@ -5,11 +5,13 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::Pos;
-use ff_combat::{side_of, BRACE, DODGE, POWER, RECOVER, SWING};
+use ff_combat::{side_of, BOW, BRACE, DODGE, GALE, OPEN, POWER, RECOVER, SHIELD, SWING};
 use ff_world::World;
 use std::collections::BTreeSet;
 
 /// Two people of different teams who face each other, `a` to the south of `b`.
+use ff_content::Content;
+
 struct Duel {
     w: World,
     a: PlayerId,
@@ -60,6 +62,9 @@ impl Duel {
     fn new(wounds: bool) -> Self {
         let mut c = easy_content(true);
         c.balance.insert("fight_wounds_at_home".into(), wounds.into());
+        Self::with(c)
+    }
+    fn with(c: Content) -> Self {
         let mut w = world(c);
         w.apply(&started(1)).unwrap();
         let a = w.apply(&join("Ada", 0)).unwrap().unwrap();
@@ -439,6 +444,9 @@ fn a_horse_is_no_way_out() {
     }
     assert!(refused > 5 && d.life(d.b) < 100_000);
     d.act(d.b, PlayerCommand::Mount { entity }).unwrap();
+    // nor for a change of armour: a rider is in no fight, and could get down next to the blade again
+    d.run(20);
+    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: [0, 3, 3, 3] }), Err(Refusal::NotPossibleHere {}));
 }
 
 /// Putting the sword away and taking it again gives no second step aside, and standing by without one says nothing
@@ -496,6 +504,287 @@ fn nobody_comes_back_running() {
     let stopped = pos(&d.w, d.a);
     d.run(60);
     assert_eq!(pos(&d.w, d.a), stopped);
+}
+
+/// `a` draws a bow to the end and lets go, straight at `b`, who does what is said.
+fn shoot(d: &mut Duel, b: Option<((i32, i32), u8)>) -> Vec<Event> {
+    d.events.clear();
+    for n in 0..150 {
+        let buttons = if (100..).contains(&n) { 0 } else { POWER };
+        let command = wish(&d.w, 0, (0, 0), buttons, 0);
+        d.act(d.a, command).unwrap();
+        if let Some((hand, buttons)) = b {
+            let command = wish(&d.w, SOUTH, hand, buttons, 0);
+            d.act(d.b, command).unwrap();
+        }
+        d.run(1);
+    }
+    std::mem::take(&mut d.events)
+}
+
+#[test]
+fn an_arrow_flies_and_a_shield_stops_it() {
+    let mut d = Duel::new(true);
+    let at = pos(&d.w, d.a);
+    walk(&mut d.w, d.b, at.x, at.z + 6000);
+    d.act(d.a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+    d.act(d.b, PlayerCommand::Equip { gear: [SHIELD, 0, 0, 0] }).unwrap();
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    // without an arrow in the bag nothing flies
+    let none = shoot(&mut d, None);
+    assert!(!none.iter().any(|e| matches!(e, Event::Loosed { .. })), "{none:?}");
+    d.run(120);
+    d.act(d.a, PlayerCommand::Sheathe {}).unwrap();
+    d.run(60);
+    let who = d.a;
+    craft(&mut d, who, "~arrow");
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    let hit = shoot(&mut d, None);
+    assert!(hit.iter().any(|e| matches!(e, Event::Loosed { by, .. } if *by == d.a)), "{hit:?}");
+    assert!(hit.iter().any(|e| matches!(e, Event::Struck { by, who, .. } if (*by, *who) == (d.a, d.b))), "{hit:?}");
+    let life = d.life(d.b);
+    assert!(life < 100_000 && life > 50_000);
+
+    // saved while it flies, and it goes on the same
+    d.act(d.b, PlayerCommand::Draw {}).unwrap();
+    for n in 0..102 {
+        let buttons = if n < 100 { POWER } else { 0 };
+        let command = wish(&d.w, 0, (0, 0), buttons, 0);
+        d.act(d.a, command).unwrap();
+        let command = wish(&d.w, SOUTH, (0, 30_000), BRACE, 0);
+        d.act(d.b, command).unwrap();
+        d.run(1);
+    }
+    assert!(!d.w.fights().arrows().is_empty());
+    let again = World::from_sections(d.w.content().clone(), d.w.map().clone(), &d.w.sections()).unwrap();
+    assert_eq!(again.fights().arrows(), d.w.fights().arrows());
+    d.events.clear();
+    d.run(30);
+    assert!(d.events.iter().any(|e| matches!(e, Event::Blocked { who, .. } if *who == d.b)), "{:?}", d.events);
+    assert!(d.w.fights().arrows().is_empty());
+    assert!(d.life(d.b) >= life);
+}
+
+/// `a` holds a staff against `b`, who stands so far north, and both have it drawn.
+fn sorcery(stave: u8, salt: u32, north: i32) -> Duel {
+    let mut d = Duel::new(true);
+    let at = pos(&d.w, d.a);
+    walk(&mut d.w, d.b, at.x, at.z + north);
+    d.act(d.a, PlayerCommand::Equip { gear: [stave, 0, 0, 0] }).unwrap();
+    if salt > 0 {
+        let c = d.w.content();
+        let recipe = c.find_recipe("~casting_salt").unwrap();
+        d.act(d.a, PlayerCommand::CraftByHand { recipe, times: 1 }).unwrap();
+        d.run(60);
+    }
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.act(d.b, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    d.events.clear();
+    d
+}
+
+/// Looks at the ground by `b`'s feet.
+const DOWN: (i32, i32) = (0, -14_000);
+
+/// `a` holds strike for `held` steps and lets go.
+fn call(d: &mut Duel, held: u32, steps: u32) {
+    for n in 0..steps {
+        let buttons = if n < held { POWER } else { 0 };
+        let command = wish(&d.w, 0, DOWN, buttons, 0);
+        d.act(d.a, command).unwrap();
+        d.run(1);
+    }
+}
+
+fn salt_of(d: &Duel) -> u32 {
+    let item = d.w.content().find_item("casting_salt").unwrap();
+    d.w.players().get(d.a).unwrap().bag.count(item)
+}
+
+#[test]
+fn a_spell_warns_then_bursts_and_uses_salt() {
+    let mut d = sorcery(GALE + 2, 2, 6000);
+    let before = salt_of(&d);
+    call(&mut d, 100, 110);
+    let aimed = d.events.iter().find_map(|e| match *e {
+        Event::SpellAimed { by, pos, spell: 2, steps } if by == d.a => Some((pos, steps)),
+        _ => None,
+    });
+    let (mark, warns) = aimed.unwrap_or_else(|| panic!("{:?}", d.events));
+    assert!(mark.distance(pos(&d.w, d.b)) < 1500, "{mark:?} {:?}", pos(&d.w, d.b));
+    assert!(d.events.iter().any(|e| matches!(e, Event::Chanting { by, .. } if *by == d.a)));
+    assert_eq!(salt_of(&d), before - 2);
+    assert_eq!(d.w.imbalance(), []);
+    // nothing happens before the mark has warned, and it is saved while it lies
+    assert_eq!(d.life(d.b), 100_000);
+    assert!(!d.w.fights().spells().is_empty() && warns >= 30);
+    let again = World::from_sections(d.w.content().clone(), d.w.map().clone(), &d.w.sections()).unwrap();
+    assert_eq!(again.fights().spells(), d.w.fights().spells());
+    d.run(u32::from(warns));
+    assert!(d.events.iter().any(|e| matches!(e, Event::SpellBurst { met: 1, .. })), "{:?}", d.events);
+    let life = d.life(d.b);
+    assert!(life < 100_000 && life > 55_000, "{life}");
+    assert!(d.w.fights().spells().is_empty());
+}
+
+#[test]
+fn a_blow_breaks_the_call_and_without_salt_nothing_comes() {
+    // no salt: the call is lost when let go
+    let mut d = sorcery(GALE + 1, 0, 6000);
+    call(&mut d, 90, 100);
+    assert!(d.events.iter().any(|e| matches!(e, Event::SpellBroken { .. })), "{:?}", d.events);
+    assert!(!d.events.iter().any(|e| matches!(e, Event::SpellAimed { .. })));
+
+    // struck while calling: lost, and the salt is kept
+    let mut d = sorcery(GALE, 1, 1100);
+    let before = salt_of(&d);
+    d.events.clear();
+    for n in 0..100 {
+        let buttons = if n < 20 { POWER } else { 0 };
+        let command = wish(&d.w, SOUTH, LEFT, buttons, 0);
+        d.act(d.b, command).unwrap();
+        let command = wish(&d.w, 0, DOWN, POWER, 0);
+        d.act(d.a, command).unwrap();
+        d.run(1);
+        if d.events.iter().any(|e| matches!(e, Event::SpellBroken { .. })) {
+            break;
+        }
+    }
+    assert!(d.events.iter().any(|e| matches!(e, Event::Struck { who, .. } if *who == d.a)), "{:?}", d.events);
+    assert!(d.events.iter().any(|e| matches!(e, Event::SpellBroken { by, .. } if *by == d.a)));
+    assert_eq!(salt_of(&d), before);
+}
+
+#[test]
+fn gale_throws_back_and_frost_staggers() {
+    for (stave, gale) in [(GALE, true), (GALE + 1, false)] {
+        let mut d = sorcery(stave, 1, 6000);
+        call(&mut d, 80, 85);
+        let before = pos(&d.w, d.b);
+        let mut reeled = 0;
+        for _ in 0..180 {
+            d.run(1);
+            reeled += u32::from(d.w.fights().fighter(d.b).is_some_and(|f| f.phase == OPEN));
+        }
+        let moved = pos(&d.w, d.b).distance(before);
+        if gale {
+            assert!(moved > 250, "{moved}");
+        }
+        assert!(reeled >= if gale { 20 } else { 60 }, "{reeled}");
+    }
+}
+
+#[test]
+fn a_stagger_never_cuts_a_reload_short() {
+    let mut d = Duel::new(true);
+    let at = pos(&d.w, d.a);
+    walk(&mut d.w, d.b, at.x, at.z + 6000);
+    d.act(d.a, PlayerCommand::Equip { gear: [GALE, 0, 0, 0] }).unwrap();
+    d.act(d.b, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+    let recipe = d.w.content().find_recipe("~casting_salt").unwrap();
+    d.act(d.a, PlayerCommand::CraftByHand { recipe, times: 1 }).unwrap();
+    d.run(60);
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.act(d.b, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    d.events.clear();
+    // the gale is let go so that it bursts just after the archer has shot
+    let mut reeled = false;
+    for n in 0..220 {
+        let command = wish(&d.w, 0, DOWN, if n < 80 { POWER } else { 0 }, 0);
+        d.act(d.a, command).unwrap();
+        let command = wish(&d.w, SOUTH, (0, 80_000), if (30..100).contains(&n) { POWER } else { 0 }, 0);
+        d.act(d.b, command).unwrap();
+        d.run(1);
+        reeled |= d.w.fights().fighter(d.b).is_some_and(|f| f.phase == OPEN);
+    }
+    assert!(d.events.iter().any(|e| matches!(e, Event::SpellBurst { met: 1, .. })), "{:?}", d.events);
+    assert!(!reeled);
+}
+
+fn craft(d: &mut Duel, who: PlayerId, recipe: &str) {
+    let recipe = d.w.content().find_recipe(recipe).unwrap();
+    d.act(who, PlayerCommand::CraftByHand { recipe, times: 1 }).unwrap();
+    d.run(10);
+}
+
+fn held(d: &Duel, who: PlayerId, item: &str) -> u32 {
+    let item = d.w.content().find_item(item).unwrap();
+    let bag = &d.w.players().get(who).unwrap().bag;
+    bag.slots().iter().flatten().filter(|s| s.item == item).map(|s| s.amount).sum()
+}
+
+/// Armour and fine weapons are goods until somebody puts them on; then they are that player's pieces, which wear out
+/// and go to whoever strikes their wearer down.
+#[test]
+fn gear_is_made_owned_worn_out_and_taken() {
+    let mut d = Duel::new(true);
+    let want = [0, 0, 2, 0];
+    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: want }), Err(Refusal::NotEnoughItems {}));
+    let who = d.b;
+    craft(&mut d, who, "~riveted_shirt");
+    let who = d.a;
+    craft(&mut d, who, "~fine_longsword");
+    let had = held(&d, d.b, "riveted_shirt");
+    d.act(d.b, PlayerCommand::Equip { gear: want }).unwrap();
+    // one of them has become a piece, with the mark of the team
+    assert_eq!(held(&d, d.b, "riveted_shirt"), had - 1);
+    let team = d.w.players().get(d.b).unwrap().team;
+    let [shirt] = d.w.pieces(d.b) else { panic!() };
+    assert_eq!((shirt.maker, shirt.left), (team, 30));
+    // choosing the sword takes up the fine one in the bag
+    d.act(d.a, PlayerCommand::Equip { gear: [0; 4] }).unwrap();
+    assert!(d.w.fights().gear(d.a).fine);
+    // not a wish: nobody has a fine one by asking
+    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: [0x80, 0, 2, 0] }), Ok(()));
+    assert!(!d.w.fights().gear(d.b).fine);
+    assert!(d.w.imbalance().is_empty());
+
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(60);
+    let mut fell = false;
+    for _ in 0..30 {
+        d.near();
+        let hit = d.strike(None);
+        if hit.iter().any(|e| matches!(e, Event::Fell { who, .. } if *who == d.b)) {
+            fell = true;
+            break;
+        }
+    }
+    assert!(fell);
+    // the shirt has felt the blows on the body, and is the winner's now, still with its maker's mark
+    assert!(d.w.pieces(d.b).is_empty());
+    assert_eq!(d.w.fights().gear(d.b).armour, [0; 3]);
+    let shirt = d.w.content().find_item("riveted_shirt").unwrap();
+    let taken = d.w.pieces(d.a).iter().find(|p| p.item == shirt).unwrap();
+    assert!(taken.maker == team && taken.left < 30, "{taken:?}");
+    let sword = d.w.content().find_item("fine_longsword").unwrap();
+    assert!(d.w.pieces(d.a).iter().any(|p| p.item == sword && p.left < 60));
+
+    let again = loaded(&d.w, &d.w.sections()).unwrap();
+    assert_eq!(again.pieces(d.a), d.w.pieces(d.a));
+    assert_eq!(again.fights().gear(d.a), d.w.fights().gear(d.a));
+}
+
+/// A piece that has given its last blow is gone, and so is what it did.
+#[test]
+fn a_worn_out_piece_is_gone() {
+    let mut c = easy_content(true);
+    c.balance.insert("fight_wounds_at_home".into(), 1);
+    c.balance.insert("gear_wear_weapon".into(), 1);
+    let mut d = Duel::with(c);
+    let who = d.a;
+    craft(&mut d, who, "~fine_longsword");
+    d.act(d.a, PlayerCommand::Equip { gear: [0; 4] }).unwrap();
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(60);
+    let hit = d.strike(None);
+    assert!(hit.iter().any(|e| matches!(e, Event::Struck { .. })), "{hit:?}");
+    assert!(d.w.pieces(d.a).is_empty() && !d.w.fights().gear(d.a).fine);
+    assert!(!d.w.fights().fighter(d.a).unwrap().gear.fine);
 }
 
 /// Two of one team and somebody who has wounded one of them.

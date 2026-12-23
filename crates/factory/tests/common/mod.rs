@@ -59,18 +59,45 @@ pub fn assert_busy(f: &Factory, least: u64) {
     assert!(done >= least, "only {done} pieces made");
 }
 
+/// Gear, arrows and what can be eaten or drunk are goods like any other. Left out of the random choices, so that adding one does not change which
+/// lines every seed builds.
+fn gear(c: &Content, item: ItemId) -> bool {
+    let id = &c.item(item).unwrap().id;
+    id == "arrow"
+        || [
+            "barley_bread",
+            "barley_pottage",
+            "small_beer",
+            "padded_",
+            "riveted_",
+            "plate_helm",
+            "plate_breast",
+            "plate_legs",
+            "fine_longsword",
+            "fine_axe",
+            "fine_mace",
+            "fine_dagger",
+            "fine_bow",
+            "fine_shield",
+        ]
+        .iter()
+        .any(|p| id.starts_with(p))
+}
+
 /// Content after an update that changes the balance in many places.
 pub fn rebalanced(c: &Content, rng: &mut Rng) -> Content {
     let mut new = c.clone();
-    let solid: Vec<ItemId> =
-        (0..c.items.len() as u16).map(ItemId).filter(|i| c.item(*i).unwrap().form == Form::Solid).collect();
+    let solid: Vec<ItemId> = (0..c.items.len() as u16)
+        .map(ItemId)
+        .filter(|i| c.item(*i).unwrap().form == Form::Solid && !gear(c, *i))
+        .collect();
     let crafters: Vec<MachineId> = (0..c.machines.len() as u16)
         .map(MachineId)
         .filter(|m| c.machine(*m).unwrap().kind == MachineKind::Crafter)
         .collect();
     // The pipe works that every made factory starts with stay buildable.
     let vat = c.find_machine("boiling_vat").unwrap();
-    for r in &mut new.recipes {
+    for r in new.recipes.iter_mut().filter(|r| !gear(c, r.outputs[0].0)) {
         let needed = r.id == "coke" || r.machines.contains(&vat);
         let list = if rng.below(2) == 0 { &mut r.inputs } else { &mut r.outputs };
         let other = solid[rng.below(solid.len() as u64) as usize];
@@ -338,7 +365,7 @@ impl<'a> Maker<'a> {
         let fitting: Vec<RecipeId> = all
             .filter(|r| {
                 let r = self.c.recipe(*r).unwrap();
-                r.stage <= self.stage && r.machines.contains(&machine)
+                r.stage <= self.stage && r.machines.contains(&machine) && !gear(self.c, r.outputs[0].0)
             })
             .collect();
         SiteChange::SetRecipe { entity, recipe: self.pick(&fitting) }

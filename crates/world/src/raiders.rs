@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Ids that a lobby gives out are below this.
-const OWN_RAIDS: u64 = 1 << 63;
+pub(crate) const OWN_RAIDS: u64 = 1 << 63;
 /// Defenders this near to a wall fight for it.
 const GUARD_MM: u64 = 5000;
 /// A raider this near to a cart of the raided team on the road is in the raid, wherever that
@@ -102,6 +102,13 @@ impl Raiders {
 }
 
 /// Opening.
+impl Raiders {
+    /// Whether this team raids another team of this world.
+    pub(crate) fn plays_here(&self, team: TeamId) -> bool {
+        self.matches.values().any(|m| m.raiding != 0 && m.raiders == team)
+    }
+}
+
 impl World {
     /// Teams at the same stage or one apart raid each other in a ring, so that with three or
     /// more nobody is raided by the team they raid. Each hour the ring is another one.
@@ -133,6 +140,17 @@ impl World {
             }
         }
         alone.into_iter().try_for_each(|team| self.no_raid(team, hour))
+    }
+
+    pub(crate) fn expect_guests(&mut self, raid: u64, raided: TeamId, most: u8) -> Result<(), Refusal> {
+        let raiders = crate::guests::guest_team(raid);
+        if self.progress.team(raiders).is_none() {
+            let delivers = self.delivery_pct(1);
+            self.progress.add_team(&self.content, raiders, delivers)?;
+        }
+        self.hours.raids.let_in_up_to(RaidId(raid), most);
+        self.hours.raiders.matches.insert(raid, Match { raiding: 0, raiders, raided });
+        Ok(())
     }
 
     fn open_here(&mut self, hour: u32, number: u64, raiders: TeamId, raided: TeamId) -> Result<(), Refusal> {
@@ -183,6 +201,7 @@ impl World {
             }
         }
         self.let_in_and_out(now);
+        self.send_guests_home();
         self.ring_alarms();
         self.work_gates();
         if now.is_multiple_of(TICKS_PER_SECOND) {
@@ -229,6 +248,11 @@ impl World {
     /// Who may not come in, because they died in this raid or were here a moment ago, can walk
     /// around there and do nothing.
     fn raider_comes(&mut self, now: u64, player: PlayerId, m: Match, raid: RaidId) {
+        // One from another world has crossed already: their own world saw to that.
+        if m.raiding == 0 {
+            let _ = self.hours.raids.admit(now, raid, player);
+            return;
+        }
         let hours = &mut self.hours;
         // First, because going out and back in costs a wait.
         if hours.raids.may_admit(now, raid, player).is_err()
@@ -252,6 +276,8 @@ impl World {
             add(hours.raiders.brought.entry(player).or_default(), Goods::from([(part.item, 1)]));
             self.tell_team(team, Event::PartLost { machine: EntityId(part.number as u32), item: part.item });
         }
+        // Off the raided land is home.
+        self.guest_leaves(player, true);
     }
 
     /// The raid is over for them, dead or alive, and the sack stays with those it came from.
@@ -261,6 +287,9 @@ impl World {
         self.hours.raiders.sack_to_team(m.raided, player);
         let hours = &mut self.hours;
         hours.raids.home_again(&hours.rules, now, player, alive);
+        if self.is_guest(player) {
+            return self.guest_leaves(player, alive);
+        }
         // a fight would carry their body back to where it was
         self.fights.send_off(player);
         let Some(team) = self.players.get(player).map(|p| p.team) else { return };
@@ -358,6 +387,27 @@ impl World {
 
 /// What raiders do there.
 impl World {
+    /// Our own raider goes through to a raid on another world. The server then has the trip
+    /// opened.
+    pub(crate) fn cross_over(&mut self, who: Who, raid: u64) -> Result<(), Refusal> {
+        if raid >= OWN_RAIDS || self.hours.raiders.matches.values().any(|m| m.raiding == raid) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        self.may_go(who.id, true)?;
+        let now = self.tick();
+        let hours = &mut self.hours;
+        hours.raids.cross(&hours.rules, now, RaidId(raid), who.id, who.team)
+    }
+
+    /// A guest who never went onto the land, or is off it, goes home.
+    pub(crate) fn guest_exit(&mut self, player: PlayerId) -> Result<(), Refusal> {
+        if !self.is_guest(player) || self.hours.raids.visitors().any(|(v, ..)| v == player) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        self.guest_leaves(player, true);
+        Ok(())
+    }
+
     /// Whether this player is raiding the team that this belongs to.
     pub(crate) fn raids_at(&self, who: Who, entity: EntityId) -> bool {
         let owner = self.building.get(entity).map(|b| b.team);
@@ -517,6 +567,7 @@ impl World {
         let players = raiders.sacks.keys().chain(raiders.brought.keys());
         let teams =
             raiders.returned.keys().copied().chain(raiders.matches.values().flat_map(|m| [m.raiders, m.raided]));
+        let teams = teams.filter(|t| t.0 < 1 << 15);
         let structure = |wall: &EntityId| {
             let built = self.building.get(*wall).map(|b| &b.shape);
             matches!(built, Some(Shape::Block { kind: BuildKind::Structure { .. }, .. }))

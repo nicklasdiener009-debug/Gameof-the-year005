@@ -9,7 +9,7 @@ mod trip;
 
 pub use command::{
     crest_of, Axis, BuildKind, Command, Look, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand,
-    CRESTS,
+    CRESTS, MARK_KINDS, MOST_MARKS,
 };
 pub use event::{Audience, Event};
 pub use ff_content::{Guild, Trade};
@@ -131,8 +131,12 @@ mod tests {
             (PlayerCommand::Upgrade { entity: EntityId(200) }, &[35, 200, 1]),
             (PlayerCommand::Replace { entity: EntityId(5), kind: TransportId(6) }, &[41, 5, 6]),
             (PlayerCommand::Refit { entity: EntityId(5), kind: MachineId(6) }, &[45, 5, 6]),
+            (PlayerCommand::AcceptOrder { market: EntityId(1), item: ItemId(2) }, &[52, 1, 2]),
+            (PlayerCommand::DeliverOrder { market: EntityId(1), item: ItemId(2), amount: 3 }, &[53, 1, 2, 3]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::Mark { x: 1, z: -1, kind: 2 }, &[47, 2, 1, 2]),
+            (PlayerCommand::Unmark { mark: EntityId(5) }, &[48, 5]),
             (PlayerCommand::SetCrest { crest: 7 }, &[54, 7]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
             (PlayerCommand::Steal { machine: EntityId(5) }, &[23, 5]),
@@ -173,6 +177,7 @@ mod tests {
             (PlayerCommand::SetDoor { entity: EntityId(200), shut: true }, &[34, 200, 1, 1]),
             (PlayerCommand::Draw {}, &[36]),
             (PlayerCommand::Sheathe {}, &[37]),
+            (PlayerCommand::Equip { gear: [1, 2, 3, 0] }, &[44, 1, 2, 3, 0]),
             (
                 PlayerCommand::Fight {
                     seen: 300,
@@ -208,7 +213,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 46), (49, 51), (54, 58), (60, 60)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 60)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -234,8 +239,13 @@ mod tests {
             (ServerCommand::Admit { group }, &[24, 1, 1, 2, 3, 4, 1, 5, 6]),
             (ServerCommand::TurnAway { trip }, &[25, 1, 2, 3]),
             (ServerCommand::Settled { trip }, &[26, 1, 2, 3]),
+            (
+                ServerCommand::VisitRaid { raid: 4, name: "Al".into(), trip, goods: [(ItemId(5), 6)].into() },
+                &[30, 4, 2, 65, 108, 1, 2, 3, 1, 5, 6],
+            ),
+            (ServerCommand::VisitSettled { trip }, &[31, 1, 2, 3]),
         ]);
-        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26)]);
+        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 31)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
@@ -339,9 +349,10 @@ mod tests {
             (Event::TripOver { out: true }, &[74, 1]),
             (Event::Treating { item: ItemId(3), part: 6, until: 300 }, &[84, 3, 6, 172, 2]),
             (Event::Treated { item: ItemId(3), part: 6 }, &[85, 3, 6]),
+            (Event::OrderNews { item: ItemId(3), news: 2 }, &[75, 3, 2]),
             (Event::GuildChosen { player: who, guild: Guild::Smiths {} }, &[63, 5, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 63), (73, 74), (84, 85)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 63), (71, 79), (84, 85)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),

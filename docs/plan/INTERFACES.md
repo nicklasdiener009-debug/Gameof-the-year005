@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 2 |
-| Messages | networking and server | `crates/protocol/` | 67 |
+| Messages | networking and server | `crates/protocol/` | 72 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -29,7 +29,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Things | Take {from, slot, amount}, Put, Drop, PickUp, CraftByHand, StopCrafting, Mine |
 | Routes | SetRoute {route or a new one, stops: yard, load or unload, only this item, points of the road}, AssignCart {route, cart}. OfferTrade {cart yard, give and want, or none}, RobCart {cart, by a raider}. Remove takes away a cart or a route without carts |
 | Progress | GiveForUnlock {unlock, item, amount}, GiveForStage {item, amount}, Sell {market, item, amount}, Buy, ChooseGuild {guild} |
-| Combat | Draw, Sheathe, Fight {where the hand points, facing, reach, strike, guard, step aside, right and forward, step of the others on the player's screen}. Fight comes once a step in place of Move, for whoever has a sword in the hand |
+| Combat | Draw, Sheathe, Equip {weapon and armour on head, body and limbs; not while a sword is drawn nearby; armour not owned yet is made a piece of from its goods in the bag, else refused}, Fight {where the hand points, facing, reach, strike, guard, step aside, right and forward, step of the others on the player's screen}. Fight comes once a step in place of Move, for whoever has a sword in the hand |
 | Raids | SignUp {hour}, CancelSignUp, Damage {structure}, Steal {machine}, DropPart, PickUpPart, PlacePart {machine, item}, Cross {raid}, Exit, BeatTool {structure, item}, UseHomingStone, Treat {item, part of the body 0 to 6} |
 | Trips | Exit (at a way out, or at stairs, which lead to the matching stairs), Take {entity, item, amount} at a chest, or a whole pile on the ground (its number is 2^31 plus the pile's) |
 | Team | SetCrest {1 to 12}: the maker's mark, never another team's |
@@ -53,7 +53,7 @@ Commands say what a player wants, never what happens. There is none that names a
 
 ## 2. Events and letters: what comes out
 
-- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, ToolBeaten, WasFalse, WasReal, PartStolen, Struck, Blocked, Clashed, Fell, GotUp, NewBreath, Treating {until; 0: broken off}, Treated. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
+- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, ToolBeaten, WasFalse, WasReal, PartStolen, Struck, Blocked, Clashed, Fell, GotUp, NewBreath, Loosed, ArrowStopped, Chanting, SpellAimed, SpellBurst, SpellBroken, Treating {until; 0: broken off}, Treated. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
 - **Letters** go from one system or site to another and take effect at a stated later tick, at least one tick ahead: CartArrives, PowerChanged, PartRemoved, UnlockGranted. Letters under way are part of the state, so they are saved and hashed.
 
 ## 3. Client-server messages
@@ -73,6 +73,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Party (38) | reliable | who of the own team is ready, and why they can't set off although they want to; when it changes |
 | server | Round (39) | reliable | in a round: the step at which the exits open and the one at which it ends, when the exit lets this player out, and the chests within 10 m; when it changes |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
+| client | Say (10), Point (11) | reliable | a line of chat for the own team (at most 480 bytes), or a place to show them (at most 500 m away). Five at once, then one a second, else dropped. No command: in no log and no save |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
 | server | SiteSnapshot | reliable, in parts | full state of one site at a tick |
 | server | SiteChanges | reliable | what was really changed in a mirrored site from outside, each with its tick |
@@ -82,6 +83,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Bodies | lossy | step, last own movement used, own body with its exact motion and that of the horse it rides, then visible players: whose team, position, turn, how they move, how far up they look |
 | server | Doing (24) | reliable | what the players in Bodies do, the own one too: idle, building, taking away, working, carrying, gathering or crafting, since which tick, at which thing, what is in the hand and what is worn. Once when a body comes into sight, also again, and once for each change; see below |
 | server | Fighters | lossy | every tick while there is a drawn sword in sight and a second longer: the own fighter with everything the fight knows of it, and of the others what can be seen: place, blade and its speed, what they do and since when. Never how tired or hurt they are |
+| server | Gear | reliable | what the player has chosen to fight with and wear; when it is not the plain sword and clothes, and on every change. The high bit of the weapon says it is a fine one |
+| server | Pieces | reliable | the pieces of gear the own player owns: goods, maker's team, blows left; on every change |
 | server | Health | reliable | own life and parts of the body in hundredths, and when somebody who fell gets up; only when it changes |
 | server | Mounts | reliable | horses and hand carts that came into sight, whose luggage or rider changed, or that lay down or got up; those that are gone. Luggage only for those who may open it |
 | server | Rides | lossy | step, then position, heading, speed and rider of those that moved; each of the others once a second |
@@ -90,7 +93,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Parcels (32) | reliable | parcels of the own team in sight: new ones, those that fell or had something taken out, and those that are gone |
 | server | TradeOffers | reliable | barter offers of all teams with the place of their yards, the whole list when it changes |
 | server | Events | reliable | what happened, by audience |
-| server | Team | reliable | own team only, when it changes: stage, coins, the big delivery with what is missing, unlocks that something was brought for, market offers, market prices with the next bell and the coins still paid in full |
+| server | Team | reliable | own team only, when it changes: stage, coins, the big delivery with what is missing, unlocks that something was brought for, market offers, market prices with the next bell and the coins still paid in full, the team's trade contract |
+| server | Said (41), Pointed (42) | reliable | to everybody of the sender's team who is in, the sender too: who, name, and the line or the place. Nobody else hears |
 | server | GoTo | reliable | address of another server and a ticket |
 | client | Ask | reliable | "what world is this?", at most once, before Hello |
 | server | World | reliable | the answer: name of the world, and for each founded team how many members, online and places. No player names, because strangers can ask |
@@ -141,7 +145,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
                offset u64, stored length u64, unpacked length u64
                then the sections, each compressed with zstd
 
-Numbers are little-endian. In every version the version and the header length stay where they are, and the last 4 bytes of the header are its checksum: so a save of a later version is told from a damaged one. The **state hash** is not one hash over all bytes but the hash of a list with one entry per section: id u32, instance u32, version u16, length u64, 32 byte hash of its bytes. Sections: `core` (seed, epoch, id counters, random generators, waiting commands), `letters`, `names`, `players`, `teams`, `terrain`, `site` (one per site, told apart by `instance`), `progress`, `raids`, `animals`, `parcels` (only when there are some), `caches` (27 v1, only when a chest at a place was taken from), `trips`, `folk` (25 v1, trades and meals, only when somebody has some), and `round` on an extraction map. Written today: `core`, `names`, `players`, `progress` (with the teams), `building`, `animals`, `carts`, `raids`, `fights`, `site`, `parcels`, `caches`, `trips` (12 v1, retained after first departure), `round` (14 v2, expedition only, with the guards), `market` (20 v1, once something was made or sold; with other content or tuning it starts anew), and `people` from the server (who plays, their last answers, the join codes). Each section has its own version. `names` lists the text ids behind the short numbers.
+Numbers are little-endian. In every version the version and the header length stay where they are, and the last 4 bytes of the header are its checksum: so a save of a later version is told from a damaged one. The **state hash** is not one hash over all bytes but the hash of a list with one entry per section: id u32, instance u32, version u16, length u64, 32 byte hash of its bytes. Sections: `core` (seed, epoch, id counters, random generators, waiting commands), `letters`, `names`, `players`, `teams`, `terrain`, `site` (one per site, told apart by `instance`), `progress`, `raids`, `animals`, `parcels` and `marks` (only when there are some), `caches` (27 v1, only when a chest at a place was taken from), `trips`, `folk` (25 v1, trades and meals, only when somebody has some), and `round` on an extraction map. Written today: `core`, `names`, `players`, `progress` (with the teams), `building`, `animals`, `carts`, `raids`, `fights`, `site`, `parcels`, `caches`, `trips` (12 v1, retained after first departure), `round` (14 v2, expedition only, with the guards), `market` (20 v1, once something was made or sold; with other content or tuning it starts anew), `guests` (30 v1, raiders from other worlds, from the first one on), `market` (20 v1, once something was made or sold; with other content or tuning it starts anew), `orders` (21 v1, once a team with a Market Hall got one), `gear` (15 v1, only when somebody has chosen), `arrows` (19 v1, only while some fly), `spells` (23 v1, only while some marks lie), `pieces` (28 v1, only when somebody owns one), `marks` (18), and `people` from the server (who plays, their last answers, the join codes). Each section has its own version. `names` lists the text ids behind the short numbers.
 
 - **Written safely**: to a new file, flushed to disk, then renamed. Always between two ticks. If that fails, the new file is deleted and play goes on with the log alone.
 - **Kept**: the newest 5 readable saves with different steps, and all logs from the oldest of them on. A save of a step that a newer save has, too, is deleted. So restarts without progress push nothing out.
@@ -291,7 +295,9 @@ Decided by the person: each team decides for itself. It signs up for the next fu
 
 **Extraction rounds.** Three queues: solo (1), duo (2), squad (up to 4*). They never mix. Every member of a group has to accept. Each player has their own trip, so one death never costs a friend's bags.
 
-**If the lobby is down**, running raids and rounds go on. Only new matches wait.
+**If the lobby is down**, running raids and rounds go on. Only new matches wait. Trips between two servers wait too: the lobby keeps their ledger.
+
+**Raids between servers** (`ff-server --lobby ADDRESS#FINGERPRINT`, `ff-lobby DIR`; the server prints its line for `DIR/worlds`). The raider's `Cross` in the home world, then `Depart`. The home server tells the lobby who crosses (`Cross {trip, raid, name, ticket hash}`), opens the trip in the lobby's ledger (`Ledger {request}`), and gives the raider at its door the message `Abroad {address, ticket}`. The other server asks `Visitors`, lets in who shows the ticket (log entry `Visit`, with the ledger's goods), and closes the trip when they leave; home then takes what the ledger says. A visitor who can't come in any more has the trip cancelled. A raider whom the other server never gets comes home when that raid is over.
 
 **Stolen part.** `Steal` takes the key part out of a machine's highest tier. The machine keeps running one tier lower from the next tick on, and what it had inside stays inside. At most one part per machine is missing at a time*. `PlacePart` restores the tier.
 

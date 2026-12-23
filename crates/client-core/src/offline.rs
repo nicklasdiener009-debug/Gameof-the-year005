@@ -210,7 +210,9 @@ impl Offline {
             | PlayerCommand::GiveForClock { .. }
             | PlayerCommand::KeepDrawing { .. }
             | PlayerCommand::Sell { .. }
-            | PlayerCommand::Buy { .. } => return Ok(()),
+            | PlayerCommand::Buy { .. }
+            | PlayerCommand::AcceptOrder { .. }
+            | PlayerCommand::DeliverOrder { .. } => return Ok(()),
             // There is no other team, so every mark is free.
             PlayerCommand::SetCrest { crest } => {
                 if !(1..=ff_api::CRESTS).contains(&crest) {
@@ -234,6 +236,7 @@ impl Offline {
             // Nor is there anybody to fight.
             | PlayerCommand::Draw {}
             | PlayerCommand::Sheathe {}
+            | PlayerCommand::Equip { .. }
             | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }
@@ -241,6 +244,9 @@ impl Offline {
             // Carts drive on a server only.
             | PlayerCommand::SetRoute { .. }
             | PlayerCommand::AssignCart { .. }
+            // A team's map is the server's.
+            | PlayerCommand::Mark { .. }
+            | PlayerCommand::Unmark { .. }
             | PlayerCommand::OfferTrade { .. }
             | PlayerCommand::RobCart { .. } => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),

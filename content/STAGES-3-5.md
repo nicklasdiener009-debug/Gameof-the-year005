@@ -1037,7 +1037,7 @@ You can't guard every door, but you can make a thief choose the wrong one. Mix r
 
 *"If you build a guardian, tell it when it may stop. Write it on the inside, where it can read it. I learned that too late."*
 
-1. Place a False Key Part where a thief will look first.
+1. Put a Hollow Heart where a thief will look first.
 2. Set a Clockwork Guard beside a real one.
 3. Put a Homing Stone close to what you most want to protect.
 
@@ -1045,7 +1045,6 @@ You can't guard every door, but you can make a thief choose the wrong one. Mix r
 - **To pay in 20 minutes:** 18 Grand Workshop, 7 Joiner's Bench, 7 Great Blast Works, 6 Crucible Furnace, 6 Shaping Bench, 5 Draught Kiln, 4 Alchemist's Still, 3 Boiling Vat, 3 Smelting Hearth, 2 Weaving Shed, 2 Carving Shop, 1 Trip Mill (3,535 kW)
 - **Machine, Clockwork Guard:** built from 1 Guard Body, 4 Fire-Gilt Brass
 - **Machine, Homing Stone:** built from 1 Homing Core, 2 Marble Slab
-- **Machine, False Key Part:** built from 1 Hollow Heart
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

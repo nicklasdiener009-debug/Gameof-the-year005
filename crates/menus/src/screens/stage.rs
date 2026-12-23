@@ -71,11 +71,13 @@ impl Stage {
         }
         scrolled(ui, left, "delivery", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            // What can be delivered comes first, so that it is not pushed out of sight.
             for d in list(&self.about["delivery"]) {
                 if delivery(ui, kit, d) {
                     next = Next::Wish(json!({"do": "deliver", "item": d["item"]}));
                 }
             }
+            self.great_clock(ui, kit);
         });
 
         let mut middle = cut_left(&mut room, 306.0);
@@ -89,6 +91,24 @@ impl Stage {
             }
         }
         next
+    }
+
+    /// How far the house of the great clock is, and what the notebook says of this stage: its
+    /// goal, or how it all ends once the last delivery is made.
+    fn great_clock(&self, ui: &mut Ui, kit: &Kit) {
+        let built = num(&self.about["great_clock"]) as usize;
+        let all = num(&self.about["stages"]) as usize;
+        let key = if all > 0 && built >= all { "stage.clock_runs" } else { "stage.clock" };
+        let share = (num(&self.about["great_share"]) as usize).to_string();
+        let words = kit.words.with(key, &[("n", &built.to_string()), ("of", &all.to_string()), ("pct", &share)]);
+        kit.text(ui, words, SMALL, HEAD, Weight::Bold);
+        let when = if yes(&self.about["finished"]) { "done" } else { "goal" };
+        let story = kit.words.text("stage", text_of(&self.about["id"]), when);
+        if !story.is_empty() {
+            ui.add_space(4.0);
+            kit.text(ui, story, SMALL, SOFT, Weight::Regular);
+        }
+        ui.add_space(8.0);
     }
 
     /// The way to the guilds, once they take members. True when it is taken.

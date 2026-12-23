@@ -380,6 +380,96 @@ mod here {
         g.try_as(player, PlayerCommand::Take { entity, item, amount })
     }
 
+    /// A lobby raid on team 0 by people of another world, at the hour.
+    fn from_outside(g: &mut Game, all: &[PlayerId], raid: u64) {
+        hour_ahead(g);
+        all.iter().for_each(|p| sign_up(g, *p).unwrap());
+        seconds(g, 20);
+        server(&mut g.w, opens(raid, 0, RAIDED)).unwrap();
+    }
+    fn visits(g: &mut Game, raid: u64, number: u32, planks: u64) -> PlayerId {
+        let trip = TripId { home: 9, epoch: 1, counter: number };
+        let goods = [(g.item("plank"), planks)].into();
+        let command = ServerCommand::VisitRaid { raid, name: "Zed".into(), trip, goods };
+        act(&mut g.w, &Command::Server { command }).unwrap().unwrap()
+    }
+
+    #[test]
+    fn a_raider_from_another_world_comes_and_goes() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["plank", "peg", "nail"]);
+        let chest = g.place("chest", home(&g, 0).x - 5000, home(&g, 0).z, 0);
+        g.conjure(&["plank"]);
+        let item = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item, amount: 60 });
+        from_outside(&mut g, &all, 700);
+        let zed = visits(&mut g, 700, 1, 5);
+        assert_eq!(count(&g, zed, "plank"), 5);
+        assert_eq!(take(&mut g, zed, chest, 10), Err(Refusal::NotYours {}), "a raider only raids");
+        assert!(raiders(&g).is_empty(), "still beside the land");
+        let camp = g.w.players().get(zed).unwrap().pos;
+
+        let a = home(&g, 0);
+        go(&mut g, zed, a.x, a.z);
+        seconds(&mut g, 1);
+        assert_eq!(raiders(&g), [zed]);
+        assert!(g.w.may_hurt(zed, all[0]) && g.w.may_hurt(all[0], zed));
+        assert_eq!(g.try_as(zed, PlayerCommand::Exit {}), Err(Refusal::NotPossibleHere {}), "walk out");
+        // Bandages work for them as for everybody: only the part of the body is wrong here.
+        let salve = PlayerCommand::Treat { item: g.item("herbal_salve"), part: 7 };
+        assert_eq!(g.try_as(zed, salve), Err(Refusal::Invalid {}));
+        // A save in the middle of it.
+        let saved = loaded(&g.w, &g.w.sections()).unwrap();
+        assert_eq!(saved.guests(), g.w.guests());
+
+        // Home at the first step off the land.
+        let east = Axis::new(127);
+        let step = PlayerCommand::Move { right: east, forward: Axis::new(0), turn: 0, jump: false, sprint: true };
+        g.try_as(zed, step).unwrap();
+        for _ in 0..60 * 60 {
+            if g.w.players().get(zed).is_none() {
+                break;
+            }
+            g.run(1);
+        }
+        assert!(camp.x > a.x);
+        seconds(&mut g, 1);
+        let trip = TripId { home: 9, epoch: 1, counter: 1 };
+        let goods: u64 = g.w.guests().leaving[&trip].values().sum();
+        assert_eq!(goods, 5);
+        assert!(g.w.guests().here.is_empty() && g.w.players().get(zed).is_none());
+        loaded(&g.w, &g.w.sections()).unwrap();
+        assert!(g.w.imbalance().is_empty(), "{:?}", g.w.imbalance());
+        server(&mut g.w, ServerCommand::VisitSettled { trip }).unwrap();
+        assert!(g.w.guests().leaving.is_empty());
+        let saved = loaded(&g.w, &g.w.sections()).unwrap();
+        assert!(saved.imbalance().is_empty(), "{:?}", saved.imbalance());
+    }
+
+    #[test]
+    fn guest_places_are_free_again() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        from_outside(&mut g, &all, 700);
+        for number in 1..8 {
+            let zed = visits(&mut g, 700, number, 1);
+            g.try_as(zed, PlayerCommand::Exit {}).unwrap();
+        }
+    }
+
+    #[test]
+    fn one_who_is_left_inside_leaves_their_things() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        from_outside(&mut g, &all, 700);
+        let zed = visits(&mut g, 700, 2, 5);
+        let a = home(&g, 0);
+        go(&mut g, zed, a.x, a.z);
+        seconds(&mut g, 600);
+        let trip = TripId { home: 9, epoch: 1, counter: 2 };
+        assert_eq!(g.w.guests().leaving[&trip].len(), 0);
+        assert!(g.w.players().get(zed).is_none());
+        assert!(g.w.imbalance().is_empty(), "{:?}", g.w.imbalance());
+    }
+
     /// Eve breaks a wall, fills her sack and walks home with it.
     #[test]
     fn a_raider_breaks_in_and_carries_goods_home() {
@@ -1449,4 +1539,16 @@ fn a_signed_up_team_cannot_hide_its_goods_in_a_parcel() {
     assert_eq!(g.try_as(ada, all), Err(Refusal::Busy {}));
     assert!(g.w.parcels().is_empty());
     g.assert_balanced();
+}
+
+#[test]
+fn a_site_holds_three_defence_tools() {
+    let mut g = Game::new(easy_content(true));
+    g.conjure(&["tripwire_set"; 4]);
+    let at = g.pos();
+    let place = |g: &mut Game, n: i32| g.try_place("tripwire", at.x - 9000 + n * 5000, at.z + 4000, 0).map(|_| ());
+    for n in 0..3 {
+        place(&mut g, n).unwrap();
+    }
+    assert_eq!(place(&mut g, 3), Err(Refusal::NoRoom {}));
 }

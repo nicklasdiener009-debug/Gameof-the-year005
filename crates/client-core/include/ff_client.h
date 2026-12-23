@@ -109,6 +109,8 @@ enum {
     FF_GIVE_FOR_CLOCK = 42, /* id (guild clock), item, amount; list 0: mend it, 1 to 4: choose its bonus
                              * (the first choice is free, amount 0). Within 20 m of the clock */
     FF_KEEP_DRAWING = 43,   /* id (guild clock), item (the number of the unlock). Within 20 m */
+    FF_EQUIP = 44,          /* id: the weapon; items: armour on head, body and limbs, item_count 3. FF_BUSY while a
+                             * sword is drawn nearby */
     FF_REFIT = 45,        /* entity (a machine that digs), id (the machine to set there instead) */
     FF_LOOK = 58,         /* amount (as FfMe.look): how to look from now on */
     FF_TREAT = 60         /* id (item: a bandage and the like), amount (the part of the body: 0 head, chest, belly,
@@ -414,6 +416,9 @@ typedef struct FfSword {
     float side;         /* from where on the clock a strike comes or a guard covers, in degrees: 0 above,
                          * 90 right, -90 left, seen by whoever holds the sword */
     uint32_t own;       /* 1 for the player's own, which obeys at once. It is the first one */
+    uint32_t weapon;    /* 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 sword and shield,
+                         * 7 gale, 8 frost, 9 ember staff */
+    uint32_t armour[3]; /* head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate */
 } FfSword;
 
 enum {
@@ -422,7 +427,11 @@ enum {
     FF_CLASHED = 4,   /* by, at: two blades, or a blade and a wall */
     FF_FELL = 5,      /* by, who */
     FF_GOT_UP = 6,    /* who */
-    FF_NEW_BREATH = 7 /* who; damage is the life that came back, 0 for others */
+    FF_NEW_BREATH = 7, /* who; damage is the life that came back, 0 for others */
+    FF_CHANTING = 8,   /* by, at: a spell is being called */
+    FF_SPELL_AIMED = 9, /* by, at: a mark lies; part is the spell, 0 to 2 */
+    FF_SPELL_BURST = 10, /* by, at; who is how many it met, part the spell */
+    FF_SPELL_BROKEN = 11 /* by, at: the call is lost */
 };
 
 typedef struct FfBlow {
@@ -436,6 +445,22 @@ typedef struct FfBlow {
     FfPoint at;
 } FfBlow;
 
+typedef struct FfArrow {
+    uint32_t by;
+    uint32_t reserved;
+    FfPoint at;
+    FfPoint way;  /* where it flies, in metres a second */
+} FfArrow;
+
+/* The mark of a spell that has not burst yet. */
+typedef struct FfSpell {
+    uint32_t by;
+    uint32_t spell; /* 0 gale, 1 frost, 2 ember */
+    FfPoint at;     /* the middle of the mark */
+    float radius;   /* in metres */
+    float left;     /* seconds until it bursts */
+} FfSpell;
+
 /* Everything about fights. */
 typedef struct FfFights {
     uint32_t size;
@@ -448,6 +473,10 @@ typedef struct FfFights {
     uint32_t parts[7];     /* the same for the parts of the body, in the order of FfBlow.part */
     uint32_t lies;         /* 1: the player lies on the ground */
     float gets_up_in;      /* seconds until then */
+    const FfArrow *arrows; /* all in the air */
+    size_t arrow_count;
+    const FfSpell *spells; /* all marks that lie */
+    size_t spell_count;
 } FfFights;
 
 /* What there is to draw. Grows only at its end; `size` says how much is there. */

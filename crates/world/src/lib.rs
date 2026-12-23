@@ -9,6 +9,7 @@
 
 mod abbey;
 mod aid;
+mod arrows;
 mod caches;
 mod carts;
 mod commands;
@@ -16,26 +17,34 @@ mod crests;
 mod defences;
 mod fights;
 mod folk;
+mod gear;
 mod guards;
+mod guests;
 mod guilds;
 mod lessons;
 mod market;
+mod marks;
 mod mounts;
+mod orders;
 mod parcels;
 mod raiders;
 mod raids;
 mod round;
 mod sites;
+mod spells;
 mod state;
 mod tend;
 mod travel;
 mod walls;
 
+pub use arrows::Arrow;
 pub use fights::{Fights, Group, Hurt, Wish};
+pub use gear::Piece;
+pub use guests::{Guest, Guests};
 pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
-pub use raids::RaidNews;
+pub use raids::{Bound, RaidNews};
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};
@@ -47,6 +56,8 @@ use ff_factory::Factory;
 use ff_players::{Done, Player, Players};
 use ff_progress::Progress;
 use ff_terrain::Map;
+pub use marks::{Mark, TeamMarks};
+pub use orders::OrderView;
 use raids::RaidHours;
 use sites::Sites;
 use std::collections::BTreeMap;
@@ -82,10 +93,13 @@ pub struct World {
     guilds: guilds::Guilds,
     sites: Sites,
     hours: RaidHours,
+    guests: guests::Guests,
+    contracts: orders::Contracts,
     expedition: Option<round::Expedition>,
     /// Only those that are not how everybody starts.
     looks: BTreeMap<PlayerId, Look>,
     travel: Option<travel::Travel>,
+    marks: marks::Marks,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
     /// left.
@@ -132,9 +146,12 @@ impl World {
             guilds: guilds::Guilds::default(),
             sites,
             hours,
+            guests: Default::default(),
+            contracts: Default::default(),
             expedition: None,
             looks: BTreeMap::new(),
             travel: None,
+            marks: BTreeMap::new(),
             emptied: BTreeMap::new(),
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
@@ -194,6 +211,7 @@ impl World {
         }
         self.collect_returns();
         self.step += 1;
+        self.find_places();
         self.open_caches();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
@@ -210,6 +228,7 @@ impl World {
         if self.step.is_multiple_of(STEPS_PER_TICK) {
             self.factory.tick(&self.content);
             self.tick_market();
+            self.tick_orders();
             self.watch_sites();
             self.learn();
             self.tick_raids();

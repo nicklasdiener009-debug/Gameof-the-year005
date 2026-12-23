@@ -4,7 +4,7 @@ use crate::walker::{fade, Around, Walker};
 use ff_api::{PlayerId, TeamId};
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::Building;
-use ff_combat::{Field, Fighter, Ghost, Input, Pairs, Rules};
+use ff_combat::{Field, Fighter, Gear, Ghost, Input, Pairs, Rules};
 use ff_content::Content;
 use ff_protocol::{Blade, OwnFighter, Swing, SwordDoing, PARTS};
 use ff_terrain::Map;
@@ -45,6 +45,8 @@ pub struct Sword {
     pub since: f64,
     /// From where on the clock a strike comes or a guard covers, in degrees: 0 above, 90 right, -90 left.
     pub side: i16,
+    /// Weapon, head, body and limbs, as `ff_combat` counts them.
+    pub gear: [u8; 4],
 }
 
 /// How the own body is: life and its parts in hundredths of what is whole.
@@ -101,6 +103,8 @@ pub struct Fights {
     others: BTreeMap<PlayerId, VecDeque<(u64, Blade)>>,
     /// The newest step of which we have heard.
     last: u64,
+    /// The own gear, as the server last said. It is not in a fighter's bytes.
+    gear: Gear,
 }
 
 /// Turn, yaw, pitch, reach and lift.
@@ -155,6 +159,7 @@ fn at(places: &VecDeque<(u64, Blade)>, now: f64) -> Option<Sword> {
         doing: is.doing,
         since,
         side: is.side,
+        gear: is.gear,
     })
 }
 
@@ -230,13 +235,22 @@ impl Own {
 
 impl Fights {
     pub fn new(content: &Content) -> Result<Self, String> {
-        Ok(Self { rules: Field::rules(Rules::new(content)?), own: None, others: BTreeMap::new(), last: 0 })
+        let rules = Field::rules(Rules::new(content)?);
+        Ok(Self { rules, own: None, others: BTreeMap::new(), last: 0, gear: Gear::default() })
     }
 
     /// A new connection: everything will be said again.
     pub fn forget(&mut self) {
-        (self.own, self.last) = (None, 0);
+        (self.own, self.last, self.gear) = (None, 0, Gear::default());
         self.others.clear();
+    }
+
+    /// The server's word on what the own player fights with and wears.
+    pub fn wear(&mut self, gear: [u8; 4]) {
+        self.gear = Gear::from_bytes(gear).unwrap_or_default();
+        if let Some(own) = &mut self.own {
+            (own.now.gear, own.before.gear) = (self.gear, self.gear);
+        }
     }
 
     /// Has the player a sword in the hand, as far as we know?
@@ -282,10 +296,11 @@ impl Fights {
     /// The server's word on the own fighter. `then`: what we thought it was at that step.
     /// True when the steps since then have to be gone through again.
     pub fn correct(&mut self, you: Option<OwnFighter>, then: Option<Fighter>) -> bool {
-        let Some(OwnFighter { middle, fighter }) = you.filter(|y| !y.fighter.bare) else {
+        let Some(OwnFighter { middle, mut fighter }) = you.filter(|y| !y.fighter.bare) else {
             self.own = None;
             return false;
         };
+        fighter.gear = self.gear;
         let field = Field { middle };
         match &mut self.own {
             Some(own) if own.field == field => {
@@ -371,6 +386,7 @@ impl Fights {
                 doing: b.doing,
                 since: (f64::from(b.since) + part - 1.0).max(0.0),
                 side: b.side,
+                gear: b.gear,
             });
         }
         out.extend(self.others.values().filter_map(|places| at(places, now)));

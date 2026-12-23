@@ -71,6 +71,9 @@ wire_enum! {
         51 Blocked { by: PlayerId, who: PlayerId, parry: bool, pos: Pos },
         /// This blade met another one, or a wall.
         52 Clashed { by: PlayerId, pos: Pos },
+        /// The team's trade contract for this good: `news` is 1 posted, 2 taken, 3 filled
+        /// and paid, 4 missed.
+        75 OrderNews { item: ItemId, news: u8 },
         /// No life left: they lie there for a while.
         53 Fell { who: PlayerId, by: PlayerId },
         /// They stand again.
@@ -80,6 +83,19 @@ wire_enum! {
         /// The team's guild clock runs again, or has another bonus.
         62 ClockChanged { clock: ClockId },
         63 GuildChosen { player: PlayerId, guild: Guild },
+        /// An arrow left a bow at this place. `speed` is in mm in a second; it falls as the content says.
+        71 Loosed { by: PlayerId, pos: Pos, speed: Pos },
+        /// The oldest arrow of `by` near this place is gone: it met a wall, the ground or somebody.
+        72 ArrowStopped { by: PlayerId, pos: Pos },
+        /// Somebody at this place has begun to call a spell.
+        76 Chanting { by: PlayerId, pos: Pos },
+        /// A spell is on its way: its mark lies at this place and bursts in so many steps. `spell` counts the staves,
+        /// from the first.
+        77 SpellAimed { by: PlayerId, pos: Pos, spell: u8, steps: u16 },
+        /// The mark of `by` at this place has burst and met so many.
+        78 SpellBurst { by: PlayerId, pos: Pos, spell: u8, met: u8 },
+        /// A spell that was begun is lost: broken off, or there was no casting salt for it.
+        79 SpellBroken { by: PlayerId, pos: Pos },
         /// To the player alone: they treat themselves until this step; 0: it was broken off, and nothing is used up.
         84 Treating { item: ItemId, part: u8, until: u64 },
         /// To the player alone: the treatment has worked.
