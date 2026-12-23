@@ -9,6 +9,7 @@ Worlds that people play in must open in every later build. These files prove it 
 The tests for the real world are in `crates/server/tests/old_saves`:
 
 - With the content of today, each save loads, nobody has lost anything, 1,000 ticks pass, and after saving and loading again it is the same world. Other numbers, new items and new recipes are fine.
+- A game that is saved and loaded again and again goes on exactly as one that never stops (`again.rs`), so the log of a killed server replays to the same world.
 - With the content of its own day, today's build writes the same bytes. If not, the layout changed without a new version.
 - Every version of every section has a save here.
 - Damaged and forged saves are refused, without a crash and without much memory.

@@ -283,3 +283,88 @@ fn a_round_that_does_not_recover_is_given_up_only_by_the_operator() {
     assert!(round.with_extension("void").exists() && !round.exists());
     assert_eq!(t.s.server().game().world.imbalance(), []);
 }
+
+/// The game is killed in the middle of an expedition and updated before it starts again, so
+/// that the round's log comes out a little differently. Accepted, as for the home world, the
+/// round goes on and nothing in it is given up.
+#[test]
+fn an_update_after_a_crash_keeps_the_round() {
+    let mut t = Trip::new("expedition-updated");
+    let (ada, bob) = (t.join("Ada"), t.join("Bob"));
+    t.home = t.client(ada).world_id().unwrap();
+    t.s.players[ada].client.ready(true);
+    t.s.players[bob].client.ready(true);
+    t.s.until(60, "both in the round", |s| [ada, bob].iter().all(|p| s.players[*p].client.round().is_some()));
+    // The log notes a hash every ten seconds.
+    t.s.run(700);
+    let listen = t.s.server().address();
+    t.s.server.take();
+    std::thread::sleep(Duration::from_millis(300));
+    let round = std::fs::read_dir(t.s.folder.0.join("rounds")).unwrap().next().unwrap().unwrap().path();
+
+    // The update: the guard sees further, and comes over.
+    let mut content = (*t.s.content).clone();
+    content.balance.insert("expedition_guard_notice_mm".into(), 30_000);
+    t.s.content = Arc::new(content);
+
+    let options = Options { listen, round_map: Some(t.round_map.clone()), ..open() };
+    let why = Server::open(&t.s.folder.0, t.s.content.clone(), t.s.map.clone(), options).err().unwrap();
+    assert!(why.contains("differs"), "{why}");
+    let options = Options { listen, round_map: Some(t.round_map.clone()), accept_difference: true, ..open() };
+    t.s.start(options);
+    assert!(round.exists() && !round.with_extension("void").exists(), "the round was given up");
+    assert_eq!(t.s.server().rounds().count(), 1);
+    assert_eq!(t.travellers(), 2);
+    assert_eq!(t.s.server().game().world.imbalance(), []);
+}
+
+/// The same, but one of the two got out before the crash. The replay by the new rules could
+/// still have them inside with what they already took home, so this round is given up.
+#[test]
+fn an_update_after_somebody_got_out_gives_the_round_up() {
+    let mut t = Trip::new("expedition-updated-late");
+    let (ada, bob) = set_off(&mut t);
+    let planks = t.s.players[ada].has("plank");
+    t.s.until(60, "both in the round", |s| [ada, bob].iter().all(|p| s.players[*p].client.round().is_some()));
+    let exit = t.round_map.places().iter().find(|p| p.kind == "exit").unwrap().x;
+    go(&mut t.s, ada, exit);
+    // A chest stands there too, and the use key empties it first.
+    assert_eq!(use_key(&mut t, ada), Use::Loot);
+    t.s.run(30);
+    for tries in 0.. {
+        assert!(tries < 30, "the exit never opens");
+        assert_eq!(use_key(&mut t, ada), Use::Leave);
+        t.s.run(30);
+        if t.client(ada).round().is_none_or(|r| r.leaves.is_some()) {
+            break;
+        }
+    }
+    t.s.until(60, "home", |s| {
+        s.players[ada].client.world_id() == Some(t.home) && *s.players[ada].client.state() == State::Playing
+    });
+    let listen = t.s.server().address();
+    t.s.server.take();
+    std::thread::sleep(Duration::from_millis(300));
+    let round = std::fs::read_dir(t.s.folder.0.join("rounds")).unwrap().next().unwrap().unwrap().path();
+    // Another build than the one that wrote the logs.
+    let options = Options {
+        listen,
+        round_map: Some(t.round_map.clone()),
+        build: [1; 20],
+        accept_other_build: true,
+        accept_difference: true,
+        ..open()
+    };
+    t.s.start(options);
+    assert!(round.with_extension("void").exists() && !round.exists());
+    t.s.until(60, "both home", |s| {
+        [ada, bob]
+            .iter()
+            .all(|p| s.players[*p].client.world_id() == Some(t.home) && *s.players[*p].client.state() == State::Playing)
+    });
+    t.s.run(30);
+    assert!(t.s.players[ada].has("plank") >= planks);
+    assert!(t.s.players[bob].has("peg") > 0);
+    assert_eq!(t.travellers(), 0);
+    assert_eq!(t.s.server().game().world.imbalance(), []);
+}

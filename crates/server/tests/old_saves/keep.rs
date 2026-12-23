@@ -65,6 +65,24 @@ pub fn files_of_today() -> Files {
     files
 }
 
+/// The files of today, but any team may raid at once.
+pub fn with_open_raids(mut files: Files) -> Files {
+    let balance = files.get_mut("balance/raids.json").expect("the raid numbers");
+    let mut text = String::from_utf8(balance.clone()).unwrap();
+    for (was, is) in [
+        (r#""raid_first_stage", "value": 3"#, r#""raid_first_stage", "value": 1"#),
+        (
+            r#""raid_first_played_hours", "value": 30, "unit": "hours", "min": 7"#,
+            r#""raid_first_played_hours", "value": 0, "unit": "hours", "min": 0"#,
+        ),
+    ] {
+        assert!(text.contains(was), "{was}");
+        text = text.replace(was, is);
+    }
+    *balance = text.into_bytes();
+    files
+}
+
 pub fn today() -> Content {
     Content::from_files(&files_of_today()).unwrap()
 }
