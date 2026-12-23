@@ -224,6 +224,20 @@ impl Raids {
         Ok(Blow { first, breaks })
     }
 
+    /// Takes `points` hundredths of a health point of damage off a wall that stands. `Busy`
+    /// while a raider has struck it within `Rules::mend_quiet`.
+    pub fn mend(&mut self, rules: &Rules, now: u64, wall: EntityId, points: u64) -> Result<(), Refusal> {
+        let raid = self.raids.values_mut().find(|r| r.walls.get(&wall).is_some_and(|damage| *damage > 0));
+        let raid = raid.filter(|r| !r.broken.contains(&wall)).ok_or(Refusal::NotPossibleHere {})?;
+        let at_it = |v: &Visitor| v.blow.is_some_and(|b| b.wall == wall && !since(now, Some(b.at), rules.mend_quiet));
+        if raid.visitors.values().any(at_it) {
+            return Err(Refusal::Busy {});
+        }
+        // The entry stays, so that the next blow is not told as a new attack.
+        raid.walls.entry(wall).and_modify(|damage| *damage = damage.saturating_sub(points));
+        Ok(())
+    }
+
     /// True while a wall lies open. Raiders and defenders can walk through.
     pub fn is_broken(&self, wall: EntityId) -> bool {
         self.raids.values().any(|r| r.broken.contains(&wall))

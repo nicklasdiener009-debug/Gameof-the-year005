@@ -7,16 +7,19 @@ use crate::World;
 use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
 use ff_base::{wire_struct, Pos, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Shape;
-use ff_content::{Content, Form, ItemId};
+use ff_content::{Amounts, Content, Form, ItemId};
 use ff_factory::Factory;
 use ff_players::{body, Bag, Player};
 use ff_raids::{KeyPart, RaidId, Side, Tool, WallNow};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Ids that a lobby gives out are below this.
 const OWN_RAIDS: u64 = 1 << 63;
 /// Defenders this near to a wall fight for it.
 const GUARD_MM: u64 = 5000;
+/// Mending a wall from nothing takes this many blows at most.
+const MOST_BLOWS: u32 = 10;
 /// After the raid a broken wall waits this long for people to step out of it.
 const STEP_OUT: u64 = 60 * TICKS_PER_SECOND;
 
@@ -389,6 +392,31 @@ impl World {
             self.tell_team(owner, Event::WallBroken { structure: wall });
             self.tell_team(who.team, Event::WallBroken { structure: wall });
         }
+        Ok(())
+    }
+
+    /// One blow of mending by the owner. What is paid is gone, and whole goods: each blow
+    /// costs its share rounded up, so many small blows never cost less than building.
+    pub(crate) fn repair(&mut self, who: Who, wall: EntityId) -> Result<(), Refusal> {
+        let built = self.building.get(wall).ok_or(Refusal::NoSuchThing {})?;
+        if built.team != who.team {
+            return Err(Refusal::NotYours {});
+        }
+        let Shape::Block { kind: BuildKind::Structure { id }, .. } = built.shape else {
+            return Err(Refusal::NotPossibleHere {});
+        };
+        self.within_reach(who, wall)?;
+        let content = Arc::clone(&self.content);
+        let structure = content.structure(id).ok_or(Refusal::NoSuchThing {})?;
+        let blows = structure.build_cost.iter().map(|(_, n)| *n).max().unwrap_or(1).clamp(1, MOST_BLOWS);
+        let cost: Amounts = structure.build_cost.iter().map(|(item, n)| (*item, n.div_ceil(blows))).collect();
+        let bag = self.bag_with(who, |bag| bag.take(&cost))?;
+        let now = self.tick();
+        let hours = &mut self.hours;
+        hours.raids.mend(&hours.rules, now, wall, (u64::from(structure.health) * 100).div_ceil(blows.into()))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.spent, &cost);
         Ok(())
     }
 

@@ -890,11 +890,46 @@ mod here {
     }
 
     #[test]
+    fn drawing_a_sword_drops_the_part() {
+        let (mut g, all, bench, item, _) = with_a_part();
+        let eve = all[1];
+        pull(&mut g, eve, bench);
+        g.try_as(eve, PlayerCommand::Draw {}).unwrap();
+        assert!(g.w.raids().carries(eve).is_none());
+        assert_eq!(held(&g, eve, item), 0);
+        g.assert_balanced();
+    }
+
+    #[test]
     fn a_part_goes_back_when_the_raid_ends() {
         let (mut g, all, bench, _, _) = with_a_part();
         pull(&mut g, all[1], bench);
         raid_is_over(&mut g);
         assert!(has_part(&g, bench));
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_wall_is_mended_by_hand_once_the_raider_has_left_it_alone() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let (ada, eve, a) = (all[0], all[1], home(&g, 0));
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        let mend = PlayerCommand::Repair { structure: wall };
+        assert_eq!(g.try_as(ada, mend.clone()), Err(Refusal::NotPossibleHere {}), "nothing is damaged");
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x, a.z + 8000);
+        go(&mut g, ada, a.x, a.z + 3500);
+        g.try_as(eve, PlayerCommand::Damage { structure: wall }).unwrap();
+        assert_eq!(g.try_as(ada, mend.clone()), Err(Refusal::Busy {}), "the raider is at it");
+        assert_eq!(g.try_as(eve, mend.clone()), Err(Refusal::NotYours {}));
+        seconds(&mut g, 11);
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        let bag =
+            |g: &Game| g.w.players().get(ada).unwrap().bag.slots().iter().flatten().map(|s| s.amount).sum::<u32>();
+        let before = bag(&g);
+        g.try_as(ada, mend.clone()).unwrap();
+        assert!(bag(&g) < before, "mending costs goods");
         g.assert_balanced();
     }
 

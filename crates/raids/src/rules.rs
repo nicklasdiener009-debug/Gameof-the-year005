@@ -38,6 +38,8 @@ pub struct Rules {
     pub body_stays: u64,
 
     pub steal_tier: u64,
+    /// How long a wall has to be left alone before its owner can mend it.
+    pub mend_quiet: u64,
     pub parts_per_day: u64,
     pub pull: u64,
     pub pull_least_pct: u64,
@@ -127,6 +129,8 @@ impl Rules {
             defender_out: time("defender_out_seconds")?,
             body_stays: time("body_stays_seconds")?,
             steal_tier: some("steal_tier")?,
+            // Content that is older than mending has no number for it.
+            mend_quiet: time("mend_quiet_seconds").unwrap_or(10 * TICKS_PER_SECOND),
             parts_per_day: get("parts_per_day")?,
             pull: time("pull_seconds")?,
             pull_least_pct: pct("pull_least_pct")?,

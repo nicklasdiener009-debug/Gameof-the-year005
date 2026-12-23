@@ -91,6 +91,9 @@ pub struct MirrorReport {
     pub confirmed: u64,
 }
 
+/// The item that looks like any key part in a machine and is none.
+pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
+
 pub struct Client {
     view: View,
     source: Source,
@@ -384,7 +387,8 @@ impl Client {
             }
             PlayerCommand::PlacePart { machine, item } => {
                 let view = self.machine(machine).ok_or(Refusal::NoSuchThing {})?;
-                let fits = view.part_missing && view.key_part == Some(item);
+                let heart = self.view.content.find_item(HOLLOW_HEART) == Some(item) && !view.on;
+                let fits = view.part_missing && view.key_part.is_some_and(|k| k == item || heart);
                 fits.then(|| vec![(item, 1)]).ok_or(Refusal::NotPossibleHere {})
             }
             _ => Ok(cost),

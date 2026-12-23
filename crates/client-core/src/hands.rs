@@ -61,6 +61,10 @@ pub enum Use {
     PickUp,
     /// Use the raid tool in the bag against another team's defence.
     Beat,
+    /// One blow of mending on an own wall while the team is raided.
+    Repair,
+    /// Put the false key part into an own switched-off machine whose key part is out.
+    Decoy,
 }
 
 /// What a click would do.
@@ -135,6 +139,39 @@ impl Client {
         hands.grip.choice().is_some()
     }
 
+    /// What the use key does with empty hands. The false key part comes first: it needs to
+    /// know what is inside the machine, which only the client's copy of the factory says.
+    fn used(
+        &self,
+        look: &Look,
+        eye: [f64; 3],
+        direction: [f64; 3],
+        ore: Option<DepositId>,
+    ) -> (Use, Option<PlayerCommand>) {
+        match look.hit.and_then(|h| h.entity).and_then(|e| self.decoy(e)) {
+            Some(place) => (Use::Decoy, Some(place)),
+            None => used(&self.view, look, eye, direction, ore),
+        }
+    }
+
+    /// Putting the false key part into this machine, when that is what the hands are for:
+    /// an own machine that is off, lacks its key part and is worth a raider's while, with a
+    /// hollow heart in the bag and no real part.
+    fn decoy(&self, entity: EntityId) -> Option<PlayerCommand> {
+        let view = &self.view;
+        let built = view.building.get(entity).filter(|b| b.team == view.team)?;
+        if !matches!(built.shape, Shape::Block { kind: BuildKind::Machine { .. }, .. }) {
+            return None;
+        }
+        let near = view.building.distance(&view.content, entity, view.walker.pos)?;
+        let item = view.content.find_item(crate::HOLLOW_HEART)?;
+        let inside = self.machine(entity)?;
+        let tier = *view.content.balance.get("raid_steal_tier")?;
+        let wanted = inside.key_part.filter(|part| view.count(*part) == 0)?;
+        let fits = near <= HAND_REACH_MM && inside.part_missing && !inside.on && i64::from(inside.tier) >= tier;
+        (fits && wanted != item && view.count(item) > 0).then_some(PlayerCommand::PlacePart { machine: entity, item })
+    }
+
     /// What is seen from `eye` (in millimetres) in a direction of any length, and what a
     /// click would do there.
     pub fn look(&mut self, eye: [f64; 3], direction: [f64; 3]) -> Sight {
@@ -146,8 +183,11 @@ impl Client {
         let ghost = proposal.as_ref().map(|p| planned(view, p));
         view.hands.proposal = proposal;
         let ore = look.hit.and_then(|h| ore_at(view, &h));
-        let use_would =
-            if view.hands.grip.choice().is_none() { used(view, &look, eye, direction, ore).0 } else { Use::Nothing };
+        let use_would = if self.view.hands.grip.choice().is_none() {
+            self.used(&look, eye, direction, ore).0
+        } else {
+            Use::Nothing
+        };
         Sight { hit: look.hit, ore, ghost, use_would }
     }
 
@@ -189,7 +229,7 @@ impl Client {
         });
         let ore = look.hit.and_then(|h| ore_at(view, &h));
         self.view.hands.grip = grip;
-        let (would, command) = used(&self.view, &look, eye, direction, ore);
+        let (would, command) = self.used(&look, eye, direction, ore);
         // Ore is only asked for with empty hands.
         let command = command.filter(|c| empty || !matches!(c, PlayerCommand::Mine { .. }));
         if let Some(command) = command.filter(|_| fingers.pressed & key::USE != 0) {
@@ -213,6 +253,8 @@ impl Client {
         // A door has no screen to open: the hand moves it.
         let mut felt = shown.felt;
         felt.retain(|f| match f {
+            // The false part goes in instead of the screen opening.
+            Felt::Uses(_) if would == Use::Decoy => false,
             // Another team's things have no screen: the wish went out above.
             Felt::Uses(entity) if self.view.building.get(*entity).is_some_and(|b| b.team != self.view.team) => false,
             Felt::Uses(entity) if !self.view.building.is_door(*entity) => true,
@@ -325,7 +367,6 @@ impl Client {
     }
 }
 
-/// Where a look ends, or `None` when it is no look at all.
 /// What the use key does with empty hands, and the wish it sends for that. Looking at
 /// something built, the grip sees to it. A hint is only given where the server would say yes
 /// to the distance, but the wish for ore goes out from farther off, to be told why not.
@@ -360,6 +401,11 @@ fn used(
             };
             return (if reach { would } else { Use::Nothing }, Some(command));
         }
+        let built = view.building.get(entity);
+        if view.progress.raid.raided && built.is_some_and(|b| mends(view, &b.shape, entity)) {
+            let repair = PlayerCommand::Repair { structure: entity };
+            return (if reach { Use::Repair } else { Use::Nothing }, Some(repair));
+        }
         let opens = view.building.get(entity).is_some_and(|b| match b.shape {
             Shape::Block { kind: BuildKind::Machine { .. }, .. } => true,
             Shape::Block { kind: BuildKind::Junction { id }, .. } => {
@@ -381,6 +427,11 @@ fn used(
     let Some(deposit) = ore else { return (Use::Nothing, None) };
     let reach = view.land.deposit(deposit).is_some_and(|o| view.walker.pos.within(o.pos, HAND_REACH_MM));
     (if reach { Use::Gather } else { Use::Nothing }, Some(PlayerCommand::Mine { deposit }))
+}
+
+/// What can be mended by hand: walls and floors. A door opens with the same key.
+fn mends(view: &View, shape: &Shape, entity: EntityId) -> bool {
+    matches!(shape, Shape::Block { kind: BuildKind::Structure { .. }, .. }) && !view.building.is_door(entity)
 }
 
 /// The raid tool in the bag that works against this, if it is a defence that one can see.
@@ -418,6 +469,7 @@ fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityI
     near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
 }
 
+/// Where a look ends, or `None` when it is no look at all.
 fn aimed(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<Look> {
     let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
     // Written so that it also refuses what is no number.

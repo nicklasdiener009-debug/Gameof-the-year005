@@ -227,7 +227,12 @@ impl World {
         match *command {
             PlayerCommand::Draw {} => {
                 self.hours.raids.stop_pulling(id); // both hands are on the weapon
-                self.draw(who)
+                self.draw(who)?;
+                // No hand is left for it: the sword takes both, and a key part falls.
+                if self.hours.raids.carries(id).is_some() {
+                    self.drop_part(who)?;
+                }
+                Ok(())
             }
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
@@ -299,6 +304,7 @@ impl World {
             PlayerCommand::PlacePart { machine, item } => self.place_part(who, machine, item),
             PlayerCommand::Steal { machine } => self.steal(who, machine),
             PlayerCommand::DropPart {} => self.drop_part(who),
+            PlayerCommand::Repair { structure } => self.repair(who, structure),
             PlayerCommand::PickUpPart {} => self.pick_up_part(who),
             PlayerCommand::SetPart { machine, slot, item } => self.set_part(who, machine, slot, item),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
