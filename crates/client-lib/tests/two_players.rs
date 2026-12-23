@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use egui::{Event, PointerButton};
 use ff_api::{Axis, EntityId, PlayerCommand, Refusal};
-use ff_client_core::Note;
+use ff_client_core::{key, Choice, Felt, Fingers, Note};
 use ff_game::Known;
 use ff_menus::{Door, Menus, Screen, Want};
 use serde_json::{json, Value};
@@ -291,7 +291,13 @@ fn what_one_sells_at_the_market_is_the_teams_money() {
     g.run(30);
     let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": hall.0}))["market"].clone();
     let planks = g.stage.players[0].has("plank");
-    let before = see(&mut g, 1)["coins"].as_u64().unwrap();
+    let first = see(&mut g, 1);
+    let before = first["coins"].as_u64().unwrap();
+    // The other sees the price that moves and when the bell rings next.
+    assert!(first["bell"]["next_s"].as_f64().unwrap() > 0.0, "{first}");
+    let pieces = g.ask(0, json!({"ask": "machine", "entity": hall.0}))["market"]["sell"].clone();
+    let plank = pieces.as_array().unwrap().iter().find(|r| r["item"] == "plank").unwrap().clone();
+    assert_eq!(plank["percent"], 100, "{pieces}");
 
     let sell = json!({"do": "sell", "entity": hall.0, "item": "plank", "amount": 10});
     assert_eq!(g.send(0, sell), json!({"ok": true}));
@@ -644,6 +650,70 @@ fn a_team_learns_together() {
 }
 
 #[test]
+fn what_no_bag_can_hold_lies_there_for_the_team() {
+    let mut g = Game::new("menus-parcel");
+    // Bob builds a chest and puts rope into it. Ada carries nothing of either.
+    g.stage.conjure(1, &GOODS);
+    let at = g.stage.players[0].client.me().pos;
+    let command = g.stage.players[1].placing("chest", at.x + 4000, at.z);
+    let chest = g.stage.build(1, command);
+    let put = g.stage.players[1].put(chest, "rope", 5);
+    g.stage.act(1, put);
+    // Ada's bag is full to the last slot.
+    while g.stage.players[0].client.slots().iter().any(Option::is_none) {
+        let more = g.stage.players[0].conjuring("nail");
+        let had = g.stage.players[0].has("nail");
+        g.stage.act(0, more);
+        g.stage.until(10, "nails", |s| s.players[0].has("nail") > had);
+    }
+    g.run(30);
+
+    // She takes the chest down with her hands, looking at it.
+    let eye = |g: &Game, who: usize| {
+        let [x, y, z] = g.stage.players[who].client.me().feet;
+        [x, y + 1700.0, z]
+    };
+    let towards = |from: [f64; 3], to: ff_base::Pos, up: f64| {
+        [f64::from(to.x) - from[0], f64::from(to.y) + up - from[1], f64::from(to.z) - from[2]]
+    };
+    let at = g.stage.players[0].client.building().solid(chest).unwrap();
+    let middle = ff_base::Pos::new((at.low.x + at.high.x) / 2, (at.low.y + at.high.y) / 2, (at.low.z + at.high.z) / 2);
+    g.stage.players[0].client.hold(Some(Choice::Remove));
+    for held in std::iter::once(0).chain([key::PLACE; 90]).chain([0; 30]) {
+        g.stage.frame();
+        let from = eye(&g, 0);
+        let fingers = Fingers { held, pressed: 0, raise: 0 };
+        g.stage.players[0].client.handle(from, towards(from, middle, 0.0), Some(fingers), 1.0 / 60.0);
+    }
+    g.stage.players[0].client.hold(None);
+    g.stage.until(10, "the parcel", |s| (0..2).all(|p| s.players[p].client.parcels().len() == 1));
+    assert!(g.stage.players[0].client.building().get(chest).is_none(), "the chest is gone");
+    let (&parcel, lies) = g.stage.players[0].client.parcels().iter().next().unwrap();
+    let pos = lies.pos;
+
+    // Bob looks at it and presses the key to open things.
+    g.stage.frame();
+    let from = eye(&g, 1);
+    let fingers = Fingers { held: key::USE, pressed: key::USE, raise: 0 };
+    let (_, felt) = g.stage.players[1].client.handle(from, towards(from, pos, 200.0), Some(fingers), 1.0 / 60.0);
+    assert!(felt.contains(&Felt::Uses(parcel)), "{felt:?}");
+
+    let screen = Screen::Chest(u64::from(parcel.0));
+    g.run(30);
+    (0..2).for_each(|who| g.open(who, screen));
+    assert!((0..2).all(|who| g.sees(who, "Take all")));
+    assert!(!g.sees(1, "Store what the chest already has"), "nothing goes into a parcel");
+
+    let had = g.stage.players[1].has("rope");
+    g.click(1, "Take all");
+    g.run(120);
+    assert!(g.stage.players[1].has("rope") >= had + 5, "the rope of the chest came along");
+    assert!((0..2).all(|who| g.stage.players[who].client.parcels().is_empty()), "nothing is left");
+    assert!(g.desks.iter().all(|d| !d.menus.is_open()), "the screens close with it");
+    assert!(g.desks.iter().all(|d| d.refused.is_empty()));
+}
+
+#[test]
 fn a_belt_one_swaps_is_the_faster_one_for_the_other_too() {
     let mut g = Game::new("menus-swap");
     (0..2).for_each(|_| g.stage.conjure(0, &GOODS));
@@ -686,6 +756,22 @@ fn both_see_the_raid_hour_and_why_they_can_not_sign_up_yet() {
     g.run(30);
     let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
     assert!(last.is_some(), "the server says no before stage 3");
+}
+
+#[test]
+fn the_makers_mark_one_chooses_is_the_others_too() {
+    let mut g = Game::new("menus-mark");
+    let team = g.stage.players[0].client.team();
+    assert_eq!(g.stage.players[1].client.crest(team), 1, "a team begins with the mark of its number");
+    g.open(0, Screen::Stage);
+    g.open(1, Screen::Stage);
+    g.click(0, "Maker's mark 9");
+    g.run(30);
+    for who in 0..2 {
+        assert_eq!(g.stage.players[who].client.crest(team), 9);
+        assert_eq!(g.ask(who, json!({"ask": "stage"}))["mark"], 9);
+    }
+    assert_eq!(g.desks[0].refused, Vec::<&str>::new());
 }
 
 #[test]

@@ -117,6 +117,8 @@ wire_enum! {
         47 Mark { x: i32, z: i32, kind: u8 },
         /// Anybody of the team may take a mark away.
         48 Unmark { mark: EntityId },
+        /// The team's maker's mark, 1 to [`CRESTS`]. No two teams have the same.
+        54 SetCrest { crest: u8 },
     }
 }
 
@@ -281,4 +283,12 @@ impl Wire for Marked {
     fn get(r: &mut Reader) -> Result<Self, Bad> {
         Some(Self(Wire::get(r)?)).filter(Self::good).ok_or(Bad::Value)
     }
+}
+
+/// So many maker's marks there are, numbered from 1.
+pub const CRESTS: u8 = 12;
+
+/// The mark on what a team makes: the one it chose, else the one of its number.
+pub fn crest_of(chosen: Option<u8>, team: crate::TeamId) -> u8 {
+    chosen.unwrap_or((u32::from(team.0) % u32::from(CRESTS)) as u8 + 1)
 }

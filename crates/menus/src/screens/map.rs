@@ -203,7 +203,7 @@ impl Map {
                 if on.abs().max_elem() > half {
                     return;
                 }
-                json!({"do": "mark", "x": on.x, "z": on.y, "kind": MARKS[self.kind]})
+                json!({"do": "set_mark", "x": on.x, "z": on.y, "kind": MARKS[self.kind]})
             }
         });
     }
