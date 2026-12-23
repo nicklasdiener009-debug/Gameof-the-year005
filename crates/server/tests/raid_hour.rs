@@ -200,7 +200,8 @@ fn a_raider_goes_home_by_the_homing_stone() {
 
     s.act(eve, PlayerCommand::UseHomingStone {});
     stone_until(&mut s, "home", |s| told(s, Event::CameHome {}));
-    s.run(60);
+    // A client keeps somebody it hears nothing more of for 120 steps before they are gone.
+    s.run(150);
     assert_eq!(s.server().game().world.raids().visitors().count(), 0);
     let beside = |p: Pos| p.within(spot, 2500);
     assert!(beside(s.players[eve].client.me().pos), "her own client is there");
