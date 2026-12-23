@@ -4,7 +4,7 @@
 
 use ff_api::*;
 use ff_content::*;
-use ff_factory::{Flows, Power, State, View};
+use ff_factory::{Aid, Flows, Power, State, View};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Bag = BTreeMap<ItemId, u32>;
@@ -38,6 +38,7 @@ struct Node {
     /// Whose craft it carries, and the runs with a by-product since the last gift.
     guild: Option<Guild>,
     extras: u32,
+    aid: Aid,
     /// Pieces of a fuel that have burnt since it last left this.
     burnt_since: BTreeMap<(ItemId, ItemId), u32>,
     input: Bag,
@@ -429,6 +430,10 @@ impl Slow {
         let (mut speed, mut power) = counts.next_back().map_or((100, 100), |(_, t)| (t.speed_pct, t.power_pct));
         if let Some(craft) = self.craft(n).filter(|_| m.kind != MachineKind::Generator) {
             speed = (speed * craft.speed_pct).div_ceil(100);
+        }
+        if m.kind != MachineKind::Generator {
+            speed = (speed * (100 + u32::from(n.aid.speed))).div_ceil(100);
+            power = (power * (100 - u32::from(n.aid.force))).div_ceil(100);
         }
         for part in self.working_parts(n) {
             speed = (speed * part.speed_pct / 100).max(1);
@@ -1626,6 +1631,12 @@ impl Slow {
                 let ours = |g: Guild| c.guild(g).is_some_and(|r| n.machine.is_some_and(|m| r.machines.contains(&m)));
                 n.machine.is_some() && n.guild != *guild && guild.is_none_or(ours)
             }
+            SiteChange::Aid { entity, speed, force } => {
+                let Some(n) = self.nodes.get(entity) else { return false };
+                let works =
+                    self.machine(n).is_some_and(|m| matches!(m.kind, MachineKind::Extractor | MachineKind::Crafter));
+                works && n.aid != Aid { speed: *speed, force: *force } && *speed <= 90 && *force <= 90
+            }
             SiteChange::SetPart { entity, slot, item } => {
                 let Some(n) = self.nodes.get(entity) else { return false };
                 let Some(m) = self.machine(n) else { return false };
@@ -1740,6 +1751,7 @@ impl Slow {
                         runs: n.runs,
                         guild: n.guild,
                         extras: n.extras,
+                        aid: n.aid,
                         burnt_since: n.burnt_since,
                         net: n.net,
                         team: n.team,
@@ -1950,6 +1962,10 @@ impl Slow {
                 (n.guild, n.runs, n.extras) = (guild, 0, 0);
                 self.refit(entity);
             }
+            SiteChange::Aid { entity, speed, force } => {
+                self.nodes.get_mut(&entity).unwrap().aid = Aid { speed, force };
+                self.refit(entity);
+            }
             SiteChange::SetPart { entity, slot, item } => {
                 let n = self.nodes.get_mut(&entity).unwrap();
                 (n.parts[usize::from(slot)], n.runs) = (item, 0);
@@ -2095,6 +2111,7 @@ impl Slow {
             speed: n.speed,
             parts: n.parts,
             guild: n.guild,
+            aid: n.aid,
             fastest: self.fastest(n),
             watts,
             state,

@@ -94,7 +94,7 @@ impl Progress {
                 let missing = match mended {
                     None => missing(goods.iter().copied(), paid),
                     Some(m) if m.bonus.is_some() && paid.is_some() => {
-                        missing(new_bonus_price(content, goods).into_iter(), paid)
+                        missing(content.new_bonus_price(goods).into_iter(), paid)
                     }
                     Some(_) => vec![],
                 };
@@ -124,7 +124,7 @@ impl Progress {
         match (self.clocks.get(&clock), bonus) {
             (None, None) => Ok(missing(goods.iter().copied(), paid)),
             (Some(m), Some(b)) if m.team == team && m.bonus.is_none_or(|old| old != b) => {
-                let price = if m.bonus.is_none() { vec![] } else { new_bonus_price(content, goods) };
+                let price = if m.bonus.is_none() { vec![] } else { content.new_bonus_price(goods) };
                 Ok(missing(price.into_iter(), paid))
             }
             _ => Err(Refusal::NotPossibleHere {}),
@@ -177,6 +177,11 @@ impl Progress {
         Ok(Done::Unlocked(unlock))
     }
 
+    /// The bonuses this team has chosen.
+    pub fn bonuses(&self, team: TeamId) -> impl Iterator<Item = (ClockId, Bonus)> + '_ {
+        self.clocks.iter().filter(move |(_, m)| m.team == team).filter_map(|(id, m)| Some((*id, m.bonus?)))
+    }
+
     /// How much the clocks of this team help here, in percent. Two clocks never add up:
     /// the stronger one counts. Height doesn't matter.
     pub fn help(&self, content: &Content, team: TeamId, bonus: Bonus, at: Pos) -> u16 {
@@ -221,7 +226,7 @@ impl Progress {
                 let wanted: Counts = match self.clocks.get(&clock) {
                     None => goods.iter().copied().collect(),
                     Some(m) if m.team == *id && m.bonus.is_some() => {
-                        new_bonus_price(content, goods).into_iter().collect()
+                        content.new_bonus_price(goods).into_iter().collect()
                     }
                     Some(_) => Counts::new(),
                 };
@@ -240,10 +245,4 @@ impl Progress {
         }
         Ok(())
     }
-}
-
-fn new_bonus_price(content: &Content, goods: &Amounts) -> Amounts {
-    let pct = content.balance.get("clock_new_bonus_pct").copied().unwrap_or(10).clamp(0, 100) as u64;
-    let part = |n: u32| (u64::from(n) * pct).div_ceil(100) as u32;
-    goods.iter().map(|(i, n)| (*i, part(*n))).filter(|(_, n)| *n > 0).collect()
 }

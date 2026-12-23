@@ -73,3 +73,47 @@ fn to_segment(a: Pos, b: Pos, from: Pos) -> u64 {
         _ => between(a, b, along.clamp(0, whole), whole).distance(from),
     }
 }
+
+/// Whether the straight way between two places meets a box. Touching a side counts, or the way
+/// would lead through the seam of two walls.
+pub(crate) fn goes_through(from: Pos, to: Pos, block: &Box3) -> bool {
+    let each = |f: fn(Pos) -> i32| {
+        let [from, to, low, high] = [from, to, block.low, block.high].map(|p| i128::from(f(p)));
+        // Twice the way from middle to middle, half the line and half the box.
+        (from + to - low - high, to - from, high - low)
+    };
+    let [x, y, z] = [each(|p| p.x), each(|p| p.y), each(|p| p.z)];
+    // Apart as seen along a side of the box, or along both the line and a side.
+    let aside = |(m, d, b): (i128, i128, i128)| m.abs() > b + d.abs();
+    let past = |(m, d, b): (i128, i128, i128), (n, e, c): (i128, i128, i128)| {
+        (m * e - n * d).abs() > b * e.abs() + c * d.abs()
+    };
+    !(aside(x) || aside(y) || aside(z) || past(x, y) || past(y, z) || past(z, x))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two walls side by side leave no seam to reach through, and what passes beside them is free.
+    #[test]
+    fn nothing_goes_between_two_walls() {
+        let wall = |x: i32| Box3 { low: Pos::new(x, 0, -100), high: Pos::new(x + 4000, 3000, 100) };
+        let walls = [wall(-4000), wall(0)];
+        let through = |from: Pos, to: Pos| {
+            let there = walls.iter().any(|w| goes_through(from, to, w));
+            assert_eq!(there, walls.iter().any(|w| goes_through(to, from, w)));
+            there
+        };
+        for x in [-4000, -3999, -1, 0, 1, 2000, 4000] {
+            assert!(through(Pos::new(x, 1600, 2000), Pos::new(x, 1600, -2000)), "{x}");
+            assert!(through(Pos::new(-x, 1600, 2000), Pos::new(x, 500, -2000)), "{x}");
+        }
+        assert!(!through(Pos::new(4001, 1600, 2000), Pos::new(4001, 1600, -2000)));
+        assert!(!through(Pos::new(0, 1600, 2000), Pos::new(0, 1600, 101)));
+        assert!(!through(Pos::new(0, 3001, 2000), Pos::new(0, 3001, -2000)));
+        // Round the corner, where only seen along both the line and a side they are apart.
+        assert!(!through(Pos::new(3500, 1600, 2000), Pos::new(6000, 1600, -2000)));
+        assert!(!through(Pos::new(i32::MAX, i32::MAX, i32::MAX), Pos::new(i32::MIN, i32::MAX, i32::MAX)));
+    }
+}

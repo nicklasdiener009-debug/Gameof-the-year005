@@ -113,9 +113,43 @@ impl Clocks {
             } else if yes(&c["mended"]) && missing.is_empty() {
                 kit.text(ui, kit.say("clocks.done"), BODY, TEXT, Weight::Regular);
             }
+            if yes(&c["mended"]) {
+                if let Some(n) = bonuses(ui, kit, c) {
+                    next = Next::Wish(json!({"do": "clock_bonus", "clock": c["id"], "bonus": n}));
+                }
+            }
         });
         next
     }
+}
+
+/// What a running clock helps with. Gives the number of the bonus that is chosen now.
+fn bonuses(ui: &mut Ui, kit: &Kit, c: &Value) -> Option<usize> {
+    let (now, here, price) = (num(&c["bonus"]) as usize, yes(&c["here"]), list(&c["other_bonus"]));
+    let number = |key: &str| kit.words.number(num(&c[key]), 0);
+    ui.add_space(8.0);
+    kit.heading(ui, &kit.say("clocks.bonus"));
+    let about = kit.words.with("clocks.bonus.near", &[("n", &number("reach_m"))]);
+    kit.text(ui, about, BODY, TEXT, Weight::Regular);
+    let pays = now == 0 || price.iter().any(|m| num(&m["have"]) >= 1.0);
+    let mut chosen = None;
+    for (n, key) in (1..).zip(["deep_strike", "light_hour", "road_hour", "long_watch"]) {
+        let does = kit.words.with(&format!("clocks.bonus.{key}"), &[("n", &number("strength_pct"))]);
+        let wide = vec2(ui.available_width() - 14.0, 34.0);
+        let kind = if n == now { Kind::Main } else { Kind::Plain };
+        if ui.push_id(key, |ui| kit.button(ui, &does, kind, here && pays && n != now, wide).clicked()).inner {
+            chosen = Some(n);
+        }
+    }
+    if now == 0 {
+        kit.text(ui, kit.say("clocks.bonus.free"), BODY, SOFT, Weight::Regular);
+    } else {
+        kit.text(ui, kit.say("clocks.bonus.costs"), BODY, SOFT, Weight::Regular);
+        for m in price {
+            kit.price_line(ui, m);
+        }
+    }
+    chosen
 }
 
 fn away(kit: &Kit, c: &Value) -> String {

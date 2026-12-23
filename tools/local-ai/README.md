@@ -1,7 +1,7 @@
 # A free AI that works overnight
 
-For the nights when the paid ones are used up: a model on a Windows computer with an 8 GB Nvidia card and 64 GB of
-memory writes tests and opens draft pull requests. Claude reviews them in the morning.
+For the nights when the paid ones are used up: a model on a Windows computer with an Nvidia card (8 or 16 GB) and
+64 GB of memory writes tests and opens draft pull requests. Claude reviews them in the morning.
 
 ## Once, at the computer
 
@@ -21,7 +21,11 @@ It stops the build station (`tools/unreal/`) meanwhile and starts it again after
 ## Choices (2026-12-23)
 
 - Model: [Qwen4-35B-A3B](https://huggingface.co/ggml-org/Qwen4-35B-A3B-GGUF), Q4_K_M, Apache 2.0. Only 3 billion of
-  its parts work at a time, so the 8 GB card holds the busy ones and the memory holds the rest.
+  its parts work at a time, so a card can hold the busy ones and the memory the rest. Looked at again for 16 GB: it
+  is still the [usual pick for such a card](https://localllm.in/blog/best-local-llms-16gb-vram), so no new download.
+- `night.py` asks the card for its size. From 15 GB it lets llama.cpp fill the card and gives a context of 131072,
+  below that only the always-working parts go on the card, with 65536.
+- No guessing ahead (MTP): it [crashes this model](https://github.com/ggml-org/llama.cpp/issues/33673) now and then.
 - Run by [llama.cpp](https://github.com/ggml-org/llama.cpp); files are read and edited by
   [OpenCode](https://opencode.ai) 1.19.6, whose permissions can refuse everything else.
 

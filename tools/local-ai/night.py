@@ -30,13 +30,10 @@ PORT = 8089
 MODEL = "ggml-org/Qwen4-35B-A3B-GGUF:Q4_K_M"
 BRANCH = "local-ai/"
 TRIES = 3
-# The first is fastest on an 8 GB card with 64 GB memory; the second is for a llama.cpp that doesn't know a word of it.
-SERVER = [
-    ["-ngl", "99", "-cmoe", "--fit", "off", "-ot", "per_layer_token_embd=CPU", "--spec-type", "draft-mtp",
-     "--spec-draft-n-max", "3", "--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0"],
-    [],
-]
-CONTEXT = 65536
+# Guessing the next words ahead (draft-mtp) stays off: it crashes this model on CUDA now and then, and a crash ends
+# the night (llama.cpp issue 33673).
+CACHE = ["--flash-attn", "on", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0"]
+BIG_CARD = 15000  # MiB; a 16 GB card says about 16380
 # A test of a game rule needs none of these, and with them it could reach the rest of the computer when it is run.
 # Of std only these; anything else of it, also under another name or through a *, is refused.
 REACHES_OUT = re.compile(r"\bstd\b(?!\s*::\s*(borrow|cmp|collections|convert|fmt|iter|num|ops|str|string|vec)\b)"
@@ -48,7 +45,27 @@ class Stopped(Exception):
     pass
 
 
-def config(file, port=PORT):
+def card_memory():
+    """MiB of the largest Nvidia card, 0 when nobody can say."""
+    try:
+        said = subprocess.run(["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+                              capture_output=True, text=True, timeout=30, check=True).stdout
+        return max(int(line) for line in said.split())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0
+
+
+def plan(memory):
+    """(context, settings to try in turn) for a card of that many MiB. The first is the fast one, the second is for
+    a llama.cpp that doesn't know a word of it."""
+    if memory >= BIG_CARD:
+        # llama.cpp itself fills the card and leaves the rest of the model's parts in the computer's memory.
+        return 131072, [["--fit", "on", *CACHE], []]
+    # A small card holds only the parts that are always at work.
+    return 65536, [["-ngl", "99", "-cmoe", "--fit", "off", "-ot", "per_layer_token_embd=CPU", *CACHE], []]
+
+
+def config(file, port=PORT, context=65536):
     """OpenCode's: our server, reading in the copy it works in, and writing the job's one file, nothing else."""
     one = {"*": "deny", file: "allow", file.replace("/", "\\"): "allow"}
     return {
@@ -60,7 +77,7 @@ def config(file, port=PORT):
         "provider": {"local": {
             "npm": "@ai-sdk/openai-compatible",
             "options": {"baseURL": f"http://127.0.0.1:{port}/v1", "apiKey": "none"},
-            "models": {"qwen": {"limit": {"context": CONTEXT, "output": 16384}}},
+            "models": {"qwen": {"limit": {"context": context, "output": 16384}}},
         }},
         "permission": {
             "*": "deny", "read": "allow", "glob": "allow", "grep": "allow", "list": "allow",
@@ -115,6 +132,7 @@ class Night:
         self.repo = self.ai / "repo"
         self.end, self.port = end, port
         self.file = ""  # of the job in work
+        self.context = 65536  # serve() raises it on a larger card
         self.agent = agent or self.opencode
         self.pull_request = pull_request or self.gh
         (self.ai / "log").mkdir(parents=True, exist_ok=True)
@@ -174,7 +192,7 @@ class Night:
     def opencode(self, prompt, again, log):
         home = self.ai / "home"
         home.mkdir(exist_ok=True)
-        (self.ai / "opencode.json").write_text(json.dumps(config(self.file, self.port), indent=2), "utf-8")
+        (self.ai / "opencode.json").write_text(json.dumps(config(self.file, self.port, self.context), indent=2), "utf-8")
         # A home of its own: it would read the person's own instructions and settings, and those of Claude.
         env = self.environment() | {
             "HOME": str(home), "USERPROFILE": str(home), "OPENCODE_DISABLE_CLAUDE_CODE": "1",
@@ -304,8 +322,11 @@ class Night:
         program = self.ai / "bin" / "llama" / ("llama-server.exe" if os.name == "nt" else "llama-server")
         env = self.environment() | {"LLAMA_CACHE": str(self.ai / "models")}
         log = self.ai / "log" / "model.txt"
-        for extra in SERVER:
-            command = [program, "-hf", MODEL, "--no-mmproj", "-c", CONTEXT, "--jinja", "--host", "127.0.0.1",
+        memory = card_memory()
+        self.context, settings = plan(memory)
+        self.say(f"graphics card: {f'{memory} MiB' if memory else 'unknown'}, context {self.context}")
+        for extra in settings:
+            command = [program, "-hf", MODEL, "--no-mmproj", "-c", self.context, "--jinja", "--host", "127.0.0.1",
                        "--port", self.port, *extra]
             out = open(log, "wb")
             child = subprocess.Popen([str(word) for word in command], stdout=out, stderr=subprocess.STDOUT, env=env,

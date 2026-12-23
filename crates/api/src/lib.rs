@@ -211,10 +211,11 @@ mod tests {
             (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
             (PlayerCommand::ChooseTrades { first: Some(Trade::Porter {}), second: None }, &[56, 1, 1, 0]),
             (PlayerCommand::Eat { item: ItemId(300) }, &[57, 172, 2]),
+            (PlayerCommand::Treat { item: ItemId(300), part: 6 }, &[60, 172, 2, 6]),
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (61, 62)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -359,8 +360,14 @@ mod tests {
             (Event::FindGone { kind: 1 }, &[67, 1]),
             (Event::OrderNews { item: ItemId(3), news: 2 }, &[75, 3, 2]),
             (Event::GuildChosen { player: who, guild: Guild::Smiths {} }, &[63, 5, 1]),
+            (Event::Treating { item: ItemId(3), part: 6, until: 300 }, &[84, 3, 6, 172, 2]),
+            (Event::Treated { item: ItemId(3), part: 6 }, &[85, 3, 6]),
+            (Event::CallForetold { kind: 1, pos: Pos::new(1, -1, 2) }, &[80, 1, 2, 1, 4]),
+            (Event::CallBegan { kind: 1, pos: Pos::new(1, -1, 2) }, &[81, 1, 2, 1, 4]),
+            (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
+            (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 79), (86, 87)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -437,6 +444,7 @@ mod tests {
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
             (SiteChange::Refit { entity, kind: MachineId(5) }, &[19, 172, 2, 5]),
             (SiteChange::Craft { entity, guild: Some(Guild::Weavers {}) }, &[20, 172, 2, 1, 2]),
+            (SiteChange::Aid { entity, speed: 10, force: 0 }, &[23, 172, 2, 10, 0]),
             (
                 SiteChange::Split {
                     entity,
@@ -452,7 +460,7 @@ mod tests {
                 &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
             ),
         ]);
-        tags_with::<SiteChange>(19, &[(20, 22)]);
+        tags_with::<SiteChange>(19, &[(20, 23)]);
         tags::<Filter>(6);
     }
 

@@ -7,7 +7,12 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture.h"
+#include "Engine/World.h"
+#include "FFLinkSubsystem.h"
+#include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
@@ -22,17 +27,47 @@ namespace
 	// Radius of the sky in centimetres: 100 km, the land is 8 km wide.
 	constexpr double SkyFar = 1.0e7;
 
-	FLinearColor Colour(const TSharedPtr<FJsonObject>& From)
+	/// Seconds between two looks at the hour: the sun takes two for one of its steps.
+	constexpr float Every = 0.25f;
+	/// Degrees: the sun or the moon gives its full light from here up. The moon is never drawn lower than the second.
+	constexpr float FullFrom = 8.f;
+	constexpr float MoonLowest = 15.f;
+	/// Degrees. Every change makes Unreal draw all shadows of the land anew, and between two of them it keeps them.
+	constexpr float SunStep = 0.2f;
+	/// The air near the horizon takes nearly all blue. Giving all of it back would light up the whole sky.
+	constexpr float AirLeast = 0.35f;
+
+	bool Three(const TSharedPtr<FJsonObject>& From, const TCHAR* Name, FFMood::FThree& Out)
 	{
-		const TArray<TSharedPtr<FJsonValue>>& C = From->GetArrayField(TEXT("colour"));
-		return FLinearColor(C[0]->AsNumber(), C[1]->AsNumber(), C[2]->AsNumber());
+		const TArray<TSharedPtr<FJsonValue>>* C;
+		if (!From->TryGetArrayField(Name, C) || C->Num() != 3)
+		{
+			return false;
+		}
+		Out = {float((*C)[0]->AsNumber()), float((*C)[1]->AsNumber()), float((*C)[2]->AsNumber())};
+		return true;
 	}
+
+	/// One of `hours`, or `overcast`.
+	bool Mood(const TSharedPtr<FJsonObject>& From, FFMood& Out)
+	{
+		return Three(From, TEXT("sun"), Out.Sun) && Three(From, TEXT("sky"), Out.Sky) && Three(From, TEXT("fog"), Out.Fog)
+			&& Three(From, TEXT("glow"), Out.Glow) && Three(From, TEXT("shadows"), Out.Shadows) && Three(From, TEXT("lights"), Out.Lights)
+			&& From->TryGetNumberField(TEXT("lux"), Out.Lux) && From->TryGetNumberField(TEXT("light"), Out.Light)
+			&& From->TryGetNumberField(TEXT("air"), Out.Air) && From->TryGetNumberField(TEXT("exposure"), Out.Exposure)
+			&& From->TryGetNumberField(TEXT("contrast"), Out.Contrast) && From->TryGetNumberField(TEXT("colour"), Out.Colour);
+	}
+
+	FLinearColor Linear(const FFMood::FThree& C) { return FLinearColor(C.R, C.G, C.B); }
+	FVector4 Gain(const FFMood::FThree& C) { return FVector4(C.R, C.G, C.B, 1.0); }
+
+	/// From light.json's height above the horizon and direction on the compass.
+	FRotator Away(float Height, float From) { return FRotator(-Height, From + 180.f, 0.f); }
 }
 
 AFFSky::AFFSky()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	PrimaryActorTick.bStartWithTickEnabled = false;
 	Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("Sun"));
 	RootComponent = Sun;
 	Sun->SetMobility(EComponentMobility::Movable);
@@ -72,29 +107,53 @@ void AFFSky::BeginPlay()
 		UE_LOG(LogTemp, Error, TEXT("%s can't be read."), *File);
 		return;
 	}
-	const TSharedPtr<FJsonObject> S = Light->GetObjectField(TEXT("sun"));
-	// Light shines away from where the sun stands.
-	SetActorRotation(FRotator(-S->GetNumberField(TEXT("height")), S->GetNumberField(TEXT("from")) + 180.0, 0.0));
-	// The air takes its part of the light, most of the blue. What light.json says is what arrives on things.
-	const FLinearColor Air = Sky->GetAtmosphereTransmitanceOnGroundAtPlanetTop(Sun);
-	FLinearColor Sent = Colour(S);
-	for (int32 i = 0; i < 3; ++i)
+	bReady = Read(Light);
+	if (!bReady)
 	{
-		Sent.Component(i) /= FMath::Max(Air.Component(i), 0.05f);
+		UE_LOG(LogTemp, Error, TEXT("%s lacks something that the light needs."), *File);
+		return;
 	}
-	const float Most = FMath::Max3(Sent.R, Sent.G, Sent.B);
-	Sun->SetLightColor(Sent / Most);
-	Sun->SetIntensity(S->GetNumberField(TEXT("lux")) * Most);
-	UE_LOG(LogTemp, Display, TEXT("The air lets through %s of the sun"), *Air.ToString());
+	Wear(Still, 1.f);
+}
+
+bool AFFSky::Read(const TSharedPtr<FJsonObject>& Light)
+{
+	const TSharedPtr<FJsonObject> S = Light->GetObjectField(TEXT("sun")), K = Light->GetObjectField(TEXT("sky")), F = Light->GetObjectField(TEXT("fog")),
+		G = Light->GetObjectField(TEXT("grade"));
+	FFMood::FThree Below;
+	if (!Three(S, TEXT("colour"), Still.Sun) || !Three(K, TEXT("colour"), Still.Sky) || !Three(K, TEXT("below"), Below) || !Three(F, TEXT("colour"), Still.Fog)
+		|| !Three(F, TEXT("glow"), Still.Glow) || !Three(G, TEXT("shadows"), Still.Shadows) || !Three(G, TEXT("lights"), Still.Lights))
+	{
+		return false;
+	}
+	Still.Lux = S->GetNumberField(TEXT("lux"));
+	Still.Light = K->GetNumberField(TEXT("light"));
+	Still.Exposure = Light->GetNumberField(TEXT("exposure"));
+	Still.Contrast = Light->GetNumberField(TEXT("contrast"));
+	Still.Colour = G->GetNumberField(TEXT("colour"));
+	Seen = K->GetNumberField(TEXT("seen"));
+	Dense = F->GetNumberField(TEXT("density"));
+	Rays = Light->GetNumberField(TEXT("rays"));
+	UnderRoof = Light->GetNumberField(TEXT("under_roof"));
+	for (const TSharedPtr<FJsonValue>& Each : Light->GetArrayField(TEXT("hours")))
+	{
+		FFDay::FHour One;
+		if (!Each->AsObject()->TryGetNumberField(TEXT("hour"), One.Hour) || !Mood(Each->AsObject(), One.Mood))
+		{
+			return false;
+		}
+		Day.Hours.push_back(One);
+	}
+	if (!Day.Good() || !Mood(Light->GetObjectField(TEXT("overcast")), Day.Overcast))
+	{
+		return false;
+	}
+
+	SetActorRotation(Away(S->GetNumberField(TEXT("height")), S->GetNumberField(TEXT("from"))));
 	Sun->SetLightSourceAngle(S->GetNumberField(TEXT("wide")));
-	const TSharedPtr<FJsonObject> K = Light->GetObjectField(TEXT("sky"));
-	SkyLight->SetIntensity(K->GetNumberField(TEXT("light")));
-	SkyLight->SetLightColor(Colour(K));
 	// Light that comes back from the land, also where the land isn't drawn.
-	const TArray<TSharedPtr<FJsonValue>>& B = K->GetArrayField(TEXT("below"));
 	SkyLight->bLowerHemisphereIsBlack = true;
-	SkyLight->SetLowerHemisphereColor(FLinearColor(B[0]->AsNumber(), B[1]->AsNumber(), B[2]->AsNumber()));
-	const float Seen = K->GetNumberField(TEXT("seen"));
+	SkyLight->SetLowerHemisphereColor(Linear(Below));
 	Sky->SetSkyLuminanceFactor(FLinearColor(Seen, Seen, Seen));
 
 	// -FFClouds=0 leaves the clouds out, to measure them.
@@ -118,8 +177,8 @@ void AFFSky::BeginPlay()
 					Paint->SetScalarParameterValue(Name, Value);
 				}
 			}
+			Paint->SetVectorParameterValue(TEXT("ToGlow"), FLinearColor(-GetActorForwardVector()));
 			Clouds->SetVisibility(true);
-			SetActorTickEnabled(true);
 		}
 		else
 		{
@@ -127,12 +186,12 @@ void AFFSky::BeginPlay()
 		}
 	}
 
-	const TSharedPtr<FJsonObject> F = Light->GetObjectField(TEXT("fog"));
-	Fog->SetFogDensity(F->GetNumberField(TEXT("density")));
 	Fog->SetFogHeightFalloff(F->GetNumberField(TEXT("falloff")));
-	Fog->SetFogInscatteringColor(Colour(F));
 	Fog->SetStartDistance(F->GetNumberField(TEXT("start")) * 100.0);
 	Fog->SetFogMaxOpacity(F->GetNumberField(TEXT("most")));
+	// The same width as in the sky.
+	Fog->SetDirectionalInscatteringExponent(6.f);
+	Fog->SetDirectionalInscatteringStartDistance(F->GetNumberField(TEXT("start")) * 100.0);
 	// The sky has its own haze.
 	Fog->SetFogCutoffDistance(SkyFar / 2.0);
 
@@ -142,24 +201,138 @@ void AFFSky::BeginPlay()
 	P.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
 	P.AutoExposureApplyPhysicalCameraExposure = false;
 	P.bOverride_AutoExposureBias = true;
-	P.AutoExposureBias = Light->GetNumberField(TEXT("exposure"));
-	const float Contrast = Light->GetNumberField(TEXT("contrast"));
 	P.bOverride_ColorContrast = true;
-	P.ColorContrast = FVector4(1.0, 1.0, 1.0, Contrast);
+	P.bOverride_ColorSaturation = true;
+	P.bOverride_ColorGainShadows = true;
+	P.bOverride_ColorGainHighlights = true;
 	P.bOverride_BloomIntensity = true;
 	P.BloomIntensity = Light->GetNumberField(TEXT("bloom"));
 	P.bOverride_VignetteIntensity = true;
 	P.VignetteIntensity = Light->GetNumberField(TEXT("vignette"));
+	if (UTexture* Palette = LoadObject<UTexture>(nullptr, TEXT("/Game/Made/Sky/T_palette.T_palette")))
+	{
+		P.bOverride_ColorGradingLUT = true;
+		P.ColorGradingLUT = Palette;
+		P.bOverride_ColorGradingIntensity = true;
+		P.ColorGradingIntensity = 1.f;
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("No palette: Make/sky.py has not run."));
+	}
+	return true;
+}
+
+void AFFSky::Wear(const FFMood& Mood, float Share)
+{
+	Worn = Mood;
+	// The air takes its part of the light, most of the blue. What light.json says is what arrives on things.
+	const FLinearColor Air = Sky->GetAtmosphereTransmitanceOnGroundAtPlanetTop(Sun);
+	FLinearColor Sent = Linear(Mood.Sun);
+	for (int32 i = 0; i < 3; ++i)
+	{
+		Sent.Component(i) /= FMath::Max(Air.Component(i), AirLeast);
+	}
+	const float Most = FMath::Max3(Sent.R, Sent.G, Sent.B);
+	Sun->SetLightColor(Sent / Most);
+	Sun->SetIntensity(Mood.Lux * Most * Share);
+	SkyLight->SetIntensity(Mood.Light);
+	SkyLight->SetLightColor(Linear(Mood.Sky));
+	Fog->SetFogDensity(Dense * Mood.Air);
+	Fog->SetFogInscatteringColor(Linear(Mood.Fog));
+	// The engine takes this from where its one light stands. When that goes over from sun to moon it is at nothing.
+	Fog->SetDirectionalInscatteringColor(Linear(Mood.Glow) * Share);
+
+	FPostProcessSettings& P = Picture->Settings;
+	P.ColorContrast = FVector4(1.0, 1.0, 1.0, Mood.Contrast);
+	P.ColorSaturation = FVector4(1.0, 1.0, 1.0, Mood.Colour);
+	P.ColorGainShadows = Gain(Mood.Shadows);
+	P.ColorGainHighlights = Gain(Mood.Lights);
+	P.AutoExposureBias = Mood.Exposure + UnderRoof * Roof;
+	if (Paint)
+	{
+		Paint->SetVectorParameterValue(TEXT("SunLux"), Linear(Mood.Sun) * (Mood.Lux * Share));
+		Paint->SetVectorParameterValue(TEXT("Haze"), Linear(Mood.Fog));
+		Paint->SetVectorParameterValue(TEXT("Glow"), Linear(Mood.Glow));
+	}
+	// Light that streams past what stands before the sun. The moon is too weak for it.
+	const float Stream = Rays * FMath::Clamp((Mood.Lux * Share - 3.f) / 6.f, 0.f, 1.f);
+	Sun->SetEnableLightShaftBloom(Stream > 0.f);
+	Sun->SetBloomScale(Stream);
+}
+
+void AFFSky::Turn(const FfWeather& Weather)
+{
+	// One light is sun by day and moon by night. It changes over at the horizon, where both give nothing.
+	const bool bDay = Weather.sun_height > 0.f;
+	const float Height = bDay ? Weather.sun_height : FMath::Max(Weather.moon_height, MoonLowest);
+	const FRotator Way = Away(FMath::GridSnap(Height, SunStep), FMath::GridSnap(bDay ? Weather.sun_from : Weather.moon_from, SunStep));
+	if (!Way.Equals(Turned, SunStep / 4.f))
+	{
+		Turned = Way;
+		Sun->SetWorldRotation(Way);
+	}
+	const float Share = FMath::Clamp(FMath::Abs(Weather.sun_height) / FullFrom, 0.f, 1.f);
+	Wear(Day.At(Weather.hour, Weather.night, Weather.cloud, Weather.rain, Weather.fog), Share);
+	if (Paint)
+	{
+		Paint->SetScalarParameterValue(TEXT("Night"), Weather.night);
+		Paint->SetScalarParameterValue(TEXT("Moon"), bDay ? 0.f : FMath::Max(Share, 0.001f));
+		Paint->SetScalarParameterValue(TEXT("Cover"), 0.32f + 0.63f * Weather.cloud);
+		// Where the sun has gone down the sky still glows, so this never follows the moon.
+		Paint->SetVectorParameterValue(TEXT("ToGlow"), FLinearColor(-Away(FMath::Max(Weather.sun_height, 0.f), Weather.sun_from).Vector()));
+	}
+}
+
+float AFFSky::Roofed() const
+{
+	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	if (!Link || !Link->Client() || !Player)
+	{
+		return 0.f;
+	}
+	FVector Eye;
+	FRotator Way;
+	Player->GetPlayerViewPoint(Eye, Way);
+	// Four by four metres around the eye.
+	constexpr uint32 Cells = 4;
+	FfCover About = {};
+	About.size = sizeof(About);
+	About.cell = 1000;
+	About.cells = Cells;
+	About.north = FMath::RoundToInt32(Eye.X * 10.0) - 2000;
+	About.east = FMath::RoundToInt32(Eye.Y * 10.0) - 2000;
+	float Metres[Cells * Cells];
+	if (Link->Library().cover(Link->Client(), &About, Metres) != FF_OK)
+	{
+		return 0.f;
+	}
+	int32 Under = 0;
+	for (const float Each : Metres)
+	{
+		Under += Each * 100.f > Eye.Z + 30.f;
+	}
+	return FFMood::Smooth(0.3f, 0.9f, float(Under) / (Cells * Cells));
 }
 
 void AFFSky::Tick(float Seconds)
 {
 	Super::Tick(Seconds);
-	// FFEffects turns the sun with the hour, and at night it is the moon: the clouds follow what arrives.
-	const FLinearColor Now = Sun->GetLightColor() * Sun->Intensity * Sky->GetAtmosphereTransmitanceOnGroundAtPlanetTop(Sun);
-	if (!Now.Equals(Shines, 0.01f))
+	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	const FfWeather* Weather = Link ? Link->Weather() : nullptr;
+	if (!bReady || !Weather)
 	{
-		Shines = Now;
-		Paint->SetVectorParameterValue(TEXT("SunLux"), Now);
+		return;
 	}
+	Next -= Seconds;
+	if (Next <= 0.f)
+	{
+		Next = Every;
+		Turn(*Weather);
+		RoofHere = Roofed();
+	}
+	// Eyes take a moment to get used to a dark room.
+	Roof = FMath::FInterpTo(Roof, RoofHere, Seconds, 1.5f);
+	Picture->Settings.AutoExposureBias = Worn.Exposure + UnderRoof * Roof;
 }

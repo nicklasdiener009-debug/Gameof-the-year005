@@ -41,7 +41,10 @@ fn build(g: &mut Game, id: &str, x: i32, z: i32) -> EntityId {
 const ROAD_MM: i32 = 60_000;
 
 fn farm() -> Farm {
-    let mut g = Game::new(easy_content(true));
+    farm_in(Game::new(easy_content(true)))
+}
+
+fn farm_in(mut g: Game) -> Farm {
     let at = g.pos();
     let mine = build(&mut g, "cart_stop", at.x - 30_000 + 12_000, at.z + 14_000);
     g.walk(at.x + 30_000, at.z);
@@ -511,4 +514,37 @@ fn carts_leave_one_by_one_and_stay_on_the_land() {
             assert_eq!(p.y, map.height(p.x, p.z));
         }
     }
+}
+
+/// A guild clock with the road bonus makes the way from or to a yard near it shorter.
+#[test]
+fn a_clock_makes_carts_faster() {
+    let way = |bonus: u8| {
+        let mut c = easy_content(true);
+        let cart = c.find_transport("cart").unwrap();
+        // slow enough that the shortest time for a road doesn't hide it
+        c.transports[usize::from(cart.0)].speed_mm_per_s = 1000;
+        let spawn = Game::new(c.clone()).pos();
+        let clock = &mut c.clocks[0];
+        (clock.x, clock.z, clock.reach_mm, clock.strength_pct) = (spawn.x, spawn.z, 60_000, 20);
+        let (item, _) = clock.goods[0];
+        clock.goods = vec![(item, 1)];
+        let mut g = Game::new(c);
+        let name = g.w.content().item(item).unwrap().id.clone();
+        g.conjure(&[&name]);
+        for (bonus, amount) in [(0, 1), (bonus, 0)] {
+            g.act(PlayerCommand::GiveForClock { clock: ff_content::ClockId(0), bonus, item, amount });
+        }
+        let mut f = farm_in(g);
+        f.at(f.mine);
+        let route = f.set(f.stops()).unwrap();
+        f.fill(f.mine, "iron_ore", 40 * f.g.w.content().item(f.g.item("iron_ore")).unwrap().stack);
+        let cart = f.cart(route).unwrap();
+        f.until(1000, "it doesn't leave", |f| matches!(f.get(cart).phase, Phase::Road { .. }));
+        let Phase::Road { left, arrives } = f.get(cart).phase else { unreachable!() };
+        arrives - left
+    };
+    let (usual, quick) = (way(2), way(3));
+    assert!(usual >= 1200, "60 m at 1 m/s");
+    assert_eq!(quick, (usual * 100).div_ceil(120));
 }

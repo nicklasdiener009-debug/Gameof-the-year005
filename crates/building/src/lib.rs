@@ -6,6 +6,7 @@
 
 mod grid;
 mod line;
+mod marks;
 mod patch;
 mod record;
 mod ways;
@@ -14,6 +15,7 @@ use ff_api::{Box3, BuildKind, EntityId, Ground, PortRef, Refusal, SiteId, Solids
 use ff_base::{Bad, Pos, Reader, Wire};
 use ff_content::{Amounts, Content, Flow, MachineId, Port, PortKind, Transport, TransportId, TransportKind};
 use grid::Grid;
+pub use marks::MARK_M;
 pub use patch::Patch;
 use patch::Patches;
 use record::Record;
@@ -148,6 +150,8 @@ pub struct Building {
     lines: BTreeMap<EntityId, BTreeSet<EntityId>>,
     /// Computed from `all`: what each team has of each kind.
     kinds: BTreeMap<(Kind, TeamId), BTreeSet<EntityId>>,
+    /// Computed from `all`: where each team has something standing.
+    marks: marks::Marks,
     written: Written,
 }
 
@@ -319,6 +323,7 @@ impl Building {
             patches: Patches::default(),
             lines: BTreeMap::new(),
             kinds: BTreeMap::new(),
+            marks: marks::Marks::default(),
             written: Written::default(),
         }
     }
@@ -422,6 +427,28 @@ impl Building {
                 None => each(entity, &whole),
             }
         }
+    }
+
+    /// Whether a wall, floor or shut door stands on the straight way between two places. What
+    /// is broken or open lets through, and so do machines. `but`: one that doesn't count.
+    pub fn wall_between(&self, from: Pos, to: Pos, but: EntityId) -> bool {
+        let mut area = Box3 { low: from, high: from };
+        for (low, high, to) in [
+            (&mut area.low.x, &mut area.high.x, to.x),
+            (&mut area.low.y, &mut area.high.y, to.y),
+            (&mut area.low.z, &mut area.high.z, to.z),
+        ] {
+            (*low, *high) = ((*low).min(to).saturating_sub(1), (*high).max(to).saturating_add(1));
+        }
+        let mut found = false;
+        self.blocks_in(&area, |entity, block| {
+            let wall = || {
+                let shape = self.all.get(&entity).map(|s| &s.built.shape);
+                matches!(shape, Some(Shape::Block { kind: BuildKind::Structure { .. }, .. }))
+            };
+            found = found || entity != but && line::goes_through(from, to, block) && wall();
+        });
+        found
     }
 
     /// Does a belt, lift or shaft go through here?
@@ -749,12 +776,14 @@ impl Building {
         if let Some(kind) = Kind::of(&new.built.shape) {
             self.kinds.entry((kind, new.built.team)).or_default().insert(entity);
         }
+        self.marks.add(new.built.team, &new.built.shape);
         self.written.drop_piece(entity);
         self.all.insert(entity, new);
     }
 
     fn take_out(&mut self, entity: EntityId) -> Option<Standing> {
         let old = self.all.remove(&entity)?;
+        self.marks.remove(old.built.team, &old.built.shape);
         self.written.drop_piece(entity);
         if let Some(solid) = &old.solid {
             self.grid.remove(entity, solid.whole);

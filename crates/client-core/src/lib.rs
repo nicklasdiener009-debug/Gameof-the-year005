@@ -39,8 +39,8 @@ pub use ff_combat::FINE;
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{
-    BodyNews, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing, TeamNews,
-    TeamShare, BUILT_SQUARE_M,
+    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing,
+    TeamNews, TeamShare, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
@@ -52,7 +52,7 @@ pub use view::{
 
 use ff_animals::way::{self, Land, Spot, Ways};
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
-use ff_base::StateHash;
+use ff_base::{Pos, StateHash};
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
 use ff_hands::Setting;
@@ -278,6 +278,12 @@ impl Client {
         )
     }
 
+    /// Whether a round at the selected destination has room for our team.
+    pub fn round_open(&self) -> bool {
+        let Source::Online(s) = &self.source else { return false };
+        s.rounds.get(s.selected).is_some_and(|(_, hash)| self.party().is_some_and(|p| p.open.contains(hash)))
+    }
+
     /// Changing plans withdraws a previous Ready, including one still on the wire.
     pub fn select_destination(&mut self, index: usize) -> bool {
         let Source::Online(s) = &mut self.source else { return false };
@@ -300,6 +306,11 @@ impl Client {
     /// Who of the team wants to set off, at home.
     pub fn party(&self) -> Option<&Party> {
         self.view.party.as_ref()
+    }
+
+    /// Where the chests of the big map stand that are empty, near the player.
+    pub fn empty_chests(&self) -> &[Pos] {
+        &self.view.empty_chests
     }
 
     /// The round one is in, with the chests nearby.
@@ -528,6 +539,13 @@ impl Client {
         (until as f64 - s.shown_steps()).max(0.0) / ff_base::STEPS_PER_SECOND as f64
     }
 
+    /// What the player heals a wound with now, on which part of the body, and for how many seconds more.
+    pub fn treating(&self) -> Option<(ItemId, u8, f64)> {
+        let (item, part, until) = self.view.treating?;
+        let Source::Online(s) = &self.source else { return None };
+        Some((item, part, (until as f64 - s.shown_steps()).max(0.0) / ff_base::STEPS_PER_SECOND as f64))
+    }
+
     /// Horses and hand carts in sight. The one the player rides is where the player is.
     pub fn vehicles(&self) -> &[Vehicle] {
         &self.view.vehicles
@@ -637,6 +655,12 @@ impl Client {
         }
         next.build_cost.iter().try_for_each(|(item, n)| self.view.hold(*item, *n))?;
         Ok(next.build_cost.clone())
+    }
+
+    /// The great fair, plague or siege that is foretold or on, and what still waits of an
+    /// earlier one. Their times are ticks as in `moment`.
+    pub fn calls(&self) -> &[CallSeen] {
+        &self.view.calls
     }
 
     /// The very rare finds that are foretold, lie somewhere or wait to be emptied. Their

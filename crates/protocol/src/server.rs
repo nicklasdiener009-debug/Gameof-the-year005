@@ -121,8 +121,8 @@ messages! {
         /// All barter offers of all teams, whenever they change. The list replaces the one before.
         37 TradeOffers { list: Vec<OfferSeen> } Reliable LIST_BYTES;
         /// At home, to the members of a team, whenever it changes: who of them wants to set
-        /// off, and why they can't although they want to.
-        38 Party { ready: Vec<PlayerId>, why: Option<Refusal> } Reliable 128;
+        /// off, why they cannot, and destinations with room for this team.
+        38 Party { ready: Vec<PlayerId>, why: Option<Refusal>, open: Vec<StateHash> } Reliable LIST_BYTES;
         /// In a round, whenever it changes. `exits_open` and `ends` are steps of this world,
         /// `leaves` the step at which the exit lets this player out. `chests` are those
         /// within reach of the eye, 10 m: number, item and how many. `danger` is that of the player's group, 0 to 3.
@@ -143,6 +143,12 @@ messages! {
         /// The game in the wild that is near, at the end of a step. One that is in none of the
         /// newer ones is out of sight or gone.
         44 Game { step: u64, list: Vec<GameSeen> } Lossy LARGEST_LOSSY;
+        /// The great fair, plague or siege that is foretold or on, and what of an earlier one
+        /// still waits, as the own team stands in it.
+        46 Calls { list: Vec<CallSeen> } Reliable 512;
+        /// The chests of the big map that are empty and near, whenever that changes: where
+        /// each stands. The list replaces the one before.
+        47 EmptyChests { at: Vec<Pos> } Reliable 1024;
     }
 }
 
@@ -222,6 +228,29 @@ wire_struct! {
         pub left: u32,
     }
 }
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct CallSeen {
+        /// Counted from 1, never used twice in a world.
+        pub number: u32,
+        /// Its place among the calls of the content.
+        pub kind: u16,
+        pub pos: Pos,
+        /// The tick of the world at which it begins and at which it is over.
+        pub begins: u64,
+        pub ends: u64,
+        /// How many of the wanted goods the own team has brought.
+        pub given: u32,
+        /// Whether the prize is theirs.
+        pub answered: bool,
+        /// How many things still wait there for them.
+        pub left: u32,
+    }
+}
+
+/// More calls than this there never are at once.
+pub const MOST_CALLS: usize = 4;
 
 /// More finds than this there never are at once.
 pub const MOST_FINDS: usize = 8;
@@ -706,6 +735,7 @@ impl ServerMessage {
             }
             Self::Gear { gear } => ff_combat::Gear::from_bytes(*gear).is_some(),
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
+            Self::Calls { list } => list.len() <= MOST_CALLS,
             Self::Finds { list } => list.len() <= MOST_FINDS && list.iter().all(|f| f.percent <= 100),
             Self::OldMachines { searched, percent, .. } => searched.len() <= MOST_ENTRIES && *percent <= 100,
             Self::Said { name, text, .. } => name.len() <= LONGEST_NAME_BYTES && text.len() <= crate::MOST_SAID_BYTES,
@@ -747,8 +777,9 @@ impl ServerMessage {
             Self::Abroad { address, ticket } => address.len() <= crate::LONGEST_ADDRESS && ticket.len() <= 128,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
             Self::Welcome { code, .. } => code.fits(),
-            Self::Party { ready, .. } => ready.len() <= MOST_PARTY,
+            Self::Party { ready, open, .. } => ready.len() <= MOST_PARTY && crate::kinds::rising(open.iter()),
             Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
+            Self::EmptyChests { at } => at.len() <= MOST_CHESTS,
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }

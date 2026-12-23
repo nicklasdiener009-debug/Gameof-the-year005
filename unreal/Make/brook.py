@@ -43,7 +43,9 @@ for (int i = 0; i < 5; i++)
 	green *= 1 - s;
 }
 float damp = Mask.a;
-Rough = saturate(Rough - damp * .42);
+Rough = saturate(Rough - damp * .30);
+// Dry earth hardly mirrors: with more, a low sun turns the whole plain white. Only mud and wet stones shine.
+Gloss = lerp(.03, .30, damp);
 Side = now.x;
 Up = now.y;
 c *= float3(far.zw, lerp(1, Blue.x, Full));
@@ -175,6 +177,30 @@ def scan(name, start, plant, cut):
     return g.done()
 
 
+def grass(start):
+    """Blades that belong to the ground they stand on: at the root its colour, lighter at the tip, and lit as the meadow
+    is and not each blade by itself, so that a meadow is one soft thing and doesn't glitter. One picture instead of three."""
+    g = Graph("M_Grass", TO)
+    m = g.owner
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("used_with_nanite", True)
+    m.set_editor_property("tangent_space_normal", False)
+    own = g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
+    place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS, local_origin=unreal.LocalPositionOrigin.INSTANCE)
+    root, tip, high, much, hue = numbers.GRASS
+    c = g.code(f"""float grey = dot(C, float3(.3, .6, .1)) / Middle;
+float3 own = lerp(float3(1, 1, 1), C / max(dot(C, float3(.3, .6, .1)), .01), {hue});
+return lerp(float3{root}, float3{tip}, smoothstep(0, {high}, P.z)) * own * lerp(1, min(grey, 2), {much}) * Own;""",
+               {"C": (sample(g, "colour", start["colour"], KINDS.SAMPLERTYPE_COLOR), "RGB"), "P": place, "Own": own, "Middle": g.scalar("Middle", .11)}, name="grass")
+    c = turning(g, c, "turf")
+    g.end(snowed(g, c, "turf", -.5, .8), "BASE_COLOR")
+    g.end(g.code("return normalize(N * .35 + float3(0, 0, 1));", {"N": g.node("VertexNormalWS")}, name="as the meadow"), "NORMAL")
+    g.end(g.node("Constant", r=.8), "ROUGHNESS")
+    g.end(g.node("Constant", r=.03), "SPECULAR")
+    leafy(g, c, .4)
+    return g.done()
+
+
 def leafy(g, colour, much):
     g.owner.set_editor_property("two_sided", True)
     g.owner.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
@@ -202,6 +228,52 @@ def tones(name, part, leaf):
     g.end(g.node("Constant", r=.25), "SPECULAR")
     leafy(g, c, much)
     return g.done()
+
+
+# A little under the cosine of 22.5 degrees, half the angle between two of brook_files.card's four views.
+FACING = .9236
+
+
+def far_tree(got):
+    """The flat picture of a far tree (brook_files.card), the same material for all of them with their own pictures.
+    It turns with the seasons and takes each copy's tint as the leaves and bark do close by."""
+    g = Graph("M_Card", TO)
+    m = g.owner
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    m.set_editor_property("opacity_mask_clip_value", .4)
+    m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    colour = sample(g, "colour", got["colour"], KINDS.SAMPLERTYPE_COLOR)
+    season = sample(g, "season", got["season"], KINDS.SAMPLERTYPE_LINEAR_COLOR)
+    own = g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
+    on = year(g)
+    turned = g.code(f"""float3 c = C * Own;
+float grey = dot(c, float3(.3, .6, .1));
+c = lerp(c, grey * float3{numbers.DRY}, Dry * S.r);
+return lerp(c, grey * float3{numbers.TURNED}, Turned * S.g);""",
+                    {"C": (colour, "RGB"), "Own": own, "S": (season, "RGB"), "Dry": on["Dry"], "Turned": on["Turned"]}, name="turning")
+    g.end(g.code(f"return lerp(C, float3{numbers.SNOW}, Snow * S.b);", {"C": turned, "S": (season, "RGB"), "Snow": on["Snow"]}, name="snow"), "BASE_COLOR")
+    g.end(g.code("return C * A * float3(1.6, 1.7, .8);", {"C": turned, "A": (season, "A")}, name="through"), "SUBSURFACE_COLOR")
+    # Of the crossed quads only the one that faces the eye, seen from above: two at once would show the trunk twice.
+    # The quads stand an eighth of a half turn apart, so the best one is never more than half of that off.
+    facing = g.code(f"""float2 n = normalize(cross(ddx(P), ddy(P)).xy + 1e-6);
+return Cut * step({FACING}, abs(dot(n, normalize(V.xy + 1e-6))));""",
+                    {"Cut": (colour, "A"), "P": g.node("WorldPosition"), "V": g.node("CameraVectorWS")}, name="facing")
+    g.end(g.mask(facing, "r"), "OPACITY_MASK")
+    g.end(g.node("Constant", r=.55), "ROUGHNESS")
+    g.end(g.node("Constant", r=.15), "SPECULAR")
+    return g.done()
+
+
+def card_pictures(name):
+    at, to = os.path.join(FROM, f"pictures/card_{name}"), TO + "/Pictures"
+    got = {"colour": picture(at + "_colour.png", to), "season": picture(at + "_season.png", to, "data")}
+    # As for leaves: keeps the crown from thinning out in the smaller copies of the picture.
+    got["colour"].set_editor_property("do_scale_mips_for_alpha_coverage", True)
+    got["colour"].set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, .4))
+    # Its alpha holds a number too.
+    got["season"].set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+    return got
 
 
 def stone(got, high):
@@ -270,12 +342,12 @@ def soil(names):
     text = BLEND.replace("ROUGH", ", ".join(str(one[3]) for one in numbers.SOIL)).replace("DAMP", ", ".join(map(str, numbers.DAMP))).replace("MEADOW", ", ".join(map(str, numbers.MEADOW)))
     for word, value in (("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
         text = text.replace(f"float3({word})", f"float3{value}")
-    look = g.code(text, sources, outs=("Rough", "Side", "Up"), name="soil")
+    look = g.code(text, sources, outs=("Rough", "Side", "Up", "Gloss"), name="soil")
     g.end(look, "BASE_COLOR")
     g.end((look, "Rough"), "ROUGHNESS")
-    g.end(g.node("Constant", r=.3), "SPECULAR")
+    g.end((look, "Gloss"), "SPECULAR")
     g.owner.set_editor_property("tangent_space_normal", False)
-    g.end(g.code("return normalize(N + float3(S, U, 0) * 1.2);", {"N": g.node("VertexNormalWS"), "S": (look, "Side"), "U": (look, "Up")}, name="relief on the slope"), "NORMAL")
+    g.end(g.code("return normalize(N + float3(S, U, 0) * .8);", {"N": g.node("VertexNormalWS"), "S": (look, "Side"), "U": (look, "Up")}, name="relief on the slope"), "NORMAL")
     return g.done()
 
 
@@ -360,16 +432,22 @@ def shape(name, fine, use="Shapes"):
     return meshes[0]
 
 
-def steps(mesh, lighter, start):
-    """One mesh with lighter versions of itself that stand in from `start` metres on."""
+def steps(mesh, lighter, start, card=False):
+    """One mesh with lighter versions of itself that stand in from `start` metres on. With `card` the last one is
+    a flat picture: it brings a material of its own, is one thing to draw and throws no shadow."""
     edit = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
     for k, other in enumerate(lighter, 1):
         if edit.set_lod_from_static_mesh(mesh, k, other, 0, True) != k:
             fail(f"{mesh.get_name()} takes no step {k}")
     if not unreal.FFLandBuilder.set_steps(mesh, [100.0 * far for far in start]):
         fail(f"{mesh.get_name()} keeps its own distances")
-    if len(mesh.get_editor_property("static_materials")) > 2:
+    if len(mesh.get_editor_property("static_materials")) > 2 + card:
         fail(f"{mesh.get_name()} has a material for each step")
+    if card:
+        last = len(lighter)
+        if mesh.get_num_sections(last) != 1:
+            fail(f"{mesh.get_name()}: the flat picture has {mesh.get_num_sections(last)} materials")
+        edit.enable_section_cast_shadow(mesh, False, last, 0)
 
 
 def land_looks(shapes, growth, ground, water_, plain, shades, stone_, timber):
@@ -406,10 +484,13 @@ def make():
     parents, looks, taken = {}, {}, {}
     for name in sorted(set(about["scans"].values())):
         plant = name in about["cut"]
-        kind = "M_Scan" if not plant else "M_Blade" if name.startswith(FILLED) else "M_Plant"
+        kind = "M_Scan" if not plant else "M_Grass" if name in numbers.MIDDLE else "M_Blade" if name.startswith(FILLED) else "M_Plant"
         got = taken[name] = pictures(name, plant)
         if kind not in parents:
-            parents[kind] = scan(kind, got, plant, kind == "M_Plant")
+            parents[kind] = grass(got) if kind == "M_Grass" else scan(kind, got, plant, kind == "M_Plant")
+        if kind == "M_Grass":
+            looks[name] = variant("MI_" + name, TO, parents[kind], numbers={"Middle": numbers.MIDDLE[name]}, pictures={"colour": got["colour"]})
+            continue
         looks[name] = variant("MI_" + name, TO, parents[kind], colours={"Tint": (*numbers.TINT.get(name, (.8, .8, .8)), 1)}, pictures=got)
     for part, name in about["bark"].items():
         looks[part] = variant("MI_" + part, TO, parents["M_Scan"], colours={"Tint": (*numbers.BARK[part], 1)}, pictures=taken.setdefault(name, pictures(name)))
@@ -418,14 +499,20 @@ def make():
     for part, name in {"Leaf": "M_OakLeaf", "Gold": "M_BirchLeaf", "Needle": "M_Needle", "Beard": "M_Beard", "Dead": "M_DeadLeaf", "Herb": "M_Herb"}.items():
         looks[part] = tones(name, part, leaf)
     looks["Guild"] = stone(taken.setdefault(about["stone"], pictures(about["stone"])), picture(f"{FROM}/pictures/{about['stone']}_height.png", TO + "/Pictures", "data"))
+    cards, parent = {}, None
+    for name in about["cards"]:
+        got = card_pictures(name)
+        parent = parent or far_tree(got)
+        cards[name] = variant("MI_Card_" + name, TO, parent, pictures=got)
     ground, looks["Water"] = soil(about["soil"]), water()
     looks["Soil"] = variant("MI_BrookSoil", TO, ground, numbers={"Full": 0.0})
 
     def dressed(name, mesh):
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
-            part = next((p for p in ("Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
-            mesh.set_material(i, looks[about["scans"][name] if part == "Scan" else part])
+            part = next((p for p in ("Card", "Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
+            tree = name.rsplit("_far", 1)[0]
+            mesh.set_material(i, cards[tree] if part == "Card" else looks[about["scans"][name] if part == "Scan" else part])
         return mesh
 
     shapes = {}
@@ -437,7 +524,7 @@ def make():
         mesh = shapes[name] = dressed(name, shape(name, name not in ("water", *about["steps"], *lighter) and not cut_out(name)))
         unreal.log(f"Brook: {name}, {mesh.get_num_triangles(0)} triangles")
     for name, many in about["steps"].items():
-        steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"])
+        steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"], name in about["cards"])
     # Nobody sees how a shadow is simplified, and shadows of shapes without Nanite are the dearest.
     shades = {shapes[name]: dressed(name, shape(f"{name}_far2", True, "Shades")) for name in about["steps"]}
     plain = plain_water(numbers.POOL)

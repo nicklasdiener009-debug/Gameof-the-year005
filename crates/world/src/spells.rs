@@ -118,6 +118,10 @@ impl World {
     /// One step of the spells that are on their way, after everybody has walked and fought.
     pub(crate) fn burst_spells(&mut self) {
         for cast in std::mem::take(&mut self.fights.spells) {
+            // a spell before this one may have sent them home
+            if self.body_of(cast.by).is_none() {
+                continue;
+            }
             let warns = self.fights.rules.spells[usize::from(cast.spell)].warn_steps as u64;
             if self.step < cast.born + warns {
                 if self.body_of(cast.by).is_some() {

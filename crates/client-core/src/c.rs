@@ -156,6 +156,17 @@ c_structs! {
         pub left: u32,
     }
 
+    pub struct FfCall {
+        pub number: u32,
+        pub kind: u32,
+        pub pos: FfPos,
+        pub begins_in: f32,
+        pub ends_in: f32,
+        pub given: u32,
+        pub answered: u32,
+        pub left: u32,
+    }
+
     pub struct FfRoute {
         pub entity: u32,
         pub reserved: u32,
@@ -298,6 +309,8 @@ c_structs! {
         /// The game in the wild that is near.
         pub animals: *const FfAnimal,
         pub animal_count: usize,
+        pub calls: *const FfCall,
+        pub call_count: usize,
     }
 
     pub struct FfDoor {
@@ -451,6 +464,7 @@ impl FfFrame {
         (self.routes, self.route_count) = (null(), 0);
         (self.parcels, self.parcel_count) = (null(), 0);
         (self.finds, self.find_count) = (null(), 0);
+        (self.calls, self.call_count) = (null(), 0);
     }
 }
 
@@ -492,6 +506,7 @@ pub struct FfClient {
     carts: Vec<FfCart>,
     routes: Vec<FfRoute>,
     finds: Vec<FfFind>,
+    calls: Vec<FfCall>,
     /// What `routes` point to.
     stops: Vec<Vec<FfStop>>,
     via: Vec<Vec<FfPos>>,
@@ -955,6 +970,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
         36 => PlayerCommand::Draw {},
+        60 => PlayerCommand::Treat { item: item(w.id)?, part: w.amount.try_into().ok()? },
         // `amount` as `FfMe.look`
         58 => PlayerCommand::SetLook { look: ff_api::Look::from_packed(w.amount)? },
         37 => PlayerCommand::Sheathe {},
@@ -1074,6 +1090,8 @@ impl FfClient {
             route_count: 0,
             finds: null(),
             find_count: 0,
+            calls: null(),
+            call_count: 0,
             doors: null(),
             door_count: 0,
             end: 0,
@@ -1119,6 +1137,7 @@ impl FfClient {
             carts: vec![],
             routes: vec![],
             finds: vec![],
+            calls: vec![],
             stops: vec![],
             via: vec![],
             parcels: vec![],
@@ -1226,6 +1245,17 @@ impl FfClient {
             left: f.left,
         });
         self.finds = finds.collect();
+        let calls = self.client.calls().iter().map(|c| FfCall {
+            number: c.number,
+            kind: c.kind.into(),
+            pos: (&c.pos).into(),
+            begins_in: until(c.begins),
+            ends_in: until(c.ends),
+            given: c.given,
+            answered: c.answered.into(),
+            left: c.left,
+        });
+        self.calls = calls.collect();
         (self.routes, self.stops, self.via) = (vec![], vec![], vec![]);
         for (entity, stops) in self.client.routes() {
             let mut list = vec![];
@@ -1291,6 +1321,7 @@ impl FfClient {
         (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
         (f.parcels, f.parcel_count) = (self.parcels.as_ptr(), self.parcels.len());
         (f.finds, f.find_count) = (self.finds.as_ptr(), self.finds.len());
+        (f.calls, f.call_count) = (self.calls.as_ptr(), self.calls.len());
         f.riding = now.riding.map_or(0, |e| e.0);
     }
 
@@ -1402,6 +1433,17 @@ impl FfClient {
                     (new.what, new.item, new.amount) = (66, kind.into(), (team == self.client.team()).into());
                 }
                 Event::FindGone { kind } => (new.what, new.item) = (67, kind.into()),
+                Event::Treating { item, part, until } => {
+                    (new.what, new.item, new.amount) = (84, item.0.into(), part.into());
+                    new.number = (until > 0).into();
+                }
+                Event::Treated { item, part } => (new.what, new.item, new.amount) = (85, item.0.into(), part.into()),
+                Event::CallForetold { kind, .. } => (new.what, new.item) = (80, kind.into()),
+                Event::CallBegan { kind, .. } => (new.what, new.item) = (81, kind.into()),
+                Event::CallAnswered { kind, team } => {
+                    (new.what, new.item, new.amount) = (82, kind.into(), (team == self.client.team()).into());
+                }
+                Event::CallOver { kind } => (new.what, new.item) = (83, kind.into()),
             },
         }
         self.notes.push(new);
