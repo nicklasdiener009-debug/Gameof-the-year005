@@ -20,9 +20,16 @@ const MOST_BYTES: usize = 200_000;
 #[ignore = "writes into tests/saves"]
 fn record() {
     let files = keep::files_of_today();
-    let content = Content::from_files(&files).unwrap();
     let (s, things) = play(|| Content::from_files(&files).unwrap());
     everything_is_there(&s, &things);
+    // Allocate the next two numbers in sequence, even with parallel tests.
+    save(s);
+    save(crate::play::expedition(keep::today()));
+}
+
+fn save(s: Script) {
+    let files = keep::files_of_today();
+    let content = Content::from_files(&files).unwrap();
 
     // The power of a network that the next tick weighs anew is not saved, so its last number
     // is gone after loading. The summary is of the loaded game.
@@ -49,6 +56,7 @@ fn everything_is_there(s: &Script, t: &Things) {
     let (w, c) = (&s.game.world, s.game.world.content().clone());
     let view = |entity: EntityId| w.factory().view(&c, entity).unwrap();
     assert_eq!(w.imbalance(), []);
+    assert_eq!(w.trips().unwrap().to_open().count(), 1);
     assert!(w.epoch() > 1 && w.step().is_multiple_of(ff_base::STEPS_PER_TICK));
 
     // Machines.

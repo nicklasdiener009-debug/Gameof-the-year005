@@ -42,6 +42,8 @@ LOOK = {
     None: {"trees": .24, "pine": .6, "ground": "heath", "patch": "grass", "patches": .12},
 }
 ROAD_HALF, ROAD_SHOULDER = 2.6, 11.0
+# The causeway to the island town: from how far out to how far in it runs, and how high above the lake.
+CAUSEWAY_FROM, CAUSEWAY_TO, CAUSEWAY_UP = 860, 200, 1.5
 RIVER_HALF = 14.0
 FORD_DEPTH = .35
 FAR = 1e6
@@ -491,6 +493,14 @@ def build(plan_dir):
             rr, cc = index(line)
             lines.append(line)
             heights.append(gaussian_filter1d(gaussian_filter(h[rr, cc], 1), 12, mode="nearest"))
+    # The town lies on an island: a causeway leads there from the shore on the side of the first start.
+    home_x, home_z = plan["sites"][0]["x"] - plan["town"]["x"], plan["sites"][0]["z"] - plan["town"]["z"]
+    out = np.array([home_x, home_z]) / math.hypot(home_x, home_z)
+    town = np.array([plan["town"]["x"], plan["town"]["z"]])
+    line = resampled_line([town + out * CAUSEWAY_FROM, town + out * CAUSEWAY_TO], 2, 0)
+    rr, cc = index(line)
+    lines.append(line)
+    heights.append(np.maximum(gaussian_filter1d(gaussian_filter(h[rr, cc], 1), 12, mode="nearest"), LAKE + CAUSEWAY_UP))
     road_d, road_h = nearest(np.concatenate(lines), np.concatenate(heights), 40)
     w = np.where(road_d < 40, 1 - smooth(ROAD_HALF + 1, ROAD_SHOULDER, road_d), 0)
     w = np.where((river_d < 30) | (brook_d < 9), 0, w)
@@ -500,7 +510,7 @@ def build(plan_dir):
     h = np.where(ford, np.maximum(h, river_level - FORD_DEPTH), h)
     h = np.where((road_d < 7) & (brook_d < 5), np.maximum(h, brook_level - FORD_DEPTH), h)
 
-    # On foot everything can be reached, but for the town on its island.
+    # On foot everything can be reached.
     h = gentle_beds(h, water)
     start = plan["sites"][0]["x"], plan["sites"][0]["z"]
     goals = plan["places"] + plan["raid_camps"] + plan["lands"]["visitor_gates"] + plan["sites"] + plan["veins"]

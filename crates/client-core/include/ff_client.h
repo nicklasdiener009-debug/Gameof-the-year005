@@ -101,8 +101,9 @@ enum {
                           * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
                           * offer this to players before the server tells clients about parcels. */
     FF_REPLACE = 41,     /* entity (a belt or lift), id (the transport to lay there instead) */
-    FF_EQUIP = 44        /* id: the weapon; items: armour on head, body and limbs, item_count 3. FF_BUSY while a
+    FF_EQUIP = 44,       /* id: the weapon; items: armour on head, body and limbs, item_count 3. FF_BUSY while a
                           * sword is drawn nearby */
+    FF_REFIT = 45        /* entity (a machine that digs), id (the machine to set there instead) */
 };
 
 /* What an exit of a sorter or splitter lets through. */
@@ -864,7 +865,9 @@ typedef struct FfFelt {
     uint32_t on;
 } FfFelt;
 
-enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4 };
+enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4,
+       FF_USE_STEAL = 5, FF_USE_STRIKE = 6, FF_USE_DROP = 7, FF_USE_PICK_UP = 8,
+       FF_USE_BEAT = 9 };
 
 typedef struct FfHands {
     uint32_t size;

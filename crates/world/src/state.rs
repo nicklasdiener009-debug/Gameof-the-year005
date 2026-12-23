@@ -31,15 +31,17 @@ const RAIDS: u32 = 9;
 const FIGHTS: u32 = 10;
 /// What waits in parcels. Only there when there are some, as in saves from before.
 const PARCELS: u32 = 11;
-/// What players have chosen to fight with and wear. Only there when somebody has chosen. 12 to 14 are the server's.
+const TRIPS: u32 = 12;
+const ROUND: u32 = 14;
+/// What players have chosen to fight with and wear. Only there when somebody has chosen.
 const GEAR: u32 = 15;
 /// Arrows in the air. Only there when there are some.
 const ARROWS: u32 = 19;
 /// Each section with the version of its layout, in the order in which they are written; one
-/// for each site where `SITE` stands, and then the parcels, the gear and the arrows. To change a layout raise only
+/// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 13] = [
+const LAYOUTS: [(u32, u16); 15] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -51,10 +53,12 @@ const LAYOUTS: [(u32, u16); 13] = [
     (FIGHTS, 1),
     (SITE, 1),
     (PARCELS, 1),
+    (TRIPS, 1),
+    (ROUND, 1),
     (GEAR, 1),
     (ARROWS, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 4;
+const SITES_FROM: usize = LAYOUTS.len() - 6;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -100,25 +104,31 @@ impl World {
         self.parcels_at() + self.tail().len()
     }
 
+    /// The entries of `LAYOUTS` behind the sites that have something to say.
+    fn tail(&self) -> Vec<usize> {
+        let there = [
+            !self.parcels.is_empty(),
+            self.travel.is_some(),
+            self.expedition.is_some(),
+            self.fights.has_gear(),
+            !self.fights.arrows().is_empty(),
+        ];
+        (0..there.len()).filter(|i| there[*i]).map(|i| SITES_FROM + 1 + i).collect()
+    }
+
     /// The place behind the sites.
     fn parcels_at(&self) -> usize {
         SITES_FROM + usize::from(self.map.sites())
-    }
-
-    /// The entries of `LAYOUTS` behind the sites that have something to say.
-    fn tail(&self) -> Vec<usize> {
-        let there = [!self.parcels.is_empty(), self.fights.has_gear(), !self.fights.arrows().is_empty()];
-        (0..3).filter(|i| there[*i]).map(|i| SITES_FROM + 1 + i).collect()
     }
 
     /// One of `sections`, by its place. So several threads can share the writing.
     pub fn section(&self, place: usize) -> Section {
         let mut bytes = Vec::new();
         let out = &mut bytes;
-        let (entry, site) = if place >= self.parcels_at() {
-            (self.tail()[place - self.parcels_at()], 0)
-        } else {
+        let (entry, site) = if place < self.parcels_at() {
             (place.min(SITES_FROM), place.saturating_sub(SITES_FROM) as u16)
+        } else {
+            (self.tail()[place - self.parcels_at()], 0)
         };
         let (id, version) = LAYOUTS[entry];
         match id {
@@ -136,9 +146,11 @@ impl World {
             CARTS => self.carts.write(out),
             RAIDS => self.hours.write(out),
             FIGHTS => self.fights.write(out),
-            PARCELS => self.parcels.put(out),
             GEAR => self.fights.write_gear(out),
             ARROWS => self.fights.write_arrows(out),
+            ROUND => self.expedition.as_ref().expect("round section").write(out),
+            TRIPS => self.travel.as_ref().expect("trips section").write(out),
+            PARCELS => self.parcels.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -158,6 +170,8 @@ impl World {
                 return Err(format!("section {}/{} is there twice", s.id, s.instance));
             }
         }
+        let round = parts.remove(&(ROUND, 0));
+        let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
         let gear = parts.remove(&(GEAR, 0));
         let arrows = parts.remove(&(ARROWS, 0));
@@ -200,6 +214,12 @@ impl World {
             read("arrows", bytes, None, |r| world.fights.read_arrows(step, r))?;
         }
         world.break_again();
+        if let Some(bytes) = trips {
+            world.travel = Some(read("trips", bytes, names, |r| crate::travel::Travel::read(&world, r))?);
+        }
+        if let Some(bytes) = round {
+            world.expedition = Some(read("round", bytes, names, |r| crate::round::Expedition::read(&world, r))?);
+        }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
         }
@@ -214,6 +234,9 @@ impl World {
             return Err("building: two teams on one site".into());
         }
         world.fits_together()?;
+        if world.expedition.is_some() && !world.imbalance().is_empty() {
+            return Err("round: goods do not balance".into());
+        }
         Ok(world)
     }
 
@@ -297,6 +320,22 @@ impl World {
         self.loot().for_each(|(item, n)| add(item, n, &[], &[]));
         for (item, f) in self.factory.flows() {
             add(*item, 0, &[f.extracted, f.made], &[f.used, f.burnt]);
+        }
+        if let Some(e) = &self.expedition {
+            e.count(&mut add);
+        }
+        if let Some(t) = &self.travel {
+            let away = t.trips.travellers().map(|(_, a)| &a.goods);
+            let waiting = t.trips.parcels().map(|(_, g)| g);
+            for (item, n) in away.chain(waiting).flatten() {
+                add(*item, *n, &[], &[]);
+            }
+            for (item, n) in &t.brought {
+                add(*item, 0, &[*n], &[]);
+            }
+            for (item, n) in &t.left {
+                add(*item, 0, &[], &[*n]);
+            }
         }
         for (item, b) in &self.balance {
             let came = [b.gathered, b.crafted, b.refunded, b.bought];

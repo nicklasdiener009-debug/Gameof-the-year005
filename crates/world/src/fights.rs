@@ -430,7 +430,11 @@ impl World {
     /// Everybody whose body stands here can be in a fight. Who rides can't, for now.
     fn look_around(&mut self, draws: Option<PlayerId>) {
         let riders: BTreeSet<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
-        let there = |(id, p): &(PlayerId, &Player)| !p.put_away && !riders.contains(id);
+        let there = |(id, p): &(PlayerId, &Player)| {
+            !p.put_away
+                && !riders.contains(id)
+                && self.expedition.as_ref().is_none_or(|e| e.round.pocket(*id).is_some())
+        };
         let bodies: BTreeMap<PlayerId, &Player> = self.players.all().filter(there).collect();
         self.fights.look_around(self.step, &bodies, draws);
     }
@@ -537,7 +541,11 @@ impl World {
         self.loose(shots);
         // a raider is taken home at once, so no fight may hold on to their body
         for who in fell {
-            self.raider_fell(who);
+            if self.expedition.is_some() {
+                self.died(who);
+            } else {
+                self.raider_fell(who);
+            }
         }
         self.fly();
         if self.step.is_multiple_of(STEPS_PER_SECOND) {
@@ -597,7 +605,12 @@ impl World {
                 (What::Wound, Some(who)) => {
                     self.fights.note(who, &g.fight.fighters[e.who.unwrap_or(0)], self.step);
                     if damage > 0 {
-                        self.hit_in_raid(who);
+                        let now = self.tick();
+                        if let Some(e) = &mut self.expedition {
+                            e.round.hit(now, who);
+                        } else {
+                            self.hit_in_raid(who);
+                        }
                     }
                     Event::Struck { by, who, part: e.part.unwrap_or(1) as u8, damage, pos }
                 }
@@ -605,7 +618,9 @@ impl World {
                 (What::Parry, Some(who)) => Event::Blocked { by, who, parry: true, pos },
                 (What::Clash | What::Wall, _) => Event::Clashed { by, pos },
                 (What::Death, Some(who)) => {
-                    self.fall(who);
+                    if self.expedition.is_none() {
+                        self.fall(who);
+                    }
                     fell.push(who);
                     Event::Fell { who, by }
                 }
@@ -622,6 +637,9 @@ impl World {
     /// Does a blade of `by` take life from `who`? Outside of raids and expeditions nobody loses any, so nobody is killed
     /// at the factory, except where the content says so.
     pub(crate) fn takes_life(&self, by: PlayerId, who: PlayerId) -> bool {
+        if let Some(r) = self.round() {
+            return by != who && !r.same_group(by, who);
+        }
         by != who && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
     }
 

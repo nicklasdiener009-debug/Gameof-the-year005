@@ -1,0 +1,123 @@
+//! Home keeps the original goods in its count until the ledger ends the trip.
+//! The two cumulative flows live here so the core section keeps its old layout.
+use crate::World;
+use ff_api::{PlayerId, Refusal, Stack, TripId};
+use ff_base::{Bad, Reader, Wire};
+use ff_content::Form;
+use ff_players::Bag;
+use ff_trips::{Goods, Trips};
+
+#[derive(Clone)]
+pub(crate) struct Travel {
+    pub trips: Trips,
+    pub brought: Goods,
+    pub left: Goods,
+}
+
+fn valid(w: &World, goods: &Goods) -> bool {
+    goods.iter().all(|(item, n)| *n > 0 && w.content.item(*item).is_some_and(|i| i.form == Form::Solid))
+}
+
+impl Travel {
+    pub fn write(&self, out: &mut Vec<u8>) {
+        self.trips.write(out);
+        self.brought.put(out);
+        self.left.put(out);
+    }
+
+    pub fn read(w: &World, r: &mut Reader) -> Result<Self, Bad> {
+        let t = Self { trips: Trips::read(r)?, brought: Wire::get(r)?, left: Wire::get(r)? };
+        if t.trips.identity().1 != w.epoch
+            || !valid(w, &t.brought)
+            || !valid(w, &t.left)
+            || t.trips.travellers().any(|(id, a)| {
+                !valid(w, &a.goods)
+                    || !w.players.get(id).is_some_and(|p| p.put_away && p.bag.slots().iter().all(Option::is_none))
+            })
+            || t.trips.parcels().any(|(id, g)| w.players.get(id).is_none() || !valid(w, g))
+        {
+            return Err(Bad::Value);
+        }
+        Ok(t)
+    }
+}
+
+impl World {
+    /// Send pending opens only after flushing the command log.
+    pub fn trips(&self) -> Option<&Trips> {
+        self.travel.as_ref().map(|t| &t.trips)
+    }
+
+    pub(crate) fn depart(&mut self, player: PlayerId, home: u64, host: u64) -> Result<(), Refusal> {
+        let p = self.players.get(player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
+        if self.body_has_to_stay(player)
+            || self.hours.raids.visitors().any(|(id, ..)| id == player)
+            || self.fights.is_open(player)
+            || self.fights.is_armed(player)
+            || self.fights.has_fallen(player)
+            || self.animals.all().any(|(_, m)| m.rider == Some(player))
+            || self.players.crafting(player).next().is_some()
+        {
+            return Err(Refusal::Busy {});
+        }
+        let mut goods = Goods::new();
+        for s in p.bag.slots().iter().flatten() {
+            *goods.entry(s.item).or_default() += u64::from(s.amount);
+        }
+        let empty = Bag::with_slots(vec![None; p.bag.slots().len()]);
+        if let Some(t) = &mut self.travel {
+            if t.trips.identity().0 != home {
+                return Err(Refusal::Invalid {});
+            }
+            t.trips.depart(player, host, goods)?;
+        } else {
+            let mut trips = Trips::new(home);
+            trips.start(self.epoch);
+            trips.depart(player, host, goods)?;
+            self.travel = Some(Travel { trips, brought: Goods::new(), left: Goods::new() });
+        }
+        self.leave(player).expect("present player");
+        self.fights.send_off(player);
+        self.left.remove(&player);
+        self.players.put_away(player);
+        *self.players.bag_mut(player).expect("known player") = empty;
+        Ok(())
+    }
+
+    pub(crate) fn trip_ended(&mut self, trip: TripId, goods: &Goods) -> Result<(), Refusal> {
+        if !valid(self, goods) {
+            return Err(Refusal::Invalid {});
+        }
+        let Some(t) = &mut self.travel else { return Ok(()) };
+        let Some((id, away)) = t.trips.travellers().find(|(_, a)| a.trip == trip) else { return Ok(()) };
+        let sent = away.goods.clone();
+        let fits = |total: &Goods, extra: &Goods| {
+            extra.iter().all(|(i, n)| total.get(i).copied().unwrap_or_default().checked_add(*n).is_some())
+        };
+        if !fits(&t.brought, goods) || !fits(&t.left, &sent) || t.trips.parcel(id).is_some_and(|p| !fits(p, goods)) {
+            return Err(Refusal::Invalid {});
+        }
+        t.trips.ended(trip, goods.clone());
+        for (sum, items) in [(&mut t.brought, goods), (&mut t.left, &sent)] {
+            for (item, n) in items {
+                *sum.entry(*item).or_default() += n;
+            }
+        }
+        self.collect_returns();
+        Ok(())
+    }
+
+    pub(crate) fn collect_returns(&mut self) {
+        let Some(t) = &mut self.travel else { return };
+        let waiting: Vec<_> =
+            t.trips.parcels().filter(|(id, _)| t.trips.away(*id).is_none()).map(|(id, _)| id).collect();
+        for id in waiting {
+            let bag = self.players.bag_mut(id).expect("known player");
+            t.trips.collect(id, |item, n| {
+                let amount = u32::try_from(n).unwrap_or(u32::MAX);
+                let rest = bag.fill(&self.content, &[Stack { item, amount }]).expect("solid item");
+                u64::from(amount - rest.first().map_or(0, |s| s.amount))
+            });
+        }
+    }
+}

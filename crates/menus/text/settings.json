@@ -58,6 +58,7 @@
 	"settings.key.planner": "Factory planner",
 	"settings.key.stage": "Stage and delivery",
 	"settings.key.health": "Health",
+	"settings.key.raid": "Raid hour",
 	"settings.key.help": "Notebook",
 	"settings.key.menu": "Close, or settings"
 }
