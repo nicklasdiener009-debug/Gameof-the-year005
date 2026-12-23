@@ -54,6 +54,11 @@ const MOST_MOVES: usize = 300;
 const MOST_PLACES: usize = 40;
 /// A body that wasn't heard of for so many steps is out of sight.
 const GONE_AFTER_STEPS: u64 = 120;
+/// After a gap this long nobody is taken for gone for as long again: the server names somebody of whom nothing is new
+/// only every 24 steps, and it was the line that was silent, not they.
+const GAP_STEPS: u64 = 60;
+/// A server that has no place for us now is asked again only after so long.
+const TURNED_AWAY_US: u64 = 8_000_000;
 
 /// How to find a server and to know that it is the right one: `host:port#fingerprint`.
 pub struct Address {
@@ -242,6 +247,8 @@ pub struct Online {
     pub words: (u64, u64),
     times: Times,
     others: BTreeMap<PlayerId, Seen<Body>>,
+    /// Until this step nobody is taken for gone.
+    all_stay: u64,
     doings: Doings,
     vehicles: BTreeMap<EntityId, Known>,
     carts: BTreeMap<EntityId, CartSeen>,
@@ -305,6 +312,7 @@ impl Online {
             words: (0, 0),
             times: Times::default(),
             others: BTreeMap::new(),
+            all_stay: 0,
             doings: Doings::default(),
             vehicles: BTreeMap::new(),
             carts: BTreeMap::new(),
@@ -560,8 +568,13 @@ impl Online {
                 for b in &list {
                     // Where somebody with a sword is, only this says in every tick.
                     if let Some(seen) = self.others.get_mut(&b.player) {
-                        let last = seen.places.back().map(|(_, body)| Body { pos: b.pos, turn: b.turn, ..*body });
-                        last.into_iter().for_each(|body| seen.heard(step, body));
+                        // Also over a `Body` of the same step: on a stair the two differ in height.
+                        let Some((at, last)) = seen.places.back_mut() else { continue };
+                        let body = Body { pos: b.pos, turn: b.turn, ..*last };
+                        if *at == step {
+                            *last = body;
+                        }
+                        seen.heard(step, body);
                     }
                 }
                 self.fights.heard(step, list);
@@ -682,6 +695,9 @@ impl Online {
                 self.answered = true;
                 view.world = Some((name, teams));
             }
+            ServerMessage::Bye { again: true, end: End::WorldFull {} | End::Other {}, .. } => {
+                self.wait_us = TURNED_AWAY_US;
+            }
             ServerMessage::Bye { again: true, .. } => {}
         }
     }
@@ -779,6 +795,9 @@ impl Online {
     fn bodies(&mut self, view: &mut View, step: u64, your_move: u32, you: &OwnBody, list: Vec<Body>) {
         // with a sword in the hand it is the fight that says where we are
         self.heard_us = self.now_us;
+        if step > self.times.last() + GAP_STEPS {
+            self.all_stay = step + GAP_STEPS;
+        }
         let news = self.times.heard(step);
         self.fights.quiet(self.times.last());
         if news && !self.fights.is_armed() {
@@ -953,10 +972,13 @@ impl Online {
 
         // Whoever hasn't been heard of for a while is out of sight.
         let last = self.times.last();
-        self.others.retain(|_, o| o.places.back().is_some_and(|(at, _)| at.saturating_add(GONE_AFTER_STEPS) > last));
+        let all_stay = last < self.all_stay;
+        let there = |at: u64| all_stay || at.saturating_add(GONE_AFTER_STEPS) > last;
+        self.others.retain(|_, o| o.places.back().is_some_and(|(at, _)| there(*at)));
         let (me, others) = (view.player, &self.others);
         let there = |player| me == Some(player) || others.contains_key(&player);
-        self.doings.keep(last.saturating_sub(GONE_AFTER_STEPS), there);
+        let since = if all_stay { 0 } else { last.saturating_sub(GONE_AFTER_STEPS) };
+        self.doings.keep(since, there);
         if let Some(me) = me {
             view.does = self.doings.show(me, now);
         }

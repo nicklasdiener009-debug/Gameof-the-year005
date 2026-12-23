@@ -797,7 +797,7 @@ fn a_move_is_used_once_and_in_order() {
 #[test]
 fn a_dead_line_is_noticed_once() {
     let mut inbox = MoveInbox::default();
-    let mut noticed =
+    let noticed =
         |inbox: &mut MoveInbox| (0..200).filter(|_| inbox.next_step().is_none() && inbox.fell_silent()).count();
     assert_eq!(noticed(&mut inbox), 0, "nobody was under way");
     inbox.receive(&[step(1)]);

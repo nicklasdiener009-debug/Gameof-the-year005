@@ -6,7 +6,7 @@ mod clocked;
 mod common;
 
 use common::*;
-use ff_api::TeamId;
+use ff_api::{PlayerCommand, TeamId};
 use ff_client_core::{key, Fingers, State, Use};
 use ff_net::clockwork::Relay;
 use ff_net::relay::{Profile, AWFUL, HOME, MOBILE};
@@ -143,6 +143,28 @@ fn cuts() {
             assert!(thrown < 600.0, "{thrown} mm in one frame");
             assert!(back < 60 * 8, "{back} frames");
         }
+    }
+}
+
+/// Somebody stands there and works while the line of whoever looks on is dead for some seconds: they neither vanish nor
+/// seem idle when it is good again.
+#[test]
+fn others_stay_through_a_gap() {
+    let (mut s, relay, ada, bob) = pair("feel-gap", HOME, 4);
+    s.conjure(ada, &["plank"]);
+    let recipe = s.content.find_recipe("peg").unwrap();
+    s.act(ada, PlayerCommand::CraftByHand { recipe, times: 60 });
+    s.run(60);
+    let before = s.players[bob].client.others()[0].does;
+    assert_ne!(before.doing, ff_protocol::Doing::Idle {});
+    relay.switches.cut.store(true, Relaxed);
+    s.run(300);
+    relay.switches.cut.store(false, Relaxed);
+    for _ in 0..300 {
+        s.frame();
+        assert_eq!(s.players[bob].client.state(), &State::Playing);
+        assert_eq!(s.players[bob].client.others().len(), 1);
+        assert_eq!(s.players[bob].client.others()[0].does.doing, before.doing);
     }
 }
 
