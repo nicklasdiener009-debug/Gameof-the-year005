@@ -15,7 +15,7 @@ use ff_content::*;
 use ff_protocol::{Answer, JoinCode};
 use ff_save::State;
 use ff_server::{Entry, Game};
-use ff_terrain::Map;
+use ff_terrain::{Map, Pack, Place};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -55,10 +55,18 @@ thread_local! {
     pub static HASHES: std::cell::RefCell<Vec<(u64, ff_base::StateHash)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// The test land with an old machine where the first team begins.
+fn land(content: &Content) -> Map {
+    let mut pack = Pack::read(&Map::test_map(content).to_pack()).unwrap();
+    let at = Map::test_map(content).start(TeamId(0));
+    pack.places.push(Place { kind: "ruin".into(), x: at.x, z: at.z });
+    Map::new(content, pack).unwrap()
+}
+
 impl Script {
     fn new(content: Content) -> Self {
         let content = Arc::new(war::with_early_raids(with_free_hands(content)));
-        let map = Arc::new(Map::test_map(&content));
+        let map = Arc::new(land(&content));
         let game = Game::new(content.clone(), map.clone(), 7).unwrap();
         Self { game, content, map, numbers: BTreeMap::new() }
     }
@@ -66,7 +74,7 @@ impl Script {
     /// From here on nobody makes anything out of nothing.
     fn go_on_with(&mut self, content: Content) {
         self.content = Arc::new(content);
-        self.map = Arc::new(Map::test_map(&self.content));
+        self.map = Arc::new(land(&self.content));
         self.game = Game::from_sections(self.content.clone(), self.map.clone(), self.game.sections()).unwrap();
     }
 

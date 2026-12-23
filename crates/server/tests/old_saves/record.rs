@@ -103,6 +103,9 @@ fn everything_is_there(s: &Script, t: &Things) {
 
     // A chest at a place, taken from.
     assert!(w.cache_is_empty(w.map().blocks().spots[0].pos));
+    // Old machines.
+    let hunted = |team| w.hunt(TeamId(team)).is_some_and(|h| !h.under.is_empty() || !h.searched.is_empty());
+    assert!(hunted(0), "somebody has searched an old machine");
 
     // Parcels.
     assert!(w.parcels().values().any(|p| p.items.values().any(|n| *n > 0)), "a parcel with goods");

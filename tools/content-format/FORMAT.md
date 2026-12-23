@@ -13,7 +13,7 @@ Everything in the game that is a thing or a number lives here, not in code.
     <folder>/format.json          {"format": 1}
     <folder>/<kind>/<any>.json    a list of entries
 
-Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts trades fare guilds`.
+Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts finds trades fare guilds`.
 Split a kind over as many files as you like (one per stage works well), so that people can work side by side.
 
 ## Rules for every entry
@@ -79,6 +79,8 @@ Optional: `cost_per_cm` (one `build_cost` per this many centimetres of length), 
 Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions that must all be true at the same moment: `{"kind": "hold", "item", "amount"}` (the team has it in bags and chests), `make` and `by_hand` (made since the lesson began, by anything or by hand), `{"kind": "build", "machine", "amount"}`, `{"kind": "join", "from", "to": [machines]}` (belts or shafts lead from one to the other), `{"kind": "run", "machine", "recipe", "runs"}`, `{"kind": "feed", "machine", "item"}`. Saves remember a done task by its place in the list, so after the first playable build new tasks only go at the end, and none is taken out.
 
 **clocks**: `id* name* region* stage* at_m* reach_m* strength_pct* goods*`. A stopped clock in the world at `[x, z]` that a team can mend with `goods`. It then helps everything within its reach.
+
+**finds**: `id* name* parts* drawings* stays_minutes*` description. Very rare things that come down in the world. Who holds the place gets `drawings` plans or recipes that are only ever found, and `parts` key parts. How often and how hard to open: the `find_*` numbers in balance.
 
 **rarities**: `id* name* order* color*` such as `#3a7bd5`. The colour tiers of weapons and loot, from common to rarest. Show the name as well as the colour, because not everyone sees colours the same.
 

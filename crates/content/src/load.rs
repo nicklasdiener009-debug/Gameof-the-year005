@@ -413,7 +413,7 @@ fn entries(files: &BTreeMap<String, Vec<u8>>, kind: &str) -> Result<Vec<(String,
     Ok(all.into_iter().collect())
 }
 
-const KINDS: [&str; 16] = [
+const KINDS: [&str; 17] = [
     "items",
     "recipes",
     "machines",
@@ -427,6 +427,7 @@ const KINDS: [&str; 16] = [
     "rarities",
     "balance",
     "parts",
+    "finds",
     "trades",
     "fare",
     "guilds",
@@ -905,6 +906,23 @@ impl Content {
             clocks.push(clock);
         }
 
+        let mut finds = Vec::new();
+        for (id, mut e) in each("finds") {
+            let find = FindKind {
+                id,
+                parts: e.need("parts")?,
+                drawings: e.need("drawings")?,
+                stays_minutes: e.need("stays_minutes")?,
+            };
+            let gives = find.parts.saturating_add(find.drawings);
+            if !(1..=100).contains(&gives) || !(1..=10_000).contains(&find.stays_minutes) {
+                return e.wrong("parts, drawings or stays_minutes is out of range");
+            }
+            e.skip(&["name", "description"]);
+            e.done()?;
+            finds.push(find);
+        }
+
         let mut parts = Vec::new();
         for (id, mut e) in each("parts") {
             #[derive(Deserialize)]
@@ -1029,6 +1047,7 @@ impl Content {
             stages,
             unlocks,
             clocks,
+            finds,
             parts,
             trades,
             fare,
