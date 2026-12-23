@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Writes the piece by the brook for Unreal: shapes, pictures, places, fine ground, water, views.
 
-    python3 world/unreal/brook_files.py      after make_files.py and scans.py; about ten seconds
+    python3 world/unreal/brook_files.py      after make_files.py and scans.py; about a minute
 
 Into unreal/Data/Made/brook, which stays out of git. unreal/Make/brook.py builds the level from it.
 Shapes are written x north, y up, z east, in metres, so that Unreal reads them as X, Y, Z in cm.
@@ -17,6 +17,7 @@ import numpy as np
 from PIL import Image
 
 import guild
+import lighter
 import patch
 import plants
 import trees
@@ -163,7 +164,7 @@ def main():
         (OUT / folder).mkdir(parents=True)
     patch.main(OUT)
     data = np.load(OUT / "patch.npz")
-    about = {"scans": {}, "shapes": {}, "cut": [], "steps": {}, "from": trees.FROM}
+    about = {"scans": {}, "shapes": {}, "cut": [], "steps": {}, "from": trees.FROM, "lighter": {}, "lighter_from": lighter.FROM}
     for name in (BARK, PINE, STONE):
         pictures(name, OUT / "pictures")
     for name in SOIL:
@@ -185,7 +186,7 @@ def main():
         parts = {name: part for name, part in scanned(scan).items() if name in wanted}
         for name, (p, n, uv, i) in parts.items():
             c = np.ones((len(p), 4))
-            about["shapes"][name] = trees.write({"Scan": dict(p=p, n=n, uv=uv, i=i, c=c)}, OUT / f"shapes/{name}.glb")
+            about["shapes"][name] = lighter.write({"Scan": dict(p=p, n=n, uv=uv, i=i, c=c)}, OUT / f"shapes/{name}.glb")
             about["scans"][name] = scan
             wanted.discard(name)
         if parts and scan not in about["cut"] and pictures(scan, OUT / "pictures"):
@@ -210,6 +211,7 @@ def main():
             if len(many) > 1:
                 about["steps"][name] = many
 
+    about["lighter"] = lighter.listed(about["shapes"])
     wanted -= set(about["shapes"]) | {f"{name}_far{k}" for name, many in about["steps"].items() for k in range(1, len(many))}
     assert not wanted, f"no shape for {wanted}"
 
