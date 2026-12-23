@@ -42,18 +42,23 @@ pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
-pub use view::{Cart, Me, Note, Other, Parcel, Point, Said, State, TeamMap, Vehicle, POINT_US};
+pub use view::{
+    Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
+};
 
-use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
+use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
-use ff_content::{Amounts, Content, ItemId, RecipeId};
+use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
+use ff_hands::Setting;
+pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
 use ff_terrain::Map;
 use offline::Offline;
 use online::{Address, Online};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use view::View;
 pub use work::Left;
@@ -95,6 +100,9 @@ pub struct MirrorReport {
     pub confirmed: u64,
 }
 
+/// The item that looks like any key part in a machine and is none.
+pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
+
 pub struct Client {
     view: View,
     source: Source,
@@ -102,6 +110,8 @@ pub struct Client {
     address: String,
     /// One word for the menus, about how this game began.
     remark: Option<&'static str>,
+    /// Where the player keeps blueprints, if anywhere.
+    blueprints: Option<PathBuf>,
 }
 
 enum Source {
@@ -131,8 +141,16 @@ impl work::Game for Source {
         self.wish(view, command)
     }
 
-    fn recipe(&self, view: &View, machine: EntityId) -> Option<RecipeId> {
-        self.factory(view, machine)?.0.view(&view.content, machine)?.recipe
+    fn setting(&self, view: &View, entity: EntityId) -> Setting {
+        let Some(seen) = self.factory(view, entity).and_then(|f| f.0.view(&view.content, entity)) else {
+            return Setting::default();
+        };
+        let set = |f: &(u8, Filter)| !matches!(f.1, Filter::Anything {});
+        Setting {
+            recipe: seen.recipe,
+            speed: Some(seen.speed).filter(|s| *s != 100 && *s != 0),
+            filters: seen.filters.into_iter().filter(set).collect(),
+        }
     }
 }
 
@@ -147,7 +165,7 @@ impl Client {
     pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
-        Self { view, source, address: String::new(), remark: None }
+        Self { view, source, address: String::new(), remark: None, blueprints: None }
     }
 
     /// Connects to a server, in the background: see `state`. `address` is what the server
@@ -182,7 +200,56 @@ impl Client {
         let view = View::new(content, land);
         let (place, address): (Address, _) = (address.parse()?, address.to_owned());
         let source = Source::Online(Box::new(Online::new(&view, place, name, team, token, code)?));
-        Ok(Self { view, source, address, remark: None })
+        Ok(Self { view, source, address, remark: None, blueprints: None })
+    }
+
+    /// The land of the rounds (the pack that `--round-map` of the server names). Without
+    /// it a game that is sent into a round ends with `Parting::Map`.
+    pub fn with_round_land(mut self, land: Arc<Map>) -> Self {
+        if let Source::Online(s) = &mut self.source {
+            s.set_round_land(land);
+        }
+        self
+    }
+
+    /// Whether the land of the rounds was given, so that this game can follow into one.
+    pub fn has_round_land(&self) -> bool {
+        matches!(&self.source, Source::Online(s) if s.has_round_land())
+    }
+
+    /// In a round: seconds until it ends, until the exits open, and until the exit lets
+    /// this player out.
+    pub fn round_times(&self) -> Option<(f64, f64, Option<f64>)> {
+        let (Some(round), Source::Online(s)) = (&self.view.round, &self.source) else { return None };
+        let left = |step: u64| (step as f64 - s.shown_steps()).max(0.0) / ff_base::STEPS_PER_SECOND as f64;
+        Some((left(round.ends), left(round.exits_open), round.leaves.map(left)))
+    }
+
+    /// The number of the world the server has let the player into. It changes when the
+    /// player crosses over; then `land` is another, too.
+    pub fn world_id(&self) -> Option<u64> {
+        match &self.source {
+            Source::Offline(_) => None,
+            Source::Online(s) => s.world(),
+        }
+    }
+
+    /// At home: whether this player wants to set off into a round. The team sets off when
+    /// all of it who are online want to. Lost while the line is down.
+    pub fn ready(&mut self, yes: bool) {
+        if let Source::Online(s) = &mut self.source {
+            s.ready(yes);
+        }
+    }
+
+    /// Who of the team wants to set off, at home.
+    pub fn party(&self) -> Option<&Party> {
+        self.view.party.as_ref()
+    }
+
+    /// The round one is in, with the chests nearby.
+    pub fn round(&self) -> Option<&RoundNews> {
+        self.view.round.as_ref()
     }
 
     /// The own player, once the server has said who that is.
@@ -267,7 +334,14 @@ impl Client {
             self.view.swing = Some(Swing { yaw, pitch, turn, reach, buttons, right, forward, ..fights::at_rest() });
             return 0;
         }
-        self.source.wish(&mut self.view, command)
+        let number = self.source.wish(&mut self.view, command.clone());
+        self.view.asked.insert(number, command);
+        number
+    }
+
+    /// Events and own wishes carried out, of the last [`Client::update`].
+    pub fn happened(&self) -> &[Happened] {
+        &self.view.happened
     }
 
     /// Where the player looks, in degrees above the horizon, for others to see. Holds until the
@@ -291,8 +365,19 @@ impl Client {
             Source::Offline(s) => s.update(&mut self.view, microseconds),
             Source::Online(s) => s.update(&mut self.view, microseconds),
         }
+        self.view.happened.clear();
         for note in self.view.notes.iter().skip(before) {
             self.view.hands.work.hear(note);
+            match note {
+                Note::Event(event) => self.view.happened.push(Happened::Event(event.clone())),
+                Note::Done { number } => {
+                    self.view.happened.extend(self.view.asked.remove(number).map(Happened::Did));
+                }
+                Note::Refused { number, .. } | Note::NotKnown { number } => {
+                    self.view.asked.remove(number);
+                }
+                _ => {}
+            }
         }
         self.work(microseconds as f64 / 1e6);
         self.view.walker.part()
@@ -344,6 +429,11 @@ impl Client {
         &self.view.carts
     }
 
+    /// Barter offers of all teams, by yard.
+    pub fn offers(&self) -> &BTreeMap<EntityId, ff_protocol::OfferSeen> {
+        &self.view.offers
+    }
+
     /// The own team's routes for them.
     pub fn routes(&self) -> &BTreeMap<EntityId, Vec<RouteStop>> {
         &self.view.routes
@@ -368,8 +458,17 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Fight, SetRoute, Sheathe};
-        let needs_server = matches!(command, SetRoute { .. } | AssignCart { .. } | Draw {} | Sheathe {} | Fight { .. });
+        use PlayerCommand::{AssignCart, Draw, Fight, OfferTrade, RobCart, SetRoute, Sheathe};
+        let needs_server = matches!(
+            command,
+            SetRoute { .. }
+                | AssignCart { .. }
+                | OfferTrade { .. }
+                | RobCart { .. }
+                | Draw {}
+                | Sheathe {}
+                | Fight { .. }
+        );
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});
         }
@@ -389,7 +488,8 @@ impl Client {
             }
             PlayerCommand::PlacePart { machine, item } => {
                 let view = self.machine(machine).ok_or(Refusal::NoSuchThing {})?;
-                let fits = view.part_missing && view.key_part == Some(item);
+                let heart = self.view.content.find_item(HOLLOW_HEART) == Some(item) && !view.on;
+                let fits = view.part_missing && view.key_part.is_some_and(|k| k == item || heart);
                 fits.then(|| vec![(item, 1)]).ok_or(Refusal::NotPossibleHere {})
             }
             _ => Ok(cost),

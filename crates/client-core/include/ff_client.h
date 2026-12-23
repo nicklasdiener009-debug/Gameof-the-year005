@@ -47,6 +47,8 @@ typedef struct FfOpen {
     const char *code; /* only for a new player in a team that has members already: one of them reads
                        * out their FfTeam.join_code. Small letters, spaces and dashes don't matter.
                        * Else NULL */
+    const uint8_t *round_map; /* the pack of the map of the expeditions, or NULL: then one can't set off */
+    size_t round_map_size;
 } FfOpen;
 
 /* A place in millimetres, exactly as in the simulation. */
@@ -84,10 +86,12 @@ enum {
     FF_STOP_CRAFTING = 15, /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
     FF_SET_SPEED = 16,   /* entity (a crafter or extractor), amount (percent): see ff_settings */
     FF_RESET_PIN = 17,   /* entity (a generator or gearbox that is FF_PIN_BROKEN); costs nothing */
+    FF_SET_RANK = 49,   /* entity (a clutch); amount: 1 opens first, up to 3, 0 never */
     FF_SET_FILTER = 18,  /* from (an exit of a sorter or splitter), id (FF_LETS_NOTHING and so on), items, item_count */
                          /* a splitter takes only FF_LETS_ANYTHING and FF_LETS_SHARE, with amount (1 to 8) */
     FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
     FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
+    FF_EXIT = 28,        /* nothing: on an expedition, begins to leave at the exit one stands in */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
     FF_DISMOUNT = 31,    /* nothing else */
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
@@ -105,7 +109,8 @@ enum {
     FF_GIVE_FOR_CLOCK = 42, /* id (guild clock), item, amount; list 0: mend it, 1 to 4: choose its bonus
                              * (the first choice is free, amount 0). Within 20 m of the clock */
     FF_KEEP_DRAWING = 43,   /* id (guild clock), item (the number of the unlock). Within 20 m */
-    FF_REFIT = 45         /* entity (a machine that digs), id (the machine to set there instead) */
+    FF_REFIT = 45,        /* entity (a machine that digs), id (the machine to set there instead) */
+    FF_LOOK = 58          /* amount (as FfMe.look): how to look from now on */
 };
 
 /* What an exit of a sorter or splitter lets through. */
@@ -209,6 +214,7 @@ typedef struct FfMe {
     uint32_t at;
     int32_t in_hand;
     int32_t worn[7];
+    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
 } FfMe;
 
 /* Somebody else. */
@@ -225,6 +231,7 @@ typedef struct FfBody {
                            * taken away has been in FfFrame.gone already */
     int32_t in_hand;      /* an item, or -1 */
     int32_t worn[7];      /* items, or -1: head, chest, stomach, left arm, right arm, left leg, right leg */
+    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
 } FfBody;
 
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */
@@ -300,6 +307,7 @@ enum {
     FF_NOT_KNOWN = 12, /* number: nobody can say whether it was done, because the same player has
                        * played from another place meanwhile. It is not tried again */
     FF_CLOCK_CHANGED = 13, /* item (the number of the guild clock): it runs, or has another bonus */
+    FF_TRIP_OVER = 70,  /* back home: amount is 1 when what was carried came along */
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
@@ -475,6 +483,9 @@ typedef struct FfFrame {
     const FfFights *fights; /* never NULL */
     const FfParcel *parcels; /* all of the own team in sight */
     size_t parcel_count;
+    uint32_t land; /* counts up when the player is on other land, as after a crossing to or from
+                    * an expedition: ask ff_land and ff_tile anew and drop what was built from them */
+    uint32_t reserved4;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */
@@ -690,7 +701,7 @@ enum {
     FF_EXTRACTOR = 1, FF_CRAFTER = 2, FF_GENERATOR = 3, FF_STORAGE = 4, FF_POWER_STORAGE = 5, FF_SPECIAL = 6,
     FF_BELT = 11, FF_LIFT = 12, FF_SPLITTER = 13, FF_MERGER = 14, FF_SORTER = 15, FF_PIPE = 16, FF_PUMP = 17,
     FF_SHAFT = 18, FF_GEARBOX = 19, FF_CART = 20, FF_RAIL = 21, FF_BOAT = 22, FF_MOUNT = 23, FF_HAND_CART = 24,
-    FF_PIPE_CROSS = 25,
+    FF_PIPE_CROSS = 25, FF_POST = 26, FF_CLUTCH = 27,
     FF_WALLS_AND_FLOORS = 31
 };
 
@@ -888,7 +899,8 @@ typedef struct FfFelt {
 
 enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4,
        FF_USE_STEAL = 5, FF_USE_STRIKE = 6, FF_USE_DROP = 7, FF_USE_PICK_UP = 8,
-       FF_USE_BEAT = 9 };
+       FF_USE_BEAT = 9, FF_USE_ROB = 10, FF_USE_REPAIR = 11, FF_USE_DECOY = 12, FF_USE_LEAVE = 13,
+       FF_USE_LOOT = 14, FF_USE_TAKE = 15 };
 
 typedef struct FfHands {
     uint32_t size;

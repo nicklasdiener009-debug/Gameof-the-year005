@@ -11,10 +11,12 @@ use ff_api::{
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
-use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, TransportKind, Unlock, UnlockId};
+use ff_content::{
+    Amounts, Content, ItemId, MachineId, MachineKind, Source, TransportId, TransportKind, Unlock, UnlockId,
+};
 use ff_hands::{Section, What};
 use ff_protocol::{
-    BodyNews, CartTrip, End, JoinCode, MarkSeen, Mate, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES,
+    BodyNews, CartTrip, End, JoinCode, MarkSeen, Mate, Moving, OfferSeen, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES,
 };
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
@@ -38,6 +40,14 @@ pub enum State {
     Playing,
     /// Over, and why, for a person to read.
     Ended(String),
+}
+
+/// What [`Client::happened`](crate::Client::happened) tells.
+#[derive(Clone, Debug)]
+pub enum Happened {
+    Event(Event),
+    /// A wish of the own player that was carried out.
+    Did(PlayerCommand),
 }
 
 /// What happened. The engine reads them once, in order.
@@ -73,6 +83,27 @@ pub enum Note {
         number: u32,
     },
     Event(Event),
+}
+
+/// At home, before setting off into a round.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Party {
+    /// Those of the own team who want to set off.
+    pub ready: Vec<PlayerId>,
+    /// Why they can't although they want to.
+    pub why: Option<Refusal>,
+}
+
+/// What the server tells of the round one is in.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct RoundNews {
+    /// Steps of the round's world, as in `Health`.
+    pub exits_open: u64,
+    pub ends: u64,
+    /// When the exit lets this player out.
+    pub leaves: Option<u64>,
+    /// Those within 10 m: number, item and how many. `PlayerCommand::Take` takes from one.
+    pub chests: Vec<(EntityId, ItemId, u32)>,
 }
 
 /// The own body.
@@ -265,6 +296,8 @@ pub struct View {
     pub carts: Vec<Cart>,
     /// Of the own team.
     pub routes: BTreeMap<EntityId, Vec<RouteStop>>,
+    /// Barter offers of all teams, by yard.
+    pub offers: BTreeMap<EntityId, OfferSeen>,
     /// Those of the own team in sight.
     pub parcels: BTreeMap<EntityId, Parcel>,
     pub building: Building,
@@ -287,7 +320,15 @@ pub struct View {
     pub join_code: JoinCode,
     /// Counts the changes of `unlocks`, `progress` and `join_code`.
     pub learned: u64,
+    /// At home: who of the team wants to set off.
+    pub party: Option<Party>,
+    /// In a round.
+    pub round: Option<RoundNews>,
     pub notes: Vec<Note>,
+    /// Wishes not yet answered, by their numbers.
+    pub asked: BTreeMap<u32, PlayerCommand>,
+    /// What happened in the last update, for whoever must not take the notes away.
+    pub happened: Vec<Happened>,
 }
 
 impl View {
@@ -312,6 +353,7 @@ impl View {
             others: vec![],
             carts: vec![],
             routes: BTreeMap::new(),
+            offers: BTreeMap::new(),
             parcels: BTreeMap::new(),
             vehicles: vec![],
             building: Building::new(),
@@ -326,8 +368,29 @@ impl View {
             talk: Talk::default(),
             join_code: JoinCode::default(),
             learned: 0,
+            party: None,
+            round: None,
             notes: vec![],
+            asked: BTreeMap::new(),
+            happened: vec![],
         }
+    }
+
+    /// The player is in another world now. What was built has been hidden already; what
+    /// the keys hold stays.
+    pub fn leave_world(&mut self) {
+        let input = self.walker.input;
+        let fresh = Self::new(self.content.clone(), self.land.clone());
+        self.walker = fresh.walker;
+        self.walker.input = input;
+        (self.swing, self.pressed, self.armed) = (None, 0, false);
+        (self.swords, self.others, self.vehicles, self.carts) = (vec![], vec![], vec![], vec![]);
+        (self.hands, self.index, self.slots, self.routes) = (fresh.hands, fresh.index, vec![], fresh.routes);
+        (self.health, self.does, self.part_lies) = (fresh.health, fresh.does, None);
+        self.parcels = fresh.parcels;
+        (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
+        (self.party, self.round) = (None, None);
+        self.learned += 1;
     }
 
     pub fn end(&mut self, why: End, words: String) {
@@ -623,6 +686,11 @@ impl View {
     }
 
     /// The load of a cart, if it is ours and near enough.
+    /// Whether this yard belongs to another team that offers a trade there.
+    pub(crate) fn foreign(&self, yard: EntityId) -> bool {
+        self.offers.get(&yard).is_some_and(|o| o.team != self.team)
+    }
+
     fn reach_cart(&self, cart: &Cart, reach: u64) -> Result<Vec<Stack>, Refusal> {
         let trip = cart.trip.as_ref().ok_or(Refusal::NotYours {})?;
         let [x, y, z] = cart.feet.map(|v| v as i32);
@@ -670,7 +738,8 @@ impl View {
                 }
                 route.iter().try_for_each(|r| free(r).map(|_| ()))?;
                 stops.iter().try_for_each(|s| self.yard(s.yard).map(|_| ()))?;
-                near(stops)?;
+                let own: Vec<RouteStop> = stops.iter().filter(|s| !self.foreign(s.yard)).cloned().collect();
+                near(&own)?;
                 carts::plan(stops, self, &*self.land, &(&*self.land, &self.building)).map(|_| vec![])
             })(),
             PlayerCommand::AssignCart { route, kind } => (|| {
@@ -688,6 +757,18 @@ impl View {
                 known.build_cost.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
                 Ok(known.build_cost.clone())
             })(),
+            // Only the server knows whether a raid is on.
+            PlayerCommand::RobCart { cart } => {
+                let cart = self.carts.iter().find(|c| c.entity == *cart)?;
+                (cart.team != self.team).then_some(vec![]).ok_or(Refusal::NotPossibleHere {})
+            }
+            PlayerCommand::OfferTrade { yard, .. } => {
+                let near = carts::Built::distance(self, *yard, self.walker.pos) <= BUILD_REACH_MM;
+                let own = self.building.get(*yard).is_some_and(|b| b.team == self.team);
+                own.then_some(())
+                    .ok_or(Refusal::NotPossibleHere {})
+                    .and(near.then_some(vec![]).ok_or(Refusal::TooFar {}))
+            }
             PlayerCommand::Take { entity, item, amount } => {
                 let cart = self.carts.iter().find(|c| c.entity == *entity)?;
                 self.reach_cart(cart, HAND_REACH_MM).and_then(|load| {
@@ -817,6 +898,21 @@ impl View {
         Ok((due, back))
     }
 
+    /// What setting another mine over one costs: the difference of the two machines. The
+    /// belts to it may change the price by a little.
+    pub fn refit_price(&self, entity: EntityId, kind: MachineId) -> Amounts {
+        let mut due = self.content.machine(kind).map(|m| m.build_cost.clone()).unwrap_or_default();
+        for (item, n) in &mut due {
+            for (_, r) in
+                self.building.cost(&self.content, entity).unwrap_or_default().iter().filter(|(i, _)| i == item)
+            {
+                *n = n.saturating_sub(*r);
+            }
+        }
+        due.retain(|(_, n)| *n > 0);
+        due
+    }
+
     pub fn line_price(&self, kind: TransportId, points: &[Pos]) -> Amounts {
         let Some(t) = self.content.transport(kind) else { return vec![] };
         let long: u64 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
@@ -850,9 +946,15 @@ impl View {
 
     /// Are the hands free for this? The same rule as in the world; only the middle of a blow is not known here.
     fn hands_free(&self, command: &PlayerCommand) -> bool {
-        use PlayerCommand::{CancelSignUp, Draw, Fight, Move, SetCrest, Sheathe, SignUp, StopCrafting};
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting};
         match command {
-            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} | SetCrest { .. } => true,
+            Move { .. }
+            | Fight { .. }
+            | StopCrafting {}
+            | SignUp { .. }
+            | CancelSignUp {}
+            | SetCrest { .. }
+            | SetLook { .. } => true,
             Draw {} | Sheathe {} => !self.lies() && self.armed == matches!(command, Sheathe {}),
             _ => !self.lies() && !self.armed,
         }
@@ -881,7 +983,11 @@ impl View {
                 return self.walker.riding.map(|_| vec![]).ok_or(Refusal::NotPossibleHere {});
             }
             // Answered above.
-            PlayerCommand::Mount { .. } | PlayerCommand::SetRoute { .. } | PlayerCommand::AssignCart { .. } => {
+            PlayerCommand::Mount { .. }
+            | PlayerCommand::SetRoute { .. }
+            | PlayerCommand::AssignCart { .. }
+            | PlayerCommand::OfferTrade { .. }
+            | PlayerCommand::RobCart { .. } => {
                 return Err(Refusal::NoSuchThing {});
             }
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => {
@@ -905,10 +1011,12 @@ impl View {
                     self.may(|u| u.recipes.contains(recipe))?;
                 }
             }
+            PlayerCommand::SetSpeed { entity, .. } | PlayerCommand::SetFilter { entity, .. } => {
+                self.touch(*entity, BUILD_REACH_MM)?;
+            }
             PlayerCommand::SetSwitch { entity, .. }
-            | PlayerCommand::SetSpeed { entity, .. }
             | PlayerCommand::ResetPin { entity }
-            | PlayerCommand::SetFilter { entity, .. }
+            | PlayerCommand::SetRank { entity, .. }
             | PlayerCommand::Take { entity, .. }
             | PlayerCommand::Upgrade { entity } => {
                 self.touch(*entity, HAND_REACH_MM)?;
@@ -963,12 +1071,16 @@ impl View {
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} | PlayerCommand::SetCrest { .. } => {}
             PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => {}
+            PlayerCommand::SetLook { look } => {
+                ff_api::Look::from_bytes(look.bytes()).ok_or(Refusal::Invalid {})?;
+            }
             // Only the server knows the raid: it decides.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}
             | PlayerCommand::Damage { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
+            | PlayerCommand::Repair { .. }
             | PlayerCommand::PickUpPart {} => {}
             // Not part of the world yet.
             PlayerCommand::Cross { .. }
@@ -986,6 +1098,10 @@ impl View {
 
 impl carts::Built for View {
     fn yard(&self, entity: EntityId) -> Result<Pos, Refusal> {
+        // Another team's yard with an offer, however far.
+        if let Some(offer) = self.offers.get(&entity).filter(|o| o.team != self.team) {
+            return Ok(offer.pos);
+        }
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
         if built.team != self.team {
             return Err(Refusal::NotYours {});

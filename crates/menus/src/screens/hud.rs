@@ -31,6 +31,8 @@ pub struct Hud {
     /// Where the eye is and looks, and what of the team is marked or pointed at.
     pub sights: Value,
     season: Value,
+    /// The clock of an expedition, or null at home.
+    expedition: Value,
     /// The answer to the plan kept on the screen.
     plan: Value,
     since: f64,
@@ -57,6 +59,7 @@ impl Hud {
         self.body = door.ask(&json!({"ask": "body"}));
         self.talk = door.ask(&json!({"ask": "talk"}));
         self.season = door.ask(&json!({"ask": "season"}));
+        self.expedition = door.ask(&json!({"ask": "expedition"}));
     }
 
     /// `wide` is how wide the player sees, in degrees.
@@ -67,6 +70,7 @@ impl Hud {
         self.lines(&p, screen);
         self.leaf(&p, kit, play, screen, now);
         self.season(&p, kit, screen);
+        self.expedition(&p, kit, screen);
         self.plan(&p, kit, screen);
         hands(&p, kit, play, screen);
         self.wounds(&p, kit, play, screen);
@@ -249,6 +253,32 @@ impl Hud {
         let middle = place.center().x;
         kit.write(p, pos2(middle, place.top() + 16.0), Align2::CENTER_CENTER, &title, BODY, HEAD, Weight::Bold);
         kit.write(p, pos2(middle, place.top() + 36.0), Align2::CENTER_CENTER, &yields, SMALL, SOFT, Weight::Regular);
+    }
+
+    /// On an expedition: how long is left, and when one can get out.
+    fn expedition(&self, p: &Painter, kit: &Kit, screen: Rect) {
+        let e = &self.expedition;
+        let ends = num(&e["ends_s"]);
+        if ends <= 0.0 {
+            return;
+        }
+        let w = &kit.words;
+        let clock = |seconds: f64| {
+            let whole = seconds as u64;
+            w.with("raid.minutes", &[("m", &(whole / 60).to_string()), ("s", &format!("{:02}", whole % 60))])
+        };
+        let title = w.with("hud.expedition", &[("time", &clock(ends))]);
+        let (leaves, exits) = (&e["leaves_s"], num(&e["exits_s"]));
+        let under = match () {
+            () if !leaves.is_null() => w.with("hud.expedition.leaving", &[("n", &w.number(num(leaves), 0))]),
+            () if exits > 0.0 => w.with("hud.expedition.closed", &[("time", &clock(exits))]),
+            () => w.say("hud.expedition.open"),
+        };
+        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 80.0), vec2(300.0, 50.0));
+        kit.look.plate(p, "leaf", place.expand(4.0));
+        let middle = place.center().x;
+        kit.write(p, pos2(middle, place.top() + 16.0), Align2::CENTER_CENTER, &title, BODY, HEAD, Weight::Bold);
+        kit.write(p, pos2(middle, place.top() + 36.0), Align2::CENTER_CENTER, &under, SMALL, SOFT, Weight::Regular);
     }
 
     /// What the plan kept on the screen still needs: each machine with how many stand of

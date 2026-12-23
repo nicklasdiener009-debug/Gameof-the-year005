@@ -21,9 +21,10 @@ fn all_bytes(f: &Factory) -> Vec<Vec<u8>> {
 }
 
 /// Three sites with a maker each, run for a while.
-fn world<'a>(c: &'a Content, seed: u64, size: usize) -> (Factory, Vec<Maker<'a>>) {
+fn world<'a>(c: &'a Content, seed: u64, size: usize, grid: bool) -> (Factory, Vec<Maker<'a>>) {
     let mut f = Factory::new(c, SITES);
     let mut makers: Vec<_> = (0..SITES).map(|s| Maker::new(c, seed * 10 + u64::from(s), s)).collect();
+    makers.iter_mut().for_each(|m| m.grid = grid);
     makers.iter_mut().for_each(|m| m.build(&mut f, size, &mut |_, _| ()));
     (f, makers)
 }
@@ -42,7 +43,7 @@ fn change(c: &Content, m: &mut Maker, all: &mut [&mut Factory]) {
 fn loading_changes_nothing_that_follows() {
     let c = fast(with_wide_tanks());
     for seed in 0..8 {
-        let (mut never, mut makers) = world(&c, seed, 30);
+        let (mut never, mut makers) = world(&c, seed, 30, true);
         let (mut often, mut mirror) = (never.clone(), never.clone());
         for tick in 1..=2500 {
             never.tick(&c);
@@ -127,7 +128,7 @@ fn the_order_of_building_does_not_show() {
 #[test]
 fn sites_are_independent() {
     let c = content();
-    let (mut whole, _) = world(&c, 79, 60);
+    let (mut whole, _) = world(&c, 79, 60, false);
     let mut backwards = whole.clone();
     let parts: Vec<Factory> = std::thread::scope(|s| {
         let threads: Vec<_> = (0..SITES)
@@ -205,7 +206,7 @@ fn damaged_bytes_never_panic() {
     for seed in 0..6 {
         // Half of the sites come from other content, with parked items and old runs.
         let old = if seed % 2 == 0 { c.clone() } else { rebalanced(&c, &mut rng) };
-        let (mut f, _) = world(&old, 200 + seed, 14);
+        let (mut f, _) = world(&old, 200 + seed, 14, true);
         (0..400 * seed).for_each(|_| f.tick(&old));
         let saved = all_bytes(&f);
         saved.iter().enumerate().for_each(|(s, b)| load(&c, &mut f, s as u16, b));
@@ -458,7 +459,7 @@ fn a_save_from_other_content_goes_on() {
     let (to_new, to_old) = (new.renumber(&old.names()), old.renumber(&new.names()));
     assert_ne!(old.find_item("plank"), new.find_item("plank"));
 
-    let (mut f, _) = world(&old, 4, 50);
+    let (mut f, _) = world(&old, 4, 50, true);
     (0..700).for_each(|_| f.tick(&old));
     let mut g = Factory::new(&new, 1);
     g.read_site(&new, SiteId(0), &mut Reader::renumbered(&bytes(&f, 0), &to_new)).unwrap();

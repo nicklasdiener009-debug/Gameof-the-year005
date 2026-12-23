@@ -28,16 +28,21 @@
 //! - Liquids count in litres and never leave a machine by hand. How pipes work is in
 //!   `pipes.rs`. Whoever takes down a machine or changes its recipe loses the liquid in it.
 //!
-//! Not there yet, and refused: gases, pumps, pipes that branch, carts,
-//! machines with a second supply. Power storage does nothing, and shafts have no limit.
+//! - What runs into a mine while it digs is a product that has to go out through pipes: without
+//!   room for it the digging stops.
+//!
+//! Not there yet, and refused: gases, carts, and machines other than engines with a second
+//! supply. Shafts have no limit.
 
 mod belt;
 mod clock;
+mod flow;
 mod look;
 mod node;
 mod pipes;
 mod power;
 mod share;
+mod sharing;
 mod site;
 mod slab;
 mod state;
@@ -70,6 +75,8 @@ pub struct Flows {
 /// What a player sees when looking at a machine.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct View {
+    /// The recipes of a pattern, the one being worked on first; empty for every other machine.
+    pub pattern: Vec<RecipeId>,
     /// How often it has been improved: the first tier of `Machine::tiers` is 1.
     pub tier: u8,
     /// How many tiers there are for this machine.
@@ -80,6 +87,8 @@ pub struct View {
     pub part_missing: bool,
     pub recipe: Option<RecipeId>,
     pub on: bool,
+    /// Of a clutch: when it opens by itself, 1 first, 0 never.
+    pub rank: u8,
     pub state: State,
     /// What it waits for, what there is no room for, or what no exit is for: the first one if
     /// there are several. Set with `WaitsForInput`, `OutputFull` and `NoExit` only.
@@ -246,6 +255,19 @@ impl Factory {
         all
     }
 
+    /// The solids in a machine, one pile at a time: what `contents` would give, without
+    /// searching the sites or making a list. For whoever looks through a whole factory.
+    pub fn each_inside(&self, content: &Content, site: SiteId, entity: EntityId, mut each: impl FnMut(ItemId, u32)) {
+        let Some(site) = self.sites.get(usize::from(site.0)) else { return };
+        if let Some(Built::Node(n)) = site.built.get(&entity) {
+            site::each_held(&site.nodes[*n], true, &mut |item, amount| {
+                if site::is_solid(content, item) {
+                    each(item, amount);
+                }
+            });
+        }
+    }
+
     /// What the tiers of a machine have cost, with the key parts that are in it.
     pub fn built_in(&self, content: &Content, entity: EntityId) -> Amounts {
         let Some((m, grade)) = self.graded(content, entity) else { return vec![] };
@@ -381,6 +403,14 @@ impl Factory {
     pub fn write_site(&self, site: SiteId, out: &mut Vec<u8>) {
         if let Some(s) = self.sites.get(usize::from(site.0)) {
             s.write(out);
+        }
+    }
+
+    /// Tells the pipes of a site that have no heights where their ends are. Saves from before
+    /// heights counted have none; for all others this changes nothing.
+    pub fn level_pipes(&mut self, site: SiteId, high: impl Fn(PortRef) -> Option<i32>) {
+        if let Some(s) = self.sites.get_mut(usize::from(site.0)) {
+            s.level_pipes(high);
         }
     }
 

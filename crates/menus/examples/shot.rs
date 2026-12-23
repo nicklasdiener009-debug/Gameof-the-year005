@@ -43,6 +43,11 @@ impl Door for Sample {
         if q["ask"] == "season" {
             return self.3.clone();
         }
+        // The game answers this one itself, not the screens.
+        if q["ask"] == "blueprints" {
+            let sample = include_str!("../../screens/sample/blueprints.json");
+            return serde_json::from_str(sample).expect("the blueprints");
+        }
         self.0.ask(q)
     }
     fn land(&self) -> Option<Arc<Shape>> {

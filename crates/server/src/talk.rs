@@ -28,19 +28,19 @@ impl Talk {
     }
 
     /// `None`: nothing to tell anybody.
-    pub fn said(&mut self, game: &Game, player: PlayerId, name: &str, text: &str) -> Option<ServerMessage> {
+    pub fn said(&mut self, now: u64, player: PlayerId, name: &str, text: &str) -> Option<ServerMessage> {
         let text: String = text.chars().filter(|c| shows(*c)).collect();
         let text = text.trim();
-        (!text.is_empty() && self.may(game.world.step())).then(|| ServerMessage::Said {
+        (!text.is_empty() && self.may(now)).then(|| ServerMessage::Said {
             player,
             name: name.into(),
             text: text.into(),
         })
     }
 
-    pub fn pointed(&mut self, game: &Game, player: PlayerId, name: &str, pos: Pos) -> Option<ServerMessage> {
+    pub fn pointed(&mut self, now: u64, game: &Game, player: PlayerId, name: &str, pos: Pos) -> Option<ServerMessage> {
         let at = game.world.players().get(player)?.pos;
-        (at.within(pos, FARTHEST_MM) && self.may(game.world.step())).then(|| ServerMessage::Pointed {
+        (at.within(pos, FARTHEST_MM) && self.may(now)).then(|| ServerMessage::Pointed {
             player,
             name: name.into(),
             pos,

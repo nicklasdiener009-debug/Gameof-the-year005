@@ -54,6 +54,8 @@ private:
 	UStaticMesh* Weapon(uint32 Which) const;
 	/// The team's cloth, and the armour that somebody who fights wears.
 	void Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], bool bNear);
+	/// Skin and clothes as somebody chose them, `FfBody.look`.
+	void Tone(USkeletalMeshComponent* Body, uint32 Look);
 	void Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 	void DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 
@@ -68,6 +70,8 @@ private:
 	UPROPERTY() TObjectPtr<USkeletalMesh> HipCloth;
 	/// The near body without its cap, for those who wear something on the head; or null.
 	UPROPERTY() TObjectPtr<USkeletalMesh> Bare;
+	/// The clockwork guard of a ruin, one body at every distance; or null.
+	UPROPERTY() TObjectPtr<USkeletalMesh> Guard;
 	/// Padded, riveted and plate, each for head, body and limbs; and what each body has on, three a body.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Armour;
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Worn;

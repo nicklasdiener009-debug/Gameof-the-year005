@@ -142,6 +142,7 @@ machine.rendering_vat.description | Gets useful goods back out of mud, slag and 
 machine.water_intake.description | Draws water from a spring and pushes it into your pipes.
 machine.horse_mill.description | A horse walks in circles and your machines turn. Keep the feed box full.
 machine.water_wheel.description | The river does the work and never asks for food. Build it where the water runs.
+machine.millpond_wheel.description | Saves the river's water while nobody needs it, and pours it out in a surge when the line runs short.
 machine.windmill.description | Strong in a gale, lazy in a calm. Count on its weakest moment, not its best.
 machine.coal_engine.description | Burns coal and boils water for steady force anywhere. If either runs dry, everything on its shaft stops.
 machine.chest.description | A box for whatever you can't carry. Belts can fill it and empty it.
@@ -149,7 +150,7 @@ machine.storehouse.description | Room for a whole line's goods, with two belts i
 machine.cistern.description | A tank that keeps a pipe calm when supply and demand don't agree.
 machine.market_hall.description | Buys what you have too much of. Useful for surplus, and for left-overs nobody wants.
 machine.wall_store.description | Bricks and iron go in, and the walls near it stay strong. When it's empty, they crumble.
-machine.expedition_gate.description | Leave through here to search the guild's ruins. What you carry back is yours. What you lose out there is gone.
+machine.expedition_gate.description | Stand at it and choose Ready to set off into the guild's ruins. What you carry back is yours. What you lose out there is gone.
 machine.cart_stop.description | Horse carts load and unload here. Build two, join them with a road, and stop carrying.
 # ---- walls
 structure.palisade.description | Pointed logs in a row. Stops the curious and slows down the determined.
@@ -170,6 +171,7 @@ transport.pipe_cross.description | Four openings, no opinion. Joins pipes, or se
 transport.pump_1.description | Two bellows that push liquid uphill, up to a point.
 transport.shaft_1.description | An oak shaft that carries force from a mill to your machines.
 transport.shaft_2.description | A steel shaft for a whole workshop's worth of force.
+transport.clutch.description | A coupling that can be opened. It cuts the line, by hand or by itself when force runs short.
 transport.gearbox_1.description | Turns a shaft around a corner, or splits it in two.
 transport.gearbox_2.description | Corners and branches for steel shafts.
 transport.cargo_rope.description | Two wheels, two handles, and you. A chest you can take along.
@@ -229,7 +231,7 @@ unlock.choice_of_tools.task_2 | Put a Fine Cutter in a bench where materials are
 unlock.field_dressings.lesson | Your cloth line can look after people too. Wounds need different things, so carry a few of each before you go anywhere dangerous.
 unlock.field_dressings.task_1 | Make linen bandages from your own cloth.
 unlock.field_dressings.task_2 | Make splints and a tourniquet, and put them in your pack.
-unlock.great_foundations.lesson | The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it.
+unlock.great_foundations.lesson | The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it. It also opens the Expedition Gate: stand at it, choose Ready to set off, and bring home what you find in the ruins.
 unlock.great_foundations.task_1 | Build a line that makes foundation courses without your help.
 unlock.great_foundations.task_2 | Build a line for builder's hoists.
 unlock.great_foundations.task_3 | Deliver both to the building site. Sell what is left over in the Market Hall.

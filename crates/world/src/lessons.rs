@@ -1,7 +1,7 @@
 //! Tells the lessons what a team does, and looks once a second which tasks are done by that.
 
 use crate::World;
-use ff_api::{BuildKind, EntityId, PlayerId, TeamId};
+use ff_api::{BuildKind, EntityId, PlayerId, SiteId, TeamId};
 use ff_base::TICKS_PER_SECOND;
 use ff_building::Shape;
 use ff_content::{Condition, ItemId, MachineId, MachineKind, RecipeId, TransportKind};
@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// What a team has, as far as its open tasks ask for it: a large factory is a lot to go through.
 struct Has {
-    machines: Vec<(EntityId, MachineId)>,
+    machines: Vec<(SiteId, EntityId, MachineId)>,
     /// In all bags and chests.
     items: BTreeMap<ItemId, u32>,
     /// From each thing to the next ones along belts, pipes and shafts, and if it is a shaft.
@@ -47,13 +47,22 @@ impl World {
                     .collect();
                 let has = self.has(team, &asked);
                 let mut progress = std::mem::take(&mut self.progress);
+                // Each question once: some go through the whole factory, and they are asked twice.
+                let known: Vec<bool> = asked.iter().map(|c| self.holds(&has, c)).collect();
+                let holds = |c: &Condition| {
+                    let at = asked.iter().position(|a| a == c);
+                    at.map_or_else(|| self.holds(&has, c), |i| known[i])
+                };
                 // Ticked tasks are part of what the team is told about its progress.
-                let _ = progress.look(&self.content, team, |c| self.holds(&has, c));
+                let _ = progress.look(&self.content, team, holds);
                 let open: Vec<_> = progress.lessons(&self.content, team).collect();
+                let truths: Vec<(_, Vec<bool>)> = open
+                    .iter()
+                    .map(|lesson| (lesson.unlock, self.open_conditions(lesson).map(holds).collect()))
+                    .collect();
                 self.progress = progress;
-                for lesson in open {
-                    let truths = self.open_conditions(&lesson).map(|c| self.holds(&has, c)).collect();
-                    self.seen_true.insert((team, lesson.unlock), truths);
+                for (unlock, truths) in truths {
+                    self.seen_true.insert((team, unlock), truths);
                 }
             }
         }
@@ -105,10 +114,10 @@ impl World {
             match &built.shape {
                 Shape::Block { kind: BuildKind::Machine { id }, .. } => {
                     if kinds.contains(id) {
-                        has.machines.push((entity, *id));
+                        has.machines.push((built.site, entity, *id));
                     }
                     if items && self.is_chest(*id) {
-                        self.factory.contents(&self.content, entity).iter().for_each(|s| add(s.item, s.amount));
+                        self.factory.each_inside(&self.content, built.site, entity, &mut add);
                     }
                 }
                 Shape::Line { kind, from, to, .. } if ways => {
@@ -131,14 +140,16 @@ impl World {
 
     /// Is it true now? Of what is counted since the lesson began the progress knows itself.
     fn holds(&self, has: &Has, condition: &Condition) -> bool {
-        let of = |kind: MachineId| has.machines.iter().filter(move |(_, id)| *id == kind).map(|(e, _)| *e);
+        let of = |kind: MachineId| has.machines.iter().filter(move |(.., id)| *id == kind).map(|(s, e, _)| (*s, *e));
         match condition {
             Condition::Hold { item, amount } => has.items.get(item).is_some_and(|n| n >= amount),
             Condition::Build { machine, amount } => of(*machine).count() as u64 >= u64::from(*amount),
-            Condition::Feed { machine, item } => {
-                of(*machine).any(|e| self.factory.contents(&self.content, e).iter().any(|s| s.item == *item))
-            }
-            Condition::Join { from, to } => self.leads(has, of(*from).map(|e| (e, true, true)).collect(), to),
+            Condition::Feed { machine, item } => of(*machine).any(|(site, entity)| {
+                let mut found = false;
+                self.factory.each_inside(&self.content, site, entity, |i, _| found |= i == *item);
+                found
+            }),
+            Condition::Join { from, to } => self.leads(has, of(*from).map(|(_, e)| (e, true, true)).collect(), to),
             Condition::Make { .. } | Condition::ByHand { .. } | Condition::Run { .. } => false,
         }
     }

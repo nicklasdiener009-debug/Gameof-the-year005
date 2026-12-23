@@ -15,7 +15,9 @@ use kit::Kit;
 use look::{Look, Weight};
 use screens::{
     bag::Bag,
+    blueprints::Blueprints,
     build::Build,
+    character::Character,
     chat::Chat,
     clocks::Clocks,
     health::Health,
@@ -95,6 +97,8 @@ pub enum Next {
     Wish(Value),
     /// One after the other, whatever the answers are.
     Wishes(Vec<Value>),
+    /// A wish that, when it is carried out, closes the screen and says these words.
+    Then(Value, String),
     /// A line that stays for a moment, by the key of its text.
     Say(&'static str),
     /// The screen needs another answer at once.
@@ -139,9 +143,12 @@ pub enum Screen {
     Chest(u64),
     Stage,
     Health,
+    /// How one looks and how strong one is.
+    Character,
     Notebook,
     Map,
     Planner,
+    Blueprints,
     Settings,
     Raid,
     RaidReport,
@@ -161,10 +168,12 @@ impl Screen {
             "bag" => Some(Self::Bag),
             "stage" => Some(Self::Stage),
             "health" => Some(Self::Health),
+            "character" => Some(Self::Character),
             "notebook" => Some(Self::Notebook),
             "map" => Some(Self::Map),
             "chat" => Some(Self::Chat),
             "planner" => Some(Self::Planner),
+            "blueprints" => Some(Self::Blueprints),
             "settings" => Some(Self::Settings),
             "raid" => Some(Self::Raid),
             "clocks" => Some(Self::Clocks),
@@ -202,12 +211,14 @@ pub struct Menus {
     bag: Bag,
     stage: Stage,
     health: Health,
+    character: Character,
     notebook: Notebook,
     map: Map,
     chat: Chat,
     /// The player pointed; told with the next frame.
     pointing: bool,
     planner: Planner,
+    blueprints: Blueprints,
     raid: Raid,
     clocks: Clocks,
     report: Report,
@@ -248,11 +259,13 @@ impl Menus {
             bag: Bag::default(),
             stage: Stage::default(),
             health: Health::default(),
+            character: Character::default(),
             notebook: Notebook::default(),
             map: Map::default(),
             chat: Chat::default(),
             pointing: false,
             planner: Planner::default(),
+            blueprints: Blueprints::default(),
             raid: Raid::default(),
             clocks: Clocks::default(),
             report: Report::default(),
@@ -278,13 +291,15 @@ impl Menus {
         match screen {
             Screen::Start => {}
             Screen::Build => self.build.opened(),
-            Screen::Machine(entity) => self.machine = Machine::about(entity),
+            Screen::Machine(entity) => self.machine.turn_to(entity),
             Screen::Stage => self.stage = Stage::default(),
             Screen::Health => self.health = Health::default(),
+            Screen::Character => self.character = Character::default(),
             Screen::Notebook => self.notebook = Notebook::default(),
             Screen::Map => self.map.opened(),
             Screen::Chat => self.chat = Chat::default(),
             Screen::Planner => self.planner.opened(),
+            Screen::Blueprints => self.blueprints.opened(),
             Screen::Settings => {}
             Screen::Raid => self.raid = Raid::default(),
             Screen::Clocks => self.clocks = Clocks::default(),
@@ -312,7 +327,12 @@ impl Menus {
 
     /// What `Want::Paste` asked for, or the player pasted with the keys.
     pub fn paste(&mut self, text: &str) {
-        if self.open != Some(Screen::Start) || !self.start.paste(text) {
+        let taken = match self.open {
+            Some(Screen::Start) => self.start.paste(text),
+            Some(Screen::Blueprints) => self.blueprints.paste(text),
+            _ => false,
+        };
+        if !taken {
             self.pasted.push(egui::Event::Paste(text.to_owned()));
         }
     }
@@ -449,10 +469,12 @@ impl Menus {
             Some(Screen::Bag | Screen::Chest(_)) => self.bag.refresh(door),
             Some(Screen::Stage) => self.stage.refresh(door),
             Some(Screen::Health) => self.health.refresh(door),
+            Some(Screen::Character) => self.character.refresh(door),
             Some(Screen::Notebook) => self.notebook.refresh(door),
             Some(Screen::Map) => self.map.refresh(door),
             Some(Screen::Chat) => self.chat.refresh(door),
             Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
+            Some(Screen::Blueprints) => self.blueprints.refresh(door),
             Some(Screen::Settings) => {
                 let about = door.ask(&json!({"ask": "invite"}));
                 self.invite = (kit::yes(&about["online"]), kit::text_of(&about["line"]).to_owned());
@@ -476,10 +498,12 @@ impl Menus {
             Some(Screen::Bag | Screen::Chest(_)) => self.bag.show(ui, &self.kit),
             Some(Screen::Stage) => self.stage.show(ui, &self.kit),
             Some(Screen::Health) => self.health.show(ui, &self.kit),
+            Some(Screen::Character) => self.character.show(ui, &self.kit),
             Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
             Some(Screen::Map) => self.map.show(ui, &self.kit),
             Some(Screen::Chat) => self.chat.show(ui, &self.kit),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
+            Some(Screen::Blueprints) => self.blueprints.show(ui, &self.kit, &self.play.keys),
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
             Some(Screen::Clocks) => self.clocks.show(ui, &self.kit),
             Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
@@ -539,6 +563,16 @@ impl Menus {
             }
             Next::Refused(why) => self.refuse(&why),
             Next::Say(key) => self.notice = (self.kit.say(key), self.now + NOTICE),
+            Next::Then(wish, words) => match door.send(&wish)["refused"].as_str() {
+                Some(why) => {
+                    self.refuse(why);
+                    self.ask(door);
+                }
+                None => {
+                    self.close();
+                    self.notice = (words, self.now + NOTICE * 2.0);
+                }
+            },
             Next::Wishes(wishes) => {
                 for wish in wishes {
                     let answer = door.send(&wish);

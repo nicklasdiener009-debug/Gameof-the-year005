@@ -47,6 +47,7 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Bye {}, Reliable, vec![6]),
         (Ask {}, Reliable, vec![7]),
         (Swings { list: vec![swing(9)] }, Lossy, vec![8, 1, 9, 172, 2, 1, 2, 172, 2, 1, 5, 1, 254, 1]),
+        (Ready { yes: true, map: StateHash([7; 16]) }, Reliable, [vec![9, 1], vec![7; 16]].concat()),
         (Say { text: "hi".into() }, Reliable, vec![10, 2, 104, 105]),
         (Point { pos: Pos::new(1, -1, 2) }, Reliable, vec![11, 2, 1, 4]),
     ]
@@ -96,6 +97,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
     let mut welcome = vec![1, 4, 3, 172, 2, 200, 1, 1];
     welcome.extend([7; 16]);
     welcome.extend(b"\x08JBAAAAAA");
+    welcome.extend([172, 2]);
     let answered = |number, answer| Answered { number, step: 300, answer };
     let you = OwnBody { pos: Pos::new(1, -1, 2), rest: (1, 2, 300), up: -1, ride: None };
     let place = MountPlace {
@@ -125,6 +127,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         at: Some(EntityId(200)),
         in_hand: Some(ItemId(3)),
         worn: Worn([Some(ItemId(5)), None, None, None, None, None, Some(ItemId(300))]),
+        look: ff_api::Look { skin: 1, bare: 1, dye: 3 },
     };
     vec![
         (
@@ -136,6 +139,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 same_run: true,
                 map: StateHash([7; 16]),
                 code: JoinCode::from_random(28),
+                world: 300,
             },
             Reliable,
             welcome,
@@ -260,7 +264,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (
             Doing { step: 300, list: vec![BodyNews::nothing(PlayerId(1)), busy] },
             Reliable,
-            vec![24, 172, 2, 2, 1, 0, 0, 0, 0, 0, 4, 3, 100, 1, 200, 1, 1, 3, 65, 5, 172, 2],
+            vec![24, 172, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 100, 1, 200, 1, 1, 3, 65, 5, 172, 2, 1, 1, 3],
         ),
         (
             Fighters { step: 300, your_move: 9, part: 1, you: None, list: vec![blade()] },
@@ -293,6 +297,27 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             },
             Reliable,
             vec![36, 1, 5, 2, 1, 2, 1, 2, 1, 1, 1, 2],
+        ),
+        (
+            TradeOffers {
+                list: vec![OfferSeen {
+                    yard: EntityId(7),
+                    team: TeamId(1),
+                    pos: Pos::new(1, -1, 64),
+                    barter: Barter {
+                        give: Stack { item: ItemId(2), amount: 10 },
+                        want: Stack { item: ItemId(3), amount: 20 },
+                    },
+                }],
+            },
+            Reliable,
+            vec![37, 1, 7, 1, 2, 1, 128, 1, 2, 10, 3, 20],
+        ),
+        (Party { ready: vec![PlayerId(4)], why: Some(Refusal::NoRoom {}) }, Reliable, vec![38, 1, 4, 1, 6]),
+        (
+            Round { exits_open: 300, ends: 400, leaves: Some(9), chests: vec![(EntityId(1), ItemId(3), 5)] },
+            Reliable,
+            vec![39, 172, 2, 144, 3, 1, 9, 1, 1, 3, 5],
         ),
         (Said { player: PlayerId(1), name: "a".into(), text: "hi".into() }, Reliable, vec![41, 1, 1, 97, 2, 104, 105]),
         (
@@ -548,7 +573,8 @@ fn the_largest_values_fit() {
         done: u32::MAX,
         same_run: true,
         map,
-        code: JoinCode::typed(&"x".repeat(100))
+        code: JoinCode::typed(&"x".repeat(100)),
+        world: u64::MAX,
     }
     .encode()
     .is_ok());
@@ -604,6 +630,7 @@ fn long_lists_are_split() {
             at: Some(EntityId(u32::MAX)),
             in_hand: Some(ItemId(u16::MAX)),
             worn: Worn([Some(ItemId(u16::MAX)); 7]),
+            look: ff_api::Look { skin: 4, bare: 1, dye: 5 },
         })
         .collect();
     let mut back = Vec::new();

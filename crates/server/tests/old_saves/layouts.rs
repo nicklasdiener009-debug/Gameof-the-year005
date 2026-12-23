@@ -120,7 +120,10 @@ fn everybody_means_the_same_version() {
     let latest = |round: bool| {
         let kept =
             all.iter().rev().find(|k| k.versions().contains_key(&14) == round).expect("a kept save of each kind");
-        keep::load(&content, kept.decode().1).unwrap()
+        // With the content of its day: what hangs on the content, as the market's state does,
+        // starts anew with other content and would not be written.
+        let own = Arc::new(kept.content().unwrap());
+        keep::load(&own, kept.decode().1).unwrap()
     };
     let written: BTreeMap<u32, u16> = game
         .sections()

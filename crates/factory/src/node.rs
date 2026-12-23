@@ -145,6 +145,9 @@ pub enum What {
     Store(Store),
     Tank(Tank),
     Junction(Junction),
+    Tower(Tower),
+    Clutch(Clutch),
+    Pump(Pump),
 }
 
 /// One kind of item going into or out of a machine.
@@ -161,13 +164,15 @@ pub struct Part {
     pub taken: u32,
     /// Most a player can put in, or that products pile up to.
     pub limit: u32,
+    /// The most that any recipe of a pattern takes in one run; 0 without a pattern.
+    pub most: u32,
 }
 
 impl Part {
     pub fn new(content: &Content, item: ItemId, per: u32) -> Self {
         let liquid = content.item(item).is_some_and(|i| i.form == Form::Liquid);
         let limit = stack(content, item).max(per.saturating_mul(2));
-        Self { item, liquid, per, have: 0, taken: 0, limit }
+        Self { item, liquid, per, have: 0, taken: 0, limit, most: 0 }
     }
     /// Mains share out once a second, so a machine has room for two seconds of its work.
     /// A run takes `work`, and a tick does `pace` of it.
@@ -183,7 +188,7 @@ impl Part {
     }
     /// Belts bring only enough for two runs.
     fn wanted(&self) -> bool {
-        self.have < self.per.saturating_mul(2)
+        self.have < self.per.max(self.most).saturating_mul(2)
     }
 }
 
@@ -230,10 +235,25 @@ impl Run {
     }
 }
 
+/// One recipe of a pattern, with its amounts of every input and output of the pattern.
+#[derive(Clone)]
+pub struct Turn {
+    pub recipe: RecipeId,
+    pub takes: Vec<u32>,
+    pub makes: Vec<u32>,
+    pub work: u64,
+}
+
 /// A crafter with its recipe, or an extractor, which is a crafter without inputs.
 #[derive(Clone)]
 pub struct Works {
     pub recipe: Option<RecipeId>,
+    /// The recipes a pattern works through, in their order; empty with fewer than two.
+    /// `recipe`, `work` and the amounts of the parts are those of the one at `turn`.
+    pub turns: Vec<Turn>,
+    pub turn: usize,
+    /// The machine can hold a pattern: its save says which recipes follow.
+    pub pattern: bool,
     pub deposit: Option<Deposit>,
     pub inputs: Vec<Part>,
     pub outputs: Vec<Part>,
@@ -332,6 +352,54 @@ pub struct Store {
     pub later: bool,
 }
 
+/// Stores force: a weight that is wound up with what the others leave, or a mill pond that
+/// its river fills. It gives that back when the generators of its network are too weak.
+///
+/// Its charge is in watt-ticks and follows from `flow` and the time alone, so it may be
+/// weighed at any tick.
+#[derive(Clone, Default)]
+pub struct Tower {
+    /// At the tick `since`.
+    pub charge: u64,
+    /// In watts since then: more than 0 while it fills.
+    pub flow: i64,
+    pub since: u64,
+    pub most: u64,
+    /// What it takes from the generators, and what it gives.
+    pub max_in: u32,
+    pub max_out: u32,
+    /// What its river pours in, whatever the network does.
+    pub inflow: u32,
+}
+
+impl Tower {
+    pub fn at(&self, now: u64) -> u64 {
+        let past = i64::try_from(now - self.since).unwrap_or(i64::MAX);
+        self.charge.saturating_add_signed(self.flow.saturating_mul(past)).min(self.most)
+    }
+    /// From now on it fills with `flow`.
+    pub fn set(&mut self, now: u64, flow: i64) {
+        (self.charge, self.since, self.flow) = (self.at(now), now, flow);
+    }
+    /// What it can give at most, evenly over the next second.
+    pub fn can_give(&self, now: u64) -> u64 {
+        u64::from(self.max_out).min(u64::from(self.inflow) + self.at(now) / TICKS_PER_SECOND)
+    }
+    pub fn gives(&self) -> u64 {
+        (i64::from(self.inflow) - self.flow).max(0) as u64
+    }
+}
+
+/// A clutch in a shaft line. Switched off it cuts the line. With a rank it opens by itself
+/// before a pin would break, the lowest rank first, and only a player closes it again.
+#[derive(Clone, Copy, Default)]
+pub struct Clutch {
+    pub rank: u8,
+}
+
+/// No clutch has a higher rank.
+pub const MOST_RANK: u8 = 3;
+
 /// A tank for one liquid at a time.
 #[derive(Clone, Default)]
 pub struct Tank {
@@ -339,6 +407,24 @@ pub struct Tank {
     /// Says nothing while it is empty.
     pub item: ItemId,
     pub have: u32,
+}
+
+/// Lifts liquid from the main at its entrance into the one at its exit. It holds nothing, and
+/// draws its force as long as it is switched on, like a bellows that goes up and down.
+#[derive(Clone, Default)]
+pub struct Pump {
+    /// The numbers of its openings.
+    pub inlet: u8,
+    pub outlet: u8,
+    /// Litres a second.
+    pub most: u32,
+    pub watts: u32,
+    pub lift_mm: u32,
+    /// What went through in the last second, whether something waits before it, and what it
+    /// is. For the eye only.
+    pub moved: u32,
+    pub waits: bool,
+    pub item: Option<ItemId>,
 }
 
 /// Splitter, merger or sorter. Takes in one item per tick, from the entrances in turn or the
@@ -460,6 +546,10 @@ impl Node {
                     e.watts = percent(e.watts, content.season_pct(season, driven));
                 }
             }
+            // A mill pond fills from its river as a wheel turns in it.
+            What::Tower(t) if m.source == Some(Source::Water) => {
+                t.inflow = percent(m.generates_w, content.season_pct(season, Yield::Water));
+            }
             _ => {}
         }
     }
@@ -480,7 +570,7 @@ impl Node {
     pub fn act(&mut self, content: &Content, floor: &mut Floor) -> u64 {
         match &mut self.what {
             // Pipes fill and empty tanks: see `pipes.rs`.
-            What::Nothing | What::Tank(_) => NEVER,
+            What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) | What::Pump(_) => NEVER,
             What::Works(w) => w.act(self.on && (w.watts == 0 || self.net != NONE), &self.ins, &self.outs, floor),
             What::Engine(e) => e.act(&self.ins, &self.outs, floor),
             What::Store(s) => s.act(content, &self.ins, &self.outs, floor),
@@ -500,10 +590,25 @@ impl Works {
         let Effects { speed, power, free_every, most_setting } = effects(content, id, m, grade, parts);
         self.free_every = free_every;
         self.runs = if free_every == 0 { 0 } else { self.runs.min(free_every - 1) };
-        let recipe = self.recipe.and_then(|r| content.recipe(r));
+        // A pattern draws what the machine draws, whichever recipe is on.
+        let recipe = self.recipe.filter(|_| self.turns.is_empty()).and_then(|r| content.recipe(r));
         self.gain = speed;
         self.watts = percent(recipe.and_then(|r| r.power_w).unwrap_or(m.power_w), power);
         self.set_speed(&m.speed_curve, self.speed.min(most_setting));
+    }
+    /// Moves on to the recipe at `turn`.
+    pub fn take_turn(&mut self, turn: usize) {
+        let Some(next) = self.turns.get(turn) else { return };
+        (self.turn, self.recipe, self.work) = (turn, Some(next.recipe), next.work);
+        self.inputs.iter_mut().zip(&next.takes).for_each(|(p, per)| p.per = *per);
+        self.outputs.iter_mut().zip(&next.makes).for_each(|(p, per)| p.per = *per);
+    }
+    /// The recipes chosen, the one being worked on first.
+    pub fn chosen(&self) -> Vec<RecipeId> {
+        if self.turns.is_empty() {
+            return self.recipe.into_iter().collect();
+        }
+        self.turns.iter().cycle().skip(self.turn).take(self.turns.len()).map(|t| t.recipe).collect()
     }
     /// `curve` is that of the machine. Work that is done stays done, but `repace` has to
     /// follow.
@@ -562,6 +667,9 @@ impl Works {
             }
             self.job = Job::Idle;
             floor.finished = self.recipe;
+            if !self.turns.is_empty() {
+                self.take_turn((self.turn + 1) % self.turns.len());
+            }
         }
         if self.job == Job::Idle && may_start && self.supplied() {
             // The run that a part gives for free needs its inputs there, but leaves them.

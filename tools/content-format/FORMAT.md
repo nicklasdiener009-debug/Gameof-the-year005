@@ -46,6 +46,7 @@ Fields marked * are required.
 
 - A port is `{"id", "kind": belt/pipe/shaft, "flow": in/out, "pos_cm": [x,y,z], "facing"}`. x is east, y is up, z is north, measured from the middle of the machine's floor. A recipe needs one belt port per solid and one pipe port per liquid or gas, on each side. A shaft port carries power.
 - Generators may also have: in a fuel, `leaves: [{"item", "amount", "per_fuel"}]` (so many pieces after burning so many of that fuel); `needs: [{"item", "per_min"}]` for a second supply such as water; `min_w` and `max_w` for output that swings with the wind.
+- An extractor may have `floods: {"item", "litres_per_item", "deep_cm"}`: so much of a liquid runs in with every piece it digs, stands so far below its pipe port, and has to be pumped out.
 - `tiers`: `[{"name", "stage", "speed_pct", "power_pct", "build_cost", "key_part"}]`, better versions of the same machine in rising order, compared with the plain machine at 100. `key_part` is optional: the item that sits in the machine, and without it the machine works one tier lower. Raiders can steal it.
 - `speed_curve`: `[[speed %, power %], ...]`, must contain `[100, 100]`. Values between points lie on a straight line. Without it the machine has one speed.
 
@@ -54,15 +55,16 @@ Fields marked * are required.
 | kind | also needs |
 |---|---|
 | belt, lift, splitter, merger, sorter | `per_min`, one of 60 80 100 120 150 200 240 300 400 600 1200 (it must divide 1200 evenly) |
-| pipe, pump | `litres_per_min` |
+| pipe | `litres_per_min` |
+| pump (in at the south, out at the north, force goes in at the west and on at the east) | `litres_per_min` from 60, `power_w`, `lift_cm`; the balance needs `pipe_push_cm` and `pump_suck_cm` |
 | pipe_cross (joins up to four pipes, either way) | nothing |
 | post (one belt in, one out; carries a line further) | `per_min` |
-| shaft, gearbox | `max_power_w` |
+| shaft, gearbox, clutch | `max_power_w` |
 | cart, rail, boat, mount (an animal that a player rides), hand_cart (a player pushes it) | `speed_cm_per_s` |
 
 Optional: `cost_per_cm` (one `build_cost` per this many centimetres of length), `max_length_cm`, `max_slope_pct`, `power_w`, `ports`, `slots`, `tank_l`, `lift_cm` (how high a pump lifts), `rules_per_exit` (sorters), `priority` (splitters and mergers that prefer one side).
 
-**structures**: `id* name* stage* kind* size_cm* build_cost*`, `health`, `upkeep` as `[{"item", "per_day"}]`, `boxes_cm`, `leaf_cm`. `kind` is floor, wall, gate, roof, stairs, support, alarm or decoration. Upkeep is paid from a storage with `upkeep_range_cm`, which belts can fill; it pays for everything in that range.
+**structures**: `id* name* stage* kind* size_cm* build_cost*`, `health`, `upkeep` as `[{"item", "per_day"}]`, `boxes_cm`, `leaf_cm`. `kind` is floor, wall, gate, roof, stairs, support, alarm, trap or decoration. Upkeep is paid from a storage with `upkeep_range_cm`, which belts can fill; it pays for everything in that range.
 
 - `boxes_cm`: `[{"from": [x,y,z], "to": [x,y,z]}]`, the parts that stop a body, at most 32, inside `size_cm` and measured like ports. So one can climb stairs and walk through a doorway. Without it the whole size is one solid box. A step that is climbed without jumping is at most 50 cm high. A person is 60 cm wide and 180 cm tall.
 - `leaf_cm`: `{"from": [x,y,z], "to": [x,y,z]}`, what fills the opening in `boxes_cm` while the door or gate is shut. Whatever has it can be opened and shut, and is built open.

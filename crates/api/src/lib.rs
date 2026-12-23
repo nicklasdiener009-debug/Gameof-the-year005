@@ -8,11 +8,11 @@ mod space;
 mod trip;
 
 pub use command::{
-    crest_of, Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand, CRESTS,
-    MARK_KINDS, MOST_MARKS,
+    crest_of, Axis, BuildKind, Command, Look, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand,
+    CRESTS, MARK_KINDS, MOST_MARKS,
 };
 pub use event::{Audience, Event};
-pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
+pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
 pub use trip::{Arrival, Size, TripId};
 
@@ -104,6 +104,7 @@ mod tests {
             (PlayerCommand::Remove { entity: EntityId(200) }, &[4, 200, 1]),
             (PlayerCommand::SetRecipe { entity: EntityId(1), recipe: Some(RecipeId(9)) }, &[5, 1, 1, 9]),
             (PlayerCommand::SetSwitch { entity: EntityId(1), on: false }, &[6, 1, 0]),
+            (PlayerCommand::SetRank { entity: EntityId(1), rank: 2 }, &[49, 1, 2]),
             (PlayerCommand::Take { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[7, 1, 2, 3]),
             (PlayerCommand::Put { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[8, 1, 2, 3]),
             (PlayerCommand::Mine { deposit: DepositId(4) }, &[9, 4]),
@@ -143,6 +144,7 @@ mod tests {
             (PlayerCommand::Cross { raid: 9 }, &[27, 9]),
             (PlayerCommand::Exit {}, &[28]),
             (PlayerCommand::BeatTool { structure: EntityId(5), item: ItemId(6) }, &[29, 5, 6]),
+            (PlayerCommand::Repair { structure: EntityId(5) }, &[55, 5]),
             (PlayerCommand::Mount { entity: EntityId(200) }, &[30, 200, 1]),
             (PlayerCommand::Dismount {}, &[31]),
             (
@@ -189,9 +191,21 @@ mod tests {
                 PlayerCommand::RemoveMany { entities: Marked::new(&[EntityId(200), EntityId(7)]).unwrap() },
                 &[39, 2, 7, 200, 1],
             ),
+            (
+                PlayerCommand::OfferTrade {
+                    yard: EntityId(7),
+                    offer: Some(Barter {
+                        give: Stack { item: ItemId(2), amount: 10 },
+                        want: Stack { item: ItemId(3), amount: 200 },
+                    }),
+                },
+                &[50, 7, 1, 2, 10, 3, 200, 1],
+            ),
+            (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
+            (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (47, 48), (54, 54)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (47, 51), (54, 55), (58, 58)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -318,8 +332,10 @@ mod tests {
             (Event::Fell { who, by }, &[53, 5, 4]),
             (Event::GotUp { who }, &[54, 5]),
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
+            (Event::CartRobbed { cart: EntityId(7), pos }, &[73, 7, 2, 1, 4]),
+            (Event::TripOver { out: true }, &[74, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62), (73, 74)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -363,11 +379,18 @@ mod tests {
             (SiteChange::SetRecipe { entity, recipe: Some(RecipeId(9)) }, &[6, 172, 2, 1, 9]),
             (SiteChange::SetRecipe { entity, recipe: None }, &[6, 172, 2, 0]),
             (SiteChange::SetSwitch { entity, on: true }, &[7, 172, 2, 1]),
+            (SiteChange::SetRank { entity, rank: 2 }, &[22, 172, 2, 2]),
             (SiteChange::Take { entity, item: ItemId(2), amount: 3 }, &[8, 172, 2, 2, 3]),
             (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
             (
-                SiteChange::AddPipe { entity, kind: TransportId(4), from: port(5, 1), to: port(6, 0) },
-                &[10, 172, 2, 4, 5, 1, 6, 0],
+                SiteChange::AddPipe {
+                    entity,
+                    kind: TransportId(4),
+                    from: port(5, 1),
+                    to: port(6, 0),
+                    heights: (-1, 300),
+                },
+                &[10, 172, 2, 4, 5, 1, 6, 0, 1, 216, 4],
             ),
             (SiteChange::SetSpeed { entity, speed: 250 }, &[11, 172, 2, 250, 1]),
             (SiteChange::ResetPin { entity }, &[12, 172, 2]),
@@ -403,7 +426,7 @@ mod tests {
                 &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
             ),
         ]);
-        tags_with::<SiteChange>(19, &[(21, 21)]);
+        tags_with::<SiteChange>(19, &[(21, 22)]);
         tags::<Filter>(6);
     }
 

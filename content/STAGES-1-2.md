@@ -343,7 +343,7 @@ Your cloth line can look after people too. Wounds need different things, so carr
 
 ### 1.17 Great Foundations
 
-The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it.
+The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it. It also opens the Expedition Gate: stand at it, choose Ready to set off, and bring home what you find in the ruins.
 
 *"I drew the Clock House from memory. Lay the foundations wide. What stands on them will be heavier than it looks, and it will move."*
 
@@ -357,6 +357,7 @@ The first great delivery. Don't make it by hand. Work out what it needs a minute
 - **Machine, Expedition Gate:** built from 10 Braced Frame, 20 Dressed Stone, 10 Laid Rope
 - **Machine, Wall Store:** built from 8 Brick Panel, 10 Iron Fitting, 20 Dressed Stone; holds 24 places
 - **To build, Timber Palisade:** 6 Timber Beam, 4 Iron Strap; 1,200 health; eats 2 Timber Beam a day
+- **To build, Battlement:** 6 Dressed Stone, 2 Lime Mortar; 900 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -411,8 +412,10 @@ Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is ful
 - **Machine, Cistern:** built from 8 Brick Panel, 10 Copper Foil; holds 5,000 litres
 - **Machine, Ore Washer:** built from 10 Braced Frame, 20 Copper Foil, 20 Dressed Stone; uses 8 kW
 - **Machine, Rendering Vat:** built from 20 Brick Panel, 20 Copper Foil, 10 Braced Frame; uses 20 kW
+- **Machine, Millpond Wheel:** built from 16 Pegged Frame, 8 Wooden Cog, 4 Iron Axle, 80 Brick; gives 30 kW
 - **Transport, Copper Pipe:** 2 Copper Foil per 2 m; 3,000 litres a minute
 - **Transport, Pipe Cross:** 4 Copper Foil
+- **Transport, Shaft Clutch:** 2 Wooden Cog, 2 Iron Axle, 1 Rope Pulley; carries 2,000 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -511,7 +514,7 @@ Leather makes foul water. Settle it with lime, and most of it can go back into t
 - **Costs:** 200 Steel Rod Shaft, 200 Steel Plate, 600 Dressed Stone
 - **To pay in 20 minutes:** 2 Crucible Furnace, 2 Shaping Bench, 1 Draught Kiln, 1 Trip Mill (66 kW)
 - **Machine, Pasture Yard:** built from 20 Pegged Frame, 20 Iron Fitting, 20 Fodder Bale; uses 4 kW; 60 a minute on a normal vein
-- **Transport, Bellows Pump:** 2 Forge Bellows, 4 Copper Foil; 3,000 litres a minute
+- **Transport, Bellows Pump:** 2 Forge Bellows, 4 Copper Foil; 3,000 litres a minute; lifts 15 m, uses 4 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

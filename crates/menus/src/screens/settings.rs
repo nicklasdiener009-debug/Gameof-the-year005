@@ -116,7 +116,10 @@ const KEYS: [(&str, &[&str]); 3] = [
             "build_redo",
         ],
     ),
-    ("settings.keys_open", &["interact", "bag", "map", "chat", "ping", "planner", "stage", "health", "help", "menu"]),
+    (
+        "settings.keys_open",
+        &["interact", "bag", "map", "chat", "ping", "planner", "blueprints", "stage", "health", "raid", "help", "menu"],
+    ),
 ];
 
 /// `online`: there is a server. `invite` is the line that lets friends in, or "" when they may not come.
@@ -287,4 +290,27 @@ fn turn(ui: &mut Ui, kit: &Kit, knob: &Knob, now: &mut Value) -> bool {
         *now = json!(new);
     }
     new != old
+}
+
+#[cfg(test)]
+mod tests {
+    use super::KEYS;
+
+    /// An action of the engine that has no row can't be given another key, and it still moves
+    /// when another action takes its key.
+    #[test]
+    fn every_action_of_the_engine_has_its_row() {
+        let engine = include_str!("../../../../unreal/Source/FFPlayer/Private/FFKeys.cpp");
+        let words = include_str!("../../text/settings.json");
+        let actions: Vec<&str> = engine
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("{TEXT(\"")?.split_once("\"), EKeys::"))
+            .map(|(name, _)| name)
+            .collect();
+        assert!(actions.len() > 20, "the list in FFKeys.cpp isn't read any more: {actions:?}");
+        for action in actions {
+            assert!(KEYS.iter().any(|(_, rows)| rows.contains(&action)), "no row for {action}");
+            assert!(words.contains(&format!("\"settings.key.{action}\"")), "no words for {action}");
+        }
+    }
 }

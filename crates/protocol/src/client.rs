@@ -2,7 +2,7 @@ use crate::doing::good_look;
 use crate::kinds::{messages, rising, split, HEAD};
 use crate::{JoinCode, Swing, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_POINTS};
 use ff_api::{Axis, PlayerCommand, SiteId, TeamId};
-use ff_base::{wire_struct, Bad, Pos, Reader, Wire};
+use ff_base::{wire_struct, Bad, Pos, Reader, StateHash, Wire};
 
 /// Commands in one message.
 pub const MOST_COMMANDS: usize = 64;
@@ -45,6 +45,10 @@ messages! {
         /// In place of `Moves` for whoever has a sword in the hand, or is about to have one. Both
         /// count the same steps, so each number is in one of the two.
         8 Swings { list: Vec<Swing> } Lossy 256;
+        /// At home: whether this player wants to set off into a round now. `map` is the hash
+        /// of the map of the rounds that the client has. It is not saved: whoever comes back
+        /// says it again.
+        9 Ready { yes: bool, map: StateHash } Reliable 32;
         /// A line of chat for the own team, at most `MOST_SAID_BYTES`. It is no part of the
         /// world: in no log and no save.
         10 Say { text: String } Reliable 1024;
@@ -141,7 +145,12 @@ impl ClientMessage {
                     && list.iter().all(Swing::possible)
             }
             Self::Say { text } => !text.is_empty() && text.len() <= MOST_SAID_BYTES,
-            Self::RequestSite { .. } | Self::Ping { .. } | Self::Point { .. } | Self::Bye {} | Self::Ask {} => true,
+            Self::RequestSite { .. }
+            | Self::Ping { .. }
+            | Self::Point { .. }
+            | Self::Bye {}
+            | Self::Ask {}
+            | Self::Ready { .. } => true,
         }
     }
 }
