@@ -165,7 +165,8 @@
     "Rides": {"silent": "positions many times a second"},
     "Carts": {"silent": "positions of carts, not a happening"},
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
-    "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"}
+    "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"},
+    "Parcels": {"silent": "state; taking things down has its own sound"}
   },
   "End": {
     "Other": "link_lost",

@@ -262,6 +262,15 @@ typedef struct FfRoute {
     size_t stop_count;
 } FfRoute;
 
+/* Goods on the ground that no bag could hold, of the own team and in sight. FF_TAKE with
+ * `entity` empties it; with the last thing it is gone. Nobody is stopped by it. */
+typedef struct FfParcel {
+    uint32_t entity;
+    FfPos pos;
+    const FfStack *items;
+    size_t item_count;
+} FfParcel;
+
 /* Something that came into sight or was just built. */
 typedef struct FfBuilt {
     uint32_t entity;
@@ -445,6 +454,8 @@ typedef struct FfFrame {
     float next_try;   /* seconds until the next try to connect; 0 while one runs or the line stands */
     uint32_t reserved3;
     const FfFights *fights; /* never NULL */
+    const FfParcel *parcels; /* all of the own team in sight */
+    size_t parcel_count;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */

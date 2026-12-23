@@ -11,8 +11,7 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving,
-    Numbered, Offer, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -152,6 +151,8 @@ pub struct Guest {
     /// A yard came or went since the last look at them.
     yards_new: bool,
     mounts: BTreeMap<EntityId, Told>,
+    /// Parcels of its team that it sees, as it was told.
+    parcels: BTreeMap<EntityId, ParcelSeen>,
     /// Its team's carts and routes have been told, so from now on only what is new.
     knows_carts: bool,
     /// Carts of other teams that it sees.
@@ -231,6 +232,7 @@ impl Guest {
             yard_sites: BTreeSet::new(),
             yards_new: false,
             mounts: BTreeMap::new(),
+            parcels: BTreeMap::new(),
             knows_carts: false,
             carts: BTreeMap::new(),
             doings: BTreeMap::new(),
@@ -274,8 +276,10 @@ impl Guest {
     /// The next command that may be carried out in this step. `walked`: the number of the
     /// last movement that is inside the body already.
     pub fn next_command(&mut self, step: u64, walked: u32) -> Option<(u32, PlayerCommand)> {
-        let counts = match self.waiting.front()?.1.command {
+        let counts = match &self.waiting.front()?.1.command {
             PlayerCommand::SetRoute { .. } => ROUTE_COUNTS_AS,
+            // Each thing counts. More than the allowance ever holds could never be done.
+            PlayerCommand::RemoveMany { entities } => (entities.iter().count() as u64).min(MOST_AT_ONCE),
             _ => 1,
         };
         let allowance = self.allowance.checked_sub(counts * STEPS_PER_SECOND)?;
@@ -341,6 +345,7 @@ impl Guest {
             out.push(ServerMessage::Bag { slots: me.bag.slots().to_vec() });
         }
         self.look_at_mounts(game, me, tick, &mut out);
+        self.look_at_parcels(game, me, &mut out);
         self.look_at_carts(game, me, news, tick, &mut out);
         self.look_at_doings(game, me, news, &known, &mut out);
         out.extend(self.bodies(game, me, news));
@@ -563,6 +568,27 @@ impl Guest {
         out.extend(ServerMessage::rides(world.step(), places));
     }
 
+    /// Parcels of the own team, seen as far as its other things are. No team may hold more
+    /// than a few, so all are looked at in every tick.
+    fn look_at_parcels(&mut self, game: &Game, me: &Player, out: &mut Vec<ServerMessage>) {
+        let mut new = Vec::new();
+        let mut before = std::mem::take(&mut self.parcels);
+        for (&entity, p) in game.world.parcels().iter().filter(|(_, p)| p.team == self.team) {
+            let old = before.remove(&entity);
+            if !self.sees(me, p.team, p.pos, if old.is_some() { MARGIN_MM } else { 0 }) {
+                before.extend(old.map(|o| (entity, o)));
+                continue;
+            }
+            let items = p.items.iter().map(|(&item, &n)| (item, n)).collect();
+            let seen = ParcelSeen { entity, pos: p.pos, items };
+            if old.as_ref() != Some(&seen) {
+                new.push(seen.clone());
+            }
+            self.parcels.insert(entity, seen);
+        }
+        out.extend(ServerMessage::parcels(new, before.into_keys().collect()));
+    }
+
     /// Horse carts on routes. A cart on the road is told once, with the whole trip; others
     /// than its team get only the next few seconds of it, as long as they see it.
     fn look_at_carts(&mut self, game: &Game, me: &Player, news: &mut News, tick: u64, out: &mut Vec<ServerMessage>) {
@@ -684,6 +710,30 @@ mod tests {
     use ff_api::{Command, Ground};
     use ff_protocol::Doing;
     use std::sync::Arc;
+
+    #[test]
+    fn many_things_taken_down_at_once_count_as_many() {
+        let content = Arc::new(ff_client_core::content().unwrap());
+        let map = Arc::new(ff_terrain::Map::test_map(&content));
+        let game = Game::new(content, map, 7).unwrap();
+        let mut guest = Guest::new(&game, "Ada".into(), PlayerId(1), TeamId(0), ServerMessage::Pong { id: 0, step: 0 });
+        let many = |n: u32| {
+            let entities: Vec<EntityId> = (1..=n).map(EntityId).collect();
+            PlayerCommand::RemoveMany { entities: ff_api::Marked::new(&entities).unwrap() }
+        };
+        let list = [many(50), many(30), many(30)].into_iter().zip(1..);
+        let list = list.map(|(command, number)| Numbered { number, after: 0, command }).collect();
+        guest.receive(&game, list).unwrap();
+        let mut at = vec![];
+        for step in 1..=200 {
+            guest.refill();
+            at.extend(guest.next_command(step, 0).map(|_| step));
+        }
+        // The largest needs all that is ever saved up, the next ones 30 commands' worth each.
+        let second = MOST_AT_ONCE * STEPS_PER_SECOND / COMMANDS_PER_SECOND;
+        let thirty = 30 * STEPS_PER_SECOND / COMMANDS_PER_SECOND;
+        assert_eq!(at, [second, second + thirty, second + 2 * thirty]);
+    }
 
     /// Two teams build and take down at random while somebody runs and jumps across the
     /// land. What they are told is what looking at every single thing would give.

@@ -264,6 +264,14 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![31, 90, 7, 100, 0, 1, 2, 3, 4, 5, 1, 172, 2],
         ),
+        (
+            Parcels {
+                list: vec![ParcelSeen { entity: EntityId(7), pos: Pos::new(1, -1, 2), items: vec![(ItemId(3), 50)] }],
+                gone: vec![EntityId(6)],
+            },
+            Reliable,
+            vec![32, 1, 7, 2, 1, 4, 1, 3, 50, 1, 6],
+        ),
     ]
 }
 
