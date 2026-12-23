@@ -11,7 +11,7 @@ use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CartSeen, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving, Numbered,
-    Offer, OwnBody, Placed, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Offer, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -177,7 +177,13 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
         begun: t.begun(content),
         offers: offers.iter().map(|o| Offer { item: o.item, price: o.price, left: o.left }).collect(),
         lessons: lessons.map(|l| LessonNews { unlock: l.unlock, done: l.done, have: l.have }).collect(),
+        raid: raid_news(world.raid_news(team)),
     }
+}
+
+fn raid_news(n: ff_world::RaidNews) -> RaidNews {
+    let ff_world::RaidNews { hour, starts, closed, agreed, needed, bound, raiding, raided } = n;
+    RaidNews { hour, starts, closed, agreed, needed, bound, raiding, raided }
 }
 
 fn has_factory_part(shape: &ff_building::Shape) -> bool {

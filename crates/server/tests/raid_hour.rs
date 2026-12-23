@@ -34,6 +34,16 @@ fn two_teams_sign_up_and_a_restart_keeps_it() {
     s.act(eve, sign_up.clone());
     assert_eq!(s.attempt(eve, PlayerCommand::SignUp { hour: HOUR + 1 }), Err(Refusal::Invalid {}));
 
+    // Saves from before key parts could be stolen lack the empty list at the end of the
+    // raids (section 9, version 1). They are brought up on loading.
+    let today = ff_save::State::sections(s.server().game());
+    let mut old = today.clone();
+    let raids = old.iter_mut().find(|section| section.id == 9).unwrap();
+    assert_eq!((raids.version, raids.bytes.pop()), (2, Some(0)));
+    raids.version = 1;
+    let file = ff_save::encode(&ff_save::Head::new(1, 1, [0; 32], &old), &old);
+    assert_eq!(ff_save::decode(&file).unwrap().1, today);
+
     // The server is killed. What was agreed comes back out of the log.
     s.players.clear();
     s.server.take();
