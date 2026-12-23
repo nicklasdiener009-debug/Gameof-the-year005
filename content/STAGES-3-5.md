@@ -20,7 +20,7 @@ Whatever you boil from rock oil, something else comes with it: lamp oil leaves p
 
 *"It's always dusk in the Tar Marsh now. When I lived there it had mornings, black and gold ones, with the mist lying on the oil."*
 
-1. Build a Rock Oil Well on a seep, or bring rock oil in barrels.
+1. Get rock oil into a Boiling Vat, from a well on a seep or in barrels.
 2. Boil rock wax in one vat and lamp oil in another.
 3. Boil the heavy oil to pitch, so that the wax vat never stops.
 
@@ -67,7 +67,7 @@ A Pumped Heart is built around a Geared Heart, so yesterday's best product is no
 
 1. Build a line for piston pumps.
 2. Make a Pumped Heart and fit it to your slowest important machine.
-3. Bring water to a high floor with a Piston Lift Pump.
+3. Build a Great Cistern, and use a Piston Lift Pump to bring liquids up high.
 
 - **Costs:** 400 Waxed Canvas, 1,200 Bronze Bar, 200 Steel-Bound Frame
 - **To pay in 20 minutes:** 6 Shaping Bench, 5 Joiner's Bench, 4 Smelting Hearth, 4 Grand Workshop, 4 Crucible Furnace, 2 Trip Mill, 2 Draught Kiln, 1 Weaving Shed, 1 Boiling Vat (422 kW)
@@ -87,9 +87,9 @@ Your machines now hold parts that others would like to own. Decide what you can'
 
 *"The gates were made for visiting. One step, and you stood in another hall with bread under your arm. Then someone went through at night and came home with something that wasn't bread."*
 
-1. Put an Iron-Bound Wall around your most valuable machines.
+1. Build a Wall Store and put Iron-Bound Walls around your most valuable machines.
 2. Keep its Wall Store filled with brick and steel plate by belt.
-3. Build a Raid Gate when you feel ready.
+3. Build a Raid Gate. Press K to see the raid hour and sign your team up.
 
 - **Costs:** 80 Pumped Heart, 300 Piston Pump, 200 Steel-Bound Frame
 - **To pay in 20 minutes:** 31 Grand Workshop, 21 Crucible Furnace, 19 Shaping Bench, 16 Joiner's Bench, 10 Draught Kiln, 6 Smelting Hearth, 5 Trip Mill, 5 Boiling Vat, 1 Weaving Shed (2,315 kW)
@@ -195,9 +195,7 @@ Far-off places used to be too far. Rail carts carry goods and liquids over long 
 
 *"They laid the rails right up to each other's borders and stopped there, one cart's length apart. You'll find the gaps. Please close them."*
 
-1. Build a Rail Yard at home and one at a distant site.
-2. Send a Rail Cart between them.
-3. Make the belts behind your Rail Yard Chain Belts, so that it's never waiting.
+1. Build a Rail Yard at home and one far away. Press E at one to plan the cart's round.
 
 - **Costs:** 240 Steel-Bound Frame, 1,000 Steel Rod Shaft, 400 Tarred Rope, 200 Scarlet Cloth
 - **To pay in 20 minutes:** 10 Shaping Bench, 7 Crucible Furnace, 5 Joiner's Bench, 4 Grand Workshop, 4 Draught Kiln, 3 Trip Mill, 2 Smelting Hearth, 2 Boiling Vat, 1 Weaving Shed, 1 Alchemist's Still (600 kW)
@@ -260,7 +258,6 @@ Printed sheets go straight into books, but some go through the woodcut first. Wh
 
 1. Build a Printing House around your presses. Print sheets, and colour a part of them.
 2. Sew them into book blocks and bind your first books.
-3. Use a Toll Merger where one belt should always go first.
 
 - **Costs:** 40 Printing Press, 600 Tanned Leather, 600 Linen Thread
 - **To pay in 20 minutes:** 5 Shaping Bench, 5 Grand Workshop, 3 Crucible Furnace, 3 Joiner's Bench, 3 Boiling Vat, 2 Trip Mill, 2 Smelting Hearth, 2 Draught Kiln (445 kW)
@@ -336,7 +333,7 @@ The third great delivery. Each piece is a very large job, so fill the stores in 
 
 1. Build separate lines for rose windows, libraries and fountain works.
 2. Build a Weight Tower and let it fill while your machines are calm. Pick sails for your windmills that suit the wind there.
-3. Deliver them to the building site, together with more roof trusses.
+3. Make more roof trusses, then deliver it all to the building site. Press J to see it.
 
 - **Costs:** 120 Piston Pump, 300 Stained Panel, 200 Hall Tapestry, 200 Printed Book
 - **To pay in 20 minutes:** 11 Boiling Vat, 10 Grand Workshop, 6 Draught Kiln, 6 Shaping Bench, 6 Crucible Furnace, 5 Weaving Shed, 4 Joiner's Bench, 2 Printing House, 2 Smelting Hearth, 2 Trip Mill, 1 Alchemist's Still (1,132 kW)
@@ -388,9 +385,8 @@ One Great Blast Works needs as much force as a whole street of benches. Build th
 
 *"Their hearts were gone, so they built bigger furnaces instead. The mountain shook. In the Clock House a wheel moved by a hair, and only I saw it."*
 
-1. Add engines until you have force to spare.
-2. Build a Great Blast Works and make crucible steel.
-3. Put a Deep Mine Head on the vein that runs short first.
+1. Build a Great Blast Works and make crucible steel. It needs force to spare.
+2. Put a Deep Mine Head on the vein that runs short first.
 
 - **Costs:** 1,200 Gold Leaf, 1,200 Steel-Bound Frame, 1,200 Piston Pump, 6,000 Brick Panel
 - **To pay in 20 minutes:** 62 Joiner's Bench, 58 Shaping Bench, 49 Draught Kiln, 43 Grand Workshop, 32 Crucible Furnace, 12 Smelting Hearth, 10 Trip Mill, 6 Boiling Vat, 1 Alchemist's Still (4,122 kW)
@@ -497,7 +493,6 @@ Gilding gives back a part of the quicksilver it used. Lead it back to the start 
 
 1. Distil quicksilver from cinnabar.
 2. Gild brass and pipe the returned quicksilver back.
-3. Send the brimstone to your vitriol line.
 
 - **Costs:** 1,800 Gilded Panel, 5,400 Brass Sheet, 3,600 Gold Leaf
 - **To pay in 20 minutes:** 19 Trip Mill, 12 Grand Workshop, 12 Draught Kiln, 9 Boiling Vat, 8 Carving Shop, 7 Shaping Bench, 7 Alchemist's Still, 6 Crucible Furnace, 6 Smelting Hearth (1,715 kW)
@@ -516,8 +511,7 @@ A barge is slower than a rail cart, but it holds far more. Send heavy goods in b
 
 *"When the river froze in June, the barges stood still with bread for all five halls. For a week they shared it. I thought that it might be enough."*
 
-1. Build two River Docks.
-2. Send a River Barge between them with something you need a lot of.
+1. Build two River Docks and send a River Barge with something you need a lot of.
 
 - **Costs:** 600 Gilded Panel, 1,800 Waxed Canvas, 1,800 Crucible Steel, 1,200 Tarred Rope
 - **To pay in 20 minutes:** 16 Shaping Bench, 11 Draught Kiln, 9 Trip Mill, 9 Crucible Furnace, 7 Joiner's Bench, 7 Boiling Vat, 4 Weaving Shed, 4 Grand Workshop, 3 Great Blast Works, 3 Carving Shop, 2 Alchemist's Still (1,944 kW)
@@ -670,8 +664,8 @@ Good defence comes in layers. Something hears them, something shows you where, s
 
 *"The alarm rang in all five halls that night. Everyone ran to guard their own door. Nobody ran to the clock. That's how I came to be alone with it."*
 
-1. Build a Great Alarm Bell and a Mirror Watchtower.
-2. Close your main entrance with a Portcullis.
+1. Make alarm works and a brass mirror for a Great Alarm Bell and a Mirror Watchtower.
+2. Make iron grates for a Portcullis at your main entrance.
 3. Put a Guard Kennel near your best key parts.
 
 - **Costs:** 240 Hung Bell, 1,200 Brass Sheet, 360 Striking Works
@@ -703,7 +697,7 @@ The fourth great delivery. A Masters' Hall takes whole products as if they were 
 
 1. Build a Masters' Hall with enough force behind it.
 2. Make church organs and tower clocks.
-3. Deliver them with your choir screens and a great many printed books.
+3. Make printed books, then deliver them with organs, clocks and choir screens.
 
 - **Costs:** 360 Mechanical Clock, 120 Carillon, 600 Pipe Rank, 240 Wind Chest
 - **To pay in 20 minutes:** 137 Grand Workshop, 85 Shaping Bench, 62 Joiner's Bench, 52 Smelting Hearth, 40 Crucible Furnace, 27 Draught Kiln, 23 Great Blast Works, 14 Boiling Vat, 12 Trip Mill, 8 Carving Shop, 4 Alchemist's Still, 2 Weaving Shed (15,907 kW)
@@ -731,9 +725,8 @@ The finest steel needs plain pig iron again, next to your best crucible steel. O
 
 *"The wheels of the great clock are damask steel. Nothing breaks them, except each other. An hour more, and they would have been filings."*
 
-1. Bring pig iron, crucible steel and silver to a Great Blast Works.
+1. Bring crucible steel and silver to a Great Blast Works.
 2. Pipe in vitriol and make your first damask steel.
-3. Give the slag somewhere to go.
 
 - **Costs:** 900 Mechanical Clock, 14,000 Crucible Steel, 9 Church Organ
 - **To pay in 20 minutes:** 183 Grand Workshop, 123 Crucible Furnace, 88 Shaping Bench, 82 Draught Kiln, 75 Joiner's Bench, 37 Smelting Hearth, 32 Great Blast Works, 22 Boiling Vat, 13 Carving Shop, 11 Alchemist's Still, 10 Trip Mill, 7 Masters' Hall (29,257 kW)
@@ -793,8 +786,7 @@ One master belt can do the work of several older ones. Use it for the main road 
 
 *"You'll want to know if I was afraid. There wasn't time. Afterwards there was nothing but time, and it all stood still."*
 
-1. Find a place where several belts carry the same product.
-2. Replace them with one Master Belt and split it at the end.
+1. Gather what a stretch of Master Belt costs, for where several belts carry one thing.
 
 - **Costs:** 2,700 Electrum, 4,500 Damask Steel, 2,700 Leather Belting
 - **To pay in 20 minutes:** 41 Crucible Furnace, 28 Great Blast Works, 21 Draught Kiln, 16 Boiling Vat, 15 Alchemist's Still, 10 Joiner's Bench, 5 Shaping Bench, 2 Trip Mill, 2 Smelting Hearth (10,983 kW)
@@ -952,8 +944,7 @@ Many different parts, and only a few of each. A separate belt for each would be 
 *"The dial shows the feast days as well. On every one of them the five halls ate together. It's in brass, so they can't say that it never happened."*
 
 1. Make month rings, leap cams and feast tables for calendar wheels.
-2. Run a mixed belt with a Clerk's Sorting Gate at every stop.
-3. Make moon dials, eclipse works, zodiac tiles and starry vaults.
+2. Make moon dials, eclipse works, zodiac tiles and starry vaults.
 
 - **Costs:** 540 Planet Arm, 900 Enamelled Dial, 900 Sky Map
 - **To pay in 20 minutes:** 41 Grand Workshop, 22 Boiling Vat, 22 Draught Kiln, 19 Crucible Furnace, 13 Shaping Bench, 11 Alchemist's Still, 8 Trip Mill, 7 Great Blast Works, 6 Joiner's Bench, 4 Weaving Shed, 4 Smelting Hearth, 3 Printing House, 2 Carving Shop (5,977 kW)
@@ -1002,8 +993,7 @@ The last great delivery, and everything you have built takes part in it. Four wo
 *"You don't need five hearts from five proud halls. You need one movement that you understand from end to end, all of you. That's why I wrote everything down. Now let go of the wheel."*
 
 1. Make master regulators and marble clock cabinets.
-2. Build a line for each of the four works of the clock.
-3. Deliver them, and listen for the first strike.
+2. Make the planetary train and the heavens movement.
 
 - **Costs:** 360 Automaton Figure, 450 Calendar Wheel, 540 Astrolabe
 - **To pay in 20 minutes:** 99 Grand Workshop, 45 Boiling Vat, 33 Crucible Furnace, 32 Alchemist's Still, 29 Shaping Bench, 27 Draught Kiln, 20 Carving Shop, 20 Great Blast Works, 18 Masters' Hall, 11 Weaving Shed, 9 Joiner's Bench, 6 Printing House, 6 Smelting Hearth, 6 Trip Mill (29,557 kW)

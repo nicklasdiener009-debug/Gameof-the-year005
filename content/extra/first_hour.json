@@ -1,5 +1,5 @@
 {
- "note": "Made from source/first_hour.txt and data/. The first steps of stage 1, about 70 minutes for one player and less for a team. The numbers in done_when are starting values.",
+ "note": "Made from source/first_hour.txt and data/. The lessons of the path, in order. needs and near_the_camp are for stage 1. The numbers in done_when are starting values.",
  "steps": [
   {
    "unlock": "first_camp",
@@ -959,6 +959,3869 @@
       {
        "kind": "build",
        "machine": "market_hall",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.great_foundations.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "foundation_course",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.great_foundations.task_4",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "builders_hoist",
+       "amount": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "carts_and_roads",
+   "lesson": "unlock.carts_and_roads.lesson",
+   "story": "unlock.carts_and_roads.story",
+   "cost": [
+    {
+     "item": "gear_shaft",
+     "amount": 200
+    },
+    {
+     "item": "braced_frame",
+     "amount": 240
+    },
+    {
+     "item": "windlass",
+     "amount": 80
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "cart_wheel",
+     "goods_cart"
+    ],
+    "machines": [
+     "cart_stop"
+    ],
+    "transports": [
+     "cart"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.carts_and_roads.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "cart_wheel",
+       "amount": 4
+      },
+      {
+       "kind": "make",
+       "item": "goods_cart",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.carts_and_roads.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "cart_stop",
+       "amount": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "coal_and_coke",
+   "lesson": "unlock.coal_and_coke.lesson",
+   "story": "unlock.coal_and_coke.story",
+   "cost": [
+    {
+     "item": "braced_frame",
+     "amount": 200
+    },
+    {
+     "item": "brick_panel",
+     "amount": 120
+    },
+    {
+     "item": "windlass",
+     "amount": 80
+    },
+    {
+     "item": "copper_foil",
+     "amount": 400
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "coke",
+     "pitch",
+     "washed_iron_ore",
+     "washed_copper_ore",
+     "washed_iron_bar",
+     "washed_copper_bar",
+     "mud_settling",
+     "slag_crushing",
+     "tar_rendering"
+    ],
+    "machines": [
+     "boiling_vat",
+     "water_intake",
+     "coal_engine",
+     "cistern",
+     "ore_washer",
+     "rendering_vat"
+    ],
+    "transports": [
+     "pipe_1",
+     "pipe_cross"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.coal_and_coke.task_1",
+     "done_when": [
+      {
+       "kind": "run",
+       "machine": "kiln",
+       "recipe": "coke",
+       "runs": 5
+      },
+      {
+       "kind": "feed",
+       "machine": "boiling_vat",
+       "item": "coal_tar"
+      }
+     ]
+    },
+    {
+     "text": "unlock.coal_and_coke.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "coal_engine",
+       "amount": 1
+      },
+      {
+       "kind": "feed",
+       "machine": "coal_engine",
+       "item": "coal"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "crucible_craft",
+   "lesson": "unlock.crucible_craft.lesson",
+   "story": "unlock.crucible_craft.story",
+   "cost": [
+    {
+     "item": "coke",
+     "amount": 400
+    },
+    {
+     "item": "brick_panel",
+     "amount": 300
+    },
+    {
+     "item": "braced_frame",
+     "amount": 200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "pig_iron",
+     "slag_block",
+     "steel_bar"
+    ],
+    "machines": [
+     "crucible",
+     "mine_head_2"
+    ],
+    "structures": [
+     "brick_wall",
+     "stone_floor",
+     "stone_stairs",
+     "stone_post",
+     "stone_wall",
+     "stone_door",
+     "iron_railing"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.crucible_craft.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "crucible",
+       "amount": 1
+      },
+      {
+       "kind": "run",
+       "machine": "crucible",
+       "recipe": "pig_iron",
+       "runs": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.crucible_craft.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "slag_block",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.crucible_craft.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "steel_bar",
+       "amount": 10
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "steel_shapes",
+   "lesson": "unlock.steel_shapes.lesson",
+   "story": "unlock.steel_shapes.story",
+   "cost": [
+    {
+     "item": "steel_bar",
+     "amount": 500
+    },
+    {
+     "item": "gear_shaft",
+     "amount": 200
+    },
+    {
+     "item": "cut_stone",
+     "amount": 400
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "steel_plate",
+     "steel_shaft",
+     "cut_gear",
+     "gear_pair"
+    ],
+    "transports": [
+     "belt_3",
+     "lift_3"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.steel_shapes.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "steel_plate",
+       "amount": 10
+      },
+      {
+       "kind": "make",
+       "item": "cut_gear",
+       "amount": 10
+      }
+     ]
+    },
+    {
+     "text": "unlock.steel_shapes.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "steel_shaft",
+       "amount": 10
+      },
+      {
+       "kind": "make",
+       "item": "gear_pair",
+       "amount": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "cooperage",
+   "lesson": "unlock.cooperage.lesson",
+   "story": "unlock.cooperage.story",
+   "cost": [
+    {
+     "item": "steel_plate",
+     "amount": 240
+    },
+    {
+     "item": "plank",
+     "amount": 800
+    },
+    {
+     "item": "pitch",
+     "amount": 120
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "barrel_stave",
+     "barrel",
+     "fill_water",
+     "empty_water",
+     "fill_coal_tar",
+     "empty_coal_tar"
+    ],
+    "machines": [
+     "cooperage"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.cooperage.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "cooperage",
+       "amount": 1
+      },
+      {
+       "kind": "run",
+       "machine": "cooperage",
+       "recipe": "fill_water",
+       "runs": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.cooperage.task_2",
+     "done_when": [
+      {
+       "kind": "run",
+       "machine": "cooperage",
+       "recipe": "empty_water",
+       "runs": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "tanning",
+   "lesson": "unlock.tanning.lesson",
+   "story": "unlock.tanning.story",
+   "cost": [
+    {
+     "item": "steel_shaft",
+     "amount": 200
+    },
+    {
+     "item": "steel_plate",
+     "amount": 200
+    },
+    {
+     "item": "cut_stone",
+     "amount": 600
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "oak_bark",
+     "tannin",
+     "leather",
+     "settled_water",
+     "lime_reburning",
+     "sawdust_briquette",
+     "leather_belting",
+     "bellows"
+    ],
+    "machines": [
+     "pasture"
+    ],
+    "transports": [
+     "pump_1"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.tanning.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "tannin",
+       "amount": 10
+      },
+      {
+       "kind": "make",
+       "item": "leather",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.tanning.task_2",
+     "done_when": [
+      {
+       "kind": "run",
+       "machine": "boiling_vat",
+       "recipe": "settled_water",
+       "runs": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "tin_lead_and_bronze",
+   "lesson": "unlock.tin_lead_and_bronze.lesson",
+   "story": "unlock.tin_lead_and_bronze.story",
+   "cost": [
+    {
+     "item": "steel_plate",
+     "amount": 500
+    },
+    {
+     "item": "gear_pair",
+     "amount": 200
+    },
+    {
+     "item": "brick_panel",
+     "amount": 400
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "tin_bar",
+     "lead_bar",
+     "bronze_bar",
+     "bronze_bearing",
+     "lead_sheet",
+     "roof_tile"
+    ],
+    "machines": [
+     "windmill"
+    ],
+    "transports": [
+     "sorter"
+    ],
+    "structures": [
+     "tile_roof",
+     "tile_ridge",
+     "stone_gable",
+     "stone_gable_half"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.tin_lead_and_bronze.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "bronze_bar",
+       "amount": 10
+      }
+     ]
+    },
+    {
+     "text": "unlock.tin_lead_and_bronze.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "lead_sheet",
+       "amount": 10
+      },
+      {
+       "kind": "make",
+       "item": "roof_tile",
+       "amount": 10
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "glass_and_paper",
+   "lesson": "unlock.glass_and_paper.lesson",
+   "story": "unlock.glass_and_paper.story",
+   "cost": [
+    {
+     "item": "barrel",
+     "amount": 120
+    },
+    {
+     "item": "steel_plate",
+     "amount": 400
+    },
+    {
+     "item": "linen_cloth",
+     "amount": 600
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "wood_ash",
+     "potash",
+     "glass_batch",
+     "glass_pane",
+     "paper_pulp",
+     "paper"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.glass_and_paper.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "potash",
+       "amount": 10
+      }
+     ]
+    },
+    {
+     "text": "unlock.glass_and_paper.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "glass_pane",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "paper",
+       "amount": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "herbs_and_clean_cloth",
+   "lesson": "unlock.herbs_and_clean_cloth.lesson",
+   "story": "unlock.herbs_and_clean_cloth.story",
+   "cost": [
+    {
+     "item": "glass_pane",
+     "amount": 400
+    },
+    {
+     "item": "potash",
+     "amount": 200
+    },
+    {
+     "item": "linen_bandage",
+     "amount": 200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "boiled_bandage",
+     "herb_paste",
+     "glass_jar",
+     "herbal_salve"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.herbs_and_clean_cloth.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "boiled_bandage",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.herbs_and_clean_cloth.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "herbal_salve",
+       "amount": 3
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "gears_to_choose",
+   "lesson": "unlock.gears_to_choose.lesson",
+   "story": "unlock.gears_to_choose.story",
+   "cost": [
+    {
+     "item": "gear_pair",
+     "amount": 240
+    },
+    {
+     "item": "bronze_bearing",
+     "amount": 200
+    },
+    {
+     "item": "leather_belting",
+     "amount": 120
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "speed_spring",
+     "axle_grease",
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "strong_yoke",
+     "light_yoke"
+    ],
+    "machines": [
+     "grand_workshop"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.gears_to_choose.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "patient_gears",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.gears_to_choose.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "axle_grease",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "greased_drive",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "heavy_frames",
+   "lesson": "unlock.heavy_frames.lesson",
+   "story": "unlock.heavy_frames.story",
+   "cost": [
+    {
+     "item": "glass_pane",
+     "amount": 600
+    },
+    {
+     "item": "paper",
+     "amount": 800
+    },
+    {
+     "item": "leather_belting",
+     "amount": 120
+    },
+    {
+     "item": "bronze_bearing",
+     "amount": 200
+    },
+    {
+     "item": "goods_cart",
+     "amount": 40
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "gearbox",
+     "iron_chain",
+     "roof_truss",
+     "fill_tannin",
+     "empty_tannin",
+     "steel_frame",
+     "vault_rib",
+     "tower_crane"
+    ],
+    "transports": [
+     "shaft_2",
+     "gearbox_2"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.heavy_frames.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "gearbox",
+       "amount": 10
+      }
+     ]
+    },
+    {
+     "text": "unlock.heavy_frames.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "steel_frame",
+       "amount": 10
+      }
+     ]
+    },
+    {
+     "text": "unlock.heavy_frames.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "vault_rib",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "roof_truss",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "tower_crane",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "fire_and_sieve",
+   "lesson": "unlock.fire_and_sieve.lesson",
+   "story": "unlock.fire_and_sieve.story",
+   "cost": [
+    {
+     "item": "bellows",
+     "amount": 120
+    },
+    {
+     "item": "gearbox",
+     "amount": 120
+    },
+    {
+     "item": "copper_foil",
+     "amount": 400
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "thick_lining",
+     "strong_draught",
+     "fine_sieve",
+     "quick_paddle",
+     "choke_plate",
+     "forced_draught"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.fire_and_sieve.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "thick_lining",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "strong_draught",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.fire_and_sieve.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "choke_plate",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "heart_of_the_works",
+   "lesson": "unlock.heart_of_the_works.lesson",
+   "story": "unlock.heart_of_the_works.story",
+   "cost": [
+    {
+     "item": "gearbox",
+     "amount": 160
+    },
+    {
+     "item": "steel_frame",
+     "amount": 120
+    },
+    {
+     "item": "glass_pane",
+     "amount": 400
+    },
+    {
+     "item": "bellows",
+     "amount": 120
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "workshop_heart"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.heart_of_the_works.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "workshop_heart",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.heart_of_the_works.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "wall_store",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "oil_springs",
+   "lesson": "unlock.oil_springs.lesson",
+   "story": "unlock.oil_springs.story",
+   "cost": [
+    {
+     "item": "gearbox",
+     "amount": 200
+    },
+    {
+     "item": "steel_frame",
+     "amount": 200
+    },
+    {
+     "item": "lead_sheet",
+     "amount": 600
+    },
+    {
+     "item": "barrel",
+     "amount": 200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "lamp_oil",
+     "rock_wax",
+     "heavy_oil_boil",
+     "fill_rock_oil",
+     "empty_rock_oil",
+     "fill_lamp_oil",
+     "empty_lamp_oil",
+     "fill_heavy_oil",
+     "empty_heavy_oil"
+    ],
+    "machines": [
+     "oil_well"
+    ],
+    "transports": [
+     "pipe_2"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.oil_springs.task_1",
+     "done_when": [
+      {
+       "kind": "feed",
+       "machine": "boiling_vat",
+       "item": "rock_oil"
+      }
+     ]
+    },
+    {
+     "text": "unlock.oil_springs.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "rock_wax",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "lamp_oil",
+       "amount": 10
+      }
+     ]
+    },
+    {
+     "text": "unlock.oil_springs.task_3",
+     "done_when": [
+      {
+       "kind": "run",
+       "machine": "boiling_vat",
+       "recipe": "heavy_oil_boil",
+       "runs": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "oil_engines",
+   "lesson": "unlock.oil_engines.lesson",
+   "story": "unlock.oil_engines.story",
+   "cost": [
+    {
+     "item": "rock_wax",
+     "amount": 400
+    },
+    {
+     "item": "gearbox",
+     "amount": 240
+    },
+    {
+     "item": "bronze_bar",
+     "amount": 800
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "tarred_rope",
+     "sealed_canvas"
+    ],
+    "machines": [
+     "oil_engine"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.oil_engines.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "oil_engine",
+       "amount": 1
+      },
+      {
+       "kind": "feed",
+       "machine": "oil_engine",
+       "item": "heavy_oil"
+      }
+     ]
+    },
+    {
+     "text": "unlock.oil_engines.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "sealed_canvas",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "tarred_rope",
+       "amount": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "pumps_and_pistons",
+   "lesson": "unlock.pumps_and_pistons.lesson",
+   "story": "unlock.pumps_and_pistons.story",
+   "cost": [
+    {
+     "item": "sealed_canvas",
+     "amount": 400
+    },
+    {
+     "item": "bronze_bar",
+     "amount": 1200
+    },
+    {
+     "item": "steel_frame",
+     "amount": 200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "steel_spring",
+     "bronze_valve",
+     "piston_pump",
+     "pumped_heart"
+    ],
+    "machines": [
+     "great_cistern"
+    ],
+    "transports": [
+     "pump_2"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.pumps_and_pistons.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "piston_pump",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.pumps_and_pistons.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "pumped_heart",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.pumps_and_pistons.task_3",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "great_cistern",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "the_raid_gate",
+   "lesson": "unlock.the_raid_gate.lesson",
+   "story": "unlock.the_raid_gate.story",
+   "cost": [
+    {
+     "item": "pumped_heart",
+     "amount": 80
+    },
+    {
+     "item": "piston_pump",
+     "amount": 300
+    },
+    {
+     "item": "steel_frame",
+     "amount": 200
+    }
+   ],
+   "gives": {
+    "machines": [
+     "raid_gate"
+    ],
+    "structures": [
+     "bound_wall"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_raid_gate.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "wall_store",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_raid_gate.task_2",
+     "done_when": [
+      {
+       "kind": "feed",
+       "machine": "wall_store",
+       "item": "brick"
+      },
+      {
+       "kind": "feed",
+       "machine": "wall_store",
+       "item": "steel_plate"
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_raid_gate.task_3",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "raid_gate",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "hubs_and_beds",
+   "lesson": "unlock.hubs_and_beds.lesson",
+   "story": "unlock.hubs_and_beds.story",
+   "cost": [
+    {
+     "item": "steel_spring",
+     "amount": 400
+    },
+    {
+     "item": "vault_rib",
+     "amount": 120
+    },
+    {
+     "item": "bronze_valve",
+     "amount": 120
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "catch_tray",
+     "lean_tray",
+     "stone_bed",
+     "locked_hub",
+     "deep_hopper"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.hubs_and_beds.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "locked_hub",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.hubs_and_beds.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "deep_hopper",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.hubs_and_beds.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "catch_tray",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "alchemy",
+   "lesson": "unlock.alchemy.lesson",
+   "story": "unlock.alchemy.story",
+   "cost": [
+    {
+     "item": "sealed_canvas",
+     "amount": 400
+    },
+    {
+     "item": "glass_pane",
+     "amount": 800
+    },
+    {
+     "item": "lead_sheet",
+     "amount": 400
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "vitriol",
+     "alum",
+     "fill_vitriol",
+     "empty_vitriol"
+    ],
+    "machines": [
+     "still"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.alchemy.task_1",
+     "done_when": [
+      {
+       "kind": "hold",
+       "item": "brimstone",
+       "amount": 20
+      }
+     ]
+    },
+    {
+     "text": "unlock.alchemy.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "still",
+       "amount": 1
+      },
+      {
+       "kind": "run",
+       "machine": "still",
+       "recipe": "vitriol",
+       "runs": 3
+      }
+     ]
+    },
+    {
+     "text": "unlock.alchemy.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "alum",
+       "amount": 10
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "wine_and_poppy",
+   "lesson": "unlock.wine_and_poppy.lesson",
+   "story": "unlock.wine_and_poppy.story",
+   "cost": [
+    {
+     "item": "glass_jar",
+     "amount": 400
+    },
+    {
+     "item": "alum",
+     "amount": 200
+    },
+    {
+     "item": "herbal_salve",
+     "amount": 120
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "barley_mash",
+     "strong_wine",
+     "poppy_brew"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.wine_and_poppy.task_1",
+     "done_when": [
+      {
+       "kind": "run",
+       "machine": "boiling_vat",
+       "recipe": "barley_mash",
+       "runs": 3
+      }
+     ]
+    },
+    {
+     "text": "unlock.wine_and_poppy.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "strong_wine",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "poppy_brew",
+       "amount": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "wool_and_dyes",
+   "lesson": "unlock.wool_and_dyes.lesson",
+   "story": "unlock.wool_and_dyes.story",
+   "cost": [
+    {
+     "item": "alum",
+     "amount": 600
+    },
+    {
+     "item": "sealed_canvas",
+     "amount": 400
+    },
+    {
+     "item": "steel_frame",
+     "amount": 200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "madder_dye",
+     "woad_dye",
+     "wool_yarn",
+     "wool_cloth",
+     "red_cloth",
+     "blue_cloth",
+     "tapestry",
+     "fill_madder_dye",
+     "empty_madder_dye",
+     "fill_woad_dye",
+     "empty_woad_dye"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.wool_and_dyes.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "wool_cloth",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.wool_and_dyes.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "red_cloth",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "blue_cloth",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.wool_and_dyes.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "tapestry",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "rail_carts",
+   "lesson": "unlock.rail_carts.lesson",
+   "story": "unlock.rail_carts.story",
+   "cost": [
+    {
+     "item": "steel_frame",
+     "amount": 240
+    },
+    {
+     "item": "steel_shaft",
+     "amount": 1000
+    },
+    {
+     "item": "tarred_rope",
+     "amount": 400
+    },
+    {
+     "item": "red_cloth",
+     "amount": 200
+    }
+   ],
+   "gives": {
+    "machines": [
+     "rail_station"
+    ],
+    "transports": [
+     "rail_cart",
+     "belt_4",
+     "lift_4"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.rail_carts.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "rail_station",
+       "amount": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "coloured_glass",
+   "lesson": "unlock.coloured_glass.lesson",
+   "story": "unlock.coloured_glass.story",
+   "cost": [
+    {
+     "item": "blue_cloth",
+     "amount": 400
+    },
+    {
+     "item": "glass_pane",
+     "amount": 1000
+    },
+    {
+     "item": "lead_sheet",
+     "amount": 800
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "silver_bar",
+     "red_glass",
+     "blue_glass",
+     "lead_came",
+     "stained_panel"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.coloured_glass.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "silver_bar",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "lead_came",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.coloured_glass.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "red_glass",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "blue_glass",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.coloured_glass.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "stained_panel",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "ink_and_type",
+   "lesson": "unlock.ink_and_type.lesson",
+   "story": "unlock.ink_and_type.story",
+   "cost": [
+    {
+     "item": "stained_panel",
+     "amount": 200
+    },
+    {
+     "item": "paper",
+     "amount": 2000
+    },
+    {
+     "item": "silver_bar",
+     "amount": 200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "soot",
+     "ink",
+     "glue",
+     "type_metal",
+     "movable_type",
+     "press_screw",
+     "printing_press",
+     "fill_ink",
+     "empty_ink"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.ink_and_type.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "type_metal",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "movable_type",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.ink_and_type.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "ink",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.ink_and_type.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "press_screw",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "printing_press",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "bookbinding",
+   "lesson": "unlock.bookbinding.lesson",
+   "story": "unlock.bookbinding.story",
+   "cost": [
+    {
+     "item": "printing_press",
+     "amount": 40
+    },
+    {
+     "item": "leather",
+     "amount": 600
+    },
+    {
+     "item": "linen_thread",
+     "amount": 600
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "printed_sheet",
+     "illustrated_sheet",
+     "book_block",
+     "printed_book"
+    ],
+    "machines": [
+     "printing_house"
+    ],
+    "transports": [
+     "programmable_sorter",
+     "priority_merger"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.bookbinding.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "printing_house",
+       "amount": 1
+      },
+      {
+       "kind": "run",
+       "machine": "printing_house",
+       "recipe": "printed_sheet",
+       "runs": 5
+      },
+      {
+       "kind": "make",
+       "item": "illustrated_sheet",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.bookbinding.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "printed_book",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "silk_and_lanterns",
+   "lesson": "unlock.silk_and_lanterns.lesson",
+   "story": "unlock.silk_and_lanterns.story",
+   "cost": [
+    {
+     "item": "printed_sheet",
+     "amount": 600
+    },
+    {
+     "item": "wool_cloth",
+     "amount": 1200
+    },
+    {
+     "item": "bronze_bar",
+     "amount": 800
+    },
+    {
+     "item": "tapestry",
+     "amount": 80
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "reeled_silk",
+     "silk_cloth",
+     "purple_dye",
+     "purple_cloth",
+     "lamp_wick",
+     "oil_lantern",
+     "embroidered_banner",
+     "reading_desk",
+     "fill_purple_dye",
+     "empty_purple_dye"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.silk_and_lanterns.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "purple_cloth",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.silk_and_lanterns.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "oil_lantern",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "reading_desk",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.silk_and_lanterns.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "embroidered_banner",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "the_quiet_watch",
+   "lesson": "unlock.the_quiet_watch.lesson",
+   "story": "unlock.the_quiet_watch.story",
+   "cost": [
+    {
+     "item": "bronze_bar",
+     "amount": 400
+    },
+    {
+     "item": "tarred_rope",
+     "amount": 600
+    },
+    {
+     "item": "oil_lantern",
+     "amount": 120
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "iron_wire",
+     "hand_bell",
+     "tripwire_set",
+     "open_hub",
+     "wire_cutters",
+     "soft_boots"
+    ],
+    "machines": [
+     "goose_pen"
+    ],
+    "structures": [
+     "tripwire",
+     "gravel_path"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_quiet_watch.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "iron_wire",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "hand_bell",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_quiet_watch.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "tripwire_set",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_quiet_watch.task_3",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "goose_pen",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "windows_and_libraries",
+   "lesson": "unlock.windows_and_libraries.lesson",
+   "story": "unlock.windows_and_libraries.story",
+   "cost": [
+    {
+     "item": "piston_pump",
+     "amount": 120
+    },
+    {
+     "item": "stained_panel",
+     "amount": 300
+    },
+    {
+     "item": "tapestry",
+     "amount": 200
+    },
+    {
+     "item": "printed_book",
+     "amount": 200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "rose_window",
+     "scribes_library",
+     "ring_of_pumps",
+     "storm_sails",
+     "reefed_sails"
+    ],
+    "machines": [
+     "weight_tower"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.windows_and_libraries.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "rose_window",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "scribes_library",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "ring_of_pumps",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.windows_and_libraries.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "weight_tower",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.windows_and_libraries.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "roof_truss",
+       "amount": 10
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "gold_washing",
+   "lesson": "unlock.gold_washing.lesson",
+   "story": "unlock.gold_washing.story",
+   "cost": [
+    {
+     "item": "piston_pump",
+     "amount": 600
+    },
+    {
+     "item": "printed_book",
+     "amount": 1200
+    },
+    {
+     "item": "stained_panel",
+     "amount": 1200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "gold_bar",
+     "gold_leaf",
+     "silver_wire"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.gold_washing.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "vitriol",
+       "amount": 20
+      }
+     ]
+    },
+    {
+     "text": "unlock.gold_washing.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "gold_bar",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.gold_washing.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "gold_leaf",
+       "amount": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "the_blast_works",
+   "lesson": "unlock.the_blast_works.lesson",
+   "story": "unlock.the_blast_works.story",
+   "cost": [
+    {
+     "item": "gold_leaf",
+     "amount": 1200
+    },
+    {
+     "item": "steel_frame",
+     "amount": 1200
+    },
+    {
+     "item": "piston_pump",
+     "amount": 1200
+    },
+    {
+     "item": "brick_panel",
+     "amount": 6000
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "crucible_steel",
+     "bell_metal"
+    ],
+    "machines": [
+     "blast_works",
+     "mine_head_3"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_blast_works.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "blast_works",
+       "amount": 1
+      },
+      {
+       "kind": "run",
+       "machine": "blast_works",
+       "recipe": "crucible_steel",
+       "runs": 3
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_blast_works.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "mine_head_3",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "calamine_and_brass",
+   "lesson": "unlock.calamine_and_brass.lesson",
+   "story": "unlock.calamine_and_brass.story",
+   "cost": [
+    {
+     "item": "crucible_steel",
+     "amount": 4800
+    },
+    {
+     "item": "bell_metal",
+     "amount": 4800
+    },
+    {
+     "item": "oil_lantern",
+     "amount": 1200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "roasted_calamine",
+     "brass_bar",
+     "brass_sheet",
+     "brass_tube",
+     "brass_screw",
+     "clock_weight"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.calamine_and_brass.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "brass_bar",
+       "amount": 10
+      }
+     ]
+    },
+    {
+     "text": "unlock.calamine_and_brass.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "brass_sheet",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "brass_tube",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "brass_screw",
+       "amount": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "bell_founding",
+   "lesson": "unlock.bell_founding.lesson",
+   "story": "unlock.bell_founding.story",
+   "cost": [
+    {
+     "item": "crucible_steel",
+     "amount": 2400
+    },
+    {
+     "item": "bell_metal",
+     "amount": 2400
+    },
+    {
+     "item": "tarred_rope",
+     "amount": 1200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "bell_mould",
+     "bronze_bell",
+     "bell_clapper",
+     "bell_headstock",
+     "hung_bell"
+    ],
+    "transports": [
+     "belt_5",
+     "lift_5"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.bell_founding.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "bell_mould",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.bell_founding.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "bronze_bell",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.bell_founding.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "hung_bell",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "gilding",
+   "lesson": "unlock.gilding.lesson",
+   "story": "unlock.gilding.story",
+   "cost": [
+    {
+     "item": "hung_bell",
+     "amount": 300
+    },
+    {
+     "item": "gold_leaf",
+     "amount": 3600
+    },
+    {
+     "item": "tapestry",
+     "amount": 1200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "varnish",
+     "carved_oak",
+     "gilded_panel",
+     "fill_varnish",
+     "empty_varnish"
+    ],
+    "machines": [
+     "carving_shop"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.gilding.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "carving_shop",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "carved_oak",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.gilding.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "varnish",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.gilding.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "gilded_panel",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "the_surgeon",
+   "lesson": "unlock.the_surgeon.lesson",
+   "story": "unlock.the_surgeon.story",
+   "cost": [
+    {
+     "item": "gilded_panel",
+     "amount": 600
+    },
+    {
+     "item": "crucible_steel",
+     "amount": 2400
+    },
+    {
+     "item": "poppy_brew",
+     "amount": 360
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "surgeon_blade",
+     "steel_needle",
+     "silk_suture",
+     "surgeon_tools",
+     "surgeon_kit"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_surgeon.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "surgeon_blade",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "steel_needle",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "silk_suture",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_surgeon.task_2",
+     "done_when": [
+      {
+       "kind": "hold",
+       "item": "boiled_bandage",
+       "amount": 5
+      },
+      {
+       "kind": "hold",
+       "item": "herbal_salve",
+       "amount": 3
+      },
+      {
+       "kind": "hold",
+       "item": "poppy_brew",
+       "amount": 3
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_surgeon.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "surgeon_kit",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "quicksilver",
+   "lesson": "unlock.quicksilver.lesson",
+   "story": "unlock.quicksilver.story",
+   "cost": [
+    {
+     "item": "gilded_panel",
+     "amount": 1800
+    },
+    {
+     "item": "brass_sheet",
+     "amount": 5400
+    },
+    {
+     "item": "gold_leaf",
+     "amount": 3600
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "quicksilver",
+     "gilding_amalgam",
+     "gilt_brass",
+     "fill_quicksilver",
+     "empty_quicksilver"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.quicksilver.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "quicksilver",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.quicksilver.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "gilt_brass",
+       "amount": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "river_boats",
+   "lesson": "unlock.river_boats.lesson",
+   "story": "unlock.river_boats.story",
+   "cost": [
+    {
+     "item": "gilded_panel",
+     "amount": 600
+    },
+    {
+     "item": "sealed_canvas",
+     "amount": 1800
+    },
+    {
+     "item": "crucible_steel",
+     "amount": 1800
+    },
+    {
+     "item": "tarred_rope",
+     "amount": 1200
+    }
+   ],
+   "gives": {
+    "machines": [
+     "river_dock"
+    ],
+    "transports": [
+     "boat"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.river_boats.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "river_dock",
+       "amount": 2
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "the_marble_yard",
+   "lesson": "unlock.the_marble_yard.lesson",
+   "story": "unlock.the_marble_yard.story",
+   "cost": [
+    {
+     "item": "gilt_brass",
+     "amount": 1200
+    },
+    {
+     "item": "gilded_panel",
+     "amount": 1200
+    },
+    {
+     "item": "oil_lantern",
+     "amount": 1200
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "marble_slab",
+     "dust_burning",
+     "marble_column",
+     "marble_statue",
+     "choir_screen"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_marble_yard.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "marble_slab",
+       "amount": 5
+      },
+      {
+       "kind": "run",
+       "machine": "kiln",
+       "recipe": "dust_burning",
+       "runs": 3
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_marble_yard.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "marble_column",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_marble_yard.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "marble_statue",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "choir_screen",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "clockwork",
+   "lesson": "unlock.clockwork.lesson",
+   "story": "unlock.clockwork.story",
+   "cost": [
+    {
+     "item": "gilded_panel",
+     "amount": 600
+    },
+    {
+     "item": "crucible_steel",
+     "amount": 3000
+    },
+    {
+     "item": "bronze_bar",
+     "amount": 6000
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "clock_gear",
+     "pinion",
+     "gear_train",
+     "mainspring",
+     "fusee_chain",
+     "fusee_drive",
+     "escapement",
+     "clock_movement"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.clockwork.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "gear_train",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.clockwork.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "fusee_drive",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "escapement",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.clockwork.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "clock_movement",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "organ_pipes",
+   "lesson": "unlock.organ_pipes.lesson",
+   "story": "unlock.organ_pipes.story",
+   "cost": [
+    {
+     "item": "clock_movement",
+     "amount": 300
+    },
+    {
+     "item": "gilded_panel",
+     "amount": 1200
+    },
+    {
+     "item": "bronze_valve",
+     "amount": 2400
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "organ_metal",
+     "organ_pipe",
+     "reed_tongue",
+     "trumpet_pipe",
+     "pipe_rank",
+     "stop_action",
+     "wind_regulator",
+     "wind_chest",
+     "organ_keyboard"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.organ_pipes.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "pipe_rank",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.organ_pipes.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "stop_action",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "wind_regulator",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "organ_keyboard",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.organ_pipes.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "wind_chest",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "blackfire",
+   "lesson": "unlock.blackfire.lesson",
+   "story": "unlock.blackfire.story",
+   "cost": [
+    {
+     "item": "clock_movement",
+     "amount": 600
+    },
+    {
+     "item": "pipe_rank",
+     "amount": 360
+    },
+    {
+     "item": "piston_pump",
+     "amount": 1200
+    },
+    {
+     "item": "crucible_steel",
+     "amount": 6000
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "blackfire_cake",
+     "clinker_quenching"
+    ],
+    "machines": [
+     "great_engine"
+    ],
+    "transports": [
+     "shaft_3",
+     "gearbox_3"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.blackfire.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "blackfire_cake",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.blackfire.task_2",
+     "done_when": [
+      {
+       "kind": "run",
+       "machine": "still",
+       "recipe": "clinker_quenching",
+       "runs": 3
+      }
+     ]
+    },
+    {
+     "text": "unlock.blackfire.task_3",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "great_engine",
+       "amount": 1
+      },
+      {
+       "kind": "feed",
+       "machine": "great_engine",
+       "item": "blackfire_cake"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "dials_and_clocks",
+   "lesson": "unlock.dials_and_clocks.lesson",
+   "story": "unlock.dials_and_clocks.story",
+   "cost": [
+    {
+     "item": "clock_movement",
+     "amount": 900
+    },
+    {
+     "item": "gold_leaf",
+     "amount": 2400
+    },
+    {
+     "item": "blue_glass",
+     "amount": 3000
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "enamel",
+     "clock_dial",
+     "count_wheel",
+     "strike_hammer",
+     "strike_train",
+     "clock_case",
+     "mechanical_clock",
+     "carillon"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.dials_and_clocks.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "enamel",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "clock_dial",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.dials_and_clocks.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "clock_case",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "strike_train",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.dials_and_clocks.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "mechanical_clock",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "carillon",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "masters_tools",
+   "lesson": "unlock.masters_tools.lesson",
+   "story": "unlock.masters_tools.story",
+   "cost": [
+    {
+     "item": "brass_screw",
+     "amount": 1800
+    },
+    {
+     "item": "crucible_steel",
+     "amount": 1800
+    },
+    {
+     "item": "brisk_gears",
+     "amount": 240
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "master_cutter",
+     "hot_mantle",
+     "cooling_coil",
+     "racing_gears"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.masters_tools.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "master_cutter",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.masters_tools.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "hot_mantle",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.masters_tools.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "racing_gears",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "the_great_alarm",
+   "lesson": "unlock.the_great_alarm.lesson",
+   "story": "unlock.the_great_alarm.story",
+   "cost": [
+    {
+     "item": "hung_bell",
+     "amount": 240
+    },
+    {
+     "item": "brass_sheet",
+     "amount": 1200
+    },
+    {
+     "item": "strike_train",
+     "amount": 360
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "iron_grate",
+     "brass_mirror",
+     "alarm_works",
+     "hub_bell",
+     "clapper_felt",
+     "smoke_pot",
+     "drowsy_bait",
+     "iron_wedge"
+    ],
+    "machines": [
+     "kennel"
+    ],
+    "structures": [
+     "alarm_bell",
+     "mirror_tower",
+     "portcullis",
+     "bastion_wall"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_great_alarm.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "alarm_works",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "brass_mirror",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_great_alarm.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "iron_grate",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_great_alarm.task_3",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "kennel",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "the_masters_hall",
+   "lesson": "unlock.the_masters_hall.lesson",
+   "story": "unlock.the_masters_hall.story",
+   "cost": [
+    {
+     "item": "mechanical_clock",
+     "amount": 360
+    },
+    {
+     "item": "carillon",
+     "amount": 120
+    },
+    {
+     "item": "pipe_rank",
+     "amount": 600
+    },
+    {
+     "item": "wind_chest",
+     "amount": 240
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "church_organ",
+     "bell_tower_clock",
+     "striking_heart"
+    ],
+    "machines": [
+     "masters_hall"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_masters_hall.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "masters_hall",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_masters_hall.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "church_organ",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "bell_tower_clock",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_masters_hall.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "printed_book",
+       "amount": 10
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "damask_steel",
+   "lesson": "unlock.damask_steel.lesson",
+   "story": "unlock.damask_steel.story",
+   "cost": [
+    {
+     "item": "mechanical_clock",
+     "amount": 900
+    },
+    {
+     "item": "crucible_steel",
+     "amount": 14000
+    },
+    {
+     "item": "church_organ",
+     "amount": 9
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "damask_steel"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.damask_steel.task_1",
+     "done_when": [
+      {
+       "kind": "feed",
+       "machine": "blast_works",
+       "item": "crucible_steel"
+      },
+      {
+       "kind": "feed",
+       "machine": "blast_works",
+       "item": "silver_bar"
+      }
+     ]
+    },
+    {
+     "text": "unlock.damask_steel.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "damask_steel",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "kings_water",
+   "lesson": "unlock.kings_water.lesson",
+   "story": "unlock.kings_water.story",
+   "cost": [
+    {
+     "item": "damask_steel",
+     "amount": 2700
+    },
+    {
+     "item": "mechanical_clock",
+     "amount": 900
+    },
+    {
+     "item": "gold_bar",
+     "amount": 2700
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "kings_water",
+     "fine_gold",
+     "electrum",
+     "fill_kings_water",
+     "empty_kings_water"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.kings_water.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "kings_water",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.kings_water.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "fine_gold",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.kings_water.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "electrum",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "lens_grinding",
+   "lesson": "unlock.lens_grinding.lesson",
+   "story": "unlock.lens_grinding.story",
+   "cost": [
+    {
+     "item": "electrum",
+     "amount": 3600
+    },
+    {
+     "item": "glass_pane",
+     "amount": 9000
+    },
+    {
+     "item": "clock_movement",
+     "amount": 900
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "optical_glass",
+     "ground_lens",
+     "glass_dust_melt",
+     "garnet_stone",
+     "polishing_paste",
+     "polished_lens",
+     "jewel_bearing",
+     "damask_pinion"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.lens_grinding.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "jewel_bearing",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.lens_grinding.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "polished_lens",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.lens_grinding.task_3",
+     "done_when": [
+      {
+       "kind": "run",
+       "machine": "kiln",
+       "recipe": "glass_dust_melt",
+       "runs": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "master_belts",
+   "lesson": "unlock.master_belts.lesson",
+   "story": "unlock.master_belts.story",
+   "cost": [
+    {
+     "item": "electrum",
+     "amount": 2700
+    },
+    {
+     "item": "damask_steel",
+     "amount": 4500
+    },
+    {
+     "item": "leather_belting",
+     "amount": 2700
+    }
+   ],
+   "gives": {
+    "transports": [
+     "belt_6",
+     "lift_6"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.master_belts.task_1",
+     "done_when": [
+      {
+       "kind": "hold",
+       "item": "damask_steel",
+       "amount": 5
+      },
+      {
+       "kind": "hold",
+       "item": "jewel_bearing",
+       "amount": 5
+      },
+      {
+       "kind": "hold",
+       "item": "leather_belting",
+       "amount": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "sky_iron",
+   "lesson": "unlock.sky_iron.lesson",
+   "story": "unlock.sky_iron.story",
+   "cost": [
+    {
+     "item": "jewel_bearing",
+     "amount": 3600
+    },
+    {
+     "item": "damask_pinion",
+     "amount": 2700
+    },
+    {
+     "item": "polished_lens",
+     "amount": 1800
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "sky_steel",
+     "sky_wire",
+     "lodestone_needle"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.sky_iron.task_1",
+     "done_when": [
+      {
+       "kind": "hold",
+       "item": "sky_iron",
+       "amount": 20
+      }
+     ]
+    },
+    {
+     "text": "unlock.sky_iron.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "sky_steel",
+       "amount": 5
+      }
+     ]
+    },
+    {
+     "text": "unlock.sky_iron.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "lodestone_needle",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "star_charts",
+   "lesson": "unlock.star_charts.lesson",
+   "story": "unlock.star_charts.story",
+   "cost": [
+    {
+     "item": "jewel_bearing",
+     "amount": 4500
+    },
+    {
+     "item": "damask_pinion",
+     "amount": 4500
+    },
+    {
+     "item": "printed_book",
+     "amount": 2700
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "star_chart",
+     "astrolabe"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.star_charts.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "star_chart",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.star_charts.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "astrolabe",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "the_observatory",
+   "lesson": "unlock.the_observatory.lesson",
+   "story": "unlock.the_observatory.story",
+   "cost": [
+    {
+     "item": "astrolabe",
+     "amount": 450
+    },
+    {
+     "item": "sky_steel",
+     "amount": 2700
+    },
+    {
+     "item": "marble_column",
+     "amount": 540
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "mirror_glass",
+     "star_tube",
+     "star_compass",
+     "observatory_frame"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_observatory.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "mirror_glass",
+       "amount": 5
+      },
+      {
+       "kind": "make",
+       "item": "star_tube",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_observatory.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "star_compass",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_observatory.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "observatory_frame",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "wandering_stars",
+   "lesson": "unlock.wandering_stars.lesson",
+   "story": "unlock.wandering_stars.story",
+   "cost": [
+    {
+     "item": "astrolabe",
+     "amount": 450
+    },
+    {
+     "item": "jewel_bearing",
+     "amount": 3600
+    },
+    {
+     "item": "electrum",
+     "amount": 2700
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "orbit_ring",
+     "engraved_ring",
+     "planet_sphere",
+     "planet_arm",
+     "epicycle_gear",
+     "deferent_arm"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.wandering_stars.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "engraved_ring",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.wandering_stars.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "planet_arm",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.wandering_stars.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "epicycle_gear",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "deferent_arm",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "amber_and_light",
+   "lesson": "unlock.amber_and_light.lesson",
+   "story": "unlock.amber_and_light.story",
+   "cost": [
+    {
+     "item": "planet_arm",
+     "amount": 540
+    },
+    {
+     "item": "observatory_frame",
+     "amount": 90
+    },
+    {
+     "item": "mirror_glass",
+     "amount": 1800
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "amber_oil",
+     "star_varnish",
+     "sun_lamp",
+     "fill_amber_oil",
+     "empty_amber_oil"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.amber_and_light.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "amber_oil",
+       "amount": 10
+      },
+      {
+       "kind": "build",
+       "machine": "great_cistern",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.amber_and_light.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "star_varnish",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.amber_and_light.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "sun_lamp",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "jewelled_works",
+   "lesson": "unlock.jewelled_works.lesson",
+   "story": "unlock.jewelled_works.story",
+   "cost": [
+    {
+     "item": "jewel_bearing",
+     "amount": 3600
+    },
+    {
+     "item": "damask_steel",
+     "amount": 1800
+    },
+    {
+     "item": "greased_drive",
+     "amount": 360
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "star_grinder",
+     "jewelled_drive"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.jewelled_works.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "star_grinder",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.jewelled_works.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "jewelled_drive",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "seven_lights",
+   "lesson": "unlock.seven_lights.lesson",
+   "story": "unlock.seven_lights.story",
+   "cost": [
+    {
+     "item": "sun_lamp",
+     "amount": 360
+    },
+    {
+     "item": "deferent_arm",
+     "amount": 900
+    },
+    {
+     "item": "gilt_brass",
+     "amount": 2700
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "sun_sphere",
+     "moon_sphere",
+     "swift_star",
+     "evening_star",
+     "red_star",
+     "great_star",
+     "slow_star",
+     "inner_heavens",
+     "outer_heavens"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.seven_lights.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "planet_sphere",
+       "amount": 7
+      }
+     ]
+    },
+    {
+     "text": "unlock.seven_lights.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "inner_heavens",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.seven_lights.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "outer_heavens",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "dials_of_heaven",
+   "lesson": "unlock.dials_of_heaven.lesson",
+   "story": "unlock.dials_of_heaven.story",
+   "cost": [
+    {
+     "item": "planet_arm",
+     "amount": 540
+    },
+    {
+     "item": "clock_dial",
+     "amount": 900
+    },
+    {
+     "item": "star_chart",
+     "amount": 900
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "moon_dial",
+     "calendar_wheel",
+     "zodiac_dial",
+     "eclipse_work",
+     "leap_cam",
+     "month_ring",
+     "feast_table",
+     "zodiac_tile",
+     "starry_vault"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.dials_of_heaven.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "calendar_wheel",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.dials_of_heaven.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "moon_dial",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "eclipse_work",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "zodiac_tile",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "starry_vault",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "automata",
+   "lesson": "unlock.automata.lesson",
+   "story": "unlock.automata.story",
+   "cost": [
+    {
+     "item": "moon_dial",
+     "amount": 450
+    },
+    {
+     "item": "damask_pinion",
+     "amount": 3600
+    },
+    {
+     "item": "gilded_panel",
+     "amount": 1800
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "chime_drum",
+     "automaton_joint",
+     "automaton_figure",
+     "automaton_procession",
+     "cam_stack",
+     "wax_face",
+     "silk_robe",
+     "voice_pipe",
+     "crowing_cock"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.automata.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "automaton_joint",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "cam_stack",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.automata.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "automaton_figure",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.automata.task_3",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "crowing_cock",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "chime_drum",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "the_great_movement",
+   "lesson": "unlock.the_great_movement.lesson",
+   "story": "unlock.the_great_movement.story",
+   "cost": [
+    {
+     "item": "automaton_figure",
+     "amount": 360
+    },
+    {
+     "item": "calendar_wheel",
+     "amount": 450
+    },
+    {
+     "item": "astrolabe",
+     "amount": 540
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "master_regulator",
+     "planetary_train",
+     "heavens_movement",
+     "star_heart",
+     "balance_rod",
+     "even_force_drive",
+     "clock_cabinet"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_great_movement.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "master_regulator",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "clock_cabinet",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_great_movement.task_2",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "planetary_train",
+       "amount": 1
+      },
+      {
+       "kind": "make",
+       "item": "heavens_movement",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "last_defences",
+   "lesson": "unlock.last_defences.lesson",
+   "story": "unlock.last_defences.story",
+   "cost": [
+    {
+     "item": "automaton_joint",
+     "amount": 900
+    },
+    {
+     "item": "lodestone_needle",
+     "amount": 900
+    },
+    {
+     "item": "balance_rod",
+     "amount": 360
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "guard_body",
+     "homing_core",
+     "hollow_heart",
+     "winding_key",
+     "touchstone"
+    ],
+    "machines": [
+     "clockwork_guard",
+     "homing_stone",
+     "false_heart"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.last_defences.task_1",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "false_heart",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.last_defences.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "clockwork_guard",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.last_defences.task_3",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "homing_stone",
+       "amount": 1
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "unlock": "the_portal",
+   "lesson": "unlock.the_portal.lesson",
+   "story": "unlock.the_portal.story",
+   "cost": [
+    {
+     "item": "master_regulator",
+     "amount": 360
+    },
+    {
+     "item": "astrolabe",
+     "amount": 900
+    },
+    {
+     "item": "electrum",
+     "amount": 4500
+    },
+    {
+     "item": "star_heart",
+     "amount": 90
+    }
+   ],
+   "gives": {
+    "recipes": [
+     "portal_keystone"
+    ],
+    "machines": [
+     "portal"
+    ]
+   },
+   "tasks": [
+    {
+     "text": "unlock.the_portal.task_1",
+     "done_when": [
+      {
+       "kind": "make",
+       "item": "portal_keystone",
+       "amount": 1
+      }
+     ]
+    },
+    {
+     "text": "unlock.the_portal.task_2",
+     "done_when": [
+      {
+       "kind": "build",
+       "machine": "portal",
        "amount": 1
       }
      ]

@@ -41,3 +41,5 @@ Made by the UI area. None of these is a decision of the person.
 **2026-12-23, a plan can stay on the screen.** "Keep on screen" in the planner lists its machines at the top left, with how many of each already stand in sight and do just that; what is missing comes first. It lasts until it is taken off or the player leaves the world.
 
 **2026-12-23, a lesson shows the way.** A hint to gather or to place an extractor names the vein, field or grove, and shows an arrow from where the player looks and the metres to the nearest one (`crates/screens/src/hint.rs`). What the team already carries counts for everyone. All of stage 1 now has lessons.
+
+**2026-12-23, every step of the path has a lesson.** `content/source/first_hour.txt` now says when a task counts as done for all five stages. A task is something the game can see: made, built, fed or held. So parts, cart rounds and walls count by the goods or the building behind them. The screen shows the newest open lesson of the team's stage that has a task left, so a skipped one comes back. Expeditions have no lesson of their own yet: a player can't go on one from the game.

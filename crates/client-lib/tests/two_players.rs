@@ -554,6 +554,18 @@ fn a_team_learns_together() {
     let first = g.stage.content.unlocks.iter().position(|u| u.id == "first_camp").unwrap();
     let first = lessons.iter().find(|l| usize::from(l.unlock.0) == first).unwrap();
     assert_eq!(first.done, 0b11, "logs, ore, planks and bars");
+
+    // A lesson of a later stage: the raid gate's first task is a wall store.
+    let gate = |g: &Game| {
+        let gate = g.stage.content.unlocks.iter().position(|u| u.id == "the_raid_gate").unwrap();
+        let lessons = &g.stage.players[1].client.progress().lessons;
+        lessons.iter().find(|l| usize::from(l.unlock.0) == gate).unwrap().done
+    };
+    assert_eq!(gate(&g), 0);
+    g.stage.conjure(0, &["brick_panel", "iron_fitting", "cut_stone"]);
+    g.put_up("wall_store", 0);
+    g.run(90);
+    assert_eq!(gate(&g), 0b1);
 }
 
 #[test]
