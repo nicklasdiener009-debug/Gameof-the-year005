@@ -152,7 +152,8 @@ leftovers = list_of(record({"item": identifier, "amount": integer(1), "per_fuel"
                     unique=lambda x: x["item"])
 COMMON_OPT = {"note": text}
 # What a trade, a meal or a drink changes, in percent of the same thing without.
-KNACK = {f"{n}_pct": integer(50, 300) for n in ("bag", "walk", "breath", "knock", "heal", "tend", "hand", "ride", "wall")}
+KNACK = {f"{n}_pct": integer(50, 300) for n in ("walk", "breath", "knock", "heal", "tend", "hand", "ride", "wall")}
+KNACK["bag_pct"] = integer(100, 250)
 
 
 def tasks(v):

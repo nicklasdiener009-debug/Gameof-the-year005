@@ -422,7 +422,9 @@ fn knack(e: &mut Entry) -> Result<Knack, String> {
     for (name, to) in Knack::NAMES.into_iter().zip(knack.numbers_mut()) {
         if let Some(pct) = e.maybe(name)? {
             *to = pct;
-            if !(50..=300).contains(&pct) {
+            // a bag never gets smaller than the usual one, and two trades still fit a message
+            let range = if name == "bag_pct" { 100..=250 } else { 50..=300 };
+            if !range.contains(&pct) {
                 return e.wrong("a percentage is out of range");
             }
         }

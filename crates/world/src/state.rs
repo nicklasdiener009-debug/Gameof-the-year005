@@ -210,6 +210,7 @@ impl World {
         }
         if let Some(bytes) = folk {
             world.folk = read("folk", bytes, names, Wire::get)?;
+            world.forget_old_fare();
             if !world.folk_fits() {
                 return Err("folk: not possible".into());
             }

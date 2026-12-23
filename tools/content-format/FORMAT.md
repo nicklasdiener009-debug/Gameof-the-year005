@@ -80,7 +80,7 @@ Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions
 
 **rarities**: `id* name* order* color*` such as `#3a7bd5`. The colour tiers of weapons and loot, from common to rarest. Show the name as well as the colour, because not everyone sees colours the same.
 
-**trades**: `id* name* description` and at least one gain and one drawback of `bag_pct walk_pct breath_pct knock_pct heal_pct tend_pct hand_pct ride_pct wall_pct`, each 50 to 300 percent of the same thing without. `knock_pct` below 100 is the gain. A player has at most two trades.
+**trades**: `id* name* description` and at least one gain and one drawback of `bag_pct walk_pct breath_pct knock_pct heal_pct tend_pct hand_pct ride_pct wall_pct`, each 50 to 300 percent of the same thing without (`bag_pct` 100 to 250). `knock_pct` below 100 is the gain. A player has at most two trades.
 
 **fare**: meals and drinks. `id*` is the item, `drink` and the same percentages as a trade. A player has one meal and one drink at a time, for the balance number `fare_minutes`.
 

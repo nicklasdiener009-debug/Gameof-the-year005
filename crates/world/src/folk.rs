@@ -114,16 +114,25 @@ impl World {
         guards.iter().map(|p| self.knack(*p).wall_pct).max().unwrap_or(100).max(100)
     }
 
+    /// What the content no longer knows as that meal or drink has worn off.
+    pub(crate) fn forget_old_fare(&mut self) {
+        let content = std::sync::Arc::clone(&self.content);
+        let content = &content;
+        let known = |drink| move |one: &(ItemId, u64)| content.fare(one.0).is_some_and(|f| f.drink == drink);
+        let (meal, drink) = (known(false), known(true));
+        for folk in self.folk.values_mut() {
+            folk.meal = folk.meal.filter(&meal);
+            folk.drink = folk.drink.filter(&drink);
+        }
+    }
+
     /// Only what a player can have got to is read from a save.
     pub(crate) fn folk_fits(&self) -> bool {
         self.folk.iter().all(|(player, f)| {
             let trades = f.trades.len() <= 2
                 && f.trades.windows(2).all(|w| w[0] < w[1])
                 && f.trades.iter().all(|t| self.content.trade(*t).is_some());
-            let fare = |one: Option<(ItemId, u64)>, drink| {
-                one.is_none_or(|(item, _)| self.content.fare(item).is_some_and(|f| f.drink == drink))
-            };
-            self.players.get(*player).is_some() && trades && fare(f.meal, false) && fare(f.drink, true)
+            self.players.get(*player).is_some() && trades
         })
     }
 }
