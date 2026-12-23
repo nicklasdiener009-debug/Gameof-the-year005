@@ -115,6 +115,16 @@ impl Solid {
     }
 }
 
+/// What `plan_onto_belt` found: the junction, the belt that gives way, the ports of the
+/// junction that the halves use, and the halves.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Split {
+    pub block: Plan,
+    pub belt: EntityId,
+    pub sides: [u8; 2],
+    pub halves: [Plan; 2],
+}
+
 #[derive(Clone)]
 struct Standing {
     built: Built,
@@ -278,7 +288,7 @@ impl Building {
         pos: Pos,
         turn: u8,
     ) -> Result<Plan, Refusal> {
-        let solid = self.room(content, ground, bodies, kind, pos, turn, false)?;
+        let solid = self.room(content, ground, bodies, kind, pos, turn, false, None)?;
         let cost = block(content, kind)?.1.clone();
         let built = Built { team, site, shape: Shape::Block { kind: kind.clone(), pos, turn } };
         Ok(Plan { cost, built, length_mm: 0, solid: Some(solid) })
@@ -296,7 +306,7 @@ impl Building {
         turn: u8,
         carried: bool,
     ) -> Result<(), Refusal> {
-        self.room(content, ground, bodies, kind, pos, turn, carried).map(|_| ())
+        self.room(content, ground, bodies, kind, pos, turn, carried, None).map(|_| ())
     }
 
     fn room(
@@ -308,6 +318,8 @@ impl Building {
         pos: Pos,
         turn: u8,
         carried: bool,
+        // A line that is about to be cut in two there.
+        but: Option<EntityId>,
     ) -> Result<Solid, Refusal> {
         let (size, ..) = block(content, kind)?;
         if turn > 3 {
@@ -338,7 +350,7 @@ impl Building {
             let hangs = above.iter().all(|a| *a > MOST_ABOVE_MM);
             return Err(if hangs { Refusal::NotPossibleHere {} } else { Refusal::TooSteep {} });
         }
-        let hits = |part: &Box3| bodies.iter().any(|b| b.overlaps(part)) || self.line_in(part);
+        let hits = |part: &Box3| bodies.iter().any(|b| b.overlaps(part)) || self.line_in(part, but);
         let structure = |kind: &BuildKind| matches!(kind, BuildKind::Structure { .. });
         let in_the_way = |(entity, whole): &(EntityId, Box3)| {
             let Some(Standing { built, solid: Some(other) }) = self.all.get(entity) else { return true };
@@ -374,13 +386,15 @@ impl Building {
         }
     }
 
-    fn line_in(&self, area: &Box3) -> bool {
+    fn line_in(&self, area: &Box3, but: Option<EntityId>) -> bool {
         let points = |e: EntityId| match &self.all.get(&e)?.built.shape {
             Shape::Line { points, .. } => Some(points),
             Shape::Block { .. } => None,
         };
         let near = self.line_grid.overlapping(area).into_iter();
-        near.filter_map(|(e, _)| points(e)).any(|p| line::boxes(p).any(|b| b.overlaps(area)))
+        near.filter(|(e, _)| Some(*e) != but)
+            .filter_map(|(e, _)| points(e))
+            .any(|p| line::boxes(p).any(|b| b.overlaps(area)))
     }
 
     /// True when some block ends exactly where this one begins.
@@ -419,6 +433,23 @@ impl Building {
         }
         let ports = (self.port(content, from), self.port(content, to));
         let (Some(first), Some(last)) = ports else { return Err(Refusal::WrongPort {}) };
+        self.line_between(content, ground, (team, a.site), kind, (from, first), (to, last), via)
+    }
+
+    /// The part of `plan_line` that asks only about the ports and the way, for ends that may
+    /// not stand yet.
+    #[allow(clippy::too_many_arguments)]
+    fn line_between(
+        &self,
+        content: &Content,
+        ground: &dyn Ground,
+        (team, site): (TeamId, SiteId),
+        kind: TransportId,
+        (from, first): (PortRef, Port),
+        (to, last): (PortRef, Port),
+        via: &[Pos],
+    ) -> Result<Plan, Refusal> {
+        let transport = content.transport(kind).ok_or(Refusal::NoSuchThing {})?;
         fits(transport, &first, &last)?;
         if via.iter().any(|p| far(*p) || !ground.inside(p.x, p.z)) {
             return Err(Refusal::NotPossibleHere {});
@@ -435,10 +466,86 @@ impl Building {
         self.way_free(ground, &points, [Some(from.entity), Some(to.entity)])?;
         Ok(Plan {
             cost: line_cost(transport, length),
-            built: Built { team, site: a.site, shape: Shape::Line { kind, from, to, points } },
+            built: Built { team, site, shape: Shape::Line { kind, from, to, points } },
             length_mm: length as u32,
             solid: None,
         })
+    }
+
+    /// A junction set onto a running belt: the belt ends at one of its entrances and a new
+    /// one of the same kind goes on from one of its exits. `new` is the junction's id.
+    #[allow(clippy::too_many_arguments)]
+    pub fn plan_onto_belt(
+        &self,
+        content: &Content,
+        ground: &dyn Ground,
+        bodies: &[Box3],
+        (team, site): (TeamId, SiteId),
+        kind: TransportId,
+        pos: Pos,
+        turn: u8,
+        new: EntityId,
+    ) -> Result<Split, Refusal> {
+        let junction = BuildKind::Junction { id: kind };
+        let (size, cost, ports) = block(content, &junction)?;
+        let space = solid(content, &junction, pos, size, turn).whole;
+        let near = self.line_grid.overlapping(&space).into_iter();
+        let mut there = near.filter_map(|(e, _)| match &self.all.get(&e)?.built.shape {
+            Shape::Line { kind, from, to, points } => {
+                line::boxes(points).any(|b| b.overlaps(&space)).then_some((e, *kind, *from, *to, points.clone()))
+            }
+            Shape::Block { .. } => None,
+        });
+        let (belt, of, from, to, points) = there.next().ok_or(Refusal::Blocked {})?;
+        if there.any(|other| other.0 != belt) {
+            return Err(Refusal::Blocked {});
+        }
+        if content.transport(of).is_none_or(|t| t.kind != TransportKind::Belt) {
+            return Err(Refusal::Blocked {});
+        }
+        let old = self.get(belt).ok_or(Refusal::NoSuchThing {})?;
+        if old.team != team || old.site != site {
+            return Err(Refusal::NotYours {});
+        }
+        let solid = self.room(content, ground, bodies, &junction, pos, turn, false, Some(belt))?;
+        // The stretch that runs through, and what lies before and after it outside the junction.
+        let apart = |i: usize| line::distance(&points[i..=i + 1], pos).unwrap_or(u64::MAX);
+        let k = (0..points.len().saturating_sub(1)).min_by_key(|i| apart(*i)).ok_or(Refusal::Invalid {})?;
+        let outside = |p: &&Pos| space.distance(**p) > 0;
+        let before: Vec<Pos> = points[1..=k].iter().filter(outside).copied().collect();
+        let after: Vec<Pos> = points[k + 1..points.len() - 1].iter().filter(outside).copied().collect();
+        let (Some(start), Some(end)) = (self.port(content, from), self.port(content, to)) else {
+            return Err(Refusal::WrongPort {});
+        };
+        let port = |i: usize| {
+            let mut found = *ports.get(i)?;
+            found.pos = pos.plus(found.pos.quarter_turns(turn));
+            found.out = found.out.quarter_turns(turn);
+            Some((PortRef { entity: new, port: u8::try_from(i).ok()? }, found))
+        };
+        let mut best: Option<(u32, [Plan; 2], [u8; 2])> = None;
+        let mut why = Refusal::NotPossibleHere {};
+        let sides = |flow| (0..ports.len()).filter(move |i| ports[*i].kind == PortKind::Belt && ports[*i].flow == flow);
+        for i in sides(Flow::In) {
+            for o in sides(Flow::Out) {
+                let (Some(inlet), Some(outlet)) = (port(i), port(o)) else { continue };
+                let first = self.line_between(content, ground, (team, site), of, (from, start), inlet, &before);
+                let second = self.line_between(content, ground, (team, site), of, outlet, (to, end), &after);
+                match (first, second) {
+                    (Ok(a), Ok(b)) => {
+                        let length = a.length_mm.saturating_add(b.length_mm);
+                        if best.as_ref().is_none_or(|x| length < x.0) {
+                            best = Some((length, [a, b], [inlet.0.port, outlet.0.port]));
+                        }
+                    }
+                    (Err(e), _) | (_, Err(e)) => why = e,
+                }
+            }
+        }
+        let (_, halves, sides) = best.ok_or(why)?;
+        let built = Built { team, site, shape: Shape::Block { kind: junction, pos, turn } };
+        let block = Plan { cost: cost.clone(), built, length_mm: 0, solid: Some(solid) };
+        Ok(Split { block, belt, sides, halves })
     }
 
     /// The same line as another kind of belt or lift. It takes the place of the old one, so
@@ -678,7 +785,7 @@ impl Building {
             return Err(Refusal::NotPossibleHere {});
         }
         let (leaf, old) = solid.and_then(|s| Some((s.leaf?, s.shut))).ok_or(Refusal::NotPossibleHere {})?;
-        if shut && !old && (bodies.iter().any(|b| b.overlaps(&leaf)) || self.line_in(&leaf)) {
+        if shut && !old && (bodies.iter().any(|b| b.overlaps(&leaf)) || self.line_in(&leaf, None)) {
             return Err(Refusal::Blocked {});
         }
         Ok(shut != old)
