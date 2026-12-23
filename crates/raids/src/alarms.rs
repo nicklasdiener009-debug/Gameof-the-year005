@@ -89,13 +89,16 @@ pub enum Sign {
     Seen { mm: u64, raiders: u8 },
     /// Hit a wall of the site.
     Blow,
+    /// Carries a key part, at this site: dogs smell it wherever it goes.
+    Scent { at: SiteId },
 }
 
 /// Goes to the raided team.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Alarm {
     pub tool: EntityId,
-    /// Only a mirror tower says where. A tripwire or geese are heard where they are.
+    /// A mirror tower says where, and dogs where the thief is. A tripwire or geese are heard
+    /// where they are.
     pub site: Option<SiteId>,
     /// Only a mirror tower counts.
     pub raiders: Option<u8>,
@@ -123,6 +126,8 @@ impl Raids {
         sign: Sign,
         bell: Option<EntityId>,
     ) -> Option<Alarm> {
+        // Asked before the raid is borrowed for changes.
+        let smelt = self.scent(now, on) == Some(player);
         let (_, raid) = self.raider(now, player).ok()?;
         if raid.team != on.owner {
             return None;
@@ -133,6 +138,7 @@ impl Raids {
             }
             (Tool::Geese {}, Sign::Near { mm, soft }) => mm <= if soft { rules.geese_soft_mm } else { rules.geese_mm },
             (Tool::Mirror {}, Sign::Seen { mm, .. }) => mm <= rules.mirror_mm,
+            (Tool::Dogs {}, Sign::Scent { .. }) => smelt,
             _ => false,
         };
         let rested = since(now, raid.rang.get(&on.id).copied(), rules.alarm_again);
@@ -144,7 +150,11 @@ impl Raids {
         let loud = on.tool == Tool::Bell {} || (mirror && bell.is_some_and(|b| raid.works(now, b)));
         Some(Alarm {
             tool: on.id,
-            site: mirror.then_some(on.site),
+            site: match sign {
+                // Dogs lead to where the thief is now.
+                Sign::Scent { at } => Some(at),
+                _ => mirror.then_some(on.site),
+            },
             raiders: if let Sign::Seen { raiders, .. } = sign { Some(raiders) } else { None },
             across: loud,
         })

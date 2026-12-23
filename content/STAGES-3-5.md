@@ -201,7 +201,7 @@ Far-off places used to be too far. Rail carts carry goods and liquids over long 
 
 - **Costs:** 240 Steel-Bound Frame, 1,000 Steel Rod Shaft, 400 Tarred Rope, 200 Scarlet Cloth
 - **To pay in 20 minutes:** 10 Shaping Bench, 7 Crucible Furnace, 5 Joiner's Bench, 4 Grand Workshop, 4 Draught Kiln, 3 Trip Mill, 2 Smelting Hearth, 2 Boiling Vat, 1 Weaving Shed, 1 Alchemist's Still (600 kW)
-- **Machine, Rail Yard:** built from 20 Steel-Bound Frame, 20 Gear Case, 20 Brick Panel; uses 30 kW
+- **Machine, Rail Yard:** built from 20 Steel-Bound Frame, 20 Gear Case, 20 Brick Panel; uses 30 kW; holds 88 places
 - **Transport, Rail Cart:** 2 Goods Cart, 4 Steel-Bound Frame, 4 Gear Case; 18 m a second, 44 places
 - **Transport, Chain Belt:** 1 Leather Belting, 1 Iron Chain, 1 Steel Plate per 2 m; 300 a minute
 - **Transport, Chain Lift:** 1 Leather Belting, 1 Iron Chain, 1 Steel Plate per 2 m; 300 a minute
@@ -313,7 +313,7 @@ These things don't stop anybody. They tell you that somebody is there, and that 
 
 - **Costs:** 400 Bronze Bar, 600 Tarred Rope, 120 Hanging Lantern
 - **To pay in 20 minutes:** 4 Shaping Bench, 2 Draught Kiln, 2 Trip Mill, 2 Joiner's Bench, 2 Smelting Hearth, 1 Grand Workshop, 1 Boiling Vat, 1 Crucible Furnace, 1 Weaving Shed (172 kW)
-- **Machine, Goose Pen:** built from 20 Pegged Frame, 20 Iron Wire, 20 Fodder Bale
+- **Machine, Goose Pen:** built from 20 Pegged Frame, 20 Iron Wire, 20 Fodder Bale; holds 1 places
 - **To build, Tripwire with Bells:** 1 Tripwire Set; 50 health
 - **To build, Gravel Path:** 12 Furnace Slag, 4 Lime Mortar; 500 health
 - **To build, Spike Bed:** 2 Plank, 8 Forged Nail, 2 Iron Strap; 100 health
@@ -523,7 +523,7 @@ A barge is slower than a rail cart, but it holds far more. Send heavy goods in b
 
 - **Costs:** 600 Gilded Panel, 1,800 Waxed Canvas, 1,800 Crucible Steel, 1,200 Tarred Rope
 - **To pay in 20 minutes:** 16 Shaping Bench, 11 Draught Kiln, 9 Trip Mill, 9 Crucible Furnace, 7 Joiner's Bench, 7 Boiling Vat, 4 Weaving Shed, 4 Grand Workshop, 3 Great Blast Works, 3 Carving Shop, 2 Alchemist's Still (1,944 kW)
-- **Machine, River Dock:** built from 40 Steel-Bound Frame, 100 Tarred Rope, 20 Piston Pump; uses 30 kW
+- **Machine, River Dock:** built from 40 Steel-Bound Frame, 100 Tarred Rope, 20 Piston Pump; uses 30 kW; holds 240 places
 - **Transport, River Barge:** 10 Steel-Bound Frame, 40 Waxed Canvas, 20 Tarred Rope, 40 Carved Oak; 10 m a second, 120 places
 
 ### 4.9 The Marble Yard
@@ -678,7 +678,7 @@ Good defence comes in layers. Something hears them, something shows you where, s
 
 - **Costs:** 240 Hung Bell, 1,200 Brass Sheet, 360 Striking Works
 - **To pay in 20 minutes:** 23 Grand Workshop, 15 Joiner's Bench, 13 Shaping Bench, 11 Smelting Hearth, 9 Great Blast Works, 6 Draught Kiln, 6 Crucible Furnace, 5 Trip Mill, 2 Boiling Vat, 1 Carving Shop, 1 Weaving Shed (4,234 kW)
-- **Machine, Guard Kennel:** built from 20 Carved Oak, 10 Iron Grate, 20 Tanned Leather
+- **Machine, Guard Kennel:** built from 20 Carved Oak, 10 Iron Grate, 20 Tanned Leather; holds 1 places
 - **To build, Great Alarm Bell:** 1 Alarm Works, 6 Steel-Bound Frame; 4,000 health
 - **To build, Mirror Watchtower:** 6 Signal Mirror, 8 Steel-Bound Frame, 4 Hanging Lantern; 6,000 health
 - **To build, Portcullis:** 4 Iron Grate, 2 Gear Case, 6 Iron Chain; 2,400 health; eats 2 Iron Bar a day

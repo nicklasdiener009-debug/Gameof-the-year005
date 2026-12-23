@@ -149,6 +149,7 @@ impl World {
         }
         if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
             self.drive();
+            self.feed_animals();
         }
         self.collect_returns();
         self.step += 1;
