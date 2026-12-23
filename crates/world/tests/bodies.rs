@@ -214,7 +214,7 @@ fn climb(ground: &dyn Ground, start: Pos, rounds: usize) -> Vec<Pos> {
                 for (jump, steps) in [(true, 10), (true, 50), (false, 20)] {
                     let (mut pos, mut motion) = (*from, *motion);
                     let input = Input { right: 0, forward: 127, turn, jump, sprint: true };
-                    (0..steps).for_each(|_| walk(&mut pos, &mut motion, &input, ground, &()));
+                    (0..steps).for_each(|_| walk(&mut pos, &mut motion, &input, 100, ground, &()));
                     let best = next.entry((pos.x.div_euclid(300), pos.z.div_euclid(300))).or_insert((pos, motion));
                     if pos.y > best.0.y {
                         *best = (pos, motion);

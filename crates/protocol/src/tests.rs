@@ -1,4 +1,5 @@
 use super::*;
+use crate::TeamShare;
 use ff_api::*;
 use ff_base::{Bad, Pos, Rng, StateHash, Wire};
 use ff_content::*;
@@ -48,6 +49,8 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Ask {}, Reliable, vec![7]),
         (Swings { list: vec![swing(9)] }, Lossy, vec![8, 1, 9, 172, 2, 1, 2, 172, 2, 1, 5, 1, 254, 1]),
         (Ready { yes: true, map: StateHash([7; 16]) }, Reliable, [vec![9, 1], vec![7; 16]].concat()),
+        (Say { text: "hi".into() }, Reliable, vec![10, 2, 104, 105]),
+        (Point { pos: Pos::new(1, -1, 2) }, Reliable, vec![11, 2, 1, 4]),
     ]
 }
 
@@ -184,6 +187,12 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (
             Team {
                 news: TeamNews {
+                    folk: vec![FolkNews {
+                        player: PlayerId(4),
+                        trades: vec![Trade::Porter {}],
+                        meal: Some((ItemId(5), 30)),
+                        drink: None,
+                    }],
                     stage: StageId(2),
                     finished: false,
                     coins: 300,
@@ -205,7 +214,9 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         bound: true,
                         raiding: false,
                         raided: true,
+                        away: 0,
                     },
+                    order: None,
                     clocks: vec![ClockNews {
                         clock: ClockId(2),
                         mended: true,
@@ -214,12 +225,16 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         drawings: vec![UnlockId(6)],
                     }],
                     crests: vec![(TeamId(2), 9)],
+                    great_clock: 3,
+                    great_shares: vec![TeamShare { team: TeamId(2), pct: 60 }],
+                    guilds: vec![(PlayerId(4), Guild::Carters {})],
                 },
             },
             Reliable,
             vec![
                 14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 5, 6, 1, 7, 110, 8, 1, 3, 2, 2, 5, 0,
-                3, 200, 1, 1, 1, 4, 2, 1, 0, 1, 1, 2, 1, 1, 1, 4, 5, 1, 6, 1, 2, 9,
+                3, 200, 1, 1, 1, 4, 2, 1, 0, 1, 0, 0, 1, 2, 1, 1, 1, 4, 5, 1, 6, 1, 2, 9, 3, 1, 2, 60, 1, 4, 1, 1, 1,
+                5, 30, 0, 1, 4, 4,
             ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
@@ -292,6 +307,20 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![43, 1, 3, 2, 30],
         ),
         (
+            Mates { list: vec![crate::Mate { player: PlayerId(1), name: "a".into(), x: 1, z: -1, turn: 2 }] },
+            Reliable,
+            vec![35, 1, 1, 1, 97, 2, 1, 2],
+        ),
+        (
+            TeamMap {
+                marks: vec![crate::MarkSeen { id: EntityId(5), x: 1, z: -1, kind: 2 }],
+                found: vec![(1, -1)],
+                built: vec![(-1, 1)],
+            },
+            Reliable,
+            vec![36, 1, 5, 2, 1, 2, 1, 2, 1, 1, 1, 2],
+        ),
+        (
             TradeOffers {
                 list: vec![OfferSeen {
                     yard: EntityId(7),
@@ -311,6 +340,13 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Round { exits_open: 300, ends: 400, leaves: Some(9), danger: 2, chests: vec![(EntityId(1), ItemId(3), 5)] },
             Reliable,
             vec![39, 172, 2, 144, 3, 1, 9, 2, 1, 1, 3, 5],
+        ),
+        (Abroad { address: "ab".into(), ticket: "c".into() }, Reliable, vec![45, 2, 97, 98, 1, 99]),
+        (Said { player: PlayerId(1), name: "a".into(), text: "hi".into() }, Reliable, vec![41, 1, 1, 97, 2, 104, 105]),
+        (
+            Pointed { player: PlayerId(1), name: "a".into(), pos: Pos::new(1, -1, 2) },
+            Reliable,
+            vec![42, 1, 1, 97, 2, 1, 4],
         ),
     ]
 }
