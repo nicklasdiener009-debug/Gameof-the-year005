@@ -12,6 +12,8 @@ from hearth.drive import stack
 from hearth.dial import forged
 from raid_gate.drive import facing
 from raid_gate.iris import cog, polar, stud
+from raid_gate.common import lighten
+
 
 GROUND = False
 DIAL = 7.44                             # height of its middle
@@ -139,3 +141,4 @@ def make():
     bellcote()
     bell("ready", states="ready ringing", state="ready")
     bell("ringing", state="ringing", runs="state", swing="y", amount=38, turns=1.6)
+    lighten()

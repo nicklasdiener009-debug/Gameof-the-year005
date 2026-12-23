@@ -130,6 +130,12 @@ fn the_use_key_gets_on_a_horse_and_off_again() {
     me.act(PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, turn: QuarterTurn::default() });
     let horse = me.c.vehicles()[0].entity;
     // From the player's own eyes, looking ahead and down at it; the second time anywhere.
+    // What a hint on screen would offer, before the key is pressed.
+    let would = |me: &mut Hands, way: [f64; 3]| {
+        let at = me.c.me().feet;
+        me.c.handle([at[0], at[1] + 1700.0, at[2]], way, Some(Fingers::default()), 0.0).0.use_would
+    };
+    assert_eq!(would(&mut me, [0.0, -600.0, 1800.0]), Use::GetOn);
     let press = |me: &mut Hands, way: [f64; 3]| {
         for pressed in [key::USE, 0] {
             let at = me.c.me().feet;
@@ -140,6 +146,7 @@ fn the_use_key_gets_on_a_horse_and_off_again() {
     press(&mut me, [0.0, -600.0, 1800.0]);
     assert_eq!(me.c.me().riding, Some(horse), "{:?}", me.c.notes());
     me.rest(2);
+    assert_eq!(would(&mut me, [1.0, -1.0, 0.0]), Use::GetOff);
     press(&mut me, [1.0, -1.0, 0.0]);
     assert_eq!(me.c.me().riding, None, "{:?}", me.c.notes());
 }
@@ -152,7 +159,8 @@ fn the_use_key_at_ore_asks_to_gather_it() {
     me.at = [f64::from(ore.x), f64::from(ore.z)];
     me.frame(0);
     me.c.notes();
-    assert!(me.frame(key::USE).ore.is_some());
+    let seen = me.frame(key::USE);
+    assert!(seen.ore.is_some() && seen.use_would == Use::Nothing, "too far for a hint");
     me.c.update(FRAME);
     let notes = me.c.notes();
     assert!(notes.iter().any(|n| matches!(n, Note::Refused { why: ff_api::Refusal::TooFar {}, .. })), "{notes:?}");

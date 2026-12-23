@@ -93,6 +93,8 @@ pub struct Book {
     pub scale: Vec<f32>,
     /// The wild first, then the regions in the order of the content, then the expedition places.
     pub lands: Vec<Land>,
+    /// By `Kind.Variant`; empty until [`Book::new`] has read them.
+    events: BTreeMap<String, Vec<usize>>,
 }
 
 fn by(text: &Value) -> Result<Vec<By>, String> {
@@ -146,7 +148,32 @@ impl Book {
     /// The sounds of the game.
     pub fn new() -> Result<Self, String> {
         let machines = include_str!("../data/machines.json");
-        Self::read(include_str!("../data/sounds.json"), machines, include_str!("../data/lands.json"))
+        let mut book = Self::read(include_str!("../data/sounds.json"), machines, include_str!("../data/lands.json"))?;
+        book.events(include_str!("../data/events.json"))?;
+        Ok(book)
+    }
+
+    fn events(&mut self, events: &str) -> Result<(), String> {
+        let text: Value = serde_json::from_str(events).map_err(|e| format!("events: {e}"))?;
+        for (kind, all) in text.as_object().ok_or("events: not a list of kinds")? {
+            for (name, entry) in all.as_object().ok_or("events: a kind without a list")? {
+                // What is silent has its reason in an object.
+                let sounds = match entry {
+                    Value::Array(several) => several.iter().filter_map(Value::as_str).collect(),
+                    one => one.as_str().into_iter().collect::<Vec<_>>(),
+                };
+                let sounds = sounds.iter().map(|s| self.need(s)).collect::<Result<Vec<_>, _>>()?;
+                if !sounds.is_empty() {
+                    self.events.insert(format!("{kind}.{name}"), sounds);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The sounds of a game event of `data/events.json`, such as `Event.Crafted`. None when it is silent.
+    pub fn event(&self, name: &str) -> &[usize] {
+        self.events.get(name).map_or(&[], Vec::as_slice)
     }
 
     pub fn read(sounds: &str, machines: &str, lands: &str) -> Result<Self, String> {
@@ -158,6 +185,7 @@ impl Book {
             grounds: vec![],
             scale: vec![],
             lands: vec![],
+            events: BTreeMap::new(),
         };
         let text = text.as_object().ok_or("sounds: not a list of names")?;
         for ((name, s), takes) in text.iter().zip(make_all(text)) {

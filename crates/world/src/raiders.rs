@@ -5,11 +5,12 @@
 use crate::commands::{Who, HAND_REACH_MM};
 use crate::World;
 use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
-use ff_base::{wire_struct, STEPS_PER_TICK, TICKS_PER_SECOND};
+use ff_base::{wire_struct, Pos, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Shape;
 use ff_content::{Content, Form, ItemId};
+use ff_factory::Factory;
 use ff_players::{body, Bag, Player};
-use ff_raids::{RaidId, Side, WallNow};
+use ff_raids::{KeyPart, RaidId, Side, WallNow};
 use std::collections::BTreeMap;
 
 /// Ids that a lobby gives out are below this.
@@ -47,6 +48,13 @@ fn add(to: &mut Goods, goods: Goods) {
         let sum = to.entry(item).or_default();
         *sum = sum.saturating_add(n);
     }
+}
+
+/// The key part that is in this machine.
+pub(crate) fn part_in(content: &Content, factory: &Factory, machine: EntityId) -> Option<KeyPart> {
+    let item = factory.key_part(content, machine)?;
+    let view = factory.view(content, machine)?;
+    (!view.part_missing).then_some(KeyPart { number: machine.0.into(), item, tier: view.tier })
 }
 
 fn as_much_as_fits(content: &Content, bag: &mut Bag, item: ItemId, amount: u64) -> u32 {
@@ -221,10 +229,14 @@ impl World {
 
     /// Refused for a while after a hit: then the raider is still a raider, also out there.
     fn raider_goes(&mut self, now: u64, player: PlayerId) {
+        let raided = self.hours.raids.visitors().find(|(p, ..)| *p == player).map(|(.., team)| team);
         let hours = &mut self.hours;
-        if hours.raids.leave(&hours.rules, now, player).is_ok() {
-            hours.raids.home_again(&hours.rules, now, player, true);
-            hours.raiders.sack_to_player(player);
+        let Ok(part) = hours.raids.leave(&hours.rules, now, player) else { return };
+        hours.raids.home_again(&hours.rules, now, player, true);
+        hours.raiders.sack_to_player(player);
+        if let (Some(part), Some(team)) = (part, raided) {
+            add(hours.raiders.brought.entry(player).or_default(), Goods::from([(part.item, 1)]));
+            self.tell_team(team, Event::PartLost { machine: EntityId(part.number as u32), item: part.item });
         }
     }
 
@@ -435,7 +447,8 @@ impl World {
 
     /// Everything that belongs to raids and is in no bag or store.
     pub fn loot(&self) -> impl Iterator<Item = (ItemId, u64)> + '_ {
-        self.hours.raiders.goods()
+        let parts = self.hours.raids.loose_parts().map(|item| (item, 1));
+        self.hours.raiders.goods().chain(parts)
     }
 
     /// After loading: the building doesn't remember what is broken.
@@ -470,6 +483,82 @@ impl World {
                 let team = self.players.get(player).map(|p| p.team);
                 raiders.matches.get(&raid.0).is_some_and(|m| Some(m.raiders) == team)
             })
+    }
+}
+
+/// Pulling takes the usual time; fittings that change it don't exist yet.
+const PULL_PCT: u16 = 100;
+
+/// Key parts.
+impl World {
+    pub(crate) fn steal(&mut self, who: Who, machine: EntityId) -> Result<(), Refusal> {
+        let owner = self.building.get(machine).ok_or(Refusal::NoSuchThing {})?.team;
+        self.within_reach(who, machine)?;
+        let part = part_in(&self.content, &self.factory, machine);
+        let now = self.tick();
+        let hours = &mut self.hours;
+        hours.raids.steal(&hours.rules, now, who.id, machine, owner, part, PULL_PCT)
+    }
+
+    pub(crate) fn drop_part(&mut self, who: Who) -> Result<(), Refusal> {
+        let now = self.tick();
+        let outcome = self.hours.raids.drop_part(now, who.id, who.pos)?;
+        self.carry_out(vec![outcome]);
+        Ok(())
+    }
+
+    /// A raider takes it up again; one of the raided team sends it back.
+    pub(crate) fn pick_up_part(&mut self, who: Who) -> Result<(), Refusal> {
+        let visit = self.hours.raids.visitors().find(|(player, ..)| *player == who.id).map(|(_, raid, _)| raid);
+        let defends = |m: &(&u64, &Match)| m.1.raided == who.team && self.hours.lying.contains_key(m.0);
+        let raid = visit.map(|r| r.0).or_else(|| self.hours.raiders.matches.iter().find(defends).map(|(id, _)| *id));
+        let pos = raid.and_then(|id| self.hours.lying.get(&id)).copied().ok_or(Refusal::NoSuchThing {})?;
+        if !who.pos.within(pos, HAND_REACH_MM) {
+            return Err(Refusal::TooFar {});
+        }
+        match visit {
+            Some(raid) => {
+                let now = self.tick();
+                self.hours.raids.pick_up_part(now, who.id)?;
+                self.hours.lying.remove(&raid.0);
+            }
+            None => {
+                let outcome = self.hours.raids.rescue_part(who.team)?;
+                self.carry_out(vec![outcome]);
+            }
+        }
+        Ok(())
+    }
+
+    /// Its cost counts as given back, as when a machine is taken apart.
+    pub(crate) fn part_pulled(&mut self, machine: EntityId, part: KeyPart) {
+        let Some((team, site)) = self.building.get(machine).map(|b| (b.team, b.site)) else { return };
+        self.change(site, SiteChange::KeyPart { entity: machine, inside: false });
+        self.count(|b| &mut b.refunded, &[(part.item, 1)]);
+        self.tell_team(team, Event::PartStolen { machine, item: part.item });
+    }
+
+    pub(crate) fn part_dropped(&mut self, raid: RaidId, pos: Pos) {
+        let Some(m) = self.hours.raiders.matches.get(&raid.0).copied() else { return };
+        self.hours.lying.insert(raid.0, pos);
+        self.tell_team(m.raided, Event::PartDropped { pos });
+        self.tell_team(m.raiders, Event::PartDropped { pos });
+    }
+
+    /// Back into its machine. When that is gone or holds a part again, it is the team's to take.
+    pub(crate) fn part_back(&mut self, raid: RaidId, machine: EntityId, part: KeyPart) {
+        self.hours.lying.remove(&raid.0);
+        let Some(m) = self.hours.raiders.matches.get(&raid.0).copied() else { return };
+        let change = SiteChange::KeyPart { entity: machine, inside: true };
+        let site = self.building.get(machine).map(|b| b.site);
+        match site.filter(|site| self.factory.check(&self.content, *site, &change).is_ok()) {
+            Some(site) => {
+                self.change(site, change);
+                self.count(|b| &mut b.spent, &[(part.item, 1)]);
+            }
+            None => add(self.hours.raiders.returned.entry(m.raided).or_default(), Goods::from([(part.item, 1)])),
+        }
+        self.tell_team(m.raided, Event::PartBack { machine });
     }
 }
 

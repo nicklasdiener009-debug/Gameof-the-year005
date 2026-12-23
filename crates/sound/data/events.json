@@ -129,6 +129,8 @@
   },
   "ServerMessage": {
     "Welcome": {"silent": "the own arrival is Event.Joined"},
+    "Fighters": {"silent": "where swords are; what they do is heard as Event.Struck, Blocked and Clashed"},
+    "Health": {"silent": "a number; the blow that changed it is heard as Event.Struck"},
     "Answers": {"silent": "see Answer"},
     "SiteSnapshot": {"silent": "state, not a happening"},
     "SiteChanges": {"silent": "each change is heard as SiteChange.*"},

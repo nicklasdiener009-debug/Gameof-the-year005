@@ -8,6 +8,7 @@ In the north the belt leaves through a low pointed door under the window.
 """
 from hearth.arcade import stone, upright
 from printing_house.tools import *
+from printing_house.light import slim
 
 F = P.FLOOR
 SILL, TOP = .66, 2.92                   # top of the plinth, underside of the moulded course on the walls
@@ -21,6 +22,25 @@ WINDOW, SPRING_W, SILL_W = 3.36, 4.02, 2.86
 DOOR = (1.24, 1.32)
 YZ = Matrix(((0, 0, 1, 0), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 SOOT = []
+
+
+# slots in the floor, (x0, x1, y0, y1), in which the great spur wheel and the two outer cams run
+PITS = [(1.08, 1.22, -.37, .37), (-3.70, -3.60, -.24, .24), (3.60, 3.70, -.24, .24)]
+
+
+def cut_round(flag, holes):
+    """What is left of a flag (x0, x1, y0, y1) round the holes."""
+    left = [flag]
+    for h0, h1, k0, k1 in holes:
+        new = []
+        for x0, x1, y0, y1 in left:
+            if h0 >= x1 or h1 <= x0 or k0 >= y1 or k1 <= y0:
+                new.append((x0, x1, y0, y1))
+                continue
+            a, b = max(x0, h0), min(x1, h1)
+            new += [p for p in ((x0, a, y0, y1), (b, x1, y0, y1), (a, b, y0, max(y0, k0)), (a, b, min(y1, k1), y1)) if p[1] - p[0] > .03 and p[3] - p[2] > .03]
+        left = new
+    return left
 
 
 def floor():
@@ -52,9 +72,16 @@ def floor():
             if out_x - b - e < .4:
                 e = out_x - b
             a = max(x, -out_x + b)
-            box("stone_cut", (e - a - .006, d - .006, .05), ((a + e) / 2, y + d / 2, F - .025 + n.uniform(-.0025, .0015)), turned(n.uniform(-.0015, .0015), n.uniform(-.0015, .0015)), edge=.006)
+            z, tilt = F - .025 + n.uniform(-.0025, .0015), turned(n.uniform(-.0015, .0015), n.uniform(-.0015, .0015))
+            for p0, p1, q0, q1 in cut_round((a + .003, e - .003, y + .003, y + d - .003), PITS):
+                box("stone_cut", (p1 - p0, q1 - q0, .05), ((p0 + p1) / 2, (q0 + q1) / 2, z), tilt, edge=.006)
             x = e
         y += d
+    for x0, x1, y0, y1 in PITS:                         # an iron rim round every pit
+        for x in (x0 - .012, x1 + .012):
+            box("iron_forged", (.024, y1 - y0 + .048, .012), (x, (y0 + y1) / 2, F - .003), edge=.002)
+        for y in (y0 - .012, y1 + .012):
+            box("iron_forged", (x1 - x0, .024, .012), ((x0 + x1) / 2, y, F - .003), edge=.002)
 
 
 # ------------------------------------------------------------------------------------------------ side walls
@@ -372,6 +399,7 @@ def north_window(mid, thick):
                 rod("iron_forged", (-each / 2, y - .022, z), (each / 2, y - .022, z), .008, 8)
 
 
+@slim()
 def make():
     floor()
     for side in (-1, 1):

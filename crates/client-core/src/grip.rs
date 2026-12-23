@@ -2,7 +2,7 @@
 
 use crate::c::{code, numbers, FfLook, FfPiece, FfPoint, Pieces, COPIER, REMOVER, SECTION, TURNS_BACK};
 use crate::layout::c_structs;
-use crate::{Choice, Client, Eyes, Felt, Fingers};
+use crate::{Choice, Client, Eyes, Felt, Fingers, Use};
 use std::ptr::null;
 
 c_structs! {
@@ -42,7 +42,7 @@ c_structs! {
         pub going: *const u32,
         pub going_count: usize,
         pub left_why: i32,
-        pub reserved: u32,
+        pub use_would: u32,
     }
 
     pub struct FfEyes {
@@ -90,14 +90,14 @@ impl Default for Hands {
             going: null(),
             going_count: 0,
             left_why: 0,
-            reserved: 0,
+            use_would: 0,
         };
         Self { felt: vec![], left: Pieces::default(), going: vec![], face }
     }
 }
 
 impl Hands {
-    pub fn fill(&mut self, client: &Client, felt: &[Felt], look: *const FfLook) -> *const FfHands {
+    pub fn fill(&mut self, client: &Client, felt: &[Felt], look: *const FfLook, use_would: Use) -> *const FfHands {
         self.felt = felt.iter().map(one).collect();
         let (grip, left) = (client.grip(), client.left());
         self.left = Pieces::new(client.content(), &left.parts, &left.runs);
@@ -124,6 +124,7 @@ impl Hands {
             going: self.going.as_ptr(),
             going_count: self.going.len(),
             left_why: left.why.as_ref().map_or(0, code),
+            use_would: use_would as u32,
             ..self.face
         };
         &self.face

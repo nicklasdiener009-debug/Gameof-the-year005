@@ -35,6 +35,7 @@ Unreal 5.9. It draws the world and takes input; every rule is in the Rust librar
 | `FFMenus` | Screens and the display during play |
 | `FFSound` | Plays what `crates/sound` mixes; silent in runs without a person |
 | `FFCombat` | Fighting |
+| `FFPeople` | Everybody who isn't fighting, and the own arms; needs the pack `people-1` in `assets/packs`, or the folder `FF_PEOPLE` |
 | `FFTests` | Tests named `FactoryFighter.*` |
 
 ## Directions
