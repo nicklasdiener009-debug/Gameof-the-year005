@@ -1,21 +1,11 @@
 //! Whether two kinds of machines are joined, against a search through all that stands.
 
-use ff_api::{BuildKind, EntityId, Ground, PortRef, SiteId, TeamId};
+use ff_api::{BuildKind, EntityId, PortRef, SiteId, TeamId};
 use ff_base::{Pos, Rng};
-use ff_building::{Building, Kind, Shape};
+use ff_building::{Building, Built, Kind, Shape};
 use ff_content::{Content, MachineId, MachineKind, TransportKind};
 use std::collections::BTreeSet;
 use std::path::Path;
-
-struct Flat;
-impl Ground for Flat {
-    fn height(&self, _: i32, _: i32) -> i32 {
-        0
-    }
-    fn inside(&self, _: i32, _: i32) -> bool {
-        true
-    }
-}
 
 fn machine(b: &Building, e: EntityId) -> Option<MachineId> {
     match b.get(e)?.shape {
@@ -61,36 +51,36 @@ fn joined_or_not_is_the_same_as_searching_through_everything() {
     let c = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap();
     let kinds = ["foresters_lodge", "shaping_bench", "joiner_bench", "chest", "horse_mill"];
     let kinds = kinds.map(|id| c.find_machine(id).unwrap());
-    let splitter = (0..).map(ff_content::TransportId).find(|t| c.transport(*t).unwrap().kind.is_junction()).unwrap();
+    let splitter = c.find_transport("splitter").unwrap();
     let lines = ["belt_1", "shaft_1"].map(|id| c.find_transport(id).unwrap());
     let mut rng = Rng::new(7, "ways");
     let mut answers = [0; 2];
-    for _ in 0..60 {
+    for _ in 0..1000 {
+        // Shown, not planned: here it only matters what hangs on what.
         let (mut b, mut next) = (Building::new(), 0);
         let mut blocks: Vec<(EntityId, TeamId)> = vec![];
-        for n in 0..14 {
-            let kind = match rng.below(7) as usize {
+        let many = 4 + rng.below(11) as i32;
+        for n in 0..many {
+            let kind = match rng.below(8) as usize {
                 i if i < kinds.len() => BuildKind::Machine { id: kinds[i] },
+                5 => BuildKind::Machine { id: kinds[3] },
                 _ => BuildKind::Junction { id: splitter },
             };
             let team = TeamId(u16::from(n % 5 == 4));
-            let pos = Pos::new(n % 4 * 14_000, 0, n / 4 * 14_000);
-            let plan = b.plan_block(&c, &Flat, &[], team, SiteId(team.0), &kind, pos, rng.below(4) as u8).unwrap();
+            let shape = Shape::Block { kind, pos: Pos::new(n * 14_000, 0, 0), turn: 0 };
             next += 1;
-            b.commit(EntityId(next), plan);
+            assert!(b.show(&c, EntityId(next), Built { team, site: SiteId(team.0), shape }));
             blocks.push((EntityId(next), team));
         }
-        for tries in 0..1500 {
-            let mut end = || {
-                let (entity, team) = blocks[rng.below(blocks.len() as u64) as usize];
-                (PortRef { entity, port: rng.below(6) as u8 }, team)
-            };
+        for _ in 0..rng.below(2 * many as u64) {
+            let mut end = || blocks[rng.below(blocks.len() as u64) as usize];
             let ((from, team), (to, other)) = (end(), end());
-            if team == other && from.entity != to.entity {
-                if let Ok(plan) = b.plan_line(&c, &Flat, team, lines[tries % 2], from, to, &[]) {
-                    next += 1;
-                    b.commit(EntityId(next), plan);
-                }
+            if team == other {
+                let [from, to] = [from, to].map(|entity| PortRef { entity, port: 0 });
+                let points = vec![Pos::new(0, 0, 0), Pos::new(1000, 0, 0)];
+                let shape = Shape::Line { kind: lines[rng.below(2) as usize], from, to, points };
+                next += 1;
+                assert!(b.show(&c, EntityId(next), Built { team, site: SiteId(team.0), shape }));
             }
         }
         for _ in 0..4 {
