@@ -138,9 +138,10 @@ pub fn nonsense(rng: &mut Rng) -> SiteChange {
         11 => SiteChange::SetFilter {
             entity,
             port: n(6) as u8,
-            filter: match n(4) {
+            filter: match n(5) {
                 0 => Filter::Nothing {},
                 1 => Filter::Overflow {},
+                2 => Filter::Share { parts: n(10) as u8 },
                 many => Filter::Items { items: (0..many.min(50)).map(|_| ItemId(n(200) as u16)).collect() },
             },
         },
@@ -362,6 +363,14 @@ impl<'a> Maker<'a> {
     /// Mostly names what has a way to this sorter.
     fn set_filter(&mut self, entity: EntityId, most_items: u32) -> Option<SiteChange> {
         let carries = self.nodes.iter().find(|n| n.0 == entity)?.2.clone();
+        // A splitter takes only shares, or anything again.
+        if most_items == 0 {
+            let filter = match self.rng.below(4) {
+                0 => Filter::Anything {},
+                _ => Filter::Share { parts: 1 + self.rng.below(8) as u8 },
+            };
+            return Some(SiteChange::SetFilter { entity, port: 1 + self.rng.below(3) as u8, filter });
+        }
         let filter = match self.rng.below(8) {
             0 => Filter::Nothing {},
             1 | 2 => Filter::Anything {},
@@ -390,7 +399,11 @@ impl<'a> Maker<'a> {
         if f.view(self.c, entity)?.state == State::PinBroken && self.rng.below(3) == 0 {
             return Some(SiteChange::ResetPin { entity });
         }
-        if most_items > 0 && self.rng.below(2) == 0 {
+        let splits = self.nodes.iter().any(|(e, k, ..)| {
+            let Kind::Junction(t) = k else { return false };
+            *e == entity && self.c.transport(*t).is_some_and(|t| t.kind == TransportKind::Splitter)
+        });
+        if (most_items > 0 || splits) && self.rng.below(2) == 0 {
             return self.set_filter(entity, most_items);
         }
         if self.pipes() && self.rng.below(60) == 0 {

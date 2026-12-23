@@ -125,6 +125,8 @@ pub struct Band {
     wait: u64,
     /// For each piece the order in which it was played last.
     last: [Option<usize>; 16],
+    /// For each piece the part at which it began last; 0: never.
+    played: [u64; 16],
     /// What was worked out and not handed out yet.
     ready: [[f32; 2]; PART],
     used: usize,
@@ -150,6 +152,7 @@ impl Band {
             now: 0,
             wait: 0,
             last: [None; 16],
+            played: [0; 16],
             ready: [[0.0; 2]; PART],
             used: PART,
             heard: Heard::default(),
@@ -300,13 +303,18 @@ impl Band {
     fn choose(&mut self) {
         let mood = self.mood;
         // At night every second piece is the one that belongs to the night.
-        let night = mood.scene == 0 && mood.night > 0.5 && self.dice.share() < 0.5;
+        let mut night = mood.scene == 0 && mood.night > 0.5 && self.dice.share() < 0.5;
         let pieces = &self.score.pieces;
+        // The night has one piece only: not twice in a row.
+        let newest = self.played.iter().max().copied().filter(|&at| at > 0);
+        night &= !pieces.iter().zip(self.played).any(|(p, at)| p.night && Some(at) == newest);
         let fits = |p: &Piece| {
             p.scene == mood.scene
                 && (mood.scene != 0 || if night { p.night } else { !p.night && p.region == mood.region })
         };
-        let found = pieces.iter().position(fits).or_else(|| pieces.iter().position(|p| p.scene == 0 && !p.night));
+        // Of those that fit, the one that was not heard for the longest.
+        let longest = (0..pieces.len()).filter(|&n| fits(&pieces[n])).min_by_key(|&n| self.played.get(n));
+        let found = longest.or_else(|| pieces.iter().position(|p| p.scene == 0 && !p.night));
         let Some(piece) = found else { return };
         // Slower in the dark.
         let pace = if mood.scene == 0 && mood.night > 0.5 && !night { 0.9 } else { 1.0 };
@@ -316,6 +324,9 @@ impl Band {
         let going = begin(&self.score.pieces[piece], piece, last, &mood, pace, &mut self.dice);
         if let Some(last) = self.last.get_mut(piece) {
             *last = Some(going.form);
+        }
+        if let Some(at) = self.played.get_mut(piece) {
+            *at = self.now;
         }
         self.heard.form = going.form;
         self.home = Some(going);
