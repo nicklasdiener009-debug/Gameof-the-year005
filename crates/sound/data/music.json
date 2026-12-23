@@ -201,6 +201,126 @@
      {"play": "recorder", "level": -3, "notes": "r:4 | r:2 bb4:2 | a4:3 r:1 | r:4 | r:2 d5:2 | eb5:3 r:1 | r:2 g4:2 | a4:3 r:1"},
      {"play": "bell", "level": -9, "notes": "r:4 | r:4 | d3:4 | r:4 | r:4 | r:4 | g3:4 | r:4"}]}
    }
+  },
+  {
+   "name": "Smoke from one chimney", "region": 0, "tonic": "a3", "mode": "aeolian", "tempo": 84, "bar": 3,
+   "forms": ["A B A C A B", "A A B C B A", "B A C A B A"],
+   "with": [
+    {"play": "lute", "pattern": ["1 . . . 3 .", "1 . . 4 . ."], "level": -5},
+    {"play": "frame_drum", "beats": "x . . . o .", "stage": 2, "chance": 0.6, "level": -3},
+    {"play": "viol", "bass": true, "stage": 3, "level": -7},
+    {"play": "voices", "hold": [52, 67], "stage": 4, "level": -1},
+    {"play": "dulcimer", "pattern": [". . . . 4 .", ". . 3 . . ."], "up": 12, "stage": 5, "level": -6, "chance": 0.8}
+   ],
+   "sections": {
+    "A": {"chords": "Am G Am Em F C G Am", "lines": [
+     {"play": "recorder", "or": "fiddle", "level": 3, "notes": "a4:2 c5:1 | b4:2 d5:1 | e5:1.5 d5:.5 c5:1 | b4:3 | a4:2 c5:1 | g4:1 c5:1 e5:1 | d5:2 b4:1 | a4:2 r:1"}]},
+    "B": {"chords": "C G F Em Dm Am G Am", "lines": [
+     {"play": "recorder", "or": "psaltery", "level": 3, "notes": "e5:2 g5:1 | d5:2 b4:1 | c5:1 a4:1 f4:1 | g4:3 | f4:1 a4:1 d5:1 | c5:2 a4:1 | b4:1.5 a4:.5 g4:1 | a4:2 r:1"}]},
+    "C": {"chords": "Dm Dm Am Am F G Em Am", "lines": [
+     {"play": "psaltery", "or": "fiddle", "level": 3, "notes": "d5:1 a4:1 f4:1 | a4:2 r:1 | c5:1 a4:1 e4:1 | a4:2 r:1 | f4:1 a4:1 c5:1 | d5:2 b4:1 | g4:1 b4:1 e5:1 | a4:2 r:1"}]}
+   }
+  },
+  {
+   "name": "Under the old boughs", "region": 1, "tonic": "g4", "mode": "dorian", "tempo": 76, "bar": 3,
+   "forms": ["A B A C A B", "A C B A C A", "B A A C B A"],
+   "with": [
+    {"play": "psaltery", "pattern": ["1 . . 3 . 4", "1 . 2 . 3 ."], "level": -6},
+    {"play": "low_strings", "drone": [43, 50], "level": -10, "chance": 0.5},
+    {"play": "frame_drum", "beats": "x . . o . .", "stage": 2, "chance": 0.6, "level": -4},
+    {"play": "viol", "bass": true, "stage": 3, "level": -7},
+    {"play": "voices", "hold": [50, 65], "stage": 4, "level": -1},
+    {"play": "dulcimer", "pattern": [". . . . 4 .", "4 . . 3 . ."], "up": 12, "stage": 5, "level": -6, "chance": 0.8}
+   ],
+   "sections": {
+    "A": {"chords": "Gm C Gm F Bb C Dm Gm", "lines": [
+     {"play": "lute", "or": "fiddle", "level": 4, "notes": "g4:1 bb4:1 d5:1 | e5:2 c5:1 | d5:1.5 c5:.5 bb4:1 | a4:3 | bb4:1 d5:1 f5:1 | e5:2 g4:1 | a4:1 f4:1 d4:1 | g4:2 r:1"}]},
+    "B": {"chords": "Bb F C Gm Bb F Dm Gm", "lines": [
+     {"play": "fiddle", "or": "lute", "level": 1, "notes": "d5:3 | c5:2 a4:1 | g4:1 c5:1 e5:1 | d5:3 | f5:2 d5:1 | c5:1 a4:1 f4:1 | a4:2 f4:1 | g4:2 r:1"}]},
+    "C": {"chords": "Gm Gm C C Dm F C Gm", "lines": [
+     {"play": "lute", "or": "psaltery", "level": 4, "notes": "d5:1 bb4:1 g4:1 | r:3 | e5:1 c5:1 g4:1 | r:3 | f5:1 d5:1 a4:1 | c5:2 a4:1 | g4:1 e4:1 c4:1 | g4:2 r:1"}]}
+   }
+  },
+  {
+   "name": "Lanterns on the causeway", "region": 2, "tonic": "a3", "mode": "phrygian", "tempo": 69, "bar": 3,
+   "forms": ["A B A C A", "A C A B A", "B A C A B A"],
+   "with": [
+    {"play": "psaltery", "pattern": ["1 . . 4 . .", "1 . . . 3 ."], "level": -6},
+    {"play": "low_strings", "drone": [45, 52], "level": -10},
+    {"play": "bell", "pattern": [". . . . 2 .", ". . . . . ."], "level": -12, "chance": 0.5},
+    {"play": "frame_drum", "beats": "x . . . . .", "stage": 2, "chance": 0.6, "level": -4},
+    {"play": "viol", "bass": true, "stage": 3, "level": -8},
+    {"play": "voices", "hold": [48, 64], "stage": 4},
+    {"play": "dulcimer", "pattern": [". . 3 . . .", ". . . . 4 ."], "up": 12, "stage": 5, "level": -7, "chance": 0.7}
+   ],
+   "sections": {
+    "A": {"chords": "Am Bb Am Gm Am Bb Gm Am", "lines": [
+     {"play": "recorder", "or": "fiddle", "level": 1, "notes": "e5:3 | f5:2 d5:1 | c5:2 a4:1 | bb4:3 | a4:1 c5:1 e5:1 | d5:2 bb4:1 | bb4:1.5 a4:.5 g4:1 | a4:2 r:1"}]},
+    "B": {"chords": "Dm Am Bb F Dm Am Bb Am", "lines": [
+     {"play": "fiddle", "or": "recorder", "level": 1, "notes": "d5:1 f5:1 a5:1 | e5:3 | d5:1 f5:1 bb4:1 | c5:3 | a4:2 d5:1 | c5:2 a4:1 | bb4:2 d5:1 | a4:2 r:1"}]},
+    "C": {"chords": "Am Am Gm Gm F Bb Am Am", "lines": [
+     {"play": "lute", "or": "psaltery", "level": 4, "notes": "a3:1 c4:1 e4:1 | r:3 | g3:1 bb3:1 d4:1 | r:3 | f3:1 a3:1 c4:1 | d4:2 bb3:1 | c4:1.5 bb3:.5 a3:1 | a3:2 r:1"}]}
+   }
+  },
+  {
+   "name": "The cold forge", "region": 3, "tonic": "d4", "mode": "aeolian", "tempo": 80, "bar": 4,
+   "forms": ["A B A C A", "A C B A", "B A C B", "A B C A"],
+   "with": [
+    {"play": "viol", "bass": true, "level": -6},
+    {"play": "great_drum", "beats": "x . . . . . o .", "level": -10, "chance": 0.7},
+    {"play": "frame_drum", "beats": ". . . . x . . .", "stage": 2, "chance": 0.6, "level": -5},
+    {"play": "psaltery", "pattern": [". . 3 . . . 4 .", ". . 2 . . . 3 ."], "stage": 3, "level": -7},
+    {"play": "voices", "hold": [50, 65], "stage": 4, "level": -1},
+    {"play": "dulcimer", "pattern": ["4 . . . . . . .", ". . . . 3 . . ."], "up": 12, "stage": 5, "level": -6, "chance": 0.8}
+   ],
+   "sections": {
+    "A": {"chords": "Dm Dm Bb C Dm Gm Am Dm", "lines": [
+     {"play": "lute", "or": "viol", "level": 5, "notes": "d4:1.5 d4:.5 a4:2 | f4:1 e4:1 d4:2 | bb3:1.5 d4:.5 f4:2 | e4:3 r:1 | d4:1.5 f4:.5 a4:2 | bb4:1 a4:1 g4:2 | e4:1 c4:1 a3:2 | d4:3 r:1"}]},
+    "B": {"chords": "F C Gm Dm Bb F C Dm", "lines": [
+     {"play": "lute", "or": "fiddle", "level": 5, "notes": "a4:2 c5:2 | g4:1 e4:1 c4:2 | bb3:1 d4:1 g4:2 | f4:3 r:1 | d4:1 f4:1 bb4:2 | a4:1 f4:1 c4:2 | e4:1.5 f4:.5 g4:2 | d4:3 r:1"}]},
+    "C": {"chords": "Gm Gm Dm Dm Bb C Am Dm", "lines": [
+     {"play": "viol", "or": "recorder", "or_up": 12, "level": 2, "notes": "g3:4 | bb3:2 d4:2 | a3:4 | r:4 | bb3:4 | c4:2 e4:2 | e4:2 c4:2 | d4:3 r:1"}]}
+   }
+  },
+  {
+   "name": "Sheep on the high stair", "region": 4, "tonic": "d4", "mode": "mixolydian", "tempo": 92, "bar": 3,
+   "forms": ["A B A C A B A", "A A B C A B A", "B A C A B C A"],
+   "with": [
+    {"play": "psaltery", "pattern": ["1 . . 3 . .", "1 . . . 4 ."], "level": -6},
+    {"play": "pipe", "drone": [38, 45], "chance": 0.5, "level": -3},
+    {"play": "frame_drum", "beats": "x . . o o .", "stage": 2, "chance": 0.7, "level": -3},
+    {"play": "viol", "bass": true, "stage": 3, "level": -7},
+    {"play": "voices", "hold": [50, 65], "stage": 4, "level": -1},
+    {"play": "dulcimer", "pattern": [". . 4 . . .", ". . . . 3 ."], "up": 12, "stage": 5, "level": -6, "chance": 0.8}
+   ],
+   "sections": {
+    "A": {"chords": "D C D G D C G D", "lines": [
+     {"play": "recorder", "or": "fiddle", "level": 1, "notes": "d5:1 f#5:1 a5:1 | g5:2 e5:1 | f#5:1 e5:.5 d5:.5 a4:1 | b4:3 | d5:1 f#5:1 a5:1 | g5:1 e5:1 c5:1 | b4:1 d5:1 g5:1 | f#5:2 r:1"}]},
+    "B": {"chords": "G D Am C G D C D", "lines": [
+     {"play": "fiddle", "or": "recorder", "level": 3, "notes": "b4:2 d5:1 | a4:2 f#4:1 | c5:1 e5:1 a4:1 | g4:3 | d5:2 b4:1 | a4:1 d5:1 f#5:1 | e5:2 c5:1 | d5:2 r:1"}]},
+    "C": {"chords": "Am Am D D C G C D", "lines": [
+     {"play": "lute", "or": "recorder", "or_up": 12, "level": 4, "notes": "a4:1 c5:1 e5:1 | c5:2 r:1 | f#4:1 a4:1 d5:1 | a4:2 r:1 | g4:1 c5:1 e5:1 | d5:2 b4:1 | c5:1 b4:1 g4:1 | a4:2 r:1"}]}
+   }
+  },
+  {
+   "name": "Cloth left in the sun", "region": 5, "tonic": "d4", "mode": "dorian", "tempo": 64, "bar": 4,
+   "forms": ["A B A C", "A C B A", "A B C A", "B A C A"],
+   "with": [
+    {"play": "lute", "pattern": ["1 . . 3 . . 4 .", "1 . 2 . 3 . . ."], "level": -5},
+    {"play": "pipe", "drone": [38, 45], "chance": 0.5, "level": -3},
+    {"play": "frame_drum", "beats": "x . . . . . o .", "stage": 2, "chance": 0.5, "level": -5},
+    {"play": "low_strings", "drone": [38, 45], "stage": 3, "level": -11},
+    {"play": "voices", "hold": [50, 65], "stage": 4, "level": -1},
+    {"play": "psaltery", "pattern": [". . . . 4 . . .", ". . 3 . . . . ."], "up": 12, "stage": 5, "level": -6, "chance": 0.8}
+   ],
+   "sections": {
+    "A": {"chords": "Dm G Dm Am F G C Dm", "lines": [
+     {"play": "viol", "or": "fiddle", "or_up": 12, "level": 3, "notes": "a3:3 d4:1 | b3:2 d4:2 | f4:2 e4:1 d4:1 | c4:3 r:1 | a3:2 c4:2 | d4:3 b3:1 | c4:2 e4:2 | d4:3 r:1"}]},
+    "B": {"chords": "F C G Dm F C Am Dm", "lines": [
+     {"play": "fiddle", "or": "recorder", "or_up": 0, "level": 1, "notes": "c5:3 a4:1 | g4:3 e4:1 | d4:2 g4:1 b4:1 | a4:3 r:1 | a4:2 c5:2 | e5:3 c5:1 | a4:2 e4:2 | f4:1 e4:1 d4:1 r:1"}]},
+    "C": {"chords": "Am Am G G Dm C G Dm", "lines": [
+     {"play": "dulcimer", "or": "viol", "level": 4, "notes": "e4:1 a4:1 c5:2 | r:4 | d4:1 g4:1 b4:2 | r:4 | f4:1 a4:1 d5:2 | c5:2 g4:2 | b4:2 d4:2 | d4:3 r:1"}]}
+   }
   }
  ],
  "cues": [
