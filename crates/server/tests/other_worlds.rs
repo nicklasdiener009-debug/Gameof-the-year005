@@ -2,14 +2,18 @@
 //! raids and comes home. Both servers are killed on the way, one while the raider is there.
 
 mod common;
+#[path = "common/raw.rs"]
+#[allow(dead_code)]
+mod raw;
 
 use common::*;
 use ff_api::*;
 use ff_client_core::State;
 use ff_lobby::{service, Book};
 use ff_net::{Identity, Limits, Listener};
-use ff_protocol::LineState;
+use ff_protocol::{ClientMessage, LineState, ServerMessage};
 use ff_server::Options;
+use raw::{hello, Raw};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -134,6 +138,31 @@ fn a_raider_crosses_to_another_server_and_comes_home() {
     assert_eq!(travellers(&w.at[0]), 1);
     assert_eq!(w.at[1].server().game().world.guests().here.len(), 1);
     assert_eq!(w.at[0].players[0].has("plank"), planks);
+
+    // Whoever knows the raider's name, but not the ticket, comes in at neither world.
+    let forged = [("Ada", "visit:"), ("Ada", "visit:00000000000000000000000000000000"), ("Bea", "visit:1")];
+    let mut strangers: Vec<(usize, Raw)> = vec![];
+    for (at, (name, token)) in (0..2).flat_map(|at| forged.map(|f| (at, f))) {
+        let mut eve = Raw::new(&mut w.at[at]);
+        eve.say(&hello(name, 0, token));
+        eve.say(&ClientMessage::Ready { yes: true, map: ff_base::StateHash([1; 16]) });
+        strangers.push((at, eve));
+    }
+    for _ in 0..60 * 10 {
+        w.frame();
+        strangers.iter_mut().for_each(|(_, e)| e.poll());
+    }
+    for (at, eve) in &strangers {
+        assert!(eve.over, "a stranger still waits at world {at}");
+        assert!(!eve.heard.iter().any(|m| matches!(m, ServerMessage::Welcome { .. })));
+    }
+    drop(strangers);
+    assert!(w.playing_in(raided));
+    // A visitor sets off to nowhere from here.
+    w.at[0].players[0].client.ready(true);
+    (0..30).for_each(|_| w.frame());
+    assert_eq!((travellers(&w.at[0]), travellers(&w.at[1])), (1, 0));
+    w.at[0].players[0].client.ready(false);
 
     // Both servers die and come back; the raider finds the way again.
     w.kill(1);

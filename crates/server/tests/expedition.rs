@@ -2,14 +2,18 @@
 //! gets out, the other drops out and loses. The same with the server killed on the way.
 
 mod common;
+#[path = "common/raw.rs"]
+#[allow(dead_code)]
+mod raw;
 
 use common::*;
 use ff_api::{Event, PlayerCommand, PlayerId, TeamId};
 use ff_base::Pos;
 use ff_client_core::{key, Client, Fingers, Note, State, Use};
-use ff_protocol::LineState;
+use ff_protocol::{ClientMessage, LineState, ServerMessage};
 use ff_server::{Options, Server};
 use ff_terrain::{Blocks, Map, Pack, Place, Spot};
+use raw::Raw;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -274,4 +278,62 @@ fn a_round_that_does_not_recover_is_given_up_only_by_the_operator() {
     assert_eq!(t.travellers(), 0);
     assert!(round.with_extension("void").exists() && !round.exists());
     assert_eq!(t.s.server().game().world.imbalance(), []);
+}
+
+/// Eve sets off again and again, wishes for things while she goes, and breaks her line at once
+/// or stays and talks on. She has no more than one round at a time, and neither gains nor
+/// loses anything. The server serves Ada all the while.
+#[test]
+fn whoever_sets_off_again_and_again_gains_nothing() {
+    let mut t = Trip::new("expedition-loop");
+    t.join("Ada");
+    let map = ff_base::StateHash::of(&t.round_map.to_pack());
+    let mut bag = None;
+    for turn in 0..4 {
+        let mut eve = Raw::join(&mut t.s, "Eve", 1);
+        let person = |t: &Trip| t.s.server().game().person("Eve").map(|p| (p.player, p.done)).unwrap();
+        let (id, mut number) = person(&t);
+        let peg = t.s.players[0].conjuring("peg");
+        if turn == 0 {
+            number += 1;
+            eve.command(number, peg.clone());
+            t.s.run(60);
+            // A map that is not the server's, and a wish that is taken back.
+            eve.say(&ClientMessage::Ready { yes: true, map: ff_base::StateHash([7; 16]) });
+            t.s.run(5);
+            eve.say(&ClientMessage::Ready { yes: false, map });
+            t.s.run(5);
+            assert_eq!((t.travellers(), t.s.server().rounds().count()), (0, 0));
+        }
+        let slots = |t: &Trip| t.s.server().game().world.players().get(id).unwrap().bag.slots().to_vec();
+        let before = bag.get_or_insert_with(|| slots(&t)).clone();
+        assert_eq!(slots(&t), before, "{turn}");
+        eve.say(&ClientMessage::Ready { yes: true, map });
+        for _ in 0..200 {
+            eve.say(&ClientMessage::Ready { yes: true, map });
+        }
+        t.s.until(20, "departure", |s| s.server().game().world.trips().is_some_and(|x| x.travellers().count() == 1));
+        if turn % 2 == 0 {
+            for _ in 0..40 {
+                number += 1;
+                eve.command(number, peg.clone());
+            }
+            for _ in 0..60 {
+                t.s.frame();
+                eve.poll();
+                assert!(t.s.server().rounds().count() <= 1);
+            }
+            // What comes after the departure on the old line changes nothing.
+            assert!(eve.over);
+            assert_eq!(eve.heard.iter().filter(|m| matches!(m, ServerMessage::Welcome { .. })).count(), 1);
+        }
+        drop(eve);
+        t.s.until(90, "home again", |s| {
+            assert!(s.server().rounds().count() <= 1);
+            s.server().rounds().count() == 0 && s.server().game().world.trips().unwrap().travellers().count() == 0
+        });
+        assert_eq!(t.s.server().game().world.imbalance(), []);
+    }
+    let plank = t.s.players[0].conjuring("plank");
+    assert_eq!(t.s.attempt(0, plank), Ok(()));
 }
