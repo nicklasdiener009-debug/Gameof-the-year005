@@ -6,8 +6,8 @@
 class UStaticMesh;
 class UStaticMeshComponent;
 
-/// Jointed figures of plain shapes for the others: walking, looking, busy, fighting, until they are drawn properly.
-/// Bodies only while AFFPeople has no pack; sword fighters always. It decides nothing: all of it comes from the library.
+/// A plain blade for everybody with a sword in the hand, where the fight rules have it. The bodies under it are
+/// FFOthers'. It decides nothing: all of it comes from the library.
 UCLASS()
 class FFPEOPLE_API AFFStandIns : public AActor
 {
@@ -15,19 +15,9 @@ class FFPEOPLE_API AFFStandIns : public AActor
 
 public:
 	AFFStandIns();
-	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaTime) override;
 
 private:
-	struct FInside;
-	struct FOne;
-
-	int32 Make();
-
-	UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
-	UPROPERTY() TObjectPtr<UStaticMesh> Ball;
 	UPROPERTY() TObjectPtr<UStaticMesh> Box;
-	/// Everything made, so that it is not collected.
-	UPROPERTY() TArray<TObjectPtr<USceneComponent>> Parts;
-	TSharedPtr<FInside> In;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Blades;
 };

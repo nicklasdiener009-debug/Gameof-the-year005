@@ -422,7 +422,10 @@ fn play() -> Done {
     let (grow, hold, players) = (count("--grow", 5)?, count("--hold", 5)?, count("--players", 5)?);
     let modules = count("--modules", 10)?;
     let c = content()?;
-    let size = (players as i32, (grow * modules).max(4) as i32);
+    // With `--serve SECONDS` the factory is only built, and then played on the real server.
+    let seconds = count("--serve", 0)?;
+    let days = if seconds > 0 { 1 } else { grow };
+    let size = (players as i32, (days * modules).max(4) as i32);
     let map = flat_map(&c, size.0, size.1)?;
     let mut world = World::new(Arc::new(c), Arc::new(map), 1)?;
     let begin = Command::Server { command: ServerCommand::Started { epoch: 1 } };
@@ -435,8 +438,6 @@ fn play() -> Done {
     }
     let mut crew =
         Crew { world, corner: corner(size.0, size.1), all, took: Duration::ZERO, worst: Duration::ZERO, events: 0 };
-    // With `--serve SECONDS` the factory is only built, and then played on the real server.
-    let seconds = count("--serve", 0)?;
     if seconds > 0 {
         for module in 0..modules as usize {
             crew.build(module)?;

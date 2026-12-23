@@ -81,7 +81,8 @@ fn steps(all: &[f32]) -> f32 {
     loud(&y)
 }
 
-/// Every region's piece, whole: how long, how loud, never too many notes at once, and the clock.
+/// Both pieces of every region, whole: how long, how loud, room for footsteps, never too many
+/// notes at once, and the clock. They take turns.
 #[test]
 fn only_the_last_stage_hears_the_twelfth_stroke() {
     std::thread::scope(|s| {
@@ -90,18 +91,47 @@ fn only_the_last_stage_hears_the_twelfth_stroke() {
                 for stage in [1, 5] {
                     let mut room = Room::new();
                     let mood = Mood { stage, region, ..Mood::default() };
-                    let lasts = room.piece(mood);
-                    let heard = room.band.heard();
-                    let what = format!("region {region}, stage {stage}: {lasts} s, {heard:?}, most {}", room.most);
-                    assert_eq!(room.stroke, if stage == 5 { 12 } else { 11 }, "{what}");
-                    assert!((85.0..=200.0).contains(&lasts), "{what}");
-                    assert!(room.most <= VOICES && heard.missed * 50 <= heard.notes, "{what}");
-                    let (level, peak) = (loud(&room.all), room.all.iter().fold(0.0f32, |p, x| p.max(x.abs())));
-                    assert!((-37.0..=-22.0).contains(&level) && peak < 0.6, "{what}: {level} dB, peak {peak}");
+                    let mut names = vec![];
+                    for _ in 0..3 {
+                        room.all.clear();
+                        room.stroke = 0;
+                        room.band.hurry();
+                        room.tenth(mood);
+                        names.push(room.band.heard().piece.unwrap());
+                        let lasts = room.piece(mood);
+                        let heard = room.band.heard();
+                        let what = format!("region {region}, stage {stage}: {lasts} s, {heard:?}, most {}", room.most);
+                        assert_eq!(room.stroke, if stage == 5 { 12 } else { 11 }, "{what}");
+                        assert!((85.0..=200.0).contains(&lasts), "{what}");
+                        assert!(room.most <= VOICES && heard.missed * 50 <= heard.notes, "{what}");
+                        let (level, peak) = (loud(&room.all), peak(&room.all));
+                        assert!((-37.0..=-22.0).contains(&level) && peak < 0.6, "{what}: {level} dB, peak {peak}");
+                        assert!(steps(&room.all) < level - 12.0, "{what}: {level} dB, steps {}", steps(&room.all));
+                        // The echo dies away.
+                        room.seconds(8, mood);
+                    }
+                    assert!(names[0] != names[1] && names[0] == names[2], "region {region}: {names:?}");
                 }
             });
         }
     });
+}
+
+/// The night has one piece of its own: it never follows itself.
+#[test]
+fn at_night_no_piece_comes_twice_in_a_row() {
+    let mut room = Room::new();
+    let mood = Mood { night: 1.0, region: 3, ..Mood::default() };
+    let mut names: Vec<String> = vec![];
+    for _ in 0..8 {
+        room.band.hurry();
+        room.tenth(mood);
+        names.push(room.band.name(room.band.heard().piece.unwrap()).to_owned());
+        room.piece(mood);
+        room.all.clear();
+    }
+    assert!(names.windows(2).all(|w| w[0] != w[1]), "{names:?}");
+    assert!(names.iter().any(|n| n == "No hour strikes"), "{names:?}");
 }
 
 #[test]
@@ -177,6 +207,10 @@ fn no_two_evenings_are_the_same() {
     let mood = Mood { stage: 3, region: 1, ..Mood::default() };
     room.piece(mood);
     let first = (std::mem::take(&mut room.all), room.band.heard().form);
+    room.seconds(8, mood);
+    // The other piece of the region comes between.
+    room.band.hurry();
+    room.piece(mood);
     room.seconds(8, mood);
     room.all.clear();
     room.band.hurry();

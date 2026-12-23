@@ -12,7 +12,7 @@ What `unreal/Source/FFPeople` does: other players' bodies and the player's own a
 
 **2026-12-22, one file turns what the library says into what is drawn.** `FFDoings.h` reads `doing`, `doing_since`, `at`, `in_hand` and `look_up` (degrees) of a body. The first version guessed building from the notes of the frame; that went when the library began to say it.
 
-**2026-12-22, jointed stand-ins until the pack is in the build.** `FFStandIns` moves plain figures from the same data and steps aside as soon as `FFPeople` has bodies to draw. Sword fighters are drawn from `FfFrame.fights`, hand and blade where the fight rules have them.
+**2026-12-23, the other players' stand-ins stay `FFOthers`; `FFStandIns` only adds the blades.** `FFOthers` came to show what people do, hold and wear, so a second figure would be the same thing twice. Blades are drawn from `FfFrame.fights`, where the fight rules have them.
 
 **2026-12-22, hands go to the nearest side of the thing, at most 45 cm away from the clip.** Both together, so that a crank stays a crank. What is behind the back or farther than 1.3 m doesn't pull. `at` is an entity; its box comes from what was built and the size in the catalogue.
 
