@@ -382,9 +382,7 @@ impl Client {
             }
             PlayerCommand::PlacePart { machine, item } => {
                 let view = self.machine(machine).ok_or(Refusal::NoSuchThing {})?;
-                // A hollow heart fits there too; only the server knows the rest of its rule.
-                let hollow = self.view.content.find_item("hollow_heart") == Some(item);
-                let fits = view.part_missing && (view.key_part == Some(item) || hollow);
+                let fits = view.part_missing && view.key_part == Some(item);
                 fits.then(|| vec![(item, 1)]).ok_or(Refusal::NotPossibleHere {})
             }
             _ => Ok(cost),

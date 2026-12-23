@@ -708,10 +708,6 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let item = client.machine(machine).and_then(|m| m.key_part).ok_or("not_possible_here")?;
             PlayerCommand::PlacePart { machine, item }
         }
-        "place_hollow_heart" => {
-            let item = client.content().find_item("hollow_heart").ok_or("not_possible_here")?;
-            PlayerCommand::PlacePart { machine: entity()?, item }
-        }
         // No part takes out what is in the slot.
         "place_part" => {
             let slot = SLOTS.iter().position(|s| *s == text("slot")).ok_or("invalid")?;

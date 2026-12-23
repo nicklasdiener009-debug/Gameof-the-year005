@@ -11,7 +11,7 @@
 **Parked:** branch `expeditions/server`, a stand-in expedition inside the home world. Do not merge: the separate expedition world is built elsewhere and has the departure and the abbey map. `crates/raids` and `crates/world/src/raids.rs`, `raiders.rs`, `defences.rs` stay ours.
 
 **Next**
-- A false key part is a hollow heart put (`PlacePart`) into an own machine of tier 3 or more whose key part is missing and that is switched off; switching it on gives the heart back. The machine screen offers it where a key part is missing. The old `false_heart` machine is gone from the content; the found plan keeps its id `plan_false_heart` and gives the hollow heart.
+- A false key part is a hollow heart put (`PlacePart`) into an own machine of tier 3 or more whose key part is missing and that is switched off; switching it on gives the heart back. The game control for it (the use key) comes with the hands work. The old `false_heart` machine is gone from the content; the found plan keeps its id `plan_false_heart` and gives the hollow heart.
 - Dogs and the clockwork guard (how they move and fight is open).
 - Clients can't send `BeatTool` or `UseHomingStone` yet and have no notes for raid events (`crates/client-core/src/c.rs`).
 - `Raids::mend` when the repair command exists. A carrier is not slowed yet.
