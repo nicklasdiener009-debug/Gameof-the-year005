@@ -69,6 +69,6 @@
   {"id": "raid_homing_seconds", "value": 20, "unit": "seconds", "min": 5, "max": 120},
   {"id": "raid_geese_metres", "value": 12, "unit": "metres", "min": 1, "max": 50},
   {"id": "raid_geese_soft_metres", "value": 3, "unit": "metres", "min": 0, "max": 50},
-  {"id": "raid_fodder_seconds", "value": 600, "unit": "seconds", "min": 10, "max": 3600},
+  {"id": "animal_fodder_seconds", "value": 600, "unit": "seconds", "min": 10, "max": 3600},
   {"id": "raid_mirror_metres", "value": 150, "unit": "metres", "min": 10, "max": 500}
 ]

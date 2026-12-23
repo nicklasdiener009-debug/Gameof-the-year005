@@ -5,7 +5,7 @@
 use crate::commands::Who;
 use crate::World;
 use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, Refusal, SiteChange, SiteId, TeamId};
-use ff_base::Pos;
+use ff_base::{Pos, TICKS_PER_SECOND};
 use ff_building::{Built, Shape};
 use ff_content::ItemId;
 use ff_raids::{Beating, Sign, Standing, Tool, Trick};
@@ -83,8 +83,9 @@ impl World {
 
     /// Every so often each goose pen and kennel eats one fodder.
     pub(crate) fn feed_animals(&mut self) {
-        let every = self.hours.rules.fodder;
-        if every == 0 || !self.tick().is_multiple_of(every) {
+        // Saves from before animals ate carry no number for it.
+        let every = self.number("animal_fodder_seconds", 600).max(1) * TICKS_PER_SECOND;
+        if !self.tick().is_multiple_of(every) {
             return;
         }
         let hungry: Vec<(EntityId, SiteId, ItemId)> = self

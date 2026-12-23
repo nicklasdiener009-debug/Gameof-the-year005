@@ -991,7 +991,7 @@ mod here {
     #[test]
     fn a_kennel_eats_its_fodder_and_keeps_it_over_a_save() {
         let (mut g, _) = at_war_with(&[("Eve", 1)], |c| {
-            c.balance.insert("raid_fodder_seconds".into(), 10);
+            c.balance.insert("animal_fodder_seconds".into(), 10);
         });
         g.conjure(&["carved_oak", "iron_grate", "leather"]);
         let a = home(&g, 0);
