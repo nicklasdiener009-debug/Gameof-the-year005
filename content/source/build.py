@@ -132,7 +132,7 @@ for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
 MST = {m["id"]: SID.index(m["stage"])+1 for m in machines}
 
 PARTS = {c[0]: c for _, c, _ in rows("parts.txt")} | {"speed_spring": None}   # parts for machine slots; extras.py adds the speed part
-RAID = "wire_cutters soft_boots clapper_felt smoke_pot drowsy_bait iron_wedge winding_key touchstone hollow_heart".split()   # used by hand in raids, see the raid rules
+RAID = "wire_cutters soft_boots grappling_hook clapper_felt smoke_pot drowsy_bait iron_wedge winding_key touchstone hollow_heart".split()   # used by hand in raids, see the raid rules
 TREAT = "linen_bandage splint tourniquet boiled_bandage herbal_salve strong_wine poppy_brew surgeon_kit".split()   # what each heals is the combat area's data
 FARE = "barley_bread barley_pottage smoked_meat small_beer strong_ale".split()   # eaten and drunk, see trades.json
 recipes = []

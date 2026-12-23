@@ -672,6 +672,15 @@ mod here {
         assert!(g.w.take_events().contains(&Event::WallStands { structure: wall }));
         assert_eq!(g.w.building().shut(wall), None);
         assert!(!g.w.may_hurt(eve, ada));
+
+        // How it went, for both, also after loading.
+        let again = loaded(&g.w, &g.w.sections()).unwrap();
+        let of = |team| again.raid_report(TeamId(team)).unwrap().clone();
+        assert_eq!(Some(&of(0)), g.w.raid_report(TeamId(0)));
+        let planks = [ff_world::Taken { item: plank, amount: 40, part: false, from: None }];
+        assert_eq!((of(0).by, of(0).walls_broken, of(0).won), (Some(vec!["Eve".into()]), 1, vec![]));
+        assert_eq!((of(1).at, of(1).walls_broken, of(1).lost), (Some(vec!["Ada".into()]), 0, vec![]));
+        assert_eq!((of(0).lost, of(1).won), (planks.to_vec(), planks.to_vec()));
     }
 
     /// A chest behind a whole wall is out of a raider's reach, however near it is.
@@ -723,7 +732,9 @@ mod here {
             if enough(g) {
                 break;
             }
-            let (from, to) = (g.w.players().get(by).unwrap().pos, g.w.players().get(who).unwrap().pos);
+            let from = g.w.players().get(by).unwrap().pos;
+            let guard = |g: &Game| g.w.guards().find(|(id, ..)| *id == who).unwrap().1;
+            let to = g.w.players().get(who).map_or_else(|| guard(g), |p| p.pos);
             let (x, z) = (i64::from(to.x - from.x), i64::from(to.z - from.z));
             let strike = PlayerCommand::Fight {
                 seen: g.w.step() + 1,
@@ -1174,6 +1185,10 @@ mod here {
         seconds(&mut g, 2);
         assert_eq!(held(&g, eve, item), 1);
         assert!(!has_part(&g, bench));
+        let machine = g.w.content().find_machine("shaping_bench").unwrap();
+        let taken = |from| [ff_world::Taken { item, amount: 1, part: true, from }];
+        assert_eq!(g.w.raid_report(TeamId(0)).unwrap().lost, taken(Some((machine, 1))));
+        assert_eq!(g.w.raid_report(TeamId(1)).unwrap().won, taken(None));
         g.assert_balanced();
     }
 
@@ -1281,7 +1296,14 @@ mod here {
             seconds(&mut g, 75);
             assert_eq!(held(&g), if fill { 9 } else { 0 }, "the first piece is due at once");
             g.assert_balanced();
+            let looks: Vec<_> = g.w.store_looks(TeamId(0)).cloned().collect();
+            let [look] = &looks[..] else { panic!("one store") };
+            assert_eq!((look.store, look.joined, look.walls.values().sum::<u32>()), (store, 1, 1));
+            assert_eq!(look.health_pct > 50, fill, "{look:?}");
+            assert!(look.eats[&beam] > 0 && look.tools.is_empty() && look.parts.is_empty());
             g.w = loaded(&g.w, &g.w.sections()).unwrap();
+            seconds(&mut g, 1);
+            assert!(g.w.store_looks(TeamId(0)).eq(&looks), "worked out anew");
             begin(&mut g, &all);
             go(&mut g, all[1], a.x - 6000, a.z + 9200);
             g.w.take_events();
@@ -1721,6 +1743,288 @@ mod here {
         until(&mut g, 4000, "she doesn't get home", |g| {
             raiders(g).is_empty() && count(g, eve, "iron_ore") + count(g, eve, "plank") > 0
         });
+    }
+
+    /// Ada's clockwork guard 8 m north of her, looking north, and the raid has begun.
+    fn guarded(lazy: bool) -> (Game, Vec<PlayerId>, EntityId, Pos) {
+        let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
+            if lazy {
+                c.balance.insert("clockwork_guard_strike_every_steps".into(), 1_000_000);
+                c.balance.insert("clockwork_guard_blocks_of_ten".into(), 0);
+            }
+        });
+        g.conjure(&["guard_body", "gilt_brass"]);
+        let a = home(&g, 0);
+        let post = g.place("clockwork_guard", a.x, a.z + 8000, 0);
+        begin(&mut g, &all);
+        (g, all, post, Pos::new(a.x, 0, a.z + 8000))
+    }
+    /// The guards of a base that have stepped off.
+    fn out(g: &Game) -> Vec<(PlayerId, Pos)> {
+        g.w.guards().filter(|(id, ..)| id.0 >= BASE_GUARDS).map(|(id, pos, _)| (id, pos)).collect()
+    }
+    fn flat(a: Pos, b: Pos) -> f64 {
+        f64::from(a.x - b.x).hypot(f64::from(a.z - b.z))
+    }
+
+    #[test]
+    fn a_clockwork_guard_steps_off_fights_and_goes_back() {
+        let (mut g, all, _, at) = guarded(false);
+        let (ada, eve) = (all[0], all[1]);
+        go(&mut g, ada, at.x + 5000, at.z);
+        go(&mut g, ada, at.x + 5000, at.z + 6000);
+        seconds(&mut g, 2);
+        assert_eq!(out(&g), [], "its own people it leaves alone");
+        go(&mut g, ada, at.x + 5000, at.z - 8000);
+        go(&mut g, eve, at.x, at.z + 24_000);
+        seconds(&mut g, 2);
+        assert_eq!(out(&g), [], "too far to see");
+        go(&mut g, eve, at.x, at.z + 11_000);
+        while life(&g, eve) == 100 {
+            assert!(g.w.raids().is_raided(TeamId(0)), "it never strikes her: {:?}", out(&g));
+            g.run(1);
+        }
+        let [(_, there)] = out(&g)[..] else { panic!("one is out") };
+        assert!(flat(there, at) > 5000.0, "it came to her: {there:?}");
+        // It goes on in the same way after loading.
+        let mut again = loaded(&g.w, &g.w.sections()).unwrap();
+        for _ in 0..300 {
+            again.advance();
+            g.w.advance();
+        }
+        assert_eq!(again.sections(), g.w.sections());
+        // She runs, and it only follows as far as its leash.
+        g.w.take_events();
+        go(&mut g, eve, at.x, at.z + 40_000);
+        seconds(&mut g, 20);
+        assert!(raiders(&g) == [eve] && out(&g).is_empty(), "back at its post: {:?}", out(&g));
+        // Nor does it stay out when the raid ends.
+        go(&mut g, eve, at.x, at.z + 11_000);
+        seconds(&mut g, 2);
+        assert_eq!(out(&g).len(), 1);
+        raid_is_over(&mut g);
+        g.run(6);
+        assert_eq!(out(&g), []);
+        loaded(&g.w, &g.w.sections()).unwrap();
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_clockwork_guard_struck_down_stays_down_until_the_raid_is_over() {
+        let (mut g, all, post, at) = guarded(true);
+        let (ada, eve) = (all[0], all[1]);
+        assert_eq!(g.try_as(ada, PlayerCommand::Remove { entity: post }), Err(Refusal::Busy {}), "not in a raid");
+        go(&mut g, eve, at.x, at.z + 8000);
+        seconds(&mut g, 3);
+        let guard = out(&g)[0].0;
+        strike(&mut g, eve, guard, |g| !g.w.raids().works(g.w.tick(), post));
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        seconds(&mut g, 40);
+        assert_eq!(out(&g), [], "she stands before its post and nothing comes");
+        assert!(!g.w.raids().works(g.w.tick(), post));
+        raid_is_over(&mut g);
+        assert!(g.w.raids().works(g.w.tick(), post));
+        g.try_as(ada, PlayerCommand::Remove { entity: post }).unwrap();
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn soft_boots_and_a_key_get_past_a_clockwork_guard_from_behind() {
+        for boots in [false, true] {
+            let (mut g, all, post, at) = guarded(true);
+            let eve = all[1];
+            let key = give(&mut g, eve, "winding_key");
+            if boots {
+                give(&mut g, eve, "soft_boots");
+            }
+            // Round it, out of its sight.
+            go(&mut g, eve, at.x + 20_000, at.z - 6000);
+            go(&mut g, eve, at.x, at.z - 6000);
+            go(&mut g, eve, at.x, at.z - 2000);
+            seconds(&mut g, 1);
+            assert_eq!(out(&g).is_empty(), boots, "it feels a heavy step behind it");
+            if !boots {
+                continue;
+            }
+            g.try_as(eve, PlayerCommand::BeatTool { structure: post, item: key }).unwrap();
+            seconds(&mut g, 5);
+            assert!(!g.w.raids().works(g.w.tick(), post), "wound back");
+            go(&mut g, eve, at.x + 3000, at.z - 2000);
+            go(&mut g, eve, at.x + 3000, at.z + 5000);
+            seconds(&mut g, 3);
+            assert_eq!(out(&g), []);
+            g.w = loaded(&g.w, &g.w.sections()).unwrap();
+            g.assert_balanced();
+        }
+    }
+
+    /// A row of one kind of wall north of Ada; Eve is before it with hooks in her bag.
+    fn before_a_wall(kind: &str, more: impl FnOnce(&mut Game, Pos)) -> (Game, PlayerId, EntityId, ItemId, Pos) {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["plank", "peg", "timber_beam", "iron_strap", "alarm_works", "steel_frame", "nail"]);
+        let a = home(&g, 0);
+        let at = Pos::new(a.x, 0, a.z + 6000);
+        let wall = g.place(kind, at.x, at.z, 0);
+        more(&mut g, at);
+        begin(&mut g, &all);
+        let eve = all[1];
+        let hook = give(&mut g, eve, "grappling_hook");
+        go(&mut g, eve, at.x + 12_000, at.z + 1500);
+        go(&mut g, eve, at.x, at.z + 1500);
+        (g, eve, wall, hook, at)
+    }
+
+    #[test]
+    fn a_hook_takes_a_raider_over_a_wall_without_a_sound() {
+        let mut bell = EntityId(0);
+        let (mut g, eve, wall, hook, at) = before_a_wall("palisade", |g, at| {
+            bell = g.place("alarm_bell", at.x - 9000, at.z - 2000, 0);
+        });
+        let had = held(&g, eve, hook);
+        g.w.take_events();
+        let climb = PlayerCommand::BeatTool { structure: wall, item: hook };
+        g.try_as(eve, climb.clone()).unwrap();
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        seconds(&mut g, 7);
+        let up = g.w.players().get(eve).unwrap().pos;
+        assert!(up.y >= g.w.map().height(at.x, at.z) + 3500, "she stands on top: {up:?}");
+        assert_eq!(rang(&g.w.take_events(), bell), 0);
+        assert_eq!(held(&g, eve, hook), had - 1);
+        go(&mut g, eve, at.x, at.z - 3000);
+        seconds(&mut g, 1);
+        assert!(g.w.players().get(eve).unwrap().pos.y < up.y - 3000, "and jumps down inside");
+        // The wall is as good as it was, for a second hook as well.
+        assert!(!g.w.raids().is_broken(wall));
+        g.try_as(eve, climb).unwrap();
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_hook_only_reaches_so_far() {
+        // Three walls on each other are 12 m.
+        let (mut g, eve, wall, hook, _) = before_a_wall("palisade", |g, at| {
+            let kind = kind(g.w.content(), "palisade");
+            let low = floor(&g.w, size(g.w.content(), &kind).unwrap(), at.x, at.z, 0).y;
+            for n in 1..3 {
+                let pos = Pos::new(at.x, low + 4000 * n, at.z);
+                g.try_as(g.me, PlayerCommand::Place { kind: kind.clone(), pos, turn: QuarterTurn::new(0) }).unwrap();
+            }
+        });
+        let climb = |item| PlayerCommand::BeatTool { structure: wall, item };
+        assert_eq!(g.try_as(eve, climb(hook)), Err(Refusal::Blocked {}));
+        let felt = give(&mut g, eve, "clapper_felt");
+        assert!(g.try_as(eve, climb(felt)).is_err());
+    }
+
+    #[test]
+    fn a_hook_reaches_nothing_behind_a_wall() {
+        let mut behind = vec![];
+        let (mut g, eve, _, hook, _) = before_a_wall("palisade", |g, at| {
+            let palisade = kind(g.w.content(), "palisade");
+            let low = floor(&g.w, size(g.w.content(), &palisade).unwrap(), at.x, at.z, 0).y;
+            for n in 1..3 {
+                g.conjure(&["timber_beam", "iron_strap"]);
+                let pos = Pos::new(at.x, low + 4000 * n, at.z);
+                let place = PlayerCommand::Place { kind: palisade.clone(), pos, turn: QuarterTurn::new(0) };
+                g.try_as(g.me, place).unwrap();
+            }
+            g.conjure(&["timber_beam", "iron_strap", "plank", "peg", "nail"]);
+            behind.push(g.place("timber_stairs", at.x, at.z - 2310, 2));
+        });
+        for structure in behind {
+            let climb = PlayerCommand::BeatTool { structure, item: hook };
+            assert_eq!(g.try_as(eve, climb), Err(Refusal::Blocked {}));
+        }
+    }
+
+    #[test]
+    fn who_walks_on_climbs_nothing() {
+        let (mut g, eve, wall, hook, _) = before_a_wall("palisade", |_, _| {});
+        let climb = PlayerCommand::BeatTool { structure: wall, item: hook };
+        let step = |forward| PlayerCommand::Move {
+            right: Axis::new(0),
+            forward: Axis::new(forward),
+            turn: 0,
+            jump: false,
+            sprint: true,
+        };
+        g.try_as(eve, step(127)).unwrap();
+        assert_eq!(g.try_as(eve, climb.clone()), Err(Refusal::Busy {}));
+        g.try_as(eve, step(0)).unwrap();
+        g.try_as(eve, climb).unwrap();
+    }
+
+    #[test]
+    fn nobody_steals_a_key_part_from_the_saddle() {
+        let (mut g, all, bench, _, _) = with_a_part_and(|_, _| {});
+        let eve = all[1];
+        let me = std::mem::replace(&mut g.me, eve);
+        g.conjure(&["plank", "timber_beam", "iron_bar", "rope", "leather", "iron_strap", "linen_cloth", "fodder"]);
+        let kind = kind(g.w.content(), "riding_horse");
+        let pos = g.pos().plus(Pos::new(0, 0, 2500));
+        g.attempt(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(0) }).unwrap();
+        let horse = g.w.animals().all().last().unwrap().0;
+        let steal = PlayerCommand::Steal { machine: bench };
+        // Getting on lets go of the part.
+        g.attempt(steal.clone()).unwrap();
+        g.attempt(PlayerCommand::Mount { entity: horse }).unwrap();
+        seconds(&mut g, 10);
+        assert!(has_part(&g, bench));
+        assert_eq!(g.attempt(steal), Err(Refusal::Busy {}));
+        g.me = me;
+    }
+
+    #[test]
+    fn nobody_climbs_or_rides_with_a_key_part() {
+        let mut wall = EntityId(0);
+        let (mut g, all, bench, _, a) = with_a_part_and(|g, a| {
+            g.conjure(&["timber_beam", "iron_strap"]);
+            wall = g.place("palisade", a.x, a.z + 6000, 0);
+        });
+        let eve = all[1];
+        let hook = give(&mut g, eve, "grappling_hook");
+        pull(&mut g, eve, bench);
+        assert!(!has_part(&g, bench));
+        go(&mut g, eve, a.x, a.z + 4500);
+        let climb = PlayerCommand::BeatTool { structure: wall, item: hook };
+        assert_eq!(g.try_as(eve, climb.clone()), Err(Refusal::Busy {}));
+        g.try_as(eve, PlayerCommand::DropPart {}).unwrap();
+        g.try_as(eve, climb).unwrap();
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_mirror_tower_does_not_see_through_walls() {
+        for hidden in [false, true] {
+            let (mut g, all) = at_war(&[("Eve", 1), ("Kim", 1), ("Lea", 1)]);
+            g.conjure(&["brass_mirror", "steel_frame", "oil_lantern", "timber_beam", "iron_strap"]);
+            let a = home(&g, 0);
+            let tower = g.place("mirror_tower", a.x - 12_000, a.z, 0);
+            if hidden {
+                let kind = kind(g.w.content(), "palisade");
+                for (n, x) in
+                    [(0, -4000), (0, 0), (0, 4000), (1, -4000), (1, 0), (1, 4000), (2, -4000), (2, 0), (2, 4000)]
+                {
+                    let (at, turn) = (Pos::new(a.x + 6000, 0, a.z + 6000 + x), QuarterTurn::new(1));
+                    let y = g.w.map().height(at.x, at.z).max(g.w.map().height(a.x, a.z)) + 4000 * n;
+                    let place = PlayerCommand::Place { kind: kind.clone(), pos: Pos::new(at.x, y, at.z), turn };
+                    while g.has("timber_beam") < 6 || g.has("iron_strap") < 4 {
+                        g.conjure(&["timber_beam", "iron_strap"]);
+                    }
+                    g.try_as(g.me, place).unwrap();
+                }
+            }
+            begin(&mut g, &all);
+            for (n, raider) in all[1..].iter().enumerate() {
+                go(&mut g, *raider, a.x + 26_000, a.z + 6000);
+                go(&mut g, *raider, a.x + 7500, a.z + 5000 + n as i32 * 900);
+            }
+            seconds(&mut g, 40);
+            g.w.take_events();
+            seconds(&mut g, 40);
+            let seen = rang(&g.w.take_events(), tower);
+            assert_eq!(seen == 0, hidden, "rang {seen} times");
+        }
     }
 }
 

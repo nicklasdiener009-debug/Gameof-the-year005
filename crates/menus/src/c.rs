@@ -275,7 +275,7 @@ pub unsafe extern "C" fn ffm_show(menus: *mut FfmMenus, screen: *const c_char, a
             }
             name => match name.and_then(|name| Screen::named(&name, about)) {
                 Some(screen) => {
-                    m.menus.open(screen);
+                    m.menus.open(screen.of_store(&*m.door));
                     1
                 }
                 None => 0,

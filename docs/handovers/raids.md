@@ -4,15 +4,21 @@
 
 **Fixed 2026-12-23:** raiders (also from other worlds) empty chests and machines (`RobStore`), nobody reaches through a wall, guests rob carts and choose plain weapons, cross-world loot earns the full bonus.
 
-**Wall stores** (`crates/world/src/walls.rs`): walls with upkeep are fed by the nearest wall store of their team, which loses the goods; hungry walls break sooner. Save section 9 version 3 holds both. Clients don't show yet whether walls are fed, and guild clocks don't change the upkeep.
+**Wall stores** (`crates/world/src/walls.rs`): walls with upkeep are fed by the nearest wall store of their team, which loses the goods; hungry walls break sooner. Save section 9 version 3 holds both. The Wall Store screen shows what they feed, how strong the walls are and which tools work (`World::store_looks`, message 54). The guild clock of the long watch lowers the upkeep.
+
+**Clockwork guard** (`crates/world/src/watch.rs`): told of as a player from `ff_api::BASE_GUARDS` on. While it is out the client doesn't draw its post (`Drawing::step_off`), but the post stays solid.
+
+**Grappling hook** (`World::over_the_wall` in `defences.rs`): the use key looking up at a wall climbs, looking level strikes.
+
+**Raid report** (`crates/world/src/reports.rs`): save section 42, message 55.
 
 **Parked:** branch `expeditions/server`, a stand-in expedition inside the home world. Do not merge: the separate expedition world is built elsewhere and has the departure and the abbey map. `crates/raids` and `crates/world/src/raids.rs`, `raiders.rs`, `defences.rs` stay ours.
 
 **Next**
 - A false key part is a hollow heart put (`PlacePart`) into an own machine of tier 3 or more whose key part is missing and that is switched off; switching it on gives the heart back. The game control for it (the use key) comes with the hands work. The old `false_heart` machine is gone from the content; the found plan keeps its id `plan_false_heart` and gives the hollow heart.
-- Dogs and the clockwork guard (how they move and fight is open).
-- `Raids::mend` when the repair command exists. A carrier is not slowed yet.
-- Geese eat no fodder and, like mirror towers, see through walls.
+- Unreal: the gleam of a key part carrier and the hint for the hook (`FFPeople.cpp`, `FFHands.cpp`) are written but not compiled or seen yet.
+- The numbers of the guard and the hook are first guesses that no person has played.
+- For a raid in another world the report can't say whose base it was, nor what was lost on the way.
 - Guests take no armour, guild or trade with them, and cannot eat over there.
 - Across worlds a raider who only broke walls counts 60% of the bonus.
 

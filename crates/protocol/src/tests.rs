@@ -400,6 +400,38 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![46, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 7, 1, 5],
         ),
         (EmptyChests { at: vec![Pos::new(1, -1, 2)] }, Reliable, vec![47, 1, 2, 1, 4]),
+        (
+            WallStores {
+                list: vec![WallStoreSeen {
+                    store: EntityId(9),
+                    health_pct: 80,
+                    walls: vec![(StructureId(2), 3)],
+                    eats: vec![(ItemId(4), 300)],
+                    pct: 200,
+                    parts: vec![(3, 1)],
+                    joined: 1,
+                    tools: vec![(BuildKind::Machine { id: MachineId(5) }, true)],
+                }],
+            },
+            Reliable,
+            vec![54, 1, 9, 80, 1, 2, 3, 1, 4, 172, 2, 200, 1, 1, 3, 1, 1, 1, 1, 5, 1],
+        ),
+        (
+            RaidReport {
+                report: crate::RaidReport {
+                    by: Some(vec!["a".into()]),
+                    at: Some(vec![]),
+                    lost: vec![RaidLoot { item: ItemId(1), amount: 1, part: true, from: Some((MachineId(2), 3)) }],
+                    won: vec![RaidLoot { item: ItemId(4), amount: 300, part: false, from: None }],
+                    dropped: vec![],
+                    walls_broken: 2,
+                    bonus_pct: 10,
+                    bonus_days: 7,
+                },
+            },
+            Reliable,
+            vec![55, 1, 1, 1, 97, 1, 0, 1, 1, 1, 1, 1, 2, 3, 1, 4, 172, 2, 0, 0, 0, 2, 10, 7],
+        ),
     ]
 }
 

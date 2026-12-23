@@ -41,8 +41,8 @@ pub use ff_hands::{
     key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Setting, Unread,
 };
 pub use ff_protocol::{
-    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing,
-    TeamNews, TeamShare, BUILT_SQUARE_M,
+    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, RaidLoot,
+    RaidReport, SwordDoing, TeamNews, TeamShare, WallStoreSeen, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
@@ -312,6 +312,16 @@ impl Client {
     /// Where the chests of the big map stand that are empty, near the player.
     pub fn empty_chests(&self) -> &[Pos] {
         &self.view.empty_chests
+    }
+
+    /// What the wall stores of the own team feed and guard, as the server told.
+    pub fn wall_stores(&self) -> &[WallStoreSeen] {
+        &self.view.wall_stores
+    }
+
+    /// How the last raid hour went, once there has been one.
+    pub fn raid_report(&self) -> Option<&RaidReport> {
+        self.view.raid_report.as_ref()
     }
 
     /// The round one is in, with the chests nearby.
