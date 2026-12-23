@@ -54,7 +54,8 @@ impl Build {
         let mut shown = self.chosen;
         let mut take = None;
         room.max.x += 6.0;
-        let columns = 4;
+        // With large text three stand beside each other, so that a price fits.
+        let columns = if room.width() > 4.0 * 176.0 { 4 } else { 3 };
         let rows = entries.len().div_ceil(columns);
         let wide = (room.width() - 18.0 - 10.0 * (columns as f32 - 1.0)) / columns as f32;
         let height = CARD.y;

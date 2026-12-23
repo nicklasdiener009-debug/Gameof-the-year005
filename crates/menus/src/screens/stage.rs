@@ -54,7 +54,8 @@ impl Stage {
         let top = cut_top(&mut room, 72.0);
         self.stages(ui.painter(), kit, top);
 
-        let mut left = cut_left(&mut room, 356.0);
+        let whole = room.width();
+        let mut left = cut_left(&mut room, 356.0_f32.min(whole * 0.326));
         let head = cut_top(&mut left, 30.0);
         inside(ui, head, "delivery head", |ui| kit.heading(ui, &kit.say("stage.delivery")));
         self.invite(ui, kit, &mut left);
@@ -72,7 +73,7 @@ impl Stage {
             self.great_clock(ui, kit);
         });
 
-        let mut middle = cut_left(&mut room, 306.0);
+        let mut middle = cut_left(&mut room, 306.0_f32.min(whole * 0.28));
         let head = cut_top(&mut middle, 30.0);
         inside(ui, head, "path head", |ui| kit.heading(ui, &kit.say("stage.unlocks")));
         self.path(ui, kit, middle);
@@ -133,10 +134,11 @@ impl Stage {
         let at = foot.left_top() + vec2(14.0, 16.0);
         kit.write(ui.painter(), at, Align2::LEFT_CENTER, &kit.say("stage.mark"), BODY, TEXT, Weight::Regular);
         let mut pressed = None;
+        let step = 52.0_f32.min((foot.width() - 18.0) / 6.0);
         for (i, (mark, rows)) in crests().iter().enumerate() {
             let (column, row) = ((i % 6) as f32, (i / 6) as f32);
-            let at = foot.left_top() + vec2(14.0 + column * 52.0, 34.0 + row * 40.0);
-            let on = Rect::from_min_size(at, vec2(42.0, 33.0));
+            let at = foot.left_top() + vec2(14.0 + column * step, 34.0 + row * 40.0);
+            let on = Rect::from_min_size(at, vec2(step - 10.0, 33.0));
             let kind = match mark {
                 m if *m == own => Card::Chosen,
                 m if taken.iter().any(|t| num(t) as u64 == *m) => Card::Off,

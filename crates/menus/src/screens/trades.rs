@@ -23,7 +23,8 @@ impl Trades {
         let top = cut_top(&mut room, 28.0);
         let words = kit.say("trades.about");
         kit.write_in(ui.painter(), top.min, top.width(), &words, BODY, TEXT, Weight::Medium);
-        let left = cut_left(&mut room, 640.0);
+        let half = room.width() * 0.56;
+        let left = cut_left(&mut room, half);
         room.min.x += 20.0;
         if let Some(wish) = self.trades(ui, kit, left) {
             next = Next::Wish(wish);
@@ -81,7 +82,8 @@ impl Trades {
             ui.spacing_mut().item_spacing.y = 8.0;
             for fare in list(&self.about["fare"]) {
                 let item = text_of(&fare["item"]);
-                let (on, _) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, 104.0), Sense::hover());
+                let tall = 62.0 + 19.0 * list(&fare["changes"]).len().max(2) as f32;
+                let (on, _) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, tall), Sense::hover());
                 kit.look.plate(ui.painter(), "sunk", on);
                 let inner = on.shrink(10.0);
                 let icon = Rect::from_min_size(inner.min, Vec2::splat(36.0));
@@ -89,7 +91,7 @@ impl Trades {
                 let p = ui.painter();
                 let x = inner.left() + 46.0;
                 let name = kit.words.name("item", item);
-                let wide = inner.right() - 110.0 - x;
+                let wide = inner.right() - 84.0 - x;
                 kit.write_in(p, egui::pos2(x, inner.top()), wide, &name, BODY, HEAD, Weight::Bold);
                 let left = num(&fare["left"]);
                 let state = if left > 0.0 {
@@ -106,7 +108,7 @@ impl Trades {
                     kit.write_in(p, egui::pos2(x, y), inner.right() - x, &words, SMALL, colour, Weight::Medium);
                     y += 19.0;
                 }
-                let eat = Rect::from_min_size(egui::pos2(inner.right() - 100.0, inner.top()), vec2(100.0, 36.0));
+                let eat = Rect::from_min_size(egui::pos2(inner.right() - 76.0, inner.top()), vec2(76.0, 34.0));
                 let key = if yes(&fare["drink"]) { "trades.drink" } else { "trades.eat" };
                 let can = num(&fare["have"]) > 0.0;
                 let words = kit.say(key);

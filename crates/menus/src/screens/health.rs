@@ -133,7 +133,8 @@ impl Health {
         let mut room = w.room;
         let top = cut_top(&mut room, 72.0);
         self.summary(ui.painter(), kit, top);
-        let side = cut_right(&mut room, 500.0);
+        let wide = room.width();
+        let side = cut_right(&mut room, 500.0_f32.min(wide * 0.43));
         self.body(ui, kit, room);
         if let Some(part) = self.part(&self.chosen) {
             if let Some(item) = detail(ui, kit, part, side, self.treating.is_null()) {
