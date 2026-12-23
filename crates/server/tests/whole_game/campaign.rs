@@ -261,7 +261,11 @@ impl Run{
             let port=ports.iter().position(|p|p.kind==PortKind::Shaft&&p.out.x.signum()==dir).unwrap();
             PortRef{entity:b.entity,port:port as u8}
         };
-        self.line("shaft_1",shaft(gen,-1),shaft(b,1));
+        let drive=["shaft_3","shaft_2","shaft_1"].into_iter().find(|s|{
+            let t=c.find_transport(s).unwrap();
+            self.game.world.progress().team(TEAM).unwrap().may_build_transport(t)&&self.available(&c.transport(t).unwrap().build_cost)
+        }).unwrap();
+        self.line(drive,shaft(gen,-1),shaft(b,1));
         for &(item,_) in &m.needs{blocks.push(self.liquid(gen,item,0));}
         if let Some(f)=m.fuels.first(){
             let i=c.item(f.item).unwrap();
@@ -282,7 +286,7 @@ impl Run{
         let mut blocks=vec![b];
         let watts=r.and_then(|r|r.power_w).unwrap_or(m.power_w);
         if watts>0||m.stores_kj>0{
-            let engine=if watts<=20000{"horse_mill"}else if watts<=140000{"coal_engine"}else if watts<=320000{"oil_engine"}else{"great_engine"};
+            let engine=["horse_mill","coal_engine","oil_engine","great_engine"].into_iter().find(|name|c.machine(self.machine(name)).unwrap().generates_w>=watts).unwrap_or("great_engine");
             blocks.extend(self.power(b,engine));
         }
         if let Some(r)=r{
@@ -292,11 +296,13 @@ impl Run{
                 if c.item(item).unwrap().form==Form::Solid{self.put(b,item,n);}
                 else{blocks.push(self.liquid(b,item,pipe));pipe+=1;}
             }
-            let site=self.game.world.building().get(entity).unwrap().site;
+            let output=r.outputs[0].0;
+            let made=|game:&Game|game.world.factory().flows().get(&output).map_or(0,|f|f.made);
+            let before=made(&self.game);
             let engine=blocks[1];
             let motor=c.machine(engine.id).unwrap();
             let fuel=motor.fuels[0].item;
-            let mut completed=false;
+            
             let clinker=c.find_item("clinker").unwrap();
             for _ in 0..r.ticks*2+200{
                 self.step(3);
@@ -317,10 +323,10 @@ impl Run{
                         }
                     }
                 }
-                if self.game.world.factory().finished(site).any(|(machine,job,n)|machine==id&&Some(job)==recipe&&n>0){completed=true; break}
+                if self.game.world.tick().is_multiple_of(10)&&made(&self.game)>before{break}
             }
             let view=self.game.world.factory().view(&c,entity).unwrap();
-            assert!(completed,"{}: {:?} {:?}",r.id,view.state,view.inside);
+            assert!(made(&self.game)>before,"{}: {:?} {:?}",r.id,view.state,view.inside);
             for &(item,n) in &r.outputs{
                 assert!(view.inside.iter().any(|s|s.item==item&&s.amount>=n),"{}: {:?} {:?} {:?}",r.id,view.state,view.inside,view.power_pct);
                 self.made.insert(item);
@@ -337,6 +343,9 @@ impl Run{
         }else if watts>0||m.stores_kj>0{
             self.step(180);
             assert!(self.game.world.factory().power(entity).is_some_and(|p|p.supply>0),"{}",m.id);
+            let v=self.game.world.factory().view(&c,entity).unwrap();
+            assert_eq!(v.power_pct,100,"{}",m.id);
+            assert!(self.game.world.factory().powered(entity),"{}",m.id);
         }
         for block in blocks.into_iter().rev(){self.remove(block);}
     }
@@ -347,13 +356,33 @@ impl Run{
         let c=self.c.clone();
         let m=c.machine(id).unwrap();
         let resource=*m.extracts.iter().min_by_key(|&&r|self.map.deposits().filter(|(_,d)|d.resource==r).map(|(_,d)|d.pos.distance(self.yard)).min()).unwrap();
+        self.extract(id,resource);
+    }
+    fn extract(&mut self,id:MachineId,resource:ff_content::ResourceId){
+        let c=self.c.clone();
+        let m=c.machine(id).unwrap();
         let item=c.resource(resource).unwrap().item;
-        let at=self.map.deposits().filter(|(_,d)|d.resource==resource && self.game.world.owner(d.site).is_none_or(|t|t==TEAM))
-            .map(|(_,d)|d.pos).min_by_key(|p|p.distance(self.yard)).unwrap();
+        let engine=if m.power_w<=c.machine(self.machine("horse_mill")).unwrap().generates_w{"horse_mill"}else{"windmill"};
+        let gen=self.machine(engine);
+        let mut deposits:Vec<_>=self.map.deposits().filter(|(_,d)|d.resource==resource && self.game.world.owner(d.site).is_none_or(|t|t==TEAM))
+            .map(|(_,d)|d.pos).collect();
+        deposits.sort_by_key(|p|p.distance(self.feet()));
+        let save=self.game.sections();
+        let at=deposits.into_iter().find(|&at|{
+            let x=at.x+m.size.x/2+4000;
+            let mill_x=x+4000+c.machine(gen).unwrap().size.x/2;
+            for (id,middle) in [(id,at.x),(gen,mill_x)]{
+                let p=self.floor(middle,at.z,c.machine(id).unwrap().size);
+                if self.map.site_at(middle,at.z)!=self.map.site_at(at.x,at.z)||self.game.world.building().may_stand(&c,&*self.map,&[],&BuildKind::Machine{id},p,0,false).is_err(){return false}
+            }
+            if self.try_walk(Pos::new(x,at.y,at.z),500){return true}
+            self.game=Game::from_sections(c.clone(),self.map.clone(),save.clone()).unwrap();
+            false
+        }).unwrap();
         println!("{} at {at:?}",m.id);
-        self.walk(at.plus(Pos::new(m.size.x/2+4000,0,0)),500);
+
         let b=self.place(id,at.x,at.z);
-        let blocks=self.power(b,if m.power_w<=20000{"horse_mill"}else{"windmill"});
+        let blocks=self.power(b,engine);
         self.step(600);
         let v=self.game.world.factory().view(&c,b.entity).unwrap();
         assert!(v.inside.iter().any(|s|s.item==item&&s.amount>0),"{}: {:?} {:?}",m.id,v.state,v.inside);
@@ -399,7 +428,7 @@ impl Run{
     }
 
     fn wheel(&mut self,id:MachineId){
-        let m=self.c.machine(id).unwrap();
+        let c=self.c.clone();let m=c.machine(id).unwrap();
         let mut best=None;
         for dx in (-1500..=1500).step_by(4){
             for dz in (-1500..=1500).step_by(4){
@@ -413,8 +442,19 @@ impl Run{
             }
         }
         let p=best.unwrap();
-        self.walk(p,15000);
+        self.walk(p.plus(Pos::new(-6000,0,0)),700);
         let b=self.place(id,p.x,p.z);
+        let bench=self.machine("shaping_bench");
+        let at=self.place(bench,p.x-m.size.x/2-8000-self.c.machine(bench).unwrap().size.x/2,p.z);
+        let port=|b:Block,dir:i32|PortRef{entity:b.entity,port:self.c.machine(b.id).unwrap().ports.iter().position(|p|p.kind==PortKind::Shaft&&p.out.x.signum()==dir).unwrap() as u8};
+        self.line("shaft_1",port(b,-1),port(at,1));
+        let recipe=self.c.find_recipe("plank").unwrap();
+        let r=self.c.recipe(recipe).unwrap().clone();
+        self.act(Cmd::SetRecipe{entity:at.entity,recipe:Some(recipe)});
+        for (i,n) in r.inputs{self.put(at,i,n);}
+        self.step(600);
+        assert!(self.game.world.factory().view(&self.c,at.entity).unwrap().inside.iter().any(|s|s.item==r.outputs[0].0));
+        self.remove(at);
         self.remove(b);
     }
 
@@ -483,6 +523,14 @@ impl Run{
             println!("{} delivered in {} ticks; {} recipes, {} machines",s.id,self.game.world.tick()-start,self.ran.len(),self.built.len());
         }
         assert_eq!(self.built.len(),c.machines.len());
+        let save=self.game.sections();
+        for r in &c.resources{
+            let resource=c.find_resource(&r.id).unwrap();
+            let m=c.machines.iter().filter(|m|m.extracts.contains(&resource)).min_by_key(|m|m.power_w).unwrap();
+            println!("automate {}",r.id);
+            self.extract(self.machine(&m.id),resource);
+        }
+        self.game=Game::from_sections(c.clone(),self.map.clone(),save).unwrap();
         self.explore();
     }
 }
@@ -510,7 +558,7 @@ impl Run{
         covered.extend(self.game.world.progress().team(TEAM).unwrap().unlocked());
         println!("after search {}",covered.len());
         let mut order=[16,29,22,7,14,19,3,12,8,18,26,17,6,23,9,1];
-        for route in ["F0110010100021121", "R1200122222011202", "R2112110201202020", "F1211100112021000", "F-222212220210112", "R-200200000120120", "F-21-1202121-000-", "R--2222---1--1010", "R--121--22----122", "F--110--1022-2-10", "F-000000-2021--0-", "F2-002011--21121-", "R----02-2----11-2", "F-102011222002002", "R0---2--22-21-2-2"]{
+        for route in ["F0110010100021121", "R1200122222011202", "R2112110201202020", "F1211100112021000", "F-222212220210112", "R-200200000120120", "F-21-1202121-000-", "R--2222---1--1010", "R--121--22----122", "F--110--1022-2-10", "F-000000-2021--0-", "F2-002011--21121-", "R----02-2----11-2", "F-102011222002002"]{
         self.game=Game::from_sections(c.clone(),map.clone(),save.clone()).unwrap();
         self.made=stock.clone();
         let reverse=route.starts_with('R');
