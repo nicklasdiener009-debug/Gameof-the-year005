@@ -1356,3 +1356,55 @@ fn what_one_says_and_points_at_reaches_the_team_and_no_strangers() {
     g.run(60 * 14);
     assert!(g.stage.players[1].client.points().is_empty());
 }
+
+/// Eve wounds Bob, who treats himself on the health screen. Ada, who is well, has nothing to treat.
+#[test]
+fn a_wounded_player_treats_themselves_on_the_health_screen() {
+    let mut content = easy_content();
+    content.balance.insert("fight_wounds_at_home".into(), 1);
+    let mut g = Game::on(Stage::with("menus-health", FAST, content));
+    let eve = g.stage.join("Eve", 2);
+    // Ada stands aside, so that Eve comes past her.
+    let away = g.stage.players[0].client.me().pos.x - 15_000;
+    go(&mut g.stage, 0, away);
+    g.stage.conjure(1, &["herbal_salve"]);
+    let had = g.stage.players[1].has("herbal_salve");
+    let life = |g: &mut Game, who| g.ask(who, json!({"ask": "body"}))["life"].as_f64().unwrap();
+    assert_eq!((life(&mut g, 0), life(&mut g, 1)), (100.0, 100.0));
+
+    g.stage.act(eve, PlayerCommand::Draw {});
+    for n in 0..9000 {
+        let (from, to) = (g.stage.players[eve].client.me().pos, g.stage.players[1].client.me().pos);
+        let (x, z) = (f64::from(to.x - from.x), f64::from(to.z - from.z));
+        let turn = (x.atan2(z) / std::f64::consts::TAU * 65_536.0).round() as i32 as u16;
+        let near = x.hypot(z) <= 1150.0;
+        let (right, forward) = (Axis::new(0), Axis::new(if near { 0 } else { 127 }));
+        let buttons = u8::from(near && n % 60 < 20);
+        let strike =
+            PlayerCommand::Fight { seen: 0, yaw: -60_000, pitch: 40_000, turn, reach: 0, buttons, right, forward };
+        g.stage.players[eve].client.send(strike);
+        g.stage.frame();
+        if g.stage.players[1].client.health().life < 100 {
+            break;
+        }
+    }
+    // Eve lowers the sword and puts it away.
+    let (right, forward) = (Axis::new(0), Axis::new(0));
+    let rest = PlayerCommand::Fight { seen: 0, yaw: 0, pitch: 50_000, turn: 0, reach: 0, buttons: 0, right, forward };
+    g.stage.players[eve].client.send(rest);
+    g.run(150);
+    g.stage.act(eve, PlayerCommand::Sheathe {});
+    let hurt = life(&mut g, 1);
+    assert_eq!((hurt < 100.0, life(&mut g, 0)), (true, 100.0));
+
+    g.open(1, Screen::Health);
+    g.click(1, "Use");
+    g.stage.until(20, "a treatment begins", |s| s.players[1].client.treating().is_some());
+    assert_eq!(g.ask(1, json!({"ask": "body"}))["treating"]["item"], "herbal_salve");
+    g.stage.until(60, "it is over", |s| s.players[1].client.treating().is_none());
+    g.run(30);
+    assert!(g.ask(1, json!({"ask": "body"}))["treating"].is_null());
+    assert!(life(&mut g, 1) > hurt);
+    assert_eq!(g.stage.players[1].has("herbal_salve"), had - 1);
+    assert_eq!(g.send(0, json!({"do": "treat", "part": "head", "item": "herbal_salve"}))["ok"], Value::Null);
+}

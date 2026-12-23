@@ -9,6 +9,7 @@ use ff_api::{Audience, Barter, BuildKind, EntityId, Event, Refusal, RouteStop, S
 use ff_base::{Pos, TICKS_PER_SECOND};
 use ff_building::Shape;
 use ff_content::{Amounts, Form, ItemId, MachineId, TransportId, TransportKind};
+use ff_progress::Bonus;
 use std::sync::Arc;
 
 /// How much further than a hand reaches a moving cart can be robbed.
@@ -151,6 +152,7 @@ impl World {
         }
         // A little further than by hand: the cart is moving.
         self.cart_near(who, cart, HAND_REACH_MM + ROB_SLACK_MM)?;
+        self.sees_there(who, self.cart_on_the_way(cart))?;
         let load: Vec<(ItemId, u32)> = cart.luggage.items().collect();
         let fresh = !matches!(cart.phase, Phase::Held { .. });
         let (taken, value) = self.fits_in_sack(who, &load);
@@ -224,16 +226,18 @@ impl World {
         let route = self.carts.route(cart.route).filter(|_| matches!(cart.phase, Phase::Stop { .. }));
         let far = match route.and_then(|r| r.stops.get(usize::from(cart.stop))) {
             Some(stop) => Of(self, who.team).distance(stop.yard, who.pos),
-            None => {
-                let mut at = self.carts.place(cart, self.tick(), &*self.map);
-                // A barge floats on the water, not on its bed.
-                if self.content.transport(cart.kind).is_some_and(|t| t.kind == TransportKind::Boat) {
-                    at.y = self.map.land().water(at.x, at.z).map_or(at.y, |w| at.y.max(w));
-                }
-                at.distance(who.pos)
-            }
+            None => self.cart_on_the_way(cart).distance(who.pos),
         };
         (far <= reach).then_some(()).ok_or(Refusal::TooFar {})
+    }
+
+    fn cart_on_the_way(&self, cart: &Cart) -> Pos {
+        let mut at = self.carts.place(cart, self.tick(), &*self.map);
+        // A barge floats on the water, not on its bed.
+        if self.content.transport(cart.kind).is_some_and(|t| t.kind == TransportKind::Boat) {
+            at.y = self.map.land().water(at.x, at.z).map_or(at.y, |w| at.y.max(w));
+        }
+        at
     }
 
     /// Everything on it and the full cost must fit into the bag.
@@ -299,6 +303,14 @@ impl Yards for World {
     }
     fn one_at_a_time(&self, yard: EntityId) -> bool {
         self.yard_way(yard) == Some(TransportKind::Rail)
+    }
+    fn pace(&self, ends: [EntityId; 2], team: TeamId) -> u32 {
+        let place = |yard| match self.building.get(yard)?.shape {
+            Shape::Block { pos, .. } => Some(pos),
+            _ => None,
+        };
+        let help = |pos| self.clock_help(team, Bonus::RoadHour, pos).into();
+        100 + ends.into_iter().filter_map(place).map(help).max().unwrap_or(0)
     }
     fn road_free(&self, road: &[Pos], ends: [EntityId; 2]) -> bool {
         // The team doesn't matter for distances.

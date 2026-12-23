@@ -10,6 +10,8 @@
     "ClockChanged": "stage_reached",
     "StageReached": "stage_reached",
     "GuildChosen": "unlock",
+    "Treating": "pick_up",
+    "Treated": "menu_done",
     "Finished": "stage_reached",
     "DoorMoved": ["door_opens", "door_shuts"],
     "SignedUp": "sign_up",
@@ -56,7 +58,11 @@
     "FindGone": "menu_close",
     "OrderNews": "market_coins",
     "Noticed": "guard_call",
-    "Danger": "ruin_bell"
+    "Danger": "ruin_bell",
+    "CallForetold": ["event_fair", "event_plague", "event_siege"],
+    "CallBegan": ["event_fair", "event_plague", "event_siege"],
+    "CallAnswered": "stage_reached",
+    "CallOver": "menu_close"
   },
   "PlayerCommand": {
     "Mark": "menu_press",
@@ -107,6 +113,7 @@
     "SetPart": {"silent": "heard as SiteChange.SetPart"},
     "ChooseTrades": {"silent": "the press in the menu is heard"},
     "Eat": {"silent": "the press in the menu is heard"},
+    "Treat": {"silent": "heard as Event.Treating"},
     "ChooseGuild": {"silent": "heard as Event.GuildChosen"},
     "Draw": "sword_draw",
     "Sheathe": "sword_sheathe",
@@ -162,6 +169,7 @@
     "Relay": "upgrade",
     "Refit": "upgrade",
     "Split": "upgrade",
+    "Aid": {"silent": "the machine only runs at another pace"},
     "Craft": {"silent": "comes with the building or tuning, which is heard"}
   },
   "Refusal": {
@@ -188,6 +196,7 @@
     "Pieces": {"silent": "what a player owns; shown on the gear screen"},
     "Welcome": {"silent": "the own arrival is Event.Joined"},
     "Finds": {"silent": "the list on screen; what happens is heard as Event.Find*"},
+    "Calls": {"silent": "the leaf on screen; what happens is heard as Event.Call*"},
     "Fighters": {"silent": "where swords are; what they do is heard as Event.Struck, Blocked and Clashed"},
     "Health": {"silent": "a number; the blow that changed it is heard as Event.Struck"},
     "Mates": {"silent": "where the others of the team are, for the map"},
@@ -221,7 +230,8 @@
     "Round": {"silent": "state; no sound yet"},
     "OldMachines": {"silent": "the plan it gives has its own sound"},
     "Abroad": {"silent": "where to cross to; the crossing itself has no sound yet"},
-    "Round": {"silent": "state; no sound yet"}
+    "Round": {"silent": "state; no sound yet"},
+    "EmptyChests": {"silent": "state; whoever takes from a chest hears Event.GotItems"}
   },
   "End": {
     "Other": "link_lost",

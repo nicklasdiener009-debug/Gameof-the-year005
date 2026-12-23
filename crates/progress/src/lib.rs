@@ -217,6 +217,13 @@ impl Progress {
         Ok(Done::Unlocked(unlock))
     }
 
+    /// Coins that come as a prize.
+    pub fn reward(&mut self, team: TeamId, coins: u64) {
+        if let Ok(t) = self.change(team) {
+            t.coins = t.coins.saturating_add(coins);
+        }
+    }
+
     /// The plans and recipes that are only ever found and that this team could use now, in
     /// the order of the content.
     pub fn could_find<'a>(&'a self, content: &'a Content, team: TeamId) -> impl Iterator<Item = UnlockId> + 'a {

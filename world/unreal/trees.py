@@ -332,21 +332,22 @@ def roots(rng, one):
         yield out * away[:, None] + over * side[:, None] + UP * up[:, None], thick
 
 
-# From how many metres on the lighter versions stand in, for a tree of full size, and what stays of them:
-# the share of the leaves, the thinnest branch in metres, and the share of a fir's twigs.
-FROM = [0, 25, 60, 140, 260]
-LEAVES = [.55, .32, .14, .08, .025]
-THIN = [.009, .020, .036, .09, .22]
-TWIGS = [1.0, 1.0, .70, .24, .07]
+# From how many metres on the lighter versions stand in, for a tree of full size. The last is a flat picture
+# (brook_files.py makes it); for the steps of geometry before it, what stays of them: the share of the leaves,
+# the thinnest branch in metres, and the share of a fir's twigs.
+FROM = [0, 25, 60, 150]
+LEAVES = [.55, .32, .14]
+THIN = [.009, .020, .036]
+TWIGS = [1.0, 1.0, .70]
 # The triangles of a whole tree at each step, a little under the budget of docs/plan/DRAWING.md, and of those
 # what the wood may have (close by it takes what the leaves leave over).
-TREE = [99000, 9800, 1490, 720, 350]
-WOOD = [None, 3600, 420, 180, 70]
+TREE = [99000, 9800, 1490]
+WOOD = [None, 3600, 420]
 # Further off a branch has no more sides than this, and fewer rings.
 WOOD_CLOSE = 46000
-SIDES = [12, 6, 4, 3, 3]
-TRUNKS = [48, 10, 6, 5, 3]
-RINGS = [1, 4, 6, 8, 12]
+SIDES = [12, 6, 4]
+TRUNKS = [48, 10, 6]
+RINGS = [1, 4, 6]
 
 
 def lighter(points, radius, step, trunk=False):
