@@ -925,6 +925,7 @@ impl View {
             | PlayerCommand::Damage { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
+            | PlayerCommand::Repair { .. }
             | PlayerCommand::PickUpPart {} => {}
             // Not part of the world yet.
             PlayerCommand::Cross { .. }

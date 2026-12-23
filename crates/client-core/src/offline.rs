@@ -221,6 +221,7 @@ impl Offline {
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
+            | PlayerCommand::Repair { .. }
             | PlayerCommand::UseHomingStone {}
             // Nor is there anybody to fight.
             | PlayerCommand::Draw {}

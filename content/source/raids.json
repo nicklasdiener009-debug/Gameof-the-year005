@@ -21,6 +21,7 @@
   {"id": "raid_no_cross_after_hit_seconds", "value": 20, "unit": "seconds", "min": 5, "max": 80},
   {"id": "raid_defender_out_seconds", "value": 600, "unit": "seconds", "min": 150, "max": 2400},
   {"id": "raid_body_stays_seconds", "value": 300, "unit": "seconds", "min": 75, "max": 1200},
+  {"id": "raid_mend_quiet_seconds", "value": 10, "unit": "seconds", "min": 1, "max": 120},
   {"id": "raid_steal_tier", "value": 3, "unit": "count", "min": 0, "max": 12},
   {"id": "raid_parts_per_day", "value": 1, "unit": "count", "min": 0, "max": 4},
   {"id": "raid_pull_seconds", "value": 90, "unit": "seconds", "min": 22, "max": 360},

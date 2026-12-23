@@ -141,6 +141,7 @@ mod tests {
             (PlayerCommand::Cross { raid: 9 }, &[27, 9]),
             (PlayerCommand::Exit {}, &[28]),
             (PlayerCommand::BeatTool { structure: EntityId(5), item: ItemId(6) }, &[29, 5, 6]),
+            (PlayerCommand::Repair { structure: EntityId(5) }, &[55, 5]),
             (PlayerCommand::Mount { entity: EntityId(200) }, &[30, 200, 1]),
             (PlayerCommand::Dismount {}, &[31]),
             (
@@ -200,7 +201,7 @@ mod tests {
             (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (49, 51), (54, 54)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (49, 51), (54, 55)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
