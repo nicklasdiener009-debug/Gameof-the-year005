@@ -544,11 +544,14 @@ impl Site {
         let have = [wants.iter().map(|w| w.1).collect(), amounts(&waste), amounts(&fresh)];
         let most = basins.iter().map(|b| b.most).sum();
         if self.through_pipes(body, push, &have, most, &mut moves) {
-            let into = |zone| {
-                let here = body.members.iter().zip(&moves.given).filter(move |m| m.0.zone == zone);
-                here.map(|m| m.1).sum::<u64>()
-            };
-            (0..zones).for_each(|z| ways.moved[z] = into(z));
+            // What went into machines and tanks of each main, and on through pumps.
+            ways.moved.iter_mut().for_each(|n| *n = 0);
+            for (i, m) in body.members.iter().enumerate() {
+                let gained =
+                    if m.role == Role::Tank { moves.level[i].saturating_sub(self.filled(m)) } else { moves.given[i] };
+                ways.moved[m.zone] += gained;
+            }
+            body.pumps.iter().zip(&moves.lifted).for_each(|(l, n)| ways.moved[l.from] += n);
             ways.all.iter_mut().zip(&moves.lifted).for_each(|(w, n)| w.passed = *n);
         }
         let Moves { given, waste, fresh, level, .. } = moves;
@@ -625,21 +628,25 @@ impl Site {
         let [want, waste, fresh] = have;
         if let ([(tree, list)], true) = (body.pipes.as_slice(), body.pumps.is_empty()) {
             let members = &body.members;
-            let low = (0..members.len())
-                .filter(|i| waste[*i] + fresh[*i] + self.filled(&members[*i]) > 0)
-                .map(|i| Self::reach(&members[i], push))
-                .min();
+            let gives = |i: &usize| waste[*i] + fresh[*i] + self.filled(&members[*i]) > 0;
+            let reaches = (0..members.len()).filter(gives).map(|i| Self::reach(&members[i], push));
+            let (low, top) = (reaches.clone().min(), reaches.max());
+            // What nobody gets up to takes no part.
+            let within = |i: usize| top.is_some_and(|top| members[i].high <= top);
             let high = (0..members.len())
-                .filter(|i| want[*i] > 0 || members[*i].role == Role::Tank)
+                .filter(|i| (want[*i] > 0 || members[*i].role == Role::Tank) && within(*i))
                 .map(|i| members[i].high)
                 .max();
             if high <= low {
                 let pick = |v: &[u64]| -> Vec<u64> {
                     list.iter().map(|e| if let End::Member(i) = e { v[*i] } else { 0 }).collect()
                 };
+                let want: Vec<u64> = (0..members.len()).map(|i| if within(i) { want[i] } else { 0 }).collect();
                 let level: Vec<u64> = members.iter().map(|m| self.filled(m)).collect();
-                let room: Vec<u64> = members.iter().map(|m| self.tank_of(m).map_or(0, |t| t.litres.into())).collect();
-                let [want, waste, fresh, level, room] = [want, waste, fresh, &level, &room].map(|v| pick(v));
+                let room: Vec<u64> = (0..members.len())
+                    .map(|i| self.tank_of(&members[i]).filter(|_| within(i)).map_or(0, |t| t.litres.into()))
+                    .collect();
+                let [want, waste, fresh, level, room] = [&want, waste, fresh, &level, &room].map(|v| pick(v));
                 let stocks = Stocks { want: &want, waste: &waste, fresh: &fresh, level: &level, room: &room };
                 let (given, waste, fresh, level) = tree.squeeze(&stocks, most);
                 for (v, end) in list.iter().enumerate() {
@@ -654,10 +661,12 @@ impl Site {
 
         // With pumps or heights: cut until every pipe holds. What a main can't pass on, the
         // pumps don't lift either. Everything only ever gets less, so this ends.
-        let mut changed = true;
+        // Back and forth, so that a cut gets along a line of pumps in one sweep either way.
+        let (mut changed, mut back) = (true, false);
         while changed {
-            changed = false;
-            for (tree, list) in &body.pipes {
+            (changed, back) = (false, !back);
+            for k in 0..body.pipes.len() {
+                let (tree, list) = &body.pipes[if back { body.pipes.len() - 1 - k } else { k }];
                 let (mut out, mut into) = of(moves, list);
                 let was = (out.clone(), into.clone());
                 tree.pass(&mut out, &mut into, &mut vec![0; list.len()]);
