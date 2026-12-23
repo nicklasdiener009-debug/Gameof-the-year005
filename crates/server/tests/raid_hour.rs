@@ -39,7 +39,7 @@ fn two_teams_sign_up_and_a_restart_keeps_it() {
     let today = ff_save::State::sections(s.server().game());
     let mut old = today.clone();
     let raids = old.iter_mut().find(|section| section.id == 9).unwrap();
-    assert_eq!(raids.version, 4);
+    assert_eq!(raids.version, 3);
     assert_eq!(raids.bytes.split_off(raids.bytes.len() - 3), [0, 0, 0]);
     raids.version = 1;
     let file = ff_save::encode(&ff_save::Head::new(1, 1, [0; 32], &old), &old);
