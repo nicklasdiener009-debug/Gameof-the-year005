@@ -65,6 +65,8 @@ const BLUEPRINTS: u32 = 24;
 const ORDERS: u32 = 21;
 /// Trades, meals and drinks. Only there when somebody has some.
 const FOLK: u32 = 25;
+/// Treatments under way. Only there when there are some.
+const TENDING: u32 = 33;
 /// The guild of each player and the carts of carters. Only there when there are some.
 const GUILDS: u32 = 16;
 /// What players have chosen to fight with and wear. Only there when somebody has chosen.
@@ -83,7 +85,7 @@ const ALARM: u32 = 35;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 31] = [
+const LAYOUTS: [(u32, u16); 32] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -115,6 +117,7 @@ const LAYOUTS: [(u32, u16); 31] = [
     (CARRIED, 1),
     (WILD, 2),
     (ALARM, 1),
+    (TENDING, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -192,6 +195,7 @@ impl World {
             !self.carried.is_empty(),
             !self.wild.is_quiet(),
             self.expedition.is_some(),
+            !self.tending.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -239,6 +243,7 @@ impl World {
             FINDS => self.finds.put(out),
             BLUEPRINTS => self.hunts.put(out),
             FOLK => self.folk.put(out),
+            TENDING => self.tending.put(out),
             GUILDS => self.guilds.write(out),
             MARKS => self.marks.put(out),
             CARRIED => self.carried.put(out),
@@ -282,6 +287,7 @@ impl World {
         let marks = parts.remove(&(MARKS, 0));
         let carried = parts.remove(&(CARRIED, 0));
         let wild = parts.remove(&(WILD, 0));
+        let tending = parts.remove(&(TENDING, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -390,6 +396,13 @@ impl World {
         }
         if let Some(bytes) = marks {
             world.marks = read("marks", bytes, None, Wire::get)?;
+        }
+        if let Some(bytes) = tending {
+            world.tending = read("treatments", bytes, names, Wire::get)?;
+            world.forget_old_treatments();
+            if !world.tending_fits() {
+                return Err("treatments: not possible".into());
+            }
         }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;

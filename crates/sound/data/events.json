@@ -10,6 +10,8 @@
     "ClockChanged": "stage_reached",
     "StageReached": "stage_reached",
     "GuildChosen": "unlock",
+    "Treating": "pick_up",
+    "Treated": "menu_done",
     "Finished": "stage_reached",
     "DoorMoved": ["door_opens", "door_shuts"],
     "SignedUp": "sign_up",
@@ -107,6 +109,7 @@
     "SetPart": {"silent": "heard as SiteChange.SetPart"},
     "ChooseTrades": {"silent": "the press in the menu is heard"},
     "Eat": {"silent": "the press in the menu is heard"},
+    "Treat": {"silent": "heard as Event.Treating"},
     "ChooseGuild": {"silent": "heard as Event.GuildChosen"},
     "Draw": "sword_draw",
     "Sheathe": "sword_sheathe",
@@ -162,6 +165,7 @@
     "Relay": "upgrade",
     "Refit": "upgrade",
     "Split": "upgrade",
+    "Aid": {"silent": "the machine only runs at another pace"},
     "Craft": {"silent": "comes with the building or tuning, which is heard"}
   },
   "Refusal": {

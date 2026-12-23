@@ -117,6 +117,8 @@ pub trait Yards {
     fn put(&mut self, yard: EntityId, stack: Stack) -> bool;
     /// Whether only one vehicle of a route may be between two of its stops. A train can't pass.
     fn one_at_a_time(&self, yard: EntityId) -> bool;
+    /// How fast what leaves from this yard to that one travels, in percent of its usual speed.
+    fn pace(&self, ends: [EntityId; 2], team: TeamId) -> u32;
     /// Whether a cart gets from one yard to the other today.
     fn road_free(&self, road: &[Pos], ends: [EntityId; 2]) -> bool;
 }
@@ -646,7 +648,7 @@ impl Carts {
                         if road.len() > 1 {
                             taken.insert(onward);
                         }
-                        leave(content, cart.kind, road, now, self.rules.stop_ticks)
+                        leave(content, cart.kind, road, now, self.rules.stop_ticks, yards.pace(ends, route.team))
                     };
                     if moved {
                         changed.push(id);
@@ -751,12 +753,12 @@ impl Carts {
 }
 
 /// On the way along this road, or straight on to the next stop at the same yard.
-fn leave(content: &Content, kind: TransportId, road: &[Pos], now: u64, stop_ticks: u64) -> Phase {
+fn leave(content: &Content, kind: TransportId, road: &[Pos], now: u64, stop_ticks: u64, pace: u32) -> Phase {
     if road.len() < 2 {
         return Phase::Stop { since: now, next: now + stop_ticks, done: false };
     }
     let speed = u64::from(content.transport(kind).map_or(1, |t| t.speed_mm_per_s).max(1));
-    let ticks = (length(road) * TICKS_PER_SECOND).div_ceil(speed).max(LEAST_TICKS);
+    let ticks = (length(road) * TICKS_PER_SECOND * 100).div_ceil(speed * u64::from(pace.max(1))).max(LEAST_TICKS);
     Phase::Road { left: now, arrives: now + ticks }
 }
 

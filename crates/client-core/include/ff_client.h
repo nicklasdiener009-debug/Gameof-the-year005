@@ -116,7 +116,9 @@ enum {
     FF_EQUIP = 44,          /* id: the weapon; items: armour on head, body and limbs, item_count 3. FF_BUSY while a
                              * sword is drawn nearby */
     FF_REFIT = 45,        /* entity (a machine that digs), id (the machine to set there instead) */
-    FF_LOOK = 58          /* amount (as FfMe.look): how to look from now on */
+    FF_LOOK = 58,         /* amount (as FfMe.look): how to look from now on */
+    FF_TREAT = 60         /* id (item: a bandage and the like), amount (the part of the body: 0 head, chest, belly,
+                           * left arm, right arm, left leg, 6 right leg). A step, a blow or a drawn sword ends it */
 };
 
 /* What an exit of a sorter or splitter lets through. */
@@ -353,7 +355,9 @@ enum {
     FF_FIND_GONE = 67,     /* item: nobody came for it */
     FF_HOMING_BEGUN = 74,  /* amount: seconds until the homing stone takes the player home */
     FF_HOMING_BROKEN = 75, /* the way home broke off */
-    FF_CAME_HOME = 76      /* home, beside the stone */
+    FF_CAME_HOME = 76,     /* home, beside the stone */
+    FF_TREATING = 84,       /* item, amount (the part, as for FF_TREAT); number is 0 when it was broken off */
+    FF_TREATED = 85         /* item, amount (the part): it works and is used up */
 };
 
 typedef struct FfNote {

@@ -487,6 +487,8 @@ pub struct Content {
     pub trades: Vec<(Trade, Knack)>,
     /// What can be eaten and drunk, by item.
     pub fare: Vec<Fare>,
+    /// What heals wounds, by item.
+    pub treatments: Vec<Treatment>,
     /// What each guild gives, in the order of [`Guild`].
     pub guilds: Vec<GuildRules>,
     /// The names for people of each list, by the name of its folder. See `title`.
@@ -514,6 +516,16 @@ impl Content {
 
     pub fn fare(&self, item: ItemId) -> Option<&Fare> {
         self.fare.binary_search_by_key(&item, |f| f.item).ok().map(|i| &self.fare[i])
+    }
+    /// What a guild clock asks for another bonus, from the goods that mended it.
+    pub fn new_bonus_price(&self, goods: &Amounts) -> Amounts {
+        let pct = self.balance.get("clock_new_bonus_pct").copied().unwrap_or(10).clamp(0, 100) as u64;
+        let part = |n: u32| (u64::from(n) * pct).div_ceil(100) as u32;
+        goods.iter().map(|(i, n)| (*i, part(*n))).filter(|(_, n)| *n > 0).collect()
+    }
+
+    pub fn treatment(&self, item: ItemId) -> Option<&Treatment> {
+        self.treatments.binary_search_by_key(&item, |t| t.item).ok().map(|i| &self.treatments[i])
     }
 
     pub fn guild(&self, guild: Guild) -> Option<&GuildRules> {
@@ -674,6 +686,21 @@ impl Knack {
             (gives || good, takes || !good)
         })
     }
+}
+
+/// Something that heals. Percentages are of a whole life and of a whole part of the body.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Treatment {
+    pub item: ItemId,
+    pub seconds: u32,
+    pub life_pct: u32,
+    pub part_pct: u32,
+    /// It brings neither life nor part above this.
+    pub most_pct: u32,
+    /// Only for arms and legs.
+    pub limbs: bool,
+    /// For the whole body at once.
+    pub all_parts: bool,
 }
 
 /// A meal or a drink.

@@ -63,7 +63,7 @@ fn add(to: &mut Goods, goods: Goods) {
 pub(crate) fn part_in(content: &Content, factory: &Factory, machine: EntityId) -> Option<KeyPart> {
     let item = factory.key_part(content, machine)?;
     let view = factory.view(content, machine)?;
-    (!view.part_missing).then_some(KeyPart { number: machine.0.into(), item, tier: view.tier })
+    (!view.part_missing).then_some(KeyPart { number: machine.0.into(), item, tier: view.shown_tier() })
 }
 
 fn as_much_as_fits(content: &Content, bag: &mut Bag, item: ItemId, amount: u64) -> u32 {
@@ -211,6 +211,7 @@ impl World {
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.mend_walls();
             self.feed_walls();
+            self.aid_machines();
             self.hand_out();
         }
     }

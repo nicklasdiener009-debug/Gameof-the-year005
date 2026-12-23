@@ -289,7 +289,7 @@ impl Screens {
         let key_part = at.setup.tier.checked_sub(1).and_then(|t| m.tiers.get(t)).and_then(|t| t.key_part.clone());
         Some(json!({
             "entity": entity, "machine": m.id, "kind": m.kind, "tier": tier, "built_tier": at.setup.tier,
-            "craft": at.craft, "tier_name": tier.checked_sub(1).and_then(|t| m.tiers.get(t)).map(|t| &t.name),
+            "craft": at.craft, "aid_speed": at.setup.aid_speed, "aid_force": at.setup.aid_force, "tier_name": tier.checked_sub(1).and_then(|t| m.tiers.get(t)).map(|t| &t.name),
             "key_part_have": key_part.as_ref().map_or(0, |k| self.game.carries(k)), "key_part": key_part, "key_part_gone": at.key_part_gone, "next_tier": next,
             "work": at.work, "pattern": at.pattern, "turns": m.pattern, "worked_pct": at.worked, "on": at.on, "state": at.state, "about": at.about, "done_pct": at.done_pct,
             "seconds": all.recipes.get(&at.work).zip(now.as_ref())
@@ -482,15 +482,18 @@ impl Screens {
                     .filter(|t| t.parts.is_empty() || t.parts.contains(&p.id))
                     .filter(|t| {
                         let ruined = p.wounds.contains("ruined") && !t.cures.contains("ruined");
-                        t.cures.iter().any(|c| p.wounds.contains(c)) || (t.heals > 0.0 && p.health < p.most && !ruined)
+                        let below = |now: f64, most: f64| now < most * if t.most_pct > 0.0 { t.most_pct / 100.0 } else { 1.0 };
+                        t.cures.iter().any(|c| p.wounds.contains(c))
+                            || (t.heals > 0.0 && below(p.health, p.most) && !ruined)
+                            || (t.life > 0.0 && self.game.life.is_some_and(|life| below(life, 100.0)))
                     })
                     .map(|t| json!({"item": t.item, "have": self.game.carries(&t.item), "seconds": t.seconds,
-                        "cures": t.cures.intersection(&p.wounds).collect::<Vec<_>>(), "leaves": t.leaves, "heals": t.heals}))
+                        "cures": t.cures.intersection(&p.wounds).collect::<Vec<_>>(), "leaves": t.leaves, "heals": t.heals, "life": t.life}))
                     .collect();
                 json!({"id": p.id, "health": p.health, "most": p.most, "wounds": p.wounds, "armour": p.armour, "treatments": can})
             })
             .collect();
-        json!({"parts": parts})
+        json!({"parts": parts, "life": self.game.life, "treating": self.game.treating})
     }
 
     /// Everything that some machine can make, for the planner's list.
@@ -535,16 +538,16 @@ impl Screens {
                 None if c.mended => vec![],
                 None => clock.goods.iter().map(|a| (a.item.as_str(), a.amount as u32)).collect(),
             };
-            let missing: Vec<Value> = wanted
-                .into_iter()
-                .map(|(item, need)| json!({"item": item, "need": need, "have": self.game.carries(item)}))
-                .collect();
+            let line = |(item, need): (&str, u32)| json!({"item": item, "need": need, "have": self.game.carries(item)});
+            let missing: Vec<Value> = wanted.into_iter().map(line).collect();
+            let other: Vec<Value> = c.other_bonus.iter().map(|s| line((s.item.as_str(), s.amount))).collect();
             let drawing = |id: &String| {
                 let makes = all.unlocks.get(id).map_or(&[][..], |u| &u.gives.recipes[..]);
                 json!({"unlock": id, "recipes": makes})
             };
             json!({"id": c.id, "name": clock.name, "region": clock.region, "away_m": c.away_m, "here": c.here,
-                "mended": c.mended, "missing": missing,
+                "mended": c.mended, "missing": missing, "bonus": c.bonus, "other_bonus": other,
+                "strength_pct": c.strength_pct, "reach_m": c.reach_m,
                 "drawings": c.drawings.iter().map(drawing).collect::<Vec<_>>()})
         };
         json!({"clocks": clocks.into_iter().map(one).collect::<Vec<_>>()})

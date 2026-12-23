@@ -80,7 +80,7 @@ impl Standing {
             })
         };
         let parts = self.setup.parts.iter().filter(awake).cloned().collect();
-        Setup { speed: self.setup.speed, tier, parts, craft: self.craft.clone() }
+        Setup { tier, parts, craft: self.craft.clone(), ..self.setup.clone() }
     }
 }
 
@@ -130,6 +130,15 @@ pub struct Armed {
     pub cost: Vec<Stack>,
 }
 
+/// A treatment that is going on.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Treating {
+    pub item: String,
+    pub part: String,
+    pub left_s: f64,
+}
+
 /// What a treatment is good for.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
@@ -139,6 +148,10 @@ pub struct Treatment {
     /// What it leaves behind, such as `splinted`.
     pub leaves: BTreeSet<String>,
     pub heals: f64,
+    /// What it gives back of the life of the whole body, of 100.
+    pub life: f64,
+    /// It heals neither the part nor the life above so many percent; 0 = it has no such limit.
+    pub most_pct: f64,
     pub seconds: f64,
     /// Which parts it works on; empty = all.
     pub parts: BTreeSet<String>,
@@ -198,6 +211,13 @@ pub struct ClockState {
     pub here: bool,
     /// The team has mended it.
     pub mended: bool,
+    /// 1 to 4 for what it helps with, 0 while the team has not chosen.
+    pub bonus: u8,
+    /// What another bonus still costs.
+    pub other_bonus: Vec<Stack>,
+    /// How strongly it helps, and how far.
+    pub strength_pct: f64,
+    pub reach_m: f64,
     /// What is still to be brought, when the team has begun.
     pub missing: Option<Vec<Stack>>,
     /// The drawings to choose one of, as ids of unlocks.
@@ -367,6 +387,9 @@ pub struct Game {
     pub machines: Vec<Standing>,
     pub lines: Vec<Line>,
     pub body: Vec<BodyPart>,
+    /// Of 100; who loses all of it falls. None: not known.
+    pub life: Option<f64>,
+    pub treating: Option<Treating>,
     /// How the player chose to look: skin, without the cap, clothes dye.
     pub look: [u8; 3],
     /// The trades of the player, by id; at most two.

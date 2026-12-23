@@ -107,6 +107,9 @@ wire_enum! {
         19 Refit { entity: EntityId, kind: MachineId },
         /// Whose craft a machine carries from now on.
         20 Craft { entity: EntityId, guild: Option<Guild> },
+        /// What guild clocks nearby and a raid that its team went out on give a machine that works: so many percent
+        /// more speed and less force.
+        23 Aid { entity: EntityId, speed: u8, force: u8 },
         /// A junction goes onto the belt `entity`: the belt `first` ends at its port `inlet`
         /// and `second` starts at its port `outlet`. The goods stay where they are.
         21 Split { entity: EntityId, junction: EntityId, kind: TransportId, inlet: u8, outlet: u8,

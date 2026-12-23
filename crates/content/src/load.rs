@@ -413,7 +413,7 @@ fn entries(files: &BTreeMap<String, Vec<u8>>, kind: &str) -> Result<Vec<(String,
     Ok(all.into_iter().collect())
 }
 
-const KINDS: [&str; 17] = [
+const KINDS: [&str; 18] = [
     "items",
     "recipes",
     "machines",
@@ -430,6 +430,7 @@ const KINDS: [&str; 17] = [
     "finds",
     "trades",
     "fare",
+    "treatments",
     "guilds",
 ];
 
@@ -984,6 +985,33 @@ impl Content {
             fare.push(Fare { item, drink, knack });
         }
         fare.sort_by_key(|f| f.item);
+
+        let mut treatments = Vec::new();
+        for (id, mut e) in each("treatments") {
+            let new = Treatment {
+                item: n.all(&e.at, "items", vec![id], ItemId)?[0],
+                seconds: e.need("seconds")?,
+                life_pct: e.need("life_pct")?,
+                part_pct: e.need("part_pct")?,
+                most_pct: e.need("most_pct")?,
+                limbs: e.or("limbs")?,
+                all_parts: e.or("all_parts")?,
+            };
+            let share = |pct: u32| pct <= 100;
+            if !(1..=60).contains(&new.seconds)
+                || !share(new.life_pct)
+                || !share(new.part_pct)
+                || !(1..=100).contains(&new.most_pct)
+                || new.life_pct + new.part_pct == 0
+                || new.limbs && new.all_parts
+            {
+                return e.wrong("must heal something, by at most 100 percent, in 1 to 60 seconds");
+            }
+            e.done()?;
+            treatments.push(new);
+        }
+        treatments.sort_by_key(|t| t.item);
+
         let mut guilds = Vec::new();
         for (id, mut e) in each("guilds") {
             let Some(guild) = Guild::from_id(&id) else { return e.wrong("is not a guild") };
@@ -1051,6 +1079,7 @@ impl Content {
             parts,
             trades,
             fare,
+            treatments,
             guilds,
             titles,
             balance,

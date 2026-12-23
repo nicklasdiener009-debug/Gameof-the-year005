@@ -13,7 +13,7 @@ Everything in the game that is a thing or a number lives here, not in code.
     <folder>/format.json          {"format": 1}
     <folder>/<kind>/<any>.json    a list of entries
 
-Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts finds trades fare guilds`.
+Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts finds trades fare treatments guilds`.
 Split a kind over as many files as you like (one per stage works well), so that people can work side by side.
 
 ## Rules for every entry
@@ -87,6 +87,9 @@ Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions
 **trades**: `id* name* description` and at least one gain and one drawback of `bag_pct walk_pct breath_pct knock_pct heal_pct tend_pct hand_pct ride_pct wall_pct`, each 50 to 300 percent of the same thing without (`bag_pct` 100 to 250). `knock_pct` below 100 is the gain. A player has at most two trades.
 
 **fare**: meals and drinks. `id*` is the item, `drink` and the same percentages as a trade. A player has one meal and one drink at a time, for the balance number `fare_minutes`.
+
+**treatments**: `id* seconds* life_pct* part_pct* most_pct* limbs all_parts`. `id*` is the item. After its seconds it gives back so much of a whole life and of the chosen part of the body, neither above `most_pct`. `limbs`: only for arms and legs; `all_parts`: for the whole body at once, not both.
+
 **guilds**: `id* name* change_cost* machines speed_pct force_pct free_run_every extra_run_every carry_pct belt_gap_pct hand hand_speed_pct`. `id` is `smiths`, `weavers`, `millwrights`, `carters` or `alchemists`. A guild only gains: percent of the same thing without it (`force_pct` for what generators give; `belt_gap_pct` below 100 packs belts closer, never below two ticks). Every `free_run_every` runs of its machines one takes nothing; every `extra_run_every` runs of a recipe with a by-product one gives its first product twice. `hand` lists what such a player makes `hand_speed_pct` as fast by hand. `change_cost` is what it takes out of the bag to change over from another guild.
 
 **parts**: `id* slot* fits* speed_pct power_pct free_run_every max_setting_pct`. A part for a slot of a machine; `id` is its item, `slot` is `tool`, `drive`, `mount` or `boost`, `fits` lists `{machine, from_tier}`. Percent of the machine without it; every `free_run_every` runs one takes nothing. A machine has three `boost` slots; each one that is filled raises the highest speed that can be set by the balance number `speed_pct_per_part`; a `boost` part has no effects of its own.

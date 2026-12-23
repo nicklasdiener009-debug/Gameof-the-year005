@@ -103,6 +103,10 @@ wire_enum! {
         78 SpellBurst { by: PlayerId, pos: Pos, spell: u8, met: u8 },
         /// A spell that was begun is lost: broken off, or there was no casting salt for it.
         79 SpellBroken { by: PlayerId, pos: Pos },
+        /// To the player alone: they treat themselves until this step; 0: it was broken off, and nothing is used up.
+        84 Treating { item: ItemId, part: u8, until: u64 },
+        /// To the player alone: the treatment has worked.
+        85 Treated { item: ItemId, part: u8 },
         /// To the raided team: raiders hold up one of its carts.
         73 CartRobbed { cart: EntityId, pos: Pos },
         /// A player's trip into a round is over: `out` alive, or else lost. Told only to them,

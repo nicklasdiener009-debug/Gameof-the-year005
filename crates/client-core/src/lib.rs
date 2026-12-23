@@ -528,6 +528,13 @@ impl Client {
         (until as f64 - s.shown_steps()).max(0.0) / ff_base::STEPS_PER_SECOND as f64
     }
 
+    /// What the player heals a wound with now, on which part of the body, and for how many seconds more.
+    pub fn treating(&self) -> Option<(ItemId, u8, f64)> {
+        let (item, part, until) = self.view.treating?;
+        let Source::Online(s) = &self.source else { return None };
+        Some((item, part, (until as f64 - s.shown_steps()).max(0.0) / ff_base::STEPS_PER_SECOND as f64))
+    }
+
     /// Horses and hand carts in sight. The one the player rides is where the player is.
     pub fn vehicles(&self) -> &[Vehicle] {
         &self.view.vehicles

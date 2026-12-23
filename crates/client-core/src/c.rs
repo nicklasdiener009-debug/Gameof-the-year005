@@ -955,6 +955,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
         36 => PlayerCommand::Draw {},
+        60 => PlayerCommand::Treat { item: item(w.id)?, part: w.amount.try_into().ok()? },
         // `amount` as `FfMe.look`
         58 => PlayerCommand::SetLook { look: ff_api::Look::from_packed(w.amount)? },
         37 => PlayerCommand::Sheathe {},
@@ -1402,6 +1403,11 @@ impl FfClient {
                     (new.what, new.item, new.amount) = (66, kind.into(), (team == self.client.team()).into());
                 }
                 Event::FindGone { kind } => (new.what, new.item) = (67, kind.into()),
+                Event::Treating { item, part, until } => {
+                    (new.what, new.item, new.amount) = (84, item.0.into(), part.into());
+                    new.number = (until > 0).into();
+                }
+                Event::Treated { item, part } => (new.what, new.item, new.amount) = (85, item.0.into(), part.into()),
             },
         }
         self.notes.push(new);

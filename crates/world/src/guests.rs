@@ -180,6 +180,7 @@ impl World {
             let _ = self.leave(player);
         }
         // Nothing of them stays: the next raid's team starts empty.
+        self.tending.remove(&player);
         self.left.remove(&player);
         self.hours.seen.remove(&player);
         self.players.forget(player);
