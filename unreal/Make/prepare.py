@@ -74,7 +74,7 @@ def factory():
             layers.update(json.loads((source / "layers.json").read_text("utf-8")))
     with ThreadPoolExecutor(min(os.cpu_count() or 1, 4)) as many:
         list(many.map(lambda one: calm.surface(one[0], one[1], target), scans.items()))
-    (target / "layers.json").write_text(json.dumps({k: {**layers.get(k, {}), **looks.HOUSE.get(k, {})} for k in sorted(used) if k in layers or k in looks.HOUSE}, indent=1), "utf-8")
+    (target / "layers.json").write_text(json.dumps({k: {**layers.get(k, {}), **looks.house(k)} for k in sorted(used) if k in layers or looks.house(k)}, indent=1), "utf-8")
 
 
 def effects():

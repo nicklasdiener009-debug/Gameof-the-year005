@@ -31,6 +31,14 @@ HOUSE = {
     "bronze": {"Light": 1.10, "Dirt": 0.5, "Wear": 0.5},
     "copper_old": {"Light": 1.10, "Dirt": 0.5, "Wear": 0.5},
 }
+# The far levels of a model have one picture of all its surfaces: the middle of the above, so that nothing jumps on the way.
+FAR = {"Light": 1.20, "Shine": 0.6}
+
+
+def house(name):
+    """What our style asks of the surface `name`."""
+    return FAR if name.endswith("_far") else HOUSE.get(name, {})
+
 
 # C, ORM: the scan. V, Piece: the vertex colours. P: place in the model in centimetres.
 CODE = """
