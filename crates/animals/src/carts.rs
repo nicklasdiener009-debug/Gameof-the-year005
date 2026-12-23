@@ -152,12 +152,14 @@ pub fn road_free(
     let steepest = if way == TransportKind::Rail { STEEPEST_RAIL } else { STEEPEST_ROAD };
     let mut before: Option<Pos> = None;
     let long = length(road);
-    (0..=long.div_ceil(LOOK_MM)).all(|k| {
+    let mut wet = false;
+    let free = (0..=long.div_ceil(LOOK_MM)).all(|k| {
         let (p, _) = along(road, (k * LOOK_MM).min(long));
         if !ground.inside(p.x, p.z) {
             return false;
         }
         let water = built.water(p.x, p.z);
+        wet |= water.is_some();
         if way == TransportKind::Boat && water.is_none() && !skip(Pos { y: ground.height(p.x, p.z), ..p }) {
             return false;
         }
@@ -169,10 +171,12 @@ pub fn road_free(
             u64::from(b.y.abs_diff(here.y)) * 100 <= far * steepest
         });
         // A barge has no slope between the dock on the bank and the water.
-        before = Some(here).filter(|_| way != TransportKind::Boat || water.is_some());
+        before = (way != TransportKind::Boat || water.is_some()).then_some(here);
         // Kerbs and floors that lie on the ground don't stop it.
         flat && (skip(here) || gait::room(Pos { y: here.y.saturating_add(gait::STAIR_MM), ..here }, solids))
-    })
+    });
+    // Two docks side by side on dry land are no river.
+    free && (way != TransportKind::Boat || wet || ends[0] == ends[1])
 }
 
 /// Checks a round of stops and gives it with its roads. The points of its roads lie on the

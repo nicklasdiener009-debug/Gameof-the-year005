@@ -255,7 +255,8 @@ pub fn idle_machine(m: &Machine, deposit: Option<Deposit>) -> What {
 fn storage(m: &Machine) -> What {
     match m.slots {
         0 if m.tank_l > 0 => What::Tank(Tank { litres: m.tank_l, ..Tank::default() }),
-        slots => What::Store(Store { slots, items: vec![] }),
+        // Only the rail yard and the river dock are stores that draw power.
+        slots => What::Store(Store { slots, items: vec![], later: m.power_w > 0 }),
     }
 }
 

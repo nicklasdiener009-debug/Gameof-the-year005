@@ -72,4 +72,16 @@ fn bring(vehicle: &str, yard: &str, north: i32) {
     s.act(ada, PlayerCommand::AssignCart { route, kind });
     s.until(20, vehicle, |s| s.players[bob].client.carts().iter().any(|c| c.kind == kind));
     s.until(120, vehicle, |s| s.players[bob].inside(to, "plank") == amount);
+
+    // What lies in the yard is still there after the server has been away.
+    let held = |s: &Stage| {
+        let mut bytes = Vec::new();
+        s.server().game().world.factory().write_site(ff_api::SiteId(0), &mut bytes);
+        bytes
+    };
+    let before = held(&s);
+    s.server.take().unwrap().stop().unwrap();
+    s.start(open());
+    // The clock of the site is at its start; all the rest must be as it was.
+    assert!(held(&s).ends_with(&before[before.len() - 24..]));
 }
