@@ -200,6 +200,8 @@ struct Numbers {
     more: u64,
     leash: u64,
     call: u64,
+    /// So many guards are up around somebody at most; the others stay at their posts until one falls.
+    crowd: usize,
 }
 
 /// Somebody inside, as guards notice them.
@@ -341,6 +343,7 @@ impl World {
             more: self.number("expedition_danger_notice_pct", 20),
             leash: self.number("expedition_guard_leash_mm", 40_000),
             call: self.number("expedition_guard_call_mm", 25_000),
+            crowd: self.number("expedition_guard_crowd", 8) as usize,
         };
         let guards: Vec<PlayerId> = e.guards.keys().copied().collect();
         // one search for a way in a step is enough
@@ -382,6 +385,9 @@ impl World {
             let all = self.expedition.iter().flat_map(|e| &e.guards);
             all.filter(|(other, o)| **other != id && o.after == Some(t)).count() as u64
         };
+        // whoever is at its post stays there when enough others are up, but for somebody right beside it
+        let rests = g.after.is_none() && m.lead.is_none() && step >= m.loose;
+        let enough = |p: &Inside| rests && flat(g.pos, p.pos) > FEEL_MM && self.guards_up(p.pos, n.call) >= n.crowd;
         let sees = |p: &&Inside| {
             let (away, mine) = (flat(g.pos, p.pos), g.after == Some(p.id));
             let far = n.notice * (100 + n.more * p.danger) / 100 * if mine { 2 } else { 1 };
@@ -390,6 +396,7 @@ impl World {
                 && p.pos.y.abs_diff(g.pos.y) <= UP_MM
                 && away <= far
                 && (mine || ahead || away <= FEEL_MM)
+                && !enough(p)
                 && self.sees(g.pos, p.pos)
         };
         // the nearest, but not all after the same one, and nobody changes their mind for a step or two
@@ -414,7 +421,9 @@ impl World {
             }
         } else if let Some(p) = inside
             .iter()
-            .filter(|p| p.pos.y.abs_diff(g.pos.y) <= 2 * UP_MM && flat(g.pos, p.pos) <= p.noise && leashed(p.pos))
+            .filter(|p| {
+                p.pos.y.abs_diff(g.pos.y) <= 2 * UP_MM && flat(g.pos, p.pos) <= p.noise && leashed(p.pos) && !enough(p)
+            })
             .min_by_key(|p| (flat(g.pos, p.pos), p.id))
         {
             (m.lead, m.until) = (Some(p.pos), step + SEARCHES);
@@ -439,8 +448,15 @@ impl World {
         self.keep_guard(id, after, m);
         if let Some((who, at)) = calls {
             self.events.push((Audience::Place { pos: g.pos }, Event::Noticed { by: id, who, pos: g.pos }));
-            self.alert(g.pos, at, n.call, 4, false);
+            self.alert(g.pos, at, n.call, n.crowd.saturating_sub(self.guards_up(at, n.call)).min(4), false);
         }
+    }
+
+    /// How many guards this near are not at rest.
+    fn guards_up(&self, at: Pos, near: u64) -> usize {
+        let Some(e) = &self.expedition else { return 0 };
+        let leads = |id: &PlayerId| e.alarm.minds.get(id).is_some_and(|m| m.lead.is_some());
+        e.guards.iter().filter(|(id, g)| (g.after.is_some() || leads(id)) && flat(g.pos, at) <= near).count()
     }
 
     /// Are as many as may strike nearer to this player already?
@@ -508,7 +524,7 @@ impl World {
                 m.back = self.step + 5 * STEPS_PER_SECOND;
             }
             self.keep_guard(id, g.after, m.clone());
-            self.alert(g.pos, goal, n.call, 2, false);
+            self.alert(g.pos, goal, n.call, n.crowd.saturating_sub(self.guards_up(goal, n.call)).min(2), false);
         }
         let back = self.step < m.back;
 

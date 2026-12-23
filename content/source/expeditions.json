@@ -15,6 +15,7 @@
   {"id": "expedition_guard_hears_walk_mm", "value": 4000, "unit": "mm", "min": 0, "max": 20000, "note": "The same for walking."},
   {"id": "expedition_guard_hears_fight_mm", "value": 18000, "unit": "mm", "min": 0, "max": 60000, "note": "The same for a strike or a shot."},
   {"id": "expedition_guard_call_mm", "value": 25000, "unit": "mm", "min": 0, "max": 80000, "note": "A guard that sees somebody calls up to four others from this near."},
+  {"id": "expedition_guard_crowd", "value": 8, "unit": "count", "min": 1, "max": 24, "note": "So many guards are up around one player at most. The others stay at their posts until one falls."},
   {"id": "expedition_skirmisher_strike_every_steps", "value": 100, "unit": "steps", "min": 30, "max": 600, "note": "Quick, with a dagger; away again after each strike."},
   {"id": "expedition_skirmisher_blocks_of_ten", "value": 1, "unit": "count", "min": 0, "max": 10},
   {"id": "expedition_breaker_strike_every_steps", "value": 190, "unit": "steps", "min": 30, "max": 600, "note": "Slow, with an axe and padded."},
