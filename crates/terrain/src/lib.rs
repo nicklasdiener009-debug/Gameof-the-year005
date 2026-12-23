@@ -84,6 +84,11 @@ impl Map {
         &self.pack.places
     }
 
+    /// The places where an old machine lies broken: old workshops, wrecks and ruins.
+    pub fn old_machines(&self) -> impl Iterator<Item = &Place> {
+        self.pack.places.iter().filter(|p| ["old_workshop", "wreck", "ruin"].contains(&p.kind.as_str()))
+    }
+
     /// Buildings that stand from the start, and the spots in them.
     pub fn blocks(&self) -> &Blocks {
         &self.pack.blocks

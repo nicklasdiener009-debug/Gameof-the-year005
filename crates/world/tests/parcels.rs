@@ -105,7 +105,7 @@ fn a_full_bag_loses_nothing_and_the_order_does_not_matter() {
 
         // In the save, also in one of many.
         let saved = g.w.sections();
-        assert_eq!(saved.last().unwrap().id, 11);
+        assert!(saved.iter().any(|s| s.id == 11));
         g.w = loaded(&g.w, &saved).unwrap();
         assert!(g.w.sections() == saved);
         // The bag is still full. Friends help, and the parcel is gone with the last piece.
@@ -299,7 +299,7 @@ fn forged_parcels_are_refused() {
         let mut parcel = parcel.clone();
         change(&mut parcel);
         let mut bad = good.clone();
-        bad.last_mut().unwrap().bytes = BTreeMap::from([(id, parcel)]).to_bytes();
+        bad.iter_mut().find(|s| s.id == 11).unwrap().bytes = BTreeMap::from([(id, parcel)]).to_bytes();
         loaded(&g.w, &bad).is_ok()
     };
     let nail = g.item("nail");
@@ -317,7 +317,7 @@ fn forged_parcels_are_refused() {
     // Any place is fine, however far away or high up.
     assert!(forged(id, &|p| p.pos = Pos::new(i32::MIN, i32::MAX, i32::MAX)));
     let mut bad = good.clone();
-    bad.last_mut().unwrap().bytes.pop();
+    bad.iter_mut().find(|s| s.id == 11).unwrap().bytes.pop();
     assert!(loaded(&g.w, &bad).is_err());
 
     // Damaged bytes are refused or do no harm.
@@ -325,7 +325,7 @@ fn forged_parcels_are_refused() {
     let mut survived = 0;
     for _ in 0..1500 {
         let mut bad = good.clone();
-        let bytes = &mut bad.last_mut().unwrap().bytes;
+        let bytes = &mut bad.iter_mut().find(|s| s.id == 11).unwrap().bytes;
         let at = rng.below(bytes.len() as u64) as usize;
         bytes[at] = rng.below(256) as u8;
         let Ok(w) = loaded(&g.w, &bad) else { continue };

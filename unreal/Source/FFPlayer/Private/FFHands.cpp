@@ -351,7 +351,34 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 	{
 		if (Note.what == FF_REFUSED)
 		{
-			Say(Why(Note.why), true);
+			const TCHAR* Home = nullptr;
+			if (HomeWish != 0 && Note.number == HomeWish)
+			{
+				Home = Note.why == FF_NOT_POSSIBLE_HERE ? TEXT("The stone only calls raiders: once in a raid, and not with a key part")
+					: Note.why == FF_NO_SUCH_THING ? TEXT("Your team has no Homing Stone at home")
+					: Note.why == FF_BUSY ? TEXT("Stand still, with your sword put away")
+					: nullptr;
+			}
+			// Pressing again while the stone is at work changes nothing and needs no word.
+			if (!(Home && Note.why == FF_BUSY && HomeAt > Clock))
+			{
+				Say(Home ? FString(Home) : Why(Note.why), true);
+			}
+		}
+		else if (Note.what == FF_HOMING_BEGUN)
+		{
+			HomeAt = Clock + Note.amount;
+			SaidUntil = Clock;
+		}
+		else if (Note.what == FF_HOMING_BROKEN)
+		{
+			HomeAt = 0.0;
+			Say(TEXT("The way home broke off"), true);
+		}
+		else if (Note.what == FF_CAME_HOME)
+		{
+			HomeAt = 0.0;
+			Say(TEXT("Home"), false);
 		}
 		else
 		{
@@ -515,6 +542,14 @@ void AFFHands::Tell(UFFLinkSubsystem& Game, const FfHands& Hands, bool bAway)
 	}
 }
 
+void AFFHands::GoHome(UFFLinkSubsystem& Game)
+{
+	FfWish Wish = {};
+	Wish.size = sizeof(Wish);
+	Wish.what = FF_USE_HOMING_STONE;
+	HomeWish = Game.Send(Wish);
+}
+
 FString AFFHands::Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const
 {
 	const FfCatalogue* All = Game.Library().catalogue(Game.Client());
@@ -655,6 +690,11 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 	const FfLook& Look = *Hands.look;
 	Now.Hint.Reset();
 	Now.bHintIsBad = false;
+	if (HomeAt > Clock)
+	{
+		Now.Hint = FString::Printf(TEXT("Going home in %d s  ·  stand still"), FMath::CeilToInt32(HomeAt - Clock));
+		return;
+	}
 	const int32 Left = int32(Hands.left_count + Hands.going_count);
 	if ((Hands.list == FF_NOTHING || Hands.list == FF_SECTION) && Left > 0 && Hands.left_why != FF_OK)
 	{
