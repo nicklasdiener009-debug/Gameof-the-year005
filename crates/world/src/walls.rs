@@ -110,7 +110,7 @@ impl World {
             let Shape::Block { kind: BuildKind::Machine { .. }, pos, .. } = built.shape else { continue };
             let Some(store) = feeder(stores, built.team, pos) else { continue };
             let Some(view) = self.factory.view(&self.content, id) else { continue };
-            if view.key_part.is_none() || view.part_missing || self.hours.decoys.contains(&id) {
+            if view.key_part.is_none() || view.part_missing {
                 continue;
             }
             if let Some(n) = stores.iter().position(|s| s.id == store.id) {
