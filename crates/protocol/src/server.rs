@@ -231,6 +231,28 @@ wire_struct! {
         pub offers: Vec<Offer>,
         /// The lessons this team has begun.
         pub lessons: Vec<LessonNews>,
+        pub raid: RaidNews,
+    }
+}
+
+wire_struct! {
+    /// The raid hour as one team sees it.
+    #[derive(Default)]
+    pub struct RaidNews {
+        /// The hour teams can sign up for or are bound to, 0 when there is none.
+        pub hour: u32,
+        /// The tick at which it starts.
+        pub starts: u64,
+        /// Sign-up for it is over.
+        pub closed: bool,
+        /// Members who agreed.
+        pub agreed: Vec<PlayerId>,
+        /// How many must agree.
+        pub needed: u8,
+        /// Enough did: the team takes part.
+        pub bound: bool,
+        pub raiding: bool,
+        pub raided: bool,
     }
 }
 

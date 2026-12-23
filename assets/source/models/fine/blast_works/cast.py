@@ -4,6 +4,8 @@ four turns. Cold ingots leave over two roller ways to the two belts. Beside it a
 from blast_works.common import *
 from kit import *
 
+spare(globals())
+
 OUT_Y = 8.95                    # the roller ways
 BELT_START = 9.55
 PILLARS = [30, 90, 150, 210, 330, 250, 290]
@@ -25,7 +27,7 @@ def table():
     stack("stone_cut", [(0, 0), (0, .3), (.1, .45)], 2.0, 2.0, TABLE)
     for k in range(8):
         a = k * pi / 4
-        p = TABLE + polar(2.75, a, .3)
+        p = TABLE + polar(2.4, a, .3)
         box("iron_forged", (.3, .24, .34), p - V((0, 0, .13)), turned(0, 0, a))
         rod("bronze", p + polar(-.17, a, .18), p + polar(.17, a, .18), .17, sides=20)
     with moving("table", TABLE, table=True):
@@ -36,7 +38,7 @@ def table():
             a = k * pi / 6 + pi / 12
             sweep("iron_forged", [polar(.3, a, .84), polar(1.2, a, .74), polar(2.2, a, .83)], .07, round_=1)
             mould(k)
-        lathe("iron_forged", [(0, .45), (.34, .45), (.3, .9), (.42, 1.0), (.2, 1.15), (.1, 1.5), (0, 1.55)], sides=16)
+        lathe("iron_forged", [(0, .47), (.34, .47), (.3, .9), (.42, 1.0), (.2, 1.15), (.1, 1.5), (0, 1.55)], sides=16)
         lathe("gold", [(0, 1.5), (.18, 1.66), (.07, 1.8), (0, 2.1)], sides=12)
 
 
@@ -77,7 +79,7 @@ def ladle():
         box("iron_forged", (.7, .5, .26), (0, 0, -.14), edge=.04)
         for s in (-1, 1):
             for x in (-.24, .24):
-                rod("bronze", (x, s * .15, .38), (x, s * .23, .38), .12, sides=16)
+                rod("bronze", (x, s * .15, .43), (x, s * .23, .43), .12, sides=16)
                 box("iron_forged", (.09, .05, .5), (x, s * .27, .14))
             chain("iron_forged", (s * .5, 0, -.3), (s * .66, 0, LADLE_LOW + .62 - RAIL_Z), .16, .022)
             rod("iron_forged", (s * .5, 0, -.3), (s * .1, 0, -.2), .04, sides=8)
@@ -86,8 +88,8 @@ def ladle():
         lathe("hot", [(0, .1), (.5, .12)], sides=24)
         for z in (-.22, .12):
             ring("bronze", .52 if z < 0 else .57, z, .05, .09, 28)
-        rod("iron_forged", (-.74, 0, .06), (.74, 0, .06), .065, sides=12)
         for s in (-1, 1):
+            rod("iron_forged", (s * .55, 0, .06), (s * .74, 0, .06), .065, sides=12)
             sweep("iron_forged", [(s * .66, 0, .06), (s * .66, 0, .62)], .04, round_=1)
     with moving("tap_stream", (0, 6.0, 2.9), stream="tap"):
         lathe("hot", [(.025, -.42), (.05, -.2), (.07, 0)], sides=10)
@@ -102,7 +104,7 @@ def roller_ways():
             beam("iron_forged", (s * 3.55, OUT_Y + dy, .86), (s * 7.0, OUT_Y + dy, .86), .07, .16)
         for i in range(12):
             x = s * (3.7 + .29 * i)
-            with moving(f"roller_{'w' if s < 0 else 'e'}_{i + 1}", (x, OUT_Y, .9), spin="y", ratio=s * .9):
+            with moving(f"roller_{'w' if s < 0 else 'e'}_{i + 1}", (x, OUT_Y, .9), spin="y", ratio=s * .875):
                 rod("steel", (0, -.37, 0), (0, .37, 0), .085, sides=12)
                 box("bronze", (.176, .05, .03), (0, .2, 0))
         for x in (3.8, 5.4, 6.9):

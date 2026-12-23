@@ -846,6 +846,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         35 => PlayerCommand::Upgrade { entity },
+        41 => PlayerCommand::Replace { entity, kind: TransportId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
         16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },
@@ -1190,7 +1191,10 @@ impl FfClient {
                 | Event::PartDropped { .. }
                 | Event::PartBack { .. }
                 | Event::PartLost { .. }
-                | Event::AlarmRang { .. } => return,
+                | Event::AlarmRang { .. }
+                | Event::ToolBeaten { .. }
+                | Event::WasFalse { .. }
+                | Event::WasReal { .. } => return,
                 Event::HorseDown { entity, thrown } => {
                     (new.what, new.entity, new.amount) = (40, entity.0, thrown.is_some().into());
                     new.player = thrown.map_or(0, |p| p.0);
@@ -1570,7 +1574,7 @@ pub unsafe extern "C" fn ff_hands(
             let eye = [eye.x, eye.y, eye.z].map(|v| v * 1000.0);
             let (sight, felt) = c.client.handle(eye, [d.x, d.y, d.z], fingers.read(), fingers.seconds);
             c.look = Look::new(c.client.content(), &sight);
-            c.hands.fill(&c.client, &felt, &c.look.face)
+            c.hands.fill(&c.client, &felt, &c.look.face, sight.use_would)
         })
     }
 }

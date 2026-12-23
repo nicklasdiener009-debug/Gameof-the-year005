@@ -166,3 +166,7 @@ def make():
     side_shafts()
     mast()
     heart()
+
+
+from still.slim import lighten  # noqa: E402
+make = lighten(make)

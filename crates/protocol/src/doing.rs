@@ -57,6 +57,7 @@ impl Doing {
             | SetDoor { entity, .. }
             | ResetPin { entity }
             | Upgrade { entity }
+            | Replace { entity, .. }
             | Take { entity, .. }
             | Put { entity, .. }
             | Sell { market: entity, .. }

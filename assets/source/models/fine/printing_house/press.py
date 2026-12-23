@@ -15,6 +15,7 @@ like a picture frame, so they can come up again without the sheet.
 """
 from printing_house import moves
 from printing_house.tools import *
+from printing_house.light import slim
 
 SOOT = []
 CLEAR = 1.42                            # between the legs
@@ -207,14 +208,15 @@ def feed_stand(o):
     bearing(x, y, zw, size=.95, bore=.016)
     # ears that guide the rack
     for q in (-.13, .13):
-        box("bronze", (.040, .030, .052), (-o * INNER, y + q, P.LAY), edge=.003)
-        rod("iron_forged", (-o * INNER, y + q, f), (-o * INNER, y + q, P.LAY - .02), .011, 10)
-        lathe("iron_forged", [(0, 0), (.040, 0), (.038, .010), (.012, .020)], (-o * INNER, y + q, f), sides=14)
+        xg = -o * (INNER + .036)                        # in the plane of the rack, clear of the great wheel
+        box("bronze", (.030, .030, .052), (xg, y + q, P.LAY), edge=.003)
+        rod("iron_forged", (xg, y + q, f), (xg, y + q, P.LAY - .02), .011, 10)
+        lathe("iron_forged", [(0, 0), (.040, 0), (.038, .010), (.012, .020)], (xg, y + q, f), sides=14)
 
 
 def lift_stand(o):
     y, z = P.LIFT_AXLE
-    for x in (-.515, .515):
+    for x in (-o * .515, o * .56):                      # the outer one stands clear of the ink cam
         for q in (-1, 1):
             sweep("iron_forged", bent([(x, y + q * .13 - .05, P.FLOOR + .010), (x, y + q * .09 - .05, P.FLOOR + .010), (x, y + q * .026, z - .16), (x, y + q * .026, z - .045)], .05, 6), rect(.020, .028), edge=.002)
             bolt((x, y + q * .110 - .05, P.FLOOR + .020), None, .015)
@@ -631,6 +633,7 @@ def press(side):
     sheet_of(side)
 
 
+@slim()
 def make():
     for side in (-1, 1):
         press(side)

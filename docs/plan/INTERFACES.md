@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 1 |
-| Messages | networking and server | `crates/protocol/` | 18 |
+| Messages | networking and server | `crates/protocol/` | 23 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -24,7 +24,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | From players | Commands |
 |---|---|
 | Movement | Move {right, forward, turn, jump, sprint}, one per step; right and forward from -127 to 127 |
-| Building | Place {kind, position, 0 to 3 quarter turns}, PlaceLine {kind, from, to, path}, Remove, RemoveMany {1 to 50 things}: all or none, and what the bag can't hold waits in a parcel, which Take empties; Upgrade, PlaceMany (blueprint) |
+| Building | Place {kind, position, 0 to 3 quarter turns}, PlaceLine {kind, from, to, path}, Replace {a belt or lift, another kind}: the goods stay on it, the old price comes back; Remove, RemoveMany {1 to 50 things}: all or none, and what the bag can't hold waits in a parcel, which Take empties; Upgrade, PlaceMany (blueprint) |
 | Machines | SetRecipe, SetSpeed {entity, percent}, SetFilter {entity, exit, filter}, SetSwitch, ResetPin {generator or gearbox}, Upgrade {entity}, PlacePart {machine, item} |
 | Things | Take {from, slot, amount}, Put, Drop, PickUp, CraftByHand, StopCrafting, Mine |
 | Routes | SetRoute {route or a new one, stops: yard, load or unload, only this item, points of the road}, AssignCart {route, cart}. Remove takes away a cart or a route without carts |
@@ -52,7 +52,7 @@ Commands say what a player wants, never what happens. There is none that names a
 
 ## 2. Events and letters: what comes out
 
-- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, PartStolen, Struck, Blocked, Clashed, Fell, GotUp, NewBreath. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
+- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, ToolBeaten, WasFalse, WasReal, PartStolen, Struck, Blocked, Clashed, Fell, GotUp, NewBreath. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
 - **Letters** go from one system or site to another and take effect at a stated later tick, at least one tick ahead: CartArrives, PowerChanged, PartRemoved, UnlockGranted. Letters under way are part of the state, so they are saved and hashed.
 
 ## 3. Client-server messages

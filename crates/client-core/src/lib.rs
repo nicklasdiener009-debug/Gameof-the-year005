@@ -37,7 +37,7 @@ pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip,
 pub use ff_protocol::{BodyNews, Delivery, Doing, Moving, Offer, SwordDoing, TeamNews};
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
-pub use hands::{Planned, Sight};
+pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{Cart, Me, Note, Other, State, Vehicle};
 

@@ -11,6 +11,8 @@ from hearth import frame
 from hearth.dial import forged
 from raid_gate.arch import PEDESTAL, PEDESTAL_TOP
 from raid_gate.iris import stud
+from raid_gate.common import lighten
+
 
 GROUND = False
 HEIGHT = 1.700                          # of the middle of a heart
@@ -106,3 +108,4 @@ def make():
     mark("light_1", (-x, -y, HEIGHT))
     mark("light_2", (x, -y, HEIGHT))
     mark("slot_key_part", (-x, -y, HEIGHT))
+    lighten()

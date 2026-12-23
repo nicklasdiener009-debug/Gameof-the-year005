@@ -18,6 +18,9 @@
     "WallAttacked": ["wall_wood", "wall_stone"],
     "WallBroken": "wall_falls",
     "PartStolen": "part_pulled",
+    "ToolBeaten": {"silent": "heard as the trick: Trick.*"},
+    "WasFalse": {"silent": "no sound yet"},
+    "WasReal": {"silent": "no sound yet"},
     "PartDropped": "part_dropped",
     "PartBack": "part_set",
     "PartLost": "link_lost",
@@ -75,7 +78,8 @@
     "Draw": "sword_draw",
     "Sheathe": "sword_sheathe",
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
-    "RemoveMany": {"silent": "heard as each removal in the site changes"}
+    "RemoveMany": {"silent": "heard as each removal in the site changes"},
+    "Replace": {"silent": "heard as SiteChange.Relay"}
   },
   "ServerCommand": {
     "Started": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
@@ -104,7 +108,8 @@
     "SetFilter": "lever",
     "Upgrade": "upgrade",
     "KeyPart": ["part_set", "part_pulled"],
-    "SetPart": "part_set"
+    "SetPart": "part_set",
+    "Relay": "upgrade"
   },
   "Refusal": {
     "NoSuchThing": "menu_no",

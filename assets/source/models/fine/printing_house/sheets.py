@@ -13,6 +13,7 @@ pushed on to the belt. Here are also the ends of the belts.
 from parts import belt_end, belt_trestle
 from printing_house import moves
 from printing_house.tools import *
+from printing_house.light import slim
 
 FOOT = .060                             # from the chain up to the rail's foot
 COUNT = P.CLIPS * P.EACH
@@ -22,13 +23,13 @@ def link():
     """From its own pin back to the next one: an eye above, an eye below."""
     half = P.LINK / 2
     sections = []
-    for x, w, z in ((-half - .012, .006, -.0045), (-half, .0125, -.0045), (-half + .014, .010, -.0045), (-half + .032, .0065, -.002), (half - .032, .0065, .002), (half - .014, .010, .0045), (half, .0125, .0045), (half + .012, .006, .0045)):
+    for x, w, z in ((-half - .012, .009, -.0045), (-half + .018, .012, -.0045), (half - .018, .012, .0045), (half + .012, .009, .0045)):
         sections.append([(x, -w, z - .004), (x, w, z - .004), (x, w, z + .004), (x, -w, z + .004)])
     return loft("steel", sections)
 
 
 def pin():
-    return lathe("steel", [(0, -.018), (.007, -.018), (.0085, -.008), (.0085, .010), (.0055, .018), (0, .018)], sides=6)
+    return lathe("steel", [(0, -.018), (.007, -.018), (.0085, -.008), (.0085, .010), (0, .018)], sides=6)
 
 
 def chain_line():
@@ -256,6 +257,7 @@ def belts():
     mark("way_out_1_2", (0, 7, 1.0))
 
 
+@slim()
 def make():
     chain_line()
     rail()

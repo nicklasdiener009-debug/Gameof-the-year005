@@ -2,10 +2,12 @@
 from alarm_bell import bell, works
 from alarm_bell.frame import AXLE
 from kit import moving
+from alarm_bell.light import slim
 
 GROUND = False
 
 
+@slim()
 def make():
     with moving("clapper_felted", (0, 0, AXLE - .30), state="felted"):
         bell.clapper(True)

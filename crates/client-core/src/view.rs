@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 // The world has the last word on these; here they only let the ghost say it early. They
 // must be those of `crates/world/src/commands.rs`.
-const HAND_REACH_MM: u64 = 6000;
+pub(crate) const HAND_REACH_MM: u64 = 6000;
 const BUILD_REACH_MM: u64 = 25_000;
 const DEPOSIT_DEPTH_MM: u32 = 3000;
 /// Nothing real is farther outside the map, higher or longer.
@@ -771,6 +771,11 @@ impl View {
             | PlayerCommand::Upgrade { entity } => {
                 self.touch(*entity, HAND_REACH_MM)?;
             }
+            PlayerCommand::Replace { entity, kind } => {
+                self.touch(*entity, BUILD_REACH_MM)?;
+                self.may(|u| u.transports.contains(kind))?;
+                self.building.plan_relay(&self.content, *entity, *kind)?;
+            }
             PlayerCommand::PlacePart { machine, item } => {
                 self.touch(*machine, HAND_REACH_MM)?;
                 self.hold(*item, 1)?;
@@ -806,14 +811,15 @@ impl View {
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
             PlayerCommand::Equip { .. } => {}
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} => {}
-            // Raids are not part of the world yet.
+            // Only the server knows the raid: it decides.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}
             | PlayerCommand::Damage { .. }
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
-            | PlayerCommand::PickUpPart {}
-            | PlayerCommand::Cross { .. }
+            | PlayerCommand::PickUpPart {} => {}
+            // Not part of the world yet.
+            PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
             | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),

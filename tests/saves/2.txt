@@ -1,6 +1,6 @@
 step 94416
-state hash 4696bfe5b6393b857329bf22cf8a0bfb
-sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 1, raids 1, fights 1, parcels 1, gear 1, people 1
+state hash 9377cc2d0ca369bf7593ab36267bdc8d
+sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 1, raids 2, fights 1, parcels 1, people 1
 
 # True with every content
 epoch 2
@@ -102,9 +102,9 @@ player 6: 29 commands done, 29 answers
 player 7: Lou of team 1, at 147949 -4990 0
 player 7: here true, put away false
 player 7: 46 commands done, 46 answers
-player 8: Jo of team 1, at 92359 -3459 -1030
+player 8: Jo of team 1, at 92355 -3458 -1028
 player 8: here true, put away false
-player 8: 535 commands done, 128 answers
+player 8: 534 commands done, 128 answers
 player 9: Kim of team 1, at 98016 -4703 0
 player 9: here true, put away false
 player 9: 0 commands done, 0 answers
