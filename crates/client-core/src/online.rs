@@ -247,6 +247,8 @@ pub struct Online {
     wait_us: u64,
     /// When the connection that is under way was begun.
     dialled_us: u64,
+    /// In this round through the places of the address, one of them didn't answer at all.
+    silent_place: bool,
     next_ticket: u32,
     last_number: u32,
     wishes: VecDeque<Wish>,
@@ -313,6 +315,7 @@ impl Online {
             try_at_us: 0,
             wait_us: TRY_AGAIN_US,
             dialled_us: 0,
+            silent_place: false,
             next_ticket: 1,
             last_number: 0,
             wishes: VecDeque::new(),
@@ -500,21 +503,27 @@ impl Online {
                 return;
             }
         }
-        self.try_at_us = self.now_us + self.wait_us;
         // A line that was never answered here may be answered at the next place. Only when
         // all have had their turn does the wait grow.
         let more = self.phase == Phase::Opening && self.address.next_place();
+        self.try_at_us = self.now_us + if more { TRY_AGAIN_US } else { self.wait_us };
         if more {
             self.lookup = None;
         } else {
             self.wait_us = (self.wait_us * 2).min(LONGEST_WAIT_US);
         }
+        // Only when somebody else answers at every place is the invitation no good: the right
+        // computer may just not be up yet.
+        self.silent_place |= !matches!(reason, Reason::WrongServer);
+        let may_be_elsewhere = more || self.silent_place;
+        if !more {
+            self.silent_place = false;
+        }
         match reason {
             // Slow for a moment, for example while the computer was asleep.
             Reason::OurFault(Fault::NotReading) => view.state = State::Connecting,
             // Once we were in, it is only somebody else at the old address, perhaps for a while.
-            // Or somebody else's computer at one of several places.
-            Reason::WrongServer if view.came_in || more => view.state = State::Connecting,
+            Reason::WrongServer if view.came_in || may_be_elsewhere => view.state = State::Connecting,
             Reason::WrongServer => view.end(End::Stranger {}, reason.to_string()),
             Reason::OurFault(_) => view.end(End::Other {}, reason.to_string()),
             _ => view.state = State::Connecting,

@@ -30,7 +30,7 @@ const FIRST_PORT: u16 = 4020;
 const PORTS: u16 = 100;
 const PORT_TRIES: u64 = 8;
 /// Addresses of this computer in one invitation.
-const MOST_ADDRESSES: usize = 4;
+const MOST_ADDRESSES: usize = 6;
 /// How the server's words begin when the port was not to be had.
 const CANT_LISTEN: &str = "can't listen";
 
@@ -264,17 +264,19 @@ fn private_link(ip: Ipv4Addr) -> bool {
 }
 
 /// Adapters of virtual machines on this computer, which no friend can reach.
-fn only_inside(adapter: &str) -> bool {
-    ["docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "bridge1", "vEthernet"]
-        .iter()
-        .any(|start| adapter.starts_with(start))
+/// Windows names them in words. VirtualBox's may look like any other, but not by its address.
+fn only_inside(adapter: &str, ip: IpAddr) -> bool {
+    let name = adapter.to_ascii_lowercase();
+    ["docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "bridge1"].iter().any(|start| name.starts_with(start))
+        || ["vmware", "virtualbox"].iter().any(|part| name.contains(part))
+        || matches!(ip, IpAddr::V4(ip) if ip.octets()[..3] == [192, 168, 56])
 }
 
 /// Where friends may find this computer: in the network at home, and over private networks to
 /// other houses. Apart from the usual one, never a public address.
 fn own_addresses() -> Vec<Ipv4Addr> {
     let found = if_addrs::get_if_addrs().unwrap_or_default().into_iter();
-    let found = found.filter(|i| !i.is_loopback() && !only_inside(&i.name));
+    let found = found.filter(|i| !i.is_loopback() && !only_inside(&i.name, i.ip()));
     let found = found.filter_map(|i| match i.ip() {
         IpAddr::V4(ip) if is_private(ip) => Some(ip),
         _ => None,
@@ -638,6 +640,9 @@ mod tests {
         let all = in_order(home, vec![home, ip("10.8.0.2"), ip("100.101.2.3")]);
         assert_eq!(all, [home, ip("100.101.2.3"), ip("10.8.0.2")]);
         assert_eq!(found_at(&all[..2], 4020, "ab"), "192.168.1.5:4020,100.101.2.3:4020#ab");
+        let at = |text: &str| IpAddr::V4(ip(text));
+        assert!(only_inside("VMware Network Adapter VMnet8", at("192.168.80.1")));
+        assert!(only_inside("Ethernet 2", at("192.168.56.1")) && !only_inside("ZeroTier One", at("192.168.192.10")));
         // Without a way out of the house, a private network is still better than only ourselves.
         assert_eq!(in_order(Ipv4Addr::LOCALHOST, vec![home]), [home]);
         assert_eq!(in_order(Ipv4Addr::LOCALHOST, vec![]), [Ipv4Addr::LOCALHOST]);
