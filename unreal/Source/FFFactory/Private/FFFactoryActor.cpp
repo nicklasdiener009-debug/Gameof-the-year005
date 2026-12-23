@@ -410,7 +410,6 @@ UInstancedStaticMeshComponent* AFFFactory::NewCopies(UStaticMesh* Mesh, const FV
 
 void AFFFactory::ShowBatch(const FfBatch& Batch, const FfRow* Rows)
 {
-	const FVector Corner(Batch.north * SquareSide, Batch.east * SquareSide, 0.0);
 	if (Batch.kind == FF_DRAW_LIGHT)
 	{
 		TArray<FVector>& Fires = Burning.FindOrAdd(FIntPoint(Batch.east, Batch.north));
