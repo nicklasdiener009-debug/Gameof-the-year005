@@ -9,6 +9,7 @@
 struct FfFrame;
 class UFFLandLooks;
 class UFFLinkSubsystem;
+class UMaterialParameterCollection;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
 class UStaticMeshComponent;
@@ -29,6 +30,12 @@ public:
 	virtual void Tick(float Seconds) override;
 
 private:
+	/// Passes the season on to the land's materials, see Make/brook.py.
+	void TellSeason();
+
+	UPROPERTY()
+	TObjectPtr<UMaterialParameterCollection> Year;
+
 	struct FTile
 	{
 		int32 Step = 0;
