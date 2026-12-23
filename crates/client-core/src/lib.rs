@@ -30,6 +30,7 @@ mod texts;
 mod times;
 mod view;
 mod walker;
+mod why;
 mod work;
 
 pub use ff_api::Guild;
@@ -65,6 +66,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use view::View;
+pub use why::{Beginning, Stands, Traces, Why};
 pub use work::Left;
 
 include!(concat!(env!("OUT_DIR"), "/files.rs"));
@@ -790,6 +792,11 @@ impl Client {
     /// What the power network of a machine or gearbox gives and needs.
     pub fn power(&self, entity: EntityId) -> Option<Power> {
         self.factory(entity)?.0.power(entity)
+    }
+
+    /// The goods on a belt in ticks along it, from its end to its start.
+    pub fn belt_view(&self, entity: EntityId) -> Option<BeltView> {
+        self.factory(entity)?.0.belt_view(entity)
     }
 
     /// The items on a belt as they are at this very moment, from its end to its start.

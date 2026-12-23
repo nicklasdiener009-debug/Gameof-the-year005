@@ -629,6 +629,116 @@ fn a_faster_belt_in_hand_takes_the_place_of_a_slower_one() {
 }
 
 #[test]
+fn a_splitter_goes_into_a_belt_and_out_again_and_the_whole_line_is_laid_anew() {
+    let mut h = Hands::new();
+    let [slow, fast] = ["belt_1", "belt_2"].map(|id| h.c.content().find_transport(id).unwrap());
+    let splitter = h.c.content().find_transport("splitter").unwrap();
+    let chest = Choice::Block(BuildKind::Machine { id: h.c.content().find_machine("chest").unwrap() });
+    let [east, north] = h.at;
+    // The belt runs between the openings that face each other.
+    let ways = [(chest, [north, north + 9000.0]), (h.c.choice_of(slow), [north + 1500.0, north + 7500.0])];
+    for (choice, ends) in ways {
+        for at in ends {
+            h.at = [east, at];
+            // A belt that is begun stays in hand.
+            if at == ends[0] || matches!(choice, Choice::Block(_)) {
+                assert!(h.c.hold(Some(choice.clone())));
+            }
+            h.frame(0);
+            h.press(key::PLACE);
+            h.rest(1);
+        }
+    }
+    let lines = |h: &Hands| {
+        let kinds = h.all().into_iter().filter_map(|(_, s)| match s {
+            Shape::Line { kind, .. } => Some(kind),
+            _ => None,
+        });
+        kinds.collect::<Vec<_>>()
+    };
+    assert_eq!(lines(&h), [slow], "{:?}", h.all());
+    let before = h.picture();
+
+    // Turned any way, it finds the one in which goods run through, in the middle of the belt.
+    assert!(h.c.hold(Some(h.c.choice_of(splitter))));
+    h.at = [east, north + 4500.0];
+    h.press(key::TURN);
+    let ghost = h.frame(0).ghost.unwrap();
+    assert_eq!((ghost.ready, &ghost.allowed), (true, &Ok(())), "{ghost:?}");
+    h.press(key::PLACE);
+    h.rest(1);
+    assert_eq!((lines(&h), h.all().len()), (vec![slow, slow], 5), "{:?}", h.all());
+    let cut = h.picture();
+
+    for (key, want) in [(key::UNDO, &before), (key::REDO, &cut), (key::UNDO, &before), (key::REDO, &cut)] {
+        h.press(key);
+        h.rest(3);
+        assert_eq!(&h.picture(), want);
+    }
+
+    // With the key for many, both halves become the better kind; one step takes both back.
+    assert!(h.c.hold(Some(h.c.choice_of(fast))));
+    h.at = [east, north + 2200.0];
+    let ghost = h.frame(key::MANY).ghost.unwrap();
+    assert!(matches!(&ghost.ghost, Ghost::Mark { entities, .. } if entities.len() == 2), "{ghost:?}");
+    assert_eq!((ghost.ready, &ghost.allowed), (true, &Ok(())));
+    h.press(key::MANY | key::PLACE);
+    h.rest(2);
+    assert_eq!(lines(&h), [fast, fast]);
+    for (key, want) in [(key::UNDO, slow), (key::REDO, fast), (key::UNDO, slow)] {
+        h.press(key);
+        h.rest(2);
+        assert_eq!(lines(&h), [want, want]);
+    }
+    // Further back: the splitter goes, the belt is whole, and then the belt goes.
+    h.press(key::UNDO);
+    h.rest(3);
+    assert_eq!(h.picture(), before);
+    h.press(key::UNDO);
+    h.rest(2);
+    assert_eq!((lines(&h), h.all().len()), (vec![], 2));
+}
+
+#[test]
+fn a_sample_in_hand_sets_the_others_of_its_kind() {
+    let mut h = Hands::new();
+    let hearth = h.c.content().find_machine("hearth").unwrap();
+    let recipes: Vec<_> = (0u16..)
+        .zip(&h.c.content().recipes)
+        .filter(|(_, r)| r.machines.contains(&hearth))
+        .map(|(i, _)| ff_content::RecipeId(i))
+        .collect();
+    let all = [-7000, 0, 7000].map(|east| h.machine("hearth", east, 9000));
+    h.act(PlayerCommand::SetRecipe { entity: all[1], recipe: Some(recipes[0]) });
+    let look = |h: &mut Hands, e: EntityId, keys: u32| {
+        let around = h.c.building().solid(e).unwrap();
+        let at = [around.low, around.high].map(|p| [p.x, p.y, p.z].map(f64::from));
+        let middle: [f64; 3] = std::array::from_fn(|i| (at[0][i] + at[1][i]) / 2.0);
+        let eye = [middle[0], at[1][1] + 3000.0, at[0][2] - 4000.0];
+        let way = std::array::from_fn(|i| middle[i] - eye[i]);
+        let fingers = |held, pressed| Some(Fingers { held, pressed, raise: 0 });
+        let ghost = h.c.handle(eye, way, fingers(keys & key::MANY, keys), 1.0 / 60.0).0.ghost;
+        h.c.handle(eye, way, fingers(0, 0), 1.0 / 60.0);
+        h.c.update(FRAME);
+        ghost
+    };
+    let makes = |h: &Hands| all.map(|e| h.c.machine(e).unwrap().recipe);
+    look(&mut h, all[1], key::SAME);
+    let ghost = look(&mut h, all[0], 0).unwrap();
+    assert!(matches!(&ghost.ghost, Ghost::Mark { entities, .. } if entities[..] == [all[0]]), "{ghost:?}");
+    look(&mut h, all[0], key::PLACE);
+    assert_eq!(makes(&h), [Some(recipes[0]), Some(recipes[0]), None]);
+
+    // Another sample, and the whole row at once.
+    h.act(PlayerCommand::SetRecipe { entity: all[2], recipe: Some(recipes[1]) });
+    h.c.hold(None);
+    look(&mut h, all[2], key::SAME);
+    look(&mut h, all[1], key::PLACE | key::MANY);
+    assert_eq!(makes(&h), [Some(recipes[1]); 3]);
+    assert_eq!(h.all().len(), 3);
+}
+
+#[test]
 fn the_use_key_takes_the_goods_off_a_belt() {
     let mut me = Hands::new();
     let chest = me.machine("chest", 0, 4000);

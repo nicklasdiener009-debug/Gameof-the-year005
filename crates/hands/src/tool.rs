@@ -1,10 +1,11 @@
+use crate::onto;
 use crate::route::{route, End, Route};
 use crate::scene::{body_of, mm, real};
-use crate::section::{Section, MOST_PIECES};
+use crate::section::{Section, Setting, MOST_PIECES};
 use crate::{Hit, Scene, Socket, Thing, What};
 use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
 use ff_base::Pos;
-use ff_content::{Content, Flow, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
+use ff_content::{Content, Flow, MachineKind, PortKind, TransportId, TransportKind};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -71,13 +72,27 @@ pub struct Proposal {
     pub commands: Vec<PlayerCommand>,
     /// The line would run back over itself: a click does nothing.
     pub folded: bool,
-    /// What a new machine makes.
-    pub recipe: Option<RecipeId>,
+    /// Goes onto something that stands, so it is one click and never begins a row.
+    pub single: bool,
+    /// How a new machine or sorter is set.
+    pub set: Setting,
 }
 
 impl Proposal {
-    fn new(ghost: Ghost, commands: Vec<PlayerCommand>) -> Self {
-        Self { ghost, commands, folded: false, recipe: None }
+    pub(crate) fn new(ghost: Ghost, commands: Vec<PlayerCommand>) -> Self {
+        Self { ghost, commands, folded: false, single: false, set: Setting::default() }
+    }
+
+    /// The same, standing another way round.
+    fn turned(&mut self, to: u8) {
+        if let Ghost::Block { turn, .. } = &mut self.ghost {
+            *turn = to;
+        }
+        for command in &mut self.commands {
+            if let PlayerCommand::Place { turn, .. } = command {
+                *turn = QuarterTurn::new(to);
+            }
+        }
     }
 
     /// The click asks for something, and doesn't only set a point.
@@ -141,8 +156,10 @@ pub struct Tool {
     only: Option<Choice>,
     /// The first corner of the area to copy, while the button is down.
     corner: Option<[f64; 3]>,
-    /// What new machines make, when they are the same as one that stands.
-    recipe: Option<RecipeId>,
+    /// How new machines are set, when they are the same as one that stands.
+    pub(crate) like: Setting,
+    /// The key for many is down: what is done to one is done to all that belong to it.
+    many: bool,
     /// The block or line that was in hand last and its height, for when it is taken again.
     before: Option<(Choice, i32)>,
 }
@@ -164,13 +181,23 @@ impl Tool {
         self.start = None;
         self.clicked.clear();
         (self.row, self.locked, self.only) = (None, None, None);
-        (self.corner, self.recipe) = (None, None);
+        (self.corner, self.like) = (None, Setting::default());
         self.picked.clear();
     }
 
-    /// Machines built from now on make this, until something else is in hand.
-    pub fn set_recipe(&mut self, recipe: Option<RecipeId>) {
-        self.recipe = recipe;
+    /// Machines built from now on are set like this, until something else is in hand.
+    pub fn set_like(&mut self, set: Setting) {
+        self.like = set;
+    }
+
+    /// Whether what is done to one thing is done to all that belong to it.
+    pub fn set_many(&mut self, many: bool) {
+        self.many = many;
+    }
+
+    /// Nothing is held in place, and no row is being pulled.
+    pub(crate) fn is_loose(&self) -> bool {
+        self.row.is_none() && self.locked.is_none()
     }
 
     pub fn choice(&self) -> Option<&Choice> {
@@ -202,8 +229,7 @@ impl Tool {
             self.corner = look.hit.map(|h| h.point);
             return self.corner.is_some();
         }
-        // Setting a better mine over one is a single click, never a row.
-        if matches!(proposal.commands[..], [PlayerCommand::Refit { .. }]) {
+        if proposal.single {
             return false;
         }
         if let Ghost::Block { kind, places, .. } = &proposal.ghost {
@@ -516,6 +542,14 @@ impl Tool {
         let (size, _) = body_of(content, kind)?;
         let (wide, deep) = if self.turn.is_multiple_of(2) { (size.x, size.z) } else { (size.z, size.x) };
         let mut hit = look.hit?;
+        if self.lift_mm == 0 {
+            if let Some((pos, turn)) = onto::into_belt(content, scene, &hit, kind, self.turn, &|v| self.snap(v)) {
+                let mut new = self.placed(kind, vec![pos], size);
+                new.turned(turn);
+                new.single = true;
+                return Some(new);
+            }
+        }
         if hit.entity.and_then(|e| scene.get(e)).is_some_and(|t| matches!(t.what, What::Line { .. })) {
             // Nothing stands on a belt: what lies behind it counts.
             hit = scene.aim_at(ground, look.eye, look.way, REACH, false)?;
@@ -579,7 +613,7 @@ impl Tool {
             |pos: &Pos| PlayerCommand::Place { kind: kind.clone(), pos: *pos, turn: QuarterTurn::new(self.turn) };
         let commands = places.iter().map(place).collect();
         let ghost = Ghost::Block { kind: kind.clone(), places, turn: self.turn, size };
-        Proposal { recipe: self.recipe, ..Proposal::new(ghost, commands) }
+        Proposal { set: self.like.clone(), ..Proposal::new(ghost, commands) }
     }
 
     /// Floors join what carries them: the top of stairs, the top of a wall, or the edge of
@@ -643,7 +677,7 @@ impl Tool {
         };
         let caught = self.catch(scene, look, port);
         let Some(start) = self.start else {
-            if let Some(swap) = caught.is_none().then(|| swap(content, scene, look, kind)).flatten() {
+            if let Some(swap) = caught.is_none().then(|| self.over(content, scene, look, kind)).flatten() {
                 return Some(swap);
             }
             let points = caught.map(|s| s.pos).into_iter().collect();
@@ -686,6 +720,10 @@ impl Tool {
         Some(Proposal { folded: !clean, ..Proposal::new(ghost, commands.into_iter().collect()) })
     }
 
+    fn over(&self, content: &Content, scene: &Scene, look: &Look, kind: TransportId) -> Option<Proposal> {
+        onto::swap(content, scene, look.hit?.entity?, kind, self.many)
+    }
+
     /// The free port the player means: of the machine they look at, or close to the look.
     fn catch(&self, scene: &Scene, look: &Look, kind: PortKind) -> Option<Socket> {
         let (seen, entity) = look.hit.map_or((REACH, None), |h| (h.distance, h.entity));
@@ -724,18 +762,6 @@ impl Tool {
     }
 }
 
-/// A belt or lift in hand, pointed at one of another kind: a click lays it anew where it stands.
-fn swap(content: &Content, scene: &Scene, look: &Look, kind: TransportId) -> Option<Proposal> {
-    let entity = look.hit?.entity?;
-    let What::Line { kind: was, points, .. } = &scene.get(entity)?.what else { return None };
-    let new = content.transport(kind)?.kind;
-    let fits = matches!(new, TransportKind::Belt | TransportKind::Lift) && content.transport(*was)?.kind == new;
-    (fits && *was != kind).then(|| {
-        let ghost = Ghost::Line { kind, points: points.clone(), from: None, to: None };
-        Proposal::new(ghost, vec![PlayerCommand::Replace { entity, kind }])
-    })
-}
-
 /// A mine in hand, pointed at one of another kind: a click sets it over the old one, which
 /// keeps its place, belts and shafts.
 fn refit(content: &Content, scene: &Scene, look: &Look, kind: &BuildKind) -> Option<Proposal> {
@@ -748,7 +774,7 @@ fn refit(content: &Content, scene: &Scene, look: &Look, kind: &BuildKind) -> Opt
     (digs(id) && digs(*was) && id != *was).then(|| {
         let size = content.machine(id).map(|m| m.size).unwrap_or_default();
         let ghost = Ghost::Block { kind: kind.clone(), places: vec![*pos], turn: *turn, size };
-        Proposal::new(ghost, vec![PlayerCommand::Refit { entity, kind: id }])
+        Proposal { single: true, ..Proposal::new(ghost, vec![PlayerCommand::Refit { entity, kind: id }]) }
     })
 }
 

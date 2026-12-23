@@ -4,6 +4,7 @@
 //! What the client core doesn't tell yet stays empty: the body, the report of a raid,
 //! expeditions. Such a wish is refused, and the server has the last word on all others.
 
+use crate::glance;
 use crate::shelf::Shelf;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
@@ -77,6 +78,9 @@ impl Door for Real<'_> {
         if question["ask"] == "invite" {
             return invite(self.client);
         }
+        if question["ask"] == "glance" {
+            return glance::glance(self.client);
+        }
         if question["ask"] == "season" {
             return season(self.client);
         }
@@ -120,7 +124,11 @@ impl Door for Real<'_> {
                 answer["rounds"] = rounds(self.client, here);
             }
         }
+        if question["ask"] == "factory" {
+            answer["roots"] = glance::roots(self.client);
+        }
         if question["ask"] == "machine" {
+            answer["why"] = entity(question).map_or(Value::Null, |e| glance::why(self.client, e));
             fit_to_this_world(&mut answer, self.client, entity(question));
             if answer["machine"] == GATE {
                 answer["gate"] = gate(self.client);
@@ -368,7 +376,7 @@ fn why(end: End) -> &'static str {
     }
 }
 
-fn metres(mm: i32) -> f64 {
+pub(crate) fn metres(mm: i32) -> f64 {
     f64::from(mm) / 1000.0
 }
 
@@ -763,7 +771,7 @@ fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
 }
 
 /// A machine or chest of the own team. `None` when it is gone, too far away or not ours.
-fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
+pub(crate) fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
     let content = client.content();
     let Shape::Block { kind: BuildKind::Machine { id }, pos, .. } = client.building().get(entity)?.shape else {
         return None;

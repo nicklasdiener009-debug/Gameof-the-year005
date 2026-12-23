@@ -1,0 +1,22 @@
+{
+	"glance.place": "{name}, {m} m {way}",
+	"glance.state.no_exit": "No exit lets {item} through",
+	"glance.begins": "It begins at the {root}: {state}.",
+	"glance.nobody_brings": "Nothing brings {item} here.",
+	"glance.nobody_brings.any": "Nothing brings what it needs.",
+	"glance.too_little": "Too little comes from the {other}.",
+	"glance.nobody_takes": "Nothing leads {item} away to where it is used.",
+	"glance.nobody_takes.any": "Nothing leads away what it makes.",
+	"glance.takes_too_little": "The {other} uses it more slowly than it comes.",
+	"glance.full_store": "The {other} is full.",
+	"glance.wrong_goods": "{goods} blocks its belt: it has no use for that.",
+	"glance.worked": "Worked {n} % of the last minute",
+	"glance.makes": "Makes {item}",
+	"glance.belt": "About {n} of {most} a minute",
+	"glance.belt_full": "Backed up: more comes than is used",
+	"glance.belt_empty": "Empty. It can carry {most} a minute",
+	"glance.store_empty": "Empty",
+	"notebook.roots": "Where the trouble begins",
+	"notebook.root": "{root}: {state}",
+	"notebook.root_holds": "{line}. Holds up {n} more"
+}
