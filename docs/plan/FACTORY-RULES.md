@@ -39,7 +39,7 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | A better belt is drawn over the old one; the old cost comes back | Remove and build anew; the goods end up in the bag | missing | 5 |
 | A splitter or merger can be set onto a running belt | The belt has to be removed first | missing | 5 |
 | Belts need no power | None | same | |
-| You can walk on belts and they carry you | Belts are not solid: you walk through them (`Building::solid`) | missing | 8 |
+| You can walk on belts and they carry you | A belt carries who lands on it, at its own speed, and stops nobody from below (`a_belt_carries_who_stands_on_it_and_stops_nobody`). Lifts don't | same | 8 |
 | Goods can be taken off a belt by hand *(not confirmed; the wiki says only that it can't be done on lifts)* | The use key at a belt or lift takes all of the sort nearest its end (`the_use_key_takes_the_goods_off_a_belt`). Raiders can't | same | 5 |
 | Belts may overlap other things, with a warning | Belts may cross belts, without a warning. Belts through machines and walls are refused | on purpose: a wall that belts slip through is no wall in a raid | 7 |
 
@@ -225,7 +225,7 @@ Goal: floors attach to floors beside them; belts and lifts pass walls and floors
 Files: `crates/building/src/{lib,line,grid}.rs`, `content/source`.
 Tests: a 20 m bridge between two towers; a wall over a belt is refused, a belt through an opening is not; random building still never overlaps. Raiding and defence reviews how strong an opening is.
 
-**8. Walk on belts** (player and controls, building)
+**8. Walk on belts: built.** (player and controls, building)
 Goal: belts are solid from above and carry whoever stands on them. Files: `crates/players/src/walk.rs`, `crates/building`, `crates/api` (`Solids`).
 Tests: standing still on a belt moves a player as fast as its goods; nobody is pushed into a wall; 40 players stay in the budget. Raiding and defence has to know: a belt becomes a way in.
 

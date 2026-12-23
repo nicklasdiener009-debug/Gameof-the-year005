@@ -378,3 +378,32 @@ fn past_a_ladder() {
     (0..120).for_each(|_| walk(&mut pos, &mut motion, &input, &Slope(0), &built));
     assert!(pos.y == 0 && pos.x > 1000, "{pos:?}");
 }
+
+/// A belt along x, moving east at 2 m/s, with its top `.0` above the land.
+struct Belt(i32);
+impl Solids for Belt {
+    fn solids(&self, _: &Box3, _: &mut dyn FnMut(&Box3)) {}
+    fn belts(&self, _: &Box3, each: &mut dyn FnMut(&Box3, [i32; 2])) {
+        let piece = Box3 { low: Pos::new(-10_000, self.0 - 400, -500), high: Pos::new(10_000, self.0, 500) };
+        each(&piece, [2000, 0]);
+    }
+}
+
+#[test]
+fn a_belt_carries_who_stands_on_it_and_stops_nobody() {
+    // Dropped onto it, and left alone for a second.
+    let mut one = One::at(0, 1500, 0);
+    let p = one.go(Input::default(), 60, &Slope(0), &Belt(1200));
+    assert!(p.y == 1200 && p.x > 1000, "{p:?}");
+    let q = one.go(Input::default(), 60, &Slope(0), &Belt(1200));
+    assert!((q.x - p.x - 2000).abs() <= 1 && q.y == 1200 && q.z == 0, "{p:?} {q:?}");
+    // Underneath, the way is free.
+    let mut one = One::at(0, 0, -3000);
+    let p = one.go(NORTH, 120, &Slope(0), &Belt(2400));
+    assert!(p.y == 0 && p.x == 0 && p.z > 4000, "{p:?}");
+    // A low one is stepped onto, like a stair.
+    let mut one = One::at(0, 0, -3000);
+    let p = one.go(NORTH, 30, &Slope(0), &Belt(200));
+    let q = one.go(NORTH, 15, &Slope(0), &Belt(200));
+    assert!(p.z < q.z && q.y == 200, "{p:?} {q:?}");
+}

@@ -54,6 +54,9 @@ impl Solids for Around<'_> {
     fn ladders(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         (self.land, self.building).ladders(area, each);
     }
+    fn belts(&self, area: &Box3, each: &mut dyn FnMut(&Box3, [i32; 2])) {
+        (self.land, self.building).belts(area, each);
+    }
 }
 
 /// The difference halves in this time.
