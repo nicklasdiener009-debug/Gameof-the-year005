@@ -4,6 +4,7 @@ use crate::c::{metres, FfPoint};
 use crate::layout::c_structs;
 use crate::{Client, SwordDoing};
 use ff_api::Event;
+use ff_combat::DEEP;
 use ff_protocol::PARTS;
 use std::ptr::null;
 
@@ -85,6 +86,9 @@ c_structs! {
         pub breath: f32,
         /// The breath that the next strike or shot with this weapon takes. 0 without a weapon.
         pub strike_breath: f32,
+        /// Seconds of holding after which a bow or a staff can be let go, and after which it gives the most. Else 0.
+        pub hold_least: f32,
+        pub hold_most: f32,
     }
 }
 
@@ -142,6 +146,8 @@ impl Default for Swords {
             spell_count: 0,
             breath: 1.0,
             strike_breath: 0.0,
+            hold_least: 0.0,
+            hold_most: 0.0,
         };
         Self {
             swords: vec![],
@@ -220,16 +226,20 @@ impl Swords {
             Event::SpellAimed { by, pos, spell, steps } => {
                 let seconds_left = (f64::from(steps) / ff_base::STEPS_PER_SECOND as f64).min(MARK_S);
                 self.marks.push(Mark { by: by.0, spell, at: pos, seconds_left });
-                (9, by.0, 0, spell.into(), 0, pos)
+                (9, by.0, 0, (spell % DEEP).into(), 0, pos)
             }
             Event::SpellBurst { by, pos, spell, met } => {
                 if let Some(i) = self.marks.iter().position(|m| m.by == by.0 && m.at == pos) {
                     self.marks.remove(i);
                 }
-                (10, by.0, u32::from(met), spell.into(), 0, pos)
+                (10, by.0, u32::from(met), (spell % DEEP).into(), 0, pos)
             }
             Event::Chanting { by, pos } => (8, by.0, 0, -1, 0, pos),
-            Event::SpellBroken { by, pos } => (11, by.0, 0, -1, 0, pos),
+            Event::SpellBroken { by, pos } => {
+                // a mark that frost has put out
+                self.marks.retain(|m| m.by != by.0 || m.at != pos);
+                (11, by.0, 0, -1, 0, pos)
+            }
             Event::Struck { by, who, part, damage, pos } => (1, by.0, who.0, part.into(), damage, pos),
             Event::Blocked { by, who, parry, pos } => (2 + u32::from(parry), by.0, who.0, -1, 0, pos),
             Event::Clashed { by, pos } => (4, by.0, 0, -1, 0, pos),
@@ -249,6 +259,7 @@ impl Swords {
         let (health, f) = (client.health(), &mut self.face);
         f.armed = self.swords.iter().any(|s| s.own != 0).into();
         (f.breath, f.strike_breath) = client.breath();
+        (f.hold_least, f.hold_most) = client.holds();
         (f.swords, f.sword_count) = (self.swords.as_ptr(), self.swords.len());
         (f.blows, f.blow_count) = (self.blows.as_ptr(), self.blows.len());
         (f.life, f.parts) = (health.life.into(), health.parts.map(u32::from));
@@ -266,7 +277,7 @@ impl Swords {
         (f.arrows, f.arrow_count) = (self.arrows.as_ptr(), self.arrows.len());
         let spell = |m: &Mark| FfSpell {
             by: m.by,
-            spell: m.spell.into(),
+            spell: (m.spell % DEEP).into(),
             at: metres([m.at.x.into(), m.at.y.into(), m.at.z.into()]),
             radius: client.spell_radius_mm(m.spell) as f32 / 1000.0,
             left: m.seconds_left.max(0.0) as f32,

@@ -2311,7 +2311,12 @@ fn share(r: &Rules, a: Gear, b: Gear, of: u64) -> u64 {
             None => 1,
         }
     };
-    (0..of).map(won).sum::<u64>() * 50 / of
+    {
+        // the bouts know nothing of each other
+        let part = |n: u64| (0..of).filter(|s| s % 4 == n).map(won).sum::<u64>();
+        let all = std::thread::scope(|s| [0, 1, 2, 3].map(|n| s.spawn(move || part(n))).map(|t| t.join().unwrap()));
+        all.iter().sum::<u64>() * 50 / of
+    }
 }
 
 /// `cargo test -p ff-combat duel_table -- --ignored --nocapture`. What computer fighters find, not what people will.
@@ -2319,13 +2324,15 @@ fn share(r: &Rules, a: Gear, b: Gear, of: u64) -> u64 {
 #[ignore = "a measurement, printed"]
 fn duel_table() {
     let r = rules();
-    println!("share won by the row, both in work clothes: {WEAPONS:?}");
-    for a in WEAPONS {
-        let row: Vec<_> = WEAPONS.iter().map(|b| share(&r, gear(a, "work"), gear(b, "work"), 100)).collect();
+    // these fighters know nothing of shooting and spells
+    let blades = ["weapon", "axe", "mace", "dagger", "fists", "shield"];
+    println!("share won by the row, both in work clothes: {blades:?}");
+    for a in blades {
+        let row: Vec<_> = blades.iter().map(|b| share(&r, gear(a, "work"), gear(b, "work"), 100)).collect();
         println!("{a:>7} {row:?}");
     }
     println!("share won by the row against a longsword in: {MAKES:?}, both wearing it");
-    for a in WEAPONS {
+    for a in blades {
         let row: Vec<_> = MAKES.iter().map(|m| share(&r, gear(a, m), gear("weapon", m), 100)).collect();
         println!("{a:>7} {row:?}");
     }
@@ -2359,4 +2366,139 @@ fn the_gear_is_there_in_remembered_moments_and_not_in_the_bytes() {
     assert_eq!(read.fighters[0].gear, Gear::default());
     read.arm(0, gear("axe", "plate"));
     assert!(read == duel);
+}
+
+/// The first one strikes or thrusts at the second with this weapon, who does what is said. The fight a moment after
+/// the first result, and that result.
+fn meets(r: &Rules, by: &str, on: &str, stab: bool, buttons: u8, face: i32) -> (Fight, Option<Event>) {
+    let mut duel = Fight::duel(r);
+    duel.arm(0, gear(by, "work"));
+    duel.arm(1, gear(on, "work"));
+    let mm = r.weapon(&duel.fighters[0]).length / 2 + 550;
+    (duel.fighters[0].z, duel.fighters[1].z) = (-mm * MM / 2, mm * MM / 2);
+    let (yaw, pitch) = hand(0);
+    let mut first = None;
+    for n in 0..160u32 {
+        let power = if (90..94).contains(&n) { POWER } else { 0 };
+        let a = Input { yaw, pitch, buttons: power, reach: i8::from(stab), seen: n + 1, ..Input::default() };
+        // without a guard the weapon hangs aside
+        let (yaw, pitch) = if buttons & BRACE != 0 { (yaw, pitch) } else { (10_000, 55_000) };
+        let b = Input { yaw, pitch, buttons, face, seen: n + 1, ..Input::default() };
+        let events = duel.step(r, &Around::level(&[]), &[a, b]);
+        first = first.or(events.into_iter().find(|e| matches!(e.what, What::Wound | What::Block)));
+        if first.is_some() {
+            break;
+        }
+    }
+    (duel, first)
+}
+
+#[test]
+fn a_grab_goes_past_a_guard_and_throws_but_never_twice_in_a_row() {
+    let r = rules();
+    let what = |stab| meets(&r, "fists", "weapon", stab, BRACE, 180_000);
+    assert_eq!(what(false).1.unwrap().what, What::Block, "a guard holds a punch");
+    let (duel, grab) = what(true);
+    assert_eq!(grab.unwrap().what, What::Wound);
+    let thrown = duel.fighters[1];
+    assert_eq!(thrown.phase, OPEN);
+    assert!(thrown.kz > 0, "pushed away");
+    assert_eq!(duel.fighters[0].quick, 0, "only a punch leads to a quick one");
+    assert!(duel.fighters[1].life > r.life * 850, "it hurts little");
+    // whoever comes round has their feet again before the next grab can throw them
+    let mut up = Fighter { phase: FREE, t: 0, ..thrown };
+    assert!(!crate::strike::can_be_thrown(&r, &up));
+    up.t = r.grab.footing_steps;
+    assert!(crate::strike::can_be_thrown(&r, &up));
+    for phase in [WIND, SWING, RECOVER, OPEN] {
+        assert!(!crate::strike::can_be_thrown(&r, &Fighter { phase, ..up }), "a strike beats a grab");
+    }
+}
+
+#[test]
+fn every_weapon_has_its_own_way() {
+    let r = rules();
+    let breath = |by, on| {
+        let (duel, held) = meets(&r, by, on, false, BRACE, 180_000);
+        assert_eq!(held.unwrap().what, What::Block, "{by} on {on}");
+        100_000 - duel.fighters[1].stamina
+    };
+    // an axe breaks guards, a shield spares its owner
+    assert!(breath("axe", "weapon") > breath("mace", "weapon"));
+    assert!(breath("mace", "weapon") > breath("weapon", "weapon"));
+    assert!(breath("weapon", "weapon") > breath("weapon", "shield"));
+    // a mace keeps whoever it hits down for longer
+    let shaken = |by| {
+        let (duel, hit) = meets(&r, by, "weapon", false, 0, 180_000);
+        assert_eq!(hit.unwrap().what, What::Wound, "{by}");
+        duel.fighters[1].t
+    };
+    assert!(shaken("mace") < shaken("weapon"), "{} {}", shaken("mace"), shaken("weapon"));
+    // punches that land come one after the other
+    let quick = |by| {
+        let (duel, hit) = meets(&r, by, "weapon", false, 0, 180_000);
+        assert_eq!(hit.unwrap().what, What::Wound, "{by}");
+        duel.fighters[0].quick
+    };
+    assert!(quick("fists") > 0);
+    assert_eq!(quick("weapon"), 0);
+    // a dagger in the back, and nobody dies from one blow of it
+    let harm = |by, face| meets(&r, by, "weapon", false, 0, face).1.unwrap();
+    let (front, back) = (harm("dagger", 180_000), harm("dagger", 0));
+    assert!(back.damage > front.damage && back.damage <= r.life * 45, "{} {}", front.damage, back.damage);
+}
+
+/// Holds strike for so many steps with this weapon and lets go. How it was let go, and the breath that is left.
+fn held_for(r: &Rules, weapon: &str, steps: u32) -> (i64, i64, i64) {
+    let mut duel = Fight::duel(r);
+    duel.arm(0, gear(weapon, "work"));
+    for n in 0..=steps {
+        let buttons = if n < steps { POWER } else { 0 };
+        let a = Input { buttons, seen: n + 1, ..Input::default() };
+        duel.step(r, &Around::level(&[]), &[a, Input { seen: n + 1, ..Input::default() }]);
+    }
+    let f = duel.fighters[0];
+    (f.phase, f.spent, f.stamina)
+}
+
+#[test]
+fn a_bow_and_a_staff_reward_the_patient_until_the_arms_tire() {
+    use crate::strike::{LOOSED_LONG, LOOSED_QUICK};
+    let r = rules();
+    let bow = |steps| held_for(&r, "bow", steps);
+    assert_eq!(bow(10).0, FREE, "too early: it goes down");
+    assert_eq!((bow(30).0, bow(30).1), (RECOVER, LOOSED_QUICK));
+    assert_eq!((bow(50).0, bow(50).1), (RECOVER, LOOSED));
+    assert_eq!((bow(90).0, bow(90).1), (RECOVER, LOOSED_LONG));
+    assert!(bow(90).2 < bow(50).2);
+    assert_eq!(bow(500).0, FREE, "nobody holds it for ever");
+    let speed = |spent| r.arrow_speed(&Fighter { spent, ..Fighter::default() });
+    assert!(speed(LOOSED_QUICK) < speed(LOOSED) && speed(LOOSED) < speed(LOOSED_LONG));
+    let gale = |steps| held_for(&r, "gale", steps);
+    assert_eq!(gale(50).0, FREE, "half a spell is none");
+    assert_eq!((gale(70).1, gale(130).1), (LOOSED, LOOSED_LONG));
+    let (plain, deep) = (r.cast(0).unwrap(), r.cast(DEEP).unwrap());
+    assert!(deep.radius_mm > plain.radius_mm && deep.salt > plain.salt && r.cast(2 * DEEP).is_none());
+}
+
+#[test]
+fn old_content_fights_as_before() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data");
+    let mut old = Content::load(&folder).unwrap();
+    let new = |id: &str| {
+        ["_crush_pct", "_cover_pct", "_beat_steps", "_back_pct", "_flow_steps", "_shake_steps", "_cost_pct"]
+            .iter()
+            .any(|end| id.starts_with("fight_") && id.ends_with(end))
+            || ["fight_grab_", "fight_spell_deep_", "fight_bow_quick_", "fight_bow_steady_"]
+                .iter()
+                .any(|s| id.starts_with(s))
+            || id.ends_with("tire_per_s")
+    };
+    old.balance.retain(|id, _| !new(id));
+    let r = Rules::new(&old).unwrap();
+    let grab = meets(&r, "fists", "weapon", true, BRACE, 180_000).1.unwrap();
+    assert_eq!(grab.what, What::Block);
+    assert_eq!(held_for(&r, "bow", 30).0, FREE);
+    assert_eq!(held_for(&r, "bow", 560).1, LOOSED);
+    assert!(r.weapons.iter().all(|w| (w.crush_pct, w.cost_pct, w.back_pct, w.shake_steps) == (100, 100, 100, 0)));
 }

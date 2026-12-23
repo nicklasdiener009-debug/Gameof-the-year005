@@ -324,7 +324,7 @@ impl World {
         there
             .map(|(id, p)| {
                 // a shot is over at once, so it is heard until every guard has listened
-                let shot = |f: &Fighter| f.phase == ff_combat::RECOVER && f.spent == LOOSED && f.t < LOOK as i64;
+                let shot = |f: &Fighter| f.phase == ff_combat::RECOVER && f.spent >= LOOSED && f.t < LOOK as i64;
                 let strikes =
                     self.fights.fighter(id).is_some_and(|f| !f.bare && (f.phase == ff_combat::SWING || shot(f)));
                 let fast = p.input.right.unsigned_abs().max(p.input.forward.unsigned_abs()) > 64;
