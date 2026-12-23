@@ -871,6 +871,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         45 => PlayerCommand::Refit { entity, kind: MachineId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
+        54 => PlayerCommand::SetCrest { crest: w.amount.try_into().ok()? },
         16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },
         17 => PlayerCommand::ResetPin { entity },
         18 => {

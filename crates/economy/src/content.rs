@@ -156,7 +156,8 @@ fn validate_shop(content: &Content, weights: &BTreeMap<ItemId, i128>) -> Result<
     loop {
         let before = reachable.len();
         for recipe in &content.recipes {
-            if recipe.inputs.iter().all(|(item, _)| reachable.contains(item)) {
+            // A recipe without inputs is a source of its own, not a conversion of shop goods.
+            if !recipe.inputs.is_empty() && recipe.inputs.iter().all(|(item, _)| reachable.contains(item)) {
                 if total(&recipe.outputs)? > total(&recipe.inputs)? {
                     return Err(UnsafeConversion);
                 }

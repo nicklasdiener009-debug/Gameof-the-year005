@@ -8,6 +8,7 @@
 //! come home or are lost like all other goods.
 
 use crate::commands::Who;
+use crate::guards::is_guard;
 use crate::World;
 use ff_api::{PlayerId, Refusal, TeamId};
 use ff_base::wire_struct;
@@ -161,7 +162,8 @@ impl World {
 
     /// Whoever strikes somebody down takes the pieces they had on.
     pub(crate) fn looted(&mut self, by: PlayerId, who: PlayerId) {
-        if by == who {
+        // a guard owns nothing
+        if by == who || is_guard(by) {
             return;
         }
         let gear = self.fights.gear(who);

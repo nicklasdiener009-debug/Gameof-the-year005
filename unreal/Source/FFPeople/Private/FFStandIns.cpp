@@ -20,6 +20,7 @@ namespace
 	// Centimetres. The arm and blade are where the fight rules have them.
 	const FLinearColor Plate(.045f, .045f, .05f);
 	const FLinearColor Thing(.32f, .18f, .07f);
+	const FLinearColor Brass(.45f, .30f, .08f);
 	constexpr double Hip = 85.0, Shoulder = 140.0, Arm = 47.0, Blade = 95.0;
 	/// So far one step goes, and a leg swings at most, in degrees.
 	constexpr double Step = 75.0, Swing = 35.0;
@@ -174,7 +175,9 @@ void AFFStandIns::Tick(float DeltaTime)
 			{
 				if (UMaterialInstanceDynamic* Paint = Part->CreateAndSetMaterialInstanceDynamic(0))
 				{
-					Paint->SetVectorParameterValue(TEXT("Color"), FFTeamColours[Team % UE_ARRAY_COUNT(FFTeamColours)]);
+					// the clockwork guards of a ruin are numbered from 2^31 on: brass, so nobody takes one for a player
+					const bool bGuard = Player >= 0x80000000u;
+					Paint->SetVectorParameterValue(TEXT("Color"), bGuard ? Brass : FFTeamColours[Team % UE_ARRAY_COUNT(FFTeamColours)]);
 				}
 			}
 		}

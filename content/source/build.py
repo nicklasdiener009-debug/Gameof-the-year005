@@ -201,6 +201,8 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "timber_post": ("Timber Post","support",1,(40,400,40),400,"1 timber_beam",{},""),
  "timber_wall": ("Boarded Wall","wall",1,(400,400,20),350,"5 plank, 3 peg",{},"Keeps out the weather, not a raider."),
  "timber_door": ("Boarded Door","gate",1,(400,400,60),350,"6 plank, 4 peg, 1 iron_bar",{},"A wall with a door in it."),
+ "timber_belt_wall": ("Boarded Wall with Opening","wall",1,(400,400,20),300,"4 plank, 3 peg",{},"A belt passes through it."),
+ "plank_belt_floor": ("Plank Floor with Opening","floor",1,(400,20,400),350,"4 plank, 4 peg",{},"A lift passes through it."),
  "shingle_roof": ("Shingle Roof","roof",1,(400,400,400),300,"6 plank, 4 peg, 1 timber_beam",{},"Rises one storey."),
  "shingle_ridge": ("Shingle Ridge","roof",1,(400,200,400),300,"5 plank, 4 peg, 1 timber_beam",{},"The top of a roof."),
  "timber_gable": ("Boarded Gable","wall",1,(400,200,20),300,"2 plank, 2 peg",{},"Closes the end of a ridge."),
@@ -210,6 +212,8 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "stone_post": ("Stone Pillar","support",2,(40,400,40),900,"2 cut_stone, 1 mortar",{},""),
  "stone_wall": ("Workshop Wall","wall",2,(400,400,20),700,"8 brick, 2 mortar",{},"For buildings. Defence needs a thicker wall."),
  "stone_door": ("Workshop Door","gate",2,(400,400,60),700,"8 brick, 2 mortar, 2 iron_fitting",{},"A wall with a door in it."),
+ "stone_belt_wall": ("Workshop Wall with Opening","wall",2,(400,400,20),600,"7 brick, 2 mortar",{},"A belt passes through it."),
+ "stone_belt_floor": ("Stone Floor with Opening","floor",2,(400,20,400),800,"4 cut_stone, 1 mortar",{},"A lift passes through it."),
  "tile_roof": ("Tiled Roof","roof",2,(400,400,400),600,"8 roof_tile, 3 plank, 2 timber_beam",{},"Rises one storey."),
  "tile_ridge": ("Tiled Ridge","roof",2,(400,200,400),600,"6 roof_tile, 2 plank, 1 timber_beam",{},"The top of a roof."),
  "stone_gable": ("Workshop Gable","wall",2,(400,200,20),600,"3 brick, 1 mortar",{},"Closes the end of a ridge."),
@@ -244,8 +248,15 @@ def shell(size, n, tops): w, h, d = size; return [((-w//2, max(0, t-50), d*k//n-
 def gable(size, n, tops): w, h, d = size; return [((w*k//n-w//2, 0, -d//2), (w*(k+1)//n-w//2, t, d//2)) for k, t in enumerate(tops)]
 UP = [25*(k+1) for k in range(16)]; TENT = UP[:8]+UP[7::-1]   # one storey up to the north or east; up and down again
 def doorway(size, wide, high): w, h, d = size; return [((-w//2, 0, -d//2), (-wide//2, h, d//2)), ((wide//2, 0, -d//2), (w//2, h, d//2)), ((-wide//2, high, -d//2), (wide//2, h, d//2))]
+# Openings for belts and lifts. Too low for a person to get through a wall: 1.6 m against 1.8 m of body.
+def window(size, wide, low, high): w, h, d = size; return doorway(size, wide, high) + [((-wide//2, 0, -d//2), (wide//2, low, d//2))]
+def pierced(size, wide): w, h, d = size; return [((-w//2, 0, -d//2), (-wide//2, h, d//2)), ((wide//2, 0, -d//2), (w//2, h, d//2)), ((-wide//2, 0, -d//2), (wide//2, h, -wide//2)), ((-wide//2, 0, wide//2), (wide//2, h, d//2))]
 BOXES = {"timber_stairs": steps((400,400,400), 16), "stone_stairs": steps((400,400,400), 16),
  "timber_door": doorway((400,400,60), 120, 250), "stone_door": doorway((400,400,60), 120, 250), "portcullis": doorway((400,500,60), 200, 300)}
+for made_of in ("timber", "stone"):
+    BOXES[f"{made_of}_belt_wall"] = window((400,400,20), 120, 60, 220)
+for made_of in ("plank", "stone"):
+    BOXES[f"{made_of}_belt_floor"] = pierced((400,20,400), 110)
 for made_of, wall in (("shingle", "timber"), ("tile", "stone")):
     BOXES |= {f"{made_of}_roof": shell((400,400,400), 16, UP), f"{made_of}_ridge": shell((400,200,400), 16, TENT),
               f"{wall}_gable": gable((400,200,20), 16, TENT), f"{wall}_gable_half": gable((400,400,20), 16, UP)}

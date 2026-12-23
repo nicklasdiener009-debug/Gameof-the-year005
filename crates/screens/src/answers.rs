@@ -196,11 +196,20 @@ impl Screens {
         for s in self.game.bag.iter().filter(|s| value(&s.item) > 0.0) {
             *sell.entry(&s.item).or_default() += s.amount;
         }
-        let sell: Vec<Value> =
-            sell.into_iter().map(|(item, have)| json!({"item": item, "have": have, "value": value(item)})).collect();
+        // What the next piece brings: the moving price for what has one, else the value.
+        let row = |(item, have): (&str, u32)| {
+            let moving = self.game.market_goods.iter().find(|g| g.item == item);
+            let percent = moving.map(|g| if g.fresh > 0 { g.percent } else { g.percent.min(100) });
+            let price = value(item) * f64::from(percent.unwrap_or(100)) / 100.0;
+            json!({"item": item, "have": have, "value": value(item), "price": price, "percent": percent,
+                "fresh": moving.map_or(0, |g| g.fresh)})
+        };
+        let sell: Vec<Value> = sell.into_iter().map(row).collect();
         let buy: Vec<Value> =
             self.game.offers.iter().map(|o| json!({"item": o.item, "price": o.price, "left": o.left})).collect();
-        json!({"coins": self.game.coins, "sell": sell, "buy": buy})
+        let bell = (!self.game.market_goods.is_empty())
+            .then(|| json!({"full_left": self.game.market_full_left, "next_s": self.game.market_next_s}));
+        json!({"coins": self.game.coins, "bell": bell, "sell": sell, "buy": buy})
     }
 
     fn machine(&self, entity: u64) -> Option<Value> {
@@ -303,6 +312,12 @@ impl Screens {
     }
 
     fn chest(&self, entity: u64) -> Option<Value> {
+        if let Some(parcel) = self.game.parcels.iter().find(|p| p.entity == entity) {
+            let slots = parcel.holds.len();
+            return Some(
+                json!({"entity": entity, "parcel": true, "slots": slots, "stacks": self.stacks(&parcel.holds)}),
+            );
+        }
         let at = self.game.machine(entity)?;
         let Some(m) = self.all.machines.get(&at.machine) else {
             // A horse or a hand cart.
@@ -390,7 +405,8 @@ impl Screens {
             })
             .collect();
         json!({"stage": self.game.stage, "order": all.stage_order(&self.game.stage), "stages": all.stages.len(),
-            "join_code": self.game.join_code, "delivery": delivery, "steps": steps})
+            "join_code": self.game.join_code, "mark": self.game.mark,
+            "marks_taken": self.game.marks_taken, "delivery": delivery, "steps": steps})
     }
 
     fn body(&self) -> Value {

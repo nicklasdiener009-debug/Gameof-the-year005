@@ -115,6 +115,8 @@ wire_enum! {
         /// Chooses what to fight with and wear, as `ff-combat` counts them: the weapon, then head,
         /// body and limbs. Holds from then on. `Busy` while a sword is drawn nearby.
         44 Equip { gear: [u8; 4] },
+        /// The team's maker's mark, 1 to [`CRESTS`]. No two teams have the same.
+        54 SetCrest { crest: u8 },
     }
 }
 
@@ -274,4 +276,12 @@ impl Wire for Marked {
     fn get(r: &mut Reader) -> Result<Self, Bad> {
         Some(Self(Wire::get(r)?)).filter(Self::good).ok_or(Bad::Value)
     }
+}
+
+/// So many maker's marks there are, numbered from 1.
+pub const CRESTS: u8 = 12;
+
+/// The mark on what a team makes: the one it chose, else the one of its number.
+pub fn crest_of(chosen: Option<u8>, team: crate::TeamId) -> u8 {
+    chosen.unwrap_or((u32::from(team.0) % u32::from(CRESTS)) as u8 + 1)
 }

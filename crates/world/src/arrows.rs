@@ -161,7 +161,7 @@ impl World {
         let place = self.fights.place(who);
         let struck = match place {
             Some((g, i)) => self.fights.groups[g].fight.fighters[i],
-            None => self.fights.newcomer(who, player, &Field { middle: player.pos }),
+            None => self.fights.newcomer(who, self.body_of(who)?, &Field { middle: player.pos }),
         };
         Some((place, struck))
     }
