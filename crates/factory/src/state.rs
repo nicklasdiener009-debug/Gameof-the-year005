@@ -154,9 +154,19 @@ impl Site {
                 (boosts(parts) > 0).then_some((*entity, *parts))
             })
             .collect();
-        // Before the counts stands the list of slots, before the speed parts both, if need be
-        // empty ones.
-        if !slotted.is_empty() || !counting.is_empty() || !boosted.is_empty() {
+        let yards: Vec<_> = self
+            .built
+            .iter()
+            .filter_map(|(entity, b)| {
+                let Built::Node(n) = b else { return None };
+                let What::Store(s) = &self.nodes[*n].what else { return None };
+                (s.later && !s.items.is_empty())
+                    .then_some((*entity, s.items.iter().copied().collect::<BTreeMap<_, _>>()))
+            })
+            .collect();
+        // Each of these lists stands after the ones before it, if need be empty ones.
+        let later = !boosted.is_empty() || !yards.is_empty();
+        if !slotted.is_empty() || !counting.is_empty() || later {
             (slotted.len() as u64).put(out);
             for (entity, parts, runs) in slotted {
                 entity.put(out);
@@ -164,15 +174,18 @@ impl Site {
                 runs.put(out);
             }
         }
-        if !counting.is_empty() || !boosted.is_empty() {
+        if !counting.is_empty() || later {
             counting.put(out);
         }
-        if !boosted.is_empty() {
+        if later {
             (boosted.len() as u64).put(out);
             for (entity, parts) in boosted {
                 entity.put(out);
                 parts[PART_SLOTS..].iter().for_each(|p| p.put(out));
             }
+        }
+        if !yards.is_empty() {
+            yards.put(out);
         }
     }
 
@@ -210,6 +223,7 @@ impl Site {
                 let burning = e.burning.and_then(|i| e.fuels.get(usize::from(i)));
                 burning.map(|(p, _)| (p.item, e.run.left(now))).put(out);
             }
+            What::Store(s) if s.later => {}
             What::Store(s) => s.items.iter().copied().collect::<BTreeMap<_, _>>().put(out),
             What::Tank(t) => (t.have > 0).then_some((t.item, t.have)).into_iter().collect::<BTreeMap<_, _>>().put(out),
             What::Junction(j) => {
@@ -318,7 +332,11 @@ impl Site {
             check(counted > 0 || r.left() > 0)?;
         }
         if r.left() > 0 {
-            site.read_boosts(content, r)?;
+            let boosted = site.read_boosts(content, r)?;
+            check(boosted > 0 || r.left() > 0)?;
+        }
+        if r.left() > 0 {
+            site.read_yards(content, r)?;
         }
         // Only now is it known how fast each may be set: the content may allow less than
         // before.
@@ -354,7 +372,7 @@ impl Site {
             if let What::Works(w) = &mut node.what {
                 w.runs = runs;
             }
-            node.fit(content);
+            node.fit(content, self.floor.clock.now);
             if let What::Works(w) = &mut node.what {
                 w.drop_free_run();
             }
@@ -389,9 +407,25 @@ impl Site {
         Ok(found)
     }
 
-    fn read_boosts(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
+    /// What lies in rail yards, river docks and animal pens.
+    fn read_yards(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
         let count = r.length()?;
         check(count > 0)?;
+        let mut last = None;
+        for _ in 0..count {
+            let entity = EntityId::get(r)?;
+            rising(&mut last, entity)?;
+            let n = self.node(entity).map_err(|_| Bad::Value)?;
+            let inside = read_amounts(content, r)?;
+            let What::Store(s) = &mut self.nodes[n].what else { return Err(Bad::Value) };
+            check(s.later && !inside.is_empty() && inside.keys().all(|i| is_solid(content, *i)))?;
+            inside.into_iter().for_each(|(item, amount)| s.add(item, amount));
+        }
+        Ok(())
+    }
+
+    fn read_boosts(&mut self, content: &Content, r: &mut Reader) -> Result<usize, Bad> {
+        let count = r.length()?;
         let mut last = None;
         for _ in 0..count {
             let entity = EntityId::get(r)?;
@@ -405,7 +439,7 @@ impl Site {
             check(found)?;
             self.nodes[n].parts = slots;
         }
-        Ok(())
+        Ok(count)
     }
 
     /// For engines that leave something: how many of each fuel since the last time.
@@ -553,6 +587,7 @@ impl Site {
                     }
                 }
             }
+            What::Store(s) if s.later => {}
             What::Store(s) => {
                 let mut inside = read_amounts(content, r)?;
                 // It was a tank before an update.
@@ -596,7 +631,7 @@ impl Site {
                 )?;
             }
         }
-        node.fit(content);
+        node.fit(content, self.floor.clock.now);
         self.apply(content, Plan::Node(entity, Box::new(node)));
         Ok(())
     }

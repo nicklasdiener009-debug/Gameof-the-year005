@@ -148,7 +148,7 @@ pub struct Guest {
     own: BTreeMap<SiteId, u32>,
     /// From where it looked around the last time. `seen` is always what can be seen from there.
     looked: Option<Pos>,
-    /// The own team's cart yards. All of them are known, however far, because routes go far.
+    /// The own team's yards for carts, rail carts and barges. All of them are known, however far, because routes go far.
     yards: BTreeSet<EntityId>,
     /// The sites of those that are near enough to look into.
     yard_sites: BTreeSet<SiteId>,
@@ -708,9 +708,8 @@ fn ride(game: &Game, player: PlayerId) -> Option<Ride> {
 }
 
 fn is_yard(game: &Game, built: &Built, team: TeamId) -> bool {
-    let yard = game.world.content().find_machine(ff_animals::carts::YARD);
     matches!(built.shape, ff_building::Shape::Block { kind: BuildKind::Machine { id }, .. }
-        if built.team == team && Some(id) == yard)
+        if built.team == team && ff_animals::carts::yard_kind(game.world.content(), id).is_some())
 }
 
 fn shown(entity: EntityId, built: &Built) -> Placed {

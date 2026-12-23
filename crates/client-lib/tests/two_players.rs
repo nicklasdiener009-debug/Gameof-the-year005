@@ -158,6 +158,36 @@ fn two_players_use_the_same_chest() {
 }
 
 #[test]
+fn two_players_open_the_same_saddlebags() {
+    let mut g = Game::new("menus-horse");
+    let horse = new_vehicle(&mut g.stage, 0, "riding_horse", 0);
+    g.stage.conjure(0, &["plank"]);
+    let had = g.stage.players[0].has("plank");
+    g.run(30);
+    let screen = Screen::Chest(u64::from(horse.0));
+    (0..2).for_each(|who| g.open(who, screen));
+    assert!((0..2).all(|who| g.sees(who, "Give back")));
+    let put = json!({"do": "put", "entity": horse.0, "item": "plank", "amount": had});
+    assert_eq!(g.send(0, put), json!({"ok": true}));
+    g.run(120);
+
+    // Bob sees what Ada stored, and takes it.
+    let held = g.ask(1, json!({"ask": "chest", "entity": horse.0}));
+    assert_eq!(held["stacks"][0]["item"], "plank", "{held}");
+    g.click(1, "Take all");
+    g.run(120);
+    assert_eq!(g.stage.players[1].has("plank"), had);
+    assert_eq!(g.ask(0, json!({"ask": "chest", "entity": horse.0}))["stacks"], json!([]));
+
+    // Ada gives the horse back: her window closes, Bob's says that it is gone.
+    g.click(0, "Give back");
+    g.run(120);
+    assert!(!g.desks[0].menus.is_open());
+    assert!(g.stage.players.iter().all(|p| p.client.vehicles().is_empty()));
+    assert!(g.desks[1].menus.is_open() && !g.sees(1, "Give back"));
+}
+
+#[test]
 fn two_players_look_at_the_same_machine() {
     let mut g = Game::new("menus-machine");
     g.stage.conjure(0, &GOODS);

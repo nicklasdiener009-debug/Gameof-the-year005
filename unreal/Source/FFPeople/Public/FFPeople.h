@@ -9,6 +9,7 @@ class USkeletalMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UFFLinkSubsystem;
+struct FfBody;
 struct FfFrame;
 
 /// Everybody who isn't fighting, and the own player's arms. Make/people.py makes what it draws with.

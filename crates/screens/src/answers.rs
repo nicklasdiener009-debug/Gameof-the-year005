@@ -309,7 +309,13 @@ impl Screens {
             );
         }
         let at = self.game.machine(entity)?;
-        let m = self.all.machines.get(&at.machine)?;
+        let Some(m) = self.all.machines.get(&at.machine) else {
+            // A horse or a hand cart.
+            let t = self.all.transports.get(&at.machine)?;
+            return Some(
+                json!({"entity": entity, "machine": t.id, "of": "transport", "slots": t.slots, "tank_l": 0.0, "stacks": self.stacks(&at.holds)}),
+            );
+        };
         Some(
             json!({"entity": entity, "machine": m.id, "slots": m.slots, "tank_l": m.tank_l, "stacks": self.stacks(&at.holds)}),
         )
