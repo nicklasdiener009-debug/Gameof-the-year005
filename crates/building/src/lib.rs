@@ -422,7 +422,6 @@ impl Building {
         if from == to || via.len() > MOST_VIA {
             return Err(Refusal::Invalid {});
         }
-        let transport = content.transport(kind).ok_or(Refusal::NoSuchThing {})?;
         let ends = (self.get(from.entity), self.get(to.entity));
         let (Some(a), Some(b)) = ends else { return Err(Refusal::NoSuchThing {}) };
         if a.team != team || b.team != team {
