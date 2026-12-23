@@ -33,6 +33,8 @@ pub struct Kit {
     pub words: Words,
     /// Everything on this frame that can be pressed, by its words.
     pub spoken: std::cell::RefCell<Vec<(String, Rect, bool)>>,
+    /// One of them was pressed on this frame, for the click that is heard.
+    pub clicked: std::cell::Cell<bool>,
 }
 
 /// A number in an answer of the core.
@@ -251,6 +253,7 @@ impl Kit {
     /// What a screen reader says, and what tests look for.
     pub fn speak(&self, response: &Response, words: &str, on: bool) {
         self.spoken.borrow_mut().push((words.to_owned(), response.rect, on));
+        self.clicked.set(self.clicked.get() || on && response.clicked());
         response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, on, words));
     }
 

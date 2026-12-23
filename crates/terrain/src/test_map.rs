@@ -34,6 +34,9 @@ fn resources(content: &Content) -> Vec<ResourceId> {
         .collect();
     all.sort_unstable();
     all.dedup();
+    // Of the later stages, what pipes start from, so that first play can try them. At the end,
+    // so that the places before them stay where they are.
+    all.extend(["water_spring", "rock_oil_seep"].into_iter().filter_map(|id| content.find_resource(id)));
     all
 }
 
