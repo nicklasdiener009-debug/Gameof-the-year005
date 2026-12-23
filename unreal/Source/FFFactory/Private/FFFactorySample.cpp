@@ -72,7 +72,15 @@ FFFactorySample::FFFactorySample(const FString& Marks, double Time, double Step)
 			const FfRow Row = {{At.X, At.Y, At.Z}, 0.f, 0.f, 1.f, {Data.X, Data.Y, Data.Z, Data.W}};
 			Found.FindOrAdd(Key).Add(Row);
 		};
-		const uint32 Hearth = ModelNumber(Marks, TEXT("hearth"));
+		// As in a real factory: many kinds, of which the hearth is the heaviest.
+		TArray<uint32> Machines = {uint32(ModelNumber(Marks, TEXT("hearth")))};
+		for (const TCHAR* Name : {TEXT("ore_washer"), TEXT("kiln"), TEXT("sorter"), TEXT("mill"), TEXT("joiner_bench"), TEXT("wall_store"), TEXT("clockwork_assembler")})
+		{
+			if (const int32 Number = ModelNumber(Marks, Name))
+			{
+				Machines.Add(uint32(Number));
+			}
+		}
 		const uint32 Belt = ModelNumber(Marks, TEXT("belt_1"));
 		const int32 Long = ModelNumber(Marks, TEXT("belt_1_x8"));
 		const uint32 Leg = ModelNumber(Marks, TEXT("belt_leg"));
@@ -92,8 +100,9 @@ FFFactorySample::FFFactorySample(const FString& Marks, double Time, double Step)
 			const bool bFar = IsFar(At);
 			// One in five waits, so that the difference shows.
 			const FVector4f Data(FMath::Frac(i * 0.618f), i % 5 == 4 ? 0.f : 0.0625f, i % 5 == 4 ? 1.f : 0.f, -1.f);
-			Add(FF_DRAW_MACHINE, Hearth, At, Data);
-			if (!bFar)
+			const int32 Kind = i % Machines.Num();
+			Add(FF_DRAW_MACHINE, Machines[Kind], At, Data);
+			if (!bFar && Kind == 0)
 			{
 				Add(FF_DRAW_FIRE, 0, At + FVector3f(0.f, 1.12f, -0.95f), Data);
 				Add(FF_DRAW_LIGHT, 0, At + FVector3f(0.f, 1.62f, -1.4f), Data);

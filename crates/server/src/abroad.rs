@@ -11,7 +11,7 @@
 use crate::files;
 use crate::game::{token_hash, visitor_key, Entry};
 use crate::matchmaking::Matchmaking;
-use crate::rounds::{named, numbered};
+use crate::rounds::{add_pieces, coming_home, named, numbered};
 use crate::server::{say, Client, Server, Waiting};
 use ff_api::{PlayerId, ServerCommand, TripId};
 use ff_base::Wire;
@@ -223,8 +223,12 @@ impl Server {
         }
         let leaving: Vec<(TripId, NamedGoods)> = {
             let world = &self.home.game.world;
-            let goods = |g: &BTreeMap<_, u64>| named(world.content(), g.iter().map(|(i, n)| (*i, *n)));
-            world.guests().leaving.iter().map(|(t, g)| (*t, goods(g))).collect()
+            let goods = |t, g: &BTreeMap<_, u64>| {
+                let mut goods = named(world.content(), g.iter().map(|(i, n)| (*i, *n)));
+                add_pieces(&mut goods, world.content(), world.carried_pieces(t));
+                goods
+            };
+            world.guests().leaving.iter().map(|(t, g)| (*t, goods(*t, g))).collect()
         };
         for (trip, home) in leaving {
             if a.due((6, Some(trip)), PAUSE) {
@@ -280,7 +284,8 @@ impl Server {
             .filter(|(_, away)| !self.rounds.is_round(away.host))
             .filter_map(|(p, away)| Some((world.players().get(p)?.name.clone(), away)))
             .map(|(name, away)| {
-                let goods = named(content, away.goods.iter().map(|(i, n)| (*i, *n)));
+                let mut goods = named(content, away.goods.iter().map(|(i, n)| (*i, *n)));
+                add_pieces(&mut goods, content, world.taken_pieces(away.trip));
                 (name, away.trip, away.host, away.stage == (ff_trips::Stage::Departing {}), goods)
             })
             .collect();
@@ -345,8 +350,8 @@ impl Server {
                     LineState::Cancelled {} => &line.brought,
                     LineState::Void {} => &line.owns,
                 };
-                match numbered(self.home.game.world.content(), goods) {
-                    Some(goods) => self.at_home(ServerCommand::TripEnded { trip, goods })?,
+                match coming_home(self.home.game.world.content(), &line, goods) {
+                    Some(commands) => commands.into_iter().try_for_each(|c| self.at_home(c))?,
                     None => say(&format!("trip {trip:?} brings goods that this content does not know")),
                 }
             }
@@ -498,9 +503,13 @@ impl Server {
             raids.raid_of(RaidId(v.raid)).is_some_and(|r| r.1 == Side::Raided {}) && v.content == self.opening.content
         };
         if let (Some(v), Some(key)) = (listed.as_ref().filter(running), key) {
-            let goods = numbered(self.home.game.world.content(), &v.goods).unwrap_or_default();
+            let (goods, pieces) = numbered(self.home.game.world.content(), &v.goods).unwrap_or_default();
             let (raid, name, trip, run) = (v.raid, v.name.clone(), v.trip, who.run);
             let visit = Entry::Visit { raid, name, trip, goods, token: hash, run };
+            if !pieces.is_empty() {
+                let command = ServerCommand::CarryPieces { trip, pieces };
+                self.home.carry_out(&Entry::Server { command })?.map_err(|why| format!("pieces: {why:?}"))?;
+            }
             match self.home.carry_out(&visit)? {
                 Ok(()) => {
                     let player = self.home.game.person(&key).map(|p| p.player);
@@ -515,6 +524,9 @@ impl Server {
                 }
                 Err(why) => {
                     say(&format!("{} can't come in: {why:?}", who.name));
+                    // their pieces go home with the ledger, so none are kept here
+                    let command = ServerCommand::CarryPieces { trip, pieces: vec![] };
+                    self.home.carry_out(&Entry::Server { command })?.map_err(|why| format!("pieces: {why:?}"))?;
                     if before.is_none() {
                         self.cancel(a, trip)?;
                     }

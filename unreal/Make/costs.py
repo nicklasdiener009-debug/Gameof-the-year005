@@ -59,12 +59,13 @@ def finished(costs, where, views, middle, trials):
 
 
 def turns(costs, where={}):
-    """The whole sets, there and back again, so that a Mac that warms up slows all of them alike."""
+    """The whole sets, there and back again, so that a Mac that warms up slows all of them alike.
+    Pictures and parts come from the last round: in the first one the land of a far view may still be loading."""
     whole = where.get("whole", costs["whole"])
     if any(one["set"].keys() != whole[0]["set"].keys() for one in whole):
         raise ValueError("every whole set must name the same settings, or it keeps some of the one before it")
-    return [{"name": one["name"], "set": {k: str(v) for k, v in one["set"].items()}, "picture": n == 0, "parts": n == 0}
-            for n in range(costs["rounds"]) for one in (whole if n % 2 == 0 else whole[::-1])]
+    return [{"name": one["name"], "set": {k: str(v) for k, v in one["set"].items()}, "picture": last, "parts": last}
+            for n in range(costs["rounds"]) for last in [n == costs["rounds"] - 1] for one in (whole if n % 2 == 0 else whole[::-1])]
 
 
 def compared(rows):
@@ -82,6 +83,16 @@ def compared(rows):
 def levels(costs, quality):
     """The plan's settings with the game's quality levels as the whole sets."""
     return dict(costs, whole=quality["levels"])
+
+
+def steps(costs, quality):
+    """The usual level with one thing after another taken from a dearer one: what does each cost, and what does it show?"""
+    want = costs["steps"]
+    base = {**next(level for level in quality["levels"] if level["name"] == want["from"])["set"], **want["also"]}
+    if unknown := {key for one in want["sets"] for key in one["set"]} - base.keys():
+        raise ValueError(f"steps change {' '.join(sorted(unknown))}, which the others then keep")
+    places = {name: {k: v for k, v in where.items() if k != "whole"} for name, where in costs["places"].items()}
+    return dict(costs, places=places, whole=[{"name": one["name"], "set": {**base, **one["set"]}} for one in want["sets"]])
 
 
 def reached(rows, quality):

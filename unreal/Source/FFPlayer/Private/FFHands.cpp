@@ -5,6 +5,7 @@
 #include "FFKeys.h"
 #include "FFLinkSubsystem.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/ConfigCacheIni.h"
 
 namespace
 {
@@ -25,7 +26,18 @@ namespace
 	constexpr double GlideMost = 400.0;
 	constexpr double SaidFor = 1.2;
 
-	/// What the number keys take in hand, until players can fill the bar themselves.
+	/// A number key that stays down this long puts what was in hand on that number.
+	constexpr double PinAfter = 0.4;
+	const TCHAR* const KeptBar = TEXT("FactoryFighter.Bar");
+	/// The outline of what was placed: how long it shows, and how much it swells.
+	constexpr double FlashFor = 0.25;
+	constexpr double FlashSwell = 0.05;
+	/// A refused click: how long the sketch shakes, how often it swings and how far in cm.
+	constexpr double ShakeFor = 0.2;
+	constexpr double ShakeSwings = 3.0;
+	constexpr double ShakeFar = 7.0;
+
+	/// What the number keys take in hand until the player puts something else there.
 	const TPair<const TCHAR*, const TCHAR*> Bar[] = {
 		{TEXT("machine"), TEXT("hearth")}, {TEXT("machine"), TEXT("shaping_bench")}, {TEXT("line"), TEXT("belt_1")},
 		{TEXT("junction"), TEXT("splitter")}, {TEXT("junction"), TEXT("merger")}, {TEXT("line"), TEXT("lift_1")},
@@ -66,6 +78,12 @@ namespace
 			: Kind == TEXT("line") || Kind == TEXT("junction") ? FF_TRANSPORT
 			: Kind == TEXT("remove") ? FF_REMOVER
 			: Kind == TEXT("copy") ? FF_COPIER : FF_NOTHING;
+	}
+
+	/// Only what is built can go on a number.
+	bool IsPlaced(const FString& Kind)
+	{
+		return Kind == TEXT("machine") || Kind == TEXT("structure") || Kind == TEXT("line") || Kind == TEXT("junction");
 	}
 
 	bool IsLine(uint32 Sort)
@@ -181,6 +199,16 @@ AFFHands::AFFHands()
 	Rods->SetCastShadow(false);
 	Rods->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Rods->SetVisibility(false);
+	Flash = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Flash"));
+	Flash->SetupAttachment(Rods);
+	Flash->SetUsingAbsoluteLocation(true);
+	Flash->SetUsingAbsoluteRotation(true);
+	Flash->SetUsingAbsoluteScale(true);
+	Flash->SetMobility(EComponentMobility::Movable);
+	Flash->SetNumCustomDataFloats(4);
+	Flash->SetCastShadow(false);
+	Flash->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Flash->SetVisibility(false);
 	for (const TPair<const TCHAR*, const TCHAR*>& Slot : Bar)
 	{
 		Now.Slots.Emplace(Slot.Key, Slot.Value);
@@ -198,6 +226,8 @@ void AFFHands::BeginPlay()
 	}
 	Rods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
 	Rods->SetMaterial(0, Line);
+	Flash->SetStaticMesh(Rods->GetStaticMesh());
+	Flash->SetMaterial(0, Line);
 }
 
 const FfBuildable* AFFHands::Buildable(uint32 List, int32 Id) const
@@ -237,6 +267,51 @@ void AFFHands::Hold(UFFLinkSubsystem& Game, const FString& Kind, const FString& 
 	}
 }
 
+void AFFHands::ReadBar(UFFLinkSubsystem& Game)
+{
+	for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Bar)); ++I)
+	{
+		Now.Slots[I] = {Bar[I].Key, Bar[I].Value};
+		FString Text, Kind, Id;
+		// The file can hold anything, and a thing can be gone in this version.
+		if (!GConfig->GetString(KeptBar, *FString::Printf(TEXT("Slot%d"), I), Text, GGameUserSettingsIni)
+			|| !Text.Split(TEXT(":"), &Kind, &Id) || !IsPlaced(Kind))
+		{
+			continue;
+		}
+		const uint32 List = ListOf(Kind);
+		const TPair<FString, FString> Found = Words(List, Game.Library().find(Game.Client(), List, TCHAR_TO_UTF8(*Id)));
+		if (Found.Key == Kind && Found.Value == Id)
+		{
+			Now.Slots[I] = Found;
+		}
+	}
+}
+
+void AFFHands::Pin(UFFLinkSubsystem& Game, uint32 SlotsHeld)
+{
+	if (!(SlotsHeld & (1u << Pinning)))
+	{
+		Pinning = INDEX_NONE;
+		return;
+	}
+	if (Clock - PinningSince < PinAfter)
+	{
+		return;
+	}
+	if (IsPlaced(HeldBefore.Key))
+	{
+		Now.Slots[Pinning] = HeldBefore;
+		GConfig->SetString(KeptBar, *FString::Printf(TEXT("Slot%d"), Pinning),
+			*(HeldBefore.Key + TEXT(":") + HeldBefore.Value), GGameUserSettingsIni);
+		GConfig->Flush(false, GGameUserSettingsIni);
+		// The key went down as a tap would: back to what was in hand.
+		Hold(Game, HeldBefore.Key, HeldBefore.Value);
+		Say(FString::Printf(TEXT("On key %d now"), (Pinning + 1) % 10), false);
+	}
+	Pinning = INDEX_NONE;
+}
+
 void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 {
 	if (KindsOf != Game.Client())
@@ -253,6 +328,7 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 				Kinds.Add({Kind.list, Kind.id}, &Kind);
 			}
 		}
+		ReadBar(Game);
 	}
 	for (const uint32 Entity : MakeArrayView(Frame.gone, Frame.gone_count))
 	{
@@ -325,10 +401,19 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 
 	if (!bAway && Now.Slots.IsValidIndex(Fingers.Slot))
 	{
+		// A tap acts at once. What was in hand is kept in mind, in case the key stays down.
+		Pinning = Fingers.Slot;
+		PinningSince = Clock;
+		HeldBefore = Now.Held;
 		const TPair<FString, FString>& Slot = Now.Slots[Fingers.Slot];
 		const uint32 List = ListOf(Slot.Key);
 		Game.Library().swap(Game.Client(), List, Game.Library().find(Game.Client(), List, TCHAR_TO_UTF8(*Slot.Value)));
 	}
+	if (Pinning != INDEX_NONE)
+	{
+		Pin(Game, bAway ? 0 : Fingers.SlotsHeld);
+	}
+	ShakeSide = FVector::CrossProduct(FVector::UpVector, Way).GetSafeNormal();
 
 	FfFingers Down = {};
 	Down.size = sizeof(Down);
@@ -362,6 +447,7 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 	}
 	Help(Game, *Frame, *Hands);
 	Draw(*Hands, Seconds);
+	FadeFlash();
 	if (!(Now == Before))
 	{
 		OnShown.Broadcast(Now);
@@ -406,6 +492,10 @@ void AFFHands::Feel(const FfHands& Hands)
 			break;
 		case FF_FELT_REFUSES:
 			Say(Why(Felt.why), true);
+			ShookAt = Clock;
+			break;
+		case FF_FELT_STRIKES:
+			StartFlash();
 			break;
 		case FF_FELT_FINE:
 			Say(Felt.on ? TEXT("Fine grid") : TEXT("Normal grid"), false);
@@ -511,6 +601,10 @@ void AFFHands::Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& 
 		return;
 	case FF_NO_RAID: Say(FString::Printf(TEXT("Nobody to raid at %02d:00"), Note.item), false); return;
 	case FF_TRIP_OVER: Say(Note.amount ? TEXT("You made it home with what you carried") : TEXT("Lost out there. What you carried is gone"), !Note.amount); return;
+	case FF_DANGER:
+		Say(Note.item ? TEXT("Guards are coming for what you found!") : Note.amount > 1
+			? TEXT("What you carry draws the guards. Some will come") : TEXT("The guards look out for you now"), Note.item || Note.amount > 1);
+		return;
 	case FF_RAID_STARTED: Say(Note.amount ? TEXT("Raiders are coming!") : TEXT("The raid has started"), Note.amount != 0); return;
 	case FF_RAID_ENDED: Say(Note.amount ? TEXT("The raid is over") : TEXT("The raid is over and did not count"), false); return;
 	case FF_WALL_ATTACKED: Say(TEXT("A wall is under attack"), true); return;
@@ -858,6 +952,12 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 		break;
 	}
 
+	// Kept for the flash: the click that places it comes in a later frame.
+	const bool bWouldPlace = Look.ready && Look.why == FF_OK
+		&& (Look.ghost == FF_GHOST_BLOCK || Look.ghost == FF_GHOST_LINE || Look.ghost == FF_GHOST_SECTION);
+	LastGhost = bWouldPlace ? Sketch : FSketch();
+	LastPlace = Place;
+
 	// What is still to come stands still, so nothing glides while it is there.
 	if (Hands.left_count > 0 || Hands.going_count > 0)
 	{
@@ -883,6 +983,17 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 				}
 				DrawStanding(Sketch, Near);
 			}
+		}
+	}
+
+	const double Shaken = (Clock - ShookAt) / ShakeFor;
+	if (Shaken < 1.0)
+	{
+		const double Aside = ShakeFar * (1.0 - Shaken) * FMath::Sin(Shaken * ShakeSwings * UE_DOUBLE_PI);
+		const FVector Off = Place.InverseTransformVectorNoScale(ShakeSide) * Aside;
+		for (FTransform& Rod : Sketch.Rods)
+		{
+			Rod.AddToTranslation(Off);
 		}
 	}
 
@@ -926,5 +1037,51 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 	for (int32 I = 0; I < Sketch.Rods.Num(); ++I)
 	{
 		Rods->SetCustomData(I, MakeArrayView(&Sketch.Numbers[I * 4], 4), I == Sketch.Rods.Num() - 1);
+	}
+}
+
+void AFFHands::StartFlash()
+{
+	if (LastGhost.Rods.IsEmpty())
+	{
+		return;
+	}
+	// Around its own middle, so that a long row swells evenly.
+	FBox Around(ForceInit);
+	for (const FTransform& Rod : LastGhost.Rods)
+	{
+		Around += Rod.GetLocation();
+	}
+	const FVector Middle = Around.GetCenter();
+	TArray<FTransform> Centred = LastGhost.Rods;
+	for (FTransform& Rod : Centred)
+	{
+		Rod.AddToTranslation(-Middle);
+	}
+	Flash->ClearInstances();
+	Flash->AddInstances(Centred, false);
+	Flash->SetWorldLocationAndRotation(LastPlace.TransformPosition(Middle), LastPlace.GetRotation());
+	// Its colours stay here, to be made brighter and fainter frame by frame.
+	FlashColours = LastGhost.Numbers;
+	FlashedAt = Clock;
+	// One flash for one placing.
+	LastGhost = FSketch();
+}
+
+void AFFHands::FadeFlash()
+{
+	const double Part = (Clock - FlashedAt) / FlashFor;
+	const bool bOn = FlashedAt >= 0.0 && Part < 1.0;
+	Flash->SetVisibility(bOn);
+	if (!bOn)
+	{
+		return;
+	}
+	Flash->SetWorldScale3D(FVector(1.0 + FlashSwell * FMath::Sin(Part * UE_DOUBLE_HALF_PI)));
+	const int32 Count = FlashColours.Num() / 4;
+	for (int32 I = 0; I < Count; ++I)
+	{
+		const float Bright[4] = {FlashColours[I * 4] * 2.f, FlashColours[I * 4 + 1] * 2.f, FlashColours[I * 4 + 2] * 2.f, float(1.0 - Part)};
+		Flash->SetCustomData(I, MakeArrayView(Bright, 4), I == Count - 1);
 	}
 }

@@ -55,6 +55,8 @@ item.braced_frame.description | Wood and iron, finally on the same side. Needed 
 # ---- cloth, rope and leather
 item.flax_fibre.description | Flax with the straw combed out. Soft, pale and ready to spin.
 item.chaff.description | Straw left over from combing. Horses eat it, and it keeps the horse mill turning.
+item.raw_meat.description | Fresh from the pen or the hunt. Smoke it before it turns.
+item.smoked_meat.description | Cured over charcoal. It keeps for weeks and sells well.
 item.fodder.description | Barley and chaff pressed into a bale. One bale keeps a horse busy for a good while.
 item.barley_bread.description | A dense brown loaf. Whoever has eaten it gets their breath back sooner, but their wounds close more slowly.
 item.barley_pottage.description | A thick bowl of barley. Wounds close sooner on a full belly, and the legs are a little heavy.
@@ -146,6 +148,7 @@ item.forced_draught.description | Blows air into an engine. Much more force from
 machine.hearth.description | Melts ore into bars. One thing in, one thing out, and warm hands all winter.
 machine.shaping_bench.description | Saws, bends and hammers one material into one part. Your first real helper.
 machine.mill.description | A heavy hammer lifted by a turning shaft. It breaks stems and beats metal into sheets.
+machine.stock_pen.description | Keeps animals and feeds them fodder. Gives meat and hides.
 machine.kiln.description | Burns bricks, lime and charcoal. Fuel comes in next to the goods, so feed both sides.
 machine.joiner_bench.description | Puts two parts together. If one side runs out, the other side waits.
 machine.weaving_shed.description | Turns thread into cloth and belting, row after row after row.

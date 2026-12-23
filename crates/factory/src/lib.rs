@@ -262,6 +262,13 @@ impl Factory {
         all
     }
 
+    /// What can be taken out by hand right now: `contents` without what is being worked on.
+    pub fn takeable(&self, content: &Content, entity: EntityId) -> Vec<Stack> {
+        let mut all = self.site_of(entity).map_or(vec![], |s| s.stacks(entity, false));
+        all.retain(|s| site::is_solid(content, s.item));
+        all
+    }
+
     /// The solids in a machine, one pile at a time: what `contents` would give, without
     /// searching the sites or making a list. For whoever looks through a whole factory.
     pub fn each_inside(&self, content: &Content, site: SiteId, entity: EntityId, mut each: impl FnMut(ItemId, u32)) {

@@ -267,15 +267,78 @@ pub fn read_log(bytes: &[u8]) -> Result<Log<'_>, Error> {
     }
 }
 
-/// Writes one log. Records wait in memory until `flush`.
-pub struct LogWriter {
+/// The file of a log that is being written. It goes to another thread for a flush and comes back.
+pub(crate) struct LogFile {
     name: String,
     file: Box<dyn DiskFile>,
     secret: u64,
     /// Length of the file: where the next batch goes.
     at: u64,
-    /// The next batch. Its first bytes are kept free for the frame.
+}
+
+impl LogFile {
+    /// The log exists on disk, under its name, when this returns. Its first record is the
+    /// hash of the save, because the header has no place for the step.
+    pub fn create(disk: &dyn Disk, name: &str, head: &LogHead, step: u64) -> Result<Self, Error> {
+        // Random keys from the operating system; nothing else in std gives any.
+        Self::create_with(disk, name, head, step, RandomState::new().build_hasher().finish())
+    }
+
+    fn create_with(disk: &dyn Disk, name: &str, head: &LogHead, step: u64, secret: u64) -> Result<Self, Error> {
+        let mut first = head_bytes(head, secret);
+        let mut batch = vec![0; FRAME];
+        put_record(&mut batch, &Record::Hash { step, hash: head.state });
+        seal(&mut batch, secret, HEADER as u64);
+        first.extend_from_slice(&batch);
+        let mut file = doing(disk.create(name), "creating", name)?;
+        doing(file.write(0, &first).and_then(|()| file.sync()), "writing", name)?;
+        doing(disk.sync_folder(), "flushing the folder of", name)?;
+        Ok(Self { name: name.into(), file, secret, at: first.len() as u64 })
+    }
+
+    /// Writes one batch and flushes it. If the disk is full, `make_room` may change that; if it
+    /// says so, the same bytes are written to the same place once more.
+    pub fn append(&mut self, batch: &mut [u8], make_room: impl FnOnce() -> bool) -> Result<(), Error> {
+        seal(batch, self.secret, self.at);
+        let end = self.at + batch.len() as u64;
+        if end > MAX_LOG {
+            return Err(Error::TooLarge { bytes: end, limit: MAX_LOG }.within(&self.name));
+        }
+        let mut written = self.file.write(self.at, batch);
+        if written.as_ref().is_err_and(|e| e.kind() == ErrorKind::StorageFull) && make_room() {
+            written = self.file.write(self.at, batch);
+        }
+        doing(written.and_then(|()| self.file.sync()), "writing", &self.name)?;
+        self.at = end;
+        Ok(())
+    }
+
+    /// Marks a log whose records are all on disk already as closed. Only for readers of
+    /// the file; nothing depends on it, so it isn't waited for.
+    pub fn close(mut self) {
+        let mut batch = vec![0; FRAME];
+        put_record(&mut batch, &Record::End);
+        seal(&mut batch, self.secret, self.at);
+        let _ = self.file.write(self.at, &batch);
+    }
+}
+
+/// What goes to disk in one flush.
+pub(crate) struct Batch {
+    /// Its first bytes are kept free for the frame.
+    pub bytes: Vec<u8>,
+    /// Once it is on disk, all steps before this one are.
+    pub step: u64,
+}
+
+/// Writes one log. Records wait in memory until `flush`.
+pub struct LogWriter {
+    /// Away while another thread writes.
+    file: Option<LogFile>,
+    /// The next batch.
     waiting: Vec<u8>,
+    /// Written, and on the way to the disk.
+    written: u64,
     /// The step of the last record.
     last: u64,
     flushed: u64,
@@ -289,30 +352,13 @@ impl LogWriter {
         Self::start(&Folder::new(path.parent().unwrap_or(Path::new(""))), &name, head, step)
     }
 
-    /// The log exists on disk, under its name, when this returns. Its first record is the
-    /// hash of the save, because the header has no place for the step.
     pub(crate) fn start(disk: &dyn Disk, name: &str, head: &LogHead, step: u64) -> Result<Self, Error> {
-        // Random keys from the operating system; nothing else in std gives any.
-        Self::start_with(disk, name, head, step, RandomState::new().build_hasher().finish())
+        Ok(Self::on(LogFile::create(disk, name, head, step)?, step))
     }
 
-    pub(crate) fn start_with(
-        disk: &dyn Disk,
-        name: &str,
-        head: &LogHead,
-        step: u64,
-        secret: u64,
-    ) -> Result<Self, Error> {
-        let mut first = head_bytes(head, secret);
-        let mut batch = vec![0; FRAME];
-        put_record(&mut batch, &Record::Hash { step, hash: head.state });
-        seal(&mut batch, secret, HEADER as u64);
-        first.extend_from_slice(&batch);
-        let mut file = doing(disk.create(name), "creating", name)?;
-        doing(file.write(0, &first).and_then(|()| file.sync()), "writing", name)?;
-        doing(disk.sync_folder(), "flushing the folder of", name)?;
-        let (at, waiting) = (first.len() as u64, vec![0; FRAME]);
-        Ok(Self { name: name.into(), file, secret, at, waiting, last: step, flushed: step, broken: false })
+    fn on(file: LogFile, step: u64) -> Self {
+        let written = file.at;
+        Self { file: Some(file), waiting: vec![0; FRAME], written, last: step, flushed: step, broken: false }
     }
 
     fn put(&mut self, step: u64, record: Record) -> Result<(), Error> {
@@ -345,37 +391,60 @@ impl LogWriter {
     /// nobody did anything. After an error nothing is accepted any more, because nobody
     /// can say what a failed flush left on the disk.
     pub fn flush(&mut self, step: u64) -> Result<(), Error> {
-        self.flush_or(step, || false)
+        self.reach(step)?;
+        let Some((mut file, mut batch)) = self.take() else { return Ok(()) };
+        let result = file.append(&mut batch.bytes, || false);
+        self.give(file, &batch, result)
     }
 
-    /// Like `flush`. If the disk is full, `make_room` may change that; if it says so, the
-    /// same bytes are written to the same place once more.
-    pub(crate) fn flush_or(&mut self, step: u64, make_room: impl FnOnce() -> bool) -> Result<(), Error> {
+    /// Notes that the world has come to `step`, if nothing else says so.
+    pub(crate) fn reach(&mut self, step: u64) -> Result<(), Error> {
         if self.last < step {
-            self.put(step, Record::Command { step, player: 0, bytes: &[] })?;
-        } else if step < self.last || self.broken {
-            // Nothing is written; `put` words the error.
-            return self.put(step, Record::End);
+            return self.put(step, Record::Command { step, player: 0, bytes: &[] });
         }
-        if self.waiting.len() > FRAME {
-            seal(&mut self.waiting, self.secret, self.at);
-            let end = self.at + self.waiting.len() as u64;
-            // Until this has worked, nobody knows what the file holds.
-            self.broken = true;
-            if end > MAX_LOG {
-                return Err(Error::TooLarge { bytes: end, limit: MAX_LOG }.within(&self.name));
-            }
-            let mut written = self.file.write(self.at, &self.waiting);
-            if written.as_ref().is_err_and(|e| e.kind() == ErrorKind::StorageFull) && make_room() {
-                written = self.file.write(self.at, &self.waiting);
-            }
-            doing(written.and_then(|()| self.file.sync()), "writing", &self.name)?;
-            self.broken = false;
-            self.at = end;
-            self.waiting.truncate(FRAME);
+        match (self.broken, step < self.last) {
+            (true, _) => Err(Error::Broken),
+            (_, true) => Err(Error::StepBack { step, last: self.last }),
+            _ => Ok(()),
         }
-        self.flushed = step;
-        Ok(())
+    }
+
+    /// Everything that waits, to be written by whoever takes it, and the file for it. It must
+    /// come back with `give`; until then more can be noted. `None` if nothing waits.
+    pub(crate) fn take(&mut self) -> Option<(LogFile, Batch)> {
+        let batch = self.set_aside()?;
+        let file = self.file.take()?;
+        Some((file, batch))
+    }
+
+    /// The batch alone, if the file is still away.
+    pub(crate) fn set_aside(&mut self) -> Option<Batch> {
+        if self.waiting.len() == FRAME {
+            // Every record is on disk or on the way there.
+            return None;
+        }
+        self.written += self.waiting.len() as u64;
+        // When the last record was noted, everything of the steps before it had been.
+        Some(Batch { bytes: std::mem::replace(&mut self.waiting, vec![0; FRAME]), step: self.last })
+    }
+
+    pub(crate) fn take_file(&mut self) -> Option<LogFile> {
+        self.file.take()
+    }
+
+    /// The batch is on disk, or nobody knows what the file holds.
+    pub(crate) fn give(&mut self, file: LogFile, batch: &Batch, result: Result<(), Error>) -> Result<(), Error> {
+        self.broken |= result.is_err();
+        if result.is_ok() {
+            self.flushed = batch.step;
+        }
+        self.file = Some(file);
+        result
+    }
+
+    /// Goes on in this new file, of which `give` has just told.
+    pub(crate) fn begins_anew(&mut self) {
+        self.written = self.file.as_ref().map_or(0, |f| f.at);
     }
 
     /// Everything of the steps before this one is on disk, and a recovery comes at least
@@ -396,21 +465,21 @@ impl LogWriter {
         self.flush(step)
     }
 
-    /// Marks a log whose records are all on disk already as closed. Only for readers of
-    /// the file; nothing depends on it, so it isn't waited for.
-    pub(crate) fn close(mut self) {
-        put_record(&mut self.waiting, &Record::End);
-        seal(&mut self.waiting, self.secret, self.at);
-        let _ = self.file.write(self.at, &self.waiting);
-    }
-
     /// Written and waiting.
     pub fn bytes(&self) -> u64 {
-        self.at + self.waiting.len() as u64
+        self.written + self.waiting.len() as u64
     }
 
     pub(crate) fn is_broken(&self) -> bool {
         self.broken
+    }
+
+    pub(crate) fn give_up(&mut self) {
+        self.broken = true;
+    }
+
+    pub(crate) fn is_away(&self) -> bool {
+        self.file.is_none()
     }
 }
 
@@ -426,7 +495,8 @@ mod tests {
     #[test]
     fn golden_log() {
         let disk = Sim::new();
-        let mut log = LogWriter::start_with(&disk, "small.log", &head(), 600, 0x0102_0304_0506_0708).unwrap();
+        let file = LogFile::create_with(&disk, "small.log", &head(), 600, 0x0102_0304_0506_0708).unwrap();
+        let mut log = LogWriter::on(file, 600);
         log.command(600, 7, &[1, 2, 3]).unwrap();
         log.flush(603).unwrap();
         log.finish(660, StateHash([6; 16])).unwrap();
@@ -451,7 +521,7 @@ mod tests {
     fn a_log_that_could_not_be_read_is_not_written() {
         let disk = Sim::new();
         let mut log = LogWriter::start(&disk, "log", &head(), 0).unwrap();
-        log.at = MAX_LOG - 30;
+        log.file.as_mut().unwrap().at = MAX_LOG - 30;
         log.command(1, 1, &[1]).unwrap();
         let error = log.flush(2).unwrap_err();
         assert!(matches!(&error, Error::In { error, .. } if matches!(**error, Error::TooLarge { .. })), "{error}");

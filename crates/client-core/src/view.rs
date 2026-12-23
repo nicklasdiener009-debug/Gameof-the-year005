@@ -104,6 +104,8 @@ pub struct RoundNews {
     pub ends: u64,
     /// When the exit lets this player out.
     pub leaves: Option<u64>,
+    /// How much the guards are after this player's group, 0 to 3.
+    pub danger: u8,
     /// Those within 10 m: number, item and how many. `PlayerCommand::Take` takes from one.
     pub chests: Vec<(EntityId, ItemId, u32)>,
 }
@@ -152,6 +154,16 @@ pub struct Vehicle {
     pub down: bool,
     /// `None` when it isn't ours to look into.
     pub luggage: Option<Vec<Stack>>,
+}
+
+/// A deer, boar or hare (`kind` 0, 1, 2). `feet` in millimetres, `heading` in 1/65536 of a turn.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Animal {
+    pub id: u16,
+    pub kind: u8,
+    pub feet: [f64; 3],
+    pub heading: u16,
+    pub fleeing: bool,
 }
 
 /// A horse cart on a route, with its driver and horse.
@@ -300,6 +312,8 @@ pub struct View {
     /// All in sight, the own one included.
     pub vehicles: Vec<Vehicle>,
     pub carts: Vec<Cart>,
+    /// The game in the wild that is near.
+    pub animals: Vec<Animal>,
     /// Of the own team.
     pub routes: BTreeMap<EntityId, Vec<RouteStop>>,
     /// Barter offers of all teams, by yard.
@@ -372,6 +386,7 @@ impl View {
             searched: BTreeSet::new(),
             searching: None,
             vehicles: vec![],
+            animals: vec![],
             building: Building::new(),
             hands: Hands::default(),
             index: Index::default(),
@@ -1027,7 +1042,8 @@ impl View {
             | PlayerCommand::SetRoute { .. }
             | PlayerCommand::AssignCart { .. }
             | PlayerCommand::OfferTrade { .. }
-            | PlayerCommand::RobCart { .. } => {
+            | PlayerCommand::RobCart { .. }
+            | PlayerCommand::RobStore { .. } => {
                 return Err(Refusal::NoSuchThing {});
             }
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => {
@@ -1123,7 +1139,7 @@ impl View {
             PlayerCommand::CraftByHand { recipe, .. } => self.may(|u| u.recipes.contains(recipe))?,
             PlayerCommand::Draw {} if self.walker.riding.is_some() => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
-            PlayerCommand::Equip { .. } => {}
+            PlayerCommand::Equip { .. } | PlayerCommand::Mend { .. } => {}
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} | PlayerCommand::SetCrest { .. } => {}
             PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => {}
             PlayerCommand::SetLook { look } => {

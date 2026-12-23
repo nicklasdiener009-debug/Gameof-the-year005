@@ -94,13 +94,9 @@ void AFFLand::BeginPlay()
 	}
 	const bool Read = FFileHelper::LoadFileToArray(Regions, *Path);
 	const int32 Side = FMath::FloorToInt32(FMath::Sqrt(Regions.Num() / 4.f));
-	if (Read && Side > 0 && Side * Side * 4 == Regions.Num())
+	if (!Read || Side <= 0 || Side * Side * 4 != Regions.Num())
 	{
-		Where.Bytes = Regions.GetData();
-		Where.Side = Side;
-	}
-	else
-	{
+		Regions.Empty();
 		UE_LOG(LogFFLand, Error, TEXT("%s can't be read."), *Path);
 	}
 	Listening = Link->OnFrame.AddUObject(this, &AFFLand::OnFrame);
@@ -123,6 +119,7 @@ void AFFLand::TellSeason()
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Dry"), Weather->dry);
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Turned"), Weather->turned);
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Snow"), Weather->snow);
+		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Wet"), Weather->wet);
 	}
 }
 
@@ -154,6 +151,11 @@ bool AFFLand::Find()
 	}
 	Tiles = int32(Land->tiles);
 	Corner = Land->corner * 100.0;
+	// The expedition packs each have just the great wood region (the fifth share).
+	static constexpr uint8 GreatWood[4] = {};
+	const bool Away = Link->Frame() && Link->Frame()->destination;
+	Where.Bytes = Away ? GreatWood : Regions.GetData();
+	Where.Side = Away ? 1 : FMath::FloorToInt32(FMath::Sqrt(Regions.Num() / 4.f));
 	Where.Corner = Land->corner;
 	Where.Step = Where.Side ? double(FF_TILE) * Tiles / Where.Side : 1.0;
 	for (size_t i = 0; i < Land->thing_kind_count; ++i)

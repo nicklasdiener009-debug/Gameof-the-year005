@@ -71,7 +71,7 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "expedition" {
             return self.client.round_times().map_or(Value::Null, |(ends, exits, leaves)| {
-                json!({"ends_s": ends.ceil(), "exits_s": exits.ceil(), "leaves_s": leaves.map(f64::ceil)})
+                json!({"ends_s": ends.ceil(), "exits_s": exits.ceil(), "leaves_s": leaves.map(f64::ceil), "danger": self.client.danger()})
             });
         }
         if question["ask"] == "invite" {
@@ -158,6 +158,13 @@ impl Door for Real<'_> {
             return if told { json!({"ok": true}) } else { json!({"refused": "not_possible_here"}) };
         }
         // Not a command of the world: the server gathers who wants to go.
+        if wish["do"] == "destination" {
+            let ok = wish["index"]
+                .as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .is_some_and(|i| self.client.select_destination(i));
+            return json!({"ok": ok});
+        }
         if wish["do"] == "set_off" {
             self.client.ready(wish["on"].as_bool().unwrap_or(false));
             return json!({"ok": true});
@@ -190,7 +197,8 @@ fn gate(client: &Client) -> Value {
     let ready = party.is_some_and(|p| me.is_some_and(|me| p.ready.contains(&me)));
     let others = party.map_or(0, |p| p.ready.iter().filter(|r| Some(**r) != me).count());
     let why = if !client.has_round_land() { "no_land" } else { party.and_then(|p| p.why.as_ref()).map_or("", word) };
-    json!({"ready": ready, "others_ready": others, "why": why})
+    let (destinations, selected) = client.destinations();
+    json!({"destinations": destinations, "selected": selected, "ready": ready, "others_ready": others, "why": why})
 }
 
 /// The screens know more than the game carries out. The speed lever ends where the machine does,
@@ -653,8 +661,11 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.deeds = deeds(client);
     game.gear = client.gear();
     let armed = |a: ff_client_core::Armed| {
-        let ff_client_core::Armed { sets, choice, bag, own, left, mark } = a;
-        ff_screens::Armed { sets, choice, bag, own, left, mark }
+        let ff_client_core::Armed { sets, choice, bag, own, left, mark, item } = a;
+        let cost = client.mend_cost(item).unwrap_or_default();
+        let cost = cost.into_iter().filter_map(|(item, amount)| stack(&Stack { item, amount })).collect();
+        let item = content.item(item).map_or_else(String::new, |i| i.id.clone());
+        ff_screens::Armed { sets, choice, bag, own, left, mark, item, cost }
     };
     game.armory = client.armory().into_iter().map(armed).collect();
     game.look = client.me().does.look.bytes();
@@ -1186,6 +1197,7 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "give_back" => PlayerCommand::Remove { entity: entity()? },
         "end_round" => PlayerCommand::Remove { entity: route(wish)? },
         "equip" => PlayerCommand::Equip { gear: serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")? },
+        "mend" => PlayerCommand::Mend { item: item()? },
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {
             let machine = entity()?;

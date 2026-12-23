@@ -12,6 +12,8 @@ Exit code 0 when all are green. Prints the time of each step.
 import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -23,6 +25,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 LIMIT_BYTES = 1_000_000
 LIMIT_SECONDS = 600
+# The factory of the speed step: 10,000 machines, 20 players, half of them on bad lines.
+SERVED = "--serve 10 --players 20 --modules 100 --bad-lines"
 # Everything that must give the same result on every computer.
 SIMULATION = ("base", "content", "api", "factory", "building", "players", "combat", "raids",
               "expeditions", "animals", "terrain", "progress", "trips", "world", "weather", "economy")
@@ -336,7 +340,7 @@ def check_tools(root=ROOT):
         return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools" / name)
     with ThreadPoolExecutor() as pool:
         make = pool.submit(run, python(), "-m", "unittest", "discover", "-q", "-p", "test_*.py", folder=root / "unreal/Make")
-        return sum(pool.map(tests, ("bigfactory", "unreal", "unreal-check")), make.result())
+        return sum(pool.map(tests, ("bigfactory", "local-ai", "unreal", "unreal-check")), make.result())
 
 
 def check_bots(root=ROOT):
@@ -354,6 +358,50 @@ def check_budget(root=ROOT):
     return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools/budget")
 
 
+def speed_base(root=ROOT):
+    """What this change is compared with: where it left main, and on main itself the commit before."""
+    def commit(*words):
+        said = subprocess.run(["git", *words], cwd=root, text=True, capture_output=True)
+        return "" if said.returncode else said.stdout.strip()
+    left = commit("merge-base", "HEAD", "origin/main")
+    return left if left and left != commit("rev-parse", "HEAD") else commit("rev-parse", "HEAD^1")
+
+
+def check_speed(root=ROOT):
+    """The budgets with a large factory on the real server, compared with main on the same machine.
+    The night measures the four times larger test world."""
+    if not Path("/proc/self/status").exists():
+        print("  speed: the large factory reads its memory from Linux; GitHub runs this step", flush=True)
+        return []
+    base = speed_base(root)
+    if not base:
+        return ["speed: no commit of main to compare with; fetch more history"]
+    main = root / "target/speed-main"
+    def forget():
+        subprocess.run(["git", "worktree", "remove", "--force", str(main)], cwd=root, capture_output=True)
+        shutil.rmtree(main, ignore_errors=True)
+        subprocess.run(["git", "worktree", "prune"], cwd=root, capture_output=True)
+    forget()
+    try:
+        problems = run("git", "worktree", "add", "--quiet", "--detach", str(main), base, folder=root)
+        if problems:
+            return problems
+        served = []
+        # Two folders: in one, cargo would take the program of the other version for up to date.
+        for side, sources in (("new", root), ("old", main)):
+            target = root / "target" / f"speed-{side}"
+            problems = run("cargo", "build", "--release", "--quiet", "--manifest-path", "tools/player/Cargo.toml",
+                           "--target-dir", str(target), "--bin", "ff-endure", folder=sources)
+            if problems:
+                return problems
+            served += [f"--{side}", f"{shlex.quote(str(target / 'release/ff-endure'))} {SERVED}"]
+        budget = root / "tools/budget"
+        return run(python(), str(budget / "budget.py"), "--limits", str(budget / "limits.json"),
+                   "--rounds", "3", "--again", "0", *served, folder=root)
+    finally:
+        forget()
+
+
 def check_screens(root=ROOT):
     """The factory planner in the game and the content checker give the same sums."""
     return (run("cargo", "build", "-q", "-p", "ff-screens", folder=root)
@@ -368,8 +416,8 @@ def check_self(root=ROOT):
 STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine, "unreal": check_unreal,
          "self": check_self, "lint": check_lint, "rust": check_rust, "rust-client": check_rust_client,
          "server": check_server, "server-2": check_server_2, "server-3": check_server_3, "client-rust": check_client_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "bots": check_bots, "netsim": check_netsim,
-         "screens": check_screens, "budget": check_budget}
-ALONE = ("netsim", "budget")
+         "screens": check_screens, "budget": check_budget, "speed": check_speed}
+ALONE = ("netsim", "budget", "speed")
 # On one computer these follow each other, so that no more server programs run at once than on GitHub.
 IN_TURN = ("server", "server-2", "server-3")
 # These read every file, take seconds, and run on every change.
@@ -384,6 +432,7 @@ MACHINES = {
     "server-2": ("server-2",),
     "server-3": ("server-3",),
     "bots": ("bots",),
+    "speed": ("speed",),
 }
 # What a change in these places can affect, besides ALWAYS; the first line that fits counts. Any other
 # place means everything, and so does a push to main and the night. test_check.py looks for Rust that reads

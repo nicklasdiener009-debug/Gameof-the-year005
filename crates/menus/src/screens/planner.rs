@@ -217,10 +217,14 @@ impl Planner {
             }
         }
         let mut room = w.room;
-        let side = cut_right(&mut room, SIDE);
+        // With no line to check there is nothing to say at the side.
+        let empty = self.checking && list(&self.lines).is_empty();
+        let side = (!empty).then(|| cut_right(&mut room, SIDE));
         let turn = |a: Next, b: Next| if b == Next::Stay { a } else { b };
         next = turn(next, self.left(ui, kit, room));
-        next = turn(next, self.right(ui, kit, side));
+        if let Some(side) = side {
+            next = turn(next, self.right(ui, kit, side));
+        }
         next
     }
 

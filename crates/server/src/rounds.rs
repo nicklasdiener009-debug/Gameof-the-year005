@@ -11,13 +11,13 @@ use crate::game::{is_visitor, Entry, Game};
 use crate::guest::Guest;
 use crate::place::Place;
 use crate::server::{say, Client, Options, Server};
-use ff_api::{Arrival, PlayerId, ServerCommand, Size, TeamId, TripId};
+use ff_api::{Arrival, Piece, PlayerId, ServerCommand, Size, TeamId, TripId};
 use ff_base::{StateHash, TICKS_PER_SECOND};
 use ff_content::{Content, ItemId};
 use ff_expeditions::Settle;
 use ff_ledger::{Asker, Ledger};
-use ff_protocol::{End, LedgerAnswer, LedgerNo, LedgerRequest, LineState, NamedGoods, ServerMessage};
-use ff_save::{Head, Recovery, State, Store};
+use ff_protocol::{End, LedgerAnswer, LedgerNo, LedgerRequest, Line, LineState, NamedGoods, ServerMessage};
+use ff_save::{Head, LogReport, Recovery, Report, State, Store};
 use ff_terrain::Map;
 use std::collections::BTreeMap;
 use std::fs;
@@ -31,8 +31,8 @@ const TURN_AWAY_TICKS: u64 = 30 * TICKS_PER_SECOND;
 pub(crate) struct Rounds {
     folder: PathBuf,
     content: Arc<Content>,
-    /// The map of the rounds and its hash. Without one there are none.
-    pub map: Option<(Arc<Map>, StateHash)>,
+    /// Destination packs by the hash carried by Ready and Welcome.
+    maps: BTreeMap<StateHash, Arc<Map>>,
     /// By the number of their world.
     pub places: BTreeMap<u64, Place>,
     /// Rounds that were given up.
@@ -49,9 +49,47 @@ pub(crate) fn named(content: &Content, goods: impl IntoIterator<Item = (ItemId, 
     goods.into_iter().filter_map(|(i, n)| Some((content.item(i)?.id.clone(), n))).collect()
 }
 
-/// `None` when the content no longer has one of them.
-pub(crate) fn numbered(content: &Content, goods: &NamedGoods) -> Option<BTreeMap<ItemId, u64>> {
-    goods.iter().map(|(id, n)| Some((content.find_item(id)?, *n))).collect()
+/// So many pieces alike may stand in one line of a list.
+const MOST_ALIKE: u64 = 16;
+
+/// Pieces of gear stand in the same lists as the goods, as `item@maker.left`, so that the ledger judges both at once.
+pub(crate) fn add_pieces(goods: &mut NamedGoods, content: &Content, pieces: &[Piece]) {
+    for p in pieces {
+        if let Some(item) = content.item(p.item) {
+            *goods.entry(format!("{}@{}.{}", item.id, p.maker.0, p.left)).or_default() += 1;
+        }
+    }
+}
+
+/// The goods and the pieces of a list. `None` when the content no longer has one of them.
+pub(crate) fn numbered(content: &Content, list: &NamedGoods) -> Option<(BTreeMap<ItemId, u64>, Vec<Piece>)> {
+    let (mut goods, mut pieces) = (BTreeMap::new(), vec![]);
+    for (name, &n) in list {
+        match name.split_once('@') {
+            None => drop(goods.insert(content.find_item(name)?, n)),
+            Some((id, about)) => {
+                let (maker, left) = about.split_once('.')?;
+                let maker = TeamId(maker.parse().ok()?);
+                let piece = Piece { item: content.find_item(id)?, maker, left: left.parse().ok()? };
+                pieces.extend(std::iter::repeat_n(piece, usize::try_from(n).ok().filter(|_| n <= MOST_ALIKE)?));
+            }
+        }
+    }
+    Some((goods, pieces))
+}
+
+/// What a home world does with a trip that has ended: the pieces first, then the goods.
+pub(crate) fn coming_home(content: &Content, line: &Line, list: &NamedGoods) -> Option<Vec<ServerCommand>> {
+    let (goods, pieces) = numbered(content, list)?;
+    let (_, took) = numbered(content, &line.brought)?;
+    let trip = line.trip;
+    let mut commands = vec![];
+    // also when none come back: then those it took are gone
+    if !(took.is_empty() && pieces.is_empty()) {
+        commands.push(ServerCommand::CarryPieces { trip, pieces });
+    }
+    commands.push(ServerCommand::TripEnded { trip, goods });
+    Some(commands)
 }
 
 fn fail(what: &Path, why: impl std::fmt::Display) -> String {
@@ -61,14 +99,11 @@ fn fail(what: &Path, why: impl std::fmt::Display) -> String {
 impl Rounds {
     /// Opens the ledger and the rounds that are on disk. `home` has been recovered.
     pub fn open(folder: &Path, content: Arc<Content>, options: &Options, home: &Place) -> Result<Self, String> {
-        let map = options.round_map.clone().map(|m| {
-            let hash = StateHash::of(&m.to_pack());
-            (m, hash)
-        });
+        let maps = options.round_maps.iter().map(|m| (StateHash::of(&m.to_pack()), m.clone())).collect();
         let mut new = Self {
             folder: folder.to_path_buf(),
             content,
-            map,
+            maps,
             places: BTreeMap::new(),
             voided: Default::default(),
             ledger: None,
@@ -82,7 +117,7 @@ impl Rounds {
             .unwrap_or_default();
         let (ids, voided) = new.folders()?;
         new.voided = voided.iter().copied().collect();
-        if new.map.is_none() {
+        if new.maps.is_empty() {
             // With a lobby, those away with no round here are raiding another world.
             let in_rounds = |a: &(u64, TripId)| options.lobby.is_none() || ids.contains(&a.0);
             if away.iter().any(in_rounds) || !ids.is_empty() {
@@ -90,7 +125,9 @@ impl Rounds {
             }
             return Ok(new);
         }
-        new.try_map()?;
+        for map in new.maps.values() {
+            new.try_map(map)?;
+        }
         new.open_ledger(home.world, !away.is_empty() || !ids.is_empty())?;
         for id in voided {
             new.void_in_ledger(id)?;
@@ -155,8 +192,7 @@ impl Rounds {
     }
 
     /// A map on which no round can open is refused at the start, not when a team sets off.
-    fn try_map(&self) -> Result<(), String> {
-        let Some((map, _)) = &self.map else { return Ok(()) };
+    fn try_map(&self, map: &Arc<Map>) -> Result<(), String> {
         let mut game = Game::new(self.content.clone(), map.clone(), 0)?;
         let command = ServerCommand::OpenRound { size: Size::Solo {} };
         game.carry_out(&Entry::Server { command }).map_err(|w| format!("--round-map: no round can open on it: {w:?}"))
@@ -185,15 +221,33 @@ impl Rounds {
 
     fn recover(&mut self, id: u64, options: &Options, has_trips: bool, go_back: bool) -> Result<(), String> {
         let path = self.path(id);
-        let Some((map, _)) = &self.map else { return Ok(()) };
-        let make = |_: Head, sections| Game::from_sections(self.content.clone(), map.clone(), sections);
-        let how =
-            Recovery { accept_other_build: options.accept_other_build, ..Recovery::new(self.build, self.content.hash) };
+        let make = |_: Head, sections: Vec<ff_base::Section>| {
+            let map = match crate::game::destination(&sections)? {
+                Some(hash) => self.maps.get(&hash),
+                // Before destination selection, only the Abbey shipped. A single
+                // custom pack still works with the original command line.
+                None if self.maps.len() == 1 => self.maps.values().next(),
+                None => self.maps.values().find(|m| m.site(ff_api::SiteId(0)).is_some_and(|s| s.id == "sunken_abbey")),
+            }
+            .ok_or("missing --round-map for saved round")?;
+            Game::from_sections(self.content.clone(), map.clone(), sections)
+        };
+        // As for the home world: a round that comes out differently after an update goes on,
+        // as long as nobody has left it yet.
+        let how = Recovery {
+            accept_other_build: options.accept_other_build,
+            accept_difference: options.accept_difference,
+            ..Recovery::new(self.build, self.content.hash)
+        };
         let why = match ff_save::recover(&path, &how, make) {
             // Its first save was never finished, so nobody has set off to it.
             Err(ff_save::Error::NoSave) if !has_trips => return fs::remove_dir_all(&path).map_err(|e| fail(&path, e)),
             Err(e) => e.to_string(),
             Ok(old) if old.world() != id => "it is the folder of another world".into(),
+            // Its goods are home already, but this replay may still have them here.
+            Ok(old) if self.ended_elsewhere(id, old.report()) => {
+                "it comes out differently, and trips to it have ended".into()
+            }
             Ok(old) => match old.start() {
                 Ok((game, store)) => {
                     let mut place = Place::new(id, game, store);
@@ -223,6 +277,16 @@ impl Rounds {
         self.void_in_ledger(id)
     }
 
+    /// Has a replay that may not be what was played (another build, other content, another
+    /// state) to do with trips that the ledger has already ended?
+    fn ended_elsewhere(&self, host: u64, report: &Report) -> bool {
+        let other =
+            |l: &LogReport| l.head.as_ref().is_some_and(|h| (h.build, h.content) != (self.build, self.content.hash));
+        let changed = report.differs.is_some() || report.logs.iter().any(other);
+        let ended = |l: &Line| l.host == host && l.state != (LineState::Open {});
+        changed && self.ledger.as_ref().is_some_and(|l| l.book().lines().any(ended))
+    }
+
     fn void_in_ledger(&mut self, id: u64) -> Result<(), String> {
         let Some(ledger) = &mut self.ledger else { return Ok(()) };
         ledger.handle(Asker::Operator {}, &LedgerRequest::Void { host: id }).map_err(|e| format!("the ledger: {e}"))?;
@@ -230,8 +294,8 @@ impl Rounds {
     }
 
     /// A new round, on disk before anybody sets off to it.
-    fn create(&mut self, size: Size) -> Result<u64, String> {
-        let Some((map, _)) = &self.map else { return Err("there is no map for rounds".into()) };
+    fn create(&mut self, size: Size, hash: StateHash) -> Result<u64, String> {
+        let Some(map) = self.maps.get(&hash) else { return Err("there is no map for rounds".into()) };
         let id = files::new_world_id(files::random());
         let path = self.path(id);
         files::make_private(&path)?;
@@ -265,25 +329,26 @@ impl Server {
         }
         for (team, members) in teams {
             let ready: Vec<PlayerId> = members.iter().filter(|m| m.1.is_some()).map(|m| m.0).collect();
-            let why = if ready.is_empty() {
-                None
-            } else {
-                match &self.rounds.map {
-                    None => Some(ff_api::Refusal::NotPossibleHere {}),
-                    Some((_, map)) if members.iter().any(|m| m.1.is_some_and(|h| h != *map)) => {
-                        Some(ff_api::Refusal::Invalid {})
-                    }
-                    Some(_) => members.iter().find_map(|m| self.home.game.world.may_depart(m.0).err()),
+            let destination = members.iter().find_map(|m| m.1);
+            let why = destination.and_then(|hash| {
+                if self.rounds.maps.is_empty() {
+                    Some(ff_api::Refusal::NotPossibleHere {})
+                } else if !self.rounds.maps.contains_key(&hash) || members.iter().filter_map(|m| m.1).any(|h| h != hash)
+                {
+                    Some(ff_api::Refusal::Invalid {})
+                } else {
+                    members.iter().find_map(|m| self.home.game.world.may_depart(m.0).err())
                 }
-            };
+            });
             let size = match members.len() {
                 1 => Some(Size::Solo {}),
                 2 => Some(Size::Duo {}),
                 3 | 4 => Some(Size::Squad {}),
                 _ => None,
             };
-            if let Some(size) = size.filter(|_| ready.len() == members.len() && why.is_none()) {
-                let host = self.rounds.create(size)?;
+            if let Some((size, hash)) = size.zip(destination).filter(|_| ready.len() == members.len() && why.is_none())
+            {
+                let host = self.rounds.create(size, hash)?;
                 let home = self.home.world;
                 for (player, _) in members {
                     let command = ServerCommand::Depart { player, home, host };
@@ -306,8 +371,8 @@ impl Server {
         Ok(())
     }
 
-    /// Takes the next step of every trip. Called after what the clients were told of this
-    /// tick has left, so they hear of what happens here only after the next flush.
+    /// Takes the next step of every trip. Called after the clients' messages of this
+    /// tick were made, so they hear of what happens here only with the next ones.
     pub(crate) fn pump(&mut self) -> Result<(), String> {
         if self.rounds.ledger.is_none() {
             return Ok(());
@@ -351,11 +416,14 @@ impl Server {
             .into_iter()
             .flat_map(|t| t.to_open())
             .filter(|(_, a)| !abroad(a.host))
-            .filter_map(|(player, a)| Some((world.players().get(player)?.name.clone(), a.clone())))
+            .filter_map(|(player, a)| {
+                Some((world.players().get(player)?.name.clone(), a.clone(), world.taken_pieces(a.trip).to_vec()))
+            })
             .collect();
         let home = self.home.world;
-        for (player, away) in opens {
-            let goods = named(&content, away.goods.iter().map(|(i, n)| (*i, *n)));
+        for (player, away, pieces) in opens {
+            let mut goods = named(&content, away.goods.iter().map(|(i, n)| (*i, *n)));
+            add_pieces(&mut goods, &content, &pieces);
             let request =
                 LedgerRequest::Open { trip: away.trip, player, host: away.host, content: content.hash, goods };
             match self.ask(home, &request)? {
@@ -389,8 +457,8 @@ impl Server {
                 LineState::Cancelled {} => &line.brought,
                 LineState::Void {} => &line.owns,
             };
-            match numbered(content, goods) {
-                Some(goods) => commands.push(ServerCommand::TripEnded { trip, goods }),
+            match coming_home(content, line, goods) {
+                Some(more) => commands.extend(more),
                 None => say(&format!("trip {trip:?} brings goods that this content does not know")),
             }
         }
@@ -409,7 +477,10 @@ impl Server {
         for (host, trip, settle) in settles {
             let request = match settle {
                 Settle::Close { home } => {
-                    let goods = named(&content, home.into_iter().map(|(i, n)| (i, u64::from(n))));
+                    let mut goods = named(&content, home.into_iter().map(|(i, n)| (i, u64::from(n))));
+                    if let Some(place) = self.rounds.places.get(&host) {
+                        add_pieces(&mut goods, &content, place.game.world.carried_pieces(trip));
+                    }
                     LedgerRequest::Close { trip, home: goods }
                 }
                 Settle::Cancel {} => LedgerRequest::Cancel { trip },
@@ -475,15 +546,15 @@ impl Server {
                 .iter()
                 .map(|(name, team, away)| {
                     let line = line(away.trip).filter(|l| l.state == LineState::Open {})?;
-                    let goods = numbered(&self.rounds.content, &line.brought)?;
+                    let (goods, pieces) = numbered(&self.rounds.content, &line.brought)?;
                     let goods: Option<BTreeMap<ItemId, u32>> =
                         goods.into_iter().map(|(i, n)| Some((i, u32::try_from(n).ok()?))).collect();
-                    Some((at_door(name)?, *team, away.trip, goods?))
+                    Some((at_door(name)?, *team, away.trip, goods?, pieces))
                 })
                 .collect();
             let Some(ready) = ready else { continue };
             let mut arrivals = vec![];
-            for ((client, waiting), team, trip, goods) in &ready {
+            for ((client, waiting), team, trip, goods, _) in &ready {
                 let team = *team;
                 if let Some(player) = self.join_round(id, waiting, team)? {
                     arrivals.push((
@@ -497,10 +568,14 @@ impl Server {
             let whole = arrivals.len() == ready.len();
             let group = arrivals.iter().map(|a| a.3.clone()).collect();
             let Some(place) = self.rounds.places.get_mut(&id) else { continue };
+            for (_, _, trip, _, pieces) in ready.iter().filter(|r| !r.4.is_empty()) {
+                let command = ServerCommand::CarryPieces { trip: *trip, pieces: pieces.clone() };
+                place.carry_out(&Entry::Server { command })?.map_err(|why| format!("pieces: {why:?}"))?;
+            }
             let admitted =
                 whole && place.carry_out(&Entry::Server { command: ServerCommand::Admit { group } })?.is_ok();
             if !admitted {
-                for (_, _, trip, _) in &ready {
+                for (_, _, trip, ..) in &ready {
                     self.turn_away(id, *trip)?;
                 }
                 continue;
@@ -582,15 +657,11 @@ impl Server {
                 _ => None,
             })
             .collect();
-        for (id, player) in gone {
-            place.news.doings.left(player);
-            self.clients.remove(&id);
-            let bye = ServerMessage::Bye { reason: "You cross over.".into(), again: true, end: End::Crossing {} };
-            if let Ok((channel, bytes)) = bye.encode() {
-                self.bytes_out += bytes.len() as u64;
-                let _ = self.listener.send(id, channel, bytes);
-            }
-            self.listener.disconnect(id);
+        for (_, player) in &gone {
+            place.news.doings.left(*player);
+        }
+        for (id, _) in gone {
+            self.part(id, "You cross over.", true, End::Crossing {});
         }
     }
 }

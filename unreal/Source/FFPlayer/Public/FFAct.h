@@ -9,6 +9,8 @@ struct FFPLAYER_API FFFAct
 	bool Load();
 	/// Everything wished between two moments.
 	FFFWish Between(double From, double To) const;
+	/// The eyes stay on whoever is armed and nearest.
+	bool Faces(double Time) const;
 
 	double Seconds = 0.0;
 
@@ -26,6 +28,11 @@ private:
 		uint32 Press = 0;
 		uint32 Hold = 0;
 		int32 Slot = INDEX_NONE;
+		/// A sum of FF_STRIKE, FF_GUARD and FF_STEP_ASIDE.
+		uint32 Blows = 0;
+		bool bThrust = false;
+		bool bWeapon = false;
+		bool bFace = false;
 	};
 	TArray<FDeed> Deeds;
 };

@@ -1111,11 +1111,59 @@ def boxes_of(x, z, turn, hw, hd):
     return [(x + u * cos - half, z + u * sin - half, x + u * cos + half, z + u * sin + half) for u in at]
 
 
+def packed_ground(h, water, blocks, props, start):
+    """The draft clears paths through landmarks. The packed boxes still stop
+    a body there, so find guard posts and landings on the actual open ground."""
+    n = int(SIZE / FINE)
+    solid = np.zeros((n, n), bool)
+
+    def close(x, z, a, b):
+        r, c = at_fine(x - .5, z - .5)
+        end, right = at_fine(a + .5, b + .5)
+        solid[r:end + 1, c:right + 1] = True
+
+    for _, (x, _, z, a, _, b) in blocks:
+        close(x / 1000, z / 1000, a / 1000, b / 1000)
+    for kind, u, v, _, size in props:
+        radius = pack.PROPS[kind][1] * size / 100_000
+        x, z = u / 100 - HALF, v / 100 - HALF
+        close(x - radius, z - radius, x + radius, z + radius)
+    groups = walkable(h, water, solid)
+    connected = groups[at_fine(start["x"], start["z"])]
+    if not connected:
+        raise ValueError("the first entrance is blocked")
+    rows, cols = np.nonzero(groups[::4, ::4] == connected)
+    tree = cKDTree(np.stack([cols, rows], 1) * 4 * FINE - HALF + FINE / 2)
+
+    def nearest_ground(x, z):
+        return tree.data[tree.query((x, z))[1]]
+
+    return nearest_ground
+
+
+def add_mine(places, blocks, spots, spot):
+    """The three halls side by side south of the rim. Each adit doubles as a way
+    back to daylight. Keep the two lists of stair ends in matching order."""
+    from abbey import export
+    mine, _ = export.salt_mine(models=False, surface=True)
+    south = 1280_000
+    for kind, (x, y, z, a, b, c) in mine.blocks:
+        blocks.append((kind, [x, y, z - south, a, b, c - south]))
+    for kind, name, tier, (x, y, z) in mine.spots:
+        spots.append((kind, name, tier, [x, y, z - south]))
+    for kind, x, z in mine.places:
+        if kind == "adit":
+            kind = "stairs_down"
+            a, b = spot(x / 1000, z / 1000)
+            places.append(("stairs", round(a * 1000), round(b * 1000)))
+        places.append((kind, x, z - south))
+
+
 def map_pack(key, m):
     """The map as the game loads it (crates/terrain/PACK.md): the pack and its buildings alone.
     Players come in at the starts (`entrance`), leave at the ways out (`exit`), and the loot
     spots are `chest` spots."""
-    d, h, water, spot = m["d"], m["walk"], m["dry"], m["spot"]
+    d, h, water = m["d"], m["walk"], m["dry"]
     n = len(h)
     height = lambda x, z: float(h[index([(x, z)])][0])
     gz, gx = np.gradient(h, CELL)
@@ -1142,15 +1190,19 @@ def map_pack(key, m):
                 blocks.append((abbey_blocks.KINDS.index(BLOCK_AS[name]),
                                [mm(west), mm(min(floors) - .3), mm(south), mm(east), mm(max(floors) + tall), mm(north)]))
 
-    spots = [("chest", name, tier, [mm(x), mm(height(x, z)), mm(z)]) for x, z, tier, name in m["loot"]]
+    stand = packed_ground(h, water, blocks, props, d["starts"][0])
+    spots = []
+    for x, z, tier, name in m["loot"]:
+        x, z = stand(x, z)
+        spots.append(("chest", name, tier, [mm(x), mm(height(x, z)), mm(z)]))
     for p in d["places"]:
         if p["tier"] >= 3:
-            x, z = spot(*p.get("goal", (p["x"], p["z"])))
+            x, z = stand(*p.get("goal", (p["x"], p["z"])))
             spots.append(("guard", p["name"], p["tier"], [mm(x), mm(height(x, z)), mm(z)]))
 
     slug = lambda s: s.lower().replace("'", "").replace(" ", "_")
     places = [("entrance", mm(p["x"]), mm(p["z"])) for p in d["starts"]]
-    places += [("exit", *(mm(v) for v in spot(p["x"], p["z"]))) for p in d["exits"]]
+    places += [("exit", *(mm(v) for v in stand(p["x"], p["z"]))) for p in d["exits"]]
     places += [(slug(p["name"]), mm(p["x"]), mm(p["z"])) for p in d["places"]]
     first = d["starts"][0]
     head = {
@@ -1160,6 +1212,18 @@ def map_pack(key, m):
         "roads": [[(mm(a), mm(b)) for a, b in line[::5]] for line in m["lines"][:m["main_roads"]]],
     }
     levels = np.where(np.isfinite(water[::4, ::4]), np.round(np.nan_to_num(water[::4, ::4]) * 100), pack.DRY)
+    if key == "salt_mine":
+        add_mine(places, blocks, spots, stand)
+        # Pad symmetrically so world coordinates stay fixed. Only prop positions
+        # are measured from the corner. A high rim separates land and galleries.
+        pad = 256
+        h = np.pad(h, pad, constant_values=140)
+        h[16:240, pad:pad + n] = 40
+        ground = np.pad(ground, pad, constant_values=land.GROUND["rock"])
+        levels = np.pad(levels, pad // 4, constant_values=pack.DRY)
+        offset = pad * CELL * 100
+        props = [(k, x + offset, z + offset, turn, size) for k, x, z, turn, size in props]
+        n = len(h)
     packed = (b"FFBL" + (1).to_bytes(2, "little") + pack.many(map(pack.text, abbey_blocks.KINDS))
               + pack.many(bytes([k]) + pack.signed(at) for k, at in blocks)
               + pack.many(pack.text(kind) + pack.text(name) + bytes([tier]) + pack.signed(at)
@@ -1175,6 +1239,7 @@ def main():
     a.add_argument("--picture", type=pathlib.Path, help="where the picture of all maps goes")
     a.add_argument("--only", default=",".join(MAPS))
     a.add_argument("--pack", action="store_true", help="also write each map as KEY.ffmap and KEY.ffblocks")
+    a.add_argument("--packs-only", action="store_true", help="build game files without the draft pictures and layouts")
     args = a.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     shots, bad, strip = [], [], None
@@ -1182,11 +1247,14 @@ def main():
         d = MAPS[key]
         m = build(key, d)
         d = m["d"]
-        if args.pack:
+        if args.pack or args.packs_only:
             data, packed, boxes, spots = map_pack(key, m)
             (args.out / f"{key}.ffmap").write_bytes(data)
             (args.out / f"{key}.ffblocks").write_bytes(packed)
             print(json.dumps({"map": key, "bytes": len(data), "sha256": pack.sha256(data), "blocks": boxes, "spots": spots}))
+        if args.packs_only:
+            bad += [f"{key}: {name}" for name in m["check"]["out_of_reach"]]
+            continue
         img = picture(d, m)
         img.save(args.out / f"{key}.png", optimize=True)
         shots.append(img)
@@ -1210,7 +1278,7 @@ def main():
         (args.out / f"{key}.json").write_text(json.dumps(layout, separators=(",", ":")))
         print(key, json.dumps(m["check"]), f"heights crc {zlib.crc32(heights.tobytes()):08x}")
         bad += [f"{key}: {name}" for name in m["check"]["out_of_reach"]]
-    if args.picture:
+    if args.picture and shots:
         args.picture.parent.mkdir(parents=True, exist_ok=True)
         side, gap = 1400, 12
         tall = round(side * shots[0].height / shots[0].width)

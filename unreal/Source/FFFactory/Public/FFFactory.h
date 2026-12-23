@@ -27,6 +27,7 @@ struct FFFBatchView
 	/** Its parts move in its shadow too. */
 	bool bShadowMoves = true;
 	bool bMachine = false;
+	bool bStill = false;
 };
 
 /** All goods of one item. Has more copies than are used; those left over have size 0. */
@@ -96,7 +97,7 @@ private:
 	void ShowMoved(const FfDraw& Draw);
 	void ShowLights(const FVector& From, float Clock);
 	void SetClock(float Clock);
-	/** Unreal draws a shadow anew for every picture in which its thing moves. Only near machines are worth that. */
+	/** Unreal draws a shadow anew for every picture in which its thing moves. Only near machines are worth that. Far squares stand still as a whole. */
 	void StillShadows(const FVector& From);
 	UInstancedStaticMeshComponent* NewCopies(UStaticMesh* Mesh, const FVector& At, int32 Numbers);
 	UStaticMesh* MeshOf(const FfBatch& Batch) const;

@@ -55,6 +55,8 @@ pub enum Error {
     SaveRunning,
     /// The thread that writes the save stopped unexpectedly.
     SaveThread,
+    /// The thread that writes the log is gone, and the file with it.
+    LogThread,
     /// An earlier write failed. Nothing is accepted any more; stop and recover.
     Broken,
     /// The operating system refused something.
@@ -113,6 +115,7 @@ impl fmt::Display for Error {
             }
             Self::SaveRunning => write!(f, "the last save is still being written"),
             Self::SaveThread => write!(f, "the thread that writes the save stopped unexpectedly"),
+            Self::LogThread => write!(f, "the thread that writes the log stopped unexpectedly"),
             Self::Broken => write!(f, "an earlier write failed; the server must stop and recover"),
             Self::File { doing, name, error } => write!(f, "{doing} {name}: {error}"),
             Self::In { file, error } => write!(f, "{file}: {error}"),
