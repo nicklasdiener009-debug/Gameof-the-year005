@@ -41,6 +41,8 @@ pub(crate) struct Going {
     blocks: BTreeSet<EntityId>,
 }
 
+const HOLLOW_HEART: &str = "hollow_heart";
+
 impl World {
     /// Carries out one command at the start of a step, or changes nothing. Gives the new player's number for `Join`.
     pub fn apply(&mut self, command: &Command) -> Result<Option<PlayerId>, Refusal> {
@@ -186,6 +188,9 @@ impl World {
             PlayerCommand::Remove { entity } => self.remove(who, entity),
             PlayerCommand::RemoveMany { ref entities } => self.remove_many(who, entities),
             PlayerCommand::SetRecipe { entity, recipe } => self.set_recipe(who, entity, recipe),
+            PlayerCommand::SetSwitch { entity, on: true } if self.hours.decoys.contains(&entity) => {
+                self.take_heart_out(who, entity)
+            }
             PlayerCommand::SetSwitch { entity, on } => self.set(who, entity, SiteChange::SetSwitch { entity, on }),
             PlayerCommand::SetSpeed { entity, speed } => self.set(who, entity, SiteChange::SetSpeed { entity, speed }),
             PlayerCommand::ResetPin { entity } => self.set(who, entity, SiteChange::ResetPin { entity }),
@@ -249,6 +254,11 @@ impl World {
     fn place(&mut self, who: Who, kind: &BuildKind, pos: Pos, turn: u8) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
         let team = self.progress.team(who.team).ok_or(Refusal::NotUnlocked {})?;
+        // Its kind would tell every client what it is: a hollow heart goes into a real
+        // machine instead, see `put_heart_in`.
+        if matches!(*kind, BuildKind::Machine { id } if content.machine(id).is_some_and(|m| m.id == "false_heart")) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         let (size, unlocked) = match *kind {
             BuildKind::Machine { id } => (content.machine(id).map(|m| m.size), team.may_build_machine(id)),
             BuildKind::Junction { id } => (content.transport(id).map(|t| t.size), team.may_build_transport(id)),
@@ -470,7 +480,11 @@ impl World {
     pub(crate) fn gives_back(&self, going: &Going) -> (Amounts, Vec<Stack>) {
         let all = || going.lines.iter().chain(&going.blocks);
         let mut costs: Amounts = all().filter_map(|e| self.building.cost(&self.content, *e)).flatten().collect();
-        costs.extend(all().flat_map(|e| self.factory.built_in(&self.content, *e)));
+        for &entity in all() {
+            let mut built: Amounts = self.factory.built_in(&self.content, entity).into_iter().collect();
+            self.swap_heart(entity, &mut built);
+            costs.extend(built);
+        }
         (costs, all().flat_map(|e| self.factory.contents(&self.content, *e)).collect())
     }
 
@@ -490,6 +504,7 @@ impl World {
             }
             self.building.remove(&content, entity);
             self.hours.raiders.broken.remove(&entity);
+            self.hours.decoys.remove(&entity);
             self.sites.remove(entity, site);
             self.events.push((Audience::Place { pos }, Event::Removed { entity, site, by: who.id }));
         }
@@ -548,6 +563,9 @@ impl World {
     /// The team pays now; the key part, if the tier has one, follows with `PlacePart`.
     fn upgrade(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
         let site = self.own(who, entity, HAND_REACH_MM)?;
+        if self.hours.decoys.contains(&entity) {
+            return Err(Refusal::Busy {}); // the hollow heart comes out first
+        }
         let change = SiteChange::Upgrade { entity };
         self.factory.check(&self.content, site, &change)?;
         let content = Arc::clone(&self.content);
@@ -576,6 +594,9 @@ impl World {
 
     fn place_part(&mut self, who: Who, entity: EntityId, item: ItemId) -> Result<(), Refusal> {
         let site = self.own(who, entity, HAND_REACH_MM)?;
+        if self.content.find_item(HOLLOW_HEART) == Some(item) {
+            return self.put_heart_in(who, entity, item);
+        }
         if self.factory.key_part(&self.content, entity) != Some(item) {
             return Err(Refusal::NotPossibleHere {});
         }
@@ -589,6 +610,63 @@ impl World {
         self.count(|b| &mut b.spent, &part);
         self.change(site, change);
         Ok(())
+    }
+
+    /// A false key part: a hollow heart goes where the key part belongs, into a machine that
+    /// is switched off. To the factory, and so to every client, it now is a switched-off
+    /// machine with its part, and the same change is sent as for a real one.
+    fn put_heart_in(&mut self, who: Who, entity: EntityId, item: ItemId) -> Result<(), Refusal> {
+        let site = self.own(who, entity, HAND_REACH_MM)?;
+        let view = self.factory.view(&self.content, entity).ok_or(Refusal::NotPossibleHere {})?;
+        // Raiders may only try it where they could try a real part, or the refusal would tell.
+        let worth_taking = u64::from(view.tier) >= self.hours.rules.steal_tier;
+        if view.key_part.is_none() || !view.part_missing || view.on || !worth_taking {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        self.may_touch_parts(who.team)?;
+        let change = SiteChange::KeyPart { entity, inside: true };
+        self.factory.check(&self.content, site, &change)?;
+        let heart = vec![(item, 1)];
+        let bag = self.bag_with(who, |bag| bag.take(&heart))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.spent, &heart);
+        self.change(site, change);
+        self.hours.decoys.insert(entity);
+        Ok(())
+    }
+
+    /// Switching such a machine on gives the hollow heart back: it can't work with one.
+    fn take_heart_out(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+        let site = self.own(who, entity, HAND_REACH_MM)?;
+        self.may_touch_parts(who.team)?;
+        let out = SiteChange::KeyPart { entity, inside: false };
+        let on = SiteChange::SetSwitch { entity, on: true };
+        self.factory.check(&self.content, site, &out)?;
+        let heart = vec![(self.content.find_item(HOLLOW_HEART).ok_or(Refusal::NoSuchThing {})?, 1)];
+        let content = Arc::clone(&self.content);
+        let bag = self.bag_with(who, |bag| bag.add(&content, &stacks(&heart).collect::<Vec<_>>()))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.refunded, &heart);
+        self.change(site, out);
+        self.change(site, on);
+        self.hours.decoys.remove(&entity);
+        Ok(())
+    }
+
+    /// Taking such a machine down gives back the hollow heart, not the part it stands for.
+    fn swap_heart(&self, entity: EntityId, built: &mut Amounts) {
+        if !self.hours.decoys.contains(&entity) {
+            return;
+        }
+        let part = self.factory.key_part(&self.content, entity);
+        let Some(heart) = self.content.find_item(HOLLOW_HEART) else { return };
+        if let Some(entry) = built.iter_mut().find(|(item, n)| Some(*item) == part && *n > 0) {
+            entry.1 -= 1;
+            built.retain(|(_, n)| *n > 0);
+            built.push((heart, 1));
+        }
     }
 
     /// The new part leaves the bag and the old one comes into it, both or neither.

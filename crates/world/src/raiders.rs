@@ -474,7 +474,9 @@ impl World {
             let built = self.building.get(*wall).map(|b| &b.shape);
             matches!(built, Some(Shape::Block { kind: BuildKind::Structure { .. }, .. }))
         };
+        let decoy = |id: &EntityId| self.factory.key_part(&self.content, *id).is_some();
         raiders.sound()
+            && self.hours.decoys.iter().all(decoy)
             && raiders.goods().all(|(item, _)| self.content.item(item).is_some())
             && players.into_iter().all(|p| self.players.get(*p).is_some())
             && raiders.sacks.keys().all(|p| self.hours.raids.visitors().any(|(v, ..)| v == *p))

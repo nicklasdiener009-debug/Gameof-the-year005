@@ -25,7 +25,7 @@ pub(crate) struct Upgrades {
 pub(crate) const UPGRADES: Upgrades = Upgrades {
     file: &[],
     sections: &[
-        (9, &[no_key_part_lies, no_wall_stores]),
+        (9, &[no_key_part_lies, no_wall_stores, no_hollow_hearts]),
         // For the test below: a number that no world has, so that recovery itself is tested
         // with a raised version.
         #[cfg(test)]
@@ -47,6 +47,11 @@ fn no_key_part_lies(old: &[u8]) -> Result<Vec<u8>, Bad> {
 
 /// Since version 3 it ends with the wall stores: none, so they start weak as new ones do.
 fn no_wall_stores(old: &[u8]) -> Result<Vec<u8>, Bad> {
+    Ok([old, &[0]].concat())
+}
+
+/// Since version 4 it ends with the machines that hold a hollow heart: none could before.
+fn no_hollow_hearts(old: &[u8]) -> Result<Vec<u8>, Bad> {
     Ok([old, &[0]].concat())
 }
 

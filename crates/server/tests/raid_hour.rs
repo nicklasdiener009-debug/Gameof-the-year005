@@ -34,12 +34,13 @@ fn two_teams_sign_up_and_a_restart_keeps_it() {
     s.act(eve, sign_up.clone());
     assert_eq!(s.attempt(eve, PlayerCommand::SignUp { hour: HOUR + 1 }), Err(Refusal::Invalid {}));
 
-    // Saves from before key parts and wall stores lack the two empty lists at the end of
-    // the raids (section 9, version 1). They are brought up on loading.
+    // Saves from before key parts, wall stores and hollow hearts lack the three empty lists
+    // at the end of the raids (section 9, version 1). They are brought up on loading.
     let today = ff_save::State::sections(s.server().game());
     let mut old = today.clone();
     let raids = old.iter_mut().find(|section| section.id == 9).unwrap();
-    assert_eq!((raids.version, raids.bytes.pop(), raids.bytes.pop()), (3, Some(0), Some(0)));
+    assert_eq!(raids.version, 4);
+    assert_eq!(raids.bytes.split_off(raids.bytes.len() - 3), [0, 0, 0]);
     raids.version = 1;
     let file = ff_save::encode(&ff_save::Head::new(1, 1, [0; 32], &old), &old);
     assert_eq!(ff_save::decode(&file).unwrap().1, today);

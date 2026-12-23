@@ -8,7 +8,7 @@
 use crate::commands::Who;
 use crate::raiders::{part_in, Raiders};
 use crate::{LoadError, World};
-use ff_api::{Audience, Event, PlayerId, RaidSide, Refusal, SiteId, TeamId};
+use ff_api::{Audience, EntityId, Event, PlayerId, RaidSide, Refusal, SiteId, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
 use ff_content::Content;
 use ff_players::Players;
@@ -32,6 +32,9 @@ pub(crate) struct RaidHours {
     pub(crate) lying: BTreeMap<u64, Pos>,
     /// What the wall stores owe and how hungry their walls are.
     pub(crate) walls: Walls,
+    /// Machines that hold a hollow heart where their key part belongs. Nothing about this
+    /// ever goes to a client: to all of them it is a switched-off machine with its part.
+    pub(crate) decoys: BTreeSet<EntityId>,
 }
 
 /// The tick at which each player was last seen, looked at every second.
@@ -74,6 +77,7 @@ impl RaidHours {
             today: BTreeSet::new(),
             lying: BTreeMap::new(),
             walls: Walls::new(),
+            decoys: BTreeSet::new(),
         })
     }
 
@@ -85,6 +89,7 @@ impl RaidHours {
         self.today.put(out);
         self.lying.put(out);
         self.walls.write(out);
+        self.decoys.put(out);
     }
 
     /// What `write` gave, with the rules of this new one.
@@ -94,6 +99,7 @@ impl RaidHours {
         let read = Self { raids, raiders, seen: Wire::get(r)?, played: Wire::get(r)?, today: Wire::get(r)?, ..self };
         let read = Self { lying: Wire::get(r)?, ..read };
         let read = Self { walls: Walls::read(r)?, ..read };
+        let read = Self { decoys: Wire::get(r)?, ..read };
         let possible = read.seen.values().chain(read.played.values()).all(|t| *t <= now);
         possible.then_some(read).ok_or(Bad::Value)
     }
