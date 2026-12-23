@@ -23,3 +23,8 @@ What `unreal/Source/FFPeople` does: other players' bodies and the player's own a
 **2026-12-22, the own arms hang on the camera that Unreal shows, and are only there while they do something.** The module looks for the camera of the pawn that is seen through, so it needs nothing of `FFPlayer`. The camera moves with each step already; the arms add only that they hang behind a turning view by up to 3 degrees. Without a running game there are none, so none in the main menu.
 
 **2026-12-22, without the pack there are no people, and one line in the log says so.** A pack with other bones than `motion.bin` is refused while preparing, before Unreal starts.
+
+2026-12-23: Farm and guard animals (sheep in the pasture, geese, kennel dogs) are only drawn: `FFAnimals` places them
+by the building, and their way is worked out from the building, their number and the shared clock, so everybody sees
+the same and nothing is sent or saved. A rule that needs them (geese that call, dogs that follow) has to put them in
+the simulation first. Horses and carts are not theirs: the library's drawing already moves those.
