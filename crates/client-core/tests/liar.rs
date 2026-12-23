@@ -37,7 +37,8 @@ fn told(step: u64, done_before: u32, lies: Vec<ServerMessage>) -> (State, Durati
         while done.is_none_or(|at: Instant| at.elapsed() < Duration::from_secs(1)) {
             assert!(begin.elapsed() < Duration::from_secs(20), "never got through");
             for (from, event) in server.poll() {
-                let Event::Message { bytes, .. } = event else { continue };
+                // A lossy message may overtake the first one, and the real server passes over it too.
+                let Event::Message { channel: Channel::Reliable, bytes } = event else { continue };
                 heard += 1;
                 if heard == 1 {
                     let reply = Reply { server: Opening::decode(&bytes).unwrap(), refusal: None };
@@ -159,6 +160,7 @@ fn impossible_fighters() {
         doing: SwordDoing::Strikes { stab: false, spent: false },
         since: u16::MAX,
         side: n,
+        gear: [0; 4],
     };
     let here = Pos::new(0, 5000, 0);
     let mut lies = vec![bodies(63, 0)];
@@ -197,6 +199,7 @@ fn blade_of(n: u32, pos: Pos) -> Blade {
         doing: SwordDoing::Nothing {},
         since: 0,
         side: 0,
+        gear: [0; 4],
     }
 }
 

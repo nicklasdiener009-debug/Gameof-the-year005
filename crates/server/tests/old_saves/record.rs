@@ -22,14 +22,28 @@ fn record() {
     let files = keep::files_of_today();
     let (s, things) = play(|| Content::from_files(&files).unwrap());
     everything_is_there(&s, &things);
-    // Allocate the next two numbers in sequence, even with parallel tests.
-    save(s);
-    save(crate::play::expedition(keep::today()));
+    // Allocate the next numbers in sequence, even with parallel tests.
+    save(s, &files);
+    save(crate::play::expedition(keep::today()), &files);
+    let mut open = files;
+    let balance = open.get_mut("balance/raids.json").expect("the raid numbers");
+    let mut text = String::from_utf8(balance.clone()).unwrap();
+    for (was, is) in [
+        (r#""raid_first_stage", "value": 3"#, r#""raid_first_stage", "value": 1"#),
+        (
+            r#""raid_first_played_hours", "value": 30, "unit": "hours", "min": 7"#,
+            r#""raid_first_played_hours", "value": 0, "unit": "hours", "min": 0"#,
+        ),
+    ] {
+        assert!(text.contains(was), "{was}");
+        text = text.replace(was, is);
+    }
+    *balance = text.into_bytes();
+    save(crate::play::guests(Content::from_files(&open).unwrap()), &open);
 }
 
-fn save(s: Script) {
-    let files = keep::files_of_today();
-    let content = Content::from_files(&files).unwrap();
+fn save(s: Script, files: &std::collections::BTreeMap<String, Vec<u8>>) {
+    let content = Content::from_files(files).unwrap();
 
     // The power of a network that the next tick weighs anew is not saved, so its last number
     // is gone after loading. The summary is of the loaded game.
@@ -41,7 +55,7 @@ fn save(s: Script) {
     let number = keep::all().last().map_or(1, |k| k.number + 1);
     let mut kept = Kept { number, bytes: ff_save::encode(&head, &sections), text: String::new(), content: vec![] };
     kept.text = summary::write(&kept, &head, &loaded);
-    let content = keep::pack(&files);
+    let content = keep::pack(files);
     let sum = kept.bytes.len() + content.len() + kept.text.len();
     assert!(sum < MOST_BYTES, "{sum} bytes are too many");
     for (end, bytes) in [("save", &kept.bytes[..]), ("content", &content), ("txt", kept.text.as_bytes())] {
@@ -146,6 +160,10 @@ fn everything_is_there(s: &Script, t: &Things) {
     let full = |p: PlayerId| fights.hurt(p).is_none();
     assert!(players.iter().any(|(id, _)| !full(*id) && !fights.has_fallen(*id)), "somebody is hurt");
     assert!(fights.fallen().count() > 0 && fights.wishes().count() > 1);
+
+    assert!(players.iter().any(|(id, _)| fights.gear(*id) != Default::default()), "somebody has chosen");
+    assert!(!fights.arrows().is_empty(), "an arrow in the air");
+    assert!(players.iter().any(|(id, _)| !w.pieces(*id).is_empty()), "somebody owns a piece of gear");
 
     // Teams.
     let teams = [0, 1].map(|t| w.progress().team(TeamId(t)).unwrap());

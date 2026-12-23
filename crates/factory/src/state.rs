@@ -13,7 +13,7 @@ use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, PortRef, Refusal, SiteChange, TeamId};
 use ff_base::{Bad, Reader, Wire};
 use ff_content::{
-    Content, ItemId, MachineId, MachineKind, RecipeId, TransportId, TransportKind, BOOST_SLOTS, PART_SLOTS,
+    Content, Guild, ItemId, MachineId, MachineKind, RecipeId, TransportId, TransportKind, BOOST_SLOTS, PART_SLOTS,
 };
 use std::collections::BTreeMap;
 
@@ -183,8 +183,19 @@ impl Site {
                 (held != (0, 0) || !node.on).then_some((*entity, node.on, held))
             })
             .collect();
+        let crafted: Vec<_> = self
+            .built
+            .iter()
+            .filter_map(|(entity, b)| {
+                let Built::Node(n) = b else { return None };
+                let node = &self.nodes[*n];
+                let (runs, extras) = if let What::Works(w) = &node.what { (w.runs, w.extras) } else { (0, 0) };
+                node.guild.map(|guild| (*entity, guild, runs, extras))
+            })
+            .collect();
         // Each of these lists stands after the ones before it, if need be empty ones.
-        let after_towers = !heights.is_empty();
+        let after_heights = !crafted.is_empty();
+        let after_towers = !heights.is_empty() || after_heights;
         let after_yards = !towers.is_empty() || after_towers;
         let after_boosts = !yards.is_empty() || after_yards;
         let after_counts = !boosted.is_empty() || after_boosts;
@@ -218,6 +229,13 @@ impl Site {
         }
         if after_towers {
             heights.put(out);
+        }
+        if after_heights {
+            (crafted.len() as u64).put(out);
+            for (entity, guild, runs, extras) in crafted {
+                (entity, guild).put(out);
+                (runs, extras).put(out);
+            }
         }
     }
 
@@ -365,8 +383,9 @@ impl Site {
             site.loading = false;
             check(site.one_liquid_each())?;
         }
+        let mut slotted_nodes = vec![];
         if r.left() > 0 {
-            let slotted = site.read_parts(content, r)?;
+            let slotted = site.read_parts(content, r, &mut slotted_nodes)?;
             check(slotted > 0 || r.left() > 0)?;
         }
         if r.left() > 0 {
@@ -393,7 +412,7 @@ impl Site {
         }
         if r.left() > 0 {
             let list = Vec::<(EntityId, (i32, i32))>::get(r)?;
-            check(!list.is_empty())?;
+            check(!list.is_empty() || r.left() > 0)?;
             let mut last = None;
             for (entity, high) in list {
                 rising(&mut last, entity)?;
@@ -401,6 +420,15 @@ impl Site {
                     Some(Built::Pipe { heights, .. }) if high != (0, 0) => *heights = high,
                     _ => return Err(Bad::Value),
                 }
+            }
+        }
+        if r.left() > 0 {
+            site.read_crafts(content, r)?;
+        }
+        // Only now is it known which of the slotted machines still give a free run.
+        for n in slotted_nodes {
+            if let What::Works(w) = &mut site.nodes[n].what {
+                w.drop_free_run();
             }
         }
         // Only now is it known how fast each may be set: the content may allow less than
@@ -439,7 +467,7 @@ impl Site {
     }
 
     /// A part that the content no longer lets this machine have is parked.
-    fn read_parts(&mut self, content: &Content, r: &mut Reader) -> Result<usize, Bad> {
+    fn read_parts(&mut self, content: &Content, r: &mut Reader, seen: &mut Vec<u32>) -> Result<usize, Bad> {
         let count = r.length()?;
         let mut last = None;
         for _ in 0..count {
@@ -458,9 +486,7 @@ impl Site {
                 w.runs = runs;
             }
             node.fit(content, self.floor.clock.now);
-            if let What::Works(w) = &mut node.what {
-                w.drop_free_run();
-            }
+            seen.push(n);
             self.repace(n);
         }
         Ok(count)
@@ -525,6 +551,28 @@ impl Site {
             self.nodes[n].parts = slots;
         }
         Ok(count)
+    }
+
+    /// Whose craft each of some machines carries, and its two counts to a gift.
+    fn read_crafts(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
+        let count = r.length()?;
+        check(count > 0)?;
+        let mut last = None;
+        for _ in 0..count {
+            let (entity, guild) = <(EntityId, Guild)>::get(r)?;
+            let (runs, extras) = <(u8, u8)>::get(r)?;
+            rising(&mut last, entity)?;
+            let n = self.node(entity).map_err(|_| Bad::Value)?;
+            check(matches!(self.nodes[n].kind, Kind::Machine(_)))?;
+            let node = &mut self.nodes[n];
+            node.guild = Some(guild);
+            if let What::Works(w) = &mut node.what {
+                (w.runs, w.extras) = (runs, extras);
+            }
+            node.fit(content, self.floor.clock.now);
+            self.repace(n);
+        }
+        Ok(())
     }
 
     /// For engines that leave something: how many of each fuel since the last time.

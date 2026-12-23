@@ -138,6 +138,14 @@ impl World {
         for a in group {
             let p = self.players.get(a.player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
             let mut bag = p.bag.clone();
+            // A porter brings more than the usual bag holds, and no trade widens it over here.
+            let stacks = |(item, n): (&ItemId, &u32)| {
+                self.content.item(*item).map_or(0, |i| n.div_ceil(i.stack.max(1)) as usize)
+            };
+            let brought: usize = a.goods.iter().map(stacks).sum();
+            if brought > bag.slots().len() && brought <= 256 {
+                bag.resize(brought as u16)?;
+            }
             for (&item, &amount) in &a.goods {
                 if amount == 0 {
                     return Err(Refusal::Invalid {});
@@ -277,6 +285,8 @@ impl World {
         let bag = self.players.bag_mut(id).expect("admitted");
         *bag = Bag::with_slots(vec![None; bag.slots().len()]);
         self.fights.send_off(id);
+        // the pocket is empty: what was worn from it is gone
+        self.take_off_missing(id);
         if self.players.get(id).is_some_and(|p| p.here) {
             self.leave(id).expect("present");
         }

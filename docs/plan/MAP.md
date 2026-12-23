@@ -14,7 +14,10 @@ commands (`crates/api`), in fixed steps.
 |---|---|
 | All fast checks | `tools/ci/check.py` (which crates may use which: `tools/ci/dependencies.toml`) |
 | Commands and what they do | `crates/api/src/command.rs`, `crates/world/src/commands.rs` |
+| Gear made in the factory: owned pieces, wear, loot | `crates/world/src/gear.rs` |
 | Market prices | `crates/economy` (numbers: `market.json`), `crates/world/src/market.rs` |
+| Trade contracts | `crates/economy/src/orders.rs` (numbers: `content/source/orders.json`), `crates/world/src/orders.rs`, screen `menus/src/screens/contract.rs` |
+| Trades, meals and drinks | `crates/world/src/folk.rs`, `content/source/trades.json` |
 | Home trips | `crates/world/src/travel.rs`, `crates/trips` |
 | Expedition rounds | `crates/world/src/round.rs`, `crates/expeditions` |
 | Setting off from the game | `crates/menus/src/screens/gate.rs`, the use key in `crates/client-core/src/hands.rs`, two players in `crates/server/tests/expedition.rs` |
@@ -24,12 +27,19 @@ commands (`crates/api`), in fixed steps.
 | Expedition guards (they notice, chase, strike) | `crates/world/src/guards.rs`, numbers in `content/source/expeditions.json` |
 | Two-player ledger crossing | `crates/crossing-tests/tests/crossing.rs` (set `FF_ABBEY` to the generated pack) |
 | Seasons (what they are and change) | `crates/content/src/season.rs`, numbers `season_*` in `content/source/factory.json`; the look of the land: `unreal/Make/brook.py` (colours in `land_numbers.py`), set by `FFLand` |
+| The great clock: what stands, its picture, its model | `crates/progress` `great_clock`, `crates/client-lib/src/clock.rs`, `unreal/Make/factory_parts/clock.py` (foundations: `crates/terrain`) |
+| Guilds: rules, numbers, screen | `crates/world/src/guilds.rs`, `content/source/guilds.json`, `crates/menus/src/screens/guild.rs` |
 | Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |
+| Lobby: matching across worlds, `ff-lobby` program | `crates/lobby/src/` (messages `crates/protocol/src/lobby.rs`) |
+| Raids between two servers, the server's side | `crates/server/src/abroad.rs`, `matchmaking.rs`; test `crates/server/tests/other_worlds.rs` |
 | Messages and their version | `crates/protocol/src/` |
+| Team chat and pointing | `crates/server/src/talk.rs`, `crates/menus/src/screens/chat.rs`, signs over the world in `screens/hud.rs` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |
 | Rounds on the live server (setting off, ledger, crossing) | `crates/server/src/rounds.rs`, one world each: `place.rs`; test `crates/server/tests/expedition.rs` |
+| How play feels on bad lines (dead lines, rejoining, trips, traffic) | `crates/server/tests/feel.rs`, `crates/server/tests/waits/`; lines of the tests: `crates/net/src/clockwork.rs` |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
 | Copy, undo, blueprints | `crates/hands` (`section.rs`, `blueprint.rs`), `crates/client-core/src/work.rs`, kept by `crates/client-lib/src/shelf.rs`, screen in `crates/menus` |
+| Horse carts, rail carts, barges and finding their way | `crates/animals/src/carts.rs`, `crates/world/src/carts.rs` |
 | Sword fights online | `crates/server/src/fights.rs`, `crates/client-core/src/fights.rs`, `crates/protocol/src/fight.rs` |
 | Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |

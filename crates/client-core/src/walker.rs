@@ -4,6 +4,7 @@ use ff_animals::{Gait, Limits, Reins};
 use ff_api::{Box3, EntityId, Solids};
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::Building;
+use ff_content::Knack;
 use ff_players::{walk, Input, Motion};
 use ff_terrain::Map;
 
@@ -32,6 +33,8 @@ pub struct Walker {
     /// What is drawn is this far from what is right, in millimetres. It fades away, so a
     /// correction is never seen as a jerk.
     offset: [f64; 3],
+    /// What the trades and the meal of the player change, as the server told it.
+    pub knack: Knack,
 }
 
 /// Everything solid, but not what the body is inside of. That never happens on the server: a
@@ -62,7 +65,7 @@ impl Solids for Around<'_> {
 /// The difference halves in this time.
 const HALF_US: f64 = 150_000.0;
 /// Farther off than this, for example after a fall that we didn't know of: no gliding.
-const GLIDE_MM: f64 = 3000.0;
+const GLIDE_MM: f64 = 5000.0;
 
 /// What to add to the right place so that nothing jumps. Nothing if it is too far.
 pub fn offset(drawn: [f64; 3], right: [f64; 3]) -> [f64; 3] {
@@ -77,7 +80,7 @@ pub fn fade(offset: &mut [f64], microseconds: u64) {
 }
 
 pub fn reins(input: &Input) -> Reins {
-    Reins { right: input.right, forward: input.forward, turn: input.turn, sprint: input.sprint }
+    Reins { right: input.right, forward: input.forward, turn: input.turn, sprint: input.sprint, pct: 100 }
 }
 
 impl Walker {
@@ -139,10 +142,10 @@ impl Walker {
         let solids = Around { land, building, body: body(self.pos) };
         match &mut self.riding {
             Some(r) => {
-                let reins = reins(&used);
+                let reins = Reins { pct: self.knack.ride_pct, ..reins(&used) };
                 ff_animals::ride(&mut self.pos, &mut r.gait, &reins, &r.limits, land, &solids);
             }
-            None => walk(&mut self.pos, &mut self.motion, &used, land, &solids),
+            None => walk(&mut self.pos, &mut self.motion, &used, self.knack.walk_pct, land, &solids),
         }
         self.input.jump = false;
         used

@@ -10,6 +10,8 @@ east, up, north from the middle of the floor, as in the content.
 import json
 import math
 
+import clock
+
 # Metres that one picture covers, see metres_per_picture in assets/style/looks.json.
 WIDE = {"oak": 1.6, "dark_oak": 1.6, "pale_oak": 1.6, "black_wood": 1.6, "clay_tile": 1.6, "green_shingle": 1.6,
         "stone": 1.8, "brick": 1.8, "slate": 1.8, "ore": 1.8, "coal": 1.8,
@@ -591,6 +593,13 @@ def line(kind, level):
         for side in (-1, 1):
             a, b = sorted((side * 0.36, side * 0.48))
             p.box("oak", (a, -0.22, 0.0), (b, 0.09, 1.0))
+    elif kind == "track":
+        # Two iron rails on oak sleepers, low enough that everything drives over them.
+        for side in (-1, 1):
+            a, b = sorted((side * 0.42, side * 0.52))
+            p.box("iron", (a, 0.06, 0.0), (b, 0.14, 1.0))
+        for north in (0.1, 0.6) if level < 3 else (0.35,):
+            p.box("dark_oak", (-0.75, 0.0, north), (0.75, 0.06, north + 0.22))
     elif kind == "shaft":
         p.rod("iron", (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.09, (12, 8, 6, 4)[level])
     else:
@@ -921,10 +930,15 @@ def all_of(data, finished):
         add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]) + marks_of_tank(one) + marks_of_new(one) + marks_of_work(one))
     for one in read(data, "structures"):
         add(one["id"], lambda n, o=one: structure(o, n))
+    # The house of the great clock is nothing that anybody builds, so the content doesn't name it.
+    for name, levels, marks in clock.all_of(Piece):
+        if name not in finished:
+            pieces[name] = (levels, marks)
     for name, make in (("pipe_joint", joint), ("pipe_leg", pipe_leg), ("gauge", glass)):
         add(name, make)
     for number, rows in json.loads((data.parent / "crests.json").read_text("utf-8")).items():
         add(f"makers_mark_{number}", lambda n, r=rows: sign(r, n))
+    add("rail_track", lambda n: line("track", n))
     first = {}
     for one in read(data, "transports"):
         kind = one["kind"]
