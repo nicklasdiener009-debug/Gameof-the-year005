@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Draft terrain layouts of the three extraction maps, 2 x 2 km each.
 
-    python3 world/build_extraction.py OUT_FOLDER [--picture FILE] [--only abbey,salt_mine,kings_road]
+    python3 world/build_extraction.py OUT_FOLDER [--picture FILE] [--only abbey,salt_mine,kings_road] [--pack]
 
 Writes per map a picture, the heights (cm, .npz) and the layout (.json), and one picture of all three.
 Names, positions and ways out come from the lists in world/extraction/. Each map is a description below: land features, places, starts, ways out. The same code turns any
 of them into land, paths, cover and loot, and then checks on a grid of half a metre that a body on
-foot gets from every start to every place, way out and loot spot. These are drafts to look at:
-no map pack is written and nothing here is read by the game. Needs numpy, scipy and Pillow.
+foot gets from every start to every place, way out and loot spot. With --pack each map is
+also written as a map pack that the game loads. Needs numpy, scipy and Pillow.
 """
 import argparse
 import json
