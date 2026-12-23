@@ -11,7 +11,7 @@ use ff_api::{
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
-use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, Unlock, UnlockId};
+use ff_content::{Amounts, Content, ItemId, MachineId, MachineKind, Source, TransportId, Unlock, UnlockId};
 use ff_hands::{Section, What};
 use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
 use ff_terrain::Map;
@@ -700,6 +700,21 @@ impl View {
         due.retain(|(_, n)| *n > 0);
         back.retain(|(_, n)| *n > 0);
         Ok((due, back))
+    }
+
+    /// What setting another mine over one costs: the difference of the two machines. The
+    /// belts to it may change the price by a little.
+    pub fn refit_price(&self, entity: EntityId, kind: MachineId) -> Amounts {
+        let mut due = self.content.machine(kind).map(|m| m.build_cost.clone()).unwrap_or_default();
+        for (item, n) in &mut due {
+            for (_, r) in
+                self.building.cost(&self.content, entity).unwrap_or_default().iter().filter(|(i, _)| i == item)
+            {
+                *n = n.saturating_sub(*r);
+            }
+        }
+        due.retain(|(_, n)| *n > 0);
+        due
     }
 
     pub fn line_price(&self, kind: TransportId, points: &[Pos]) -> Amounts {
