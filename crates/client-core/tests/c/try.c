@@ -185,7 +185,7 @@ int main(int argc, char **argv) {
         w.id = FF_LETS_ITEMS;
         w.items = NULL;
         CHECK(ff_send(c, &w) == 0);
-        w.id = 6;
+        w.id = 7;
         CHECK(ff_send(c, &w) == 0);
         /* A wish from before there were filters is shorter. */
         w.what = FF_SET_SWITCH;

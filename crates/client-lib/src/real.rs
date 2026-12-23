@@ -440,6 +440,8 @@ fn sorter(client: &Client, entity: EntityId) -> Option<Value> {
                 Filter::Items { items } => ("items", items.iter().map(name).collect()),
                 Filter::Unnamed {} => ("unnamed", vec![]),
                 Filter::Overflow {} => ("overflow", vec![]),
+                // Only splitters have shares, and they are not shown here.
+                Filter::Share { .. } => ("anything", vec![]),
             };
             json!({"port": port, "rule": rule, "items": items})
         })

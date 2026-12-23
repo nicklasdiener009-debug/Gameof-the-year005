@@ -91,7 +91,7 @@ structure.tripwire.description | A wire at ankle height with bells on it. It sto
 transport.belt_4.description | Leather on iron chain. For lines that make a steel belt look sleepy.
 transport.lift_4.description | A chain lift, to match a chain belt.
 transport.programmable_sorter.description | A sorting gate that can read a list. Give each exit as many products as you need.
-transport.priority_merger.description | Joins belts, but one of them always goes first. The others wait politely.
+transport.priority_merger.description | Joins belts that don't take turns: the first entrance always goes first, the second before the third. The others wait politely.
 transport.pipe_2.description | A wide lead pipe that carries more than copper can.
 transport.pump_2.description | Pushes liquid up a tall tower without losing its breath. For wide pipes and high floors.
 transport.rail_cart.description | A wagon on rails, for goods or liquids. Faster than any horse, and it never stops to eat.
