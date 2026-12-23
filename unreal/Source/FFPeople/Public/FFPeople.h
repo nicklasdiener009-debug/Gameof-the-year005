@@ -40,6 +40,8 @@ private:
 	bool Load();
 	void OnFrame(const FfFrame& Frame);
 	USkeletalMeshComponent* NewBody(USkeletalMesh* Mesh);
+	/// Something that is worn over a body and moves with it. Hidden.
+	USkeletalMeshComponent* NewWorn(USkeletalMeshComponent* Body);
 	UStaticMeshComponent* NewTool();
 	/// What is drawn for an item in somebody's hand, or null.
 	UStaticMesh* InHand(const UFFLinkSubsystem& Link, int32 Item);
@@ -59,9 +61,12 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMesh> Hammer;
 	/// Longsword, axe, mace, dagger.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Weapons;
-	/// The cloth on the left hip in the team's colour, one for each body.
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Sashes;
-	UPROPERTY() TObjectPtr<UStaticMesh> Sash;
+	/// The team's cloth: the kerchief of work clothes, and on the left hip over armour.
+	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Sashes;
+	UPROPERTY() TObjectPtr<USkeletalMesh> Kerchief;
+	UPROPERTY() TObjectPtr<USkeletalMesh> HipCloth;
+	/// The near body without its cap, for those who wear something on the head; or null.
+	UPROPERTY() TObjectPtr<USkeletalMesh> Bare;
 	/// Padded, riveted and plate, each for head, body and limbs; and what each body has on, three a body.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Armour;
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Worn;

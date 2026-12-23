@@ -11,6 +11,7 @@
 #include "FFInside.h"
 #include "FFLinkSubsystem.h"
 #include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
@@ -118,12 +119,14 @@ bool AFFPeople::Load()
 		Meshes.Add(Mesh);
 		New->Suits.Add(MoveTemp(Suit));
 	}
+	Bare = Asset<USkeletalMesh>(TEXT("SK_worker_bare"));
 	Hammer = Asset<UStaticMesh>(TEXT("hammer"));
 	// The longsword comes with the fighters' pack, if not with ours.
 	UStaticMesh* Long = Asset<UStaticMesh>(TEXT("longsword"));
 	Long = Long ? Long : LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Made/Fighters/longsword.longsword"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	Weapons = {Long, Asset<UStaticMesh>(TEXT("axe")), Asset<UStaticMesh>(TEXT("mace")), Asset<UStaticMesh>(TEXT("dagger"))};
-	Sash = Asset<UStaticMesh>(TEXT("sash"));
+	Kerchief = Asset<USkeletalMesh>(TEXT("SK_sash"));
+	HipCloth = Asset<USkeletalMesh>(TEXT("SK_sash_hip"));
 	for (const TCHAR* Tier : {TEXT("padded"), TEXT("riveted"), TEXT("plate")})
 	{
 		for (const TCHAR* Part : {TEXT("head"), TEXT("body"), TEXT("limbs")})
@@ -210,25 +213,26 @@ int32 AFFPeople::TakeBody()
 	Tool->SetCullDistance(5000.f);
 	Tool->AttachToComponent(Body, FAttachmentTransformRules::KeepRelativeTransform);
 	Tools.Add(Tool);
-	UStaticMeshComponent* Cloth = NewTool();
-	Cloth->SetStaticMesh(Sash);
-	Cloth->SetCullDistance(SeenTo);
-	Cloth->AttachToComponent(Body, FAttachmentTransformRules::KeepRelativeTransform);
-	Sashes.Add(Cloth);
+	Sashes.Add(NewWorn(Body));
 	for (int32 Part = 0; Part < 3; ++Part)
 	{
-		USkeletalMeshComponent* Piece = NewObject<USkeletalMeshComponent>(this);
-		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Piece->SetVisibility(false);
-		Piece->SetupAttachment(Body);
-		Piece->RegisterComponent();
-		AddInstanceComponent(Piece);
-		// It moves as the body under it does.
-		Piece->SetLeaderPoseComponent(Body);
-		Piece->SetCullDistance(SeenTo);
-		Worn.Add(Piece);
+		Worn.Add(NewWorn(Body));
 	}
 	return Bodies.Num() - 1;
+}
+
+USkeletalMeshComponent* AFFPeople::NewWorn(USkeletalMeshComponent* Body)
+{
+	USkeletalMeshComponent* Piece = NewObject<USkeletalMeshComponent>(this);
+	Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Piece->SetVisibility(false);
+	Piece->SetupAttachment(Body);
+	Piece->RegisterComponent();
+	AddInstanceComponent(Piece);
+	// It moves as the body under it does.
+	Piece->SetLeaderPoseComponent(Body);
+	Piece->SetCullDistance(SeenTo);
+	return Piece;
 }
 
 void AFFPeople::Leave(FPerson& One)
@@ -254,26 +258,40 @@ UStaticMesh* AFFPeople::Weapon(uint32 Which) const
 
 void AFFPeople::Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], bool bNear)
 {
-	UStaticMeshComponent* Cloth = Sashes[One.Body];
-	if (One.Team != Is.team)
+	const auto Put = [](USkeletalMeshComponent* Piece, USkeletalMesh* Mesh)
 	{
-		One.Team = Is.team;
-		Cloth->SetVisibility(Sash != nullptr);
-		if (UMaterialInstanceDynamic* Paint = Sash ? Cloth->CreateAndSetMaterialInstanceDynamic(0) : nullptr)
-		{
-			Paint->SetVectorParameterValue(TEXT("Colour"), FFTeamColours[Is.team % UE_ARRAY_COUNT(FFTeamColours)]);
-		}
-	}
-	for (int32 Part = 0; Part < 3; ++Part)
-	{
-		const uint32 Tier = Wears ? (*Wears)[Part] : 0;
-		USkeletalMesh* Mesh = bNear && Tier >= 1 && Tier <= 3 ? Armour[(Tier - 1) * 3 + Part].Get() : nullptr;
-		USkeletalMeshComponent* Piece = Worn[One.Body * 3 + Part];
 		if (Mesh && Piece->GetSkeletalMeshAsset() != Mesh)
 		{
 			Piece->SetSkeletalMeshAsset(Mesh);
 		}
 		Piece->SetVisibility(Mesh != nullptr);
+	};
+	const auto Tier = [Wears, bNear](int32 Part) { return bNear && Wears && (*Wears)[Part] <= 3 ? (*Wears)[Part] : 0u; };
+	for (int32 Part = 0; Part < 3; ++Part)
+	{
+		Put(Worn[One.Body * 3 + Part], Tier(Part) ? Armour[(Tier(Part) - 1) * 3 + Part].Get() : nullptr);
+	}
+	USkeletalMeshComponent* Cloth = Sashes[One.Body];
+	USkeletalMesh* Sash = Tier(1) ? HipCloth.Get() : Kerchief.Get();
+	const bool bAnew = One.Team != Is.team || Cloth->GetSkeletalMeshAsset() != Sash;
+	Put(Cloth, Sash);
+	if (bAnew && Sash)
+	{
+		One.Team = Is.team;
+		if (UMaterialInstanceDynamic* Paint = Cloth->CreateAndSetMaterialInstanceDynamic(0))
+		{
+			Paint->SetVectorParameterValue(TEXT("Colour"), FFTeamColours[Is.team % UE_ARRAY_COUNT(FFTeamColours)]);
+		}
+	}
+	// No cap under a helmet or a hood.
+	USkeletalMeshComponent* Body = Bodies[One.Body];
+	if (One.Level == 0 && Bare)
+	{
+		USkeletalMesh* Under = Tier(0) ? Bare.Get() : Meshes[0].Get();
+		if (Body->GetSkeletalMeshAsset() != Under)
+		{
+			Body->SetSkeletalMeshAsset(Under);
+		}
 	}
 }
 
@@ -543,11 +561,6 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			Wears = &Tiers;
 		}
 		Dress(One, Is, Wears, Away < SimplerFrom[1]);
-		if (Sash)
-		{
-			const int32 Pelvis_ = In->Moves.KeyBone[FFPerson::Pelvis];
-			Sashes[One.Body]->SetRelativeTransform(FFPersonSpace::To(Shows.Bones[Pelvis_] * In->Moves.Rest[Pelvis_].Back()));
-		}
 	}
 	for (auto One = In->People.CreateIterator(); One; ++One)
 	{
