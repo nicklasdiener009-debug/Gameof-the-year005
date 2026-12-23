@@ -197,6 +197,7 @@ impl Screen {
             Self::Notebook => "Screen.Notebook",
             Self::Map => "Screen.Map",
             Self::Planner => "Screen.Planner",
+            Self::Friends => "Screen.Friends",
             Self::Blueprints => "Screen.Blueprints",
             Self::Settings => "Screen.Settings",
             Self::Raid => "Screen.Raid",
