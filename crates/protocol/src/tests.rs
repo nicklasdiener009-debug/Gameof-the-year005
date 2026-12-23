@@ -175,9 +175,9 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         ),
         (Bag { slots: vec![None, Some(Stack { item: ItemId(3), amount: 50 })] }, Reliable, vec![7, 2, 0, 1, 3, 50]),
         (
-            Bodies { step: 300, your_move: 9, you, list: vec![body] },
+            Bodies { step: 300, your_move: 9, you, list: vec![body].into() },
             Lossy,
-            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 5, 60],
+            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 0, 1, 40, 4, 1, 2, 1, 4, 44, 1, 60],
         ),
         (Events { list: vec![Event::Left { player: PlayerId(4) }] }, Reliable, vec![9, 1, 2, 4]),
         (Unlocks { list: vec![UnlockId(1), UnlockId(7)] }, Reliable, vec![10, 2, 1, 7]),
@@ -281,10 +281,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![24, 172, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 100, 1, 200, 1, 1, 3, 65, 5, 172, 2, 1, 1, 3],
         ),
         (
-            Fighters { step: 300, your_move: 9, part: 1, you: None, list: vec![blade()] },
+            Fighters { step: 300, your_move: 9, part: 1, you: None, list: vec![blade()].into() },
             Lossy,
             vec![
-                30, 172, 2, 9, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 1, 2, 3, 4, 5, 6, 7, 8, 1, 1, 30, 9, 179, 1, 1, 2, 3, 0,
+                30, 172, 2, 9, 1, 0, 1, 0, 4, 1, 2, 1, 4, 44, 1, 1, 2, 254, 255, 2, 0, 5, 6, 7, 8, 1, 1, 30, 9, 179, 1,
+                1, 2, 3, 0,
             ],
         ),
         (
@@ -587,8 +588,12 @@ fn limits_hold_in_both_directions() {
     let body =
         |look_up| Body { player: PlayerId(4), team: TeamId(1), pos: point, turn: 0, moving: Moving::STANDS, look_up };
     let nobody = BodyNews::nothing;
-    let bodies =
-        |look_up| ServerMessage::Bodies { step: 1, your_move: 1, you: OwnBody::default(), list: vec![body(look_up)] };
+    let bodies = |look_up| ServerMessage::Bodies {
+        step: 1,
+        your_move: 1,
+        you: OwnBody::default(),
+        list: vec![body(look_up)].into(),
+    };
     let doing = |list| ServerMessage::Doing { step: 300, list };
     assert!(
         bodies(-30).encode().is_ok() && doing(vec![BodyNews { since: 100, ..nobody(PlayerId(1)) }]).encode().is_ok()
@@ -986,8 +991,8 @@ fn a_crowd_with_swords_is_split() {
         going: (i16::MIN, i16::MIN),
         yaw: i16::MIN,
         pitch: i16::MIN,
-        yaw_speed: i32::MIN,
-        pitch_speed: i32::MIN,
+        yaw_speed: i16::MIN,
+        pitch_speed: i16::MIN,
         reach: i16::MIN,
         lift: i16::MIN,
         doing: SwordDoing::WindsUp { stab: true, steps: 255 },

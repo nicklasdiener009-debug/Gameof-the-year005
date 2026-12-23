@@ -17,6 +17,7 @@ mod kinds;
 mod ledger;
 mod lobby;
 mod opening;
+mod packed;
 mod server;
 mod snapshot;
 
@@ -32,6 +33,7 @@ pub use ledger::{
 };
 pub use lobby::{Entrant, LobbyAnswer, LobbyNo, LobbyRequest, Matched, Visitor, LONGEST_ADDRESS, MOST_TEAMS};
 pub use opening::{NotOurs, Opening, Reply};
+pub use packed::Packed;
 pub use server::{
     Answer, Answered, Blob, Body, CallSeen, CartSeen, CartTrip, ClockNews, Delivery, End, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, Moving, Offer, OfferSeen, OrderNews,

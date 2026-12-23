@@ -15,7 +15,7 @@ const REST_PITCH: i32 = 50_000;
 /// So many steps of the others are kept, to go through the last own steps again: more than anybody's line needs.
 const KEPT_STEPS: u64 = 90;
 /// Whoever wasn't named for so long, while others were, has put the sword away.
-const SILENT_STEPS: u64 = 12;
+const SILENT_STEPS: u64 = 24;
 /// When the server goes on talking and says nothing of fights for so long, there are none. That they are over is said for
 /// a second, but the line may have been dead then.
 const OVER_STEPS: u64 = 60;
@@ -123,9 +123,9 @@ fn round(degrees: f64) -> f64 {
 fn between(a: &Blade, b: &Blade, steps: f64, part: f64) -> ([f64; 3], [f64; 5]) {
     let line = |a: f64, b: f64| a + (b - a) * part;
     let time = steps / STEPS_PER_SECOND as f64;
-    let curve = |a: f64, b: f64, va: i32, vb: i32| {
+    let curve = |a: f64, b: f64, va: i16, vb: i16| {
         let (u2, u3) = (part * part, part * part * part);
-        let (va, vb) = (f64::from(va) / 100.0 * time, f64::from(vb) / 100.0 * time);
+        let (va, vb) = (f64::from(va) * time, f64::from(vb) * time);
         a * (2.0 * u3 - 3.0 * u2 + 1.0) + va * (u3 - 2.0 * u2 + part) + b * (3.0 * u2 - 2.0 * u3) + vb * (u3 - u2)
     };
     let (x, y) = (angles(a), angles(b));
@@ -136,14 +136,23 @@ fn between(a: &Blade, b: &Blade, steps: f64, part: f64) -> ([f64; 3], [f64; 5]) 
     (feet, [turn, yaw, pitch, line(x[3], y[3]), line(x[4], y[4])])
 }
 
-/// Somebody at a moment. Outside of what is known they stand still.
+/// Somebody who walks is carried on so many steps past the last news of them: one lost or late message then shows as
+/// nothing, not as a standstill and a jump.
+const CARRIED_STEPS: f64 = 6.0;
+
+/// Somebody at a moment. Before what is known they stand still; after it they walk on for a moment.
 fn at(places: &VecDeque<(u64, Blade)>, now: f64) -> Option<Sword> {
     let next = places.iter().position(|(step, _)| *step as f64 > now).unwrap_or(places.len());
     let (from, a) = places.get(next.saturating_sub(1))?;
     let (to, b) = places.get(next).unwrap_or(&places[places.len() - 1]);
     let steps = to.saturating_sub(*from) as f64;
     let part = if steps > 0.0 { ((now - *from as f64) / steps).clamp(0.0, 1.0) } else { 0.0 };
-    let (feet, [turn, yaw, pitch, reach, lift]) = between(a, b, steps, part);
+    let (mut feet, [turn, yaw, pitch, reach, lift]) = between(a, b, steps, part);
+    if next == places.len() {
+        let ahead = (now - *from as f64).clamp(0.0, CARRIED_STEPS) / STEPS_PER_SECOND as f64;
+        feet[0] += f64::from(a.going.0) * ahead;
+        feet[2] += f64::from(a.going.1) * ahead;
+    }
     // what the first of the two was doing goes on until the second one says something else
     let is = if part < 1.0 { a } else { b };
     let since = f64::from(is.since) + if part < 1.0 { part * steps } else { 0.0 };
@@ -402,5 +411,36 @@ impl Fights {
             });
         }
         out.extend(self.others.values().filter_map(|places| at(places, now)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn who_walks_is_carried_on_for_a_moment_only() {
+        let walks = Blade {
+            player: PlayerId(2),
+            team: TeamId(1),
+            pos: Pos::new(1000, 0, 2000),
+            turn: 0,
+            going: (1200, -600),
+            yaw: 0,
+            pitch: 0,
+            yaw_speed: 0,
+            pitch_speed: 0,
+            reach: 0,
+            lift: 0,
+            doing: SwordDoing::Nothing {},
+            since: 0,
+            side: 0,
+            gear: [0; 4],
+        };
+        let places = VecDeque::from([(60, walks)]);
+        let feet = |now| at(&places, now).unwrap().feet;
+        assert_eq!(feet(60.0), [1000.0, 0.0, 2000.0]);
+        assert_eq!(feet(63.0), [1060.0, 0.0, 1970.0]);
+        assert_eq!(feet(600.0), [1120.0, 0.0, 1940.0]);
     }
 }

@@ -316,7 +316,7 @@ fn guards() {
         }
         let most = most as f64 * 0.008 / 2.0;
         println!("{count} guards: {swords} drawn swords in sight, at most {most:.1} kbit/s for each player");
-        assert!(most < 160.0 && (count == 0 || swords >= 8));
+        assert!(most <= 64.0 && (count == 0 || swords >= 8));
     }
 }
 
