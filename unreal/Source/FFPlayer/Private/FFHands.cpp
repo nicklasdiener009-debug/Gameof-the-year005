@@ -355,6 +355,14 @@ void AFFHands::Feel(const FfHands& Hands)
 					OnUse.Broadcast(Kind->sort == FF_STORAGE ? TEXT("chest") : TEXT("machine"), Felt.entity);
 				}
 			}
+			else
+			{
+				// What isn't built is a horse or a hand cart: its bags open like a chest.
+				Opened = Felt.entity;
+				OpenedAt = Clock;
+				bScreenCame = false;
+				OnUse.Broadcast(TEXT("chest"), Felt.entity);
+			}
 			break;
 		case FF_FELT_REFUSES:
 			Say(Why(Felt.why), true);
@@ -568,7 +576,7 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 		}
 		const TCHAR* Use = Hands.use_would == FF_USE_OPEN ? TEXT("open")
 			: Hands.use_would == FF_USE_GATHER ? TEXT("gather by hand  ·  stand still")
-			: Hands.use_would == FF_USE_GET_ON ? TEXT("get on")
+			: Hands.use_would == FF_USE_GET_ON ? TEXT("get on  ·  click: what it carries")
 			: Hands.use_would == FF_USE_GET_OFF ? TEXT("get off")
 			: Hands.use_would == FF_USE_STEAL ? TEXT("take the key part")
 			: Hands.use_would == FF_USE_STRIKE ? TEXT("strike  ·  press again for each blow")
