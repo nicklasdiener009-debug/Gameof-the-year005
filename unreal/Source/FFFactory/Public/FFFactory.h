@@ -46,9 +46,8 @@ struct FFFFarView
 	TObjectPtr<UInstancedStaticMeshComponent> Copies;
 	/** Its squares, by their number in Batches. */
 	TSet<uint64> Squares;
-	/** To be filled again: some time soon, or in this picture. */
-	bool bChanged = false;
-	bool bAtOnce = false;
+	enum class ENeeds : uint8 { Nothing, Numbers, Places, PlacesNow } Needs = ENeeds::Nothing;
+	void Ask(ENeeds What) { Needs = FMath::Max(Needs, What); }
 };
 
 /** All goods of one item. Has more copies than are used; those left over have size 0. */

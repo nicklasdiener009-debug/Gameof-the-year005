@@ -224,10 +224,14 @@ void AFFFactory::Show(const FfDraw& Draw, const FVector& From)
 	}
 	SortByDistance(From);
 	int32 Filled = 0;
+	bool bNumbers = false;
 	for (TPair<uint64, FFFFarView>& Each : Fars)
 	{
-		if (Each.Value.bAtOnce || (Each.Value.bChanged && Filled < FarAtOnce))
+		const FFFFarView::ENeeds Needs = Each.Value.Needs;
+		// Whether a far machine runs is hardly seen: one group in a picture is enough for that.
+		if (Needs == FFFFarView::ENeeds::PlacesNow || (Needs == FFFFarView::ENeeds::Places && Filled < FarAtOnce) || (Needs == FFFFarView::ENeeds::Numbers && !bNumbers))
 		{
+			bNumbers |= Needs == FFFFarView::ENeeds::Numbers;
 			FillFar(Each.Key, Each.Value);
 			Filled += Each.Value.Copies ? Each.Value.Copies->GetInstanceCount() : 0;
 		}
@@ -269,7 +273,7 @@ void AFFFactory::SortByDistance(const FVector& From)
 		{
 			View.bFar = bFar;
 			FFFFarView& Far = Fars.FindOrAdd(FarKeyOf(Each.Key, View.Square));
-			Far.bChanged = Far.bAtOnce = true;
+			Far.Ask(FFFFarView::ENeeds::PlacesNow);
 			if (bFar)
 			{
 				Far.Squares.Add(Each.Key);
@@ -321,7 +325,8 @@ void AFFFactory::PutUp(uint64 Key, FFFBatchView& View)
 
 void AFFFactory::FillFar(uint64 Key, FFFFarView& View)
 {
-	View.bChanged = View.bAtOnce = false;
+	const bool bPlaces = View.Needs != FFFFarView::ENeeds::Numbers;
+	View.Needs = FFFFarView::ENeeds::Nothing;
 	TArray<FTransform> Places;
 	FVector Corner = FVector::ZeroVector;
 	for (const uint64 One : View.Squares)
@@ -354,11 +359,11 @@ void AFFFactory::FillFar(uint64 Key, FFFFarView& View)
 		View.Copies->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid;
 		View.Copies->SetEvaluateWorldPositionOffset(false);
 	}
-	if (View.Copies->GetInstanceCount() == Places.Num())
+	if (bPlaces && View.Copies->GetInstanceCount() == Places.Num())
 	{
 		View.Copies->BatchUpdateInstancesTransforms(0, Places, false, true, true);
 	}
-	else
+	else if (bPlaces)
 	{
 		View.Copies->ClearInstances();
 		View.Copies->AddInstances(Places, false, false, false);
@@ -422,7 +427,6 @@ void AFFFactory::ShowBatch(const FfBatch& Batch, const FfRow* Rows)
 
 	const uint64 Key = KeyOf(Batch.kind, Batch.model, Batch.east, Batch.north);
 	const FIntPoint Square(Batch.north, Batch.east);
-	const auto FarAgainSoon = [&]() { Fars.FindChecked(FarKeyOf(Key, Square)).bChanged = true; };
 	if (Batch.count == 0)
 	{
 		FFFBatchView Gone;
@@ -434,8 +438,9 @@ void AFFFactory::ShowBatch(const FfBatch& Batch, const FfRow* Rows)
 			}
 			if (Gone.bFar)
 			{
-				Fars.FindChecked(FarKeyOf(Key, Square)).Squares.Remove(Key);
-				FarAgainSoon();
+				FFFFarView& Far = Fars.FindChecked(FarKeyOf(Key, Square));
+				Far.Squares.Remove(Key);
+				Far.Ask(FFFFarView::ENeeds::Places);
 			}
 		}
 		return;
@@ -482,7 +487,7 @@ void AFFFactory::ShowBatch(const FfBatch& Batch, const FfRow* Rows)
 	}
 	if (View.bFar)
 	{
-		FarAgainSoon();
+		Fars.FindChecked(FarKeyOf(Key, Square)).Ask(bPlaces ? FFFFarView::ENeeds::Places : FFFFarView::ENeeds::Numbers);
 		return;
 	}
 	if (!View.Copies)
