@@ -258,6 +258,8 @@ A river gives more force than a horse and eats nothing. But it's where it is, so
 | Cog Axle | Joiner's Bench | 10 Wooden Cog, 5 Iron Axle | 10 Cog Axle |
 | Belt Roller | Joiner's Bench | 6 Iron Axle, 18 Plank | 18 Belt Roller |
 | Fodder Bale | Joiner's Bench | 20 Barley, 40 Chaff | 30 Fodder Bale |
+| Barley Bread | Draught Kiln | 30 Barley, 7.5 Charcoal | 22.5 Barley Bread |
+| Barley Pottage | Draught Kiln | 36 Barley, 6 Charcoal | 18 Barley Pottage |
 
 ### 1.12 Into the Saddle
 
@@ -436,6 +438,7 @@ Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is ful
 | Clay from Ore Mud | Rendering Vat | 24 Ore Mud, 120 l Water | 18 Clay |
 | Sand from Slag | Rendering Vat | 24 Furnace Slag, 120 l Water | 18 Sand |
 | Pitch from Rendered Tar | Rendering Vat | 375 l Coal Tar, 150 l Water | 37.5 Black Pitch |
+| Small Beer | Boiling Vat | 24 Barley, 240 l Water | 18 Small Beer |
 
 ### 2.3 Crucible Craft
 

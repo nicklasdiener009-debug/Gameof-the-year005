@@ -1180,6 +1180,94 @@
   ]
  },
  {
+  "id": "plan_barley_bread",
+  "name": "Plan: Barley Bread",
+  "stage": "settlement",
+  "makes": "barley_bread",
+  "per_min": 112.5,
+  "slowest_supply_busy_pct": 94,
+  "machines": [
+   {
+    "recipe": "barley_bread",
+    "count": 5
+   },
+   {
+    "recipe": "charcoal",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "barley",
+    "per_min": 150.0
+   },
+   {
+    "item": "oak_log",
+    "per_min": 28.12
+   }
+  ]
+ },
+ {
+  "id": "plan_barley_pottage",
+  "name": "Plan: Barley Pottage",
+  "stage": "settlement",
+  "makes": "barley_pottage",
+  "per_min": 108.0,
+  "slowest_supply_busy_pct": 90,
+  "machines": [
+   {
+    "recipe": "barley_pottage",
+    "count": 6
+   },
+   {
+    "recipe": "charcoal",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "barley",
+    "per_min": 216.0
+   },
+   {
+    "item": "oak_log",
+    "per_min": 27.0
+   }
+  ]
+ },
+ {
+  "id": "plan_small_beer",
+  "name": "Plan: Small Beer",
+  "stage": "walls",
+  "makes": "small_beer",
+  "per_min": 36.0,
+  "slowest_supply_busy_pct": 96,
+  "machines": [
+   {
+    "recipe": "small_beer",
+    "count": 2
+   },
+   {
+    "recipe": "settled_water",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "barley",
+    "per_min": 48.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 9.6
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 576.0
+   }
+  ]
+ },
+ {
   "id": "plan_plate_helm",
   "name": "Plan: Plate Helm",
   "stage": "walls",
@@ -5668,6 +5756,42 @@
    {
     "item": "steel_shaft",
     "per_min": 4.5
+   }
+  ]
+ },
+ {
+  "id": "plan_strong_ale",
+  "name": "Plan: Strong Ale",
+  "stage": "windows",
+  "makes": "strong_ale",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 80,
+  "machines": [
+   {
+    "recipe": "strong_ale",
+    "count": 8
+   },
+   {
+    "recipe": "barley_mash",
+    "count": 6
+   },
+   {
+    "recipe": "barrel_stave",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "barley",
+    "per_min": 192.0
+   },
+   {
+    "item": "water",
+    "per_min": 1920.0
+   },
+   {
+    "item": "plank",
+    "per_min": 32.0
    }
   ]
  },

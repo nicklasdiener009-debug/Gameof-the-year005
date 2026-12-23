@@ -323,6 +323,8 @@ impl Fights {
     /// Lets the own fighter go one step, and the body in `walker` with it.
     pub fn step(&mut self, walker: &mut Walker, around: (&Map, &Building), swing: &Swing) {
         let Some(own) = &mut self.own else { return };
+        own.now.breath_more = i64::from(walker.knack.breath_pct) - 100;
+        own.now.knock_more = i64::from(walker.knack.knock_pct) - 100;
         own.step(&self.rules, &self.others, around, swing);
         (walker.before, walker.pos) = self.stands().unwrap_or((walker.before, walker.pos));
         walker.motion = Default::default();

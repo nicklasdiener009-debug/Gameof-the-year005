@@ -43,3 +43,5 @@
 **2026-12-22, tiers and leftovers are read.** `ff-content` gives a machine its tiers (speed, power, price, key part) and a fuel its leftovers. No rule uses them yet: the factory still runs every machine as the plain one, and fuel leaves nothing.
 
 **2026-12-22, depth.** Choices trade one thing for another and never add hours: a guild per player and machine parts for the factory, weapons, armour, meals and trades for fighting. Design and tasks: `depth.md`.
+
+**2026-12-23, trades and meals.** Two trades each, chosen free on the own land; one meal and one drink, 30 minutes. Numbers in `content/source/trades.json`, rules in `crates/world/src/folk.rs`. Every one gives and takes something (the loader refuses one that does not). Smith works faster by hand until gear can wear; Scout has no alarm sense yet. Trades and meals do not act in expedition worlds; a Porter keeps the larger load on the way there.

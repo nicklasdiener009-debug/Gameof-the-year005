@@ -58,6 +58,10 @@ item.chaff.description | Straw left over from combing. Horses eat it, and it kee
 item.raw_meat.description | Fresh from the pen or the hunt. Smoke it before it turns.
 item.smoked_meat.description | Cured over charcoal. It keeps for weeks and sells well.
 item.fodder.description | Barley and chaff pressed into a bale. One bale keeps a horse busy for a good while.
+item.barley_bread.description | A dense brown loaf. Whoever has eaten it gets their breath back sooner, but their wounds close more slowly.
+item.barley_pottage.description | A thick bowl of barley. Wounds close sooner on a full belly, and the legs are a little heavy.
+item.small_beer.description | Thin and cool. It puts a spring in your step, and a shove moves you further.
+item.strong_ale.description | Dark and heavy. You stand like a post, and you puff like one too.
 item.linen_thread.description | Spun flax. Thin by itself, strong in company.
 item.rope.description | Many weak threads that agreed on something.
 item.linen_cloth.description | Plain woven linen. For sails, sieves, bandages and paper.
@@ -334,3 +338,6 @@ structure.bench.description | Sit down and watch it all work.
 structure.trestle_table.description | Room for a jug and two cups.
 structure.rain_barrel.description | Catches what the roof sheds.
 structure.boardwalk.description | Dry boards over the mud.
+item.ore_mud.description | Brown sludge left over from washing ore. Settle it in a vat and it gives back clay.
+item.washed_copper_ore.description | Copper ore tumbled clean in water, ready for the hearth.
+item.washed_iron_ore.description | Iron ore tumbled clean in water, ready for the hearth.

@@ -55,7 +55,6 @@
   "kennel": {"beats": [["dog_huff", 2, 8, 0.5], ["chain", 6.5, 8, 0.2]]},
   "clockwork_guard": {"beats": [["tick", 0, 1, 0.5], ["ratchet", 3, 8, 0.6]]},
   "homing_stone": {"bed": "portal_hum"},
-  "false_heart": {},
   "portal": {"bed": "portal_hum", "beats": [["market_coins", 6, 8, 0.2], ["chain", 2, 8, 0.3]]}
  }
 }
