@@ -10,7 +10,7 @@ Branch `claude/project-thread-5thha4`, no pull request. First shapes, never seen
 
 **Full and alive.** `dressing.py` lays flat litter, cold camps, dry vines, banners, hanging chains, candles and crows over every building. It still reads empty: waist-high clutter needs boxes from the plan (the terrain thread was asked).
 
-**Direction now.** The person wants concepts (designs, rough models, pictures) and nothing finished for Unreal yet. Extraction maps grow to about 2 x 2 km: keep the buildings, lay out nothing further on the 600 m map until the new plan of "Plan the world map and look" is there. Progress page: `corner/460`-`479` (460-479 all used; take a new range before adding more).
+**Direction now.** Extraction maps grow to about 2 x 2 km: keep the buildings, lay out nothing further on the 600 m map until the new plan of "Plan the world map and look" is there. Progress page: `corner/460`-`479` (460-479 all used; take a new range before adding more).
 
 **Also concepts (no Unreal).** `clutter.py`: six cover sets for any extraction map, each filling one plan box (size in its first line). `mine.py`: the drowned salt mine's headframe, winch house, adit, gallery length and brine wheel. Picture them with `python look.py pieces OUT.jpg <names>`. Neither is placed on a map yet.
 
