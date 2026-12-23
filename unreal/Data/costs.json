@@ -64,22 +64,22 @@
 		{"name": "older smoothing and all that at resolution 55", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 55, "r.Nanite": 1, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}}
 	],
 	"steps": {
-		"from": "middle", "also": { "r.Nanite.AllowMaskedMaterials": 1 },
+		"from": "middle", "also": {"ShowFlag.DynamicShadows": 2, "r.Shadow.Virtual.Cache.MaxMaterialPositionInvalidationRange": -1, "r.Shadow.NaniteLODBias": 1},
 		"sets": [
 			{"name": "usual", "set": {}},
-			{"name": "drawn at 70 per cent", "set": {"r.ScreenPercentage": 70}},
-			{"name": "drawn at 75 per cent", "set": {"r.ScreenPercentage": 75}},
-			{"name": "newer smoothing at 55 per cent", "set": {"r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.ScreenPercentage": 55}},
-			{"name": "shadows of high", "set": {"sg.ShadowQuality": 3}},
+			{"name": "no shadows", "set": {"ShowFlag.DynamicShadows": 0}},
+			{"name": "shadows sway up to 15 m", "set": {"r.Shadow.Virtual.Cache.MaxMaterialPositionInvalidationRange": 1500}},
+			{"name": "shadows never sway", "set": {"r.Shadow.Virtual.Cache.MaxMaterialPositionInvalidationRange": 0}},
+			{"name": "shadows of simpler shapes", "set": {"r.Shadow.NaniteLODBias": 2}},
+			{"name": "shadows of much simpler shapes", "set": {"r.Shadow.NaniteLODBias": 3}},
+			{"name": "both", "set": {"r.Shadow.Virtual.Cache.MaxMaterialPositionInvalidationRange": 1500, "r.Shadow.NaniteLODBias": 2}},
+			{"name": "plants thinner", "set": {"ff.Land.Plants": 0.7}},
+			{"name": "plants less far", "set": {"ff.Land.Reach": 0.7}},
+			{"name": "trees flat from nearer", "set": {"foliage.LODDistanceScale": 0.67}},
+			{"name": "no shadows of small plants", "set": {"ff.Land.PlantShadows": 0}},
 			{"name": "shadows one worse", "set": {"sg.ShadowQuality": 1}},
-			{"name": "bounced light of high", "set": {"sg.GlobalIlluminationQuality": 2}},
-			{"name": "reflections of high", "set": {"sg.ReflectionQuality": 2}},
-			{"name": "shapes simpler from nearer", "set": {"r.StaticMeshLODDistanceScale": 1.4}},
-			{"name": "shapes detailed for longer", "set": {"r.StaticMeshLODDistanceScale": 0.8}},
-			{"name": "Nanite a little coarser", "set": {"r.Nanite.MaxPixelsPerEdge": 1.5}},
-			{"name": "plants of low", "set": {"sg.FoliageQuality": 1, "foliage.LODDistanceScale": 0.45, "ff.Land.Plants": 0.55, "ff.Land.Reach": 0.6}},
-			{"name": "simple shadows of plants", "set": {"ff.Land.PlantShadows": 0, "ff.Land.SimpleShades": 1}},
-			{"name": "leaves without holes", "set": {"r.Nanite.AllowMaskedMaterials": 0}}
+			{"name": "drawn at 75 per cent", "set": {"r.ScreenPercentage": 75}},
+			{"name": "bounced light and reflections of high", "set": {"sg.GlobalIlluminationQuality": 2, "sg.ReflectionQuality": 2}}
 		]
 	},
 	"places": {
