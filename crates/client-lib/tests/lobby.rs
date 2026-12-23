@@ -390,7 +390,10 @@ fn a_world_opens_after_a_crash_and_an_update() {
     drop(ada);
     copy(&crashed, &worlds.join("1"));
 
-    // An updated one says so, and keeps what was there.
+    // An updated one says so, and keeps what was there, also in the folders inside.
+    let inside = std::path::Path::new("ledger/a/ledger.log");
+    std::fs::create_dir_all(worlds.join("1/ledger/a")).unwrap();
+    std::fs::write(worlds.join("1").join(inside), b"who is away with what").unwrap();
     let mut content = ff_client_core::content().unwrap();
     let land = Arc::new(Map::test_map(&content));
     content.hash[0] ^= 1;
@@ -404,6 +407,7 @@ fn a_world_opens_after_a_crash_and_an_update() {
         assert!(now == then, "{} has changed", file.display());
     }
     assert!(!worlds.join("1.new").exists());
+    assert_eq!(std::fs::read(worlds.join("1.before").join(inside)).unwrap(), b"who is away with what");
     let why = std::fs::read_to_string(worlds.join("1.before/why.txt")).unwrap();
     assert!(why.contains("other content"), "{why}");
     // Afterwards it is a world like all others.

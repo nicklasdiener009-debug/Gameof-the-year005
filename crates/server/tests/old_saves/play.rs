@@ -48,6 +48,13 @@ pub struct Script {
     numbers: BTreeMap<PlayerId, u32>,
 }
 
+thread_local! {
+    /// For `again.rs`: after every so many ticks the game is saved and loaded, as after a
+    /// restart, and the hash of each second is noted.
+    pub static RELOAD: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    pub static HASHES: std::cell::RefCell<Vec<(u64, ff_base::StateHash)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 impl Script {
     fn new(content: Content) -> Self {
         let content = Arc::new(war::with_early_raids(with_free_hands(content)));
@@ -114,7 +121,19 @@ impl Script {
 
     // Time and places.
     fn run(&mut self, steps: u64) {
-        (0..steps).for_each(|_| self.game.advance());
+        let every = RELOAD.get() * STEPS_PER_TICK;
+        for _ in 0..steps {
+            self.game.advance();
+            let step = self.game.step();
+            if step.is_multiple_of(STEPS_PER_SECOND) {
+                let hash = ff_save::hash_sections(&self.game.sections());
+                HASHES.with_borrow_mut(|h| h.push((step, hash)));
+            }
+            if every > 0 && step.is_multiple_of(every) {
+                let sections = self.game.sections();
+                self.game = Game::from_sections(self.content.clone(), self.map.clone(), sections).unwrap();
+            }
+        }
     }
     #[track_caller]
     fn until(&mut self, seconds: u64, what: &str, so: impl Fn(&Self) -> bool) {

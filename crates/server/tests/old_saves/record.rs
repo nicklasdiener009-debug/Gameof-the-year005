@@ -25,20 +25,7 @@ fn record() {
     // Allocate the next numbers in sequence, even with parallel tests.
     save(s, &files);
     save(crate::play::expedition(keep::today()), &files);
-    let mut open = files;
-    let balance = open.get_mut("balance/raids.json").expect("the raid numbers");
-    let mut text = String::from_utf8(balance.clone()).unwrap();
-    for (was, is) in [
-        (r#""raid_first_stage", "value": 3"#, r#""raid_first_stage", "value": 1"#),
-        (
-            r#""raid_first_played_hours", "value": 30, "unit": "hours", "min": 7"#,
-            r#""raid_first_played_hours", "value": 0, "unit": "hours", "min": 0"#,
-        ),
-    ] {
-        assert!(text.contains(was), "{was}");
-        text = text.replace(was, is);
-    }
-    *balance = text.into_bytes();
+    let open = keep::with_open_raids(files);
     save(crate::play::guests(Content::from_files(&open).unwrap()), &open);
 }
 

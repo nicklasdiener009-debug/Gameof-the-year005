@@ -187,8 +187,12 @@ impl Rounds {
         let path = self.path(id);
         let Some((map, _)) = &self.map else { return Ok(()) };
         let make = |_: Head, sections| Game::from_sections(self.content.clone(), map.clone(), sections);
-        let how =
-            Recovery { accept_other_build: options.accept_other_build, ..Recovery::new(self.build, self.content.hash) };
+        // As for the home world: a round that comes out differently after an update goes on.
+        let how = Recovery {
+            accept_other_build: options.accept_other_build,
+            accept_difference: options.accept_difference,
+            ..Recovery::new(self.build, self.content.hash)
+        };
         let why = match ff_save::recover(&path, &how, make) {
             // Its first save was never finished, so nobody has set off to it.
             Err(ff_save::Error::NoSave) if !has_trips => return fs::remove_dir_all(&path).map_err(|e| fail(&path, e)),

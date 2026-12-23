@@ -275,3 +275,38 @@ fn a_round_that_does_not_recover_is_given_up_only_by_the_operator() {
     assert!(round.with_extension("void").exists() && !round.exists());
     assert_eq!(t.s.server().game().world.imbalance(), []);
 }
+
+/// The game is killed in the middle of an expedition and updated before it starts again, so
+/// that the round's log comes out a little differently. Accepted, as for the home world, the
+/// round goes on and nothing in it is given up.
+#[test]
+fn an_update_after_a_crash_keeps_the_round() {
+    let mut t = Trip::new("expedition-updated");
+    let (ada, bob) = (t.join("Ada"), t.join("Bob"));
+    t.home = t.client(ada).world_id().unwrap();
+    t.s.players[ada].client.ready(true);
+    t.s.players[bob].client.ready(true);
+    t.s.until(60, "both in the round", |s| [ada, bob].iter().all(|p| s.players[*p].client.round().is_some()));
+    // A guard stands at the first entrance, sees them and comes. The log
+    // notes a hash every ten seconds.
+    t.s.run(700);
+    let listen = t.s.server().address();
+    t.s.server.take();
+    std::thread::sleep(Duration::from_millis(300));
+    let round = std::fs::read_dir(t.s.folder.0.join("rounds")).unwrap().next().unwrap().unwrap().path();
+
+    // The update: the guards strike much less often.
+    let mut content = (*t.s.content).clone();
+    content.balance.insert("expedition_guard_strike_every_steps".into(), 100_000);
+    t.s.content = Arc::new(content);
+
+    let options = Options { listen, round_map: Some(t.round_map.clone()), ..open() };
+    let why = Server::open(&t.s.folder.0, t.s.content.clone(), t.s.map.clone(), options).err().unwrap();
+    assert!(why.contains("differs"), "{why}");
+    let options = Options { listen, round_map: Some(t.round_map.clone()), accept_difference: true, ..open() };
+    t.s.start(options);
+    assert!(round.exists() && !round.with_extension("void").exists(), "the round was given up");
+    assert_eq!(t.s.server().rounds().count(), 1);
+    assert_eq!(t.travellers(), 2);
+    assert_eq!(t.s.server().game().world.imbalance(), []);
+}

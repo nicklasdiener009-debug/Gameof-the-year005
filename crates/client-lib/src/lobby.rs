@@ -193,18 +193,27 @@ fn worth_rescuing(why: &str) -> bool {
 fn copy_world(folder: &Path) -> std::io::Result<PathBuf> {
     let copy = folder.with_extension("new");
     remove_folder(&copy)?;
+    copy_folder(folder, &copy)?;
+    Ok(copy)
+}
+
+/// With the folders in it: the expeditions and their ledger are part of the world.
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut how = fs::DirBuilder::new();
     // The key of the server is in there.
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut how, 0o700);
-    how.create(&copy)?;
-    for file in fs::read_dir(folder)? {
+    how.create(to)?;
+    for file in fs::read_dir(from)? {
         let file = file?;
-        if file.file_type()?.is_file() {
-            fs::copy(file.path(), copy.join(file.file_name()))?;
+        let kind = file.file_type()?;
+        if kind.is_dir() {
+            copy_folder(&file.path(), &to.join(file.file_name()))?;
+        } else if kind.is_file() {
+            fs::copy(file.path(), to.join(file.file_name()))?;
         }
     }
-    Ok(copy)
+    Ok(())
 }
 
 /// As `worlds/7.before`, in the place of the one of last time. Why it was needed stands beside the
