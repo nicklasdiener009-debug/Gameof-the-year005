@@ -210,15 +210,30 @@ if VAR == "wild_lands":
                 if v["site"] == s["id"]: v["purity_pct"] = SL["wild_purity_pct"]
 S_by = {s["id"]: s for s in sites}; groups = {}
 for v in veins: groups.setdefault(v["site"], []).append(v)
+ways = [r["points"] for r in routes if r["possible"]]
+def off_the_ways(x, z, clear):                    # no road or rail runs over the place
+    for line in ways:
+        for (ax, az), (bx, bz) in zip(line, line[1:]):
+            dx, dz = bx - ax, bz - az
+            f = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz or 1)))
+            if math.hypot(x - ax - f * dx, z - az - f * dz) < clear: return False
+    return True
 for sid, vs in groups.items():
-    s = S_by[sid]; n = len(vs)
-    for k, v in enumerate(vs):                    # sunflower pattern: even spacing, none in the building space in the middle
-        rr = s["pad_m"] * (.62 + .5 * math.sqrt((k + .5) / n)); a = k * 2.399963
+    s = S_by[sid]; n = len(vs); placed = []
+    near = {}                                     # a team's first places lie near where it appears, so its first lines are short
+    if s["kind"] == "home":
+        for r in cfg["first_places"]:
+            for rid, deg in r["resources"].items():
+                best = max((v for v in vs if v["resource"] == rid), key=lambda v: v["purity_pct"])
+                near[id(best)] = (r["radius_m"], math.radians(deg))
+    for k, v in sorted(enumerate(vs), key=lambda e: id(e[1]) not in near):
+        # The others in a sunflower pattern: even spacing, none in the building space in the middle.
+        rr, a = near.get(id(v)) or (s["pad_m"] * (.62 + .5 * math.sqrt((k + .5) / n)), k * 2.399963)
         for t in range(60):
             x, z = s["x"] + rr * math.sin(a + t * .13), s["z"] + rr * math.cos(a + t * .13); q = rc((x, z))
-            if land[q[0], q[1]] and all(math.hypot(x - o["x"], z - o["z"]) > 45 for o in vs[:k]): break
+            if land[q[0], q[1]] and all(math.hypot(x - o["x"], z - o["z"]) > 45 for o in placed) and (id(v) not in near or off_the_ways(x, z, 16)): break
         else: raise SystemExit(f"no room for a vein at {sid}")
-        v["x"], v["z"] = round(x), round(z); v["id"] = f"{sid}_{v['resource']}_{k+1}"
+        v["x"], v["z"] = round(x), round(z); v["id"] = f"{sid}_{v['resource']}_{k+1}"; placed.append(v)
 
 # --- places to discover
 poi = []; kinds = ["ruin", "cave", "shrine", "wreck", "watchtower", "old workshop"]
