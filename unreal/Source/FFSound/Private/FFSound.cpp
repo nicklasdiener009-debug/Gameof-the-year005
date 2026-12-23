@@ -18,6 +18,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogFFSound, Log, All);
 
 static TAutoConsoleVariable<float> Volume(TEXT("ff.Volume"), 1.f, TEXT("How loud everything is, 0 to 1."));
 static TAutoConsoleVariable<float> VolumeMachines(TEXT("ff.VolumeMachines"), 1.f, TEXT("How loud the factory is, 0 to 1."));
+static TAutoConsoleVariable<float> VolumePeople(TEXT("ff.VolumePeople"), 1.f, TEXT("How loud people and fighting are, 0 to 1."));
+static TAutoConsoleVariable<float> VolumeAround(TEXT("ff.VolumeAround"), 1.f, TEXT("How loud weather and surroundings are, 0 to 1."));
+static TAutoConsoleVariable<float> VolumeInterface(TEXT("ff.VolumeInterface"), 1.f, TEXT("How loud menus and signals are, 0 to 1."));
 static TAutoConsoleVariable<float> VolumeMusic(TEXT("ff.VolumeMusic"), 1.f, TEXT("How loud the music is, 0 to 1."));
 
 void FFFSpeaker::Open(FfSpeaker* New)
@@ -177,10 +180,10 @@ void AFFSound::OnFrame(const FfFrame&)
 	Hears.music = VolumeMusic.GetValueOnGameThread();
 	// Quiet while the person is in another program.
 	Hears.all = FApp::HasFocus() ? Volume.GetValueOnGameThread() : 0.f;
-	Hears.people = People;
+	Hears.people = People * VolumePeople.GetValueOnGameThread();
 	Hears.factory = Factory * VolumeMachines.GetValueOnGameThread();
-	Hears.around = Around;
-	Hears.menus = Menus;
+	Hears.around = Around * VolumeAround.GetValueOnGameThread();
+	Hears.menus = Menus * VolumeInterface.GetValueOnGameThread();
 	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
 	Hears.scene = Link->IsMenu() ? 1u : 0u;
 	Library->sound_hear(Sound, Link->Client(), &Hears);

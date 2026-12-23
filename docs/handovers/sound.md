@@ -8,8 +8,12 @@
 
 **Every event and every own deed** is heard by its name in `data/events.json`: the client core tells them in `Client::happened`. A new event or command needs only its line there, no code here and no note in the C interface.
 
+**Also heard** (2026-12-23): hooves of horses that go and the wheels of carts, a chest that is shut, the places of the big map (town, village, ruin, cave, shrine, wreck, watchtower, old workshop, raid camp, visitor gate), steps in a season's snow, and for the raided team whether a raid was held off.
+
+**Volume** on the settings page: all, machines, people and fighting, weather and surroundings, menus and signals, music.
+
 **Still missing**
-- Raid won and raid lost cues: the client is not told who won.
-- Weapon and armour: every swing sounds like a sword, everybody steps in cloth (pull request 277 tells both).
+- The won and lost cues for the raiding team: it is not told what became of its haul.
+- Fists, bows, sorcery, alchemy and armour: they belong to whoever puts those fights in the game; the sounds are made.
 - What others do without an event (their trades, taking and putting) is not heard.
-- Unreal module `FFSound`: not compiled with these changes; nobody has listened.
+- Nobody has listened.
