@@ -21,6 +21,8 @@ namespace
 {
 	const FLinearColor TeamColours[] = {{.55f, .09f, .06f}, {.05f, .16f, .45f}, {.06f, .30f, .08f}, {.55f, .38f, .03f}, {.25f, .06f, .35f}};
 	// Centimetres. The arm and blade are where the fight rules have them.
+	const FLinearColor Plate(.045f, .045f, .05f);
+	const FLinearColor Thing(.32f, .18f, .07f);
 	constexpr double Hip = 85.0, Shoulder = 140.0, Arm = 47.0, Blade = 95.0;
 	/// So far one step goes, and a leg swings at most, in degrees.
 	constexpr double Step = 75.0, Swing = 35.0;
@@ -34,6 +36,8 @@ struct AFFStandIns::FOne
 	USceneComponent* Legs[2];
 	USceneComponent* Arms[2]; // left, right, about the shoulders
 	UStaticMeshComponent* Sword;
+	UStaticMeshComponent* Held;
+	UStaticMeshComponent* Worn[7]; // as in FfBody.worn
 	TArray<UStaticMeshComponent*> Skin;
 	FVector Was = FVector::ZeroVector;
 	double Walked = 0.0;
@@ -106,6 +110,27 @@ int32 AFFStandIns::Make()
 		One.Arms[Side] = Joint(One.Upper, FVector(0.0, 27.0 * Out, Shoulder - Hip));
 		Shape(One.Arms[Side], Cylinder, FVector(0.0, 0.0, -30.0), FVector(11.0, 11.0, 62.0));
 	}
+	// what is held and worn keeps its own colour
+	const auto Extra = [&One, &Shape](USceneComponent* On, UStaticMesh* Mesh, const FVector& At, const FVector& Size, const FLinearColor& Colour)
+	{
+		UStaticMeshComponent* Made = Shape(On, Mesh, At, Size);
+		One.Skin.Pop();
+		if (UMaterialInstanceDynamic* Paint = Made->CreateAndSetMaterialInstanceDynamic(0))
+		{
+			Paint->SetVectorParameterValue(TEXT("Color"), Colour);
+		}
+		return Made;
+	};
+	One.Held = Extra(One.Arms[1], Box, FVector(6.0, 0.0, -64.0), FVector(16.0, 16.0, 16.0), Thing);
+	// head, chest, belly, left and right arm, left and right leg
+	One.Worn[0] = Extra(One.Head, Cylinder, FVector(0.0, 0.0, 26.0), FVector(28.0, 28.0, 10.0), Plate);
+	One.Worn[1] = Extra(One.Upper, Cylinder, FVector(0.0, 0.0, 48.0), FVector(34.0, 46.0, 34.0), Plate);
+	One.Worn[2] = Extra(One.Upper, Cylinder, FVector(0.0, 0.0, 19.0), FVector(33.0, 45.0, 22.0), Plate);
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		One.Worn[3 + Side] = Extra(One.Arms[Side], Box, FVector(0.0, 0.0, -20.0), FVector(15.0, 15.0, 32.0), Plate);
+		One.Worn[5 + Side] = Extra(One.Legs[Side], Box, FVector(0.0, 0.0, -55.0), FVector(20.0, 20.0, 45.0), Plate);
+	}
 	One.Sword = Shape(One.Root, Box, FVector::ZeroVector, FVector(Blade, 5.0, 1.5));
 	One.Skin.Pop(); // steel keeps its own colour
 	return In->All.Add(MoveTemp(One));
@@ -162,7 +187,19 @@ void AFFStandIns::Tick(float DeltaTime)
 		One.Upper->SetRelativeLocationAndRotation(FVector(0.0, 0.0, Hip), FRotator::ZeroRotator);
 		One.Head->SetRelativeRotation(FRotator::ZeroRotator);
 		One.Sword->SetVisibility(false);
+		One.Held->SetVisibility(false);
+		for (UStaticMeshComponent* Piece : One.Worn)
+		{
+			Piece->SetVisibility(false);
+		}
 		return One;
+	};
+	const auto Dress = [](FOne& One, const FfBody& Is)
+	{
+		for (int32 Place = 0; Place < 7; ++Place)
+		{
+			One.Worn[Place]->SetVisibility(Is.worn[Place] >= 0);
+		}
 	};
 
 	if (Frame && Frame->state == FF_PLAYING)
@@ -182,6 +219,8 @@ void AFFStandIns::Tick(float DeltaTime)
 				continue;
 			}
 			FOne& One = Stand(Is.player, Is.team, Is.feet, FFPlace::Yaw(Is.turn));
+			Dress(One, Is);
+			One.Held->SetVisibility(Is.in_hand >= 0);
 			const Work Now = FFPerson::Of(Is, *Frame);
 			// A pitch of a joint is up for the head; a hanging arm comes forward and up with it.
 			One.Head->SetRelativeRotation(FRotator(FMath::Clamp(FMath::RadiansToDegrees(Now.LookUp), -50.f, 50.f), 0.0, 0.0));
@@ -216,6 +255,13 @@ void AFFStandIns::Tick(float DeltaTime)
 			const FfSword& Is = Frame->fights->swords[I];
 			FOne& One = Stand(Is.player, Is.team, Is.feet, Is.turn);
 			const bool bLies = Is.doing == FF_LIES;
+			for (size_t B = 0; !Is.own && B < Frame->body_count; ++B)
+			{
+				if (Frame->bodies[B].player == Is.player)
+				{
+					Dress(One, Frame->bodies[B]);
+				}
+			}
 			const FVector From = FVector(0.0, 0.0, Shoulder + Is.lift * 100.0)
 				+ FRotator(0.45 * Is.pitch - 32.0, 0.62 * Is.yaw, 0.0).Vector() * (Arm + Is.reach * 100.0);
 			const FRotator Points(Is.pitch, Is.yaw, 0.0);

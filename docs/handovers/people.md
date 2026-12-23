@@ -1,10 +1,11 @@
 # Handover: characters and their movement (2026-12-23)
 
-Branch `claude/project-thread-bqo7s8`, with its pull request open. It holds the module FFPeople (bodies from a pack,
-own arms, and `FFStandIns`, moving stand-ins that replace `FFOthers`).
+Branch `claude/project-thread-h8endk` (continues `claude/project-thread-bqo7s8`, pull request 234), with its pull
+request open. It holds the module FFPeople (bodies from a pack,
+own arms, and `FFStandIns`, moving stand-ins that replace `FFOthers`, including what others hold and wear).
 
 Next, in order:
-1. See the pull request merged (c1f0135e compiled in Unreal without errors).
+1. See the pull request merged.
 2. When pull request 213 is in main: set `FF_FIGHTS_THERE` to 1 in `FFStandIns.cpp`, compile again.
 3. Nothing has been seen running in Unreal yet.
 
