@@ -1,9 +1,7 @@
 #include "FFEffects.h"
 
 #include "Components/DirectionalLightComponent.h"
-#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
-#include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
@@ -36,14 +34,6 @@ constexpr float Breeze = 40.f;
 constexpr float Storm = 460.f;
 /** Less than this can't be seen, so it isn't drawn. */
 constexpr float Little = 0.01f;
-/** Moonlight as a share of the sun's, and its colour. Nights are dark, but never black. */
-constexpr float Moon = 0.07f;
-const FLinearColor MoonColour(0.55f, 0.68f, 1.0f);
-/** Degrees: the sun or the moon gives its full light from here up. The moon is never drawn lower than the second. */
-constexpr float FullFrom = 8.f;
-constexpr float MoonLowest = 15.f;
-/** Degrees. */
-constexpr float SunStep = 0.2f;
 }
 
 AFFEffects::AFFEffects()
@@ -139,7 +129,6 @@ void AFFEffects::Tick(float DeltaTime)
 		}
 		return;
 	}
-	Turn(*Weather);
 	const float To = FMath::DegreesToRadians(Weather->wind_to);
 	const float Fast = Breeze + Storm * Weather->wind;
 	Tell(TEXT("Wind"), FVector(FMath::Cos(To) * Fast, FMath::Sin(To) * Fast, 0.0));
@@ -189,27 +178,6 @@ void AFFEffects::LookForLight()
 		{
 			Sky = Here(*Each) ? *Each : nullptr;
 		}
-		SkyLight = nullptr;
-		for (TObjectIterator<USkyLightComponent> Each; Each && !SkyLight.IsValid(); ++Each)
-		{
-			SkyLight = Here(*Each) ? *Each : nullptr;
-		}
-		Fog = nullptr;
-		for (TObjectIterator<UExponentialHeightFogComponent> Each; Each && !Fog.IsValid(); ++Each)
-		{
-			Fog = Here(*Each) ? *Each : nullptr;
-		}
-		if (Sun.IsValid())
-		{
-			SunColour = Sun->GetLightColor();
-			SunLux = Sun->Intensity;
-		}
-		SkyShare = SkyLight.IsValid() ? SkyLight->Intensity : 0.f;
-		if (Fog.IsValid())
-		{
-			FogColour = Fog->FogInscatteringLuminance;
-			FogDense = Fog->FogDensity;
-		}
 	}
 	if (!Sun.IsValid())
 	{
@@ -225,38 +193,6 @@ void AFFEffects::LookForLight()
 	// A guess that fits clear days and nights: a quarter of the sunlight comes from all around, and bluer.
 	const float Around = 0.10f + 0.28f * Strength;
 	Tell(TEXT("Sky"), FVector(0.92, 1.0, 1.22) * Around);
-}
-
-void AFFEffects::Turn(const FfWeather& Weather)
-{
-	if (!Sun.IsValid())
-	{
-		return;
-	}
-	// One light is sun by day and moon by night. It changes over at the horizon, where both give nothing.
-	const bool bDay = Weather.sun_height > 0.f;
-	const float Up = bDay ? Weather.sun_height : -Weather.sun_height;
-	const float Height = bDay ? Weather.sun_height : FMath::Max(Weather.moon_height, MoonLowest);
-	const float From = bDay ? Weather.sun_from : Weather.moon_from;
-	const float Covered = 1.f - FMath::Min(0.45f * Weather.cloud + 0.4f * Weather.rain, 0.8f);
-	// In steps: every change makes Unreal draw all shadows of the land anew, and between two of them it keeps them.
-	const FRotator Way(-FMath::GridSnap(Height, SunStep), FMath::GridSnap(From, SunStep) + 180.f, 0.f);
-	if (!Way.Equals(Turned, SunStep / 4.f))
-	{
-		Turned = Way;
-		Sun->SetWorldRotation(Way);
-	}
-	Sun->SetLightColor(bDay ? SunColour : MoonColour);
-	Sun->SetIntensity(SunLux * (bDay ? 1.f : Moon) * FMath::Clamp(Up / FullFrom, 0.f, 1.f) * Covered);
-	if (SkyLight.IsValid())
-	{
-		SkyLight->SetIntensity(SkyShare * (1.f - 0.6f * Weather.night));
-	}
-	if (Fog.IsValid())
-	{
-		Fog->SetFogDensity(FogDense * (1.f + 5.f * Weather.fog + 1.5f * Weather.rain));
-		Fog->SetFogInscatteringColor(FogColour * (1.f - 0.92f * Weather.night));
-	}
 }
 
 void AFFEffects::LookForRoofs(const FVector& Eye)
