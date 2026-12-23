@@ -120,11 +120,11 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 
 ## Liquids
 
-The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Pipes branch at a pipe cross. Coal engines burn only with water. Height, flow limits and pumps are still missing. How it was decided is in `docs/decisions/factory.md`.
+The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Pipes branch at a pipe cross. Coal engines burn only with water. Each pipe carries at most its litres a minute. Height and pumps are still missing. How it was decided is in `docs/decisions/factory.md`.
 
 | How players know it | Ours now | Verdict | Task |
 |---|---|---|---|
-| Two pipe sizes, each with its most per minute | The same two steps in the content | missing | 16 |
+| Two pipe sizes, each with its most per minute | Copper 3,000 and lead 6,000 l a minute, checked once a second along a tree of the pipes (`flow.rs`); a ring adds nothing | same | |
 | Low pipes fill first; liquid climbs only as high as its source or pump can push | Pumps have `lift_cm`; sources have none | missing | 16 |
 | A pump sets the height anew from where it stands. Pumps side by side don't add up. Without power it lets liquid through one way and pushes nothing | Planned | missing | 16 |
 | When sources meet, the highest push counts | Planned | missing | 16 |

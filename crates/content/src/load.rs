@@ -712,6 +712,7 @@ impl Content {
                 gap_ticks: TICKS_PER_MINUTE.checked_div(per_min).unwrap_or(0),
                 max_power_w: e.or("max_power_w")?,
                 rules_per_exit: e.or("rules_per_exit")?,
+                litres_per_min: e.or("litres_per_min")?,
                 speed_mm_per_s: small(e.maybe("speed_cm_per_s")?),
                 slots: e.or("slots")?,
                 priority: e.or("priority")?,
@@ -721,7 +722,10 @@ impl Content {
                     _ => Pos::new(JUNCTION_MM, JUNCTION_MM, JUNCTION_MM),
                 },
             };
-            e.skip(&["name", "description", "litres_per_min", "power_w", "tank_l", "lift_cm"]);
+            if kind == TransportKind::Pipe && transport.litres_per_min < 60 {
+                return e.wrong("a pipe needs litres_per_min from 60");
+            }
+            e.skip(&["name", "description", "power_w", "tank_l", "lift_cm"]);
             e.done()?;
             transports.push(transport);
         }

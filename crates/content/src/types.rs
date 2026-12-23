@@ -207,6 +207,8 @@ pub struct Transport {
     /// Ticks between two items at full speed; 0 when it carries no items.
     pub gap_ticks: u32,
     pub max_power_w: u32,
+    /// Most that goes through a pipe.
+    pub litres_per_min: u32,
     /// Of a sorter: how many items can be named for one exit.
     pub rules_per_exit: u32,
     /// Of what moves by itself; 0 for the rest.

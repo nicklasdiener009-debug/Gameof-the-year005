@@ -71,6 +71,8 @@ pub struct Slow {
     belts: BTreeMap<EntityId, Belt>,
     shafts: BTreeMap<EntityId, (PortRef, PortRef)>,
     pipes: BTreeMap<EntityId, (PortRef, PortRef)>,
+    /// What each pipe carries in a second.
+    rates: BTreeMap<EntityId, u32>,
     /// Ends of shafts that came or went since the last tick.
     touched: BTreeSet<EntityId>,
     online: BTreeSet<TeamId>,
@@ -148,6 +150,7 @@ impl Slow {
             belts: BTreeMap::new(),
             shafts: BTreeMap::new(),
             pipes: BTreeMap::new(),
+            rates: BTreeMap::new(),
             touched: BTreeSet::new(),
             online: BTreeSet::new(),
             worked: BTreeMap::new(),
@@ -476,15 +479,145 @@ impl Slow {
         let more_wells = (sum(&wells) - used_wells).min(room(up_to, level));
         level += more_wells;
 
-        for (e, n) in by_weight(used_waste + used_wells + used_tanks, &takers) {
+        let takers: Vec<_> = by_weight(used_waste + used_wells + used_tanks, &takers).collect();
+        let givers: Vec<_> =
+            by_weight(used_waste + more_waste, &waste).chain(by_weight(used_wells + more_wells, &wells)).collect();
+        let levels: Vec<_> = by_weight(level, &tanks).collect();
+
+        // What goes out of and into each, by the spot where its pipes are.
+        let place = |e: EntityId, flow: Option<Flow>| {
+            let fits = |p: &&PortRef| {
+                let n = &self.nodes[&p.entity];
+                let way = |f: Flow| self.machine(n).is_some_and(|m| m.ports[usize::from(p.port)].flow == f);
+                p.entity == e && flow.is_none_or(way)
+            };
+            *main.iter().find(fits).unwrap()
+        };
+        let mut moving: BTreeMap<PortRef, (u32, u32)> = BTreeMap::new();
+        for (e, n) in &takers {
+            moving.entry(place(*e, Some(Flow::In))).or_default().1 += n;
+        }
+        for (e, n) in &givers {
+            for p in main.iter().filter(|p| p.entity == *e && self.comes_out(**p) == Some(item)) {
+                moving.entry(*p).or_default().0 += n;
+            }
+        }
+        let before = |e: EntityId| count(&self.nodes[&e].input, item);
+        for (e, n) in &levels {
+            let spot = moving.entry(place(*e, None)).or_default();
+            *spot = (before(*e).saturating_sub(*n), n.saturating_sub(before(*e)));
+        }
+        let moving = self.through_pipes(main, moving);
+
+        let into: Vec<_> = takers.iter().map(|(e, _)| (*e, moving[&place(*e, Some(Flow::In))].1)).collect();
+        let mine = |e: EntityId| main.iter().filter(move |p| p.entity == e);
+        let out: Vec<_> = givers
+            .iter()
+            .map(|(e, _)| (*e, mine(*e).filter(|p| self.comes_out(**p) == Some(item)).map(|p| moving[p].0).sum()))
+            .collect();
+        let levels: Vec<_> = levels
+            .iter()
+            .map(|(e, _)| {
+                let (out, into) = moving[&place(*e, None)];
+                (*e, count(&self.nodes[e].input, item) + into - out)
+            })
+            .collect();
+
+        for (e, n) in into {
             more(&mut self.nodes.get_mut(&e).unwrap().input, item, n);
         }
-        for (e, n) in by_weight(used_waste + more_waste, &waste).chain(by_weight(used_wells + more_wells, &wells)) {
+        for (e, n) in out {
             less(&mut self.nodes.get_mut(&e).unwrap().output, item, n);
         }
-        for (e, n) in by_weight(level, &tanks) {
+        for (e, n) in levels {
             self.nodes.get_mut(&e).unwrap().input = [(item, n)].into_iter().filter(|i| i.1 > 0).collect();
         }
+    }
+
+    /// No pipe carries more in a second than it can. The pipes are a tree from the spot where
+    /// the most of them meet; what is near is served first.
+    fn through_pipes(
+        &self,
+        main: &BTreeSet<PortRef>,
+        moving: BTreeMap<PortRef, (u32, u32)>,
+    ) -> BTreeMap<PortRef, (u32, u32)> {
+        // Entrances of one machine are one spot.
+        let way_in = |p: &PortRef| {
+            let n = &self.nodes[&p.entity];
+            !self.is_tank(n) && self.machine(n).is_some_and(|m| m.ports[usize::from(p.port)].flow == Flow::In)
+        };
+        let one = |p: PortRef| {
+            let first = main.iter().find(|q| q.entity == p.entity && way_in(q));
+            if way_in(&p) {
+                *first.unwrap()
+            } else {
+                p
+            }
+        };
+        let mut next: BTreeMap<PortRef, BTreeMap<PortRef, u32>> =
+            main.iter().map(|p| (one(*p), BTreeMap::new())).collect();
+        for (pipe, (a, b)) in &self.pipes {
+            let (a, b) = (self.spot(*a), self.spot(*b));
+            if main.contains(&a) && one(a) != one(b) {
+                *next.get_mut(&one(a)).unwrap().entry(one(b)).or_default() += self.rates[pipe];
+                *next.get_mut(&one(b)).unwrap().entry(one(a)).or_default() += self.rates[pipe];
+            }
+        }
+        let mut roots: Vec<PortRef> = next.keys().copied().collect();
+        roots.sort_by_key(|p| usize::MAX - next[p].len());
+        let mut behind: BTreeMap<PortRef, Vec<(PortRef, u32)>> = BTreeMap::new();
+        let mut order = vec![];
+        for root in &roots {
+            if order.contains(root) {
+                continue;
+            }
+            let mut at = order.len();
+            order.push(*root);
+            while at < order.len() {
+                for (to, rate) in &next[&order[at]] {
+                    if !order.contains(to) {
+                        order.push(*to);
+                        behind.entry(order[at]).or_default().push((*to, *rate));
+                    }
+                }
+                at += 1;
+            }
+        }
+        // From the far ends: what a spot and all behind it can give and lack.
+        let mut can: BTreeMap<PortRef, (u32, u32)> = BTreeMap::new();
+        let passes = |(has, lacks): (u32, u32), rate: u32| {
+            let met = has.min(lacks);
+            ((has - met).min(rate), (lacks - met).min(rate))
+        };
+        for p in order.iter().rev() {
+            let mut sum = moving.get(p).copied().unwrap_or_default();
+            for (b, rate) in behind.get(p).into_iter().flatten() {
+                let up = passes(can[b], *rate);
+                sum = (sum.0 + up.0, sum.1 + up.1);
+            }
+            can.insert(*p, sum);
+        }
+        let mut asked: BTreeMap<PortRef, (u32, u32)> = BTreeMap::new();
+        let mut done = BTreeMap::new();
+        for p in &order {
+            let (has, lacks) = can[p];
+            let from_root = asked.get(p).copied().unwrap_or_default();
+            let met = has.min(lacks);
+            let own = moving.get(p).copied().unwrap_or_default();
+            let kids: Vec<_> = behind.get(p).into_iter().flatten().map(|(b, r)| (*b, passes(can[b], *r))).collect();
+            let shared = |total: u32, mine: u32, theirs: Vec<u32>| -> Vec<u32> {
+                let list: Vec<_> = std::iter::once(mine).chain(theirs).map(|w| (EntityId(0), w)).collect();
+                by_weight(total, &list).map(|s| s.1).collect()
+            };
+            let gives = shared(met + from_root.0, own.0, kids.iter().map(|k| k.1 .0).collect());
+            let takes = shared(met + from_root.1, own.1, kids.iter().map(|k| k.1 .1).collect());
+            done.insert(*p, (gives[0], takes[0]));
+            for (i, kid) in kids.iter().enumerate() {
+                asked.insert(kid.0, (gives[i + 1], takes[i + 1]));
+            }
+        }
+        // A second entrance of a machine brings nothing of its own.
+        main.iter().map(|p| (*p, done.get(p).copied().unwrap_or_default())).collect()
     }
 
     fn act(&mut self, e: EntityId, n: &mut Node) {
@@ -1032,8 +1165,9 @@ impl Slow {
                 self.shafts.insert(entity, (a, b));
                 self.touched.extend([a.entity, b.entity]);
             }
-            SiteChange::AddPipe { entity, from, to, .. } => {
+            SiteChange::AddPipe { entity, kind, from, to, .. } => {
                 self.pipes.insert(entity, (from, to));
+                self.rates.insert(entity, self.content.transport(kind).unwrap().litres_per_min / 60);
             }
             SiteChange::Relay { entity, new, kind, travel, gap } => {
                 let mut b = self.belts.remove(&entity).unwrap();
