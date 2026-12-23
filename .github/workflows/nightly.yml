@@ -1,4 +1,5 @@
-# Every night on main. The slow set joins here when it exists.
+# Every night on main: everything, and what is too slow for every change. Each part is a job of its own, so that
+# one that is red or slow does not hide the others.
 name: Nightly
 on:
   schedule:
@@ -7,16 +8,19 @@ on:
 permissions:
   contents: read
 jobs:
-  check:
+  check:   # the checks of every change, built afresh
     runs-on: ubuntu-latest
-    timeout-minutes: 45   # the slow set is getting two dozen real players and three bad lines
+    timeout-minutes: 45
     env:   # as in checks.yml, so that the cache of main fits
       CARGO_INCREMENTAL: 0
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2   # the speed step compares with the commit before
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:   # main's own build cache; without it the fast checks take longer than their limit
+        with:   # main's own build cache; without it the builds take much longer
           path: |
             ~/.cargo/registry
             target
@@ -28,12 +32,57 @@ jobs:
       - run: python3 tools/ci/check.py --setup
       - run: python3 tools/ci/check.py --machine lint rust rust-client
       - run: python3 tools/ci/check.py --machine server server-2 server-3
-      - run: python3 tools/ci/check.py --machine quick bots
-      - run: ../../.venv/bin/python -m pytest -q . --slow   # the first two stages, and 25 crashing players
+      - run: python3 tools/ci/check.py --machine quick bots speed
+  bots:   # bots play for hours of game time
+    runs-on: ubuntu-latest
+    timeout-minutes: 120   # the slow set; about an hour of it is bots playing
+    env:   # as in checks.yml, so that the cache of main fits
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2   # the speed step compares with the commit before
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:   # main's own build cache; without it the builds take much longer
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
+            rust-
+      - run: rustup toolchain install   # reads rust-toolchain.toml
+      - run: python3 tools/ci/check.py --setup
+      - run: ../../.venv/bin/python -m pytest -q . --slow --durations=15   # the first two stages, and 25 crashing players
         working-directory: tools/bots
+  large:   # the budgets with the whole test world
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:   # as in checks.yml, so that the cache of main fits
+      CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2   # the speed step compares with the commit before
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:   # main's own build cache; without it the builds take much longer
+          path: |
+            ~/.cargo/registry
+            target
+          key: rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
+            rust-
+      - run: rustup toolchain install   # reads rust-toolchain.toml
+      - run: python3 tools/ci/check.py --setup
       - run: cargo test -p ff-factory --release --test speed -- --ignored   # the budgets with a large test factory
       - run: cargo build --release --manifest-path tools/player/Cargo.toml --target-dir target/player --bin ff-endure
-      - run: python3 tools/budget/budget.py --limits tools/budget/limits.json --rounds 1 --new "target/player/release/ff-endure --serve 30 --players 20 --modules 100 --bad-lines"
+      # The whole test world: 40,000 machines and 40 players, on the real server.
+      - run: python3 tools/budget/budget.py --limits tools/budget/limits.json --rounds 3 --again 2 --new "target/player/release/ff-endure --serve 30 --players 40 --modules 196 --bad-lines"
   land:   # the real maps are made here, because they are too large for git: can everybody get everywhere?
     runs-on: ubuntu-latest
     timeout-minutes: 45
