@@ -775,7 +775,7 @@ fn a_plan_kept_on_the_screen_stays_during_play() {
     let mut p = Player::new();
     p.open(Screen::Planner);
     p.rest();
-    p.click("Plank");
+    p.click("Iron Bar");
     p.rest();
     p.click("Keep on screen");
     p.rest();
@@ -789,4 +789,18 @@ fn a_plan_kept_on_the_screen_stays_during_play() {
     p.menus.close();
     p.rest();
     assert!(p.frame(vec![]) < with, "the list is gone from the screen");
+}
+
+#[test]
+fn full_screen_and_picture_quality_stand_in_the_settings() {
+    let mut p = Player::new();
+    p.menus.settings.insert("quality".into(), json!(-1));
+    p.menus.settings.insert("fullscreen".into(), json!(true));
+    p.open(Screen::Settings);
+    p.click("Full screen");
+    assert_eq!(p.wants(), vec![Want::Set { what: "fullscreen".into(), to: json!(false) }]);
+    let bar = p.menus.place_of("Quality").unwrap();
+    p.mouse(bar.left_bottom() + egui::vec2(300.0, 2.0), true);
+    p.mouse(bar.left_bottom() + egui::vec2(300.0, 2.0), false);
+    p.rest();
 }
