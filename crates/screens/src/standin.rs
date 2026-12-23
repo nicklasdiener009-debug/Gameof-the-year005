@@ -104,6 +104,11 @@ impl Screens {
                 let speed = wish["speed"].as_f64().unwrap_or(100.0);
                 self.standing(entity).ok_or("no_such_thing")?.setup.speed = speed.round();
             }
+            "set_like" => {
+                let (recipe, speed) = (text("recipe"), wish["speed"].as_f64().unwrap_or(100.0));
+                let m = self.standing(entity).ok_or("no_such_thing")?;
+                (m.work, m.setup.speed) = (recipe, speed.round());
+            }
             "set_switch" => {
                 let m = self.standing(entity).ok_or("no_such_thing")?;
                 m.on = wish["on"].as_bool().unwrap_or(true);

@@ -269,7 +269,7 @@ impl Menus {
         match screen {
             Screen::Start => {}
             Screen::Build => self.build.opened(),
-            Screen::Machine(entity) => self.machine = Machine::about(entity),
+            Screen::Machine(entity) => self.machine.turn_to(entity),
             Screen::Stage => self.stage = Stage::default(),
             Screen::Health => self.health = Health::default(),
             Screen::Notebook => self.notebook = Notebook::default(),

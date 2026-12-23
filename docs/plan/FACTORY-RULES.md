@@ -72,8 +72,8 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | Uneven recipes run at a steady rate; too little input means pauses, not loss | `uneven_recipes_keep_a_steady_rate`, `a_starved_machine_uses_all_that_the_belt_brings` | same | |
 | A new recipe hands back what is inside | `SetRecipe`, `a_crafter_works_at_the_speed_of_its_recipe` | same | |
 | Switch a machine off and on | `SetSwitch`; the run goes on where it was | same | |
-| A light shows running, waiting or in trouble; the window shows how much of the time it works | `View` names the state and the product it is about, `Factory::worked` the share of the last minute (tests in `why.rs`). The window doesn't show them yet | same, but for the window | 3 |
-| Copy recipe and speed from one machine to the next | Nothing | missing | 12 |
+| A light shows running, waiting or in trouble; the window shows how much of the time it works | `View` names the state and the product it is about, `Factory::worked` the share of the last minute (tests in `why.rs`). The window shows the state and the share | same | 3 |
+| Copy recipe and speed from one machine to the next | Copy and Paste in the machine window, between machines of one kind | same | 12 |
 | A chest gives the last thing in its last place first | The lowest item number first (`chests_hold_their_slots_and_give_the_lowest_item_first`) | on purpose: the same on every computer. It matters only for mixed chests | |
 
 ## Speed and amplification
@@ -202,7 +202,7 @@ Goal: lines of any length, open ends, chained lifts. A post has one way in and o
 Files: `crates/factory/src/{node,site}.rs`, `crates/building/src/lib.rs`, `crates/content`, `content/source`, content format.
 Tests: 500 m over ten posts carry the full number for each kind; blocked, goods touch across a post; when a machine goes, the line up to the last post stays with its goods; 85,000 belts with posts stay in the budget.
 
-**3. Why does it stand still? The simulation and the C interface are built; the window is open.** (simulation core, UI)
+**3. Why does it stand still? Built, but for a network's numbers in a window.** (simulation core, UI)
 Goal: each machine says one of: working, waiting for a named product, output full with a named product, no recipe, switched off, not connected, too little power, pin broken. Also its share of working time over the last minutes. A network says supply, use now and the most possible.
 Files: `View` in `crates/factory/src/lib.rs`, `power.rs`, `crates/client-core`, `client/ui`.
 Tests: one small factory per reason; the share of time equals that of the slow reference; the numbers of a network equal sums made by hand.

@@ -27,6 +27,8 @@ pub struct Machine {
     lever: Option<usize>,
     /// The list has been moved to the chosen recipe.
     seen: bool,
+    /// Kind, recipe and speed of the machine whose settings were copied last.
+    copied: Option<(String, String, f64)>,
 }
 
 /// The sign and the colour of a state; the words are in machine.json.
@@ -43,6 +45,11 @@ fn sign(state: &str) -> (&'static str, Color32) {
 }
 
 impl Machine {
+    /// Looks at another machine. What was copied from the last one stays.
+    pub fn turn_to(&mut self, entity: u64) {
+        *self = Self { copied: self.copied.take(), ..Self::about(entity) };
+    }
+
     pub fn about(entity: u64) -> Self {
         Self { entity, ..Self::default() }
     }
@@ -135,7 +142,13 @@ impl Machine {
             &p,
             pos2(left, place.top() + 42.0),
             switch.left() - left - 190.0,
-            &words(".more"),
+            &match a["worked_pct"].as_f64() {
+                Some(n) => {
+                    let share = kit.words.with("machine.worked", &[("n", &percent(kit, n))]);
+                    format!("{}  ·  {share}", words(".more"))
+                }
+                None => words(".more"),
+            },
             BODY,
             SOFT,
             Weight::Regular,
@@ -187,6 +200,20 @@ impl Machine {
         let head = cut_top(&mut place, 30.0);
         inside(ui, head, "recipes head", |ui| kit.heading(ui, &kit.say("machine.recipes")));
         let mut next = Next::Stay;
+        // Recipe and speed, carried from one machine of a kind to the next.
+        let mine = (text_of(&a["machine"]).to_owned(), text_of(&a["work"]).to_owned(), num(&a["speed"]));
+        let mut at = Rect::from_min_size(pos2(head.right() - 96.0, head.top() - 6.0), vec2(88.0, 28.0));
+        if !mine.1.is_empty() && kit.button_at(ui, at, &kit.say("machine.copy"), Kind::Plain, true).clicked() {
+            self.copied = Some(mine.clone());
+        }
+        at = at.translate(vec2(-96.0, 0.0));
+        if let Some((_, recipe, speed)) =
+            self.copied.as_ref().filter(|c| c.0 == mine.0 && (&c.1, c.2) != (&mine.1, mine.2))
+        {
+            if kit.button_at(ui, at, &kit.say("machine.paste"), Kind::Main, true).clicked() {
+                next = self.wish(json!({"do": "set_like", "recipe": recipe, "speed": speed}));
+            }
+        }
         // Beside each other when nothing else stands in the middle.
         let columns = if place.width() > 640.0 { 2 } else { 1 };
         scrolled(ui, place, "recipes", |ui| {
