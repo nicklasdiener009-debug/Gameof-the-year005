@@ -11,10 +11,22 @@ use ff_menus::{Door, Menus, Screen};
 use ff_terrain::Map;
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use std::time::{Duration, Instant};
 
 const PICTURE_US: u64 = 5_000;
+
+/// Every new world looks for a port from the same place, so the tests share them. One that counts
+/// on getting its port back takes them alone, or another test's world is there first.
+static PORTS: RwLock<()> = RwLock::new(());
+
+fn shared_ports() -> RwLockReadGuard<'static, ()> {
+    PORTS.read().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn all_ports() -> RwLockWriteGuard<'static, ()> {
+    PORTS.write().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// The computer of one player.
 struct Home {
@@ -101,6 +113,7 @@ fn nearby(line: &str) -> String {
 
 #[test]
 fn friends_play_in_a_world_of_our_own() {
+    let _ports = all_ports();
     let folder = Folder::new("lobby-friends");
     let (mut ada, mut bob) = (Home::new(&folder, "Ada"), Home::new(&folder, "Bob"));
     assert_eq!(ada.send(new_world("Mill valley", false)), json!({"ok": true}));
@@ -156,6 +169,7 @@ fn friends_play_in_a_world_of_our_own() {
 
 #[test]
 fn others_found_a_team_in_an_open_world() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-open");
     let (mut ada, mut eve) = (Home::new(&folder, "Ada"), Home::new(&folder, "Eve"));
     ada.send(new_world("Fair", true));
@@ -168,6 +182,7 @@ fn others_found_a_team_in_an_open_world() {
 
 #[test]
 fn a_way_in_can_be_given_up() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-stop");
     let mut ada = Home::new(&folder, "Ada");
     // Nobody listens there.
@@ -186,6 +201,7 @@ fn a_way_in_can_be_given_up() {
 
 #[test]
 fn damaged_files_are_told_and_kept() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-damage");
     let mut ada = Home::new(&folder, "Ada");
     ada.send(new_world("Mill", false));
@@ -219,6 +235,7 @@ fn damaged_files_are_told_and_kept() {
 
 #[test]
 fn the_main_menu_draws_with_it() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-menu");
     let mut ada = Home::new(&folder, "Ada");
     ada.send(new_world("Mill valley", false));
@@ -239,6 +256,7 @@ fn the_main_menu_draws_with_it() {
 
 #[test]
 fn a_new_name_counts_for_new_worlds() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-name");
     let mut ada = Home::new(&folder, "Ada");
     ada.send(new_world("Mill", false));
@@ -252,6 +270,7 @@ fn a_new_name_counts_for_new_worlds() {
 
 #[test]
 fn a_start_that_was_cut_off_is_no_world_yet() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-cut");
     let mut ada = Home::new(&folder, "Ada");
     let world = folder.0.join("Ada/worlds/1");
@@ -263,6 +282,7 @@ fn a_start_that_was_cut_off_is_no_world_yet() {
 
 #[test]
 fn a_lost_book_never_mixes_two_worlds() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-lost");
     let mut ada = Home::new(&folder, "Ada");
     ada.send(new_world("Mill", false));
@@ -278,6 +298,7 @@ fn a_lost_book_never_mixes_two_worlds() {
 
 #[test]
 fn only_one_game_at_a_time_keeps_the_book() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-twice");
     let ada = Home::new(&folder, "Ada");
     let content = Arc::new(ff_client_core::content().unwrap());
@@ -290,6 +311,7 @@ fn only_one_game_at_a_time_keeps_the_book() {
 
 #[test]
 fn leaving_never_holds_up_the_picture() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-quick");
     let (mut ada, mut bob) = (Home::new(&folder, "Ada"), Home::new(&folder, "Bob"));
     ada.send(new_world("Mill", false));
@@ -312,6 +334,7 @@ fn leaving_never_holds_up_the_picture() {
 
 #[test]
 fn alone_nobody_finds_our_world() {
+    let _ports = all_ports();
     let folder = Folder::new("lobby-alone");
     let mut ada = Home::new(&folder, "Ada");
     ada.send(json!({"do": "start_world", "name": "Mill"}));
@@ -345,6 +368,7 @@ fn copy(from: &std::path::Path, to: &std::path::Path) {
 
 #[test]
 fn a_world_opens_after_a_crash_and_an_update() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-update");
     let mut ada = Home::new(&folder, "Ada");
     ada.send(new_world("Mill", false));
@@ -391,6 +415,7 @@ fn a_world_opens_after_a_crash_and_an_update() {
 
 #[test]
 fn a_damaged_world_goes_back_to_its_last_good_moment() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-mend");
     let mut ada = Home::new(&folder, "Ada");
     ada.send(new_world("Mill", false));
@@ -439,6 +464,7 @@ fn a_damaged_world_goes_back_to_its_last_good_moment() {
 /// Where nothing is left to go back to, it says so and doesn't offer it again.
 #[test]
 fn a_world_beyond_help_is_not_offered_twice() {
+    let _ports = shared_ports();
     let folder = Folder::new("lobby-gone");
     let mut ada = Home::new(&folder, "Ada");
     ada.send(new_world("Mill", false));
