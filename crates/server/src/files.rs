@@ -50,6 +50,20 @@ pub fn make_private(folder: &Path) -> Result<(), String> {
     done.map_err(|e| format!("{}: {e}", folder.display()))
 }
 
+/// A secret that only this server may read, written whole or not at all.
+pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    let half = path.with_extension("tmp");
+    let _ = fs::remove_file(&half);
+    let mut how = OpenOptions::new();
+    how.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+    let mut file = how.open(&half)?;
+    file.write_all(bytes).and_then(|()| file.sync_all())?;
+    drop(file);
+    fs::rename(&half, path)
+}
+
 /// Reads the identity of this server, or makes one at the first start. Players know the
 /// server by it, so a damaged one is an error and never replaced in silence.
 pub fn identity(folder: &Path) -> Result<Identity, String> {

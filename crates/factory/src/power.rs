@@ -68,10 +68,28 @@ impl Site {
                     sum.demand += if node.on { p.watts.into() } else { 0 };
                 }
                 What::Engine(e) if node.on && e.fuelled() => sum.supply += u64::from(e.watts),
+                What::Store(s) if s.draw > 0 => {
+                    sum.most += u64::from(s.draw);
+                    if node.on {
+                        sum.demand += u64::from(s.draw);
+                    }
+                }
                 _ => {}
             }
         }
         sum
+    }
+
+    /// Whether a store that works by force has all of it. A plain one always has.
+    pub(crate) fn powered(&self, entity: EntityId) -> bool {
+        let Ok(n) = self.node(entity) else { return false };
+        match &self.nodes[n].what {
+            What::Store(s) if s.draw > 0 => {
+                let net = self.nodes[n].net;
+                net != NONE && self.nets[net].pct == 100 && self.nets[net].drawn
+            }
+            _ => true,
+        }
     }
 
     pub(crate) fn power(&self, entity: EntityId) -> Option<Power> {

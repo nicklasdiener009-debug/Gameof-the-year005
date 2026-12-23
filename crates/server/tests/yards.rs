@@ -24,7 +24,10 @@ fn a_barge_brings_goods_to_the_next_river_dock() {
 
 /// Two yards of one kind, north or south of the way, and a vehicle that goes between them.
 fn bring(vehicle: &str, yard: &str, north: i32) {
-    let mut s = Stage::new(vehicle, FAST);
+    // Force for the yards is tried in crates/world/tests/vehicles.rs.
+    let mut content = easy_content();
+    content.machines.iter_mut().filter(|m| m.id == yard).for_each(|m| m.power_w = 0);
+    let mut s = Stage::with(vehicle, FAST, content);
     s.server.take().unwrap().stop().unwrap();
 
     // Flat land with a river across it, north of the way that runs east.

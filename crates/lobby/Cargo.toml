@@ -8,5 +8,9 @@ publish = false
 workspace = true
 
 [dependencies]
+ff-api = { path = "../api" }
 ff-base = { path = "../base" }
+ff-ledger = { path = "../ledger" }
+ff-net = { path = "../net" }
 ff-protocol = { path = "../protocol" }
+

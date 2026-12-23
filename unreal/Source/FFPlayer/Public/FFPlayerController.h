@@ -19,6 +19,11 @@ struct FFFWish
 	double TurnUp = 0.0;
 	bool bJump = false;
 	bool bSprint = false;
+	/// Takes the weapon in the hand or puts it away. Only in the frame in which the key went down.
+	bool bWeapon = false;
+	/// With a weapon in the hand: a sum of FF_STRIKE, FF_GUARD and FF_STEP_ASIDE, and 1 for a thrust.
+	uint32 Blows = 0;
+	int32 Thrust = 0;
 	FFFFingers Fingers;
 };
 
@@ -96,6 +101,9 @@ private:
 	FFFLooking Looking;
 	double ViewYaw = 0.0;
 	double ViewPitch = 0.0;
+	/// Where the weapon hand points, seen from the body, in degrees to the right and up.
+	double HandYaw = 0.0;
+	double HandPitch = 50.0;
 	bool bInControl = true;
 	TOptional<FFFWish> Held;
 
