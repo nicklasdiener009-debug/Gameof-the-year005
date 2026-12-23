@@ -421,6 +421,9 @@ fn every_land_has_its_own_voice() {
         .chain(["abbey", "salt_mine", "kings_road"])
         // And after those, single places inside them.
         .chain(["inn", "toll_bridge", "writing_room", "winding_hall", "pump_room", "salt_cathedral", "drowned_gallery"])
+        // Then the places of the big map.
+        .chain(["town", "village", "ruin", "cave", "shrine"])
+        .chain(["wreck", "watchtower", "old_workshop", "raid_camp", "visitor_gate"])
         .collect();
     assert_eq!(book().lands.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), wanted);
     let mut seen = BTreeSet::new();
