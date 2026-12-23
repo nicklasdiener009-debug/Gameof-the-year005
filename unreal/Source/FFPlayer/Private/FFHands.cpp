@@ -470,7 +470,9 @@ void AFFHands::Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& 
 	{
 	case FF_SIGNED_UP: Say(FString::Printf(TEXT("Raid at %02d:00: %u of %u agreed"), Note.item, Note.amount, Note.number), false); return;
 	case FF_SIGN_UP_CLOSED:
-		Say(FString::Printf(Note.amount ? TEXT("The raid at %02d:00 is on") : TEXT("Too few for the raid at %02d:00"), Note.item), false);
+		// Printf takes only a text that is written out, so one call for each.
+		Say(Note.amount ? FString::Printf(TEXT("The raid at %02d:00 is on"), Note.item)
+			: FString::Printf(TEXT("Too few for the raid at %02d:00"), Note.item), false);
 		return;
 	case FF_NO_RAID: Say(FString::Printf(TEXT("Nobody to raid at %02d:00"), Note.item), false); return;
 	case FF_RAID_STARTED: Say(Note.amount ? TEXT("Raiders are coming!") : TEXT("The raid has started"), Note.amount != 0); return;
