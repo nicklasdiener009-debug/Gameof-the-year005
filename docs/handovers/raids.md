@@ -14,7 +14,7 @@
 - A false key part is a hollow heart put (`PlacePart`) into an own machine of tier 3 or more whose key part is missing and that is switched off; switching it on gives the heart back. The game doesn't offer this yet, and the old `false_heart` machine can't be built any more but is still in the content.
 - Dogs and the clockwork guard (how they move and fight is open).
 - Clients can't send `BeatTool` or `UseHomingStone` yet and have no notes for raid events (`crates/client-core/src/c.rs`).
-- `Raids::mend` when the repair command exists. A carrier is not slowed yet.
+- `Raids::mend` when the repair command exists.
 - Geese eat no fodder and, like mirror towers, see through walls.
 - The raid portal and raids on other worlds need the lobby.
 

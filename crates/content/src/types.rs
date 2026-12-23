@@ -503,6 +503,12 @@ impl Content {
     pub fn fare(&self, item: ItemId) -> Option<&Fare> {
         self.fare.binary_search_by_key(&item, |f| f.item).ok().map(|i| &self.fare[i])
     }
+    /// What a guild clock asks for another bonus, from the goods that mended it.
+    pub fn new_bonus_price(&self, goods: &Amounts) -> Amounts {
+        let pct = self.balance.get("clock_new_bonus_pct").copied().unwrap_or(10).clamp(0, 100) as u64;
+        let part = |n: u32| (u64::from(n) * pct).div_ceil(100) as u32;
+        goods.iter().map(|(i, n)| (*i, part(*n))).filter(|(_, n)| *n > 0).collect()
+    }
 
     pub fn treatment(&self, item: ItemId) -> Option<&Treatment> {
         self.treatments.binary_search_by_key(&item, |t| t.item).ok().map(|i| &self.treatments[i])

@@ -110,7 +110,9 @@ enum {
                              * (the first choice is free, amount 0). Within 20 m of the clock */
     FF_KEEP_DRAWING = 43,   /* id (guild clock), item (the number of the unlock). Within 20 m */
     FF_REFIT = 45,        /* entity (a machine that digs), id (the machine to set there instead) */
-    FF_LOOK = 58          /* amount (as FfMe.look): how to look from now on */
+    FF_LOOK = 58,         /* amount (as FfMe.look): how to look from now on */
+    FF_TREAT = 60         /* id (item: a bandage and the like), amount (the part of the body: 0 head, chest, belly,
+                           * left arm, right arm, left leg, 6 right leg). A step, a blow or a drawn sword ends it */
 };
 
 /* What an exit of a sorter or splitter lets through. */
@@ -329,7 +331,9 @@ enum {
     FF_IN_SACK = 45,        /* item, amount */
     FF_TOOL_BEATEN = 59,    /* entity */
     FF_WAS_FALSE = 60,      /* entity */
-    FF_WAS_REAL = 61        /* entity */
+    FF_WAS_REAL = 61,       /* entity */
+    FF_TREATING = 84,       /* item, amount (the part, as for FF_TREAT); number is 0 when it was broken off */
+    FF_TREATED = 85         /* item, amount (the part): it works and is used up */
 };
 
 typedef struct FfNote {

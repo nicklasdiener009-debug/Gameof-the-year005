@@ -24,11 +24,14 @@ pub struct Setup {
     pub parts: Vec<String>,
     /// The guild whose craft it carries; empty for none.
     pub craft: String,
+    /// What guild clocks nearby and a raid its team went out on give it: percent faster, and percent less force.
+    pub aid_speed: f64,
+    pub aid_force: f64,
 }
 
 impl Default for Setup {
     fn default() -> Self {
-        Self { speed: 100.0, tier: 0, parts: Vec::new(), craft: String::new() }
+        Self { speed: 100.0, tier: 0, parts: Vec::new(), craft: String::new(), aid_speed: 0.0, aid_force: 0.0 }
     }
 }
 
@@ -87,6 +90,8 @@ fn factors(all: &Catalogue, machine: &Machine, setup: &Setup) -> Factors {
         }
         f.supply.extend(e.supply.iter().cloned());
     }
+    f.speed *= 1.0 + setup.aid_speed / 100.0;
+    f.power *= 1.0 - setup.aid_force / 100.0;
     let craft = all.guilds.get(&setup.craft);
     if let Some(g) = craft {
         if g.speed_pct > 0.0 {

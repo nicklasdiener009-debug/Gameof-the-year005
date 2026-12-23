@@ -907,6 +907,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
         36 => PlayerCommand::Draw {},
+        60 => PlayerCommand::Treat { item: item(w.id)?, part: w.amount.try_into().ok()? },
         // `amount` as `FfMe.look`
         58 => PlayerCommand::SetLook { look: ff_api::Look::from_packed(w.amount)? },
         37 => PlayerCommand::Sheathe {},
@@ -1274,6 +1275,11 @@ impl FfClient {
                 Event::RouteSet { route, by } => (new.what, new.entity, new.player) = (42, route.0, by.0),
                 Event::RouteGone { route, by } => (new.what, new.entity, new.player) = (43, route.0, by.0),
                 Event::CartRobbed { cart, .. } => (new.what, new.entity) = (73, cart.0),
+                Event::Treating { item, part, until } => {
+                    (new.what, new.item, new.amount) = (84, item.0.into(), part.into());
+                    new.number = (until > 0).into();
+                }
+                Event::Treated { item, part } => (new.what, new.item, new.amount) = (85, item.0.into(), part.into()),
             },
         }
         self.notes.push(new);

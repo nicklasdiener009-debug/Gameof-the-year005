@@ -102,6 +102,11 @@ impl Machine {
             let guild = kit.words.name("guild", craft);
             title = kit.words.with("guild.craft", &[("machine", &title), ("guild", &guild)]);
         }
+        for (key, words) in [("aid_speed", "machine.aid_speed"), ("aid_force", "machine.aid_force")] {
+            if num(&a[key]) > 0.0 {
+                title = kit.words.with(words, &[("machine", &title), ("n", &kit.words.number(num(&a[key]), 0))]);
+            }
+        }
         let w = kit.window(ui, &title, size);
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;

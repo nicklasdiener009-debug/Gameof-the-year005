@@ -244,6 +244,7 @@ impl Screens {
                 part.wounds.retain(|w| !t.cures.contains(w));
                 part.wounds.extend(t.leaves);
                 part.health = (part.health + t.heals).min(part.most);
+                self.game.life = self.game.life.map(|life| (life + t.life).min(100.0));
             }
             "raid_agree" => {
                 let raid = &mut self.game.raid;

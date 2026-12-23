@@ -237,6 +237,8 @@ pub struct View {
     pub progress: TeamNews,
     /// Where a key part lies on the ground, as the raid news last told it.
     pub part_lies: Option<Pos>,
+    /// What the player heals a wound with now, on which part, and the step at which it works.
+    pub treating: Option<(ItemId, u8, u64)>,
     /// Lets others into the team. Empty before the server has let us in, and without one.
     pub join_code: JoinCode,
     /// Counts the changes of `unlocks`, `progress` and `join_code`.
@@ -284,6 +286,7 @@ impl View {
             unlocks: Some(BTreeSet::new()),
             progress: TeamNews::default(),
             part_lies: None,
+            treating: None,
             join_code: JoinCode::default(),
             learned: 0,
             party: None,
@@ -305,6 +308,7 @@ impl View {
         (self.swords, self.others, self.vehicles, self.carts) = (vec![], vec![], vec![], vec![]);
         (self.hands, self.index, self.slots, self.routes) = (fresh.hands, fresh.index, vec![], fresh.routes);
         (self.health, self.does, self.part_lies) = (fresh.health, fresh.does, None);
+        self.treating = None;
         self.parcels = fresh.parcels;
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
@@ -1038,6 +1042,17 @@ impl View {
             PlayerCommand::ChooseTrades { .. } => {}
             PlayerCommand::Eat { item } => {
                 self.content.fare(*item).ok_or(Refusal::NotPossibleHere {})?;
+                self.hold(*item, 1)?;
+            }
+            // Whether it would help there, the server knows better.
+            PlayerCommand::Treat { item, part } => {
+                self.content.treatment(*item).ok_or(Refusal::NotPossibleHere {})?;
+                if usize::from(*part) >= ff_protocol::PARTS {
+                    return Err(Refusal::Invalid {});
+                }
+                if self.treating.is_some() || self.walker.riding.is_some() {
+                    return Err(Refusal::Busy {});
+                }
                 self.hold(*item, 1)?;
             }
             // Not part of the world yet.

@@ -493,6 +493,10 @@ impl Online {
                     match *event {
                         ff_api::Event::PartDropped { pos } => view.part_lies = Some(pos),
                         ff_api::Event::PartBack { .. } | ff_api::Event::PartLost { .. } => view.part_lies = None,
+                        ff_api::Event::Treating { item, part, until } => {
+                            view.treating = (until > 0).then_some((item, part, until));
+                        }
+                        ff_api::Event::Treated { .. } => view.treating = None,
                         _ => {}
                     }
                 }
