@@ -10,7 +10,7 @@ use ff_api::{Deposit, EntityId, Filter, TeamId};
 use ff_base::TICKS_PER_SECOND;
 use ff_content::{
     Content, Form, Guild, GuildRules, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, Source, TransportId,
-    Yield, BOOST_SLOTS, PART_SLOTS,
+    Warmth, Yield, BOOST_SLOTS, PART_SLOTS,
 };
 use std::collections::BTreeMap;
 
@@ -89,6 +89,24 @@ pub struct Effects {
     pub extra_every: u8,
     /// The speed setting can't go above this.
     pub most_setting: u8,
+    /// Of what comes out besides the first product, and of the room inside, in percent.
+    pub by_product: u32,
+    pub buffer: u32,
+    /// What its parts use up.
+    pub feeds: Vec<Feeding>,
+}
+
+/// A part that uses something up while the machine works. In a run without it, it gives
+/// nothing and only takes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Feeding {
+    pub item: ItemId,
+    /// At the plain speed.
+    pub per_min: u32,
+    /// The speed it gives, which a run without it lacks; 100 or more.
+    pub speed: u32,
+    /// The free runs come from it.
+    pub frees: bool,
 }
 
 /// What a guild gives this machine: nothing outside its craft.
@@ -113,7 +131,20 @@ impl Aid {
     }
 }
 
-/// A part in a slot that its tier doesn't give yet, or whose key part is missing, sleeps.
+/// The parts of a machine that do anything. One in a slot that its tier doesn't give yet, or whose key part is
+/// missing, sleeps.
+pub fn awake<'a>(
+    content: &'a Content,
+    id: MachineId,
+    m: &Machine,
+    grade: Grade,
+    parts: Slots,
+) -> impl Iterator<Item = &'a SlotPart> {
+    let tier = usize::from(grade.tier) - usize::from(grade.is_missing(m));
+    let inside = parts.into_iter().enumerate().filter_map(|(slot, item)| Some((slot, content.part(item?)?)));
+    inside.filter(move |(slot, p)| fits(p, *slot, id).is_some_and(|from| usize::from(from) <= tier)).map(|(_, p)| p)
+}
+
 pub fn effects(
     content: &Content,
     id: MachineId,
@@ -124,19 +155,23 @@ pub fn effects(
     aid: Aid,
 ) -> Effects {
     let (speed, power) = grade.percent(m);
-    let tier = usize::from(grade.tier) - usize::from(grade.is_missing(m));
-    let mut e = Effects { speed, power, free_every: 0, extra_every: 0, most_setting: u8::MAX };
+    let mut e = Effects {
+        speed,
+        power,
+        free_every: 0,
+        extra_every: 0,
+        most_setting: u8::MAX,
+        by_product: 100,
+        buffer: 100,
+        feeds: vec![],
+    };
     if let Some(craft) = craft(content, id, guild) {
         e.speed = percent(e.speed, craft.speed_pct);
         (e.free_every, e.extra_every) = (craft.free_run_every, craft.extra_run_every);
     }
     e.speed = percent(e.speed, 100 + u32::from(aid.speed));
     e.power = percent(e.power, 100 - u32::from(aid.force));
-    for (slot, item) in parts.iter().enumerate() {
-        let Some(part) = item.and_then(|i| content.part(i)) else { continue };
-        if fits(part, slot, id).is_none_or(|from| usize::from(from) > tier) {
-            continue;
-        }
+    for part in awake(content, id, m, grade, *parts) {
         e.speed = (u64::from(e.speed) * u64::from(part.speed_pct) / 100).clamp(1, 10_000) as u32;
         e.power = percent(e.power, part.power_pct);
         if part.free_run_every > 0 && (e.free_every == 0 || part.free_run_every < e.free_every) {
@@ -144,6 +179,11 @@ pub fn effects(
         }
         if part.max_setting_pct > 0 {
             e.most_setting = e.most_setting.min(u8::try_from(part.max_setting_pct).unwrap_or(u8::MAX));
+        }
+        (e.by_product, e.buffer) = (e.by_product * part.by_product_pct / 100, e.buffer * part.buffer_pct / 100);
+        if let Some((item, per_min)) = part.supply {
+            let (speed, frees) = (part.speed_pct.max(100), part.free_run_every > 0);
+            e.feeds.push(Feeding { item, per_min, speed, frees });
         }
     }
     e
@@ -209,13 +249,15 @@ pub struct Part {
     pub limit: u32,
     /// The most that any recipe of a pattern takes in one run; 0 without a pattern.
     pub most: u32,
+    /// How many times the usual room, in percent.
+    pub buffer: u32,
 }
 
 impl Part {
     pub fn new(content: &Content, item: ItemId, per: u32) -> Self {
         let liquid = content.item(item).is_some_and(|i| i.form == Form::Liquid);
         let limit = stack(content, item).max(per.saturating_mul(2));
-        Self { item, liquid, per, have: 0, taken: 0, limit, most: 0 }
+        Self { item, liquid, per, have: 0, taken: 0, limit, most: 0, buffer: 100 }
     }
     /// Mains share out once a second, so a machine has room for two seconds of its work.
     /// A run takes `work`, and a tick does `pace` of it.
@@ -226,12 +268,19 @@ impl Part {
         }
         self
     }
-    fn has_room_for(&self, runs: u32) -> bool {
-        u64::from(self.have) + u64::from(self.per) * u64::from(runs) <= u64::from(self.limit)
+    fn has_room_for(&self, amount: u32) -> bool {
+        u64::from(self.have) + u64::from(amount) <= u64::from(self.limit)
     }
-    /// Belts bring only enough for two runs.
+    /// Belts bring only enough for two runs, and more with more room.
     fn wanted(&self) -> bool {
-        self.have < self.per.max(self.most).saturating_mul(2)
+        self.have < percent(self.per.max(self.most).saturating_mul(2), self.buffer)
+    }
+    /// Changes the room it has. What is over stays until it is used.
+    fn widen(&mut self, buffer: u32) {
+        if self.buffer != buffer {
+            self.limit = (u64::from(self.limit) * u64::from(buffer) / u64::from(self.buffer.max(1))) as u32;
+            self.buffer = buffer;
+        }
     }
 }
 
@@ -313,6 +362,11 @@ pub struct Works {
     /// ended since.
     pub extra_every: u8,
     pub extras: u8,
+    /// Work of the run that has begun last: more than `work` in a cold oven or without what
+    /// its parts use up.
+    pub total: u64,
+    /// Only with something in it: most machines have none.
+    pub care: Option<Box<Care>>,
     /// What it draws while it works, at the speed of 100% and at the one that is set.
     pub watts: u32,
     pub draw: u32,
@@ -321,6 +375,91 @@ pub struct Works {
     pub job: Job,
     pub run: Run,
     pub share: Share,
+}
+
+/// What only some machines have to look after.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Care {
+    pub feeds: Vec<Feed>,
+    /// Of what comes out besides the first product, in percent; and the runs that have
+    /// ended, of which each hundred give whole pieces.
+    pub by_product: u32,
+    pub trays: u8,
+    pub warms: Option<Warmth>,
+    /// Ticks of warmth in it at `since`.
+    pub heat: u32,
+    pub since: u64,
+}
+
+impl Default for Care {
+    fn default() -> Self {
+        Self { feeds: vec![], by_product: 100, trays: 0, warms: None, heat: 0, since: 0 }
+    }
+}
+
+/// What lies ready for a part that uses something up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Feed {
+    pub item: ItemId,
+    pub have: u32,
+    /// Most a player can put in.
+    pub limit: u32,
+    /// Thousandths of a piece that are taken and not yet used up.
+    pub credit: u32,
+    /// `None`: its part is gone, and it only waits to be taken out.
+    pub to: Option<Feeding>,
+}
+
+impl Feed {
+    /// Belts bring no more than this.
+    const BY_BELT: u32 = 10;
+
+    fn wanted(&self) -> bool {
+        self.to.is_some() && self.have < Self::BY_BELT.min(self.limit)
+    }
+    pub fn room(&self) -> u32 {
+        if self.to.is_some() {
+            self.limit.saturating_sub(self.have)
+        } else {
+            0
+        }
+    }
+    /// How many whole pieces a run of so much work takes, and the credit left after it.
+    fn price(&self, work: u64, rate: u64) -> Option<(u32, u32)> {
+        let per_min = u64::from(self.to?.per_min);
+        // Thousandths, at least one: a tick does `rate` times a million.
+        let cost = (per_min * work / (rate.max(1) * 1_200_000)).max(1);
+        let pieces = cost.saturating_sub(self.credit.into()).div_ceil(1000);
+        let left = u64::from(self.credit) + pieces * 1000 - cost;
+        Some((u32::try_from(pieces).ok()?, u32::try_from(left).ok()?))
+    }
+}
+
+impl Care {
+    /// Brings its warmth to this tick; `works` is what the machine did since the last time.
+    pub fn pass(&mut self, now: u64, works: bool) {
+        let gone = u32::try_from(now.saturating_sub(self.since)).unwrap_or(u32::MAX);
+        self.since = now;
+        let Some(w) = self.warms else { return };
+        self.heat = if works { self.heat.saturating_add(gone).min(w.ticks) } else { self.heat.saturating_sub(gone) };
+    }
+    /// Its speed in percent of the plain machine, from cold to hot.
+    fn warm_pct(&self) -> u64 {
+        self.warms.map_or(100, |w| {
+            let (cold, hot) = (u64::from(w.cold_pct), u64::from(w.hot_pct));
+            cold + (hot - cold) * u64::from(self.heat) / u64::from(w.ticks.max(1))
+        })
+    }
+    /// Pieces of a by-product that a run gives now.
+    fn left_over(&self, per: u32) -> u32 {
+        let after = |runs: u64| u64::from(per) * u64::from(self.by_product) * runs / 100;
+        (after(u64::from(self.trays) + 1) - after(self.trays.into())) as u32
+    }
+    /// The first thing a part lacks for the next run.
+    pub fn hungry(&self, work: u64, rate: u64) -> Option<ItemId> {
+        let lacks = |f: &&Feed| f.price(work, rate).is_some_and(|(pieces, _)| pieces > f.have);
+        self.feeds.iter().find(lacks).map(|f| f.item)
+    }
 }
 
 /// What a machine that draws `watts` at 100% draws at another speed, rounded up. Between
@@ -607,6 +746,13 @@ impl Node {
                 let (speed, power) = self.grade.percent(m);
                 let force = craft(content, id, self.guild).map_or(100, |g| g.force_pct);
                 (e.watts, e.burns) = (percent(percent(m.generates_w, speed), force), power);
+                let inside = self.parts.iter().enumerate();
+                let inside = inside.filter_map(|(slot, i)| content.part((*i)?).filter(|p| fits(p, slot, id).is_some()));
+                for part in inside {
+                    e.watts = percent(e.watts, part.output_pct);
+                    // Fuel that lasts longer is burnt more slowly.
+                    e.burns = (e.burns * 100).div_ceil(part.fuel_time_pct);
+                }
                 let driven = match m.source {
                     Some(Source::Water) => Some(Yield::Water),
                     Some(Source::Wind) => Some(Yield::Wind),
@@ -667,8 +813,10 @@ impl Works {
         guild: Option<Guild>,
         aid: Aid,
     ) {
-        let Effects { speed, power, free_every, extra_every, most_setting } =
+        let Effects { speed, power, free_every, extra_every, most_setting, by_product, buffer, feeds } =
             effects(content, id, m, grade, parts, guild, aid);
+        self.inputs.iter_mut().chain(&mut self.outputs).for_each(|p| p.widen(buffer));
+        self.look_after(content, m, by_product, feeds);
         self.extra_every = extra_every;
         self.extras = if extra_every == 0 { 0 } else { self.extras.min(extra_every - 1) };
         self.free_every = free_every;
@@ -678,6 +826,57 @@ impl Works {
         self.gain = speed;
         self.watts = percent(recipe.and_then(|r| r.power_w).unwrap_or(m.power_w), power);
         self.set_speed(&m.speed_curve, self.speed.min(most_setting));
+    }
+    /// What stood ready for a part that is gone waits to be taken out.
+    fn look_after(&mut self, content: &Content, m: &Machine, by_product: u32, feeds: Vec<Feeding>) {
+        if feeds.is_empty() && by_product == 100 && m.warms.is_none() && self.care.is_none() {
+            return;
+        }
+        let mut care = self.care.take().map_or_else(Care::default, |c| *c);
+        let mut old = std::mem::take(&mut care.feeds);
+        for to in feeds {
+            // Two parts may use up the same: the first one gets what is there.
+            let was = old.iter().position(|f| f.item == to.item).map(|i| old.remove(i));
+            let (have, credit) = was.map_or((0, 0), |f| (f.have, f.credit));
+            care.feeds.push(Feed { item: to.item, have, credit, limit: stack(content, to.item), to: Some(to) });
+        }
+        old.retain(|f| f.have > 0);
+        care.feeds.extend(old.into_iter().map(|f| Feed { to: None, credit: 0, ..f }));
+        care.trays = if by_product == 100 { 0 } else { care.trays };
+        (care.by_product, care.warms) = (by_product, m.warms);
+        care.heat = care.heat.min(m.warms.map_or(0, |w| w.ticks));
+        let any = !care.feeds.is_empty() || by_product != 100 || m.warms.is_some();
+        self.care = any.then(|| Box::new(care));
+    }
+    /// The longest a run can be: cold, and with nothing for its parts.
+    pub fn longest(&self) -> u64 {
+        let Some(care) = &self.care else { return self.work };
+        let fed = care.feeds.iter().filter_map(|f| f.to).fold(self.work, |w, to| w * u64::from(to.speed) / 100);
+        care.warms.map_or(fed, |w| fed * 100 / u64::from(w.cold_pct.min(100)))
+    }
+    pub fn feeds(&self) -> impl Iterator<Item = &Feed> {
+        self.care.iter().flat_map(|c| &c.feeds)
+    }
+    pub fn feeds_mut(&mut self) -> impl Iterator<Item = &mut Feed> {
+        self.care.iter_mut().flat_map(|c| &mut c.feeds)
+    }
+    pub fn is_working(&self) -> bool {
+        self.job == Job::Working && self.run.pace > 0
+    }
+    /// Before anything changes whether it works.
+    pub fn pass(&mut self, now: u64) {
+        let works = self.is_working();
+        if let Some(care) = &mut self.care {
+            care.pass(now, works);
+        }
+    }
+    /// What the run at work gives of the output at this place.
+    fn makes(&self, i: usize, per: u32) -> u32 {
+        match &self.care {
+            _ if i == 0 => per.saturating_mul(if self.gives_more() { 2 } else { 1 }),
+            Some(care) => care.left_over(per),
+            None => per,
+        }
     }
     /// Moves on to the recipe at `turn`.
     pub fn take_turn(&mut self, turn: usize) {
@@ -703,10 +902,16 @@ impl Works {
         let nothing = !self.inputs.is_empty() && self.inputs.iter().all(|p| p.taken == 0);
         self.deposit.is_none() && self.job != Job::Idle && nothing
     }
-    /// Without such a part the run ends. Nothing goes with it, since nothing was taken.
-    pub fn drop_free_run(&mut self) {
+    /// After every change of the parts: without the part that gave a free run, that run ends. Nothing goes with it, since nothing was taken.
+    pub fn drop_free_run(&mut self, now: u64) {
+        self.pass(now);
         if self.free_every == 0 && self.runs_for_free() {
             self.job = Job::Idle;
+        }
+        // A part that was hungry when the run began no longer holds it up when it is gone.
+        self.total = self.total.min(self.longest());
+        if self.job == Job::Working && self.run.left(now) > self.total {
+            self.run.start(now, self.total);
         }
     }
     pub fn supplied(&self) -> bool {
@@ -722,8 +927,7 @@ impl Works {
     }
     /// The first product that has no room.
     pub fn too_much(&self) -> Option<ItemId> {
-        let twice = |i| i == 0 && self.gives_more();
-        let full = |(i, p): &(usize, &Part)| !p.has_room_for(if twice(*i) { 2 } else { 1 });
+        let full = |(i, p): &(usize, &Part)| !p.has_room_for(self.makes(*i, p.per));
         self.outputs.iter().enumerate().find(full).map(|(_, p)| p.item)
     }
     /// The run at work is one that gives its first product twice.
@@ -737,6 +941,7 @@ impl Works {
 
     fn act(&mut self, may_start: bool, ins: &[u32], outs: &[u32], floor: &mut Floor) -> u64 {
         let now = floor.clock.now;
+        self.pass(now);
         // Work done beyond the end of a run counts for the next one if that starts now.
         let mut extra = 0;
         if self.job == Job::Working && self.run.done <= now {
@@ -748,12 +953,15 @@ impl Works {
                 let f = floor.flow(p.item);
                 f.used = f.used.saturating_add(u64::from(std::mem::take(&mut p.taken)));
             }
+            let made: Vec<u32> = self.outputs.iter().enumerate().map(|(i, p)| self.makes(i, p.per)).collect();
             let more = self.gives_more();
             if self.extra_every > 0 && self.outputs.len() > 1 {
                 self.extras = if more { 0 } else { self.extras + 1 };
             }
-            for (i, p) in self.outputs.iter_mut().enumerate() {
-                let made = if more && i == 0 { p.per.saturating_mul(2) } else { p.per };
+            if let Some(care) = self.care.as_mut().filter(|c| c.by_product != 100) {
+                care.trays = (care.trays + 1) % 100;
+            }
+            for (p, made) in self.outputs.iter_mut().zip(made) {
                 p.have += made;
                 let f = floor.flow(p.item);
                 let count = if self.recipe.is_some() { &mut f.made } else { &mut f.extracted };
@@ -766,25 +974,44 @@ impl Works {
             }
         }
         if self.job == Job::Idle && may_start && self.supplied() {
+            let (mut work, mut frees) = (self.work, true);
+            if let Some(care) = &mut self.care {
+                for f in &mut care.feeds {
+                    let (Some(to), Some((pieces, left))) = (f.to, f.price(self.work, self.rate)) else { continue };
+                    if f.have >= pieces {
+                        (f.have, f.credit) = (f.have - pieces, left);
+                        let flow = floor.flow(f.item);
+                        flow.used = flow.used.saturating_add(pieces.into());
+                    } else {
+                        work = work * u64::from(to.speed) / 100;
+                        frees &= !to.frees;
+                    }
+                }
+                work = work * 100 / care.warm_pct().max(1);
+            }
+            self.total = work.max(1);
             // The run that a part gives for free needs its inputs there, but leaves them.
-            let free = self.free_every > 0 && self.runs + 1 >= self.free_every;
-            self.runs = if free || self.free_every == 0 { 0 } else { self.runs + 1 };
+            let free = self.free_every > 0 && self.runs + 1 >= self.free_every && frees;
+            self.runs = if free || self.free_every == 0 { 0 } else { (self.runs + 1).min(self.free_every - 1) };
             for p in &mut self.inputs {
                 p.taken = if free { 0 } else { p.per };
                 p.have -= p.taken;
             }
-            self.run.start(now, self.work.saturating_sub(extra).max(1));
+            self.run.start(now, self.total.saturating_sub(extra).max(1));
             self.job = Job::Working;
         }
         self.note(now);
 
-        let inputs = &mut self.inputs;
-        floor.collect(ins, |item| match inputs.iter_mut().find(|p| p.item == item) {
-            Some(p) if p.wanted() => {
-                p.have += 1;
-                true
-            }
-            _ => false,
+        let (inputs, care) = (&mut self.inputs, &mut self.care);
+        floor.collect(ins, |item| {
+            let have = match inputs.iter_mut().find(|p| p.item == item && p.wanted()) {
+                Some(p) => Some(&mut p.have),
+                None => {
+                    let mut feeds = care.iter_mut().flat_map(|c| &mut c.feeds);
+                    feeds.find(|f| f.item == item && f.wanted()).map(|f| &mut f.have)
+                }
+            };
+            have.map(|n| *n += 1).is_some()
         });
         let mut next = NEVER;
         for (port, &belt) in outs.iter().enumerate() {
@@ -802,7 +1029,10 @@ impl Works {
             }
         }
 
-        next = next.min(floor.next_arrival(ins, |i| self.inputs.iter().any(|p| p.item == i && p.wanted())));
+        let wants = |i| {
+            self.inputs.iter().any(|p| p.item == i && p.wanted()) || self.feeds().any(|f| f.item == i && f.wanted())
+        };
+        next = next.min(floor.next_arrival(ins, wants));
         next.min(match self.job {
             Job::Working => self.run.done,
             Job::Blocked if self.has_room() => now + 1,

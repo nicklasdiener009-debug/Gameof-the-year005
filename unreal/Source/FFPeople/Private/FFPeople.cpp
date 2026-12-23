@@ -333,7 +333,7 @@ void AFFPeople::Tone(USkeletalMeshComponent* Body, uint32 Look)
 	{
 		return;
 	}
-	// What the character screen shows, `crates/menus/src/screens/character.rs`; the first is as painted.
+	// What the character screen shows, `crates/menus/src/figure.rs`; the first is as painted.
 	static const FColor Skin[] = {FColor(0xC0, 0x8A, 0x68), FColor(0xD9, 0xA9, 0x8A), FColor(0xA8, 0x70, 0x4C), FColor(0x7E, 0x4F, 0x35), FColor(0x57, 0x37, 0x2A)};
 	static const FColor Dye[] = {FColor(0x8A, 0x7A, 0x5C), FColor(0x6E, 0x2A, 0x22), FColor(0x2E, 0x4A, 0x63), FColor(0x3F, 0x5A, 0x34), FColor(0x8C, 0x6A, 0x24), FColor(0x4A, 0x35, 0x50)};
 	const auto Times = [](const FColor& Chosen, const FColor& Painted)
@@ -538,16 +538,19 @@ void AFFPeople::Tick(float DeltaTime)
 void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& From, TArray<FfBody>& To) const
 {
 	const double Time = FFPerson::Now(Frame);
+	const FfWeather* Sky = Link.Weather();
+	const double Since = Sky ? FFVillage::SinceDawn(Sky->hour) : -1.0;
 	for (int32 Place = 0; Place < In->Places.Num(); ++Place)
 	{
 		const FfSettlement& Is = In->Places[Place];
 		const double East = Is.x / 1000.0, North = Is.z / 1000.0;
+		const FFVillage::Kinds Kind = FFVillage::Kinds(FMath::Min(Is.town, 2u));
 		// Unreal: X north, Y east, in centimetres.
 		if (FMath::Square(From.X / 100.0 - North) + FMath::Square(From.Y / 100.0 - East) > Peopled * Peopled)
 		{
 			continue;
 		}
-		for (int32 Index = 0; Index < FFVillage::Count(Is.town != 0); ++Index)
+		for (int32 Index = 0; Index < FFVillage::Count(Kind); ++Index)
 		{
 			// Round what players have built there.
 			const auto Way = [&Link, East, North](const FFVillage::Point& A, const FFVillage::Point& B)
@@ -563,7 +566,7 @@ void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame,
 				}
 				return Path;
 			};
-			const FFVillage::Pose Now = FFVillage::At(Is.town != 0, uint32(Place + 1), Index, Time, Way);
+			const FFVillage::Pose Now = FFVillage::At(Kind, uint32(Place + 1), Index, Time, Since, Way);
 			if (Now.bGone)
 			{
 				continue;

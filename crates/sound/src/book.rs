@@ -62,6 +62,8 @@ pub enum By {
     Trees,
     Day,
     Night,
+    /// Less of it the more snow lies.
+    Warm,
 }
 
 /// A call that is heard now and then: a bird, a stone that falls.
@@ -104,6 +106,7 @@ fn by(text: &Value) -> Result<Vec<By>, String> {
         Some("trees") => Ok(By::Trees),
         Some("day") => Ok(By::Day),
         Some("night") => Ok(By::Night),
+        Some("warm") => Ok(By::Warm),
         _ => Err(format!("lands: nothing depends on {b}")),
     };
     text.as_array().into_iter().flatten().map(one).collect()

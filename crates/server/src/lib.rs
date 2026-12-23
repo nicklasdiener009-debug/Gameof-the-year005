@@ -3,7 +3,7 @@
 //! see each other do, `fights.rs` what one is told about fights, `guesses.rs` slows down who
 //! guesses join codes, `hours.rs` tells the
 //! full hour, `abroad.rs` and `matchmaking.rs` raids with other
-//! worlds and the talk with the lobby, `game.rs` what is
+//! worlds and the talk with the lobby, `owner.rs` what the owner may do, `game.rs` what is
 //! saved, `run.rs` the clock, `program.rs` the command line.
 
 mod abroad;
@@ -16,6 +16,7 @@ mod guesses;
 mod guest;
 mod hours;
 mod matchmaking;
+mod owner;
 mod place;
 pub mod program;
 mod rounds;
@@ -24,5 +25,6 @@ mod server;
 mod talk;
 
 pub use game::{Entry, Game};
+pub use owner::{Owner, Person, Wish};
 pub use run::{run, Speed, Stop};
 pub use server::{Options, Server};

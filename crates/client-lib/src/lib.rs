@@ -10,11 +10,15 @@ mod clock;
 mod cover;
 mod draw;
 mod glance;
+mod host;
 mod lobby;
+mod news;
 mod prepare;
 mod real;
+mod router;
 mod shelf;
 mod sound;
+mod village;
 mod weather;
 
 pub use cover::{cover, FfCover};
@@ -22,6 +26,7 @@ pub use draw::Drawing;
 pub use ff_client_core as client_core;
 pub use ff_menus as menus;
 pub use lobby::Lobby;
+pub use news::news;
 pub use prepare::prepare;
 pub use real::{Known, Real};
 #[doc(hidden)]

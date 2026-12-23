@@ -2,7 +2,9 @@
 //! their own, which runs in this program on a thread of its own. The player joins that one over the
 //! network like all others, so there is only one way to play.
 
+use crate::host::{Host, Open, Ways};
 use crate::real::link;
+use crate::router::towards;
 use crate::shelf;
 use ff_client_core::{Client, State};
 use ff_content::Content;
@@ -10,7 +12,7 @@ use ff_menus::Door;
 use ff_protocol::ANY_TEAM;
 use ff_screens::start::{Book, Enter, Invitation, Start, World};
 use ff_screens::Screens;
-use ff_server::{run, Options, Server, Speed, Stop};
+use ff_server::{run, Options, Owner, Server, Speed, Stop};
 use ff_terrain::Map;
 use serde_json::{json, Value};
 use std::fs;
@@ -19,7 +21,7 @@ use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -43,6 +45,10 @@ struct Home {
     /// Its address, once it listens, and a word for the player about how it opened.
     ready: Receiver<(String, Option<&'static str>)>,
     thread: Option<JoinHandle<Result<(), String>>>,
+    /// What the player may do with it while it runs.
+    host: Arc<Host>,
+    /// Since it listens.
+    ways: Option<Ways>,
 }
 
 impl Home {
@@ -58,12 +64,13 @@ impl Home {
     ) -> Self {
         let stop = Stop::default();
         let (tell, ready) = channel();
-        let (theirs, world) = (stop.clone(), world.clone());
+        let host = Host::new(Open { friends: world.friends, far: world.far });
+        let (theirs, world, owner) = (stop.clone(), world.clone(), host.owner.clone());
         let id = world.id;
         let work = move || {
             drop(before);
             let new = !ff_save::has_world(&folder);
-            let open = |how: How| open_at_a_port(&folder, &content, &land, &round, &world, new, how);
+            let open = |how: How| open_at_a_port(&folder, &content, &land, &round, (&world, &owner), new, how);
             let (second, word) = if mend { (How::Mend, "mended") } else { (How::Updated, "updated") };
             let (server, remark) = match open(How::Strict) {
                 // After a crash the log is played again. When the game was updated in between, that
@@ -94,11 +101,16 @@ impl Home {
             run(server, Speed::Real, None, &theirs, None)
         };
         let thread = std::thread::Builder::new().name("own world".into()).spawn(work);
-        Self { world: id, played: false, stop, ready, thread: thread.ok() }
+        Self { world: id, played: false, stop, ready, thread: thread.ok(), host, ways: None }
     }
 
     fn is_over(&self) -> bool {
-        self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+        self.thread.as_ref().is_none_or(JoinHandle::is_finished) && self.ways.as_ref().is_none_or(Ways::is_over)
+    }
+
+    fn stop(&self) {
+        self.stop.now();
+        self.ways.iter().for_each(Ways::end);
     }
 
     /// How it ended. Waits for that.
@@ -109,7 +121,7 @@ impl Home {
 
     /// Why it ended without being asked to, if it did.
     fn ended(&mut self) -> Option<String> {
-        self.is_over().then(|| {
+        self.thread.as_ref().is_none_or(JoinHandle::is_finished).then(|| {
             let why = self.end().err().unwrap_or("Your world has stopped.".into());
             eprintln!("world {} has stopped: {why}", self.world);
             why
@@ -120,7 +132,7 @@ impl Home {
 impl Drop for Home {
     /// Saves everything, and nothing of this library runs on.
     fn drop(&mut self) {
-        self.stop.now();
+        self.stop();
         if let Some(Ok(Err(why))) = self.thread.take().map(JoinHandle::join) {
             eprintln!("the world didn't stop in good order: {why}");
         }
@@ -150,7 +162,7 @@ fn open_at_a_port(
     content: &Arc<Content>,
     land: &Arc<Map>,
     round: &[Arc<Map>],
-    world: &World,
+    (world, owner): (&World, &Owner),
     new: bool,
     how: How,
 ) -> Result<Server, String> {
@@ -167,6 +179,8 @@ fn open_at_a_port(
             name: world.name.clone(),
             one_team: !world.open,
             owner: Some(ff_base::hash32(world.token.as_bytes())),
+            desk: Some(owner.clone()),
+            shut: !world.friends,
             accept_other_build: how != How::Strict,
             accept_difference: how != How::Strict,
             recover_to: (how == How::Mend).then_some(u64::MAX),
@@ -253,25 +267,17 @@ fn is_free(ip: Ipv4Addr, port: u16) -> bool {
 /// Where others in the same network find this computer. Nothing is sent for it: the system only
 /// says from which address it would.
 fn own_address() -> Ipv4Addr {
-    let ask = || {
-        let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
-        socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
-        match socket.local_addr().ok()? {
-            SocketAddr::V4(here) => Some(*here.ip()),
-            SocketAddr::V6(_) => None,
-        }
-    };
-    ask().filter(|ip| !ip.is_unspecified()).unwrap_or(Ipv4Addr::LOCALHOST)
+    towards((Ipv4Addr::new(192, 0, 2, 1), 9).into()).unwrap_or(Ipv4Addr::LOCALHOST)
 }
 
 /// A private network has these, and so has a network at home. 25 and 26 are what some programs
 /// for private networks give out.
 fn is_private(ip: Ipv4Addr) -> bool {
-    ip.is_private() || private_link(ip)
+    ip.is_private() || is_private_link(ip)
 }
 
 /// Addresses that private networks between houses give out, such as Tailscale or Hamachi.
-fn private_link(ip: Ipv4Addr) -> bool {
+pub fn is_private_link(ip: Ipv4Addr) -> bool {
     let [first, second, ..] = ip.octets();
     matches!(first, 25 | 26) || (first == 100 && (64..128).contains(&second))
 }
@@ -287,7 +293,7 @@ fn only_inside(adapter: &str, ip: IpAddr) -> bool {
 
 /// Where friends may find this computer: in the network at home, and over private networks to
 /// other houses. Apart from the usual one, never a public address.
-fn own_addresses() -> Vec<Ipv4Addr> {
+pub fn own_addresses() -> Vec<Ipv4Addr> {
     let found = if_addrs::get_if_addrs().unwrap_or_default().into_iter();
     let found = found.filter(|i| !i.is_loopback() && !only_inside(&i.name, i.ip()));
     let found = found.filter_map(|i| match i.ip() {
@@ -299,7 +305,7 @@ fn own_addresses() -> Vec<Ipv4Addr> {
 
 /// The usual one first, then those of private networks between houses. Few enough to try.
 fn in_order(usual: Ipv4Addr, mut others: Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
-    others.sort_by_key(|ip| (!private_link(*ip), *ip));
+    others.sort_by_key(|ip| (!is_private_link(*ip), *ip));
     let mut all = if usual.is_loopback() && !others.is_empty() { vec![] } else { vec![usual] };
     for ip in others {
         if !all.contains(&ip) {
@@ -386,6 +392,8 @@ pub struct Lobby {
     /// The player chose to go back to the last good moment of a damaged one.
     mending: bool,
     home: Option<Home>,
+    /// Where the game that was handed out notes a newer address of the world of a friend.
+    found: Option<Arc<Mutex<Option<String>>>>,
     /// Being saved and stopped.
     old: Vec<Home>,
     /// On its way in.
@@ -418,6 +426,7 @@ impl Lobby {
             world: None,
             mending: false,
             home: None,
+            found: None,
             old: vec![],
             client: None,
             inside: false,
@@ -509,7 +518,7 @@ impl Lobby {
     fn go_home(&mut self) {
         // One that was asked already why it stopped has nothing more to say.
         if let Some(mut home) = self.home.take().filter(|home| home.thread.is_some()) {
-            home.stop.now();
+            home.stop();
             home.played = self.inside;
             self.old.push(home);
         }
@@ -518,7 +527,9 @@ impl Lobby {
     /// Out of the world, or not into it after all.
     /// Close the client that `update` gave first, or it sees a broken line.
     pub fn leave(&mut self) {
+        self.note_changes();
         self.client = None;
+        self.found = None;
         self.go_home();
         self.world = None;
         self.inside = false;
@@ -572,7 +583,9 @@ impl Lobby {
                 // It is played all the same.
                 let _ = self.keep();
                 self.inside = true;
-                self.client.take()
+                let client = self.client.take();
+                self.found = client.as_ref().map(Client::found);
+                client
             }
         }
     }
@@ -597,15 +610,37 @@ impl Lobby {
         let world = world.clone();
         self.connect(&world, &format!("{}:{port}#{print}", Ipv4Addr::LOCALHOST), "");
         if let Some(client) = &mut self.client {
-            client.found_at(if world.friends { found_at(&own_addresses(), port, print) } else { String::new() });
+            client.found_at(found_at(&own_addresses(), port, print));
+            if let Some(home) = &mut self.home {
+                client.keep(home.host.clone());
+                home.ways = Some(Ways::keep(home.host.clone(), port));
+            }
             if let Some(word) = remark {
                 client.remark(word);
             }
         }
     }
 
-    /// During the game: why our own world stopped, if it did. Says so once.
+    /// What the player has changed during the game, and where a friend's world has moved to, goes
+    /// into the book.
+    fn note_changes(&mut self) {
+        let open = self.home.as_ref().map(|home| home.host.open());
+        let found = self.found.as_ref().and_then(|f| f.lock().unwrap_or_else(PoisonError::into_inner).take());
+        let Some(world) = self.entered() else { return };
+        let before = world.clone();
+        match open {
+            Some(Open { friends, far }) => (world.friends, world.far) = (friends, far),
+            None => world.found_at(found.as_deref().unwrap_or_default()),
+        }
+        if *world != before {
+            // It is tried again with the next change, and when the next world is entered.
+            let _ = self.keep();
+        }
+    }
+
+    /// During the game, often: why our own world stopped, if it did. Says so once.
     pub fn problem(&mut self) -> Option<String> {
+        self.note_changes();
         self.home.as_mut().filter(|_| self.inside)?.ended().inspect(|_| self.home = None)
     }
 

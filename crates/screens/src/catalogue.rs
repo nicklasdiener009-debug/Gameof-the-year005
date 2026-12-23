@@ -416,6 +416,13 @@ pub struct Catalogue {
     pub slots: Vec<Slot>,
     pub texts: BTreeMap<String, String>,
     pub lessons: Vec<Lesson>,
+    /// The balance numbers of fights and gear, for the page that compares weapons and armour.
+    pub fights: BTreeMap<String, f64>,
+}
+
+#[derive(Deserialize)]
+struct Number {
+    value: f64,
 }
 
 /// The files of the content folder by their path in it, such as `data/items/parts.json`.
@@ -488,6 +495,12 @@ impl Catalogue {
             // A folder without them is a game without trades and meals.
             trades: list(files, "trades").unwrap_or_default(),
             fare: list(files, "fare").unwrap_or_default(),
+            fights: list::<Number>(files, "balance")
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|(id, _)| id.starts_with("fight_") || id.starts_with("gear_"))
+                .map(|(id, n)| (id, n.value))
+                .collect(),
             ..Self::default()
         };
         let extra = |name: &str| files.get(name).map(|bytes| read(name, bytes)).transpose();

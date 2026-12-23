@@ -3,12 +3,12 @@ import pathlib
 H = pathlib.Path(__file__).resolve().parent
 KEY = {"speed": "speed_pct", "power": "power_pct", "by_product": "by_product_pct", "free": "free_run_every", "limit": "max_setting_pct", "pull": "key_part_pull_pct",
        "buffer": "buffer_pct", "bell": "bell", "output": "output_pct", "fuel_time": "fuel_time_pct", "min": "min_w_pct", "max": "max_w_pct"}
-FAMILY = {"bench": "shaping_bench joiner_bench mill weaving_shed grand_workshop printing_house carving_shop masters_hall", "fire": "hearth kiln crucible blast_works", "wet": "boiling_vat still",
+FAMILY = {"bench": "shaping_bench joiner_bench mill weaving_shed waste_heat_forge grand_workshop printing_house carving_shop masters_hall", "fire": "hearth kiln tunnel_oven crucible blast_works", "wet": "boiling_vat still",
           "dig": "mine_head_1 mine_head_2 mine_head_3 deep_shaft foresters_lodge farmstead pasture water_intake oil_well", "engine": "horse_mill coal_engine oil_engine great_engine", "wind": "windmill"}
 FAMILY = {k: v.split() for k, v in FAMILY.items()}
 def load(I, M, order):
     """I items, M machines by id; order: stage id -> number. Returns (parts, slots)."""
-    crafts = [m for m, e in M.items() if e["kind"] in ("crafter", "extractor")]
+    crafts = [m for m, e in M.items() if e["kind"] in ("crafter", "extractor") and e["power_w"]]   # what needs no force has no gears
     slots = {}
     for m, e in M.items():
         tiers = [order[t["stage"]] for t in e.get("tiers", [])]

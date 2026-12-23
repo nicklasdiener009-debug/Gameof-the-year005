@@ -295,6 +295,7 @@ impl Site {
                 let pct = if w.watts == 0 { 100 } else { u64::from(pct) };
                 let pace = if node.on { pct * u64::from(w.speed) * u64::from(w.gain) * w.rate } else { 0 };
                 if pace != w.run.pace {
+                    w.pass(now);
                     let running = w.job == Job::Working;
                     w.run.set_pace(now, pace, running);
                     if running {

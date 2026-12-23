@@ -125,6 +125,41 @@ pub struct SlotPart {
     pub free_run_every: u8,
     /// The speed setting can't go above this. 0: no limit.
     pub max_setting_pct: u32,
+    /// What comes out besides the first product.
+    pub by_product_pct: u32,
+    /// Room for goods inside.
+    pub buffer_pct: u32,
+    /// How long raiders need to pull the key part out.
+    pub pull_pct: u32,
+    /// It rings when somebody goes for the key part.
+    pub bell: bool,
+    /// Of an engine: what it gives, and how long its fuel lasts.
+    pub output_pct: u32,
+    pub fuel_time_pct: u32,
+    /// Uses up so much of a solid item in a minute of work at the plain speed. Without it
+    /// only what the part takes stays.
+    pub supply: Option<(ItemId, u32)>,
+}
+
+/// A machine that works faster the longer it goes on without a pause, and cools in one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Warmth {
+    /// From cold to hot, and back.
+    pub ticks: u32,
+    /// Speed in percent of the plain machine.
+    pub cold_pct: u32,
+    pub hot_pct: u32,
+}
+
+/// A machine that is faster beside others that are at work.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Neighbours {
+    pub kinds: Vec<MachineId>,
+    /// What each of them adds, and how many count.
+    pub speed_pct: u32,
+    pub most: u32,
+    /// No further than this from wall to wall.
+    pub reach_mm: i32,
 }
 
 /// A better version of a machine that stands already. The first one in `Machine::tiers`
@@ -173,6 +208,8 @@ pub struct Machine {
     pub extract_per_min: u32,
     /// Of a machine that digs: what runs in while it does.
     pub floods: Option<Flood>,
+    pub warms: Option<Warmth>,
+    pub neighbours: Option<Neighbours>,
     /// Speed and the power it takes, both in percent and rising, with 100 and 100 among
     /// them. In between it goes in straight lines. Empty: it has only one speed.
     pub speed_curve: Vec<(u32, u32)>,
@@ -217,6 +254,16 @@ pub enum TransportKind {
     Post,
     /// A boat that a player rows.
     Skiff,
+}
+
+impl Machine {
+    /// Whether goods go in and out here by belt, as in a chest or a yard, and not into the ground,
+    /// a wall or an animal.
+    pub fn is_open_store(&self) -> bool {
+        self.kind == MachineKind::Storage
+            && self.slots > 0
+            && self.ports.iter().any(|p| p.kind == PortKind::Belt && p.flow == Flow::Out)
+    }
 }
 
 impl TransportKind {
@@ -546,6 +593,31 @@ impl Content {
         let pct = self.balance.get("clock_new_bonus_pct").copied().unwrap_or(10).clamp(0, 100) as u64;
         let part = |n: u32| (u64::from(n) * pct).div_ceil(100) as u32;
         goods.iter().map(|(i, n)| (*i, part(*n))).filter(|(_, n)| *n > 0).collect()
+    }
+
+    /// How the villages make this good for a small team: by its usual recipe, the one with its own id. Only solid
+    /// products that something else is made of or paid with; what a great delivery asks for a team makes itself.
+    /// `load.py` of the content checker counts by the same rule.
+    pub fn village_recipe(&self, item: ItemId) -> Option<&Recipe> {
+        let good = self.item(item).filter(|i| i.form == Form::Solid)?;
+        let recipe = self.recipe(self.find_recipe(&good.id)?)?;
+        let asks = |list: &Amounts| list.iter().any(|(i, _)| *i == item);
+        let used = self.recipes.iter().any(|r| asks(&r.inputs))
+            || self.unlocks.iter().any(|u| asks(&u.cost))
+            || self.machines.iter().any(|m| asks(&m.build_cost))
+            || self.transports.iter().any(|t| asks(&t.build_cost))
+            || self.structures.iter().any(|s| asks(&s.build_cost));
+        let makes = recipe.outputs.first().is_some_and(|(i, _)| *i == item);
+        (makes && used && !self.stages.iter().any(|s| asks(&s.delivery))).then_some(recipe)
+    }
+
+    /// Pieces of it, and the ticks the villages take for them while the team is in this stage.
+    pub fn village_rate(&self, item: ItemId, stage: StageId) -> Option<(u64, u64)> {
+        let recipe = self.village_recipe(item)?;
+        let key = format!("village_machines_stage_{}", self.stage(stage)?.order);
+        let machines = self.balance.get(&key).copied().unwrap_or(0).clamp(0, 1000) as u64;
+        let pieces = u64::from(recipe.outputs.first()?.1) * machines;
+        (pieces > 0).then_some((pieces, u64::from(recipe.ticks.max(1))))
     }
 
     pub fn treatment(&self, item: ItemId) -> Option<&Treatment> {

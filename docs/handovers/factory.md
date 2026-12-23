@@ -1,4 +1,4 @@
-# Handover: depth design, content and factory simulation (2026-12-23, after the power grid, pumps and the Deep Shaft)
+# Handover: depth design, content and factory simulation (2026-12-23, after the machines that ask for care)
 
 Areas: `content/`, `crates/content/`, `crates/progress/`, `crates/animals/`, factory simulation work, and the depth design in `docs/decisions/depth.md`.
 
@@ -7,8 +7,10 @@ Depth design with its task table, machine part slots (PR 185), engine leftovers 
 
 Power grid (weight towers, millpond wheel, shaft clutches with ranks) and pumps with pipe height and the Deep Shaft, both in one pull request with a two-player test each (`power_grid.rs`, `pumps.rs`).
 
+Parts that eat, trays, hoppers, hub bell and engine parts, ovens that warm up, forges that live on their neighbours' heat, and four machines: `Care` in `crates/factory/src/node.rs`, tests `care.rs`, `equal.rs` and `late_machines.rs`.
+
 ## Next, in this order
-1. Wind that swings (the one part of FACTORY-RULES task 14 not built).
+1. Wind that swings (the one part of FACTORY-RULES task 14 not built), and with it the two sails of `source/parts.txt`, which `extras.py` leaves out. The Treadwheel Crane needs a driver first.
 2. Pipe flow limits belong to the pipes thread (`flow.rs`); they add to `sharing.rs` too. Valves and a lever to empty a network are not built by anyone.
 3. A very long pump line still costs time that grows with the square of its length; `tests/speed.rs` `a_long_line_of_pumps` measures it.
 4. **Depth task 2:** weapon, armour, guild, meal and trade tables.

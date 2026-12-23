@@ -2,7 +2,7 @@
  "note": "A guild per player (docs/decisions/depth.md). Every entry only gains: outside its craft nothing changes. Percent of the same thing without a guild; hand = what a member makes faster by hand.",
  "guilds": [
   {"id": "smiths", "name": "Smiths", "description": "Their furnaces work faster.",
-   "machines": ["hearth", "kiln", "crucible", "blast_works"], "speed_pct": 125,
+   "machines": ["hearth", "kiln", "crucible", "blast_works", "tunnel_oven", "waste_heat_forge"], "speed_pct": 125,
    "hand": ["iron_bar", "copper_bar", "nail", "iron_strap"], "hand_speed_pct": 150,
    "change_cost": "100 steel_plate, 50 gear_pair, 40 braced_frame"},
   {"id": "weavers", "name": "Weavers", "description": "Their looms and vats need fewer inputs.",

@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 #[derive(Deserialize)]
 struct Table {
     refill_minutes: u32,
+    /// Of the kinds that fill again after another time.
+    refill_minutes_of: BTreeMap<String, u32>,
     kinds: BTreeMap<String, Vec<(String, u32)>>,
 }
 
@@ -14,9 +16,9 @@ fn table() -> Option<Table> {
 }
 
 impl Content {
-    /// How long an emptied chest stays empty, in minutes of play.
-    pub fn cache_refill_minutes(&self) -> u32 {
-        table().map_or(120, |t| t.refill_minutes.max(1))
+    /// How long an emptied chest or find of this kind stays empty, in minutes of play.
+    pub fn cache_refill_minutes(&self, kind: &str) -> u32 {
+        table().map_or(120, |t| t.refill_minutes_of.get(kind).copied().unwrap_or(t.refill_minutes).max(1))
     }
 
     /// What a chest at a place of this kind may hold. Items that this content lacks are left out.
@@ -34,7 +36,9 @@ mod tests {
     #[test]
     fn every_item_in_the_chests_is_one_of_the_content() {
         let content = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap();
-        for (kind, rows) in super::table().expect("caches.json can be read").kinds {
+        let table = super::table().expect("caches.json can be read");
+        assert!(table.refill_minutes_of.keys().all(|kind| table.kinds.contains_key(kind)));
+        for (kind, rows) in table.kinds {
             let goods = content.cache_goods(&kind);
             assert_eq!(goods.len(), rows.len(), "an item of {kind} is missing");
             for (item, amount) in goods {

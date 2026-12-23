@@ -456,10 +456,14 @@
    "gives": {
     "recipes": [
      "quicklime",
-     "brick"
+     "brick",
+     "clamp_charcoal",
+     "clamp_brick",
+     "clamp_quicklime"
     ],
     "machines": [
-     "kiln"
+     "kiln",
+     "charcoal_clamp"
     ]
    },
    "tasks": [
@@ -1163,10 +1167,14 @@
     "recipes": [
      "pig_iron",
      "slag_block",
-     "steel_bar"
+     "steel_bar",
+     "oven_brick",
+     "oven_quicklime",
+     "oven_coke"
     ],
     "machines": [
      "crucible",
+     "tunnel_oven",
      "mine_head_2"
     ],
     "structures": [
@@ -1243,7 +1251,14 @@
      "steel_plate",
      "steel_shaft",
      "cut_gear",
-     "gear_pair"
+     "gear_pair",
+     "heat_nail",
+     "heat_strap",
+     "heat_axle",
+     "heat_shaft"
+    ],
+    "machines": [
+     "waste_heat_forge"
     ],
     "transports": [
      "belt_3",
@@ -1438,6 +1453,7 @@
      "bronze_bearing",
      "lead_sheet",
      "roof_tile",
+     "oven_roof_tile",
      "plate_helm",
      "plate_breast",
      "plate_legs",
@@ -1684,6 +1700,7 @@
     "recipes": [
      "gearbox",
      "iron_chain",
+     "heat_chain",
      "roof_truss",
      "fill_tannin",
      "empty_tannin",
@@ -1764,7 +1781,19 @@
      "fine_sieve",
      "quick_paddle",
      "choke_plate",
-     "forced_draught"
+     "forced_draught",
+     "oven_brick",
+     "oven_coke",
+     "oven_roof_tile",
+     "heat_nail",
+     "heat_strap",
+     "heat_axle",
+     "heat_shaft",
+     "heat_chain"
+    ],
+    "machines": [
+     "tunnel_oven",
+     "waste_heat_forge"
     ]
    },
    "tasks": [
@@ -2270,7 +2299,14 @@
      "barley_mash",
      "strong_wine",
      "strong_ale",
-     "poppy_brew"
+     "poppy_brew",
+     "glass_flax",
+     "glass_barley",
+     "glass_herb",
+     "glass_poppy"
+    ],
+    "machines": [
+     "glasshouse"
     ]
    },
    "tasks": [
@@ -4892,6 +4928,9 @@
    "builders_hoist",
    "casting_salt",
    "charcoal",
+   "clamp_brick",
+   "clamp_charcoal",
+   "clamp_quicklime",
    "cog_wheel",
    "copper_bar",
    "copper_foil",
@@ -4930,6 +4969,7 @@
    "woven_belting"
   ],
   "machines": [
+   "charcoal_clamp",
    "chest",
    "expedition_gate",
    "farmstead",

@@ -59,7 +59,7 @@ def test_a_refused_recipe_closes_what_depends_on_it():
     everything = {"recipes": set(data["recipes"]), "resources": set(data["resources"])}
     whole = gaps.gaps(data, everything)
     assert not any(r["missing"] or r["closed unlocks"] or r["undeliverable"] for r in whole.values())
-    first = gaps.gaps(data, {**everything, "recipes": everything["recipes"] - {"quicklime"}})["settlement"]
+    first = gaps.gaps(data, {**everything, "recipes": everything["recipes"] - {"quicklime", "clamp_quicklime"}})["settlement"]
     assert {"quicklime", "mortar", "brick_panel", "foundation_course"} <= set(first["missing"])
     assert "great_foundations" in first["closed unlocks"] and "foundation_course" in first["undeliverable"]
 

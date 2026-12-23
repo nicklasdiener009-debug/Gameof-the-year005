@@ -13,4 +13,6 @@
 6. Limits for traffic, save size and update time; cheating and flooding.
 7. A shared event timetable (caravans, bells, flocks, the clock hand).
 
+**Never tried on real things:** the way in through a real router, two houses, IPv6 (invitations are IPv4), the firewall question of Windows and macOS. The tests use made-up routers.
+
 **Traps:** a new save section needs its own version in `LAYOUTS` and a name in the old-save tests. A new server message needs a line in `crates/sound/data/events.json`. Server tests that measure time or way use `Stage::clocked`. Walking and characters asked for `Doing` values 7 (repairing) and 8 (climbing).

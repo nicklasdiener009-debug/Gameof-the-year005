@@ -1,6 +1,7 @@
 {
-  "note": "What the chests at the places of the big map hold. A chest gives one of its lines, times (tier + 1) / 2, to whoever walks up to it, and fills again after refill_minutes of play.",
+  "note": "What the chests at the places of the big map hold. A chest gives one of its lines, times (tier + 1) / 2, to whoever walks up to it, and fills again after refill_minutes of play. The last kinds are no chests but lie or grow about on the land (world/small_places.py).",
   "refill_minutes": 120,
+  "refill_minutes_of": {"herbs": 45, "poppies": 45, "branches": 45, "stones": 60, "clay_lumps": 60, "iron_bits": 60, "copper_bits": 60, "lost_bundle": 180},
   "kinds": {
     "ruin": [["cut_stone", 20], ["brick", 30], ["mortar", 20], ["nail", 30]],
     "cave": [["iron_ore", 40], ["copper_ore", 40], ["coal", 30], ["limestone", 40]],
@@ -10,6 +11,22 @@
     "old_workshop": [["cog_wheel", 8], ["iron_axle", 8], ["belt_roller", 8], ["gear_shaft", 4]],
     "village": [["flax", 40], ["barley", 40], ["plank", 30], ["brick", 30]],
     "town": [["cog_wheel", 10], ["iron_fitting", 10], ["copper_foil", 20], ["pulley", 8]],
-    "raid_camp": [["charcoal", 20], ["linen_bandage", 10], ["splint", 6], ["iron_bar", 15]]
+    "raid_camp": [["charcoal", 20], ["linen_bandage", 10], ["splint", 6], ["iron_bar", 15]],
+    "farmstead": [["barley", 60], ["flax", 60], ["rope", 12], ["linen_cloth", 8]],
+    "windmill": [["linen_cloth", 12], ["cog_wheel", 6], ["timber_beam", 15], ["barley", 50]],
+    "stone_circle": [["wild_herb", 15], ["poppy", 15], ["linen_bandage", 8]],
+    "charcoal_camp": [["charcoal", 50], ["oak_log", 40], ["iron_strap", 10]],
+    "hunting_lodge": [["arrow", 20], ["rope", 12], ["splint", 6], ["linen_bandage", 8]],
+    "battlefield": [["iron_bar", 25], ["arrow", 25], ["linen_bandage", 10], ["nail", 40]],
+    "fishing_hut": [["rope", 20], ["linen_thread", 25], ["barrel", 4], ["plank", 25]],
+    "roadside_camp": [["nail", 30], ["rope", 12], ["plank", 20], ["linen_bandage", 6]],
+    "herbs": [["wild_herb", 3]],
+    "poppies": [["poppy", 3]],
+    "branches": [["oak_log", 4]],
+    "stones": [["limestone", 5]],
+    "clay_lumps": [["clay", 5]],
+    "iron_bits": [["iron_ore", 5]],
+    "copper_bits": [["copper_ore", 5]],
+    "lost_bundle": [["rope", 3], ["nail", 10], ["linen_thread", 6], ["peg", 10]]
   }
 }

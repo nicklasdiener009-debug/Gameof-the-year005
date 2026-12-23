@@ -92,3 +92,17 @@ team's map, every 5 seconds and once per team, and the search for a Market Hall,
 buildings now count the squares as things come and go (`Building::marks`), and the search asks by kind. Nothing anybody is
 told or saves changes. Server with 40 players and 39,200 machines on a 4-core cloud machine, same run before and after:
 tick 99% 58 to 17 ms, middle 12.6 to 8.6 ms. The check machines are about twice as fast (30 ms there before).
+
+**2026-12-23, machines that ask for care.** Every machine part except the two sails now does what it says; the sails wait
+for wind that swings. A part with a `supply` takes its goods over any belt into the machine or from a hand, up to ten pieces
+by belt and a stack by hand. What a run needs is taken when it begins, in thousandths of a piece, so short runs waste
+nothing. A run that begins without it has neither the part's extra speed nor its free runs, but still its price: the part
+never stops the machine. Goods of a part that was taken out wait to be taken by hand. Trays count runs, so half a by-product
+is given every second run. Engine parts sit in the first slot. The Tunnel Oven is timed cold: 80% when cold, 300% after four
+minutes of work, and it cools as fast as it warmed. The pace of a run is set when it begins. The state stands in a list at
+the end of a site, so older saves load, and nothing is written for machines that need no care.
+
+**2026-12-23, heat from the neighbours.** A Waste-Heat Forge is 30% faster for each furnace of its own team that works within
+1.5 m, up to three. The world looks once a second and tells the factory with the same change as guild clocks do, so there is
+no new message. It does so half a second away from the moment players compare their copy of a site: a change after the
+factories in that very tick made a right copy seem wrong, and it was sent anew.

@@ -1,0 +1,21 @@
+{
+	"village.title": "Help from the villages",
+	"village.open": "Ask the villages",
+	"village.about": "Your team is small, so the villages make some goods for you. Pick the ones you would rather not build a line for. They bring them to this chest while one of you is in the world.",
+	"village.used": "They make {n} of {most} goods for you",
+	"village.next": "One more after this many milestones or great deliveries: {n}",
+	"village.rests": "A village that you sent home can make something else in {minutes} min.",
+	"village.here": "Brought to this chest: {rate} a minute, until {stacks} stacks lie here",
+	"village.elsewhere": "Brought to another chest: {rate} a minute",
+	"village.waits": "On hold: your team grew, so the villages help less",
+	"village.stop": "Send them home",
+	"village.stop_costs": "Once they have brought something, it takes {minutes} min before they make another good.",
+	"village.move": "Bring it here instead",
+	"village.choose": "What they can make",
+	"village.one_each": "They bring one good to each chest. Open another chest for the next one.",
+	"village.none_free": "They can't make more goods for you now.",
+	"village.spares": "Saves you {n} production steps, {rate} a minute",
+	"village.spares_one": "Saves you {n} production step, {rate} a minute",
+	"village.bring": "Bring it here",
+	"village.search": "Search goods"
+}
