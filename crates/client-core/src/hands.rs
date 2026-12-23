@@ -335,7 +335,8 @@ fn parcel_at(view: &View, eye: [f64; 3], direction: [f64; 3], met: Option<f64>) 
     let way = unit(direction);
     let far = met.map_or(HAND_REACH_MM as f64, |m| (m + PARCEL_MM as f64).min(HAND_REACH_MM as f64));
     let near = view.parcels.iter().filter_map(|(&entity, p)| {
-        let (low, high) = (p.pos.plus(Pos::new(-PARCEL_MM, 0, -PARCEL_MM)), p.pos.plus(Pos::new(PARCEL_MM, 600, PARCEL_MM)));
+        let (low, high) =
+            (p.pos.plus(Pos::new(-PARCEL_MM, 0, -PARCEL_MM)), p.pos.plus(Pos::new(PARCEL_MM, 600, PARCEL_MM)));
         Some((enters(low, high, eye, way, far)?, entity))
     });
     near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
