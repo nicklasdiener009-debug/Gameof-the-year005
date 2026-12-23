@@ -78,7 +78,7 @@ impl World {
         // At another team's yard a cart swaps, so it neither loads nor takes only one item,
         // and what it gets there needs a yard of the own team to go to.
         let foreign = |s: &RouteStop| !self.is_yard(s.yard, who.team);
-        if stops.iter().any(|s| foreign(s) && (s.load || s.only.is_some()))
+        if stops.iter().any(|s| foreign(s) && (s.load || s.only.is_some() || s.wait.is_some()))
             || stops.iter().any(foreign) && !stops.iter().any(|s| !s.load && !foreign(s))
         {
             return Err(Refusal::Invalid {});
@@ -96,7 +96,7 @@ impl World {
                 return Err(Refusal::Invalid {});
             }
             let stops = stops.iter().zip(before.stops).map(|(new, old)| RouteStop { via: old.via, ..new.clone() });
-            self.carts.set_route(id, Route { stops: stops.collect(), ..before });
+            self.carts.change_route(id, Route { stops: stops.collect(), ..before });
             self.events.push((Audience::Team { team: who.team }, Event::RouteSet { route: id, by: who.id }));
             return Ok(());
         }
@@ -238,10 +238,13 @@ impl World {
         Ok(())
     }
 
-    /// Whether the yard where it is has the force to load and unload.
+    /// Whether the yard where it is has the force to load and unload. Of another team's yard
+    /// nothing is told.
     pub fn yard_works(&self, cart: &Cart) -> bool {
         let stop = self.carts.route(cart.route).and_then(|r| r.stops.get(usize::from(cart.stop)));
-        stop.is_none_or(|s| self.building.get(s.yard).is_none() || self.factory.powered(s.yard))
+        let team = self.carts.route(cart.route).map(|r| r.team);
+        let own = |yard| self.building.get(yard).is_some_and(|b| Some(b.team) == team);
+        stop.is_none_or(|s| !own(s.yard) || self.factory.powered(s.yard))
     }
 
     /// A cart at a stop stands in the middle of its yard, so there the yard counts.
@@ -318,7 +321,10 @@ impl Yards for World {
             return None;
         }
         let slots = self.content.machine(self.yard_machine(yard)?)?.slots;
-        Some((slots, self.factory.view(&self.content, yard)?.inside))
+        // What is in its tank takes no place.
+        let mut inside = self.factory.view(&self.content, yard)?.inside;
+        inside.retain(|s| self.content.item(s.item).is_some_and(|i| i.form == Form::Solid));
+        Some((slots, inside))
     }
     fn take(&mut self, yard: EntityId, s: Stack) -> bool {
         self.trade(SiteChange::Take { entity: yard, item: s.item, amount: s.amount }, yard)

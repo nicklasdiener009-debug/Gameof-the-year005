@@ -474,12 +474,13 @@ impl Carts {
             Some(id) => self.check_remove_route(id, team),
         }
     }
-    /// Whether these stops only change what is done at the yards of this route. Points between
-    /// them can be left out.
+    /// Whether carts are on this route and these stops only change what is done at its yards.
+    /// Points between them can be left out. Without carts, its roads are found anew.
     pub fn same_way(&self, id: EntityId, stops: &[RouteStop]) -> bool {
         let same = |a: &RouteStop, b: &RouteStop| a.yard == b.yard && (b.via.is_empty() || a.via == b.via);
         self.routes
             .get(&id)
+            .filter(|_| self.on(id) > 0)
             .is_some_and(|r| r.stops.len() == stops.len() && r.stops.iter().zip(stops).all(|(old, new)| same(old, new)))
     }
     pub fn check_remove_route(&self, id: EntityId, team: TeamId) -> Result<(), Refusal> {
@@ -498,6 +499,11 @@ impl Carts {
                 self.terms.insert((id, n as u8), offer.barter);
             }
         }
+        self.routes.insert(id, route);
+    }
+    /// The same yards on the same roads. What was agreed to with other teams stays: a new
+    /// price needs a new look at the offer.
+    pub fn change_route(&mut self, id: EntityId, route: Route) {
         self.routes.insert(id, route);
     }
     pub fn remove_route(&mut self, id: EntityId) {
@@ -921,17 +927,17 @@ fn trade(content: &Content, cart: &mut Cart, stop: &RouteStop, team: TeamId, yar
     let (poured, tank_done) = pour(content, cart, stop, team, yards);
     // A cart leaves full, and an unloaded one leaves when nothing of it is left to unload.
     let full = left_over || cart.luggage.full(content);
-    let done = match (stop.load, stop.only.and_then(|i| content.item(i)).map(|i| i.form)) {
+    let liquid = stop.only.and_then(|i| content.item(i)).is_some_and(|i| i.form == Form::Liquid);
+    let done = match (stop.load, liquid) {
         (false, _) => !left_over && tank_done,
-        (true, Some(Form::Liquid)) => tank_done,
-        (true, Some(_)) => full,
-        // Whichever is full first, or it would wait for goods that nobody brings.
-        (true, None) => full || tank_done,
+        (true, true) => tank_done,
+        (true, false) => full,
     };
     (moved || poured, done)
 }
 
-/// The same for the liquid in its tank. It is done when the tank is full, or empty where it
+/// The same for the liquid in its tank. A stop loads it only when it names it: on a round for
+/// goods, a liquid that nobody asked for would hold up the unloading. It is done when the tank is full, or empty where it
 /// unloads.
 fn pour(content: &Content, cart: &mut Cart, stop: &RouteStop, team: TeamId, yards: &mut dyn Yards) -> (bool, bool) {
     let most = content.transport(cart.kind).map_or(0, |t| t.tank_l);
@@ -941,7 +947,8 @@ fn pour(content: &Content, cart: &mut Cart, stop: &RouteStop, team: TeamId, yard
     };
     if stop.load {
         let have = cart.liquid.map_or(0, |l| l.1);
-        let Some((item, there)) = inside.filter(|l| wanted(l.0) && cart.liquid.is_none_or(|c| c.0 == l.0)) else {
+        let Some((item, there)) = inside.filter(|l| stop.only == Some(l.0) && cart.liquid.is_none_or(|c| c.0 == l.0))
+        else {
             return (false, most > 0 && have >= most);
         };
         let litres = there.min(most.saturating_sub(have));

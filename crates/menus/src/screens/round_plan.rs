@@ -48,7 +48,10 @@ pub fn wait(kit: &Kit, stop: &Value) -> String {
 }
 
 pub fn goods(kit: &Kit, stop: &Value) -> String {
-    stop["only"].as_str().map_or_else(|| kit.say("rounds.anything"), |item| kit.words.name("item", item))
+    stop["only"].as_str().map_or_else(
+        || kit.say(if yes(&stop["load"]) { "rounds.goods" } else { "rounds.anything" }),
+        |item| kit.words.name("item", item),
+    )
 }
 
 impl Plan {
@@ -207,7 +210,7 @@ impl Plan {
         // What lies in this yard comes first.
         all.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
         if sought.is_empty() {
-            all.insert(0, (false, kit.say("rounds.anything"), Value::Null));
+            all.insert(0, (false, goods(kit, &json!({"load": self.stops[n]["load"]})), Value::Null));
         }
         ui.horizontal_wrapped(|ui| {
             for (_, name, item) in all {

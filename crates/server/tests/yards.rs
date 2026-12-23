@@ -121,15 +121,16 @@ fn bring(vehicle: &str, yard: &str, north: i32) {
     assert!(held(&s).ends_with(&before[before.len() - 24..]));
 }
 
-/// A pipe fills the tank of the first dock, a barge takes the oil over, and it is still there
+/// A pipe fills the tank of the first dock, a barge takes the oil and planks over, and the oil is still there
 /// after the server has been away. Both players see it, on board and in the dock.
 #[test]
 fn a_barge_brings_oil_to_the_next_river_dock() {
     let (mut s, [from, to, _]) = two_yards_at_the_river("boat-oil", "river_dock", 19_000);
     let (ada, bob, c) = (0, 1, s.content.clone());
     // The barge leaves with whatever there is, so that the test isn't long.
-    let mut stops = vec![stop(from, true), stop(to, false)];
-    (stops[0].only, stops[0].wait) = (c.find_item("lamp_oil"), Some(0));
+    // At the first dock it takes oil and then all goods.
+    let mut stops = vec![stop(from, true), stop(from, true), stop(to, false)];
+    (stops[0].only, stops[0].wait, stops[1].wait) = (c.find_item("lamp_oil"), Some(0), Some(0));
     s.act(ada, PlayerCommand::SetRoute { route: None, stops });
     let route = s.server().game().world.carts().routes().last().unwrap().0;
 
@@ -152,6 +153,10 @@ fn a_barge_brings_oil_to_the_next_river_dock() {
     let cost = &c.transport(c.find_transport("pipe_1").unwrap()).unwrap().build_cost;
     cost.iter().for_each(|(item, _)| s.conjure(ada, &[&c.item(*item).unwrap().id]));
     s.act(ada, pipe);
+    s.conjure(ada, &["plank"]);
+    let amount = s.players[ada].has("plank").min(30);
+    let put = s.players[ada].put(from, "plank", amount);
+    s.act(ada, put);
     s.until(60, "oil in the first dock", |s| s.players[bob].inside(from, "lamp_oil") > 1000);
     send_out(&mut s, ada, route, "boat");
     let oil = c.find_item("lamp_oil").unwrap();
@@ -160,6 +165,8 @@ fn a_barge_brings_oil_to_the_next_river_dock() {
         trips.any(|t| t.luggage.iter().any(|(item, n)| *item == oil && *n > 1000))
     });
     s.until(120, "oil in the second dock", |s| s.players[bob].inside(to, "lamp_oil") > 1000);
+    // One trip has brought the planks too: the oil in the docks is in nobody's way.
+    s.until(20, "planks beside the oil", |s| s.players[bob].inside(to, "plank") == amount);
 
     let there = |s: &Stage| s.server().game().world.factory().yard_tank(to).unwrap().0.unwrap();
     let before = there(&s);

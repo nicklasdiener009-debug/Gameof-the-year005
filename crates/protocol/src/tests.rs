@@ -279,7 +279,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 gone: vec![EntityId(6)],
             },
             Reliable,
-            vec![23, 1, 7, 1, 5, 1, 0, 1, 2, 1, 4, 1, 6],
+            vec![23, 1, 7, 1, 5, 1, 0, 1, 2, 1, 4, 0, 1, 6],
         ),
         (
             Doing { step: 300, list: vec![BodyNews::nothing(PlayerId(1)), busy] },

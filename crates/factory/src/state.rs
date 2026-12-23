@@ -407,6 +407,8 @@ impl Site {
                 site.apply(content, plan);
             }
             site.loading = false;
+            // Before yards had a tank, each of their pipe ports was for itself.
+            site.settle_yards();
             check(site.one_liquid_each())?;
         }
         let mut slotted_nodes = vec![];

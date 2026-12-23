@@ -806,7 +806,9 @@ impl View {
                 // Carts stay on it while it only changes what is done at the same yards.
                 let same = |a: &RouteStop, b: &RouteStop| a.yard == b.yard && (b.via.is_empty() || a.via == b.via);
                 let old = route.as_ref().and_then(|r| self.routes.get(r));
-                if old.is_some_and(|o| o.len() == stops.len() && o.iter().zip(stops).all(|(a, b)| same(a, b))) {
+                let driven = route.is_some_and(|r| count(r) > 0);
+                if driven && old.is_some_and(|o| o.len() == stops.len() && o.iter().zip(stops).all(|(a, b)| same(a, b)))
+                {
                     let both = stops.iter().any(|s| s.load) && stops.iter().any(|s| !s.load);
                     both.then_some(()).ok_or(Refusal::Invalid {})?;
                     let own: Vec<RouteStop> = stops.iter().filter(|s| !self.foreign(s.yard)).cloned().collect();

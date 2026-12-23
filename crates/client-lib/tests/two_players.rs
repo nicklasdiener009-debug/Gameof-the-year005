@@ -469,7 +469,7 @@ fn rounds_of_two(name: &str, goods: &[&str], machine: &str, window: &str, vehicl
     g.run(10);
     g.click(0, "+ this yard");
     g.run(10);
-    g.click(0, "1: Anything");
+    g.click(0, "1: All goods");
     g.run(10);
     g.click(0, "Search a product");
     g.draw(0, vec![Event::Text("plank".into())]);

@@ -5,6 +5,7 @@ use crate::game::Game;
 use ff_animals::carts::{Cart, Carts, Wait};
 use ff_api::{EntityId, RouteStop, TeamId};
 use ff_base::{Pos, TICKS_PER_SECOND};
+use ff_content::TransportKind;
 use ff_protocol::{CartSeen, CartTrip};
 use ff_world::World;
 use std::collections::BTreeMap;
@@ -49,8 +50,9 @@ fn whole(world: &World, entity: EntityId, cart: &Cart, team: TeamId) -> CartSeen
         Some(Wait::Goods | Wait::Room) if !world.yard_works(cart) => 5,
         Some(Wait::Goods) => 1,
         Some(Wait::Room) => 2,
-        Some(Wait::Way) => 3,
-        Some(Wait::Train) => 4,
+        // Only trains keep out of each other's way.
+        Some(Wait::Train) if world.content().transport(cart.kind).is_some_and(|t| t.kind == TransportKind::Rail) => 4,
+        Some(Wait::Way | Wait::Train) => 3,
     };
     let trip = CartTrip { route: cart.route, stop: cart.stop, why, luggage };
     let (way, waits) = (carts.way(cart, 0, u64::MAX), carts.waits(cart));
