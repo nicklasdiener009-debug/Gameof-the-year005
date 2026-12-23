@@ -85,7 +85,8 @@ void UFFLinkSubsystem::Begin()
 	ANSICHAR Why[512] = {};
 	if (In.bMenu && !Start)
 	{
-		const FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Worlds"));
+		FString Folder = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Worlds"));
+		FParse::Value(FCommandLine::Get(), TEXT("FFWorlds="), Folder);
 		const FTCHARToUTF8 FolderText(*Folder);
 		FfStartHow How = {};
 		How.size = sizeof(How);
@@ -98,6 +99,10 @@ void UFFLinkSubsystem::Begin()
 		if (!Start)
 		{
 			UE_LOG(LogFFLink, Error, TEXT("No main menu: %s"), UTF8_TO_TCHAR(Why));
+		}
+		else if (FParse::Param(FCommandLine::Get(), TEXT("FFFirst")) && Lib.start_first(Start) != FF_OK)
+		{
+			UE_LOG(LogFFLink, Error, TEXT("No first world."));
 		}
 	}
 

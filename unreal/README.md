@@ -4,7 +4,7 @@ Unreal 5.9. It draws the world and takes input; every rule is in the Rust librar
 **State: written as text, not compiled yet.**
 
     python3 unreal/make.py            # models, library, compile, assets
-    python3 unreal/make.py play
+    python3 unreal/make.py play                 # the game, for a person: main menu, own worlds, the big map
     python3 unreal/make.py menu                 # the main menu, with a running factory behind it (Data/menu.json)
     python3 unreal/make.py walk --out=FOLDER    # the fixed walk, to film
     python3 unreal/make.py act --out=FOLDER     # the player walks and builds by itself (Data/act.json); --map=FILE for real land,

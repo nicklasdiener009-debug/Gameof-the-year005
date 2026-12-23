@@ -72,7 +72,23 @@ class Guest(unittest.TestCase):
         # Only somebody who plays keeps what they set.
         text = (UNREAL / "make.py").read_text("utf-8")
         runs = re.findall(r"^    game\((.*)", text, re.M)
-        self.assertEqual([r for r in runs if "settings()" not in r], [")"])
+        self.assertEqual([r for r in runs if "settings()" not in r],
+                         ['"-FFMenu", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900)'])
+
+    def test_a_person_plays_with_their_own_settings_and_worlds(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(make, "HERE", Path(folder)), \
+                mock.patch.object(make, "game") as game, mock.patch.object(sys, "argv", ["make.py", "play"]):
+            (Path(folder) / "Config").mkdir()
+            (Path(folder) / "Config/DefaultGameUserSettings.ini").write_text("usual")
+            make.play()
+            kept = Path(folder) / "Saved/Player/GameUserSettings.ini"
+            self.assertEqual(kept.read_text(), "usual")
+            kept.write_text("mine")
+            make.play()
+            self.assertEqual(kept.read_text(), "mine")
+            self.assertIn(f"-GameUserSettingsINI={kept}", game.call_args.args)
+            self.assertIn("-FFMenu", game.call_args.args)
+            self.assertNotIn("-unattended", game.call_args.args)
 
     def test_nothing_is_stopped_by_name(self):
         for folder in (UNREAL, UNREAL.parent / "tools/unreal"):
