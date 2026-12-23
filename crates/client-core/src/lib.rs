@@ -39,12 +39,13 @@ pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
-pub use view::{Cart, Me, Note, Other, State, TeamMap, Vehicle};
+pub use view::{Cart, Me, Note, Other, Point, Said, State, TeamMap, Vehicle, POINT_US};
 
 use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
 use ff_content::{Amounts, Content, ItemId, RecipeId};
 use ff_factory::Factory;
+use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
 use ff_terrain::Map;
 use offline::Offline;
@@ -280,6 +281,7 @@ impl Client {
     /// 0 to 999.
     pub fn update(&mut self, microseconds: u64) -> u32 {
         let before = self.view.notes.len();
+        self.view.talk.pass(microseconds);
         match &mut self.source {
             Source::Offline(s) => s.update(&mut self.view, microseconds),
             Source::Online(s) => s.update(&mut self.view, microseconds),
@@ -409,6 +411,36 @@ impl Client {
     /// Marks, found places and buildings of the own team.
     pub fn team_map(&self) -> &TeamMap {
         &self.view.team_map
+    }
+
+    /// Says a line to the own team. False without a server, or when it is empty or too long.
+    pub fn say(&mut self, text: &str) -> bool {
+        self.tell(&ClientMessage::Say { text: text.to_owned() })
+    }
+
+    /// Shows the own team where the player looks.
+    pub fn point(&mut self) -> bool {
+        let Some(pos) = self.pointed_at() else { return false };
+        self.tell(&ClientMessage::Point { pos })
+    }
+
+    fn tell(&mut self, message: &ClientMessage) -> bool {
+        let Source::Online(online) = &mut self.source else { return false };
+        let fits = message.encode().is_ok();
+        if fits {
+            online.put(message);
+        }
+        fits
+    }
+
+    /// The lines of chat of the own team, oldest first.
+    pub fn said(&self) -> &[Said] {
+        &self.view.talk.lines
+    }
+
+    /// The places the own team points at right now.
+    pub fn points(&self) -> &[Point] {
+        &self.view.talk.points
     }
 
     pub fn progress(&self) -> &TeamNews {

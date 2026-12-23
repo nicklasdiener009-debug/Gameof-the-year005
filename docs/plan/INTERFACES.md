@@ -69,6 +69,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | client | Moves | lossy | last 6 steps of movement, so one lost packet does no harm. With each how far up the player looks, in steps of 3 degrees from -30 to 30; anything else is refused. It is only for others to see and never gets into the simulation, the log or a save |
 | client | Swings | lossy | in place of Moves for whoever has a sword in the hand, or is about to: the last 6 steps of where the hand points, buttons, way and the step the others were seen at. Counted together with Moves, so at most one of the two a step. Without a sword in the hand it is a step on foot |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
+| client | Say (10), Point (11) | reliable | a line of chat for the own team (at most 480 bytes), or a place to show them (at most 500 m away). Five at once, then one a second, else dropped. No command: in no log and no save |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
 | server | SiteSnapshot | reliable, in parts | full state of one site at a tick |
 | server | SiteChanges | reliable | what was really changed in a mirrored site from outside, each with its tick |
@@ -85,6 +86,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Routes | reliable | routes of the own team, only when they change |
 | server | Events | reliable | what happened, by audience |
 | server | Team | reliable | own team only, when it changes: stage, coins, the big delivery with what is missing, unlocks that something was brought for, market offers |
+| server | Said (41), Pointed (42) | reliable | to everybody of the sender's team who is in, the sender too: who, name, and the line or the place. Nobody else hears |
 | server | GoTo | reliable | address of another server and a ticket |
 | client | Ask | reliable | "what world is this?", at most once, before Hello |
 | server | World | reliable | the answer: name of the world, and for each founded team how many members, online and places. No player names, because strangers can ask |

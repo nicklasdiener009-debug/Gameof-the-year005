@@ -58,6 +58,8 @@ pub struct Somebody {
 pub struct Around {
     pub me: Somebody,
     pub team: Vec<Somebody>,
+    /// Where somebody of the team points right now, with their name.
+    pub points: Vec<Somebody>,
     /// Squares of `SQUARE` metres with something in it that the team built, by their middle.
     pub built: Vec<[f64; 2]>,
     /// What players of the team have set on the map.

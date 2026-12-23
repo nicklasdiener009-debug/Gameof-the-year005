@@ -4,6 +4,7 @@ use crate::cart_news::{glimpse, CartNews};
 use crate::doing::Doings;
 use crate::fights;
 use crate::game::{Game, KEPT_ANSWERS};
+use crate::talk::Talk;
 use ff_animals::Gait;
 use ff_api::{BuildKind, EntityId, Event, PlayerCommand, PlayerId, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{Pos, Section, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
@@ -149,6 +150,8 @@ pub struct Guest {
     pub team: TeamId,
     pub name: String,
     pub moves: MoveInbox,
+    /// How much it may still say.
+    pub talk: Talk,
     /// Each with the step at which it came.
     waiting: VecDeque<(u64, Numbered)>,
     /// The number of the last command that came in.
@@ -269,6 +272,7 @@ impl Guest {
             map_told: None,
             fights_over: 0,
             health: None,
+            talk: Talk::default(),
         }
     }
 

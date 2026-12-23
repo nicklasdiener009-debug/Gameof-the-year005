@@ -47,6 +47,8 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Bye {}, Reliable, vec![6]),
         (Ask {}, Reliable, vec![7]),
         (Swings { list: vec![swing(9)] }, Lossy, vec![8, 1, 9, 172, 2, 1, 2, 172, 2, 1, 5, 1, 254, 1]),
+        (Say { text: "hi".into() }, Reliable, vec![10, 2, 104, 105]),
+        (Point { pos: Pos::new(1, -1, 2) }, Reliable, vec![11, 2, 1, 4]),
     ]
 }
 
@@ -270,6 +272,12 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             },
             Reliable,
             vec![36, 1, 5, 2, 1, 2, 1, 2, 1, 1, 1, 2],
+        ),
+        (Said { player: PlayerId(1), name: "a".into(), text: "hi".into() }, Reliable, vec![41, 1, 1, 97, 2, 104, 105]),
+        (
+            Pointed { player: PlayerId(1), name: "a".into(), pos: Pos::new(1, -1, 2) },
+            Reliable,
+            vec![42, 1, 1, 97, 2, 1, 4],
         ),
     ]
 }

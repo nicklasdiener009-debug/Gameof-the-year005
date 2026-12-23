@@ -99,6 +99,10 @@ messages! {
         /// The own team's map, whenever something on it changes: the marks, the places that
         /// were found, and the squares of `BUILT_SQUARE_M` metres with something built in them.
         36 TeamMap { marks: Vec<MarkSeen>, found: Vec<(i32, i32)>, built: Vec<(i16, i16)> } Reliable LIST_BYTES;
+        /// Somebody of the own team said something, the own lines included.
+        41 Said { player: PlayerId, name: String, text: String } Reliable 1024;
+        /// Somebody of the own team points at a place, oneself included.
+        42 Pointed { player: PlayerId, name: String, pos: Pos } Reliable 256;
     }
 }
 
@@ -500,6 +504,8 @@ impl ServerMessage {
                 parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
+            Self::Said { name, text, .. } => name.len() <= LONGEST_NAME_BYTES && text.len() <= crate::MOST_SAID_BYTES,
+            Self::Pointed { name, .. } => name.len() <= LONGEST_NAME_BYTES,
             Self::Mates { list } => list.len() <= MOST_MATES && list.iter().all(|m| m.name.len() <= LONGEST_NAME_BYTES),
             Self::TeamMap { marks, found, built } => {
                 marks.len() <= ff_api::MOST_MARKS

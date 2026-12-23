@@ -653,3 +653,47 @@ fn both_see_the_raid_hour_and_why_they_can_not_sign_up_yet() {
     let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
     assert!(last.is_some(), "the server says no before stage 3");
 }
+
+#[test]
+fn what_one_says_and_points_at_reaches_the_team_and_no_strangers() {
+    let mut g = Game::new("menus-chat");
+    let stranger = g.stage.join("Cy", 1);
+    g.run(30);
+    // Written in the chat screen and sent with Enter.
+    g.open(0, Screen::Chat);
+    let enter = |pressed| Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    g.draw(0, vec![Event::Text("to the mine".into())]);
+    g.draw(0, vec![enter(true), enter(false)]);
+    g.run(30);
+    for who in [0, 1] {
+        let lines = g.ask(who, json!({"ask": "talk"}))["lines"].clone();
+        assert_eq!(lines.as_array().unwrap().len(), 1, "{lines}");
+        assert_eq!((&lines[0]["name"], &lines[0]["text"]), (&json!("Ada"), &json!("to the mine")));
+    }
+    assert!(g.stage.players[stranger].client.said().is_empty());
+    // Ada looks down at the land in front and points there.
+    let eye = g.stage.players[0].client.me().feet;
+    let eye = [eye[0], eye[1] + 1600.0, eye[2]];
+    g.stage.players[0].client.look(eye, [0.0, -0.2, 1.0]);
+    g.desks[0].menus.close();
+    g.desks[0].menus.point();
+    g.run(30);
+    let items = g.ask(1, json!({"ask": "sights"}))["items"].clone();
+    // Bob has not looked anywhere yet, so there is nothing to draw on.
+    assert_eq!(items, Value::Null);
+    let points = g.stage.players[1].client.points();
+    assert_eq!(points.len(), 1);
+    assert_eq!(points[0].name, "Ada");
+    let ahead = f64::from(points[0].pos.z) - eye[2];
+    assert!((5000.0..12_000.0).contains(&ahead), "{ahead}");
+    assert!(g.stage.players[stranger].client.points().is_empty());
+    // It goes away by itself.
+    g.run(60 * 14);
+    assert!(g.stage.players[1].client.points().is_empty());
+}

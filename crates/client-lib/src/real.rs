@@ -5,7 +5,7 @@
 //! expeditions. Such a wish is refused, and the server has the last word on all others.
 
 use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
-use ff_client_core::{Client, MachineState, MarkSeen, Parting as End, Shape, State, BUILT_SQUARE_M};
+use ff_client_core::{Client, MachineState, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M};
 use ff_content::{
     Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, TransportKind, BOOST_SLOTS, PART_SLOTS,
 };
@@ -59,6 +59,12 @@ impl Door for Real<'_> {
         if question["ask"] == "link" {
             return link(self.client);
         }
+        if question["ask"] == "talk" {
+            return talk(self.client);
+        }
+        if question["ask"] == "sights" {
+            return sights(self.client);
+        }
         if question["ask"] == "invite" {
             return invite(self.client);
         }
@@ -103,6 +109,15 @@ impl Door for Real<'_> {
     }
 
     fn send(&mut self, wish: &Value) -> Value {
+        // Talking changes nothing in the world, so it is no command.
+        let talked = match wish["do"].as_str() {
+            Some("say") => Some(self.client.say(wish["text"].as_str().unwrap_or_default())),
+            Some("point") => Some(self.client.point()),
+            _ => None,
+        };
+        if let Some(told) = talked {
+            return if told { json!({"ok": true}) } else { json!({"refused": "not_possible_here"}) };
+        }
         let sent = commands(self.client, wish).and_then(|all| {
             // Said at once when it is clear already.
             all.iter().try_for_each(|c| self.client.can(c).map(drop)).map_err(|why| word(&why))?;
@@ -181,6 +196,34 @@ fn invite(client: &Client) -> Value {
     json!({"online": client.join_code().is_some(), "line": line})
 }
 
+/// The lines of chat of the team. Their words are data from other computers.
+fn talk(client: &Client) -> Value {
+    let line = |l: &Said| {
+        let (name, text) = (clean(&l.name, LONGEST_NAME), clean(&l.text, LONGEST_TEXT));
+        json!({"name": name, "text": text, "age": l.age_us / 1_000_000})
+    };
+    json!({"lines": client.said().iter().map(line).collect::<Vec<_>>()})
+}
+
+/// The eye and the look in metres, and what of the team shows in the world: marks and
+/// places pointed at.
+fn sights(client: &Client) -> Value {
+    let Some((eye, way)) = client.looking() else { return Value::Null };
+    let mut items: Vec<Value> = vec![];
+    for m in &client.team_map().marks {
+        let Some(kind) = map::MARKS.get(usize::from(m.kind)) else { continue };
+        let high = client.land().land().height(m.x, m.z).saturating_add(MARK_ABOVE_MM);
+        items.push(json!({"kind": kind, "at": [metres(m.x), metres(high), metres(m.z)]}));
+    }
+    for p in client.points() {
+        let at = [metres(p.pos.x), metres(p.pos.y), metres(p.pos.z)];
+        items.push(json!({"kind": "point", "name": clean(&p.name, LONGEST_NAME), "at": at}));
+    }
+    json!({"eye": eye.map(|v| v / 1000.0), "way": way, "items": items})
+}
+
+/// A mark of the map floats so high over the land.
+const MARK_ABOVE_MM: i32 = 2000;
 /// Of what a server says, in letters.
 const LONGEST_TEXT: usize = 300;
 /// Of the name of somebody else on the map.
@@ -283,6 +326,7 @@ fn around(client: &Client) -> map::Around {
     map::Around {
         me: somebody("", me.feet[0], me.feet[2], me.turn),
         team: team.collect(),
+        points: client.points().iter().map(|p| somebody(&p.name, p.pos.x.into(), p.pos.z.into(), 0)).collect(),
         built: built.into_iter().map(|(x, z)| [middle(x), middle(z)]).collect(),
         marks: known.marks.iter().filter_map(mark).collect(),
         found: found.map(|p| map::Place { kind: p.kind.clone(), x: metres(p.x), z: metres(p.z) }).collect(),

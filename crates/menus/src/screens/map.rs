@@ -456,6 +456,13 @@ impl Map {
             p.rect_filled(plate, 0.0, fine::DEEP.gamma_multiply(0.75));
             kit.write(p, plate.center(), Align2::CENTER_CENTER, name, SMALL, TEXT, Weight::Medium);
         }
+        for one in list(&self.around["points"]) {
+            let on = place(one);
+            let at = view.at(on.x, on.y);
+            p.circle_stroke(at, 9.0, Stroke::new(2.5, CALM));
+            let words = kit.words.with("chat.point", &[("name", text_of(&one["name"]))]);
+            kit.write(p, at + vec2(13.0, 0.0), Align2::LEFT_CENTER, &words, SMALL, CALM, Weight::Medium);
+        }
         let me = self.me();
         let at = view.at(me.x, me.y);
         needle(p, at, num(&self.around["me"]["turn"]) as f32, GOLD);

@@ -507,8 +507,32 @@ impl Server {
                 self.leave(id)?;
                 self.listener.disconnect(id);
             }
+            ClientMessage::Say { text } => {
+                let said = guest.talk.said(&self.game, guest.player, &guest.name, &text);
+                let team = guest.team;
+                if let Some(said) = said {
+                    self.tell_team(team, &said);
+                }
+            }
+            ClientMessage::Point { pos } => {
+                let pointed = guest.talk.pointed(&self.game, guest.player, &guest.name, pos);
+                let team = guest.team;
+                if let Some(pointed) = pointed {
+                    self.tell_team(team, &pointed);
+                }
+            }
         }
         Ok(())
+    }
+
+    /// To everybody of the team who is in, and to nobody else.
+    fn tell_team(&mut self, team: TeamId, message: &ServerMessage) {
+        let theirs =
+            |(id, c): (&ConnectionId, &Client)| matches!(c, Client::Playing(g) if g.team == team).then_some(*id);
+        let all: Vec<ConnectionId> = self.clients.iter().filter_map(theirs).collect();
+        for id in all {
+            self.send(id, message);
+        }
     }
 
     /// What anybody may know who has found this server.

@@ -396,7 +396,7 @@ impl Online {
         }
     }
 
-    fn put(&mut self, message: &ClientMessage) {
+    pub(crate) fn put(&mut self, message: &ClientMessage) {
         if let (Some(line), Ok((channel, bytes))) = (&mut self.line, message.encode()) {
             // When the connection is over, `Disconnected` will say so.
             let _ = line.send(channel, bytes);
@@ -454,6 +454,8 @@ impl Online {
             ServerMessage::Unlocks { list } => view.unlocked(&list),
             ServerMessage::Team { news } => view.team_news(news),
             ServerMessage::Mates { list } => view.mates = list,
+            ServerMessage::Said { player, name, text } => view.talk.said(player, name, text),
+            ServerMessage::Pointed { player, name, pos } => view.talk.pointed(player, name, pos),
             ServerMessage::TeamMap { marks, found, built } => view.team_map = TeamMap { marks, found, built },
             ServerMessage::Bag { slots } => {
                 view.slots = slots;
@@ -606,6 +608,7 @@ impl Online {
         self.carts.clear();
         view.routes.clear();
         view.mates.clear();
+        view.talk.points.clear();
         self.asked.clear();
         self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();
