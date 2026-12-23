@@ -13,6 +13,7 @@ commands (`crates/api`), in fixed steps.
 | What | Where |
 |---|---|
 | All fast checks | `tools/ci/check.py` (which crates may use which: `tools/ci/dependencies.toml`) |
+| Budgets for tick, traffic, save, memory | `tools/budget/limits.json`; step `speed` of `check.py` against main, the whole test world in `.github/workflows/nightly.yml` |
 | Commands and what they do | `crates/api/src/command.rs`, `crates/world/src/commands.rs` |
 | Gear made in the factory: owned pieces, wear, loot, mending; crossing to other worlds | `crates/world/src/gear.rs`, `carried.rs`; lists for the ledger in `crates/server/src/rounds.rs` |
 | Market prices | `crates/economy` (numbers: `market.json`), `crates/world/src/market.rs` |
