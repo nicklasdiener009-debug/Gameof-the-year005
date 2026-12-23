@@ -323,6 +323,7 @@
     "Chat": "quill_word",
     "Planner": "map_unfolds",
     "Friends": "menu_open",
+    "Team": "menu_open",
     "Settings": "menu_open",
     "Raid": "menu_open",
     "RaidReport": "paper_stamp",

@@ -203,6 +203,7 @@ impl Screen {
             Self::Map => "Screen.Map",
             Self::Planner => "Screen.Planner",
             Self::Friends => "Screen.Friends",
+            Self::Team => "Screen.Team",
             Self::Blueprints => "Screen.Blueprints",
             Self::Settings => "Screen.Settings",
             Self::Raid => "Screen.Raid",
