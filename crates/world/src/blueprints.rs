@@ -13,6 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// No save holds more seconds of searching.
 const MOST_SECONDS: u32 = 1_000_000;
+/// Nor more places for a team, so that they always fit into one message.
+const MOST_PLACES: usize = 1024;
 
 wire_struct! {
     /// What one team has done at old machines. Places by their x and z.
@@ -34,6 +36,10 @@ impl World {
     /// The old machine that this player stands at and that the team has not learned from, and
     /// how far the search is in percent. 100: there is nothing the team could make of it yet.
     pub fn searching(&self, player: PlayerId) -> Option<((i32, i32), u8)> {
+        // Nothing is learned in an expedition round, where the world does not go on like this.
+        if self.expedition.is_some() {
+            return None;
+        }
         let p = self.players.get(player)?;
         let at = self.map.old_machines().map(|p| (p.x, p.z)).find(|at| self.by(p.pos, *at))?;
         let hunt = self.hunts.get(&p.team);
@@ -74,7 +80,8 @@ impl World {
         let most = self.number("blueprint_most_helpers", 4).max(1) as u32;
         for ((team, at), (members, kind)) in there {
             let hunt = self.hunts.entry(team).or_default();
-            if hunt.searched.contains(&at) {
+            let full = hunt.searched.len() + hunt.under.len() >= MOST_PLACES && !hunt.under.contains_key(&at);
+            if hunt.searched.contains(&at) || full {
                 continue;
             }
             let seconds = hunt.under.entry(at).or_default();
@@ -112,6 +119,7 @@ impl World {
         let land = self.map.land();
         let bad = |(team, h): (&TeamId, &Hunt)| {
             self.progress.team(*team).is_none()
+                || h.searched.len() + h.under.len() > MOST_PLACES
                 || h.under.values().any(|s| *s > MOST_SECONDS)
                 || h.searched.iter().chain(h.under.keys()).any(|(x, z)| !land.inside(*x, *z))
         };
