@@ -43,6 +43,10 @@ pub const TICK: f64 = 0.05;
 /// Turns of the drive shaft in one cycle, so parts may turn at any multiple of a 24th.
 /// `ff-sound`, motion.hlsl and bake.py have the same number.
 pub const TURNS: f64 = 24.0;
+/// The most pieces a heap on the ground shows.
+const HEAP: usize = 12;
+/// Metres between two pieces of a heap.
+const HEAP_APART: f32 = 0.27;
 /// Metres per second of goods that move up in a machine.
 const INSIDE_SPEED: f32 = 1.6;
 /// A belt that starts this close to an opening gets its goods from there.
@@ -263,6 +267,8 @@ pub struct Scene {
     crossings: Vec<(u32, Vec<f32>)>,
     moving: Moving,
     goods: BTreeMap<u32, Vec<Good>>,
+    /// Goods that lie on the ground, see [`Self::loose`].
+    loose: Vec<(u32, Good)>,
 }
 
 fn metre(p: Vec3) -> [i32; 3] {
@@ -1079,10 +1085,28 @@ impl Scene {
             let before = at - s.moved * (since / TICK) as f32;
             self.goods.entry(s.good).or_default().push(Good { at, before, facing: s.facing, hot: s.hot });
         }
-        for &(good, lies) in &self.moving.goods {
+        for &(good, lies) in self.moving.goods.iter().chain(&self.loose) {
             self.goods.entry(good).or_default().push(lies);
         }
         &self.goods
+    }
+
+    /// Goods on the ground, for every picture, before [`Self::frame`]: each heap has its place and what
+    /// lies there as (good, amount). A heap shows a few pieces, at least one of each good.
+    pub fn loose(&mut self, heaps: impl IntoIterator<Item = (Vec3, Vec<(u32, u32)>)>) {
+        self.loose.clear();
+        for (place, holds) in heaps {
+            let each = (HEAP / holds.len().max(1)).max(1);
+            let pieces = holds.iter().flat_map(|&(good, n)| std::iter::repeat_n(good, (n as usize).min(each)));
+            for (n, good) in pieces.take(HEAP).enumerate() {
+                // Three by three, then a second layer.
+                let (row, column, layer) = (n / 3 % 3, n % 3, n / 9);
+                let off = |i: usize| (i as f32 - 1.0) * HEAP_APART;
+                let at = place + Vec3::new(off(column), layer as f32 * HEAP_APART * 0.6, off(row));
+                let facing = Facing { turn: n as f32 * 2.4, rise: 0.0 };
+                self.loose.push((good, Good { at, before: at, facing, hot: 0.0 }));
+            }
+        }
     }
 
     /// All horses and carts, for every picture, before [`Self::frame`]. `ground` is the height at a place.

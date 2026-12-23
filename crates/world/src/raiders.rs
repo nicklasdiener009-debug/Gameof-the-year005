@@ -423,6 +423,10 @@ impl World {
         self.within_reach(who, entity)?;
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
         let (owner, site) = (built.team, built.site);
+        // Else a raider would starve the geese and dogs on the way in. Bait and boots are for that.
+        if self.is_animal_home(&built.shape) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         let item = self.content.item(stack.item).ok_or(Refusal::NoSuchThing {})?;
         if item.form != Form::Solid {
             return Err(Refusal::NotPossibleHere {});

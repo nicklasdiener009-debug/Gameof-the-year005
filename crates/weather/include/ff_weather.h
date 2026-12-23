@@ -20,6 +20,7 @@ typedef struct FfWeather {
     float cloud, rain, fog, wind;
     float wind_to; /* where it blows to */
     float wet;     /* the ground: wet in a minute, dry in about six */
+    float dry, turned, snow; /* the season on the land: dried grass, turned leaves, lying snow */
 } FfWeather;
 
 #endif

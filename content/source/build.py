@@ -75,13 +75,13 @@ MACH = {
 "weight_tower": ("Weight Tower",3,"power_storage",(600,2400,600),0,0,0,0,0,"20 steel_frame, 20 iron_chain, 10 gearbox",G(stores_kj=300000,max_in_w=80000,max_out_w=160000,shaft="both")),
 "market_hall": ("Market Hall",1,"special",(1600,1200,1300),20000,1,0,0,0,"20 braced_frame, 40 brick, 10 linen_cloth",G(note="Takes any product that has a value. The way to get rid of surplus.")),
 "cart_stop": ("Cart Yard",2,"storage",(1100,600,1700),0,1,0,1,0,"10 braced_frame, 20 cut_stone, 4 gear_shaft",G(slots=80,note="Two full carts. Horses do the work, so it needs no shaft.")),
-"rail_station": ("Rail Yard",3,"special",(1600,1500,3400),30000,2,1,2,1,"20 steel_frame, 20 gearbox, 20 brick_panel",{}),
-"river_dock": ("River Dock",4,"special",(2400,1000,3000),30000,2,1,2,1,"40 steel_frame, 100 tarred_rope, 20 piston_pump",{}),
+"rail_station": ("Rail Yard",3,"storage",(1600,1500,3400),30000,2,1,2,1,"20 steel_frame, 20 gearbox, 20 brick_panel",G(slots=88,note="Two full wagons.")),
+"river_dock": ("River Dock",4,"storage",(2400,1000,3000),30000,2,1,2,1,"40 steel_frame, 100 tarred_rope, 20 piston_pump",G(slots=240,note="Two full barges. It stands at the water.")),
 "wall_store": ("Wall Store",1,"storage",(400,400,400),0,2,0,0,0,"8 brick_panel, 10 iron_fitting, 20 cut_stone",G(slots=24,upkeep_range_cm=6000,note="Belts or players fill it. Walls in its range use it up; when it is empty they crumble.")),
 "expedition_gate": ("Expedition Gate",1,"special",(600,600,300),0,0,0,0,0,"10 braced_frame, 20 cut_stone, 10 rope",G(note="Suggestion: start of expeditions, at about 10 hours.")),
 "raid_gate": ("Raid Gate",3,"special",(800,900,400),0,0,0,0,0,"4 pumped_heart, 20 steel_frame, 10 vault_rib",G(note="Suggestion: raids start here, at about 30 hours.")),
-"goose_pen": ("Goose Pen",3,"special",(500,200,500),0,1,0,0,0,"20 timber_frame, 20 iron_wire, 20 fodder",G(note="Geese call when a stranger comes near. They eat fodder.")),
-"kennel": ("Guard Kennel",4,"special",(600,300,600),0,1,0,0,0,"20 carved_oak, 10 iron_grate, 20 leather",G(note="Dogs follow whoever carries a key part.")),
+"goose_pen": ("Goose Pen",3,"storage",(500,200,500),0,1,0,0,0,"20 timber_frame, 20 iron_wire, 20 fodder",G(slots=1,note="Geese call when a stranger comes near. They eat fodder.")),
+"kennel": ("Guard Kennel",4,"storage",(600,300,600),0,1,0,0,0,"20 carved_oak, 10 iron_grate, 20 leather",G(slots=1,note="Dogs follow whoever carries a key part. They eat fodder.")),
 "clockwork_guard": ("Clockwork Guard",5,"special",(120,220,120),0,0,0,0,0,"1 guard_body, 4 gilt_brass",{}),
 "homing_stone": ("Homing Stone",5,"special",(150,200,150),0,0,0,0,0,"1 homing_core, 2 marble_slab",G(note="Brings a defender home from a raid at once.")),
 "false_heart": ("False Key Part",5,"special",(100,100,100),0,0,0,0,0,"1 hollow_heart",G(note="Looks like a key part, is worth nothing.")),
@@ -197,6 +197,8 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "timber_post": ("Timber Post","support",1,(40,400,40),400,"1 timber_beam",{},""),
  "timber_wall": ("Boarded Wall","wall",1,(400,400,20),350,"5 plank, 3 peg",{},"Keeps out the weather, not a raider."),
  "timber_door": ("Boarded Door","gate",1,(400,400,60),350,"6 plank, 4 peg, 1 iron_bar",{},"A wall with a door in it."),
+ "timber_belt_wall": ("Boarded Wall with Opening","wall",1,(400,400,20),300,"4 plank, 3 peg",{},"A belt passes through it."),
+ "plank_belt_floor": ("Plank Floor with Opening","floor",1,(400,20,400),350,"4 plank, 4 peg",{},"A lift passes through it."),
  "shingle_roof": ("Shingle Roof","roof",1,(400,400,400),300,"6 plank, 4 peg, 1 timber_beam",{},"Rises one storey."),
  "shingle_ridge": ("Shingle Ridge","roof",1,(400,200,400),300,"5 plank, 4 peg, 1 timber_beam",{},"The top of a roof."),
  "timber_gable": ("Boarded Gable","wall",1,(400,200,20),300,"2 plank, 2 peg",{},"Closes the end of a ridge."),
@@ -206,6 +208,8 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "stone_post": ("Stone Pillar","support",2,(40,400,40),900,"2 cut_stone, 1 mortar",{},""),
  "stone_wall": ("Workshop Wall","wall",2,(400,400,20),700,"8 brick, 2 mortar",{},"For buildings. Defence needs a thicker wall."),
  "stone_door": ("Workshop Door","gate",2,(400,400,60),700,"8 brick, 2 mortar, 2 iron_fitting",{},"A wall with a door in it."),
+ "stone_belt_wall": ("Workshop Wall with Opening","wall",2,(400,400,20),600,"7 brick, 2 mortar",{},"A belt passes through it."),
+ "stone_belt_floor": ("Stone Floor with Opening","floor",2,(400,20,400),800,"4 cut_stone, 1 mortar",{},"A lift passes through it."),
  "tile_roof": ("Tiled Roof","roof",2,(400,400,400),600,"8 roof_tile, 3 plank, 2 timber_beam",{},"Rises one storey."),
  "tile_ridge": ("Tiled Ridge","roof",2,(400,200,400),600,"6 roof_tile, 2 plank, 1 timber_beam",{},"The top of a roof."),
  "stone_gable": ("Workshop Gable","wall",2,(400,200,20),600,"3 brick, 1 mortar",{},"Closes the end of a ridge."),
@@ -240,8 +244,15 @@ def shell(size, n, tops): w, h, d = size; return [((-w//2, max(0, t-50), d*k//n-
 def gable(size, n, tops): w, h, d = size; return [((w*k//n-w//2, 0, -d//2), (w*(k+1)//n-w//2, t, d//2)) for k, t in enumerate(tops)]
 UP = [25*(k+1) for k in range(16)]; TENT = UP[:8]+UP[7::-1]   # one storey up to the north or east; up and down again
 def doorway(size, wide, high): w, h, d = size; return [((-w//2, 0, -d//2), (-wide//2, h, d//2)), ((wide//2, 0, -d//2), (w//2, h, d//2)), ((-wide//2, high, -d//2), (wide//2, h, d//2))]
+# Openings for belts and lifts. Too low for a person to get through a wall: 1.6 m against 1.8 m of body.
+def window(size, wide, low, high): w, h, d = size; return doorway(size, wide, high) + [((-wide//2, 0, -d//2), (wide//2, low, d//2))]
+def pierced(size, wide): w, h, d = size; return [((-w//2, 0, -d//2), (-wide//2, h, d//2)), ((wide//2, 0, -d//2), (w//2, h, d//2)), ((-wide//2, 0, -d//2), (wide//2, h, -wide//2)), ((-wide//2, 0, wide//2), (wide//2, h, d//2))]
 BOXES = {"timber_stairs": steps((400,400,400), 16), "stone_stairs": steps((400,400,400), 16),
  "timber_door": doorway((400,400,60), 120, 250), "stone_door": doorway((400,400,60), 120, 250), "portcullis": doorway((400,500,60), 200, 300)}
+for made_of in ("timber", "stone"):
+    BOXES[f"{made_of}_belt_wall"] = window((400,400,20), 120, 60, 220)
+for made_of in ("plank", "stone"):
+    BOXES[f"{made_of}_belt_floor"] = pierced((400,20,400), 110)
 for made_of, wall in (("shingle", "timber"), ("tile", "stone")):
     BOXES |= {f"{made_of}_roof": shell((400,400,400), 16, UP), f"{made_of}_ridge": shell((400,200,400), 16, TENT),
               f"{wall}_gable": gable((400,200,20), 16, TENT), f"{wall}_gable_half": gable((400,400,20), 16, UP)}

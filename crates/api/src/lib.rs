@@ -7,7 +7,9 @@ mod site;
 mod space;
 mod trip;
 
-pub use command::{Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
+pub use command::{
+    crest_of, Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand, CRESTS,
+};
 pub use event::{Audience, Event};
 pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
@@ -128,6 +130,7 @@ mod tests {
             (PlayerCommand::Refit { entity: EntityId(5), kind: MachineId(6) }, &[45, 5, 6]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::SetCrest { crest: 7 }, &[54, 7]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
             (PlayerCommand::Steal { machine: EntityId(5) }, &[23, 5]),
             (PlayerCommand::DropPart {}, &[24]),
@@ -185,7 +188,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (54, 54)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -382,8 +385,22 @@ mod tests {
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
             (SiteChange::Refit { entity, kind: MachineId(5) }, &[19, 172, 2, 5]),
+            (
+                SiteChange::Split {
+                    entity,
+                    junction: EntityId(4),
+                    kind: TransportId(5),
+                    inlet: 0,
+                    outlet: 1,
+                    first: EntityId(6),
+                    second: EntityId(7),
+                    travel_first: 8,
+                    travel_second: 9,
+                },
+                &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
+            ),
         ]);
-        tags::<SiteChange>(19);
+        tags_with::<SiteChange>(19, &[(21, 21)]);
         tags::<Filter>(6);
     }
 

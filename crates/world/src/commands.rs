@@ -141,6 +141,7 @@ impl World {
         // Everybody who ever joined counts, here or not: nobody gains by staying away.
         let members = self.players.all().filter(|(_, p)| p.team == team).count();
         self.progress.set_delivery_pct(team, self.delivery_pct(members))?;
+        self.settle_crest(team);
         self.events.push((Audience::World {}, Event::Joined { player, name: name.into(), team }));
         Ok(player)
     }
@@ -198,7 +199,7 @@ impl World {
     fn player(&mut self, id: PlayerId, command: &PlayerCommand) -> Result<(), Refusal> {
         let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let who = Who { id, team: player.team, pos: player.pos };
-        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, Sheathe, SignUp, StopCrafting};
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, SetCrest, Sheathe, SignUp, StopCrafting};
         if let Some(r) = self.round() {
             if r.pocket(id).is_none() {
                 return Err(Refusal::NotInGame {});
@@ -207,13 +208,17 @@ impl World {
                 Move { .. } | Fight { .. } | Draw {} | Sheathe {} => {}
                 PlayerCommand::Exit {} => return self.exit(id, who.pos),
                 PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
-                    return self.take_chest(id, who.pos, *entity, Stack { item: *item, amount: *amount })
+                    let stack = Stack { item: *item, amount: *amount };
+                    if self.dropped().any(|(pile, _)| pile == *entity) {
+                        return self.take_pile(id, who.pos, *entity, stack);
+                    }
+                    return self.take_chest(id, who.pos, *entity, stack);
                 }
                 _ => return Err(Refusal::NotPossibleHere {}),
             }
         }
         let needs_hands = match command {
-            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => false,
+            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} | SetCrest { .. } => false,
             Draw {} | Sheathe {} => self.fights.has_fallen(id),
             // riders are in no fight, so that would be a way out of a blow that has landed
             Mount { .. } if self.fights.is_open(id) => true,
@@ -223,6 +228,7 @@ impl World {
             return Err(Refusal::Busy {});
         }
         match *command {
+            PlayerCommand::SetCrest { crest } => self.set_crest(who.team, crest),
             PlayerCommand::Draw {} => {
                 self.hours.raids.stop_pulling(id); // both hands are on the weapon
                 self.draw(who)
@@ -238,9 +244,15 @@ impl World {
                 if right != 0 || forward != 0 {
                     self.hours.raids.stop_pulling(id); // pulling a part takes both hands and standing still
                 }
+                // Nobody runs with a key part in both arms.
+                let sprint = sprint && self.hours.raids.carries(id).is_none();
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
+            // Nor builds.
+            PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } if self.hours.raids.carries(id).is_some() => {
+                Err(Refusal::Busy {})
+            }
             PlayerCommand::Place { ref kind, pos, turn } => self.place(who, kind, pos, turn.get()),
             PlayerCommand::PlaceLine { kind, from, to, ref via } => self.place_line(who, kind, from, to, via),
             PlayerCommand::Remove { entity } => self.remove(who, entity),
@@ -334,7 +346,14 @@ impl World {
             _ => self.may_claim(who.team, site)?,
         }
         let bodies = self.in_the_way(who.team);
-        let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn)?;
+        let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn);
+        let plan = match (plan, kind) {
+            // Where a belt is in the way, a junction goes onto it.
+            (Err(Refusal::Blocked {}), BuildKind::Junction { id }) => {
+                return self.place_on_belt(who, site, *id, pos, turn);
+            }
+            (plan, _) => plan?,
+        };
         let (entity, next) = self.new_entity()?;
         let change = match *kind {
             BuildKind::Machine { id } => {
@@ -369,6 +388,69 @@ impl World {
             self.change(site, change);
         }
         self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
+        Ok(())
+    }
+
+    /// Cuts the belt in two and sets the junction between: the price of the junction and of
+    /// the new belts, less that of the old one.
+    fn place_on_belt(&mut self, who: Who, site: SiteId, kind: TransportId, pos: Pos, turn: u8) -> Result<(), Refusal> {
+        let content = Arc::clone(&self.content);
+        let (junction, next) = self.new_entity()?;
+        let bodies = self.in_the_way(who.team);
+        let on = (who.team, site);
+        let split = self.building.plan_onto_belt(&content, &*self.map, &bodies, on, kind, pos, turn, junction)?;
+        let belt = split.belt;
+        let ids = [EntityId(next), EntityId(next.checked_add(1).ok_or(Refusal::NoRoom {})?)];
+        let after = next.checked_add(2).ok_or(Refusal::NoRoom {})?;
+        let [a, b] = &split.halves;
+        let Shape::Line { kind: of, .. } = a.built.shape else { return Err(Refusal::Invalid {}) };
+        let gap = content.transport(of).ok_or(Refusal::NoSuchThing {})?.gap_ticks;
+        let (travel_first, travel_second) = (travel(a.length_mm, gap), travel(b.length_mm, gap));
+        for half in &split.halves {
+            if self.sites_under(&half.built.shape).into_iter().any(|s| self.owner(s).is_some_and(|t| t != who.team)) {
+                return Err(Refusal::NotYours {});
+            }
+        }
+        let change = SiteChange::Split {
+            entity: belt,
+            junction,
+            kind,
+            inlet: split.sides[0],
+            outlet: split.sides[1],
+            first: ids[0],
+            second: ids[1],
+            travel_first,
+            travel_second,
+        };
+        self.factory.check(&content, site, &change)?;
+        let refund = self.building.cost(&content, belt).unwrap_or_default();
+        let mut cost = split.block.cost.clone();
+        cost.extend(a.cost.iter().chain(&b.cost).copied());
+        let (due, back) = netted(refund.clone(), &cost);
+        let mut back: Vec<Stack> = stacks(&back).collect();
+        back.extend(self.factory.split_leaves(belt, travel_first, travel_second));
+        let bag = self.bag_with(who, |bag| {
+            bag.take(&due)?;
+            bag.add(&content, &back)
+        })?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.refunded, &refund);
+        self.count(|b| &mut b.spent, &cost);
+        self.next_entity = after;
+        self.change(site, change);
+        self.building.remove(&content, belt);
+        self.sites.remove(belt, site);
+        self.events.push((Audience::Place { pos }, Event::Removed { entity: belt, site, by: who.id }));
+        let mut put = vec![(junction, split.block)];
+        put.extend(ids.into_iter().zip(split.halves));
+        for (entity, plan) in put {
+            self.sites.add(entity, &plan.built);
+            self.building.commit(entity, plan);
+            self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
+        }
+        self.animals.make_way(&(&*self.map, &self.building));
+        self.got(who, &back);
         Ok(())
     }
 
@@ -852,7 +934,7 @@ impl World {
         self.at_market(who, market)?;
         let items = vec![(stack.item, stack.amount)];
         let bag = self.bag_with(who, |bag| bag.take(&items))?;
-        self.progress.sell(&self.content, who.team, &items)?;
+        self.sell_at_market(who.team, &items)?;
 
         self.set_bag(who, bag);
         self.count(|b| &mut b.sold, &items);

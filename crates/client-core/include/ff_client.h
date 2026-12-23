@@ -80,6 +80,7 @@ enum {
     FF_GIVE_FOR_STAGE = 12,  /* id (item), amount */
     FF_SELL = 13,        /* entity (a market hall), id (item), amount */
     FF_BUY = 14,         /* entity (a market hall), id (item), amount */
+    FF_SET_CREST = 54,     /* amount: the maker's mark of the team, 1 to 12 */
     FF_STOP_CRAFTING = 15, /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
     FF_SET_SPEED = 16,   /* entity (a crafter or extractor), amount (percent): see ff_settings */
     FF_RESET_PIN = 17,   /* entity (a generator or gearbox that is FF_PIN_BROKEN); costs nothing */
@@ -98,8 +99,8 @@ enum {
     FF_FIGHT = 38,       /* right, forward, turn, yaw, pitch, reach, buttons; holds until the next one, in place
                           * of FF_MOVE. Without a sword in the hand it is walking */
     FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
-                          * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
-                          * offer this to players before the server tells clients about parcels. */,
+                          * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE).
+                          * The hands send it for a thing that doesn't fit into a full bag. */,
     FF_REPLACE = 41,      /* entity (a belt or lift), id (the transport to lay there instead) */
     FF_GIVE_FOR_CLOCK = 42, /* id (guild clock), item, amount; list 0: mend it, 1 to 4: choose its bonus
                              * (the first choice is free, amount 0). Within 20 m of the clock */
@@ -302,7 +303,25 @@ enum {
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
-    FF_ROUTE_GONE = 43  /* entity (the route), player */
+    FF_ROUTE_GONE = 43, /* entity (the route), player */
+    /* Raid news. */
+    FF_SIGNED_UP = 20,      /* item (the hour); amount have agreed, number are needed */
+    FF_SIGN_UP_CLOSED = 21, /* item (the hour); amount is 1 when enough agreed */
+    FF_NO_RAID = 22,        /* item (the hour) */
+    FF_RAID_STARTED = 23,   /* amount is 1 when raiders come here, 0 when we go there */
+    FF_RAID_ENDED = 24,     /* amount is 1 when it counted */
+    FF_WALL_ATTACKED = 25,  /* entity */
+    FF_WALL_BROKEN = 26,    /* entity */
+    FF_PART_STOLEN = 27,    /* entity (the machine), item */
+    FF_PART_DROPPED = 28,
+    FF_PART_BACK = 29,      /* entity */
+    FF_PART_LOST = 30,      /* entity, item */
+    FF_ALARM_RANG = 31,     /* entity (the tool), amount (raiders seen, or 0) */
+    FF_WALL_STANDS = 44,    /* entity */
+    FF_IN_SACK = 45,        /* item, amount */
+    FF_TOOL_BEATEN = 59,    /* entity */
+    FF_WAS_FALSE = 60,      /* entity */
+    FF_WAS_REAL = 61        /* entity */
 };
 
 typedef struct FfNote {

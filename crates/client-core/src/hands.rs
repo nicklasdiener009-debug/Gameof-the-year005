@@ -19,8 +19,12 @@ use std::sync::Arc;
 const ORE_MM: u64 = 3000;
 /// How far off a horse or cart may be looked at to get on; the server says if it is too far.
 const MOUNT_MM: f64 = 4000.0;
+/// From the saddle one looks this much higher than on foot, in metres.
+const SADDLE_M: f64 = 0.55;
 /// Farther out there is no land, and whole numbers would overflow.
 const FARTHEST_MM: f64 = 100_000_000.0;
+/// Half the width of a parcel when looking at it.
+const PARCEL_MM: i32 = 500;
 
 #[derive(Default)]
 pub struct Hands {
@@ -146,8 +150,11 @@ impl Client {
         let ghost = proposal.as_ref().map(|p| planned(view, p));
         view.hands.proposal = proposal;
         let ore = look.hit.and_then(|h| ore_at(view, &h));
-        let use_would =
-            if view.hands.grip.choice().is_none() { used(view, &look, eye, direction, ore).0 } else { Use::Nothing };
+        let would = match parcel_at(view, eye, direction, look.hit.map(|h| h.distance)) {
+            Some(_) => Use::Open,
+            None => used(view, &look, eye, direction, ore).0,
+        };
+        let use_would = if view.hands.grip.choice().is_none() { would } else { Use::Nothing };
         Sight { hit: look.hit, ore, ghost, use_would }
     }
 
@@ -189,7 +196,19 @@ impl Client {
         });
         let ore = look.hit.and_then(|h| ore_at(view, &h));
         self.view.hands.grip = grip;
-        let (would, command) = used(&self.view, &look, eye, direction, ore);
+        // A parcel is nothing built, so the grip doesn't know it. Nearer than what it met, it opens.
+        let parcel = parcel_at(&self.view, eye, direction, look.hit.map(|h| h.distance));
+        let (would, command) = match parcel {
+            Some(_) => (Use::Open, None),
+            None => used(&self.view, &look, eye, direction, ore),
+        };
+        if let Some(entity) = parcel.filter(|_| empty && fingers.pressed & key::USE != 0) {
+            shown.felt.retain(|f| !matches!(f, Felt::Uses(_)));
+            shown.felt.push(Felt::Uses(entity));
+        }
+        // A click with empty hands on a horse or cart opens what it carries.
+        let clicked = empty && fingers.pressed & key::PLACE != 0 && look.hit.and_then(|h| h.entity).is_none();
+        let bags = clicked.then(|| bags_at(&self.view, eye, direction)).flatten();
         // Ore is only asked for with empty hands.
         let command = command.filter(|c| empty || !matches!(c, PlayerCommand::Mine { .. }));
         if let Some(command) = command.filter(|_| fingers.pressed & key::USE != 0) {
@@ -225,6 +244,7 @@ impl Client {
             },
             _ => true,
         });
+        felt.extend(bags.map(Felt::Uses));
         (Sight { hit: look.hit, ore, ghost: plan.filter(|_| shown.proposal.is_some()), use_would }, felt)
     }
 
@@ -301,10 +321,14 @@ impl Client {
     /// player wants to see, `turn` where they look.
     pub fn eyes(&mut self, seconds: f64, motion: f64, turn: u16) -> &Eyes {
         let me = self.view.me();
+        let in_saddle = me
+            .riding
+            .and_then(|e| self.view.vehicle(e))
+            .is_some_and(|v| self.view.content.transport(v.kind).is_some_and(|t| t.kind == TransportKind::Mount));
         let speed = [me.speed.x, me.speed.y, me.speed.z].map(|v| f64::from(v) / 1000.0);
         let (sin, cos) = (f64::from(turn) / 65536.0 * TAU).sin_cos();
-        let step =
-            Step { feet: me.feet[1] / 1000.0, speed, on_ground: me.on_ground, aside: speed[0] * cos - speed[2] * sin };
+        let feet = me.feet[1] / 1000.0 + if in_saddle { SADDLE_M } else { 0.0 };
+        let step = Step { feet, speed, on_ground: me.on_ground, aside: speed[0] * cos - speed[2] * sin };
         let eyes = &mut self.view.hands.eyes;
         eyes.motion = if motion.is_finite() { motion.clamp(0.0, 1.0) } else { 1.0 };
         eyes.follow(step, if seconds.is_finite() { seconds.clamp(0.0, 1.0) } else { 0.0 });
@@ -323,6 +347,35 @@ impl Client {
         let numbers: Vec<u32> = commands.into_iter().map(|c| self.send(c)).collect();
         numbers.first().copied().unwrap_or(0)
     }
+}
+
+/// Where a line of sight of the unit length `way` enters a box, if that is within `far`.
+fn enters(low: Pos, high: Pos, eye: [f64; 3], way: [f64; 3], far: f64) -> Option<f64> {
+    let (low, high) = ([low.x, low.y, low.z], [high.x, high.y, high.z]);
+    // Where the line of sight enters the box, and where it has left it again.
+    let (mut enters, mut leaves) = (0.0_f64, far);
+    for i in 0..3 {
+        let (a, b) = ((f64::from(low[i]) - eye[i]) / way[i], (f64::from(high[i]) - eye[i]) / way[i]);
+        (enters, leaves) = (enters.max(a.min(b)), leaves.min(a.max(b)));
+    }
+    (enters <= leaves).then_some(enters)
+}
+
+fn unit(direction: [f64; 3]) -> [f64; 3] {
+    let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
+    direction.map(|d| d / long)
+}
+
+/// The parcel looked at, unless what the look met (`met`, its distance) is well in front of it.
+fn parcel_at(view: &View, eye: [f64; 3], direction: [f64; 3], met: Option<f64>) -> Option<EntityId> {
+    let way = unit(direction);
+    let far = met.map_or(HAND_REACH_MM as f64, |m| (m + PARCEL_MM as f64).min(HAND_REACH_MM as f64));
+    let near = view.parcels.iter().filter_map(|(&entity, p)| {
+        let (low, high) =
+            (p.pos.plus(Pos::new(-PARCEL_MM, 0, -PARCEL_MM)), p.pos.plus(Pos::new(PARCEL_MM, 600, PARCEL_MM)));
+        Some((enters(low, high, eye, way, far)?, entity))
+    });
+    near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
 }
 
 /// Where a look ends, or `None` when it is no look at all.
@@ -400,20 +453,20 @@ fn trick_for(view: &View, shape: &Shape) -> Option<ItemId> {
     view.content.find_item(tool).filter(|item| view.count(*item) > 0)
 }
 
+/// The horse or cart looked at, if its bags are close enough and may be opened.
+fn bags_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
+    let entity = vehicle_at(view, eye, direction)?;
+    let v = view.vehicle(entity)?;
+    let near = ff_animals::body(v.pos).distance(view.walker.pos) <= HAND_REACH_MM;
+    (v.luggage.is_some() && near).then_some(entity)
+}
+
 /// The horse or cart looked at, the nearest one within reach of the eye.
 fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
-    let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
-    let way = direction.map(|d| d / long);
+    let way = unit(direction);
     let near = view.vehicles.iter().filter_map(|v| {
         let body = ff_animals::body(v.pos);
-        let (low, high) = ([body.low.x, body.low.y, body.low.z], [body.high.x, body.high.y, body.high.z]);
-        // Where the line of sight enters the box, and where it has left it again.
-        let (mut enters, mut leaves) = (0.0_f64, MOUNT_MM);
-        for i in 0..3 {
-            let (a, b) = ((f64::from(low[i]) - eye[i]) / way[i], (f64::from(high[i]) - eye[i]) / way[i]);
-            (enters, leaves) = (enters.max(a.min(b)), leaves.min(a.max(b)));
-        }
-        (enters <= leaves).then_some((enters, v.entity))
+        Some((enters(body.low, body.high, eye, way, MOUNT_MM)?, v.entity))
     });
     near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
 }

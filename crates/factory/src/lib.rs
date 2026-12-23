@@ -269,6 +269,16 @@ impl Factory {
         node.map_or_else(Slots::default, |n| n.parts)
     }
 
+    /// The goods that find no room when a belt is cut into two of these travel times.
+    pub fn split_leaves(&self, entity: EntityId, first: u32, second: u32) -> Vec<Stack> {
+        let Some(site) = self.site_of(entity) else { return vec![] };
+        let Some(site::Built::Belt { at, .. }) = site.built.get(&entity) else { return vec![] };
+        let (belt, now) = (&site.floor.belts[*at], site.floor.clock.now);
+        let halves = [second, first].into_iter().zip(belt.halved(second, now));
+        let left = halves.flat_map(|(travel, goods)| belt::Belt::new(travel, belt.gap, 0, 0).take_over(goods, now));
+        left.map(|item| Stack { item, amount: 1 }).collect()
+    }
+
     /// What stays in a machine after `Refit`, as its part of `built_in`, and the goods that
     /// come out because they have no room.
     pub fn refit_keeps(
