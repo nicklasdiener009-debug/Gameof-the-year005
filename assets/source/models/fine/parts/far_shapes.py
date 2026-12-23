@@ -628,3 +628,85 @@ class PIPE_LEG:
         d.bar([(-.25, 0, 2.245), (.25, 0, 2.245)], .10, .10, (0, 0, 1), 3, reach=.04)
 
     LEVELS = {1: (one, 160, 1, .006), 2: (two, 0, 1, 0), 3: (three, 0, 1, 0)}
+
+
+class PIPE_CROSS:
+    SIZE, GRID, MARKS, INSIDE, OWN = 512, .35, {}, {}, {}
+    # any of them may take in or give out; numbered clockwise from the west
+    POINTS = {f"port_pipe_{k + 1}": (place, {}) for k, place in enumerate(((-1, 0, 1.0), (0, 1, 1.0), (1, 0, 1.0), (0, -1, 1.0)))}
+
+    @staticmethod
+    def near(area, node, low, high, size):
+        if size < 6e-6:
+            return None
+        return .0042 if max(high - low) < .05 else .0026     # rivets; everything else is drawn sparingly already
+
+    def spot(x, z, r):
+        """A point of the round window in the south-east, x to the right and z up from its middle, at r from the vessel's middle."""
+        h, y = math.sqrt(.5), math.sqrt(r * r - x * x - z * z)
+        return (y * h + x * h, -y * h + x * h, 1.0 + z)
+
+    def LIQUID(level):
+        """The liquid in the four windows, a little before the copper of the simple shapes: eight corners, then four."""
+        if level > 2:
+            return []
+        q, k = .132, .055
+        shapes = [[(-q, -k), (q, -k), (q, k), (-q, k)], [(-k, -q), (k, -q), (q, -k), (-q, -k)], [(-q, k), (q, k), (k, q), (-k, q)]] if level == 1 else [[(-.12, -.12), (.12, -.12), (.12, .12), (-.12, .12)]]
+        out = []
+        for shape in shapes:
+            line = [PIPE_CROSS.spot(x, z, .600) for x, z in shape]
+            for _ in range(4):
+                out.append(line)
+                line = [(-y, x, z) for x, y, z in line]
+        return out
+
+    def ball(d, sides, rings, r, **more):
+        d.lathe([(max(0, r * math.cos(t)), 1.0 + r * math.sin(t)) for t in (math.pi / 2 * (2 * k / rings - 1) for k in range(rings + 1))], sides=sides, start=math.pi / sides, **more)
+
+    def necks(d, sides, foot, r, **more):
+        """The four pipes. A disc closes each opening; it shows the dark inside of the pipe."""
+        for x, y in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+            ring = lambda far, r: [_round(x, y, r, 2 * math.pi * k / sides, far) for k in range(sides)]
+            d.skin([ring(.50, foot), ring(1.0, r)], deep=.06, **more)
+            line = [(math.cos(t), math.sin(t)) for t in (2 * math.pi * k / sides for k in range(sides))]
+            d.face(*ring(1.0, r), bake=[(x * .80 + .17 * a, y * .80 + .17 * b, 1.0) for a, b in line], reach=.02, deep=.25)
+
+    def one(d):
+        PIPE_CROSS.ball(d, 16, 8, .584, reach=.05, deep=.05)
+        PIPE_CROSS.necks(d, 9, .240, .204, reach=.05)
+        for x, y in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+            ring = lambda far, r: [_round(x, y, r, 2 * math.pi * k / 9, far) for k in range(9)]
+            d.skin([ring(.955, .233), ring(1.0, .233), ring(1.001, .200)], reach=.02, deep=.04)
+        for z in (.612, 1.388):
+            d.lathe([(.475, z - .022), (.475, z + .022)], sides=12, reach=.02, deep=.04)
+        d.lathe([(.605, 0), (.605, .115)], sides=12, reach=.04)
+        d.disc(.605, (0, 0, .115), 12, reach=.03)
+        for k in range(4):
+            a = math.pi / 4 + math.pi / 2 * k
+            d.bar([(r * math.cos(a), r * math.sin(a), z) for r, z in ((.446, .60), (.352, .32), (.462, .115))], .034, .022, (-math.sin(a), math.cos(a), 0), 3, reach=.02)
+            b = math.pi / 2 * k
+            line = [(.360 * math.cos(b + t * .7), .360 * math.sin(b + t * .7), .33) for t in (-1, 1)]
+            d.bar([line[0], (.440 * math.cos(b), .440 * math.sin(b), .575), line[1]], .022, .018, (math.cos(b), math.sin(b), 0), 2, reach=.05, deep=.1)
+        d.bar([(0, 0, 1.57), (0, 0, 1.735)], .06, .06, (1, 0, 0), 4, reach=.03)
+
+    def two(d):
+        PIPE_CROSS.ball(d, 8, 4, .610, reach=.10, deep=.09)
+        PIPE_CROSS.necks(d, 5, .290, .225, reach=.09)
+        d.lathe([(.625, 0), (.625, .115)], sides=8, reach=.06)
+        d.disc(.625, (0, 0, .115), 8, reach=.03)
+        for k in range(4):
+            a = math.pi / 4 + math.pi / 2 * k
+            d.bar([(.44 * math.cos(a), .44 * math.sin(a), .115), (.40 * math.cos(a), .40 * math.sin(a), .62)], .044, .03, (-math.sin(a), math.cos(a), 0), 2, reach=.10, deep=.2)
+
+    def three(d):
+        PIPE_CROSS.ball(d, 4, 2, .66, reach=.26, deep=.25)
+        for x, y in ((1, 0), (0, 1)):
+            d.bar([(-x, -y, 1.0), (x, y, 1.0)], .40, .40, (0, 0, 1), 3, reach=.10, deep=.2)
+        d.bar([(0, 0, 0), (0, 0, .60)], [1.0, .62], [1.0, .62], (1, 0, 0), 4, reach=.20, deep=.4)
+
+    LEVELS = {1: (one, 0, 1, 0), 2: (two, 0, 1, 0), 3: (three, 0, 1, 0)}
+
+
+def _round(x, y, r, a, far=1.0):
+    """A point on the round of a level pipe that runs towards x, y: seen from its end the points run against the clock."""
+    return (x * far - y * r * math.cos(a), y * far + x * r * math.cos(a), 1.0 + r * math.sin(a))

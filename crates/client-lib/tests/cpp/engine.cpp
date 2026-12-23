@@ -157,6 +157,8 @@ int main(int argc, char **argv) {
     hears.size = sizeof hears;
     hears.seconds = 0.016667f;
     hears.wind = 0.5f;
+    hears.rain = 0.2f;
+    hears.music = 1.0f;
     hears.all = hears.people = hears.factory = hears.around = hears.menus = 1.0f;
     int wrong = ff_sound_play(sound, "menu_press", nullptr, 1.0f) != FF_OK;
     wrong += ff_sound_play(sound, "nothing", nullptr, 1.0f) != FF_NO_SUCH_THING;

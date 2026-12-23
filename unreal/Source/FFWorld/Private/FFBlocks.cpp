@@ -2,6 +2,7 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "FFBlocksFile.h"
 #include "FFCopies.h"
@@ -12,6 +13,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFFBlocks, Log, All);
 
@@ -34,6 +37,75 @@ namespace
 	FFPlace::Cm ToCm(const FFBlocksFile::Place& At)
 	{
 		return FFPlace::FromMetres(At.X / 1000.0, At.Y / 1000.0, At.Z / 1000.0);
+	}
+
+	/// The modelled buildings, from the .ffmodels beside the map (world/abbey/gamemodels.py): each shape and where
+	/// its copies stand. Gives the ground that they cover, in metres east and north; the plain boxes there are
+	/// not drawn. Without the file, or if a shape was never imported, nothing is put up and nothing is covered.
+	TArray<FBox2D> PutUpModels(AActor* Owner, const FString& Path)
+	{
+		FString Text;
+		TSharedPtr<FJsonObject> File;
+		if (!FPaths::FileExists(Path))
+		{
+			return {};
+		}
+		const TArray<TSharedPtr<FJsonValue>>*Names, *Rows, *Over;
+		if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), File) ||
+			!File || !File->TryGetArrayField(TEXT("meshes"), Names) || !File->TryGetArrayField(TEXT("copies"), Rows) ||
+			!File->TryGetArrayField(TEXT("over"), Over))
+		{
+			UE_LOG(LogFFBlocks, Error, TEXT("%s can't be read."), *Path);
+			return {};
+		}
+		TArray<UStaticMesh*> Shapes;
+		for (const TSharedPtr<FJsonValue>& Name : *Names)
+		{
+			const FString One = Name->AsString();
+			Shapes.Add(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Made/Abbey/Meshes/%s.%s"), *One, *One), nullptr, LOAD_NoWarn));
+			if (!Shapes.Last())
+			{
+				UE_LOG(LogFFBlocks, Error, TEXT("No shape %s: run unreal/make.py assets with the abbey's models in Data/Made/abbey"), *One);
+				return {};
+			}
+		}
+		TArray<FFFCopies> Copies;
+		Copies.SetNum(Shapes.Num());
+		int32 Stand = 0;
+		// Shape, x east, y up, z north in metres, turn from east towards north in degrees, size along its own axes.
+		for (const TSharedPtr<FJsonValue>& Row : *Rows)
+		{
+			const TArray<TSharedPtr<FJsonValue>>& Of = Row->AsArray();
+			const int32 Shape = Of.Num() == 8 ? int32(Of[0]->AsNumber()) : -1;
+			if (!Copies.IsValidIndex(Shape))
+			{
+				continue;
+			}
+			const FFPlace::Cm At = FFPlace::FromMetres(Of[1]->AsNumber(), Of[2]->AsNumber(), Of[3]->AsNumber());
+			// Unrotated, a model's east lies along its X and its south along its Y, so a quarter turn sets it on the map.
+			Copies[Shape].Places.Emplace(FRotator(0, 90 - Of[4]->AsNumber(), 0), FVector(At.X, At.Y, At.Z),
+				FVector(Of[5]->AsNumber(), Of[6]->AsNumber(), Of[7]->AsNumber()));
+			++Stand;
+		}
+		for (int32 i = 0; i < Shapes.Num(); ++i)
+		{
+			if (Copies[i].Places.Num())
+			{
+				Copies[i].PutUp(Owner, Shapes[i]);
+			}
+		}
+		// Each is a name, then west, south, east, north.
+		TArray<FBox2D> Covered;
+		for (const TSharedPtr<FJsonValue>& Row : *Over)
+		{
+			const TArray<TSharedPtr<FJsonValue>>& Of = Row->AsArray();
+			if (Of.Num() == 5)
+			{
+				Covered.Emplace(FVector2D(Of[1]->AsNumber(), Of[2]->AsNumber()), FVector2D(Of[3]->AsNumber(), Of[4]->AsNumber()));
+			}
+		}
+		UE_LOG(LogFFBlocks, Display, TEXT("%d models stand."), Stand);
+		return Covered;
 	}
 }
 
@@ -70,9 +142,16 @@ void AFFBlocks::BeginPlay()
 		UE_LOG(LogFFBlocks, Error, TEXT("No looks: run unreal/make.py models assets"));
 		return;
 	}
+	const TArray<FBox2D> Modelled = PutUpModels(this, FPaths::ChangeExtension(Map, TEXT("ffmodels")));
 	FFFCopies Copies[2];
 	for (const FFBlocksFile::Block& One : All.Blocks)
 	{
+		// A box that a model covers is not drawn. It still stops a body; the simulation has it.
+		const FVector2D West(One.Low.X / 1000.0, One.Low.Z / 1000.0), East(One.High.X / 1000.0, One.High.Z / 1000.0);
+		if (Modelled.ContainsByPredicate([&](const FBox2D& Over) { return Over.IsInsideOrOn(West) && Over.IsInsideOrOn(East); }))
+		{
+			continue;
+		}
 		const FString Kind = UTF8_TO_TCHAR(All.Kinds[One.Kind].c_str());
 		const FLook* Look = BoxLooks;
 		for (const FLook& Each : BoxLooks)
@@ -115,5 +194,5 @@ void AFFBlocks::BeginPlay()
 		AddInstanceComponent(Lamp);
 		++Lamps;
 	}
-	UE_LOG(LogFFBlocks, Display, TEXT("%d blocks and %d lamps stand."), int32(All.Blocks.size()), Lamps);
+	UE_LOG(LogFFBlocks, Display, TEXT("%d blocks and %d lamps stand."), Copies[0].Places.Num() + Copies[1].Places.Num(), Lamps);
 }

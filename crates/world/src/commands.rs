@@ -172,6 +172,9 @@ impl World {
             PlayerCommand::Move { .. } if self.fights.is_armed(id) || self.fights.has_fallen(id) => return Ok(()),
             PlayerCommand::Move { right, forward, turn, jump, sprint } => {
                 let (right, forward) = (right.get(), forward.get());
+                if right != 0 || forward != 0 {
+                    self.hours.raids.stop_pulling(id); // pulling a part takes both hands and standing still
+                }
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
@@ -211,13 +214,14 @@ impl World {
             // Nobody can go to another world yet.
             PlayerCommand::UseHomingStone {}
             | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::Steal { .. }
-            | PlayerCommand::DropPart {}
-            | PlayerCommand::PickUpPart {}
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
+            PlayerCommand::Replace { entity, kind } => self.replace(who, entity, kind),
             PlayerCommand::PlacePart { machine, item } => self.place_part(who, machine, item),
+            PlayerCommand::Steal { machine } => self.steal(who, machine),
+            PlayerCommand::DropPart {} => self.drop_part(who),
+            PlayerCommand::PickUpPart {} => self.pick_up_part(who),
             PlayerCommand::SetPart { machine, slot, item } => self.set_part(who, machine, slot, item),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
             PlayerCommand::Dismount {} => self.dismount(who),
@@ -366,6 +370,52 @@ impl World {
         self.animals.make_way(&(&*self.map, &self.building));
         self.change(site, change);
         self.events.push((Audience::Place { pos: near }, Event::Placed { entity, site, by: who.id }));
+        Ok(())
+    }
+
+    /// Lays a belt or lift of another kind in the place of one. The old price comes back and
+    /// the new one is paid in one go.
+    fn replace(&mut self, who: Who, entity: EntityId, kind: TransportId) -> Result<(), Refusal> {
+        let content = Arc::clone(&self.content);
+        let site = self.own(who, entity, BUILD_REACH_MM)?;
+        if !self.progress.team(who.team).is_some_and(|t| t.may_build_transport(kind)) {
+            return Err(Refusal::NotUnlocked {});
+        }
+        let plan = self.building.plan_relay(&content, entity, kind)?;
+        let gap = content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks;
+        let ticks = (u64::from(plan.length_mm) * u64::from(gap)).div_ceil(ITEM_SPACING_MM);
+        let travel = u32::try_from(ticks).unwrap_or(u32::MAX).max(gap);
+        let (new, next) = self.new_entity()?;
+        let change = SiteChange::Relay { entity, new, kind, travel, gap };
+        self.factory.check(&content, site, &change)?;
+        let refund = self.building.cost(&content, entity).unwrap_or_default();
+        // What both prices share stays where it is, so a full bag is no reason to refuse.
+        let (mut back, mut due) = (refund.clone(), plan.cost.clone());
+        for (item, n) in &mut due {
+            for (_, r) in back.iter_mut().filter(|(i, _)| i == item) {
+                let shared = (*n).min(*r);
+                (*n, *r) = (*n - shared, *r - shared);
+            }
+        }
+        due.retain(|(_, n)| *n > 0);
+        back.retain(|(_, n)| *n > 0);
+        let back: Vec<Stack> = stacks(&back).collect();
+        let bag = self.bag_with(who, |bag| {
+            bag.take(&due)?;
+            bag.add(&content, &back)
+        })?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.refunded, &refund);
+        self.count(|b| &mut b.spent, &plan.cost);
+        self.next_entity = next;
+        self.change(site, change);
+        self.building.remove(&content, entity);
+        self.sites.remove(entity, site);
+        self.sites.add(new, &plan.built);
+        self.building.commit(new, plan);
+        self.events.push((Audience::Place { pos: who.pos }, Event::Removed { entity, site, by: who.id }));
+        self.events.push((Audience::Place { pos: who.pos }, Event::Placed { entity: new, site, by: who.id }));
         Ok(())
     }
 

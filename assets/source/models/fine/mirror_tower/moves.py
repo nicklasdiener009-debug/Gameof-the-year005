@@ -16,7 +16,13 @@ def special(name, does, rest, film=True):
         def swung(u):
             t = min(1, u / .8)
             return moved(rest, axis="z", angle=most * t * t * (3 - 2 * t)), 1.0
-        return Row(name, 1.5, swung)
+        if not film:
+            return Row(name, 1.5, swung)
+
+        def shown(u):                                       # a film loops: swing, stay, and back again before its end
+            t = max(0, min(1, u * PERIOD / 1.2, (1 - u) * PERIOD / 1.2))
+            return moved(rest, axis="z", angle=most * t * t * (3 - 2 * t)), 1.0
+        return Row(name, PERIOD, shown)
     return None
 
 

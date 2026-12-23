@@ -311,3 +311,7 @@ def make():
             ridge()
             finial()
     gutters()
+
+
+from carving_shop.slim import lighten  # noqa: E402
+make = lighten(make)

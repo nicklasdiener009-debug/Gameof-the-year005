@@ -1,0 +1,312 @@
+"""People who aren't fighting, without Unreal: feet stand, nothing jumps, everybody sees a blow at the same moment.
+
+The movements are made up here, simple ones on a simple skeleton: the real ones are in the pack `people-1`.
+"""
+import json
+import math
+import struct
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+UNREAL = HERE.parent
+SOURCE = UNREAL / "Source/FFPeople/Private"
+RATE = 30
+# bone: (parent, place in the body for the left side, how it is turned at rest)
+BONES = {"root": (None, (0, 0, 0), (1, 0, 0, -1.57)), "pelvis": ("root", (0, 0.95, 0), (1, 0, 0, 0.3)),
+         "spine_01": ("pelvis", (0, 1.05, -0.02), (1, 0, 0, 0.1)), "spine_02": ("spine_01", (0, 1.17, -0.01), (1, 0, 0, -0.1)),
+         "spine_03": ("spine_02", (0, 1.3, -0.02), (1, 0, 0, 0)), "neck_01": ("spine_03", (0, 1.5, 0), (1, 0, 0, 0.2)), "head": ("neck_01", (0, 1.6, 0.04), (1, 0, 0, 0))}
+SIDES = {"upperarm": ("spine_03", (0.2, 1.42, 0), (0, 0, 1, -2.9)), "lowerarm": ("upperarm", (0.25, 1.15, 0), (0, 0, 1, -2.8)),
+         "hand": ("lowerarm", (0.28, 0.9, 0.05), (0, 0, 1, 3)), "index_01": ("hand", (0.28, 0.81, 0.09), (0, 0, 1, 3)),
+         "middle_01": ("hand", (0.28, 0.8, 0.06), (0, 0, 1, 3)), "pinky_01": ("hand", (0.28, 0.82, 0.01), (0, 0, 1, 3)),
+         "thigh": ("pelvis", (0.1, 0.92, 0), (1, 0, 0, 3.1)), "calf": ("thigh", (0.1, 0.5, 0.02), (1, 0, 0, 3.2)),
+         "foot": ("calf", (0.1, 0.09, 0), (1, 0, 0, 1.1)), "ball": ("foot", (0.1, 0.02, 0.13), (1, 0, 0, 1.5)),
+         "apron_01": ("pelvis", (0.1, 0.98, 0.12), (0, 1, 0, 0.4)), "apron_02": ("apron_01", (0.11, 0.62, 0.15), (0, 1, 0, 0.2))}
+for bone, (parent, place, turn) in SIDES.items():
+    for end, sign in (("_l", 1), ("_r", -1)):
+        BONES[bone + end] = (parent if parent in ("pelvis", "spine_03") else parent + end, (place[0] * sign, *place[1:]), turn)
+NAMES = list(BONES)
+WALKS = {"walk_slow": (0.7, 1.24), "walk": (1.3, 1.04), "walk_fast": (1.9, 0.94), "jog": (2.9, 0.74), "run": (4.6, 0.64), "carry": (1.2, 1.04)}
+
+
+def times(a, b):
+    (ax, ay, az, aw), (bx, by, bz, bw) = a, b
+    return (aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx, aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz)
+
+
+def back(q):
+    return (-q[0], -q[1], -q[2], q[3])
+
+
+def turned(q, v):
+    return times(times(q, (*v, 0)), back(q))[:3]
+
+
+def about(x, y, z, angle):
+    s = math.sin(angle / 2)
+    return (x * s, y * s, z * s, math.cos(angle / 2))
+
+
+def picture(swings, hip):
+    """Every bone's turn beside its parent, where `swings` turn it in the body, and the pelvis."""
+    whole, out = {}, []
+    for name, (parent, _, rest) in BONES.items():
+        own = times(swings.get(name, whole[parent][0] if parent else (0, 0, 0, 1)), about(*rest))
+        out.append(times(back(whole[parent][1]), own) if parent else own)
+        whole[name] = (times(own, back(about(*rest))), own)
+    return out, turned(back(about(*BONES["root"][2])), hip)
+
+
+def leg(ankle, hip):
+    """How far thigh and calf turn so that the ankle is at (up, forward), with the hip joint at `hip` (up)."""
+    upper, lower = math.dist((0.92, 0), (0.5, 0.02)), math.dist((0.5, 0.02), (0.09, 0))
+    up, ahead = ankle[0] - hip, ankle[1]
+    far = min(math.hypot(up, ahead), (upper + lower) * 0.998)
+    way = math.atan2(ahead, -up)
+    a = math.acos((upper ** 2 + far ** 2 - lower ** 2) / (2 * upper * far))
+    knee = (upper * math.cos(way + a), upper * math.sin(way + a))
+    calf = math.atan2(ahead - knee[1], -up - knee[0])
+    return way + a - math.atan2(0.02, 0.42), calf - math.atan2(-0.02, 0.41)
+
+
+def walk(speed, seconds, arms=0.0):
+    """Every foot stands flat, then on its toes, and swings on as fast as it left the ground."""
+    pictures = []
+    many = round(seconds * RATE)
+    stand = min(0.6, 0.78 / (speed * seconds))  # no longer than the legs reach
+    half = speed * seconds * stand / 2
+    for i in range(many):
+        phase, swings, feet, hip = i / many, {}, 0, 0.90 if speed < 2.5 else 0.88
+        for side, (end, late) in enumerate((("_l", 0.0), ("_r", 0.5))):
+            t = (phase - late) % 1
+            up, heel = 0.02, 0.9 * max(0.0, t / stand * 2 - 1) ** 2
+            if t < stand:
+                ahead, feet = half - 2 * half * t / stand, feet | 1 << side
+            else:
+                u = (t - stand) / (1 - stand)
+                up += 0.10 * math.sin(math.pi * u) ** 2
+                ahead = -half + 2 * half * u * u * (3 - 2 * u) - 2 * half * (1 - stand) / stand * (2 * u ** 3 - 3 * u * u + u)
+                heel = 0.9 * (1 - u * u * (3 - 2 * u))
+            c, s = math.cos(heel), math.sin(heel)
+            thigh, calf = leg((up + 0.07 * c + 0.13 * s, ahead + 0.07 * s - 0.13 * c), hip - 0.03)
+            swings["thigh" + end], swings["calf" + end], swings["foot" + end] = about(1, 0, 0, -thigh), about(1, 0, 0, -calf), about(1, 0, 0, heel)
+            swings["upperarm" + end] = about(1, 0, 0, 0.4 * math.sin(2 * math.pi * t) * (1 - arms) - arms)
+            swings["lowerarm" + end] = about(1, 0, 0, -0.2 - arms * 1.5)
+        pictures.append((*picture(swings, (0, hip, 0)), feet))
+    return pictures
+
+
+def stand(seconds, hands, hip=0.94, still=False):
+    """Standing, with the right arm lifted by `hands(time)`."""
+    pictures = []
+    many = round(seconds * RATE)
+    for i in range(many):
+        thigh, calf = leg((0.09, 0), hip - 0.03)
+        lift, other = hands(i / many)
+        swings = {f"{b}{e}": about(1, 0, 0, -a) for b, a in (("thigh", thigh), ("calf", calf), ("foot", 0)) for e in ("_l", "_r")}
+        swings |= {"upperarm_r": about(1, 0, 0, -lift * 0.5), "lowerarm_r": about(1, 0, 0, -lift), "upperarm_l": about(1, 0, 0, -other), "lowerarm_l": about(1, 0, 0, -1.4 * other)}
+        pictures.append((*picture(swings, (0, hip, 0)), 3 if not still else 0))
+    return pictures
+
+
+def clips():
+    beat = lambda t: 0.5 - 0.5 * math.cos(2 * math.pi * t)  # noqa: E731
+    made = {name: (walk(speed, seconds, 1.0 if name == "carry" else 0.0), 1, speed, -1, 0) for name, (speed, seconds) in WALKS.items()}
+    made |= {"idle": (stand(4, lambda t: (0.05 * beat(t), 0)), 1, 0, -1, 0), "hold": (stand(2, lambda t: (1.4, 0.7)), 1, 0, -1, 0),
+             "air": (stand(1, lambda t: (0.5, 0.3), 0.86, True), 1, 0, -1, 0)}
+    for name, seconds, mark in (("build", 1.0, 0.45), ("take", 1.2, 0.5), ("crank", 1.5, -1), ("gather", 1.4, 0.7), ("craft", 1.2, 0.3)):
+        made[name] = (stand(seconds, lambda t: (1.2 + 1.2 * beat(t + 0.1), 0.6), 0.90), 1, 0, mark, 1)
+    return made
+
+
+def written(made=None, version=1, **changed):
+    out = [struct.pack("<4sIII", b"FFMO", version, len(BONES), len(made := {**(made or clips()), **changed}))]
+    named = lambda name: struct.pack("<B", len(name)) + name.encode()  # noqa: E731
+    for name, (parent, place, rest) in BONES.items():
+        own, at = about(*rest), place
+        if parent:
+            above = back(about(*BONES[parent][2]))
+            own, at = times(above, own), turned(above, [a - b for a, b in zip(place, BONES[parent][1])])
+        out.append(named(name) + struct.pack("<i7f", NAMES.index(parent) if parent else -1, *own, *at))
+    for name, (pictures, loop, forward, mark, part) in made.items():
+        out.append(named(name) + struct.pack("<IfIfffI", len(pictures), RATE, loop, forward, 0, mark, part))
+        out += [struct.pack("<4f", *turn) for turns, _, _ in pictures for turn in turns]
+        out += [struct.pack("<3f", *hip) for _, hip, _ in pictures]
+        out.append(bytes(feet for _, _, feet in pictures))
+    return b"".join(out)
+
+
+class People(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.program, cls.file = Path(cls.folder.name) / "run", Path(cls.folder.name) / "motion.bin"
+        subprocess.run(["c++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow", "-Werror", f"-I{SOURCE}", f"-I{UNREAL.parent / 'crates/client-core/include'}",
+                        HERE / "people_test/run.cpp", *(SOURCE / f"{name}.cpp" for name in ("FFMoves", "FFPersonPose")), "-o", cls.program], check=True)
+        cls.file.write_bytes(written())
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def ran(self, what, rate=60, file=None):
+        return subprocess.run([self.program, file or self.file, what, str(rate)], capture_output=True, text=True)
+
+    def measured(self, what, rate=60):
+        done = self.ran(what, rate)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return json.loads(done.stdout)
+
+    def test_a_long_walk(self):
+        """Starts, stops, curves, sideways, back, work, a load and a leap."""
+        for rate in (30, 60, 144):
+            with self.subTest(rate=rate):
+                got = self.measured("walk", rate)
+                self.assertLess(got["slide_worst"], 0.02, "standing feet slide (metres a second)")
+                self.assertGreater(got["low"], -0.01, "a foot sinks into the ground")
+                self.assertLess(got["limbs"], 0.001, "a leg is stretched")
+                self.assertGreater(got["knees"], -0.001, "a knee bends the wrong way")
+                self.assertLess(got["turn_99"], 14, "bones turn too fast (radians a second)")
+                self.assertLess(got["turn_worst"], 40, "a bone jumps")
+                self.assertGreater(got["apron"], 0.09, "the apron is inside the thigh, which is this thick (metres)")
+
+    def test_feet_stand_as_long_as_in_the_clips(self):
+        """A foot that may let go whenever it likes would never slide, so it is measured how long they stand, too."""
+        for rate in (30, 60, 144):
+            for got in self.measured("steady", rate):
+                with self.subTest(rate=rate, speed=got["speed"]):
+                    self.assertLess(got["slide_worst"], 0.02, "standing feet slide (metres a second)")
+                    self.assertLess(got["drags"], 0.04, "a foot is dragged over the ground")
+                    self.assertGreater(got["stands"], 0.25 if got["speed"] > 3 else 0.42)
+
+    def test_from_standing_to_a_run_and_back(self):
+        """No joint jumps where clips take over from each other, or where the step phase begins anew. A jump would show as a
+        speed that grows with the picture rate."""
+        for rate in (60, 144):
+            with self.subTest(rate=rate):
+                got = self.measured("speeds", rate)
+                self.assertGreater(got["wraps"], 50)
+                self.assertLess(got["worst"], 9, "a joint changes its speed at once (metres a second)")
+                self.assertLess(got["at_wrap"], 6, "a joint jumps where the step begins anew")
+
+    def test_the_apron_follows_its_formula(self):
+        """The formula of the pack once more, from thigh and rest alone."""
+        most = 0
+        for rest, now, upper, lower in self.measured("apron"):
+            ahead = lambda v: math.atan2(v[2], -v[1])  # noqa: E731
+            aside = lambda v: math.atan2(v[0], math.hypot(v[1], v[2]))  # noqa: E731
+            fw, out = ahead(now) - ahead(rest), aside(now) - aside(rest)
+            soft = (fw + math.sqrt(fw * fw + 0.006)) / 2
+            lift = 1.06 * soft + 0.10 * (fw - soft) + 0.02
+            first = times(about(0, 0, 1, out), about(1, 0, 0, -lift))
+            second = times(first, about(1, 0, 0, 0.55 * max(lift, 0)))
+            most = max(most, lift)
+            for want, got in ((first, upper), (second, lower)):
+                self.assertGreater(abs(sum(a * b for a, b in zip(want, got))), 1 - 1e-5)
+        self.assertGreater(most, 0.5, "nobody lifted a thigh, so nothing was tested")
+
+    def test_nobody_stands_like_a_post(self):
+        got = self.measured("idle")
+        self.assertGreater(got["turns"], 0.1)
+        self.assertLess(got["fast"], 2)
+        self.assertGreater(got["goes"], 0.01)
+        self.assertLess(got["goes"], 0.05)
+        self.assertGreater(got["unlike"], 0.05, "two people look the same way all the time")
+        self.assertLess(got["slide"], 0.02)
+
+    def test_hands_go_to_the_machine(self):
+        got = self.measured("reach")
+        self.assertAlmostEqual(got["ahead"], 0.5, delta=0.15)
+        self.assertLess(got["height"], got["free"] - 0.05, "the hands stay above a low machine")
+        self.assertLessEqual(got["led"], 0.451)
+        self.assertLess(got["back"], 0.001, "a machine that is too far away still pulls")
+        self.assertLess(got["arms"], 0.001)
+        self.assertLess(got["turn_worst"], 20)
+
+    def test_a_ladder(self):
+        for rate in (30, 144):
+            got = self.measured("climb", rate)
+            self.assertLess(got["slip"], 0.01, "a hand or foot slips on its rung (metres)")
+            self.assertLess(got["stopped"], 0.0001, "somebody who stops halfway moves on")
+            self.assertGreaterEqual(got["least_held"], 2, "fewer than two of hands and feet hold on")
+            self.assertGreater(got["knees"], -0.001)
+
+    def test_between_the_poses(self):
+        """30 poses a second near, 10 far; what is drawn in between is as steady as the poses."""
+        for rate in (60, 144):
+            with self.subTest(rate=rate):
+                got = self.measured("between", rate)
+                self.assertAlmostEqual(got["near"]["poses"], 30, delta=2)
+                self.assertAlmostEqual(got["far"]["poses"], 10, delta=1)
+                self.assertLess(got["near"]["slide_95"], 0.02)
+                self.assertLess(got["far"]["mean"], 0.02)
+                for one in got.values():
+                    self.assertLess(one["head"], 5.5, "a head jumps (metres a second)")
+
+    def test_40_people(self):
+        """A pose for each takes far less than a picture. The limit is wide: this may run beside other work."""
+        self.assertLess(self.measured("cost")["poses"], 3, "milliseconds")
+
+    def test_same_every_time(self):
+        self.assertEqual(self.measured("walk"), self.measured("walk"))
+
+    def test_everybody_sees_a_blow_at_the_same_moment(self):
+        for rate in (15, 23, 144):
+            with self.subTest(rate=rate):
+                got = self.measured("works", rate)
+                self.assertAlmostEqual(got["first"], 0.45, delta=1 / 60 + 1e-3)
+                for apart in got["apart"]:
+                    self.assertLess(abs(apart), 1 / min(rate, 60) + 1e-3)
+                self.assertLess(got["hands"], 0.005, "the hammers are not at the same place (metres)")
+                self.assertGreaterEqual(got["at_mark"], 0, "no picture at the mark")
+                self.assertLess(got["at_mark"], 0.005, "the hammer is not where the clip has it when it lands (metres)")
+
+    def test_what_is_told_becomes_work(self):
+        self.assertEqual(self.ran("doings").returncode, 0)
+
+    def test_broken_files_are_refused(self):
+        whole, made = self.file.read_bytes(), clips()
+        idle = made["idle"]
+        crooked = bytearray(whole)
+        crooked[-200:-196] = struct.pack("<f", math.nan)  # in the place of a pelvis or a turn
+        broken = {"empty": b"", "other": b"glTF" + whole[4:], "version": written(made, 2), "cut": whole[:-1], "half": whole[:len(whole) // 2], "long": whole + b"\0",
+                  "without a clip": written({k: v for k, v in made.items() if k != "gather"}), "without pictures": written(made, idle=([], *idle[1:])),
+                  "walks out of order": written(made, jog=(*made["jog"][:2], 9.0, -1, 0)), "no number": bytes(crooked), "endless": whole[:12] + b"\xff" * 4 + whole[16:], "without an arm": whole.replace(b"\x0aupperarm_l", b"\x0aupperarm_x"),
+                  "head": whole[:40]}
+        for name, data in broken.items():
+            with self.subTest(name):
+                file = Path(self.folder.name) / "broken.bin"
+                file.write_bytes(data)
+                done = self.ran("read", file=file)
+                self.assertEqual(done.returncode, 2, done.stderr)
+                self.assertTrue(done.stderr.strip())
+        self.assertEqual(self.ran("read").returncode, 0)
+
+
+class Files(unittest.TestCase):
+    def test_a_pack_with_other_bones_is_refused(self):
+        try:
+            import people_files
+            import turn
+        except ImportError:
+            self.skipTest("needs numpy")
+        with tempfile.TemporaryDirectory() as folder:
+            pack, target = Path(folder) / "pack", Path(folder) / "made"
+            (pack / "tex").mkdir(parents=True)
+            (pack / "tex/cloth_colour.png").write_bytes(b"x")
+            (pack / "motion.bin").write_bytes(written())
+            with self.assertRaises(FileNotFoundError):
+                people_files.make(pack, target)
+            for name in people_files.BODIES:
+                turn.write(pack / f"{name}.glb", {"nodes": [{"name": n} for n in NAMES], "skins": [{"joints": list(range(len(NAMES)))}]}, b"")
+            people_files.make(pack, target)
+            self.assertEqual(sorted(f.name for f in target.iterdir()), ["arms.glb", "cloth_colour.png", "motion.bin", "worker.glb"])
+            turn.write(pack / "worker_1.glb", {"nodes": [{"name": n} for n in NAMES[1:]], "skins": [{"joints": list(range(len(NAMES) - 1))}]}, b"")
+            with self.assertRaisesRegex(ValueError, "worker_1.*root"):
+                people_files.make(pack, target)
+
+
+if __name__ == "__main__":
+    unittest.main()

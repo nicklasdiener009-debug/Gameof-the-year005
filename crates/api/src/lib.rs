@@ -119,6 +119,7 @@ mod tests {
             ),
             (PlayerCommand::UseHomingStone {}, &[19]),
             (PlayerCommand::Upgrade { entity: EntityId(200) }, &[35, 200, 1]),
+            (PlayerCommand::Replace { entity: EntityId(5), kind: TransportId(6) }, &[41, 5, 6]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
@@ -178,7 +179,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 40)]);
+        tags_with::<PlayerCommand>(18, &[(19, 41)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -355,10 +356,14 @@ mod tests {
                 &[14, 172, 2, 1, 3, 2, 2, 7],
             ),
             (SiteChange::Upgrade { entity }, &[15, 172, 2]),
+            (
+                SiteChange::Relay { entity, new: EntityId(4), kind: TransportId(5), travel: 6, gap: 2 },
+                &[18, 172, 2, 4, 5, 6, 2],
+            ),
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
         ]);
-        tags::<SiteChange>(17);
+        tags::<SiteChange>(18);
         tags::<Filter>(6);
     }
 
