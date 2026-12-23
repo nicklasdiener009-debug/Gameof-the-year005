@@ -11,6 +11,7 @@ class Item:
     disposable: bool = False     # the player may destroy it
     sellable: bool = False
     used_by_player: bool = False  # goes into a machine slot, or heals: a use in itself
+    stack: int = 0               # how many fill one place in a bag; 0 = never carried by hand
 
 
 @dataclass
@@ -66,6 +67,11 @@ class Content:
     finds: list = field(default_factory=list)  # (stage number, unlock names), earliest first
     regions: dict = field(default_factory=dict)  # region id -> set of resource ids
     team_share: dict = field(default_factory=dict)  # players -> part of a great delivery they bring
+    mounts: list = field(default_factory=list)  # (unlock name, metres per second, places)
+    carts: frozenset = frozenset()           # unlock names of carts that drive by themselves
+    fare: dict = field(default_factory=dict)  # "meal" or "drink" -> the items that are one
+    fare_hours: float = 0.5                  # so long one meal or drink works
+    walls: list = field(default_factory=list)  # (unlock name, {item: amount a day}), in the order they open
 
 
 @dataclass(frozen=True)

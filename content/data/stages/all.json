@@ -1,6 +1,6 @@
 [
-  {"id": "settlement", "name": "Settlement", "order": 1, "planned_hours": 10, "delivery": [{"item": "foundation_course", "amount": 300}, {"item": "builders_hoist", "amount": 200}]},
-  {"id": "walls", "name": "Walls and Workshops", "order": 2, "planned_hours": 13, "delivery": [{"item": "foundation_course", "amount": 2000}, {"item": "vault_rib", "amount": 1600}, {"item": "roof_truss", "amount": 800}, {"item": "tower_crane", "amount": 240}, {"item": "smoked_meat", "amount": 800}]},
+  {"id": "settlement", "name": "Settlement", "order": 1, "planned_hours": 10, "delivery": [{"item": "foundation_course", "amount": 300}, {"item": "braced_frame", "amount": 600}]},
+  {"id": "walls", "name": "Walls and Workshops", "order": 2, "planned_hours": 13, "delivery": [{"item": "foundation_course", "amount": 2000}, {"item": "vault_rib", "amount": 1600}, {"item": "roof_truss", "amount": 800}, {"item": "tower_crane", "amount": 240}]},
   {"id": "windows", "name": "Windows and Books", "order": 3, "planned_hours": 18, "delivery": [{"item": "roof_truss", "amount": 1600}, {"item": "rose_window", "amount": 96}, {"item": "scribes_library", "amount": 80}, {"item": "ring_of_pumps", "amount": 96}]},
   {"id": "voices", "name": "Bells and Clocks", "order": 4, "planned_hours": 24, "delivery": [{"item": "printed_book", "amount": 5600}, {"item": "church_organ", "amount": 110}, {"item": "bell_tower_clock", "amount": 84}, {"item": "choir_screen", "amount": 84}]},
   {"id": "heavens", "name": "The Clock of Heavens", "order": 5, "planned_hours": 35, "delivery": [{"item": "planetary_train", "amount": 160}, {"item": "zodiac_dial", "amount": 160}, {"item": "automaton_procession", "amount": 160}, {"item": "heavens_movement", "amount": 120}]}

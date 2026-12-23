@@ -89,7 +89,7 @@ def convert(data, gather_seconds=2.0):
     """(Content, findings). `gather_seconds` is how long picking up one basic raw solid by hand takes."""
     findings = []
     items = {i["id"]: Item(i["id"], i["form"], i.get("disposable", False), "value" in i,
-                             i.get("category") in USED_BY_PLAYER)
+                             i.get("category") in USED_BY_PLAYER, i.get("stack", 0))
              for i in data["items"].values()}
     parts = {f"machines/{m['id']}": Part(m["id"], _amounts(m["build_cost"]), m["kind"] in ("storage", "special", "power_storage"))
              for m in data["machines"].values()}
@@ -146,10 +146,20 @@ def convert(data, gather_seconds=2.0):
     order = {s["id"]: n for n, s in enumerate(rows)}
     finds = sorted(((order[u["stage"]], u["id"], frozenset(_unlock_names(u["gives"])))
                     for u in data["unlocks"].values() if u["how"] == "found"), key=lambda f: f[:2])
+    mounts = [(f"transports/{t['id']}", t["speed_cm_per_s"] / 100, t["slots"])
+              for t in data["transports"].values() if t["kind"] == "mount"]
+    carts = frozenset(f"transports/{t['id']}" for t in data["transports"].values() if t["kind"] == "cart")
+    fare = {kind: [f["id"] for f in data.get("fare", {}).values() if f.get("drink", False) == (kind == "drink")]
+            for kind in ("meal", "drink")}
+    stage_of = {r["id"]: n for n, r in enumerate(rows)}
+    walls = [(f"structures/{s['id']}", {u["item"]: u["per_day"] for u in s["upkeep"]})
+             for s in sorted(data.get("structures", {}).values(), key=lambda s: stage_of.get(s.get("stage"), 0)) if s.get("upkeep")]
+    fare_hours = data.get("balance", {}).get("fare_minutes", {}).get("value", 30) / 60
     return Content(items, parts, processes, [Stage(s["id"], s["planned_hours"]) for s in rows],
                    _goals(data, rows, tiers, findings),
                    frozenset(by["start"] | set(tiers.get(rows[0]["id"], ()) if rows else ())), frozenset(found),
                    [(n, names) for n, _, names in finds],
                    {r["id"]: {x["resource"] for x in r["resources"]} for r in data["regions"].values()},
                    {int(b["id"].rsplit("_", 1)[1]): b["value"] / 100 for b in data.get("balance", {}).values()
-                    if b["id"].startswith("team_delivery_pct_")}), findings
+                    if b["id"].startswith("team_delivery_pct_")},
+                   mounts, carts, fare, fare_hours, walls), findings

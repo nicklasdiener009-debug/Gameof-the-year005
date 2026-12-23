@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 
 from .checks import run_checks
-from .hours import check_hours, check_pace, estimate, load_assumptions
+from .hours import check_hours, check_pace, check_solo, estimate, load_assumptions
 from .load import LoadError, convert, read_folder
 
 
@@ -50,6 +50,7 @@ def main(argv=None):
                                 a["min_total_hours"] if o.min_total is None else o.min_total)
         if team == a["team_size"]:
             findings += check_pace(c, ests["typical"], a["longest_unlock_hours"], a["longest_delivery_share"], a["landmarks"])
+            findings += check_solo(c, smaller[1], a["solo_longest_factor"])
         print_hours(c, ests, team)
         for n, e in smaller.items():
             print(f"{f'typical, team of {n}':28}" + " / ".join(f"{h:.0f}" for h in e.per_stage().values()) + f" = {sum(e.per_stage().values()):.0f} h")
@@ -66,10 +67,10 @@ def main(argv=None):
 
 def print_hours(c, ests, team):
     print(f"\nHours for a team of {team}. The model is a guess until playtests; see assumptions.json.")
-    print(f"{'stage':20}{'planned':>8}" + "".join(f"{n:>9}" for n in ests) + f"{'machines':>10}   typical: plan/explore/build/wait")
+    print(f"{'stage':20}{'planned':>8}" + "".join(f"{n:>9}" for n in ests) + f"{'machines':>10}   typical: plan/explore/build/wait/haul")
     for s in c.stages:
         typical = [g for g in ests["typical"].goals if g.stage == s.id]
-        split = "/".join(f"{sum(getattr(g, k) for g in typical):.1f}" for k in ("design", "explore", "build", "wait"))
+        split = "/".join(f"{sum(getattr(g, k) for g in typical):.1f}" for k in ("design", "explore", "build", "wait", "haul"))
         print(f"{s.id:20}{s.planned_hours:8g}" + "".join(f"{e.per_stage().get(s.id, 0):9.1f}" for e in ests.values())
               + f"{typical[-1].machines_total if typical else 0:10}   {split}")
     print(f"{'total':20}{sum(s.planned_hours for s in c.stages):8g}"
