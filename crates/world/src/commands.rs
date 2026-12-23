@@ -236,8 +236,11 @@ impl World {
             }
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
-                let (right, forward) =
-                    if self.is_snared(id) { (ff_api::Axis::default(), ff_api::Axis::default()) } else { (right, forward) };
+                let (right, forward) = if self.is_snared(id) {
+                    (ff_api::Axis::default(), ff_api::Axis::default())
+                } else {
+                    (right, forward)
+                };
                 self.wish(who, (seen, turn), (yaw, pitch), (reach, buttons), (right, forward))
             }
             // `Fight` moves them
@@ -247,8 +250,7 @@ impl World {
                 if right != 0 || forward != 0 {
                     self.hours.raids.stop_pulling(id); // pulling a part takes both hands and standing still
                 }
-                let (right, forward, jump) =
-                    if self.is_snared(id) { (0, 0, false) } else { (right, forward, jump) };
+                let (right, forward, jump) = if self.is_snared(id) { (0, 0, false) } else { (right, forward, jump) };
                 // Nobody runs with a key part in both arms.
                 let sprint = sprint && self.hours.raids.carries(id).is_none();
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });

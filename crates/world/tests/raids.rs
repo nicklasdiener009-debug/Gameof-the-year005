@@ -1060,8 +1060,7 @@ mod here {
         north(&mut g, eve, 40);
         let on = |g: &Game| g.w.players().get(eve).unwrap().pos;
         let (caught, back) = (on(&g), Axis::new(-127));
-        let leave =
-            PlayerCommand::Move { right: Axis::default(), forward: back, turn: 0, jump: true, sprint: true };
+        let leave = PlayerCommand::Move { right: Axis::default(), forward: back, turn: 0, jump: true, sprint: true };
         for _ in 0..4 {
             g.try_as(eve, leave.clone()).unwrap();
             seconds(&mut g, 1);

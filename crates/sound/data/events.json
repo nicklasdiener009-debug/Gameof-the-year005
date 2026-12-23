@@ -42,6 +42,7 @@
   "PlayerCommand": {
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
     "Place": {"silent": "heard as Event.Placed"},
+    "Repair": "tool_hammer",
     "PlaceLine": {"silent": "heard as Event.Placed"},
     "Remove": {"silent": "heard as Event.Removed"},
     "SetRecipe": {"silent": "heard as SiteChange.SetRecipe"},
@@ -198,7 +199,9 @@
     "Portcullis": "portcullis_falls",
     "Clockwork": "clunk",
     "FalseHeart": {"silent": "must sound like any machine, or the sound would give it away"},
-    "RealHeart": {"silent": "a real machine, heard as its kind"}
+    "RealHeart": {"silent": "a real machine, heard as its kind"},
+    "SpikeBed": "alarm_wire",
+    "Snare": "wire_cut"
   },
   "Trick": {
     "Cutters": "wire_cut",
@@ -207,7 +210,8 @@
     "Bait": "dog_huff",
     "Wedge": "knock",
     "Key": "ratchet",
-    "Touchstone": "tick"
+    "Touchstone": "tick",
+    "Board": "knock"
   },
   "Sign": {
     "Through": {"silent": "what a tool notices; its alarm is Tool.*"},

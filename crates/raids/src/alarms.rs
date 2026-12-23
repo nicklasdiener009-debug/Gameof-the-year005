@@ -128,7 +128,9 @@ impl Raids {
             return None;
         }
         let noticed = match (on.tool, sign) {
-            (Tool::Tripwire {} | Tool::SpikeBed {} | Tool::Snare {}, Sign::Through) | (Tool::Bell {}, Sign::Blow) => true,
+            (Tool::Tripwire {} | Tool::SpikeBed {} | Tool::Snare {}, Sign::Through) | (Tool::Bell {}, Sign::Blow) => {
+                true
+            }
             (Tool::Geese {}, Sign::Near { mm, soft }) => mm <= if soft { rules.geese_soft_mm } else { rules.geese_mm },
             (Tool::Mirror {}, Sign::Seen { mm, .. }) => mm <= rules.mirror_mm,
             _ => false,
