@@ -13,7 +13,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, Unlock, UnlockId};
 use ff_hands::{Section, What};
-use ff_protocol::{BodyNews, CartTrip, End, FindSeen, JoinCode, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
+use ff_protocol::{BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -193,6 +193,8 @@ pub struct View {
     pub progress: TeamNews,
     /// The very rare finds there are just now.
     pub finds: Vec<FindSeen>,
+    /// The great fair, plague or siege there is just now.
+    pub calls: Vec<CallSeen>,
     /// Where a key part lies on the ground, as the raid news last told it.
     pub part_lies: Option<Pos>,
     /// Lets others into the team. Empty before the server has let us in, and without one.
@@ -232,6 +234,7 @@ impl View {
             unlocks: Some(BTreeSet::new()),
             progress: TeamNews::default(),
             finds: vec![],
+            calls: vec![],
             part_lies: None,
             join_code: JoinCode::default(),
             learned: 0,

@@ -462,6 +462,14 @@ impl Online {
                 }
                 view.finds = list;
             }
+            ServerMessage::Calls { mut list } => {
+                let kinds = view.content.calls.len();
+                list.retain(|c| usize::from(c.kind) < kinds);
+                if list.iter().any(|c| !view.in_the_world(c.pos)) {
+                    return self.impossible(view);
+                }
+                view.calls = list;
+            }
             ServerMessage::Bag { slots } => {
                 view.slots = slots;
                 self.bag_came = true;
@@ -613,6 +621,7 @@ impl Online {
         self.carts.clear();
         view.routes.clear();
         view.finds.clear();
+        view.calls.clear();
         self.asked.clear();
         self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();

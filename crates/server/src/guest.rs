@@ -11,7 +11,7 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, Delivery, FindSeen, LessonNews, Mount, MountPlace, MoveInbox, Moving,
+    Answer, Answered, Body, BodyNews, CallSeen, CartSeen, Delivery, FindSeen, LessonNews, Mount, MountPlace, MoveInbox, Moving,
     Numbered, Offer, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
 };
 use ff_world::World;
@@ -165,6 +165,8 @@ pub struct Guest {
     told: Option<TeamNews>,
     /// The finds, as it was told.
     finds: Vec<FindSeen>,
+    /// The calls, as it was told.
+    calls: Vec<CallSeen>,
     /// See `fights::fighters`.
     fights_over: u32,
     /// The last `Health`; none yet is a whole one.
@@ -191,6 +193,27 @@ fn finds_for(world: &World, team: TeamId) -> Vec<FindSeen> {
         })
     };
     world.finds().iter().filter_map(seen).collect()
+}
+
+/// The calls as a member of `team` learns of them.
+fn calls_for(world: &World, team: TeamId) -> Vec<CallSeen> {
+    let tick = world.step() / STEPS_PER_TICK;
+    let at = |played: u64| (tick + played).saturating_sub(world.call_ticks());
+    let kind = |id: &str| world.content().calls.iter().position(|k| k.id == id);
+    let seen = |c: &ff_world::Call| {
+        let share = c.teams.get(&team);
+        Some(CallSeen {
+            number: c.number,
+            kind: kind(&c.kind)? as u16,
+            pos: c.pos,
+            begins: at(c.begins),
+            ends: at(c.ends),
+            given: share.map_or(0, |s| s.given),
+            answered: share.is_some_and(|s| s.answered),
+            left: share.map_or(0, |s| s.left.values().sum()),
+        })
+    };
+    world.calls().iter().filter_map(seen).collect()
 }
 
 fn team_news(game: &Game, team: TeamId) -> TeamNews {
@@ -257,6 +280,7 @@ impl Guest {
             fights_over: 0,
             health: None,
             finds: vec![],
+            calls: vec![],
         }
     }
 
@@ -344,6 +368,11 @@ impl Guest {
         if self.finds != finds {
             self.finds.clone_from(&finds);
             out.push(ServerMessage::Finds { list: finds });
+        }
+        let calls = calls_for(world, self.team);
+        if self.calls != calls {
+            self.calls.clone_from(&calls);
+            out.push(ServerMessage::Calls { list: calls });
         }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));

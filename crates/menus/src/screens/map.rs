@@ -366,6 +366,23 @@ impl Map {
 
     /// The very rare finds, always in sight: a gold star with a ring that says whose it is.
     fn finds(&self, kit: &Kit, p: &Painter, view: &View, over: Option<Pos2>, tip: &mut Option<(String, Vec2)>) {
+        // A great fair, plague or siege: the same star in a wider ring of its own.
+        for c in list(&self.finds["calls"]) {
+            if num(&c["ends_s"]) <= 0.0 && num(&c["left"]) <= 0.0 {
+                continue;
+            }
+            let on = place(c);
+            let at = view.at(on.x, on.y);
+            if !view.room.expand(30.0).contains(at) {
+                continue;
+            }
+            p.circle(at, 24.0, fine::DEEP.gamma_multiply(0.9), Stroke::new(2.5, GOLD));
+            p.circle_stroke(at, 29.0, Stroke::new(1.5, GOLD));
+            star(p, at, 1.5);
+            if over.is_some_and(|m| m.distance(at) < 29.0) {
+                *tip = Some((kit.say(&format!("call.{}", text_of(&c["id"]))), on));
+            }
+        }
         for f in list(&self.finds["list"]) {
             let on = place(f);
             let at = view.at(on.x, on.y);
@@ -378,20 +395,7 @@ impl Map {
                 _ => GOLD,
             };
             p.circle(at, 17.0, fine::DEEP.gamma_multiply(0.9), Stroke::new(2.5, held));
-            // Four long points and four short ones.
-            let point = |k: usize| {
-                let far = if k % 2 == 1 {
-                    3.5
-                } else if k.is_multiple_of(4) {
-                    12.0
-                } else {
-                    7.5
-                };
-                at + Vec2::angled(k as f32 * TAU / 16.0 - TAU / 4.0) * far
-            };
-            for k in (0..16).step_by(2) {
-                p.add(Shape::convex_polygon(vec![at, point(k + 15), point(k), point(k + 1)], GOLD, Stroke::NONE));
-            }
+            star(p, at, 1.0);
             if over.is_some_and(|m| m.distance(at) < 18.0) {
                 *tip = Some((kit.say(&format!("find.{}", text_of(&f["id"]))), on));
             }
@@ -577,5 +581,22 @@ mod tests {
         // North is up.
         assert!(view.at(300.0, 0.0).y < room.center().y);
         assert!((view.land(view.at(120.0, 77.0)) - vec2(120.0, 77.0)).length() < 0.01);
+    }
+}
+
+/// A gold star of four long points and four short ones.
+fn star(p: &Painter, at: Pos2, size: f32) {
+    let point = |k: usize| {
+        let far = if k % 2 == 1 {
+            3.5
+        } else if k.is_multiple_of(4) {
+            12.0
+        } else {
+            7.5
+        };
+        at + Vec2::angled(k as f32 * TAU / 16.0 - TAU / 4.0) * far * size
+    };
+    for k in (0..16).step_by(2) {
+        p.add(Shape::convex_polygon(vec![at, point(k + 15), point(k), point(k + 1)], GOLD, Stroke::NONE));
     }
 }

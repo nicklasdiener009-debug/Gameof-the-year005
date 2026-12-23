@@ -85,6 +85,8 @@ pub struct Listening {
     now: f64,
     next: f64,
     next_far: f64,
+    /// When the sound of the fair, plague or siege is over.
+    next_bed: f64,
     land: Land,
     build: usize,
     remove: usize,
@@ -112,6 +114,7 @@ impl Listening {
             now: 0.0,
             next: 0.0,
             next_far: 0.0,
+            next_bed: 0.0,
             land: Land::default(),
             build,
             remove,
@@ -159,6 +162,10 @@ impl Listening {
                 41 => "Event.HorseUp",
                 42 => "Event.RouteSet",
                 43 => "Event.RouteGone",
+                80 => "Event.CallForetold",
+                81 => "Event.CallBegan",
+                82 => "Event.CallAnswered",
+                83 => "Event.CallOver",
                 _ => continue,
             };
             if matches!(n.what, 10 | 11) {
@@ -171,7 +178,8 @@ impl Listening {
             // Many at once are one.
             if !said.contains(&name) {
                 said.push(name);
-                self.event(name, 0, at);
+                let which = if matches!(n.what, 80 | 81) { usize::try_from(n.item).unwrap_or(0) } else { 0 };
+                self.event(name, which, at);
             }
         }
         for d in doors {
@@ -212,6 +220,25 @@ impl Listening {
             working.insert(key, (does.doing, next));
         }
         self.working = working;
+    }
+
+    /// The great fair, plague or siege can be heard from its place while it is on.
+    fn beds(&mut self, client: &Client) {
+        if self.now < self.next_bed {
+            return;
+        }
+        let (tick, _) = client.moment();
+        let on = client.calls().iter().find(|c| (c.begins..c.ends).contains(&tick));
+        let Some((call, kind)) = on.and_then(|c| Some((c, client.content().calls.get(usize::from(c.kind))?))) else {
+            return;
+        };
+        let at = [call.pos.x, call.pos.y, call.pos.z].map(|mm| mm as f32 / 1000.0);
+        let name = format!("event_{}_bed", kind.id);
+        let book = self.ear.book();
+        let Some(take) = book.find(&name).and_then(|s| book.sounds[s].takes.first()) else { return };
+        let seconds = take.len() as f64 / f64::from(ff_sound::RATE as u32);
+        self.play(&name, Some(at), 1.0);
+        self.next_bed = self.now + seconds;
     }
 
     /// Once a picture, after the update and after [`Drawing::show`]. `built` and `gone`: what the
@@ -267,6 +294,7 @@ impl Listening {
         }
 
         self.workers(client);
+        self.beds(client);
         // The same for every player, from the tick alone.
         let sky = ff_weather::at(0, tick);
         let share = |n: i32| n as f32 / ff_weather::ALL as f32;

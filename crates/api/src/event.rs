@@ -84,5 +84,11 @@ wire_enum! {
         66 FindOpened { kind: u16, pos: Pos, team: TeamId },
         /// Nobody came for it in time.
         67 FindGone { kind: u16 },
+        /// A great fair, plague or siege. `kind` is its place among the calls of the content.
+        80 CallForetold { kind: u16, pos: Pos },
+        81 CallBegan { kind: u16, pos: Pos },
+        /// A team has brought all that was asked and has the prize.
+        82 CallAnswered { kind: u16, team: TeamId },
+        83 CallOver { kind: u16 },
     }
 }

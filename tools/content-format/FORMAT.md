@@ -13,7 +13,7 @@ Everything in the game that is a thing or a number lives here, not in code.
     <folder>/format.json          {"format": 1}
     <folder>/<kind>/<any>.json    a list of entries
 
-Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts finds`.
+Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts finds calls`.
 Split a kind over as many files as you like (one per stage works well), so that people can work side by side.
 
 ## Rules for every entry
@@ -79,6 +79,8 @@ Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions
 **clocks**: `id* name* region* stage* at_m* reach_m* strength_pct* goods*`. A stopped clock in the world at `[x, z]` that a team can mend with `goods`. It then helps everything within its reach.
 
 **finds**: `id* name* parts* drawings* stays_minutes*` description. Very rare things that come down in the world. Who holds the place gets `drawings` plans or recipes that are only ever found, and `parts` key parts. How often and how hard to open: the `find_*` numbers in balance.
+
+**calls**: `id* name* wants* amount* drawings* parts* coins* gift_parts* stays_minutes*` pauses_raids description. The great fair, plague and siege. A team whose member reaches the site gets one found plan and `gift_parts` key parts. A team that brings `amount` of `wants` there gets `drawings` plans, `parts` key parts and `coins`. How often: the `call_*` numbers in balance.
 
 **rarities**: `id* name* order* color*` such as `#3a7bd5`. The colour tiers of weapons and loot, from common to rarest. Show the name as well as the colour, because not everyone sees colours the same.
 

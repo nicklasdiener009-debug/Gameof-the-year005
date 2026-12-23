@@ -4,10 +4,12 @@
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
 //! taking down many things at once and what waits then, `sites.rs` whose site is whose,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
-//! `fights.rs` who fights whom, `finds.rs` the very rare finds, `state.rs` how a world is written and read, and the proof
+//! `fights.rs` who fights whom, `finds.rs` the very rare finds,
+//! `calls.rs` the great fair, the plague and the siege, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
+mod calls;
 mod carts;
 mod commands;
 mod defences;
@@ -23,6 +25,7 @@ mod sites;
 mod state;
 mod travel;
 
+pub use calls::{Call, Calls, Share};
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use finds::{Find, Finds};
 pub use parcels::Parcel;
@@ -65,6 +68,7 @@ pub struct World {
     fights: Fights,
     parcels: BTreeMap<EntityId, Parcel>,
     finds: Finds,
+    calls: Calls,
     sites: Sites,
     hours: RaidHours,
     expedition: Option<round::Expedition>,
@@ -105,6 +109,7 @@ impl World {
             fights,
             parcels: BTreeMap::new(),
             finds: Finds::default(),
+            calls: Calls::default(),
             sites,
             hours,
             expedition: None,
@@ -174,6 +179,7 @@ impl World {
             self.tick_raids();
             self.tick_raiders();
             self.tick_finds();
+            self.tick_calls();
         }
     }
 

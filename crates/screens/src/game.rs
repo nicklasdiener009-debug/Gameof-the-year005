@@ -274,6 +274,7 @@ pub struct Game {
     pub land: Land,
     pub around: Around,
     pub finds: Vec<crate::map::Find>,
+    pub calls: Vec<crate::map::Call>,
 }
 
 /// `price` in coins for one; `left` for today.

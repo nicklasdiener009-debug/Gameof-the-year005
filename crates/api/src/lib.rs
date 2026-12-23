@@ -311,6 +311,10 @@ mod tests {
             (Event::FindFell { kind: 1, pos: Pos::new(1, -1, 2) }, &[65, 1, 2, 1, 4]),
             (Event::FindOpened { kind: 1, pos: Pos::new(1, -1, 2), team: TeamId(3) }, &[66, 1, 2, 1, 4, 3]),
             (Event::FindGone { kind: 1 }, &[67, 1]),
+            (Event::CallForetold { kind: 1, pos: Pos::new(1, -1, 2) }, &[80, 1, 2, 1, 4]),
+            (Event::CallBegan { kind: 1, pos: Pos::new(1, -1, 2) }, &[81, 1, 2, 1, 4]),
+            (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
+            (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
         tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 61), (64, 67)]);
         golden(vec![

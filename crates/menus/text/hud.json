@@ -50,5 +50,13 @@
 	"find.ours": "You are opening it: {n}%",
 	"find.theirs": "Another team is opening it: {n}%",
 	"find.contested": "Fought over. Drive them off.",
-	"find.yours": "Yours. Still in it: {n}. Stand by it."
+	"find.yours": "Yours. Still in it: {n}. Stand by it.",
+	"call.fair": "The Great Fair",
+	"call.plague": "The Plague",
+	"call.siege": "The Siege",
+	"call.coming": "Begins in {time}",
+	"call.ends": "Over in {time}",
+	"call.bring": "Bring {item}: {given} of {amount}",
+	"call.won": "The prize is yours.",
+	"call.yours": "Yours. Waiting there: {n}. Stand by it."
 }

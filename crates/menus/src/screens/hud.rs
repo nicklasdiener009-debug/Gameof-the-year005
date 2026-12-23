@@ -57,7 +57,9 @@ impl Hud {
         self.plan(&p, kit, screen);
         hands(&p, kit, play, screen);
         self.wounds(&p, kit, play, screen);
-        self.find(&p, kit, screen);
+        if !self.call(&p, kit, screen) {
+            self.find(&p, kit, screen);
+        }
     }
 
     /// A leaf from the notebook: the lesson and its tasks. After a while only the tasks stay.
@@ -158,6 +160,76 @@ impl Hud {
         }
     }
 
+    /// Where the great fair, plague or siege is, and what is asked. It takes the place of the
+    /// find while there is one to take part in. Says whether it drew.
+    fn call(&self, p: &Painter, kit: &Kit, screen: Rect) -> bool {
+        let all = list(&self.finds["calls"]);
+        let on = all.iter().find(|c| num(&c["ends_s"]) > 0.0);
+        let waits = || all.iter().find(|c| num(&c["left"]) > 0.0);
+        let Some(c) = on.or_else(waits) else { return false };
+        let w = &kit.words;
+        let (falls, ends) = (num(&c["begins_s"]), num(&c["ends_s"]));
+        let when = if falls > 0.0 {
+            w.with("call.coming", &[("time", &clock(falls))])
+        } else if ends > 0.0 {
+            w.with("call.ends", &[("time", &clock(ends))])
+        } else {
+            String::new()
+        };
+        let answered = c["answered"].as_bool().unwrap_or(false);
+        let (what, colour) = if num(&c["left"]) > 0.0 && (answered || ends <= 0.0) {
+            (w.with("call.yours", &[("n", &w.number(num(&c["left"]), 0))]), GOLD)
+        } else if answered {
+            (w.say("call.won"), GOLD)
+        } else {
+            let item = w.name("item", text_of(&c["wants"]));
+            let (given, amount) = (w.number(num(&c["given"]), 0), w.number(num(&c["amount"]), 0));
+            (w.with("call.bring", &[("item", &item), ("given", &given), ("amount", &amount)]), TEXT)
+        };
+        let title = w.say(&format!("call.{}", text_of(&c["id"])));
+        let open = !answered && ends > 0.0;
+        let bar = open.then(|| (num(&c["given"]) / num(&c["amount"]).max(1.0)) as f32);
+        let lines = [(self.place(kit, c), TEXT), (when, SOFT), (what, colour)];
+        self.card(p, kit, screen, &title, lines, bar.map(|b| (b, GOLD)));
+        true
+    }
+
+    /// How far and which way something with `x` and `z` is from the player.
+    fn place(&self, kit: &Kit, at: &Value) -> String {
+        let to = vec2(
+            (num(&at["x"]) - num(&self.finds["me"]["x"])) as f32,
+            (num(&at["z"]) - num(&self.finds["me"]["z"])) as f32,
+        );
+        kit.words.with("find.place", &[("distance", &map::metres(kit, to.length())), ("way", &map::way(kit, to))])
+    }
+
+    /// A leaf in the upper left corner: a title, its lines and, when there is one, a bar.
+    fn card(
+        &self,
+        p: &Painter,
+        kit: &Kit,
+        screen: Rect,
+        title: &str,
+        lines: [(String, Color32); 3],
+        bar: Option<(f32, Color32)>,
+    ) {
+        let lines: Vec<_> = lines.into_iter().filter(|(words, _)| !words.is_empty()).collect();
+        let tall = 46.0 + lines.len() as f32 * 24.0 + if bar.is_some() { 20.0 } else { 0.0 };
+        let on = Rect::from_min_size(pos2(screen.left() + 16.0, screen.top() + 16.0), vec2(LEAF, tall));
+        kit.look.plate(p, "leaf", on.expand(4.0));
+        let at = on.min + vec2(16.0, 0.0);
+        kit.write_in(p, at + vec2(0.0, 8.0), LEAF - 32.0, title, 27.0, HEAD, Weight::Title);
+        let mut y = 52.0;
+        for (words, colour) in lines {
+            kit.write(p, at + vec2(0.0, y), Align2::LEFT_CENTER, &words, SMALL, colour, Weight::Medium);
+            y += 24.0;
+        }
+        if let Some((part, colour)) = bar {
+            let rect = Rect::from_min_size(at + vec2(0.0, y - 8.0), vec2(LEAF - 32.0, 13.0));
+            kit.bar(p, rect, part, colour);
+        }
+    }
+
     /// Where the very rare find is, and what to do about it. Nothing while there is none.
     fn find(&self, p: &Painter, kit: &Kit, screen: Rect) {
         let all = list(&self.finds["list"]);
@@ -166,15 +238,7 @@ impl Hud {
         let ours = || all.iter().find(|f| text_of(&f["opened"]) == "us" && num(&f["left"]) > 0.0);
         let Some(f) = open.or_else(ours) else { return };
         let w = &kit.words;
-        let to = vec2(
-            (num(&f["x"]) - num(&self.finds["me"]["x"])) as f32,
-            (num(&f["z"]) - num(&self.finds["me"]["z"])) as f32,
-        );
-        let place = w.with("find.place", &[("distance", &map::metres(kit, to.length())), ("way", &map::way(kit, to))]);
-        let clock = |s: f64| {
-            let s = s.ceil().max(0.0) as u64;
-            format!("{}:{:02}", s / 60, s % 60)
-        };
+        let place = self.place(kit, f);
         let percent = w.number(num(&f["percent"]), 0);
         let (holder, falls) = (text_of(&f["holder"]), num(&f["falls_s"]));
         let (when, what, colour) = if text_of(&f["opened"]) == "us" {
@@ -189,24 +253,10 @@ impl Hud {
                 _ => (when, w.say("find.how"), TEXT),
             }
         };
-        let lines = [(place, TEXT), (when, SOFT), (what, colour)];
-        let lines: Vec<_> = lines.into_iter().filter(|(words, _)| !words.is_empty()).collect();
         let opening = !holder.is_empty() && text_of(&f["opened"]).is_empty();
-        let tall = 46.0 + lines.len() as f32 * 24.0 + if opening { 20.0 } else { 0.0 };
-        let on = Rect::from_min_size(pos2(screen.left() + 16.0, screen.top() + 16.0), vec2(LEAF, tall));
-        kit.look.plate(p, "leaf", on.expand(4.0));
-        let at = on.min + vec2(16.0, 0.0);
+        let bar = opening.then(|| (num(&f["percent"]) as f32 / 100.0, if holder == "us" { GOLD } else { BAD }));
         let title = w.say(&format!("find.{}", text_of(&f["id"])));
-        kit.write_in(p, at + vec2(0.0, 8.0), LEAF - 32.0, &title, 27.0, HEAD, Weight::Title);
-        let mut y = 52.0;
-        for (words, colour) in lines {
-            kit.write(p, at + vec2(0.0, y), Align2::LEFT_CENTER, &words, SMALL, colour, Weight::Medium);
-            y += 24.0;
-        }
-        if opening {
-            let bar = Rect::from_min_size(at + vec2(0.0, y - 8.0), vec2(LEAF - 32.0, 13.0));
-            kit.bar(p, bar, num(&f["percent"]) as f32 / 100.0, if holder == "us" { GOLD } else { BAD });
-        }
+        self.card(p, kit, screen, &title, [(place, TEXT), (when, SOFT), (what, colour)], bar);
     }
 
     /// What the plan kept on the screen still needs: each machine with how many stand of
@@ -471,4 +521,10 @@ mod tests {
             }
         }
     }
+}
+
+/// Seconds as minutes and seconds.
+fn clock(s: f64) -> String {
+    let s = s.ceil().max(0.0) as u64;
+    format!("{}:{:02}", s / 60, s % 60)
 }

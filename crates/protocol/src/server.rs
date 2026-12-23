@@ -91,6 +91,9 @@ messages! {
         /// All the very rare finds there are just now, whenever anything about them changes.
         /// Everybody learns of them, wherever they are.
         34 Finds { list: Vec<FindSeen> } Reliable 512;
+        /// The great fair, plague or siege that is foretold or on, and what of an earlier one
+        /// still waits, as the own team stands in it.
+        46 Calls { list: Vec<CallSeen> } Reliable 512;
     }
 }
 
@@ -148,6 +151,29 @@ wire_struct! {
         pub left: u32,
     }
 }
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct CallSeen {
+        /// Counted from 1, never used twice in a world.
+        pub number: u32,
+        /// Its place among the calls of the content.
+        pub kind: u16,
+        pub pos: Pos,
+        /// The tick of the world at which it begins and at which it is over.
+        pub begins: u64,
+        pub ends: u64,
+        /// How many of the wanted goods the own team has brought.
+        pub given: u32,
+        /// Whether the prize is theirs.
+        pub answered: bool,
+        /// How many things still wait there for them.
+        pub left: u32,
+    }
+}
+
+/// More calls than this there never are at once.
+pub const MOST_CALLS: usize = 4;
 
 /// More finds than this there never are at once.
 pub const MOST_FINDS: usize = 8;
@@ -506,6 +532,7 @@ impl ServerMessage {
                 parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
+            Self::Calls { list } => list.len() <= MOST_CALLS,
             Self::Finds { list } => list.len() <= MOST_FINDS && list.iter().all(|f| f.percent <= 100),
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {

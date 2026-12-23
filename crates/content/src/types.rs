@@ -355,6 +355,25 @@ pub struct FindKind {
     pub stays_minutes: u32,
 }
 
+/// A great fair, a plague or a siege: far rarer than a find. Whoever comes gets a gift, and
+/// a team that brings the goods there gets the prize. Saves name it by its text id.
+#[derive(Clone, Debug)]
+pub struct CallKind {
+    pub id: String,
+    /// The goods a team must bring, and how many.
+    pub wants: ItemId,
+    pub amount: u32,
+    /// The prize: plans that are only ever found, key parts and coins.
+    pub drawings: u32,
+    pub parts: u32,
+    pub coins: u32,
+    /// The gift for having come: one plan and so many key parts.
+    pub gift_parts: u32,
+    pub stays_minutes: u32,
+    /// Nobody signs up for a raid while it lasts.
+    pub pauses_raids: bool,
+}
+
 /// Everything from the content folder. An id is the place in its list.
 #[derive(Clone, Debug)]
 pub struct Content {
@@ -368,6 +387,7 @@ pub struct Content {
     pub unlocks: Vec<Unlock>,
     pub clocks: Vec<Clock>,
     pub finds: Vec<FindKind>,
+    pub calls: Vec<CallKind>,
     /// What a player can put into the slots of a machine, by item.
     pub parts: Vec<SlotPart>,
     /// The names for people of each list, by the name of its folder. See `title`.

@@ -1,0 +1,146 @@
+//! The great fair, the plague and the siege: far apart, won by bringing goods, each team
+//! for itself, and nothing about them is lost in a save.
+
+mod common;
+
+use common::*;
+use ff_api::*;
+use ff_content::Content;
+use ff_world::Call;
+
+const MINUTE: u32 = 60 * 60;
+const SECOND: u32 = 60;
+
+/// The first after a minute, down at once, three crafts of the goods (a hundred each) win it. No finds in between.
+fn quick() -> Content {
+    let mut c = easy_content(false);
+    c.finds.clear();
+    for (id, value) in [
+        ("call_gap_min_minutes", 1),
+        ("call_gap_max_minutes", 1),
+        ("call_warning_minutes", 0),
+        ("find_near_m", 15),
+        ("find_far_m", 40),
+    ] {
+        c.balance.insert(id.into(), value);
+    }
+    for call in &mut c.calls {
+        call.amount = 300;
+    }
+    c
+}
+
+fn begins(g: &mut Game) -> Call {
+    g.run(MINUTE + SECOND);
+    g.w.calls().last().expect("a call").clone()
+}
+
+fn wanted(g: &Game, call: &Call) -> String {
+    let c = g.w.content();
+    let kind = c.calls.iter().find(|k| k.id == call.kind).unwrap();
+    c.item(kind.wants).unwrap().id.clone()
+}
+
+fn go(g: &mut Game, who: PlayerId, call: &Call) {
+    let me = std::mem::replace(&mut g.me, who);
+    g.walk(call.pos.x, call.pos.z);
+    g.me = me;
+}
+
+fn answered(events: &[Event]) -> Vec<TeamId> {
+    events.iter().filter_map(|e| if let Event::CallAnswered { team, .. } = e { Some(*team) } else { None }).collect()
+}
+
+#[test]
+fn coming_gives_a_gift_and_bringing_the_goods_wins_the_prize() {
+    let mut g = Game::new(quick());
+    let ada = g.me;
+    let call = begins(&mut g);
+    assert!(g.w.take_events().iter().any(|e| matches!(e, Event::CallBegan { .. })));
+    let coins = g.w.progress().team(TeamId(0)).unwrap().coins();
+
+    let item = wanted(&g, &call);
+    g.conjure(&[&item, &item]);
+    go(&mut g, ada, &call);
+    g.run(2 * SECOND);
+    let share = g.w.calls()[0].teams[&TeamId(0)].clone();
+    assert_eq!((share.given, share.answered, g.has(&item)), (200, false, 0), "what she had is handed over");
+    let gifted: u32 = g.w.content().parts.iter().map(|p| g.w.players().get(ada).unwrap().bag.count(p.item)).sum();
+    assert!(gifted >= g.w.content().calls[0].gift_parts.min(1), "the gift for coming");
+
+    g.conjure(&[&item, &item]);
+    g.run(2 * SECOND);
+    let seen = g.w.take_events();
+    assert_eq!(answered(&seen), [TeamId(0)]);
+    assert_eq!(g.has(&item), 100, "no more than was asked");
+    let c = g.w.content().clone();
+    let kind = c.calls.iter().find(|k| k.id == call.kind).unwrap();
+    assert_eq!(g.w.progress().team(TeamId(0)).unwrap().coins(), coins + u64::from(kind.coins));
+    let parts: u32 = c.parts.iter().map(|p| g.w.players().get(ada).unwrap().bag.count(p.item)).sum();
+    assert!(parts >= kind.parts + kind.gift_parts, "{parts}");
+    assert!(g.w.imbalance().is_empty(), "{:?}", g.w.imbalance());
+
+    g.run(5 * SECOND);
+    assert!(answered(&g.w.take_events()).is_empty(), "won once");
+}
+
+#[test]
+fn each_team_wins_for_itself_and_the_next_one_is_another() {
+    let mut g = Game::new(quick());
+    let ada = g.me;
+    let eve = g.join("Eve", 2);
+    let call = begins(&mut g);
+    let item = wanted(&g, &call);
+    for who in [ada, eve] {
+        let me = std::mem::replace(&mut g.me, who);
+        g.conjure(&[&item, &item, &item]);
+        g.me = me;
+    }
+    g.w.take_events();
+    for who in [ada, eve] {
+        go(&mut g, who, &call);
+    }
+    g.run(2 * SECOND);
+    let teams = &g.w.calls()[0].teams;
+    assert_eq!([teams[&TeamId(0)].answered, teams[&TeamId(2)].answered], [true, true]);
+
+    let stays = g.w.calls()[0].ends - g.w.call_ticks();
+    g.run(u32::try_from(stays * ff_base::STEPS_PER_TICK).unwrap() + 2 * MINUTE);
+    assert!(g.w.take_events().iter().any(|e| matches!(e, Event::CallOver { .. })));
+    let next = g.w.calls().last().expect("the next").clone();
+    assert!(next.number == 2 && next.kind != call.kind);
+}
+
+#[test]
+fn nobody_signs_up_to_raid_while_the_plague_is_about() {
+    let mut c = quick();
+    c.calls.retain(|k| k.pauses_raids);
+    let mut g = Game::new(c);
+    begins(&mut g);
+    assert_eq!(g.attempt(PlayerCommand::SignUp { hour: 1 }), Err(Refusal::NotPossibleHere {}));
+}
+
+#[test]
+fn a_save_keeps_it_halfway() {
+    let play = || {
+        let mut g = Game::new(quick());
+        let call = begins(&mut g);
+        let item = wanted(&g, &call);
+        g.conjure(&[&item]);
+        let ada = g.me;
+        go(&mut g, ada, &call);
+        g.run(2 * SECOND);
+        g
+    };
+    let (mut a, mut b) = (play(), play());
+    assert!(a.w.sections() == b.w.sections());
+    assert_eq!(a.w.calls()[0].teams[&TeamId(0)].given, 100);
+    let mut c = loaded(&a.w, &a.w.sections()).unwrap();
+    assert!(c.sections() == a.w.sections());
+    for _ in 0..5 * SECOND {
+        a.w.advance();
+        b.w.advance();
+        c.advance();
+    }
+    assert!(a.w.sections() == b.w.sections() && a.w.sections() == c.sections());
+}
