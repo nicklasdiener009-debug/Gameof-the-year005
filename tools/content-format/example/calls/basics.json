@@ -1,0 +1,3 @@
+[
+  {"id": "fair", "name": "Fair", "wants": "log", "amount": 20, "drawings": 1, "parts": 4, "coins": 100, "gift_parts": 1, "stays_minutes": 60, "description": "Traders come from far off."}
+]

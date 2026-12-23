@@ -93,6 +93,28 @@ pub struct OldMachine {
     pub percent: f64,
 }
 
+/// A great fair, plague or siege. Everybody knows of it, wherever they are.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Call {
+    /// Its kind in the content.
+    pub id: String,
+    pub x: f64,
+    pub z: f64,
+    /// Seconds until it begins; 0 once it is on.
+    pub begins_s: f64,
+    /// Seconds until it is over; 0 once it is.
+    pub ends_s: f64,
+    /// The item that is wanted, how many, and how many of them we have brought.
+    pub wants: String,
+    pub amount: u32,
+    pub given: u32,
+    /// Whether the prize is ours.
+    pub answered: bool,
+    /// How many things still wait there for us.
+    pub left: u32,
+}
+
 /// What changes. Nobody of another team is ever in here.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]

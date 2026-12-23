@@ -5,7 +5,16 @@
   {"id": "fallen_star", "name": "The Fallen Star", "parts": 10, "drawings": 1, "stays_minutes": 45, "description": "Iron from the sky, and rare parts forged from it."},
   {"id": "lost_caravan", "name": "The Lost Caravan", "parts": 14, "drawings": 1, "stays_minutes": 60, "description": "Wagons that never arrived, still loaded."}
  ],
+ "calls": [
+  {"id": "fair", "name": "The Great Fair", "wants": "rope", "amount": 200, "drawings": 4, "parts": 30, "coins": 20000, "gift_parts": 6, "stays_minutes": 90, "description": "Tents go up and traders come from far off. They need rope."},
+  {"id": "plague", "name": "The Plague", "wants": "brick", "amount": 400, "drawings": 5, "parts": 40, "coins": 10000, "gift_parts": 6, "stays_minutes": 90, "pauses_raids": true, "description": "Hearths are needed to keep the sick apart. Nobody raids while it lasts."},
+  {"id": "siege", "name": "The Siege", "wants": "plank", "amount": 400, "drawings": 4, "parts": 45, "coins": 15000, "gift_parts": 6, "stays_minutes": 90, "description": "A town beyond the walls is cut off. Planks for bridges would free it."}
+ ],
  "balance": [
+  {"id": "call_gap_min_minutes", "value": 2400, "unit": "minutes_of_play", "min": 1, "max": 100000, "note": "From one great fair, plague or siege to the next: at least this, at most call_gap_max_minutes."},
+  {"id": "call_gap_max_minutes", "value": 4200, "unit": "minutes_of_play", "min": 1, "max": 100000},
+  {"id": "call_warning_minutes", "value": 20, "unit": "minutes_of_play", "min": 0, "max": 120},
+  {"id": "call_radius_m", "value": 12, "unit": "metres", "min": 2, "max": 50, "note": "Within this of its place one has come to it."},
   {"id": "find_gap_min_minutes", "value": 1200, "unit": "minutes_of_play", "min": 1, "max": 100000, "note": "From one find to the next: at least this, at most find_gap_max_minutes."},
   {"id": "find_gap_max_minutes", "value": 1800, "unit": "minutes_of_play", "min": 1, "max": 100000},
   {"id": "find_warning_minutes", "value": 10, "unit": "minutes_of_play", "min": 0, "max": 120, "note": "So long it is known where it will come down before it does, so that everybody can set out."},

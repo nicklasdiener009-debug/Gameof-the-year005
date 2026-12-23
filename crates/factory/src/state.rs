@@ -3,7 +3,8 @@
 
 use crate::belt::LAST_TICK;
 use crate::node::{
-    boosts, fastest, fits, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_RANK, MOST_SHARE, MOST_SPEED, NONE,
+    boosts, fastest, fits, Aid, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_RANK, MOST_SHARE, MOST_SPEED,
+    NONE,
 };
 use crate::power::Pin;
 use crate::site::{
@@ -193,8 +194,17 @@ impl Site {
                 node.guild.map(|guild| (*entity, guild, runs, extras))
             })
             .collect();
+        let aided: Vec<_> = self
+            .built
+            .iter()
+            .filter_map(|(entity, b)| {
+                let Built::Node(n) = b else { return None };
+                let aid = self.nodes[*n].aid;
+                (aid != Aid::default()).then_some((*entity, (aid.speed, aid.force)))
+            })
+            .collect();
         // Each of these lists stands after the ones before it, if need be empty ones.
-        let after_heights = !crafted.is_empty();
+        let after_heights = !crafted.is_empty() || !aided.is_empty();
         let after_towers = !heights.is_empty() || after_heights;
         let after_yards = !towers.is_empty() || after_towers;
         let after_boosts = !yards.is_empty() || after_yards;
@@ -236,6 +246,9 @@ impl Site {
                 (entity, guild).put(out);
                 (runs, extras).put(out);
             }
+        }
+        if !aided.is_empty() {
+            aided.put(out);
         }
     }
 
@@ -423,7 +436,11 @@ impl Site {
             }
         }
         if r.left() > 0 {
-            site.read_crafts(content, r)?;
+            let crafted = site.read_crafts(content, r)?;
+            check(crafted > 0 || r.left() > 0)?;
+        }
+        if r.left() > 0 {
+            site.read_aids(content, r)?;
         }
         // Only now is it known which of the slotted machines still give a free run.
         for n in slotted_nodes {
@@ -554,9 +571,8 @@ impl Site {
     }
 
     /// Whose craft each of some machines carries, and its two counts to a gift.
-    fn read_crafts(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
+    fn read_crafts(&mut self, content: &Content, r: &mut Reader) -> Result<usize, Bad> {
         let count = r.length()?;
-        check(count > 0)?;
         let mut last = None;
         for _ in 0..count {
             let (entity, guild) = <(EntityId, Guild)>::get(r)?;
@@ -571,6 +587,27 @@ impl Site {
             }
             node.fit(content, self.floor.clock.now);
             self.repace(n);
+        }
+        Ok(count)
+    }
+
+    /// What comes to some machines from outside.
+    fn read_aids(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
+        let list = Vec::<(EntityId, (u8, u8))>::get(r)?;
+        check(!list.is_empty())?;
+        let mut last = None;
+        for (entity, (speed, force)) in list {
+            rising(&mut last, entity)?;
+            let n = self.node(entity).map_err(|_| Bad::Value)?;
+            let aid = Aid { speed, force };
+            check(aid != Aid::default() && aid.is_possible())?;
+            let node = &mut self.nodes[n];
+            // A machine that the content has made into something else no longer has any.
+            if matches!(node.what, What::Works(_)) {
+                node.aid = aid;
+                node.fit(content, self.floor.clock.now);
+                self.repace(n);
+            }
         }
         Ok(())
     }

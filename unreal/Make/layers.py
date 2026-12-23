@@ -5,23 +5,48 @@ The model says where, in its vertex colours, each from 0 to 1:
     green   how open the place is: corners and gaps are dark and gather dirt
     blue    soot from a fire close by
     alpha   a number that differs from piece to piece, so that no two beams or bricks are equal
+`Light` makes the scan lighter, `Shine` says how much of its metal is bare.
 Damp climbs up from where the model stands. The numbers of a surface come from `layers` of a job, see LAYERS.
 `Cool` lets the glow fade at the edges and in the corners, which lose their heat first.
 Everything sits still on a piece that moves, because it counts from the model and not from the world.
 """
 # Colours are linear. A surface names only what differs.
 LAYERS = {
+    "Light": 1.0, "Shine": 1.0,
     "Glow": 0.0, "Cool": 0.0, "Vary": 0.25, "Dirt": 0.7, "Soot": 1.0, "Damp": 0.0, "DampHeight": 0.5,
     "Wear": 0.6, "WearRough": 0.5, "WearMetal": 0.0, "WearWidth": 0.5, "Relief": 1.0,
-    "WearColour": (0.30, 0.22, 0.14), "DirtColour": (0.035, 0.028, 0.022),
+    "WearColour": (0.30, 0.22, 0.14), "DirtColour": (0.045, 0.043, 0.042),
 }
+# What our style asks of a surface, over what its models brought along: each is told from the next at a glance. Iron is
+# blackened with oil, so it is half dull and never a black hole; oak is warm, stone light, brass clean.
+HOUSE = {
+    "iron_forged": {"Light": 1.05, "Shine": 0.55, "Wear": 0.40, "Vary": 0.15, "Dirt": 0.5},
+    "iron_cast": {"Light": 1.05, "Shine": 0.55, "Wear": 0.35, "Vary": 0.15, "Dirt": 0.5},
+    "oak": {"Light": 1.10, "Vary": 0.40, "Wear": 0.45, "WearColour": [0.34, 0.225, 0.125], "Dirt": 0.6},
+    "oak_dark": {"Light": 1.20, "Vary": 0.30, "Dirt": 0.6},
+    "stone_cut": {"Light": 1.20, "Vary": 0.25, "Dirt": 0.6},
+    "slate": {"Light": 1.25, "Vary": 0.45},
+    "brick_fire": {"Light": 1.15, "Vary": 0.55, "Dirt": 0.5},
+    "brass": {"Light": 1.10, "Dirt": 0.5, "Wear": 0.5},
+    "bronze": {"Light": 1.10, "Dirt": 0.5, "Wear": 0.5},
+    "copper_old": {"Light": 1.10, "Dirt": 0.5, "Wear": 0.5},
+}
+# The far levels of a model have one picture of all its surfaces: the middle of the above, so that nothing jumps on the way.
+FAR = {"Light": 1.10, "Shine": 0.6}
+
+
+def house(name):
+    """What our style asks of the surface `name`."""
+    return FAR if name.endswith("_far") else HOUSE.get(name, {})
+
 
 # C, ORM: the scan. V, Piece: the vertex colours. P: place in the model in centimetres.
 CODE = """
-// Two noises from the place in the model: one of about half a metre, one of a few centimetres.
+// Two noises from the place in the model: one of about half a metre in two steps, one of a few centimetres. No finer ones:
+// they would only look dirty.
 float2 noise = 0.0;
-for (int k = 0; k < 6; k++) {
-    float3 x = (k < 3 ? P / 55.0 + Piece * 9.0 : P / 3.1) * (k % 3 == 0 ? 1.0 : k % 3 == 1 ? 2.3 : 5.1) + k * 5.0;
+for (int k = 0; k < 3; k++) {
+    float3 x = (k < 2 ? (P / 55.0 + Piece * 9.0) * (k == 0 ? 1.0 : 2.3) : P / 5.0) + k * 5.0;
     float3 p = floor(x), f = frac(x); f = f * f * (3.0 - 2.0 * f);
     float sum = 0.0;
     for (int i = 0; i < 8; i++) {
@@ -29,25 +54,25 @@ for (int k = 0; k < 6; k++) {
         float3 q = frac((p + o) * 0.3183099 + 0.1) * 17.0;
         sum += frac(q.x * q.y * q.z * (q.x + q.y + q.z)) * w.x * w.y * w.z;
     }
-    sum *= k % 3 == 0 ? 0.55 : k % 3 == 1 ? 0.28 : 0.17;
-    noise += k < 3 ? float2(sum, 0.0) : float2(0.0, sum);
+    noise += k == 0 ? float2(sum * 0.66, 0.0) : k == 1 ? float2(sum * 0.34, 0.0) : float2(0.0, sum);
 }
 float big = noise.x, small = noise.y;
-float3 c = C * lerp(1.0 - Vary, 1.0 + 0.45 * Vary, Piece);
-c *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(1.06, 1.0, 0.91), float3(0.95, 1.0, 1.06), frac(Piece * 7.31)), saturate(Vary * 2.0));
-c *= lerp(0.86, 1.10, big);
-float r = ORM.g * lerp(0.92, 1.10, big), m = ORM.b;
+float3 c = C * Light * lerp(1.0 - Vary, 1.0 + 0.45 * Vary, Piece);
+c *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(1.07, 1.0, 0.90), float3(0.90, 0.99, 1.09), frac(Piece * 7.31)), saturate(Vary * 2.0));
+c *= lerp(0.90, 1.08, big);
+float r = ORM.g * lerp(0.92, 1.10, big), m = ORM.b * Shine;
 float open = saturate(V.g);
-// Bare edges: broken up by a fine noise, never a line of one width.
-float w = V.r * smoothstep(0.62 - 0.5 * WearWidth, 0.80 - 0.5 * WearWidth, small * 0.65 + big * 0.35) * Wear;
+// Bare edges: a clean line that shows the shape, a little wider here than there.
+float w = smoothstep(0.45, 0.95, V.r * (0.75 + 0.5 * WearWidth) * lerp(0.70, 1.25, small * 0.5 + big * 0.5)) * Wear;
 c = lerp(c, WearColour * lerp(0.75, 1.15, small), w); r = lerp(r, WearRough, w); m = lerp(m, WearMetal, w);
-float d = saturate((1.0 - open) * 1.7 + big * 0.55 - 0.42 + (small - 0.5) * 0.35) * Dirt;
-c = lerp(c, DirtColour * (0.7 + 0.6 * small), d * 0.8); r = lerp(r, 0.92, d * 0.8); m *= 1.0 - d * 0.85;
+// Dirt lies only in corners and gaps, as a soft shade. Open faces are clean.
+float d = smoothstep(0.25, 1.0, (1.0 - open) * 1.35 + (big - 0.5) * 0.30) * Dirt;
+c = lerp(c, DirtColour, d * 0.6); r = lerp(r, 0.88, d * 0.6); m *= 1.0 - d * 0.7;
 float wet = Damp * smoothstep(DampHeight * 100.0 * (0.45 + big), 0.0, P.z);
-c *= lerp(1.0, 0.48, wet); r = lerp(r, r * 0.55, wet);
+c *= lerp(1.0, 0.62, wet); r = lerp(r, r * 0.7, wet);
 float s = saturate(V.b * 1.35 - (big - 0.35) * 0.7 * step(0.01, V.b)) * Soot;
-c = lerp(c, float3(0.011, 0.010, 0.009), s * 0.92); r = lerp(r, 0.94, s * 0.85); m *= 1.0 - s * 0.9;
-Rough = saturate(r); Metal = saturate(m); Shade = ORM.r * lerp(0.35, 1.0, open);
+c = lerp(c, float3(0.022, 0.022, 0.025), s * 0.85); r = lerp(r, 0.90, s * 0.85); m *= 1.0 - s * 0.9;
+Rough = saturate(r); Metal = saturate(m); Shade = lerp(1.0, ORM.r, 0.7) * lerp(0.55, 1.0, open);
 return c;
 """
 

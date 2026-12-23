@@ -29,3 +29,4 @@ ff-net = { path = "../net" }
 ff-lobby = { path = "../lobby" }
 ff-client-core = { path = "../client-core" }
 ff-net = { path = "../net", features = ["relay"] }
+ff-world = { path = "../world", features = ["campaign-test"] }

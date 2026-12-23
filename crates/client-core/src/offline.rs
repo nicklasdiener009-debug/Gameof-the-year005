@@ -201,6 +201,7 @@ impl Offline {
             PlayerCommand::Mine { .. }
             | PlayerCommand::ChooseTrades { .. }
             | PlayerCommand::Eat { .. }
+            | PlayerCommand::Treat { .. }
             | PlayerCommand::ChooseGuild { .. }
             | PlayerCommand::CraftByHand { .. }
             | PlayerCommand::StopCrafting {}

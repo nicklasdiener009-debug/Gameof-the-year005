@@ -22,3 +22,6 @@ ff-animals = { path = "../animals" }
 ff-terrain = { path = "../terrain" }
 ff-progress = { path = "../progress" }
 ff-trips = { path = "../trips" }
+
+[features]
+campaign-test = ["ff-factory/campaign-test"]

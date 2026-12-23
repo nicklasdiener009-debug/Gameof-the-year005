@@ -88,25 +88,28 @@ impl World {
         }
     }
 
+    /// The players here who tend others faster than usual, by how much.
+    fn helpers(&self) -> Vec<(PlayerId, &ff_players::Player, u32)> {
+        (self.folk.keys())
+            .filter_map(|id| Some((*id, self.players.get(*id).filter(|p| p.here)?, self.knack(*id).tend_pct)))
+            .filter(|(.., tend)| *tend > 100)
+            .collect()
+    }
+
     /// How fast the wounds of a resting player close, in percent: their own meal, and a
     /// surgeon of the team who stands close by.
     pub(crate) fn heal_pcts(&self) -> BTreeMap<PlayerId, u32> {
         if self.folk.is_empty() {
             return BTreeMap::new();
         }
-        let helpers: Vec<_> = (self.folk.keys())
-            .filter_map(|id| Some((*id, self.players.get(*id).filter(|p| p.here)?, self.knack(*id).tend_pct)))
-            .filter(|(.., tend)| *tend > 100)
-            .collect();
-        (self.players.all())
-            .map(|(id, p)| {
-                let near = |(helper, h, _): &&(PlayerId, &ff_players::Player, u32)| {
-                    *helper != id && h.team == p.team && within(h.pos, p.pos, NEAR_MM)
-                };
-                let tend = helpers.iter().filter(near).map(|(.., tend)| *tend).max().unwrap_or(100);
-                (id, self.knack(id).heal_pct * tend / 100)
-            })
-            .collect()
+        let helpers = self.helpers();
+        let all = self.players.all();
+        all.map(|(id, p)| (id, self.knack(id).heal_pct * helped(&helpers, id, p) / 100)).collect()
+    }
+
+    /// How fast a treatment of this player goes, in percent, with a surgeon of the team close by.
+    pub(crate) fn tended_pct(&self, player: PlayerId) -> u32 {
+        self.players.get(player).map_or(100, |p| helped(&self.helpers(), player, p))
     }
 
     /// What the walls of a team bear more because one of these stands by.
@@ -135,6 +138,13 @@ impl World {
             self.players.get(*player).is_some() && trades
         })
     }
+}
+
+fn helped(helpers: &[(PlayerId, &ff_players::Player, u32)], id: PlayerId, p: &ff_players::Player) -> u32 {
+    let near = |(helper, h, _): &&(PlayerId, &ff_players::Player, u32)| {
+        *helper != id && h.team == p.team && within(h.pos, p.pos, NEAR_MM)
+    };
+    helpers.iter().filter(near).map(|(.., tend)| *tend).max().unwrap_or(100)
 }
 
 fn within(a: ff_base::Pos, b: ff_base::Pos, far: i64) -> bool {

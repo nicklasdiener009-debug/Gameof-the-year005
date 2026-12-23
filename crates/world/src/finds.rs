@@ -91,7 +91,7 @@ fn rules(content: &Content) -> Rules {
 }
 
 /// How far two places are apart on the map, heights aside.
-fn apart(a: Pos, b: Pos) -> i64 {
+pub(crate) fn apart(a: Pos, b: Pos) -> i64 {
     let (x, z) = (i64::from(a.x) - i64::from(b.x), i64::from(a.z) - i64::from(b.z));
     isqrt((x * x + z * z) as u128) as i64
 }
@@ -116,7 +116,8 @@ impl World {
     /// keep its team from what is left in it.
     pub(crate) fn find_in_the_way(&self, pos: Pos) -> bool {
         let clear = rules(&self.content).clear_mm;
-        self.finds.list.iter().any(|f| apart(f.pos, pos) <= clear)
+        let calls = self.calls.list.iter().map(|c| c.pos);
+        self.finds.list.iter().map(|f| f.pos).chain(calls).any(|at| apart(at, pos) <= clear)
     }
 
     pub(crate) fn tick_finds(&mut self) {
@@ -151,7 +152,7 @@ impl World {
         let stays = u64::from(kind.stays_minutes) * 60 * TICKS_PER_SECOND;
         let lands = self.finds.played + rules.warning;
         let kind = kind.id.clone();
-        let pos = self.find_place(&mut rng, rules);
+        let pos = self.rare_place(&mut rng);
         self.finds.list.push(Find {
             number,
             kind,
@@ -171,7 +172,8 @@ impl World {
 
     /// Dry, level and open ground, some way from where the teams that are here began, so
     /// that no team has it at its door.
-    fn find_place(&self, rng: &mut Rng, rules: &Rules) -> Pos {
+    pub(crate) fn rare_place(&self, rng: &mut Rng) -> Pos {
+        let rules = rules(&self.content);
         let teams: BTreeSet<TeamId> = self.players.all().filter(|(_, p)| p.here).map(|(_, p)| p.team).collect();
         let starts: Vec<Pos> = teams.iter().map(|t| self.map.start(*t)).collect();
         let n = starts.len().max(1) as i64;
@@ -219,11 +221,11 @@ impl World {
     }
 
     /// Those who are on their feet in the circle of `at`, by team.
-    fn around(&self, at: Pos, rules: &Rules) -> BTreeMap<TeamId, Vec<PlayerId>> {
+    pub(crate) fn around(&self, at: Pos, radius_mm: i64) -> BTreeMap<TeamId, Vec<PlayerId>> {
         let mut teams = BTreeMap::<TeamId, Vec<PlayerId>>::new();
         for (id, p) in self.players.all() {
-            let level = (i64::from(p.pos.y) - i64::from(at.y)).abs() <= rules.radius_mm;
-            if p.here && !p.put_away && level && apart(p.pos, at) <= rules.radius_mm && !self.fights.has_fallen(id) {
+            let level = (i64::from(p.pos.y) - i64::from(at.y)).abs() <= radius_mm;
+            if p.here && !p.put_away && level && apart(p.pos, at) <= radius_mm && !self.fights.has_fallen(id) {
                 teams.entry(p.team).or_default().push(id);
             }
         }
@@ -246,7 +248,7 @@ impl World {
         if played == lands && rules.warning > 0 {
             self.events.push((Audience::World {}, Event::FindFell { kind: which, pos }));
         }
-        let there = self.around(pos, rules);
+        let there = self.around(pos, rules.radius_mm);
         let find = &mut self.finds.list[at];
         match there.iter().next() {
             Some((&team, members)) if there.len() == 1 => {
@@ -282,10 +284,26 @@ impl World {
         let find = &self.finds.list[at];
         let (number, pos) = (find.number, find.pos);
         let Some(which) = self.kind_of(find) else { return };
-        let (mut parts, drawings) = (self.content.finds[which].parts, self.content.finds[which].drawings);
+        let (parts, drawings) = (self.content.finds[which].parts, self.content.finds[which].drawings);
         let mut rng = Rng::new(self.seed, &format!("find-inside {number} {}", team.0));
         self.events.push((Audience::World {}, Event::FindOpened { kind: which as u16, pos, team }));
+        let left = self.rare_goods(team, &mut rng, drawings, parts);
+        // What nobody fetches is gone after as long again as it lay there.
+        let ends = self.finds.played + u64::from(self.content.finds[which].stays_minutes) * 60 * TICKS_PER_SECOND;
+        let find = &mut self.finds.list[at];
+        (find.opened, find.holder, find.held, find.left, find.ends) = (Some(team), None, 0, left, ends);
+    }
 
+    /// Gives the team `drawings` plans that are only ever found, at once, and draws `parts`
+    /// key parts, which the caller keeps for them. A plan the team can't have is made up
+    /// for with parts.
+    pub(crate) fn rare_goods(
+        &mut self,
+        team: TeamId,
+        rng: &mut Rng,
+        drawings: u32,
+        mut parts: u32,
+    ) -> BTreeMap<ItemId, u32> {
         let content = std::sync::Arc::clone(&self.content);
         for _ in 0..drawings {
             // One plan can open the way to another, so look again each time.
@@ -314,10 +332,7 @@ impl World {
                 *left.entry(pool[rng.below(pool.len() as u64) as usize]).or_default() += 1;
             }
         }
-        // What nobody fetches is gone after as long again as it lay there.
-        let ends = self.finds.played + u64::from(self.content.finds[which].stays_minutes) * 60 * TICKS_PER_SECOND;
-        let find = &mut self.finds.list[at];
-        (find.opened, find.holder, find.held, find.left, find.ends) = (Some(team), None, 0, left, ends);
+        left
     }
 
     /// What is left in opened ones goes into the bags of the team members who stand by, in
@@ -333,31 +348,10 @@ impl World {
             if find.left.is_empty() {
                 continue;
             }
-            let members = self.around(find.pos, rules).remove(&team).unwrap_or_default();
-            for (n, id) in members.iter().enumerate() {
-                let shares = (members.len() - n) as u32;
-                let left = &self.finds.list[at].left;
-                let share: Vec<Stack> =
-                    left.iter().map(|(&item, &amount)| Stack { item, amount: amount.div_ceil(shares) }).collect();
-                let Some(mut bag) = self.players.get(*id).map(|p| p.bag.clone()) else { continue };
-                let Ok(rest) = bag.fill(&self.content, &share) else { continue };
-                if let Some(own) = self.players.bag_mut(*id) {
-                    *own = bag;
-                }
-                for Stack { item, amount } in share {
-                    let back = rest.iter().filter(|s| s.item == item).map(|s| s.amount).sum::<u32>();
-                    let got = amount - back.min(amount);
-                    if got == 0 {
-                        continue;
-                    }
-                    if let Some(left) = self.finds.list[at].left.get_mut(&item) {
-                        *left -= got;
-                    }
-                    self.count(|b| &mut b.gathered, &[(item, got)]);
-                    self.tell(*id, Event::GotItems { item, amount: got });
-                }
-                self.finds.list[at].left.retain(|_, n| *n > 0);
-            }
+            let members = self.around(find.pos, rules.radius_mm).remove(&team).unwrap_or_default();
+            let mut left = std::mem::take(&mut self.finds.list[at].left);
+            self.share_out(&members, &mut left);
+            self.finds.list[at].left = left;
         }
         let played = self.finds.played;
         self.finds.list.retain(|f| f.opened.is_none() || (!f.left.is_empty() && played < f.ends));
@@ -365,6 +359,34 @@ impl World {
             if let Some(oldest) = self.finds.list.iter().position(|f| f.opened.is_some()) {
                 self.finds.list.remove(oldest);
             }
+        }
+    }
+
+    /// Puts what is `left` into the bags of `members`, in equal shares as far as they have
+    /// room.
+    pub(crate) fn share_out(&mut self, members: &[PlayerId], left: &mut BTreeMap<ItemId, u32>) {
+        for (n, id) in members.iter().enumerate() {
+            let shares = (members.len() - n) as u32;
+            let share: Vec<Stack> =
+                left.iter().map(|(&item, &amount)| Stack { item, amount: amount.div_ceil(shares) }).collect();
+            let Some(mut bag) = self.players.get(*id).map(|p| p.bag.clone()) else { continue };
+            let Ok(rest) = bag.fill(&self.content, &share) else { continue };
+            if let Some(own) = self.players.bag_mut(*id) {
+                *own = bag;
+            }
+            for Stack { item, amount } in share {
+                let back = rest.iter().filter(|s| s.item == item).map(|s| s.amount).sum::<u32>();
+                let got = amount - back.min(amount);
+                if got == 0 {
+                    continue;
+                }
+                if let Some(left) = left.get_mut(&item) {
+                    *left -= got;
+                }
+                self.count(|b| &mut b.gathered, &[(item, got)]);
+                self.tell(*id, Event::GotItems { item, amount: got });
+            }
+            left.retain(|_, n| *n > 0);
         }
     }
 

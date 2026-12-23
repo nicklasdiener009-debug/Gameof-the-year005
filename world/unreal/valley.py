@@ -283,8 +283,23 @@ def sheet(name, half, every, hole, material, down=0.0):
 made = {}
 
 
+def card(name):
+    """The flat picture of a far tree, in summer."""
+    k = Nodes(f"card {name}")
+    colour = k.picture(f"card_{name}_colour.png")
+    c = k.mix("MULTIPLY", 1.0, colour.outputs[0], k.own())
+    k.join(c, k.b.inputs["Base Color"]), k.join(colour.outputs[1], k.b.inputs["Alpha"])
+    leafy(k, c, .30)
+    return k.m
+
+
 def look(part, shape):
     name = part.split(".")[0]
+    tree = shape.rsplit("_far", 1)[0]
+    if name == "Card":
+        if f"card {tree}" not in made:
+            made[f"card {tree}"] = card(tree)
+        return made[f"card {tree}"]
     key = name if name != "Scan" else f"scan {about['scans'][shape]}"
     if key not in made:
         made[key] = scanned(about["scans"][shape]) if name == "Scan" else bark(name) if name in about["bark"] else still(name, looks.TAR) if name == "Tar" else still(name, looks.WELL) if name == "Well" else ore(shape) if name == "Ore" else tones(name)
