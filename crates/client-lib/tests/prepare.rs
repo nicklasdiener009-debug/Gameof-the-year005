@@ -136,3 +136,16 @@ fn the_factory_behind_the_menu_works_for_half_an_hour() {
         }
     }
 }
+
+/// The same on the game's own land, whose buildings file says which models the engine draws there:
+/// FF_MAP=... cargo test -p ff-client-lib --test prepare -- --ignored
+#[test]
+#[ignore = "needs the map that world/build_map.py makes"]
+fn the_factory_behind_the_menu_stands_on_the_real_land() {
+    let map = std::path::PathBuf::from(std::env::var("FF_MAP").expect("FF_MAP names the map pack"));
+    let content = Arc::new(content().unwrap());
+    let land = ff_terrain::Map::from_pack(&content, &std::fs::read(&map).unwrap()).unwrap();
+    assert!(land.blocks().write() == std::fs::read(map.with_extension("ffblocks")).unwrap());
+    let mut client = Client::offline_on(content, Arc::new(land));
+    ff_game::prepare(&mut client, include_str!("../../../unreal/Data/menu.json")).unwrap();
+}

@@ -965,6 +965,10 @@ const FfLand *ff_land(FfClient *client);
 /* Column from the west, row from the south, both from 0. NULL when there is none. Valid
  * until the next ff_tile or ff_close. */
 const FfTile *ff_tile(FfClient *client, uint32_t column, uint32_t row);
+/* What stands on this land from the start, such as an abbey: the boxes that stop a body there and the places of
+ * its lamps, as a .ffblocks file (crates/terrain/PACK.md). Writes up to `room` bytes and gives how many there
+ * are, 0 for bare land. Ask anew when FfFrame.land changes. */
+size_t ff_buildings(FfClient *client, uint8_t *bytes, size_t room);
 /* Valid until ff_close; `unlocked` and FfUnlock.state change with ff_update. */
 const FfCatalogue *ff_catalogue(FfClient *client);
 
