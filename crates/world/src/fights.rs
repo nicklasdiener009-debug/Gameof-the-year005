@@ -426,10 +426,7 @@ impl Fights {
         let near = |p: Pos| [p.x, p.y, p.z].iter().all(|n| n.unsigned_abs() <= 100_000_000);
         let good = !self.spells.is_empty()
             && self.spells.len() <= MOST_SPELLS
-            && self
-                .spells
-                .iter()
-                .all(|s| usize::from(s.spell) < self.rules.spells.len() && s.born <= step && near(s.at));
+            && self.spells.iter().all(|s| self.rules.cast(s.spell).is_some() && s.born <= step && near(s.at));
         good.then_some(()).ok_or(Bad::Value)
     }
 
@@ -590,8 +587,11 @@ impl World {
 
     /// Whoever leaves wants nothing more, also when they are back.
     pub(crate) fn let_go(&mut self, id: PlayerId) {
+        // a drawn bow goes down instead of shooting
+        let holds = self.fights.fighter(id).is_some_and(|f| self.fights.rules.holds_ready(f));
         if let Some(wish) = self.fights.wishes.get_mut(&id) {
-            *wish = Wish { turn: wish.turn, pitch: 50_000, ..Wish::default() };
+            let buttons = if holds { ff_combat::BRACE } else { 0 };
+            *wish = Wish { turn: wish.turn, pitch: 50_000, buttons, ..Wish::default() };
         }
     }
 

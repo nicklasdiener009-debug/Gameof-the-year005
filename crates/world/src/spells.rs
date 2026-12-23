@@ -4,10 +4,10 @@ use crate::arrows::{along, enters};
 use crate::World;
 use ff_api::{Audience, Box3, Event, Ground, PlayerId, Solids};
 use ff_base::{wire_struct, Pos};
-use ff_combat::{burst, maths, spell_damage, Field, Fighter, GALE, LOOSED, WIND};
+use ff_combat::{burst, maths, spell_damage, Field, Fighter, DEEP, GALE, LOOSED, LOOSED_LONG, WIND};
 
 wire_struct! {
-    /// A spell on its way. `spell` counts the staves from the first.
+    /// A spell on its way. `spell` counts the staves from the first, and after the last one their deep spells.
     #[derive(Copy)]
     pub struct Cast {
         pub by: PlayerId,
@@ -21,6 +21,10 @@ wire_struct! {
 /// to begin the next.
 pub(crate) const MOST_SPELLS: usize = 64;
 /// What spells use up, by its name in the content.
+/// The spells, as `Cast` counts them.
+const GALES: u8 = 0;
+const FROST: u8 = 1;
+const EMBER: u8 = 2;
 const SALT: &str = "casting_salt";
 /// The eyes of a caster, as the shoulder of an archer.
 const UP_MM: i32 = 1500;
@@ -53,7 +57,7 @@ impl World {
             }
         }
         for (by, pos) in before {
-            let sent = self.fights.fighter(by).is_some_and(|f| calls(f) || f.spent == LOOSED);
+            let sent = self.fights.fighter(by).is_some_and(|f| calls(f) || f.spent >= LOOSED);
             if !sent {
                 self.events.push((Audience::Place { pos }, Event::SpellBroken { by, pos }));
             }
@@ -62,11 +66,18 @@ impl World {
 
     /// Whoever let go of a ready staff lays the mark where they look.
     pub(crate) fn cast(&mut self, by: PlayerId, field: Field, f: Fighter, yaw: i64, pitch: i64) {
-        let spell = f.gear.weapon - GALE;
-        let Some(numbers) = self.fights.rules.spells.get(usize::from(spell)).cloned() else { return };
+        let mut spell = f.gear.weapon - GALE;
+        let Some(mut numbers) = self.fights.rules.cast(spell) else { return };
         let stands = field.stands(&f).0;
         // content from before there was casting salt asks for none
         let salt = self.content.find_item(SALT).filter(|_| numbers.salt > 0);
+        // held for long it is a deep one, if there is salt for that
+        let bag = self.players.get(by).map(|p| &p.bag);
+        let deep = self.fights.rules.cast(spell + DEEP).filter(|_| f.spent == LOOSED_LONG);
+        if let Some(deep) = deep.filter(|d| salt.is_none_or(|item| bag.is_some_and(|b| b.count(item) >= d.salt as u32)))
+        {
+            (spell, numbers) = (spell + DEEP, deep);
+        }
         if let Some(item) = salt {
             let cost = vec![(item, numbers.salt as u32)];
             if self.players.bag_mut(by).is_none_or(|bag| bag.take(&cost).is_err()) {
@@ -117,24 +128,58 @@ impl World {
 
     /// One step of the spells that are on their way, after everybody has walked and fought.
     pub(crate) fn burst_spells(&mut self) {
-        for cast in std::mem::take(&mut self.fights.spells) {
+        let (due, waiting): (Vec<Cast>, Vec<Cast>) = std::mem::take(&mut self.fights.spells)
+            .into_iter()
+            .partition(|c| self.fights.rules.cast(c.spell).is_none_or(|s| self.step >= c.born + s.warn_steps as u64));
+        self.fights.spells = waiting;
+        // the oldest first
+        let mut due = std::collections::VecDeque::from(due);
+        while let Some(cast) = due.pop_front() {
             // a spell before this one may have sent them home
             if self.body_of(cast.by).is_none() {
                 continue;
             }
-            let warns = self.fights.rules.spells[usize::from(cast.spell)].warn_steps as u64;
-            if self.step < cast.born + warns {
-                if self.body_of(cast.by).is_some() {
-                    self.fights.spells.push(cast);
-                }
-            } else {
-                self.bursts(cast);
-            }
+            self.bursts(cast);
+            due.extend(self.stirs(cast));
         }
+        let gone: Vec<bool> = self.fights.spells.iter().map(|c| self.body_of(c.by).is_none()).collect();
+        let mut gone = gone.into_iter();
+        self.fights.spells.retain(|_| !gone.next().unwrap_or(false));
+    }
+
+    /// What a burst does to the embers that lie within it, whoever laid them: a gale fans them, so that they burst at
+    /// once and as wide as deep ones, and frost puts them out. Gives those that burst now.
+    fn stirs(&mut self, cast: Cast) -> Vec<Cast> {
+        let kind = cast.spell % DEEP;
+        let Some(numbers) = self.fights.rules.cast(cast.spell).filter(|_| kind == GALES || kind == FROST) else {
+            return vec![];
+        };
+        if self.fights.rules.casting.stirs == 0 {
+            return vec![];
+        }
+        let up = Pos::new(0, 1000, 0);
+        let within = |c: &Cast| {
+            let far = maths::hyp(i64::from(c.at.x) - i64::from(cast.at.x), i64::from(c.at.z) - i64::from(cast.at.z));
+            let level = c.at.y.abs_diff(cast.at.y) <= BELOW_MM as u32;
+            c.spell % DEEP == EMBER
+                && far <= numbers.radius_mm
+                && level
+                && !self.walled(cast.at.plus(up), c.at.plus(up))
+        };
+        let (met, left): (Vec<Cast>, Vec<Cast>) = self.fights.spells.iter().copied().partition(within);
+        self.fights.spells = left;
+        if kind == GALES {
+            return met.into_iter().map(|c| Cast { spell: EMBER + DEEP, ..c }).collect();
+        }
+        for c in met {
+            self.events.push((Audience::Place { pos: c.at }, Event::SpellBroken { by: c.by, pos: c.at }));
+        }
+        vec![]
     }
 
     fn bursts(&mut self, cast: Cast) {
-        let numbers = self.fights.rules.spells[usize::from(cast.spell)].clone();
+        let numbers = self.fights.rules.cast(cast.spell);
+        let Some(numbers) = numbers else { return };
         let radius = numbers.radius_mm;
         let at = cast.at;
         let mut met = vec![];
@@ -151,7 +196,7 @@ impl World {
         for (who, pos) in met {
             let Some((place, mut struck)) = self.meet(who) else { continue };
             let mut caster = Fighter::new(&self.fights.rules, 0);
-            caster.gear.weapon = GALE + cast.spell;
+            caster.gear.weapon = GALE + cast.spell % DEEP;
             let damage = if self.takes_life(cast.by, who) {
                 let rules = &self.fights.rules;
                 // no spell takes half of a whole life

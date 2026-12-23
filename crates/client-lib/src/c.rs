@@ -373,6 +373,7 @@ fn fight(me: &FfMe, fights: &FfFights, swords: &[FfSword], blows: &[FfBlow]) -> 
         life: fights.life as f32 / 100.0,
         breath: fights.breath,
         strike_breath: fights.strike_breath,
+        hold: [fights.hold_least, fights.hold_most],
         lies: fights.lies != 0,
         gets_up_in: fights.gets_up_in,
         feet: place(&me.feet),

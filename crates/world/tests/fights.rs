@@ -569,7 +569,9 @@ fn an_arrow_flies_and_a_shield_stops_it() {
 
 /// `a` holds a staff against `b`, who stands so far north, and both have it drawn.
 fn sorcery(stave: u8, salt: u32, north: i32) -> Duel {
-    let mut d = Duel::new(true);
+    sorcery_in(Duel::new(true), stave, salt, north)
+}
+fn sorcery_in(mut d: Duel, stave: u8, salt: u32, north: i32) -> Duel {
     let at = pos(&d.w, d.a);
     walk(&mut d.w, d.b, at.x, at.z + north);
     d.act(d.a, PlayerCommand::Equip { gear: [stave, 0, 0, 0] }).unwrap();
@@ -934,4 +936,127 @@ fn a_surgeon_nearby_is_quicker_and_a_drawn_sword_ends_it() {
     d.run(60);
     d.act(d.b, treat).unwrap();
     assert!(left(&d) < alone, "{} and {alone}", left(&d));
+}
+
+/// How `a` shoots `b` after holding strike for so long: how fast the arrow left, and what it took.
+fn shot_after(held: u32) -> (i64, i64) {
+    let mut d = Duel::new(true);
+    let at = pos(&d.w, d.a);
+    walk(&mut d.w, d.b, at.x, at.z + 6000);
+    d.act(d.a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+    let who = d.a;
+    craft(&mut d, who, "~arrow");
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    d.events.clear();
+    for n in 0..held + 40 {
+        let command = wish(&d.w, 0, (0, 1000), if n < held { POWER } else { 0 }, 0);
+        d.act(d.a, command).unwrap();
+        d.run(1);
+    }
+    let speed = d.events.iter().find_map(|e| match e {
+        Event::Loosed { speed, .. } => Some(i64::from(speed.z)),
+        _ => None,
+    });
+    (speed.unwrap_or(0), 100_000 - d.life(d.b))
+}
+
+#[test]
+fn a_snap_shot_is_weak_and_a_steady_one_strong() {
+    let (none, snap, full, steady) = (shot_after(10), shot_after(30), shot_after(55), shot_after(100));
+    assert_eq!(none, (0, 0));
+    assert!(0 < snap.0 && snap.0 < full.0 && full.0 < steady.0, "{snap:?} {full:?} {steady:?}");
+    assert!(0 < snap.1 && snap.1 < full.1 && full.1 < steady.1, "{snap:?} {full:?} {steady:?}");
+}
+
+#[test]
+fn a_spell_held_for_long_is_a_deep_one_if_there_is_salt() {
+    // what one craft by hand gives, and spells that take half of it or all
+    let made = salt_of(&sorcery(GALE + 2, 1, 6000));
+    for (takes, deep) in [(made / 2, true), (made, false)] {
+        let mut c = easy_content(true);
+        c.balance.insert("fight_wounds_at_home".into(), 1);
+        c.balance.insert("fight_ember_salt".into(), takes.into());
+        let mut d = sorcery_in(Duel::with(c), GALE + 2, 1, 6000);
+        call(&mut d, 160, 170);
+        let spell = d.events.iter().find_map(|e| match e {
+            Event::SpellAimed { spell, .. } => Some(*spell),
+            _ => None,
+        });
+        assert_eq!(spell, Some(if deep { 5 } else { 2 }));
+        assert_eq!(salt_of(&d), if deep { made - 2 * takes } else { 0 });
+        assert_eq!(d.w.imbalance(), []);
+        // a deep one is saved like any other
+        let again = World::from_sections(d.w.content().clone(), d.w.map().clone(), &d.w.sections()).unwrap();
+        assert_eq!(again.fights().spells(), d.w.fights().spells());
+    }
+}
+
+/// An ember lies by `b`; then `a` changes the staff for another one, whose spell bursts over it.
+fn stirred(stave: u8, stirs: bool) -> Vec<Event> {
+    let mut c = easy_content(true);
+    c.balance.insert("fight_wounds_at_home".into(), 1);
+    for (id, value) in [("gale_salt", 0), ("frost_salt", 0), ("ember_salt", 0), ("ember_warn_steps", 180)] {
+        c.balance.insert(format!("fight_{id}"), value);
+    }
+    c.balance.insert("fight_spell_stirs".into(), stirs.into());
+    let mut d = Duel::with(c);
+    let at = pos(&d.w, d.a);
+    let friend = d.w.apply(&join("Cy", 0)).unwrap().unwrap();
+    walk(&mut d.w, d.b, at.x, at.z + 6000);
+    walk(&mut d.w, friend, at.x + 1500, at.z);
+    d.act(d.a, PlayerCommand::Equip { gear: [GALE + 2, 0, 0, 0] }).unwrap();
+    d.act(friend, PlayerCommand::Equip { gear: [stave, 0, 0, 0] }).unwrap();
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.act(friend, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    d.events.clear();
+    for n in 0..260 {
+        let command = wish(&d.w, 0, DOWN, if n < 95 { POWER } else { 0 }, 0);
+        d.act(d.a, command).unwrap();
+        // a moment later, so that it bursts while the ember still warns
+        let command = wish(&d.w, 0, DOWN, if (50..130).contains(&n) { POWER } else { 0 }, 0);
+        d.act(friend, command).unwrap();
+        d.run(1);
+    }
+    d.events
+}
+
+#[test]
+fn a_gale_fans_an_ember_and_frost_puts_it_out() {
+    let at = |events: &[Event], find: &dyn Fn(&Event) -> bool| events.iter().position(find);
+    let fanned = stirred(GALE, true);
+    let gale = at(&fanned, &|e| matches!(e, Event::SpellBurst { spell: 0, .. })).unwrap();
+    let ember = at(&fanned, &|e| matches!(e, Event::SpellBurst { spell: 5, .. }));
+    assert_eq!(ember.map(|n| n > gale), Some(true), "{fanned:?}");
+    let quenched = stirred(GALE + 1, true);
+    assert!(at(&quenched, &|e| matches!(e, Event::SpellBurst { spell: 1, .. })).is_some());
+    assert!(at(&quenched, &|e| matches!(e, Event::SpellBroken { .. })).is_some(), "{quenched:?}");
+    assert!(at(&quenched, &|e| matches!(e, Event::SpellBurst { spell: 2.., .. })).is_none());
+    // in content from before that they pass each other by
+    for stave in [GALE, GALE + 1] {
+        let apart = stirred(stave, false);
+        assert!(!apart.iter().any(|e| matches!(e, Event::SpellBroken { .. } | Event::SpellBurst { spell: 5, .. })));
+    }
+}
+
+/// Whoever leaves while drawing sends no arrow and loses none.
+#[test]
+fn a_bow_goes_down_when_its_archer_leaves() {
+    let mut d = Duel::new(true);
+    d.act(d.a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+    let who = d.a;
+    craft(&mut d, who, "~arrow");
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    d.events.clear();
+    for _ in 0..70 {
+        let command = wish(&d.w, 0, (0, 0), POWER, 0);
+        d.act(d.a, command).unwrap();
+        d.run(1);
+    }
+    assert!(d.w.fights().rules().holds_ready(d.w.fights().fighter(d.a).unwrap()));
+    d.w.apply(&Command::Server { command: ServerCommand::Leave { player: d.a } }).unwrap();
+    d.run(120);
+    assert!(!d.events.iter().any(|e| matches!(e, Event::Loosed { .. })), "{:?}", d.events);
 }
