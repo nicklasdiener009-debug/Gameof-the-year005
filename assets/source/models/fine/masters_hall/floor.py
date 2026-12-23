@@ -10,6 +10,8 @@ pendulum, a peal of bells under the cap, a rank of organ pipes at its back."""
 from hearth.drive import bevel as bevel_wheel
 from masters_hall.common import *
 
+spare(globals(), FINE)
+
 FP = 4.45                                   # pitch radius of the floor wheel
 M = 2 * FP / 144
 PR = 24 * M / 2                             # the pinion
@@ -191,6 +193,7 @@ def make():
         drive(side)
     mark("slot_drive", (DX, 0, 1.4))
     mark("slot_mount", (0, CY, 1.2))
+    light()
 
 
 SOOT = []

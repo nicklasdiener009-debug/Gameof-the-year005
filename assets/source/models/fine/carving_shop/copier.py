@@ -375,3 +375,7 @@ def make():
     with moving("slab_carved", (COPY, 0, BED), goes="carved"):
         slab()
     mark("slot_tool", (COPY, k.OY - .1, 2.05))
+
+
+from carving_shop.slim import lighten  # noqa: E402
+make = lighten(make)

@@ -3,6 +3,8 @@ stained glass that the fire lights from behind. The three belts go in below. The
 from blast_works.common import *
 from kit import *
 
+spare(globals())
+
 Y = -5.6
 HALF = 4.65
 SPRING, SHARP = 5.6, .68
@@ -51,7 +53,7 @@ def rose():
 def make():
     for s in SIDES:
         pier(s * HALF, Y, 11.0, .9)
-        plate("stone_cut", [(0, 0), (.55, 0), (.55, 2.6), (.4, 3.2), (.4, 6.0), (.22, 6.7), (.22, 9.0), (0, 10.0)], .5, (s * (HALF + .3), Y, 0), turned(0, 0, 0 if s > 0 else pi) @ X90)
+        plate("stone_cut", [(0, 0), (.3, 0), (.3, 2.6), (.22, 3.2), (.22, 6.0), (.12, 6.7), (.12, 9.0), (0, 10.0)], .5, (s * (HALF + .3), Y, 0), turned(0, 0, 0 if s > 0 else pi) @ X90)
         pinnacle(s * HALF, Y, 11.2, 5.6, .7)
     wide = 2 * HALF - .75
     line = pointed(wide, SPRING, 20, SHARP)

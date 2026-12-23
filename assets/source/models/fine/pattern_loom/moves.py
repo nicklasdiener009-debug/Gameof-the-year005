@@ -18,7 +18,9 @@ def special(name, does, rest, film=True):
         def turn(u):
             v = min(1.0, u * 1.001)
             return math.radians(120) * (1 - v * v * (3 - 2 * v))
-        # in a film every third of the round shows the change once
+        # in the game once per change of state
+        if film:        # the film turns on and back again, so that it loops
+            turn = lambda u: math.radians(60) * (1 + math.cos(2 * math.pi * u))
         return Row("drum", 2, lambda u: (moved(rest, axis="x", angle=turn(u)), 1.0))
     from parts.machine import belt_moves
     return belt_moves(name, does, rest, film)

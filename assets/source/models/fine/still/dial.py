@@ -273,3 +273,7 @@ def make():
         drops()
     with placed(TOWER):
         funnel()
+
+
+from still.slim import lighten  # noqa: E402
+make = lighten(make)

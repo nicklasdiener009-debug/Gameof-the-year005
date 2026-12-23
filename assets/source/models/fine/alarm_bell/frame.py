@@ -9,6 +9,7 @@ ring of the shutters, see shutters.py.
 """
 from parts.shared import *
 from alarm_bell.light import gear, rivet
+from alarm_bell.light import slim
 
 FLOOR = .24                                 # top of the stone floor
 FOOT, LOW, HIGH = .62, 2.18, 1.45           # where the oak begins, how far out the legs stand there and at the spring
@@ -255,6 +256,7 @@ def lantern():
     mark("light_1", (0, 0, z + .26))
 
 
+@slim()
 def make():
     floor()
     for turn in quarters():

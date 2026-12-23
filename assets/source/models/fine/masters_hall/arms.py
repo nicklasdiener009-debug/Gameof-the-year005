@@ -7,6 +7,8 @@ hanging. In eight turns of the shaft it fetches one part, sets it into the great
 follow each other a sixth apart."""
 from masters_hall.common import *
 
+spare(globals(), FINE)
+
 L1 = L2 = 3.8
 SHOULDER = (RAIL_R, 8.0)                    # out, high
 PICK, PLACE, OVER = (8.6, 1.95), (3.2, 3.6), (5.6, 5.8)
@@ -151,3 +153,4 @@ def make():
     for number in ARMS:
         arm(number)
     mark("slot_tool", polar(8.6, rad(ARMS[2]), 1.2))
+    light()

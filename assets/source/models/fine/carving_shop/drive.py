@@ -103,3 +103,7 @@ def make():
     for x in LINES[1:]:
         held(x)
     mark("slot_drive", (-4.9, 0, SHAFT))
+
+
+from carving_shop.slim import lighten  # noqa: E402
+make = lighten(make)
