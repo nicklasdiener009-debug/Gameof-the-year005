@@ -67,6 +67,8 @@ impl Doing {
             | Put { entity, .. }
             | Sell { market: entity, .. }
             | Buy { market: entity, .. }
+            | AcceptOrder { market: entity, .. }
+            | DeliverOrder { market: entity, .. }
             | PlacePart { machine: entity, .. }
             | SetPart { machine: entity, .. }
             | OfferTrade { yard: entity, .. }
@@ -77,14 +79,19 @@ impl Doing {
             Move { .. }
             | StopCrafting {}
             | SetCrest { .. }
+            | ChooseTrades { .. }
+            | Eat { .. }
             | GiveForUnlock { .. }
             | GiveForStage { .. }
             | GiveForClock { .. }
             | KeepDrawing { .. }
             | SetRoute { .. }
             | AssignCart { .. }
+            | Mark { .. }
+            | Unmark { .. }
             | Mount { .. }
             | Dismount {}
+            | ChooseGuild { .. }
             // Fighters are told apart, with their swords.
             | Draw {}
             | SetLook { .. }

@@ -17,8 +17,8 @@ use crate::{
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, RaidSide,
-    Refusal, RouteStop, Stack, TeamId,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Guild, Marked, PlayerCommand, PortRef, QuarterTurn,
+    RaidSide, Refusal, RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
 use ff_content::{ClockId, Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
@@ -893,6 +893,8 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         51 => PlayerCommand::RobCart { cart: entity },
         41 => PlayerCommand::Replace { entity, kind: TransportId(id.ok()?) },
         45 => PlayerCommand::Refit { entity, kind: MachineId(id.ok()?) },
+        // `id` is the guild: 1 smiths, 2 weavers, 3 millwrights, 4 carters, 5 alchemists.
+        46 => PlayerCommand::ChooseGuild { guild: *Guild::ALL.get(usize::from(id.ok()?).checked_sub(1)?)? },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
         54 => PlayerCommand::SetCrest { crest: w.amount.try_into().ok()? },
@@ -1256,10 +1258,15 @@ impl FfClient {
                 Event::Unlocked { unlock } => (new.what, new.item) = (9, unlock.0.into()),
                 Event::StageReached { stage } => (new.what, new.item) = (10, stage.0.into()),
                 Event::Finished {} => new.what = 11,
+                // The contract itself is in the team's news.
+                Event::OrderNews { .. } => return,
                 Event::ClockChanged { clock } => (new.what, new.item) = (13, clock.0.into()),
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
+                // The screens show who has joined what.
+                Event::GuildChosen { .. } => return,
                 // They are in `fights`.
+                // Engines learn about fights together with the fighters.
                 Event::Struck { .. }
                 | Event::Blocked { .. }
                 | Event::Clashed { .. }

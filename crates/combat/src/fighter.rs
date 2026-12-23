@@ -74,6 +74,10 @@ macro_rules! fighter {
             /// What they fight with and wear. It belongs to the player, not to the fight: it is not in the bytes, and
             /// whoever reads a fight gives it again with `Fight::arm`.
             pub gear: Gear,
+            /// What a trade or a meal adds to how fast breath comes back and to how far blows push, in percent over
+            /// the usual. Like the gear it is not in the bytes.
+            pub breath_more: i64,
+            pub knock_more: i64,
         }
         impl Fighter {
             /// The bytes of one whose numbers are all as long as they can be, for the limits of messages.

@@ -3,8 +3,8 @@
 use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
-    boosts, effects, fastest, fits, needed, Clutch, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part,
-    Pump, Run, Slots, Store, Tank, Tower, Turn, What, Works, MOST_EXITS, MOST_RANK, MOST_SHARE, MOST_SPEED, NONE,
+    boosts, craft, effects, fastest, fits, needed, Clutch, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node,
+    Part, Pump, Run, Slots, Store, Tank, Tower, Turn, What, Works, MOST_EXITS, MOST_RANK, MOST_SHARE, MOST_SPEED, NONE,
 };
 use crate::pipes::Main;
 use crate::power::{Net, Pin};
@@ -13,7 +13,7 @@ use crate::slab::Slab;
 use ff_api::{Deposit, EntityId, Filter, PortRef, Refusal, SiteChange, Stack, TeamId};
 use ff_base::TICKS_PER_SECOND;
 use ff_content::{
-    Content, Flow, Form, ItemId, Machine, MachineId, MachineKind, Port, PortKind, RecipeId, Source, Transport,
+    Content, Flow, Form, Guild, ItemId, Machine, MachineId, MachineKind, Port, PortKind, RecipeId, Source, Transport,
     TransportId, TransportKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -114,6 +114,7 @@ pub enum Plan {
     Rank(u32, u8),
     Speed(u32, Box<Works>),
     Grade(u32, Grade, Box<What>),
+    Craft(u32, Option<Guild>, Box<What>),
     Pin(u32),
     Online(TeamId, bool),
     /// Node and number of the exit.
@@ -143,6 +144,12 @@ pub fn ports_of(content: &Content, kind: Kind) -> &[Port] {
 }
 
 /// The amounts of a recipe, with an item that is listed twice added up.
+/// The gap of a belt is that of its kind, or the closer one of a belt that a carter lays.
+fn gap_fits(content: &Content, kind: &Transport, gap: u32) -> bool {
+    let carters = content.guild(Guild::Carters {});
+    kind.gap_ticks == gap || carters.is_some_and(|g| g.belt_gap(kind.gap_ticks) == gap)
+}
+
 fn parts(content: &Content, amounts: &[(ItemId, u32)], ticks: u64) -> Vec<Part> {
     let mut sums: Vec<(ItemId, u32)> = vec![];
     for (item, n) in amounts {
@@ -169,6 +176,8 @@ pub fn works(watts: u32) -> Works {
         gain: 100,
         free_every: 0,
         runs: 0,
+        extra_every: 0,
+        extras: 0,
         watts,
         draw: watts,
         speed: 100,
@@ -301,7 +310,7 @@ fn storage(m: &Machine) -> What {
         0 if m.tank_l > 0 => What::Tank(Tank { litres: m.tank_l, ..Tank::default() }),
         slots => {
             let later = STORES_SINCE.contains(&m.id.as_str());
-            What::Store(Store { slots, items: vec![], later })
+            What::Store(Store { slots, items: vec![], later, draw: m.power_w })
         }
     }
 }
@@ -542,7 +551,7 @@ impl Site {
                 Ok(Plan::Node(*entity, Box::new(new_node(content, *entity, Kind::Junction(*kind), *team, what))))
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
-                if content.transport(*kind).is_some_and(|t| t.gap_ticks != *gap) {
+                if content.transport(*kind).is_some_and(|t| !gap_fits(content, t, *gap)) {
                     return Err(Refusal::Invalid {});
                 }
                 self.belt(content, *entity, *kind, [*from, *to], *travel, *gap)
@@ -556,7 +565,7 @@ impl Site {
                 if content.transport(*old).is_none_or(|o| o.kind != t.kind) {
                     return Err(Refusal::NotPossibleHere {});
                 }
-                if t.gap_ticks != *gap || *gap == 0 || !(*gap..=LONGEST_TRAVEL).contains(travel) {
+                if !gap_fits(content, t, *gap) || *gap == 0 || !(*gap..=LONGEST_TRAVEL).contains(travel) {
                     return Err(Refusal::Invalid {});
                 }
                 if !self.floor.belts[*at].fits(*travel, *gap) {
@@ -676,7 +685,7 @@ impl Site {
                             };
                             if let What::Works(old) = &self.nodes[n].what {
                                 new.speed = old.speed;
-                                new.fit(content, id, m, self.nodes[n].grade, &self.nodes[n].parts);
+                                new.fit(content, id, m, self.nodes[n].grade, &self.nodes[n].parts, self.nodes[n].guild);
                             }
                             Ok(Plan::Recipe(n, Box::new(new)))
                         }
@@ -710,7 +719,7 @@ impl Site {
                 };
                 let most = fastest(content, node.kind, boosts(&node.parts)).ok_or(Refusal::NotPossibleHere {})?;
                 let m = self.machine_at(content, n)?;
-                let most = most.min(effects(content, id, m, node.grade, &node.parts).most_setting);
+                let most = most.min(effects(content, id, m, node.grade, &node.parts, node.guild).most_setting);
                 if !(1..=most).contains(speed) {
                     return Err(Refusal::Invalid {});
                 }
@@ -737,6 +746,25 @@ impl Site {
                     return Err(Refusal::NotPossibleHere {});
                 }
                 self.graded(content, n, Grade { part: *inside, ..grade })
+            }
+            SiteChange::Craft { entity, guild } => {
+                let n = self.node(*entity)?;
+                let node = &self.nodes[n];
+                let Kind::Machine(id) = node.kind else { return Err(Refusal::NotPossibleHere {}) };
+                if node.guild == *guild || guild.is_some() && craft(content, id, *guild).is_none() {
+                    return Err(Refusal::Invalid {});
+                }
+                let mut new = Node { guild: *guild, ..node.clone() };
+                if let What::Works(w) = &mut new.what {
+                    // The counts begin anew.
+                    (w.runs, w.extras) = (0, 0);
+                }
+                new.fit(content, self.floor.clock.now);
+                new.slow_down(content);
+                if let What::Works(w) = &mut new.what {
+                    w.drop_free_run();
+                }
+                Ok(Plan::Craft(n, *guild, Box::new(new.what)))
             }
             SiteChange::SetPart { entity, slot, item } => {
                 let n = self.node(*entity)?;
@@ -1064,6 +1092,12 @@ impl Site {
                 self.floor.clock.call(n, next);
                 vec![]
             }
+            Plan::Craft(n, guild, what) => {
+                (self.nodes[n].guild, self.nodes[n].what) = (guild, *what);
+                self.repace(n);
+                self.floor.clock.call(n, next);
+                vec![]
+            }
             Plan::Grade(n, grade, what) => {
                 (self.nodes[n].grade, self.nodes[n].what) = (grade, *what);
                 self.repace(n);
@@ -1198,6 +1232,7 @@ pub fn new_node(content: &Content, entity: EntityId, kind: Kind, team: TeamId, w
     Node {
         grade: Grade::default(),
         parts: Slots::default(),
+        guild: None,
         entity,
         kind,
         team,

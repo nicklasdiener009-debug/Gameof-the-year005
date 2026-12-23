@@ -199,6 +199,9 @@ impl Offline {
             }
             // The bag already holds everything, and nothing is locked.
             PlayerCommand::Mine { .. }
+            | PlayerCommand::ChooseTrades { .. }
+            | PlayerCommand::Eat { .. }
+            | PlayerCommand::ChooseGuild { .. }
             | PlayerCommand::CraftByHand { .. }
             | PlayerCommand::StopCrafting {}
             | PlayerCommand::GiveForUnlock { .. }
@@ -206,7 +209,9 @@ impl Offline {
             | PlayerCommand::GiveForClock { .. }
             | PlayerCommand::KeepDrawing { .. }
             | PlayerCommand::Sell { .. }
-            | PlayerCommand::Buy { .. } => return Ok(()),
+            | PlayerCommand::Buy { .. }
+            | PlayerCommand::AcceptOrder { .. }
+            | PlayerCommand::DeliverOrder { .. } => return Ok(()),
             // There is no other team, so every mark is free.
             PlayerCommand::SetCrest { crest } => {
                 if !(1..=ff_api::CRESTS).contains(&crest) {
@@ -238,6 +243,9 @@ impl Offline {
             // Carts drive on a server only.
             | PlayerCommand::SetRoute { .. }
             | PlayerCommand::AssignCart { .. }
+            // A team's map is the server's.
+            | PlayerCommand::Mark { .. }
+            | PlayerCommand::Unmark { .. }
             | PlayerCommand::OfferTrade { .. }
             | PlayerCommand::RobCart { .. } => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),

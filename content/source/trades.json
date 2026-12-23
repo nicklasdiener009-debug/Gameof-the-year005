@@ -1,0 +1,21 @@
+{
+ "note": "Trades (choose two, at home) and meals and drinks (one of each at a time), docs/decisions/depth.md. Percent of the same thing without; every entry gives and takes. bag: bag places. walk, ride: speed outside a fight. breath: how fast breath comes back. knock: how far blows push. heal: how fast own wounds close. tend: how fast wounds of team mates resting close by close. hand: speed of making by hand. wall: what own walls bear while one stands by.",
+ "fare_minutes": 30,
+ "trades": [
+  {"id": "porter", "name": "Porter", "description": "Carries half as much again, and is slower to catch their breath.", "bag_pct": 150, "breath_pct": 85},
+  {"id": "scout", "name": "Scout", "description": "Quick on their feet, and easily knocked back.", "walk_pct": 112, "knock_pct": 125},
+  {"id": "surgeon", "name": "Surgeon", "description": "Team mates resting close by heal three times as fast. The surgeon is slower to catch their breath.", "tend_pct": 300, "breath_pct": 85},
+  {"id": "mason", "name": "Mason", "description": "Own walls bear half as much again while the mason stands by. Walks a little slower.", "wall_pct": 150, "walk_pct": 92},
+  {"id": "smith", "name": "Smith", "description": "Makes things by hand faster. Walks a little slower.", "hand_pct": 130, "walk_pct": 92},
+  {"id": "rider", "name": "Rider", "description": "Gets more speed out of a horse, and walks slower on foot.", "ride_pct": 120, "walk_pct": 92},
+  {"id": "duellist", "name": "Duellist", "description": "Breath comes back faster in a fight, and blows push them further.", "breath_pct": 130, "knock_pct": 120},
+  {"id": "warden", "name": "Warden", "description": "Hard to push around, and walks a little slower.", "knock_pct": 60, "walk_pct": 92}
+ ],
+ "fare": [
+  {"id": "barley_bread", "breath_pct": 120, "heal_pct": 75},
+  {"id": "barley_pottage", "heal_pct": 150, "walk_pct": 95},
+  {"id": "smoked_meat", "heal_pct": 125, "knock_pct": 80, "walk_pct": 97},
+  {"id": "small_beer", "drink": true, "walk_pct": 108, "knock_pct": 120},
+  {"id": "strong_ale", "drink": true, "knock_pct": 75, "breath_pct": 90}
+ ]
+}

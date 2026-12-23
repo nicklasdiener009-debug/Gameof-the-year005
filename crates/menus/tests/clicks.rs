@@ -666,7 +666,7 @@ fn everything_stays_in_sight_at_every_size_of_text() {
         for (screen, words) in [
             (Screen::Build, vec!["Close", "Walls"]),
             (Screen::Planner, vec!["Close", "Check a line"]),
-            (Screen::Map, vec!["Close", "Whole land", "Where you are", "Barley"]),
+            (Screen::Map, vec!["Close", "Whole land", "Where you are", "Meet", "Dig", "Barley"]),
             (Screen::Bag, vec!["Close", "Make once"]),
             (Screen::Chest(126), vec!["Close", "Take all", "Store what"]),
             (Screen::Machine(101), vec!["Close", "Switch off", "speed", "Tool"]),
@@ -801,6 +801,23 @@ fn a_plan_kept_on_the_screen_stays_during_play() {
     p.menus.close();
     p.rest();
     assert!(p.frame(vec![]) < with, "the list is gone from the screen");
+}
+
+#[test]
+fn a_trade_contract_is_taken_and_handed_over() {
+    let mut p = Player::new();
+    p.door.0.game.contract = serde_json::from_value(json!({
+        "item": "plank", "need": 37, "first": 19, "coins": 48, "ready": 25, "have": 30,
+        "half_s": 500, "accept_s": 200, "at_market": true,
+    }))
+    .unwrap();
+    p.open(Screen::Contract);
+    p.click("Take the order");
+    p.click("Hand over 19");
+    let c = p.door.ask(&json!({"ask": "contract"}));
+    assert_eq!((c["delivered"].as_f64(), c["have"].as_f64()), (Some(19.0), Some(11.0)));
+    p.click("Close");
+    assert!(!p.menus.is_open());
 }
 
 #[test]

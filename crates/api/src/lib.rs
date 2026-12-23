@@ -9,9 +9,10 @@ mod trip;
 
 pub use command::{
     crest_of, Axis, BuildKind, Command, Look, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand,
-    CRESTS,
+    CRESTS, MARK_KINDS, MOST_MARKS,
 };
 pub use event::{Audience, Event};
+pub use ff_content::{Guild, Trade};
 pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
 pub use trip::{Arrival, Size, TripId};
@@ -130,8 +131,12 @@ mod tests {
             (PlayerCommand::Upgrade { entity: EntityId(200) }, &[35, 200, 1]),
             (PlayerCommand::Replace { entity: EntityId(5), kind: TransportId(6) }, &[41, 5, 6]),
             (PlayerCommand::Refit { entity: EntityId(5), kind: MachineId(6) }, &[45, 5, 6]),
+            (PlayerCommand::AcceptOrder { market: EntityId(1), item: ItemId(2) }, &[52, 1, 2]),
+            (PlayerCommand::DeliverOrder { market: EntityId(1), item: ItemId(2), amount: 3 }, &[53, 1, 2, 3]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::Mark { x: 1, z: -1, kind: 2 }, &[47, 2, 1, 2]),
+            (PlayerCommand::Unmark { mark: EntityId(5) }, &[48, 5]),
             (PlayerCommand::SetCrest { crest: 7 }, &[54, 7]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
             (PlayerCommand::Steal { machine: EntityId(5) }, &[23, 5]),
@@ -202,9 +207,12 @@ mod tests {
             ),
             (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
             (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
+            (PlayerCommand::ChooseTrades { first: Some(Trade::Porter {}), second: None }, &[56, 1, 1, 0]),
+            (PlayerCommand::Eat { item: ItemId(300) }, &[57, 172, 2]),
+            (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (44, 45), (49, 51), (54, 55), (58, 58)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -230,8 +238,13 @@ mod tests {
             (ServerCommand::Admit { group }, &[24, 1, 1, 2, 3, 4, 1, 5, 6]),
             (ServerCommand::TurnAway { trip }, &[25, 1, 2, 3]),
             (ServerCommand::Settled { trip }, &[26, 1, 2, 3]),
+            (
+                ServerCommand::VisitRaid { raid: 4, name: "Al".into(), trip, goods: [(ItemId(5), 6)].into() },
+                &[30, 4, 2, 65, 108, 1, 2, 3, 1, 5, 6],
+            ),
+            (ServerCommand::VisitSettled { trip }, &[31, 1, 2, 3]),
         ]);
-        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26)]);
+        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 31)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
@@ -333,8 +346,10 @@ mod tests {
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
             (Event::CartRobbed { cart: EntityId(7), pos }, &[73, 7, 2, 1, 4]),
             (Event::TripOver { out: true }, &[74, 1]),
+            (Event::OrderNews { item: ItemId(3), news: 2 }, &[75, 3, 2]),
+            (Event::GuildChosen { player: who, guild: Guild::Smiths {} }, &[63, 5, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62), (71, 74), (76, 79)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 63), (71, 79)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -410,6 +425,7 @@ mod tests {
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
             (SiteChange::Refit { entity, kind: MachineId(5) }, &[19, 172, 2, 5]),
+            (SiteChange::Craft { entity, guild: Some(Guild::Weavers {}) }, &[20, 172, 2, 1, 2]),
             (
                 SiteChange::Split {
                     entity,
@@ -425,7 +441,7 @@ mod tests {
                 &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
             ),
         ]);
-        tags_with::<SiteChange>(19, &[(21, 22)]);
+        tags_with::<SiteChange>(19, &[(20, 22)]);
         tags::<Filter>(6);
     }
 

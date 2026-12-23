@@ -47,7 +47,10 @@ linen_bandage | Linen Bandage | shaping_bench 6 | 2 linen_cloth | 5 linen_bandag
 splint | Wooden Splint | joiner_bench 8 | 2 plank, 1 linen_cloth | 2 splint
 casting_salt | Casting Salt | joiner_bench 6 | 2 charcoal, 2 quicklime | 4 casting_salt
 tourniquet | Tourniquet | joiner_bench 10 | 1 woven_belting, 2 peg | 2 tourniquet
+barley_bread | Barley Bread | kiln 8 | 4 barley, 1 charcoal | 3 barley_bread
+barley_pottage | Barley Pottage | kiln 10 | 6 barley, 1 charcoal | 3 barley_pottage
 ## stage 2
+small_beer | Small Beer | boiling_vat 10 | 4 barley, 4 ~water | 3 small_beer
 plate_helm | Plate Helm | joiner_bench 20 | 2 steel_plate, 1 leather | 1 plate_helm
 plate_breast | Breast and Back Plate | joiner_bench 40 | 5 steel_plate, 2 leather | 1 plate_breast
 plate_legs | Arm and Leg Harness | joiner_bench 30 | 4 steel_plate, 2 leather | 1 plate_legs
@@ -191,6 +194,7 @@ deep_hopper | Deep Hopper | grand_workshop 50 | 2 steel_frame, 6 lead_sheet, 2 s
 storm_sails | Storm Sails | weaving_shed 40 | 6 sealed_canvas, 4 tarred_rope | 1 storm_sails
 reefed_sails | Reefed Sails | grand_workshop 40 | 5 sealed_canvas, 6 steel_spring, 2 gear_pair | 1 reefed_sails
 barley_mash | ~Barley Mash | boiling_vat 10 | 6 barley, 6 ~water | 5 ~barley_mash, 1 fodder
+strong_ale | Strong Ale | still 12 | 4 ~barley_mash, 1 barrel_stave | 3 strong_ale
 strong_wine | Strong Barley Wine | still 14 | 5 ~barley_mash, 3 glass_jar | 3 strong_wine
 poppy_brew | Poppy Brew | still 16 | 5 poppy, 2 strong_wine | 2 poppy_brew
 wire_cutters | Wire Cutters | joiner_bench 12 | 2 steel_bar, 1 steel_spring | 1 wire_cutters
