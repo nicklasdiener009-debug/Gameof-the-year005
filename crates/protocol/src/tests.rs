@@ -262,7 +262,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 gone: vec![EntityId(6)],
             },
             Reliable,
-            vec![22, 1, 200, 1, 3, 1, 2, 172, 2, 2, 1, 4, 173, 2, 0, 0, 0, 1, 1, 7, 1, 1, 3, 50, 1, 6],
+            vec![22, 1, 200, 1, 3, 1, 2, 172, 2, 2, 1, 4, 173, 2, 0, 0, 0, 1, 1, 7, 1, 1, 1, 3, 50, 1, 6],
         ),
         (
             Routes {
