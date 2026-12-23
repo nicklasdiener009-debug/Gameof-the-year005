@@ -16,8 +16,9 @@
 //!   Tanks that are fuller than that are used before the spring.
 //! - Whoever lacks more gets more. Tanks on one main stand equally high.
 
+use crate::flow::Tree;
 use crate::node::{balance, Kind, Part, What};
-use crate::sharing::{Body, Link, Member, Push, Role};
+use crate::sharing::{Body, End, Link, Member, Push, Role};
 use crate::site::{ports_of, Built, Site};
 use crate::PipeView;
 use ff_api::{EntityId, PortRef};
@@ -204,6 +205,7 @@ impl Site {
         zone: usize,
         main: &Main,
         high: &BTreeMap<PortRef, i64>,
+        same: &mut BTreeMap<PortRef, PortRef>,
     ) -> Vec<(PortRef, Member)> {
         let mut spots = main.spots.clone();
         spots.sort_unstable();
@@ -228,10 +230,12 @@ impl Site {
             };
             let high = high.get(&spot).copied().unwrap_or(0);
             // Two entrances of one machine on the same main bring no more than one.
-            let twin =
-                all.iter_mut().rev().map(|m| &mut m.1).take_while(|m| m.node == node).find(|m| m.role == Role::In);
+            let twin = all.iter_mut().rev().take_while(|m| m.1.node == node).find(|m| m.1.role == Role::In);
             match twin.filter(|_| role == Role::In) {
-                Some(twin) => twin.high = twin.high.min(high),
+                Some((first, twin)) => {
+                    same.insert(spot, *first);
+                    twin.high = twin.high.min(high);
+                }
                 None => all.push((spot, Member { node, role, zone, high, deep: deep.map(|f| f.deep_mm.into()) })),
             }
         }
@@ -255,9 +259,9 @@ impl Site {
             }
             links.extend(&self.mains[*k].pumps);
         }
-        let mut members = vec![];
+        let (mut members, mut same) = (vec![], BTreeMap::new());
         for (zone, (_, k)) in mains.iter().enumerate() {
-            members.extend(self.members(content, zone, &self.mains[*k], &heights));
+            members.extend(self.members(content, zone, &self.mains[*k], &heights, &mut same));
         }
         // In the order of openings, also over several mains.
         members.sort_unstable_by_key(|m| m.0);
@@ -274,11 +278,44 @@ impl Site {
             }
         }
         pumps.sort_by_key(|p| p.0);
+        // Each main's pipes as a tree over what stands on them: members and ends of pumps.
+        let pipes = mains.iter().enumerate().map(|(zone, (_, k))| {
+            let mut here: Vec<(PortRef, End)> = vec![];
+            for (i, (spot, _)) in members.iter().enumerate().filter(|(_, m)| m.1.zone == zone) {
+                here.push((*spot, End::Member(i)));
+            }
+            for (j, (entity, link)) in pumps.iter().enumerate() {
+                let What::Pump(p) = &self.nodes[link.node].what else { continue };
+                for (port, at, end) in [(p.inlet, link.from, End::Inlet(j)), (p.outlet, link.to, End::Outlet(j))] {
+                    if at == zone {
+                        here.push((PortRef { entity: *entity, port }, end));
+                    }
+                }
+            }
+            here.sort_unstable_by_key(|h| h.0);
+            let places: BTreeMap<PortRef, usize> = here.iter().enumerate().map(|(v, h)| (h.0, v)).collect();
+            let ends: Vec<End> = here.into_iter().map(|h| h.1).collect();
+            let place = |port: PortRef| {
+                let spot = self.spot(port);
+                places.get(same.get(&spot).unwrap_or(&spot)).copied()
+            };
+            let lines = self.mains[*k].pipes.iter().filter_map(|pipe| match self.built.get(pipe) {
+                Some(Built::Pipe { kind, from, to, .. }) => {
+                    let a_second = content.transport(*kind).map_or(0, |t| u64::from(t.litres_per_min / 60));
+                    Some((place(*from)?, place(*to)?, a_second))
+                }
+                _ => None,
+            });
+            let tree = Tree::new(ends.len(), &lines.collect::<Vec<_>>());
+            (tree, ends)
+        });
+        let pipes = pipes.collect();
         let body = Body {
             mains: mains.iter().map(|m| m.1).collect(),
             first,
             members: members.into_iter().map(|m| m.1).collect(),
             pumps: pumps.into_iter().map(|p| p.1).collect(),
+            pipes,
         };
         for k in &all {
             (self.mains[*k].stale, self.mains[*k].body) = (false, None);

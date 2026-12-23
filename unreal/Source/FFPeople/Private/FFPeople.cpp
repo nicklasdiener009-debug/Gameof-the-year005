@@ -120,6 +120,12 @@ bool AFFPeople::Load()
 		New->Suits.Add(MoveTemp(Suit));
 	}
 	Bare = Asset<USkeletalMesh>(TEXT("SK_worker_bare"));
+	Guard = Asset<USkeletalMesh>(TEXT("SK_guard"));
+	if (Guard && !New->GuardSuit.Load(New->Moves, *Guard))
+	{
+		UE_LOG(LogFFPeople, Warning, TEXT("No guards' body: SK_guard has other bones than motion.bin"));
+		Guard = nullptr;
+	}
 	Hammer = Asset<UStaticMesh>(TEXT("hammer"));
 	// The longsword comes with the fighters' pack, if not with ours.
 	UStaticMesh* Long = Asset<UStaticMesh>(TEXT("longsword"));
@@ -459,6 +465,8 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		UStaticMeshComponent* Tool = Tools[One.Body];
 		const double Yaw = FFPlace::Yaw(Ride ? (*Ride)->heading : Is.turn);
 
+		// The guards of a ruin are numbered from 2^31 on. They are machines and look it.
+		const bool bGuard = Guard && Is.player >= 0x80000000u;
 		int32 Level = 0;
 		for (const double Step : SimplerFrom)
 		{
@@ -466,9 +474,10 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			Level += Away > Step * (One.Level > Level ? 0.92 : 1.0);
 		}
 		Level = FMath::Min(Level, Meshes.Num() - 1);
-		if (Level != One.Level && Body->GetSkeletalMeshAsset() != Meshes[Level])
+		USkeletalMesh* Looks = bGuard ? Guard.Get() : Meshes[Level].Get();
+		if (Level != One.Level && Body->GetSkeletalMeshAsset() != Looks)
 		{
-			Body->SetSkeletalMeshAsset(Meshes[Level]);
+			Body->SetSkeletalMeshAsset(Looks);
 		}
 		One.Level = Level;
 
@@ -549,7 +558,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		Body->SetWorldLocationAndRotation(Where, Tip > 0.01 ? FRotator(Tip, Faces, 0.0).Quaternion() * FRotator(0.0, -90.0, 0.0).Quaternion() : FFPersonSpace::Facing(Faces));
 		if (UFFPersonBody* Drawn = Cast<UFFPersonBody>(Body->GetAnimInstance()))
 		{
-			In->Suits[Level].Fill(Shows.Bones, Drawn->Bones);
+			(bGuard ? In->GuardSuit : In->Suits[Level]).Fill(Shows.Bones, Drawn->Bones);
 		}
 		Tool->SetRelativeTransform(FFPersonSpace::To(One.Fights >= 0 ? In->Moves.Wielded(Shows.Bones) : One.bInBoth ? In->Moves.HeldInBoth(Shows.Bones) : In->Moves.Held(Shows.Bones)));
 		const uint32 (*Wears)[3] = nullptr;
@@ -560,7 +569,11 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			FMemory::Memcpy(Tiers, Fight.Armour, sizeof(Tiers));
 			Wears = &Tiers;
 		}
-		Dress(One, Is, Wears, Away < SimplerFrom[1]);
+		// A guard wears nothing: no team's cloth, and its armour is its body.
+		if (!bGuard)
+		{
+			Dress(One, Is, Wears, Away < SimplerFrom[1]);
+		}
 	}
 	for (auto One = In->People.CreateIterator(); One; ++One)
 	{

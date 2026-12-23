@@ -11,7 +11,7 @@ from graph import Graph
 
 FOLDER = "/Game/Made/People"
 FROM = os.path.join(MODELS, "people")
-BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare")
+BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "guard")
 # What is worn over a body hangs on its bones, too.
 WORN = ("armour_", "sash")
 # Of one colour each: (colour, roughness, metal). The names are those of the clothes models and the weapons.

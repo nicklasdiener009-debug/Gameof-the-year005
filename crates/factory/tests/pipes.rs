@@ -568,3 +568,47 @@ fn a_coal_engine_needs_water() {
     again.read_site(&c, SiteId(0), &mut Reader::new(&saved)).unwrap();
     assert_eq!(bytes(&again, 0), saved);
 }
+
+#[test]
+fn a_pipe_carries_only_so_much_a_second() {
+    // Four intakes give 66 litres a second, a copper pipe takes 50 and a lead pipe 100.
+    for (last, most) in [("pipe_1", Some(50)), ("pipe_2", None)] {
+        let mut l = Lab::new();
+        l.junction(10, "pipe_cross").unwrap();
+        l.junction(11, "pipe_cross").unwrap();
+        for (i, end) in [(10, 0), (10, 1), (10, 2), (11, 0)].into_iter().enumerate() {
+            let e = 100 + 10 * i as u32;
+            intake(&mut l, e);
+            let from = out(&l, e, "water_intake");
+            l.pipe(e + 5, from, end).unwrap();
+        }
+        // Lead up to here, so that only the last pipe holds back.
+        let kind = |l: &Lab, name: &str| l.c.find_transport(name).unwrap();
+        let lead = kind(&l, "pipe_2");
+        l.change(SiteChange::AddPipe {
+            entity: EntityId(20),
+            kind: lead,
+            from: port(10, 3),
+            to: port(11, 1),
+            heights: (500, 500),
+        });
+        l.machine(30, "great_cistern");
+        let (tank, kind) = (into(&l, 30, "great_cistern"), kind(&l, last));
+        l.change(SiteChange::AddPipe {
+            entity: EntityId(21),
+            kind,
+            from: port(11, 2),
+            to: port(tank.0, tank.1),
+            heights: (500, 500),
+        });
+        l.run(2 * 1200);
+        let before = l.count(30, "water");
+        l.run(1200);
+        let got = l.count(30, "water") - before;
+        match most {
+            Some(a_second) => assert_eq!(got, 60 * a_second),
+            None => assert!((3900..=4100).contains(&got), "{got}"),
+        }
+        assert_conserved(&l.f, last);
+    }
+}

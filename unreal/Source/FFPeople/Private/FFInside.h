@@ -49,6 +49,7 @@ struct AFFPeople::FInside
 	bool bMountsKnown = false;
 
 	FFFPersonSuit ArmsSuit;
+	FFFPersonSuit GuardSuit;
 	TUniquePtr<FFPerson::PersonPose> ArmsPose;
 	/// How far the arms are up in the picture, 0 to 1, and how far they are lifted into view, in degrees.
 	float ArmsUp = 0.f;
