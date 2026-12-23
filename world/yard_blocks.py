@@ -530,12 +530,6 @@ def build(yard, height):
     return blocks
 
 
-def sparring(yard, height):
-    """Where the guard to practise with stands (crates/world/src/guards.rs): the free north-east corner of the yard."""
-    x, z = yard["x"] + 30, yard["z"] + 18
-    return "sparring", "yard", 1, [round(v * 1000) for v in (x, height(x, z), z)]
-
-
 def encode(blocks, spots=()):
     """The bytes that follow the land in a pack, and alone make its .ffblocks file."""
     data = b"FFBL" + (1).to_bytes(2, "little") + pack.many(map(pack.text, abbey_blocks.KINDS))

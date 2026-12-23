@@ -29,6 +29,8 @@ import places_blocks  # noqa: E402
 import yard_blocks  # noqa: E402
 
 SIZE, CELL, COARSE = 8192, 2, 16
+# Metres east and north of every start: where the guard to practise with stands.
+SPARRING = (-24, 30)
 N = SIZE // CELL
 LAKE = 12.0
 GROUND = {name: i for i, name in enumerate(pack.GROUNDS)}
@@ -712,7 +714,9 @@ def build(plan_dir):
               + [("raid_camp", c["x"], c["z"], 3) for c in plan["raid_camps"]]
               + [("visitor_gate", g["x"], g["z"], 1) for g in plan["lands"]["visitor_gates"]])
     built, spots = places_blocks.build(stands, ground_at)
-    spots.append(yard_blocks.sparring(yard, ground_at))
+    # Beside every start a guard to practise with (crates/world/src/guards.rs), off the middle, where a factory begins.
+    spots += [("sparring", s["id"], 1, [round(v * 1000) for v in (a, ground_at(a, b), b)])
+              for s in plan["sites"] if s["kind"] == "home" for a, b in [(s["x"] + SPARRING[0], s["z"] + SPARRING[1])]]
     standing += built
     props = props[~closes_the_way(h, water, props, start)]
 
