@@ -165,6 +165,13 @@ impl Notebook {
         let count = |n: f64| kit.words.number(n, 0);
         let sum = kit.words.with("notebook.running", &[("working", &count(working)), ("all", &count(all))]);
         kit.text(ui, sum, BODY, TEXT, Weight::Bold);
+        let roots = list(&a["roots"]);
+        if !roots.is_empty() {
+            ui.add_space(8.0);
+            kit.heading(ui, &kit.say("notebook.roots"));
+            roots.iter().for_each(|r| line(ui, "ui.warning", &super::glance::root(kit, r), BAD));
+            ui.add_space(8.0);
+        }
         for t in list(&a["troubles"]) {
             let (machine, state, about) = (text_of(&t["machine"]), text_of(&t["state"]), text_of(&t["about"]));
             let any = if about.is_empty() && matches!(state, "waiting" | "blocked") { ".any" } else { "" };

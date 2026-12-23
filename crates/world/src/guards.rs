@@ -21,7 +21,7 @@ pub(crate) const GUARDS: u32 = 1 << 31;
 /// Guards are one team, so their blades don't touch each other.
 const TEAM: i64 = 100_000;
 /// Nobody is seen from further above or below than this.
-const UP_MM: u32 = 3000;
+pub(crate) const UP_MM: u32 = 3000;
 /// Everybody this near is noticed, also behind the back.
 const FEEL_MM: u64 = 2500;
 /// A guard looks around so often.
@@ -42,7 +42,7 @@ const ROUND_MM: u64 = 3800;
 const HOLD_OUT: i64 = 40_000;
 const HOLD_MIDDLE: i64 = 30_000;
 /// Where the hand goes for a strike from one side, from the other and from above.
-const HAND: [(i32, i32); 3] = [(-70_000, 30_000), (70_000, 30_000), (0, 95_000)];
+pub(crate) const HAND: [(i32, i32); 3] = [(-70_000, 30_000), (70_000, 30_000), (0, 95_000)];
 /// An archer stays between these, and shoots no further than the second.
 const BOW_NEAR_MM: u64 = 7000;
 const BOW_FAR_MM: u64 = 16_000;
@@ -163,14 +163,14 @@ impl Kind {
 
 /// The hand that holds against a strike from this side, an angle of a fight in thousandths of a degree. The guard has to
 /// hold the mirrored side of the fight, and the world's hand is the mirror of the fight's: so it is the same angle here.
-fn against(side: i64) -> (i32, i32) {
+pub(crate) fn against(side: i64) -> (i32, i32) {
     let turn = (side.rem_euclid(360_000) * 65_536 / 360_000) as u16;
     let out = |part: i32| (i64::from(part) * HOLD_OUT / i64::from(cos(0))) as i32;
     (out(sin(turn)), HOLD_MIDDLE as i32 + out(cos(turn)))
 }
 
 /// The turn that looks from one place to another.
-fn towards(from: Pos, to: Pos) -> u16 {
+pub(crate) fn towards(from: Pos, to: Pos) -> u16 {
     let (x, z) = (i64::from(to.x) - i64::from(from.x), i64::from(to.z) - i64::from(from.z));
     // a fight counts to the left
     Field::looks(maths::atan2(-x, z))
@@ -216,7 +216,8 @@ struct Inside {
 impl World {
     /// The guards that still stand: where each is and where it looks.
     pub fn guards(&self) -> impl Iterator<Item = (PlayerId, Pos, u16)> + '_ {
-        self.expedition.iter().flat_map(|e| &e.guards).map(|(id, g)| (*id, g.pos, g.turn))
+        let posted = self.expedition.iter().flat_map(|e| &e.guards).map(|(id, g)| (*id, g.pos, g.turn));
+        posted.chain(self.sparring_guards())
     }
 
     /// What kind of guard this is.
@@ -251,8 +252,11 @@ impl World {
     /// The body of a player or a guard, as a fight sees it.
     pub(crate) fn body_of(&self, id: PlayerId) -> Option<Body> {
         if is_guard(id) {
-            let g = self.expedition.as_ref()?.guards.get(&id)?;
-            return Some(Body { pos: g.pos, turn: g.turn, team: TEAM });
+            let (pos, turn) = match &self.expedition {
+                Some(e) => e.guards.get(&id).map(|g| (g.pos, g.turn))?,
+                None => self.sparring_guard(id)?,
+            };
+            return Some(Body { pos, turn, team: TEAM });
         }
         self.players.get(id).map(|p| Body { pos: p.pos, turn: p.input.turn, team: i64::from(p.team.0) })
     }
@@ -333,7 +337,7 @@ impl World {
 
     /// What every guard wants in this step, before the fights.
     pub(crate) fn guards_think(&mut self) {
-        let Some(e) = &self.expedition else { return };
+        let Some(e) = &self.expedition else { return self.sparring_think() };
         if e.guards.is_empty() {
             return;
         }

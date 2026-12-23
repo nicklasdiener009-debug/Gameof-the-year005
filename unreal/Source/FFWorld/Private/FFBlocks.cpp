@@ -3,15 +3,18 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "FFBlocksFile.h"
 #include "FFCopies.h"
 #include "FFLandLooks.h"
 #include "FFLinkSubsystem.h"
-#include "Engine/GameInstance.h"
 #include "FFPlace.h"
+#include "HAL/FileManager.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -39,7 +42,43 @@ namespace
 		return FFPlace::FromMetres(At.X / 1000.0, At.Y / 1000.0, At.Z / 1000.0);
 	}
 
-	/// The modelled buildings, from the .ffmodels beside the map (world/abbey/gamemodels.py): each shape and where
+	/// The .ffmodels file that was made for the land with these buildings, or nothing. Each land has its buildings
+	/// in a .ffblocks file too, and the models lie beside that one or, as make.py assets needs them, in a folder
+	/// of the same name.
+	FString ModelsFor(const TArray<uint8>& Buildings)
+	{
+		TArray<FString> Lands;
+		for (const TCHAR* Option : {TEXT("FFMap="), TEXT("FFRoundMap=")})
+		{
+			FString Map;
+			if (FParse::Value(FCommandLine::Get(), Option, Map))
+			{
+				Lands.Add(FPaths::ChangeExtension(Map, TEXT("ffblocks")));
+			}
+		}
+		const FString Folder = FPaths::ProjectDir() / TEXT("Data/Made");
+		TArray<FString> Names;
+		IFileManager::Get().FindFiles(Names, *(Folder / TEXT("*.ffblocks")), true, false);
+		for (const FString& Name : Names)
+		{
+			Lands.Add(Folder / Name);
+		}
+		for (const FString& Land : Lands)
+		{
+			const FString Name = FPaths::GetBaseFilename(Land) + TEXT(".ffmodels");
+			for (const FString& Models : {FPaths::GetPath(Land) / Name, Folder / FPaths::GetBaseFilename(Land) / Name})
+			{
+				TArray<uint8> Bytes;
+				if (FPaths::FileExists(Models) && FFileHelper::LoadFileToArray(Bytes, *Land, FILEREAD_Silent) && Bytes == Buildings)
+				{
+					return Models;
+				}
+			}
+		}
+		return {};
+	}
+
+	/// The modelled buildings (world/abbey/gamemodels.py): each shape and where
 	/// its copies stand. Gives the ground that they cover, in metres east and north; the plain boxes there are
 	/// not drawn. Without the file, or if a shape was never imported, nothing is put up and nothing is covered.
 	TArray<FBox2D> PutUpModels(AActor* Owner, const FString& Path)
@@ -118,38 +157,55 @@ AFFBlocks::AFFBlocks()
 void AFFBlocks::BeginPlay()
 {
 	Super::BeginPlay();
-	if (UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>())
+	Link = GetGameInstance() ? GetGameInstance()->GetSubsystem<UFFLinkSubsystem>() : nullptr;
+	if (Link)
 	{
-		DrawMap(Link->MapFile(0));
-		Link->OnFrame.AddWeakLambda(this, [this, Link](const FfFrame& Frame)
-		{
-			DrawMap(Link->MapFile(Frame.destination));
-		});
+		Listening = Link->OnFrame.AddUObject(this, &AFFBlocks::OnFrame);
 	}
 }
 
-void AFFBlocks::DrawMap(const FString& Map)
+void AFFBlocks::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (Current == Map)
+	if (Link)
 	{
-		return;
+		Link->OnFrame.Remove(Listening);
 	}
-	Current = Map;
-	ClearInstanceComponents(true);
-	if (Map.IsEmpty())
+	Super::EndPlay(Reason);
+}
+
+void AFFBlocks::OnFrame(const FfFrame& Frame)
+{
+	if (!Stood || *Stood != Frame.land)
 	{
-		return;
+		Stood = Frame.land;
+		PutUp();
 	}
-	const FString Path = FPaths::ChangeExtension(Map, TEXT("ffblocks"));
+}
+
+void AFFBlocks::PutUp()
+{
+	TInlineComponentArray<UPrimitiveComponent*> Shapes(this);
+	for (UPrimitiveComponent* Shape : Shapes)
+	{
+		Shape->DestroyComponent();
+	}
+	TInlineComponentArray<UPointLightComponent*> Lights(this);
+	for (UPointLightComponent* Light : Lights)
+	{
+		Light->DestroyComponent();
+	}
+	const FFFLibrary& Library = Link->Library();
 	TArray<uint8> Bytes;
-	if (!FPaths::FileExists(Path))
+	Bytes.SetNumUninitialized(int32(Library.buildings(Link->Client(), nullptr, 0)));
+	if (Bytes.IsEmpty())
 	{
 		return;
 	}
+	Library.buildings(Link->Client(), Bytes.GetData(), size_t(Bytes.Num()));
 	FFBlocksFile::All All;
-	if (!FFileHelper::LoadFileToArray(Bytes, *Path) || !FFBlocksFile::Read(Bytes.GetData(), size_t(Bytes.Num()), All))
+	if (!FFBlocksFile::Read(Bytes.GetData(), size_t(Bytes.Num()), All))
 	{
-		UE_LOG(LogFFBlocks, Error, TEXT("%s can't be read."), *Path);
+		UE_LOG(LogFFBlocks, Error, TEXT("What stands on this land can't be read."));
 		return;
 	}
 	const UFFLandLooks* Made = LoadObject<UFFLandLooks>(nullptr, TEXT("/Game/Made/Brook/Looks.Looks"), nullptr, LOAD_NoWarn);
@@ -159,7 +215,7 @@ void AFFBlocks::DrawMap(const FString& Map)
 		UE_LOG(LogFFBlocks, Error, TEXT("No looks: run unreal/make.py models assets"));
 		return;
 	}
-	const TArray<FBox2D> Modelled = PutUpModels(this, FPaths::ChangeExtension(Map, TEXT("ffmodels")));
+	const TArray<FBox2D> Modelled = PutUpModels(this, ModelsFor(Bytes));
 	FFFCopies Copies[2];
 	for (const FFBlocksFile::Block& One : All.Blocks)
 	{

@@ -30,6 +30,7 @@ mod texts;
 mod times;
 mod view;
 mod walker;
+mod why;
 mod work;
 
 pub use ff_api::Guild;
@@ -49,6 +50,7 @@ pub use view::{
     Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
 };
 
+use ff_animals::way::{self, Land, Spot, Ways};
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
 use ff_content::{Amounts, Content, ItemId};
@@ -64,6 +66,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use view::View;
+pub use why::{Beginning, Stands, Traces, Why};
 pub use work::Left;
 
 include!(concat!(env!("OUT_DIR"), "/files.rs"));
@@ -123,6 +126,8 @@ pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
 pub struct Client {
     view: View,
     source: Source,
+    /// Ways for those who are only drawn.
+    ways: Ways,
     /// Where others find this server.
     address: String,
     /// One word for the menus, about how this game began.
@@ -182,7 +187,7 @@ impl Client {
     pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
-        Self { view, source, address: String::new(), remark: None, blueprints: None }
+        Self { view, source, address: String::new(), remark: None, blueprints: None, ways: Ways::default() }
     }
 
     /// Connects to a server, in the background: see `state`. `address` is what the server
@@ -217,7 +222,7 @@ impl Client {
         let view = View::new(content, land);
         let (place, address): (Address, _) = (address.parse()?, address.to_owned());
         let source = Source::Online(Box::new(Online::new(&view, place, name, team, token, code)?));
-        Ok(Self { view, source, address, remark: None, blueprints: None })
+        Ok(Self { view, source, address, remark: None, blueprints: None, ways: Ways::default() })
     }
 
     /// Append a destination in gate order. Each pack must match a server `--round-map`. Without
@@ -789,6 +794,11 @@ impl Client {
         self.factory(entity)?.0.power(entity)
     }
 
+    /// The goods on a belt in ticks along it, from its end to its start.
+    pub fn belt_view(&self, entity: EntityId) -> Option<BeltView> {
+        self.factory(entity)?.0.belt_view(entity)
+    }
+
     /// The items on a belt as they are at this very moment, from its end to its start.
     pub fn belt(&self, entity: EntityId) -> Vec<OnBelt> {
         let Some((factory, part)) = self.factory(entity) else { return vec![] };
@@ -817,9 +827,32 @@ impl Client {
             StructureId structures, ResourceId resources, UnlockId unlocks)
     }
 
+    /// Without a server only: stands the player at a place on the ground, to film what is far away.
+    pub fn stand_at(&mut self, x: i32, z: i32) {
+        if let Source::Offline(_) = self.source {
+            let y = ff_api::Ground::height(&*self.view.land, x, z);
+            self.view.walker = walker::Walker::at(ff_base::Pos::new(x, y, z));
+        }
+    }
+
     /// The land: heights through `ff_api::Ground`, ore places, sites.
     pub fn land(&self) -> &Arc<Map> {
         &self.view.land
+    }
+
+    /// The corners of a way for somebody who walks on their own from one place to another,
+    /// both included, round what the players have built. The straight line while nothing
+    /// built is on it: the caller's own walks keep clear of what the map has. An end that
+    /// was built over moves beside it. `None` when there is no way.
+    pub fn way(&self, from: Spot, to: Spot) -> Option<Vec<Spot>> {
+        let built = Land { ground: &*self.view.land, solids: &self.view.building };
+        if way::clear(built, from, to) {
+            return Some(vec![from, to]);
+        }
+        let solids = (&*self.view.land, &self.view.building);
+        let land = Land { ground: &*self.view.land, solids: &solids };
+        let end = |p| if way::blocked(built, p) { way::free_near(land, p, 2000) } else { Some(p) };
+        self.ways.find(land, end(from)?, end(to)?)
     }
 }
 

@@ -269,6 +269,13 @@ impl Fights {
         self.wishes.insert(id, wish);
     }
 
+    /// Where a fight has somebody who holds a sword, and where they look.
+    pub(crate) fn stands(&self, id: PlayerId) -> Option<(Pos, u16)> {
+        let (g, i) = self.place(id)?;
+        let group = &self.groups[g];
+        Some(&group.fight.fighters[i]).filter(|f| !f.bare).map(|f| group.field.stands(f))
+    }
+
     /// A guard that was struck down, or a guest who has gone home: nothing of them is left.
     pub(crate) fn forget(&mut self, id: PlayerId) {
         self.send_off(id);
@@ -775,7 +782,8 @@ impl World {
             let inside = is_guard(by) || r.pocket(by).is_some();
             return by != who && inside && !r.same_group(by, who) && !(is_guard(by) && is_guard(who));
         }
-        by != who && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
+        let sparring = is_guard(by) || is_guard(who);
+        by != who && !sparring && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
     }
 
     /// The spikes of a trap go into a leg. They never take the last of anybody's life.

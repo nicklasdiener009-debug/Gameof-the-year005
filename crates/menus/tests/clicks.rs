@@ -526,6 +526,34 @@ fn a_new_player_starts_a_world() {
     assert!(p.menus.place_of("Join friends").is_some());
 }
 
+/// With few pictures a second a whole click, the way to the next place and some typing come in one picture.
+#[test]
+fn a_click_counts_although_the_mouse_is_gone_again() {
+    let mut p = at_the_start(false);
+    p.rest();
+    let quick = |p: &mut Player, words: &str, then: &str| {
+        let pos = p.menus.place_of(words).unwrap_or_else(|| panic!("nothing says {words}")).center();
+        let button = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let away = Event::PointerMoved(pos + egui::vec2(5.0, 60.0));
+        let mut events = vec![Event::PointerMoved(pos), button(true), button(false), away];
+        events.extend((!then.is_empty()).then(|| Event::Text(then.into())));
+        p.frame(events);
+        p.rest();
+    };
+    quick(&mut p, "Start a world", "");
+    quick(&mut p, "How friends see you", "Ada");
+    quick(&mut p, "Such as Copper Valley", "Mill Brook");
+    quick(&mut p, "Begin", "");
+    p.wait(0.3);
+    let start = &p.door.0.start;
+    assert_eq!((start.book.name.as_str(), start.link.name.as_str()), ("Ada", "Mill Brook"));
+}
+
 #[test]
 fn an_invitation_brings_the_player_to_friends() {
     let mut p = at_the_start(true);

@@ -8,7 +8,7 @@ already has, so a factory can only grow at a certain pace.
 """
 import json
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .checks import reach, timeline
@@ -96,9 +96,11 @@ def _make(net, demand):
 def effort(c, process):
     """Planning effort of a new recipe: every belt or pipe to route counts, pipes twice.
 
-    One input and one output, both solid, counts as 1.
+    One input and one output, both solid, counts as 1. Work by hand has no line to plan.
     """
     p = c.processes[process]
+    if p.machine is None:
+        return 0.0
     links = [i for d in (p.inputs, p.outputs) for i in d if i != POWER]
     return max(1.0, sum(1 if c.items[i].form == "solid" else 2 for i in links) / 2)
 
@@ -109,7 +111,7 @@ def _finish(c, net, goal_runs, wait, owned, known, found, a, team):
     for _ in range(4):  # the parts for new machines need machines of their own
         runs = goal_runs.keys() | material_runs.keys()
         raws = {c.processes[p].resource for p in runs} - {None} - found
-        design = (a["design_min_per_goal"] + a["design_min_per_new_recipe"] * sum(effort(c, p) for p in sorted(runs - known))) / 60 / team
+        design = (a["design_min_per_goal"] + a["design_min_per_new_recipe"] * sum(effort(c, p) for p in sorted(runs) if (c.processes[p].resource or p) not in known)) / 60 / team
         explore = a["explore_min_per_new_raw"] * len(raws) / 60 / team
         hand = sum(x * c.processes[p].seconds for r in (goal_runs, material_runs) for p, x in r.items()
                    if c.processes[p].machine is None) / 3600 / team
@@ -160,6 +162,8 @@ def estimate(c, a, team_size, team_exponent, expeditions=None):
             wins = trip_hours * 60 / expeditions["minutes"] * expeditions["success"] * expeditions["finds_per_success"]
             while books and books[0][0] <= stage_number[g.stage] and len(c.finds) - len(books) < int(wins):
                 lucky |= books.pop(0)[1]
+        if g.delivery:
+            g = replace(g, cost={i: math.ceil(n * c.team_share.get(team_size, 1.0)) for i, n in g.cost.items()})
         made, usable = reach(c, unlocked)
         if any(i not in made for i in g.cost):
             est.blocked = g.id
@@ -170,7 +174,7 @@ def estimate(c, a, team_size, team_exponent, expeditions=None):
             plan = min(plan, _best_plan(c, more, g, owned, known, found, a, team), key=lambda x: x.hours)
         for p, n in plan.new.items():
             owned[p] = owned.get(p, 0) + n
-        known |= plan.used
+        known |= {c.processes[p].resource or p for p in plan.used}   # a better mine on an ore you know needs no new plan
         found |= plan.raws
         away = 0.0
         if expeditions:
@@ -181,9 +185,9 @@ def estimate(c, a, team_size, team_exponent, expeditions=None):
     return est
 
 
-def check_hours(c, est, tolerance, min_total, measured=True):
-    """Compares with the plan. Only warnings as long as the player numbers are guesses."""
-    out, level = [], "error" if measured else "warning"
+def check_hours(c, est, tolerance, min_total):
+    """Compares the stages with their planned hours."""
+    out = []
     if est.blocked:
         return [Finding("error", "HOURS_BLOCKED", est.blocked, "the simulated player can't finish this goal")]
     per = est.per_stage()
@@ -191,9 +195,30 @@ def check_hours(c, est, tolerance, min_total, measured=True):
         got = per.get(s.id, 0)
         if abs(got - s.planned_hours) > tolerance * s.planned_hours:
             word = "longer" if got > s.planned_hours else "shorter"
-            out.append(Finding(level, "HOURS_OFF", s.id,
+            out.append(Finding("error", "HOURS_OFF", s.id,
                                f"takes about {got:.1f} h, {word} than the planned {s.planned_hours:g} h"))
     total = sum(per.values())
     if min_total and total < min_total:
-        out.append(Finding(level, "TOO_SHORT", "whole game", f"takes about {total:.0f} h, less than {min_total:g} h"))
+        out.append(Finding("error", "TOO_SHORT", "whole game", f"takes about {total:.0f} h, less than {min_total:g} h"))
+    return out
+
+
+def check_pace(c, est, longest_unlock, delivery_share, landmarks):
+    """No long stretch without something new, and the turning points of the game come at their time."""
+    out, now, per, opened = [], 0.0, est.per_stage(), {}
+    last = {g.stage: g.id for g in c.goals}
+    for goal, g in zip(c.goals, est.goals):
+        now += g.hours
+        opened |= {name: now for name in goal.unlocks if name not in opened}
+        if last[g.stage] == g.goal:
+            if g.hours > delivery_share * per[g.stage]:
+                out.append(Finding("error", "STEP_TOO_LONG", g.goal,
+                                   f"takes about {g.hours:.1f} h, more than {delivery_share:.0%} of its stage"))
+        elif g.hours > longest_unlock:
+            out.append(Finding("error", "STEP_TOO_LONG", g.goal, f"takes about {g.hours:.1f} h, more than {longest_unlock:g} h"))
+    for name, (early, late) in landmarks.items():
+        if name not in opened:
+            out.append(Finding("error", "LANDMARK", name, "never opens on the way through the game"))
+        elif not early <= opened[name] <= late:
+            out.append(Finding("error", "LANDMARK", name, f"opens after about {opened[name]:.0f} h, not between {early} and {late} h"))
     return out

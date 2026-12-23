@@ -1,6 +1,7 @@
 import json
 import math
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -8,7 +9,7 @@ from content import good, item, large, machine, recipe, stacks, unlock
 from content_checker.__main__ import main
 from content_checker.checks import reach, run_checks
 from content_checker.flow import Network
-from content_checker.hours import WAITS, check_hours, effort, estimate, load_assumptions
+from content_checker.hours import WAITS, check_hours, check_pace, effort, estimate, load_assumptions
 from content_checker.load import FORMAT_CHECKER, LoadError, convert, read_folder
 
 A = load_assumptions()
@@ -267,12 +268,37 @@ def test_hours_are_compared_with_the_plan():
     assert "TOO_SHORT" in {f.code for f in check_hours(c, est, 0.3, 100)}
 
 
-def test_wrong_hours_only_warn_until_the_numbers_are_measured():
+def test_wrong_hours_are_an_error():
     c, _ = convert(good())
     est = estimate(c, TYPICAL, 3, 0.8)
     c.stages[0].planned_hours = 1000
-    for measured, level in ((True, "error"), (False, "warning")):
-        assert {f.level for f in check_hours(c, est, 0.3, 100, measured)} == {level}
+    assert {f.level for f in check_hours(c, est, 0.3, 100)} == {"error"}
+
+
+def test_a_long_step_and_a_late_landmark_are_found():
+    c, _ = convert(good())
+    est = estimate(c, TYPICAL, 3, 0.8)
+    name = min(c.goals[0].unlocks)
+    ends = est.goals[0].hours
+    assert check_pace(c, est, 1000, 1, {name: (0, ends + 1)}) == []
+    assert ("STEP_TOO_LONG", c.goals[0].id) in {(f.code, f.subject) for f in check_pace(c, est, 0, 1, {})}
+    assert ("STEP_TOO_LONG", "two/delivery") in {(f.code, f.subject) for f in check_pace(c, est, 1000, 0, {})}
+    assert [f.code for f in check_pace(c, est, 1000, 1, {name: (ends + 1, 1000)})] == ["LANDMARK"]
+    assert "never opens" in check_pace(c, est, 1000, 1, {"machines/none": (0, 1000)})[0].text
+
+
+def test_a_small_team_brings_a_share_of_the_delivery():
+    d = good()
+    whole = estimate(convert(d)[0], TYPICAL, 1, 0.8)
+    d["balance"] = {"team_delivery_pct_1": {"id": "team_delivery_pct_1", "value": 30}}
+    share = estimate(convert(d)[0], TYPICAL, 1, 0.8)
+    assert sum(share.per_stage().values()) < sum(whole.per_stage().values())
+
+
+def test_work_by_hand_and_a_better_mine_need_no_plan():
+    c, _ = convert(good())
+    c.processes["plank by hand"] = replace(next(p for p in c.processes.values() if p.machine), id="plank by hand", machine=None)
+    assert effort(c, "plank by hand") == 0
 
 
 def test_expensive_machines_slow_the_growth():

@@ -1039,6 +1039,10 @@ const FfLand *ff_land(FfClient *client);
 /* Column from the west, row from the south, both from 0. NULL when there is none. Valid
  * until the next ff_tile or ff_close. */
 const FfTile *ff_tile(FfClient *client, uint32_t column, uint32_t row);
+/* What stands on this land from the start, such as an abbey: the boxes that stop a body there and the places of
+ * its lamps, as a .ffblocks file (crates/terrain/PACK.md). Writes up to `room` bytes and gives how many there
+ * are, 0 for bare land. Ask anew when FfFrame.land changes. */
+size_t ff_buildings(FfClient *client, uint8_t *bytes, size_t room);
 /* Valid until ff_close; `unlocked` and FfUnlock.state change with ff_update. */
 const FfCatalogue *ff_catalogue(FfClient *client);
 
@@ -1083,6 +1087,20 @@ size_t ff_belt(FfClient *client, uint32_t entity, FfOnBelt *items, size_t room);
 
 /* Height of the land in millimetres. */
 int32_t ff_height(FfClient *client, int32_t x, int32_t z);
+/* A village or the town of the land, at its middle, in millimetres. Writes up to `room` and gives how many
+ * there are. */
+typedef struct FfSettlement {
+    int32_t x;
+    int32_t z;
+    uint32_t town;
+} FfSettlement;
+size_t ff_settlements(FfClient *client, FfSettlement *out, size_t room);
+/* The corners of a way for somebody who is only drawn and walks from one place to another,
+ * round what players have built: x and z of each in millimetres, both ends included, the
+ * first `room` of them written to `points` (2 numbers each). Gives how many there are, 0 if
+ * there is no way. */
+size_t ff_way(FfClient *client, int32_t from_x, int32_t from_z, int32_t to_x, int32_t to_z, int32_t *points,
+              size_t room);
 /* The number behind a text id such as "belt_1", or -1. */
 int32_t ff_find(FfClient *client, uint32_t list, const char *id);
 /* Writes the text id behind a number, cut to `size`. Gives its full length, 0 if unknown. */

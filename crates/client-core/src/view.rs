@@ -953,6 +953,15 @@ impl View {
         Ok((due, back))
     }
 
+    /// The belt that this wish cuts in two by setting a junction into it.
+    pub fn cut_by(&self, command: &PlayerCommand) -> Option<EntityId> {
+        let PlayerCommand::Place { kind: BuildKind::Junction { id }, pos, turn } = command else { return None };
+        let on = (self.team, self.land.site_at(pos.x, pos.z));
+        let (bodies, new) = (self.bodies(), EntityId(u32::MAX));
+        let split = self.building.plan_onto_belt(&self.content, &*self.land, &bodies, on, *id, *pos, turn.get(), new);
+        split.ok().map(|s| s.belt)
+    }
+
     /// What setting another mine over one costs: the difference of the two machines. The
     /// belts to it may change the price by a little.
     pub fn refit_price(&self, entity: EntityId, kind: MachineId) -> Amounts {

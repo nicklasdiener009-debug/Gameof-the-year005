@@ -53,6 +53,9 @@ pub struct Drawing {
     /// `None` after a shaft was built or taken away.
     drives: Option<Drives>,
     tick: Option<u64>,
+    /// Where all this stands, as soon as the server has said it.
+    old_machines: u32,
+    world: Option<u64>,
     /// Never goes back, or every movement would jump.
     now: f64,
     house: House,
@@ -109,6 +112,8 @@ impl Drawing {
             tracks: BTreeMap::new(),
             drives: None,
             tick: None,
+            old_machines: 0,
+            world: None,
             now: 0.0,
             house: House::default(),
             table: Table::default(),
@@ -118,8 +123,13 @@ impl Drawing {
     /// Everything for the next picture. `built` and `gone`: what the client told since the last call.
     pub fn show(&mut self, client: &Client, built: &[EntityId], gone: &[EntityId]) -> &Table {
         let (tick, part) = client.moment();
-        let first = self.tick.is_none();
         gone.iter().for_each(|&e| self.take_away(e));
+        let crossed = client.world_id().is_some_and(|w| self.world.replace(w).is_some_and(|before| before != w));
+        if crossed {
+            // A crossing: everything of the world before is gone, and this one counts its own ticks. A round is younger.
+            (self.tick, self.now) = (None, 0.0);
+        }
+        let first = self.tick.is_none();
         if first {
             self.stand_old_machines(client);
         }
@@ -275,7 +285,10 @@ impl Drawing {
         if models.is_empty() {
             return;
         }
+        // After a crossing those of the land before are gone.
+        (0..std::mem::take(&mut self.old_machines)).for_each(|n| self.scene.remove(OLD_MACHINES + n));
         for (n, place) in client.land().old_machines().enumerate() {
+            self.old_machines += 1;
             let any = place.x.unsigned_abs().wrapping_mul(31).wrapping_add(place.z.unsigned_abs()) as usize;
             let y = client.land().height(place.x, place.z);
             let at = Vec3::new(place.x as f32 / 1000.0, y as f32 / 1000.0, place.z as f32 / 1000.0);
