@@ -63,6 +63,9 @@ pub struct Site {
     pub mains: Slab<Main>,
     /// The main of each opening that has a pipe. See `pipes.rs`.
     pub mains_at: BTreeMap<PortRef, u32>,
+    /// While a site is read, pipes are laid without looking at the liquids: they are looked at
+    /// once, when all pipes lie.
+    pub loading: bool,
     pub floor: Floor,
     /// Runs that ended in the last tick. News, not part of the state.
     pub finished: BTreeMap<(MachineId, RecipeId), u32>,
@@ -597,7 +600,8 @@ impl Site {
                     return Err(Refusal::WrongPort {});
                 }
                 // Two tanks with different liquids never get together.
-                if let (Some(a), Some(b)) = (self.stored(*from), self.stored(*to)) {
+                let liquid = |end| (!self.loading).then(|| self.stored(end)).flatten();
+                if let (Some(a), Some(b)) = (liquid(*from), liquid(*to)) {
                     if a != b {
                         return Err(Refusal::NotPossibleHere {});
                     }

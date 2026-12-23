@@ -350,6 +350,7 @@ impl Site {
         // Sites from before there were pipes end here, and those without parts after them.
         if r.left() > 0 {
             let mut last = None;
+            site.loading = true;
             for _ in 0..r.length()? {
                 let (entity, kind, from, to) = <(EntityId, TransportId, PortRef, PortRef)>::get(r)?;
                 rising(&mut last, entity)?;
@@ -357,6 +358,8 @@ impl Site {
                 let plan = site.plan(content, &add).map_err(|_| Bad::Value)?;
                 site.apply(content, plan);
             }
+            site.loading = false;
+            check(site.one_liquid_each())?;
         }
         if r.left() > 0 {
             let slotted = site.read_parts(content, r)?;

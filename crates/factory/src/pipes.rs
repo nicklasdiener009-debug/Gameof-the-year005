@@ -74,6 +74,23 @@ impl Site {
         bodies.flatten().find_map(|k| self.mains[k].stored)
     }
 
+    /// Do the tanks of each body, also through pumps, hold one liquid at most?
+    pub(crate) fn one_liquid_each(&self) -> bool {
+        let mut seen = BTreeSet::new();
+        (0..self.mains.len()).all(|k| {
+            if seen.contains(&k) {
+                return true;
+            }
+            let body = self.body_of(k);
+            let spots = body.iter().flat_map(|k| &self.mains[*k].spots);
+            let mut liquids = spots.filter_map(|s| self.in_tank(self.node(s.entity).ok()?));
+            let first = liquids.next();
+            let one = liquids.all(|l| Some(l) == first);
+            seen.extend(body);
+            one
+        })
+    }
+
     /// The same without going through pumps.
     fn stored_here(&self, port: PortRef) -> Option<ItemId> {
         match self.main_of(port) {

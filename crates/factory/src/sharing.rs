@@ -219,7 +219,29 @@ impl Ways {
 
     /// Gives up to `amount` from one main to whoever lacks it, first in the same main, then
     /// through as few pumps as possible. Gives back how much of it found somebody.
-    fn pour(&mut self, zone: usize, reach: i64, amount: u64, takers: &mut Takers) -> u64 {
+    /// From which mains is there a way to somebody with room? Heights are not looked at, so
+    /// this may be too many, and it never gets more as liquid is shared out.
+    fn useful(&self, takers: &Takers) -> Vec<bool> {
+        let mut back: Vec<Vec<usize>> = vec![vec![]; self.out.len()];
+        for (from, ways) in self.out.iter().enumerate() {
+            ways.iter().filter(|w| self.all[**w].left > 0).for_each(|w| back[self.all[*w].to].push(from));
+        }
+        let mut useful: Vec<bool> = takers.tiers.iter().map(|t| t.iter().any(|t| t.room > 0)).collect();
+        let mut todo: Vec<usize> = (0..useful.len()).filter(|z| useful[*z]).collect();
+        while let Some(zone) = todo.pop() {
+            for &from in &back[zone] {
+                if !std::mem::replace(&mut useful[from], true) {
+                    todo.push(from);
+                }
+            }
+        }
+        useful
+    }
+
+    fn pour(&mut self, zone: usize, reach: i64, amount: u64, takers: &mut Takers, useful: &[bool]) -> u64 {
+        if !useful[zone] {
+            return 0;
+        }
         let mut left = amount;
         loop {
             let mut found: Vec<Found> = vec![(zone, reach, None)];
@@ -228,15 +250,20 @@ impl Ways {
             while at < found.len() && left > 0 && takers.room > 0 {
                 let (here, reach, _) = found[at];
                 let back = |found: &[Found], at: usize| found[at].2;
-                let (mut most, mut step) = (left, at);
-                while let Some((way, before)) = back(&found, step) {
-                    (most, step) = (most.min(self.all[way].left), before);
-                }
-                let n = takers.give(here, reach, most);
+                // The way back is long, so it is only walked when somebody here takes.
+                let n = if takers.open(here, reach).is_some() {
+                    let (mut most, mut step) = (left, at);
+                    while let Some((way, before)) = back(&found, step) {
+                        (most, step) = (most.min(self.all[way].left), before);
+                    }
+                    takers.give(here, reach, most)
+                } else {
+                    0
+                };
                 if n > 0 {
                     left -= n;
                     self.moved[here] += n;
-                    step = at;
+                    let mut step = at;
                     while let Some((way, before)) = back(&found, step) {
                         let w = &mut self.all[way];
                         (w.left, w.passed) = (w.left - n, w.passed + n);
@@ -251,7 +278,7 @@ impl Ways {
                 }
                 for &w in &self.out[here] {
                     let way = &self.all[w];
-                    if way.left == 0 {
+                    if way.left == 0 || !useful[way.to] {
                         continue;
                     }
                     let known = best.get(&way.to).copied().unwrap_or(NOWHERE);
@@ -270,11 +297,12 @@ impl Ways {
 
     /// Lets every source give what it still has, those with the least reach first.
     fn drain(&mut self, sources: &mut [Source], takers: &mut Takers) {
+        let useful = self.useful(takers);
         for s in sources.iter_mut().filter(|s| s.left > 0) {
             if takers.room == 0 {
                 break;
             }
-            let n = self.pour(s.zone, s.reach, s.left, takers);
+            let n = self.pour(s.zone, s.reach, s.left, takers, &useful);
             (s.left, s.used) = (s.left - n, s.used + n);
         }
     }
@@ -439,13 +467,15 @@ impl Site {
         let (mut from_waste, mut from_fresh) = (sources(&waste), sources(&fresh));
         // By-products first, then what tanks have too much of, then springs, then tanks.
         ways.drain(&mut from_waste, &mut thirst);
+        let useful = ways.useful(&thirst);
         for b in &mut basins {
             let spare = b.level.saturating_sub(b.most);
-            b.level -= ways.pour(b.zone, b.reach, spare, &mut thirst);
+            b.level -= ways.pour(b.zone, b.reach, spare, &mut thirst, &useful);
         }
         ways.drain(&mut from_fresh, &mut thirst);
+        let useful = ways.useful(&thirst);
         for b in &mut basins {
-            b.level -= ways.pour(b.zone, b.reach, b.level, &mut thirst);
+            b.level -= ways.pour(b.zone, b.reach, b.level, &mut thirst, &useful);
         }
 
         // The rest goes into tanks: by-products up to the top, springs only as far as they may.
@@ -461,11 +491,12 @@ impl Site {
         if basins.len() > 1 {
             let rooms = basins.iter().map(|b| (b.zone, b.low, b.most.saturating_sub(b.level)));
             let mut rooms = Takers::new(zones, rooms);
+            let useful = ways.useful(&rooms);
             for b in basins.iter_mut() {
                 let Basin { zone, low, reach, level, most, .. } = *b;
                 // What others have poured in before stays here for this second.
                 rooms.set_room(zone, low, 0);
-                let level = level - ways.pour(zone, reach, level, &mut rooms);
+                let level = level - ways.pour(zone, reach, level, &mut rooms, &useful);
                 b.level = level;
                 let got = rooms.got(zone, low);
                 rooms.set_room(zone, low, most.saturating_sub(level + got));
