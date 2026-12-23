@@ -2,7 +2,7 @@
 
 use crate::kit::*;
 use crate::look::*;
-use crate::{Door, Next, Screen};
+use crate::{Door, Next};
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui};
 use serde_json::{json, Value};
 
@@ -40,9 +40,7 @@ impl Character {
             (self.look, self.wished) = (look, Some(look));
             next = Next::Wish(json!({"do": "look", "look": look}));
         }
-        if self.strengths(ui, kit, side) {
-            next = Next::Open(Screen::Health);
-        }
+        self.strengths(ui, kit, side);
         next
     }
 
@@ -93,8 +91,8 @@ impl Character {
         chosen
     }
 
-    /// Life and armour of every part of the body. True when the health screen is asked for.
-    fn strengths(&self, ui: &mut Ui, kit: &Kit, place: Rect) -> bool {
+    /// Life and armour of every part of the body.
+    fn strengths(&self, ui: &mut Ui, kit: &Kit, place: Rect) {
         let room = kit.hollow(ui.painter(), place);
         let p = ui.painter().clone();
         kit.write(&p, room.min, Align2::LEFT_TOP, &kit.say("character.strengths"), 22.0, HEAD, Weight::Title);
@@ -120,7 +118,5 @@ impl Character {
             SOFT,
             Weight::Regular,
         );
-        let button = Rect::from_min_size(room.left_bottom() - vec2(0.0, 40.0), vec2(room.width(), 40.0));
-        kit.button_at(ui, button, &kit.say("character.health"), Kind::Plain, true).clicked()
     }
 }

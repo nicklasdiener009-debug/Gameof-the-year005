@@ -17,7 +17,5 @@
 	"guild.mates": "{n} of your team",
 	"guild.price": "Changing your guild costs",
 	"guild.free_first": "Your first guild is free.",
-	"guild.open": "Guilds",
-	"guild.yours": "Your guild: {guild}",
 	"guild.craft": "{machine} · {guild} craft"
 }

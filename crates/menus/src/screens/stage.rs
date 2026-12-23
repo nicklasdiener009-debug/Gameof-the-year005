@@ -3,7 +3,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
-use crate::{Door, Next, Screen};
+use crate::{Door, Next};
 use egui::{pos2, vec2, Align2, Color32, Painter, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -58,16 +58,8 @@ impl Stage {
         let head = cut_top(&mut left, 30.0);
         inside(ui, head, "delivery head", |ui| kit.heading(ui, &kit.say("stage.delivery")));
         self.invite(ui, kit, &mut left);
-        if self.guild_button(ui, kit, &mut left) {
-            next = Next::Open(Screen::Guild);
-        }
         if let Some(mark) = self.marks(ui, kit, &mut left) {
             next = Next::Wish(json!({"do": "mark", "mark": mark}));
-        }
-        let foot = cut_bottom(&mut left, 44.0);
-        let on = Rect::from_min_size(foot.min + vec2(0.0, 6.0), vec2(foot.width() - 19.0, 34.0));
-        if kit.button_at(ui, on, &kit.say("clocks.open"), Kind::Plain, true).clicked() {
-            next = Next::Open(Screen::Clocks);
         }
         scrolled(ui, left, "delivery", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -109,22 +101,6 @@ impl Stage {
             kit.text(ui, story, SMALL, SOFT, Weight::Regular);
         }
         ui.add_space(8.0);
-    }
-
-    /// The way to the guilds, once they take members. True when it is taken.
-    fn guild_button(&self, ui: &mut Ui, kit: &Kit, left: &mut Rect) -> bool {
-        if !yes(&self.about["guilds_open"]) {
-            return false;
-        }
-        let foot = cut_bottom(left, 38.0);
-        let on = Rect::from_min_max(foot.min, foot.max - vec2(19.0, 0.0));
-        let mine = text_of(&self.about["guild"]);
-        let words = if mine.is_empty() {
-            kit.say("guild.open")
-        } else {
-            kit.words.with("guild.yours", &[("guild", &kit.words.name("guild", mine))])
-        };
-        kit.button_at(ui, on, &words, Kind::Plain, true).clicked()
     }
 
     /// The letters that let others into the team, in two halves, as they are read out.

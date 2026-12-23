@@ -33,6 +33,7 @@ use screens::{
     notebook::Notebook,
     planner::Planner,
     raid::{Raid, Report},
+    rail,
     stage::Stage,
     start::Start,
     trades::Trades,
@@ -221,6 +222,8 @@ pub struct Menus {
     taken: Vec<String>,
     /// The action that gets the next key.
     waiting: Option<String>,
+    /// A key that was just chosen turns no page yet: it may still be held down.
+    chosen_at: f64,
     /// The size of everything, once the player lets go of its knob.
     scale: f32,
     ctx: egui::Context,
@@ -278,7 +281,14 @@ impl Menus {
     pub fn new(door: &dyn Door) -> Self {
         let ctx = egui::Context::default();
         let words = words::Words::new(door.ask(&json!({"ask": "catalogue"})));
-        let kit = Kit { look: Look::new(&ctx), words, spoken: Default::default(), clicked: Default::default() };
+        let kit = Kit {
+            look: Look::new(&ctx),
+            words,
+            spoken: Default::default(),
+            clicked: Default::default(),
+            rail: Default::default(),
+            top: Default::default(),
+        };
         ctx.global_style_mut(style);
         Self {
             play: Play::default(),
@@ -286,6 +296,7 @@ impl Menus {
             names: BTreeMap::new(),
             taken: vec![],
             waiting: None,
+            chosen_at: f64::MIN,
             scale: 1.0,
             ctx,
             kit,
@@ -365,6 +376,7 @@ impl Menus {
             self.wants.push(Want::Sound("chest_shuts"));
         }
         self.open = self.before.then_some(Screen::Start);
+        self.waiting = None;
         self.asked = f64::NEG_INFINITY;
     }
 
@@ -419,15 +431,16 @@ impl Menus {
     /// Tells of a key or mouse button that went down, by the engine's name for it. True: it was
     /// waited for and is used up, so nothing else may happen with it.
     pub fn pressed(&mut self, key: &str) -> bool {
-        if key == ESCAPE || self.open != Some(Screen::Settings) {
+        if key == ESCAPE {
             return false;
         }
-        let Some(action) = self.waiting.clone() else { return false };
+        let Some(action) = self.waiting.clone() else { return self.turn(key) };
         if self.taken.iter().any(|t| t == key) {
             self.notice = (self.kit.say("settings.taken_key"), self.now + NOTICE);
             return true;
         }
         self.waiting = None;
+        self.chosen_at = self.now;
         let old = self.names.insert(action.clone(), key.to_owned()).unwrap_or_default();
         if old == key {
             return true;
@@ -441,6 +454,25 @@ impl Menus {
             }
         }
         self.wants.push(Want::Keys(changed));
+        true
+    }
+
+    /// The key of a page turns to it while another one is open, and closes its own. Not while the
+    /// player writes something.
+    fn turn(&mut self, key: &str) -> bool {
+        let Some(open) = self
+            .open
+            .filter(|_| self.now - self.chosen_at > 0.6 && !self.before && !self.ctx.egui_wants_keyboard_input())
+        else {
+            return false;
+        };
+        let actions = self.names.iter().filter(|(_, its)| *its == key);
+        let Some(to) = actions.filter_map(|(action, _)| rail::by_key(action, open)).next() else { return false };
+        match to {
+            Some(page) => self.open(page),
+            None => self.close(),
+        }
+        self.wants.push(Want::Sound("menu_press"));
         true
     }
 
@@ -547,6 +579,10 @@ impl Menus {
     }
 
     fn show(&mut self, ui: &mut Ui) -> Next {
+        // Before the game there is nothing to turn to.
+        let page = self.open.filter(|s| !self.before && rail::entry(*s).is_some());
+        self.kit.rail.set(page.is_some());
+        self.kit.top.set(None);
         let mut next = match self.open {
             // Nothing else can be done any more.
             _ if self.link.ended() => Next::Stay,
@@ -585,6 +621,9 @@ impl Menus {
                 Next::Stay
             }
         };
+        if let (Some(page), Some(top), Next::Stay) = (page, self.kit.top.get(), &next) {
+            next = rail::show(ui, &self.kit, page, top, &self.play.keys).map_or(Next::Stay, Next::Open);
+        }
         if !self.before {
             next = self.link.show(ui, &self.kit, self.now).unwrap_or(next);
         }

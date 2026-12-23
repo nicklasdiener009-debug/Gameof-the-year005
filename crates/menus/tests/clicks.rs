@@ -286,8 +286,8 @@ fn a_wound_is_treated_by_pressing_the_figure() {
     let bleeds = |p: &Player| p.door.ask(&json!({"ask": "body"}))["parts"][1]["wounds"].to_string();
     assert!(bleeds(&p).contains("bleeding"));
     // The chest of the figure, away from its card.
-    p.mouse(pos2(382.0, 330.0), true);
-    p.mouse(pos2(382.0, 330.0), false);
+    p.mouse(pos2(431.0, 336.0), true);
+    p.mouse(pos2(431.0, 336.0), false);
     p.rest();
     p.click("Use");
     assert!(!bleeds(&p).contains("bleeding"));
@@ -297,7 +297,7 @@ fn a_wound_is_treated_by_pressing_the_figure() {
 fn weapon_and_armour_are_chosen() {
     let mut p = Player::new();
     p.open(Screen::Health);
-    p.click("Weapons and armour");
+    p.click("Weapons");
     p.click("Mace");
     p.click("Plate");
     let gear = p.door.ask(&json!({"ask": "gear"}))["gear"].to_string();
@@ -439,7 +439,7 @@ fn some_keys_stay_what_they_are() {
     let mut p = Player::new();
     p.menus.set(Default::default(), Keys { names: Default::default(), ..some_keys() });
     p.open(Screen::Settings);
-    assert!(p.menus.place_of("Bag").is_none(), "nobody would carry it out");
+    assert!(p.menus.place_of("Jump").is_none(), "nobody would carry it out");
     assert!(p.menus.place_of("Usual keys").is_none());
 
     p.menus.set(Default::default(), some_keys());
@@ -465,7 +465,7 @@ fn some_keys_stay_what_they_are() {
     p.menus.close();
     assert!(!p.menus.pressed("K"), "closed is over");
     p.open(Screen::Settings);
-    assert!(!p.menus.pressed("K"));
+    assert!(!p.menus.pressed("J"), "it was closed in between");
     p.frame(vec![escape()]);
     assert!(!p.menus.is_open());
     assert_eq!(p.wants(), vec![]);
@@ -700,7 +700,7 @@ fn everything_stays_in_sight_at_every_size_of_text() {
             (Screen::Machine(101), vec!["Close", "Switch off", "speed", "Tool"]),
             (Screen::Settings, vec!["Close", "Leave", "Size of text"]),
             (Screen::Stage, vec!["Close"]),
-            (Screen::Health, vec!["Close", "Weapons and armour"]),
+            (Screen::Health, vec!["Close", "Weapons"]),
             (Screen::Gear, vec!["Close", "Longsword", "Fists", "Plate"]),
             (Screen::Notebook, vec!["Close"]),
         ] {
@@ -860,4 +860,25 @@ fn full_screen_and_picture_quality_stand_in_the_settings() {
     p.mouse(bar.left_bottom() + egui::vec2(300.0, 2.0), true);
     p.mouse(bar.left_bottom() + egui::vec2(300.0, 2.0), false);
     p.rest();
+}
+
+#[test]
+fn the_bar_and_the_keys_turn_from_page_to_page() {
+    let mut p = Player::new();
+    let names = [("bag", "I"), ("map", "M")].map(|(a, k)| (a.to_owned(), k.to_owned())).into();
+    p.menus.set(Default::default(), Keys { names, ..some_keys() });
+    p.open(Screen::Bag);
+    let close = p.menus.place_of("Close").unwrap();
+    p.click("Planner");
+    assert!(p.menus.place_of("Check a line").is_some());
+    assert_eq!(p.menus.place_of("Close").unwrap(), close, "nothing jumps");
+    p.click("You");
+    p.click("Trades and meals");
+    assert!(p.menus.place_of("Eat").is_some() || p.menus.place_of("Looks").is_some());
+    assert!(p.menus.pressed("M"));
+    p.rest();
+    assert!(p.menus.place_of("Whole land").is_some());
+    assert!(p.menus.pressed("M"), "its own key closes it");
+    assert!(!p.menus.is_open());
+    assert!(!p.menus.pressed("M"), "the hands open it");
 }

@@ -47,6 +47,7 @@ commands (`crates/api`), in fixed steps.
 | Shared rounds on the live server (gate availability, team admission, ledger, crossing) | `crates/server/src/rounds.rs`, one world each: `place.rs`; test `crates/server/tests/expedition.rs` |
 | How play feels on bad lines and slow disks (dead lines, rejoining, trips, traffic) | `crates/server/tests/feel.rs`, `crates/server/tests/slow_disk.rs`, `crates/server/tests/waits/`; lines of the tests: `crates/net/src/clockwork.rs` |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
+| The bar beside every page, its tabs and keys | `crates/menus/src/screens/rail.rs` |
 | Copy, undo, blueprints | `crates/hands` (`section.rs`, `blueprint.rs`), `crates/client-core/src/work.rs`, kept by `crates/client-lib/src/shelf.rs`, screen in `crates/menus` |
 | Ways round walls and buildings for what walks by itself | `crates/animals/src/way.rs` (stairs and floors: `way/climb.rs`); wild game `animals/src/wild.rs` |
 | Junction into a belt, a whole line anew, a sample's settings | `crates/hands/src/onto.rs`, undone in `crates/client-core/src/work.rs` |

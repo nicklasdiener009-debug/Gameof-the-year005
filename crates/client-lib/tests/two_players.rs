@@ -861,7 +861,7 @@ fn both_see_the_guild_clocks_and_one_far_off_takes_nothing() {
     let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
     assert!(last.is_some(), "too far from it");
     g.open(0, Screen::Stage);
-    g.click(0, "Guild clocks");
+    g.click(0, "Clocks");
     g.run(30);
     assert!(g.sees(0, nearest["name"].as_str().unwrap()));
 }

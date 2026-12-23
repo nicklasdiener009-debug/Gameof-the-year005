@@ -2,7 +2,7 @@
 
 use crate::kit::*;
 use crate::look::*;
-use crate::{Door, Next, Screen};
+use crate::{Door, Next};
 use egui::{vec2, Color32, Rect, Sense, Ui, Vec2};
 use serde_json::{json, Value};
 
@@ -23,11 +23,6 @@ impl Trades {
         let top = cut_top(&mut room, 28.0);
         let words = kit.say("trades.about");
         kit.write_in(ui.painter(), top.min, top.width(), &words, BODY, TEXT, Weight::Medium);
-        let foot = cut_bottom(&mut room, 44.0);
-        let back = Rect::from_min_size(foot.min, vec2(200.0, 38.0));
-        if kit.button_at(ui, back, &kit.say("trades.back"), Kind::Plain, true).clicked() {
-            next = Next::Open(Screen::Health);
-        }
         let left = cut_left(&mut room, 640.0);
         room.min.x += 20.0;
         if let Some(wish) = self.trades(ui, kit, left) {

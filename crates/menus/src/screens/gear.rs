@@ -2,7 +2,7 @@
 
 use crate::kit::*;
 use crate::look::*;
-use crate::{Door, Next, Screen};
+use crate::{Door, Next};
 use egui::{vec2, Ui};
 use serde_json::json;
 
@@ -69,7 +69,7 @@ impl Gear {
 
     pub fn show(&self, ui: &mut Ui, kit: &Kit) -> Next {
         let w = kit.window(ui, &kit.say("gear.title"), vec2(880.0, 680.0));
-        let mut next = if w.closed { Next::Open(Screen::Health) } else { Next::Stay };
+        let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
         for (row, (name, choices, sets, first)) in ROWS.iter().enumerate() {
             let line = cut_top(&mut room, 82.0);

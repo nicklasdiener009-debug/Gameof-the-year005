@@ -1,8 +1,6 @@
 {
 	"clocks.title": "Guild Clocks",
 	"clocks.none": "Your team knows of no stopped guild clock yet.",
-	"clocks.back": "Stage and delivery",
-	"clocks.open": "Guild clocks",
 	"clocks.runs": "runs again",
 	"clocks.here": "here",
 	"clocks.away": "{n} m away",
