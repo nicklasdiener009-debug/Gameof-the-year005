@@ -84,7 +84,11 @@ impl World {
         // Who is there already and lost the line comes back to their body.
         if let Some(&player) = self.guests.here.iter().find(|(_, g)| g.trip == trip).map(|(p, _)| p) {
             if self.players.get(player).is_some_and(|p| !p.here) {
+                let first = !self.is_online(m.raiders);
                 self.players.join(name, m.raiders, self.map.start(m.raided), self.most_players())?;
+                if first {
+                    self.tell_sites(m.raiders, true);
+                }
                 // As for whoever comes back at home: no longer gone, and on their feet.
                 self.left.remove(&player);
                 self.raider_is_back(player);

@@ -488,6 +488,10 @@ mod here {
             go(&mut g, zed, a.x, a.z);
             seconds(&mut g, 2);
             reads(&g, "on the land");
+            act(&mut g.w, &Command::Server { command: ServerCommand::Leave { player: zed } }).unwrap();
+            reads(&g, "without a line");
+            assert_eq!(visits(&mut g, 700, 1, 5), zed);
+            reads(&g, "back again");
             let (by, who) = if dies { (ada, zed) } else { (zed, ada) };
             let struck = g.w.players().get(who).map(|p| p.pos).unwrap();
             go(&mut g, by, struck.x, struck.z - 1500);
