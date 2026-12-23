@@ -11,7 +11,7 @@ mod record;
 
 use ff_api::{Box3, BuildKind, EntityId, Ground, PortRef, Refusal, SiteId, Solids, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire};
-use ff_content::{Amounts, Content, Flow, Port, PortKind, Transport, TransportId, TransportKind};
+use ff_content::{Amounts, Content, Flow, MachineId, Port, PortKind, Transport, TransportId, TransportKind};
 use grid::Grid;
 pub use patch::Patch;
 use patch::Patches;
@@ -463,6 +463,49 @@ impl Building {
             length_mm: length as u32,
             solid: None,
         })
+    }
+
+    /// Another kind of machine where one stands, and the new ways of all that hangs on it:
+    /// its ports may lie elsewhere. Nothing changes here; `commit` does that.
+    pub fn plan_refit(
+        &mut self,
+        content: &Content,
+        ground: &dyn Ground,
+        bodies: &[Box3],
+        entity: EntityId,
+        kind: MachineId,
+    ) -> Result<(Plan, Vec<(EntityId, Plan)>), Refusal> {
+        let old = self.get(entity).ok_or(Refusal::NoSuchThing {})?.clone();
+        let Shape::Block { kind: BuildKind::Machine { id: was }, pos, turn } = old.shape else {
+            return Err(Refusal::NotPossibleHere {});
+        };
+        if was == kind {
+            return Err(Refusal::Invalid {});
+        }
+        // Out of the way while the new one is looked at, and back again whatever comes of it.
+        let hanging: Vec<EntityId> = self.lines.get(&entity).into_iter().flatten().copied().collect();
+        let lines: Vec<(EntityId, Standing)> =
+            hanging.into_iter().filter_map(|e| Some((e, self.take_out(e)?))).collect();
+        let standing = self.take_out(entity);
+        let kind = BuildKind::Machine { id: kind };
+        let plan = self.plan_block(content, ground, bodies, old.team, old.site, &kind, pos, turn).and_then(|plan| {
+            self.insert(entity, Standing { built: plan.built.clone(), solid: plan.solid.clone() });
+            let ways = lines.iter().map(|(e, line)| {
+                let Shape::Line { kind, from, to, points } = &line.built.shape else { return Err(Refusal::Invalid {}) };
+                let via = points.get(1..points.len().saturating_sub(1)).unwrap_or_default();
+                Ok((*e, self.plan_line(content, ground, old.team, *kind, *from, *to, via)?))
+            });
+            let ways = ways.collect::<Result<Vec<_>, _>>();
+            self.take_out(entity);
+            Ok((plan, ways?))
+        });
+        if let Some(standing) = standing {
+            self.insert(entity, standing);
+        }
+        for (e, line) in lines {
+            self.insert(e, line);
+        }
+        plan
     }
 
     /// Whether nothing is in the way of a line through these points. Close to

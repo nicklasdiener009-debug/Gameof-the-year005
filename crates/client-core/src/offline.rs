@@ -7,7 +7,7 @@ use ff_animals::{Animals, Outcome, Rules};
 use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, Refusal, SiteChange, SiteId, Stack, TeamId};
 use ff_base::STEPS_PER_TICK;
 use ff_building::Shape;
-use ff_content::{Content, Form, TransportId, TransportKind};
+use ff_content::{Content, Form, MachineId, TransportId, TransportKind};
 use ff_factory::Factory;
 use ff_protocol::{BodyNews, Doing, ONE_ACT_TICKS};
 use std::collections::VecDeque;
@@ -134,6 +134,7 @@ impl Offline {
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => return self.build(view, &command),
             PlayerCommand::Remove { entity } => return self.remove(view, entity),
             PlayerCommand::Replace { entity, kind } => return self.relay(view, entity, kind),
+            PlayerCommand::Refit { entity, kind } => return self.refit(view, entity, kind),
             PlayerCommand::RemoveMany { entities } => {
                 // All have been looked at above. A line may have gone already with its machine.
                 for entity in entities.iter() {
@@ -356,6 +357,41 @@ impl Offline {
         self.next_entity += 1;
         view.hide(entity);
         view.show(new, plan.built);
+        Ok(())
+    }
+
+    fn refit(&mut self, view: &mut View, entity: EntityId, kind: MachineId) -> Result<(), Refusal> {
+        let site = view.site_of(entity).ok_or(Refusal::NoSuchThing {})?;
+        let change = SiteChange::Refit { entity, kind };
+        self.factory.check(&view.content, site, &change)?;
+        let (content, land, bodies) = (view.content.clone(), view.land.clone(), view.bodies());
+        let (block, lines) = view.building.plan_refit(&content, &*land, &bodies, entity, kind)?;
+        let mut relays = vec![];
+        for (old, plan) in lines {
+            if view.building.get(old).is_some_and(|b| b.shape == plan.built.shape) {
+                continue;
+            }
+            let Shape::Line { kind, .. } = plan.built.shape else { return Err(Refusal::Invalid {}) };
+            let transport = content.transport(kind).ok_or(Refusal::NoSuchThing {})?;
+            let belt = matches!(transport.kind, TransportKind::Belt | TransportKind::Lift);
+            let gap = transport.gap_ticks.max(1);
+            let new = if belt { EntityId(self.next_entity + relays.len() as u32) } else { old };
+            let relay = SiteChange::Relay { entity: old, new, kind, travel: travel(plan.length_mm, gap), gap };
+            if belt {
+                self.factory.check(&content, site, &relay)?;
+            }
+            relays.push((old, new, plan, belt.then_some(relay)));
+        }
+        self.factory.change(&content, site, &change)?;
+        view.show(entity, block.built);
+        for (old, new, plan, relay) in relays {
+            if let Some(relay) = relay {
+                self.factory.change(&content, site, &relay)?;
+                self.next_entity = self.next_entity.max(new.0 + 1);
+                view.hide(old);
+            }
+            view.show(new, plan.built);
+        }
         Ok(())
     }
 

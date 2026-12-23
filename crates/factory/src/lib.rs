@@ -270,6 +270,19 @@ impl Factory {
         node.map_or_else(Slots::default, |n| n.parts)
     }
 
+    /// What stays in a machine after `Refit`, as its part of `built_in`, and the goods that
+    /// come out because they have no room.
+    pub fn refit_keeps(
+        &self,
+        content: &Content,
+        entity: EntityId,
+        kind: MachineId,
+    ) -> Result<(Amounts, Vec<Stack>), Refusal> {
+        let site = self.site_of(entity).ok_or(Refusal::NoSuchThing {})?;
+        let (node, out) = site.refitted(content, site.node(entity)?, kind)?;
+        Ok((node.parts.into_iter().flatten().map(|part| (part, 1)).collect(), out))
+    }
+
     /// The key part that the machine's tier asks for, whether it is in or not.
     pub fn key_part(&self, content: &Content, entity: EntityId) -> Option<ItemId> {
         let (m, grade) = self.graded(content, entity)?;

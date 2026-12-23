@@ -933,6 +933,17 @@ impl Slow {
                 let most = self.nodes.get(entity).and_then(|n| self.fastest(n));
                 most.is_some_and(|most| (1..=most).contains(speed))
             }
+            SiteChange::Refit { entity, kind } => {
+                let Some(n) = self.nodes.get(entity) else { return false };
+                let (Some(m), Some(new), Some(d)) = (self.machine(n), c.machine(*kind), n.deposit) else {
+                    return false;
+                };
+                let sides = |m: &Machine| m.ports.iter().map(|p| (p.kind, p.flow)).collect::<Vec<_>>();
+                n.machine != Some(*kind)
+                    && new.kind == MachineKind::Extractor
+                    && sides(m) == sides(new)
+                    && new.extracts.iter().any(|r| c.resource(*r).unwrap().item == d.item)
+            }
             SiteChange::Upgrade { entity } => {
                 let Some(n) = self.nodes.get(entity) else { return false };
                 let Some(m) = self.machine(n) else { return false };
@@ -1190,6 +1201,30 @@ impl Slow {
                 self.touched.insert(entity);
             }
             SiteChange::SetSpeed { entity, speed } => self.nodes.get_mut(&entity).unwrap().speed = speed,
+            SiteChange::Refit { entity, kind } => {
+                self.worked.remove(&entity);
+                let mut n = self.nodes[&entity].clone();
+                (n.machine, n.tier, n.part, n.runs, n.left, n.blocked) = (Some(kind), 0, false, 0, None, false);
+                for (slot, item) in n.parts.iter_mut().enumerate() {
+                    let stays = item.and_then(|i| self.content.part(i)).is_some_and(|p| {
+                        usize::from(p.slot) == slot.min(3) && p.fits.iter().any(|f| f.0 == kind && f.1 == 0)
+                    });
+                    if !stays {
+                        *item = None;
+                    }
+                }
+                let (_, outputs, ticks, _, _) = self.job(&n).unwrap();
+                for (item, have) in std::mem::take(&mut n.output) {
+                    let per = outputs.iter().find(|o| o.0 == item).unwrap().1;
+                    let kept = have.min(self.limit((item, per), ticks));
+                    n.output.insert(item, kept);
+                    if have > kept {
+                        out.push(Stack { item, amount: have - kept });
+                    }
+                }
+                self.nodes.insert(entity, n);
+                self.refit(entity);
+            }
             SiteChange::Upgrade { entity } => {
                 let mut n = self.nodes[&entity].clone();
                 (n.tier, n.part) = (n.tier + 1, false);

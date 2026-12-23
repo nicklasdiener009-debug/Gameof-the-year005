@@ -6,6 +6,7 @@
 //! to a save without the list of names beside them.
 
 mod load;
+mod loot;
 mod types;
 
 pub use types::*;

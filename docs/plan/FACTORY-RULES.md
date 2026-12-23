@@ -159,7 +159,7 @@ Nothing is built. Sites exchange goods by letters, and a route takes at least 20
 | They never run out | `Deposit` has no amount | same | |
 | One mine per place | The factory doesn't check: it doesn't know which place. The world has to | missing | 1 |
 | A rich place gives more than a slow belt carries; the mine then waits | Follows from the belt and output rules | same | |
-| A better mine is set over the old one and keeps its connections | Remove and build anew | missing | 5 |
+| A better mine is set over the old one and keeps its connections | `Refit`: belts and shafts stay (`a_better_mine_goes_over_the_old_one`). No button sends it yet | same | 5 |
 | Gathering by hand gives more at rich places | One piece a second everywhere (`Players::mine`) | on purpose: by hand matters for minutes only | |
 
 ## Making things by hand

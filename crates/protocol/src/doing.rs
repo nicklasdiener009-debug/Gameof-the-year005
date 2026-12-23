@@ -59,6 +59,7 @@ impl Doing {
             | ResetPin { entity }
             | Upgrade { entity }
             | Replace { entity, .. }
+            | Refit { entity, .. }
             | Take { entity, .. }
             | Put { entity, .. }
             | Sell { market: entity, .. }
