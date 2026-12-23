@@ -75,6 +75,7 @@
     "structures": [
      "plank_floor",
      "timber_stairs",
+     "timber_ladder",
      "timber_post",
      "timber_wall",
      "timber_door",
@@ -594,6 +595,7 @@
    "timber_door",
    "timber_gable",
    "timber_gable_half",
+   "timber_ladder",
    "timber_post",
    "timber_stairs",
    "timber_wall"
