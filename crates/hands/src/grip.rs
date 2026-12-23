@@ -318,7 +318,7 @@ impl Grip {
             out.felt.push(Felt::Refuses(out.why.clone()));
             return;
         }
-        if matches!(proposal.ghost, Ghost::Line { from: None, .. }) {
+        if matches!(proposal.ghost, Ghost::Line { from: None, .. }) && proposal.commands.is_empty() {
             // No opening in view to start at.
             out.felt.push(Felt::Ticks);
             return;

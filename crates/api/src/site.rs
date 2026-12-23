@@ -90,6 +90,8 @@ wire_enum! {
         17 SetPart { entity: EntityId, slot: u8, item: Option<ItemId> },
         /// A belt or lift becomes another kind under the id `new`. Its goods stay where they are.
         18 Relay { entity: EntityId, new: EntityId, kind: TransportId, travel: u32, gap: u32 },
+        /// A machine that digs becomes another kind. Its ground, shafts and belts stay.
+        19 Refit { entity: EntityId, kind: MachineId },
     }
 }
 

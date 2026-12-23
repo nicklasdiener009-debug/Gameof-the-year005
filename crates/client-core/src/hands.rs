@@ -260,7 +260,9 @@ impl Client {
                 _ => None,
             })
             .collect();
-        if let Some(section) = section {
+        if let [PlayerCommand::Replace { entity, kind }] = commands[..] {
+            work.swap(&self.view, entity, kind);
+        } else if let Some(section) = section {
             work.build(&self.view, &section);
         } else if !going.is_empty() && going.len() == commands.len() {
             work.take(&self.view, &self.source, &going);
@@ -474,6 +476,10 @@ fn planned(view: &View, p: &Proposal) -> Planned {
     for command in &p.commands {
         let (answer, price) = match (command, &p.ghost) {
             (PlayerCommand::Remove { .. }, _) => (view.can(command).map(|_| ()), vec![]),
+            (PlayerCommand::Replace { entity, kind }, _) => {
+                let price = view.swap_price(*entity, *kind).map(|(due, _)| due).unwrap_or_default();
+                (view.can(command).map(|_| ()), price)
+            }
             (_, Ghost::Line { kind, points, .. }) => {
                 let (answer, price) = view.ask(command);
                 (answer, price.unwrap_or_else(|| view.line_price(*kind, points)))

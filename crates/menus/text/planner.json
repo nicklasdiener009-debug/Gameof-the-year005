@@ -23,6 +23,8 @@
 	"planner.busy": "{n}% busy",
 	"planner.hint": "Drag to move, turn the wheel to zoom, click a machine to change it.",
 	"planner.fit": "Show all",
+	"planner.follow": "Keep on screen",
+	"planner.unfollow": "Take off the screen",
 	"planner.belts": "{n} × {belt}",
 	"planner.force": "Force",
 	"planner.force_peak": "everything running",

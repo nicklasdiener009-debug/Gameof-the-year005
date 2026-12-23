@@ -23,6 +23,7 @@ namespace
 			{TEXT("planner"), EKeys::P, TEXT("planner")},
 			{TEXT("stage"), EKeys::J, TEXT("stage")},
 			{TEXT("health"), EKeys::H, TEXT("health")},
+			{TEXT("raid"), EKeys::K, TEXT("raid")},
 			{TEXT("help"), EKeys::F1, TEXT("notebook")},
 			{TEXT("menu"), EKeys::Escape, TEXT("settings")},
 			{TEXT("build_place"), EKeys::LeftMouseButton},

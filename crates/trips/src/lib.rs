@@ -44,6 +44,19 @@ pub struct Trips {
 }
 
 impl Trips {
+    /// For checking a world save against the players and content it holds.
+    pub fn identity(&self) -> (u64, u32) {
+        (self.home, self.epoch)
+    }
+
+    pub fn travellers(&self) -> impl Iterator<Item = (PlayerId, &Away)> {
+        self.away.iter().map(|(id, away)| (*id, away))
+    }
+
+    pub fn parcels(&self) -> impl Iterator<Item = (PlayerId, &Goods)> {
+        self.parcels.iter().map(|(id, goods)| (*id, goods))
+    }
+
     pub fn new(home: u64) -> Self {
         Self { home, epoch: 0, counter: 0, away: BTreeMap::new(), parcels: BTreeMap::new() }
     }
