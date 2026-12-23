@@ -122,7 +122,8 @@
     "KeyPart": ["part_set", "part_pulled"],
     "SetPart": "part_set",
     "Relay": "upgrade",
-    "Refit": "upgrade"
+    "Refit": "upgrade",
+    "Split": "upgrade"
   },
   "Refusal": {
     "NoSuchThing": "menu_no",
@@ -217,6 +218,7 @@
     "Through": {"silent": "what a tool notices; its alarm is Tool.*"},
     "Near": {"silent": "what a tool notices; its alarm is Tool.*"},
     "Seen": {"silent": "what a tool notices; its alarm is Tool.*"},
+    "Scent": {"silent": "what a tool notices; its alarm is Tool.*"},
     "Blow": {"silent": "what a tool notices; its alarm is Tool.*"}
   },
   "Outcome": {

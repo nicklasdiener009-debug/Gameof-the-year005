@@ -1161,7 +1161,6 @@ impl FfClient {
     }
 
     fn note(&mut self, note: Note) {
-        let short = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
         let mut new =
             FfNote { what: 0, number: 0, why: 0, player: 0, entity: 0, item: -1, amount: 0, reserved: 0, text: null() };
         match note {
@@ -1209,19 +1208,18 @@ impl FfClient {
                 | Event::NewBreath { .. }
                 // the C interface learns of rounds with the menus
                 | Event::TripOver { .. } => return,
-                // Raids. `what` is the number of the event on the wire; see `ff_client.h`.
+                // Raid news, numbered as the events are.
                 Event::SignedUp { hour, agreed, needed } => {
-                    (new.what, new.number, new.amount, new.item) = (20, hour, agreed.into(), needed.into());
+                    (new.what, new.item, new.amount, new.number) = (20, hour as i32, agreed.into(), needed.into())
                 }
-                Event::SignUpClosed { hour, enough } => (new.what, new.number, new.amount) = (21, hour, enough.into()),
-                Event::NoRaid { hour } => (new.what, new.number) = (22, hour),
-                Event::RaidStarted { raid, side } => {
-                    let raided = matches!(side, RaidSide::Raided {});
-                    (new.what, new.number, new.amount) = (23, short(raid), raided.into());
+                Event::SignUpClosed { hour, enough } => {
+                    (new.what, new.item, new.amount) = (21, hour as i32, enough.into())
                 }
-                Event::RaidEnded { raid, counted } => {
-                    (new.what, new.number, new.amount) = (24, short(raid), counted.into())
+                Event::NoRaid { hour } => (new.what, new.item) = (22, hour as i32),
+                Event::RaidStarted { side, .. } => {
+                    (new.what, new.amount) = (23, matches!(side, RaidSide::Raided {}).into())
                 }
+                Event::RaidEnded { counted, .. } => (new.what, new.amount) = (24, counted.into()),
                 Event::WallAttacked { structure } => (new.what, new.entity) = (25, structure.0),
                 Event::WallBroken { structure } => (new.what, new.entity) = (26, structure.0),
                 Event::PartStolen { machine, item } => {
@@ -1230,14 +1228,11 @@ impl FfClient {
                 Event::PartDropped { .. } => new.what = 28,
                 Event::PartBack { machine } => (new.what, new.entity) = (29, machine.0),
                 Event::PartLost { machine, item } => (new.what, new.entity, new.item) = (30, machine.0, item.0.into()),
-                Event::AlarmRang { tool, site, raiders } => {
-                    (new.what, new.entity, new.amount) = (31, tool.0, raiders.unwrap_or(0).into());
-                    new.item = site.map_or(-1, |s| s.0.into());
+                Event::AlarmRang { tool, raiders, .. } => {
+                    (new.what, new.entity, new.amount) = (31, tool.0, raiders.map_or(0, u32::from))
                 }
                 Event::WallStands { structure } => (new.what, new.entity) = (44, structure.0),
-                Event::InSack { item, amount, room } => {
-                    (new.what, new.item, new.amount, new.number) = (45, item.0.into(), amount, short(room));
-                }
+                Event::InSack { item, amount, .. } => (new.what, new.item, new.amount) = (45, item.0.into(), amount),
                 Event::ToolBeaten { tool } => (new.what, new.entity) = (59, tool.0),
                 Event::WasFalse { machine } => (new.what, new.entity) = (60, machine.0),
                 Event::WasReal { machine } => (new.what, new.entity) = (61, machine.0),

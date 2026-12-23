@@ -7,6 +7,9 @@
 
 DECLARE_LOG_CATEGORY_EXTERN(LogFFPeople, Log, All);
 
+/// One colour for each team, on the people and on the plain figures.
+inline const FLinearColor FFTeamColours[] = {{.55f, .09f, .06f}, {.05f, .16f, .45f}, {.06f, .30f, .08f}, {.55f, .38f, .03f}, {.25f, .06f, .35f}};
+
 struct AFFPeople::FPerson
 {
 	TUniquePtr<FFPerson::PersonPose> Pose;
@@ -17,6 +20,11 @@ struct AFFPeople::FPerson
 	bool bRode = false;
 	/// They hold what they hold in both arms.
 	bool bInBoth = false;
+	/// How far they have fallen, 0 standing to 1 lying, and reel back.
+	float Down = 0.f, Back = 0.f;
+	/// The weapon that they fight with, -1 while they don't.
+	int32 Fights = -1;
+	uint32 Team = MAX_uint32;
 	/// Seconds since the pose was worked out, and since the person came.
 	float Waited = 0.f;
 	float Here = 0.f;

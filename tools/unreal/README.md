@@ -8,7 +8,7 @@
 
 It needs Windows 11 (or 10, 22H2), a graphics card that Unreal knows, and about 260 GB free. In PowerShell:
 
-    irm https://raw.githubusercontent.com/nicklasdiener009-debug/Gameof-the-year005/main/tools/unreal/windows/setup.ps1 -OutFile "$env:TEMP\setup.ps1"
+    irm https://raw.githubusercontent.com/nicklasdiener009-debug/bbachjumper/main/tools/unreal/windows/setup.ps1 -OutFile "$env:TEMP\setup.ps1"
     powershell -ExecutionPolicy Bypass -File "$env:TEMP\setup.ps1"
 
 It says what it will install and asks before it begins. Only signing in at Epic and installing Unreal in Epic's
