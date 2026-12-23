@@ -14,7 +14,11 @@ def bricks(noise):
     return np.clip(a + np.random.default_rng(1).normal(0, noise, a.shape), 0, 255).astype("u1")
 
 
+NEEDS = unittest.skipUnless(calm.uniform_filter, "needs scipy")
+
+
 class Calm(unittest.TestCase):
+    @NEEDS
     def test_noise_goes_and_edges_stay(self):
         before = bricks(12)
         after = calm.calm("brick_laid", before)[0].astype(float)
@@ -23,6 +27,7 @@ class Calm(unittest.TestCase):
         self.assertGreater(step, 35)
         self.assertAlmostEqual(after[:, 20:100].mean(), 150, delta=3)
 
+    @NEEDS
     def test_slopes_stay_slopes(self):
         flat = np.zeros((128, 128, 3), "u1")
         flat[:] = (128, 128, 255)

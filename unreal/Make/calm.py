@@ -13,7 +13,11 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, uniform_filter
+
+try:
+    from scipy.ndimage import gaussian_filter, uniform_filter
+except ImportError:      # As where only the rest of prepare.py is tested; cleaning a picture then fails.
+    gaussian_filter = uniform_filter = None
 
 # In parts of the picture's width: how wide what counts as a speck is, and the brush. Then how much of the noise goes.
 SPECK, BRUSH, MUCH = 1 / 512, 1 / 340, .8
