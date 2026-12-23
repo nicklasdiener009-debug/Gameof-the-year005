@@ -193,6 +193,46 @@ def gate(size, ports, level):
     return p
 
 
+# What a plain workshop gives off while it works. A finished model brings its own marks instead.
+WORKS = {
+    "hearth": "fire smoke", "kiln": "fire smoke", "crucible": "fire smoke sparks", "boiling_vat": "fire steam",
+    "still": "fire steam", "blast_works": "fire smoke sparks", "coal_engine": "fire smoke steam",
+    "oil_engine": "smoke", "great_engine": "smoke steam",
+    "shaping_bench": "sparks", "masters_hall": "sparks",
+    "mill": "dust", "horse_mill": "dust", "joiner_bench": "dust", "cooperage": "dust", "grand_workshop": "dust",
+    "carving_shop": "dust", "mine_head_1": "dust", "mine_head_2": "dust", "mine_head_3": "dust",
+}
+
+
+def spots(one):
+    """(mark, place, more) of what a working machine gives off: flames, sparks and dust in front of the
+    south wall, beside the opening, and smoke and steam at the top of their own chimney."""
+    w, h, d = metres(one["size_cm"])
+    front, aside = -d / 2 + 0.15, w * 0.28
+    where = {
+        "fire": [("fire_1", (aside, 0.45, front), " size 1.5"), ("light_1", (aside, 1.2, front - 0.4), "")],
+        "smoke": [("smoke_1", (w * 0.3, h, -d * 0.25), "")],
+        "steam": [("steam_1", (-w * 0.3, h, -d * 0.25), "")],
+        # One stroke for each turn of the shaft.
+        "sparks": [("sparks_1", (-aside, 1.3, front), " per 24 at 0.5")],
+        "dust": [("dust_1", (-aside, 0.3, front), " size 1.5")],
+    }
+    return [spot for kind in WORKS.get(one["id"], "").split() for spot in where[kind]]
+
+
+def marks_of_work(one):
+    return [f"{name} {x:.4f} {y:.4f} {z:.4f}{more}" for name, (x, y, z), more in spots(one)]
+
+
+def chimneys(p, one, level):
+    """Not on the farthest level, which is only a body with a roof."""
+    if level > 2:
+        return
+    for name, (x, top, z), _ in spots(one):
+        if name.startswith(("smoke_", "steam_")):
+            p.box("stone", (x - 0.3, top * 0.4, z - 0.3), (x + 0.3, top, z + 0.3))
+
+
 def machine(one, level):
     size, ports = metres(one["size_cm"]), one["ports"]
     w, h, d = size
@@ -206,8 +246,11 @@ def machine(one, level):
         return coffer(size, ports, level)
     # A workshop on the ground takes at least 5 m up to the top of its openings.
     if h > 1.4 * max(w, d) and h > 12.0:
-        return tower(size, ports, one["kind"], level)
+        p = tower(size, ports, one["kind"], level)
+        chimneys(p, one, level)
+        return p
     p = workshop(size, ports, one["kind"], level)
+    chimneys(p, one, level)
     if (glass := gauge(one)) and level < 3:
         (x, up, z), high = glass
         # The glass itself comes from the game, as high as the tank is full.
@@ -857,7 +900,7 @@ def all_of(data, finished):
             pieces[name] = ([make(n).out for n in range(4)], list(marks))
 
     for one in read(data, "machines"):
-        add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]) + marks_of_tank(one) + marks_of_new(one))
+        add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]) + marks_of_tank(one) + marks_of_new(one) + marks_of_work(one))
     for one in read(data, "structures"):
         add(one["id"], lambda n, o=one: structure(o, n))
     for name, make in (("pipe_joint", joint), ("pipe_leg", pipe_leg), ("gauge", glass)):
