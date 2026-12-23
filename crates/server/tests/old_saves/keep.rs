@@ -35,8 +35,8 @@ pub const SECTIONS: [(u32, &str); 21] = [
     (20, "market"),
     (26, "looks"),
     (27, "caches"),
-    (30, "guests"),
     (28, "pieces"),
+    (30, "guests"),
     (100, "people"),
 ];
 

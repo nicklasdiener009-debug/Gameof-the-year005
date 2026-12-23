@@ -335,3 +335,6 @@ structure.bench.description | Sit down and watch it all work.
 structure.trestle_table.description | Room for a jug and two cups.
 structure.rain_barrel.description | Catches what the roof sheds.
 structure.boardwalk.description | Dry boards over the mud.
+item.ore_mud.description | Brown sludge left over from washing ore. Settle it in a vat and it gives back clay.
+item.washed_copper_ore.description | Copper ore tumbled clean in water, ready for the hearth.
+item.washed_iron_ore.description | Iron ore tumbled clean in water, ready for the hearth.

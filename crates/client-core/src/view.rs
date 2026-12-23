@@ -16,7 +16,10 @@ use ff_content::{
     Amounts, Content, ItemId, MachineId, MachineKind, Source, TransportId, TransportKind, Unlock, UnlockId,
 };
 use ff_hands::{Section, What};
-use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, OfferSeen, PieceSeen, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES, MarkSeen, Mate};
+use ff_protocol::{
+    BodyNews, CartTrip, End, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, Swing, TeamCount, TeamNews,
+    LOOK_UP_DEGREES,
+};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;

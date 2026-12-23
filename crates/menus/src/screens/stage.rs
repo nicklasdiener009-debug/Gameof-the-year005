@@ -71,12 +71,13 @@ impl Stage {
         }
         scrolled(ui, left, "delivery", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            self.great_clock(ui, kit);
+            // What can be delivered comes first, so that it is not pushed out of sight.
             for d in list(&self.about["delivery"]) {
                 if delivery(ui, kit, d) {
                     next = Next::Wish(json!({"do": "deliver", "item": d["item"]}));
                 }
             }
+            self.great_clock(ui, kit);
         });
 
         let mut middle = cut_left(&mut room, 306.0);
