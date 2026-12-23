@@ -16,8 +16,8 @@ use ff_base::{StateHash, TICKS_PER_SECOND};
 use ff_content::{Content, ItemId};
 use ff_expeditions::Settle;
 use ff_ledger::{Asker, Ledger};
-use ff_protocol::{End, LedgerAnswer, LedgerNo, LedgerRequest, LineState, NamedGoods, ServerMessage};
-use ff_save::{Head, Recovery, State, Store};
+use ff_protocol::{End, LedgerAnswer, LedgerNo, LedgerRequest, Line, LineState, NamedGoods, ServerMessage};
+use ff_save::{Head, LogReport, Recovery, Report, State, Store};
 use ff_terrain::Map;
 use std::collections::BTreeMap;
 use std::fs;
@@ -187,7 +187,8 @@ impl Rounds {
         let path = self.path(id);
         let Some((map, _)) = &self.map else { return Ok(()) };
         let make = |_: Head, sections| Game::from_sections(self.content.clone(), map.clone(), sections);
-        // As for the home world: a round that comes out differently after an update goes on.
+        // As for the home world: a round that comes out differently after an update goes on,
+        // as long as nobody has left it yet.
         let how = Recovery {
             accept_other_build: options.accept_other_build,
             accept_difference: options.accept_difference,
@@ -198,6 +199,10 @@ impl Rounds {
             Err(ff_save::Error::NoSave) if !has_trips => return fs::remove_dir_all(&path).map_err(|e| fail(&path, e)),
             Err(e) => e.to_string(),
             Ok(old) if old.world() != id => "it is the folder of another world".into(),
+            // Its goods are home already, but this replay may still have them here.
+            Ok(old) if self.ended_elsewhere(id, old.report()) => {
+                "it comes out differently, and trips to it have ended".into()
+            }
             Ok(old) => match old.start() {
                 Ok((game, store)) => {
                     let mut place = Place::new(id, game, store);
@@ -225,6 +230,16 @@ impl Rounds {
         // The folder first: after a crash it is still known to be given up.
         fs::rename(&path, &aside).map_err(|e| fail(&path, e))?;
         self.void_in_ledger(id)
+    }
+
+    /// Has a replay that may not be what was played (another build, other content, another
+    /// state) to do with trips that the ledger has already ended?
+    fn ended_elsewhere(&self, host: u64, report: &Report) -> bool {
+        let other =
+            |l: &LogReport| l.head.as_ref().is_some_and(|h| (h.build, h.content) != (self.build, self.content.hash));
+        let changed = report.differs.is_some() || report.logs.iter().any(other);
+        let ended = |l: &Line| l.host == host && l.state != (LineState::Open {});
+        changed && self.ledger.as_ref().is_some_and(|l| l.book().lines().any(ended))
     }
 
     fn void_in_ledger(&mut self, id: u64) -> Result<(), String> {

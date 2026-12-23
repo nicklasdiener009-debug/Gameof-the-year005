@@ -12,4 +12,4 @@ None of these is a decision of the person.
 
 **2026-12-22, each section has its own version, and version 1 is fixed from now on.** One number for all would ask for an upgrade of everything after every change. Layouts could still change in place until the first release, but then the way that saves the worlds of players would be tried for the first time when it matters.
 
-2026-12-23: When a player or operator accepts a replay that comes out differently (after a crash and an update), that holds for the rounds of expeditions as for the home world; before, a running round was given up. The copy kept beside a world before such a replay takes the folders inside too, the rounds and their ledger.
+2026-12-23: When a player or operator accepts a replay that comes out differently (after a crash and an update), that holds for the rounds of expeditions as for the home world; before, a running round was given up. Once a trip to a round has ended, it is still given up: the replay could hold goods that are home already. The copy kept beside a world before such a replay takes the folders inside too, the rounds and their ledger.
