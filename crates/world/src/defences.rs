@@ -35,8 +35,9 @@ fn trick(item: &str) -> Option<Trick> {
 }
 
 impl World {
-    /// What a raider could work on, if this is such a thing.
-    fn tool(&self, id: EntityId, built: &Built) -> Option<Placed> {
+    /// What a raider could work on, if this is such a thing. A real machine only counts
+    /// with `real`: asking the factory about every machine would cost too much each tick.
+    fn tool(&self, id: EntityId, built: &Built, real: bool) -> Option<Placed> {
         let Shape::Block { ref kind, pos, .. } = built.shape else { return None };
         let tool = match *kind {
             BuildKind::Structure { id } => match self.content.structure(id)?.id.as_str() {
@@ -50,7 +51,7 @@ impl World {
                 "goose_pen" => Tool::Geese {},
                 "false_heart" => Tool::FalseHeart {},
                 // To a touchstone a machine with a key part is one too.
-                _ if self.factory.key_part(&self.content, id).is_some() => Tool::RealHeart {},
+                _ if real && self.factory.key_part(&self.content, id).is_some() => Tool::RealHeart {},
                 _ => return None,
             },
             _ => return None,
@@ -59,11 +60,11 @@ impl World {
     }
 
     pub(crate) fn placed(&self, id: EntityId) -> Option<Placed> {
-        self.tool(id, self.building.get(id)?)
+        self.tool(id, self.building.get(id)?, true)
     }
 
     fn tools_of(&self, team: TeamId) -> impl Iterator<Item = Placed> + '_ {
-        self.building.all().filter(move |(_, b)| b.team == team).filter_map(|(id, b)| self.tool(id, b))
+        self.building.all().filter(move |(_, b)| b.team == team).filter_map(|(id, b)| self.tool(id, b, false))
     }
 
     /// Wires, geese and watchtowers look out for raiders. Bells hear blows, see `bells_ring`.
@@ -82,8 +83,10 @@ impl World {
                     Some((*p, player.pos, boots.is_some_and(|b| player.bag.count(b) > 0)))
                 })
                 .collect();
-            let count = there.len().min(255) as u8;
             for alarm in &alarms {
+                // A mirror tower counts only those it can see.
+                let seen = there.iter().filter(|(_, p, _)| alarm.pos.distance(*p) <= self.hours.rules.mirror_mm);
+                let count = seen.count().min(255) as u8;
                 let bell = alarms.iter().find(|a| a.on.tool == Tool::Bell {} && a.on.site == alarm.on.site);
                 for &(player, pos, soft) in &there {
                     let sign = match alarm.on.tool {
@@ -163,6 +166,9 @@ impl World {
     /// nobody stands under it, and rises when its time is over.
     pub(crate) fn work_gates(&mut self) {
         let now = self.tick();
+        if !self.hours.raids.any_shut(now) {
+            return;
+        }
         let raided: BTreeSet<TeamId> = self.hours.raiders.matches.values().map(|m| m.raided).collect();
         let is_gate = |p: &Placed| p.on.tool == Tool::Portcullis {};
         let gates: Vec<(EntityId, TeamId)> =

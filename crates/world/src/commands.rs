@@ -163,7 +163,10 @@ impl World {
             return Err(Refusal::Busy {});
         }
         match *command {
-            PlayerCommand::Draw {} => self.draw(who),
+            PlayerCommand::Draw {} => {
+                self.hours.raids.stop_pulling(id); // both hands are on the weapon
+                self.draw(who)
+            }
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
                 self.wish(who, (seen, turn), (yaw, pitch), (reach, buttons), (right, forward))

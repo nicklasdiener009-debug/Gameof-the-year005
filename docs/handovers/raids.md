@@ -9,6 +9,7 @@
 **Parked:** branch `expeditions/server`, a stand-in expedition inside the home world. Do not merge: the separate expedition world is built elsewhere and has the departure and the abbey map. `crates/raids` and `crates/world/src/raids.rs`, `raiders.rs`, `defences.rs` stay ours.
 
 **Next**
+- A false key part is its own machine (`false_heart`), and clients are sent every machine's kind: a changed client can tell it from a real one. It needs a disguise (which machine it poses as) before raids are played for real.
 - Dogs and the clockwork guard (how they move and fight is open).
 - Clients can't send `BeatTool` or `UseHomingStone` yet and have no notes for raid events (`crates/client-core/src/c.rs`).
 - `Raids::mend` when the repair command exists. A carrier is not slowed yet.
