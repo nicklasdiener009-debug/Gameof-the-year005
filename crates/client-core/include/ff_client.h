@@ -356,6 +356,11 @@ enum {
     FF_HOMING_BEGUN = 74,  /* amount: seconds until the homing stone takes the player home */
     FF_HOMING_BROKEN = 75, /* the way home broke off */
     FF_CAME_HOME = 76,     /* home, beside the stone */
+    /* A great fair, plague or siege. item: its kind, a place among the calls of the content. */
+    FF_CALL_FORETOLD = 80, /* item: where: FfFrame.calls */
+    FF_CALL_BEGAN = 81,    /* item */
+    FF_CALL_ANSWERED = 82, /* item; amount is 1 when the own team won the prize, else 0 */
+    FF_CALL_OVER = 83,     /* item */
     FF_TREATING = 84,       /* item, amount (the part, as for FF_TREAT); number is 0 when it was broken off */
     FF_TREATED = 85         /* item, amount (the part): it works and is used up */
 };
@@ -517,6 +522,19 @@ typedef struct FfFind {
     uint32_t left;    /* for the own team: things still in it, taken by standing by it */
 } FfFind;
 
+/* A great fair, plague or siege that is foretold or on, or has something of ours waiting. One
+ * takes part by going there; goods in the bags of those who stand by are handed over. */
+typedef struct FfCall {
+    uint32_t number; /* never twice in a world */
+    uint32_t kind;   /* a place among the calls of the content */
+    FfPos pos;
+    float begins_in; /* seconds until it begins; 0 once it is on */
+    float ends_in;   /* seconds until it is over; 0 once it is */
+    uint32_t given;  /* of the wanted goods, by the own team */
+    uint32_t answered; /* 1: the own team has the prize */
+    uint32_t left;   /* for the own team: things still waiting there */
+} FfCall;
+
 /* What there is to draw. Grows only at its end; `size` says how much is there. */
 typedef struct FfFrame {
     uint32_t size;
@@ -561,6 +579,8 @@ typedef struct FfFrame {
     size_t find_count;
     const FfAnimal *animals; /* the game in the wild that is near */
     size_t animal_count;
+    const FfCall *calls; /* all there are, near or far */
+    size_t call_count;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */

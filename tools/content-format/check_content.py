@@ -18,7 +18,7 @@ TICK_MS = 50          # one simulation tick
 TICKS_PER_MIN = 1200
 MOST_BOXES = 32       # solid boxes of one structure
 KINDS = ("items", "recipes", "machines", "transports", "structures", "resources",
-         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "finds", "trades", "fare", "treatments", "guilds")
+         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "finds", "trades", "fare", "treatments", "guilds", "calls")
 ID = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*\Z")
 FORMS = ("solid", "liquid", "gas")
 FACINGS = ("north", "east", "south", "west", "up", "down")
@@ -263,6 +263,11 @@ FIELDS = {
     "finds": record(
         {"id": identifier, "name": text, "parts": integer(0, 100), "drawings": integer(0, 100),
          "stays_minutes": integer(1, 10000)}, {**COMMON_OPT, "description": text}),
+    "calls": record(
+        {"id": identifier, "name": text, "wants": identifier, "amount": integer(1, 100000),
+         "drawings": integer(0, 100), "parts": integer(0, 100), "coins": integer(0, 1000000),
+         "gift_parts": integer(0, 100), "stays_minutes": integer(1, 10000)},
+        {**COMMON_OPT, "description": text, "pauses_raids": boolean}),
     "trades": record(
         {"id": one_of("porter", "scout", "surgeon", "mason", "smith", "rider", "duellist", "warden"), "name": text},
         {"description": text, **KNACK}),
@@ -583,6 +588,9 @@ def check_links(data, problems):
 
     for c in data["clocks"].values():
         ref(f"clocks/{c['id']}", "regions", c["region"])
+
+    for c in data["calls"].values():
+        ref(f"calls/{c['id']}", "items", c["wants"])
 
     for b in data["balance"].values():
         if not b["min"] <= b["value"] <= b["max"]:

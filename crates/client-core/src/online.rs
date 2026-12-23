@@ -663,6 +663,14 @@ impl Online {
             ServerMessage::Said { player, name, text } => view.talk.said(player, name, text),
             ServerMessage::Pointed { player, name, pos } => view.talk.pointed(player, name, pos),
             ServerMessage::TeamMap { marks, found, built } => view.team_map = TeamMap { marks, found, built },
+            ServerMessage::Calls { mut list } => {
+                let kinds = view.content.calls.len();
+                list.retain(|c| usize::from(c.kind) < kinds);
+                if list.iter().any(|c| !view.in_the_world(c.pos)) {
+                    return self.impossible(view);
+                }
+                view.calls = list;
+            }
             ServerMessage::Bag { slots } => {
                 view.slots = slots;
                 self.bag_came = true;
@@ -910,6 +918,7 @@ impl Online {
         view.finds.clear();
         view.searched.clear();
         view.searching = None;
+        view.calls.clear();
         self.asked.clear();
         self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();

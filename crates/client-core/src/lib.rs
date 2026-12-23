@@ -39,8 +39,8 @@ pub use ff_combat::FINE;
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{
-    BodyNews, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing, TeamNews,
-    TeamShare, BUILT_SQUARE_M,
+    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing,
+    TeamNews, TeamShare, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
@@ -649,6 +649,12 @@ impl Client {
         }
         next.build_cost.iter().try_for_each(|(item, n)| self.view.hold(*item, *n))?;
         Ok(next.build_cost.clone())
+    }
+
+    /// The great fair, plague or siege that is foretold or on, and what still waits of an
+    /// earlier one. Their times are ticks as in `moment`.
+    pub fn calls(&self) -> &[CallSeen] {
+        &self.view.calls
     }
 
     /// The very rare finds that are foretold, lie somewhere or wait to be emptied. Their

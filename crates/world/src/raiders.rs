@@ -121,6 +121,11 @@ impl World {
         }
         let mut teams: Vec<(u32, TeamId)> = Vec::new();
         let mut alone: Vec<TeamId> = Vec::new();
+        // Nobody raids while the plague is about, also those who agreed before it came.
+        if self.raids_paused() {
+            alone = self.hours.raids.bound_teams().collect();
+            return alone.into_iter().try_for_each(|team| self.no_raid(team, hour));
+        }
         for team in self.hours.raids.bound_teams() {
             match self.raid_stage(team) {
                 Ok(stage) if self.hours.raids.can_be_raided(&self.hours.rules, team, hour) => teams.push((stage, team)),

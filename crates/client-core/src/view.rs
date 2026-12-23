@@ -17,8 +17,8 @@ use ff_content::{
 };
 use ff_hands::{Section, What};
 use ff_protocol::{
-    BodyNews, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, Swing, TeamCount,
-    TeamNews, LOOK_UP_DEGREES,
+    BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, Swing,
+    TeamCount, TeamNews, LOOK_UP_DEGREES,
 };
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
@@ -336,6 +336,8 @@ pub struct View {
     pub progress: TeamNews,
     /// The very rare finds there are just now.
     pub finds: Vec<FindSeen>,
+    /// The great fair, plague or siege there is just now.
+    pub calls: Vec<CallSeen>,
     /// Where a key part lies on the ground, as the raid news last told it.
     pub part_lies: Option<Pos>,
     /// The others of the own team, wherever they are.
@@ -398,6 +400,7 @@ impl View {
             unlocks: Some(BTreeSet::new()),
             progress: TeamNews::default(),
             finds: vec![],
+            calls: vec![],
             part_lies: None,
             mates: vec![],
             team_map: TeamMap::default(),

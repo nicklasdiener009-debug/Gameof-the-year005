@@ -45,6 +45,8 @@ const PARCELS: u32 = 11;
 const FINDS: u32 = 17;
 /// Who of the game is gone, hit or on the run. Only there when there is something to say.
 const WILD: u32 = 29;
+/// The great fair, plague and siege. Worlds from before have none.
+const CALLS: u32 = 32;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
 const GUESTS: u32 = 30;
@@ -85,7 +87,7 @@ const ALARM: u32 = 35;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 32] = [
+const LAYOUTS: [(u32, u16); 33] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -118,6 +120,7 @@ const LAYOUTS: [(u32, u16); 32] = [
     (WILD, 2),
     (ALARM, 1),
     (TENDING, 1),
+    (CALLS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -196,6 +199,7 @@ impl World {
             !self.wild.is_quiet(),
             self.expedition.is_some(),
             !self.tending.is_empty(),
+            self.calls != Default::default(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -247,6 +251,7 @@ impl World {
             GUILDS => self.guilds.write(out),
             MARKS => self.marks.put(out),
             CARRIED => self.carried.put(out),
+            CALLS => self.calls.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -288,6 +293,7 @@ impl World {
         let carried = parts.remove(&(CARRIED, 0));
         let wild = parts.remove(&(WILD, 0));
         let tending = parts.remove(&(TENDING, 0));
+        let calls = parts.remove(&(CALLS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -404,6 +410,10 @@ impl World {
                 return Err("treatments: not possible".into());
             }
         }
+        if let Some(bytes) = calls {
+            world.calls = read("calls", bytes, names, Wire::get)?;
+            world.forget_unknown_calls();
+        }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
@@ -483,6 +493,7 @@ impl World {
         }
         self.finds_fit()?;
         self.hunts_fit()?;
+        self.calls_fit()?;
         let standing = self.players.all().filter(|(_, p)| !p.here && !p.put_away).map(|(id, _)| id);
         if !standing.eq(self.left.keys().copied()) || self.left.values().any(|left| *left > self.step) {
             return Err("players: it is not clear who is away since when".into());

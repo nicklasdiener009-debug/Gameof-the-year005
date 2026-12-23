@@ -60,7 +60,7 @@ impl Screens {
             "old_machine" => Some(json!(self.game.old_machine)),
             "land" => Some(json!(self.game.land)),
             "map" => Some(json!(self.game.around)),
-            "finds" => Some(json!({"me": self.game.around.me, "list": self.game.finds})),
+            "finds" => Some(json!({"me": self.game.around.me, "list": self.game.finds, "calls": self.game.calls})),
             "wall_store" => self.wall_store(entity),
             "products" => Some(self.products(question["reach"].as_str().unwrap_or_default())),
             "plan" => self.plan(question),

@@ -1733,6 +1733,28 @@ fn a_signed_up_team_cannot_hide_its_goods_in_a_parcel() {
 }
 
 #[test]
+fn no_raid_opens_while_the_plague_is_about() {
+    let (mut g, [ada, bea, eve]) = teams_with(|c| {
+        c.finds.clear();
+        c.calls.retain(|k| k.pauses_raids);
+        for (id, value) in [("call_gap_min_minutes", 1), ("call_gap_max_minutes", 1), ("call_warning_minutes", 5)] {
+            c.balance.insert(id.into(), value);
+        }
+    });
+    // Agreed before anybody has heard of it.
+    seconds(&mut g, 50);
+    assert!(g.w.calls().is_empty());
+    hour_ahead(&mut g);
+    [ada, bea, eve].into_iter().for_each(|p| sign_up(&mut g, p).unwrap());
+    seconds(&mut g, 21);
+    assert!(!g.w.calls().is_empty(), "foretold");
+    g.w.take_events();
+    server(&mut g.w, ServerCommand::MatchHere { hour: HOUR }).unwrap();
+    let none = Event::NoRaid { hour: HOUR };
+    assert_eq!(told(&mut g), [(0, none.clone()), (1, none)]);
+}
+
+#[test]
 fn a_site_holds_three_defence_tools() {
     let mut g = Game::new(easy_content(true));
     g.conjure(&["tripwire_set"; 4]);

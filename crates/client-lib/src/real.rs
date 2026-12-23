@@ -114,6 +114,7 @@ impl Door for Real<'_> {
             Some("finds") => {
                 screens.game.around.me = around_me(self.client);
                 screens.game.finds = finds(self.client);
+                screens.game.calls = calls(self.client);
             }
             _ => {}
         }
@@ -466,6 +467,29 @@ fn finds(client: &Client) -> Vec<map::Find> {
         })
     };
     client.finds().iter().filter_map(known).collect()
+}
+
+fn calls(client: &Client) -> Vec<map::Call> {
+    let (tick, part) = client.moment();
+    let per_second = (ff_base::STEPS_PER_SECOND / ff_base::STEPS_PER_TICK) as f64;
+    let until = |at: u64| ((at.saturating_sub(tick) as f64 - f64::from(part)) / per_second).max(0.0);
+    let content = client.content();
+    let known = |c: &ff_client_core::CallSeen| {
+        let kind = content.calls.get(usize::from(c.kind))?;
+        Some(map::Call {
+            id: kind.id.clone(),
+            x: metres(c.pos.x),
+            z: metres(c.pos.z),
+            begins_s: until(c.begins),
+            ends_s: until(c.ends),
+            wants: content.item(kind.wants)?.id.clone(),
+            amount: kind.amount,
+            given: c.given,
+            answered: c.answered,
+            left: c.left,
+        })
+    };
+    client.calls().iter().filter_map(known).collect()
 }
 
 /// The player, the rest of the team, what the team built, marked and found. Strangers must
