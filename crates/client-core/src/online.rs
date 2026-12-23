@@ -719,7 +719,7 @@ impl Online {
                 self.fights.wear(gear);
             }
             ServerMessage::Pieces { list } => view.pieces = list,
-            ServerMessage::Party { ready, why } => view.party = Some(Party { ready, why }),
+            ServerMessage::Party { ready, why, open } => view.party = Some(Party { ready, why, open }),
             ServerMessage::Round { exits_open, ends, leaves, danger, chests } => {
                 view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests });
             }

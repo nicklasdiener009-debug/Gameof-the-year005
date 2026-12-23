@@ -207,7 +207,7 @@ fn gate(client: &Client) -> Value {
     let others = party.map_or(0, |p| p.ready.iter().filter(|r| Some(**r) != me).count());
     let why = if !client.has_round_land() { "no_land" } else { party.and_then(|p| p.why.as_ref()).map_or("", word) };
     let (destinations, selected) = client.destinations();
-    json!({"destinations": destinations, "selected": selected, "ready": ready, "others_ready": others, "why": why})
+    json!({"open": client.round_open(), "destinations": destinations, "selected": selected, "ready": ready, "others_ready": others, "why": why})
 }
 
 /// The screens know more than the game carries out. The speed lever ends where the machine does,

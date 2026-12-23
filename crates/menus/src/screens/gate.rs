@@ -39,6 +39,9 @@ pub fn show(ui: &mut Ui, kit: &Kit, gate: &Value, carried: &BTreeMap<String, f64
                 }
             });
         }
+        if yes(&gate["open"]) {
+            kit.text(ui, kit.say("machine.gate.open"), BODY, TEXT, Weight::Medium);
+        }
         let why = text_of(&gate["why"]);
         if !why.is_empty() {
             kit.text(ui, kit.say(&format!("machine.gate.why.{why}")), BODY, BAD, Weight::Medium);
