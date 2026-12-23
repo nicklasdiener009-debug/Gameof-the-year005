@@ -62,7 +62,7 @@ fn a_machine_says_why_it_stands_still() {
     let entity = EntityId(3);
     assert_eq!(l.state(), State::NoRecipe);
     l.change(SiteChange::SetRecipe { entity, recipe: l.c.find_recipe("iron_bar") });
-    assert_eq!(l.state(), State::NoPower);
+    assert_eq!(l.state(), State::NotConnected);
     l.shaft();
     // Shafts are joined at the start of the next tick.
     l.f.tick(&l.c);

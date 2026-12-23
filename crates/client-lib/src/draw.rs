@@ -185,6 +185,8 @@ impl Drawing {
                 id: v.entity.0,
                 what: match content.transport(v.kind).map(|t| t.kind) {
                     Some(TransportKind::Mount) => What::Horse,
+                    Some(TransportKind::Rail) => What::RailCart,
+                    Some(TransportKind::Boat) => What::Barge,
                     _ => What::HandCart,
                 },
                 model,
@@ -519,7 +521,7 @@ pub fn state(kind: Option<MachineKind>, m: &NearMachine) -> State {
         State::Running
     } else if is(MachineState::OutputFull) {
         State::Blocked
-    } else if is(MachineState::NoPower) || is(MachineState::SwitchedOff) {
+    } else if is(MachineState::NoPower) || is(MachineState::NotConnected) || is(MachineState::SwitchedOff) {
         State::NoPower
     } else if is(MachineState::Rests) {
         // An engine that nobody needs stands still. A chest or splitter has nothing to wait for.

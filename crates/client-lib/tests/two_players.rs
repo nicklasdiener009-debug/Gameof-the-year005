@@ -231,6 +231,135 @@ fn a_part_and_the_speed_one_sets_show_for_the_other() {
     assert_eq!(see(&mut g, 0)["speed"], 60.0);
 }
 
+#[test]
+fn the_notebook_shows_the_factory_the_other_built() {
+    let mut g = Game::new("menus-factory");
+    g.stage.conjure(0, &GOODS);
+    let bench = g.put_up("shaping_bench", 0);
+    g.run(30);
+    let recipe = json!({"do": "set_recipe", "entity": bench.0, "recipe": "peg"});
+    assert_eq!(g.send(0, recipe), json!({"ok": true}));
+    g.run(120);
+    let shown = g.ask(1, json!({"ask": "factory"}));
+    assert_eq!((&shown["machines"], &shown["working"]), (&json!(1), &json!(0)), "{shown}");
+    assert_eq!(shown["troubles"][0]["about"], "plank", "{shown}");
+
+    g.open(1, Screen::Notebook);
+    g.click(1, "Your factory");
+    g.run(30);
+    assert!(g.sees(1, "1 × Shaping Bench: Waits for Plank"));
+}
+
+#[test]
+fn what_one_sells_at_the_market_is_the_teams_money() {
+    let mut g = Game::new("menus-market");
+    g.stage.conjure(0, &["braced_frame", "brick", "linen_cloth", "plank"]);
+    let hall = g.put_up("market_hall", 11000);
+    g.run(30);
+    let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": hall.0}))["market"].clone();
+    let planks = g.stage.players[0].has("plank");
+    let before = see(&mut g, 1)["coins"].as_u64().unwrap();
+
+    let sell = json!({"do": "sell", "entity": hall.0, "item": "plank", "amount": 10});
+    assert_eq!(g.send(0, sell), json!({"ok": true}));
+    g.run(120);
+    assert_eq!(g.stage.players[0].has("plank"), planks - 10);
+    let shown = see(&mut g, 1);
+    assert!(shown["coins"].as_u64().unwrap() > before, "{shown}");
+
+    // Nothing is on sale in the first stage, and the server says no.
+    let buy = json!({"do": "buy", "entity": hall.0, "item": "plank", "amount": 1});
+    g.send(1, buy);
+    g.run(120);
+    assert_eq!(see(&mut g, 1)["coins"], shown["coins"]);
+    assert_eq!(g.send(1, json!({"do": "stop_crafting"})), json!({"ok": true}));
+
+    // The same in the window.
+    let planks = g.stage.players[0].has("plank");
+    g.open(0, Screen::Machine(u64::from(hall.0)));
+    g.click(0, "Sell 1 Plank");
+    g.run(120);
+    assert_eq!(g.stage.players[0].has("plank"), planks - 1);
+}
+
+#[test]
+fn springs_let_the_speed_lever_go_higher_for_both() {
+    let mut g = Game::new("menus-springs");
+    g.stage.conjure(0, &GOODS);
+    g.stage.conjure(0, &["speed_spring"]);
+    let bench = g.put_up("shaping_bench", 0);
+    g.run(30);
+    let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": bench.0}));
+    let fastest = |m: &Value| m["speeds"].as_array().unwrap().last().unwrap()["speed"].clone();
+    let recipe = json!({"do": "set_recipe", "entity": bench.0, "recipe": "peg"});
+    assert_eq!(g.send(0, recipe), json!({"ok": true}));
+    g.run(30);
+    assert_eq!(fastest(&see(&mut g, 1)), 100.0);
+
+    let spring = json!({"do": "place_part", "entity": bench.0, "slot": "boost2", "part": "speed_spring"});
+    assert_eq!(g.send(0, spring), json!({"ok": true}));
+    g.run(120);
+    let shown = see(&mut g, 1);
+    assert_eq!(fastest(&shown), 150.0, "{shown}");
+    let second = shown["slots"].as_array().unwrap().iter().find(|s| s["slot"] == "boost2").unwrap();
+    assert_eq!(second["part"], "speed_spring");
+    let speed = json!({"do": "set_speed", "entity": bench.0, "speed": 150});
+    assert_eq!(g.send(1, speed), json!({"ok": true}));
+    g.run(120);
+    assert_eq!(see(&mut g, 0)["speed"], 150.0);
+}
+
+#[test]
+fn the_rule_one_gives_a_sorting_gate_shows_for_the_other() {
+    let mut g = Game::new("menus-sorter");
+    g.stage.conjure(0, &["gear_pair", "steel_plate", "bronze_bearing", "plank"]);
+    let at = g.stage.players[0].client.me().pos;
+    let id = g.stage.content.find_transport("sorter").unwrap();
+    let pos = ff_base::Pos::new(at.x + 4000, at.y, at.z);
+    let kind = ff_api::BuildKind::Junction { id };
+    let gate = g.stage.build(0, PlayerCommand::Place { kind, pos, turn: ff_api::QuarterTurn::new(0) });
+    g.run(30);
+    g.open(0, Screen::Machine(u64::from(gate.0)));
+    g.click(0, "1: Products");
+    g.run(10);
+    g.click(0, "Plank");
+    g.run(120);
+    let shown = g.ask(1, json!({"ask": "machine", "entity": gate.0}));
+    let first = &shown["sorter"]["exits"][0];
+    assert_eq!((&first["rule"], &first["items"]), (&json!("items"), &json!(["plank"])), "{shown}");
+    let wish = json!({"do": "set_filter", "entity": gate.0, "port": first["port"], "rule": "overflow"});
+    assert_eq!(g.send(1, wish), json!({"ok": true}));
+    g.run(120);
+    assert_eq!(g.ask(0, json!({"ask": "machine", "entity": gate.0}))["sorter"]["exits"][0]["rule"], "overflow");
+}
+
+#[test]
+fn a_cart_round_one_starts_is_the_others_too() {
+    let mut g = Game::new("menus-rounds");
+    let goods = ["braced_frame", "cut_stone", "gear_shaft", "goods_cart", "rope"];
+    (0..2).for_each(|_| g.stage.conjure(0, &goods));
+    let here = g.put_up("cart_stop", 11_000);
+    let there = g.put_up("cart_stop", -19_000);
+    g.run(30);
+    g.open(0, Screen::Chest(u64::from(here.0)));
+    g.click(0, "Cart rounds");
+    g.run(30);
+    g.click(0, "Bring to the yard 30 m");
+    g.run(120);
+    let see = |g: &mut Game, who| g.ask(who, json!({"ask": "chest", "entity": here.0}))["rounds"].clone();
+    let shown = see(&mut g, 1);
+    let route = &shown["routes"][0];
+    assert_eq!(route["stops"][1]["yard"], there.0, "{shown}");
+    let add = json!({"do": "add_cart", "route": route["route"], "kind": "cart"});
+    assert_eq!(g.send(0, add), json!({"ok": true}), "{shown}");
+    g.run(120);
+    assert_eq!(see(&mut g, 1)["routes"][0]["carts"], 1);
+    let end = json!({"do": "end_round", "route": route["route"]});
+    g.send(1, end.clone());
+    g.run(60);
+    assert_eq!(see(&mut g, 0)["routes"].as_array().unwrap().len(), 1, "a cart is on it");
+}
+
 impl Game {
     fn send(&mut self, who: usize, wish: Value) -> Value {
         self.desks[who].known.door(&mut self.stage.players[who].client).send(&wish)

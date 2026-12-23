@@ -29,7 +29,7 @@
 extern "C" {
 #endif
 
-#define FF_CLIENT_VERSION 1
+#define FF_CLIENT_VERSION 2
 
 typedef struct FfClient FfClient;
 
@@ -91,7 +91,10 @@ enum {
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
     FF_ASSIGN_CART = 33, /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
     FF_SET_DOOR = 34,    /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
-    FF_UPGRADE = 35      /* entity (a machine): pays for its next tier; see ff_settings */
+    FF_UPGRADE = 35,     /* entity (a machine): pays for its next tier; see ff_settings */
+    FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
+                          * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
+                          * offer this to players before the server tells clients about parcels. */
 };
 
 /* What an exit of a sorter lets through. */
@@ -130,7 +133,7 @@ typedef struct FfWish {
     int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
     const FfStop *stops; /* only FF_SET_ROUTE */
     size_t stop_count;
-    const int32_t *items; /* only FF_LETS_ITEMS; else NULL */
+    const int32_t *items; /* only FF_LETS_ITEMS and FF_REMOVE_MANY; else NULL */
     size_t item_count;
 } FfWish;
 
@@ -159,6 +162,19 @@ enum {
 /* FfBody.moving is a sum of these. */
 enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4 };
 
+/* FfBody.doing and FfMe.doing. A single act, such as building something, shows for a second,
+ * and as long as the same is done again within that time. The others last as long as they last.
+ * What was refused never shows. */
+enum {
+    FF_IDLE = 0,
+    FF_BUILDING = 1,
+    FF_TAKING_AWAY = 2,
+    FF_WORKING = 3,   /* used a machine, chest, door or horse */
+    FF_CARRYING = 4,  /* something large, with both hands. Not before there are raids */
+    FF_GATHERING = 5, /* by hand, at an ore place */
+    FF_CRAFTING = 6   /* by hand */
+};
+
 typedef struct FfMe {
     int64_t player; /* -1 until the server has let us in */
     FfPoint feet;   /* where to draw them now */
@@ -166,6 +182,14 @@ typedef struct FfMe {
     FfPos pos;      /* in the simulation, at the end of the last step */
     uint32_t turn;
     uint32_t on_ground;
+    /* As others see it: see FfBody. The angle is there at once, the rest comes from the server
+     * and shows at the same moment as that of the others. */
+    float look_up;
+    uint32_t doing;
+    uint64_t doing_since;
+    uint32_t at;
+    int32_t in_hand;
+    int32_t worn[7];
 } FfMe;
 
 /* Somebody else. */
@@ -175,6 +199,13 @@ typedef struct FfBody {
     uint32_t moving;
     uint32_t team;
     FfPoint feet;
+    float look_up;        /* degrees, up is positive; sent in steps of 3 and evened out like `turn` */
+    uint32_t doing;       /* FF_IDLE and so on */
+    uint64_t doing_since; /* the tick of 50 ms in which it began, never later than FfFrame.tick */
+    uint32_t at;          /* the entity it is done to, or 0: nothing, or nothing we know of. What was
+                           * taken away has been in FfFrame.gone already */
+    int32_t in_hand;      /* an item, or -1 */
+    int32_t worn[7];      /* items, or -1: head, chest, stomach, left arm, right arm, left leg, right leg */
 } FfBody;
 
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */
@@ -338,12 +369,16 @@ typedef struct FfFrame {
 /* What a machine is doing, or the first thing that keeps it from working. */
 enum {
     FF_RESTS = 0, /* nothing to do by itself: chests, splitters, engines nobody needs now */
-    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3, FF_NO_POWER = 4, FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6,
+    FF_RUNS = 1, FF_WAITS_FOR_INPUT = 2, FF_OUTPUT_FULL = 3,
+    FF_NO_POWER = 4, /* it hangs on shafts, but no generator there can run */
+    FF_SWITCHED_OFF = 5, FF_NO_RECIPE = 6,
     FF_SLOWED = 7, /* works with `power` percent of what it needs: a warning that the pin will break */
     /* The shaft network was overloaded. All of it stands still until somebody puts its safety
      * pin back: FF_RESET_PIN at any of its generators or gearboxes, which say this too. */
     FF_PIN_BROKEN = 8,
-    FF_NO_EXIT = 9 /* something has arrived at a sorter that none of its exits is for */
+    FF_NO_EXIT = 9, /* something has arrived at a sorter that none of its exits is for */
+    FF_NOT_CONNECTED = 10, /* it needs power and no shaft leads to it */
+    FF_NO_FUEL = 11 /* a generator without anything to burn */
 };
 
 /* A machine, chest, splitter, merger or gearbox. */
@@ -426,7 +461,8 @@ typedef struct FfExit {
     size_t item_count;
 } FfExit;
 
-/* What a player can set at a machine or junction, and has set. Grows only at its end. */
+/* For the window of a machine or junction: what a player can set and has set, how it does, and
+ * its power network. Grows only at its end. */
 typedef struct FfSettings {
     uint32_t size;
     uint32_t on;
@@ -440,6 +476,14 @@ typedef struct FfSettings {
     uint32_t part_missing; /* 1: that isn't in, so it works like the tier before */
     const FfExit *exits; /* of a sorter */
     size_t exit_count;
+    int32_t about;    /* the item it waits for (FF_WAITS_FOR_INPUT), has no room for (FF_OUTPUT_FULL) or
+                       * has no exit for (FF_NO_EXIT): the first if there are several. Else -1 */
+    int32_t worked;   /* percent of the last minute that it was at work, at whatever speed. Counts anew
+                       * after a new recipe and when its site is sent again. -1: nothing to say */
+    /* The shaft network it hangs on, in watts; all 0 without one. */
+    uint64_t supply;  /* what the generators can give now */
+    uint64_t demand;  /* what the machines at work ask for; more than `supply`: all of them slow down */
+    uint64_t most;    /* if all its machines worked at once, each at the speed that is set */
 } FfSettings;
 
 typedef struct FfOnBelt {
@@ -773,6 +817,10 @@ void ff_close(FfClient *client);
 /* Queues a wish. Gives the number that FF_DONE, FF_REFUSED or FF_NOT_KNOWN will carry; 0 for
  * FF_MOVE and for a wish that can't be read. */
 uint32_t ff_send(FfClient *client, const FfWish *wish);
+/* Where the player looks, in degrees above the horizon, for others to see: FfBody.look_up. Call
+ * it when it changes; it holds until the next one. Beyond 90 it counts as 90. Gives 0 and changes
+ * nothing when it is no number or endless, else 1. */
+int32_t ff_look_up(FfClient *client, float degrees);
 /* Would it succeed right now? Writes up to `room` parts of the cost and their number. For
  * something to build the cost is also there when it is refused, if it is known. */
 int32_t ff_can(FfClient *client, const FfWish *wish, FfStack *cost, size_t room, size_t *count);

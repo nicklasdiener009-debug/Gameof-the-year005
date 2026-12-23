@@ -3,21 +3,21 @@
 use crate::belt::Belt;
 use crate::clock::{Clock, NEVER};
 use crate::power::Pin;
+use crate::share::Share;
 use crate::slab::Slab;
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
 use ff_base::TICKS_PER_SECOND;
-use ff_content::{Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, PART_SLOTS};
+use ff_content::{
+    Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, BOOST_SLOTS, PART_SLOTS,
+};
 use std::collections::BTreeMap;
 
 /// No content allows a machine to run faster, in percent.
 pub const MOST_SPEED: u32 = 250;
 /// What is in the slots of a machine: tool, drive and mount.
-pub type Slots = [Option<ItemId>; PART_SLOTS];
+pub type Slots = [Option<ItemId>; PART_SLOTS + BOOST_SLOTS];
 
-/// Speed parts in a machine. There are none yet; when there are, this becomes a number of
-/// each machine.
-pub const PARTS: u32 = 0;
 /// No junction can have more.
 pub const MOST_EXITS: usize = 8;
 /// No belt or no network.
@@ -62,7 +62,15 @@ impl Grade {
 
 /// The part, if it fits this machine at all: from which tier on.
 pub fn fits(part: &SlotPart, slot: usize, machine: MachineId) -> Option<u8> {
-    part.fits.iter().find(|(m, _)| *m == machine && usize::from(part.slot) == slot).map(|(_, tier)| *tier)
+    part.fits
+        .iter()
+        .find(|(m, _)| *m == machine && usize::from(part.slot) == slot.min(PART_SLOTS))
+        .map(|(_, tier)| *tier)
+}
+
+/// How many speed parts are in.
+pub fn boosts(parts: &Slots) -> u32 {
+    parts[PART_SLOTS..].iter().flatten().count() as u32
 }
 
 /// What the grade and the parts make of a machine.
@@ -166,6 +174,9 @@ impl Part {
         }
         self
     }
+    fn has_room(&self) -> bool {
+        u64::from(self.have) + u64::from(self.per) <= u64::from(self.limit)
+    }
     /// Belts bring only enough for two runs.
     fn wanted(&self) -> bool {
         self.have < self.per.saturating_mul(2)
@@ -238,6 +249,7 @@ pub struct Works {
     pub speed: u8,
     pub job: Job,
     pub run: Run,
+    pub share: Share,
 }
 
 /// What a machine that draws `watts` at 100% draws at another speed, rounded up. Between
@@ -257,12 +269,12 @@ fn power_at(curve: &[(u32, u32)], watts: u32, speed: u8) -> u32 {
 }
 
 /// The highest speed that can be set, in percent. `None` when there is nothing to set.
-pub fn fastest(content: &Content, kind: Kind, parts: u32) -> Option<u8> {
+pub fn fastest(content: &Content, kind: Kind, boosts: u32) -> Option<u8> {
     let Kind::Machine(id) = kind else { return None };
     let machine = content.machine(id)?;
     let number = |name, without: u32| balance(content, name).unwrap_or(without);
     let most = number("speed_pct_most", 100).min(machine.speed_curve.last()?.0).min(MOST_SPEED);
-    let with_parts = number("speed_pct_per_part", 0).saturating_mul(parts);
+    let with_parts = number("speed_pct_per_part", 0).saturating_mul(boosts);
     let speed = number("speed_pct_without_parts", 100).saturating_add(with_parts).min(most);
     matches!(machine.kind, MachineKind::Crafter | MachineKind::Extractor).then_some(speed.max(1) as u8)
 }
@@ -335,6 +347,8 @@ pub struct Junction {
     pub held: [Option<ItemId>; MOST_EXITS],
     /// Of each exit of a sorter; others have none.
     pub filters: Vec<Filter>,
+    /// A post holds no item of its own.
+    pub post: bool,
 }
 
 /// Everything of a site that nodes touch besides themselves.
@@ -424,6 +438,15 @@ impl Node {
         }
     }
 
+    /// A setting above what its speed parts allow comes down to that.
+    pub fn slow_down(&mut self, content: &Content) {
+        let Kind::Machine(id) = self.kind else { return };
+        let most = fastest(content, self.kind, boosts(&self.parts));
+        if let (What::Works(w), Some(most), Some(m)) = (&mut self.what, most, content.machine(id)) {
+            w.set_speed(&m.speed_curve, w.speed.min(most));
+        }
+    }
+
     /// Does everything it can at this tick and gives back when it could do more. Two nodes
     /// that act at the same tick can't notice each other: an item put on a belt can be
     /// taken a tick later at the earliest, and an item taken off makes room at the other
@@ -473,10 +496,23 @@ impl Works {
         }
     }
     pub fn supplied(&self) -> bool {
-        self.work > 0 && self.inputs.iter().all(|p| p.have >= p.per)
+        self.work > 0 && self.missing().is_none()
     }
     pub fn has_room(&self) -> bool {
-        self.outputs.iter().all(|p| u64::from(p.have) + u64::from(p.per) <= u64::from(p.limit))
+        self.too_much().is_none()
+    }
+
+    /// The first thing that is missing for the next run.
+    pub fn missing(&self) -> Option<ItemId> {
+        self.inputs.iter().find(|p| p.have < p.per).map(|p| p.item)
+    }
+    /// The first product that has no room.
+    pub fn too_much(&self) -> Option<ItemId> {
+        self.outputs.iter().find(|p| !p.has_room()).map(|p| p.item)
+    }
+    /// After every change of `job` or of the pace.
+    pub fn note(&mut self, now: u64) {
+        self.share.set(now, self.job == Job::Working && self.run.pace > 0);
     }
 
     fn act(&mut self, may_start: bool, ins: &[u32], outs: &[u32], floor: &mut Floor) -> u64 {
@@ -512,6 +548,7 @@ impl Works {
             self.run.start(now, self.work.saturating_sub(extra).max(1));
             self.job = Job::Working;
         }
+        self.note(now);
 
         let inputs = &mut self.inputs;
         floor.collect(ins, |item| match inputs.iter_mut().find(|p| p.item == item) {
@@ -697,6 +734,7 @@ impl Junction {
             order: std::array::from_fn(|i| i as u8),
             held: [None; MOST_EXITS],
             filters: vec![Filter::Anything {}; if sorts { exits } else { 0 }],
+            post: false,
         }
     }
 
@@ -761,7 +799,8 @@ impl Junction {
             // The next item comes a gap later at the earliest: too late for some exits.
             let soon = |o: usize| floor.belts[outs[o]].free_within(from.gap, floor.clock.now);
             let Some(item) = from.first() else { continue };
-            let Some(o) = self.exit_for(item, |o| self.is_open(o, outs), soon) else { continue };
+            let open = |o| self.is_open(o, outs) && (!self.post || floor.is_free(outs[o]));
+            let Some(o) = self.exit_for(item, open, soon) else { continue };
             floor.take(entrance);
             if floor.is_free(outs[o]) {
                 floor.put(outs[o], item);
@@ -783,6 +822,11 @@ impl Junction {
             } else {
                 open |= belt != NONE;
             }
+        }
+        // A post waits for the belt behind it.
+        if self.post && open && !floor.is_free(outs[0]) {
+            next = next.min(floor.when_free(outs[0]));
+            open = false;
         }
         // What comes next can only go on if there is a place for it.
         if open {

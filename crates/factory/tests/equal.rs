@@ -19,7 +19,10 @@ struct Seen {
     blocked: u64,
     changes: u64,
     full_belts: u64,
+    looks: u64,
     states: BTreeSet<String>,
+    /// How much of the last minute machines have worked.
+    shares: BTreeSet<u8>,
     speeds: BTreeSet<u8>,
     /// The tier of machines at work, and whether the key part was missing.
     grades: BTreeSet<(u8, bool)>,
@@ -53,6 +56,13 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
     for e in s.entities() {
         let view = f.view(m.c, e);
         assert_eq!(view, s.view(e), "{e:?} {when}");
+        assert_eq!(f.worked(e), s.worked(e), "{e:?} {when}");
+        // The slow one takes long for this, so each time others are asked.
+        seen.looks += 1;
+        if seen.looks.is_multiple_of(13) {
+            assert_eq!(f.power(e), s.power(e), "{e:?} {when}");
+        }
+        seen.shares.extend(f.worked(e));
         assert_eq!(f.contents(m.c, e), s.contents(e), "{e:?} {when}");
         let items = f.belt_items(e);
         assert_eq!(items, s.belt_items(e), "{e:?} {when}");
@@ -85,7 +95,8 @@ fn equals_the_slow_reference() {
     updates[1].balance.insert("speed_pct_without_parts".into(), 120);
     // In game 0 the few machines are torn down before they have made much. The last one
     // has a sorter with two exits for what is too much.
-    for seed in (1..18).chain([102]) {
+    // Game 2 builds too little to tell anything: a change of the content shuffled it.
+    for seed in [1].into_iter().chain(3..19).chain([102]) {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
         m.build(&mut f, 22 + seed as usize % 16 * 3 + seed as usize % 2 * 20, &mut |change, _| {
@@ -156,7 +167,8 @@ fn equals_the_slow_reference() {
     assert!(seen.piped.len() >= 4 && seen.tanks > 1000 && seen.needy > 100);
     assert!(seen.made.len() > 15 && seen.pct.len() > 5 && seen.burnt > 50 && seen.changes > 1000);
     assert!(seen.blocked > 100 && seen.full_belts > 1000);
-    assert_eq!(seen.states.len(), 10, "{:?}", seen.states);
+    assert!(seen.shares.len() > 50 && seen.shares.contains(&0) && seen.shares.contains(&100), "{:?}", seen.shares);
+    assert_eq!(seen.states.len(), 12, "{:?}", seen.states);
     assert!(seen.speeds.len() > 12, "{:?}", seen.speeds);
     assert!(seen.grades.len() > 4, "{:?}", seen.grades);
     assert!(seen.refused > 1000 && seen.parked > 100 && seen.old_runs > 5);

@@ -10,12 +10,12 @@ use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
 use crate::texts::{text, Lists};
 use crate::{
-    Choice, Client, Delivery, Ghost, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
+    Choice, Client, Delivery, Ghost, Me, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
     Run, Shape, Sight, State, Unread,
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal,
     RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
@@ -27,7 +27,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 const BAD_CALL: i32 = -1;
 /// `FF_TURNS_BACK` and `FF_REMOVER`.
 pub(crate) const TURNS_BACK: i32 = 100;
@@ -146,7 +146,6 @@ c_structs! {
         pub item_count: usize,
     }
 
-    #[derive(Default)]
     pub struct FfMe {
         pub player: i64,
         pub feet: FfPoint,
@@ -154,6 +153,12 @@ c_structs! {
         pub pos: FfPos,
         pub turn: u32,
         pub on_ground: u32,
+        pub look_up: f32,
+        pub doing: u32,
+        pub doing_since: u64,
+        pub at: u32,
+        pub in_hand: i32,
+        pub worn: [i32; 7],
     }
 
     pub struct FfBody {
@@ -162,6 +167,12 @@ c_structs! {
         pub moving: u32,
         pub team: u32,
         pub feet: FfPoint,
+        pub look_up: f32,
+        pub doing: u32,
+        pub doing_since: u64,
+        pub at: u32,
+        pub in_hand: i32,
+        pub worn: [i32; 7],
     }
 
     pub struct FfBuilt {
@@ -346,6 +357,11 @@ c_structs! {
         pub part_missing: u32,
         pub exits: *const FfExit,
         pub exit_count: usize,
+        pub about: i32,
+        pub worked: i32,
+        pub supply: u64,
+        pub demand: u64,
+        pub most: u64,
     }
 
     pub struct FfExit {
@@ -700,6 +716,27 @@ fn port(p: &PortRef) -> FfPort {
     FfPort { entity: p.entity.0, port: p.port.into() }
 }
 
+fn item_or_none(item: Option<ItemId>) -> i32 {
+    item.map_or(-1, |i| i.0.into())
+}
+
+fn me(me: &Me) -> FfMe {
+    FfMe {
+        player: me.player.map_or(-1, |p| p.0.into()),
+        feet: metres(me.feet),
+        speed: metres([me.speed.x.into(), me.speed.y.into(), me.speed.z.into()]),
+        pos: (&me.pos).into(),
+        turn: me.turn.into(),
+        on_ground: me.on_ground.into(),
+        look_up: me.look_up,
+        doing: me.does.doing.number().into(),
+        doing_since: me.does.since,
+        at: me.does.at.map_or(0, |e| e.0),
+        in_hand: item_or_none(me.does.in_hand),
+        worn: me.does.worn.0.map(item_or_none),
+    }
+}
+
 /// `FF_MACHINE` and so on, and the number in that list.
 pub(crate) fn numbers(kind: &BuildKind) -> (u32, i32) {
     match kind {
@@ -823,6 +860,12 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
             PlayerCommand::SetFilter { entity, port, filter }
         }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
+        39 if !w.items.is_null() && w.item_count <= Marked::MOST => {
+            // SAFETY: the caller has `item_count` numbers at `items`.
+            let marked = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
+            let marked: Vec<EntityId> = marked.iter().map(|e| EntityId(*e as u32)).collect();
+            PlayerCommand::RemoveMany { entities: Marked::new(&marked)? }
+        }
         _ => return None,
     })
 }
@@ -868,7 +911,7 @@ impl FfClient {
             size: size_of::<FfFrame>() as u32,
             state: 0,
             ended: null(),
-            me: FfMe { player: -1, ..FfMe::default() },
+            me: me(&client.me()),
             bodies: null(),
             body_count: 0,
             built: null(),
@@ -957,6 +1000,12 @@ impl FfClient {
             moving: o.moving.to_bytes().first().copied().unwrap_or(0).into(),
             team: o.team.0.into(),
             feet: metres(o.feet),
+            look_up: o.look_up,
+            doing: o.does.doing.number().into(),
+            doing_since: o.does.since,
+            at: o.does.at.map_or(0, |e| e.0),
+            in_hand: item_or_none(o.does.in_hand),
+            worn: o.does.worn.0.map(item_or_none),
         };
         self.bodies = self.client.others().iter().map(other).collect();
         let empty = FfStack { item: -1, amount: 0 };
@@ -1015,16 +1064,9 @@ impl FfClient {
             catalogue.refresh(&self.client.view);
         }
 
-        let me = self.client.me();
+        let now = self.client.me();
         let f = &mut self.frame;
-        f.me = FfMe {
-            player: me.player.map_or(-1, |p| p.0.into()),
-            feet: metres(me.feet),
-            speed: metres([me.speed.x.into(), me.speed.y.into(), me.speed.z.into()]),
-            pos: (&me.pos).into(),
-            turn: me.turn.into(),
-            on_ground: me.on_ground.into(),
-        };
+        f.me = me(&now);
         (f.state, f.ended) = match self.client.state() {
             State::Connecting => (0, null()),
             State::Playing => (1, null()),
@@ -1047,7 +1089,7 @@ impl FfClient {
         (f.vehicles, f.vehicle_count) = (self.vehicles.as_ptr(), self.vehicles.len());
         (f.carts, f.cart_count) = (self.carts.as_ptr(), self.carts.len());
         (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
-        f.riding = me.riding.map_or(0, |e| e.0);
+        f.riding = now.riding.map_or(0, |e| e.0);
     }
 
     fn note(&mut self, note: Note) {
@@ -1216,6 +1258,13 @@ pub unsafe extern "C" fn ff_send(client: *mut FfClient, wish: *const FfWish) -> 
 /// # Safety
 /// See the header.
 #[no_mangle]
+pub unsafe extern "C" fn ff_look_up(client: *mut FfClient, degrees: f32) -> i32 {
+    unsafe { with(client, 0, |c| c.client.look_up(degrees).into()) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
 pub unsafe extern "C" fn ff_can(
     client: *mut FfClient,
     wish: *const FfWish,
@@ -1332,7 +1381,9 @@ pub unsafe extern "C" fn ff_machine(
 pub unsafe extern "C" fn ff_settings(client: *mut FfClient, entity: u32) -> *const FfSettings {
     unsafe {
         with(client, null(), |c| {
-            let Some(view) = c.client.machine(EntityId(entity)) else { return null() };
+            let entity = EntityId(entity);
+            let Some(view) = c.client.machine(entity) else { return null() };
+            let net = c.client.power(entity).unwrap_or_default();
             let items: Vec<Vec<i32>> = view.filters.iter().map(|(_, f)| named(f)).collect();
             let exits = view.filters.iter().zip(&items);
             let exits: Vec<FfExit> = exits
@@ -1357,6 +1408,11 @@ pub unsafe extern "C" fn ff_settings(client: *mut FfClient, entity: u32) -> *con
                 part_missing: view.part_missing.into(),
                 exits: exits.as_ptr(),
                 exit_count: exits.len(),
+                about: view.about.map_or(-1, |i| i.0.into()),
+                worked: c.client.worked(entity).map_or(-1, i32::from),
+                supply: net.supply,
+                demand: net.demand,
+                most: net.most,
             };
             &c.settings.insert(Box::new(Settings { face, _exits: exits, _items: items })).face as *const FfSettings
         })

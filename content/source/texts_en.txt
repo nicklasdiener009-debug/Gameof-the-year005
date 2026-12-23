@@ -115,6 +115,7 @@ item.fine_sieve.description | Catches what the vat would waste. Now and then a b
 item.quick_paddle.description | Geared paddles that stir a vat faster than any cook. They want more force in return.
 item.strong_yoke.description | Harness for extra horses at a mine or a farm. More comes out, as long as you bring fodder.
 item.light_yoke.description | For places with little force. The mine gives less, but it hardly needs turning.
+item.speed_spring.description | Wound so tight that nobody likes to hold it. A machine with one can be set faster, and it eats much more force the faster it goes.
 item.brisk_gears.description | Small wheel on big wheel. The whole machine runs faster and eats more force.
 item.patient_gears.description | Big wheel on small wheel. Slow, calm and very light on force. They can't be rushed far.
 item.greased_drive.description | Fast without much extra force. Keep the grease coming, or it's only a heavier machine.
@@ -158,6 +159,7 @@ transport.belt_3.description | Steel plates under a wide band. For lines that ou
 transport.lift_1.description | A belt that goes straight up. Build your next floor on top.
 transport.lift_2.description | A faster lift, to match a roller belt.
 transport.lift_3.description | A steel lift, to match a steel belt.
+transport.goods_post.description | Carries a belt on. Put them in a row for a line as long as you like, or end a line on one.
 transport.splitter.description | One belt in, up to three out, each getting its turn.
 transport.merger.description | Up to three belts in, one out. Check that the one can carry them all.
 transport.sorter.description | Sends each product to its own exit. One rule per exit, and one exit can take the rest.
@@ -273,6 +275,8 @@ unlock.heart_of_the_works.task_2 | Think about where that machine stands, and wh
 # ---- building pieces
 structure.plank_floor.description | Something to stand on. Put it on posts and you have a second floor.
 structure.timber_stairs.description | Goes up exactly one storey, and down again if you turn around.
+structure.timber_ladder.name | Timber Ladder
+structure.timber_ladder.description | A way up where stairs would not fit.
 structure.timber_post.description | Holds up the floor above. Leave enough of them standing.
 structure.timber_wall.description | Keeps out rain and wind. It won't keep out anyone with an axe.
 structure.timber_door.description | A boarded wall with a door in it. Wide enough for you and whatever you carry.

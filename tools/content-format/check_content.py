@@ -202,7 +202,7 @@ FIELDS = {
          "upkeep_range_cm": integer(1)}),
     "structures": record(
         {"id": identifier, "name": text, "stage": identifier,
-         "kind": one_of("floor", "wall", "gate", "roof", "stairs", "support", "alarm", "decoration"),
+         "kind": one_of("floor", "wall", "ladder", "gate", "roof", "stairs", "support", "alarm", "decoration"),
          "size_cm": vector(1, 10000), "build_cost": stacks},
         {**COMMON_OPT, "description": text, "health": integer(1),
          "boxes_cm": list_of(solid_box, 1), "leaf_cm": solid_box,
@@ -212,7 +212,7 @@ FIELDS = {
         {"id": identifier, "name": text, "stage": identifier,
          "kind": one_of("belt", "lift", "splitter", "merger", "sorter", "pipe",
                         "pump", "shaft", "gearbox", "cart", "rail", "boat", "mount", "hand_cart",
-                        "pipe_cross"),
+                        "pipe_cross", "post"),
          "build_cost": stacks},
         {**COMMON_OPT, "description": text,
          "cost_per_cm": integer(1), "per_min": integer(1),
@@ -251,7 +251,7 @@ FIELDS = {
     "rarities": record(
         {"id": identifier, "name": text, "order": integer(1, 20), "color": color}, COMMON_OPT),
     "parts": record(
-        {"id": identifier, "slot": one_of("tool", "drive", "mount"),
+        {"id": identifier, "slot": one_of("tool", "drive", "mount", "boost"),
          "fits": list_of(record({"machine": identifier, "from_tier": integer(0, 10)}), 1)},
         {"speed_pct": integer(1, 1000), "power_pct": integer(1, 1000), "free_run_every": integer(2, 250),
          "max_setting_pct": integer(1, 1000)}),

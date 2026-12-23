@@ -107,12 +107,14 @@ pub struct Leftover {
 
 /// A machine has one slot of each of these: tool, drive and mount.
 pub const PART_SLOTS: usize = 3;
+/// Then slots for speed parts, each of which raises the highest speed that can be set.
+pub const BOOST_SLOTS: usize = 3;
 
 /// A part for a slot. It gives something and takes something.
 #[derive(Clone, Debug)]
 pub struct SlotPart {
     pub item: ItemId,
-    /// Below `PART_SLOTS`.
+    /// Below `PART_SLOTS`, or `PART_SLOTS` itself for a speed part.
     pub slot: u8,
     /// The machines that take it, each from which tier on.
     pub fits: Vec<(MachineId, u8)>,
@@ -188,6 +190,8 @@ pub enum TransportKind {
     HandCart,
     /// Joins pipes.
     PipeCross,
+    /// Carries a belt on: one way in, one way out. Makes a line as long as anybody likes.
+    Post,
 }
 
 #[derive(Clone, Debug)]
@@ -227,6 +231,8 @@ pub struct Structure {
     pub boxes: Vec<(Pos, Pos)>,
     /// What fills the opening of a door or gate while it is shut, measured like `boxes`.
     pub leaf: Option<(Pos, Pos)>,
+    /// A ladder: who walks against it climbs it.
+    pub climb: bool,
     pub build_cost: Amounts,
     pub health: u32,
     /// Pieces a day from the wall store, before the raid rules make them more or fewer.

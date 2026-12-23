@@ -10,6 +10,7 @@
 
 mod answers;
 mod catalogue;
+mod factory;
 mod game;
 mod hint;
 mod lesson;

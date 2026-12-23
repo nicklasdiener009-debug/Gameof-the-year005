@@ -17,7 +17,7 @@ fn sections(megabytes: usize) -> Vec<Section> {
                 (rng.below(4) as u8, rng.next_u64() as u32 >> rng.below(32)).put(&mut bytes);
             }
             bytes.truncate(1 << 18);
-            Section { id: 7, instance: i as u32, version: 1, bytes }
+            Section { id: 1007, instance: i as u32, version: 1, bytes }
         })
         .collect()
 }

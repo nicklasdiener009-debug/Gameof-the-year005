@@ -9,6 +9,7 @@ use ff_base::STEPS_PER_TICK;
 use ff_building::Shape;
 use ff_content::{Content, Form, TransportKind};
 use ff_factory::Factory;
+use ff_protocol::{BodyNews, Doing, ONE_ACT_TICKS};
 use std::collections::VecDeque;
 
 /// A bag that never gets empty: this much of everything solid.
@@ -23,6 +24,8 @@ pub struct Offline {
     next_number: u32,
     waiting: VecDeque<(u32, PlayerCommand)>,
     part: f32,
+    /// The tick from which the last act no longer shows.
+    act_ends: u64,
 }
 
 fn plenty(content: &Content) -> Vec<Option<Stack>> {
@@ -39,6 +42,7 @@ impl Offline {
     pub fn new(view: &mut View) -> Self {
         view.state = State::Playing;
         view.player = Some(PlayerId(1));
+        view.does.player = PlayerId(1);
         view.walker = Walker::at(view.land.start(TeamId(0)));
         view.slots = plenty(&view.content);
         view.unlocks = None;
@@ -51,7 +55,16 @@ impl Offline {
             let _ = factory.change(&view.content, site, &online);
         }
         let animals = Rules::new(&view.content).ok().map(Animals::new);
-        Self { factory, animals, step: 0, next_entity: 1, next_number: 1, waiting: VecDeque::new(), part: 0.0 }
+        Self {
+            factory,
+            animals,
+            step: 0,
+            next_entity: 1,
+            next_number: 1,
+            waiting: VecDeque::new(),
+            part: 0.0,
+            act_ends: 0,
+        }
     }
 
     pub fn send(&mut self, command: PlayerCommand) -> u32 {
@@ -78,7 +91,11 @@ impl Offline {
     pub fn update(&mut self, view: &mut View, microseconds: u64) {
         for _ in 0..view.walker.steps(microseconds) {
             while let Some((number, command)) = self.waiting.pop_front() {
+                let act = Doing::of(&command);
                 let done = self.run(view, command);
+                if let (Ok(()), Some((doing, at))) = (&done, act) {
+                    self.show_act(view, doing, at);
+                }
                 view.notes.push(done.map_or_else(|why| Note::Refused { number, why }, |()| Note::Done { number }));
             }
             self.ride(view);
@@ -90,8 +107,21 @@ impl Offline {
             }
         }
         self.show_vehicles(view);
+        let tick = self.step / STEPS_PER_TICK;
+        if view.does.doing != (Doing::Idle {}) && tick >= self.act_ends {
+            view.does = BodyNews { since: tick, ..BodyNews::nothing(view.does.player) };
+        }
         let steps = (self.step % STEPS_PER_TICK) as f32 + view.walker.part() as f32 / 1000.0;
         self.part = steps / STEPS_PER_TICK as f32;
+    }
+
+    /// Here everything is a single act, also gathering and crafting, which give nothing.
+    fn show_act(&mut self, view: &mut View, doing: Doing, at: Option<EntityId>) {
+        let tick = self.step / STEPS_PER_TICK;
+        let newest = (doing == Doing::Building {}).then(|| EntityId(self.next_entity - 1));
+        let since = if view.does.doing == doing && tick < self.act_ends { view.does.since } else { tick };
+        view.does = BodyNews { doing, since, at: at.or(newest), ..view.does };
+        self.act_ends = tick + ONE_ACT_TICKS;
     }
 
     fn run(&mut self, view: &mut View, command: PlayerCommand) -> Result<(), Refusal> {
@@ -103,6 +133,13 @@ impl Offline {
         let (site, change) = match command {
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => return self.build(view, &command),
             PlayerCommand::Remove { entity } => return self.remove(view, entity),
+            PlayerCommand::RemoveMany { entities } => {
+                // All have been looked at above. A line may have gone already with its machine.
+                for entity in entities.iter() {
+                    let _ = self.run(view, PlayerCommand::Remove { entity });
+                }
+                return Ok(());
+            }
             PlayerCommand::SetRecipe { entity, recipe } => {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetRecipe { entity, recipe })

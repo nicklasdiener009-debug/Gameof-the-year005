@@ -1,0 +1,273 @@
+{
+ "name": "Drowned Salt Mine",
+ "size_m": [
+  2000,
+  2000
+ ],
+ "axes": "x east, y north, metres from the south-west corner",
+ "levels": "0 surface (whole square: white salt flats, spoil heaps, brine ponds, headframes), 1 upper galleries, 2 middle galleries, 3 deep (all under the central 1200 x 1200 m); water rises: level 3 floods at minute 24, level 2 at minute 34",
+ "places": [
+  {
+   "id": 1,
+   "name": "Great Headframe",
+   "x": 1000,
+   "y": 1100,
+   "r": 110,
+   "size": "large",
+   "what": "the main shaft; winding the cage takes 45 s and everyone hears it",
+   "level": 0
+  },
+  {
+   "id": 2,
+   "name": "Brine Works",
+   "x": 520,
+   "y": 1450,
+   "r": 130,
+   "size": "large",
+   "what": "boiling pans, steam, salt barns",
+   "level": 0
+  },
+  {
+   "id": 3,
+   "name": "Spoil Mountains",
+   "x": 1520,
+   "y": 1520,
+   "r": 170,
+   "size": "large",
+   "what": "white heaps with paths and old tip wagons",
+   "level": 0
+  },
+  {
+   "id": 4,
+   "name": "Miners' Town",
+   "x": 500,
+   "y": 620,
+   "r": 160,
+   "size": "large",
+   "what": "rows of houses, washing still out, the pay office",
+   "level": 0
+  },
+  {
+   "id": 5,
+   "name": "Pump House",
+   "x": 1500,
+   "y": 620,
+   "r": 110,
+   "size": "large",
+   "what": "start the beam engine to hold back the water for 4 minutes",
+   "level": 0
+  },
+  {
+   "id": 6,
+   "name": "Sinkhole",
+   "x": 1000,
+   "y": 420,
+   "r": 110,
+   "size": "medium",
+   "what": "a collapse that drops you straight to level 2",
+   "level": 0
+  },
+  {
+   "id": 7,
+   "name": "Rail Sidings",
+   "x": 1620,
+   "y": 1050,
+   "r": 100,
+   "size": "medium",
+   "what": "salt wagons, a runaway way out",
+   "level": 0
+  },
+  {
+   "id": 8,
+   "name": "Evaporation Pans",
+   "x": 300,
+   "y": 1050,
+   "r": 130,
+   "size": "medium",
+   "what": "mirror-flat ponds, no cover",
+   "level": 0
+  },
+  {
+   "id": 9,
+   "name": "Winding Shed",
+   "x": 1180,
+   "y": 1300,
+   "r": 60,
+   "size": "medium",
+   "what": "the clockwork winder with its dial at 11:53",
+   "level": 0
+  },
+  {
+   "id": 10,
+   "name": "Salt Chapel",
+   "x": 820,
+   "y": 880,
+   "r": 80,
+   "size": "large",
+   "what": "a chapel carved wholly in salt",
+   "level": 1
+  },
+  {
+   "id": 11,
+   "name": "Stables Below",
+   "x": 1250,
+   "y": 850,
+   "r": 70,
+   "size": "medium",
+   "what": "the pit ponies' stalls",
+   "level": 1
+  },
+  {
+   "id": 12,
+   "name": "Tool Halls",
+   "x": 780,
+   "y": 1280,
+   "r": 70,
+   "size": "medium",
+   "what": "tools dropped mid-shift",
+   "level": 1
+  },
+  {
+   "id": 13,
+   "name": "Cart Loops",
+   "x": 1300,
+   "y": 1220,
+   "r": 90,
+   "size": "medium",
+   "what": "mine carts you can send rolling",
+   "level": 1
+  },
+  {
+   "id": 14,
+   "name": "Crystal Cathedral",
+   "x": 1000,
+   "y": 1000,
+   "r": 130,
+   "size": "large",
+   "what": "a huge lit cavern of salt crystal, rare ores",
+   "level": 2
+  },
+  {
+   "id": 15,
+   "name": "Black Lake",
+   "x": 720,
+   "y": 760,
+   "r": 100,
+   "size": "medium",
+   "what": "rafts over still water",
+   "level": 2
+  },
+  {
+   "id": 16,
+   "name": "Fungus Gardens",
+   "x": 1330,
+   "y": 760,
+   "r": 70,
+   "size": "small",
+   "what": "pale glow, poor footing",
+   "level": 2
+  },
+  {
+   "id": 17,
+   "name": "Collapsed Face",
+   "x": 1300,
+   "y": 1330,
+   "r": 70,
+   "size": "small",
+   "what": "a blocked seam, a detour",
+   "level": 2
+  },
+  {
+   "id": 18,
+   "name": "The Drowned Escapement",
+   "x": 1000,
+   "y": 800,
+   "r": 120,
+   "size": "large",
+   "what": "the giant mechanism at the bottom: key parts, stops the water while wound",
+   "level": 3
+  },
+  {
+   "id": 19,
+   "name": "Sealed Stores",
+   "x": 800,
+   "y": 1150,
+   "r": 60,
+   "size": "medium",
+   "what": "a locked vault needing two players",
+   "level": 3
+  },
+  {
+   "id": 20,
+   "name": "Brine Falls",
+   "x": 1200,
+   "y": 1180,
+   "r": 60,
+   "size": "small",
+   "what": "loud falls that hide footsteps",
+   "level": 3
+  }
+ ],
+ "exits": [
+  {
+   "name": "North drift",
+   "x": 1000,
+   "y": 1990
+  },
+  {
+   "name": "Town road",
+   "x": 10,
+   "y": 520
+  },
+  {
+   "name": "Salt wagon line",
+   "x": 1990,
+   "y": 1080
+  },
+  {
+   "name": "South adit",
+   "x": 760,
+   "y": 10
+  },
+  {
+   "name": "Brine boat",
+   "x": 10,
+   "y": 1500
+  },
+  {
+   "name": "Spoil ropeway",
+   "x": 1990,
+   "y": 1800
+  },
+  {
+   "name": "East culvert",
+   "x": 1990,
+   "y": 400
+  },
+  {
+   "name": "Ladder shaft",
+   "x": 150,
+   "y": 1900
+  },
+  {
+   "name": "Old canal",
+   "x": 1500,
+   "y": 10
+  },
+  {
+   "name": "West gallery",
+   "x": 10,
+   "y": 900
+  },
+  {
+   "name": "Great cage",
+   "x": 1000,
+   "y": 1140
+  },
+  {
+   "name": "Pump tunnel",
+   "x": 1850,
+   "y": 120
+  }
+ ]
+}

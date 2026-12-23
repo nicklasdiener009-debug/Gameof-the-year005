@@ -226,7 +226,7 @@ fn without_any_supply_no_pin_breaks() {
     l.put(2, "iron_ore", 30).unwrap();
     l.shaft(3, (1, 1), (2, 2)).unwrap();
     assert_eq!(l.breaks_after(2, 1000), None);
-    assert_eq!((l.state(2), l.state(1)), (State::NoPower, State::WaitsForInput));
+    assert_eq!((l.state(2), l.state(1)), (State::NoPower, State::NoFuel));
     // It starts again by itself.
     l.put(1, "barley", 1).unwrap();
     l.run(30);
@@ -259,7 +259,7 @@ fn networks_share_a_broken_pin() {
     // Who hangs on no shaft any more has no pin.
     l.change(SiteChange::Remove { entity: EntityId(333) });
     l.run(1);
-    assert_eq!(l.state(216), State::NoPower);
+    assert_eq!(l.state(216), State::NotConnected);
 }
 
 /// The pin that was about to break counts no longer, and the game can still be loaded.
@@ -831,7 +831,57 @@ fn parts_give_something_and_take_something() {
     assert_eq!(l.f.view(&l.c, entity).unwrap().watts, 10_000);
     l.change(part(1, None));
     l.change(part(0, None));
-    assert_eq!(l.f.parts(entity), [None; 3]);
+    assert_eq!(l.f.parts(entity), [None; 6]);
+}
+
+/// Each Winding Spring lets a machine be set faster, and faster costs more force.
+#[test]
+fn speed_parts_raise_the_highest_speed() {
+    let mut l = Lab::new();
+    l.machine(1, "water_wheel");
+    l.machine(2, "hearth");
+    l.recipe(2, "iron_bar").unwrap();
+    let entity = EntityId(2);
+    let spring = l.item("speed_spring");
+    let part = |slot, item| SiteChange::SetPart { entity, slot, item };
+    let speed = |speed| SiteChange::SetSpeed { entity, speed };
+    let view = |l: &Lab| l.f.view(&l.c, entity).unwrap();
+    assert_eq!(view(&l).fastest, Some(100));
+    assert_eq!(l.try_change(speed(150)), Err(Refusal::Invalid {}));
+    // Not in the slot of a tool.
+    assert_eq!(l.try_change(part(0, Some(spring))), Err(Refusal::NotPossibleHere {}));
+    let plain = view(&l).watts;
+    for (slot, most) in [(3, 150), (4, 200), (5, 250)] {
+        l.change(part(slot, Some(spring)));
+        assert_eq!(view(&l).fastest, Some(most));
+    }
+    l.change(speed(250));
+    assert!(view(&l).watts > plain * 5 / 2, "faster costs more than its share");
+    assert_eq!(l.f.built_in(&l.c, entity), vec![(spring, 1); 3]);
+    // Saved and read back it is still as fast.
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    assert_eq!(again.view(&l.c, entity).unwrap().speed, 250);
+    let mut twice = vec![];
+    again.write_site(SiteId(0), &mut twice);
+    assert_eq!(bytes, twice);
+    // Content that allows less brings the setting down, and content without the spring
+    // parks it.
+    let mut c = l.c.clone();
+    c.balance.insert("speed_pct_per_part".into(), 20);
+    let mut less = ff_factory::Factory::new(&c, 1);
+    less.read_site(&c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    assert_eq!(less.view(&c, entity).unwrap().speed, 160);
+    c.parts.retain(|p| p.item != spring);
+    let mut none = ff_factory::Factory::new(&c, 1);
+    none.read_site(&c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    assert_eq!(none.view(&c, entity).unwrap().speed, 100);
+    assert_eq!(none.contents(&c, entity), vec![Stack { item: spring, amount: 3 }]);
+    // Taking a spring out slows the machine down with it.
+    l.change(part(4, None));
+    assert_eq!((view(&l).speed, view(&l).fastest), (200, Some(200)));
 }
 
 /// A save with parts loads into content that no longer has them: they are parked, not lost.
@@ -848,7 +898,7 @@ fn a_part_the_content_dropped_is_parked() {
     l.c.parts.retain(|p| p.item != lining);
     let mut again = ff_factory::Factory::new(&l.c, 1);
     again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
-    assert_eq!(again.parts(entity), [None; 3]);
+    assert_eq!(again.parts(entity), [None; 6]);
     assert_eq!(again.contents(&l.c, entity), vec![Stack { item: lining, amount: 1 }]);
     // Cut short anywhere in the slots, it is refused and not a panic.
     for short in 1..6 {
@@ -916,4 +966,53 @@ fn an_engine_full_of_leftovers_stops() {
     l.take(1, "clinker", 2).unwrap();
     l.run(65 * 10);
     assert_eq!(l.f.flows()[&clinker].made, 4);
+}
+
+/// Ten belts of ten places over nine posts, from one chest to whatever takes at the end.
+fn long_line(to: &str, recipe: Option<&str>, planks: u32) -> Lab {
+    let mut l = Lab::new();
+    l.machine(1, "chest");
+    l.machine(2, to);
+    if let Some(r) = recipe {
+        l.recipe(2, r).unwrap();
+    }
+    l.put(1, "plank", planks).unwrap();
+    (1..10).for_each(|post| {
+        l.junction(100 + post, "goods_post").unwrap();
+    });
+    for n in 0..10 {
+        let from = if n == 0 { (1, 1) } else { (100 + n, 1) };
+        let end = if n == 9 { (2, 0) } else { (101 + n, 0) };
+        l.belt(200 + n, from, end, 10).unwrap();
+    }
+    l
+}
+
+fn on_the_line(l: &Lab) -> Vec<usize> {
+    (200..210).map(|b| l.f.belt_items(EntityId(b)).len()).collect()
+}
+
+#[test]
+fn posts_make_a_line_long_and_add_no_pause() {
+    let mut l = long_line("chest", None, 200);
+    // The first one needs as long as on one belt of the whole length.
+    l.run(100 * l.gap());
+    assert_eq!(l.count(2, "plank"), 0);
+    l.run(2);
+    assert_eq!(l.count(2, "plank"), 1);
+    l.run(50 * l.gap());
+    assert_eq!(l.count(2, "plank"), 51);
+}
+
+#[test]
+fn a_blocked_line_fills_every_piece_and_the_posts_hold_nothing() {
+    let mut l = long_line("hearth", Some("iron_bar"), 200);
+    l.run(300 * l.gap());
+    assert_eq!(on_the_line(&l), vec![11; 10]);
+    assert_eq!(l.count(1, "plank"), 90);
+    // Whatever goes at the end, the line up to the last post keeps its goods.
+    l.change(SiteChange::Remove { entity: EntityId(209) });
+    l.change(SiteChange::Remove { entity: EntityId(2) });
+    assert_eq!(on_the_line(&l)[..9], [11; 9]);
+    assert_conserved(&l.f, "with an open end");
 }

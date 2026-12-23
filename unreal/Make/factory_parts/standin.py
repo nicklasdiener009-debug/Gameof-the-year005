@@ -18,9 +18,7 @@ ROOFS = {"extractor": "clay_tile", "generator": "green_shingle"}
 # Two piers with a way through.
 GATES = ("raid_gate", "portal")
 # Horses and carts, which crates/drawing/src/moving.rs moves about.
-MOVERS = ("cart", "hand_cart", "mount")
-# Nothing draws these yet.
-MOVING = ("rail", "boat")
+MOVERS = ("cart", "hand_cart", "mount", "rail", "boat")
 WHEEL = 0.55
 FACING = {"north": (0, 1), "south": (0, -1), "east": (1, 0), "west": (-1, 0)}
 # What lies on belts, by the category of an item.
@@ -670,6 +668,47 @@ def cart(level, pushed):
     return p
 
 
+def wagon(level):
+    """A rail cart: an iron bound box on four wheels."""
+    p = Piece()
+    p.box("dark_oak", (-0.62, 0.8, -1.55), (0.62, 0.95, 1.55))
+    for side in (-1, 1) if level < 3 else ():
+        a, b = sorted((side * 0.72, side * 0.66))
+        p.box("oak", (a, 0.95, -1.55), (b, 1.55, 1.55))
+    for end in (-0.95, 0.95):
+        for side in (-1, 1):
+            middle = (side * 0.6, WHEEL, end)
+            p.part(7, middle, (1.0, 0.0, 0.0), 1.0)
+            p.rod("iron", (middle[0] - 0.05, WHEEL, end), (middle[0] + 0.05, WHEEL, end), WHEEL, (16, 12, 8, 4)[level])
+            for across in ((0.45, 0.05), (0.05, 0.45)) if level < 2 else ():
+                p.box("pale_oak", (middle[0] - 0.065, WHEEL - across[0], end - across[1]),
+                      (middle[0] + 0.065, WHEEL + across[0], end + across[1]))
+    p.part(9, (0.0, 0.95, 0.0))
+    low = [(e, 1.5, n) for e, n in ((-0.66, -1.5), (0.66, -1.5), (0.66, 1.5), (-0.66, 1.5))]
+    p.solid("white_cloth", low, [(e * 0.6, 2.0, n * 0.85) for e, _, n in low])
+    return p
+
+
+def barge(level):
+    """A flat hull with a pointed bow; its bottom lies a little under the water."""
+    p = Piece()
+
+    def outline(wide, up, long):
+        return [(-wide, up, -long), (wide, up, -long), (wide, up, long), (-wide, up, long)]
+    p.solid("dark_oak", outline(1.1, -0.2, 3.6), outline(1.5, 0.45, 4.0))
+    p.solid("oak", [(-1.5, 0.1, 4.0), (1.5, 0.1, 4.0), (0.15, 0.1, 5.0), (-0.15, 0.1, 5.0)],
+            [(-1.5, 0.6, 4.0), (1.5, 0.6, 4.0), (0.15, 0.75, 5.2), (-0.15, 0.75, 5.2)])
+    for side in (-1, 1) if level < 3 else ():
+        a, b = sorted((side * 1.5, side * 1.4))
+        p.box("oak", (a, 0.45, -4.0), (b, 0.75, 4.0))
+    if level < 2:
+        p.box("oak", (-1.5, 0.45, -4.0), (1.5, 0.75, -3.9))
+        p.rod("dark_oak", (0.0, 0.45, -3.6), (0.0, 1.6, -3.6), 0.08, 6)
+    p.part(9, (0.0, 0.55, 0.0))
+    p.solid("white_cloth", outline(1.35, 0.6, 3.2), outline(0.8, 1.5, 2.8))
+    return p
+
+
 def horse(level):
     """Only its size and its steps; a real one takes its place."""
     p = Piece()
@@ -800,8 +839,9 @@ def all_of(data, finished):
         elif kind in MOVERS:
             # The first stage has a cart that is pushed, whether the content has a word for it or not.
             pushed = kind == "hand_cart" or one["stage"] == "settlement"
-            add(one["id"], horse if kind == "mount" else lambda n, by=pushed: cart(n, by))
-        elif kind not in MOVING:
+            piece = {"mount": horse, "rail": wagon, "boat": barge}.get(kind)
+            add(one["id"], piece or (lambda n, by=pushed: cart(n, by)))
+        else:
             what = kind if kind in ("gearbox", "pump", "pipe_cross") else "crossing"
             drawn = first.setdefault(what, one["id"])
             if drawn == one["id"]:

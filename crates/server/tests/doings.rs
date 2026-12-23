@@ -1,0 +1,348 @@
+//! Everybody sees what people near them do, and nobody else does.
+
+#[path = "common/clocked.rs"]
+mod clocked;
+mod common;
+
+use common::*;
+use ff_api::*;
+use ff_base::Pos;
+use ff_client_core::{BodyNews, Doing, Other, State};
+use ff_content::{Content, Form, Recipe, RecipeId};
+use ff_net::clockwork::Relay;
+use ff_net::relay::HOME;
+use ff_server::Options;
+use std::sync::atomic::Ordering;
+
+/// Beside what is easy, a recipe that keeps the hands busy for ten seconds.
+fn slow_content() -> Content {
+    let mut c = easy_content();
+    let nail = c.find_item("nail").unwrap();
+    let mut slow = c.recipe(c.find_recipe("~nail").unwrap()).unwrap().clone();
+    (slow.id, slow.ticks, slow.outputs) = ("~~slow".into(), 200, vec![(nail, 1)]);
+    let id = RecipeId(c.recipes.len() as u16);
+    // And one of two seconds that needs a plank.
+    let plank = c.find_item("plank").unwrap();
+    let needy = Recipe { id: "~~needy".into(), ticks: 40, inputs: vec![(plank, 1)], ..slow.clone() };
+    c.recipes.extend([needy, slow]); // in the order of their names
+    c.unlocks.iter_mut().for_each(|u| u.recipes.extend([id, RecipeId(id.0 + 1)]));
+    c
+}
+
+fn slow(s: &Stage) -> PlayerCommand {
+    PlayerCommand::CraftByHand { recipe: s.content.find_recipe("~~slow").unwrap(), times: 1 }
+}
+
+/// How one player sees another.
+fn sees(s: &Stage, who: usize, whom: usize) -> Option<Other> {
+    let player = s.players[whom].client.me().player?;
+    s.players[who].client.others().iter().find(|o| o.player == player).copied()
+}
+
+/// Runs for so many steps and gives each new thing that one sees another do, with the number of
+/// frames for which it was drawn. On the way it checks what must always be so.
+fn film(s: &mut Stage, who: usize, whom: usize, steps: u64) -> Vec<(BodyNews, u32)> {
+    let mut all: Vec<(BodyNews, u32)> = vec![];
+    for _ in 0..steps {
+        s.frame();
+        let does = sees(s, who, whom).expect("in sight").does;
+        assert!(does.since <= s.players[who].client.moment().0, "begins later than now");
+        assert!(s.players[whom].client.me().does.since <= s.players[whom].client.moment().0);
+        match all.last_mut() {
+            Some((last, frames)) if *last == does => *frames += 1,
+            _ => all.push((does, 1)),
+        }
+    }
+    all
+}
+
+/// The same without what was drawn and for how long.
+fn doings(film: &[(BodyNews, u32)]) -> Vec<(Doing, Option<EntityId>)> {
+    film.iter().map(|(n, _)| (n.doing, n.at)).collect()
+}
+
+const IDLE: (Doing, Option<EntityId>) = (Doing::Idle {}, None);
+
+/// Walks to within reach of an ore place that hands can dig. Gives its number.
+fn to_ore(s: &mut Stage, who: usize) -> DepositId {
+    let solid = |r| s.content.item(s.content.resource(r).unwrap().item).unwrap().form == Form::Solid;
+    let at = s.players[who].client.me().pos;
+    let ores = s.map.deposits().filter(|(_, d)| solid(d.resource));
+    let (ore, to) = ores.map(|(id, d)| (id, d.pos)).min_by_key(|(_, p)| p.distance2(at)).unwrap();
+    for _ in 0..3600 {
+        let me = s.players[who].client.me().pos;
+        if me.within(to, 4000) {
+            s.players[who].client.send(walk(0, 0));
+            s.run(30);
+            return ore;
+        }
+        let part = |far: i32| if far.abs() < 500 { 0 } else { 127 * far.signum() as i8 };
+        s.players[who].client.send(walk(part(to.x - me.x), part(to.z - me.z)));
+        s.run(5);
+    }
+    panic!("never got there");
+}
+
+#[test]
+fn bob_sees_what_ada_does() {
+    let mut s = Stage::with("doings", FAST, slow_content()).on_the_clock();
+    let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
+    s.conjure(ada, &["plank", "peg", "nail"]);
+    s.run(60);
+    assert_eq!(doings(&film(&mut s, bob, ada, 1)), [IDLE]);
+
+    // She builds. It shows for a second, and Bob knows the thing.
+    let at = s.players[ada].client.me().pos;
+    let place = s.players[ada].placing("chest", at.x + 4000, at.z);
+    s.players[ada].client.send(place.clone());
+    let seen = film(&mut s, bob, ada, 150);
+    let chest = s.server().game().world.building().all().last().unwrap().0;
+    assert_eq!(doings(&seen), [IDLE, (Doing::Building {}, Some(chest)), IDLE]);
+    assert!((57..=63).contains(&seen[1].1), "{} frames", seen[1].1);
+    assert_eq!(seen[2].0.since - seen[1].0.since, 20);
+
+    // What is refused shows nothing.
+    s.players[ada].client.send(place);
+    s.players[ada].client.send(PlayerCommand::Remove { entity: EntityId(999) });
+    assert_eq!(doings(&film(&mut s, bob, ada, 120)), [IDLE]);
+
+    // She uses two chests, one after the other and again: one go, from the first to the last.
+    let second = s.players[ada].placing("chest", at.x - 4000, at.z);
+    let second = s.build(ada, second);
+    s.run(120);
+    let mut seen = vec![];
+    for entity in [chest, second, chest] {
+        let put = s.players[ada].put(entity, "nail", 1);
+        s.players[ada].client.send(put);
+        seen.extend(film(&mut s, bob, ada, 40));
+    }
+    seen.extend(film(&mut s, bob, ada, 120));
+    let mut works: Vec<BodyNews> = seen.iter().map(|(n, _)| *n).filter(|n| n.doing == Doing::Working {}).collect();
+    works.dedup();
+    assert_eq!(works.iter().map(|n| n.at.unwrap()).collect::<Vec<_>>(), [chest, second, chest]);
+    assert!(works.iter().all(|n| n.since == works[0].since), "{works:?}");
+    assert_eq!(doings(&seen).last(), Some(&IDLE));
+    let frames: u32 = seen.iter().filter(|(n, _)| n.doing == Doing::Working {}).map(|n| n.1).sum();
+    assert!((130..=150).contains(&frames), "{frames} frames");
+
+    // She takes one away. Nobody else can still know it, but Bob did.
+    s.players[ada].client.send(PlayerCommand::Remove { entity: second });
+    let seen = film(&mut s, bob, ada, 150);
+    assert_eq!(doings(&seen), [IDLE, (Doing::TakingAway {}, Some(second)), IDLE]);
+
+    // Work of the hands lasts as long as it lasts, and an act in between is seen.
+    let craft = slow(&s);
+    s.players[ada].client.send(craft);
+    let mut seen = film(&mut s, bob, ada, 200);
+    let put = s.players[ada].put(chest, "nail", 1);
+    s.players[ada].client.send(put);
+    seen.extend(film(&mut s, bob, ada, 600));
+    let mut kinds: Vec<Doing> = seen.iter().map(|(n, _)| n.doing).collect();
+    kinds.dedup();
+    let (crafts, works, rests) = (Doing::Crafting {}, Doing::Working {}, Doing::Idle {});
+    assert_eq!(kinds, [rests, crafts, works, crafts, rests]);
+    let busy: u32 = seen.iter().filter(|(n, _)| n.doing != rests).map(|n| n.1).sum();
+    assert!((590..=610).contains(&busy), "{busy} frames");
+
+    // She gathers until she walks away.
+    let ore = to_ore(&mut s, ada);
+    s.act(ada, PlayerCommand::Mine { deposit: ore });
+    let seen = film(&mut s, bob, ada, 200);
+    assert_eq!(doings(&seen).last(), Some(&(Doing::Gathering {}, None)));
+    assert!(seen.last().unwrap().1 > 160, "{seen:?}");
+    s.players[ada].client.send(walk(127, 0));
+    let seen = film(&mut s, bob, ada, 60);
+    assert_eq!(doings(&seen), [(Doing::Gathering {}, None), IDLE]);
+    s.players[ada].client.send(walk(0, 0));
+
+    // Everybody hears the same of her, she too, and never what is in her bag.
+    s.run(60);
+    let does = sees(&s, bob, ada).unwrap().does;
+    assert_eq!(s.players[ada].client.me().does, does);
+    assert_eq!((does.in_hand, does.worn.0), (None, [None; 7]));
+}
+
+/// Who has ordered something but lacks a plank for it isn't seen at work for ever.
+#[test]
+fn nobody_crafts_without_ingredients() {
+    let mut s = Stage::with("doings-needy", FAST, slow_content()).on_the_clock();
+    let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
+    s.conjure(ada, &["plank", "peg", "nail"]);
+    s.run(60);
+    let planks = s.players[ada].has("plank");
+    let at = s.players[ada].client.me().pos;
+    let chest = s.players[ada].placing("chest", at.x + 4000, at.z);
+    let chest = s.build(ada, chest);
+    let left = s.players[ada].has("plank");
+    assert!(left < planks);
+    // All but one go into the chest, so of two only the first can be made.
+    let put = s.players[ada].put(chest, "plank", left - 1);
+    s.act(ada, put);
+    s.run(120);
+    let needy = s.content.find_recipe("~~needy").unwrap();
+    s.players[ada].client.send(PlayerCommand::CraftByHand { recipe: needy, times: 2 });
+    let seen = film(&mut s, bob, ada, 500);
+    // The second one shows for as long as it would take, and no longer.
+    assert_eq!(doings(&seen), [IDLE, (Doing::Crafting {}, None), IDLE]);
+    assert!((235..=250).contains(&seen[1].1), "{} frames", seen[1].1);
+    assert_eq!(s.server().game().world.players().crafting(PlayerId(1)).next(), Some((needy, 1)));
+}
+
+/// A full bag stops the gathering, and then nobody sees any more of it.
+#[test]
+fn nobody_gathers_into_a_full_bag() {
+    let mut content = slow_content();
+    // One piece fills a slot.
+    content.items.iter_mut().for_each(|i| i.stack = 1);
+    content.recipes.iter_mut().flat_map(|r| &mut r.outputs).for_each(|(_, n)| *n = 1);
+    let mut s = Stage::with("doings-full", FAST, content).on_the_clock();
+    let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
+    let ore = to_ore(&mut s, ada);
+    for _ in 0..36 {
+        let nail = s.players[ada].conjuring("nail");
+        s.act(ada, nail);
+        s.run(3);
+    }
+    let free = |s: &Stage| s.players[ada].client.slots().iter().filter(|s| s.is_none()).count();
+    s.run(60);
+    assert!((1..5).contains(&free(&s)), "{}", free(&s));
+    s.act(ada, PlayerCommand::Mine { deposit: ore });
+    s.until(10, "full bag", |s| free(s) == 0);
+    let seen = film(&mut s, bob, ada, 150);
+    assert_eq!(doings(&seen), [(Doing::Gathering {}, None), IDLE]);
+    assert!((50..=80).contains(&seen[0].1), "{} frames", seen[0].1);
+}
+
+#[test]
+fn others_see_where_somebody_looks() {
+    let mut s = Stage::clocked("doings-look");
+    let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 2));
+    s.run(60);
+    let up = |s: &Stage| sees(s, bob, ada).unwrap().look_up;
+    assert_eq!(up(&s), 0.0);
+    for (told, seen) in [(46.0, 45.0), (-89.0, -90.0), (1000.0, 90.0), (1.0, 0.0), (-31.0, -30.0)] {
+        let before = up(&s);
+        assert!(s.players[ada].client.look_up(told));
+        assert_eq!(s.players[ada].client.me().look_up, seen, "at once for herself");
+        let mut way = vec![before];
+        for _ in 0..60 {
+            s.frame();
+            way.push(up(&s));
+        }
+        assert_eq!(*way.last().unwrap(), seen);
+        // Straight from the one to the other, with something in between.
+        assert!(way.windows(2).all(|w| (w[1] - w[0]) * (seen - before) >= 0.0), "{way:?}");
+        assert!(way.iter().any(|w| *w != before && *w != seen), "{way:?}");
+    }
+    for no in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        assert!(!s.players[ada].client.look_up(no));
+    }
+    s.run(60);
+    assert_eq!((s.players[ada].client.me().look_up, up(&s)), (-30.0, -30.0));
+}
+
+/// Somebody of another team is seen up to 80 m away.
+#[test]
+fn who_comes_back_into_sight_is_seen_as_they_are_now() {
+    let mut s = Stage::with("doings-far", FAST, slow_content()).on_the_clock();
+    let ada = s.join("Ada", 0);
+    // Team 2 starts at the same site.
+    let eve = s.join("Eve", 2);
+    s.run(60);
+    assert_eq!(sees(&s, eve, ada).unwrap().does.doing, Doing::Idle {});
+    let x = s.players[ada].client.me().pos.x;
+    go(&mut s, ada, x + 95_000);
+    s.run(90);
+    assert_eq!(sees(&s, eve, ada), None);
+    s.conjure(ada, &["nail"]);
+    let craft = slow(&s);
+    (0..5).for_each(|_| s.act(ada, craft.clone()));
+    s.run(60);
+    assert_eq!(sees(&s, eve, ada), None);
+    let began = s.players[ada].client.me().does;
+    assert_eq!(began.doing, Doing::Crafting {});
+
+    s.players[ada].client.send(walk(-127, 0));
+    let mut first = None;
+    s.until(30, "Ada again", |s| {
+        first = sees(s, eve, ada);
+        first.is_some()
+    });
+    s.players[ada].client.send(walk(0, 0));
+    s.run(30);
+    let now = sees(&s, eve, ada).expect("still there").does;
+    assert_eq!(now, began, "with the tick at which it really began");
+    assert!(began.since + 60 < s.players[eve].client.moment().0);
+}
+
+#[test]
+fn after_a_broken_line_everything_is_told_again() {
+    let mut s = Stage::with("doings-cut", REAL, slow_content()).on_the_clock();
+    let (address, secret) = (s.server().address(), s.server().invitation().split_once('#').unwrap().1.to_string());
+    let line = Relay::start(address, HOME, 9);
+    let ada = s.join("Ada", 0);
+    let bob = s.join_at(&format!("{}#{secret}", line.address), "Bob", 0);
+    s.players[ada].client.look_up(30.0);
+    let craft = slow(&s);
+    (0..10).for_each(|_| s.act(ada, craft.clone()));
+    s.until(5, "work", |s| sees(s, bob, ada).is_some_and(|o| o.does.doing == Doing::Crafting {}));
+    let before = sees(&s, bob, ada).unwrap().does;
+
+    line.switches.cut.store(true, Ordering::Relaxed);
+    s.until(40, "broken line", |s| *s.players[bob].client.state() == State::Connecting);
+    line.switches.cut.store(false, Ordering::Relaxed);
+    s.until(40, "coming back", |s| *s.players[bob].client.state() == State::Playing);
+    s.run(60);
+    let again = sees(&s, bob, ada).unwrap();
+    assert_eq!((again.does, again.look_up), (before, 30.0));
+
+    // Her own line ends: she stands there and does nothing. Then she comes back to her work.
+    s.players.swap(ada, bob);
+    let (ada, bob) = (1, 0);
+    let her = s.players.pop().unwrap().client.me().player.unwrap();
+    let hers = |s: &Stage| s.players[bob].client.others().iter().find(|o| o.player == her).copied();
+    s.until(20, "end of Ada", |s| s.server().players() == 1);
+    s.run(60);
+    let left = hers(&s).unwrap();
+    assert_eq!((left.does.doing, left.look_up), (Doing::Idle {}, 0.0));
+    assert_eq!(s.join("Ada", 0), ada);
+    s.run(60);
+    assert_eq!(hers(&s).unwrap().does.doing, Doing::Crafting {});
+}
+
+/// What people see is worked out beside the world: a replay of the log, which knows nothing of
+/// it, comes to the same world.
+#[test]
+fn a_replay_gives_the_same_world() {
+    let mut s = Stage::with("doings-replay", FAST, slow_content()).on_the_clock();
+    let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 2));
+    s.conjure(ada, &["plank", "peg", "nail"]);
+    let at: Pos = s.players[ada].client.me().pos;
+    let chest = s.players[ada].placing("chest", at.x + 4000, at.z);
+    let chest = s.build(ada, chest);
+    for n in 0..600 {
+        s.players[ada].client.look_up((n % 60) as f32 * 3.0 - 90.0);
+        s.players[bob].client.look_up((n % 7) as f32 * 9.0);
+        if n % 100 == 0 {
+            let list = [s.players[ada].put(chest, "nail", 1), slow(&s)];
+            list.into_iter().for_each(|c| _ = s.players[ada].client.send(c));
+        }
+        s.frame();
+    }
+    while !s.server().game().world.step().is_multiple_of(60) {
+        s.frame();
+    }
+    let hash = s.world_hash();
+    let step = s.server().game().world.step();
+    // As after a power cut. Every hash of the log is compared on the way.
+    s.players.clear();
+    s.server.take();
+    let recovered = ff_save::recover(&s.folder.0, &ff_save::Recovery::new([0; 20], s.content.hash), |_, sections| {
+        ff_server::Game::from_sections(s.content.clone(), s.map.clone(), sections)
+    });
+    let recovered = recovered.unwrap();
+    assert_eq!(ff_save::State::step(recovered.state()), step);
+    assert_eq!(ff_save::hash_sections(&ff_save::State::sections(recovered.state())), hash);
+    drop(recovered);
+    s.start(Options::default());
+}
