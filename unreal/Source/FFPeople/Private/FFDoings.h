@@ -3,7 +3,7 @@
 // library says it. Plain C++, tested without the engine (unreal/Make/test_people.py).
 #include <type_traits>
 
-#include "FFMoves.h"
+#include "FFPersonPose.h"
 #include "ff_client.h"
 
 namespace FFPerson
@@ -35,6 +35,44 @@ namespace FFPerson
 		Now.InHand = int32_t(Is.in_hand);
 		Now.At = uint32_t(Is.at);
 		return Now;
+	}
+
+	// Where a fighter's hands are: the numbers of content/data/balance/fights.json (test_people.py holds them to it).
+	constexpr float ShoulderHigh = 1.4f, HandAway = 0.47f, HandTurn = 0.62f, HandRise = 0.45f, HandLower = -32;
+
+	/// Degrees to the right of ahead and up, in the space of a body (x to the left, y up, z ahead).
+	inline Vec Towards(float Right, float Up_)
+	{
+		const float A = LooksUp(Right), B = LooksUp(Up_);
+		return {-std::sin(A) * std::cos(B), std::sin(B), std::cos(A) * std::cos(B)};
+	}
+
+	/// What the library says about somebody's weapon. Older libraries say neither the weapon nor the armour.
+	template <class Sword> Fighting Held(const Sword& Is)
+	{
+		Fighting F;
+		F.bHeld = true;
+		F.Hand = Vec{0, ShoulderHigh + Is.lift, 0} + Towards(Is.yaw * HandTurn, Is.pitch * HandRise + HandLower) * (HandAway + Is.reach);
+		F.Way = Towards(Is.yaw, Is.pitch);
+		F.Turn = LooksUp(Is.yaw);
+		F.bLies = Is.doing == FF_LIES;
+		F.bReels = Is.doing == FF_REELS;
+		if constexpr (requires { Is.weapon; })
+		{
+			F.Weapon = uint32_t(Is.weapon);
+			for (int I = 0; I < 3; ++I) { F.Armour[I] = uint32_t(Is.armour[I]); }
+		}
+		return F;
+	}
+
+	/// The sword of a player, or null.
+	inline const FfSword* SwordOf(const FfFrame& Frame, uint32_t Player)
+	{
+		for (size_t I = 0; I < Frame.fights->sword_count; ++I)
+		{
+			if (Frame.fights->swords[I].player == Player) { return &Frame.fights->swords[I]; }
+		}
+		return nullptr;
 	}
 
 	/// What somebody else does.

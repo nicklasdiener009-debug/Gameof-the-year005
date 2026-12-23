@@ -47,12 +47,24 @@ private:
 	void Remember(const FfFrame& Frame);
 	int32 TakeBody();
 	void Leave(FPerson& One);
+	/// The mesh of a weapon as the fight rules count them, or null for fists.
+	UStaticMesh* Weapon(uint32 Which) const;
+	/// The team's cloth, and the armour that somebody who fights wears.
+	void Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], bool bNear);
 	void Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 	void DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 
 	/// Near, farther, far.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Meshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> Hammer;
+	/// Longsword, axe, mace, dagger.
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Weapons;
+	/// The cloth on the left hip in the team's colour, one for each body.
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Sashes;
+	UPROPERTY() TObjectPtr<UStaticMesh> Sash;
+	/// Padded, riveted and plate, each for head, body and limbs; and what each body has on, three a body.
+	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Armour;
+	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Worn;
 	/// By item, as far as somebody held it. Null when the pack has none.
 	UPROPERTY() TMap<int32, TObjectPtr<UStaticMesh>> Held;
 	/// Bodies with what they hold in the right hand; those that nobody uses are hidden.

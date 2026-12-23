@@ -119,6 +119,18 @@ bool AFFPeople::Load()
 		New->Suits.Add(MoveTemp(Suit));
 	}
 	Hammer = Asset<UStaticMesh>(TEXT("hammer"));
+	// The longsword comes with the fighters' pack, if not with ours.
+	UStaticMesh* Long = Asset<UStaticMesh>(TEXT("longsword"));
+	Long = Long ? Long : LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Made/Fighters/longsword.longsword"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	Weapons = {Long, Asset<UStaticMesh>(TEXT("axe")), Asset<UStaticMesh>(TEXT("mace")), Asset<UStaticMesh>(TEXT("dagger"))};
+	Sash = Asset<UStaticMesh>(TEXT("sash"));
+	for (const TCHAR* Tier : {TEXT("padded"), TEXT("riveted"), TEXT("plate")})
+	{
+		for (const TCHAR* Part : {TEXT("head"), TEXT("body"), TEXT("limbs")})
+		{
+			Armour.Add(Asset<USkeletalMesh>(*FString::Printf(TEXT("SK_armour_%s_%s"), Tier, Part)));
+		}
+	}
 	if (USkeletalMesh* Mesh = Asset<USkeletalMesh>(TEXT("SK_arms")); Mesh && New->ArmsSuit.Load(New->Moves, *Mesh))
 	{
 		New->ArmsPose = MakeUnique<PersonPose>(New->Moves, 0);
@@ -198,6 +210,24 @@ int32 AFFPeople::TakeBody()
 	Tool->SetCullDistance(5000.f);
 	Tool->AttachToComponent(Body, FAttachmentTransformRules::KeepRelativeTransform);
 	Tools.Add(Tool);
+	UStaticMeshComponent* Cloth = NewTool();
+	Cloth->SetStaticMesh(Sash);
+	Cloth->SetCullDistance(SeenTo);
+	Cloth->AttachToComponent(Body, FAttachmentTransformRules::KeepRelativeTransform);
+	Sashes.Add(Cloth);
+	for (int32 Part = 0; Part < 3; ++Part)
+	{
+		USkeletalMeshComponent* Piece = NewObject<USkeletalMeshComponent>(this);
+		Piece->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Piece->SetVisibility(false);
+		Piece->SetupAttachment(Body);
+		Piece->RegisterComponent();
+		AddInstanceComponent(Piece);
+		// It moves as the body under it does.
+		Piece->SetLeaderPoseComponent(Body);
+		Piece->SetCullDistance(SeenTo);
+		Worn.Add(Piece);
+	}
 	return Bodies.Num() - 1;
 }
 
@@ -207,8 +237,44 @@ void AFFPeople::Leave(FPerson& One)
 	{
 		Bodies[One.Body]->SetVisibility(false);
 		Tools[One.Body]->SetVisibility(false);
+		Sashes[One.Body]->SetVisibility(false);
+		for (int32 Part = 0; Part < 3; ++Part)
+		{
+			Worn[One.Body * 3 + Part]->SetVisibility(false);
+		}
 	}
 	One.Body = One.Level = INDEX_NONE;
+	One.Team = MAX_uint32;
+}
+
+UStaticMesh* AFFPeople::Weapon(uint32 Which) const
+{
+	return Weapons.IsValidIndex(int32(Which)) ? Weapons[Which].Get() : nullptr;
+}
+
+void AFFPeople::Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], bool bNear)
+{
+	UStaticMeshComponent* Cloth = Sashes[One.Body];
+	if (One.Team != Is.team)
+	{
+		One.Team = Is.team;
+		Cloth->SetVisibility(Sash != nullptr);
+		if (UMaterialInstanceDynamic* Paint = Sash ? Cloth->CreateAndSetMaterialInstanceDynamic(0) : nullptr)
+		{
+			Paint->SetVectorParameterValue(TEXT("Colour"), FFTeamColours[Is.team % UE_ARRAY_COUNT(FFTeamColours)]);
+		}
+	}
+	for (int32 Part = 0; Part < 3; ++Part)
+	{
+		const uint32 Tier = Wears ? (*Wears)[Part] : 0;
+		USkeletalMesh* Mesh = bNear && Tier >= 1 && Tier <= 3 ? Armour[(Tier - 1) * 3 + Part].Get() : nullptr;
+		USkeletalMeshComponent* Piece = Worn[One.Body * 3 + Part];
+		if (Mesh && Piece->GetSkeletalMeshAsset() != Mesh)
+		{
+			Piece->SetSkeletalMeshAsset(Mesh);
+		}
+		Piece->SetVisibility(Mesh != nullptr);
+	}
 }
 
 UStaticMesh* AFFPeople::InHand(const UFFLinkSubsystem& Link, int32 Item)
@@ -361,6 +427,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			Leave(One);
 			continue;
 		}
+		const FfSword* Sword = FFPerson::SwordOf(Frame, Is.player);
 		const bool bNew = One.Body == INDEX_NONE;
 		if (bNew)
 		{
@@ -396,13 +463,16 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			continue;
 		}
 		One.Shown.Pass(Time);
-		const float Every = PoseEvery(Away / 100.0);
+		// A fight is quick: near by, every picture has its own pose.
+		const float Every = Sword && Away < 3000.0 ? 0.f : PoseEvery(Away / 100.0);
 		// To the nearest picture, not always to the one after.
 		if (bNew || One.Waited >= Every - Time * 0.5f)
 		{
 			const Work Now = FFPerson::Of(Is, Frame);
 			// Whoever wasn't seen for a while, or got on or off, is there at once.
 			const float Until = bNew || One.Waited > 0.25f || One.bRode != (Ride != nullptr) ? 0.f : Every;
+			const FFPerson::Fighting Fight = Sword ? FFPerson::Held(*Sword) : FFPerson::Fighting{};
+			One.Fights = Sword ? int32(Fight.Weapon) : -1;
 			One.bRode = Ride != nullptr;
 			Seen What;
 			// Unreal's X, Z and Y are x, y and z of the poses.
@@ -413,7 +483,8 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			What.Seconds = One.Waited;
 			What.bOnGround = !(Is.moving & FF_IN_AIR);
 			What.LookUp = Now.LookUp;
-			What.What = Now.What;
+			What.What = Sword ? Does::Nothing : Now.What;
+			What.Fight = Fight;
 			// This pose is reached so much later, and then the blow has to be there.
 			What.For = Now.For + Until;
 			What.bCarries = Now.bCarries || (Ride && !In->Mounts.Contains((*Ride)->id)); // hands on the cart
@@ -439,9 +510,9 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			// Not everybody in the same picture.
 			One.Waited = bNew ? Every * float(Is.player % 7) / 7.f : 0.f;
 
-			UStaticMesh* Mesh = InHand(Link, Now.InHand);
-			One.bInBoth = Mesh && Now.bCarries;
-			Mesh = Mesh ? Mesh : One.Pose->HasHammer() ? Hammer.Get() : nullptr;
+			UStaticMesh* Mesh = Sword ? Weapon(Fight.Weapon) : InHand(Link, Now.InHand);
+			One.bInBoth = !Sword && Mesh && Now.bCarries;
+			Mesh = Mesh || Sword ? Mesh : One.Pose->HasHammer() ? Hammer.Get() : nullptr;
 			if (Mesh && Tool->GetStaticMesh() != Mesh)
 			{
 				Tool->SetStaticMesh(Mesh);
@@ -449,20 +520,34 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			Tool->SetVisibility(Mesh != nullptr);
 		}
 		const Stand& Shows = One.Shown.Now;
-		if (Ride)
-		{
-			// The horse is drawn where it is now, so its rider is, too.
-			Body->SetWorldLocationAndRotation(At, FFPersonSpace::Facing(Yaw));
-		}
-		else
-		{
-			Body->SetWorldLocationAndRotation(FVector(Shows.X, Shows.Z, Shows.Y) * 100.0, FFPersonSpace::Facing(90.0 - FMath::RadiansToDegrees(double(Shows.Yaw))));
-		}
+		// Whoever is struck down tips over backwards, and gets up again the same way; who reels only leans.
+		One.Down = FMath::FInterpConstantTo(One.Down, Sword && Sword->doing == FF_LIES ? 1.f : 0.f, Time, 1.8f);
+		One.Back = FMath::FInterpTo(One.Back, Sword && Sword->doing == FF_REELS ? 1.f : 0.f, Time, 8.f);
+		// The horse is drawn where it is now, so its rider is, too.
+		FVector Where = Ride ? At : FVector(Shows.X, Shows.Z, Shows.Y) * 100.0;
+		const double Faces = Ride ? Yaw : 90.0 - FMath::RadiansToDegrees(double(Shows.Yaw));
+		const double Tip = 88.0 * FMath::InterpEaseIn(0.f, 1.f, One.Down, 2.f) + 12.0 * One.Back * (1.f - One.Down);
+		Where.Z += 14.0 * One.Down;
+		Body->SetWorldLocationAndRotation(Where, Tip > 0.01 ? FRotator(Tip, Faces, 0.0).Quaternion() * FRotator(0.0, -90.0, 0.0).Quaternion() : FFPersonSpace::Facing(Faces));
 		if (UFFPersonBody* Drawn = Cast<UFFPersonBody>(Body->GetAnimInstance()))
 		{
 			In->Suits[Level].Fill(Shows.Bones, Drawn->Bones);
 		}
-		Tool->SetRelativeTransform(FFPersonSpace::To(One.bInBoth ? In->Moves.HeldInBoth(Shows.Bones) : In->Moves.Held(Shows.Bones)));
+		Tool->SetRelativeTransform(FFPersonSpace::To(One.Fights >= 0 ? In->Moves.Wielded(Shows.Bones) : One.bInBoth ? In->Moves.HeldInBoth(Shows.Bones) : In->Moves.Held(Shows.Bones)));
+		const uint32 (*Wears)[3] = nullptr;
+		uint32 Tiers[3] = {};
+		if (Sword)
+		{
+			const FFPerson::Fighting Fight = FFPerson::Held(*Sword);
+			FMemory::Memcpy(Tiers, Fight.Armour, sizeof(Tiers));
+			Wears = &Tiers;
+		}
+		Dress(One, Is, Wears, Away < SimplerFrom[1]);
+		if (Sash)
+		{
+			const int32 Pelvis_ = In->Moves.KeyBone[FFPerson::Pelvis];
+			Sashes[One.Body]->SetRelativeTransform(FFPersonSpace::To(Shows.Bones[Pelvis_] * In->Moves.Rest[Pelvis_].Back()));
+		}
 	}
 	for (auto One = In->People.CreateIterator(); One; ++One)
 	{
