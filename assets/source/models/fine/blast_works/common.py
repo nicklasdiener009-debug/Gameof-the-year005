@@ -5,11 +5,14 @@ from the south. Force: the shaft from the side turns a pinion, that a great whee
 rocks the beam, the beam pumps both cylinders, their air goes through the eight flying pipes into the furnace.
 Extras: the casting table steps a twelfth every 4 turns; the ladle rides its ring rail once in that time.
 """
-import make as builder
 import kit
 from parts.machine import *
+from blast_works.thrift import diet, spare
 
-builder.GRID = .6                # a building of 30 m: shade needs no points every 9 cm
+spare(globals())
+# near twins drawn as one surface
+SAME = {"iron_cast": "iron_forged", "steel": "iron_forged", "leather": "iron_forged", "copper_old": "bronze", "brick_fire": "brick_laid",
+        "oak_dark": "oak", "slate": "iron_forged", "fire": "hot_red", "heart": "hot_red", "glass_red": "hot_red", "glass_blue": "hot_red", "glass_gold": "hot_red", "liquid": "iron_forged"}
 
 SIDES = (-1, 1)
 EAVE = 12.2
@@ -30,11 +33,8 @@ RAIL_Z = 5.7
 
 
 def light():
-    """One step in the round edges is enough on a building this large. Call last in make()."""
-    for thing, _ in kit.parts:
-        for m in thing.modifiers:
-            if m.type == "BEVEL":
-                m.segments = 1
+    """Less where it is not seen; a building of 30 m needs no points for shade every 9 cm. Call last in make()."""
+    diet(SAME, small=.6, grid=2.5)
 
 
 def polar(r, a, z=0.0):

@@ -10,14 +10,15 @@ In the states ready and felted they are shut, in `ringing` they open once.
 from parts.shared import *
 from alarm_bell.light import gear, rivet
 from alarm_bell.frame import LEG, out
+from alarm_bell.light import slim
 
 Z = 4.62
 PINS = 1.20                                 # circle of the pins
 M, RING_T, PIN_T = .02, 108, 12             # toothed ring and pinions: 1.08 + .12
 SHAFT = 3 * pi / 4                          # where the shaft from the works comes up
 SWING = -60
-LOW = -.130                                  # the shutters lie under the ring, each slanted so that it lies on the next
-TILT = (math.radians(2.8), math.radians(2))
+LOW = -.130                                  # the shutters lie under the ring, each dipping from its pin, so that it passes under the next pin
+TILT = (math.radians(-2.2), math.radians(-1.84))
 
 
 def blade():
@@ -30,19 +31,19 @@ def blade():
 
     def half(t):
         far = pi / 6 * (1 - max(0, t))
-        w = 2 * PINS * math.sin(far) * pi / 6 * math.cos(far) * .55
+        w = 2 * PINS * math.sin(far) * pi / 6 * math.cos(far) * .50          # shut, they meet edge to edge
         return w * (1 if t >= 0 else math.sqrt(max(0, 1 - (t / .16) ** 2)))
     ts = [-.16, -.14, -.10, -.05] + [i / 14 for i in range(14)] + [.975]
     outline = [point(t, half(t)) for t in ts] + [point(t, -half(t)) for t in reversed(ts)]
     tilt = turned(*TILT, 0)
     plate("bronze", flat(outline)[::-1], .007, (0, 0, LOW), tilt, edge=.0015, rounds=1)
     with placed((0, 0, LOW), tilt):                    # below, where one looks up at it: a rib, a gilded edge, a pierced eye
-        for w0, big, surface in ((0, .009, "bronze"), (-.80, .0055, "gold"), (.80, .0055, "gold")):
+        for w0, big, surface in ((0, .0055, "bronze"), (-.80, .004, "gold"), (.80, .004, "gold")):
             sweep(surface, [(*point(t, w0 * half(t)), -.0045) for t in ([i / 14 for i in range(14)] if not w0 else [.03 + i / 14 for i in range(13)])], big, round_=0)
         for t in (.12, .30, .48):
-            lathe("gold", [(.016, 0), (.016, .005), (.008, .009), (0, .010)], (*point(t, .42 * half(t)), -.0035), turned(pi), sides=12)
-            lathe("gold", [(.016, 0), (.016, .005), (.008, .009), (0, .010)], (*point(t, -.42 * half(t)), -.0035), turned(pi), sides=12)
-    lathe("bronze", [(0, LOW - .030), (.030, LOW - .028), (.046, LOW - .010), (.050, LOW), (.050, -.044), (0, -.044)], sides=24)
+            lathe("gold", [(.016, 0), (.016, .003), (.008, .005), (0, .006)], (*point(t, .42 * half(t)), -.0035), turned(pi), sides=12)
+            lathe("gold", [(.016, 0), (.016, .003), (.008, .005), (0, .006)], (*point(t, -.42 * half(t)), -.0035), turned(pi), sides=12)
+    lathe("bronze", [(0, LOW - .009), (.030, LOW - .008), (.046, LOW - .004), (.050, LOW), (.050, -.044), (0, -.044)], sides=24)
 
 
 def pinion():
@@ -83,9 +84,10 @@ def ring():
         leg = out(Z) * math.sqrt(2) - .155
         with placed((0, 0, 0), turned(0, 0, a)):
             line = quarter(leg - 1.44, .62)[0]
-            for q in (0,):
-                sweep("steel", [(leg - x, 0, Z - .045 + y) for x, y in line], rect(.020, .060), edge=.003, rounds=1)
-            beam("steel", (1.44, 0, Z + .0), (leg + .02, 0, Z + .0), .056, .036, edge=.004)
+            forked = i == 1                             # the north-western arm is in two flats, the bell rope runs between
+            for q in (-.038, .038) if forked else (0,):
+                sweep("steel", [(leg - x, q, Z - .045 + y) for x, y in line], rect(.020, .022 if forked else .060), edge=.003, rounds=1)
+                beam("steel", (1.44, q, Z + .0), (leg + .02, q, Z + .0), .022 if forked else .056, .036, edge=.004)
             for z in (Z - .01, Z - .60):                # shoes round the inner corner of the leg
                 for t in (-1, 1):
                     with placed((out(z) * math.sqrt(2), 0, z), turned(0, 0, pi + t * pi / 4)):
@@ -112,6 +114,7 @@ def iris(name, **extras):
             pinion()
 
 
+@slim()
 def make():
     ring()
     iris("", state="ready felted")

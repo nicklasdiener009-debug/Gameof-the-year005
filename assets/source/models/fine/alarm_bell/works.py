@@ -14,6 +14,7 @@ from parts.shared import *
 from alarm_bell.light import gear, rivet
 from alarm_bell.frame import FLOOR, out
 from alarm_bell import shutters
+from alarm_bell.light import slim
 
 BASE = FLOOR + .24                          # top of the stone the frame stands on
 M = .01
@@ -317,6 +318,7 @@ def moving_parts(name="", turns=False, **extras):
             hammer()
 
 
+@slim()
 def make():
     stage()
     frames()

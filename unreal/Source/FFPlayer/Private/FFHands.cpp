@@ -319,7 +319,8 @@ void AFFHands::Feel(const FfHands& Hands)
 			if (const FStanding* One = Standing.Find(Felt.entity))
 			{
 				const FfBuildable* Kind = Buildable(One->List, One->Id);
-				if (Kind && One->List == FF_MACHINE)
+				// A sorting gate is a junction, but has rules to set.
+				if (Kind && (One->List == FF_MACHINE || (One->List == FF_TRANSPORT && Kind->sort == FF_SORTER)))
 				{
 					Opened = Felt.entity;
 					OpenedAt = Clock;
@@ -411,6 +412,16 @@ void AFFHands::Help(const FfHands& Hands)
 	}
 	if (Hands.list == FF_NOTHING)
 	{
+		const TCHAR* Use = Hands.use_would == FF_USE_OPEN ? TEXT("E  open")
+			: Hands.use_would == FF_USE_GATHER ? TEXT("E  gather by hand  ·  stand still")
+			: Hands.use_would == FF_USE_GET_ON ? TEXT("E  get on")
+			: Hands.use_would == FF_USE_GET_OFF ? TEXT("E  get off")
+			: nullptr;
+		if (Use)
+		{
+			Now.Hint = Use;
+			return;
+		}
 		if (Standing.IsEmpty())
 		{
 			Now.Hint = TEXT("W A S D walk  ·  Space jump  ·  Shift run  ·  1 to 0 build  ·  B everything to build");

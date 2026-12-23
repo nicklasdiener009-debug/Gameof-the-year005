@@ -6,6 +6,8 @@ from masters_hall.common import *
 from masters_hall.floor import BM, DX, PX
 from parts import belt_end
 
+spare(globals(), FINE)
+
 PIPE = .2
 WOOD = "oak"
 
@@ -33,8 +35,8 @@ def belts():
         b, s = V((*bend, 0)), V((*station, 0))
         way = (s - b).normalized()
         run(f"belt_in_{number}", start, (bend[0], bend[1] - .55))
-        run(f"belt_bend_{number}", b + way * .62, s)
-        with moving(f"table_{number}", (bend[0], bend[1], 0), spin="z", way=1 if number == 1 else -1, radius=.6):
+        run(f"belt_bend_{number}", b + way * .66, s)
+        with moving(f"table_{number}", (bend[0], bend[1], 0), spin="z", way=1 if number == 1 else -1, radius=.60114):   # 244 sixths of a turn in the 192 of the hall: no jump at the loop
             lathe("oak", [(0, .99), (.6, .99), (.6, 1.012), (0, 1.012)], sides=32)
             tube("iron_forged", (0, 0, .95), (0, 0, 1.016), .63, .59, 32, .004)
             for i in range(6):
@@ -120,3 +122,4 @@ def make():
     varnish()
     shafts()
     key_cage()
+    light()

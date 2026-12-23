@@ -6,6 +6,8 @@ from blast_works.common import *
 from kit import *
 from parts.machine import coupling, stand, collar
 
+spare(globals())
+
 PINION, WHEEL, MODULE = 24, 96, .06
 CYL_R = .9
 
@@ -109,7 +111,7 @@ def engine(s):
         d = V((0, by - py, bz - pz))
         with placed((0, 0, 0), d.to_track_quat("Z", "Y").to_matrix().to_4x4()):
             long = d.length
-            lathe("iron_forged", [(.09, .2), (.15, .5), (.11, .7), (.13, long / 2), (.09, long - .6), (.13, long - .4), (.08, long - .2)], sides=8)
+            lathe("iron_forged", [(.09, .2), (.15, .5), (.11, .7), (.13, long / 2), (.09, long - .6), (.11, long - .4), (.08, long - .2)], sides=8)
             ring("gold", .13, long / 2, .04, .1, 8)
             for z in (0, long):
                 tube("bronze", (-.12, 0, z), (.12, 0, z), .25, .15, sides=24)

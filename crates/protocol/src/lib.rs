@@ -11,6 +11,7 @@
 mod client;
 mod code;
 mod doing;
+mod fight;
 mod inbox;
 mod kinds;
 mod ledger;
@@ -21,7 +22,8 @@ mod snapshot;
 pub use client::{ClientMessage, Move, Numbered, Token, ANY_TEAM, LAST_MOVES, MOST_COMMANDS};
 pub use code::JoinCode;
 pub use doing::{BodyNews, Doing, Worn, LOOK_UP_DEGREES, MOST_LOOK_UP, ONE_ACT_TICKS};
-pub use inbox::MoveInbox;
+pub use fight::{Blade, OwnFighter, Swing, SwordDoing, PARTS};
+pub use inbox::{MoveInbox, Stride};
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};
 pub use ledger::{
     HandOverName, LedgerAnswer, LedgerNo, LedgerRequest, Line, LineState, NamedGoods, LONGEST_ID, MOST_KINDS,

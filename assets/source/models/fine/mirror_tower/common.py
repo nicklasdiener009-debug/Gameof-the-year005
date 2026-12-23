@@ -3,6 +3,9 @@ of the lanterns and the pointer of the dial.
 
 In ready the wheel turns once in 24 seconds with all on it. In alarm it stands and every mirror turns on its own post to
 one bearing while the shutters flash. Smoked, it stands and the mirrors are black."""
+import bpy
+import kit
+
 import make as builder
 from parts.machine import *
 
@@ -114,7 +117,19 @@ def lantern_places():
 def pointer():
     """The hand of the dial and, under the plate, the wheel of 48 that turns it."""
     gear("brass", 48, .011, .025, (0, 0, -.135), spokes=6, bore=.03)
-    plate("iron_forged", [(-.16, -.025), (.16, -.035), (.34, -.012), (.40, -.06), (.52, 0), (.40, .06), (.34, .012), (.16, .035), (-.16, .025)], .014, (0, 0, .035), edge=.002)
-    tube("iron_forged", (-.22, 0, .028), (-.22, 0, .042), .07, .045, 20, .002)
-    lathe("gold", [(.055, .03), (.055, .05), (.025, .075), (0, .08)], sides=16)
-    lathe("enamel_blue", [(.022, .075), (.012, .095), (0, .098)], sides=10)
+    plate("iron_forged", [(-.16, -.025), (.16, -.035), (.34, -.012), (.40, -.06), (.52, 0), (.40, .06), (.34, .012), (.16, .035), (-.16, .025)], .014, (0, 0, .05), edge=.002)
+    tube("iron_forged", (-.22, 0, .043), (-.22, 0, .057), .07, .045, 20, .002)
+    lathe("gold", [(.055, .045), (.055, .065), (.025, .09), (0, .095)], sides=16)
+    lathe("enamel_blue", [(.022, .09), (.012, .11), (0, .113)], sides=10)
+
+
+ALIKE = {"bronze": "brass", "iron_cast": "iron_forged", "lead": "iron_forged", "oak_dark": "iron_forged", "enamel_blue": "steel"}     # few surfaces
+
+
+def few():
+    """Call at the end of make(): near twins become one surface. The name of a part says its surface."""
+    for thing, _ in kit.parts:
+        name = thing.name.split(".")[0]
+        if name in ALIKE:
+            thing.name = ALIKE[name]
+            thing.data.materials[0] = bpy.data.materials.get(ALIKE[name]) or bpy.data.materials.new(ALIKE[name])
