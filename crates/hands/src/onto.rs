@@ -203,3 +203,26 @@ pub(crate) fn swap(
     };
     Some(Proposal::new(ghost, commands))
 }
+
+/// The same for every slower one that begins and ends in an area. Faster ones stay as they are.
+pub(crate) fn swap_all(content: &Content, scene: &Scene, [a, b]: [Pos; 2], kind: TransportId) -> Proposal {
+    let low = Pos::new(a.x.min(b.x), i32::MIN, a.z.min(b.z));
+    let high = Pos::new(a.x.max(b.x), i32::MAX, a.z.max(b.z));
+    let inside = |p: &Pos| (low.x..=high.x).contains(&p.x) && (low.z..=high.z).contains(&p.z);
+    let slower = |was: TransportId| {
+        let (Some(new), Some(old)) = (content.transport(kind), content.transport(was)) else { return false };
+        matches!(new.kind, TransportKind::Belt | TransportKind::Lift)
+            && old.kind == new.kind
+            && old.gap_ticks > new.gap_ticks
+    };
+    let goes = |e: &EntityId| match scene.get(*e).map(|t| &t.what) {
+        Some(What::Line { kind, points, .. }) => {
+            slower(*kind) && points.first().is_some_and(inside) && points.last().is_some_and(inside)
+        }
+        _ => false,
+    };
+    let entities: Vec<EntityId> =
+        scene.near(&Box3 { low, high }).into_iter().filter(goes).take(LONGEST_CHAIN).collect();
+    let commands = entities.iter().map(|e| PlayerCommand::Replace { entity: *e, kind }).collect();
+    Proposal::new(Ghost::Mark { entities, area: Some([a, b]) }, commands)
+}

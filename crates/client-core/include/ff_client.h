@@ -949,9 +949,13 @@ typedef struct FfLook {
 
 /* The keys of building, for FfFingers. */
 enum {
+    /* Pulled with something in hand: a row or an area of it, a copy too. With a belt in hand and
+     * no opening in view: every slower belt in the area becomes this one. While taking away, from
+     * the bare ground: marks everything in the area, and holding the button then takes it away. */
     FF_KEY_PLACE = 1,
     FF_KEY_REMOVE = 2,     /* held: takes away what is looked at; pressed shortly: FF_KEY_PLACE does, held */
-    FF_KEY_MANY = 4,       /* while taking away: adds what is looked at to what goes together */
+    FF_KEY_MANY = 4,       /* while taking away: adds what is looked at to what goes together. While placing: no belts
+                            * or shafts come along by themselves */
     FF_KEY_TURN = 8, FF_KEY_TURN_BACK = 16, /* a quarter */
     FF_KEY_GRID = 32,      /* the fine grid, on or off */
     FF_KEY_BACK = 64,      /* one step back, at last with empty hands */
@@ -1000,7 +1004,8 @@ typedef struct FfFelt {
 enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4,
        FF_USE_STEAL = 5, FF_USE_STRIKE = 6, FF_USE_DROP = 7, FF_USE_PICK_UP = 8,
        FF_USE_BEAT = 9, FF_USE_ROB = 10, FF_USE_REPAIR = 11, FF_USE_DECOY = 12, FF_USE_LEAVE = 13,
-       FF_USE_LOOT = 14, FF_USE_TAKE = 15 };
+       FF_USE_LOOT = 14, FF_USE_TAKE = 15,
+       FF_USE_FETCH = 16 /* with something in hand: take what it still needs out of this chest */ };
 
 typedef struct FfHands {
     uint32_t size;
