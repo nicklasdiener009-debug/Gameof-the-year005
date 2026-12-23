@@ -83,7 +83,8 @@ enum {
     FF_STOP_CRAFTING = 15, /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
     FF_SET_SPEED = 16,   /* entity (a crafter or extractor), amount (percent): see ff_settings */
     FF_RESET_PIN = 17,   /* entity (a generator or gearbox that is FF_PIN_BROKEN); costs nothing */
-    FF_SET_FILTER = 18,  /* from (an exit of a sorter), id (FF_LETS_NOTHING and so on), items, item_count */
+    FF_SET_FILTER = 18,  /* from (an exit of a sorter or splitter), id (FF_LETS_NOTHING and so on), items, item_count */
+                         /* a splitter takes only FF_LETS_ANYTHING and FF_LETS_SHARE, with amount (1 to 8) */
     FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
     FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
@@ -97,13 +98,14 @@ enum {
                           * offer this to players before the server tells clients about parcels. */
 };
 
-/* What an exit of a sorter lets through. */
+/* What an exit of a sorter or splitter lets through. */
 enum {
     FF_LETS_NOTHING = 1,
     FF_LETS_ANYTHING = 2,
     FF_LETS_ITEMS = 3,   /* the named ones: at least one, at most FfSettings.most_items */
     FF_LETS_UNNAMED = 4, /* what no exit of the sorter names */
-    FF_LETS_OVERFLOW = 5 /* what no other exit has room for */
+    FF_LETS_OVERFLOW = 5, /* what no other exit has room for */
+    FF_LETS_SHARE = 6     /* of a splitter: so many items in each round; the others get one */
 };
 
 /* One stop of a horse cart's round. */
@@ -468,7 +470,7 @@ typedef struct FfMachine {
 typedef struct FfExit {
     uint32_t port;  /* place in the list of openings, as for FF_SET_FILTER */
     uint32_t lets;  /* FF_LETS_NOTHING and so on */
-    const int32_t *items; /* with FF_LETS_ITEMS */
+    const int32_t *items; /* with FF_LETS_ITEMS; with FF_LETS_SHARE one number, the share */
     size_t item_count;
 } FfExit;
 
