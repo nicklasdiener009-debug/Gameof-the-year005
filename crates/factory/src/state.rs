@@ -7,7 +7,7 @@ use crate::node::{
 };
 use crate::power::Pin;
 use crate::site::{
-    crafter, flows_or_lies, idle_machine, is_solid, junction, machine, new_node, works, Built, Plan, Site,
+    flows_or_lies, idle_machine, is_solid, junction, machine, new_node, pattern, works, Built, Plan, Site,
 };
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, PortRef, Refusal, SiteChange, TeamId};
@@ -240,6 +240,10 @@ impl Site {
                 match w.deposit {
                     Some(d) => d.put(out),
                     None => w.recipe.put(out),
+                }
+                // Only a machine that can hold a pattern writes one.
+                if w.pattern && w.recipe.is_some() {
+                    w.chosen().into_iter().skip(1).collect::<Vec<_>>().put(out);
                 }
                 (node.on, w.speed).put(out);
                 have(w.inputs.iter()).put(out);
@@ -593,9 +597,17 @@ impl Site {
                     if let Some(number) = Option::<u16>::get(r)? {
                         had_work = true;
                         let m = content.machine(id).ok_or(Bad::Value)?;
+                        let recipe = r.content_id(RecipeId::KIND, number).ok().map(RecipeId);
+                        let then = if m.pattern > 1 { Vec::<u16>::get(r)? } else { vec![] };
+                        // Never more than a pattern holds, nor one twice.
+                        check(then.len() < 3 && (0..then.len()).all(|i| !then[..i].contains(&then[i])))?;
+                        check(then.iter().all(|n| *n != number))?;
+                        let then = then.into_iter().filter_map(|n| r.content_id(RecipeId::KIND, n).ok().map(RecipeId));
+                        let then: Vec<RecipeId> = then.take(usize::from(m.pattern.max(1)) - 1).collect();
                         // A recipe can also be gone altogether.
-                        if let Ok(recipe) = r.content_id(RecipeId::KIND, number) {
-                            match crafter(content, m, node.kind, Some(RecipeId(recipe))) {
+                        if let Some(recipe) = recipe {
+                            let chosen: Vec<RecipeId> = [recipe].into_iter().chain(then).collect();
+                            match pattern(content, m, node.kind, &chosen) {
                                 Ok(new) => (*w, fits) = (new, true),
                                 Err(Refusal::NotPossibleHere {}) => {}
                                 Err(_) => return Err(Bad::Value),

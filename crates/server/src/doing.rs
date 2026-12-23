@@ -40,7 +40,7 @@ struct Outfit {
 }
 
 /// The one place for raids and fights to fill in: stolen parts that are carried, weapons and
-/// armour. Never what is only in the bag.
+/// armour. Never what is only in the bag. How they chose to look is not here: it is theirs alone.
 fn outfit(_world: &World, _player: PlayerId) -> Outfit {
     Outfit::default()
 }
@@ -141,7 +141,15 @@ impl Doings {
                 (Doing::Idle {}, None)
             };
             let since = if doing == one.shows.doing { one.shows.since } else { tick };
-            one.shows = BodyNews { player, doing, since, at, in_hand: outfit.in_hand, worn: outfit.worn };
+            one.shows = BodyNews {
+                player,
+                doing,
+                since,
+                at,
+                in_hand: outfit.in_hand,
+                worn: outfit.worn,
+                look: world.look(player),
+            };
         }
     }
 

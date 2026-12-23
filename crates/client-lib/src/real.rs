@@ -467,6 +467,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         game.clocks = clocks(client);
     }
     game.deeds = deeds(client);
+    game.look = client.me().does.look.bytes();
     let parcel = |(entity, p): (&EntityId, &ff_client_core::Parcel)| {
         let holds = p.items.iter().filter_map(|&(item, amount)| stack(&Stack { item, amount })).collect();
         ff_screens::Parcel { entity: entity.0.into(), holds }
@@ -546,6 +547,7 @@ fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
         machine: kind.id.clone(),
         work: String::new(),
         setup: Setup::default(),
+        pattern: Vec::new(),
         key_part_gone: false,
         at: None,
         richness_pct: 100.0,
@@ -617,6 +619,7 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         entity: u64::from(entity.0),
         machine: kind.id.clone(),
         work: work.unwrap_or_default(),
+        pattern: view.pattern.iter().filter_map(|r| content.recipe(*r)).map(|r| r.id.clone()).collect(),
         setup: Setup {
             speed: f64::from(view.speed),
             tier: view.tier.into(),
@@ -835,6 +838,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
     let carried = client.bag();
     let carries = |i: ItemId| carried.get(&i).copied().unwrap_or(0);
     let one = match text("do") {
+        "look" => {
+            let chosen = serde_json::from_value(wish["look"].clone()).ok().and_then(ff_api::Look::from_bytes);
+            PlayerCommand::SetLook { look: chosen.ok_or("invalid")? }
+        }
         "set_recipe" => {
             let recipe = match text("recipe") {
                 "" => None,

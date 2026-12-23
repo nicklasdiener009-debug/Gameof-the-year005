@@ -339,7 +339,8 @@ fn refitted_mines_equal_the_slow_reference() {
         .filter(|m| c.machine(*m).unwrap().kind == MachineKind::Extractor)
         .collect();
     let (mut seen, mut refitted) = (Seen::default(), 0);
-    for seed in 1..10 {
+    // Later games: new machines shuffle what the first ones build.
+    for seed in 1..16 {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
         m.build(&mut f, 30 + seed as usize * 5, &mut |change, _| {

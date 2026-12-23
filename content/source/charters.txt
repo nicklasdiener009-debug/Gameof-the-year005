@@ -35,7 +35,7 @@ Heavy Frames | 300 glass_pane, 400 paper, 60 leather_belting, 100 bronze_bearing
 Fire and Sieve | 60 bellows, 60 gearbox, 200 copper_foil | thick_lining, strong_draught, fine_sieve, quick_paddle, choke_plate, forced_draught | |
 Heart of the Works | 80 gearbox, 60 steel_frame, 200 glass_pane, 60 bellows | workshop_heart | |
 ## stage 3
-Oil Springs | 100 gearbox, 100 steel_frame, 300 lead_sheet, 100 barrel | lamp_oil, rock_wax, heavy_oil_boil, barrels:rock_oil, barrels:lamp_oil, barrels:heavy_oil | oil_well | pipe_2
+Oil Springs | 100 gearbox, 100 steel_frame, 300 lead_sheet, 100 barrel | lamp_oil, rock_wax, heavy_oil_boil, tower_lamp_oil, tower_heavy_oil, tower_pitch, barrels:rock_oil, barrels:lamp_oil, barrels:heavy_oil | oil_well, fractionating_tower | pipe_2
 Oil Engines | 200 rock_wax, 120 gearbox, 400 bronze_bar | tarred_rope, sealed_canvas | oil_engine |
 Pumps and Pistons | 200 sealed_canvas, 600 bronze_bar, 100 steel_frame | steel_spring, bronze_valve, piston_pump, pumped_heart | great_cistern, deep_shaft | pump_2
 The Raid Gate | 40 pumped_heart, 150 piston_pump, 100 steel_frame | | raid_gate, bound_wall |
@@ -63,7 +63,7 @@ The Marble Yard | 200 gilt_brass, 200 gilded_panel, 200 oil_lantern | marble_sla
 Clockwork | 100 gilded_panel, 500 crucible_steel, 1000 bronze_bar | clock_gear, pinion, gear_train, mainspring, fusee_chain, fusee_drive, escapement, clock_movement | |
 Organ Pipes | 50 clock_movement, 200 gilded_panel, 400 bronze_valve | organ_metal, organ_pipe, reed_tongue, trumpet_pipe, pipe_rank, stop_action, wind_regulator, wind_chest, organ_keyboard | |
 Blackfire | 100 clock_movement, 60 pipe_rank, 200 piston_pump, 1000 crucible_steel | blackfire_cake, clinker_quenching | great_engine | shaft_3, gearbox_3
-Dials and Clocks | 150 clock_movement, 400 gold_leaf, 500 blue_glass | enamel, clock_dial, count_wheel, strike_hammer, strike_train, clock_case, mechanical_clock, carillon | |
+Dials and Clocks | 150 clock_movement, 400 gold_leaf, 500 blue_glass | enamel, clock_dial, count_wheel, strike_hammer, strike_train, clock_case, mechanical_clock, carillon, asm_clock_movement, asm_strike_train, asm_mechanical_clock | clockwork_assembler, pattern_loom |
 Masters' Tools | 300 brass_screw, 300 crucible_steel, 40 brisk_gears | master_cutter, hot_mantle, cooling_coil, racing_gears | |
 The Great Alarm | 40 hung_bell, 200 brass_sheet, 60 strike_train | iron_grate, brass_mirror, alarm_works, hub_bell, clapper_felt, smoke_pot, drowsy_bait, iron_wedge | alarm_bell, mirror_tower, portcullis, kennel, bastion_wall |
 The Masters' Hall | 60 mechanical_clock, 20 carillon, 100 pipe_rank, 40 wind_chest | church_organ, bell_tower_clock, striking_heart | masters_hall |

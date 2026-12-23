@@ -16,6 +16,8 @@ pub fn content() -> Content {
 /// The same with speeds up to 250%.
 pub fn fast(mut c: Content) -> Content {
     c.balance.insert("speed_pct_without_parts".into(), 250);
+    // The slow reference knows one recipe to a machine; `pattern.rs` tests the turns.
+    c.machines.iter_mut().for_each(|m| m.pattern = 0);
     c
 }
 

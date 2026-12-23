@@ -174,6 +174,7 @@ c_structs! {
         pub at: u32,
         pub in_hand: i32,
         pub worn: [i32; 7],
+        pub look: u32,
     }
 
     pub struct FfBody {
@@ -188,6 +189,7 @@ c_structs! {
         pub at: u32,
         pub in_hand: i32,
         pub worn: [i32; 7],
+        pub look: u32,
     }
 
     pub struct FfBuilt {
@@ -761,6 +763,7 @@ fn me(me: &Me) -> FfMe {
         at: me.does.at.map_or(0, |e| e.0),
         in_hand: item_or_none(me.does.in_hand),
         worn: me.does.worn.0.map(item_or_none),
+        look: me.does.look.packed(),
     }
 }
 
@@ -902,6 +905,8 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
         36 => PlayerCommand::Draw {},
+        // `amount` as `FfMe.look`
+        58 => PlayerCommand::SetLook { look: ff_api::Look::from_packed(w.amount)? },
         37 => PlayerCommand::Sheathe {},
         38 => {
             // something that is no number becomes 0
@@ -1081,6 +1086,7 @@ impl FfClient {
             at: o.does.at.map_or(0, |e| e.0),
             in_hand: item_or_none(o.does.in_hand),
             worn: o.does.worn.0.map(item_or_none),
+            look: o.does.look.packed(),
         };
         self.bodies = self.client.others().iter().map(other).collect();
         let empty = FfStack { item: -1, amount: 0 };

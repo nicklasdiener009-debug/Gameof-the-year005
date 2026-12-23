@@ -41,6 +41,7 @@ impl Screens {
             "notebook" => Some(self.notebook()),
             "factory" => Some(self.factory()),
             "body" => Some(self.body()),
+            "character" => Some(json!({"look": self.game.look})),
             "raid" => {
                 let mut answer = json!(self.game.raid);
                 answer["report"] = json!(self.game.raid_report.is_some());
@@ -279,7 +280,7 @@ impl Screens {
             "entity": entity, "machine": m.id, "kind": m.kind, "tier": tier, "built_tier": at.setup.tier,
             "tier_name": tier.checked_sub(1).and_then(|t| m.tiers.get(t)).map(|t| &t.name),
             "key_part_have": key_part.as_ref().map_or(0, |k| self.game.carries(k)), "key_part": key_part, "key_part_gone": at.key_part_gone, "next_tier": next,
-            "work": at.work, "on": at.on, "state": at.state, "about": at.about, "done_pct": at.done_pct,
+            "work": at.work, "pattern": at.pattern, "turns": m.pattern, "on": at.on, "state": at.state, "about": at.about, "done_pct": at.done_pct,
             "seconds": all.recipes.get(&at.work).zip(now.as_ref())
                 .map(|(r, p)| r.duration_ms / 1000.0 / (p.speed_pct / 100.0)),
             "speed": at.setup.speed, "speed_pct": now.as_ref().map(|p| p.speed_pct), "speeds": speeds,

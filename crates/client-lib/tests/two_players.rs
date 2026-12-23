@@ -891,3 +891,19 @@ fn news_and_own_deeds_are_heard() {
     let count = |who: usize, name: &str| heard[who].iter().filter(|h| *h == name).count();
     assert_eq!((count(0, "SiteChange.Put"), count(1, "SiteChange.Put")), (1, 0), "{heard:?}");
 }
+
+#[test]
+fn the_look_one_chooses_is_the_one_the_other_sees() {
+    let mut g = Game::new("menus-look");
+    g.open(0, Screen::Character);
+    for words in ["Skin 3", "Clothes 2", "Bare head"] {
+        g.click(0, words);
+        g.run(20);
+    }
+    assert!(g.desks[0].refused.is_empty());
+    g.run(20);
+    let ada = g.stage.players[0].client.player().expect("in the game");
+    let seen = g.stage.players[1].client.others().iter().find(|o| o.player == ada).expect("in sight").does.look;
+    assert_eq!(seen.bytes(), [2, 1, 1]);
+    assert_eq!(g.ask(0, json!({"ask": "character"}))["look"], json!([2, 1, 1]));
+}

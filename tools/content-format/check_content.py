@@ -200,7 +200,7 @@ FIELDS = {
          "tiers": list_of(record({"name": text, "stage": identifier,
                                   "speed_pct": integer(1, 10000), "power_pct": integer(1, 10000),
                                   "build_cost": stacks}, {"key_part": identifier}), 1),
-         "slots": integer(1, 1000), "tank_l": integer(1),
+         "slots": integer(1, 1000), "tank_l": integer(1), "pattern": integer(2, 3),
          "upkeep_range_cm": integer(1)}),
     "structures": record(
         {"id": identifier, "name": text, "stage": identifier,

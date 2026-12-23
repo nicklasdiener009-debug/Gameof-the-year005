@@ -39,7 +39,10 @@ pub fn easy_content(all_unlocked: bool) -> Content {
     // Later machines are left out, so that the others keep their place in this draw.
     c.machines
         .iter_mut()
-        .filter(|m| m.id != "millpond_wheel" && m.id != "deep_shaft")
+        .filter(|m| {
+            !["millpond_wheel", "deep_shaft", "fractionating_tower", "pattern_loom", "clockwork_assembler"]
+                .contains(&m.id.as_str())
+        })
         .step_by(2)
         .for_each(|m| m.power_w = 0);
     // So that shaft networks are soon overloaded.

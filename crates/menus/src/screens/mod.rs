@@ -3,6 +3,7 @@
 
 pub mod bag;
 pub mod build;
+pub mod character;
 pub mod clocks;
 mod gate;
 pub mod health;

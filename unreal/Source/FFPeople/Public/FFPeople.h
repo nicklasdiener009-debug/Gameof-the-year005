@@ -54,6 +54,8 @@ private:
 	UStaticMesh* Weapon(uint32 Which) const;
 	/// The team's cloth, and the armour that somebody who fights wears.
 	void Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], bool bNear);
+	/// Skin and clothes as somebody chose them, `FfBody.look`.
+	void Tone(USkeletalMeshComponent* Body, uint32 Look);
 	void Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 	void DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 

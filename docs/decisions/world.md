@@ -81,3 +81,5 @@
 | Trees and rocks around a body | 0.5 µs |
 
 **Not measured:** anything on a real graphics card: pictures a second, and hitches from sending new trees to the card.
+
+**2026-12-23, every place of the big map has something standing and something to take.** Ruins, caves, shrines, wrecks, watchtowers, old workshops, raid camps and visitor gates are built of the same upright boxes as the abbey, and ten villages and the town with its great clock are new. Every clock stands at seven minutes to twelve. Boxes need no new engine code, the server already knows them, and finished models can replace them like the abbey's. All but the gates hold a chest: whoever walks up takes it, and it fills again after two hours of play, so there is a reason to go and no key to learn. Places are moved off roads and rivers, their ledges are levelled again after paths are cut, and `the_places_of_the_real_map_can_be_walked` checks that every chest is reached on foot.

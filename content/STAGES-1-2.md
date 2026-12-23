@@ -343,7 +343,7 @@ Your cloth line can look after people too. Wounds need different things, so carr
 
 ### 1.17 Great Foundations
 
-The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it.
+The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it. It also opens the Expedition Gate: stand at it, choose Ready to set off, and bring home what you find in the ruins.
 
 *"I drew the Clock House from memory. Lay the foundations wide. What stands on them will be heavier than it looks, and it will move."*
 

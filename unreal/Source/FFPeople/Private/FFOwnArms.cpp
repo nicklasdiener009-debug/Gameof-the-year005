@@ -36,6 +36,7 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	In->ArmsUp = Sword ? 0.f : bOwnEyes ? FMath::FInterpConstantTo(In->ArmsUp, bBusy ? 1.f : 0.f, Time, bBusy ? 7.f : 4.f) : 0.f;
 	const bool bFights = Sword && Sword->doing != FF_LIES;
 	Arms->SetVisibility(bFights || In->ArmsUp > 0.f);
+	Tone(Arms, Frame.me.look);
 	if (!bFights && In->ArmsUp <= 0.f)
 	{
 		ArmsTool->SetVisibility(false);
