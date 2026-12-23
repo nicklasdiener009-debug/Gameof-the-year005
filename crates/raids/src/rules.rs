@@ -149,8 +149,12 @@ impl Rules {
             beat: time("beat_tool_seconds")?,
             smoke: time("smoke_seconds")?,
             bait: time("bait_seconds")?,
-            // Content from before animals ate has none, and theirs never eat.
-            fodder: if content.balance.contains_key("raid_fodder_seconds") { time("fodder_seconds")? } else { 0 },
+            // In content from before animals ate, pens held nothing: theirs never eat.
+            fodder: if content.balance.contains_key("raid_fodder_seconds") || animals_hold_goods(content) {
+                time("fodder_seconds")?
+            } else {
+                0
+            },
             portcullis: time("portcullis_seconds")?,
             homing: time("homing_seconds")?,
             geese_mm: some("geese_metres")? * 1000,
@@ -213,4 +217,12 @@ impl Rules {
         });
         pct * self.upkeep_team_pct[usize::from(members.clamp(1, 4)) - 1] / 100
     }
+}
+
+/// Whether goose pens or kennels take goods, so that fodder can be brought to them.
+fn animals_hold_goods(content: &Content) -> bool {
+    ["goose_pen", "kennel"].iter().any(|name| {
+        let machine = content.find_machine(name).and_then(|id| content.machine(id));
+        machine.is_some_and(|m| m.kind == ff_content::MachineKind::Storage)
+    })
 }
