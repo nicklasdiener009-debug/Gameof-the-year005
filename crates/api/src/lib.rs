@@ -120,6 +120,7 @@ mod tests {
             (PlayerCommand::UseHomingStone {}, &[19]),
             (PlayerCommand::Upgrade { entity: EntityId(200) }, &[35, 200, 1]),
             (PlayerCommand::Replace { entity: EntityId(5), kind: TransportId(6) }, &[41, 5, 6]),
+            (PlayerCommand::Refit { entity: EntityId(5), kind: MachineId(6) }, &[45, 5, 6]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
@@ -362,8 +363,9 @@ mod tests {
             ),
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
+            (SiteChange::Refit { entity, kind: MachineId(5) }, &[19, 172, 2, 5]),
         ]);
-        tags::<SiteChange>(18);
+        tags::<SiteChange>(19);
         tags::<Filter>(6);
     }
 

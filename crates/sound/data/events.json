@@ -76,7 +76,8 @@
     "Sheathe": "sword_sheathe",
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
     "RemoveMany": {"silent": "heard as each removal in the site changes"},
-    "Replace": {"silent": "heard as SiteChange.Relay"}
+    "Replace": {"silent": "heard as SiteChange.Relay"},
+    "Refit": {"silent": "heard as SiteChange.Refit"}
   },
   "ServerCommand": {
     "Started": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
@@ -106,7 +107,8 @@
     "Upgrade": "upgrade",
     "KeyPart": ["part_set", "part_pulled"],
     "SetPart": "part_set",
-    "Relay": "upgrade"
+    "Relay": "upgrade",
+    "Refit": "upgrade"
   },
   "Refusal": {
     "NoSuchThing": "menu_no",
