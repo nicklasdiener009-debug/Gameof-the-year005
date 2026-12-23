@@ -50,6 +50,7 @@
     "GiveForUnlock": "part_set",
     "GiveForStage": "part_set",
     "GiveForClock": "part_set",
+    "KeepDrawing": {"silent": "heard as Event.Unlocked"},
     "Sell": "market_coins",
     "Buy": "market_coins",
     "StopCrafting": "menu_press",
