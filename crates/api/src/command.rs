@@ -128,6 +128,11 @@ wire_enum! {
         /// Chooses what to fight with and wear, as `ff-combat` counts them: the weapon, then head,
         /// body and limbs. Holds from then on. `Busy` while a sword is drawn nearby.
         44 Equip { gear: [u8; 4] },
+        /// A mark on the team's map, at a place on the land in millimetres. `kind` is one of
+        /// `MARK_KINDS`.
+        47 Mark { x: i32, z: i32, kind: u8 },
+        /// Anybody of the team may take a mark away.
+        48 Unmark { mark: EntityId },
         /// Puts a barter offer on a cart yard of the own team, within reach, or takes it off.
         /// Carts of other teams with a stop there swap goods as it says.
         50 OfferTrade { yard: EntityId, offer: Option<Barter> },
@@ -248,6 +253,11 @@ impl Wire for Axis {
         Some(i8::get(r)?).filter(|n| *n != i8::MIN).map(Self).ok_or(Bad::Value)
     }
 }
+
+/// Kinds of marks on the map: 0 meet here, 1 danger, 2 dig here.
+pub const MARK_KINDS: u8 = 3;
+/// A team has at most so many marks.
+pub const MOST_MARKS: usize = 20;
 
 /// How something stands: 0 to 3 quarter turns, see `Pos::quarter_turns`. Other bytes are
 /// refused.

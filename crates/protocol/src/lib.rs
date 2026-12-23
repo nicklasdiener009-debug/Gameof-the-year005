@@ -20,7 +20,7 @@ mod opening;
 mod server;
 mod snapshot;
 
-pub use client::{ClientMessage, Move, Numbered, Token, ANY_TEAM, LAST_MOVES, MOST_COMMANDS};
+pub use client::{ClientMessage, Move, Numbered, Token, ANY_TEAM, LAST_MOVES, MOST_COMMANDS, MOST_SAID_BYTES};
 pub use code::JoinCode;
 pub use doing::{BodyNews, Doing, Worn, LOOK_UP_DEGREES, MOST_LOOK_UP, ONE_ACT_TICKS};
 pub use fight::{Blade, OwnFighter, Swing, SwordDoing, PARTS};
@@ -33,7 +33,7 @@ pub use ledger::{
 pub use lobby::{Entrant, LobbyAnswer, LobbyNo, LobbyRequest, Matched, Visitor, LONGEST_ADDRESS, MOST_TEAMS};
 pub use opening::{NotOurs, Opening, Reply};
 pub use server::{
-    Answer, Answered, Blob, Body, CartSeen, CartTrip, ClockNews, Delivery, End, LessonNews, MarketGood, MarketNews, Mount, MountPlace, Moving, Offer, OfferSeen, OrderNews, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamCount, TeamNews, TeamShare, LONGEST_WORLD_NAME, MOST_CHESTS, MOST_PARTY, MOST_SLOTS, MOST_TEAMS_TOLD, FolkNews, PieceSeen,
+    Answer, Answered, Blob, Body, CartSeen, CartTrip, ClockNews, Delivery, End, LessonNews, MarketGood, MarketNews, Mount, MountPlace, Moving, Offer, OfferSeen, OrderNews, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamCount, TeamNews, TeamShare, LONGEST_WORLD_NAME, MOST_CHESTS, MOST_PARTY, MOST_SLOTS, MOST_TEAMS_TOLD, FolkNews, PieceSeen, MarkSeen, Mate, BUILT_SQUARE_M, MOST_BUILT_SQUARES,
 };
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
 

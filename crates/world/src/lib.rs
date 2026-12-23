@@ -22,6 +22,7 @@ mod guests;
 mod guilds;
 mod lessons;
 mod market;
+mod marks;
 mod mounts;
 mod orders;
 mod parcels;
@@ -54,6 +55,7 @@ use ff_players::{Done, Player, Players};
 use ff_progress::Progress;
 use ff_terrain::Map;
 pub use orders::OrderView;
+pub use marks::{Mark, TeamMarks};
 use raids::RaidHours;
 use sites::Sites;
 use std::collections::BTreeMap;
@@ -94,6 +96,7 @@ pub struct World {
     /// Only those that are not how everybody starts.
     looks: BTreeMap<PlayerId, Look>,
     travel: Option<travel::Travel>,
+    marks: marks::Marks,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
     /// left.
@@ -141,6 +144,7 @@ impl World {
             expedition: None,
             looks: BTreeMap::new(),
             travel: None,
+            marks: BTreeMap::new(),
             emptied: BTreeMap::new(),
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
@@ -199,6 +203,7 @@ impl World {
         }
         self.collect_returns();
         self.step += 1;
+        self.find_places();
         self.open_caches();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);

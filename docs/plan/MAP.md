@@ -33,6 +33,7 @@ commands (`crates/api`), in fixed steps.
 | Lobby: matching across worlds, `ff-lobby` program | `crates/lobby/src/` (messages `crates/protocol/src/lobby.rs`) |
 | Raids between two servers, the server's side | `crates/server/src/abroad.rs`, `matchmaking.rs`; test `crates/server/tests/other_worlds.rs` |
 | Messages and their version | `crates/protocol/src/` |
+| Team chat and pointing | `crates/server/src/talk.rs`, `crates/menus/src/screens/chat.rs`, signs over the world in `screens/hud.rs` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |
 | Rounds on the live server (setting off, ledger, crossing) | `crates/server/src/rounds.rs`, one world each: `place.rs`; test `crates/server/tests/expedition.rs` |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |

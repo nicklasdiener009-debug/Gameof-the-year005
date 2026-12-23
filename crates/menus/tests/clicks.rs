@@ -666,7 +666,7 @@ fn everything_stays_in_sight_at_every_size_of_text() {
         for (screen, words) in [
             (Screen::Build, vec!["Close", "Walls"]),
             (Screen::Planner, vec!["Close", "Check a line"]),
-            (Screen::Map, vec!["Close", "Whole land", "Where you are", "Barley"]),
+            (Screen::Map, vec!["Close", "Whole land", "Where you are", "Meet", "Dig", "Barley"]),
             (Screen::Bag, vec!["Close", "Make once"]),
             (Screen::Chest(126), vec!["Close", "Take all", "Store what"]),
             (Screen::Machine(101), vec!["Close", "Switch off", "speed", "Tool"]),

@@ -49,6 +49,8 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Ask {}, Reliable, vec![7]),
         (Swings { list: vec![swing(9)] }, Lossy, vec![8, 1, 9, 172, 2, 1, 2, 172, 2, 1, 5, 1, 254, 1]),
         (Ready { yes: true, map: StateHash([7; 16]) }, Reliable, [vec![9, 1], vec![7; 16]].concat()),
+        (Say { text: "hi".into() }, Reliable, vec![10, 2, 104, 105]),
+        (Point { pos: Pos::new(1, -1, 2) }, Reliable, vec![11, 2, 1, 4]),
     ]
 }
 
@@ -304,6 +306,20 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![43, 1, 3, 2, 30],
         ),
         (
+            Mates { list: vec![crate::Mate { player: PlayerId(1), name: "a".into(), x: 1, z: -1, turn: 2 }] },
+            Reliable,
+            vec![35, 1, 1, 1, 97, 2, 1, 2],
+        ),
+        (
+            TeamMap {
+                marks: vec![crate::MarkSeen { id: EntityId(5), x: 1, z: -1, kind: 2 }],
+                found: vec![(1, -1)],
+                built: vec![(-1, 1)],
+            },
+            Reliable,
+            vec![36, 1, 5, 2, 1, 2, 1, 2, 1, 1, 1, 2],
+        ),
+        (
             TradeOffers {
                 list: vec![OfferSeen {
                     yard: EntityId(7),
@@ -325,6 +341,12 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![39, 172, 2, 144, 3, 1, 9, 1, 1, 3, 5],
         ),
         (Abroad { address: "ab".into(), ticket: "c".into() }, Reliable, vec![45, 2, 97, 98, 1, 99]),
+        (Said { player: PlayerId(1), name: "a".into(), text: "hi".into() }, Reliable, vec![41, 1, 1, 97, 2, 104, 105]),
+        (
+            Pointed { player: PlayerId(1), name: "a".into(), pos: Pos::new(1, -1, 2) },
+            Reliable,
+            vec![42, 1, 1, 97, 2, 1, 4],
+        ),
     ]
 }
 

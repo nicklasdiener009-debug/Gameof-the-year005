@@ -9,7 +9,7 @@ mod trip;
 
 pub use command::{
     crest_of, Axis, BuildKind, Command, Look, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand,
-    CRESTS,
+    CRESTS, MARK_KINDS, MOST_MARKS,
 };
 pub use event::{Audience, Event};
 pub use ff_content::{Guild, Trade};
@@ -135,6 +135,8 @@ mod tests {
             (PlayerCommand::DeliverOrder { market: EntityId(1), item: ItemId(2), amount: 3 }, &[53, 1, 2, 3]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::Mark { x: 1, z: -1, kind: 2 }, &[47, 2, 1, 2]),
+            (PlayerCommand::Unmark { mark: EntityId(5) }, &[48, 5]),
             (PlayerCommand::SetCrest { crest: 7 }, &[54, 7]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
             (PlayerCommand::Steal { machine: EntityId(5) }, &[23, 5]),
@@ -210,7 +212,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 46), (49, 58)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },

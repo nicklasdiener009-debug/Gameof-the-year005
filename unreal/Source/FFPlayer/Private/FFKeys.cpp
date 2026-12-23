@@ -20,6 +20,8 @@ namespace
 			{TEXT("build_menu"), EKeys::B, TEXT("build_menu")},
 			{TEXT("bag"), EKeys::Tab, TEXT("bag")},
 			{TEXT("map"), EKeys::M, TEXT("map")},
+			{TEXT("chat"), EKeys::Enter, TEXT("chat")},
+			{TEXT("ping"), EKeys::Q, TEXT("ping")},
 			{TEXT("planner"), EKeys::P, TEXT("planner")},
 			{TEXT("blueprints"), EKeys::L, TEXT("blueprints")},
 			{TEXT("stage"), EKeys::J, TEXT("stage")},

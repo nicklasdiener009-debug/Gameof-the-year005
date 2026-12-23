@@ -87,6 +87,8 @@ impl Doing {
             | KeepDrawing { .. }
             | SetRoute { .. }
             | AssignCart { .. }
+            | Mark { .. }
+            | Unmark { .. }
             | Mount { .. }
             | Dismount {}
             | ChooseGuild { .. }

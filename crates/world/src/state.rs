@@ -44,6 +44,8 @@ const PARCELS: u32 = 11;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
 const GUESTS: u32 = 30;
+/// The marks on the teams' maps and the places they have found. Only there when there are some.
+const MARKS: u32 = 18;
 /// The market's prices and what was made and sold since its last bell. Only there once
 /// somebody has.
 const MARKET: u32 = 20;
@@ -71,7 +73,7 @@ const PIECES: u32 = 28;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 25] = [
+const LAYOUTS: [(u32, u16); 26] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -97,6 +99,7 @@ const LAYOUTS: [(u32, u16); 25] = [
     (ARROWS, 1),
     (SPELLS, 1),
     (PIECES, 1),
+    (MARKS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -168,6 +171,7 @@ impl World {
             !self.fights.arrows().is_empty(),
             !self.fights.spells().is_empty(),
             self.fights.has_pieces(),
+            !self.marks.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -212,6 +216,7 @@ impl World {
             LOOKS => self.looks.iter().map(|(p, look)| (*p, look.bytes())).collect::<BTreeMap<_, _>>().put(out),
             FOLK => self.folk.put(out),
             GUILDS => self.guilds.write(out),
+            MARKS => self.marks.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -246,6 +251,7 @@ impl World {
         let pieces = parts.remove(&(PIECES, 0));
         let arrows = parts.remove(&(ARROWS, 0));
         let spells = parts.remove(&(SPELLS, 0));
+        let marks = parts.remove(&(MARKS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -331,6 +337,9 @@ impl World {
                 return Err("folk: not possible".into());
             }
         }
+        if let Some(bytes) = marks {
+            world.marks = read("marks", bytes, None, Wire::get)?;
+        }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
@@ -405,6 +414,9 @@ impl World {
             return Err(format!("cart {}: its number is taken", id.0));
         }
         self.parcels_fit()?;
+        if !self.marks_fit() {
+            return Err("marks: they don't fit to the rest".into());
+        }
         let standing = self.players.all().filter(|(_, p)| !p.here && !p.put_away).map(|(id, _)| id);
         if !standing.eq(self.left.keys().copied()) || self.left.values().any(|left| *left > self.step) {
             return Err("players: it is not clear who is away since when".into());

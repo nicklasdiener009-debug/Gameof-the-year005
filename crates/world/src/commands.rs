@@ -234,6 +234,7 @@ impl World {
             | CancelSignUp {}
             | SetCrest { .. }
             | SetLook { .. } => false,
+            PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => false,
             Draw {} | Sheathe {} => self.fights.has_fallen(id),
             // riders are in no fight, so that would be a way out of a blow that has landed
             Mount { .. } if self.fights.is_open(id) => true,
@@ -331,6 +332,8 @@ impl World {
                 self.deliver_order(who, market, Stack { item, amount })
             }
             // Words, not work: whatever the hands do goes on.
+            PlayerCommand::Mark { x, z, kind } => return self.set_mark(who.team, x, z, kind),
+            PlayerCommand::Unmark { mark } => return self.unmark(who.team, mark),
             PlayerCommand::SignUp { hour } => return self.sign_up(who, hour),
             PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
             PlayerCommand::Damage { structure } => self.strike_wall(who, structure),

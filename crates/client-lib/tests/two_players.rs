@@ -454,7 +454,64 @@ fn rounds_of_two(name: &str, goods: &[&str], machine: &str, window: &str, vehicl
     assert_eq!(see(&mut g, 0)["routes"].as_array().unwrap().len(), 1, "a cart is on it");
 }
 
+#[test]
+fn a_mark_set_on_the_map_is_the_others_too_and_no_strangers() {
+    let mut g = Game::new("menus-map");
+    let stranger = g.stage.join("Cy", 1);
+    g.open(0, Screen::Map);
+    g.open(1, Screen::Map);
+    g.run(90);
+    let map = |g: &mut Game, who| g.ask(who, json!({"ask": "map"}));
+    // Each sees the other by name, and only the own team.
+    for (who, other) in [(0, "Bob"), (1, "Ada")] {
+        let team = map(&mut g, who)["team"].clone();
+        assert_eq!(team.as_array().unwrap().len(), 1, "{team}");
+        assert_eq!(team[0]["name"], other);
+    }
+    // A click on the land, beside where they stand, is a mark.
+    let me = g.place(0, "Where you stand");
+    let at = me + egui::vec2(90.0, 40.0);
+    let press = |g: &mut Game, who, at| {
+        g.draw(who, vec![Event::PointerMoved(at)]);
+        for pressed in [true, false] {
+            let modifiers = Default::default();
+            g.draw(who, vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers }]);
+        }
+    };
+    press(&mut g, 0, at);
+    g.run(60);
+    let marks = map(&mut g, 1)["marks"].clone();
+    assert_eq!(marks.as_array().unwrap().len(), 1, "{marks}");
+    assert_eq!(marks[0]["kind"], "meet");
+    let theirs = g.ask_stranger(stranger);
+    assert_eq!(theirs["marks"], json!([]));
+    assert_eq!(theirs["team"], json!([]));
+    // The other one takes it away with a click on it, seen from the same place.
+    g.open(1, Screen::Map);
+    let bob = g.place(1, "Where you stand");
+    let (ada, mark) = (map(&mut g, 0)["me"].clone(), marks[0].clone());
+    let theirs = map(&mut g, 1)["me"].clone();
+    let far = |axis: &str, of: &Value| (of[axis].as_f64().unwrap() - theirs[axis].as_f64().unwrap()) as f32;
+    let points_per_metre = 90.0 / (mark["x"].as_f64().unwrap() - ada["x"].as_f64().unwrap()) as f32;
+    let on = bob + egui::vec2(far("x", &mark), -far("z", &mark)) * points_per_metre;
+    press(&mut g, 1, on);
+    g.run(60);
+    assert_eq!(map(&mut g, 0)["marks"], json!([]));
+    // What the team built is on the map, however it got there.
+    ["braced_frame", "cut_stone", "gear_shaft", "rope"].iter().for_each(|i| g.stage.conjure(0, &[i]));
+    g.put_up("cart_stop", 11_000);
+    g.run(400);
+    assert!(!map(&mut g, 1)["built"].as_array().unwrap().is_empty());
+    assert_eq!(g.ask_stranger(stranger)["built"], json!([]));
+}
+
 impl Game {
+    /// What a player of another team, without menus of their own here, would be shown.
+    fn ask_stranger(&mut self, player: usize) -> Value {
+        let mut known = Known::new("en").unwrap();
+        known.door(&mut self.stage.players[player].client).ask(&json!({"ask": "map"}))
+    }
+
     fn send(&mut self, who: usize, wish: Value) -> Value {
         self.desks[who].known.door(&mut self.stage.players[who].client).send(&wish)
     }
@@ -1113,4 +1170,48 @@ fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
     g.run(90);
     let gone: Vec<i32> = (0..2).map(|who| g.stage.players[who].client.me().pos.z - start[who].z).collect();
     assert!(gone[1] * 100 > gone[0] * 108, "{gone:?}");
+}
+
+#[test]
+fn what_one_says_and_points_at_reaches_the_team_and_no_strangers() {
+    let mut g = Game::new("menus-chat");
+    let stranger = g.stage.join("Cy", 1);
+    g.run(30);
+    // Written in the chat screen and sent with Enter.
+    g.open(0, Screen::Chat);
+    let enter = |pressed| Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    g.draw(0, vec![Event::Text("to the mine".into())]);
+    g.draw(0, vec![enter(true), enter(false)]);
+    g.run(30);
+    for who in [0, 1] {
+        let lines = g.ask(who, json!({"ask": "talk"}))["lines"].clone();
+        assert_eq!(lines.as_array().unwrap().len(), 1, "{lines}");
+        assert_eq!((&lines[0]["name"], &lines[0]["text"]), (&json!("Ada"), &json!("to the mine")));
+    }
+    assert!(g.stage.players[stranger].client.said().is_empty());
+    // Ada looks down at the land in front and points there.
+    let eye = g.stage.players[0].client.me().feet;
+    let eye = [eye[0], eye[1] + 1600.0, eye[2]];
+    g.stage.players[0].client.look(eye, [0.0, -0.2, 1.0]);
+    g.desks[0].menus.close();
+    g.desks[0].menus.point();
+    g.run(30);
+    let items = g.ask(1, json!({"ask": "sights"}))["items"].clone();
+    // Bob has not looked anywhere yet, so there is nothing to draw on.
+    assert_eq!(items, Value::Null);
+    let points = g.stage.players[1].client.points();
+    assert_eq!(points.len(), 1);
+    assert_eq!(points[0].name, "Ada");
+    let ahead = f64::from(points[0].pos.z) - eye[2];
+    assert!((5000.0..12_000.0).contains(&ahead), "{ahead}");
+    assert!(g.stage.players[stranger].client.points().is_empty());
+    // It goes away by itself.
+    g.run(60 * 14);
+    assert!(g.stage.players[1].client.points().is_empty());
 }

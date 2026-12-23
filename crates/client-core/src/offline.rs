@@ -243,6 +243,9 @@ impl Offline {
             // Carts drive on a server only.
             | PlayerCommand::SetRoute { .. }
             | PlayerCommand::AssignCart { .. }
+            // A team's map is the server's.
+            | PlayerCommand::Mark { .. }
+            | PlayerCommand::Unmark { .. }
             | PlayerCommand::OfferTrade { .. }
             | PlayerCommand::RobCart { .. } => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),

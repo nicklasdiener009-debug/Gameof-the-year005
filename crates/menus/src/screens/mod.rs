@@ -5,6 +5,7 @@ pub mod bag;
 pub mod blueprints;
 pub mod build;
 pub mod character;
+pub mod chat;
 pub mod clocks;
 pub mod contract;
 mod gate;

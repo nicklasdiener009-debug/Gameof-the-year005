@@ -5,7 +5,7 @@ use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Cart, Note, Other, Parcel, Party, RoundNews, State, Vehicle, View};
+use crate::view::{Cart, Note, Other, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
 use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
@@ -480,7 +480,7 @@ impl Online {
         }
     }
 
-    fn put(&mut self, message: &ClientMessage) {
+    pub(crate) fn put(&mut self, message: &ClientMessage) {
         if let (Some(line), Ok((channel, bytes))) = (&mut self.line, message.encode()) {
             // When the connection is over, `Disconnected` will say so.
             let _ = line.send(channel, bytes);
@@ -542,6 +542,10 @@ impl Online {
             }
             ServerMessage::Unlocks { list } => view.unlocked(&list),
             ServerMessage::Team { news } => view.team_news(news),
+            ServerMessage::Mates { list } => view.mates = list,
+            ServerMessage::Said { player, name, text } => view.talk.said(player, name, text),
+            ServerMessage::Pointed { player, name, pos } => view.talk.pointed(player, name, pos),
+            ServerMessage::TeamMap { marks, found, built } => view.team_map = TeamMap { marks, found, built },
             ServerMessage::Bag { slots } => {
                 view.slots = slots;
                 self.bag_came = true;
@@ -742,6 +746,8 @@ impl Online {
         self.vehicles.clear();
         self.carts.clear();
         view.routes.clear();
+        view.mates.clear();
+        view.talk.points.clear();
         view.offers.clear();
         view.parcels.clear();
         self.asked.clear();

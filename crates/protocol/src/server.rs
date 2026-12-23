@@ -20,6 +20,11 @@ const MOST_WAY: usize = 18;
 const MOST_STOPS: usize = 8;
 const MOST_WANTED: usize = 256;
 const LONGEST_REASON: usize = 1000;
+/// Metres along a side of the squares in `TeamMap::built`.
+pub const BUILT_SQUARE_M: i32 = 8;
+pub const MOST_BUILT_SQUARES: usize = 8000;
+const MOST_MATES: usize = 64;
+const MOST_FOUND: usize = 1024;
 /// Bytes.
 pub const LONGEST_WORLD_NAME: usize = 120;
 pub const MOST_TEAMS_TOLD: usize = 64;
@@ -107,6 +112,12 @@ messages! {
         33 Gear { gear: [u8; 4] } Reliable 8;
         /// All the pieces of gear this player owns. Whenever that changes, and after `Welcome` unless there are none.
         43 Pieces { list: Vec<PieceSeen> } Reliable 512;
+        /// Where the others of the own team are, wherever that is, once a second. Never
+        /// anybody of another team. Reliable, so that the last one is never lost.
+        35 Mates { list: Vec<Mate> } Reliable 8 * 1024;
+        /// The own team's map, whenever something on it changes: the marks, the places that
+        /// were found, and the squares of `BUILT_SQUARE_M` metres with something built in them.
+        36 TeamMap { marks: Vec<MarkSeen>, found: Vec<(i32, i32)>, built: Vec<(i16, i16)> } Reliable LIST_BYTES;
         /// All barter offers of all teams, whenever they change. The list replaces the one before.
         37 TradeOffers { list: Vec<OfferSeen> } Reliable LIST_BYTES;
         /// At home, to the members of a team, whenever it changes: who of them wants to set
@@ -119,7 +130,21 @@ messages! {
         /// Before a `Bye` with `Crossing`: the other world's server is at `address`, and
         /// `ticket` is the token to come in with. Its next `Bye` with `Crossing` means home.
         45 Abroad { address: String, ticket: String } Reliable 512;
+        /// Somebody of the own team said something, the own lines included.
+        41 Said { player: PlayerId, name: String, text: String } Reliable 1024;
+        /// Somebody of the own team points at a place, oneself included.
+        42 Pointed { player: PlayerId, name: String, pos: Pos } Reliable 256;
     }
+}
+
+wire_struct! {
+    pub struct Mate { pub player: PlayerId, pub name: String, pub x: i32, pub z: i32, pub turn: u16 }
+}
+
+wire_struct! {
+    /// Places in millimetres. `kind` is one of `ff_api::MARK_KINDS`.
+    #[derive(Copy)]
+    pub struct MarkSeen { pub id: EntityId, pub x: i32, pub z: i32, pub kind: u8 }
 }
 
 wire_struct! {
@@ -639,6 +664,15 @@ impl ServerMessage {
             }
             Self::Gear { gear } => ff_combat::Gear::from_bytes(*gear).is_some(),
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
+            Self::Said { name, text, .. } => name.len() <= LONGEST_NAME_BYTES && text.len() <= crate::MOST_SAID_BYTES,
+            Self::Pointed { name, .. } => name.len() <= LONGEST_NAME_BYTES,
+            Self::Mates { list } => list.len() <= MOST_MATES && list.iter().all(|m| m.name.len() <= LONGEST_NAME_BYTES),
+            Self::TeamMap { marks, found, built } => {
+                marks.len() <= ff_api::MOST_MARKS
+                    && marks.iter().all(|m| m.kind < ff_api::MARK_KINDS)
+                    && found.len() <= MOST_FOUND
+                    && built.len() <= MOST_BUILT_SQUARES
+            }
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
                 let n = &news;

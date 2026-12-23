@@ -16,9 +16,7 @@ use ff_content::{
     Amounts, Content, ItemId, MachineId, MachineKind, Source, TransportId, TransportKind, Unlock, UnlockId,
 };
 use ff_hands::{Section, What};
-use ff_protocol::{
-    BodyNews, CartTrip, End, JoinCode, Moving, OfferSeen, PieceSeen, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES,
-};
+use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, OfferSeen, PieceSeen, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES, MarkSeen, Mate};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -184,6 +182,80 @@ pub struct Other {
     pub does: BodyNews,
 }
 
+/// A line of chat of the own team. `serial` rises with each one.
+#[derive(Clone, Debug)]
+pub struct Said {
+    pub serial: u32,
+    pub player: PlayerId,
+    pub name: String,
+    pub text: String,
+    /// Microseconds since it came.
+    pub age_us: u64,
+}
+
+/// A place somebody of the own team points at, in millimetres.
+#[derive(Clone, Debug)]
+pub struct Point {
+    pub player: PlayerId,
+    pub name: String,
+    pub pos: Pos,
+    pub age_us: u64,
+}
+
+/// Players whose pointing shows at once.
+const MOST_POINTED: usize = 16;
+/// Lines of chat that are kept.
+const MOST_LINES: usize = 50;
+/// A place pointed at shows for so long.
+pub const POINT_US: u64 = 12_000_000;
+
+/// What the own team said and pointed at.
+#[derive(Default)]
+pub struct Talk {
+    pub lines: Vec<Said>,
+    /// At most one for each player: the newest.
+    pub points: Vec<Point>,
+    heard: u32,
+}
+
+impl Talk {
+    pub fn said(&mut self, player: PlayerId, name: String, text: String) {
+        if self.lines.len() >= MOST_LINES {
+            self.lines.remove(0);
+        }
+        self.heard = self.heard.wrapping_add(1);
+        self.lines.push(Said { serial: self.heard, player, name, text, age_us: 0 });
+    }
+
+    pub fn pointed(&mut self, player: PlayerId, name: String, pos: Pos) {
+        self.points.retain(|p| p.player != player);
+        // A server can name any number of players.
+        if self.points.len() >= MOST_POINTED {
+            self.points.remove(0);
+        }
+        self.points.push(Point { player, name, pos, age_us: 0 });
+    }
+
+    pub fn pass(&mut self, us: u64) {
+        for line in &mut self.lines {
+            line.age_us = line.age_us.saturating_add(us);
+        }
+        for point in &mut self.points {
+            point.age_us = point.age_us.saturating_add(us);
+        }
+        self.points.retain(|p| p.age_us < POINT_US);
+    }
+}
+
+/// The own team's map as the server last told it. Places in millimetres.
+#[derive(Clone, Default, Debug)]
+pub struct TeamMap {
+    pub marks: Vec<MarkSeen>,
+    pub found: Vec<(i32, i32)>,
+    /// By squares of `BUILT_SQUARE_M` metres.
+    pub built: Vec<(i16, i16)>,
+}
+
 /// Goods on the ground that wait to be taken.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Parcel {
@@ -243,6 +315,10 @@ pub struct View {
     pub progress: TeamNews,
     /// Where a key part lies on the ground, as the raid news last told it.
     pub part_lies: Option<Pos>,
+    /// The others of the own team, wherever they are.
+    pub mates: Vec<Mate>,
+    pub team_map: TeamMap,
+    pub talk: Talk,
     /// Lets others into the team. Empty before the server has let us in, and without one.
     pub join_code: JoinCode,
     /// Counts the changes of `unlocks`, `progress` and `join_code`.
@@ -292,6 +368,9 @@ impl View {
             unlocks: Some(BTreeSet::new()),
             progress: TeamNews::default(),
             part_lies: None,
+            mates: vec![],
+            team_map: TeamMap::default(),
+            talk: Talk::default(),
             join_code: JoinCode::default(),
             learned: 0,
             party: None,
@@ -1034,6 +1113,7 @@ impl View {
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
             PlayerCommand::Equip { .. } => {}
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} | PlayerCommand::SetCrest { .. } => {}
+            PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => {}
             PlayerCommand::SetLook { look } => {
                 ff_api::Look::from_bytes(look.bytes()).ok_or(Refusal::Invalid {})?;
             }
