@@ -50,7 +50,7 @@ impl World {
         // Time never goes back in a world.
         let _ = market.advance_to(tick);
         let bell = market.bell();
-        for (site, team) in &self.sites.homes {
+        for (site, (team, _)) in &self.sites.held {
             for (_, recipe, runs) in self.factory.finished(*site) {
                 let Some(recipe) = self.content.recipe(recipe) else { continue };
                 for (item, amount) in &recipe.outputs {
