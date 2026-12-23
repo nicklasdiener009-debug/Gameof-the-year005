@@ -24,7 +24,7 @@ pub(crate) struct RaidHours {
     pub(crate) rules: Rules,
     pub(crate) raids: Raids,
     pub(crate) raiders: Raiders,
-    seen: Seen,
+    pub(crate) seen: Seen,
     /// Ticks in which at least one of the team was here.
     played: BTreeMap<TeamId, u64>,
     /// Teams that have played since the day of this world began.

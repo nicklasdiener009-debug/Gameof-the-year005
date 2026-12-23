@@ -36,7 +36,7 @@ wire_struct! {
 
 impl Guests {
     pub(crate) fn is_empty(&self) -> bool {
-        self.here.is_empty() && self.leaving.is_empty() && self.brought.is_empty()
+        self.here.is_empty() && self.leaving.is_empty() && self.brought.is_empty() && self.left.is_empty()
     }
 
     pub(crate) fn read(w: &World, r: &mut Reader) -> Result<Self, Bad> {
@@ -156,7 +156,10 @@ impl World {
         if here {
             let _ = self.leave(player);
         }
-        self.players.put_away(player);
+        // Nothing of them stays: the next raid's team starts empty.
+        self.left.remove(&player);
+        self.hours.seen.remove(&player);
+        self.players.forget(player);
         self.guests.leaving.insert(guest.trip, home);
     }
 

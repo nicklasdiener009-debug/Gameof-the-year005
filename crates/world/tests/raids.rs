@@ -423,7 +423,7 @@ mod here {
         let step = PlayerCommand::Move { right: east, forward: Axis::new(0), turn: 0, jump: false, sprint: true };
         g.try_as(zed, step).unwrap();
         for _ in 0..60 * 60 {
-            if !g.w.players().get(zed).unwrap().here {
+            if g.w.players().get(zed).is_none() {
                 break;
             }
             g.run(1);
@@ -433,10 +433,23 @@ mod here {
         let trip = TripId { home: 9, epoch: 1, counter: 1 };
         let goods: u64 = g.w.guests().leaving[&trip].values().sum();
         assert_eq!(goods, 5);
-        assert!(g.w.guests().here.is_empty() && !g.w.players().get(zed).unwrap().here);
+        assert!(g.w.guests().here.is_empty() && g.w.players().get(zed).is_none());
+        loaded(&g.w, &g.w.sections()).unwrap();
         assert!(g.w.imbalance().is_empty(), "{:?}", g.w.imbalance());
         server(&mut g.w, ServerCommand::VisitSettled { trip }).unwrap();
         assert!(g.w.guests().leaving.is_empty());
+        let saved = loaded(&g.w, &g.w.sections()).unwrap();
+        assert!(saved.imbalance().is_empty(), "{:?}", saved.imbalance());
+    }
+
+    #[test]
+    fn guest_places_are_free_again() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        from_outside(&mut g, &all, 700);
+        for number in 1..8 {
+            let zed = visits(&mut g, 700, number, 1);
+            g.try_as(zed, PlayerCommand::Exit {}).unwrap();
+        }
     }
 
     #[test]
@@ -449,7 +462,7 @@ mod here {
         seconds(&mut g, 600);
         let trip = TripId { home: 9, epoch: 1, counter: 2 };
         assert_eq!(g.w.guests().leaving[&trip].len(), 0);
-        assert_eq!(count(&g, zed, "plank"), 0);
+        assert!(g.w.players().get(zed).is_none());
         assert!(g.w.imbalance().is_empty(), "{:?}", g.w.imbalance());
     }
 

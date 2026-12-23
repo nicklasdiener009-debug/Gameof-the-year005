@@ -67,9 +67,12 @@ impl World {
     }
 
     pub(crate) fn depart(&mut self, player: PlayerId, home: u64, host: u64) -> Result<(), Refusal> {
-        // Whoever crossed to a raid has been asked already.
-        if self.hours.raids.away_in(player).is_none() {
-            self.may_set_off(player)?;
+        // Asked again for a raider who has crossed: they may have picked something up since.
+        // Then they didn't go, and can cross anew.
+        if let Err(no) = self.may_set_off(player) {
+            let now = self.tick();
+            self.hours.raids.home_again(&self.hours.rules, now, player, true);
+            return Err(no);
         }
         let p = self.players.get(player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let mut goods = Goods::new();
