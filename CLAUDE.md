@@ -2,7 +2,7 @@
 
 Start at `docs/plan/MAP.md`, then read only the part of `docs/plan/STRUCTURE.md` about your area. Change only the folders your area owns.
 
-- **Before a pull request:** `python3 tools/ci/check.py` must be green on exactly what you push. Never skip or loosen a check.
+- **Before a pull request:** test what you changed (`cargo test -p ff-<crate>`), then push. GitHub runs the whole check and only a green one is merged, so don't run all of it here first. Never skip or loosen a check.
 - **Everything here is public.** No personal details, chat texts, tokens or paths of our own machines, in files, commit messages or pull requests. Assets only when their licence allows sharing the files themselves.
 - **Never push to main.** Only the builds and merging thread merges.
 - **Pull request ready?** Send its number to the thread "Speed up tests and merging". It merges what is green and complete. Not ready yet: open it as a draft.
@@ -26,7 +26,7 @@ Never at the cost of correctness, stability, game quality or a needed check.
 
 - Search before reading, and read the part you need. Don't reread what has not changed or redo research that is written down.
 - Keep command output short: quiet flags, filters, `tail`. Read the failing lines, not the whole log.
-- While working, test only what you changed (`cargo test -p ff-<crate>`, `check.py --since origin/main`). The full check is for what you push, once.
+- While working, test only what you changed (`cargo test -p ff-<crate>`, `check.py --since origin/main`). The full check runs on GitHub.
 - Diagnose before changing. After two failed tries, rethink, and use a stronger model for it.
 - Model: the everyday one for building, testing and plain debugging; the strongest only for hard architecture, rules, debugging and optimisation. Helpers only when they save more than they cost.
 - Make the smallest change that does the job: reuse what is there, keep old saves loading, no unrelated refactoring, nothing built for later.
