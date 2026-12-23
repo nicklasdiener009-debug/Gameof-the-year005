@@ -5,14 +5,14 @@ use crate::doing::Doings;
 use crate::fights;
 use crate::game::{Game, KEPT_ANSWERS};
 use ff_animals::Gait;
-use ff_api::{BuildKind, EntityId, Event, PlayerCommand, PlayerId, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{BuildKind, EntityId, Event, Ground, PlayerCommand, PlayerId, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{Pos, Section, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving, Numbered,
-    Offer, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Answer, Answered, Body, BodyNews, CartSeen, Delivery, GameSeen, LessonNews, Mount, MountPlace, MoveInbox, Moving,
+    Numbered, Offer, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews, MOST_GAME,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -25,6 +25,10 @@ const MARGIN_MM: u64 = 20_000;
 /// shows at once. Nothing may show later than half a second after it comes into sight, and
 /// the way to the client is part of that.
 const LOOK_EVERY_TICKS: u64 = 8;
+/// Where the game in the wild is, is told this often.
+const GAME_EVERY_TICKS: u64 = 2;
+/// So far the game is seen.
+const GAME_SIGHT_MM: u64 = 120_000;
 /// So many who have just come look around for the first time in one tick. The others wait.
 const FIRST_LOOKS: u32 = 4;
 /// Commands a second, and how many may come at once.
@@ -336,6 +340,9 @@ impl Guest {
         }
         self.look_at_mounts(game, me, tick, &mut out);
         self.look_at_carts(game, me, news, tick, &mut out);
+        if tick.is_multiple_of(GAME_EVERY_TICKS) {
+            out.extend(self.look_at_game(game, me));
+        }
         self.look_at_doings(game, me, news, &known, &mut out);
         out.extend(self.bodies(game, me, news));
         let mut still = self.fights_over;
@@ -526,6 +533,27 @@ impl Guest {
     }
 
     /// Horses and hand carts: new ones, their luggage, where they are, and which are gone.
+    /// The deer, boar and hares near a player, the nearest first. Nothing when there are none.
+    fn look_at_game(&self, game: &Game, me: &Player) -> Option<ServerMessage> {
+        let world = &game.world;
+        if world.round().is_some() {
+            return None;
+        }
+        let (step, map) = (world.step(), world.map());
+        let here = Pos::new(me.pos.x, 0, me.pos.z);
+        let mut near: Vec<_> =
+            world.wild().all(step).filter(|a| Pos::new(a.x, 0, a.z).within(here, GAME_SIGHT_MM)).collect();
+        near.sort_by_key(|a| (Pos::new(a.x, 0, a.z).distance2(here), a.id));
+        near.truncate(MOST_GAME);
+        let seen = |a: &ff_animals::wild::Seen| {
+            // It looks where it is going; standing still it looks north.
+            let next = world.wild().look(a.id, step + u64::from(a.id % 3) + 6).unwrap_or(*a);
+            let pos = Pos::new(a.x, map.height(a.x, a.z), a.z);
+            GameSeen { id: a.id, kind: a.kind, pos, heading: heading(next.x - a.x, next.z - a.z), fleeing: a.fleeing }
+        };
+        (!near.is_empty()).then(|| ServerMessage::Game { step, list: near.iter().map(seen).collect() })
+    }
+
     fn look_at_mounts(&mut self, game: &Game, me: &Player, tick: u64, out: &mut Vec<ServerMessage>) {
         let world = &game.world;
         let (mut new, mut places) = (Vec::new(), Vec::new());
@@ -674,6 +702,12 @@ fn shown(entity: EntityId, built: &Built) -> Placed {
         ff_building::Shape::Line { kind, from, to, points } => Shape::Line { kind, from, to, points },
     };
     Placed { entity, team: built.team, site: built.site, shape }
+}
+
+/// The way of a step as the game counts angles: 0 north, a quarter turn east.
+fn heading(dx: i32, dz: i32) -> u16 {
+    let along = |a: u16| i64::from(dx) * i64::from(ff_base::sin(a)) + i64::from(dz) * i64::from(ff_base::cos(a));
+    (0..64u16).map(|n| n * 1024).rev().max_by_key(|a| along(*a)).unwrap_or(0)
 }
 
 #[cfg(test)]

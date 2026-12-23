@@ -16,17 +16,24 @@ using FFAnimal::Kind;
 
 namespace
 {
-	const FLinearColor Wool(.62f, .58f, .48f), Face(.06f, .045f, .035f), Feather(.75f, .74f, .70f), Beak(.75f, .28f, .02f), Fur(.14f, .08f, .035f);
+	const FLinearColor Wool(.62f, .58f, .48f), Face(.06f, .045f, .035f), Feather(.75f, .74f, .70f), Beak(.75f, .28f, .02f), Fur(.14f, .08f, .035f), Hide(.32f, .17f, .06f), Antler(.45f, .36f, .24f);
 	/// Further from the eyes than this, in centimetres, a yard stands still and unseen.
 	constexpr double Seen = 9000.0;
-
-	struct FBeast
-	{
-		USceneComponent* Root;
-		USceneComponent* Neck;
-		TArray<USceneComponent*> Legs;
-	};
 }
+
+struct AFFAnimals::FBeast
+{
+	USceneComponent* Root = nullptr;
+	USceneComponent* Neck = nullptr;
+	TArray<USceneComponent*> Legs;
+};
+
+struct AFFAnimals::FWild
+{
+	FBeast Beast;
+	FVector At = FVector::ZeroVector;
+	double Walked = 0.0; // metres, for the legs
+};
 
 struct AFFAnimals::FYard
 {
@@ -43,6 +50,7 @@ struct AFFAnimals::FInside
 	bool bLearned = false;
 	TMap<int32, TPair<Kind, double>> Kinds; // machine id to its animals and half its side in metres
 	TMap<uint32, FYard> Yards;              // by entity
+	TMap<uint32, FWild> Wild;               // by the number of the animal
 };
 
 AFFAnimals::AFFAnimals()
@@ -87,6 +95,11 @@ void AFFAnimals::OnFrame(const FfFrame& Frame)
 			Empty(One.Value);
 		}
 		In->Yards.Reset();
+		for (TPair<uint32, FWild>& One : In->Wild)
+		{
+			Remove(One.Value.Beast);
+		}
+		In->Wild.Reset();
 		In->Kinds.Reset();
 		In->bLearned = false;
 		In->Of = Link->Client();
@@ -134,33 +147,35 @@ void AFFAnimals::OnFrame(const FfFrame& Frame)
 	}
 }
 
+USceneComponent* AFFAnimals::Joint(USceneComponent* On, const FVector& At)
+{
+	USceneComponent* Made = NewObject<USceneComponent>(this);
+	Made->SetupAttachment(On);
+	Made->SetRelativeLocation(At);
+	Made->RegisterComponent();
+	Parts.Add(Made);
+	return Made;
+}
+
+void AFFAnimals::Shape(USceneComponent* On, UStaticMesh* Mesh, const FVector& At, const FVector& Size, const FLinearColor& Colour)
+{
+	UStaticMeshComponent* Made = NewObject<UStaticMeshComponent>(this);
+	Made->SetStaticMesh(Mesh);
+	Made->SetupAttachment(On);
+	Made->SetRelativeLocation(At);
+	// the basic shapes are 100 cm across
+	Made->SetRelativeScale3D(Size / 100.0);
+	Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Made->RegisterComponent();
+	if (UMaterialInstanceDynamic* Paint = Made->CreateAndSetMaterialInstanceDynamic(0))
+	{
+		Paint->SetVectorParameterValue(TEXT("Color"), Colour);
+	}
+	Parts.Add(Made);
+}
+
 void AFFAnimals::Fill(FYard& Yard)
 {
-	const auto Joint = [this](USceneComponent* On, const FVector& At)
-	{
-		USceneComponent* Made = NewObject<USceneComponent>(this);
-		Made->SetupAttachment(On);
-		Made->SetRelativeLocation(At);
-		Made->RegisterComponent();
-		Parts.Add(Made);
-		return Made;
-	};
-	const auto Shape = [this](USceneComponent* On, UStaticMesh* Mesh, const FVector& At, const FVector& Size, const FLinearColor& Colour)
-	{
-		UStaticMeshComponent* Made = NewObject<UStaticMeshComponent>(this);
-		Made->SetStaticMesh(Mesh);
-		Made->SetupAttachment(On);
-		Made->SetRelativeLocation(At);
-		// the basic shapes are 100 cm across
-		Made->SetRelativeScale3D(Size / 100.0);
-		Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Made->RegisterComponent();
-		if (UMaterialInstanceDynamic* Paint = Made->CreateAndSetMaterialInstanceDynamic(0))
-		{
-			Paint->SetVectorParameterValue(TEXT("Color"), Colour);
-		}
-		Parts.Add(Made);
-	};
 	for (int32 Index = 0; Index < FFAnimal::Of(Yard.What).Count; ++Index)
 	{
 		FBeast Beast;
@@ -205,18 +220,101 @@ void AFFAnimals::Fill(FYard& Yard)
 	}
 }
 
+/// A deer (0), boar (1) or hare (2) of the wild.
+void AFFAnimals::FillWild(FBeast& Beast, uint32 What)
+{
+	Beast.Root = Joint(RootComponent, FVector::ZeroVector);
+	const auto Legs = [&](double Hip, double Along, double Apart, double Thick, const FLinearColor& Colour)
+	{
+		for (int32 Leg = 0; Leg < 4; ++Leg)
+		{
+			USceneComponent* Made = Joint(Beast.Root, FVector(Leg < 2 ? Along : -Along, Leg % 2 ? Apart : -Apart, Hip));
+			Shape(Made, Cylinder, FVector(0.0, 0.0, -Hip / 2.0), FVector(Thick, Thick, Hip), Colour);
+			Beast.Legs.Add(Made);
+		}
+	};
+	switch (What)
+	{
+	case 0:
+		Shape(Beast.Root, Ball, FVector(0.0, 0.0, 100.0), FVector(125.0, 45.0, 55.0), Hide);
+		Beast.Neck = Joint(Beast.Root, FVector(48.0, 0.0, 110.0));
+		Shape(Beast.Neck, Box, FVector(14.0, 0.0, 22.0), FVector(16.0, 16.0, 55.0), Hide);
+		Shape(Beast.Neck, Ball, FVector(26.0, 0.0, 50.0), FVector(36.0, 18.0, 20.0), Hide);
+		Shape(Beast.Neck, Box, FVector(18.0, -9.0, 70.0), FVector(4.0, 4.0, 30.0), Antler);
+		Shape(Beast.Neck, Box, FVector(18.0, 9.0, 70.0), FVector(4.0, 4.0, 30.0), Antler);
+		Legs(80.0, 38.0, 13.0, 9.0, Hide);
+		break;
+	case 1:
+		Shape(Beast.Root, Ball, FVector(0.0, 0.0, 58.0), FVector(120.0, 62.0, 66.0), Fur);
+		Beast.Neck = Joint(Beast.Root, FVector(48.0, 0.0, 62.0));
+		Shape(Beast.Neck, Ball, FVector(18.0, 0.0, -4.0), FVector(48.0, 34.0, 34.0), Fur);
+		Shape(Beast.Neck, Box, FVector(42.0, 0.0, -10.0), FVector(16.0, 14.0, 12.0), Face);
+		Legs(34.0, 36.0, 18.0, 12.0, Face);
+		break;
+	default:
+		Shape(Beast.Root, Ball, FVector(0.0, 0.0, 22.0), FVector(38.0, 20.0, 24.0), Antler);
+		Beast.Neck = Joint(Beast.Root, FVector(14.0, 0.0, 28.0));
+		Shape(Beast.Neck, Ball, FVector(8.0, 0.0, 6.0), FVector(16.0, 13.0, 13.0), Antler);
+		Shape(Beast.Neck, Box, FVector(4.0, -4.0, 20.0), FVector(3.0, 4.0, 18.0), Antler);
+		Shape(Beast.Neck, Box, FVector(4.0, 4.0, 20.0), FVector(3.0, 4.0, 18.0), Antler);
+		Legs(14.0, 11.0, 7.0, 5.0, Antler);
+		break;
+	}
+}
+
+/// The game is where the server says it is.
+void AFFAnimals::DrawWild(const FfFrame& Frame)
+{
+	TSet<uint32> There;
+	for (size_t I = 0; I < Frame.animal_count; ++I)
+	{
+		const FfAnimal& Is = Frame.animals[I];
+		There.Add(Is.id);
+		FWild& One = In->Wild.FindOrAdd(Is.id);
+		const FFPlace::Cm Cm = FFPlace::FromMetres(Is.feet.x, Is.feet.y, Is.feet.z);
+		const FVector At(Cm.X, Cm.Y, Cm.Z);
+		if (!One.Beast.Root)
+		{
+			FillWild(One.Beast, Is.kind);
+			One.At = At;
+		}
+		const double Moved = FVector::Dist2D(At, One.At);
+		One.At = At;
+		One.Walked += Moved / 100.0;
+		One.Beast.Root->SetWorldLocationAndRotation(At, FRotator(0.0, FFPlace::Yaw(Is.heading), 0.0));
+		const double Swing = Moved > 0.1 ? 28.0 * FMath::Sin(One.Walked / 0.7 * UE_PI) : 0.0;
+		for (int32 Leg = 0; Leg < One.Beast.Legs.Num(); ++Leg)
+		{
+			One.Beast.Legs[Leg]->SetRelativeRotation(FRotator(Leg == 0 || Leg == 3 ? Swing : -Swing, 0.0, 0.0));
+		}
+	}
+	for (auto One = In->Wild.CreateIterator(); One; ++One)
+	{
+		if (!There.Contains(One.Key()))
+		{
+			Remove(One.Value().Beast);
+			One.RemoveCurrent();
+		}
+	}
+}
+
+void AFFAnimals::Remove(const FBeast& Beast)
+{
+	TArray<USceneComponent*> Children;
+	Beast.Root->GetChildrenComponents(true, Children);
+	Children.Add(Beast.Root);
+	for (USceneComponent* One : Children)
+	{
+		Parts.RemoveSwap(One);
+		One->DestroyComponent();
+	}
+}
+
 void AFFAnimals::Empty(FYard& Yard)
 {
 	for (const FBeast& Beast : Yard.All)
 	{
-		TArray<USceneComponent*> Children;
-		Beast.Root->GetChildrenComponents(true, Children);
-		Children.Add(Beast.Root);
-		for (USceneComponent* One : Children)
-		{
-			Parts.RemoveSwap(One);
-			One->DestroyComponent();
-		}
+		Remove(Beast);
 	}
 	Yard.All.Reset();
 }
@@ -231,6 +329,7 @@ void AFFAnimals::Tick(float DeltaTime)
 	{
 		return;
 	}
+	DrawWild(*Frame);
 	const double Time = (double(Frame->tick) + Frame->tick_part) * 0.05;
 	for (TPair<uint32, FYard>& One : In->Yards)
 	{

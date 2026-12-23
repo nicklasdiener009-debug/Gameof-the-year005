@@ -7,7 +7,7 @@ class UStaticMesh;
 class UStaticMeshComponent;
 struct FfFrame;
 
-/// Sheep in the pasture, geese in their pen, dogs at the kennel: figures of plain shapes until the animals are drawn
+/// Sheep in the pasture, geese in their pen, dogs at the kennel, and the game in the wild: figures of plain shapes until the animals are drawn
 /// properly. Only to look at.
 UCLASS()
 class FFPEOPLE_API AFFAnimals : public AActor
@@ -23,10 +23,17 @@ public:
 private:
 	struct FInside;
 	struct FYard;
+	struct FBeast;
+	struct FWild;
 
 	void OnFrame(const FfFrame& Frame);
 	void Fill(FYard& Yard);
 	void Empty(FYard& Yard);
+	USceneComponent* Joint(USceneComponent* On, const FVector& At);
+	void Shape(USceneComponent* On, UStaticMesh* Mesh, const FVector& At, const FVector& Size, const FLinearColor& Colour);
+	void FillWild(FBeast& Beast, uint32 What);
+	void DrawWild(const FfFrame& Frame);
+	void Remove(const FBeast& Beast);
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Cylinder;
 	UPROPERTY() TObjectPtr<UStaticMesh> Ball;

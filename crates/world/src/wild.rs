@@ -113,8 +113,11 @@ impl World {
             }
             Some(Shot::Killed { meat, hide }) => {
                 let found = |name, amount| Some(Stack { item: self.content.find_item(name)?, amount });
-                let got: Vec<Stack> =
-                    [found("raw_meat", meat), found("hide", hide)].into_iter().flatten().filter(|s| s.amount > 0).collect();
+                let got: Vec<Stack> = [found("raw_meat", meat), found("hide", hide)]
+                    .into_iter()
+                    .flatten()
+                    .filter(|s| s.amount > 0)
+                    .collect();
                 self.bring_home(who, got);
             }
         }

@@ -91,8 +91,20 @@ messages! {
         /// What this player fights with and wears, see `PlayerCommand::Equip`. Whenever it changes, and after
         /// `Welcome` unless it is the plain sword and clothes.
         33 Gear { gear: [u8; 4] } Reliable 8;
+        /// The game in the wild that is near, at the end of a step. One that is in none of the
+        /// newer ones is out of sight or gone.
+        44 Game { step: u64, list: Vec<GameSeen> } Lossy LARGEST_LOSSY;
     }
 }
+
+wire_struct! {
+    /// A deer, boar or hare (`kind` 0, 1, 2). `pos` is between its feet, `heading` in 1/65536 of a turn.
+    #[derive(Copy)]
+    pub struct GameSeen { pub id: u16, pub kind: u8, pub pos: Pos, pub heading: u16, pub fleeing: bool }
+}
+
+/// No more of the game is told at once.
+pub const MOST_GAME: usize = 48;
 
 wire_struct! {
     #[derive(Copy)]
@@ -483,6 +495,7 @@ impl ServerMessage {
             }
             Self::Gear { gear } => ff_combat::Gear::from_bytes(*gear).is_some(),
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
+            Self::Game { list, .. } => list.len() <= MOST_GAME && list.iter().all(|a| a.kind < 3),
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
                 let lists = [news.delivery.len(), news.begun.len(), news.offers.len(), news.lessons.len()];

@@ -5,7 +5,7 @@ use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Cart, Note, Other, State, Vehicle, View};
+use crate::view::{Animal, Cart, Note, Other, State, Vehicle, View};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
 use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
@@ -16,8 +16,8 @@ use ff_factory::Factory;
 use ff_net::{Channel, Connection, Event, Fault, Fingerprint, Limits, Reason};
 use ff_players::{Input, Motion};
 use ff_protocol::{
-    Answer, Answered, Body, CartSeen, ClientMessage, End, JoinCode, Mount, MountPlace, Move, Numbered, Opening,
-    OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES, LOOK_UP_DEGREES,
+    Answer, Answered, Body, CartSeen, ClientMessage, End, GameSeen, JoinCode, Mount, MountPlace, Move, Numbered,
+    Opening, OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES, LOOK_UP_DEGREES,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
@@ -219,6 +219,8 @@ pub struct Online {
     doings: Doings,
     vehicles: BTreeMap<EntityId, Known>,
     carts: BTreeMap<EntityId, CartSeen>,
+    /// Each animal as last heard of, and as heard of before that.
+    game: BTreeMap<u16, [(u64, GameSeen); 2]>,
     rules: Rules,
     pub mirrors: BTreeMap<SiteId, Mirror>,
     asked: BTreeMap<SiteId, u64>,
@@ -275,6 +277,7 @@ impl Online {
             doings: Doings::default(),
             vehicles: BTreeMap::new(),
             carts: BTreeMap::new(),
+            game: BTreeMap::new(),
             rules: Rules::new(&view.content)?,
             mirrors: BTreeMap::new(),
             asked: BTreeMap::new(),
@@ -535,6 +538,17 @@ impl Online {
                 gone.iter().for_each(|e| drop(view.routes.remove(e)));
                 view.routes.extend(list.into_iter().map(|r| (r.entity, r.stops)));
             }
+            ServerMessage::Game { step, list } => {
+                if step.saturating_sub(self.times.last()) > MOST_JUMP {
+                    return self.impossible(view);
+                }
+                for a in list {
+                    let known = self.game.entry(a.id).or_insert([(step, a); 2]);
+                    if step > known[1].0 {
+                        *known = [known[1], (step, a)];
+                    }
+                }
+            }
             ServerMessage::Rides { step, list } => {
                 for place in list {
                     if let Some(known) = self.vehicles.get_mut(&place.entity) {
@@ -607,6 +621,7 @@ impl Online {
         self.doings.clear();
         self.vehicles.clear();
         self.carts.clear();
+        self.game.clear();
         view.routes.clear();
         self.asked.clear();
         self.sent_sites.clear();
@@ -845,6 +860,8 @@ impl Online {
         self.fights.show(now, me, &view.walker, &mut view.swords);
         view.armed = self.fights.is_armed();
         view.carts = self.carts.values().map(|c| drive(c, now / STEPS_PER_TICK as f64, &view.land)).collect();
+        self.game.retain(|_, [_, last]| now <= last.0 as f64 + GAME_KEPT_STEPS);
+        view.animals = self.game.values().map(|[from, to]| animal(from, to, now)).collect();
         view.vehicles.clear();
         for Known { what, seen } in self.vehicles.values_mut() {
             let Some(d) = seen.show(now, microseconds) else { continue };
@@ -865,6 +882,19 @@ impl Online {
             });
         }
     }
+}
+
+/// So long an animal of which nothing more is heard is still shown.
+const GAME_KEPT_STEPS: f64 = 30.0;
+
+/// Where an animal is drawn at `now`, between the last two things heard of it.
+fn animal(from: &(u64, GameSeen), to: &(u64, GameSeen), now: f64) -> Animal {
+    let span = to.0.saturating_sub(from.0);
+    let part = if span == 0 || span > 30 { 1.0 } else { ((now - from.0 as f64) / span as f64).clamp(0.0, 1.0) };
+    let at = |a: i32, b: i32| f64::from(a) + (f64::from(b) - f64::from(a)) * part;
+    let (a, b) = (from.1.pos, to.1.pos);
+    let feet = [at(a.x, b.x), at(a.y, b.y), at(a.z, b.z)];
+    Animal { id: to.1.id, kind: to.1.kind, feet, heading: to.1.heading, fleeing: to.1.fleeing }
 }
 
 /// A step of somebody without a sword in the hand.

@@ -225,6 +225,15 @@ typedef struct FfBody {
     int32_t worn[7];      /* items, or -1: head, chest, stomach, left arm, right arm, left leg, right leg */
 } FfBody;
 
+/* A deer, boar or hare in the wild. An arrow hunts it. */
+typedef struct FfAnimal {
+    uint32_t id;      /* stays for as long as the animal lives */
+    uint32_t kind;    /* 0 a deer, 1 a boar, 2 a hare */
+    FfPoint feet;
+    uint32_t heading; /* 1/65536 of a turn */
+    uint32_t fleeing; /* 1: it runs */
+} FfAnimal;
+
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */
 typedef struct FfVehicle {
     uint32_t entity;
@@ -454,6 +463,8 @@ typedef struct FfFrame {
     float next_try;   /* seconds until the next try to connect; 0 while one runs or the line stands */
     uint32_t reserved3;
     const FfFights *fights; /* never NULL */
+    const FfAnimal *animals; /* the game in the wild that is near */
+    size_t animal_count;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */
