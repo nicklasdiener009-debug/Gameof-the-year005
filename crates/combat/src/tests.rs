@@ -2253,7 +2253,7 @@ fn whoever_is_put_somewhere_can_be_saved() {
 
 fn gear(weapon: &str, make: &str) -> Gear {
     let number = |all: &[&str], name| all.iter().position(|n| *n == name).unwrap() as u8;
-    Gear { weapon: number(&WEAPONS, weapon), armour: [number(&MAKES, make); 3] }
+    Gear { weapon: number(&WEAPONS, weapon), armour: [number(&MAKES, make); 3], fine: false }
 }
 
 /// Two computer fighters of equal skill, for at most a minute. Each comes as near as the own weapon needs, strikes from

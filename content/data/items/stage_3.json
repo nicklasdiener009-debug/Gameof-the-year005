@@ -62,6 +62,7 @@
   {"id": "storm_sails", "name": "Storm Sails", "form": "solid", "stage": "windows", "category": "machine_part", "stack": 20, "value": 86},
   {"id": "reefed_sails", "name": "Reefed Sails", "form": "solid", "stage": "windows", "category": "machine_part", "stack": 20, "value": 101},
   {"id": "barley_mash", "name": "Barley Mash", "form": "liquid", "stage": "windows", "category": "liquid", "color": "#c2a05e"},
+  {"id": "strong_ale", "name": "Strong Ale", "form": "solid", "stage": "windows", "category": "food", "stack": 20, "value": 5},
   {"id": "strong_wine", "name": "Strong Barley Wine", "form": "solid", "stage": "windows", "category": "treatment", "stack": 20, "value": 11},
   {"id": "poppy_brew", "name": "Poppy Brew", "form": "solid", "stage": "windows", "category": "treatment", "stack": 20, "value": 17},
   {"id": "wire_cutters", "name": "Wire Cutters", "form": "solid", "stage": "windows", "category": "raid_tool", "stack": 20, "value": 16},

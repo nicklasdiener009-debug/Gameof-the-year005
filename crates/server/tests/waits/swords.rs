@@ -205,3 +205,121 @@ fn a_flood_of_swings_is_one_a_step() {
     assert!(grown < steps * 60, "{grown} bytes in {steps} steps");
     assert!(!a.raw.over && b.told().is_none());
 }
+
+#[test]
+fn what_each_chose_reaches_both_and_stays() {
+    let mut s = Stage::with("gear", FAST, easy_content());
+    let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
+    let axe_in_plate = [1, 3, 3, 3];
+    // Ada makes three pieces of plate
+    for (n, piece) in ["~plate_helm", "~plate_breast", "~plate_legs"].into_iter().enumerate() {
+        let recipe = s.server().game().world.content().find_recipe(piece).unwrap();
+        a.raw.command(1 + n as u32, PlayerCommand::CraftByHand { recipe, times: 1 });
+    }
+    for _ in 0..30 {
+        s.frame();
+    }
+    a.raw.command(4, PlayerCommand::Equip { gear: axe_in_plate });
+    a.raw.command(5, PlayerCommand::Draw {});
+    a.raw.command(6, PlayerCommand::Equip { gear: [2, 0, 0, 0] });
+    a.raw.until(&mut s, "answers", |r| r.answer(6).is_some());
+    assert_eq!(a.raw.answer(4), Some(Answer::Done {}));
+    // not with a sword drawn
+    assert_eq!(a.raw.answer(6), Some(Answer::Refused { why: Refusal::Busy {} }));
+    // three pieces of her own, and nobody else is told of them
+    let pieces = |one: &Sword| {
+        one.raw.heard.iter().rev().find_map(|m| match m {
+            ServerMessage::Pieces { list } => Some(list.iter().map(|p| (p.maker, p.left)).collect::<Vec<_>>()),
+            _ => None,
+        })
+    };
+    let team = s.server().game().world.players().get(a.id).unwrap().team;
+    assert_eq!((pieces(&a), pieces(&b)), (Some(vec![(team, 30); 3]), None));
+    let gear = |one: &Sword| {
+        one.raw.heard.iter().rev().find_map(|m| match m {
+            ServerMessage::Gear { gear } => Some(*gear),
+            _ => None,
+        })
+    };
+    assert_eq!((gear(&a), gear(&b)), (Some(axe_in_plate), None));
+
+    b.raw.command(1, PlayerCommand::Draw {});
+    for _ in 0..200 {
+        both(&mut s, &mut a, &mut b, (REST, 0), (REST, 0));
+    }
+    assert_eq!(b.told().unwrap().3[0].gear, axe_in_plate);
+    let fighter = *s.server().game().world.fights().fighter(a.id).unwrap();
+    assert_eq!(fighter.gear.bytes(), axe_in_plate);
+
+    // a server that starts again knows it, also the fighter in the middle of the fight
+    while !s.server().game().world.step().is_multiple_of(ff_base::STEPS_PER_TICK) {
+        s.frame();
+    }
+    drop(s.server.take());
+    s.start(Options { new: None, ..open() });
+    let world = &s.server().game().world;
+    assert_eq!(world.fights().gear(a.id).bytes(), axe_in_plate);
+    assert_eq!(world.fights().fighter(a.id).unwrap().gear.bytes(), axe_in_plate);
+    assert_eq!(world.pieces(a.id).len(), 3);
+}
+
+#[test]
+fn an_arrow_is_told_to_both() {
+    let mut content = easy_content();
+    content.balance.insert("fight_wounds_at_home".into(), 1);
+    let mut s = Stage::with("bow", FAST, content);
+    let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
+    let arrows = s.server().game().world.content().find_recipe("~arrow").unwrap();
+    a.raw.command(1, PlayerCommand::CraftByHand { recipe: arrows, times: 1 });
+    for _ in 0..30 {
+        s.frame();
+    }
+    a.raw.command(2, PlayerCommand::Equip { gear: [ff_combat::BOW, 0, 0, 0] });
+    a.raw.command(3, PlayerCommand::Draw {});
+    b.raw.command(1, PlayerCommand::Draw {});
+    // both walk towards each other, then Ada draws the bow and lets go
+    for n in 0..3000 {
+        let world = &s.server().game().world;
+        let at = |id| world.players().get(id).unwrap().pos;
+        let near = at(a.id).distance(at(b.id)) < 6000 && world.fights().is_armed(a.id);
+        let buttons = if near && n % 150 < 100 { POWER } else { 0 };
+        both(&mut s, &mut a, &mut b, ((0, 0), buttons), (REST, 0));
+        if b.heard(|e| matches!(e, Event::Struck { .. })) {
+            break;
+        }
+    }
+    for one in [&a, &b] {
+        assert!(one.heard(|e| matches!(e, Event::Loosed { by, .. } if *by == a.id)));
+        assert!(one.heard(|e| matches!(e, Event::ArrowStopped { by, .. } if *by == a.id)));
+        assert!(one.heard(|e| matches!(e, Event::Struck { by, who, .. } if (*by, *who) == (a.id, b.id))));
+    }
+}
+
+#[test]
+fn a_spell_is_seen_coming_by_both() {
+    let mut content = easy_content();
+    content.balance.insert("fight_wounds_at_home".into(), 1);
+    content.balance.insert("fight_gale_salt".into(), 0);
+    let mut s = Stage::with("sorcery", FAST, content);
+    let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
+    a.raw.command(1, PlayerCommand::Equip { gear: [ff_combat::GALE, 0, 0, 0] });
+    a.raw.command(2, PlayerCommand::Draw {});
+    b.raw.command(1, PlayerCommand::Draw {});
+    // both walk towards each other, then Ada calls a spell onto the ground before Eve
+    for n in 0..3000 {
+        let world = &s.server().game().world;
+        let at = |id| world.players().get(id).unwrap().pos;
+        let near = at(a.id).distance(at(b.id)) < 6000 && world.fights().is_armed(a.id);
+        let buttons = if near && n % 200 < 120 { POWER } else { 0 };
+        both(&mut s, &mut a, &mut b, ((0, -14_000), buttons), (REST, 0));
+        if b.heard(|e| matches!(e, Event::Struck { .. })) {
+            break;
+        }
+    }
+    for one in [&a, &b] {
+        assert!(one.heard(|e| matches!(e, Event::Chanting { by, .. } if *by == a.id)));
+        assert!(one.heard(|e| matches!(e, Event::SpellAimed { by, spell: 0, .. } if *by == a.id)));
+        assert!(one.heard(|e| matches!(e, Event::SpellBurst { by, .. } if *by == a.id)));
+        assert!(one.heard(|e| matches!(e, Event::Struck { by, who, .. } if (*by, *who) == (a.id, b.id))));
+    }
+}

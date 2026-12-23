@@ -3,6 +3,7 @@
 //! In each step: take in messages, note each command in the log, carry it out, advance.
 //! After each tick the log is flushed, and only then anything about that tick leaves.
 
+use crate::abroad::{Abroad, TICKET};
 use crate::files;
 use crate::game::{token_hash, Entry, Game, No};
 use crate::guesses::Guesses;
@@ -10,6 +11,7 @@ use crate::guest::Guest;
 use crate::hours;
 use crate::place::Place;
 use crate::rounds::Rounds;
+use crate::talk::Talk;
 use ff_api::{Axis, PlayerCommand, PlayerId, ServerCommand, TeamId};
 use ff_base::{StateHash, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
@@ -67,6 +69,9 @@ pub struct Options {
     pub owner: Option<[u8; 32]>,
     /// Destination packs, also carried by the clients.
     pub round_maps: Vec<Arc<Map>>,
+    /// `ADDRESS#FINGERPRINT` of the lobby, which finds raids with other worlds and keeps
+    /// the ledger of the trips there. Without one, the teams here raid each other.
+    pub lobby: Option<String>,
     /// The time since 1970. Tests bring their own.
     pub clock: fn() -> Duration,
     pub limits: Limits,
@@ -89,6 +94,7 @@ impl Default for Options {
             one_team: false,
             owner: None,
             round_maps: vec![],
+            lobby: None,
             clock: hours::clock,
             limits: Limits::server(),
         }
@@ -103,6 +109,13 @@ pub(crate) struct Waiting {
     pub token: Token,
     pub run: u64,
     pub code: JoinCode,
+}
+
+impl Waiting {
+    /// With a ticket, which only says something to `abroad`: never a player of this world.
+    pub fn is_visitor(&self) -> bool {
+        self.token.0.starts_with(TICKET)
+    }
 }
 
 /// How far a connection has got.
@@ -124,13 +137,16 @@ pub(crate) enum Client {
 pub struct Server {
     pub(crate) home: Place,
     pub(crate) rounds: Rounds,
+    pub(crate) abroad: Option<Abroad>,
     pub(crate) listener: Listener,
     pub(crate) clients: BTreeMap<ConnectionId, Client>,
     guesses: Guesses,
-    opening: Opening,
+    /// How much each player may still say. It outlives their connection.
+    talk: BTreeMap<String, Talk>,
+    pub(crate) opening: Opening,
     map: StateHash,
     fingerprint: Fingerprint,
-    options: Options,
+    pub(crate) options: Options,
     /// How often the network broke down lately, and the step of the last time.
     breakdowns: (u32, u64),
     /// Bytes handed to the network so far, for measurements.
@@ -185,12 +201,16 @@ impl Server {
         let listener = Listener::open(options.listen, &identity, options.limits.clone())
             .map_err(|e| format!("can't listen on {}: {e}", options.listen))?;
         let rounds = Rounds::open(folder, content.clone(), &options, &home)?;
+        let invitation = format!("{}#{}", listener.address(), identity.fingerprint());
+        let abroad = options.lobby.as_deref().map(|l| Abroad::open(folder, l, invitation)).transpose()?;
         let mut server = Self {
             home,
             rounds,
+            abroad,
             listener,
             clients: BTreeMap::new(),
             guesses: Guesses::default(),
+            talk: BTreeMap::new(),
             opening: Opening::ours(content.hash),
             map: StateHash::of(&map.to_pack()),
             fingerprint: identity.fingerprint(),
@@ -268,6 +288,7 @@ impl Server {
         }
         if home_tick {
             self.pump()?;
+            self.pump_abroad()?;
             self.let_in_the_waiting()?;
         }
         Ok(())
@@ -319,10 +340,15 @@ impl Server {
         }) {
             let _ = self.home.carry_out(&Entry::Server { command })?;
         }
-        // No lobby yet, so nobody else can find an opponent.
         let world = &self.home.game.world;
-        if let Some(hour) = world.raids().needs_match(world.tick()) {
-            let _ = self.home.carry_out(&Entry::Server { command: ServerCommand::MatchHere { hour } })?;
+        let Some(hour) = world.raids().needs_match(world.tick()) else { return Ok(()) };
+        let commands = match &mut self.abroad {
+            Some(abroad) => abroad.open_raids((self.options.clock)().as_secs(), hour),
+            // Without a lobby nobody else can find an opponent.
+            None => vec![ServerCommand::MatchHere { hour }],
+        };
+        for command in commands {
+            let _ = self.home.carry_out(&Entry::Server { command })?;
         }
         Ok(())
     }
@@ -402,7 +428,7 @@ impl Server {
         Ok(())
     }
 
-    fn send(&mut self, id: ConnectionId, message: &ServerMessage) {
+    pub(crate) fn send(&mut self, id: ConnectionId, message: &ServerMessage) {
         match message.encode() {
             Ok((channel, bytes)) => {
                 self.bytes_out += bytes.len() as u64;
@@ -422,7 +448,7 @@ impl Server {
 
     /// The connection is over: the body stays and stands still. Commands that waited for a
     /// movement wait in vain now. Whoever put something away and quit has still done it.
-    fn leave(&mut self, id: ConnectionId) -> Result<Option<String>, String> {
+    pub(crate) fn leave(&mut self, id: ConnectionId) -> Result<Option<String>, String> {
         self.obey(id, u32::MAX)?;
         let Some(Client::Playing(guest)) = self.clients.remove(&id) else { return Ok(None) };
         if let Some(place) = guest.at.map_or(Some(&mut self.home), |id| self.rounds.places.get_mut(&id)) {
@@ -496,6 +522,8 @@ impl Server {
                 _ => self.throw_out(id, BAD_MESSAGE),
             };
         }
+        // One clock for how much may be said, wherever the player is.
+        let now = self.home.game.step();
         let Some(Client::Playing(guest)) = self.clients.get_mut(&id) else { return Ok(()) };
         let Some(place) = guest.at.map_or(Some(&mut self.home), |id| self.rounds.places.get_mut(&id)) else {
             return Ok(());
@@ -524,8 +552,36 @@ impl Server {
                 self.leave(id)?;
                 self.listener.disconnect(id);
             }
+            ClientMessage::Say { text } => {
+                let said = self.talk.entry(guest.name.clone()).or_default().said(now, guest.player, &guest.name, &text);
+                let team = guest.team;
+                if let Some(said) = said {
+                    // Wherever they are, at home or away in a round.
+                    self.tell_team(team, None, &said);
+                }
+            }
+            ClientMessage::Point { pos } => {
+                let talk = self.talk.entry(guest.name.clone()).or_default();
+                let pointed = talk.pointed(now, &place.game, guest.player, &guest.name, pos);
+                let (team, at) = (guest.team, guest.at);
+                if let Some(pointed) = pointed {
+                    // A place means something only to those on the same map.
+                    self.tell_team(team, Some(at), &pointed);
+                }
+            }
         }
         Ok(())
+    }
+
+    /// To everybody of the team who is in, and to nobody else. `at`: only to those there.
+    fn tell_team(&mut self, team: TeamId, at: Option<Option<u64>>, message: &ServerMessage) {
+        let theirs = |(id, c): (&ConnectionId, &Client)| {
+            matches!(c, Client::Playing(g) if g.team == team && at.is_none_or(|at| g.at == at)).then_some(*id)
+        };
+        let all: Vec<ConnectionId> = self.clients.iter().filter_map(theirs).collect();
+        for id in all {
+            self.send(id, message);
+        }
     }
 
     /// What anybody may know who has found this server.
@@ -571,6 +627,9 @@ impl Server {
         code: &JoinCode,
     ) -> Result<(), String> {
         let hash = token_hash(token);
+        if token.0.starts_with(TICKET) {
+            return self.visitor_hello(id, Waiting { name, team, token: token.clone(), run, code: code.clone() });
+        }
         if token.0.len() < SHORTEST_TOKEN {
             self.part(id, No::NotYou.text(), false, End::NotYou {});
             return Ok(());

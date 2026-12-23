@@ -180,10 +180,14 @@ impl Listening {
                 6 => "Event.GotUp",
                 // Only the own breath is near enough to be heard.
                 7 if Some(b.who) == me => "Event.NewBreath",
+                8 => "Event.Chanting",
+                9 => "Event.SpellAimed",
+                10 => "Event.SpellBurst",
+                11 => "Event.SpellBroken",
                 _ => continue,
             };
             // Falling and getting up come without a place: it is where the body is.
-            let at = if b.what <= 4 {
+            let at = if b.what <= 4 || b.what >= 8 {
                 Some([b.at.x, b.at.y, b.at.z].map(|v| v as f32))
             } else if Some(b.who) == me {
                 None
@@ -192,7 +196,8 @@ impl Listening {
                 let Some(body) = body else { continue };
                 Some(body.feet.map(|mm| (mm / 1000.0) as f32))
             };
-            self.event(name, 0, at);
+            // A burst that met somebody sounds like a hit.
+            self.event(name, usize::from(b.what == 10 && b.who > 0), at);
         }
     }
 
@@ -356,7 +361,9 @@ impl Listening {
         // Blows silence the music by themselves.
         // Cue 1: a stage is finished.
         let cue = u8::from(self.now < self.cue_until);
-        let stage = client.content().stage(client.progress().stage).map_or(1, |s| s.order.clamp(1, 5) as u8);
+        let own = client.content().stage(client.progress().stage).map_or(1, |s| s.order.clamp(1, 5) as u8);
+        // Once the great clock runs, its twelfth stroke sounds for everybody.
+        let stage = if client.progress().great_clock >= 5 { 5 } else { own };
         self.post.music(Mood { tension, night, stage, region, cue, scene, ..Mood::default() }, now.music);
     }
 

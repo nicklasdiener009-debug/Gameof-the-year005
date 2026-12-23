@@ -60,6 +60,12 @@ impl Raid {
         });
 
         let refused = text_of(&r["refused"]);
+        if phase == "running" && num(&r["abroad"]) > 0.0 {
+            let button = Rect::from_min_size(foot.right_top() - vec2(220.0, 0.0), vec2(220.0, 38.0));
+            if kit.button_at(ui, button, &kit.say("raid.go_over"), Kind::Main, true).clicked() {
+                next = Next::Wish(json!({"do": "raid_cross"}));
+            }
+        }
         if phase != "open" {
             return next;
         }
