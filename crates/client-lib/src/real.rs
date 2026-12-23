@@ -330,6 +330,7 @@ const LONGEST_NAME: usize = 24;
 pub(crate) fn link(client: &Client) -> Value {
     let (state, text) = match client.state() {
         State::Connecting => ("connecting", ""),
+        State::Playing if client.is_silent() => ("connecting", ""),
         State::Playing => ("playing", ""),
         State::Ended(why) => ("ended", why.as_str()),
     };
