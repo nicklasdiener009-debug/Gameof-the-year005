@@ -17,6 +17,7 @@ commands (`crates/api`), in fixed steps.
 | Market prices | `crates/economy` (numbers: `market.json`), `crates/world/src/market.rs` |
 | Home trips | `crates/world/src/travel.rs`, `crates/trips` |
 | Expedition rounds | `crates/world/src/round.rs`, `crates/expeditions` |
+| Setting off from the game | `crates/menus/src/screens/gate.rs`, the use key in `crates/client-core/src/hands.rs`, two players in `crates/server/tests/expedition.rs` |
 | Abbey chests and guard spots | `world/build_abbey.py`, `crates/world/src/abbey.rs`, `crates/content/src/loot.rs` |
 | Expedition guards (they notice, chase, strike) | `crates/world/src/guards.rs`, numbers in `content/source/expeditions.json` |
 | Two-player ledger crossing | `crates/crossing-tests/tests/crossing.rs` (set `FF_ABBEY` to the generated pack) |
@@ -24,6 +25,7 @@ commands (`crates/api`), in fixed steps.
 | Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |
 | Messages and their version | `crates/protocol/src/` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |
+| Rounds on the live server (setting off, ledger, crossing) | `crates/server/src/rounds.rs`, one world each: `place.rs`; test `crates/server/tests/expedition.rs` |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
 | Sword fights online | `crates/server/src/fights.rs`, `crates/client-core/src/fights.rs`, `crates/protocol/src/fight.rs` |
 | Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |

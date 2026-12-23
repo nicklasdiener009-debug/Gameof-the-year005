@@ -23,3 +23,5 @@ All numbers are starting values in `content/source/expeditions.json`. Nobody has
 
 2026-12-23. What the fallen left shows to players like a parcel: all that lies at one spot is one heap, once the ledger
 has closed their trip. Anybody who finds it takes from it, whole or in part; it uses the parcel messages, no new ones.
+
+- 2026-12-23: A player sets off at the Expedition Gate. The whole bag is the kit: choosing it is choosing what to carry. In a round the use key takes from the chest within reach and leaves at a way out, and no chest screen exists. The map of the expeditions is made when the game is built (`unreal/make.py`, needs numpy and scipy).

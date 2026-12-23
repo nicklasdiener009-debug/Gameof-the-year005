@@ -71,6 +71,10 @@ pub enum Use {
     Repair,
     /// Put the false key part into an own switched-off machine whose key part is out.
     Decoy,
+    /// Leave an expedition at the way out, or take its stairs.
+    Leave,
+    /// Take what is in the chest of an expedition that is within reach.
+    Loot,
 }
 
 /// What a click would do.
@@ -440,6 +444,21 @@ fn used(
     // With a key part in both arms the hands can do nothing else.
     if view.does.doing == (Doing::Carrying {}) {
         return (Use::Drop, Some(PlayerCommand::DropPart {}));
+    }
+    // The server tells of the chests around; the land says where each stands.
+    let chest = view.round.iter().flat_map(|r| &r.chests).find(|(chest, ..)| {
+        let spot = (chest.0 as usize).checked_sub(1).and_then(|n| view.land.blocks().spots.get(n));
+        spot.is_some_and(|s| s.pos.distance(view.walker.pos) <= HAND_REACH_MM)
+    });
+    if let Some(&(chest, item, amount)) = chest {
+        return (Use::Loot, Some(PlayerCommand::Take { entity: chest, item, amount }));
+    }
+    // Only extraction maps have ways out and stairs.
+    if view.land.places().iter().any(|p| {
+        matches!(p.kind.as_str(), "exit" | "deep_exit" | "stairs" | "stairs_down")
+            && view.land.land().on_ground(p.x, p.z).distance(view.walker.pos) <= HAND_REACH_MM
+    }) {
+        return (Use::Leave, Some(PlayerCommand::Exit {}));
     }
     if let Some(entity) = look.hit.and_then(|h| h.entity) {
         let reach = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(near);

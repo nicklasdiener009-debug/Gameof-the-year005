@@ -9,6 +9,8 @@ use ff_client_core::{Client, State};
 use ff_server::Options;
 use std::ffi::{CStr, CString};
 use std::ptr::null;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 /// A server as strangers find it.
 fn closed(name: &str, content: ff_content::Content) -> Stage {
@@ -131,10 +133,20 @@ fn a_team_of_two() {
     assert_eq!(try_in(&mut s, "Cyd", 0, &ours).unwrap_err(), "This team has no place left.");
 }
 
+/// A clock that goes on with the world: the server looks at it once in each of the world's
+/// seconds, and each look is a second later. With the real one a busy machine falls behind, is
+/// told the next hour again, and the quiet world below never hears of it.
+fn with_the_world() -> Duration {
+    static SECONDS: AtomicU64 = AtomicU64::new(500_000 * 3600 - 1800);
+    Duration::from_secs(SECONDS.fetch_add(1, Ordering::Relaxed))
+}
+
 /// Always new names, and always another code: nothing of it stays.
 #[test]
 fn strangers_leave_no_trace() {
     let mut s = closed("doors-names", easy_content());
+    s.server.take().unwrap().stop().unwrap();
+    s.start(Options { clock: with_the_world, ..Options::default() });
     let ada = try_in(&mut s, "Ada", 0, "").unwrap();
     try_in(&mut s, "Eve", 1, "").unwrap();
     s.run(120); // by then the world has noted that these two play
@@ -215,6 +227,8 @@ fn engines_show_and_take_the_code() {
             map: null(),
             map_size: 0,
             code: code.map_or(null(), CStr::as_ptr),
+            round_map: null(),
+            round_map_size: 0,
         };
         let mut why = [0; 200];
         let client = unsafe { ff_open(ff_version(), &how, why.as_mut_ptr(), why.len()) };

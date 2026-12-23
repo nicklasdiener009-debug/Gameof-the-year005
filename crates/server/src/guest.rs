@@ -13,7 +13,7 @@ use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, MarketGood, MarketNews, Mount,
     MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen,
-    ServerMessage, Shape, TeamNews,
+    ServerMessage, Shape, TeamNews, MOST_CHESTS,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -47,6 +47,8 @@ const PART_EVERY_TICKS: u64 = 2;
 /// From so near one sees what is in the luggage of a stranger's horse that lies there. A
 /// little more than hands reach.
 const LOOK_INTO_MM: u64 = 10_000;
+/// So near a chest is told to somebody in a round.
+const CHESTS_MM: u64 = 10_000;
 /// Where a horse stands is told again so often although nothing changed.
 const PLACE_AGAIN_TICKS: u64 = TICKS_PER_SECOND;
 /// A site is sent anew at most this often.
@@ -134,6 +136,14 @@ pub struct Guest {
     pub player: PlayerId,
     pub team: TeamId,
     pub name: String,
+    /// The round this one is in, `None` at home.
+    pub at: Option<u64>,
+    /// Wants to set off, with the hash of the map of the rounds that the client has.
+    pub ready: Option<StateHash>,
+    /// What the client is to know of the party, and what it was told.
+    pub party: Option<ServerMessage>,
+    party_told: Option<ServerMessage>,
+    round_told: Option<ServerMessage>,
     pub moves: MoveInbox,
     /// Each with the step at which it came.
     waiting: VecDeque<(u64, Numbered)>,
@@ -234,6 +244,11 @@ impl Guest {
             team,
             last: game.person(&name).map_or(0, |p| p.done),
             name,
+            at: None,
+            ready: None,
+            party: None,
+            party_told: None,
+            round_told: None,
             moves: MoveInbox::default(),
             waiting: VecDeque::new(),
             allowance: 0,
@@ -373,6 +388,15 @@ impl Guest {
         if health != self.health {
             out.push(health.clone().unwrap_or_else(fights::whole));
             self.health = health;
+        }
+        if self.party != self.party_told {
+            out.extend(self.party.clone());
+            self.party_told = self.party.clone();
+        }
+        let round = round_news(game, me, self.player);
+        if round != self.round_told {
+            out.extend(round.clone());
+            self.round_told = round;
         }
         out
     }
@@ -540,7 +564,8 @@ impl Guest {
                 out.extend(parts.pop_front());
                 Mirrored { parts, since: game.world.step() }
             });
-            if tick.is_multiple_of(TICKS_PER_SECOND) {
+            // Once a second each, and the sites take turns: all in one tick is too much work.
+            if (tick + u64::from(site.0)).is_multiple_of(TICKS_PER_SECOND) {
                 let hash = news.hash(game, site);
                 out.push(ServerMessage::SiteHash { site, tick, hash });
             }
@@ -722,6 +747,20 @@ impl Guest {
         let list = near.map(body).chain(guards.map(guard)).collect();
         ServerMessage::bodies(game.world.step(), self.moves.walked(), you, list)
     }
+}
+
+/// Only in a round, and only for somebody who is inside.
+fn round_news(game: &Game, me: &Player, player: PlayerId) -> Option<ServerMessage> {
+    let world = &game.world;
+    let round = world.round().filter(|r| r.pocket(player).is_some())?;
+    let steps = |tick: u64| tick.saturating_mul(STEPS_PER_TICK);
+    let near = world.chests().filter(|(_, spot, _)| spot.pos.within(me.pos, CHESTS_MM));
+    Some(ServerMessage::Round {
+        exits_open: steps(world.exits_open()?),
+        ends: steps(round.ends()),
+        leaves: round.leaves(player).map(steps),
+        chests: near.map(|(id, _, s)| (id, s.item, s.amount)).take(MOST_CHESTS).collect(),
+    })
 }
 
 fn ride(game: &Game, player: PlayerId) -> Option<Ride> {

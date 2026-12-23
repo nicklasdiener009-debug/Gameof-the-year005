@@ -4,6 +4,7 @@
 pub mod bag;
 pub mod build;
 pub mod clocks;
+mod gate;
 pub mod health;
 pub mod hud;
 pub mod link;

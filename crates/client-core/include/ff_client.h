@@ -47,6 +47,8 @@ typedef struct FfOpen {
     const char *code; /* only for a new player in a team that has members already: one of them reads
                        * out their FfTeam.join_code. Small letters, spaces and dashes don't matter.
                        * Else NULL */
+    const uint8_t *round_map; /* the pack of the map of the expeditions, or NULL: then one can't set off */
+    size_t round_map_size;
 } FfOpen;
 
 /* A place in millimetres, exactly as in the simulation. */
@@ -89,6 +91,7 @@ enum {
                          /* a splitter takes only FF_LETS_ANYTHING and FF_LETS_SHARE, with amount (1 to 8) */
     FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
     FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
+    FF_EXIT = 28,        /* nothing: on an expedition, begins to leave at the exit one stands in */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
     FF_DISMOUNT = 31,    /* nothing else */
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
@@ -301,6 +304,7 @@ enum {
     FF_NOT_KNOWN = 12, /* number: nobody can say whether it was done, because the same player has
                        * played from another place meanwhile. It is not tried again */
     FF_CLOCK_CHANGED = 13, /* item (the number of the guild clock): it runs, or has another bonus */
+    FF_TRIP_OVER = 70,  /* back home: amount is 1 when what was carried came along */
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
@@ -476,6 +480,9 @@ typedef struct FfFrame {
     const FfFights *fights; /* never NULL */
     const FfParcel *parcels; /* all of the own team in sight */
     size_t parcel_count;
+    uint32_t land; /* counts up when the player is on other land, as after a crossing to or from
+                    * an expedition: ask ff_land and ff_tile anew and drop what was built from them */
+    uint32_t reserved4;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */
@@ -889,7 +896,8 @@ typedef struct FfFelt {
 
 enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4,
        FF_USE_STEAL = 5, FF_USE_STRIKE = 6, FF_USE_DROP = 7, FF_USE_PICK_UP = 8,
-       FF_USE_BEAT = 9, FF_USE_ROB = 10, FF_USE_REPAIR = 11, FF_USE_DECOY = 12 };
+       FF_USE_BEAT = 9, FF_USE_ROB = 10, FF_USE_REPAIR = 11, FF_USE_DECOY = 12, FF_USE_LEAVE = 13,
+       FF_USE_LOOT = 14 };
 
 typedef struct FfHands {
     uint32_t size;

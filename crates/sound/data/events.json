@@ -38,7 +38,8 @@
     "Fell": "body_falls",
     "GotUp": "armour_leather",
     "NewBreath": "breath",
-    "CartRobbed": "blade_clash"
+    "CartRobbed": "blade_clash",
+    "TripOver": {"silent": "no sound yet"}
   },
   "PlayerCommand": {
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
@@ -175,7 +176,9 @@
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
     "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"},
     "Parcels": {"silent": "state; taking things down has its own sound"},
-    "TradeOffers": {"silent": "state, shown on the screen of a cart yard"}
+    "TradeOffers": {"silent": "state, shown on the screen of a cart yard"},
+    "Party": {"silent": "state; no sound yet"},
+    "Round": {"silent": "state; no sound yet"}
   },
   "End": {
     "Other": "link_lost",
@@ -191,7 +194,8 @@
     "TeamFull": "link_lost",
     "Version": "link_lost",
     "Map": "link_lost",
-    "Stranger": "link_lost"
+    "Stranger": "link_lost",
+    "Crossing": {"silent": "the game goes on in another world"}
   },
   "Answer": {
     "Done": {"silent": "what was done has its own sound"},
