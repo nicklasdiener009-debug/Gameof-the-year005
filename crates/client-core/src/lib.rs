@@ -45,11 +45,9 @@ use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack,
 use ff_base::StateHash;
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
-<<<<<<< HEAD
 use ff_hands::Setting;
-=======
+pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 use ff_protocol::Swing;
->>>>>>> origin/main
 use ff_terrain::Map;
 use offline::Offline;
 use online::{Address, Online};
@@ -57,7 +55,6 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use view::View;
-pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 pub use work::Left;
 
 include!(concat!(env!("OUT_DIR"), "/files.rs"));

@@ -62,11 +62,7 @@ pub struct Section {
 
 impl Section {
     /// These things as they stand, with the lines among them. `None` when there is nothing.
-    pub fn of(
-        scene: &Scene,
-        entities: &BTreeSet<EntityId>,
-        setting: &dyn Fn(EntityId) -> Setting,
-    ) -> Option<Self> {
+    pub fn of(scene: &Scene, entities: &BTreeSet<EntityId>, setting: &dyn Fn(EntityId) -> Setting) -> Option<Self> {
         let mut new = Self::default();
         let mut number = BTreeMap::new();
         let things = || entities.iter().filter_map(|e| Some((*e, &scene.get(*e)?.what)));

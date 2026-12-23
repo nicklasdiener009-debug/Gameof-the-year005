@@ -558,7 +558,18 @@ fn a_blueprint_goes_from_one_player_to_the_other() {
         _ = std::fs::remove_file(folder.join(format!("{who}.json")));
         p.client.keep_blueprints_in(folder.join(format!("{who}.json")));
     }
-    let goods = ["plank", "peg", "rope", "iron_bar", "nail", "iron_strap", "timber_beam", "gear_pair", "steel_plate", "bronze_bearing"];
+    let goods = [
+        "plank",
+        "peg",
+        "rope",
+        "iron_bar",
+        "nail",
+        "iron_strap",
+        "timber_beam",
+        "gear_pair",
+        "steel_plate",
+        "bronze_bearing",
+    ];
     (0..2).for_each(|who| g.stage.conjure(who, &goods));
     let bench = g.put_up("shaping_bench", 0);
     let at = g.stage.players[0].client.me().pos;

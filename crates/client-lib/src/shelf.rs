@@ -1,8 +1,8 @@
 //! The player's blueprints: kept in one file in their own folder, the same in every world.
 //! What one is, is `ff_hands`' text; here they are listed, read, saved and handed to the menus.
 
-use ff_client_core::{name_of, named, tidy_name, Client, Section};
 use ff_api::BuildKind;
+use ff_client_core::{name_of, named, tidy_name, Client, Section};
 use ff_content::{Content, ItemId, UnlockId};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -94,9 +94,10 @@ impl Shelf {
         let at = id.and_then(|id| self.list.iter().position(|k| k.id == id));
         let name = wish["name"].as_str().map(tidy_name).filter(|n| !n.is_empty());
         Some(match (what, at) {
-            ("hold", Some(at)) => {
-                client.hold_blueprint(&self.list[at].text).map(|()| json!({"ok": true})).map_err(|_| "not_possible_here")
-            }
+            ("hold", Some(at)) => client
+                .hold_blueprint(&self.list[at].text)
+                .map(|()| json!({"ok": true}))
+                .map_err(|_| "not_possible_here"),
             ("save", _) => match (client.blueprint(), name) {
                 (Some(text), Some(name)) => self.add(client, &text, name),
                 _ => Err("not_possible_here"),
@@ -162,9 +163,7 @@ fn read(file: &Path) -> Result<Option<Entries>, String> {
     let bytes = fs::read(file).map_err(|e| e.to_string())?;
     let book: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
     let next = book["next"].as_u64().ok_or("no next number")?;
-    let entry = |e: &Value| {
-        Some((e["id"].as_u64()?, tidy_name(e["name"].as_str()?), e["text"].as_str()?.to_owned()))
-    };
+    let entry = |e: &Value| Some((e["id"].as_u64()?, tidy_name(e["name"].as_str()?), e["text"].as_str()?.to_owned()));
     let list = book["blueprints"].as_array().ok_or("no list")?.iter().map(entry).collect::<Option<_>>();
     Ok(Some((next, list.ok_or("a broken entry")?)))
 }
@@ -173,6 +172,10 @@ fn read(file: &Path) -> Result<Option<Entries>, String> {
 fn write(file: &Path, next: u64, list: &[Kept]) -> std::io::Result<()> {
     let entries: Vec<Value> = list.iter().map(|k| json!({"id": k.id, "name": k.name, "text": k.text})).collect();
     let bytes = serde_json::to_vec_pretty(&json!({"next": next, "blueprints": entries}))?;
+    // What couldn't be read again must not be written.
+    if bytes.len() as u64 > LARGEST_FILE {
+        return Err(std::io::Error::other("too large"));
+    }
     let half = file.with_extension("tmp");
     let mut out = fs::File::create(&half)?;
     out.write_all(&bytes)?;
@@ -276,7 +279,9 @@ mod tests {
         let file = dir.join(FILE);
         let mut me = client(file.clone());
         let mut shelf = Shelf::default();
-        let take = |s: &mut Shelf, c: &mut Client, text: &str| s.send(c, &json!({"do": "blueprint_take", "text": text})).unwrap();
+        let take = |s: &mut Shelf, c: &mut Client, text: &str| {
+            s.send(c, &json!({"do": "blueprint_take", "text": text})).unwrap()
+        };
         let id = take(&mut shelf, &mut me, &named(ROW, "Iron")).unwrap()["id"].as_u64();
         assert_eq!(take(&mut shelf, &mut me, "rubbish"), Err("no_blueprint"));
         let rename = json!({"do": "blueprint_rename", "id": id, "name": "  Bars\n "});

@@ -11,8 +11,8 @@ use ff_content::{Amounts, RecipeId, TransportId, TransportKind};
 use ff_hands::{
     key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Step, Unread, REACH,
 };
-use std::path::{Path, PathBuf};
 use std::f64::consts::TAU;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// An ore place this close to what is looked at is meant, too.

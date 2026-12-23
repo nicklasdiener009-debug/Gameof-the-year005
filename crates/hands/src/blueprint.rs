@@ -16,8 +16,8 @@
 
 use crate::scene::body_of;
 use crate::section::{End, Part, Run, Section, Setting, MOST_PIECES};
-use ff_api::Filter;
 use ff_api::BuildKind;
+use ff_api::Filter;
 use ff_base::Pos;
 use ff_content::{Content, StructureId, TransportId, TransportKind};
 use std::fmt::Write;
@@ -207,7 +207,10 @@ fn block(content: &Content, word: &str, id: &str, rest: &[&str], bad: Unread) ->
         "machine" => BuildKind::Machine { id: content.find_machine(id).ok_or_else(unknown)? },
         "junction" => {
             let id: TransportId = content.find_transport(id).ok_or_else(unknown)?;
-            if !content.transport(id).is_some_and(|t| matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | PipeCross)) {
+            if !content
+                .transport(id)
+                .is_some_and(|t| matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | PipeCross))
+            {
                 return Err(bad);
             }
             BuildKind::Junction { id }

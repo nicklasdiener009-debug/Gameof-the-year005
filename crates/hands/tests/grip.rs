@@ -53,8 +53,14 @@ impl Player {
         let long = d.iter().map(|v| v * v).sum::<f64>().sqrt();
         let way = d.map(|v| v / long);
         let look = Look { eye, way, hit: self.scene.aim(&Flat, eye, way, REACH) };
-        let sight =
-            Sight { content: &self.content, ground: &Flat, scene: &self.scene, look, turn: 0, setting: &|_| Default::default() };
+        let sight = Sight {
+            content: &self.content,
+            ground: &Flat,
+            scene: &self.scene,
+            look,
+            turn: 0,
+            setting: &|_| Default::default(),
+        };
         let no = self.refusal.clone();
         self.grip.step(&sight, fingers, seconds, &mut |_| no.clone())
     }
@@ -93,7 +99,14 @@ fn a_very_short_click_counts() {
     let eye = [0.0, 1700.0, 0.0];
     let way = [0.0, -0.3, 0.954];
     let look = Look { eye, way, hit: me.scene.aim(&Flat, eye, way, REACH) };
-    let sight = Sight { content: &me.content, ground: &Flat, scene: &me.scene, look, turn: 0, setting: &|_| Default::default() };
+    let sight = Sight {
+        content: &me.content,
+        ground: &Flat,
+        scene: &me.scene,
+        look,
+        turn: 0,
+        setting: &|_| Default::default(),
+    };
     let click = Fingers { held: 0, pressed: key::PLACE, raise: 0 };
     let first = me.grip.step(&sight, click, FRAME, &mut |_| None).commands;
     let then = me.grip.step(&sight, Fingers::default(), FRAME, &mut |_| None).commands;

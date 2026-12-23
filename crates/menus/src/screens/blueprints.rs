@@ -110,7 +110,15 @@ impl Blueprints {
         }
         let entries = list(&self.about["entries"]);
         let head = cut_top(&mut place, 22.0);
-        kit.write(ui.painter(), head.left_center(), Align2::LEFT_CENTER, &kit.say("blueprints.saved"), BODY, HEAD, Weight::Bold);
+        kit.write(
+            ui.painter(),
+            head.left_center(),
+            Align2::LEFT_CENTER,
+            &kit.say("blueprints.saved"),
+            BODY,
+            HEAD,
+            Weight::Bold,
+        );
         let count = kit.words.with("blueprints.count", &[("n", &entries.len().to_string()), ("most", "200")]);
         kit.write(ui.painter(), head.right_center(), Align2::RIGHT_CENTER, &count, SMALL, SOFT, Weight::Regular);
         let mut chosen = None;
@@ -127,7 +135,15 @@ impl Blueprints {
                 let p = ui.painter();
                 kit.write_in(p, on.min + vec2(12.0, 5.0), on.width() - 20.0, name, BODY, TEXT, Weight::Bold);
                 let pieces = kit.words.with("blueprints.pieces", &[("n", &kit.words.number(num(&e["pieces"]), 0))]);
-                kit.write(p, pos2(on.left() + 12.0, on.bottom() - 6.0), Align2::LEFT_BOTTOM, &pieces, SMALL, SOFT, Weight::Regular);
+                kit.write(
+                    p,
+                    pos2(on.left() + 12.0, on.bottom() - 6.0),
+                    Align2::LEFT_BOTTOM,
+                    &pieces,
+                    SMALL,
+                    SOFT,
+                    Weight::Regular,
+                );
                 if r.clicked() {
                     chosen = Some(id);
                 }
@@ -167,7 +183,8 @@ impl Blueprints {
         let entered = field(ui, kit, row, &mut self.name, "blueprints.name", LONGEST_NAME);
         let new = self.name.trim();
         let other = can && !new.is_empty() && new != text_of(&about["name"]);
-        if (kit.button_at(ui, rename, &kit.say("blueprints.rename"), Kind::Plain, other).clicked() || entered) && other {
+        if (kit.button_at(ui, rename, &kit.say("blueprints.rename"), Kind::Plain, other).clicked() || entered) && other
+        {
             *next = Next::Wish(json!({"do": "blueprint_rename", "id": self.chosen, "name": new}));
         }
 
@@ -203,13 +220,13 @@ impl Blueprints {
         }
         let size = list(&about["size"]);
         let metres = |n: usize| kit.words.number(size.get(n).map_or(0.0, num), 1);
-        let size = kit.words.with("blueprints.size", &[("wide", &metres(0)), ("deep", &metres(1)), ("high", &metres(2))]);
+        let size =
+            kit.words.with("blueprints.size", &[("wide", &metres(0)), ("deep", &metres(1)), ("high", &metres(2))]);
         let pieces = kit.words.with("blueprints.pieces", &[("n", &kit.words.number(num(&about["pieces"]), 0))]);
         let line = cut_top(&mut place, 20.0);
         let words = format!("{pieces}, {size}");
         kit.write(ui.painter(), line.left_center(), Align2::LEFT_CENTER, &words, BODY, SOFT, Weight::Regular);
-        let locked: Vec<String> =
-            list(&about["locked"]).iter().map(|u| kit.words.name("unlock", text_of(u))).collect();
+        let locked: Vec<String> = list(&about["locked"]).iter().map(|u| kit.words.name("unlock", text_of(u))).collect();
         if !locked.is_empty() {
             let words = kit.words.with("blueprints.locked", &[("what", &locked.join(", "))]);
             let line = cut_top(&mut place, 20.0);

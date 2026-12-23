@@ -615,7 +615,8 @@ impl Job {
                 entity_of(&self.tasks, i).map(|entity| PlayerCommand::SetRecipe { entity, recipe })
             }
             Do::Speed(i) => {
-                let speed = self.section.parts[i].set.speed.unwrap_or(FULL);
+                // Faster than usual needs parts, which a copy doesn't bring.
+                let speed = self.section.parts[i].set.speed.map_or(FULL, |s| s.min(FULL));
                 entity_of(&self.tasks, i).map(|entity| PlayerCommand::SetSpeed { entity, speed })
             }
             Do::Filter(i, n) => {
