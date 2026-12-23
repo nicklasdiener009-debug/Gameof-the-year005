@@ -336,8 +336,11 @@ def act():
     sky = [f"-FFWeather={w[10:]}" for w in sys.argv[1:] if w.startswith("--weather=")]
     given = {w.split("=", 1)[0] for w in sys.argv[1:]}
     script = said("script") if "--script" in given else HERE / "Data/act.json"
-    prepared = [f"-FFPrepare={script}"] if "yard" in json.loads(script.read_text("utf-8")) else []
-    film(script, f"-FFAct={script}", *prepared, *([f"-FFMap={said('map')}"] if "--map" in given else []), *sky)
+    about = json.loads(script.read_text("utf-8"))
+    prepared = [f"-FFPrepare={script}"] if "yard" in about else []
+    # With `watch`, nobody plays: the eyes circle a place, see FFWatch.h.
+    plays = [f"-FFWatch={script}", f"-FFWatchFor={about['seconds']}"] if "watch" in about else [f"-FFAct={script}"]
+    film(script, *plays, *prepared, *([f"-FFMap={said('map')}"] if "--map" in given else []), *sky)
 
 
 def duel():

@@ -847,3 +847,91 @@ fn gear_is_mended_and_travels() {
     server(&mut d, ServerCommand::TripEnded { trip, goods }).unwrap();
     assert_eq!(d.w.pieces(d.a), [ff_world::Piece { left: 41, ..own[0] }]);
 }
+
+/// Two of one team and somebody who has wounded one of them.
+fn wounded() -> (Duel, PlayerId, usize) {
+    let mut d = Duel::new(true);
+    let friend = d.w.apply(&join("Cy", 1)).unwrap().unwrap();
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.strike(None);
+    let parts = &d.w.fights().hurt(d.b).unwrap().parts;
+    let whole = &d.w.fights().rules().health;
+    let hit = (0..parts.len()).find(|i| parts[*i] < whole[*i] * 100).unwrap();
+    d.act(d.a, PlayerCommand::Sheathe {}).unwrap();
+    d.run(60);
+    (d, friend, hit)
+}
+
+fn give(d: &mut Duel, id: &str) -> ff_content::ItemId {
+    let item = d.w.content().find_item(id).unwrap();
+    let recipe = d.w.content().find_recipe(&format!("~{id}")).unwrap();
+    d.act(d.b, PlayerCommand::CraftByHand { recipe, times: 1 }).unwrap();
+    d.run(3);
+    item
+}
+
+#[test]
+fn a_bandage_heals_after_some_seconds_of_standing_still() {
+    let (mut d, _, hit) = wounded();
+    let (item, part) = (give(&mut d, "herbal_salve"), hit as u8);
+    let count = |d: &Duel| d.w.players().get(d.b).unwrap().bag.count(item);
+    let all = count(&d);
+    let used = |d: &Duel| all - count(d);
+    let treat = PlayerCommand::Treat { item, part };
+    let plank = d.w.content().find_item("plank").unwrap();
+    assert_eq!(d.act(d.b, PlayerCommand::Treat { item: plank, part }), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(d.act(d.b, PlayerCommand::Treat { item, part: 7 }), Err(Refusal::Invalid {}));
+    assert!(d.act(d.a, treat.clone()).is_err(), "nothing in the bag and not hurt");
+
+    // a step breaks it off and uses nothing up
+    d.act(d.b, treat.clone()).unwrap();
+    assert_eq!(d.act(d.b, treat.clone()), Err(Refusal::Busy {}));
+    d.run(30);
+    let step = PlayerCommand::Move { right: Axis::new(20), forward: Axis::new(0), turn: 0, jump: false, sprint: false };
+    d.act(d.b, step).unwrap();
+    d.act(d.b, stand()).unwrap();
+    assert!(d.w.tending(d.b).is_none() && used(&d) == 0);
+    // and so does other work for the hands
+    let recipe = d.w.content().find_recipe("~plank").unwrap();
+    d.act(d.b, treat.clone()).unwrap();
+    d.act(d.b, PlayerCommand::CraftByHand { recipe, times: 1 }).unwrap();
+    assert!(d.w.tending(d.b).is_none() && used(&d) == 0);
+
+    let before = d.w.fights().hurt(d.b).unwrap().clone();
+    d.act(d.b, treat).unwrap();
+    d.w = loaded(&d.w, &d.w.sections()).unwrap();
+    d.events.clear();
+    d.run(4 * 60);
+    assert_eq!(d.w.fights().hurt(d.b).unwrap().parts, before.parts);
+    d.run(70);
+    assert!(d.events.contains(&Event::Treated { item, part }), "{:?}", d.events);
+    assert!(used(&d) == 1 && d.w.tending(d.b).is_none());
+    assert!(d.w.fights().hurt(d.b).is_none_or(|h| h.parts[hit] > before.parts[hit]));
+    assert_eq!(d.w.imbalance(), []);
+}
+
+#[test]
+fn a_surgeon_nearby_is_quicker_and_a_drawn_sword_ends_it() {
+    let (mut d, friend, hit) = wounded();
+    d.act(friend, PlayerCommand::ChooseTrades { first: Some(Trade::Surgeon {}), second: None }).unwrap();
+    let item = give(&mut d, "herbal_salve");
+    let treat = PlayerCommand::Treat { item, part: hit as u8 };
+    let left = |d: &Duel| d.w.tending(d.b).unwrap().until - d.w.step();
+    d.act(d.b, treat.clone()).unwrap();
+    let alone = left(&d);
+    d.act(d.b, PlayerCommand::Draw {}).unwrap();
+    d.run(60);
+    assert!(d.w.tending(d.b).is_none());
+    d.act(d.b, PlayerCommand::Sheathe {}).unwrap();
+    d.run(60);
+    let at = pos(&d.w, d.b);
+    walk(&mut d.w, friend, at.x + 1500, at.z);
+    // it has healed meanwhile
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.near();
+    d.strike(None);
+    d.act(d.a, PlayerCommand::Sheathe {}).unwrap();
+    d.run(60);
+    d.act(d.b, treat).unwrap();
+    assert!(left(&d) < alone, "{} and {alone}", left(&d));
+}

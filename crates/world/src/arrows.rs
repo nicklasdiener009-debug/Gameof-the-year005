@@ -49,6 +49,10 @@ impl World {
     /// Whoever let go of a drawn bow in this step sends an arrow.
     pub(crate) fn loose(&mut self, shots: Vec<(PlayerId, Field, Fighter, i64, i64)>) {
         for (by, field, f, yaw, pitch) in shots {
+            // a visitor who fell in this step is gone
+            if self.body_of(by).is_none() {
+                continue;
+            }
             if f.gear.weapon >= GALE {
                 self.cast(by, field, f, yaw, pitch);
                 continue;
@@ -100,6 +104,10 @@ impl World {
         let steps = STEPS_PER_SECOND as i32;
         let (drop, life) = (self.fights.rules.bow.drop_mm_s2 as i32 / steps, self.fights.rules.bow.life_steps as u64);
         for mut arrow in std::mem::take(&mut self.fights.arrows) {
+            // an arrow before this one may have sent them home
+            if self.body_of(arrow.by).is_none() {
+                continue;
+            }
             arrow.speed.y -= drop;
             let s = arrow.speed;
             let to = arrow.at.plus(Pos::new(s.x / steps, s.y / steps, s.z / steps));

@@ -94,12 +94,19 @@ enum Condition {
 #[derive(Default)]
 pub struct Health {
     parts: Value,
+    /// Of the whole body, when the game knows it.
+    life: Value,
+    /// The treatment that is going on.
+    treating: Value,
     chosen: String,
 }
 
 impl Health {
     pub fn refresh(&mut self, door: &dyn Door) {
-        self.parts = door.ask(&json!({"ask": "body"}))["parts"].take();
+        let mut body = door.ask(&json!({"ask": "body"}));
+        self.parts = body["parts"].take();
+        self.life = body["life"].take();
+        self.treating = body["treating"].take();
         if self.part(&self.chosen).is_none() {
             self.chosen = self.worst();
         }
@@ -142,7 +149,7 @@ impl Health {
         let side = cut_right(&mut room, 500.0);
         self.body(ui, kit, room);
         if let Some(part) = self.part(&self.chosen) {
-            if let Some(item) = detail(ui, kit, part, side) {
+            if let Some(item) = detail(ui, kit, part, side, self.treating.is_null()) {
                 next = Next::Wish(json!({"do": "treat", "part": self.chosen, "item": item}));
             }
         }
@@ -156,8 +163,11 @@ impl Health {
             .filter(|p| list(&p["wounds"]).iter().any(|w| sign(text_of(w)) == "ui.bleed"))
             .map(|p| kit.say(&format!("health.part.{}", text_of(&p["id"]))))
             .collect();
-        let hurt = parts.iter().any(|p| condition(p) != Condition::Well);
-        let (icon, key) = if !bleeding.is_empty() {
+        let life = self.life.as_f64().unwrap_or(100.0);
+        let hurt = life < 100.0 || parts.iter().any(|p| condition(p) != Condition::Well);
+        let (icon, key) = if !self.treating.is_null() {
+            ("ui.clock", "health.treating")
+        } else if !bleeding.is_empty() {
             ("ui.bleed", "health.you_bleed")
         } else if hurt {
             ("ui.pain", "health.you_hurt")
@@ -167,7 +177,15 @@ impl Health {
         kit.look.plate(p, "sunk", on);
         let lamp = on.left_center() + vec2(42.0, 0.0);
         kit.draw_icon(p, icon, Rect::from_center_size(lamp, Vec2::splat(42.0)), Color32::WHITE);
-        let more = kit.words.with(&format!("{key}.more"), &[("parts", &bleeding.join(&kit.say("health.and")))]);
+        let more = kit.words.with(
+            &format!("{key}.more"),
+            &[
+                ("parts", &bleeding.join(&kit.say("health.and"))),
+                ("life", &kit.words.number(life, 0)),
+                ("item", &kit.words.name("item", text_of(&self.treating["item"]))),
+                ("n", &kit.words.number(num(&self.treating["left_s"]).ceil(), 0)),
+            ],
+        );
         kit.write(p, on.min + vec2(82.0, 10.0), Align2::LEFT_TOP, &kit.say(key), 25.0, TEXT, Weight::Bold);
         let below = on.min + vec2(82.0, 41.0);
         kit.write_in(p, below, on.width() - 640.0, &more, BODY, SOFT, Weight::Regular);
@@ -355,7 +373,7 @@ fn card(ui: &Ui, kit: &Kit, part: &Value, id: &str, on: Rect, hot: bool) -> bool
 }
 
 /// The chosen part: how it is and what helps. Gives the treatment that is to be used.
-fn detail(ui: &mut Ui, kit: &Kit, part: &Value, place: Rect) -> Option<String> {
+fn detail(ui: &mut Ui, kit: &Kit, part: &Value, place: Rect, free: bool) -> Option<String> {
     let mut room = kit.hollow(ui.painter(), place);
     let head = cut_top(&mut room, 76.0);
     let p = ui.painter().clone();
@@ -399,7 +417,7 @@ fn detail(ui: &mut Ui, kit: &Kit, part: &Value, place: Rect) -> Option<String> {
         // Carried ones first, and among them those that end a wound.
         all.sort_by_key(|t| (num(&t["have"]) <= 0.0, list(&t["cures"]).is_empty()));
         for t in &all {
-            if treatment(ui, kit, t) {
+            if treatment(ui, kit, t, free) {
                 used = Some(text_of(&t["item"]).to_owned());
             }
         }
@@ -419,7 +437,7 @@ fn picture_beside(ui: &mut Ui, kit: &Kit, icon: &str, words: impl FnOnce(&mut Ui
     });
 }
 
-fn treatment(ui: &mut Ui, kit: &Kit, t: &Value) -> bool {
+fn treatment(ui: &mut Ui, kit: &Kit, t: &Value, free: bool) -> bool {
     let (item, have) = (text_of(&t["item"]), num(&t["have"]));
     let mut does: Vec<String> = vec![];
     let wounds = |list_: &Value, key: &str| -> Vec<String> {
@@ -429,6 +447,9 @@ fn treatment(ui: &mut Ui, kit: &Kit, t: &Value) -> bool {
     does.extend(wounds(&t["cures"], "health.cures"));
     if num(&t["heals"]) > 0.0 {
         does.push(kit.words.with("health.heals", &[("n", &kit.words.number(num(&t["heals"]), 0))]));
+    }
+    if num(&t["life"]) > 0.0 {
+        does.push(kit.words.with("health.life", &[("n", &kit.words.number(num(&t["life"]), 0))]));
     }
     does.extend(wounds(&t["leaves"], "health.leaves"));
 
@@ -463,5 +484,6 @@ fn treatment(ui: &mut Ui, kit: &Kit, t: &Value) -> bool {
     if !about.is_empty() {
         kit.tip(r, about);
     }
-    ui.push_id(item, |ui| kit.button_at(ui, use_, &kit.say("health.use"), Kind::Main, have >= 1.0).clicked()).inner
+    ui.push_id(item, |ui| kit.button_at(ui, use_, &kit.say("health.use"), Kind::Main, free && have >= 1.0).clicked())
+        .inner
 }

@@ -14,12 +14,12 @@ use crate::server::{say, Client, Options, Server};
 use ff_api::{Arrival, Piece, PlayerId, ServerCommand, Size, TeamId, TripId};
 use ff_base::{StateHash, TICKS_PER_SECOND};
 use ff_content::{Content, ItemId};
-use ff_expeditions::Settle;
+use ff_expeditions::{Rules, Settle};
 use ff_ledger::{Asker, Ledger};
 use ff_protocol::{End, LedgerAnswer, LedgerNo, LedgerRequest, Line, LineState, NamedGoods, ServerMessage};
 use ff_save::{Head, LogReport, Recovery, Report, State, Store};
 use ff_terrain::Map;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -33,10 +33,13 @@ pub(crate) struct Rounds {
     content: Arc<Content>,
     /// Destination packs by the hash carried by Ready and Welcome.
     maps: BTreeMap<StateHash, Arc<Map>>,
+    rules: Option<Rules>,
+    /// Connection grace for incomplete groups, always bounded by the saved round's join window.
+    waiting_since: BTreeMap<(u64, TeamId), u64>,
     /// By the number of their world.
     pub places: BTreeMap<u64, Place>,
     /// Rounds that were given up.
-    voided: std::collections::BTreeSet<u64>,
+    voided: BTreeSet<u64>,
     pub ledger: Option<Ledger>,
     build: [u8; 20],
 }
@@ -102,7 +105,9 @@ impl Rounds {
         let maps = options.round_maps.iter().map(|m| (StateHash::of(&m.to_pack()), m.clone())).collect();
         let mut new = Self {
             folder: folder.to_path_buf(),
+            rules: if options.round_maps.is_empty() { None } else { Some(Rules::read(&content)?) },
             content,
+            waiting_since: BTreeMap::new(),
             maps,
             places: BTreeMap::new(),
             voided: Default::default(),
@@ -317,6 +322,45 @@ impl Rounds {
 }
 
 impl Server {
+    /// Home trips reserve places immediately, even before the clients reconnect or the ledger answers.
+    fn open_rounds(&self, team: TeamId, members: usize) -> BTreeMap<StateHash, u64> {
+        let mut open = BTreeMap::new();
+        let Some(rules) = &self.rounds.rules else { return open };
+        let home = &self.home.game.world;
+        for (&id, place) in &self.rounds.places {
+            let world = &place.game.world;
+            let Some(round) = world.round() else { continue };
+            if place.game.members(team) != 0 {
+                continue;
+            }
+            let mut pending = 0;
+            let mut pending_teams = BTreeSet::new();
+            for (player, away) in home.trips().into_iter().flat_map(|t| t.travellers()) {
+                if away.host == id && !round.knows(away.trip) {
+                    pending += 1;
+                    if let Some(p) = home.players().get(player) {
+                        pending_teams.insert(p.team);
+                    }
+                }
+            }
+            if pending_teams.contains(&team) || !round.fits(rules, world.tick(), members, pending) {
+                continue;
+            }
+            // Each group needs its own entrance, including those still on the way.
+            let entrances = world.map().places().iter().filter(|p| p.kind == "entrance").count();
+            if round.groups() as usize + pending_teams.len() >= entrances {
+                continue;
+            }
+            // Old saves have no hash section, but recovery uses the same configured pack.
+            if let Some(hash) = place.game.destination.or_else(|| {
+                self.rounds.maps.iter().find_map(|(&hash, map)| Arc::ptr_eq(map, world.map()).then_some(hash))
+            }) {
+                open.entry(hash).or_insert(id);
+            }
+        }
+        open
+    }
+
     /// At home: a team whose members who are online all want to, sets off together.
     pub(crate) fn set_off(&mut self) -> Result<(), String> {
         let mut teams: BTreeMap<TeamId, Vec<(PlayerId, Option<StateHash>)>> = BTreeMap::new();
@@ -328,11 +372,14 @@ impl Server {
             }
         }
         for (team, members) in teams {
+            let open = self.open_rounds(team, members.len());
             let ready: Vec<PlayerId> = members.iter().filter(|m| m.1.is_some()).map(|m| m.0).collect();
             let destination = members.iter().find_map(|m| m.1);
             let why = destination.and_then(|hash| {
                 if self.rounds.maps.is_empty() {
                     Some(ff_api::Refusal::NotPossibleHere {})
+                } else if self.rounds.rules.as_ref().is_some_and(|r| members.len() > r.most_players) {
+                    Some(ff_api::Refusal::NoRoom {})
                 } else if !self.rounds.maps.contains_key(&hash) || members.iter().filter_map(|m| m.1).any(|h| h != hash)
                 {
                     Some(ff_api::Refusal::Invalid {})
@@ -348,7 +395,10 @@ impl Server {
             };
             if let Some((size, hash)) = size.zip(destination).filter(|_| ready.len() == members.len() && why.is_none())
             {
-                let host = self.rounds.create(size, hash)?;
+                let host = match open.get(&hash) {
+                    Some(&id) => id,
+                    None => self.rounds.create(size, hash)?,
+                };
                 let home = self.home.world;
                 for (player, _) in members {
                     let command = ServerCommand::Depart { player, home, host };
@@ -358,10 +408,10 @@ impl Server {
                 }
                 continue;
             }
-            let party = ServerMessage::Party { ready, why };
+            let told = !ready.is_empty() || !open.is_empty();
+            let party = ServerMessage::Party { ready, why, open: open.into_keys().collect() };
             for client in self.clients.values_mut() {
                 if let Client::Playing(g) = client {
-                    let told = matches!(&party, ServerMessage::Party { ready, .. } if !ready.is_empty());
                     if g.at.is_none() && g.team == team && (told || g.party.is_some()) {
                         g.party = Some(party.clone());
                     }
@@ -511,27 +561,29 @@ impl Server {
 
     /// A group comes into its round when all of it is waiting at the door.
     fn admit(&mut self) -> Result<(), String> {
-        let ids: Vec<u64> = self.rounds.places.keys().copied().collect();
-        for id in ids {
-            let Some(place) = self.rounds.places.get(&id) else { continue };
+        let Some(rules) = &self.rounds.rules else { return Ok(()) };
+        let world = &self.home.game.world;
+        let mut groups = BTreeMap::new();
+        for (player, away) in world.trips().into_iter().flat_map(|t| t.travellers()) {
+            let Some(place) = self.rounds.places.get(&away.host) else { continue };
             let Some(round) = place.game.world.round() else { continue };
-            let world = &self.home.game.world;
-            let group: Vec<_> = world
-                .trips()
-                .into_iter()
-                .flat_map(|t| t.travellers())
-                .filter(|(_, a)| a.host == id && !round.knows(a.trip))
-                .filter_map(|(p, a)| {
-                    let player = world.players().get(p)?;
-                    Some((player.name.clone(), player.team, a.clone()))
-                })
-                .collect();
-            if group.is_empty() {
-                continue;
+            let Some(p) = world.players().get(player) else { continue };
+            if !round.knows(away.trip) {
+                let now = place.game.world.tick();
+                let since = self.rounds.waiting_since.entry((away.host, p.team)).or_insert(now);
+                let expired = !round.open(rules, now) || now.saturating_sub(*since) >= TURN_AWAY_TICKS;
+                groups
+                    .entry((away.host, p.team))
+                    .or_insert_with(|| (expired, vec![]))
+                    .1
+                    .push((p.name.clone(), away.trip));
             }
-            if place.game.world.tick() >= TURN_AWAY_TICKS {
-                for (_, _, away) in &group {
-                    self.turn_away(id, away.trip)?;
+        }
+        self.rounds.waiting_since.retain(|key, _| groups.contains_key(key));
+        for ((id, team), (expired, group)) in groups {
+            if expired {
+                for (_, trip) in &group {
+                    self.turn_away(id, *trip)?;
                 }
                 continue;
             }
@@ -544,43 +596,37 @@ impl Server {
             let line = |trip| self.rounds.ledger.as_ref().and_then(|l| l.book().line(trip));
             let ready: Option<Vec<_>> = group
                 .iter()
-                .map(|(name, team, away)| {
-                    let line = line(away.trip).filter(|l| l.state == LineState::Open {})?;
+                .map(|(name, trip)| {
+                    let line = line(*trip).filter(|l| l.state == LineState::Open {})?;
                     let (goods, pieces) = numbered(&self.rounds.content, &line.brought)?;
                     let goods: Option<BTreeMap<ItemId, u32>> =
                         goods.into_iter().map(|(i, n)| Some((i, u32::try_from(n).ok()?))).collect();
-                    Some((at_door(name)?, *team, away.trip, goods?, pieces))
+                    Some((at_door(name)?, *trip, goods?, pieces))
                 })
                 .collect();
             let Some(ready) = ready else { continue };
             let mut arrivals = vec![];
-            for ((client, waiting), team, trip, goods, _) in &ready {
-                let team = *team;
+            for ((client, waiting), trip, goods, _) in &ready {
                 if let Some(player) = self.join_round(id, waiting, team)? {
-                    arrivals.push((
-                        *client,
-                        waiting.clone(),
-                        team,
-                        Arrival { trip: *trip, player, goods: goods.clone() },
-                    ));
+                    arrivals.push((*client, waiting.clone(), Arrival { trip: *trip, player, goods: goods.clone() }));
                 }
             }
             let whole = arrivals.len() == ready.len();
-            let group = arrivals.iter().map(|a| a.3.clone()).collect();
+            let group = arrivals.iter().map(|a| a.2.clone()).collect();
             let Some(place) = self.rounds.places.get_mut(&id) else { continue };
-            for (_, _, trip, _, pieces) in ready.iter().filter(|r| !r.4.is_empty()) {
+            for (_, trip, _, pieces) in ready.iter().filter(|r| !r.3.is_empty()) {
                 let command = ServerCommand::CarryPieces { trip: *trip, pieces: pieces.clone() };
                 place.carry_out(&Entry::Server { command })?.map_err(|why| format!("pieces: {why:?}"))?;
             }
             let admitted =
                 whole && place.carry_out(&Entry::Server { command: ServerCommand::Admit { group } })?.is_ok();
             if !admitted {
-                for (_, _, trip, ..) in &ready {
+                for (_, trip, ..) in &ready {
                     self.turn_away(id, *trip)?;
                 }
                 continue;
             }
-            for (client, waiting, team, _) in arrivals {
+            for (client, waiting, _) in arrivals {
                 self.welcome(client, Some(id), &waiting, team);
             }
         }

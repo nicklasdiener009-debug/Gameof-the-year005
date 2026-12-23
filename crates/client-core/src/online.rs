@@ -639,6 +639,10 @@ impl Online {
                     match *event {
                         ff_api::Event::PartDropped { pos } => view.part_lies = Some(pos),
                         ff_api::Event::PartBack { .. } | ff_api::Event::PartLost { .. } => view.part_lies = None,
+                        ff_api::Event::Treating { item, part, until } => {
+                            view.treating = (until > 0).then_some((item, part, until));
+                        }
+                        ff_api::Event::Treated { .. } => view.treating = None,
                         _ => {}
                     }
                 }
@@ -659,6 +663,14 @@ impl Online {
             ServerMessage::Said { player, name, text } => view.talk.said(player, name, text),
             ServerMessage::Pointed { player, name, pos } => view.talk.pointed(player, name, pos),
             ServerMessage::TeamMap { marks, found, built } => view.team_map = TeamMap { marks, found, built },
+            ServerMessage::Calls { mut list } => {
+                let kinds = view.content.calls.len();
+                list.retain(|c| usize::from(c.kind) < kinds);
+                if list.iter().any(|c| !view.in_the_world(c.pos)) {
+                    return self.impossible(view);
+                }
+                view.calls = list;
+            }
             ServerMessage::Bag { slots } => {
                 view.slots = slots;
                 self.bag_came = true;
@@ -707,10 +719,11 @@ impl Online {
                 self.fights.wear(gear);
             }
             ServerMessage::Pieces { list } => view.pieces = list,
-            ServerMessage::Party { ready, why } => view.party = Some(Party { ready, why }),
+            ServerMessage::Party { ready, why, open } => view.party = Some(Party { ready, why, open }),
             ServerMessage::Round { exits_open, ends, leaves, danger, chests } => {
                 view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests });
             }
+            ServerMessage::EmptyChests { at } => view.empty_chests = at,
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -885,7 +898,10 @@ impl Online {
         view.health = Health::default();
         view.gear = [0; 4];
         view.pieces.clear();
+        // The server broke it off, and its word was lost with the line.
+        view.treating = None;
         (view.party, view.round) = (None, None);
+        view.empty_chests.clear();
         self.times.start(step);
         self.heard_us = self.now_us;
         self.lost_abroad_us = None;
@@ -902,6 +918,7 @@ impl Online {
         view.finds.clear();
         view.searched.clear();
         view.searching = None;
+        view.calls.clear();
         self.asked.clear();
         self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();
