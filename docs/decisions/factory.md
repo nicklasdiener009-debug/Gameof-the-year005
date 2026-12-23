@@ -76,3 +76,12 @@ half its budget again with bigger factories.
 **2026-12-23, pumps and height.** A machine or tank pushes its liquid 6 m above its opening (`pipe_push_cm`). A pump draws its force from a shaft, sucks from up to 7 m below itself and lifts to its own height plus `lift_cm`; without force liquid only runs through it, one way. Mains joined by pumps are shared out as one body, so a pump never takes what nobody behind it wants. The Deep Shaft is a stage 3 mine whose water stands below ground: it stops unless a pump takes the water away. Sites save pipe heights as a list after all others, so older saves load as before.
 
 **2026-12-23, walking on belts.** A belt is a floor only from above: whoever lands on it, or finds it a small step up, stands on it and moves with its goods. From below and from the side it stops nobody. Solid belts would have walled players in at every machine, and nothing new has to be checked against bodies when a belt is laid. It carries also while it has nothing to carry. Raids: a belt is a way up and in.
+
+**2026-12-23, nothing that runs all the time goes through everything that stands.** The buildings keep what each team has of
+each kind (`Building::of_team`, `of_kinds`, computed, not saved). The lessons, the wall stores, the alarms and gates of a raid
+and the pens ask that instead. Whether two machines are joined (`Building::leads`) is searched from both ends in turns, so a
+new machine beside a large factory is answered at once. Measured with 39,200 machines: 5 teams, step with a factory tick,
+99% 17.5 ms before, 1.4 ms after; server with 40 players (`ff-endure --serve 30 --players 40 --modules 196`), middle tick
+8.8 to 5.1 ms, 99% 12.3 to 7.6 ms, worst 31 to 20 ms. The worst one left is the tick every 10 seconds that writes the whole
+state for the hash. Traffic (8 kbit/s a player) and the save (3.6 MB) are far below their limits, so far sites still need no
+simulation of their own.

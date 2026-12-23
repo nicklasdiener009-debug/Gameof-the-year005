@@ -4,8 +4,8 @@
 use crate::World;
 use ff_api::{BuildKind, EntityId, SiteChange, SiteId, TeamId};
 use ff_base::{Pos, TICKS_PER_SECOND};
-use ff_building::{Built, Shape};
-use ff_content::{Amounts, ItemId};
+use ff_building::{Built, Kind, Shape};
+use ff_content::{Amounts, ItemId, Machine, MachineId, Structure, StructureId};
 use std::collections::BTreeMap;
 
 /// How often the walls eat. They owe by the tick, so this changes nothing but the pace at
@@ -55,7 +55,23 @@ impl World {
     }
 
     fn wall_stores(&self) -> Vec<Store> {
-        self.building.all().filter_map(|(id, built)| self.store(id, built)).collect()
+        self.machines_with(|m| m.upkeep_range_mm > 0).filter_map(|(id, built)| self.store(id, built)).collect()
+    }
+
+    /// All machines of the kinds for which this holds, in order.
+    fn machines_with(&self, which: fn(&Machine) -> bool) -> impl Iterator<Item = (EntityId, &Built)> {
+        let kinds = self.content.machines.iter().zip(0..).filter(move |(m, _)| which(m));
+        self.standing(kinds.map(|(_, n)| Kind::Machine(MachineId(n))))
+    }
+
+    fn structures_with(&self, which: fn(&Structure) -> bool) -> impl Iterator<Item = (EntityId, &Built)> {
+        let kinds = self.content.structures.iter().zip(0..).filter(move |(s, _)| which(s));
+        self.standing(kinds.map(|(_, n)| Kind::Structure(StructureId(n))))
+    }
+
+    /// All things of these kinds, in order.
+    pub(crate) fn standing(&self, kinds: impl Iterator<Item = Kind>) -> impl Iterator<Item = (EntityId, &Built)> {
+        self.building.of_kinds(kinds).into_iter().filter_map(|id| Some((id, self.building.get(id)?)))
     }
 
     /// What a day of this structure costs by itself. Empty for what needs no upkeep.
@@ -82,7 +98,9 @@ impl World {
         }
         let stores = self.wall_stores();
         let mut per_day: BTreeMap<EntityId, BTreeMap<ItemId, u32>> = BTreeMap::new();
-        for (_, built) in self.building.all() {
+        // Without a store nobody has to look at thousands of walls.
+        let walls = (!stores.is_empty()).then(|| self.structures_with(|s| !s.upkeep.is_empty()));
+        for (_, built) in walls.into_iter().flatten() {
             let Some((upkeep, pos)) = self.upkeep(built) else { continue };
             let Some(store) = feeder(&stores, built.team, pos) else { continue };
             let sum = per_day.entry(store.id).or_default();
@@ -104,10 +122,16 @@ impl World {
 
     /// For each store: the points of the key parts within reach of a store of its site.
     fn key_part_points(&self, stores: &[Store]) -> Vec<u64> {
+        if stores.is_empty() {
+            return vec![];
+        }
         let site = sites(stores, self.hours.rules.site_mm);
         let mut points = vec![0; stores.len()];
-        for (id, built) in self.building.all() {
-            let Shape::Block { kind: BuildKind::Machine { .. }, pos, .. } = built.shape else { continue };
+        for (id, built) in self.machines_with(|m| m.tiers.iter().any(|t| t.key_part.is_some())) {
+            let Shape::Block { pos, .. } = built.shape else { continue };
+            if self.factory.key_part(&self.content, id).is_none() {
+                continue;
+            }
             let Some(store) = feeder(stores, built.team, pos) else { continue };
             let Some(view) = self.factory.view(&self.content, id) else { continue };
             if view.key_part.is_none() || view.part_missing {
