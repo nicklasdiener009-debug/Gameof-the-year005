@@ -276,21 +276,11 @@ impl Fights {
         Some(&group.fight.fighters[i]).filter(|f| !f.bare).map(|f| group.field.stands(f))
     }
 
-    /// A guard that was struck down, or a guest who has gone home: nothing of them is left.
+    /// Somebody who is no more, a guard or a visitor from another world: nothing of them is left. A save that names
+    /// them couldn't be read.
     pub(crate) fn forget(&mut self, id: PlayerId) {
         self.send_off(id);
         self.hurt.remove(&id);
-        self.fallen.remove(&id);
-        self.gear.remove(&id);
-        self.pieces.remove(&id);
-        self.arrows.retain(|a| a.by != id);
-        self.spells.retain(|s| s.by != id);
-    }
-
-    /// Somebody who leaves this world for good, as a guest does: nothing is kept under their number, or a save would
-    /// name a player who is not there.
-    pub(crate) fn erase(&mut self, id: PlayerId) {
-        self.forget(id);
         self.fallen.remove(&id);
         self.gear.remove(&id);
         self.pieces.remove(&id);
