@@ -413,7 +413,7 @@ fn entries(files: &BTreeMap<String, Vec<u8>>, kind: &str) -> Result<Vec<(String,
     Ok(all.into_iter().collect())
 }
 
-const KINDS: [&str; 17] = [
+const KINDS: [&str; 19] = [
     "items",
     "recipes",
     "machines",
@@ -430,7 +430,9 @@ const KINDS: [&str; 17] = [
     "finds",
     "trades",
     "fare",
+    "treatments",
     "guilds",
+    "calls",
 ];
 
 /// The percentages of a trade, a meal or a drink: it must give something and take something.
@@ -923,6 +925,32 @@ impl Content {
             finds.push(find);
         }
 
+        let mut calls = Vec::new();
+        for (id, mut e) in each("calls") {
+            let wants: String = e.need("wants")?;
+            let call = CallKind {
+                id,
+                wants: ItemId(n.find(&e.at, "items", &wants)?),
+                amount: e.need("amount")?,
+                drawings: e.need("drawings")?,
+                parts: e.need("parts")?,
+                coins: e.need("coins")?,
+                gift_parts: e.need("gift_parts")?,
+                stays_minutes: e.need("stays_minutes")?,
+                pauses_raids: e.or("pauses_raids")?,
+            };
+            let sizes = [call.drawings, call.parts, call.gift_parts];
+            if sizes.iter().any(|n| *n > 100) || call.coins > 1_000_000 {
+                return e.wrong("the prize or the gift is out of range");
+            }
+            if !(1..=100_000).contains(&call.amount) || !(1..=10_000).contains(&call.stays_minutes) {
+                return e.wrong("amount or stays_minutes is out of range");
+            }
+            e.skip(&["name", "description"]);
+            e.done()?;
+            calls.push(call);
+        }
+
         let mut parts = Vec::new();
         for (id, mut e) in each("parts") {
             #[derive(Deserialize)]
@@ -984,6 +1012,33 @@ impl Content {
             fare.push(Fare { item, drink, knack });
         }
         fare.sort_by_key(|f| f.item);
+
+        let mut treatments = Vec::new();
+        for (id, mut e) in each("treatments") {
+            let new = Treatment {
+                item: n.all(&e.at, "items", vec![id], ItemId)?[0],
+                seconds: e.need("seconds")?,
+                life_pct: e.need("life_pct")?,
+                part_pct: e.need("part_pct")?,
+                most_pct: e.need("most_pct")?,
+                limbs: e.or("limbs")?,
+                all_parts: e.or("all_parts")?,
+            };
+            let share = |pct: u32| pct <= 100;
+            if !(1..=60).contains(&new.seconds)
+                || !share(new.life_pct)
+                || !share(new.part_pct)
+                || !(1..=100).contains(&new.most_pct)
+                || new.life_pct + new.part_pct == 0
+                || new.limbs && new.all_parts
+            {
+                return e.wrong("must heal something, by at most 100 percent, in 1 to 60 seconds");
+            }
+            e.done()?;
+            treatments.push(new);
+        }
+        treatments.sort_by_key(|t| t.item);
+
         let mut guilds = Vec::new();
         for (id, mut e) in each("guilds") {
             let Some(guild) = Guild::from_id(&id) else { return e.wrong("is not a guild") };
@@ -1048,9 +1103,11 @@ impl Content {
             unlocks,
             clocks,
             finds,
+            calls,
             parts,
             trades,
             fare,
+            treatments,
             guilds,
             titles,
             balance,

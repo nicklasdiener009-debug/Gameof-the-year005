@@ -96,6 +96,23 @@ pub fn craft(content: &Content, id: MachineId, guild: Option<Guild>) -> Option<&
     content.guild(guild?).filter(|g| g.has_machine(id))
 }
 
+/// What comes from outside the factory: the guild clocks near a machine, and a raid its team went out on.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Aid {
+    /// So many percent faster.
+    pub speed: u8,
+    /// So many percent less force.
+    pub force: u8,
+}
+
+impl Aid {
+    pub const MOST: u8 = 90;
+
+    pub fn is_possible(self) -> bool {
+        self.speed <= Self::MOST && self.force <= Self::MOST
+    }
+}
+
 /// A part in a slot that its tier doesn't give yet, or whose key part is missing, sleeps.
 pub fn effects(
     content: &Content,
@@ -104,6 +121,7 @@ pub fn effects(
     grade: Grade,
     parts: &Slots,
     guild: Option<Guild>,
+    aid: Aid,
 ) -> Effects {
     let (speed, power) = grade.percent(m);
     let tier = usize::from(grade.tier) - usize::from(grade.is_missing(m));
@@ -112,6 +130,8 @@ pub fn effects(
         e.speed = percent(e.speed, craft.speed_pct);
         (e.free_every, e.extra_every) = (craft.free_run_every, craft.extra_run_every);
     }
+    e.speed = percent(e.speed, 100 + u32::from(aid.speed));
+    e.power = percent(e.power, 100 - u32::from(aid.force));
     for (slot, item) in parts.iter().enumerate() {
         let Some(part) = item.and_then(|i| content.part(i)) else { continue };
         if fits(part, slot, id).is_none_or(|from| usize::from(from) > tier) {
@@ -139,6 +159,7 @@ pub struct Node {
     /// Whose craft it carries: that of the last player of a fitting guild who built or
     /// tuned it.
     pub guild: Option<Guild>,
+    pub aid: Aid,
     pub team: TeamId,
     /// Index of the power network, or `NONE`.
     pub net: u32,
@@ -556,7 +577,7 @@ impl Node {
         let Some(m) = content.machine(id) else { return };
         match &mut self.what {
             What::Works(w) => {
-                w.fit(content, id, m, self.grade, &self.parts, self.guild);
+                w.fit(content, id, m, self.grade, &self.parts, self.guild, self.aid);
                 if w.deposit.is_some_and(|d| content.grows(d.item)) {
                     w.gain = percent(w.gain, content.season_pct(season, Yield::Field));
                 }
@@ -615,6 +636,7 @@ fn percent(of: u32, pct: u32) -> u32 {
 
 impl Works {
     /// See `Node::fit`.
+    #[allow(clippy::too_many_arguments)]
     pub fn fit(
         &mut self,
         content: &Content,
@@ -623,9 +645,10 @@ impl Works {
         grade: Grade,
         parts: &Slots,
         guild: Option<Guild>,
+        aid: Aid,
     ) {
         let Effects { speed, power, free_every, extra_every, most_setting } =
-            effects(content, id, m, grade, parts, guild);
+            effects(content, id, m, grade, parts, guild, aid);
         self.extra_every = extra_every;
         self.extras = if extra_every == 0 { 0 } else { self.extras.min(extra_every - 1) };
         self.free_every = free_every;

@@ -114,6 +114,7 @@ impl Door for Real<'_> {
             Some("finds") => {
                 screens.game.around.me = around_me(self.client);
                 screens.game.finds = finds(self.client);
+                screens.game.calls = calls(self.client);
             }
             _ => {}
         }
@@ -468,6 +469,29 @@ fn finds(client: &Client) -> Vec<map::Find> {
     client.finds().iter().filter_map(known).collect()
 }
 
+fn calls(client: &Client) -> Vec<map::Call> {
+    let (tick, part) = client.moment();
+    let per_second = (ff_base::STEPS_PER_SECOND / ff_base::STEPS_PER_TICK) as f64;
+    let until = |at: u64| ((at.saturating_sub(tick) as f64 - f64::from(part)) / per_second).max(0.0);
+    let content = client.content();
+    let known = |c: &ff_client_core::CallSeen| {
+        let kind = content.calls.get(usize::from(c.kind))?;
+        Some(map::Call {
+            id: kind.id.clone(),
+            x: metres(c.pos.x),
+            z: metres(c.pos.z),
+            begins_s: until(c.begins),
+            ends_s: until(c.ends),
+            wants: content.item(kind.wants)?.id.clone(),
+            amount: kind.amount,
+            given: c.given,
+            answered: c.answered,
+            left: c.left,
+        })
+    };
+    client.calls().iter().filter_map(known).collect()
+}
+
 /// The player, the rest of the team, what the team built, marked and found. Strangers must
 /// never be seen here, and the server tells nothing about them.
 fn around(client: &Client) -> map::Around {
@@ -523,18 +547,59 @@ fn clocks(client: &Client) -> Vec<ff_screens::ClockState> {
         let away = (f64::from(clock.x) - me[0]).hypot(f64::from(clock.z) - me[2]);
         let stack =
             |&(item, amount): &(ItemId, u32)| Some(ff_screens::Stack { item: content.item(item)?.id.clone(), amount });
+        let begun = news.filter(|c| c.mended && !c.missing.is_empty());
+        let other = begun.map_or_else(|| content.new_bonus_price(&clock.goods), |c| c.missing.clone());
         ff_screens::ClockState {
             id: clock.id.clone(),
             away_m: away / 1000.0,
             here: away <= CLOCK_REACH_MM,
             mended: news.is_some_and(|c| c.mended),
-            missing: news.map(|c| c.missing.iter().filter_map(stack).collect()),
+            bonus: news.map_or(0, |c| c.bonus),
+            other_bonus: other.iter().filter_map(stack).collect(),
+            strength_pct: clock.strength_pct.into(),
+            reach_m: f64::from(clock.reach_mm) / 1000.0,
+            // Of a clock that runs, the server tells what another bonus still needs.
+            missing: news.map(|c| c.missing.iter().filter(|_| !c.mended).filter_map(stack).collect()),
             drawings: news.map_or_else(Vec::new, |c| {
                 c.drawings.iter().filter_map(|u| Some(content.unlock(*u)?.id.clone())).collect()
             }),
         }
     };
     content.clocks.iter().enumerate().map(one).collect()
+}
+
+/// The parts of the body as the fights count them, by the names of the screens.
+const BODY: [&str; ff_protocol::PARTS] = ["head", "chest", "stomach", "left_arm", "right_arm", "left_leg", "right_leg"];
+/// The first arm.
+const LIMBS_FROM: usize = 3;
+
+/// How the player is, and what treatments can do.
+fn body(game: &mut Game, client: &Client) {
+    let (content, health) = (client.content(), client.health());
+    let name = |item: ItemId| content.item(item).map(|i| i.id.clone()).unwrap_or_default();
+    let part = |(id, health): (&&str, &u8)| ff_screens::BodyPart {
+        id: (*id).to_owned(),
+        health: (*health).into(),
+        most: 100.0,
+        ..Default::default()
+    };
+    game.body = BODY.iter().zip(&health.parts).map(part).collect();
+    game.life = Some(health.life.into());
+    game.treating = client.treating().map(|(item, part, left_s)| ff_screens::Treating {
+        item: name(item),
+        part: BODY.get(usize::from(part)).map(|p| (*p).to_owned()).unwrap_or_default(),
+        left_s,
+    });
+    let treatment = |t: &ff_content::Treatment| ff_screens::Treatment {
+        item: name(t.item),
+        heals: t.part_pct.into(),
+        life: t.life_pct.into(),
+        most_pct: t.most_pct.into(),
+        seconds: t.seconds.into(),
+        parts: if t.limbs { BODY[LIMBS_FROM..].iter().map(|p| (*p).to_owned()).collect() } else { BTreeSet::new() },
+        ..Default::default()
+    };
+    game.treatments = content.treatments.iter().map(treatment).collect();
 }
 
 /// The raid hour as the server tells it to the team. The core knows no names of others, and of
@@ -663,6 +728,9 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.market_next_s = ticks as f64 / ff_base::TICKS_PER_SECOND as f64;
     game.raid = raid(client);
     game.contract = contract(client);
+    if question["ask"] == "body" {
+        body(game, client);
+    }
     if question["ask"] == "clocks" {
         game.clocks = clocks(client);
     }
@@ -836,6 +904,8 @@ pub(crate) fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
             tier: view.tier.into(),
             parts: view.parts.into_iter().flatten().map(name).collect(),
             craft: String::new(),
+            aid_speed: view.aid.speed.into(),
+            aid_force: view.aid.force.into(),
         },
         craft: view.guild.map_or_else(String::new, |g| g.id().to_owned()),
         key_part_gone: view.part_missing,
@@ -1118,6 +1188,30 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             PlayerCommand::ChooseTrades { first: chosen.first().copied(), second: chosen.get(1).copied() }
         }
         "eat" => PlayerCommand::Eat { item: item()? },
+        "treat" => {
+            let part = BODY.iter().position(|p| *p == text("part")).ok_or("invalid")?;
+            PlayerCommand::Treat { item: item()?, part: part as u8 }
+        }
+        // All that is carried and still missing, item by item. The first choice of a bonus is free.
+        "clock_bonus" => {
+            let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;
+            let bonus = wish["bonus"].as_u64().and_then(|b| u8::try_from(b).ok()).ok_or("invalid")?;
+            let clock = ff_content::ClockId(n as u16);
+            let give = |item, amount| PlayerCommand::GiveForClock { clock, bonus, item, amount };
+            let news = client.progress().clocks.iter().find(|c| c.clock == clock).ok_or("not_possible_here")?;
+            if news.bonus == 0 {
+                let any = content.clocks[n].goods.first().ok_or("invalid")?.0;
+                return Ok(vec![give(any, 0)]);
+            }
+            let whole = content.new_bonus_price(&content.clocks[n].goods);
+            let missing = if news.missing.is_empty() { &whole } else { &news.missing };
+            let part = |&(item, amount): &(ItemId, u32)| {
+                let amount = amount.min(carries(item));
+                (amount > 0).then(|| give(item, amount))
+            };
+            let all: Vec<_> = missing.iter().filter_map(part).collect();
+            return if all.is_empty() { Err("not_enough_items") } else { Ok(all) };
+        }
         // All that is carried and still missing, item by item.
         "clock_bring" => {
             let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;

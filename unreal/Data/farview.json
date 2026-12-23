@@ -1,0 +1,5 @@
+{
+	"about": "make.py act --script=unreal/Data/farview.json --map=the big map: high above the village of village.json, to see the land, the trees far off and the change to their flat pictures.",
+	"seconds": 16,
+	"watch": { "from_middle": true, "east": 1736, "north": -1350, "look": 0, "far": 220, "up": 90, "from": 130, "to": 230, "seconds": 16 }
+}

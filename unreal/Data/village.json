@@ -1,0 +1,5 @@
+{
+	"about": "make.py act --script=unreal/Data/village.json --map=the big map: a slow circle around the village nearest the first team's start. `watch` as in menu.json; with `from_middle`, `east` and `north` count from the middle of the map.",
+	"seconds": 24,
+	"watch": { "from_middle": true, "east": 1736, "north": -1350, "look": 2.5, "far": 38, "up": 13, "from": 150, "to": 250, "seconds": 24 }
+}
