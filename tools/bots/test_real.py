@@ -157,7 +157,7 @@ def test_a_world_stays_healthy_for_many_days():
 
 @pytest.mark.slow
 def test_a_large_factory_stays_within_the_budgets_with_players_on_bad_lines():
-    served = f"{endure.program()} --serve 30 --players 20 --modules 23 --bad-lines"
+    served = f"{endure.program()} --serve 30 --players 20 --modules 100 --bad-lines"
     budget = real.ROOT / "tools/budget"
     subprocess.run([sys.executable, budget / "budget.py", "--limits", budget / "limits.json", "--new", served], check=True)
 

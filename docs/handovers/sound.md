@@ -15,3 +15,5 @@
 - Unreal: module `FFSound`; not compiled or heard with any of the above.
 
 A first version of region, stage, rain and music in `client-lib` is in the project's shared folder, `sound/sound-next.bundle`.
+
+**Paused 2026-12-22** so work on the playable game goes faster. Nothing is half done; the next step is the hookup above.
