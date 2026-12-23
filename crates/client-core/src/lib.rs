@@ -526,3 +526,6 @@ impl Client {
         &self.view.land
     }
 }
+
+/// Which machines are yards, and for which vehicles.
+pub use ff_animals::carts;

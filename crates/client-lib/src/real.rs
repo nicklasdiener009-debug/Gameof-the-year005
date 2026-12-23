@@ -5,10 +5,9 @@
 //! is refused, and the server has the last word on all others.
 
 use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack};
+use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
-use ff_content::{
-    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, TransportKind, BOOST_SLOTS, PART_SLOTS,
-};
+use ff_content::{Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, BOOST_SLOTS, PART_SLOTS};
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
 use ff_screens::start::{clean, Invitation};
@@ -76,7 +75,7 @@ impl Door for Real<'_> {
         }
         look(&mut screens.game, self.client, question, &asked);
         let mut answer = screens.ask(question);
-        if question["ask"] == "chest" && answer["machine"] == YARD {
+        if question["ask"] == "chest" && YARDS.iter().any(|y| answer["machine"] == y.1) {
             if let Some(here) = entity(question) {
                 answer["rounds"] = rounds(self.client, here);
             }
@@ -463,13 +462,14 @@ fn sorter(client: &Client, entity: EntityId) -> Option<Value> {
     Some(json!({"machine": gate.id, "sorter": {"exits": exits, "choices": choices, "most": gate.rules_per_exit}}))
 }
 
-/// The machine at which carts load and unload.
-const YARD: &str = "cart_stop";
-
-/// The cart rounds that stop at this yard, the other yards of the team, and the carts it can build.
+/// The cart rounds that stop at this yard, the other yards of its kind, and the carts it can build.
 fn rounds(client: &Client, here: EntityId) -> Value {
     let content = client.content();
-    let yard = content.find_machine(YARD);
+    let yard = client.building().get(here).and_then(|b| match b.shape {
+        Shape::Block { kind: BuildKind::Machine { id }, .. } => Some(id),
+        _ => None,
+    });
+    let Some(way) = yard.and_then(|id| yard_kind(content, id)) else { return Value::Null };
     let yards: BTreeMap<EntityId, ff_base::Pos> = client
         .building()
         .all()
@@ -513,7 +513,7 @@ fn rounds(client: &Client, here: EntityId) -> Value {
         .filter_map(|u| content.unlock(*u))
         .flat_map(|u| &u.transports)
         .filter_map(|t| content.transport(*t))
-        .filter(|t| t.kind == TransportKind::Cart)
+        .filter(|t| t.kind == way)
         .map(|t| t.id.as_str())
         .collect();
     kinds.sort_unstable();
