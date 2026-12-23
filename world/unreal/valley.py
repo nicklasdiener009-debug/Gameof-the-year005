@@ -135,7 +135,7 @@ def soil():
     colour = k.mix("MULTIPLY", k.maths("MULTIPLY", green, far), colour, (*looks.MEADOW, 1))
     colour = k.mix("MULTIPLY", damp, colour, (*looks.DAMP, 1))
     k.join(colour, k.b.inputs["Base Color"])
-    k.join(k.maths("SUBTRACT", rough, k.maths("MULTIPLY", damp, .42)), k.b.inputs["Roughness"])
+    k.join(k.maths("SUBTRACT", rough, k.maths("MULTIPLY", damp, .18)), k.b.inputs["Roughness"])
     bump = k.add("Bump")
     bump.inputs["Distance"].default_value = .10
     k.b.inputs["Specular IOR Level"].default_value = .3

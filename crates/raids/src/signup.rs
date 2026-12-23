@@ -127,6 +127,21 @@ impl Raids {
         Ok((next.hour, team.agreed.len().min(255) as u8))
     }
 
+    /// Who has agreed to the hour that is ahead.
+    pub fn agreed(&self, team: TeamId) -> impl Iterator<Item = PlayerId> + '_ {
+        self.teams.get(&team).into_iter().flat_map(|t| t.agreed.iter().copied())
+    }
+
+    /// Sign-up for the hour ahead is over.
+    pub fn sign_up_closed(&self) -> bool {
+        self.next.is_some_and(|n| n.closed)
+    }
+
+    /// The team is in a raid on this side now.
+    pub fn is_on(&self, team: TeamId, side: Side) -> bool {
+        self.raids.values().any(|r| r.team == team && r.side == side)
+    }
+
     /// Enough agreed, sign-up is closed, and the hour in which a raid can open isn't over.
     pub fn is_bound(&self, team: TeamId) -> bool {
         self.teams.get(&team).is_some_and(|t| t.bound)
