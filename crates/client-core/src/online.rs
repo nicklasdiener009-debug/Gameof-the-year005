@@ -443,7 +443,16 @@ impl Online {
                 self.come_in(view, step, done, same_run);
             }
             ServerMessage::Answers { list } => list.into_iter().for_each(|a| self.answer(view, a)),
-            ServerMessage::Events { list } => view.notes.extend(list.into_iter().map(Note::Event)),
+            ServerMessage::Events { list } => {
+                for event in &list {
+                    match *event {
+                        ff_api::Event::PartDropped { pos } => view.part_lies = Some(pos),
+                        ff_api::Event::PartBack { .. } | ff_api::Event::PartLost { .. } => view.part_lies = None,
+                        _ => {}
+                    }
+                }
+                view.notes.extend(list.into_iter().map(Note::Event));
+            }
             ServerMessage::Unlocks { list } => view.unlocked(&list),
             ServerMessage::Team { news } => view.team_news(news),
             ServerMessage::Bag { slots } => {

@@ -1,0 +1,198 @@
+//! One short-lived world. Round owns admission and settlement, Players owns bags.
+use crate::{commands::HAND_REACH_MM, World};
+use ff_api::{Arrival, PlayerId, Refusal, Stack, TripId};
+use ff_base::{Bad, Pos, Reader, Wire};
+use ff_content::{Content, ItemId};
+use ff_expeditions::{Bags, Goods, Outcome, Round, Rules, Settle, Size};
+use ff_players::{Bag, Players};
+use std::collections::BTreeMap;
+
+#[derive(Clone)]
+pub(crate) struct Expedition {
+    pub round: Round,
+    rules: Rules,
+    pub chests: crate::abbey::Chests,
+    // Goods received on admission or found here, less confirmed exports.
+    stock: BTreeMap<ItemId, u64>,
+}
+
+struct Carried<'a>(&'a Players, &'a Content);
+impl Bags for Carried<'_> {
+    fn all(&self, id: PlayerId) -> Goods {
+        let mut goods = Goods::new();
+        if let Some(p) = self.0.get(id) {
+            for s in p.bag.slots().iter().flatten() {
+                *goods.entry(s.item).or_default() += s.amount;
+            }
+        }
+        goods
+    }
+    fn has_room(&self, id: PlayerId, item: ItemId, amount: u32) -> bool {
+        self.0.get(id).is_some_and(|p| p.bag.fits(self.1, &[Stack { item, amount }]))
+    }
+}
+
+impl Expedition {
+    pub fn write(&self, out: &mut Vec<u8>) {
+        self.round.write(out);
+        self.stock.put(out);
+        self.chests.put(out);
+    }
+    pub fn read(w: &World, r: &mut Reader) -> Result<Self, Bad> {
+        let rules = Rules::read(&w.content).map_err(|_| Bad::Value)?;
+        let round = Round::read(r)?;
+        let stock: BTreeMap<ItemId, u64> = Wire::get(r)?;
+        let chests: crate::abbey::Chests = Wire::get(r)?;
+        if chests.iter().any(|(id, s)| {
+            id.0 == 0
+                || s.amount == 0
+                || w.content.item(s.item).is_none()
+                || w.map.blocks().spots.get(id.0 as usize - 1).is_none_or(|spot| spot.kind != "chest")
+        }) {
+            return Err(Bad::Value);
+        }
+        if w.travel.is_some()
+            || stock.keys().any(|i| w.content.item(*i).is_none())
+            || round.inside_players().any(|id| w.players.get(id).is_none_or(|p| p.put_away))
+            || w.players.all().any(|(id, p)| round.pocket(id).is_none() && p.bag.slots().iter().any(Option::is_some))
+        {
+            return Err(Bad::Value);
+        }
+        Ok(Self { round, rules, stock, chests })
+    }
+    pub fn count(&self, mut add: impl FnMut(ItemId, u64, &[u64], &[u64])) {
+        for s in self.chests.values() {
+            add(s.item, s.amount.into(), &[], &[]);
+        }
+        for (i, n) in &self.stock {
+            add(*i, 0, &[*n], &[]);
+        }
+        for (_, p) in self.round.piles() {
+            add(p.item, p.amount.into(), &[], &[]);
+        }
+        for (_, s) in self.round.to_settle() {
+            if let Settle::Close { home } = s {
+                for (i, n) in home {
+                    add(*i, (*n).into(), &[], &[]);
+                }
+            }
+        }
+    }
+    pub fn settled(&mut self, trip: TripId) {
+        for (t, s) in self.round.to_settle() {
+            if let Settle::Close { home } = s {
+                if t == trip {
+                    for (i, n) in home {
+                        *self.stock.entry(*i).or_default() -= u64::from(*n);
+                    }
+                }
+            }
+        }
+        self.round.settled(trip);
+    }
+}
+
+impl World {
+    /// Flush the log before using the settlement outbox.
+    pub fn round(&self) -> Option<&Round> {
+        self.expedition.as_ref().map(|e| &e.round)
+    }
+
+    pub(crate) fn open_round(&mut self, size: Size) -> Result<(), Refusal> {
+        if self.expedition.is_some() || self.travel.is_some() || self.players.all().next().is_some() || self.step != 0 {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        let rules = Rules::read(&self.content).map_err(|_| Refusal::Invalid {})?;
+        let round = Round::new(&rules, self.tick(), size);
+        let chests = self.stock_chests()?;
+        let mut stock = BTreeMap::new();
+        for s in chests.values() {
+            *stock.entry(s.item).or_default() += u64::from(s.amount);
+        }
+        self.expedition = Some(Expedition { round, rules, stock, chests });
+        Ok(())
+    }
+
+    pub(crate) fn admit(&mut self, group: &[Arrival]) -> Result<(), Refusal> {
+        let now = self.tick();
+        let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
+        let mut bags = Vec::new();
+        for a in group {
+            let p = self.players.get(a.player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
+            let mut bag = p.bag.clone();
+            for (&item, &amount) in &a.goods {
+                if amount == 0 {
+                    return Err(Refusal::Invalid {});
+                }
+                bag.add(&self.content, &[Stack { item, amount }])?;
+            }
+            bags.push(bag);
+        }
+        let entrances: Vec<_> = self.map.places().iter().filter(|p| p.kind == "entrance").collect();
+        let entrance = entrances.get(e.round.groups() as usize % entrances.len().max(1));
+        e.round.arrive(&e.rules, now, group)?;
+        for (a, bag) in group.iter().zip(bags) {
+            if let Some(p) = entrance {
+                self.players.put(a.player, self.map.land().on_ground(p.x, p.z));
+            }
+            *self.players.bag_mut(a.player).expect("checked") = bag;
+            for (i, n) in &a.goods {
+                *e.stock.entry(*i).or_default() += u64::from(*n);
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn exit(&mut self, id: PlayerId, pos: Pos) -> Result<(), Refusal> {
+        let now = self.tick();
+        let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
+        if !self.map.places().iter().any(|p| {
+            matches!(p.kind.as_str(), "exit" | "deep_exit")
+                && self.map.land().on_ground(p.x, p.z).distance(pos) <= HAND_REACH_MM
+        }) {
+            return Err(Refusal::TooFar {});
+        }
+        e.round.start_leaving(&e.rules, now, id)
+    }
+
+    pub(crate) fn round_step(&mut self, before: Vec<(PlayerId, Pos)>) {
+        let now = self.tick();
+        let Some(e) = &mut self.expedition else { return };
+        for (id, pos) in before {
+            if self.players.get(id).is_some_and(|p| p.pos != pos) {
+                e.round.stop_leaving(id);
+            }
+        }
+        if !self.step.is_multiple_of(ff_base::STEPS_PER_TICK) {
+            return;
+        }
+        let at = |id| self.players.get(id).expect("admitted").pos;
+        let outcomes = e.round.tick(&e.rules, now, &Carried(&self.players, &self.content), &at);
+        for outcome in outcomes {
+            self.finish(outcome);
+        }
+    }
+
+    pub(crate) fn died(&mut self, id: PlayerId) {
+        let Some(e) = &mut self.expedition else { return };
+        let pos = self.players.get(id).expect("fighter").pos;
+        if let Some(outcome) = e.round.died(id, pos, &Carried(&self.players, &self.content)) {
+            self.finish(outcome);
+        }
+    }
+
+    fn finish(&mut self, outcome: Outcome) {
+        let id = match outcome {
+            Outcome::GotOut { player, .. } | Outcome::Lost { player, .. } => player,
+            Outcome::Got { .. } => unreachable!("no handover in a tick"),
+        };
+        let bag = self.players.bag_mut(id).expect("admitted");
+        *bag = Bag::with_slots(vec![None; bag.slots().len()]);
+        self.fights.send_off(id);
+        if self.players.get(id).is_some_and(|p| p.here) {
+            self.leave(id).expect("present");
+        }
+        self.left.remove(&id);
+        self.players.put_away(id);
+    }
+}

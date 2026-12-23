@@ -8,7 +8,7 @@
 use crate::view::{Note, View};
 use ff_api::{BuildKind, EntityId, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal};
 use ff_base::Pos;
-use ff_content::{Amounts, RecipeId};
+use ff_content::{Amounts, RecipeId, TransportId};
 use ff_hands::{End, Part, Run, Section, What};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,6 +45,8 @@ enum Do {
     Run(usize),
     Recipe(usize),
     Take(EntityId),
+    /// Lays the only run of the section anew, in the kind that it names.
+    Swap,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -91,6 +93,8 @@ struct Job {
     still: f64,
     /// Something new was built meanwhile, so nobody can do this again.
     late: bool,
+    /// For a swap, the kind that the line was before.
+    was: Option<TransportId>,
 }
 
 /// Something done. The parts and lines carry the names that they have, or had.
@@ -98,6 +102,8 @@ struct Step {
     number: u64,
     built: bool,
     section: Section,
+    /// A swap of one belt or lift: the kind that taking it back (or doing it again) lays.
+    swap: Option<TransportId>,
 }
 
 /// What the work needs from the game besides what is in view.
@@ -152,7 +158,7 @@ impl Work {
     }
 
     fn start(&mut self, how: How, number: u64, section: Section, tasks: Vec<Task>) {
-        self.jobs.push(Job { how, number, section, tasks, stops: false, still: 0.0, late: false });
+        self.jobs.push(Job { how, number, section, tasks, stops: false, still: 0.0, late: false, was: None });
     }
 
     fn start_building(&mut self, view: &View, section: Section, how: How, number: u64) {
@@ -186,6 +192,25 @@ impl Work {
         order.sort_by_key(|e| std::cmp::Reverse(height(e)));
         let tasks = order.into_iter().map(|e| Task::new(Do::Take(e))).collect();
         self.start(how, number, section, tasks);
+    }
+
+    /// Lays a belt or lift anew in another kind, where it stands.
+    pub fn swap(&mut self, view: &View, entity: EntityId, kind: TransportId) {
+        let number = self.click();
+        self.start_swapping(view, entity, kind, How::New, number);
+    }
+
+    fn start_swapping(&mut self, view: &View, entity: EntityId, kind: TransportId, how: How, number: u64) {
+        let Some(What::Line { kind: was, from, to, points }) = view.hands.scene.get(entity).map(|t| &t.what) else {
+            return;
+        };
+        let (from, to) = (End::Thing(*from), End::Thing(*to));
+        let run = Run { kind, from, to, points: points.clone(), was: Some(entity) };
+        let section = Section { runs: vec![run], ..Section::default() };
+        self.start(how, number, section, vec![Task::new(Do::Swap)]);
+        if let Some(job) = self.jobs.last_mut() {
+            job.was = Some(*was);
+        }
     }
 
     /// Takes the last step back, or does it again. False when there is none.
@@ -222,6 +247,23 @@ impl Work {
         self.wanted.remove(0);
         let how = if again { How::Redo } else { How::Undo };
         let Some(step) = (if again { self.future.pop() } else { self.past.pop() }) else { return };
+        if let Some(kind) = step.swap {
+            // Only what still lies there as this step left it.
+            let run = &step.section.runs[0];
+            let Some(entity) = run.was else { return };
+            match view.hands.scene.get(entity).map(|t| &t.what) {
+                Some(What::Line { kind: now, points, .. }) if (now, points) == (&run.kind, &run.points) => {
+                    self.start_swapping(view, entity, kind, how, step.number);
+                }
+                // Out of sight it may still lie there.
+                None if run.points.first().is_some_and(|p| !p.within(view.walker.pos, SURELY_SEEN_MM)) => {
+                    self.said = Some(Refusal::TooFar {});
+                    keep(if again { &mut self.future } else { &mut self.past }, again, step);
+                }
+                _ => {}
+            }
+            return;
+        }
         if !step.built {
             return self.start_building(view, step.section, how, step.number);
         }
@@ -284,7 +326,16 @@ impl Work {
         if self.idle() {
             return;
         }
-        let names: Vec<_> = self.jobs.iter_mut().flat_map(|j| watch(view, &j.section, &mut j.tasks, seconds)).collect();
+        let mut names = vec![];
+        let mut swapped = vec![];
+        for job in &mut self.jobs {
+            let new = watch(view, &job.section, &mut job.tasks, seconds);
+            if job.was.is_some() {
+                swapped.extend(new.first().zip(job.section.runs.first()).map(|((old, _), r)| (*old, r.kind)));
+            }
+            names.extend(new);
+        }
+        swapped.into_iter().for_each(|(old, kind)| self.relaid(old, kind));
         names.into_iter().for_each(|(old, new)| self.rename(old, new));
 
         let (mut open, mut owed) = (0, BTreeMap::new());
@@ -311,6 +362,9 @@ impl Work {
 
     /// Remembers what was done, and what is still open of a step back.
     fn finish(&mut self, job: Job) {
+        if let Some(was) = job.was {
+            return self.finish_swap(job, was);
+        }
         let Job { how, number, mut section, tasks, stops, late, .. } = job;
         let takes = tasks.iter().any(|t| matches!(t.what, Do::Take(_)));
         let (mut parts, mut runs) = (BTreeSet::new(), BTreeSet::new());
@@ -358,7 +412,7 @@ impl Work {
         let any = done.is_some();
         if let Some(section) = done.filter(|_| how != How::Undo || !late) {
             let steps = if how == How::Undo { &mut self.future } else { &mut self.past };
-            keep(steps, how == How::Undo, Step { number, built: !takes, section });
+            keep(steps, how == How::Undo, Step { number, built: !takes, section, swap: None });
         }
         let Some(rest) = rest.filter(|_| how == How::Undo || how == How::Redo && !late) else { return };
         let why = tasks.iter().filter(|t| t.state == State::Failed).find_map(|t| t.why.clone());
@@ -368,8 +422,39 @@ impl Work {
         match steps.last_mut() {
             // What stood on something that was taken away before it comes back together with that.
             Some(older) if !takes && !older.built => older.section.join(rest),
-            _ if any || can_wait => keep(steps, how == How::Redo, Step { number, built: takes, section: rest }),
+            _ if any || can_wait => {
+                keep(steps, how == How::Redo, Step { number, built: takes, section: rest, swap: None })
+            }
             _ => {}
+        }
+    }
+
+    fn finish_swap(&mut self, job: Job, was: TransportId) {
+        let Job { how, number, mut section, tasks, late, .. } = job;
+        let Some(task) = tasks.first() else { return };
+        let Some(run) = section.runs.first_mut() else { return };
+        if let Some(entity) = task.entity() {
+            run.was = Some(entity);
+            if how != How::Undo || !late {
+                let steps = if how == How::Undo { &mut self.future } else { &mut self.past };
+                keep(steps, how == How::Undo, Step { number, built: true, section, swap: Some(was) });
+            }
+        } else if how != How::New {
+            // It didn't happen, so the step is still there to try.
+            self.said = task.why.clone().or(self.said.take());
+            if task.why.as_ref().is_none_or(passes) {
+                let kind = std::mem::replace(&mut run.kind, was);
+                let steps = if how == How::Undo { &mut self.past } else { &mut self.future };
+                keep(steps, how == How::Redo, Step { number, built: true, section, swap: Some(kind) });
+            }
+        }
+    }
+
+    /// A line was laid anew in another kind: every step that knows it goes by what it is now.
+    fn relaid(&mut self, old: EntityId, kind: TransportId) {
+        let past = self.past.iter_mut().chain(&mut self.future).map(|s| &mut s.section);
+        for section in past.chain(self.jobs.iter_mut().map(|j| &mut j.section)) {
+            section.runs.iter_mut().filter(|r| r.was == Some(old)).for_each(|r| r.kind = kind);
         }
     }
 
@@ -409,6 +494,7 @@ impl Work {
                     Do::Part(i) => left.parts.push(job.section.parts[i].clone()),
                     Do::Run(i) => left.runs.push(job.section.runs[i].clone()),
                     Do::Take(e) => left.going.push(e),
+                    Do::Swap => left.runs.extend(job.section.runs.first().cloned()),
                     Do::Recipe(_) => continue,
                 }
                 if let Some(why) = &task.why {
@@ -446,12 +532,17 @@ fn watch(view: &View, section: &Section, tasks: &mut [Task], seconds: f64) -> Ve
             }
             Do::Recipe(n) => entity_of(tasks, n),
             Do::Take(e) => view.building.get(e).is_none().then_some(e),
+            Do::Swap => section.runs.first().and_then(|run| {
+                let (End::Thing(from), End::Thing(to)) = (run.from, run.to) else { return None };
+                lies(view, run, from, to)
+            }),
         };
         tasks[i].state = match found {
             Some(entity) => {
                 let was = match tasks[i].what {
                     Do::Part(n) => section.parts[n].was,
                     Do::Run(n) => section.runs[n].was,
+                    Do::Swap => section.runs.first().and_then(|r| r.was),
                     _ => None,
                 };
                 names.extend(was.map(|w| (w, entity)));
@@ -619,6 +710,11 @@ impl Job {
                 Some(PlayerCommand::RemoveMany { entities: Marked::new(&[entity]).ok_or(())? })
             }
             Do::Take(entity) => Some(PlayerCommand::Remove { entity }),
+            Do::Swap => {
+                let run = self.section.runs.first().ok_or(())?;
+                let entity = run.was.ok_or(())?;
+                Some(PlayerCommand::Replace { entity, kind: run.kind })
+            }
         })
     }
 

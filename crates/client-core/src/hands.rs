@@ -7,10 +7,11 @@ use crate::work::{section_of, Left, Work};
 use crate::{Client, Shape};
 use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal};
 use ff_base::Pos;
-use ff_content::{Amounts, RecipeId, TransportId, TransportKind};
+use ff_content::{Amounts, ItemId, RecipeId, TransportId, TransportKind};
 use ff_hands::{
     key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Step, Unread, REACH,
 };
+use ff_protocol::Doing;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
@@ -52,6 +53,16 @@ pub enum Use {
     Gather,
     GetOn,
     GetOff,
+    /// Pull the key part out of another team's machine.
+    Steal,
+    /// One blow against another team's wall, floor, door or gate.
+    Strike,
+    /// Put down the key part that is carried.
+    Drop,
+    /// Take up the key part that lies here, or send it home.
+    PickUp,
+    /// Use the raid tool in the bag against another team's defence.
+    Beat,
 }
 
 /// What a click would do.
@@ -216,6 +227,8 @@ impl Client {
         // A door has no screen to open: the hand moves it.
         let mut felt = shown.felt;
         felt.retain(|f| match f {
+            // Another team's things have no screen: the wish went out above.
+            Felt::Uses(entity) if self.view.building.get(*entity).is_some_and(|b| b.team != self.view.team) => false,
             Felt::Uses(entity) if !self.view.building.is_door(*entity) => true,
             Felt::Uses(entity) => match self.view.building.shut(*entity) {
                 Some(shut) => {
@@ -239,7 +252,9 @@ impl Client {
                 _ => None,
             })
             .collect();
-        if let Some(section) = section {
+        if let [PlayerCommand::Replace { entity, kind }] = commands[..] {
+            work.swap(&self.view, entity, kind);
+        } else if let Some(section) = section {
             work.build(&self.view, &section);
         } else if !going.is_empty() && going.len() == commands.len() {
             work.take(&self.view, &self.source, &going);
@@ -365,7 +380,29 @@ fn used(
     ore: Option<DepositId>,
 ) -> (Use, Option<PlayerCommand>) {
     let near = |distance: u64| distance <= HAND_REACH_MM;
+    // With a key part in both arms the hands can do nothing else.
+    if view.does.doing == (Doing::Carrying {}) {
+        return (Use::Drop, Some(PlayerCommand::DropPart {}));
+    }
     if let Some(entity) = look.hit.and_then(|h| h.entity) {
+        let reach = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(near);
+        // Only the server knows whether a raid is on, so the wish goes out and it decides.
+        if let Some(built) = view.building.get(entity).filter(|b| b.team != view.team) {
+            if let Some(item) = trick_for(view, &built.shape) {
+                let beat = PlayerCommand::BeatTool { structure: entity, item };
+                return (if reach { Use::Beat } else { Use::Nothing }, Some(beat));
+            }
+            let (would, command) = match built.shape {
+                Shape::Block { kind: BuildKind::Machine { .. }, .. } => {
+                    (Use::Steal, PlayerCommand::Steal { machine: entity })
+                }
+                Shape::Block { kind: BuildKind::Structure { .. }, .. } => {
+                    (Use::Strike, PlayerCommand::Damage { structure: entity })
+                }
+                _ => return (Use::Nothing, None),
+            };
+            return (if reach { would } else { Use::Nothing }, Some(command));
+        }
         let opens = view.building.get(entity).is_some_and(|b| match b.shape {
             Shape::Block { kind: BuildKind::Machine { .. }, .. } => true,
             Shape::Block { kind: BuildKind::Junction { id }, .. } => {
@@ -373,7 +410,6 @@ fn used(
             }
             _ => view.building.is_door(entity),
         });
-        let reach = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(near);
         return (if opens && reach { Use::Open } else { Use::Nothing }, None);
     }
     if view.walker.riding.is_some() {
@@ -382,9 +418,29 @@ fn used(
     if let Some(entity) = vehicle_at(view, eye, direction) {
         return (Use::GetOn, Some(PlayerCommand::Mount { entity }));
     }
+    if view.part_lies.is_some_and(|at| view.walker.pos.within(at, HAND_REACH_MM)) {
+        return (Use::PickUp, Some(PlayerCommand::PickUpPart {}));
+    }
     let Some(deposit) = ore else { return (Use::Nothing, None) };
     let reach = view.land.deposit(deposit).is_some_and(|o| view.walker.pos.within(o.pos, HAND_REACH_MM));
     (if reach { Use::Gather } else { Use::Nothing }, Some(PlayerCommand::Mine { deposit }))
+}
+
+/// The raid tool in the bag that works against this, if it is a defence that one can see.
+/// The false key part is left out on purpose: a hint on it would give it away.
+fn trick_for(view: &View, shape: &Shape) -> Option<ItemId> {
+    let Shape::Block { kind, .. } = shape else { return None };
+    let tool = match *kind {
+        BuildKind::Structure { id } => match view.content.structure(id)?.id.as_str() {
+            "tripwire" => "wire_cutters",
+            "alarm_bell" => "clapper_felt",
+            "mirror_tower" => "smoke_pot",
+            "portcullis" => "iron_wedge",
+            _ => return None,
+        },
+        _ => return None,
+    };
+    view.content.find_item(tool).filter(|item| view.count(*item) > 0)
 }
 
 /// The horse or cart looked at, the nearest one within reach of the eye.
@@ -433,6 +489,10 @@ fn planned(view: &View, p: &Proposal) -> Planned {
     for command in &p.commands {
         let (answer, price) = match (command, &p.ghost) {
             (PlayerCommand::Remove { .. }, _) => (view.can(command).map(|_| ()), vec![]),
+            (PlayerCommand::Replace { entity, kind }, _) => {
+                let price = view.swap_price(*entity, *kind).map(|(due, _)| due).unwrap_or_default();
+                (view.can(command).map(|_| ()), price)
+            }
             (_, Ghost::Line { kind, points, .. }) => {
                 let (answer, price) = view.ask(command);
                 (answer, price.unwrap_or_else(|| view.line_price(*kind, points)))

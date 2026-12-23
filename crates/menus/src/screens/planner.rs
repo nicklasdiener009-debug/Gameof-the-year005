@@ -43,6 +43,9 @@ pub struct Planner {
     amount: String,
     typing: bool,
     changed: bool,
+    /// The question of the plan shown, and of the one that stays on the screen during play.
+    asked: Value,
+    pub followed: Value,
     rest: u32,
     fit: bool,
 }
@@ -71,6 +74,8 @@ impl Default for Planner {
             amount: String::new(),
             typing: false,
             changed: true,
+            asked: Value::Null,
+            followed: Value::Null,
             rest: 0,
             fit: false,
         }
@@ -126,16 +131,18 @@ impl Planner {
     }
 
     fn ask_plan(&mut self, door: &dyn Door, reach: &str) {
-        let ask = |per_min: f64| {
-            door.ask(&json!({"ask": "plan", "reach": reach, "wish": {
-                "product": self.product, "per_min": per_min, "pins": self.pins, "bring": self.bring, "fewer": self.fewer}}))
+        let question = |per_min: f64| {
+            json!({"ask": "plan", "reach": reach, "wish": {
+                "product": self.product, "per_min": per_min, "pins": self.pins, "bring": self.bring, "fewer": self.fewer}})
         };
+        let ask = |per_min: f64| door.ask(&question(per_min));
         if self.per_min <= 0.0 {
             // Start with what one machine makes.
             let first = ask(1.0);
             self.per_min = self.one_machine(&first).unwrap_or(10.0);
         }
-        self.answer = ask(self.per_min);
+        self.asked = question(self.per_min);
+        self.answer = door.ask(&self.asked);
     }
 
     /// What one machine at the end of the line makes a minute.
@@ -185,6 +192,15 @@ impl Planner {
             let makes = if power { w.force(num(&p["gives_kw"]) * exact) } else { w.per_min(main, made(s, exact)) };
             let busy = w.with("planner.busy", &[("n", &w.number(num(&s["load_pct"]), 0))]);
             step.foot = format!("{makes} · {busy}");
+            let (have, need) = (num(&s["have"]), num(&s["count"]));
+            if have > 0.0 {
+                let parts = [
+                    ("have", &w.number(have, 0)[..]),
+                    ("need", &w.number(need, 0)),
+                    ("machine", &w.name("machine", machine)),
+                ];
+                step.line = w.with("planner.have_need", &parts);
+            }
             step.load = num(&s["load_pct"]) as f32 / 100.0;
         }
         step
@@ -528,6 +544,10 @@ impl Planner {
                 self.chosen = None;
                 return Next::Stay;
             }
+            Some(Asked::Follow(on)) => {
+                self.followed = if on { self.asked.clone() } else { Value::Null };
+                return Next::Stay;
+            }
             Some(Asked::Fewer) => self.fewer = !self.fewer,
             Some(Asked::Pin(item, way)) => drop(self.pins.insert(item, way)),
             Some(Asked::Bring(item)) => self.bring.push(item),
@@ -550,6 +570,12 @@ impl Planner {
         let count: f64 = machines.iter().map(|m| m.1).sum();
         let key = if count == 1.0 { "planner.one_building" } else { "planner.buildings" };
         title(ui, kit, &w.with(key, &[("n", &w.number(count, 0))]));
+        let on = !self.followed.is_null() && self.followed == self.asked;
+        let words = kit.say(if on { "planner.unfollow" } else { "planner.follow" });
+        let wide = ui.available_width() - 8.0;
+        if kit.button(ui, &words, Kind::Plain, true, vec2(wide, 32.0)).clicked() {
+            asked = Some(Asked::Follow(!on));
+        }
         for (id, n) in machines {
             entry(ui, kit, &format!("machine.{id}"), &w.name("machine", id), &w.number(n, 1), TEXT);
         }
@@ -768,6 +794,7 @@ impl Planner {
 /// What was pressed on the right side.
 enum Asked {
     Back,
+    Follow(bool),
     Fewer,
     Pin(String, String),
     Bring(String),

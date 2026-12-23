@@ -860,6 +860,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         35 => PlayerCommand::Upgrade { entity },
         41 => PlayerCommand::Replace { entity, kind: TransportId(id.ok()?) },
+        45 => PlayerCommand::Refit { entity, kind: MachineId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
         16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },

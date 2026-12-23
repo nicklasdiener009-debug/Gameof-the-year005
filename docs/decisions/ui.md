@@ -36,4 +36,8 @@ Made by the UI area. None of these is a decision of the person.
 
 **2026-12-23, the notebook's factory page runs the factory in sight.** Every kind of machine with how many run and what they make, the force used and given, how far and which way the nearest stopped one is, and for something short how many more machines would close the gap. That count uses what the standing makers give on average, so a player with better ones needs no formula. Force is one sum over all shaft networks, because the screens don't know which machine hangs on which. Machines out of sight wait for summaries from the server.
 
+**2026-12-23, a belt is swapped by pointing a better one at it.** With a belt or lift in hand, pointing at one of another kind shows it in that kind with its price (what both kinds share stays where it is), and a click lays it anew; step back lays the old one again. No key of its own, and nothing new to learn. Other way: a swap mode, one more thing to choose.
+
+**2026-12-23, a plan can stay on the screen.** "Keep on screen" in the planner lists its machines at the top left, with how many of each already stand in sight and do just that; what is missing comes first. It lasts until it is taken off or the player leaves the world.
+
 **2026-12-23, a parcel is opened like a chest.** Taking something down with a full bag no longer fails: the hands send `RemoveMany` for it, and the rest waits in a parcel. It is drawn as a heap of the goods themselves, the use key on it opens the chest screen with nothing to put in, and the screen closes when the last thing is taken. Sending goods to another player is not a feature; a team shares what lies there.
