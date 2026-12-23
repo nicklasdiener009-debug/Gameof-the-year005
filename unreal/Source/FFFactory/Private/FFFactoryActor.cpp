@@ -23,6 +23,11 @@ DECLARE_CYCLE_STAT(TEXT("Goods"), STAT_FFFactoryGoods, STATGROUP_FFFactory);
 DECLARE_DWORD_COUNTER_STAT(TEXT("Goods shown"), STAT_FFFactoryGoodsShown, STATGROUP_FFFactory);
 DECLARE_DWORD_COUNTER_STAT(TEXT("Batches changed"), STAT_FFFactoryChanged, STATGROUP_FFFactory);
 
+static TAutoConsoleVariable<int32> ShadowReach(TEXT("ff.Factory.MovingShadows"), 40,
+	TEXT("Up to how many metres the parts of machines move in their shadows too."), ECVF_Scalability);
+static TAutoConsoleVariable<int32> GoodsShadowReach(TEXT("ff.Factory.GoodsShadows"), 20,
+	TEXT("Up to how many metres goods on belts throw a shadow."), ECVF_Scalability);
+
 namespace
 {
 /** As in crates/drawing. */
@@ -31,6 +36,8 @@ constexpr double SquareSide = 6400.0;
 constexpr int32 MovesWithin = 20000;
 constexpr int32 EffectsWithin = 25000;
 constexpr float LightsWithin = 6000.f;
+/** The eye goes so far, in cm, before it is asked again which shadows move. */
+constexpr double ShadowStep = 800.0;
 constexpr int32 RoomStep = 256;
 constexpr int32 MovedStep = 16;
 
@@ -172,7 +179,8 @@ void AFFFactory::Show(const FfDraw& Draw, const FVector& From)
 			ShowBatch(Draw.batches[i], Draw.rows + Draw.batches[i].first);
 		}
 	}
-	ShowGoods(Draw);
+	StillShadows(From);
+	ShowGoods(Draw, From);
 	ShowMoved(Draw);
 	ShowLights(From, Draw.clock);
 }
@@ -189,6 +197,44 @@ void AFFFactory::SetClock(float Clock)
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Air, TEXT("Time"), Clock);
 	}
 	LastClock = Clock;
+}
+
+void AFFFactory::StillShadows(const FVector& From)
+{
+	const FIntPoint Here(FMath::FloorToInt32(From.X / ShadowStep), FMath::FloorToInt32(From.Y / ShadowStep));
+	const int32 Within = ShadowReach.GetValueOnGameThread();
+	if (Here == ShadowsFor && Within == ShadowsWithin && !bNewBatches)
+	{
+		return;
+	}
+	ShadowsFor = Here;
+	ShadowsWithin = Within;
+	bNewBatches = false;
+	for (TPair<uint64, FFFBatchView>& Each : Batches)
+	{
+		FFFBatchView& View = Each.Value;
+		if (!View.Copies || !View.Copies->CastShadow)
+		{
+			continue;
+		}
+		const FVector2D Low(View.Square.X * SquareSide, View.Square.Y * SquareSide);
+		const double Away = FMath::Sqrt(FBox2D(Low, Low + FVector2D(SquareSide, SquareSide)).ComputeSquaredDistanceToPoint(FVector2D(From)));
+		// Belts, pipes and legs keep their outline while they run.
+		const bool bMoves = View.bMachine && Away < Within * 100.0;
+		if (bMoves != View.bShadowMoves)
+		{
+			View.bShadowMoves = bMoves;
+			View.Copies->ShadowCacheInvalidationBehavior = bMoves ? EShadowCacheInvalidationBehavior::Auto : EShadowCacheInvalidationBehavior::Rigid;
+			View.Copies->MarkRenderStateDirty();
+		}
+		// Every copy stands still there anyway; said for the whole square, it isn't drawn once more for its movement.
+		const bool bStill = Away > MovesWithin;
+		if (bStill != View.bStill)
+		{
+			View.bStill = bStill;
+			View.Copies->SetEvaluateWorldPositionOffset(!bStill);
+		}
+	}
 }
 
 UStaticMesh* AFFFactory::MeshOf(const FfBatch& Batch) const
@@ -210,6 +256,10 @@ UInstancedStaticMeshComponent* AFFFactory::NewCopies(UStaticMesh* Mesh, const FV
 	Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Copies->SetGenerateOverlapEvents(false);
 	Copies->SetCanEverAffectNavigation(false);
+	// For bounced light Unreal would draw every copy near by once more from its sides, always in full detail: 20 to 25 ms
+	// in a large factory. What is on the screen gives and takes bounced light all the same.
+	Copies->bAffectDynamicIndirectLighting = false;
+	Copies->bAffectDistanceFieldLighting = false;
 	// Every copy has its own level of detail, so one square can hold near and far machines.
 	Copies->bUseGpuLodSelection = true;
 	Copies->SetupAttachment(RootComponent);
@@ -264,6 +314,9 @@ void AFFFactory::ShowBatch(const FfBatch& Batch, const FfRow* Rows)
 			View.Copies->SetCastShadow(false);
 			View.Copies->SetCullDistances(EffectsWithin * 9 / 10, EffectsWithin);
 		}
+		View.Square = FIntPoint(Batch.north, Batch.east);
+		View.bMachine = Batch.kind == FF_DRAW_MACHINE;
+		bNewBatches = true;
 	}
 
 	if (bNew || Batch.moved)
@@ -296,65 +349,80 @@ void AFFFactory::ShowBatch(const FfBatch& Batch, const FfRow* Rows)
 	}
 }
 
-void AFFFactory::ShowGoods(const FfDraw& Draw)
+void AFFFactory::ShowGoods(const FfDraw& Draw, const FVector& From)
 {
 	SCOPE_CYCLE_COUNTER(STAT_FFFactoryGoods);
 	INC_DWORD_STAT_BY(STAT_FFFactoryGoodsShown, Draw.good_count);
+	const double Within = FMath::Square(GoodsShadowReach.GetValueOnGameThread() * 100.0);
+	TArray<const FfGood*> Sides[2];
 	for (size_t p = 0; p < Draw.pile_count; ++p)
 	{
 		const FfPile& Pile = Draw.piles[p];
-		const int32 Count = Pile.count;
-		FFFPileView& View = Piles.FindOrAdd(Pile.item);
-		if (Count == 0 && View.Used == 0)
+		Sides[0].Reset();
+		Sides[1].Reset();
+		for (uint32 i = 0; i < Pile.count; ++i)
 		{
-			continue;
+			const FfGood& Good = Draw.goods[Pile.first + i];
+			Sides[FVector::DistSquared(Place(Good.at), From) < Within].Add(&Good);
 		}
-		if (!View.Copies)
-		{
-			const TObjectPtr<UStaticMesh>* Found = Models->Goods.Find(ItemName(Pile.item));
-			UStaticMesh* Mesh = Found ? Found->Get() : nullptr;
-			if (!Mesh)
-			{
-				if (!Unknown.Contains(Pile.item))
-				{
-					Unknown.Add(Pile.item);
-					UE_LOG(LogFFFactory, Warning, TEXT("%s lies on a belt and has no model."), *ItemName(Pile.item));
-				}
-				continue;
-			}
-			View.Copies = NewCopies(Mesh, FVector::ZeroVector, 1);
-		}
-		const bool bGrow = Count > View.Now.Num();
-		if (bGrow)
-		{
-			const int32 Room = FMath::DivideAndRoundUp(Count * 3 / 2, RoomStep) * RoomStep;
-			View.Now.Init(NoCopy, Room);
-			View.Before.Init(NoCopy, Room);
-			View.Hot.Init(0.f, Room);
-			View.Copies->ClearInstances();
-			View.Copies->AddInstances(View.Now, false, false, false);
-			// Only after the copies are there, or it is forgotten again.
-			View.Copies->SetHasPerInstancePrevTransforms(true);
-		}
-		const FfGood* Goods = Draw.goods + Pile.first;
-		for (int32 i = 0; i < Count; ++i)
-		{
-			const FQuat Turn = Facing(Goods[i].turn, Goods[i].rise);
-			View.Now[i] = FTransform(Turn, Place(Goods[i].at));
-			View.Before[i] = FTransform(Turn, Place(Goods[i].before));
-			if (FMath::Abs(View.Hot[i] - Goods[i].hot) > 0.02f)
-			{
-				View.Hot[i] = Goods[i].hot;
-				View.Copies->SetCustomDataValue(i, 0, Goods[i].hot, false);
-			}
-		}
-		for (int32 i = Count; i < View.Used; ++i)
-		{
-			View.Now[i] = View.Before[i] = NoCopy;
-		}
-		View.Used = Count;
-		View.Copies->BatchUpdateInstancesTransforms(0, View.Now, View.Before, false, true, false);
+		ShowPile(Pile.item, false, Sides[0]);
+		ShowPile(Pile.item, true, Sides[1]);
 	}
+}
+
+void AFFFactory::ShowPile(uint32 Item, bool bShadow, TConstArrayView<const FfGood*> Goods)
+{
+	const int32 Count = Goods.Num();
+	FFFPileView& View = Piles.FindOrAdd(uint64(Item) << 1 | uint64(bShadow));
+	if (Count == 0 && View.Used == 0)
+	{
+		return;
+	}
+	if (!View.Copies)
+	{
+		const TObjectPtr<UStaticMesh>* Found = Models->Goods.Find(ItemName(Item));
+		UStaticMesh* Mesh = Found ? Found->Get() : nullptr;
+		if (!Mesh)
+		{
+			if (!Unknown.Contains(Item))
+			{
+				Unknown.Add(Item);
+				UE_LOG(LogFFFactory, Warning, TEXT("%s lies on a belt and has no model."), *ItemName(Item));
+			}
+			return;
+		}
+		View.Copies = NewCopies(Mesh, FVector::ZeroVector, 1);
+		View.Copies->SetCastShadow(bShadow);
+	}
+	if (Count > View.Now.Num())
+	{
+		const int32 Room = FMath::DivideAndRoundUp(Count * 3 / 2, RoomStep) * RoomStep;
+		View.Now.Init(NoCopy, Room);
+		View.Before.Init(NoCopy, Room);
+		View.Hot.Init(0.f, Room);
+		View.Copies->ClearInstances();
+		View.Copies->AddInstances(View.Now, false, false, false);
+		// Only after the copies are there, or it is forgotten again.
+		View.Copies->SetHasPerInstancePrevTransforms(true);
+	}
+	for (int32 i = 0; i < Count; ++i)
+	{
+		const FfGood& Good = *Goods[i];
+		const FQuat Turn = Facing(Good.turn, Good.rise);
+		View.Now[i] = FTransform(Turn, Place(Good.at));
+		View.Before[i] = FTransform(Turn, Place(Good.before));
+		if (FMath::Abs(View.Hot[i] - Good.hot) > 0.02f)
+		{
+			View.Hot[i] = Good.hot;
+			View.Copies->SetCustomDataValue(i, 0, Good.hot, false);
+		}
+	}
+	for (int32 i = Count; i < View.Used; ++i)
+	{
+		View.Now[i] = View.Before[i] = NoCopy;
+	}
+	View.Used = Count;
+	View.Copies->BatchUpdateInstancesTransforms(0, View.Now, View.Before, false, true, false);
 }
 
 void AFFFactory::ShowMoved(const FfDraw& Draw)

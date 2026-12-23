@@ -494,5 +494,16 @@ class Compiles(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, f"{name}:\n{done.stdout}")
 
 
+@unittest.skipUnless(shutil.which("c++"), "needs a C++ compiler")
+class Adapt(unittest.TestCase):
+    def test_fewer_pixels_on_a_slow_computer(self):
+        unreal_ = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "adapt"
+            subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", f"-I{unreal_ / 'Source/FFFactory/Public'}",
+                            str(unreal_ / "Tests/adapt.cpp"), "-o", str(program)], check=True)
+            self.assertEqual(subprocess.run([str(program)]).returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

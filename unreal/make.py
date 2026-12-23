@@ -23,6 +23,7 @@ Steps:
               --out=FOLDER, see Data/costs.json. About five minutes a view;
               --compare measures the few whole sets of settings there instead, in turn and walking, about two minutes a view;
               --levels does the same with low, middle and high of Data/quality.json, and says which reaches 60 here
+              --steps goes from the usual level to a dearer one, a thing at a time ("steps" in Data/costs.json)
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -335,9 +336,9 @@ def staged(job):
     import stage
     prepared = HERE / "Data/Made/stage"
     asked = stage.prepare(job, prepared, HERE / "Data/light.json")
-    more = {"FF_AREAS": "look"}
+    more = {"FF_AREAS": "sky,look"}
     if asked.get("style"):
-        more = {"FF_AREAS": "style,look", "FF_STYLE": str(style_of(asked["style"]))}
+        more = {"FF_AREAS": "style,sky,look", "FF_STYLE": str(style_of(asked["style"]))}
     assets(**more)
     return prepared
 
@@ -402,7 +403,9 @@ def costs():
     name = next((w[8:] for w in sys.argv[1:] if w.startswith("--place=")), None) or stop("which place? --place=NAME")
     about = json.loads((HERE / "Data/costs.json").read_text("utf-8"))
     quality = json.loads((HERE / "Data/quality.json").read_text("utf-8")) if "--levels" in sys.argv else None
-    compare = quality or "--compare" in sys.argv
+    compare = quality or "--compare" in sys.argv or "--steps" in sys.argv
+    if "--steps" in sys.argv:
+        about = part.steps(about, json.loads((HERE / "Data/quality.json").read_text("utf-8")))
     about = part.levels(about, quality) if quality else about
     where = about["places"][name]
     if where.get("job"):
@@ -418,6 +421,10 @@ def costs():
         more.append(f"-FFStage={shots}")
     if "sample" in where:
         more.append(f"-FFFactorySample={where['sample']}")
+    if "map" in where:
+        more.append(f"-FFMap={ROOT / where['map']}")
+    if "prepare" in where:
+        more.append(f"-FFPrepare={HERE / 'Data' / where['prepare']}")
     if "light" in where:
         more.append(f"-FFLight={HERE / 'Data/Made' / where['light']}")
     before = condition()
@@ -434,6 +441,7 @@ def costs():
     card = [line for line in drew.read_text("utf-8-sig").splitlines() if line.startswith(("card", "size"))] if drew.exists() else []
     text += f"\n{'; '.join(card)}\nbefore: {before}\nafter: {condition()}\n"
     (target / "costs.txt").write_text(text, "utf-8")
+    (target / "parts.txt").write_text(part.parts((HERE / "Saved/Logs/FactoryFighter.log").read_text("utf-8-sig", "replace")), "utf-8")
     print(text)
     for file in ("costs.csv", "settings.txt"):
         if (shots / file).exists():
