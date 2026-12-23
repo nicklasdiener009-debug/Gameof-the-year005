@@ -7,7 +7,7 @@ Unreal 5.9. It draws the world and takes input; every rule is in the Rust librar
     python3 unreal/make.py play
     python3 unreal/make.py menu                 # the main menu, with a running factory behind it (Data/menu.json)
     python3 unreal/make.py walk --out=FOLDER    # the fixed walk, to film
-    python3 unreal/make.py act --out=FOLDER     # the player walks and builds by itself (Data/act.json); --map=FILE for real land,
+    python3 unreal/make.py act --out=FOLDER     # the player walks and builds by itself (Data/act.json, a fight: --script=unreal/Data/act-duel.json); --map=FILE for real land,
                                                 # --script=unreal/Data/factory.json for a running factory that stands there from the beginning
     python3 unreal/make.py duel --out=FOLDER    # two fighters fight the recorded duel (Data/duel.txt); needs the pack `fighters`
 

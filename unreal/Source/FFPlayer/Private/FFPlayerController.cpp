@@ -28,6 +28,9 @@ namespace
 	constexpr uint32 Bow = 5;
 	/// A blow that takes this much of a life moves the view the most.
 	constexpr double Hardest = 30.0;
+	/// In a script: from so many metres on it faces an enemy, turning at most so many degrees a second.
+	constexpr double FaceWithin = 20.0;
+	constexpr double FaceSpeed = 45.0;
 
 	const FfSword* SwordOf(const FfFights& Fights, uint32 Player)
 	{
@@ -449,7 +452,31 @@ FFFWish AFFPlayerController::FromAct(double Seconds)
 	}
 	const double From = ActTime;
 	ActTime += Seconds;
-	return Script.Between(From, ActTime);
+	FFFWish Wish = Script.Between(From, ActTime);
+	const FfSword* Own = OwnSword(Frame);
+	if (!Own || !Script.Faces(From))
+	{
+		return Wish;
+	}
+	const FfSword* Nearest = nullptr;
+	double Best = FaceWithin;
+	for (const FfSword& Other : MakeArrayView(Frame->fights->swords, Frame->fights->sword_count))
+	{
+		const double Away = FMath::Sqrt(FMath::Square(Other.feet.x - Own->feet.x) + FMath::Square(Other.feet.z - Own->feet.z));
+		if (Other.team != Own->team && Away < Best)
+		{
+			Best = Away;
+			Nearest = &Other;
+		}
+	}
+	if (Nearest)
+	{
+		// So slow that the hand takes it for looking, not for a flick.
+		const double Most = FaceSpeed * Seconds;
+		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(Nearest->feet.x - Own->feet.x, Nearest->feet.z - Own->feet.z));
+		Wish.TurnRight += FMath::Clamp(FRotator::NormalizeAxis(Yaw - ViewYaw), -Most, Most);
+	}
+	return Wish;
 }
 
 void AFFPlayerController::FollowWalk(double DeltaTime)
