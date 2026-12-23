@@ -34,6 +34,8 @@ pub struct Standing {
     pub about: String,
     /// How far the current run is.
     pub done_pct: f64,
+    /// How much of the last minute it has worked, in percent; `None` where the core doesn't say.
+    pub worked: Option<u8>,
     /// What lies inside. A chest has one entry for each slot in use.
     pub holds: Vec<Stack>,
     /// Where it stands, metres east and north. `None` where the core doesn't say.
@@ -54,6 +56,7 @@ impl Default for Standing {
             state: "working".to_owned(),
             about: String::new(),
             done_pct: 0.0,
+            worked: None,
             holds: Vec::new(),
             at: None,
         }

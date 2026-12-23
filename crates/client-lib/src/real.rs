@@ -640,6 +640,7 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         state: state.to_owned(),
         about: about.map(name).unwrap_or_default(),
         done_pct: f64::from(view.progress.unwrap_or(0)) / 10.0,
+        worked: client.worked(entity),
         holds,
     })
 }
@@ -867,6 +868,20 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
         "set_rank" => PlayerCommand::SetRank { entity: entity()?, rank: wish["rank"].as_u64().ok_or("invalid")? as u8 },
         "stop_crafting" => PlayerCommand::StopCrafting {},
+        // Recipe and speed of another machine of the same kind, in one go.
+        "set_like" => {
+            let recipe = match text("recipe") {
+                "" => None,
+                id => Some(content.find_recipe(id).ok_or("invalid")?),
+            };
+            let speed = wish["speed"].as_f64().ok_or("invalid")? as u8;
+            let entity = entity()?;
+            let now = client.machine(entity).ok_or("no_such_thing")?;
+            // A recipe that is set already stays, or its run would start anew.
+            let recipe = (now.recipe != recipe).then_some(PlayerCommand::SetRecipe { entity, recipe });
+            let speed = (now.speed != speed).then_some(PlayerCommand::SetSpeed { entity, speed });
+            return Ok(recipe.into_iter().chain(speed).collect());
+        }
         // All that is carried and still missing, item by item.
         "clock_bring" => {
             let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;

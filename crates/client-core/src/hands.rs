@@ -4,7 +4,7 @@
 use crate::view::{View, HAND_REACH_MM};
 use crate::work::Game;
 use crate::work::{section_of, Left, Work};
-use crate::{Client, Shape};
+use crate::{Client, Shape, Source};
 use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal};
 use ff_base::Pos;
 use ff_content::{Amounts, ItemId, RecipeId, TransportId, TransportKind};
@@ -76,6 +76,8 @@ pub enum Use {
     Leave,
     /// Take what is in the chest of an expedition that is within reach.
     Loot,
+    /// Take the goods off a belt or lift: all of the sort that is nearest its end.
+    Take,
 }
 
 /// What a click would do.
@@ -158,7 +160,7 @@ impl Client {
     ) -> (Use, Option<PlayerCommand>) {
         match look.hit.and_then(|h| h.entity).and_then(|e| self.decoy(e)) {
             Some(place) => (Use::Decoy, Some(place)),
-            None => used(&self.view, look, eye, direction, ore),
+            None => used(&self.view, &self.source, look, eye, direction, ore),
         }
     }
 
@@ -253,11 +255,12 @@ impl Client {
             shown.felt.retain(|f| !matches!(f, Felt::Uses(_)));
             shown.felt.push(Felt::Uses(entity));
         }
-        // Ore is only asked for, and goods only spent, with empty hands.
+        // Ore is only asked for, and goods only spent, with empty hands. Goods on a belt are only
+        // taken so too: a click with something in hand is meant for that.
         let spends = |c: &PlayerCommand| {
             matches!(c, PlayerCommand::Mine { .. } | PlayerCommand::Repair { .. } | PlayerCommand::PlacePart { .. })
         };
-        let command = command.filter(|c| empty || !spends(c));
+        let command = command.filter(|c| empty || !(spends(c) || would == Use::Take));
         // A click with empty hands on a horse or cart opens what it carries.
         let clicked = empty && fingers.pressed & key::PLACE != 0 && look.hit.and_then(|h| h.entity).is_none();
         let bags = clicked.then(|| bags_at(&self.view, eye, direction)).flatten();
@@ -286,6 +289,12 @@ impl Client {
             Felt::Uses(_) if empty && would == Use::Decoy => false,
             // Another team's things have no screen: the wish went out above.
             Felt::Uses(entity) if self.view.building.get(*entity).is_some_and(|b| b.team != self.view.team) => false,
+            // Nor has a belt: its goods are taken by hand.
+            Felt::Uses(entity)
+                if matches!(self.view.building.get(*entity).map(|b| &b.shape), Some(Shape::Line { .. })) =>
+            {
+                false
+            }
             Felt::Uses(entity) if !self.view.building.is_door(*entity) => true,
             Felt::Uses(entity) => match self.view.building.shut(*entity) {
                 Some(shut) => {
@@ -455,6 +464,7 @@ fn parcel_at(view: &View, eye: [f64; 3], direction: [f64; 3], met: Option<f64>) 
 /// to the distance, but the wish for ore goes out from farther off, to be told why not.
 fn used(
     view: &View,
+    source: &Source,
     look: &Look,
     eye: [f64; 3],
     direction: [f64; 3],
@@ -498,6 +508,12 @@ fn used(
                 _ => return (Use::Nothing, None),
             };
             return (if reach { would } else { Use::Nothing }, Some(command));
+        }
+        if view.building.get(entity).is_some_and(|b| matches!(b.shape, Shape::Line { .. })) {
+            let riding = source.factory(view, entity).map_or(vec![], |f| f.0.belt_items(entity));
+            let Some(&(item, _)) = riding.first().filter(|_| reach) else { return (Use::Nothing, None) };
+            let amount = riding.iter().filter(|r| r.0 == item).count() as u32;
+            return (Use::Take, Some(PlayerCommand::Take { entity, item, amount }));
         }
         let built = view.building.get(entity);
         if view.progress.raid.raided && built.is_some_and(|b| mends(view, &b.shape, entity)) {

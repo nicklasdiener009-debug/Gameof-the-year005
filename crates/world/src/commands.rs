@@ -978,6 +978,19 @@ impl World {
             return self.take_from_parcel(who, entity, stack);
         }
         let site = self.own(who, entity, HAND_REACH_MM)?;
+        let mut stack = stack;
+        // A belt moves while the wish is on its way: what is still on it comes, if not all.
+        if self.building.get(entity).is_some_and(|b| matches!(b.shape, Shape::Line { .. })) {
+            let riding = self
+                .factory
+                .contents(&self.content, entity)
+                .iter()
+                .find(|s| s.item == stack.item)
+                .map_or(0, |s| s.amount);
+            if riding > 0 {
+                stack.amount = stack.amount.min(riding);
+            }
+        }
         let change = SiteChange::Take { entity, item: stack.item, amount: stack.amount };
         self.factory.check(&self.content, site, &change)?;
         let bag = self.bag_with(who, |bag| bag.add(&self.content, &[stack]))?;
