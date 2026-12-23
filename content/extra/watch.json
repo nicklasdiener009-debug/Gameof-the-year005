@@ -90,6 +90,104 @@
   ]
  },
  "recipes": {
+  "arrow": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "cut",
+   "line": "A plank is split into shafts, and each gets a point and its flights.",
+   "in": [
+    "plank",
+    "nail"
+   ],
+   "out": [
+    "arrow"
+   ]
+  },
+  "padded_cap": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Layers of linen are stitched into a round cap.",
+   "in": [
+    "linen_cloth",
+    "linen_thread"
+   ],
+   "out": [
+    "padded_cap"
+   ]
+  },
+  "padded_jack": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Layers of linen are quilted into a thick coat.",
+   "in": [
+    "linen_cloth",
+    "linen_thread"
+   ],
+   "out": [
+    "padded_jack"
+   ]
+  },
+  "padded_hose": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Long strips of linen are quilted for arms and legs.",
+   "in": [
+    "linen_cloth",
+    "linen_thread"
+   ],
+   "out": [
+    "padded_hose"
+   ]
+  },
+  "riveted_coif": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Small iron pieces are riveted onto a hood.",
+   "in": [
+    "iron_strap",
+    "linen_cloth"
+   ],
+   "out": [
+    "riveted_coif"
+   ]
+  },
+  "riveted_shirt": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Iron pieces are riveted row by row onto a shirt.",
+   "in": [
+    "iron_strap",
+    "linen_cloth"
+   ],
+   "out": [
+    "riveted_shirt"
+   ]
+  },
+  "riveted_hose": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Sleeves and leggings are laid out and riveted.",
+   "in": [
+    "iron_strap",
+    "linen_cloth"
+   ],
+   "out": [
+    "riveted_hose"
+   ]
+  },
   "iron_bar": {
    "machines": [
     "hearth"
@@ -581,6 +679,20 @@
     "splint"
    ]
   },
+  "casting_salt": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "mix",
+   "line": "Black charcoal and white lime are worked together on the bench into a grey salt.",
+   "in": [
+    "charcoal",
+    "quicklime"
+   ],
+   "out": [
+    "casting_salt"
+   ]
+  },
   "tourniquet": {
    "machines": [
     "joiner_bench"
@@ -593,6 +705,34 @@
    ],
    "out": [
     "tourniquet"
+   ]
+  },
+  "barley_bread": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Loaves of barley dough go into the kiln pale and come out brown and cracked.",
+   "in": [
+    "barley",
+    "charcoal"
+   ],
+   "out": [
+    "barley_bread"
+   ]
+  },
+  "barley_pottage": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Crocks of barley go into the kiln and come out bubbling and thick.",
+   "in": [
+    "barley",
+    "charcoal"
+   ],
+   "out": [
+    "barley_pottage"
    ]
   },
   "alt_bloomery_iron": {
@@ -733,6 +873,146 @@
    ],
    "out": [
     "iron_fitting"
+   ]
+  },
+  "small_beer": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Barley and water go into the vat, the brew is stirred and drawn off into jugs.",
+   "in": [
+    "barley",
+    "water"
+   ],
+   "out": [
+    "small_beer"
+   ]
+  },
+  "plate_helm": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "A plate is beaten into a helm and lined with leather.",
+   "in": [
+    "steel_plate",
+    "leather"
+   ],
+   "out": [
+    "plate_helm"
+   ]
+  },
+  "plate_breast": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Two plates are beaten round and strapped together.",
+   "in": [
+    "steel_plate",
+    "leather"
+   ],
+   "out": [
+    "plate_breast"
+   ]
+  },
+  "plate_legs": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Narrow plates are bent and hinged for arms and legs.",
+   "in": [
+    "steel_plate",
+    "leather"
+   ],
+   "out": [
+    "plate_legs"
+   ]
+  },
+  "fine_longsword": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "A steel bar is drawn out into a blade and gripped in leather.",
+   "in": [
+    "steel_bar",
+    "leather"
+   ],
+   "out": [
+    "fine_longsword"
+   ]
+  },
+  "fine_axe": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "A head is forged and wedged onto its haft.",
+   "in": [
+    "steel_bar",
+    "timber_beam"
+   ],
+   "out": [
+    "fine_axe"
+   ]
+  },
+  "fine_mace": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Steel flanges are fitted round the head.",
+   "in": [
+    "steel_bar",
+    "timber_beam"
+   ],
+   "out": [
+    "fine_mace"
+   ]
+  },
+  "fine_dagger": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "A short blade is forged and gripped in leather.",
+   "in": [
+    "steel_bar",
+    "leather"
+   ],
+   "out": [
+    "fine_dagger"
+   ]
+  },
+  "fine_bow": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "cut",
+   "line": "A stave is shaved to shape, gripped and strung.",
+   "in": [
+    "oak_log",
+    "leather"
+   ],
+   "out": [
+    "fine_bow"
+   ]
+  },
+  "fine_shield": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Boards are glued, faced with leather and bound with steel.",
+   "in": [
+    "steel_plate",
+    "leather"
+   ],
+   "out": [
+    "fine_shield"
    ]
   },
   "coke": {
@@ -3176,6 +3456,20 @@
    "out": [
     "barley_mash",
     "fodder"
+   ]
+  },
+  "strong_ale": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "The mash steams, dark ale runs down into a cask and the cask is closed.",
+   "in": [
+    "barley_mash",
+    "barrel_stave"
+   ],
+   "out": [
+    "strong_ale"
    ]
   },
   "strong_wine": {

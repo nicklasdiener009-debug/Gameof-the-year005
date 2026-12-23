@@ -56,6 +56,10 @@ item.braced_frame.description | Wood and iron, finally on the same side. Needed 
 item.flax_fibre.description | Flax with the straw combed out. Soft, pale and ready to spin.
 item.chaff.description | Straw left over from combing. Horses eat it, and it keeps the horse mill turning.
 item.fodder.description | Barley and chaff pressed into a bale. One bale keeps a horse busy for a good while.
+item.barley_bread.description | A dense brown loaf. Whoever has eaten it gets their breath back sooner, but their wounds close more slowly.
+item.barley_pottage.description | A thick bowl of barley. Wounds close sooner on a full belly, and the legs are a little heavy.
+item.small_beer.description | Thin and cool. It puts a spring in your step, and a shove moves you further.
+item.strong_ale.description | Dark and heavy. You stand like a post, and you puff like one too.
 item.linen_thread.description | Spun flax. Thin by itself, strong in company.
 item.rope.description | Many weak threads that agreed on something.
 item.linen_cloth.description | Plain woven linen. For sails, sieves, bandages and paper.
@@ -103,6 +107,23 @@ item.axle_grease.description | Pitch and lime, stirred until slippery. Greased g
 item.linen_bandage.description | A clean strip of linen. Wrap it tight. Pack a few before you leave home.
 item.splint.description | Two boards and some cloth. Keeps a broken arm or leg straight.
 item.tourniquet.description | A strap and a peg to twist it. Stops heavy bleeding when nothing else will.
+item.arrow.description | A shaft with an iron point. Every shot of a bow uses one.
+item.padded_cap.description | Quilted linen for the head. Good against blunt blows.
+item.padded_jack.description | A quilted coat for chest and belly. Good against blunt blows.
+item.padded_hose.description | Quilting for arms and legs. Good against blunt blows.
+item.riveted_coif.description | A hood of riveted iron. Good against cuts.
+item.riveted_shirt.description | A shirt of riveted iron. Good against cuts.
+item.riveted_hose.description | Riveted iron for arms and legs. Good against cuts.
+item.plate_helm.description | A steel helm. Good against cuts and thrusts, weak to a mace.
+item.plate_breast.description | Steel for chest and belly. Good against cuts and thrusts, weak to a mace.
+item.plate_legs.description | Steel for arms and legs. Good against cuts and thrusts, weak to a mace.
+item.fine_longsword.description | A longsword of good steel. It strikes harder than a plain one until it is worn out.
+item.fine_axe.description | An axe with a good steel head. It strikes harder than a plain one until it is worn out.
+item.fine_mace.description | A mace with a good steel head. It strikes harder than a plain one until it is worn out.
+item.fine_dagger.description | A dagger of good steel. It strikes harder than a plain one until it is worn out.
+item.fine_bow.description | A well made war bow. Its arrows strike harder than a plain bow's until it is worn out.
+item.fine_shield.description | A steel bound shield with its short sword. It strikes harder than a plain one until it is worn out.
+item.casting_salt.description | Charred wood and burnt lime, ground fine. A staff throws it where you call.
 item.boiled_bandage.description | Linen boiled with potash. Cleaner than clean, and kinder to a wound.
 item.herb_paste.description | Crushed herbs cooked with a little pitch. Smells like a forest after rain.
 item.herbal_salve.description | A jar of green ointment. It stings, and that's how you know it works.
@@ -314,3 +335,6 @@ structure.bench.description | Sit down and watch it all work.
 structure.trestle_table.description | Room for a jug and two cups.
 structure.rain_barrel.description | Catches what the roof sheds.
 structure.boardwalk.description | Dry boards over the mud.
+item.ore_mud.description | Brown sludge left over from washing ore. Settle it in a vat and it gives back clay.
+item.washed_copper_ore.description | Copper ore tumbled clean in water, ready for the hearth.
+item.washed_iron_ore.description | Iron ore tumbled clean in water, ready for the hearth.

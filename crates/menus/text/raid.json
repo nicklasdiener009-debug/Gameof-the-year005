@@ -1,5 +1,6 @@
 {
 	"raid.title": "Raid Hour",
+	"raid.go_over": "Go over to them",
 	"raid.none": "No raid hour is coming up.",
 	"raid.starts": "Starts in {time}",
 	"raid.ends": "Ends in {time}",

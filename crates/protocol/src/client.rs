@@ -2,13 +2,15 @@ use crate::doing::good_look;
 use crate::kinds::{messages, rising, split, HEAD};
 use crate::{JoinCode, Swing, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_POINTS};
 use ff_api::{Axis, PlayerCommand, SiteId, TeamId};
-use ff_base::{wire_struct, Bad, Reader, StateHash, Wire};
+use ff_base::{wire_struct, Bad, Pos, Reader, StateHash, Wire};
 
 /// Commands in one message.
 pub const MOST_COMMANDS: usize = 64;
 /// Movement inputs in one message: one lost packet does no harm.
 pub const LAST_MOVES: usize = 6;
 const LONGEST_TOKEN: usize = 512;
+/// No line of chat is longer.
+pub const MOST_SAID_BYTES: usize = 480;
 
 /// In `Hello`: the team that the join code belongs to, or without a code one that nobody has founded.
 pub const ANY_TEAM: TeamId = TeamId(u16::MAX - 1);
@@ -47,6 +49,11 @@ messages! {
         /// of the map of the rounds that the client has. It is not saved: whoever comes back
         /// says it again.
         9 Ready { yes: bool, map: StateHash } Reliable 32;
+        /// A line of chat for the own team, at most `MOST_SAID_BYTES`. It is no part of the
+        /// world: in no log and no save.
+        10 Say { text: String } Reliable 1024;
+        /// "Look here": shows the own team a place for a few seconds.
+        11 Point { pos: Pos } Reliable 16;
     }
 }
 
@@ -137,7 +144,13 @@ impl ClientMessage {
                     && rising(list.iter().map(|s| s.number))
                     && list.iter().all(Swing::possible)
             }
-            Self::RequestSite { .. } | Self::Ping { .. } | Self::Bye {} | Self::Ask {} | Self::Ready { .. } => true,
+            Self::Say { text } => !text.is_empty() && text.len() <= MOST_SAID_BYTES,
+            Self::RequestSite { .. }
+            | Self::Ping { .. }
+            | Self::Point { .. }
+            | Self::Bye {}
+            | Self::Ask {}
+            | Self::Ready { .. } => true,
         }
     }
 }

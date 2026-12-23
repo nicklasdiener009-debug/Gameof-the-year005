@@ -2,9 +2,9 @@
 //! carried out. Both change only by logged entries, so a crash never takes one without
 //! the other: a command that was carried out is known by its number ever after.
 
-use ff_api::{Command, PlayerCommand, PlayerId, Refusal, ServerCommand, TeamId};
+use ff_api::{Command, PlayerCommand, PlayerId, Refusal, ServerCommand, TeamId, TripId};
 use ff_base::{hash32, wire_enum, wire_struct, Section, Wire};
-use ff_content::Content;
+use ff_content::{Content, ItemId};
 use ff_protocol::{Answer, Answered, End, JoinCode, Token};
 use ff_save::State;
 use ff_terrain::Map;
@@ -35,6 +35,9 @@ wire_enum! {
         3 Act { player: PlayerId, number: u32, command: PlayerCommand },
         /// Movement has no number and no answer.
         4 Move { player: PlayerId, command: PlayerCommand },
+        /// A raider of another world comes in, or comes back. `token` is the hash of their
+        /// ticket.
+        5 Visit { raid: u64, name: String, trip: TripId, goods: BTreeMap<ItemId, u64>, token: [u8; 32], run: u64 },
     }
 }
 
@@ -52,6 +55,17 @@ wire_struct! {
         /// The last ones, oldest first.
         pub answers: Vec<Answered>,
     }
+}
+
+/// Visitors are noted beside the players of this world under a key that no name can be.
+const VISITOR: char = '\u{1}';
+
+pub(crate) fn visitor_key(name: &str, trip: TripId) -> String {
+    format!("{name}{VISITOR}{:x}.{}.{}", trip.home, trip.epoch, trip.counter)
+}
+
+pub(crate) fn is_visitor(key: &str) -> bool {
+    key.contains(VISITOR)
 }
 
 pub fn token_hash(token: &Token) -> [u8; 32] {
@@ -186,6 +200,14 @@ impl Game {
         self.people.get(name)
     }
 
+    /// The key of the visitor with this name and ticket who is still here.
+    pub(crate) fn visitor(&self, name: &str, token: &[u8; 32]) -> Option<(String, PlayerId)> {
+        let prefix = format!("{name}{VISITOR}");
+        let mine = self.people.range(prefix.clone()..).take_while(|(k, _)| k.starts_with(&prefix));
+        let there = mine.filter(|(_, p)| p.token == *token && self.world.players().get(p.player).is_some());
+        there.map(|(k, p)| (k.clone(), p.player)).next()
+    }
+
     fn of(&mut self, player: PlayerId) -> Option<&mut Person> {
         self.people.values_mut().find(|p| p.player == player)
     }
@@ -193,7 +215,24 @@ impl Game {
     /// The only way to change anything.
     pub fn carry_out(&mut self, entry: &Entry) -> Result<(), Refusal> {
         match entry {
-            Entry::Server { command } => self.world.apply(&Command::Server { command: command.clone() }).map(|_| ()),
+            Entry::Server { command } => {
+                let done = self.world.apply(&Command::Server { command: command.clone() }).map(|_| ());
+                // Visitors who have gone for good are forgotten.
+                if matches!(command, ServerCommand::VisitSettled { .. }) {
+                    let players = self.world.players();
+                    self.people.retain(|key, p| !is_visitor(key) || players.get(p.player).is_some());
+                }
+                done
+            }
+            Entry::Visit { raid, name, trip, goods, token, run } => {
+                let visit =
+                    ServerCommand::VisitRaid { raid: *raid, name: name.clone(), trip: *trip, goods: goods.clone() };
+                let player = self.world.apply(&Command::Server { command: visit })?.ok_or(Refusal::Invalid {})?;
+                let new = Person { player, token: *token, run: *run, done_by: *run, done: 0, answers: vec![] };
+                let person = self.people.entry(visitor_key(name, *trip)).or_insert(new);
+                (person.token, person.run) = (*token, *run);
+                Ok(())
+            }
             Entry::Join { name, team, token, run, code } => {
                 if self.is_somebody_else(name, token) {
                     return Err(Refusal::NotYours {});

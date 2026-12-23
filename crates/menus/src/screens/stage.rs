@@ -58,6 +58,9 @@ impl Stage {
         let head = cut_top(&mut left, 30.0);
         inside(ui, head, "delivery head", |ui| kit.heading(ui, &kit.say("stage.delivery")));
         self.invite(ui, kit, &mut left);
+        if self.guild_button(ui, kit, &mut left) {
+            next = Next::Open(Screen::Guild);
+        }
         if let Some(mark) = self.marks(ui, kit, &mut left) {
             next = Next::Wish(json!({"do": "mark", "mark": mark}));
         }
@@ -68,11 +71,13 @@ impl Stage {
         }
         scrolled(ui, left, "delivery", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            // What can be delivered comes first, so that it is not pushed out of sight.
             for d in list(&self.about["delivery"]) {
                 if delivery(ui, kit, d) {
                     next = Next::Wish(json!({"do": "deliver", "item": d["item"]}));
                 }
             }
+            self.great_clock(ui, kit);
         });
 
         let mut middle = cut_left(&mut room, 306.0);
@@ -86,6 +91,40 @@ impl Stage {
             }
         }
         next
+    }
+
+    /// How far the house of the great clock is, and what the notebook says of this stage: its
+    /// goal, or how it all ends once the last delivery is made.
+    fn great_clock(&self, ui: &mut Ui, kit: &Kit) {
+        let built = num(&self.about["great_clock"]) as usize;
+        let all = num(&self.about["stages"]) as usize;
+        let key = if all > 0 && built >= all { "stage.clock_runs" } else { "stage.clock" };
+        let share = (num(&self.about["great_share"]) as usize).to_string();
+        let words = kit.words.with(key, &[("n", &built.to_string()), ("of", &all.to_string()), ("pct", &share)]);
+        kit.text(ui, words, SMALL, HEAD, Weight::Bold);
+        let when = if yes(&self.about["finished"]) { "done" } else { "goal" };
+        let story = kit.words.text("stage", text_of(&self.about["id"]), when);
+        if !story.is_empty() {
+            ui.add_space(4.0);
+            kit.text(ui, story, SMALL, SOFT, Weight::Regular);
+        }
+        ui.add_space(8.0);
+    }
+
+    /// The way to the guilds, once they take members. True when it is taken.
+    fn guild_button(&self, ui: &mut Ui, kit: &Kit, left: &mut Rect) -> bool {
+        if !yes(&self.about["guilds_open"]) {
+            return false;
+        }
+        let foot = cut_bottom(left, 38.0);
+        let on = Rect::from_min_max(foot.min, foot.max - vec2(19.0, 0.0));
+        let mine = text_of(&self.about["guild"]);
+        let words = if mine.is_empty() {
+            kit.say("guild.open")
+        } else {
+            kit.words.with("guild.yours", &[("guild", &kit.words.name("guild", mine))])
+        };
+        kit.button_at(ui, on, &words, Kind::Plain, true).clicked()
     }
 
     /// The letters that let others into the team, in two halves, as they are read out.

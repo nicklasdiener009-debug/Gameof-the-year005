@@ -1,6 +1,13 @@
 # Standard recipes. Format: item_id | Name | machine seconds | inputs | outputs
 # "= Name" lines add an item that only exists as a by-product. ~ before a name marks a liquid.
 ## stage 1
+arrow | Arrow | joiner_bench 4 | 1 plank, 2 nail | 4 arrow
+padded_cap | Padded Cap | weaving_shed 8 | 2 linen_cloth, 2 linen_thread | 1 padded_cap
+padded_jack | Padded Jack | weaving_shed 16 | 5 linen_cloth, 4 linen_thread | 1 padded_jack
+padded_hose | Padded Sleeves and Hose | weaving_shed 12 | 3 linen_cloth, 3 linen_thread | 1 padded_hose
+riveted_coif | Riveted Coif | joiner_bench 12 | 3 iron_strap, 1 linen_cloth | 1 riveted_coif
+riveted_shirt | Riveted Shirt | joiner_bench 24 | 9 iron_strap, 2 linen_cloth | 1 riveted_shirt
+riveted_hose | Riveted Sleeves and Chausses | joiner_bench 18 | 6 iron_strap, 2 linen_cloth | 1 riveted_hose
 iron_bar | Iron Bar | hearth 4 | 3 iron_ore | 2 iron_bar
 copper_bar | Copper Bar | hearth 4 | 3 copper_ore | 2 copper_bar
 plank | Plank | shaping_bench 4 | 2 oak_log | 3 plank
@@ -38,8 +45,21 @@ broad_cutter | Broad Cutter | joiner_bench 16 | 6 iron_strap, 2 gear_shaft | 1 b
 fine_cutter | Fine Cutter | joiner_bench 16 | 9 iron_bar, 3 cut_stone | 1 fine_cutter
 linen_bandage | Linen Bandage | shaping_bench 6 | 2 linen_cloth | 5 linen_bandage
 splint | Wooden Splint | joiner_bench 8 | 2 plank, 1 linen_cloth | 2 splint
+casting_salt | Casting Salt | joiner_bench 6 | 2 charcoal, 2 quicklime | 4 casting_salt
 tourniquet | Tourniquet | joiner_bench 10 | 1 woven_belting, 2 peg | 2 tourniquet
+barley_bread | Barley Bread | kiln 8 | 4 barley, 1 charcoal | 3 barley_bread
+barley_pottage | Barley Pottage | kiln 10 | 6 barley, 1 charcoal | 3 barley_pottage
 ## stage 2
+small_beer | Small Beer | boiling_vat 10 | 4 barley, 4 ~water | 3 small_beer
+plate_helm | Plate Helm | joiner_bench 20 | 2 steel_plate, 1 leather | 1 plate_helm
+plate_breast | Breast and Back Plate | joiner_bench 40 | 5 steel_plate, 2 leather | 1 plate_breast
+plate_legs | Arm and Leg Harness | joiner_bench 30 | 4 steel_plate, 2 leather | 1 plate_legs
+fine_longsword | Fine Longsword | joiner_bench 40 | 4 steel_bar, 1 leather | 1 fine_longsword
+fine_axe | Fine Axe | joiner_bench 32 | 3 steel_bar, 2 timber_beam | 1 fine_axe
+fine_mace | Fine Mace | joiner_bench 32 | 4 steel_bar, 1 timber_beam | 1 fine_mace
+fine_dagger | Fine Dagger | joiner_bench 20 | 2 steel_bar, 1 leather | 1 fine_dagger
+fine_bow | Fine Bow | joiner_bench 32 | 3 oak_log, 1 leather | 1 fine_bow
+fine_shield | Fine Shield | joiner_bench 32 | 2 steel_plate, 1 leather | 1 fine_shield
 coke | Hard Coke | kiln 6 | 4 coal | 3 coke, 1 ~coal_tar
 = ~coal_tar | Coal Tar
 pitch | Black Pitch | boiling_vat 8 | 5 ~coal_tar | 4 pitch
@@ -172,6 +192,7 @@ deep_hopper | Deep Hopper | grand_workshop 50 | 2 steel_frame, 6 lead_sheet, 2 s
 storm_sails | Storm Sails | weaving_shed 40 | 6 sealed_canvas, 4 tarred_rope | 1 storm_sails
 reefed_sails | Reefed Sails | grand_workshop 40 | 5 sealed_canvas, 6 steel_spring, 2 gear_pair | 1 reefed_sails
 barley_mash | ~Barley Mash | boiling_vat 10 | 6 barley, 6 ~water | 5 ~barley_mash, 1 fodder
+strong_ale | Strong Ale | still 12 | 4 ~barley_mash, 1 barrel_stave | 3 strong_ale
 strong_wine | Strong Barley Wine | still 14 | 5 ~barley_mash, 3 glass_jar | 3 strong_wine
 poppy_brew | Poppy Brew | still 16 | 5 poppy, 2 strong_wine | 2 poppy_brew
 wire_cutters | Wire Cutters | joiner_bench 12 | 2 steel_bar, 1 steel_spring | 1 wire_cutters
