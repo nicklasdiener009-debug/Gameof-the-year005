@@ -57,6 +57,8 @@
 
 **2026-12-23, the abbey's models stand where its boxes are, and the boxes stay.** A building that has models is not drawn as boxes, but stops a body exactly as before, so play doesn't change. The models wear the two scans of the boxes with a tint for each material, and plain metal and glow: their own surfaces wait for the finish. Without the model files, which are not in git, the boxes are drawn.
 
+**2026-12-23, a causeway leads to the island town.** It was the one place without a dry way. A road on raised ground runs from the shore on the side of the first start; the lake bed beside it rises gently, so nobody who falls in is caught. Land that the simulation knows needs no new rule, unlike a bridge or boats, which may come later. The dry-feet test no longer excuses the town.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.

@@ -198,13 +198,13 @@ fn faults(content: &Content, map: &Map) -> Vec<String> {
         faults.push(format!("nobody gets out of {} points around {} {} m", group.len(), x / 1000, z / 1000));
     }
 
-    // With dry feet to everything that counts, and back. The town lies on its island.
+    // With dry feet to everything that counts, and back.
     let (there, back) = (walks.reach(&[start], false, false), walks.reach(&[start], true, false));
     let mut goals: Vec<(String, i32, i32)> = vec![];
     goals.extend((0..map.starts()).map(|t| map.start(TeamId(t as _))).map(|p| ("start".into(), p.x, p.z)));
     goals.extend((0..map.sites()).filter_map(|i| map.site(SiteId(i))).map(|s| (s.id.clone(), s.x, s.z)));
     goals.extend(map.deposits().map(|(_, d)| (content.resource(d.resource).unwrap().id.clone(), d.pos.x, d.pos.z)));
-    goals.extend(map.places().iter().filter(|p| p.kind != "town").map(|p| (p.kind.clone(), p.x, p.z)));
+    goals.extend(map.places().iter().map(|p| (p.kind.clone(), p.x, p.z)));
     for (what, x, z) in goals {
         let at = walks.near(x, z);
         if !(there[at] && back[at]) {
