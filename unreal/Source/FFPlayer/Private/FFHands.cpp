@@ -53,6 +53,12 @@ namespace
 		}
 	}
 
+	/// The key of an action as it is set now.
+	FString Key(const TCHAR* Action)
+	{
+		return FFKeys::Of(Action).GetDisplayName(false).ToString();
+	}
+
 	uint32 ListOf(const FString& Kind)
 	{
 		return Kind == TEXT("machine") ? FF_MACHINE
@@ -238,6 +244,8 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 		KindsOf = Game.Client();
 		Kinds.Empty();
 		Standing.Empty();
+		Dug = -1;
+		Names.Empty();
 		if (const FfCatalogue* All = Game.Library().catalogue(Game.Client()))
 		{
 			for (const FfBuildable& Kind : MakeArrayView(All->buildables, All->buildable_count))
@@ -261,13 +269,17 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 	Parcels.Reset();
 	for (const FfParcel& Parcel : MakeArrayView(Frame.parcels, Frame.parcel_count))
 	{
-		Parcels.Add(Parcel.entity, FFPlace::Vector(Parcel.pos));
+		Parcels.Add(Parcel.entity);
 	}
 	for (const FfNote& Note : MakeArrayView(Frame.notes, Frame.note_count))
 	{
 		if (Note.what == FF_REFUSED)
 		{
 			Say(Why(Note.why), true);
+		}
+		else
+		{
+			Hear(Game, Frame, Note);
 		}
 	}
 }
@@ -280,9 +292,9 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 		return;
 	}
 	Clock += Seconds;
-	Eye = Eyes;
 	const FFFHandsShown Before = Now;
 	Remember(Game, *Frame);
+	DigLine = Digging(Game, *Frame);
 
 	if (!bAway && Now.Slots.IsValidIndex(Fingers.Slot))
 	{
@@ -308,7 +320,20 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 	Now.TakingAway = Hands->removing;
 	Feel(*Hands);
 	Tell(Game, *Hands, bAway);
-	Help(*Hands);
+	if (Hands->use_would == FF_USE_GATHER)
+	{
+		if (const FfLand* Land = Game.Library().land(Game.Client()))
+		{
+			for (const FfOre& Ore : MakeArrayView(Land->ores, Land->ore_count))
+			{
+				if (Ore.number == Hands->look->ore)
+				{
+					Dug = Ore.item;
+				}
+			}
+		}
+	}
+	Help(Game, *Frame, *Hands);
 	Draw(*Hands, Seconds);
 	if (!(Now == Before))
 	{
@@ -334,7 +359,8 @@ void AFFHands::Feel(const FfHands& Hands)
 			else if (const FStanding* One = Standing.Find(Felt.entity))
 			{
 				const FfBuildable* Kind = Buildable(One->List, One->Id);
-				if (Kind && One->List == FF_MACHINE)
+				// A sorting gate is a junction, but has rules to set.
+				if (Kind && (One->List == FF_MACHINE || (One->List == FF_TRANSPORT && Kind->sort == FF_SORTER)))
 				{
 					Opened = Felt.entity;
 					OpenedAt = Clock;
@@ -391,6 +417,71 @@ void AFFHands::Tell(UFFLinkSubsystem& Game, const FfHands& Hands, bool bAway)
 	}
 }
 
+FString AFFHands::Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const
+{
+	const FfCatalogue* All = Game.Library().catalogue(Game.Client());
+	if (Frame.me.doing != FF_GATHERING || !All || Dug < 0 || Dug >= int32(All->item_count))
+	{
+		return FString();
+	}
+	uint32 Held = 0;
+	for (const FfStack& Stack : MakeArrayView(Frame.slots, Frame.slot_count))
+	{
+		Held += Stack.item == Dug ? Stack.amount : 0;
+	}
+	return FString::Printf(TEXT("Gathering %s  ·  %u in the bag  ·  walk to stop"), UTF8_TO_TCHAR(All->items[Dug].name), Held);
+}
+
+void AFFHands::Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& Note)
+{
+	const bool bOwn = int64(Note.player) == Frame.me.player;
+	if (Note.what == FF_JOINED && Note.text)
+	{
+		const FString& Name = Names.Add(Note.player, UTF8_TO_TCHAR(Note.text));
+		if (!bOwn)
+		{
+			Say(FString::Printf(TEXT("%s joined"), *Name), false);
+		}
+		return;
+	}
+	if (Note.what == FF_LEFT && !bOwn)
+	{
+		const FString* Name = Names.Find(Note.player);
+		Say(FString::Printf(TEXT("%s left"), Name ? **Name : TEXT("A player")), false);
+		return;
+	}
+	if (Note.what == FF_FINISHED)
+	{
+		Say(TEXT("The last delivery is made"), false);
+		return;
+	}
+	const FfCatalogue* All = Game.Library().catalogue(Game.Client());
+	if (!All || Note.item < 0)
+	{
+		return;
+	}
+	const int32 Count = Note.what == FF_UNLOCKED ? int32(All->unlock_count)
+		: Note.what == FF_STAGE_REACHED ? int32(All->stage_count)
+		: Note.what == FF_CRAFTED ? int32(All->item_count)
+		: 0;
+	if (Note.item >= Count)
+	{
+		return;
+	}
+	if (Note.what == FF_UNLOCKED)
+	{
+		Say(FString::Printf(TEXT("Discovered: %s"), UTF8_TO_TCHAR(All->unlocks[Note.item].name)), false);
+	}
+	else if (Note.what == FF_STAGE_REACHED)
+	{
+		Say(FString::Printf(TEXT("New stage: %s"), UTF8_TO_TCHAR(All->stages[Note.item].name)), false);
+	}
+	else
+	{
+		Say(FString::Printf(TEXT("Made %u × %s"), Note.amount, UTF8_TO_TCHAR(All->items[Note.item].name)), false);
+	}
+}
+
 void AFFHands::Say(const FString& Text, bool bBad)
 {
 	Now.Hint = Text;
@@ -398,7 +489,37 @@ void AFFHands::Say(const FString& Text, bool bBad)
 	SaidUntil = Clock + SaidFor;
 }
 
-void AFFHands::Help(const FfHands& Hands)
+FString AFFHands::Lacking(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfLook& Look) const
+{
+	const FfCatalogue* All = Game.Library().catalogue(Game.Client());
+	const FfBuildable* Kind = Buildable(Look.list, Look.id);
+	if (!All || !Kind || Kind->cost_count == 0)
+	{
+		return FString();
+	}
+	TArray<FString> Parts;
+	for (const FfStack& Cost : MakeArrayView(Kind->cost, Kind->cost_count))
+	{
+		if (Cost.item < 0 || Cost.item >= int32(All->item_count))
+		{
+			continue;
+		}
+		uint32 Held = 0;
+		for (const FfStack& Stack : MakeArrayView(Frame.slots, Frame.slot_count))
+		{
+			Held += Stack.item == Cost.item ? Stack.amount : 0;
+		}
+		Parts.Add(FString::Printf(TEXT("%u %s (%u in the bag)"), Cost.amount, UTF8_TO_TCHAR(All->items[Cost.item].name), Held));
+	}
+	FString Line = TEXT("Needs ") + FString::Join(Parts, TEXT(", "));
+	if (Kind->cost_per_mm > 0)
+	{
+		Line += FString::Printf(TEXT(" for every %g m"), Kind->cost_per_mm / 1000.0);
+	}
+	return Line;
+}
+
+void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands& Hands)
 {
 	if (Clock < SaidUntil)
 	{
@@ -413,32 +534,40 @@ void AFFHands::Help(const FfHands& Hands)
 		Now.Hint = FString::Printf(TEXT("%d still to come  ·  %s"), Left, *Why(Hands.left_why));
 		if (Hands.list == FF_NOTHING)
 		{
-			Now.Hint += TEXT("  ·  Right button leaves them");
+			Now.Hint += FString::Printf(TEXT("  ·  %s leaves them"), *Key(TEXT("build_cancel")));
 		}
 		return;
 	}
 	if (Hands.list == FF_COPIER)
 	{
 		Now.Hint = Look.marked_count > 0
-			? FString::Printf(TEXT("Copies %d  ·  Pull to choose an area  ·  Ctrl adds more  ·  X takes them away"), int32(Look.marked_count))
+			? FString::Printf(TEXT("Copies %d  ·  Pull to choose an area  ·  %s adds more  ·  %s takes them away"),
+				int32(Look.marked_count), *Key(TEXT("build_many")), *Key(TEXT("build_remove")))
 			: TEXT("Click something to copy it, or pull over an area");
 		return;
 	}
 	if (Hands.list == FF_NOTHING)
 	{
-		// Within reach of a parcel: it is small, and nobody knows of it otherwise.
-		for (const TPair<uint32, FVector>& Parcel : Parcels)
+		if (!DigLine.IsEmpty())
 		{
-			if (FVector::DistSquared(Eye, Parcel.Value) < FMath::Square(400.0))
-			{
-				Now.Hint = FString::Printf(TEXT("What didn't fit lies here  ·  look at it and press %s"),
-					*FFKeys::Of(TEXT("interact")).GetDisplayName().ToString());
-				return;
-			}
+			Now.Hint = DigLine;
+			return;
+		}
+		const TCHAR* Use = Hands.use_would == FF_USE_OPEN ? TEXT("open")
+			: Hands.use_would == FF_USE_GATHER ? TEXT("gather by hand  ·  stand still")
+			: Hands.use_would == FF_USE_GET_ON ? TEXT("get on")
+			: Hands.use_would == FF_USE_GET_OFF ? TEXT("get off")
+			: nullptr;
+		if (Use)
+		{
+			Now.Hint = FString::Printf(TEXT("%s  %s"), *Key(TEXT("interact")), Use);
+			return;
 		}
 		if (Standing.IsEmpty())
 		{
-			Now.Hint = TEXT("W A S D walk  ·  Space jump  ·  Shift run  ·  1 to 0 build  ·  B everything to build");
+			Now.Hint = FString::Printf(TEXT("%s %s %s %s walk  ·  %s jump  ·  %s run  ·  1 to 0 build  ·  %s everything to build"),
+				*Key(TEXT("move_forward")), *Key(TEXT("move_left")), *Key(TEXT("move_back")), *Key(TEXT("move_right")),
+				*Key(TEXT("jump")), *Key(TEXT("sprint")), *Key(TEXT("build_menu")));
 		}
 		return;
 	}
@@ -449,7 +578,7 @@ void AFFHands::Help(const FfHands& Hands)
 		{
 			Now.Hint += FString::Printf(TEXT("  ·  %d"), int32(Look.marked_count));
 		}
-		Now.Hint += TEXT("  ·  Ctrl picks more  ·  X done");
+		Now.Hint += FString::Printf(TEXT("  ·  %s picks more  ·  %s done"), *Key(TEXT("build_many")), *Key(TEXT("build_remove")));
 		return;
 	}
 	if (Look.ghost == FF_NO_GHOST)
@@ -458,7 +587,8 @@ void AFFHands::Help(const FfHands& Hands)
 	}
 	if (Look.why != FF_OK)
 	{
-		Now.Hint = Why(Look.why);
+		const FString Missing = Look.why == FF_NOT_ENOUGH_ITEMS ? Lacking(Game, Frame, Look) : FString();
+		Now.Hint = Missing.IsEmpty() ? Why(Look.why) : Missing;
 		Now.bHintIsBad = true;
 	}
 	else if (Look.ghost == FF_GHOST_LINE)
@@ -478,7 +608,8 @@ void AFFHands::Help(const FfHands& Hands)
 	}
 	else if (Hands.kept)
 	{
-		Now.Hint = TEXT("Arrows and Page up / down move it  ·  C lets go");
+		Now.Hint = FString::Printf(TEXT("Arrows and %s / %s move it  ·  %s lets go"),
+			*Key(TEXT("build_raise")), *Key(TEXT("build_lower")), *Key(TEXT("build_lock")));
 	}
 	else if (Look.point_count > 1)
 	{
@@ -486,11 +617,13 @@ void AFFHands::Help(const FfHands& Hands)
 	}
 	else if (Look.ghost == FF_GHOST_SECTION)
 	{
-		Now.Hint = FString::Printf(TEXT("%d pieces  ·  R turn  ·  C keep in place  ·  Wheel height"), int32(Look.piece_count));
+		Now.Hint = FString::Printf(TEXT("%d pieces  ·  %s turn  ·  %s keep in place  ·  Wheel height"),
+			int32(Look.piece_count), *Key(TEXT("build_rotate")), *Key(TEXT("build_lock")));
 	}
 	else
 	{
-		Now.Hint = TEXT("R turn  ·  C keep in place  ·  Wheel height  ·  G fine grid");
+		Now.Hint = FString::Printf(TEXT("%s turn  ·  %s keep in place  ·  Wheel height  ·  %s fine grid"),
+			*Key(TEXT("build_rotate")), *Key(TEXT("build_lock")), *Key(TEXT("build_grid")));
 	}
 }
 

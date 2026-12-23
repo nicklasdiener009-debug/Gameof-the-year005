@@ -13,6 +13,7 @@
 pub mod c;
 mod catalogue;
 mod doings;
+mod fights;
 mod grip;
 mod hands;
 mod land;
@@ -23,6 +24,7 @@ mod offline;
 mod online;
 #[cfg(test)]
 mod speed;
+mod swords;
 mod texts;
 mod times;
 mod view;
@@ -32,9 +34,10 @@ mod work;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
-pub use ff_protocol::{BodyNews, Delivery, Doing, Moving, Offer, TeamNews};
+pub use ff_protocol::{BodyNews, Delivery, Doing, Moving, Offer, SwordDoing, TeamNews};
 pub use ff_protocol::{End as Parting, TeamCount};
-pub use hands::{Planned, Sight};
+pub use fights::{Health, Sword};
+pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{Cart, Me, Note, Other, Parcel, State, Vehicle};
 
@@ -42,6 +45,7 @@ use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId}
 use ff_base::StateHash;
 use ff_content::{Amounts, Content, ItemId, RecipeId};
 use ff_factory::Factory;
+use ff_protocol::Swing;
 use ff_terrain::Map;
 use offline::Offline;
 use online::{Address, Online};
@@ -55,7 +59,13 @@ include!(concat!(env!("OUT_DIR"), "/files.rs"));
 /// The shape of all structs of the C interface, for tests.
 #[doc(hidden)]
 pub fn layout() -> impl Iterator<Item = &'static layout::Layout> {
-    c::LAYOUT.iter().chain(grip::LAYOUT).chain(near::LAYOUT).chain(land::LAYOUT).chain(catalogue::LAYOUT)
+    c::LAYOUT
+        .iter()
+        .chain(grip::LAYOUT)
+        .chain(near::LAYOUT)
+        .chain(land::LAYOUT)
+        .chain(catalogue::LAYOUT)
+        .chain(swords::LAYOUT)
 }
 
 /// The content this library was built with.
@@ -224,12 +234,26 @@ impl Client {
         Some(self.view.join_code.text()).filter(|code| !code.is_empty())
     }
 
-    /// Queues a wish. A `Move` holds until the next one. Gives the number under which
-    /// `Note::Done`, `Note::Refused` or `Note::NotKnown` answers; 0 for a `Move`, which nobody answers.
+    /// Queues a wish. A `Move` or `Fight` holds until the next one of either; `seen` is filled in here. Gives the number under which
+    /// `Note::Done`, `Note::Refused` or `Note::NotKnown` answers; 0 for these two, which nobody answers.
     pub fn send(&mut self, command: PlayerCommand) -> u32 {
         if let PlayerCommand::Move { right, forward, turn, jump, sprint } = command {
             let (right, forward) = (right.get(), forward.get());
             self.view.walker.hold(ff_players::Input { right, forward, turn, jump, sprint });
+            (self.view.swing, self.view.pressed) = (None, 0);
+            return 0;
+        }
+        if let PlayerCommand::Fight { yaw, pitch, turn, reach, buttons, right, forward, .. } = command {
+            let (right, forward) = (right.get(), forward.get());
+            // without a sword in the hand this is walking
+            self.view.walker.hold(ff_players::Input { right, forward, turn, jump: false, sprint: false });
+            self.view.walker.input.jump = false;
+            // no fighter can do more, and the server refuses it
+            let (yaw, pitch) = (yaw.clamp(-180_000, 180_000), pitch.clamp(-180_000, 180_000));
+            let (reach, buttons) = (reach.clamp(-1, 1), buttons & 7);
+            // a click between two steps doesn't get lost
+            self.view.pressed |= buttons;
+            self.view.swing = Some(Swing { yaw, pitch, turn, reach, buttons, right, forward, ..fights::at_rest() });
             return 0;
         }
         self.source.wish(&mut self.view, command)
@@ -281,6 +305,23 @@ impl Client {
         &self.view.others
     }
 
+    /// Everybody in sight with a sword in the hand; those in `others` have the same `player`. The own one comes first and is
+    /// already where the player wants it to be.
+    pub fn swords(&self) -> &[Sword] {
+        &self.view.swords
+    }
+
+    /// Life and wounds of the player.
+    pub fn health(&self) -> &Health {
+        &self.view.health
+    }
+
+    /// In how many seconds the player gets up again. 0 for somebody who doesn't lie there.
+    pub fn gets_up_in(&self) -> f64 {
+        let (Some(until), Source::Online(s)) = (self.view.health.lies_until, &self.source) else { return 0.0 };
+        (until as f64 - s.shown_steps()).max(0.0) / ff_base::STEPS_PER_SECOND as f64
+    }
+
     /// Horses and hand carts in sight. The one the player rides is where the player is.
     pub fn vehicles(&self) -> &[Vehicle] {
         &self.view.vehicles
@@ -315,8 +356,9 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        let on_routes = matches!(command, PlayerCommand::SetRoute { .. } | PlayerCommand::AssignCart { .. });
-        if on_routes && matches!(self.source, Source::Offline(_)) {
+        use PlayerCommand::{AssignCart, Draw, Fight, SetRoute, Sheathe};
+        let needs_server = matches!(command, SetRoute { .. } | AssignCart { .. } | Draw {} | Sheathe {} | Fight { .. });
+        if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});
         }
         let cost = self.view.can(command)?;
@@ -427,6 +469,15 @@ impl Client {
         match &self.source {
             Source::Offline(_) => 0,
             Source::Online(s) => s.differences,
+        }
+    }
+
+    /// How often the server spoke of the own fighter, and how often that was not what was shown already. Blades that
+    /// meet are known here only as they were a moment ago, so in a fight the two differ now and then.
+    pub fn fight_words(&self) -> (u64, u64) {
+        match &self.source {
+            Source::Offline(_) => (0, 0),
+            Source::Online(s) => s.words,
         }
     }
 

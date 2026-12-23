@@ -614,7 +614,7 @@ fn damaged_saves_never_panic() {
         assert!(loaded(&g.w, &bad).is_err());
         bad.pop();
         let last = bad.len() - 1;
-        bad[last].version = 2;
+        bad[last].version += 1;
         assert!(loaded(&g.w, &bad).is_err());
     }
     let mut bad = good.clone();
@@ -787,4 +787,30 @@ fn small_teams_deliver_less() {
     assert_eq!(asked(&w), part(55));
     act(&mut w, &join("Cem", 0)).unwrap();
     assert_eq!(asked(&w), full);
+}
+
+/// A belt is laid again in a faster kind: the goods stay on it, and the price of the old one
+/// comes back.
+#[test]
+fn a_belt_gets_faster_under_its_goods() {
+    let Yard { mut g, chest, bench, .. } = yard();
+    let item = g.item("peg");
+    g.connect("belt_1", port(chest, 1), port(bench, 0));
+    let belt = g.newest();
+    g.act(PlayerCommand::Put { entity: chest, item, amount: 10 });
+    g.run(900); // the bench wants no pegs, so they queue on the belt
+    let goods = g.w.factory().belt_items(belt).len();
+    assert!(goods > 1);
+    g.conjure(&["belt_roller", "woven_belting", "belt_roller", "woven_belting", "belt_roller", "woven_belting"]);
+    let kind = g.line("belt_2");
+    g.act(PlayerCommand::Replace { entity: belt, kind });
+    let new = g.newest();
+    assert_ne!(new, belt);
+    assert_eq!(g.w.factory().belt_items(new).len(), goods);
+    assert!(g.w.factory().belt_items(belt).is_empty());
+    assert_eq!(
+        g.w.apply(&Command::Player { player: g.me, command: PlayerCommand::Replace { entity: new, kind } }),
+        Err(Refusal::Invalid {})
+    );
+    g.assert_balanced();
 }

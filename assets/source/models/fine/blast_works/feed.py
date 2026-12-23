@@ -4,8 +4,10 @@ hang from their pins and stay level all the way round."""
 from blast_works.common import *
 from kit import *
 
+spare(globals())
+
 A_ = V((9.9, -7.75, 1.45))
-B_ = V((4.15, -4.3, 9.6))
+B_ = V((4.15, -4.3, 8.6))
 WHEEL_R = .38
 COUNT = 20
 HALF = .34                      # from the middle of a hoist to each chain
@@ -62,7 +64,7 @@ def hoist(s):
             mid = V((p.x, p.y, p.z - .8)) + across * t * .45
             sweep("iron_forged", [low.lerp(mid, u).lerp(mid.lerp(p - V((0, 0, .5)) + across * t * .52, u), u) for u in (i / 8 for i in range(9))], .035, round_=1)
     for k, p in enumerate((a, b)):
-        with moving(f"sprocket_{name}_{k + 1}", p, turn=turned(0, 0, heading), spin="x", ratio=-length(s) / 48 / (2 * pi * WHEEL_R)):
+        with moving(f"sprocket_{name}_{k + 1}", p, turn=turned(0, 0, heading), spin="x", ratio=-round(length(s) / (2 * pi * WHEEL_R) * 6) / 6 / 48):   # whole sixths of a turn: the loop is seamless
             for t in (-HALF, HALF):
                 rod("steel", (t, 0, 0), (t * 1.75, 0, 0), .06, sides=12)
                 gear("bronze", 24, .029, .045, (t, 0, 0), Y90, spokes=6, bore=.06)
@@ -84,8 +86,8 @@ def hoist(s):
             for i in range(5):
                 box("iron_cast" if i % 3 else "stone_cut", (.14, .12, .1), (rnd.uniform(-.14, .14), rnd.uniform(-.09, .09), -.3 + rnd.random() * .05), turned(rnd.random(), rnd.random(), rnd.random()), edge=.03)
     # the chute from the head of the hoist into the furnace, with a gilded pointed mouth
-    head = b - V((0, 0, .95))
-    into = V((s * 2.7, -2.85, 7.7))
+    head = b - V((0, 0, 1.15))
+    into = V((s * 2.7, -2.85, 7.0))
     for t in (-.34, .34):
         beam("iron_forged", head + across * t, into + across * t, .05, .3)
     beam("iron_cast", head - V((0, 0, .13)), into - V((0, 0, .13)), .7, .05)

@@ -238,5 +238,113 @@
    }
   ],
   "changes": "put together from our own surfaces oak_dark by make_laid.py; the pattern is ours"
+ },
+ "thatch": {
+  "metres": 1.6,
+  "sources": [
+   {
+    "name": "thatch_roof_angled",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/thatch_roof_angled",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "straw": {
+  "metres": 1.0,
+  "sources": [
+   {
+    "name": "thatch_roof_angled",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/thatch_roof_angled",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "bark": {
+  "metres": 1.2,
+  "sources": [
+   {
+    "name": "jolcham_oak_bark_01",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/jolcham_oak_bark_01",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "wool": {
+  "metres": 0.45,
+  "sources": [
+   {
+    "name": "curly_teddy_natural",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/curly_teddy_natural",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "linen": {
+  "metres": 0.4,
+  "sources": [
+   {
+    "name": "rough_linen",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/rough_linen",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "earth": {
+  "metres": 2.0,
+  "sources": [
+   {
+    "name": "farm_soil",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/farm_soil",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "colour, contrast and roughness adjusted"
+ },
+ "tile_clay": {
+  "metres": 1.0,
+  "sources": [
+   {
+    "name": "smooth_concrete_floor",
+    "from": "Poly Haven",
+    "page": "https://polyhaven.com/a/smooth_concrete_floor",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "made from our own surface brick_fire: darker, for roof tiles"
+ },
+ "oak_green": {
+  "metres": 1.1,
+  "sources": [
+   {
+    "name": "Wood060",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Wood060",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "made from our own surface oak_dark: green-grey, for old shingles"
+ },
+ "oak_grey": {
+  "metres": 1.1,
+  "sources": [
+   {
+    "name": "Wood060",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Wood060",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "made from our own surface oak: weathered grey"
  }
 }

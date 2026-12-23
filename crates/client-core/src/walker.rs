@@ -37,10 +37,10 @@ pub struct Walker {
 /// Everything solid, but not what the body is inside of. That never happens on the server: a
 /// wall was put up or a door shut there before we came, and we don't know yet that we were
 /// stopped. Without this the body would jump on top of it until the server's word is here.
-struct Around<'a> {
-    land: &'a Map,
-    building: &'a Building,
-    body: Box3,
+pub struct Around<'a> {
+    pub land: &'a Map,
+    pub building: &'a Building,
+    pub body: Box3,
 }
 
 impl Solids for Around<'_> {
@@ -68,7 +68,7 @@ pub fn offset(drawn: [f64; 3], right: [f64; 3]) -> [f64; 3] {
     off.map(|o| if near { o } else { 0.0 })
 }
 
-pub fn fade(offset: &mut [f64; 3], microseconds: u64) {
+pub fn fade(offset: &mut [f64], microseconds: u64) {
     let part = (-(microseconds as f64) / HALF_US).exp2();
     offset.iter_mut().for_each(|o| *o *= part);
 }
@@ -111,7 +111,11 @@ impl Walker {
 
     /// The body is really there, and what is drawn glides over to it.
     pub fn correct(&mut self, right: &Self) {
-        let old = self.feet();
+        self.correct_from(self.feet(), right);
+    }
+
+    /// The same if the feet were drawn at `old`.
+    pub fn correct_from(&mut self, old: [f64; 3], right: &Self) {
         (self.pos, self.before, self.motion) = (right.pos, right.before, right.motion);
         self.riding = right.riding;
         self.offset = [0.0; 3];

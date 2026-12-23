@@ -107,8 +107,8 @@ class Moves:
     Unreal paints over what is fully see-through.
     """
     STEPS = 1024
-    # Metres, and stretches: 1 / 4096 is a quarter of a millimetre.
-    FINE, REACH = 4096.0, 7.9
+    # Metres, and stretches: 1 / 1024 is a millimetre, and 16 bits reach past the tallest towers.
+    FINE, REACH = 1024.0, 31.9
 
     def __init__(self):
         self.turns, self.lines = [], []

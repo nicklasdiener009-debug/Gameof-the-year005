@@ -62,10 +62,12 @@ def special(name, does, rest, film=True):
         return Row(name, ROUND, lambda u: (axle @ Matrix.Rotation(bell_angle(u), 4, "Y") @ axle.inverted() @ moved(rest, axis="y", angle=clapper_angle(u)), 1.0))
     if name == "bell_rope_swinging":
         return Row(name, ROUND, lambda u: (moved(rest, z=(WHEEL_R - .012) * bell_angle(u)), 1.0))
-    if name.startswith("shutter_ring") and does.get("once"):
-        return Row(name, 1.0, lambda u: (moved(rest, axis="z", angle=-rad(shutters.SWING) * opened(u) * shutters.PIN_T / shutters.RING_T), 1.0))
     if name.startswith("shutter_") and does.get("once"):
-        return Row(name, 1.0, lambda u: (moved(rest, axis="z", angle=rad(shutters.SWING) * opened(u)), 1.0))
+        ring = name.startswith("shutter_ring")
+        turn = -rad(shutters.SWING) * shutters.PIN_T / shutters.RING_T if ring else rad(shutters.SWING)
+        if film:                        # open once, stay open, shut again as the film ends, so that it loops without a jump
+            return Row(name, PERIOD, lambda u: (moved(rest, axis="z", angle=turn * opened(min(u, 1 - u) * PERIOD)), 1.0))
+        return Row(name, 1.0, lambda u: (moved(rest, axis="z", angle=turn * opened(u)), 1.0))
     if "row" in does:
         phase = (.5 * does["row"]) % 1
         kind = name[:-len("_1_ringing")]

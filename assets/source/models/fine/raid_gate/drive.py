@@ -15,6 +15,8 @@ from hearth.drive import bent, hull
 from parts.shared import flat as clean
 from raid_gate.arch import CHANNEL, INNER, OFF, PEDESTAL, PEDESTAL_TOP, PIPE_AT, RHO, crown, spot
 from raid_gate.iris import GEARS, HOOP, MIDDLE, MODULE, OPEN, RING, SILL, cap, cog, polar, stud
+from raid_gate.common import lighten
+
 
 GROUND = False
 GREAT, SMALL, BEAM = 84, 24, 36
@@ -86,7 +88,10 @@ def field():
             z, thick = .036, .020
             # bar along the arch, bar on the hoop
             for s in (-1, 1):
-                rows = [[(s * ((RHO + q) * math.cos(t) - OFF), (RHO + q) * math.sin(t)) for q in (-.035, .10)] for t in [.02 + (crown(-.035) - .02) * i / 26 for i in range(27)]]
+                t0 = .02                                            # the bar starts outside the sweep of the blades
+                while math.hypot((RHO - .035) * math.cos(t0) - OFF, (RHO - .035) * math.sin(t0)) < 3.0:
+                    t0 += .01
+                rows = [[(s * ((RHO + q) * math.cos(t) - OFF), (RHO + q) * math.sin(t)) for q in (-.035, .10)] for t in [t0 + (crown(-.035) - t0) * i / 26 for i in range(27)]]
                 rows[-1] = [(0, arch_height(0, -.035)), (0, arch_height(0, .10))]
                 plate("iron_forged", clean([r[0] for r in rows] + [r[1] for r in rows[::-1]])[::-s], thick, (0, 0, z), edge=.003, rounds=1)
             for a, b in ((.03, pi / 2 - .0002), (pi / 2 + .0002, pi - .03)):
@@ -247,3 +252,4 @@ def make():
     rams()
     pipes()
     mark("gate_1", (0, 0, MIDDLE), radius=2.41)
+    lighten()

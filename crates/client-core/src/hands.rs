@@ -4,7 +4,7 @@
 use crate::view::{View, HAND_REACH_MM};
 use crate::work::Game;
 use crate::work::{section_of, Left, Work};
-use crate::Client;
+use crate::{Client, Shape};
 use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal};
 use ff_base::Pos;
 use ff_content::{Amounts, RecipeId, TransportId, TransportKind};
@@ -40,6 +40,18 @@ pub struct Sight {
     pub hit: Option<Hit>,
     pub ore: Option<DepositId>,
     pub ghost: Option<Planned>,
+    /// What the use key would do with empty hands, for a hint.
+    pub use_would: Use,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub enum Use {
+    #[default]
+    Nothing,
+    Open,
+    Gather,
+    GetOn,
+    GetOff,
 }
 
 /// What a click would do.
@@ -124,7 +136,13 @@ impl Client {
         let proposal = grip.tool().propose(&view.content, &*view.land, scene, &look);
         let ghost = proposal.as_ref().map(|p| planned(view, p));
         view.hands.proposal = proposal;
-        Sight { hit: look.hit, ore: look.hit.and_then(|h| ore_at(view, &h)), ghost }
+        let ore = look.hit.and_then(|h| ore_at(view, &h));
+        let would = match parcel_at(view, eye, direction, look.hit.map(|h| h.distance)) {
+            Some(_) => Use::Open,
+            None => used(view, &look, eye, direction, ore).0,
+        };
+        let use_would = if view.hands.grip.choice().is_none() { would } else { Use::Nothing };
+        Sight { hit: look.hit, ore, ghost, use_would }
     }
 
     /// One frame of building, instead of `rotate`, `raise`, `fine_grid`, `back`, `look` and
@@ -166,28 +184,21 @@ impl Client {
         let ore = look.hit.and_then(|h| ore_at(view, &h));
         self.view.hands.grip = grip;
         // A parcel is nothing built, so the grip doesn't know it. Nearer than what it met, it opens.
-        let parcel = (fingers.pressed & key::USE != 0 && empty)
-            .then(|| parcel_at(&self.view, eye, direction, look.hit.map(|h| h.distance)))
-            .flatten();
-        if let Some(entity) = parcel {
+        let parcel = parcel_at(&self.view, eye, direction, look.hit.map(|h| h.distance));
+        let (would, command) = match parcel {
+            Some(_) => (Use::Open, None),
+            None => used(&self.view, &look, eye, direction, ore),
+        };
+        if let Some(entity) = parcel.filter(|_| empty && fingers.pressed & key::USE != 0) {
             shown.felt.retain(|f| !matches!(f, Felt::Uses(_)));
             shown.felt.push(Felt::Uses(entity));
         }
-        // Horses, carts and ore are no things that open. The key gets on and off; with empty
-        // hands at ore it starts gathering, which goes on until the player moves or does
-        // something else.
-        if fingers.pressed & key::USE != 0 && look.hit.and_then(|h| h.entity).is_none() && parcel.is_none() {
-            let command = if self.view.walker.riding.is_some() {
-                Some(PlayerCommand::Dismount {})
-            } else if let Some(entity) = vehicle_at(&self.view, eye, direction) {
-                Some(PlayerCommand::Mount { entity })
-            } else {
-                ore.filter(|_| empty).map(|deposit| PlayerCommand::Mine { deposit })
-            };
-            if let Some(command) = command {
-                self.send(command);
-            }
+        // Ore is only asked for with empty hands.
+        let command = command.filter(|c| empty || !matches!(c, PlayerCommand::Mine { .. }));
+        if let Some(command) = command.filter(|_| fingers.pressed & key::USE != 0) {
+            self.send(command);
         }
+        let use_would = if empty { would } else { Use::Nothing };
         self.begin(std::mem::take(&mut shown.commands), shown.section.take(), shown.recipe);
         for (key, again) in [(key::UNDO, false), (key::REDO, true)] {
             if fingers.pressed & key != 0 {
@@ -215,7 +226,7 @@ impl Client {
             },
             _ => true,
         });
-        (Sight { hit: look.hit, ore, ghost: plan.filter(|_| shown.proposal.is_some()) }, felt)
+        (Sight { hit: look.hit, ore, ghost: plan.filter(|_| shown.proposal.is_some()), use_would }, felt)
     }
 
     /// What was clicked goes to the work that is still to do, so that it can be taken back.
@@ -343,6 +354,39 @@ fn parcel_at(view: &View, eye: [f64; 3], direction: [f64; 3], met: Option<f64>) 
 }
 
 /// Where a look ends, or `None` when it is no look at all.
+/// What the use key does with empty hands, and the wish it sends for that. Looking at
+/// something built, the grip sees to it. A hint is only given where the server would say yes
+/// to the distance, but the wish for ore goes out from farther off, to be told why not.
+fn used(
+    view: &View,
+    look: &Look,
+    eye: [f64; 3],
+    direction: [f64; 3],
+    ore: Option<DepositId>,
+) -> (Use, Option<PlayerCommand>) {
+    let near = |distance: u64| distance <= HAND_REACH_MM;
+    if let Some(entity) = look.hit.and_then(|h| h.entity) {
+        let opens = view.building.get(entity).is_some_and(|b| match b.shape {
+            Shape::Block { kind: BuildKind::Machine { .. }, .. } => true,
+            Shape::Block { kind: BuildKind::Junction { id }, .. } => {
+                view.content.transport(id).is_some_and(|t| t.kind == TransportKind::Sorter)
+            }
+            _ => view.building.is_door(entity),
+        });
+        let reach = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(near);
+        return (if opens && reach { Use::Open } else { Use::Nothing }, None);
+    }
+    if view.walker.riding.is_some() {
+        return (Use::GetOff, Some(PlayerCommand::Dismount {}));
+    }
+    if let Some(entity) = vehicle_at(view, eye, direction) {
+        return (Use::GetOn, Some(PlayerCommand::Mount { entity }));
+    }
+    let Some(deposit) = ore else { return (Use::Nothing, None) };
+    let reach = view.land.deposit(deposit).is_some_and(|o| view.walker.pos.within(o.pos, HAND_REACH_MM));
+    (if reach { Use::Gather } else { Use::Nothing }, Some(PlayerCommand::Mine { deposit }))
+}
+
 /// The horse or cart looked at, the nearest one within reach of the eye.
 fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
     let way = unit(direction);
