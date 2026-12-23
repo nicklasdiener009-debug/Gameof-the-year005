@@ -831,7 +831,7 @@ fn floors_reach_out_from_floors_and_belts_pass_through_openings() {
 
     // A belt passes a wall only where an opening was made for it.
     let (chest, open) = (junction(&s.c, "splitter"), structure(&s.c, "timber_belt_wall"));
-    let mut through = |wall: &BuildKind| {
+    let through = |wall: &BuildKind| {
         let mut s = Site::new();
         let from = s.put(chest.clone(), 0, 0, -6000, 0);
         let to = s.put(chest.clone(), -1000, 0, 6000, 0);
