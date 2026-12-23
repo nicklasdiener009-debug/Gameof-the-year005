@@ -11,6 +11,7 @@ use ff_content::{Amounts, RecipeId, TransportId, TransportKind};
 use ff_hands::{
     key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Step, Unread, REACH,
 };
+use ff_protocol::Doing;
 use std::f64::consts::TAU;
 use std::sync::Arc;
 
@@ -50,6 +51,14 @@ pub enum Use {
     Gather,
     GetOn,
     GetOff,
+    /// Pull the key part out of another team's machine.
+    Steal,
+    /// One blow against another team's wall, floor, door or gate.
+    Strike,
+    /// Put down the key part that is carried.
+    Drop,
+    /// Take up the key part that lies here, or send it home.
+    PickUp,
 }
 
 /// What a click would do.
@@ -202,6 +211,8 @@ impl Client {
         // A door has no screen to open: the hand moves it.
         let mut felt = shown.felt;
         felt.retain(|f| match f {
+            // Another team's things have no screen: the wish went out above.
+            Felt::Uses(entity) if self.view.building.get(*entity).is_some_and(|b| b.team != self.view.team) => false,
             Felt::Uses(entity) if !self.view.building.is_door(*entity) => true,
             Felt::Uses(entity) => match self.view.building.shut(*entity) {
                 Some(shut) => {
@@ -322,7 +333,25 @@ fn used(
     ore: Option<DepositId>,
 ) -> (Use, Option<PlayerCommand>) {
     let near = |distance: u64| distance <= HAND_REACH_MM;
+    // With a key part in both arms the hands can do nothing else.
+    if view.does.doing == (Doing::Carrying {}) {
+        return (Use::Drop, Some(PlayerCommand::DropPart {}));
+    }
     if let Some(entity) = look.hit.and_then(|h| h.entity) {
+        let reach = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(near);
+        // Only the server knows whether a raid is on, so the wish goes out and it decides.
+        if let Some(built) = view.building.get(entity).filter(|b| b.team != view.team) {
+            let (would, command) = match built.shape {
+                Shape::Block { kind: BuildKind::Machine { .. }, .. } => {
+                    (Use::Steal, PlayerCommand::Steal { machine: entity })
+                }
+                Shape::Block { kind: BuildKind::Structure { .. }, .. } => {
+                    (Use::Strike, PlayerCommand::Damage { structure: entity })
+                }
+                _ => return (Use::Nothing, None),
+            };
+            return (if reach { would } else { Use::Nothing }, Some(command));
+        }
         let opens = view.building.get(entity).is_some_and(|b| match b.shape {
             Shape::Block { kind: BuildKind::Machine { .. }, .. } => true,
             Shape::Block { kind: BuildKind::Junction { id }, .. } => {
@@ -330,7 +359,6 @@ fn used(
             }
             _ => view.building.is_door(entity),
         });
-        let reach = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(near);
         return (if opens && reach { Use::Open } else { Use::Nothing }, None);
     }
     if view.walker.riding.is_some() {
@@ -338,6 +366,9 @@ fn used(
     }
     if let Some(entity) = vehicle_at(view, eye, direction) {
         return (Use::GetOn, Some(PlayerCommand::Mount { entity }));
+    }
+    if view.part_lies.is_some_and(|at| view.walker.pos.within(at, HAND_REACH_MM)) {
+        return (Use::PickUp, Some(PlayerCommand::PickUpPart {}));
     }
     let Some(deposit) = ore else { return (Use::Nothing, None) };
     let reach = view.land.deposit(deposit).is_some_and(|o| view.walker.pos.within(o.pos, HAND_REACH_MM));
