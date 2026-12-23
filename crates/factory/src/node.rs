@@ -326,7 +326,7 @@ pub struct Store {
     pub slots: u16,
     /// In rising order, no zeros.
     pub items: Vec<(ItemId, u32)>,
-    /// A rail yard or river dock. They held nothing before, so what is inside them is
+    /// A rail yard, river dock or animal pen. They held nothing before, so what is inside them is
     /// saved after everything else, and old saves still load.
     pub later: bool,
 }

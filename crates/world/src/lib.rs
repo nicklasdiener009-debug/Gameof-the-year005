@@ -135,6 +135,7 @@ impl World {
         self.fight();
         if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
             self.drive();
+            self.feed_animals();
         }
         self.step += 1;
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;

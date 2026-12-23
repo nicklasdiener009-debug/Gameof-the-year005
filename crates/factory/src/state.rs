@@ -407,7 +407,7 @@ impl Site {
         Ok(found)
     }
 
-    /// What lies in rail yards and river docks.
+    /// What lies in rail yards, river docks and animal pens.
     fn read_yards(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
         let count = r.length()?;
         check(count > 0)?;

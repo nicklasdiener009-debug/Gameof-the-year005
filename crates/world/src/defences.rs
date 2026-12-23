@@ -4,7 +4,7 @@
 
 use crate::commands::Who;
 use crate::World;
-use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, Refusal, SiteId, TeamId};
+use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, Refusal, SiteChange, SiteId, TeamId};
 use ff_base::Pos;
 use ff_building::{Built, Shape};
 use ff_content::ItemId;
@@ -13,6 +13,8 @@ use std::collections::BTreeSet;
 
 /// So near to the middle of a tripwire one has walked into it.
 const WIRE_MM: u64 = 2500;
+/// What geese and dogs eat.
+const FODDER: &str = "fodder";
 /// Who wears them gets closer to geese.
 const SOFT_BOOTS: &str = "soft_boots";
 
@@ -48,7 +50,9 @@ impl World {
                 _ => return None,
             },
             BuildKind::Machine { id: machine } => match self.content.machine(machine)?.id.as_str() {
-                "goose_pen" => Tool::Geese {},
+                // A hungry animal warns nobody.
+                "goose_pen" if self.is_fed(id) => Tool::Geese {},
+                "kennel" if self.is_fed(id) => Tool::Dogs {},
                 "false_heart" => Tool::FalseHeart {},
                 // To a touchstone a machine with a key part is one too.
                 _ if real && self.factory.key_part(&self.content, id).is_some() => Tool::RealHeart {},
@@ -57,6 +61,43 @@ impl World {
             _ => return None,
         };
         Some(Placed { on: Standing { id, tool, site: built.site, owner: built.team }, pos })
+    }
+
+    /// The fodder that lies in a pen or kennel.
+    fn fodder_in(&self, id: EntityId) -> Option<ItemId> {
+        let fodder = self.content.find_item(FODDER)?;
+        let inside = self.factory.view(&self.content, id)?.inside;
+        inside.iter().any(|s| s.item == fodder && s.amount > 0).then_some(fodder)
+    }
+
+    fn is_fed(&self, id: EntityId) -> bool {
+        self.fodder_in(id).is_some()
+    }
+
+    /// Every so often each goose pen and kennel eats one fodder.
+    pub(crate) fn feed_animals(&mut self) {
+        let every = self.hours.rules.fodder;
+        if every == 0 || !self.tick().is_multiple_of(every) {
+            return;
+        }
+        let homes = ["goose_pen", "kennel"].map(|id| self.content.find_machine(id));
+        let hungry: Vec<(EntityId, SiteId, ItemId)> = self
+            .building
+            .all()
+            .filter_map(|(id, b)| match b.shape {
+                Shape::Block { kind: BuildKind::Machine { id: machine }, .. } if homes.contains(&Some(machine)) => {
+                    Some((id, b.site, self.fodder_in(id)?))
+                }
+                _ => None,
+            })
+            .collect();
+        for (entity, site, item) in hungry {
+            let change = SiteChange::Take { entity, item, amount: 1 };
+            if self.factory.check(&self.content, site, &change).is_ok() {
+                self.change(site, change);
+                self.count(|b| &mut b.used, &[(item, 1)]);
+            }
+        }
     }
 
     pub(crate) fn placed(&self, id: EntityId) -> Option<Placed> {
@@ -93,6 +134,7 @@ impl World {
                         Tool::Tripwire {} if pos.within(alarm.pos, WIRE_MM) => Sign::Through,
                         Tool::Geese {} => Sign::Near { mm: alarm.pos.distance(pos), soft },
                         Tool::Mirror {} => Sign::Seen { mm: alarm.pos.distance(pos), raiders: count },
+                        Tool::Dogs {} => Sign::Scent { at: self.map.site_at(pos.x, pos.z) },
                         _ => continue,
                     };
                     self.ring(player, alarm.on, sign, bell.map(|b| b.on.id));
