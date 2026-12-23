@@ -13,6 +13,8 @@ use std::collections::BTreeSet;
 
 /// So near to the middle of a tripwire one has walked into it.
 const WIRE_MM: u64 = 2500;
+/// Where geese and dogs live.
+const ANIMAL_HOMES: [&str; 2] = ["goose_pen", "kennel"];
 /// What geese and dogs eat.
 const FODDER: &str = "fodder";
 /// Who wears them gets closer to geese.
@@ -74,22 +76,22 @@ impl World {
         self.fodder_in(id).is_some()
     }
 
+    pub(crate) fn is_animal_home(&self, shape: &Shape) -> bool {
+        let Shape::Block { kind: BuildKind::Machine { id }, .. } = shape else { return false };
+        ANIMAL_HOMES.iter().any(|home| self.content.find_machine(home) == Some(*id))
+    }
+
     /// Every so often each goose pen and kennel eats one fodder.
     pub(crate) fn feed_animals(&mut self) {
         let every = self.hours.rules.fodder;
         if every == 0 || !self.tick().is_multiple_of(every) {
             return;
         }
-        let homes = ["goose_pen", "kennel"].map(|id| self.content.find_machine(id));
         let hungry: Vec<(EntityId, SiteId, ItemId)> = self
             .building
             .all()
-            .filter_map(|(id, b)| match b.shape {
-                Shape::Block { kind: BuildKind::Machine { id: machine }, .. } if homes.contains(&Some(machine)) => {
-                    Some((id, b.site, self.fodder_in(id)?))
-                }
-                _ => None,
-            })
+            .filter(|(_, b)| self.is_animal_home(&b.shape))
+            .filter_map(|(id, b)| Some((id, b.site, self.fodder_in(id)?)))
             .collect();
         for (entity, site, item) in hungry {
             let change = SiteChange::Take { entity, item, amount: 1 };

@@ -978,6 +978,11 @@ mod here {
         g.w.take_events();
         seconds(&mut g, 31);
         assert_eq!(rang(&g.w.take_events(), kennel), 0, "nothing to smell yet");
+        let take = PlayerCommand::Take { entity: kennel, item: g.item("fodder"), amount: 1 };
+        let a = home(&g, 0);
+        go(&mut g, all[1], a.x - 6000, a.z + 9500);
+        assert_eq!(g.try_as(all[1], take), Err(Refusal::NotPossibleHere {}), "the dogs' food stays");
+        go(&mut g, all[1], a.x - 1000, a.z);
         pull(&mut g, all[1], bench);
         let barked = |e: &Event| matches!(e, Event::AlarmRang { tool, site: Some(_), .. } if *tool == kennel);
         assert!(g.w.take_events().iter().any(barked));
