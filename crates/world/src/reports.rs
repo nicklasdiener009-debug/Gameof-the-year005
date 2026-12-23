@@ -152,7 +152,10 @@ impl World {
     pub(crate) fn forget_unknown_reports(&mut self) {
         let (progress, content) = (&self.progress, &self.content);
         self.reports.retain(|team, r| {
-            let names = r.by.iter().chain(&r.at).all(|n| n.len() <= MOST_NAMES);
+            let names =
+                r.by.iter()
+                    .chain(&r.at)
+                    .all(|n| n.len() <= MOST_NAMES && n.iter().all(|name| name.len() <= 4 * ff_api::LONGEST_NAME));
             let lines = [&r.lost, &r.won, &r.dropped];
             let known = |t: &Taken| {
                 content.item(t.item).is_some() && t.from.is_none_or(|(machine, _)| content.machine(machine).is_some())

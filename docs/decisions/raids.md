@@ -89,3 +89,5 @@ Details and evidence: `docs/prototypes/combat-raiding/`. All numbers are startin
 - 2026-12-23: A mirror tower no longer counts raiders behind walls or under roofs. It looks once a second.
 - 2026-12-23: A guard post can't be placed or taken down while its team is raided, like walls.
 - 2026-12-23: Each team can read how its last raid hour went: who came, what was stolen, brought home or left behind, and how many walls broke. The names of the other team are told, never who took what. It is told once the raid is over.
+
+2026-12-23: The hook needs clear sight of the wall and a free way from the rope to its top, and whoever uses it stands still. Without that it was a way through walls and from afar. Nobody pulls or picks up a key part from the saddle, and getting on a horse lets go of the part.

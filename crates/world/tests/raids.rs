@@ -1894,6 +1894,64 @@ mod here {
     }
 
     #[test]
+    fn a_hook_reaches_nothing_behind_a_wall() {
+        let mut behind = vec![];
+        let (mut g, eve, _, hook, _) = before_a_wall("palisade", |g, at| {
+            let palisade = kind(g.w.content(), "palisade");
+            let low = floor(&g.w, size(g.w.content(), &palisade).unwrap(), at.x, at.z, 0).y;
+            for n in 1..3 {
+                g.conjure(&["timber_beam", "iron_strap"]);
+                let pos = Pos::new(at.x, low + 4000 * n, at.z);
+                let place = PlayerCommand::Place { kind: palisade.clone(), pos, turn: QuarterTurn::new(0) };
+                g.try_as(g.me, place).unwrap();
+            }
+            g.conjure(&["timber_beam", "iron_strap", "plank", "peg", "nail"]);
+            behind.push(g.place("timber_stairs", at.x, at.z - 2310, 2));
+        });
+        for structure in behind {
+            let climb = PlayerCommand::BeatTool { structure, item: hook };
+            assert_eq!(g.try_as(eve, climb), Err(Refusal::Blocked {}));
+        }
+    }
+
+    #[test]
+    fn who_walks_on_climbs_nothing() {
+        let (mut g, eve, wall, hook, _) = before_a_wall("palisade", |_, _| {});
+        let climb = PlayerCommand::BeatTool { structure: wall, item: hook };
+        let step = |forward| PlayerCommand::Move {
+            right: Axis::new(0),
+            forward: Axis::new(forward),
+            turn: 0,
+            jump: false,
+            sprint: true,
+        };
+        g.try_as(eve, step(127)).unwrap();
+        assert_eq!(g.try_as(eve, climb.clone()), Err(Refusal::Busy {}));
+        g.try_as(eve, step(0)).unwrap();
+        g.try_as(eve, climb).unwrap();
+    }
+
+    #[test]
+    fn nobody_steals_a_key_part_from_the_saddle() {
+        let (mut g, all, bench, _, _) = with_a_part_and(|_, _| {});
+        let eve = all[1];
+        let me = std::mem::replace(&mut g.me, eve);
+        g.conjure(&["plank", "timber_beam", "iron_bar", "rope", "leather", "iron_strap", "linen_cloth", "fodder"]);
+        let kind = kind(g.w.content(), "riding_horse");
+        let pos = g.pos().plus(Pos::new(0, 0, 2500));
+        g.attempt(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(0) }).unwrap();
+        let horse = g.w.animals().all().last().unwrap().0;
+        let steal = PlayerCommand::Steal { machine: bench };
+        // Getting on lets go of the part.
+        g.attempt(steal.clone()).unwrap();
+        g.attempt(PlayerCommand::Mount { entity: horse }).unwrap();
+        seconds(&mut g, 10);
+        assert!(has_part(&g, bench));
+        assert_eq!(g.attempt(steal), Err(Refusal::Busy {}));
+        g.me = me;
+    }
+
+    #[test]
     fn nobody_climbs_or_rides_with_a_key_part() {
         let mut wall = EntityId(0);
         let (mut g, all, bench, _, a) = with_a_part_and(|g, a| {

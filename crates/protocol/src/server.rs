@@ -27,7 +27,7 @@ pub const MOST_BUILT_SQUARES: usize = 8000;
 const MOST_MATES: usize = 64;
 const MOST_FOUND: usize = 1024;
 /// Wall stores of a team that are told of.
-pub const MOST_STORES: usize = 16;
+pub const MOST_STORES: usize = 64;
 const MOST_LOOT: usize = 256;
 const MOST_FOES: usize = 8;
 /// Bytes.

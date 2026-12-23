@@ -33,6 +33,8 @@ const HEAD_MM: i32 = 1600;
 const CLIMBED_MM: i32 = 1500;
 /// Whoever climbs a wall stands so far in from its edge.
 const ONTO_MM: i32 = 400;
+/// The way from the rope onto the wall is looked at in so many steps, each shorter than a body is wide.
+const ACROSS_STEPS: i32 = 24;
 /// So far above or below the top of a trap feet still tread on it.
 const TREAD_MM: i32 = 200;
 
@@ -269,7 +271,7 @@ impl World {
         };
         let Some(size) = self.content.structure(*id).map(|s| s.size) else { return false };
         let space = Box3::standing(*pos, size, *turn);
-        let mounted = self.animals.all().any(|(_, m)| m.rider == Some(player));
+        let mounted = self.is_mounted(player);
         self.players.get(player).is_some_and(|p| {
             let at = p.pos;
             !mounted
@@ -323,6 +325,11 @@ impl World {
         let placed = self.placed(target).ok_or(Refusal::NotPossibleHere {})?;
         self.within_reach(who, target)?;
         if placed.on.tool == (Tool::Wall {}) {
+            self.within_grasp(who, target)?;
+            // An input holds until the next one: who walks on would climb from somewhere else.
+            if self.is_mounted(who.id) || !self.players.get(who.id).is_some_and(|p| p.input.still()) {
+                return Err(Refusal::Busy {});
+            }
             self.over_the_wall(who.pos, target).ok_or(Refusal::Blocked {})?;
         }
         let trick = self.content.item(item).and_then(|i| trick(&i.id)).ok_or(Refusal::NotPossibleHere {})?;
@@ -340,9 +347,10 @@ impl World {
         match self.placed(tool).map(|p| p.on.tool) {
             Some(Tool::Portcullis {}) => self.raise(tool),
             Some(Tool::Wall {}) => {
-                let from = self.players.get(player).map(|p| p.pos);
-                // Something may stand in the way by now. Then the hook is lost all the same.
-                if let Some(up) = from.and_then(|pos| self.over_the_wall(pos, tool)) {
+                let who = self.players.get(player).map(|p| Who { id: player, team: p.team, pos: p.pos });
+                // They may have been moved, or something stands in the way by now. Then the hook is lost all the same.
+                let who = who.filter(|w| !self.is_mounted(player) && self.within_grasp(*w, tool).is_ok());
+                if let Some(up) = who.and_then(|w| self.over_the_wall(w.pos, tool)) {
                     self.players.put(player, up);
                 }
             }
@@ -352,7 +360,8 @@ impl World {
     }
 
     /// Where somebody lands who climbs this wall with a hook from here: on top of it, or on the sill of an opening
-    /// above it. The rope hangs down outside, so nothing may jut out over their head, and it is only so long.
+    /// above it. The rope hangs down outside, so nothing may jut out over their head, and it is only so long. Nor may
+    /// anything stand between the top of the rope and that place, such as a higher wall in front.
     fn over_the_wall(&self, from: Pos, wall: EntityId) -> Option<Pos> {
         if self.building.is_broken(wall) {
             return None;
@@ -369,9 +378,16 @@ impl World {
         let most = from.y.saturating_add(self.number("raid_hook_reach_mm", 9000) as i32);
         let heights = (space.high.y.max(from.y)..=most).step_by(100);
         let up = heights.into_iter().map(|y| Pos::new(x, y, z)).find(|to| self.is_free(*to))?;
-        let rope = Box3 { high: body(Pos::new(from.x, up.y, from.z)).high, ..body(from) };
+        let top = Pos::new(from.x, up.y, from.z);
+        let rope = Box3 { high: body(top).high, ..body(from) };
+        let across = (0..=ACROSS_STEPS).map(|n| {
+            let part = |a: i32, b: i32| a + (b - a) * n / ACROSS_STEPS;
+            body(Pos::new(part(top.x, up.x), up.y, part(top.z, up.z)))
+        });
         let mut free = true;
-        (&*self.map, &self.building).solids(&rope, &mut |b| free &= !rope.overlaps(b));
+        for space in across.chain([rope]) {
+            (&*self.map, &self.building).solids(&space, &mut |b| free &= !space.overlaps(b));
+        }
         free.then_some(up)
     }
 

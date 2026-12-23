@@ -428,13 +428,17 @@ impl World {
         owner.is_some() && self.hours.raids.visitors().any(|(player, _, team)| player == who.id && Some(team) == owner)
     }
 
+    pub(crate) fn is_mounted(&self, player: PlayerId) -> bool {
+        self.animals.all().any(|(_, m)| m.rider == Some(player))
+    }
+
     pub(crate) fn within_reach(&self, who: Who, entity: EntityId) -> Result<(), Refusal> {
         let far = self.building.distance(&self.content, entity, who.pos).ok_or(Refusal::NoSuchThing {})?;
         (far <= HAND_REACH_MM).then_some(()).ok_or(Refusal::TooFar {})
     }
 
     /// Within reach, and no wall is in the way of hand and eye. A client that says otherwise lies.
-    fn within_grasp(&self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+    pub(crate) fn within_grasp(&self, who: Who, entity: EntityId) -> Result<(), Refusal> {
         self.within_reach(who, entity)?;
         let Some(Shape::Block { kind, pos, turn }) = self.building.get(entity).map(|b| &b.shape) else {
             return Ok(());
@@ -696,6 +700,9 @@ impl World {
     pub(crate) fn steal(&mut self, who: Who, machine: EntityId) -> Result<(), Refusal> {
         let owner = self.building.get(machine).ok_or(Refusal::NoSuchThing {})?.team;
         self.within_grasp(who, machine)?;
+        if self.is_mounted(who.id) {
+            return Err(Refusal::Busy {}); // nobody rides off with a part
+        }
         if let Some(heart) = self.placed(machine).filter(|p| p.on.tool == Tool::FalseHeart {}) {
             let now = self.tick();
             let hours = &mut self.hours;
@@ -726,6 +733,9 @@ impl World {
         match visit {
             Some(raid) => {
                 self.sees_there(who, pos)?;
+                if self.is_mounted(who.id) {
+                    return Err(Refusal::Busy {});
+                }
                 let now = self.tick();
                 self.hours.raids.pick_up_part(now, who.id)?;
                 self.hours.lying.remove(&raid.0);
