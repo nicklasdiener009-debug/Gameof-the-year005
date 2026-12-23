@@ -8,6 +8,7 @@ pub mod carts;
 mod gait;
 mod luggage;
 mod rules;
+pub mod way;
 pub mod wild;
 
 pub use carts::Carts;

@@ -115,7 +115,7 @@ impl World {
         let (mut first, mut hit) = self.first_met(arrow.by, from, to);
         let mut game = None;
         if self.expedition.is_none() {
-            for a in self.wild.all(self.step) {
+            for a in self.game_near(self.step, &[(from.x, from.z)], 5000) {
                 // only those the arrow can reach in this step are looked at closely
                 if !Pos::new(a.x, 0, a.z).within(Pos::new(from.x, 0, from.z), 5000) {
                     continue;
