@@ -72,6 +72,10 @@
   "masters_hall": [
    "fit"
   ],
+  "pattern_loom": [
+   "weave",
+   "spin"
+  ],
   "fractionating_tower": [
    "distil"
   ],
@@ -321,7 +325,8 @@
   },
   "linen_cloth": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "A shuttle flies back and forth between the threads, and cloth grows on the roller.",
@@ -335,7 +340,8 @@
   },
   "woven_belting": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Cloth is folded over rope, stitched along both sides and wound up as a thick band.",
@@ -2366,7 +2372,8 @@
   },
   "wool_cloth": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Yarn dusted with alum runs into the loom, and thick pale cloth rolls off.",
@@ -2410,7 +2417,8 @@
   },
   "tapestry": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Strips of red and blue cloth are woven through each other, and a picture grows row by row.",
@@ -2702,7 +2710,8 @@
   },
   "silk_cloth": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "A fine loom beats silk over linen threads, and smooth cloth rolls off.",
@@ -2746,7 +2755,8 @@
   },
   "lamp_wick": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Threads are braided to a flat cord, drawn through wax and cut into wicks.",

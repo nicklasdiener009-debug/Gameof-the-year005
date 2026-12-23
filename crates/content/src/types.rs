@@ -167,6 +167,8 @@ pub struct Machine {
     pub slots: u16,
     /// Room for one liquid, in litres.
     pub tank_l: u32,
+    /// How many recipes it works through in turn; 0 or 1: one recipe.
+    pub pattern: u8,
     pub tiers: Vec<Tier>,
 }
 

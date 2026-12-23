@@ -632,6 +632,7 @@ A clock is four finished products put together: movement, dial, case and strikin
 - **Costs:** 900 Clock Movement, 2,400 Gold Leaf, 3,000 Blue Glass
 - **To pay in 20 minutes:** 75 Grand Workshop, 49 Shaping Bench, 37 Crucible Furnace, 35 Joiner's Bench, 20 Draught Kiln, 15 Smelting Hearth, 12 Boiling Vat, 6 Great Blast Works, 3 Trip Mill, 2 Alchemist's Still (7,050 kW)
 - **Machine, Clockwork Assembler:** built from 40 Steel-Bound Frame, 20 Clock Gearing, 20 Crucible Steel; uses 150 kW
+- **Machine, Pattern Loom:** built from 20 Steel-Bound Frame, 10 Gear Case, 20 Linen Cloth; uses 40 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

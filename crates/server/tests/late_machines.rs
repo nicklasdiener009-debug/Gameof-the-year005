@@ -198,3 +198,32 @@ fn the_fractionating_tower() {
 fn the_clockwork_assembler() {
     workshop(6);
 }
+
+/// One chooses the cloths, the other fills the loom, and it weaves each of them in turn.
+#[test]
+fn the_pattern_loom() {
+    let mut s = flat("pattern_loom");
+    let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
+    let (loom, _) = somewhere(&mut s, ada, "pattern_loom");
+    let chosen = ["linen_cloth", "woven_belting", "wool_cloth"].map(|r| s.content.find_recipe(r).unwrap());
+    for recipe in chosen {
+        s.act(ada, PlayerCommand::SetRecipe { entity: loom, recipe: Some(recipe) });
+    }
+    let recipes = chosen.map(|r| s.content.recipe(r).unwrap().clone());
+    for (item, amount) in recipes.iter().flat_map(|r| &r.inputs) {
+        let item = s.content.item(*item).unwrap().id.clone();
+        // Linen cloth goes into the belting as well: it is brought, not woven for itself.
+        while s.players[bob].has(&item) < *amount {
+            s.conjure(bob, &[&item]);
+        }
+        let put = s.players[bob].put(loom, &item, *amount);
+        s.act(bob, put);
+    }
+    let made = recipes.map(|r| s.content.item(r.outputs[0].0).unwrap().id.clone());
+    s.until(600, "the loom weaves all three cloths", |s| {
+        [ada, bob].iter().all(|p| made.iter().all(|m| s.players[*p].inside(loom, m) > 0))
+    });
+    s.run(200);
+    s.assert_mirrors(ada, 1);
+    s.assert_mirrors(bob, 1);
+}

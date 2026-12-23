@@ -4,7 +4,7 @@ use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
     boosts, effects, fastest, fits, needed, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part, Run, Slots,
-    Store, Tank, What, Works, MOST_EXITS, MOST_SHARE, MOST_SPEED, NONE,
+    Store, Tank, Turn, What, Works, MOST_EXITS, MOST_SHARE, MOST_SPEED, NONE,
 };
 use crate::pipes::Main;
 use crate::power::{Net, Pin};
@@ -139,6 +139,9 @@ fn parts(content: &Content, amounts: &[(ItemId, u32)], ticks: u64) -> Vec<Part> 
 pub fn works(watts: u32) -> Works {
     Works {
         recipe: None,
+        turns: vec![],
+        turn: 0,
+        pattern: false,
         deposit: None,
         inputs: vec![],
         outputs: vec![],
@@ -287,12 +290,47 @@ pub fn crafter(content: &Content, machine: &Machine, kind: Kind, recipe: Option<
     let quickest = u64::from(r.ticks) * 100 * 100 / fastest;
     Ok(Works {
         recipe,
+        pattern: machine.pattern > 1,
         inputs: parts(content, &r.inputs, quickest),
         outputs: parts(content, &r.outputs, quickest),
         work: u64::from(r.ticks.max(1)) * FULL,
         rate: 1,
         ..works(r.power_w.unwrap_or(machine.power_w))
     })
+}
+
+/// A crafter that works through several recipes in turn. It keeps the inputs of all of
+/// them, and each run takes and makes what its own recipe says.
+pub fn pattern(content: &Content, machine: &Machine, kind: Kind, chosen: &[RecipeId]) -> Result<Works, Refusal> {
+    let mut each = vec![];
+    for id in chosen {
+        each.push(crafter(content, machine, kind, Some(*id))?);
+    }
+    if each.len() < 2 {
+        return Ok(each.pop().unwrap_or_else(|| works(machine.power_w)));
+    }
+    let union = |side: fn(&Works) -> &Vec<Part>| {
+        let mut all: Vec<Part> = vec![];
+        for p in each.iter().flat_map(side) {
+            match all.iter_mut().find(|a| a.item == p.item) {
+                Some(a) => (a.limit, a.most) = (a.limit.max(p.limit), a.most.max(p.per)),
+                None => all.push(Part { most: p.per, ..p.clone() }),
+            }
+        }
+        all
+    };
+    let (inputs, outputs) = (union(|w| &w.inputs), union(|w| &w.outputs));
+    let amounts = |all: &[Part], own: &[Part]| {
+        all.iter().map(|a| own.iter().find(|p| p.item == a.item).map_or(0, |p| p.per)).collect()
+    };
+    let turns = each.iter().filter_map(|w| {
+        let (takes, makes) = (amounts(&inputs, &w.inputs), amounts(&outputs, &w.outputs));
+        Some(Turn { recipe: w.recipe?, takes, makes, work: w.work })
+    });
+    let turns = turns.collect();
+    let mut new = Works { turns, inputs, outputs, rate: 1, pattern: true, ..works(machine.power_w) };
+    new.take_turn(0);
+    Ok(new)
 }
 
 /// The speed of its best tier, in percent of the plain machine.
@@ -495,7 +533,20 @@ impl Site {
                 match kind {
                     Kind::Machine(id) => match content.machine(id) {
                         Some(m) if m.kind == MachineKind::Crafter => {
-                            let mut new = crafter(content, m, kind, *recipe)?;
+                            let mut new = match &self.nodes[n].what {
+                                What::Works(old) if m.pattern > 1 => {
+                                    let mut chosen = old.chosen();
+                                    match recipe {
+                                        None => chosen.clear(),
+                                        // Choosing a recipe of the pattern again takes it out.
+                                        Some(r) if chosen.contains(r) => chosen.retain(|c| c != r),
+                                        Some(r) if chosen.len() < usize::from(m.pattern) => chosen.push(*r),
+                                        Some(_) => return Err(Refusal::Invalid {}),
+                                    }
+                                    pattern(content, m, kind, &chosen)?
+                                }
+                                _ => crafter(content, m, kind, *recipe)?,
+                            };
                             if let What::Works(old) = &self.nodes[n].what {
                                 new.speed = old.speed;
                                 new.fit(content, id, m, self.nodes[n].grade, &self.nodes[n].parts);

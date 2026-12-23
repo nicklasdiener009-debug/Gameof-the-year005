@@ -382,6 +382,10 @@
     "from_tier": 0
    },
    {
+    "machine": "pattern_loom",
+    "from_tier": 0
+   },
+   {
     "machine": "mine_head_3",
     "from_tier": 0
    }
@@ -487,6 +491,10 @@
    },
    {
     "machine": "clockwork_assembler",
+    "from_tier": 0
+   },
+   {
+    "machine": "pattern_loom",
     "from_tier": 0
    },
    {
@@ -599,6 +607,10 @@
     "from_tier": 1
    },
    {
+    "machine": "pattern_loom",
+    "from_tier": 1
+   },
+   {
     "machine": "mine_head_3",
     "from_tier": 1
    }
@@ -704,6 +716,10 @@
    },
    {
     "machine": "clockwork_assembler",
+    "from_tier": 0
+   },
+   {
+    "machine": "pattern_loom",
     "from_tier": 0
    },
    {

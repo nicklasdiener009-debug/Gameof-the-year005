@@ -284,6 +284,7 @@
     "carving_shop",
     "masters_hall",
     "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -320,6 +321,7 @@
     "carving_shop",
     "masters_hall",
     "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -357,6 +359,7 @@
     "carving_shop",
     "masters_hall",
     "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -399,6 +402,7 @@
     "carving_shop",
     "masters_hall",
     "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -436,6 +440,7 @@
     "carving_shop",
     "masters_hall",
     "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -477,6 +482,7 @@
     "carving_shop",
     "masters_hall",
     "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -513,6 +519,7 @@
     "carving_shop",
     "masters_hall",
     "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -549,6 +556,7 @@
     "carving_shop",
     "masters_hall",
     "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -585,6 +593,7 @@
     "carving_shop",
     "masters_hall",
     "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -621,6 +630,7 @@
     "carving_shop",
     "masters_hall",
     "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -1625,6 +1635,36 @@
   },
   {
    "machine": "clockwork_assembler",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "pattern_loom",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      350
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      450,
+      250,
+      350
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "pattern_loom",
    "slot": "mount",
    "from_tier": 1
   },

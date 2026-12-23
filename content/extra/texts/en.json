@@ -780,6 +780,8 @@
  "machine.oil_well.name": "Rock Oil Well",
  "machine.pasture.description": "A fenced yard with animals. Gives hides for leather.",
  "machine.pasture.name": "Pasture Yard",
+ "machine.pattern_loom.description": "Weaves up to three cloths in turn. Choose a cloth to add it, choose it again to take it out.",
+ "machine.pattern_loom.name": "Pattern Loom",
  "machine.portal.description": "A ring of keystones, taller than your doubts. It drinks more force than anything else you'll build.",
  "machine.portal.name": "World Portal",
  "machine.printing_house.description": "Two presses under one roof. Paper, type and ink go in, and a great many words come out.",

@@ -658,6 +658,7 @@ impl Content {
                 speed_curve,
                 slots: e.or("slots")?,
                 tank_l: e.or("tank_l")?,
+                pattern: e.or("pattern")?,
                 tiers,
             };
             if machine.ports.len() > 255 {
