@@ -227,6 +227,7 @@ dependencies = [
  "ff-api",
  "ff-base",
  "ff-building",
+ "ff-combat",
  "ff-content",
  "ff-factory",
  "ff-hands",
@@ -338,6 +339,7 @@ version = "0.1.0"
 dependencies = [
  "ff-api",
  "ff-base",
+ "ff-combat",
  "ff-content",
 ]
 
@@ -367,6 +369,7 @@ dependencies = [
  "ff-api",
  "ff-base",
  "ff-building",
+ "ff-combat",
  "ff-content",
  "ff-net",
  "ff-players",

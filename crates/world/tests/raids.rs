@@ -207,7 +207,11 @@ fn key_parts_stay_where_they_are_after_signing_up() {
     g.act(put(whole));
 
     hour_ahead(&mut g);
+    let team = g.w.players().get(ada).unwrap().team;
+    assert_ne!(g.w.raid_news(team).hour, 0);
     sign_up(&mut g, ada).unwrap();
+    let news = g.w.raid_news(team);
+    assert_eq!((news.agreed, news.closed, news.raided), (vec![ada], false, false));
     for refused in [PlayerCommand::Upgrade { entity: plain }, put(better), PlayerCommand::Remove { entity: whole }] {
         assert_eq!(g.attempt(refused), Err(Refusal::Busy {}));
     }
@@ -301,12 +305,15 @@ fn forged_saves_are_refused() {
 mod here {
     use super::*;
     use ff_base::Pos;
-    use ff_content::{Content, Flow};
+    use ff_content::{Content, Flow, ItemId, StageId};
     use ff_terrain::{Map, Pack};
     use std::sync::Arc;
 
     /// Ten minutes, walls that a few blows break, and sacks for forty planks.
     fn at_war(names: &[(&str, u16)]) -> (Game, Vec<PlayerId>) {
+        at_war_with(names, |_| {})
+    }
+    fn at_war_with(names: &[(&str, u16)], more: impl FnOnce(&mut Content)) -> (Game, Vec<PlayerId>) {
         let mut c = easy_content(true);
         let plank = c.item(c.find_item("plank").unwrap()).unwrap().value;
         for (id, value) in [
@@ -324,6 +331,7 @@ mod here {
         ] {
             assert!(c.balance.insert(id.into(), value.into()).is_some(), "{id} is not in the balance files");
         }
+        more(&mut c);
         let map = with_a_third_home(&c);
         let mut w = World::new(Arc::new(c), Arc::new(map), 7).unwrap();
         w.apply(&started(1)).unwrap();
@@ -780,6 +788,89 @@ mod here {
         }
         g.run(2 * STEPS_PER_TICK as u32);
         assert_eq!(raiders(&g), [fay]);
+    }
+
+    /// Ada's team has a shaping bench with its key part, and the raid has begun.
+    fn with_a_part() -> (Game, Vec<PlayerId>, EntityId, ItemId, Pos) {
+        let mut name = String::new();
+        let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
+            let bench = c.find_machine("shaping_bench").unwrap();
+            let first = c.stages.iter().position(|s| s.order == 1).unwrap();
+            let tier = &mut c.machines[usize::from(bench.0)].tiers[0];
+            tier.stage = StageId(first as u16);
+            let item = tier.key_part.unwrap();
+            name = c.item(item).unwrap().id.clone();
+            c.balance.insert("raid_steal_tier".into(), 1);
+            c.balance.insert("raid_pull_seconds".into(), 3);
+        });
+        g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", &name]);
+        let a = home(&g, 0);
+        let bench = g.place("shaping_bench", a.x - 5000, a.z, 0);
+        g.act(PlayerCommand::Upgrade { entity: bench });
+        let item = g.item(&name);
+        g.act(PlayerCommand::PlacePart { machine: bench, item });
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x - 1000, a.z);
+        (g, all, bench, item, a)
+    }
+    fn has_part(g: &Game, bench: EntityId) -> bool {
+        !g.w.factory().view(g.w.content(), bench).unwrap().part_missing
+    }
+    fn held(g: &Game, player: PlayerId, item: ItemId) -> u32 {
+        g.w.players().get(player).unwrap().bag.count(item)
+    }
+    fn pull(g: &mut Game, eve: PlayerId, bench: EntityId) {
+        g.try_as(eve, PlayerCommand::Steal { machine: bench }).unwrap();
+        seconds(g, 5);
+    }
+
+    #[test]
+    fn a_key_part_is_carried_home() {
+        let (mut g, all, bench, item, _) = with_a_part();
+        let eve = all[1];
+        g.try_as(eve, PlayerCommand::Steal { machine: bench }).unwrap();
+        let step =
+            PlayerCommand::Move { right: Axis::new(10), forward: Axis::default(), turn: 0, jump: false, sprint: false };
+        g.try_as(eve, step).unwrap();
+        g.try_as(eve, stand()).unwrap();
+        seconds(&mut g, 5);
+        assert!(has_part(&g, bench), "moving stops the pull");
+        pull(&mut g, eve, bench);
+        assert!(!has_part(&g, bench));
+        g.assert_balanced();
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        let b = home(&g, 1);
+        go(&mut g, eve, b.x, b.z);
+        seconds(&mut g, 2);
+        assert_eq!(held(&g, eve, item), 1);
+        assert!(!has_part(&g, bench));
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_dropped_part_goes_back_when_a_defender_touches_it() {
+        let (mut g, all, bench, item, a) = with_a_part();
+        let (ada, eve) = (all[0], all[1]);
+        pull(&mut g, eve, bench);
+        g.try_as(eve, PlayerCommand::DropPart {}).unwrap();
+        g.assert_balanced();
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        go(&mut g, ada, a.x + 9000, a.z);
+        assert_eq!(g.try_as(ada, PlayerCommand::PickUpPart {}), Err(Refusal::TooFar {}));
+        go(&mut g, ada, a.x - 1500, a.z);
+        g.try_as(ada, PlayerCommand::PickUpPart {}).unwrap();
+        assert!(has_part(&g, bench));
+        assert_eq!(held(&g, eve, item), 0);
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_part_goes_back_when_the_raid_ends() {
+        let (mut g, all, bench, _, _) = with_a_part();
+        pull(&mut g, all[1], bench);
+        raid_is_over(&mut g);
+        assert!(has_part(&g, bench));
+        g.assert_balanced();
     }
 }
 

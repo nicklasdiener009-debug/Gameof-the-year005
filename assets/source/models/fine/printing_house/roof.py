@@ -9,6 +9,7 @@ Bronze corners and a boss on each cover hold the edges down against the wind, as
 ribbon hangs out of the spine, forged from iron, and carries the lamp.
 """
 from printing_house.tools import *
+from printing_house.light import slim
 
 HALF = 6.78                             # half the length of the covers
 PAGES, EACH, GAP = 9, .0475, .0065      # courses, thickness, joint
@@ -451,6 +452,7 @@ def lamp(top):
     lathe("hot", [(0, low + .085), (.020, low + .10), (.028, low + .135), (.017, low + .19), (.006, low + .235), (0, low + .25)], (x, y, 0), sides=10)
 
 
+@slim()
 def make():
     slates()
     boards()

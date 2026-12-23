@@ -34,7 +34,7 @@ There are two sets of scripts. `fine/` is the new way of making: real proportion
 - `chest` has a lid that opens (`motion = "open"`) and a pointer on its brass scale that rises with what is inside (`motion = "level"`). Goods pass through leather strips in the arches.
 - The masks of a level are fitted to the full model, weighed by area (`levels.fitted`). With the value of the nearest point instead, a plank whose round edges are gone would look worn all over.
 - Pipes: `pipe_1` is laid like a belt, `pipe_1_joint` covers a bend in any direction, `pipe_leg` carries a pipe at height 2.5. The surface `liquid` in their windows has no pictures: the game gives it its colour and lets it run. `far_shapes.LIQUID` puts it into the levels too.
-- `pump_1` takes in at the south and gives out at the north, both at height 2.5. Its drive shaft comes from the south at height 1.5 (`port_drive`). A round of its crank lasts three turns of the shaft.
+- `pump_1` takes in at the south and gives out at the north, both at height 2.5. Its drive shaft runs through from west to east at height 1.5 (`port_drive`, `port_drive_2`), so one shaft serves a row of pumps. A round of its crank lasts three turns of the shaft.
 - `copper_old` is made from the scanned `copper` by `old_copper.py`.
 - Plain turning is `motion = "spin"`, as in the table below. Everything else is `motion = "table"` with `row` and `phase`: the part reads its place from `<id>_moves.bin`, 1024 steps of 8 numbers a row (place, stretch, quaternion x y z w, in the directions of the file). `<id>_moves.json` says how many turns of the shaft a row lasts. For belts a turn is 4 m of travel.
 - The film and the table come from the same functions, so what you see in the film is what the game gets.
@@ -92,7 +92,7 @@ What several of your machines share goes into one file of `parts/` or one folder
 - Everything that moves is a node of its own: `with moving("name", place, spin="x", ratio=...)`. What stands still has no name. No number at the end unless there are several.
 - `ratio` is turns for one turn of the drive shaft. Wheels that mesh have ratios that fit their teeth, and stand so that a tooth meets a gap.
 - Waiting for the game, not for the shaft: `motion="open"` (doors, lids) and `motion="level"` (how full), see the table below.
-- `port_belt_in_1`, `port_belt_out_1`, `port_pipe_in_1`, `port_drive`; `way_in_1_1` and so on for the way of the goods; `slot_drive`, `slot_tool`, `slot_mount`, `slot_key_part`; `fire_1`, `smoke_1`, `light_1`. They stand in `POINTS` of `far_shapes.py`, in metres of the script (x east, y north, z up).
+- `port_belt_in_1`, `port_belt_out_1`, `port_pipe_in_1`, `port_drive`; `way_in_1_1` and so on for the way of the goods; `slot_drive`, `slot_tool`, `slot_mount`, `slot_key_part`; `fire_1`, `smoke_1`, `light_1`; for effects also `steam_1`, `dust_1`, `sparks_1` with the extra `size` (1 is normal), and on sparks `per` (strokes in 24 turns) and `at` (share of a stroke at which the hammer lands). They stand in `POINTS` of `far_shapes.py`, in metres of the script (x east, y north, z up).
 
 **6. Limits.**
 

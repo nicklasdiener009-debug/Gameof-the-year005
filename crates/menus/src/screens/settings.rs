@@ -40,7 +40,11 @@ const KNOBS: [(&str, &[Knob]); 3] = [
     ),
     (
         "settings.hear",
-        &[range("sound", 0.0, 100.0, 5.0, "settings.percent"), range("machines", 0.0, 100.0, 5.0, "settings.percent")],
+        &[
+            range("sound", 0.0, 100.0, 5.0, "settings.percent"),
+            range("machines", 0.0, 100.0, 5.0, "settings.percent"),
+            range("music", 0.0, 100.0, 5.0, "settings.percent"),
+        ],
     ),
     (
         "settings.calm",
@@ -50,6 +54,30 @@ const KNOBS: [(&str, &[Knob]); 3] = [
         ],
     ),
 ];
+
+/// Whose work is in the game, with the words their licences ask for.
+const CREDITS: [(&str, &str); 3] = [
+    ("settings.credits.music", include_str!("../../../sound/data/instruments/NOTICE.txt")),
+    ("settings.credits.text", include_str!("../../art/AlegreyaSans-OFL.txt")),
+    ("settings.credits.title", include_str!("../../art/GrenzeGotisch-OFL.txt")),
+];
+
+fn credits(ui: &mut Ui, kit: &Kit, open: egui::Id) -> Next {
+    let w = kit.window(ui, &kit.say("settings.credits"), vec2(760.0, 640.0));
+    let mut room = w.room;
+    let back = Rect::from_min_size(cut_bottom(&mut room, 38.0).min, vec2(96.0, 34.0));
+    if kit.button_at(ui, back, &kit.say("machine.back"), Kind::Plain, true).clicked() || w.closed {
+        ui.data_mut(|d| d.insert_temp(open, false));
+    }
+    scrolled(ui, room, "credits", |ui| {
+        for (headline, words) in CREDITS {
+            kit.heading(ui, &kit.say(headline));
+            kit.text(ui, words, SMALL, TEXT, Weight::Regular);
+            ui.add_space(12.0);
+        }
+    });
+    Next::Stay
+}
 
 /// Percent of the usual size of text and menus. Every screen is tested at both ends.
 pub const SMALLEST: f64 = 80.0;
@@ -94,6 +122,10 @@ pub fn show(
     waiting: &mut Option<String>,
     (online, invite): (bool, &str),
 ) -> Next {
+    let open = egui::Id::unique("credits");
+    if ui.data(|d| d.get_temp(open)) == Some(true) {
+        return credits(ui, kit, open);
+    }
     let w = kit.window(ui, &kit.say("settings.title"), vec2(1040.0, 690.0));
     let mut room = w.room;
     let mut left = cut_left(&mut room, 430.0);
@@ -117,6 +149,9 @@ pub fn show(
                 }
             }
             ui.add_space(10.0);
+        }
+        if kit.button(ui, &kit.say("settings.credits"), Kind::Plain, true, vec2(190.0, 34.0)).clicked() {
+            ui.data_mut(|d| d.insert_temp(open, true));
         }
     });
     if kit.button_at(ui, foot, &kit.say("settings.leave"), Kind::Plain, true).clicked() {

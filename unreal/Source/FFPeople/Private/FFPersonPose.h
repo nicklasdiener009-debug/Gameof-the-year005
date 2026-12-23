@@ -1,0 +1,117 @@
+#pragma once
+// The body of a person who isn't fighting: standing, walking, running, jumping, working. All walks share one step phase;
+// a foot on the ground stays where it is; a new movement starts from the pose and the speed of the old one; the body leans
+// into starts, stops and curves, and the head turns before the hips. It only shows what the server says and never moves
+// anybody. Plain C++, tested without the engine (unreal/Make/test_people.py).
+#include <functional>
+
+#include "FFMoves.h"
+
+namespace FFPerson
+{
+	/// What is known about a person in this picture. The world here: metres, y up, a turn of 0 looks along z.
+	struct Seen
+	{
+		double X = 0, Y = 0, Z = 0;
+		float Yaw = 0;
+		float Seconds = 0;            // since the last picture
+		bool bOnGround = true;
+		float LookUp = 0;             // radians
+		Does What = Does::Nothing;
+		double For = 0;               // seconds since that began; the same for everybody who watches
+		bool bCarries = false;        // a load in both arms
+		float Seat = 0;               // height of the saddle, 0 on foot
+		bool bHasThing = false;       // what the hands are at stands in this box
+		double Low[3] = {}, High[3] = {};
+		double RungsFrom = 0;         // height of the ladder's foot
+	};
+
+	class PersonPose
+	{
+	public:
+		/// Height of the ground at a place, x and z.
+		using Ground = std::function<float(double, double)>;
+
+		/// `Player` makes small differences between people, the same ones for everybody who watches.
+		PersonPose(const Moves& InMoves, uint32_t Player);
+
+		void Reset() { bStarted = false; }
+		/// One picture later. Without a ground it is flat where the person stands.
+		void Step(const Seen& What, const Ground& Floor = {});
+
+		/// Every bone in the space of the body.
+		std::vector<Place> Now;
+		/// Where the thing in the right hand is: handle along x, striking face along y.
+		Place Tool() const { return M.Held(Now); }
+		/// Whether that hand holds the hammer.
+		bool HasHammer() const { return Mode.What == Does::Building || Mode.What == Does::Repairing; }
+		/// The blow of the clip landed in this step, or the grip closed.
+		bool bStruck = false;
+		/// 0 the left foot lands, 0.5 the right one.
+		float Phase = 0;
+		bool Planted(int Side) const { return Feet[Side].bLocked; }
+		/// How far the hands are led from the clip to the thing they work at, in metres.
+		Vec Led() const { return Lead.At; }
+
+	private:
+		/// What decides which clips are shown. A change of it starts a new movement.
+		struct Doing
+		{
+			bool bFlying = false, bMoving = false, bCarries = false, bRides = false, bClimbs = false;
+			Does What = Does::Nothing;
+			bool operator==(const Doing&) const = default;
+		};
+		struct Share { int Clip = 0; float Much = 0; };
+		struct FootState
+		{
+			bool bLocked = false, bLetGo = false; // let go: the leg did not reach any more, so not again in this step
+			Vec At, From, Shift, Normal = Up;
+			float Yaw = 0, FromYaw = 0, ShiftYaw = 0, Lift = 0, FromLift = 0, Y = 0, Step = -1, Wrong = 0, HeelUp = 0, Soft = 0;
+		};
+		struct Goal { Vec Ankle, Ball; Quat Foot, Toe; };
+
+		void Choose(float Time);
+		int Mixed(Share (&Out)[2]) const;
+		void Sample(float AtPhase, float Later, std::vector<Quat>& Turns, Vec& Hip);
+		void CarryOver(float Time, float Settle);
+		void Blend(float Time);
+		void Lean(float Time, float Turned, Vec Pushed);
+		void Trunk();
+		void FeetInAir();
+		void FeetOnGround(const Ground& Floor, float Time);
+		Goal PlaceFoot(int Side, const Ground& Floor, float Time);
+		bool StandsInClip(int Side) const;
+		void BendLeg(int Side, const Goal& To, float Time);
+		void BendArm(int Side, Vec To);
+		void ReachOut(float Time);
+		void Climb();
+		void Sit();
+		void Aprons();
+		float Behind(Vec Hip, Vec Ball) const;
+		float Way() const;
+		void MoveAll(Vec By);
+
+		const Moves& M;
+		uint32_t Bits = 0;
+		float Offset = 0, Tempo = 1, FirstStep = 0;  // what is this person's own
+		Seen W;
+		Doing Mode;
+		bool bStarted = false;
+		double AnchorX = 0, AnchorZ = 0;             // places in here count from there, or they would be too coarse
+		Place Here;
+		Vec Velocity;
+		float LastYaw = 0, Pace = 0, SinceStart = 0, Clock = 0, AirTime = 0, Landing = 0, Leap = 0, FallSpeed = 0;
+		std::vector<Quat> Pose, Shown, ShownBefore, Upper, Next;
+		Vec Hip, ShownHip, ShownHipBefore;
+		// what is left of the previous movement
+		std::vector<Vec> Rest, RestSpeed;
+		Vec HipRest, HipRestSpeed;
+		float Settle = 14;
+		Follow<Vec> Leaning, Lead;
+		Follow<float> Base, YawLag, Dip;
+		float HipsWay = 0, Level = 1, Short = 0, Life = 0, Sway = 0;
+		std::array<Quat, Keys> Extra;
+		std::array<std::array<Place, 2>, 2> ClipFeet;  // left, right: foot and ball
+		FootState Feet[2];
+	};
+}

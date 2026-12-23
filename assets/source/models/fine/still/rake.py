@@ -22,7 +22,7 @@ SOOT = [(tuple(BELL + ALONG * r + V((0, 0, 1.2))), .7, .9) for r in (1.6, 2.0, 2
 
 
 def turn_at(u):
-    return rad(75) + pi / 2 + math.copysign(2 * pi * u, CRANK)
+    return rad(75) + pi / 2 + math.copysign(2 * pi, CRANK) * u
 
 
 def stroke(u):
@@ -48,7 +48,7 @@ def trough():
     with placed(BELL, FRAME):
         n0, n1 = 1.40, 5.50
         w = .215
-        line = [(-w - .014, .185), (-w - .014, .0), (-w + .02, -.020), (w - .02, -.020), (w + .014, .0), (w + .014, .185), (w, .185), (w, .010), (w - .02, 0), (-w + .02, 0), (-w, .010), (-w, .185)]
+        line = [(-w - .014, .168), (-w - .014, .0), (-w + .02, -.020), (w - .02, -.020), (w + .014, .0), (w + .014, .168), (w, .168), (w, .010), (w - .02, 0), (-w + .02, 0), (-w, .010), (-w, .168)]
         long = [n0, 2.4, 3.4, 4.4, n1]
         for a, b in zip(long, long[1:]):
             loft("iron_cast", [[(x, y, FLOOR + z - .012 * (y > 5.2)) for x, z in line] for y in (a + .002, b - .002)], edge=.002)
@@ -58,36 +58,34 @@ def trough():
                 for q in (-.032, .032):
                     bolt((s * (w + .034), y + q, FLOOR + .085), towards((s, 0, 0)), .018, washer=False)
         for s in (-1, 1):               # rolled upper edges
-            rod("iron_forged", (s * (w + .007), n0, FLOOR + .186), (s * (w + .007), n1, FLOOR + .186), .011, 8)
+            rod("iron_forged", (s * (w + .007), n0, FLOOR + .168), (s * (w + .007), n1, FLOOR + .168), .011, 8)
         for y in (2.98, 4.62):          # legs: two forged feet that meet in an arch under the floor
             for s in (-1, 1):
                 sweep("iron_forged", bowed([(s * .36, y, .10), (s * .345, y, .45), (s * .27, y, .82), (s * .10, y, FLOOR - .05), (0, y, FLOOR - .028)], 4), rect(.034, .020), edge=.003)
                 lathe("stone_cut", [(0, 0), (.105, 0), (.105, .075), (.080, .105), (0, .105)], (s * .36, y, 0), turned(0, 0, pi / 8), 8, edge=.004)
-        for y in (2.05, 4.55):          # rollers that carry the bar
+        for y in (2.05, 4.55):          # pairs of rollers under the two flanges of the bar; the middle stays free for the blades
             for s in (-1, 1):
-                box("iron_forged", (.014, .055, .16), (s * (w + .010), y, FLOOR + .215), edge=.003)
-            rod("steel", (-w - .02, y, BAR_Z - .034), (w + .02, y, BAR_Z - .034), .015, 14)
+                box("iron_forged", (.014, .055, .092), (s * (w + .010), y, FLOOR + .182), edge=.003)
+            for s in (-1, 1):
+                rod("steel", (s * (w + .02), y, BAR_Z + .005), (s * .026, y, BAR_Z + .005), .011, 12)
 
 
 def bar():
     """The rake itself, drawn in the middle of its stroke, where it stands at rest."""
     place = at(BELL, FRAME)
     with moving("rake", tuple(BELL + V((0, 0, BAR_Z))), FRAME, pull=PIN):
-        box("iron_forged", (.044, 3.50, .034), (0, 2.95, 0), edge=.004)
+        box("iron_forged", (.044, 3.18, .034), (0, 3.11, 0), edge=.004)
+        box("iron_forged", (.090, 3.14, .006), (0, 3.11, .020), edge=.001)
         y = FAR
         half = PIN + .060
         slot = [(half - .030 + .030 * math.cos(a), .030 * math.sin(a)) for a in (-pi / 2 + pi * k / 8 for k in range(9))]
         slot += [(-x, -z) for x, z in slot]
         out = [(half + .035, -.045), (half + .060, 0), (half + .035, .045), (.10, .068), (-.10, .068), (-half - .035, .045), (-half - .060, 0), (-half - .035, -.045), (-.10, -.068), (.10, -.068)]
-        plate("iron_forged", out[::-1], .022, (0, y, .030), holes=[slot], edge=.003)
-        for s in (-1, 1):
-            for q in (-.055, .055):
-                if s > 0:
-                    bolt((0, y + q, .041), UP, .018, washer=False)
-        lathe("iron_forged", [(0, 0), (.030, .0), (.034, .02), (.016, .06), (0, .065)], (0, 1.20, 0), towards((0, -1, 0)), 12)
+        plate("iron_forged", out[::-1], .022, (0, y, .034), holes=[slot], edge=.003)
+        lathe("iron_forged", [(0, 0), (.030, .0), (.034, .02), (.016, .06), (0, .065)], (0, 1.52, 0), towards((0, -1, 0)), 12)
     for i, r in enumerate(BLADES):
         with moving(f"rake_blade_{i}", tuple(BELL + ALONG * r + V((0, 0, HINGE))), FRAME, tooth=72):
-            shape = [(-.195, -.135), (.195, -.135), (.195, -.045), (.10, -.004), (-.10, -.004), (-.195, -.045)]
+            shape = [(-.195, -.092), (.195, -.092), (.195, -.045), (.10, -.004), (-.10, -.004), (-.195, -.045)]
             plate("iron_forged", shape, .012, (0, .0, 0), X90, edge=.003)
             tube("iron_forged", (-.10, 0, 0), (.10, 0, 0), .014, .007, 10, 0)
 
@@ -98,7 +96,7 @@ def wheel():
         gear("iron_forged", 96, MODULE, .034, phase=a + pi / 96, spokes=6, hub=.085, bore=.030)
         p = polar(PIN, turn_at(0))
         lathe("iron_forged", [(0, -.026), (.052, -.026), (.052, .024), (0, .024)], p, sides=20)
-        rod("steel", p - Z * .068, p, .027, 18)
+        rod("steel", p - Z * .045, p, .027, 18)
     with moving("rake_drop", (TAKE.x, TAKE.y, 0), spin="z", ratio=DROP):
         eight("iron_forged", (0, 0, 1.225), (0, 0, SHAFT - .06), .032)
         bevel("bronze", 24, 24, .0085, (0, 0, SHAFT), (0, 0, -1), (1, 0, 0), gap=True, bore=.030, hub=.058)
@@ -119,8 +117,8 @@ def wheel():
         sweep("iron_forged", [a + o + Z * top, m + o - way * .3 + Z * .05, m + o + Z * .055, m + o + way * .3 + Z * .05, b + o + Z * top], rect(.046, .012), edge=.002)
         for p in (a, b):
             bolt(p + o + Z * top + o.normalized() * .006, towards(o), .024)
-    lathe("iron_forged", [(0, WHEEL_Z - .045), (.027, WHEEL_Z - .045), (.027, 1.39), (.050, 1.395), (.050, 1.51), (.030, 1.53), (0, 1.535)], MIDDLE, sides=20)
-    lathe("iron_forged", [(0, WHEEL_Z - .055), (.044, WHEEL_Z - .055), (.044, WHEEL_Z - .036), (0, WHEEL_Z - .036)], MIDDLE, sides=20)
+    lathe("iron_forged", [(0, WHEEL_Z - .026), (.027, WHEEL_Z - .026), (.027, 1.39), (.050, 1.395), (.050, 1.51), (.030, 1.53), (0, 1.535)], MIDDLE, sides=20)
+    lathe("iron_forged", [(0, WHEEL_Z - .027), (.044, WHEEL_Z - .027), (.044, WHEEL_Z - .017), (0, WHEEL_Z - .017)], MIDDLE, sides=20)
     # and the footstep of the drop shaft on an arm from the eastern post
     foot = V((TAKE.x, TAKE.y, 1.205))
     bush(foot + Z * .022, Z, .031, .05, .022)
@@ -135,7 +133,7 @@ def left_over():
     d = dice()
     for i in range(34):
         r = d.uniform(1.7, 5.2)
-        size = d.uniform(.022, .050)
+        size = d.uniform(.018, .029)
         p = BELL + ALONG * r + ACROSS * d.uniform(-.15, .15) + Z * (FLOOR + size * .55)
         furnace.coal(p, size, "slate" if r > 2.6 or i % 3 else "hot_red", i % 5)
 
@@ -145,3 +143,7 @@ def make():
     bar()
     wheel()
     left_over()
+
+
+from still.slim import lighten  # noqa: E402
+make = lighten(make)

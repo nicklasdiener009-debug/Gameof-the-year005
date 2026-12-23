@@ -61,9 +61,11 @@ public:
 	void Play(const ANSICHAR* Name, float Strength = 1.f);
 	void PlayAt(const ANSICHAR* Name, const FVector& At, float Strength = 1.f);
 
+	/// 0 to 1 each. Below 0: as the sky of the world has it.
+	float Wind = -1.f;
+	float Night = -1.f;
+	float Rain = -1.f;
 	/// 0 to 1 each.
-	float Wind = 0.35f;
-	float Night = 0.f;
 	float People = 1.f;
 	float Factory = 1.f;
 	float Around = 1.f;

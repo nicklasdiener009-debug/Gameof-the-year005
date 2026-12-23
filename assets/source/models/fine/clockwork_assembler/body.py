@@ -9,12 +9,16 @@ ram comes down from under the great crook that reaches over from the north and c
 Drive: the shaft runs north of the table, between the legs of the crook. Each arm carries a 48 tooth wheel on its axle,
 turned to and fro by a 24 tooth pinion that the cam wheel under the table rocks. The finished movement leaves north.
 """
+from blast_works.thrift import diet
 from parts.machine import *
+
+# near twins drawn as one surface
+SAME = {"oak_dark": "oak", "steel": "iron_forged"}
 
 BACK = 3.4                              # y of the main shaft
 TABLE = V((0, 1.0, 1.02))
 PIN = 1.6                               # height of the arms' axles and of the pins at their ends
-HANG = .44                              # a part hangs so far under its pin
+LIE = (1.14, 1.2, 1.05)                 # middle of a wheel, a spring, a plate lying on belt or table; the claws grip it there
 ARMS = (("w", V((-4.5, 1.0, 0)), V((-.45, 1.0, 0))), ("s", V((0, -3.2, 0)), V((0, .55, 0))), ("e", V((4.5, 1.0, 0)), V((.45, 1.0, 0))))
 MOD = .02
 SIDE = .55                              # an arm stands so far beside the line of its parts, which hang clear of it
@@ -69,7 +73,7 @@ def arm(i):
             sweep("gold", [(0, y, .2), (r, y, .07)], .022, round_=1)
         rod("steel", (0, -.66, 0), (0, .66, 0), .055, 12)
         rod("steel", (r, -SIDE - .1, 0), (r, .24, 0), .035, 10)
-        lathe("stone_cut", [(0, -.3), (.2, -.28), (.27, 0), (.2, .28), (0, .3)], (-.72, 0, 0), X90, 20)
+        lathe("stone_cut", [(0, -.23), (.2, -.21), (.27, 0), (.2, .21), (0, .23)], (-.72, 0, 0), X90, 20)
         for y in (-.19, .19):
             tube("bronze", (-.72, y - .03, 0), (-.72, y + .03, 0), .285, .25, 20)
         gear("bronze", 48, MOD, .08, (0, .34, 0), X90, spokes=6, bore=.06)
@@ -87,7 +91,7 @@ def arm(i):
     drop = 72 * MOD / 2
     with moving(f"pinion_{name}", placed_at(pivot, turn, (0, .34, -drop)), turn, cycle=1):
         gear("iron_forged", 24, MOD, .1, turn=X90, spokes=0, bore=.035, phase=pi / 24)
-        rod("steel", (0, -.2, 0), (0, .42, 0), .035, 10)
+        rod("steel", (0, .28, 0), (0, .76, 0), .035, 10)
     low = placed_at(pivot, turn, (0, .72, -drop))
     box("iron_forged", (.16, .16, drop), (low.x, low.y, (PIN - drop) / 2))
     rod("iron_forged", (low.x, low.y, .2), (TABLE.x, TABLE.y, .2), .05, 8)
@@ -100,13 +104,13 @@ def placed_at(place, turn, p):
 def parts_on_belts():
     for i in (0, 2):
         _, c, _ = ARMS[i]
-        with moving(f"held_{ARMS[i][0]}", (c.x, c.y, PIN - HANG), cycle=1):
+        with moving(f"held_{ARMS[i][0]}", (c.x, c.y, LIE[i]), cycle=1):
             piece(i)
         for k in range(1, 6):
-            with moving(f"queue_{ARMS[i][0]}_{k}", (c.x, max(-6 + .3, c.y - PITCH * k), PIN - HANG), cycle=1):
+            with moving(f"queue_{ARMS[i][0]}_{k}", (c.x, max(-6 + .3, c.y - PITCH * k), LIE[i]), cycle=1):
                 piece(i)
     c = ARMS[1][1]
-    with moving("held_s", (c.x, c.y, PIN - HANG), cycle=1):
+    with moving("held_s", (c.x, c.y, LIE[1]), cycle=1):
         piece(1)
 
 
@@ -175,8 +179,8 @@ def crook():
     for s in (-.3, .3):
         beam("iron_forged", (s * .5, 4.15, 6.1), (s, y, 5.35), .12, .16)
         sweep("iron_forged", [(s * .5, 4.3, 4.5), (s, 2.9, 4.9), (s, 1.6, 5.3)], .06, round_=1)
-        rod("steel", (s, y, 3.85), (s, y, 5.4), .045, 10)
-    for h in (3.9, 5.35):
+        rod("steel", (s, y, 4.27), (s, y, 5.4), .045, 10)
+    for h in (4.27, 5.35):
         box("bronze", (.84, .3, .12), (0, y, h))
     mark("light_1", (0, y - .3, 5.6))
     lathe("heart", [(0, -.18), (.13, -.1), (.13, .06), (0, .2)], (0, y - .36, 5.55), sides=16)
@@ -188,8 +192,6 @@ def crook():
         tube("bronze", (0, 0, .24), (0, 0, .32), .34, .1, 24)
         rod("iron_forged", (0, 0, .3), (0, 0, 2.5), .075, 12)
         box("iron_forged", (.66, .1, .09), (0, 0, .62))
-        for s in (-.3, .3):
-            tube("bronze", (s, 0, .5), (s, 0, .78), .08, .048, 12)
         lathe("gold", [(0, 2.45), (.13, 2.55), (0, 2.75)], sides=16)
 
 
@@ -222,3 +224,4 @@ def make():
     crook()
     drive()
     goods()
+    diet(SAME, small=.3, thin=.006, grid=.35)

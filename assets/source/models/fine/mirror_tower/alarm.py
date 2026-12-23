@@ -1,6 +1,7 @@
 """The state alarm: the wheel stands, each mirror turns on its post until all six look to one bearing, the pointer swings
 there too, and the shutters fall and rise twice a second."""
 from mirror_tower.common import *
+from mirror_tower.common import few
 
 
 def make():
@@ -21,3 +22,4 @@ def make():
     for i, p in enumerate(lantern_places()):
         with moving(f"shutter_{i + 1}_alarm", p + V((0, 0, -.05)), state="alarm", runs="state", slide="z", amount=.1, ratio=2.0, phase=i * .5 % 1):
             shutter()
+    few()

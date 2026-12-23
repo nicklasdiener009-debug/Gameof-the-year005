@@ -45,3 +45,13 @@ HAZE = 420.0
 BOXES = {"wall": (False, (1, .96, .88)), "stone": (False, (.80, .82, .84)), "pillar": (False, (1.1, 1.06, .98)), "stairs": (False, (.95, .92, .86)),
          "fence": (False, (.72, .74, .72)), "floor": (True, (.80, .72, .62)), "roof": (True, (.42, .40, .40)), "cover": (True, (1, .90, .76)),
          "timber": (True, (.86, .72, .58))}
+# The materials of the abbey's models (world/abbey), by their names there: the scan of the stone or of the timber
+# with a tint on top, or a plain metal or glowing colour of its own.
+ABBEY = {"rubble": ("stone", (.85, .83, .78)), "stone_cut": ("stone", (1, .96, .88)), "ashlar": ("stone", (1.05, 1, .92)),
+         "lime": ("stone", (1.5, 1.45, 1.3)), "paving": ("stone", (.70, .70, .68)), "cobble": ("stone", (.62, .60, .56)),
+         "slate": ("stone", (.40, .43, .50)), "slate_laid": ("stone", (.44, .47, .53)), "brick_fire": ("stone", (.90, .45, .32)),
+         "thatch": ("timber", (1.1, .95, .55)), "shingle_old": ("timber", (.55, .52, .48)), "oak": ("timber", (.86, .72, .58)),
+         "oak_dark": ("timber", (.50, .40, .32)), "rope": ("timber", (1.1, .95, .70)), "leather": ("timber", (.60, .35, .22)),
+         "iron_forged": ("metal", (.09, .09, .10)), "iron_cast": ("metal", (.06, .06, .07)), "bronze": ("metal", (.35, .22, .09)),
+         "brass": ("metal", (.55, .40, .14)), "copper": ("metal", (.55, .24, .12)),
+         "amber": ("glow", (1.6, .75, .18)), "fire": ("glow", (6, 2.2, .4)), "pale_glow": ("glow", (.9, 1.3, 1.6))}
