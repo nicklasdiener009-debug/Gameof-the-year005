@@ -64,21 +64,22 @@
 		{"name": "older smoothing and all that at resolution 55", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 55, "r.Nanite": 1, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}}
 	],
 	"steps": {
-		"from": "middle", "also": { "r.Shadow.Virtual.MarkCoarsePagesDirectional": 1 },
+		"from": "middle", "also": { "r.Nanite.AllowMaskedMaterials": 1 },
 		"sets": [
 			{"name": "usual", "set": {}},
-			{"name": "newer smoothing", "set": {"r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0}},
-			{"name": "newer smoothing, 55%", "set": {"r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.ScreenPercentage": 55}},
-			{"name": "75% of the pixels' width", "set": {"r.ScreenPercentage": 75}},
-			{"name": "shadows one better", "set": {"sg.ShadowQuality": 2}},
+			{"name": "drawn at 70 per cent", "set": {"r.ScreenPercentage": 70}},
+			{"name": "drawn at 75 per cent", "set": {"r.ScreenPercentage": 75}},
+			{"name": "newer smoothing at 55 per cent", "set": {"r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.ScreenPercentage": 55}},
 			{"name": "shadows of high", "set": {"sg.ShadowQuality": 3}},
-			{"name": "light of high", "set": {"sg.GlobalIlluminationQuality": 2, "sg.ReflectionQuality": 2}},
-			{"name": "plants of high", "set": {"sg.FoliageQuality": 3, "foliage.LODDistanceScale": 1, "ff.Land.Plants": 1, "ff.Land.Reach": 1}},
-			{"name": "plant shadows of high", "set": {"ff.Land.PlantShadows": 1, "ff.Land.SimpleShades": 0}},
-			{"name": "materials and shapes of high", "set": {"sg.ShadingQuality": 3, "sg.PostProcessQuality": 3, "sg.EffectsQuality": 2, "sg.ViewDistanceQuality": 3, "r.StaticMeshLODDistanceScale": 0.8}},
-			{"name": "no coarse shadow pages", "set": {"r.Shadow.Virtual.MarkCoarsePagesDirectional": 0}},
+			{"name": "shadows one worse", "set": {"sg.ShadowQuality": 1}},
+			{"name": "bounced light of high", "set": {"sg.GlobalIlluminationQuality": 2}},
+			{"name": "reflections of high", "set": {"sg.ReflectionQuality": 2}},
+			{"name": "shapes simpler from nearer", "set": {"r.StaticMeshLODDistanceScale": 1.4}},
+			{"name": "shapes detailed for longer", "set": {"r.StaticMeshLODDistanceScale": 0.8}},
 			{"name": "Nanite a little coarser", "set": {"r.Nanite.MaxPixelsPerEdge": 1.5}},
-			{"name": "high but older smoothing and light of middle", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ReflectionQuality": 1, "sg.ShadowQuality": 3, "sg.AntiAliasingQuality": 2, "sg.PostProcessQuality": 3, "sg.EffectsQuality": 2, "sg.FoliageQuality": 3, "sg.ShadingQuality": 3, "sg.ViewDistanceQuality": 3, "sg.TextureQuality": 3, "r.ScreenPercentage": 65, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Nanite.MaxPixelsPerEdge": 1, "r.DistanceFieldShadowing": 1, "r.StaticMeshLODDistanceScale": 0.8, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.PlainWater": 0, "ff.Factory.MovingShadows": 80, "ff.Factory.GoodsShadows": 40}}
+			{"name": "plants of low", "set": {"sg.FoliageQuality": 1, "foliage.LODDistanceScale": 0.45, "ff.Land.Plants": 0.55, "ff.Land.Reach": 0.6}},
+			{"name": "simple shadows of plants", "set": {"ff.Land.PlantShadows": 0, "ff.Land.SimpleShades": 1}},
+			{"name": "leaves without holes", "set": {"r.Nanite.AllowMaskedMaterials": 0}}
 		]
 	},
 	"places": {

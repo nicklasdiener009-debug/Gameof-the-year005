@@ -69,6 +69,7 @@ class Costs(unittest.TestCase):
         plan = costs.plan(costs.steps(ABOUT, QUALITY), "game", Path(), True)
         self.assertEqual(len({frozenset(t["set"]) for t in plan["trials"]}), 1)
         self.assertEqual(len({tuple(t["set"].values()) for t in plan["trials"]}), len({t["name"] for t in plan["trials"]}))
+        self.assertFalse([t["name"] for t in plan["trials"] if "," in t["name"]], "the result is a table with commas")
 
     def test_the_parts_of_a_picture(self):
         row_ = "x ┃ 0 │ 0 │ 0.0% ┊ │ {} ms ┃ 0 │ 9.0% ┊ │ {} ms ┃   {}   ┃"
