@@ -657,6 +657,8 @@ fn style(s: &mut egui::Style) {
     v.selection.bg_fill = Color32::from_rgb(130, 72, 24);
     v.selection.stroke = egui::Stroke::new(1.0, look::TEXT);
     v.text_cursor.stroke = egui::Stroke::new(2.0, look::GOLD);
+    // A hint in an empty field has to be read, not guessed.
+    v.weak_text_color = Some(look::SOFT);
     for (w, tone) in [
         (&mut v.widgets.inactive, 96),
         (&mut v.widgets.hovered, 150),
