@@ -4,7 +4,8 @@
 
 The factory of the first stage goes on. For each unlock Anna works out what it takes, orders the
 goods from the cells and has new cells built where a recipe has none. Kilns, cisterns and vats that
-pass liquids on stand behind each other in the north. Bert digs, pumps and feeds the horses.
+pass liquids on stand behind each other in the north. Anna builds the extractors too; Bert brings
+what they dig, and barley for the horses.
 """
 import argparse
 import json
@@ -28,6 +29,7 @@ LINES = {"pitch": (80 * M, ("coke", None, "pitch")),
          "potash": (-40 * M, ("water", "potash", None)),
          "paper": (0, ("water", "paper_pulp", "paper", None))}
 NOT_ASKED = {"settled_water", "lime_reburning"}
+LONGEST_PIPE = 50                           # the foil for one; how long it gets shows only when it is laid
 
 
 class Order(Plan):
@@ -37,13 +39,13 @@ class Order(Plan):
         super().__init__()
         self.goal = Counter()      # still to be brought together
         self.goes_on = self.all_over = False
-        self.dig = []                                   # raw goods that need an extractor
 
 
 class Waller(Partner):
     def __init__(self, *args, **more):
         super().__init__(*args, **more)
         self.lane = None                                # beside which line in the north
+        self.digging = set()                            # raw goods whose extractor is being built
 
     def begin_walls(self):
         """From here on the recipes and the land of the second stage count."""
@@ -65,6 +67,9 @@ class Waller(Partner):
             self.go(self.lane, pz, 800)
             self.go(self.lane, hz + YARD, 800)
             self.lane = None
+            east = 1 if px > hx else -1
+            self.go(hx + east * CORRIDOR, hz + YARD, 800)   # from the foot of the lane, not the row left behind
+            return east
         east = 1 if px > hx else -1
         if self.zone(pz) != "ore":
             self.go(hx + east * CORRIDOR, pz, 800)
@@ -158,14 +163,16 @@ class Waller(Partner):
                 new[name] = n
             for k, c in enumerate(mine):
                 c.runs += n // len(mine) + (k < n % len(mine))
-        for item in {i for r in runs for i in amounts(self.d["recipes"][r]["inputs"])}:
-            if item in self.raw and item != "water" and item not in self.wells and item not in self.plan_.dig:
-                self.plan_.dig.append(item)
         if new:
             for group, side, row, slot in self.rows(self.plan(new, 2)):
                 self.build_group(group, side, row, slot)
                 self.cells += group
                 self.hours("cells for " + ", ".join(c.recipe["id"] for c in group))
+        # Anna builds the extractors: only she can collect what the cells make, should their parts need it.
+        for item in sorted({i for r in runs for i in amounts(self.d["recipes"][r]["inputs"])}):
+            if item in self.raw and item != "water" and item not in self.wells and item not in self.digging:
+                self.digging.add(item)
+                self.extractor(item)
 
     def rows(self, groups):
         """Not where something stands already."""
@@ -203,7 +210,7 @@ class Waller(Partner):
             deep = 5 * self.d["machines"][kind]["size_cm"][2]
             chests = len(solids) + 2
             self.afford([kind, *["horse_mill"] * (step is not None), *["chest"] * chests],
-                        {"plank": 4 * chests + 12, "peg": 6, "rope": 2 * chests, "copper_foil": 20 * (last is not None)})
+                        {"plank": 4 * chests + 12, "peg": 6, "rope": 2 * chests, "copper_foil": LONGEST_PIPE * (last is not None)})
             if last:
                 z += deep + GAP
                 x = last[1] - self.spot_of(kind, "pipe_in_1")[0]
@@ -286,9 +293,6 @@ class Waller(Partner):
         self.begin_walls()
         self.plan_.goes_on = True
         while not self.plan_.all_over:
-            while self.plan_.dig:
-                self.extractor(self.plan_.dig[0])
-                self.plan_.dig.pop(0)
             self.fetch()
             self.round()
 
