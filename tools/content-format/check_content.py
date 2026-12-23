@@ -18,7 +18,7 @@ TICK_MS = 50          # one simulation tick
 TICKS_PER_MIN = 1200
 MOST_BOXES = 32       # solid boxes of one structure
 KINDS = ("items", "recipes", "machines", "transports", "structures", "resources",
-         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "trades", "fare", "guilds")
+         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "finds", "trades", "fare", "guilds")
 ID = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*\Z")
 FORMS = ("solid", "liquid", "gas")
 FACINGS = ("north", "east", "south", "west", "up", "down")
@@ -260,6 +260,9 @@ FIELDS = {
          "fits": list_of(record({"machine": identifier, "from_tier": integer(0, 10)}), 1)},
         {"speed_pct": integer(1, 1000), "power_pct": integer(1, 1000), "free_run_every": integer(2, 250),
          "max_setting_pct": integer(1, 1000)}),
+    "finds": record(
+        {"id": identifier, "name": text, "parts": integer(0, 100), "drawings": integer(0, 100),
+         "stays_minutes": integer(1, 10000)}, {**COMMON_OPT, "description": text}),
     "trades": record(
         {"id": one_of("porter", "scout", "surgeon", "mason", "smith", "rider", "duellist", "warden"), "name": text},
         {"description": text, **KNACK}),
@@ -342,6 +345,8 @@ def possible(c, data):
     if c["kind"] == "feed" and machine:
         eats = {f["item"] for f in [*machine.get("fuels", ()), *machine.get("needs", ())]}
         eats |= {p["item"] for r in recipes if c["machine"] in r["machines"] for p in r["inputs"]}
+        if c["machine"] == "wall_store":  # it takes what walls eat
+            eats |= {p["item"] for s in data["structures"].values() for p in s.get("upkeep", ())}
         return c["item"] in eats
     return True
 

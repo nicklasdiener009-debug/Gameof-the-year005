@@ -3,18 +3,22 @@
 //! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
 //! taking down many things at once and what waits then, `sites.rs` whose site is whose,
+//! `blueprints.rs` old machines that give plans,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
-//! `market.rs` the prices at the Market Hall, `guilds.rs` the guild of each player, `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
+//! `market.rs` the prices at the Market Hall, `guilds.rs` the guild of each player, `fights.rs` who fights whom,
+//! `finds.rs` the very rare finds, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
 mod arrows;
+mod blueprints;
 mod caches;
 mod carts;
 mod commands;
 mod crests;
 mod defences;
 mod fights;
+mod finds;
 mod folk;
 mod gear;
 mod guards;
@@ -36,7 +40,9 @@ mod travel;
 mod walls;
 
 pub use arrows::Arrow;
+pub use blueprints::Hunt;
 pub use fights::{Fights, Group, Hurt, Wish};
+pub use finds::{Find, Finds};
 pub use gear::Piece;
 pub use guests::{Guest, Guests};
 pub use market::{MarketGood, MarketView};
@@ -87,6 +93,8 @@ pub struct World {
     /// None for a content that the market's tuning doesn't fit.
     market: Option<ff_economy::Market>,
     crests: BTreeMap<TeamId, u8>,
+    finds: Finds,
+    hunts: blueprints::Hunts,
     guilds: guilds::Guilds,
     sites: Sites,
     hours: RaidHours,
@@ -139,6 +147,8 @@ impl World {
             parcels: BTreeMap::new(),
             market,
             crests: BTreeMap::new(),
+            finds: Finds::default(),
+            hunts: BTreeMap::new(),
             guilds: guilds::Guilds::default(),
             sites,
             hours,
@@ -160,6 +170,10 @@ impl World {
 
     /// One step of a 60th of a second.
     pub fn advance(&mut self) {
+        self.watch_homing(Self::advance_by_one);
+    }
+
+    fn advance_by_one(&mut self) {
         let before = self.expedition.as_ref().map(|_| self.bodies().map(|(id, p)| (id, p.pos)).collect());
         self.set_paces();
         let mut carried = self.ride();
@@ -229,7 +243,9 @@ impl World {
             self.learn();
             self.tick_raids();
             self.tick_raiders();
+            self.tick_finds();
         }
+        self.hunt_blueprints();
     }
 
     pub fn step(&self) -> u64 {
