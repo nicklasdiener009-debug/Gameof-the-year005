@@ -229,7 +229,9 @@ impl Stage {
     /// One step for everybody.
     pub fn frame(&mut self) {
         if let Some(server) = &mut self.server {
-            server.step().unwrap();
+            // In real time as the program does it: a slow disk must not hold up the bodies. On the game's clock
+            // everything of a step leaves in it.
+            if self.near.is_none() { server.step_ahead() } else { server.step() }.unwrap();
             let world = &server.game().world;
             if world.step().is_multiple_of(ff_base::STEPS_PER_TICK) {
                 for site in (0..self.map.sites()).map(SiteId) {
@@ -252,6 +254,9 @@ impl Stage {
             return lines.pass(STEP_US);
         }
         self.next = (self.next + self.pace).max(Instant::now() - Duration::from_millis(50));
+        if let Some(server) = &mut self.server {
+            server.rest(self.next.saturating_duration_since(Instant::now())).unwrap();
+        }
         std::thread::sleep(self.next.saturating_duration_since(Instant::now()));
     }
 

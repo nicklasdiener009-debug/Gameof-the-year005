@@ -19,7 +19,12 @@
 //! 3. Another thread packs save 8, writes it as `.tmp`, flushes, renames, flushes the
 //!    folder. Then it deletes what is no longer needed, see below.
 //!
-//! The game waits for steps 1 and 2 (three flushes) and never for step 3.
+//! `begin_save` waits for steps 1 and 2 (three flushes) and never for step 3.
+//! `begin_save_soon` waits for nothing: one thread, the writer, does steps 1 and 2 in the
+//! same order. What is noted in the meantime waits in memory, and goes into whichever log
+//! goes on after step 2. In the same way `flush_soon` is a `flush` that nobody waits for.
+//! At most one thing is with the writer at any time, so the disk sees the same order of
+//! operations either way, and `flushed_up_to` rises only when one has come back.
 //!
 //! **What is kept:** the newest five readable saves with different steps, and all logs from
 //! the oldest of them on. A server that is restarted again and again without getting
@@ -63,8 +68,9 @@
 
 use crate::disk::{doing, Disk, Folder};
 use crate::file::{check, check_writable};
-use crate::log::{read_parts, LogWriter, Parts, MAX_LOG};
+use crate::log::{read_parts, Batch, LogWriter, Parts, MAX_LOG};
 use crate::replay::{advance_to, belongs_to, is_before, Replay};
+use crate::writer::{Next, Work, Writer};
 use crate::{decode, encode, epoch, hash_sections, Difference, Ending, Error, Head, LogHead, Record, State, MAX_FILE};
 use ff_base::{Section, StateHash, STEPS_PER_TICK};
 use std::collections::{BTreeSet, VecDeque};
@@ -72,6 +78,7 @@ use std::fmt::{self, Display};
 use std::path::Path;
 use std::sync::Arc;
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 /// How many saves with different steps are kept, with all logs back to the oldest of them.
 pub const KEPT_SAVES: usize = 5;
@@ -209,6 +216,24 @@ fn collect(saving: &mut Option<Saving>, finished: &mut VecDeque<Result<Saved, Er
     });
 }
 
+/// A save that waits until its log exists.
+struct Turn {
+    number: u64,
+    head: Head,
+    sections: Vec<Section>,
+    /// The end of the old log, until the writer has it.
+    end: Option<Batch>,
+}
+
+/// How long to wait for the writer.
+#[derive(Clone, Copy)]
+enum Wait {
+    No,
+    Until(Instant),
+    /// Then nobody else needs to write.
+    ToTheEnd,
+}
+
 /// A world folder that is open for playing.
 pub struct Store {
     disk: Arc<dyn Disk>,
@@ -218,6 +243,16 @@ pub struct Store {
     /// The highest number that any file has had.
     number: u64,
     log: LogWriter,
+    pub(crate) writer: Writer,
+    /// What waits shall go to disk as soon as the writer is free.
+    asked: bool,
+    turn: Option<Turn>,
+    /// A save was being written when the writer got its work.
+    save_beside: bool,
+    /// The log can't go on, and nobody has been told why.
+    failed: Option<Error>,
+    last_flush: Duration,
+    slow: Duration,
     saving: Option<Saving>,
     finished: VecDeque<Result<Saved, Error>>,
     unusable: Arc<BTreeSet<u64>>,
@@ -293,6 +328,13 @@ impl Store {
             build,
             number,
             log,
+            writer: Writer::default(),
+            asked: false,
+            turn: None,
+            save_beside: false,
+            failed: None,
+            last_flush: Duration::ZERO,
+            slow: Duration::ZERO,
             saving: None,
             finished: VecDeque::from([Ok(saved)]),
             unusable: Arc::new(old.unusable),
@@ -310,23 +352,125 @@ impl Store {
     /// only after the next `flush`. `player` is a note for tools; the bytes alone are what
     /// a recovery gives to `State::apply`.
     pub fn command(&mut self, step: u64, player: u32, bytes: &[u8]) -> Result<(), Error> {
+        self.check_log()?;
         self.log.command(step, player, bytes)
     }
 
     /// Notes the state hash at `step`, once a second.
     pub fn hash(&mut self, step: u64, hash: StateHash) -> Result<(), Error> {
+        self.check_log()?;
         self.log.hash(step, hash)
     }
 
     /// Puts everything noted so far on disk. `step` is where the world is now. At least
     /// once a second, and whenever a message waits to leave.
     pub fn flush(&mut self, step: u64) -> Result<(), Error> {
-        let (saving, finished) = (&mut self.saving, &mut self.finished);
-        self.log.flush_or(step, || {
-            let running = saving.is_some();
-            collect(saving, finished, true);
-            running
-        })
+        self.note_step(step)?;
+        self.go_on(Wait::ToTheEnd).map(drop)
+    }
+
+    /// Like `flush`, but another thread does it, and nobody waits. `flushed_up_to` says when
+    /// it is done, if `wait_flushed` is called now and then.
+    pub fn flush_soon(&mut self, step: u64) -> Result<(), Error> {
+        self.note_step(step)?;
+        self.go_on(Wait::No).map(drop)
+    }
+
+    /// Waits at most this long for everything that is to go to disk. Says whether all of it is
+    /// there. An error is the same as one of `flush`.
+    pub fn wait_flushed(&mut self, most: Duration) -> Result<bool, Error> {
+        self.check_log()?;
+        self.go_on(if most.is_zero() { Wait::No } else { Wait::Until(Instant::now() + most) })
+    }
+
+    fn check_log(&mut self) -> Result<(), Error> {
+        match self.failed.take() {
+            Some(e) => Err(e),
+            None if self.log.is_broken() => Err(Error::Broken),
+            None => Ok(()),
+        }
+    }
+
+    fn note_step(&mut self, step: u64) -> Result<(), Error> {
+        self.check_log()?;
+        self.log.reach(step)?;
+        self.asked = true;
+        Ok(())
+    }
+
+    /// Gives the writer one thing after the other. Says whether nothing is left to do.
+    fn go_on(&mut self, wait: Wait) -> Result<bool, Error> {
+        loop {
+            if self.log.is_away() {
+                let done = match wait {
+                    Wait::No => self.writer.done(Some(Duration::ZERO)),
+                    Wait::Until(end) => self.writer.done(Some(end.saturating_duration_since(Instant::now()))),
+                    Wait::ToTheEnd => self.writer.done(None),
+                };
+                match done {
+                    Ok(None) => return Ok(false),
+                    Ok(Some(work)) => self.take_back(work)?,
+                    Err(e) => {
+                        self.log.give_up();
+                        return Err(e);
+                    }
+                }
+            }
+            let Some(work) = self.next_work() else { return Ok(true) };
+            // It may be over, and its space free again, before the work comes back.
+            self.save_beside = self.saving.is_some();
+            match wait {
+                Wait::ToTheEnd => self.take_back(work.run())?,
+                _ => self.writer.start(work),
+            }
+        }
+    }
+
+    fn next_work(&mut self) -> Option<Work> {
+        if self.log.is_broken() {
+            return None;
+        }
+        if let Some(turn) = &mut self.turn {
+            let batch = turn.end.take()?;
+            let head = LogHead { build: self.build, content: turn.head.content, state: turn.head.hash };
+            let next = Next { disk: self.disk.clone(), name: log_name(turn.number), head, step: turn.head.step };
+            return Some(Work::new(self.log.take_file()?, batch, Some(next), self.slow));
+        }
+        if !std::mem::take(&mut self.asked) {
+            return None;
+        }
+        let (file, batch) = self.log.take()?;
+        Some(Work::new(file, batch, None, self.slow))
+    }
+
+    fn take_back(&mut self, mut work: Work) -> Result<(), Error> {
+        // A running save may give its space back.
+        if work.is_full && std::mem::take(&mut self.save_beside) {
+            collect(&mut self.saving, &mut self.finished, true);
+            work = work.run();
+        }
+        self.last_flush = work.took;
+        let Work { file, batch, result, turned, .. } = work;
+        self.log.give(file, &batch, result.unwrap_or(Err(Error::LogThread)))?;
+        match (turned, self.turn.take()) {
+            (Some(Ok(())), Some(turn)) => {
+                self.log.begins_anew();
+                self.write_save(turn);
+            }
+            (Some(Err(e)), _) => self.finished.push_back(Err(e)),
+            (_, turn) => self.turn = turn,
+        }
+        Ok(())
+    }
+
+    /// How long the last flush took the disk.
+    pub fn last_flush(&self) -> Duration {
+        self.last_flush
+    }
+
+    /// From now on every flush takes this much longer. For tests.
+    pub fn slow_down(&mut self, by: Duration) {
+        self.slow = by;
     }
 
     /// How long the log is that is written now. Past `MAX_LOG` nothing can be noted any more,
@@ -353,29 +497,33 @@ impl Store {
     /// `SaveRunning` and a refused state leave everything as it was. If only the new log
     /// can't be created, the old one goes on and `poll_save` tells of a failed save.
     pub fn begin_save(&mut self, head: Head, sections: Vec<Section>) -> Result<(), Error> {
-        if self.log.is_broken() {
-            return Err(Error::Broken);
-        }
+        self.turn_the_page(head, sections)?;
+        self.go_on(Wait::ToTheEnd).map(drop)
+    }
+
+    /// Like `begin_save`, but waits for no disk.
+    pub fn begin_save_soon(&mut self, head: Head, sections: Vec<Section>) -> Result<(), Error> {
+        self.turn_the_page(head, sections)?;
+        self.go_on(Wait::No).map(drop)
+    }
+
+    /// Ends the old log here; the writer does the rest.
+    fn turn_the_page(&mut self, head: Head, sections: Vec<Section>) -> Result<(), Error> {
+        self.check_log()?;
         collect(&mut self.saving, &mut self.finished, false);
-        if self.saving.is_some() {
+        if self.turn.is_some() || self.saving.is_some() {
             return Err(Error::SaveRunning);
         }
         check_writable(&head, &sections)?;
         self.log.hash(head.step, head.hash)?;
-        self.log.flush(head.step)?;
-        let number = self.number + 1;
-        let log_head = LogHead { build: self.build, content: head.content, state: head.hash };
         // Used up even if this fails: whatever is left of the file is never written again.
-        self.number = number;
-        let next = match LogWriter::start(&*self.disk, &log_name(number), &log_head, head.step) {
-            Ok(next) => next,
-            Err(e) => {
-                let _ = self.disk.remove(&log_name(number));
-                self.finished.push_back(Err(e));
-                return Ok(());
-            }
-        };
-        std::mem::replace(&mut self.log, next).close();
+        self.number += 1;
+        self.turn = Some(Turn { number: self.number, head, sections, end: self.log.set_aside() });
+        Ok(())
+    }
+
+    fn write_save(&mut self, turn: Turn) {
+        let Turn { number, head, sections, .. } = turn;
         let (disk, unusable) = (self.disk.clone(), self.unusable.clone());
         let job: Job = Box::new(move || {
             let mut saved = write_save(&*disk, number, &head, &sections)?;
@@ -385,7 +533,7 @@ impl Store {
         #[cfg(test)]
         if self.hold_saves {
             self.saving = Some(Saving::Held(job));
-            return Ok(());
+            return;
         }
         match std::thread::Builder::new().name("save".into()).spawn(job) {
             Ok(thread) => self.saving = Some(Saving::Thread(thread)),
@@ -394,11 +542,13 @@ impl Store {
                 self.finished.push_back(Err(Error::File { doing: "starting a thread for", name, error }));
             }
         }
-        Ok(())
     }
 
     /// Whether a save is still being written.
     pub fn is_saving(&self) -> bool {
+        if self.turn.is_some() {
+            return true;
+        }
         match &self.saving {
             None => false,
             Some(Saving::Thread(thread)) => !thread.is_finished(),
@@ -410,29 +560,44 @@ impl Store {
     /// The next result of a save, without waiting. The first one is the save written when
     /// the store was opened. After a failed one, try again: nothing is lost.
     pub fn poll_save(&mut self) -> Option<Result<Saved, Error>> {
+        self.turn_on(Wait::No);
         collect(&mut self.saving, &mut self.finished, false);
         self.finished.pop_front()
     }
 
     /// Waits for the running save. Returns the next result, if there is one.
     pub fn wait_save(&mut self) -> Option<Result<Saved, Error>> {
+        self.turn_on(Wait::ToTheEnd);
         collect(&mut self.saving, &mut self.finished, true);
         self.finished.pop_front()
+    }
+
+    /// A save waits for its log first. If the old log fails at that, it is no failed save: the
+    /// next flush says it.
+    fn turn_on(&mut self, wait: Wait) {
+        if self.turn.is_some() {
+            if let Err(e) = self.go_on(wait) {
+                self.failed = Some(e);
+            }
+        }
     }
 
     /// Closes the world in good order: waits for a running save, notes the last hash and
     /// the end. An error of the kind `File` about a save still leaves everything in the log. For an update of build or content, make a save at the same step first, so
     /// that the new build has nothing to replay.
     pub fn finish(mut self, step: u64, hash: StateHash) -> Result<(), Error> {
+        self.check_log()?;
+        self.go_on(Wait::ToTheEnd)?;
         collect(&mut self.saving, &mut self.finished, true);
         self.log.end(step, hash)?;
         self.finished.drain(..).try_for_each(|r| r.map(drop))
     }
 }
 
-/// The lock must not be free while the thread still writes.
+/// The lock must not be free while a thread still writes.
 impl Drop for Store {
     fn drop(&mut self) {
+        self.writer.stop();
         if let Some(Saving::Thread(thread)) = self.saving.take() {
             let _ = thread.join();
         }
