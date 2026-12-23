@@ -96,6 +96,7 @@ impl World {
             return Err(Refusal::Busy {});
         }
         let mut bag = Bag::new(BAG_SLOTS);
+        self.widen_for(&mut bag, goods)?;
         for (&item, &n) in goods {
             let amount = u32::try_from(n).map_err(|_| Refusal::Invalid {})?;
             if amount == 0 || self.content.item(item).is_none_or(|i| i.form != Form::Solid) {
@@ -163,7 +164,7 @@ impl World {
             Goods::new()
         };
         *self.players.bag_mut(player).expect("known player") = Bag::with_slots(vec![None; slots]);
-        self.fights.send_off(player);
+        self.fights.forget(player);
         if here {
             let _ = self.leave(player);
         }

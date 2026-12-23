@@ -349,6 +349,8 @@ mod here {
         (third.x, third.z) = (0, 60_000);
         pack.sites.push(third);
         pack.starts.push(2);
+        let start = pack.sites[usize::from(pack.starts[0])].clone();
+        pack.places.push(ff_terrain::Place { kind: "ruin".into(), x: start.x, z: start.z });
         Map::new(c, pack).unwrap()
     }
     fn begin(g: &mut Game, all: &[PlayerId]) {
@@ -465,6 +467,63 @@ mod here {
         assert_eq!(g.w.guests().leaving[&trip].len(), 0);
         assert!(g.w.players().get(zed).is_none());
         assert!(g.w.imbalance().is_empty(), "{:?}", g.w.imbalance());
+    }
+
+    /// Whatever a visitor did, a save of any moment after it can be read, and what they wore out
+    /// or struck down is still somebody's.
+    #[test]
+    fn a_save_survives_every_visitor() {
+        for dies in [false, true] {
+            let (mut g, all) = at_war(&[("Eve", 1)]);
+            let ada = all[0];
+            g.conjure(&["padded_jack"]);
+            g.act(PlayerCommand::Equip { gear: [0, 0, 1, 0] });
+            assert_eq!(g.w.pieces(ada).len(), 1);
+            from_outside(&mut g, &all, 700);
+            let zed = visits(&mut g, 700, 1, 5);
+            let reads = |g: &Game, when: &str| {
+                loaded(&g.w, &g.w.sections()).unwrap_or_else(|e| panic!("dies {dies}, {when}: {e}"));
+            };
+            let a = home(&g, 0);
+            go(&mut g, zed, a.x, a.z);
+            seconds(&mut g, 2);
+            reads(&g, "on the land");
+            let (by, who) = if dies { (ada, zed) } else { (zed, ada) };
+            let struck = g.w.players().get(who).map(|p| p.pos).unwrap();
+            go(&mut g, by, struck.x, struck.z - 1500);
+            strike(&mut g, by, who, |g| g.w.players().get(who).is_none() || g.w.fights().has_fallen(who));
+            assert_eq!(g.w.players().get(who).is_none(), dies);
+            for second in 0..20 {
+                reads(&g, &format!("{second} s after the blow"));
+                seconds(&mut g, 1);
+            }
+            if !dies {
+                g.try_as(zed, PlayerCommand::Sheathe {}).unwrap();
+                let right = Axis::new(127);
+                let step = PlayerCommand::Move { right, forward: Axis::new(0), turn: 0, jump: false, sprint: true };
+                g.try_as(zed, step).unwrap();
+                seconds(&mut g, 90);
+                assert!(g.w.players().get(zed).is_none());
+            }
+            reads(&g, "gone");
+            assert_eq!(g.w.pieces(ada).len(), 1, "nobody else owns what a visitor struck off");
+            seconds(&mut g, 700);
+            reads(&g, "after the raid");
+            g.assert_balanced();
+        }
+    }
+
+    /// A porter's bag is bigger than others', and all of it crosses.
+    #[test]
+    fn a_porter_comes_with_a_full_bag() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        from_outside(&mut g, &all, 700);
+        let plank = g.item("plank");
+        let stack = g.w.content().item(plank).unwrap().stack;
+        let zed = visits(&mut g, 700, 1, u64::from(stack) * 45);
+        assert_eq!(count(&g, zed, "plank"), stack * 45);
+        loaded(&g.w, &g.w.sections()).unwrap();
+        g.assert_balanced();
     }
 
     /// Eve breaks a wall, fills her sack and walks home with it.

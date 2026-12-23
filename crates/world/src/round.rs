@@ -131,21 +131,30 @@ impl World {
         Ok(())
     }
 
+    /// A porter brings more than the usual bag holds, and no trade widens it away from home.
+    pub(crate) fn widen_for<N: Copy + Into<u64>>(
+        &self,
+        bag: &mut Bag,
+        goods: &BTreeMap<ItemId, N>,
+    ) -> Result<(), Refusal> {
+        let stack = |item| self.content.item(item).map_or(1, |i| u64::from(i.stack.max(1)));
+        let brought = goods.iter().map(|(item, n)| (*n).into().div_ceil(stack(*item)));
+        match brought.fold(0, u64::saturating_add) {
+            slots @ ..=256 if slots > bag.slots().len() as u64 => bag.resize(slots as u16),
+            _ => Ok(()),
+        }
+    }
+
     pub(crate) fn admit(&mut self, group: &[Arrival]) -> Result<(), Refusal> {
         let now = self.tick();
-        let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
+        if self.expedition.is_none() {
+            return Err(Refusal::NotPossibleHere {});
+        }
         let mut bags = Vec::new();
         for a in group {
             let p = self.players.get(a.player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
             let mut bag = p.bag.clone();
-            // A porter brings more than the usual bag holds, and no trade widens it over here.
-            let stacks = |(item, n): (&ItemId, &u32)| {
-                self.content.item(*item).map_or(0, |i| n.div_ceil(i.stack.max(1)) as usize)
-            };
-            let brought: usize = a.goods.iter().map(stacks).sum();
-            if brought > bag.slots().len() && brought <= 256 {
-                bag.resize(brought as u16)?;
-            }
+            self.widen_for(&mut bag, &a.goods)?;
             for (&item, &amount) in &a.goods {
                 if amount == 0 {
                     return Err(Refusal::Invalid {});
@@ -155,6 +164,7 @@ impl World {
             bags.push(bag);
         }
         let entrances: Vec<_> = self.map.places().iter().filter(|p| p.kind == "entrance").collect();
+        let e = self.expedition.as_mut().expect("checked");
         let entrance = entrances.get(e.round.groups() as usize % entrances.len().max(1));
         e.round.arrive(&e.rules, now, group)?;
         for (a, bag) in group.iter().zip(bags) {

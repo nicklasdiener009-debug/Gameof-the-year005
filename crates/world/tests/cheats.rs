@@ -53,6 +53,7 @@ fn belongings(w: &World, team: TeamId) -> String {
     let mut add = |what: &dyn std::fmt::Debug| all += &format!("{what:?}\n");
     for (id, p) in w.players().all().filter(|(_, p)| p.team == team) {
         add(&(id, p.pos, p.bag.slots(), w.look(id)));
+        add(&(w.folk(id), w.guild_of(id), w.pieces(id), w.fights().gear(id)));
     }
     for (id, b) in w.building().all().filter(|(_, b)| b.team == team) {
         let view = w.factory().view(c, id).map(|v| (v.tier, v.part_missing, v.recipe, v.on, v.rank, v.inside));
@@ -70,6 +71,7 @@ fn belongings(w: &World, team: TeamId) -> String {
     let t = w.progress().team(team).unwrap();
     add(&(t.coins(), t.unlocked(), t.begun(c), t.delivery(c), w.trade_offers().filter(|o| o.1.team == team).count()));
     add(&w.crests().find(|(t, _)| *t == team));
+    add(&w.team_marks(team).map(|t| &t.marks));
     all
 }
 
@@ -105,7 +107,11 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
     let line = TransportId(any(rng, c.transports.len()));
     let port = |entity, rng: &mut Rng| PortRef { entity, port: rng.below(5) as u8 };
     let yes = rng.below(2) == 0;
-    match rng.below(50) {
+    let trades: Vec<Trade> = c.trades.iter().map(|t| t.0).collect();
+    let guilds: Vec<Guild> = c.guilds.iter().map(|g| g.guild).collect();
+    let marks = [0, 1].into_iter().filter_map(|t| w.team_marks(TeamId(t))).flat_map(|t| &t.marks);
+    let marks: Vec<EntityId> = marks.map(|m| m.id).collect();
+    match rng.below(57) {
         0 => C::Place {
             kind: BuildKind::Machine { id: MachineId(any(rng, c.machines.len())) },
             pos,
@@ -170,6 +176,12 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         },
         47 => C::RobCart { cart: entity },
         48 => C::SetCrest { crest: small },
+        49 => C::Eat { item },
+        50 => C::ChooseTrades { first: pick(rng, &trades), second: pick(rng, &trades).filter(|_| yes) },
+        51 => C::ChooseGuild { guild: pick(rng, &guilds).unwrap() },
+        52 => C::Equip { gear: [small, rng.below(4) as u8, rng.below(4) as u8, rng.below(4) as u8] },
+        53 => C::Mark { x: pos.x, z: pos.z, kind: small },
+        54 => C::Unmark { mark: pick(rng, &marks).unwrap_or(entity) },
         _ => match small {
             0 => C::AcceptOrder { market: entity, item },
             1 => C::DeliverOrder { market: entity, item, amount },
@@ -243,10 +255,13 @@ fn a_stranger_changes_nothing_that_is_not_theirs() {
             let command = ServerCommand::MatchHere { hour: 500_000 };
             g.w.apply(&Command::Server { command }).unwrap();
         }
-        g.me = eve;
-        for id in ["plank", "wedge", "touchstone", "cutters"] {
-            if g.w.content().find_item(id).is_some() {
-                g.conjure(&[id]);
+        for player in [ada, eve] {
+            g.me = player;
+            let (jack, axe, meal) = ("padded_jack", "fine_axe", "bread");
+            for id in ["plank", "wedge", "touchstone", "cutters", jack, axe, meal] {
+                if g.w.content().find_item(id).is_some() {
+                    g.conjure(&[id]);
+                }
             }
         }
         for n in 0..4000 {
