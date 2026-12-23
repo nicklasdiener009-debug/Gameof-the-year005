@@ -161,11 +161,11 @@ impl Machine {
                     kit.words.with("machine.season", &[("season", &season), ("pct", &pct)])
                 }
                 _ => match a["worked_pct"].as_f64() {
-                Some(n) => {
-                    let share = kit.words.with("machine.worked", &[("n", &percent(kit, n))]);
-                    format!("{}  ·  {share}", words(".more"))
-                }
-                None => words(".more"),
+                    Some(n) => {
+                        let share = kit.words.with("machine.worked", &[("n", &percent(kit, n))]);
+                        format!("{}  ·  {share}", words(".more"))
+                    }
+                    None => words(".more"),
                 },
             },
             BODY,

@@ -116,7 +116,10 @@ const KEYS: [(&str, &[&str]); 3] = [
             "build_redo",
         ],
     ),
-    ("settings.keys_open", &["interact", "bag", "map", "planner", "blueprints", "stage", "health", "raid", "help", "menu"]),
+    (
+        "settings.keys_open",
+        &["interact", "bag", "map", "planner", "blueprints", "stage", "health", "raid", "help", "menu"],
+    ),
 ];
 
 /// `online`: there is a server. `invite` is the line that lets friends in, or "" when they may not come.
