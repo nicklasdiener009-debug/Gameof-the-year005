@@ -7,16 +7,21 @@ use crate::World;
 use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
 use ff_base::{wire_struct, Pos, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Shape;
-use ff_content::{Content, Form, ItemId};
+use ff_content::{Amounts, Content, Form, ItemId};
 use ff_factory::Factory;
 use ff_players::{body, Bag, Player};
 use ff_raids::{KeyPart, RaidId, Side, Tool, WallNow};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Ids that a lobby gives out are below this.
 const OWN_RAIDS: u64 = 1 << 63;
 /// Defenders this near to a wall fight for it.
 const GUARD_MM: u64 = 5000;
+/// A raider this near to a cart of the raided team on the road is in the raid, wherever that
+/// is, and stays in it until this far from all of them and off the raided land.
+const AMBUSH_MM: u64 = 30_000;
+const AWAY_MM: u64 = 120_000;
 /// After the raid a broken wall waits this long for people to step out of it.
 const STEP_OUT: u64 = 60 * TICKS_PER_SECOND;
 
@@ -182,6 +187,7 @@ impl World {
         self.work_gates();
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.mend_walls();
+            self.feed_walls();
             self.hand_out();
         }
     }
@@ -204,7 +210,12 @@ impl World {
             }
             let theirs = self.players.all().filter(|(_, p)| p.team == m.raiders && p.here);
             for player in theirs.map(|(player, _)| player).collect::<Vec<_>>() {
-                let there = self.stands_on_land_of(player, m.raided);
+                let reach = if inside.contains_key(&player) { AWAY_MM } else { AMBUSH_MM };
+                let pos = self.players.get(player).map(|p| p.pos);
+                let there = self.stands_on_land_of(player, m.raided)
+                    // Somebody at home isn't drawn in by a cart that is driven past.
+                    || !self.stands_on_land_of(player, m.raiders)
+                        && pos.is_some_and(|pos| self.caravan_near(m.raided, pos, reach));
                 match (there, inside.contains_key(&player)) {
                     (true, false) => self.raider_comes(now, player, m, RaidId(id)),
                     (false, true) => self.raider_goes(now, player),
@@ -371,8 +382,8 @@ impl World {
         let near = |pos| self.building.distance(&self.content, wall, pos).is_some_and(|far| far <= GUARD_MM);
         let guards = self.players.all().filter(|(_, p)| p.here && p.team == owner && near(p.pos)).count();
         let health = self.content.structure(id).ok_or(Refusal::NoSuchThing {})?.health;
-        // Walls can't be fed yet, so nobody pays for a hungry one.
-        let state = WallNow { health, fed: true, guards: guards.min(255) as u8 };
+        let (health, fed) = self.wall_now(wall, health);
+        let state = WallNow { health, fed, guards: guards.min(255) as u8 };
         let now = self.tick();
         let hours = &mut self.hours;
         let blow = hours.raids.strike_wall(&hours.rules, now, who.id, wall, owner, state)?;
@@ -388,6 +399,31 @@ impl World {
             self.tell_team(owner, Event::WallBroken { structure: wall });
             self.tell_team(who.team, Event::WallBroken { structure: wall });
         }
+        Ok(())
+    }
+
+    /// The owner mends the whole wall with one blow and pays the share of its price that the
+    /// damage is of its health, rounded up: never more than building it anew.
+    pub(crate) fn repair(&mut self, who: Who, wall: EntityId) -> Result<(), Refusal> {
+        let built = self.building.get(wall).ok_or(Refusal::NoSuchThing {})?;
+        if built.team != who.team {
+            return Err(Refusal::NotYours {});
+        }
+        let Shape::Block { kind: BuildKind::Structure { id }, .. } = built.shape else {
+            return Err(Refusal::NotPossibleHere {});
+        };
+        self.within_reach(who, wall)?;
+        let content = Arc::clone(&self.content);
+        let structure = content.structure(id).ok_or(Refusal::NoSuchThing {})?;
+        let full = (u64::from(structure.health) * 100).max(1);
+        let damage = self.hours.raids.mendable(&self.hours.rules, self.tick(), wall)?.min(full);
+        let share = |n: u32| (u64::from(n) * damage).div_ceil(full) as u32;
+        let cost: Amounts = structure.build_cost.iter().map(|(item, n)| (*item, share(*n))).collect();
+        let bag = self.bag_with(who, |bag| bag.take(&cost))?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.spent, &cost);
+        self.hours.raids.mended(wall);
         Ok(())
     }
 
@@ -422,6 +458,10 @@ impl World {
     pub(crate) fn fill_sack(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
         self.within_reach(who, entity)?;
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
+        // Goods on the move are no raider's: a sack is filled at what stands.
+        if matches!(built.shape, Shape::Line { .. }) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         let (owner, site) = (built.team, built.site);
         // Else a raider would starve the geese and dogs on the way in. Bait and boots are for that.
         if self.is_animal_home(&built.shape) {
@@ -477,7 +517,9 @@ impl World {
             let built = self.building.get(*wall).map(|b| &b.shape);
             matches!(built, Some(Shape::Block { kind: BuildKind::Structure { .. }, .. }))
         };
+        let decoy = |id: &EntityId| self.factory.key_part(&self.content, *id).is_some();
         raiders.sound()
+            && self.hours.decoys.iter().all(decoy)
             && raiders.goods().all(|(item, _)| self.content.item(item).is_some())
             && players.into_iter().all(|p| self.players.get(*p).is_some())
             && raiders.sacks.keys().all(|p| self.hours.raids.visitors().any(|(v, ..)| v == *p))

@@ -43,15 +43,20 @@
     "SpellAimed": "sorcery_warn",
     "SpellBurst": ["sorcery_miss", "hit_spell"],
     "SpellBroken": "sorcery_broken",
-    "NewBreath": "breath"
+    "NewBreath": "breath",
+    "CartRobbed": "blade_clash",
+    "TripOver": {"silent": "no sound yet"}
   },
   "PlayerCommand": {
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
     "Place": {"silent": "heard as Event.Placed"},
+    "Repair": "tool_hammer",
     "PlaceLine": {"silent": "heard as Event.Placed"},
     "Remove": {"silent": "heard as Event.Removed"},
+    "SetLook": {"silent": "chosen on a screen, whose click is heard"},
     "SetRecipe": {"silent": "heard as SiteChange.SetRecipe"},
     "SetSwitch": {"silent": "heard as SiteChange.SetSwitch"},
+    "SetRank": {"silent": "heard as SiteChange.SetRank"},
     "Take": {"silent": "heard as SiteChange.Take"},
     "Put": {"silent": "heard as SiteChange.Put"},
     "Mine": "tool_pick",
@@ -91,7 +96,9 @@
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
     "RemoveMany": {"silent": "heard as each removal in the site changes"},
     "Replace": {"silent": "heard as SiteChange.Relay"},
-    "Refit": {"silent": "heard as SiteChange.Refit"}
+    "Refit": {"silent": "heard as SiteChange.Refit"},
+    "OfferTrade": {"silent": "a word on a notice board"},
+    "RobCart": {"silent": "heard as Event.InSack and CartRobbed"}
   },
   "ServerCommand": {
     "Started": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
@@ -119,6 +126,7 @@
     "Remove": {"silent": "heard as Event.Removed"},
     "SetRecipe": "lever",
     "SetSwitch": "lever",
+    "SetRank": "lever",
     "Take": "pick_up",
     "Put": "pick_up",
     "SetSpeed": "ratchet",
@@ -177,7 +185,10 @@
     "Carts": {"silent": "positions of carts, not a happening"},
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
     "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"},
-    "Parcels": {"silent": "state; taking things down has its own sound"}
+    "Parcels": {"silent": "state; taking things down has its own sound"},
+    "TradeOffers": {"silent": "state, shown on the screen of a cart yard"},
+    "Party": {"silent": "state; no sound yet"},
+    "Round": {"silent": "state; no sound yet"}
   },
   "End": {
     "Other": "link_lost",
@@ -193,7 +204,8 @@
     "TeamFull": "link_lost",
     "Version": "link_lost",
     "Map": "link_lost",
-    "Stranger": "link_lost"
+    "Stranger": "link_lost",
+    "Crossing": {"silent": "the game goes on in another world"}
   },
   "Answer": {
     "Done": {"silent": "what was done has its own sound"},
@@ -209,7 +221,9 @@
     "Portcullis": "portcullis_falls",
     "Clockwork": "clunk",
     "FalseHeart": {"silent": "must sound like any machine, or the sound would give it away"},
-    "RealHeart": {"silent": "a real machine, heard as its kind"}
+    "RealHeart": {"silent": "a real machine, heard as its kind"},
+    "SpikeBed": "alarm_wire",
+    "Snare": "wire_cut"
   },
   "Trick": {
     "Cutters": "wire_cut",
@@ -218,7 +232,8 @@
     "Bait": "dog_huff",
     "Wedge": "knock",
     "Key": "ratchet",
-    "Touchstone": "tick"
+    "Touchstone": "tick",
+    "Board": "knock"
   },
   "Sign": {
     "Through": {"silent": "what a tool notices; its alarm is Tool.*"},
@@ -249,6 +264,8 @@
     "Chest": "chest_opens",
     "Stage": "menu_open",
     "Health": "menu_open",
+    "Character": "menu_open",
+    "Blueprints": "menu_open",
     "Notebook": "menu_open",
     "Map": "menu_open",
     "Planner": "menu_open",
@@ -265,6 +282,7 @@
     "Wish": {"silent": "what becomes of the wish is heard"},
     "Wishes": {"silent": "what becomes of the wishes is heard"},
     "Say": "menu_over",
+    "Then": {"silent": "what becomes of the wish is heard"},
     "Ask": {"silent": "the screen only fetches news"},
     "Open": "menu_open",
     "Refused": "menu_no",

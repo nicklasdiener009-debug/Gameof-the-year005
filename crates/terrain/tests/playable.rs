@@ -664,3 +664,46 @@ fn the_extraction_map_is_playable() {
         map.blocks().spots.iter().filter(|s| s.kind == "chest" && !near(s.pos.x, s.pos.z)).map(|s| &s.place).collect();
     assert!(lost.is_empty(), "{} chests out of reach, in {lost:?}", lost.len());
 }
+
+/// What stands at the places of the big map: a body that comes from outside
+/// gets to every chest without a jump.
+#[test]
+#[ignore = "needs the real map, which is not in git; see above"]
+fn the_places_of_the_real_map_can_be_walked() {
+    /// Farther than anything that is built reaches.
+    const OUT_MM: i32 = 48_000;
+    let file = std::env::var("FF_MAP").expect("FF_MAP names the map pack");
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(file);
+    let map = Map::from_pack(&content(), &std::fs::read(file).unwrap()).unwrap();
+    let climbs = Climbs { map: &map };
+    let mut chests: Vec<_> = map.blocks().spots.iter().filter(|s| s.kind == "cache").collect();
+    assert!(chests.len() > 80, "only {} chests", chests.len());
+    let mut faults: Vec<String> = vec![];
+    for place in map.places() {
+        // From all round it, outside whatever stands there.
+        let from: Vec<Stand> = (-2..=2)
+            .flat_map(|a| (-2..=2).map(move |b| (a, b)))
+            .filter(|(a, b): &(i32, i32)| a.abs() == 2 || b.abs() == 2)
+            .map(|(a, b)| ((place.x + a * 13_000) / GRID_MM, (place.z + b * 13_000) / GRID_MM))
+            .map(|(c, r)| (c, r, map.height(c * GRID_MM, r * GRID_MM)))
+            .filter(|at| climbs.free(*at))
+            .collect();
+        let (mut found, mut next) = (from.iter().copied().collect::<BTreeSet<_>>(), from);
+        while let Some(at) = next.pop() {
+            for (a, b) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let Some(to) = climbs.stand(at, at.0 + a, at.1 + b, false) else { continue };
+                if away(to.0 * GRID_MM, to.1 * GRID_MM, place.x, place.z) <= OUT_MM && found.insert(to) {
+                    next.push(to);
+                }
+            }
+        }
+        chests.retain(|chest| {
+            let near = |&(c, r, y): &Stand| {
+                away(c * GRID_MM, r * GRID_MM, chest.pos.x, chest.pos.z) <= 1400 && (y - chest.pos.y).abs() <= 700
+            };
+            !found.iter().any(near)
+        });
+    }
+    faults.extend(chests.iter().map(|c| format!("no way to the chest of {} at {:?}", c.place, c.pos)));
+    assert!(faults.is_empty(), "{} faults: {:#?}", faults.len(), &faults[..faults.len().min(30)]);
+}

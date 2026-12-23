@@ -20,6 +20,8 @@ pub struct Standing {
     pub machine: String,
     /// Its recipe, resource or fuel; empty when none is chosen.
     pub work: String,
+    /// The recipes a pattern takes in turn; empty for every other machine.
+    pub pattern: Vec<String>,
     pub setup: Setup,
     /// The key part of its tier has been stolen, so it works one tier lower.
     pub key_part_gone: bool,
@@ -32,6 +34,8 @@ pub struct Standing {
     pub about: String,
     /// How far the current run is.
     pub done_pct: f64,
+    /// How much of the last minute it has worked, in percent; `None` where the core doesn't say.
+    pub worked: Option<u8>,
     /// What lies inside. A chest has one entry for each slot in use.
     pub holds: Vec<Stack>,
     /// Where it stands, metres east and north. `None` where the core doesn't say.
@@ -44,6 +48,7 @@ impl Default for Standing {
             entity: 0,
             machine: String::new(),
             work: String::new(),
+            pattern: Vec::new(),
             setup: Setup::default(),
             key_part_gone: false,
             richness_pct: 100.0,
@@ -51,6 +56,7 @@ impl Default for Standing {
             state: "working".to_owned(),
             about: String::new(),
             done_pct: 0.0,
+            worked: None,
             holds: Vec::new(),
             at: None,
         }
@@ -317,6 +323,8 @@ pub struct Game {
     pub machines: Vec<Standing>,
     pub lines: Vec<Line>,
     pub body: Vec<BodyPart>,
+    /// How the player chose to look: skin, without the cap, clothes dye.
+    pub look: [u8; 3],
     pub treatments: Vec<Treatment>,
     /// What the player fights with and wears: weapon, head, body, limbs, as `ff-combat` counts them.
     pub gear: [u8; 4],

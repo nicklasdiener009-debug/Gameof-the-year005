@@ -104,6 +104,11 @@ impl Screens {
                 let speed = wish["speed"].as_f64().unwrap_or(100.0);
                 self.standing(entity).ok_or("no_such_thing")?.setup.speed = speed.round();
             }
+            "set_like" => {
+                let (recipe, speed) = (text("recipe"), wish["speed"].as_f64().unwrap_or(100.0));
+                let m = self.standing(entity).ok_or("no_such_thing")?;
+                (m.work, m.setup.speed) = (recipe, speed.round());
+            }
             "set_switch" => {
                 let m = self.standing(entity).ok_or("no_such_thing")?;
                 m.on = wish["on"].as_bool().unwrap_or(true);
@@ -231,6 +236,7 @@ impl Screens {
                 *self.game.delivered.entry(item).or_default() += part;
             }
             "equip" => self.game.gear = serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")?,
+            "look" => self.game.look = serde_json::from_value(wish["look"].clone()).map_err(|_| "invalid")?,
             "treat" => {
                 let t = self.game.treatments.iter().find(|t| t.item == item).ok_or("invalid")?.clone();
                 let on = text("part");

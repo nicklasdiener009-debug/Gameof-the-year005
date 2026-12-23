@@ -538,6 +538,7 @@ fn doors(s: &mut Script, who: PlayerId, at: Near) {
     s.structure(who, "stone_wall", at(20, 50), 1);
     s.structure(who, "timber_stairs", at(100, 60), 0);
     s.act(who, PlayerCommand::SetDoor { entity: door, shut: true });
+    s.act(who, PlayerCommand::SetLook { look: ff_api::Look { skin: 2, bare: 1, dye: 4 } });
     s.structure(who, "timber_door", at(60, 90), 0);
     let wall = s.structure(who, "timber_wall", at(140, 50), 0);
     s.act(who, PlayerCommand::Remove { entity: wall });
@@ -570,6 +571,9 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.server(ServerCommand::Started { epoch: 1 });
     let cleo = s.join("Cleo", 0);
     s.run(30);
+    // She finds the chest between the sites.
+    s.visit(cleo, &|x, z| (x * M / 10, z * M / 10), 0, -1000);
+    s.run(60);
     s.server(ServerCommand::Leave { player: cleo });
     let player = s.join("traveller", 0);
     s.server(ServerCommand::Depart { player, home: 1, host: 2 });

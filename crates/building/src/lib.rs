@@ -17,6 +17,7 @@ pub use patch::Patch;
 use patch::Patches;
 use record::Record;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, PoisonError};
 
 /// A floor may hang this far above the land (starting value).
 const MOST_ABOVE_MM: i64 = 3000;
@@ -68,7 +69,8 @@ pub struct Plan {
     pub built: Built,
     /// Length of a line in millimetres, 0 for blocks.
     pub length_mm: u32,
-    /// `commit` knows no content, so the plan brings it.
+    /// How fast a belt moves, in millimetres a second; 0 for everything else.
+    carries: u32,
     solid: Option<Solid>,
 }
 
@@ -129,6 +131,8 @@ pub struct Split {
 struct Standing {
     built: Built,
     solid: Option<Solid>,
+    /// Of a belt, as in `Plan`; kept, because the players' steps know no content.
+    carries: u32,
 }
 
 #[derive(Clone)]
@@ -140,6 +144,30 @@ pub struct Building {
     line_grid: Grid,
     patches: Patches,
     lines: BTreeMap<EntityId, BTreeSet<EntityId>>,
+    written: Written,
+}
+
+/// So many ids share a piece of the written form.
+const PIECE_IDS: u32 = 1024;
+
+/// The written form of `all`, in pieces. The server asks for the whole state once a second,
+/// and writing every thing anew costs more than a tick has left in a large factory. A piece
+/// is written again only after something in it changed: whatever changes what `write` gives
+/// has to drop it.
+#[derive(Default)]
+struct Written(Mutex<BTreeMap<u32, Vec<u8>>>);
+
+/// A copy writes its own.
+impl Clone for Written {
+    fn clone(&self) -> Self {
+        Self::default()
+    }
+}
+
+impl Written {
+    fn drop_piece(&mut self, entity: EntityId) {
+        self.0.get_mut().unwrap_or_else(PoisonError::into_inner).remove(&(entity.0 / PIECE_IDS));
+    }
 }
 
 /// Size, cost and ports of a block. Refused for what isn't one.
@@ -154,14 +182,11 @@ fn block<'a>(content: &'a Content, kind: &BuildKind) -> Result<(Pos, &'a Amounts
         }
         BuildKind::Vehicle { .. } => Err(Refusal::NotPossibleHere {}),
         BuildKind::Junction { id } => {
-            use TransportKind::{Gearbox, Merger, PipeCross, Post, Sorter, Splitter};
             let t = content.transport(*id).ok_or(unknown)?;
-            match t.kind {
-                Splitter | Merger | Sorter | Post | Gearbox | PipeCross => {
-                    Ok((t.size, &t.build_cost, t.ports.as_slice()))
-                }
-                _ => Err(Refusal::NotPossibleHere {}),
+            if !t.kind.is_junction() {
+                return Err(Refusal::NotPossibleHere {});
             }
+            Ok((t.size, &t.build_cost, t.ports.as_slice()))
         }
     }
 }
@@ -246,6 +271,16 @@ fn line_cost(kind: &Transport, length_mm: u64) -> Amounts {
     kind.build_cost.iter().map(|(item, n)| (*item, n.saturating_mul(times))).collect()
 }
 
+/// A belt moves as fast as its goods; a lift carries nobody.
+fn speed(kind: &Transport) -> u32 {
+    if kind.kind == TransportKind::Belt {
+        // Goods lie 1000 mm apart, and there are 20 ticks a second.
+        (1000 * ff_base::TICKS_PER_SECOND as u32).checked_div(kind.gap_ticks).unwrap_or(0)
+    } else {
+        0
+    }
+}
+
 /// A flat and broad structure, to walk on. Read from the shape, like the hands do.
 fn floor(content: &Content, kind: &BuildKind) -> bool {
     let BuildKind::Structure { id } = kind else { return false };
@@ -279,6 +314,7 @@ impl Building {
             line_grid: Grid::default(),
             patches: Patches::default(),
             lines: BTreeMap::new(),
+            written: Written::default(),
         }
     }
 
@@ -297,7 +333,7 @@ impl Building {
         let solid = self.room(content, ground, bodies, kind, pos, turn, false, None)?;
         let cost = block(content, kind)?.1.clone();
         let built = Built { team, site, shape: Shape::Block { kind: kind.clone(), pos, turn } };
-        Ok(Plan { cost, built, length_mm: 0, solid: Some(solid) })
+        Ok(Plan { cost, built, length_mm: 0, solid: Some(solid), carries: 0 })
     }
 
     /// Whether a block could stand here, for plans of many things that build on each other.
@@ -360,7 +396,7 @@ impl Building {
         let hits = |part: &Box3| bodies.iter().any(|b| b.overlaps(part)) || self.line_in(part, but);
         let structure = |kind: &BuildKind| matches!(kind, BuildKind::Structure { .. });
         let in_the_way = |(entity, whole): &(EntityId, Box3)| {
-            let Some(Standing { built, solid: Some(other) }) = self.all.get(entity) else { return true };
+            let Some(Standing { built, solid: Some(other), .. }) = self.all.get(entity) else { return true };
             let both = structure(kind) && matches!(&built.shape, Shape::Block { kind, .. } if structure(kind));
             let free = |door: &Solid, b: &Box3| door.opening().is_none_or(|o| !o.overlaps(b));
             !(both && joined(&solid.whole, whole) && free(&solid, whole) && free(other, &solid.whole))
@@ -493,6 +529,7 @@ impl Building {
             built: Built { team, site, shape: Shape::Line { kind, from, to, points } },
             length_mm: length as u32,
             solid: None,
+            carries: speed(transport),
         })
     }
 
@@ -568,7 +605,7 @@ impl Building {
         }
         let (_, halves, sides) = best.ok_or(why)?;
         let built = Built { team, site, shape: Shape::Block { kind: junction, pos, turn } };
-        let block = Plan { cost: cost.clone(), built, length_mm: 0, solid: Some(solid) };
+        let block = Plan { cost: cost.clone(), built, length_mm: 0, solid: Some(solid), carries: 0 };
         Ok(Split { block, belt, sides, halves })
     }
 
@@ -593,6 +630,7 @@ impl Building {
             built: Built { team: old.team, site: old.site, shape: Shape::Line { kind, from, to, points } },
             length_mm: length as u32,
             solid: None,
+            carries: speed(transport),
         })
     }
 
@@ -620,7 +658,7 @@ impl Building {
         let standing = self.take_out(entity);
         let kind = BuildKind::Machine { id: kind };
         let plan = self.plan_block(content, ground, bodies, old.team, old.site, &kind, pos, turn).and_then(|plan| {
-            self.insert(entity, Standing { built: plan.built.clone(), solid: plan.solid.clone() });
+            self.insert(entity, Standing { built: plan.built.clone(), solid: plan.solid.clone(), carries: 0 });
             let ways = lines.iter().map(|(e, line)| {
                 let Shape::Line { kind, from, to, points } = &line.built.shape else { return Err(Refusal::Invalid {}) };
                 let via = points.get(1..points.len().saturating_sub(1)).unwrap_or_default();
@@ -659,7 +697,7 @@ impl Building {
     }
 
     pub fn commit(&mut self, entity: EntityId, plan: Plan) {
-        self.insert(entity, Standing { built: plan.built, solid: plan.solid });
+        self.insert(entity, Standing { built: plan.built, solid: plan.solid, carries: plan.carries });
     }
 
     /// Puts up something that a server has checked and built, for clients that show it.
@@ -678,7 +716,11 @@ impl Building {
                 None
             }
         };
-        self.insert(entity, Standing { built, solid });
+        let carries = match &built.shape {
+            Shape::Line { kind, .. } => content.transport(*kind).map_or(0, speed),
+            Shape::Block { .. } => 0,
+        };
+        self.insert(entity, Standing { built, solid, carries });
         true
     }
 
@@ -698,11 +740,13 @@ impl Building {
                 self.lines.entry(end.entity).or_default().insert(entity);
             }
         }
+        self.written.drop_piece(entity);
         self.all.insert(entity, new);
     }
 
     fn take_out(&mut self, entity: EntityId) -> Option<Standing> {
         let old = self.all.remove(&entity)?;
+        self.written.drop_piece(entity);
         if let Some(solid) = &old.solid {
             self.grid.remove(entity, solid.whole);
             self.patches.remove(entity, &solid.whole);
@@ -756,6 +800,11 @@ impl Building {
 
     pub fn all(&self) -> impl Iterator<Item = (EntityId, &Built)> {
         self.all.iter().map(|(e, s)| (*e, &s.built))
+    }
+
+    /// What was built last and still stands.
+    pub fn last(&self) -> Option<(EntityId, &Built)> {
+        self.all.last_key_value().map(|(e, s)| (*e, &s.built))
     }
 
     /// The pieces of land around a place, with what is built there. Holds everything that is
@@ -818,7 +867,11 @@ impl Building {
     /// Moves the leaf without asking. False when nothing changed, or there is no leaf.
     pub fn set_door(&mut self, entity: EntityId, shut: bool) -> bool {
         let solid = self.all.get_mut(&entity).and_then(|s| s.solid.as_mut()).filter(|s| s.leaf.is_some());
-        solid.is_some_and(|s| std::mem::replace(&mut s.shut, shut) != shut)
+        let moved = solid.is_some_and(|s| std::mem::replace(&mut s.shut, shut) != shut);
+        if moved {
+            self.written.drop_piece(entity);
+        }
+        moved
     }
 
     /// A port with its place in the world and the direction it looks.
@@ -841,8 +894,22 @@ impl Building {
 
     pub fn write(&self, out: &mut Vec<u8>) {
         (self.all.len() as u64).put(out);
-        for (entity, Standing { built, solid }) in &self.all {
-            entity.put(out);
+        let mut pieces = self.written.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut from = 0;
+        while let Some((first, _)) = self.all.range(EntityId(from)..).next() {
+            let piece = first.0 / PIECE_IDS;
+            let last = EntityId(piece * PIECE_IDS + (PIECE_IDS - 1));
+            let bytes = pieces.entry(piece).or_insert_with(|| self.write_ids(*first, last));
+            out.extend_from_slice(bytes);
+            let Some(next) = last.0.checked_add(1) else { break };
+            from = next;
+        }
+    }
+
+    fn write_ids(&self, first: EntityId, last: EntityId) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (entity, Standing { built, solid, .. }) in self.all.range(first..=last) {
+            entity.put(&mut out);
             let (team, site) = (built.team, built.site);
             let shut = solid.as_ref().is_some_and(|s| s.shut);
             let record = match &built.shape {
@@ -857,8 +924,9 @@ impl Building {
                     Record::Line { team, site, kind: *kind, from: *from, to: *to, via }
                 }
             };
-            record.put(out);
+            record.put(&mut out);
         }
+        out
     }
 
     /// Bytes may come from a damaged file: they are checked and never cause a panic.
@@ -883,7 +951,10 @@ impl Building {
             let mut solid = solid(content, kind, *pos, size, *turn);
             // Kept also for what has no leaf in today's content; it is as good as open.
             solid.shut = matches!(record, Record::Shut { .. });
-            new.insert(*entity, Standing { built: Built { team: *team, site: *site, shape }, solid: Some(solid) });
+            new.insert(
+                *entity,
+                Standing { built: Built { team: *team, site: *site, shape }, solid: Some(solid), carries: 0 },
+            );
         }
         for (entity, record) in records {
             let Record::Line { team, site, kind, from, to, via } = record else { continue };
@@ -901,7 +972,11 @@ impl Building {
                 return Err(Bad::Value);
             }
             let shape = Shape::Line { kind, from, to, points };
-            new.insert(entity, Standing { built: Built { team, site, shape }, solid: None });
+            let carries = match &shape {
+                Shape::Line { kind, .. } => content.transport(*kind).map_or(0, speed),
+                Shape::Block { .. } => 0,
+            };
+            new.insert(entity, Standing { built: Built { team, site, shape }, solid: None, carries });
         }
         Ok(new)
     }
@@ -916,6 +991,18 @@ impl Default for Building {
 impl Solids for Building {
     fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.blocks_in(area, |_, b| each(b));
+    }
+    fn belts(&self, area: &Box3, each: &mut dyn FnMut(&Box3, [i32; 2])) {
+        for (entity, _) in self.line_grid.overlapping(area) {
+            let Some(standing) = self.all.get(&entity).filter(|s| s.carries > 0) else { continue };
+            let Shape::Line { points, .. } = &standing.built.shape else { continue };
+            for ends in points.windows(2) {
+                let way = [ends[1].x - ends[0].x, ends[1].z - ends[0].z].map(i64::from);
+                let long = i64::try_from(line::length(ends)).unwrap_or(i64::MAX).max(1);
+                let moves = way.map(|v| (v * i64::from(standing.carries) / long) as i32);
+                line::pieces(ends[0], ends[1]).filter(|(_, b)| b.overlaps(area)).for_each(|(_, b)| each(&b, moves));
+            }
+        }
     }
     fn ladders(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         for (entity, whole) in self.grid.overlapping(area) {

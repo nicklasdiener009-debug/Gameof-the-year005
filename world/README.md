@@ -3,6 +3,7 @@
 - `build_map.py` turns the planning map of 16 m squares (`docs/plan/world-art/map/tools`) into real land: a height every 2 m, rivers with banks and fords, roads, forests, rocks. About 4 minutes; needs `numpy` and `scipy`. It cuts paths until nobody can get stuck and every site, ore place and camp can be reached on foot, or it stops.
 - `shaped.json` holds what is shaped by hand on top of that: the brook and the level yard in the ore valley.
 - `yard_blocks.py` puts what stands about the team's start and stops a body (woodshed, carts, casks, fences) round the edge of the yard, clear of the building ground. `build_map.py` adds it to the pack and writes it alone as `world.ffblocks`, which goes beside the map for drawing.
+- `places_blocks.py` puts up what stands at the places of the map (ruins to villages, the town and its clock) with their chests; `build_map.py` also chooses where the villages lie.
 - `pack.py` writes the map pack. The layout is in [crates/terrain/PACK.md](../crates/terrain/PACK.md); `crates/terrain` reads it for the simulation, `client/world/native` for drawing.
 - `map.json` names the map everybody uses, by its hash. The pack is 18 MB and stays out of git. Your own build can differ in single centimetres on another processor, so for playing together take the file with that hash.
 - `make_test_pack.py` writes the tiny map in the tests of `crates/terrain`.

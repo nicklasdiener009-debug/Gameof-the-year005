@@ -237,8 +237,36 @@ void AFFLand::Tick(float Seconds)
 	FFReady::Wait(this, Opening ? 1 : 0);
 }
 
+void AFFLand::Clear()
+{
+	TInlineComponentArray<UStaticMeshComponent*> Parts(this);
+	for (UStaticMeshComponent* Part : Parts)
+	{
+		Part->DestroyComponent();
+	}
+	Tiles = NextTile = NextOre = 0;
+	Around = OrderedFor = FIntPoint(MIN_int32, MIN_int32);
+	Drawn.Empty();
+	Known.Empty();
+	Near.Empty();
+	Grown.Empty();
+	Groups.Empty();
+	Order.Empty();
+	Todo.Empty();
+	Sorts.Empty();
+	Ores.Empty();
+	Floors.Empty();
+	FloorsIn.Empty();
+	Opening = true;
+}
+
 void AFFLand::OnFrame(const FfFrame& Frame)
 {
+	if (Frame.land != Stood)
+	{
+		Stood = Frame.land;
+		Clear();
+	}
 	const FfCatalogue* All = Link->Library().catalogue(Link->Client());
 	const auto Each = [](const FBox2D& Area, auto&& Do)
 	{

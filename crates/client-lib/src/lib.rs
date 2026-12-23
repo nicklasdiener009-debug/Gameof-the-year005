@@ -11,6 +11,7 @@ mod draw;
 mod lobby;
 mod prepare;
 mod real;
+mod shelf;
 mod sound;
 mod weather;
 

@@ -552,6 +552,10 @@ impl Planner {
             Some(Asked::Pin(item, way)) => drop(self.pins.insert(item, way)),
             Some(Asked::Bring(item)) => self.bring.push(item),
             Some(Asked::MakeHere(item)) => self.bring.retain(|b| *b != item),
+            Some(Asked::Lay(recipe, machine, count)) => {
+                let wish = json!({"do": "blueprint_row", "recipe": recipe, "machine": machine, "count": count});
+                return Next::Then(wish, kit.say("planner.laid"));
+            }
         }
         self.change()
     }
@@ -716,6 +720,16 @@ impl Planner {
         if self.checking || p["kind"] == "power" {
             return asked;
         }
+        if p["kind"] != "extract" {
+            let (of, on) = text_of(&p["id"]).split_once('@').unwrap_or_default();
+            let count = num(&s["count"]).max(1.0);
+            ui.add_space(6.0);
+            let words = w.with("planner.lay", &[("n", &w.number(count, 0))]);
+            let r = kit.button(ui, &words, Kind::Main, true, vec2(wide, 34.0));
+            if kit.tip(r, &kit.say("planner.lay_tip")).clicked() {
+                asked = Some(Asked::Lay(of.to_owned(), on.to_owned(), count));
+            }
+        }
         let ways = list(&self.answer["choices"][main]);
         if ways.len() > 1 {
             title(ui, kit, &kit.say("planner.ways"));
@@ -799,6 +813,8 @@ enum Asked {
     Pin(String, String),
     Bring(String),
     MakeHere(String),
+    /// This many machines of a recipe come into the hands as a ready row.
+    Lay(String, String, f64),
 }
 
 /// What so many machines of a step make of their main product.

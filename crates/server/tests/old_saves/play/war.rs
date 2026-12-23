@@ -45,9 +45,15 @@ pub fn begin(s: &mut Script, blue: Near, callers: &[PlayerId]) -> War {
     let [jo, kim] = ["Jo", "Kim"].map(|name| s.join(name, 1));
     let [gil, hal, ivo] = ["Gil", "Hal", "Ivo"].map(|name| s.join(name, 0));
     // chosen long before any sword is drawn, and saved in a section of its own
+    for id in ["padded_cap", "padded_jack"] {
+        s.get(jo, s.item(id), 1);
+    }
     s.act(jo, PlayerCommand::Equip { gear: [0, 1, 1, 0] });
     let lou = s.join("Quin", 1);
     s.act(lou, PlayerCommand::Equip { gear: [5, 0, 0, 0] });
+    for _ in 0..8 {
+        s.get(lou, s.item("arrow"), 1);
+    }
     s.visit(jo, blue, -330, 0);
     let chest = s.machine(jo, "chest", blue(-330, -45), 0);
     s.put(jo, chest, "plank", 100);

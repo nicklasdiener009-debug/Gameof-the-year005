@@ -38,6 +38,7 @@ pub struct Bag {
     gave: bool,
     /// What is open turned out to be a parcel: once it is empty, it is gone, and the screen with it.
     parcel: bool,
+    offer: super::rounds::Draft,
 }
 
 impl Bag {
@@ -70,7 +71,8 @@ impl Bag {
         }
         if self.rounds && !self.chest["rounds"].is_null() {
             let yard = self.chest_id.unwrap_or_default();
-            let (next, back) = super::rounds::show(ui, kit, yard, &self.chest["rounds"]);
+            let (next, back) =
+                super::rounds::show(ui, kit, yard, &self.chest["rounds"], &self.chest["stacks"], &mut self.offer);
             self.rounds = !back;
             return next;
         }

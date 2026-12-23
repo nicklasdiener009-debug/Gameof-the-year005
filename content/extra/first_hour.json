@@ -949,7 +949,8 @@
      "wall_store"
     ],
     "structures": [
-     "palisade"
+     "palisade",
+     "battlement"
     ]
    },
    "tasks": [
@@ -1057,6 +1058,7 @@
   ],
   "structures": [
    "banner",
+   "battlement",
    "bench",
    "boardwalk",
    "brazier",

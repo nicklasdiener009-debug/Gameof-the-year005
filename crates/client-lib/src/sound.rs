@@ -1,9 +1,9 @@
 //! Tells `ff-sound` what stands, runs and walks around the player. It decides what is heard.
 
 use crate::draw::{state, Drawing, SHAFT};
-use ff_api::{BuildKind, EntityId};
+use ff_api::{BuildKind, EntityId, Event, PlayerCommand};
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
-use ff_client_core::{Client, Moving, NearMachine, Shape, SwordDoing};
+use ff_client_core::{Client, Happened, Moving, NearMachine, Shape, SwordDoing};
 use ff_content::{ItemId, StructureId};
 use ff_drawing::wrapped;
 use ff_protocol::{BodyNews, Doing};
@@ -97,7 +97,7 @@ pub struct Listening {
     ended: bool,
     /// Who holds a sword, and whether they strike.
     armed: BTreeMap<u32, bool>,
-    events: Vec<&'static str>,
+    events: Vec<String>,
 }
 
 impl Listening {
@@ -135,74 +135,22 @@ impl Listening {
     }
 
     /// The game events heard by the last [`Listening::hear`] and [`Listening::told`], for tests.
-    pub fn events(&self) -> &[&'static str] {
+    pub fn events(&self) -> &[String] {
         &self.events
     }
 
-    fn event(&mut self, name: &'static str, which: usize, at: Option<Place>) {
+    fn event(&mut self, name: &str, which: usize, at: Option<Place>) {
         if self.ear.event(name, which, at) {
-            self.events.push(name);
+            self.events.push(name.into());
         }
     }
 
     /// What the last update told, once, after [`Listening::hear`]. Built and removed things are
     /// heard from `built` and `gone` there, so their notes add nothing.
     pub fn told(&mut self, client: &Client, notes: &[FfNote], doors: &[FfDoor], built: &[EntityId]) {
-        let mut said: Vec<&str> = vec![];
-        for n in notes {
-            // The numbers are those of `FfNote.what` in `ff_client.h`.
-            let name = match n.what {
-                2 => "Answer.Refused",
-                3 => "Event.Joined",
-                4 => "Event.Left",
-                7 => "Event.GotItems",
-                8 => "Event.Crafted",
-                9 => "Event.Unlocked",
-                10 => "Event.StageReached",
-                11 => "Event.Finished",
-                40 => "Event.HorseDown",
-                41 => "Event.HorseUp",
-                42 => "Event.RouteSet",
-                43 => "Event.RouteGone",
-                20 => "Event.SignedUp",
-                21 => "Event.SignUpClosed",
-                22 => "Event.NoRaid",
-                23 => "Event.RaidStarted",
-                24 => "Event.RaidEnded",
-                25 => "Event.WallAttacked",
-                26 => "Event.WallBroken",
-                27 => "Event.PartStolen",
-                28 => "Event.PartDropped",
-                29 => "Event.PartBack",
-                30 => "Event.PartLost",
-                31 => "Event.AlarmRang",
-                44 => "Event.WallStands",
-                45 => "Event.InSack",
-                59 => "Event.ToolBeaten",
-                _ => continue,
-            };
-            if matches!(n.what, 10 | 11) {
-                self.cue_until = self.now + CUE;
-            }
-            let at = match n.what {
-                40 | 41 => client
-                    .vehicles()
-                    .iter()
-                    .find(|v| v.entity.0 == n.entity)
-                    .map(|v| v.feet.map(|mm| (mm / 1000.0) as f32)),
-                25..=31 | 44 | 59 => place(client, EntityId(n.entity)),
-                _ => None,
-            };
-            let which = match n.what {
-                25 => usize::from(!is_of_wood(client, EntityId(n.entity))),
-                31 => alarm(client, EntityId(n.entity)),
-                _ => 0,
-            };
-            // Many at once are one.
-            if !said.contains(&name) {
-                said.push(name);
-                self.event(name, which, at);
-            }
+        // The numbers are those of `FfNote.what` in `ff_client.h`. Events are heard in [`Listening::happened`].
+        if notes.iter().any(|n| n.what == 2) {
+            self.event("Answer.Refused", 0, None);
         }
         for d in doors {
             // A door that only comes into sight has not moved.
@@ -262,7 +210,7 @@ impl Listening {
             let strikes = matches!(s.doing, SwordDoing::Strikes { .. });
             match self.armed.get(&s.player.0).copied() {
                 None if self.now > 1.0 => self.event("PlayerCommand.Draw", 0, at),
-                Some(false) if strikes && self.play("swing_sword", at, 1.0) => self.events.push("swing_sword"),
+                Some(false) if strikes && self.play("swing_sword", at, 1.0) => self.events.push("swing_sword".into()),
                 _ => {}
             }
             armed.insert(s.player.0, strikes);
@@ -280,6 +228,22 @@ impl Listening {
             }
         }
         self.armed = armed;
+    }
+
+    /// Events, and what the own player's wishes did, once after each update.
+    pub fn happened(&mut self, client: &Client, all: &[Happened]) {
+        let mut said = vec![];
+        for h in all {
+            let Some((name, which, at)) = heard(client, h) else { continue };
+            if matches!(h, Happened::Event(Event::StageReached { .. } | Event::Finished {})) {
+                self.cue_until = self.now + CUE;
+            }
+            // Many at once are one.
+            if !said.contains(&name) {
+                self.event(&name, which, at);
+                said.push(name);
+            }
+        }
     }
 
     /// Picks and hammers of those who gather or craft.
@@ -359,6 +323,7 @@ impl Listening {
             }
         }
 
+        self.happened(client, client.happened());
         self.workers(client);
         self.swords(client);
         // The same for every player, from the tick alone.
@@ -373,8 +338,12 @@ impl Listening {
         let Land { trees, water } = self.land;
         self.ear.air(Air { wind, trees, night, room: Room::Open, water });
         self.ear.rain(rain);
-        let region = region(client, now.head.at);
-        self.ear.land(region.into());
+        let map = client.land();
+        // The big map has chests of its own now; only an expedition has other spots.
+        let away = map.blocks().spots.iter().any(|s| s.kind != "cache");
+        let region = if away { 0 } else { region(client, now.head.at) };
+        let land = if away { expedition(map.places(), now.head.at) } else { region.into() };
+        self.ear.land(land);
         self.ear.walkers(&walkers(client), now.seconds);
         self.ear.look(clock, self.post.played());
         self.post.hand_over(&mut self.ear, now.head, Room::Open, now.volumes);
@@ -384,7 +353,11 @@ impl Listening {
             () if raid.bound => 0.5,
             () => 0.0,
         };
-        let scene = u8::from(now.menu);
+        let scene = match () {
+            () if now.menu => 1,
+            () if away => 2,
+            () => 0,
+        };
         // Blows silence the music by themselves.
         // Cue 1: a stage is finished.
         let cue = u8::from(self.now < self.cue_until);
@@ -512,6 +485,107 @@ fn alarm(client: &Client, entity: EntityId) -> usize {
     ["wire", "geese", "bell", "mirror", "dog"].iter().position(|w| id.contains(w)).unwrap_or(0)
 }
 
+/// The name in `events.json` of what happened, which of its sounds, and where.
+fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)> {
+    fn variant(of: &impl std::fmt::Debug) -> String {
+        let all = format!("{of:?}");
+        all.split([' ', '{']).next().unwrap_or_default().into()
+    }
+    let mut which = 0;
+    let (name, entity) = match h {
+        Happened::Event(e) => {
+            let entity = match *e {
+                // Heard from what is built and gone, from the doors and from the blows.
+                Event::Placed { .. }
+                | Event::Removed { .. }
+                | Event::DoorMoved { .. }
+                | Event::Struck { .. }
+                | Event::Blocked { .. }
+                | Event::Clashed { .. }
+                | Event::Fell { .. }
+                | Event::GotUp { .. }
+                | Event::NewBreath { .. } => return None,
+                Event::WasFalse { .. } => return Some(("Outcome.WasFalse".into(), 0, None)),
+                Event::WasReal { .. } => return Some(("Outcome.WasReal".into(), 0, None)),
+                Event::PartDropped { pos } => {
+                    return Some(("Event.PartDropped".into(), 0, Some(metres(&pos))));
+                }
+                Event::HorseDown { entity, .. } | Event::HorseUp { entity } => {
+                    let v = client.vehicles().iter().find(|v| v.entity == entity);
+                    let at = v.map(|v| v.feet.map(|mm| (mm / 1000.0) as f32));
+                    return Some((format!("Event.{}", variant(e)), 0, at));
+                }
+                Event::WallAttacked { structure } => {
+                    which = usize::from(!is_of_wood(client, structure));
+                    Some(structure)
+                }
+                Event::AlarmRang { tool, .. } => {
+                    which = alarm(client, tool);
+                    Some(tool)
+                }
+                Event::WallBroken { structure } | Event::WallStands { structure } => Some(structure),
+                Event::PartStolen { machine, .. } | Event::PartBack { machine } | Event::PartLost { machine, .. } => {
+                    Some(machine)
+                }
+                _ => None,
+            };
+            (format!("Event.{}", variant(e)), entity)
+        }
+        Happened::Did(c) => {
+            let (kind, entity) = match *c {
+                // Heard from those at work, from the swords, from what the blows and walls tell,
+                // and from the menus.
+                PlayerCommand::Mine { .. }
+                | PlayerCommand::CraftByHand { .. }
+                | PlayerCommand::Draw {}
+                | PlayerCommand::Sheathe {}
+                | PlayerCommand::Damage { .. }
+                | PlayerCommand::StopCrafting {} => return None,
+                // A change at a machine that others hear, too, is told apart by looking at it.
+                PlayerCommand::Take { entity, .. }
+                | PlayerCommand::Put { entity, .. }
+                | PlayerCommand::ResetPin { entity }
+                | PlayerCommand::SetFilter { entity, .. }
+                | PlayerCommand::Refit { entity, .. } => ("SiteChange", Some(entity)),
+                PlayerCommand::Replace { entity, .. } => {
+                    return Some(("SiteChange.Relay".into(), 0, place(client, entity)));
+                }
+                PlayerCommand::Sell { market, .. } | PlayerCommand::Buy { market, .. } => {
+                    ("PlayerCommand", Some(market))
+                }
+                _ => ("PlayerCommand", None),
+            };
+            (format!("{kind}.{}", variant(c)), entity)
+        }
+    };
+    Some((name, which, entity.and_then(|e| place(client, e))))
+}
+
+/// The number in `lands.json` of an extraction map, or of a house in it that one stands at.
+fn expedition(places: &[ff_terrain::Place], head: Place) -> usize {
+    const HOUSES: [(&str, usize); 7] = [
+        ("inn_yard", 9),
+        ("toll_bridge", 10),
+        ("customs_house", 11),
+        ("winding_shed", 12),
+        ("pump_house", 13),
+        ("crystal_cathedral", 14),
+        ("the_drowned_escapement", 15),
+    ];
+    let near = |p: &ff_terrain::Place| {
+        let (x, z) = (p.x as f32 / 1000.0 - head[0], p.z as f32 / 1000.0 - head[2]);
+        x * x + z * z < 30.0 * 30.0
+    };
+    let house = HOUSES.iter().find(|(name, _)| places.iter().any(|p| p.kind == *name && near(p)));
+    let has = |name: &str| places.iter().any(|p| p.kind == name);
+    let whole = match () {
+        () if has("great_headframe") => 7,
+        () if has("toll_bridge") => 8,
+        () => 6,
+    };
+    house.map_or(whole, |h| h.1)
+}
+
 /// Whose land the player stands on: 0 the wild, then the regions in their order.
 fn region(client: &Client, head: Place) -> u8 {
     let [x, z] = [head[0], head[2]].map(|m| (m * 1000.0) as i32);
@@ -570,4 +644,20 @@ fn land(client: &Client, head: Place) -> Land {
         }
     }
     Land { trees: (trees / looked * 2.0).min(1.0), water }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::expedition;
+    use ff_terrain::Place;
+
+    #[test]
+    fn each_extraction_map_and_its_houses_have_their_sound() {
+        let at = |kind: &str, x| Place { kind: kind.into(), x, z: 0 };
+        let kings = [at("toll_bridge", 0), at("inn_yard", 200_000)];
+        assert_eq!(expedition(&kings, [500.0, 0.0, 0.0]), 8);
+        assert_eq!(expedition(&kings, [201.0, 0.0, 0.0]), 9);
+        assert_eq!(expedition(&[at("great_headframe", 0)], [500.0, 0.0, 0.0]), 7);
+        assert_eq!(expedition(&[at("sunken_abbey", 0)], [0.0; 3]), 6);
+    }
 }

@@ -11,7 +11,7 @@ from graph import Graph
 
 FOLDER = "/Game/Made/People"
 FROM = os.path.join(MODELS, "people")
-BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare")
+BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "guard")
 # What is worn over a body hangs on its bones, too.
 WORN = ("armour_", "sash")
 # Of one colour each: (colour, roughness, metal). The names are those of the clothes models and the weapons.
@@ -52,10 +52,13 @@ class Look:
         for end in ends:
             self.g.end(self.g.node("Constant", r=value), end)
 
-    def surface(self, colour=(0.2, 0.2, 0.2), rough=0.6):
+    def surface(self, colour=(0.2, 0.2, 0.2), rough=0.6, toned=False):
         """Colour, relief, shade, roughness and metal; plain where a picture is missing. Gives the colour's node."""
         seen, relief, orm = (self.scan(kind) for kind in SAMPLES)
-        self.g.end((seen, "RGB") if seen else self.g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 0.0)), "BASE_COLOR")
+        base = (seen, "RGB") if seen else self.g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 0.0))
+        if toned:  # the game sets "Tone" to how somebody chose to look; white leaves it as painted
+            base = self.g.of("Multiply", base, self.g.vector("Tone", (1.0, 1.0, 1.0)))
+        self.g.end(base, "BASE_COLOR")
         if relief:
             self.g.end((relief, "RGB"), "NORMAL")
         if orm:
@@ -70,7 +73,7 @@ def skin(name, tex):
     """Light goes a little way through it. Without a profile of our own Unreal takes the one it has, which is skin."""
     look = Look(name, tex)
     look.set(shading_model=unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
-    look.surface((0.45, 0.28, 0.20), 0.5)
+    look.surface((0.45, 0.28, 0.20), 0.5, toned=True)
     look.number(0.38, "SPECULAR")
     look.number(1.0, "OPACITY")  # how much of it
     return look.g.done()
@@ -107,7 +110,7 @@ def glass(name, tex):
 def cloth(name, tex):
     look = Look(name, tex)
     look.set(two_sided=True)
-    look.surface(rough=0.85)
+    look.surface(rough=0.85, toned=True)
     look.number(0.3, "SPECULAR")
     return look.g.done()
 

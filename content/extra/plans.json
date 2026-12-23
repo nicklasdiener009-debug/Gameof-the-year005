@@ -6720,8 +6720,8 @@
     "count": 1
    },
    {
-    "recipe": "strike_train",
-    "count": 3
+    "recipe": "asm_strike_train",
+    "count": 4
    }
   ],
   "needs": [
@@ -6784,12 +6784,68 @@
   ]
  },
  {
+  "id": "plan_strike_train",
+  "name": "Plan: Striking Works",
+  "stage": "voices",
+  "makes": "strike_train",
+  "per_min": 8.89,
+  "slowest_supply_busy_pct": 59,
+  "machines": [
+   {
+    "recipe": "asm_strike_train",
+    "count": 8
+   },
+   {
+    "recipe": "gear_train",
+    "count": 2
+   },
+   {
+    "recipe": "count_wheel",
+    "count": 3
+   },
+   {
+    "recipe": "strike_hammer",
+    "count": 2
+   },
+   {
+    "recipe": "clock_weight",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "clock_gear",
+    "per_min": 26.67
+   },
+   {
+    "item": "pinion",
+    "per_min": 44.44
+   },
+   {
+    "item": "brass_sheet",
+    "per_min": 13.33
+   },
+   {
+    "item": "crucible_steel",
+    "per_min": 5.93
+   },
+   {
+    "item": "carved_oak",
+    "per_min": 5.93
+   },
+   {
+    "item": "lead_bar",
+    "per_min": 17.78
+   }
+  ]
+ },
+ {
   "id": "plan_carillon",
   "name": "Plan: Carillon",
   "stage": "voices",
   "makes": "carillon",
   "per_min": 1.33,
-  "slowest_supply_busy_pct": 71,
+  "slowest_supply_busy_pct": 60,
   "machines": [
    {
     "recipe": "carillon",
@@ -6804,8 +6860,8 @@
     "count": 1
    },
    {
-    "recipe": "strike_train",
-    "count": 1
+    "recipe": "asm_strike_train",
+    "count": 2
    },
    {
     "recipe": "tarred_rope",
@@ -6872,34 +6928,42 @@
   "name": "Plan: Blackfire Cake",
   "stage": "voices",
   "makes": "blackfire_cake",
-  "per_min": 20.0,
-  "slowest_supply_busy_pct": 100,
+  "per_min": 60.0,
+  "slowest_supply_busy_pct": 94,
   "machines": [
    {
     "recipe": "blackfire_cake",
-    "count": 1
+    "count": 3
    },
    {
     "recipe": "coke",
-    "count": 1
+    "count": 3
+   },
+   {
+    "recipe": "tower_heavy_oil",
+    "count": 2
    }
   ],
   "needs": [
    {
     "item": "brimstone",
-    "per_min": 20.0
-   },
-   {
-    "item": "heavy_oil",
-    "per_min": 150.0
+    "per_min": 60.0
    },
    {
     "item": "coal_tar",
-    "per_min": 50.0
+    "per_min": 150.0
    },
    {
     "item": "coal",
-    "per_min": 40.0
+    "per_min": 120.0
+   },
+   {
+    "item": "potash",
+    "per_min": 5.62
+   },
+   {
+    "item": "rock_oil",
+    "per_min": 787.5
    }
   ]
  },
@@ -7656,62 +7720,6 @@
   ]
  },
  {
-  "id": "plan_strike_train",
-  "name": "Plan: Striking Works",
-  "stage": "voices",
-  "makes": "strike_train",
-  "per_min": 11.67,
-  "slowest_supply_busy_pct": 78,
-  "machines": [
-   {
-    "recipe": "strike_train",
-    "count": 7
-   },
-   {
-    "recipe": "gear_train",
-    "count": 2
-   },
-   {
-    "recipe": "count_wheel",
-    "count": 3
-   },
-   {
-    "recipe": "strike_hammer",
-    "count": 2
-   },
-   {
-    "recipe": "clock_weight",
-    "count": 1
-   }
-  ],
-  "needs": [
-   {
-    "item": "clock_gear",
-    "per_min": 35.0
-   },
-   {
-    "item": "pinion",
-    "per_min": 58.33
-   },
-   {
-    "item": "brass_sheet",
-    "per_min": 17.5
-   },
-   {
-    "item": "crucible_steel",
-    "per_min": 7.78
-   },
-   {
-    "item": "carved_oak",
-    "per_min": 7.78
-   },
-   {
-    "item": "lead_bar",
-    "per_min": 23.33
-   }
-  ]
- },
- {
   "id": "plan_clock_case",
   "name": "Plan: Clock Case",
   "stage": "voices",
@@ -8088,16 +8096,16 @@
   "name": "Plan: Alarm Works",
   "stage": "voices",
   "makes": "alarm_works",
-  "per_min": 4.0,
-  "slowest_supply_busy_pct": 24,
+  "per_min": 3.0,
+  "slowest_supply_busy_pct": 18,
   "machines": [
    {
     "recipe": "alarm_works",
-    "count": 4
+    "count": 3
    },
    {
-    "recipe": "strike_train",
-    "count": 5
+    "recipe": "asm_strike_train",
+    "count": 6
    },
    {
     "recipe": "iron_wire",
@@ -8105,53 +8113,53 @@
    },
    {
     "recipe": "hung_bell",
-    "count": 3
+    "count": 2
    },
    {
     "recipe": "clock_weight",
-    "count": 2
+    "count": 1
    }
   ],
   "needs": [
    {
     "item": "gear_train",
-    "per_min": 8.0
+    "per_min": 6.0
    },
    {
     "item": "count_wheel",
-    "per_min": 8.0
+    "per_min": 6.0
    },
    {
     "item": "strike_hammer",
-    "per_min": 16.0
+    "per_min": 12.0
    },
    {
     "item": "iron_bar",
-    "per_min": 3.56
+    "per_min": 2.67
    },
    {
     "item": "bronze_bell",
-    "per_min": 4.0
+    "per_min": 3.0
    },
    {
     "item": "bell_clapper",
-    "per_min": 4.0
+    "per_min": 3.0
    },
    {
     "item": "bell_headstock",
-    "per_min": 4.0
+    "per_min": 3.0
    },
    {
     "item": "tarred_rope",
-    "per_min": 8.0
+    "per_min": 6.0
    },
    {
     "item": "lead_bar",
-    "per_min": 32.0
+    "per_min": 24.0
    },
    {
     "item": "brass_sheet",
-    "per_min": 8.0
+    "per_min": 6.0
    }
   ]
  },

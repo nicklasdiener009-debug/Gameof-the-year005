@@ -100,6 +100,9 @@ fn everything_is_there(s: &Script, t: &Things) {
     let shut: BTreeSet<_> = w.building().all().filter_map(|(entity, _)| w.building().shut(entity)).collect();
     assert_eq!(shut.len(), 2, "an open door and a shut one");
 
+    // A chest at a place, taken from.
+    assert!(w.cache_is_empty(w.map().blocks().spots[0].pos));
+
     // Parcels.
     assert!(w.parcels().values().any(|p| p.items.values().any(|n| *n > 0)), "a parcel with goods");
 
@@ -146,6 +149,7 @@ fn everything_is_there(s: &Script, t: &Things) {
 
     assert!(players.iter().any(|(id, _)| fights.gear(*id) != Default::default()), "somebody has chosen");
     assert!(!fights.arrows().is_empty(), "an arrow in the air");
+    assert!(players.iter().any(|(id, _)| !w.pieces(*id).is_empty()), "somebody owns a piece of gear");
 
     // Teams.
     let teams = [0, 1].map(|t| w.progress().team(TeamId(t)).unwrap());

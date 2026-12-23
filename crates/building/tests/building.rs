@@ -512,6 +512,37 @@ fn walls_meet_at_corners() {
     assert_eq!((may(&bench, 1900 - half, 0, 0), may(&bench, 1901 - half, 0, 0)), (Ok(()), no));
 }
 
+/// The written form is kept in pieces. A copy keeps none, so it writes everything anew.
+#[test]
+fn what_is_written_follows_every_change() {
+    let mut s = Site::new();
+    let (chest, door) = (machine(&s.c, "chest"), structure(&s.c, "timber_door"));
+    let same = |s: &Site| {
+        let mut anew = vec![];
+        s.b.clone().write(&mut anew);
+        assert_eq!(s.bytes(), anew);
+    };
+    same(&s);
+    let mut standing = vec![];
+    for i in 0..12 {
+        // Some in each of several pieces, and some at their edges.
+        s.next = [1, 1022, 5000, u32::MAX - 20][i / 3].max(s.next);
+        let kind = if i % 3 == 1 { door.clone() } else { chest.clone() };
+        standing.push(s.put(kind, 4000 * i as i32, 0, 0, 0));
+        same(&s);
+    }
+    for (i, entity) in standing.iter().enumerate() {
+        if i % 3 == 1 {
+            assert!(s.b.set_door(*entity, true));
+            same(&s);
+        }
+    }
+    for entity in standing {
+        s.b.remove(&s.c, entity).unwrap();
+        same(&s);
+    }
+}
+
 #[test]
 fn doors_open_and_shut() {
     let mut s = Site::new();
@@ -621,7 +652,9 @@ fn random_site(seed: u64, tries: u32) -> Site {
         let newest = u64::from(s.next);
         let any = |rng: &mut Rng| PortRef { entity: EntityId(rng.below(newest) as u32 + 1), port: rng.below(4) as u8 };
         for _ in 0..300 {
-            let kind = ff_content::TransportId(rng.below(s.c.transports.len() as u64) as u16);
+            // The clutch is left out: it is no line, and one more would change this draw.
+            let lines: Vec<usize> = (0..s.c.transports.len()).filter(|i| s.c.transports[*i].id != "clutch").collect();
+            let kind = ff_content::TransportId(lines[rng.below(lines.len() as u64) as usize] as u16);
             let (from, to) = (any(&mut rng), any(&mut rng));
             if let Ok(plan) = s.b.plan_line(&s.c, &ground, US, kind, from, to, &way(&s, from, to)) {
                 s.commit(plan);

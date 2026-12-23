@@ -92,5 +92,10 @@ wire_enum! {
         78 SpellBurst { by: PlayerId, pos: Pos, spell: u8, met: u8 },
         /// A spell that was begun is lost: broken off, or there was no casting salt for it.
         79 SpellBroken { by: PlayerId, pos: Pos },
+        /// To the raided team: raiders hold up one of its carts.
+        73 CartRobbed { cart: EntityId, pos: Pos },
+        /// A player's trip into a round is over: `out` alive, or else lost. Told only to them,
+        /// before they are sent home.
+        74 TripOver { out: bool },
     }
 }

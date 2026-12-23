@@ -77,6 +77,16 @@
   ],
   "masters_hall": [
    "fit"
+  ],
+  "pattern_loom": [
+   "weave",
+   "spin"
+  ],
+  "fractionating_tower": [
+   "distil"
+  ],
+  "clockwork_assembler": [
+   "fit"
   ]
  },
  "recipes": {
@@ -419,7 +429,8 @@
   },
   "linen_cloth": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "A shuttle flies back and forth between the threads, and cloth grows on the roller.",
@@ -433,7 +444,8 @@
   },
   "woven_belting": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Cloth is folded over rope, stitched along both sides and wound up as a thick band.",
@@ -2557,6 +2569,54 @@
     "pitch"
    ]
   },
+  "tower_lamp_oil": {
+   "machines": [
+    "fractionating_tower"
+   ],
+   "motion": "distil",
+   "line": "Rock oil boils at the foot of the tower and the tap for clear lamp oil stands wide open.",
+   "in": [
+    "potash",
+    "rock_oil"
+   ],
+   "out": [
+    "lamp_oil",
+    "heavy_oil",
+    "pitch"
+   ]
+  },
+  "tower_heavy_oil": {
+   "machines": [
+    "fractionating_tower"
+   ],
+   "motion": "distil",
+   "line": "The tower runs cooler, and dark heavy oil pours from the middle tap.",
+   "in": [
+    "potash",
+    "rock_oil"
+   ],
+   "out": [
+    "heavy_oil",
+    "lamp_oil",
+    "pitch"
+   ]
+  },
+  "tower_pitch": {
+   "machines": [
+    "fractionating_tower"
+   ],
+   "motion": "distil",
+   "line": "The tower boils hard, and black pitch is raked out at the foot.",
+   "in": [
+    "potash",
+    "rock_oil"
+   ],
+   "out": [
+    "pitch",
+    "lamp_oil",
+    "heavy_oil"
+   ]
+  },
   "tarred_rope": {
    "machines": [
     "joiner_bench"
@@ -2657,7 +2717,8 @@
   },
   "wool_cloth": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Yarn dusted with alum runs into the loom, and thick pale cloth rolls off.",
@@ -2701,7 +2762,8 @@
   },
   "tapestry": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Strips of red and blue cloth are woven through each other, and a picture grows row by row.",
@@ -2993,7 +3055,8 @@
   },
   "silk_cloth": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "A fine loom beats silk over linen threads, and smooth cloth rolls off.",
@@ -3037,7 +3100,8 @@
   },
   "lamp_wick": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Threads are braided to a flat cord, drawn through wax and cut into wicks.",
@@ -4418,6 +4482,54 @@
    ],
    "motion": "fit",
    "line": "The movement slides into its case, the dial goes in front, and it strikes once.",
+   "in": [
+    "clock_movement",
+    "clock_dial",
+    "clock_case",
+    "strike_train"
+   ],
+   "out": [
+    "mechanical_clock"
+   ]
+  },
+  "asm_clock_movement": {
+   "machines": [
+    "clockwork_assembler"
+   ],
+   "motion": "fit",
+   "line": "Twelve arms set gears, drives and escapements in place, and four movements begin to tick together.",
+   "in": [
+    "gear_train",
+    "escapement",
+    "fusee_drive",
+    "bronze_bearing"
+   ],
+   "out": [
+    "clock_movement"
+   ]
+  },
+  "asm_strike_train": {
+   "machines": [
+    "clockwork_assembler"
+   ],
+   "motion": "fit",
+   "line": "Wheels, hammers and weights come in from four sides and four striking works leave as one.",
+   "in": [
+    "gear_train",
+    "count_wheel",
+    "strike_hammer",
+    "clock_weight"
+   ],
+   "out": [
+    "strike_train"
+   ]
+  },
+  "asm_mechanical_clock": {
+   "machines": [
+    "clockwork_assembler"
+   ],
+   "motion": "fit",
+   "line": "Cases, dials, movements and bells meet in the middle, and four clocks strike the hour.",
    "in": [
     "clock_movement",
     "clock_dial",
@@ -6946,6 +7058,10 @@
    "motion": "dig",
    "line": "Two buckets pass each other in the shaft, and each tips its load on the belt at the top."
   },
+  "deep_shaft": {
+   "motion": "dig",
+   "line": "A bucket sinks past the water line and comes up dripping and full. When nobody pumps, the water climbs and it hangs still."
+  },
   "mine_head_3": {
    "motion": "dig",
    "line": "A long chain of buckets climbs out of the deep without a stop and pours ore on the belt."
@@ -6993,6 +7109,10 @@
   "great_engine": {
    "motion": "drive",
    "line": "Black cakes drop in a blue fire, four beams push in turn, and clinker falls out below."
+  },
+  "millpond_wheel": {
+   "motion": "drive",
+   "line": "The pond rises behind its gate. When force runs short the gate lifts and the wheel spins hard."
   },
   "weight_tower": {
    "motion": "drive",

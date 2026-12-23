@@ -406,6 +406,16 @@ storage, stage 2, 600 wide, 600 high, 600 deep.
 | pipe_out_1 | pipe | out | -150, 250, 300 | north |
 
 
+## Millpond Wheel (`millpond_wheel`)
+
+power_storage, stage 2, 400 wide, 900 high, 900 deep.
+
+| Port | Kind | Flow | Position x, y, z | Faces |
+|---|---|---|---|---|
+| feed | shaft | in | 200, 150, 0 | east |
+| drive | shaft | out | -200, 150, 0 | west |
+
+
 ## Cart Yard (`cart_stop`)
 
 storage, stage 2, 1100 wide, 600 high, 1700 deep.

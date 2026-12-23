@@ -2,6 +2,7 @@
 
 use crate::kinds::{rising, split, HEAD};
 use crate::ServerMessage;
+use ff_api::Look;
 use ff_api::{EntityId, PlayerCommand, PlayerId};
 use ff_base::{wire_enum, wire_struct, Bad, Reader, Wire, STEPS_PER_TICK};
 use ff_content::ItemId;
@@ -48,11 +49,14 @@ impl Doing {
         use PlayerCommand::*;
         Some(match *command {
             Place { .. } | PlaceLine { .. } => (Self::Building {}, None),
+            // Mending is the hammer blow of building.
+            Repair { structure } => (Self::Building {}, Some(structure)),
             Remove { entity } => (Self::TakingAway {}, Some(entity)),
             RemoveMany { .. } => (Self::TakingAway {}, None),
             SetRecipe { entity, .. }
             | SetSwitch { entity, .. }
             | SetSpeed { entity, .. }
+            | SetRank { entity, .. }
             | SetFilter { entity, .. }
             | SetDoor { entity, .. }
             | ResetPin { entity }
@@ -64,7 +68,9 @@ impl Doing {
             | Sell { market: entity, .. }
             | Buy { market: entity, .. }
             | PlacePart { machine: entity, .. }
-            | SetPart { machine: entity, .. } => (Self::Working {}, Some(entity)),
+            | SetPart { machine: entity, .. }
+            | OfferTrade { yard: entity, .. }
+            | RobCart { cart: entity } => (Self::Working {}, Some(entity)),
             Mine { .. } => (Self::Gathering {}, None),
             CraftByHand { .. } => (Self::Crafting {}, None),
             // Made with a word or on paper, or seen by itself, as walking and riding are.
@@ -81,6 +87,7 @@ impl Doing {
             | Dismount {}
             // Fighters are told apart, with their swords.
             | Draw {}
+            | SetLook { .. }
             | Sheathe {}
             | Equip { .. }
             | Fight { .. } => return None,
@@ -141,18 +148,29 @@ wire_struct! {
         pub at: Option<EntityId>,
         pub in_hand: Option<ItemId>,
         pub worn: Worn,
+        pub look: Look,
     }
 }
 
 impl BodyNews {
     /// Stands there with empty hands.
     pub fn nothing(player: PlayerId) -> Self {
-        Self { player, doing: Doing::default(), since: 0, at: None, in_hand: None, worn: Worn::default() }
+        Self {
+            player,
+            doing: Doing::default(),
+            since: 0,
+            at: None,
+            in_hand: None,
+            worn: Worn::default(),
+            look: Look::default(),
+        }
     }
 }
 
 pub(crate) fn fits(step: u64, list: &[BodyNews]) -> bool {
-    let good = |n: &BodyNews| n.since <= step / STEPS_PER_TICK && n.at != Some(EntityId(0));
+    let good = |n: &BodyNews| {
+        Look::from_bytes(n.look.bytes()).is_some() && n.since <= step / STEPS_PER_TICK && n.at != Some(EntityId(0))
+    };
     list.len() <= MOST_NEWS && rising(list.iter().map(|n| n.player)) && list.iter().all(good)
 }
 

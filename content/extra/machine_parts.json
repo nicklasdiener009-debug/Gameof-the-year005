@@ -104,6 +104,7 @@
     "mine_head_1",
     "mine_head_2",
     "mine_head_3",
+    "deep_shaft",
     "foresters_lodge",
     "farmstead",
     "pasture",
@@ -129,6 +130,7 @@
     "mine_head_1",
     "mine_head_2",
     "mine_head_3",
+    "deep_shaft",
     "foresters_lodge",
     "farmstead",
     "pasture",
@@ -280,10 +282,14 @@
     "water_intake",
     "still",
     "printing_house",
+    "fractionating_tower",
+    "deep_shaft",
     "oil_well",
     "blast_works",
     "carving_shop",
     "masters_hall",
+    "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -316,10 +322,14 @@
     "water_intake",
     "still",
     "printing_house",
+    "fractionating_tower",
+    "deep_shaft",
     "oil_well",
     "blast_works",
     "carving_shop",
     "masters_hall",
+    "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -353,10 +363,14 @@
     "water_intake",
     "still",
     "printing_house",
+    "fractionating_tower",
+    "deep_shaft",
     "oil_well",
     "blast_works",
     "carving_shop",
     "masters_hall",
+    "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -395,10 +409,14 @@
     "water_intake",
     "still",
     "printing_house",
+    "fractionating_tower",
+    "deep_shaft",
     "oil_well",
     "blast_works",
     "carving_shop",
     "masters_hall",
+    "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -432,10 +450,14 @@
     "water_intake",
     "still",
     "printing_house",
+    "fractionating_tower",
+    "deep_shaft",
     "oil_well",
     "blast_works",
     "carving_shop",
     "masters_hall",
+    "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -473,10 +495,14 @@
     "water_intake",
     "still",
     "printing_house",
+    "fractionating_tower",
+    "deep_shaft",
     "oil_well",
     "blast_works",
     "carving_shop",
     "masters_hall",
+    "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -509,10 +535,14 @@
     "water_intake",
     "still",
     "printing_house",
+    "fractionating_tower",
+    "deep_shaft",
     "oil_well",
     "blast_works",
     "carving_shop",
     "masters_hall",
+    "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -545,10 +575,14 @@
     "water_intake",
     "still",
     "printing_house",
+    "fractionating_tower",
+    "deep_shaft",
     "oil_well",
     "blast_works",
     "carving_shop",
     "masters_hall",
+    "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -581,10 +615,14 @@
     "water_intake",
     "still",
     "printing_house",
+    "fractionating_tower",
+    "deep_shaft",
     "oil_well",
     "blast_works",
     "carving_shop",
     "masters_hall",
+    "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -617,10 +655,14 @@
     "water_intake",
     "still",
     "printing_house",
+    "fractionating_tower",
+    "deep_shaft",
     "oil_well",
     "blast_works",
     "carving_shop",
     "masters_hall",
+    "clockwork_assembler",
+    "pattern_loom",
     "mine_head_3"
    ],
    "effects": {
@@ -1473,6 +1515,82 @@
    "from_tier": 1
   },
   {
+   "machine": "fractionating_tower",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      250
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      450,
+      250,
+      250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "fractionating_tower",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "deep_shaft",
+   "slot": "tool",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      500,
+      100,
+      -250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "deep_shaft",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      500,
+      100,
+      250
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      500,
+      250,
+      250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "deep_shaft",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
    "machine": "oil_well",
    "slot": "tool",
    "from_tier": 0,
@@ -1625,6 +1743,66 @@
   },
   {
    "machine": "masters_hall",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "clockwork_assembler",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      900,
+      100,
+      450
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      900,
+      250,
+      450
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "clockwork_assembler",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "pattern_loom",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      350
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      450,
+      250,
+      350
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "pattern_loom",
    "slot": "mount",
    "from_tier": 1
   },

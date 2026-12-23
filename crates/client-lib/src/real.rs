@@ -4,11 +4,13 @@
 //! What the client core doesn't tell yet stays empty: the body, the report of a raid,
 //! expeditions. Such a wish is refused, and the server has the last word on all others.
 
-use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
+use crate::shelf::Shelf;
+use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
 use ff_content::{
-    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, Source, Yield, BOOST_SLOTS, PART_SLOTS,
+    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, Source, TransportKind, Yield, BOOST_SLOTS,
+    PART_SLOTS,
 };
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
@@ -27,11 +29,12 @@ pub struct Known {
     screens: RefCell<Screens>,
     /// Wishes the server hasn't answered yet, by number.
     sent: BTreeSet<u32>,
+    shelf: RefCell<Shelf>,
 }
 
 impl Known {
     pub fn new(language: &str) -> Result<Self, String> {
-        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new() })
+        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new(), shelf: Default::default() })
     }
 
     /// The name of a thing in the content, as the screens write it.
@@ -60,15 +63,29 @@ impl Door for Real<'_> {
         if question["ask"] == "link" {
             return link(self.client);
         }
+        if question["ask"] == "expedition" {
+            return self.client.round_times().map_or(Value::Null, |(ends, exits, leaves)| {
+                json!({"ends_s": ends.ceil(), "exits_s": exits.ceil(), "leaves_s": leaves.map(f64::ceil)})
+            });
+        }
         if question["ask"] == "invite" {
             return invite(self.client);
         }
         if question["ask"] == "season" {
             return season(self.client);
         }
+        if question["ask"] == "blueprints" {
+            return self.known.shelf.borrow_mut().answer(self.client, question["chosen"].as_u64());
+        }
         if question["ask"] == "machine" {
             if let Some(sorter) = entity(question).and_then(|e| sorter(self.client, e)) {
                 return sorter;
+            }
+            if let Some(clutch) = entity(question).and_then(|e| clutch(self.client, e)) {
+                return clutch;
+            }
+            if let Some(pump) = entity(question).and_then(|e| pump(self.client, e)) {
+                return pump;
             }
         }
         let mut screens = self.known.screens.borrow_mut();
@@ -94,6 +111,9 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "machine" {
             fit_to_this_world(&mut answer, self.client, entity(question));
+            if answer["machine"] == GATE {
+                answer["gate"] = gate(self.client);
+            }
             if let Some(season) = entity(question).and_then(|e| season_of(self.client, e)) {
                 answer["season"] = season;
             }
@@ -117,6 +137,14 @@ impl Door for Real<'_> {
     }
 
     fn send(&mut self, wish: &Value) -> Value {
+        // Not a command of the world: the server gathers who wants to go.
+        if wish["do"] == "set_off" {
+            self.client.ready(wish["on"].as_bool().unwrap_or(false));
+            return json!({"ok": true});
+        }
+        if let Some(done) = self.known.shelf.get_mut().send(self.client, wish) {
+            return done.unwrap_or_else(|why| json!({"refused": why}));
+        }
         let sent = commands(self.client, wish).and_then(|all| {
             // Said at once when it is clear already.
             all.iter().try_for_each(|c| self.client.can(c).map(drop)).map_err(|why| word(&why))?;
@@ -132,10 +160,29 @@ impl Door for Real<'_> {
     }
 }
 
+/// The machine from which a team sets off on an expedition.
+const GATE: &str = "expedition_gate";
+
+/// Who of the team wants to go. The core knows no names of others.
+fn gate(client: &Client) -> Value {
+    let me = client.player();
+    let party = client.party();
+    let ready = party.is_some_and(|p| me.is_some_and(|me| p.ready.contains(&me)));
+    let others = party.map_or(0, |p| p.ready.iter().filter(|r| Some(**r) != me).count());
+    let why = if !client.has_round_land() { "no_land" } else { party.and_then(|p| p.why.as_ref()).map_or("", word) };
+    json!({"ready": ready, "others_ready": others, "why": why})
+}
+
 /// The screens know more than the game carries out. The speed lever ends where the machine does,
 /// only parts that work are offered, and a slot with none is left out.
 fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<EntityId>) {
     let content = client.content();
+    // A weight tower or a mill pond says how full it is.
+    let stores = content.find_machine(machine["machine"].as_str().unwrap_or_default());
+    if stores.and_then(|m| content.machine(m)).is_some_and(|m| m.kind == MachineKind::PowerStorage) {
+        let full = entity.and_then(|e| client.machine(e)).and_then(|m| m.progress);
+        machine["stored_pct"] = json!(f64::from(full.unwrap_or(0)) / 10.0);
+    }
     let fastest = entity.and_then(|e| client.machine(e)).and_then(|m| m.fastest);
     if let (Some(most), Some(speeds)) = (fastest, machine["speeds"].as_array_mut()) {
         speeds.retain(|s| s["speed"].as_f64().is_some_and(|speed| speed <= f64::from(most)));
@@ -257,6 +304,8 @@ fn why(end: End) -> &'static str {
         End::Version {} => "version",
         End::Map {} => "map",
         End::Stranger {} => "stranger",
+        // the client core crosses over by itself
+        End::Crossing {} => "",
     }
 }
 
@@ -432,6 +481,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         ff_screens::Armed { sets, choice, bag, own, left, mark }
     };
     game.armory = client.armory().into_iter().map(armed).collect();
+    game.look = client.me().does.look.bytes();
     let parcel = |(entity, p): (&EntityId, &ff_client_core::Parcel)| {
         let holds = p.items.iter().filter_map(|&(item, amount)| stack(&Stack { item, amount })).collect();
         ff_screens::Parcel { entity: entity.0.into(), holds }
@@ -511,6 +561,8 @@ fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
         machine: kind.id.clone(),
         work: String::new(),
         setup: Setup::default(),
+        pattern: Vec::new(),
+        worked: None,
         key_part_gone: false,
         at: None,
         richness_pct: 100.0,
@@ -551,10 +603,11 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
     let (state, about) = match view.progress {
         _ if view.state == MachineState::PinBroken => ("pin_broken", None),
         _ if kind.kind == MachineKind::Storage => ("working", None),
+        _ if kind.kind == MachineKind::PowerStorage && view.on => ("working", None),
         _ if !view.on => ("off", None),
         _ if kind.kind == MachineKind::Crafter && recipe.is_none() => ("no_recipe", None),
         // A finished run that finds no room.
-        Some(1000) => ("blocked", recipe.and_then(|r| r.outputs.first()).map(|(i, _)| *i)),
+        Some(1000) => ("blocked", view.about.or_else(|| recipe.and_then(|r| r.outputs.first()).map(|(i, _)| *i))),
         _ if view.power_pct == 0 => ("no_power", None),
         Some(_) => ("working", None),
         // A wheel turns without any run, and an engine rests while nobody draws its force.
@@ -581,6 +634,7 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         entity: u64::from(entity.0),
         machine: kind.id.clone(),
         work: work.unwrap_or_default(),
+        pattern: view.pattern.iter().filter_map(|r| content.recipe(*r)).map(|r| r.id.clone()).collect(),
         setup: Setup {
             speed: f64::from(view.speed),
             tier: view.tier.into(),
@@ -593,8 +647,47 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         state: state.to_owned(),
         about: about.map(name).unwrap_or_default(),
         done_pct: f64::from(view.progress.unwrap_or(0)) / 10.0,
+        worked: client.worked(entity),
         holds,
     })
+}
+
+/// A clutch of the own team: whether it is closed, and its rank.
+fn clutch(client: &Client, entity: EntityId) -> Option<Value> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Junction { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let clutch = content.transport(id).filter(|t| t.kind == ff_content::TransportKind::Clutch)?;
+    let view = client.machine(entity)?;
+    let broken = view.state == MachineState::PinBroken;
+    Some(json!({"machine": clutch.id, "clutch": {"on": view.on, "rank": view.rank, "broken": broken}}))
+}
+
+/// A pump of the own team: what it does, and how high it can lift.
+fn pump(client: &Client, entity: EntityId) -> Option<Value> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Junction { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let pump = content.transport(id).filter(|t| t.kind == TransportKind::Pump)?;
+    let view = client.machine(entity)?;
+    let state = match view.state {
+        MachineState::SwitchedOff => "off",
+        MachineState::PinBroken => "pin_broken",
+        MachineState::NotConnected | MachineState::NoPower => "no_power",
+        MachineState::Slowed => "pump_slowed",
+        MachineState::OutputFull => "pump_blocked",
+        MachineState::WaitsForInput => "pump_waiting",
+        _ => "pump_working",
+    };
+    let about = view.about.and_then(|i| content.item(i)).map_or("", |i| i.id.as_str());
+    Some(json!({
+        "machine": pump.id, "on": view.on, "state": state, "about": about,
+        "now": {"power_kw": f64::from(pump.power_w) / 1000.0},
+        "pump": {"force_pct": view.power_pct, "lifts_m": f64::from(pump.lift_mm) / 1000.0,
+            "litres_per_min": pump.litres_per_min},
+    }))
 }
 
 /// A sorting gate of the own team: the rule of each exit, and what can be named in one.
@@ -660,12 +753,22 @@ fn rounds(client: &Client, here: EntityId) -> Value {
         })
         .collect();
     let Some(from) = yards.get(&here).copied() else { return Value::Null };
+    let item_name = |i: ItemId| content.item(i).map_or("", |i| i.id.as_str());
+    let terms = |b: &Barter| {
+        json!({"give": item_name(b.give.item), "give_n": b.give.amount,
+               "want": item_name(b.want.item), "want_n": b.want.amount})
+    };
     let place = |e: EntityId| {
-        let to = yards.get(&e).copied().unwrap_or(from);
+        let foreign = client.offers().get(&e).filter(|o| o.team != client.team()).map(|o| o.pos);
+        let to = yards.get(&e).copied().or(foreign).unwrap_or(from);
         let (x, z) = (f64::from(to.x - from.x) / 1000.0, f64::from(to.z - from.z) / 1000.0);
         let eighth = (x.atan2(z) / std::f64::consts::TAU * 8.0).round().rem_euclid(8.0) as usize;
         let toward = ["n", "ne", "e", "se", "s", "sw", "w", "nw"][eighth % 8];
-        json!({"yard": e.0, "here": e == here, "meters": x.hypot(z).round(), "toward": toward})
+        let mut yard = json!({"yard": e.0, "here": e == here, "meters": x.hypot(z).round(), "toward": toward});
+        if let Some(o) = client.offers().get(&e).filter(|o| o.team != client.team()) {
+            yard["team"] = json!(o.team.0);
+        }
+        yard
     };
     let driving = |route| client.carts().iter().filter(|c| c.trip.as_ref().is_some_and(|t| t.route == route)).count();
     let routes: Vec<Value> = client
@@ -696,7 +799,24 @@ fn rounds(client: &Client, here: EntityId) -> Value {
     kinds.sort_unstable();
     kinds.dedup();
     let others: Vec<Value> = yards.keys().filter(|e| **e != here).map(|e| place(*e)).collect();
-    json!({"routes": routes, "yards": others, "kinds": kinds})
+    let offers: Vec<Value> = client
+        .offers()
+        .values()
+        .filter(|o| o.team != client.team())
+        .map(|o| {
+            let mut offer = place(o.yard);
+            offer["terms"] = terms(&o.barter);
+            offer
+        })
+        .collect();
+    let mine = client.offers().get(&here).map(|o| terms(&o.barter));
+    // What may be asked for: whatever solid thing the team can make or finds in the ground.
+    let solid = |i: ItemId| content.item(i).is_some_and(|i| i.form == Form::Solid && i.stack > 0 && i.value > 0);
+    let mut wants: Vec<&str> =
+        content.recipes.iter().flat_map(|r| &r.outputs).map(|o| o.0).filter(|i| solid(*i)).map(item_name).collect();
+    wants.sort_unstable();
+    wants.dedup();
+    json!({"routes": routes, "yards": others, "kinds": kinds, "offers": offers, "offer": mine, "wants": wants})
 }
 
 /// How rich the vein under a machine is that digs; 100 for every other.
@@ -734,6 +854,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
     let carried = client.bag();
     let carries = |i: ItemId| carried.get(&i).copied().unwrap_or(0);
     let one = match text("do") {
+        "look" => {
+            let chosen = serde_json::from_value(wish["look"].clone()).ok().and_then(ff_api::Look::from_bytes);
+            PlayerCommand::SetLook { look: chosen.ok_or("invalid")? }
+        }
         "set_recipe" => {
             let recipe = match text("recipe") {
                 "" => None,
@@ -749,7 +873,22 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
+        "set_rank" => PlayerCommand::SetRank { entity: entity()?, rank: wish["rank"].as_u64().ok_or("invalid")? as u8 },
         "stop_crafting" => PlayerCommand::StopCrafting {},
+        // Recipe and speed of another machine of the same kind, in one go.
+        "set_like" => {
+            let recipe = match text("recipe") {
+                "" => None,
+                id => Some(content.find_recipe(id).ok_or("invalid")?),
+            };
+            let speed = wish["speed"].as_f64().ok_or("invalid")? as u8;
+            let entity = entity()?;
+            let now = client.machine(entity).ok_or("no_such_thing")?;
+            // A recipe that is set already stays, or its run would start anew.
+            let recipe = (now.recipe != recipe).then_some(PlayerCommand::SetRecipe { entity, recipe });
+            let speed = (now.speed != speed).then_some(PlayerCommand::SetSpeed { entity, speed });
+            return Ok(recipe.into_iter().chain(speed).collect());
+        }
         // All that is carried and still missing, item by item.
         "clock_bring" => {
             let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;
@@ -796,6 +935,28 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let to = wish["to"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")?;
             let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![] };
             PlayerCommand::SetRoute { route: None, stops: vec![stop(entity()?, true), stop(to, false)] }
+        }
+        "offer" => {
+            let stack = |item: &str, n: &str| {
+                let item = content.find_item(text(item)).ok_or("invalid")?;
+                Ok::<_, &str>(Stack { item, amount: wish[n].as_f64().unwrap_or(0.0) as u32 })
+            };
+            let barter = Barter { give: stack("give", "give_n")?, want: stack("want", "want_n")? };
+            PlayerCommand::OfferTrade { yard: entity()?, offer: Some(barter) }
+        }
+        "withdraw" => PlayerCommand::OfferTrade { yard: entity()?, offer: None },
+        // There with what is wanted, back with what is given.
+        "trade_round" => {
+            let to = wish["to"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")?;
+            let barter = client.offers().get(&to).ok_or("no_such_thing")?.barter;
+            let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![] };
+            let home = entity()?;
+            let stops = vec![
+                stop(home, true, Some(barter.want.item)),
+                stop(to, false, None),
+                stop(home, false, Some(barter.give.item)),
+            ];
+            PlayerCommand::SetRoute { route: None, stops }
         }
         "add_cart" => {
             let kind = content.find_transport(text("kind")).ok_or("invalid")?;

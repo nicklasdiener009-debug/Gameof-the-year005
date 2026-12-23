@@ -42,6 +42,7 @@ impl Screens {
             "factory" => Some(self.factory()),
             "body" => Some(self.body()),
             "gear" => Some(json!({"gear": self.game.gear, "armory": self.game.armory})),
+            "character" => Some(json!({"look": self.game.look})),
             "raid" => {
                 let mut answer = json!(self.game.raid);
                 answer["report"] = json!(self.game.raid_report.is_some());
@@ -170,8 +171,9 @@ impl Screens {
             let Transport { per_min, litres_per_min, speed_cm_per_s, max_length_cm, .. } = t;
             let facts = json!({"per_min": per_min, "litres_per_min": litres_per_min, "carries_kw": t.max_power_w / 1000.0,
                 "speed_m_s": speed_cm_per_s / 100.0, "slots": t.slots, "longest_m": max_length_cm / 100.0,
+                "power_kw": t.power_w / 1000.0, "lifts_m": t.lift_cm / 100.0,
                 "metres_per_price": t.cost_per_cm.map_or(0.0, |c| c / 100.0)});
-            let group = if matches!(t.kind.as_str(), "shaft" | "gearbox") { "force" } else { "move" };
+            let group = if matches!(t.kind.as_str(), "shaft" | "gearbox" | "clutch") { "force" } else { "move" };
             add(group, kind, "transport", &t.id, open.transports.contains(&t.id), &t.build_cost, facts);
         }
         for s in self.all.structures.values() {
@@ -279,7 +281,7 @@ impl Screens {
             "entity": entity, "machine": m.id, "kind": m.kind, "tier": tier, "built_tier": at.setup.tier,
             "tier_name": tier.checked_sub(1).and_then(|t| m.tiers.get(t)).map(|t| &t.name),
             "key_part_have": key_part.as_ref().map_or(0, |k| self.game.carries(k)), "key_part": key_part, "key_part_gone": at.key_part_gone, "next_tier": next,
-            "work": at.work, "on": at.on, "state": at.state, "about": at.about, "done_pct": at.done_pct,
+            "work": at.work, "pattern": at.pattern, "turns": m.pattern, "worked_pct": at.worked, "on": at.on, "state": at.state, "about": at.about, "done_pct": at.done_pct,
             "seconds": all.recipes.get(&at.work).zip(now.as_ref())
                 .map(|(r, p)| r.duration_ms / 1000.0 / (p.speed_pct / 100.0)),
             "speed": at.setup.speed, "speed_pct": now.as_ref().map(|p| p.speed_pct), "speeds": speeds,

@@ -1,9 +1,10 @@
 //! What the client learns is heard.
 
-use ff_api::{BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
+use ff_api::{BuildKind, EntityId, Event, Ground, PlayerCommand, QuarterTurn, RaidSide};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
-use ff_client_core::{content, Client, Note};
+use ff_client_core::{content, Client, Happened, Note};
+use ff_content::ItemId;
 use ff_game::{Hears, Listening};
 use std::sync::Arc;
 
@@ -14,7 +15,7 @@ fn client() -> Client {
 }
 
 /// One picture. Gives what was built and the game events that were heard.
-fn frame(client: &mut Client, sound: &mut Listening) -> (Vec<EntityId>, Vec<&'static str>) {
+fn frame(client: &mut Client, sound: &mut Listening) -> (Vec<EntityId>, Vec<String>) {
     client.update(FRAME);
     let built: Vec<_> = client
         .notes()
@@ -36,9 +37,9 @@ fn note(what: u32) -> FfNote {
 fn what_the_frame_tells_is_heard_once() {
     let (mut client, (mut sound, _speaker)) = (client(), Listening::new().unwrap());
     frame(&mut client, &mut sound);
-    let notes: Vec<_> = [1, 2, 2, 8, 9, 10, 5].into_iter().map(note).collect();
+    let notes: Vec<_> = [2, 2, 8].into_iter().map(note).collect();
     sound.told(&client, &notes, &[FfDoor { entity: 999, shut: 1 }], &[]);
-    assert_eq!(sound.events(), ["Answer.Refused", "Event.Crafted", "Event.Unlocked", "Event.StageReached"]);
+    assert_eq!(sound.events(), ["Answer.Refused"]);
 }
 
 #[test]
@@ -62,10 +63,26 @@ fn a_changed_machine_is_heard() {
 fn raid_news_and_blows_are_heard() {
     let (mut client, (mut sound, _speaker)) = (client(), Listening::new().unwrap());
     frame(&mut client, &mut sound);
-    let notes: Vec<_> = [20, 22, 23, 26, 28, 31].into_iter().map(note).collect();
-    sound.told(&client, &notes, &[], &[]);
-    let raid = ["SignedUp", "NoRaid", "RaidStarted", "WallBroken", "PartDropped", "AlarmRang"];
-    assert_eq!(sound.events(), raid.map(|e| format!("Event.{e}")));
+    let entity = EntityId(999);
+    let news = [
+        Event::SignedUp { hour: 1, agreed: 1, needed: 2 },
+        Event::RaidStarted { raid: 1, side: RaidSide::Raiding {} },
+        Event::WallBroken { structure: entity },
+        Event::AlarmRang { tool: entity, site: None, raiders: None },
+        Event::WasReal { machine: entity },
+        Event::GotItems { item: ItemId(0), amount: 1 },
+        Event::GotItems { item: ItemId(0), amount: 1 },
+    ];
+    sound.happened(&client, &news.map(Happened::Event));
+    let names = ["SignedUp", "RaidStarted", "WallBroken", "AlarmRang"].map(|e| format!("Event.{e}"));
+    assert_eq!(sound.events()[..4], names);
+    assert_eq!(sound.events()[4..], ["Outcome.WasReal", "Event.GotItems"]);
+
+    frame(&mut client, &mut sound);
+    let did =
+        [PlayerCommand::Put { entity, item: ItemId(0), amount: 1 }, PlayerCommand::Exit {}, PlayerCommand::Draw {}];
+    sound.happened(&client, &did.map(Happened::Did));
+    assert_eq!(sound.events(), ["SiteChange.Put", "PlayerCommand.Exit"]);
 
     frame(&mut client, &mut sound);
     let at = ff_client_core::c::FfPoint { x: 1.0, y: 0.0, z: 1.0 };

@@ -125,9 +125,13 @@ impl Health {
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
         let top = cut_top(&mut room, 72.0);
+        let button = Rect::from_min_size(top.right_center() - vec2(184.0, 20.0), vec2(168.0, 40.0));
         self.summary(ui.painter(), kit, top);
-        let button = Rect::from_center_size(top.right_center() - vec2(128.0, 0.0), vec2(232.0, 40.0));
-        if kit.button_at(ui, button, &kit.say("gear.open"), Kind::Plain, true).clicked() {
+        if kit.button_at(ui, button, &kit.say("character.open"), Kind::Plain, true).clicked() {
+            next = Next::Open(Screen::Character);
+        }
+        let weapons = Rect::from_min_size(button.left_top() - vec2(240.0, 0.0), vec2(232.0, 40.0));
+        if kit.button_at(ui, weapons, &kit.say("gear.open"), Kind::Plain, true).clicked() {
             next = Next::Open(Screen::Gear);
         }
         let side = cut_right(&mut room, 500.0);

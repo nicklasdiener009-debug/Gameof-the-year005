@@ -438,6 +438,7 @@ alt_wax_lost_cam | melt | A wax cam is packed in sand, brass and steel are poure
 ## machines without recipes
 machine.mine_head_1 | dig | The winch turns, a bucket comes up full of ore from the shaft and tips it on the belt.
 machine.mine_head_2 | dig | Two buckets pass each other in the shaft, and each tips its load on the belt at the top.
+machine.deep_shaft | dig | A bucket sinks past the water line and comes up dripping and full. When nobody pumps, the water climbs and it hangs still.
 machine.mine_head_3 | dig | A long chain of buckets climbs out of the deep without a stop and pours ore on the belt.
 machine.foresters_lodge | dig | A saw fells a trunk, a crane swings it over the block, and logs roll on the belt while saplings grow behind.
 machine.farmstead | dig | A row of blades runs over the field, sheaves are thrown on the cart and forked on the belt.
@@ -450,6 +451,7 @@ machine.windmill | drive | The sails turn with the wind, fast in a gale and slow
 machine.coal_engine | drive | Coal slides in the fire, steam pushes the beam up and down, and the great wheel turns.
 machine.oil_engine | drive | Oil drips in the fire, the flame roars, and two beams push the great wheel in turn.
 machine.great_engine | drive | Black cakes drop in a blue fire, four beams push in turn, and clinker falls out below.
+machine.millpond_wheel | drive | The pond rises behind its gate. When force runs short the gate lifts and the wheel spins hard.
 machine.weight_tower | drive | Spare force winds a huge stone up the tower, and it sinks again when force is short.
 wire_cutters | fit | Two steel jaws are laid crosswise, a pin goes through and a spring pushes them open.
 soft_boots | cut | Leather is cut to a sole, wool goes round it and a needle runs along the edge.
@@ -466,3 +468,9 @@ washed_copper_bar | melt | Clean copper ore melts in the hearth and is poured in
 mud_settling | stir | The paddle turns the thick mud until the water stands clear and soft clay is scooped out.
 slag_crushing | stir | Slag cracks in the hot water and settles as coarse sand.
 tar_rendering | stir | Black tar rolls in the cauldron until it thickens into pitch.
+tower_lamp_oil | distil | Rock oil boils at the foot of the tower and the tap for clear lamp oil stands wide open.
+tower_heavy_oil | distil | The tower runs cooler, and dark heavy oil pours from the middle tap.
+tower_pitch | distil | The tower boils hard, and black pitch is raked out at the foot.
+asm_clock_movement | fit | Twelve arms set gears, drives and escapements in place, and four movements begin to tick together.
+asm_strike_train | fit | Wheels, hammers and weights come in from four sides and four striking works leave as one.
+asm_mechanical_clock | fit | Cases, dials, movements and bells meet in the middle, and four clocks strike the hour.

@@ -39,8 +39,8 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | A better belt is drawn over the old one; the old cost comes back | Remove and build anew; the goods end up in the bag | missing | 5 |
 | A splitter or merger can be set onto a running belt | Placing it on a level belt cuts the belt there; the goods stay (`a_splitter_goes_onto_a_running_belt`) | same | 5 |
 | Belts need no power | None | same | |
-| You can walk on belts and they carry you | Belts are not solid: you walk through them (`Building::solid`) | missing | 8 |
-| Goods can be taken off a belt by hand *(not confirmed; the wiki says only that it can't be done on lifts)* | Refused: `Take` works on machines and chests only | missing | 5 |
+| You can walk on belts and they carry you | A belt carries who lands on it, at its own speed, and stops nobody from below (`a_belt_carries_who_stands_on_it_and_stops_nobody`). Lifts don't | same | 8 |
+| Goods can be taken off a belt by hand *(not confirmed; the wiki says only that it can't be done on lifts)* | The use key at a belt or lift takes all of the sort nearest its end (`the_use_key_takes_the_goods_off_a_belt`). Raiders can't | same | 5 |
 | Belts may overlap other things, with a warning | Belts may cross belts, without a warning. Belts through machines and walls are refused | on purpose: a wall that belts slip through is no wall in a raid | 7 |
 
 ## Splitters, mergers and sorting
@@ -72,8 +72,8 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | Uneven recipes run at a steady rate; too little input means pauses, not loss | `uneven_recipes_keep_a_steady_rate`, `a_starved_machine_uses_all_that_the_belt_brings` | same | |
 | A new recipe hands back what is inside | `SetRecipe`, `a_crafter_works_at_the_speed_of_its_recipe` | same | |
 | Switch a machine off and on | `SetSwitch`; the run goes on where it was | same | |
-| A light shows running, waiting or in trouble; the window shows how much of the time it works | `View` names the state and the product it is about, `Factory::worked` the share of the last minute (tests in `why.rs`). The window doesn't show them yet | same, but for the window | 3 |
-| Copy recipe and speed from one machine to the next | Nothing | missing | 12 |
+| A light shows running, waiting or in trouble; the window shows how much of the time it works | `View` names the state and the product it is about, `Factory::worked` the share of the last minute (tests in `why.rs`). The window shows the state and the share | same | 3 |
+| Copy recipe and speed from one machine to the next | Copy and Paste in the machine window, between machines of one kind | same | 12 |
 | A chest gives the last thing in its last place first | The lowest item number first (`chests_hold_their_slots_and_give_the_lowest_item_first`) | on purpose: the same on every computer. It matters only for mixed chests | |
 
 ## Speed and amplification
@@ -103,8 +103,8 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | The first generator burns in step with its load; the others burn at full rate even when nobody needs it | Burns nothing without load, everything at any load | change: all in step with the load. Kinder, and one rule for all | 11 |
 | Some generators need a second supply such as water, some leave waste | A coal engine takes its water with each piece of fuel. Engines that leave waste are refused | waste: missing | 11 |
 | Some sources swing up and down | Windmill `min_w`, `max_w` in the content; the code uses the average | missing | 14 |
-| Storage fills from what is left over, at a limited rate, and covers any shortage at once until it is empty; only then the network fails | The weight tower can be placed and does nothing | missing. Its output is limited too, on purpose: a weight falls only so fast | 14 |
-| Switches cut a network in two; ranked ones drop the least important part first | No clutch. Workaround: remove a shaft | missing | 14 |
+| Storage fills from what is left over, at a limited rate, and covers any shortage at once until it is empty; only then the network fails | Weight towers and millpond wheels charge from spare force and give it back up to their limit, before anything slows (`crates/server/tests/power_grid.rs`) | same. Output is limited on purpose: a weight falls only so fast | |
+| Switches cut a network in two; ranked ones drop the least important part first | A clutch cuts a network by hand; ranked ones open, lowest first, before a pin breaks, and only a player closes them again | same | |
 | Lines carry any amount | Shafts have a limit in the content that nothing enforces: 300 kW went through a 200 kW shaft | on purpose, not built: a reason for better shafts, and a weak spot players can see | 15 |
 
 **Overload.** It follows the design's "too little power slows or stops the line" and gives the known moment of failure and repair.
@@ -120,14 +120,14 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 
 ## Liquids
 
-The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Pipes branch at a pipe cross. Coal engines burn only with water. Height, flow limits and pumps are still missing. How it was decided is in `docs/decisions/factory.md`.
+The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Pipes branch at a pipe cross. Coal engines burn only with water. Height counts and pumps are built (`sharing.rs`); each pipe carries at most its litres a minute (`flow.rs`). How it was decided is in `docs/decisions/factory.md`.
 
 | How players know it | Ours now | Verdict | Task |
 |---|---|---|---|
-| Two pipe sizes, each with its most per minute | The same two steps in the content | missing | 16 |
-| Low pipes fill first; liquid climbs only as high as its source or pump can push | Pumps have `lift_cm`; sources have none | missing | 16 |
-| A pump sets the height anew from where it stands. Pumps side by side don't add up. Without power it lets liquid through one way and pushes nothing | Planned | missing | 16 |
-| When sources meet, the highest push counts | Planned | missing | 16 |
+| Two pipe sizes, each with its most per minute | Copper 3,000 and lead 6,000 l a minute, checked once a second along a tree of the pipes (`flow.rs`); a ring adds nothing | same | |
+| Low pipes fill first; liquid climbs only as high as its source or pump can push | Every machine and tank pushes 6 m above its opening; a pump lifts further (`crates/server/tests/pumps.rs`) | same | |
+| A pump sets the height anew from where it stands. Pumps side by side don't add up. Without power it lets liquid through one way and pushes nothing | A pump lifts from where it stands and draws its force from a shaft; without force liquid runs through it one way | same | |
+| When sources meet, the highest push counts | Each source serves whoever it reaches, the weakest first | same effect | |
 | Valves let liquid through one way and can limit it | Not in the content | missing | 16 |
 | Tanks store liquid and push a little when full | Tanks store; joined tanks stand equally high | push: missing | 16 |
 | A pipe holds one liquid; a lever empties a pipe or the whole network | One liquid at a time in all that hangs together. Taking a tank down empties it | lever: missing | 16 |
@@ -159,7 +159,7 @@ Nothing is built. Sites exchange goods by letters, and a route takes at least 20
 | They never run out | `Deposit` has no amount | same | |
 | One mine per place | The factory doesn't check: it doesn't know which place. The world has to | missing | 1 |
 | A rich place gives more than a slow belt carries; the mine then waits | Follows from the belt and output rules | same | |
-| A better mine is set over the old one and keeps its connections | `Refit`: belts and shafts stay (`a_better_mine_goes_over_the_old_one`). No button sends it yet | same | 5 |
+| A better mine is set over the old one and keeps its connections | `Refit`: belts and shafts stay (`a_better_mine_goes_over_the_old_one`). With the better mine in hand, a click on the old one | same | 5 |
 | Gathering by hand gives more at rich places | One piece a second everywhere (`Players::mine`) | on purpose: by hand matters for minutes only | |
 
 ## Making things by hand
@@ -202,7 +202,7 @@ Goal: lines of any length, open ends, chained lifts. A post has one way in and o
 Files: `crates/factory/src/{node,site}.rs`, `crates/building/src/lib.rs`, `crates/content`, `content/source`, content format.
 Tests: 500 m over ten posts carry the full number for each kind; blocked, goods touch across a post; when a machine goes, the line up to the last post stays with its goods; 85,000 belts with posts stay in the budget.
 
-**3. Why does it stand still? The simulation and the C interface are built; the window is open.** (simulation core, UI)
+**3. Why does it stand still? Built, but for a network's numbers in a window.** (simulation core, UI)
 Goal: each machine says one of: working, waiting for a named product, output full with a named product, no recipe, switched off, not connected, too little power, pin broken. Also its share of working time over the last minutes. A network says supply, use now and the most possible.
 Files: `View` in `crates/factory/src/lib.rs`, `power.rs`, `crates/client-core`, `client/ui`.
 Tests: one small factory per reason; the share of time equals that of the slow reference; the numbers of a network equal sums made by hand.
@@ -211,7 +211,7 @@ Tests: one small factory per reason; the share of time equals that of the slow r
 Goal: the proposal above. Files: `crates/factory/src/{power,state}.rs`, `crates/api` (`ResetPower`, two events), SIMULATION.md, `content/data/balance`.
 Tests: 14 seconds of shortage break nothing, 15 do; one second of enough supply starts the count anew; after a repair without less load it breaks again; no fuel anywhere breaks nothing; no single stolen key part breaks a pin; straining and broken survive saving; the count is the same in long stretches.
 
-**5. Replace in place. Belts and lifts are built (`Replace`, no button yet). Open: mines, splitters, mergers and posts, taking goods off.** (simulation core, building)
+**5. Replace in place. Belts and lifts are built (`Replace`, no button yet). Taking goods off is built. Open: splitters, mergers and posts.** (simulation core, building)
 Goal: a better belt, lift or mine over the old one, both ways; a splitter, merger or post onto a running belt; take goods off a belt. Pay the difference.
 Files: `crates/api` (`Upgrade`), `crates/factory/src/{belt,site}.rs`, `crates/building/src/lib.rs`, `crates/world`.
 Tests: goods stay on the belt in order and at the same place in metres; nothing appears or vanishes over random replacing; cost and refund add up; a refused replacement changes nothing.
@@ -225,7 +225,7 @@ Goal: floors attach to floors beside them; belts and lifts pass walls and floors
 Files: `crates/building/src/{lib,line,grid}.rs`, `content/source`.
 Tests: a 20 m bridge between two towers; a wall over a belt is refused, a belt through an opening is not; random building still never overlaps. Raiding and defence reviews how strong an opening is.
 
-**8. Walk on belts** (player and controls, building)
+**8. Walk on belts: built.** (player and controls, building)
 Goal: belts are solid from above and carry whoever stands on them. Files: `crates/players/src/walk.rs`, `crates/building`, `crates/api` (`Solids`).
 Tests: standing still on a belt moves a player as fast as its goods; nobody is pushed into a wall; 40 players stay in the budget. Raiding and defence has to know: a belt becomes a way in.
 

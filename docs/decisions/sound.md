@@ -26,3 +26,5 @@
 
 **2026-12-22, the game plays what the client knows.** Events are played from what the client is told, by their name in `events.json`. What the client isn't told (fights, raids, expedition places, menu clicks) stays silent until it is.
 **2026-12-22, two pieces for each region.** They alternate, so the same one doesn't come twice in a row and long sessions repeat less.
+
+**2026-12-23, sounds follow the names, not the notes.** The client core passes on every event and every own wish that was carried out, and `events.json` alone says what is heard. So a new feature is audible as soon as it has its line there.
