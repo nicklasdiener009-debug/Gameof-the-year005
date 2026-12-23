@@ -65,6 +65,8 @@ pub struct Rules {
     pub beat: u64,
     pub smoke: u64,
     pub bait: u64,
+    /// Geese and dogs eat one fodder this often; without any they do nothing.
+    pub fodder: u64,
     pub portcullis: u64,
     pub homing: u64,
     pub geese_mm: u64,
@@ -147,6 +149,7 @@ impl Rules {
             beat: time("beat_tool_seconds")?,
             smoke: time("smoke_seconds")?,
             bait: time("bait_seconds")?,
+            fodder: time("fodder_seconds")?,
             portcullis: time("portcullis_seconds")?,
             homing: time("homing_seconds")?,
             geese_mm: some("geese_metres")? * 1000,

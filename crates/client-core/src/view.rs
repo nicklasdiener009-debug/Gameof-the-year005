@@ -11,7 +11,7 @@ use ff_api::{
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
-use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, Unlock, UnlockId};
+use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, TransportKind, Unlock, UnlockId};
 use ff_hands::{Section, What};
 use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
 use ff_terrain::Map;
@@ -592,7 +592,9 @@ impl View {
             })(),
             PlayerCommand::AssignCart { route, kind } => (|| {
                 let known = self.content.transport(*kind).ok_or(Refusal::NoSuchThing {})?;
-                if !carts::is_cart(&self.content, *kind) {
+                // A barge needs docks, a rail cart rail yards.
+                let yard = self.routes.get(route).and_then(|s| s.first()).map(|s| carts::Built::way(self, s.yard));
+                if !carts::is_cart(&self.content, *kind) || yard.is_some_and(|w| w != known.kind) {
                     return Err(Refusal::NotPossibleHere {});
                 }
                 near(self.routes.get(route).ok_or(Refusal::NoSuchThing {})?)?;
@@ -904,14 +906,27 @@ impl carts::Built for View {
         if built.team != self.team {
             return Err(Refusal::NotYours {});
         }
-        let yard = self.content.find_machine(carts::YARD);
         match built.shape {
-            Shape::Block { kind: BuildKind::Machine { id }, pos, .. } if Some(id) == yard => Ok(pos),
+            Shape::Block { kind: BuildKind::Machine { id }, pos, .. }
+                if carts::yard_kind(&self.content, id).is_some() =>
+            {
+                Ok(pos)
+            }
             _ => Err(Refusal::NotPossibleHere {}),
         }
     }
     fn distance(&self, entity: EntityId, from: Pos) -> u64 {
         self.building.distance(&self.content, entity, from).unwrap_or(u64::MAX)
+    }
+    fn way(&self, entity: EntityId) -> TransportKind {
+        let kind = match self.building.get(entity).map(|b| &b.shape) {
+            Some(Shape::Block { kind: BuildKind::Machine { id }, .. }) => carts::yard_kind(&self.content, *id),
+            _ => None,
+        };
+        kind.unwrap_or(TransportKind::Cart)
+    }
+    fn water(&self, x: i32, z: i32) -> Option<i32> {
+        self.land.land().water(x, z)
     }
 }
 
