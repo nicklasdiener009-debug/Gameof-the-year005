@@ -7,7 +7,7 @@ use crate::work::{section_of, Left, Work};
 use crate::{Client, Shape, Source};
 use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal};
 use ff_base::Pos;
-use ff_content::{Amounts, ItemId, MachineId, RecipeId, TransportId, TransportKind};
+use ff_content::{Amounts, ItemId, RecipeId, TransportId, TransportKind};
 use ff_hands::{
     key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Setting, Step, Unread, REACH,
 };
