@@ -1,0 +1,399 @@
+//! Play the server's numbered action log directly, so a long walk or a long
+//! recipe only costs simulation steps. No edits to content or progress.
+use ff_api::{Axis,Box3,BuildKind,EntityId,Event,Ground,PlayerCommand as Cmd,PlayerId,PortRef,QuarterTurn,Refusal,Stack,TeamId};
+use ff_base::Pos;
+use ff_content::{Content,Form,ItemId,MachineId,MachineKind,RecipeId,UnlockId,PortKind,Flow,Source};
+use ff_protocol::Answer;
+use ff_server::{Entry,Game};
+use ff_terrain::Map;
+use std::{sync::Arc,collections::BTreeSet};
+
+const TEAM:TeamId=TeamId(0);
+struct Run {
+    game:Game,
+    c:Arc<Content>,
+    map:Arc<Map>,
+    player:PlayerId,
+    payer:PlayerId,
+    number:u32,
+    made:BTreeSet<ItemId>,
+    built:BTreeSet<MachineId>,
+    ran:BTreeSet<RecipeId>,
+    yard:Pos,
+}
+
+impl Run {
+    fn new(size:usize)->Self {
+        let c=Arc::new(ff_client_core::content().unwrap());
+        let map=Arc::new(Map::from_pack(&c,&super::pack("FF_MAP")).unwrap());
+        let mut game=Game::new(c.clone(),map.clone(),7).unwrap();
+        for name in ["Ada","Bob"].into_iter().take(size){
+            game.carry_out(&Entry::Join{name:name.into(),team:TEAM,token:[0;32],run:1,code:None}).unwrap();
+        }
+        let player=game.person("Ada").unwrap().player;
+        let payer=game.person("Bob").map_or(player,|p|p.player);
+        let yard=map.start(TEAM).plus(Pos::new(0,0,100_000));
+        Self{game,c,map,player,payer,number:0,made:BTreeSet::new(),built:BTreeSet::new(),ran:BTreeSet::new(),yard}
+    }
+
+    fn send(&mut self,player:PlayerId,command:Cmd)->Result<(),Refusal>{
+        self.number+=1;
+        let number=self.number;
+        self.game.carry_out(&Entry::Act{player,number,command}).unwrap();
+        let name=if player==self.player{"Ada"}else{"Bob"};
+        match &self.game.person(name).unwrap().answer(number).unwrap().answer{
+            Answer::Done{}=>Ok(()), Answer::Refused{why}=>Err(why.clone()), Answer::Forgotten{}=>unreachable!()
+        }
+    }
+
+    #[track_caller]
+    fn act(&mut self,command:Cmd){
+        self.send(self.player,command.clone()).unwrap_or_else(|e|panic!("{command:?}: {e:?}"));
+    }
+
+    fn step(&mut self,n:u64){
+        for _ in 0..n {self.game.world.advance();}
+    }
+
+    fn feet(&self)->Pos{self.game.world.players().get(self.player).unwrap().pos}
+
+    fn walk(&mut self,to:Pos,near:i32){
+        let mut last=self.feet();
+        let mut around=0;
+        for i in 0..20000{
+            let at=self.feet();
+            let (x,z)=(f64::from(to.x-at.x),f64::from(to.z-at.z));
+            let there=x.hypot(z)<f64::from(near);
+            if i%5==4{
+                around=if around==0 && at.distance(last)<400 {5} else {(around-1).max(0)};
+                last=at;
+            }
+            let turn=(x.atan2(z)/std::f64::consts::TAU*65536.0).round() as i32 as u16;
+            let turn=if around>0 {turn.wrapping_add(16384)}else{turn};
+            let command=Cmd::Move{right:Axis::new(0),forward:Axis::new(if there{0}else{127}),turn,jump:!there&&around>0,sprint:true};
+            self.game.carry_out(&Entry::Move{player:self.player,command}).unwrap();
+            self.step(6);
+            if there{return}
+        }
+        panic!("stuck at {:?} heading to {to:?}",self.feet());
+    }
+
+    fn stock(&mut self,who:PlayerId,items:&[(ItemId,u32)]){
+        let stacks:Vec<_>=items.iter().map(|&(item,amount)|{
+            assert!(self.made.contains(&item),"never obtained {}",self.c.item(item).unwrap().id);
+            Stack{item,amount}
+        }).collect();
+        self.game.world.stock_bag(who,&stacks);
+    }
+
+    fn gather(&mut self,item:ItemId){
+        let c=self.c.clone();
+        let id=c.resources.iter().position(|r|r.item==item).unwrap();
+        let (deposit,at)=self.map.deposits().filter(|(_,d)|usize::from(d.resource.0)==id)
+            .map(|(i,d)|(i,d.pos)).min_by_key(|(_,p)|p.distance(self.feet())).unwrap();
+        println!("dig {} at {at:?}",c.item(item).unwrap().id);
+        self.walk(at,2500);
+        self.stock(self.player,&[]);
+        self.act(Cmd::Mine{deposit});
+        self.step(120);
+        assert!(self.game.world.players().get(self.player).unwrap().bag.count(item)>0);
+        self.made.insert(item);
+    }
+
+    fn hand(&mut self,id:RecipeId){
+        let c=self.c.clone();
+        let r=c.recipe(id).unwrap();
+        self.stock(self.player,&r.inputs);
+        self.act(Cmd::CraftByHand{recipe:id,times:1});
+        self.step(u64::from(r.ticks)*3+3);
+        for &(item,n) in &r.outputs{
+            assert!(self.game.world.players().get(self.player).unwrap().bag.count(item)>=n,"{}",r.id);
+            self.made.insert(item);
+        }
+    }
+
+    fn pay(&mut self,unlock:Option<UnlockId>,items:&[(ItemId,u32)]){
+        for &(item,mut left) in items{
+            while left>0{
+                let amount=left.min(self.c.item(item).unwrap().stack);
+                self.stock(self.payer,&[(item,amount)]);
+                let cmd=match unlock{
+                    Some(unlock)=>Cmd::GiveForUnlock{unlock,item,amount},
+                    None=>Cmd::GiveForStage{item,amount}
+                };
+                self.send(self.payer,cmd).unwrap();
+                left-=amount;
+            }
+        }
+    }
+}
+
+#[derive(Clone,Copy)]
+struct Block{entity:EntityId,id:MachineId,pos:Pos}
+
+impl Run{
+    fn machine(&self,name:&str)->MachineId{self.c.find_machine(name).unwrap()}
+
+    fn floor(&self,x:i32,z:i32,size:Pos)->Pos{
+        let b=Box3::standing(Pos::new(x,0,z),size,0);
+        let y=[b.low.x,x,b.high.x].into_iter().flat_map(|x|[b.low.z,z,b.high.z].map(|z|self.map.height(x,z))).max().unwrap();
+        Pos::new(x,y,z)
+    }
+
+    fn place(&mut self,id:MachineId,x:i32,z:i32)->Block{
+        let c=self.c.clone();
+        let m=c.machine(id).unwrap();
+        self.stock(self.player,&m.build_cost);
+        let pos=self.floor(x,z,m.size);
+        let cmd=Cmd::Place{kind:BuildKind::Machine{id},pos,turn:QuarterTurn::default()};
+        self.send(self.player,cmd).unwrap_or_else(|e|panic!("placing {} at {pos:?} from {:?}: {e:?}",m.id,self.feet()));
+        let entity=self.game.world.building().all().last().unwrap().0;
+        self.built.insert(id);
+        Block{entity,id,pos}
+    }
+
+    fn remove(&mut self,b:Block){
+        self.stock(self.player,&[]);
+        self.act(Cmd::Remove{entity:b.entity});
+    }
+
+    fn line(&mut self,name:&str,from:PortRef,to:PortRef){
+        let kind=self.c.find_transport(name).unwrap();
+        let plan=self.game.world.building().plan_line(&self.c,&*self.map,TEAM,kind,from,to,&[]).unwrap();
+        self.stock(self.player,&plan.cost);
+        self.act(Cmd::PlaceLine{kind,from,to,via:vec![]});
+    }
+
+    fn liquid(&mut self,b:Block,item:ItemId,index:usize)->Block{
+        let c=self.c.clone();
+        let ports=&c.machine(b.id).unwrap().ports;
+        let mut ins=ports.iter().enumerate().filter(|(_,p)|p.kind==PortKind::Pipe&&p.flow==Flow::In);
+        let count=ins.clone().count();
+        let (port,p)=ins.nth(index).unwrap();
+        let tank=self.machine("cistern");
+        let (out,q)=c.machine(tank).unwrap().ports.iter().enumerate().find(|(_,p)|p.flow==Flow::Out).unwrap();
+        let offset=if count<2{0}else if index==0{-2000}else{2000};
+        let x=b.pos.x+p.pos.x-q.pos.x+offset;
+        let z=b.pos.z+p.pos.z-q.pos.z-4500;
+        let tank=self.place(tank,x,z);
+        assert!(self.made.contains(&item));
+        self.game.world.stock_tank(tank.entity,item);
+        self.line("pipe_1",PortRef{entity:tank.entity,port:out as u8},PortRef{entity:b.entity,port:port as u8});
+        tank
+    }
+
+    fn put(&mut self,b:Block,item:ItemId,amount:u32){
+        self.stock(self.player,&[(item,amount)]);
+        self.act(Cmd::Put{entity:b.entity,item,amount});
+    }
+
+    // Stand in the aisle between the driven machine to the west and its engine.
+    fn power(&mut self,b:Block,engine:&str)->Vec<Block>{
+        let c=self.c.clone();
+        let id=self.machine(engine);
+        let m=c.machine(id).unwrap();
+        let load=c.machine(b.id).unwrap();
+        let x=b.pos.x+load.size.x/2+8000+m.size.x/2;
+        let gen=self.place(id,x,b.pos.z);
+        let mut blocks=vec![gen];
+        let shaft=|b:Block,dir:i32|{
+            let ports=&c.machine(b.id).unwrap().ports;
+            let port=ports.iter().position(|p|p.kind==PortKind::Shaft&&p.out.x.signum()==dir).unwrap();
+            PortRef{entity:b.entity,port:port as u8}
+        };
+        self.line("shaft_1",shaft(gen,-1),shaft(b,1));
+        for &(item,_) in &m.needs{blocks.push(self.liquid(gen,item,0));}
+        if let Some(f)=m.fuels.first(){
+            let i=c.item(f.item).unwrap();
+            if i.form==Form::Liquid{blocks.push(self.liquid(gen,f.item,0));}
+            else{self.put(gen,f.item,i.stack);}
+        }
+        blocks
+    }
+
+    fn workshop(&mut self,id:MachineId,recipe:Option<RecipeId>){
+        let c=self.c.clone();
+        let m=c.machine(id).unwrap();
+        let r=recipe.map(|i|c.recipe(i).unwrap());
+        println!("{} {}",m.id,r.map_or("",|r|&r.id));
+        self.walk(self.yard,500);
+        let b=self.place(id,self.yard.x-4000-m.size.x/2,self.yard.z);
+        let entity=b.entity;
+        let mut blocks=vec![b];
+        let watts=r.and_then(|r|r.power_w).unwrap_or(m.power_w);
+        if watts>0||m.stores_kj>0{
+            let engine=if watts<=20000{"horse_mill"}else if watts<=140000{"coal_engine"}else if watts<=320000{"oil_engine"}else{"great_engine"};
+            blocks.extend(self.power(b,engine));
+        }
+        if let Some(r)=r{
+            self.act(Cmd::SetRecipe{entity,recipe});
+            let mut pipe=0;
+            for &(item,n) in &r.inputs{
+                if c.item(item).unwrap().form==Form::Solid{self.put(b,item,n);}
+                else{blocks.push(self.liquid(b,item,pipe));pipe+=1;}
+            }
+            let site=self.game.world.building().get(entity).unwrap().site;
+            for _ in 0..r.ticks*2+200{
+                self.step(3);
+                if self.game.world.factory().finished(site).any(|(machine,job,n)|machine==id&&Some(job)==recipe&&n>0){break}
+            }
+            let view=self.game.world.factory().view(&c,entity).unwrap();
+            for &(item,n) in &r.outputs{
+                assert!(view.inside.iter().any(|s|s.item==item&&s.amount>=n),"{}: {:?} {:?} {:?}",r.id,view.state,view.inside,view.power_pct);
+                self.made.insert(item);
+                if c.item(item).unwrap().form==Form::Solid{
+                    self.stock(self.player,&[]);
+                    self.act(Cmd::Take{entity,item,amount:n});
+                }
+            }
+            self.ran.insert(recipe.unwrap());
+        }else if watts>0||m.stores_kj>0{
+            self.step(180);
+            assert!(self.game.world.factory().power(entity).is_some_and(|p|p.supply>0),"{}",m.id);
+        }
+        for block in blocks.into_iter().rev(){self.remove(block);}
+    }
+}
+
+impl Run{
+    fn dig(&mut self,id:MachineId){
+        let c=self.c.clone();
+        let m=c.machine(id).unwrap();
+        let resource=m.extracts[0];
+        let item=c.resource(resource).unwrap().item;
+        let at=self.map.deposits().filter(|(_,d)|d.resource==resource && self.game.world.owner(d.site).is_none_or(|t|t==TEAM))
+            .map(|(_,d)|d.pos).min_by_key(|p|p.distance(self.yard)).unwrap();
+        println!("{} at {at:?}",m.id);
+        self.walk(at.plus(Pos::new(m.size.x/2+4000,0,0)),500);
+        let b=self.place(id,at.x,at.z);
+        let blocks=self.power(b,if m.power_w<=20000{"horse_mill"}else{"windmill"});
+        self.step(600);
+        let v=self.game.world.factory().view(&c,b.entity).unwrap();
+        assert!(v.inside.iter().any(|s|s.item==item&&s.amount>0),"{}: {:?} {:?}",m.id,v.state,v.inside);
+        self.made.insert(item);
+        for block in blocks.into_iter().rev(){self.remove(block);}
+        self.remove(b);
+    }
+
+    fn available(&self,cost:&[(ItemId,u32)])->bool{cost.iter().all(|(i,_)|self.made.contains(i))}
+
+    fn work(&mut self){
+        let c=self.c.clone();
+        loop{
+            let before=(self.built.len(),self.ran.len());
+            for (i,r) in c.recipes.iter().enumerate(){
+                let id=RecipeId(i as u16);
+                let team=self.game.world.progress().team(TEAM).unwrap();
+                if self.ran.contains(&id)||!team.may_make(id)||!self.available(&r.inputs){continue}
+                if let Some(&m)=r.machines.iter().find(|&&m|team.may_build_machine(m)&&self.available(&c.machine(m).unwrap().build_cost)){
+                    self.workshop(m,Some(id));
+                }
+            }
+            for (i,m) in c.machines.iter().enumerate(){
+                let id=MachineId(i as u16);
+                if self.built.contains(&id)||!self.game.world.progress().team(TEAM).unwrap().may_build_machine(id)||!self.available(&m.build_cost){continue}
+                match m.kind{
+                    MachineKind::Extractor=>self.dig(id),
+                    _ if m.source==Some(Source::Water)=>self.wheel(id),
+                    MachineKind::Generator if m.source==Some(Source::Fuel)=>continue,
+                    _=>self.workshop(id,None),
+                }
+            }
+            if before==(self.built.len(),self.ran.len()){break}
+        }
+    }
+
+    fn wheel(&mut self,id:MachineId){
+        let m=self.c.machine(id).unwrap();
+        let mut best=None;
+        for dx in (-1500..=1500).step_by(4){
+            for dz in (-1500..=1500).step_by(4){
+                let x=self.yard.x+dx*1000;
+                let z=self.yard.z+dz*1000;
+                if self.map.land().water(x,z).is_none(){continue}
+                let pos=self.floor(x,z,m.size);
+                if best.is_some_and(|p:Pos|p.distance(self.yard)<=pos.distance(self.yard)){continue}
+                if self.map.turns_a_wheel(&Box3::standing(pos,m.size,0))&&
+                    self.game.world.building().may_stand(&self.c,&*self.map,&[],&BuildKind::Machine{id},pos,0,false).is_ok(){best=Some(pos);}
+            }
+        }
+        let p=best.unwrap();
+        self.walk(p,15000);
+        let b=self.place(id,p.x,p.z);
+        self.remove(b);
+    }
+
+    fn gates(&mut self,step:&str){
+        let team=self.game.world.progress().team(TEAM).unwrap();
+        let has=|name:&str|team.unlocked().contains(&self.c.find_unlock(name).unwrap());
+        for (machine,goal) in [("expedition_gate","great_foundations"),("raid_gate","the_raid_gate")]{
+            assert_eq!(team.may_build_machine(self.machine(machine)),has(goal));
+        }
+        let id=self.c.find_structure("alarm_bell").unwrap();
+        assert_eq!(team.may_build_structure(id),has("the_great_alarm"));
+        if step=="the_great_alarm"{
+            self.walk(self.yard,500);
+            let c=self.c.clone();
+            let bell=c.structure(id).unwrap();
+            self.stock(self.player,&bell.build_cost);
+            let pos=self.floor(self.yard.x-10000,self.yard.z,bell.size);
+            self.act(Cmd::Place{kind:BuildKind::Structure{id},pos,turn:QuarterTurn::default()});
+            let entity=self.game.world.building().all().last().unwrap().0;
+            self.act(Cmd::Remove{entity});
+        }
+    }
+
+    fn play(&mut self){
+        let c=self.c.clone();
+        let mut stages:Vec<_>=c.stages.iter().collect();
+        stages.sort_by_key(|s|s.order);
+        for s in stages{
+            let stage=c.find_stage(&s.id).unwrap();
+            let known=self.game.world.progress().team(TEAM).unwrap();
+            assert_eq!(known.stage(),stage);
+            assert!(!known.finished());
+            let start=self.game.world.tick();
+            for raw in &c.resources{
+                let item=c.item(raw.item).unwrap();
+                if item.stage==stage&&item.form==Form::Solid{self.gather(raw.item);}
+            }
+            let mut steps:Vec<_>=c.unlocks.iter().filter(|u|u.stage==stage&&(u.is_bought()||u.how==ff_content::How::Start)).collect();
+            steps.sort_by_key(|u|u.order);
+            for u in steps{
+                let id=c.find_unlock(&u.id).unwrap();
+                println!("unlock {}",u.id);
+                if u.is_bought(){self.pay(Some(id),&u.cost);}
+                assert!(self.game.world.progress().team(TEAM).unwrap().unlocked().contains(&id));
+                let mut hand:Vec<_>=u.recipes.iter().copied().filter(|&i|c.recipe(i).unwrap().by_hand).collect();
+                while let Some(at)=hand.iter().position(|&i|self.available(&c.recipe(i).unwrap().inputs)){
+                    self.hand(hand.remove(at));
+                }
+                self.work();
+                self.gates(&u.id);
+            }
+            let team=self.game.world.progress().team(TEAM).unwrap();
+            let missing:Vec<_>=c.recipes.iter().enumerate().filter(|(i,_)|team.may_make(RecipeId(*i as u16))&&!self.ran.contains(&RecipeId(*i as u16))).map(|(_,r)|&r.id).collect();
+            assert!(missing.is_empty(),"{missing:?}");
+            let delivery:Vec<_>=team.delivery(&c).into_iter().map(|(i,_,n)|(i,n)).collect();
+            self.game.world.take_events();
+            self.pay(None,&delivery);
+            let events=self.game.world.take_events();
+            assert_eq!(u32::from(self.game.world.progress().great_clock(&c).built),s.order);
+            let team=self.game.world.progress().team(TEAM).unwrap();
+            if s.order as usize==c.stages.len(){
+                assert!(team.finished()&&events.contains(&Event::Finished{}));
+            }else{
+                assert!(events.contains(&Event::StageReached{stage:team.stage()}));
+            }
+            println!("{} delivered in {} ticks; {} recipes, {} machines",s.id,self.game.world.tick()-start,self.ran.len(),self.built.len());
+        }
+        assert_eq!(self.built.len(),c.machines.len());
+    }
+}
+
+#[test]
+#[ignore="needs FF_MAP from world/build_map.py"]
+fn solo(){Run::new(1).play();}
+#[test]
+#[ignore="needs FF_MAP from world/build_map.py"]
+fn pair(){Run::new(2).play();}

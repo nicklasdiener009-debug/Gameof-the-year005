@@ -357,3 +357,6 @@ fn from_the_first_ore_to_a_running_machine() {
     assert!(t.s.players.iter().all(|p| *p.client.state() == State::Playing));
     println!("two players have a running workshop after {} s", t.s.server().game().world.tick() / 20);
 }
+
+#[path = "whole_game/campaign.rs"]
+mod campaign;
