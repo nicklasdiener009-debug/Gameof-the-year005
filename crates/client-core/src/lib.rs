@@ -311,6 +311,11 @@ impl Client {
         self.remark.take()
     }
 
+    /// The line stands, but nothing comes through it at the moment. The own body stands still then.
+    pub fn is_silent(&self) -> bool {
+        matches!(&self.source, Source::Online(s) if s.is_silent())
+    }
+
     /// While the line is broken: seconds until the next try, or `None` while one runs.
     pub fn next_try_s(&self) -> Option<f32> {
         match &self.source {

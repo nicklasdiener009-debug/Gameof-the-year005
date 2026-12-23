@@ -38,7 +38,7 @@ const RECEIPT: usize = 8;
 /// A receipt waits this long for something to travel with, or for the next packet.
 const RECEIPT_WAITS: Duration = Duration::from_millis(25);
 /// The time to an answer before one was measured, and the finest step of the timers.
-const FIRST_GUESS: Duration = Duration::from_millis(333);
+const FIRST_GUESS: Duration = crate::limits::FIRST_GUESS;
 const FINEST: Duration = Duration::from_millis(1);
 /// Bytes that wait for a receipt at most, and lossy ones that wait to be sent.
 const SEND_WINDOW: u64 = 2 << 20;
@@ -399,7 +399,8 @@ impl Pair {
     fn next(&self) -> Option<Instant> {
         let client = match &self.call {
             Some(call) if self.client.over.is_none() => {
-                let silent = (!call.pausing).then(|| call.since + self.client.limits.silence);
+                let silent =
+                    (!call.pausing).then(|| call.since + self.client.limits.silence.min(self.client.limits.answer));
                 [Some(call.at), silent, self.client.leaving].into_iter().flatten().min()
             }
             _ => self.client.next(),
@@ -416,7 +417,7 @@ impl Pair {
         if let Some(call) = self.call.as_mut().filter(|_| self.client.over.is_none()) {
             if let Some(reason) = self.client.asked_to_end(now) {
                 self.client.end(reason, now, up);
-            } else if !call.pausing && now >= call.since + self.client.limits.silence {
+            } else if !call.pausing && now >= call.since + self.client.limits.silence.min(self.client.limits.answer) {
                 self.client.end(Reason::Silent, now, up);
             } else if now >= call.at {
                 if call.pausing {
