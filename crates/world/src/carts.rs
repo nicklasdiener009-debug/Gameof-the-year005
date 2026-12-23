@@ -4,11 +4,11 @@
 
 use crate::commands::{Who, BUILD_REACH_MM, HAND_REACH_MM};
 use crate::{stacks, World};
-use ff_animals::carts::{plan, road_free, Built, Cart, Phase, Route, Yards, MOST_STOPS, YARD};
+use ff_animals::carts::{plan, road_free, yard_kind, Built, Cart, Phase, Route, Yards, MOST_STOPS};
 use ff_api::{Audience, BuildKind, EntityId, Event, Refusal, RouteStop, SiteChange, Stack, TeamId};
 use ff_base::Pos;
 use ff_building::Shape;
-use ff_content::{Amounts, TransportId};
+use ff_content::{Amounts, MachineId, TransportId, TransportKind};
 use std::sync::Arc;
 
 /// The buildings as one team sees them.
@@ -20,18 +20,37 @@ impl Built for Of<'_> {
         if built.team != self.1 {
             return Err(Refusal::NotYours {});
         }
-        let yard = self.0.content.find_machine(YARD);
         match built.shape {
-            Shape::Block { kind: BuildKind::Machine { id }, pos, .. } if Some(id) == yard => Ok(pos),
+            Shape::Block { kind: BuildKind::Machine { id }, pos, .. } if yard_kind(&self.0.content, id).is_some() => {
+                Ok(pos)
+            }
             _ => Err(Refusal::NotPossibleHere {}),
         }
     }
     fn distance(&self, entity: EntityId, from: Pos) -> u64 {
         self.0.building.distance(&self.0.content, entity, from).unwrap_or(u64::MAX)
     }
+    fn way(&self, entity: EntityId) -> TransportKind {
+        self.0.yard_way(entity).unwrap_or(TransportKind::Cart)
+    }
+    fn water(&self, x: i32, z: i32) -> Option<i32> {
+        self.0.map.land().water(x, z)
+    }
 }
 
 impl World {
+    fn yard_machine(&self, entity: EntityId) -> Option<MachineId> {
+        match self.building.get(entity)?.shape {
+            Shape::Block { kind: BuildKind::Machine { id }, .. } => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Which vehicles load at this building.
+    fn yard_way(&self, entity: EntityId) -> Option<TransportKind> {
+        yard_kind(&self.content, self.yard_machine(entity)?)
+    }
+
     pub(crate) fn is_yard(&self, entity: EntityId, team: TeamId) -> bool {
         Of(self, team).yard(entity).is_ok()
     }
@@ -78,6 +97,11 @@ impl World {
         let content = Arc::clone(&self.content);
         let there = self.carts.check_add(&content, route, kind, who.team)?;
         let stop = self.stop_near(who, &there.stops)?;
+        // A barge needs docks, a rail cart rail yards.
+        let way = content.transport(kind).map(|t| t.kind);
+        if there.stops.first().and_then(|s| self.yard_way(s.yard)) != way {
+            return Err(Refusal::NotPossibleHere {});
+        }
         if !self.progress.team(who.team).is_some_and(|t| t.may_build_transport(kind)) {
             return Err(Refusal::NotUnlocked {});
         }
@@ -98,7 +122,14 @@ impl World {
         let route = self.carts.route(cart.route).filter(|_| matches!(cart.phase, Phase::Stop { .. }));
         let far = match route.and_then(|r| r.stops.get(usize::from(cart.stop))) {
             Some(stop) => Of(self, who.team).distance(stop.yard, who.pos),
-            None => self.carts.place(cart, self.tick(), &*self.map).distance(who.pos),
+            None => {
+                let mut at = self.carts.place(cart, self.tick(), &*self.map);
+                // A barge floats on the water, not on its bed.
+                if self.content.transport(cart.kind).is_some_and(|t| t.kind == TransportKind::Boat) {
+                    at.y = self.map.land().water(at.x, at.z).map_or(at.y, |w| at.y.max(w));
+                }
+                at.distance(who.pos)
+            }
         };
         (far <= reach).then_some(()).ok_or(Refusal::TooFar {})
     }
@@ -153,7 +184,7 @@ impl Yards for World {
         if !self.is_yard(yard, team) {
             return None;
         }
-        let slots = self.content.machine(self.content.find_machine(YARD)?)?.slots;
+        let slots = self.content.machine(self.yard_machine(yard)?)?.slots;
         Some((slots, self.factory.view(&self.content, yard)?.inside))
     }
     fn take(&mut self, yard: EntityId, s: Stack) -> bool {

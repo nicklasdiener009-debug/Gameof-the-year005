@@ -1031,11 +1031,14 @@ mod here {
 
     #[test]
     fn geese_hear_a_raider_and_soft_boots_get_closer() {
-        for (boots, heard) in [(false, 1), (true, 0)] {
+        for (boots, fed, heard) in [(false, true, 1), (true, true, 0), (false, false, 0)] {
             let (mut g, all) = at_war(&[("Eve", 1)]);
             g.conjure(&["timber_frame", "iron_wire", "fodder"]);
             let a = home(&g, 0);
             let pen = g.place("goose_pen", a.x - 6000, a.z + 14_000, 0);
+            if fed {
+                feed(&mut g, pen, a.x - 6000, a.z + 9500);
+            }
             begin(&mut g, &all);
             if boots {
                 give(&mut g, all[1], "soft_boots");
@@ -1047,6 +1050,54 @@ mod here {
             seconds(&mut g, 31);
             assert_eq!(rang(&g.w.take_events(), pen), heard, "soft boots: {boots}");
         }
+    }
+
+    /// Walks there and puts one fodder into the pen or kennel.
+    fn feed(g: &mut Game, home: EntityId, x: i32, z: i32) {
+        g.conjure(&["fodder"]);
+        g.walk(x, z);
+        g.act(PlayerCommand::Put { entity: home, item: g.item("fodder"), amount: 1 });
+    }
+
+    #[test]
+    fn dogs_tell_where_the_thief_of_a_key_part_is() {
+        let mut kennel = None;
+        let (mut g, all, bench, _, _) = with_a_part_and(|g, a| {
+            g.conjure(&["carved_oak", "iron_grate", "leather"]);
+            let id = g.place("kennel", a.x - 6000, a.z + 14_000, 0);
+            feed(g, id, a.x - 6000, a.z + 9500);
+            kennel = Some(id);
+        });
+        let kennel = kennel.unwrap();
+        g.w.take_events();
+        seconds(&mut g, 31);
+        assert_eq!(rang(&g.w.take_events(), kennel), 0, "nothing to smell yet");
+        let take = PlayerCommand::Take { entity: kennel, item: g.item("fodder"), amount: 1 };
+        let a = home(&g, 0);
+        go(&mut g, all[1], a.x - 6000, a.z + 9500);
+        assert_eq!(g.try_as(all[1], take), Err(Refusal::NotPossibleHere {}), "the dogs' food stays");
+        go(&mut g, all[1], a.x - 1000, a.z);
+        pull(&mut g, all[1], bench);
+        let barked = |e: &Event| matches!(e, Event::AlarmRang { tool, site: Some(_), .. } if *tool == kennel);
+        assert!(g.w.take_events().iter().any(barked));
+    }
+
+    #[test]
+    fn a_kennel_eats_its_fodder_and_keeps_it_over_a_save() {
+        let (mut g, _) = at_war_with(&[("Eve", 1)], |c| {
+            c.balance.insert("raid_fodder_seconds".into(), 10);
+        });
+        g.conjure(&["carved_oak", "iron_grate", "leather"]);
+        let a = home(&g, 0);
+        let kennel = g.place("kennel", a.x - 6000, a.z + 14_000, 0);
+        feed(&mut g, kennel, a.x - 6000, a.z + 9500);
+        let inside = |g: &Game| g.w.factory().view(g.w.content(), kennel).unwrap().inside.len();
+        assert_eq!(inside(&g), 1);
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        assert_eq!(inside(&g), 1);
+        seconds(&mut g, 11);
+        assert_eq!(inside(&g), 0);
+        g.assert_balanced();
     }
 
     #[test]
