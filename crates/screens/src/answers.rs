@@ -302,6 +302,12 @@ impl Screens {
     }
 
     fn chest(&self, entity: u64) -> Option<Value> {
+        if let Some(parcel) = self.game.parcels.iter().find(|p| p.entity == entity) {
+            let slots = parcel.holds.len();
+            return Some(
+                json!({"entity": entity, "parcel": true, "slots": slots, "stacks": self.stacks(&parcel.holds)}),
+            );
+        }
         let at = self.game.machine(entity)?;
         let m = self.all.machines.get(&at.machine)?;
         Some(
