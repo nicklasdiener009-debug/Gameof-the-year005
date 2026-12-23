@@ -1,10 +1,15 @@
-# Handover: rendering and performance (2026-12-22)
+# Handover: rendering and performance (2026-12-23)
 
-**On main:** quality levels, splitters, pipes, tanks, lifts, horses and carts (pull request 129); doors and gates, chest pointer, liquids, pipe cross, parts seen only in some states, see-through glass (pull request 169). The last has not run in Unreal.
+**Merged:** drawing of factories with pipes, tanks, lifts, doors, chests, part states and glass; stand-ins for the planned machines; machine speed and upper floors; rail carts and barges; only near things are drawn (600 m belts, 1,200 m everything); other players show what they do, hold and wear; a draft budget for the 2 km extraction map (`docs/plan/DRAWING.md`).
 
-**Now:** work that needs no Unreal. `docs/plan/DRAWING-MACHINES.md` plans the drawing of the new machines; the step from simulation to drawing was measured and is cheap.
+**In review:** pull request 235, the game smooths edges the older, cheaper way.
 
-**Open, for when visuals are taken up:**
-1. Run it all in Unreal.
-2. Measurements from the MacBook (`costs --levels` for yard, brook, factory): final settings, a budget per area in ms and triangles, and whether 60 pictures a second is reachable. So far about 44 to 73 ms at best settings, 28 to 31 ms with `--fast`.
-3. The simulation doesn't send the states of traps and bells yet; `Scene::becomes` is ready for them.
+**Others do it:** live fighters in Unreal belong to the characters thread. `FFOthers` must not draw a player twice once it does.
+
+**Open, newest first:**
+1. Raid things on screen with stand-ins (walls breaking, carried key part, warnings). Raid events are in `crates/api/src/event.rs`; check what of them reaches the client (`crates/client-core/include/ff_client.h`) once pull requests 211 and 213 are merged.
+2. Frame time: Unreal's clouds cost 10 to 12 ms (area look, own sky in pull request 75). Then measure again on the MacBook (`costs --levels` for yard, brook, factory).
+3. The player shapes and recent drawing changes have never been seen running in Unreal.
+4. Models thread is adding goods and three machines as `models-4` next to `rendering/models-3/` in the shared folder.
+
+**Tools:** ask the builds thread "compile <commit>" for Unreal. A full local check takes about 8 minutes on 4 cores; `tools/budget` test `a_fifth_slower_is_caught_every_time` can fail under load and passes alone.
