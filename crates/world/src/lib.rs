@@ -15,6 +15,7 @@ mod crests;
 mod defences;
 mod fights;
 mod guards;
+mod guests;
 mod lessons;
 mod market;
 mod mounts;
@@ -28,10 +29,11 @@ mod travel;
 mod walls;
 
 pub use fights::{Fights, Group, Hurt, Wish};
+pub use guests::{Guest, Guests};
 pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
-pub use raids::RaidNews;
+pub use raids::{Bound, RaidNews};
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};
@@ -75,6 +77,7 @@ pub struct World {
     crests: BTreeMap<TeamId, u8>,
     sites: Sites,
     hours: RaidHours,
+    guests: guests::Guests,
     expedition: Option<round::Expedition>,
     /// Only those that are not how everybody starts.
     looks: BTreeMap<PlayerId, Look>,
@@ -119,6 +122,7 @@ impl World {
             crests: BTreeMap::new(),
             sites,
             hours,
+            guests: Default::default(),
             expedition: None,
             looks: BTreeMap::new(),
             travel: None,

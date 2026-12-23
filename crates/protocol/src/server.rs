@@ -108,6 +108,9 @@ messages! {
         /// `leaves` the step at which the exit lets this player out. `chests` are those
         /// within reach of the eye, 10 m: number, item and how many.
         39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
+        /// Before a `Bye` with `Crossing`: the other world's server is at `address`, and
+        /// `ticket` is the token to come in with. Its next `Bye` with `Crossing` means home.
+        45 Abroad { address: String, ticket: String } Reliable 512;
     }
 }
 
@@ -306,6 +309,8 @@ wire_struct! {
         pub bound: bool,
         pub raiding: bool,
         pub raided: bool,
+        /// The raid in another world that members can cross to, 0 when there is none.
+        pub away: u64,
     }
 }
 
@@ -581,6 +586,7 @@ impl ServerMessage {
                     && crate::kinds::rising(news.clocks.iter().map(|c| c.clock))
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
+            Self::Abroad { address, ticket } => address.len() <= crate::LONGEST_ADDRESS && ticket.len() <= 128,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
             Self::Welcome { code, .. } => code.fits(),
             Self::Party { ready, .. } => ready.len() <= MOST_PARTY,

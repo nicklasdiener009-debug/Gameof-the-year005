@@ -33,6 +33,7 @@ const FIGHTS: u32 = 10;
 const PARCELS: u32 = 11;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
+const GUESTS: u32 = 30;
 /// The market's prices and what was made and sold since its last bell. Only there once
 /// somebody has.
 const MARKET: u32 = 20;
@@ -46,7 +47,7 @@ const LOOKS: u32 = 26;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 17] = [
+const LAYOUTS: [(u32, u16); 18] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -64,6 +65,7 @@ const LAYOUTS: [(u32, u16); 17] = [
     (CRESTS, 1),
     (CACHES, 1),
     (LOOKS, 1),
+    (GUESTS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -127,6 +129,7 @@ impl World {
             !self.crests.is_empty(),
             !self.emptied.is_empty(),
             !self.looks.is_empty(),
+            !self.guests.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -157,6 +160,7 @@ impl World {
             RAIDS => self.hours.write(out),
             FIGHTS => self.fights.write(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
+            GUESTS => self.guests.put(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
             MARKET => out.extend(self.market_state().expect("market section")),
@@ -185,6 +189,7 @@ impl World {
         let round = parts.remove(&(ROUND, 0));
         let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
+        let guests = parts.remove(&(GUESTS, 0));
         let market = parts.remove(&(MARKET, 0));
         let crests = parts.remove(&(CRESTS, 0));
         let emptied = parts.remove(&(CACHES, 0));
@@ -233,6 +238,9 @@ impl World {
         }
         if let Some(bytes) = round {
             world.expedition = Some(read("round", bytes, names, |r| crate::round::Expedition::read(&world, r))?);
+        }
+        if let Some(bytes) = guests {
+            world.guests = read("guests", bytes, names, |r| crate::guests::Guests::read(&world, r))?;
         }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
@@ -370,6 +378,12 @@ impl World {
             for (item, n) in &t.left {
                 add(*item, 0, &[], &[*n]);
             }
+        }
+        for (item, n) in &self.guests.brought {
+            add(*item, 0, &[*n], &[]);
+        }
+        for (item, n) in &self.guests.left {
+            add(*item, 0, &[], &[*n]);
         }
         for (item, b) in &self.balance {
             let came = [b.gathered, b.crafted, b.refunded, b.bought];

@@ -82,5 +82,5 @@ Seven Lights | 40 sun_lamp, 100 deferent_arm, 300 gilt_brass | sun_sphere, moon_
 Dials of Heaven | 60 planet_arm, 100 clock_dial, 100 star_chart | moon_dial, calendar_wheel, zodiac_dial, eclipse_work, leap_cam, month_ring, feast_table, zodiac_tile, starry_vault | |
 Automata | 50 moon_dial, 400 damask_pinion, 200 gilded_panel | chime_drum, automaton_joint, automaton_figure, automaton_procession, cam_stack, wax_face, silk_robe, voice_pipe, crowing_cock | |
 The Great Movement | 40 automaton_figure, 50 calendar_wheel, 60 astrolabe | master_regulator, planetary_train, heavens_movement, star_heart, balance_rod, even_force_drive, clock_cabinet | |
-Last Defences | 100 automaton_joint, 100 lodestone_needle, 40 balance_rod | guard_body, homing_core, hollow_heart, winding_key, touchstone | clockwork_guard, homing_stone, false_heart |
+Last Defences | 100 automaton_joint, 100 lodestone_needle, 40 balance_rod | guard_body, homing_core, hollow_heart, winding_key, touchstone | clockwork_guard, homing_stone |
 The Portal | 40 master_regulator, 100 astrolabe, 500 electrum, 10 star_heart | portal_keystone | portal |

@@ -204,6 +204,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         bound: true,
                         raiding: false,
                         raided: true,
+                        away: 0,
                     },
                     clocks: vec![ClockNews {
                         clock: ClockId(2),
@@ -218,7 +219,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![
                 14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 5, 6, 1, 7, 110, 8, 1, 3, 2, 2, 5, 0,
-                3, 200, 1, 1, 1, 4, 2, 1, 0, 1, 1, 2, 1, 1, 1, 4, 5, 1, 6, 1, 2, 9,
+                3, 200, 1, 1, 1, 4, 2, 1, 0, 1, 0, 1, 2, 1, 1, 1, 4, 5, 1, 6, 1, 2, 9,
             ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
@@ -303,6 +304,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![39, 172, 2, 144, 3, 1, 9, 1, 1, 3, 5],
         ),
+        (Abroad { address: "ab".into(), ticket: "c".into() }, Reliable, vec![45, 2, 97, 98, 1, 99]),
     ]
 }
 

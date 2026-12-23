@@ -105,6 +105,8 @@ impl World {
             }
             ServerCommand::NoRaid { team, hour } => self.no_raid(*team, *hour).map(|()| None),
             ServerCommand::RaidCloses { raid, called_off } => self.raid_closes(*raid, *called_off).map(|()| None),
+            ServerCommand::VisitRaid { raid, name, trip, goods } => self.visit(*raid, name, *trip, goods).map(Some),
+            ServerCommand::VisitSettled { trip } => self.visit_settled(*trip).map(|()| None),
             ServerCommand::MatchHere { hour } => self.match_here(*hour).map(|()| None),
         }
     }
@@ -117,7 +119,8 @@ impl World {
         if self.players.all().any(|(id, p)| p.name == name && self.round().is_some_and(|r| r.finished(id))) {
             return Err(Refusal::Busy {});
         }
-        let team = self.players.all().find(|(_, p)| p.name == name).map_or(team, |(_, p)| p.team);
+        let known = self.players.all().find(|(id, p)| p.name == name && p.team.0 < 1 << 15 && !self.is_guest(*id));
+        let team = known.map_or(team, |(_, p)| p.team);
         let new_team = match self.progress.team(team) {
             Some(_) => None,
             None => {
@@ -153,14 +156,14 @@ impl World {
     }
 
     /// A team can build on every site.
-    fn tell_sites(&mut self, team: TeamId, online: bool) {
+    pub(crate) fn tell_sites(&mut self, team: TeamId, online: bool) {
         for site in 0..self.map.sites() {
             self.change(SiteId(site), SiteChange::Online { team, online });
         }
     }
 
     /// What a team of so many delivers of the full amount for a stage.
-    fn delivery_pct(&self, members: usize) -> u16 {
+    pub(crate) fn delivery_pct(&self, members: usize) -> u16 {
         self.number(&format!("team_delivery_pct_{members}"), 100).clamp(1, 100) as u16
     }
 
@@ -201,6 +204,10 @@ impl World {
     fn player(&mut self, id: PlayerId, command: &PlayerCommand) -> Result<(), Refusal> {
         let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let who = Who { id, team: player.team, pos: player.pos };
+        // A raider from another world only walks, fights and raids.
+        if self.is_guest(id) && !guests_may(command) {
+            return Err(Refusal::NotYours {});
+        }
         use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting};
         if let Some(r) = self.round() {
             if r.pocket(id).is_none() {
@@ -320,8 +327,8 @@ impl World {
             PlayerCommand::Damage { structure } => self.strike_wall(who, structure),
             PlayerCommand::UseHomingStone {} => self.use_homing_stone(who),
             PlayerCommand::BeatTool { structure, item } => self.beat_tool(who, structure, item),
-            // Nobody can go to another world yet.
-            PlayerCommand::Cross { .. } | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Cross { raid } => self.cross_over(who, raid),
+            PlayerCommand::Exit {} => self.guest_exit(id),
             PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
             PlayerCommand::Replace { entity, kind } => self.replace(who, entity, kind),
             PlayerCommand::Refit { entity, kind } => self.refit(who, entity, kind),
@@ -360,11 +367,6 @@ impl World {
             return Err(Refusal::NotPossibleHere {});
         }
         let team = self.progress.team(who.team).ok_or(Refusal::NotUnlocked {})?;
-        // Its kind would tell every client what it is: a hollow heart goes into a real
-        // machine instead, see `put_heart_in`.
-        if matches!(*kind, BuildKind::Machine { id } if content.machine(id).is_some_and(|m| m.id == "false_heart")) {
-            return Err(Refusal::NotPossibleHere {});
-        }
         let (size, unlocked) = match *kind {
             BuildKind::Machine { id } => (content.machine(id).map(|m| m.size), team.may_build_machine(id)),
             BuildKind::Junction { id } => (content.transport(id).map(|t| t.size), team.may_build_transport(id)),
@@ -383,6 +385,9 @@ impl World {
         match kind {
             BuildKind::Structure { .. } => self.may_change_walls(who.team, site)?,
             _ => self.may_claim(who.team, site)?,
+        }
+        if self.is_defence(kind) && !self.hours.rules.room_for_tool(self.tools_at(site)) {
+            return Err(Refusal::NoRoom {});
         }
         let bodies = self.in_the_way(who.team);
         let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn);
@@ -875,6 +880,9 @@ impl World {
             return Err(Refusal::NotPossibleHere {});
         }
         self.may_touch_parts(who.team)?;
+        if !self.hours.rules.room_for_tool(self.tools_at(site)) {
+            return Err(Refusal::NoRoom {});
+        }
         let change = SiteChange::KeyPart { entity, inside: true };
         self.factory.check(&self.content, site, &change)?;
         let part = vec![(item, 1)];
@@ -898,6 +906,9 @@ impl World {
             return Err(Refusal::NotPossibleHere {});
         }
         self.may_touch_parts(who.team)?;
+        if !self.hours.rules.room_for_tool(self.tools_at(site)) {
+            return Err(Refusal::NoRoom {});
+        }
         let change = SiteChange::KeyPart { entity, inside: true };
         self.factory.check(&self.content, site, &change)?;
         let heart = vec![(item, 1)];
@@ -1187,4 +1198,21 @@ fn netted(mut back: Amounts, cost: &Amounts) -> (Amounts, Amounts) {
     due.retain(|(_, n)| *n > 0);
     back.retain(|(_, n)| *n > 0);
     (due, back)
+}
+
+fn guests_may(command: &PlayerCommand) -> bool {
+    use PlayerCommand as C;
+    matches!(
+        command,
+        C::Move { .. }
+            | C::Draw {}
+            | C::Sheathe {}
+            | C::Fight { .. }
+            | C::Damage { .. }
+            | C::Steal { .. }
+            | C::DropPart {}
+            | C::PickUpPart {}
+            | C::BeatTool { .. }
+            | C::Exit {}
+    )
 }

@@ -434,6 +434,7 @@ fn raid(client: &Client) -> ff_screens::Raid {
         ends_s: (number("raid_length_seconds") - seconds(now.saturating_sub(news.starts))).max(0.0),
         members,
         agree_need: news.needed.into(),
+        abroad: news.away,
         refused: if f64::from(stage) < number("raid_first_stage") { "stage".to_owned() } else { String::new() },
         ..Default::default()
     }
@@ -909,6 +910,7 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             Some(true) => PlayerCommand::SignUp { hour: client.progress().raid.hour },
             _ => PlayerCommand::CancelSignUp {},
         },
+        "raid_cross" => PlayerCommand::Cross { raid: client.progress().raid.away },
         "set_filter" => {
             let port = wish["port"].as_u64().and_then(|p| u8::try_from(p).ok()).ok_or("invalid")?;
             let filter = match text("rule") {

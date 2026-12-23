@@ -997,12 +997,12 @@ impl View {
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::Repair { .. }
-            | PlayerCommand::PickUpPart {} => {}
+            | PlayerCommand::PickUpPart {}
+            | PlayerCommand::Cross { .. } => {}
             // Not part of the world yet.
-            PlayerCommand::Cross { .. }
-            | PlayerCommand::Exit {}
-            | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Exit {} | PlayerCommand::BeatTool { .. } | PlayerCommand::UseHomingStone {} => {
+                return Err(Refusal::NotPossibleHere {})
+            }
         }
         Ok(vec![])
     }

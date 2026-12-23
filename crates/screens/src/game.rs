@@ -194,6 +194,8 @@ pub struct Raid {
     pub ends_s: f64,
     pub members: Vec<Member>,
     pub agree_need: usize,
+    /// The raid in another world that the member can go over to, 0 when there is none.
+    pub abroad: u64,
     /// Why the team can't sign up: `stage`, `hours`, `absent`, `suffered` or `busy`. Empty when it can.
     pub refused: String,
     /// Faster machines for going out, and for how many played days that still holds.

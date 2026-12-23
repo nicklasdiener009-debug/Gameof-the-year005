@@ -102,6 +102,8 @@
     "TripEnded": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "TripOpened": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "TurnAway": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "VisitRaid": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "VisitSettled": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Join": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Leave": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "HourAhead": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
@@ -179,6 +181,7 @@
     "Parcels": {"silent": "state; taking things down has its own sound"},
     "TradeOffers": {"silent": "state, shown on the screen of a cart yard"},
     "Party": {"silent": "state; no sound yet"},
+    "Abroad": {"silent": "where to cross to; the crossing itself has no sound yet"},
     "Round": {"silent": "state; no sound yet"}
   },
   "End": {
