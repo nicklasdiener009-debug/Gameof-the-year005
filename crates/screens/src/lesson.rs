@@ -135,11 +135,8 @@ impl Screens {
     /// What else is worth knowing just now, as a key in `crates/menus/text/hud.json`: first what
     /// the player can act on, then what belongs to this lesson. Not every lesson has words.
     fn tip(&self, unlock: &str) -> String {
-        let hurt = self.game.body.iter().any(|b| b.health < b.most || !b.wounds.is_empty());
         let no_guild = self.game.guild.is_empty() && self.guilds_open();
-        if hurt {
-            "tip.hurt".to_owned()
-        } else if self.game.raid.phase == "open" {
+        if self.game.raid.phase == "open" {
             "tip.raid".to_owned()
         } else if no_guild {
             "tip.guild".to_owned()
@@ -179,8 +176,6 @@ mod tests {
         assert_eq!(s.lesson()["tip"], "tip.guild");
         s.game.raid.phase = "open".into();
         assert_eq!(s.lesson()["tip"], "tip.raid");
-        s.game.body = serde_json::from_value(json!([{"id": "chest", "health": 3.0, "most": 10.0}])).unwrap();
-        assert_eq!(s.lesson()["tip"], "tip.hurt");
     }
 
     fn screens(deeds: Value, unlocked: Value) -> Screens {

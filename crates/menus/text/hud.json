@@ -70,7 +70,6 @@
 	"find.theirs": "Another team is opening it: {n}%",
 	"find.contested": "Fought over. Drive them off.",
 	"find.yours": "Yours. Still in it: {n}. Stand by it.",
-	"tip.hurt": "You are hurt. Press {k_health} and choose the part to see what helps it.",
 	"tip.raid": "A Raid Hour is coming. Press {k_raid} to see it and sign your team up.",
 	"tip.guild": "The guilds take members now, and your first is free. Press {k_stage}, then Guilds.",
 	"tip.first_camp": "With others: {k_ping} points at what you see, {k_chat} talks, {k_map} opens the map.",

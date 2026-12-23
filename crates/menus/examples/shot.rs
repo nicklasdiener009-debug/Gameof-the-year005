@@ -219,6 +219,8 @@ fn main() {
         ("build_menu", "B"),
         ("interact", "E"),
         ("build_place", "Left mouse"),
+        ("build_copy", "V"),
+        ("blueprints", "L"),
         ("map", "M"),
         ("menu", "Escape"),
     ]
