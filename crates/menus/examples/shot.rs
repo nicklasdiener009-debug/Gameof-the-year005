@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-struct Sample(ff_screens::Screens, Arc<Shape>);
+struct Sample(ff_screens::Screens, Arc<Shape>, Value);
 
 /// The land of a map pack, or without one a made-up hill by the sea.
 fn land(pack: Option<&str>) -> Shape {
@@ -36,6 +36,14 @@ fn land(pack: Option<&str>) -> Shape {
 
 impl Door for Sample {
     fn ask(&self, q: &Value) -> Value {
+        if q["ask"] == "season" {
+            return self.2.clone();
+        }
+        // The game answers this one itself, not the screens.
+        if q["ask"] == "blueprints" {
+            let sample = include_str!("../../screens/sample/blueprints.json");
+            return serde_json::from_str(sample).expect("the blueprints");
+        }
         self.0.ask(q)
     }
     fn land(&self) -> Option<Arc<Shape>> {
@@ -169,7 +177,10 @@ fn main() {
     let game = option("game=").map_or(root.join("crates/screens/sample/game.json"), Into::into);
     let game = serde_json::from_str(&std::fs::read_to_string(game).expect("the game")).expect("a game");
     let all = ff_screens::Catalogue::load(&root.join("content"), "en").expect("the content");
-    let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))));
+    let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))), Value::Null);
+    if let Some(season) = option("season=") {
+        door.2 = serde_json::from_str(season).expect("a season");
+    }
     let drawn = std::fs::read_to_string(root.join("crates/screens/sample/map.json")).expect("what is on the map");
     let drawn: Value = serde_json::from_str(&drawn).expect("a map");
     door.0.game.land = serde_json::from_value(drawn["land"].clone()).expect("a land");
@@ -211,6 +222,8 @@ fn main() {
         menus.settings.insert(what.into(), to.into());
     }
     menus.settings.insert("upside_down".into(), true.into());
+    menus.settings.insert("quality".into(), (-1).into());
+    menus.settings.insert("fullscreen".into(), true.into());
     menus.settings.insert("text".into(), option("text=").map_or(100.0, |n| n.parse().expect("a percentage")).into());
     let keys = ff_menus::Keys { labels: menus.play.keys.clone(), names: menus.play.keys.clone(), taken: vec![] };
     menus.set(menus.settings.clone(), keys);

@@ -28,8 +28,11 @@ const fn range(name: &'static str, low: f64, high: f64, step: f64, unit: &'stati
     Knob { name, range: Some(Range { low, high, step, unit }) }
 }
 
+/// A range whose numbers have names: the word for 2 is this and ".2".
+const QUALITY: &str = "settings.quality";
+
 /// The headlines on the left with what stands under them.
-const KNOBS: [(&str, &[Knob]); 3] = [
+const KNOBS: [(&str, &[Knob]); 4] = [
     (
         "settings.look",
         &[
@@ -45,6 +48,11 @@ const KNOBS: [(&str, &[Knob]); 3] = [
             range("machines", 0.0, 100.0, 5.0, "settings.percent"),
             range("music", 0.0, 100.0, 5.0, "settings.percent"),
         ],
+    ),
+    (
+        "settings.picture",
+        // -1 is what the game came with.
+        &[range("quality", -1.0, 2.0, 1.0, QUALITY), Knob { name: "fullscreen", range: None }],
     ),
     (
         "settings.calm",
@@ -108,7 +116,10 @@ const KEYS: [(&str, &[&str]); 3] = [
             "build_redo",
         ],
     ),
-    ("settings.keys_open", &["interact", "weapon", "bag", "map", "planner", "stage", "health", "help", "menu"]),
+    (
+        "settings.keys_open",
+        &["interact", "weapon", "bag", "map", "planner", "blueprints", "stage", "health", "raid", "help", "menu"],
+    ),
 ];
 
 /// `online`: there is a server. `invite` is the line that lets friends in, or "" when they may not come.
@@ -266,7 +277,11 @@ fn turn(ui: &mut Ui, kit: &Kit, knob: &Knob, now: &mut Value) -> bool {
     let p = ui.painter();
     let near = r.hovered() || r.has_focus() || r.is_pointer_button_down_on();
     kit.write(p, on.min + vec2(0.0, 12.0), Align2::LEFT_CENTER, &words, BODY, TEXT, Weight::Regular);
-    let number = kit.words.with(range.unit, &[("n", &kit.words.number(new, 0))]);
+    let number = if range.unit == QUALITY {
+        kit.say(&format!("{QUALITY}.{}", new as i64))
+    } else {
+        kit.words.with(range.unit, &[("n", &kit.words.number(new, 0))])
+    };
     kit.write(p, on.right_top() + vec2(0.0, 12.0), Align2::RIGHT_CENTER, &number, BODY, HEAD, Weight::Bold);
     let part = (((new - range.low) / (range.high - range.low)) as f32).clamp(0.0, 1.0);
     fine::lever(p, rail, part, 1.0, near);
@@ -275,4 +290,27 @@ fn turn(ui: &mut Ui, kit: &Kit, knob: &Knob, now: &mut Value) -> bool {
         *now = json!(new);
     }
     new != old
+}
+
+#[cfg(test)]
+mod tests {
+    use super::KEYS;
+
+    /// An action of the engine that has no row can't be given another key, and it still moves
+    /// when another action takes its key.
+    #[test]
+    fn every_action_of_the_engine_has_its_row() {
+        let engine = include_str!("../../../../unreal/Source/FFPlayer/Private/FFKeys.cpp");
+        let words = include_str!("../../text/settings.json");
+        let actions: Vec<&str> = engine
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("{TEXT(\"")?.split_once("\"), EKeys::"))
+            .map(|(name, _)| name)
+            .collect();
+        assert!(actions.len() > 20, "the list in FFKeys.cpp isn't read any more: {actions:?}");
+        for action in actions {
+            assert!(KEYS.iter().any(|(_, rows)| rows.contains(&action)), "no row for {action}");
+            assert!(words.contains(&format!("\"settings.key.{action}\"")), "no words for {action}");
+        }
+    }
 }

@@ -273,6 +273,41 @@ crafter, stage 2, 700 wide, 600 high, 1100 deep.
 - Slot **mount**, from tier 1 (Pumped Cooper's Filling House): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Cooper's Filling House (key part pumped_heart), Striking Cooper's Filling House (key part striking_heart), Star Cooper's Filling House (key part star_heart)
 
+## Ore Washer (`ore_washer`)
+
+crafter, stage 2, 800 wide, 600 high, 1200 deep.
+
+| Port | Kind | Flow | Position x, y, z | Faces |
+|---|---|---|---|---|
+| belt_in_1 | belt | in | 0, 100, -600 | south |
+| pipe_in_1 | pipe | in | -200, 250, -600 | south |
+| belt_out_1 | belt | out | -200, 100, 600 | north |
+| belt_out_2 | belt | out | 200, 100, 600 | north |
+| drive | shaft | in | -400, 150, 0 | west |
+| drive_2 | shaft | in | 400, 150, 0 | east |
+
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 400, 100, 300; supply opening for a pipe at 400, 250, 300
+- Slot **mount**, from tier 1 (Pumped Ore Washer): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
+- Better tiers: Pumped Ore Washer (key part pumped_heart), Striking Ore Washer (key part striking_heart), Star Ore Washer (key part star_heart)
+
+## Rendering Vat (`rendering_vat`)
+
+crafter, stage 2, 600 wide, 700 high, 700 deep.
+
+| Port | Kind | Flow | Position x, y, z | Faces |
+|---|---|---|---|---|
+| belt_in_1 | belt | in | 0, 100, -350 | south |
+| pipe_in_1 | pipe | in | -250, 250, -350 | south |
+| pipe_in_2 | pipe | in | 100, 250, -350 | south |
+| belt_out_1 | belt | out | 0, 100, 350 | north |
+| pipe_out_1 | pipe | out | -150, 250, 350 | north |
+| drive | shaft | in | -300, 150, 0 | west |
+| drive_2 | shaft | in | 300, 150, 0 | east |
+
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 300, 100, 200; supply opening for a pipe at 300, 250, 200
+- Slot **mount**, from tier 1 (Pumped Rendering Vat): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
+- Better tiers: Pumped Rendering Vat (key part pumped_heart), Striking Rendering Vat (key part striking_heart), Star Rendering Vat (key part star_heart)
+
 ## Grand Workshop (`grand_workshop`)
 
 crafter, stage 2, 2200 wide, 1000 high, 1600 deep.
@@ -385,6 +420,16 @@ storage, stage 2, 600 wide, 600 high, 600 deep.
 |---|---|---|---|---|
 | pipe_in_1 | pipe | in | -150, 250, -300 | south |
 | pipe_out_1 | pipe | out | -150, 250, 300 | north |
+
+
+## Millpond Wheel (`millpond_wheel`)
+
+power_storage, stage 2, 400 wide, 900 high, 900 deep.
+
+| Port | Kind | Flow | Position x, y, z | Faces |
+|---|---|---|---|---|
+| feed | shaft | in | 200, 150, 0 | east |
+| drive | shaft | out | -200, 150, 0 | west |
 
 
 ## Cart Yard (`cart_stop`)

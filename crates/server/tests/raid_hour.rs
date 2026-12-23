@@ -1,5 +1,7 @@
 //! The server tells the world when the next full hour begins, and players sign up for it.
 
+#[path = "common/clocked.rs"]
+mod clocked;
 mod common;
 
 use common::*;
@@ -22,7 +24,9 @@ fn two_teams_sign_up_and_a_restart_keeps_it() {
     content.balance.insert("raid_first_stage".into(), 1);
     content.balance.insert("raid_first_played_hours".into(), 0);
     let options = || Options { clock: half_past, ..open() };
-    let mut s = Stage::with("raid-hour", Duration::ZERO, content);
+    // On the game's clock: without waiting, a busy machine used up the 30 s before the real
+    // network had let anybody in.
+    let mut s = Stage::with("raid-hour", Duration::ZERO, content).on_the_clock();
     s.server.take();
     s.start(options());
     let (ada, eve) = (s.join("Ada", 0), s.join("Eve", 1));
@@ -34,12 +38,13 @@ fn two_teams_sign_up_and_a_restart_keeps_it() {
     s.act(eve, sign_up.clone());
     assert_eq!(s.attempt(eve, PlayerCommand::SignUp { hour: HOUR + 1 }), Err(Refusal::Invalid {}));
 
-    // Saves from before key parts could be stolen lack the empty list at the end of the
-    // raids (section 9, version 1). They are brought up on loading.
+    // Saves from before key parts, wall stores and hollow hearts lack the three empty lists
+    // at the end of the raids (section 9, version 1). They are brought up on loading.
     let today = ff_save::State::sections(s.server().game());
     let mut old = today.clone();
     let raids = old.iter_mut().find(|section| section.id == 9).unwrap();
-    assert_eq!((raids.version, raids.bytes.pop()), (2, Some(0)));
+    assert_eq!(raids.version, 3);
+    assert_eq!(raids.bytes.split_off(raids.bytes.len() - 3), [0, 0, 0]);
     raids.version = 1;
     let file = ff_save::encode(&ff_save::Head::new(1, 1, [0; 32], &old), &old);
     assert_eq!(ff_save::decode(&file).unwrap().1, today);

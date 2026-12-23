@@ -16,7 +16,10 @@ struct Game {
 
 impl Game {
     fn new() -> Self {
-        let mut content = content().unwrap();
+        Self::with(content().unwrap())
+    }
+
+    fn with(mut content: ff_content::Content) -> Self {
         // Nobody lays shafts here.
         content.machines.iter_mut().for_each(|m| m.power_w = 0);
         let mut client = Client::offline(Arc::new(content));
@@ -169,9 +172,16 @@ fn the_map_shows_the_running_game() {
 /// The hint of the lesson follows what the player does in the running game.
 #[test]
 fn the_lesson_says_what_to_do_next() {
-    let mut g = Game::new();
+    // Offline everything is unlocked, and the newest lesson is shown. Under other names the
+    // screens don't know the unlocks after the joiner's, so that its lesson is the newest.
+    let mut content = content().unwrap();
+    let joinery = content.unlocks.iter().find(|u| u.id == "joinery").unwrap().order;
+    let stage = content.find_stage("settlement");
+    let later = content.unlocks.iter_mut().filter(|u| Some(u.stage) == stage && u.order > joinery);
+    later.for_each(|u| u.id.insert_str(0, "later_"));
+    let mut g = Game::with(content);
     let hint = |g: &mut Game| g.ask(json!({"ask": "lesson"}))["hint"].clone();
-    // Offline everything is unlocked, so it is the last lesson: a joiner's bench makes cogs.
+    // A joiner's bench makes cogs.
     assert_eq!(hint(&mut g), json!({"say": "hint.build", "machine": "joiner_bench", "task": 0}));
     let bench = g.put_up("joiner_bench", 6000);
     let choose = json!({"say": "hint.choose", "machine": "joiner_bench", "recipe": "cog_wheel", "task": 0});

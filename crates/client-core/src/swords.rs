@@ -53,6 +53,19 @@ c_structs! {
         pub way: FfPoint,
     }
 
+    #[derive(Clone, Copy)]
+    pub struct FfSpell {
+        pub by: u32,
+        /// 0 gale, 1 frost, 2 ember.
+        pub spell: u32,
+        /// The middle of the mark, on what it lies on.
+        pub at: FfPoint,
+        /// How far it reaches, in metres.
+        pub radius: f32,
+        /// Seconds until it bursts.
+        pub left: f32,
+    }
+
     pub struct FfFights {
         pub size: u32,
         pub armed: u32,
@@ -66,6 +79,8 @@ c_structs! {
         pub gets_up_in: f32,
         pub arrows: *const FfArrow,
         pub arrow_count: usize,
+        pub spells: *const FfSpell,
+        pub spell_count: usize,
     }
 }
 
@@ -79,6 +94,17 @@ struct Flying {
     seconds: f64,
 }
 
+/// A mark that lies and has not burst yet.
+struct Mark {
+    by: u32,
+    spell: u8,
+    at: ff_base::Pos,
+    seconds_left: f64,
+}
+
+/// Longer than this no mark lies.
+const MARK_S: f64 = 3.5;
+
 /// Longer than this no arrow is in the air.
 const LONGEST_S: f64 = 3.2;
 
@@ -88,6 +114,8 @@ pub struct Swords {
     blows: Vec<FfBlow>,
     flying: Vec<Flying>,
     arrows: Vec<FfArrow>,
+    marks: Vec<Mark>,
+    spells: Vec<FfSpell>,
     pub face: Box<FfFights>,
 }
 
@@ -106,8 +134,18 @@ impl Default for Swords {
             gets_up_in: 0.0,
             arrows: null(),
             arrow_count: 0,
+            spells: null(),
+            spell_count: 0,
         };
-        Self { swords: vec![], blows: vec![], flying: vec![], arrows: vec![], face: Box::new(face) }
+        Self {
+            swords: vec![],
+            blows: vec![],
+            flying: vec![],
+            arrows: vec![],
+            marks: vec![],
+            spells: vec![],
+            face: Box::new(face),
+        }
     }
 }
 
@@ -139,7 +177,7 @@ fn sword(s: &crate::Sword, me: Option<ff_api::PlayerId>) -> FfSword {
         length: seconds(length.into()),
         side: s.side.into(),
         own: (Some(s.player) == me).into(),
-        weapon: s.gear[0].into(),
+        weapon: (s.gear[0] & !ff_combat::FINE).into(),
         armour: [s.gear[1], s.gear[2], s.gear[3]].map(u32::from),
     }
 }
@@ -155,6 +193,9 @@ impl Swords {
         let seconds = microseconds as f64 / 1e6;
         self.flying.iter_mut().for_each(|a| a.seconds += seconds);
         self.flying.retain(|a| a.seconds < LONGEST_S);
+        self.marks.iter_mut().for_each(|m| m.seconds_left -= seconds);
+        // one whose burst was out of earshot goes by itself
+        self.marks.retain(|m| m.seconds_left > -0.5);
     }
 
     /// True if this belongs to a fight.
@@ -170,6 +211,19 @@ impl Swords {
                 }
                 return true;
             }
+            Event::SpellAimed { by, pos, spell, steps } => {
+                let seconds_left = (f64::from(steps) / ff_base::STEPS_PER_SECOND as f64).min(MARK_S);
+                self.marks.push(Mark { by: by.0, spell, at: pos, seconds_left });
+                (9, by.0, 0, spell.into(), 0, pos)
+            }
+            Event::SpellBurst { by, pos, spell, met } => {
+                if let Some(i) = self.marks.iter().position(|m| m.by == by.0 && m.at == pos) {
+                    self.marks.remove(i);
+                }
+                (10, by.0, u32::from(met), spell.into(), 0, pos)
+            }
+            Event::Chanting { by, pos } => (8, by.0, 0, -1, 0, pos),
+            Event::SpellBroken { by, pos } => (11, by.0, 0, -1, 0, pos),
             Event::Struck { by, who, part, damage, pos } => (1, by.0, who.0, part.into(), damage, pos),
             Event::Blocked { by, who, parry, pos } => (2 + u32::from(parry), by.0, who.0, -1, 0, pos),
             Event::Clashed { by, pos } => (4, by.0, 0, -1, 0, pos),
@@ -203,5 +257,14 @@ impl Swords {
         };
         self.arrows = self.flying.iter().map(arrow).collect();
         (f.arrows, f.arrow_count) = (self.arrows.as_ptr(), self.arrows.len());
+        let spell = |m: &Mark| FfSpell {
+            by: m.by,
+            spell: m.spell.into(),
+            at: metres([m.at.x.into(), m.at.y.into(), m.at.z.into()]),
+            radius: client.spell_radius_mm(m.spell) as f32 / 1000.0,
+            left: m.seconds_left.max(0.0) as f32,
+        };
+        self.spells = self.marks.iter().map(spell).collect();
+        (f.spells, f.spell_count) = (self.spells.as_ptr(), self.spells.len());
     }
 }

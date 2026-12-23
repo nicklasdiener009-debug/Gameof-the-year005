@@ -1,6 +1,7 @@
 //! One machine: what it does now, what goes in and comes out, its recipe, speed, parts and
 //! tier. Extractors and engines use the same window without the parts they don't have.
 
+use super::gate;
 use crate::fine::{self, BRASS, NAME};
 use crate::kit::*;
 use crate::look::*;
@@ -27,13 +28,16 @@ pub struct Machine {
     lever: Option<usize>,
     /// The list has been moved to the chosen recipe.
     seen: bool,
+    /// Kind, recipe and speed of the machine whose settings were copied last.
+    copied: Option<(String, String, f64)>,
 }
 
 /// The sign and the colour of a state; the words are in machine.json.
 fn sign(state: &str) -> (&'static str, Color32) {
     match state {
-        "waiting" => ("ui.clock", BRASS),
-        "blocked" => ("ui.warning", BAD),
+        "waiting" | "pump_waiting" => ("ui.clock", BRASS),
+        "pump_slowed" => ("ui.power", BRASS),
+        "blocked" | "pump_blocked" => ("ui.warning", BAD),
         "no_power" => ("ui.power", BAD),
         "pin_broken" => ("ui.warning", BAD),
         "off" => ("ui.minus", SOFT),
@@ -43,6 +47,11 @@ fn sign(state: &str) -> (&'static str, Color32) {
 }
 
 impl Machine {
+    /// Looks at another machine. What was copied from the last one stays.
+    pub fn turn_to(&mut self, entity: u64) {
+        *self = Self { copied: self.copied.take(), ..Self::about(entity) };
+    }
+
     pub fn about(entity: u64) -> Self {
         Self { entity, ..Self::default() }
     }
@@ -67,8 +76,17 @@ impl Machine {
             inside(ui, w.room, "gone", |ui| kit.text(ui, kit.say("machine.gone"), BODY, TEXT, Weight::Regular));
             return if w.closed { Next::Close } else { Next::Stay };
         }
+        if !a["clutch"].is_null() {
+            return self.clutch(ui, kit, &a);
+        }
+        if !a["pump"].is_null() {
+            return self.pump(ui, kit, &a);
+        }
         if !a["sorter"].is_null() {
             return self.sorter(ui, kit, &a);
+        }
+        if !a["gate"].is_null() {
+            return gate::show(ui, kit, &a["gate"], &self.carried);
         }
         let id = text_of(&a["machine"]);
         let crafts = a["kind"] == "crafter";
@@ -135,11 +153,38 @@ impl Machine {
             &p,
             pos2(left, place.top() + 42.0),
             switch.left() - left - 190.0,
-            &words(".more"),
+            &match text_of(&a["season"]["season"]) {
+                // While all is well, what the season does is the thing to know.
+                season if state == "working" && !season.is_empty() => {
+                    let season = kit.say(&format!("season.{season}"));
+                    let pct = format!("{} %", kit.words.number(num(&a["season"]["pct"]), 0));
+                    kit.words.with("machine.season", &[("season", &season), ("pct", &pct)])
+                }
+                _ => match a["worked_pct"].as_f64() {
+                    Some(n) => {
+                        let share = kit.words.with("machine.worked", &[("n", &percent(kit, n))]);
+                        format!("{}  ·  {share}", words(".more"))
+                    }
+                    None => words(".more"),
+                },
+            },
             BODY,
             SOFT,
             Weight::Regular,
         );
+        if let Some(stored) = a["stored_pct"].as_f64() {
+            let x = switch.left() - 156.0;
+            kit.draw_icon(
+                &p,
+                "ui.power",
+                Rect::from_center_size(pos2(x, place.center().y), Vec2::splat(38.0)),
+                Color32::WHITE,
+            );
+            let at = pos2(x + 28.0, place.top() + 13.0);
+            kit.write(&p, at, Align2::LEFT_TOP, &kit.say("machine.stored"), SMALL, SOFT, Weight::Regular);
+            let at = pos2(x + 28.0, place.top() + 31.0);
+            kit.write(&p, at, Align2::LEFT_TOP, &percent(kit, stored), BIG, TEXT, Weight::Bold);
+        }
         let (gives, takes) = (num(&a["now"]["gives_kw"]), num(&a["now"]["power_kw"]));
         if gives > 0.0 || takes > 0.0 {
             let x = switch.left() - 156.0;
@@ -187,6 +232,28 @@ impl Machine {
         let head = cut_top(&mut place, 30.0);
         inside(ui, head, "recipes head", |ui| kit.heading(ui, &kit.say("machine.recipes")));
         let mut next = Next::Stay;
+        // A loom holds several, in turn: choosing one of them again takes it out.
+        let turns = a["turns"].as_u64().unwrap_or(0);
+        if turns > 1 {
+            let line = cut_top(&mut place, 22.0);
+            inside(ui, line, "recipes turns", |ui| {
+                ui.label(egui::RichText::new(kit.say("machine.turns")).size(BODY).color(TEXT));
+            });
+        }
+        // Recipe and speed, carried from one machine of a kind to the next.
+        let mine = (text_of(&a["machine"]).to_owned(), text_of(&a["work"]).to_owned(), num(&a["speed"]));
+        let mut at = Rect::from_min_size(pos2(head.right() - 96.0, head.top() - 6.0), vec2(88.0, 28.0));
+        if !mine.1.is_empty() && kit.button_at(ui, at, &kit.say("machine.copy"), Kind::Plain, true).clicked() {
+            self.copied = Some(mine.clone());
+        }
+        at = at.translate(vec2(-96.0, 0.0));
+        if let Some((_, recipe, speed)) =
+            self.copied.as_ref().filter(|c| c.0 == mine.0 && (&c.1, c.2) != (&mine.1, mine.2))
+        {
+            if kit.button_at(ui, at, &kit.say("machine.paste"), Kind::Main, true).clicked() {
+                next = self.wish(json!({"do": "set_like", "recipe": recipe, "speed": speed}));
+            }
+        }
         // Beside each other when nothing else stands in the middle.
         let columns = if place.width() > 640.0 { 2 } else { 1 };
         scrolled(ui, place, "recipes", |ui| {
@@ -196,13 +263,14 @@ impl Machine {
             let all = ui.allocate_exact_size(vec2(place.width() - 14.0, rows as f32 * 70.0 + 4.0), Sense::hover()).0;
             for (i, c) in choices.iter().enumerate() {
                 let id = text_of(&c["recipe"]);
-                let chosen = a["work"] == id;
+                let held = list(&a["pattern"]).iter().any(|r| r == id);
+                let chosen = a["work"] == id || held;
                 let step = vec2((i % columns) as f32 * (wide + 12.0), (i / columns) as f32 * 70.0);
                 let on = Rect::from_min_size(all.min + vec2(0.0, 1.0) + step, vec2(wide, 60.0));
                 let name = kit.words.name("recipe", id);
                 let card =
                     kit.card(ui, on, ui.scope_id().with(id), &name, if chosen { Card::Chosen } else { Card::Plain });
-                if chosen && !self.seen {
+                if a["work"] == id && !self.seen {
                     card.scroll_to_me(Some(egui::Align::Center));
                 }
                 let p = ui.painter();
@@ -229,7 +297,7 @@ impl Machine {
                     "machine.recipe_tip",
                     &[("inputs", &spoken(kit, &c["inputs"])), ("outputs", &spoken(kit, &c["outputs"]))],
                 );
-                if kit.tip(card, &tip).clicked() && !chosen {
+                if kit.tip(card, &tip).clicked() && (held || !chosen) {
                     next = self.wish(json!({"do": "set_recipe", "recipe": id}));
                 }
             }
@@ -530,6 +598,15 @@ impl Machine {
         inside(ui, head, "coins", |ui| {
             kit.text(ui, kit.words.with("machine.market.coins", &[("n", &coins)]), BIG, HEAD, Weight::Bold);
         });
+        if !m["bell"].is_null() {
+            let full = kit.words.number(num(&m["bell"]["full_left"]), 0);
+            let minutes = kit.words.number((num(&m["bell"]["next_s"]) / 60.0).ceil(), 0);
+            let line = cut_top(&mut place, 28.0);
+            inside(ui, line, "bell", |ui| {
+                let words = kit.words.with("machine.market.bell", &[("n", &full), ("min", &minutes)]);
+                kit.text(ui, words, SMALL, SOFT, Weight::Regular);
+            });
+        }
         let half = place.width() / 2.0 - 8.0;
         let left = cut_left(&mut place, half);
         cut_left(&mut place, 16.0);
@@ -550,6 +627,66 @@ impl Machine {
                     }
                 }
             });
+        }
+        next
+    }
+
+    /// A clutch: open or close the line, and when it opens by itself.
+    fn clutch(&self, ui: &mut Ui, kit: &Kit, a: &Value) -> Next {
+        let w = kit.window(ui, &kit.words.name("transport", text_of(&a["machine"])), vec2(760.0, 320.0));
+        let mut next = if w.closed { Next::Close } else { Next::Stay };
+        let mut room = w.room;
+        let clutch = &a["clutch"];
+        let on = yes(&clutch["on"]);
+        let head = cut_top(&mut room, 60.0);
+        let words = if on { "machine.clutch.closed" } else { "machine.clutch.open" };
+        let at = pos2(head.left(), head.top() + 8.0);
+        kit.write_in(ui.painter(), at, head.width() - 200.0, &kit.say(words), BODY, TEXT, Weight::Regular);
+        let switch = Rect::from_min_size(pos2(head.right() - 180.0, head.top()), vec2(180.0, 40.0));
+        if yes(&clutch["broken"]) {
+            if kit.button_at(ui, switch, &kit.say("machine.reset_pin"), Kind::Main, true).clicked() {
+                next = self.wish(json!({"do": "reset_pin"}));
+            }
+        } else {
+            let (key, kind) = if on { ("machine.switch_off", Kind::Plain) } else { ("machine.switch_on", Kind::Main) };
+            if kit.button_at(ui, switch, &kit.say(key), kind, true).clicked() {
+                next = self.wish(json!({"do": "set_switch", "on": !on}));
+            }
+        }
+        cut_top(&mut room, 20.0);
+        let note = cut_top(&mut room, 56.0);
+        let at = pos2(note.left(), note.top());
+        kit.write_in(ui.painter(), at, note.width(), &kit.say("machine.clutch.rank"), BODY, SOFT, Weight::Regular);
+        let rank = num(&clutch["rank"]) as u64;
+        let row = cut_top(&mut room, 44.0);
+        for n in 0..=3u64 {
+            let place = Rect::from_min_size(pos2(row.left() + n as f32 * 150.0, row.top()), vec2(140.0, 40.0));
+            let kind = if n == rank { Kind::Main } else { Kind::Plain };
+            if kit.button_at(ui, place, &kit.say(&format!("machine.clutch.rank_{n}")), kind, true).clicked()
+                && n != rank
+            {
+                next = self.wish(json!({"do": "set_rank", "rank": n}));
+            }
+        }
+        next
+    }
+
+    /// A pump: whether it runs, what it could do, and what it lacks for that.
+    fn pump(&self, ui: &mut Ui, kit: &Kit, a: &Value) -> Next {
+        let w = kit.window(ui, &kit.words.name("transport", text_of(&a["machine"])), vec2(1000.0, 330.0));
+        let mut room = w.room;
+        let next = self.state(ui, kit, a, cut_top(&mut room, 74.0));
+        cut_top(&mut room, 20.0);
+        let (pump, words) = (&a["pump"], &kit.words);
+        let n = |what: &str| words.number(num(&pump[what]), 1);
+        let most = words.with("machine.pump.most", &[("m", &n("lifts_m")), ("litres", &n("litres_per_min"))]);
+        let force = words.with("machine.pump.force", &[("pct", &n("force_pct"))]);
+        for line in [most, force] {
+            let row = cut_top(&mut room, 56.0);
+            kit.write_in(ui.painter(), row.min, row.width(), &line, BODY, SOFT, Weight::Regular);
+        }
+        if w.closed {
+            return Next::Close;
         }
         next
     }
@@ -881,16 +1018,21 @@ fn deal(ui: &mut Ui, kit: &Kit, side: &str, row: &Value, coins: f64) -> Option<f
     let name = kit.words.name("item", item);
     let selling = side == "sell";
     let (most, each) = if selling {
-        (num(&row["have"]), num(&row["value"]))
+        (num(&row["have"]), num(&row["price"]))
     } else {
         let price = num(&row["price"]);
         ((coins / price).floor().min(num(&row["left"])), price)
     };
     let number = |n: f64| kit.words.number(n, 0);
     let count = number(if selling { num(&row["have"]) } else { num(&row["left"]) });
-    let words = kit
-        .words
-        .with(&format!("machine.market.{side}_line"), &[("item", &name), ("n", &count), ("price", &number(each))]);
+    // Sale prices move in steps of a hundredth of the value.
+    let price = kit.words.number(each, if selling && each.fract() != 0.0 { 1 } else { 0 });
+    let moving = if row["percent"].is_null() { "" } else { "_moving" };
+    let percent = number(num(&row["percent"]));
+    let words = kit.words.with(
+        &format!("machine.market.{side}_line{moving}"),
+        &[("item", &name), ("n", &count), ("price", &price), ("percent", &percent)],
+    );
     let mut chosen = None;
     ui.horizontal(|ui| {
         let (icon, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());

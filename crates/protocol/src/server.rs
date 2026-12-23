@@ -2,12 +2,16 @@ use crate::doing::{good_look, NEWS_BYTES};
 use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
-use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{
+    Barter, BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId,
+};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
-use ff_content::{ItemId, StageId, TransportId, UnlockId};
+use ff_content::{ClockId, ItemId, StageId, TransportId, UnlockId};
 
 pub const MOST_SLOTS: usize = 256;
 const LIST_BYTES: usize = 64 * 1024;
+/// Three of every kind of piece there is.
+const MOST_PIECES: usize = 48;
 const MOST_ENTRIES: usize = 4096;
 const MOST_BODIES: usize = 128;
 /// A road has at most 16 points between two yards.
@@ -18,6 +22,10 @@ const LONGEST_REASON: usize = 1000;
 /// Bytes.
 pub const LONGEST_WORLD_NAME: usize = 120;
 pub const MOST_TEAMS_TOLD: usize = 64;
+/// More than a team can have online.
+pub const MOST_PARTY: usize = 16;
+/// Chests told at once.
+pub const MOST_CHESTS: usize = 64;
 
 messages! {
     /// From server to client.
@@ -27,9 +35,11 @@ messages! {
         /// out, 0 if none. `same_run`: no other program of this player has given commands
         /// since the last connection, so the numbers up to `done` mean the same to both
         /// sides. `map` is the hash of the map pack: walking is only predicted
-        /// rightly on the same land. `code` lets others into this team.
+        /// rightly on the same land. `code` lets others into this team. `world` is the number of
+        /// the world this is: when it is another than before, the player has crossed over.
         1 Welcome {
             player: PlayerId, team: TeamId, step: u64, done: u32, same_run: bool, map: StateHash, code: JoinCode,
+            world: u64,
         } Reliable 128;
         /// What became of commands. Sent only when it is safely on the server's disk.
         2 Answers { list: Vec<Answered> } Reliable 2048;
@@ -88,9 +98,23 @@ messages! {
         /// How this player is, whenever that changes: life and the parts of the body, in
         /// hundredths of what is whole. `lies` is the step at which they get up again.
         31 Health { life: u8, parts: Vec<u8>, lies: Option<u64> } Reliable 32;
+        /// Parcels of the own team in sight: those that are new, fell or had something
+        /// taken out, and those that are gone.
+        32 Parcels { list: Vec<ParcelSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
         /// What this player fights with and wears, see `PlayerCommand::Equip`. Whenever it changes, and after
         /// `Welcome` unless it is the plain sword and clothes.
         33 Gear { gear: [u8; 4] } Reliable 8;
+        /// All the pieces of gear this player owns. Whenever that changes, and after `Welcome` unless there are none.
+        43 Pieces { list: Vec<PieceSeen> } Reliable 512;
+        /// All barter offers of all teams, whenever they change. The list replaces the one before.
+        37 TradeOffers { list: Vec<OfferSeen> } Reliable LIST_BYTES;
+        /// At home, to the members of a team, whenever it changes: who of them wants to set
+        /// off, and why they can't although they want to.
+        38 Party { ready: Vec<PlayerId>, why: Option<Refusal> } Reliable 128;
+        /// In a round, whenever it changes. `exits_open` and `ends` are steps of this world,
+        /// `leaves` the step at which the exit lets this player out. `chests` are those
+        /// within reach of the eye, 10 m: number, item and how many.
+        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
         /// The game in the wild that is near, at the end of a step. One that is in none of the
         /// newer ones is out of sight or gone.
         44 Game { step: u64, list: Vec<GameSeen> } Lossy LARGEST_LOSSY;
@@ -131,6 +155,9 @@ wire_enum! {
         20 Version {},
         21 Map {},
         22 Stranger {},
+        /// The player goes to another world of this server: connect again at once, with the
+        /// same `Hello`.
+        23 Crossing {},
     }
 }
 
@@ -183,6 +210,26 @@ wire_struct! {
 }
 
 wire_struct! {
+    #[derive(Copy)]
+    pub struct PieceSeen {
+        pub item: ItemId,
+        /// The team whose maker's mark it carries.
+        pub maker: TeamId,
+        /// The blows it can still take or give.
+        pub left: u16,
+    }
+}
+
+wire_struct! {
+    pub struct ParcelSeen {
+        pub entity: EntityId,
+        pub pos: Pos,
+        /// Item and amount, in rising order.
+        pub items: Vec<(ItemId, u32)>,
+    }
+}
+
+wire_struct! {
     pub struct CartSeen {
         pub entity: EntityId,
         pub kind: TransportId,
@@ -208,6 +255,11 @@ wire_struct! {
 
 wire_struct! {
     pub struct RouteSeen { pub entity: EntityId, pub stops: Vec<RouteStop> }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct OfferSeen { pub yard: EntityId, pub team: TeamId, pub pos: Pos, pub barter: Barter }
 }
 
 wire_struct! {
@@ -241,9 +293,28 @@ wire_struct! {
         pub begun: Vec<(UnlockId, Vec<(ItemId, u32)>)>,
         /// What the market sells to this team.
         pub offers: Vec<Offer>,
+        pub market: MarketNews,
         /// The lessons this team has begun.
         pub lessons: Vec<LessonNews>,
         pub raid: RaidNews,
+        /// The guild clocks this team has brought goods to or mended, in rising order.
+        pub clocks: Vec<ClockNews>,
+        /// The maker's mark of every team in the world.
+        pub crests: Vec<(TeamId, u8)>,
+    }
+}
+
+wire_struct! {
+    pub struct ClockNews {
+        pub clock: ClockId,
+        /// It runs, and it is this team that mended it.
+        pub mended: bool,
+        /// 1 to 4 as in `GiveForClock`, 0 while the team has not chosen.
+        pub bonus: u8,
+        /// What is still missing to mend it, or for the bonus now being paid.
+        pub missing: Vec<(ItemId, u32)>,
+        /// Drawings the team may keep one of. Empty when it has chosen.
+        pub drawings: Vec<UnlockId>,
     }
 }
 
@@ -289,6 +360,20 @@ wire_struct! {
     /// `price` in coins for one piece; `left` pieces today.
     #[derive(Copy)]
     pub struct Offer { pub item: ItemId, pub price: u64, pub left: u32 }
+}
+
+wire_struct! {
+    /// A good whose price moves: `percent` of its value, and above 100 only for the `fresh`
+    /// pieces that the team has made since the last bell.
+    #[derive(Copy)]
+    pub struct MarketGood { pub item: ItemId, pub percent: u8, pub fresh: u32 }
+}
+
+wire_struct! {
+    /// The market as one team sees it: the tick of the next bell (zero without a market),
+    /// and the coins it still gets in full until then.
+    #[derive(Default)]
+    pub struct MarketNews { pub next_bell: u64, pub full_left: u64, pub goods: Vec<MarketGood> }
 }
 
 wire_enum! {
@@ -441,6 +526,13 @@ impl ServerMessage {
             .chain(new.map(|list| Self::Routes { list, gone: Vec::new() }))
     }
 
+    pub fn parcels(list: Vec<ParcelSeen>, gone: Vec<EntityId>) -> impl Iterator<Item = Self> {
+        let gone = split(gone, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        let new = split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        gone.map(|gone| Self::Parcels { list: Vec::new(), gone })
+            .chain(new.map(|list| Self::Parcels { list, gone: Vec::new() }))
+    }
+
     pub fn events(list: Vec<Event>) -> impl Iterator<Item = Self> {
         split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter().map(|list| Self::Events { list })
     }
@@ -462,6 +554,7 @@ impl ServerMessage {
                     })
             }
             Self::Bag { slots } => slots.len() <= MOST_SLOTS,
+            Self::Pieces { list } => list.len() <= MOST_PIECES,
             Self::Bodies { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|b| good_look(b.look_up)),
             Self::Doing { step, list } => crate::doing::fits(*step, list),
             Self::Mounts { list, gone, .. } => {
@@ -484,6 +577,10 @@ impl ServerMessage {
                     |r: &RouteSeen| r.stops.len() <= MOST_STOPS && r.stops.iter().all(|s| s.via.len() <= MOST_WAY);
                 list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(good)
             }
+            Self::Parcels { list, gone } => {
+                list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(|p| p.items.len() <= MOST_ENTRIES)
+            }
+            Self::TradeOffers { list } => list.len() <= MOST_ENTRIES,
             Self::Rides { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|m| m.health_pct <= 100),
             Self::Events { list } => {
                 list.len() <= MOST_ENTRIES
@@ -498,16 +595,29 @@ impl ServerMessage {
             Self::Game { list, .. } => list.len() <= MOST_GAME && list.iter().all(|a| a.kind < 3),
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
-                let lists = [news.delivery.len(), news.begun.len(), news.offers.len(), news.lessons.len()];
+                let n = &news;
+                let lists = [
+                    n.delivery.len(),
+                    n.begun.len(),
+                    n.offers.len(),
+                    n.lessons.len(),
+                    n.clocks.len(),
+                    n.market.goods.len(),
+                ];
                 lists.iter().all(|n| *n <= MOST_WANTED)
                     && news.lessons.iter().all(|l| l.have.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.lessons.iter().map(|l| l.unlock))
                     && news.begun.iter().all(|(_, missing)| missing.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.begun.iter().map(|b| b.0))
+                    && (news.clocks.iter())
+                        .all(|c| c.bonus <= 4 && c.missing.len() <= MOST_WANTED && c.drawings.len() <= MOST_WANTED)
+                    && crate::kinds::rising(news.clocks.iter().map(|c| c.clock))
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
             Self::Welcome { code, .. } => code.fits(),
+            Self::Party { ready, .. } => ready.len() <= MOST_PARTY,
+            Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }

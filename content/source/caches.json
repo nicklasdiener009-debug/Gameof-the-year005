@@ -1,0 +1,15 @@
+{
+  "note": "What the chests at the places of the big map hold. A chest gives one of its lines, times (tier + 1) / 2, to whoever walks up to it, and fills again after refill_minutes of play.",
+  "refill_minutes": 120,
+  "kinds": {
+    "ruin": [["cut_stone", 20], ["brick", 30], ["mortar", 20], ["nail", 30]],
+    "cave": [["iron_ore", 40], ["copper_ore", 40], ["coal", 30], ["limestone", 40]],
+    "shrine": [["linen_cloth", 10], ["rope", 15], ["linen_bandage", 8], ["charcoal", 30]],
+    "wreck": [["plank", 30], ["rope", 15], ["copper_bar", 15], ["barrel", 5]],
+    "watchtower": [["iron_bar", 20], ["iron_fitting", 8], ["linen_bandage", 8]],
+    "old_workshop": [["cog_wheel", 8], ["iron_axle", 8], ["belt_roller", 8], ["gear_shaft", 4]],
+    "village": [["flax", 40], ["barley", 40], ["plank", 30], ["brick", 30]],
+    "town": [["cog_wheel", 10], ["iron_fitting", 10], ["copper_foil", 20], ["pulley", 8]],
+    "raid_camp": [["charcoal", 20], ["linen_bandage", 10], ["splint", 6], ["iron_bar", 15]]
+  }
+}

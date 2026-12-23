@@ -7,9 +7,12 @@ mod site;
 mod space;
 mod trip;
 
-pub use command::{Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand};
+pub use command::{
+    crest_of, Axis, BuildKind, Command, Look, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand,
+    CRESTS,
+};
 pub use event::{Audience, Event};
-pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
+pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
 pub use trip::{Arrival, Size, TripId};
 
@@ -101,12 +104,18 @@ mod tests {
             (PlayerCommand::Remove { entity: EntityId(200) }, &[4, 200, 1]),
             (PlayerCommand::SetRecipe { entity: EntityId(1), recipe: Some(RecipeId(9)) }, &[5, 1, 1, 9]),
             (PlayerCommand::SetSwitch { entity: EntityId(1), on: false }, &[6, 1, 0]),
+            (PlayerCommand::SetRank { entity: EntityId(1), rank: 2 }, &[49, 1, 2]),
             (PlayerCommand::Take { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[7, 1, 2, 3]),
             (PlayerCommand::Put { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[8, 1, 2, 3]),
             (PlayerCommand::Mine { deposit: DepositId(4) }, &[9, 4]),
             (PlayerCommand::CraftByHand { recipe: RecipeId(4), times: 5 }, &[10, 4, 5]),
             (PlayerCommand::GiveForUnlock { unlock: UnlockId(7), item: ItemId(2), amount: 200 }, &[11, 7, 2, 200, 1]),
             (PlayerCommand::GiveForStage { item: ItemId(2), amount: 3 }, &[12, 2, 3]),
+            (
+                PlayerCommand::GiveForClock { clock: ClockId(4), bonus: 1, item: ItemId(2), amount: 3 },
+                &[42, 4, 1, 2, 3],
+            ),
+            (PlayerCommand::KeepDrawing { clock: ClockId(4), unlock: UnlockId(7) }, &[43, 4, 7]),
             (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
             (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
             (PlayerCommand::StopCrafting {}, &[15]),
@@ -123,6 +132,7 @@ mod tests {
             (PlayerCommand::Refit { entity: EntityId(5), kind: MachineId(6) }, &[45, 5, 6]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::SetCrest { crest: 7 }, &[54, 7]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
             (PlayerCommand::Steal { machine: EntityId(5) }, &[23, 5]),
             (PlayerCommand::DropPart {}, &[24]),
@@ -132,6 +142,7 @@ mod tests {
             (PlayerCommand::Cross { raid: 9 }, &[27, 9]),
             (PlayerCommand::Exit {}, &[28]),
             (PlayerCommand::BeatTool { structure: EntityId(5), item: ItemId(6) }, &[29, 5, 6]),
+            (PlayerCommand::Repair { structure: EntityId(5) }, &[55, 5]),
             (PlayerCommand::Mount { entity: EntityId(200) }, &[30, 200, 1]),
             (PlayerCommand::Dismount {}, &[31]),
             (
@@ -179,9 +190,21 @@ mod tests {
                 PlayerCommand::RemoveMany { entities: Marked::new(&[EntityId(200), EntityId(7)]).unwrap() },
                 &[39, 2, 7, 200, 1],
             ),
+            (
+                PlayerCommand::OfferTrade {
+                    yard: EntityId(7),
+                    offer: Some(Barter {
+                        give: Stack { item: ItemId(2), amount: 10 },
+                        want: Stack { item: ItemId(3), amount: 200 },
+                    }),
+                },
+                &[50, 7, 1, 2, 10, 3, 200, 1],
+            ),
+            (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
+            (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 41), (44, 45)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (44, 45), (49, 51), (54, 55), (58, 58)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -308,8 +331,10 @@ mod tests {
             (Event::Fell { who, by }, &[53, 5, 4]),
             (Event::GotUp { who }, &[54, 5]),
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
+            (Event::CartRobbed { cart: EntityId(7), pos }, &[73, 7, 2, 1, 4]),
+            (Event::TripOver { out: true }, &[74, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 61), (71, 72)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62), (71, 74), (76, 79)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -353,11 +378,18 @@ mod tests {
             (SiteChange::SetRecipe { entity, recipe: Some(RecipeId(9)) }, &[6, 172, 2, 1, 9]),
             (SiteChange::SetRecipe { entity, recipe: None }, &[6, 172, 2, 0]),
             (SiteChange::SetSwitch { entity, on: true }, &[7, 172, 2, 1]),
+            (SiteChange::SetRank { entity, rank: 2 }, &[22, 172, 2, 2]),
             (SiteChange::Take { entity, item: ItemId(2), amount: 3 }, &[8, 172, 2, 2, 3]),
             (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
             (
-                SiteChange::AddPipe { entity, kind: TransportId(4), from: port(5, 1), to: port(6, 0) },
-                &[10, 172, 2, 4, 5, 1, 6, 0],
+                SiteChange::AddPipe {
+                    entity,
+                    kind: TransportId(4),
+                    from: port(5, 1),
+                    to: port(6, 0),
+                    heights: (-1, 300),
+                },
+                &[10, 172, 2, 4, 5, 1, 6, 0, 1, 216, 4],
             ),
             (SiteChange::SetSpeed { entity, speed: 250 }, &[11, 172, 2, 250, 1]),
             (SiteChange::ResetPin { entity }, &[12, 172, 2]),
@@ -378,8 +410,22 @@ mod tests {
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
             (SiteChange::Refit { entity, kind: MachineId(5) }, &[19, 172, 2, 5]),
+            (
+                SiteChange::Split {
+                    entity,
+                    junction: EntityId(4),
+                    kind: TransportId(5),
+                    inlet: 0,
+                    outlet: 1,
+                    first: EntityId(6),
+                    second: EntityId(7),
+                    travel_first: 8,
+                    travel_second: 9,
+                },
+                &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
+            ),
         ]);
-        tags::<SiteChange>(19);
+        tags_with::<SiteChange>(19, &[(21, 22)]);
         tags::<Filter>(6);
     }
 
@@ -419,6 +465,7 @@ mod tests {
             (Event::ToolBeaten { tool: structure }, &[59, 5]),
             (Event::WasFalse { machine }, &[60, 5]),
             (Event::WasReal { machine }, &[61, 5]),
+            (Event::ClockChanged { clock: ClockId(4) }, &[62, 4]),
         ];
         for (event, bytes) in events {
             assert_eq!(event.to_bytes(), bytes, "{event:?}");

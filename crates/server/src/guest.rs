@@ -11,10 +11,14 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, Delivery, GameSeen, LessonNews, Mount, MountPlace, MoveInbox, Moving,
-    Numbered, Offer, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews, MOST_GAME,
+    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, GameSeen, LessonNews, MarketGood, MarketNews, Mount,
+    MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OwnBody, ParcelSeen, PieceSeen, Placed, RaidNews, Ride,
+    RouteSeen, ServerMessage, Shape, TeamNews, MOST_CHESTS, MOST_GAME,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+/// What `world/guards.rs` gives the guards as a team, cut to the size of a team's number.
+const GUARD_TEAM: TeamId = TeamId(100_000u32 as u16);
 
 /// How far a team sees its own things, and those of others (starting values).
 const OWN_SIGHT_MM: u64 = 300_000;
@@ -45,6 +49,8 @@ const PART_EVERY_TICKS: u64 = 2;
 /// From so near one sees what is in the luggage of a stranger's horse that lies there. A
 /// little more than hands reach.
 const LOOK_INTO_MM: u64 = 10_000;
+/// So near a chest is told to somebody in a round.
+const CHESTS_MM: u64 = 10_000;
 /// Where a horse stands is told again so often although nothing changed.
 const PLACE_AGAIN_TICKS: u64 = TICKS_PER_SECOND;
 /// A site is sent anew at most this often.
@@ -132,6 +138,14 @@ pub struct Guest {
     pub player: PlayerId,
     pub team: TeamId,
     pub name: String,
+    /// The round this one is in, `None` at home.
+    pub at: Option<u64>,
+    /// Wants to set off, with the hash of the map of the rounds that the client has.
+    pub ready: Option<StateHash>,
+    /// What the client is to know of the party, and what it was told.
+    pub party: Option<ServerMessage>,
+    party_told: Option<ServerMessage>,
+    round_told: Option<ServerMessage>,
     pub moves: MoveInbox,
     /// Each with the step at which it came.
     waiting: VecDeque<(u64, Numbered)>,
@@ -147,15 +161,19 @@ pub struct Guest {
     own: BTreeMap<SiteId, u32>,
     /// From where it looked around the last time. `seen` is always what can be seen from there.
     looked: Option<Pos>,
-    /// The own team's cart yards. All of them are known, however far, because routes go far.
+    /// The own team's yards for carts, rail carts and barges. All of them are known, however far, because routes go far.
     yards: BTreeSet<EntityId>,
     /// The sites of those that are near enough to look into.
     yard_sites: BTreeSet<SiteId>,
     /// A yard came or went since the last look at them.
     yards_new: bool,
     mounts: BTreeMap<EntityId, Told>,
+    /// Parcels of its team, and heaps of the fallen, that it sees, as it was told.
+    parcels: BTreeMap<EntityId, ParcelSeen>,
     /// Its team's carts and routes have been told, so from now on only what is new.
     knows_carts: bool,
+    /// The barter offers last told.
+    offers: Vec<OfferSeen>,
     /// Carts of other teams that it sees.
     carts: BTreeMap<EntityId, CartSeen>,
     /// What the bodies in sight do, the own one too: as it is, and as this client was told.
@@ -170,6 +188,8 @@ pub struct Guest {
     health: Option<ServerMessage>,
     /// What was last said in `Gear`.
     gear: [u8; 4],
+    /// What was last said in `Pieces`.
+    pieces: Vec<PieceSeen>,
 }
 
 fn team_news(game: &Game, team: TeamId) -> TeamNews {
@@ -185,9 +205,25 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
         delivery: delivery.collect(),
         begun: t.begun(content),
         offers: offers.iter().map(|o| Offer { item: o.item, price: o.price, left: o.left }).collect(),
+        market: market_news(world.market_view(team)),
         lessons: lessons.map(|l| LessonNews { unlock: l.unlock, done: l.done, have: l.have }).collect(),
         raid: raid_news(world.raid_news(team)),
+        clocks: (world.progress().clock_looks(content, team).into_iter())
+            .map(|c| ClockNews {
+                clock: c.clock,
+                mended: c.mended,
+                bonus: c.bonus,
+                missing: c.missing,
+                drawings: c.drawings,
+            })
+            .collect(),
+        crests: world.crests().collect(),
     }
+}
+
+fn market_news(m: ff_world::MarketView) -> MarketNews {
+    let good = |g: ff_world::MarketGood| MarketGood { item: g.item, percent: g.percent, fresh: g.fresh };
+    MarketNews { next_bell: m.next_bell, full_left: m.full_left, goods: m.goods.into_iter().map(good).collect() }
 }
 
 fn raid_news(n: ff_world::RaidNews) -> RaidNews {
@@ -214,6 +250,11 @@ impl Guest {
             team,
             last: game.person(&name).map_or(0, |p| p.done),
             name,
+            at: None,
+            ready: None,
+            party: None,
+            party_told: None,
+            round_told: None,
             moves: MoveInbox::default(),
             waiting: VecDeque::new(),
             allowance: 0,
@@ -226,7 +267,9 @@ impl Guest {
             yard_sites: BTreeSet::new(),
             yards_new: false,
             mounts: BTreeMap::new(),
+            parcels: BTreeMap::new(),
             knows_carts: false,
+            offers: Vec::new(),
             carts: BTreeMap::new(),
             doings: BTreeMap::new(),
             sites: BTreeMap::new(),
@@ -236,6 +279,7 @@ impl Guest {
             fights_over: 0,
             health: None,
             gear: [0; 4],
+            pieces: vec![],
         }
     }
 
@@ -270,8 +314,10 @@ impl Guest {
     /// The next command that may be carried out in this step. `walked`: the number of the
     /// last movement that is inside the body already.
     pub fn next_command(&mut self, step: u64, walked: u32) -> Option<(u32, PlayerCommand)> {
-        let counts = match self.waiting.front()?.1.command {
+        let counts = match &self.waiting.front()?.1.command {
             PlayerCommand::SetRoute { .. } => ROUTE_COUNTS_AS,
+            // Each thing counts. More than the allowance ever holds could never be done.
+            PlayerCommand::RemoveMany { entities } => (entities.iter().count() as u64).min(MOST_AT_ONCE),
             _ => 1,
         };
         let allowance = self.allowance.checked_sub(counts * STEPS_PER_SECOND)?;
@@ -337,7 +383,9 @@ impl Guest {
             out.push(ServerMessage::Bag { slots: me.bag.slots().to_vec() });
         }
         self.look_at_mounts(game, me, tick, &mut out);
+        self.look_at_parcels(game, me, &mut out);
         self.look_at_carts(game, me, news, tick, &mut out);
+        self.look_at_offers(game, &mut out);
         if tick.is_multiple_of(GAME_EVERY_TICKS) {
             out.extend(self.look_at_game(game, me));
         }
@@ -352,10 +400,25 @@ impl Guest {
             self.gear = gear;
             out.push(ServerMessage::Gear { gear });
         }
+        let seen = |p: &ff_world::Piece| PieceSeen { item: p.item, maker: p.maker, left: p.left };
+        let pieces: Vec<PieceSeen> = world.pieces(self.player).iter().map(seen).collect();
+        if pieces != self.pieces {
+            self.pieces.clone_from(&pieces);
+            out.push(ServerMessage::Pieces { list: pieces });
+        }
         let health = fights::health(world, self.player);
         if health != self.health {
             out.push(health.clone().unwrap_or_else(fights::whole));
             self.health = health;
+        }
+        if self.party != self.party_told {
+            out.extend(self.party.clone());
+            self.party_told = self.party.clone();
+        }
+        let round = round_news(game, me, self.player);
+        if round != self.round_told {
+            out.extend(round.clone());
+            self.round_told = round;
         }
         out
     }
@@ -523,7 +586,8 @@ impl Guest {
                 out.extend(parts.pop_front());
                 Mirrored { parts, since: game.world.step() }
             });
-            if tick.is_multiple_of(TICKS_PER_SECOND) {
+            // Once a second each, and the sites take turns: all in one tick is too much work.
+            if (tick + u64::from(site.0)).is_multiple_of(TICKS_PER_SECOND) {
                 let hash = news.hash(game, site);
                 out.push(ServerMessage::SiteHash { site, tick, hash });
             }
@@ -588,6 +652,30 @@ impl Guest {
         out.extend(ServerMessage::rides(world.step(), places));
     }
 
+    /// Parcels of the own team, seen as far as its other things are. No team may hold more
+    /// than a few, so all are looked at in every tick.
+    fn look_at_parcels(&mut self, game: &Game, me: &Player, out: &mut Vec<ServerMessage>) {
+        let mut new = Vec::new();
+        let mut before = std::mem::take(&mut self.parcels);
+        // On an expedition, what the fallen left lies there for whoever finds it, and is shown the same way.
+        let own = game.world.parcels().iter().filter(|(_, p)| p.team == self.team);
+        let own = own.map(|(&entity, p)| (entity, p.team, p.pos, p.items.clone()));
+        let found = game.world.heaps().map(|(entity, pos, items)| (entity, GUARD_TEAM, pos, items));
+        for (entity, team, pos, items) in own.chain(found) {
+            let old = before.remove(&entity);
+            if !self.sees(me, team, pos, if old.is_some() { MARGIN_MM } else { 0 }) {
+                before.extend(old.map(|o| (entity, o)));
+                continue;
+            }
+            let seen = ParcelSeen { entity, pos, items: items.into_iter().collect() };
+            if old.as_ref() != Some(&seen) {
+                new.push(seen.clone());
+            }
+            self.parcels.insert(entity, seen);
+        }
+        out.extend(ServerMessage::parcels(new, before.into_keys().collect()));
+    }
+
     /// Horse carts on routes. A cart on the road is told once, with the whole trip; others
     /// than its team get only the next few seconds of it, as long as they see it.
     fn look_at_carts(&mut self, game: &Game, me: &Player, news: &mut News, tick: u64, out: &mut Vec<ServerMessage>) {
@@ -618,6 +706,19 @@ impl Guest {
             }
         }
         out.extend(ServerMessage::carts(new, gone));
+    }
+
+    /// What all teams offer to barter. There are few of them.
+    fn look_at_offers(&mut self, game: &Game, out: &mut Vec<ServerMessage>) {
+        let now: Vec<OfferSeen> = game
+            .world
+            .trade_offers()
+            .map(|(yard, o, pos)| OfferSeen { yard, team: o.team, pos, barter: o.barter })
+            .collect();
+        if now != self.offers {
+            self.offers.clone_from(&now);
+            out.push(ServerMessage::TradeOffers { list: now });
+        }
     }
 
     /// Whether the client was told of this thing and not yet that it is gone.
@@ -676,8 +777,33 @@ impl Guest {
         };
         let m = players.motion(self.player).unwrap_or_default();
         let you = OwnBody { pos: me.pos, rest: (m.x, m.y, m.z), up: m.up, ride: ride(game, self.player) };
-        ServerMessage::bodies(game.world.step(), self.moves.walked(), you, near.map(body).collect())
+        // The guards of an expedition are bodies like those of players, also while they only stand.
+        let guards = game.world.guards().filter(|(_, pos, _)| self.sees(me, GUARD_TEAM, *pos, 0));
+        let guard = |(player, pos, turn): (PlayerId, Pos, u16)| Body {
+            player,
+            team: GUARD_TEAM,
+            pos,
+            turn,
+            moving: Moving::STANDS,
+            look_up: 0,
+        };
+        let list = near.map(body).chain(guards.map(guard)).collect();
+        ServerMessage::bodies(game.world.step(), self.moves.walked(), you, list)
     }
+}
+
+/// Only in a round, and only for somebody who is inside.
+fn round_news(game: &Game, me: &Player, player: PlayerId) -> Option<ServerMessage> {
+    let world = &game.world;
+    let round = world.round().filter(|r| r.pocket(player).is_some())?;
+    let steps = |tick: u64| tick.saturating_mul(STEPS_PER_TICK);
+    let near = world.chests().filter(|(_, spot, _)| spot.pos.within(me.pos, CHESTS_MM));
+    Some(ServerMessage::Round {
+        exits_open: steps(world.exits_open()?),
+        ends: steps(round.ends()),
+        leaves: round.leaves(player).map(steps),
+        chests: near.map(|(id, _, s)| (id, s.item, s.amount)).take(MOST_CHESTS).collect(),
+    })
 }
 
 fn ride(game: &Game, player: PlayerId) -> Option<Ride> {
@@ -689,9 +815,8 @@ fn ride(game: &Game, player: PlayerId) -> Option<Ride> {
 }
 
 fn is_yard(game: &Game, built: &Built, team: TeamId) -> bool {
-    let yard = game.world.content().find_machine(ff_animals::carts::YARD);
     matches!(built.shape, ff_building::Shape::Block { kind: BuildKind::Machine { id }, .. }
-        if built.team == team && Some(id) == yard)
+        if built.team == team && ff_animals::carts::yard_kind(game.world.content(), id).is_some())
 }
 
 fn shown(entity: EntityId, built: &Built) -> Placed {
@@ -715,6 +840,30 @@ mod tests {
     use ff_api::{Command, Ground};
     use ff_protocol::Doing;
     use std::sync::Arc;
+
+    #[test]
+    fn many_things_taken_down_at_once_count_as_many() {
+        let content = Arc::new(ff_client_core::content().unwrap());
+        let map = Arc::new(ff_terrain::Map::test_map(&content));
+        let game = Game::new(content, map, 7).unwrap();
+        let mut guest = Guest::new(&game, "Ada".into(), PlayerId(1), TeamId(0), ServerMessage::Pong { id: 0, step: 0 });
+        let many = |n: u32| {
+            let entities: Vec<EntityId> = (1..=n).map(EntityId).collect();
+            PlayerCommand::RemoveMany { entities: ff_api::Marked::new(&entities).unwrap() }
+        };
+        let list = [many(50), many(30), many(30)].into_iter().zip(1..);
+        let list = list.map(|(command, number)| Numbered { number, after: 0, command }).collect();
+        guest.receive(&game, list).unwrap();
+        let mut at = vec![];
+        for step in 1..=200 {
+            guest.refill();
+            at.extend(guest.next_command(step, 0).map(|_| step));
+        }
+        // The largest needs all that is ever saved up, the next ones 30 commands' worth each.
+        let second = MOST_AT_ONCE * STEPS_PER_SECOND / COMMANDS_PER_SECOND;
+        let thirty = 30 * STEPS_PER_SECOND / COMMANDS_PER_SECOND;
+        assert_eq!(at, [second, second + thirty, second + 2 * thirty]);
+    }
 
     /// Two teams build and take down at random while somebody runs and jumps across the
     /// land. What they are told is what looking at every single thing would give.
@@ -805,6 +954,114 @@ mod tests {
             assert!(told.iter().all(|e| building.get(*e).is_some()));
         }
         assert!(came > 1000 && went > 500 && looks > 100_000, "{came} came, {went} went, {looks} looks");
+    }
+
+    /// Two players on an expedition. Both are told of a guard like of another player, long before it draws. One walks
+    /// up to it and is struck, and both are told of its sword.
+    #[test]
+    fn two_players_see_a_guard_that_fights_and_one_takes_what_the_other_left() {
+        use ff_api::{Arrival, Axis, PlayerCommand, ServerCommand, Size, TripId};
+        use ff_terrain::{Blocks, Map, Pack, Place, Spot};
+        let c = Arc::new(ff_client_core::content().unwrap());
+        let land = Map::test_map(&c);
+        let from = land.start(TeamId(0));
+        let spot = land.land().on_ground(from.x, from.z + 25_000);
+        let mut pack = Pack::read(&land.to_pack()).unwrap();
+        pack.places.push(Place { kind: "entrance".into(), x: from.x, z: from.z });
+        let guard = Spot { kind: "guard".into(), place: "yard".into(), tier: 1, pos: spot };
+        pack.blocks = Blocks::new(vec![], vec![], vec![guard]).unwrap();
+        let map = Arc::new(Map::from_pack(&c, &pack.write()).unwrap());
+        let plank = c.find_item("plank").unwrap();
+        let mut game = Game::new(c, map, 1).unwrap();
+        let server = |game: &mut Game, command| game.carry_out(&Entry::Server { command }).unwrap();
+        server(&mut game, ServerCommand::Started { epoch: 1 });
+        server(&mut game, ServerCommand::OpenRound { size: Size::Duo {} });
+        let mut group = vec![];
+        for (n, name) in ["Ada", "Bo"].into_iter().enumerate() {
+            let join =
+                Entry::Join { name: name.into(), team: TeamId(n as u16), token: [n as u8; 32], run: 1, code: None };
+            game.carry_out(&join).unwrap();
+            let player = game.world.players().all().last().unwrap().0;
+            let trip = TripId { home: 1, epoch: 1, counter: n as u32 + 1 };
+            let goods = if n == 0 { [(plank, 6)].into() } else { Default::default() };
+            group.push(Arrival { player, trip, goods });
+        }
+        let ids: Vec<PlayerId> = group.iter().map(|a| a.player).collect();
+        server(&mut game, ServerCommand::Admit { group });
+        let welcome = || ServerMessage::Pong { id: 0, step: 0 };
+        let mut guests = [("Ada", 0), ("Bo", 1)]
+            .map(|(name, n)| Guest::new(&game, name.into(), ids[n], TeamId(n as u16), welcome()));
+        for guest in &mut guests {
+            let seen = guest.tell(&game, &mut News::default(), true).into_iter().find_map(|m| match m {
+                ServerMessage::Bodies { list, .. } => list.into_iter().find(|b| b.player.0 >= 1 << 31),
+                _ => None,
+            });
+            let seen = seen.expect("the guard");
+            assert_eq!((seen.pos, seen.team), (spot, GUARD_TEAM));
+        }
+
+        // Ada walks north, up to the guard, and only stands there.
+        let (mut news, mut struck, mut swords) = (News::default(), [false; 2], [false; 2]);
+        for tick in 0..600 {
+            let near = game.world.players().get(ids[0]).unwrap().pos.z >= spot.z - 4000;
+            let forward = Axis::new(if near { 0 } else { 127 });
+            let command = PlayerCommand::Move { right: Axis::new(0), forward, turn: 0, jump: false, sprint: false };
+            let _ = game.world.apply(&Command::Player { player: ids[0], command });
+            (0..STEPS_PER_TICK).for_each(|_| game.world.advance());
+            news.events = game.world.take_events_with_audience();
+            for (n, guest) in guests.iter_mut().enumerate() {
+                for message in guest.tell(&game, &mut news, true) {
+                    match message {
+                        ServerMessage::Events { list } => {
+                            struck[n] |= list.iter().any(|e| matches!(e, Event::Struck { by, .. } if by.0 >= 1 << 31));
+                        }
+                        ServerMessage::Fighters { list, .. } => {
+                            swords[n] |= list.iter().any(|b| b.player.0 >= 1 << 31 && b.team == GUARD_TEAM);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            news.forget();
+            if struck == [true; 2] && swords == [true; 2] {
+                break;
+            }
+            assert!(tick < 599, "struck {struck:?}, swords {swords:?}");
+        }
+
+        // She stays until she falls. What she brought shows as a heap once the ledger has closed her trip.
+        let mut wait = 0;
+        while game.world.dropped().next().is_none() {
+            (0..STEPS_PER_TICK).for_each(|_| game.world.advance());
+            wait += 1;
+            assert!(wait < 1200, "she doesn't fall");
+        }
+        assert_eq!(game.world.heaps().count(), 0);
+        server(&mut game, ServerCommand::Settled { trip: TripId { home: 1, epoch: 1, counter: 1 } });
+        // Bo walks up until he is told of it, and takes it.
+        let mut heap = None;
+        for tick in 0..600 {
+            for message in guests[1].tell(&game, &mut News::default(), true) {
+                if let ServerMessage::Parcels { list, gone } = message {
+                    heap = list.into_iter().next().or(heap.filter(|h: &ParcelSeen| !gone.contains(&h.entity)));
+                }
+            }
+            let at = game.world.players().get(ids[1]).unwrap().pos;
+            if let Some(h) = heap.as_ref().filter(|h| at.distance(h.pos) < 2500) {
+                assert_eq!(h.items, vec![(plank, 6)]);
+                let command = PlayerCommand::Take { entity: h.entity, item: plank, amount: 6 };
+                game.world.apply(&Command::Player { player: ids[1], command }).unwrap();
+                break;
+            }
+            let forward = Axis::new(127);
+            let command = PlayerCommand::Move { right: Axis::new(0), forward, turn: 0, jump: false, sprint: false };
+            let _ = game.world.apply(&Command::Player { player: ids[1], command });
+            (0..STEPS_PER_TICK).for_each(|_| game.world.advance());
+            assert!(tick < 599, "no heap: {heap:?}");
+        }
+        assert_eq!(game.world.players().get(ids[1]).unwrap().bag.count(plank), 6);
+        let told = guests[1].tell(&game, &mut News::default(), true);
+        assert!(told.iter().any(|m| matches!(m, ServerMessage::Parcels { gone, .. } if !gone.is_empty())));
     }
 
     /// Two teams with as many carts as they may have, going to and fro beside their start.

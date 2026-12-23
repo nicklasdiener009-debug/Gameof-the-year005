@@ -8,7 +8,8 @@ use crate::catalogue::{Catalogue, FfCatalogue};
 use crate::grip::{eyes, FfEyes, FfFingers, FfHands, Hands};
 use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
-use crate::swords::{FfFights, Swords};
+use crate::swords::Swords;
+pub use crate::swords::{FfBlow, FfFights};
 use crate::texts::{text, Lists};
 use crate::{
     Choice, Client, Delivery, Ghost, Me, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
@@ -16,11 +17,11 @@ use crate::{
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal,
-    RouteStop, Stack, TeamId,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, RaidSide,
+    Refusal, RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
-use ff_content::{Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use ff_content::{ClockId, Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use ff_terrain::Map;
 use std::ffi::{c_char, CStr, CString};
 use std::mem::{offset_of, MaybeUninit};
@@ -51,6 +52,8 @@ c_structs! {
         pub map: *const u8,
         pub map_size: usize,
         pub code: *const c_char,
+        pub round_map: *const u8,
+        pub round_map_size: usize,
     }
 
     #[derive(Clone, Copy, Default)]
@@ -131,6 +134,13 @@ c_structs! {
         pub stop_count: usize,
     }
 
+    pub struct FfParcel {
+        pub entity: u32,
+        pub pos: FfPos,
+        pub items: *const FfStack,
+        pub item_count: usize,
+    }
+
     pub struct FfWish {
         pub size: u32,
         pub what: u32,
@@ -173,6 +183,7 @@ c_structs! {
         pub at: u32,
         pub in_hand: i32,
         pub worn: [i32; 7],
+        pub look: u32,
     }
 
     pub struct FfBody {
@@ -187,6 +198,7 @@ c_structs! {
         pub at: u32,
         pub in_hand: i32,
         pub worn: [i32; 7],
+        pub look: u32,
     }
 
     pub struct FfBuilt {
@@ -248,6 +260,10 @@ c_structs! {
         pub next_try: f32,
         pub reserved3: u32,
         pub fights: *const FfFights,
+        pub parcels: *const FfParcel,
+        pub parcel_count: usize,
+        pub land: u32,
+        pub reserved4: u32,
         /// The game in the wild that is near.
         pub animals: *const FfAnimal,
         pub animal_count: usize,
@@ -402,6 +418,7 @@ impl FfFrame {
         (self.vehicles, self.vehicle_count) = (null(), 0);
         (self.carts, self.cart_count) = (null(), 0);
         (self.routes, self.route_count) = (null(), 0);
+        (self.parcels, self.parcel_count) = (null(), 0);
     }
 }
 
@@ -435,6 +452,8 @@ pub struct FfClient {
     catalogue: Option<Catalogue>,
     land: Option<Land>,
     tile: Tile,
+    /// The map that was stood on at the last frame: another one after a crossing.
+    stood_on: Arc<Map>,
     vehicles: Vec<FfVehicle>,
     animals: Vec<FfAnimal>,
     carts: Vec<FfCart>,
@@ -442,6 +461,9 @@ pub struct FfClient {
     /// What `routes` point to.
     stops: Vec<Vec<FfStop>>,
     via: Vec<Vec<FfPos>>,
+    parcels: Vec<FfParcel>,
+    /// What `parcels` point to.
+    contents: Vec<Vec<FfStack>>,
     /// Something went wrong inside. The handle can only be closed.
     broken: bool,
 }
@@ -754,6 +776,7 @@ fn me(me: &Me) -> FfMe {
         at: me.does.at.map_or(0, |e| e.0),
         in_hand: item_or_none(me.does.in_hand),
         worn: me.does.worn.0.map(item_or_none),
+        look: me.does.look.packed(),
     }
 }
 
@@ -832,8 +855,16 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         10 => PlayerCommand::CraftByHand { recipe: RecipeId(id.ok()?), times: w.amount.try_into().ok()? },
         11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id.ok()?), item: item(w.item)?, amount: w.amount },
         12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
+        42 => PlayerCommand::GiveForClock {
+            clock: ClockId(id.ok()?),
+            bonus: w.list.try_into().ok()?,
+            item: item(w.item)?,
+            amount: w.amount,
+        },
+        43 => PlayerCommand::KeepDrawing { clock: ClockId(id.ok()?), unlock: UnlockId(w.item.try_into().ok()?) },
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
         19 => PlayerCommand::UseHomingStone {},
+        28 => PlayerCommand::Exit {},
         26 => PlayerCommand::PlacePart { machine: entity, item: item(w.id)? },
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
@@ -859,12 +890,15 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         35 => PlayerCommand::Upgrade { entity },
+        51 => PlayerCommand::RobCart { cart: entity },
         41 => PlayerCommand::Replace { entity, kind: TransportId(id.ok()?) },
         45 => PlayerCommand::Refit { entity, kind: MachineId(id.ok()?) },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
+        54 => PlayerCommand::SetCrest { crest: w.amount.try_into().ok()? },
         16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },
         17 => PlayerCommand::ResetPin { entity },
+        49 => PlayerCommand::SetRank { entity, rank: w.amount.try_into().ok()? },
         18 => {
             let filter = match w.id {
                 1 => Filter::Nothing {},
@@ -884,6 +918,8 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
         36 => PlayerCommand::Draw {},
+        // `amount` as `FfMe.look`
+        58 => PlayerCommand::SetLook { look: ff_api::Look::from_packed(w.amount)? },
         37 => PlayerCommand::Sheathe {},
         38 => {
             // something that is no number becomes 0
@@ -992,7 +1028,12 @@ impl FfClient {
             next_try: 0.0,
             reserved3: 0,
             fights: null(),
+            parcels: null(),
+            parcel_count: 0,
+            land: 0,
+            reserved4: 0,
         };
+        let stood_on = Arc::clone(client.land());
         let mut new = Self {
             client,
             guest: None,
@@ -1018,12 +1059,15 @@ impl FfClient {
             catalogue: None,
             land: None,
             tile: Tile::default(),
+            stood_on,
             vehicles: vec![],
             animals: vec![],
             carts: vec![],
             routes: vec![],
             stops: vec![],
             via: vec![],
+            parcels: vec![],
+            contents: vec![],
             broken: false,
         };
         new.fill();
@@ -1046,6 +1090,11 @@ impl FfClient {
         self.swords.clear();
         self.notes.clear();
         self.texts.clear();
+        if !Arc::ptr_eq(&self.stood_on, self.client.land()) {
+            self.stood_on = Arc::clone(self.client.land());
+            (self.land, self.tile) = (None, Tile::default());
+            self.frame.land += 1;
+        }
         for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
             self.note(note);
         }
@@ -1061,6 +1110,7 @@ impl FfClient {
             at: o.does.at.map_or(0, |e| e.0),
             in_hand: item_or_none(o.does.in_hand),
             worn: o.does.worn.0.map(item_or_none),
+            look: o.does.look.packed(),
         };
         self.bodies = self.client.others().iter().map(other).collect();
         let empty = FfStack { item: -1, amount: 0 };
@@ -1123,6 +1173,16 @@ impl FfClient {
             self.stops.push(list);
         }
 
+        (self.parcels, self.contents) = (vec![], vec![]);
+        for (entity, parcel) in self.client.parcels() {
+            let items = parcel.items.iter();
+            let items: Vec<FfStack> = items.map(|&(item, amount)| stack(&Stack { item, amount })).collect();
+            let (entity, pos) = (entity.0, (&parcel.pos).into());
+            self.parcels.push(FfParcel { entity, pos, items: items.as_ptr(), item_count: items.len() });
+            // The stacks stay where they are when the outer list grows.
+            self.contents.push(items);
+        }
+
         self.team.fill(&self.client);
         self.swords.fill(&self.client);
         if let Some(catalogue) = &mut self.catalogue {
@@ -1156,6 +1216,7 @@ impl FfClient {
         (f.carts, f.cart_count) = (self.carts.as_ptr(), self.carts.len());
         (f.animals, f.animal_count) = (self.animals.as_ptr(), self.animals.len());
         (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
+        (f.parcels, f.parcel_count) = (self.parcels.as_ptr(), self.parcels.len());
         f.riding = now.riding.map_or(0, |e| e.0);
     }
 
@@ -1195,6 +1256,7 @@ impl FfClient {
                 Event::Unlocked { unlock } => (new.what, new.item) = (9, unlock.0.into()),
                 Event::StageReached { stage } => (new.what, new.item) = (10, stage.0.into()),
                 Event::Finished {} => new.what = 11,
+                Event::ClockChanged { clock } => (new.what, new.item) = (13, clock.0.into()),
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
                 // They are in `fights`.
@@ -1205,25 +1267,40 @@ impl FfClient {
                 | Event::GotUp { .. }
                 | Event::NewBreath { .. }
                 | Event::Loosed { .. }
-                | Event::ArrowStopped { .. } => return,
-                // No world sends these yet. They get notes of their own together with the raids.
-                Event::SignedUp { .. }
-                | Event::SignUpClosed { .. }
-                | Event::NoRaid { .. }
-                | Event::RaidStarted { .. }
-                | Event::RaidEnded { .. }
-                | Event::WallAttacked { .. }
-                | Event::WallBroken { .. }
-                | Event::WallStands { .. }
-                | Event::InSack { .. }
-                | Event::PartStolen { .. }
-                | Event::PartDropped { .. }
-                | Event::PartBack { .. }
-                | Event::PartLost { .. }
-                | Event::AlarmRang { .. }
-                | Event::ToolBeaten { .. }
-                | Event::WasFalse { .. }
-                | Event::WasReal { .. } => return,
+                | Event::ArrowStopped { .. }
+                | Event::Chanting { .. }
+                | Event::SpellAimed { .. }
+                | Event::SpellBurst { .. }
+                | Event::SpellBroken { .. } => return,
+                Event::TripOver { out } => (new.what, new.amount) = (70, out.into()),
+                // Raid news, numbered as the events are.
+                Event::SignedUp { hour, agreed, needed } => {
+                    (new.what, new.item, new.amount, new.number) = (20, hour as i32, agreed.into(), needed.into())
+                }
+                Event::SignUpClosed { hour, enough } => {
+                    (new.what, new.item, new.amount) = (21, hour as i32, enough.into())
+                }
+                Event::NoRaid { hour } => (new.what, new.item) = (22, hour as i32),
+                Event::RaidStarted { side, .. } => {
+                    (new.what, new.amount) = (23, matches!(side, RaidSide::Raided {}).into())
+                }
+                Event::RaidEnded { counted, .. } => (new.what, new.amount) = (24, counted.into()),
+                Event::WallAttacked { structure } => (new.what, new.entity) = (25, structure.0),
+                Event::WallBroken { structure } => (new.what, new.entity) = (26, structure.0),
+                Event::PartStolen { machine, item } => {
+                    (new.what, new.entity, new.item) = (27, machine.0, item.0.into())
+                }
+                Event::PartDropped { .. } => new.what = 28,
+                Event::PartBack { machine } => (new.what, new.entity) = (29, machine.0),
+                Event::PartLost { machine, item } => (new.what, new.entity, new.item) = (30, machine.0, item.0.into()),
+                Event::AlarmRang { tool, raiders, .. } => {
+                    (new.what, new.entity, new.amount) = (31, tool.0, raiders.map_or(0, u32::from))
+                }
+                Event::WallStands { structure } => (new.what, new.entity) = (44, structure.0),
+                Event::InSack { item, amount, .. } => (new.what, new.item, new.amount) = (45, item.0.into(), amount),
+                Event::ToolBeaten { tool } => (new.what, new.entity) = (59, tool.0),
+                Event::WasFalse { machine } => (new.what, new.entity) = (60, machine.0),
+                Event::WasReal { machine } => (new.what, new.entity) = (61, machine.0),
                 Event::HorseDown { entity, thrown } => {
                     (new.what, new.entity, new.amount) = (40, entity.0, thrown.is_some().into());
                     new.player = thrown.map_or(0, |p| p.0);
@@ -1231,6 +1308,7 @@ impl FfClient {
                 Event::HorseUp { entity } => (new.what, new.entity) = (41, entity.0),
                 Event::RouteSet { route, by } => (new.what, new.entity, new.player) = (42, route.0, by.0),
                 Event::RouteGone { route, by } => (new.what, new.entity, new.player) = (43, route.0, by.0),
+                Event::CartRobbed { cart, .. } => (new.what, new.entity) = (73, cart.0),
             },
         }
         self.notes.push(new);
@@ -1297,7 +1375,14 @@ pub unsafe extern "C" fn ff_open(version: u32, how: *const FfOpen, why: *mut c_c
         // SAFETY: the same.
         let code = unsafe { read_text(how.code) }.unwrap_or_default();
         let team = TeamId(how.team.try_into().map_err(|_| "there is no such team")?);
-        Client::connect_with_code(content, land, address, name, team, token, code)
+        let client = Client::connect_with_code(content.clone(), land, address, name, team, token, code)?;
+        if how.round_map.is_null() {
+            return Ok(client);
+        }
+        // SAFETY: the caller has `round_map_size` bytes at `round_map`.
+        let bytes = unsafe { std::slice::from_raw_parts(how.round_map, how.round_map_size) };
+        let round = Map::from_pack(&content, bytes).map_err(|e| format!("the map of the rounds can't be read: {e}"))?;
+        Ok(client.with_round_land(Arc::new(round)))
     };
     let made = catch_unwind(AssertUnwindSafe(|| start().map(|c| Box::new(FfClient::new(c)))));
     match made.unwrap_or_else(|_| Err("a mistake inside the client core".into())) {

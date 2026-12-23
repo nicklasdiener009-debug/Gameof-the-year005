@@ -152,6 +152,10 @@
     "from_tier": 0
    },
    {
+    "machine": "deep_shaft",
+    "from_tier": 0
+   },
+   {
     "machine": "foresters_lodge",
     "from_tier": 0
    },
@@ -334,6 +338,14 @@
     "from_tier": 0
    },
    {
+    "machine": "ore_washer",
+    "from_tier": 0
+   },
+   {
+    "machine": "rendering_vat",
+    "from_tier": 0
+   },
+   {
     "machine": "grand_workshop",
     "from_tier": 0
    },
@@ -362,6 +374,14 @@
     "from_tier": 0
    },
    {
+    "machine": "fractionating_tower",
+    "from_tier": 0
+   },
+   {
+    "machine": "deep_shaft",
+    "from_tier": 0
+   },
+   {
     "machine": "oil_well",
     "from_tier": 0
    },
@@ -375,6 +395,14 @@
    },
    {
     "machine": "masters_hall",
+    "from_tier": 0
+   },
+   {
+    "machine": "clockwork_assembler",
+    "from_tier": 0
+   },
+   {
+    "machine": "pattern_loom",
     "from_tier": 0
    },
    {
@@ -438,6 +466,14 @@
     "from_tier": 0
    },
    {
+    "machine": "ore_washer",
+    "from_tier": 0
+   },
+   {
+    "machine": "rendering_vat",
+    "from_tier": 0
+   },
+   {
     "machine": "grand_workshop",
     "from_tier": 0
    },
@@ -466,6 +502,14 @@
     "from_tier": 0
    },
    {
+    "machine": "fractionating_tower",
+    "from_tier": 0
+   },
+   {
+    "machine": "deep_shaft",
+    "from_tier": 0
+   },
+   {
     "machine": "oil_well",
     "from_tier": 0
    },
@@ -479,6 +523,14 @@
    },
    {
     "machine": "masters_hall",
+    "from_tier": 0
+   },
+   {
+    "machine": "clockwork_assembler",
+    "from_tier": 0
+   },
+   {
+    "machine": "pattern_loom",
     "from_tier": 0
    },
    {
@@ -543,6 +595,14 @@
     "from_tier": 1
    },
    {
+    "machine": "ore_washer",
+    "from_tier": 1
+   },
+   {
+    "machine": "rendering_vat",
+    "from_tier": 1
+   },
+   {
     "machine": "grand_workshop",
     "from_tier": 1
    },
@@ -571,6 +631,14 @@
     "from_tier": 1
    },
    {
+    "machine": "fractionating_tower",
+    "from_tier": 1
+   },
+   {
+    "machine": "deep_shaft",
+    "from_tier": 1
+   },
+   {
     "machine": "oil_well",
     "from_tier": 1
    },
@@ -584,6 +652,14 @@
    },
    {
     "machine": "masters_hall",
+    "from_tier": 1
+   },
+   {
+    "machine": "clockwork_assembler",
+    "from_tier": 1
+   },
+   {
+    "machine": "pattern_loom",
     "from_tier": 1
    },
    {
@@ -647,6 +723,14 @@
     "from_tier": 0
    },
    {
+    "machine": "ore_washer",
+    "from_tier": 0
+   },
+   {
+    "machine": "rendering_vat",
+    "from_tier": 0
+   },
+   {
     "machine": "grand_workshop",
     "from_tier": 0
    },
@@ -675,6 +759,14 @@
     "from_tier": 0
    },
    {
+    "machine": "fractionating_tower",
+    "from_tier": 0
+   },
+   {
+    "machine": "deep_shaft",
+    "from_tier": 0
+   },
+   {
     "machine": "oil_well",
     "from_tier": 0
    },
@@ -688,6 +780,14 @@
    },
    {
     "machine": "masters_hall",
+    "from_tier": 0
+   },
+   {
+    "machine": "clockwork_assembler",
+    "from_tier": 0
+   },
+   {
+    "machine": "pattern_loom",
     "from_tier": 0
    },
    {

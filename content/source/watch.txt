@@ -45,6 +45,23 @@ fine_cutter | cut | Iron is drawn along whetstones, back and forth, until a thin
 linen_bandage | cut | Cloth runs under a blade, falls into strips, and each strip is rolled up.
 splint | fit | Two short boards are laid together, and cloth is wrapped around them.
 tourniquet | fit | A band is cut to length, looped, and a peg is pushed through the loop.
+arrow | cut | A plank is split into shafts, and each gets a point and its flights.
+padded_cap | weave | Layers of linen are stitched into a round cap.
+padded_jack | weave | Layers of linen are quilted into a thick coat.
+padded_hose | weave | Long strips of linen are quilted for arms and legs.
+riveted_coif | hammer | Small iron pieces are riveted onto a hood.
+riveted_shirt | hammer | Iron pieces are riveted row by row onto a shirt.
+riveted_hose | hammer | Sleeves and leggings are laid out and riveted.
+plate_helm | hammer | A plate is beaten into a helm and lined with leather.
+plate_breast | hammer | Two plates are beaten round and strapped together.
+plate_legs | hammer | Narrow plates are bent and hinged for arms and legs.
+fine_longsword | hammer | A steel bar is drawn out into a blade and gripped in leather.
+fine_axe | hammer | A head is forged and wedged onto its haft.
+fine_mace | hammer | Steel flanges are fitted round the head.
+fine_dagger | hammer | A short blade is forged and gripped in leather.
+fine_bow | cut | A stave is shaved to shape, gripped and strung.
+fine_shield | fit | Boards are glued, faced with leather and bound with steel.
+casting_salt | mix | Black charcoal and white lime are worked together on the bench into a grey salt.
 alt_bloomery_iron | bake | Ore and charcoal are layered in the kiln, and a glowing lump is raked out and cut into bars.
 alt_smothered_copper | bake | Ore and charcoal glow behind a closed door, and copper runs out at the bottom.
 alt_riven_beam | cut | An iron wedge splits the log along its length, and the halves are trimmed to beams.
@@ -423,6 +440,7 @@ alt_wax_lost_cam | melt | A wax cam is packed in sand, brass and steel are poure
 ## machines without recipes
 machine.mine_head_1 | dig | The winch turns, a bucket comes up full of ore from the shaft and tips it on the belt.
 machine.mine_head_2 | dig | Two buckets pass each other in the shaft, and each tips its load on the belt at the top.
+machine.deep_shaft | dig | A bucket sinks past the water line and comes up dripping and full. When nobody pumps, the water climbs and it hangs still.
 machine.mine_head_3 | dig | A long chain of buckets climbs out of the deep without a stop and pours ore on the belt.
 machine.foresters_lodge | dig | A saw fells a trunk, a crane swings it over the block, and logs roll on the belt while saplings grow behind.
 machine.farmstead | dig | A row of blades runs over the field, sheaves are thrown on the cart and forked on the belt.
@@ -435,6 +453,7 @@ machine.windmill | drive | The sails turn with the wind, fast in a gale and slow
 machine.coal_engine | drive | Coal slides in the fire, steam pushes the beam up and down, and the great wheel turns.
 machine.oil_engine | drive | Oil drips in the fire, the flame roars, and two beams push the great wheel in turn.
 machine.great_engine | drive | Black cakes drop in a blue fire, four beams push in turn, and clinker falls out below.
+machine.millpond_wheel | drive | The pond rises behind its gate. When force runs short the gate lifts and the wheel spins hard.
 machine.weight_tower | drive | Spare force winds a huge stone up the tower, and it sinks again when force is short.
 wire_cutters | fit | Two steel jaws are laid crosswise, a pin goes through and a spring pushes them open.
 soft_boots | cut | Leather is cut to a sole, wool goes round it and a needle runs along the edge.
@@ -444,3 +463,16 @@ drowsy_bait | dip | Strips of hide are lowered into poppy brew and come out dark
 iron_wedge | hammer | A glowing steel bar is beaten thin on one side and cut into short wedges.
 winding_key | fit | Two brass tubes are pushed together, a toothed end is set in and the key turns once to try it.
 touchstone | saw | A slab is sawn into small flat stones and rubbed smooth on a wet wheel.
+washed_iron_ore | spin | Ore tumbles in a drum half under water; brown mud settles in the pit and clean lumps ride out.
+washed_copper_ore | spin | Green ore tumbles in a drum half under water and rides out clean.
+washed_iron_bar | melt | Clean ore glows in the hearth and runs into bars, more of them than from dirty ore.
+washed_copper_bar | melt | Clean copper ore melts in the hearth and is poured into bars.
+mud_settling | stir | The paddle turns the thick mud until the water stands clear and soft clay is scooped out.
+slag_crushing | stir | Slag cracks in the hot water and settles as coarse sand.
+tar_rendering | stir | Black tar rolls in the cauldron until it thickens into pitch.
+tower_lamp_oil | distil | Rock oil boils at the foot of the tower and the tap for clear lamp oil stands wide open.
+tower_heavy_oil | distil | The tower runs cooler, and dark heavy oil pours from the middle tap.
+tower_pitch | distil | The tower boils hard, and black pitch is raked out at the foot.
+asm_clock_movement | fit | Twelve arms set gears, drives and escapements in place, and four movements begin to tick together.
+asm_strike_train | fit | Wheels, hammers and weights come in from four sides and four striking works leave as one.
+asm_mechanical_clock | fit | Cases, dials, movements and bells meet in the middle, and four clocks strike the hour.

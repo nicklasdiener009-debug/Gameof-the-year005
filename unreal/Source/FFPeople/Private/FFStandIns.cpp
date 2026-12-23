@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "FFDoings.h"
+#include "FFInside.h"
 #include "FFLibrary.h"
 #include "FFLinkSubsystem.h"
 #include "FFPeople.h"
@@ -12,16 +13,14 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
-#define FF_FIGHTS_THERE 1
-
 using namespace FFPerson;
 
 namespace
 {
-	const FLinearColor TeamColours[] = {{.55f, .09f, .06f}, {.05f, .16f, .45f}, {.06f, .30f, .08f}, {.55f, .38f, .03f}, {.25f, .06f, .35f}};
 	// Centimetres. The arm and blade are where the fight rules have them.
 	const FLinearColor Plate(.045f, .045f, .05f);
 	const FLinearColor Thing(.32f, .18f, .07f);
+	const FLinearColor Brass(.45f, .30f, .08f);
 	constexpr double Hip = 85.0, Shoulder = 140.0, Arm = 47.0, Blade = 95.0;
 	/// So far one step goes, and a leg swings at most, in degrees.
 	constexpr double Step = 75.0, Swing = 35.0;
@@ -50,6 +49,7 @@ struct AFFStandIns::FInside
 	TArray<FOne> All;
 	TMap<uint32, int32> Of;
 	TArray<UStaticMeshComponent*> Shafts; // one for each arrow in the air, kept for the next ones
+	TArray<UStaticMeshComponent*> Marks; // one for each spell's mark, kept in the same way
 	TWeakObjectPtr<AFFPeople> People;
 };
 
@@ -175,7 +175,9 @@ void AFFStandIns::Tick(float DeltaTime)
 			{
 				if (UMaterialInstanceDynamic* Paint = Part->CreateAndSetMaterialInstanceDynamic(0))
 				{
-					Paint->SetVectorParameterValue(TEXT("Color"), TeamColours[Team % UE_ARRAY_COUNT(TeamColours)]);
+					// the clockwork guards of a ruin are numbered from 2^31 on: brass, so nobody takes one for a player
+					const bool bGuard = Player >= 0x80000000u;
+					Paint->SetVectorParameterValue(TEXT("Color"), bGuard ? Brass : FFTeamColours[Team % UE_ARRAY_COUNT(FFTeamColours)]);
 				}
 			}
 		}
@@ -208,12 +210,10 @@ void AFFStandIns::Tick(float DeltaTime)
 	if (Frame && Frame->state == FF_PLAYING)
 	{
 		TMap<uint32, int32> Armed; // player to sword
-#if FF_FIGHTS_THERE
 		for (size_t I = 0; I < Frame->fights->sword_count; ++I)
 		{
 			Armed.Add(Frame->fights->swords[I].player, int32(I));
 		}
-#endif
 		for (size_t I = 0; !bDrawnElsewhere && I < Frame->body_count; ++I)
 		{
 			const FfBody& Is = Frame->bodies[I];
@@ -252,8 +252,7 @@ void AFFStandIns::Tick(float DeltaTime)
 			if (Right >= 0.0) { One.Arms[1]->SetRelativeRotation(FRotator(Right, 0.0, 0.0)); }
 			One.Upper->SetRelativeRotation(FRotator(-Bend, 0.0, 0.0));
 		}
-#if FF_FIGHTS_THERE
-		for (size_t I = 0; I < Frame->fights->sword_count; ++I)
+		for (size_t I = 0; !bDrawnElsewhere && I < Frame->fights->sword_count; ++I)
 		{
 			const FfSword& Is = Frame->fights->swords[I];
 			FOne& One = Stand(Is.player, Is.team, Is.feet, Is.turn);
@@ -267,8 +266,8 @@ void AFFStandIns::Tick(float DeltaTime)
 			}
 			const FVector From = FVector(0.0, 0.0, Shoulder + Is.lift * 100.0)
 				+ FRotator(0.45 * Is.pitch - 32.0, 0.62 * Is.yaw, 0.0).Vector() * (Arm + Is.reach * 100.0);
-			// a bow (5) is held upright across the way it shoots
-			const bool bBow = Is.weapon == 5;
+			// a bow (5) is held upright across the way it shoots, and so is a staff (7 to 9)
+			const bool bBow = Is.weapon == 5 || Is.weapon >= 7;
 			const FRotator Points(Is.pitch + (bBow ? 90.0 : 0.0), Is.yaw, 0.0);
 			One.Sword->SetRelativeLocationAndRotation(From + Points.Vector() * (bBow ? 0.0 : Blade / 2.0), Points);
 			if (Is.weapon == 6) // the shield is raised while its owner guards
@@ -293,10 +292,8 @@ void AFFStandIns::Tick(float DeltaTime)
 				}
 			}
 		}
-#endif
 	}
 	size_t Flying = 0;
-#if FF_FIGHTS_THERE
 	if (Frame && Frame->state == FF_PLAYING)
 	{
 		Flying = Frame->fights->arrow_count;
@@ -318,7 +315,34 @@ void AFFStandIns::Tick(float DeltaTime)
 			In->Shafts[I]->SetVisibility(true);
 		}
 	}
-#endif
+	// A flat disc where a spell will burst, as wide as it reaches; it grows full as the moment comes.
+	size_t Lying = 0;
+	if (Frame && Frame->state == FF_PLAYING)
+	{
+		Lying = Frame->fights->spell_count;
+		for (size_t I = 0; I < Lying; ++I)
+		{
+			if (I >= size_t(In->Marks.Num()))
+			{
+				UStaticMeshComponent* Made = NewObject<UStaticMeshComponent>(this);
+				Made->SetStaticMesh(Cylinder);
+				Made->SetupAttachment(RootComponent);
+				Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Made->RegisterComponent();
+				Parts.Add(Made);
+				In->Marks.Add(Made);
+			}
+			const FfSpell& Is = Frame->fights->spells[I];
+			const double Wide = 2.0 * Is.radius * FMath::Clamp(1.0 - 0.3 * Is.left, 0.6, 1.0);
+			In->Marks[I]->SetWorldLocation(FFPlace::Vector(Is.at) + FVector(0.0, 0.0, 4.0));
+			In->Marks[I]->SetRelativeScale3D(FVector(Wide, Wide, 0.04));
+			In->Marks[I]->SetVisibility(true);
+		}
+	}
+	for (size_t I = Lying; I < size_t(In->Marks.Num()); ++I)
+	{
+		In->Marks[I]->SetVisibility(false);
+	}
 	for (size_t I = Flying; I < size_t(In->Shafts.Num()); ++I)
 	{
 		In->Shafts[I]->SetVisibility(false);

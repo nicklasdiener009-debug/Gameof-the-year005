@@ -9,7 +9,7 @@ mod lessons;
 mod market;
 mod team;
 
-pub use clocks::{Bonus, Mended};
+pub use clocks::{Bonus, ClockLook, Mended};
 pub use lessons::{LessonLook, Work};
 pub use market::{Offer, TICKS_PER_DAY};
 pub use team::TeamProgress;
@@ -205,6 +205,11 @@ impl Progress {
     /// The caller checks that the team has a Market Hall within reach.
     pub fn sell(&mut self, content: &Content, team: TeamId, items: &Amounts) -> Result<u64, Refusal> {
         self.change(team)?.sell(content, items)
+    }
+
+    /// Coins that the market has worked out for a sale.
+    pub fn earn(&mut self, team: TeamId, coins: u64) -> Result<(), Refusal> {
+        self.change(team)?.earn(coins)
     }
 
     /// Buys from the market. Returns the coins paid. The caller hands the goods over, and

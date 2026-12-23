@@ -27,6 +27,7 @@ Whatever you boil from rock oil, something else comes with it: lamp oil leaves p
 - **Costs:** 200 Gear Case, 200 Steel-Bound Frame, 600 Lead Sheet, 200 Oak Barrel
 - **To pay in 20 minutes:** 9 Shaping Bench, 6 Grand Workshop, 6 Joiner's Bench, 6 Crucible Furnace, 3 Smelting Hearth, 3 Trip Mill, 3 Draught Kiln, 1 Boiling Vat (572 kW)
 - **Machine, Rock Oil Well:** built from 10 Steel-Bound Frame, 10 Gear Case, 20 Lead Sheet; uses 32 kW; 900 a minute on a normal vein
+- **Machine, Fractionating Tower:** built from 10 Steel-Bound Frame, 30 Lead Sheet, 20 Clear Glass; uses 80 kW
 - **Transport, Lead Pipe:** 2 Lead Sheet, 1 Bronze Bar per 2 m; 6,000 litres a minute
 
 | Recipe | Machine | Uses a minute | Makes a minute |
@@ -34,6 +35,9 @@ Whatever you boil from rock oil, something else comes with it: lamp oil leaves p
 | Lamp Oil | Boiling Vat | 7.5 Quicklime, 525 l Rock Oil | 375 l Lamp Oil, 15 Black Pitch |
 | Rock Wax | Boiling Vat | 6 Potash, 420 l Rock Oil | 30 Rock Wax, 120 l Heavy Oil |
 | Heavy Oil Boiling | Boiling Vat | 300 l Heavy Oil | 24 Black Pitch |
+| Tower Run for Lamp Oil | Fractionating Tower | 3 Potash, 420 l Rock Oil | 300 l Lamp Oil, 60 l Heavy Oil, 9 Black Pitch |
+| Tower Run for Heavy Oil | Fractionating Tower | 3 Potash, 420 l Rock Oil | 240 l Heavy Oil, 90 l Lamp Oil, 9 Black Pitch |
+| Tower Run for Pitch | Fractionating Tower | 3 Potash, 420 l Rock Oil | 24 Black Pitch, 90 l Lamp Oil, 60 l Heavy Oil |
 | Fill Rock Oil | Cooper's Filling House | 30 Oak Barrel, 600 l Rock Oil | 30 Barrel of Rock Oil |
 | Empty Rock Oil | Cooper's Filling House | 40 Barrel of Rock Oil | 800 l Rock Oil, 40 Oak Barrel |
 | Fill Lamp Oil | Cooper's Filling House | 30 Oak Barrel, 600 l Lamp Oil | 30 Barrel of Lamp Oil |
@@ -72,7 +76,8 @@ A Pumped Heart is built around a Geared Heart, so yesterday's best product is no
 - **Costs:** 400 Waxed Canvas, 1,200 Bronze Bar, 200 Steel-Bound Frame
 - **To pay in 20 minutes:** 6 Shaping Bench, 5 Joiner's Bench, 4 Smelting Hearth, 4 Grand Workshop, 4 Crucible Furnace, 2 Trip Mill, 2 Draught Kiln, 1 Weaving Shed, 1 Boiling Vat (422 kW)
 - **Machine, Great Cistern:** built from 20 Lead Sheet, 10 Steel-Bound Frame, 20 Brick Panel; holds 30,000 litres
-- **Transport, Piston Lift Pump:** 2 Piston Pump, 4 Lead Sheet; 6,000 litres a minute
+- **Machine, Deep Shaft:** built from 24 Steel-Bound Frame, 30 Iron Chain, 12 Piston Pump, 20 Brick Panel; uses 26 kW; 180 a minute on a normal vein; 4 l Water to pump out for each piece
+- **Transport, Piston Lift Pump:** 2 Piston Pump, 4 Lead Sheet; 6,000 litres a minute; lifts 40 m, uses 8 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -201,7 +206,7 @@ Far-off places used to be too far. Rail carts carry goods and liquids over long 
 
 - **Costs:** 240 Steel-Bound Frame, 1,000 Steel Rod Shaft, 400 Tarred Rope, 200 Scarlet Cloth
 - **To pay in 20 minutes:** 10 Shaping Bench, 7 Crucible Furnace, 5 Joiner's Bench, 4 Grand Workshop, 4 Draught Kiln, 3 Trip Mill, 2 Smelting Hearth, 2 Boiling Vat, 1 Weaving Shed, 1 Alchemist's Still (600 kW)
-- **Machine, Rail Yard:** built from 20 Steel-Bound Frame, 20 Gear Case, 20 Brick Panel; uses 30 kW
+- **Machine, Rail Yard:** built from 20 Steel-Bound Frame, 20 Gear Case, 20 Brick Panel; uses 30 kW; holds 88 places
 - **Transport, Rail Cart:** 2 Goods Cart, 4 Steel-Bound Frame, 4 Gear Case; 18 m a second, 44 places
 - **Transport, Chain Belt:** 1 Leather Belting, 1 Iron Chain, 1 Steel Plate per 2 m; 300 a minute
 - **Transport, Chain Lift:** 1 Leather Belting, 1 Iron Chain, 1 Steel Plate per 2 m; 300 a minute
@@ -313,9 +318,11 @@ These things don't stop anybody. They tell you that somebody is there, and that 
 
 - **Costs:** 400 Bronze Bar, 600 Tarred Rope, 120 Hanging Lantern
 - **To pay in 20 minutes:** 4 Shaping Bench, 2 Draught Kiln, 2 Trip Mill, 2 Joiner's Bench, 2 Smelting Hearth, 1 Grand Workshop, 1 Boiling Vat, 1 Crucible Furnace, 1 Weaving Shed (172 kW)
-- **Machine, Goose Pen:** built from 20 Pegged Frame, 20 Iron Wire, 20 Fodder Bale
+- **Machine, Goose Pen:** built from 20 Pegged Frame, 20 Iron Wire, 20 Fodder Bale; holds 1 places
 - **To build, Tripwire with Bells:** 1 Tripwire Set; 50 health
 - **To build, Gravel Path:** 12 Furnace Slag, 4 Lime Mortar; 500 health
+- **To build, Spike Bed:** 2 Plank, 8 Forged Nail, 2 Iron Strap; 100 health
+- **To build, Snare:** 4 Laid Rope, 2 Iron Strap; 100 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -361,7 +368,7 @@ The third great delivery. Each piece is a very large job, so fill the stores in 
 
 Target: 24 hours for a team of 4. Ends with delivering 13,000 Printed Book, 260 Church Organ, 190 Tower Clock, 190 Choir Screen.
 
-Delivery made in 2 hours: 432 Grand Workshop, 275 Shaping Bench, 163 Joiner's Bench, 144 Smelting Hearth, 115 Crucible Furnace, 111 Draught Kiln, 99 Boiling Vat, 65 Masters' Hall, 58 Trip Mill, 57 Great Blast Works, 52 Carving Shop, 19 Alchemist's Still, 18 Printing House, 15 Weaving Shed. Power 99,959 kW. Raw a minute: 15905 l Water, 7927 l Rock Oil, 2887 Oak Log, 2800 Copper Ore, 2190 Coal, 2064 Lead Ore, 1694 Tin Ore, 1568 Iron Ore, 1274 Flax, 664 Clay, 577 Limestone, 337 Sand, 333 Marble, 279 Calamine, 256 Gold Ore, 228 Raw Hide, 142 Brimstone, 82 Woad Leaf, 82 Wool, 68 Madder Root, 23 Cinnabar.
+Delivery made in 2 hours: 403 Grand Workshop, 275 Shaping Bench, 163 Joiner's Bench, 144 Smelting Hearth, 115 Crucible Furnace, 111 Draught Kiln, 99 Boiling Vat, 65 Masters' Hall, 58 Trip Mill, 57 Great Blast Works, 52 Carving Shop, 43 Clockwork Assembler, 19 Alchemist's Still, 18 Printing House, 15 Weaving Shed. Power 105,191 kW. Raw a minute: 15905 l Water, 7927 l Rock Oil, 2887 Oak Log, 2800 Copper Ore, 2190 Coal, 2064 Lead Ore, 1694 Tin Ore, 1568 Iron Ore, 1274 Flax, 664 Clay, 577 Limestone, 337 Sand, 333 Marble, 279 Calamine, 256 Gold Ore, 228 Raw Hide, 142 Brimstone, 82 Woad Leaf, 82 Wool, 68 Madder Root, 23 Cinnabar.
 
 ### 4.1 Gold Washing
 
@@ -521,7 +528,7 @@ A barge is slower than a rail cart, but it holds far more. Send heavy goods in b
 
 - **Costs:** 600 Gilded Panel, 1,800 Waxed Canvas, 1,800 Crucible Steel, 1,200 Tarred Rope
 - **To pay in 20 minutes:** 16 Shaping Bench, 11 Draught Kiln, 9 Trip Mill, 9 Crucible Furnace, 7 Joiner's Bench, 7 Boiling Vat, 4 Weaving Shed, 4 Grand Workshop, 3 Great Blast Works, 3 Carving Shop, 2 Alchemist's Still (1,944 kW)
-- **Machine, River Dock:** built from 40 Steel-Bound Frame, 100 Tarred Rope, 20 Piston Pump; uses 30 kW
+- **Machine, River Dock:** built from 40 Steel-Bound Frame, 100 Tarred Rope, 20 Piston Pump; uses 30 kW; holds 240 places
 - **Transport, River Barge:** 10 Steel-Bound Frame, 40 Waxed Canvas, 20 Tarred Rope, 40 Carved Oak; 10 m a second, 120 places
 
 ### 4.9 The Marble Yard
@@ -627,6 +634,8 @@ A clock is four finished products put together: movement, dial, case and strikin
 
 - **Costs:** 900 Clock Movement, 2,400 Gold Leaf, 3,000 Blue Glass
 - **To pay in 20 minutes:** 75 Grand Workshop, 49 Shaping Bench, 37 Crucible Furnace, 35 Joiner's Bench, 20 Draught Kiln, 15 Smelting Hearth, 12 Boiling Vat, 6 Great Blast Works, 3 Trip Mill, 2 Alchemist's Still (7,050 kW)
+- **Machine, Clockwork Assembler:** built from 40 Steel-Bound Frame, 20 Clock Gearing, 20 Crucible Steel; uses 150 kW
+- **Machine, Pattern Loom:** built from 20 Steel-Bound Frame, 10 Gear Case, 20 Linen Cloth; uses 40 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -638,6 +647,9 @@ A clock is four finished products put together: movement, dial, case and strikin
 | Clock Case | Grand Workshop | 6.429 Carved Oak, 4.286 Fire-Gilt Brass, 42.86 l Oil Varnish | 4.286 Clock Case |
 | Mechanical Clock | Grand Workshop | 1 Clock Movement, 1 Enamelled Dial, 1 Clock Case, 1 Striking Works | 1 Mechanical Clock |
 | Carillon | Grand Workshop | 3.333 Hung Bell, 1.333 Steel-Bound Frame, 0.6667 Striking Works, 4 Tarred Rope | 0.6667 Carillon |
+| Assembled Clock Movements | Clockwork Assembler | 3 Clock Gearing, 1 Verge Escapement, 2 Fusee Drive, 2 Bronze Bearing | 1 Clock Movement |
+| Assembled Striking Works | Clockwork Assembler | 1.111 Clock Gearing, 1.111 Count Wheel, 2.222 Strike Hammer, 1.111 Cased Clock Weight | 1.111 Striking Works |
+| Assembled Mechanical Clocks | Clockwork Assembler | 0.6667 Clock Movement, 0.6667 Enamelled Dial, 0.6667 Clock Case, 0.6667 Striking Works | 0.6667 Mechanical Clock |
 
 ### 4.14 Masters' Tools
 
@@ -675,8 +687,8 @@ Good defence comes in layers. Something hears them, something shows you where, s
 3. Put a Guard Kennel near your best key parts.
 
 - **Costs:** 240 Hung Bell, 1,200 Brass Sheet, 360 Striking Works
-- **To pay in 20 minutes:** 23 Grand Workshop, 15 Joiner's Bench, 13 Shaping Bench, 11 Smelting Hearth, 9 Great Blast Works, 6 Draught Kiln, 6 Crucible Furnace, 5 Trip Mill, 2 Boiling Vat, 1 Carving Shop, 1 Weaving Shed (4,234 kW)
-- **Machine, Guard Kennel:** built from 20 Carved Oak, 10 Iron Grate, 20 Tanned Leather
+- **To pay in 20 minutes:** 17 Clockwork Assembler, 15 Joiner's Bench, 13 Shaping Bench, 12 Grand Workshop, 11 Smelting Hearth, 9 Great Blast Works, 6 Draught Kiln, 6 Crucible Furnace, 5 Trip Mill, 2 Boiling Vat, 1 Carving Shop, 1 Weaving Shed (6,322 kW)
+- **Machine, Guard Kennel:** built from 20 Carved Oak, 10 Iron Grate, 20 Tanned Leather; holds 1 places
 - **To build, Great Alarm Bell:** 1 Alarm Works, 6 Steel-Bound Frame; 4,000 health
 - **To build, Mirror Watchtower:** 6 Signal Mirror, 8 Steel-Bound Frame, 4 Hanging Lantern; 6,000 health
 - **To build, Portcullis:** 4 Iron Grate, 2 Gear Case, 6 Iron Chain; 2,400 health; eats 2 Iron Bar a day
@@ -706,7 +718,7 @@ The fourth great delivery. A Masters' Hall takes whole products as if they were 
 3. Deliver them with your choir screens and a great many printed books.
 
 - **Costs:** 360 Mechanical Clock, 120 Carillon, 600 Pipe Rank, 240 Wind Chest
-- **To pay in 20 minutes:** 137 Grand Workshop, 85 Shaping Bench, 62 Joiner's Bench, 52 Smelting Hearth, 40 Crucible Furnace, 27 Draught Kiln, 23 Great Blast Works, 14 Boiling Vat, 12 Trip Mill, 8 Carving Shop, 4 Alchemist's Still, 2 Weaving Shed (15,907 kW)
+- **To pay in 20 minutes:** 123 Grand Workshop, 85 Shaping Bench, 62 Joiner's Bench, 52 Smelting Hearth, 40 Crucible Furnace, 27 Draught Kiln, 23 Great Blast Works, 22 Clockwork Assembler, 14 Boiling Vat, 12 Trip Mill, 8 Carving Shop, 4 Alchemist's Still, 2 Weaving Shed (18,619 kW)
 - **Machine, Masters' Hall:** built from 60 Steel-Bound Frame, 40 Gilded Panel, 20 Clock Movement, 60 Stained Panel; uses 800 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
@@ -723,7 +735,7 @@ The fourth great delivery. A Masters' Hall takes whole products as if they were 
 
 Target: 35 hours for a team of 4. Ends with delivering 200 Planetary Gearing, 200 Zodiac Dial, 200 Automaton Procession, 150 Heavens Movement.
 
-Delivery made in 2 hours: 856 Grand Workshop, 342 Masters' Hall, 326 Shaping Bench, 261 Crucible Furnace, 244 Draught Kiln, 216 Boiling Vat, 200 Great Blast Works, 194 Alchemist's Still, 192 Joiner's Bench, 152 Smelting Hearth, 112 Carving Shop, 70 Trip Mill, 42 Weaving Shed, 9 Printing House. Power 402,098 kW. Raw a minute: 43365 l Water, 18517 l Rock Oil, 5515 Lead Ore, 4548 Copper Ore, 4218 Coal, 4149 Oak Log, 2634 Iron Ore, 2083 Sand, 1767 Flax, 1546 Clay, 1434 Brimstone, 1151 Gold Ore, 975 Silk Cocoon, 927 Tin Ore, 873 Limestone, 726 Rough Garnet, 692 Marble, 481 Calamine, 453 Rock Salt, 298 Sky Iron, 265 Raw Amber, 247 Wool, 213 Cinnabar, 181 Madder Root, 172 Woad Leaf, 31 Raw Hide.
+Delivery made in 2 hours: 839 Grand Workshop, 342 Masters' Hall, 326 Shaping Bench, 261 Crucible Furnace, 244 Draught Kiln, 216 Boiling Vat, 200 Great Blast Works, 194 Alchemist's Still, 192 Joiner's Bench, 152 Smelting Hearth, 112 Carving Shop, 70 Trip Mill, 42 Weaving Shed, 27 Clockwork Assembler, 9 Printing House. Power 405,434 kW. Raw a minute: 43365 l Water, 18517 l Rock Oil, 5515 Lead Ore, 4548 Copper Ore, 4218 Coal, 4149 Oak Log, 2634 Iron Ore, 2083 Sand, 1767 Flax, 1546 Clay, 1434 Brimstone, 1151 Gold Ore, 975 Silk Cocoon, 927 Tin Ore, 873 Limestone, 726 Rough Garnet, 692 Marble, 481 Calamine, 453 Rock Salt, 298 Sky Iron, 265 Raw Amber, 247 Wool, 213 Cinnabar, 181 Madder Root, 172 Woad Leaf, 31 Raw Hide.
 
 ### 5.1 Damask Steel
 
@@ -736,7 +748,7 @@ The finest steel needs plain pig iron again, next to your best crucible steel. O
 3. Give the slag somewhere to go.
 
 - **Costs:** 900 Mechanical Clock, 14,000 Crucible Steel, 9 Church Organ
-- **To pay in 20 minutes:** 183 Grand Workshop, 123 Crucible Furnace, 88 Shaping Bench, 82 Draught Kiln, 75 Joiner's Bench, 37 Smelting Hearth, 32 Great Blast Works, 22 Boiling Vat, 13 Carving Shop, 11 Alchemist's Still, 10 Trip Mill, 7 Masters' Hall (29,257 kW)
+- **To pay in 20 minutes:** 156 Grand Workshop, 123 Crucible Furnace, 88 Shaping Bench, 82 Draught Kiln, 75 Joiner's Bench, 41 Clockwork Assembler, 37 Smelting Hearth, 32 Great Blast Works, 22 Boiling Vat, 13 Carving Shop, 11 Alchemist's Still, 10 Trip Mill, 7 Masters' Hall (34,273 kW)
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -753,7 +765,7 @@ Here you improve something that was already finished. Gold becomes fine gold, an
 3. Melt it with silver to make electrum.
 
 - **Costs:** 2,700 Damask Steel, 900 Mechanical Clock, 2,700 Gold Bar
-- **To pay in 20 minutes:** 167 Grand Workshop, 67 Shaping Bench, 67 Crucible Furnace, 61 Joiner's Bench, 48 Draught Kiln, 24 Smelting Hearth, 23 Boiling Vat, 22 Great Blast Works, 15 Alchemist's Still, 9 Carving Shop, 8 Trip Mill (18,307 kW)
+- **To pay in 20 minutes:** 140 Grand Workshop, 67 Shaping Bench, 67 Crucible Furnace, 61 Joiner's Bench, 48 Draught Kiln, 41 Clockwork Assembler, 24 Smelting Hearth, 23 Boiling Vat, 22 Great Blast Works, 15 Alchemist's Still, 9 Carving Shop, 8 Trip Mill (23,323 kW)
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

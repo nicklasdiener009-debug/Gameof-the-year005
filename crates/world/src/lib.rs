@@ -4,35 +4,45 @@
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
 //! taking down many things at once and what waits then, `sites.rs` whose site is whose,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
-//! `fights.rs` who fights whom, `wild.rs` the game to hunt, `state.rs` how a world is written and read, and the proof
+//! `market.rs` the prices at the Market Hall, `fights.rs` who fights whom, `wild.rs` the game to hunt,
+//! `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
 mod arrows;
+mod caches;
 mod carts;
 mod commands;
+mod crests;
 mod defences;
 mod fights;
+mod gear;
+mod guards;
 mod lessons;
+mod market;
 mod mounts;
 mod parcels;
 mod raiders;
 mod raids;
 mod round;
 mod sites;
+mod spells;
 mod state;
 mod travel;
+mod walls;
 mod wild;
 
 pub use arrows::Arrow;
 pub use fights::{Fights, Group, Hurt, Wish};
+pub use gear::Piece;
+pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
 pub use raids::RaidNews;
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};
-use ff_api::{Audience, EntityId, Event, PlayerId, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{Audience, EntityId, Event, Look, PlayerId, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_building::Building;
 use ff_content::{Content, ItemId, UnlockId};
@@ -66,9 +76,16 @@ pub struct World {
     carts: Carts,
     fights: Fights,
     parcels: BTreeMap<EntityId, Parcel>,
+    /// Chests at places that were taken from.
+    emptied: caches::Emptied,
+    /// None for a content that the market's tuning doesn't fit.
+    market: Option<ff_economy::Market>,
+    crests: BTreeMap<TeamId, u8>,
     sites: Sites,
     hours: RaidHours,
     expedition: Option<round::Expedition>,
+    /// Only those that are not how everybody starts.
+    looks: BTreeMap<PlayerId, Look>,
     travel: Option<travel::Travel>,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
@@ -91,6 +108,7 @@ impl World {
         let sites = Sites::new(&map);
         let hours = RaidHours::new(&content)?;
         let wild = wild::wild(&content, &map, seed);
+        let market = market::new(&content, &map);
         Ok(Self {
             content,
             map,
@@ -107,10 +125,14 @@ impl World {
             carts,
             fights,
             parcels: BTreeMap::new(),
+            market,
+            crests: BTreeMap::new(),
             sites,
             hours,
             expedition: None,
+            looks: BTreeMap::new(),
             travel: None,
+            emptied: BTreeMap::new(),
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -154,9 +176,11 @@ impl World {
         }
         if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
             self.drive();
+            self.feed_animals();
         }
         self.collect_returns();
         self.step += 1;
+        self.open_caches();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
         let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();
@@ -171,6 +195,7 @@ impl World {
         }
         if self.step.is_multiple_of(STEPS_PER_TICK) {
             self.factory.tick(&self.content);
+            self.tick_market();
             self.watch_sites();
             self.learn();
             self.tick_raids();

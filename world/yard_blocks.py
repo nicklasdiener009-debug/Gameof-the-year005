@@ -530,8 +530,8 @@ def build(yard, height):
     return blocks
 
 
-def encode(blocks):
+def encode(blocks, spots=()):
     """The bytes that follow the land in a pack, and alone make its .ffblocks file."""
     data = b"FFBL" + (1).to_bytes(2, "little") + pack.many(map(pack.text, abbey_blocks.KINDS))
     data += pack.many(bytes([kind]) + pack.signed(at) for kind, at in blocks)
-    return data + pack.many([])
+    return data + pack.many(pack.text(kind) + pack.text(name) + bytes([tier]) + pack.signed(at) for kind, name, tier, at in spots)

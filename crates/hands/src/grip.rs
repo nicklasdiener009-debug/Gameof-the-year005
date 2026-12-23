@@ -1,4 +1,4 @@
-use crate::section::{Section, MOST_PIECES};
+use crate::section::{Section, Setting, MOST_PIECES};
 use crate::{Choice, Ghost, Look, Proposal, Scene, Tool, What};
 use ff_api::{EntityId, Ground, PlayerCommand, Refusal};
 use ff_content::{Content, RecipeId};
@@ -62,7 +62,7 @@ pub struct Sight<'a> {
     /// The direction of the look, 1/65536 of a turn clockwise from north.
     pub turn: u16,
     /// What a machine makes, as far as that is known.
-    pub recipe: &'a dyn Fn(EntityId) -> Option<RecipeId>,
+    pub setting: &'a dyn Fn(EntityId) -> Setting,
 }
 
 /// What happened in the hands, for sounds, movements and lines of text.
@@ -266,7 +266,7 @@ impl Grip {
                 out.felt.push(Felt::OnlySame(self.tool.only_same(sight.scene, &sight.look)));
             } else if let Some(thing) = sight.scene.get(entity) {
                 self.choose(Some(thing.what.alike()));
-                self.tool.set_recipe((sight.recipe)(entity));
+                self.tool.set_recipe((sight.setting)(entity).recipe);
             }
         }
     }
@@ -280,7 +280,7 @@ impl Grip {
             return;
         }
         let chosen = entities.iter().copied().collect();
-        let section = Section::of(sight.scene, &chosen, sight.recipe).and_then(|s| s.loose(sight.content));
+        let section = Section::of(sight.scene, &chosen, sight.setting).and_then(|s| s.loose(sight.content));
         match section {
             Some(s) if s.len() <= MOST_PIECES => {
                 out.felt.push(Felt::Copied(s.len()));

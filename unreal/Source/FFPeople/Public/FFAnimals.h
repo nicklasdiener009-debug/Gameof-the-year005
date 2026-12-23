@@ -7,8 +7,8 @@ class UStaticMesh;
 class UStaticMeshComponent;
 struct FfFrame;
 
-/// Sheep in the pasture, geese in their pen, dogs at the kennel, and the game in the wild: figures of plain shapes until the animals are drawn
-/// properly. Only to look at.
+/// Sheep in the pasture, geese in their pen, dogs at the kennel: drawn from the pack's parts, or as plain shapes without them.
+/// The game in the wild is plain shapes until it is drawn properly. Only to look at.
 UCLASS()
 class FFPEOPLE_API AFFAnimals : public AActor
 {

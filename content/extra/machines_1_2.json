@@ -1949,6 +1949,291 @@
   ]
  },
  {
+  "id": "ore_washer",
+  "name": "Ore Washer",
+  "kind": "crafter",
+  "stage": "walls",
+  "size_cm": [
+   800,
+   600,
+   1200
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -600
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "pipe_in_1",
+    "kind": "pipe",
+    "flow": "in",
+    "pos_cm": [
+     -200,
+     250,
+     -600
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     -200,
+     100,
+     600
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "belt_out_2",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     200,
+     100,
+     600
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -400,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     400,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Ore Washer",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Ore Washer",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Ore Washer",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       400,
+       100,
+       300
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       400,
+       250,
+       300
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "rendering_vat",
+  "name": "Rendering Vat",
+  "kind": "crafter",
+  "stage": "walls",
+  "size_cm": [
+   600,
+   700,
+   700
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -350
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "pipe_in_1",
+    "kind": "pipe",
+    "flow": "in",
+    "pos_cm": [
+     -250,
+     250,
+     -350
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "pipe_in_2",
+    "kind": "pipe",
+    "flow": "in",
+    "pos_cm": [
+     100,
+     250,
+     -350
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     350
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "pipe_out_1",
+    "kind": "pipe",
+    "flow": "out",
+    "pos_cm": [
+     -150,
+     250,
+     350
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -300,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     300,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Rendering Vat",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Rendering Vat",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Rendering Vat",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       300,
+       100,
+       200
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       300,
+       250,
+       200
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
   "id": "grand_workshop",
   "name": "Grand Workshop",
   "kind": "crafter",
@@ -2746,6 +3031,43 @@
      300
     ],
     "facing": "north"
+   }
+  ],
+  "tiers": [],
+  "slots": []
+ },
+ {
+  "id": "millpond_wheel",
+  "name": "Millpond Wheel",
+  "kind": "power_storage",
+  "stage": "walls",
+  "size_cm": [
+   400,
+   900,
+   900
+  ],
+  "ports": [
+   {
+    "id": "feed",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     200,
+     150,
+     0
+    ],
+    "facing": "east"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "out",
+    "pos_cm": [
+     -200,
+     150,
+     0
+    ],
+    "facing": "west"
    }
   ],
   "tiers": [],

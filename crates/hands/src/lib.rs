@@ -13,10 +13,10 @@ mod scene;
 mod section;
 mod tool;
 
-pub use blueprint::Unread;
+pub use blueprint::{name_of, named, tidy_name, Unread, LONGEST_NAME};
 pub use eyes::{Eyes, Step};
 pub use grip::{key, Felt, Fingers, Grip, Shown, Sight};
 pub use row::Fittings;
 pub use scene::{size_of, Hit, Scene, Socket, Thing, What};
-pub use section::{End, Part, Run, Section, MOST_PIECES};
+pub use section::{End, Part, Run, Section, Setting, MOST_PIECES};
 pub use tool::{Choice, Ghost, Look, Proposal, Tool, MANY, REACH, ROW};

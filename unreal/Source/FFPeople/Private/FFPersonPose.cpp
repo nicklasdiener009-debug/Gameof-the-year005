@@ -111,6 +111,7 @@ namespace FFPerson
 		else { FeetOnGround(Floor, Time); }
 		for (const int B : M.OnLegs) { Now[B] = Now[M.Bones[B].Parent] * Place{Pose[B], M.Bones[B].Rest.P}; }
 		ReachOut(Time);
+		Wield();
 		Aprons();
 		bStarted = true;
 	}
@@ -334,6 +335,14 @@ namespace FFPerson
 		Extra[Spine3] = Quat::Round(Side, -Look * 0.15f) * Extra[Spine3];
 		Extra[Neck] = Quat::Round(Side, -Look * 0.35f) * Extra[Neck];
 		Extra[Head] = Quat::Round(Side, -Look * 0.50f) * Extra[Head];
+		// Who swings turns the chest with the blade.
+		if (W.Fight.bHeld)
+		{
+			const Quat Swung = Yawed(-Clamp(W.Fight.Turn, -1.5f, 1.5f) * 0.12f);
+			Extra[Spine1] = Swung * Extra[Spine1];
+			Extra[Spine2] = Swung * Extra[Spine2];
+			Extra[Spine3] = Swung * Extra[Spine3];
+		}
 		// Whoever works looks at their hands, as in the clip.
 		Level = Mix(Level, Mode.What == Does::Nothing ? 0.55f : 0.f, bStarted ? Ease(8, Time) : 1);
 	}
@@ -643,6 +652,60 @@ namespace FFPerson
 		if (!bStarted) { Lead = {To, {}}; }
 		if (Lead.At.Length() < 0.002f) { return; }
 		for (int Side = 0; Side < 2; ++Side) { BendArm(Side, Now[M.Arm[Side][Wrist]].P + Lead.At); }
+	}
+
+	/// One hand closed round a grip at a place, the thumb's end towards `Along`, the fingers pointing on and a bit down.
+	void PersonPose::HoldHand(int Side, Vec At, Vec Along)
+	{
+		const auto& A = M.Arm[Side];
+		// The grip of the right hand beside its bone; the left one is its mirror image.
+		Vec X = M.Grip.R * Vec{1, 0, 0}, Y = M.Grip.R * Vec{0, 1, 0}, Off = M.Grip.P;
+		if (Side == 0)
+		{
+			const Quat Right = M.Rest[M.Arm[1][Wrist]].R, Left = M.Rest[A[Wrist]].R.Back();
+			const auto Mirrored = [&](Vec V) { const Vec In = Right * V; return Left * Vec{-In.X, In.Y, In.Z}; };
+			X = Mirrored(X);
+			Y = Mirrored(Y);
+			Off = Mirrored(Off);
+		}
+		const Vec Ahead = Vec{0, -0.45f, 0.9f}.Beside(Along);
+		const Vec Fingers = (Ahead.Length() > 0.1f ? Ahead : Vec{0, -0.9f, -0.45f}.Beside(Along)).Unit();
+		const Quat Turn = (Quat::Of(Along, Fingers, Along.Cross(Fingers)) * Quat::Of(X, Y, X.Cross(Y)).Back()).Unit();
+		Now[A[Wrist]].R = Turn;
+		BendArm(Side, At - Turn * Off);
+		Now[A[Wrist]].R = Turn;
+		for (const int B : M.OnArm[Side])
+		{
+			if (B != A[UpperArm] && B != A[LowerArm] && B != A[Wrist]) { Now[B] = Now[M.Bones[B].Parent] * Place{Pose[B], M.Bones[B].Rest.P}; }
+		}
+	}
+
+	/// The hands of somebody who fights go where the rules have the weapon.
+	void PersonPose::Wield()
+	{
+		const Fighting& F = W.Fight;
+		if (!F.bHeld || F.bLies) { return; }
+		// Closed hands, as on the hammer.
+		Vec Unused;
+		M.At(M.Clips[Build], 0, Upper, Unused);
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const auto& A = M.Arm[Side];
+			for (const int B : M.OnArm[Side])
+			{
+				if (B != A[UpperArm] && B != A[LowerArm] && B != A[Wrist]) { Pose[B] = Upper[B]; }
+			}
+		}
+		const Vec Way_ = F.Way.Unit();
+		if (F.Weapon == 4)
+		{
+			// Fists: the right where the rules strike from, the left up before the chest.
+			HoldHand(1, F.Hand, Way_);
+			HoldHand(0, F.Hand + Vec{0.2f, 0.02f, -0.08f}, Way_);
+			return;
+		}
+		HoldHand(1, F.Hand - Way_ * RightGrip, Way_);
+		if (F.Weapon != 3) { HoldHand(0, F.Hand - Way_ * LeftGrip, Way_); }
 	}
 
 	/// On a ladder everything follows from the height: a hand or foot stays on its rung, then goes on by two.

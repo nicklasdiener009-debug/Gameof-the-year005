@@ -105,6 +105,8 @@ fn way(kit: &Kit, to: Vec2) -> String {
 
 impl Map {
     pub fn opened(&mut self) {
+        // The player may stand on other land than when it was last open.
+        (self.shape, self.land) = (None, Value::Null);
         self.to_me = true;
     }
 
@@ -297,6 +299,11 @@ impl Map {
                 kit.write(p, at + by, Align2::CENTER_CENTER, &name, 24.0, dark, Weight::Title);
             }
             kit.write(p, at, Align2::CENTER_CENTER, &name, 24.0, fine::NAME.gamma_multiply(seen), Weight::Title);
+            let own: Vec<String> = list(&r["own"]).iter().map(|i| kit.words.name("item", text_of(i))).collect();
+            let own = own.join(", ");
+            let below = at + vec2(0.0, 20.0);
+            kit.write(p, below + vec2(1.5, 1.5), Align2::CENTER_CENTER, &own, SMALL, dark, Weight::Bold);
+            kit.write(p, below, Align2::CENTER_CENTER, &own, SMALL, fine::NAME.gamma_multiply(seen), Weight::Bold);
         }
     }
 
@@ -508,6 +515,11 @@ fn sign(p: &Painter, kind: &str, at: Pos2, size: f32) {
             &[(-0.32, 0.22), (-0.32, 0.0), (-0.2, -0.1), (-0.08, 0.0)],
             &[(-0.08, 0.22), (-0.08, -0.14), (0.0, -0.36), (0.08, -0.14), (0.08, 0.22)],
             &[(0.08, 0.0), (0.2, -0.1), (0.32, 0.0), (0.32, 0.22), (-0.32, 0.22)],
+        ],
+        // Two roofs.
+        "village" => &[
+            &[(-0.3, 0.2), (-0.3, -0.02), (-0.16, -0.18), (-0.02, -0.02), (-0.02, 0.2), (-0.3, 0.2)],
+            &[(0.04, 0.2), (0.04, 0.04), (0.18, -0.1), (0.32, 0.04), (0.32, 0.2), (0.04, 0.2)],
         ],
         "visitor_gate" => {
             &[&[(-0.2, 0.26), (-0.2, -0.04), (-0.12, -0.2), (0.0, -0.3), (0.12, -0.2), (0.2, -0.04), (0.2, 0.26)]]

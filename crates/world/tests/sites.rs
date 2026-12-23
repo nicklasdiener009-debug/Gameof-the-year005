@@ -13,7 +13,7 @@ use std::sync::Arc;
 /// From the middle of one site to the next.
 const WIDE: i32 = 30_000;
 const HOUR: u32 = 3600 * STEPS_PER_SECOND as u32;
-const THINGS: [&str; 7] = ["plank", "peg", "rope", "iron_bar", "nail", "iron_strap", "timber_beam"];
+const THINGS: [&str; 8] = ["oak_log", "plank", "peg", "rope", "iron_bar", "nail", "iron_strap", "timber_beam"];
 
 /// Eight sites in a row. Ada's team 0 and Eve's team 1 begin on the first two, team 2 on
 /// the last but nobody is in it. An empty start site is kept for an hour.
@@ -135,6 +135,22 @@ fn a_team_has_at_most_five_sites() {
     g.walk(x(2), -8000);
     g.act(PlayerCommand::Remove { entity: chests[0] });
     on(&mut g, "chest", 6, 0).unwrap();
+}
+
+#[test]
+fn the_market_counts_what_is_made_on_every_claimed_site() {
+    let (mut g, _) = row();
+    // Not the site where the team began.
+    let bench = on(&mut g, "shaping_bench", 2, 0).unwrap();
+    g.act(PlayerCommand::SetRecipe { entity: bench, recipe: Some(g.recipe("plank")) });
+    g.walk(x(2), -4000);
+    let logs = PlayerCommand::Put { entity: bench, item: g.item("oak_log"), amount: 20 };
+    g.act(logs);
+    g.run(HOUR / 60);
+    let plank = g.item("plank");
+    let fresh = |team| g.w.market_view(TeamId(team)).goods.iter().find(|good| good.item == plank).unwrap().fresh;
+    assert!(fresh(0) > 0, "{:?}", g.w.market_view(TeamId(0)));
+    assert_eq!(fresh(1), 0);
 }
 
 #[test]

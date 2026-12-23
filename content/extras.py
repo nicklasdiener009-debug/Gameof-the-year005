@@ -105,8 +105,8 @@ put("first_hour.json", {"note": "Made from source/first_hour.txt and data/. The 
 print(f"first hour: {len(hour)} steps, {sum(len(h['tasks']) for h in hour)} tasks, {len(used)} items, {len(owned['recipes'])} recipes, {len(owned['machines'])} machines")
 # --- what you see in every machine, for the animations ------------------------------------------------------
 TOOLS = {"hearth": "melt", "shaping_bench": "saw cut hammer roll turn press spin", "kiln": "bake", "stock_pen": "dig", "mill": "hammer saw cut roll", "joiner_bench": "fit mix press cut hammer turn roll dip melt carve",
-         "weaving_shed": "weave spin", "boiling_vat": "stir dip", "crucible": "melt", "cooperage": "fill", "grand_workshop": "fit cut press", "still": "distil stir", "printing_house": "print",
-         "blast_works": "melt press hammer", "carving_shop": "carve saw", "masters_hall": "fit"}
+         "weaving_shed": "weave spin", "boiling_vat": "stir dip", "crucible": "melt", "ore_washer": "spin", "rendering_vat": "stir", "cooperage": "fill", "grand_workshop": "fit cut press", "still": "distil stir", "printing_house": "print",
+         "blast_works": "melt press hammer", "carving_shop": "carve saw", "masters_hall": "fit", "pattern_loom": "weave spin", "fractionating_tower": "distil", "clockwork_assembler": "fit"}
 see = {}
 for l in (H/"source/watch.txt").read_text().splitlines():
     if not l or l.startswith("#"): continue

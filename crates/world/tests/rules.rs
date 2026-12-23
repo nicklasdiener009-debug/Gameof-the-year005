@@ -161,14 +161,18 @@ fn refusals_change_nothing() {
     assert_eq!(g.attempt(Put { entity: chest, item, amount }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(SetSwitch { entity: bench, on: false }), Err(Refusal::TooFar {}));
     g.act(SetRecipe { entity: bench, recipe });
-    assert_eq!(g.attempt(SetSpeed { entity: bench, speed: 50 }), Err(Refusal::TooFar {}));
+    // Speed and exit rules go as far as the recipe does: they come with a pasted copy.
+    g.act(SetSpeed { entity: bench, speed: 50 });
     assert_eq!(g.attempt(ResetPin { entity: bench }), Err(Refusal::TooFar {}));
     let nothing = Filter::Nothing {};
-    assert_eq!(g.attempt(SetFilter { entity: bench, port: 1, filter: nothing }), Err(Refusal::TooFar {}));
+    let far_filter = SetFilter { entity: bench, port: 1, filter: nothing };
+    assert_eq!(g.attempt(far_filter.clone()), Err(Refusal::NotPossibleHere {}));
     g.act(Remove { entity: chest });
     g.walk(x + 4000, z + 40_000);
     assert_eq!(g.attempt(SetRecipe { entity: bench, recipe }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(Remove { entity: bench }), Err(Refusal::TooFar {}));
+    assert_eq!(g.attempt(SetSpeed { entity: bench, speed: 50 }), Err(Refusal::TooFar {}));
+    assert_eq!(g.attempt(far_filter), Err(Refusal::TooFar {}));
 
     let gone = Command::Server { command: ServerCommand::Leave { player: me } };
     g.w.apply(&gone).unwrap();
@@ -383,9 +387,13 @@ fn the_market_sells_and_buys() {
     let buy = |amount| PlayerCommand::Buy { market, item: offer.item, amount };
     assert_eq!(g.attempt(buy(1)), Err(Refusal::NotEnoughItems {}), "no coins yet");
     let amount = g.has("builders_hoist");
+    let full = g.w.market_view(TeamId(0)).full_left;
     g.act(PlayerCommand::Sell { market, item, amount });
     let coins = g.w.progress().team(TeamId(0)).unwrap().coins();
-    assert_eq!(coins, u64::from(amount) * u64::from(c.item(item).unwrap().value));
+    // In full up to what the market pays between two bells, and a fifth of the rest.
+    let value = u64::from(amount) * u64::from(c.item(item).unwrap().value);
+    assert!(full > 0 && value > full);
+    assert_eq!(coins, full + (value - full) / 5);
     assert_eq!(g.attempt(buy(offer.left + 1)), Err(Refusal::NoRoom {}), "more than a bag holds");
     g.act(buy(1));
     assert_eq!(g.w.progress().team(TeamId(0)).unwrap().coins(), coins - offer.price);
@@ -393,6 +401,28 @@ fn the_market_sells_and_buys() {
     let b = g.w.balance();
     assert_eq!((b[&item].sold, b[&offer.item].bought), (u64::from(amount), 1));
     g.assert_balanced();
+}
+
+#[test]
+fn the_market_moves_its_prices_and_keeps_them_in_a_save() {
+    let mut g = Game::new(easy_content(true));
+    g.conjure(&["braced_frame", "brick", "linen_cloth"]);
+    let market = g.place("market_hall", g.pos().x + 10_000, g.pos().z, 0);
+    let (plank, bell) = (g.item("plank"), g.w.market_view(TeamId(0)).next_bell);
+    g.conjure(&["plank"]);
+    let amount = g.has("plank");
+    let full = g.w.market_view(TeamId(0)).full_left;
+    g.act(PlayerCommand::Sell { market, item: plank, amount });
+    assert!(g.w.market_view(TeamId(0)).full_left < full);
+    while g.w.tick() < bell {
+        g.w.advance();
+    }
+    // Some were brought to market and none made: the price has moved, and a save keeps it.
+    let view = g.w.market_view(TeamId(0));
+    let good = view.goods.iter().find(|good| good.item == plank).unwrap();
+    assert!(good.percent != 100, "{view:?}");
+    let back = loaded(&g.w, &g.w.sections()).unwrap();
+    assert_eq!(back.market_view(TeamId(0)), view);
 }
 
 #[test]
@@ -844,4 +874,29 @@ fn a_better_mine_goes_over_the_old_one() {
     g.assert_balanced();
     let again = Command::Player { player: g.me, command: PlayerCommand::Refit { entity: mine, kind } };
     assert_eq!(g.w.apply(&again), Err(Refusal::Invalid {}));
+}
+
+/// A splitter set onto a running belt cuts it in two, and the goods stay on the way.
+#[test]
+fn a_splitter_goes_onto_a_running_belt() {
+    let Yard { mut g, chest, bench, .. } = yard();
+    let item = g.item("peg");
+    g.connect("belt_1", port(chest, 1), port(bench, 0));
+    let belt = g.newest();
+    g.act(PlayerCommand::Put { entity: chest, item, amount: 20 });
+    g.run(900); // the bench wants no pegs, so they queue on the belt
+    g.conjure(&["cog_wheel", "plank", "rope"]);
+    let goods = g.w.factory().belt_items(belt).len();
+    assert!(goods > 2);
+    let had = g.has("peg");
+    // On the long stretch of the belt's way.
+    g.place("splitter", -128_500, -2500, 0);
+    assert!(g.w.building().get(belt).is_none());
+    let belts: Vec<EntityId> =
+        g.w.building().all().map(|(e, _)| e).filter(|e| g.w.factory().belt_view(*e).is_some()).collect();
+    assert_eq!(belts.len(), 2);
+    let kept: usize = belts.iter().map(|e| g.w.factory().belt_items(*e).len()).sum();
+    assert_eq!(kept + (g.has("peg") - had) as usize, goods);
+    g.run(900);
+    g.assert_balanced();
 }

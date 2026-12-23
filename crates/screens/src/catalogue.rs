@@ -99,6 +99,9 @@ pub struct Tier {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Machine {
+    /// How many recipes it takes in turn; 0: one recipe.
+    #[serde(default)]
+    pub pattern: u8,
     pub id: String,
     pub name: String,
     pub stage: String,
@@ -158,6 +161,10 @@ pub struct Transport {
     pub per_min: f64,
     #[serde(default)]
     pub litres_per_min: f64,
+    #[serde(default)]
+    pub power_w: f64,
+    #[serde(default)]
+    pub lift_cm: f64,
     #[serde(default)]
     pub max_power_w: f64,
     #[serde(default)]
@@ -325,6 +332,14 @@ pub struct Region {
     pub name: String,
 }
 
+/// A stopped guild clock.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Clock {
+    pub name: String,
+    pub region: String,
+    pub goods: Vec<Amount>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Catalogue {
     pub items: BTreeMap<String, Item>,
@@ -334,6 +349,7 @@ pub struct Catalogue {
     pub structures: BTreeMap<String, Structure>,
     pub resources: BTreeMap<String, Resource>,
     pub regions: BTreeMap<String, Region>,
+    pub clocks: BTreeMap<String, Clock>,
     pub stages: BTreeMap<String, Stage>,
     pub unlocks: BTreeMap<String, Unlock>,
     pub parts: BTreeMap<String, Part>,
@@ -404,6 +420,7 @@ impl Catalogue {
             structures: list(files, "structures")?,
             resources: list(files, "resources")?,
             regions: list(files, "regions")?,
+            clocks: list(files, "clocks")?,
             stages: list(files, "stages")?,
             unlocks: list(files, "unlocks")?,
             ..Self::default()

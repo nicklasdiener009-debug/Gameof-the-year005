@@ -34,6 +34,11 @@ pub struct Bag {
     all: Option<All>,
     /// The cart rounds are shown instead of the yard's load.
     rounds: bool,
+    /// The horse or cart shown was asked to go back into the bag.
+    gave: bool,
+    /// What is open turned out to be a parcel: once it is empty, it is gone, and the screen with it.
+    parcel: bool,
+    offer: super::rounds::Draft,
 }
 
 impl Bag {
@@ -45,6 +50,7 @@ impl Bag {
         self.bag = door.ask(&json!({"ask": "bag"}));
         if let Some(entity) = self.chest_id {
             self.chest = door.ask(&json!({"ask": "chest", "entity": entity}));
+            self.parcel |= yes(&self.chest["parcel"]);
         }
     }
 
@@ -52,18 +58,25 @@ impl Bag {
         if self.chest_id.is_none() {
             return self.show_bag(ui, kit);
         }
-        if self.chest["machine"].is_null() {
+        if self.parcel && !yes(&self.chest["parcel"]) {
+            return Next::Close;
+        }
+        if self.chest["machine"].is_null() && !self.parcel {
+            if self.gave {
+                return Next::Close;
+            }
             let w = kit.window(ui, &kit.say("bag.inside"), vec2(620.0, 220.0));
             kit.write_in(ui.painter(), w.room.min, w.room.width(), &kit.say("bag.gone"), BIG, TEXT, Weight::Medium);
             return if w.closed { Next::Close } else { Next::Stay };
         }
         if self.rounds && !self.chest["rounds"].is_null() {
             let yard = self.chest_id.unwrap_or_default();
-            let (next, back) = super::rounds::show(ui, kit, yard, &self.chest["rounds"]);
+            let (next, back) =
+                super::rounds::show(ui, kit, yard, &self.chest["rounds"], &self.chest["stacks"], &mut self.offer);
             self.rounds = !back;
             return next;
         }
-        if num(&self.chest["slots"]) == 0.0 {
+        if num(&self.chest["slots"]) == 0.0 && !self.parcel {
             return self.show_tank(ui, kit);
         }
         self.show_chest(ui, kit)
@@ -209,7 +222,13 @@ impl Bag {
         let both = both.clamp(2 * FEWEST_COLUMNS, MOST_COLUMNS);
         let (columns, rows) = share_columns(slots_of(&self.chest), slots_of(&self.bag), both);
         let size = vec2(both as f32 * STEP + 126.0, HEAD_ROOM + rows as f32 * STEP + 212.0);
-        let title = kit.words.name("machine", text_of(&self.chest["machine"]));
+        // A horse or a hand cart is no chest, but opens the same way.
+        let vehicle = self.chest["of"] == "transport";
+        let of = if vehicle { "transport" } else { "machine" };
+        let title = match self.parcel {
+            true => kit.say("parcel.title"),
+            false => kit.words.name(of, text_of(&self.chest["machine"])),
+        };
         let w = kit.window(ui, &title, size);
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
@@ -220,7 +239,14 @@ impl Bag {
                 self.rounds = true;
             }
         }
-        let words = kit.say("bag.hint");
+        if vehicle {
+            let button = Rect::from_min_size(hint.left_top() - vec2(0.0, 8.0), vec2(150.0, 28.0));
+            if kit.button_at(ui, button, &kit.say("bag.give_back"), Kind::Plain, true).clicked() {
+                self.gave = true;
+                next = Next::Wish(json!({"do": "give_back", "entity": self.chest_id}));
+            }
+        }
+        let words = kit.say(if self.parcel { "parcel.hint" } else { "bag.hint" });
         kit.write(ui.painter(), hint.center(), Align2::CENTER_CENTER, &words, SMALL, SOFT, Weight::Regular);
         let mut inside_ = cut_left(&mut room, columns as f32 * STEP + 6.0);
         room = cut_right(&mut room, (both - columns) as f32 * STEP + 6.0);
@@ -231,7 +257,8 @@ impl Bag {
             [("take", "bag.inside", inside_, &self.chest, columns), ("put", "bag.bag", room, &self.bag, both - columns)]
         {
             let touched = slots(ui, kit, place, title, answer, columns, None);
-            if let Some((i, half)) = touched.pressed {
+            // Nothing can be put into a parcel.
+            if let Some((i, half)) = touched.pressed.filter(|_| !(self.parcel && way == "put")) {
                 let stack = &answer["stacks"][i];
                 let amount = num(&stack["amount"]);
                 let amount = if half { (amount / 2.0).ceil() } else { amount };
@@ -247,7 +274,9 @@ impl Bag {
             items(carried).into_iter().filter(|item| held.iter().any(|s| s["item"] == *item)).collect();
         // What was asked for all at once and is still there had no room.
         match self.all.take() {
-            Some(All::Taken) if !held.is_empty() => next = Next::Say("bag.some_stayed"),
+            Some(All::Taken) if !held.is_empty() => {
+                next = Next::Say(if self.parcel { "parcel.stayed" } else { "bag.some_stayed" })
+            }
             Some(All::Stored) if !shared.is_empty() => next = Next::Say("bag.some_kept"),
             _ => {}
         }
@@ -255,12 +284,14 @@ impl Bag {
             self.all = Some(All::Taken);
             next = self.each("take", &items(held), held);
         }
-        let store = kit.button_at(ui, bag_foot, &kit.say("bag.store_same"), Kind::Plain, !shared.is_empty());
-        if store.clicked() {
-            self.all = Some(All::Stored);
-            next = self.each("put", &shared, carried);
-        } else if shared.is_empty() {
-            kit.tip(store, &kit.say("bag.store_same_none"));
+        if !self.parcel {
+            let store = kit.button_at(ui, bag_foot, &kit.say("bag.store_same"), Kind::Plain, !shared.is_empty());
+            if store.clicked() {
+                self.all = Some(All::Stored);
+                next = self.each("put", &shared, carried);
+            } else if shared.is_empty() {
+                kit.tip(store, &kit.say("bag.store_same_none"));
+            }
         }
         next
     }
@@ -331,7 +362,11 @@ fn slots(
     let head = cut_top(&mut place, HEAD_ROOM - 12.0);
     inside(ui, head, title, |ui| kit.heading(ui, &kit.say(title)));
     let used = kit.words.with("bag.used", &[("n", &stacks.len().to_string()), ("slots", &count.to_string())]);
-    kit.write(ui.painter(), head.right_top() + vec2(-6.0, 5.0), Align2::RIGHT_TOP, &used, SMALL, SOFT, Weight::Medium);
+    // A parcel has no slots to run out of.
+    if !yes(&answer["parcel"]) {
+        let at = head.right_top() + vec2(-6.0, 5.0);
+        kit.write(ui.painter(), at, Align2::RIGHT_TOP, &used, SMALL, SOFT, Weight::Medium);
+    }
     let mut touched = Touched::default();
     scrolled(ui, place, &format!("{title} slots"), |ui| {
         let rows = count.div_ceil(columns);

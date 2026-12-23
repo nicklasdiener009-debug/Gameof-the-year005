@@ -51,6 +51,8 @@ A machine works for you as long as it has turning force. A horse mill gives that
 - **To build, Timber Post:** 1 Timber Beam; 400 health
 - **To build, Boarded Wall:** 5 Plank, 3 Oak Peg; 350 health
 - **To build, Boarded Door:** 6 Plank, 4 Oak Peg, 1 Iron Bar; 350 health
+- **To build, Boarded Wall with Opening:** 4 Plank, 3 Oak Peg; 300 health
+- **To build, Plank Floor with Opening:** 4 Plank, 4 Oak Peg; 350 health
 - **To build, Shingle Roof:** 6 Plank, 4 Oak Peg, 1 Timber Beam; 300 health
 - **To build, Shingle Ridge:** 5 Plank, 4 Oak Peg, 1 Timber Beam; 300 health
 - **To build, Boarded Gable:** 2 Plank, 2 Oak Peg; 300 health
@@ -317,6 +319,13 @@ Machines have a slot for a tool, and you choose what goes in. Nothing is best ev
 |---|---|---|---|
 | Broad Cutter | Joiner's Bench | 22.5 Iron Strap, 7.5 Cog Axle | 3.75 Broad Cutter |
 | Fine Cutter | Joiner's Bench | 33.75 Iron Bar, 11.25 Dressed Stone | 3.75 Fine Cutter |
+| Arrow | Joiner's Bench | 15 Plank, 30 Forged Nail | 60 Arrow |
+| Padded Cap | Weaving Shed | 15 Linen Cloth, 15 Linen Thread | 7.5 Padded Cap |
+| Padded Jack | Weaving Shed | 18.75 Linen Cloth, 15 Linen Thread | 3.75 Padded Jack |
+| Padded Sleeves and Hose | Weaving Shed | 15 Linen Cloth, 15 Linen Thread | 5 Padded Sleeves and Hose |
+| Riveted Coif | Joiner's Bench | 15 Iron Strap, 5 Linen Cloth | 5 Riveted Coif |
+| Riveted Shirt | Joiner's Bench | 22.5 Iron Strap, 5 Linen Cloth | 2.5 Riveted Shirt |
+| Riveted Sleeves and Chausses | Joiner's Bench | 20 Iron Strap, 6.667 Linen Cloth | 3.333 Riveted Sleeves and Chausses |
 
 - **Part, Broad Cutter** (tool slot): A wide blade for benches and mills. Works faster, and uses more force for each piece.
 - **Part, Fine Cutter** (tool slot): A thin blade that wastes nothing. Every so often a run costs no materials, but it is slow.
@@ -338,10 +347,11 @@ Your cloth line can look after people too. Wounds need different things, so carr
 | Linen Bandage (also by hand) | Shaping Bench | 20 Linen Cloth | 50 Linen Bandage |
 | Wooden Splint (also by hand) | Joiner's Bench | 15 Plank, 7.5 Linen Cloth | 15 Wooden Splint |
 | Tourniquet | Joiner's Bench | 6 Woven Belting, 12 Oak Peg | 12 Tourniquet |
+| Casting Salt | Joiner's Bench | 20 Charcoal, 20 Quicklime | 40 Casting Salt |
 
 ### 1.17 Great Foundations
 
-The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it.
+The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it. It also opens the Expedition Gate: stand at it, choose Ready to set off, and bring home what you find in the ruins.
 
 *"I drew the Clock House from memory. Lay the foundations wide. What stands on them will be heavier than it looks, and it will move."*
 
@@ -355,6 +365,7 @@ The first great delivery. Don't make it by hand. Work out what it needs a minute
 - **Machine, Expedition Gate:** built from 10 Braced Frame, 20 Dressed Stone, 10 Laid Rope
 - **Machine, Wall Store:** built from 8 Brick Panel, 10 Iron Fitting, 20 Dressed Stone; holds 24 places
 - **To build, Timber Palisade:** 6 Timber Beam, 4 Iron Strap; 1,200 health; eats 2 Timber Beam a day
+- **To build, Battlement:** 6 Dressed Stone, 2 Lime Mortar; 900 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -407,13 +418,24 @@ Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is ful
 - **Machine, Water Intake:** built from 10 Windlass, 20 Copper Foil, 8 Brick Panel; uses 15 kW; 1,000 a minute on a normal vein
 - **Machine, Coal Fire Engine:** built from 12 Brick Panel, 10 Braced Frame, 30 Copper Foil; gives 140 kW; burns 15 Coal a minute; burns 10.91 Hard Coke a minute; burns 20 Charcoal a minute; needs 300 l Water a minute
 - **Machine, Cistern:** built from 8 Brick Panel, 10 Copper Foil; holds 5,000 litres
+- **Machine, Ore Washer:** built from 10 Braced Frame, 20 Copper Foil, 20 Dressed Stone; uses 8 kW
+- **Machine, Rendering Vat:** built from 20 Brick Panel, 20 Copper Foil, 10 Braced Frame; uses 20 kW
+- **Machine, Millpond Wheel:** built from 16 Pegged Frame, 8 Wooden Cog, 4 Iron Axle, 80 Brick; gives 30 kW
 - **Transport, Copper Pipe:** 2 Copper Foil per 2 m; 3,000 litres a minute
 - **Transport, Pipe Cross:** 4 Copper Foil
+- **Transport, Shaft Clutch:** 2 Wooden Cog, 2 Iron Axle, 1 Rope Pulley; carries 2,000 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
 | Hard Coke | Draught Kiln | 40 Coal | 30 Hard Coke, 100 l Coal Tar |
 | Black Pitch | Boiling Vat | 375 l Coal Tar | 30 Black Pitch |
+| Washed Iron Ore | Ore Washer | 60 Iron Ore, 225 l Water | 60 Washed Iron Ore, 7.5 Ore Mud |
+| Washed Copper Ore | Ore Washer | 60 Copper Ore, 225 l Water | 60 Washed Copper Ore, 7.5 Ore Mud |
+| Iron Bar from Washed Ore | Smelting Hearth | 45 Washed Iron Ore | 45 Iron Bar |
+| Copper Bar from Washed Ore | Smelting Hearth | 45 Washed Copper Ore | 45 Copper Bar |
+| Clay from Ore Mud | Rendering Vat | 24 Ore Mud, 120 l Water | 18 Clay |
+| Sand from Slag | Rendering Vat | 24 Furnace Slag, 120 l Water | 18 Sand |
+| Pitch from Rendered Tar | Rendering Vat | 375 l Coal Tar, 150 l Water | 37.5 Black Pitch |
 
 ### 2.3 Crucible Craft
 
@@ -435,6 +457,8 @@ Steel takes two melts: ore to pig iron, then pig iron to steel. Slag comes out a
 - **To build, Stone Pillar:** 2 Dressed Stone, 1 Lime Mortar; 900 health
 - **To build, Workshop Wall:** 8 Brick, 2 Lime Mortar; 700 health
 - **To build, Workshop Door:** 8 Brick, 2 Lime Mortar, 2 Iron Fitting; 700 health
+- **To build, Workshop Wall with Opening:** 7 Brick, 2 Lime Mortar; 600 health
+- **To build, Stone Floor with Opening:** 4 Dressed Stone, 1 Lime Mortar; 800 health
 - **To build, Iron Railing:** 3 Iron Bar; 400 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
@@ -499,7 +523,7 @@ Leather makes foul water. Settle it with lime, and most of it can go back into t
 - **To pay in 20 minutes:** 2 Crucible Furnace, 2 Shaping Bench, 1 Draught Kiln, 1 Trip Mill (66 kW)
 - **Machine, Pasture Yard:** built from 20 Pegged Frame, 20 Iron Fitting, 20 Fodder Bale; uses 4 kW; 60 a minute on a normal vein
 - **Machine, Stock Pen:** built from 20 Pegged Frame, 20 Forged Nail, 20 Dressed Stone; uses 5 kW
-- **Transport, Bellows Pump:** 2 Forge Bellows, 4 Copper Foil; 3,000 litres a minute
+- **Transport, Bellows Pump:** 2 Forge Bellows, 4 Copper Foil; 3,000 litres a minute; lifts 15 m, uses 4 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -540,6 +564,15 @@ Bronze wants a lot of copper and only a little tin. When several products share 
 | Bronze Bearing | Shaping Bench | 22.5 Bronze Bar | 15 Bronze Bearing |
 | Lead Sheet | Trip Mill | 30 Lead Bar | 30 Lead Sheet |
 | Glazed Roof Tile | Draught Kiln | 36 Clay, 6 Lead Bar | 48 Glazed Roof Tile |
+| Plate Helm | Joiner's Bench | 6 Steel Plate, 3 Tanned Leather | 3 Plate Helm |
+| Breast and Back Plate | Joiner's Bench | 7.5 Steel Plate, 3 Tanned Leather | 1.5 Breast and Back Plate |
+| Arm and Leg Harness | Joiner's Bench | 8 Steel Plate, 4 Tanned Leather | 2 Arm and Leg Harness |
+| Fine Longsword | Joiner's Bench | 6 Steel Bar, 1.5 Tanned Leather | 1.5 Fine Longsword |
+| Fine Axe | Joiner's Bench | 5.625 Steel Bar, 3.75 Timber Beam | 1.875 Fine Axe |
+| Fine Mace | Joiner's Bench | 7.5 Steel Bar, 1.875 Timber Beam | 1.875 Fine Mace |
+| Fine Dagger | Joiner's Bench | 6 Steel Bar, 3 Tanned Leather | 3 Fine Dagger |
+| Fine Bow | Joiner's Bench | 5.625 Oak Log, 1.875 Tanned Leather | 1.875 Fine Bow |
+| Fine Shield | Joiner's Bench | 3.75 Steel Plate, 1.875 Tanned Leather | 1.875 Fine Shield |
 
 ### 2.8 Glass and Paper
 

@@ -1,5 +1,241 @@
 [
  {
+  "id": "plan_arrow",
+  "name": "Plan: Arrow",
+  "stage": "settlement",
+  "makes": "arrow",
+  "per_min": 360.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "arrow",
+    "count": 6
+   },
+   {
+    "recipe": "plank",
+    "count": 2
+   },
+   {
+    "recipe": "nail",
+    "count": 3
+   }
+  ],
+  "needs": [
+   {
+    "item": "oak_log",
+    "per_min": 60.0
+   },
+   {
+    "item": "iron_bar",
+    "per_min": 30.0
+   }
+  ]
+ },
+ {
+  "id": "plan_padded_cap",
+  "name": "Plan: Padded Cap",
+  "stage": "settlement",
+  "makes": "padded_cap",
+  "per_min": 22.5,
+  "slowest_supply_busy_pct": 92,
+  "machines": [
+   {
+    "recipe": "padded_cap",
+    "count": 3
+   },
+   {
+    "recipe": "linen_cloth",
+    "count": 2
+   },
+   {
+    "recipe": "linen_thread",
+    "count": 4
+   }
+  ],
+  "needs": [
+   {
+    "item": "peg",
+    "per_min": 15.0
+   },
+   {
+    "item": "flax_fibre",
+    "per_min": 110.0
+   }
+  ]
+ },
+ {
+  "id": "plan_padded_jack",
+  "name": "Plan: Padded Jack",
+  "stage": "settlement",
+  "makes": "padded_jack",
+  "per_min": 7.5,
+  "slowest_supply_busy_pct": 83,
+  "machines": [
+   {
+    "recipe": "padded_jack",
+    "count": 2
+   },
+   {
+    "recipe": "linen_cloth",
+    "count": 2
+   },
+   {
+    "recipe": "linen_thread",
+    "count": 3
+   }
+  ],
+  "needs": [
+   {
+    "item": "peg",
+    "per_min": 12.5
+   },
+   {
+    "item": "flax_fibre",
+    "per_min": 86.67
+   }
+  ]
+ },
+ {
+  "id": "plan_padded_hose",
+  "name": "Plan: Padded Sleeves and Hose",
+  "stage": "settlement",
+  "makes": "padded_hose",
+  "per_min": 15.0,
+  "slowest_supply_busy_pct": 92,
+  "machines": [
+   {
+    "recipe": "padded_hose",
+    "count": 3
+   },
+   {
+    "recipe": "linen_cloth",
+    "count": 2
+   },
+   {
+    "recipe": "linen_thread",
+    "count": 4
+   }
+  ],
+  "needs": [
+   {
+    "item": "peg",
+    "per_min": 15.0
+   },
+   {
+    "item": "flax_fibre",
+    "per_min": 110.0
+   }
+  ]
+ },
+ {
+  "id": "plan_riveted_coif",
+  "name": "Plan: Riveted Coif",
+  "stage": "settlement",
+  "makes": "riveted_coif",
+  "per_min": 40.0,
+  "slowest_supply_busy_pct": 89,
+  "machines": [
+   {
+    "recipe": "riveted_coif",
+    "count": 8
+   },
+   {
+    "recipe": "iron_strap",
+    "count": 3
+   },
+   {
+    "recipe": "linen_cloth",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "iron_bar",
+    "per_min": 90.0
+   },
+   {
+    "item": "linen_thread",
+    "per_min": 106.67
+   },
+   {
+    "item": "peg",
+    "per_min": 13.33
+   }
+  ]
+ },
+ {
+  "id": "plan_riveted_shirt",
+  "name": "Plan: Riveted Shirt",
+  "stage": "settlement",
+  "makes": "riveted_shirt",
+  "per_min": 20.0,
+  "slowest_supply_busy_pct": 89,
+  "machines": [
+   {
+    "recipe": "riveted_shirt",
+    "count": 8
+   },
+   {
+    "recipe": "iron_strap",
+    "count": 5
+   },
+   {
+    "recipe": "linen_cloth",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "iron_bar",
+    "per_min": 135.0
+   },
+   {
+    "item": "linen_thread",
+    "per_min": 106.67
+   },
+   {
+    "item": "peg",
+    "per_min": 13.33
+   }
+  ]
+ },
+ {
+  "id": "plan_riveted_hose",
+  "name": "Plan: Riveted Sleeves and Chausses",
+  "stage": "settlement",
+  "makes": "riveted_hose",
+  "per_min": 20.0,
+  "slowest_supply_busy_pct": 89,
+  "machines": [
+   {
+    "recipe": "riveted_hose",
+    "count": 6
+   },
+   {
+    "recipe": "iron_strap",
+    "count": 3
+   },
+   {
+    "recipe": "linen_cloth",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "iron_bar",
+    "per_min": 90.0
+   },
+   {
+    "item": "linen_thread",
+    "per_min": 106.67
+   },
+   {
+    "item": "peg",
+    "per_min": 13.33
+   }
+  ]
+ },
+ {
   "id": "plan_peg",
   "name": "Plan: Oak Peg",
   "stage": "settlement",
@@ -20,6 +256,34 @@
    {
     "item": "oak_log",
     "per_min": 26.67
+   }
+  ]
+ },
+ {
+  "id": "plan_wet_brick",
+  "name": "Plan: Clay Block",
+  "stage": "settlement",
+  "makes": "wet_brick",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "wet_brick",
+    "count": 2
+   },
+   {
+    "recipe": "mud_settling",
+    "count": 5
+   }
+  ],
+  "needs": [
+   {
+    "item": "ore_mud",
+    "per_min": 120.0
+   },
+   {
+    "item": "water",
+    "per_min": 600.0
    }
   ]
  },
@@ -89,7 +353,7 @@
   "stage": "settlement",
   "makes": "mortar",
   "per_min": 180.0,
-  "slowest_supply_busy_pct": 100,
+  "slowest_supply_busy_pct": 93,
   "machines": [
    {
     "recipe": "mortar",
@@ -98,13 +362,13 @@
    {
     "recipe": "quicklime",
     "count": 2
+   },
+   {
+    "recipe": "slag_crushing",
+    "count": 9
    }
   ],
   "needs": [
-   {
-    "item": "sand",
-    "per_min": 150.0
-   },
    {
     "item": "limestone",
     "per_min": 80.0
@@ -112,6 +376,14 @@
    {
     "item": "charcoal",
     "per_min": 20.0
+   },
+   {
+    "item": "slag",
+    "per_min": 200.0
+   },
+   {
+    "item": "water",
+    "per_min": 1000.0
    }
   ]
  },
@@ -840,6 +1112,38 @@
   ]
  },
  {
+  "id": "plan_casting_salt",
+  "name": "Plan: Casting Salt",
+  "stage": "settlement",
+  "makes": "casting_salt",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "casting_salt",
+    "count": 3
+   },
+   {
+    "recipe": "charcoal",
+    "count": 2
+   },
+   {
+    "recipe": "quicklime",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "oak_log",
+    "per_min": 60.0
+   },
+   {
+    "item": "limestone",
+    "per_min": 80.0
+   }
+  ]
+ },
+ {
   "id": "plan_tourniquet",
   "name": "Plan: Tourniquet",
   "stage": "settlement",
@@ -872,6 +1176,334 @@
    {
     "item": "plank",
     "per_min": 18.0
+   }
+  ]
+ },
+ {
+  "id": "plan_plate_helm",
+  "name": "Plan: Plate Helm",
+  "stage": "walls",
+  "makes": "plate_helm",
+  "per_min": 18.0,
+  "slowest_supply_busy_pct": 80,
+  "machines": [
+   {
+    "recipe": "plate_helm",
+    "count": 6
+   },
+   {
+    "recipe": "steel_plate",
+    "count": 2
+   },
+   {
+    "recipe": "leather",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "steel_bar",
+    "per_min": 48.0
+   },
+   {
+    "item": "hide",
+    "per_min": 13.5
+   },
+   {
+    "item": "tannin",
+    "per_min": 135.0
+   }
+  ]
+ },
+ {
+  "id": "plan_plate_breast",
+  "name": "Plan: Breast and Back Plate",
+  "stage": "walls",
+  "makes": "plate_breast",
+  "per_min": 9.0,
+  "slowest_supply_busy_pct": 90,
+  "machines": [
+   {
+    "recipe": "plate_breast",
+    "count": 6
+   },
+   {
+    "recipe": "steel_plate",
+    "count": 2
+   },
+   {
+    "recipe": "leather",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "steel_bar",
+    "per_min": 60.0
+   },
+   {
+    "item": "hide",
+    "per_min": 13.5
+   },
+   {
+    "item": "tannin",
+    "per_min": 135.0
+   }
+  ]
+ },
+ {
+  "id": "plan_plate_legs",
+  "name": "Plan: Arm and Leg Harness",
+  "stage": "walls",
+  "makes": "plate_legs",
+  "per_min": 10.0,
+  "slowest_supply_busy_pct": 89,
+  "machines": [
+   {
+    "recipe": "plate_legs",
+    "count": 5
+   },
+   {
+    "recipe": "steel_plate",
+    "count": 2
+   },
+   {
+    "recipe": "leather",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "steel_bar",
+    "per_min": 53.33
+   },
+   {
+    "item": "hide",
+    "per_min": 15.0
+   },
+   {
+    "item": "tannin",
+    "per_min": 150.0
+   }
+  ]
+ },
+ {
+  "id": "plan_fine_longsword",
+  "name": "Plan: Fine Longsword",
+  "stage": "walls",
+  "makes": "fine_longsword",
+  "per_min": 12.0,
+  "slowest_supply_busy_pct": 60,
+  "machines": [
+   {
+    "recipe": "fine_longsword",
+    "count": 8
+   },
+   {
+    "recipe": "steel_bar",
+    "count": 3
+   },
+   {
+    "recipe": "leather",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "pig_iron",
+    "per_min": 64.0
+   },
+   {
+    "item": "charcoal",
+    "per_min": 32.0
+   },
+   {
+    "item": "hide",
+    "per_min": 9.0
+   },
+   {
+    "item": "tannin",
+    "per_min": 90.0
+   }
+  ]
+ },
+ {
+  "id": "plan_fine_axe",
+  "name": "Plan: Fine Axe",
+  "stage": "walls",
+  "makes": "fine_axe",
+  "per_min": 7.5,
+  "slowest_supply_busy_pct": 75,
+  "machines": [
+   {
+    "recipe": "fine_axe",
+    "count": 4
+   },
+   {
+    "recipe": "steel_bar",
+    "count": 1
+   },
+   {
+    "recipe": "timber_beam",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "pig_iron",
+    "per_min": 30.0
+   },
+   {
+    "item": "charcoal",
+    "per_min": 15.0
+   },
+   {
+    "item": "oak_log",
+    "per_min": 22.5
+   }
+  ]
+ },
+ {
+  "id": "plan_fine_mace",
+  "name": "Plan: Fine Mace",
+  "stage": "walls",
+  "makes": "fine_mace",
+  "per_min": 15.0,
+  "slowest_supply_busy_pct": 75,
+  "machines": [
+   {
+    "recipe": "fine_mace",
+    "count": 8
+   },
+   {
+    "recipe": "steel_bar",
+    "count": 3
+   },
+   {
+    "recipe": "timber_beam",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "pig_iron",
+    "per_min": 80.0
+   },
+   {
+    "item": "charcoal",
+    "per_min": 40.0
+   },
+   {
+    "item": "oak_log",
+    "per_min": 22.5
+   }
+  ]
+ },
+ {
+  "id": "plan_fine_dagger",
+  "name": "Plan: Fine Dagger",
+  "stage": "walls",
+  "makes": "fine_dagger",
+  "per_min": 18.0,
+  "slowest_supply_busy_pct": 80,
+  "machines": [
+   {
+    "recipe": "fine_dagger",
+    "count": 6
+   },
+   {
+    "recipe": "steel_bar",
+    "count": 2
+   },
+   {
+    "recipe": "leather",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "pig_iron",
+    "per_min": 48.0
+   },
+   {
+    "item": "charcoal",
+    "per_min": 24.0
+   },
+   {
+    "item": "hide",
+    "per_min": 13.5
+   },
+   {
+    "item": "tannin",
+    "per_min": 135.0
+   }
+  ]
+ },
+ {
+  "id": "plan_fine_bow",
+  "name": "Plan: Fine Bow",
+  "stage": "walls",
+  "makes": "fine_bow",
+  "per_min": 15.0,
+  "slowest_supply_busy_pct": 75,
+  "machines": [
+   {
+    "recipe": "fine_bow",
+    "count": 8
+   },
+   {
+    "recipe": "leather",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "oak_log",
+    "per_min": 45.0
+   },
+   {
+    "item": "hide",
+    "per_min": 11.25
+   },
+   {
+    "item": "tannin",
+    "per_min": 112.5
+   }
+  ]
+ },
+ {
+  "id": "plan_fine_shield",
+  "name": "Plan: Fine Shield",
+  "stage": "walls",
+  "makes": "fine_shield",
+  "per_min": 15.0,
+  "slowest_supply_busy_pct": 67,
+  "machines": [
+   {
+    "recipe": "fine_shield",
+    "count": 8
+   },
+   {
+    "recipe": "steel_plate",
+    "count": 2
+   },
+   {
+    "recipe": "leather",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "steel_bar",
+    "per_min": 40.0
+   },
+   {
+    "item": "hide",
+    "per_min": 11.25
+   },
+   {
+    "item": "tannin",
+    "per_min": 112.5
    }
   ]
  },
@@ -913,7 +1545,7 @@
   "stage": "walls",
   "makes": "slag_block",
   "per_min": 37.5,
-  "slowest_supply_busy_pct": 100,
+  "slowest_supply_busy_pct": 83,
   "machines": [
    {
     "recipe": "slag_block",
@@ -922,13 +1554,13 @@
    {
     "recipe": "clinker_quenching",
     "count": 3
+   },
+   {
+    "recipe": "mud_settling",
+    "count": 1
    }
   ],
   "needs": [
-   {
-    "item": "clay",
-    "per_min": 15.0
-   },
    {
     "item": "clinker",
     "per_min": 60.0
@@ -939,7 +1571,11 @@
    },
    {
     "item": "water",
-    "per_min": 900.0
+    "per_min": 1000.0
+   },
+   {
+    "item": "ore_mud",
+    "per_min": 20.0
    }
   ]
  },
@@ -1345,11 +1981,15 @@
   "stage": "walls",
   "makes": "glass_batch",
   "per_min": 135.0,
-  "slowest_supply_busy_pct": 100,
+  "slowest_supply_busy_pct": 94,
   "machines": [
    {
     "recipe": "glass_batch",
     "count": 3
+   },
+   {
+    "recipe": "slag_crushing",
+    "count": 8
    },
    {
     "recipe": "potash",
@@ -1358,16 +1998,16 @@
   ],
   "needs": [
    {
-    "item": "sand",
-    "per_min": 135.0
+    "item": "slag",
+    "per_min": 180.0
+   },
+   {
+    "item": "water",
+    "per_min": 1500.0
    },
    {
     "item": "wood_ash",
     "per_min": 60.0
-   },
-   {
-    "item": "water",
-    "per_min": 600.0
    }
   ]
  },
@@ -1588,14 +2228,22 @@
     "count": 5
    },
    {
+    "recipe": "mud_settling",
+    "count": 10
+   },
+   {
     "recipe": "lead_bar",
     "count": 1
    }
   ],
   "needs": [
    {
-    "item": "clay",
-    "per_min": 180.0
+    "item": "ore_mud",
+    "per_min": 240.0
+   },
+   {
+    "item": "water",
+    "per_min": 1200.0
    },
    {
     "item": "lead_ore",
@@ -2720,6 +3368,138 @@
   ]
  },
  {
+  "id": "plan_washed_iron_ore",
+  "name": "Plan: Washed Iron Ore",
+  "stage": "walls",
+  "makes": "washed_iron_ore",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 90,
+  "machines": [
+   {
+    "recipe": "washed_iron_ore",
+    "count": 2
+   },
+   {
+    "recipe": "settled_water",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "iron_ore",
+    "per_min": 120.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 9.0
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 540.0
+   }
+  ]
+ },
+ {
+  "id": "plan_washed_copper_ore",
+  "name": "Plan: Washed Copper Ore",
+  "stage": "walls",
+  "makes": "washed_copper_ore",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 90,
+  "machines": [
+   {
+    "recipe": "washed_copper_ore",
+    "count": 2
+   },
+   {
+    "recipe": "settled_water",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "copper_ore",
+    "per_min": 120.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 9.0
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 540.0
+   }
+  ]
+ },
+ {
+  "id": "plan_clay",
+  "name": "Plan: Clay",
+  "stage": "walls",
+  "makes": "clay",
+  "per_min": 72.0,
+  "slowest_supply_busy_pct": 96,
+  "machines": [
+   {
+    "recipe": "mud_settling",
+    "count": 4
+   },
+   {
+    "recipe": "settled_water",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "ore_mud",
+    "per_min": 96.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 9.6
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 576.0
+   }
+  ]
+ },
+ {
+  "id": "plan_sand",
+  "name": "Plan: Sand",
+  "stage": "walls",
+  "makes": "sand",
+  "per_min": 54.0,
+  "slowest_supply_busy_pct": 90,
+  "machines": [
+   {
+    "recipe": "slag_crushing",
+    "count": 3
+   },
+   {
+    "recipe": "clinker_quenching",
+    "count": 5
+   },
+   {
+    "recipe": "settled_water",
+    "count": 4
+   }
+  ],
+  "needs": [
+   {
+    "item": "clinker",
+    "per_min": 96.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 84.0
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 2160.0
+   }
+  ]
+ },
+ {
   "id": "plan_rock_wax",
   "name": "Plan: Rock Wax",
   "stage": "windows",
@@ -2836,22 +3616,26 @@
     "count": 3
    },
    {
+    "recipe": "mud_settling",
+    "count": 5
+   },
+   {
     "recipe": "vitriol",
     "count": 2
    }
   ],
   "needs": [
    {
-    "item": "clay",
-    "per_min": 90.0
+    "item": "ore_mud",
+    "per_min": 120.0
+   },
+   {
+    "item": "water",
+    "per_min": 1140.0
    },
    {
     "item": "brimstone",
     "per_min": 54.0
-   },
-   {
-    "item": "water",
-    "per_min": 540.0
    }
   ]
  },
@@ -4444,30 +5228,38 @@
   "name": "Plan: Hand Bell",
   "stage": "windows",
   "makes": "hand_bell",
-  "per_min": 90.0,
-  "slowest_supply_busy_pct": 100,
+  "per_min": 157.5,
+  "slowest_supply_busy_pct": 88,
   "machines": [
    {
     "recipe": "hand_bell",
-    "count": 4
+    "count": 7
    },
    {
     "recipe": "bronze_bar",
-    "count": 1
+    "count": 2
+   },
+   {
+    "recipe": "slag_crushing",
+    "count": 3
    }
   ],
   "needs": [
    {
-    "item": "sand",
-    "per_min": 30.0
-   },
-   {
     "item": "copper_bar",
-    "per_min": 60.0
+    "per_min": 105.0
    },
    {
     "item": "tin_bar",
-    "per_min": 10.0
+    "per_min": 17.5
+   },
+   {
+    "item": "slag",
+    "per_min": 70.0
+   },
+   {
+    "item": "water",
+    "per_min": 350.0
    }
   ]
  },
@@ -5220,14 +6012,22 @@
     "count": 3
    },
    {
+    "recipe": "mud_settling",
+    "count": 5
+   },
+   {
     "recipe": "rock_wax",
     "count": 1
    }
   ],
   "needs": [
    {
-    "item": "clay",
-    "per_min": 90.0
+    "item": "ore_mud",
+    "per_min": 120.0
+   },
+   {
+    "item": "water",
+    "per_min": 600.0
    },
    {
     "item": "potash",
@@ -5980,8 +6780,8 @@
     "count": 1
    },
    {
-    "recipe": "strike_train",
-    "count": 3
+    "recipe": "asm_strike_train",
+    "count": 4
    }
   ],
   "needs": [
@@ -6044,12 +6844,68 @@
   ]
  },
  {
+  "id": "plan_strike_train",
+  "name": "Plan: Striking Works",
+  "stage": "voices",
+  "makes": "strike_train",
+  "per_min": 8.89,
+  "slowest_supply_busy_pct": 59,
+  "machines": [
+   {
+    "recipe": "asm_strike_train",
+    "count": 8
+   },
+   {
+    "recipe": "gear_train",
+    "count": 2
+   },
+   {
+    "recipe": "count_wheel",
+    "count": 3
+   },
+   {
+    "recipe": "strike_hammer",
+    "count": 2
+   },
+   {
+    "recipe": "clock_weight",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "clock_gear",
+    "per_min": 26.67
+   },
+   {
+    "item": "pinion",
+    "per_min": 44.44
+   },
+   {
+    "item": "brass_sheet",
+    "per_min": 13.33
+   },
+   {
+    "item": "crucible_steel",
+    "per_min": 5.93
+   },
+   {
+    "item": "carved_oak",
+    "per_min": 5.93
+   },
+   {
+    "item": "lead_bar",
+    "per_min": 17.78
+   }
+  ]
+ },
+ {
   "id": "plan_carillon",
   "name": "Plan: Carillon",
   "stage": "voices",
   "makes": "carillon",
   "per_min": 1.33,
-  "slowest_supply_busy_pct": 71,
+  "slowest_supply_busy_pct": 60,
   "machines": [
    {
     "recipe": "carillon",
@@ -6064,8 +6920,8 @@
     "count": 1
    },
    {
-    "recipe": "strike_train",
-    "count": 1
+    "recipe": "asm_strike_train",
+    "count": 2
    },
    {
     "recipe": "tarred_rope",
@@ -6132,34 +6988,42 @@
   "name": "Plan: Blackfire Cake",
   "stage": "voices",
   "makes": "blackfire_cake",
-  "per_min": 20.0,
-  "slowest_supply_busy_pct": 100,
+  "per_min": 60.0,
+  "slowest_supply_busy_pct": 94,
   "machines": [
    {
     "recipe": "blackfire_cake",
-    "count": 1
+    "count": 3
    },
    {
     "recipe": "coke",
-    "count": 1
+    "count": 3
+   },
+   {
+    "recipe": "tower_heavy_oil",
+    "count": 2
    }
   ],
   "needs": [
    {
     "item": "brimstone",
-    "per_min": 20.0
-   },
-   {
-    "item": "heavy_oil",
-    "per_min": 150.0
+    "per_min": 60.0
    },
    {
     "item": "coal_tar",
-    "per_min": 50.0
+    "per_min": 150.0
    },
    {
     "item": "coal",
-    "per_min": 40.0
+    "per_min": 120.0
+   },
+   {
+    "item": "potash",
+    "per_min": 5.62
+   },
+   {
+    "item": "rock_oil",
+    "per_min": 787.5
    }
   ]
  },
@@ -6916,62 +7780,6 @@
   ]
  },
  {
-  "id": "plan_strike_train",
-  "name": "Plan: Striking Works",
-  "stage": "voices",
-  "makes": "strike_train",
-  "per_min": 11.67,
-  "slowest_supply_busy_pct": 78,
-  "machines": [
-   {
-    "recipe": "strike_train",
-    "count": 7
-   },
-   {
-    "recipe": "gear_train",
-    "count": 2
-   },
-   {
-    "recipe": "count_wheel",
-    "count": 3
-   },
-   {
-    "recipe": "strike_hammer",
-    "count": 2
-   },
-   {
-    "recipe": "clock_weight",
-    "count": 1
-   }
-  ],
-  "needs": [
-   {
-    "item": "clock_gear",
-    "per_min": 35.0
-   },
-   {
-    "item": "pinion",
-    "per_min": 58.33
-   },
-   {
-    "item": "brass_sheet",
-    "per_min": 17.5
-   },
-   {
-    "item": "crucible_steel",
-    "per_min": 7.78
-   },
-   {
-    "item": "carved_oak",
-    "per_min": 7.78
-   },
-   {
-    "item": "lead_bar",
-    "per_min": 23.33
-   }
-  ]
- },
- {
   "id": "plan_clock_case",
   "name": "Plan: Clock Case",
   "stage": "voices",
@@ -7348,16 +8156,16 @@
   "name": "Plan: Alarm Works",
   "stage": "voices",
   "makes": "alarm_works",
-  "per_min": 4.0,
-  "slowest_supply_busy_pct": 24,
+  "per_min": 3.0,
+  "slowest_supply_busy_pct": 18,
   "machines": [
    {
     "recipe": "alarm_works",
-    "count": 4
+    "count": 3
    },
    {
-    "recipe": "strike_train",
-    "count": 5
+    "recipe": "asm_strike_train",
+    "count": 6
    },
    {
     "recipe": "iron_wire",
@@ -7365,53 +8173,53 @@
    },
    {
     "recipe": "hung_bell",
-    "count": 3
+    "count": 2
    },
    {
     "recipe": "clock_weight",
-    "count": 2
+    "count": 1
    }
   ],
   "needs": [
    {
     "item": "gear_train",
-    "per_min": 8.0
+    "per_min": 6.0
    },
    {
     "item": "count_wheel",
-    "per_min": 8.0
+    "per_min": 6.0
    },
    {
     "item": "strike_hammer",
-    "per_min": 16.0
+    "per_min": 12.0
    },
    {
     "item": "iron_bar",
-    "per_min": 3.56
+    "per_min": 2.67
    },
    {
     "item": "bronze_bell",
-    "per_min": 4.0
+    "per_min": 3.0
    },
    {
     "item": "bell_clapper",
-    "per_min": 4.0
+    "per_min": 3.0
    },
    {
     "item": "bell_headstock",
-    "per_min": 4.0
+    "per_min": 3.0
    },
    {
     "item": "tarred_rope",
-    "per_min": 8.0
+    "per_min": 6.0
    },
    {
     "item": "lead_bar",
-    "per_min": 32.0
+    "per_min": 24.0
    },
    {
     "item": "brass_sheet",
-    "per_min": 8.0
+    "per_min": 6.0
    }
   ]
  },

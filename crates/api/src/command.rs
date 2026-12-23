@@ -1,6 +1,6 @@
-use crate::{Arrival, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
-use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
-use ff_content::{ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use crate::{Arrival, Barter, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
+use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, Wire};
+use ff_content::{ClockId, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
 
 wire_enum! {
@@ -44,6 +44,8 @@ wire_enum! {
         17 ResetPin { entity: EntityId },
         /// What the exit `port` of a sorter lets through.
         18 SetFilter { entity: EntityId, port: u8, filter: Filter },
+        /// When a clutch of a shaft line opens by itself: 1 first, up to 3, and 0 never.
+        49 SetRank { entity: EntityId, rank: u8 },
         /// Raiders whose team has a homing stone standing at home: back there, without loot.
         /// The server finishes it; moving or a hit stops it. Once in a raid.
         19 UseHomingStone {},
@@ -84,6 +86,9 @@ wire_enum! {
         /// Pays for the next tier of a machine. If it asks for a key part, `PlacePart` puts
         /// that in.
         35 Upgrade { entity: EntityId },
+        /// Mends an own wall, floor, door or gate during a raid, for the share of its price
+        /// that the damage is of its health. `Busy` while a raider is at it.
+        55 Repair { structure: EntityId },
         /// Puts a part from the bag into a slot of a machine (0 tool, 1 drive, 2 mount), or
         /// takes it out into the bag.
         40 SetPart { machine: EntityId, slot: u8, item: Option<ItemId> },
@@ -107,9 +112,24 @@ wire_enum! {
         /// What doesn't fit into the bag waits in a parcel at the player's feet; `Take`
         /// empties it. Horses and hand carts too, but no carts on routes and no routes.
         39 RemoveMany { entities: Marked },
+        /// Brings goods to a guild clock within reach. `bonus` 0 mends it; 1 to 4 choose what
+        /// a mended clock helps with, and the first choice costs nothing: `amount` 0.
+        42 GiveForClock { clock: ClockId, bonus: u8, item: ItemId, amount: u32 },
+        /// Keeps one of the drawings that a clock of the team offers.
+        43 KeepDrawing { clock: ClockId, unlock: UnlockId },
         /// Chooses what to fight with and wear, as `ff-combat` counts them: the weapon, then head,
         /// body and limbs. Holds from then on. `Busy` while a sword is drawn nearby.
         44 Equip { gear: [u8; 4] },
+        /// Puts a barter offer on a cart yard of the own team, within reach, or takes it off.
+        /// Carts of other teams with a stop there swap goods as it says.
+        50 OfferTrade { yard: EntityId, offer: Option<Barter> },
+        /// A raider takes from a cart of the raided team what the sack still holds, and stops
+        /// it for a while.
+        51 RobCart { cart: EntityId },
+        /// The team's maker's mark, 1 to [`CRESTS`]. No two teams have the same.
+        54 SetCrest { crest: u8 },
+        /// Chooses how to look, to others and in the own hands. Holds from then on; at any time.
+        58 SetLook { look: Look },
     }
 }
 
@@ -269,4 +289,43 @@ impl Wire for Marked {
     fn get(r: &mut Reader) -> Result<Self, Bad> {
         Some(Self(Wire::get(r)?)).filter(Self::good).ok_or(Bad::Value)
     }
+}
+
+wire_struct! {
+    /// How a player has chosen to look: each a place in its list of choices. Only the picture
+    /// reads it. All zero is how everybody looks who never chose.
+    #[derive(Copy, Default)]
+    pub struct Look { pub skin: u8, pub bare: u8, pub dye: u8 }
+}
+
+impl Look {
+    /// How long each list is, in the order of the fields. `bare` 1 is without the cap.
+    pub const CHOICES: [u8; 3] = [5, 2, 6];
+
+    pub fn bytes(self) -> [u8; 3] {
+        [self.skin, self.bare, self.dye]
+    }
+
+    pub fn from_bytes([skin, bare, dye]: [u8; 3]) -> Option<Self> {
+        let good = [skin, bare, dye].iter().zip(Self::CHOICES).all(|(n, of)| *n < of);
+        good.then_some(Self { skin, bare, dye })
+    }
+
+    /// In one number, as the engine has it: skin | bare << 8 | dye << 16.
+    pub fn packed(self) -> u32 {
+        u32::from_le_bytes([self.skin, self.bare, self.dye, 0])
+    }
+
+    pub fn from_packed(packed: u32) -> Option<Self> {
+        let [skin, bare, dye, 0] = packed.to_le_bytes() else { return None };
+        Self::from_bytes([skin, bare, dye])
+    }
+}
+
+/// So many maker's marks there are, numbered from 1.
+pub const CRESTS: u8 = 12;
+
+/// The mark on what a team makes: the one it chose, else the one of its number.
+pub fn crest_of(chosen: Option<u8>, team: crate::TeamId) -> u8 {
+    chosen.unwrap_or((u32::from(team.0) % u32::from(CRESTS)) as u8 + 1)
 }

@@ -16,10 +16,12 @@
 
 **Bows and shields:** `draw_bow` in `strike.rs`; `crates/world/src/arrows.rs` flies and judges arrows (save section 19, events `Loosed` and `ArrowStopped`); `client-core/src/swords.rs` flies the picture of them; `FFStandIns.cpp` draws them. In Unreal the weapon is out with F. The Unreal fight and bow code has not been compiled.
 
+**Sorcery:** weapons 7 to 9 are the staves; their numbers are `fight_gale_*`, `fight_frost_*`, `fight_ember_*` and `fight_spell_*`. A staff is readied like a bow (`Rules::readies`), `crates/world/src/spells.rs` lays and bursts the marks (save section 23, events `Chanting`, `SpellAimed`, `SpellBurst`, `SpellBroken`), `FfFights.spells` are the marks to draw. Not judged by a person yet, and the Unreal discs have not been compiled.
+
 **Next:**
 1. Raids and expeditions put their rules into `World::may_hurt`, how long somebody lies there, and who heals.
 2. Live fighters in `FFCombat` instead of the recording, from `FfFrame.fights`.
-3. Colours of weapons from the rules area; making weapons, armour and arrows in the factory. Sorcery as designed.
+3. Colours of weapons from the rules area. Gear as goods (`crates/world/src/gear.rs`, save section 28, message `Pieces`) has no mending, and pieces don't travel to other worlds.
 
 **Watch out:** A player who comes back gets a new delay from nothing, so the server must limit coming back or keep the old one. Eight fighters take about 0.4 ms a step, sixteen in one crowd under 2, forty 5 to 8 and at worst 18 (a step lasts 16.7). A world has 20 players, so that is enough; skipping pairs that can't touch was tried and gained only 17%.
 

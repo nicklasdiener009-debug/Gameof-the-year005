@@ -7,6 +7,13 @@
   {"id": "oak_log", "name": "Oak Log", "form": "solid", "stage": "settlement", "category": "wood", "raw": true, "value": 1, "stack": 100},
   {"id": "flax", "name": "Flax", "form": "solid", "stage": "settlement", "category": "crop", "raw": true, "value": 1, "stack": 100},
   {"id": "barley", "name": "Barley", "form": "solid", "stage": "settlement", "category": "crop", "raw": true, "value": 1, "stack": 100},
+  {"id": "arrow", "name": "Arrow", "form": "solid", "stage": "settlement", "category": "ammunition", "stack": 100, "value": 1},
+  {"id": "padded_cap", "name": "Padded Cap", "form": "solid", "stage": "settlement", "category": "gear", "stack": 10, "value": 14},
+  {"id": "padded_jack", "name": "Padded Jack", "form": "solid", "stage": "settlement", "category": "gear", "stack": 10, "value": 33},
+  {"id": "padded_hose", "name": "Padded Sleeves and Hose", "form": "solid", "stage": "settlement", "category": "gear", "stack": 10, "value": 21},
+  {"id": "riveted_coif", "name": "Riveted Coif", "form": "solid", "stage": "settlement", "category": "gear", "stack": 10, "value": 12},
+  {"id": "riveted_shirt", "name": "Riveted Shirt", "form": "solid", "stage": "settlement", "category": "gear", "stack": 10, "value": 31},
+  {"id": "riveted_hose", "name": "Riveted Sleeves and Chausses", "form": "solid", "stage": "settlement", "category": "gear", "stack": 10, "value": 24},
   {"id": "iron_bar", "name": "Iron Bar", "form": "solid", "stage": "settlement", "category": "metal", "stack": 100, "value": 1},
   {"id": "copper_bar", "name": "Copper Bar", "form": "solid", "stage": "settlement", "category": "metal", "stack": 100, "value": 1},
   {"id": "plank", "name": "Plank", "form": "solid", "stage": "settlement", "category": "part", "stack": 100, "value": 1},
@@ -44,5 +51,6 @@
   {"id": "fine_cutter", "name": "Fine Cutter", "form": "solid", "stage": "settlement", "category": "machine_part", "stack": 20, "value": 27},
   {"id": "linen_bandage", "name": "Linen Bandage", "form": "solid", "stage": "settlement", "category": "treatment", "stack": 20, "value": 2},
   {"id": "splint", "name": "Wooden Splint", "form": "solid", "stage": "settlement", "category": "treatment", "stack": 20, "value": 4},
+  {"id": "casting_salt", "name": "Casting Salt", "form": "solid", "stage": "settlement", "category": "reagent", "stack": 100, "value": 1},
   {"id": "tourniquet", "name": "Tourniquet", "form": "solid", "stage": "settlement", "category": "treatment", "stack": 20, "value": 5}
 ]

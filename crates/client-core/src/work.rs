@@ -6,10 +6,10 @@
 //! materials. Nothing here can do more than a player who clicks fast.
 
 use crate::view::{Note, View};
-use ff_api::{BuildKind, EntityId, PlayerCommand, PortRef, QuarterTurn, Refusal};
+use ff_api::{BuildKind, EntityId, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal};
 use ff_base::Pos;
 use ff_content::{Amounts, RecipeId, TransportId};
-use ff_hands::{End, Part, Run, Section, What};
+use ff_hands::{End, Part, Run, Section, Setting, What};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Wishes a second, how many may go at once, and how many may be without an answer. The
@@ -25,6 +25,8 @@ const AGAIN: f64 = 0.25;
 const BLOCKED: f64 = 10.0;
 /// So often the server may say no to one piece.
 const TRIES: u8 = 4;
+/// The speed of a machine that nobody has set.
+const FULL: u8 = 100;
 /// What was built shows with the answer or a moment later.
 const SHOWS_WITHIN: f64 = 5.0;
 /// Where nothing has happened for so long, nothing will by itself.
@@ -44,6 +46,9 @@ enum Do {
     Part(usize),
     Run(usize),
     Recipe(usize),
+    Speed(usize),
+    /// Of a part, the exit of this number in its list.
+    Filter(usize, usize),
     Take(EntityId),
     /// Lays the only run of the section anew, in the kind that it names.
     Swap,
@@ -75,6 +80,8 @@ struct Task {
     tries: u8,
     blocked: f64,
     why: Option<Refusal>,
+    /// Taken down by [`PlayerCommand::RemoveMany`], see [`Task::leaves_a_parcel`].
+    whole: bool,
 }
 
 /// One click, or one step back.
@@ -109,7 +116,7 @@ pub trait Game {
     /// Sends a wish and gives its number.
     fn send(&mut self, view: &mut View, command: PlayerCommand) -> u32;
     /// What a machine makes, as far as that is known.
-    fn recipe(&self, view: &View, machine: EntityId) -> Option<RecipeId>;
+    fn setting(&self, view: &View, entity: EntityId) -> Setting;
 }
 
 #[derive(Default)]
@@ -163,9 +170,9 @@ impl Work {
         let me = view.walker.pos;
         let mut parts: Vec<usize> = (0..section.parts.len()).collect();
         parts.sort_by_key(|i| (section.parts[*i].pos.y, section.parts[*i].pos.distance(me), *i));
-        let recipes = parts.iter().copied().filter(|i| section.parts[*i].recipe.is_some()).map(Do::Recipe);
+        let settings = parts.iter().copied().flat_map(|i| settings_of(i, &section.parts[i].set));
         let runs = (0..section.runs.len()).map(Do::Run);
-        let tasks = parts.iter().copied().map(Do::Part).chain(recipes).chain(runs).map(Task::new).collect();
+        let tasks = parts.iter().copied().map(Do::Part).chain(settings).chain(runs).map(Task::new).collect();
         self.start(how, number, section, tasks);
     }
 
@@ -179,8 +186,8 @@ impl Work {
         let ours = |e: &EntityId| view.building.get(*e).is_some_and(|b| b.team == view.team);
         let mut order: Vec<EntityId> = entities.iter().copied().filter(ours).collect();
         let all: BTreeSet<EntityId> = order.iter().flat_map(|e| view.building.removal(*e)).collect();
-        let recipe = |e| game.recipe(view, e);
-        let Some(section) = Section::of(&view.hands.scene, &all, &recipe) else { return };
+        let setting = |e| game.setting(view, e);
+        let Some(section) = Section::of(&view.hands.scene, &all, &setting) else { return };
         // Lines first: they would go with their machine, and then be missing. What stands
         // on something else goes before it.
         let height = |e: &EntityId| match view.hands.scene.get(*e).map(|t| &t.what) {
@@ -306,6 +313,7 @@ impl Work {
         let mut tasks = self.jobs.iter_mut().flat_map(|j| &mut j.tasks);
         let Some(task) = tasks.find(|t| t.state == State::Asked(*number)) else { return };
         match note {
+            Note::Refused { why, .. } if task.leaves_a_parcel(why) => task.state = State::Waits(0.0),
             Note::Refused { why, .. } => {
                 task.tries += 1;
                 task.why = Some(why.clone());
@@ -492,7 +500,7 @@ impl Work {
                     Do::Run(i) => left.runs.push(job.section.runs[i].clone()),
                     Do::Take(e) => left.going.push(e),
                     Do::Swap => left.runs.extend(job.section.runs.first().cloned()),
-                    Do::Recipe(_) => continue,
+                    Do::Recipe(_) | Do::Speed(_) | Do::Filter(..) => continue,
                 }
                 if let Some(why) = &task.why {
                     match reasons.iter_mut().find(|(r, _)| *r == why) {
@@ -527,7 +535,7 @@ fn watch(view: &View, section: &Section, tasks: &mut [Task], seconds: f64) -> Ve
                 let run = &section.runs[n];
                 ends(tasks, run).and_then(|(from, to)| lies(view, run, from, to))
             }
-            Do::Recipe(n) => entity_of(tasks, n),
+            Do::Recipe(n) | Do::Speed(n) | Do::Filter(n, _) => entity_of(tasks, n),
             Do::Take(e) => view.building.get(e).is_none().then_some(e),
             Do::Swap => section.runs.first().and_then(|run| {
                 let (End::Thing(from), End::Thing(to)) = (run.from, run.to) else { return None };
@@ -556,7 +564,7 @@ fn watch(view: &View, section: &Section, tasks: &mut [Task], seconds: f64) -> Ve
 
 impl Task {
     fn new(what: Do) -> Self {
-        Self { what, state: State::Waits(0.0), tries: 0, blocked: 0.0, why: None }
+        Self { what, state: State::Waits(0.0), tries: 0, blocked: 0.0, why: None, whole: false }
     }
 
     fn entity(&self) -> Option<EntityId> {
@@ -641,7 +649,7 @@ impl Job {
                 break;
             }
             let what = self.tasks[i].what;
-            let command = match self.wish(what) {
+            let command = match self.wish(what, self.tasks[i].whole) {
                 Ok(Some(command)) => command,
                 // Something it hangs on isn't there yet.
                 Ok(None) => continue,
@@ -656,6 +664,9 @@ impl Job {
                 price.iter().all(enough).then_some(()).ok_or(Refusal::NotEnoughItems {})
             });
             if let Err(why) = can {
+                if self.tasks[i].leaves_a_parcel(&why) {
+                    continue;
+                }
                 let holds =
                     matches!(why, Refusal::NotPossibleHere {} | Refusal::TooSteep {}) && self.comes_under(view, what);
                 let task = &mut self.tasks[i];
@@ -678,7 +689,7 @@ impl Job {
     }
 
     /// `None` while something is missing that it hangs on, an error when that will never come.
-    fn wish(&self, what: Do) -> Result<Option<PlayerCommand>, ()> {
+    fn wish(&self, what: Do, whole: bool) -> Result<Option<PlayerCommand>, ()> {
         let failed = |n: usize| self.tasks.iter().any(|t| t.what == Do::Part(n) && t.state == State::Failed);
         Ok(match what {
             Do::Part(i) => {
@@ -695,10 +706,22 @@ impl Job {
                     PlayerCommand::PlaceLine { kind: run.kind, from, to, via }
                 })
             }
-            Do::Recipe(i) if failed(i) => return Err(()),
+            Do::Recipe(i) | Do::Speed(i) | Do::Filter(i, _) if failed(i) => return Err(()),
             Do::Recipe(i) => {
-                let recipe: Option<RecipeId> = self.section.parts[i].recipe;
+                let recipe = self.section.parts[i].set.recipe;
                 entity_of(&self.tasks, i).map(|entity| PlayerCommand::SetRecipe { entity, recipe })
+            }
+            Do::Speed(i) => {
+                // Faster than usual needs parts, which a copy doesn't bring.
+                let speed = self.section.parts[i].set.speed.map_or(FULL, |s| s.min(FULL));
+                entity_of(&self.tasks, i).map(|entity| PlayerCommand::SetSpeed { entity, speed })
+            }
+            Do::Filter(i, n) => {
+                let Some((port, filter)) = self.section.parts[i].set.filters.get(n).cloned() else { return Err(()) };
+                entity_of(&self.tasks, i).map(|entity| PlayerCommand::SetFilter { entity, port, filter })
+            }
+            Do::Take(entity) if whole => {
+                Some(PlayerCommand::RemoveMany { entities: Marked::new(&[entity]).ok_or(())? })
             }
             Do::Take(entity) => Some(PlayerCommand::Remove { entity }),
             Do::Swap => {
@@ -719,12 +742,27 @@ impl Job {
 }
 
 impl Task {
+    /// With a full bag, something that is taken down goes all at once: what fits into the bag does,
+    /// the rest waits in a parcel. True the first time, when that is to be tried.
+    fn leaves_a_parcel(&mut self, why: &Refusal) -> bool {
+        let first = matches!(self.what, Do::Take(_)) && *why == Refusal::NoRoom {} && !self.whole;
+        self.whole |= first;
+        first
+    }
+
     fn part(&self) -> Option<usize> {
         match self.what {
             Do::Part(n) => Some(n),
             _ => None,
         }
     }
+}
+
+/// What has to be set on a part after it stands.
+fn settings_of(part: usize, set: &Setting) -> impl Iterator<Item = Do> {
+    let recipe = set.recipe.map(|_| Do::Recipe(part));
+    let speed = set.speed.map(|_| Do::Speed(part));
+    recipe.into_iter().chain(speed).chain((0..set.filters.len()).map(move |n| Do::Filter(part, n)))
 }
 
 /// The wishes of one click as a section. `None` when they are something else: horses and
@@ -736,7 +774,8 @@ pub fn section_of(view: &View, commands: &[PlayerCommand], recipe: Option<Recipe
             PlayerCommand::Place { kind: BuildKind::Vehicle { .. }, .. } => return None,
             PlayerCommand::Place { kind, pos, turn } => {
                 let recipe = recipe.filter(|_| matches!(kind, BuildKind::Machine { .. }));
-                new.parts.push(Part { kind: kind.clone(), pos: *pos, turn: turn.get(), recipe, was: None });
+                let set = Setting { recipe, ..Setting::default() };
+                new.parts.push(Part { kind: kind.clone(), pos: *pos, turn: turn.get(), set, was: None });
             }
             PlayerCommand::PlaceLine { kind, from, to, via } => {
                 let port = |end| view.building.port(&view.content, end).map(|p| p.pos);

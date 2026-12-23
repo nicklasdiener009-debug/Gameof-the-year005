@@ -11,7 +11,15 @@ from graph import Graph
 
 FOLDER = "/Game/Made/People"
 FROM = os.path.join(MODELS, "people")
-BODIES = ("worker", "worker_1", "worker_2", "arms")
+BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "guard")
+# What is worn over a body hangs on its bones, too.
+WORN = ("armour_", "sash")
+# Of one colour each: (colour, roughness, metal). The names are those of the clothes models and the weapons.
+PLAIN = {"linen": ((0.36, 0.30, 0.21), 0.9, 0.0), "quilt": ((0.30, 0.23, 0.14), 0.9, 0.0), "trouser": ((0.10, 0.08, 0.06), 0.9, 0.0),
+         "leather": ((0.11, 0.055, 0.025), 0.6, 0.0), "hide": ((0.16, 0.09, 0.045), 0.7, 0.0), "hide_dark": ((0.07, 0.04, 0.022), 0.7, 0.0),
+         "wood": ((0.22, 0.12, 0.05), 0.7, 0.0), "steel": ((0.45, 0.45, 0.46), 0.42, 1.0), "mail": ((0.22, 0.22, 0.23), 0.55, 1.0),
+         "plate": ((0.30, 0.30, 0.32), 0.4, 1.0), "black": ((0.035, 0.035, 0.04), 0.35, 1.0), "iron_cast": ((0.07, 0.07, 0.075), 0.6, 1.0),
+         "brass": ((0.65, 0.45, 0.17), 0.35, 1.0), "void": ((0.002, 0.002, 0.002), 1.0, 0.0)}
 SAMPLES = {"colour": "COLOR", "normal": "NORMAL", "orm": "MASKS"}
 
 
@@ -44,10 +52,13 @@ class Look:
         for end in ends:
             self.g.end(self.g.node("Constant", r=value), end)
 
-    def surface(self, colour=(0.2, 0.2, 0.2), rough=0.6):
+    def surface(self, colour=(0.2, 0.2, 0.2), rough=0.6, toned=False):
         """Colour, relief, shade, roughness and metal; plain where a picture is missing. Gives the colour's node."""
         seen, relief, orm = (self.scan(kind) for kind in SAMPLES)
-        self.g.end((seen, "RGB") if seen else self.g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 0.0)), "BASE_COLOR")
+        base = (seen, "RGB") if seen else self.g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 0.0))
+        if toned:  # the game sets "Tone" to how somebody chose to look; white leaves it as painted
+            base = self.g.of("Multiply", base, self.g.vector("Tone", (1.0, 1.0, 1.0)))
+        self.g.end(base, "BASE_COLOR")
         if relief:
             self.g.end((relief, "RGB"), "NORMAL")
         if orm:
@@ -62,7 +73,7 @@ def skin(name, tex):
     """Light goes a little way through it. Without a profile of our own Unreal takes the one it has, which is skin."""
     look = Look(name, tex)
     look.set(shading_model=unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
-    look.surface((0.45, 0.28, 0.20), 0.5)
+    look.surface((0.45, 0.28, 0.20), 0.5, toned=True)
     look.number(0.38, "SPECULAR")
     look.number(1.0, "OPACITY")  # how much of it
     return look.g.done()
@@ -99,7 +110,7 @@ def glass(name, tex):
 def cloth(name, tex):
     look = Look(name, tex)
     look.set(two_sided=True)
-    look.surface(rough=0.85)
+    look.surface(rough=0.85, toned=True)
     look.number(0.3, "SPECULAR")
     return look.g.done()
 
@@ -111,7 +122,35 @@ def kit(name, tex):
     return look.g.done()
 
 
-KINDS = {"head": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
+def plain(name, tex):
+    colour, rough, metal = PLAIN[name]
+    look = Look(name, tex)
+    look.set(two_sided=True)
+    look.g.end(look.g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 0.0)), "BASE_COLOR")
+    look.number(rough, "ROUGHNESS")
+    look.number(metal, "METALLIC")
+    return look.g.done()
+
+
+def team(name, tex):
+    """The team's cloth: the game sets "Colour" for each team."""
+    look = Look(name, tex)
+    look.set(two_sided=True)
+    look.g.end(look.g.node("VectorParameter", parameter_name="Colour", default_value=unreal.LinearColor(0.55, 0.09, 0.06, 1.0)), "BASE_COLOR")
+    look.number(0.85, "ROUGHNESS")
+    return look.g.done()
+
+
+def coat(name, tex):
+    """Animals: the colours are on the points."""
+    look = Look(name, tex)
+    look.g.end(look.g.node("VertexColor"), "BASE_COLOR")
+    look.number(0.85, "ROUGHNESS")
+    look.number(0.25, "SPECULAR")
+    return look.g.done()
+
+
+KINDS = {**{name: plain for name in PLAIN}, "team": team, "coat": coat, "head": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
 
 
 def imported(name, kind):
@@ -142,7 +181,8 @@ def make():
         return looks[name]
 
     things = sorted(os.path.splitext(f)[0] for f in os.listdir(FROM) if f.endswith(".glb"))
-    for name in (n for n in things if n in BODIES):
+    worn = [n for n in things if n in BODIES or n.startswith(WORN)]
+    for name in worn:
         mesh = imported(name, unreal.SkeletalMesh)
         fine = mesh.get_editor_property("nanite_settings")
         fine.set_editor_property("enabled", False)
@@ -152,7 +192,7 @@ def make():
             slot.set_editor_property("material_interface", look(slot))
         mesh.set_editor_property("materials", slots)
         unreal.log(f"People: {name}, {len(slots)} materials")
-    for name in (n for n in things if n not in BODIES):
+    for name in (n for n in things if n not in worn):
         mesh = imported(name, unreal.StaticMesh)
         fine = mesh.get_editor_property("nanite_settings")
         fine.set_editor_property("enabled", False)  # small, and drawn before the own eyes too

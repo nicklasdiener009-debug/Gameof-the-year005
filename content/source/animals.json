@@ -39,5 +39,7 @@
   {"id": "wild_hare_hits", "value": 1, "unit": "count", "min": 0, "max": 20, "note": "Arrows it takes."},
   {"id": "wild_hare_meat", "value": 2, "unit": "items", "min": 0, "max": 100},
   {"id": "wild_hare_hide", "value": 0, "unit": "items", "min": 0, "max": 100},
-  {"id": "wild_hare_run_mm_per_s", "value": 8000, "unit": "mm_per_second", "min": 1000, "max": 30000}
+  {"id": "wild_hare_run_mm_per_s", "value": 8000, "unit": "mm_per_second", "min": 1000, "max": 30000},
+  {"id": "trade_offers_each_team", "value": 8, "unit": "count", "min": 1, "max": 32},
+  {"id": "caravan_held_seconds", "value": 30, "unit": "seconds", "min": 5, "max": 600, "note": "So long a cart stands after a raider robbed it on the road."}
 ]
