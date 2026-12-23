@@ -25,6 +25,7 @@ commands (`crates/api`), in fixed steps.
 | Expedition guards (they notice, chase, strike) | `crates/world/src/guards.rs`, numbers in `content/source/expeditions.json` |
 | Two-player ledger crossing | `crates/crossing-tests/tests/crossing.rs` (set `FF_ABBEY` to the generated pack) |
 | Seasons (what they are and change) | `crates/content/src/season.rs`, numbers `season_*` in `content/source/factory.json`; the look of the land: `unreal/Make/brook.py` (colours in `land_numbers.py`), set by `FFLand` |
+| The great clock: what stands, its picture, its model | `crates/progress` `great_clock`, `crates/client-lib/src/clock.rs`, `unreal/Make/factory_parts/clock.py` (foundations: `crates/terrain`) |
 | Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |
 | Lobby: matching across worlds, `ff-lobby` program | `crates/lobby/src/` (messages `crates/protocol/src/lobby.rs`) |
 | Raids between two servers, the server's side | `crates/server/src/abroad.rs`, `matchmaking.rs`; test `crates/server/tests/other_worlds.rs` |

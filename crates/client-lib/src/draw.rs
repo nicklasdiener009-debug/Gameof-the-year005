@@ -1,5 +1,6 @@
 //! Tells `ff-drawing` what stands and moves in the running game. It decides how that looks.
 
+use crate::clock::House;
 use ff_api::{BuildKind, EntityId, Ground};
 use ff_base::Pos;
 use ff_client_core::{Client, MachineState, Near, NearMachine, NearStore, Shape};
@@ -48,6 +49,7 @@ pub struct Drawing {
     tick: Option<u64>,
     /// Never goes back, or every movement would jump.
     now: f64,
+    house: House,
     pub table: Table,
 }
 
@@ -99,6 +101,7 @@ impl Drawing {
             drives: None,
             tick: None,
             now: 0.0,
+            house: House::default(),
             table: Table::default(),
         })
     }
@@ -134,6 +137,7 @@ impl Drawing {
         // From far away it draws with fewer copies.
         let [x, y, z] = client.me().feet.map(|mm| (mm / 1000.0) as f32);
         self.scene.look(Vec3::new(x, y, z));
+        self.house.show(&mut self.scene, client, self.now);
         let movers = self.moving(client);
         let ground = |at: Vec3| client.land().height((at.x * 1000.0) as i32, (at.z * 1000.0) as i32) as f32 / 1000.0;
         self.scene.moving(self.now, Vec3::new(x, y, z), &movers, ground);

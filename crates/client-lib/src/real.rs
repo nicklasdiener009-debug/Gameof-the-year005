@@ -492,6 +492,10 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.marks_taken = others.map(|c| c.1).collect();
     let team = client.progress();
     game.stage = content.stage(team.stage).map(|s| s.id.clone()).unwrap_or_default();
+    game.finished = team.finished;
+    game.great_clock = team.great_clock;
+    let own = team.great_shares.iter().find(|s| s.team == client.team());
+    game.great_share = own.map_or(0, |s| s.pct);
     let brought =
         |d: &ff_client_core::Delivery| Some((content.item(d.item)?.id.clone(), d.all.saturating_sub(d.missing)));
     game.delivered = team.delivery.iter().filter_map(brought).collect();

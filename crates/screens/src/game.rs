@@ -312,6 +312,12 @@ pub struct WallStore {
 #[serde(default)]
 pub struct Game {
     pub stage: String,
+    /// The team has made the last delivery.
+    pub finished: bool,
+    /// Parts of the house of the great clock that stand in this world; with all of them it runs.
+    pub great_clock: u8,
+    /// The team's part of all that was brought to it, in whole percent.
+    pub great_share: u8,
     /// Lets others into the team. Empty without a server.
     pub join_code: String,
     /// The team's maker's mark, 1 to 12; 0 where there is none to choose.

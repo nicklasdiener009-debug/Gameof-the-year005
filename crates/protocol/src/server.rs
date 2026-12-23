@@ -276,6 +276,11 @@ wire_struct! {
         pub clocks: Vec<ClockNews>,
         /// The maker's mark of every team in the world.
         pub crests: Vec<(TeamId, u8)>,
+        /// How many parts of the house of the great clock stand in this world, 0 to 5: as many
+        /// stages as the leading team has completed. With the fifth the clock runs.
+        pub great_clock: u8,
+        /// Each team's part of all that was brought to the great clock, in whole percent.
+        pub great_shares: Vec<TeamShare>,
     }
 }
 
@@ -300,6 +305,12 @@ wire_struct! {
         pub second: bool,
         /// The tick until which it can be taken.
         pub accept_ends: u64,
+    }
+
+    #[derive(Copy)]
+    pub struct TeamShare {
+        pub team: TeamId,
+        pub pct: u8,
     }
 }
 
