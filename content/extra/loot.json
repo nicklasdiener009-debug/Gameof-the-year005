@@ -88,31 +88,31 @@
    "id": "crate_settlement_1",
    "stage": "settlement",
    "tier": 1,
-   "worth": 6,
+   "worth": 5,
    "one_of": [
     {
      "item": "arrow",
-     "amount": 6
+     "amount": 5
     },
     {
      "item": "brick",
-     "amount": 6
+     "amount": 5
     },
     {
      "item": "casting_salt",
-     "amount": 6
+     "amount": 5
     },
     {
      "item": "charcoal",
-     "amount": 6
+     "amount": 5
     },
     {
      "item": "copper_bar",
-     "amount": 6
+     "amount": 5
     },
     {
      "item": "copper_foil",
-     "amount": 6
+     "amount": 5
     }
    ],
    "recipe_chance_pct": 0,
@@ -141,31 +141,31 @@
    "id": "crate_settlement_2",
    "stage": "settlement",
    "tier": 2,
-   "worth": 13,
+   "worth": 11,
    "one_of": [
     {
      "item": "arrow",
-     "amount": 13
+     "amount": 11
     },
     {
      "item": "brick",
-     "amount": 13
+     "amount": 11
     },
     {
      "item": "casting_salt",
-     "amount": 13
+     "amount": 11
     },
     {
      "item": "charcoal",
-     "amount": 13
+     "amount": 11
     },
     {
      "item": "copper_bar",
-     "amount": 13
+     "amount": 11
     },
     {
      "item": "copper_foil",
-     "amount": 13
+     "amount": 11
     }
    ],
    "recipe_chance_pct": 2,
@@ -202,31 +202,31 @@
    "id": "crate_settlement_3",
    "stage": "settlement",
    "tier": 3,
-   "worth": 19,
+   "worth": 16,
    "one_of": [
     {
      "item": "arrow",
-     "amount": 19
+     "amount": 16
     },
     {
      "item": "brick",
-     "amount": 19
+     "amount": 16
     },
     {
      "item": "casting_salt",
-     "amount": 19
+     "amount": 16
     },
     {
      "item": "charcoal",
-     "amount": 19
+     "amount": 16
     },
     {
      "item": "copper_bar",
-     "amount": 19
+     "amount": 16
     },
     {
      "item": "copper_foil",
-     "amount": 19
+     "amount": 16
     }
    ],
    "recipe_chance_pct": 6,
@@ -263,31 +263,31 @@
    "id": "crate_settlement_4",
    "stage": "settlement",
    "tier": 4,
-   "worth": 31,
+   "worth": 26,
    "one_of": [
     {
      "item": "arrow",
-     "amount": 30
+     "amount": 25
     },
     {
      "item": "brick",
-     "amount": 30
+     "amount": 25
     },
     {
      "item": "casting_salt",
-     "amount": 30
+     "amount": 25
     },
     {
      "item": "charcoal",
-     "amount": 30
+     "amount": 25
     },
     {
      "item": "copper_bar",
-     "amount": 30
+     "amount": 25
     },
     {
      "item": "copper_foil",
-     "amount": 30
+     "amount": 25
     }
    ],
    "recipe_chance_pct": 15,
@@ -324,31 +324,31 @@
    "id": "crate_settlement_5",
    "stage": "settlement",
    "tier": 5,
-   "worth": 44,
+   "worth": 37,
    "one_of": [
     {
      "item": "quicklime",
-     "amount": 20
+     "amount": 18
     },
     {
      "item": "timber_beam",
-     "amount": 20
-    },
-    {
-     "item": "belt_roller",
-     "amount": 15
+     "amount": 18
     },
     {
      "item": "arrow",
-     "amount": 45
+     "amount": 35
     },
     {
      "item": "brick",
-     "amount": 45
+     "amount": 35
     },
     {
      "item": "casting_salt",
-     "amount": 45
+     "amount": 35
+    },
+    {
+     "item": "charcoal",
+     "amount": 35
     }
    ],
    "recipe_chance_pct": 35,
@@ -439,7 +439,7 @@
    "id": "crate_walls_2",
    "stage": "walls",
    "tier": 2,
-   "worth": 84,
+   "worth": 83,
    "one_of": [
     {
      "item": "leather",
@@ -523,7 +523,7 @@
    "id": "crate_walls_3",
    "stage": "walls",
    "tier": 3,
-   "worth": 126,
+   "worth": 125,
    "one_of": [
     {
      "item": "bronze_bearing",
@@ -607,7 +607,7 @@
    "id": "crate_walls_4",
    "stage": "walls",
    "tier": 4,
-   "worth": 210,
+   "worth": 208,
    "one_of": [
     {
      "item": "barrel",
@@ -691,22 +691,22 @@
    "id": "crate_walls_5",
    "stage": "walls",
    "tier": 5,
-   "worth": 294,
+   "worth": 291,
    "one_of": [
     {
-     "item": "gear_pair",
-     "amount": 25
+     "item": "bellows",
+     "amount": 30
     },
     {
      "item": "fine_bow",
      "amount": 30
     },
     {
-     "item": "barrel",
-     "amount": 35
+     "item": "gear_pair",
+     "amount": 20
     },
     {
-     "item": "bellows",
+     "item": "barrel",
      "amount": 35
     },
     {
