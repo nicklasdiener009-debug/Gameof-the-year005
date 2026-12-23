@@ -460,7 +460,7 @@ void AFFHands::Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& 
 	}
 	if (Note.what == FF_FINISHED)
 	{
-		Say(TEXT("The last delivery is made"), false);
+		Say(TEXT("Seven minutes later it's noon. The great clock runs."), false);
 		return;
 	}
 	const FfCatalogue* All = Game.Library().catalogue(Game.Client());

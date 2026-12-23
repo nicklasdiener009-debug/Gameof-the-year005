@@ -693,6 +693,7 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
         s.run(1);
     }
     s.act(emil, PlayerCommand::Remove { entity: touched.shaft });
+    war.loose(&mut s);
     let things = Things {
         broken: broken.crucible,
         slowed: slowed.crucible,
@@ -722,5 +723,31 @@ pub fn expedition(content: Content) -> Script {
     }
     s.server(ServerCommand::Admit { group });
     assert_eq!(s.game.world.bodies().count(), 2);
+    s
+}
+
+/// A raid from another world with its raider in it. The content lets a new team raid.
+pub fn guests(content: Content) -> Script {
+    use ff_api::{RaidSide, TripId};
+    let mut s = Script::new(content.clone());
+    s.go_on_with(content);
+    s.server(ServerCommand::Started { epoch: 1 });
+    let (ada, bea) = (s.join("Ada", 0), s.join("Bea", 0));
+    s.join("Cy", 1);
+    s.server(ServerCommand::HourAhead { hour: 500_000, in_ticks: 400 * 20 });
+    for player in [ada, bea] {
+        s.act(player, PlayerCommand::SignUp { hour: 500_000 });
+    }
+    s.run(400 * STEPS_PER_SECOND);
+    let (side, raiders) = (RaidSide::Raided {}, 2);
+    s.server(ServerCommand::RaidOpens { raid: 7, hour: 500_000, team: TeamId(0), side, raiders });
+    let item = s.content.find_item("plank").unwrap();
+    for (counter, name) in [(1, "stays"), (2, "goes")] {
+        let trip = TripId { home: 2, epoch: 1, counter };
+        let goods = [(item, 5)].into();
+        s.server(ServerCommand::VisitRaid { raid: 7, name: name.into(), trip, goods });
+    }
+    assert_eq!(s.game.world.guests().here.len(), 2);
+    s.run(3);
     s
 }

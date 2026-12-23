@@ -71,7 +71,11 @@ pub fn always(game: &Game) -> Vec<String> {
     for (id, p) in w.players().all() {
         lines.push(format!("player {}: {} of team {}, {}", id.0, p.name, p.team.0, at(p.pos)));
         lines.push(format!("player {}: here {}, put away {}", id.0, p.here, p.put_away));
-        let person = game.person(&p.name).unwrap();
+        // A raider from another world has no key here.
+        let Some(person) = game.person(&p.name) else {
+            assert!(w.guests().here.contains_key(&id) || !p.here, "{} is nobody", p.name);
+            continue;
+        };
         lines.push(format!("player {}: {} commands done, {} answers", id.0, person.done, person.answers.len()));
     }
     // Liquids may spill when a tank shrinks, and what is being made by hand counts with the

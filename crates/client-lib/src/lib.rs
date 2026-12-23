@@ -6,6 +6,7 @@
 
 #[doc(hidden)]
 pub mod c;
+mod clock;
 mod cover;
 mod draw;
 mod lobby;

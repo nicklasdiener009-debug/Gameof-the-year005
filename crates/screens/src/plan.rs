@@ -22,11 +22,13 @@ pub struct Setup {
     pub speed: f64,
     pub tier: usize,
     pub parts: Vec<String>,
+    /// The guild whose craft it carries; empty for none.
+    pub craft: String,
 }
 
 impl Default for Setup {
     fn default() -> Self {
-        Self { speed: 100.0, tier: 0, parts: Vec::new() }
+        Self { speed: 100.0, tier: 0, parts: Vec::new(), craft: String::new() }
     }
 }
 
@@ -84,6 +86,18 @@ fn factors(all: &Catalogue, machine: &Machine, setup: &Setup) -> Factors {
             f.inputs *= 1.0 - 1.0 / e.free_run_every;
         }
         f.supply.extend(e.supply.iter().cloned());
+    }
+    let craft = all.guilds.get(&setup.craft);
+    if let Some(g) = craft {
+        if g.speed_pct > 0.0 {
+            f.speed *= g.speed_pct / 100.0;
+        }
+        if g.force_pct > 0.0 {
+            f.output *= g.force_pct / 100.0;
+        }
+        if g.free_run_every > 0.0 {
+            f.inputs *= 1.0 - 1.0 / g.free_run_every;
+        }
     }
     // Rounded down once, at the end. The small extra keeps 70 from becoming 69.99.
     f.speed = (f.speed + TINY).floor().max(1.0);
@@ -146,6 +160,11 @@ pub fn process(all: &Catalogue, of: &str, machine: &str, setup: &Setup) -> Optio
             p.main = r.main().to_owned();
             p.inputs = rates(&r.inputs, runs * f.inputs, 1.0);
             p.outputs = rates(&r.outputs, runs, f.by_product);
+            // A craft that gets more out of what leaves something over.
+            let extra = all.guilds.get(&setup.craft).map_or(0.0, |g| g.extra_run_every);
+            if extra > 0.0 && p.outputs.len() > 1 {
+                p.outputs[0].per_min *= 1.0 + 1.0 / extra;
+            }
             p.power_kw = r.power_w.unwrap_or(m.power_w) / 1000.0 * f.power / 100.0;
         }
     }

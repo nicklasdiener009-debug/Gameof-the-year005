@@ -25,6 +25,8 @@ pub struct Standing {
     pub setup: Setup,
     /// The key part of its tier has been stolen, so it works one tier lower.
     pub key_part_gone: bool,
+    /// The guild whose craft it carries; empty for none.
+    pub craft: String,
     /// How rich its vein is; 100 for everything that isn't an extractor.
     pub richness_pct: f64,
     pub on: bool,
@@ -51,6 +53,7 @@ impl Default for Standing {
             pattern: Vec::new(),
             setup: Setup::default(),
             key_part_gone: false,
+            craft: String::new(),
             richness_pct: 100.0,
             on: true,
             state: "working".to_owned(),
@@ -76,7 +79,8 @@ impl Standing {
                 all.slots.iter().any(|s| s.machine == self.machine && s.slot == p.slot && s.from_tier <= tier)
             })
         };
-        Setup { speed: self.setup.speed, tier, parts: self.setup.parts.iter().filter(awake).cloned().collect() }
+        let parts = self.setup.parts.iter().filter(awake).cloned().collect();
+        Setup { speed: self.setup.speed, tier, parts, craft: self.craft.clone() }
     }
 }
 
@@ -105,6 +109,22 @@ pub struct BodyPart {
     /// `bleeding`, `heavy_bleeding`, `broken`, `ruined`, `splinted`.
     pub wounds: BTreeSet<String>,
     pub armour: String,
+}
+
+/// One choice on the gear screen that takes goods: which of the four it sets (the weapon, head, body, limbs) and to
+/// what. For a weapon it is the fine one.
+#[derive(Clone, Copy, Debug, Default, Deserialize, serde::Serialize)]
+#[serde(default)]
+pub struct Armed {
+    pub sets: u8,
+    pub choice: u8,
+    /// Goods of it in the bag.
+    pub bag: u32,
+    /// Own pieces of it, and the blows the one in use has left.
+    pub own: u32,
+    pub left: u16,
+    /// The number, from 1, of the team whose mark the piece in use carries, when it is not the own.
+    pub mark: u16,
 }
 
 /// What a treatment is good for.
@@ -194,11 +214,38 @@ pub struct Raid {
     pub ends_s: f64,
     pub members: Vec<Member>,
     pub agree_need: usize,
+    /// The raid in another world that the member can go over to, 0 when there is none.
+    pub abroad: u64,
     /// Why the team can't sign up: `stage`, `hours`, `absent`, `suffered` or `busy`. Empty when it can.
     pub refused: String,
     /// Faster machines for going out, and for how many played days that still holds.
     pub bonus_pct: f64,
     pub bonus_days: f64,
+}
+
+/// The trade contract of this bell. The rules fill it; the screens only show it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Contract {
+    /// Empty when the wharf has none for the team.
+    pub item: String,
+    pub need: f64,
+    pub first: f64,
+    pub delivered: f64,
+    /// Fresh from the machines, and so may be handed over.
+    pub ready: f64,
+    /// Of the good, in the own bag.
+    pub have: f64,
+    pub accepted: bool,
+    pub rank: u32,
+    pub coins: f64,
+    pub drawing: bool,
+    pub second: bool,
+    /// Seconds to the end of this half, and to the end of taking it.
+    pub half_s: f64,
+    pub accept_s: f64,
+    /// A Market Hall of the team is within reach.
+    pub at_market: bool,
 }
 
 /// Something taken in a raid hour, by us or from us.
@@ -285,12 +332,22 @@ pub struct WallStore {
 #[serde(default)]
 pub struct Game {
     pub stage: String,
+    /// The team has made the last delivery.
+    pub finished: bool,
+    /// Parts of the house of the great clock that stand in this world; with all of them it runs.
+    pub great_clock: u8,
+    /// The team's part of all that was brought to it, in whole percent.
+    pub great_share: u8,
     /// Lets others into the team. Empty without a server.
     pub join_code: String,
     /// The team's maker's mark, 1 to 12; 0 where there is none to choose.
     pub mark: u8,
     /// Marks that other teams have.
     pub marks_taken: Vec<u8>,
+    /// The guild of the player, by id; empty without one.
+    pub guild: String,
+    /// The guilds of the others in the team.
+    pub mates: Vec<String>,
     pub unlocked: BTreeSet<String>,
     pub delivered: BTreeMap<String, u32>,
     pub bag_slots: usize,
@@ -309,9 +366,18 @@ pub struct Game {
     pub body: Vec<BodyPart>,
     /// How the player chose to look: skin, without the cap, clothes dye.
     pub look: [u8; 3],
+    /// The trades of the player, by id; at most two.
+    pub trades: Vec<String>,
+    /// What the player has eaten or drunk, with the minutes it still lasts.
+    pub fed: Vec<(String, u32)>,
     pub treatments: Vec<Treatment>,
+    /// What the player fights with and wears: weapon, head, body, limbs, as `ff-combat` counts them.
+    pub gear: [u8; 4],
+    /// What there is of every good that gear is put on from.
+    pub armory: Vec<Armed>,
     pub deeds: Deeds,
     pub raid: Raid,
+    pub contract: Contract,
     pub clocks: Vec<ClockState>,
     /// None before the first raid hour.
     pub raid_report: Option<RaidReport>,
