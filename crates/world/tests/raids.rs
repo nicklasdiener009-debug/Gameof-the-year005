@@ -681,6 +681,28 @@ mod here {
         }
     }
 
+    /// Who goes out on a raid has faster high tiers for some days. A plain machine is tier 1.
+    #[test]
+    fn going_out_makes_the_high_tiers_faster() {
+        let (mut g, all, bench, _, a) = with_a_part_and(|g, a| {
+            g.place("shaping_bench", a.x - 5000, a.z - 9000, 0);
+        });
+        let b = home(&g, 1);
+        go(&mut g, all[0], b.x, b.z);
+        seconds(&mut g, 320);
+        go(&mut g, all[0], a.x, a.z);
+        raid_is_over(&mut g);
+        seconds(&mut g, 2);
+        let speeds = |g: &Game| -> Vec<_> {
+            let all = g.w.building().all().filter_map(|(id, _)| Some((id, g.w.factory().aid(id)?.speed)));
+            all.collect()
+        };
+        let speeds = speeds(&g);
+        assert_eq!(speeds.len(), 2);
+        // She only went out and didn't attack: that earns most of the 10% but not all.
+        assert!(speeds.iter().all(|(id, speed)| *speed == if *id == bench { 7 } else { 0 }), "{speeds:?}");
+    }
+
     /// Nobody keeps a wall open for ever by standing in it.
     #[test]
     fn a_wall_waits_a_minute_and_then_lifts_people_out() {
@@ -825,8 +847,9 @@ mod here {
             tier.stage = StageId(first as u16);
             let item = tier.key_part.unwrap();
             name = c.item(item).unwrap().id.clone();
-            c.balance.insert("raid_steal_tier".into(), 1);
+            c.balance.insert("raid_steal_tier".into(), 2);
             c.balance.insert("raid_pull_seconds".into(), 3);
+            c.balance.insert("raid_leave_bonus_tier".into(), 2);
         });
         g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", &name]);
         let a = home(&g, 0);

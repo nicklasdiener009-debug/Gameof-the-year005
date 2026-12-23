@@ -1,11 +1,13 @@
 //! Walls use up what is in the wall store near them. The sums are `ff_raids::Walls`; this
 //! finds which walls a store feeds, takes the goods out of it and counts them as used.
 
+use crate::aid::tier_shown;
 use crate::World;
 use ff_api::{BuildKind, EntityId, SiteChange, SiteId, TeamId};
 use ff_base::{Pos, TICKS_PER_SECOND};
 use ff_building::{Built, Shape};
 use ff_content::{Amounts, ItemId};
+use ff_progress::Bonus;
 use std::collections::BTreeMap;
 
 /// How often the walls eat. They owe by the tick, so this changes nothing but the pace at
@@ -81,19 +83,23 @@ impl World {
             return;
         }
         let stores = self.wall_stores();
-        let mut per_day: BTreeMap<EntityId, BTreeMap<ItemId, u32>> = BTreeMap::new();
+        let mut per_day: BTreeMap<EntityId, BTreeMap<ItemId, u64>> = BTreeMap::new();
         for (_, built) in self.building.all() {
             let Some((upkeep, pos)) = self.upkeep(built) else { continue };
             let Some(store) = feeder(&stores, built.team, pos) else { continue };
+            // In hundredths, so that what a clock saves on small amounts counts too.
+            let pays = 100 - u64::from(self.clock_help(built.team, Bonus::LongWatch, pos).min(100));
             let sum = per_day.entry(store.id).or_default();
             for (item, n) in upkeep {
                 let had = sum.entry(*item).or_default();
-                *had = had.saturating_add(*n);
+                *had = had.saturating_add(u64::from(*n) * pays);
             }
         }
         let points = self.key_part_points(&stores);
         for (store, points) in stores.iter().zip(points) {
-            let costs: Amounts = per_day.remove(&store.id).unwrap_or_default().into_iter().collect();
+            let whole = |n: u64| u32::try_from(n.div_ceil(100)).unwrap_or(u32::MAX);
+            let costs: Amounts =
+                per_day.remove(&store.id).unwrap_or_default().into_iter().map(|(item, n)| (item, whole(n))).collect();
             let members = self.players.all().filter(|(_, p)| p.team == store.team).count().clamp(1, 255) as u8;
             let pct = self.hours.rules.upkeep_pct(points, members);
             self.feed(*store, &costs, pct);
@@ -114,7 +120,7 @@ impl World {
                 continue;
             }
             if let Some(n) = stores.iter().position(|s| s.id == store.id) {
-                points[site[n]] += self.hours.rules.points(view.tier);
+                points[site[n]] += self.hours.rules.points(tier_shown(view.tier));
             }
         }
         site.iter().map(|s| points[*s]).collect()

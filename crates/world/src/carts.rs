@@ -9,6 +9,7 @@ use ff_api::{Audience, Barter, BuildKind, EntityId, Event, Refusal, RouteStop, S
 use ff_base::{Pos, TICKS_PER_SECOND};
 use ff_building::Shape;
 use ff_content::{Amounts, Form, ItemId, MachineId, TransportId, TransportKind};
+use ff_progress::Bonus;
 use std::sync::Arc;
 
 /// How much further than a hand reaches a moving cart can be robbed.
@@ -311,6 +312,14 @@ impl Yards for World {
     }
     fn one_at_a_time(&self, yard: EntityId) -> bool {
         self.yard_way(yard) == Some(TransportKind::Rail)
+    }
+    fn pace(&self, ends: [EntityId; 2], team: TeamId) -> u32 {
+        let place = |yard| match self.building.get(yard)?.shape {
+            Shape::Block { pos, .. } => Some(pos),
+            _ => None,
+        };
+        let help = |pos| self.clock_help(team, Bonus::RoadHour, pos).into();
+        100 + ends.into_iter().filter_map(place).map(help).max().unwrap_or(0)
     }
     fn road_free(&self, road: &[Pos], ends: [EntityId; 2]) -> bool {
         // The team doesn't matter for distances.

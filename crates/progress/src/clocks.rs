@@ -177,6 +177,11 @@ impl Progress {
         Ok(Done::Unlocked(unlock))
     }
 
+    /// The bonuses this team has chosen.
+    pub fn bonuses(&self, team: TeamId) -> impl Iterator<Item = (ClockId, Bonus)> + '_ {
+        self.clocks.iter().filter(move |(_, m)| m.team == team).filter_map(|(id, m)| Some((*id, m.bonus?)))
+    }
+
     /// How much the clocks of this team help here, in percent. Two clocks never add up:
     /// the stronger one counts. Height doesn't matter.
     pub fn help(&self, content: &Content, team: TeamId, bonus: Bonus, at: Pos) -> u16 {

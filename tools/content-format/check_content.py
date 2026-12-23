@@ -18,7 +18,7 @@ TICK_MS = 50          # one simulation tick
 TICKS_PER_MIN = 1200
 MOST_BOXES = 32       # solid boxes of one structure
 KINDS = ("items", "recipes", "machines", "transports", "structures", "resources",
-         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "trades", "fare", "guilds")
+         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "trades", "fare", "treatments", "guilds")
 ID = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*\Z")
 FORMS = ("solid", "liquid", "gas")
 FACINGS = ("north", "east", "south", "west", "up", "down")
@@ -264,6 +264,9 @@ FIELDS = {
         {"id": one_of("porter", "scout", "surgeon", "mason", "smith", "rider", "duellist", "warden"), "name": text},
         {"description": text, **KNACK}),
     "fare": record({"id": identifier}, {"drink": boolean, **KNACK}),
+    "treatments": record(
+        {"id": identifier, "seconds": integer(1, 60), "life_pct": integer(0, 100), "part_pct": integer(0, 100),
+         "most_pct": integer(1, 100)}, {"limbs": boolean, "all_parts": boolean}),
     "guilds": record(
         {"id": one_of("smiths", "weavers", "millwrights", "carters", "alchemists"), "name": text,
          "change_cost": stacks},

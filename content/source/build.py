@@ -129,7 +129,7 @@ MST = {m["id"]: SID.index(m["stage"])+1 for m in machines}
 
 PARTS = {c[0]: c for _, c, _ in rows("parts.txt")} | {"speed_spring": None}   # parts for machine slots; extras.py adds the speed part
 RAID = "wire_cutters soft_boots clapper_felt smoke_pot drowsy_bait iron_wedge winding_key touchstone".split()   # each beats one defence, see the raid rules
-TREAT = "linen_bandage splint tourniquet boiled_bandage herbal_salve strong_wine poppy_brew surgeon_kit".split()   # what each heals is the combat area's data
+TREAT = "linen_bandage splint tourniquet boiled_bandage herbal_salve strong_wine poppy_brew surgeon_kit".split()   # what each heals: treatments.json
 FARE = "barley_bread barley_pottage small_beer strong_ale".split()   # eaten and drunk, see trades.json
 recipes = []
 def recipe(i, name, st, mach, t, ins, outs, **k):
@@ -401,6 +401,9 @@ if strangers: raise SystemExit(f"data/balance has {sorted(strangers)}, but no so
 # trades, and the meals and drinks that the factory makes
 TF=json.loads((H/"trades.json").read_text())
 balance.append({"id":"fare_minutes","value":TF["fare_minutes"],"unit":"count","min":1,"max":600,"note":"Minutes for which one meal or drink lasts."})
+# what heals wounds
+TR=json.loads((H/"treatments.json").read_text())["treatments"]
+if sorted(t["id"] for t in TR)!=sorted(TREAT): raise SystemExit("treatments.json and TREAT differ")
 # what each guild gives, and what changing to it costs
 guilds=[]
 for g in json.loads((H/"guilds.json").read_text())["guilds"]:
@@ -425,5 +428,5 @@ for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("f
     balance+=[{"id":f"weapon_dealt_pct_{i}","value":dealt,"unit":"percent","min":100,"max":150,"note":"Damage that a weapon of this colour deals."},
               {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
 for one in ("animals","expeditions","factory","fights","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
-for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("guilds",guilds),("trades",TF["trades"]),("fare",TF["fare"]),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
+for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("guilds",guilds),("trades",TF["trades"]),("fare",TF["fare"]),("treatments",TR),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

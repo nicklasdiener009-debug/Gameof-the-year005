@@ -8,6 +8,7 @@
 //! that no item appears or vanishes.
 
 mod abbey;
+mod aid;
 mod caches;
 mod carts;
 mod commands;
@@ -26,6 +27,7 @@ mod raids;
 mod round;
 mod sites;
 mod state;
+mod tend;
 mod travel;
 mod walls;
 
@@ -70,6 +72,7 @@ pub struct World {
     carts: Carts,
     fights: Fights,
     folk: folk::AllFolk,
+    tending: tend::AllTending,
     parcels: BTreeMap<EntityId, Parcel>,
     /// Chests at places that were taken from.
     emptied: caches::Emptied,
@@ -90,6 +93,8 @@ pub struct World {
     /// Waiting to be taken by the server. Not part of the state.
     events: Vec<(Audience, Event)>,
     changes: Vec<(SiteId, u64, SiteChange)>,
+    /// What the machines have from clocks and raids. Not part of the state.
+    aided: aid::Aided,
     /// What was true at the last look at the lessons. Not part of the state.
     seen_true: BTreeMap<(TeamId, UnlockId), Vec<bool>>,
 }
@@ -119,6 +124,8 @@ impl World {
             carts,
             fights,
             folk: Default::default(),
+            tending: Default::default(),
+            aided: Default::default(),
             parcels: BTreeMap::new(),
             market,
             crests: BTreeMap::new(),
@@ -175,6 +182,7 @@ impl World {
             }
         }
         self.fight();
+        self.tend();
         if let Some(before) = before {
             self.step += 1;
             self.round_step(before);

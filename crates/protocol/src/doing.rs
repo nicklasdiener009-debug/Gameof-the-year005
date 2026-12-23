@@ -79,6 +79,7 @@ impl Doing {
             | SetCrest { .. }
             | ChooseTrades { .. }
             | Eat { .. }
+            | Treat { .. }
             | GiveForUnlock { .. }
             | GiveForStage { .. }
             | GiveForClock { .. }

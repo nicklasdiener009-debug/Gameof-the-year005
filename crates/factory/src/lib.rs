@@ -54,6 +54,7 @@ pub use site::takes;
 use ff_api::{EntityId, Filter, PortRef, Refusal, SiteChange, SiteId, Stack};
 use ff_base::{Bad, Reader};
 use ff_content::{Amounts, Content, Guild, ItemId, Machine, MachineId, RecipeId, Tier};
+pub use node::Aid;
 use node::{Grade, Kind, Slots};
 use site::{Built, Site};
 use std::collections::BTreeMap;
@@ -79,6 +80,8 @@ pub struct View {
     pub pattern: Vec<RecipeId>,
     /// Whose craft it carries.
     pub guild: Option<Guild>,
+    /// What guild clocks and a raid give it.
+    pub aid: Aid,
     /// How often it has been improved: the first tier of `Machine::tiers` is 1.
     pub tier: u8,
     /// How many tiers there are for this machine.
@@ -293,6 +296,15 @@ impl Factory {
         let site = self.site_of(entity)?;
         match site.built.get(&entity)? {
             Built::Node(n) => site.nodes[*n].guild,
+            _ => None,
+        }
+    }
+
+    /// What a machine that works gets from outside; `None` for everything else.
+    pub fn aid(&self, entity: EntityId) -> Option<Aid> {
+        let site = self.site_of(entity)?;
+        match site.built.get(&entity)? {
+            Built::Node(n) if matches!(site.nodes[*n].what, node::What::Works(_)) => Some(site.nodes[*n].aid),
             _ => None,
         }
     }
