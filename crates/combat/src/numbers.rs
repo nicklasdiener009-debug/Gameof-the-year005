@@ -209,8 +209,7 @@ numbers! {
 pub const PARTS_OF_BODY: [&str; 7] = ["head", "chest", "belly", "left_arm", "right_arm", "left_leg", "right_leg"];
 
 /// The weapons, as `Gear::weapon` counts them, by their names in the balance data.
-pub const WEAPONS: [&str; 10] =
-    ["weapon", "axe", "mace", "dagger", "fists", "bow", "shield", "gale", "frost", "ember"];
+pub const WEAPONS: [&str; 10] = ["weapon", "axe", "mace", "dagger", "fists", "bow", "shield", "gale", "frost", "ember"];
 /// The two that do more than strike.
 pub const BOW: u8 = 5;
 pub const SHIELD: u8 = 6;

@@ -695,3 +695,57 @@ fn a_new_team_is_led_to_what_it_has_to_gather() {
         assert_eq!(g.lesson(who)["tasks"][0]["done"], true, "{}", g.lesson(who));
     }
 }
+
+/// Bob hears Ada draw, strike and put the sword away.
+#[test]
+fn the_sword_of_another_is_heard() {
+    let mut g = Stage::new("sound-sword", FAST);
+    let (ada, bob) = (g.join("Ada", 0), g.join("Bob", 0));
+    let (mut sound, _speaker) = ff_game::Listening::new().unwrap();
+    let mut heard = vec![];
+    let mut listen = |g: &mut Stage, steps: usize| {
+        for _ in 0..steps {
+            g.frame();
+            let client = &g.players[bob].client;
+            let at = client.me().feet.map(|mm| (mm / 1000.0) as f32);
+            let head = ff_sound::Head { at, turn: 0.0 };
+            sound.hear(client, None, &[], &[], &ff_game::Hears { seconds: 0.05, head, ..Default::default() });
+            heard.extend_from_slice(sound.events());
+        }
+    };
+    listen(&mut g, 40);
+    g.players[ada].client.send(PlayerCommand::Draw {});
+    listen(&mut g, 40);
+    let strike = PlayerCommand::Fight {
+        seen: 0,
+        yaw: 0,
+        pitch: 50_000,
+        turn: 0,
+        reach: 0,
+        buttons: 1,
+        right: Axis::new(0),
+        forward: Axis::new(0),
+    };
+    g.players[ada].client.send(strike.clone());
+    listen(&mut g, 10);
+    // Letting go strikes.
+    if let PlayerCommand::Fight { seen, yaw, pitch, turn, reach, right, forward, .. } = strike {
+        g.players[ada].client.send(PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons: 0, right, forward });
+    }
+    listen(&mut g, 40);
+    // On foot again, or the sword stays in the hand.
+    let still = Axis::new(0);
+    g.players[ada].client.send(PlayerCommand::Move {
+        right: still,
+        forward: still,
+        turn: 0,
+        jump: false,
+        sprint: false,
+    });
+    listen(&mut g, 40);
+    g.players[ada].client.send(PlayerCommand::Sheathe {});
+    listen(&mut g, 80);
+    for name in ["PlayerCommand.Draw", "swing_sword", "PlayerCommand.Sheathe"] {
+        assert!(heard.contains(&name), "{name} is missing in {heard:?}");
+    }
+}

@@ -20,7 +20,7 @@ pub use fight::{Event, Fight, What, MOST_FIGHTERS};
 pub use fighter::{blend, side_of, Fighter, Gear, Input, Pose, BRACE, DODGE, FREE, OPEN, POWER, RECOVER, SWING, WIND};
 pub use numbers::{Rules, Spell, BOW, GALE, MAKES, PARTS_OF_BODY, SHIELD, WEAPONS};
 pub use place::Field;
-pub use strike::{arrow_damage, burst, spell_damage, covers, faces, guard_pose, wound, LOOSED};
+pub use strike::{arrow_damage, burst, covers, faces, guard_pose, spell_damage, wound, LOOSED};
 pub use walls::Wall;
 
 #[cfg(test)]

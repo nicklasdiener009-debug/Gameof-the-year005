@@ -94,9 +94,8 @@ impl World {
     /// The ground, floor or wall at which a look from `eye` to `far` ends; below it when it met nothing to stand on.
     fn looked_at(&self, by: PlayerId, eye: Pos, far: Pos) -> Pos {
         let (mut met, _) = self.first_met(by, eye, far);
-        let long = maths::hyp(i64::from(far.x - eye.x), i64::from(far.z - eye.z))
-            .max(i64::from(far.y - eye.y).abs())
-            .max(1);
+        let long =
+            maths::hyp(i64::from(far.x - eye.x), i64::from(far.z - eye.z)).max(i64::from(far.y - eye.y).abs()).max(1);
         // the land, looked at every quarter metre
         for n in 1..=long / 250 {
             let part = n * 250 * (1 << 20) / long;

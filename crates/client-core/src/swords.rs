@@ -137,7 +137,15 @@ impl Default for Swords {
             spells: null(),
             spell_count: 0,
         };
-        Self { swords: vec![], blows: vec![], flying: vec![], arrows: vec![], marks: vec![], spells: vec![], face: Box::new(face) }
+        Self {
+            swords: vec![],
+            blows: vec![],
+            flying: vec![],
+            arrows: vec![],
+            marks: vec![],
+            spells: vec![],
+            face: Box::new(face),
+        }
     }
 }
 
