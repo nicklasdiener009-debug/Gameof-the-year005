@@ -12,7 +12,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, Unlock, UnlockId};
 use ff_hands::{Section, What};
-use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, TeamCount, TeamNews, LOOK_UP_DEGREES};
+use ff_protocol::{BodyNews, CartTrip, End, FindSeen, JoinCode, Moving, TeamCount, TeamNews, LOOK_UP_DEGREES};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -182,6 +182,8 @@ pub struct View {
     pub unlocks: Option<BTreeSet<UnlockId>>,
     /// Coins, stage, deliveries and offers of the team.
     pub progress: TeamNews,
+    /// The very rare finds there are just now.
+    pub finds: Vec<FindSeen>,
     /// Lets others into the team. Empty before the server has let us in, and without one.
     pub join_code: JoinCode,
     /// Counts the changes of `unlocks`, `progress` and `join_code`.
@@ -213,6 +215,7 @@ impl View {
             slots: vec![],
             unlocks: Some(BTreeSet::new()),
             progress: TeamNews::default(),
+            finds: vec![],
             join_code: JoinCode::default(),
             learned: 0,
             notes: vec![],

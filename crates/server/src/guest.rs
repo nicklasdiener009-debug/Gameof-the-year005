@@ -10,9 +10,10 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving, Numbered,
-    Offer, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Answer, Answered, Body, BodyNews, CartSeen, Delivery, FindSeen, LessonNews, Mount, MountPlace, MoveInbox, Moving,
+    Numbered, Offer, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
 };
+use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// How far a team sees its own things, and those of others (starting values).
@@ -161,6 +162,30 @@ pub struct Guest {
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
     told: Option<TeamNews>,
+    /// The finds, as it was told.
+    finds: Vec<FindSeen>,
+}
+
+/// The finds as a member of `team` learns of them.
+fn finds_for(world: &World, team: TeamId) -> Vec<FindSeen> {
+    let tick = world.step() / STEPS_PER_TICK;
+    // While somebody is here, their clock of play runs with the world's.
+    let at = |played: u64| (tick + played).saturating_sub(world.play_ticks());
+    let kind = |id: &str| world.content().finds.iter().position(|k| k.id == id);
+    let seen = |f: &ff_world::Find| {
+        Some(FindSeen {
+            number: f.number,
+            kind: kind(&f.kind)? as u16,
+            pos: f.pos,
+            lands: at(f.lands),
+            ends: at(f.ends),
+            holder: f.holder,
+            percent: world.find_percent(f),
+            opened: f.opened,
+            left: if f.opened == Some(team) { f.left.values().sum() } else { 0 },
+        })
+    };
+    world.finds().iter().filter_map(seen).collect()
 }
 
 fn team_news(game: &Game, team: TeamId) -> TeamNews {
@@ -224,6 +249,7 @@ impl Guest {
             bag: None,
             unlocks: 0,
             told: None,
+            finds: vec![],
         }
     }
 
@@ -306,6 +332,11 @@ impl Guest {
         if self.told.as_ref() != Some(news_of_team) {
             self.told = Some(news_of_team.clone());
             out.push(ServerMessage::Team { news: news_of_team.clone() });
+        }
+        let finds = finds_for(world, self.team);
+        if self.finds != finds {
+            self.finds.clone_from(&finds);
+            out.push(ServerMessage::Finds { list: finds });
         }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));

@@ -71,5 +71,12 @@ wire_enum! {
         54 GotUp { who: PlayerId },
         /// Whoever struck somebody down gets back so much life, in hundredths of a point.
         55 NewBreath { who: PlayerId, life: u32 },
+        /// Something rare will come down at this place soon. `kind` is its place in the content.
+        64 FindForetold { kind: u16, pos: Pos },
+        65 FindFell { kind: u16, pos: Pos },
+        /// This team held the place long enough, and it is theirs.
+        66 FindOpened { kind: u16, pos: Pos, team: TeamId },
+        /// Nobody came for it in time.
+        67 FindGone { kind: u16 },
     }
 }

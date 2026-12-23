@@ -37,6 +37,7 @@ struct Plate {
 pub struct Map {
     land: Value,
     around: Value,
+    finds: Value,
     shape: Option<Arc<Land>>,
     engraver: Engraver,
     whole: Option<Plate>,
@@ -89,7 +90,7 @@ fn letter(column: usize) -> char {
     char::from(b'A' + (column % 26) as u8)
 }
 
-fn metres(kit: &Kit, far: f32) -> String {
+pub(crate) fn metres(kit: &Kit, far: f32) -> String {
     if far < 995.0 {
         kit.words.with("map.metres", &[("n", &kit.words.number(f64::from((far / 10.0).round() * 10.0), 0))])
     } else {
@@ -98,7 +99,7 @@ fn metres(kit: &Kit, far: f32) -> String {
 }
 
 /// The way to something, as one of eight winds.
-fn way(kit: &Kit, to: Vec2) -> String {
+pub(crate) fn way(kit: &Kit, to: Vec2) -> String {
     let eighth = (to.x.atan2(to.y) / TAU * 8.0).round().rem_euclid(8.0) as usize;
     kit.say(&format!("map.way.{eighth}"))
 }
@@ -116,6 +117,7 @@ impl Map {
             self.land = door.ask(&json!({"ask": "land"}));
         }
         self.around = door.ask(&json!({"ask": "map"}));
+        self.finds = door.ask(&json!({"ask": "finds"}));
     }
 
     fn me(&self) -> Vec2 {
@@ -186,6 +188,7 @@ impl Map {
         self.places(kit, &p, &view, over, &mut tip);
         self.names(kit, &p, &view);
         self.people(ui, kit, &p, &view);
+        self.finds(kit, &p, &view, over, &mut tip);
         self.measure(kit, &p, &view);
         p.rect_stroke(room, 0.0, fine::line(&p, 0.6), StrokeKind::Inside);
         if let (Some(at), Some((words, where_))) = (over, tip) {
@@ -357,6 +360,40 @@ impl Map {
             sign(p, kind, at, size);
             if over.is_some_and(|m| m.distance(at) < size * 0.6) {
                 *tip = Some((kit.say(&format!("map.place.{kind}")), on));
+            }
+        }
+    }
+
+    /// The very rare finds, always in sight: a gold star with a ring that says whose it is.
+    fn finds(&self, kit: &Kit, p: &Painter, view: &View, over: Option<Pos2>, tip: &mut Option<(String, Vec2)>) {
+        for f in list(&self.finds["list"]) {
+            let on = place(f);
+            let at = view.at(on.x, on.y);
+            if !view.room.expand(20.0).contains(at) {
+                continue;
+            }
+            let held = match (text_of(&f["opened"]), text_of(&f["holder"])) {
+                ("them", _) | ("", "them") => BAD,
+                ("us", _) | ("", "us") => CALM,
+                _ => GOLD,
+            };
+            p.circle(at, 17.0, fine::DEEP.gamma_multiply(0.9), Stroke::new(2.5, held));
+            // Four long points and four short ones.
+            let point = |k: usize| {
+                let far = if k % 2 == 1 {
+                    3.5
+                } else if k.is_multiple_of(4) {
+                    12.0
+                } else {
+                    7.5
+                };
+                at + Vec2::angled(k as f32 * TAU / 16.0 - TAU / 4.0) * far
+            };
+            for k in (0..16).step_by(2) {
+                p.add(Shape::convex_polygon(vec![at, point(k + 15), point(k), point(k + 1)], GOLD, Stroke::NONE));
+            }
+            if over.is_some_and(|m| m.distance(at) < 18.0) {
+                *tip = Some((kit.say(&format!("find.{}", text_of(&f["id"]))), on));
             }
         }
     }

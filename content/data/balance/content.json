@@ -23,5 +23,13 @@
   {"id": "weapon_dealt_pct_masterwork", "value": 112, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
   {"id": "weapon_taken_pct_masterwork", "value": 91, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."},
   {"id": "weapon_dealt_pct_royal", "value": 116, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
-  {"id": "weapon_taken_pct_royal", "value": 88, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."}
+  {"id": "weapon_taken_pct_royal", "value": 88, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."},
+  {"id": "find_gap_min_minutes", "value": 1200, "unit": "minutes_of_play", "min": 1, "max": 100000, "note": "From one find to the next: at least this, at most find_gap_max_minutes."},
+  {"id": "find_gap_max_minutes", "value": 1800, "unit": "minutes_of_play", "min": 1, "max": 100000},
+  {"id": "find_warning_minutes", "value": 10, "unit": "minutes_of_play", "min": 0, "max": 120, "note": "So long it is known where it will come down before it does, so that everybody can set out."},
+  {"id": "find_open_seconds", "value": 90, "unit": "seconds", "min": 1, "max": 600, "note": "For one who holds the place. Each further teammate there adds as much again."},
+  {"id": "find_most_helpers", "value": 4, "unit": "count", "min": 1, "max": 8},
+  {"id": "find_radius_m", "value": 6, "unit": "metres", "min": 2, "max": 30, "note": "Within this of it one holds the place."},
+  {"id": "find_near_m", "value": 250, "unit": "metres", "min": 0, "max": 4000, "note": "It comes down at least this far from where the teams that are here began."},
+  {"id": "find_far_m", "value": 900, "unit": "metres", "min": 1, "max": 4000}
 ]

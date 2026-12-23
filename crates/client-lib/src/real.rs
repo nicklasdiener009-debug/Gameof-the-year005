@@ -72,6 +72,10 @@ impl Door for Real<'_> {
         match question["ask"].as_str() {
             Some("land") => screens.game.land = land(self.client),
             Some("map") => screens.game.around = around(self.client),
+            Some("finds") => {
+                screens.game.around.me = around_me(self.client);
+                screens.game.finds = finds(self.client);
+            }
             _ => {}
         }
         look(&mut screens.game, self.client, question, &asked);
@@ -245,16 +249,44 @@ fn land(client: &Client) -> map::Land {
     map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }
 }
 
+fn somebody(feet: [f64; 3], turn: u16) -> map::Somebody {
+    map::Somebody { name: String::new(), x: feet[0] / 1000.0, z: feet[2] / 1000.0, turn: f64::from(turn) / 65536.0 }
+}
+
+fn around_me(client: &Client) -> map::Somebody {
+    let me = client.me();
+    somebody(me.feet, me.turn)
+}
+
+fn finds(client: &Client) -> Vec<map::Find> {
+    let (tick, part) = client.moment();
+    let per_second = (ff_base::STEPS_PER_SECOND / ff_base::STEPS_PER_TICK) as f64;
+    let until = |at: u64| ((at.saturating_sub(tick) as f64 - f64::from(part)) / per_second).max(0.0);
+    let own = client.team();
+    let whose = |team| match team {
+        None => String::new(),
+        Some(t) if t == own => "us".into(),
+        Some(_) => "them".into(),
+    };
+    let known = |f: &ff_client_core::FindSeen| {
+        Some(map::Find {
+            id: client.content().finds.get(usize::from(f.kind))?.id.clone(),
+            x: metres(f.pos.x),
+            z: metres(f.pos.z),
+            falls_s: until(f.lands),
+            gone_s: if f.opened.is_some() { 0.0 } else { until(f.ends) },
+            percent: f.percent.into(),
+            holder: whose(f.holder),
+            opened: whose(f.opened),
+            left: f.left,
+        })
+    };
+    client.finds().iter().filter_map(known).collect()
+}
+
 /// The player, those of the team that are in sight, and what the team built. Strangers must never
 /// be seen here. The core doesn't tell the names of others, nor where they are farther away.
 fn around(client: &Client) -> map::Around {
-    let me = client.me();
-    let somebody = |feet: [f64; 3], turn: u16| map::Somebody {
-        name: String::new(),
-        x: feet[0] / 1000.0,
-        z: feet[2] / 1000.0,
-        turn: f64::from(turn) / 65536.0,
-    };
     let square = |v: i32| v.div_euclid(map::SQUARE * 1000);
     let mut built = BTreeSet::new();
     for (_, b) in client.building().all().filter(|(_, b)| b.team == client.team()) {
@@ -265,7 +297,7 @@ fn around(client: &Client) -> map::Around {
     }
     let middle = |n: i32| f64::from(n * map::SQUARE + map::SQUARE / 2);
     map::Around {
-        me: somebody(me.feet, me.turn),
+        me: around_me(client),
         team: client.others().iter().filter(|o| o.team == client.team()).map(|o| somebody(o.feet, o.turn)).collect(),
         built: built.into_iter().map(|(x, z)| [middle(x), middle(z)]).collect(),
     }

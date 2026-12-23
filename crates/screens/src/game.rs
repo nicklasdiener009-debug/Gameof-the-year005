@@ -270,6 +270,7 @@ pub struct Game {
     pub wall_stores: Vec<WallStore>,
     pub land: Land,
     pub around: Around,
+    pub finds: Vec<crate::map::Find>,
 }
 
 /// `price` in coins for one; `left` for today.

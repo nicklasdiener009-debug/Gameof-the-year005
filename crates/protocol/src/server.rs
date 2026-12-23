@@ -79,6 +79,9 @@ messages! {
         /// came into sight, also those that came back, and those that changed. `step` is when
         /// it became so. In the order of the players.
         24 Doing { step: u64, list: Vec<BodyNews> } Reliable NEWS_BYTES;
+        /// All the very rare finds there are just now, whenever anything about them changes.
+        /// Everybody learns of them, wherever they are.
+        34 Finds { list: Vec<FindSeen> } Reliable 512;
     }
 }
 
@@ -115,6 +118,30 @@ impl End {
         self.to_bytes()[0]
     }
 }
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct FindSeen {
+        /// Counted from 1, never used twice in a world.
+        pub number: u32,
+        /// Its place among the finds of the content.
+        pub kind: u16,
+        pub pos: Pos,
+        /// The tick of the world at which it comes down, and at which it is gone if nobody
+        /// has it.
+        pub lands: u64,
+        pub ends: u64,
+        /// Who is on the way to open it, and how far in percent.
+        pub holder: Option<TeamId>,
+        pub percent: u8,
+        /// Whose it is, and for that team how many things still wait in it.
+        pub opened: Option<TeamId>,
+        pub left: u32,
+    }
+}
+
+/// More finds than this there never are at once.
+pub const MOST_FINDS: usize = 8;
 
 wire_struct! {
     /// `step` is when the command was carried out or refused, also for an old answer.
@@ -466,6 +493,7 @@ impl ServerMessage {
                     && list.iter().all(|e| !matches!(e, Event::Joined { name, .. } if name.len() > LONGEST_NAME_BYTES))
             }
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
+            Self::Finds { list } => list.len() <= MOST_FINDS && list.iter().all(|f| f.percent <= 100),
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
                 let lists = [news.delivery.len(), news.begun.len(), news.offers.len(), news.lessons.len()];

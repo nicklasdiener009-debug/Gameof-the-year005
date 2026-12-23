@@ -32,7 +32,7 @@ mod work;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
-pub use ff_protocol::{BodyNews, Delivery, Doing, Moving, Offer, TeamNews};
+pub use ff_protocol::{BodyNews, Delivery, Doing, FindSeen, Moving, Offer, TeamNews};
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use hands::{Planned, Sight};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
@@ -351,6 +351,12 @@ impl Client {
         }
         next.build_cost.iter().try_for_each(|(item, n)| self.view.hold(*item, *n))?;
         Ok(next.build_cost.clone())
+    }
+
+    /// The very rare finds that are foretold, lie somewhere or wait to be emptied. Their
+    /// times are ticks as in `moment`.
+    pub fn finds(&self) -> &[FindSeen] {
+        &self.view.finds
     }
 
     /// Coins, stage, deliveries and what the market offers.

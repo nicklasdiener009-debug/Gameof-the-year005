@@ -276,7 +276,12 @@ enum {
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
-    FF_ROUTE_GONE = 43  /* entity (the route), player */
+    FF_ROUTE_GONE = 43, /* entity (the route), player */
+    /* A very rare find, wherever it is. item: its kind, a place among the finds of the content. */
+    FF_FIND_FORETOLD = 64, /* item: it will come down soon; where: FfFrame.finds */
+    FF_FIND_FELL = 65,     /* item */
+    FF_FIND_OPENED = 66,   /* item; amount is 1 when the own team has it, else 0 */
+    FF_FIND_GONE = 67      /* item: nobody came for it */
 };
 
 typedef struct FfNote {
@@ -332,6 +337,20 @@ typedef struct FfDoor {
     uint32_t shut; /* 0 or 1 */
 } FfDoor;
 
+/* A very rare find that is foretold, lies somewhere, or was opened and is not yet empty. One
+ * opens it by standing by it: two teams there hold each other up. */
+typedef struct FfFind {
+    uint32_t number; /* never twice in a world */
+    uint32_t kind;   /* a place among the finds of the content */
+    FfPos pos;
+    float falls_in; /* seconds until it comes down; 0 once it lies there */
+    float gone_in;  /* seconds until it is gone if nobody has it; 0 once somebody has */
+    uint32_t percent; /* how far whoever holds the place has come */
+    uint32_t holder;  /* 0 nobody, 1 the own team, 2 another */
+    uint32_t opened;  /* 0 not yet, 1 by the own team, 2 by another */
+    uint32_t left;    /* for the own team: things still in it, taken by standing by it */
+} FfFind;
+
 /* What there is to draw. Grows only at its end; `size` says how much is there. */
 typedef struct FfFrame {
     uint32_t size;
@@ -366,6 +385,8 @@ typedef struct FfFrame {
     uint32_t came_in; /* 1: the player was let in at least once, so a broken line is one that was lost */
     float next_try;   /* seconds until the next try to connect; 0 while one runs or the line stands */
     uint32_t reserved3;
+    const FfFind *finds; /* all there are, near or far */
+    size_t find_count;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */

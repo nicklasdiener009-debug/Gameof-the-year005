@@ -245,6 +245,10 @@ impl World {
 
     fn place(&mut self, who: Who, kind: &BuildKind, pos: Pos, turn: u8) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
+        // Nobody walls in what everybody may come for.
+        if self.find_in_the_way(pos) {
+            return Err(Refusal::Blocked {});
+        }
         let team = self.progress.team(who.team).ok_or(Refusal::NotUnlocked {})?;
         let (size, unlocked) = match *kind {
             BuildKind::Machine { id } => (content.machine(id).map(|m| m.size), team.may_build_machine(id)),

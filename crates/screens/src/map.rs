@@ -52,6 +52,28 @@ pub struct Somebody {
     pub turn: f64,
 }
 
+/// A very rare find. Everybody knows of each, wherever it is.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Find {
+    /// Its kind in the content.
+    pub id: String,
+    pub x: f64,
+    pub z: f64,
+    /// Seconds until it comes down; 0 once it lies there.
+    pub falls_s: f64,
+    /// Seconds until it is gone if nobody has it; 0 once somebody has.
+    pub gone_s: f64,
+    /// How far whoever holds the place has come.
+    pub percent: f64,
+    /// Who holds it: "", "us" or "them".
+    pub holder: String,
+    /// Who has it: "", "us" or "them".
+    pub opened: String,
+    /// For us: how many things still wait in it.
+    pub left: u32,
+}
+
 /// What changes. Nobody of another team is ever in here.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]

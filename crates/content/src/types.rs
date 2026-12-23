@@ -342,6 +342,19 @@ pub struct Clock {
     pub goods: Amounts,
 }
 
+/// Something rare that comes down somewhere in the world, for whoever gets there and holds
+/// the place. Saves name it by its text id.
+#[derive(Clone, Debug)]
+pub struct FindKind {
+    pub id: String,
+    /// Key parts for machine slots in it.
+    pub parts: u32,
+    /// Plans and recipes in it, out of those that are only ever found.
+    pub drawings: u32,
+    /// So long it lies there, in minutes of play, before it is gone.
+    pub stays_minutes: u32,
+}
+
 /// Everything from the content folder. An id is the place in its list.
 #[derive(Clone, Debug)]
 pub struct Content {
@@ -354,6 +367,7 @@ pub struct Content {
     pub stages: Vec<Stage>,
     pub unlocks: Vec<Unlock>,
     pub clocks: Vec<Clock>,
+    pub finds: Vec<FindKind>,
     /// What a player can put into the slots of a machine, by item.
     pub parts: Vec<SlotPart>,
     /// The names for people of each list, by the name of its folder. See `title`.
