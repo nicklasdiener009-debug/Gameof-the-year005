@@ -51,7 +51,7 @@ impl Home {
         folder: PathBuf,
         content: Arc<Content>,
         land: Arc<Map>,
-        round: Option<Arc<Map>>,
+        round: Vec<Arc<Map>>,
         world: &World,
         before: Option<Self>,
         mend: bool,
@@ -145,7 +145,7 @@ fn open_at_a_port(
     folder: &Path,
     content: &Arc<Content>,
     land: &Arc<Map>,
-    round: &Option<Arc<Map>>,
+    round: &[Arc<Map>],
     world: &World,
     new: bool,
     how: How,
@@ -166,7 +166,7 @@ fn open_at_a_port(
             accept_other_build: how != How::Strict,
             accept_difference: how != How::Strict,
             recover_to: (how == How::Mend).then_some(u64::MAX),
-            round_map: round.clone(),
+            round_maps: round.to_vec(),
             ..Options::default()
         };
         match Server::open(folder, content.clone(), land.clone(), options) {
@@ -374,7 +374,7 @@ pub struct Lobby {
     content: Arc<Content>,
     land: Arc<Map>,
     /// The land of the expeditions, for the worlds of our own and for every game we enter.
-    round: Option<Arc<Map>>,
+    round: Vec<Arc<Map>>,
     screens: Screens,
     start: Start,
     /// Where we are going or are.
@@ -408,7 +408,7 @@ impl Lobby {
             folder,
             content,
             land,
-            round: None,
+            round: vec![],
             screens,
             start,
             world: None,
@@ -424,7 +424,7 @@ impl Lobby {
 
     /// Without this nobody can set off on an expedition.
     pub fn with_round_land(mut self, land: Arc<Map>) -> Self {
-        self.round = Some(land);
+        self.round.push(land);
         self
     }
 
@@ -475,10 +475,7 @@ impl Lobby {
         match made {
             Ok(mut client) => {
                 client.keep_blueprints_in(self.folder.join(shelf::FILE));
-                self.client = Some(match &self.round {
-                    Some(round) => client.with_round_land(round.clone()),
-                    None => client,
-                });
+                self.client = Some(self.round.iter().cloned().fold(client, Client::with_round_land));
             }
             Err(why) => self.end(ended(&why)),
         }

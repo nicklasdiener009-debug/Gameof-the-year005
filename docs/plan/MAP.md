@@ -20,7 +20,7 @@ commands (`crates/api`), in fixed steps.
 | Trades, meals and drinks | `crates/world/src/folk.rs`, `content/source/trades.json` |
 | Home trips | `crates/world/src/travel.rs`, `crates/trips` |
 | Expedition rounds | `crates/world/src/round.rs`, `crates/expeditions` |
-| Setting off from the game | `crates/menus/src/screens/gate.rs`, the use key in `crates/client-core/src/hands.rs`, two players in `crates/server/tests/expedition.rs` |
+| Setting off from the game | `crates/menus/src/screens/gate.rs`, the use key in `crates/client-core/src/hands.rs`, two players in `crates/server/tests/expedition.rs` and `crates/server/tests/destinations.rs` |
 
 | What stands at the places of the big map, and their chests | `world/places_blocks.py`, `crates/world/src/caches.rs`, `content/source/caches.json` |
 | Abbey chests and guard spots | `world/build_abbey.py`, `crates/world/src/abbey.rs`, `crates/content/src/loot.rs` |
@@ -46,7 +46,7 @@ commands (`crates/api`), in fixed steps.
 | Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |
 | Very rare finds | `crates/world/src/finds.rs`, numbers in `content/source/world_finds.json`; HUD `crates/menus/src/screens/hud.rs`, Unreal stand-ins `FFFinds` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
-| Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; draft extraction maps: `world/build_extraction.py` |
+| Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; 2 km packs: `world/build_extraction.py --packs-only`, mine chambers: `world/abbey/export.py` |
 
 ## Crates
 

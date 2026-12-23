@@ -15,12 +15,10 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "world"))
 import abbey_blocks  # noqa: E402
 import pack  # noqa: E402
-import stage  # noqa: E402,F401
 import shells  # noqa: E402
 import spotcheck  # noqa: E402
 from scipy.ndimage import distance_transform_edt  # noqa: E402
 import minegalleries  # noqa: E402
-from loot import SIZES as SETS  # noqa: E402
 
 SIZE, CELL = 1536, 2
 GROUND_AT = 40.0
@@ -62,7 +60,7 @@ class Out:
         return data + pack.many(pack.text(k) + pack.text(n) + bytes([t]) + pack.signed(at) for k, n, t, at in self.spots)
 
 
-def loot(out, map_, at):
+def loot(out, map_, at, models=True):
     """Chests where the loot list has containers, cover where it has a set piece, a guard by each rich place."""
     best = {}
     for r in rows("loot_spots.json"):
@@ -73,8 +71,9 @@ def loot(out, map_, at):
             out.spot("chest", r["place"], r["tier"], x, z)
             if r["tier"] >= 3 and r["tier"] > best.get(r["place"], (0,))[0]:
                 best[r["place"]] = (r["tier"], x, z)
-        else:
-            w, d, h = SETS[r["piece"]]
+        elif models:
+            from loot import SIZES
+            w, d, h = SIZES[r["piece"]]
             a, b = (w, d) if r["turn"] % 180 < 45 or r["turn"] % 180 > 135 else (d, w)
             out.thing(r["piece"], x - a / 2, z - b / 2, x + a / 2, z + b / 2, h)
     return best
@@ -179,7 +178,7 @@ def kings_road():
     return out, road
 
 
-def salt_mine():
+def salt_mine(models=True, surface=False):
     mine = minegalleries.PLAN
     out, dug = Out(), rows("mine_galleries.json")
     level_of = {r["name"]: r["level"] for r in mine["rooms"].values()}
@@ -212,7 +211,7 @@ def salt_mine():
         for name, x0, z0, x1, z1, high in r["cover"]:
             if name != "cage":                            # one steps into it
                 out.thing(name, x0 + ASIDE[r["level"]], z0, x1 + ASIDE[r["level"]], z1, high)
-    best = loot(out, "salt_mine", lambda place, x, z: (x + ASIDE[level_of[place]], z))
+    best = loot(out, "salt_mine", lambda place, x, z: (x + ASIDE[level_of[place]], z), models)
     guards(out, best)
     for e in dug["exits"]:
         x, z = e["x"] + ASIDE[e["level"]], e["y"]
@@ -220,8 +219,14 @@ def salt_mine():
             out.place("deep_exit", x, z)
         else:                                             # one comes and goes by the same adits
             dx, dz = minegalleries.STEP[e["way"]]
-            out.place("entrance", x - 3 * dx, z - 3 * dz)
-            out.place("exit", x - 1.5 * dx, z - 1.5 * dz)
+            # With surface stairs the exit is at the chamber end of the
+            # 18 m adit, beyond the reach of a player using the stairs.
+            if surface:
+                out.place("adit", x - 2 * dx, z - 2 * dz)
+                out.place("exit", x - 16 * dx, z - 16 * dz)
+            else:
+                out.place("entrance", x - 3 * dx, z - 3 * dz)
+                out.place("exit", x - 1.5 * dx, z - 1.5 * dz)
     for c in dug["connectors"]:
         upper, lower = c["levels"]
         out.place("stairs", c["x"] + ASIDE[upper], c["y"])

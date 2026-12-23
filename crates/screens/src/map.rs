@@ -43,7 +43,8 @@ pub struct Land {
 }
 
 /// The kinds of `Place` that everybody knows of.
-pub const KNOWN_PLACES: [&str; 4] = ["town", "village", "visitor_gate", "raid_camp"];
+pub const KNOWN_PLACES: [&str; 8] =
+    ["town", "village", "visitor_gate", "raid_camp", "stairs", "stairs_down", "exit", "deep_exit"];
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]

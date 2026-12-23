@@ -25,3 +25,14 @@ All numbers are starting values in `content/source/expeditions.json`. Nobody has
 has closed their trip. Anybody who finds it takes from it, whole or in part; it uses the parcel messages, no new ones.
 
 - 2026-12-23: A player sets off at the Expedition Gate. The whole bag is the kit: choosing it is choosing what to carry. In a round the use key takes from the chest within reach and leaves at a way out, and no chest screen exists. The map of the expeditions is made when the game is built (`unreal/make.py`, needs numpy and scipy).
+
+- 2026-12-23: Ready names a pack by hash. Changing destination withdraws readiness. Welcome names the actual pack even after a restart. New rounds store its 16-byte hash in section 31. Earlier rounds retain their original sections and use Sunken Abbey when several packs are installed, or the sole configured pack as before. Keep the packs of running rounds available until everybody comes home.
+
+The game build places Sunken Abbey in `Data/Made/abbey.ffmap`. Abbey Valley, King's Road and Salt Mine are in `Data/Made/expeditions/` as `abbey.ffmap`, `kings_road.ffmap` and `salt_mine.ffmap`. Pass each file separately with `--round-map` to a standalone server. The game host loads them automatically. Both builds need numpy, scipy and Pillow to make the large maps.
+
+To play the three large packs through the server in a test, run from the repository root:
+
+```sh
+python3 world/build_extraction.py target/expeditions --packs-only
+FF_DESTINATIONS="$PWD/target/expeditions" cargo test -p ff-server --test destinations -- --ignored
+```

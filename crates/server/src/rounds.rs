@@ -31,8 +31,8 @@ const TURN_AWAY_TICKS: u64 = 30 * TICKS_PER_SECOND;
 pub(crate) struct Rounds {
     folder: PathBuf,
     content: Arc<Content>,
-    /// The map of the rounds and its hash. Without one there are none.
-    pub map: Option<(Arc<Map>, StateHash)>,
+    /// Destination packs by the hash carried by Ready and Welcome.
+    maps: BTreeMap<StateHash, Arc<Map>>,
     /// By the number of their world.
     pub places: BTreeMap<u64, Place>,
     /// Rounds that were given up.
@@ -99,14 +99,11 @@ fn fail(what: &Path, why: impl std::fmt::Display) -> String {
 impl Rounds {
     /// Opens the ledger and the rounds that are on disk. `home` has been recovered.
     pub fn open(folder: &Path, content: Arc<Content>, options: &Options, home: &Place) -> Result<Self, String> {
-        let map = options.round_map.clone().map(|m| {
-            let hash = StateHash::of(&m.to_pack());
-            (m, hash)
-        });
+        let maps = options.round_maps.iter().map(|m| (StateHash::of(&m.to_pack()), m.clone())).collect();
         let mut new = Self {
             folder: folder.to_path_buf(),
             content,
-            map,
+            maps,
             places: BTreeMap::new(),
             voided: Default::default(),
             ledger: None,
@@ -120,7 +117,7 @@ impl Rounds {
             .unwrap_or_default();
         let (ids, voided) = new.folders()?;
         new.voided = voided.iter().copied().collect();
-        if new.map.is_none() {
+        if new.maps.is_empty() {
             // With a lobby, those away with no round here are raiding another world.
             let in_rounds = |a: &(u64, TripId)| options.lobby.is_none() || ids.contains(&a.0);
             if away.iter().any(in_rounds) || !ids.is_empty() {
@@ -128,7 +125,9 @@ impl Rounds {
             }
             return Ok(new);
         }
-        new.try_map()?;
+        for map in new.maps.values() {
+            new.try_map(map)?;
+        }
         new.open_ledger(home.world, !away.is_empty() || !ids.is_empty())?;
         for id in voided {
             new.void_in_ledger(id)?;
@@ -193,8 +192,7 @@ impl Rounds {
     }
 
     /// A map on which no round can open is refused at the start, not when a team sets off.
-    fn try_map(&self) -> Result<(), String> {
-        let Some((map, _)) = &self.map else { return Ok(()) };
+    fn try_map(&self, map: &Arc<Map>) -> Result<(), String> {
         let mut game = Game::new(self.content.clone(), map.clone(), 0)?;
         let command = ServerCommand::OpenRound { size: Size::Solo {} };
         game.carry_out(&Entry::Server { command }).map_err(|w| format!("--round-map: no round can open on it: {w:?}"))
@@ -223,8 +221,17 @@ impl Rounds {
 
     fn recover(&mut self, id: u64, options: &Options, has_trips: bool, go_back: bool) -> Result<(), String> {
         let path = self.path(id);
-        let Some((map, _)) = &self.map else { return Ok(()) };
-        let make = |_: Head, sections| Game::from_sections(self.content.clone(), map.clone(), sections);
+        let make = |_: Head, sections: Vec<ff_base::Section>| {
+            let map = match crate::game::destination(&sections)? {
+                Some(hash) => self.maps.get(&hash),
+                // Before destination selection, only the Abbey shipped. A single
+                // custom pack still works with the original command line.
+                None if self.maps.len() == 1 => self.maps.values().next(),
+                None => self.maps.values().find(|m| m.site(ff_api::SiteId(0)).is_some_and(|s| s.id == "sunken_abbey")),
+            }
+            .ok_or("missing --round-map for saved round")?;
+            Game::from_sections(self.content.clone(), map.clone(), sections)
+        };
         // As for the home world: a round that comes out differently after an update goes on,
         // as long as nobody has left it yet.
         let how = Recovery {
@@ -287,8 +294,8 @@ impl Rounds {
     }
 
     /// A new round, on disk before anybody sets off to it.
-    fn create(&mut self, size: Size) -> Result<u64, String> {
-        let Some((map, _)) = &self.map else { return Err("there is no map for rounds".into()) };
+    fn create(&mut self, size: Size, hash: StateHash) -> Result<u64, String> {
+        let Some(map) = self.maps.get(&hash) else { return Err("there is no map for rounds".into()) };
         let id = files::new_world_id(files::random());
         let path = self.path(id);
         files::make_private(&path)?;
@@ -322,25 +329,26 @@ impl Server {
         }
         for (team, members) in teams {
             let ready: Vec<PlayerId> = members.iter().filter(|m| m.1.is_some()).map(|m| m.0).collect();
-            let why = if ready.is_empty() {
-                None
-            } else {
-                match &self.rounds.map {
-                    None => Some(ff_api::Refusal::NotPossibleHere {}),
-                    Some((_, map)) if members.iter().any(|m| m.1.is_some_and(|h| h != *map)) => {
-                        Some(ff_api::Refusal::Invalid {})
-                    }
-                    Some(_) => members.iter().find_map(|m| self.home.game.world.may_depart(m.0).err()),
+            let destination = members.iter().find_map(|m| m.1);
+            let why = destination.and_then(|hash| {
+                if self.rounds.maps.is_empty() {
+                    Some(ff_api::Refusal::NotPossibleHere {})
+                } else if !self.rounds.maps.contains_key(&hash) || members.iter().filter_map(|m| m.1).any(|h| h != hash)
+                {
+                    Some(ff_api::Refusal::Invalid {})
+                } else {
+                    members.iter().find_map(|m| self.home.game.world.may_depart(m.0).err())
                 }
-            };
+            });
             let size = match members.len() {
                 1 => Some(Size::Solo {}),
                 2 => Some(Size::Duo {}),
                 3 | 4 => Some(Size::Squad {}),
                 _ => None,
             };
-            if let Some(size) = size.filter(|_| ready.len() == members.len() && why.is_none()) {
-                let host = self.rounds.create(size)?;
+            if let Some((size, hash)) = size.zip(destination).filter(|_| ready.len() == members.len() && why.is_none())
+            {
+                let host = self.rounds.create(size, hash)?;
                 let home = self.home.world;
                 for (player, _) in members {
                     let command = ServerCommand::Depart { player, home, host };

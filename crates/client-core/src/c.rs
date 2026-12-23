@@ -46,6 +46,11 @@ const TICKS_PER_SECOND: f32 = (ff_base::STEPS_PER_SECOND / ff_base::STEPS_PER_TI
 c_structs! {
     LAYOUT
 
+    pub struct FfRoundMap {
+        pub data: *const u8,
+        pub size: usize,
+    }
+
     pub struct FfOpen {
         pub size: u32,
         pub team: u32,
@@ -57,6 +62,8 @@ c_structs! {
         pub code: *const c_char,
         pub round_map: *const u8,
         pub round_map_size: usize,
+        pub round_maps: *const FfRoundMap,
+        pub round_map_count: usize,
     }
 
     #[derive(Clone, Copy, Default)]
@@ -269,7 +276,7 @@ c_structs! {
         pub parcels: *const FfParcel,
         pub parcel_count: usize,
         pub land: u32,
-        pub reserved4: u32,
+        pub destination: u32,
         pub finds: *const FfFind,
         pub find_count: usize,
     }
@@ -1040,7 +1047,7 @@ impl FfClient {
             parcels: null(),
             parcel_count: 0,
             land: 0,
-            reserved4: 0,
+            destination: client.active_destination(),
         };
         let stood_on = Arc::clone(client.land());
         let mut new = Self {
@@ -1103,6 +1110,7 @@ impl FfClient {
             self.stood_on = Arc::clone(self.client.land());
             (self.land, self.tile) = (None, Tile::default());
             self.frame.land += 1;
+            self.frame.destination = self.client.active_destination();
         }
         for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
             self.note(note);
@@ -1409,13 +1417,10 @@ pub unsafe extern "C" fn ff_open(version: u32, how: *const FfOpen, why: *mut c_c
         let code = unsafe { read_text(how.code) }.unwrap_or_default();
         let team = TeamId(how.team.try_into().map_err(|_| "there is no such team")?);
         let client = Client::connect_with_code(content.clone(), land, address, name, team, token, code)?;
-        if how.round_map.is_null() {
-            return Ok(client);
-        }
-        // SAFETY: the caller has `round_map_size` bytes at `round_map`.
-        let bytes = unsafe { std::slice::from_raw_parts(how.round_map, how.round_map_size) };
-        let round = Map::from_pack(&content, bytes).map_err(|e| format!("the map of the rounds can't be read: {e}"))?;
-        Ok(client.with_round_land(Arc::new(round)))
+        // SAFETY: the caller supplies all listed map buffers for this call.
+        let maps =
+            unsafe { round_maps(&content, how.round_map, how.round_map_size, how.round_maps, how.round_map_count) }?;
+        Ok(maps.into_iter().fold(client, Client::with_round_land))
     };
     let made = catch_unwind(AssertUnwindSafe(|| start().map(|c| Box::new(FfClient::new(c)))));
     match made.unwrap_or_else(|_| Err("a mistake inside the client core".into())) {
@@ -1872,4 +1877,41 @@ pub unsafe extern "C" fn ff_hold_blueprint(client: *mut FfClient, text: *const c
             answer
         })
     }
+}
+
+/// Read the optional original pack and any additional packs from either start interface.
+///
+/// # Safety
+/// The caller supplies count descriptors and each non-null buffer for its stated length.
+pub unsafe fn round_maps(
+    content: &Content,
+    first: *const u8,
+    size: usize,
+    more: *const FfRoundMap,
+    count: usize,
+) -> Result<Vec<Arc<Map>>, String> {
+    let extra = if count == 0 {
+        &[][..]
+    } else {
+        if more.is_null() {
+            return Err("missing destination list".into());
+        }
+        // SAFETY: the caller supplies count descriptors.
+        unsafe { std::slice::from_raw_parts(more, count) }
+    };
+    let first = FfRoundMap { data: first, size };
+    std::iter::once(&first)
+        .filter(|m| !m.data.is_null())
+        .chain(extra)
+        .map(|m| {
+            if m.data.is_null() {
+                return Err("missing destination pack".into());
+            }
+            // SAFETY: the caller supplies the bytes for each pack.
+            let bytes = unsafe { std::slice::from_raw_parts(m.data, m.size) };
+            Map::from_pack(content, bytes)
+                .map(Arc::new)
+                .map_err(|e| format!("the map of the rounds can't be read: {e}"))
+        })
+        .collect()
 }

@@ -657,12 +657,17 @@ fn the_extraction_map_is_playable() {
         let steps = [-1000, -500, 0, 500, 1000];
         steps.iter().any(|a| steps.iter().any(|b| there[floor.at(x + a, z + b)]))
     };
-    for place in entrances.iter().chain(&exits) {
+    for place in entrances.iter().chain(&exits).chain(&stairs).chain(&below).chain(&places("deep_exit")) {
         assert!(there[floor.at(place.x, place.z)], "no way to the {} at {} {}", place.kind, place.x, place.z);
     }
-    let lost: Vec<_> =
-        map.blocks().spots.iter().filter(|s| s.kind == "chest" && !near(s.pos.x, s.pos.z)).map(|s| &s.place).collect();
-    assert!(lost.is_empty(), "{} chests out of reach, in {lost:?}", lost.len());
+    let lost: Vec<_> = map
+        .blocks()
+        .spots
+        .iter()
+        .filter(|s| matches!(s.kind.as_str(), "chest" | "guard") && !near(s.pos.x, s.pos.z))
+        .map(|s| &s.place)
+        .collect();
+    assert!(lost.is_empty(), "{} spots out of reach, in {lost:?}", lost.len());
 }
 
 /// What stands at the places of the big map: a body that comes from outside
