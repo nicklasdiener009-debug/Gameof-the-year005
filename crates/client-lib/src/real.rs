@@ -4,7 +4,7 @@
 //! What the client core doesn't tell yet stays empty: the body, the report of a raid,
 //! expeditions. Such a wish is refused, and the server has the last word on all others.
 
-use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
+use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
 use ff_content::{
@@ -611,7 +611,7 @@ fn clutch(client: &Client, entity: EntityId) -> Option<Value> {
     let Shape::Block { kind: BuildKind::Junction { id }, .. } = client.building().get(entity)?.shape else {
         return None;
     };
-    let clutch = content.transport(id).filter(|t| t.kind == TransportKind::Clutch)?;
+    let clutch = content.transport(id).filter(|t| t.kind == ff_content::TransportKind::Clutch)?;
     let view = client.machine(entity)?;
     let broken = view.state == MachineState::PinBroken;
     Some(json!({"machine": clutch.id, "clutch": {"on": view.on, "rank": view.rank, "broken": broken}}))
@@ -706,12 +706,22 @@ fn rounds(client: &Client, here: EntityId) -> Value {
         })
         .collect();
     let Some(from) = yards.get(&here).copied() else { return Value::Null };
+    let item_name = |i: ItemId| content.item(i).map_or("", |i| i.id.as_str());
+    let terms = |b: &Barter| {
+        json!({"give": item_name(b.give.item), "give_n": b.give.amount,
+               "want": item_name(b.want.item), "want_n": b.want.amount})
+    };
     let place = |e: EntityId| {
-        let to = yards.get(&e).copied().unwrap_or(from);
+        let foreign = client.offers().get(&e).filter(|o| o.team != client.team()).map(|o| o.pos);
+        let to = yards.get(&e).copied().or(foreign).unwrap_or(from);
         let (x, z) = (f64::from(to.x - from.x) / 1000.0, f64::from(to.z - from.z) / 1000.0);
         let eighth = (x.atan2(z) / std::f64::consts::TAU * 8.0).round().rem_euclid(8.0) as usize;
         let toward = ["n", "ne", "e", "se", "s", "sw", "w", "nw"][eighth % 8];
-        json!({"yard": e.0, "here": e == here, "meters": x.hypot(z).round(), "toward": toward})
+        let mut yard = json!({"yard": e.0, "here": e == here, "meters": x.hypot(z).round(), "toward": toward});
+        if let Some(o) = client.offers().get(&e).filter(|o| o.team != client.team()) {
+            yard["team"] = json!(o.team.0);
+        }
+        yard
     };
     let driving = |route| client.carts().iter().filter(|c| c.trip.as_ref().is_some_and(|t| t.route == route)).count();
     let routes: Vec<Value> = client
@@ -742,7 +752,24 @@ fn rounds(client: &Client, here: EntityId) -> Value {
     kinds.sort_unstable();
     kinds.dedup();
     let others: Vec<Value> = yards.keys().filter(|e| **e != here).map(|e| place(*e)).collect();
-    json!({"routes": routes, "yards": others, "kinds": kinds})
+    let offers: Vec<Value> = client
+        .offers()
+        .values()
+        .filter(|o| o.team != client.team())
+        .map(|o| {
+            let mut offer = place(o.yard);
+            offer["terms"] = terms(&o.barter);
+            offer
+        })
+        .collect();
+    let mine = client.offers().get(&here).map(|o| terms(&o.barter));
+    // What may be asked for: whatever solid thing the team can make or finds in the ground.
+    let solid = |i: ItemId| content.item(i).is_some_and(|i| i.form == Form::Solid && i.stack > 0 && i.value > 0);
+    let mut wants: Vec<&str> =
+        content.recipes.iter().flat_map(|r| &r.outputs).map(|o| o.0).filter(|i| solid(*i)).map(item_name).collect();
+    wants.sort_unstable();
+    wants.dedup();
+    json!({"routes": routes, "yards": others, "kinds": kinds, "offers": offers, "offer": mine, "wants": wants})
 }
 
 /// How rich the vein under a machine is that digs; 100 for every other.
@@ -843,6 +870,28 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let to = wish["to"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")?;
             let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![] };
             PlayerCommand::SetRoute { route: None, stops: vec![stop(entity()?, true), stop(to, false)] }
+        }
+        "offer" => {
+            let stack = |item: &str, n: &str| {
+                let item = content.find_item(text(item)).ok_or("invalid")?;
+                Ok::<_, &str>(Stack { item, amount: wish[n].as_f64().unwrap_or(0.0) as u32 })
+            };
+            let barter = Barter { give: stack("give", "give_n")?, want: stack("want", "want_n")? };
+            PlayerCommand::OfferTrade { yard: entity()?, offer: Some(barter) }
+        }
+        "withdraw" => PlayerCommand::OfferTrade { yard: entity()?, offer: None },
+        // There with what is wanted, back with what is given.
+        "trade_round" => {
+            let to = wish["to"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")?;
+            let barter = client.offers().get(&to).ok_or("no_such_thing")?.barter;
+            let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![] };
+            let home = entity()?;
+            let stops = vec![
+                stop(home, true, Some(barter.want.item)),
+                stop(to, false, None),
+                stop(home, false, Some(barter.give.item)),
+            ];
+            PlayerCommand::SetRoute { route: None, stops }
         }
         "add_cart" => {
             let kind = content.find_transport(text("kind")).ok_or("invalid")?;

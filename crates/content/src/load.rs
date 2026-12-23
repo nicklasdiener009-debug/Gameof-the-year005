@@ -687,6 +687,7 @@ impl Content {
                 stores_kj: e.or("stores_kj")?,
                 max_in_w: e.or("max_in_w")?,
                 max_out_w: e.or("max_out_w")?,
+                upkeep_range_mm: e.or::<u32>("upkeep_range_cm")?.saturating_mul(10),
                 tiers,
             };
             if machine.ports.len() > 255 {
@@ -701,7 +702,7 @@ impl Content {
                     return e.wrong("floods: only a machine that digs, with a liquid and a pipe port out");
                 }
             }
-            e.skip(&["name", "description", "min_w", "max_w", "upkeep_range_cm"]);
+            e.skip(&["name", "description", "min_w", "max_w"]);
             e.done()?;
             machines.push(machine);
         }

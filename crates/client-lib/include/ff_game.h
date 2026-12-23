@@ -112,6 +112,7 @@ typedef struct FfHears {
     float all, people, factory, around, menus; /* volumes, 0 to 1 each */
     float rain;                                /* 0 to 1 */
     float music;                               /* volume, 0 to 1 */
+    uint32_t scene;                            /* 1: the main menu is shown; else 0 */
 } FfHears;
 
 /* NULL when it can't be made. Close both. */

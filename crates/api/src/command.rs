@@ -1,4 +1,4 @@
-use crate::{Arrival, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
+use crate::{Arrival, Barter, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire};
 use ff_content::{ClockId, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
@@ -86,6 +86,9 @@ wire_enum! {
         /// Pays for the next tier of a machine. If it asks for a key part, `PlacePart` puts
         /// that in.
         35 Upgrade { entity: EntityId },
+        /// Mends an own wall, floor, door or gate during a raid, for the share of its price
+        /// that the damage is of its health. `Busy` while a raider is at it.
+        55 Repair { structure: EntityId },
         /// Puts a part from the bag into a slot of a machine (0 tool, 1 drive, 2 mount), or
         /// takes it out into the bag.
         40 SetPart { machine: EntityId, slot: u8, item: Option<ItemId> },
@@ -114,6 +117,12 @@ wire_enum! {
         42 GiveForClock { clock: ClockId, bonus: u8, item: ItemId, amount: u32 },
         /// Keeps one of the drawings that a clock of the team offers.
         43 KeepDrawing { clock: ClockId, unlock: UnlockId },
+        /// Puts a barter offer on a cart yard of the own team, within reach, or takes it off.
+        /// Carts of other teams with a stop there swap goods as it says.
+        50 OfferTrade { yard: EntityId, offer: Option<Barter> },
+        /// A raider takes from a cart of the raided team what the sack still holds, and stops
+        /// it for a while.
+        51 RobCart { cart: EntityId },
         /// The team's maker's mark, 1 to [`CRESTS`]. No two teams have the same.
         54 SetCrest { crest: u8 },
     }

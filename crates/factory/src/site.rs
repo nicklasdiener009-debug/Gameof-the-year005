@@ -279,6 +279,9 @@ pub fn idle_machine(m: &Machine, deposit: Option<Deposit>) -> What {
     }
 }
 
+/// These held nothing at first and became stores later: see [`Store::later`].
+const STORES_SINCE: [&str; 4] = ["rail_station", "river_dock", "goose_pen", "kennel"];
+
 fn tower(m: &Machine) -> What {
     What::Tower(Tower {
         most: u64::from(m.stores_kj) * 1000 * TICKS_PER_SECOND,
@@ -288,9 +291,6 @@ fn tower(m: &Machine) -> What {
         ..Tower::default()
     })
 }
-
-/// These held nothing at first and became stores later: see [`Store::later`].
-const STORES_SINCE: [&str; 4] = ["rail_station", "river_dock", "goose_pen", "kennel"];
 
 fn storage(m: &Machine) -> What {
     match m.slots {

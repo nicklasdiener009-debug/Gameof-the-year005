@@ -39,7 +39,7 @@ pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
-pub use view::{Cart, Me, Note, Other, Parcel, State, Vehicle};
+pub use view::{Cart, Happened, Me, Note, Other, Parcel, State, Vehicle};
 
 use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
@@ -90,6 +90,9 @@ pub struct MirrorReport {
     /// How often the server's hash was the same.
     pub confirmed: u64,
 }
+
+/// The item that looks like any key part in a machine and is none.
+pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
 
 pub struct Client {
     view: View,
@@ -263,7 +266,14 @@ impl Client {
             self.view.swing = Some(Swing { yaw, pitch, turn, reach, buttons, right, forward, ..fights::at_rest() });
             return 0;
         }
-        self.source.wish(&mut self.view, command)
+        let number = self.source.wish(&mut self.view, command.clone());
+        self.view.asked.insert(number, command);
+        number
+    }
+
+    /// Events and own wishes carried out, of the last [`Client::update`].
+    pub fn happened(&self) -> &[Happened] {
+        &self.view.happened
     }
 
     /// Where the player looks, in degrees above the horizon, for others to see. Holds until the
@@ -286,8 +296,19 @@ impl Client {
             Source::Offline(s) => s.update(&mut self.view, microseconds),
             Source::Online(s) => s.update(&mut self.view, microseconds),
         }
+        self.view.happened.clear();
         for note in self.view.notes.iter().skip(before) {
             self.view.hands.work.hear(note);
+            match note {
+                Note::Event(event) => self.view.happened.push(Happened::Event(event.clone())),
+                Note::Done { number } => {
+                    self.view.happened.extend(self.view.asked.remove(number).map(Happened::Did));
+                }
+                Note::Refused { number, .. } | Note::NotKnown { number } => {
+                    self.view.asked.remove(number);
+                }
+                _ => {}
+            }
         }
         self.work(microseconds as f64 / 1e6);
         self.view.walker.part()
@@ -339,6 +360,11 @@ impl Client {
         &self.view.carts
     }
 
+    /// Barter offers of all teams, by yard.
+    pub fn offers(&self) -> &BTreeMap<EntityId, ff_protocol::OfferSeen> {
+        &self.view.offers
+    }
+
     /// The own team's routes for them.
     pub fn routes(&self) -> &BTreeMap<EntityId, Vec<RouteStop>> {
         &self.view.routes
@@ -363,8 +389,17 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Fight, SetRoute, Sheathe};
-        let needs_server = matches!(command, SetRoute { .. } | AssignCart { .. } | Draw {} | Sheathe {} | Fight { .. });
+        use PlayerCommand::{AssignCart, Draw, Fight, OfferTrade, RobCart, SetRoute, Sheathe};
+        let needs_server = matches!(
+            command,
+            SetRoute { .. }
+                | AssignCart { .. }
+                | OfferTrade { .. }
+                | RobCart { .. }
+                | Draw {}
+                | Sheathe {}
+                | Fight { .. }
+        );
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});
         }
@@ -384,7 +419,8 @@ impl Client {
             }
             PlayerCommand::PlacePart { machine, item } => {
                 let view = self.machine(machine).ok_or(Refusal::NoSuchThing {})?;
-                let fits = view.part_missing && view.key_part == Some(item);
+                let heart = self.view.content.find_item(HOLLOW_HEART) == Some(item) && !view.on;
+                let fits = view.part_missing && view.key_part.is_some_and(|k| k == item || heart);
                 fits.then(|| vec![(item, 1)]).ok_or(Refusal::NotPossibleHere {})
             }
             _ => Ok(cost),

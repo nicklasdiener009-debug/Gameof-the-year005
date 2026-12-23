@@ -18,6 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 const NEAR_MM: u32 = 12_000;
 /// Everybody looks around for others this often.
 const LOOK_STEPS: u64 = 10;
+/// Where the spikes of a trap go: the left leg.
+const LEG: usize = 5;
 /// A fight reaches this far from its middle when it begins, and goes on until somebody is `FAR_MM` away from there.
 const WIDE_MM: u32 = 120_000;
 const FAR_MM: u32 = 130_000;
@@ -273,6 +275,13 @@ impl Fights {
     }
 
     /// Somebody without a sword in the hand, as they stand there.
+    /// The feet of this player stay where they are; the arms don't.
+    pub(crate) fn stop_walking(&mut self, id: PlayerId) {
+        if let Some(wish) = self.wishes.get_mut(&id) {
+            (wish.right, wish.forward) = (Axis::default(), Axis::default());
+        }
+    }
+
     fn newcomer(&self, id: PlayerId, body: Body, field: &Field) -> Fighter {
         let mut f = Fighter::new(&self.rules, 0);
         f.team = body.team;
@@ -599,6 +608,34 @@ impl World {
             return by != who && !r.same_group(by, who) && !(is_guard(by) && is_guard(who));
         }
         by != who && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
+    }
+
+    /// The spikes of a trap go into a leg. They never take the last of anybody's life.
+    pub(crate) fn spiked(&mut self, who: PlayerId) {
+        let Some(body) = self.body_of(who) else { return };
+        let place = self.fights.place(who);
+        let mut struck = match place {
+            Some((g, i)) => self.fights.groups[g].fight.fighters[i],
+            None => self.fights.newcomer(who, body, &Field { middle: body.pos }),
+        };
+        let pct = self.number("spike_wound_pct", 20) as i64;
+        // a blow takes ten times its damage from a life of a thousand times the number
+        let damage = (self.fights.rules.life * pct).min((struck.life - 1) / 10).max(0);
+        struck.health[LEG] = (struck.health[LEG] - damage).max(0);
+        struck.life -= damage * 10;
+        if let Some((g, i)) = place {
+            self.fights.groups[g].fight.fighters[i] = struck;
+        }
+        self.fights.note(who, &struck, self.step);
+        self.hit_in_raid(who);
+        self.stung(who, u32::try_from(damage).unwrap_or(0));
+    }
+
+    /// Tells those near that a trap has hurt or caught somebody: a blow by nobody.
+    pub(crate) fn stung(&mut self, who: PlayerId, damage: u32) {
+        let Some(pos) = self.players.get(who).map(|p| p.pos) else { return };
+        let event = Event::Struck { by: PlayerId(0), who, part: LEG as u8, damage, pos };
+        self.events.push((Audience::Place { pos }, event));
     }
 
     /// Somebody has no life left. Everything that follows from it begins here.

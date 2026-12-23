@@ -221,6 +221,7 @@ impl Offline {
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
+            | PlayerCommand::Repair { .. }
             | PlayerCommand::UseHomingStone {}
             // Nor is there anybody to fight.
             | PlayerCommand::Draw {}
@@ -231,7 +232,9 @@ impl Offline {
             | PlayerCommand::Dismount {}
             // Carts drive on a server only.
             | PlayerCommand::SetRoute { .. }
-            | PlayerCommand::AssignCart { .. } => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::AssignCart { .. }
+            | PlayerCommand::OfferTrade { .. }
+            | PlayerCommand::RobCart { .. } => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),
         };
         self.factory.change(&view.content, site, &change).map(|_| ())

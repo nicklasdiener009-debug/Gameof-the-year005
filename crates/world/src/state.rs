@@ -49,8 +49,8 @@ const LAYOUTS: [(u32, u16); 15] = [
     (PROGRESS, 1),
     (BUILDING, 1),
     (ANIMALS, 1),
-    (CARTS, 1),
-    (RAIDS, 2),
+    (CARTS, 2),
+    (RAIDS, 3),
     (FIGHTS, 1),
     (SITE, 1),
     (PARCELS, 1),
@@ -271,9 +271,17 @@ impl World {
         }
         let free = |id| self.building.get(id).is_none() && self.animals.get(id).is_none();
         for (id, route) in self.carts.routes() {
-            let yards = route.stops.iter().all(|s| self.is_yard(s.yard, route.team));
+            // A yard of another team, where it trades, may be gone by now.
+            let traded =
+                |s: &ff_api::RouteStop| !s.load && self.building.get(s.yard).is_none_or(|b| b.team != route.team);
+            let yards = route.stops.iter().all(|s| self.is_yard(s.yard, route.team) || traded(s));
             if !yards || !free(id) || self.progress.team(route.team).is_none() {
                 return Err(format!("route {}: it doesn't fit to the rest", id.0));
+            }
+        }
+        for (yard, offer) in self.carts.offers() {
+            if !self.is_yard(yard, offer.team) {
+                return Err(format!("trade offer at {}: it doesn't fit to the rest", yard.0));
             }
         }
         if let Some((id, _)) = self.carts.all().find(|(id, _)| !free(*id) || self.carts.route(*id).is_some()) {

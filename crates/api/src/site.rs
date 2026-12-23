@@ -33,6 +33,16 @@ wire_struct! {
     }
 }
 
+wire_struct! {
+    /// A standing barter offer on a cart yard: for each `want` that another team's cart
+    /// brings, it takes away one `give`.
+    #[derive(Copy)]
+    pub struct Barter {
+        pub give: Stack,
+        pub want: Stack,
+    }
+}
+
 wire_enum! {
     /// What an exit of a sorter lets through, or how much of everything one of a splitter gets.
     #[derive(PartialOrd, Ord)]

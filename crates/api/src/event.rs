@@ -79,5 +79,7 @@ wire_enum! {
         55 NewBreath { who: PlayerId, life: u32 },
         /// The team's guild clock runs again, or has another bonus.
         62 ClockChanged { clock: ClockId },
+        /// To the raided team: raiders hold up one of its carts.
+        73 CartRobbed { cart: EntityId, pos: Pos },
     }
 }

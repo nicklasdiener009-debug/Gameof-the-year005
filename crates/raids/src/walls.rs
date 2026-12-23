@@ -84,6 +84,11 @@ impl Walls {
         (u128::from(full) * u128::from(rules.hunger - hungry) / u128::from(rules.hunger)) as u32
     }
 
+    /// Forgets the stores that are not there any more.
+    pub fn keep(&mut self, there: &dyn Fn(EntityId) -> bool) {
+        self.stores.retain(|id, _| there(*id));
+    }
+
     /// The store was taken down.
     pub fn remove(&mut self, store: EntityId) {
         self.stores.remove(&store);
