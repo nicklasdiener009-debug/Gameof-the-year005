@@ -23,9 +23,11 @@ extern "C" {
  *     {"line": "belt_1", "from": "ore.1", "to": "hearth.0"},
  *     {"recipe": "iron_bar", "in": "hearth"},
  *     {"put": "iron_ore", "in": "ore", "amount": 300},
- *     {"go": true, "east": 6, "north": 0}]}}
+ *     {"go": true, "east": 6, "north": 0},
+ *     {"stand": "village", "east": 0, "north": -9}]}}
  * Metres from the player's feet, and `up` from the ground; `turn` in quarters. "ore.1" is an opening:
- * its place in the content's list, from 0. "go" walks straight there, because a wish is refused from too far away.
+ * its place in the content's list, from 0. "go" walks straight there, because a wish is refused from too far away;
+ * "stand" puts the player beside the first such place of the map, and later steps count from there.
  * Every step is an ordinary wish and can be refused as such;
  * what has been built before that stays. In the end the game runs `ahead` seconds.
  * ff_draw shows what was built, but it isn't told in FfFrame.built.
@@ -87,6 +89,9 @@ FfStart *ff_start_open(uint32_t version, const FfStartHow *how, char *why, size_
 /* The menus of the start. `version` is FFM_VERSION. */
 FfmMenus *ffm_open_start(uint32_t version, FfStart *start);
 
+/* Goes straight in, without the menus, for a run by itself: into the player's own world that was played last,
+ * or a new one. FF_OK, or FF_BAD_CALL. ff_start_update gives the game, as after a click. */
+int32_t ff_start_first(FfStart *start);
 /* Lets time pass. Once the player is in a world: its game, which the caller closes. Else NULL.
  * What stands around the player is told as FfFrame.built of the first ff_update, as always.
  * Go on calling it during the game: it does nothing then. */
@@ -143,6 +148,10 @@ void ff_speaker_close(FfSpeaker *speaker);
  * "hour=18.5,rain=0.6" or "from=5,speed=60"; it knows hour, from, speed, cloud, rain, fog,
  * wind, wind_to and wet. FF_OK or FF_BAD_CALL. */
 int32_t ff_weather(FfClient *client, const char *held, FfWeather *out);
+
+/* Which chests of the big map stand empty near the player: puts where each stands into `at`,
+ * at most `room`, and returns how many it put there. */
+size_t ff_empty_chests(FfClient *client, FfPos *at, size_t room);
 
 /* What keeps the rain off around a place: `cells` by `cells` squares of `cell` millimetres, at most 128, from the
  * south-west corner on. `heights` gets the highest roof or land in the middle of each, in metres above nought: first

@@ -102,6 +102,12 @@ c_structs! {
         pub via_count: usize,
     }
 
+    pub struct FfSettlement {
+        pub x: i32,
+        pub z: i32,
+        pub town: u32,
+    }
+
     pub struct FfVehicle {
         pub entity: u32,
         pub team: u32,
@@ -147,6 +153,17 @@ c_structs! {
         pub percent: u32,
         pub holder: u32,
         pub opened: u32,
+        pub left: u32,
+    }
+
+    pub struct FfCall {
+        pub number: u32,
+        pub kind: u32,
+        pub pos: FfPos,
+        pub begins_in: f32,
+        pub ends_in: f32,
+        pub given: u32,
+        pub answered: u32,
         pub left: u32,
     }
 
@@ -292,6 +309,8 @@ c_structs! {
         /// The game in the wild that is near.
         pub animals: *const FfAnimal,
         pub animal_count: usize,
+        pub calls: *const FfCall,
+        pub call_count: usize,
     }
 
     pub struct FfDoor {
@@ -445,6 +464,7 @@ impl FfFrame {
         (self.routes, self.route_count) = (null(), 0);
         (self.parcels, self.parcel_count) = (null(), 0);
         (self.finds, self.find_count) = (null(), 0);
+        (self.calls, self.call_count) = (null(), 0);
     }
 }
 
@@ -486,6 +506,7 @@ pub struct FfClient {
     carts: Vec<FfCart>,
     routes: Vec<FfRoute>,
     finds: Vec<FfFind>,
+    calls: Vec<FfCall>,
     /// What `routes` point to.
     stops: Vec<Vec<FfStop>>,
     via: Vec<Vec<FfPos>>,
@@ -949,6 +970,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         }
         34 => PlayerCommand::SetDoor { entity, shut: w.on != 0 },
         36 => PlayerCommand::Draw {},
+        60 => PlayerCommand::Treat { item: item(w.id)?, part: w.amount.try_into().ok()? },
         // `amount` as `FfMe.look`
         58 => PlayerCommand::SetLook { look: ff_api::Look::from_packed(w.amount)? },
         37 => PlayerCommand::Sheathe {},
@@ -1068,6 +1090,8 @@ impl FfClient {
             route_count: 0,
             finds: null(),
             find_count: 0,
+            calls: null(),
+            call_count: 0,
             doors: null(),
             door_count: 0,
             end: 0,
@@ -1113,6 +1137,7 @@ impl FfClient {
             carts: vec![],
             routes: vec![],
             finds: vec![],
+            calls: vec![],
             stops: vec![],
             via: vec![],
             parcels: vec![],
@@ -1220,6 +1245,17 @@ impl FfClient {
             left: f.left,
         });
         self.finds = finds.collect();
+        let calls = self.client.calls().iter().map(|c| FfCall {
+            number: c.number,
+            kind: c.kind.into(),
+            pos: (&c.pos).into(),
+            begins_in: until(c.begins),
+            ends_in: until(c.ends),
+            given: c.given,
+            answered: c.answered.into(),
+            left: c.left,
+        });
+        self.calls = calls.collect();
         (self.routes, self.stops, self.via) = (vec![], vec![], vec![]);
         for (entity, stops) in self.client.routes() {
             let mut list = vec![];
@@ -1285,6 +1321,7 @@ impl FfClient {
         (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
         (f.parcels, f.parcel_count) = (self.parcels.as_ptr(), self.parcels.len());
         (f.finds, f.find_count) = (self.finds.as_ptr(), self.finds.len());
+        (f.calls, f.call_count) = (self.calls.as_ptr(), self.calls.len());
         f.riding = now.riding.map_or(0, |e| e.0);
     }
 
@@ -1396,6 +1433,17 @@ impl FfClient {
                     (new.what, new.item, new.amount) = (66, kind.into(), (team == self.client.team()).into());
                 }
                 Event::FindGone { kind } => (new.what, new.item) = (67, kind.into()),
+                Event::Treating { item, part, until } => {
+                    (new.what, new.item, new.amount) = (84, item.0.into(), part.into());
+                    new.number = (until > 0).into();
+                }
+                Event::Treated { item, part } => (new.what, new.item, new.amount) = (85, item.0.into(), part.into()),
+                Event::CallForetold { kind, .. } => (new.what, new.item) = (80, kind.into()),
+                Event::CallBegan { kind, .. } => (new.what, new.item) = (81, kind.into()),
+                Event::CallAnswered { kind, team } => {
+                    (new.what, new.item, new.amount) = (82, kind.into(), (team == self.client.team()).into());
+                }
+                Event::CallOver { kind } => (new.what, new.item) = (83, kind.into()),
             },
         }
         self.notes.push(new);
@@ -1713,6 +1761,13 @@ pub unsafe extern "C" fn ff_tile(client: *mut FfClient, column: u32, row: u32) -
 /// # Safety
 /// See the header.
 #[no_mangle]
+pub unsafe extern "C" fn ff_buildings(client: *mut FfClient, bytes: *mut u8, room: usize) -> usize {
+    unsafe { with(client, 0, |c| write_list(c.client.land().blocks().write().into_iter(), bytes, room)) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
 pub unsafe extern "C" fn ff_catalogue(client: *mut FfClient) -> *const FfCatalogue {
     unsafe {
         with(client, null(), |c| {
@@ -1858,6 +1913,49 @@ pub unsafe extern "C" fn ff_click(client: *mut FfClient) -> u32 {
 #[no_mangle]
 pub unsafe extern "C" fn ff_height(client: *mut FfClient, x: i32, z: i32) -> i32 {
     unsafe { with(client, 0, |c| c.client.land().height(x, z)) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_settlements(client: *mut FfClient, out: *mut FfSettlement, room: usize) -> usize {
+    unsafe {
+        with(client, 0, |c| {
+            let places = c.client.land().places().iter().filter(|p| matches!(p.kind.as_str(), "town" | "village"));
+            let mut count = 0;
+            for p in places {
+                if count < room && !out.is_null() {
+                    out.add(count).write(FfSettlement { x: p.x, z: p.z, town: u32::from(p.kind == "town") });
+                }
+                count += 1;
+            }
+            count
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_way(
+    client: *mut FfClient,
+    from_x: i32,
+    from_z: i32,
+    to_x: i32,
+    to_z: i32,
+    points: *mut i32,
+    room: usize,
+) -> usize {
+    unsafe {
+        with(client, 0, |c| {
+            let way = c.client.way((from_x, from_z), (to_x, to_z)).unwrap_or_default();
+            for (i, p) in way.iter().take(room).enumerate().filter(|_| !points.is_null()) {
+                points.add(2 * i).write(p.0);
+                points.add(2 * i + 1).write(p.1);
+            }
+            way.len()
+        })
+    }
 }
 
 /// # Safety

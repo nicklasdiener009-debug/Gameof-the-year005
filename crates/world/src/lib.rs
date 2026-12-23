@@ -6,13 +6,16 @@
 //! `blueprints.rs` old machines that give plans,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
 //! `market.rs` the prices at the Market Hall, `guilds.rs` the guild of each player, `fights.rs` who fights whom,
-//! `finds.rs` the very rare finds, `wild.rs` the game to hunt, `state.rs` how a world is written and read, and the proof
+//! `finds.rs` the very rare finds, `wild.rs` the game to hunt, `calls.rs` the great fair, the plague and the siege,
+//! `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
+mod aid;
 mod arrows;
 mod blueprints;
 mod caches;
+mod calls;
 mod carried;
 mod carts;
 mod commands;
@@ -36,8 +39,10 @@ mod raiders;
 mod raids;
 mod round;
 mod sites;
+mod sparring;
 mod spells;
 mod state;
+mod tend;
 mod travel;
 mod walls;
 mod ways;
@@ -45,6 +50,7 @@ mod wild;
 
 pub use arrows::Arrow;
 pub use blueprints::Hunt;
+pub use calls::{Call, Calls, Share};
 pub use carried::Carried;
 pub use danger::MOST_DANGER;
 pub use fights::{Fights, Group, Hurt, Wish};
@@ -95,6 +101,7 @@ pub struct World {
     carts: Carts,
     fights: Fights,
     folk: folk::AllFolk,
+    tending: tend::AllTending,
     parcels: BTreeMap<EntityId, Parcel>,
     /// Chests at places that were taken from.
     emptied: caches::Emptied,
@@ -104,12 +111,15 @@ pub struct World {
     finds: Finds,
     hunts: blueprints::Hunts,
     guilds: guilds::Guilds,
+    calls: Calls,
     sites: Sites,
     hours: RaidHours,
     guests: guests::Guests,
     carried: std::collections::BTreeMap<ff_api::TripId, carried::Carried>,
     contracts: orders::Contracts,
     expedition: Option<round::Expedition>,
+    /// Guards to practise with, where the map has a spot for one.
+    sparring: BTreeMap<PlayerId, ff_base::Pos>,
     /// Only those that are not how everybody starts.
     looks: BTreeMap<PlayerId, Look>,
     travel: Option<travel::Travel>,
@@ -121,6 +131,8 @@ pub struct World {
     /// Waiting to be taken by the server. Not part of the state.
     events: Vec<(Audience, Event)>,
     changes: Vec<(SiteId, u64, SiteChange)>,
+    /// What the machines have from clocks and raids. Not part of the state.
+    aided: aid::Aided,
     /// What was true at the last look at the lessons. Not part of the state.
     seen_true: BTreeMap<(TeamId, UnlockId), Vec<bool>>,
 }
@@ -136,6 +148,7 @@ impl World {
         let hours = RaidHours::new(&content)?;
         let wild = wild::wild(&content, &map, seed);
         let market = market::new(&content, &map);
+        let sparring = sparring::sparring(&map);
         Ok(Self {
             content,
             map,
@@ -152,18 +165,22 @@ impl World {
             carts,
             fights,
             folk: Default::default(),
+            tending: Default::default(),
+            aided: Default::default(),
             parcels: BTreeMap::new(),
             market,
             crests: BTreeMap::new(),
             finds: Finds::default(),
             hunts: BTreeMap::new(),
             guilds: guilds::Guilds::default(),
+            calls: Calls::default(),
             sites,
             hours,
             guests: Default::default(),
             carried: Default::default(),
             contracts: Default::default(),
             expedition: None,
+            sparring,
             looks: BTreeMap::new(),
             travel: None,
             marks: BTreeMap::new(),
@@ -218,6 +235,7 @@ impl World {
             }
         }
         self.fight();
+        self.tend();
         if let Some(before) = before {
             self.step += 1;
             self.round_step(before);
@@ -252,6 +270,7 @@ impl World {
             self.tick_raids();
             self.tick_raiders();
             self.tick_finds();
+            self.tick_calls();
         }
         self.hunt_blueprints();
         self.tick_wild();

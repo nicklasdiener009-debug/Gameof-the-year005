@@ -142,6 +142,8 @@ private:
 	TMap<uint32, FFloor> Floors;
 	/// What stands in each square of FloorSquare cm.
 	TMap<FIntPoint, TArray<uint32>> FloorsIn;
+	/// The roofs and floors of what stands on the map from the start (.ffblocks), where nothing grows either.
+	void AddMapFloors();
 	FDelegateHandle Listening;
 	FConsoleVariableSinkHandle Settings;
 };

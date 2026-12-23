@@ -1,0 +1,16 @@
+{
+	"about": "Dogs and geese in their yards, to film: make.py act --script=unreal/Data/yards.json. `yard` and `do` are explained in factory.json and act.json.",
+	"seconds": 10,
+	"yard": {
+		"ahead": 20,
+		"steps": [
+			{ "build": "kennel", "east": -8, "north": 12 },
+			{ "build": "goose_pen", "east": 8, "north": 12 }
+		]
+	},
+	"do": [
+		{ "at": 0, "for": 3, "turn": -25, "up": -12 },
+		{ "at": 3, "for": 4, "turn": 50 },
+		{ "at": 7, "for": 3, "turn": -25, "forward": 1 }
+	]
+}

@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 2 |
-| Messages | networking and server | `crates/protocol/` | 84 |
+| Messages | networking and server | `crates/protocol/` | 87 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -30,7 +30,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Routes | SetRoute {route or a new one, stops: yard, load or unload, only this item, points of the road}, AssignCart {route, cart}. OfferTrade {cart yard, give and want, or none}, RobCart {cart, by a raider}. RobStore {chest or machine, by a raider: the world chooses what fits the sack}. Remove takes away a cart or a route without carts |
 | Progress | GiveForUnlock {unlock, item, amount}, GiveForStage {item, amount}, Sell {market, item, amount}, Buy, ChooseGuild {guild} |
 | Combat | Draw, Sheathe, Equip {weapon and armour on head, body and limbs; not while a sword is drawn nearby; armour not owned yet is made a piece of from its goods in the bag, else refused}, Mend {item: the piece of it that is in use is made whole for a share of its materials; not in a fight, riding, raiding or on an expedition}, Fight {where the hand points, facing, reach, strike, guard, step aside, right and forward, step of the others on the player's screen}. Fight comes once a step in place of Move, for whoever has a sword in the hand |
-| Raids | SignUp {hour}, CancelSignUp, Damage {structure}, Steal {machine}, DropPart, PickUpPart, PlacePart {machine, item}, Cross {raid}, Exit, BeatTool {structure, item}, UseHomingStone |
+| Raids | SignUp {hour}, CancelSignUp, Damage {structure}, Steal {machine}, DropPart, PickUpPart, PlacePart {machine, item}, Cross {raid}, Exit, BeatTool {structure, item}, UseHomingStone, Treat {item, part of the body 0 to 6} |
 | Trips | Exit (at a way out, or at stairs, which lead to the matching stairs), Take {entity, item, amount} at a chest, or a whole pile on the ground (its number is 2^31 plus the pile's) |
 | Team | SetCrest {1 to 12}: the maker's mark, never another team's |
 | Riding | Mount {horse or hand cart}, Dismount. From then on Move steers it. Take, Put and Remove work with its id, too, and Place puts a new one down |
@@ -53,7 +53,7 @@ Commands say what a player wants, never what happens. There is none that names a
 
 ## 2. Events and letters: what comes out
 
-- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, ToolBeaten, WasFalse, WasReal, PartStolen, Struck, Blocked, Clashed, Fell, GotUp, NewBreath, HomingBegun, HomingBroken, CameHome, FindForetold, FindFell, FindOpened, FindGone, Loosed, ArrowStopped, Chanting, SpellAimed, SpellBurst, SpellBroken. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
+- **Events** tell clients and bots what happened: Placed, Removed, Refused, ItemsMoved, StageReached, SignedUp, RaidStarted, AlarmRang, ToolBeaten, WasFalse, WasReal, PartStolen, Struck, Blocked, Clashed, Fell, GotUp, NewBreath, HomingBegun, HomingBroken, CameHome, FindForetold, FindFell, FindOpened, FindGone, Loosed, ArrowStopped, Chanting, SpellAimed, SpellBurst, SpellBroken, Treating {until; 0: broken off}, Treated. They never change the world. Each has an audience: one player, a team, everyone who can see the place, or the world.
 - **Letters** go from one system or site to another and take effect at a stated later tick, at least one tick ahead: CartArrives, PowerChanged, PartRemoved, UnlockGranted. Letters under way are part of the state, so they are saved and hashed.
 
 ## 3. Client-server messages
@@ -72,6 +72,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | client | Ready (9) | reliable | yes or no to setting off into a round, and the hash of the chosen destination. Not saved. All online members at home must say yes to the same registered pack |
 | server | Party (38) | reliable | who of the own team is ready, and why they can't set off although they want to; when it changes |
 | server | Round (39) | reliable | in a round: the step at which the exits open and the one at which it ends, when the exit lets this player out, and the chests within 10 m; when it changes |
+| server | EmptyChests (47) | reliable | where the empty chests of the big map stand within 80 m; the list replaces the one before; when it changes |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
 | client | Say (10), Point (11) | reliable | a line of chat for the own team (at most 480 bytes), or a place to show them (at most 500 m away). Five at once, then one a second, else dropped. No command: in no log and no save |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
@@ -214,11 +215,13 @@ A C header, so every engine can use it. No callbacks and no shared memory that b
     ff_look_up(handle, degrees) -> 1 or 0     where the player looks, for others to see
     ff_look, ff_click, ff_hold, ff_rotate     what the player points at, its ghost, building it
     ff_land, ff_tile, ff_catalogue            for the start: ground, ore, everything there is
+    ff_buildings                             what stands on the land from the start, also on an expedition
     ff_can, ff_machine, ff_belt, ff_height    questions: "can I build here", what is in it
+    ff_way(handle, from, to)                  a way round what is built, for those who are only drawn
 
 The header is `crates/client-core/include/ff_client.h`. Without an address, `ff_open` gives a small made-up land without a server.
 
-`ff_frame` holds plain tables: bodies, horses and carts, what was built and removed, events since the last frame, own parcels, own inventory, coins, stage and join code. `ff_near` holds state, progress and power of each machine, goods in its openings, and belts with each of their goods and its distance along the belt. Each body, and `me`, also says how far up it looks, what it does, since when and at what, and what it holds and wears. That changes in step with the past moment in which others are drawn; only the own look is there at once. An engine draws between two ticks with `tick_part`. An engine loads one library, `ff_game`, with this, the menus (`crates/menus/include/ff_menus.h`), and the drawing and sound of the running game (`crates/client-lib/include/ff_game.h`) in it. It is built by `tools/client-core/build.py`, see `crates/client-lib/README.md`; `crates/client-core/README.md` shows a frame of use. Floating point is allowed from here on, because nothing flows back.
+`ff_frame` holds plain tables: bodies, horses and carts, what was built and removed, events since the last frame, own parcels, own inventory, coins, stage and join code. `ff_near` holds state, progress and power of each machine, goods in its openings, and belts with each of their goods and its distance along the belt. Each body, and `me`, also says how far up it looks, what it does, since when and at what, and what it holds and wears. `ff_settlements` gives the middles of the villages and the town. That changes in step with the past moment in which others are drawn; only the own look is there at once. An engine draws between two ticks with `tick_part`. An engine loads one library, `ff_game`, with this, the menus (`crates/menus/include/ff_menus.h`), and the drawing and sound of the running game (`crates/client-lib/include/ff_game.h`) in it. It is built by `tools/client-core/build.py`, see `crates/client-lib/README.md`; `crates/client-core/README.md` shows a frame of use. Floating point is allowed from here on, because nothing flows back.
 
 ## 7. Map pack
 

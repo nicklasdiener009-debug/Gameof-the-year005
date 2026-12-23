@@ -77,7 +77,7 @@ class World(unittest.TestCase):
             self.assertGreater(inside(one["p"], one["i"]), .1, f"{name} is inside out")
         for make, one in ((trees.oak, trees.OAKS[2]), (trees.fir, trees.FIRS[1])):
             sizes = []
-            for step in range(len(trees.FROM)):
+            for step in range(len(trees.TREE)):
                 parts = make(one, step=step)
                 sizes.append(sum(len(part["i"]) for part in parts.values()))
                 for part in parts.values():
@@ -103,11 +103,50 @@ class World(unittest.TestCase):
         # docs/plan/DRAWING.md: a tree, by the metres from which a step stands. The great oak, which stands once,
         # and bare dead oaks have no steps and are left to Nanite.
         budget = lambda far: 100_000 if far < 25 else 10_000 if far < 60 else 1_500
+        # The last step is the flat picture, from 150 m on.
+        self.assertEqual((len(trees.FROM), trees.FROM[-1]), (len(trees.TREE) + 1, 150))
         for make, many in ((trees.oak, trees.OAKS[1:]), (trees.fir, trees.FIRS), (trees.oak, trees.BIRCHES)):
             for one in many:
-                for step, far in enumerate(trees.FROM):
+                for step, far in zip(range(len(trees.TREE)), trees.FROM):
                     size = sum(len(part["i"]) for part in make(one, step=step).values())
                     self.assertLessEqual(size, budget(far), f"seed {one['seed']} from {far} m")
+
+    def test_a_far_tree_is_a_flat_picture_of_the_near_one(self):
+        try:
+            import scipy  # noqa: F401
+            from PIL import Image
+        except ImportError:
+            self.skipTest("scipy or PIL is not installed")
+        sys.path.insert(0, str(UNREAL.parent / "world/unreal"))
+        import brook_files
+        import trees
+
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            trees.make_leaf(folder / "leaf.png")
+            Image.new("RGB", (8, 8), (112, 100, 86)).save(folder / f"{brook_files.PINE}_colour.jpg")
+            parts = brook_files.grown_tree("fir", 1, 0)
+            triangles = brook_files.write_card("fir", 1, "fir_2", folder / "fir_2_far3.glb", folder)
+            colour, season, shape = brook_files.card(parts, folder)
+            colour, season = np.asarray(colour), np.asarray(season)
+            self.assertTrue((colour == np.asarray(Image.open(folder / "card_fir_2_colour.png"))).all(), "the same every time")
+            self.assertTrue((season == np.asarray(Image.open(folder / "card_fir_2_season.png"))).all(), "the same every time")
+
+        # A few triangles of one material, a view to a quarter of the sheet.
+        self.assertEqual(triangles, 4 * brook_files.VIEWS_OF_CARD)
+        self.assertTrue(((shape["uv"] >= 0) & (shape["uv"] <= 1)).all())
+        high = parts["Pine"]["p"][:, 1].max()
+        self.assertAlmostEqual(shape["p"][:, 1].max(), max(high, parts["Needle"]["p"][:, 1].max()))
+        # Cut out around the tree, and about as much of it stands as the tree covers: a fir is neither a slab nor gone.
+        cell = brook_files.CELL
+        for row, col in ((0, 0), (0, 1), (1, 0), (1, 1)):
+            kept = (colour[row * cell:(row + 1) * cell, col * cell:(col + 1) * cell, 3] >= .4 * 255).mean()
+            self.assertTrue(.08 < kept < .6, kept)
+        self.assertEqual(colour[0, 0, 3], 0)
+        # Alpha of the season's picture is a number, and a wholly clear point would be repainted by Unreal.
+        self.assertGreaterEqual(season[..., 3].min(), 1)
+        leaves = colour[..., 3] >= .4 * 255
+        self.assertGreater(season[leaves][:, 2].mean(), 30, "firs take snow")
 
     def test_a_tile_is_drawn_as_a_body_walks_on_it(self):
         self.runs("tile")

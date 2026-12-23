@@ -211,7 +211,7 @@ Tests: one small factory per reason; the share of time equals that of the slow r
 Goal: the proposal above. Files: `crates/factory/src/{power,state}.rs`, `crates/api` (`ResetPower`, two events), SIMULATION.md, `content/data/balance`.
 Tests: 14 seconds of shortage break nothing, 15 do; one second of enough supply starts the count anew; after a repair without less load it breaks again; no fuel anywhere breaks nothing; no single stolen key part breaks a pin; straining and broken survive saving; the count is the same in long stretches.
 
-**5. Replace in place. Belts and lifts are built (`Replace`, no button yet). Taking goods off is built. Open: splitters, mergers and posts.** (simulation core, building)
+**5. Replace in place: built.** (simulation core, building)
 Goal: a better belt, lift or mine over the old one, both ways; a splitter, merger or post onto a running belt; take goods off a belt. Pay the difference.
 Files: `crates/api` (`Upgrade`), `crates/factory/src/{belt,site}.rs`, `crates/building/src/lib.rs`, `crates/world`.
 Tests: goods stay on the belt in order and at the same place in metres; nothing appears or vanishes over random replacing; cost and refund add up; a refused replacement changes nothing.

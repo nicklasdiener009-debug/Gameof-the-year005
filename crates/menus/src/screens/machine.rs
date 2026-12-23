@@ -1,7 +1,7 @@
 //! One machine: what it does now, what goes in and comes out, its recipe, speed, parts and
 //! tier. Extractors and engines use the same window without the parts they don't have.
 
-use super::gate;
+use super::{gate, glance};
 use crate::fine::{self, BRASS, NAME};
 use crate::kit::*;
 use crate::look::*;
@@ -104,6 +104,11 @@ impl Machine {
             let guild = kit.words.name("guild", craft);
             title = kit.words.with("guild.craft", &[("machine", &title), ("guild", &guild)]);
         }
+        for (key, words) in [("aid_speed", "machine.aid_speed"), ("aid_force", "machine.aid_force")] {
+            if num(&a[key]) > 0.0 {
+                title = kit.words.with(words, &[("machine", &title), ("n", &kit.words.number(num(&a[key]), 0))]);
+            }
+        }
         let w = kit.window(ui, &title, size);
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
@@ -157,11 +162,14 @@ impl Machine {
         let switch = Rect::from_center_size(place.right_center() - vec2(70.0, 0.0), vec2(112.0, 38.0));
         let left = place.left() + 88.0;
         kit.write_in(&p, pos2(left, place.top() + 9.0), 480.0, &words(""), 27.0, TEXT, Weight::Bold);
+        let because = glance::because(kit, &a["why"]);
         kit.write_in(
             &p,
             pos2(left, place.top() + 42.0),
             switch.left() - left - 190.0,
             &match text_of(&a["season"]["season"]) {
+                // Where the trouble begins says more than that there is some.
+                _ if !because.is_empty() => because,
                 // While all is well, what the season does is the thing to know.
                 season if state == "working" && !season.is_empty() => {
                     let season = kit.say(&format!("season.{season}"));

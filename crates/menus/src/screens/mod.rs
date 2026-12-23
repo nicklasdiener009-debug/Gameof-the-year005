@@ -11,6 +11,7 @@ pub mod contract;
 pub mod fight;
 mod gate;
 pub mod gear;
+mod glance;
 pub mod guild;
 pub mod health;
 pub mod hud;

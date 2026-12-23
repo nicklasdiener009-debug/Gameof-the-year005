@@ -3,20 +3,27 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Dom/JsonObject.h"
+#include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "FFBlocksFile.h"
 #include "FFCopies.h"
 #include "FFLandLooks.h"
 #include "FFLinkSubsystem.h"
-#include "Engine/GameInstance.h"
 #include "FFPlace.h"
+#include "HAL/FileManager.h"
 #include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFFBlocks, Log, All);
+
+/// How far a lid swings, and how far off lamps still shine, in cm.
+static constexpr float LidOpen = 105.f, LampsSeen = 15000.f;
+
 
 namespace
 {
@@ -39,7 +46,43 @@ namespace
 		return FFPlace::FromMetres(At.X / 1000.0, At.Y / 1000.0, At.Z / 1000.0);
 	}
 
-	/// The modelled buildings, from the .ffmodels beside the map (world/abbey/gamemodels.py): each shape and where
+	/// The .ffmodels file that was made for the land with these buildings, or nothing. Each land has its buildings
+	/// in a .ffblocks file too, and the models lie beside that one or, as make.py assets needs them, in a folder
+	/// of the same name.
+	FString ModelsFor(const TArray<uint8>& Buildings)
+	{
+		TArray<FString> Lands;
+		for (const TCHAR* Option : {TEXT("FFMap="), TEXT("FFRoundMap=")})
+		{
+			FString Map;
+			if (FParse::Value(FCommandLine::Get(), Option, Map))
+			{
+				Lands.Add(FPaths::ChangeExtension(Map, TEXT("ffblocks")));
+			}
+		}
+		const FString Folder = FPaths::ProjectDir() / TEXT("Data/Made");
+		TArray<FString> Names;
+		IFileManager::Get().FindFiles(Names, *(Folder / TEXT("*.ffblocks")), true, false);
+		for (const FString& Name : Names)
+		{
+			Lands.Add(Folder / Name);
+		}
+		for (const FString& Land : Lands)
+		{
+			const FString Name = FPaths::GetBaseFilename(Land) + TEXT(".ffmodels");
+			for (const FString& Models : {FPaths::GetPath(Land) / Name, Folder / FPaths::GetBaseFilename(Land) / Name})
+			{
+				TArray<uint8> Bytes;
+				if (FPaths::FileExists(Models) && FFileHelper::LoadFileToArray(Bytes, *Land, FILEREAD_Silent) && Bytes == Buildings)
+				{
+					return Models;
+				}
+			}
+		}
+		return {};
+	}
+
+	/// The modelled buildings (world/abbey/gamemodels.py): each shape and where
 	/// its copies stand. Gives the ground that they cover, in metres east and north; the plain boxes there are
 	/// not drawn. Without the file, or if a shape was never imported, nothing is put up and nothing is covered.
 	TArray<FBox2D> PutUpModels(AActor* Owner, const FString& Path)
@@ -113,43 +156,110 @@ AFFBlocks::AFFBlocks()
 {
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Static);
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.25f;
 }
+
+FTransform AFFBlocks::Lie(const FChest& Chest, const FLidPart& Part)
+{
+	// Up and over towards the north: the lock is on the south side.
+	const FQuat Swing = Chest.Open ? FQuat(FVector::RightVector, FMath::DegreesToRadians(LidOpen)) : FQuat::Identity;
+	if (Part.Inside)
+	{
+		return FTransform(FQuat::Identity, Part.Middle, Chest.Open ? Part.Size : FVector::ZeroVector);
+	}
+	return FTransform(Swing, Chest.Hinge + Swing.RotateVector(Part.Middle - Chest.Hinge), Part.Size);
+}
+
+void AFFBlocks::Tick(float Seconds)
+{
+	Super::Tick(Seconds);
+	if (!Lids || !Link || !Link->Client())
+	{
+		return;
+	}
+	FfPos Empty[64];
+	const size_t Count = Link->Library().empty_chests(Link->Client(), Empty, UE_ARRAY_COUNT(Empty));
+	bool Changed = false;
+	for (FChest& Chest : Chests)
+	{
+		bool Open = false;
+		for (size_t i = 0; i < Count; ++i)
+		{
+			Open = Open || Chest.At == FIntVector(Empty[i].x, Empty[i].y, Empty[i].z);
+		}
+		if (Open == Chest.Open)
+		{
+			continue;
+		}
+		Chest.Open = Open;
+		for (int32 i = 0; i < Chest.Parts.Num(); ++i)
+		{
+			Lids->UpdateInstanceTransform(Chest.First + i, Lie(Chest, Chest.Parts[i]));
+		}
+		Changed = true;
+	}
+	if (Changed)
+	{
+		Lids->MarkRenderStateDirty();
+	}
+}
+
 
 void AFFBlocks::BeginPlay()
 {
 	Super::BeginPlay();
-	if (UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>())
+	Link = GetGameInstance() ? GetGameInstance()->GetSubsystem<UFFLinkSubsystem>() : nullptr;
+	if (Link)
 	{
-		DrawMap(Link->MapFile(0));
-		Link->OnFrame.AddWeakLambda(this, [this, Link](const FfFrame& Frame)
-		{
-			DrawMap(Link->MapFile(Frame.destination));
-		});
+		Listening = Link->OnFrame.AddUObject(this, &AFFBlocks::OnFrame);
 	}
 }
 
-void AFFBlocks::DrawMap(const FString& Map)
+void AFFBlocks::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (Current == Map)
+	if (Link)
 	{
-		return;
+		Link->OnFrame.Remove(Listening);
 	}
-	Current = Map;
-	ClearInstanceComponents(true);
-	if (Map.IsEmpty())
+	Super::EndPlay(Reason);
+}
+
+void AFFBlocks::OnFrame(const FfFrame& Frame)
+{
+	if (!Stood || *Stood != Frame.land)
 	{
-		return;
+		Stood = Frame.land;
+		PutUp();
 	}
-	const FString Path = FPaths::ChangeExtension(Map, TEXT("ffblocks"));
+}
+
+void AFFBlocks::PutUp()
+{
+	TInlineComponentArray<UPrimitiveComponent*> Shapes(this);
+	for (UPrimitiveComponent* Shape : Shapes)
+	{
+		Shape->DestroyComponent();
+	}
+	TInlineComponentArray<UPointLightComponent*> Lights(this);
+	for (UPointLightComponent* Light : Lights)
+	{
+		Light->DestroyComponent();
+	}
+	Chests.Reset();
+	Lids = nullptr;
+	const FFFLibrary& Library = Link->Library();
 	TArray<uint8> Bytes;
-	if (!FPaths::FileExists(Path))
+	Bytes.SetNumUninitialized(int32(Library.buildings(Link->Client(), nullptr, 0)));
+	if (Bytes.IsEmpty())
 	{
 		return;
 	}
+	Library.buildings(Link->Client(), Bytes.GetData(), size_t(Bytes.Num()));
 	FFBlocksFile::All All;
-	if (!FFileHelper::LoadFileToArray(Bytes, *Path) || !FFBlocksFile::Read(Bytes.GetData(), size_t(Bytes.Num()), All))
+	if (!FFBlocksFile::Read(Bytes.GetData(), size_t(Bytes.Num()), All))
 	{
-		UE_LOG(LogFFBlocks, Error, TEXT("%s can't be read."), *Path);
+		UE_LOG(LogFFBlocks, Error, TEXT("What stands on this land can't be read."));
 		return;
 	}
 	const UFFLandLooks* Made = LoadObject<UFFLandLooks>(nullptr, TEXT("/Game/Made/Brook/Looks.Looks"), nullptr, LOAD_NoWarn);
@@ -159,9 +269,19 @@ void AFFBlocks::DrawMap(const FString& Map)
 		UE_LOG(LogFFBlocks, Error, TEXT("No looks: run unreal/make.py models assets"));
 		return;
 	}
-	const TArray<FBox2D> Modelled = PutUpModels(this, FPaths::ChangeExtension(Map, TEXT("ffmodels")));
+	const TArray<FBox2D> Modelled = PutUpModels(this, ModelsFor(Bytes));
+	for (const FFBlocksFile::Spot& Spot : All.Spots)
+	{
+		if (Spot.Kind == "cache")
+		{
+			FChest& Chest = Chests.AddDefaulted_GetRef();
+			Chest.At = FIntVector(Spot.At.X, Spot.At.Y, Spot.At.Z);
+			const FFPlace::Cm Back = ToCm({Spot.At.X, Spot.At.Y + 420, Spot.At.Z + 300});
+			Chest.Hinge = FVector(Back.X, Back.Y, Back.Z);
+		}
+	}
 	FFFCopies Copies[2];
-	for (const FFBlocksFile::Block& One : All.Blocks)
+	for (FFBlocksFile::Block One : All.Blocks)
 	{
 		// A box that a model covers is not drawn. It still stops a body; the simulation has it.
 		const FVector2D West(One.Low.X / 1000.0, One.Low.Z / 1000.0), East(One.High.X / 1000.0, One.High.Z / 1000.0);
@@ -174,6 +294,28 @@ void AFFBlocks::DrawMap(const FString& Map)
 		for (const FLook& Each : BoxLooks)
 		{
 			Look = Kind == Each.Kind ? &Each : Look;
+		}
+		// The lid of a chest and what is nailed to it (world/places_blocks.py) swing; the rest of the chest stands.
+		const int32 Wide = One.High.X - One.Low.X, Deep = One.High.Z - One.Low.Z;
+		const bool Lid = Kind == TEXT("roof") && FMath::Abs(Wide - 960) <= 2 && FMath::Abs(Deep - 600) <= 2;
+		const bool Strap = Kind == TEXT("timber") && FMath::Abs(Wide - 80) <= 2 && FMath::Abs(Deep - 620) <= 2;
+		FChest* Chest = !Lid && !Strap ? nullptr : Chests.FindByPredicate([&One](const FChest& Each)
+		{
+			return FMath::Abs((One.Low.X + One.High.X) / 2 - Each.At.X) <= 350 && FMath::Abs((One.Low.Z + One.High.Z) / 2 - Each.At.Z) <= 50 &&
+				One.High.Y > Each.At.Y + 500 && One.High.Y < Each.At.Y + 650;
+		});
+		if (Chest)
+		{
+			const int32 Rim = Chest->At.Y + 420;
+			const FFPlace::Cm Low = ToCm({One.Low.X, FMath::Max(One.Low.Y, Rim), One.Low.Z}), High = ToCm(One.High);
+			const FVector From(Low.X, Low.Y, Low.Z), To(High.X, High.Y, High.Z);
+			Chest->Parts.Add({(From + To) / 2, (To - From).GetAbs() / 100, false});
+			if (Lid)
+			{
+				continue;
+			}
+			// The strap goes on down the front and back of the chest.
+			One.High.Y = Rim;
 		}
 		const FFPlace::Cm Low = ToCm(One.Low), High = ToCm(One.High);
 		const FVector From(Low.X, Low.Y, Low.Z), To(High.X, High.Y, High.Z);
@@ -200,6 +342,25 @@ void AFFBlocks::DrawMap(const FString& Map)
 			Copies[Timber].PutUp(this, Cube)->SetMaterial(0, Timber ? Made->Timber : Made->Stone);
 		}
 	}
+	FFFCopies Swinging;
+	Swinging.Moves = true;
+	for (FChest& Chest : Chests)
+	{
+		const FFPlace::Cm Inside = ToCm({Chest.At.X, Chest.At.Y + 422, Chest.At.Z});
+		Chest.Parts.Add({FVector(Inside.X, Inside.Y, Inside.Z), FVector(.48, .84, .004), true});
+		Chest.First = Swinging.Places.Num();
+		for (const FLidPart& Part : Chest.Parts)
+		{
+			Swinging.Places.Add(Lie(Chest, Part));
+			// The straps and the lid are darker than the inside is black.
+			Swinging.Tints.Add(Part.Inside ? FVector3f(.06f, .045f, .03f) : FVector3f(.55f, .47f, .38f));
+		}
+	}
+	if (Swinging.Places.Num())
+	{
+		Lids = Swinging.PutUp(this, Cube);
+		Lids->SetMaterial(0, Made->Timber);
+	}
 	int32 Lamps = 0;
 	for (const FFBlocksFile::Spot& Spot : All.Spots)
 	{
@@ -218,6 +379,9 @@ void AFFBlocks::DrawMap(const FString& Map)
 		Lamp->SetAttenuationRadius(1600.f);
 		// There are dozens of them, and shadows of lamps are among the dearest things.
 		Lamp->SetCastShadows(false);
+		// A lamp this far off lights nothing that anybody can make out.
+		Lamp->MaxDrawDistance = LampsSeen;
+		Lamp->MaxDistanceFadeRange = LampsSeen / 5;
 		Lamp->RegisterComponent();
 		AddInstanceComponent(Lamp);
 		++Lamps;

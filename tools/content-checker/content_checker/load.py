@@ -81,7 +81,7 @@ def _goals(data, stages, tiers, findings):
         for u in research:
             add(u)  # reports what is missing
         after = stages[n + 1]["id"] if n + 1 < len(stages) else None
-        goals.append(Goal(f"{s['id']}/delivery", s["id"], _amounts(s["delivery"]), frozenset(tiers.get(after, ()))))
+        goals.append(Goal(f"{s['id']}/delivery", s["id"], _amounts(s["delivery"]), frozenset(tiers.get(after, ())), True))
     return goals
 
 
@@ -150,4 +150,6 @@ def convert(data, gather_seconds=2.0):
                    _goals(data, rows, tiers, findings),
                    frozenset(by["start"] | set(tiers.get(rows[0]["id"], ()) if rows else ())), frozenset(found),
                    [(n, names) for n, _, names in finds],
-                   {r["id"]: {x["resource"] for x in r["resources"]} for r in data["regions"].values()}), findings
+                   {r["id"]: {x["resource"] for x in r["resources"]} for r in data["regions"].values()},
+                   {int(b["id"].rsplit("_", 1)[1]): b["value"] / 100 for b in data.get("balance", {}).values()
+                    if b["id"].startswith("team_delivery_pct_")}), findings

@@ -14,13 +14,13 @@ Power grid (weight towers, millpond wheel, shaft clutches with ranks) and pumps 
 4. **Depth task 2:** weapon, armour, guild, meal and trade tables.
 5. Factory overview (menus' crate). Rail carts and barges belong to the farm and storage thread; fractionating tower, pattern loom and clockwork assembler to the late-stage machines thread.
 
-Alternate recipes are earned at guild clocks (`GiveForClock`, `KeepDrawing`). Open: the C interface has no clock list and no menu shows the choices; clock bonuses do nothing yet, so paid bonus changes are refused. The market is `crates/economy`, built by Codex.
+Alternate recipes are earned at guild clocks (`GiveForClock`, `KeepDrawing`). Open: the C interface has no clock list and no menu shows the choices. The market is `crates/economy`, built by Codex.
 
 ## Promised to other threads
 They were told "go" and add their own lines: decoration entries in `content/source/build.py` and `charters.txt` (farm and storage), stage 1 lesson tasks in `first_hour.txt` (new-player guidance), They own the two-player tests for the power and workshop machines.
 
 ## Traps
-- `check.py content` does not build the content, so `content/data/` can fall behind `content/source/` unnoticed. Run `sh content/check_all.sh <python with numpy and scipy>` after any source change and commit what it writes. Making this an automatic check belongs to the owner of `tools/ci`.
+- `check.py content` builds the content in a copy and compares. When it is red, run `sh content/check_all.sh <python with numpy and scipy>` and commit what it writes.
 - Take protocol numbers with `take.sh` and set exactly the number it gave.
 - One full `check.py` run is longer than 10 minutes on a fresh build: run it in groups of steps. The disk can fill: delete `target/`.
 
