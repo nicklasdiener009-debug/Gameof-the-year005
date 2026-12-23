@@ -33,6 +33,8 @@ pub struct Fight {
     pub life: f32,
     pub breath: f32,
     pub strike_breath: f32,
+    /// Bow or staff: seconds of holding after which it can be let go, and after which it gives the most.
+    pub hold: [f32; 2],
     pub lies: bool,
     pub gets_up_in: f32,
     /// Where the player stands (metres east and north) and looks (degrees clockwise from north).
@@ -177,6 +179,17 @@ impl FightHud {
                 arc(p, middle, RING, 0.0, 180.0, 2.0, TEXT.gamma_multiply(0.2));
                 let (wide, colour) = if done >= 1.0 { (6.0, GOLD) } else { (4.0, TEXT) };
                 arc(p, middle, RING, done * 180.0, done * 180.0, wide, colour);
+                let [least, most] = f.hold;
+                // where a snap shot begins, until it is reached
+                if least > f.since && least < f.length {
+                    arc(p, middle, RING, least / f.length * 360.0, 3.0, 8.0, TEXT.gamma_multiply(0.7));
+                }
+                // held on when it is full: a second ring closes, and glows once nothing more is to be gained
+                if done >= 1.0 && most > f.length {
+                    let more = ((f.since - f.length) / (most - f.length)).clamp(0.0, 1.0);
+                    let (wide, colour) = if more >= 1.0 { (4.0, EMBER) } else { (2.0, GOLD) };
+                    arc(p, middle, RING + 8.0, more * 180.0, more * 180.0, wide, colour);
+                }
             }
             return;
         }
@@ -353,6 +366,14 @@ mod tests {
         assert_eq!(hud.marks.len(), 1, "the own one is gone first");
         hud.update(Some(calm()), 1.7);
         assert!(hud.marks.is_empty());
+    }
+
+    #[test]
+    fn holding_a_bow_on_shows_more_and_more() {
+        let bow = |since| Fight { weapon: 5, doing: 1, since, length: 0.75, hold: [0.33, 1.25], armed: true, ..calm() };
+        // more is on the screen while a second ring grows round the full one
+        assert!(painted(Some(bow(1.0))) > painted(Some(Fight { hold: [0.0; 2], ..bow(1.0) })));
+        assert!(painted(Some(bow(0.1))) > painted(Some(Fight { hold: [0.0; 2], ..bow(0.1) })));
     }
 
     #[test]
