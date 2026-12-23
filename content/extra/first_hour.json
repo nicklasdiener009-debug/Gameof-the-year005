@@ -2728,7 +2728,8 @@
      "tripwire_set",
      "open_hub",
      "wire_cutters",
-     "soft_boots"
+     "soft_boots",
+     "grappling_hook"
     ],
     "machines": [
      "goose_pen"

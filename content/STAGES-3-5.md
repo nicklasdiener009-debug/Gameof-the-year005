@@ -330,6 +330,7 @@ These things don't stop anybody. They tell you that somebody is there, and that 
 | Open Hub | Grand Workshop | 6 Bronze Bearing, 3 Steel Rod Shaft, 1.5 Bronze Valve | 1.5 Open Hub |
 | Wire Cutters | Joiner's Bench | 10 Steel Bar, 5 Coiled Spring | 5 Wire Cutters |
 | Soft Boots | Grand Workshop | 6 Tanned Leather, 3 Fulled Wool, 6 Linen Thread | 3 Soft Boots |
+| Grappling Hook | Joiner's Bench | 12.86 Steel Bar, 8.571 Tarred Rope | 4.286 Grappling Hook |
 
 - **Part, Open Hub** (hub slot): Nothing in the way, so the machine runs faster. Nothing in the way of raiders either.
 

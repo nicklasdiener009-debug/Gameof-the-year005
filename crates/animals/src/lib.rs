@@ -182,6 +182,11 @@ impl Animals {
         })
     }
 
+    /// Whether any horse is on its way to who called it.
+    pub fn is_calling(&self) -> bool {
+        !self.calls.is_empty()
+    }
+
     /// Takes a seat on a cart. The caller has checked whose it is and how far.
     pub fn board(&mut self, player: PlayerId, cart: EntityId) -> Result<(), Refusal> {
         if self.carries(player) || self.waits.contains_key(&player) {

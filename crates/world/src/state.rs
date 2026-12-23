@@ -47,6 +47,8 @@ const FINDS: u32 = 17;
 const WILD: u32 = 29;
 /// The great fair, plague and siege. Worlds from before have none.
 const CALLS: u32 = 32;
+/// How the last raid hour went for each team. Only there once there has been one.
+const REPORTS: u32 = 42;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
 const GUESTS: u32 = 30;
@@ -87,7 +89,7 @@ const ALARM: u32 = 35;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 33] = [
+const LAYOUTS: [(u32, u16); 34] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -121,6 +123,7 @@ const LAYOUTS: [(u32, u16); 33] = [
     (ALARM, 1),
     (TENDING, 1),
     (CALLS, 1),
+    (REPORTS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -200,6 +203,7 @@ impl World {
             self.expedition.is_some(),
             !self.tending.is_empty(),
             self.calls != Default::default(),
+            !self.reports.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -252,6 +256,7 @@ impl World {
             MARKS => self.marks.put(out),
             CARRIED => self.carried.put(out),
             CALLS => self.calls.put(out),
+            REPORTS => self.reports.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -294,6 +299,7 @@ impl World {
         let wild = parts.remove(&(WILD, 0));
         let tending = parts.remove(&(TENDING, 0));
         let calls = parts.remove(&(CALLS, 0));
+        let reports = parts.remove(&(REPORTS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -413,6 +419,10 @@ impl World {
         if let Some(bytes) = calls {
             world.calls = read("calls", bytes, names, Wire::get)?;
             world.forget_unknown_calls();
+        }
+        if let Some(bytes) = reports {
+            world.reports = read("reports", bytes, names, Wire::get)?;
+            world.forget_unknown_reports();
         }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;

@@ -93,6 +93,12 @@ impl Game {
         (0..6).for_each(|_| self.draw(who, vec![]));
     }
 
+    /// What comes up when the engine says that something was used.
+    fn engine_opens(&mut self, who: usize, name: &str, about: u64) -> Screen {
+        let screen = Screen::named(name, about).unwrap();
+        screen.of_store(&self.desks[who].known.door(&mut self.stage.players[who].client))
+    }
+
     /// Presses and lets go, before the server hears of it.
     #[track_caller]
     fn click(&mut self, who: usize, words: &str) {
@@ -772,9 +778,27 @@ fn a_team_learns_together() {
     };
     assert_eq!(gate(&g), 0);
     g.stage.conjure(0, &["brick_panel", "iron_fitting", "cut_stone"]);
-    g.put_up("wall_store", 0);
+    let store = g.put_up("wall_store", 0);
     g.run(90);
     assert_eq!(gate(&g), 0b1);
+
+    // Both read there what it feeds.
+    let start = g.stage.players[0].client.me().pos;
+    let id = g.stage.content.find_structure("palisade").unwrap();
+    let pos = ff_base::Pos::new(start.x, start.y, start.z + 5000);
+    let kind = ff_api::BuildKind::Structure { id };
+    g.stage.build(0, PlayerCommand::Place { kind, pos, turn: ff_api::QuarterTurn::new(0) });
+    // The walls eat every 10 seconds.
+    g.run(660);
+    for who in 0..2 {
+        let seen = g.ask(who, json!({"ask": "wall_store", "entity": store.0}));
+        assert_eq!((&seen["walls"][0]["structure"], &seen["walls"][0]["count"]), (&json!("palisade"), &json!(1)));
+        assert!(seen["eats"][0]["per_day"].as_f64().is_some_and(|n| n > 0.0), "{seen}");
+        assert!(seen["lasts_h"] == 0.0 && seen["tools_most"] == 3 && seen["joined"] == 1, "{seen}");
+        // To the engine it is a store like others.
+        let screen = g.engine_opens(who, "chest", store.0.into());
+        assert_eq!(screen, Screen::WallStore(store.0.into()));
+    }
 }
 
 #[test]

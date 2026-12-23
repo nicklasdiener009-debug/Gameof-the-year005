@@ -1,6 +1,7 @@
 //! Arrows in the air: the server flies them, and they stop in what they meet. A shield held towards them stops them.
 
 use crate::guards::is_guard;
+use crate::watch::is_watch;
 use crate::World;
 use ff_api::{Audience, Box3, Event, Ground, PlayerId, Solids};
 use ff_base::{wire_struct, Pos, STEPS_PER_SECOND};
@@ -236,6 +237,9 @@ impl World {
                 self.died(who);
             } else {
                 self.fall(who);
+                if is_watch(who) {
+                    return self.watch_fell(who);
+                }
                 self.raider_fell(who);
             }
         }

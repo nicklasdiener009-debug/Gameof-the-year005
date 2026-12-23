@@ -13,8 +13,9 @@ use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
-    OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape,
-    TeamNews, TeamShare, BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME,
+    OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride, RouteSeen,
+    ServerMessage, Shape, TeamNews, TeamShare, WallStoreSeen, BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS,
+    MOST_GAME, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -208,6 +209,9 @@ pub struct Guest {
     bag: Option<Vec<Option<Stack>>>,
     /// Where the empty chests near by stand, as last told.
     empty_chests: Vec<Pos>,
+    /// The wall stores of the team and its last raid hour, as last told.
+    wall_stores: Vec<WallStoreSeen>,
+    raid_report: Option<RaidReport>,
     unlocks: usize,
     told: Option<TeamNews>,
     /// The finds, as it was told.
@@ -272,6 +276,41 @@ fn calls_for(world: &World, team: TeamId) -> Vec<CallSeen> {
         })
     };
     world.calls().iter().filter_map(seen).collect()
+}
+
+/// The wall stores of the team. Their looks change with every meal of the walls at most.
+fn stores_for(world: &World, team: TeamId) -> Vec<WallStoreSeen> {
+    let seen = |s: &ff_world::StoreLook| WallStoreSeen {
+        store: s.store,
+        health_pct: s.health_pct,
+        walls: s.walls.iter().map(|(id, n)| (*id, *n)).collect(),
+        eats: s.eats.iter().map(|(id, n)| (*id, *n)).collect(),
+        pct: s.pct,
+        parts: s.parts.iter().map(|(tier, n)| (*tier, *n)).collect(),
+        joined: s.joined,
+        tools: s.tools.clone(),
+    };
+    world.store_looks(team).take(MOST_STORES).map(seen).collect()
+}
+
+/// How the last raid hour went, but not while one goes on: what is in a sack may still come back.
+fn raid_report(world: &World, team: TeamId) -> Option<RaidReport> {
+    let raids = world.raids();
+    let r = world.raid_report(team).filter(|_| !raids.is_raided(team) && !raids.is_raiding(team))?;
+    let loot = |list: &[ff_world::Taken]| {
+        list.iter().map(|t| RaidLoot { item: t.item, amount: t.amount, part: t.part, from: t.from }).collect()
+    };
+    let (bonus_pct, bonus_days) = raids.bonus_left(team).unwrap_or((0, 0));
+    Some(RaidReport {
+        by: r.by.clone(),
+        at: r.at.clone(),
+        lost: loot(&r.lost),
+        won: loot(&r.won),
+        dropped: loot(&r.dropped),
+        walls_broken: r.walls_broken,
+        bonus_pct,
+        bonus_days,
+    })
 }
 
 fn old_machines(hunt: Option<&ff_world::Hunt>, at: Option<((i32, i32), u8)>) -> ServerMessage {
@@ -412,6 +451,8 @@ impl Guest {
             sites: BTreeMap::new(),
             bag: None,
             empty_chests: Vec::new(),
+            wall_stores: Vec::new(),
+            raid_report: None,
             unlocks: 0,
             told: None,
             old_machines: old_machines(None, None),
@@ -555,6 +596,16 @@ impl Guest {
         if self.calls != calls {
             self.calls.clone_from(&calls);
             out.push(ServerMessage::Calls { list: calls });
+        }
+        let stores = stores_for(world, self.team);
+        if self.wall_stores != stores {
+            self.wall_stores.clone_from(&stores);
+            out.push(ServerMessage::WallStores { list: stores });
+        }
+        let report = raid_report(world, self.team).filter(|r| self.raid_report.as_ref() != Some(r));
+        if let Some(report) = report {
+            self.raid_report = Some(report.clone());
+            out.push(ServerMessage::RaidReport { report });
         }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));

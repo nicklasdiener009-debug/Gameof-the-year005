@@ -5948,6 +5948,46 @@
   ]
  },
  {
+  "id": "plan_grappling_hook",
+  "name": "Plan: Grappling Hook",
+  "stage": "windows",
+  "makes": "grappling_hook",
+  "per_min": 30.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "grappling_hook",
+    "count": 7
+   },
+   {
+    "recipe": "steel_bar",
+    "count": 4
+   },
+   {
+    "recipe": "tarred_rope",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "pig_iron",
+    "per_min": 120.0
+   },
+   {
+    "item": "charcoal",
+    "per_min": 60.0
+   },
+   {
+    "item": "rope",
+    "per_min": 60.0
+   },
+   {
+    "item": "pitch",
+    "per_min": 15.0
+   }
+  ]
+ },
+ {
   "id": "plan_gold_bar",
   "name": "Plan: Gold Bar",
   "stage": "voices",
