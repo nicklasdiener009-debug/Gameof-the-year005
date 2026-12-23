@@ -18,7 +18,7 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 | `factory` | | the own machines in sight: `machines`, `working`, `troubles` [{machine, state, about, count, nearest {m, eighth: 0 north, 2 east} or null}], `groups` [{machine, work, count, working, item, made}], `force_used_kw`, `force_given_kw`, `items` [{item, made, used, could_make, could_use, short, more {machine, count} or null}] |
 | `notebook` | | `stage`, `pages` [{unlock, stage}] the team has found, in order |
 | `body` | | `parts` [{id: head, chest, stomach, left_arm, right_arm, left_leg, right_leg; health, most, wounds, armour, treatments [{item, have, seconds, cures, leaves, heals}]}] |
-| `team` | | `mark`, `members` [{name, me, seen, look, worn, guild, trades, where it is}], one's own first |
+| `team` | | `mark`, `members` [{name, me, seen, look, worn, guild, trades, to [metres east, metres north]}], one's own first |
 | `products` | `reach` | `products` [{item, stage, goal}], what the stage asks for first |
 | `plan` | `reach`, `wish` | see below |
 | `lines` | | `lines` [{id, name, product}] |
