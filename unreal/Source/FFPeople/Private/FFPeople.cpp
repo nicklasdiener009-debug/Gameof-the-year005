@@ -538,16 +538,19 @@ void AFFPeople::Tick(float DeltaTime)
 void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& From, TArray<FfBody>& To) const
 {
 	const double Time = FFPerson::Now(Frame);
+	const FfWeather* Sky = Link.Weather();
+	const double Since = Sky ? FFVillage::SinceDawn(Sky->hour) : -1.0;
 	for (int32 Place = 0; Place < In->Places.Num(); ++Place)
 	{
 		const FfSettlement& Is = In->Places[Place];
 		const double East = Is.x / 1000.0, North = Is.z / 1000.0;
+		const FFVillage::Kinds Kind = FFVillage::Kinds(FMath::Min(Is.town, 2u));
 		// Unreal: X north, Y east, in centimetres.
 		if (FMath::Square(From.X / 100.0 - North) + FMath::Square(From.Y / 100.0 - East) > Peopled * Peopled)
 		{
 			continue;
 		}
-		for (int32 Index = 0; Index < FFVillage::Count(Is.town != 0); ++Index)
+		for (int32 Index = 0; Index < FFVillage::Count(Kind); ++Index)
 		{
 			// Round what players have built there.
 			const auto Way = [&Link, East, North](const FFVillage::Point& A, const FFVillage::Point& B)
@@ -563,7 +566,7 @@ void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame,
 				}
 				return Path;
 			};
-			const FFVillage::Pose Now = FFVillage::At(Is.town != 0, uint32(Place + 1), Index, Time, Way);
+			const FFVillage::Pose Now = FFVillage::At(Kind, uint32(Place + 1), Index, Time, Since, Way);
 			if (Now.bGone)
 			{
 				continue;

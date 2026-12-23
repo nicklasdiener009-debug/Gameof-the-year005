@@ -1,5 +1,6 @@
 #include "FFBlocks.h"
 
+#include "Algo/Find.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Dom/JsonObject.h"
@@ -40,6 +41,28 @@ namespace
 		{TEXT("fence"), false, FVector3f(.72f, .74f, .72f)}, {TEXT("floor"), true, FVector3f(.80f, .72f, .62f)},
 		{TEXT("roof"), true, FVector3f(.42f, .40f, .40f)}, {TEXT("cover"), true, FVector3f(1.f, .90f, .76f)},
 		{TEXT("timber"), true, FVector3f(.86f, .72f, .58f)}};
+
+	/// What lies about to be taken (world/small_places.py): the plant of FFGrowth.h that shows it, how many of it stand
+	/// about its spot, how far out in cm, how large, and its colour on top.
+	struct FFindLook
+	{
+		const TCHAR* Kind;
+		const TCHAR* Plant;
+		int32 Many;
+		float Wide, Size;
+		FVector3f Tint;
+	};
+	const FFindLook FindLooks[] = {
+		{TEXT("herbs"), TEXT("herbs"), 4, 45.f, 1.35f, FVector3f(1.f, 1.f, 1.f)},
+		{TEXT("poppies"), TEXT("poppy"), 4, 40.f, 1.3f, FVector3f(1.f, 1.f, 1.f)},
+		{TEXT("branches"), TEXT("branches"), 2, 30.f, 1.3f, FVector3f(1.f, 1.f, 1.f)},
+		{TEXT("stones"), TEXT("rock"), 4, 45.f, .36f, FVector3f(1.25f, 1.2f, 1.1f)},
+		{TEXT("clay_lumps"), TEXT("rock"), 4, 40.f, .30f, FVector3f(1.1f, .72f, .5f)},
+		{TEXT("iron_bits"), TEXT("rock"), 4, 40.f, .30f, FVector3f(1.1f, .5f, .35f)},
+		{TEXT("copper_bits"), TEXT("rock"), 4, 40.f, .30f, FVector3f(.5f, .95f, .78f)},
+		{TEXT("lost_bundle"), TEXT("sacks"), 1, 0.f, .8f, FVector3f(1.f, 1.f, 1.f)}};
+	/// Further off than this, in cm, a find isn't made out.
+	constexpr float FindsSeen = 9000.f;
 
 	FFPlace::Cm ToCm(const FFBlocksFile::Place& At)
 	{
@@ -171,15 +194,100 @@ FTransform AFFBlocks::Lie(const FChest& Chest, const FLidPart& Part)
 	return FTransform(Swing, Chest.Hinge + Swing.RotateVector(Part.Middle - Chest.Hinge), Part.Size);
 }
 
+void AFFBlocks::PutUpFinds(const TArray<TPair<FString, FIntVector>>& Spots, const UFFLandLooks& Looks)
+{
+	TArray<UStaticMesh*> Shapes;
+	TArray<FFFCopies> Copies;
+	for (const TPair<FString, FIntVector>& Spot : Spots)
+	{
+		// The name of its kind, then its number.
+		FString Kind, Number;
+		if (!Spot.Key.Split(TEXT("_"), &Kind, &Number, ESearchCase::CaseSensitive, ESearchDir::FromEnd))
+		{
+			continue;
+		}
+		const FFindLook* Look = Algo::FindByPredicate(FindLooks, [&Kind](const FFindLook& One) { return Kind == One.Kind; });
+		const FFFGrowthLook* Plant = Look ? Looks.Growth.Find(FName(Look->Plant)) : nullptr;
+		if (!Plant || !Plant->Shapes.Num())
+		{
+			continue;
+		}
+		FRandomStream Own(FCString::Atoi(*Number) + 1);
+		UStaticMesh* Mesh = Plant->Shapes[Own.RandHelper(Plant->Shapes.Num())].Get();
+		if (!Mesh)
+		{
+			continue;
+		}
+		FFind& Find = Finds.AddDefaulted_GetRef();
+		Find.At = Spot.Value;
+		Find.Shape = Shapes.AddUnique(Mesh);
+		if (Copies.Num() < Shapes.Num())
+		{
+			FFFCopies& New = Copies.AddDefaulted_GetRef();
+			New.Moves = true;
+			New.Shadow = false;
+			New.Reach = FindsSeen;
+		}
+		FFFCopies& Mine = Copies[Find.Shape];
+		Find.First = Mine.Places.Num();
+		for (int32 i = 0; i < Look->Many; ++i)
+		{
+			const float Turn = 360.f * (i + Own.FRand() * .6f) / Look->Many, Out = i ? Look->Wide * (.5f + .5f * Own.FRand()) : 0.f;
+			const FVector Aside = FRotator(0, Turn, 0).RotateVector(FVector(Out, 0, 0));
+			const int32 High = Link->Library().height(Link->Client(), Spot.Value.X + FMath::RoundToInt32(Aside.Y * 10), Spot.Value.Z + FMath::RoundToInt32(Aside.X * 10));
+			const FFPlace::Cm At = ToCm({Spot.Value.X, High, Spot.Value.Z});
+			Find.Copies.Emplace(FRotator(0, Own.FRand() * 360.f, 0), FVector(At.X, At.Y, At.Z) + Aside, FVector(Look->Size * (.85f + .3f * Own.FRand())));
+			Mine.Places.Add(Find.Copies.Last());
+			Mine.Tints.Add(Look->Tint);
+		}
+	}
+	for (int32 i = 0; i < Shapes.Num(); ++i)
+	{
+		Growing.Add(Copies[i].PutUp(this, Shapes[i]));
+	}
+}
+
 void AFFBlocks::Tick(float Seconds)
 {
 	Super::Tick(Seconds);
-	if (!Lids || !Link || !Link->Client())
+	if (!Link || !Link->Client())
 	{
 		return;
 	}
 	FfPos Empty[64];
 	const size_t Count = Link->Library().empty_chests(Link->Client(), Empty, UE_ARRAY_COUNT(Empty));
+	TBitArray<> Picked(false, Growing.Num());
+	for (FFind& Find : Finds)
+	{
+		bool Taken = false;
+		for (size_t i = 0; i < Count; ++i)
+		{
+			Taken = Taken || Find.At == FIntVector(Empty[i].x, Empty[i].y, Empty[i].z);
+		}
+		if (Taken == Find.Taken)
+		{
+			continue;
+		}
+		Find.Taken = Taken;
+		for (int32 i = 0; i < Find.Copies.Num(); ++i)
+		{
+			FTransform Now = Find.Copies[i];
+			Now.SetScale3D(Taken ? FVector::ZeroVector : Now.GetScale3D());
+			Growing[Find.Shape]->UpdateInstanceTransform(Find.First + i, Now, true);
+		}
+		Picked[Find.Shape] = true;
+	}
+	for (int32 i = 0; i < Growing.Num(); ++i)
+	{
+		if (Picked[i])
+		{
+			Growing[i]->MarkRenderStateDirty();
+		}
+	}
+	if (!Lids)
+	{
+		return;
+	}
 	bool Changed = false;
 	for (FChest& Chest : Chests)
 	{
@@ -248,6 +356,8 @@ void AFFBlocks::PutUp()
 	}
 	Chests.Reset();
 	Lids = nullptr;
+	Finds.Reset();
+	Growing.Reset();
 	const FFFLibrary& Library = Link->Library();
 	TArray<uint8> Bytes;
 	Bytes.SetNumUninitialized(int32(Library.buildings(Link->Client(), nullptr, 0)));
@@ -270,8 +380,13 @@ void AFFBlocks::PutUp()
 		return;
 	}
 	const TArray<FBox2D> Modelled = PutUpModels(this, ModelsFor(Bytes));
+	TArray<TPair<FString, FIntVector>> Lying;
 	for (const FFBlocksFile::Spot& Spot : All.Spots)
 	{
+		if (Spot.Kind == "forage")
+		{
+			Lying.Emplace(UTF8_TO_TCHAR(Spot.In.c_str()), FIntVector(Spot.At.X, Spot.At.Y, Spot.At.Z));
+		}
 		if (Spot.Kind == "cache")
 		{
 			FChest& Chest = Chests.AddDefaulted_GetRef();
@@ -280,6 +395,7 @@ void AFFBlocks::PutUp()
 			Chest.Hinge = FVector(Back.X, Back.Y, Back.Z);
 		}
 	}
+	PutUpFinds(Lying, *Made);
 	FFFCopies Copies[2];
 	for (FFBlocksFile::Block One : All.Blocks)
 	{

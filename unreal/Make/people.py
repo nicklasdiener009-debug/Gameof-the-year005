@@ -150,6 +150,15 @@ def coat(name, tex):
     return look.g.done()
 
 
+def feather():
+    """Birds, drawn as copies (FFBirds): the game sets "Colour". The engine's own shapes have no material for copies."""
+    look = Look("feather", {})
+    look.g.owner.set_editor_property("used_with_instanced_static_meshes", True)
+    look.g.end(look.g.vector("Colour", (0.02, 0.02, 0.02)), "BASE_COLOR")
+    look.number(0.9, "ROUGHNESS")
+    return look.g.done()
+
+
 KINDS = {**{name: plain for name in PLAIN}, "team": team, "coat": coat, "head": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
 
 
@@ -173,6 +182,7 @@ def make():
         return
     fresh(FOLDER)
     tex, looks = pictures(), {}
+    feather()
 
     def look(slot):
         name = str(slot.get_editor_property("material_slot_name")).split(".")[0]

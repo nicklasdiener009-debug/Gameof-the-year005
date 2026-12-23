@@ -1,5 +1,6 @@
 #pragma once
 // The people of the villages and the town: each walks a round of their own, stops, does something small and goes on.
+// In the evening they stand together in the middle and talk, at night they are in their houses, and one keeps watch.
 // Plain C++, so that it is tested without the engine (unreal/Make/test_people.py). Out of the place, the number of the
 // villager and the clock alone: everybody who watches sees the same, and nothing is kept or sent. They are only to
 // look at; no rule of the game knows them. Where players have built across a round, the library gives the way round.
@@ -22,15 +23,17 @@ namespace FFVillage
 	};
 
 	/// Between the houses, the tower, the well, the stall and the cart of `world/places_blocks.py`.
-	constexpr Round Village[] = {
+	constexpr Round VillageRounds[] = {
 		{4, {{-7.0, 4.0}, {-1.2, 4.5}, {-1.2, 0.5}, {-7.0, 1.0}}},
 		{4, {{-7.0, -4.0}, {-1.5, -4.5}, {-1.5, -9.0}, {-7.0, -9.0}}},
 		{4, {{5.0, -1.8}, {2.2, -2.8}, {2.8, -6.0}, {2.2, -2.8}}},
 		{4, {{1.5, 5.0}, {6.0, 6.0}, {6.5, 0.8}, {2.0, 1.0}}},
 		{3, {{-7.6, 9.0}, {-7.0, 5.2}, {-3.2, 6.5}}},
+		{4, {{-11.4, 2.8}, {-9.5, 2.5}, {-9.5, -6.0}, {-9.5, 2.2}}},
+		{3, {{3.4, 12.5}, {7.0, 13.0}, {4.0, 8.5}}},
 		{4, {{2.0, -8.0}, {8.0, -8.5}, {8.0, -10.8}, {2.0, -10.8}}},
 	};
-	constexpr Round Town[] = {
+	constexpr Round TownRounds[] = {
 		{4, {{-10.0, 2.0}, {-4.0, 2.0}, {-4.0, -2.0}, {-10.0, -2.0}}},
 		{4, {{4.0, 2.0}, {10.0, 2.0}, {10.0, -2.0}, {4.0, -2.0}}},
 		{4, {{-5.0, 10.0}, {5.0, 10.0}, {5.0, 6.0}, {-5.0, 6.0}}},
@@ -42,10 +45,71 @@ namespace FFVillage
 		{4, {{-18.0, 11.0}, {-10.0, 11.0}, {-10.0, 18.0}, {-18.0, 18.0}}},
 		{4, {{10.0, 11.0}, {18.0, 11.0}, {18.0, 18.0}, {10.0, 18.0}}},
 		{3, {{-6.0, 22.0}, {0.0, 25.0}, {6.0, 22.0}}},
+		{3, {{-14.0, 24.0}, {-6.0, 20.0}, {-14.0, 12.0}}},
+		{3, {{8.0, -20.5}, {18.0, -20.0}, {18.0, -14.0}}},
+		{3, {{-8.0, -20.5}, {-18.0, -20.0}, {-18.0, -14.0}}},
+		{3, {{14.0, 24.0}, {6.0, 21.5}, {12.0, 22.0}}},
 		{3, {{-20.0, 6.0}, {-18.0, 10.0}, {-16.5, 4.0}}},
 	};
 
-	inline int Count(bool bTown) { return bTown ? int(sizeof(Town) / sizeof(Town[0])) : int(sizeof(Village) / sizeof(Village[0])); }
+	/// Round the outside of a farmstead of `world/small_places.py`, whichever way it was turned.
+	constexpr Round FarmRounds[] = {
+		{4, {{-14.5, -14.5}, {14.5, -14.5}, {14.5, 14.5}, {-14.5, 14.5}}},
+	};
+
+	/// As `FfSettlement::town` counts.
+	enum class Kinds : uint32_t { Village = 0, Town = 1, Farm = 2 };
+
+	inline int Count(Kinds Is) { return Is == Kinds::Town ? int(sizeof(TownRounds) / sizeof(Round)) : Is == Kinds::Farm ? 1 : int(sizeof(VillageRounds) / sizeof(Round)); }
+
+	inline const Round& RoundOf(Kinds Is, int Index) { return Is == Kinds::Town ? TownRounds[Index] : Is == Kinds::Farm ? FarmRounds[0] : VillageRounds[Index]; }
+
+	/// The end of the day: from the first stop of the round to the talk (the one with the number `Talk`), and on through
+	/// a door. In the morning they come back the same way. The last of each place has none and keeps watch.
+	struct Evening
+	{
+		int Count, Talk;
+		Point At[5];
+	};
+	constexpr Evening VillageEvenings[] = {
+		{4, 1, {{-7, 4}, {-1.56, 1.25}, {-8, 9}, {-9.3, 9}}},
+		{5, 2, {{-7, -4}, {-5, 0}, {-1.95, -0.45}, {-2, -4}, {-11.8, -4}}},
+		{4, 1, {{5, -1.8}, {1.95, -0.45}, {3, -6}, {10.3, -5}}},
+		{4, 1, {{1.5, 5}, {0, 2}, {9, 10}, {9.8, 10}}},
+		{4, 1, {{-7.6, 9}, {1.56, 1.25}, {-6, 8}, {-9.3, 9}}},
+		{5, 2, {{-11.4, 2.8}, {-3, 0}, {-0.87, -1.8}, {-3, -4}, {-11.8, -4}}},
+		{5, 2, {{3.4, 12.5}, {3, 9}, {0.87, -1.8}, {7, 9}, {9.8, 10}}},
+	};
+	constexpr Evening TownEvenings[] = {
+		{3, 1, {{-10, 2}, {-2.76, 0.9}, {-23.9, 2}}},
+		{3, 1, {{4, 2}, {2.76, 0.9}, {23.9, 2}}},
+		{4, 1, {{-5, 10}, {-1.18, 2.65}, {-17, 17}, {-20.4, 18}}},
+		{3, 1, {{-20, 2}, {-2.88, -0.3}, {-23.9, 2}}},
+		{3, 1, {{16, 2}, {2.88, -0.3}, {23.9, 2}}},
+		{5, 2, {{-3, -12.5}, {-2, -4}, {-0.6, -2.84}, {-10, -11}, {-13, -23.9}}},
+		{5, 2, {{2.5, -13}, {2, -4}, {0.6, -2.84}, {8, -9}, {13, -23.9}}},
+		{5, 2, {{-10, -16}, {-8, -9}, {-1.7, -2.35}, {-10, -11}, {-13, -23.9}}},
+		{4, 1, {{-18, 11}, {-2.16, 1.94}, {-12, 15}, {-20.4, 18}}},
+		{5, 2, {{10, 11}, {7, 8}, {2.16, 1.94}, {12, 15}, {20.4, 18}}},
+		{5, 2, {{-6, 22}, {-4, 12}, {0, 2.9}, {-11, 24}, {-12, 28.4}}},
+		{4, 1, {{-14, 24}, {1.18, 2.65}, {-11, 24}, {-12, 28.4}}},
+		{5, 2, {{8, -20.5}, {4, -10}, {1.7, -2.35}, {8, -9}, {13, -23.9}}},
+		{5, 2, {{-8, -20.5}, {-4, -10}, {-2.51, -1.45}, {-10, -12}, {-13, -23.9}}},
+		{3, 1, {{14, 24}, {2.51, -1.45}, {12, 28.4}}},
+	};
+	/// Not for the last of a place.
+	inline const Evening& EveningOf(Kinds Is, int Index) { return Is == Kinds::Town ? TownEvenings[Index] : VillageEvenings[Index]; }
+	static_assert(sizeof(VillageEvenings) / sizeof(Evening) + 1 == sizeof(VillageRounds) / sizeof(Round));
+	static_assert(sizeof(TownEvenings) / sizeof(Evening) + 1 == sizeof(TownRounds) / sizeof(Round));
+
+	/// Seconds from one dawn to the next, and to dusk (crates/weather/src/day.rs).
+	constexpr double DayLong = 2880.0, Dusk = 2160.0;
+	/// Seconds since dawn, by the hour that the sky shows. The hours of the night pass faster.
+	inline double SinceDawn(double Hour)
+	{
+		const double Into = std::fmod(Hour - 5.0 + 24.0, 24.0);
+		return Into < 16.0 ? Into / 16.0 * Dusk : Dusk + (Into - 16.0) / 8.0 * (DayLong - Dusk);
+	}
 
 	/// What somebody does while standing, as the library counts it (`FF_IDLE` and so on).
 	enum class Busy : uint32_t { Nothing = 0, Gathering = 5, Crafting = 6 };
@@ -104,13 +168,16 @@ namespace FFVillage
 	/// Seconds to get up to speed, and to turn to where one goes next.
 	constexpr double Ramp = 0.5, Turns = 1.2;
 
-	/// `Time` is the clock that everybody shares, in seconds; `Place` tells one village from the next.
+	inline double SpeedOf(uint32_t Place, uint32_t Who) { return 0.9 + 0.4 * FFAnimal::Chance(Place, Who, 1); }
+
+	/// The round of the day. `Time` is the clock that everybody shares, in seconds; `Place` tells one village from the
+	/// next. `Next`, if asked for, gets the seconds until the round begins anew at its first stop.
 	template <class Ways = Straight>
-	inline Pose At(bool bTown, uint32_t Place, int Index, double Time, const Ways& Way = Ways())
+	inline Pose ByDay(Kinds Kind, uint32_t Place, int Index, double Time, const Ways& Way = Ways(), double* Next = nullptr)
 	{
-		const Round& Is = bTown ? Town[Index] : Village[Index];
+		const Round& Is = RoundOf(Kind, Index);
 		const uint32_t Who = uint32_t(Index);
-		const double Speed = 0.9 + 0.4 * FFAnimal::Chance(Place, Who, 1);
+		const double Speed = SpeedOf(Place, Who);
 		double Wait[4], Walk[4], Long[4], Period = 0;
 		for (int I = 0; I < Is.Count; ++I)
 		{
@@ -122,6 +189,11 @@ namespace FFVillage
 			Period += Wait[I] + Walk[I];
 		}
 		double Into = std::fmod(Time + Period * FFAnimal::Chance(Place, Who, 2), Period);
+		if (Next)
+		{
+			*Next = Period - Into;
+			return {};
+		}
 		int Leg = 0;
 		while (Leg < Is.Count - 1 && Into >= Wait[Leg] + Walk[Leg])
 		{
@@ -132,7 +204,7 @@ namespace FFVillage
 		const std::vector<Point> Path = Way(From, Is.At[(Leg + 1) % Is.Count]);
 		Pose Now{From.East, From.North, 0.0, Busy::Nothing, Time - Into, false};
 		// Nobody runs: a way more than twice as long as the leg is not walked.
-		if (Path.size() < 2 || Length(Path) > 2.0 * Long[Leg] + 2.0)
+		if (Path.size() < 2 || Length(Path) > 2.0 * Long[Leg] + 1.0)
 		{
 			Now.bGone = true;
 			return Now;
@@ -169,5 +241,131 @@ namespace FFVillage
 		Now.Since = Time - T;
 		Now.bWalks = true;
 		return Now;
+	}
+
+	/// From stop `From` to stop `To` of an evening, round what was built. Empty: no way.
+	template <class Ways>
+	inline std::vector<Point> Through(const Evening& Is, int From, int To, const Ways& Way)
+	{
+		std::vector<Point> All;
+		const int Step = From < To ? 1 : -1;
+		for (int I = From; I != To; I += Step)
+		{
+			const std::vector<Point> Part = Way(Is.At[I], Is.At[I + Step]);
+			if (Part.size() < 2)
+			{
+				return {};
+			}
+			All.insert(All.end(), Part.begin() + (All.empty() ? 0 : 1), Part.end());
+		}
+		return All;
+	}
+
+	/// The way one looks there on a way with sharp corners: round each corner over some steps, never at once.
+	inline double Bending(const std::vector<Point>& Path, double Far)
+	{
+		const auto Of = [&Path](size_t I) { return std::atan2(Path[I].East - Path[I - 1].East, Path[I].North - Path[I - 1].North); };
+		const auto Long = [&Path](size_t I) { return std::hypot(Path[I].East - Path[I - 1].East, Path[I].North - Path[I - 1].North); };
+		double Before = 0;
+		for (size_t I = 1; I < Path.size(); ++I)
+		{
+			const double Mine = Long(I);
+			if (Far <= Before + Mine || I + 1 == Path.size())
+			{
+				const double Into = Far - Before, Left = Mine - Into;
+				const bool bLast = I + 1 == Path.size() || (Into < Left && I > 1);
+				const size_t Corner = bLast ? I - 1 : I; // between this piece and the next
+				if (Corner < 1 || Corner + 1 >= Path.size())
+				{
+					return Of(I);
+				}
+				const double Wide = std::min({0.8, Long(Corner) / 2, Long(Corner + 1) / 2});
+				const double From = Of(Corner), Past = bLast ? Into : -Left;
+				return From + std::remainder(Of(Corner + 1) - From, 6.283185307179586) * FFAnimal::Smooth(-Wide, Wide, Past);
+			}
+			Before += Mine;
+		}
+		return 0.0;
+	}
+
+	/// How somebody does on a walk that takes `Lasts` seconds, `T` seconds after it began: turning from `Came` first and
+	/// to `Then` last.
+	inline Pose OnTheWay(const std::vector<Point>& Path, double T, double Lasts, double Speed, double Came, double Then, double Time)
+	{
+		const double Long = Length(Path);
+		const double Gone = T < Ramp ? Speed * T * T / (2 * Ramp)
+			: T < Lasts - Ramp     ? Speed * (T - Ramp / 2)
+			                       : Long - Speed * (Lasts - T) * (Lasts - T) / (2 * Ramp);
+		const Point Here = Along(Path, Gone);
+		double Heading = Bending(Path, Gone);
+		Heading = Came + std::remainder(Heading - Came, 6.283185307179586) * FFAnimal::Smooth(0.0, Turns, T);
+		Heading += std::remainder(Then - Heading, 6.283185307179586) * FFAnimal::Smooth(Lasts - Turns, Lasts, T);
+		return {Here.East, Here.North, Heading, Busy::Nothing, Time - T, true};
+	}
+
+	/// Where somebody is, `Since` seconds after dawn. Below 0: nobody knows the hour, and it is day.
+	template <class Ways = Straight>
+	inline Pose At(Kinds Kind, uint32_t Place, int Index, double Time, double Since, const Ways& Way = Ways())
+	{
+		if (Since < 0 || Index >= Count(Kind) - 1)
+		{
+			return ByDay(Kind, Place, Index, Time, Way);
+		}
+		const Evening& Is = EveningOf(Kind, Index);
+		const uint32_t Who = uint32_t(Index);
+		const double Speed = SpeedOf(Place, Who);
+		const double Dawn = std::round(Time - Since);
+		// They leave and join their round where it begins, so nobody jumps.
+		const auto Begins = [&](double After)
+		{
+			double Next = 0;
+			ByDay(Kind, Place, Index, After, Straight(), &Next);
+			return After + Next;
+		};
+		const auto Lasts = [&](const std::vector<Point>& Path) { return Length(Path) / Speed + Ramp; };
+		const auto RoundAt = [&](double When) { return ByDay(Kind, Place, Index, When, Way).Heading; };
+		Pose Inside{Is.At[Is.Count - 1].East, Is.At[Is.Count - 1].North, 0.0, Busy::Nothing, Time, false, true};
+
+		const double Joins = Begins(Dawn + 90.0 + 120.0 * FFAnimal::Chance(Place, Who, 40));
+		const double Leaves = Begins(Dawn + Dusk - 330.0 + 120.0 * FFAnimal::Chance(Place, Who, 41));
+		if (Time >= Joins && Time < Leaves)
+		{
+			return ByDay(Kind, Place, Index, Time, Way);
+		}
+		if (Time < Joins)
+		{
+			const std::vector<Point> Out = Through(Is, Is.Count - 1, 0, Way);
+			if (Out.empty() || Time < Joins - Lasts(Out))
+			{
+				return Inside;
+			}
+			const double T = Time - Joins + Lasts(Out);
+			return OnTheWay(Out, T, Lasts(Out), Speed, Bending(Out, 0.0), RoundAt(Joins + 0.01), Time);
+		}
+		const std::vector<Point> There = Through(Is, 0, Is.Talk, Way), Home = Through(Is, Is.Talk, Is.Count - 1, Way);
+		if (There.empty() || Home.empty())
+		{
+			return Inside;
+		}
+		const Point& Spot = Is.At[Is.Talk];
+		const double Middle = std::atan2(-Spot.East, -Spot.North);
+		const double Comes = Leaves + Lasts(There);
+		const double Goes = std::max(Comes + 60.0, Dawn + Dusk + 60.0 + 180.0 * FFAnimal::Chance(Place, Who, 42));
+		if (Time < Comes)
+		{
+			return OnTheWay(There, Time - Leaves, Lasts(There), Speed, RoundAt(Leaves + 0.01), Middle, Time);
+		}
+		if (Time < Goes)
+		{
+			// Looking now at this one, now at that one.
+			const double Calm = FFAnimal::Smooth(Comes, Comes + 4.0, Time) * (1.0 - FFAnimal::Smooth(Goes - 4.0, Goes, Time));
+			const double Look = 0.5 * std::sin(Time * 0.37 + Who * 2.1) * std::sin(Time * 0.11 + Who) * Calm;
+			return {There.back().East, There.back().North, Middle + Look, Busy::Nothing, Comes, false};
+		}
+		if (Time < Goes + Lasts(Home))
+		{
+			return OnTheWay(Home, Time - Goes, Lasts(Home), Speed, Middle, Bending(Home, Length(Home)), Time);
+		}
+		return Inside;
 	}
 }

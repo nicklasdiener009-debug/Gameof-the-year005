@@ -329,12 +329,17 @@ class Villagers(unittest.TestCase):
         import sys
         sys.path.insert(0, str(UNREAL.parent / "world"))
         import places_blocks
+        import small_places
         with tempfile.TemporaryDirectory() as folder:
             program = Path(folder) / "villagers"
             subprocess.run(["c++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow", "-Werror", f"-I{SOURCE}", HERE / "people_test/villagers.cpp", "-o", program], check=True)
             places = json.loads(subprocess.run([program], capture_output=True, text=True, check=True).stdout)
-        for kind, got in zip(("village", "town"), places):
-            blocks, _ = places_blocks.build([(kind, 0, 0, 2)], lambda x, z: 0.0)
+        for kind, got in zip(("village", "town", "farmstead"), places):
+            if kind == "farmstead":
+                turned = [{"kind": kind, "x": 0, "z": 0, "turn": k} for k in range(4)]
+                blocks, _ = small_places.build(turned, lambda x, z: 0.0)
+            else:
+                blocks, _ = places_blocks.build([(kind, 0, 0, 2)], lambda x, z: 0.0)
             # What stands between the knees and the head.
             boxes = [(a[0] / 1000, a[2] / 1000, a[3] / 1000, a[5] / 1000) for _, a in blocks if a[4] > 300 and a[1] < 1800]
             for number, round_ in enumerate(got["rounds"]):
@@ -342,9 +347,57 @@ class Villagers(unittest.TestCase):
                     end = round_[(i + 1) % len(round_)]
                     near = min(to_wall(start, end, box) for box in boxes)
                     self.assertGreater(near, 0.3, f"{kind}, villager {number}: walks into something between {start} and {end}")
-            self.assertLess(got["fastest"], 1.31, "faster than a walk, or a jump")
-            self.assertLess(got["turning"], 4.5, "turns at once (radians a second)")
+            for number, way in enumerate(got["evenings"]):
+                near = min(to_wall(a, b, box) for a, b in zip(way, way[1:]) for box in boxes)
+                self.assertGreater(near, 0.3, f"{kind}, villager {number}: walks into something in the evening")
+            for part in (got, got["day"]):
+                self.assertLess(part["fastest"], 1.31, "faster than a walk, or a jump")
+                self.assertLess(part["turning"], 4.5, "turns at once (radians a second)")
+            many = len(got["rounds"])
+            self.assertEqual((got["day"]["noon"], got["day"]["night"]), (many, 1), "out by day, and only the watch by night")
+            self.assertGreaterEqual(got["day"]["talk"], (many - 1) * 2 // 3, "together in the evening")
             self.assertTrue(0.2 < got["walking"] < 0.8, f"walks {got['walking']:.0%} of the time")
+
+
+class Pens(unittest.TestCase):
+    def test_the_animals_of_the_villages_have_room(self):
+        import re
+        import sys
+        sys.path.insert(0, str(UNREAL.parent / "world"))
+        import places_blocks
+        import small_places
+        code = (SOURCE / "FFAnimals.cpp").read_text("utf-8")
+        pens = re.findall(r"\{(\d), Kind::(\w+), ([-\d.]+), ([-\d.]+), ([\d.]+)\}", code)
+        self.assertGreater(len(pens), 6)
+        walls = {"Sheep": 1.3, "Goose": 0.95, "Dog": 1.1}
+        for where, kind, east, north, half in pens:
+            if where == "2":
+                blocks, _ = small_places.build([{"kind": "farmstead", "x": 0, "z": 0, "turn": k} for k in range(4)], lambda x, z: 0.0)
+            else:
+                blocks, _ = places_blocks.build([(("village", "town")[int(where)], 0, 0, 2)], lambda x, z: 0.0)
+            reach = float(half) - walls[kind] + 0.35
+            east, north = float(east), float(north)
+            for _, a in blocks:
+                x0, z0, x1, z1 = (a[i] / 1000 for i in (0, 2, 3, 5))
+                hit = a[1] < 1200 and a[4] > 100 and x0 < east + reach and x1 > east - reach and z0 < north + reach and z1 > north - reach
+                self.assertFalse(hit, f"{kind} of {where} at {east} {north} walk into {x0} {z0} {x1} {z1}")
+
+
+class Birds(unittest.TestCase):
+    def test_they_fly_like_birds_and_crows_get_away(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "flocks"
+            subprocess.run(["c++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow", "-Werror", f"-I{SOURCE}", HERE / "people_test/flocks.cpp", "-o", program], check=True)
+            got = json.loads(subprocess.run([program], capture_output=True, text=True, check=True).stdout)
+        none, small, crows, geese = got["has"]
+        self.assertTrue(300 < none < 800 and small > 300 and crows > 300 and geese > 60, got["has"])
+        small, crows, geese = got["kinds"]
+        self.assertTrue(small["fastest"] < 22 and small["lowest"] > 8, small)
+        self.assertTrue(crows["fastest"] < 6 and crows["lowest"] >= 0, crows)
+        self.assertTrue(geese["fastest"] < 18 and geese["lowest"] > 50, geese)
+        self.assertEqual(got["sits"], 7)
+        self.assertGreater(got["away"], 80, "crows that were frightened are still there (metres)")
+        self.assertLess(got["flight"], 20)
 
 
 class Files(unittest.TestCase):

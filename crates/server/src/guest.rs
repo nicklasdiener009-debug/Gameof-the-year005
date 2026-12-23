@@ -659,8 +659,8 @@ impl Guest {
             out.extend(self.party.clone());
             self.party_told = self.party.clone();
         }
-        let empty: Vec<Pos> = (world.map().blocks().spots.iter())
-            .filter(|s| s.kind == "cache" && s.pos.within(me.pos, SIGHT_MM) && world.cache_is_empty(s.pos))
+        let empty: Vec<Pos> = (world.map().blocks().finds_near(me.pos, SIGHT_MM as u32))
+            .filter(|s| world.cache_is_empty(s.pos))
             .map(|s| s.pos)
             .take(MOST_CHESTS)
             .collect();
