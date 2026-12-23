@@ -179,7 +179,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
     }
 }
 
-/// Eve sends every command there is at the things of Ada's team, at peace and in a raid. Nothing
+/// Eve sends nearly every command at the things of Ada's team, at peace and in a raid. Nothing
 /// is ever made out of nothing, and what is Ada's changes only by what a raider may do.
 #[test]
 fn a_stranger_changes_nothing_that_is_not_theirs() {

@@ -145,6 +145,11 @@ fn a_raider_crosses_to_another_server_and_comes_home() {
     for (at, (name, token)) in (0..2).flat_map(|at| forged.map(|f| (at, f))) {
         let mut eve = Raw::new(&mut w.at[at]);
         eve.say(&hello(name, 0, token));
+        // Some only wait, and some talk.
+        if token.len() < 20 {
+            strangers.push((at, eve));
+            continue;
+        }
         eve.say(&ClientMessage::Ready { yes: true, map: ff_base::StateHash([1; 16]) });
         strangers.push((at, eve));
     }

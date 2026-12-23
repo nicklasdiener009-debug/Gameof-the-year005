@@ -437,10 +437,20 @@ impl World {
         let middle = |y: i32| Pos::new(space.low.x.midpoint(space.high.x), y, space.low.z.midpoint(space.high.z));
         let (level, half) = (eye.y.clamp(space.low.y, space.high.y), space.low.y.midpoint(space.high.y));
         let spots = [near(level), near(half), middle(level), middle(half)];
-        match spots.iter().any(|spot| !self.building.wall_between(eye, *spot, entity)) {
-            true => Ok(()),
-            false => Err(Refusal::Blocked {}),
-        }
+        self.not_behind_a_wall(who, &spots, entity)
+    }
+
+    /// One of these places is free to the eye. `but`: a thing that is not in the way.
+    pub(crate) fn not_behind_a_wall(&self, who: Who, spots: &[Pos], but: EntityId) -> Result<(), Refusal> {
+        let eye = who.pos.plus(Pos::new(0, EYES_MM, 0));
+        let free = spots.iter().any(|spot| !self.building.wall_between(eye, *spot, but));
+        free.then_some(()).ok_or(Refusal::Blocked {})
+    }
+
+    /// The same for what lies or stands at a place without being built there.
+    pub(crate) fn sees_there(&self, who: Who, pos: Pos) -> Result<(), Refusal> {
+        let spots = [300, EYES_MM].map(|up| pos.plus(Pos::new(0, up, 0)));
+        self.not_behind_a_wall(who, &spots, EntityId::default())
     }
 
     /// One blow against a wall, floor, door or gate of the raided team.
@@ -650,6 +660,7 @@ impl World {
         }
         match visit {
             Some(raid) => {
+                self.sees_there(who, pos)?;
                 let now = self.tick();
                 self.hours.raids.pick_up_part(now, who.id)?;
                 self.hours.lying.remove(&raid.0);

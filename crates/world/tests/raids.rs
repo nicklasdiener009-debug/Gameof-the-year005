@@ -1002,6 +1002,28 @@ mod here {
     }
 
     #[test]
+    fn no_part_is_handed_through_a_wall() {
+        let (mut g, all, bench, _, a) = with_a_part_and(|g, a| {
+            g.conjure(&["plank", "peg", "rope", "nail", "timber_beam", "iron_strap"]);
+            g.place("timber_wall", a.x, a.z + 5000, 0);
+        });
+        let eve = all[1];
+        pull(&mut g, eve, bench);
+        go(&mut g, eve, a.x, a.z + 3000);
+        g.try_as(eve, PlayerCommand::DropPart {}).unwrap();
+        go(&mut g, eve, a.x + 5000, a.z + 2000);
+        go(&mut g, eve, a.x + 5000, a.z + 7000);
+        go(&mut g, eve, a.x, a.z + 7000);
+        assert_eq!(g.try_as(eve, PlayerCommand::PickUpPart {}), Err(Refusal::Blocked {}));
+        go(&mut g, eve, a.x + 5000, a.z + 7000);
+        go(&mut g, eve, a.x + 5000, a.z + 2000);
+        go(&mut g, eve, a.x + 1000, a.z + 2000);
+        g.try_as(eve, PlayerCommand::PickUpPart {}).unwrap();
+        assert!(!has_part(&g, bench));
+        g.assert_balanced();
+    }
+
+    #[test]
     fn a_dropped_part_goes_back_when_a_defender_touches_it() {
         let (mut g, all, bench, item, a) = with_a_part();
         let (ada, eve) = (all[0], all[1]);
