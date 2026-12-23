@@ -20,6 +20,8 @@ After every build, and every night, a second check with its own code looks at th
 
 `build_extraction.py OUT_FOLDER` drafts the land of the three extraction maps at 2 x 2 km, with places, paths, cover and loot, draws them from above and checks that all of it is reached on foot. Names, positions and ways out come from the lists in `extraction/`; for the salt mine it also draws the three tunnel levels and checks them. It writes no map pack; the game does not read it.
 
+The abbey's finished buildings are models beside those boxes: `world/abbey/gamemodels.py` writes `abbey.ffmodels` and `meshes/*.glb`, which are not in git. `abbey.ffmodels` goes beside the map, both go into `unreal/Data/Made/abbey/` before `make.py assets`. Unreal then draws them in place of the boxes; what stops a body stays the boxes.
+
 ## The land in Unreal
 
 What a player sees is made from four things, and only the first is stored:
