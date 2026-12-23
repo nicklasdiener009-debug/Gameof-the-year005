@@ -1,6 +1,6 @@
 //! Game in the wild: where it lives, what scares it, and what an arrow in it brings.
 
-use crate::commands::Who;
+use crate::commands::{Who, HAND_REACH_MM};
 use crate::{Parcel, World};
 use ff_animals::wild::{mix, Shot, Wild, WildRules};
 use ff_api::{Event, Ground, PlayerId, Stack};
@@ -136,18 +136,31 @@ impl World {
                 Err(_) => left.push(stack),
             }
         }
-        // With no room for one more parcel either, the rest stays in the wild.
+        let mut waits = vec![];
         if !left.is_empty() {
-            if let Ok((id, next)) = self.room_for_parcel(who.team) {
-                self.next_entity = next;
-                let items = left.iter().map(|s| (s.item, s.amount)).collect();
-                self.parcels.insert(id, Parcel { team: who.team, pos: who.pos, items });
-                kept.extend(left);
+            // One heap for one spot, or a full bag would soon use up the team's parcels.
+            let near = self.parcels.iter().find(|(_, p)| p.team == who.team && p.pos.within(who.pos, HAND_REACH_MM));
+            let heap = match near.map(|(id, _)| *id) {
+                Some(id) => Some(id),
+                // With no room for one more parcel either, the rest stays in the wild.
+                None => self.room_for_parcel(who.team).ok().map(|(id, next)| {
+                    self.next_entity = next;
+                    self.parcels.insert(id, Parcel { team: who.team, pos: who.pos, items: Default::default() });
+                    id
+                }),
+            };
+            if let Some(parcel) = heap.and_then(|id| self.parcels.get_mut(&id)) {
+                for s in left {
+                    *parcel.items.entry(s.item).or_default() += s.amount;
+                    waits.push(s);
+                }
             }
         }
         for s in &kept {
-            self.count(|b| &mut b.gathered, &[(s.item, s.amount)]);
             self.tell(who.id, Event::GotItems { item: s.item, amount: s.amount });
+        }
+        for s in kept.iter().chain(&waits) {
+            self.count(|b| &mut b.gathered, &[(s.item, s.amount)]);
         }
     }
 }

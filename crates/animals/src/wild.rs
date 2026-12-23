@@ -256,14 +256,15 @@ impl Wild {
         self.gone = Wire::get(r)?;
         self.hurt = Wire::get(r)?;
         self.scares = Wire::get(r)?;
-        let many = self.homes.len();
-        let known = |id: &u16| usize::from(*id) < many;
         let far = |v: i32| v.unsigned_abs() > 100_000_000;
-        let odd = self.gone.keys().chain(self.hurt.keys()).chain(self.scares.keys()).any(|id| !known(id))
-            || self.scares.values().any(|s| s.at > step || [s.fx, s.fz, s.tx, s.tz].into_iter().any(far));
-        if odd {
+        if self.scares.values().any(|s| s.at > step || [s.fx, s.fz, s.tx, s.tz].into_iter().any(far)) {
             return Err(Bad::Value);
         }
+        // The balance may have fewer animals today than when this was saved.
+        let many = self.homes.len();
+        self.gone.retain(|id, _| usize::from(*id) < many);
+        self.hurt.retain(|id, _| usize::from(*id) < many);
+        self.scares.retain(|id, _| usize::from(*id) < many);
         Ok(self)
     }
 }

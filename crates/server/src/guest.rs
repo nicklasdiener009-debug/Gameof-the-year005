@@ -27,8 +27,6 @@ const MARGIN_MM: u64 = 20_000;
 const LOOK_EVERY_TICKS: u64 = 8;
 /// Where the game in the wild is, is told this often.
 const GAME_EVERY_TICKS: u64 = 2;
-/// So far the game is seen.
-const GAME_SIGHT_MM: u64 = 120_000;
 /// So many who have just come look around for the first time in one tick. The others wait.
 const FIRST_LOOKS: u32 = 4;
 /// Commands a second, and how many may come at once.
@@ -542,7 +540,7 @@ impl Guest {
         let (step, map) = (world.step(), world.map());
         let here = Pos::new(me.pos.x, 0, me.pos.z);
         let mut near: Vec<_> =
-            world.wild().all(step).filter(|a| Pos::new(a.x, 0, a.z).within(here, GAME_SIGHT_MM)).collect();
+            world.wild().all(step).filter(|a| Pos::new(a.x, 0, a.z).within(here, SIGHT_MM)).collect();
         near.sort_by_key(|a| (Pos::new(a.x, 0, a.z).distance2(here), a.id));
         near.truncate(MOST_GAME);
         let seen = |a: &ff_animals::wild::Seen| {
