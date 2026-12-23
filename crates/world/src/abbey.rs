@@ -48,11 +48,25 @@ impl World {
         stack: Stack,
     ) -> Result<(), Refusal> {
         let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
-        let goods = e.chests.get_mut(&entity).ok_or(Refusal::NoSuchThing {})?;
+        let goods = e.chests.get(&entity).ok_or(Refusal::NoSuchThing {})?;
         if goods.item != stack.item || stack.amount == 0 || stack.amount > goods.amount {
             return Err(Refusal::NotEnoughItems {});
         }
         let at = self.map.blocks().spots[entity.0 as usize - 1].pos;
+        self.reaches(pos, at)?;
+        self.players.bag_mut(player).expect("present").add(&self.content, &[stack])?;
+        let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
+        let goods = e.chests.get_mut(&entity).ok_or(Refusal::NoSuchThing {})?;
+        goods.amount -= stack.amount;
+        if goods.amount == 0 {
+            e.chests.remove(&entity);
+        }
+        self.tell(player, Event::GotItems { item: stack.item, amount: stack.amount });
+        Ok(())
+    }
+
+    /// Can a hand get from where somebody stands to a thing there?
+    pub(crate) fn reaches(&self, pos: Pos, at: Pos) -> Result<(), Refusal> {
         if at.distance(pos) > HAND_REACH_MM {
             return Err(Refusal::TooFar {});
         }
@@ -70,12 +84,6 @@ impl World {
         if blocked {
             return Err(Refusal::Blocked {});
         }
-        self.players.bag_mut(player).expect("present").add(&self.content, &[stack])?;
-        goods.amount -= stack.amount;
-        if goods.amount == 0 {
-            e.chests.remove(&entity);
-        }
-        self.tell(player, Event::GotItems { item: stack.item, amount: stack.amount });
         Ok(())
     }
 }

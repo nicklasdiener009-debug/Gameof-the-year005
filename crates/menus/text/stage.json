@@ -5,6 +5,8 @@
 	"stage.is_locked": "Still to come",
 	"stage.delivery": "The great delivery",
 	"stage.invite": "Code to join your team",
+	"stage.mark": "Your maker's mark, on your machines",
+	"stage.mark_is": "Maker's mark {n}",
 	"stage.unlocks": "Unlocks of this stage",
 	"stage.complete": "All delivered. Well done.",
 	"stage.no_line": "No line makes this yet",
