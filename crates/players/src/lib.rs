@@ -115,7 +115,8 @@ fn by_hand(content: &Content, recipe: &Recipe) -> bool {
 
 impl Input {
     /// Neither walks nor jumps. Looking around is fine.
-    fn still(&self) -> bool {
+    /// Neither walking nor jumping.
+    pub fn still(&self) -> bool {
         self.right == 0 && self.forward == 0 && !self.jump
     }
 }
