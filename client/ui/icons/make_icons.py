@@ -1686,6 +1686,16 @@ def stairs(p, colour, solid):
         p.shape(rect(6 + i * 16, 68 - i * 14, 24, 8), light(colour, .1), bevel=2, line=2.5)
 
 
+def ladder(p):
+    """Two dark rails with iron shoes and bands, and rungs between them."""
+    for i in range(9):
+        p.shape(rect(33, 14 + i * 8, 30, 4), OAK, bevel=1, line=2)
+    for x in (27, 61):
+        p.shape(rect(x, 6, 8, 82), DARK_OAK, bevel=2.5)
+        for y, h in ((24, 5), (62, 5), (82, 8)):
+            p.shape(rect(x - 1, y, 10, h), IRON, bevel=1.5, line=2)
+
+
 def post(p, colour, stone):
     if stone:
         for y in (62, 44, 26):
@@ -1942,7 +1952,7 @@ TRANSPORTS = {
 STRUCTURES = {
     "palisade": (palisade,), "brick_wall": (brick_wall,),
     "plank_floor": (floor_piece, PALE_OAK, True), "stone_floor": (floor_piece, STONE, False),
-    "timber_stairs": (stairs, PALE_OAK, False), "stone_stairs": (stairs, STONE, True),
+    "timber_stairs": (stairs, PALE_OAK, False), "timber_ladder": (ladder,), "stone_stairs": (stairs, STONE, True),
     "timber_post": (post, OAK, False), "stone_post": (post, STONE, True),
     "timber_wall": (wall_piece, False), "stone_wall": (wall_piece, True),
     "timber_door": (wall_piece, False, True), "stone_door": (wall_piece, True, True),
@@ -1973,7 +1983,7 @@ CATEGORIES = {
     "ore": (ore, IRON, BRASS), "wood": (oak_log,), "crop": (barley,), "metal": (bar_pair, IRON), "part": (one_gear, OAK, 10, PALE_OAK),
     "material": (bricks, BRICK), "by_product": (heap, FOUL, LINE), "textile": (cloth, RED, BRASS), "machine_part": (gear_pair,),
     "treatment": (bandage, CREAM), "liquid": (liquid, WATER), "assembly": (gearbox,), "barrel": (barrel,), "alchemy": (planet,),
-    "masterwork": (crown,),
+    "masterwork": (crown,), "raid_tool": (chain, IRON),
 }
 
 UI = {
