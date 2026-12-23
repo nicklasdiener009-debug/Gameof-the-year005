@@ -3,6 +3,8 @@ gilded hoops, and the crown of twelve gilded flames round the mouth. The fire is
 from blast_works.common import *
 from kit import *
 
+spare(globals())
+
 R = 4.45                        # circle of the piers
 SPRING, TOP = 3.3, 6.0
 CHORD = 2 * R * math.sin(pi / 8)

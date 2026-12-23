@@ -34,7 +34,7 @@ def full(T):
     """How full a flask is that stood under the worm at T 0."""
     half = ROUND / 2
     if T > ROUND - .5:
-        return (T - ROUND + .5) * .5
+        return T - ROUND + .5
     if T < .5:
         return .5 + T
     return 1.0 if T < half - .75 else 1 - soft((T - half + .75) / .8)
@@ -84,7 +84,7 @@ def special(name, does, rest, film=True):
     if name.startswith("flap_") and "swing" in does and "hoist" in does:
         beat = feed.HOISTS[does["hoist"]]
         return row(beat.gap / beat.speed, lambda u: (moved(rest, axis="x", angle=rad(does["swing"]) * beat.knock(u)), 1.0))
-    if name.startswith("rake"):
+    if name == "rake" or name.startswith("rake_blade"):
         way = Vector(rake.ALONG)
         def pull(u):
             return Matrix.Translation(way * (rake.stroke(u) - rake.stroke(0))) @ rest

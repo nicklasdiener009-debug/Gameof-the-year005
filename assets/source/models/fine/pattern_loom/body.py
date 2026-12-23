@@ -11,7 +11,11 @@ shuttle runs to and fro above the comb, led by a long pendulum hung under the dr
 Goods: thread comes in on the south west belt to a rack of spools, from which it climbs to the top beam; cloth leaves
 rolled on the north east belt.
 """
+from blast_works.thrift import diet
 from parts.machine import *
+
+# near twins drawn as one surface
+SAME = {"oak": "oak_dark", "leather": "oak_dark", "steel": "iron_forged"}
 
 STATES = ("first", "second", "third")
 BACK = 1.25             # y of the main shaft
@@ -76,7 +80,7 @@ def lyre():
         for z in (1.2, 4.9, TOP, 6.6):
             end = 4.0 if z < 2 else 4.9 if z < 5.5 else 3.9 if z < 6.4 else 3.5
             beam("oak_dark", (side * 2.95, .45, z), (side * end, .45, z), .16, .18)
-    beam("oak_dark", (-3.5, .45, 6.75), (3.5, .45, 6.75), .24, .28)
+    beam("oak_dark", (-3.5, .45, 6.48), (3.5, .45, 6.48), .24, .28)
     for x in (-3.0, 3.0):
         beam("oak_dark", (x, .45, 6.7), (x, .45, 7.75), .2)
         tube("bronze", (x - .14, .45, 7.75), (x + .14, .45, 7.75), .22, .1, 20)
@@ -85,7 +89,7 @@ def lyre():
 def web():
     low, foot, fell = CLOTH
     wide = 5.0
-    box("paper", (wide, .03, fell - low), (0, .0, (fell + low) / 2))
+    box("paper", (wide, .03, fell - low - .22), (0, .0, (fell + low + .22) / 2))      # from the top of the cloth beam
     for x in (-2.4, 2.4):
         box("enamel_blue", (.14, .012, fell - 1.45), (x, -.022, (fell + 1.45) / 2))
     for z in (foot + .08, fell - .2):
@@ -98,10 +102,9 @@ def web():
     for k in range(72):
         x = -2.46 + 4.92 * k / 71
         beam("paper", (x, 0, fell), (x, .02 * (-1) ** k + .08, TOP - .2), .012)
-    for z, r, s in ((TOP, .2, "oak"), (low, .2, "oak")):
-        rod(s, (-2.75, 0 if z < 3 else .1, z), (2.75, 0 if z < 3 else .1, z), r, 24)
-        for x in (-2.66, 2.66):
-            tube("iron_forged", (x - .05, 0 if z < 3 else .1, z), (x + .05, 0 if z < 3 else .1, z), r + .05, r - .02, 24)
+    rod("oak", (-2.75, .1, TOP), (2.75, .1, TOP), .2, 24)
+    for x in (-2.66, 2.66):
+        tube("iron_forged", (x - .05, .1, TOP), (x + .05, .1, TOP), .25, .18, 24)
     mark("way_work_1", (0, 0, 2.7))
 
 
@@ -109,13 +112,13 @@ def heddles():
     for i, z in enumerate((5.05, 5.5)):
         for x in (-2.75, 2.75):
             tube("bronze", (x, -.22, z), (x, .38, z), .07, .045, 12)
-        with moving(f"heddle_{i + 1}", (0, .08, z), slide="y", amount=.09, ratio=1.0, phase=.5 * i):
+        with moving(f"heddle_{i + 1}", (0, -.12, z), slide="y", amount=.04, ratio=1.0, phase=.5 * i):
             box("oak", (5.3, .07, .1))
             for x in (-2.75, 2.75):
                 rod("steel", (x, -.34, 0), (x, .34, 0), .04, 10)
             for k in range(24):
                 x = -2.4 + 4.8 * (k + .5 * i) / 24
-                sweep("bronze", [(x + .03 * math.cos(a), -.06, -.11 + .045 * math.sin(a)) for a in (pi * q / 4 for q in range(8))], .007, closed=True, round_=0)
+                sweep("bronze", [(x + .03 * math.cos(a), .04, -.11 + .045 * math.sin(a)) for a in (pi * q / 4 for q in range(8))], .007, closed=True, round_=0)
 
 
 def comb():
@@ -130,7 +133,7 @@ def comb():
         up = fell + .1 - z0
         for x in (-3.3, 3.3):
             for h in (-.26, .26):
-                box("iron_forged", (.07, .94, .05), (x, BACK, h))
+                box("iron_forged", (.07, .76, .05), (x, BACK, h))
             for y in (-.42, .42):
                 tube("bronze", (x, BACK + y, -.32), (x, BACK + y, .32), .06, .034, 12)
             sweep("iron_forged", [(x, BACK, .28), (x, BACK, up - .5), (x, .55, up - .1), (x * .985, -.11, up), (x * .83, -.11, up)], .045, round_=1)
@@ -160,12 +163,12 @@ def shuttle():
             box("iron_forged", (.15, .07, .06), (0, -.02, h))
         lathe("gold", [(.04, -.05), (.3, -.03), (.33, 0), (.3, .03), (.04, .05)], (0, -.07, -long * .45), X90, 32)
     rod("steel", (0, -.45, PIVOT), (0, .45, PIVOT), .04, 12)
-    beam("oak_dark", (0, -.1, PIVOT + .15), (0, .45, PIVOT + .2), .14)
+    beam("oak_dark", (0, -.1, PIVOT), (0, .45, PIVOT), .14)
 
 
 def drum():
     """The three sided drum: one node for each state, the chosen side south."""
-    r, half = 1.2, 2.55
+    r, half = 1.05, 2.55
     for i, state in enumerate(STATES):
         with moving(f"drum_{i + 1}", DRUM, turned(-2 * pi * i / 3, 0, 0), state=state, runs="state", once=True):
             rod("steel", (-3.2, 0, 0), (3.2, 0, 0), .09, 16)
@@ -182,7 +185,7 @@ def drum():
                     for x, s in ((-1.6, .5), (0, .72), (1.6, .5)):
                         motif(k, s, (x, -r / 2 + .0, 0))
     # punched cards that hang from the drum behind, in a long loop
-    loop = spline([(0, y, z) for y, z in ((1.0, 8.5), (1.9, 7.2), (2.2, 4.6), (2.6, 3.3), (3.0, 4.6), (2.6, 7.4), (1.45, 7.75))], 8)
+    loop = spline([(0, y, z) for y, z in ((.95, 8.82), (1.75, 8.2), (2.2, 5.0), (2.6, 3.3), (3.0, 4.6), (2.6, 7.4), (1.7, 7.75))], 8)
     for k, (a, b) in enumerate(zip(loop, loop[1:])):
         mid, way = (a + b) / 2, b - a
         card = box("paper", (1.5, .025, way.length * .82), mid, turned(math.atan2(-way.y, way.z), 0, 0), edge=.004)
@@ -204,6 +207,10 @@ def drive():
             stand(x, 0, braced=False)
     with moving("cloth_wheel", (2.82 - .16, 0, CLOTH[0]), spin="x", ratio=1 / 6):
         gear("bronze", 72, MOD, .08, turn=Y90, bore=.05)
+    with moving("cloth_beam", (0, 0, CLOTH[0]), spin="x", ratio=1 / 6):     # turns with its wheel
+        rod("oak", (-2.75, 0, 0), (2.75, 0, 0), .2, 24)
+        for x in (-2.55, 2.55):
+            tube("iron_forged", (x - .05, 0, 0), (x + .05, 0, 0), .25, .18, 24)
 
 
 def goods():
@@ -223,10 +230,10 @@ def goods():
             sweep("paper", [(x, -.5, z + .16), (-3.9, -.3, 4.9), (-2.7, .05, TOP + .2)], .007, round_=0)
     # rolled cloth leaving
     for k, y in enumerate((2.0, 3.6)):
-        lathe("paper", [(0, -.4), (.26, -.4), (.28, -.36), (.28, .36), (.26, .4), (0, .4)], (5.3, y, 1.29), Y90, 24)
-        rod("oak", (4.82, y, 1.29), (5.78, y, 1.29), .06, 10)
+        lathe("paper", [(0, -.4), (.26, -.4), (.28, -.36), (.28, .36), (.26, .4), (0, .4)], (5.3, y, 1.31), Y90, 24)
+        rod("oak", (4.82, y, 1.31), (5.78, y, 1.31), .06, 10)
         for x in (-.2, .2):
-            tube("leather", (5.3 + x - .03, y, 1.29), (5.3 + x + .03, y, 1.29), .295, .26, 24)
+            tube("leather", (5.3 + x - .03, y, 1.31), (5.3 + x + .03, y, 1.31), .295, .26, 24)
     mark("way_in_1_1", (-5.3, -5, 1.0))
     mark("way_out_1_1", (5.3, 5, 1.0))
 
@@ -242,3 +249,4 @@ def make():
     drum()
     drive()
     goods()
+    diet(SAME, small=.2, thin=.004, grid=.35)

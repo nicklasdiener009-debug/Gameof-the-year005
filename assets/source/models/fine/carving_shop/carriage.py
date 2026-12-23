@@ -8,6 +8,7 @@ Dust, sand and chips fall before the track on iron grates. Under them a scraper 
 one takes them over and climbs north, under the drive shaft, to the head of the dust belt."""
 from carving_shop import linkage as k
 from carving_shop.common import *
+from carving_shop.common import ROUND
 from parts import belt_end, belt_trestle
 
 PLATE = STEP / 9
@@ -56,6 +57,8 @@ TRACK = Way((WEST, AXLE), (EAST, AXLE), R)
 FLOOR_RUN = Way((-.70, FLOOR + .135), (2.30, FLOOR + .135), .070)
 CLIMB = Way((-2.25, FLOOR + .125), (1.42, 1.32), .085)
 FLIGHTS, STEPS_ = round(FLOOR_RUN.long / .30), round(CLIMB.long / .30)
+# the climbing wheels go a whole number of times round in a round of the work, so that nothing jumps at its end
+CLIMB_TURNS = round(round(ROUND * STEPS_ * SCRAPES / CLIMB.long) * CLIMB.long / STEPS_ / (2 * pi * CLIMB.r))
 
 
 def plate_place(s):
@@ -239,7 +242,7 @@ def scrapers():
             box("iron_forged", (.016, .29, .010), (s * .15, 0, -.030), edge=.002)
             box("iron_forged", (.030, .034, .048), (s * .15, 0, 0), edge=.002)
     for name, c in (("low", a), ("high", b)):
-        with moving(f"climb_wheel_{name}", (DUST_X, c.x, c.y), spin="x", ratio=-SCRAPES / (2 * pi * CLIMB.r)):
+        with moving(f"climb_wheel_{name}", (DUST_X, c.x, c.y), spin="x", ratio=-CLIMB_TURNS / ROUND):
             more = .50 if name == "high" else .31
             rod("steel", (-more, 0, 0), (.31, 0, 0), .018, 16, edge=.002)
             for s in (-1, 1):
@@ -352,3 +355,7 @@ def make():
     scrapers()
     case()
     belts()
+
+
+from carving_shop.slim import lighten  # noqa: E402
+make = lighten(make)
