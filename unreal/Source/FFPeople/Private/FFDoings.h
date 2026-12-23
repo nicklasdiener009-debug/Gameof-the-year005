@@ -37,7 +37,7 @@ namespace FFPerson
 		return Now;
 	}
 
-	// Where a fighter's hands are: the numbers of content/data/balance/fights.json (test_people.py holds them to it).
+	// Where a fighter's hands are: the arm numbers of the fight rules (test_people.py holds them to the rules' data).
 	constexpr float ShoulderHigh = 1.4f, HandAway = 0.47f, HandTurn = 0.62f, HandRise = 0.45f, HandLower = -32;
 
 	/// Degrees to the right of ahead and up, in the space of a body (x to the left, y up, z ahead).
