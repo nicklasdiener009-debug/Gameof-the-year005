@@ -1713,6 +1713,13 @@ pub unsafe extern "C" fn ff_tile(client: *mut FfClient, column: u32, row: u32) -
 /// # Safety
 /// See the header.
 #[no_mangle]
+pub unsafe extern "C" fn ff_buildings(client: *mut FfClient, bytes: *mut u8, room: usize) -> usize {
+    unsafe { with(client, 0, |c| write_list(c.client.land().blocks().write().into_iter(), bytes, room)) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
 pub unsafe extern "C" fn ff_catalogue(client: *mut FfClient) -> *const FfCatalogue {
     unsafe {
         with(client, null(), |c| {

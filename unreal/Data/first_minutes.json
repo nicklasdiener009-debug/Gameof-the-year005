@@ -1,0 +1,16 @@
+{
+	"about": "The first moments of a new world, played by itself: make.py play --script=unreal/Data/first_minutes.json --out=FOLDER. As act.json, but past the main menu, in a world with its own server.",
+	"seconds": 30,
+	"do": [
+		{ "at": 0.5, "for": 4, "turn": 90, "up": -6 },
+		{ "at": 5, "for": 6, "forward": 1 },
+		{ "at": 8, "for": 0.1, "jump": true },
+		{ "at": 11, "for": 5, "forward": 1, "sprint": true },
+		{ "at": 13, "for": 3, "turn": -120 },
+		{ "at": 17, "for": 3, "up": -25 },
+		{ "at": 20, "slot": 1 },
+		{ "at": 21, "press": "place" },
+		{ "at": 23, "press": "back" },
+		{ "at": 23.5, "for": 6, "turn": 200, "up": 25 }
+	]
+}

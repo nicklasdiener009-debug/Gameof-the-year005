@@ -94,8 +94,8 @@ impl Blocks {
         Ok(read)
     }
 
-    /// Nothing for no buildings.
-    pub(crate) fn write(&self) -> Vec<u8> {
+    /// The bytes of a `.ffblocks` file. Nothing for no buildings.
+    pub fn write(&self) -> Vec<u8> {
         if *self == Self::default() {
             return vec![];
         }

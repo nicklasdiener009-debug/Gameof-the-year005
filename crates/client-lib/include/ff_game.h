@@ -87,6 +87,9 @@ FfStart *ff_start_open(uint32_t version, const FfStartHow *how, char *why, size_
 /* The menus of the start. `version` is FFM_VERSION. */
 FfmMenus *ffm_open_start(uint32_t version, FfStart *start);
 
+/* Goes straight in, without the menus, for a run by itself: into the player's own world that was played last,
+ * or a new one. FF_OK, or FF_BAD_CALL. ff_start_update gives the game, as after a click. */
+int32_t ff_start_first(FfStart *start);
 /* Lets time pass. Once the player is in a world: its game, which the caller closes. Else NULL.
  * What stands around the player is told as FfFrame.built of the first ff_update, as always.
  * Go on calling it during the game: it does nothing then. */
