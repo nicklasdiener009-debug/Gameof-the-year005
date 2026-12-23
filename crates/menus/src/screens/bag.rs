@@ -34,10 +34,10 @@ pub struct Bag {
     all: Option<All>,
     /// The cart rounds are shown instead of the yard's load.
     rounds: bool,
-    /// What is open turned out to be a parcel: once it is empty, it is gone, and the screen with it.
-    parcel: bool,
     /// The horse or cart shown was asked to go back into the bag.
     gave: bool,
+    /// What is open turned out to be a parcel: once it is empty, it is gone, and the screen with it.
+    parcel: bool,
 }
 
 impl Bag {

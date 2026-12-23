@@ -291,7 +291,13 @@ fn what_one_sells_at_the_market_is_the_teams_money() {
     g.run(30);
     let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": hall.0}))["market"].clone();
     let planks = g.stage.players[0].has("plank");
-    let before = see(&mut g, 1)["coins"].as_u64().unwrap();
+    let first = see(&mut g, 1);
+    let before = first["coins"].as_u64().unwrap();
+    // The other sees the price that moves and when the bell rings next.
+    assert!(first["bell"]["next_s"].as_f64().unwrap() > 0.0, "{first}");
+    let pieces = g.ask(0, json!({"ask": "machine", "entity": hall.0}))["market"]["sell"].clone();
+    let plank = pieces.as_array().unwrap().iter().find(|r| r["item"] == "plank").unwrap().clone();
+    assert_eq!(plank["percent"], 100, "{pieces}");
 
     let sell = json!({"do": "sell", "entity": hall.0, "item": "plank", "amount": 10});
     assert_eq!(g.send(0, sell), json!({"ok": true}));
@@ -693,6 +699,22 @@ fn both_see_the_raid_hour_and_why_they_can_not_sign_up_yet() {
     g.run(30);
     let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
     assert!(last.is_some(), "the server says no before stage 3");
+}
+
+#[test]
+fn the_makers_mark_one_chooses_is_the_others_too() {
+    let mut g = Game::new("menus-mark");
+    let team = g.stage.players[0].client.team();
+    assert_eq!(g.stage.players[1].client.crest(team), 1, "a team begins with the mark of its number");
+    g.open(0, Screen::Stage);
+    g.open(1, Screen::Stage);
+    g.click(0, "Maker's mark 9");
+    g.run(30);
+    for who in 0..2 {
+        assert_eq!(g.stage.players[who].client.crest(team), 9);
+        assert_eq!(g.ask(who, json!({"ask": "stage"}))["mark"], 9);
+    }
+    assert_eq!(g.desks[0].refused, Vec::<&str>::new());
 }
 
 #[test]
