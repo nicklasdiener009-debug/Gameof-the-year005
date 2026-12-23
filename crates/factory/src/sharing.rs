@@ -193,6 +193,10 @@ struct Ways {
     moved: Vec<u64>,
 }
 
+/// A main that was reached: which, how high the liquid gets there, and the way and the place in
+/// the list of those found that it came from.
+type Found = (usize, i64, Option<(usize, usize)>);
+
 impl Ways {
     /// How high liquid gets behind a pump, if it gets through.
     fn through(way: &Way, reach: i64) -> Option<i64> {
@@ -218,13 +222,12 @@ impl Ways {
     fn pour(&mut self, zone: usize, reach: i64, amount: u64, takers: &mut Takers) -> u64 {
         let mut left = amount;
         loop {
-            // Main, reach there, and the pump and the place in this list that it came from.
-            let mut found: Vec<(usize, i64, Option<(usize, usize)>)> = vec![(zone, reach, None)];
+            let mut found: Vec<Found> = vec![(zone, reach, None)];
             let mut best: BTreeMap<usize, i64> = BTreeMap::from([(zone, reach)]);
             let (mut at, mut again) = (0, false);
             while at < found.len() && left > 0 && takers.room > 0 {
                 let (here, reach, _) = found[at];
-                let back = |found: &[(usize, i64, Option<(usize, usize)>)], at: usize| found[at].2;
+                let back = |found: &[Found], at: usize| found[at].2;
                 let (mut most, mut step) = (left, at);
                 while let Some((way, before)) = back(&found, step) {
                     (most, step) = (most.min(self.all[way].left), before);
@@ -458,12 +461,12 @@ impl Site {
         if basins.len() > 1 {
             let rooms = basins.iter().map(|b| (b.zone, b.low, b.most.saturating_sub(b.level)));
             let mut rooms = Takers::new(zones, rooms);
-            for i in 0..basins.len() {
-                let Basin { zone, low, reach, level, most, .. } = basins[i];
+            for b in basins.iter_mut() {
+                let Basin { zone, low, reach, level, most, .. } = *b;
                 // What others have poured in before stays here for this second.
                 rooms.set_room(zone, low, 0);
                 let level = level - ways.pour(zone, reach, level, &mut rooms);
-                basins[i].level = level;
+                b.level = level;
                 let got = rooms.got(zone, low);
                 rooms.set_room(zone, low, most.saturating_sub(level + got));
             }
