@@ -46,6 +46,8 @@ const MOST_AT_ONCE: u64 = 40;
 /// Kilometres of road are looked at for a route, so there may be one a second, and never
 /// two at once.
 const ROUTE_COUNTS_AS: u64 = MOST_AT_ONCE;
+/// A way for a horse is looked for: two a second are enough.
+const CALL_COUNTS_AS: u64 = MOST_AT_ONCE / 2;
 /// Nobody who keeps to `KEPT_ANSWERS` has more waiting.
 const MOST_WAITING: usize = KEPT_ANSWERS;
 /// A command waits so long for the movement that came before it: movements get lost.
@@ -501,6 +503,7 @@ impl Guest {
     pub fn next_command(&mut self, step: u64, walked: u32) -> Option<(u32, PlayerCommand)> {
         let counts = match &self.waiting.front()?.1.command {
             PlayerCommand::SetRoute { .. } => ROUTE_COUNTS_AS,
+            PlayerCommand::CallHorse {} => CALL_COUNTS_AS,
             // Each thing counts. More than the allowance ever holds could never be done.
             PlayerCommand::RemoveMany { entities } => (entities.iter().count() as u64).min(MOST_AT_ONCE),
             _ => 1,

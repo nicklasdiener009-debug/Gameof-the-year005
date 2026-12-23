@@ -223,6 +223,11 @@ impl Animals {
         if far > reach_mm {
             return Err(Refusal::TooFar {});
         }
+        // Already on its way to here.
+        let coming = self.calls.get(&id).and_then(|c| c.way.last());
+        if coming.is_some_and(|&(x, z)| Pos { x, z, ..to }.within(to, COMES_MM)) {
+            return Ok(id);
+        }
         self.calls.insert(id, Call { way: way(pos), left: CALL_STEPS });
         Ok(id)
     }
