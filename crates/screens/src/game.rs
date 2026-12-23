@@ -129,6 +129,8 @@ pub struct Deeds {
     pub joined: BTreeSet<(String, String)>,
     /// Kinds of machine and an item that lies in one of them.
     pub fed: BTreeSet<(String, String)>,
+    /// Items of which the team carries as many as an open task asks.
+    pub held: BTreeSet<String>,
     /// Tasks that were done once, as `<unlock>.<number>`. They stay done when the goods are spent.
     pub ticked: BTreeSet<String>,
 }
