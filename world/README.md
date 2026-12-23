@@ -18,9 +18,9 @@ After every build, and every night, a second check with its own code looks at th
     python3 world/build_abbey.py abbey.ffmap
     FF_ABBEY=$PWD/abbey.ffmap cargo test --release -p ff-terrain --test playable -- --ignored abbey
 
-`build_extraction.py OUT_FOLDER` drafts the land of the three extraction maps at 2 x 2 km, with places, paths, cover and loot, draws them from above and checks that all of it is reached on foot. Names, positions and ways out come from the lists in `extraction/`; for the salt mine it also draws the three tunnel levels and checks them. With `--pack` it also writes each map as `KEY.ffmap` and `KEY.ffblocks`, which the game loads like the abbey's: the starts are the `entrance` places, the ways out the `exit` places and the loot spots `chest` spots. Turned walls and fences become rows of upright boxes. The tunnels of the salt mine are not in its pack. The Abbey Valley is checked and walked every night:
+`build_extraction.py OUT_FOLDER` drafts the land of the three extraction maps at 2 x 2 km, with places, paths, cover and loot, draws them from above and checks that all of it is reached on foot. Names, positions and ways out come from the lists in `extraction/`; for the salt mine it also draws the three tunnel levels and checks them. With `--pack` it also writes each map as `KEY.ffmap` and `KEY.ffblocks`, which the game loads like the abbey's: the starts are the `entrance` places, the ways out the `exit` places and the loot spots `chest` spots. Turned walls and fences become rows of upright boxes. The tunnels of the salt mine are not in its pack. All three are checked and walked every night, one at a time:
 
-    python3 world/build_extraction.py OUT_FOLDER --only abbey --pack
+    python3 world/build_extraction.py OUT_FOLDER --pack
     FF_EXTRACTION=$PWD/OUT_FOLDER/abbey.ffmap cargo test --release -p ff-terrain --test playable -- --ignored the_extraction_map
     FF_EXTRACTION=$PWD/OUT_FOLDER/abbey.ffmap cargo test --release -p ff-world --test extraction -- --ignored
 
