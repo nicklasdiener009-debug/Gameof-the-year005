@@ -172,9 +172,36 @@ impl Notebook {
             let words = kit.words.with(&format!("machine.state.{state}{any}"), &[("item", &item)]);
             let name = kit.words.name("machine", machine);
             let count = count(num(&t["count"]));
-            let words = kit.words.with("notebook.trouble", &[("count", &count), ("machine", &name), ("state", &words)]);
+            let mut words =
+                kit.words.with("notebook.trouble", &[("count", &count), ("machine", &name), ("state", &words)]);
+            if !t["nearest"].is_null() {
+                let way = kit.say(&format!("notebook.way.{}", num(&t["nearest"]["eighth"])));
+                let far = kit.words.number(num(&t["nearest"]["m"]), 0);
+                words = kit.words.with("notebook.nearest", &[("trouble", &words), ("m", &far), ("way", &way)]);
+            }
             line(ui, "ui.warning", &words, BAD);
         }
+        ui.add_space(8.0);
+        kit.heading(ui, &kit.say("notebook.machines"));
+        for g in list(&a["groups"]) {
+            let (machine, item) = (text_of(&g["machine"]), text_of(&g["item"]));
+            let name = kit.words.name("machine", machine);
+            let (working, all) = (count(num(&g["working"])), count(num(&g["count"])));
+            let mut words =
+                kit.words.with("notebook.group", &[("machine", &name), ("working", &working), ("all", &all)]);
+            // A generator makes force, which is summed up below.
+            if !item.is_empty() && item != "$power" {
+                let made = kit.words.per_min(item, num(&g["made"]));
+                let item = kit.words.name("item", item);
+                words = kit.words.with("notebook.group_makes", &[("group", &words), ("item", &item), ("made", &made)]);
+            }
+            let icon = if item.is_empty() || item == "$power" { "ui.power".to_owned() } else { format!("item.{item}") };
+            line(ui, &icon, &words, TEXT);
+        }
+        let (used, given) = (num(&a["force_used_kw"]), num(&a["force_given_kw"]));
+        let force = [("used", kit.words.force(used)), ("given", kit.words.force(given))];
+        let force: Vec<(&str, &str)> = force.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        line(ui, "ui.power", &kit.words.with("notebook.force", &force), TEXT);
         ui.add_space(8.0);
         kit.heading(ui, &kit.say("notebook.per_min"));
         for i in list(&a["items"]) {
@@ -191,6 +218,12 @@ impl Notebook {
             ];
             let gaps: Vec<(&str, &str)> = gaps.iter().map(|(k, v)| (*k, v.as_str())).collect();
             line(ui, &format!("item.{item}"), &kit.words.with(key, &gaps), if short { BAD } else { TEXT });
+            if !i["more"].is_null() {
+                let machine = kit.words.name("machine", text_of(&i["more"]["machine"]));
+                let more = count(num(&i["more"]["count"]));
+                let words = kit.words.with("notebook.build_more", &[("count", &more), ("machine", &machine)]);
+                line(ui, "ui.warning", &words, SOFT);
+            }
         }
     }
 }
