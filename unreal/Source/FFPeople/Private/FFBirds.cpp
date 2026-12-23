@@ -18,7 +18,7 @@ namespace
 	constexpr double Wary = 15.0, Trusts = 70.0;
 	/// So many squares to each side are looked at, and further than this, in metres, nobody makes out a small bird.
 	constexpr int32 Squares = 1;
-	constexpr double Seen = 170.0;
+	constexpr double BirdsSeen = 170.0;
 	/// Geese are seen from further off.
 	constexpr int32 GeeseSquares = 3;
 }
@@ -45,11 +45,12 @@ AFFBirds::AFFBirds()
 void AFFBirds::BeginPlay()
 {
 	Super::BeginPlay();
+	UMaterialInterface* Feather = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Made/People/M_feather.M_feather"), nullptr, LOAD_NoWarn | LOAD_Quiet);
 	for (int32 I = 0; I < Shapes.Num(); ++I)
 	{
-		if (UMaterialInstanceDynamic* Paint = Shapes[I]->CreateAndSetMaterialInstanceDynamic(0))
+		if (UMaterialInstanceDynamic* Paint = Feather ? Shapes[I]->CreateDynamicMaterialInstance(0, Feather) : nullptr)
 		{
-			Paint->SetVectorParameterValue(TEXT("Color"), I < 2 ? FLinearColor(.018f, .016f, .02f) : FLinearColor(.36f, .32f, .27f));
+			Paint->SetVectorParameterValue(TEXT("Colour"), I < 2 ? FLinearColor(.018f, .016f, .02f) : FLinearColor(.36f, .32f, .27f));
 		}
 	}
 }
@@ -129,7 +130,7 @@ void AFFBirds::Tick(float DeltaTime)
 				{
 					const FFFlock::Pose Is = FFFlock::At(What, Flock, Index, Time, Gone, Way);
 					const double X = East + Is.East, Z = North + Is.North;
-					if (!bGeese && FMath::Square(X - EyesEast) + FMath::Square(Z - EyesNorth) > Seen * Seen)
+					if (!bGeese && FMath::Square(X - EyesEast) + FMath::Square(Z - EyesNorth) > BirdsSeen * BirdsSeen)
 					{
 						continue;
 					}

@@ -57,8 +57,8 @@ namespace FFFlock
 		const double Turns = FFAnimal::Chance(Flock, 5, 6) * Round;
 		// The flock drifts about, and each circles in it.
 		const double East = 45.0 * std::sin(Time * 0.071 + Turns), North = 45.0 * std::sin(Time * 0.053 + Turns * 1.7);
-		const double Wide = 4.0 + 7.0 * Own(0), Angle = Time * (0.75 + 0.25 * Own(1)) + Own(2) * Round;
-		return {East + Wide * std::sin(Angle), North + Wide * std::cos(Angle), 17.0 + 5.0 * std::sin(Time * 0.11 + Turns) + 5.0 * Own(3) + 1.2 * std::sin(Time * 0.9 + Own(4) * Round)};
+		const double Ring = 4.0 + 7.0 * Own(0), Angle = Time * (0.75 + 0.25 * Own(1)) + Own(2) * Round;
+		return {East + Ring * std::sin(Angle), North + Ring * std::cos(Angle), 17.0 + 5.0 * std::sin(Time * 0.11 + Turns) + 5.0 * Own(3) + 1.2 * std::sin(Time * 0.9 + Own(4) * Round)};
 	}
 
 	/// Once in a while they come over, in a wedge. Metres along the way from the middle; outside of it nobody sees them.
@@ -81,12 +81,12 @@ namespace FFFlock
 	inline Spot CrowAt(uint32_t Flock, int Index, double Time, double Gone, double AwayFrom)
 	{
 		const auto Own = [&](uint32_t N) { return FFAnimal::Chance(Flock, uint32_t(Index), 30u + N); };
-		const double Angle = (Index + 0.6 * Own(0)) * 2.4, Wide = 1.2 + 1.1 * std::sqrt(double(Index)) + 0.8 * Own(1);
+		const double Angle = (Index + 0.6 * Own(0)) * 2.4, Ring = 1.2 + 1.1 * std::sqrt(double(Index)) + 0.8 * Own(1);
 		// A hop now and then.
 		const double Hops = Time * (0.12 + 0.1 * Own(2)) + Own(3) * 50.0, Hop = std::floor(Hops), Into = Hops - Hop;
 		const auto Off = [&](double N, uint32_t C) { return 0.35 * (FFAnimal::Chance(uint32_t(int64_t(N)), uint32_t(Index), 40u + C) * 2.0 - 1.0); };
 		const double S = FFAnimal::Smooth(0.0, 0.06, Into);
-		Spot Is{Wide * std::sin(Angle) + Off(Hop - 1, 0) * (1 - S) + Off(Hop, 0) * S, Wide * std::cos(Angle) + Off(Hop - 1, 1) * (1 - S) + Off(Hop, 1) * S, 0.14 * 4.0 * S * (1.0 - S)};
+		Spot Is{Ring * std::sin(Angle) + Off(Hop - 1, 0) * (1 - S) + Off(Hop, 0) * S, Ring * std::cos(Angle) + Off(Hop - 1, 1) * (1 - S) + Off(Hop, 1) * S, 0.14 * 4.0 * S * (1.0 - S)};
 		// Not all of them at once.
 		const double T = std::max(Gone - 0.7 * Own(4), 0.0);
 		const double Way = AwayFrom + 0.9 * (Own(5) - 0.5);

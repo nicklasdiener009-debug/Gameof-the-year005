@@ -31,8 +31,15 @@ fn two(wary: bool) -> (World, PlayerId, PlayerId) {
 }
 
 fn nearest(w: &World, from: Pos) -> Seen {
-    let far = |a: &Seen| Pos::new(a.x, 0, a.z).distance2(Pos::new(from.x, 0, from.z));
-    w.game_near(w.step(), &[(0, 0)], u64::MAX).into_iter().filter(|a| a.kind == 0).min_by_key(far).expect("deer")
+    nearest_beyond(w, from, 0)
+}
+
+/// The nearest deer that is not already this near.
+fn nearest_beyond(w: &World, from: Pos, near: u64) -> Seen {
+    let place = |a: &Seen| Pos::new(a.x, 0, a.z);
+    let from = Pos::new(from.x, 0, from.z);
+    let deer = w.game_near(w.step(), &[(0, 0)], u64::MAX).into_iter().filter(|a| a.kind == 0);
+    deer.filter(|a| near == 0 || !place(a).within(from, near)).min_by_key(|a| place(a).distance2(from)).expect("deer")
 }
 
 /// Runs straight at an animal until it is this near. Says whether it got there.
@@ -115,7 +122,7 @@ fn an_arrow_brings_meat_and_hides_to_one_of_two() {
 #[test]
 fn who_runs_up_sends_it_off() {
     let (mut w, a, _) = two(true);
-    let deer = nearest(&w, pos(&w, a));
+    let deer = nearest_beyond(&w, pos(&w, a), 40_000);
     assert!(approach(&mut w, a, deer.id, 25_000));
     assert!(w.game(deer.id, w.step()).unwrap().fleeing);
     let again = loaded(&w, &w.sections()).unwrap();

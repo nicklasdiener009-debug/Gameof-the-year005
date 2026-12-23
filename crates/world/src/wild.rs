@@ -39,24 +39,30 @@ fn herd(i: u64) -> (u64, u64) {
     }
 }
 
+/// Around which start a herd lives, and whether near it. Shifted from one fifteen to the next, so that every start has
+/// every kind.
+fn around(herd: (u64, u64), starts: u64) -> (u64, bool) {
+    ((herd.0 + herd.1) % starts, herd.0 % 3 != 2)
+}
+
 /// Beside the others of its herd, on dry, gentle ground of the kind it likes.
 fn home(map: &Map, seed: u64, i: u64, starts: u64) -> (i32, i32) {
     let herd = herd(i);
     let kind = herd.1.min(2);
-    let (cx, cz) = middle(map, seed, herd.0 * 5 + herd.1, kind, starts);
+    let (cx, cz) = middle(map, seed, herd, kind, starts);
     let at = |c: i32, r: u64| (i64::from(c) + (r % (2 * HERD_MM as u64 + 1)) as i64 - HERD_MM) as i32;
     let spots = (0..16u64).map(|n| mix(seed ^ 0xB3A5, i + 1, n)).map(|r| (at(cx, r), at(cz, r >> 32)));
     spots.into_iter().find(|(x, z)| fit(map, *x, *z)).unwrap_or((cx, cz))
 }
 
 /// The middle of a herd. If the land offers no good place, a start: somebody will chase it away.
-fn middle(map: &Map, seed: u64, herd: u64, kind: u64, starts: u64) -> (i32, i32) {
-    let near = herd % 3 != 2;
-    let centre = map.start(ff_api::TeamId((herd % starts) as u16));
+fn middle(map: &Map, seed: u64, herd: (u64, u64), kind: u64, starts: u64) -> (i32, i32) {
+    let (start, near) = around(herd, starts);
+    let centre = map.start(ff_api::TeamId(start as u16));
     let reach = if near { FAR_MM } else { ANYWHERE_MM };
     let mut plain = None;
     for n in 0..64u64 {
-        let r = mix(seed ^ 0x57A6, herd + 1, n);
+        let r = mix(seed ^ 0x57A6, herd.0 * 5 + herd.1 + 1, n);
         let span = 2 * reach as u64 + 1;
         let (dx, dz) = (((r % span) as i64) - reach, (((r >> 32) % span) as i64) - reach);
         if dx.abs() < NEAR_MM && dz.abs() < NEAR_MM {
@@ -225,6 +231,21 @@ impl World {
         }
         for s in kept.iter().chain(&waits) {
             self.count(|b| &mut b.gathered, &[(s.item, s.amount)]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_team_of_the_big_map_has_every_kind_near_its_start() {
+        for start in 0..5 {
+            for kind in 0..3 {
+                let mine = |i: &u64| herd(*i).1.min(2) == kind && around(herd(*i), 5) == (start, true);
+                assert!((0..150).any(|i| mine(&i)), "none of kind {kind} at start {start}");
+            }
         }
     }
 }
