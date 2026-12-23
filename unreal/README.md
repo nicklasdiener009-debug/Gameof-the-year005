@@ -72,6 +72,14 @@ marks and chimneys from `WORKS` in `Make/factory_parts/standin.py`.
 Rain and leaves follow `ff_weather`, the same for every player. `-FFWeather=hour=18.5,rain=0.6` holds the weather still (`dry=1`, `turned=1` or `snow=1` the season)
 for a film; without it, runs without a person have none.
 
+## Light and colours
+
+`Data/light.json` holds the whole look: the late afternoon of films at the top, then the running game's light for eight
+hours of the day and for a closed sky. `FFSky.cpp` goes smoothly from one to the next (`FFMood.h`, no engine in it) and
+moves sun and moon. The palette of the picture is `Make/grade.py`, the sky with its clouds, stars and moon dial `Make/sky.py`.
+`python3 Make/look_preview.py FOLDER [picture ...]` shows every hour without Unreal, and what the colours do to pictures
+of the game. In the game: `-FFWeather=hour=20`.
+
 ## Looking at a model
 
     python3 unreal/make.py look --job=FOLDER --out=FOLDER

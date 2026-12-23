@@ -13,7 +13,7 @@ Everything sits still on a piece that moves, because it counts from the model an
 LAYERS = {
     "Glow": 0.0, "Cool": 0.0, "Vary": 0.25, "Dirt": 0.7, "Soot": 1.0, "Damp": 0.0, "DampHeight": 0.5,
     "Wear": 0.6, "WearRough": 0.5, "WearMetal": 0.0, "WearWidth": 0.5, "Relief": 1.0,
-    "WearColour": (0.30, 0.22, 0.14), "DirtColour": (0.035, 0.028, 0.022),
+    "WearColour": (0.30, 0.22, 0.14), "DirtColour": (0.027, 0.027, 0.028),
 }
 
 # C, ORM: the scan. V, Piece: the vertex colours. P: place in the model in centimetres.
@@ -34,7 +34,7 @@ for (int k = 0; k < 6; k++) {
 }
 float big = noise.x, small = noise.y;
 float3 c = C * lerp(1.0 - Vary, 1.0 + 0.45 * Vary, Piece);
-c *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(1.06, 1.0, 0.91), float3(0.95, 1.0, 1.06), frac(Piece * 7.31)), saturate(Vary * 2.0));
+c *= lerp(float3(1.0, 1.0, 1.0), lerp(float3(1.07, 1.0, 0.90), float3(0.90, 0.99, 1.09), frac(Piece * 7.31)), saturate(Vary * 2.0));
 c *= lerp(0.86, 1.10, big);
 float r = ORM.g * lerp(0.92, 1.10, big), m = ORM.b;
 float open = saturate(V.g);
@@ -46,7 +46,7 @@ c = lerp(c, DirtColour * (0.7 + 0.6 * small), d * 0.8); r = lerp(r, 0.92, d * 0.
 float wet = Damp * smoothstep(DampHeight * 100.0 * (0.45 + big), 0.0, P.z);
 c *= lerp(1.0, 0.48, wet); r = lerp(r, r * 0.55, wet);
 float s = saturate(V.b * 1.35 - (big - 0.35) * 0.7 * step(0.01, V.b)) * Soot;
-c = lerp(c, float3(0.011, 0.010, 0.009), s * 0.92); r = lerp(r, 0.94, s * 0.85); m *= 1.0 - s * 0.9;
+c = lerp(c, float3(0.009, 0.010, 0.012), s * 0.92); r = lerp(r, 0.94, s * 0.85); m *= 1.0 - s * 0.9;
 Rough = saturate(r); Metal = saturate(m); Shade = ORM.r * lerp(0.35, 1.0, open);
 return c;
 """
