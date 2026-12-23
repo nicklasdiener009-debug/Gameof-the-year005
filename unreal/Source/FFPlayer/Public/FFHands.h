@@ -91,7 +91,9 @@ private:
 	/// Says what has happened to the team: who came and went, and what is new for it.
 	void Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& Note);
 	void Tell(UFFLinkSubsystem& Game, const FfHands& Hands, bool bAway);
-	void Help(const FfHands& Hands);
+	void Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands& Hands);
+	/// What the thing in hand costs and how much of it the bag holds: empty if that isn't known.
+	FString Lacking(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfLook& Look) const;
 	/// What is being dug by hand and how much of it the bag holds: empty while nothing is.
 	FString Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const;
 	void Say(const FString& Text, bool bBad);
