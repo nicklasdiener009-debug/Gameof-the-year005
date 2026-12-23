@@ -1,7 +1,8 @@
 //! Tells `ff-sound` what stands, runs and walks around the player. It decides what is heard.
 
 use crate::draw::{state, Drawing, SHAFT};
-use ff_api::{BuildKind, EntityId, Event, PlayerCommand};
+use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, RaidSide, Solids};
+use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
 use ff_client_core::{Client, Happened, Moving, NearMachine, Shape, SwordDoing};
 use ff_content::{ItemId, StructureId};
@@ -32,6 +33,18 @@ const BUILT_AT_ONCE: usize = 3;
 const STRIKES_EVERY: f64 = 0.9;
 /// Seconds for which the music is asked for its cue, so that the sound card's thread sees it.
 const CUE: f64 = 2.0;
+/// A roof is looked for above the head, up to this far above the feet.
+const HEAD_MM: i32 = 2100;
+const ROOF_MM: i32 = 12_000;
+/// The number of the cave of the big map in `lands.json`.
+const CAVE: usize = 19;
+/// Metres a second below which a horse or a cart stands.
+const MOVES: f64 = 0.2;
+/// Metres between two hoof falls, and seconds between two beginnings of rolling wheels.
+const HOOF_EVERY: f64 = 0.8;
+const ROLLS_EVERY: f64 = 4.5;
+/// The snow of a season covers the ground from this share of 1000.
+const SNOWED: u16 = 500;
 
 /// What only the engine knows.
 #[derive(Clone, Copy, Debug, Default)]
@@ -88,6 +101,8 @@ pub struct Listening {
     next: f64,
     next_far: f64,
     land: Land,
+    /// Whether walls or a roof close the player in, looked at with the machines.
+    room: Room,
     build: usize,
     remove: usize,
     /// When each player who gathers or crafts strikes next.
@@ -98,6 +113,13 @@ pub struct Listening {
     /// Who holds a sword, and whether they strike.
     armed: BTreeMap<u32, bool>,
     events: Vec<String>,
+    /// When the next hoof falls and the wheels roll on, by horse or cart.
+    rolling: BTreeMap<u32, (f64, f64)>,
+    /// Machines of the own team whose key part raiders pulled in the raid that is on.
+    robbed: Vec<EntityId>,
+    /// The cue of a raid that just ended, as [`Mood::cue`] counts, and until when.
+    raid_cue: (u8, f64),
+    defends: bool,
 }
 
 impl Listening {
@@ -117,6 +139,7 @@ impl Listening {
             next: 0.0,
             next_far: 0.0,
             land: Land::default(),
+            room: Room::Open,
             build,
             remove,
             working: BTreeMap::new(),
@@ -124,6 +147,10 @@ impl Listening {
             ended: false,
             armed: BTreeMap::new(),
             events: vec![],
+            rolling: BTreeMap::new(),
+            robbed: vec![],
+            raid_cue: (0, 0.0),
+            defends: false,
         };
         Ok((new, speaker))
     }
@@ -137,6 +164,12 @@ impl Listening {
     /// The game events heard by the last [`Listening::hear`] and [`Listening::told`], for tests.
     pub fn events(&self) -> &[String] {
         &self.events
+    }
+
+    /// What closes the player in, for tests.
+    #[doc(hidden)]
+    pub fn room(&self) -> Room {
+        self.room
     }
 
     fn event(&mut self, name: &str, which: usize, at: Option<Place>) {
@@ -238,12 +271,60 @@ impl Listening {
             if matches!(h, Happened::Event(Event::StageReached { .. } | Event::Finished {})) {
                 self.cue_until = self.now + CUE;
             }
+            if let Happened::Event(e) = h {
+                self.raid(e);
+            }
             // Many at once are one.
             if !said.contains(&name) {
                 self.event(&name, which, at);
                 said.push(name);
             }
         }
+    }
+
+    /// Who was raided hears at the end whether something is gone.
+    fn raid(&mut self, e: &Event) {
+        match *e {
+            Event::RaidStarted { side, .. } => {
+                self.defends = matches!(side, RaidSide::Raided {});
+                self.robbed.clear();
+            }
+            Event::PartStolen { machine, .. } => self.robbed.push(machine),
+            Event::PartBack { machine } => self.robbed.retain(|m| *m != machine),
+            Event::RaidEnded { counted, .. } => {
+                if std::mem::take(&mut self.defends) && counted {
+                    let lost = !self.robbed.is_empty();
+                    self.raid_cue = (if lost { 3 } else { 2 }, self.now + CUE);
+                }
+                self.robbed.clear();
+            }
+            _ => {}
+        }
+    }
+
+    /// Hooves of horses that go, and the wheels of carts.
+    fn riding(&mut self, client: &Client) {
+        let horses = client.vehicles().iter().map(|v| (v.entity.0, v.feet, f64::from(v.speed), false));
+        let carts = client.carts().iter().map(|c| (c.entity.0, c.feet, c.speed, true));
+        let mut rolling = BTreeMap::new();
+        for (key, feet, speed, cart) in horses.chain(carts) {
+            let speed = speed.abs() / 1000.0;
+            if speed < MOVES {
+                continue;
+            }
+            let at = feet.map(|mm| (mm / 1000.0) as f32);
+            let (mut hoof, mut wheels) = self.rolling.get(&key).copied().unwrap_or((self.now, self.now));
+            if self.now >= hoof {
+                self.play("hoof", Some(at), 1.0);
+                hoof = self.now + (HOOF_EVERY / speed).clamp(0.14, 0.6);
+            }
+            if cart && self.now >= wheels {
+                self.play("wheel_rolls", Some(at), 1.0);
+                wheels = self.now + ROLLS_EVERY;
+            }
+            rolling.insert(key, (hoof, wheels));
+        }
+        self.rolling = rolling;
     }
 
     /// Picks and hammers of those who gather or craft.
@@ -307,6 +388,7 @@ impl Listening {
         if far || self.now >= self.next {
             self.next = self.now + LOOKS;
             let near = client.near(client.me().feet, if far { FAR } else { NEAR } * 1000.0);
+            self.room = room(client);
             near.machines.iter().for_each(|m| self.machine(client, drawing, m));
             if far {
                 self.next_far = self.now + FAR_LOOKS;
@@ -326,6 +408,7 @@ impl Listening {
         self.happened(client, client.happened());
         self.workers(client);
         self.swords(client);
+        self.riding(client);
         // The same for every player, from the tick alone.
         let sky = ff_weather::at(0, tick);
         let share = |n: i32| n as f32 / ff_weather::ALL as f32;
@@ -336,17 +419,20 @@ impl Listening {
 
         self.ear.head(now.head);
         let Land { trees, water } = self.land;
-        self.ear.air(Air { wind, trees, night, room: Room::Open, water });
+        self.ear.air(Air { wind, trees, night, room: self.room, water });
         self.ear.rain(rain);
         let map = client.land();
         // The big map has chests of its own now; only an expedition has other spots.
         let away = map.blocks().spots.iter().any(|s| s.kind != "cache");
         let region = if away { 0 } else { region(client, now.head.at) };
-        let land = if away { expedition(map.places(), now.head.at) } else { region.into() };
+        let land = match () {
+            () if away => expedition(map.places(), now.head.at),
+            () => at_place(map.places(), now.head.at).unwrap_or(region.into()),
+        };
         self.ear.land(land);
         self.ear.walkers(&walkers(client), now.seconds);
         self.ear.look(clock, self.post.played());
-        self.post.hand_over(&mut self.ear, now.head, Room::Open, now.volumes);
+        self.post.hand_over(&mut self.ear, now.head, self.room, now.volumes);
         let raid = &client.progress().raid;
         let tension = match () {
             () if raid.raiding || raid.raided => 1.0,
@@ -359,8 +445,12 @@ impl Listening {
             () => 0,
         };
         // Blows silence the music by themselves.
-        // Cue 1: a stage is finished.
-        let cue = u8::from(self.now < self.cue_until);
+        // Cue 1: a stage is finished; 2 and 3: a raid held off, or not.
+        let cue = match () {
+            () if self.now < self.cue_until => 1,
+            () if self.now < self.raid_cue.1 => self.raid_cue.0,
+            () => 0,
+        };
         let own = client.content().stage(client.progress().stage).map_or(1, |s| s.order.clamp(1, 5) as u8);
         // Once the great clock runs, its twelfth stroke sounds for everybody.
         let stage = if client.progress().great_clock >= 5 { 5 } else { own };
@@ -588,6 +678,52 @@ fn expedition(places: &[ff_terrain::Place], head: Place) -> usize {
     house.map_or(whole, |h| h.1)
 }
 
+/// The number in `lands.json` of a place on the big map that one stands at.
+fn at_place(places: &[ff_terrain::Place], head: Place) -> Option<usize> {
+    // With how far each reaches, in metres.
+    const PLACES: [(&str, f32); 10] = [
+        ("town", 70.0),
+        ("village", 35.0),
+        ("ruin", 25.0),
+        ("cave", 20.0),
+        ("shrine", 20.0),
+        ("wreck", 20.0),
+        ("watchtower", 20.0),
+        ("old_workshop", 25.0),
+        ("raid_camp", 30.0),
+        ("visitor_gate", 25.0),
+    ];
+    /// The extraction maps and their houses come before these.
+    const FIRST: usize = 16;
+    places.iter().find_map(|p| {
+        let n = PLACES.iter().position(|(kind, _)| p.kind == *kind)?;
+        let (x, z) = (p.x as f32 / 1000.0 - head[0], p.z as f32 / 1000.0 - head[2]);
+        (x * x + z * z < PLACES[n].1 * PLACES[n].1).then_some(FIRST + n)
+    })
+}
+
+/// Under a roof or an upper floor it sounds like a hall; under rock, like a cave.
+fn room(client: &Client) -> Room {
+    let feet = client.me().feet;
+    let [x, y, z] = feet.map(|mm| mm as i32);
+    let above = Box3 {
+        low: Pos { x: x - 100, y: y + HEAD_MM, z: z - 100 },
+        high: Pos { x: x + 100, y: y + ROOF_MM, z: z + 100 },
+    };
+    let mut covered = false;
+    let map: &ff_terrain::Map = client.land();
+    (map, client.building()).solids(&above, &mut |_| covered = true);
+    let head = feet.map(|mm| (mm / 1000.0) as f32);
+    let mine =
+        map.blocks().spots.iter().any(|s| s.kind != "cache") && matches!(expedition(map.places(), head), 7 | 14 | 15);
+    let rock = mine || at_place(map.places(), head) == Some(CAVE);
+    match () {
+        () if !covered => Room::Open,
+        () if rock => Room::Cave,
+        () => Room::Hall,
+    }
+}
+
 /// Whose land the player stands on: 0 the wild, then the regions in their order.
 fn region(client: &Client, head: Place) -> u8 {
     let [x, z] = [head[0], head[2]].map(|m| (m * 1000.0) as i32);
@@ -603,11 +739,15 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         // The core doesn't tell armour yet. Until it does, all wear cloth.
         Walker { key, at, ground: ground(client, feet), in_air, armour: 0.0, own, friend }
     };
+    let rides =
+        |player: Option<ff_api::PlayerId>| player.is_some() && client.vehicles().iter().any(|v| v.rider == player);
+    let on_foot = client.others().iter().filter(|o| !rides(Some(o.player)));
     // Only strangers turn the factory down, or it would swell with every step of the own team.
-    let others = client.others().iter().map(|o| {
+    let others = on_foot.map(|o| {
         walker(u64::from(o.player.0) + 1, o.feet, o.moving.has(Moving::IN_AIR), false, o.team == client.team())
     });
-    std::iter::once(walker(0, me.feet, !me.on_ground, true, true)).chain(others).collect()
+    let own = (!rides(client.player())).then(|| walker(0, me.feet, !me.on_ground, true, true));
+    own.into_iter().chain(others).collect()
 }
 
 /// Its place in the list `grounds` of the sounds: the kinds of the land in their order, then
@@ -615,6 +755,7 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
 fn ground(client: &Client, feet: [f64; 3]) -> usize {
     const WATER: usize = 6;
     const WOOD: usize = 13;
+    const SNOW: usize = 11;
     let [x, y, z] = feet.map(|mm| mm as i32);
     let land = client.land().land();
     let height = land.height(x, z);
@@ -623,7 +764,14 @@ fn ground(client: &Client, feet: [f64; 3]) -> usize {
     } else if land.water(x, z).is_some_and(|w| w > y + 30) {
         WATER
     } else {
-        land.ground(x, z) as usize
+        let kind = land.ground(x, z) as usize;
+        let snowed = client.content().season_look(client.moment().0)[2] >= SNOWED;
+        // Grass, forest, heath and road.
+        if snowed && matches!(kind, 0 | 1 | 2 | 5) {
+            SNOW
+        } else {
+            kind
+        }
     }
 }
 
@@ -661,5 +809,20 @@ mod tests {
         assert_eq!(expedition(&kings, [201.0, 0.0, 0.0]), 9);
         assert_eq!(expedition(&[at("great_headframe", 0)], [500.0, 0.0, 0.0]), 7);
         assert_eq!(expedition(&[at("sunken_abbey", 0)], [0.0; 3]), 6);
+    }
+
+    #[test]
+    fn the_cave_keeps_its_number() {
+        let book = ff_sound::Book::new().unwrap();
+        assert_eq!(book.lands[super::CAVE].name, "cave");
+    }
+
+    #[test]
+    fn places_of_the_big_map_have_their_sound() {
+        let places =
+            [Place { kind: "village".into(), x: 100_000, z: 0 }, Place { kind: "visitor_gate".into(), x: 0, z: 0 }];
+        assert_eq!(super::at_place(&places, [130.0, 0.0, 0.0]), Some(17));
+        assert_eq!(super::at_place(&places, [0.0; 3]), Some(25));
+        assert_eq!(super::at_place(&places, [50.0, 0.0, 50.0]), None);
     }
 }

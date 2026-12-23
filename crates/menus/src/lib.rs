@@ -207,7 +207,7 @@ const NOTICE: f64 = 2.6;
 pub struct Menus {
     pub play: Play,
     /// What the player can set, with its value now: "view" (degrees from left to right), "mouse",
-    /// "camera", "sound", "machines", "music" (percent), "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
+    /// "camera", "sound", "machines", "people", "around", "interface", "music" (percent), "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
     /// of all menus in percent, which is carried out here. The page shows only what is here.
     pub settings: serde_json::Map<String, Value>,
     names: BTreeMap<String, String>,
@@ -341,6 +341,9 @@ impl Menus {
     }
 
     pub fn close(&mut self) {
+        if matches!(self.open, Some(Screen::Chest(_))) {
+            self.wants.push(Want::Sound("chest_shuts"));
+        }
         self.open = self.before.then_some(Screen::Start);
         self.asked = f64::NEG_INFINITY;
     }
