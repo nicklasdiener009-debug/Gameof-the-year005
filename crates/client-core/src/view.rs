@@ -104,6 +104,8 @@ pub struct RoundNews {
     pub ends: u64,
     /// When the exit lets this player out.
     pub leaves: Option<u64>,
+    /// How much the guards are after this player's group, 0 to 3.
+    pub danger: u8,
     /// Those within 10 m: number, item and how many. `PlayerCommand::Take` takes from one.
     pub chests: Vec<(EntityId, ItemId, u32)>,
 }
@@ -1040,7 +1042,8 @@ impl View {
             | PlayerCommand::SetRoute { .. }
             | PlayerCommand::AssignCart { .. }
             | PlayerCommand::OfferTrade { .. }
-            | PlayerCommand::RobCart { .. } => {
+            | PlayerCommand::RobCart { .. }
+            | PlayerCommand::RobStore { .. } => {
                 return Err(Refusal::NoSuchThing {});
             }
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => {
@@ -1136,7 +1139,7 @@ impl View {
             PlayerCommand::CraftByHand { recipe, .. } => self.may(|u| u.recipes.contains(recipe))?,
             PlayerCommand::Draw {} if self.walker.riding.is_some() => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
-            PlayerCommand::Equip { .. } => {}
+            PlayerCommand::Equip { .. } | PlayerCommand::Mend { .. } => {}
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} | PlayerCommand::SetCrest { .. } => {}
             PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => {}
             PlayerCommand::SetLook { look } => {

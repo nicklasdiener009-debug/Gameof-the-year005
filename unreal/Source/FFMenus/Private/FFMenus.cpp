@@ -39,6 +39,9 @@ namespace
 	constexpr FOwn Owns[] = {
 		{TEXT("sound"), 0.0, 100.0, TEXT("ff.Volume")},
 		{TEXT("machines"), 0.0, 100.0, TEXT("ff.VolumeMachines")},
+		{TEXT("people"), 0.0, 100.0, TEXT("ff.VolumePeople")},
+		{TEXT("around"), 0.0, 100.0, TEXT("ff.VolumeAround")},
+		{TEXT("interface"), 0.0, 100.0, TEXT("ff.VolumeInterface")},
 		{TEXT("music"), 0.0, 100.0, TEXT("ff.VolumeMusic")},
 		// The library draws all menus in this size.
 		{TEXT("text"), 80.0, 115.0, nullptr},

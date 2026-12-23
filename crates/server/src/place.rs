@@ -6,13 +6,15 @@ use crate::guest::{Guest, News};
 use crate::server::{say, Options};
 use ff_api::Refusal;
 use ff_base::{Section, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
-use ff_net::{ConnectionId, Listener};
+use ff_net::ConnectionId;
 use ff_protocol::ServerMessage;
 use ff_save::{Head, State, Store};
-use std::time::{Duration, Instant};
 
 /// The next part of a snapshot waits while more bytes than this wait for a slow line.
-const ROOM_FOR_PARTS: usize = 256 << 10;
+pub(crate) const ROOM_FOR_PARTS: usize = 256 << 10;
+/// The world never runs further ahead of its log than this: 2 seconds. On a disk that is slower
+/// still, everything waits for it.
+const MOST_AHEAD: u64 = 2 * STEPS_PER_SECOND;
 
 /// What the guests of a place are to be told.
 pub(crate) type Out = Vec<(ConnectionId, Vec<ServerMessage>)>;
@@ -41,11 +43,13 @@ impl Place {
         Ok(self.game.carry_out(entry))
     }
 
-    /// Gives the time it took.
-    pub fn flush(&mut self) -> Result<Duration, String> {
-        let start = Instant::now();
-        self.store.flush(self.game.step()).map_err(|e| e.to_string())?;
-        Ok(start.elapsed())
+    pub fn flush(&mut self) -> Result<(), String> {
+        self.store.flush(self.game.step()).map_err(|e| e.to_string())
+    }
+
+    /// Whether everything of the world as it was at `step` is on disk.
+    pub fn is_safe(&self, step: u64) -> bool {
+        self.store.flushed_up_to() >= step
     }
 
     /// One step of the world, and what happened in it is kept for the guests.
@@ -57,16 +61,17 @@ impl Place {
         self.news.events.extend(events);
     }
 
-    /// After a tick: hashes, flushes and saves, and only then what the guests are told.
-    /// `players`: how many play on the server. The caller forgets the news once it has sent.
+    /// After a tick: hashes, flushes and saves, and what the guests are to be told. It must
+    /// wait until the world as it is now `is_safe`. `players`: how many play here. `room`: whether
+    /// a guest's line has room for more of a snapshot. The caller forgets the news afterwards.
     pub fn after_tick<'a>(
         &mut self,
         options: &Options,
         content: [u8; 32],
         players: usize,
         guests: impl Iterator<Item = (ConnectionId, &'a mut Guest)>,
-        listener: &Listener,
-    ) -> Result<(Out, Option<Duration>), String> {
+        room: impl Fn(ConnectionId) -> bool,
+    ) -> Result<Out, String> {
         let step = self.game.step();
         let due = |every: u64| step.is_multiple_of(every.next_multiple_of(STEPS_PER_TICK));
         // Once a second is enough, also when a save fails again and again.
@@ -81,9 +86,10 @@ impl Place {
         if let Some((head, _)) = state.as_ref().filter(|_| hash_due) {
             self.store.hash(step, head.hash).map_err(|e| e.to_string())?;
         }
-        let mut flushed = None;
-        if players > 0 || step.is_multiple_of(STEPS_PER_SECOND) {
-            flushed = Some(self.flush()?);
+        if !self.is_safe(step.saturating_sub(MOST_AHEAD)) {
+            self.flush()?;
+        } else if players > 0 || step.is_multiple_of(STEPS_PER_SECOND) {
+            self.store.flush_soon(step).map_err(|e| e.to_string())?;
         }
         if let Some((head, sections)) = state.filter(|_| save_due) {
             self.save(head, sections)?;
@@ -97,20 +103,16 @@ impl Place {
                 Err(e) => say(&format!("WARNING: a save failed, only the log goes on. Is the disk full? {e}")),
             }
         }
-        // The rule of the house: nothing leaves before it is safe.
-        if players > 0 && !self.store.may_leave(step - 1) {
-            return Err("the log is behind the world".into());
-        }
         self.news.doings.tick(&self.game.world);
         let mut out = Vec::new();
         for (id, guest) in guests {
-            out.push((id, guest.tell(&self.game, &mut self.news, listener.waiting(id) < ROOM_FOR_PARTS)));
+            out.push((id, guest.tell(&self.game, &mut self.news, room(id))));
         }
-        Ok((out, flushed))
+        Ok(out)
     }
 
     fn save(&mut self, head: Head, sections: Vec<Section>) -> Result<(), String> {
-        match self.store.begin_save(head, sections) {
+        match self.store.begin_save_soon(head, sections) {
             Ok(()) => Ok(()),
             Err(e @ ff_save::Error::SaveRunning) => {
                 say(&format!("no save now: {e}"));

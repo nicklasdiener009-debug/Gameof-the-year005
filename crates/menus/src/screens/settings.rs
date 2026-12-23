@@ -46,6 +46,9 @@ const KNOBS: [(&str, &[Knob]); 4] = [
         &[
             range("sound", 0.0, 100.0, 5.0, "settings.percent"),
             range("machines", 0.0, 100.0, 5.0, "settings.percent"),
+            range("people", 0.0, 100.0, 5.0, "settings.percent"),
+            range("around", 0.0, 100.0, 5.0, "settings.percent"),
+            range("interface", 0.0, 100.0, 5.0, "settings.percent"),
             range("music", 0.0, 100.0, 5.0, "settings.percent"),
         ],
     ),

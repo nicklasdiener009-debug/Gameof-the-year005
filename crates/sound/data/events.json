@@ -36,8 +36,8 @@
     "RouteGone": "menu_close",
     "WallStands": "build",
     "InSack": "pick_up",
-    "Struck": ["hit_body", "hit_mail", "hit_plate", "hit_fist"],
-    "Blocked": ["blade_guard", "fists_block"],
+    "Struck": ["hit_body", "hit_mail", "hit_plate", "hit_fist", "hit_arrow"],
+    "Blocked": ["blade_guard", "fists_block", "arrow_on_shield"],
     "Clashed": "blade_clash",
     "Fell": "body_falls",
     "GotUp": "armour_leather",
@@ -54,7 +54,9 @@
     "FindFell": "wall_falls",
     "FindOpened": "stage_reached",
     "FindGone": "menu_close",
-    "OrderNews": "market_coins"
+    "OrderNews": "market_coins",
+    "Noticed": "guard_call",
+    "Danger": "ruin_bell"
   },
   "PlayerCommand": {
     "Mark": "menu_press",
@@ -109,12 +111,14 @@
     "Draw": "sword_draw",
     "Sheathe": "sword_sheathe",
     "Equip": {"silent": "chosen on a screen; the buttons there are heard"},
+    "Mend": {"silent": "chosen on a screen; the buttons there are heard"},
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
     "RemoveMany": {"silent": "heard as each removal in the site changes"},
     "Replace": {"silent": "heard as SiteChange.Relay"},
     "Refit": {"silent": "heard as SiteChange.Refit"},
     "OfferTrade": {"silent": "a word on a notice board"},
-    "RobCart": {"silent": "heard as Event.InSack and CartRobbed"}
+    "RobCart": {"silent": "heard as Event.InSack and CartRobbed"},
+    "RobStore": {"silent": "heard as Event.InSack"}
   },
   "ServerCommand": {
     "Started": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
@@ -126,6 +130,7 @@
     "TripOpened": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "TurnAway": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "VisitRaid": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "CarryPieces": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "VisitSettled": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Join": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Leave": {"silent": "never reaches a player as it is; what they hear of it is an Event"},

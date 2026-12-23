@@ -262,6 +262,18 @@ impl Fights {
         self.own.as_ref().map(|o| &o.now)
     }
 
+    /// Breath of the own fighter and what its next strike or shot takes, 1 is a full breath. Only for showing it.
+    pub fn breath(&self) -> Option<(f32, f32)> {
+        let f = self.own()?;
+        let cost = match self.rules.spell(f) {
+            Some(spell) => spell.cost,
+            None if f.gear.weapon == ff_combat::BOW => self.rules.bow.cost,
+            None => self.rules.strike.cost,
+        };
+        // a fighter counts breath in thousandths of a point, and a full one has 100 points
+        Some((f.stamina as f32 / 100_000.0, cost as f32 / 100.0))
+    }
+
     /// Others with a sword in the hand.
     pub fn heard(&mut self, step: u64, list: Vec<Blade>) {
         for blade in list {

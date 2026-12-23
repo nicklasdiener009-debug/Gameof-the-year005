@@ -1,6 +1,6 @@
-step 0
-state hash 506cbec9a1a99e3f07a930cfbd536888
-sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 2, raids 3, fights 1, round 2, people 1
+step 24003
+state hash 3c7622144d8fea548ef0352755716185
+sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 2, raids 3, fights 1, guests 1, people 1
 
 # True with every content
 epoch 1
@@ -8,25 +8,43 @@ team 0: stage settlement
 team 0: has first_camp
 team 1: stage settlement
 team 1: has first_camp
-player 1: red of team 0, at -128000 4990 0
+player 1: Ada of team 0, at -128000 4990 0
 player 1: here true, put away false
-player 1: 0 commands done, 0 answers
-player 2: blue of team 1, at 128000 -4990 0
+player 1: 1 commands done, 1 answers
+player 2: Bea of team 0, at -128000 4990 0
 player 2: here true, put away false
-player 2: 0 commands done, 0 answers
-goods: plank 2
-raid hour ahead: None
-team 0: bound false, raided false
+player 2: 1 commands done, 1 answers
+player 3: Cy of team 1, at 128000 -4990 0
+player 3: here true, put away false
+player 3: 0 commands done, 0 answers
+player 4: stays of team 32775, at 2000 170 0
+player 4: here true, put away false
+player 5: goes of team 32775, at 2000 170 0
+player 5: here true, put away false
+goods: plank 10
+raid hour ahead: Some((500000, 8000))
+team 0: bound true, raided true
 team 1: bound false, raided false
+raid 7: team 32775 raids team 0 as raid 0
+player 1: seen at tick 8000
+player 2: seen at tick 8000
+player 3: seen at tick 8000
+team 0: played 8000 ticks
+team 1: played 8000 ticks
+team 0: played today
+team 1: played today
 fights: clock since step 0
 
 # True with the content of that day
 team 0: 0 coins
-team 0: its stage still needs foundation_course 180, builders_hoist 120
+team 0: its stage still needs foundation_course 330, builders_hoist 220
 team 0: can still buy today nothing
 team 1: 0 coins
 team 1: its stage still needs foundation_course 180, builders_hoist 120
 team 1: can still buy today nothing
-player 1: carries plank 1
-player 2: carries plank 1
+player 1: carries nothing
+player 2: carries nothing
+player 3: carries nothing
+player 4: carries plank 5
+player 5: carries plank 5
 in work by hand: nothing

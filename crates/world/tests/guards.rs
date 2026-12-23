@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::{Pos, STEPS_PER_SECOND};
-use ff_combat::{BRACE, POWER, SWING, WIND};
+use ff_combat::{maths, Field, BRACE, POWER, SWING, WIND};
 use ff_terrain::{Blocks, Map, Pack, Place, Spot};
 use ff_world::World;
 use std::sync::Arc;
@@ -95,8 +95,7 @@ fn a_guard_fights_and_what_the_fallen_leave_is_picked_up() {
 
     // Bo draws and strikes the guard until it falls.
     let guard_at = |w: &World| w.guards().next().map(|(_, at, _)| at);
-    let near = guard_at(&w).unwrap();
-    walk(&mut w, bo, Pos::new(near.x, near.y, near.z - 8000));
+    // It has seen him by now, so he draws where he is.
     act_as(&mut w, bo, PlayerCommand::Draw {});
     w.take_events();
     let mut held = false;
@@ -104,28 +103,26 @@ fn a_guard_fights_and_what_the_fallen_leave_is_picked_up() {
         assert!(n < 120 * STEPS_PER_SECOND, "the guard still stands");
         let Some(there) = guard_at(&w) else { break };
         let (dx, dz) = (there.x - pos(&w, bo).x, there.z - pos(&w, bo).z);
-        let turn = if dz.abs() >= dx.abs() {
-            if dz > 0 {
-                0
-            } else {
-                32_768
-            }
-        } else if dx > 0 {
-            16_384
-        } else {
-            49_152
-        };
+        // a fight counts to the left
+        let turn = Field::looks(maths::atan2(i64::from(-dx), i64::from(dz)));
         // He holds against the guard's strikes, as a player would, and strikes in between.
         let guard = w.guards().next().map(|(id, ..)| id).unwrap();
         let comes = w.fights().fighter(guard).filter(|f| matches!(f.phase, WIND | SWING)).map(|f| f.side);
-        let (yaw, buttons) = match comes {
-            Some(side) => (if side > 0 { 70_000 } else { -70_000 }, BRACE),
-            None => (-70_000, if n % 100 < 20 { POWER } else { 0 }),
+        let own = w.fights().fighter(bo).map_or((0, 0, 0), |f| (f.phase, f.t, f.spent));
+        let ((yaw, pitch), buttons) = match comes {
+            // where on the clock the blow comes from, seen by him
+            Some(side) => {
+                let out = |n: i64| ((n * 40_000) >> 20) as i32;
+                ((out(maths::sin(side)), 30_000 + out(maths::cos(side))), BRACE)
+            }
+            // held until the arm is back
+            None if own.0 == WIND => ((-70_000, 30_000), if own.1 < -own.2 { POWER } else { 0 }),
+            None => ((-70_000, 30_000), if n % 80 < 20 { POWER } else { 0 }),
         };
         let command = PlayerCommand::Fight {
             seen: w.step() + 1,
             yaw,
-            pitch: 30_000,
+            pitch,
             turn,
             reach: 0,
             buttons,
@@ -137,10 +134,16 @@ fn a_guard_fights_and_what_the_fallen_leave_is_picked_up() {
         held |= w.take_events().iter().any(|e| matches!(e, Event::Blocked { by, .. } if *by == bo));
     }
     assert!(held, "the guard held against some of his strikes");
+    // his hands and feet come to rest before he puts the sword away
+    let still = Axis::new(0);
+    let (seen, pitch) = (w.step() + 1, 50_000);
+    let rest =
+        PlayerCommand::Fight { seen, yaw: 0, pitch, turn: 0, reach: 0, buttons: 0, right: still, forward: still };
+    act_as(&mut w, bo, rest);
     for _ in 0..3 * STEPS_PER_SECOND {
         w.advance();
     }
-    let _ = w.apply(&Command::Player { player: bo, command: PlayerCommand::Sheathe {} });
+    act_as(&mut w, bo, PlayerCommand::Sheathe {});
     for _ in 0..3 * STEPS_PER_SECOND {
         w.advance();
     }

@@ -126,12 +126,13 @@ def main():
     ap.add_argument("--new", required=True)
     ap.add_argument("--old")
     ap.add_argument("--rounds", type=int, default=10)
+    ap.add_argument("--again", type=int, default=5, help="how often an unclear measurement is repeated")
     o = ap.parse_args()
     with open(o.limits, encoding="utf-8") as f:
         limits = json.load(f)
     c = Comparison(shlex.split(o.new), shlex.split(o.old) if o.old else None, limits)
     try:
-        wrong = c.judge(o.rounds)
+        wrong = c.judge(o.rounds, o.again)
         for name in limits:
             print(f"{name:<24}" + "".join(f" {side} {c.best(side, name):<12g}" for side in c.runs) + f" limit {limits[name]['max']:g}")
     except Broken as e:

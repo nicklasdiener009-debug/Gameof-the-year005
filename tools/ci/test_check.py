@@ -136,8 +136,8 @@ class Checks(unittest.TestCase):
         for part in ("name: fast checks", "needs: [plan, machine]", "if: always()", '= "success success"'):
             self.assertIn(part, asked)
         nightly = (check.ROOT / ".github/workflows/nightly.yml").read_text("utf-8")
-        run = re.findall(r"check\.py --machine (.+)", nightly)
-        self.assertEqual(sorted(" ".join(run).split()), sorted(check.MACHINES))
+        self.assertIn("uses: ./.github/workflows/checks.yml\n", nightly)
+        self.assertIn("\n  workflow_call:", text)
 
     def test_one_machine_runs_only_its_steps(self):
         ran = []

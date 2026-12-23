@@ -77,6 +77,8 @@ typedef struct FfStartHow {
     size_t map_size;
     const uint8_t *round_map; /* as in FfOpen */
     size_t round_map_size;
+    const FfRoundMap *round_maps; /* additional packs, in gate order */
+    size_t round_map_count;
 } FfStartHow;
 
 /* `version` is FF_CLIENT_VERSION. NULL, and then `why` (may be NULL) says for a person what is wrong. */

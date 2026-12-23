@@ -80,8 +80,8 @@ fn a_click_builds_when_the_button_is_let_go_and_a_pull_makes_a_row() {
     let up = me.frame(0, 0, FRAME);
     assert_eq!((up.commands.len(), up.felt), (1, vec![Felt::Strikes]));
     // The ghost waits a moment, then it is back.
-    assert!(up.proposal.is_none() && me.frame(0, 0, 0.1).proposal.is_none());
-    assert!(me.frame(0, 0, 0.3).proposal.is_some());
+    assert!(up.proposal.is_none() && me.frame(0, 0, FRAME).proposal.is_none());
+    assert!(me.frame(0, 0, 0.1).proposal.is_some());
 
     me.hold(key::PLACE, 0.1);
     me.at[2] = 14.0;
@@ -222,4 +222,89 @@ fn a_belt_click_without_an_opening_does_nothing() {
     let click = me.frame(key::PLACE, 0, FRAME);
     assert_eq!((click.commands, click.felt), (vec![], vec![Felt::Ticks]));
     assert!(click.proposal.is_some());
+}
+
+/// Clicks that come while the ghost is still away, or with no frame between letting go and
+/// pressing again, all count.
+#[test]
+fn quick_clicks_are_not_missed() {
+    let mut me = Player::new();
+    me.grip.choose(Some(Choice::Block(me.piece("plank_floor"))));
+    me.frame(0, 0, FRAME);
+    let mut built = 0;
+    // One frame down, one up: the second click comes while there is no ghost.
+    for z in [6.0, 8.0, 10.0] {
+        me.at[2] = z;
+        built += me.frame(key::PLACE, 0, FRAME).commands.len();
+        let up = me.frame(0, 0, FRAME);
+        assert!(up.proposal.is_none());
+        built += up.commands.len();
+    }
+    assert_eq!(built, 3);
+    // A slow frame: let go and pressed again within it, so the button only seems to stay down.
+    me.frame(key::PLACE, 0, FRAME);
+    me.at[2] = 12.0;
+    me.held = 0;
+    let first = me.frame(key::PLACE, 0, 0.1).commands;
+    let second = me.frame(0, 0, 0.1).commands;
+    assert_eq!((first.len(), second.len()), (1, 1));
+}
+
+#[test]
+fn held_keys_repeat_alike_at_every_frame_rate() {
+    // Seconds held, and how often it acts then: once at once, again from 0.35 s every 0.09 s.
+    for (long, times) in [(0.2, 1), (0.4, 2), (1.0, 9)] {
+        for rate in [30.0, 120.0] {
+            for held in [key::RAISE, key::LOWER, key::RIGHT, key::TURN] {
+                let mut me = Player::new();
+                me.grip.choose(Some(Choice::Block(me.piece("plank_floor"))));
+                me.frame(0, 0, FRAME);
+                me.frame(key::LOCK, 0, FRAME);
+                let place = |shown: Shown| match shown.proposal.map(|p| p.ghost) {
+                    Some(Ghost::Block { places, turn, .. }) => (places[0], turn),
+                    other => panic!("{other:?}"),
+                };
+                let (start, _) = place(me.frame(0, 0, FRAME));
+                // The notch of the key that goes down comes on its own, as from the game.
+                let notch = if held == key::RAISE { 1 } else { -i32::from(held == key::LOWER) };
+                let mut ticks = me.frame(held, notch, 1.0 / rate).felt.len();
+                for _ in 0..(long * rate) as i32 {
+                    ticks += me.frame(held, 0, 1.0 / rate).felt.len();
+                }
+                let (end, turn) = place(me.frame(0, 0, 1.0 / rate));
+                let steps = match held {
+                    key::RAISE => (end.y - start.y) / 500,
+                    key::LOWER => (start.y - end.y) / 500,
+                    key::RIGHT => (end.x - start.x) / 500,
+                    _ => ticks as i32,
+                };
+                assert!((steps - times).abs() <= 1, "{held} {long} {rate}: {steps}");
+                if held == key::TURN {
+                    assert_eq!(i32::from(turn), steps % 4);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_height_comes_back_with_the_same_piece_until_it_is_put_away() {
+    let mut me = Player::new();
+    let (floor, wall) = (Choice::Block(me.piece("plank_floor")), Choice::Block(me.piece("timber_wall")));
+    let height = |me: &mut Player| match me.frame(0, 0, FRAME).proposal.map(|p| p.ghost) {
+        Some(Ghost::Block { places, .. }) => places[0].y,
+        other => panic!("{other:?}"),
+    };
+    me.grip.choose(Some(floor.clone()));
+    let low = height(&mut me);
+    me.frame(0, 2, FRAME);
+    me.grip.swap(wall.clone());
+    me.grip.swap(floor.clone());
+    assert_eq!(height(&mut me), low + 1000);
+    me.grip.swap(floor.clone());
+    me.grip.swap(floor.clone());
+    assert_eq!(height(&mut me), low + 1000);
+    me.frame(key::BACK, 0, FRAME);
+    me.grip.choose(Some(floor));
+    assert_eq!(height(&mut me), low);
 }

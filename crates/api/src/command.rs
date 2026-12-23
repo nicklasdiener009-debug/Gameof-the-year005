@@ -3,6 +3,23 @@ use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, Wire};
 use ff_content::{ClockId, Guild, ItemId, MachineId, RecipeId, StructureId, Trade, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
 
+wire_struct! {
+    /// One piece of gear that a player owns.
+    #[derive(Copy)]
+    pub struct Piece {
+        /// The goods it was made from.
+        pub item: ItemId,
+        /// Whose maker's mark it carries: the team of whoever first put it on. Between worlds `OWN_MAKER` stands for
+        /// the team of whoever carries it, for team numbers differ from world to world.
+        pub maker: TeamId,
+        /// The blows it can still take or give.
+        pub left: u16,
+    }
+}
+
+/// See [`Piece::maker`]. No world has a team with this number.
+pub const OWN_MAKER: TeamId = TeamId(u16::MAX);
+
 wire_enum! {
     /// Everything that reaches the simulation from outside. All of it is logged.
     pub enum Command {
@@ -128,6 +145,8 @@ wire_enum! {
         /// Chooses what to fight with and wear, as `ff-combat` counts them: the weapon, then head,
         /// body and limbs. Holds from then on. `Busy` while a sword is drawn nearby.
         44 Equip { gear: [u8; 4] },
+        /// Makes the own piece of this kind that is in use whole again, for goods from the bag.
+        62 Mend { item: ItemId },
         /// A mark on the team's map, at a place on the land in millimetres. `kind` is one of
         /// `MARK_KINDS`.
         47 Mark { x: i32, z: i32, kind: u8 },
@@ -139,6 +158,9 @@ wire_enum! {
         /// A raider takes from a cart of the raided team what the sack still holds, and stops
         /// it for a while.
         51 RobCart { cart: EntityId },
+        /// A raider takes from a chest or machine of the raided team what the sack still holds.
+        /// The raider's client never learns what is in there, so the world chooses.
+        61 RobStore { store: EntityId },
         /// Takes the order the wharf posted to the team, at its Market Hall.
         52 AcceptOrder { market: EntityId, item: ItemId },
         /// Hands goods from the bag over for that order.
@@ -192,6 +214,10 @@ wire_enum! {
         30 VisitRaid { raid: u64, name: String, trip: TripId, goods: BTreeMap<ItemId,u64> },
         /// The ledger has closed that trip with what the world said goes home.
         31 VisitSettled { trip: TripId },
+        /// The pieces of gear that cross with a trip. It comes just before the command that moves the player: at home
+        /// before `TripEnded`, with those that come back; on the host before `Admit` or `VisitRaid`, with those that
+        /// arrive.
+        32 CarryPieces { trip: TripId, pieces: Vec<Piece> },
     }
 }
 

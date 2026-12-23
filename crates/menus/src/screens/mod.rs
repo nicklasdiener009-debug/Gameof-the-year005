@@ -8,6 +8,7 @@ pub mod character;
 pub mod chat;
 pub mod clocks;
 pub mod contract;
+pub mod fight;
 mod gate;
 pub mod gear;
 pub mod guild;
