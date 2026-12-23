@@ -334,7 +334,7 @@ mod tests {
         let body = |player, team, x, turn, look_up| Body {
             player: PlayerId(player),
             team: TeamId(team),
-            pos: Pos::new(x, -x, x / 3),
+            pos: Pos::new(x, x.wrapping_neg(), x / 3),
             turn,
             moving: Moving::WALKS.and(Moving::IN_AIR),
             look_up,
