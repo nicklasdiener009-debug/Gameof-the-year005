@@ -56,6 +56,8 @@ fn a_mended_clock_gives_an_alternate_recipe_that_a_machine_can_run() {
     let built = g.place(&name, spawn.x + 5000, spawn.z + 5000, 0);
     g.act(PlayerCommand::SetRecipe { entity: built, recipe: Some(recipe) });
 
+    let paid = PlayerCommand::GiveForClock { clock, bonus: 2, item, amount };
+    assert_eq!(g.attempt(paid), Err(Refusal::NotPossibleHere {}));
     g.act(PlayerCommand::GiveForClock { clock, bonus: 2, item, amount: 0 });
     let news = g.w.progress().clock_looks(g.w.content(), ff_api::TeamId(0));
     assert_eq!((news.len(), news[0].mended, news[0].bonus, news[0].drawings.len()), (1, true, 2, 0));

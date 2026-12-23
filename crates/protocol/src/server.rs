@@ -462,12 +462,16 @@ impl ServerMessage {
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
-                let lists = [news.delivery.len(), news.begun.len(), news.offers.len(), news.lessons.len()];
+                let n = &news;
+                let lists = [n.delivery.len(), n.begun.len(), n.offers.len(), n.lessons.len(), n.clocks.len()];
                 lists.iter().all(|n| *n <= MOST_WANTED)
                     && news.lessons.iter().all(|l| l.have.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.lessons.iter().map(|l| l.unlock))
                     && news.begun.iter().all(|(_, missing)| missing.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.begun.iter().map(|b| b.0))
+                    && (news.clocks.iter())
+                        .all(|c| c.bonus <= 4 && c.missing.len() <= MOST_WANTED && c.drawings.len() <= MOST_WANTED)
+                    && crate::kinds::rising(news.clocks.iter().map(|c| c.clock))
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,

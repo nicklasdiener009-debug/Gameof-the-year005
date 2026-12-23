@@ -645,6 +645,10 @@ impl World {
             0 => Goal::Clock(clock),
             n => {
                 let bonus = Bonus::ALL.get(usize::from(n) - 1).ok_or(Refusal::Invalid {})?;
+                // Bonuses don't act on the simulation yet, so nobody pays for changing one.
+                if stack.amount != 0 {
+                    return Err(Refusal::NotPossibleHere {});
+                }
                 Goal::Bonus(clock, *bonus)
             }
         };
