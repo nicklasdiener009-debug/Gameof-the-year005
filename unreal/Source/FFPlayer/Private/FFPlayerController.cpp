@@ -23,6 +23,32 @@ namespace
 	constexpr double MouseSpeed = 0.126;
 	/// Degrees by which the view widens in a full run.
 	constexpr double Wider = 6.0;
+	/// So much of its width the view loses behind a drawn bow, and the bow's number in FfSword.weapon.
+	constexpr double Narrower = 0.22;
+	constexpr uint32 Bow = 5;
+	/// A blow that takes this much of a life moves the view the most.
+	constexpr double Hardest = 30.0;
+	/// In a script: from so many metres on it faces an enemy, turning at most so many degrees a second.
+	constexpr double FaceWithin = 20.0;
+	constexpr double FaceSpeed = 45.0;
+
+	const FfSword* SwordOf(const FfFights& Fights, uint32 Player)
+	{
+		for (const FfSword& Sword : MakeArrayView(Fights.swords, Fights.sword_count))
+		{
+			if (Sword.player == Player)
+			{
+				return &Sword;
+			}
+		}
+		return nullptr;
+	}
+	/// The own weapon, or null.
+	const FfSword* OwnSword(const FfFrame* Frame)
+	{
+		const bool bOwn = Frame && Frame->fights && Frame->fights->armed && Frame->fights->sword_count > 0 && Frame->fights->swords[0].own;
+		return bOwn ? &Frame->fights->swords[0] : nullptr;
+	}
 	/// Seconds that the fixed walk waits for models and pictures at most.
 	constexpr double Patience = 180.0;
 	const TCHAR* const Kept = TEXT("FactoryFighter.Looking");
@@ -116,11 +142,18 @@ FFFWish AFFPlayerController::FromKeys() const
 	const auto Down = [this](const TCHAR* Action) { return IsInputKeyDown(FFKeys::Of(Action)); };
 	Wish.Right = double(Down(TEXT("move_right"))) - double(Down(TEXT("move_left")));
 	Wish.Forward = double(Down(TEXT("move_forward"))) - double(Down(TEXT("move_back")));
-	Wish.bJump = Down(TEXT("jump"));
+	// A key can go down and up again between two frames.
+	const auto Hit = [this](const TCHAR* Action)
+	{
+		const FKey Key = FFKeys::Of(Action);
+		return IsInputKeyDown(Key) || WasInputKeyJustPressed(Key);
+	};
+	Wish.bJump = Hit(TEXT("jump"));
 	Wish.bSprint = Down(TEXT("sprint"));
 	float X = 0.f, Y = 0.f;
 	GetInputMouseDelta(X, Y);
-	const double Speed = MouseSpeed * Looking.Mouse / 100.0;
+	// Behind a drawn bow the hand is as much calmer as the view is narrower.
+	const double Speed = MouseSpeed * Looking.Mouse / 100.0 * (1.0 - Narrower * Drawn);
 	Wish.TurnRight = X * Speed;
 	Wish.TurnUp = Y * (Looking.bUpsideDown ? -Speed : Speed);
 	Wish.bWeapon = WasInputKeyJustPressed(FFKeys::Of(TEXT("weapon")));
@@ -129,9 +162,11 @@ FFFWish AFFPlayerController::FromKeys() const
 	if (Frame && Frame->fights && Frame->fights->armed)
 	{
 		// The same buttons as for building, which has nothing to do while a weapon is out.
-		Wish.Blows = (IsInputKeyDown(FFKeys::Of(TEXT("build_place"))) ? FF_STRIKE : 0)
-			| (IsInputKeyDown(FFKeys::Of(TEXT("build_cancel"))) ? FF_GUARD : 0) | (Down(TEXT("jump")) ? FF_STEP_ASIDE : 0);
-		Wish.Thrust = IsInputKeyDown(FFKeys::Of(TEXT("build_pick"))) ? 1 : 0;
+		const bool bThrust = Hit(TEXT("build_pick"));
+		// A thrust is a strike with a button of its own.
+		Wish.Blows = (Hit(TEXT("build_place")) || bThrust ? FF_STRIKE : 0)
+			| (Hit(TEXT("build_cancel")) ? FF_GUARD : 0) | (Hit(TEXT("jump")) ? FF_STEP_ASIDE : 0);
+		Wish.Thrust = bThrust ? 1 : 0;
 		Wish.bJump = false;
 	}
 	else
@@ -165,6 +200,9 @@ FFFFingers AFFPlayerController::FingersFromKeys() const
 	Key(EKeys::Left, FF_KEY_LEFT);
 	Key(EKeys::Up, FF_KEY_AWAY);
 	Key(EKeys::Down, FF_KEY_NEAR);
+	// Only for repeating while held; the notch itself is counted below.
+	Key(FFKeys::Of(TEXT("build_raise")), FF_KEY_RAISE);
+	Key(FFKeys::Of(TEXT("build_lower")), FF_KEY_LOWER);
 
 	const auto Notch = [this](const TCHAR* Action, const FKey& Wheel)
 	{
@@ -180,6 +218,7 @@ FFFFingers AFFPlayerController::FingersFromKeys() const
 		{
 			Fingers.Slot = I;
 		}
+		Fingers.SlotsHeld |= IsInputKeyDown(Numbers[I]) ? 1u << I : 0u;
 	}
 	return Fingers;
 }
@@ -192,39 +231,23 @@ void AFFPlayerController::Take(const FString& Kind, const FString& Id)
 	}
 }
 
-void AFFPlayerController::Act(const FFFWish& Wish)
+void AFFPlayerController::Act(const FFFWish& Wish, double Seconds)
 {
 	UFFLinkSubsystem* Game = Link();
 	const FfFrame* Frame = Game ? Game->Frame() : nullptr;
 	const bool bArmed = Frame && Frame->fights && Frame->fights->armed;
-	double Turn = Wish.TurnRight, Tip = Wish.TurnUp;
-	bool bBow = false;
-	for (size_t I = 0; bArmed && I < Frame->fights->sword_count; ++I)
+	const FfSword* Own = OwnSword(Frame);
+	if (bArmed)
 	{
-		bBow |= Frame->fights->swords[I].own && Frame->fights->swords[I].weapon == 5;
-	}
-	if (bBow)
-	{
-		// A bow shoots where the eyes look.
-		HandYaw = 0.0;
-		HandPitch = FMath::Clamp(ViewPitch + Tip, -70.0, 85.0);
-	}
-	else if (bArmed)
-	{
-		// The mouse moves the weapon, and the eyes follow by a third. At the end of the arm's reach the body turns.
-		const double Hand = HandYaw + Turn * 2.0 / 3.0;
-		HandYaw = FMath::Clamp(Hand, -110.0, 110.0);
-		Turn = Turn / 3.0 + (Hand - HandYaw);
-		HandPitch = FMath::Clamp(HandPitch + Tip, -70.0, 85.0);
-		Tip /= 3.0;
+		// The eyes turn as they always do. The hand goes to the side of a quick flick.
+		Hand.Move(Wish.TurnRight, Wish.TurnUp, Seconds);
 	}
 	else
 	{
-		HandYaw = 0.0;
-		HandPitch = 50.0;
+		Hand.Reset();
 	}
-	ViewYaw = FRotator::NormalizeAxis(ViewYaw + Turn);
-	ViewPitch = FMath::Clamp(ViewPitch + Tip, -88.8, 88.8);
+	ViewYaw = FRotator::NormalizeAxis(ViewYaw + Wish.TurnRight);
+	ViewPitch = FMath::Clamp(ViewPitch + Wish.TurnUp, -88.8, 88.8);
 	// Diagonally as fast as straight on.
 	FVector2D Way(Wish.Right, Wish.Forward);
 	if (Way.SizeSquared() > 1.0)
@@ -242,8 +265,10 @@ void AFFPlayerController::Act(const FFFWish& Wish)
 	if (bArmed)
 	{
 		Move.what = FF_FIGHT;
-		Move.yaw = float(HandYaw);
-		Move.pitch = float(HandPitch);
+		// Bows and staves aim where the eyes look.
+		const bool bAims = Own && (Own->weapon == Bow || Own->weapon >= 7);
+		Move.yaw = bAims ? 0.f : float(Hand.Yaw());
+		Move.pitch = float(bAims ? FMath::Clamp(ViewPitch, -70.0, 85.0) : Hand.Pitch());
 		Move.reach = Wish.Thrust;
 		Move.buttons = Wish.Blows;
 	}
@@ -267,7 +292,7 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 	if (!bWalking && !bWatching)
 	{
 		Wish = Held ? *Held : bActing ? FromAct(DeltaTime) : bInControl ? FromKeys() : FFFWish();
-		Act(Wish);
+		Act(Wish, DeltaTime);
 	}
 	if (bInControl && !Held && !bWalking && !bWatching && !bActing)
 	{
@@ -284,6 +309,10 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 	if (Game)
 	{
 		Game->Advance(DeltaTime);
+		if (Game->Frame())
+		{
+			FeelBlows(*Game->Frame());
+		}
 	}
 	if (bWalking)
 	{
@@ -311,15 +340,65 @@ void AFFPlayerController::FollowBody(UFFLinkSubsystem& Game, const FFFFingers& F
 	}
 	const FVector Place = FFPlace::Vector(Eyes->place);
 	// Leaning to the left is a roll against the clock.
-	PutEyes(Place, FRotator(ViewPitch - FMath::RadiansToDegrees(Eyes->jolt), ViewYaw, -FMath::RadiansToDegrees(Eyes->tilt)));
+	Kick.Step(Seconds);
+	const double Much = Looking.Camera / 100.0;
+	PutEyes(Place, FRotator(ViewPitch - FMath::RadiansToDegrees(Eyes->jolt) + Kick.Pitch.At * Much, ViewYaw + Kick.Yaw.At * Much,
+		-FMath::RadiansToDegrees(Eyes->tilt) + Kick.Roll.At * Much));
+	const FfSword* Own = OwnSword(Game.Frame());
+	const bool bDraws = Own && Own->weapon == Bow && Own->doing == FF_WINDS_UP && Own->length > 0.f;
+	Drawn = FMath::FInterpTo(Drawn, bDraws ? FMath::Min(double(Own->since / Own->length), 1.0) : 0.0, Seconds, bDraws ? 8.0 : 14.0);
 	if (const AFFBody* Body = Cast<AFFBody>(GetPawn()))
 	{
-		Body->Camera->SetFieldOfView(float(Looking.View + Wider * Eyes->haste));
+		Body->Camera->SetFieldOfView(float((Looking.View + Wider * Eyes->haste + Kick.Wide.At * Much) * (1.0 - Narrower * Drawn)));
 	}
 	if (Tool)
 	{
 		// Where the player aims, without the sway of the head.
 		Tool->Follow(Game, Place, FRotator(ViewPitch, ViewYaw, 0.0).Vector(), Fingers, Seconds, !bInControl && !Held);
+	}
+}
+
+void AFFPlayerController::FeelBlows(const FfFrame& Frame)
+{
+	if (!Frame.fights || Frame.me.player < 0)
+	{
+		return;
+	}
+	const FfFights& Fights = *Frame.fights;
+	const uint32 Me = uint32(Frame.me.player);
+	const FfSword* Own = SwordOf(Fights, Me);
+	const double Side = Own ? Own->side : 0.0;
+	for (const FfBlow& Blow : MakeArrayView(Fights.blows, Fights.blow_count))
+	{
+		const bool bMine = Blow.by == Me;
+		// At home a blow only pushes and takes nothing: it is felt all the same.
+		const double Hard = Blow.damage > 0.f ? FMath::Min(Blow.damage / Hardest, 1.0) : 0.35;
+		if (Blow.what == FF_STRUCK && Blow.who == Me)
+		{
+			const FfSword* By = SwordOf(Fights, Blow.by);
+			const FVector Way = FFPlace::Vector(By ? By->feet : Blow.at) - FFPlace::Vector(Frame.me.feet);
+			Kick.Struck(FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)) - ViewYaw, Hard);
+		}
+		else if (Blow.what == FF_STRUCK && bMine)
+		{
+			Kick.Landed(Side, Hard);
+		}
+		else if (Blow.what == FF_BLOCKED_BLOW || Blow.what == FF_PARRIED)
+		{
+			const bool bParry = Blow.what == FF_PARRIED;
+			if (Blow.who == Me)
+			{
+				Kick.Held(bParry);
+			}
+			else if (bMine)
+			{
+				Kick.Stopped(Side, bParry);
+			}
+		}
+		else if (Blow.what == FF_CLASHED && bMine)
+		{
+			Kick.Stopped(Side, false);
+		}
 	}
 }
 
@@ -375,7 +454,31 @@ FFFWish AFFPlayerController::FromAct(double Seconds)
 	}
 	const double From = ActTime;
 	ActTime += Seconds;
-	return Script.Between(From, ActTime);
+	FFFWish Wish = Script.Between(From, ActTime);
+	const FfSword* Own = OwnSword(Frame);
+	if (!Own || !Script.Faces(From))
+	{
+		return Wish;
+	}
+	const FfSword* Nearest = nullptr;
+	double Best = FaceWithin;
+	for (const FfSword& Other : MakeArrayView(Frame->fights->swords, Frame->fights->sword_count))
+	{
+		const double Away = FMath::Sqrt(FMath::Square(Other.feet.x - Own->feet.x) + FMath::Square(Other.feet.z - Own->feet.z));
+		if (Other.team != Own->team && Away < Best)
+		{
+			Best = Away;
+			Nearest = &Other;
+		}
+	}
+	if (Nearest)
+	{
+		// So slow that the hand takes it for looking, not for a flick.
+		const double Most = FaceSpeed * Seconds;
+		const double Yaw = FMath::RadiansToDegrees(FMath::Atan2(Nearest->feet.x - Own->feet.x, Nearest->feet.z - Own->feet.z));
+		Wish.TurnRight += FMath::Clamp(FRotator::NormalizeAxis(Yaw - ViewYaw), -Most, Most);
+	}
+	return Wish;
 }
 
 void AFFPlayerController::FollowWalk(double DeltaTime)

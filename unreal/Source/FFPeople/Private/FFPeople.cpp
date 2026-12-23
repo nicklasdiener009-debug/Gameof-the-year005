@@ -439,6 +439,55 @@ void AFFPeople::OnFrame(const FfFrame& Frame)
 	}
 	Learn(*Link);
 	Remember(Frame);
+	FeelBlows(Frame);
+}
+
+void AFFPeople::FeelBlows(const FfFrame& Frame)
+{
+	for (const FfBlow& Blow : MakeArrayView(Frame.fights->blows, Frame.fights->blow_count))
+	{
+		const bool bStruck = Blow.what == FF_STRUCK;
+		if (!bStruck && Blow.what != FF_BLOCKED_BLOW && Blow.what != FF_PARRIED && Blow.what != FF_CLASHED)
+		{
+			continue;
+		}
+		// How hard a blow between others was is not told; 30 points are a hard one.
+		const float Hard = Blow.damage > 0.f ? FMath::Min(Blow.damage / 30.f, 1.f) : 0.4f;
+		const FfSword* By = FFPerson::SwordOf(Frame, Blow.by);
+		const auto Stick = [this, &Frame](uint32 Player, float Much)
+		{
+			if (int64(Player) == Frame.me.player)
+			{
+				In->ArmsStop.Stick(Much);
+			}
+			else if (FPerson* One = In->People.Find(Player))
+			{
+				One->Stop.Stick(Much);
+			}
+		};
+		// An arrow or a spell leaves the hands that sent it alone.
+		if (By && By->weapon != 5 && By->weapon < 7)
+		{
+			Stick(Blow.by, Hard);
+		}
+		if (Blow.what == FF_BLOCKED_BLOW || Blow.what == FF_PARRIED)
+		{
+			Stick(Blow.who, Hard);
+		}
+		FPerson* Struck = bStruck ? In->People.Find(Blow.who) : nullptr;
+		if (!Struck)
+		{
+			continue;
+		}
+		for (const FfBody& Is : MakeArrayView(Frame.bodies, Frame.body_count))
+		{
+			if (Is.player == Blow.who)
+			{
+				const FVector Way = FFPlace::Vector(By ? By->feet : Blow.at) - FFPlace::Vector(Is.feet);
+				Struck->Jerk.Struck(float(FMath::Atan2(Way.Y, Way.X) - FMath::DegreesToRadians(FFPlace::Yaw(Is.turn))), Hard);
+			}
+		}
+	}
 }
 
 void AFFPeople::Tick(float DeltaTime)
@@ -591,7 +640,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			const Work Now = FFPerson::Of(Is, Frame);
 			// Whoever wasn't seen for a while, or got on or off, is there at once.
 			const float Until = bNew || One.Waited > 0.25f || One.bRode != (Ride != nullptr) ? 0.f : Every;
-			const FFPerson::Fighting Fight = Sword ? FFPerson::Held(*Sword) : FFPerson::Fighting{};
+			const FFPerson::Fighting Fight = Sword ? One.Stop.Step(FFPerson::Held(*Sword), One.Waited) : FFPerson::Fighting{};
 			One.Fights = Sword ? int32(Fight.Weapon) : -1;
 			One.bRode = Ride != nullptr;
 			Seen What;
@@ -648,7 +697,13 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		const double Faces = Ride ? Yaw : 90.0 - FMath::RadiansToDegrees(double(Shows.Yaw));
 		const double Tip = 88.0 * FMath::InterpEaseIn(0.f, 1.f, One.Down, 2.f) + 12.0 * One.Back * (1.f - One.Down);
 		Where.Z += 14.0 * One.Down;
-		Body->SetWorldLocationAndRotation(Where, Tip > 0.01 ? FRotator(Tip, Faces, 0.0).Quaternion() * FRotator(0.0, -90.0, 0.0).Quaternion() : FFPersonSpace::Facing(Faces));
+		One.Jerk.Step(Time);
+		// About the feet. Leaning ahead is a pitch down, leaning to the right a roll with the clock.
+		const FQuat Jerk = FRotator(-FMath::RadiansToDegrees(One.Jerk.Ahead), 0.0, FMath::RadiansToDegrees(One.Jerk.Right)).Quaternion();
+		const FQuat Facing = FRotator(0.0, Faces, 0.0).Quaternion();
+		const FQuat Leans = Facing * Jerk * Facing.Inverse();
+		const FQuat Stands = Tip > 0.01 ? FRotator(Tip, Faces, 0.0).Quaternion() * FRotator(0.0, -90.0, 0.0).Quaternion() : FQuat(FFPersonSpace::Facing(Faces));
+		Body->SetWorldLocationAndRotation(Where, Leans * Stands);
 		if (UFFPersonBody* Drawn = Cast<UFFPersonBody>(Body->GetAnimInstance()))
 		{
 			(bGuard ? In->GuardSuit : In->Suits[Level]).Fill(Shows.Bones, Drawn->Bones);

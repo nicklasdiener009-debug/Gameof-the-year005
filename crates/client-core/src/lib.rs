@@ -13,6 +13,7 @@
 pub mod c;
 mod catalogue;
 mod doings;
+mod feel;
 mod fights;
 mod grip;
 mod hands;
@@ -33,6 +34,7 @@ mod work;
 
 pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
+pub use ff_combat::FINE;
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{
@@ -472,6 +474,12 @@ impl Client {
 
     pub fn health(&self) -> &Health {
         &self.view.health
+    }
+
+    /// Breath of the player and what the next strike takes, 1 is a full breath. Full and nothing without a weapon.
+    pub(crate) fn breath(&self) -> (f32, f32) {
+        let Source::Online(s) = &self.source else { return (1.0, 0.0) };
+        s.breath().unwrap_or((1.0, 0.0))
     }
 
     /// In how many seconds the player gets up again. 0 for somebody who doesn't lie there.

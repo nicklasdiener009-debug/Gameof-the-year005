@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "FFAct.h"
+#include "FFAim.h"
 #include "FFHands.h"
 #include "FFWalk.h"
 #include "FFWatch.h"
@@ -62,7 +63,7 @@ public:
 	virtual void PlayerTick(float DeltaTime) override;
 
 	/// The one way in for all input.
-	void Act(const FFFWish& Wish);
+	void Act(const FFFWish& Wish, double Seconds);
 
 	/// Every frame this instead of the keys, also while a screen is open. Nothing gives the keys back. For tests.
 	void Hold(TOptional<FFFWish> Wish) { Held = MoveTemp(Wish); }
@@ -87,6 +88,8 @@ private:
 	FFFFingers FingersFromKeys() const;
 	/// Eyes and hands, where the library says they are now.
 	void FollowBody(UFFLinkSubsystem& Game, const FFFFingers& Fingers, double Seconds);
+	/// Blows that concern the own player move the view.
+	void FeelBlows(const FfFrame& Frame);
 	void FollowWalk(double DeltaTime);
 	void FollowWatch(const UFFLinkSubsystem& Game, double Seconds);
 	/// Everything has been loaded and seen once, or it took too long.
@@ -101,9 +104,12 @@ private:
 	FFFLooking Looking;
 	double ViewYaw = 0.0;
 	double ViewPitch = 0.0;
-	/// Where the weapon hand points, seen from the body, in degrees to the right and up.
-	double HandYaw = 0.0;
-	double HandPitch = 50.0;
+	/// Where the weapon hand points, seen from the body.
+	FFFeel::Aim Hand;
+	/// What blows do to the view.
+	FFFeel::Kick Kick;
+	/// How far a bow is drawn, 0 to 1: the eyes narrow with it.
+	double Drawn = 0.0;
 	bool bInControl = true;
 	TOptional<FFFWish> Held;
 
