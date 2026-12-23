@@ -496,11 +496,13 @@ def play():
         # The server's time is the real one, so here the game's is too.
         film(script, "-FFMenu", "-FFFirst", f"-FFWorlds={worlds}", f"-FFAct={script}", *the_land(), real=True)
         return
-    kept = HERE / "Saved/Player/GameUserSettings.ini"
+    # On a computer that belongs to somebody the next version comes in another folder, so what is theirs stays outside.
+    player = Path(os.environ["FF_HOME"]).resolve() / "player" if "FF_HOME" in os.environ else HERE / "Saved/Player"
+    kept = player / "GameUserSettings.ini"
     if not kept.exists():
         kept.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(HERE / "Config/DefaultGameUserSettings.ini", kept)
-    game("-FFMenu", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900)
+    game("-FFMenu", f"-FFWorlds={player / 'worlds'}", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900)
 
 
 def menu():

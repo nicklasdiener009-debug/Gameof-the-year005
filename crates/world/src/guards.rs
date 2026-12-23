@@ -10,7 +10,7 @@
 
 use crate::fights::{Body, Wish};
 use crate::World;
-use ff_api::{Axis, Box3, Ground, PlayerId, Solids};
+use ff_api::{Axis, Box3, PlayerId, Solids};
 use ff_base::{cos, isqrt, sin, wire_struct, Pos, STEPS_PER_SECOND};
 use ff_terrain::Map;
 use std::collections::BTreeMap;
@@ -69,59 +69,45 @@ fn towards(from: Pos, to: Pos) -> u16 {
     (0..=u8::MAX).map(|n| u16::from(n) << 8).max_by_key(along).unwrap_or(0)
 }
 
-fn at(home: Pos) -> Guard {
-    Guard { pos: home, turn: 0, home, after: None }
-}
-
 /// The guards of an expedition map as they stand in the beginning.
 pub(crate) fn posted(map: &Map) -> Guards {
     let spots = map.blocks().spots.iter().enumerate().filter(|(_, s)| s.kind == "guard");
-    spots.map(|(n, s)| (PlayerId(GUARDS + n as u32), at(s.pos))).collect()
+    spots.map(|(n, s)| (PlayerId(GUARDS + n as u32), Guard { pos: s.pos, turn: 0, home: s.pos, after: None })).collect()
 }
 
-/// The sparring guards. They are counted by themselves: a world outlives its map, and spots are added to a map.
-pub(crate) fn sparring(map: &Map) -> Guards {
+/// Where the sparring guards belong. Nothing of them is saved: one with its sword drawn is where its fight has it, and
+/// any other stands at its spot. They are counted by themselves, because a world outlives its map and maps get more spots.
+pub(crate) fn sparring(map: &Map) -> BTreeMap<PlayerId, Pos> {
     let spots = map.blocks().spots.iter().filter(|s| s.kind == "sparring");
-    spots.enumerate().map(|(n, s)| (PlayerId(GUARDS + n as u32), at(s.pos))).collect()
+    spots.enumerate().map(|(n, s)| (PlayerId(GUARDS + n as u32), s.pos)).collect()
 }
 
 impl World {
-    /// Those of the expedition, or the sparring ones of the land with the factories.
-    fn standing(&self) -> &Guards {
-        self.expedition.as_ref().map_or(&self.sparring, |e| &e.guards)
+    /// One that still stands.
+    fn guard(&self, id: PlayerId) -> Option<Guard> {
+        if let Some(e) = &self.expedition {
+            return e.guards.get(&id).cloned();
+        }
+        let home = *self.sparring.get(&id)?;
+        let (pos, turn) = self.fights.stands(id).unwrap_or((home, 0));
+        Some(Guard { pos, turn, home, after: None })
     }
 
-    fn standing_mut(&mut self) -> &mut Guards {
-        self.expedition.as_mut().map_or(&mut self.sparring, |e| &mut e.guards)
+    fn guard_ids(&self) -> Vec<PlayerId> {
+        self.expedition
+            .as_ref()
+            .map_or_else(|| self.sparring.keys().copied().collect(), |e| e.guards.keys().copied().collect())
     }
 
     /// The guards that still stand: where each is and where it looks.
     pub fn guards(&self) -> impl Iterator<Item = (PlayerId, Pos, u16)> + '_ {
-        self.standing().iter().map(|(id, g)| (*id, g.pos, g.turn))
-    }
-
-    /// The sparring guards for a save, once one has moved.
-    pub(crate) fn moved_sparring(&self) -> Option<&Guards> {
-        Some(&self.sparring).filter(|s| **s != sparring(&self.map))
-    }
-
-    /// On a map that has changed a guard keeps its new home, and one that it no longer has is gone.
-    pub(crate) fn read_sparring(&mut self, guards: Guards) -> bool {
-        for (id, g) in guards {
-            if !self.map.inside(g.pos.x, g.pos.z) {
-                return false;
-            }
-            if let Some(s) = self.sparring.get_mut(&id) {
-                *s = Guard { home: s.home, ..g };
-            }
-        }
-        true
+        self.guard_ids().into_iter().filter_map(|id| self.guard(id).map(|g| (id, g.pos, g.turn)))
     }
 
     /// The body of a player or a guard, as a fight sees it.
     pub(crate) fn body_of(&self, id: PlayerId) -> Option<Body> {
         if is_guard(id) {
-            let g = self.standing().get(&id)?;
+            let g = self.guard(id)?;
             return Some(Body { pos: g.pos, turn: g.turn, team: TEAM });
         }
         self.players.get(id).map(|p| Body { pos: p.pos, turn: p.input.turn, team: i64::from(p.team.0) })
@@ -129,7 +115,7 @@ impl World {
 
     /// Where a fight has taken a guard.
     pub(crate) fn carry_guard(&mut self, id: PlayerId, pos: Pos, turn: u16) {
-        if let Some(g) = self.standing_mut().get_mut(&id) {
+        if let Some(g) = self.expedition.as_mut().and_then(|e| e.guards.get_mut(&id)) {
             (g.pos, g.turn) = (pos, turn);
         }
     }
@@ -149,7 +135,8 @@ impl World {
 
     /// What every guard wants in this step, before the fights.
     pub(crate) fn guards_think(&mut self) {
-        if self.standing().is_empty() {
+        let guards = self.guard_ids();
+        if guards.is_empty() {
             return;
         }
         let round = self.expedition.as_ref().map(|e| &e.round);
@@ -165,7 +152,9 @@ impl World {
         };
         let wanted: Vec<(PlayerId, Pos)> =
             inside.iter().copied().filter(|(id, _)| round.is_some() || spars(*id)).collect();
-        let (notice, leash) = if round.is_some() {
+        // A sparring guard remembers nobody, so it looks around in every step.
+        let home = round.is_none();
+        let (notice, leash) = if !home {
             (self.number("expedition_guard_notice_mm", 14_000), self.number("expedition_guard_leash_mm", 40_000))
         } else {
             (self.number("sparring_guard_notice_mm", 7000), self.number("sparring_guard_leash_mm", 10_000))
@@ -174,19 +163,18 @@ impl World {
         let hold = u64::try_from(self.fights.rules().strike.wind).unwrap_or(0) + 4;
         let blocks = self.number("expedition_guard_blocks_of_ten", 4);
         let look = self.step.is_multiple_of(STEPS_PER_SECOND / 4);
-        let guards: Vec<PlayerId> = self.standing().keys().copied().collect();
         for id in guards {
-            let Some(g) = self.standing().get(&id).cloned() else { continue };
+            let Some(g) = self.guard(id) else { continue };
             let near = |at: Pos| at.y.abs_diff(g.pos.y) <= UP_MM && flat(at, g.home) <= leash;
             let mut after = g.after.filter(|t| wanted.iter().any(|(p, at)| p == t && near(*at)));
-            if after.is_none() && look {
+            if after.is_none() && (look || home) {
                 after = wanted
                     .iter()
                     .filter(|(_, at)| near(*at) && flat(g.pos, *at) <= notice && self.sees(g.pos, *at))
                     .min_by_key(|(p, at)| (flat(g.pos, *at), *p))
                     .map(|(p, _)| *p);
             }
-            if let Some(g) = self.standing_mut().get_mut(&id) {
+            if let Some(g) = self.expedition.as_mut().and_then(|e| e.guards.get_mut(&id)) {
                 g.after = after;
             }
             let target = after.and_then(|t| wanted.iter().find(|(p, _)| *p == t)).map(|(_, at)| *at);

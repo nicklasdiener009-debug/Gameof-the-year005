@@ -186,11 +186,11 @@ fn a_sparring_guard_answers_a_drawn_sword_and_hurts_nobody() {
         w.advance();
     }
     assert_eq!(guard(&w).1, spot, "nobody has drawn a sword");
-    let quiet = w.sections().len();
 
     act_as(&mut w, ada, PlayerCommand::Draw {});
     w.take_events();
     let (mut struck, mut hits) = (0, 0);
+    let mut loaded: Option<World> = None;
     for n in 0..30 * STEPS_PER_SECOND {
         // Ada strikes now and then and never holds against it.
         let command = PlayerCommand::Fight {
@@ -203,6 +203,10 @@ fn a_sparring_guard_answers_a_drawn_sword_and_hurts_nobody() {
             right: Axis::new(0),
             forward: Axis::new(0),
         };
+        if let Some(again) = &mut loaded {
+            act_as(again, ada, command.clone());
+            again.advance();
+        }
         act_as(&mut w, ada, command);
         w.advance();
         for e in w.take_events() {
@@ -220,9 +224,12 @@ fn a_sparring_guard_answers_a_drawn_sword_and_hurts_nobody() {
             }
         }
         if n == 10 * STEPS_PER_SECOND {
-            assert_eq!(w.sections().len(), quiet + 1);
             let again = World::from_sections(content.clone(), map.clone(), &w.sections()).unwrap();
-            assert_eq!(again.sections(), w.sections());
+            assert!(again.guards().eq(w.guards()) && guard(&w).1 != spot);
+            loaded = Some(again);
+        }
+        if n == 25 * STEPS_PER_SECOND {
+            assert_eq!(loaded.take().unwrap().sections(), w.sections(), "a loaded world goes on in the same way");
         }
     }
     assert!(struck > 0 && hits > 0, "it struck her {struck} times and she it {hits}");

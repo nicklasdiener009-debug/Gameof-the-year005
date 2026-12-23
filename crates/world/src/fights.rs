@@ -243,6 +243,13 @@ impl Fights {
         self.wishes.insert(id, wish);
     }
 
+    /// Where a fight has somebody who holds a sword, and where they look.
+    pub(crate) fn stands(&self, id: PlayerId) -> Option<(Pos, u16)> {
+        let (g, i) = self.place(id)?;
+        let group = &self.groups[g];
+        Some(&group.fight.fighters[i]).filter(|f| !f.bare).map(|f| group.field.stands(f))
+    }
+
     /// A guard that was struck down: nothing of it is left.
     pub(crate) fn forget(&mut self, id: PlayerId) {
         self.send_off(id);

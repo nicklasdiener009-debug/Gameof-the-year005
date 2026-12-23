@@ -77,7 +77,7 @@ pub struct World {
     hours: RaidHours,
     expedition: Option<round::Expedition>,
     /// Guards to practise with, where the map has a spot for one.
-    sparring: guards::Guards,
+    sparring: BTreeMap<PlayerId, ff_base::Pos>,
     /// Only those that are not how everybody starts.
     looks: BTreeMap<PlayerId, Look>,
     travel: Option<travel::Travel>,

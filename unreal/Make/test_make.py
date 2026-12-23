@@ -73,7 +73,7 @@ class Guest(unittest.TestCase):
         text = (UNREAL / "make.py").read_text("utf-8")
         runs = re.findall(r"^    game\((.*)", text, re.M)
         self.assertEqual([r for r in runs if "settings()" not in r],
-                         ['"-FFMenu", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900)'])
+                         ['"-FFMenu", f"-FFWorlds={player / \'worlds\'}", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900)'])
 
     def test_a_person_plays_with_their_own_settings_and_worlds(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(make, "HERE", Path(folder)), \
@@ -89,6 +89,9 @@ class Guest(unittest.TestCase):
             self.assertIn(f"-GameUserSettingsINI={kept}", game.call_args.args)
             self.assertIn("-FFMenu", game.call_args.args)
             self.assertNotIn("-unattended", game.call_args.args)
+            with mock.patch.dict(os.environ, FF_HOME=folder):
+                make.play()
+            self.assertIn(f"-FFWorlds={Path(folder).resolve() / 'player/worlds'}", game.call_args.args)
 
     def test_nothing_is_stopped_by_name(self):
         for folder in (UNREAL, UNREAL.parent / "tools/unreal"):

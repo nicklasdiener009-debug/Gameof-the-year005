@@ -769,7 +769,10 @@ impl World {
     pub(crate) fn in_the_way(&self, team: TeamId) -> Vec<Box3> {
         let people = self.bodies().map(|(_, p)| body(p.pos));
         // A sparring guard keeps its place, also while it is away from it.
-        let guards = self.sparring.values().flat_map(|g| [body(g.pos), body(g.home)]);
+        let guards = self
+            .sparring
+            .iter()
+            .flat_map(|(id, home)| [body(*home), body(self.fights.stands(*id).map_or(*home, |s| s.0))]);
         people.chain(guards).chain(self.animals.in_the_way(team)).collect()
     }
 
