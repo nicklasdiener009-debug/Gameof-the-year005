@@ -184,7 +184,10 @@ def for_shapes(name, order, pictures):
         "Root": (node(m, "ObjectPositionWS", -800, 1000), ""), "Much": (paint, "A"), "Time": (node(m, "Time", -800, 1200), "")}, 900)
     ends(push, "", "WORLD_POSITION_OFFSET")
     tint = node(m, "PerInstanceCustomData3Vector", -800, 500, data_index=0, const_default_value=unreal.LinearColor(.8, .8, .8, 1))
-    return m, {**common_inputs(m), "Paint": (paint, "RGBA"), "Tint": (tint, ""),
+    whole = node(m, "AppendVector", -600, 200)   # the node has no output with all four
+    link(paint, "", whole, "A")
+    link(paint, "A", whole, "B")
+    return m, {**common_inputs(m), "Paint": (whole, ""), "Tint": (tint, ""),
                "Sort": (node(m, "ScalarParameter", -800, 300, parameter_name="Sort", default_value=0.0), "")}
 
 

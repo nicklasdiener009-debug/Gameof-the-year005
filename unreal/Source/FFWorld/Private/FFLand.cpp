@@ -11,6 +11,8 @@
 #include "FFPlace.h"
 #include "FFReady.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialParameterCollection.h"
 #include "MeshDescription.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -76,6 +78,7 @@ void AFFLand::BeginPlay()
 	Super::BeginPlay();
 	Looks = LoadObject<UFFLandLooks>(nullptr, TEXT("/Game/Made/Brook/Looks.Looks"), nullptr, LOAD_NoWarn);
 	Link = GetGameInstance() ? GetGameInstance()->GetSubsystem<UFFLinkSubsystem>() : nullptr;
+	Year = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Made/Brook/Year.Year"), nullptr, LOAD_NoWarn);
 	if (!Looks || !Looks->Ground || !Link || !Link->Client())
 	{
 		UE_LOG(LogFFLand, Warning, TEXT("No land: %s"), Looks ? TEXT("no game is running") : TEXT("run unreal/make.py models assets"));
@@ -110,6 +113,17 @@ void AFFLand::BeginPlay()
 		}
 	}));
 	FFReady::Wait(this, 1);
+}
+
+void AFFLand::TellSeason()
+{
+	const FfWeather* Weather = Link ? Link->Weather() : nullptr;
+	if (Year && Weather)
+	{
+		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Dry"), Weather->dry);
+		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Turned"), Weather->turned);
+		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Snow"), Weather->snow);
+	}
 }
 
 void AFFLand::EndPlay(const EEndPlayReason::Type Reason)
@@ -167,6 +181,7 @@ bool AFFLand::Find()
 void AFFLand::Tick(float Seconds)
 {
 	Super::Tick(Seconds);
+	TellSeason();
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (!Player || !Find())
 	{
@@ -782,7 +797,7 @@ bool AFFLand::Plant(const FVector& Eyes, double Within)
 
 // The library in use has no land yet.
 bool AFFLand::Find() { return false; }
-void AFFLand::Tick(float Seconds) { Super::Tick(Seconds); }
+void AFFLand::Tick(float Seconds) { Super::Tick(Seconds); TellSeason(); }
 void AFFLand::Plan(FIntPoint) {}
 void AFFLand::Draw(FIntPoint, int32) {}
 const AFFLand::FRaw* AFFLand::Read(FIntPoint) { return nullptr; }

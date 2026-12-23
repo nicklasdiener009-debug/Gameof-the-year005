@@ -18,6 +18,7 @@ commands (`crates/api`), in fixed steps.
 | Expedition rounds | `crates/world/src/round.rs`, `crates/expeditions` |
 | Abbey chests and guards | `world/build_abbey.py`, `crates/world/src/abbey.rs`, `crates/content/src/loot.rs` |
 | Two-player ledger crossing | `crates/crossing-tests/tests/crossing.rs` (set `FF_ABBEY` to the generated pack) |
+| Seasons (what they are and change) | `crates/content/src/season.rs`, numbers `season_*` in `content/source/factory.json`; the look of the land: `unreal/Make/brook.py` (colours in `land_numbers.py`), set by `FFLand` |
 | Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |
 | Messages and their version | `crates/protocol/src/` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |

@@ -845,3 +845,28 @@ fn a_better_mine_goes_over_the_old_one() {
     let again = Command::Player { player: g.me, command: PlayerCommand::Refit { entity: mine, kind } };
     assert_eq!(g.w.apply(&again), Err(Refusal::Invalid {}));
 }
+
+/// A splitter set onto a running belt cuts it in two, and the goods stay on the way.
+#[test]
+fn a_splitter_goes_onto_a_running_belt() {
+    let Yard { mut g, chest, bench, .. } = yard();
+    let item = g.item("peg");
+    g.connect("belt_1", port(chest, 1), port(bench, 0));
+    let belt = g.newest();
+    g.act(PlayerCommand::Put { entity: chest, item, amount: 20 });
+    g.run(900); // the bench wants no pegs, so they queue on the belt
+    g.conjure(&["cog_wheel", "plank", "rope"]);
+    let goods = g.w.factory().belt_items(belt).len();
+    assert!(goods > 2);
+    let had = g.has("peg");
+    // On the long stretch of the belt's way.
+    g.place("splitter", -128_500, -2500, 0);
+    assert!(g.w.building().get(belt).is_none());
+    let belts: Vec<EntityId> =
+        g.w.building().all().map(|(e, _)| e).filter(|e| g.w.factory().belt_view(*e).is_some()).collect();
+    assert_eq!(belts.len(), 2);
+    let kept: usize = belts.iter().map(|e| g.w.factory().belt_items(*e).len()).sum();
+    assert_eq!(kept + (g.has("peg") - had) as usize, goods);
+    g.run(900);
+    g.assert_balanced();
+}

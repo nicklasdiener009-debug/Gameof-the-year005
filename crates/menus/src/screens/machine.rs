@@ -139,7 +139,15 @@ impl Machine {
             &p,
             pos2(left, place.top() + 42.0),
             switch.left() - left - 190.0,
-            &words(".more"),
+            &match text_of(&a["season"]["season"]) {
+                // While all is well, what the season does is the thing to know.
+                season if state == "working" && !season.is_empty() => {
+                    let season = kit.say(&format!("season.{season}"));
+                    let pct = format!("{} %", kit.words.number(num(&a["season"]["pct"]), 0));
+                    kit.words.with("machine.season", &[("season", &season), ("pct", &pct)])
+                }
+                _ => words(".more"),
+            },
             BODY,
             SOFT,
             Weight::Regular,
