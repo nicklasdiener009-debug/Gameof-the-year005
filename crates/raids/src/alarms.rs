@@ -184,6 +184,12 @@ impl Raids {
             && self.raids.values().filter(|r| r.team == gate.owner).find(here).is_some_and(|r| r.works(now, gate.id))
     }
 
+    /// Whether any gate may still be down, or has just risen. Cheap, to ask before looking
+    /// for gates at all.
+    pub fn any_shut(&self, now: u64) -> bool {
+        self.raids.values().any(|r| r.shut.is_some_and(|s| now <= s.until))
+    }
+
     /// A raider uses the homing stone of their team. That one stands at home, only the world
     /// can know. It works once in a
     /// raid, not with a key part in the hands, and leaves the sack behind: it is for
