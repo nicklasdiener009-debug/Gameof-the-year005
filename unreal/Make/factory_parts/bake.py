@@ -48,7 +48,9 @@ LONG = 8
 VERSION = re.compile(r"_[2-9]$")
 # Edges this close to the end of such a piece go up to it, or one would see through the joints.
 ENDS = 0.02
-MARKS = ("port_belt_", "way_", "fire_", "smoke_", "steam_", "sparks_", "dust_", "light_", "gauge_")
+MARKS = ("port_belt_", "way_in_", "way_out_", "fire_", "smoke_", "steam_", "sparks_", "dust_", "light_", "gauge_")
+# crates/drawing/src/marks.rs refuses the whole list, and with it every model, for one name that it can't read.
+READABLE = re.compile(r"(port_belt|way)_(in|out)_\d+(_\d+)?$|(fire|smoke|steam|sparks|dust|light|gauge)_")
 COMPONENTS = {5121: ("B", 255.0), 5123: ("H", 65535.0), 5125: ("I", 1.0), 5126: ("f", 1.0)}
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -300,6 +302,8 @@ def marks(name, glb):
     for node in glb.top():
         if not node["name"].startswith(MARKS):
             continue
+        if not READABLE.match(node["name"]):
+            raise ValueError(f"{name}: the game can't read the mark {node['name']}")
         x, y, z = node.get("translation", (0.0, 0.0, 0.0))
         line = f"{node['name']} {x:.4f} {y:.4f} {-z:.4f}"
         extras = node.get("extras", {})
