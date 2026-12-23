@@ -35,6 +35,7 @@
 		{ "name": "ordinary shadows without grass and trees", "only": ["brook"], "set": { "r.Shadow.Virtual.Enable": 0 }, "hide": ["grass", "fern", "nettle", "celandine", "oak", "fir"] },
 		{ "name": "without Nanite", "set": { "r.Nanite": 0 } },
 		{ "name": "Nanite coarser", "set": { "r.Nanite.MaxPixelsPerEdge": 3 } },
+		{ "name": "no rays of light", "set": { "r.LightShaftQuality": 0 } },
 		{ "name": "no fog in the air", "set": { "r.VolumetricFog": 0 } },
 		{ "name": "no brook", "set": { "r.Water.SingleLayer": 0 } },
 		{ "name": "no see-through things", "set": { "ShowFlag.Translucency": 0 } },

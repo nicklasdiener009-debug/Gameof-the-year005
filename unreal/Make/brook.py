@@ -43,7 +43,9 @@ for (int i = 0; i < 5; i++)
 	green *= 1 - s;
 }
 float damp = Mask.a;
-Rough = saturate(Rough - damp * .42);
+Rough = saturate(Rough - damp * .30);
+// Dry earth hardly mirrors: with more, a low sun turns the whole plain white. Only mud and wet stones shine.
+Gloss = lerp(.03, .30, damp);
 Side = now.x;
 Up = now.y;
 c *= float3(far.zw, lerp(1, Blue.x, Full));
@@ -172,6 +174,30 @@ def scan(name, start, plant, cut):
         g.end((colour, "A"), "OPACITY_MASK")
     if plant:
         leafy(g, c, .5)
+    return g.done()
+
+
+def grass(start):
+    """Blades that belong to the ground they stand on: at the root its colour, lighter at the tip, and lit as the meadow
+    is and not each blade by itself, so that a meadow is one soft thing and doesn't glitter. One picture instead of three."""
+    g = Graph("M_Grass", TO)
+    m = g.owner
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    m.set_editor_property("used_with_nanite", True)
+    m.set_editor_property("tangent_space_normal", False)
+    own = g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
+    place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS, local_origin=unreal.LocalPositionOrigin.INSTANCE)
+    root, tip, high, much, hue = numbers.GRASS
+    c = g.code(f"""float grey = dot(C, float3(.3, .6, .1)) / Middle;
+float3 own = lerp(float3(1, 1, 1), C / max(dot(C, float3(.3, .6, .1)), .01), {hue});
+return lerp(float3{root}, float3{tip}, smoothstep(0, {high}, P.z)) * own * lerp(1, min(grey, 2), {much}) * Own;""",
+               {"C": (sample(g, "colour", start["colour"], KINDS.SAMPLERTYPE_COLOR), "RGB"), "P": place, "Own": own, "Middle": g.scalar("Middle", .11)}, name="grass")
+    c = turning(g, c, "turf")
+    g.end(snowed(g, c, "turf", -.5, .8), "BASE_COLOR")
+    g.end(g.code("return normalize(N * .35 + float3(0, 0, 1));", {"N": g.node("VertexNormalWS")}, name="as the meadow"), "NORMAL")
+    g.end(g.node("Constant", r=.8), "ROUGHNESS")
+    g.end(g.node("Constant", r=.03), "SPECULAR")
+    leafy(g, c, .4)
     return g.done()
 
 
@@ -316,12 +342,12 @@ def soil(names):
     text = BLEND.replace("ROUGH", ", ".join(str(one[3]) for one in numbers.SOIL)).replace("DAMP", ", ".join(map(str, numbers.DAMP))).replace("MEADOW", ", ".join(map(str, numbers.MEADOW)))
     for word, value in (("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
         text = text.replace(f"float3({word})", f"float3{value}")
-    look = g.code(text, sources, outs=("Rough", "Side", "Up"), name="soil")
+    look = g.code(text, sources, outs=("Rough", "Side", "Up", "Gloss"), name="soil")
     g.end(look, "BASE_COLOR")
     g.end((look, "Rough"), "ROUGHNESS")
-    g.end(g.node("Constant", r=.3), "SPECULAR")
+    g.end((look, "Gloss"), "SPECULAR")
     g.owner.set_editor_property("tangent_space_normal", False)
-    g.end(g.code("return normalize(N + float3(S, U, 0) * 1.2);", {"N": g.node("VertexNormalWS"), "S": (look, "Side"), "U": (look, "Up")}, name="relief on the slope"), "NORMAL")
+    g.end(g.code("return normalize(N + float3(S, U, 0) * .8);", {"N": g.node("VertexNormalWS"), "S": (look, "Side"), "U": (look, "Up")}, name="relief on the slope"), "NORMAL")
     return g.done()
 
 
@@ -458,10 +484,13 @@ def make():
     parents, looks, taken = {}, {}, {}
     for name in sorted(set(about["scans"].values())):
         plant = name in about["cut"]
-        kind = "M_Scan" if not plant else "M_Blade" if name.startswith(FILLED) else "M_Plant"
+        kind = "M_Scan" if not plant else "M_Grass" if name in numbers.MIDDLE else "M_Blade" if name.startswith(FILLED) else "M_Plant"
         got = taken[name] = pictures(name, plant)
         if kind not in parents:
-            parents[kind] = scan(kind, got, plant, kind == "M_Plant")
+            parents[kind] = grass(got) if kind == "M_Grass" else scan(kind, got, plant, kind == "M_Plant")
+        if kind == "M_Grass":
+            looks[name] = variant("MI_" + name, TO, parents[kind], numbers={"Middle": numbers.MIDDLE[name]}, pictures={"colour": got["colour"]})
+            continue
         looks[name] = variant("MI_" + name, TO, parents[kind], colours={"Tint": (*numbers.TINT.get(name, (.8, .8, .8)), 1)}, pictures=got)
     for part, name in about["bark"].items():
         looks[part] = variant("MI_" + part, TO, parents["M_Scan"], colours={"Tint": (*numbers.BARK[part], 1)}, pictures=taken.setdefault(name, pictures(name)))
