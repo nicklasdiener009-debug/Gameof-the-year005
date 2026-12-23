@@ -345,8 +345,9 @@ fn settle(takers: &mut [Taker]) {
         let mine: Vec<(EntityId, u32)> =
             takers.iter().filter(|t| (t.zone, t.up) == key).map(|t| (t.who, t.room + t.got)).collect();
         let all = takers.iter().filter(|t| (t.zone, t.up) == key).map(|t| t.got).sum();
-        for (who, n) in by_weight(all, &mine) {
-            takers.iter_mut().filter(|t| t.who == who).for_each(|t| t.got = n);
+        for ((who, n), (_, need)) in by_weight(all, &mine).zip(&mine) {
+            // Each still lacks as much as before: the pipes are asked for that.
+            takers.iter_mut().filter(|t| t.who == who).for_each(|t| (t.got, t.room) = (n, need - n));
         }
     }
 }
