@@ -1,13 +1,14 @@
 # The fast checks, on every pull request and on main. Nothing is merged without them.
 name: Checks
 on:
+  workflow_call:   # the night runs these too
   pull_request:
   push:
     branches: [main]
 permissions:
   contents: read
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
   # A pull request is checked as it would be merged, so what it changes is the difference with that commit's

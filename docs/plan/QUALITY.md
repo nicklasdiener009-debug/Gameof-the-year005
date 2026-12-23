@@ -24,7 +24,7 @@ Test world: 5 teams, 20 players and during a raid 20 visitors*, 20 sites, 40,000
 | Save of the test world | 25 MB | moving state measured at 1.3 MB; layout estimated at 5 MB; rest is reserve |
 | Server memory | 2 GB | guess |
 
-A budget check runs on every change with the test world and compares with main on the same machine in the same run, because shared machines vary. Over the limit fails. More than 10% slower than main fails too, after the measurement has been repeated.
+A budget check runs on every change with a factory of 10,000 machines and compares with main on the same machine in the same run, because shared machines vary; every night measures the whole test world. Over the limit fails. More than 10% slower than main fails too, after the measurement has been repeated.
 
 ## Large files
 

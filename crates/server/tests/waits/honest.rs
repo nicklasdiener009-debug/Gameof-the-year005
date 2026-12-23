@@ -121,7 +121,7 @@ fn whoever_lies_there_goes_nowhere() {
 /// How badly somebody is hurt is known to them and to whoever did it, and to nobody who only looks on.
 #[test]
 fn strangers_see_blows_and_no_numbers() {
-    let mut s = Stage::with("numbers", FAST, wounds());
+    let mut s = Stage::with("numbers", FAST, wounds()).on_the_clock();
     let mut all = [("Ada", 0), ("Bob", 2), ("Watcher", 2)].map(|(n, team)| Raw::join(&mut s, n, team));
     let ids = ["Ada", "Bob"].map(|n| s.server().game().person(n).unwrap().player);
     all[0].command(1, PlayerCommand::Draw {});

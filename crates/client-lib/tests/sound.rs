@@ -88,7 +88,8 @@ fn raid_news_and_blows_are_heard() {
     let at = ff_client_core::c::FfPoint { x: 1.0, y: 0.0, z: 1.0 };
     let blow = |what| FfBlow { what, by: 1, who: 2, part: -1, damage: 0.0, reserved: 0, at };
     sound.fought(&client, &[blow(1), blow(3), blow(4)]);
-    assert_eq!(sound.events(), ["Event.Struck", "Event.Blocked", "Event.Clashed"]);
+    // A hit, a parry, which also rings, and two blades that met.
+    assert_eq!(sound.events(), ["Event.Struck", "Event.Blocked", "Event.Clashed", "Event.Clashed"]);
 }
 
 #[test]

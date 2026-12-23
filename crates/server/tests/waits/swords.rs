@@ -72,7 +72,7 @@ fn both(s: &mut Stage, a: &mut Sword, b: &mut Sword, one: ((i32, i32), u8), two:
 fn duel(name: &str) -> (Stage, Sword, Sword) {
     let mut content = easy_content();
     content.balance.insert("fight_wounds_at_home".into(), 1);
-    let mut s = Stage::with(name, FAST, content);
+    let mut s = Stage::with(name, FAST, content).on_the_clock();
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
     a.raw.command(1, PlayerCommand::Draw {});
     b.raw.command(1, PlayerCommand::Draw {});
@@ -154,7 +154,7 @@ fn a_guard_travels_too() {
 /// Swings without a sword are steps, and a fight can't be had on the channel of the other commands.
 #[test]
 fn without_a_sword_one_walks() {
-    let mut s = Stage::new("unarmed", FAST);
+    let mut s = Stage::new("unarmed", FAST).on_the_clock();
     let (mut a, b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
     let at = |s: &Stage, id| s.server().game().world.players().get(id).unwrap().pos;
     let start = at(&s, a.id).distance(at(&s, b.id));
@@ -170,7 +170,7 @@ fn without_a_sword_one_walks() {
 /// Somebody who sends hundreds of swings a second fights no faster than anybody else, and the log grows no faster.
 #[test]
 fn a_flood_of_swings_is_one_a_step() {
-    let mut s = Stage::new("flood", FAST);
+    let mut s = Stage::new("flood", FAST).on_the_clock();
     let (mut a, b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
     a.raw.command(1, PlayerCommand::Draw {});
     a.raw.until(&mut s, "a sword", |r| r.answer(1).is_some());
@@ -208,7 +208,7 @@ fn a_flood_of_swings_is_one_a_step() {
 
 #[test]
 fn what_each_chose_reaches_both_and_stays() {
-    let mut s = Stage::with("gear", FAST, easy_content());
+    let mut s = Stage::with("gear", FAST, easy_content()).on_the_clock();
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
     let axe_in_plate = [1, 3, 3, 3];
     // Ada makes three pieces of plate
@@ -267,7 +267,7 @@ fn what_each_chose_reaches_both_and_stays() {
 fn an_arrow_is_told_to_both() {
     let mut content = easy_content();
     content.balance.insert("fight_wounds_at_home".into(), 1);
-    let mut s = Stage::with("bow", FAST, content);
+    let mut s = Stage::with("bow", FAST, content).on_the_clock();
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
     let arrows = s.server().game().world.content().find_recipe("~arrow").unwrap();
     a.raw.command(1, PlayerCommand::CraftByHand { recipe: arrows, times: 1 });
@@ -300,7 +300,7 @@ fn a_spell_is_seen_coming_by_both() {
     let mut content = easy_content();
     content.balance.insert("fight_wounds_at_home".into(), 1);
     content.balance.insert("fight_gale_salt".into(), 0);
-    let mut s = Stage::with("sorcery", FAST, content);
+    let mut s = Stage::with("sorcery", FAST, content).on_the_clock();
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
     a.raw.command(1, PlayerCommand::Equip { gear: [ff_combat::GALE, 0, 0, 0] });
     a.raw.command(2, PlayerCommand::Draw {});

@@ -7,11 +7,11 @@
 #include "FFBlocksFile.h"
 #include "FFCopies.h"
 #include "FFLandLooks.h"
+#include "FFLinkSubsystem.h"
+#include "Engine/GameInstance.h"
 #include "FFPlace.h"
 #include "Materials/MaterialInterface.h"
-#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
-#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -118,8 +118,25 @@ AFFBlocks::AFFBlocks()
 void AFFBlocks::BeginPlay()
 {
 	Super::BeginPlay();
-	FString Map;
-	if (!FParse::Value(FCommandLine::Get(), TEXT("FFMap="), Map))
+	if (UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>())
+	{
+		DrawMap(Link->MapFile(0));
+		Link->OnFrame.AddWeakLambda(this, [this, Link](const FfFrame& Frame)
+		{
+			DrawMap(Link->MapFile(Frame.destination));
+		});
+	}
+}
+
+void AFFBlocks::DrawMap(const FString& Map)
+{
+	if (Current == Map)
+	{
+		return;
+	}
+	Current = Map;
+	ClearInstanceComponents(true);
+	if (Map.IsEmpty())
 	{
 		return;
 	}
@@ -164,6 +181,17 @@ void AFFBlocks::BeginPlay()
 		// The engine's cube is a metre wide, around its middle.
 		Mine.Places.Emplace(FRotator::ZeroRotator, (From + To) / 2, (To - From).GetAbs() / 100);
 		Mine.Tints.Add(Look->Tint);
+	}
+	// The large maps have no modelled containers. Show where a chest stands
+	// even after somebody has taken its contents.
+	for (const FFBlocksFile::Spot& Spot : All.Spots)
+	{
+		if (Spot.Kind == "chest" && Modelled.IsEmpty())
+		{
+			const FFPlace::Cm At = ToCm(Spot.At);
+			Copies[1].Places.Emplace(FRotator::ZeroRotator, FVector(At.X, At.Y, At.Z + 30), FVector(.65, 1, .6));
+			Copies[1].Tints.Add(FVector3f(1.35f, .9f, .4f));
+		}
 	}
 	for (int32 Timber = 0; Timber < 2; ++Timber)
 	{

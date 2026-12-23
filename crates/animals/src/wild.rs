@@ -1,0 +1,446 @@
+//! Game in the wild: deer, boar and hares to hunt with a bow.
+//!
+//! An animal has a home and wanders around it on a path that depends only on the seed and
+//! the step, so it costs nothing while nobody is near. What has to be remembered is who was
+//! scared off, who was hit and who is gone for a while. Its ways go round what stands (see
+//! `way`); where it would live may be built over, and then it lives beside that, or is gone.
+
+use crate::way::{self, Land, Spot, Ways};
+use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
+use ff_content::Content;
+use std::collections::BTreeMap;
+
+/// The kinds, in the order of their numbers. Their numbers are in the balance (`wild_...`).
+pub const KINDS: [&str; 3] = ["deer", "boar", "hare"];
+/// Which kind the animal with a number is: the numbers go round through this list.
+const MIX: [u8; 5] = [0, 0, 1, 2, 2];
+/// One leg of a wander: walking for the first part, grazing for the rest.
+const LEG: u64 = 10 * STEPS_PER_SECOND;
+const WALK: u64 = 6 * STEPS_PER_SECOND;
+/// How far from home it wanders, each way.
+const ROAM_MM: i64 = 6000;
+/// After a flight it stands this long, then walks home.
+const CALM: u64 = 8 * STEPS_PER_SECOND;
+const HOMEWARD_MM_PER_S: u64 = 1500;
+/// How far a home or a resting place gives way to what was built on it.
+const HOME_GIVES_MM: i32 = 12_000;
+const REST_GIVES_MM: i32 = 3000;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Kind {
+    pub hits: u8,
+    pub meat: u32,
+    pub hide: u32,
+    pub run_mm_per_s: u64,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct WildRules {
+    pub animals: u16,
+    pub kinds: [Option<Kind>; 3],
+    pub respawn_steps: u64,
+    /// How near somebody may come who stands, walks or runs.
+    pub wary_still_mm: u64,
+    pub wary_walk_mm: u64,
+    pub wary_run_mm: u64,
+    pub flee_mm: u64,
+}
+
+impl WildRules {
+    /// A content without the numbers has no game.
+    pub fn new(content: &Content) -> Self {
+        let n = |id: &str| content.balance.get(id).map_or(0, |v| (*v).clamp(0, 1_000_000) as u64);
+        let kind = |name: &str| {
+            let get = |what: &str| n(&format!("wild_{name}_{what}"));
+            let hits = get("hits").min(255) as u8;
+            (hits > 0).then(|| Kind {
+                hits,
+                meat: get("meat") as u32,
+                hide: get("hide") as u32,
+                run_mm_per_s: get("run_mm_per_s").max(1),
+            })
+        };
+        Self {
+            animals: n("wild_animals").min(1000) as u16,
+            kinds: KINDS.map(kind),
+            respawn_steps: n("wild_respawn_seconds") * STEPS_PER_SECOND,
+            wary_still_mm: n("wild_wary_still_mm"),
+            wary_walk_mm: n("wild_wary_walk_mm"),
+            wary_run_mm: n("wild_wary_run_mm"),
+            flee_mm: n("wild_flee_mm"),
+        }
+    }
+}
+
+wire_struct! {
+    /// A flight from one place to another, and when it began.
+    #[derive(Copy)]
+    pub struct Scare { pub fx: i32, pub fz: i32, pub tx: i32, pub tz: i32, pub at: u64 }
+}
+
+/// What the game did that the world has to act on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Shot {
+    Hit,
+    Killed { meat: u32, hide: u32 },
+}
+
+/// How one animal is at a step.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Seen {
+    pub id: u16,
+    pub kind: u8,
+    pub x: i32,
+    pub z: i32,
+    pub fleeing: bool,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Wild {
+    rules: WildRules,
+    seed: u64,
+    /// Made from the seed and the map, not saved.
+    homes: Vec<(i32, i32)>,
+    gone: BTreeMap<u16, u64>,
+    hurt: BTreeMap<u16, u8>,
+    scares: BTreeMap<u16, Scare>,
+    ways: Ways,
+}
+
+/// A number that looks like chance, the same for the same three.
+pub fn mix(a: u64, b: u64, c: u64) -> u64 {
+    let mut z = a ^ b.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ c.wrapping_mul(0xC2B2_AE3D_27D4_EB4F);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+fn length(x: i64, z: i64) -> u64 {
+    Pos::new(0, 0, 0).distance(Pos::new(x as i32, 0, z as i32))
+}
+
+impl Wild {
+    pub fn new(rules: WildRules, seed: u64, homes: Vec<(i32, i32)>) -> Self {
+        let (gone, hurt, scares) = Default::default();
+        Self { rules, seed, homes, gone, hurt, scares, ways: Ways::default() }
+    }
+
+    pub fn rules(&self) -> &WildRules {
+        &self.rules
+    }
+
+    pub fn kind(&self, id: u16) -> u8 {
+        MIX[usize::from(id) % MIX.len()]
+    }
+
+    /// A way for this animal. When nothing leads there any more it stays where it starts,
+    /// never through a wall.
+    fn way(&self, land: Land, from: Spot, to: Spot) -> Vec<Spot> {
+        self.ways.find(land, from, to).unwrap_or_else(|| vec![from])
+    }
+
+    /// Where it rests between two legs of its wander: a place it can get to from home.
+    fn waypoint(&self, land: Land, id: u16, leg: u64, home: Spot) -> Spot {
+        let r = mix(self.seed, u64::from(id) + 1, leg);
+        let span = 2 * ROAM_MM as u64 + 1;
+        let off = |r: u64| (r % span) as i64 - ROAM_MM;
+        let at = |home: i32, off: i64| (i64::from(home) + off).clamp(i32::MIN.into(), i32::MAX.into()) as i32;
+        let spot = (at(home.0, off(r)), at(home.1, off(r >> 32)));
+        let spot = way::free_near(land, spot, REST_GIVES_MM);
+        spot.filter(|s| self.ways.find(land, home, *s).is_some()).unwrap_or(home)
+    }
+
+    fn wander(&self, land: Land, id: u16, step: u64, home: Spot) -> Spot {
+        let t = step + u64::from(id) * 97;
+        let (leg, part) = (t / LEG, t % LEG);
+        let (from, to) = (self.waypoint(land, id, leg, home), self.waypoint(land, id, leg + 1, home));
+        let path = self.ways.find(land, from, to).unwrap_or_else(|| {
+            // Too far round for one search: by way of home, to which both have a way.
+            let mut path = self.way(land, from, home);
+            path.extend(self.way(land, home, to));
+            path
+        });
+        way::along(&path, part, WALK)
+    }
+
+    /// Where it is at a step, and whether it is running. `None` if there is no room for it.
+    fn place(&self, land: Land, id: u16, step: u64) -> Option<(Spot, bool)> {
+        let raw = *self.homes.get(usize::from(id))?;
+        let home = way::free_near(land, raw, HOME_GIVES_MM)?;
+        if let Some(s) = self.scares.get(&id) {
+            let (from, to) = ((s.fx, s.fz), (s.tx, s.tz));
+            let t = step.saturating_sub(s.at);
+            let run = self.run_steps(id, s);
+            if t < run {
+                return Some((way::along(&self.way(land, from, to), t, run), true));
+            }
+            let back = self.back_steps(raw, s);
+            if t < run + CALM {
+                return Some((to, false));
+            }
+            if t < run + CALM + back {
+                // To where the wander will be when it arrives.
+                let joins = self.wander(land, id, s.at + run + CALM + back, home);
+                return Some((way::along(&self.way(land, to, joins), t - run - CALM, back), false));
+            }
+        }
+        Some((self.wander(land, id, step, home), false))
+    }
+
+    /// How long the walk back after a flight takes. From the home on the map, so that it
+    /// does not change with what is built.
+    fn back_steps(&self, home: Spot, s: &Scare) -> u64 {
+        let far = length(i64::from(s.tx) - i64::from(home.0), i64::from(s.tz) - i64::from(home.1));
+        (far * STEPS_PER_SECOND / HOMEWARD_MM_PER_S).max(1)
+    }
+
+    fn run_steps(&self, id: u16, s: &Scare) -> u64 {
+        let speed = self.rules.kinds[usize::from(self.kind(id))].map_or(1, |k| k.run_mm_per_s);
+        length(i64::from(s.tx) - i64::from(s.fx), i64::from(s.tz) - i64::from(s.fz)) * STEPS_PER_SECOND / speed
+    }
+
+    /// The animal at a step, unless it is gone for now.
+    pub fn look(&self, land: Land, id: u16, step: u64) -> Option<Seen> {
+        let kind = self.kind(id);
+        self.rules.kinds[usize::from(kind)]?;
+        if self.gone.get(&id).is_some_and(|back| step < *back) {
+            return None;
+        }
+        let ((x, z), fleeing) = self.place(land, id, step)?;
+        Some(Seen { id, kind, x, z, fleeing })
+    }
+
+    pub fn all<'a>(&'a self, land: Land<'a>, step: u64) -> impl Iterator<Item = Seen> + 'a {
+        (0..self.homes.len() as u16).filter_map(move |id| self.look(land, id, step))
+    }
+
+    /// Those that may be within `reach` of one of the places. The ways of the others are
+    /// not looked for, so a large world costs no more than what is near somebody.
+    pub fn near<'a>(
+        &'a self,
+        land: Land<'a>,
+        step: u64,
+        places: &'a [Spot],
+        reach: u64,
+    ) -> impl Iterator<Item = Seen> + 'a {
+        let strays = reach.saturating_add(2 * ROAM_MM as u64 + 2 * HOME_GIVES_MM as u64);
+        let may = move |(id, home): &(usize, &Spot)| {
+            let close =
+                |p: &Spot| length(i64::from(p.0) - i64::from(home.0), i64::from(p.1) - i64::from(home.1)) <= strays;
+            // One that was chased may be anywhere.
+            self.scares.contains_key(&(*id as u16)) || places.iter().any(close)
+        };
+        self.homes.iter().enumerate().filter(may).filter_map(move |(id, _)| self.look(land, id as u16, step))
+    }
+
+    /// Sends an animal away from a place. `fit` says where it may run.
+    pub fn scare(&mut self, land: Land, id: u16, step: u64, away_from: (i32, i32), fit: impl Fn(i32, i32) -> bool) {
+        let Some(seen) = self.look(land, id, step) else { return };
+        let (mut dx, dz) = (i64::from(seen.x) - i64::from(away_from.0), i64::from(seen.z) - i64::from(away_from.1));
+        if (dx, dz) == (0, 0) {
+            dx = 1;
+        }
+        let far = length(dx, dz).max(1) as i64;
+        let flee = self.rules.flee_mm as i64;
+        let from = (seen.x, seen.z);
+        let home = self.homes.get(usize::from(id)).and_then(|h| way::free_near(land, *h, HOME_GIVES_MM));
+        let Some(home) = home else { return };
+        // Away if there is a way there, else to the side, else it stays.
+        let ways = [(dx, dz), (-dz, dx), (dz, -dx)];
+        let to = ways.into_iter().find_map(|(x, z)| {
+            let to = ((i64::from(seen.x) + x * flee / far) as i32, (i64::from(seen.z) + z * flee / far) as i32);
+            let to = way::free_near(land, to, REST_GIVES_MM).filter(|to| fit(to.0, to.1))?;
+            let path = self.ways.find(land, from, to)?;
+            // Not into a place that it could not come back from.
+            let back = self.ways.find(land, to, home).is_some();
+            (back && way::length(&path) <= 2 * flee as u64).then_some(to)
+        });
+        let to = to.unwrap_or(from);
+        let s = Scare { fx: from.0, fz: from.1, tx: to.0, tz: to.1, at: step };
+        self.scares.insert(id, s);
+    }
+
+    /// The box of an animal, as an arrow meets it: half its width, and its height.
+    pub fn size(kind: u8) -> (i32, i32) {
+        match kind {
+            0 => (450, 1500),
+            1 => (450, 900),
+            _ => (200, 450),
+        }
+    }
+
+    /// An arrow in an animal that is there.
+    pub fn hit(&mut self, land: Land, id: u16, step: u64) -> Option<Shot> {
+        let kind = self.rules.kinds[usize::from(self.kind(id))]?;
+        self.look(land, id, step)?;
+        let hits = self.hurt.get(&id).copied().unwrap_or(0).saturating_add(1);
+        if hits < kind.hits {
+            self.hurt.insert(id, hits);
+            return Some(Shot::Hit);
+        }
+        self.hurt.remove(&id);
+        self.scares.remove(&id);
+        self.gone.insert(id, step + self.rules.respawn_steps);
+        Some(Shot::Killed { meat: kind.meat, hide: kind.hide })
+    }
+
+    /// Forgets what is over.
+    pub fn tidy(&mut self, step: u64) {
+        self.gone.retain(|_, back| step < *back);
+        let over: Vec<u16> = self
+            .scares
+            .iter()
+            .filter(|(id, s)| {
+                let back = self.homes.get(usize::from(**id)).map_or(0, |home| self.back_steps(*home, s));
+                step >= s.at + self.run_steps(**id, s) + CALM + back
+            })
+            .map(|(id, _)| *id)
+            .collect();
+        over.iter().for_each(|id| _ = self.scares.remove(id));
+    }
+
+    /// Nothing to remember.
+    pub fn is_quiet(&self) -> bool {
+        self.gone.is_empty() && self.hurt.is_empty() && self.scares.is_empty()
+    }
+
+    pub fn write(&self, out: &mut Vec<u8>) {
+        self.gone.put(out);
+        self.hurt.put(out);
+        self.scares.put(out);
+    }
+
+    /// Takes over what a save remembers. Bytes may come from a damaged file.
+    pub fn read(mut self, step: u64, r: &mut Reader) -> Result<Self, Bad> {
+        self.gone = Wire::get(r)?;
+        self.hurt = Wire::get(r)?;
+        self.scares = Wire::get(r)?;
+        let far = |v: i32| v.unsigned_abs() > 100_000_000;
+        // A flight longer than any the game makes would have every look at it search for ages.
+        let long = |s: &Scare| length(i64::from(s.tx) - i64::from(s.fx), i64::from(s.tz) - i64::from(s.fz));
+        let wrong =
+            |s: &Scare| s.at > step || [s.fx, s.fz, s.tx, s.tz].into_iter().any(far) || long(s) > way::LONGEST_MM;
+        if self.scares.values().any(wrong) {
+            return Err(Bad::Value);
+        }
+        // The balance may have fewer animals today than when this was saved.
+        let many = self.homes.len();
+        self.gone.retain(|id, _| usize::from(*id) < many);
+        self.hurt.retain(|id, _| usize::from(*id) < many);
+        self.scares.retain(|id, _| usize::from(*id) < many);
+        Ok(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Flat;
+
+    impl ff_api::Ground for Flat {
+        fn height(&self, _: i32, _: i32) -> i32 {
+            0
+        }
+        fn inside(&self, _: i32, _: i32) -> bool {
+            true
+        }
+    }
+
+    const OPEN: Land = Land { ground: &Flat, solids: &() };
+
+    fn wild() -> Wild {
+        let kind = Kind { hits: 2, meat: 4, hide: 2, run_mm_per_s: 8000 };
+        let rules = WildRules {
+            animals: 5,
+            kinds: [Some(kind); 3],
+            respawn_steps: 600,
+            flee_mm: 30_000,
+            ..WildRules::default()
+        };
+        Wild::new(rules, 7, vec![(0, 0); 5])
+    }
+
+    #[test]
+    fn it_wanders_near_home_without_jumps() {
+        let w = wild();
+        let mut last = w.look(OPEN, 0, 0).unwrap();
+        for step in 1..5000 {
+            let now = w.look(OPEN, 0, step).unwrap();
+            assert!(now.x.abs() <= ROAM_MM as i32 && now.z.abs() <= ROAM_MM as i32);
+            assert!((now.x - last.x).abs() < 100 && (now.z - last.z).abs() < 100, "{step}");
+            last = now;
+        }
+    }
+
+    #[test]
+    fn a_scare_sends_it_away_and_it_comes_back() {
+        let mut w = wild();
+        let before = w.look(OPEN, 0, 100).unwrap();
+        w.scare(OPEN, 0, 100, (before.x - 1000, before.z), |_, _| true);
+        let mut last = before;
+        for step in 101..5000 {
+            let now = w.look(OPEN, 0, step).unwrap();
+            assert!((now.x - last.x).abs() < 250 && (now.z - last.z).abs() < 250, "{step}");
+            last = now;
+        }
+        assert!(w.look(OPEN, 0, 400).unwrap().x - before.x > 20_000);
+        w.tidy(5000);
+        assert!(w.is_quiet());
+    }
+
+    #[test]
+    fn two_arrows_and_it_is_gone_for_a_while() {
+        let mut w = wild();
+        assert_eq!(w.hit(OPEN, 0, 10), Some(Shot::Hit));
+        assert_eq!(w.hit(OPEN, 0, 70), Some(Shot::Killed { meat: 4, hide: 2 }));
+        assert_eq!((w.look(OPEN, 0, 71), w.hit(OPEN, 0, 71)), (None, None));
+        let mut bytes = vec![];
+        w.write(&mut bytes);
+        assert_eq!(wild().read(70, &mut Reader::new(&bytes)).unwrap(), w);
+        assert!(w.look(OPEN, 0, 670).is_some());
+    }
+
+    #[test]
+    fn it_walks_round_what_is_built_and_never_through_it() {
+        struct Yard(Vec<ff_api::Box3>);
+        impl ff_api::Solids for Yard {
+            fn solids(&self, area: &ff_api::Box3, each: &mut dyn FnMut(&ff_api::Box3)) {
+                self.0.iter().filter(|b| b.overlaps(area)).for_each(each);
+            }
+        }
+        let wall = |x0, z0, x1, z1| ff_api::Box3 { low: Pos::new(x0, 0, z0), high: Pos::new(x1, 3000, z1) };
+        // Walls across its ground, a block on its home, and a long wall in the way of a flight.
+        let yard = Yard(vec![
+            wall(2000, -5000, 2200, 5000),
+            wall(-5000, 2500, 0, 2700),
+            wall(-800, -800, 800, 800),
+            wall(10_000, -8000, 10_200, 8000),
+        ]);
+        let land = Land { ground: &Flat, solids: &yard };
+        let mut w = wild();
+        let out = |s: Seen| !yard.0.iter().any(|b| s.x > b.low.x && s.x < b.high.x && s.z > b.low.z && s.z < b.high.z);
+        let mut last = w.look(land, 0, 0).unwrap();
+        for step in 1..6000 {
+            if step == 3000 {
+                w.scare(land, 0, step - 1, (last.x - 1000, last.z), |_, _| true);
+            }
+            let now = w.look(land, 0, step).unwrap();
+            assert!(out(now), "{step}: {now:?}");
+            assert!((now.x - last.x).abs() < 700 && (now.z - last.z).abs() < 700, "{step}: {last:?} {now:?}");
+            last = now;
+        }
+        // A wall across the whole land after a flight: it waits on its side.
+        let mut w = wild();
+        let start = w.look(OPEN, 0, 100).unwrap();
+        w.scare(OPEN, 0, 100, (start.x - 1000, start.z), |_, _| true);
+        let line = Yard(vec![wall(15_000, -60_000, 15_200, 60_000)]);
+        let land = Land { ground: &Flat, solids: &line };
+        for step in 400..700 {
+            assert!(w.look(land, 0, step).unwrap().x >= 15_200, "{step}");
+        }
+        // Built over far around: it is gone, and nothing else happens.
+        let all = Yard(vec![wall(-20_000, -20_000, 20_000, 20_000)]);
+        assert_eq!(w.look(Land { ground: &Flat, solids: &all }, 0, 100), None);
+    }
+}

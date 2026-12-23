@@ -86,7 +86,11 @@ public:
 	/// After every `Advance`.
 	FFFOnFrame OnFrame;
 
+	/// Same order as the packs passed to the library. Entry zero is home.
+	FString MapFile(uint32 Index) const { return Maps.IsValidIndex(Index) ? Maps[Index] : FString(); }
+
 private:
+	TArray<FString> Maps;
 	void Close();
 
 	FFFWayIn In;

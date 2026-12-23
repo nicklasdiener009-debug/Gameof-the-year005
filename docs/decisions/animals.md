@@ -40,6 +40,10 @@
 
 **2026-12-22, what is new about carts is worked out once a tick for everybody** (`crates/server/src/cart_news.rs`). Before, every player looked at every cart. Measured in release with 2,048 carts and 40 players, everything a tick tells them included: 0.8 ms in the middle, 1.8 ms in 99 of 100. For strangers a cart's place is looked at every 8 ticks, and at once when it leaves or arrives. A test compares what everybody was told with looking at each cart.
 
+**2026-12-23, game in the wild is hunted with the bow that is there.** Deer, boar and hares; no new command and no bow of its own, an arrow that meets one counts. Where one wanders follows from the world's seed and the step, so only who is scared off, hit or gone is saved (section 29, only there when there is something to say). Meat and hides go straight into the archer's bag: there is no carcass to carry. Somebody who runs scares them from far off, somebody who stands or holds a weapon comes much nearer. They walk through buildings and trees (stand-in, to be fixed with the real models).
+
+**2026-12-23, keeping animals is a factory chain.** The Stock Pen (stage 2, with Tanning) turns fodder into meat and hides, a kiln smokes the meat, and the delivery that ends the second stage asks for smoked meat. Smoked meat is also a meal (`content/source/trades.json`): wounds close faster and blows push less far, at a slightly slower walk.
+
 **2026-12-23, rail carts and barges drive routes like horse carts.** A rail yard and a river dock are stores (88 and 240 places) where they load and unload. All stops of a route are of one kind, and the vehicle must match. Track is not built piece by piece; the route lays it. A train goes up at most 25 in 100, where a horse takes 84, and crosses water on trestles. A barge needs water all the way, except within 12 m of its docks. Only one train is on the stretch between two stops, so that they never meet. Liquids travel in barrels; the tanks on wagons and barges and the pipe ports of the yards do nothing yet.
 
 **2026-12-23, the way is searched when the straight line is not free.** For carts, trains and barges: points 8 m apart, at most 12,000 looked at, at most 16 corners per stretch kept in the route. Only the land and the own buildings count, as before. On the real land about nine in ten tries between places 400 to 1500 m apart give a track, and barges find their way along the lake and the rivers.
@@ -51,3 +55,11 @@
 **2026-12-23, a trade caravan is a cart round with a stop at another team's yard.** A team puts a barter offer on its own cart yard: so many of one thing for so many of another, at most `trade_offers_each_team`. Another team's round may stop there; its cart swaps whole lots, both ways in one step, so nothing is given away and no coins are involved (the market keeps those). The round remembers the terms it was set up with: when the offer changes, the cart swaps nothing and drives on after its wait, so nobody can raise the price under it. Offers, with the place of the yard, are told to every player: whoever offers shows where the yard is. A yard with an offer can be taken down; the other team's carts find it gone.
 
 **2026-12-23, a caravan is robbed only in a raid.** A raider who comes within 30 m of a cart of the raided team on the road is in the raid there, under the same rules as on its land, and stays in it until 120 m from all of them and off that land. `RobCart` takes what the sack still holds and holds the cart for `caravan_held_seconds`. Going away and coming back waits as long as any crossing does, so lying in wait is better than chasing. Only a cart on the road is robbed, key parts are never traded or taken off a cart, and a cart driven past does not draw in raiders who stand on their own land.
+
+**2026-12-23, what walks by itself goes round what stands.** `ff_animals::way` finds a way round walls, buildings and trees
+as a function of its two ends and the solids near them, so it is the same everywhere and nothing of it is saved. Where the
+straight line is free it costs one look along it. Wild game takes its wander, flight and way home from it; where its home is
+built over it lives beside that, or is gone while there is no room within 12 m. With 48 animals in a test factory of 5800
+solid boxes, one look at all of them took 0.08 ms on average and 0.8 ms at worst (release build, one core). A wall put up
+across a walk in progress can move an animal aside at once; who builds there has usually frightened it off before.
+

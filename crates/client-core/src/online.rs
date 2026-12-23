@@ -5,7 +5,7 @@ use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Cart, Note, Other, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View};
+use crate::view::{Animal, Cart, Note, Other, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
 use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
@@ -16,8 +16,8 @@ use ff_factory::Factory;
 use ff_net::{Channel, Connection, Event, Fault, Fingerprint, Limits, Reason};
 use ff_players::{Input, Motion};
 use ff_protocol::{
-    Answer, Answered, Body, CartSeen, ClientMessage, End, JoinCode, Mount, MountPlace, Move, Numbered, Opening,
-    OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES, LOOK_UP_DEGREES,
+    Answer, Answered, Body, CartSeen, ClientMessage, End, GameSeen, JoinCode, Mount, MountPlace, Move, Numbered,
+    Opening, OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES, LOOK_UP_DEGREES,
 };
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -63,21 +63,46 @@ const TURNED_AWAY_US: u64 = 8_000_000;
 /// When the line to another world is gone for so long, the game goes home instead.
 const GIVE_UP_ABROAD_US: u64 = 30_000_000;
 
-/// How to find a server and to know that it is the right one: `host:port#fingerprint`.
+/// With several places to try, so long for each before the next one gets its turn.
+const NEXT_PLACE_US: u64 = 3_000_000;
+/// Places in one address.
+const MOST_PLACES_TO_TRY: usize = 8;
+
+/// How to find a server and to know that it is the right one: `host:port#fingerprint`, or
+/// `host:port,host:port#fingerprint` for one that is found in several places, such as at home
+/// and over a private network.
 pub struct Address {
-    /// With its port. A name is looked up again for each try, because it may move.
-    host: String,
+    /// Each with its port. A name is looked up again for each try, because it may move.
+    hosts: Vec<String>,
+    /// The one that is tried now, or that we are in.
+    at: usize,
     fingerprint: Fingerprint,
+}
+
+impl Address {
+    fn host(&self) -> &str {
+        &self.hosts[self.at]
+    }
+
+    /// On to the next place. False when that was the last and it begins again.
+    fn next_place(&mut self) -> bool {
+        self.at = (self.at + 1) % self.hosts.len();
+        self.at != 0
+    }
 }
 
 impl std::str::FromStr for Address {
     type Err = String;
 
     fn from_str(text: &str) -> Result<Self, String> {
-        let (host, fingerprint) = text.split_once('#').ok_or("the address has no fingerprint behind a #")?;
+        let (places, fingerprint) = text.split_once('#').ok_or("the address has no fingerprint behind a #")?;
         let fingerprint = fingerprint.parse().map_err(|_| "the fingerprint in the address is not complete")?;
-        host.rsplit_once(':').and_then(|(_, port)| port.parse::<u16>().ok()).ok_or("the address has no port")?;
-        Ok(Self { host: host.into(), fingerprint })
+        let mut hosts = vec![];
+        for host in places.split(',').take(MOST_PLACES_TO_TRY) {
+            host.rsplit_once(':').and_then(|(_, port)| port.parse::<u16>().ok()).ok_or("the address has no port")?;
+            hosts.push(host.to_owned());
+        }
+        Ok(Self { hosts, at: 0, fingerprint })
     }
 }
 
@@ -221,7 +246,8 @@ pub struct Online {
     content: [u8; 32],
     /// The home world's land and its hash, and those of the rounds if the game has them.
     home: (Arc<Map>, StateHash),
-    round: Option<(Arc<Map>, StateHash)>,
+    pub rounds: Vec<(Arc<Map>, StateHash)>,
+    pub selected: usize,
     /// Of the last `Welcome`.
     world: Option<u64>,
     /// The server has sent us to another of its worlds.
@@ -241,6 +267,10 @@ pub struct Online {
     bag_came: bool,
     try_at_us: u64,
     wait_us: u64,
+    /// When the connection that is under way was begun.
+    dialled_us: u64,
+    /// In this round through the places of the address, one of them didn't answer at all.
+    silent_place: bool,
     next_ticket: u32,
     last_number: u32,
     wishes: VecDeque<Wish>,
@@ -260,6 +290,8 @@ pub struct Online {
     doings: Doings,
     vehicles: BTreeMap<EntityId, Known>,
     carts: BTreeMap<EntityId, CartSeen>,
+    /// Each animal as last heard of, and as heard of before that.
+    game: BTreeMap<u16, [(u64, GameSeen); 2]>,
     rules: Rules,
     pub mirrors: BTreeMap<SiteId, Mirror>,
     asked: BTreeMap<SiteId, u64>,
@@ -299,7 +331,8 @@ impl Online {
             lost_abroad_us: None,
             content: view.content.hash,
             home: (view.land.clone(), StateHash::of(&view.land.to_pack())),
-            round: None,
+            rounds: vec![],
+            selected: 0,
             world: None,
             crossing: false,
             line: None,
@@ -312,6 +345,8 @@ impl Online {
             bag_came: false,
             try_at_us: 0,
             wait_us: TRY_AGAIN_US,
+            dialled_us: 0,
+            silent_place: false,
             next_ticket: 1,
             last_number: 0,
             wishes: VecDeque::new(),
@@ -327,6 +362,7 @@ impl Online {
             doings: Doings::default(),
             vehicles: BTreeMap::new(),
             carts: BTreeMap::new(),
+            game: BTreeMap::new(),
             rules: Rules::new(&view.content)?,
             mirrors: BTreeMap::new(),
             asked: BTreeMap::new(),
@@ -338,7 +374,7 @@ impl Online {
 
     /// Says whether this player wants to set off. Lost without a line.
     pub fn ready(&mut self, yes: bool) {
-        let map = self.round.as_ref().map_or(StateHash([0; 16]), |r| r.1);
+        let map = self.rounds.get(self.selected).map_or(StateHash([0; 16]), |r| r.1);
         if self.phase == Phase::Playing {
             self.put(&ClientMessage::Ready { yes, map });
         }
@@ -347,11 +383,11 @@ impl Online {
     /// The land of the rounds, which the server may send this player into.
     pub fn set_round_land(&mut self, land: Arc<Map>) {
         let hash = StateHash::of(&land.to_pack());
-        self.round = Some((land, hash));
+        self.rounds.push((land, hash));
     }
 
     pub fn has_round_land(&self) -> bool {
-        self.round.is_some()
+        !self.rounds.is_empty()
     }
 
     /// The number of the world we were let into last.
@@ -378,6 +414,10 @@ impl Online {
         let after = if view.walker.input == self.held { self.next_move - 1 } else { self.next_move };
         self.wishes.push_back(Wish { ticket, number: None, after, command, sent: false });
         ticket
+    }
+
+    pub(crate) fn breath(&self) -> Option<(f32, f32)> {
+        self.fights.breath()
     }
 
     /// The moment that is drawn, in steps of the server.
@@ -427,6 +467,11 @@ impl Online {
                 return;
             }
         }
+        // Nothing from here: perhaps the server is only reached the other way.
+        let slow = self.greeted_us.is_none() && self.now_us > self.dialled_us + NEXT_PLACE_US;
+        if slow && self.line.is_some() && self.address.hosts.len() > 1 {
+            self.broken(view, Reason::Lost);
+        }
         if !self.answered && self.greeted_us.is_some_and(|at| self.now_us > at + NO_ANSWER_US) {
             self.broken(view, Reason::Silent);
         }
@@ -453,12 +498,12 @@ impl Online {
         }
         view.state = State::Connecting;
         self.phase = Phase::Opening;
-        let host = &self.address.host;
+        let host = self.address.host().to_owned();
         let at = host.parse().or_else(|_| self.lookup.get_or_insert_with(|| look_up(host.clone())).try_recv());
         let at = match at {
             Ok(at) => at,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) if !view.came_in => {
+            Err(TryRecvError::Disconnected) if !view.came_in && self.address.hosts.len() == 1 => {
                 return view.end(End::Other {}, format!("There is no computer called {host}."));
             }
             Err(TryRecvError::Disconnected) => {
@@ -470,7 +515,7 @@ impl Online {
         match Connection::open(at, self.address.fingerprint, Limits::client()) {
             Ok(mut line) => {
                 let _ = line.send(Channel::Reliable, Opening::ours(self.content).encode());
-                self.line = Some(line);
+                (self.line, self.dialled_us) = (Some(line), self.now_us);
             }
             Err(e) => view.end(End::Other {}, format!("no connection is possible: {e}")),
         }
@@ -509,13 +554,27 @@ impl Online {
                 return;
             }
         }
-        self.try_at_us = self.now_us + self.wait_us;
-        self.wait_us = (self.wait_us * 2).min(LONGEST_WAIT_US);
+        // A line that was never answered here may be answered at the next place. Only when
+        // all have had their turn does the wait grow.
+        let more = self.phase == Phase::Opening && self.address.next_place();
+        self.try_at_us = self.now_us + if more { TRY_AGAIN_US } else { self.wait_us };
+        if more {
+            self.lookup = None;
+        } else {
+            self.wait_us = (self.wait_us * 2).min(LONGEST_WAIT_US);
+        }
+        // Only when somebody else answers at every place is the invitation no good: the right
+        // computer may just not be up yet.
+        self.silent_place |= !matches!(reason, Reason::WrongServer);
+        let may_be_elsewhere = more || self.silent_place;
+        if !more {
+            self.silent_place = false;
+        }
         match reason {
             // Slow for a moment, for example while the computer was asleep.
             Reason::OurFault(Fault::NotReading) => view.state = State::Connecting,
             // Once we were in, it is only somebody else at the old address, perhaps for a while.
-            Reason::WrongServer if view.came_in => view.state = State::Connecting,
+            Reason::WrongServer if view.came_in || may_be_elsewhere => view.state = State::Connecting,
             Reason::WrongServer => view.end(End::Stranger {}, reason.to_string()),
             Reason::OurFault(_) => view.end(End::Other {}, reason.to_string()),
             _ => view.state = State::Connecting,
@@ -561,7 +620,7 @@ impl Online {
                 if done > u32::MAX / 2 {
                     return self.impossible(view);
                 }
-                let lands = std::iter::once(&self.home).chain(&self.round);
+                let lands = std::iter::once(&self.home).chain(&self.rounds);
                 let Some(land) = lands.into_iter().find(|l| l.1 == map).map(|l| l.0.clone()) else {
                     view.end(End::Map {}, "this server has another map than your game".into());
                     return;
@@ -649,8 +708,8 @@ impl Online {
             }
             ServerMessage::Pieces { list } => view.pieces = list,
             ServerMessage::Party { ready, why } => view.party = Some(Party { ready, why }),
-            ServerMessage::Round { exits_open, ends, leaves, chests } => {
-                view.round = Some(RoundNews { exits_open, ends, leaves, chests });
+            ServerMessage::Round { exits_open, ends, leaves, danger, chests } => {
+                view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests });
             }
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
@@ -719,6 +778,17 @@ impl Online {
                 }
                 if view.parcels.len() > MOST_PARCELS {
                     self.impossible(view);
+                }
+            }
+            ServerMessage::Game { step, list } => {
+                if step.saturating_sub(self.times.last()) > MOST_JUMP {
+                    return self.impossible(view);
+                }
+                for a in list {
+                    let known = self.game.entry(a.id).or_insert([(step, a); 2]);
+                    if step > known[1].0 {
+                        *known = [known[1], (step, a)];
+                    }
                 }
             }
             ServerMessage::Rides { step, list } => {
@@ -823,6 +893,7 @@ impl Online {
         self.doings.clear();
         self.vehicles.clear();
         self.carts.clear();
+        self.game.clear();
         view.routes.clear();
         view.mates.clear();
         view.talk.points.clear();
@@ -1079,6 +1150,8 @@ impl Online {
         self.fights.show(now, me, &view.walker, &mut view.swords);
         view.armed = self.fights.is_armed();
         view.carts = self.carts.values().map(|c| drive(c, now / STEPS_PER_TICK as f64, &view.land)).collect();
+        self.game.retain(|_, [_, last]| now <= last.0 as f64 + GAME_KEPT_STEPS);
+        view.animals = self.game.values().map(|[from, to]| animal(from, to, now)).collect();
         // A barge floats on the water, and a train crosses it on trestles.
         for c in &mut view.carts {
             use ff_content::TransportKind::{Boat, Rail};
@@ -1108,6 +1181,19 @@ impl Online {
             });
         }
     }
+}
+
+/// So long an animal of which nothing more is heard is still shown.
+const GAME_KEPT_STEPS: f64 = 30.0;
+
+/// Where an animal is drawn at `now`, between the last two things heard of it.
+fn animal(from: &(u64, GameSeen), to: &(u64, GameSeen), now: f64) -> Animal {
+    let span = to.0.saturating_sub(from.0);
+    let part = if span == 0 || span > 30 { 1.0 } else { ((now - from.0 as f64) / span as f64).clamp(0.0, 1.0) };
+    let at = |a: i32, b: i32| f64::from(a) + (f64::from(b) - f64::from(a)) * part;
+    let (a, b) = (from.1.pos, to.1.pos);
+    let feet = [at(a.x, b.x), at(a.y, b.y), at(a.z, b.z)];
+    Animal { id: to.1.id, kind: to.1.kind, feet, heading: to.1.heading, fleeing: to.1.fleeing }
 }
 
 /// A step of somebody without a sword in the hand.

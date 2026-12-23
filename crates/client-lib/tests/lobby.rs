@@ -167,6 +167,30 @@ fn friends_play_in_a_world_of_our_own() {
     assert_eq!(ada.game().team(), bob.game().team());
 }
 
+/// The invitation names every way to the host. A friend for whom the first leads nowhere, as the
+/// address at home does from another house, comes in by the next one, and comes back that way.
+#[test]
+fn a_friend_comes_in_by_the_second_address() {
+    let _ports = all_ports();
+    let folder = Folder::new("lobby-places");
+    let (mut ada, mut bob) = (Home::new(&folder, "Ada"), Home::new(&folder, "Bob"));
+    ada.send(new_world("Mill valley", false));
+    until(&mut [&mut ada], "a code", |h| h[0].game.as_ref().is_some_and(|g| g.join_code().is_some()));
+    // Nothing answers at the first one.
+    let line = nearby(&ada.invitation()).replacen("127.0.0.1:", "127.0.0.1:9,127.0.0.1:", 1);
+    assert_eq!(bob.send(json!({"do": "join_world", "invitation": line})), json!({"ok": true}));
+    until(&mut [&mut ada, &mut bob], "Bob is in", |h| h[1].game.is_some() && h[0].game().others().len() == 1);
+    assert_eq!(ada.game().team(), bob.game().team());
+
+    ada.leave();
+    until(&mut [&mut bob], "Bob's line is broken", |h| *h[0].game().state() == State::Connecting);
+    let id = ada.worlds()[0]["id"].clone();
+    ada.send(json!({"do": "play_world", "world": id}));
+    until(&mut [&mut ada, &mut bob], "Bob is back", |h| {
+        h[0].game.is_some() && *h[1].game().state() == State::Playing && h[0].game().others().len() == 1
+    });
+}
+
 #[test]
 fn others_found_a_team_in_an_open_world() {
     let _ports = shared_ports();
@@ -390,7 +414,10 @@ fn a_world_opens_after_a_crash_and_an_update() {
     drop(ada);
     copy(&crashed, &worlds.join("1"));
 
-    // An updated one says so, and keeps what was there.
+    // An updated one says so, and keeps what was there, also in the folders inside.
+    let inside = std::path::Path::new("ledger/a/ledger.log");
+    std::fs::create_dir_all(worlds.join("1/ledger/a")).unwrap();
+    std::fs::write(worlds.join("1").join(inside), b"who is away with what").unwrap();
     let mut content = ff_client_core::content().unwrap();
     let land = Arc::new(Map::test_map(&content));
     content.hash[0] ^= 1;
@@ -404,6 +431,7 @@ fn a_world_opens_after_a_crash_and_an_update() {
         assert!(now == then, "{} has changed", file.display());
     }
     assert!(!worlds.join("1.new").exists());
+    assert_eq!(std::fs::read(worlds.join("1.before").join(inside)).unwrap(), b"who is away with what");
     let why = std::fs::read_to_string(worlds.join("1.before/why.txt")).unwrap();
     assert!(why.contains("other content"), "{why}");
     // Afterwards it is a world like all others.

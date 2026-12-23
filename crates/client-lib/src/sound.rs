@@ -1,7 +1,7 @@
 //! Tells `ff-sound` what stands, runs and walks around the player. It decides what is heard.
 
 use crate::draw::{state, Drawing, SHAFT};
-use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, RaidSide, Solids};
+use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
 use ff_client_core::{Client, Happened, Moving, NearMachine, Shape, SwordDoing};
@@ -229,8 +229,18 @@ impl Listening {
                 let Some(body) = body else { continue };
                 Some(body.feet.map(|mm| (mm / 1000.0) as f32))
             };
-            // A burst that met somebody sounds like a hit.
-            self.event(name, usize::from(b.what == 10 && b.who > 0), at);
+            let gear = |player: u32| client.swords().iter().find(|s| s.player.0 == player).map(|s| s.gear);
+            let which = match b.what {
+                1 => struck(gear(b.by), gear(b.who), b.part),
+                2 | 3 => blocked(gear(b.by), gear(b.who)),
+                // A burst that met somebody sounds like a hit.
+                _ => usize::from(b.what == 10 && b.who > 0),
+            };
+            self.event(name, which, at);
+            if b.what == 3 {
+                // A parry rings on top, so that both know it without looking.
+                self.event("Event.Clashed", 0, at);
+            }
         }
     }
 
@@ -240,10 +250,22 @@ impl Listening {
         let mut armed = BTreeMap::new();
         for s in client.swords() {
             let at = (Some(s.player) != me).then(|| s.feet.map(|mm| (mm / 1000.0) as f32));
-            let strikes = matches!(s.doing, SwordDoing::Strikes { .. });
+            // A bow is heard when it is drawn; its arrow and the staves are told as events.
+            let bow = weapon(s.gear) == BOW;
+            let strikes = if bow {
+                matches!(s.doing, SwordDoing::WindsUp { .. })
+            } else {
+                matches!(s.doing, SwordDoing::Strikes { .. })
+            };
+            let swing = match weapon(s.gear) {
+                1 | 2 => "swing_axe",
+                FISTS => "fists_swing",
+                BOW => "bow_draw",
+                _ => "swing_sword",
+            };
             match self.armed.get(&s.player.0).copied() {
                 None if self.now > 1.0 => self.event("PlayerCommand.Draw", 0, at),
-                Some(false) if strikes && self.play("swing_sword", at, 1.0) => self.events.push("swing_sword".into()),
+                Some(false) if strikes && self.play(swing, at, 1.0) => self.events.push(swing.into()),
                 _ => {}
             }
             armed.insert(s.player.0, strikes);
@@ -437,6 +459,7 @@ impl Listening {
         let tension = match () {
             () if raid.raiding || raid.raided => 1.0,
             () if raid.bound => 0.5,
+            () if client.danger() > 0 => 0.5,
             () => 0.0,
         };
         let scene = match () {
@@ -602,6 +625,7 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 Event::PartDropped { pos } => {
                     return Some(("Event.PartDropped".into(), 0, Some(metres(&pos))));
                 }
+                Event::Noticed { pos, .. } => return Some(("Event.Noticed".into(), 0, Some(metres(&pos)))),
                 Event::HorseDown { entity, .. } | Event::HorseUp { entity } => {
                     let v = client.vehicles().iter().find(|v| v.entity == entity);
                     let at = v.map(|v| v.feet.map(|mm| (mm / 1000.0) as f32));
@@ -651,6 +675,38 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
         }
     };
     Some((name, which, entity.and_then(|e| place(client, e))))
+}
+
+/// As `ff_combat` counts the weapons.
+const FISTS: u8 = 4;
+const BOW: u8 = 5;
+
+fn weapon(gear: [u8; 4]) -> u8 {
+    gear[0] & !ff_client_core::FINE
+}
+
+/// Which sound of `Event.Struck` a blow has: what it was given with, else what the struck part wears.
+fn struck(by: Option<[u8; 4]>, who: Option<[u8; 4]>, part: i32) -> usize {
+    match by.map(weapon) {
+        Some(FISTS) => return 3,
+        Some(BOW) => return 4,
+        _ => {}
+    }
+    let worn = who.map_or(0, |g| match part {
+        0 => g[1],
+        1 | 2 => g[2],
+        _ => g[3],
+    });
+    usize::from(worn.saturating_sub(1).min(2))
+}
+
+/// Which sound of `Event.Blocked`: blades, bare hands, or an arrow that a shield stops.
+fn blocked(by: Option<[u8; 4]>, who: Option<[u8; 4]>) -> usize {
+    match (by.map(weapon), who.map(weapon)) {
+        (Some(BOW), _) => 2,
+        (Some(FISTS), _) | (_, Some(FISTS)) => 1,
+        _ => 0,
+    }
 }
 
 /// The number in `lands.json` of an extraction map, or of a house in it that one stands at.
@@ -734,19 +790,27 @@ fn region(client: &Client, head: Place) -> u8 {
 #[doc(hidden)]
 pub fn walkers(client: &Client) -> Vec<Walker> {
     let me = client.me();
-    let walker = |key: u64, feet: [f64; 3], in_air: bool, own: bool, friend: bool| {
+    let walker = |key: u64, player: Option<PlayerId>, feet: [f64; 3], in_air: bool, own: bool, friend: bool| {
         let at = feet.map(|mm| (mm / 1000.0) as f32);
-        // The core doesn't tell armour yet. Until it does, all wear cloth.
-        Walker { key, at, ground: ground(client, feet), in_air, armour: 0.0, own, friend }
+        // Armour is only known of those who have a weapon in the hand; the others wear cloth.
+        let sword = client.swords().iter().find(|s| Some(s.player) == player);
+        let armour = sword.map_or(0.0, |s| f32::from(s.gear[2].max(s.gear[3])) / 3.0);
+        Walker { key, at, ground: ground(client, feet), in_air, armour, own, friend }
     };
-    let rides =
-        |player: Option<ff_api::PlayerId>| player.is_some() && client.vehicles().iter().any(|v| v.rider == player);
+    let rides = |player: Option<PlayerId>| player.is_some() && client.vehicles().iter().any(|v| v.rider == player);
     let on_foot = client.others().iter().filter(|o| !rides(Some(o.player)));
     // Only strangers turn the factory down, or it would swell with every step of the own team.
     let others = on_foot.map(|o| {
-        walker(u64::from(o.player.0) + 1, o.feet, o.moving.has(Moving::IN_AIR), false, o.team == client.team())
+        walker(
+            u64::from(o.player.0) + 1,
+            Some(o.player),
+            o.feet,
+            o.moving.has(Moving::IN_AIR),
+            false,
+            o.team == client.team(),
+        )
     });
-    let own = (!rides(client.player())).then(|| walker(0, me.feet, !me.on_ground, true, true));
+    let own = (!rides(client.player())).then(|| walker(0, client.player(), me.feet, !me.on_ground, true, true));
     own.into_iter().chain(others).collect()
 }
 
@@ -798,8 +862,17 @@ fn land(client: &Client, head: Place) -> Land {
 
 #[cfg(test)]
 mod tests {
-    use super::expedition;
+    use super::{blocked, expedition, struck};
     use ff_terrain::Place;
+
+    #[test]
+    fn a_blow_sounds_like_what_met() {
+        let plate_legs = Some([0, 1, 2, 3]);
+        assert_eq!([0, 1, 2, 3, 6].map(|part| struck(Some([0; 4]), plate_legs, part)), [0, 1, 1, 2, 2]);
+        assert_eq!([4, 5].map(|with| struck(Some([with, 0, 0, 0]), plate_legs, 6)), [3, 4]);
+        assert_eq!(struck(None, None, -1), 0);
+        assert_eq!([0, 4, 5].map(|with| blocked(Some([with, 0, 0, 0]), Some([6, 0, 0, 0]))), [0, 1, 2]);
+    }
 
     #[test]
     fn each_extraction_map_and_its_houses_have_their_sound() {

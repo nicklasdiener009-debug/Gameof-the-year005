@@ -75,7 +75,7 @@ impl World {
     }
 
     /// The id for one more parcel, and the one after it.
-    fn room_for_parcel(&self, team: TeamId) -> Result<(EntityId, u32), Refusal> {
+    pub(crate) fn room_for_parcel(&self, team: TeamId) -> Result<(EntityId, u32), Refusal> {
         if self.parcels.values().filter(|p| p.team == team).count() >= MOST_PARCELS {
             return Err(Refusal::NoRoom {});
         }

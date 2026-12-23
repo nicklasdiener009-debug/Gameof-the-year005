@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::{STEPS_PER_TICK, TICKS_PER_SECOND};
+use ff_combat::BOW;
 use ff_content::{Content, StageId};
 use ff_world::World;
 
@@ -380,6 +381,20 @@ mod here {
         g.try_as(player, PlayerCommand::Take { entity, item, amount })
     }
 
+    /// Runs east until the guest is off the raided land and so gone.
+    fn walk_home(g: &mut Game, zed: PlayerId) {
+        let east = Axis::new(127);
+        let step = PlayerCommand::Move { right: east, forward: Axis::new(0), turn: 0, jump: false, sprint: true };
+        g.try_as(zed, step).unwrap();
+        for _ in 0..60 * 60 {
+            if g.w.players().get(zed).is_none() {
+                break;
+            }
+            g.run(1);
+        }
+        seconds(g, 1);
+    }
+
     /// A lobby raid on team 0 by people of another world, at the hour.
     fn from_outside(g: &mut Game, all: &[PlayerId], raid: u64) {
         hour_ahead(g);
@@ -420,17 +435,8 @@ mod here {
         assert_eq!(saved.guests(), g.w.guests());
 
         // Home at the first step off the land.
-        let east = Axis::new(127);
-        let step = PlayerCommand::Move { right: east, forward: Axis::new(0), turn: 0, jump: false, sprint: true };
-        g.try_as(zed, step).unwrap();
-        for _ in 0..60 * 60 {
-            if g.w.players().get(zed).is_none() {
-                break;
-            }
-            g.run(1);
-        }
+        walk_home(&mut g, zed);
         assert!(camp.x > a.x);
-        seconds(&mut g, 1);
         let trip = TripId { home: 9, epoch: 1, counter: 1 };
         let goods: u64 = g.w.guests().leaving[&trip].values().sum();
         assert_eq!(goods, 5);
@@ -465,6 +471,64 @@ mod here {
         assert_eq!(g.w.guests().leaving[&trip].len(), 0);
         assert!(g.w.players().get(zed).is_none());
         assert!(g.w.imbalance().is_empty(), "{:?}", g.w.imbalance());
+    }
+
+    /// A raider's client never sees into a chest, so it asks for what is in it, and one from
+    /// another world may do that like one from here.
+    #[test]
+    fn a_raider_from_another_world_empties_a_chest_into_the_sack() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["plank", "peg", "nail"]);
+        let a = home(&g, 0);
+        let chest = g.place("chest", a.x - 3000, a.z, 0);
+        g.conjure(&["plank"]);
+        let item = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item, amount: 60 });
+        from_outside(&mut g, &all, 700);
+        let zed = visits(&mut g, 700, 1, 5);
+        let rob = PlayerCommand::RobStore { store: chest };
+        assert_eq!(g.try_as(zed, rob.clone()), Err(Refusal::NotPossibleHere {}), "not on the land yet");
+        // A bow, which nobody but the raided world remembers.
+        g.try_as(zed, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+        go(&mut g, zed, a.x, a.z);
+        seconds(&mut g, 1);
+        g.try_as(zed, rob.clone()).unwrap();
+        // The sack holds forty planks.
+        assert_eq!(g.inside(chest, "plank"), 20);
+        assert_eq!(g.try_as(zed, rob), Err(Refusal::NoRoom {}));
+        g.assert_balanced();
+
+        walk_home(&mut g, zed);
+        let trip = TripId { home: 9, epoch: 1, counter: 1 };
+        assert_eq!(g.w.guests().leaving[&trip][&item], 45);
+        g.assert_balanced();
+        loaded(&g.w, &g.w.sections()).unwrap();
+    }
+
+    /// A chest behind a wall is out of reach until the wall is broken, however near it is.
+    #[test]
+    fn nobody_is_robbed_through_a_wall() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let eve = all[1];
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let a = home(&g, 0);
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        let chest = g.place("chest", a.x, a.z + 3000, 0);
+        g.conjure(&["plank"]);
+        let item = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item, amount: 30 });
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x, a.z + 7000);
+        let rob = PlayerCommand::RobStore { store: chest };
+        assert_eq!(g.try_as(eve, rob.clone()), Err(Refusal::NotPossibleHere {}));
+        assert_eq!(take(&mut g, eve, chest, 10), Err(Refusal::NotPossibleHere {}));
+        while !g.w.raids().is_broken(wall) {
+            g.try_as(eve, PlayerCommand::Damage { structure: wall }).unwrap();
+            seconds(&mut g, 1);
+        }
+        g.try_as(eve, rob).unwrap();
+        assert_eq!(g.inside(chest, "plank"), 0);
+        g.assert_balanced();
     }
 
     /// Eve breaks a wall, fills her sack and walks home with it.

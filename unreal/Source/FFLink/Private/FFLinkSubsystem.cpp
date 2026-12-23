@@ -80,8 +80,20 @@ void UFFLinkSubsystem::Begin()
 	// The land of the expeditions, which unreal/make.py builds. Without it nobody can set off.
 	FString RoundFile = FPaths::ProjectDir() / TEXT("Data/Made/abbey.ffmap");
 	FParse::Value(FCommandLine::Get(), TEXT("FFRoundMap="), RoundFile);
-	TArray<uint8> Round;
-	FFileHelper::LoadFileToArray(Round, *RoundFile, FILEREAD_Silent);
+	const FString FolderMaps = FPaths::ProjectDir() / TEXT("Data/Made/expeditions");
+	Maps = {In.Map};
+	TArray<TArray<uint8>> Packs;
+	TArray<FfRoundMap> Rounds;
+	for (const FString& File : {RoundFile, FolderMaps / TEXT("abbey.ffmap"), FolderMaps / TEXT("kings_road.ffmap"), FolderMaps / TEXT("salt_mine.ffmap")})
+	{
+		TArray<uint8> Bytes;
+		if (FFileHelper::LoadFileToArray(Bytes, *File, FILEREAD_Silent) && !Bytes.IsEmpty())
+		{
+			Maps.Add(File);
+			Packs.Add(MoveTemp(Bytes));
+			Rounds.Add(FfRoundMap{Packs.Last().GetData(), size_t(Packs.Last().Num())});
+		}
+	}
 	ANSICHAR Why[512] = {};
 	if (In.bMenu && !Start)
 	{
@@ -92,8 +104,8 @@ void UFFLinkSubsystem::Begin()
 		How.folder = FolderText.Get();
 		How.map = Land.IsEmpty() ? nullptr : Land.GetData();
 		How.map_size = Land.Num();
-		How.round_map = Round.IsEmpty() ? nullptr : Round.GetData();
-		How.round_map_size = Round.Num();
+		How.round_maps = Rounds.GetData();
+		How.round_map_count = Rounds.Num();
 		Start = Lib.start_open(FF_CLIENT_VERSION, &How, Why, sizeof(Why));
 		if (!Start)
 		{
@@ -111,8 +123,8 @@ void UFFLinkSubsystem::Begin()
 	How.code = In.Code.IsEmpty() ? nullptr : CodeText.Get();
 	How.map = Land.IsEmpty() ? nullptr : Land.GetData();
 	How.map_size = Land.Num();
-	How.round_map = Round.IsEmpty() ? nullptr : Round.GetData();
-	How.round_map_size = Round.Num();
+	How.round_maps = Rounds.GetData();
+	How.round_map_count = Rounds.Num();
 	Running = Lib.open(FF_CLIENT_VERSION, &How, Why, sizeof(Why));
 	if (!Running)
 	{
