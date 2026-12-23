@@ -944,7 +944,16 @@ impl View {
             let space = section.space(content, i).ok_or(Refusal::NoSuchThing {})?;
             self.deposit(&p.kind, &space)?;
         }
-        section.runs.iter().try_for_each(|r| self.building.way_free(land, &r.points, [None, None]))
+        section.runs.iter().try_for_each(|r| self.building.way_free(land, &r.points, [r.from, r.to].map(standing)))
+    }
+
+    /// Whether a line may come along by itself: of a kind that is known, to things of the own team,
+    /// and with nothing in its way.
+    pub(crate) fn line_may_come(&self, kind: TransportId, points: &[Pos], ends: [Option<EntityId>; 2]) -> bool {
+        let ours = |e: &EntityId| self.building.get(*e).is_some_and(|b| b.team == self.team);
+        self.may(|u| u.transports.contains(&kind)).is_ok()
+            && ends.iter().flatten().all(ours)
+            && self.building.way_free(&*self.land, points, ends).is_ok()
     }
 
     /// The price of a line of this way. For ghosts of lines that can't be built or aren't
@@ -1237,6 +1246,14 @@ impl carts::Built for View {
     }
     fn water(&self, x: i32, z: i32) -> Option<i32> {
         self.land.land().water(x, z)
+    }
+}
+
+/// The thing that stands already at this end of a planned line.
+fn standing(end: ff_hands::End) -> Option<EntityId> {
+    match end {
+        ff_hands::End::Thing(port) => Some(port.entity),
+        ff_hands::End::Part(..) => None,
     }
 }
 
