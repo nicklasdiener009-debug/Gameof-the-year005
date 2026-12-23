@@ -10,7 +10,7 @@
 				"sg.EffectsQuality": 1, "sg.FoliageQuality": 1, "sg.ShadingQuality": 1, "sg.ViewDistanceQuality": 1, "sg.TextureQuality": 1,
 				"r.ScreenPercentage": 55, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Nanite.MaxPixelsPerEdge": 2,
 				"r.DistanceFieldShadowing": 0, "r.StaticMeshLODDistanceScale": 1.4,
-				"foliage.LODDistanceScale": 0.45, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.55, "ff.Land.Reach": 0.6, "ff.Land.PlantShadows": 0, "ff.Land.PlainWater": 1, "ff.Factory.MovingShadows": 20
+				"foliage.LODDistanceScale": 0.45, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.55, "ff.Land.Reach": 0.6, "ff.Land.PlantShadows": 0, "ff.Land.PlainWater": 1, "ff.Factory.MovingShadows": 20, "ff.Factory.GoodsShadows": 10
 			}
 		},
 		{
@@ -21,7 +21,7 @@
 				"sg.EffectsQuality": 1, "sg.FoliageQuality": 2, "sg.ShadingQuality": 2, "sg.ViewDistanceQuality": 2, "sg.TextureQuality": 2,
 				"r.ScreenPercentage": 65, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Nanite.MaxPixelsPerEdge": 1,
 				"r.DistanceFieldShadowing": 0, "r.StaticMeshLODDistanceScale": 1,
-				"foliage.LODDistanceScale": 0.67, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.8, "ff.Land.Reach": 0.8, "ff.Land.PlantShadows": 0, "ff.Land.PlainWater": 0, "ff.Factory.MovingShadows": 40
+				"foliage.LODDistanceScale": 0.67, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.8, "ff.Land.Reach": 0.8, "ff.Land.PlantShadows": 0, "ff.Land.PlainWater": 0, "ff.Factory.MovingShadows": 40, "ff.Factory.GoodsShadows": 20
 			}
 		},
 		{
@@ -32,7 +32,7 @@
 				"sg.EffectsQuality": 2, "sg.FoliageQuality": 3, "sg.ShadingQuality": 3, "sg.ViewDistanceQuality": 3, "sg.TextureQuality": 3,
 				"r.ScreenPercentage": 75, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.Nanite.MaxPixelsPerEdge": 1,
 				"r.DistanceFieldShadowing": 1, "r.StaticMeshLODDistanceScale": 0.8,
-				"foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.PlainWater": 0, "ff.Factory.MovingShadows": 80
+				"foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.PlainWater": 0, "ff.Factory.MovingShadows": 80, "ff.Factory.GoodsShadows": 40
 			}
 		}
 	]

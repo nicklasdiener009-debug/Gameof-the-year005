@@ -11,6 +11,7 @@ class UStaticMesh;
 struct FfBatch;
 struct FfDraw;
 struct FfFrame;
+struct FfGood;
 struct FfRow;
 
 /** All copies of one model in one square of land. */
@@ -90,7 +91,8 @@ private:
 	/** The text id behind the number of an item. */
 	FString ItemName(uint32 Item) const;
 	void ShowBatch(const FfBatch& Batch, const FfRow* Rows);
-	void ShowGoods(const FfDraw& Draw);
+	void ShowGoods(const FfDraw& Draw, const FVector& From);
+	void ShowPile(uint32 Item, bool bShadow, TConstArrayView<const FfGood*> Goods);
 	void ShowMoved(const FfDraw& Draw);
 	void ShowLights(const FVector& From, float Clock);
 	void SetClock(float Clock);
@@ -114,8 +116,9 @@ private:
 	UPROPERTY()
 	TMap<uint64, FFFBatchView> Batches;
 
+	/** By item, and whether they throw a shadow: only those near by do. */
 	UPROPERTY()
-	TMap<uint32, FFFPileView> Piles;
+	TMap<uint64, FFFPileView> Piles;
 
 	/** By model. */
 	UPROPERTY()

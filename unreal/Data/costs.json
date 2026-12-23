@@ -39,6 +39,8 @@
 		{ "name": "no brook", "set": { "r.Water.SingleLayer": 0 } },
 		{ "name": "no see-through things", "set": { "ShowFlag.Translucency": 0 } },
 		{ "name": "no moving shadows", "set": { "ff.Factory.MovingShadows": 0 } },
+		{ "name": "no shadows of goods", "set": { "ff.Factory.GoodsShadows": 0 } },
+		{ "name": "shadows of all goods", "set": { "ff.Factory.GoodsShadows": 100000 } },
 		{ "name": "moving shadows everywhere", "set": { "ff.Factory.MovingShadows": 100000 } },
 		{ "name": "sky light taken once", "set": { "r.SkyLight.RealTimeReflectionCapture": 0 } },
 		{ "name": "light plants and trees", "only": ["brook", "game"], "set": { "foliage.LODDistanceScale": 0.67, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.8, "ff.Land.Reach": 0.8, "ff.Land.PlantShadows": 0 } },
