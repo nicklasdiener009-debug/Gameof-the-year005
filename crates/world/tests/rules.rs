@@ -608,8 +608,8 @@ fn damaged_saves_never_panic() {
     for i in 0..good.len() {
         let mut bad = good.clone();
         let one = bad.remove(i);
-        // worlds from before there were swords have no section 10, and none before finds have 17
-        assert_eq!(loaded(&g.w, &bad).is_err(), one.id != 10 && one.id != 17);
+        // worlds from before there were swords have no section 10, before finds 17, before calls 32
+        assert_eq!(loaded(&g.w, &bad).is_err(), ![10, 17, 32].contains(&one.id));
         bad.extend([one.clone(), one.clone()]);
         assert!(loaded(&g.w, &bad).is_err());
         bad.pop();
