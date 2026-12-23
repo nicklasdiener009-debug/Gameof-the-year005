@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-struct Sample(ff_screens::Screens, Arc<Shape>, Value);
+struct Sample(ff_screens::Screens, Arc<Shape>, Value, Value);
 
 /// The land of a map pack, or without one a made-up hill by the sea.
 fn land(pack: Option<&str>) -> Shape {
@@ -36,8 +36,12 @@ fn land(pack: Option<&str>) -> Shape {
 
 impl Door for Sample {
     fn ask(&self, q: &Value) -> Value {
+        // What the team says and points at has a file of its own.
+        if let Some(made_up) = q["ask"].as_str().and_then(|a| self.2.get(a)) {
+            return made_up.clone();
+        }
         if q["ask"] == "season" {
-            return self.2.clone();
+            return self.3.clone();
         }
         // The game answers this one itself, not the screens.
         if q["ask"] == "blueprints" {
@@ -177,9 +181,11 @@ fn main() {
     let game = option("game=").map_or(root.join("crates/screens/sample/game.json"), Into::into);
     let game = serde_json::from_str(&std::fs::read_to_string(game).expect("the game")).expect("a game");
     let all = ff_screens::Catalogue::load(&root.join("content"), "en").expect("the content");
-    let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))), Value::Null);
+    let talk = std::fs::read_to_string(root.join("crates/screens/sample/talk.json")).expect("what was said");
+    let talk = serde_json::from_str(&talk).expect("talk");
+    let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))), talk, Value::Null);
     if let Some(season) = option("season=") {
-        door.2 = serde_json::from_str(season).expect("a season");
+        door.3 = serde_json::from_str(season).expect("a season");
     }
     let drawn = std::fs::read_to_string(root.join("crates/screens/sample/map.json")).expect("what is on the map");
     let drawn: Value = serde_json::from_str(&drawn).expect("a map");

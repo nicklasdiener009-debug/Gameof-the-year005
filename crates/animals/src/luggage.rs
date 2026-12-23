@@ -19,6 +19,9 @@ impl Luggage {
     pub fn slots(&self) -> u16 {
         self.slots
     }
+    pub(crate) fn set_slots(&mut self, slots: u16) {
+        self.slots = slots;
+    }
     pub fn items(&self) -> impl Iterator<Item = (ItemId, u32)> + '_ {
         self.items.iter().map(|(i, n)| (*i, *n))
     }

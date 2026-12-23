@@ -217,7 +217,7 @@ impl World {
         self.players.all().filter(|(_, p)| p.here && p.team == team).count().clamp(1, 255) as u8
     }
 
-    fn stands_on_land_of(&self, player: PlayerId, team: TeamId) -> bool {
+    pub(crate) fn stands_on_land_of(&self, player: PlayerId, team: TeamId) -> bool {
         let pos = self.players.get(player).map(|p| p.pos);
         pos.is_some_and(|p| self.owner(self.map.site_at(p.x, p.z)) == Some(team))
     }
@@ -465,8 +465,11 @@ impl World {
             return Err(Refusal::NotPossibleHere {});
         }
         let near = |pos| self.building.distance(&self.content, wall, pos).is_some_and(|far| far <= GUARD_MM);
-        let guards = self.players.all().filter(|(_, p)| p.here && p.team == owner && near(p.pos)).count();
+        let by = self.players.all().filter(|(_, p)| p.here && p.team == owner && near(p.pos));
+        let by: Vec<PlayerId> = by.map(|(id, _)| id).collect();
+        let guards = by.len();
         let health = self.content.structure(id).ok_or(Refusal::NoSuchThing {})?.health;
+        let health = health.saturating_mul(self.wall_pct(&by)) / 100;
         let (health, fed) = self.wall_now(wall, health);
         let state = WallNow { health, fed, guards: guards.min(255) as u8 };
         let now = self.tick();

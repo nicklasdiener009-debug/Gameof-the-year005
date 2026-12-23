@@ -1,0 +1,23 @@
+{
+	"guild.title": "Guilds",
+	"guild.about": "A guild is your own craft. It only adds: outside it nothing is slower. A machine you build or set up carries your craft, and keeps it while you are away.",
+	"guild.locked": "The guilds take members from stage {n} on.",
+	"guild.speed": "Machines of the craft work {n}% faster",
+	"guild.force": "Wheels and engines give {n}% more force",
+	"guild.free": "Every {n}th run takes no inputs",
+	"guild.extra": "Every {n}th run with a by-product gives double",
+	"guild.carry": "Carts and saddlebags you build hold {n}% more",
+	"guild.belts": "Belts you lay carry {n}% more",
+	"guild.hand": "By hand {n}% faster:",
+	"guild.machines": "Machines of the craft:",
+	"guild.mine": "Your guild",
+	"guild.join": "Join",
+	"guild.change": "Change to this",
+	"guild.confirm": "Yes, pay and change",
+	"guild.mates": "{n} of your team",
+	"guild.price": "Changing your guild costs",
+	"guild.free_first": "Your first guild is free.",
+	"guild.open": "Guilds",
+	"guild.yours": "Your guild: {guild}",
+	"guild.craft": "{machine} · {guild} craft"
+}

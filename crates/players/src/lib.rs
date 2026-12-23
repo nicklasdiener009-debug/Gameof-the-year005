@@ -77,6 +77,9 @@ struct Who {
     queue: VecDeque<(RecipeId, u16)>,
     /// Steps left of the first run in the queue, once it has begun, and what has left the
     /// bag for it. Its recipe may ask for something else by now.
+    /// How fast they walk and make things, in percent. It comes from their trades and their
+    /// meal, and whoever holds the players sets it before each step: it is not saved.
+    pace: (u32, u32),
     working: Option<(u32, Vec<Stack>)>,
 }
 
@@ -133,6 +136,7 @@ impl Who {
             mining: None,
             queue: VecDeque::new(),
             working: None,
+            pace: (100, 100),
         }
     }
 
@@ -153,14 +157,22 @@ impl Who {
     }
 
     /// Gives what was used and made by a run that ends in this step.
-    fn craft(&mut self, content: &Content) -> Option<(RecipeId, Vec<Stack>, Vec<Stack>)> {
+    fn craft(
+        &mut self,
+        content: &Content,
+        pace: impl Fn(&Recipe) -> u32,
+    ) -> Option<(RecipeId, Vec<Stack>, Vec<Stack>)> {
         let (id, times) = self.queue.front_mut()?;
         let id = *id;
         let recipe = content.recipe(id)?;
         let stacks = |list: &Amounts| list.iter().map(|&(item, amount)| Stack { item, amount }).collect::<Vec<_>>();
         if self.working.is_none() {
             self.player.bag.take(&recipe.inputs).ok()?;
-            let steps_left = recipe.ticks.saturating_mul(STEPS_PER_TICK as u32);
+            // `pace` is how fast this player makes it, in percent of the usual.
+            let by_trade = u64::from(self.pace.1.max(1));
+            let by_guild = u64::from(pace(recipe).max(100));
+            let steps = u64::from(recipe.ticks) * STEPS_PER_TICK * 100 * 100 / (by_trade * by_guild);
+            let steps_left = u32::try_from(steps.max(1)).unwrap_or(u32::MAX);
             self.working = Some((steps_left, stacks(&recipe.inputs)));
         }
         let (steps_left, _) = self.working.as_mut()?;
@@ -201,6 +213,7 @@ impl Who {
             mining: Wire::get(r)?,
             queue: Wire::get(r)?,
             working: Wire::get(r)?,
+            pace: (100, 100),
         };
         let mining = new.mining.is_none_or(|(i, n)| content.item(i).is_some() && n < MINE_STEPS);
         let away = if here { !put_away } else { input == Input::default() && new.mining.is_none() };
@@ -296,6 +309,13 @@ impl Players {
         self.all.get_mut(&player).map(|w| &mut w.player.bag)
     }
 
+    /// How fast this player walks and makes things, in percent.
+    pub fn set_pace(&mut self, player: PlayerId, walk: u32, hand: u32) {
+        if let Some(who) = self.all.get_mut(&player) {
+            who.pace = (walk, hand);
+        }
+    }
+
     pub fn set_input(&mut self, player: PlayerId, input: Input) -> Result<(), Refusal> {
         self.here(player)?.player.input = input;
         Ok(())
@@ -380,19 +400,26 @@ impl Players {
         carried: &BTreeMap<PlayerId, Pos>,
         ground: &dyn Ground,
         solids: &dyn Solids,
+        pace: &dyn Fn(PlayerId, &Recipe) -> u32,
     ) -> Vec<Done> {
         carried.iter().for_each(|(player, pos)| self.carry_to(*player, *pos));
         let mut done = Vec::new();
         for (&player, who) in self.all.iter_mut().filter(|(_, w)| !w.player.put_away) {
             if !carried.contains_key(&player) {
-                walk::step(&mut who.player.pos, &mut who.motion, &who.player.input, ground, solids);
+                let (pace, input) = (who.pace.0, &who.player.input);
+                walk::step(&mut who.player.pos, &mut who.motion, input, pace, ground, solids);
             }
             if !who.player.here {
                 continue;
             }
             let mined = who.mine(content);
             done.extend(mined.map(|Stack { item, amount }| Done::Mined { player, item, amount }));
-            done.extend(who.craft(content).map(|(recipe, used, made)| Done::Crafted { player, recipe, used, made }));
+            done.extend(who.craft(content, |r| pace(player, r)).map(|(recipe, used, made)| Done::Crafted {
+                player,
+                recipe,
+                used,
+                made,
+            }));
         }
         done
     }

@@ -31,17 +31,21 @@ mod view;
 mod walker;
 mod work;
 
+pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{
-    BodyNews, Delivery, Doing, MarketGood, MarketNews, Moving, Offer, SwordDoing, TeamNews, TeamShare,
+    BodyNews, Delivery, Doing, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing, TeamNews, TeamShare,
+    BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
-pub use view::{Cart, Happened, Me, Note, Other, Parcel, Party, RoundNews, State, Vehicle};
+pub use view::{
+    Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
+};
 
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
@@ -49,6 +53,7 @@ use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
 use ff_hands::Setting;
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
+use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
 use ff_terrain::Map;
 use offline::Offline;
@@ -96,6 +101,19 @@ pub struct MirrorReport {
     pub confirmed: u64,
 }
 
+/// One choice on the gear screen that takes goods: which of the four it sets (the weapon, head, body, limbs) and to what.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Armed {
+    pub sets: u8,
+    pub choice: u8,
+    /// Goods of it in the bag.
+    pub bag: u32,
+    /// Own pieces of it, and the blows the one in use has left.
+    pub own: u32,
+    pub left: u16,
+    /// The number, from 1, of the team whose mark the piece in use carries, when it is not the own.
+    pub mark: u16,
+}
 /// The item that looks like any key part in a machine and is none.
 pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
 
@@ -356,6 +374,7 @@ impl Client {
     /// 0 to 999.
     pub fn update(&mut self, microseconds: u64) -> u32 {
         let before = self.view.notes.len();
+        self.view.talk.pass(microseconds);
         match &mut self.source {
             Source::Offline(s) => s.update(&mut self.view, microseconds),
             Source::Online(s) => s.update(&mut self.view, microseconds),
@@ -404,6 +423,43 @@ impl Client {
     }
 
     /// Life and wounds of the player.
+    /// Weapon, head, body and limbs, as the server last said.
+    pub fn gear(&self) -> [u8; 4] {
+        self.view.gear
+    }
+
+    /// Every good from which gear is put on, with what the player has of it: in the bag and as own pieces.
+    pub fn armory(&self) -> Vec<Armed> {
+        let (content, own) = (&self.view.content, self.view.team);
+        let armour = (0..3).flat_map(|part| {
+            (1..ff_combat::MAKES.len() as u8)
+                .map(move |make| (part + 1, make, ff_combat::armour_item(part.into(), make)))
+        });
+        let weapons = (0..ff_combat::WEAPONS.len() as u8).map(|w| (0, w, ff_combat::fine_item(w)));
+        let has = |(sets, choice, name): (u8, u8, Option<&str>)| {
+            let item = content.find_item(name?)?;
+            let bag = self.slots().iter().flatten().filter(|s| s.item == item).map(|s| s.amount).sum();
+            let pieces = self.view.pieces.iter().filter(|p| p.item == item);
+            // the most worn one is in use
+            let used = pieces.clone().min_by_key(|p| p.left);
+            let mark = used.map_or(0, |p| if p.maker == own { 0 } else { p.maker.0 + 1 });
+            let (count, left) = (pieces.count() as u32, used.map_or(0, |p| p.left));
+            Some(Armed { sets, choice, bag, own: count, left, mark })
+        };
+        armour.chain(weapons).filter_map(has).collect()
+    }
+
+    /// How fast an arrow sinks.
+    pub(crate) fn arrow_drop_mm_s2(&self) -> i32 {
+        self.view.content.balance.get("fight_bow_drop_mm_s2").map_or(9810, |n| *n as i32)
+    }
+
+    /// How far the burst of this spell reaches.
+    pub(crate) fn spell_radius_mm(&self, spell: u8) -> i32 {
+        let name = ["gale", "frost", "ember"].get(usize::from(spell)).copied().unwrap_or("gale");
+        self.view.content.balance.get(&format!("fight_{name}_radius_mm")).map_or(2000, |n| *n as i32)
+    }
+
     pub fn health(&self) -> &Health {
         &self.view.health
     }
@@ -453,7 +509,7 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Fight, OfferTrade, RobCart, SetRoute, Sheathe};
+        use PlayerCommand::{AssignCart, Draw, Equip, Fight, OfferTrade, RobCart, SetRoute, Sheathe};
         let needs_server = matches!(
             command,
             SetRoute { .. }
@@ -463,6 +519,7 @@ impl Client {
                 | Draw {}
                 | Sheathe {}
                 | Fight { .. }
+                | Equip { .. }
         );
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});
@@ -508,10 +565,55 @@ impl Client {
     }
 
     /// Coins, stage, deliveries and what the market offers.
+    /// The others of the own team, wherever they are, as of about a second ago.
+    pub fn mates(&self) -> &[Mate] {
+        &self.view.mates
+    }
+
+    /// Marks, found places and buildings of the own team.
+    pub fn team_map(&self) -> &TeamMap {
+        &self.view.team_map
+    }
+
+    /// Says a line to the own team. False without a server, or when it is empty or too long.
+    pub fn say(&mut self, text: &str) -> bool {
+        self.tell(&ClientMessage::Say { text: text.to_owned() })
+    }
+
+    /// Shows the own team where the player looks.
+    pub fn point(&mut self) -> bool {
+        let Some(pos) = self.pointed_at() else { return false };
+        self.tell(&ClientMessage::Point { pos })
+    }
+
+    fn tell(&mut self, message: &ClientMessage) -> bool {
+        let Source::Online(online) = &mut self.source else { return false };
+        let fits = message.encode().is_ok();
+        if fits {
+            online.put(message);
+        }
+        fits
+    }
+
+    /// The lines of chat of the own team, oldest first.
+    pub fn said(&self) -> &[Said] {
+        &self.view.talk.lines
+    }
+
+    /// The places the own team points at right now.
+    pub fn points(&self) -> &[Point] {
+        &self.view.talk.points
+    }
+
     /// The maker's mark on what a team makes, 1 to `ff_api::CRESTS`.
     pub fn crest(&self, team: ff_api::TeamId) -> u8 {
         let chosen = self.progress().crests.iter().find(|c| c.0 == team);
         ff_api::crest_of(chosen.map(|c| c.1), team)
+    }
+
+    /// The guild of the own player, and those of the others in the team.
+    pub fn guilds(&self) -> (Option<Guild>, Vec<Guild>) {
+        self.view.guilds()
     }
 
     pub fn progress(&self) -> &TeamNews {

@@ -294,6 +294,17 @@ fn a_wound_is_treated_by_pressing_the_figure() {
 }
 
 #[test]
+fn weapon_and_armour_are_chosen() {
+    let mut p = Player::new();
+    p.open(Screen::Health);
+    p.click("Weapons and armour");
+    p.click("Mace");
+    p.click("Plate");
+    let gear = p.door.ask(&json!({"ask": "gear"}))["gear"].to_string();
+    assert_eq!(gear, "[2,3,0,0]");
+}
+
+#[test]
 fn a_new_line_is_planned_and_changed() {
     let mut p = Player::new();
     p.open(Screen::Planner);
@@ -655,13 +666,14 @@ fn everything_stays_in_sight_at_every_size_of_text() {
         for (screen, words) in [
             (Screen::Build, vec!["Close", "Walls"]),
             (Screen::Planner, vec!["Close", "Check a line"]),
-            (Screen::Map, vec!["Close", "Whole land", "Where you are", "Barley"]),
+            (Screen::Map, vec!["Close", "Whole land", "Where you are", "Meet", "Dig", "Barley"]),
             (Screen::Bag, vec!["Close", "Make once"]),
             (Screen::Chest(126), vec!["Close", "Take all", "Store what"]),
             (Screen::Machine(101), vec!["Close", "Switch off", "speed", "Tool"]),
             (Screen::Settings, vec!["Close", "Leave", "Size of text"]),
             (Screen::Stage, vec!["Close"]),
-            (Screen::Health, vec!["Close"]),
+            (Screen::Health, vec!["Close", "Weapons and armour"]),
+            (Screen::Gear, vec!["Close", "Longsword", "Fists", "Plate"]),
             (Screen::Notebook, vec!["Close"]),
         ] {
             p.open(screen);

@@ -18,8 +18,11 @@ use screens::{
     blueprints::Blueprints,
     build::Build,
     character::Character,
+    chat::Chat,
     clocks::Clocks,
     contract::Contract,
+    gear::Gear,
+    guild::Guild,
     health::Health,
     hud::Hud,
     link::Link,
@@ -30,6 +33,7 @@ use screens::{
     raid::{Raid, Report},
     stage::Stage,
     start::Start,
+    trades::Trades,
     wall_store::WallStore,
 };
 use serde_json::{json, Value};
@@ -143,9 +147,13 @@ pub enum Screen {
     Chest(u64),
     Stage,
     Contract,
+    Guild,
     Health,
+    /// Weapon and armour.
+    Gear,
     /// How one looks and how strong one is.
     Character,
+    Trades,
     Notebook,
     Map,
     Planner,
@@ -155,6 +163,8 @@ pub enum Screen {
     RaidReport,
     Clocks,
     WallStore(u64),
+    /// The chat of the team.
+    Chat,
     /// The main menu, before any world.
     Start,
 }
@@ -167,10 +177,14 @@ impl Screen {
             "bag" => Some(Self::Bag),
             "stage" => Some(Self::Stage),
             "contract" => Some(Self::Contract),
+            "guild" => Some(Self::Guild),
             "health" => Some(Self::Health),
+            "gear" => Some(Self::Gear),
             "character" => Some(Self::Character),
+            "trades" => Some(Self::Trades),
             "notebook" => Some(Self::Notebook),
             "map" => Some(Self::Map),
+            "chat" => Some(Self::Chat),
             "planner" => Some(Self::Planner),
             "blueprints" => Some(Self::Blueprints),
             "settings" => Some(Self::Settings),
@@ -210,10 +224,16 @@ pub struct Menus {
     bag: Bag,
     stage: Stage,
     contract: Contract,
+    guild: Guild,
     health: Health,
+    gear: Gear,
     character: Character,
+    trades: Trades,
     notebook: Notebook,
     map: Map,
+    chat: Chat,
+    /// The player pointed; told with the next frame.
+    pointing: bool,
     planner: Planner,
     blueprints: Blueprints,
     raid: Raid,
@@ -256,10 +276,15 @@ impl Menus {
             bag: Bag::default(),
             stage: Stage::default(),
             contract: Contract::default(),
+            guild: Guild::default(),
             health: Health::default(),
+            gear: Gear::default(),
             character: Character::default(),
+            trades: Trades::default(),
             notebook: Notebook::default(),
             map: Map::default(),
+            chat: Chat::default(),
+            pointing: false,
             planner: Planner::default(),
             blueprints: Blueprints::default(),
             raid: Raid::default(),
@@ -290,10 +315,14 @@ impl Menus {
             Screen::Machine(entity) => self.machine.turn_to(entity),
             Screen::Stage => self.stage = Stage::default(),
             Screen::Contract => self.contract = Contract::default(),
+            Screen::Guild => self.guild = Guild::default(),
             Screen::Health => self.health = Health::default(),
+            Screen::Gear => self.gear = Gear::default(),
             Screen::Character => self.character = Character::default(),
+            Screen::Trades => self.trades = Trades::default(),
             Screen::Notebook => self.notebook = Notebook::default(),
             Screen::Map => self.map.opened(),
+            Screen::Chat => self.chat = Chat::default(),
             Screen::Planner => self.planner.opened(),
             Screen::Blueprints => self.blueprints.opened(),
             Screen::Settings => {}
@@ -304,6 +333,11 @@ impl Menus {
             Screen::Bag => self.bag = Bag::about(None),
             Screen::Chest(entity) => self.bag = Bag::about(Some(entity)),
         }
+    }
+
+    /// Shows the team where the player looks, during play.
+    pub fn point(&mut self) {
+        self.pointing |= self.open.is_none();
     }
 
     pub fn close(&mut self) {
@@ -406,8 +440,17 @@ impl Menus {
         }
         let pixels = (size[0] as f32 / 1280.0).min(size[1] as f32 / 720.0).max(0.5) * self.scale;
         self.now = now;
+        if std::mem::take(&mut self.pointing) {
+            if let Some(why) = door.send(&json!({"do": "point"}))["refused"].as_str() {
+                self.refuse(why);
+            }
+        }
         if now - self.asked >= PACE {
             self.ask(door);
+        }
+        // Every picture, or the signs would lag behind the look.
+        if self.open.is_none() {
+            self.hud.sights = door.ask(&json!({"ask": "sights"}));
         }
         let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(size[0] as f32, size[1] as f32) / pixels)),
@@ -451,10 +494,14 @@ impl Menus {
             Some(Screen::Bag | Screen::Chest(_)) => self.bag.refresh(door),
             Some(Screen::Stage) => self.stage.refresh(door),
             Some(Screen::Contract) => self.contract.refresh(door),
+            Some(Screen::Guild) => self.guild.refresh(door),
             Some(Screen::Health) => self.health.refresh(door),
+            Some(Screen::Gear) => self.gear.refresh(door),
             Some(Screen::Character) => self.character.refresh(door),
+            Some(Screen::Trades) => self.trades.refresh(door),
             Some(Screen::Notebook) => self.notebook.refresh(door),
             Some(Screen::Map) => self.map.refresh(door),
+            Some(Screen::Chat) => self.chat.refresh(door),
             Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
             Some(Screen::Blueprints) => self.blueprints.refresh(door),
             Some(Screen::Settings) => {
@@ -480,10 +527,14 @@ impl Menus {
             Some(Screen::Bag | Screen::Chest(_)) => self.bag.show(ui, &self.kit),
             Some(Screen::Stage) => self.stage.show(ui, &self.kit),
             Some(Screen::Contract) => self.contract.show(ui, &self.kit),
+            Some(Screen::Guild) => self.guild.show(ui, &self.kit),
             Some(Screen::Health) => self.health.show(ui, &self.kit),
+            Some(Screen::Gear) => self.gear.show(ui, &self.kit),
             Some(Screen::Character) => self.character.show(ui, &self.kit),
+            Some(Screen::Trades) => self.trades.show(ui, &self.kit),
             Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
             Some(Screen::Map) => self.map.show(ui, &self.kit),
+            Some(Screen::Chat) => self.chat.show(ui, &self.kit),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
             Some(Screen::Blueprints) => self.blueprints.show(ui, &self.kit, &self.play.keys),
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
@@ -500,7 +551,8 @@ impl Menus {
                 (self.invite.0, &self.invite.1),
             ),
             None => {
-                self.hud.show(ui, &self.kit, &self.play, self.now);
+                let wide = self.settings.get("view").and_then(Value::as_f64);
+                self.hud.show(ui, &self.kit, &self.play, self.now, wide);
                 Next::Stay
             }
         };

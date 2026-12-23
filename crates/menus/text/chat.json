@@ -1,0 +1,6 @@
+{
+	"chat.title": "Team chat",
+	"chat.quiet": "Nobody has said anything yet.",
+	"chat.hint": "Write to your team, then press Enter",
+	"chat.point": "{name}: here"
+}

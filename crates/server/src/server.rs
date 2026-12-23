@@ -11,6 +11,7 @@ use crate::guest::Guest;
 use crate::hours;
 use crate::place::Place;
 use crate::rounds::Rounds;
+use crate::talk::Talk;
 use ff_api::{Axis, PlayerCommand, PlayerId, ServerCommand, TeamId};
 use ff_base::{StateHash, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
@@ -140,6 +141,8 @@ pub struct Server {
     pub(crate) listener: Listener,
     pub(crate) clients: BTreeMap<ConnectionId, Client>,
     guesses: Guesses,
+    /// How much each player may still say. It outlives their connection.
+    talk: BTreeMap<String, Talk>,
     pub(crate) opening: Opening,
     map: StateHash,
     fingerprint: Fingerprint,
@@ -207,6 +210,7 @@ impl Server {
             listener,
             clients: BTreeMap::new(),
             guesses: Guesses::default(),
+            talk: BTreeMap::new(),
             opening: Opening::ours(content.hash),
             map: StateHash::of(&map.to_pack()),
             fingerprint: identity.fingerprint(),
@@ -518,6 +522,8 @@ impl Server {
                 _ => self.throw_out(id, BAD_MESSAGE),
             };
         }
+        // One clock for how much may be said, wherever the player is.
+        let now = self.home.game.step();
         let Some(Client::Playing(guest)) = self.clients.get_mut(&id) else { return Ok(()) };
         let Some(place) = guest.at.map_or(Some(&mut self.home), |id| self.rounds.places.get_mut(&id)) else {
             return Ok(());
@@ -546,8 +552,36 @@ impl Server {
                 self.leave(id)?;
                 self.listener.disconnect(id);
             }
+            ClientMessage::Say { text } => {
+                let said = self.talk.entry(guest.name.clone()).or_default().said(now, guest.player, &guest.name, &text);
+                let team = guest.team;
+                if let Some(said) = said {
+                    // Wherever they are, at home or away in a round.
+                    self.tell_team(team, None, &said);
+                }
+            }
+            ClientMessage::Point { pos } => {
+                let talk = self.talk.entry(guest.name.clone()).or_default();
+                let pointed = talk.pointed(now, &place.game, guest.player, &guest.name, pos);
+                let (team, at) = (guest.team, guest.at);
+                if let Some(pointed) = pointed {
+                    // A place means something only to those on the same map.
+                    self.tell_team(team, Some(at), &pointed);
+                }
+            }
         }
         Ok(())
+    }
+
+    /// To everybody of the team who is in, and to nobody else. `at`: only to those there.
+    fn tell_team(&mut self, team: TeamId, at: Option<Option<u64>>, message: &ServerMessage) {
+        let theirs = |(id, c): (&ConnectionId, &Client)| {
+            matches!(c, Client::Playing(g) if g.team == team && at.is_none_or(|at| g.at == at)).then_some(*id)
+        };
+        let all: Vec<ConnectionId> = self.clients.iter().filter_map(theirs).collect();
+        for id in all {
+            self.send(id, message);
+        }
     }
 
     /// What anybody may know who has found this server.

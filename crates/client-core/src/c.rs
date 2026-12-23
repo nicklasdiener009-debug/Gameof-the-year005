@@ -17,8 +17,8 @@ use crate::{
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, RaidSide,
-    Refusal, RouteStop, Stack, TeamId,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Guild, Marked, PlayerCommand, PortRef, QuarterTurn,
+    RaidSide, Refusal, RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
 use ff_content::{ClockId, Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
@@ -880,6 +880,8 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         51 => PlayerCommand::RobCart { cart: entity },
         41 => PlayerCommand::Replace { entity, kind: TransportId(id.ok()?) },
         45 => PlayerCommand::Refit { entity, kind: MachineId(id.ok()?) },
+        // `id` is the guild: 1 smiths, 2 weavers, 3 millwrights, 4 carters, 5 alchemists.
+        46 => PlayerCommand::ChooseGuild { guild: *Guild::ALL.get(usize::from(id.ok()?).checked_sub(1)?)? },
         14 => PlayerCommand::Buy { market: entity, item: item(w.id)?, amount: w.amount },
         15 => PlayerCommand::StopCrafting {},
         54 => PlayerCommand::SetCrest { crest: w.amount.try_into().ok()? },
@@ -921,6 +923,14 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
                 right: axis(w.right),
                 forward: axis(w.forward),
             }
+        }
+        // `id` is the weapon, `items` the armour on head, body and limbs
+        44 if !w.items.is_null() && w.item_count == 3 => {
+            // SAFETY: the caller has `item_count` numbers at `items`.
+            let worn = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
+            let byte = |n: i64| u8::try_from(n).ok();
+            let worn = |i: usize| byte(worn[i].into());
+            PlayerCommand::Equip { gear: [byte(w.id.into())?, worn(0)?, worn(1)?, worn(2)?] }
         }
         39 if !w.items.is_null() && w.item_count <= Marked::MOST => {
             // SAFETY: the caller has `item_count` numbers at `items`.
@@ -1227,13 +1237,22 @@ impl FfClient {
                 Event::ClockChanged { clock } => (new.what, new.item) = (13, clock.0.into()),
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
+                // The screens show who has joined what.
+                Event::GuildChosen { .. } => return,
                 // They are in `fights`.
+                // Engines learn about fights together with the fighters.
                 Event::Struck { .. }
                 | Event::Blocked { .. }
                 | Event::Clashed { .. }
                 | Event::Fell { .. }
                 | Event::GotUp { .. }
-                | Event::NewBreath { .. } => return,
+                | Event::NewBreath { .. }
+                | Event::Loosed { .. }
+                | Event::ArrowStopped { .. }
+                | Event::Chanting { .. }
+                | Event::SpellAimed { .. }
+                | Event::SpellBurst { .. }
+                | Event::SpellBroken { .. } => return,
                 Event::TripOver { out } => (new.what, new.amount) = (70, out.into()),
                 // Raid news, numbered as the events are.
                 Event::SignedUp { hour, agreed, needed } => {
@@ -1419,6 +1438,7 @@ pub unsafe extern "C" fn ff_update(client: *mut FfClient, microseconds: u64) {
     unsafe {
         with(client, (), |c| {
             c.client.update(microseconds);
+            c.swords.pass(microseconds);
             c.fill();
         })
     }

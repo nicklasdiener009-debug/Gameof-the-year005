@@ -21,6 +21,7 @@ pub mod program;
 mod rounds;
 mod run;
 mod server;
+mod talk;
 
 pub use game::{Entry, Game};
 pub use run::{run, Speed, Stop};

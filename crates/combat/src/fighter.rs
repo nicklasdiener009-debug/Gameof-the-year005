@@ -1,6 +1,8 @@
 //! One fighter: what is known about it, and where its blade and body are.
 use crate::maths::*;
 use crate::numbers::Rules;
+use crate::numbers::{MAKES, WEAPONS};
+use crate::{fine_item, FINE};
 use ff_base::{Bad, Reader, Wire};
 
 pub const HZ: i64 = 60;
@@ -41,6 +43,24 @@ impl Input {
 pub struct Gear {
     pub weapon: u8,
     pub armour: [u8; 3],
+    /// The weapon is one made in the factory, which strikes harder until it is worn out.
+    pub fine: bool,
+}
+
+impl Gear {
+    /// The weapon, then head, body and limbs: how it goes into messages and saves. Nothing when there is no such thing.
+    /// The highest bit of the weapon says that it is a fine one.
+    pub fn from_bytes([weapon, head, body, limbs]: [u8; 4]) -> Option<Self> {
+        let (weapon, fine) = (weapon & !FINE, weapon & FINE != 0);
+        let armour = [head, body, limbs];
+        let known = usize::from(weapon) < WEAPONS.len() && armour.iter().all(|a| usize::from(*a) < MAKES.len());
+        (known && (!fine || fine_item(weapon).is_some())).then_some(Self { weapon, armour, fine })
+    }
+
+    pub fn bytes(self) -> [u8; 4] {
+        let [head, body, limbs] = self.armour;
+        [self.weapon | if self.fine { FINE } else { 0 }, head, body, limbs]
+    }
 }
 
 macro_rules! fighter {
@@ -54,6 +74,10 @@ macro_rules! fighter {
             /// What they fight with and wear. It belongs to the player, not to the fight: it is not in the bytes, and
             /// whoever reads a fight gives it again with `Fight::arm`.
             pub gear: Gear,
+            /// What a trade or a meal adds to how fast breath comes back and to how far blows push, in percent over
+            /// the usual. Like the gear it is not in the bytes.
+            pub breath_more: i64,
+            pub knock_more: i64,
         }
         impl Fighter {
             /// The bytes of one whose numbers are all as long as they can be, for the limits of messages.
@@ -153,7 +177,7 @@ fighter! {
     /// From where on the clock it comes.
     side [-180_000 180_000],
     /// 1 once this strike has met something. During the wind-up: minus its length.
-    spent [-100 1],
+    spent [-600 2],
     /// Steps left in which a stopped blade waits to hear what became of it.
     caught [0 100],
     /// Steps left in which no strike can begin, because the other one is still waiting.

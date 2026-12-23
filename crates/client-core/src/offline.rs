@@ -199,6 +199,9 @@ impl Offline {
             }
             // The bag already holds everything, and nothing is locked.
             PlayerCommand::Mine { .. }
+            | PlayerCommand::ChooseTrades { .. }
+            | PlayerCommand::Eat { .. }
+            | PlayerCommand::ChooseGuild { .. }
             | PlayerCommand::CraftByHand { .. }
             | PlayerCommand::StopCrafting {}
             | PlayerCommand::GiveForUnlock { .. }
@@ -232,6 +235,7 @@ impl Offline {
             // Nor is there anybody to fight.
             | PlayerCommand::Draw {}
             | PlayerCommand::Sheathe {}
+            | PlayerCommand::Equip { .. }
             | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }
@@ -239,6 +243,9 @@ impl Offline {
             // Carts drive on a server only.
             | PlayerCommand::SetRoute { .. }
             | PlayerCommand::AssignCart { .. }
+            // A team's map is the server's.
+            | PlayerCommand::Mark { .. }
+            | PlayerCommand::Unmark { .. }
             | PlayerCommand::OfferTrade { .. }
             | PlayerCommand::RobCart { .. } => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),

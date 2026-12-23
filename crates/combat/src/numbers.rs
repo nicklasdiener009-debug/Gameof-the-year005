@@ -34,6 +34,33 @@ numbers! {
         blunt,
         // how long wind-ups and recoveries take, in percent
         pace_pct,
+        // how fast somebody walks in a fight with it, in percent
+        step_pct,
+    }
+    /// The bow: how long it is drawn and nocked again, how its arrows fly, and what a shot costs in breath.
+    Bow "bow" {
+        draw_steps,
+        reload_steps,
+        speed_mm_s,
+        drop_mm_s2,
+        life_steps,
+        cost,
+    }
+    /// One spell: how long it takes to call, how long its mark warns, how wide it bursts, how hard it pushes, for how
+    /// long it staggers, and what it costs in breath and casting salt.
+    Spell "spell" {
+        cast_steps,
+        warn_steps,
+        radius_mm,
+        push_mm_s,
+        chill_steps,
+        cost,
+        salt,
+    }
+    /// What all spells share: how far off they can be laid and how long it takes to begin the next.
+    Casting "spell" {
+        range_mm,
+        reload_steps,
     }
     /// What a piece of armour lets through of each kind of blow, and what its weight costs in speed and breath,
     /// all in percent.
@@ -182,17 +209,46 @@ numbers! {
 pub const PARTS_OF_BODY: [&str; 7] = ["head", "chest", "belly", "left_arm", "right_arm", "left_leg", "right_leg"];
 
 /// The weapons, as `Gear::weapon` counts them, by their names in the balance data.
-pub const WEAPONS: [&str; 5] = ["weapon", "axe", "mace", "dagger", "fists"];
+pub const WEAPONS: [&str; 10] = ["weapon", "axe", "mace", "dagger", "fists", "bow", "shield", "gale", "frost", "ember"];
+/// The two that do more than strike.
+pub const BOW: u8 = 5;
+pub const SHIELD: u8 = 6;
+/// The first of the three staves; each casts its own spell.
+pub const GALE: u8 = 7;
 /// The makes of armour, as `Gear::armour` counts them.
 pub const MAKES: [&str; 4] = ["work", "padded", "riveted", "plate"];
+/// The bit of a weapon's byte that says that it is a fine one.
+pub const FINE: u8 = 0x80;
+
+/// The goods from which a piece of armour is put on, by head, body or limbs and by make. Work clothes are free.
+pub fn armour_item(part: usize, make: u8) -> Option<&'static str> {
+    const ITEMS: [[&str; 3]; 3] = [
+        ["padded_cap", "riveted_coif", "plate_helm"],
+        ["padded_jack", "riveted_shirt", "plate_breast"],
+        ["padded_hose", "riveted_hose", "plate_legs"],
+    ];
+    ITEMS.get(part)?.get(usize::from(make).checked_sub(1)?).copied()
+}
+
+/// The goods from which a weapon is a fine one. A plain weapon is free; fists and staves are never fine.
+pub fn fine_item(weapon: u8) -> Option<&'static str> {
+    const ITEMS: [&str; 7] = ["fine_longsword", "fine_axe", "fine_mace", "fine_dagger", "", "fine_bow", "fine_shield"];
+    ITEMS.get(usize::from(weapon)).copied().filter(|item| !item.is_empty())
+}
 /// The piece that covers each part of the body: head, body or limbs.
-const PIECE: [usize; 7] = [0, 1, 1, 2, 2, 2, 2];
+pub const PIECE: [usize; 7] = [0, 1, 1, 2, 2, 2, 2];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Rules {
-    pub weapons: [Weapon; 5],
+    pub weapons: [Weapon; 10],
+    pub bow: Bow,
+    /// Those of the staves, from `GALE` on.
+    pub spells: [Spell; 3],
+    pub casting: Casting,
     pub armour: [Make; 4],
     pub strength_pct: Strength,
+    /// What a blow of a fine weapon takes, in percent of the plain one's.
+    pub fine_pct: i64,
     pub limits: Limits,
     pub arms: Arms,
     pub contact: Touch,
@@ -241,18 +297,23 @@ impl Rules {
     }
 
     pub fn new(content: &Content) -> Result<Self, String> {
-        if !content.balance.contains_key("fight_weapon_blunt") {
+        if !content.balance.contains_key("fight_ember_salt") {
             return Self::new(&before_gear(content));
         }
         let mut rules = Self {
             weapons: Default::default(),
             armour: Default::default(),
             strength_pct: Strength::read(content)?,
+            // content from before there were fine weapons knows no difference
+            fine_pct: number(content, "fine_damage_pct").unwrap_or(100),
             limits: Limits::read(content)?,
             arms: Arms::read(content)?,
             contact: Touch::read(content)?,
             stamina: Stamina::read(content)?,
             strike: Strike::read(content)?,
+            bow: Bow::read(content)?,
+            spells: Default::default(),
+            casting: Casting::read(content)?,
             guard: Guard::read(content)?,
             mv: Move::read(content)?,
             net: Net::read(content)?,
@@ -265,6 +326,9 @@ impl Rules {
         };
         for (w, name) in rules.weapons.iter_mut().zip(WEAPONS) {
             *w = Weapon::read_as(content, name)?;
+        }
+        for (s, name) in rules.spells.iter_mut().zip(&WEAPONS[usize::from(GALE)..]) {
+            *s = Spell::read_as(content, name)?;
         }
         for (m, name) in rules.armour.iter_mut().zip(MAKES) {
             *m = Make::read_as(content, &format!("armour_{name}"))?;
@@ -284,27 +348,41 @@ impl Rules {
     }
 }
 
-/// Old saves carry the content of their day, from before there were weapons and armour: there, every weapon is the
-/// sword and no armour changes anything.
+/// Old saves carry the content of their day, from before there were these weapons and armour: whatever it lacks is
+/// filled in so that every new weapon is the sword and no armour changes anything.
 fn before_gear(content: &Content) -> Content {
     let mut content = content.clone();
-    let mut put = |id: String, value| content.balance.insert(id, value);
+    let mut put = |id: String, value| {
+        content.balance.entry(id).or_insert(value);
+    };
     put("fight_weapon_blunt".into(), 0);
     put("fight_weapon_pace_pct".into(), 100);
+    put("fight_weapon_step_pct".into(), 100);
     for make in MAKES {
         for (field, value) in [("cut", 100), ("blunt", 100), ("stab", 100), ("weight", 0)] {
             put(format!("fight_armour_{make}_{field}_pct"), value);
         }
     }
+    let bow = [("draw_steps", 45), ("reload_steps", 90), ("speed_mm_s", 32_000), ("drop_mm_s2", 9810)];
+    for (field, value) in bow.into_iter().chain([("life_steps", 180), ("cost", 12)]) {
+        put(format!("fight_bow_{field}"), value);
+    }
+    put("fight_spell_range_mm".into(), 16_000);
+    put("fight_spell_reload_steps".into(), 120);
+    for name in &WEAPONS[usize::from(GALE)..] {
+        let spell = [("cast_steps", 90), ("warn_steps", 60), ("radius_mm", 2000), ("push_mm_s", 0)];
+        for (field, value) in spell.into_iter().chain([("chill_steps", 0), ("cost", 25), ("salt", 0)]) {
+            put(format!("fight_{name}_{field}"), value);
+        }
+    }
     let sword: Vec<_> = content
         .balance
         .iter()
-        .filter_map(|(id, v)| Some((id.strip_prefix("fight_weapon_")?, *v)))
-        .map(|(f, v)| (f.to_string(), v))
+        .filter_map(|(id, v)| Some((id.strip_prefix("fight_weapon_")?.to_string(), *v)))
         .collect();
     for weapon in &WEAPONS[1..] {
         for (field, value) in &sword {
-            content.balance.insert(format!("fight_{weapon}_{field}"), *value);
+            content.balance.entry(format!("fight_{weapon}_{field}")).or_insert(*value);
         }
     }
     content
@@ -322,6 +400,18 @@ impl Make {
 }
 
 impl Rules {
+    /// The spell of the staff in this hand, if it is one.
+    pub fn spell(&self, f: &Fighter) -> Option<&Spell> {
+        self.spells.get(usize::from(f.gear.weapon.checked_sub(GALE)?))
+    }
+    /// For a weapon that is held ready and let go, a bow or a staff: the steps to make it ready, the steps until the
+    /// next can be begun, and what a shot costs in breath.
+    pub(crate) fn readies(&self, f: &Fighter) -> Option<(i64, i64, i64)> {
+        match self.spell(f) {
+            Some(s) => Some((s.cast_steps, self.casting.reload_steps, s.cost)),
+            None => (f.gear.weapon == BOW).then_some((self.bow.draw_steps, self.bow.reload_steps, self.bow.cost)),
+        }
+    }
     pub fn weapon(&self, f: &Fighter) -> &Weapon {
         &self.weapons[usize::from(f.gear.weapon).min(self.weapons.len() - 1)]
     }

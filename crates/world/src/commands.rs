@@ -214,7 +214,7 @@ impl World {
                 return Err(Refusal::NotInGame {});
             }
             match command {
-                Move { .. } | Fight { .. } | Draw {} | Sheathe {} => {}
+                Move { .. } | Fight { .. } | Draw {} | Sheathe {} | PlayerCommand::Equip { .. } => {}
                 PlayerCommand::Exit {} => return self.exit(id, who.pos),
                 PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
                     let stack = Stack { item: *item, amount: *amount };
@@ -234,6 +234,7 @@ impl World {
             | CancelSignUp {}
             | SetCrest { .. }
             | SetLook { .. } => false,
+            PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => false,
             Draw {} | Sheathe {} => self.fights.has_fallen(id),
             // riders are in no fight, so that would be a way out of a blow that has landed
             Mount { .. } if self.fights.is_open(id) => true,
@@ -242,8 +243,10 @@ impl World {
         if needs_hands {
             return Err(Refusal::Busy {});
         }
+        let built = EntityId(self.next_entity);
         match *command {
             PlayerCommand::SetCrest { crest } => self.set_crest(who.team, crest),
+            PlayerCommand::ChooseGuild { guild } => self.choose_guild(who, guild),
             PlayerCommand::Draw {} => {
                 self.hours.raids.stop_pulling(id); // both hands are on the weapon
                 self.draw(who)?;
@@ -253,6 +256,7 @@ impl World {
                 }
                 Ok(())
             }
+            PlayerCommand::Equip { gear } => self.equip(who, gear),
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
                 let (right, forward) = if self.is_snared(id) {
@@ -275,6 +279,8 @@ impl World {
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
+            PlayerCommand::ChooseTrades { first, second } => self.choose_trades(who, [first, second]),
+            PlayerCommand::Eat { item } => self.eat(who, item),
             // Nor builds.
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } if self.hours.raids.carries(id).is_some() => {
                 Err(Refusal::Busy {})
@@ -326,6 +332,8 @@ impl World {
                 self.deliver_order(who, market, Stack { item, amount })
             }
             // Words, not work: whatever the hands do goes on.
+            PlayerCommand::Mark { x, z, kind } => return self.set_mark(who.team, x, z, kind),
+            PlayerCommand::Unmark { mark } => return self.unmark(who.team, mark),
             PlayerCommand::SignUp { hour } => return self.sign_up(who, hour),
             PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
             PlayerCommand::Damage { structure } => self.strike_wall(who, structure),
@@ -349,6 +357,7 @@ impl World {
             PlayerCommand::OfferTrade { yard, offer } => self.offer_trade(who, yard, offer),
             PlayerCommand::RobCart { cart } => self.rob_cart(who, cart),
         }?;
+        self.mark_craft(id, command, built);
         self.players.stop_mining(id);
         Ok(())
     }
@@ -547,7 +556,7 @@ impl World {
         let site = plan.built.site;
         let change = match transport.kind {
             TransportKind::Belt | TransportKind::Lift => {
-                let gap = transport.gap_ticks;
+                let gap = self.belt_gap(who.id, transport.gap_ticks);
                 let travel = travel(plan.length_mm, gap);
                 SiteChange::AddBelt { entity, kind, from, to, travel, gap }
             }
@@ -581,7 +590,7 @@ impl World {
             return Err(Refusal::NotUnlocked {});
         }
         let plan = self.building.plan_relay(&content, entity, kind)?;
-        let gap = content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks;
+        let gap = self.belt_gap(who.id, content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks);
         let travel = travel(plan.length_mm, gap);
         let (new, next) = self.new_entity()?;
         let change = SiteChange::Relay { entity, new, kind, travel, gap };
