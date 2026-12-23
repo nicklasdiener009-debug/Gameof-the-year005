@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use ff_api::*;
-use ff_base::STEPS_PER_TICK;
+use ff_base::{Pos, STEPS_PER_TICK};
 
 const SMITHS: Guild = Guild::Smiths {};
 const WEAVERS: Guild = Guild::Weavers {};
@@ -104,8 +104,24 @@ fn carters_lay_fuller_belts_and_build_roomier_carts() {
     let travel = |g: &Game, e| g.w.factory().belt_view(e).unwrap().travel;
     // Two ends the same distance apart: goods are four fifths as long on the way.
     assert!(travel(&g, after).abs_diff(travel(&g, before) * 4 / 5) <= 2, "four fifths of {}", travel(&g, before));
+    // A belt of another kind laid in the place of a plain one is a carter's belt too.
+    let faster = g.line("belt_2");
+    let price = g.w.content().transport(faster).unwrap().build_cost.clone();
+    let names: Vec<String> = price.iter().map(|(i, _)| g.w.content().item(*i).unwrap().id.clone()).collect();
+    for name in &names {
+        g.conjure(&[name]);
+    }
+    let was = travel(&g, before);
+    g.act(PlayerCommand::Replace { entity: before, kind: faster });
+    let gaps = ["belt_1", "belt_2"].map(|b| g.w.content().transport(g.line(b)).unwrap().gap_ticks);
+    let replaced = g.newest();
+    let carters = (gaps[1] * 80 / 100).max(2);
+    assert!(travel(&g, replaced).abs_diff(was * carters / gaps[0]) <= 3, "{} {was} {gaps:?}", travel(&g, replaced));
     g.conjure(&["plank", "peg", "iron_strap"]);
-    let cart = g.place("cargo_rope", x, z + 8000, 0);
+    let kind = BuildKind::Vehicle { id: g.line("cargo_rope") };
+    let pos = Pos::new(x, g.pos().y, z + 8000);
+    g.act(PlayerCommand::Place { kind, pos, turn: QuarterTurn::new(0) });
+    let cart = g.w.animals().all().last().unwrap().0;
     let room = g.w.animals().get(cart).unwrap().luggage.slots();
     let plain_room = g.w.content().transport(g.line("cargo_rope")).unwrap().slots;
     assert_eq!(room, plain_room * 5 / 4);
