@@ -294,6 +294,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-ledger"
+version = "0.1.0"
+dependencies = [
+ "ff-base",
+ "ff-protocol",
+]
+
+[[package]]
 name = "ff-net"
 version = "0.1.0"
 dependencies = [
@@ -382,11 +390,14 @@ dependencies = [
  "ff-building",
  "ff-combat",
  "ff-content",
+ "ff-expeditions",
+ "ff-ledger",
  "ff-net",
  "ff-players",
  "ff-protocol",
  "ff-save",
  "ff-terrain",
+ "ff-trips",
  "ff-world",
 ]
 
