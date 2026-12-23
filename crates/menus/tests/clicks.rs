@@ -116,6 +116,30 @@ fn a_building_comes_from_the_menu_into_the_hands() {
     assert!(!p.menus.is_open());
 }
 
+/// Each screen names its line in the list of sounds, once when it opens and once when it closes.
+#[test]
+fn a_screen_is_heard_when_it_opens_and_closes() {
+    let events = include_str!("../../sound/data/events.json");
+    let events: Value = serde_json::from_str(events).unwrap();
+    let mut p = Player::new();
+    for (screen, shuts) in [
+        (Screen::Map, "menu_close"),
+        (Screen::Notebook, "book_shuts"),
+        (Screen::Chest(105), "chest_shuts"),
+        (Screen::Bag, "menu_close"),
+    ] {
+        p.menus.wants();
+        p.menus.open(screen);
+        p.menus.open(screen);
+        let wants = p.menus.wants();
+        let [Want::Sound(name)] = wants[..] else { panic!("{wants:?}") };
+        assert!(events["Screen"][name.strip_prefix("Screen.").unwrap()].is_string(), "{name}");
+        p.menus.close();
+        p.menus.close();
+        assert_eq!(p.menus.wants(), vec![Want::Sound(shuts)]);
+    }
+}
+
 #[test]
 fn a_press_is_heard_once() {
     let mut p = Player::new();

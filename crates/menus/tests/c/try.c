@@ -113,10 +113,14 @@ int main(int argc, char **argv) {
     CHECK(p != NULL && p->open == 0);
     CHECK(ffm_settings(m, "no json") == 0 && ffm_settings(m, NULL) == 0);
     CHECK(ffm_settings(m, "{\"values\": {\"upside_down\": false}, \"keys\": {\"bag\": \"I\"}}") == 1);
-    CHECK(ffm_show(m, "settings", 0) == 1 && rest(m) != NULL && ffm_news(m) == NULL);
+    const char *news;
+    while (ffm_news(m) != NULL) {
+    }
+    CHECK(ffm_show(m, "settings", 0) == 1 && rest(m) != NULL);
+    CHECK((news = ffm_news(m)) != NULL && strcmp(news, "{\"sound\":\"Screen.Settings\"}") == 0 && ffm_news(m) == NULL);
     click(m, 172, 160); /* the only box to tick */
     CHECK(rest(m) != NULL);
-    const char *news = ffm_news(m); /* the press is heard */
+    news = ffm_news(m); /* the press is heard */
     CHECK(news != NULL && strcmp(news, "{\"sound\":\"menu_press\"}") == 0);
     news = ffm_news(m);
     CHECK(news != NULL && strstr(news, "\"set\":\"upside_down\"") != NULL && strstr(news, "true") != NULL);

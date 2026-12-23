@@ -1,6 +1,6 @@
 //! What the client learns is heard.
 
-use ff_api::{BuildKind, EntityId, Event, Ground, PlayerCommand, QuarterTurn, RaidSide};
+use ff_api::{BuildKind, EntityId, Event, Ground, PlayerCommand, PlayerId, QuarterTurn, RaidSide};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
 use ff_client_core::{content, Client, Happened, Note};
@@ -105,4 +105,43 @@ fn a_floor_overhead_makes_it_an_inside() {
         frame(&mut client, &mut sound);
     }
     assert_eq!(sound.room(), ff_sound::Room::Hall);
+}
+
+#[test]
+fn what_is_told_twice_or_far_away_is_heard_once_and_rightly() {
+    let (mut client, (mut sound, _speaker)) = (client(), Listening::new().unwrap());
+    frame(&mut client, &mut sound);
+    let (by, pos) = (PlayerId(7), Pos::new(30_000, 0, 0));
+    // Spells come as blows, too.
+    let news = [
+        Event::Chanting { by, pos },
+        Event::SpellBurst { by, pos, spell: 0, met: 1 },
+        Event::ArrowStopped { by, pos },
+        Event::TripOver { out: true },
+        Event::CallBegan { kind: 1, pos },
+        Event::OrderNews { item: ItemId(0), news: 4 },
+    ];
+    sound.happened(&client, &news.map(Happened::Event));
+    assert_eq!(sound.events(), ["Event.ArrowStopped", "Event.CallBegan", "Event.OrderNews"]);
+    // The plague is not the fair.
+    let book = ff_sound::Book::new().unwrap();
+    assert_eq!(book.event("Event.CallBegan")[1], book.find("event_plague").unwrap());
+}
+
+/// The menus name what they open; each name has its line in `events.json`.
+#[test]
+fn every_screen_is_heard() {
+    let (mut sound, _speaker) = Listening::new().unwrap();
+    for name in ["Screen.Map", "Screen.Notebook", "Screen.Bag", "Screen.Start", "book_shuts", "menu_close"] {
+        assert!(sound.play(name, None, 1.0), "{name}");
+    }
+    assert!(!sound.play("Screen.Nothing", None, 1.0));
+}
+
+#[test]
+fn stone_and_wood_are_built_with_other_sounds() {
+    let book = ff_sound::Book::new().unwrap();
+    let [placed, removed] = ["Event.Placed", "Event.Removed"].map(|n| book.event(n));
+    assert_eq!((placed.len(), removed.len()), (5, 5));
+    assert!(placed[0] != placed[1] && placed[1] != placed[2] && removed[0] != removed[1]);
 }

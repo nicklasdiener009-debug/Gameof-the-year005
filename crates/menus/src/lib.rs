@@ -177,6 +177,34 @@ pub enum Screen {
 }
 
 impl Screen {
+    /// Its line in `crates/sound/data/events.json`, which says how it sounds when it opens.
+    fn sound(self) -> &'static str {
+        match self {
+            Self::Build => "Screen.Build",
+            Self::Machine(_) => "Screen.Machine",
+            Self::Bag => "Screen.Bag",
+            Self::Chest(_) => "Screen.Chest",
+            Self::Stage => "Screen.Stage",
+            Self::Contract => "Screen.Contract",
+            Self::Guild => "Screen.Guild",
+            Self::Health => "Screen.Health",
+            Self::Gear => "Screen.Gear",
+            Self::Character => "Screen.Character",
+            Self::Trades => "Screen.Trades",
+            Self::Notebook => "Screen.Notebook",
+            Self::Map => "Screen.Map",
+            Self::Planner => "Screen.Planner",
+            Self::Blueprints => "Screen.Blueprints",
+            Self::Settings => "Screen.Settings",
+            Self::Raid => "Screen.Raid",
+            Self::RaidReport => "Screen.RaidReport",
+            Self::Clocks => "Screen.Clocks",
+            Self::WallStore(_) => "Screen.WallStore",
+            Self::Chat => "Screen.Chat",
+            Self::Start => "Screen.Start",
+        }
+    }
+
     pub fn named(name: &str, about: u64) -> Option<Self> {
         match name {
             "build_menu" => Some(Self::Build),
@@ -325,6 +353,9 @@ impl Menus {
     }
 
     pub fn open(&mut self, screen: Screen) {
+        if self.open != Some(screen) {
+            self.wants.push(Want::Sound(screen.sound()));
+        }
         self.open = Some(screen);
         self.asked = f64::NEG_INFINITY;
         self.waiting = None;
@@ -361,8 +392,14 @@ impl Menus {
     }
 
     pub fn close(&mut self) {
-        if matches!(self.open, Some(Screen::Chest(_))) {
-            self.wants.push(Want::Sound("chest_shuts"));
+        match self.open {
+            // Closing it changes nothing.
+            None | Some(Screen::Start) => {}
+            Some(Screen::Chest(_)) => self.wants.push(Want::Sound("chest_shuts")),
+            Some(Screen::Notebook | Screen::Guild | Screen::Clocks | Screen::Trades) => {
+                self.wants.push(Want::Sound("book_shuts"));
+            }
+            Some(_) => self.wants.push(Want::Sound("menu_close")),
         }
         self.open = self.before.then_some(Screen::Start);
         self.asked = f64::NEG_INFINITY;

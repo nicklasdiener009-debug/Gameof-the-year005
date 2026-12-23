@@ -1408,3 +1408,27 @@ fn a_wounded_player_treats_themselves_on_the_health_screen() {
     assert_eq!(g.stage.players[1].has("herbal_salve"), had - 1);
     assert_eq!(g.send(0, json!({"do": "treat", "part": "head", "item": "herbal_salve"}))["ok"], Value::Null);
 }
+
+/// What Ada says and points at is heard by Bob, and not by herself.
+#[test]
+fn words_of_a_teammate_are_heard() {
+    let mut g = Stage::new("sound-words", FAST);
+    let (ada, bob) = (g.join("Ada", 0), g.join("Bob", 0));
+    let mut ears: Vec<_> = (0..2).map(|_| ff_game::Listening::new().unwrap()).collect();
+    let mut heard = [vec![], vec![]];
+    let mut listen = |g: &mut Stage, steps: usize| {
+        for _ in 0..steps {
+            g.frame();
+            for (who, player) in [ada, bob].into_iter().enumerate() {
+                let hears = ff_game::Hears { seconds: 0.05, ..Default::default() };
+                ears[who].0.hear(&g.players[player].client, None, &[], &[], &hears);
+                heard[who].extend_from_slice(ears[who].0.events());
+            }
+        }
+    };
+    listen(&mut g, 40);
+    assert!(g.players[ada].client.say("To the mill"));
+    listen(&mut g, 60);
+    let count = |who: usize| heard[who].iter().filter(|h| *h == "ServerMessage.Said").count();
+    assert_eq!((count(0), count(1)), (0, 1), "{heard:?}");
+}
