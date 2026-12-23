@@ -89,6 +89,14 @@ class Make(unittest.TestCase):
                             str(UNREAL / "Tests/place.cpp"), "-o", str(program)], check=True)
             subprocess.run([str(program)], check=True)
 
+    def test_blows_and_the_aim(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "feel"
+            parts = [f"-I{UNREAL / 'Source' / part}" for part in ("FFPlayer/Public", "FFPeople/Private")]
+            subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Wshadow", "-Werror", *parts, str(UNREAL / "Tests/feel.cpp"),
+                            "-o", str(program)], check=True)
+            subprocess.run([str(program)], check=True)
+
     def test_a_turned_model_faces_north(self):
         with tempfile.TemporaryDirectory() as folder:
             source, target = Path(folder) / "a.glb", Path(folder) / "out/b.glb"

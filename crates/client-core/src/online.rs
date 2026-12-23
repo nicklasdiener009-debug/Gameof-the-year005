@@ -416,6 +416,10 @@ impl Online {
         ticket
     }
 
+    pub(crate) fn breath(&self) -> Option<(f32, f32)> {
+        self.fights.breath()
+    }
+
     /// The moment that is drawn, in steps of the server.
     pub fn shown_steps(&self) -> f64 {
         self.times.shown_steps()
@@ -704,8 +708,8 @@ impl Online {
             }
             ServerMessage::Pieces { list } => view.pieces = list,
             ServerMessage::Party { ready, why } => view.party = Some(Party { ready, why }),
-            ServerMessage::Round { exits_open, ends, leaves, chests } => {
-                view.round = Some(RoundNews { exits_open, ends, leaves, chests });
+            ServerMessage::Round { exits_open, ends, leaves, danger, chests } => {
+                view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests });
             }
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {

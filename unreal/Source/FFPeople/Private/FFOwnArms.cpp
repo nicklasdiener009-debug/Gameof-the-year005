@@ -57,7 +57,7 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 		// In a fight the hands are not led by the eyes: they are where the rules have the weapon, seen from wherever the eyes are.
 		Seen Fighter;
 		Fighter.Seconds = Time;
-		Fighter.Fight = FFPerson::Held(*Sword);
+		Fighter.Fight = In->ArmsStop.Step(FFPerson::Held(*Sword), Time);
 		In->ArmsPose->Step(Fighter);
 		if (UFFPersonBody* Shown = Cast<UFFPersonBody>(Arms->GetAnimInstance()))
 		{

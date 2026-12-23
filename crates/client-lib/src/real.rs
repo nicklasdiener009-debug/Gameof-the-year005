@@ -71,7 +71,7 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "expedition" {
             return self.client.round_times().map_or(Value::Null, |(ends, exits, leaves)| {
-                json!({"ends_s": ends.ceil(), "exits_s": exits.ceil(), "leaves_s": leaves.map(f64::ceil)})
+                json!({"ends_s": ends.ceil(), "exits_s": exits.ceil(), "leaves_s": leaves.map(f64::ceil), "danger": self.client.danger()})
             });
         }
         if question["ask"] == "invite" {

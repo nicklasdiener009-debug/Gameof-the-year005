@@ -77,11 +77,13 @@ const SPELLS: u32 = 23;
 const PIECES: u32 = 28;
 /// The pieces of gear that are between worlds. Only there while some are.
 const CARRIED: u32 = 36;
+/// What the guards of a round have in mind, and the danger of its groups. Rounds from before that have none.
+const ALARM: u32 = 35;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 30] = [
+const LAYOUTS: [(u32, u16); 31] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -112,6 +114,7 @@ const LAYOUTS: [(u32, u16); 30] = [
     (MARKS, 1),
     (CARRIED, 1),
     (WILD, 1),
+    (ALARM, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -188,6 +191,7 @@ impl World {
             !self.marks.is_empty(),
             !self.carried.is_empty(),
             !self.wild.is_quiet(),
+            self.expedition.is_some(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -225,6 +229,7 @@ impl World {
             WILD => self.wild.write(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             GUESTS => self.guests.put(out),
+            ALARM => self.expedition.as_ref().expect("round section").alarm.put(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
             MARKET => out.extend(self.market_state().expect("market section")),
@@ -258,6 +263,7 @@ impl World {
         }
         let round = parts.remove(&(ROUND, 0));
         let trips = parts.remove(&(TRIPS, 0));
+        let alarm = parts.remove(&(ALARM, 0));
         let parcels = parts.remove(&(PARCELS, 0));
         let guests = parts.remove(&(GUESTS, 0));
         let market = parts.remove(&(MARKET, 0));
@@ -338,6 +344,13 @@ impl World {
         }
         if let Some(bytes) = round {
             world.expedition = Some(read("round", bytes, names, |r| crate::round::Expedition::read(&world, r))?);
+        }
+        if let Some(bytes) = alarm {
+            let alarm = read::<crate::danger::Alarm>("alarm", bytes, None, Wire::get)?;
+            if !world.alarm_fits(&alarm) {
+                return Err("alarm: it doesn't fit to the round".into());
+            }
+            world.expedition.as_mut().expect("checked").alarm = alarm;
         }
         if let Some(bytes) = guests {
             world.guests = read("guests", bytes, names, |r| crate::guests::Guests::read(&world, r))?;

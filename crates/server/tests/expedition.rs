@@ -20,8 +20,9 @@ fn round_map(s: &Stage) -> Arc<Map> {
     let mut pack = Pack::read(&s.map.to_pack()).unwrap();
     let place = |kind: &str, x| Place { kind: kind.into(), x: at.x + x, z: at.z };
     pack.places.extend([place("entrance", 0), place("entrance", 3000), place("exit", 3000)]);
-    let far = Pos { z: at.z + 20_000, ..at };
     let spot = |kind: &str, pos| Spot { kind: kind.into(), place: "yard".into(), tier: 1, pos };
+    // The guard is far away: these trips are about the ledger, and no exit lets anybody out who is being struck.
+    let far = s.map.land().on_ground(at.x, at.z + 90_000);
     pack.blocks = Blocks::new(vec![], vec![], vec![spot("guard", far), spot("chest", at)]).unwrap();
     Arc::new(Map::from_pack(&s.content, &pack.write()).unwrap())
 }

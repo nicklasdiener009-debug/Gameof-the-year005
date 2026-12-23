@@ -13,6 +13,7 @@
 pub mod c;
 mod catalogue;
 mod doings;
+mod feel;
 mod fights;
 mod grip;
 mod hands;
@@ -33,6 +34,7 @@ mod work;
 
 pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
+pub use ff_combat::FINE;
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{
@@ -238,6 +240,11 @@ impl Client {
         let (Some(round), Source::Online(s)) = (&self.view.round, &self.source) else { return None };
         let left = |step: u64| (step as f64 - s.shown_steps()).max(0.0) / ff_base::STEPS_PER_SECOND as f64;
         Some((left(round.ends), left(round.exits_open), round.leaves.map(left)))
+    }
+
+    /// In a round: how much the guards are after this player's group, 0 to 3.
+    pub fn danger(&self) -> u8 {
+        self.view.round.as_ref().map_or(0, |r| r.danger)
     }
 
     /// The number of the world the server has let the player into. It changes when the
@@ -502,6 +509,12 @@ impl Client {
 
     pub fn health(&self) -> &Health {
         &self.view.health
+    }
+
+    /// Breath of the player and what the next strike takes, 1 is a full breath. Full and nothing without a weapon.
+    pub(crate) fn breath(&self) -> (f32, f32) {
+        let Source::Online(s) = &self.source else { return (1.0, 0.0) };
+        s.breath().unwrap_or((1.0, 0.0))
     }
 
     /// In how many seconds the player gets up again. 0 for somebody who doesn't lie there.

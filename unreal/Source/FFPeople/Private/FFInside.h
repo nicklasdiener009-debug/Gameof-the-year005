@@ -1,6 +1,7 @@
 #pragma once
 #include "FFBetween.h"
 #include "FFDoings.h"
+#include "FFHitStop.h"
 #include "FFPeople.h"
 #include "FFPersonBody.h"
 #include "FFPersonPose.h"
@@ -22,6 +23,9 @@ struct AFFPeople::FPerson
 	bool bInBoth = false;
 	/// How far they have fallen, 0 standing to 1 lying, and reel back.
 	float Down = 0.f, Back = 0.f;
+	/// What the last blow does to the weapon and to the body.
+	FFPerson::HitStop Stop;
+	FFPerson::Flinch Jerk;
 	/// The weapon that they fight with, -1 while they don't.
 	int32 Fights = -1;
 	uint32 Team = MAX_uint32;
@@ -53,6 +57,7 @@ struct AFFPeople::FInside
 	FFFPersonSuit ArmsSuit;
 	FFFPersonSuit GuardSuit;
 	TUniquePtr<FFPerson::PersonPose> ArmsPose;
+	FFPerson::HitStop ArmsStop;
 	/// How far the arms are up in the picture, 0 to 1, and how far they are lifted into view, in degrees.
 	float ArmsUp = 0.f;
 	float ArmsLift = 0.f;

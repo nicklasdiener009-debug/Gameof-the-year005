@@ -993,6 +993,7 @@ fn round_news(game: &Game, me: &Player, player: PlayerId) -> Option<ServerMessag
         exits_open: steps(world.exits_open()?),
         ends: steps(round.ends()),
         leaves: round.leaves(player).map(steps),
+        danger: world.danger(player),
         chests: near.map(|(id, _, s)| (id, s.item, s.amount)).take(MOST_CHESTS).collect(),
     })
 }

@@ -125,8 +125,8 @@ messages! {
         38 Party { ready: Vec<PlayerId>, why: Option<Refusal> } Reliable 128;
         /// In a round, whenever it changes. `exits_open` and `ends` are steps of this world,
         /// `leaves` the step at which the exit lets this player out. `chests` are those
-        /// within reach of the eye, 10 m: number, item and how many.
-        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
+        /// within reach of the eye, 10 m: number, item and how many. `danger` is that of the player's group, 0 to 3.
+        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, danger: u8, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
         /// All the very rare finds there are just now, whenever anything about them changes.
         /// Everybody learns of them, wherever they are.
         34 Finds { list: Vec<FindSeen> } Reliable 512;
