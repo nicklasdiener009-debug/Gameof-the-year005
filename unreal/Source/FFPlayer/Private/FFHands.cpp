@@ -237,6 +237,7 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 		KindsOf = Game.Client();
 		Kinds.Empty();
 		Standing.Empty();
+		Dug = -1;
 		if (const FfCatalogue* All = Game.Library().catalogue(Game.Client()))
 		{
 			for (const FfBuildable& Kind : MakeArrayView(All->buildables, All->buildable_count))
@@ -276,6 +277,7 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 	Clock += Seconds;
 	const FFFHandsShown Before = Now;
 	Remember(Game, *Frame);
+	DigLine = Digging(Game, *Frame);
 
 	if (!bAway && Now.Slots.IsValidIndex(Fingers.Slot))
 	{
@@ -301,6 +303,19 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 	Now.TakingAway = Hands->removing;
 	Feel(*Hands);
 	Tell(Game, *Hands, bAway);
+	if (Hands->use_would == FF_USE_GATHER)
+	{
+		if (const FfLand* Land = Game.Library().land(Game.Client()))
+		{
+			for (const FfOre& Ore : MakeArrayView(Land->ores, Land->ore_count))
+			{
+				if (Ore.number == Hands->look->ore)
+				{
+					Dug = Ore.item;
+				}
+			}
+		}
+	}
 	Help(*Hands);
 	Draw(*Hands, Seconds);
 	if (!(Now == Before))
@@ -377,6 +392,21 @@ void AFFHands::Tell(UFFLinkSubsystem& Game, const FfHands& Hands, bool bAway)
 	}
 }
 
+FString AFFHands::Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const
+{
+	const FfCatalogue* All = Game.Library().catalogue(Game.Client());
+	if (Frame.me.doing != FF_GATHERING || !All || Dug < 0 || Dug >= int32(All->item_count))
+	{
+		return FString();
+	}
+	uint32 Held = 0;
+	for (const FfStack& Stack : MakeArrayView(Frame.slots, Frame.slot_count))
+	{
+		Held += Stack.item == Dug ? Stack.amount : 0;
+	}
+	return FString::Printf(TEXT("Gathering %s  ·  %u in the bag  ·  walk to stop"), UTF8_TO_TCHAR(All->items[Dug].name), Held);
+}
+
 void AFFHands::Say(const FString& Text, bool bBad)
 {
 	Now.Hint = Text;
@@ -412,6 +442,11 @@ void AFFHands::Help(const FfHands& Hands)
 	}
 	if (Hands.list == FF_NOTHING)
 	{
+		if (!DigLine.IsEmpty())
+		{
+			Now.Hint = DigLine;
+			return;
+		}
 		const TCHAR* Use = Hands.use_would == FF_USE_OPEN ? TEXT("E  open")
 			: Hands.use_would == FF_USE_GATHER ? TEXT("E  gather by hand  ·  stand still")
 			: Hands.use_would == FF_USE_GET_ON ? TEXT("E  get on")
