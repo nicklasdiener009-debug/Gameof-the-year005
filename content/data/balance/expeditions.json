@@ -9,5 +9,6 @@
   {"id": "expedition_body_stays_seconds", "value": 120, "unit": "seconds", "min": 30, "max": 600, "note": "After a lost connection. Then it counts as dying there."},
   {"id": "expedition_guard_notice_mm", "value": 14000, "unit": "mm", "min": 4000, "max": 30000, "note": "A guard draws on whoever comes this near and is seen."},
   {"id": "expedition_guard_leash_mm", "value": 40000, "unit": "mm", "min": 10000, "max": 100000, "note": "No further from its spot does a guard go after anybody."},
-  {"id": "expedition_guard_strike_every_steps", "value": 150, "unit": "steps", "min": 60, "max": 600, "note": "From one strike of a guard to its next."}
+  {"id": "expedition_guard_strike_every_steps", "value": 150, "unit": "steps", "min": 60, "max": 600, "note": "From one strike of a guard to its next."},
+  {"id": "expedition_guard_blocks_of_ten", "value": 4, "unit": "count", "min": 0, "max": 10, "note": "Of ten stretches of two seconds, in how many a guard holds against a strike."}
 ]

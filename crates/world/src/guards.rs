@@ -1,5 +1,6 @@
 //! The clockwork guards of an expedition map. One stands at every guard spot until it is struck down. A guard that sees
-//! somebody draws its sword and goes after them, strikes when it is near enough, and walks back once they are gone.
+//! somebody draws its sword and goes after them, strikes when it is near enough, holds against many of their strikes,
+//! and walks back once they are gone.
 //!
 //! A guard fights like anybody else: it is one of the fighters, under a player number that no player ever has, so a
 //! sword, a guard and a wound work against it as they do between players.
@@ -19,6 +20,9 @@ const UP_MM: u32 = 3000;
 /// A guard stops this close to whom it is after, and strikes from this close.
 const CLOSE_MM: u64 = 1400;
 const STRIKE_MM: u64 = 2500;
+/// How far the hand goes from the middle to hold against a strike, and how high the middle is.
+const HOLD_OUT: i64 = 40_000;
+const HOLD_MIDDLE: i64 = 30_000;
 /// Where the hand goes for a strike from one side and from the other.
 const HAND: [(i32, i32); 2] = [(-70_000, 30_000), (70_000, 30_000)];
 
@@ -43,6 +47,14 @@ pub(crate) fn is_guard(id: PlayerId) -> bool {
 fn flat(a: Pos, b: Pos) -> u64 {
     let (x, z) = (u128::from(a.x.abs_diff(b.x)), u128::from(a.z.abs_diff(b.z)));
     isqrt(x * x + z * z)
+}
+
+/// The hand that holds against a strike from this side, an angle of a fight in thousandths of a degree. The guard has to
+/// hold the mirrored side of the fight, and the world's hand is the mirror of the fight's: so it is the same angle here.
+fn against(side: i64) -> (i32, i32) {
+    let turn = (side.rem_euclid(360_000) * 65_536 / 360_000) as u16;
+    let out = |part: i32| (i64::from(part) * HOLD_OUT / i64::from(cos(0))) as i32;
+    (out(sin(turn)), HOLD_MIDDLE as i32 + out(cos(turn)))
 }
 
 /// The turn that looks from one place to another.
@@ -110,6 +122,7 @@ impl World {
         let leash = self.number("expedition_guard_leash_mm", 40_000);
         let every = self.number("expedition_guard_strike_every_steps", 150).max(1);
         let hold = u64::try_from(self.fights.rules().strike.wind).unwrap_or(0) + 4;
+        let blocks = self.number("expedition_guard_blocks_of_ten", 4);
         let look = self.step.is_multiple_of(STEPS_PER_SECOND / 4);
         let guards: Vec<PlayerId> = e.guards.keys().copied().collect();
         for id in guards {
@@ -149,7 +162,19 @@ impl World {
             // the number of this strike, and how far it has got
             let clock = self.step + u64::from(id.0 % 64) * 17;
             let strikes = target.is_some() && away <= STRIKE_MM && clock % every < hold;
-            let (yaw, pitch) = HAND[(clock / every % 2) as usize];
+            let (mut yaw, mut pitch) = HAND[(clock / every % 2) as usize];
+            let mut buttons = if strikes { ff_combat::POWER } else { 0 };
+            // Somebody is striking at it: in some stretches of two seconds it is watchful enough to hold against that.
+            let free = self.fights.fighter(id).is_some_and(|f| f.phase == ff_combat::FREE);
+            let watchful = (self.step / (2 * STEPS_PER_SECOND) + u64::from(id.0)) * 7 % 10 < blocks;
+            let coming = after
+                .filter(|_| free && watchful && away <= STRIKE_MM + 500)
+                .and_then(|t| self.fights.fighter(t))
+                .filter(|f| !f.bare && matches!(f.phase, ff_combat::WIND | ff_combat::SWING));
+            if let Some(f) = coming {
+                (yaw, pitch) = against(f.side);
+                buttons = ff_combat::BRACE;
+            }
             let walks = if target.is_some() { away > CLOSE_MM } else { away > 300 };
             let wish = Wish {
                 seen: self.step + 1,
@@ -157,7 +182,7 @@ impl World {
                 pitch,
                 turn,
                 reach: 0,
-                buttons: if strikes { ff_combat::POWER } else { 0 },
+                buttons,
                 right: Axis::new(0),
                 forward: Axis::new(if walks { 127 } else { 0 }),
             };

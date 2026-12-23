@@ -1,12 +1,12 @@
 //! Two players and a guard on an expedition: the guard sees one, goes after them and strikes them down; the other strikes
-//! the guard down, and picks up what their friend left once the ledger has closed that trip.
+//! the guard down, though it holds against some strikes, and picks up what their friend left once the ledger has closed that trip.
 
 mod common;
 
 use common::*;
 use ff_api::*;
 use ff_base::{Pos, STEPS_PER_SECOND};
-use ff_combat::POWER;
+use ff_combat::{BRACE, POWER, SWING, WIND};
 use ff_terrain::{Blocks, Map, Pack, Place, Spot};
 use ff_world::World;
 use std::sync::Arc;
@@ -98,6 +98,8 @@ fn a_guard_fights_and_what_the_fallen_leave_is_picked_up() {
     let near = guard_at(&w).unwrap();
     walk(&mut w, bo, Pos::new(near.x, near.y, near.z - 8000));
     act_as(&mut w, bo, PlayerCommand::Draw {});
+    w.take_events();
+    let mut held = false;
     for n in 0.. {
         assert!(n < 120 * STEPS_PER_SECOND, "the guard still stands");
         let Some(there) = guard_at(&w) else { break };
@@ -113,19 +115,28 @@ fn a_guard_fights_and_what_the_fallen_leave_is_picked_up() {
         } else {
             49_152
         };
+        // He holds against the guard's strikes, as a player would, and strikes in between.
+        let guard = w.guards().next().map(|(id, ..)| id).unwrap();
+        let comes = w.fights().fighter(guard).filter(|f| matches!(f.phase, WIND | SWING)).map(|f| f.side);
+        let (yaw, buttons) = match comes {
+            Some(side) => (if side > 0 { 70_000 } else { -70_000 }, BRACE),
+            None => (-70_000, if n % 100 < 20 { POWER } else { 0 }),
+        };
         let command = PlayerCommand::Fight {
             seen: w.step() + 1,
-            yaw: -70_000,
+            yaw,
             pitch: 30_000,
             turn,
             reach: 0,
-            buttons: if n % 100 < 20 { POWER } else { 0 },
+            buttons,
             right: Axis::new(0),
             forward: Axis::new(if dx.abs().max(dz.abs()) > 1500 { 127 } else { 0 }),
         };
         act_as(&mut w, bo, command);
         w.advance();
+        held |= w.take_events().iter().any(|e| matches!(e, Event::Blocked { by, .. } if *by == bo));
     }
+    assert!(held, "the guard held against some of his strikes");
     for _ in 0..3 * STEPS_PER_SECOND {
         w.advance();
     }
