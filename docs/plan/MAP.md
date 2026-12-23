@@ -44,6 +44,7 @@ commands (`crates/api`), in fixed steps.
 | How play feels on bad lines and slow disks (dead lines, rejoining, trips, traffic) | `crates/server/tests/feel.rs`, `crates/server/tests/slow_disk.rs`, `crates/server/tests/waits/`; lines of the tests: `crates/net/src/clockwork.rs` |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
 | Copy, undo, blueprints | `crates/hands` (`section.rs`, `blueprint.rs`), `crates/client-core/src/work.rs`, kept by `crates/client-lib/src/shelf.rs`, screen in `crates/menus` |
+| Ways round walls and buildings for what walks by itself | `crates/animals/src/way.rs`; wild game `animals/src/wild.rs` |
 | Horse carts, rail carts, barges and finding their way | `crates/animals/src/carts.rs`, `crates/world/src/carts.rs` |
 | Sword fights online | `crates/server/src/fights.rs`, `crates/client-core/src/fights.rs`, `crates/protocol/src/fight.rs` |
 | How moving and fighting feel | `crates/client-core/src/feel.rs`, `unreal/Source/FFPlayer/Public/FFAim.h`, `FFPeople/Private/FFHitStop.h`, `FFCombat/Private/FFBlows.cpp`; test `unreal/Tests/feel.cpp` |

@@ -113,7 +113,7 @@ const LAYOUTS: [(u32, u16); 31] = [
     (PIECES, 1),
     (MARKS, 1),
     (CARRIED, 1),
-    (WILD, 1),
+    (WILD, 2),
     (ALARM, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.

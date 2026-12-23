@@ -2,7 +2,8 @@
 
 use crate::commands::{Who, HAND_REACH_MM};
 use crate::{Parcel, World};
-use ff_animals::wild::{mix, Shot, Wild, WildRules};
+use ff_animals::way::Land;
+use ff_animals::wild::{mix, Seen, Shot, Wild, WildRules};
 use ff_api::{Event, Ground, PlayerId, Stack};
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_content::Content;
@@ -55,6 +56,18 @@ impl World {
         &self.wild
     }
 
+    /// The game that may be within `reach` of one of the places, where it is at a step.
+    pub fn game_near<'a>(&'a self, step: u64, places: &'a [(i32, i32)], reach: u64) -> Vec<Seen> {
+        let solids = (&*self.map, &self.building);
+        self.wild.near(Land { ground: &*self.map, solids: &solids }, step, places, reach).collect()
+    }
+
+    /// One animal at a step, unless it is gone for now.
+    pub fn game(&self, id: u16, step: u64) -> Option<Seen> {
+        let solids = (&*self.map, &self.building);
+        self.wild.look(Land { ground: &*self.map, solids: &solids }, id, step)
+    }
+
     /// Who comes too near sends the game running.
     pub(crate) fn tick_wild(&mut self) {
         if !self.step.is_multiple_of(LOOK_EVERY) {
@@ -85,18 +98,22 @@ impl World {
             return;
         }
         let step = self.step;
+        let places: Vec<(i32, i32)> = people.iter().map(|(p, _)| (p.x, p.z)).collect();
+        let farthest = people.iter().map(|(_, wary)| *wary).max().unwrap_or(0);
         let scared: Vec<(u16, (i32, i32))> = self
-            .wild
-            .all(step)
+            .game_near(step, &places, farthest)
+            .into_iter()
             .filter(|a| !a.fleeing)
             .filter_map(|a| {
                 let near = |(p, wary): &&(Pos, u64)| Pos::new(p.x, 0, p.z).within(Pos::new(a.x, 0, a.z), *wary);
                 people.iter().find(near).map(|(p, _)| (a.id, (p.x, p.z)))
             })
             .collect();
+        let solids = (&*self.map, &self.building);
+        let land = Land { ground: &*self.map, solids: &solids };
         for (id, from) in scared {
             let map = &self.map;
-            self.wild.scare(id, step, from, |x, z| fit(map, x, z));
+            self.wild.scare(land, id, step, from, |x, z| fit(map, x, z));
         }
     }
 
@@ -105,11 +122,13 @@ impl World {
         let Some(player) = self.players.get(by) else { return };
         let who = Who { id: by, team: player.team, pos: player.pos };
         let step = self.step;
-        match self.wild.hit(id, step) {
+        let solids = (&*self.map, &self.building);
+        let land = Land { ground: &*self.map, solids: &solids };
+        match self.wild.hit(land, id, step) {
             None => {}
             Some(Shot::Hit) => {
                 let map = &self.map;
-                self.wild.scare(id, step, (who.pos.x, who.pos.z), |x, z| fit(map, x, z));
+                self.wild.scare(land, id, step, (who.pos.x, who.pos.z), |x, z| fit(map, x, z));
             }
             Some(Shot::Killed { meat, hide }) => {
                 let found = |name, amount| Some(Stack { item: self.content.find_item(name)?, amount });

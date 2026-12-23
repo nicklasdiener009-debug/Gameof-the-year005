@@ -32,13 +32,13 @@ fn two(wary: bool) -> (World, PlayerId, PlayerId) {
 
 fn nearest(w: &World, from: Pos) -> Seen {
     let far = |a: &Seen| Pos::new(a.x, 0, a.z).distance2(Pos::new(from.x, 0, from.z));
-    w.wild().all(w.step()).filter(|a| a.kind == 0).min_by_key(far).expect("deer")
+    w.game_near(w.step(), &[(0, 0)], u64::MAX).into_iter().filter(|a| a.kind == 0).min_by_key(far).expect("deer")
 }
 
 /// Runs straight at an animal until it is this near. Says whether it got there.
 fn approach(w: &mut World, player: PlayerId, id: u16, near: u64) -> bool {
     for _ in 0..60 * 120 {
-        let Some(a) = w.wild().look(id, w.step()) else { return false };
+        let Some(a) = w.game(id, w.step()) else { return false };
         let at = pos(w, player);
         let (dx, dz) = (a.x - at.x, a.z - at.z);
         if Pos::new(at.x, 0, at.z).within(Pos::new(a.x, 0, a.z), near) {
@@ -65,7 +65,7 @@ fn towards(from: Pos, x: i32, z: i32) -> u16 {
 fn shoot(w: &mut World, player: PlayerId, id: u16, pitch: i32) -> Vec<Event> {
     let mut events = vec![];
     for n in 0..150 {
-        let Some(a) = w.wild().look(id, w.step()) else { break };
+        let Some(a) = w.game(id, w.step()) else { break };
         let turn = towards(pos(w, player), a.x, a.z);
         let buttons = if (100..).contains(&n) { 0 } else { POWER };
         let command = PlayerCommand::Fight {
@@ -99,11 +99,11 @@ fn an_arrow_brings_meat_and_hides_to_one_of_two() {
     let mut got = vec![];
     for pitch in [0, -4000, 4000, -8000, 8000, -12_000, 12_000, 0, -4000, 4000] {
         got.extend(shoot(&mut w, a, deer, pitch));
-        if w.wild().look(deer, w.step()).is_none() {
+        if w.game(deer, w.step()).is_none() {
             break;
         }
     }
-    assert!(w.wild().look(deer, w.step()).is_none(), "{got:?}");
+    assert!(w.game(deer, w.step()).is_none(), "{got:?}");
     let has = |p, id: &str| w.players().get(p).unwrap().bag.count(w.content().find_item(id).unwrap());
     assert_eq!((has(a, "raw_meat"), has(a, "hide")), (6, 2));
     assert_eq!((has(b, "raw_meat"), has(b, "hide")), (0, 0));
@@ -117,7 +117,7 @@ fn who_runs_up_sends_it_off() {
     let (mut w, a, _) = two(true);
     let deer = nearest(&w, pos(&w, a));
     assert!(approach(&mut w, a, deer.id, 25_000));
-    assert!(w.wild().look(deer.id, w.step()).unwrap().fleeing);
+    assert!(w.game(deer.id, w.step()).unwrap().fleeing);
     let again = loaded(&w, &w.sections()).unwrap();
     assert_eq!(again.wild(), w.wild());
 }

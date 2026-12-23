@@ -765,13 +765,16 @@ impl Guest {
         }
         let (step, map) = (world.step(), world.map());
         let here = Pos::new(me.pos.x, 0, me.pos.z);
-        let mut near: Vec<_> =
-            world.wild().all(step).filter(|a| Pos::new(a.x, 0, a.z).within(here, SIGHT_MM)).collect();
+        let mut near: Vec<_> = world
+            .game_near(step, &[(here.x, here.z)], SIGHT_MM)
+            .into_iter()
+            .filter(|a| Pos::new(a.x, 0, a.z).within(here, SIGHT_MM))
+            .collect();
         near.sort_by_key(|a| (Pos::new(a.x, 0, a.z).distance2(here), a.id));
         near.truncate(MOST_GAME);
         let seen = |a: &ff_animals::wild::Seen| {
             // It looks where it is going; standing still it looks north.
-            let next = world.wild().look(a.id, step + u64::from(a.id % 3) + 6).unwrap_or(*a);
+            let next = world.game(a.id, step + u64::from(a.id % 3) + 6).unwrap_or(*a);
             let pos = Pos::new(a.x, map.height(a.x, a.z), a.z);
             GameSeen { id: a.id, kind: a.kind, pos, heading: heading(next.x - a.x, next.z - a.z), fleeing: a.fleeing }
         };
