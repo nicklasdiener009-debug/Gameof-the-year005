@@ -8,7 +8,9 @@ use ff_api::{
 };
 use ff_base::Pos;
 use ff_building::Shape;
-use ff_content::{Amounts, Form, ItemId, Machine, MachineKind, RecipeId, Source, TransportId, TransportKind};
+use ff_content::{
+    Amounts, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, Source, TransportId, TransportKind,
+};
 use ff_players::{body, Bag, Input};
 use ff_progress::{Done, Goal};
 use std::collections::{BTreeMap, BTreeSet};
@@ -275,6 +277,7 @@ impl World {
             PlayerCommand::Cross { .. } | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
             PlayerCommand::Replace { entity, kind } => self.replace(who, entity, kind),
+            PlayerCommand::Refit { entity, kind } => self.refit(who, entity, kind),
             PlayerCommand::PlacePart { machine, item } => self.place_part(who, machine, item),
             PlayerCommand::Steal { machine } => self.steal(who, machine),
             PlayerCommand::DropPart {} => self.drop_part(who),
@@ -408,8 +411,7 @@ impl World {
         let change = match transport.kind {
             TransportKind::Belt | TransportKind::Lift => {
                 let gap = transport.gap_ticks;
-                let ticks = (u64::from(plan.length_mm) * u64::from(gap)).div_ceil(ITEM_SPACING_MM);
-                let travel = u32::try_from(ticks).unwrap_or(u32::MAX).max(gap);
+                let travel = travel(plan.length_mm, gap);
                 SiteChange::AddBelt { entity, kind, from, to, travel, gap }
             }
             TransportKind::Shaft => SiteChange::AddShaft { entity, kind, a: from, b: to },
@@ -440,22 +442,12 @@ impl World {
         }
         let plan = self.building.plan_relay(&content, entity, kind)?;
         let gap = content.transport(kind).ok_or(Refusal::NoSuchThing {})?.gap_ticks;
-        let ticks = (u64::from(plan.length_mm) * u64::from(gap)).div_ceil(ITEM_SPACING_MM);
-        let travel = u32::try_from(ticks).unwrap_or(u32::MAX).max(gap);
+        let travel = travel(plan.length_mm, gap);
         let (new, next) = self.new_entity()?;
         let change = SiteChange::Relay { entity, new, kind, travel, gap };
         self.factory.check(&content, site, &change)?;
         let refund = self.building.cost(&content, entity).unwrap_or_default();
-        // What both prices share stays where it is, so a full bag is no reason to refuse.
-        let (mut back, mut due) = (refund.clone(), plan.cost.clone());
-        for (item, n) in &mut due {
-            for (_, r) in back.iter_mut().filter(|(i, _)| i == item) {
-                let shared = (*n).min(*r);
-                (*n, *r) = (*n - shared, *r - shared);
-            }
-        }
-        due.retain(|(_, n)| *n > 0);
-        back.retain(|(_, n)| *n > 0);
+        let (due, back) = netted(refund.clone(), &plan.cost);
         let back: Vec<Stack> = stacks(&back).collect();
         let bag = self.bag_with(who, |bag| {
             bag.take(&due)?;
@@ -473,6 +465,91 @@ impl World {
         self.building.commit(new, plan);
         self.events.push((Audience::Place { pos: who.pos }, Event::Removed { entity, site, by: who.id }));
         self.events.push((Audience::Place { pos: who.pos }, Event::Placed { entity: new, site, by: who.id }));
+        Ok(())
+    }
+
+    /// Sets another kind of extractor over one. Belts and shafts stay, and only the
+    /// difference of all prices changes hands.
+    fn refit(&mut self, who: Who, entity: EntityId, kind: MachineId) -> Result<(), Refusal> {
+        let content = Arc::clone(&self.content);
+        let site = self.own(who, entity, BUILD_REACH_MM)?;
+        if !self.progress.team(who.team).is_some_and(|t| t.may_build_machine(kind)) {
+            return Err(Refusal::NotUnlocked {});
+        }
+        if self.factory.key_part(&content, entity).is_some() {
+            self.may_touch_parts(who.team)?;
+        }
+        let change = SiteChange::Refit { entity, kind };
+        self.factory.check(&content, site, &change)?;
+        let bodies = self.in_the_way(who.team);
+        let (block, lines) = self.building.plan_refit(&content, &*self.map, &bodies, entity, kind)?;
+
+        let (kept, out) = self.factory.refit_keeps(&content, entity, kind)?;
+        let mut refund = self.building.cost(&content, entity).unwrap_or_default();
+        refund.extend(self.factory.built_in(&content, entity));
+        let mut cost = block.cost.clone();
+        cost.extend(kept);
+        // A line that got longer or shorter costs that much. A belt is also timed anew, which
+        // gives it a new id; a shaft keeps its own.
+        let mut next = self.next_entity;
+        let mut moved = vec![];
+        for (old, plan) in lines {
+            if self.building.get(old).is_some_and(|b| b.shape == plan.built.shape) {
+                continue;
+            }
+            let Shape::Line { kind, .. } = &plan.built.shape else { return Err(Refusal::Invalid {}) };
+            let transport = content.transport(*kind).ok_or(Refusal::NoSuchThing {})?;
+            // Both ends stand on the own site; the way between them must not lead over another's.
+            if self.sites_under(&plan.built.shape).into_iter().any(|s| self.owner(s).is_some_and(|t| t != who.team)) {
+                return Err(Refusal::NotYours {});
+            }
+            let relay = match transport.kind {
+                TransportKind::Belt | TransportKind::Lift => {
+                    let new = EntityId(next);
+                    next = next.checked_add(1).ok_or(Refusal::NoRoom {})?;
+                    let (gap, travel) = (transport.gap_ticks, travel(plan.length_mm, transport.gap_ticks));
+                    let relay = SiteChange::Relay { entity: old, new, kind: *kind, travel, gap };
+                    self.factory.check(&content, site, &relay)?;
+                    Some((new, relay))
+                }
+                _ => None,
+            };
+            refund.extend(self.building.cost(&content, old).unwrap_or_default());
+            cost.extend(plan.cost.iter().copied());
+            moved.push((old, plan, relay));
+        }
+        let (due, back) = netted(refund.clone(), &cost);
+        let mut back: Vec<Stack> = stacks(&back).collect();
+        back.extend(out);
+        let bag = self.bag_with(who, |bag| {
+            bag.take(&due)?;
+            bag.add(&content, &back)
+        })?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.refunded, &refund);
+        self.count(|b| &mut b.spent, &cost);
+        self.next_entity = next;
+        self.change(site, change);
+        let pos = who.pos;
+        // The new machine first: the ways of the lines start at its ports.
+        self.building.commit(entity, block.clone());
+        self.sites.remove(entity, site);
+        self.sites.add(entity, &block.built);
+        self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
+        for (old, plan, relay) in moved {
+            let new = relay.as_ref().map_or(old, |(new, _)| *new);
+            if let Some((_, relay)) = relay {
+                self.change(site, relay);
+                self.building.remove(&content, old);
+                self.events.push((Audience::Place { pos }, Event::Removed { entity: old, site, by: who.id }));
+            }
+            self.sites.remove(old, site);
+            self.sites.add(new, &plan.built);
+            self.building.commit(new, plan);
+            self.events.push((Audience::Place { pos }, Event::Placed { entity: new, site, by: who.id }));
+        }
+        self.got(who, &back);
         Ok(())
     }
 
@@ -821,4 +898,25 @@ impl World {
             self.tell(who.id, Event::GotItems { item, amount });
         }
     }
+}
+
+/// Ticks along a belt of this length.
+fn travel(length_mm: u32, gap: u32) -> u32 {
+    let ticks = (u64::from(length_mm) * u64::from(gap)).div_ceil(ITEM_SPACING_MM);
+    u32::try_from(ticks).unwrap_or(u32::MAX).max(gap)
+}
+
+/// What has to be paid and what comes back when one thing is paid with another. What both
+/// prices share stays where it is, so a full bag is no reason to refuse.
+fn netted(mut back: Amounts, cost: &Amounts) -> (Amounts, Amounts) {
+    let mut due = cost.clone();
+    for (item, n) in &mut due {
+        for (_, r) in back.iter_mut().filter(|(i, _)| i == item) {
+            let shared = (*n).min(*r);
+            (*n, *r) = (*n - shared, *r - shared);
+        }
+    }
+    due.retain(|(_, n)| *n > 0);
+    back.retain(|(_, n)| *n > 0);
+    (due, back)
 }

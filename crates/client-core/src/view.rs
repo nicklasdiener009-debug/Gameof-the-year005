@@ -316,7 +316,7 @@ impl View {
 
     /// What nothing may be built into, as far as it is known here: everybody's body, and horses
     /// and hand carts of the own team or with a rider.
-    fn bodies(&self) -> Vec<Box3> {
+    pub(crate) fn bodies(&self) -> Vec<Box3> {
         let feet = |o: &Other| Pos::new(o.feet[0] as i32, o.feet[1] as i32, o.feet[2] as i32);
         let others = self.others.iter().map(feet);
         let ours = |v: &&Vehicle| v.team == self.team || v.rider.is_some();
@@ -789,6 +789,11 @@ impl View {
                 self.may(|u| u.transports.contains(kind))?;
                 let (due, _) = self.swap_price(*entity, *kind)?;
                 due.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
+            }
+            // Whether the bigger one has room, only the server's check of the ground tells.
+            PlayerCommand::Refit { entity, kind } => {
+                self.touch(*entity, BUILD_REACH_MM)?;
+                self.may(|u| u.machines.contains(kind))?;
             }
             PlayerCommand::PlacePart { machine, item } => {
                 self.touch(*machine, HAND_REACH_MM)?;
