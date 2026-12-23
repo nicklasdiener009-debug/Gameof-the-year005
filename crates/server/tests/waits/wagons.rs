@@ -134,7 +134,7 @@ fn a_route_goes_farther_than_one_sees() {
     s.act(ada, set);
     assert_eq!(s.players[ada].client.machine(first), None, "but nobody looks into it");
 
-    let stop = RouteStop { yard: first, load: true, only: None, via: vec![at; 1000] };
+    let stop = RouteStop { yard: first, load: true, only: None, via: vec![at; 1000], wait: None };
     let large = PlayerCommand::SetRoute { route: None, stops: vec![stop; 8] };
     assert_eq!(s.attempt(ada, large), Err(Refusal::Invalid {}));
     s.conjure(ada, &["plank"]);

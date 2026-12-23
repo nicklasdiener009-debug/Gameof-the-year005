@@ -561,6 +561,14 @@ impl Client {
         &self.view.carts
     }
 
+    /// Where one of them drives, with the tick it is at each point; nothing in a game without them.
+    pub fn cart_way(&self, cart: EntityId) -> &[(u64, Pos)] {
+        match &self.source {
+            Source::Offline(_) => &[],
+            Source::Online(s) => s.cart_way(cart),
+        }
+    }
+
     /// Barter offers of all teams, by yard.
     pub fn offers(&self) -> &BTreeMap<EntityId, ff_protocol::OfferSeen> {
         &self.view.offers

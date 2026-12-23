@@ -803,6 +803,15 @@ impl View {
                 if stops.iter().any(|s| s.only.is_some_and(|i| self.content.item(i).is_none())) {
                     return Err(Refusal::NoSuchThing {});
                 }
+                // Carts stay on it while it only changes what is done at the same yards.
+                let same = |a: &RouteStop, b: &RouteStop| a.yard == b.yard && (b.via.is_empty() || a.via == b.via);
+                let old = route.as_ref().and_then(|r| self.routes.get(r));
+                if old.is_some_and(|o| o.len() == stops.len() && o.iter().zip(stops).all(|(a, b)| same(a, b))) {
+                    let both = stops.iter().any(|s| s.load) && stops.iter().any(|s| !s.load);
+                    both.then_some(()).ok_or(Refusal::Invalid {})?;
+                    let own: Vec<RouteStop> = stops.iter().filter(|s| !self.foreign(s.yard)).cloned().collect();
+                    return near(&own).map(|()| vec![]);
+                }
                 route.iter().try_for_each(|r| free(r).map(|_| ()))?;
                 stops.iter().try_for_each(|s| self.yard(s.yard).map(|_| ()))?;
                 let own: Vec<RouteStop> = stops.iter().filter(|s| !self.foreign(s.yard)).cloned().collect();
@@ -853,6 +862,8 @@ impl View {
                 }
                 let cart = self.carts.iter().find(|c| c.entity == *entity)?;
                 self.reach_cart(cart, BUILD_REACH_MM).and_then(|mut back| {
+                    // What is in its tank runs out.
+                    back.retain(|s| self.content.item(s.item).is_some_and(|i| i.form == ff_content::Form::Solid));
                     let cost = self.content.transport(cart.kind).into_iter().flat_map(|t| &t.build_cost);
                     back.extend(cost.map(|&(item, amount)| Stack { item, amount }));
                     self.room(&back)

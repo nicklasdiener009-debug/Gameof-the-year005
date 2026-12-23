@@ -50,7 +50,7 @@ pub struct Main {
 
 impl Site {
     fn spot(&self, port: PortRef) -> PortRef {
-        let tank = self.node(port.entity).is_ok_and(|n| matches!(self.nodes[n].what, What::Tank(_)));
+        let tank = self.node(port.entity).is_ok_and(|n| self.nodes[n].what.tank().is_some());
         PortRef { port: if tank { WHOLE } else { port.port }, ..port }
     }
 
@@ -101,9 +101,20 @@ impl Site {
     }
 
     fn in_tank(&self, n: u32) -> Option<ItemId> {
-        match &self.nodes[n].what {
-            What::Tank(t) if t.have > 0 => Some(t.item),
-            _ => None,
+        self.nodes[n].what.tank().filter(|t| t.have > 0).map(|t| t.item)
+    }
+
+    pub(crate) fn yard_tank(&self, entity: EntityId) -> Option<(Option<(ItemId, u32)>, u32)> {
+        let What::Store(s) = &self.nodes[self.node(entity).ok()?].what else { return None };
+        let t = Some(&s.tank).filter(|t| t.litres > 0)?;
+        Some(((t.have > 0).then_some((t.item, t.have)), t.litres.saturating_sub(t.have)))
+    }
+
+    /// The tanks that hang on this one now hold this liquid, until they are looked at again.
+    pub(crate) fn poured(&mut self, n: u32, item: ItemId) {
+        let spot = PortRef { entity: self.nodes[n].entity, port: WHOLE };
+        if let Some(k) = self.mains_at.get(&spot) {
+            self.mains[*k].stored = Some(item);
         }
     }
 

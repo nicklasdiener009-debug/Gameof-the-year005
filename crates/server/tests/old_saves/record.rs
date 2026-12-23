@@ -119,6 +119,7 @@ fn everything_is_there(s: &Script, t: &Things) {
     assert!(cart.luggage.items().count() > 0);
     let (_, route) = w.carts().routes().next().unwrap();
     assert!(route.stops.iter().any(|s| s.only.is_some()) && route.roads.iter().any(|r| r.len() > 2));
+    assert!(route.stops.iter().any(|s| s.wait.is_some()));
     let carts: Vec<_> = w.carts().all().map(|(_, cart)| cart).collect();
     assert!(carts.iter().any(|c| matches!(c.phase, Phase::Road { .. }) && c.luggage.items().count() > 0));
     assert!(carts.iter().any(|c| matches!(c.phase, Phase::Stop { .. })));

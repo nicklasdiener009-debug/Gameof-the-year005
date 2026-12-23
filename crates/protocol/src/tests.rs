@@ -268,7 +268,13 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Routes {
                 list: vec![RouteSeen {
                     entity: EntityId(7),
-                    stops: vec![RouteStop { yard: EntityId(5), load: true, only: None, via: vec![Pos::new(1, -1, 2)] }],
+                    stops: vec![RouteStop {
+                        yard: EntityId(5),
+                        load: true,
+                        only: None,
+                        via: vec![Pos::new(1, -1, 2)],
+                        wait: None,
+                    }],
                 }],
                 gone: vec![EntityId(6)],
             },
@@ -751,7 +757,13 @@ fn long_lists_are_split() {
         waits: true,
         trip: Some(trip),
     };
-    let stop = RouteStop { yard: EntityId(u32::MAX), load: true, only: Some(ItemId(u16::MAX)), via: vec![far; 16] };
+    let stop = RouteStop {
+        yard: EntityId(u32::MAX),
+        load: true,
+        only: Some(ItemId(u16::MAX)),
+        via: vec![far; 16],
+        wait: None,
+    };
     let route = RouteSeen { entity: EntityId(u32::MAX), stops: vec![stop; 8] };
     let gone: Vec<_> = (0..5000).map(EntityId).collect();
     let mut found = [0; 4];

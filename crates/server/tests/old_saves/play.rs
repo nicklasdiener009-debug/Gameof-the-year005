@@ -379,7 +379,7 @@ impl Script {
         }
     }
     fn stop(yard: EntityId, load: bool, only: Option<ItemId>, via: Vec<Pos>) -> RouteStop {
-        RouteStop { yard, load, only, via }
+        RouteStop { yard, load, only, via, wait: None }
     }
 }
 
@@ -550,7 +550,8 @@ fn carts(s: &mut Script, who: PlayerId, at: Near) -> EntityId {
     s.visit(who, at, -140, 0);
     let (ore, (x, z)) = (s.item("iron_ore"), at(120, 250));
     let via = vec![Pos::new(x, 0, z)];
-    let stops = vec![Script::stop(mine, true, Some(ore), via), Script::stop(home, false, None, vec![])];
+    let mut stops = vec![Script::stop(mine, true, Some(ore), via), Script::stop(home, false, None, vec![])];
+    stops[0].wait = Some(45);
     s.act(who, PlayerCommand::SetRoute { route: None, stops });
     for _ in 0..6 {
         s.put(who, mine, "iron_ore", 100);

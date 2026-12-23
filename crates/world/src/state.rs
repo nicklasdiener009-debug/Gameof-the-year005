@@ -94,7 +94,7 @@ const LAYOUTS: [(u32, u16); 33] = [
     (PROGRESS, 1),
     (BUILDING, 1),
     (ANIMALS, 1),
-    (CARTS, 2),
+    (CARTS, 3),
     (RAIDS, 3),
     (FIGHTS, 1),
     (SITE, 1),

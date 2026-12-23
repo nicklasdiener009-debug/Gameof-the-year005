@@ -4,7 +4,9 @@
 
 use crate::commands::{Who, BUILD_REACH_MM, HAND_REACH_MM};
 use crate::{stacks, World};
-use ff_animals::carts::{plan, road_free, yard_kind, Built, Cart, Offer, Phase, Route, Yards, MOST_STOPS};
+use ff_animals::carts::{
+    plan, possible_wait, road_free, yard_kind, Built, Cart, Offer, Phase, Route, Yards, MOST_STOPS,
+};
 use ff_api::{Audience, Barter, BuildKind, EntityId, Event, Refusal, RouteStop, SiteChange, Stack, TeamId};
 use ff_base::{Pos, TICKS_PER_SECOND};
 use ff_building::Shape;
@@ -71,7 +73,7 @@ impl World {
         if stops.iter().any(|s| s.only.is_some_and(|i| self.content.item(i).is_none())) {
             return Err(Refusal::NoSuchThing {});
         }
-        self.carts.check_route(old, who.team)?;
+        self.carts.check_route(old, who.team, stops)?;
         stops.iter().take(MOST_STOPS).try_for_each(|s| Of(self, who.team).yard(s.yard).map(|_| ()))?;
         // At another team's yard a cart swaps, so it neither loads nor takes only one item,
         // and what it gets there needs a yard of the own team to go to.
@@ -83,6 +85,21 @@ impl World {
         }
         let own_stops: Vec<RouteStop> = stops.iter().take(MOST_STOPS).filter(|s| !foreign(s)).cloned().collect();
         self.stop_near(who, &own_stops)?;
+        if stops.iter().any(|s| !possible_wait(s.wait)) {
+            return Err(Refusal::Invalid {});
+        }
+        // Other goods at the same yards: the roads stay, and carts on them drive on.
+        if let Some((id, before)) =
+            old.filter(|id| self.carts.same_way(*id, stops)).and_then(|id| Some((id, self.carts.route(id)?.clone())))
+        {
+            if stops.iter().all(|s| s.load) || !stops.iter().any(|s| s.load) {
+                return Err(Refusal::Invalid {});
+            }
+            let stops = stops.iter().zip(before.stops).map(|(new, old)| RouteStop { via: old.via, ..new.clone() });
+            self.carts.set_route(id, Route { stops: stops.collect(), ..before });
+            self.events.push((Audience::Team { team: who.team }, Event::RouteSet { route: id, by: who.id }));
+            return Ok(());
+        }
         // What others have built is left out: the answer would tell where they are, however
         // far away. A cart finds out when it leaves.
         let own = self.building.of(who.team);
@@ -221,6 +238,12 @@ impl World {
         Ok(())
     }
 
+    /// Whether the yard where it is has the force to load and unload.
+    pub fn yard_works(&self, cart: &Cart) -> bool {
+        let stop = self.carts.route(cart.route).and_then(|r| r.stops.get(usize::from(cart.stop)));
+        stop.is_none_or(|s| self.building.get(s.yard).is_none() || self.factory.powered(s.yard))
+    }
+
     /// A cart at a stop stands in the middle of its yard, so there the yard counts.
     fn cart_near(&self, who: Who, cart: &Cart, reach: u64) -> Result<(), Refusal> {
         let route = self.carts.route(cart.route).filter(|_| matches!(cart.phase, Phase::Stop { .. }));
@@ -253,7 +276,9 @@ impl World {
 
         self.set_bag(who, bag);
         self.count(|b| &mut b.refunded, cost);
-        self.carts.remove(id);
+        // Nobody carries what is in the tank: it runs out.
+        let liquid = self.carts.remove(id).and_then(|c| c.liquid);
+        self.count(|b| &mut b.used, &liquid.into_iter().collect::<Amounts>());
         self.guilds.roomy.remove(&id);
         self.got(who, &back);
         Ok(())
@@ -300,6 +325,15 @@ impl Yards for World {
     }
     fn put(&mut self, yard: EntityId, s: Stack) -> bool {
         self.trade(SiteChange::Put { entity: yard, item: s.item, amount: s.amount }, yard)
+    }
+    fn tank(&self, yard: EntityId, team: TeamId) -> Option<(Option<(ItemId, u32)>, u32)> {
+        if !self.is_yard(yard, team) || !self.factory.powered(yard) {
+            return None;
+        }
+        self.factory.yard_tank(yard)
+    }
+    fn pour(&mut self, yard: EntityId, s: Stack, out: bool) -> bool {
+        self.trade(SiteChange::Pour { entity: yard, item: s.item, litres: s.amount, out }, yard)
     }
     fn one_at_a_time(&self, yard: EntityId) -> bool {
         self.yard_way(yard) == Some(TransportKind::Rail)

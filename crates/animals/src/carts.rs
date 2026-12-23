@@ -11,9 +11,9 @@
 //! computed that far ahead of the others.
 
 use crate::{gait, Luggage};
-use ff_api::{Barter, EntityId, Ground, Refusal, RouteStop, Solids, Stack, TeamId};
+use ff_api::{Barter, EntityId, Ground, Refusal, RouteStop, Solids, Stack, TeamId, LONGEST_WAIT, TILL_FULL};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
-use ff_content::{Amounts, Content, ItemId, MachineId, TransportId, TransportKind};
+use ff_content::{Amounts, Content, Form, ItemId, MachineId, TransportId, TransportKind};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
 
@@ -106,6 +106,21 @@ pub struct Cart {
     pub stop: u8,
     pub phase: Phase,
     pub luggage: Luggage,
+    /// In the tank of a wagon or barge: one liquid at a time, never 0 litres.
+    pub liquid: Option<(ItemId, u32)>,
+}
+
+/// Why a cart stands longer than it has to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Wait {
+    /// For goods to load.
+    Goods,
+    /// For room in the yard.
+    Room,
+    /// Something stands in its way.
+    Way,
+    /// A train is still on the stretch ahead.
+    Train,
 }
 
 /// What a cart needs of the factories. The world gives it.
@@ -115,6 +130,11 @@ pub trait Yards {
     /// Take out or put in. All or nothing: `false` when nothing happened.
     fn take(&mut self, yard: EntityId, stack: Stack) -> bool;
     fn put(&mut self, yard: EntityId, stack: Stack) -> bool;
+    /// The liquid in the tank of a yard, and how much of which one it would take: `None` for
+    /// any. `None` for yards without a tank.
+    fn tank(&self, yard: EntityId, team: TeamId) -> Option<(Option<(ItemId, u32)>, u32)>;
+    /// Liquid out of that tank with `out`, or into it. All or nothing.
+    fn pour(&mut self, yard: EntityId, liquid: Stack, out: bool) -> bool;
     /// Whether only one vehicle of a route may be between two of its stops. A train can't pass.
     fn one_at_a_time(&self, yard: EntityId) -> bool;
     /// How fast what leaves from this yard to that one travels, in percent of its usual speed.
@@ -306,7 +326,7 @@ pub fn plan(
     solids: &dyn Solids,
 ) -> Result<(Vec<RouteStop>, Vec<Vec<Pos>>), Refusal> {
     let mut stops = stops.to_vec();
-    if stops.len() > MOST_STOPS || stops.iter().any(|s| s.via.len() > MOST_VIA) {
+    if stops.len() > MOST_STOPS || stops.iter().any(|s| s.via.len() > MOST_VIA || !possible_wait(s.wait)) {
         return Err(Refusal::Invalid {});
     }
     for p in stops.iter_mut().flat_map(|s| &mut s.via) {
@@ -440,15 +460,27 @@ impl Carts {
     }
 
     /// Whether a team can have this route, new or in place of an old one.
-    pub fn check_route(&self, id: Option<EntityId>, team: TeamId) -> Result<(), Refusal> {
+    pub fn check_route(&self, id: Option<EntityId>, team: TeamId, stops: &[RouteStop]) -> Result<(), Refusal> {
         match id {
             None if self.routes.values().filter(|r| r.team == team).count() >= self.rules.routes_each_team => {
                 Err(Refusal::NoRoom {})
             }
             None => Ok(()),
-            // While carts are on it, it stays as it is.
+            // While carts are on it, they go on to the same yards on the same roads.
+            Some(id) if self.same_way(id, stops) => {
+                let theirs = self.routes.get(&id).is_some_and(|r| r.team != team);
+                (!theirs).then_some(()).ok_or(Refusal::NotYours {})
+            }
             Some(id) => self.check_remove_route(id, team),
         }
+    }
+    /// Whether these stops only change what is done at the yards of this route. Points between
+    /// them can be left out.
+    pub fn same_way(&self, id: EntityId, stops: &[RouteStop]) -> bool {
+        let same = |a: &RouteStop, b: &RouteStop| a.yard == b.yard && (b.via.is_empty() || a.via == b.via);
+        self.routes
+            .get(&id)
+            .is_some_and(|r| r.stops.len() == stops.len() && r.stops.iter().zip(stops).all(|(old, new)| same(old, new)))
     }
     pub fn check_remove_route(&self, id: EntityId, team: TeamId) -> Result<(), Refusal> {
         let route = self.routes.get(&id).ok_or(Refusal::NoSuchThing {})?;
@@ -512,7 +544,7 @@ impl Carts {
     pub fn add(&mut self, content: &Content, id: EntityId, route: EntityId, kind: TransportId, stop: u8, now: u64) {
         let slots = content.transport(kind).map_or(0, |t| t.slots);
         let phase = Phase::Stop { since: now, next: now + self.rules.stop_ticks, done: false };
-        self.all.insert(id, Cart { kind, route, stop, phase, luggage: Luggage::new(slots) });
+        self.all.insert(id, Cart { kind, route, stop, phase, luggage: Luggage::new(slots), liquid: None });
     }
     pub fn check_remove(&self, id: EntityId, team: TeamId) -> Result<&Cart, Refusal> {
         let cart = self.all.get(&id).ok_or(Refusal::NoSuchThing {})?;
@@ -587,6 +619,19 @@ impl Carts {
         matches!(cart.phase, Phase::Stop { since, next, .. } if next > since + self.rules.stop_ticks)
     }
 
+    /// Why, if it does.
+    pub fn why(&self, cart: &Cart) -> Option<Wait> {
+        let Phase::Stop { done, .. } = cart.phase else { return None };
+        let route = self.routes.get(&cart.route).filter(|_| self.waits(cart))?;
+        let at = usize::from(cart.stop);
+        if !done {
+            return Some(if route.stops.get(at)?.load { Wait::Goods } else { Wait::Room });
+        }
+        let next = ((at + 1) % route.stops.len()) as u8;
+        let ahead = |c: &Cart| c.route == cart.route && c.stop == next && !matches!(c.phase, Phase::Stop { .. });
+        Some(if self.all.values().any(ahead) { Wait::Train } else { Wait::Way })
+    }
+
     /// One tick. Gives the carts whose phase or load has changed.
     pub fn step(&mut self, content: &Content, now: u64, yards: &mut dyn Yards) -> Vec<EntityId> {
         let mut changed = Vec::new();
@@ -594,7 +639,7 @@ impl Carts {
         let mut wanted: BTreeMap<(EntityId, usize), (bool, u64)> = BTreeMap::new();
         // The stretches that carts are on, named by the stop at their end.
         let mut taken: BTreeSet<(EntityId, u8)> =
-            self.all.values().filter(|c| matches!(c.phase, Phase::Road { .. })).map(|c| (c.route, c.stop)).collect();
+            self.all.values().filter(|c| !matches!(c.phase, Phase::Stop { .. })).map(|c| (c.route, c.stop)).collect();
         for (&id, cart) in &mut self.all {
             let Some(route) = self.routes.get(&cart.route) else { continue };
             let before = cart.phase;
@@ -610,7 +655,8 @@ impl Carts {
                     let at = usize::from(cart.stop);
                     let Some((stop, road)) = route.stops.get(at).zip(route.roads.get(at)) else { continue };
                     let mut moved = false;
-                    let waited = now - since >= self.rules.stop_ticks + self.rules.wait_ticks;
+                    let wait = stop.wait.map_or(self.rules.wait_ticks, |s| u64::from(s) * TICKS_PER_SECOND);
+                    let waited = stop.wait != Some(TILL_FULL) && now - since >= self.rules.stop_ticks + wait;
                     let terms = self.terms.get(&(cart.route, cart.stop));
                     let ready = done || {
                         let (any, ready) = match terms {
@@ -672,6 +718,9 @@ impl Carts {
         for (item, n) in self.all.values().flat_map(|c| c.luggage.items()) {
             *sum.entry(item).or_default() += u64::from(n);
         }
+        for (item, litres) in self.all.values().filter_map(|c| c.liquid) {
+            *sum.entry(item).or_default() += u64::from(litres);
+        }
         sum
     }
 
@@ -679,7 +728,8 @@ impl Carts {
         (self.routes.len() as u64).put(out);
         for (id, r) in &self.routes {
             (*id, r.team).put(out);
-            (r.stops.clone(), r.roads.clone()).put(out);
+            let stops: Vec<_> = r.stops.iter().map(|s| (s.yard, s.load, s.only, s.via.clone())).collect();
+            (stops, r.roads.clone()).put(out);
         }
         (self.all.len() as u64).put(out);
         for (id, c) in &self.all {
@@ -695,6 +745,14 @@ impl Carts {
         for ((route, stop), barter) in &self.terms {
             (*route, *stop, *barter).put(out);
         }
+        let waits: Vec<(EntityId, u8, u16)> = self
+            .routes
+            .iter()
+            .flat_map(|(id, r)| (0u8..).zip(&r.stops).filter_map(|(n, s)| Some((*id, n, s.wait?))))
+            .collect();
+        let liquids: Vec<(EntityId, ItemId, u32)> =
+            self.all.iter().filter_map(|(id, c)| c.liquid.map(|(item, n)| (*id, item, n))).collect();
+        (waits, liquids).put(out);
     }
 
     /// Bytes may come from a damaged file: they are checked and never cause a panic.
@@ -704,7 +762,10 @@ impl Carts {
         let good = |yes: bool| yes.then_some(()).ok_or(Bad::Value);
         for _ in 0..r.length()? {
             let (id, team) = <(EntityId, TeamId)>::get(r)?;
-            let (stops, roads) = <(Vec<RouteStop>, Vec<Vec<Pos>>)>::get(r)?;
+            type Stop = (EntityId, bool, Option<ItemId>, Vec<Pos>);
+            let (stops, roads) = <(Vec<Stop>, Vec<Vec<Pos>>)>::get(r)?;
+            let stop = |(yard, load, only, via)| RouteStop { yard, load, only, via, wait: None };
+            let stops: Vec<RouteStop> = stops.into_iter().map(stop).collect();
             good(new.routes.last_key_value().is_none_or(|(before, _)| *before < id) && id.0 < next)?;
             // The same roads as when it was made, with the places of the yards they begin at.
             let begins = |yard| stops.iter().zip(&roads).find(|(s, _)| s.yard == yard).and_then(|(_, r)| r.first());
@@ -730,7 +791,7 @@ impl Carts {
                     left <= since && since <= now && since <= arrives && arrives - left <= LONGEST_MM && until <= soon
                 }
             })?;
-            new.all.insert(id, Cart { kind, route, stop, phase, luggage });
+            new.all.insert(id, Cart { kind, route, stop, phase, luggage, liquid: None });
         }
         let fair = |b: &Barter| {
             [b.give, b.want].iter().all(|s| s.amount > 0 && content.item(s.item).is_some())
@@ -748,8 +809,26 @@ impl Carts {
             good(new.routes.get(&route).is_some_and(|r| usize::from(stop) < r.stops.len()) && fair(&barter))?;
             new.terms.insert((route, stop), barter);
         }
+        let (waits, liquids) = <(Vec<(EntityId, u8, u16)>, Vec<(EntityId, ItemId, u32)>)>::get(r)?;
+        good(waits.is_sorted_by_key(|w| (w.0, w.1)) && liquids.is_sorted_by_key(|l| l.0))?;
+        for (route, stop, wait) in waits {
+            let stop = new.routes.get_mut(&route).and_then(|r| r.stops.get_mut(usize::from(stop)));
+            let stop = stop.filter(|s| s.wait.is_none() && possible_wait(Some(wait))).ok_or(Bad::Value)?;
+            stop.wait = Some(wait);
+        }
+        for (cart, item, litres) in liquids {
+            let cart = new.all.get_mut(&cart).filter(|c| c.liquid.is_none()).ok_or(Bad::Value)?;
+            good(litres > 0 && content.item(item).is_some_and(|i| i.form == Form::Liquid))?;
+            // Also when the content has made the tank smaller: it goes out as it came in.
+            cart.liquid = Some((item, litres));
+        }
         Ok(new)
     }
+}
+
+/// Whether a stop can ask for this time.
+pub fn possible_wait(wait: Option<u16>) -> bool {
+    wait.is_none_or(|s| s <= LONGEST_WAIT || s == TILL_FULL)
 }
 
 /// On the way along this road, or straight on to the next stop at the same yard.
@@ -839,6 +918,44 @@ fn trade(content: &Content, cart: &mut Cart, stop: &RouteStop, team: TeamId, yar
             left_over = true;
         }
     }
+    let (poured, tank_done) = pour(content, cart, stop, team, yards);
     // A cart leaves full, and an unloaded one leaves when nothing of it is left to unload.
-    (moved, if stop.load { left_over || cart.luggage.full(content) } else { !left_over })
+    let full = left_over || cart.luggage.full(content);
+    let done = match (stop.load, stop.only.and_then(|i| content.item(i)).map(|i| i.form)) {
+        (false, _) => !left_over && tank_done,
+        (true, Some(Form::Liquid)) => tank_done,
+        (true, Some(_)) => full,
+        // Whichever is full first, or it would wait for goods that nobody brings.
+        (true, None) => full || tank_done,
+    };
+    (moved || poured, done)
+}
+
+/// The same for the liquid in its tank. It is done when the tank is full, or empty where it
+/// unloads.
+fn pour(content: &Content, cart: &mut Cart, stop: &RouteStop, team: TeamId, yards: &mut dyn Yards) -> (bool, bool) {
+    let most = content.transport(cart.kind).map_or(0, |t| t.tank_l);
+    let wanted = |item: ItemId| stop.only.is_none_or(|only| only == item);
+    let Some((inside, room)) = yards.tank(stop.yard, team) else {
+        return (false, !stop.load && cart.liquid.is_none());
+    };
+    if stop.load {
+        let have = cart.liquid.map_or(0, |l| l.1);
+        let Some((item, there)) = inside.filter(|l| wanted(l.0) && cart.liquid.is_none_or(|c| c.0 == l.0)) else {
+            return (false, most > 0 && have >= most);
+        };
+        let litres = there.min(most.saturating_sub(have));
+        let moved = litres > 0 && yards.pour(stop.yard, Stack { item, amount: litres }, true);
+        if moved {
+            cart.liquid = Some((item, have + litres));
+        }
+        return (moved, most > 0 && cart.liquid.is_some_and(|l| l.1 >= most));
+    }
+    let Some((item, have)) = cart.liquid.filter(|l| wanted(l.0)) else { return (false, true) };
+    let litres = have.min(room);
+    let moved = litres > 0 && yards.pour(stop.yard, Stack { item, amount: litres }, false);
+    if moved {
+        cart.liquid = Some((item, have - litres)).filter(|l| l.1 > 0);
+    }
+    (moved, moved && litres == have)
 }

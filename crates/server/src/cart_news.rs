@@ -2,10 +2,11 @@
 //! A cart costs next to nothing here until it leaves, arrives, trades or waits.
 
 use crate::game::Game;
-use ff_animals::carts::{Cart, Carts};
+use ff_animals::carts::{Cart, Carts, Wait};
 use ff_api::{EntityId, RouteStop, TeamId};
 use ff_base::{Pos, TICKS_PER_SECOND};
 use ff_protocol::{CartSeen, CartTrip};
+use ff_world::World;
 use std::collections::BTreeMap;
 
 /// Strangers learn this much of a cart's way, twice.
@@ -40,8 +41,18 @@ pub fn glimpse(carts: &Carts, entity: EntityId, cart: &Cart, team: TeamId, tick:
     CartSeen { entity, kind: cart.kind, team, way, waits: false, trip: None }
 }
 
-fn whole(carts: &Carts, entity: EntityId, cart: &Cart, team: TeamId) -> CartSeen {
-    let trip = CartTrip { route: cart.route, stop: cart.stop, luggage: cart.luggage.items().collect() };
+fn whole(world: &World, entity: EntityId, cart: &Cart, team: TeamId) -> CartSeen {
+    let carts = world.carts();
+    let luggage = cart.luggage.items().chain(cart.liquid).collect();
+    let why = match carts.why(cart) {
+        None => 0,
+        Some(Wait::Goods | Wait::Room) if !world.yard_works(cart) => 5,
+        Some(Wait::Goods) => 1,
+        Some(Wait::Room) => 2,
+        Some(Wait::Way) => 3,
+        Some(Wait::Train) => 4,
+    };
+    let trip = CartTrip { route: cart.route, stop: cart.stop, why, luggage };
     let (way, waits) = (carts.way(cart, 0, u64::MAX), carts.waits(cart));
     CartSeen { entity, kind: cart.kind, team, way, waits, trip: Some(trip) }
 }
@@ -98,12 +109,12 @@ impl CartNews {
         let (changed, gone) = compare(&mut self.carts, carts.all(), |id, cart, old| match old {
             Some(old) if old.cart == *cart => (false, None),
             Some(old) => {
-                let seen = whole(carts, id, cart, old.seen.team);
+                let seen = whole(&game.world, id, cart, old.seen.team);
                 let differs = old.seen != seen;
                 *old = Known { cart: cart.clone(), seen };
                 (differs, None)
             }
-            None => (true, Some(Known { cart: cart.clone(), seen: whole(carts, id, cart, team(cart)) })),
+            None => (true, Some(Known { cart: cart.clone(), seen: whole(&game.world, id, cart, team(cart)) })),
         });
         self.changed = changed;
         self.gone = gone.into_iter().map(|(id, k)| (id, k.seen.team)).collect();

@@ -4,7 +4,7 @@
 mod common;
 
 use common::*;
-use ff_animals::carts::{Cart, Phase, LEAST_TICKS};
+use ff_animals::carts::{Cart, Phase, Wait, LEAST_TICKS};
 use ff_api::*;
 use ff_base::{Pos, Rng};
 use ff_content::TransportId;
@@ -55,7 +55,7 @@ fn farm_in(mut g: Game) -> Farm {
 }
 
 fn stop(yard: EntityId, load: bool) -> RouteStop {
-    RouteStop { yard, load, only: None, via: vec![] }
+    RouteStop { yard, load, only: None, via: vec![], wait: None }
 }
 
 impl Farm {
@@ -285,10 +285,21 @@ fn only_the_own_team_and_only_at_a_yard() {
     assert_eq!(f.g.attempt(PlayerCommand::AssignCart { route, kind: horse }), Err(Refusal::NotPossibleHere {}));
     let cart = f.cart(route).unwrap();
     // While something depends on it, it stays.
-    let change = PlayerCommand::SetRoute { route: Some(route), stops };
+    let other_way = vec![stops[1].clone(), stops[0].clone()];
+    let change = PlayerCommand::SetRoute { route: Some(route), stops: other_way };
     for command in [PlayerCommand::Remove { entity: route }, PlayerCommand::Remove { entity: mine }, change.clone()] {
         assert_eq!(f.g.attempt(command.clone()), Err(Refusal::Busy {}), "{command:?}");
     }
+    // What is done at the same yards can change while it drives, but only by its own team.
+    let mut picky = stops.clone();
+    picky[0].wait = Some(5);
+    picky[1].wait = Some(LONGEST_WAIT + 1);
+    let same_way = |stops: &[RouteStop]| PlayerCommand::SetRoute { route: Some(route), stops: stops.to_vec() };
+    assert_eq!(f.g.attempt(same_way(&picky)), Err(Refusal::Invalid {}));
+    picky[1].wait = Some(TILL_FULL);
+    assert_eq!(f.g.try_as(eve, same_way(&picky)), Err(Refusal::NotYours {}));
+    f.g.act(same_way(&picky));
+    f.g.act(same_way(&stops));
     assert_eq!(f.g.try_as(eve, PlayerCommand::Remove { entity: cart }), Err(Refusal::NotYours {}));
     for (entity, why) in
         [(mine, Refusal::Busy {}), (route, Refusal::NotPossibleHere {}), (cart, Refusal::NotPossibleHere {})]
@@ -368,6 +379,7 @@ fn whatever_players_do_with_carts() {
                         load: rng.below(2) == 0,
                         only: (rng.below(3) == 0).then_some(goods[rng.below(5) as usize]),
                         via: vec![],
+                        wait: None,
                     });
                     let stops = stops.collect();
                     let old = pick(&mut rng, &routes).filter(|_| n % 3 == 0);
@@ -547,4 +559,44 @@ fn a_clock_makes_carts_faster() {
     let (usual, quick) = (way(2), way(3));
     assert!(usual >= 1200, "60 m at 1 m/s");
     assert_eq!(quick, (usual * 100).div_ceil(120));
+}
+
+/// How long the cart stands at the first yard with so many of a thing in it.
+fn stands_for(wait: Option<u16>) -> u64 {
+    let mut f = farm();
+    let mine = f.mine;
+    f.at(mine);
+    f.fill(mine, "copper_ore", 10);
+    let mut stops = f.stops();
+    stops[0].wait = wait;
+    let route = f.set(stops).unwrap();
+    let cart = f.cart(route).unwrap();
+    f.until(4000, "it never leaves", |f| !matches!(f.get(cart).phase, Phase::Stop { .. }))
+}
+
+#[test]
+fn each_stop_has_its_own_waiting_time() {
+    let (at_once, usual, long) = (stands_for(Some(0)), stands_for(None), stands_for(Some(90)));
+    assert!(at_once <= LEAST_TICKS + 3, "{at_once}");
+    assert!(at_once + 100 < usual && usual + 100 < long, "{at_once} {usual} {long}");
+    assert!((1800..2010).contains(&long), "{long}");
+}
+
+#[test]
+fn till_full_means_till_full_and_the_change_counts_at_once() {
+    let mut f = farm();
+    let mine = f.mine;
+    f.at(mine);
+    f.fill(mine, "copper_ore", 10);
+    let mut stops = f.stops();
+    stops[0].wait = Some(TILL_FULL);
+    let route = f.set(stops.clone()).unwrap();
+    let cart = f.cart(route).unwrap();
+    f.g.run(6000);
+    assert!(matches!(f.get(cart).phase, Phase::Stop { .. }));
+    assert_eq!(f.g.w.carts().why(f.get(cart)), Some(Wait::Goods));
+    // The team thinks again: the cart that stands there leaves.
+    stops[0].wait = Some(0);
+    f.g.act(PlayerCommand::SetRoute { route: Some(route), stops });
+    f.until(60, "it still waits", |f| !matches!(f.get(cart).phase, Phase::Stop { .. }));
 }

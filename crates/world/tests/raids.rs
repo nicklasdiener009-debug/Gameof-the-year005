@@ -1635,7 +1635,7 @@ mod here {
         let heart = Barter { give: Stack { item: part, amount: 1 }, ..barter };
         let barter_heart = PlayerCommand::OfferTrade { yard: theirs, offer: Some(heart) };
         assert_eq!(g.try_as(eve, barter_heart), Err(Refusal::Invalid {}), "a key part is not for trade");
-        let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![] };
+        let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![], wait: None };
         let stops = vec![stop(mine, true, Some(ore)), stop(theirs, false, None), stop(mine, false, Some(plank))];
         let set = PlayerCommand::SetRoute { route: None, stops };
         assert_eq!(g.try_as(ada, set.clone()), Err(Refusal::NotYours {}), "no offer there yet");

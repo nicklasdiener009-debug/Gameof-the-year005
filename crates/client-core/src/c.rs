@@ -933,7 +933,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
                     n => unsafe { std::slice::from_raw_parts(s.via, n) }.iter().map(at).collect(),
                 };
                 let only = if s.only < 0 { None } else { Some(item(s.only)?) };
-                stops.push(RouteStop { yard: EntityId(s.yard), load: s.load != 0, only, via });
+                stops.push(RouteStop { yard: EntityId(s.yard), load: s.load != 0, only, via, wait: None });
             }
             PlayerCommand::SetRoute { route: (w.entity != 0).then_some(entity), stops }
         }

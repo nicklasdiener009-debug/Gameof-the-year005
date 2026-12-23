@@ -430,6 +430,10 @@ impl Online {
         (ticks as u64, ticks.fract() as f32)
     }
 
+    pub(crate) fn cart_way(&self, cart: EntityId) -> &[(u64, Pos)] {
+        self.carts.get(&cart).map_or(&[], |c| &c.way)
+    }
+
     /// The line stands, but for a moment nothing has come through it.
     pub fn is_silent(&self) -> bool {
         self.phase == Phase::Playing && self.now_us > self.heard_us + SILENT_US

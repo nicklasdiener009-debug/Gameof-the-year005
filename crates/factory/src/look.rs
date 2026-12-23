@@ -158,6 +158,9 @@ impl MachineLook<'_> {
             }
             What::Engine(e) => find(Flow::In, &mut e.parts()),
             What::Store(s) => {
+                if s.tank.have > 0 {
+                    each(Store { port: NO_PORT, item: s.tank.item, amount: s.tank.have, most: s.tank.litres });
+                }
                 let Some(&(item, amount)) = s.items.first() else { return };
                 exits_of(self.content, *kind).for_each(|port| each(Store { port, item, amount, most: 0 }));
             }

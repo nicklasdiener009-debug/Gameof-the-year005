@@ -431,6 +431,7 @@ fn rounds_of_two(name: &str, goods: &[&str], machine: &str, window: &str, vehicl
     let station = usize::from(content.find_machine("rail_station").unwrap().0);
     content.machines[station].size = small;
     let mut g = Game::on(Stage::with(name, FAST, content));
+    let stranger = g.stage.join("Cy", 1);
     (0..3).for_each(|_| g.stage.conjure(0, goods));
     let here = g.put_up(machine, north);
     let there = g.put_up(machine, -north - 8000);
@@ -447,11 +448,44 @@ fn rounds_of_two(name: &str, goods: &[&str], machine: &str, window: &str, vehicl
     let add = json!({"do": "add_cart", "route": route["route"], "kind": vehicle});
     assert_eq!(g.send(0, add), json!({"ok": true}), "{shown}");
     g.run(120);
-    assert_eq!(see(&mut g, 1)["routes"][0]["carts"], 1);
+    let shown = see(&mut g, 1);
+    assert_eq!((&shown["routes"][0]["carts"], &shown["routes"][0]["on"][0]["kind"]), (&json!(1), &json!(vehicle)));
+    // It is on the map of its team.
+    let map = g.ask(1, json!({"ask": "map"}));
+    assert_eq!(map["vehicles"][0]["kind"], vehicle, "{map}");
+    assert_eq!(g.ask_stranger(stranger)["vehicles"], json!([]));
+    // While it drives, what is done at a stop can still change.
+    g.click(0, "1: Change");
+    g.run(10);
+    g.click(0, "1: Waits a minute");
+    g.run(10);
+    g.click(0, "Keep the changes");
+    g.run(120);
+    assert_eq!(see(&mut g, 1)["routes"][0]["stops"][0]["wait"], 0);
+    // Another round, put together stop by stop, that takes only one thing.
+    g.click(0, "Plan a round");
+    g.run(10);
+    g.click(0, "+ the yard");
+    g.run(10);
+    g.click(0, "+ this yard");
+    g.run(10);
+    g.click(0, "1: Anything");
+    g.run(10);
+    g.click(0, "Search a product");
+    g.draw(0, vec![Event::Text("plank".into())]);
+    g.run(10);
+    g.click(0, "Plank");
+    g.run(10);
+    g.click(0, "Start this round");
+    g.run(120);
+    let shown = see(&mut g, 1);
+    let of = |n: usize, key: &str| shown["routes"][1]["stops"][n][key].clone();
+    assert_eq!(shown["routes"][1]["stops"].as_array().map(Vec::len), Some(3), "{shown}");
+    assert_eq!((of(0, "only"), of(0, "load"), of(1, "load")), (json!("plank"), json!(true), json!(false)));
     let end = json!({"do": "end_round", "route": route["route"]});
     g.send(1, end.clone());
     g.run(60);
-    assert_eq!(see(&mut g, 0)["routes"].as_array().unwrap().len(), 1, "a cart is on it");
+    assert_eq!(see(&mut g, 0)["routes"].as_array().unwrap().len(), 2, "a cart is on it");
 }
 
 #[test]

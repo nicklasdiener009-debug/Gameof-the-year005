@@ -1324,7 +1324,7 @@ mod tests {
                 act(PlayerCommand::Place { kind: BuildKind::Machine { id: yard }, pos, turn: Default::default() });
             }
             let yards: Vec<EntityId> = game.world.building().all().map(|(e, _)| e).collect();
-            let stop = |yard, load| ff_api::RouteStop { yard, load, only: None, via: vec![] };
+            let stop = |yard, load| ff_api::RouteStop { yard, load, only: None, via: vec![], wait: None };
             let stops = vec![stop(yards[yards.len() - 2], true), stop(yards[yards.len() - 1], false)];
             let mut act = |command| game.world.apply(&Command::Player { player, command }).unwrap();
             for _ in 0..routes {

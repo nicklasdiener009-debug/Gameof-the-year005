@@ -13,7 +13,7 @@ pub use command::{
 };
 pub use event::{Audience, Event};
 pub use ff_content::{Guild, Trade};
-pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
+pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack, LONGEST_WAIT, TILL_FULL};
 pub use space::{Box3, Ground, Solids};
 pub use trip::{Arrival, Size, TripId};
 
@@ -159,11 +159,12 @@ mod tests {
                             load: true,
                             only: Some(ItemId(2)),
                             via: vec![Pos::new(1, 0, -1)],
+                            wait: Some(300),
                         },
-                        RouteStop { yard: EntityId(6), load: false, only: None, via: vec![] },
+                        RouteStop { yard: EntityId(6), load: false, only: None, via: vec![], wait: None },
                     ],
                 },
-                &[32, 1, 7, 2, 5, 1, 1, 2, 1, 2, 0, 1, 6, 0, 0, 0],
+                &[32, 1, 7, 2, 5, 1, 1, 2, 1, 2, 0, 1, 1, 172, 2, 6, 0, 0, 0, 0],
             ),
             (PlayerCommand::AssignCart { route: EntityId(7), kind: TransportId(3) }, &[33, 7, 3]),
             (
@@ -414,6 +415,7 @@ mod tests {
             (SiteChange::SetRank { entity, rank: 2 }, &[22, 172, 2, 2]),
             (SiteChange::Take { entity, item: ItemId(2), amount: 3 }, &[8, 172, 2, 2, 3]),
             (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
+            (SiteChange::Pour { entity, item: ItemId(2), litres: 3, out: true }, &[28, 172, 2, 2, 3, 1]),
             (
                 SiteChange::AddPipe {
                     entity,
@@ -460,7 +462,7 @@ mod tests {
                 &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
             ),
         ]);
-        tags_with::<SiteChange>(19, &[(20, 23)]);
+        tags_with::<SiteChange>(23, &[(28, 28)]);
         tags::<Filter>(6);
     }
 
