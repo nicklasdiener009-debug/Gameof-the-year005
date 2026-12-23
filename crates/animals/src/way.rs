@@ -26,7 +26,9 @@ const ASIDE_MM: i64 = 10_000;
 /// The widest search, in points each way.
 const MOST_CELLS: i64 = 180;
 /// How many ways are remembered.
-const MOST_KEPT: usize = 512;
+const MOST_KEPT: usize = 2048;
+/// Ends farther apart than this have no way: not even the straight line is looked along.
+pub const LONGEST_MM: u64 = 250_000;
 
 /// What walks take account of.
 #[derive(Clone, Copy)]
@@ -178,6 +180,9 @@ impl Ways {
     /// The corners of a way from `from` to `to`, both included. `None` if there is none
     /// near. Who starts inside something, because it was just built there, walks out of it.
     pub fn find(&self, land: Land, from: Spot, to: Spot) -> Option<Vec<Spot>> {
+        if flat(from, to) > LONGEST_MM {
+            return None;
+        }
         let ends = |f: fn(i32, i32) -> i32| (i64::from(f(from.0, to.0)), i64::from(f(from.1, to.1)));
         let (low, high) = (ends(i32::min), ends(i32::max));
         let straight = obstacles(land, low, high);

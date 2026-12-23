@@ -102,7 +102,7 @@ const LAYOUTS: [(u32, u16); 27] = [
     (SPELLS, 1),
     (PIECES, 1),
     (MARKS, 1),
-    (WILD, 1),
+    (WILD, 2),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;

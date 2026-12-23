@@ -133,9 +133,10 @@ impl Wild {
         MIX[usize::from(id) % MIX.len()]
     }
 
-    /// A way for this animal: straight if need be, when nothing leads there any more.
+    /// A way for this animal. When nothing leads there any more it stays where it starts,
+    /// never through a wall.
     fn way(&self, land: Land, from: Spot, to: Spot) -> Vec<Spot> {
-        self.ways.find(land, from, to).unwrap_or_else(|| vec![from, to])
+        self.ways.find(land, from, to).unwrap_or_else(|| vec![from])
     }
 
     /// Where it rests between two legs of its wander: a place it can get to from home.
@@ -222,7 +223,7 @@ impl Wild {
         places: &'a [Spot],
         reach: u64,
     ) -> impl Iterator<Item = Seen> + 'a {
-        let strays = reach.saturating_add(2 * ROAM_MM as u64 + HOME_GIVES_MM as u64);
+        let strays = reach.saturating_add(2 * ROAM_MM as u64 + 2 * HOME_GIVES_MM as u64);
         let may = move |(id, home): &(usize, &Spot)| {
             let close =
                 |p: &Spot| length(i64::from(p.0) - i64::from(home.0), i64::from(p.1) - i64::from(home.1)) <= strays;
@@ -242,13 +243,17 @@ impl Wild {
         let far = length(dx, dz).max(1) as i64;
         let flee = self.rules.flee_mm as i64;
         let from = (seen.x, seen.z);
+        let home = self.homes.get(usize::from(id)).and_then(|h| way::free_near(land, *h, HOME_GIVES_MM));
+        let Some(home) = home else { return };
         // Away if there is a way there, else to the side, else it stays.
         let ways = [(dx, dz), (-dz, dx), (dz, -dx)];
         let to = ways.into_iter().find_map(|(x, z)| {
             let to = ((i64::from(seen.x) + x * flee / far) as i32, (i64::from(seen.z) + z * flee / far) as i32);
             let to = way::free_near(land, to, REST_GIVES_MM).filter(|to| fit(to.0, to.1))?;
             let path = self.ways.find(land, from, to)?;
-            (way::length(&path) <= 2 * flee as u64).then_some(to)
+            // Not into a place that it could not come back from.
+            let back = self.ways.find(land, to, home).is_some();
+            (back && way::length(&path) <= 2 * flee as u64).then_some(to)
         });
         let to = to.unwrap_or(from);
         let s = Scare { fx: from.0, fz: from.1, tx: to.0, tz: to.1, at: step };
@@ -311,7 +316,11 @@ impl Wild {
         self.hurt = Wire::get(r)?;
         self.scares = Wire::get(r)?;
         let far = |v: i32| v.unsigned_abs() > 100_000_000;
-        if self.scares.values().any(|s| s.at > step || [s.fx, s.fz, s.tx, s.tz].into_iter().any(far)) {
+        // A flight longer than any the game makes would have every look at it search for ages.
+        let long = |s: &Scare| length(i64::from(s.tx) - i64::from(s.fx), i64::from(s.tz) - i64::from(s.fz));
+        let wrong =
+            |s: &Scare| s.at > step || [s.fx, s.fz, s.tx, s.tz].into_iter().any(far) || long(s) > way::LONGEST_MM;
+        if self.scares.values().any(wrong) {
             return Err(Bad::Value);
         }
         // The balance may have fewer animals today than when this was saved.
@@ -420,6 +429,15 @@ mod tests {
             assert!(out(now), "{step}: {now:?}");
             assert!((now.x - last.x).abs() < 700 && (now.z - last.z).abs() < 700, "{step}: {last:?} {now:?}");
             last = now;
+        }
+        // A wall across the whole land after a flight: it waits on its side.
+        let mut w = wild();
+        let start = w.look(OPEN, 0, 100).unwrap();
+        w.scare(OPEN, 0, 100, (start.x - 1000, start.z), |_, _| true);
+        let line = Yard(vec![wall(15_000, -60_000, 15_200, 60_000)]);
+        let land = Land { ground: &Flat, solids: &line };
+        for step in 400..700 {
+            assert!(w.look(land, 0, step).unwrap().x >= 15_200, "{step}");
         }
         // Built over far around: it is gone, and nothing else happens.
         let all = Yard(vec![wall(-20_000, -20_000, 20_000, 20_000)]);
