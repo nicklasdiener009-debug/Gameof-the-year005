@@ -420,6 +420,10 @@ impl Online {
         self.fights.breath()
     }
 
+    pub(crate) fn holds(&self) -> (f32, f32) {
+        self.fights.holds()
+    }
+
     /// The moment that is drawn, in steps of the server.
     pub fn shown_steps(&self) -> f64 {
         self.times.shown_steps()

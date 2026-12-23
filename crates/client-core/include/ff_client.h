@@ -506,6 +506,8 @@ typedef struct FfFights {
     size_t spell_count;
     float breath;          /* of the player: 1 is full */
     float strike_breath;   /* what the next strike or shot takes of it, 0 without a weapon */
+    float hold_least;      /* bow or staff: seconds of holding after which it can be let go, else 0 */
+    float hold_most;       /* and after which it gives the most: a steady arrow, a wider spell */
 } FfFights;
 
 /* A very rare find that is foretold, lies somewhere, or was opened and is not yet empty. One

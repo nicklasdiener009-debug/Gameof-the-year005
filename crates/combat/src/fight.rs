@@ -4,7 +4,7 @@ use crate::feet::Around;
 use crate::fighter::*;
 use crate::maths::*;
 use crate::numbers::Rules;
-use crate::strike::{blocked, covers, faces, held, wound};
+use crate::strike::{blocked, can_be_thrown, covers, faces, held, landed, wound};
 use std::collections::VecDeque;
 
 /// Steps of the past that are kept, to ask where a blade was on the defender's screen.
@@ -365,7 +365,8 @@ impl Fight {
             let waited = i64::from(self.step - b.at);
             let late = waited >= rules.net.wait_cap_steps;
             let d = &self.fighters[struck];
-            let guarded = covers(rules, d, b.side, b.stab) && faces(rules, d, b.stood);
+            let grabs = rules.grabs(&self.fighters[b.by], b.stab);
+            let guarded = !grabs && covers(rules, d, b.side, b.stab) && faces(rules, d, b.stood);
             let parry = guarded && d.beat > 0;
             let seen = i64::from(self.players[struck].seen) - i64::from(b.at);
             // the one with the faster connection gets a share of the extra time too, or a faked delay would pay
@@ -421,7 +422,8 @@ impl Fight {
                 blocked(rules, &mut self.fighters[b.by], verdict.parry);
             }
             if verdict.guarded {
-                held(rules, &mut self.fighters[struck], verdict.parry);
+                let by = self.fighters[b.by];
+                held(rules, &mut self.fighters[struck], &by, verdict.parry);
                 let what = if verdict.parry { What::Parry } else { What::Block };
                 events.push(Event { part: None, ..event(what, 0) });
             } else if !verdict.near {
@@ -429,7 +431,12 @@ impl Fight {
             } else {
                 let damage = if (place.wounds)(b.by, struck) { b.damage } else { 0 };
                 events.push(event(What::Wound, damage));
-                if wound(rules, &mut self.fighters[struck], b.part, damage, b.way) {
+                let throws = grabs && can_be_thrown(rules, &self.fighters[struck]);
+                let died = wound(rules, &mut self.fighters[struck], b.part, damage, b.way);
+                if let Ok([by, on]) = self.fighters.get_disjoint_mut([b.by, struck]) {
+                    landed(rules, by, on, throws, b.way);
+                }
+                if died {
                     self.players[struck].died = Some(b.at);
                     events.push(event(What::Death, 0));
                     breaths.push(Event { who: Some(b.by), part: None, ..event(What::Breath, 0) });

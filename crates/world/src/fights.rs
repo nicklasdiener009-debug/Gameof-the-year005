@@ -425,10 +425,7 @@ impl Fights {
         let near = |p: Pos| [p.x, p.y, p.z].iter().all(|n| n.unsigned_abs() <= 100_000_000);
         let good = !self.spells.is_empty()
             && self.spells.len() <= MOST_SPELLS
-            && self
-                .spells
-                .iter()
-                .all(|s| usize::from(s.spell) < self.rules.spells.len() && s.born <= step && near(s.at));
+            && self.spells.iter().all(|s| self.rules.cast(s.spell).is_some() && s.born <= step && near(s.at));
         good.then_some(()).ok_or(Bad::Value)
     }
 

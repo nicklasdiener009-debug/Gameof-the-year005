@@ -268,10 +268,18 @@ impl Fights {
         let cost = match self.rules.spell(f) {
             Some(spell) => spell.cost,
             None if f.gear.weapon == ff_combat::BOW => self.rules.bow.cost,
-            None => self.rules.strike.cost,
+            None => return Some((f.stamina as f32 / 100_000.0, self.rules.strike_cost(f) as f32 / 100_000.0)),
         };
         // a fighter counts breath in thousandths of a point, and a full one has 100 points
         Some((f.stamina as f32 / 100_000.0, cost as f32 / 100.0))
+    }
+
+    /// For a bow or a staff in the own hand: after how many seconds of holding it can be let go, and from when on it
+    /// gives more than a plain shot. 0 for every other weapon.
+    pub fn holds(&self) -> (f32, f32) {
+        let steps = self.own().and_then(|f| self.rules.holds(f)).unwrap_or((0, 0));
+        let seconds = |n: i64| n as f32 / ff_base::STEPS_PER_SECOND as f32;
+        (seconds(steps.0), seconds(steps.1))
     }
 
     /// Others with a sword in the hand.
