@@ -77,6 +77,7 @@ impl Doing {
             // Fighters are told apart, with their swords.
             | Draw {}
             | Sheathe {}
+            | Equip { .. }
             | Fight { .. } => return None,
             // No world carries these out yet. What they look like comes with the raids.
             SignUp { .. }

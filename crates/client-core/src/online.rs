@@ -475,6 +475,10 @@ impl Online {
                 let parts = parts.try_into().unwrap_or([life; ff_protocol::PARTS]);
                 view.health = Health { life, parts, lies_until: lies };
             }
+            ServerMessage::Gear { gear } => {
+                view.gear = gear;
+                self.fights.wear(gear);
+            }
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -588,6 +592,7 @@ impl Online {
         self.then = None;
         self.fights.forget();
         view.health = Health::default();
+        view.gear = [0; 4];
         self.times.start(step);
         self.others.clear();
         self.doings.clear();

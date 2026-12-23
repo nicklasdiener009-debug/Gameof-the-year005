@@ -164,6 +164,7 @@ impl World {
         }
         match *command {
             PlayerCommand::Draw {} => self.draw(who),
+            PlayerCommand::Equip { gear } => self.equip(who, gear),
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
                 self.wish(who, (seen, turn), (yaw, pitch), (reach, buttons), (right, forward))

@@ -166,6 +166,8 @@ pub struct Guest {
     fights_over: u32,
     /// The last `Health`; none yet is a whole one.
     health: Option<ServerMessage>,
+    /// What was last said in `Gear`.
+    gear: [u8; 4],
 }
 
 fn team_news(game: &Game, team: TeamId) -> TeamNews {
@@ -225,6 +227,7 @@ impl Guest {
             told: None,
             fights_over: 0,
             health: None,
+            gear: [0; 4],
         }
     }
 
@@ -333,6 +336,11 @@ impl Guest {
         let sees = |team, pos| self.sees(me, team, pos, 0);
         out.extend(fights::fighters(world, self.player, self.moves.walked(), &mut still, sees));
         self.fights_over = still;
+        let gear = world.fights().gear(self.player).bytes();
+        if gear != self.gear {
+            self.gear = gear;
+            out.push(ServerMessage::Gear { gear });
+        }
         let health = fights::health(world, self.player);
         if health != self.health {
             out.push(health.clone().unwrap_or_else(fights::whole));

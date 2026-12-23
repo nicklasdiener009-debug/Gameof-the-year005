@@ -158,6 +158,7 @@ fn impossible_fighters() {
         doing: SwordDoing::Strikes { stab: false, spent: false },
         since: u16::MAX,
         side: n,
+        gear: [0; 4],
     };
     let here = Pos::new(0, 5000, 0);
     let mut lies = vec![bodies(63, 0)];
@@ -196,6 +197,7 @@ fn blade_of(n: u32, pos: Pos) -> Blade {
         doing: SwordDoing::Nothing {},
         since: 0,
         side: 0,
+        gear: [0; 4],
     }
 }
 

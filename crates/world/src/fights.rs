@@ -8,7 +8,7 @@ use crate::commands::Who;
 use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
-use ff_combat::{Field, Fight, Fighter, Input, Rules, What, MOST_FIGHTERS, PARTS_OF_BODY};
+use ff_combat::{Field, Fight, Fighter, Gear, Input, Rules, What, MOST_FIGHTERS, PARTS_OF_BODY};
 use ff_content::Content;
 use ff_players::Player;
 use std::collections::{BTreeMap, BTreeSet};
@@ -88,6 +88,8 @@ pub struct Fights {
     hurt: BTreeMap<PlayerId, Hurt>,
     /// Who lies on the ground, and the step at which they get up.
     fallen: BTreeMap<PlayerId, u64>,
+    /// What each player has chosen, unless it is the longsword in work clothes. Saved in a section of its own.
+    gear: BTreeMap<PlayerId, Gear>,
 }
 
 impl Fights {
@@ -99,6 +101,7 @@ impl Fights {
             wishes: BTreeMap::new(),
             hurt: BTreeMap::new(),
             fallen: BTreeMap::new(),
+            gear: BTreeMap::new(),
         })
     }
 
@@ -130,6 +133,10 @@ impl Fights {
     /// The step at which somebody who lies on the ground gets up.
     pub fn lies_until(&self, player: PlayerId) -> Option<u64> {
         self.fallen.get(&player).copied()
+    }
+    /// What this player fights with and wears.
+    pub fn gear(&self, player: PlayerId) -> Gear {
+        self.gear.get(&player).copied().unwrap_or_default()
     }
     /// Has this player a sword in the hand?
     pub fn is_armed(&self, player: PlayerId) -> bool {
@@ -256,6 +263,7 @@ impl Fights {
     /// Somebody without a sword in the hand, as they stand there.
     fn newcomer(&self, id: PlayerId, player: &Player, field: &Field) -> Fighter {
         let mut f = Fighter::new(&self.rules, 0);
+        f.gear = self.gear(id);
         f.team = i64::from(player.team.0);
         f.bare = true;
         f.alive = !self.fallen.contains_key(&id);
@@ -311,6 +319,32 @@ impl Fights {
         self.fallen.put(out);
     }
 
+    pub(crate) fn has_gear(&self) -> bool {
+        !self.gear.is_empty()
+    }
+
+    pub(crate) fn write_gear(&self, out: &mut Vec<u8>) {
+        let list: Vec<(PlayerId, [u8; 4])> = self.gear.iter().map(|(id, g)| (*id, g.bytes())).collect();
+        list.put(out);
+    }
+
+    /// Comes after `read`: the fights learn again what everybody in them holds and wears.
+    pub(crate) fn read_gear(&mut self, r: &mut Reader) -> Result<(), Bad> {
+        let list: Vec<(PlayerId, [u8; 4])> = Wire::get(r)?;
+        for (id, bytes) in list {
+            let gear = Gear::from_bytes(bytes).filter(|g| *g != Gear::default()).ok_or(Bad::Value)?;
+            if self.gear.insert(id, gear).is_some() {
+                return Err(Bad::Value);
+            }
+        }
+        for g in &mut self.groups {
+            for (i, id) in g.who.iter().enumerate() {
+                g.fight.arm(i, self.gear.get(id).copied().unwrap_or_default());
+            }
+        }
+        Ok(())
+    }
+
     /// Bytes may come from a damaged file: they are checked and never cause a panic. `step` is the world's.
     pub(crate) fn read(content: &Content, step: u64, r: &mut Reader) -> Result<Self, Bad> {
         let rules = Field::rules(Rules::new(content).map_err(|_| Bad::Value)?);
@@ -321,6 +355,7 @@ impl Fights {
             wishes: <_>::default(),
             hurt: <_>::default(),
             fallen: <_>::default(),
+            gear: <_>::default(),
         };
         let mut seen = BTreeSet::new();
         for _ in 0..r.length()? {
@@ -360,7 +395,7 @@ impl Fights {
 
     /// Everybody of whom something is known here.
     pub(crate) fn everybody(&self) -> impl Iterator<Item = PlayerId> + '_ {
-        let known = self.wishes.keys().chain(self.hurt.keys()).chain(self.fallen.keys());
+        let known = self.wishes.keys().chain(self.hurt.keys()).chain(self.fallen.keys()).chain(self.gear.keys());
         self.groups.iter().flat_map(|g| &g.who).chain(known).copied()
     }
 }
@@ -397,6 +432,23 @@ impl World {
         }
         self.fights.wishes.insert(who.id, Wish { turn, pitch: 50_000, ..Wish::default() });
         self.players.stop_mining(who.id);
+        Ok(())
+    }
+
+    /// Whoever is in a fight, lies on the ground or raids can't change: nobody puts on plate in front of a blade.
+    pub(crate) fn equip(&mut self, who: Who, bytes: [u8; 4]) -> Result<(), Refusal> {
+        let gear = Gear::from_bytes(bytes).ok_or(Refusal::NotPossibleHere {})?;
+        if self.fights.place(who.id).is_some() || self.fights.has_fallen(who.id) {
+            return Err(Refusal::Busy {});
+        }
+        if self.hours.raids.visitors().any(|(player, ..)| player == who.id) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if gear == Gear::default() {
+            self.fights.gear.remove(&who.id);
+        } else {
+            self.fights.gear.insert(who.id, gear);
+        }
         Ok(())
     }
 

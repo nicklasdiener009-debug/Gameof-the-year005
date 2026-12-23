@@ -1,4 +1,5 @@
 //! One fighter: what is known about it, and where its blade and body are.
+use crate::numbers::{MAKES, WEAPONS};
 use crate::maths::*;
 use crate::numbers::Rules;
 use ff_base::{Bad, Reader, Wire};
@@ -41,6 +42,20 @@ impl Input {
 pub struct Gear {
     pub weapon: u8,
     pub armour: [u8; 3],
+}
+
+impl Gear {
+    /// The weapon, then head, body and limbs: how it goes into messages and saves. Nothing when there is no such thing.
+    pub fn from_bytes([weapon, head, body, limbs]: [u8; 4]) -> Option<Self> {
+        let armour = [head, body, limbs];
+        let known = usize::from(weapon) < WEAPONS.len() && armour.iter().all(|a| usize::from(*a) < MAKES.len());
+        known.then_some(Self { weapon, armour })
+    }
+
+    pub fn bytes(self) -> [u8; 4] {
+        let [head, body, limbs] = self.armour;
+        [self.weapon, head, body, limbs]
+    }
 }
 
 macro_rules! fighter {

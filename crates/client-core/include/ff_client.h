@@ -97,9 +97,11 @@ enum {
     FF_SHEATHE = 37,     /* nothing: puts it away. FF_BUSY in the middle of a strike, a guard or a blow */
     FF_FIGHT = 38,       /* right, forward, turn, yaw, pitch, reach, buttons; holds until the next one, in place
                           * of FF_MOVE. Without a sword in the hand it is walking */
-    FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
+    FF_REMOVE_MANY = 39, /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
                           * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
                           * offer this to players before the server tells clients about parcels. */
+    FF_EQUIP = 44        /* id: the weapon; items: armour on head, body and limbs, item_count 3. FF_BUSY while a
+                          * sword is drawn nearby */
 };
 
 /* What an exit of a sorter or splitter lets through. */
@@ -368,6 +370,8 @@ typedef struct FfSword {
     float side;         /* from where on the clock a strike comes or a guard covers, in degrees: 0 above,
                          * 90 right, -90 left, seen by whoever holds the sword */
     uint32_t own;       /* 1 for the player's own, which obeys at once. It is the first one */
+    uint32_t weapon;    /* 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists */
+    uint32_t armour[3]; /* head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate */
 } FfSword;
 
 enum {

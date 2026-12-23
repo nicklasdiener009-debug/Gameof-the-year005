@@ -88,6 +88,9 @@ messages! {
         /// How this player is, whenever that changes: life and the parts of the body, in
         /// hundredths of what is whole. `lies` is the step at which they get up again.
         31 Health { life: u8, parts: Vec<u8>, lies: Option<u64> } Reliable 32;
+        /// What this player fights with and wears, see `PlayerCommand::Equip`. Whenever it changes, and after
+        /// `Welcome` unless it is the plain sword and clothes.
+        33 Gear { gear: [u8; 4] } Reliable 8;
     }
 }
 
@@ -456,6 +459,7 @@ impl ServerMessage {
             Self::Health { life, parts, .. } => {
                 parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
+            Self::Gear { gear } => ff_combat::Gear::from_bytes(*gear).is_some(),
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {

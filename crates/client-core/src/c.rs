@@ -884,6 +884,14 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
                 forward: axis(w.forward),
             }
         }
+        // `id` is the weapon, `items` the armour on head, body and limbs
+        44 if !w.items.is_null() && w.item_count == 3 => {
+            // SAFETY: the caller has `item_count` numbers at `items`.
+            let worn = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
+            let byte = |n: i64| u8::try_from(n).ok();
+            let worn = |i: usize| byte(worn[i].into());
+            PlayerCommand::Equip { gear: [byte(w.id.into())?, worn(0)?, worn(1)?, worn(2)?] }
+        }
         39 if !w.items.is_null() && w.item_count <= Marked::MOST => {
             // SAFETY: the caller has `item_count` numbers at `items`.
             let marked = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };

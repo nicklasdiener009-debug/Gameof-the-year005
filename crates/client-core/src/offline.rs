@@ -209,6 +209,7 @@ impl Offline {
             // Nor is there anybody to fight.
             | PlayerCommand::Draw {}
             | PlayerCommand::Sheathe {}
+            | PlayerCommand::Equip { .. }
             | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }

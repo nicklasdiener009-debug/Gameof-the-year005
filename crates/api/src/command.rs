@@ -102,6 +102,9 @@ wire_enum! {
         /// What doesn't fit into the bag waits in a parcel at the player's feet; `Take`
         /// empties it. Horses and hand carts too, but no carts on routes and no routes.
         39 RemoveMany { entities: Marked },
+        /// Chooses what to fight with and wear, as `ff-combat` counts them: the weapon, then head,
+        /// body and limbs. Holds from then on. `Busy` while a sword is drawn nearby.
+        44 Equip { gear: [u8; 4] },
     }
 }
 

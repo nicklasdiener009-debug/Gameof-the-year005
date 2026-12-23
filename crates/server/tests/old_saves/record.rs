@@ -136,6 +136,8 @@ fn everything_is_there(s: &Script, t: &Things) {
     assert!(players.iter().any(|(id, _)| !full(*id) && !fights.has_fallen(*id)), "somebody is hurt");
     assert!(fights.fallen().count() > 0 && fights.wishes().count() > 1);
 
+    assert!(players.iter().any(|(id, _)| fights.gear(*id) != Default::default()), "somebody has chosen");
+
     // Teams.
     let teams = [0, 1].map(|t| w.progress().team(TeamId(t)).unwrap());
     assert_ne!(teams[0].stage(), teams[1].stage());

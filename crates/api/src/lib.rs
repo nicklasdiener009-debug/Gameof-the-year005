@@ -159,6 +159,7 @@ mod tests {
             (PlayerCommand::SetDoor { entity: EntityId(200), shut: true }, &[34, 200, 1, 1]),
             (PlayerCommand::Draw {}, &[36]),
             (PlayerCommand::Sheathe {}, &[37]),
+            (PlayerCommand::Equip { gear: [1, 2, 3, 0] }, &[44, 1, 2, 3, 0]),
             (
                 PlayerCommand::Fight {
                     seen: 300,
@@ -178,7 +179,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 40)]);
+        tags_with::<PlayerCommand>(18, &[(19, 40), (44, 44)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },

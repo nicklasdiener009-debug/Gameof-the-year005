@@ -205,3 +205,40 @@ fn a_flood_of_swings_is_one_a_step() {
     assert!(grown < steps * 60, "{grown} bytes in {steps} steps");
     assert!(!a.raw.over && b.told().is_none());
 }
+
+#[test]
+fn what_each_chose_reaches_both_and_stays() {
+    let mut s = Stage::with("gear", FAST, easy_content());
+    let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
+    let axe_in_plate = [1, 3, 3, 3];
+    a.raw.command(1, PlayerCommand::Equip { gear: axe_in_plate });
+    a.raw.command(2, PlayerCommand::Draw {});
+    a.raw.command(3, PlayerCommand::Equip { gear: [2, 0, 0, 0] });
+    a.raw.until(&mut s, "answers", |r| r.answer(3).is_some());
+    assert_eq!(a.raw.answer(1), Some(Answer::Done {}));
+    // not with a sword drawn
+    assert_eq!(a.raw.answer(3), Some(Answer::Refused { why: Refusal::Busy {} }));
+    let gear = |one: &Sword| one.raw.heard.iter().rev().find_map(|m| match m {
+        ServerMessage::Gear { gear } => Some(*gear),
+        _ => None,
+    });
+    assert_eq!((gear(&a), gear(&b)), (Some(axe_in_plate), None));
+
+    b.raw.command(1, PlayerCommand::Draw {});
+    for _ in 0..200 {
+        both(&mut s, &mut a, &mut b, (REST, 0), (REST, 0));
+    }
+    assert_eq!(b.told().unwrap().3[0].gear, axe_in_plate);
+    let fighter = *s.server().game().world.fights().fighter(a.id).unwrap();
+    assert_eq!(fighter.gear.bytes(), axe_in_plate);
+
+    // a server that starts again knows it, also the fighter in the middle of the fight
+    while !s.server().game().world.step().is_multiple_of(ff_base::STEPS_PER_TICK) {
+        s.frame();
+    }
+    drop(s.server.take());
+    s.start(Options { new: None, ..open() });
+    let world = &s.server().game().world;
+    assert_eq!(world.fights().gear(a.id).bytes(), axe_in_plate);
+    assert_eq!(world.fights().fighter(a.id).unwrap().gear.bytes(), axe_in_plate);
+}

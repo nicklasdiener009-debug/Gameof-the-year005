@@ -66,6 +66,7 @@ fn blade() -> Blade {
         doing: SwordDoing::WindsUp { stab: true, steps: 30 },
         since: 9,
         side: -90,
+        gear: [1, 2, 3, 0],
     }
 }
 
@@ -237,13 +238,14 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (
             Fighters { step: 300, your_move: 9, part: 1, you: None, list: vec![blade()] },
             Lossy,
-            vec![30, 172, 2, 9, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 1, 2, 3, 4, 5, 6, 7, 8, 1, 1, 30, 9, 179, 1],
+            vec![30, 172, 2, 9, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 1, 2, 3, 4, 5, 6, 7, 8, 1, 1, 30, 9, 179, 1, 1, 2, 3, 0],
         ),
         (
             Health { life: 90, parts: vec![100, 0, 1, 2, 3, 4, 5], lies: Some(300) },
             Reliable,
             vec![31, 90, 7, 100, 0, 1, 2, 3, 4, 5, 1, 172, 2],
         ),
+        (Gear { gear: [1, 2, 3, 0] }, Reliable, vec![33, 1, 2, 3, 0]),
     ]
 }
 
@@ -817,6 +819,7 @@ fn a_crowd_with_swords_is_split() {
         doing: SwordDoing::WindsUp { stab: true, steps: 255 },
         since: u16::MAX,
         side: i16::MIN,
+        gear: [u8::MAX; 4],
     };
     // a fighter for whom every number is as large as it can be
     let mut bytes: Vec<u8> = vec![];

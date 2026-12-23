@@ -351,8 +351,8 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Fight, SetRoute, Sheathe};
-        let needs_server = matches!(command, SetRoute { .. } | AssignCart { .. } | Draw {} | Sheathe {} | Fight { .. });
+        use PlayerCommand::{AssignCart, Draw, Equip, Fight, SetRoute, Sheathe};
+        let needs_server = matches!(command, SetRoute { .. } | AssignCart { .. } | Draw {} | Sheathe {} | Fight { .. } | Equip { .. });
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});
         }

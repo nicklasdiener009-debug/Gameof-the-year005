@@ -43,6 +43,8 @@ pub struct War {
 pub fn begin(s: &mut Script, blue: Near, callers: &[PlayerId]) -> War {
     let [jo, kim] = ["Jo", "Kim"].map(|name| s.join(name, 1));
     let [gil, hal, ivo] = ["Gil", "Hal", "Ivo"].map(|name| s.join(name, 0));
+    // chosen long before any sword is drawn, and saved in a section of its own
+    s.act(jo, PlayerCommand::Equip { gear: [0, 1, 1, 0] });
     s.visit(jo, blue, -330, 0);
     let chest = s.machine(jo, "chest", blue(-330, -45), 0);
     s.put(jo, chest, "plank", 100);

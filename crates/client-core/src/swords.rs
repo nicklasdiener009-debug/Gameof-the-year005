@@ -27,6 +27,10 @@ c_structs! {
         pub length: f32,
         pub side: f32,
         pub own: u32,
+        /// 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists.
+        pub weapon: u32,
+        /// Head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate.
+        pub armour: [u32; 3],
     }
 
     #[derive(Clone, Copy)]
@@ -109,6 +113,8 @@ fn sword(s: &crate::Sword, me: Option<ff_api::PlayerId>) -> FfSword {
         length: seconds(length.into()),
         side: s.side.into(),
         own: (Some(s.player) == me).into(),
+        weapon: s.gear[0].into(),
+        armour: [s.gear[1], s.gear[2], s.gear[3]].map(u32::from),
     }
 }
 
