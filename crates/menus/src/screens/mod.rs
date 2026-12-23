@@ -7,6 +7,7 @@ pub mod build;
 pub mod character;
 pub mod clocks;
 mod gate;
+mod glance;
 pub mod health;
 pub mod hud;
 pub mod link;

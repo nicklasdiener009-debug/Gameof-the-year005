@@ -35,6 +35,8 @@ pub struct Hands {
     pub eyes: Eyes,
     /// What the last look showed and a click will do.
     proposal: Option<Proposal>,
+    /// What is looked at with empty hands.
+    pub seen: Option<EntityId>,
     /// What is still being built or taken away, and what can be taken back.
     pub work: Work,
 }
@@ -219,12 +221,14 @@ impl Client {
     ) -> (Sight, Vec<Felt>) {
         let view = &mut self.view;
         view.hands.proposal = None;
+        view.hands.seen = None;
         let look = aimed(view, eye, direction);
         let (Some(look), Some(fingers)) = (look, fingers) else {
             view.hands.grip.rest();
             return Default::default();
         };
         let empty = view.hands.grip.choice().is_none();
+        view.hands.seen = look.hit.and_then(|h| h.entity).filter(|_| empty);
         let mut grip = std::mem::take(&mut view.hands.grip);
         let turn = (look.way[0].atan2(look.way[2]) / TAU * 65536.0).round() as i32 as u16;
         let setting = |e| self.source.setting(view, e);
@@ -400,6 +404,11 @@ impl Client {
     pub fn swap(&mut self, choice: Choice) -> bool {
         let same = self.view.hands.grip.choice() == Some(&choice);
         self.hold((!same).then_some(choice))
+    }
+
+    /// What the player looks at with empty hands and no screen open, as of the last frame.
+    pub fn looks_at(&self) -> Option<EntityId> {
+        self.view.hands.seen
     }
 
     pub fn grip(&self) -> &Grip {

@@ -1,0 +1,177 @@
+//! What a look at something built tells: what it does, what a belt carries, and why a thing
+//! stands still, back to where the trouble begins.
+
+use crate::real::{metres, standing};
+use ff_api::{BuildKind, EntityId};
+use ff_client_core::{Beginning, Client, MachineState, Shape, Traces, Why};
+use ff_content::{ItemId, MachineKind, TransportKind};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+const TICKS_PER_MINUTE: u64 = 60 * ff_base::TICKS_PER_SECOND as u64;
+/// So many kinds of goods are named.
+const MOST_NAMED: usize = 4;
+/// So many machines are followed to their trouble for the page of the whole factory, and so many
+/// troubles are told.
+const MOST_FOLLOWED: usize = 2000;
+const MOST_ROOTS: usize = 6;
+
+fn item(client: &Client, item: ItemId) -> String {
+    client.content().item(item).map(|i| i.id.clone()).unwrap_or_default()
+}
+
+/// Kind and id of something built, as the words name it.
+fn id_of(client: &Client, entity: EntityId) -> Option<(&'static str, String)> {
+    let content = client.content();
+    Some(match &client.building().get(entity)?.shape {
+        Shape::Block { kind: BuildKind::Machine { id }, .. } => ("machine", content.machine(*id)?.id.clone()),
+        Shape::Block { kind: BuildKind::Junction { id }, .. } => ("transport", content.transport(*id)?.id.clone()),
+        Shape::Line { kind, .. } => ("transport", content.transport(*kind)?.id.clone()),
+        Shape::Block { .. } => return None,
+    })
+}
+
+/// Its name, and how far off in which direction from the player.
+fn place(client: &Client, entity: EntityId) -> Value {
+    let Some((kind, id)) = id_of(client, entity) else { return Value::Null };
+    let there = client.building().solid(entity).map(|b| {
+        let feet = client.me().feet;
+        let middle = |a: i32, b: i32| (metres(a) + metres(b)) / 2.0;
+        let (east, north) = (middle(b.low.x, b.high.x) - feet[0] / FEET, middle(b.low.z, b.high.z) - feet[2] / FEET);
+        let eighth = (east.atan2(north) / std::f64::consts::FRAC_PI_4).round().rem_euclid(8.0);
+        (east.hypot(north), eighth as u8)
+    });
+    json!({"entity": entity.0, "kind": kind, "id": id, "m": there.map(|t| t.0), "eighth": there.map(|t| t.1)})
+}
+
+/// `Me::feet` are millimetres.
+const FEET: f64 = 1000.0;
+
+/// The state of something in the words of the screens, and the item it is about.
+fn state(client: &Client, entity: EntityId) -> Option<(String, String)> {
+    if let Some(s) = standing(client, entity) {
+        return Some((s.state, s.about));
+    }
+    let view = client.machine(entity)?;
+    let state = match view.state {
+        MachineState::Rests | MachineState::Runs | MachineState::Slowed => "working",
+        MachineState::WaitsForInput | MachineState::NoFuel => "waiting",
+        MachineState::OutputFull => "blocked",
+        MachineState::NoPower | MachineState::NotConnected => "no_power",
+        MachineState::SwitchedOff => "off",
+        MachineState::NoRecipe => "no_recipe",
+        MachineState::PinBroken => "pin_broken",
+        MachineState::NoExit => "no_exit",
+    };
+    Some((state.to_owned(), view.about.map(|i| item(client, i)).unwrap_or_default()))
+}
+
+fn told(client: &Client, why: &Why) -> Value {
+    let Some(root) = why.chain.last() else { return Value::Null };
+    let mut answer = place(client, root.entity);
+    let Some((state, about)) = state(client, root.entity) else { return Value::Null };
+    let (beginning, other) = match why.beginning {
+        Beginning::Itself => ("", None),
+        Beginning::NobodyBrings => ("nobody_brings", None),
+        Beginning::TooLittle(e) => ("too_little", Some(e)),
+        Beginning::NobodyTakes => ("nobody_takes", None),
+        Beginning::TakesTooLittle(e) => ("takes_too_little", Some(e)),
+        Beginning::FullStore(e) => ("full_store", Some(e)),
+        Beginning::WrongGoods(_) => ("wrong_goods", None),
+    };
+    answer["state"] = json!(state);
+    answer["about"] = json!(about);
+    answer["steps"] = json!(why.chain.len());
+    answer["beginning"] = json!(beginning);
+    answer["other"] = other.map_or(Value::Null, |e| place(client, e));
+    if let Beginning::WrongGoods(i) = why.beginning {
+        answer["goods"] = json!(item(client, i));
+    }
+    answer
+}
+
+/// Why this one stands still. Null when it doesn't.
+pub fn why(client: &Client, entity: EntityId) -> Value {
+    client.why(entity, &mut Traces::default()).map_or(Value::Null, |w| told(client, &w))
+}
+
+/// The places where the trouble of the whole factory begins, those that hold up most first.
+pub fn roots(client: &Client) -> Value {
+    let mut known = Traces::default();
+    let mut held: BTreeMap<EntityId, (u32, Why)> = BTreeMap::new();
+    let own = client.building().all().filter(|(_, b)| {
+        let Shape::Block { kind: BuildKind::Machine { id }, .. } = b.shape else { return false };
+        b.team == client.team() && client.content().machine(id).is_some_and(|m| m.kind != MachineKind::Storage)
+    });
+    for (entity, _) in own.take(MOST_FOLLOWED) {
+        let Some(why) = client.why(entity, &mut known) else { continue };
+        let Some(root) = why.chain.last().map(|s| s.entity) else { continue };
+        held.entry(root).or_insert((0, why)).0 += 1;
+    }
+    let mut all: Vec<(u32, Why)> = held.into_values().collect();
+    all.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+    let told = |(n, why): &(u32, Why)| {
+        let mut one = told(client, why);
+        // The place itself is counted, too, when it is a machine.
+        one["others"] = json!(n - u32::from(one["kind"] == "machine"));
+        one
+    };
+    all.iter().take(MOST_ROOTS).map(told).collect()
+}
+
+/// What is looked at with empty hands. Null for land, walls and what isn't ours.
+pub fn glance(client: &Client) -> Value {
+    let Some(entity) = client.looks_at() else { return Value::Null };
+    if client.building().get(entity).is_none_or(|b| b.team != client.team()) {
+        return Value::Null;
+    }
+    let mut answer = place(client, entity);
+    if answer.is_null() {
+        return answer;
+    }
+    if let Some(Shape::Line { kind, .. }) = client.building().get(entity).map(|b| &b.shape) {
+        let Some(line) = client.content().transport(*kind) else { return Value::Null };
+        return match line.kind {
+            TransportKind::Belt | TransportKind::Lift => {
+                answer["belt"] = belt(client, entity, line.gap_ticks);
+                answer
+            }
+            _ => Value::Null,
+        };
+    }
+    let Some((state, about)) = state(client, entity) else { return Value::Null };
+    answer["state"] = json!(state);
+    answer["about"] = json!(about);
+    if let Some(s) = standing(client, entity) {
+        answer["work"] = json!(s.work);
+        answer["worked_pct"] = json!(s.worked);
+        let store = client.content().find_machine(&s.machine).and_then(|m| client.content().machine(m));
+        if store.is_some_and(|m| m.kind == MachineKind::Storage) {
+            let mut sums: BTreeMap<String, u32> = BTreeMap::new();
+            s.holds.iter().for_each(|h| *sums.entry(h.item.clone()).or_default() += h.amount);
+            answer["holds"] = most(sums);
+        }
+    }
+    answer["why"] = why(client, entity);
+    answer
+}
+
+/// The goods there is most of.
+fn most(sums: BTreeMap<String, u32>) -> Value {
+    let mut all: Vec<_> = sums.into_iter().collect();
+    all.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
+    all.into_iter().take(MOST_NAMED).map(|(item, amount)| json!({"item": item, "amount": amount})).collect()
+}
+
+/// What runs on a belt: how much a minute, or that it is backed up.
+fn belt(client: &Client, entity: EntityId, gap: u32) -> Value {
+    let Some(view) = client.belt_view(entity) else { return Value::Null };
+    let mut sums: BTreeMap<String, u32> = BTreeMap::new();
+    view.items.iter().for_each(|(i, ..)| *sums.entry(item(client, *i)).or_default() += 1);
+    // The goods at the end find no room, and the next ones touch them.
+    let stands = |n: usize| view.items.get(n).is_none_or(|(_, now, next)| now == next);
+    let backed_up = !view.items.is_empty() && stands(0) && stands(1);
+    let per_min = view.items.len() as u64 * TICKS_PER_MINUTE / u64::from(view.travel.max(1));
+    let top = TICKS_PER_MINUTE / u64::from(gap.max(1));
+    json!({"per_min": per_min.min(top), "most": top, "backed_up": backed_up, "goods": most(sums)})
+}

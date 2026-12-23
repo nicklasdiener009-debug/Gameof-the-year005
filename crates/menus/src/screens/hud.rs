@@ -26,6 +26,8 @@ pub struct Hud {
     expedition: Value,
     /// The answer to the plan kept on the screen.
     plan: Value,
+    /// What is looked at, or null.
+    glance: Value,
     since: f64,
     /// When a task was seen done for the first time, so that its tick draws itself.
     ticked: BTreeMap<usize, f64>,
@@ -49,6 +51,7 @@ impl Hud {
         self.lesson = lesson;
         self.body = door.ask(&json!({"ask": "body"}));
         self.season = door.ask(&json!({"ask": "season"}));
+        self.glance = door.ask(&json!({"ask": "glance"}));
         self.expedition = door.ask(&json!({"ask": "expedition"}));
     }
 
@@ -59,6 +62,7 @@ impl Hud {
         self.season(&p, kit, screen);
         self.expedition(&p, kit, screen);
         self.plan(&p, kit, screen);
+        super::glance::show(&p, kit, &self.glance, screen);
         hands(&p, kit, play, screen);
         self.wounds(&p, kit, play, screen);
     }
@@ -471,7 +475,7 @@ fn hands(p: &Painter, kit: &Kit, play: &Play, screen: Rect) {
 pub fn icon_of(kind: &str, id: &str) -> String {
     match kind {
         "structure" => format!("structure.{id}"),
-        "line" | "junction" | "vehicle" => format!("transport.{id}"),
+        "line" | "junction" | "vehicle" | "transport" => format!("transport.{id}"),
         _ => format!("machine.{id}"),
     }
 }
