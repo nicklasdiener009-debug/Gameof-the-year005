@@ -5,6 +5,7 @@
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "FFBlocksFile.h"
 #include "FFCopies.h"
 #include "FFLandLooks.h"
 #include "FFLinkSubsystem.h"
@@ -103,6 +104,7 @@ void AFFLand::BeginPlay()
 	{
 		UE_LOG(LogFFLand, Error, TEXT("%s can't be read."), *Path);
 	}
+	AddMapFloors();
 	Listening = Link->OnFrame.AddUObject(this, &AFFLand::OnFrame);
 	Settings = FFFSpare::Listen(FConsoleCommandDelegate::CreateWeakLambda(this, [this, Was = FFFSpare::Now()]() mutable
 	{
@@ -113,6 +115,45 @@ void AFFLand::BeginPlay()
 		}
 	}));
 	FFReady::Wait(this, 1);
+}
+
+void AFFLand::AddMapFloors()
+{
+	FString Map;
+	TArray<uint8> Bytes;
+	FFBlocksFile::All All;
+	if (!FParse::Value(FCommandLine::Get(), TEXT("FFMap="), Map))
+	{
+		return;
+	}
+	const FString Path = FPaths::ChangeExtension(Map, TEXT("ffblocks"));
+	if (!FPaths::FileExists(Path) || !FFileHelper::LoadFileToArray(Bytes, *Path) || !FFBlocksFile::Read(Bytes.GetData(), size_t(Bytes.Num()), All))
+	{
+		return;
+	}
+	// Numbers of their own, which no built thing has.
+	uint32 Number = 0x80000000u;
+	for (const FFBlocksFile::Block& One : All.Blocks)
+	{
+		const std::string& Kind = All.Kinds[One.Kind];
+		const bool Roof = Kind == "roof" && One.High.X - One.Low.X >= 4000 && One.High.Z - One.Low.Z >= 4000;
+		if (!Roof && Kind != "floor" && Kind != "stairs")
+		{
+			continue;
+		}
+		// In mm: x to the east, z to the north. Under a large roof nothing grows, however high it is.
+		const FFloor Floor{FBox2D(FVector2D(One.Low.Z / 10.0, One.Low.X / 10.0), FVector2D(One.High.Z / 10.0, One.High.X / 10.0)).ExpandBy(FloorEdge),
+			Roof ? -1e9 : One.Low.Y / 10.0};
+		const uint32 Entity = Number++;
+		Floors.Add(Entity, Floor);
+		for (int32 X = FMath::FloorToInt32(Floor.Area.Min.X / FloorSquare); X <= FMath::FloorToInt32(Floor.Area.Max.X / FloorSquare); ++X)
+		{
+			for (int32 Y = FMath::FloorToInt32(Floor.Area.Min.Y / FloorSquare); Y <= FMath::FloorToInt32(Floor.Area.Max.Y / FloorSquare); ++Y)
+			{
+				FloorsIn.FindOrAdd(FIntPoint(X, Y)).Add(Entity);
+			}
+		}
+	}
 }
 
 void AFFLand::TellSeason()
@@ -257,6 +298,7 @@ void AFFLand::Clear()
 	Ores.Empty();
 	Floors.Empty();
 	FloorsIn.Empty();
+	AddMapFloors();
 	Opening = true;
 }
 

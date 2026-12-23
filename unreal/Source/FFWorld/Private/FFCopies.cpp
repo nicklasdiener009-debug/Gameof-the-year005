@@ -79,7 +79,7 @@ UInstancedStaticMeshComponent* FFFCopies::Add(AActor* Owner, UStaticMesh* Shape,
 	{
 		Grouped->bAutoRebuildTreeOnInstanceChanges = false;
 	}
-	Copies->SetMobility(EComponentMobility::Static);
+	Copies->SetMobility(Moves ? EComponentMobility::Movable : EComponentMobility::Static);
 	Copies->SetStaticMesh(Shape);
 	Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Copies->SetCanEverAffectNavigation(false);

@@ -134,6 +134,9 @@ messages! {
         41 Said { player: PlayerId, name: String, text: String } Reliable 1024;
         /// Somebody of the own team points at a place, oneself included.
         42 Pointed { player: PlayerId, name: String, pos: Pos } Reliable 256;
+        /// The chests of the big map that are empty and near, whenever that changes: where
+        /// each stands. The list replaces the one before.
+        47 EmptyChests { at: Vec<Pos> } Reliable 1024;
     }
 }
 
@@ -704,6 +707,7 @@ impl ServerMessage {
             Self::Welcome { code, .. } => code.fits(),
             Self::Party { ready, .. } => ready.len() <= MOST_PARTY,
             Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
+            Self::EmptyChests { at } => at.len() <= MOST_CHESTS,
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }

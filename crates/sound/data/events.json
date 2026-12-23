@@ -205,7 +205,8 @@
     "TradeOffers": {"silent": "state, shown on the screen of a cart yard"},
     "Party": {"silent": "state; no sound yet"},
     "Abroad": {"silent": "where to cross to; the crossing itself has no sound yet"},
-    "Round": {"silent": "state; no sound yet"}
+    "Round": {"silent": "state; no sound yet"},
+    "EmptyChests": {"silent": "state; whoever takes from a chest hears Event.GotItems"}
   },
   "End": {
     "Other": "link_lost",

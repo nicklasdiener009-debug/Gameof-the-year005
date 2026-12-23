@@ -348,6 +348,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![42, 1, 1, 97, 2, 1, 4],
         ),
+        (EmptyChests { at: vec![Pos::new(1, -1, 2)] }, Reliable, vec![47, 1, 2, 1, 4]),
     ]
 }
 

@@ -48,7 +48,7 @@ pub use view::{
 };
 
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
-use ff_base::StateHash;
+use ff_base::{Pos, StateHash};
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
 use ff_hands::Setting;
@@ -259,6 +259,11 @@ impl Client {
     /// Who of the team wants to set off, at home.
     pub fn party(&self) -> Option<&Party> {
         self.view.party.as_ref()
+    }
+
+    /// Where the chests of the big map stand that are empty, near the player.
+    pub fn empty_chests(&self) -> &[Pos] {
+        &self.view.empty_chests
     }
 
     /// The round one is in, with the chests nearby.

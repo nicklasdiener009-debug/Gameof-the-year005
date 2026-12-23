@@ -7,17 +7,18 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
-bool FFFWatch::Load()
+bool FFFWatch::Load(const FString& Path)
 {
 	FString Text;
 	TSharedPtr<FJsonObject> File;
 	const TSharedPtr<FJsonObject>* Watch = nullptr;
-	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("Data/menu.json")))
+	if (!FFileHelper::LoadFileToString(Text, *Path)
 		|| !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), File) || !File
 		|| !File->TryGetObjectField(TEXT("watch"), Watch))
 	{
 		return false;
 	}
+	(*Watch)->TryGetBoolField(TEXT("from_middle"), FromMiddle);
 	const auto Number = [Watch](const TCHAR* Name, double& Value) { return (*Watch)->TryGetNumberField(Name, Value); };
 	return Number(TEXT("east"), East) && Number(TEXT("north"), North) && Number(TEXT("look"), Look)
 		&& Number(TEXT("far"), Far) && Number(TEXT("up"), Up) && Number(TEXT("from"), From)
@@ -41,7 +42,7 @@ bool FFFWatch::At(const UFFLinkSubsystem& Game, double Time, FVector& Eyes, FRot
 		const int32 Height = Game.Library().height(Game.Client(), FMath::RoundToInt32(Place.Y * 10.0), FMath::RoundToInt32(Place.X * 10.0));
 		return Height / 10.0;
 	};
-	FVector Middle = *Start + FVector(North, East, 0.0) * 100.0;
+	FVector Middle = (FromMiddle ? FVector::ZeroVector : *Start) + FVector(North, East, 0.0) * 100.0;
 	Middle.Z = Ground(Middle);
 	// Softly there and back, without a stop that one would notice.
 	const double Part = 0.5 - 0.5 * FMath::Cos(Time / Seconds * UE_DOUBLE_TWO_PI);

@@ -21,6 +21,9 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogFFBlocks, Log, All);
 
+/// How far a lid swings, and how far off lamps still shine, in cm.
+static constexpr float LidOpen = 105.f, LampsSeen = 15000.f;
+
 namespace
 {
 	/// What each kind is made of, and its colour on top of that.
@@ -152,6 +155,53 @@ AFFBlocks::AFFBlocks()
 {
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Static);
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.25f;
+}
+
+FTransform AFFBlocks::Lie(const FChest& Chest, const FLidPart& Part)
+{
+	// Up and over towards the north: the lock is on the south side.
+	const FQuat Swing = Chest.Open ? FQuat(FVector::RightVector, FMath::DegreesToRadians(LidOpen)) : FQuat::Identity;
+	if (Part.Inside)
+	{
+		return FTransform(FQuat::Identity, Part.Middle, Chest.Open ? Part.Size : FVector::ZeroVector);
+	}
+	return FTransform(Swing, Chest.Hinge + Swing.RotateVector(Part.Middle - Chest.Hinge), Part.Size);
+}
+
+void AFFBlocks::Tick(float Seconds)
+{
+	Super::Tick(Seconds);
+	if (!Lids || !Link || !Link->Client())
+	{
+		return;
+	}
+	FfPos Empty[64];
+	const size_t Count = Link->Library().empty_chests(Link->Client(), Empty, UE_ARRAY_COUNT(Empty));
+	bool Changed = false;
+	for (FChest& Chest : Chests)
+	{
+		bool Open = false;
+		for (size_t i = 0; i < Count; ++i)
+		{
+			Open = Open || Chest.At == FIntVector(Empty[i].x, Empty[i].y, Empty[i].z);
+		}
+		if (Open == Chest.Open)
+		{
+			continue;
+		}
+		Chest.Open = Open;
+		for (int32 i = 0; i < Chest.Parts.Num(); ++i)
+		{
+			Lids->UpdateInstanceTransform(Chest.First + i, Lie(Chest, Chest.Parts[i]));
+		}
+		Changed = true;
+	}
+	if (Changed)
+	{
+		Lids->MarkRenderStateDirty();
+	}
 }
 
 void AFFBlocks::BeginPlay()
@@ -194,6 +244,8 @@ void AFFBlocks::PutUp()
 	{
 		Light->DestroyComponent();
 	}
+	Chests.Reset();
+	Lids = nullptr;
 	const FFFLibrary& Library = Link->Library();
 	TArray<uint8> Bytes;
 	Bytes.SetNumUninitialized(int32(Library.buildings(Link->Client(), nullptr, 0)));
@@ -216,8 +268,18 @@ void AFFBlocks::PutUp()
 		return;
 	}
 	const TArray<FBox2D> Modelled = PutUpModels(this, ModelsFor(Bytes));
+	for (const FFBlocksFile::Spot& Spot : All.Spots)
+	{
+		if (Spot.Kind == "cache")
+		{
+			FChest& Chest = Chests.AddDefaulted_GetRef();
+			Chest.At = FIntVector(Spot.At.X, Spot.At.Y, Spot.At.Z);
+			const FFPlace::Cm Back = ToCm({Spot.At.X, Spot.At.Y + 420, Spot.At.Z + 300});
+			Chest.Hinge = FVector(Back.X, Back.Y, Back.Z);
+		}
+	}
 	FFFCopies Copies[2];
-	for (const FFBlocksFile::Block& One : All.Blocks)
+	for (FFBlocksFile::Block One : All.Blocks)
 	{
 		// A box that a model covers is not drawn. It still stops a body; the simulation has it.
 		const FVector2D West(One.Low.X / 1000.0, One.Low.Z / 1000.0), East(One.High.X / 1000.0, One.High.Z / 1000.0);
@@ -230,6 +292,28 @@ void AFFBlocks::PutUp()
 		for (const FLook& Each : BoxLooks)
 		{
 			Look = Kind == Each.Kind ? &Each : Look;
+		}
+		// The lid of a chest and what is nailed to it (world/places_blocks.py) swing; the rest of the chest stands.
+		const int32 Wide = One.High.X - One.Low.X, Deep = One.High.Z - One.Low.Z;
+		const bool Lid = Kind == TEXT("roof") && FMath::Abs(Wide - 960) <= 2 && FMath::Abs(Deep - 600) <= 2;
+		const bool Strap = Kind == TEXT("timber") && FMath::Abs(Wide - 80) <= 2 && FMath::Abs(Deep - 620) <= 2;
+		FChest* Chest = !Lid && !Strap ? nullptr : Chests.FindByPredicate([&One](const FChest& Each)
+		{
+			return FMath::Abs((One.Low.X + One.High.X) / 2 - Each.At.X) <= 350 && FMath::Abs((One.Low.Z + One.High.Z) / 2 - Each.At.Z) <= 50 &&
+				One.High.Y > Each.At.Y + 500 && One.High.Y < Each.At.Y + 650;
+		});
+		if (Chest)
+		{
+			const int32 Rim = Chest->At.Y + 420;
+			const FFPlace::Cm Low = ToCm({One.Low.X, FMath::Max(One.Low.Y, Rim), One.Low.Z}), High = ToCm(One.High);
+			const FVector From(Low.X, Low.Y, Low.Z), To(High.X, High.Y, High.Z);
+			Chest->Parts.Add({(From + To) / 2, (To - From).GetAbs() / 100, false});
+			if (Lid)
+			{
+				continue;
+			}
+			// The strap goes on down the front and back of the chest.
+			One.High.Y = Rim;
 		}
 		const FFPlace::Cm Low = ToCm(One.Low), High = ToCm(One.High);
 		const FVector From(Low.X, Low.Y, Low.Z), To(High.X, High.Y, High.Z);
@@ -244,6 +328,25 @@ void AFFBlocks::PutUp()
 		{
 			Copies[Timber].PutUp(this, Cube)->SetMaterial(0, Timber ? Made->Timber : Made->Stone);
 		}
+	}
+	FFFCopies Swinging;
+	Swinging.Moves = true;
+	for (FChest& Chest : Chests)
+	{
+		const FFPlace::Cm Inside = ToCm({Chest.At.X, Chest.At.Y + 422, Chest.At.Z});
+		Chest.Parts.Add({FVector(Inside.X, Inside.Y, Inside.Z), FVector(.48, .84, .004), true});
+		Chest.First = Swinging.Places.Num();
+		for (const FLidPart& Part : Chest.Parts)
+		{
+			Swinging.Places.Add(Lie(Chest, Part));
+			// The straps and the lid are darker than the inside is black.
+			Swinging.Tints.Add(Part.Inside ? FVector3f(.06f, .045f, .03f) : FVector3f(.55f, .47f, .38f));
+		}
+	}
+	if (Swinging.Places.Num())
+	{
+		Lids = Swinging.PutUp(this, Cube);
+		Lids->SetMaterial(0, Made->Timber);
 	}
 	int32 Lamps = 0;
 	for (const FFBlocksFile::Spot& Spot : All.Spots)
@@ -263,6 +366,9 @@ void AFFBlocks::PutUp()
 		Lamp->SetAttenuationRadius(1600.f);
 		// There are dozens of them, and shadows of lamps are among the dearest things.
 		Lamp->SetCastShadows(false);
+		// A lamp this far off lights nothing that anybody can make out.
+		Lamp->MaxDrawDistance = LampsSeen;
+		Lamp->MaxDistanceFadeRange = LampsSeen / 5;
 		Lamp->RegisterComponent();
 		AddInstanceComponent(Lamp);
 		++Lamps;

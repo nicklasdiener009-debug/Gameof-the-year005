@@ -62,10 +62,12 @@ void AFFPlayerController::BeginPlay()
 		UKismetSystemLibrary::QuitGame(this, this, EQuitPreference::Quit, false);
 		bWalking = false;
 	}
-	bWatching = !bWalking && Link() && Link()->IsMenu();
-	if (bWatching && !Watch.Load())
+	FString WatchFile;
+	const bool bAsked = FParse::Value(FCommandLine::Get(), TEXT("FFWatch="), WatchFile);
+	bWatching = !bWalking && (bAsked || (Link() && Link()->IsMenu()));
+	if (bWatching && !Watch.Load(bAsked ? WatchFile : FPaths::ProjectDir() / TEXT("Data/menu.json")))
 	{
-		UE_LOG(LogFFLink, Error, TEXT("Data/menu.json can't be read."));
+		UE_LOG(LogFFLink, Error, TEXT("%s can't be read."), bAsked ? *WatchFile : TEXT("Data/menu.json"));
 	}
 	bActing = !bWalking && !bWatching && FCString::Strifind(FCommandLine::Get(), TEXT("-FFAct")) != nullptr;
 	if (bActing && !Script.Load())
