@@ -1111,12 +1111,12 @@ size_t ff_belt(FfClient *client, uint32_t entity, FfOnBelt *items, size_t room);
 
 /* Height of the land in millimetres. */
 int32_t ff_height(FfClient *client, int32_t x, int32_t z);
-/* A village or the town of the land, at its middle, in millimetres. Writes up to `room` and gives how many
+/* A village, the town or a farmstead of the land, at its middle, in millimetres. Writes up to `room` and gives how many
  * there are. */
 typedef struct FfSettlement {
     int32_t x;
     int32_t z;
-    uint32_t town;
+    uint32_t town; /* 0 a village, 1 the town, 2 a farmstead */
 } FfSettlement;
 size_t ff_settlements(FfClient *client, FfSettlement *out, size_t room);
 /* The corners of a way for somebody who is only drawn and walks from one place to another,

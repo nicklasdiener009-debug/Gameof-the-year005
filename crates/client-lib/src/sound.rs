@@ -772,10 +772,22 @@ fn at_place(places: &[ff_terrain::Place], head: Place) -> Option<usize> {
         ("raid_camp", 30.0),
         ("visitor_gate", 25.0),
     ];
+    // The smaller places sound like one of those.
+    const LIKE: [(&str, &str); 8] = [
+        ("farmstead", "village"),
+        ("windmill", "watchtower"),
+        ("stone_circle", "shrine"),
+        ("charcoal_camp", "raid_camp"),
+        ("hunting_lodge", "shrine"),
+        ("battlefield", "ruin"),
+        ("fishing_hut", "wreck"),
+        ("roadside_camp", "raid_camp"),
+    ];
     /// The extraction maps and their houses come before these.
     const FIRST: usize = 16;
     places.iter().find_map(|p| {
-        let n = PLACES.iter().position(|(kind, _)| p.kind == *kind)?;
+        let sounds = LIKE.iter().find(|(kind, _)| p.kind == *kind).map_or(p.kind.as_str(), |(_, like)| *like);
+        let n = PLACES.iter().position(|(kind, _)| sounds == *kind)?;
         let (x, z) = (p.x as f32 / 1000.0 - head[0], p.z as f32 / 1000.0 - head[2]);
         (x * x + z * z < PLACES[n].1 * PLACES[n].1).then_some(FIRST + n)
     })

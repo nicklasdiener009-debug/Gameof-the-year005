@@ -63,3 +63,7 @@ built over it lives beside that, or is gone while there is no room within 12 m. 
 solid boxes, one look at all of them took 0.08 ms on average and 0.8 ms at worst (release build, one core). A wall put up
 across a walk in progress can move an animal aside at once; who builds there has usually frightened it off before.
 
+**2026-12-23, wild game lives in herds.** Of fifteen animals in a row six deer are a herd, three boar a family and the
+hares three pairs, each within 9 m of the middle of its herd, on ground that its kind likes, around every start and not
+only the first. When one flees, those of its herd within 25 m flee too. Homes still follow from the seed and the land, so
+nothing new is saved; 150 animals instead of 48. What a hunt brings is unchanged.
