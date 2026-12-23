@@ -511,6 +511,7 @@ dependencies = [
 name = "ff-lobby"
 version = "0.1.0"
 dependencies = [
+ "ff-api",
  "ff-base",
  "ff-protocol",
 ]

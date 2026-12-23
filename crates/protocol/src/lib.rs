@@ -15,6 +15,7 @@ mod fight;
 mod inbox;
 mod kinds;
 mod ledger;
+mod lobby;
 mod opening;
 mod server;
 mod snapshot;
@@ -25,6 +26,7 @@ pub use doing::{BodyNews, Doing, Worn, LOOK_UP_DEGREES, MOST_LOOK_UP, ONE_ACT_TI
 pub use fight::{Blade, OwnFighter, Swing, SwordDoing, PARTS};
 pub use inbox::{MoveInbox, Stride};
 pub use kinds::{Channel, Kind, Unfit, LARGEST_LOSSY};
+pub use lobby::{Entrant, LobbyAnswer, LobbyNo, LobbyRequest, Matched, LONGEST_ADDRESS, MOST_TEAMS};
 pub use ledger::{
     HandOverName, LedgerAnswer, LedgerNo, LedgerRequest, Line, LineState, NamedGoods, LONGEST_ID, MOST_KINDS,
     MOST_LINES,
