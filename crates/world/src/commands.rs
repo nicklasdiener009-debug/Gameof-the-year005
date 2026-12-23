@@ -238,9 +238,15 @@ impl World {
                 if right != 0 || forward != 0 {
                     self.hours.raids.stop_pulling(id); // pulling a part takes both hands and standing still
                 }
+                // Nobody runs with a key part in both arms.
+                let sprint = sprint && self.hours.raids.carries(id).is_none();
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
+            // Nor builds.
+            PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } if self.hours.raids.carries(id).is_some() => {
+                Err(Refusal::Busy {})
+            }
             PlayerCommand::Place { ref kind, pos, turn } => self.place(who, kind, pos, turn.get()),
             PlayerCommand::PlaceLine { kind, from, to, ref via } => self.place_line(who, kind, from, to, via),
             PlayerCommand::Remove { entity } => self.remove(who, entity),

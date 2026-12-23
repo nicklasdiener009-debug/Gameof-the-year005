@@ -244,6 +244,8 @@ impl Client {
     pub fn send(&mut self, command: PlayerCommand) -> u32 {
         if let PlayerCommand::Move { right, forward, turn, jump, sprint } = command {
             let (right, forward) = (right.get(), forward.get());
+            // As the server has it: nobody runs with a key part in both arms.
+            let sprint = sprint && self.view.does.doing != (ff_protocol::Doing::Carrying {});
             self.view.walker.hold(ff_players::Input { right, forward, turn, jump, sprint });
             (self.view.swing, self.view.pressed) = (None, 0);
             return 0;
