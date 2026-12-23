@@ -231,7 +231,9 @@
     "OldMachines": {"silent": "the plan it gives has its own sound"},
     "Abroad": {"silent": "where to cross to; the crossing itself has no sound yet"},
     "Round": {"silent": "state; no sound yet"},
-    "EmptyChests": {"silent": "state; whoever takes from a chest hears Event.GotItems"}
+    "EmptyChests": {"silent": "state; whoever takes from a chest hears Event.GotItems"},
+    "WallStores": {"silent": "state for a screen"},
+    "RaidReport": {"silent": "state for a screen; the end is heard as Event.RaidEnded"}
   },
   "End": {
     "Other": "link_lost",
@@ -266,7 +268,8 @@
     "FalseHeart": {"silent": "must sound like any machine, or the sound would give it away"},
     "RealHeart": {"silent": "a real machine, heard as its kind"},
     "SpikeBed": "alarm_wire",
-    "Snare": "wire_cut"
+    "Snare": "wire_cut",
+    "Wall": {"silent": "a wall warns nobody; getting over it is Trick.Hook"}
   },
   "Trick": {
     "Cutters": "wire_cut",
@@ -276,7 +279,8 @@
     "Wedge": "knock",
     "Key": "ratchet",
     "Touchstone": "tick",
-    "Board": "knock"
+    "Board": "knock",
+    "Hook": "knock"
   },
   "Sign": {
     "Through": {"silent": "what a tool notices; its alarm is Tool.*"},

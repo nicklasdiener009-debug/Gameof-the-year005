@@ -308,6 +308,9 @@ pub struct RaidReport {
     /// The team that raided us and the one we raided; empty when there was none.
     pub raided_by: String,
     pub raided: String,
+    /// That was a team of another world whose people we don't know.
+    pub by_far: bool,
+    pub at_far: bool,
     pub lost: Vec<Loot>,
     pub won: Vec<Loot>,
     /// What we had in our hands abroad and didn't bring home.

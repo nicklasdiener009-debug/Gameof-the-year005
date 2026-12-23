@@ -11,8 +11,16 @@ use ff_terrain::Map;
 use std::collections::BTreeMap;
 
 /// It stops this far from whoever it is after, and strikes from no further than this.
-const CLOSE_MM: u64 = 1400;
-const STRIKE_MM: u64 = 2500;
+pub(crate) const CLOSE_MM: u64 = 1400;
+pub(crate) const STRIKE_MM: u64 = 2500;
+
+/// How a guard fights that always does it in the same measure.
+pub(crate) struct Drill {
+    /// Steps from one strike to the next.
+    pub every: u64,
+    /// Of ten stretches of two seconds, in how many it holds against a strike.
+    pub blocks: u64,
+}
 
 /// Where the sparring guards belong. Nothing of them is saved: one with its sword drawn is where its fight has it, and
 /// any other stands at its spot. They are counted by themselves, because a world outlives its map and maps get more spots.
@@ -49,9 +57,10 @@ impl World {
         let wanted: Vec<(PlayerId, Pos)> = inside.iter().copied().filter(|(id, _)| spars(*id)).collect();
         let notice = self.number("sparring_guard_notice_mm", 7000);
         let leash = self.number("sparring_guard_leash_mm", 10_000);
-        let every = self.number("expedition_guard_strike_every_steps", 150).max(1);
-        let hold = u64::try_from(self.fights.rules().strike.wind).unwrap_or(0) + 4;
-        let blocks = self.number("expedition_guard_blocks_of_ten", 4);
+        let drill = Drill {
+            every: self.number("expedition_guard_strike_every_steps", 150).max(1),
+            blocks: self.number("expedition_guard_blocks_of_ten", 4),
+        };
         let look = self.step.is_multiple_of(STEPS_PER_SECOND / 4);
         for (id, home) in self.sparring.clone() {
             let Some((pos, looks)) = self.sparring_guard(id) else { continue };
@@ -83,26 +92,30 @@ impl World {
             }
             let away = flat(pos, goal);
             let turn = towards(pos, goal);
-            // the number of this strike, and how far it has got
-            let clock = self.step + u64::from(id.0 % 64) * 17;
-            let strikes = after.is_some() && away <= STRIKE_MM && clock % every < hold;
-            let (mut yaw, mut pitch) = HAND[(clock / every % 2) as usize];
-            let mut buttons = if strikes { ff_combat::POWER } else { 0 };
-            // Somebody is striking at it: in some stretches of two seconds it is watchful enough to hold against that.
-            let free = self.fights.fighter(id).is_some_and(|f| f.phase == ff_combat::FREE);
-            let watchful = (self.step / (2 * STEPS_PER_SECOND) + u64::from(id.0)) * 7 % 10 < blocks;
-            let coming = after
-                .filter(|_| free && watchful && away <= STRIKE_MM + 500)
-                .and_then(|(t, _)| self.fights.fighter(t))
-                .filter(|f| !f.bare && matches!(f.phase, ff_combat::WIND | ff_combat::SWING));
-            if let Some(f) = coming {
-                (yaw, pitch) = against(f.side);
-                buttons = ff_combat::BRACE;
-            }
+            let ((yaw, pitch), buttons) = self.drilled(id, after.map(|(t, _)| t), away, &drill);
             let walks = away > if after.is_some() { CLOSE_MM } else { 300 };
             let forward = Axis::new(if walks { 127 } else { 0 });
             let wish = Wish { seen: self.step + 1, yaw, pitch, turn, reach: 0, buttons, right: Axis::new(0), forward };
             self.fights.wish_for(id, wish);
+        }
+    }
+
+    /// Where the hand goes and the buttons of a guard that is so far from whoever it is after.
+    pub(crate) fn drilled(&self, id: PlayerId, after: Option<PlayerId>, away: u64, drill: &Drill) -> ((i32, i32), u8) {
+        let Some(after) = after else { return (HAND[0], 0) };
+        let hold = u64::try_from(self.fights.rules().strike.wind).unwrap_or(0) + 4;
+        // the number of this strike, and how far it has got
+        let clock = self.step + u64::from(id.0 % 64) * 17;
+        let strikes = away <= STRIKE_MM && clock % drill.every < hold;
+        // Somebody is striking at it: in some stretches of two seconds it is watchful enough to hold against that.
+        let free = self.fights.fighter(id).is_some_and(|f| f.phase == ff_combat::FREE);
+        let watchful = (self.step / (2 * STEPS_PER_SECOND) + u64::from(id.0)) * 7 % 10 < drill.blocks;
+        let coming = (self.fights.fighter(after))
+            .filter(|_| free && watchful && away <= STRIKE_MM + 500)
+            .filter(|f| !f.bare && matches!(f.phase, ff_combat::WIND | ff_combat::SWING));
+        match coming {
+            Some(f) => (against(f.side), ff_combat::BRACE),
+            None => (HAND[(clock / drill.every % 2) as usize], if strikes { ff_combat::POWER } else { 0 }),
         }
     }
 }
