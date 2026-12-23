@@ -3,14 +3,16 @@
 **On main:** raid hours, raids inside one world (walls, sacks), fight rules in raids, trips and ledger as rules, expeditions of 24 players and 40 minutes.
 
 **Waiting**
-- PR 211 (key part stealing, raid news in the team news, save section 9 version 2, protocol 22): with the merging thread, green here except the time limit on a loaded machine.
-- Branch `raids/defences`: tripwire, alarm bell and mirror tower ring for raiders (`ring_alarms` in `crates/world/src/raiders.rs`). World tests pass; needs the full check and a pull request, after 211.
+- PR 211 (key part stealing, raid news in the team news, save section 9 version 2, protocol 22).
+- After it: the pull request from `claude/project-thread-fl18ag`, which contains 211: tripwire, alarm bell, mirror tower, goose pen, `BeatTool`, false key part, portcullis and homing stone (`crates/world/src/defences.rs`), events 59 to 61, protocol 23.
 
-**Parked:** branch `expeditions/server`, a stand-in expedition inside the home world. Do not merge: the separate expedition world is being built with Codex (thread "Start the economy design in Codex"), which also has the departure and the abbey map. `crates/raids` and `crates/world/src/raids.rs`, `raiders.rs` stay ours.
+**Parked:** branch `expeditions/server`, a stand-in expedition inside the home world. Do not merge: the separate expedition world is built elsewhere and has the departure and the abbey map. `crates/raids` and `crates/world/src/raids.rs`, `raiders.rs`, `defences.rs` stay ours.
 
 **Next**
-- Geese (a machine, not a structure), portcullis (`Raids::is_shut`), beating tools (`BeatTool`), homing stone. The raid portal needs the lobby.
-- `Raids::mend` when the walking thread builds the repair command.
-- A carrier is not slowed yet.
+- Dogs and the clockwork guard (how they move and fight is open).
+- Clients can't send `BeatTool` or `UseHomingStone` yet and have no notes for raid events (`crates/client-core/src/c.rs`).
+- `Raids::mend` when the repair command exists. A carrier is not slowed yet.
+- Geese eat no fodder and, like mirror towers, see through walls.
+- The raid portal and raids on other worlds need the lobby.
 
 The rules to keep are in `docs/decisions/raids.md`; what the world owes `ff-raids` is in the doc comments of the crate.
