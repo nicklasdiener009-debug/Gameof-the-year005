@@ -59,6 +59,10 @@
 
 **2026-12-23, a causeway leads to the island town.** It was the one place without a dry way. A road on raised ground runs from the shore on the side of the first start; the lake bed beside it rises gently, so nobody who falls in is caught. Land that the simulation knows needs no new rule, unlike a bridge or boats, which may come later. The dry-feet test no longer excuses the town.
 
+**2026-12-23, the three extraction maps of 2 km are maps the game loads.** Each draft's land, paths, cover and loot go into the same map pack as the abbey's, so an expedition world runs on it without new code. The game's boxes stand upright, so a turned wall is a row of small squares; trees and rocks are the pack's own. Nightly, a body gets on each from a way in to every way out and chest, and two players loot it and leave. The tunnels under the salt mine are not in it yet.
+
+**2026-12-23, the use of a way out also takes the stairs.** A land has one height at a place, so the crypt and the mine's lower levels lie beside the map. `Exit` within reach of `stairs` number n puts a body at `stairs_down` number n, and back. Other way: a command of its own; needed only if a way out and stairs ever lie together.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.

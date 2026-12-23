@@ -7,6 +7,7 @@
     "GotItems": "pick_up",
     "Crafted": "craft_done",
     "Unlocked": "unlock",
+    "ClockChanged": "stage_reached",
     "StageReached": "stage_reached",
     "Finished": "stage_reached",
     "DoorMoved": ["door_opens", "door_shuts"],
@@ -52,6 +53,8 @@
     "CraftByHand": "tool_hammer",
     "GiveForUnlock": "part_set",
     "GiveForStage": "part_set",
+    "GiveForClock": "part_set",
+    "KeepDrawing": {"silent": "heard as Event.Unlocked"},
     "Sell": "market_coins",
     "AcceptOrder": "part_set",
     "DeliverOrder": "part_set",
@@ -165,7 +168,8 @@
     "Rides": {"silent": "positions many times a second"},
     "Carts": {"silent": "positions of carts, not a happening"},
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
-    "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"}
+    "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"},
+    "Parcels": {"silent": "state; taking things down has its own sound"}
   },
   "End": {
     "Other": "link_lost",
@@ -242,6 +246,7 @@
     "Settings": "menu_open",
     "Raid": "menu_open",
     "RaidReport": "menu_open",
+    "Clocks": "menu_open",
     "WallStore": "menu_open",
     "Start": "menu_open"
   },
