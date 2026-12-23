@@ -148,7 +148,8 @@ impl World {
             return;
         }
         let Some(terms) = Terms::load(&self.content) else { return };
-        for (site, team) in &self.sites.homes {
+        // Every claimed site, as for the market.
+        for (site, (team, _)) in &self.sites.held {
             let Some(seat) = self.contracts.seats.get_mut(team) else { continue };
             for (_, recipe, runs) in self.factory.finished(*site) {
                 let Some(r) = self.content.recipe(recipe) else { continue };
