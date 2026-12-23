@@ -359,6 +359,7 @@ pub fn flows_or_lies(content: &Content, item: ItemId) -> bool {
 impl Site {
     pub fn tick(&mut self, content: &Content) {
         self.finished.clear();
+        self.turn_season(content);
         self.settle(content);
         let list = self.floor.clock.begin();
         for &n in &list {
@@ -373,6 +374,33 @@ impl Site {
         self.floor.clock.end(list);
         self.weigh_due(content);
         self.share_out(content);
+    }
+
+    /// Before the tick with which a season begins: fields, wheels and sails change their pace.
+    /// Work already done stays done.
+    fn turn_season(&mut self, content: &Content) {
+        let next = self.floor.clock.now + 1;
+        if content.season_ticks().is_none_or(|long| !next.is_multiple_of(long)) {
+            return;
+        }
+        let nodes: Vec<u32> = self
+            .built
+            .values()
+            .filter_map(|b| match b {
+                Built::Node(n) => Some(*n),
+                _ => None,
+            })
+            .collect();
+        for n in nodes {
+            self.nodes[n].fit(content, next);
+            let net = self.nodes[n].net;
+            match self.nodes[n].what {
+                // Its force may have changed: the network is weighed again.
+                What::Engine(_) if net != NONE => self.touch(net),
+                _ => self.repace(n),
+            }
+            self.floor.clock.call(n, next);
+        }
     }
 
     pub(crate) fn node(&self, entity: EntityId) -> Result<u32, Refusal> {
@@ -641,7 +669,7 @@ impl Site {
                 }
                 let mut new = node.clone();
                 new.parts[slot] = *item;
-                new.fit(content);
+                new.fit(content, self.floor.clock.now);
                 new.slow_down(content);
                 // The count to a free run begins anew, or parts swapped just before it would
                 // give it without their price.
@@ -742,7 +770,7 @@ impl Site {
 
     fn graded(&self, content: &Content, n: u32, grade: Grade) -> Result<Plan, Refusal> {
         let mut node = Node { grade, ..self.nodes[n].clone() };
-        node.fit(content);
+        node.fit(content, self.floor.clock.now);
         if let What::Works(w) = &mut node.what {
             w.drop_free_run();
         }
@@ -783,7 +811,7 @@ impl Site {
                 *item = None;
             }
         }
-        node.fit(content);
+        node.fit(content, self.floor.clock.now);
         node.slow_down(content);
         Ok((node, out))
     }
@@ -798,6 +826,7 @@ impl Site {
         let next = self.floor.clock.now + 1;
         let mut out = match plan {
             Plan::Node(entity, mut node) => {
+                node.fit(content, self.floor.clock.now);
                 if let What::Works(w) = &mut node.what {
                     w.share = Share::starting(self.floor.clock.now);
                 }
