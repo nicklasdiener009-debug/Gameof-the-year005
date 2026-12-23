@@ -4,7 +4,7 @@
 
 use crate::commands::{Who, HAND_REACH_MM};
 use crate::World;
-use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
+use ff_api::{Audience, Box3, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
 use ff_base::{wire_struct, Pos, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::Shape;
 use ff_content::{Amounts, Content, Form, ItemId};
@@ -22,6 +22,8 @@ const GUARD_MM: u64 = 5000;
 /// is, and stays in it until this far from all of them and off the raided land.
 const AMBUSH_MM: u64 = 30_000;
 const AWAY_MM: u64 = 120_000;
+/// Eyes above the ground.
+const EYES_MM: i32 = 1600;
 /// After the raid a broken wall waits this long for people to step out of it.
 const STEP_OUT: u64 = 60 * TICKS_PER_SECOND;
 
@@ -418,6 +420,29 @@ impl World {
         (far <= HAND_REACH_MM).then_some(()).ok_or(Refusal::TooFar {})
     }
 
+    /// Within reach, and no wall is in the way of hand and eye. A client that says otherwise lies.
+    fn within_grasp(&self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+        self.within_reach(who, entity)?;
+        let Some(Shape::Block { kind, pos, turn }) = self.building.get(entity).map(|b| &b.shape) else {
+            return Ok(());
+        };
+        let size = match *kind {
+            BuildKind::Machine { id } => self.content.machine(id).map(|m| m.size),
+            BuildKind::Junction { id } | BuildKind::Vehicle { id } => self.content.transport(id).map(|t| t.size),
+            BuildKind::Structure { id } => self.content.structure(id).map(|s| s.size),
+        };
+        let space = Box3::standing(*pos, size.unwrap_or_default(), *turn);
+        let eye = who.pos.plus(Pos::new(0, EYES_MM, 0));
+        let near = |y: i32| Pos::new(eye.x.clamp(space.low.x, space.high.x), y, eye.z.clamp(space.low.z, space.high.z));
+        let middle = |y: i32| Pos::new(space.low.x.midpoint(space.high.x), y, space.low.z.midpoint(space.high.z));
+        let (level, half) = (eye.y.clamp(space.low.y, space.high.y), space.low.y.midpoint(space.high.y));
+        let spots = [near(level), near(half), middle(level), middle(half)];
+        match spots.iter().any(|spot| !self.building.wall_between(eye, *spot, entity)) {
+            true => Ok(()),
+            false => Err(Refusal::Blocked {}),
+        }
+    }
+
     /// One blow against a wall, floor, door or gate of the raided team.
     pub(crate) fn strike_wall(&mut self, who: Who, wall: EntityId) -> Result<(), Refusal> {
         let built = self.building.get(wall).ok_or(Refusal::NoSuchThing {})?;
@@ -506,7 +531,7 @@ impl World {
 
     /// Goods from a machine or store of the raided team.
     pub(crate) fn fill_sack(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
-        self.within_reach(who, entity)?;
+        self.within_grasp(who, entity)?;
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
         // Goods on the move are no raider's: a sack is filled at what stands.
         if matches!(built.shape, Shape::Line { .. }) {
@@ -595,7 +620,7 @@ const PULL_PCT: u16 = 100;
 impl World {
     pub(crate) fn steal(&mut self, who: Who, machine: EntityId) -> Result<(), Refusal> {
         let owner = self.building.get(machine).ok_or(Refusal::NoSuchThing {})?.team;
-        self.within_reach(who, machine)?;
+        self.within_grasp(who, machine)?;
         if let Some(heart) = self.placed(machine).filter(|p| p.on.tool == Tool::FalseHeart {}) {
             let now = self.tick();
             let hours = &mut self.hours;

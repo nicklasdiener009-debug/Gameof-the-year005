@@ -544,6 +544,47 @@ mod here {
         assert!(!g.w.may_hurt(eve, ada));
     }
 
+    /// A chest behind a whole wall is out of a raider's reach, however near it is.
+    #[test]
+    fn nobody_reaches_through_a_wall() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let a = home(&g, 0);
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        let chest = g.place("chest", a.x, a.z + 3000, 0);
+        g.conjure(&["plank"]);
+        let item = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item, amount: 60 });
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x, a.z + 7000);
+        assert_eq!(raiders(&g), [eve]);
+        assert_eq!(take(&mut g, eve, chest, 10), Err(Refusal::Blocked {}));
+        // The owners reach their own things as before.
+        go(&mut g, ada, a.x + 9000, a.z + 7000);
+        go(&mut g, ada, a.x + 1000, a.z + 7000);
+        take(&mut g, ada, chest, 10).unwrap();
+        while !g.w.raids().is_broken(wall) {
+            g.try_as(eve, PlayerCommand::Damage { structure: wall }).unwrap();
+            seconds(&mut g, 1);
+        }
+        take(&mut g, eve, chest, 10).unwrap();
+        g.assert_balanced();
+    }
+
+    /// A visitor's trip belongs to their own world. Setting off from here would copy the bag
+    /// and leave the trip without a traveller.
+    #[test]
+    fn a_visitor_does_not_set_off_from_here() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        from_outside(&mut g, &all, 700);
+        let zed = visits(&mut g, 700, 1, 5);
+        let depart = ServerCommand::Depart { player: zed, home: 1, host: 2 };
+        assert!(g.w.may_depart(zed).is_err());
+        assert!(server(&mut g.w, depart).is_err());
+        g.assert_balanced();
+    }
+
     /// `by` strikes at `who`, who does nothing, until `enough`.
     fn strike(g: &mut Game, by: PlayerId, who: PlayerId, enough: impl Fn(&Game) -> bool) {
         let me = std::mem::replace(&mut g.me, by);

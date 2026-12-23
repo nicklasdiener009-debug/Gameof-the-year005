@@ -616,6 +616,9 @@ impl World {
         if !self.progress.team(who.team).is_some_and(|t| t.may_build_machine(kind)) {
             return Err(Refusal::NotUnlocked {});
         }
+        if self.hours.decoys.contains(&entity) {
+            return Err(Refusal::Busy {}); // the hollow heart comes out first
+        }
         if self.factory.key_part(&content, entity).is_some() {
             self.may_touch_parts(who.team)?;
         }

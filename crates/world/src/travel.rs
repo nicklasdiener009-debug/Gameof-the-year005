@@ -58,7 +58,8 @@ impl World {
         if !self.players.get(player).is_some_and(|p| p.here) {
             return Err(Refusal::NotInGame {});
         }
-        if self.expedition.is_some() {
+        // A visitor is on a trip of their own world already.
+        if self.expedition.is_some() || self.is_guest(player) {
             return Err(Refusal::NotPossibleHere {});
         }
         if (!raiding && self.body_has_to_stay(player))

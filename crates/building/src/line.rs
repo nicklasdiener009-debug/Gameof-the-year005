@@ -73,3 +73,20 @@ fn to_segment(a: Pos, b: Pos, from: Pos) -> u64 {
         _ => between(a, b, along.clamp(0, whole), whole).distance(from),
     }
 }
+
+/// Whether the straight way between two places leads through the inside of a box. Touching a
+/// side doesn't count.
+pub(crate) fn goes_through(from: Pos, to: Pos, block: &Box3) -> bool {
+    let each = |f: fn(Pos) -> i32| {
+        let [from, to, low, high] = [from, to, block.low, block.high].map(|p| i128::from(f(p)));
+        // Twice the way from middle to middle, half the line and half the box.
+        (from + to - low - high, to - from, high - low)
+    };
+    let [x, y, z] = [each(|p| p.x), each(|p| p.y), each(|p| p.z)];
+    // Apart as seen along a side of the box, or along both the line and a side.
+    let aside = |(m, d, b): (i128, i128, i128)| m.abs() >= b + d.abs();
+    let past = |(m, d, b): (i128, i128, i128), (n, e, c): (i128, i128, i128)| {
+        (d != 0 || e != 0) && (m * e - n * d).abs() >= b * e.abs() + c * d.abs()
+    };
+    !(aside(x) || aside(y) || aside(z) || past(x, y) || past(y, z) || past(z, x))
+}
