@@ -17,6 +17,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 // To its end and beyond, with everything that plays in the last stage.
                 let mood = Mood { stage: 5, ..mood };
                 render(&format!("{folder}/{name}_whole.wav"), 240, |_| mood, |_| false).expect(name);
+                // The region's other piece, which comes after the first.
+                let other = |band: &Band| band.heard().piece == Some(9 + n);
+                render(&format!("{folder}/{name}_second.wav"), 215, |_| mood, other).expect(name);
             });
         }
     });
@@ -70,9 +73,13 @@ fn render(
         band.hurry();
     }
     let (mut all, mut writes, mut part, mut most) = (vec![], false, vec![0.0; RATE / 5], 0);
-    let waits = file.contains("night") || file.contains("ending");
+    let waits = ["night", "ending", "second"].iter().any(|w| file.contains(w));
     for n in 0.. {
         band.mood(mood(if waits { 0.0 } else { n as f32 / 10.0 }));
+        // Nobody waits for the pause after a first piece.
+        if waits && !writes {
+            band.hurry();
+        }
         part.fill(0.0);
         band.add(&mut part, 1.0);
         most = most.max(band.heard().voices);
