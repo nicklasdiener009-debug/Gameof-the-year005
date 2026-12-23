@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 2 |
-| Messages | networking and server | `crates/protocol/` | 84 |
+| Messages | networking and server | `crates/protocol/` | 86 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -70,7 +70,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | client | Moves | lossy | last 6 steps of movement, so one lost packet does no harm. With each how far up the player looks, in steps of 3 degrees from -30 to 30; anything else is refused. It is only for others to see and never gets into the simulation, the log or a save |
 | client | Swings | lossy | in place of Moves for whoever has a sword in the hand, or is about to: the last 6 steps of where the hand points, buttons, way and the step the others were seen at. Counted together with Moves, so at most one of the two a step. Without a sword in the hand it is a step on foot |
 | client | Ready (9) | reliable | yes or no to setting off into a round, and the hash of the chosen destination. Not saved. All online members at home must say yes to the same registered pack |
-| server | Party (38) | reliable | who of the own team is ready, and why they can't set off although they want to; when it changes |
+| server | Party (38) | reliable | who on the team is ready, what prevents departure and which destination hashes have room for the team, on change |
 | server | Round (39) | reliable | in a round: the step at which the exits open and the one at which it ends, when the exit lets this player out, and the chests within 10 m; when it changes |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
 | client | Say (10), Point (11) | reliable | a line of chat for the own team (at most 480 bytes), or a place to show them (at most 500 m away). Five at once, then one a second, else dropped. No command: in no log and no save |

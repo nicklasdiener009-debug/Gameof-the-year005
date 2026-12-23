@@ -56,11 +56,23 @@ impl Round {
         }
     }
 
+    /// Count earlier visitors even after they leave, and reserve places for groups still travelling.
+    pub fn fits(&self, rules: &Rules, now: u64, members: usize, pending: usize) -> bool {
+        self.open(rules, now)
+            && members > 0
+            && members <= self.size.most()
+            && members + self.been.len() <= rules.most_players.saturating_sub(pending)
+    }
+
+    pub fn open(&self, rules: &Rules, now: u64) -> bool {
+        now < self.ends && now <= self.began.saturating_add(rules.arrive)
+    }
+
     /// A group comes in, all of it or nobody. The world puts the goods into the bags.
     /// After a refusal the world calls `turn_away` for each of these trips, whatever the reason:
     /// it does nothing to one that came in before, and any other would wait for ever.
     pub fn arrive(&mut self, rules: &Rules, now: u64, group: &[Arrival]) -> Result<(), Refusal> {
-        if now >= self.ends || now > self.began.saturating_add(rules.arrive) {
+        if !self.open(rules, now) {
             return Err(Refusal::NotPossibleHere {});
         }
         let trips: BTreeSet<TripId> = group.iter().map(|a| a.trip).collect();
@@ -71,7 +83,7 @@ impl Round {
         if trips.iter().any(|t| self.known.contains(t)) || players.iter().any(|p| self.been.contains(p)) {
             return Err(Refusal::Busy {});
         }
-        if group.len() > self.size.most() || self.been.len() + group.len() > rules.most_players {
+        if !self.fits(rules, now, group.len(), 0) {
             return Err(Refusal::NoRoom {});
         }
         for a in group {

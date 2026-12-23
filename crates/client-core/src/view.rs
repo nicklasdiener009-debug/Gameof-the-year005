@@ -94,6 +94,7 @@ pub struct Party {
     pub ready: Vec<PlayerId>,
     /// Why they can't although they want to.
     pub why: Option<Refusal>,
+    pub open: Vec<ff_base::StateHash>,
 }
 
 /// What the server tells of the round one is in.

@@ -335,7 +335,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![37, 1, 7, 1, 2, 1, 128, 1, 2, 10, 3, 20],
         ),
-        (Party { ready: vec![PlayerId(4)], why: Some(Refusal::NoRoom {}) }, Reliable, vec![38, 1, 4, 1, 6]),
+        (
+            Party { ready: vec![PlayerId(4)], why: Some(Refusal::NoRoom {}), open: vec![StateHash([7; 16])] },
+            Reliable,
+            [vec![38, 1, 4, 1, 6, 1], vec![7; 16]].concat(),
+        ),
         (
             Round { exits_open: 300, ends: 400, leaves: Some(9), danger: 2, chests: vec![(EntityId(1), ItemId(3), 5)] },
             Reliable,

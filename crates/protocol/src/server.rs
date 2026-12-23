@@ -121,8 +121,8 @@ messages! {
         /// All barter offers of all teams, whenever they change. The list replaces the one before.
         37 TradeOffers { list: Vec<OfferSeen> } Reliable LIST_BYTES;
         /// At home, to the members of a team, whenever it changes: who of them wants to set
-        /// off, and why they can't although they want to.
-        38 Party { ready: Vec<PlayerId>, why: Option<Refusal> } Reliable 128;
+        /// off, why they cannot, and destinations with room for this team.
+        38 Party { ready: Vec<PlayerId>, why: Option<Refusal>, open: Vec<StateHash> } Reliable LIST_BYTES;
         /// In a round, whenever it changes. `exits_open` and `ends` are steps of this world,
         /// `leaves` the step at which the exit lets this player out. `chests` are those
         /// within reach of the eye, 10 m: number, item and how many. `danger` is that of the player's group, 0 to 3.
@@ -747,7 +747,7 @@ impl ServerMessage {
             Self::Abroad { address, ticket } => address.len() <= crate::LONGEST_ADDRESS && ticket.len() <= 128,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
             Self::Welcome { code, .. } => code.fits(),
-            Self::Party { ready, .. } => ready.len() <= MOST_PARTY,
+            Self::Party { ready, open, .. } => ready.len() <= MOST_PARTY && crate::kinds::rising(open.iter()),
             Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }

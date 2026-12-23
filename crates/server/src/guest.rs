@@ -593,6 +593,11 @@ impl Guest {
         match to {
             Player { player } => *player == self.player,
             Team { team } => *team == self.team,
+            World {} if game.world.round().is_some() => match event {
+                Event::Joined { team, .. } => *team == self.team,
+                Event::Left { player } => game.world.players().get(*player).is_some_and(|p| p.team == self.team),
+                _ => true,
+            },
             World {} => true,
             Place { pos } => {
                 let by = match event {

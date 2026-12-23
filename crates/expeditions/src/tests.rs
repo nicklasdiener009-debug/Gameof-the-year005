@@ -256,6 +256,20 @@ fn everybody_waits_for_one_answer_only() {
 }
 
 #[test]
+fn gate_counts_reservations_and_everyone_who_entered() {
+    let mut h = Host::new(Size::Duo {});
+    let r = rules();
+    let last = START + r.arrive;
+    assert!(h.round.fits(r, last, 1, 0));
+    assert!(!h.round.fits(r, last + 1, 1, 0));
+    assert!(!h.round.fits(r, START, 3, 0));
+    h.arrive(&[(1, 1, Goods::new()), (2, 2, Goods::new())]).unwrap();
+    h.die(p(1));
+    assert!(h.round.fits(r, last, 2, r.most_players - 4));
+    assert!(!h.round.fits(r, last, 2, r.most_players - 3));
+}
+
+#[test]
 fn who_comes_in() {
     let mut h = Host::new(Size::Duo {});
     let no = Goods::new;
