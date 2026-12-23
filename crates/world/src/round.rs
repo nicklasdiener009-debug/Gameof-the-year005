@@ -7,6 +7,9 @@ use ff_expeditions::{Bags, Goods, Outcome, Pile, PileId, Round, Rules, Settle, S
 use ff_players::{Bag, Players};
 use std::collections::BTreeMap;
 
+/// What lies at one spot: the number it is taken by, where it is, and how much of each item.
+pub type Heap = (EntityId, Pos, BTreeMap<ItemId, u32>);
+
 /// Piles are told apart from chests by their numbers.
 const PILES: u32 = 1 << 31;
 
@@ -198,8 +201,8 @@ impl World {
 
     /// What players may pick up, as heaps: all that lies at one spot, under the lowest of its numbers. What the
     /// fallen brought shows once the ledger has closed their trip.
-    pub fn heaps(&self) -> impl Iterator<Item = (EntityId, Pos, BTreeMap<ItemId, u32>)> {
-        let mut heaps: BTreeMap<(i32, i32, i32), (EntityId, Pos, BTreeMap<ItemId, u32>)> = BTreeMap::new();
+    pub fn heaps(&self) -> impl Iterator<Item = Heap> {
+        let mut heaps: BTreeMap<(i32, i32, i32), Heap> = BTreeMap::new();
         for (id, p) in self.dropped().filter(|(_, p)| p.of.is_none()) {
             let heap = heaps.entry((p.pos.x, p.pos.y, p.pos.z)).or_insert((id, p.pos, BTreeMap::new()));
             let n = heap.2.entry(p.item).or_default();

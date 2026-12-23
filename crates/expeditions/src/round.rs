@@ -244,8 +244,7 @@ impl Round {
         }
         let pos = pile.pos;
         let here = |p: &Pile| p.of.is_none() && p.pos == pos;
-        let there: u64 =
-            self.piles.values().filter(|p| here(p) && p.item == item).map(|p| u64::from(p.amount)).sum();
+        let there: u64 = self.piles.values().filter(|p| here(p) && p.item == item).map(|p| u64::from(p.amount)).sum();
         if amount == 0 || there < u64::from(amount) {
             return Err(Refusal::NotEnoughItems {});
         }
