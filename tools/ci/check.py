@@ -381,6 +381,9 @@ def setup():
 
 
 def main(names):
+    # As on GitHub (checks.yml): no debugger here, so builds are faster and smaller.
+    os.environ.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
+    os.environ.setdefault("CARGO_INCREMENTAL", "0")
     wanted = list(STEPS)
     if "--since" in names:
         at = names.index("--since")
