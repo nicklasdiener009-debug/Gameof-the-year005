@@ -286,6 +286,10 @@ enum {
     FF_FINISHED = 11,
     FF_NOT_KNOWN = 12, /* number: nobody can say whether it was done, because the same player has
                        * played from another place meanwhile. It is not tried again */
+    FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
+    FF_HORSE_UP = 41,   /* entity */
+    FF_ROUTE_SET = 42,  /* entity (the route), player */
+    FF_ROUTE_GONE = 43, /* entity (the route), player */
     /* Raid news. */
     FF_SIGNED_UP = 20,      /* item (the hour); amount have agreed, number are needed */
     FF_SIGN_UP_CLOSED = 21, /* item (the hour); amount is 1 when enough agreed */
@@ -303,11 +307,7 @@ enum {
     FF_IN_SACK = 45,        /* item, amount */
     FF_TOOL_BEATEN = 59,    /* entity */
     FF_WAS_FALSE = 60,      /* entity */
-    FF_WAS_REAL = 61,       /* entity */
-    FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
-    FF_HORSE_UP = 41,   /* entity */
-    FF_ROUTE_SET = 42,  /* entity (the route), player */
-    FF_ROUTE_GONE = 43  /* entity (the route), player */
+    FF_WAS_REAL = 61        /* entity */
 };
 
 typedef struct FfNote {
