@@ -158,12 +158,16 @@ fn look_after(host: &Host, port: u16, woken: &Receiver<()>) {
                 alone.get_or_insert_with(|| ASKING.lock().unwrap_or_else(PoisonError::into_inner));
                 if homes != asked_from {
                     // Another network: what was opened for the old address leads nowhere.
-                    hole.take().map(Hole::close);
+                    if let Some(old) = hole.take() {
+                        old.close();
+                    }
                 }
                 let (door, wait) = match Routers::near(&homes).open(port) {
                     // This computer itself is on the internet.
                     Asked::No if homes.iter().any(|ip| !is_shared(*ip)) => {
-                        hole.take().map(Hole::close);
+                        if let Some(old) = hole.take() {
+                            old.close();
+                        }
                         (Door::Open, RENEW)
                     }
                     Asked::Open(new) => {
@@ -176,7 +180,9 @@ fn look_after(host: &Host, port: u16, woken: &Receiver<()>) {
                     // One lost answer: what the router promised still holds.
                     Asked::No if hole.as_ref().is_some_and(Hole::holds) => (Door::Open, ASK_AGAIN),
                     no => {
-                        hole.take().map(Hole::close);
+                        if let Some(old) = hole.take() {
+                            old.close();
+                        }
                         (if matches!(no, Asked::Shared) { Door::Shared } else { Door::No }, ASK_AGAIN)
                     }
                 };
