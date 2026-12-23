@@ -11,9 +11,9 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, MarketGood, MarketNews, Mount,
-    MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen,
-    ServerMessage, Shape, TeamNews, MOST_CHESTS,
+    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, FolkNews, LessonNews, MarketGood, MarketNews,
+    Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OwnBody, ParcelSeen, Placed, RaidNews, Ride,
+    RouteSeen, ServerMessage, Shape, TeamNews, MOST_CHESTS,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -212,12 +212,26 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
             })
             .collect(),
         crests: world.crests().collect(),
+        folk: folk_news(world, team),
     }
 }
 
 fn market_news(m: ff_world::MarketView) -> MarketNews {
     let good = |g: ff_world::MarketGood| MarketGood { item: g.item, percent: g.percent, fresh: g.fresh };
     MarketNews { next_bell: m.next_bell, full_left: m.full_left, goods: m.goods.into_iter().map(good).collect() }
+}
+
+fn folk_news(world: &ff_world::World, team: TeamId) -> Vec<FolkNews> {
+    let minutes = |fare: Option<(ItemId, u64)>| {
+        let left = world.fare_left(fare).div_ceil(60 * STEPS_PER_SECOND);
+        fare.filter(|_| left > 0).map(|(item, _)| (item, left as u16))
+    };
+    (world.players().all().filter(|(_, p)| p.team == team))
+        .filter_map(|(player, _)| {
+            let f = world.folk(player)?;
+            Some(FolkNews { player, trades: f.trades.clone(), meal: minutes(f.meal), drink: minutes(f.drink) })
+        })
+        .collect()
 }
 
 fn raid_news(n: ff_world::RaidNews) -> RaidNews {

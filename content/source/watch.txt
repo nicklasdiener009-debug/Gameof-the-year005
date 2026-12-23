@@ -21,6 +21,10 @@ nail | cut | A bar is nipped into short pins, and a small hammer taps a head on 
 iron_strap | hammer | A bar is beaten flat and long, then cut into bands.
 iron_axle | turn | A bar spins between two points, and a blade shaves it round and straight.
 flax_fibre | hammer | The hammer breaks the stems, a comb pulls pale fibre out one side and straw falls out the other.
+barley_bread | bake | Loaves of barley dough go into the kiln pale and come out brown and cracked.
+barley_pottage | bake | Crocks of barley go into the kiln and come out bubbling and thick.
+small_beer | stir | Barley and water go into the vat, the brew is stirred and drawn off into jugs.
+strong_ale | distil | The mash steams, dark ale runs down into a cask and the cask is closed.
 fodder | press | Barley and straw drop into a box, a press squeezes them and a tied bale is pushed out.
 linen_thread | spin | Fibre is drawn out thin, and a row of spindles twists it into thread.
 rope | spin | Many threads run through a turning hook and come out as one thick rope.

@@ -11,6 +11,7 @@ use ff_api::{
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
+use ff_content::Knack;
 use ff_content::{
     Amounts, Content, ItemId, MachineId, MachineKind, Source, TransportId, TransportKind, Unlock, UnlockId,
 };
@@ -410,8 +411,19 @@ impl View {
         self.learned += 1;
     }
 
+    /// What the trades, the meal and the drink of the own player change.
+    fn own_knack(&self) -> Knack {
+        let folk = self.player.and_then(|p| self.progress.folk.iter().find(|f| f.player == p));
+        let Some(folk) = folk else { return Knack::default() };
+        let trades = folk.trades.iter().filter_map(|t| self.content.trade(*t));
+        let fare = [folk.meal, folk.drink].into_iter().flatten();
+        let fare = fare.filter_map(|(item, _)| Some(&self.content.fare(item)?.knack));
+        trades.chain(fare).fold(Knack::default(), |all, one| all.and(one))
+    }
+
     pub fn team_news(&mut self, news: TeamNews) {
         self.progress = news;
+        self.walker.knack = self.own_knack();
         self.learned += 1;
     }
 
@@ -998,6 +1010,12 @@ impl View {
             | PlayerCommand::DropPart {}
             | PlayerCommand::Repair { .. }
             | PlayerCommand::PickUpPart {} => {}
+            // Only the server knows whose land this is.
+            PlayerCommand::ChooseTrades { .. } => {}
+            PlayerCommand::Eat { item } => {
+                self.content.fare(*item).ok_or(Refusal::NotPossibleHere {})?;
+                self.hold(*item, 1)?;
+            }
             // Not part of the world yet.
             PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}

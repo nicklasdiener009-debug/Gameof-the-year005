@@ -1032,3 +1032,45 @@ fn a_blueprint_goes_from_one_player_to_the_other() {
     assert_eq!(held.matches("machine shaping_bench").count(), 2, "{held}");
     assert!(held.contains("splitter") && held.contains("merger"), "{held}");
 }
+
+#[test]
+fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
+    let mut g = Game::new("menus-trades");
+    g.stage.conjure(0, &["barley_bread"]);
+    g.run(30);
+    g.open(1, Screen::Trades);
+    g.click(1, "Scout");
+    g.run(60);
+    let mine = |g: &mut Game, who| {
+        let seen = g.ask(who, json!({"ask": "trades"}));
+        let all = seen["trades"].as_array().unwrap().iter();
+        all.filter(|t| t["mine"] == true).map(|t| t["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(mine(&mut g, 1), ["scout"]);
+    assert_eq!(mine(&mut g, 0), Vec::<String>::new(), "the other has their own choice to make");
+
+    let bread = |g: &mut Game| {
+        let seen = g.ask(0, json!({"ask": "trades"}));
+        let one = seen["fare"].as_array().unwrap().iter().find(|f| f["item"] == "barley_bread").unwrap().clone();
+        (one["have"].as_u64().unwrap(), one["left"].as_u64().unwrap())
+    };
+    let had = bread(&mut g).0;
+    assert_eq!(g.send(0, json!({"do": "eat", "item": "barley_bread"})), json!({"ok": true}));
+    g.run(60);
+    assert_eq!(bread(&mut g), (had - 1, 30));
+
+    // The scout walks faster, and their own screen knows it without being pulled back.
+    let start: Vec<_> = (0..2).map(|who| g.stage.players[who].client.me().pos).collect();
+    for player in &mut g.stage.players {
+        player.client.send(PlayerCommand::Move {
+            right: Axis::default(),
+            forward: Axis::new(127),
+            turn: 0,
+            jump: false,
+            sprint: false,
+        });
+    }
+    g.run(90);
+    let gone: Vec<i32> = (0..2).map(|who| g.stage.players[who].client.me().pos.z - start[who].z).collect();
+    assert!(gone[1] * 100 > gone[0] * 108, "{gone:?}");
+}

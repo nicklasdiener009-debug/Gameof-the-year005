@@ -268,6 +268,8 @@ impl World {
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
+            PlayerCommand::ChooseTrades { first, second } => self.choose_trades(who, [first, second]),
+            PlayerCommand::Eat { item } => self.eat(who, item),
             // Nor builds.
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } if self.hours.raids.carries(id).is_some() => {
                 Err(Refusal::Busy {})

@@ -3,7 +3,7 @@ use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{
-    Barter, BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId,
+    Barter, BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId, Trade,
 };
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ClockId, ItemId, StageId, TransportId, UnlockId};
@@ -271,6 +271,18 @@ wire_struct! {
         pub clocks: Vec<ClockNews>,
         /// The maker's mark of every team in the world.
         pub crests: Vec<(TeamId, u8)>,
+        /// Who of the team has trades or has eaten, by player in rising order.
+        pub folk: Vec<FolkNews>,
+    }
+}
+
+wire_struct! {
+    pub struct FolkNews {
+        pub player: PlayerId,
+        pub trades: Vec<Trade>,
+        /// What was eaten, and the minutes it still lasts.
+        pub meal: Option<(ItemId, u16)>,
+        pub drink: Option<(ItemId, u16)>,
     }
 }
 
@@ -579,6 +591,9 @@ impl ServerMessage {
                     && (news.clocks.iter())
                         .all(|c| c.bonus <= 4 && c.missing.len() <= MOST_WANTED && c.drawings.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.clocks.iter().map(|c| c.clock))
+                    && news.folk.len() <= MOST_WANTED
+                    && news.folk.iter().all(|f| f.trades.len() <= 2)
+                    && crate::kinds::rising(news.folk.iter().map(|f| f.player))
             }
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,

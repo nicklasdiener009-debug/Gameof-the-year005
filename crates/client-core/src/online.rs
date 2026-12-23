@@ -755,6 +755,7 @@ impl Online {
         // Walk again from there what the server hasn't seen yet.
         let mut again = Walker::at(you.pos);
         again.motion = motion;
+        again.knack = view.walker.knack;
         again.riding = you.ride.zip(ride).map(|(r, (entity, gait))| {
             let limits = self.rules.limits(&view.content, r.kind);
             Riding { entity, gait, limits }
@@ -786,6 +787,7 @@ impl Online {
         }
         self.words.1 += 1;
         let mut again = Walker::default();
+        again.knack = view.walker.knack;
         for a in &mut self.ahead {
             let swing = with_sword(&a.input);
             self.fights.step(&mut again, (&view.land, &view.building), &swing);

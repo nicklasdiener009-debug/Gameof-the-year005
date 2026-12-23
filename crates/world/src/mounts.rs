@@ -133,9 +133,11 @@ impl World {
 
     /// One step of all horses and hand carts. Gives who is on one, and where.
     pub(crate) fn ride(&mut self) -> BTreeMap<PlayerId, Pos> {
+        let pcts: BTreeMap<PlayerId, u32> = self.folk.keys().map(|p| (*p, self.knack(*p).ride_pct)).collect();
         let reins = |player: PlayerId| {
             let i = self.players.get(player).filter(|p| p.here)?.input;
-            Some(Reins { right: i.right, forward: i.forward, turn: i.turn, sprint: i.sprint })
+            let pct = pcts.get(&player).copied().unwrap_or(100);
+            Some(Reins { right: i.right, forward: i.forward, turn: i.turn, sprint: i.sprint, pct })
         };
         let outcomes = self.animals.step(&self.content, self.step, &reins, &*self.map, &(&*self.map, &self.building));
         for outcome in outcomes {

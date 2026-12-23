@@ -15,6 +15,7 @@ commands (`crates/api`), in fixed steps.
 | All fast checks | `tools/ci/check.py` (which crates may use which: `tools/ci/dependencies.toml`) |
 | Commands and what they do | `crates/api/src/command.rs`, `crates/world/src/commands.rs` |
 | Market prices | `crates/economy` (numbers: `market.json`), `crates/world/src/market.rs` |
+| Trades, meals and drinks | `crates/world/src/folk.rs`, `content/source/trades.json` |
 | Home trips | `crates/world/src/travel.rs`, `crates/trips` |
 | Expedition rounds | `crates/world/src/round.rs`, `crates/expeditions` |
 | Setting off from the game | `crates/menus/src/screens/gate.rs`, the use key in `crates/client-core/src/hands.rs`, two players in `crates/server/tests/expedition.rs` |

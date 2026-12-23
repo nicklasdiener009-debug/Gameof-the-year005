@@ -309,6 +309,10 @@ pub struct Game {
     pub body: Vec<BodyPart>,
     /// How the player chose to look: skin, without the cap, clothes dye.
     pub look: [u8; 3],
+    /// The trades of the player, by id; at most two.
+    pub trades: Vec<String>,
+    /// What the player has eaten or drunk, with the minutes it still lasts.
+    pub fed: Vec<(String, u32)>,
     pub treatments: Vec<Treatment>,
     pub deeds: Deeds,
     pub raid: Raid,

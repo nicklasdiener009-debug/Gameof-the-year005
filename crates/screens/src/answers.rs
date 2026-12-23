@@ -1,5 +1,6 @@
 //! Turns a question into an answer. `README.md` lists them.
 
+use crate::catalogue::Knack;
 use crate::start::Start;
 use crate::{
     count, line, plan, process, Amount, Catalogue, Clock, ClockState, Game, Open, Setup, Standing, Transport, Wish,
@@ -42,6 +43,7 @@ impl Screens {
             "factory" => Some(self.factory()),
             "body" => Some(self.body()),
             "character" => Some(json!({"look": self.game.look})),
+            "trades" => Some(self.trades()),
             "raid" => {
                 let mut answer = json!(self.game.raid);
                 answer["report"] = json!(self.game.raid_report.is_some());
@@ -408,6 +410,26 @@ impl Screens {
         json!({"stage": self.game.stage, "order": all.stage_order(&self.game.stage), "stages": all.stages.len(),
             "join_code": self.game.join_code, "mark": self.game.mark,
             "marks_taken": self.game.marks_taken, "delivery": delivery, "steps": steps})
+    }
+
+    /// The trades and what can be eaten and drunk, and what the player has of both.
+    fn trades(&self) -> Value {
+        let all = &self.all;
+        let changes = |k: &Knack| k.changes().iter().map(|(of, n)| json!({"of": of, "n": n})).collect::<Vec<_>>();
+        let trades: Vec<Value> = (all.trades.values())
+            .map(|t| {
+                json!({"id": t.id, "name": t.name, "description": t.description,
+                    "mine": self.game.trades.contains(&t.id), "changes": changes(t)})
+            })
+            .collect();
+        let fare: Vec<Value> = (all.fare.values())
+            .map(|f| {
+                let left = self.game.fed.iter().find(|(id, _)| *id == f.id).map_or(0, |(_, left)| *left);
+                json!({"item": f.id, "drink": f.drink, "have": self.game.carries(&f.id), "left": left,
+                    "changes": changes(f)})
+            })
+            .collect();
+        json!({"trades": trades, "fare": fare})
     }
 
     fn body(&self) -> Value {

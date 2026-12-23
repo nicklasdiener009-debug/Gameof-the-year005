@@ -6,6 +6,7 @@
   {"id": "tin_ore", "name": "Tin Ore", "form": "solid", "stage": "walls", "category": "ore", "raw": true, "value": 1, "stack": 100},
   {"id": "lead_ore", "name": "Lead Ore", "form": "solid", "stage": "walls", "category": "ore", "raw": true, "value": 1, "stack": 100},
   {"id": "hide", "name": "Raw Hide", "form": "solid", "stage": "walls", "category": "crop", "raw": true, "value": 1, "stack": 100},
+  {"id": "small_beer", "name": "Small Beer", "form": "solid", "stage": "walls", "category": "food", "stack": 20, "value": 3},
   {"id": "coke", "name": "Hard Coke", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 1},
   {"id": "coal_tar", "name": "Coal Tar", "form": "liquid", "stage": "walls", "category": "by_product", "color": "#17120f"},
   {"id": "pitch", "name": "Black Pitch", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 1},

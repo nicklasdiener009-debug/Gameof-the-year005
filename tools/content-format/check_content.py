@@ -18,7 +18,7 @@ TICK_MS = 50          # one simulation tick
 TICKS_PER_MIN = 1200
 MOST_BOXES = 32       # solid boxes of one structure
 KINDS = ("items", "recipes", "machines", "transports", "structures", "resources",
-         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts")
+         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "trades", "fare")
 ID = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*\Z")
 FORMS = ("solid", "liquid", "gas")
 FACINGS = ("north", "east", "south", "west", "up", "down")
@@ -151,6 +151,9 @@ solid_box = record({"from": vector(-5000, 10000), "to": vector(-5000, 10000)})
 leftovers = list_of(record({"item": identifier, "amount": integer(1), "per_fuel": integer(1)}), 1,
                     unique=lambda x: x["item"])
 COMMON_OPT = {"note": text}
+# What a trade, a meal or a drink changes, in percent of the same thing without.
+KNACK = {f"{n}_pct": integer(50, 300) for n in ("walk", "breath", "knock", "heal", "tend", "hand", "ride", "wall")}
+KNACK["bag_pct"] = integer(100, 250)
 
 
 def tasks(v):
@@ -257,6 +260,10 @@ FIELDS = {
          "fits": list_of(record({"machine": identifier, "from_tier": integer(0, 10)}), 1)},
         {"speed_pct": integer(1, 1000), "power_pct": integer(1, 1000), "free_run_every": integer(2, 250),
          "max_setting_pct": integer(1, 1000)}),
+    "trades": record(
+        {"id": one_of("porter", "scout", "surgeon", "mason", "smith", "rider", "duellist", "warden"), "name": text},
+        {"description": text, **KNACK}),
+    "fare": record({"id": identifier}, {"drink": boolean, **KNACK}),
     "balance": record(
         {"id": identifier, "value": integer(-2**53 + 1), "unit": text,
          "min": integer(-2**53 + 1), "max": integer(-2**53 + 1)}, COMMON_OPT),

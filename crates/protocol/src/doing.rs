@@ -77,6 +77,8 @@ impl Doing {
             Move { .. }
             | StopCrafting {}
             | SetCrest { .. }
+            | ChooseTrades { .. }
+            | Eat { .. }
             | GiveForUnlock { .. }
             | GiveForStage { .. }
             | GiveForClock { .. }

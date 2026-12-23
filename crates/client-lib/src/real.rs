@@ -457,6 +457,11 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         |d: &ff_client_core::Delivery| Some((content.item(d.item)?.id.clone(), d.all.saturating_sub(d.missing)));
     game.delivered = team.delivery.iter().filter_map(brought).collect();
     game.coins = team.coins;
+    let folk = client.player().and_then(|p| team.folk.iter().find(|f| f.player == p));
+    let trades = folk.into_iter().flat_map(|f| &f.trades);
+    game.trades = trades.map(|t| t.id().to_owned()).collect();
+    let fed = folk.into_iter().flat_map(|f| [f.meal, f.drink]).flatten();
+    game.fed = fed.filter_map(|(item, left)| Some((content.item(item)?.id.clone(), u32::from(left)))).collect();
     let offer = |o: &ff_client_core::Offer| {
         let item = content.item(o.item)?.id.clone();
         Some(ff_screens::Offer { item, price: o.price, left: o.left })
@@ -888,6 +893,14 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let speed = (now.speed != speed).then_some(PlayerCommand::SetSpeed { entity, speed });
             return Ok(recipe.into_iter().chain(speed).collect());
         }
+        "choose_trades" => {
+            let chosen = wish["trades"].as_array().ok_or("invalid")?;
+            let trade = |v: &Value| ff_content::Trade::from_id(v.as_str()?);
+            let chosen: Option<Vec<_>> = chosen.iter().map(trade).collect();
+            let chosen = chosen.filter(|c| c.len() <= 2).ok_or("invalid")?;
+            PlayerCommand::ChooseTrades { first: chosen.first().copied(), second: chosen.get(1).copied() }
+        }
+        "eat" => PlayerCommand::Eat { item: item()? },
         // All that is carried and still missing, item by item.
         "clock_bring" => {
             let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;

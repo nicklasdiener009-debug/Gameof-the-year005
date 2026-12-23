@@ -36,11 +36,15 @@ pub struct Reins {
     pub forward: i8,
     pub turn: u16,
     pub sprint: bool,
+    /// Speed that this rider gets out of the horse, in percent. 0 as 100.
+    pub pct: u32,
 }
 
 /// Speeds in parts of a millimetre in one step, turns in parts of a full turn.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Limits {
+    /// A rider can get more speed out of it: a horse, not a hand cart.
+    pub spurred: bool,
     pub fastest: i32,
     /// How much of the fastest it does without sprinting.
     pub easy_pct: u32,
@@ -243,6 +247,12 @@ pub fn ride(
     ground: &dyn Ground,
     solids: &dyn Solids,
 ) -> u32 {
+    let mut limits = *limits;
+    if limits.spurred && reins.pct > 0 {
+        let fast = i64::from(limits.fastest) * i64::from(reins.pct) / 100;
+        limits.fastest = fast.min(i64::from(FASTEST)) as i32;
+    }
+    let limits = &limits;
     let (asked, way) = wish(reins, gait.heading, limits);
     // Turning: slower the faster it goes. A sharp bend takes the speed out first.
     let off = i32::from(way.wrapping_sub(gait.heading) as i16);

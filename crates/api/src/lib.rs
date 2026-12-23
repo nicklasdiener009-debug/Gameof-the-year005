@@ -12,6 +12,7 @@ pub use command::{
     CRESTS,
 };
 pub use event::{Audience, Event};
+pub use ff_content::Trade;
 pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
 pub use trip::{Arrival, Size, TripId};
@@ -201,9 +202,11 @@ mod tests {
             ),
             (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
             (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
+            (PlayerCommand::ChooseTrades { first: Some(Trade::Porter {}), second: None }, &[56, 1, 1, 0]),
+            (PlayerCommand::Eat { item: ItemId(300) }, &[57, 172, 2]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (49, 51), (54, 55), (58, 58)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (49, 51), (54, 58)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },

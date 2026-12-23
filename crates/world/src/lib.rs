@@ -15,6 +15,7 @@ mod crests;
 mod defences;
 mod fights;
 mod guards;
+mod folk;
 mod lessons;
 mod market;
 mod mounts;
@@ -67,6 +68,7 @@ pub struct World {
     animals: Animals,
     carts: Carts,
     fights: Fights,
+    folk: folk::AllFolk,
     parcels: BTreeMap<EntityId, Parcel>,
     /// Chests at places that were taken from.
     emptied: caches::Emptied,
@@ -114,6 +116,7 @@ impl World {
             animals,
             carts,
             fights,
+            folk: Default::default(),
             parcels: BTreeMap::new(),
             market,
             crests: BTreeMap::new(),
@@ -134,6 +137,7 @@ impl World {
     /// One step of a 60th of a second.
     pub fn advance(&mut self) {
         let before = self.expedition.as_ref().map(|_| self.bodies().map(|(id, p)| (id, p.pos)).collect());
+        self.set_paces();
         let mut carried = self.ride();
         for player in self.fights.held() {
             if let Some(p) = self.players.get(player) {

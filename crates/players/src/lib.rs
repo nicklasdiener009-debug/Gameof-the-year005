@@ -77,6 +77,9 @@ struct Who {
     queue: VecDeque<(RecipeId, u16)>,
     /// Steps left of the first run in the queue, once it has begun, and what has left the
     /// bag for it. Its recipe may ask for something else by now.
+    /// How fast they walk and make things, in percent. It comes from their trades and their
+    /// meal, and whoever holds the players sets it before each step: it is not saved.
+    pace: (u32, u32),
     working: Option<(u32, Vec<Stack>)>,
 }
 
@@ -133,6 +136,7 @@ impl Who {
             mining: None,
             queue: VecDeque::new(),
             working: None,
+            pace: (100, 100),
         }
     }
 
@@ -160,7 +164,8 @@ impl Who {
         let stacks = |list: &Amounts| list.iter().map(|&(item, amount)| Stack { item, amount }).collect::<Vec<_>>();
         if self.working.is_none() {
             self.player.bag.take(&recipe.inputs).ok()?;
-            let steps_left = recipe.ticks.saturating_mul(STEPS_PER_TICK as u32);
+            let steps = recipe.ticks.saturating_mul(STEPS_PER_TICK as u32);
+            let steps_left = (u64::from(steps) * 100 / u64::from(self.pace.1.max(1))).max(1) as u32;
             self.working = Some((steps_left, stacks(&recipe.inputs)));
         }
         let (steps_left, _) = self.working.as_mut()?;
@@ -201,6 +206,7 @@ impl Who {
             mining: Wire::get(r)?,
             queue: Wire::get(r)?,
             working: Wire::get(r)?,
+            pace: (100, 100),
         };
         let mining = new.mining.is_none_or(|(i, n)| content.item(i).is_some() && n < MINE_STEPS);
         let away = if here { !put_away } else { input == Input::default() && new.mining.is_none() };
@@ -289,6 +295,13 @@ impl Players {
 
     pub fn bag_mut(&mut self, player: PlayerId) -> Option<&mut Bag> {
         self.all.get_mut(&player).map(|w| &mut w.player.bag)
+    }
+
+    /// How fast this player walks and makes things, in percent.
+    pub fn set_pace(&mut self, player: PlayerId, walk: u32, hand: u32) {
+        if let Some(who) = self.all.get_mut(&player) {
+            who.pace = (walk, hand);
+        }
     }
 
     pub fn set_input(&mut self, player: PlayerId, input: Input) -> Result<(), Refusal> {
@@ -380,7 +393,8 @@ impl Players {
         let mut done = Vec::new();
         for (&player, who) in self.all.iter_mut().filter(|(_, w)| !w.player.put_away) {
             if !carried.contains_key(&player) {
-                walk::step(&mut who.player.pos, &mut who.motion, &who.player.input, ground, solids);
+                let (pace, input) = (who.pace.0, &who.player.input);
+                walk::step(&mut who.player.pos, &mut who.motion, input, pace, ground, solids);
             }
             if !who.player.here {
                 continue;
