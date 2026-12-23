@@ -908,6 +908,10 @@ impl Slow {
                 t.kind == TransportKind::Sorter && exit && fits
             }
             SiteChange::Take { entity, item, amount } => {
+                if let Some(b) = self.belts.get(entity) {
+                    let riding = b.items.iter().filter(|i| i.0 == *item).count() as u32;
+                    return self.solid(*item) && (1..=riding).contains(amount);
+                }
                 let Some(n) = self.nodes.get(entity) else { return false };
                 let have: u32 = [&n.parked, &n.output, &n.input].iter().map(|b| count(b, *item)).sum();
                 let have = have + n.held.iter().filter(|h| **h == Some(*item)).count() as u32;
@@ -1143,6 +1147,15 @@ impl Slow {
             }
             SiteChange::Online { team, online: true } => drop(self.online.insert(team)),
             SiteChange::Online { team, online: false } => drop(self.online.remove(&team)),
+            SiteChange::Take { entity, item, amount } if self.belts.contains_key(&entity) => {
+                let mut left = amount;
+                self.belts.get_mut(&entity).unwrap().items.retain(|i| {
+                    let goes = i.0 == item && left > 0;
+                    left -= u32::from(goes);
+                    !goes
+                });
+                out = vec![Stack { item, amount }];
+            }
             SiteChange::Take { entity, item, amount } => {
                 let n = self.nodes.get_mut(&entity).unwrap();
                 let mut left = amount;

@@ -102,6 +102,21 @@ impl Belt {
         }
     }
 
+    /// A player takes goods off, those nearest the end first. All others stay where they are
+    /// and move on from there.
+    pub fn take(&mut self, item: ItemId, amount: u32, now: u64) {
+        let mut left = amount;
+        let mut at: Vec<(ItemId, u32)> = self.items(now).collect();
+        at.retain(|r| {
+            let goes = r.0 == item && left > 0;
+            left -= u32::from(goes);
+            !goes
+        });
+        (self.left, self.waiting) = (0, false);
+        self.riders.clear();
+        at.into_iter().for_each(|(item, p)| self.push(item, now - u64::from(p)));
+    }
+
     /// Items with the ticks they have travelled, from the end to the start.
     pub fn items(&self, now: u64) -> impl Iterator<Item = (ItemId, u32)> + '_ {
         self.riders.iter().enumerate().map(move |(i, r)| (r.item(), self.travelled(i as u64, *r, now)))

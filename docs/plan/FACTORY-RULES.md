@@ -40,7 +40,7 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | A splitter or merger can be set onto a running belt | The belt has to be removed first | missing | 5 |
 | Belts need no power | None | same | |
 | You can walk on belts and they carry you | Belts are not solid: you walk through them (`Building::solid`) | missing | 8 |
-| Goods can be taken off a belt by hand *(not confirmed; the wiki says only that it can't be done on lifts)* | Refused: `Take` works on machines and chests only | missing | 5 |
+| Goods can be taken off a belt by hand *(not confirmed; the wiki says only that it can't be done on lifts)* | The use key at a belt or lift takes all of the sort nearest its end (`the_use_key_takes_the_goods_off_a_belt`). Raiders can't | same | 5 |
 | Belts may overlap other things, with a warning | Belts may cross belts, without a warning. Belts through machines and walls are refused | on purpose: a wall that belts slip through is no wall in a raid | 7 |
 
 ## Splitters, mergers and sorting
@@ -211,7 +211,7 @@ Tests: one small factory per reason; the share of time equals that of the slow r
 Goal: the proposal above. Files: `crates/factory/src/{power,state}.rs`, `crates/api` (`ResetPower`, two events), SIMULATION.md, `content/data/balance`.
 Tests: 14 seconds of shortage break nothing, 15 do; one second of enough supply starts the count anew; after a repair without less load it breaks again; no fuel anywhere breaks nothing; no single stolen key part breaks a pin; straining and broken survive saving; the count is the same in long stretches.
 
-**5. Replace in place. Belts and lifts are built (`Replace`, no button yet). Open: mines, splitters, mergers and posts, taking goods off.** (simulation core, building)
+**5. Replace in place. Belts and lifts are built (`Replace`, no button yet). Taking goods off is built. Open: splitters, mergers and posts.** (simulation core, building)
 Goal: a better belt, lift or mine over the old one, both ways; a splitter, merger or post onto a running belt; take goods off a belt. Pay the difference.
 Files: `crates/api` (`Upgrade`), `crates/factory/src/{belt,site}.rs`, `crates/building/src/lib.rs`, `crates/world`.
 Tests: goods stay on the belt in order and at the same place in metres; nothing appears or vanishes over random replacing; cost and refund add up; a refused replacement changes nothing.

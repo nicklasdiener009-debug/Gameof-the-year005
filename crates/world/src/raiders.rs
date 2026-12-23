@@ -422,6 +422,10 @@ impl World {
     pub(crate) fn fill_sack(&mut self, who: Who, entity: EntityId, stack: Stack) -> Result<(), Refusal> {
         self.within_reach(who, entity)?;
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
+        // Goods on the move are no raider's: a sack is filled at what stands.
+        if matches!(built.shape, Shape::Line { .. }) {
+            return Err(Refusal::NotPossibleHere {});
+        }
         let (owner, site) = (built.team, built.site);
         let item = self.content.item(stack.item).ok_or(Refusal::NoSuchThing {})?;
         if item.form != Form::Solid {
