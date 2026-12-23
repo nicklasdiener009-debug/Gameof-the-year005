@@ -82,7 +82,16 @@
      "shingle_roof",
      "shingle_ridge",
      "timber_gable",
-     "timber_gable_half"
+     "timber_gable_half",
+     "name_board",
+     "fingerpost",
+     "lamp_post",
+     "rail_fence",
+     "hedge",
+     "flower_box",
+     "bench",
+     "trestle_table",
+     "boardwalk"
     ]
    },
    "tasks": [
@@ -209,6 +218,10 @@
     ],
     "machines": [
      "hearth"
+    ],
+    "structures": [
+     "brazier",
+     "rain_barrel"
     ]
    },
    "tasks": [
@@ -589,7 +602,17 @@
    "shaft_1"
   ],
   "structures": [
+   "bench",
+   "boardwalk",
+   "brazier",
+   "fingerpost",
+   "flower_box",
+   "hedge",
+   "lamp_post",
+   "name_board",
    "plank_floor",
+   "rail_fence",
+   "rain_barrel",
    "shingle_ridge",
    "shingle_roof",
    "timber_door",
@@ -598,7 +621,8 @@
    "timber_ladder",
    "timber_post",
    "timber_stairs",
-   "timber_wall"
+   "timber_wall",
+   "trestle_table"
   ],
   "items": [
    "barley",

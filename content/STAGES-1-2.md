@@ -55,6 +55,15 @@ A machine works for you as long as it has turning force. A horse mill gives that
 - **To build, Shingle Ridge:** 5 Plank, 4 Oak Peg, 1 Timber Beam; 300 health
 - **To build, Boarded Gable:** 2 Plank, 2 Oak Peg; 300 health
 - **To build, Boarded Half Gable:** 3 Plank, 2 Oak Peg; 300 health
+- **To build, Name Board:** 2 Plank, 2 Forged Nail; 100 health
+- **To build, Fingerpost:** 1 Timber Beam, 2 Plank; 100 health
+- **To build, Lamp Post:** 1 Iron Bar, 2 Plank; 150 health
+- **To build, Rail Fence:** 2 Plank, 2 Oak Peg; 150 health
+- **To build, Hedge:** 2 Plank, 2 Oak Peg; 100 health
+- **To build, Flower Box:** 3 Plank, 2 Forged Nail; 100 health
+- **To build, Bench:** 3 Plank, 4 Oak Peg; 100 health
+- **To build, Trestle Table:** 4 Plank, 4 Oak Peg; 100 health
+- **To build, Boardwalk:** 3 Plank, 2 Oak Peg; 300 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -86,6 +95,8 @@ One product feeds the next. Ore becomes bars, and bars become nails and straps. 
 - **Costs:** 30 Iron Bar, 20 Timber Beam
 - **By hand:** about 2 minutes of making and 75 raw pieces to gather, for one player
 - **Machine, Smelting Hearth:** built from 12 Plank, 8 Iron Strap, 20 Limestone; uses 5 kW
+- **To build, Brazier:** 2 Iron Strap; 150 health
+- **To build, Rain Barrel:** 4 Plank, 1 Iron Strap; 150 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -216,6 +227,8 @@ Cloth is a long chain: field, comb, spin, weave. Work back from the loom and cou
 - **Costs:** 50 Pegged Frame, 150 Linen Thread, 60 Copper Bar
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Joiner's Bench, 1 Trip Mill, 1 Smelting Hearth (26 kW)
 - **Machine, Weaving Shed:** built from 4 Pegged Frame, 6 Rope Pulley, 20 Oak Peg; uses 10 kW
+- **To build, Banner:** 1 Timber Beam, 1 Linen Cloth; 100 health
+- **To build, Pennant Line:** 2 Laid Rope, 1 Linen Cloth; 50 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -422,6 +435,7 @@ Steel takes two melts: ore to pig iron, then pig iron to steel. Slag comes out a
 - **To build, Stone Pillar:** 2 Dressed Stone, 1 Lime Mortar; 900 health
 - **To build, Workshop Wall:** 8 Brick, 2 Lime Mortar; 700 health
 - **To build, Workshop Door:** 8 Brick, 2 Lime Mortar, 2 Iron Fitting; 700 health
+- **To build, Iron Railing:** 3 Iron Bar; 400 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
