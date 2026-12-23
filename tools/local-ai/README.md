@@ -32,7 +32,12 @@ It stops the build station (`tools/unreal/`) meanwhile and starts it again after
 - After each try `night.py` looks again: any other change throws the job away.
 - `night.py` pushes only to a new branch `local-ai/<job>`, never to main, and never with force. The pull request is
   a draft and says that nobody has reviewed it.
-- The tests it writes are run on the computer with your user's rights, like any program. The review comes afterwards.
+- The tests it writes are run on the computer with your user's rights, and the review comes afterwards. So a test
+  that uses more of `std` than collections and other plain things, or `unsafe`, macros of its own or other files, is
+  refused before it is run. That is a filter, not a wall. GitHub itself refuses a direct push to main.
+- OpenCode gets a home folder of its own, so it reads nothing of your settings.
+- Commits are by `local-ai`, in UTC. The pull requests are opened by the GitHub account signed in at the computer,
+  and that name is public.
 
 ## Jobs
 

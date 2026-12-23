@@ -37,6 +37,11 @@ SERVER = [
     [],
 ]
 CONTEXT = 65536
+# A test of a game rule needs none of these, and with them it could reach the rest of the computer when it is run.
+# Of std only these; anything else of it, also under another name or through a *, is refused.
+REACHES_OUT = re.compile(r"\bstd\b(?!\s*::\s*(borrow|cmp|collections|convert|fmt|iter|num|ops|str|string|vec)\b)"
+                         r"|\br#|/\*|\bmacro_rules\b|\bunsafe\b|\bextern\b|\b(include\w*|env|option_env|asm)\s*!"
+                         r"|#\s*!?\s*\[\s*path\b|\bmod\s+\w+\s*;")
 
 
 class Stopped(Exception):
@@ -76,6 +81,7 @@ What to test: {job["what"]}
 Read these first: {reading}. Read the crate's lib.rs and its Cargo.toml too.
 
 Rules:
+- Of std only collections, cmp, convert, fmt, iter, num, ops, str, string, vec and borrow. No /* */ comments,\n  no raw strings, no macro_rules, unsafe, include! or modules in other files.
 - At least {job["least"]} #[test] functions, each checking one behaviour with exact expected values taken from the code.
 - Use only the crate's public items and the crates it already depends on. No new dependencies.
 - No #[ignore], no HashMap or HashSet, no floats, no clock, no random numbers other than ff_base's.
@@ -97,6 +103,9 @@ def weak(text, least):
         return f"{count} tests, at least {least} are asked for"
     if re.search(r"#\[\s*(ignore|cfg)\b", code):
         return "a test is switched off with #[ignore] or #[cfg]"
+    if REACHES_OUT.search(text):  # comments too: taking them out can take code with them
+        return ("tests may use of std only collections and other plain things, and no /* */, r#, macro_rules, "
+                "unsafe, include! or modules in other files")
 
 
 class Night:
@@ -166,7 +175,9 @@ class Night:
         home = self.ai / "home"
         home.mkdir(exist_ok=True)
         (self.ai / "opencode.json").write_text(json.dumps(config(self.file, self.port), indent=2), "utf-8")
+        # A home of its own: it would read the person's own instructions and settings, and those of Claude.
         env = self.environment() | {
+            "HOME": str(home), "USERPROFILE": str(home), "OPENCODE_DISABLE_CLAUDE_CODE": "1",
             "OPENCODE_CONFIG": str(self.ai / "opencode.json"), "OPENCODE_DISABLE_PROJECT_CONFIG": "1",
             "XDG_CONFIG_HOME": str(home / "config"), "XDG_DATA_HOME": str(home / "data"),
             "XDG_STATE_HOME": str(home / "state"), "XDG_CACHE_HOME": str(home / "cache"),
@@ -240,8 +251,11 @@ class Night:
         branch = BRANCH + job["id"]
         bugs = [line for line in (self.repo / job["file"]).read_text("utf-8").splitlines() if line.startswith("// BUG:")]
         self.git("add", "--", job["file"])
-        self.git("-c", "user.name=local-ai", "-c", "user.email=local-ai@invalid", "commit", "--quiet", "--no-verify",
-                 "-m", f"Tests for {job['id']}, written by a local model")
+        now = f"{int(time.time())} +0000"  # not the computer's time zone
+        subprocess.run(["git", "-c", f"core.hooksPath={os.devnull}", "-c", "user.name=local-ai", "-c",
+                        "user.email=local-ai@invalid", "-c", "commit.gpgsign=false", "commit", "--quiet", "--no-verify",
+                        "-m", f"Tests for {job['id']}, written by a local model"], cwd=self.repo, check=True,
+                       capture_output=True, env=os.environ | {"GIT_AUTHOR_DATE": now, "GIT_COMMITTER_DATE": now})
         self.git("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}")
         body = (f"Written by a local model ({MODEL}), not yet reviewed. Do not merge before a review.\n\n"
                 f"Job: {job['what']}\n\nGreen on the computer that wrote it: cargo test and clippy for ff-{job['crate']}."
@@ -362,6 +376,9 @@ def main():
         night.work_through(json.loads((night.repo / "tools/local-ai/jobs.json").read_text("utf-8"))["jobs"], words.jobs)
     except (Stopped, KeyboardInterrupt):
         print("Stopped.")
+    except Exception as error:  # the build station is started again all the same
+        print(f"Something went wrong: {error}")
+        return 10 if was_running else 1
     finally:
         if server and server.poll() is None:
             station.stop(server)

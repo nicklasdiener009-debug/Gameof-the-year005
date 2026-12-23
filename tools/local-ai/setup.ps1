@@ -71,7 +71,7 @@ $release = Invoke-RestMethod "https://api.github.com/repos/ggml-org/llama.cpp/re
 $wanted = $release.assets | Where-Object { $_.name -match "-win-cuda-12[\d.]*-x64\.zip$" }
 if ($wanted.Count -lt 2) { throw "llama.cpp $($release.tag_name) has no build for CUDA 12: see https://github.com/ggml-org/llama.cpp/releases" }
 foreach ($asset in $wanted) {
-    Invoke-WebRequest $asset.browser_download_url -OutFile "$Ai\$($asset.name)"
+    Invoke-WebRequest -UseBasicParsing $asset.browser_download_url -OutFile "$Ai\$($asset.name)"
     if ($asset.digest -and "sha256:$((Get-FileHash "$Ai\$($asset.name)").Hash)" -ne $asset.digest) { throw "$($asset.name) arrived damaged" }
     Expand-Archive "$Ai\$($asset.name)" "$Ai\bin\llama" -Force
     Remove-Item "$Ai\$($asset.name)"
@@ -79,7 +79,7 @@ foreach ($asset in $wanted) {
 
 Say "Getting OpenCode $OpenCode, which lets the model read and edit files"
 $package = "$Ai\opencode.tgz"
-Invoke-WebRequest "https://registry.npmjs.org/opencode-windows-x64/-/opencode-windows-x64-$OpenCode.tgz" -OutFile $package
+Invoke-WebRequest -UseBasicParsing "https://registry.npmjs.org/opencode-windows-x64/-/opencode-windows-x64-$OpenCode.tgz" -OutFile $package
 if ((Get-FileHash $package).Hash -ne $OpenCodeSha256) { throw "OpenCode arrived damaged or is not the file we tried" }
 Invoke-Checked tar @("-xzf", $package, "-C", "$Ai\bin\opencode", "--strip-components=2", "package/bin")
 Remove-Item $package

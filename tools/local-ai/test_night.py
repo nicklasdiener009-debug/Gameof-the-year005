@@ -83,6 +83,13 @@ class NightTest(unittest.TestCase):
         self.assertIn("switched off", self.asked[2])
         self.assertEqual(self.branches(), ["main"])
 
+    def test_a_test_that_reaches_out_is_never_run(self):
+        for line in ("use std::process::Command;", "use std::{collections::BTreeMap, fs};", "use std as s;",
+                     "fn c() { unsafe {} }", "include!(\"x\");", "#[path = \"x\"] mod y;", "use std::*;", "std::r#fs::read(1);",
+                     "const S: &str = \"//\"; fn c() { std::fs::read(S); }", "std/**/::fs::read(1);", "macro_rules! m {}"):
+            self.assertIn("tests may use of std only", night.weak(GOOD + line, 2) or "", line)
+        self.assertIsNone(night.weak(GOOD + "use std::collections::BTreeMap;", 2))
+
     def test_a_red_test_is_never_pushed(self):
         worker = self.night({JOB["file"]: GOOD})
         worker.red = "cargo test failed"
