@@ -110,7 +110,9 @@ int main() {
     CHECK(ff_hold_blueprint(client, "factory fighter blueprint 2", nullptr) == -1 && ff_hold_blueprint(client, nullptr, nullptr) == 0);
     CHECK(ff_hold_blueprint(client, text, &line) == 1 && line == 0);
     const uint32_t first = built;
-    hands = frame(FF_KEY_PLACE);
+    // Like a single thing it may become a row until the button is let go.
+    CHECK(!felt(frame(FF_KEY_PLACE), FF_FELT_STRIKES));
+    hands = frame(0);
     CHECK(hands->left_count == 1 && hands->left_why == FF_OK);
     for (int i = 0; i < 10; i++) hands = frame(0);
     CHECK(built != first && hands->left_count == 0);
