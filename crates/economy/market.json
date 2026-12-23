@@ -1,0 +1,17 @@
+{
+  "low": 60, "high": 140, "response": 40, "step": 10,
+  "fullCoins": 5000, "tail": 20,
+  "goods": [
+    ["brick", "kiln", 700],
+    ["plank", "saw", 400],
+    ["rope", "cordage", 200],
+    ["gearbox", "assembly", 200]
+  ],
+  "weights": [
+    ["barrel", 1480], ["rock_oil", 20], ["barrel_of_rock_oil", 1880],
+    ["barrel_of_amber_oil", 1500], ["barrel_of_lamp_oil", 1500],
+    ["barrel_of_ink", 1500], ["barrel_of_quicksilver", 1500],
+    ["pitch", 200], ["wool", 200], ["marble", 350],
+    ["marble_slab", 400], ["rough_garnet", 200]
+  ]
+}

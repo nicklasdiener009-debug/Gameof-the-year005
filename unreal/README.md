@@ -66,7 +66,8 @@ draws them without Unreal. The moments of smoke and fire come from a small simul
 
 A model says where it gives off what, with empty nodes: `fire_1`, `smoke_1`, `steam_1`, `sparks_1`, `dust_1`. Extras:
 `size` makes one larger or smaller (1). For sparks `per` is how many strokes fall in one cycle of 24 turns of the shaft, a
-whole number, and `at` at which share of a stroke it strikes. They only show while the machine works.
+whole number, and `at` at which share of a stroke it strikes. They only show while the machine works. A plain piece, which stands in for a machine without a finished model, takes its
+marks and chimneys from `WORKS` in `Make/factory_parts/standin.py`.
 
 Rain and leaves follow `ff_weather`, the same for every player. `-FFWeather=hour=18.5,rain=0.6` holds the weather still
 for a film; without it, runs without a person have none.

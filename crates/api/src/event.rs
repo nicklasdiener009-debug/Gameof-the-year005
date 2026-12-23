@@ -46,6 +46,12 @@ wire_enum! {
         /// For the raided team, also for members in another world when the tool is that loud.
         /// Only a mirror tower knows the site and how many raiders it sees.
         31 AlarmRang { tool: EntityId, site: Option<SiteId>, raiders: Option<u8> },
+        /// To the raider: the defence tool they worked on is out of order.
+        59 ToolBeaten { tool: EntityId },
+        /// To the raider: what they pulled at was a false key part.
+        60 WasFalse { machine: EntityId },
+        /// To the raider: their touchstone says that this machine is real.
+        61 WasReal { machine: EntityId },
         /// It was hurt too much and lies down for a while. Until then anybody can open its
         /// luggage. `thrown` rode it.
         40 HorseDown { entity: EntityId, thrown: Option<PlayerId> },

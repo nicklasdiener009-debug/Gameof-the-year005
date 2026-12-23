@@ -278,8 +278,18 @@ impl World {
                     self.part_back(raid, machine, part);
                     continue;
                 }
-                // Tools can't be placed yet.
-                Outcome::ToolBeaten { .. } | Outcome::WasFalse { .. } | Outcome::WasReal { .. } => continue,
+                Outcome::ToolBeaten { player, tool, .. } => {
+                    self.tool_beaten(player, tool);
+                    continue;
+                }
+                Outcome::WasFalse { player, machine, .. } => {
+                    self.tell(player, Event::WasFalse { machine });
+                    continue;
+                }
+                Outcome::WasReal { player, machine, .. } => {
+                    self.tell(player, Event::WasReal { machine });
+                    continue;
+                }
             };
             self.tell_team(team, event);
         }
