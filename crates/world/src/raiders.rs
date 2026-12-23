@@ -376,7 +376,7 @@ impl World {
         if raid >= OWN_RAIDS || self.hours.raiders.matches.values().any(|m| m.raiding == raid) {
             return Err(Refusal::NotPossibleHere {});
         }
-        self.may_set_off(who.id)?;
+        self.may_depart(who.id)?;
         let now = self.tick();
         let hours = &mut self.hours;
         hours.raids.cross(&hours.rules, now, RaidId(raid), who.id, who.team)

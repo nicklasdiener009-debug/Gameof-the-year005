@@ -1207,7 +1207,9 @@ impl FfClient {
                 | Event::Clashed { .. }
                 | Event::Fell { .. }
                 | Event::GotUp { .. }
-                | Event::NewBreath { .. } => return,
+                | Event::NewBreath { .. }
+                // the C interface learns of rounds with the menus
+                | Event::TripOver { .. } => return,
                 // Raid news, numbered as the events are.
                 Event::SignedUp { hour, agreed, needed } => {
                     (new.what, new.item, new.amount, new.number) = (20, hour as i32, agreed.into(), needed.into())

@@ -18,6 +18,10 @@ const LONGEST_REASON: usize = 1000;
 /// Bytes.
 pub const LONGEST_WORLD_NAME: usize = 120;
 pub const MOST_TEAMS_TOLD: usize = 64;
+/// More than a team can have online.
+pub const MOST_PARTY: usize = 16;
+/// Chests told at once.
+pub const MOST_CHESTS: usize = 64;
 
 messages! {
     /// From server to client.
@@ -27,9 +31,11 @@ messages! {
         /// out, 0 if none. `same_run`: no other program of this player has given commands
         /// since the last connection, so the numbers up to `done` mean the same to both
         /// sides. `map` is the hash of the map pack: walking is only predicted
-        /// rightly on the same land. `code` lets others into this team.
+        /// rightly on the same land. `code` lets others into this team. `world` is the number of
+        /// the world this is: when it is another than before, the player has crossed over.
         1 Welcome {
             player: PlayerId, team: TeamId, step: u64, done: u32, same_run: bool, map: StateHash, code: JoinCode,
+            world: u64,
         } Reliable 128;
         /// What became of commands. Sent only when it is safely on the server's disk.
         2 Answers { list: Vec<Answered> } Reliable 2048;
@@ -91,6 +97,13 @@ messages! {
         /// Parcels of the own team in sight: those that are new, fell or had something
         /// taken out, and those that are gone.
         32 Parcels { list: Vec<ParcelSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// At home, to the members of a team, whenever it changes: who of them wants to set
+        /// off, and why they can't although they want to.
+        38 Party { ready: Vec<PlayerId>, why: Option<Refusal> } Reliable 128;
+        /// In a round, whenever it changes. `exits_open` and `ends` are steps of this world,
+        /// `leaves` the step at which the exit lets this player out. `chests` are those
+        /// within reach of the eye, 10 m: number, item and how many.
+        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
     }
 }
 
@@ -119,6 +132,9 @@ wire_enum! {
         20 Version {},
         21 Map {},
         22 Stranger {},
+        /// The player goes to another world of this server: connect again at once, with the
+        /// same `Hello`.
+        23 Crossing {},
     }
 }
 
@@ -557,6 +573,8 @@ impl ServerMessage {
             Self::Bye { reason, .. } => reason.len() <= LONGEST_REASON,
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
             Self::Welcome { code, .. } => code.fits(),
+            Self::Party { ready, .. } => ready.len() <= MOST_PARTY,
+            Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }

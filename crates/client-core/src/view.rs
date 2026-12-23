@@ -73,6 +73,27 @@ pub enum Note {
     Event(Event),
 }
 
+/// At home, before setting off into a round.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Party {
+    /// Those of the own team who want to set off.
+    pub ready: Vec<PlayerId>,
+    /// Why they can't although they want to.
+    pub why: Option<Refusal>,
+}
+
+/// What the server tells of the round one is in.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct RoundNews {
+    /// Steps of the round's world, as in `Health`.
+    pub exits_open: u64,
+    pub ends: u64,
+    /// When the exit lets this player out.
+    pub leaves: Option<u64>,
+    /// Those within 10 m: number, item and how many. `PlayerCommand::Take` takes from one.
+    pub chests: Vec<(EntityId, ItemId, u32)>,
+}
+
 /// The own body.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Me {
@@ -207,6 +228,10 @@ pub struct View {
     pub join_code: JoinCode,
     /// Counts the changes of `unlocks`, `progress` and `join_code`.
     pub learned: u64,
+    /// At home: who of the team wants to set off.
+    pub party: Option<Party>,
+    /// In a round.
+    pub round: Option<RoundNews>,
     pub notes: Vec<Note>,
 }
 
@@ -243,8 +268,27 @@ impl View {
             part_lies: None,
             join_code: JoinCode::default(),
             learned: 0,
+            party: None,
+            round: None,
             notes: vec![],
         }
+    }
+
+    /// The player is in another world now. What was built has been hidden already; what
+    /// the keys hold stays.
+    pub fn leave_world(&mut self) {
+        let input = self.walker.input;
+        let fresh = Self::new(self.content.clone(), self.land.clone());
+        self.walker = fresh.walker;
+        self.walker.input = input;
+        (self.swing, self.pressed, self.armed) = (None, 0, false);
+        (self.swords, self.others, self.vehicles, self.carts) = (vec![], vec![], vec![], vec![]);
+        (self.hands, self.index, self.slots, self.routes) = (fresh.hands, fresh.index, vec![], fresh.routes);
+        (self.health, self.does, self.part_lies) = (fresh.health, fresh.does, None);
+        self.parcels = fresh.parcels;
+        (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
+        (self.party, self.round) = (None, None);
+        self.learned += 1;
     }
 
     pub fn end(&mut self, why: End, words: String) {

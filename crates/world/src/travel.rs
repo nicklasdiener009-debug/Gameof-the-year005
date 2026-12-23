@@ -48,9 +48,12 @@ impl World {
         self.travel.as_ref().map(|t| &t.trips)
     }
 
-    /// Whether this player is free to go to another world.
-    pub(crate) fn may_set_off(&self, player: PlayerId) -> Result<(), Refusal> {
+    /// Whether this player could set off now: `Depart` refuses for the same reasons.
+    pub fn may_depart(&self, player: PlayerId) -> Result<(), Refusal> {
         let p = self.players.get(player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
+        if self.expedition.is_some() {
+            return Err(Refusal::NotPossibleHere {});
+        }
         // Going on a raid leaves the own land behind on purpose.
         let bound = !self.hours.raids.is_raided(p.team) && self.hours.raids.is_bound(p.team);
         if (self.body_has_to_stay(player) && !bound)
@@ -60,6 +63,7 @@ impl World {
             || self.fights.has_fallen(player)
             || self.animals.all().any(|(_, m)| m.rider == Some(player))
             || self.players.crafting(player).next().is_some()
+            || self.trips().is_some_and(|t| t.away(player).is_some())
         {
             return Err(Refusal::Busy {});
         }
@@ -69,12 +73,12 @@ impl World {
     pub(crate) fn depart(&mut self, player: PlayerId, home: u64, host: u64) -> Result<(), Refusal> {
         // Asked again for a raider who has crossed: they may have picked something up since.
         // Then they didn't go, and can cross anew.
-        if let Err(no) = self.may_set_off(player) {
+        if let Err(no) = self.may_depart(player) {
             let now = self.tick();
             self.hours.raids.home_again(&self.hours.rules, now, player, true);
             return Err(no);
         }
-        let p = self.players.get(player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
+        let p = self.players.get(player).expect("checked");
         let mut goods = Goods::new();
         for s in p.bag.slots().iter().flatten() {
             *goods.entry(s.item).or_default() += u64::from(s.amount);

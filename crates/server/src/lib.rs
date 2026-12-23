@@ -14,7 +14,9 @@ mod guesses;
 mod guest;
 mod hours;
 pub mod matchmaking;
+mod place;
 pub mod program;
+mod rounds;
 mod run;
 mod server;
 
