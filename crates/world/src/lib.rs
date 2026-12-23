@@ -13,6 +13,7 @@ mod commands;
 mod crests;
 mod defences;
 mod fights;
+mod guards;
 mod lessons;
 mod market;
 mod mounts;

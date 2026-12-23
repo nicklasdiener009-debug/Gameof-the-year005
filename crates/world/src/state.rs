@@ -55,7 +55,7 @@ const LAYOUTS: [(u32, u16); 15] = [
     (SITE, 1),
     (PARCELS, 1),
     (TRIPS, 1),
-    (ROUND, 1),
+    (ROUND, 2),
     (MARKET, 1),
     (CRESTS, 1),
 ];
@@ -248,8 +248,8 @@ impl World {
         if self.players.all().any(|(_, p)| self.progress.team(p.team).is_none()) {
             return Err("players: a player's team has no progress".into());
         }
-        let at = |p| self.players.get(p).map(|p| p.pos);
-        if self.fights.everybody().any(|p| at(p).is_none()) || !self.fights.fits(at) {
+        let there = |p| self.body_of(p).map(|b| b.pos);
+        if self.fights.everybody().any(|p| there(p).is_none()) || !self.fights.fits(there) {
             return Err("fights: they don't fit to the players".into());
         }
         for team in self.players.all().map(|(_, p)| p.team) {
