@@ -1,4 +1,5 @@
 use super::*;
+use crate::TeamShare;
 use ff_api::*;
 use ff_base::{Bad, Pos, Rng, StateHash, Wire};
 use ff_content::*;
@@ -203,12 +204,14 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         missing: vec![(ItemId(4), 5)],
                         drawings: vec![UnlockId(6)],
                     }],
+                    great_clock: 3,
+                    great_shares: vec![TeamShare { team: TeamId(2), pct: 60 }],
                 },
             },
             Reliable,
             vec![
                 14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 1, 3, 2, 2, 5, 0, 3, 200, 1, 1, 1, 4,
-                2, 1, 0, 1, 1, 2, 1, 1, 1, 4, 5, 1, 6,
+                2, 1, 0, 1, 1, 2, 1, 1, 1, 4, 5, 1, 6, 3, 1, 2, 60,
             ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),

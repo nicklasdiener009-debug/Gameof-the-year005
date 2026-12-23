@@ -243,6 +243,19 @@ wire_struct! {
         pub raid: RaidNews,
         /// The guild clocks this team has brought goods to or mended, in rising order.
         pub clocks: Vec<ClockNews>,
+        /// How many parts of the house of the great clock stand in this world, 0 to 5: as many
+        /// stages as the leading team has completed. With the fifth the clock runs.
+        pub great_clock: u8,
+        /// Each team's part of all that was brought to the great clock, in whole percent.
+        pub great_shares: Vec<TeamShare>,
+    }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct TeamShare {
+        pub team: TeamId,
+        pub pct: u8,
     }
 }
 

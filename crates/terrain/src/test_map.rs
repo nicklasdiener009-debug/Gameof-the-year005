@@ -1,6 +1,6 @@
 //! The made-up map for tests and first play.
 
-use crate::{Land, Map, Pack, PackDeposit, Site, TILE_MM};
+use crate::{Land, Map, Pack, PackDeposit, Place, Site, TILE_MM};
 use ff_base::{isqrt, sin, UNIT};
 use ff_content::{Content, MachineKind, ResourceId};
 
@@ -92,6 +92,8 @@ pub fn test_map(content: &Content) -> Map {
     pack.site_kinds = vec!["start".into()];
     pack.sites = (0..).zip(SITES).map(|(i, (x, z))| site(i, x, z)).collect();
     pack.starts = vec![0, 1];
+    // North of the border between the sites, clear of every ore place.
+    pack.places = vec![Place { kind: "town".into(), x: 0, z: 200 * M }];
     for (site, (x, z), resource) in ore {
         let Some(resource) = content.resource(resource) else { continue };
         let Some(&first) = resource.purity_pct.first() else { continue };

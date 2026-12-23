@@ -136,6 +136,30 @@ impl TeamProgress {
         Some(team)
     }
 
+    /// How many stages of the great delivery this team has completed, and the worth of what it
+    /// brought to all of them. A completed stage counts in full, whatever share the team had
+    /// to bring; the running one counts by how far the team is with its share.
+    pub(crate) fn delivered_work(&self, content: &Content) -> (u8, u64) {
+        let worth = |i: ItemId, n: u32| u64::from(content.item(i).map_or(0, |i| i.value)) * u64::from(n);
+        let full = |s: &Stage| s.delivery.iter().map(|&(i, n)| worth(i, n)).sum::<u64>();
+        let Some(now) = content.stage(self.stage) else { return (0, 0) };
+        let past = content.stages.iter().filter(|s| s.order < now.order || self.finished && s.order == now.order);
+        let (mut built, mut all) = (0u8, 0u64);
+        for stage in past {
+            built = built.saturating_add(1);
+            all = all.saturating_add(full(stage));
+        }
+        if !self.finished {
+            let wanted: u64 = self.share(now).map(|(i, n)| worth(i, n)).sum();
+            let brought: u64 = self.delivered.iter().map(|(&i, &n)| worth(i, n)).sum();
+            if wanted > 0 {
+                let part = u128::from(full(now)) * u128::from(brought.min(wanted)) / u128::from(wanted);
+                all = all.saturating_add(part as u64);
+            }
+        }
+        (built, all)
+    }
+
     pub fn stage(&self) -> StageId {
         self.stage
     }

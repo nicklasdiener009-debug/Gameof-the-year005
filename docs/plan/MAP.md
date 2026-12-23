@@ -18,6 +18,7 @@ commands (`crates/api`), in fixed steps.
 | Expedition rounds | `crates/world/src/round.rs`, `crates/expeditions` |
 | Abbey chests and guards | `world/build_abbey.py`, `crates/world/src/abbey.rs`, `crates/content/src/loot.rs` |
 | Two-player ledger crossing | `crates/crossing-tests/tests/crossing.rs` (set `FF_ABBEY` to the generated pack) |
+| The great clock: what stands, its picture, its model | `crates/progress` `great_clock`, `crates/client-lib/src/clock.rs`, `unreal/Make/factory_parts/clock.py` (foundations: `crates/terrain`) |
 | Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |
 | Messages and their version | `crates/protocol/src/` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |

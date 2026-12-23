@@ -287,7 +287,9 @@ impl Listening {
         // The client isn't told of raids yet, so there is no tension. Blows silence the music by themselves.
         // Cue 1: a stage is finished.
         let cue = u8::from(self.now < self.cue_until);
-        let stage = client.content().stage(client.progress().stage).map_or(1, |s| s.order.clamp(1, 5) as u8);
+        let own = client.content().stage(client.progress().stage).map_or(1, |s| s.order.clamp(1, 5) as u8);
+        // Once the great clock runs, its twelfth stroke sounds for everybody.
+        let stage = if client.progress().great_clock >= 5 { 5 } else { own };
         self.post.music(Mood { night, stage, region, cue, ..Mood::default() }, now.music);
     }
 

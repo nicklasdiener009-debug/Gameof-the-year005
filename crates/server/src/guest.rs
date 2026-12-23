@@ -12,7 +12,7 @@ use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving,
-    Numbered, Offer, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Numbered, Offer, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews, TeamShare,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -176,6 +176,7 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
     let delivery = t.delivery(content).into_iter().map(|(item, all, missing)| Delivery { item, all, missing });
     let offers = world.progress().offers(content, team, world.tick()).unwrap_or_default();
     let lessons = world.lessons(team);
+    let great = world.progress().great_clock(content);
     TeamNews {
         stage: t.stage(),
         finished: t.finished(),
@@ -194,6 +195,8 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
                 drawings: c.drawings,
             })
             .collect(),
+        great_clock: great.built,
+        great_shares: great.shares.into_iter().map(|(team, pct)| TeamShare { team, pct }).collect(),
     }
 }
 
