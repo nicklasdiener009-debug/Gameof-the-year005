@@ -407,3 +407,35 @@ fn a_belt_carries_who_stands_on_it_and_stops_nobody() {
     let q = one.go(NORTH, 15, &Slope(0), &Belt(200));
     assert!(p.z < q.z && q.y == 200, "{p:?} {q:?}");
 }
+
+/// Pieces of a belt along x that rises `.0` with each half metre, under a slab at `.1`.
+struct Steep(i32, i32);
+impl Solids for Steep {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        let slab = Box3 { low: Pos::new(-10_000, self.1, -2000), high: Pos::new(10_000, self.1 + 300, 2000) };
+        if slab.overlaps(area) {
+            each(&slab);
+        }
+    }
+    fn belts(&self, area: &Box3, each: &mut dyn FnMut(&Box3, [i32; 2])) {
+        for i in 0..20 {
+            let top = 200 + i * self.0;
+            let piece = Box3 { low: Pos::new(i * 500, top - 400, -500), high: Pos::new(i * 500 + 500, top, 500) };
+            if piece.overlaps(area) {
+                each(&piece, [2000, 0]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_steep_belt_keeps_hold_and_lifts_nobody_through_a_floor() {
+    let mut one = One::at(100, 200, 0);
+    let p = one.go(Input::default(), 90, &Slope(0), &Steep(275, 100_000));
+    assert!(p.y >= 1300, "{p:?}");
+    let mut one = One::at(100, 200, 0);
+    for _ in 0..400 {
+        let p = one.go(Input::default(), 1, &Slope(0), &Steep(200, 3200));
+        assert!(p.y + 1800 <= 3200, "{p:?}");
+    }
+}

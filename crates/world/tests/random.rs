@@ -306,6 +306,8 @@ fn sensible(w: &World, id: PlayerId, rng: &mut Rng, swords: bool) -> Option<Play
             let junctions = junctions.filter(|t| *t != post);
             let junctions = junctions.map(|id| BuildKind::Junction { id });
             let structures = (0..c.structures.len() as u16).map(StructureId).filter(|s| team.may_build_structure(*s));
+            // Nor the pieces with an opening, for the same reason: they have their own test.
+            let structures = structures.filter(|s| !c.structure(*s).unwrap().id.contains("_belt_"));
             let structures = structures.map(|id| BuildKind::Structure { id });
             let all: Vec<BuildKind> = machines.chain(junctions).chain(structures).collect();
             let market = common::kind(c, "market_hall");

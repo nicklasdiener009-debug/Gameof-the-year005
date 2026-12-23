@@ -84,10 +84,13 @@ impl Near<'_> {
     }
 
     /// The highest belt under the middle of a body at `pos`. One as low as a stair is stepped
-    /// onto; a higher one is walked under.
+    /// onto, which also keeps hold of a steep one; a higher one is walked under. None lifts a
+    /// body into what hangs above it.
     fn belt(&self, pos: Pos) -> Option<(i32, [i32; 2])> {
         let under = |b: &Box3| (b.low.x..b.high.x).contains(&pos.x) && (b.low.z..b.high.z).contains(&pos.z);
-        let near = self.belts.iter().filter(|(b, _)| under(b) && b.high.y <= pos.y.saturating_add(LEDGE_MM));
+        let fits = |top: i32| top <= pos.y || self.blocked(Pos { y: top, ..pos }).is_none();
+        let reach = pos.y.saturating_add(STAIR_MM);
+        let near = self.belts.iter().filter(|(b, _)| under(b) && b.high.y <= reach && fits(b.high.y));
         near.map(|(b, moves)| (b.high.y, *moves)).max_by_key(|b| b.0)
     }
 
