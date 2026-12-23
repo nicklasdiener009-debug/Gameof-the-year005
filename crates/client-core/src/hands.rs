@@ -39,6 +39,8 @@ pub struct Hands {
     pub seen: Option<EntityId>,
     /// What is still being built or taken away, and what can be taken back.
     pub work: Work,
+    /// The eye and the look of the last frame, millimetres and a unit way.
+    looking: Option<([f64; 3], [f64; 3])>,
 }
 
 /// What a look shows.
@@ -196,6 +198,7 @@ impl Client {
         let view = &mut self.view;
         view.hands.proposal = None;
         let Some(look) = aimed(view, eye, direction) else { return Sight::default() };
+        view.hands.looking = Some((look.eye, look.way));
         let Hands { scene, grip, .. } = &view.hands;
         let proposal = grip.tool().propose(&view.content, &*view.land, scene, &look);
         let ghost = proposal.as_ref().map(|p| planned(view, p));
@@ -223,6 +226,9 @@ impl Client {
         view.hands.proposal = None;
         view.hands.seen = None;
         let look = aimed(view, eye, direction);
+        if let Some(look) = &look {
+            view.hands.looking = Some((look.eye, look.way));
+        }
         let (Some(look), Some(fingers)) = (look, fingers) else {
             view.hands.grip.rest();
             return Default::default();
@@ -618,6 +624,31 @@ fn looked_at(all: impl Iterator<Item = (EntityId, Pos)>, eye: [f64; 3], directio
         Some((enters(body.low, body.high, eye, way, MOUNT_MM)?, entity))
     });
     near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
+}
+
+/// Nobody points farther than this, and the steps in which the look is followed.
+const POINT_MM: f64 = 400_000.0;
+const STEP_MM: f64 = 500.0;
+
+impl Client {
+    /// The eye and the look of the last frame: millimetres, and a way of length 1.
+    pub fn looking(&self) -> Option<([f64; 3], [f64; 3])> {
+        self.view.hands.looking
+    }
+
+    /// Where the look ends: at something built, or on the land, however far. `None` at the sky.
+    pub fn pointed_at(&self) -> Option<Pos> {
+        let (eye, way) = self.looking()?;
+        let near = self.view.hands.scene.aim(&*self.view.land, eye, way, REACH).map(|h| h.point);
+        let land = self.view.land.land();
+        let far = || {
+            let steps = (POINT_MM / STEP_MM) as u32;
+            (1..=steps)
+                .map(|i| [0, 1, 2].map(|k| eye[k] + way[k] * f64::from(i) * STEP_MM))
+                .find(|p| p[1] <= f64::from(land.height(p[0] as i32, p[2] as i32)))
+        };
+        near.or_else(far).map(|p| Pos::new(p[0] as i32, p[1] as i32, p[2] as i32))
+    }
 }
 
 /// Where a look ends, or `None` when it is no look at all.

@@ -1,0 +1,144 @@
+//! What a player has made of themselves: two trades, a meal and a drink. See
+//! `docs/decisions/depth.md`.
+
+use crate::commands::Who;
+use crate::World;
+use ff_api::{PlayerId, Refusal, Trade};
+use ff_base::{wire_struct, STEPS_PER_SECOND};
+use ff_content::{ItemId, Knack};
+use ff_players::BAG_SLOTS;
+use std::collections::BTreeMap;
+
+/// How close a surgeon or a mason has to stand to what they help.
+const NEAR_MM: i64 = 4000;
+
+wire_struct! {
+    #[derive(Default)]
+    pub struct Folk {
+        /// At most two, each once.
+        pub trades: Vec<Trade>,
+        /// What was eaten, and the step at which it wears off.
+        pub meal: Option<(ItemId, u64)>,
+        pub drink: Option<(ItemId, u64)>,
+    }
+}
+
+pub(crate) type AllFolk = BTreeMap<PlayerId, Folk>;
+
+impl World {
+    /// The trades, the meal and the drink of a player. `None`: they never had any.
+    pub fn folk(&self, player: PlayerId) -> Option<&Folk> {
+        self.folk.get(&player)
+    }
+
+    /// Steps until what was eaten or drunk wears off; 0 when it has.
+    pub fn fare_left(&self, fare: Option<(ItemId, u64)>) -> u64 {
+        fare.map_or(0, |(_, until)| until.saturating_sub(self.step))
+    }
+
+    /// What a player's trades, meal and drink change, all together.
+    pub fn knack(&self, player: PlayerId) -> Knack {
+        let Some(folk) = self.folk.get(&player) else { return Knack::default() };
+        let trades = folk.trades.iter().filter_map(|t| self.content.trade(*t));
+        let fare = [folk.meal, folk.drink].into_iter().filter(|f| self.fare_left(*f) > 0).flatten();
+        let fare = fare.filter_map(|(item, _)| Some(&self.content.fare(item)?.knack));
+        trades.chain(fare).fold(Knack::default(), |all, one| all.and(one))
+    }
+
+    pub(crate) fn choose_trades(&mut self, who: Who, chosen: [Option<Trade>; 2]) -> Result<(), Refusal> {
+        let mut trades: Vec<Trade> = chosen.into_iter().flatten().collect();
+        trades.sort();
+        let twice = trades.windows(2).any(|w| w[0] == w[1]);
+        if twice || self.folk.get(&who.id).map_or(&[][..], |f| &f.trades) == trades {
+            return Err(Refusal::Invalid {});
+        }
+        if trades.iter().any(|t| self.content.trade(*t).is_none()) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if !self.stands_on_land_of(who.id, who.team) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        let bag_pct = trades.iter().filter_map(|t| self.content.trade(*t)).fold(100, |all, k| all * k.bag_pct / 100);
+        let mut bag = self.players.get(who.id).ok_or(Refusal::NotInGame {})?.bag.clone();
+        bag.resize((u32::from(BAG_SLOTS) * bag_pct / 100) as u16)?;
+        self.set_bag(who, bag);
+        self.folk.entry(who.id).or_default().trades = trades;
+        Ok(())
+    }
+
+    pub(crate) fn eat(&mut self, who: Who, item: ItemId) -> Result<(), Refusal> {
+        let drink = self.content.fare(item).ok_or(Refusal::NotPossibleHere {})?.drink;
+        let mut bag = self.players.get(who.id).ok_or(Refusal::NotInGame {})?.bag.clone();
+        bag.take(&vec![(item, 1)])?;
+        let lasts = self.number("fare_minutes", 30) * 60 * STEPS_PER_SECOND;
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.used, &[(item, 1)]);
+        let until = self.step + lasts;
+        let folk = self.folk.entry(who.id).or_default();
+        *(if drink { &mut folk.drink } else { &mut folk.meal }) = Some((item, until));
+        Ok(())
+    }
+
+    /// Before the players move: everybody who has a trade or has eaten walks and works at
+    /// their own pace.
+    pub(crate) fn set_paces(&mut self) {
+        let paces: Vec<_> = self.folk.keys().map(|p| (*p, self.knack(*p))).collect();
+        for (player, k) in paces {
+            self.players.set_pace(player, k.walk_pct, k.hand_pct);
+        }
+    }
+
+    /// How fast the wounds of a resting player close, in percent: their own meal, and a
+    /// surgeon of the team who stands close by.
+    pub(crate) fn heal_pcts(&self) -> BTreeMap<PlayerId, u32> {
+        if self.folk.is_empty() {
+            return BTreeMap::new();
+        }
+        let helpers: Vec<_> = (self.folk.keys())
+            .filter_map(|id| Some((*id, self.players.get(*id).filter(|p| p.here)?, self.knack(*id).tend_pct)))
+            .filter(|(.., tend)| *tend > 100)
+            .collect();
+        (self.players.all())
+            .map(|(id, p)| {
+                let near = |(helper, h, _): &&(PlayerId, &ff_players::Player, u32)| {
+                    *helper != id && h.team == p.team && within(h.pos, p.pos, NEAR_MM)
+                };
+                let tend = helpers.iter().filter(near).map(|(.., tend)| *tend).max().unwrap_or(100);
+                (id, self.knack(id).heal_pct * tend / 100)
+            })
+            .collect()
+    }
+
+    /// What the walls of a team bear more because one of these stands by.
+    pub(crate) fn wall_pct(&self, guards: &[PlayerId]) -> u32 {
+        guards.iter().map(|p| self.knack(*p).wall_pct).max().unwrap_or(100).max(100)
+    }
+
+    /// What the content no longer knows as that meal or drink has worn off.
+    pub(crate) fn forget_old_fare(&mut self) {
+        let content = std::sync::Arc::clone(&self.content);
+        let content = &content;
+        let known = |drink| move |one: &(ItemId, u64)| content.fare(one.0).is_some_and(|f| f.drink == drink);
+        let (meal, drink) = (known(false), known(true));
+        for folk in self.folk.values_mut() {
+            folk.meal = folk.meal.filter(&meal);
+            folk.drink = folk.drink.filter(&drink);
+        }
+    }
+
+    /// Only what a player can have got to is read from a save.
+    pub(crate) fn folk_fits(&self) -> bool {
+        self.folk.iter().all(|(player, f)| {
+            let trades = f.trades.len() <= 2
+                && f.trades.windows(2).all(|w| w[0] < w[1])
+                && f.trades.iter().all(|t| self.content.trade(*t).is_some());
+            self.players.get(*player).is_some() && trades
+        })
+    }
+}
+
+fn within(a: ff_base::Pos, b: ff_base::Pos, far: i64) -> bool {
+    let d = |a: i32, b: i32| i64::from(a) - i64::from(b);
+    let (x, y, z) = (d(a.x, b.x), d(a.y, b.y), d(a.z, b.z));
+    x.abs() <= far && y.abs() <= far && z.abs() <= far && x * x + y * y + z * z <= far * far
+}

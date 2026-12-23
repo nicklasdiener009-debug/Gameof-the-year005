@@ -8,7 +8,7 @@ Two goals: teams and players don't all play the same, and the factory is at leas
 - It gives something and takes something. Nothing is best everywhere, and `content/` checks it.
 - No character levels, no experience, no extra hours. The 100-hour target stays.
 - The fight promises stay: a right guard always holds, strikes are readable, no kill from one blow (at most 45 of 100 life per blow, checked).
-- The factory makes no weapons and no armour. It makes what keeps them and you going.
+- Plain weapons and work clothes are free. The factory makes armour, fine weapons, ammunition and what keeps them and you going (changed 2026-12-23).
 - Nothing chosen = today's game. Old saves load and old replays give the same result.
 
 ## Factory (the main thing)
@@ -21,7 +21,7 @@ Two factories at the same stage should look and run differently.
 | Weavers | looms and vats need fewer inputs |
 | Millwrights | wheels and engines give more force |
 | Carters | carts and belts carry more |
-| Alchemists | by-products become useful goods |
+| Alchemists | more out of recipes that leave something over |
 
 - **Machine slots:** tool, drive and mount (28 parts, `source/parts.txt`). Fast and hungry, slow and thrifty, more buffer, harder to steal from. Designed, not yet in the game; the biggest gain.
 - **Recipes:** alternates found on expeditions (`source/alternates.txt`): short chain with more ore, or long chain with less. A team can't find them all quickly, so trade and travel matter.

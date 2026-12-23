@@ -96,7 +96,13 @@ impl Machine {
             (_, 0..=1) => vec2(1000.0, 500.0),
             _ => vec2(1000.0, if a["next_tier"].is_null() { 610.0 } else { 690.0 }),
         };
-        let w = kit.window(ui, &kit.words.name("machine", id), size);
+        let mut title = kit.words.name("machine", id);
+        let craft = text_of(&a["craft"]);
+        if !craft.is_empty() {
+            let guild = kit.words.name("guild", craft);
+            title = kit.words.with("guild.craft", &[("machine", &title), ("guild", &guild)]);
+        }
+        let w = kit.window(ui, &title, size);
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
         let mut say = |n: Next| {

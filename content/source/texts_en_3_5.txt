@@ -407,7 +407,7 @@ item.heavens_movement.description | The engine of the Clock of Heavens. One move
 item.star_heart.description | The last key part, with every earlier heart somewhere inside it. It glows like a small dawn. Guard it well.
 item.guard_body.description | Damask steel on jewelled joints, with a Geared Heart in its chest. This one has been told when it may stop.
 item.homing_core.description | Needles and amber that remember one place. Set it in marble and that place is home.
-item.hollow_heart.description | Looks like a key part, glows like a key part and does nothing. That's the idea.
+item.hollow_heart.description | Looks like a key part and does nothing. Put it in a switched-off machine of yours whose key part is out.
 item.portal_keystone.description | A stone rib around a Star Heart. A full arch of them opens the way to another valley.
 # ---- parts for machine slots
 item.star_grinder.description | A tool with jewelled edges for the costliest work. Free runs come most often, but nothing is slower.
@@ -415,7 +415,6 @@ item.jewelled_drive.description | Turns so easily that the machine needs far les
 # ---- machines
 machine.clockwork_guard.description | A guard of steel and springs, like those in the ruins but on your side. It never sleeps, eats or listens to excuses.
 machine.homing_stone.description | Brings a defender home from a raid at once. Put it where you'd want to arrive.
-machine.false_heart.description | Looks like a key part and is worth nothing. Let the thieves carry it all the way home.
 machine.portal.description | A ring of keystones, taller than your doubts. It drinks more force than anything else you'll build.
 # ---- moving goods
 transport.belt_6.description | Damask steel on jewelled bearings. The fastest belt there is, and it hardly makes a sound.
@@ -475,7 +474,7 @@ unlock.the_great_movement.task_1 | Make master regulators and marble clock cabin
 unlock.the_great_movement.task_2 | Build a line for each of the four works of the clock.
 unlock.the_great_movement.task_3 | Deliver them, and listen for the first strike.
 unlock.last_defences.lesson | You can't guard every door, but you can make a thief choose the wrong one. Mix real guards with false key parts, and leave yourself a quick way home.
-unlock.last_defences.task_1 | Place a False Key Part where a thief will look first.
+unlock.last_defences.task_1 | Put a Hollow Heart where a thief will look first.
 unlock.last_defences.task_2 | Set a Clockwork Guard beside a real one.
 unlock.last_defences.task_3 | Put a Homing Stone close to what you most want to protect.
 unlock.the_portal.lesson | One last project, for those who still have force left over. Every keystone holds a Star Heart, so you choose between a better machine and a piece of the arch. Take your time, the clock is running anyway.
