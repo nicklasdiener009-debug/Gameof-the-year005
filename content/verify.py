@@ -90,7 +90,7 @@ for t in list(T.values())+list(ST.values()):
     for p in t["build_cost"]: use[p["item"]].add("build")
 for i in [*PARTS, "speed_spring"]: use[i].add("machine slot")   # the speed part is written by extras.py
 for i, e in I.items():
-    if e["category"] in ("treatment", "raid_tool", "reagent"): use[i].add("players")
+    if e["category"] in ("treatment", "raid_tool", "reagent", "ammunition", "gear"): use[i].add("players")
 for s in S.values():
     for p in s["delivery"]: use[p["item"]].add("delivery")
 for i in I:

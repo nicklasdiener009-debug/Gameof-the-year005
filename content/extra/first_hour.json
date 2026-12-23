@@ -850,7 +850,14 @@
    "gives": {
     "recipes": [
      "broad_cutter",
-     "fine_cutter"
+     "fine_cutter",
+     "arrow",
+     "padded_cap",
+     "padded_jack",
+     "padded_hose",
+     "riveted_coif",
+     "riveted_shirt",
+     "riveted_hose"
     ]
    },
    "tasks": [
@@ -969,6 +976,7 @@
  ],
  "needs": {
   "recipes": [
+   "arrow",
    "belt_roller",
    "braced_frame",
    "brick",
@@ -995,10 +1003,16 @@
    "linen_thread",
    "mortar",
    "nail",
+   "padded_cap",
+   "padded_hose",
+   "padded_jack",
    "peg",
    "plank",
    "pulley",
    "quicklime",
+   "riveted_coif",
+   "riveted_hose",
+   "riveted_shirt",
    "rope",
    "splint",
    "timber_beam",
@@ -1066,6 +1080,7 @@
    "trestle_table"
   ],
   "items": [
+   "arrow",
    "barley",
    "belt_roller",
    "braced_frame",
@@ -1100,10 +1115,16 @@
    "mortar",
    "nail",
    "oak_log",
+   "padded_cap",
+   "padded_hose",
+   "padded_jack",
    "peg",
    "plank",
    "pulley",
    "quicklime",
+   "riveted_coif",
+   "riveted_hose",
+   "riveted_shirt",
    "rope",
    "sand",
    "splint",
