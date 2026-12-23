@@ -35,6 +35,14 @@ impl Input {
     }
 }
 
+/// A weapon and a piece of armour for head, body and limbs, numbered as `WEAPONS` and `MAKES` are. Nothing is a
+/// longsword and work clothes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Gear {
+    pub weapon: u8,
+    pub armour: [u8; 3],
+}
+
 macro_rules! fighter {
     ($($(#[$doc:meta])* $($field:ident)* [$low:literal $high:literal]),* ; $($(#[$list_doc:meta])* $list:ident $n:literal [$least:literal $most:literal]),* ; $($(#[$flag_doc:meta])* $flag:ident),*) => {
         /// Places in 1/100 mm, angles in 1/1000 degree, speeds in these a second, points in thousandths, time in steps.
@@ -43,6 +51,9 @@ macro_rules! fighter {
             $($(#[$doc])* $(pub $field: i64,)*)*
             $($(#[$list_doc])* pub $list: [i64; $n],)*
             $($(#[$flag_doc])* pub $flag: bool,)*
+            /// What they fight with and wear. It belongs to the player, not to the fight: it is not in the bytes, and
+            /// whoever reads a fight gives it again with `Fight::arm`.
+            pub gear: Gear,
         }
         impl Fighter {
             /// The bytes of one whose numbers are all as long as they can be, for the limits of messages.
@@ -72,6 +83,7 @@ macro_rules! fighter {
                 $($(f.$field = within(r, $low, $high)?;)*)*
                 $(for n in &mut f.$list { *n = within(r, $least, $most)?; })*
                 $(f.$flag = bool::get(r)?;)*
+                // the gear stays the plain one
                 Ok(f)
             }
         }
@@ -268,7 +280,7 @@ impl Fighter {
             dir(self.body + yaw * a.hand_yaw_pct / 100, pitch * a.hand_pitch_pct / 100 + a.hand_pitch_offset * 1000);
         let hand = v(self.x, self.feet() + a.shoulder_height * MM + self.lift, self.z)
             + hd.mul(a.hand_distance * MM + self.reach, Q);
-        Pose { hand, tip: hand + dir(self.body + yaw, pitch).mul(r.weapon.length * MM, Q), hand_dir: hd }
+        Pose { hand, tip: hand + dir(self.body + yaw, pitch).mul(r.weapon(self).length * MM, Q), hand_dir: hd }
     }
     pub fn pose(&self, r: &Rules) -> Pose {
         self.pose_at(r, self.yaw, self.pitch)
