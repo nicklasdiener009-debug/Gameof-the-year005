@@ -174,7 +174,7 @@ impl Listening {
             || ((f64::from(m.entity) * 0.618_034).fract() as f32, SHAFT / ff_drawing::TURNS as f32),
             |c| (c.phase, c.rate),
         );
-        self.ear.machine(m.entity.into(), Some(Machine { kind, at, phase, rate, state }));
+        self.ear.machine(m.entity.into(), Some(Machine { kind, at, phase, rate, state, level: 0 }));
         self.known.insert(entity, Known { at, sounds: true });
     }
 
@@ -226,17 +226,20 @@ fn place(client: &Client, entity: EntityId) -> Option<Place> {
     }
 }
 
-fn walkers(client: &Client) -> Vec<Walker> {
+/// Whose steps can be heard.
+#[doc(hidden)]
+pub fn walkers(client: &Client) -> Vec<Walker> {
     let me = client.me();
-    let walker = |key: u64, feet: [f64; 3], in_air: bool, own: bool| {
+    let walker = |key: u64, feet: [f64; 3], in_air: bool, own: bool, friend: bool| {
         let at = feet.map(|mm| (mm / 1000.0) as f32);
-        // The core doesn't tell armour or team yet. Until it does, all wear cloth, and nobody's
-        // steps turn the factory down, or it would swell with every step of the own team.
-        Walker { key, at, ground: ground(client, feet), in_air, armour: 0.0, own, friend: true }
+        // The core doesn't tell armour yet. Until it does, all wear cloth.
+        Walker { key, at, ground: ground(client, feet), in_air, armour: 0.0, own, friend }
     };
-    let others =
-        client.others().iter().map(|o| walker(u64::from(o.player.0) + 1, o.feet, o.moving.has(Moving::IN_AIR), false));
-    std::iter::once(walker(0, me.feet, !me.on_ground, true)).chain(others).collect()
+    // Only strangers turn the factory down, or it would swell with every step of the own team.
+    let others = client.others().iter().map(|o| {
+        walker(u64::from(o.player.0) + 1, o.feet, o.moving.has(Moving::IN_AIR), false, o.team == client.team())
+    });
+    std::iter::once(walker(0, me.feet, !me.on_ground, true, true)).chain(others).collect()
 }
 
 /// Its place in the list `grounds` of the sounds: the kinds of the land in their order, then

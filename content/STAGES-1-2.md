@@ -393,6 +393,7 @@ Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is ful
 - **Machine, Coal Fire Engine:** built from 12 Brick Panel, 10 Braced Frame, 30 Copper Foil; gives 140 kW; burns 15 Coal a minute; burns 10.91 Hard Coke a minute; burns 20 Charcoal a minute; needs 300 l Water a minute
 - **Machine, Cistern:** built from 8 Brick Panel, 10 Copper Foil; holds 5,000 litres
 - **Transport, Copper Pipe:** 2 Copper Foil per 2 m; 3,000 litres a minute
+- **Transport, Pipe Cross:** 4 Copper Foil
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -576,6 +577,7 @@ Bigger machines have a second slot, for gears. Think about the place. By a river
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
+| Winding Spring | Grand Workshop | 6 Meshed Gear Pair, 3 Bronze Bearing, 9 Steel Bar | 1.5 Winding Spring |
 | Axle Grease | Boiling Vat | 18 Black Pitch, 6 Quicklime | 42 Axle Grease |
 | Brisk Gears | Joiner's Bench | 12.5 Meshed Gear Pair, 5 Steel Plate | 2.5 Brisk Gears |
 | Patient Gears | Joiner's Bench | 17.14 Wooden Cog, 6.429 Steel Rod Shaft | 2.143 Patient Gears |

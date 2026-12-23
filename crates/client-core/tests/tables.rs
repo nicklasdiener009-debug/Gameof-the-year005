@@ -1,11 +1,13 @@
 //! The tables of the C interface for land, catalogue and team, read as an engine reads them.
 #![allow(unsafe_code)]
 
-use ff_api::Ground;
-use ff_base::Pos;
+use ff_api::{Filter, Ground, PlayerCommand, Refusal};
+use ff_base::{Pos, Reader, Wire};
 use ff_client_core::c::*;
 use ff_client_core::content;
+use ff_factory::State;
 use ff_terrain::{Map, CELL_MM, TILE_MM};
+use std::collections::BTreeMap;
 use std::ffi::{c_char, CStr};
 use std::mem::{offset_of, zeroed};
 
@@ -27,7 +29,7 @@ fn open(map: Option<&[u8]>) -> Result<*mut FfClient, String> {
     if let Some(map) = map {
         (how.map, how.map_size) = (map.as_ptr(), map.len());
     }
-    let client = unsafe { ff_open(1, &how, why.as_mut_ptr(), why.len()) };
+    let client = unsafe { ff_open(ff_version(), &how, why.as_mut_ptr(), why.len()) };
     if client.is_null() {
         return Err(text(why.as_ptr()).into());
     }
@@ -199,8 +201,79 @@ fn an_older_header_still_works() {
         [(offset_of!(FfOpen, map), true), (offset_of!(FfOpen, map) - 8, false), (4000, false), (0, false)]
     {
         how.size = size as u32;
-        let client = unsafe { ff_open(1, &how, std::ptr::null_mut(), 0) };
+        let client = unsafe { ff_open(ff_version(), &how, std::ptr::null_mut(), 0) };
         assert_eq!(!client.is_null(), good, "{size}");
         unsafe { ff_close(client) };
     }
+}
+
+/// The numbers that the header gives to names.
+fn header() -> BTreeMap<&'static str, i32> {
+    let words =
+        include_str!("../include/ff_client.h").split(|c: char| !c.is_ascii_alphanumeric() && c != '_' && c != '=');
+    let words: Vec<_> = words.filter(|w| !w.is_empty()).collect();
+    let named = words.windows(3).filter(|w| w[0].starts_with("FF_") && w[1] == "=");
+    named.filter_map(|w| Some((w[0], w[2].parse().ok()?))).collect()
+}
+
+/// `NoRoom {}` as `FF_NO_ROOM`.
+fn constant(before: &str, value: &impl std::fmt::Debug) -> String {
+    let mut name = String::from(before);
+    for c in format!("{value:?}").chars().take_while(char::is_ascii_alphanumeric) {
+        if c.is_ascii_uppercase() {
+            name.push('_');
+        }
+        name.push(c.to_ascii_uppercase());
+    }
+    name
+}
+
+/// All variants with these numbers, each with whatever fields.
+fn all<T: Wire>(tags: std::ops::Range<u8>) -> Vec<(u8, T)> {
+    let any = |tag| T::get(&mut Reader::new(&[&[tag][..], &[1; 60]].concat())).ok();
+    tags.filter_map(|tag| Some((tag, any(tag)?))).collect()
+}
+
+#[test]
+fn the_header_names_everything_by_its_number() {
+    let header = header();
+    let says = |name: String, number: i32| assert_eq!(header.get(name.as_str()), Some(&number), "{name}");
+
+    let refusals = all::<Refusal>(0..u8::MAX);
+    refusals.iter().for_each(|(tag, why)| says(constant("FF", why), i32::from(*tag)));
+    let filters = all::<Filter>(0..u8::MAX);
+    filters.iter().for_each(|(tag, lets)| says(constant("FF_LETS", lets), i32::from(*tag)));
+    // Those for raids, from 20 on, are not in the interface yet.
+    let commands = all::<PlayerCommand>(0..20);
+    for (tag, command) in &commands {
+        let name = if *tag == 10 { "FF_CRAFT".into() } else { constant("FF", command) };
+        says(name, i32::from(*tag));
+    }
+    assert_eq!((refusals.len(), filters.len(), commands.len()), (17, 6, 19));
+
+    // The compiler asks for a new state here, and then it belongs into the list too.
+    let last = |s| match s {
+        State::NoFuel => true,
+        State::Rests | State::Runs | State::WaitsForInput | State::OutputFull | State::NoPower => false,
+        State::SwitchedOff | State::NoRecipe | State::Slowed | State::PinBroken => false,
+        State::NoExit | State::NotConnected => false,
+    };
+    let states = [
+        State::Rests,
+        State::Runs,
+        State::WaitsForInput,
+        State::OutputFull,
+        State::NoPower,
+        State::SwitchedOff,
+        State::NoRecipe,
+        State::Slowed,
+        State::PinBroken,
+        State::NoExit,
+        State::NotConnected,
+        State::NoFuel,
+    ];
+    (0..).zip(states).for_each(|(number, s)| {
+        assert_eq!((s as i32, last(s)), (number, number == 11));
+        says(constant("FF", &s), number);
+    });
 }

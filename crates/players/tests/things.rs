@@ -165,7 +165,7 @@ fn crafting_by_hand() {
     assert_eq!(steps(&mut p, &c, long - 2), []);
     assert_eq!(
         steps(&mut p, &c, 1),
-        [Done::Crafted { player: a, used: vec![stack(log, 2)], made: vec![stack(plank, 3)] }]
+        [Done::Crafted { player: a, recipe, used: vec![stack(log, 2)], made: vec![stack(plank, 3)] }]
     );
     assert_eq!(p.items_in_work(), []);
     assert_eq!(steps(&mut p, &c, long).len(), 1);
@@ -221,7 +221,7 @@ fn a_run_keeps_what_it_was_given() {
     assert_eq!(p.items_in_work(), [stack(log, 2)]);
     let long = c.recipe(recipe).unwrap().ticks * 3;
     let done = steps(&mut p, &c, long);
-    assert_eq!(done, [Done::Crafted { player: a, used: vec![stack(log, 2)], made: vec![stack(plank, 3)] }]);
+    assert_eq!(done, [Done::Crafted { player: a, recipe, used: vec![stack(log, 2)], made: vec![stack(plank, 3)] }]);
 }
 
 /// Everybody gathers and crafts at random. Returns the bytes at the end.
@@ -371,5 +371,33 @@ fn places_at_the_end_of_all_numbers() {
                 steps(&mut p, &c, 30);
             }
         }
+    }
+}
+
+#[test]
+fn names_can_be_told_apart() {
+    for good in ["A", "Ada", "Ada von Stein", "O'Neil-3", "Зоя", "अर्जुन", "李小龙", "Jean.", &"x".repeat(24)]
+    {
+        assert!(ff_players::good_name(good), "{good:?}");
+    }
+    let long = "x".repeat(25);
+    for bad in [
+        "",
+        " ",
+        "Ada ",
+        " Ada",
+        "Ada  B",
+        "Ada\t",
+        "Ada\u{a0}B",
+        "Ada\u{200b}",
+        "\u{202e}adA",
+        "\u{3164}",
+        "\u{feff}Ada",
+        "Ad\u{ad}a",
+        "Ada\u{fe0f}",
+        "Ada\u{e0041}",
+        &long,
+    ] {
+        assert!(!ff_players::good_name(bad), "{bad:?}");
     }
 }

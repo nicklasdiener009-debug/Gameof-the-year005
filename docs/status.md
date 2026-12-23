@@ -2,12 +2,12 @@
 
 One screen at most. Replaced each time, never added to. Owner: builds and merging.
 
-**Playable:** nothing yet.
+**Playable:** no version for players yet. Unreal films made from main: walking and building on the real land, a factory at work, a sword fight.
 
-**Merged:** first contents of the repository: structure, plans, checks. The empty Godot project. The content of all five stages as data. A bot that plays stage 1 on a practice server, and a tool for bad connections. The plans for look, characters and sound.
+**On main:** the simulation with factory, belts, shafts, pipes and liquids, building with doors, walking, horses and carts; the server with saving and joining; the client core and one library for the engine; menus and factory planner; combat on stairs and slopes; the land of the main world and of the first expedition map; the content of all stages as data; bots that play on the real server.
 
 **In work:** see the open pull requests.
 
-**Waiting for the person:** the raid rules marked "not confirmed" in `docs/design.md`.
+**Checks:** about five minutes on five machines, one minute when only models or texts change.
 
-**Next:** F2 to F7 and F11 in `docs/plan/FOUNDATION.md`.
+**Next:** machine speed and sorters, raid hours, machine tiers, joining a world from the menus, fights on the server, trips between worlds.

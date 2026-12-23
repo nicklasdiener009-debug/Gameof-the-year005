@@ -12,7 +12,9 @@
 #include "FFReady.h"
 #include "GameFramework/PlayerController.h"
 #include "MeshDescription.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "StaticMeshAttributes.h"
 
@@ -81,7 +83,12 @@ void AFFLand::BeginPlay()
 		return;
 	}
 	// Written by world/unreal/export. Without it all land looks like that of the first region.
-	const FString Path = FPaths::ProjectDir() / TEXT("Data/Made/world/regions.bin");
+	FString Map, Path = FPaths::ProjectDir() / TEXT("Data/Made/world/regions.bin");
+	if (FParse::Value(FCommandLine::Get(), TEXT("FFMap="), Map) && FPaths::FileExists(FPaths::ChangeExtension(Map, TEXT("regions"))))
+	{
+		// Another map than the big one brings its own.
+		Path = FPaths::ChangeExtension(Map, TEXT("regions"));
+	}
 	const bool Read = FFileHelper::LoadFileToArray(Regions, *Path);
 	const int32 Side = FMath::FloorToInt32(FMath::Sqrt(Regions.Num() / 4.f));
 	if (Read && Side > 0 && Side * Side * 4 == Regions.Num())
@@ -400,13 +407,12 @@ TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint At)
 	Out->Heights.SetNumZeroed(W * W);
 	Out->Levels.SetNumZeroed(V * V);
 	TArray<FFCover::Tree> Trees;
-	TArray<FFOre::Lode> Lodes;
 	for (const FOre& Ore : Ores)
 	{
 		const float North = float(Ore.North - double(At.Y) * FF_TILE), East = float(Ore.East - double(At.X) * FF_TILE);
 		if (FMath::Max(FMath::Abs(North - FF_TILE / 2), FMath::Abs(East - FF_TILE / 2)) < FF_TILE / 2 + FFOre::Reach)
 		{
-			Lodes.Add({North, East, {Ore.Look->Colour[0], Ore.Look->Colour[1], Ore.Look->Colour[2]}, Ore.Look->Stain});
+			Out->Lodes.Add({North, East, Ore.Look->Ground});
 		}
 	}
 	// First the tile itself, then the row that each neighbour adds. At the edge of the map the last one goes on.
@@ -464,13 +470,11 @@ TSharedPtr<AFFLand::FWhole> AFFLand::Whole(FIntPoint At)
 	Table.North = Corner / 100.0 + double(At.Y) * FF_TILE;
 	Table.East = Corner / 100.0 + double(At.X) * FF_TILE;
 	Table.Where = Where;
-	Table.Lodes = Lodes.GetData();
-	Table.LodeCount = size_t(Lodes.Num());
+	Table.Lodes = Out->Lodes.GetData();
+	Table.LodeCount = size_t(Out->Lodes.Num());
 	Out->Cover = FFCover::Of(Table);
 	Table.Trees = nullptr;
 	Table.TreeCount = 0;
-	Table.Lodes = nullptr;
-	Table.LodeCount = 0;
 	if (FMath::Max(FMath::Abs(At.X - Around.X), FMath::Abs(At.Y - Around.Y)) <= 1)
 	{
 		Near.Add(At, Out);
@@ -546,7 +550,7 @@ bool AFFLand::Grow(const FVector& Eyes)
 	{
 		const FFFGrowthLook* Look = Looks->Growth.Find(FName(UTF8_TO_TCHAR(Plants[One.Plant].Name)));
 		UStaticMesh* Shape = Look && Look->Shapes.Num() ? Look->Shapes[One.Pick % Look->Shapes.Num()].Get() : nullptr;
-		if (!Shape)
+		if (!Shape || (Plants[One.Plant].Clutter && !Less.Clutter))
 		{
 			continue;
 		}
@@ -591,6 +595,7 @@ void AFFLand::Spare()
 		}
 	}
 	Grown.Reset();
+	FFFCopies::SwitchShades(this, FFFSpare::Now().SimpleShades);
 	for (const auto& [At, Tile] : Drawn)
 	{
 		if (UStaticMeshComponent* Pool = Tile.Water.Get())
@@ -641,6 +646,10 @@ bool AFFLand::Mine()
 		return false;
 	}
 	const FOre& Ore = Ores[NextOre++];
+	if (Ore.Look->Ground.Of != FFOre::Nothing)
+	{
+		return true;
+	}
 	// Metres up, on the two flat triangles of a square.
 	const auto Up = [this](double North, double East) -> TOptional<float>
 	{
@@ -672,7 +681,8 @@ bool AFFLand::Mine()
 		const FIntPoint Square(FMath::FloorToInt32(Place.X / FFFCopies::Square), FMath::FloorToInt32(Place.Y / FFFCopies::Square));
 		FGroup& Group = Groups.FindOrAdd(MakeTuple(-1, int32(One.Pick % uint32(Look->Shapes.Num())), Square));
 		Group.Places.Emplace(FRotator(FMath::RadiansToDegrees(Pitch), One.Yaw, FMath::RadiansToDegrees(Roll)), Place, FVector(Size));
-		Group.Tints.Emplace(Ore.Look->Colour[0], Ore.Look->Colour[1], Ore.Look->Colour[2]);
+		const float* Colour = Ore.Look->Ground.Colour;
+		Group.Tints.Emplace(Colour[0], Colour[1], Colour[2]);
 	}
 	return true;
 }
@@ -734,6 +744,7 @@ bool AFFLand::Plant(const FVector& Eyes, double Within)
 		FFFCopies Copies;
 		Copies.Places = MoveTemp(Group.Places);
 		Copies.Tints = MoveTemp(Group.Tints);
+		Copies.Shade = Looks->Shades.FindRef(Shape).Get();
 		Copies.PutUp(this, Shape);
 	}
 	return true;

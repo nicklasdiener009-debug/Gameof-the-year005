@@ -1,7 +1,7 @@
 //! Players in the real world of the server, without a server: nothing waits for the clock,
 //! so hours of play pass in seconds. One JSON object a line in, one line back for each.
 //!
-//!     ff-alone [--content DIR] [--map FILE]
+//!     ff-alone [--content DIR] [--map FILE]        "two-stages" is the test map with the ores of stage 2
 //!
 //! {"join": NAME, "team": 0}     gives the number of the player
 //! {"player": N, "send": "Put", ...}   a wish, in the words of ff-player; "refused" says why not
@@ -48,6 +48,7 @@ fn open(words: &[String]) -> Result<Alone, String> {
         None => ff_client_core::content()?,
     });
     let map = match after("--map") {
+        Some(two) if two == "two-stages" => ff_player::map::two_stages(&content)?,
         Some(file) => {
             let bytes = std::fs::read(file).map_err(|e| format!("{file}: {e}"))?;
             Map::from_pack(&content, &bytes).map_err(|e| format!("{file}: {e}"))?
@@ -224,18 +225,18 @@ impl Alone {
 /// Asks the factory itself, so this list can't fall behind it. The world adds rules of its own
 /// about where something stands; those are not in here.
 fn possible(c: &Content) -> Value {
-    let (site, entity) = (SiteId(0), EntityId(1));
+    let (site, entity, team) = (SiteId(0), EntityId(1), TeamId(0));
     let (mut recipes, mut resources) = (BTreeSet::new(), BTreeSet::new());
     for (kind, machine) in (0u16..).map(MachineId).zip(&c.machines) {
         for resource in machine.extracts.iter().filter_map(|r| c.resource(*r)) {
             let deposit = Some(Deposit { item: resource.item, purity_pct: 100 });
-            let add = SiteChange::AddMachine { entity, kind, deposit };
+            let add = SiteChange::AddMachine { entity, kind, deposit, team };
             if Factory::new(c, 1).check(c, site, &add).is_ok() {
                 resources.insert(&resource.id);
             }
         }
         let mut factory = Factory::new(c, 1);
-        if factory.change(c, site, &SiteChange::AddMachine { entity, kind, deposit: None }).is_err() {
+        if factory.change(c, site, &SiteChange::AddMachine { entity, kind, deposit: None, team }).is_err() {
             continue;
         }
         for (id, recipe) in (0u16..).map(RecipeId).zip(&c.recipes) {

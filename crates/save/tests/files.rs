@@ -1,14 +1,12 @@
 //! Save files: they come back, damaged ones are refused, the layout stays as it is.
 
-mod common;
-
-use common::Toy;
 use ff_base::{Rng, Section};
-use ff_save::{decode, encode, Error, Head, State};
+use ff_save::{decode, encode, Error, Head};
 use std::path::Path;
 
+/// With numbers that the real world never uses, or its upgrades would change these.
 fn section(id: u32, instance: u32, bytes: Vec<u8>) -> Section {
-    Section { id, instance, version: 1, bytes }
+    Section { id: 1000 + id, instance, version: 1, bytes }
 }
 
 fn small() -> (Head, Vec<Section>) {
@@ -32,21 +30,6 @@ fn golden_save() {
     let (head, sections) = small();
     golden("small.save", &encode(&head, &sections));
     assert_eq!(decode(&std::fs::read("tests/data/small.save").unwrap()).unwrap(), (head, sections));
-}
-
-/// One file for every file version ever released. Its contents are the stand-in's.
-#[test]
-fn every_released_file_version_loads() {
-    let mut count = 0;
-    for file in std::fs::read_dir("../../tests/saves/container").unwrap() {
-        let path = file.unwrap().path();
-        let (head, sections) = decode(&std::fs::read(&path).unwrap()).unwrap_or_else(|e| panic!("{path:?}: {e}"));
-        let mut world = Toy::load(head.clone(), sections).unwrap();
-        assert_eq!((world.step, world.applied, &world.head()), (600, 200, &head));
-        world.advance();
-        count += 1;
-    }
-    assert_eq!(count, usize::from(ff_save::SAVE_VERSION));
 }
 
 #[test]

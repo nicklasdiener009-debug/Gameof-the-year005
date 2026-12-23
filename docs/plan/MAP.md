@@ -1,0 +1,46 @@
+# Project map
+
+Short on purpose. Look here before searching; fix it when it is wrong.
+
+## Flow
+
+The engine (`unreal/`, older `client/`) loads one library, `crates/client-lib`, and only draws and takes input. It talks
+through `crates/client-core` to the server (`crates/server`), which holds one `crates/world`. The world changes only by
+commands (`crates/api`), in fixed steps.
+
+## Entry points
+
+| What | Where |
+|---|---|
+| All fast checks | `tools/ci/check.py` (which crates may use which: `tools/ci/dependencies.toml`) |
+| Commands and what they do | `crates/api/src/command.rs`, `crates/world/src/commands.rs` |
+| Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |
+| Messages and their version | `crates/protocol/src/` |
+| Server program | `crates/server/src/program.rs`, `server.rs` |
+| C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
+| Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |
+| Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
+| Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; draft extraction maps: `world/build_extraction.py` |
+
+## Crates
+
+- Base: `base`, `content`, `api`, `net`, `protocol`, `save`
+- Simulation: `factory`, `building`, `players`, `animals`, `progress`, `terrain`, `world`
+- Fights and between worlds: `combat`, `raids`, `expeditions`, `lobby`, `trips`, `ledger`
+- What players see and use: `client-core`, `client-lib`, `drawing`, `hands`, `screens`, `menus`, `sound`
+
+## Where to find the rest
+
+Design `docs/design.md`; interfaces `docs/plan/INTERFACES.md`; factory rules and their open tasks
+`docs/plan/FACTORY-RULES.md`; decisions `docs/decisions/`; handovers `docs/handovers/`; work in progress: the open pull
+requests.
+
+## Known bugs and open points
+
+Remove a line when it is fixed. These were seen in reviews and have not been rechecked since 2026-12-22.
+
+- Server: the log is flushed on the server's step; up to 330 ms was measured.
+- Server: writing its messages can block when nobody reads them.
+- Raids: if the computer's clock is set back just after a full hour, that hour may be told again.
+- Saves made before speed and sorters no longer load and are reported as damaged (there are no players' saves yet).
+- Factory: priority mergers are accepted by the content and work as plain mergers.

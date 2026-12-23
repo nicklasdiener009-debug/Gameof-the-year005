@@ -25,7 +25,7 @@ LIMIT_BYTES = 1_000_000
 LIMIT_SECONDS = 600
 # Everything that must give the same result on every computer.
 SIMULATION = ("base", "content", "api", "factory", "building", "players", "combat", "raids",
-              "expeditions", "animals", "terrain", "progress", "trips", "world")
+              "expeditions", "animals", "terrain", "progress", "trips", "world", "weather")
 FORBIDDEN = {
     r"\bf(32|64)\b": "floating point",
     r"(?<![\w.])\d[\d_]*\.\d": "a number with a decimal point",
@@ -76,10 +76,14 @@ def check_server(root=ROOT):
                 or run("cargo", "test", "-p", "ff-server", "--doc", "--quiet", folder=root))
     if problems:
         return problems
-    # More tests at once than there are cores: most of them wait.
-    with ThreadPoolExecutor(4) as pool:
-        return sum(pool.map(lambda which: run("cargo", "test", "-p", "ff-server", "--quiet", *which, "--", "--test-threads=8", folder=root),
-                            server_programs(root)), [])
+    def one_by_one(programs, *how):
+        return sum((run("cargo", "test", "-p", "ff-server", "--quiet", *which, "--", *how, folder=root) for which in programs), [])
+    programs = server_programs(root)
+    # `waits` is as long as all others together, and more of its tests run at once than there are cores, because
+    # they mostly wait. No more than two programs side by side: they measure time, and a busy machine disturbs them.
+    with ThreadPoolExecutor() as pool:
+        waits = pool.submit(one_by_one, [p for p in programs if p[-1] == "waits"], "--test-threads=8")
+        return one_by_one([p for p in programs if p[-1] != "waits"]) + waits.result()
 
 
 def check_client_rust(root=ROOT):
@@ -130,7 +134,7 @@ def check_deps(root=ROOT):
 
 
 def check_files(root=ROOT):
-    """No large files, no secrets by name, no broken links between our pages."""
+    """No large files, no secrets by name, no broken links, nothing left over from a merge."""
     listed = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], cwd=root,
                             capture_output=True, text=True)
     if listed.returncode:
@@ -144,6 +148,10 @@ def check_files(root=ROOT):
             problems.append(f"{name}: {file.stat().st_size:,} bytes; large files go into a release pack")
         if file.name == ".env" or file.suffix in (".pem", ".key", ".p12"):
             problems.append(f"{name}: looks like a secret")
+        with file.open("rb") as content:
+            for number, line in enumerate(content, 1):
+                if re.match(rb"(<{7}|>{7}|\|{7})( |\r?$)", line):
+                    problems.append(f"{name}:{number}: a marker left over from a merge")
         if file.suffix == ".md":
             for link in re.findall(r"\]\(([^)\s]+)\)", file.read_text("utf-8")):
                 target = link.split("#")[0]
@@ -185,7 +193,8 @@ def check_secrets(root=ROOT):
 
 
 def check_assets(root=ROOT):
-    """Every asset has a source and an allowed licence. OFL-1.1 is for fonts only: it lets us share the files, with its text."""
+    """Every asset has a source and an allowed licence. OFL-1.1 is for fonts only: it lets us share the files, with its text.
+    MIT lets us share and sell too, as long as its notice goes along: `notice` names that file in this repository."""
     allowed = {"own", "CC0-1.0", "CC-BY-4.0"}
     problems = []
     for entry in json.loads((root / "assets/assets.json").read_text("utf-8"))["files"]:
@@ -193,7 +202,11 @@ def check_assets(root=ROOT):
             if not entry.get(field):
                 problems.append(f"assets.json: {entry.get('path', '?')}: {field} is missing")
         font = Path(entry.get("path", "")).suffix in (".ttf", ".otf")
-        if entry.get("licence") and entry["licence"] not in (allowed | {"OFL-1.1"} if font else allowed):
+        if entry.get("licence") == "MIT":
+            notice = root / (entry.get("notice") or "?")
+            if not (notice.is_file() and "permission notice shall be included" in " ".join(notice.read_text("utf-8").split())):
+                problems.append(f"assets.json: {entry.get('path', '?')}: MIT needs `notice`, a file with the whole licence text")
+        elif entry.get("licence") and entry["licence"] not in (allowed | {"OFL-1.1"} if font else allowed):
             problems.append(f"assets.json: {entry.get('path', '?')}: licence {entry['licence']} is not allowed")
     return problems
 
@@ -329,10 +342,10 @@ ALWAYS = ("files", "secrets", "deps", "simulation", "assets", "engine", "unreal"
 # GitHub divides the steps over these machines, side by side. Each step is on exactly one (test_check.py).
 MACHINES = {
     "quick": (*ALWAYS, "content", "proofs", "tools"),   # needs no Rust
-    "lint": ("lint", "screens", "client-rust"),
+    "lint": ("lint", "screens", "client-rust", "netsim", "budget"),
     "rust": ("rust",),
     "server": ("server",),
-    "bots": ("bots", "netsim", "budget"),
+    "bots": ("bots",),
 }
 # What a change in these places can affect, besides ALWAYS; the first line that fits counts. Any other
 # place means everything, and so does a push to main and the night. test_check.py looks for Rust that reads

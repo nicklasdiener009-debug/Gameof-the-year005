@@ -5,7 +5,7 @@
 use ff_api::{Command, PlayerCommand, PlayerId, Refusal, ServerCommand, TeamId};
 use ff_base::{hash32, wire_enum, wire_struct, Section, Wire};
 use ff_content::Content;
-use ff_protocol::{Answer, Answered, JoinCode, Token};
+use ff_protocol::{Answer, Answered, End, JoinCode, Token};
 use ff_save::State;
 use ff_terrain::Map;
 use ff_world::World;
@@ -15,7 +15,8 @@ use std::sync::Arc;
 
 /// Behind all sections of the world.
 const PEOPLE: u32 = 100;
-const VERSION: u16 = 1;
+/// Of the layout of this section. How to raise it: `tests/saves/README.md`.
+const PEOPLE_VERSION: u16 = 1;
 /// So many answers of each player are kept. A client never has more commands under way.
 pub const KEPT_ANSWERS: usize = 128;
 /// Threads that write the state at most.
@@ -65,11 +66,24 @@ pub enum No {
     UnknownTeam,
     NeedsCode,
     WrongCode,
+    TeamsTaken,
     TeamFull,
     TooManyPlayers,
 }
 
 impl No {
+    pub fn end(self) -> End {
+        match self {
+            No::NotYou => End::NotYou {},
+            No::BadName => End::BadName {},
+            No::UnknownTeam => End::NoSuchTeam {},
+            No::NeedsCode | No::TeamsTaken => End::NeedsCode {},
+            No::WrongCode => End::WrongCode {},
+            No::TeamFull => End::TeamFull {},
+            No::TooManyPlayers => End::WorldFull {},
+        }
+    }
+
     pub fn text(self) -> &'static str {
         match self {
             No::NotYou => "This name belongs to somebody else, or your token is not valid.",
@@ -77,6 +91,7 @@ impl No {
             No::UnknownTeam => "This team does not exist here.",
             No::NeedsCode => "This team has members already. Ask one of them for the join code.",
             No::WrongCode => "This join code is wrong.",
+            No::TeamsTaken => "Every team here has members already. Ask one of them for their join code.",
             No::TeamFull => "This team has no place left.",
             No::TooManyPlayers => "This world has no place for new players.",
         }
@@ -99,7 +114,7 @@ impl Game {
     pub fn from_sections(content: Arc<Content>, map: Arc<Map>, mut sections: Vec<Section>) -> Result<Self, String> {
         let at = sections.iter().position(|s| s.id == PEOPLE).ok_or("the list of people is missing")?;
         let list = sections.remove(at);
-        if list.version != VERSION {
+        if list.version != PEOPLE_VERSION {
             return Err(format!("the list of people has the unknown version {}", list.version));
         }
         let (people, codes) = Wire::from_bytes(&list.bytes).map_err(|e| format!("people: {e}"))?;
@@ -134,7 +149,7 @@ impl Game {
                 _ => {}
             }
         }
-        if self.world.players().all().filter(|(_, p)| p.team == team).count() >= self.world.most_players() {
+        if self.members(team) >= self.world.most_players() {
             return Err(No::TeamFull);
         }
         if self.people.len() >= MOST_PEOPLE {
@@ -146,6 +161,25 @@ impl Game {
     /// What lets others into a team. `None` before its first member.
     pub fn code(&self, team: TeamId) -> Option<&JoinCode> {
         self.codes.get(&team)
+    }
+
+    /// The team that a new player means who names none: the one of the code, or without a
+    /// code one that nobody has founded. With `one_team` only the first can be founded.
+    pub fn find_team(&self, code: &JoinCode, one_team: bool) -> Result<TeamId, No> {
+        if !code.is_empty() {
+            return self.codes.iter().find(|(_, c)| *c == code).map(|(team, _)| *team).ok_or(No::WrongCode);
+        }
+        let teams = if one_team { 1 } else { self.world.map().starts().max(1) };
+        (0..teams).map(TeamId).find(|t| !self.codes.contains_key(t)).ok_or(No::TeamsTaken)
+    }
+
+    /// The founded teams, and how many places each has.
+    pub fn teams(&self) -> (impl Iterator<Item = TeamId> + '_, usize) {
+        (self.codes.keys().copied(), self.world.most_players())
+    }
+
+    pub fn members(&self, team: TeamId) -> usize {
+        self.world.players().all().filter(|(_, p)| p.team == team).count()
     }
 
     pub fn person(&self, name: &str) -> Option<&Person> {
@@ -233,7 +267,7 @@ impl State for Game {
         let mut bytes = Vec::new();
         self.people.put(&mut bytes);
         self.codes.put(&mut bytes);
-        all.push(Section { id: PEOPLE, instance: 0, version: VERSION, bytes });
+        all.push(Section { id: PEOPLE, instance: 0, version: PEOPLE_VERSION, bytes });
         all
     }
 

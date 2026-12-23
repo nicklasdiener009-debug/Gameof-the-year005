@@ -41,7 +41,7 @@ impl Builder<'_> {
         let entity = self.id();
         let kind = self.c.find_machine(name).unwrap();
         let deposit = deposit.map(|d| Deposit { item: self.c.find_item(d).unwrap(), purity_pct: 100 });
-        self.change(SiteChange::AddMachine { entity, kind, deposit });
+        self.change(SiteChange::AddMachine { entity, kind, deposit, team: TeamId(0) });
         if let Some(r) = recipe {
             self.change(SiteChange::SetRecipe { entity, recipe: Some(self.c.find_recipe(r).unwrap()) });
         }
@@ -54,7 +54,7 @@ impl Builder<'_> {
     }
     fn junction(&mut self, name: &str) -> u32 {
         let entity = self.id();
-        self.change(SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap() });
+        self.change(SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap(), team: TeamId(0) });
         entity.0
     }
     fn belt(&mut self, name: &str, from: (u32, u8), to: (u32, u8)) {
@@ -182,7 +182,9 @@ fn a_full_world() {
         let mut times = runs.concat();
         let average = times.iter().sum::<f64>() / times.len() as f64;
         times.sort_by(f64::total_cmp);
-        let steady = (0..2400).map(|i| runs.iter().map(|r| r[i]).fold(f64::MAX, f64::min)).fold(0.0, f64::max);
+        let mut best: Vec<f64> = (0..2400).map(|i| runs.iter().map(|r| r[i]).fold(f64::MAX, f64::min)).collect();
+        best.sort_by(f64::total_cmp);
+        let (steady, steady_most) = (best[best.len() - 1], best[best.len() * 99 / 100]);
 
         // Water wheels show no progress; they always run.
         let (mut working, mut crafters) = (0, 0);
@@ -213,7 +215,10 @@ fn a_full_world() {
         fresh.tick(&c);
         println!("  read all sites: {read:.1} ms, first tick after it {:.2} ms", t.elapsed().as_secs_f64() * 1e3);
         assert_conserved(&b.f, "in the full world");
-        assert!(average < 3.0, "over the budget: {average} ms");
+        // The budgets of docs/plan/QUALITY.md: belts and machines 3 ms of a tick, the whole save 25 MB.
+        assert!(steady_most < 3.0, "over the budget: 99% of ticks under {steady_most} ms");
+        assert!(steady < 15.0, "over the budget: a tick of {steady} ms");
+        assert!(size < 10_000_000, "over the budget: the factories take {size} bytes of the save");
     }
 }
 
@@ -242,13 +247,13 @@ fn many_shafts_in_one_tick() {
     let mut spine = vec![];
     for i in 0..HEARTHS {
         let e = |n| EntityId(3 * i + n);
-        change(&mut f, &SiteChange::AddJunction { entity: e(0), kind: gear });
-        change(&mut f, &SiteChange::AddMachine { entity: e(1), kind: hearth, deposit: None });
+        change(&mut f, &SiteChange::AddJunction { entity: e(0), kind: gear, team: TeamId(0) });
+        change(&mut f, &SiteChange::AddMachine { entity: e(1), kind: hearth, deposit: None, team: TeamId(0) });
         change(&mut f, &SiteChange::SetRecipe { entity: e(1), recipe });
         change(&mut f, &SiteChange::Put { entity: e(1), item: iron, amount: 50 });
         change(&mut f, &shaft(port(3 * i, 2), port(3 * i + 1, drive)));
         if i % 2 == 0 {
-            change(&mut f, &SiteChange::AddMachine { entity: e(2), kind: wheel, deposit: None });
+            change(&mut f, &SiteChange::AddMachine { entity: e(2), kind: wheel, deposit: None, team: TeamId(0) });
             change(&mut f, &shaft(port(3 * i, 3), port(3 * i + 2, 0)));
         }
         if i > 0 {
@@ -317,6 +322,7 @@ fn many_thousands_of_pipes() {
         entity: EntityId(entity),
         kind: machine(name),
         deposit: (name == "water_intake").then(|| Deposit { item: c.find_item("water").unwrap(), purity_pct: 100 }),
+        team: TeamId(0),
     };
     let pipe = |entity, from, to| SiteChange::AddPipe { entity: EntityId(entity), kind, from, to };
     let measure = |f: &mut Factory, what: &str| {
@@ -411,5 +417,35 @@ fn many_thousands_of_pipes() {
     }
     let each = t.elapsed().as_secs_f64() * 1e3 / 100.0;
     println!("  cutting it and joining it again: {each:.3} ms");
-    assert!(many < 2.0 && long < 2.0 && each < 5.0, "over the budget: {many} {long} {each}");
+
+    // Without any tank: a row of crosses, each with an intake and a vat that has enough.
+    let mut f = Factory::new(&c, 1);
+    let cross = c.find_transport("pipe_cross").unwrap();
+    for i in 0..LONG {
+        let e = 10 * i;
+        for (n, name) in [(1, "water_intake"), (2, "water_wheel"), (3, "boiling_vat")] {
+            change(&mut f, &add(e + n, name));
+        }
+        change(&mut f, &SiteChange::AddJunction { entity: EntityId(e), kind: cross, team: TeamId(0) });
+        change(&mut f, &SiteChange::SetRecipe { entity: EntityId(e + 3), recipe: c.find_recipe("tannin") });
+        let (a, b) = (port(e + 2, 0), port(e + 1, drives[0]));
+        change(&mut f, &SiteChange::AddShaft { entity: EntityId(e + 4), kind: shaft, a, b });
+        change(&mut f, &pipe(e + 5, port(e + 1, opening("water_intake", Flow::Out)), port(e, 1)));
+        change(&mut f, &pipe(e + 6, port(e, 3), port(e + 3, opening("boiling_vat", Flow::In))));
+        if i > 0 {
+            change(&mut f, &pipe(e + 7, port(e - 10, 2), port(e, 0)));
+        }
+    }
+    (0..6000).for_each(|_| f.tick(&c));
+    let mut due: Vec<f64> = (0..400)
+        .map(|_| {
+            let t = Instant::now();
+            f.tick(&c);
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    due.sort_by(f64::total_cmp);
+    let crosses = due[390];
+    println!("2,000 crosses with intakes and full vats: {crosses:.3} ms, once a second");
+    assert!(many < 2.0 && long < 2.0 && each < 5.0 && crosses < 2.0, "over the budget: {many} {long} {each} {crosses}");
 }

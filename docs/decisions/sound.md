@@ -1,0 +1,27 @@
+# Sound
+
+**2026-12-22, struck things are many pitches at once.** Measured beside free recordings from four sources, our first sounds had up to 90% of their energy under 150 Hz, almost nothing from 150 to 2,000 Hz, and rang too long on few pitches: a boop, not a beam. Small speakers would have played hardly any of it. A blow is now 14 to 60 pitches of one body, the high ones gone first. `blows_have_a_middle_and_vary` keeps it so. The recordings served for measuring only; none of them is in the game.
+
+**2026-12-22, a factory gets denser, not louder.** Everything that runs is held back over a fixed loudness, looking back two seconds. 2,000 machines are within 3 dB of ten.
+
+**2026-12-22, bad news is short.** A stopped machine is heard clearly when it stops, then ever more rarely. Six at once at most. A whole net without power is one sound.
+
+**2026-12-22, alarms have voices of their own.** Bell, wire, geese and horn use pitches and rhythms that nothing in the factory has. Who triggers them is decided by the raid rules, not here.
+
+**Open.** Nobody has listened to it yet. What ears must judge: whether wood, iron and stone are believed, whether a hall is pleasant after an hour, whether the animals sound like animals.
+
+**2026-12-22, music and rain stay behind the yard.** Music is played live behind the factory and footsteps, and is silent while blades meet. Rain is heard outside, duller on a roof, not in a cave, and quiets the calm animals. The instruments are FluidR3 GM (MIT): the game has to show their notice.
+
+**2026-12-22, the rest of the machines and the places outside the home land.** Every machine has an entry; chests, wall stores and the false heart are silent on purpose. The sunken abbey, the drowned salt mine and the king's road have their own sound, and there is music for the main menu, expeditions, a finished stage and a raid won or lost. The game does not choose any of these yet.
+
+**2026-12-22, every way of fighting warns before it hits.** Fists, bow, sorcery and alchemy each have a warning a defender can hear, then the hit or the block. The fair, the plague and the siege are announced from far off and have a sound while they last. Nothing in the game plays these yet.
+
+**2026-12-22, speed and level are heard, gently.** A faster machine beats more often, softer and a little higher; a higher level sounds lower, more even and more of iron. The game passes level 0 until it is wired to the tiers. The inn, the toll bridge, a writing room and four mine rooms (names chosen here: winding hall, pump room, salt cathedral, drowned gallery) have their own ambience, Ear::land 9 to 15.
+
+**2026-12-22, every sound measured, footsteps by ground and weight.** The fifteen weakest (takes too alike, harsh, mostly boom, or cut off) were remade. Grounds sound clearly different, heavier armour steps lower and louder, and there are jumping, landing and wading sounds. The game still passes armour 0. Nobody has listened yet.
+
+**2026-12-22, more life in each region, sounds kept as 16 bits.** Every region has more animals and small events that fit its one season; seasons don't change, since the clock is stopped. The made sounds had grown to 256 MB, so they are kept as whole numbers now, about 128 MB.
+
+**2026-12-22, every game event has a sound or says why not.** The list is `crates/sound/data/events.json`; a test reads the event lists in the other crates and fails when one is missing. Whoever adds an event may add its line there. Nothing plays from the list yet.
+
+**2026-12-22, two pieces for each region.** They alternate, so the same one doesn't come twice in a row and long sessions repeat less.

@@ -50,9 +50,9 @@ class Alone:
 
 
 class Player:
-    def __init__(self, world, data, name="anna", say=lambda what: None):
+    def __init__(self, world, data, name="anna", say=lambda what: None, team=0):
         self.w, self.d, self.say = world, data, say
-        self.me = world.ask(join=name, team=0)["player"]
+        self.me = world.ask(join=name, team=team)["player"]
         seen = self.look()
         self.home, self.deposits = seen["pos"], seen["deposits"]
         self.kept, self.shop, self.time = Counter(), {}, Counter()
@@ -69,8 +69,11 @@ class Player:
         return self.w.ask(player=self.me, send=what, **body)["refused"]
 
     def do(self, what, **body):
-        if why := self.wish(what, **body):
-            raise Broken(f"{what} {body} was refused: {why}")
+        end = self.w.step + 300 * SECOND
+        while (why := self.wish(what, **body)) == "Blocked" and what == "Place" and self.w.step < end:
+            self.w.wait(10 * SECOND)        # another player may stand there; what was built twice stays in the way
+        if why:
+            raise Broken(f"{what} {body} was refused: {why}, standing at {self.look()['pos']}")
 
     def go(self, x, z, near=1500):
         begin = self.w.step

@@ -1,0 +1,815 @@
+//! Raid hours in the world: two teams sign up, are bound, get their raids and what they bring.
+
+mod common;
+
+use common::*;
+use ff_api::*;
+use ff_base::{STEPS_PER_TICK, TICKS_PER_SECOND};
+use ff_content::{Content, StageId};
+use ff_world::World;
+
+const HOUR: u32 = 500_000;
+const SECOND: u32 = TICKS_PER_SECOND as u32;
+
+/// Ada and Bea in team 0, Eve in team 1. A raid lasts a minute, sign-up closes ten seconds
+/// before the hour, and everybody may raid from the start.
+fn teams() -> (Game, [PlayerId; 3]) {
+    teams_with(|_| {})
+}
+fn teams_with(change: impl FnOnce(&mut Content)) -> (Game, [PlayerId; 3]) {
+    let mut c = easy_content(true);
+    change(&mut c);
+    for (id, value) in [
+        ("raid_length_seconds", 60),
+        ("raid_present_seconds", 30),
+        ("raid_sign_up_closes_seconds", 10),
+        ("raid_opens_within_seconds", 5),
+        ("raid_first_stage", 1),
+        ("raid_first_played_hours", 0),
+        ("away_body_seconds", 5),
+    ] {
+        assert!(c.balance.insert(id.into(), value).is_some(), "{id} is not in the balance files");
+    }
+    let mut g = Game::new(c);
+    let bea = g.join("Bea", 0);
+    let eve = g.join("Eve", 1);
+    let ada = g.me;
+    seconds(&mut g, 1);
+    g.w.take_events();
+    (g, [ada, bea, eve])
+}
+
+fn server(w: &mut World, command: ServerCommand) -> Result<(), Refusal> {
+    act(w, &Command::Server { command }).map(|_| ())
+}
+fn hour_ahead(g: &mut Game) {
+    server(&mut g.w, ServerCommand::HourAhead { hour: HOUR, in_ticks: 20 * SECOND }).unwrap();
+}
+fn sign_up(g: &mut Game, player: PlayerId) -> Result<(), Refusal> {
+    g.try_as(player, PlayerCommand::SignUp { hour: HOUR })
+}
+fn opens(raid: u64, team: u16, side: RaidSide) -> ServerCommand {
+    ServerCommand::RaidOpens { raid, hour: HOUR, team: TeamId(team), side, raiders: 2 }
+}
+fn seconds(g: &mut Game, n: u32) {
+    g.run(n * SECOND * STEPS_PER_TICK as u32);
+}
+/// What the teams were told since the last time.
+fn told(g: &mut Game) -> Vec<(u16, Event)> {
+    let team = |(audience, event)| match audience {
+        Audience::Team { team } => Some((team.0, event)),
+        _ => None,
+    };
+    g.w.take_events_with_audience().into_iter().filter_map(team).collect()
+}
+/// Both teams are bound and the hour has begun.
+fn at_the_hour(g: &mut Game, [ada, bea, eve]: [PlayerId; 3]) {
+    hour_ahead(g);
+    [ada, bea, eve].into_iter().for_each(|p| sign_up(g, p).unwrap());
+    seconds(g, 20);
+    g.w.take_events();
+}
+
+const RAIDING: RaidSide = RaidSide::Raiding {};
+const RAIDED: RaidSide = RaidSide::Raided {};
+
+#[test]
+fn two_teams_have_their_raid_hour() {
+    let (mut g, [ada, bea, eve]) = teams();
+    hour_ahead(&mut g);
+    sign_up(&mut g, ada).unwrap();
+    assert_eq!(told(&mut g), [(0, Event::SignedUp { hour: HOUR, agreed: 1, needed: 2 })]);
+    assert_eq!(sign_up(&mut g, ada), Err(Refusal::Busy {}), "once is enough");
+    sign_up(&mut g, bea).unwrap();
+    assert_eq!(told(&mut g), [(0, Event::SignedUp { hour: HOUR, agreed: 2, needed: 2 })]);
+    sign_up(&mut g, eve).unwrap();
+    assert_eq!(told(&mut g), [(1, Event::SignedUp { hour: HOUR, agreed: 1, needed: 1 })]);
+
+    seconds(&mut g, 11);
+    let bound = Event::SignUpClosed { hour: HOUR, enough: true };
+    assert_eq!(told(&mut g), [(0, bound.clone()), (1, bound)]);
+    assert_eq!(server(&mut g.w, opens(1, 0, RAIDING)), Err(Refusal::Invalid {}), "the hour has not begun");
+
+    // Team 0 raids somebody and is raided itself; team 1 only goes out.
+    seconds(&mut g, 9);
+    for (raid, team, side) in [(1, 0, RAIDING), (2, 0, RAIDED), (3, 1, RAIDING)] {
+        server(&mut g.w, opens(raid, team, side)).unwrap();
+        assert_eq!(g.w.take_events(), [Event::RaidStarted { raid, side }]);
+        assert_eq!(server(&mut g.w, opens(raid, team, side)), Err(Refusal::Busy {}), "said twice");
+    }
+    seconds(&mut g, 59);
+    assert_eq!(told(&mut g), []);
+    seconds(&mut g, 1);
+    let ended = |raid, counted| Event::RaidEnded { raid, counted };
+    assert_eq!(told(&mut g), [(0, ended(1, true)), (0, ended(2, true)), (1, ended(3, true))]);
+    let late = ServerCommand::RaidCloses { raid: 1, called_off: false };
+    assert_eq!(server(&mut g.w, late), Err(Refusal::NoSuchThing {}), "it has ended by itself");
+}
+
+#[test]
+fn only_enough_who_are_there_bind_a_team() {
+    let (mut g, [ada, bea, eve]) = teams();
+    assert_eq!(sign_up(&mut g, ada), Err(Refusal::Invalid {}), "no hour is ahead");
+    hour_ahead(&mut g);
+    assert_eq!(g.try_as(ada, PlayerCommand::SignUp { hour: HOUR + 1 }), Err(Refusal::Invalid {}));
+    for player in [ada, bea, eve] {
+        sign_up(&mut g, player).unwrap();
+    }
+    told(&mut g);
+    // Bea goes, and Eve thinks better of it.
+    g.w.apply(&leave(bea)).unwrap();
+    g.try_as(eve, PlayerCommand::CancelSignUp {}).unwrap();
+    assert_eq!(told(&mut g), [(1, Event::SignedUp { hour: HOUR, agreed: 0, needed: 1 })]);
+    assert_eq!(g.try_as(eve, PlayerCommand::CancelSignUp {}), Err(Refusal::NoSuchThing {}));
+    seconds(&mut g, 11);
+    assert_eq!(told(&mut g), [(0, Event::SignUpClosed { hour: HOUR, enough: false })]);
+    assert_eq!(sign_up(&mut g, eve), Err(Refusal::NotPossibleHere {}), "too late");
+    seconds(&mut g, 9);
+    assert_eq!(server(&mut g.w, opens(1, 0, RAIDING)), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(server(&mut g.w, opens(1, 5, RAIDING)), Err(Refusal::NoSuchThing {}), "no such team");
+}
+
+/// With the numbers of the game a new team can't raid yet.
+#[test]
+fn new_teams_are_left_alone() {
+    let mut g = Game::new(real_content());
+    server(&mut g.w, ServerCommand::HourAhead { hour: HOUR, in_ticks: 1000 * SECOND }).unwrap();
+    let me = g.me;
+    assert_eq!(sign_up(&mut g, me), Err(Refusal::NotUnlocked {}));
+}
+
+#[test]
+fn nobody_is_found_or_the_lobby_is_silent() {
+    let (mut g, all) = teams();
+    at_the_hour(&mut g, all);
+    server(&mut g.w, ServerCommand::NoRaid { team: TeamId(0), hour: HOUR }).unwrap();
+    assert_eq!(told(&mut g), [(0, Event::NoRaid { hour: HOUR })]);
+    let again = ServerCommand::NoRaid { team: TeamId(0), hour: HOUR };
+    assert_eq!(server(&mut g.w, again), Err(Refusal::NotPossibleHere {}));
+    seconds(&mut g, 6);
+    assert_eq!(told(&mut g), [(1, Event::NoRaid { hour: HOUR })]);
+    // The next hour can come.
+    server(&mut g.w, ServerCommand::HourAhead { hour: HOUR + 1, in_ticks: 20 * SECOND }).unwrap();
+}
+
+#[test]
+fn a_raid_that_is_called_off_counts_for_nothing() {
+    let (mut g, all) = teams();
+    at_the_hour(&mut g, all);
+    server(&mut g.w, opens(1, 0, RAIDED)).unwrap();
+    seconds(&mut g, 40);
+    told(&mut g);
+    server(&mut g.w, ServerCommand::RaidCloses { raid: 1, called_off: true }).unwrap();
+    assert_eq!(told(&mut g), [(0, Event::RaidEnded { raid: 1, counted: false })]);
+    assert!(!g.w.raids().is_raided(TeamId(0)));
+}
+
+/// A wall that is taken down and built again would be whole at once.
+#[test]
+fn walls_stay_as_they_are_during_a_raid() {
+    let (mut g, all) = teams();
+    g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let wall = g.place("timber_wall", x, z + 6000, 0);
+    at_the_hour(&mut g, all);
+    server(&mut g.w, opens(1, 0, RAIDED)).unwrap();
+    assert_eq!(g.try_place("timber_wall", x, z - 6000, 0), Err(Refusal::Busy {}));
+    assert_eq!(g.attempt(PlayerCommand::Remove { entity: wall }), Err(Refusal::Busy {}));
+    let chest = g.place("chest", x + 5000, z, 0);
+    let both = PlayerCommand::RemoveMany { entities: Marked::new(&[chest, wall]).unwrap() };
+    assert_eq!(g.attempt(both), Err(Refusal::Busy {}));
+    g.act(PlayerCommand::Remove { entity: chest }); // the factory goes on
+    server(&mut g.w, ServerCommand::RaidCloses { raid: 1, called_off: false }).unwrap();
+    g.place("timber_wall", x, z - 6000, 0);
+    g.act(PlayerCommand::Remove { entity: wall });
+    g.assert_balanced();
+}
+
+/// Nobody hides a key part from the raiders after signing up.
+#[test]
+fn key_parts_stay_where_they_are_after_signing_up() {
+    let mut part = String::new();
+    let (mut g, [ada, ..]) = teams_with(|c| {
+        let bench = c.find_machine("shaping_bench").unwrap();
+        let first = c.stages.iter().position(|s| s.order == 1).unwrap();
+        let tier = &mut c.machines[usize::from(bench.0)].tiers[0];
+        tier.stage = StageId(first as u16);
+        let item = tier.key_part.unwrap();
+        part = c.item(item).unwrap().id.clone();
+    });
+    g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", &part]);
+    let (x, z) = (g.pos().x, g.pos().z);
+    let [plain, better, whole] = [-5000, 0, 5000].map(|at| g.place("shaping_bench", x + at, z + 6000, 0));
+    let item = g.item(&part);
+    let put = |machine| PlayerCommand::PlacePart { machine, item };
+    g.act(PlayerCommand::Upgrade { entity: better });
+    g.act(PlayerCommand::Upgrade { entity: whole });
+    g.act(put(whole));
+
+    hour_ahead(&mut g);
+    sign_up(&mut g, ada).unwrap();
+    for refused in [PlayerCommand::Upgrade { entity: plain }, put(better), PlayerCommand::Remove { entity: whole }] {
+        assert_eq!(g.attempt(refused), Err(Refusal::Busy {}));
+    }
+    let all = PlayerCommand::RemoveMany { entities: Marked::new(&[plain, whole]).unwrap() };
+    assert_eq!(g.attempt(all), Err(Refusal::Busy {}));
+    g.act(PlayerCommand::Remove { entity: plain }); // there is no part in it, nor a place for one
+    g.act(PlayerCommand::CancelSignUp {});
+    g.act(put(better));
+    g.act(PlayerCommand::Remove { entity: whole });
+    g.assert_balanced();
+}
+
+/// Leaving the game doesn't save anybody from the raiders.
+#[test]
+fn bodies_stay_during_a_raid() {
+    let (mut g, all) = teams();
+    let [_, bea, eve] = all;
+    at_the_hour(&mut g, all);
+    server(&mut g.w, opens(1, 0, RAIDED)).unwrap();
+    [bea, eve].into_iter().for_each(|p| assert!(g.w.apply(&leave(p)).is_ok()));
+    let stands = |g: &Game, player| g.w.bodies().any(|(id, _)| id == player);
+    seconds(&mut g, 6);
+    assert!(stands(&g, bea) && !stands(&g, eve), "only team 0 is raided");
+    seconds(&mut g, 55);
+    assert!(!stands(&g, bea), "the raid is over");
+}
+
+/// Agreeing, being counted and then leaving before the hour doesn't help either.
+#[test]
+fn bodies_stay_from_the_end_of_sign_up() {
+    let (mut g, [ada, bea, _]) = teams();
+    hour_ahead(&mut g);
+    [ada, bea].into_iter().for_each(|p| sign_up(&mut g, p).unwrap());
+    seconds(&mut g, 11);
+    g.w.apply(&leave(bea)).unwrap();
+    let stands = |g: &Game| g.w.bodies().any(|(id, _)| id == bea);
+    seconds(&mut g, 9);
+    assert!(stands(&g), "bound, and longer away than bodies usually stay");
+    seconds(&mut g, 6);
+    assert!(!stands(&g), "no raid came");
+}
+
+/// A world that is saved and loaded at any moment goes on like one that never stopped.
+#[test]
+fn a_raid_hour_lives_through_saves() {
+    let script = |w: &mut World, second: u32, [ada, bea, eve]: [PlayerId; 3]| {
+        let hour_ahead = ServerCommand::HourAhead { hour: HOUR, in_ticks: 20 * SECOND };
+        let sign_up = |player| Command::Player { player, command: PlayerCommand::SignUp { hour: HOUR } };
+        let server = |command| Command::Server { command };
+        let commands = match second {
+            1 => vec![server(hour_ahead)],
+            2 => vec![sign_up(ada), sign_up(eve)],
+            4 => vec![sign_up(bea)],
+            22 => vec![server(opens(1, 0, RAIDING)), server(opens(2, 1, RAIDED))],
+            30 => vec![leave(eve)],
+            60 => vec![server(ServerCommand::RaidCloses { raid: 2, called_off: false })],
+            _ => vec![],
+        };
+        for command in commands {
+            w.apply(&command).unwrap_or_else(|e| panic!("{command:?}: {e:?}"));
+        }
+        (0..SECOND * STEPS_PER_TICK as u32).for_each(|_| w.advance());
+    };
+    let (g, all) = teams();
+    let mut worlds = [g.w.clone(), g.w];
+    for second in 0..90 {
+        for w in &mut worlds {
+            script(w, second, all);
+        }
+        worlds[1] = loaded(&worlds[1], &worlds[1].sections()).unwrap();
+        assert!(worlds[0].sections() == worlds[1].sections(), "second {second}");
+    }
+    assert!(!worlds[0].raids().is_raided(TeamId(1)));
+}
+
+/// Raids of teams that this world doesn't know.
+#[test]
+fn forged_saves_are_refused() {
+    let (mut g, all) = teams();
+    at_the_hour(&mut g, all);
+    let raids = g.w.sections().into_iter().find(|s| s.id == 9).unwrap();
+    let mut other = world((*g.w.content().clone()).clone());
+    other.apply(&started(1)).unwrap();
+    let mut forged = other.sections();
+    assert!(loaded(&other, &forged).is_ok());
+    *forged.iter_mut().find(|s| s.id == 9).unwrap() = raids;
+    assert!(loaded(&other, &forged).is_err());
+}
+
+/// Raids between teams of this world, with the server saying only which hour begins.
+mod here {
+    use super::*;
+    use ff_base::Pos;
+    use ff_content::{Content, Flow};
+    use ff_terrain::{Map, Pack};
+    use std::sync::Arc;
+
+    /// Ten minutes, walls that a few blows break, and sacks for forty planks.
+    fn at_war(names: &[(&str, u16)]) -> (Game, Vec<PlayerId>) {
+        let mut c = easy_content(true);
+        let plank = c.item(c.find_item("plank").unwrap()).unwrap().value;
+        for (id, value) in [
+            ("raid_length_seconds", 600),
+            ("raid_present_seconds", 30),
+            ("raid_sign_up_closes_seconds", 10),
+            ("raid_opens_within_seconds", 5),
+            ("raid_first_stage", 1),
+            ("raid_first_played_hours", 0),
+            ("raid_ram_health_1", 400),
+            ("raid_cross_wait_seconds", 30),
+            ("raid_no_cross_after_hit_seconds", 80),
+            ("raid_defender_out_seconds", 30),
+            ("raid_sack_value_stage_1", 40 * plank),
+        ] {
+            assert!(c.balance.insert(id.into(), value.into()).is_some(), "{id} is not in the balance files");
+        }
+        let map = with_a_third_home(&c);
+        let mut w = World::new(Arc::new(c), Arc::new(map), 7).unwrap();
+        w.apply(&started(1)).unwrap();
+        let me = w.apply(&join("Ada", 0)).unwrap().unwrap();
+        let mut g = Game { w, me };
+        let mut all = vec![me];
+        all.extend(names.iter().map(|(name, team)| g.join(name, *team)));
+        seconds(&mut g, 1);
+        (g, all)
+    }
+    fn with_a_third_home(c: &Content) -> Map {
+        let mut pack = Pack::read(&Map::test_map(c).to_pack()).unwrap();
+        let mut third = pack.sites[0].clone();
+        (third.x, third.z) = (0, 60_000);
+        pack.sites.push(third);
+        pack.starts.push(2);
+        Map::new(c, pack).unwrap()
+    }
+    fn begin(g: &mut Game, all: &[PlayerId]) {
+        hour_ahead(g);
+        all.iter().for_each(|p| sign_up(g, *p).unwrap());
+        seconds(g, 20);
+        assert_eq!(g.w.raids().needs_match(g.w.tick()), Some(HOUR));
+        g.w.take_events();
+        server(&mut g.w, ServerCommand::MatchHere { hour: HOUR }).unwrap();
+        assert_eq!(g.w.raids().needs_match(g.w.tick()), None);
+        assert_eq!(server(&mut g.w, ServerCommand::MatchHere { hour: HOUR }), Err(Refusal::Invalid {}));
+    }
+    fn home(g: &Game, team: u16) -> Pos {
+        g.w.map().start(TeamId(team))
+    }
+    fn go(g: &mut Game, player: PlayerId, x: i32, z: i32) {
+        let me = std::mem::replace(&mut g.me, player);
+        g.walk(x, z);
+        g.me = me;
+    }
+    fn raiders(g: &Game) -> Vec<PlayerId> {
+        g.w.raids().visitors().map(|(player, ..)| player).collect()
+    }
+    fn count(g: &Game, player: PlayerId, id: &str) -> u32 {
+        g.w.players().get(player).unwrap().bag.count(g.item(id))
+    }
+    fn take(g: &mut Game, player: PlayerId, entity: EntityId, amount: u32) -> Result<(), Refusal> {
+        let item = g.item("plank");
+        g.try_as(player, PlayerCommand::Take { entity, item, amount })
+    }
+
+    /// Eve breaks a wall, fills her sack and walks home with it.
+    #[test]
+    fn a_raider_breaks_in_and_carries_goods_home() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let a = home(&g, 0);
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        let chest = g.place("chest", a.x - 5000, a.z, 0);
+        g.conjure(&["plank"]);
+        let plank = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item: plank, amount: 60 });
+
+        let strike = PlayerCommand::Damage { structure: wall };
+        assert!(take(&mut g, eve, chest, 10).is_err() && g.try_as(eve, strike.clone()).is_err(), "no raid yet");
+        begin(&mut g, &all);
+        assert!(g.w.raids().is_raided(TeamId(0)) && g.w.raids().is_raided(TeamId(1)));
+        assert!(!g.w.may_hurt(eve, ada));
+        assert!(g.try_as(eve, strike.clone()).is_err(), "still at home");
+
+        go(&mut g, eve, a.x, a.z + 8000);
+        assert_eq!(raiders(&g), [eve]);
+        assert!(g.w.may_hurt(eve, ada) && g.w.may_hurt(ada, eve));
+        g.w.take_events();
+        let mut heard = vec![];
+        while !g.w.raids().is_broken(wall) {
+            g.try_as(eve, strike.clone()).unwrap();
+            heard.extend(g.w.take_events());
+            assert_eq!(
+                g.try_as(eve, strike.clone()),
+                Err(if g.w.raids().is_broken(wall) { Refusal::NotPossibleHere {} } else { Refusal::Busy {} })
+            );
+            seconds(&mut g, 1);
+        }
+        assert_eq!(heard.iter().filter(|e| **e == Event::WallAttacked { structure: wall }).count(), 1);
+        assert!(heard.contains(&Event::WallBroken { structure: wall }));
+        assert_eq!(g.w.building().shut(wall), Some(false));
+
+        // Through the wall to the chest.
+        go(&mut g, eve, a.x, a.z);
+        take(&mut g, eve, chest, 30).unwrap();
+        assert!(g.w.take_events().contains(&Event::InSack {
+            item: plank,
+            amount: 30,
+            room: g.w.content().item(plank).unwrap().value as u64 * 10
+        }));
+        assert_eq!(take(&mut g, eve, chest, 11), Err(Refusal::NoRoom {}), "the sack is full");
+        take(&mut g, eve, chest, 10).unwrap();
+        assert_eq!((g.inside(chest, "plank"), count(&g, eve, "plank")), (20, 0));
+        g.assert_balanced();
+
+        // Saved with a full sack and a broken wall.
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        assert_eq!(g.w.building().shut(wall), Some(false));
+        let b = home(&g, 1);
+        go(&mut g, eve, b.x, b.z);
+        seconds(&mut g, 2);
+        assert_eq!((raiders(&g), count(&g, eve, "plank")), (vec![], 40));
+        g.assert_balanced();
+
+        // The wall stands again when the raid is over, but in nobody.
+        assert_eq!(g.w.building().shut(wall), Some(false));
+        go(&mut g, ada, a.x, a.z + 5000);
+        while g.w.raids().is_raided(TeamId(0)) {
+            seconds(&mut g, 1);
+        }
+        seconds(&mut g, 50);
+        assert_eq!(g.w.building().shut(wall), Some(false), "she stands in it");
+        g.w.take_events();
+        let back = Axis::new(-127);
+        g.act(PlayerCommand::Move { right: Axis::default(), forward: back, turn: 0, jump: false, sprint: false });
+        seconds(&mut g, 4);
+        assert!(g.w.take_events().contains(&Event::WallStands { structure: wall }));
+        assert_eq!(g.w.building().shut(wall), None);
+        assert!(!g.w.may_hurt(eve, ada));
+    }
+
+    /// `by` strikes at `who`, who does nothing, until `enough`.
+    fn strike(g: &mut Game, by: PlayerId, who: PlayerId, enough: impl Fn(&Game) -> bool) {
+        let me = std::mem::replace(&mut g.me, by);
+        g.act(PlayerCommand::Draw {});
+        for n in 0..6000 {
+            if enough(g) {
+                break;
+            }
+            let (from, to) = (g.w.players().get(by).unwrap().pos, g.w.players().get(who).unwrap().pos);
+            let (x, z) = (i64::from(to.x - from.x), i64::from(to.z - from.z));
+            let strike = PlayerCommand::Fight {
+                seen: g.w.step() + 1,
+                yaw: -70_000,
+                pitch: 30_000,
+                turn: ff_combat::Field::looks(ff_combat::maths::atan2(-x, z)),
+                reach: 0,
+                buttons: u8::from(n % 90 < 20),
+                right: Axis::default(),
+                forward: Axis::new(if x * x + z * z > 1200 * 1200 { 127 } else { 0 }),
+            };
+            g.act(strike);
+            g.w.advance();
+        }
+        g.me = me;
+        assert!(enough(g));
+    }
+    fn strike_down(g: &mut Game, by: PlayerId, who: PlayerId) {
+        strike(g, by, who, |g| g.w.fights().has_fallen(who));
+    }
+
+    /// A raider who was just hit can't slip out with the sack, and doesn't heal over there.
+    #[test]
+    fn a_hurt_raider_stays_hurt_and_cannot_leave_at_once() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        begin(&mut g, &all);
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x, a.z);
+        go(&mut g, ada, a.x, a.z - 1100);
+        let hurt = |g: &Game| g.w.fights().hurt(eve).is_some_and(|h| h.life < 100_000);
+        strike(&mut g, ada, eve, hurt);
+        let life = g.w.fights().hurt(eve).unwrap().life;
+        let me = std::mem::replace(&mut g.me, ada);
+        g.run(600);
+        g.act(PlayerCommand::Sheathe {});
+        g.me = me;
+        let b = home(&g, 1);
+        go(&mut g, eve, b.x, b.z);
+        assert_eq!(raiders(&g), [eve], "the walk home takes less than the wait after a hit");
+        seconds(&mut g, 80);
+        assert!(g.w.fights().hurt(eve).is_none_or(|h| h.life > life), "at home wounds close");
+    }
+
+    /// Who defends and falls is out for longer than usual, but not out of the raid.
+    #[test]
+    fn a_defender_who_falls_lies_longer() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        begin(&mut g, &all);
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x, a.z - 1100);
+        strike_down(&mut g, eve, ada);
+        seconds(&mut g, 28);
+        assert!(g.w.fights().has_fallen(ada) && raiders(&g) == [eve]);
+        seconds(&mut g, 4);
+        assert!(!g.w.fights().has_fallen(ada) && g.w.may_hurt(ada, eve));
+    }
+
+    /// Whoever is struck down during a raid is out of it at once, and what they took stays.
+    #[test]
+    fn a_raider_who_falls_loses_the_sack() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        g.conjure(&["plank", "peg"]);
+        let a = home(&g, 0);
+        let chest = g.place("chest", a.x - 5000, a.z, 0);
+        g.conjure(&["plank"]);
+        let plank = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item: plank, amount: 40 });
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x, a.z);
+        take(&mut g, eve, chest, 30).unwrap();
+        let at = g.w.players().get(eve).unwrap().pos;
+        go(&mut g, ada, at.x, at.z - 1100);
+        strike_down(&mut g, ada, eve);
+        assert!(g.w.fights().has_fallen(eve));
+        assert!(raiders(&g).is_empty() && !g.w.may_hurt(ada, eve));
+        assert_eq!(g.inside(chest, "plank"), 10);
+        g.assert_balanced();
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        let before = count(&g, ada, "plank");
+        while g.w.raids().is_raided(TeamId(0)) {
+            seconds(&mut g, 1);
+        }
+        seconds(&mut g, 2);
+        assert_eq!((count(&g, ada, "plank"), count(&g, eve, "plank")), (before + 30, 0));
+        g.assert_balanced();
+    }
+
+    /// A raider with a drawn sword who is sent home at the end stays there.
+    #[test]
+    fn who_is_sent_home_takes_no_fight_along() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let eve = all[1];
+        begin(&mut g, &all);
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x, a.z + 8000);
+        g.try_as(eve, PlayerCommand::Draw {}).unwrap();
+        while g.w.raids().is_raided(TeamId(0)) {
+            seconds(&mut g, 1);
+        }
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        let there = g.w.players().get(eve).unwrap().pos;
+        seconds(&mut g, 2);
+        assert_eq!(g.w.players().get(eve).unwrap().pos, there);
+        assert!(raiders(&g).is_empty() && !g.w.fights().is_armed(eve));
+    }
+
+    /// Whoever is still there at the end stands at home without the sack, and it goes back.
+    #[test]
+    fn who_is_late_loses_the_sack() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        g.conjure(&["plank", "peg", "nail"]);
+        let a = home(&g, 0);
+        let chest = g.place("chest", a.x - 5000, a.z, 0);
+        g.conjure(&["plank"]);
+        let item = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item, amount: 40 });
+        let had = count(&g, ada, "plank");
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x, a.z);
+        take(&mut g, eve, chest, 25).unwrap();
+        while g.w.raids().is_raided(TeamId(0)) {
+            seconds(&mut g, 1);
+        }
+        seconds(&mut g, 2);
+        let (at, b) = (g.w.players().get(eve).unwrap().pos, home(&g, 1));
+        assert!(at.distance2(b) < 10_000 * 10_000, "{at:?} is not her home");
+        assert_eq!((count(&g, eve, "plank"), count(&g, ada, "plank")), (0, had + 25));
+        g.assert_balanced();
+    }
+
+    /// Never more raiders than defenders, and the third team stays a third team.
+    #[test]
+    fn three_teams_raid_in_a_ring() {
+        let (mut g, all) = at_war(&[("Eve", 1), ("Fay", 1), ("Gus", 2)]);
+        begin(&mut g, &all);
+        // Whom team 1 raids depends on the hour.
+        let a = home(&g, 0);
+        let c = home(&g, 2);
+        let (eve, fay) = (all[1], all[2]);
+        go(&mut g, eve, a.x + 1000, a.z);
+        let raided = if raiders(&g).is_empty() { c } else { a };
+        go(&mut g, eve, raided.x + 1000, raided.z);
+        assert_eq!(raiders(&g), [eve]);
+        go(&mut g, fay, raided.x - 1000, raided.z);
+        assert_eq!(raiders(&g), [eve], "one defender, one raider");
+        let other = if raided == a { c } else { a };
+        go(&mut g, fay, other.x + 1000, other.z);
+        assert_eq!(raiders(&g), [eve], "they are raided by somebody else");
+    }
+
+    /// The connection breaks in the middle: the body stays, then the sack is lost.
+    #[test]
+    fn a_raider_whose_connection_breaks_loses_the_sack() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let eve = all[1];
+        g.conjure(&["plank", "peg", "nail"]);
+        let a = home(&g, 0);
+        let chest = g.place("chest", a.x - 5000, a.z, 0);
+        g.conjure(&["plank"]);
+        let item = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item, amount: 40 });
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x, a.z);
+        take(&mut g, eve, chest, 25).unwrap();
+        g.w.apply(&leave(eve)).unwrap();
+        seconds(&mut g, 2);
+        assert_eq!(raiders(&g), [eve]);
+        // Back in time, everything is as it was.
+        g.join("Eve", 1);
+        seconds(&mut g, 2);
+        assert_eq!(raiders(&g), [eve]);
+        g.w.apply(&leave(eve)).unwrap();
+        seconds(&mut g, 300);
+        assert_eq!(raiders(&g), []);
+        g.join("Eve", 1);
+        seconds(&mut g, 400);
+        assert_eq!((count(&g, eve, "plank"), g.inside(chest, "plank")), (0, 15));
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_team_alone_gets_no_raid() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        hour_ahead(&mut g);
+        sign_up(&mut g, all[0]).unwrap();
+        seconds(&mut g, 20);
+        g.w.take_events();
+        server(&mut g.w, ServerCommand::MatchHere { hour: HOUR }).unwrap();
+        assert_eq!(told(&mut g), [(0, Event::NoRaid { hour: HOUR })]);
+    }
+
+    /// Eve stands before a broken wall of Ada's, 5 m north of Ada.
+    fn breach() -> (Game, Vec<PlayerId>, EntityId, Pos) {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let a = home(&g, 0);
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x, a.z + 8000);
+        while !g.w.raids().is_broken(wall) {
+            g.try_as(all[1], PlayerCommand::Damage { structure: wall }).unwrap();
+            seconds(&mut g, 1);
+        }
+        (g, all, wall, a)
+    }
+    fn raid_is_over(g: &mut Game) {
+        while g.w.raids().is_raided(TeamId(0)) {
+            g.run(1);
+        }
+    }
+
+    /// Nobody keeps a wall open for ever by standing in it.
+    #[test]
+    fn a_wall_waits_a_minute_and_then_lifts_people_out() {
+        let (mut g, all, wall, a) = breach();
+        let ada = all[0];
+        go(&mut g, ada, a.x, a.z + 5000);
+        raid_is_over(&mut g);
+        seconds(&mut g, 58);
+        assert!(g.w.building().is_broken(wall));
+        seconds(&mut g, 4);
+        assert!(!g.w.building().is_broken(wall));
+        let feet = g.pos().y;
+        let top = g.w.building().solid(wall).unwrap().high.y;
+        assert!(feet >= top - 10, "{feet} is not above {top}");
+        go(&mut g, ada, a.x, a.z);
+    }
+
+    /// A broken wall may be taken down once the raid is over, and every save in between loads.
+    #[test]
+    fn a_broken_wall_is_taken_down() {
+        let (mut g, _, wall, a) = breach();
+        g.walk(a.x, a.z + 5000); // so that it can't stand again
+        raid_is_over(&mut g);
+        assert_eq!(g.w.building().shut(wall), Some(false));
+        g.act(PlayerCommand::Remove { entity: wall });
+        for _ in 0..130 {
+            let same = loaded(&g.w, &g.w.sections()).unwrap();
+            assert!(same.sections() == g.w.sections());
+            g.w = same;
+            g.run(1);
+        }
+        g.assert_balanced();
+    }
+
+    /// The wall stands again, so no belt may lead through where it was.
+    #[test]
+    fn no_belt_through_a_breach() {
+        let (mut g, all, wall, a) = breach();
+        go(&mut g, all[1], a.x + 9000, a.z + 8000);
+        g.conjure(&["plank", "peg", "nail", "leather", "iron_bar", "rope"]);
+        let near = g.place("chest", a.x, a.z + 2000, 0);
+        let far = g.place("chest", a.x, a.z + 8000, 0);
+        let (c, belt) = (g.w.content().clone(), g.line("belt_1"));
+        let find = |entity, flow| {
+            let mut all = (0..8).map(|p| port(entity, p));
+            all.find(|p| g.w.building().port(&c, *p).is_some_and(|q| q.flow == flow)).unwrap()
+        };
+        let (from, to) = (find(near, Flow::Out), find(far, Flow::In));
+        let ahead = |p| {
+            let p = g.w.building().port(&c, p).unwrap();
+            p.pos.plus(Pos::new(p.out.x * 1000, 0, p.out.z * 1000))
+        };
+        let (p, q) = (ahead(from), ahead(to));
+        let side = a.x + 1000;
+        let via = [p, Pos::new(side, p.y, p.z), Pos::new(side, p.y, q.z), q];
+        let plan = |w: &World| w.building().plan_line(&c, &**w.map(), TeamId(0), belt, from, to, &via).map(|_| ());
+        assert_eq!(plan(&g.w), Err(Refusal::Blocked {}));
+        raid_is_over(&mut g);
+        seconds(&mut g, 3);
+        assert_eq!(plan(&g.w), Err(Refusal::Blocked {}));
+        g.act(PlayerCommand::Remove { entity: wall });
+        assert_eq!(plan(&g.w), Ok(()), "nothing else was in the way");
+    }
+
+    /// Two defenders let in two raiders, also when one of them was gone as the raid began.
+    #[test]
+    fn more_raiders_when_more_defenders_come() {
+        let (mut g, all) = at_war(&[("Bea", 0), ("Eve", 1), ("Fay", 1)]);
+        let (bea, eve, fay) = (all[1], all[2], all[3]);
+        hour_ahead(&mut g);
+        all.iter().for_each(|p| sign_up(&mut g, *p).unwrap());
+        seconds(&mut g, 19);
+        g.w.apply(&leave(bea)).unwrap();
+        seconds(&mut g, 1);
+        server(&mut g.w, ServerCommand::MatchHere { hour: HOUR }).unwrap();
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x + 1000, a.z);
+        go(&mut g, fay, a.x - 1000, a.z);
+        assert_eq!(raiders(&g), [eve]);
+        g.join("Bea", 0);
+        seconds(&mut g, 2);
+        assert_eq!(raiders(&g), [eve, fay]);
+        g.w.apply(&leave(bea)).unwrap();
+        seconds(&mut g, 2);
+        assert_eq!(raiders(&g), [eve, fay], "nobody is thrown out");
+    }
+
+    /// Fay waits at the edge and comes in as soon as Eve has gone.
+    #[test]
+    fn a_free_place_is_free_at_once() {
+        let (mut g, all) = at_war(&[("Eve", 1), ("Fay", 1)]);
+        let (eve, fay) = (all[1], all[2]);
+        begin(&mut g, &all);
+        let a = home(&g, 0);
+        go(&mut g, eve, a.x, a.z);
+        go(&mut g, fay, a.x + 1000, a.z);
+        assert_eq!(raiders(&g), [eve]);
+        let west = Axis::new(127);
+        g.try_as(
+            eve,
+            PlayerCommand::Move { right: west, forward: Axis::default(), turn: 0, jump: false, sprint: true },
+        )
+        .unwrap();
+        while raiders(&g).contains(&eve) {
+            g.run(1);
+        }
+        g.run(2 * STEPS_PER_TICK as u32);
+        assert_eq!(raiders(&g), [fay]);
+    }
+}
+
+#[test]
+fn a_signed_up_team_cannot_hide_its_goods_in_a_parcel() {
+    let (mut g, [ada, bea, _]) = teams();
+    let chest = {
+        let c = g.w.content().clone();
+        let BuildKind::Machine { id } = kind(&c, "chest") else { panic!("a chest is a machine") };
+        for (item, n) in &c.machine(id).unwrap().build_cost {
+            while g.has(&c.item(*item).unwrap().id) < *n {
+                g.conjure(&[&c.item(*item).unwrap().id]);
+            }
+        }
+        let (x, z) = (g.pos().x, g.pos().z);
+        g.place("chest", x, z - 4500, 0)
+    };
+    // No begun stacks in the bag, or they would take some of it back.
+    g.conjure(&["nail"]);
+    let bag: Vec<Stack> = g.w.players().get(g.me).unwrap().bag.slots().iter().flatten().copied().collect();
+    for Stack { item, amount } in bag {
+        g.act(PlayerCommand::Put { entity: chest, item, amount });
+    }
+    while g.w.players().get(g.me).unwrap().bag.slots().iter().any(Option::is_none) {
+        g.conjure(&["cut_stone"]);
+    }
+    hour_ahead(&mut g);
+    [ada, bea].into_iter().for_each(|p| sign_up(&mut g, p).unwrap());
+    let all = PlayerCommand::RemoveMany { entities: Marked::new(&[chest]).unwrap() };
+    assert_eq!(g.try_as(ada, all), Err(Refusal::Busy {}));
+    assert!(g.w.parcels().is_empty());
+    g.assert_balanced();
+}

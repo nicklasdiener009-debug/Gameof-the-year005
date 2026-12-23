@@ -13,7 +13,7 @@ Everything in the game that is a thing or a number lives here, not in code.
     <folder>/format.json          {"format": 1}
     <folder>/<kind>/<any>.json    a list of entries
 
-Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance`.
+Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts`.
 Split a kind over as many files as you like (one per stage works well), so that people can work side by side.
 
 ## Rules for every entry
@@ -29,7 +29,7 @@ Split a kind over as many files as you like (one per stage works well), so that 
 
 Fields marked * are required.
 
-**items**: `id* name* form*` (solid, liquid, gas) `stage* category*`, `stack` (required for solids), `description`, `tags`, `raw` (comes out of the ground), `disposable` (the player may destroy it), `value` (it can be sold for this; leave out if not sellable), `rarity`.
+**items**: `id* name* form*` (solid, liquid, gas) `stage* category*`, `stack` (required for solids), `color` (`#rrggbb` in small letters, how it looks in a pipe; required for liquids), `description`, `tags`, `raw` (comes out of the ground), `disposable` (the player may destroy it), `value` (it can be sold for this; leave out if not sellable), `rarity`.
 
 **recipes**: `id* name* stage* machines*` (any of these can run it) `inputs* outputs* duration_ms*`. Each input and output is `{"item", "amount"}`. Mark an unwanted output with `"by_product": true`; at least one output is the main product. Also `power_w` (replaces the machine's), `by_hand`, `alternate` (found by exploring; the game must be finishable without it). Outputs never depend on chance.
 
@@ -55,6 +55,8 @@ Fields marked * are required.
 |---|---|
 | belt, lift, splitter, merger, sorter | `per_min`, one of 60 80 100 120 150 200 240 300 400 600 1200 (it must divide 1200 evenly) |
 | pipe, pump | `litres_per_min` |
+| pipe_cross (joins up to four pipes, either way) | nothing |
+| post (one belt in, one out; carries a line further) | `per_min` |
 | shaft, gearbox | `max_power_w` |
 | cart, rail, boat, mount (an animal that a player rides), hand_cart (a player pushes it) | `speed_cm_per_s` |
 
@@ -77,6 +79,8 @@ Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions
 **clocks**: `id* name* region* stage* at_m* reach_m* strength_pct* goods*`. A stopped clock in the world at `[x, z]` that a team can mend with `goods`. It then helps everything within its reach.
 
 **rarities**: `id* name* order* color*` such as `#3a7bd5`. The colour tiers of weapons and loot, from common to rarest. Show the name as well as the colour, because not everyone sees colours the same.
+
+**parts**: `id* slot* fits* speed_pct power_pct free_run_every max_setting_pct`. A part for a slot of a machine; `id` is its item, `slot` is `tool`, `drive`, `mount` or `boost`, `fits` lists `{machine, from_tier}`. Percent of the machine without it; every `free_run_every` runs one takes nothing. A machine has three `boost` slots; each one that is filled raises the highest speed that can be set by the balance number `speed_pct_per_part`; a `boost` part has no effects of its own.
 
 **balance**: `id* value* unit* min* max*`. Every other tunable number, such as raid times and limits. `min` and `max` bound what playtests may try.
 

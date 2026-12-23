@@ -4,7 +4,8 @@
 use crate::common::*;
 use ff_api::*;
 use ff_client_core::{Client, State};
-use ff_net::relay::{Relay, MOBILE};
+use ff_net::clockwork::Relay;
+use ff_net::relay::MOBILE;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -16,7 +17,7 @@ fn way(a: [f64; 3], b: [f64; 3]) -> f64 {
 /// move at once and without jerks; so does Bob, a moment later.
 #[test]
 fn everybody_moves_evenly() {
-    let mut s = Stage::new("even", REAL);
+    let mut s = Stage::clocked("even");
     let (at, secret) = (s.server().address(), s.server().invitation());
     let secret = secret.split_once('#').unwrap().1.to_string();
     let relays = [1, 2].map(|seed| Relay::start(at, MOBILE, seed));
@@ -121,7 +122,7 @@ fn sites_are_private() {
 /// sight at the latest.
 #[test]
 fn what_comes_into_sight_shows_in_time() {
-    let mut s = Stage::new("sight", REAL);
+    let mut s = Stage::clocked("sight");
     let (ada, eve) = (s.join("Ada", 0), s.join("Eve", 1));
     s.conjure(ada, &["plank", "peg"]);
     let at = s.players[ada].client.me().pos;

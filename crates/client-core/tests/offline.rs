@@ -1,4 +1,4 @@
-use ff_api::{Axis, BuildKind, EntityId, Ground, PlayerCommand, PortRef, QuarterTurn, Refusal};
+use ff_api::{Axis, BuildKind, EntityId, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal};
 use ff_base::Pos;
 use ff_client_core::*;
 use std::sync::Arc;
@@ -56,6 +56,37 @@ fn walks_with_the_real_legs() {
 }
 
 #[test]
+fn an_act_shows_for_a_second() {
+    let mut c = land();
+    let mut films = |acts: &[PlayerCommand]| {
+        let mut seen: Vec<(Doing, u64, u32)> = vec![];
+        for act in acts {
+            c.send(act.clone());
+            for _ in 0..30 {
+                c.update(FRAME);
+                let does = c.me().does;
+                assert!(does.since <= c.moment().0);
+                match seen.last_mut() {
+                    Some(last) if (last.0, last.1) == (does.doing, does.since) => last.2 += 1,
+                    _ => seen.push((does.doing, does.since, 1)),
+                }
+            }
+        }
+        (0..90).for_each(|_| _ = c.update(FRAME));
+        assert_eq!(c.me().does.doing, Doing::Idle {});
+        (seen, c.building().all().last().map(|(e, _)| e))
+    };
+    let here = land();
+    // Two chests within a second are one go.
+    let (seen, last) = films(&[chest(&here, 3000, 0), chest(&here, -3000, 0)]);
+    assert_eq!((seen.len(), seen[0].0, seen[0].2), (1, Doing::Building {}, 60));
+    let (seen, _) = films(&[PlayerCommand::Remove { entity: last.unwrap() }]);
+    assert_eq!((seen.len(), seen[0].0), (1, Doing::TakingAway {}));
+    let (seen, _) = films(&[PlayerCommand::Remove { entity: last.unwrap() }]);
+    assert_eq!((seen.len(), seen[0].0), (1, Doing::Idle {}), "refused");
+}
+
+#[test]
 fn a_line_is_built_carries_and_goes_again() {
     let mut c = land();
     assert!(c.can(&chest(&c, 0, 0)) == Err(Refusal::Blocked {}), "not where I stand");
@@ -97,11 +128,32 @@ fn a_line_is_built_carries_and_goes_again() {
     assert_eq!((inside[0].item, inside[0].amount), (item, 5));
 
     c.notes();
+    let marked = PlayerCommand::RemoveMany { entities: Marked::new(&[ends[0], ends[1], belt]).unwrap() };
+    assert_eq!(land().can(&marked), Err(Refusal::NoSuchThing {}));
+    assert_eq!(c.can(&marked), Ok(vec![]));
     c.send(PlayerCommand::Remove { entity: ends[0] });
     c.update(FRAME);
     let gone: Vec<_> = c.notes().into_iter().filter(|n| matches!(n, Note::Gone { .. })).collect();
     assert_eq!(gone, [Note::Gone { entity: belt }, Note::Gone { entity: ends[0] }]);
     assert!(c.machine(ends[0]).is_none() && c.belt(belt).is_empty());
+
+    // Many at once: a belt and both its ends, or none.
+    let ends = {
+        c.send(chest(&c, 0, 4000));
+        c.update(FRAME);
+        [built(&c.notes())[0], ends[1]]
+    };
+    let port = |i: usize, port| PortRef { entity: ends[i], port };
+    c.send(PlayerCommand::PlaceLine { kind, from: port(0, 1), to: port(1, 0), via: vec![] });
+    c.update(FRAME);
+    let belt = built(&c.notes())[0];
+    assert_eq!(c.can(&marked), Err(Refusal::NoSuchThing {}));
+    c.send(PlayerCommand::RemoveMany { entities: Marked::new(&[ends[0], ends[1], belt]).unwrap() });
+    c.update(FRAME);
+    let notes = c.notes();
+    assert_eq!(notes.iter().filter(|n| matches!(n, Note::Gone { .. })).count(), 3);
+    assert!(notes.iter().any(|n| matches!(n, Note::Done { .. })));
+    assert_eq!(c.building().all().count(), 0);
 }
 
 /// Riding and loading on the made-up land, with the real horse.

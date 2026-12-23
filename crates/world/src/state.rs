@@ -1,6 +1,6 @@
 //! How a world is written and read, and where every item went.
 
-use crate::{LoadError, World};
+use crate::{Fights, LoadError, World};
 use ff_animals::{Animals, Carts, Rules};
 use ff_api::{BuildKind, PlayerId, Refusal, SiteChange, SiteId};
 use ff_base::{wire_struct, Bad, Reader, Renumber, Section, Wire};
@@ -25,9 +25,30 @@ pub const SITE: u32 = 6;
 const ANIMALS: u32 = 7;
 /// Horse carts and their routes.
 const CARTS: u32 = 8;
-const VERSION: u16 = 1;
-/// In the order in which they are written; the sites follow.
-const BEFORE_SITES: [u32; 7] = [CORE, NAMES, PLAYERS, PROGRESS, BUILDING, ANIMALS, CARTS];
+/// Raid hours, who was seen when, how long teams have played.
+const RAIDS: u32 = 9;
+/// Who fights whom, and who is hurt. Worlds from before that have none.
+const FIGHTS: u32 = 10;
+/// What waits in parcels. Only there when there are some, as in saves from before.
+const PARCELS: u32 = 11;
+/// Each section with the version of its layout, in the order in which they are written; one
+/// for each site where `SITE` stands, and then the parcels. To change a layout raise only
+/// its own version here, and tell `ff-save` how the old bytes become the new ones: see
+/// `tests/saves/README.md`.
+const LAYOUTS: [(u32, u16); 11] = [
+    (CORE, 1),
+    (NAMES, 1),
+    (PLAYERS, 1),
+    (PROGRESS, 1),
+    (BUILDING, 1),
+    (ANIMALS, 1),
+    (CARTS, 1),
+    (RAIDS, 1),
+    (FIGHTS, 1),
+    (SITE, 1),
+    (PARCELS, 1),
+];
+const SITES_FROM: usize = LAYOUTS.len() - 2;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -70,15 +91,24 @@ impl World {
     }
 
     pub fn section_count(&self) -> usize {
-        BEFORE_SITES.len() + usize::from(self.map.sites())
+        self.parcels_at() + usize::from(!self.parcels.is_empty())
+    }
+
+    /// The place behind the sites.
+    fn parcels_at(&self) -> usize {
+        SITES_FROM + usize::from(self.map.sites())
     }
 
     /// One of `sections`, by its place. So several threads can share the writing.
     pub fn section(&self, place: usize) -> Section {
         let mut bytes = Vec::new();
         let out = &mut bytes;
-        let site = place.saturating_sub(BEFORE_SITES.len()) as u16;
-        let id = BEFORE_SITES.get(place).copied().unwrap_or(SITE);
+        let (entry, site) = if place >= self.parcels_at() {
+            (SITES_FROM + 1, 0)
+        } else {
+            (place.min(SITES_FROM), place.saturating_sub(SITES_FROM) as u16)
+        };
+        let (id, version) = LAYOUTS[entry];
         match id {
             CORE => {
                 (self.seed, self.epoch, self.step, self.next_entity).put(out);
@@ -92,9 +122,12 @@ impl World {
             BUILDING => self.building.write(out),
             ANIMALS => self.animals.write(out),
             CARTS => self.carts.write(out),
+            RAIDS => self.hours.write(out),
+            FIGHTS => self.fights.write(out),
+            PARCELS => self.parcels.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
-        Section { id, instance: site.into(), version: VERSION, bytes }
+        Section { id, instance: site.into(), version, bytes }
     }
 
     /// Reads what `sections` gave, also when the content has changed in between. Bytes may
@@ -102,13 +135,16 @@ impl World {
     pub fn from_sections(content: Arc<Content>, map: Arc<Map>, sections: &[Section]) -> Result<Self, LoadError> {
         let mut parts = BTreeMap::new();
         for s in sections {
-            if s.version != VERSION {
+            // An id that nobody knows is told below. Old versions never come here: `ff-save`
+            // has brought them to today's.
+            if LAYOUTS.iter().any(|(id, version)| *id == s.id && *version != s.version) {
                 return Err(format!("section {}/{} has the unknown version {}", s.id, s.instance, s.version));
             }
             if parts.insert((s.id, s.instance), s.bytes.as_slice()).is_some() {
                 return Err(format!("section {}/{} is there twice", s.id, s.instance));
             }
         }
+        let parcels = parts.remove(&(PARCELS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -136,6 +172,15 @@ impl World {
         let rules = Rules::new(&c)?;
         world.animals = read("animals", part(ANIMALS, 0)?, names, |r| Animals::read(rules, &c, next_entity, r))?;
         world.carts = read("carts", part(CARTS, 0)?, names, |r| Carts::read(&c, next_entity, now, r))?;
+        let new = world.hours.clone();
+        world.hours = read("raids", part(RAIDS, 0)?, names, |r| new.read(now, r))?;
+        if let Ok(bytes) = part(FIGHTS, 0) {
+            world.fights = read("fights", bytes, None, |r| Fights::read(&c, step, r))?;
+        }
+        world.break_again();
+        if let Some(bytes) = parcels {
+            world.parcels = read("parcels", bytes, names, Wire::get)?;
+        }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
@@ -155,6 +200,17 @@ impl World {
         if self.players.all().any(|(_, p)| self.progress.team(p.team).is_none()) {
             return Err("players: a player's team has no progress".into());
         }
+        let at = |p| self.players.get(p).map(|p| p.pos);
+        if self.fights.everybody().any(|p| at(p).is_none()) || !self.fights.fits(at) {
+            return Err("fights: they don't fit to the players".into());
+        }
+        for team in self.players.all().map(|(_, p)| p.team) {
+            let news = SiteChange::Online { team, online: self.is_online(team) };
+            let known = |site| self.factory.check(&self.content, SiteId(site), &news).is_err();
+            if !(0..self.map.sites()).all(known) {
+                return Err("players: a site is wrong about who is online".into());
+            }
+        }
         for (entity, mount) in self.animals.all() {
             let rider = mount.rider.map(|p| self.players.get(p));
             // Their place may be another one in a forged save, but only until the next step.
@@ -173,9 +229,14 @@ impl World {
         if let Some((id, _)) = self.carts.all().find(|(id, _)| !free(*id) || self.carts.route(*id).is_some()) {
             return Err(format!("cart {}: its number is taken", id.0));
         }
+        self.parcels_fit()?;
         let standing = self.players.all().filter(|(_, p)| !p.here && !p.put_away).map(|(id, _)| id);
         if !standing.eq(self.left.keys().copied()) || self.left.values().any(|left| *left > self.step) {
             return Err("players: it is not clear who is away since when".into());
+        }
+        self.raids_fit()?;
+        if !self.raiders_fit() {
+            return Err("raids: raiders, sacks or walls that can't be".into());
         }
         for (entity, built) in self.building.all() {
             if entity.0 >= self.next_entity {
@@ -194,7 +255,7 @@ impl World {
     }
 
     /// Proof that no item appears or vanishes: every item of which there is more or less
-    /// in bags, hands and factories than came in and went out. Empty when all is well.
+    /// in bags, hands, parcels and factories than came in and went out. Empty when all is well.
     /// After loading a save made with other content it can differ, because runs in
     /// machines then count with today's recipes.
     pub fn imbalance(&self) -> Vec<(ItemId, i128)> {
@@ -209,7 +270,9 @@ impl World {
         }
         self.animals.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.carts.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
+        self.parcels.values().flat_map(|p| &p.items).for_each(|(item, n)| add(*item, (*n).into(), &[], &[]));
         self.factory.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
+        self.loot().for_each(|(item, n)| add(item, n, &[], &[]));
         for (item, f) in self.factory.flows() {
             add(*item, 0, &[f.extracted, f.made], &[f.used, f.burnt]);
         }

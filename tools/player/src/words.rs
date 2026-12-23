@@ -1,6 +1,8 @@
 //! Between JSON with the names of the content and the game's own types.
 
-use ff_api::{BuildKind, DepositId, EntityId, Event, Ground, PlayerCommand, PortRef, QuarterTurn, Stack};
+use ff_api::{
+    BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Stack,
+};
 use ff_base::Pos;
 use ff_client_core::{Client, MachineView, Note, Shape, State};
 use ff_content::Content;
@@ -54,11 +56,37 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
             via: from["via"].as_array().into_iter().flatten().map(pos).collect::<Read<_>>()?,
         },
         "Remove" => PlayerCommand::Remove { entity: entity()? },
+        "RemoveMany" => {
+            let one = |e: &Value| e.as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId);
+            let all = from["entities"].as_array().ok_or("entities is missing")?.iter().map(one);
+            let all: Vec<EntityId> = all.collect::<Option<_>>().ok_or("an entity is a number")?;
+            let entities = Marked::new(&all).ok_or("entities are 1 to 50, and none twice")?;
+            PlayerCommand::RemoveMany { entities }
+        }
         "SetRecipe" => {
             let recipe = if from["recipe"].is_null() { None } else { Some(id!(find_recipe "recipe")) };
             PlayerCommand::SetRecipe { entity: entity()?, recipe }
         }
         "SetSwitch" => PlayerCommand::SetSwitch { entity: entity()?, on: from["on"] == true },
+        "SetSpeed" => PlayerCommand::SetSpeed { entity: entity()?, speed: number(from, "speed")? },
+        "SetFilter" => {
+            let filter = match (from["lets"].as_str(), from["items"].as_array()) {
+                (None, Some(names)) => {
+                    let item =
+                        |n: &Value| n.as_str().and_then(|n| content.find_item(n)).ok_or(format!("{n} is unknown"));
+                    Filter::Items { items: names.iter().map(item).collect::<Read<_>>()? }
+                }
+                (Some("nothing"), _) => Filter::Nothing {},
+                (Some("anything"), _) => Filter::Anything {},
+                (Some("unnamed"), _) => Filter::Unnamed {},
+                (Some("overflow"), _) => Filter::Overflow {},
+                _ => return Err("lets is nothing, anything, unnamed or overflow, or there are items".into()),
+            };
+            PlayerCommand::SetFilter { entity: entity()?, port: number(from, "port")?, filter }
+        }
+        "Upgrade" => PlayerCommand::Upgrade { entity: entity()? },
+        "PlacePart" => PlayerCommand::PlacePart { machine: entity()?, item: id!(find_item "item") },
+        "ResetPin" => PlayerCommand::ResetPin { entity: entity()? },
         "Take" => PlayerCommand::Take { entity: entity()?, item: id!(find_item "item"), amount: amount()? },
         "Put" => PlayerCommand::Put { entity: entity()?, item: id!(find_item "item"), amount: amount()? },
         "Mine" => PlayerCommand::Mine { deposit: DepositId(number(from, "deposit")?) },
@@ -66,6 +94,10 @@ pub fn command(content: &Content, what: &str, from: &Value) -> Read<PlayerComman
             PlayerCommand::CraftByHand { recipe: id!(find_recipe "recipe"), times: number(from, "times")? }
         }
         "StopCrafting" => PlayerCommand::StopCrafting {},
+        "SignUp" => PlayerCommand::SignUp { hour: number(from, "hour")? },
+        "Damage" => PlayerCommand::Damage { structure: entity()? },
+        "Draw" => PlayerCommand::Draw {},
+        "Sheathe" => PlayerCommand::Sheathe {},
         "GiveForUnlock" => PlayerCommand::GiveForUnlock {
             unlock: id!(find_unlock "unlock"),
             item: id!(find_item "item"),

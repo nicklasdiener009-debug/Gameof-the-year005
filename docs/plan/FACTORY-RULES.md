@@ -7,7 +7,9 @@
 - **Verdict:** *same*, *on purpose* (different, with the reason), *missing*, or *change* (we have another rule and should replace it).
 - **Task** points to the [list at the end](#tasks). All new numbers here are starting values.
 
-**In short:** what is built behaves as players expect: belts, splitters, mergers, machines and mines. What is missing is mostly around it: belts longer than one piece, replacing in place, seeing why something stands still, an overload that ends in a repair, sorting, speed, liquids and transport.
+**In short:** what is built behaves as players expect: belts, splitters, mergers, machines and mines. What is missing is mostly around it: belts longer than one piece, replacing in place, liquids and transport.
+
+**Since then (2026-12-22):** tasks 4, 9, the sorters of task 10 and the simulation part of task 3 are built. Their rows say so.
 
 ## Rules that should change
 
@@ -15,12 +17,11 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 
 | Where | Rule today | Proposal | Task |
 |---|---|---|---|
-| [SIMULATION.md](SIMULATION.md), pipes and power | Too little power slows the network; below 20% it stops; it recovers by itself | Keep the slowing as a warning. If the shortage lasts 15 seconds, or falls below 20%, a safety pin breaks and somebody has to put it back | 4 |
 | `rules.rs`, `fuel_burns_only_while_somebody_draws_power` | A generator burns all or nothing | It burns in step with its load | 11 |
 | `crates/building/src/lib.rs`, `plan_block` | A floor more than 3 m up needs something right under it | It may also hold on to a floor beside it | 7 |
 | The same | A wall may be put over a belt, but a belt can't be led through a wall | Neither, except through an opening made for it | 7 |
-| [INTERFACES.md](INTERFACES.md), section 1 | Names Upgrade, SetSpeed, SetFilter, PlacePart, PlaceMany; `crates/api` has none of them. No command repairs power or replaces a belt | Add them when their task is done, plus `ResetPower` | 4, 5, 9, 10, 12, 13 |
-| [Content format](../../tools/content-format/FORMAT.md) | No belt post, wall opening or clutch; a sorter has no "any" or "closed" | Add them | 2, 7, 10, 14 |
+| [INTERFACES.md](INTERFACES.md), section 1 | Names Upgrade, PlacePart, PlaceMany; the world carries out none of them. No command replaces a belt | Add them when their task is done | 5, 12, 13 |
+| [Content format](../../tools/content-format/FORMAT.md) | No belt post, wall opening or clutch | Add them | 2, 7, 14 |
 
 ## Belts and lifts
 
@@ -31,8 +32,8 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | When the end is blocked, goods queue up touching each other and the stop travels back | Exact (`a_blocked_belt_fills_up_with_items_touching`) | same | |
 | Room at the end: the queue moves on by itself | Same test | same | |
 | A product the machine doesn't use blocks the belt | `a_belt_waits_with_an_item_nobody_needs` | same | |
-| Pieces have a longest length and are joined at poles without limit | 50 m a piece. Both ends need a port of a machine or junction, and there is no post. **Longer lines work only by misusing a merger or splitter** | missing | 2 |
-| A belt may end in the open; goods wait at its end | Refused: both ends need a port | missing, solved with posts | 2 |
+| Pieces have a longest length and are joined at poles without limit | 50 m a piece, joined on Belt Posts without limit and without a pause | same | |
+| A belt may end in the open; goods wait at its end | Ends on a Belt Post; goods wait before it | same | |
 | Slopes up to about 35 degrees | 65%, about 33 degrees | same | |
 | Lifts go straight up, reach nearly 50 m, can be chained, and pass floors through a hole | 45 m; at least as much up as sideways; no chaining, no hole | missing | 2, 7 |
 | A better belt is drawn over the old one; the old cost comes back | Remove and build anew; the goods end up in the bag | missing | 5 |
@@ -49,13 +50,14 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | A splitter serves its connected exits in turn, so 2 or 3 get equal shares | Equal to one item (`a_splitter_shares_evenly_and_passes_over_a_blocked_exit`) | same | |
 | A full exit is passed over, the others get its share | Same test, for each exit | same | |
 | All exits full: the splitter stops its entrance | Follows from the same rule | same | |
-| A slow exit takes what it can, the rest goes on | `what_a_slow_exit_leaves_goes_to_the_others` | same | |
+| A slow exit takes what it can, the rest goes on | It runs at its full speed (`what_a_slow_exit_leaves_goes_to_the_others`). With enough goods every exit does, whatever belts meet (`junctions_make_full_use_of_every_belt`) | same | |
 | A row of splitters fills the nearest machine first; with enough supply all run in the end | Follows from the rules above; ours fills sooner, see machines | same | |
 | A merger takes from its entrances in turn and skips empty ones; belt speed gives no right of way | `a_merger_takes_turns_and_skips_empty_entrances` | same | |
-| A splitter holds a few goods inside, and wrong ones can get stuck there | Holds nothing | on purpose: nothing can hide or get stuck | |
-| Sorter: each exit is set to one product, anything, anything without its own rule, only what is left over, or closed | Refused by the factory. The content knows one rule per exit: a product, everything else, or left over | missing; "anything" and "closed" are also missing in the content | 10 |
-| Left over means: only when no other exit can take it now | Planned in the content note | missing | 10 |
-| The large sorter takes many rules | 24 per exit in the content | missing | 10 |
+| A splitter holds a few goods inside, and wrong ones can get stuck there | One item for each exit, shown there; a player can take it. It is on its way: another filter or belt doesn't change its exit (`what_waits_at_an_exit_can_be_had`) | same, but no more than one | |
+| Sorter: each exit is set to one product, anything, anything without its own rule, only what is left over, or closed | The same five: `Items`, `Anything`, `Unnamed`, `Overflow`, `Nothing` (`a_sorter_sends_goods_where_they_belong`). A new sorter lets anything through everywhere | same | |
+| Left over means: only when no other exit can take it now | `overflow_gets_only_what_finds_no_room_elsewhere` | same | |
+| The large sorter takes many rules | 24 products per exit | same | |
+| A product that no exit is for blocks the sorter | The same, and it says so: `NoExit` (`what_no_exit_is_for_blocks_like_on_a_belt_and_says_so`) | same | |
 | Priority merger: each entrance has a rank; a lower one gets its turn only while the higher ones are empty; equal ranks alternate | **Accepted, but works as a plain merger.** The loader skips `priority`. Tried: three full entrances gave a third each | missing, and misleading until then | 1, 10 |
 
 ## Machines
@@ -70,7 +72,7 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | Uneven recipes run at a steady rate; too little input means pauses, not loss | `uneven_recipes_keep_a_steady_rate`, `a_starved_machine_uses_all_that_the_belt_brings` | same | |
 | A new recipe hands back what is inside | `SetRecipe`, `a_crafter_works_at_the_speed_of_its_recipe` | same | |
 | Switch a machine off and on | `SetSwitch`; the run goes on where it was | same | |
-| A light shows running, waiting or in trouble; the window shows how much of the time it works | `View` has progress, contents and power percent; no reason and no share of time | missing | 3 |
+| A light shows running, waiting or in trouble; the window shows how much of the time it works | `View` names the state and the product it is about, `Factory::worked` the share of the last minute (tests in `why.rs`). The window doesn't show them yet | same, but for the window | 3 |
 | Copy recipe and speed from one machine to the next | Nothing | missing | 12 |
 | A chest gives the last thing in its last place first | The lowest item number first (`chests_hold_their_slots_and_give_the_lowest_item_first`) | on purpose: the same on every computer. It matters only for mixed chests | |
 
@@ -78,34 +80,34 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 
 | How players know it | Ours now | Verdict | Task |
 |---|---|---|---|
-| Speed can be set from almost nothing to 250% | 25% to 250% in the content; the loader skips it and there is no command | missing | 9 |
-| Faster costs more power than it gives, slower saves more than it loses | `speed_curve` has the same shape with our numbers | missing in code | 9 |
+| Speed can be set from almost nothing to 250% | `SetSpeed`, 1% to 100%. More, up to 250%, needs speed parts that don't exist yet; their numbers are in `content/data/balance/factory.json` | same, but for the parts | 18 |
+| Faster costs more power than it gives, slower saves more than it loses | The `speed_curve` of each machine, in straight lines between its points, rounded up to whole watts | same | |
 | Above 100% needs a found or made item in the machine | The content asks for nothing | open: better tiers with key parts already play this role. Suggest none | 9 |
 | You can type in the output you want and get the speed | Nothing | missing | 9 |
 | The work left at the end of a run counts for the next, so odd speeds stay exact | Done (`Run::overshoot`); tested for mines, not for crafters at odd speeds | same | 9 |
 | Generators speed up too, in step with their fuel | The content has no speed for them | on purpose for now: more wheels are more to build and to defend | |
 | Rare found items make more product from the same input for much more power | Machine parts in `content/extra`: some give free runs or more left-overs, each with a downside | on purpose, not built: made by the factory and not limited to a fixed number in the world | 18 |
-| No counterpart | Tiers with a key part that raiders can steal: the machine drops one tier and runs on | on purpose (decided by the person), not built | 13 |
+| No counterpart | Tiers with a key part that raiders can steal: the machine drops one tier and runs on | on purpose (decided by the person); tiers and parts are built, the theft itself belongs to the raids | 13 |
 
 ## Power, overload and repair
 
 | How players know it | Ours now | Verdict | Task |
 |---|---|---|---|
 | Machines and generators joined by lines form one network | Shafts and couplings; force passes through machines, so one shaft drives a row | same idea, medieval on purpose | |
-| Too little power: nothing slows down, the whole network goes dark at once with a loud sound | All slow down to the same percent, stop below 20% (`too_little_power_slows_down_and_then_stops`) | change: slow first, then the pin breaks | 4 |
-| Somebody finds a pole or generator, pulls the lever, and it runs again; without less load or more supply it fails again | Recovers by itself as soon as the load drops | missing: no repair | 4 |
+| Too little power: nothing slows down, the whole network goes dark at once with a loud sound | All slow down to the same percent. After 15 seconds, or at once below 20%, the pin breaks and all stand still (`a_pin_breaks_after_15_seconds_with_too_little_power`) | on purpose: a warning first | |
+| Somebody finds a pole or generator, pulls the lever, and it runs again; without less load or more supply it fails again | `ResetPin` at any generator or gearbox of the network, free of charge (`a_player_puts_the_pin_back`) | same | |
 | A network without any generator just stands still and needs no repair | Stands still | same | |
 | Cutting a line stops what hangs behind it at once | `a_cut_shaft_stops_at_once` | same | |
-| A window shows supply, use now, and the most that all machines could use | Only the percent | missing | 3 |
+| A window shows supply, use now, and the most that all machines could use | `Factory::power` has all three (`a_network_says_what_it_gives_and_needs`). The window doesn't show them yet | same, but for the window | 3 |
 | An idle machine still draws a little | Nothing | on purpose: too small to matter | |
 | The first generator burns in step with its load; the others burn at full rate even when nobody needs it | Burns nothing without load, everything at any load | change: all in step with the load. Kinder, and one rule for all | 11 |
-| Some generators need a second supply such as water, some leave waste | In the content; the loader skips both. A coal engine **would run without water** | missing | 1, 11 |
+| Some generators need a second supply such as water, some leave waste | A coal engine takes its water with each piece of fuel. Engines that leave waste are refused | waste: missing | 11 |
 | Some sources swing up and down | Windmill `min_w`, `max_w` in the content; the code uses the average | missing | 14 |
 | Storage fills from what is left over, at a limited rate, and covers any shortage at once until it is empty; only then the network fails | The weight tower can be placed and does nothing | missing. Its output is limited too, on purpose: a weight falls only so fast | 14 |
 | Switches cut a network in two; ranked ones drop the least important part first | No clutch. Workaround: remove a shaft | missing | 14 |
 | Lines carry any amount | Shafts have a limit in the content that nothing enforces: 300 kW went through a 200 kW shaft | on purpose, not built: a reason for better shafts, and a weak spot players can see | 15 |
 
-**Proposal for overload (task 4).** It follows the design's "too little power slows or stops the line" and gives the known moment of failure and repair.
+**Overload.** It follows the design's "too little power slows or stops the line" and gives the known moment of failure and repair.
 
 1. **Straining.** Too little supply slows everything, as today. Shafts turn visibly slower and creak, and the team gets a warning.
 2. **Broken pin.** After 15 seconds without a second of enough supply, or at once below 20%, the safety pin breaks. The network stands still and a loud crack is heard. Work in progress is kept.
@@ -114,11 +116,11 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 
 **Theft.** The person decided that stealing one thing must not stop a whole factory. A stolen key part lowers that machine's draw, so it can't break a pin. Two things to watch: generators have no key parts in the content today, and if they get some, a theft could stop everything. And a raider who cuts the main shaft can break the pin of the part with too few wheels. That is visible and quick to repair, but the raid rules should name it.
 
-**For the person to decide:** may a pin break while nobody of the team is online? Otherwise a morning may start with a factory that stood still all night. Suggestion: while nobody is online it only slows down.
+**While nobody of the team is online** no pin breaks: machines only slow down, and the seconds don't count. So no morning starts with a factory that stood still all night.
 
 ## Liquids
 
-The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Height, flow limits, pumps, branches and machines with a second supply are still missing. How it was decided is in `docs/decisions/factory.md`.
+The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Pipes branch at a pipe cross. Coal engines burn only with water. Height, flow limits and pumps are still missing. How it was decided is in `docs/decisions/factory.md`.
 
 | How players know it | Ours now | Verdict | Task |
 |---|---|---|---|
@@ -175,14 +177,14 @@ Nothing is built. Sites exchange goods by letters, and a route takes at least 20
 | Dismantling gives back the full cost and the contents | Exact (`what_is_paid_comes_back_exactly`, `Factory::contents`) | same | |
 | If the bag is full, the rest lies in a crate | Players only refuse what doesn't fit; the world has no rule yet | missing | 6 |
 | Mark many things and remove them at once | One at a time | missing | 6 |
-| When a machine goes, its belts stay | They go with it (`Building::removal`), up to 50 m of belt | change: with posts only the last piece goes | 2 |
+| When a machine goes, its belts stay | They go with it (`Building::removal`), up to 50 m of belt | same: only the piece at the machine goes | 2 |
 | The first floor touches the ground, later ones attach to it, nothing falls down | Above 3 m something must stand right under a floor (`where_blocks_may_stand`). **No bridge or overhang** | change | 7 |
 | Machines never overlap; belts, pipes and poles may, with a warning | Blocks never overlap. A block may stand on an existing belt without a word | change for walls and machines | 7 |
 | Highest building point *(not confirmed)* | 200 m above the land | same for all practical use | |
 | Most things in one world *(not confirmed)* | The budget is 40,000 machines ([QUALITY.md](QUALITY.md)); no limit for players | open: a limit per team, before others can join | |
-| Lines snap to openings and floors; holding the ghost still and nudging it | Not in these crates | client work | 12 |
-| Build up to ten in a row with one click | Nothing | missing | 12 |
-| Copy something that stands, with its settings | Nothing | missing | 12 |
+| Lines snap to openings and floors; holding the ghost still and nudging it | `crates/hands` | same | |
+| Build up to ten in a row with one click | Pull: an area of floors, walls or machines, up to ten each way (`crates/hands`) | wider | |
+| Copy something that stands, with its settings | One machine with its recipe, or an area with its lines, up to 400 pieces; steps back and forth (`crates/client-core/src/work.rs`) | wider | |
 | Save a part of a factory and place it as one, also remove it as one | `PlaceMany` planned; 235 ready-made plans in `content/extra` | missing | 12 |
 | Hovering near power to build high up | Nothing | on purpose no flying: it would pass over every wall in a raid. Instead a building view | 12 |
 
@@ -195,17 +197,17 @@ Goal: one distance between goods for all belts (1 m); the world works out `trave
 Files: `crates/world`, `crates/content/src`, `plan` in `crates/factory/src/site.rs`, `content/source`.
 Tests: a 50 m belt of each kind holds the same number of goods when blocked; a wrong `gap` is refused; a second mine at the same place is refused; the unfinished things are refused by name.
 
-**2. Belt posts** (simulation core, building, content data)
+**2. Belt posts: built.** (simulation core, building, content data)
 Goal: lines of any length, open ends, chained lifts. A post has one way in and one way out and adds no pause.
 Files: `crates/factory/src/{node,site}.rs`, `crates/building/src/lib.rs`, `crates/content`, `content/source`, content format.
 Tests: 500 m over ten posts carry the full number for each kind; blocked, goods touch across a post; when a machine goes, the line up to the last post stays with its goods; 85,000 belts with posts stay in the budget.
 
-**3. Why does it stand still?** (simulation core, UI)
+**3. Why does it stand still? The simulation and the C interface are built; the window is open.** (simulation core, UI)
 Goal: each machine says one of: working, waiting for a named product, output full with a named product, no recipe, switched off, not connected, too little power, pin broken. Also its share of working time over the last minutes. A network says supply, use now and the most possible.
 Files: `View` in `crates/factory/src/lib.rs`, `power.rs`, `crates/client-core`, `client/ui`.
 Tests: one small factory per reason; the share of time equals that of the slow reference; the numbers of a network equal sums made by hand.
 
-**4. Overload with a pin to repair** (simulation core; the person confirms the rule)
+**4. Overload with a pin to repair: built.** (simulation core; the person confirms the rule)
 Goal: the proposal above. Files: `crates/factory/src/{power,state}.rs`, `crates/api` (`ResetPower`, two events), SIMULATION.md, `content/data/balance`.
 Tests: 14 seconds of shortage break nothing, 15 do; one second of enough supply starts the count anew; after a repair without less load it breaks again; no fuel anywhere breaks nothing; no single stolen key part breaks a pin; straining and broken survive saving; the count is the same in long stretches.
 
@@ -214,7 +216,7 @@ Goal: a better belt, lift or mine over the old one, both ways; a splitter, merge
 Files: `crates/api` (`Upgrade`), `crates/factory/src/{belt,site}.rs`, `crates/building/src/lib.rs`, `crates/world`.
 Tests: goods stay on the belt in order and at the same place in metres; nothing appears or vanishes over random replacing; cost and refund add up; a refused replacement changes nothing.
 
-**6. Remove many, and a parcel for what doesn't fit** (building, players)
+**6. Remove many, and a parcel for what doesn't fit: built in the world. Open: telling clients about parcels.** (building, players)
 Goal: up to 50 things in one command; what the bag can't hold waits in a parcel on the spot. Files: `crates/api`, `crates/world`, `crates/players`.
 Tests: removing a random factory with a full bag loses nothing; two players removing the same thing get it once.
 
@@ -227,11 +229,11 @@ Tests: a 20 m bridge between two towers; a wall over a belt is refused, a belt t
 Goal: belts are solid from above and carry whoever stands on them. Files: `crates/players/src/walk.rs`, `crates/building`, `crates/api` (`Solids`).
 Tests: standing still on a belt moves a player as fast as its goods; nobody is pushed into a wall; 40 players stay in the budget. Raiding and defence has to know: a belt becomes a way in.
 
-**9. Speed setting** (simulation core, UI)
+**9. Speed setting: built, but not the window that works out the speed.** (simulation core, UI)
 Goal: `SetSpeed` in whole percent with the power curve; the window works out the speed for a wanted output. Files: `crates/content`, `crates/factory/src/{node,site,state}.rs`, `crates/api`.
 Tests: 37%, 133% and 250% are exact over an hour; changing speed mid-run loses no work; power equals the curve.
 
-**10. Sorters and priority mergers** (simulation core, content data)
+**10. Sorters: built. Priority mergers: open.** (simulation core, content data)
 Goal: five rules per exit (product, any, any without a rule, left over, closed) and three ranks per entrance. Files: `Junction` in `crates/factory/src/node.rs`, `site.rs`, `state.rs`, `crates/api` (`SetFilter`), `crates/content`, content format.
 Tests: each rule alone and in pairs; left over gets nothing while another exit has room; a product without an exit blocks and is named by task 3; a low rank gets nothing while a high one has goods; equal ranks share to one item.
 
