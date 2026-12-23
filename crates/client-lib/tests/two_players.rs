@@ -365,6 +365,11 @@ impl Game {
         self.desks[who].known.door(&mut self.stage.players[who].client).send(&wish)
     }
 
+    /// What the menus ask of the engine, without the sounds of the clicks.
+    fn wants(&mut self, who: usize) -> Vec<Want> {
+        self.desks[who].menus.wants().into_iter().filter(|w| !matches!(w, Want::Sound(_))).collect()
+    }
+
     fn ask(&mut self, who: usize, question: Value) -> Value {
         self.desks[who].known.door(&mut self.stage.players[who].client).ask(&question)
     }
@@ -389,7 +394,7 @@ fn the_build_menu_counts_the_real_bag() {
     g.click(0, &name);
     g.click(0, "Build it");
     let hold = Want::Hold { kind: "machine".into(), id: "chest".into() };
-    assert_eq!(g.desks[0].menus.wants(), vec![hold]);
+    assert_eq!(g.wants(0), vec![hold]);
     let before = g.ask(0, json!({"ask": "bag"}));
     g.put_up("chest", 0);
     g.run(30);
@@ -480,14 +485,14 @@ fn the_settings_copy_an_invitation() {
     g.run(30);
     g.open(1, Screen::Settings);
     g.click(1, "Copy an invitation for friends");
-    let line = match &g.desks[1].menus.wants()[..] {
+    let line = match &g.wants(1)[..] {
         [Want::Copy(line)] => line.parse::<ff_screens::start::Invitation>().unwrap(),
         other => panic!("{other:?}"),
     };
     assert_eq!(line.address, g.stage.server.as_ref().unwrap().invitation());
     assert_eq!(Some(line.code.as_str()), g.stage.players[0].client.join_code());
     g.click(1, "Main menu");
-    assert_eq!(g.desks[1].menus.wants(), vec![Want::Home]);
+    assert_eq!(g.wants(1), vec![Want::Home]);
 }
 
 /// The lobby brings a player in before the engine has a handle.
@@ -545,4 +550,49 @@ fn a_team_learns_together() {
     let first = g.stage.content.unlocks.iter().position(|u| u.id == "first_camp").unwrap();
     let first = lessons.iter().find(|l| usize::from(l.unlock.0) == first).unwrap();
     assert_eq!(first.done, 0b11, "logs, ore, planks and bars");
+}
+
+#[test]
+fn a_belt_one_swaps_is_the_faster_one_for_the_other_too() {
+    let mut g = Game::new("menus-swap");
+    (0..2).for_each(|_| g.stage.conjure(0, &GOODS));
+    (0..2).for_each(|_| g.stage.conjure(0, &["belt_roller", "woven_belting"]));
+    let (a, b) = (g.put_up("chest", 0), g.put_up("chest", 6000));
+    g.run(30);
+    let content = g.stage.players[0].client.content().clone();
+    let [slow, fast] = ["belt_1", "belt_2"].map(|id| content.find_transport(id).unwrap());
+    let port = |entity, port| ff_api::PortRef { entity, port };
+    let lay = ff_api::PlayerCommand::PlaceLine { kind: slow, from: port(a, 1), to: port(b, 0), via: vec![] };
+    let belt = g.stage.build(0, lay);
+    g.run(30);
+    g.stage.players[0].client.send(ff_api::PlayerCommand::Replace { entity: belt, kind: fast });
+    g.run(120);
+    for who in 0..2 {
+        let kinds: Vec<_> = g.stage.players[who]
+            .client
+            .building()
+            .all()
+            .filter_map(|(_, built)| match built.shape {
+                ff_client_core::Shape::Line { kind, .. } => Some(kind),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kinds, vec![fast], "player {who}: {:?}", g.stage.players[0].notes.last());
+    }
+}
+
+#[test]
+fn both_see_the_raid_hour_and_why_they_can_not_sign_up_yet() {
+    let mut g = Game::new("menus-raid");
+    g.run(90);
+    for who in 0..2 {
+        let raid = g.ask(who, json!({"ask": "raid"}));
+        assert!(raid["starts_s"].as_f64().is_some_and(|s| s > 0.0 && s <= 3600.0), "{raid}");
+        assert!(raid["members"][0]["me"] == true && raid["refused"] == "stage", "{raid}");
+    }
+    let wish = json!({"do": "raid_agree", "yes": true});
+    assert_eq!(g.send(0, wish), json!({"ok": true}));
+    g.run(30);
+    let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
+    assert!(last.is_some(), "the server says no before stage 3");
 }

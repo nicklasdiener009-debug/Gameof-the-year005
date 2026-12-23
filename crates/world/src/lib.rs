@@ -7,6 +7,7 @@
 //! `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
+mod abbey;
 mod carts;
 mod commands;
 mod defences;
@@ -16,8 +17,10 @@ mod mounts;
 mod parcels;
 mod raiders;
 mod raids;
+mod round;
 mod sites;
 mod state;
+mod travel;
 
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use parcels::Parcel;
@@ -61,6 +64,8 @@ pub struct World {
     parcels: BTreeMap<EntityId, Parcel>,
     sites: Sites,
     hours: RaidHours,
+    expedition: Option<round::Expedition>,
+    travel: Option<travel::Travel>,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
     /// left.
@@ -98,6 +103,8 @@ impl World {
             parcels: BTreeMap::new(),
             sites,
             hours,
+            expedition: None,
+            travel: None,
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -112,6 +119,7 @@ impl World {
     }
 
     fn advance_by_one(&mut self) {
+        let before = self.expedition.as_ref().map(|_| self.bodies().map(|(id, p)| (id, p.pos)).collect());
         let mut carried = self.ride();
         for player in self.fights.held() {
             if let Some(p) = self.players.get(player) {
@@ -137,9 +145,15 @@ impl World {
             }
         }
         self.fight();
+        if let Some(before) = before {
+            self.step += 1;
+            self.round_step(before);
+            return;
+        }
         if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
             self.drive();
         }
+        self.collect_returns();
         self.step += 1;
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
@@ -215,7 +229,7 @@ impl World {
     /// those who have left. After that a body is put away. Nobody sees it or bumps into
     /// it, until its player comes back to the same place.
     pub fn bodies(&self) -> impl Iterator<Item = (PlayerId, &Player)> {
-        self.players.all().filter(|(_, p)| !p.put_away)
+        self.players.all().filter(|(id, p)| !p.put_away && self.round().is_none_or(|r| r.pocket(*id).is_some()))
     }
     /// How many players a team can have.
     pub fn most_players(&self) -> usize {

@@ -975,7 +975,8 @@ mod here {
         g.try_as(eve, PlayerCommand::UseHomingStone {}).unwrap();
         seconds(&mut g, 25);
         assert!(raiders(&g).is_empty());
-        assert!(g.w.players().get(eve).unwrap().pos.within(b, 3000), "at home");
+        let stone = Pos::new(b.x + 4000, b.y, b.z);
+        assert!(g.w.players().get(eve).unwrap().pos.within(stone, 2000), "beside the stone");
         g.assert_balanced();
     }
 
