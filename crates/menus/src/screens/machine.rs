@@ -558,6 +558,15 @@ impl Machine {
         inside(ui, head, "coins", |ui| {
             kit.text(ui, kit.words.with("machine.market.coins", &[("n", &coins)]), BIG, HEAD, Weight::Bold);
         });
+        if !m["bell"].is_null() {
+            let full = kit.words.number(num(&m["bell"]["full_left"]), 0);
+            let minutes = kit.words.number((num(&m["bell"]["next_s"]) / 60.0).ceil(), 0);
+            let line = cut_top(&mut place, 28.0);
+            inside(ui, line, "bell", |ui| {
+                let words = kit.words.with("machine.market.bell", &[("n", &full), ("min", &minutes)]);
+                kit.text(ui, words, SMALL, SOFT, Weight::Regular);
+            });
+        }
         let half = place.width() / 2.0 - 8.0;
         let left = cut_left(&mut place, half);
         cut_left(&mut place, 16.0);
@@ -969,16 +978,21 @@ fn deal(ui: &mut Ui, kit: &Kit, side: &str, row: &Value, coins: f64) -> Option<f
     let name = kit.words.name("item", item);
     let selling = side == "sell";
     let (most, each) = if selling {
-        (num(&row["have"]), num(&row["value"]))
+        (num(&row["have"]), num(&row["price"]))
     } else {
         let price = num(&row["price"]);
         ((coins / price).floor().min(num(&row["left"])), price)
     };
     let number = |n: f64| kit.words.number(n, 0);
     let count = number(if selling { num(&row["have"]) } else { num(&row["left"]) });
-    let words = kit
-        .words
-        .with(&format!("machine.market.{side}_line"), &[("item", &name), ("n", &count), ("price", &number(each))]);
+    // Sale prices move in steps of a hundredth of the value.
+    let price = kit.words.number(each, if selling && each.fract() != 0.0 { 1 } else { 0 });
+    let moving = if row["percent"].is_null() { "" } else { "_moving" };
+    let percent = number(num(&row["percent"]));
+    let words = kit.words.with(
+        &format!("machine.market.{side}_line{moving}"),
+        &[("item", &name), ("n", &count), ("price", &price), ("percent", &percent)],
+    );
     let mut chosen = None;
     ui.horizontal(|ui| {
         let (icon, _) = ui.allocate_exact_size(Vec2::splat(30.0), Sense::hover());

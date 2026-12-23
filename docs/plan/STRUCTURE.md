@@ -65,7 +65,8 @@ One owner per folder. Others ask the owner, or send a pull request that the owne
 | `crates/expeditions/` | rounds on an extraction map: entrances, exits, loot, end time | raiding and defence |
 | `crates/animals/` | horses, guard animals | animals and horses |
 | `crates/terrain/` | height map, ore places, collision of the land, region loading | world and terrain |
-| `crates/progress/` | stages, unlocks, deliveries, market | content data |
+| `crates/progress/` | stages, unlocks, deliveries, market |
+| `crates/economy/` | prices at the Market Hall that move with what is made and sold; `world` asks it, coins stay in `progress` | content data | content data |
 | `crates/content/` | loads and checks `content/` | content data |
 | `crates/protocol/` | messages, their encoding and version | networking and server |
 | `crates/server/` | the headless program | networking and server |

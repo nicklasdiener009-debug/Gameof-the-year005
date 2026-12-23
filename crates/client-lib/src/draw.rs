@@ -38,6 +38,8 @@ pub struct Drawing {
     blocks: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
     /// Doors and gates.
     doors: BTreeSet<EntityId>,
+    /// As the client told them when the signs were last put up.
+    crests: Vec<(ff_api::TeamId, u8)>,
     pipes: BTreeMap<u32, Flowing>,
     /// The models of horses and carts, looked up once.
     movers: BTreeMap<TransportId, Option<u32>>,
@@ -74,7 +76,12 @@ struct Known {
     /// Whether there is a model for it.
     drawn: bool,
     squares: Vec<(i32, i32)>,
+    /// The maker's mark that stands by it.
+    crest: Option<u8>,
 }
+
+/// A sign is drawn as a thing of its own, under the number of its machine with this bit.
+const SIGN: u32 = 1 << 31;
 
 impl Drawing {
     /// `marks` is the text that `ff_drawing::read` explains.
@@ -86,6 +93,7 @@ impl Drawing {
             known: BTreeMap::new(),
             blocks: BTreeMap::new(),
             doors: BTreeSet::new(),
+            crests: vec![],
             pipes: BTreeMap::new(),
             movers: BTreeMap::new(),
             drives: None,
@@ -108,6 +116,11 @@ impl Drawing {
         // Lines last, because they stand on the others.
         new.sort_by_key(|(_, shape)| matches!(shape, Shape::Line { .. }));
         new.into_iter().for_each(|(e, shape)| self.put_up(client, e, shape));
+        if client.progress().crests != self.crests {
+            self.crests.clone_from(&client.progress().crests);
+            let signed: Vec<EntityId> = self.known.iter().filter(|k| k.1.crest.is_some()).map(|k| *k.0).collect();
+            signed.into_iter().for_each(|e| self.sign(client, e));
+        }
         if self.tick.is_none_or(|t| tick > t) {
             self.now = self.now.max(tick as f64 * TICK);
             self.scene.tick(self.now);
@@ -124,6 +137,11 @@ impl Drawing {
         let movers = self.moving(client);
         let ground = |at: Vec3| client.land().height((at.x * 1000.0) as i32, (at.z * 1000.0) as i32) as f32 / 1000.0;
         self.scene.moving(self.now, Vec3::new(x, y, z), &movers, ground);
+        let heaps = client.parcels().values().map(|p| {
+            let holds = p.items.iter().map(|&(item, n)| (u32::from(item.0), n)).collect();
+            (metres(&p.pos), holds)
+        });
+        self.scene.loose(heaps);
         self.table.fill(&mut self.scene, self.now);
         self.table.clock = wrapped(self.now) as f32;
         &self.table
@@ -237,6 +255,9 @@ impl Drawing {
         if known.drawn {
             self.scene.remove(entity.0);
         }
+        if known.crest.is_some() {
+            self.scene.remove(entity.0 | SIGN);
+        }
         for square in known.squares {
             if let Some(here) = self.blocks.get_mut(&square) {
                 here.remove(&entity);
@@ -311,7 +332,26 @@ impl Drawing {
             squares = (from.0..=to.0).flat_map(|x| (from.1..=to.1).map(move |z| (x, z))).collect();
             squares.iter().for_each(|s| _ = self.blocks.entry(*s).or_default().insert(entity));
         }
-        self.known.insert(entity, Known { shape: shape.clone(), drawn: model.is_some(), squares });
+        self.known.insert(entity, Known { shape: shape.clone(), drawn: model.is_some(), squares, crest: None });
+        self.sign(client, entity);
+    }
+
+    /// Stands the maker's mark of its team at a corner of a machine, or changes it.
+    fn sign(&mut self, client: &Client, entity: EntityId) {
+        let Some(built) = client.building().get(entity) else { return };
+        if !matches!(built.shape, Shape::Block { kind: BuildKind::Machine { .. }, .. }) {
+            return;
+        }
+        let crest = client.crest(built.team);
+        let model = self.scene.model(&format!("makers_mark_{crest}"));
+        let (Some(model), Some(solid)) = (model, client.building().solid(entity)) else { return };
+        let Some(known) = self.known.get_mut(&entity) else { return };
+        if known.crest.replace(crest).is_some() {
+            self.scene.remove(entity.0 | SIGN);
+        }
+        // Just outside the corner, across it.
+        let at = metres(&solid.low) + Vec3::new(-0.15, 0.0, -0.15);
+        self.scene.build_structure(entity.0 | SIGN, model, at, -std::f32::consts::FRAC_PI_4);
     }
 
     fn stand(&mut self, client: &Client, line: EntityId, kind: TransportId) {

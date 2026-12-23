@@ -141,6 +141,7 @@ impl World {
         // Everybody who ever joined counts, here or not: nobody gains by staying away.
         let members = self.players.all().filter(|(_, p)| p.team == team).count();
         self.progress.set_delivery_pct(team, self.delivery_pct(members))?;
+        self.settle_crest(team);
         self.events.push((Audience::World {}, Event::Joined { player, name: name.into(), team }));
         Ok(player)
     }
@@ -198,7 +199,7 @@ impl World {
     fn player(&mut self, id: PlayerId, command: &PlayerCommand) -> Result<(), Refusal> {
         let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let who = Who { id, team: player.team, pos: player.pos };
-        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, Sheathe, SignUp, StopCrafting};
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, SetCrest, Sheathe, SignUp, StopCrafting};
         if let Some(r) = self.round() {
             if r.pocket(id).is_none() {
                 return Err(Refusal::NotInGame {});
@@ -207,13 +208,17 @@ impl World {
                 Move { .. } | Fight { .. } | Draw {} | Sheathe {} => {}
                 PlayerCommand::Exit {} => return self.exit(id, who.pos),
                 PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
-                    return self.take_chest(id, who.pos, *entity, Stack { item: *item, amount: *amount })
+                    let stack = Stack { item: *item, amount: *amount };
+                    if self.dropped().any(|(pile, _)| pile == *entity) {
+                        return self.take_pile(id, who.pos, *entity, stack);
+                    }
+                    return self.take_chest(id, who.pos, *entity, stack);
                 }
                 _ => return Err(Refusal::NotPossibleHere {}),
             }
         }
         let needs_hands = match command {
-            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => false,
+            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} | SetCrest { .. } => false,
             Draw {} | Sheathe {} => self.fights.has_fallen(id),
             // riders are in no fight, so that would be a way out of a blow that has landed
             Mount { .. } if self.fights.is_open(id) => true,
@@ -223,6 +228,7 @@ impl World {
             return Err(Refusal::Busy {});
         }
         match *command {
+            PlayerCommand::SetCrest { crest } => self.set_crest(who.team, crest),
             PlayerCommand::Draw {} => {
                 self.hours.raids.stop_pulling(id); // both hands are on the weapon
                 self.draw(who)
@@ -932,7 +938,7 @@ impl World {
         self.at_market(who, market)?;
         let items = vec![(stack.item, stack.amount)];
         let bag = self.bag_with(who, |bag| bag.take(&items))?;
-        self.progress.sell(&self.content, who.team, &items)?;
+        self.sell_at_market(who.team, &items)?;
 
         self.set_bag(who, bag);
         self.count(|b| &mut b.sold, &items);

@@ -891,6 +891,23 @@ def marks_of_new(one):
     return lines
 
 
+def sign(rows, level):
+    """A team's maker's mark on a post: the board shows it on both sides, so it reads from either way."""
+    p = Piece()
+    p.box("dark_oak", (-0.04, 0.0, -0.04), (0.04, 1.5, 0.04))
+    p.box("black_wood", (-0.3, 1.5, -0.03), (0.3, 2.1, 0.03))
+    if level < 3:
+        for row, line in enumerate(rows):
+            for column, mark in enumerate(line):
+                if mark == "#":
+                    for front in (-0.05, 0.03):
+                        # Seen from behind the columns run the other way, and the mark stays the same.
+                        east = -0.25 + 0.1 * (column if front < 0 else 4 - column)
+                        up = 1.95 - 0.1 * row
+                        p.box("white_cloth", (east, up, front), (east + 0.1, up + 0.1, front + 0.02))
+    return p
+
+
 def all_of(data, finished):
     """What `finished` lacks. Pieces: {id: (four levels, its marks)}. Same: {id: id of what is drawn in
     its place}. Goods: {item: id of its piece}."""
@@ -906,6 +923,8 @@ def all_of(data, finished):
         add(one["id"], lambda n, o=one: structure(o, n))
     for name, make in (("pipe_joint", joint), ("pipe_leg", pipe_leg), ("gauge", glass)):
         add(name, make)
+    for number, rows in json.loads((data.parent / "crests.json").read_text("utf-8")).items():
+        add(f"makers_mark_{number}", lambda n, r=rows: sign(r, n))
     first = {}
     for one in read(data, "transports"):
         kind = one["kind"]
