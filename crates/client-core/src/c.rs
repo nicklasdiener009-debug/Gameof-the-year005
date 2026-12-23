@@ -5,15 +5,16 @@
 #![allow(unsafe_code)]
 
 use crate::catalogue::{Catalogue, FfCatalogue};
+use crate::feel::{Feel, Now};
 use crate::grip::{eyes, FfEyes, FfFingers, FfHands, Hands};
 use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
 use crate::swords::Swords;
-pub use crate::swords::{FfBlow, FfFights};
+pub use crate::swords::{FfBlow, FfFights, FfSword};
 use crate::texts::{text, Lists};
 use crate::{
     Choice, Client, Delivery, Ghost, Me, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
-    Run, Shape, Sight, State, Unread,
+    Run, Shape, Sight, State, SwordDoing, Unread,
 };
 use ff_animals::carts;
 use ff_api::{
@@ -46,6 +47,11 @@ const TICKS_PER_SECOND: f32 = (ff_base::STEPS_PER_SECOND / ff_base::STEPS_PER_TI
 c_structs! {
     LAYOUT
 
+    pub struct FfRoundMap {
+        pub data: *const u8,
+        pub size: usize,
+    }
+
     pub struct FfOpen {
         pub size: u32,
         pub team: u32,
@@ -57,6 +63,8 @@ c_structs! {
         pub code: *const c_char,
         pub round_map: *const u8,
         pub round_map_size: usize,
+        pub round_maps: *const FfRoundMap,
+        pub round_map_count: usize,
     }
 
     #[derive(Clone, Copy, Default)]
@@ -107,6 +115,15 @@ c_structs! {
         pub feet: FfPoint,
         pub pos: FfPos,
         pub reserved: u32,
+    }
+
+    pub struct FfAnimal {
+        pub id: u32,
+        /// 0 a deer, 1 a boar, 2 a hare.
+        pub kind: u32,
+        pub feet: FfPoint,
+        pub heading: u32,
+        pub fleeing: u32,
     }
 
     pub struct FfCart {
@@ -269,9 +286,12 @@ c_structs! {
         pub parcels: *const FfParcel,
         pub parcel_count: usize,
         pub land: u32,
-        pub reserved4: u32,
+        pub destination: u32,
         pub finds: *const FfFind,
         pub find_count: usize,
+        /// The game in the wild that is near.
+        pub animals: *const FfAnimal,
+        pub animal_count: usize,
     }
 
     pub struct FfDoor {
@@ -444,6 +464,7 @@ pub struct FfClient {
     gone: Vec<u32>,
     doors: Vec<FfDoor>,
     swords: Swords,
+    feel: Feel,
     notes: Vec<FfNote>,
     texts: Vec<CString>,
     slots: Vec<FfStack>,
@@ -461,6 +482,7 @@ pub struct FfClient {
     /// The map that was stood on at the last frame: another one after a crossing.
     stood_on: Arc<Map>,
     vehicles: Vec<FfVehicle>,
+    animals: Vec<FfAnimal>,
     carts: Vec<FfCart>,
     routes: Vec<FfRoute>,
     finds: Vec<FfFind>,
@@ -897,6 +919,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         33 => PlayerCommand::AssignCart { route: entity, kind: TransportId(id.ok()?) },
         35 => PlayerCommand::Upgrade { entity },
         51 => PlayerCommand::RobCart { cart: entity },
+        61 => PlayerCommand::RobStore { store: entity },
         41 => PlayerCommand::Replace { entity, kind: TransportId(id.ok()?) },
         45 => PlayerCommand::Refit { entity, kind: MachineId(id.ok()?) },
         // `id` is the guild: 1 smiths, 2 weavers, 3 millwrights, 4 carters, 5 alchemists.
@@ -999,6 +1022,20 @@ fn near_face(near: &Near) -> FfNear {
 }
 
 impl FfClient {
+    /// What the keys ask for goes out as the body can follow it.
+    fn shape(&mut self, microseconds: u64) {
+        let own = self.client.swords().iter().find(|s| Some(s.player) == self.client.player()).map(|s| s.doing);
+        let now = Now {
+            on_ground: self.client.me().on_ground,
+            rides: self.client.view.walker.riding.is_some(),
+            winds_up: matches!(own, Some(SwordDoing::WindsUp { .. })),
+            steps_aside: matches!(own, Some(SwordDoing::StepsAside {})),
+        };
+        if let Some(wish) = self.feel.shape(now, microseconds as f64 / 1e6) {
+            self.client.send(wish);
+        }
+    }
+
     pub fn new(client: Client) -> Self {
         let frame = FfFrame {
             size: size_of::<FfFrame>() as u32,
@@ -1021,6 +1058,8 @@ impl FfClient {
             team: null(),
             vehicles: null(),
             vehicle_count: 0,
+            animals: null(),
+            animal_count: 0,
             riding: 0,
             reserved2: 0,
             carts: null(),
@@ -1039,7 +1078,7 @@ impl FfClient {
             parcels: null(),
             parcel_count: 0,
             land: 0,
-            reserved4: 0,
+            destination: client.active_destination(),
         };
         let stood_on = Arc::clone(client.land());
         let mut new = Self {
@@ -1054,6 +1093,7 @@ impl FfClient {
             gone: vec![],
             doors: vec![],
             swords: Swords::default(),
+            feel: Feel::default(),
             notes: vec![],
             texts: vec![],
             slots: vec![],
@@ -1069,6 +1109,7 @@ impl FfClient {
             tile: Tile::default(),
             stood_on,
             vehicles: vec![],
+            animals: vec![],
             carts: vec![],
             routes: vec![],
             finds: vec![],
@@ -1102,6 +1143,7 @@ impl FfClient {
             self.stood_on = Arc::clone(self.client.land());
             (self.land, self.tile) = (None, Tile::default());
             self.frame.land += 1;
+            self.frame.destination = self.client.active_destination();
         }
         for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
             self.note(note);
@@ -1139,6 +1181,15 @@ impl FfClient {
             reserved: 0,
         };
         self.vehicles = self.client.vehicles().iter().map(vehicle).collect();
+
+        let animal = |a: &crate::Animal| FfAnimal {
+            id: a.id.into(),
+            kind: a.kind.into(),
+            feet: metres(a.feet),
+            heading: a.heading.into(),
+            fleeing: a.fleeing.into(),
+        };
+        self.animals = self.client.animals().iter().map(animal).collect();
 
         let cart = |c: &crate::Cart| FfCart {
             entity: c.entity.0,
@@ -1230,6 +1281,7 @@ impl FfClient {
         (f.slots, f.slot_count) = (self.slots.as_ptr(), self.slots.len());
         (f.vehicles, f.vehicle_count) = (self.vehicles.as_ptr(), self.vehicles.len());
         (f.carts, f.cart_count) = (self.carts.as_ptr(), self.carts.len());
+        (f.animals, f.animal_count) = (self.animals.as_ptr(), self.animals.len());
         (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
         (f.parcels, f.parcel_count) = (self.parcels.as_ptr(), self.parcels.len());
         (f.finds, f.find_count) = (self.finds.as_ptr(), self.finds.len());
@@ -1293,6 +1345,9 @@ impl FfClient {
                 | Event::SpellAimed { .. }
                 | Event::SpellBurst { .. }
                 | Event::SpellBroken { .. } => return,
+                // It is heard.
+                Event::Noticed { .. } => return,
+                Event::Danger { level, hunted } => (new.what, new.amount, new.item) = (87, level.into(), hunted.into()),
                 Event::TripOver { out } => (new.what, new.amount) = (70, out.into()),
                 // Raid news, numbered as the events are.
                 Event::SignedUp { hour, agreed, needed } => {
@@ -1408,13 +1463,10 @@ pub unsafe extern "C" fn ff_open(version: u32, how: *const FfOpen, why: *mut c_c
         let code = unsafe { read_text(how.code) }.unwrap_or_default();
         let team = TeamId(how.team.try_into().map_err(|_| "there is no such team")?);
         let client = Client::connect_with_code(content.clone(), land, address, name, team, token, code)?;
-        if how.round_map.is_null() {
-            return Ok(client);
-        }
-        // SAFETY: the caller has `round_map_size` bytes at `round_map`.
-        let bytes = unsafe { std::slice::from_raw_parts(how.round_map, how.round_map_size) };
-        let round = Map::from_pack(&content, bytes).map_err(|e| format!("the map of the rounds can't be read: {e}"))?;
-        Ok(client.with_round_land(Arc::new(round)))
+        // SAFETY: the caller supplies all listed map buffers for this call.
+        let maps =
+            unsafe { round_maps(&content, how.round_map, how.round_map_size, how.round_maps, how.round_map_count) }?;
+        Ok(maps.into_iter().fold(client, Client::with_round_land))
     };
     let made = catch_unwind(AssertUnwindSafe(|| start().map(|c| Box::new(FfClient::new(c)))));
     match made.unwrap_or_else(|_| Err("a mistake inside the client core".into())) {
@@ -1442,7 +1494,14 @@ pub unsafe extern "C" fn ff_close(client: *mut FfClient) {
 /// See the header.
 #[no_mangle]
 pub unsafe extern "C" fn ff_send(client: *mut FfClient, wish: *const FfWish) -> u32 {
-    unsafe { with(client, 0, |c| command(&c.client, wish).map_or(0, |command| c.client.send(command))) }
+    unsafe {
+        with(client, 0, |c| match command(&c.client, wish) {
+            // Walking and fighting go out with the next update, see `Feel`.
+            Some(command) if c.feel.take(&command) => 0,
+            Some(command) => c.client.send(command),
+            None => 0,
+        })
+    }
 }
 
 /// # Safety
@@ -1488,6 +1547,7 @@ pub unsafe extern "C" fn ff_can(
 pub unsafe extern "C" fn ff_update(client: *mut FfClient, microseconds: u64) {
     unsafe {
         with(client, (), |c| {
+            c.shape(microseconds);
             c.client.update(microseconds);
             c.swords.pass(microseconds);
             c.fill();
@@ -1878,4 +1938,41 @@ pub unsafe extern "C" fn ff_hold_blueprint(client: *mut FfClient, text: *const c
             answer
         })
     }
+}
+
+/// Read the optional original pack and any additional packs from either start interface.
+///
+/// # Safety
+/// The caller supplies count descriptors and each non-null buffer for its stated length.
+pub unsafe fn round_maps(
+    content: &Content,
+    first: *const u8,
+    size: usize,
+    more: *const FfRoundMap,
+    count: usize,
+) -> Result<Vec<Arc<Map>>, String> {
+    let extra = if count == 0 {
+        &[][..]
+    } else {
+        if more.is_null() {
+            return Err("missing destination list".into());
+        }
+        // SAFETY: the caller supplies count descriptors.
+        unsafe { std::slice::from_raw_parts(more, count) }
+    };
+    let first = FfRoundMap { data: first, size };
+    std::iter::once(&first)
+        .filter(|m| !m.data.is_null())
+        .chain(extra)
+        .map(|m| {
+            if m.data.is_null() {
+                return Err("missing destination pack".into());
+            }
+            // SAFETY: the caller supplies the bytes for each pack.
+            let bytes = unsafe { std::slice::from_raw_parts(m.data, m.size) };
+            Map::from_pack(content, bytes)
+                .map(Arc::new)
+                .map_err(|e| format!("the map of the rounds can't be read: {e}"))
+        })
+        .collect()
 }

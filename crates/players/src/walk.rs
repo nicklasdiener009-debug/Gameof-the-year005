@@ -12,9 +12,13 @@ const PARTS: i64 = 65536;
 /// The most an input axis can ask for.
 const FULL: i64 = 127;
 
+/// Millimetres a second, walking and running.
+pub const WALK_MM_S: i32 = 4000;
+pub const SPRINT_MM_S: i32 = 7000;
+
 /// Starting values, as parts of a millimetre in one step.
-const WALK: i64 = per_step(4000);
-const SPRINT: i64 = per_step(7000);
+const WALK: i64 = per_step(WALK_MM_S as i64);
+const SPRINT: i64 = per_step(SPRINT_MM_S as i64);
 /// 6 m/s up against 15 m/s2 down: 1.2 m high, 0.8 s long.
 const JUMP: i64 = per_step(6000);
 const GRAVITY: i64 = per_step(15_000) / STEPS_PER_SECOND as i64;

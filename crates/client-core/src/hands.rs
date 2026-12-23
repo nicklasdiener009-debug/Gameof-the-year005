@@ -7,7 +7,7 @@ use crate::work::{section_of, Left, Work};
 use crate::{Client, Shape, Source};
 use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal};
 use ff_base::Pos;
-use ff_content::{Amounts, ItemId, RecipeId, TransportId, TransportKind};
+use ff_content::{Amounts, ItemId, MachineId, RecipeId, TransportId, TransportKind};
 use ff_hands::{
     key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Step, Unread, REACH,
 };
@@ -505,6 +505,10 @@ fn used(
                 return (if reach { Use::Beat } else { Use::Nothing }, Some(beat));
             }
             let (would, command) = match built.shape {
+                // What can never hold a key part is there to be emptied.
+                Shape::Block { kind: BuildKind::Machine { id }, .. } if !takes_key_part(view, id) => {
+                    (Use::Loot, PlayerCommand::RobStore { store: entity })
+                }
                 Shape::Block { kind: BuildKind::Machine { .. }, .. } => {
                     (Use::Steal, PlayerCommand::Steal { machine: entity })
                 }
@@ -551,6 +555,10 @@ fn used(
     let Some(deposit) = ore else { return (Use::Nothing, None) };
     let reach = view.land.deposit(deposit).is_some_and(|o| view.walker.pos.within(o.pos, HAND_REACH_MM));
     (if reach { Use::Gather } else { Use::Nothing }, Some(PlayerCommand::Mine { deposit }))
+}
+
+fn takes_key_part(view: &View, machine: MachineId) -> bool {
+    view.content.machine(machine).is_some_and(|m| m.tiers.iter().any(|t| t.key_part.is_some()))
 }
 
 /// What can be mended by hand: walls and floors. A door opens with the same key.

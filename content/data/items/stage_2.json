@@ -36,6 +36,8 @@
   {"id": "oak_bark", "name": "Oak Bark", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 1},
   {"id": "sawdust", "name": "Sawdust", "form": "solid", "stage": "walls", "category": "by_product", "stack": 100, "value": 1},
   {"id": "tannin", "name": "Tannin", "form": "liquid", "stage": "walls", "category": "liquid", "color": "#7a3b17"},
+  {"id": "raw_meat", "name": "Raw Meat", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 2},
+  {"id": "smoked_meat", "name": "Smoked Meat", "form": "solid", "stage": "walls", "category": "food", "stack": 20, "value": 3},
   {"id": "leather", "name": "Tanned Leather", "form": "solid", "stage": "walls", "category": "material", "stack": 100, "value": 3},
   {"id": "dirty_water", "name": "Foul Water", "form": "liquid", "stage": "walls", "category": "by_product", "color": "#6b6248"},
   {"id": "sludge", "name": "Lime Sludge", "form": "solid", "stage": "walls", "category": "by_product", "stack": 100, "value": 1},

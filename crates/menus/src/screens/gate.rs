@@ -16,11 +16,29 @@ pub fn show(ui: &mut Ui, kit: &Kit, gate: &Value, carried: &BTreeMap<String, f64
     let ready = yes(&gate["ready"]);
     let (key, kind) = if ready { ("machine.gate.wait", Kind::Plain) } else { ("machine.gate.ready", Kind::Main) };
     let at = egui::Rect::from_min_size(foot.right_top() - vec2(260.0, 0.0), vec2(260.0, 38.0));
-    if kit.button_at(ui, at, &kit.say(key), kind, true).clicked() {
+    if kit.button_at(ui, at, &kit.say(key), kind, ready || gate["why"] != "no_land").clicked() {
         next = Next::Wish(json!({"do": "set_off", "on": !ready}));
     }
     scrolled(ui, room, "gate", |ui| {
         kit.text(ui, kit.say("machine.gate.risk"), BODY, TEXT, Weight::Regular);
+        if let Some(maps) = gate["destinations"].as_array() {
+            ui.horizontal_wrapped(|ui| {
+                for (i, map) in maps.iter().enumerate() {
+                    let label = match text_of(map) {
+                        "sunken_abbey" => kit.say("machine.gate.sunken_abbey"),
+                        "abbey" => kit.say("machine.gate.abbey"),
+                        "kings_road" => kit.say("machine.gate.kings_road"),
+                        "salt_mine" => kit.say("machine.gate.salt_mine"),
+                        other => other.to_string(),
+                    };
+                    let selected = gate["selected"] == i;
+                    let kind = if selected { Kind::Main } else { Kind::Plain };
+                    if kit.button(ui, &label, kind, true, vec2(207.0, 40.0)).clicked() && !selected {
+                        next = Next::Wish(json!({"do":"destination", "index":i}));
+                    }
+                }
+            });
+        }
         let why = text_of(&gate["why"]);
         if !why.is_empty() {
             kit.text(ui, kit.say(&format!("machine.gate.why.{why}")), BODY, BAD, Weight::Medium);

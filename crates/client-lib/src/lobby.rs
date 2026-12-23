@@ -16,7 +16,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::hash::{BuildHasher, RandomState};
 use std::io::Write;
-use std::net::{Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
@@ -29,6 +29,8 @@ const WORLDS: &str = "worlds";
 const FIRST_PORT: u16 = 4020;
 const PORTS: u16 = 100;
 const PORT_TRIES: u64 = 8;
+/// Addresses of this computer in one invitation.
+const MOST_ADDRESSES: usize = 6;
 /// How the server's words begin when the port was not to be had.
 const CANT_LISTEN: &str = "can't listen";
 
@@ -49,7 +51,7 @@ impl Home {
         folder: PathBuf,
         content: Arc<Content>,
         land: Arc<Map>,
-        round: Option<Arc<Map>>,
+        round: Vec<Arc<Map>>,
         world: &World,
         before: Option<Self>,
         mend: bool,
@@ -147,7 +149,7 @@ fn open_at_a_port(
     folder: &Path,
     content: &Arc<Content>,
     land: &Arc<Map>,
-    round: &Option<Arc<Map>>,
+    round: &[Arc<Map>],
     world: &World,
     new: bool,
     how: How,
@@ -168,7 +170,7 @@ fn open_at_a_port(
             accept_other_build: how != How::Strict,
             accept_difference: how != How::Strict,
             recover_to: (how == How::Mend).then_some(u64::MAX),
-            round_map: round.clone(),
+            round_maps: round.to_vec(),
             ..Options::default()
         };
         match Server::open(folder, content.clone(), land.clone(), options) {
@@ -197,18 +199,27 @@ fn worth_rescuing(why: &str) -> bool {
 fn copy_world(folder: &Path) -> std::io::Result<PathBuf> {
     let copy = folder.with_extension("new");
     remove_folder(&copy)?;
+    copy_folder(folder, &copy)?;
+    Ok(copy)
+}
+
+/// With the folders in it: the expeditions and their ledger are part of the world.
+fn copy_folder(from: &Path, to: &Path) -> std::io::Result<()> {
     let mut how = fs::DirBuilder::new();
     // The key of the server is in there.
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut how, 0o700);
-    how.create(&copy)?;
-    for file in fs::read_dir(folder)? {
+    how.create(to)?;
+    for file in fs::read_dir(from)? {
         let file = file?;
-        if file.file_type()?.is_file() {
-            fs::copy(file.path(), copy.join(file.file_name()))?;
+        let kind = file.file_type()?;
+        if kind.is_dir() {
+            copy_folder(&file.path(), &to.join(file.file_name()))?;
+        } else if kind.is_file() {
+            fs::copy(file.path(), to.join(file.file_name()))?;
         }
     }
-    Ok(copy)
+    Ok(())
 }
 
 /// As `worlds/7.before`, in the place of the one of last time. Why it was needed stands beside the
@@ -251,6 +262,58 @@ fn own_address() -> Ipv4Addr {
         }
     };
     ask().filter(|ip| !ip.is_unspecified()).unwrap_or(Ipv4Addr::LOCALHOST)
+}
+
+/// A private network has these, and so has a network at home. 25 and 26 are what some programs
+/// for private networks give out.
+fn is_private(ip: Ipv4Addr) -> bool {
+    ip.is_private() || private_link(ip)
+}
+
+/// Addresses that private networks between houses give out, such as Tailscale or Hamachi.
+fn private_link(ip: Ipv4Addr) -> bool {
+    let [first, second, ..] = ip.octets();
+    matches!(first, 25 | 26) || (first == 100 && (64..128).contains(&second))
+}
+
+/// Adapters of virtual machines on this computer, which no friend can reach.
+/// Windows names them in words. VirtualBox's may look like any other, but not by its address.
+fn only_inside(adapter: &str, ip: IpAddr) -> bool {
+    let name = adapter.to_ascii_lowercase();
+    ["docker", "br-", "veth", "virbr", "vmnet", "vboxnet", "bridge1"].iter().any(|start| name.starts_with(start))
+        || ["vmware", "virtualbox"].iter().any(|part| name.contains(part))
+        || matches!(ip, IpAddr::V4(ip) if ip.octets()[..3] == [192, 168, 56])
+}
+
+/// Where friends may find this computer: in the network at home, and over private networks to
+/// other houses. Apart from the usual one, never a public address.
+fn own_addresses() -> Vec<Ipv4Addr> {
+    let found = if_addrs::get_if_addrs().unwrap_or_default().into_iter();
+    let found = found.filter(|i| !i.is_loopback() && !only_inside(&i.name, i.ip()));
+    let found = found.filter_map(|i| match i.ip() {
+        IpAddr::V4(ip) if is_private(ip) => Some(ip),
+        _ => None,
+    });
+    in_order(own_address(), found.collect())
+}
+
+/// The usual one first, then those of private networks between houses. Few enough to try.
+fn in_order(usual: Ipv4Addr, mut others: Vec<Ipv4Addr>) -> Vec<Ipv4Addr> {
+    others.sort_by_key(|ip| (!private_link(*ip), *ip));
+    let mut all = if usual.is_loopback() && !others.is_empty() { vec![] } else { vec![usual] };
+    for ip in others {
+        if !all.contains(&ip) {
+            all.push(ip);
+        }
+    }
+    all.truncate(MOST_ADDRESSES);
+    all
+}
+
+/// The address as friends get it: `ip:port,ip:port#fingerprint`.
+fn found_at(ips: &[Ipv4Addr], port: u16, print: &str) -> String {
+    let places: Vec<String> = ips.iter().map(|ip| format!("{ip}:{port}")).collect();
+    format!("{}#{print}", places.join(","))
 }
 
 /// Each hasher of the standard library starts with random keys of the system.
@@ -315,7 +378,7 @@ pub struct Lobby {
     content: Arc<Content>,
     land: Arc<Map>,
     /// The land of the expeditions, for the worlds of our own and for every game we enter.
-    round: Option<Arc<Map>>,
+    round: Vec<Arc<Map>>,
     screens: Screens,
     start: Start,
     /// Where we are going or are.
@@ -349,7 +412,7 @@ impl Lobby {
             folder,
             content,
             land,
-            round: None,
+            round: vec![],
             screens,
             start,
             world: None,
@@ -365,7 +428,7 @@ impl Lobby {
 
     /// Without this nobody can set off on an expedition.
     pub fn with_round_land(mut self, land: Arc<Map>) -> Self {
-        self.round = Some(land);
+        self.round.push(land);
         self
     }
 
@@ -429,10 +492,7 @@ impl Lobby {
         match made {
             Ok(mut client) => {
                 client.keep_blueprints_in(self.folder.join(shelf::FILE));
-                self.client = Some(match &self.round {
-                    Some(round) => client.with_round_land(round.clone()),
-                    None => client,
-                });
+                self.client = Some(self.round.iter().cloned().fold(client, Client::with_round_land));
             }
             Err(why) => self.end(ended(&why)),
         }
@@ -537,7 +597,7 @@ impl Lobby {
         let world = world.clone();
         self.connect(&world, &format!("{}:{port}#{print}", Ipv4Addr::LOCALHOST), "");
         if let Some(client) = &mut self.client {
-            client.found_at(if world.friends { format!("{}:{port}#{print}", own_address()) } else { String::new() });
+            client.found_at(if world.friends { found_at(&own_addresses(), port, print) } else { String::new() });
             if let Some(word) = remark {
                 client.remark(word);
             }
@@ -557,6 +617,7 @@ impl Lobby {
             _ => return json!(self.start.link),
         };
         let world = self.start.book.worlds.iter().find(|w| Some(w.id) == self.world);
+        link["friend"] = json!(world.is_some_and(|w| !w.mine));
         link["world"] = json!(self.world);
         link["name"] = json!(world.map_or("", |w| w.name.as_str()));
         link
@@ -587,5 +648,27 @@ impl Door for Lobby {
             Ok(())
         });
         done.map_or_else(|why| json!({"refused": why}), |()| json!({"ok": true}))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_invitation_names_home_and_private_networks_and_nothing_public() {
+        let ip = |text: &str| text.parse::<Ipv4Addr>().unwrap();
+        assert!(["192.168.1.5", "10.0.0.2", "172.20.1.1", "100.101.2.3", "25.1.2.3"].iter().all(|a| is_private(ip(a))));
+        assert!(!["8.8.8.8", "100.200.0.1", "169.254.1.1"].iter().any(|a| is_private(ip(a))));
+        let home = ip("192.168.1.5");
+        let all = in_order(home, vec![home, ip("10.8.0.2"), ip("100.101.2.3")]);
+        assert_eq!(all, [home, ip("100.101.2.3"), ip("10.8.0.2")]);
+        assert_eq!(found_at(&all[..2], 4020, "ab"), "192.168.1.5:4020,100.101.2.3:4020#ab");
+        let at = |text: &str| IpAddr::V4(ip(text));
+        assert!(only_inside("VMware Network Adapter VMnet8", at("192.168.80.1")));
+        assert!(only_inside("Ethernet 2", at("192.168.56.1")) && !only_inside("ZeroTier One", at("192.168.192.10")));
+        // Without a way out of the house, a private network is still better than only ourselves.
+        assert_eq!(in_order(Ipv4Addr::LOCALHOST, vec![home]), [home]);
+        assert_eq!(in_order(Ipv4Addr::LOCALHOST, vec![]), [Ipv4Addr::LOCALHOST]);
     }
 }

@@ -6,16 +6,18 @@
 //! `blueprints.rs` old machines that give plans,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
 //! `market.rs` the prices at the Market Hall, `guilds.rs` the guild of each player, `fights.rs` who fights whom,
-//! `finds.rs` the very rare finds, `state.rs` how a world is written and read, and the proof
+//! `finds.rs` the very rare finds, `wild.rs` the game to hunt, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
 mod arrows;
 mod blueprints;
 mod caches;
+mod carried;
 mod carts;
 mod commands;
 mod crests;
+mod danger;
 mod defences;
 mod fights;
 mod finds;
@@ -34,16 +36,22 @@ mod raiders;
 mod raids;
 mod round;
 mod sites;
+mod sparring;
 mod spells;
 mod state;
 mod travel;
 mod walls;
+mod ways;
+mod wild;
 
 pub use arrows::Arrow;
 pub use blueprints::Hunt;
+pub use carried::Carried;
+pub use danger::MOST_DANGER;
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use finds::{Find, Finds};
 pub use gear::Piece;
+pub use guards::Kind as GuardKind;
 pub use guests::{Guest, Guests};
 pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
@@ -84,6 +92,7 @@ pub struct World {
     building: Building,
     factory: Factory,
     animals: Animals,
+    wild: ff_animals::Wild,
     carts: Carts,
     fights: Fights,
     folk: folk::AllFolk,
@@ -99,6 +108,7 @@ pub struct World {
     sites: Sites,
     hours: RaidHours,
     guests: guests::Guests,
+    carried: std::collections::BTreeMap<ff_api::TripId, carried::Carried>,
     contracts: orders::Contracts,
     expedition: Option<round::Expedition>,
     /// Guards to practise with, where the map has a spot for one.
@@ -127,8 +137,9 @@ impl World {
         let fights = Fights::new(&content)?;
         let sites = Sites::new(&map);
         let hours = RaidHours::new(&content)?;
+        let wild = wild::wild(&content, &map, seed);
         let market = market::new(&content, &map);
-        let sparring = guards::sparring(&map);
+        let sparring = sparring::sparring(&map);
         Ok(Self {
             content,
             map,
@@ -141,6 +152,7 @@ impl World {
             building: Building::new(),
             factory,
             animals,
+            wild,
             carts,
             fights,
             folk: Default::default(),
@@ -153,6 +165,7 @@ impl World {
             sites,
             hours,
             guests: Default::default(),
+            carried: Default::default(),
             contracts: Default::default(),
             expedition: None,
             sparring,
@@ -246,6 +259,7 @@ impl World {
             self.tick_finds();
         }
         self.hunt_blueprints();
+        self.tick_wild();
     }
 
     pub fn step(&self) -> u64 {

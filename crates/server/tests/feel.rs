@@ -201,7 +201,7 @@ fn trip(name: &str, line: Profile, seed: u64, guards: i32) -> Trip {
     let mut s = Stage::with(name, REAL, content).on_the_clock();
     let map = round_map(&s, guards);
     s.server.take().unwrap().stop().unwrap();
-    s.start(Options { round_map: Some(map.clone()), ..open() });
+    s.start(Options { round_maps: vec![map.clone()], ..open() });
     let secret = s.server().invitation().split_once('#').unwrap().1.to_string();
     let relays: Vec<Relay> = (0..2).map(|n| Relay::start(s.server().address(), line, seed * 2 + n)).collect();
     for (n, name) in ["Ada", "Bob"].into_iter().enumerate() {

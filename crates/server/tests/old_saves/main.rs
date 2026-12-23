@@ -2,6 +2,7 @@
 //! how to raise the version of a section and how to record another save.
 #![allow(unsafe_code)] // Seeing how much memory is asked for needs an allocator of our own.
 
+mod again;
 mod damage;
 mod keep;
 mod layouts;

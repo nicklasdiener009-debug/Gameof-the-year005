@@ -229,6 +229,8 @@ fn engines_show_and_take_the_code() {
             code: code.map_or(null(), CStr::as_ptr),
             round_map: null(),
             round_map_size: 0,
+            round_maps: null(),
+            round_map_count: 0,
         };
         let mut why = [0; 200];
         let client = unsafe { ff_open(ff_version(), &how, why.as_mut_ptr(), why.len()) };

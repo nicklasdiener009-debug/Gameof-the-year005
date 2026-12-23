@@ -25,3 +25,21 @@ All numbers are starting values in `content/source/expeditions.json`. Nobody has
 has closed their trip. Anybody who finds it takes from it, whole or in part; it uses the parcel messages, no new ones.
 
 - 2026-12-23: A player sets off at the Expedition Gate. The whole bag is the kit: choosing it is choosing what to carry. In a round the use key takes from the chest within reach and leaves at a way out, and no chest screen exists. The map of the expeditions is made when the game is built (`unreal/make.py`, needs numpy and scipy).
+
+- 2026-12-23: Ready names a pack by hash. Changing destination withdraws readiness. Welcome names the actual pack even after a restart. New rounds store its 16-byte hash in section 31. Earlier rounds retain their original sections and use Sunken Abbey when several packs are installed, or the sole configured pack as before. Keep the packs of running rounds available until everybody comes home.
+
+The game build places Sunken Abbey in `Data/Made/abbey.ffmap`. Abbey Valley, King's Road and Salt Mine are in `Data/Made/expeditions/` as `abbey.ffmap`, `kings_road.ffmap` and `salt_mine.ffmap`. Pass each file separately with `--round-map` to a standalone server. The game host loads them automatically. Both builds need numpy, scipy and Pillow to make the large maps.
+
+To play the three large packs through the server in a test, run from the repository root:
+
+```sh
+python3 world/build_extraction.py target/expeditions --packs-only
+FF_DESTINATIONS="$PWD/target/expeditions" cargo test -p ff-server --test destinations -- --ignored
+```
+- 2026-12-23: Guards know only what they see or hear. They look ahead of them (about 77 degrees to each side), and hear running (11 m), walking (4 m) and strikes (18 m); whom they lose, they look for where they were last. So creeping past, luring and hiding work.
+- 2026-12-23: Five kinds, known by what they hold: sentinel (longsword), skirmisher (dagger, strikes and steps away), breaker (axe, padded, hardly holds), archer (keeps 7 m away, needs a free line) and captain (in mail; one in each building of tier 4 and 5). The kind follows from the tier and the place in the building. A captain leaves one chest's worth, once.
+- 2026-12-23: A guard that sees somebody calls up to four others within 25 m. Two at most strike at one player, one at somebody who is alone, and never two at the same moment; the others go round. Measured with a simple computer fighter that holds against 8 of 10 strikes, 30 fights each: it beats one sentinel 28 times, a captain 9, two sentinels 17, three 4. Before the others went round it never beat two.
+- 2026-12-23: At most eight guards are up around one player; the others stay at their posts until one falls, unless somebody touches or strikes them. Only two strike at one player anyway, and each drawn sword in sight costs every player some 6 to 9 kbit/s: with 24 guards beside two players the worst second took 186 kbit/s for each and takes 112 now.
+- 2026-12-23: Danger has three levels, by the worth of what a group has found, in average chests of that map: 2, 4 and 6. Guards see 20% further for each. From the second on some come after whoever carries most: those who stand near, or fallen ones that are wound up again, never within 35 m, nor within 70 m where somebody could see it. They are announced 20 seconds before. Nothing can be put down in a round yet, so only getting out ends it. In the last eight minutes every danger is one level higher. Beginning to leave calls two guards within 45 m.
+- 2026-12-23: What guards have in mind and the danger are a save section of their own (35), so rounds saved before open unchanged. Arrows and spells hurt guards too; before they flew through them.
+- 2026-12-23: On the abbey with 20 players who run to and fro, a step of the whole world took 0.03 ms in the middle, 0.08 ms in 99 of 100 and 1.3 ms at worst (release, cloud machine).

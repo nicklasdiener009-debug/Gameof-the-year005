@@ -182,12 +182,11 @@ def models():
 
 
 def expedition_land(core):
-    """The map of the expeditions, which every player's game and the host's server read. Not in git: it is made here."""
-    target = HERE / "Data/Made/abbey.ffmap"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    made = subprocess.run([sys.executable, str(core / "world/build_abbey.py"), str(target)])
-    if made.returncode:
-        print("make.py: no map of the expeditions (world/build_abbey.py needs numpy and scipy): nobody can set off")
+    """Keep the original Abbey and the valley's identically named pack separate."""
+    folder = HERE / "Data/Made"
+    folder.mkdir(parents=True, exist_ok=True)
+    run(sys.executable, core / "world/build_abbey.py", folder / "abbey.ffmap")
+    run(sys.executable, core / "world/build_extraction.py", folder / "expeditions", "--packs-only")
 
 
 def home_land(core):

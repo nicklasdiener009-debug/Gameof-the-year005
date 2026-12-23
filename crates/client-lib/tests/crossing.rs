@@ -20,7 +20,7 @@ fn the_picture_goes_on_in_the_younger_world_of_an_expedition() {
     pack.places.extend([place("entrance", 0), place("entrance", 3000), place("exit", 3000)]);
     let round = Arc::new(Map::from_pack(&s.content, &pack.write()).unwrap());
     s.server.take().unwrap().stop().unwrap();
-    s.start(Options { round_map: Some(round.clone()), ..open() });
+    s.start(Options { round_maps: vec![round.clone()], ..open() });
     for name in ["Ada", "Bob"] {
         let address = s.invitation();
         let client = s.client(&address, name, 0).with_round_land(round.clone());

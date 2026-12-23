@@ -13,6 +13,7 @@
 pub mod c;
 mod catalogue;
 mod doings;
+mod feel;
 mod fights;
 mod grip;
 mod hands;
@@ -33,6 +34,7 @@ mod work;
 
 pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
+pub use ff_combat::FINE;
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
 pub use ff_protocol::{
@@ -44,7 +46,7 @@ pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{
-    Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
+    Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
 };
 
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
@@ -113,6 +115,7 @@ pub struct Armed {
     pub left: u16,
     /// The number, from 1, of the team whose mark the piece in use carries, when it is not the own.
     pub mark: u16,
+    pub item: ItemId,
 }
 /// The item that looks like any key part in a machine and is none.
 pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
@@ -217,7 +220,7 @@ impl Client {
         Ok(Self { view, source, address, remark: None, blueprints: None })
     }
 
-    /// The land of the rounds (the pack that `--round-map` of the server names). Without
+    /// Append a destination in gate order. Each pack must match a server `--round-map`. Without
     /// it a game that is sent into a round ends with `Parting::Map`.
     pub fn with_round_land(mut self, land: Arc<Map>) -> Self {
         if let Source::Online(s) = &mut self.source {
@@ -239,6 +242,11 @@ impl Client {
         Some((left(round.ends), left(round.exits_open), round.leaves.map(left)))
     }
 
+    /// In a round: how much the guards are after this player's group, 0 to 3.
+    pub fn danger(&self) -> u8 {
+        self.view.round.as_ref().map_or(0, |r| r.danger)
+    }
+
     /// The number of the world the server has let the player into. It changes when the
     /// player crosses over; then `land` is another, too.
     pub fn world_id(&self) -> Option<u64> {
@@ -254,6 +262,34 @@ impl Client {
         if let Source::Online(s) = &mut self.source {
             s.ready(yes);
         }
+    }
+
+    /// In registration order, with the current gate selection.
+    pub fn destinations(&self) -> (Vec<&str>, usize) {
+        let Source::Online(s) = &self.source else { return (vec![], 0) };
+        (
+            s.rounds.iter().map(|(map, _)| map.site(ff_api::SiteId(0)).map_or("", |site| site.id.as_str())).collect(),
+            s.selected,
+        )
+    }
+
+    /// Changing plans withdraws a previous Ready, including one still on the wire.
+    pub fn select_destination(&mut self, index: usize) -> bool {
+        let Source::Online(s) = &mut self.source else { return false };
+        if index >= s.rounds.len() {
+            return false;
+        }
+        if index != s.selected {
+            s.ready(false);
+            s.selected = index;
+        }
+        true
+    }
+
+    /// The pack the server actually welcomed us onto, also on reconnect.
+    fn active_destination(&self) -> u32 {
+        let Source::Online(s) = &self.source else { return 0 };
+        s.rounds.iter().position(|(map, _)| Arc::ptr_eq(map, self.land())).map_or(0, |i| i as u32 + 1)
     }
 
     /// Who of the team wants to set off, at home.
@@ -449,9 +485,15 @@ impl Client {
             let used = pieces.clone().min_by_key(|p| p.left);
             let mark = used.map_or(0, |p| if p.maker == own { 0 } else { p.maker.0 + 1 });
             let (count, left) = (pieces.count() as u32, used.map_or(0, |p| p.left));
-            Some(Armed { sets, choice, bag, own: count, left, mark })
+            Some(Armed { sets, choice, bag, own: count, left, mark, item })
         };
         armour.chain(weapons).filter_map(has).collect()
+    }
+
+    /// What mending the own piece of these goods costs that is in use. `None` when there is nothing to mend.
+    pub fn mend_cost(&self, item: ItemId) -> Option<Vec<(ItemId, u32)>> {
+        let used = self.view.pieces.iter().filter(|p| p.item == item).map(|p| p.left).min()?;
+        ff_combat::mend_cost(&self.view.content, item, used)
     }
 
     /// How fast an arrow sinks.
@@ -469,6 +511,12 @@ impl Client {
         &self.view.health
     }
 
+    /// Breath of the player and what the next strike takes, 1 is a full breath. Full and nothing without a weapon.
+    pub(crate) fn breath(&self) -> (f32, f32) {
+        let Source::Online(s) = &self.source else { return (1.0, 0.0) };
+        s.breath().unwrap_or((1.0, 0.0))
+    }
+
     /// In how many seconds the player gets up again. 0 for somebody who doesn't lie there.
     pub fn gets_up_in(&self) -> f64 {
         let (Some(until), Source::Online(s)) = (self.view.health.lies_until, &self.source) else { return 0.0 };
@@ -478,6 +526,11 @@ impl Client {
     /// Horses and hand carts in sight. The one the player rides is where the player is.
     pub fn vehicles(&self) -> &[Vehicle] {
         &self.view.vehicles
+    }
+
+    /// The deer, boar and hares that are near.
+    pub fn animals(&self) -> &[Animal] {
+        &self.view.animals
     }
 
     /// Horse carts on routes: all of the own team, and those of others in sight.
@@ -524,17 +577,19 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Equip, Fight, OfferTrade, RobCart, SetRoute, Sheathe};
+        use PlayerCommand::{AssignCart, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe};
         let needs_server = matches!(
             command,
             SetRoute { .. }
                 | AssignCart { .. }
                 | OfferTrade { .. }
                 | RobCart { .. }
+                | RobStore { .. }
                 | Draw {}
                 | Sheathe {}
                 | Fight { .. }
                 | Equip { .. }
+                | Mend { .. }
         );
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});

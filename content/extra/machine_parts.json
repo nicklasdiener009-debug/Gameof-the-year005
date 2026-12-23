@@ -278,6 +278,7 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "stock_pen",
     "pasture",
     "water_intake",
     "still",
@@ -318,6 +319,7 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "stock_pen",
     "pasture",
     "water_intake",
     "still",
@@ -359,6 +361,7 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "stock_pen",
     "pasture",
     "water_intake",
     "still",
@@ -405,6 +408,7 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "stock_pen",
     "pasture",
     "water_intake",
     "still",
@@ -446,6 +450,7 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "stock_pen",
     "pasture",
     "water_intake",
     "still",
@@ -491,6 +496,7 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "stock_pen",
     "pasture",
     "water_intake",
     "still",
@@ -531,6 +537,7 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "stock_pen",
     "pasture",
     "water_intake",
     "still",
@@ -571,6 +578,7 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "stock_pen",
     "pasture",
     "water_intake",
     "still",
@@ -611,6 +619,7 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "stock_pen",
     "pasture",
     "water_intake",
     "still",
@@ -651,6 +660,7 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "stock_pen",
     "pasture",
     "water_intake",
     "still",
@@ -1328,6 +1338,36 @@
   },
   {
    "machine": "mine_head_2",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "stock_pen",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      250
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      450,
+      250,
+      250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "stock_pen",
    "slot": "mount",
    "from_tier": 1
   },

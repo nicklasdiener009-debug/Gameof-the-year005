@@ -238,6 +238,17 @@ void AFFBlocks::PutUp()
 		Mine.Places.Emplace(FRotator::ZeroRotator, (From + To) / 2, (To - From).GetAbs() / 100);
 		Mine.Tints.Add(Look->Tint);
 	}
+	// The large maps have no modelled containers. Show where a chest stands
+	// even after somebody has taken its contents.
+	for (const FFBlocksFile::Spot& Spot : All.Spots)
+	{
+		if (Spot.Kind == "chest" && Modelled.IsEmpty())
+		{
+			const FFPlace::Cm At = ToCm(Spot.At);
+			Copies[1].Places.Emplace(FRotator::ZeroRotator, FVector(At.X, At.Y, At.Z + 30), FVector(.65, 1, .6));
+			Copies[1].Tints.Add(FVector3f(1.35f, .9f, .4f));
+		}
+	}
 	for (int32 Timber = 0; Timber < 2; ++Timber)
 	{
 		if (Copies[Timber].Places.Num())

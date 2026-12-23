@@ -83,7 +83,11 @@ class Moves:
         """Everything where it stands at T 0, in its full size. The game works out from the table how a part stood here."""
         for thing, row in self.rows.items():
             if row.key != "spin":
-                thing.matrix_world = row.at(0)[0]
+                place = row.at(0)[0]
+                if any(abs(v - 1) > 1e-4 for v in place.to_scale()):      # a movement may squeeze a part; its node never does
+                    where, turn, _ = place.decompose()
+                    place = Matrix.LocRotScale(where, turn, None)
+                thing.matrix_world = place
 
     def show(self, T):
         for thing, row in self.rows.items():

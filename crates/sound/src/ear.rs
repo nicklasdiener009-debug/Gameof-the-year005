@@ -9,6 +9,9 @@ use crate::{apart, Dice, Place, RATE};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+/// The lands of `lands.json` that are an inside themselves: the salt mine, the inn and the
+/// rooms. A roof takes nothing away from them.
+const INSIDE: [usize; 7] = [7, 9, 11, 12, 13, 14, 15];
 const CELL: f32 = 32.0;
 const TILE: f32 = 128.0;
 /// As far as a single machine is heard, also one that stops.
@@ -333,7 +336,7 @@ impl Ear {
 
     /// Whose land it is: 0 the wild, then the regions in the order of the content, then the
     /// expedition places: abbey, salt mine, king's road; then single places inside them, in the
-    /// order of `data/lands.json`. Their calls are heard in `Room::Open` only.
+    /// order of `data/lands.json`. Under a roof or rock the lands of outside fall quiet.
     pub fn land(&mut self, land: usize) {
         self.land = land;
     }
@@ -696,6 +699,7 @@ impl Ear {
     /// What the land itself sounds like: first in the list, because it must never be cut off.
     fn lay_land(&mut self) {
         let open = match self.air.room {
+            _ if INSIDE.contains(&self.land) => 1.0,
             Room::Open => 1.0,
             Room::Hall => 0.15,
             Room::Cave => 0.0,
@@ -736,7 +740,11 @@ impl Ear {
             self.call(self.own.drip, away, 6.0, gain);
         }
         let book = Arc::clone(&self.book);
-        let Some(land) = book.lands.get(self.land).filter(|_| self.air.room == Room::Open) else { return };
+        let Some(land) =
+            book.lands.get(self.land).filter(|_| self.air.room == Room::Open || INSIDE.contains(&self.land))
+        else {
+            return;
+        };
         for c in &land.calls {
             let chance = c.a_minute * self.air.share(&c.by, self.rain) * (passed / 60.0) as f32;
             // Asked with a finer die than `share`, for these chances are tiny.

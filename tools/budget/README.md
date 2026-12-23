@@ -13,4 +13,6 @@ The program to measure is `ff-endure --serve` in `tools/player`: a large factory
     ff-endure --serve 30 --players 40 --modules 196 --bad-lines      39,200 machines, about 3 minutes
     python3 budget.py --limits limits.json --new "<that command>"
 
-Not connected to the check of every change yet. The first is what the slow test runs. **The second is over the limit for the server tick** (measured 2026-12-22 on 4 cloud cores: 99 % of ticks within 29 to 33 ms, allowed 15; the middle tick 12 to 14 ms; traffic, save and memory far within).
+**Every change** runs the step `speed` of `tools/ci/check.py`: the first factory, new and main built and run in turns on one machine (`--serve 10 --rounds 3 --again 0`). The fixed limits count, and the middle tick, traffic and save size may be at most 10 % over main. The 99 % tick has only its fixed limit: it moves too much between two runs to compare. **Every night** runs the second factory, the whole test world, against the fixed limits.
+
+Not measured by either: the client's share of a frame, joining, and traffic during a raid.

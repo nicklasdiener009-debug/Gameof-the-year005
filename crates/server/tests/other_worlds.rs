@@ -126,6 +126,17 @@ fn a_raider_crosses_to_another_server_and_comes_home() {
     w.send(0, conjure);
     w.until("a plank", |w| w.at[0].players[0].has("plank") > 0);
     let planks = w.at[0].players[0].has("plank");
+    // She raids with an axe of her own.
+    let conjure = w.at[0].players[0].conjuring("fine_axe");
+    w.send(0, conjure);
+    w.until("an axe", |w| w.at[0].players[0].has("fine_axe") > 0);
+    w.send(0, PlayerCommand::Equip { gear: [1, 0, 0, 0] });
+    let pieces = |s: &Stage| {
+        let world = &s.server().game().world;
+        world.players().all().flat_map(|(id, _)| world.pieces(id)).map(|p| (p.item, p.left)).collect::<Vec<_>>()
+    };
+    w.until("it is hers", |w| pieces(&w.at[0]).len() == 1);
+    let own = pieces(&w.at[0]);
 
     w.until("a raid on the other world", |w| w.at[0].players[0].client.progress().raid.away != 0);
     let raid = w.at[0].players[0].client.progress().raid.away;
@@ -134,6 +145,8 @@ fn a_raider_crosses_to_another_server_and_comes_home() {
     assert_eq!(travellers(&w.at[0]), 1);
     assert_eq!(w.at[1].server().game().world.guests().here.len(), 1);
     assert_eq!(w.at[0].players[0].has("plank"), planks);
+
+    assert_eq!(pieces(&w.at[1]), own);
 
     // Both servers die and come back; the raider finds the way again.
     w.kill(1);
@@ -154,6 +167,11 @@ fn a_raider_crosses_to_another_server_and_comes_home() {
         let guests = w.at[1].server().game().world.guests();
         guests.here.is_empty() && guests.leaving.is_empty()
     });
+    // The axe is back, once, and nothing of it stayed over there.
+    w.until("the axe at home", |w| pieces(&w.at[0]) == own);
+    assert_eq!(pieces(&w.at[1]), []);
+    // the host can still be saved and loaded: nothing of the guest is left in its fights
+    w.kill(1);
     let lines: Vec<_> = w.lobby.1.book().lines().collect();
     assert_eq!(lines.len(), 1);
     assert!(matches!(lines[0].state, LineState::Closed { .. }), "{lines:?}");

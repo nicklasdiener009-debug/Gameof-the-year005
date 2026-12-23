@@ -10,6 +10,8 @@ pub mod relief;
 pub mod screens;
 pub mod words;
 
+pub use screens::fight::{Blow, Fight};
+
 use egui::{pos2, vec2, Align2, Color32, Rect, Ui};
 use kit::Kit;
 use look::{Look, Weight};
@@ -47,6 +49,11 @@ pub trait Door {
     fn send(&mut self, wish: &Value) -> Value;
     /// The shape of the land, for the map.
     fn land(&self) -> Option<Arc<relief::Shape>> {
+        None
+    }
+    /// The own fight as it stands now, for the display during play. Asked once a picture, so it has
+    /// to be cheap; none where nothing is fought.
+    fn fight(&mut self) -> Option<Fight> {
         None
     }
     /// Why wishes failed that were sent before, by the words of [`Menus::refuse`]. Asked once a picture.
@@ -207,7 +214,7 @@ const NOTICE: f64 = 2.6;
 pub struct Menus {
     pub play: Play,
     /// What the player can set, with its value now: "view" (degrees from left to right), "mouse",
-    /// "camera", "sound", "machines", "music" (percent), "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
+    /// "camera", "sound", "machines", "people", "around", "interface", "music" (percent), "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
     /// of all menus in percent, which is carried out here. The page shows only what is here.
     pub settings: serde_json::Map<String, Value>,
     names: BTreeMap<String, String>,
@@ -354,6 +361,9 @@ impl Menus {
     }
 
     pub fn close(&mut self) {
+        if matches!(self.open, Some(Screen::Chest(_))) {
+            self.wants.push(Want::Sound("chest_shuts"));
+        }
         self.open = self.before.then_some(Screen::Start);
         self.asked = f64::NEG_INFINITY;
     }
@@ -465,6 +475,8 @@ impl Menus {
         if now - self.asked >= PACE {
             self.ask(door);
         }
+        self.hud.fight.calm = self.settings.get("camera").and_then(Value::as_f64) == Some(0.0);
+        self.hud.fight.update(door.fight(), now);
         // Every picture, or the signs would lag behind the look.
         if self.open.is_none() {
             self.hud.sights = door.ask(&json!({"ask": "sights"}));

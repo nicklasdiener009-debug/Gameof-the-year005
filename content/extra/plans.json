@@ -1936,6 +1936,66 @@
   ]
  },
  {
+  "id": "plan_raw_meat",
+  "name": "Plan: Raw Meat",
+  "stage": "walls",
+  "makes": "raw_meat",
+  "per_min": 40.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "raw_meat",
+    "count": 5
+   },
+   {
+    "recipe": "fodder",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "barley",
+    "per_min": 40.0
+   },
+   {
+    "item": "chaff",
+    "per_min": 80.0
+   }
+  ]
+ },
+ {
+  "id": "plan_smoked_meat",
+  "name": "Plan: Smoked Meat",
+  "stage": "walls",
+  "makes": "smoked_meat",
+  "per_min": 90.0,
+  "slowest_supply_busy_pct": 56,
+  "machines": [
+   {
+    "recipe": "smoked_meat",
+    "count": 3
+   },
+   {
+    "recipe": "raw_meat",
+    "count": 12
+   },
+   {
+    "recipe": "charcoal",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "fodder",
+    "per_min": 135.0
+   },
+   {
+    "item": "oak_log",
+    "per_min": 16.88
+   }
+  ]
+ },
+ {
   "id": "plan_leather",
   "name": "Plan: Tanned Leather",
   "stage": "walls",

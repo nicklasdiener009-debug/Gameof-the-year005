@@ -1,6 +1,6 @@
 //! Every number of a fight, read from the balance data. Nothing is written in the code.
 use crate::fighter::Fighter;
-use ff_content::Content;
+use ff_content::{Content, ItemId};
 
 macro_rules! numbers {
     ($($(#[$doc:meta])* $group:ident $id:literal { $($field:ident),* $(,)? })*) => {
@@ -234,6 +234,23 @@ pub fn armour_item(part: usize, make: u8) -> Option<&'static str> {
 pub fn fine_item(weapon: u8) -> Option<&'static str> {
     const ITEMS: [&str; 7] = ["fine_longsword", "fine_axe", "fine_mace", "fine_dagger", "", "fine_bow", "fine_shield"];
     ITEMS.get(usize::from(weapon)).copied().filter(|item| !item.is_empty())
+}
+/// The blows that a new piece made of these goods takes or gives.
+pub fn full_wear(content: &Content, item: ItemId) -> u16 {
+    let fine = content.item(item).is_some_and(|i| i.id.starts_with("fine_"));
+    let (number, else_) = if fine { ("gear_wear_weapon", 60) } else { ("gear_wear_armour", 30) };
+    content.balance.get(number).map_or(else_, |n| (*n).clamp(1, u16::MAX.into()) as u16)
+}
+
+/// What it takes to mend a piece with `left` blows left: a share of what the goods are made of, in proportion to what
+/// is worn off, and no less than one of each. `None` when there is nothing to mend.
+pub fn mend_cost(content: &Content, item: ItemId, left: u16) -> Option<Vec<(ItemId, u32)>> {
+    let full = u64::from(full_wear(content, item));
+    let worn = full.checked_sub(left.into()).filter(|n| *n > 0)?;
+    let share = content.balance.get("gear_mend_pct").map_or(50, |n| (*n).clamp(1, 100) as u64);
+    let recipe = content.recipes.iter().find(|r| r.outputs.iter().any(|(i, _)| *i == item))?;
+    let part = |n: u32| (u64::from(n) * share * worn).div_ceil(100 * full).max(1) as u32;
+    Some(recipe.inputs.iter().map(|&(i, n)| (i, part(n))).collect())
 }
 /// The piece that covers each part of the body: head, body or limbs.
 pub const PIECE: [usize; 7] = [0, 1, 1, 2, 2, 2, 2];

@@ -64,7 +64,13 @@ impl World {
         if self.expedition.is_some()
             && !matches!(
                 command,
-                Started { .. } | Join { .. } | Leave { .. } | Admit { .. } | TurnAway { .. } | Settled { .. }
+                Started { .. }
+                    | Join { .. }
+                    | Leave { .. }
+                    | Admit { .. }
+                    | TurnAway { .. }
+                    | Settled { .. }
+                    | CarryPieces { .. }
             )
         {
             return Err(Refusal::NotPossibleHere {});
@@ -77,6 +83,7 @@ impl World {
             }
             Settled { trip } => {
                 self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?.settled(*trip);
+                self.carried.remove(trip);
                 Ok(None)
             }
             ServerCommand::Depart { player, home, host } => self.depart(*player, *home, *host).map(|()| None),
@@ -108,6 +115,10 @@ impl World {
             ServerCommand::NoRaid { team, hour } => self.no_raid(*team, *hour).map(|()| None),
             ServerCommand::RaidCloses { raid, called_off } => self.raid_closes(*raid, *called_off).map(|()| None),
             ServerCommand::VisitRaid { raid, name, trip, goods } => self.visit(*raid, name, *trip, goods).map(Some),
+            ServerCommand::CarryPieces { trip, pieces } => {
+                self.carry_pieces(*trip, pieces);
+                Ok(None)
+            }
             ServerCommand::VisitSettled { trip } => self.visit_settled(*trip).map(|()| None),
             ServerCommand::MatchHere { hour } => self.match_here(*hour).map(|()| None),
         }
@@ -207,7 +218,9 @@ impl World {
         let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let who = Who { id, team: player.team, pos: player.pos };
         // A raider from another world only walks, fights and raids.
-        if self.is_guest(id) && !guests_may(command) {
+        // Of taking things, only what goes into a raider's sack.
+        let elsewhere = matches!(command, PlayerCommand::Take { entity, .. } if !self.raids_at(who, *entity));
+        if self.is_guest(id) && (!guests_may(command) || elsewhere) {
             return Err(Refusal::NotYours {});
         }
         use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting};
@@ -216,7 +229,12 @@ impl World {
                 return Err(Refusal::NotInGame {});
             }
             match command {
-                Move { .. } | Fight { .. } | Draw {} | Sheathe {} | PlayerCommand::Equip { .. } => {}
+                Move { .. }
+                | Fight { .. }
+                | Draw {}
+                | Sheathe {}
+                | PlayerCommand::Equip { .. }
+                | PlayerCommand::Mend { .. } => {}
                 PlayerCommand::Exit {} => return self.exit(id, who.pos),
                 PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
                     let stack = Stack { item: *item, amount: *amount };
@@ -259,6 +277,7 @@ impl World {
                 Ok(())
             }
             PlayerCommand::Equip { gear } => self.equip(who, gear),
+            PlayerCommand::Mend { item } => self.mend(who, item),
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
                 let (right, forward) = if self.is_snared(id) {
@@ -358,6 +377,7 @@ impl World {
             PlayerCommand::AssignCart { route, kind } => self.assign_cart(who, route, kind),
             PlayerCommand::OfferTrade { yard, offer } => self.offer_trade(who, yard, offer),
             PlayerCommand::RobCart { cart } => self.rob_cart(who, cart),
+            PlayerCommand::RobStore { store } => self.rob_store(who, store),
         }?;
         self.mark_craft(id, command, built);
         self.players.stop_mining(id);
@@ -1237,6 +1257,10 @@ fn guests_may(command: &PlayerCommand) -> bool {
             | C::DropPart {}
             | C::PickUpPart {}
             | C::BeatTool { .. }
+            | C::Take { .. }
+            | C::RobCart { .. }
+            | C::RobStore { .. }
+            | C::Equip { .. }
             | C::Exit {}
     )
 }

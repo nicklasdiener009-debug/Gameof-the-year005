@@ -153,19 +153,7 @@ impl World {
         self.cart_near(who, cart, HAND_REACH_MM + ROB_SLACK_MM)?;
         let load: Vec<(ItemId, u32)> = cart.luggage.items().collect();
         let fresh = !matches!(cart.phase, Phase::Held { .. });
-        let mut room = self.hours.raids.room_in_sack(&self.hours.rules, who.id);
-        let (mut taken, mut value) = (Vec::new(), 0u64);
-        // A key part has its own rules, so no sack takes one.
-        for &(item, there) in load.iter().filter(|(item, _)| !self.is_key_part(*item)) {
-            let each = self.content.item(item).map_or(0, |i| u64::from(i.value));
-            // A thing without value takes no room.
-            let fits = room.checked_div(each).map_or(there, |n| u32::try_from(n).unwrap_or(u32::MAX).min(there));
-            if fits > 0 {
-                room -= each * u64::from(fits);
-                value += each * u64::from(fits);
-                taken.push((item, fits));
-            }
-        }
+        let (taken, value) = self.fits_in_sack(who, &load);
         if taken.is_empty() && load.iter().any(|(item, _)| !self.is_key_part(*item)) {
             return Err(Refusal::NoRoom {});
         }
@@ -188,7 +176,7 @@ impl World {
         Ok(())
     }
 
-    fn is_key_part(&self, item: ItemId) -> bool {
+    pub(crate) fn is_key_part(&self, item: ItemId) -> bool {
         self.content.machines.iter().flat_map(|m| &m.tiers).any(|t| t.key_part == Some(item))
     }
 

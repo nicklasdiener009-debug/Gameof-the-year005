@@ -2526,6 +2526,132 @@
   ]
  },
  {
+  "id": "stock_pen",
+  "name": "Stock Pen",
+  "kind": "crafter",
+  "stage": "walls",
+  "size_cm": [
+   900,
+   500,
+   900
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     0,
+     100,
+     -450
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     -250,
+     100,
+     450
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "belt_out_2",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     250,
+     100,
+     450
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -450,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     450,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Stock Pen",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Stock Pen",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Stock Pen",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "supply_ports": [
+     {
+      "kind": "belt",
+      "pos_cm": [
+       450,
+       100,
+       250
+      ],
+      "facing": "east"
+     },
+     {
+      "kind": "pipe",
+      "pos_cm": [
+       450,
+       250,
+       250
+      ],
+      "facing": "east"
+     }
+    ],
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
   "id": "pasture",
   "name": "Pasture Yard",
   "kind": "extractor",
