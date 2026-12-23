@@ -22,6 +22,7 @@ ff-protocol = { path = "../protocol" }
 ff-expeditions = { path = "../expeditions" }
 ff-ledger = { path = "../ledger" }
 ff-trips = { path = "../trips" }
+ff-raids = { path = "../raids" }
 ff-net = { path = "../net" }
 
 [dev-dependencies]

@@ -2,9 +2,11 @@
 //! and its connections, `guest.rs` what one client may send and see, `doing.rs` what people
 //! see each other do, `fights.rs` what one is told about fights, `guesses.rs` slows down who
 //! guesses join codes, `hours.rs` tells the
-//! full hour, `matchmaking.rs` talks to the lobby (not yet wired in), `game.rs` what is
+//! full hour, `abroad.rs` and `matchmaking.rs` raids with other
+//! worlds and the talk with the lobby, `game.rs` what is
 //! saved, `run.rs` the clock, `program.rs` the command line.
 
+mod abroad;
 mod cart_news;
 mod doing;
 mod fights;
@@ -13,7 +15,7 @@ mod game;
 mod guesses;
 mod guest;
 mod hours;
-pub mod matchmaking;
+mod matchmaking;
 mod place;
 pub mod program;
 mod rounds;

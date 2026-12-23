@@ -81,7 +81,14 @@ impl World {
         if !self.hours.raids.raid_of(RaidId(raid)).is_some_and(|(_, side)| side == Side::Raided {}) {
             return Err(Refusal::NotPossibleHere {});
         }
-        if self.guests.here.values().any(|g| g.trip == trip) || self.guests.leaving.contains_key(&trip) {
+        // Who is there already and lost the line comes back to their body.
+        if let Some(&player) = self.guests.here.iter().find(|(_, g)| g.trip == trip).map(|(p, _)| p) {
+            if self.players.get(player).is_some_and(|p| !p.here) {
+                self.players.join(name, m.raiders, self.map.start(m.raided), self.most_players())?;
+            }
+            return Ok(player);
+        }
+        if self.guests.leaving.contains_key(&trip) {
             return Err(Refusal::Busy {});
         }
         let mut bag = Bag::new(BAG_SLOTS);

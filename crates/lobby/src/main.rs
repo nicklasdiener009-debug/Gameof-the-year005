@@ -1,6 +1,7 @@
 //! `ff-lobby DIR [ADDRESS]`. DIR holds `worlds`, one line `WORLD KEY` for each world that may
-//! ask, and `identity`, which is made at the first start. The first line of the standard
-//! output is `ready ADDRESS#FINGERPRINT`.
+//! ask (a server prints its line when it starts), `identity`, which is made at the first
+//! start, and `ledger`, the trips between the worlds. The first line of the standard output
+//! is `ready ADDRESS#FINGERPRINT`.
 
 use ff_lobby::{service, Book};
 use ff_net::{Identity, Limits, Listener};
@@ -20,15 +21,26 @@ fn run() -> Result<(), String> {
     let address = words.get(1).map_or("127.0.0.1:0", String::as_str);
     let address = address.parse().map_err(|_| format!("no address: {address}"))?;
     let worlds = folder.join("worlds");
-    let text = std::fs::read_to_string(&worlds).map_err(|e| format!("{}: {e}", worlds.display()))?;
-    let keys = service::read_keys(&text)?;
+    let read = || {
+        let text = std::fs::read_to_string(&worlds).map_err(|e| format!("{}: {e}", worlds.display()))?;
+        service::read_keys(&text)
+    };
+    let mut keys = read()?;
     let identity = identity(&folder.join("identity"))?;
     let mut listener = Listener::open(address, &identity, Limits::server()).map_err(|e| e.to_string())?;
     println!("ready {}#{}", listener.address(), identity.fingerprint());
     let mut book = Book::default();
+    let started = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let mut ledger = service::open_ledger(folder, started.as_nanos() as u64)?;
+    let mut ticks = 0u32;
     loop {
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
-        service::step(&mut book, &keys, &mut listener, now);
+        // A world that is new is written into `worlds` while the lobby runs.
+        ticks += 1;
+        if ticks.is_multiple_of(50) {
+            keys = read().unwrap_or(keys);
+        }
+        service::step(&mut book, &mut ledger, &keys, &mut listener, now).map_err(|e| format!("the ledger: {e}"))?;
         if !listener.is_open() {
             let _ = listener.reopen();
         }

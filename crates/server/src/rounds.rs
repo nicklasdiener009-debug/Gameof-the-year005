@@ -7,7 +7,7 @@
 //! goes on from where the disks are. Nothing is read out of a world before it is flushed.
 
 use crate::files;
-use crate::game::{Entry, Game};
+use crate::game::{is_visitor, Entry, Game};
 use crate::guest::Guest;
 use crate::place::Place;
 use crate::server::{say, Client, Options, Server};
@@ -35,6 +35,8 @@ pub(crate) struct Rounds {
     pub map: Option<(Arc<Map>, StateHash)>,
     /// By the number of their world.
     pub places: BTreeMap<u64, Place>,
+    /// Rounds that were given up.
+    voided: std::collections::BTreeSet<u64>,
     pub ledger: Option<Ledger>,
     build: [u8; 20],
 }
@@ -43,12 +45,12 @@ fn name_of(id: u64) -> String {
     format!("{id:016x}")
 }
 
-fn named(content: &Content, goods: impl IntoIterator<Item = (ItemId, u64)>) -> NamedGoods {
+pub(crate) fn named(content: &Content, goods: impl IntoIterator<Item = (ItemId, u64)>) -> NamedGoods {
     goods.into_iter().filter_map(|(i, n)| Some((content.item(i)?.id.clone(), n))).collect()
 }
 
 /// `None` when the content no longer has one of them.
-fn numbered(content: &Content, goods: &NamedGoods) -> Option<BTreeMap<ItemId, u64>> {
+pub(crate) fn numbered(content: &Content, goods: &NamedGoods) -> Option<BTreeMap<ItemId, u64>> {
     goods.iter().map(|(id, n)| Some((content.find_item(id)?, *n))).collect()
 }
 
@@ -68,6 +70,7 @@ impl Rounds {
             content,
             map,
             places: BTreeMap::new(),
+            voided: Default::default(),
             ledger: None,
             build: options.build,
         };
@@ -78,8 +81,11 @@ impl Rounds {
             .map(|t| t.travellers().map(|(_, a)| (a.host, a.trip)).collect())
             .unwrap_or_default();
         let (ids, voided) = new.folders()?;
+        new.voided = voided.iter().copied().collect();
         if new.map.is_none() {
-            if !away.is_empty() || !ids.is_empty() {
+            // With a lobby, those away with no round here are raiding another world.
+            let in_rounds = |a: &(u64, TripId)| options.lobby.is_none() || ids.contains(&a.0);
+            if away.iter().any(in_rounds) || !ids.is_empty() {
                 return Err("players of this world are in a round: --round-map is missing".into());
             }
             return Ok(new);
@@ -105,6 +111,11 @@ impl Rounds {
             }
         }
         Ok(new)
+    }
+
+    /// Is this the world of a round, and not another server's world?
+    pub fn is_round(&self, id: u64) -> bool {
+        self.places.contains_key(&id) || self.voided.contains(&id)
     }
 
     fn path(&self, id: u64) -> PathBuf {
@@ -324,7 +335,7 @@ impl Server {
         ledger.handle(Asker::World { id: asker }, request).map_err(|e| format!("the ledger: {e}"))
     }
 
-    fn at_home(&mut self, command: ServerCommand) -> Result<(), String> {
+    pub(crate) fn at_home(&mut self, command: ServerCommand) -> Result<(), String> {
         if let Err(why) = self.home.carry_out(&Entry::Server { command: command.clone() })? {
             say(&format!("refused at home: {command:?}: {why:?}"));
         }
@@ -334,10 +345,12 @@ impl Server {
     fn open_trips(&mut self) -> Result<(), String> {
         let world = &self.home.game.world;
         let content = world.content().clone();
+        let abroad = |host| self.options.lobby.is_some() && !self.rounds.is_round(host);
         let opens: Vec<_> = world
             .trips()
             .into_iter()
             .flat_map(|t| t.to_open())
+            .filter(|(_, a)| !abroad(a.host))
             .filter_map(|(player, a)| Some((world.players().get(player)?.name.clone(), a.clone())))
             .collect();
         let home = self.home.world;
@@ -557,7 +570,10 @@ impl Server {
     /// round, or out of a round. They have been told everything of this tick.
     pub(crate) fn cross_over(&mut self, at: Option<u64>) {
         let Some(place) = at.map_or(Some(&mut self.home), |id| self.rounds.places.get_mut(&id)) else { return };
-        let gone = |g: &Guest| g.at == at && place.game.world.players().get(g.player).is_none_or(|p| !p.here);
+        // Visitors from another world are told once the ledger has taken their trip back.
+        let gone = |g: &Guest| {
+            g.at == at && !is_visitor(&g.name) && place.game.world.players().get(g.player).is_none_or(|p| !p.here)
+        };
         let gone: Vec<_> = self
             .clients
             .iter()

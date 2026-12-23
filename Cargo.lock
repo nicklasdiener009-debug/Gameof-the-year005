@@ -513,6 +513,7 @@ version = "0.1.0"
 dependencies = [
  "ff-api",
  "ff-base",
+ "ff-ledger",
  "ff-net",
  "ff-protocol",
 ]
@@ -611,6 +612,7 @@ dependencies = [
  "ff-net",
  "ff-players",
  "ff-protocol",
+ "ff-raids",
  "ff-save",
  "ff-terrain",
  "ff-trips",

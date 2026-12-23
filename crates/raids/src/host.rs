@@ -121,6 +121,11 @@ impl Raids {
         self.raids.contains_key(&raid)
     }
 
+    /// The raid in which this team goes over to others.
+    pub fn raid_by(&self, team: TeamId) -> Option<RaidId> {
+        self.raids.iter().find(|(_, r)| r.team == team && r.side == Side::Raiding {}).map(|(id, _)| *id)
+    }
+
     /// The team of a running raid, and which side it is on.
     pub fn raid_of(&self, raid: RaidId) -> Option<(TeamId, Side)> {
         self.raids.get(&raid).map(|r| (r.team, r.side))

@@ -98,6 +98,13 @@ impl Raiders {
 }
 
 /// Opening.
+impl Raiders {
+    /// Whether this team raids another team of this world.
+    pub(crate) fn plays_here(&self, team: TeamId) -> bool {
+        self.matches.values().any(|m| m.raiding != 0 && m.raiders == team)
+    }
+}
+
 impl World {
     /// Teams at the same stage or one apart raid each other in a ring, so that with three or
     /// more nobody is raided by the team they raid. Each hour the ring is another one.
@@ -376,7 +383,7 @@ impl World {
         if raid >= OWN_RAIDS || self.hours.raiders.matches.values().any(|m| m.raiding == raid) {
             return Err(Refusal::NotPossibleHere {});
         }
-        self.may_depart(who.id)?;
+        self.may_go(who.id, true)?;
         let now = self.tick();
         let hours = &mut self.hours;
         hours.raids.cross(&hours.rules, now, RaidId(raid), who.id, who.team)

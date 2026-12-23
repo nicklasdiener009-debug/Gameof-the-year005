@@ -219,8 +219,8 @@ fn market_news(m: ff_world::MarketView) -> MarketNews {
 }
 
 fn raid_news(n: ff_world::RaidNews) -> RaidNews {
-    let ff_world::RaidNews { hour, starts, closed, agreed, needed, bound, raiding, raided } = n;
-    RaidNews { hour, starts, closed, agreed, needed, bound, raiding, raided }
+    let ff_world::RaidNews { hour, starts, closed, agreed, needed, bound, raiding, raided, away } = n;
+    RaidNews { hour, starts, closed, agreed, needed, bound, raiding, raided, away }
 }
 
 fn has_factory_part(shape: &ff_building::Shape) -> bool {

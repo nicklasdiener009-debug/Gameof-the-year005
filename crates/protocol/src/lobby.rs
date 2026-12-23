@@ -2,7 +2,8 @@
 //! section 9). Every request can be repeated safely. Who asks comes from the key of the
 //! connection, never from the message.
 
-use ff_api::TeamId;
+use crate::{LedgerAnswer, LedgerRequest, NamedGoods};
+use ff_api::{TeamId, TripId};
 use ff_base::{wire_enum, wire_struct};
 use std::collections::BTreeMap;
 
@@ -43,6 +44,20 @@ wire_struct! {
     }
 }
 
+wire_struct! {
+    /// A raider of another world whose trip to the asking one is open in the ledger.
+    pub struct Visitor {
+        pub trip: TripId,
+        /// 0 when the lobby has forgotten who crosses, after a restart. Such a trip is cancelled.
+        pub raid: u64,
+        pub name: String,
+        /// The hash of the ticket with which the raider comes in.
+        pub ticket: [u8; 32],
+        pub content: [u8; 32],
+        pub goods: NamedGoods,
+    }
+}
+
 wire_enum! {
     pub enum LobbyRequest {
         /// Once sign-up has closed. Sending it again replaces it, until the lobby decides.
@@ -53,6 +68,13 @@ wire_enum! {
         3 Confirm { hour: u32, raids: Vec<u64> },
         /// From the full hour on: which of them did the other world confirm too?
         4 Ready { hour: u32 },
+        /// From the home world: this raider crosses now. `raid` is the one the other world
+        /// plays. Sending it again replaces the ticket.
+        5 Cross { trip: TripId, raid: u64, name: String, ticket: [u8; 32] },
+        /// Who comes to the asking world?
+        6 Visitors {},
+        /// The lobby keeps the ledger of the trips between worlds.
+        7 Ledger { request: LedgerRequest },
     }
 }
 
@@ -64,6 +86,8 @@ wire_enum! {
         2 Matches { matches: Vec<Matched> },
         3 Noted {},
         4 No { why: LobbyNo },
+        5 Visitors { list: Vec<Visitor> },
+        6 Ledger { answer: LedgerAnswer },
     }
 }
 

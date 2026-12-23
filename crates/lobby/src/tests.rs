@@ -110,7 +110,7 @@ fn a_raid_is_ready_when_both_worlds_confirmed() {
     assert_eq!(book.ask(DECIDED, 1, LobbyRequest::Ready { hour: H }), LobbyAnswer::Waiting {});
     let LobbyAnswer::Matches { matches } = book.ask(START, 1, LobbyRequest::Ready { hour: H }) else { panic!() };
     assert_eq!(matches.iter().map(|m| m.raid).collect::<Vec<_>>(), raids[..1]);
-    let late = book.ask(START + 301, 1, LobbyRequest::Ready { hour: H });
+    let late = book.ask(START + KEPT_AFTER + 1, 1, LobbyRequest::Ready { hour: H });
     assert_eq!(late, LobbyAnswer::No { why: LobbyNo::Invalid {} });
 }
 
@@ -124,6 +124,8 @@ fn a_world_asks_over_the_network_and_a_stranger_gets_nothing() {
     let identity = Identity::new().unwrap();
     let mut listener = Listener::open("127.0.0.1:0".parse().unwrap(), &identity, Limits::server()).unwrap();
     let mut book = Book::default();
+    let folder = std::env::temp_dir().join(format!("ff-lobby-test-{}", std::process::id()));
+    let mut ledger = service::open_ledger(&folder, 1).unwrap();
     let ask = |key: u8| {
         let mut bytes = vec![key; 32];
         LobbyRequest::Matches { hour: H }.put(&mut bytes);
@@ -134,7 +136,7 @@ fn a_world_asks_over_the_network_and_a_stranger_gets_nothing() {
     let (mut known, mut stranger) = (ask(0xab), ask(0xcd));
     let (mut answer, mut gone) = (None, false);
     for _ in 0..1000 {
-        service::step(&mut book, &keys, &mut listener, EARLY);
+        service::step(&mut book, &mut ledger, &keys, &mut listener, EARLY).unwrap();
         for e in known.poll() {
             if let Event::Message { bytes, .. } = e {
                 answer = Some(LobbyAnswer::from_bytes(&bytes).unwrap());
@@ -151,4 +153,5 @@ fn a_world_asks_over_the_network_and_a_stranger_gets_nothing() {
     }
     assert_eq!(answer, Some(LobbyAnswer::Waiting {}));
     assert!(gone);
+    let _ = std::fs::remove_dir_all(folder);
 }

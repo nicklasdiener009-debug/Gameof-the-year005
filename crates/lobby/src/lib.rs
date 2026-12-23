@@ -10,14 +10,18 @@
 
 pub mod service;
 
+use ff_api::TripId;
 use ff_protocol::{Entrant, LobbyAnswer, LobbyNo, LobbyRequest, Matched, LONGEST_ADDRESS, MOST_TEAMS};
 use std::collections::{BTreeMap, BTreeSet};
 
 const HOUR: u64 = 3600;
 /// So long before the full hour the lobby decides.
 const DECIDES_BEFORE: u64 = 120;
-/// So long after the full hour an hour is forgotten.
-const KEPT_AFTER: u64 = 300;
+/// So long after the full hour an hour is forgotten: its raids are long over, and a server
+/// that restarted meanwhile could still ask.
+const KEPT_AFTER: u64 = HOUR + 300;
+/// As the ledger takes it.
+const LONGEST_NAME_BYTES: usize = 100;
 /// The same two teams don't meet again within a week.
 const APART_HOURS: u32 = 7 * 24;
 
@@ -43,8 +47,18 @@ struct Hour {
     confirmed: BTreeMap<u64, BTreeSet<u64>>,
 }
 
+/// Who crosses with a trip, as the home world said.
+#[derive(Clone)]
+pub struct Crossing {
+    pub raid: u64,
+    pub name: String,
+    pub ticket: [u8; 32],
+}
+
 #[derive(Default)]
 pub struct Book {
+    /// By trip. Kept as long as the hour of its raid.
+    crossings: BTreeMap<TripId, Crossing>,
     hours: BTreeMap<u32, Hour>,
     /// The hour in which two teams last met.
     met: BTreeMap<(Who, Who), u32>,
@@ -59,11 +73,20 @@ impl Book {
     /// `world` is who asks, known from the key of the connection.
     pub fn ask(&mut self, now: u64, world: u64, request: LobbyRequest) -> LobbyAnswer {
         self.forget(now);
+        let request = match request {
+            LobbyRequest::Cross { trip, raid, name, ticket } => return self.cross(world, trip, raid, name, ticket),
+            // `service` answers these, with the ledger.
+            LobbyRequest::Visitors {} | LobbyRequest::Ledger { .. } => {
+                return LobbyAnswer::No { why: LobbyNo::Invalid {} }
+            }
+            other => other,
+        };
         let hour = match &request {
             LobbyRequest::Teams { hour, .. }
             | LobbyRequest::Matches { hour }
             | LobbyRequest::Confirm { hour, .. }
             | LobbyRequest::Ready { hour } => *hour,
+            _ => return LobbyAnswer::No { why: LobbyNo::Invalid {} },
         };
         let starts = u64::from(hour) * HOUR;
         // The next full hour, and the one that has just begun.
@@ -106,11 +129,26 @@ impl Book {
                 let mine = h.matched.as_ref().and_then(|m| m.get(&world));
                 LobbyAnswer::Matches { matches: mine.into_iter().flatten().filter(both).cloned().collect() }
             }
+            _ => LobbyAnswer::No { why: LobbyNo::Invalid {} },
         }
+    }
+
+    fn cross(&mut self, world: u64, trip: TripId, raid: u64, name: String, ticket: [u8; 32]) -> LobbyAnswer {
+        // Only the home of a trip says who crosses with it.
+        if trip.home != world || name.len() > LONGEST_NAME_BYTES {
+            return LobbyAnswer::No { why: LobbyNo::Invalid {} };
+        }
+        self.crossings.insert(trip, Crossing { raid, name, ticket });
+        LobbyAnswer::Noted {}
+    }
+
+    pub fn crossing(&self, trip: TripId) -> Option<&Crossing> {
+        self.crossings.get(&trip)
     }
 
     fn forget(&mut self, now: u64) {
         self.hours.retain(|hour, _| now <= u64::from(*hour) * HOUR + KEPT_AFTER);
+        self.crossings.retain(|_, c| now <= (c.raid >> 16) * HOUR + KEPT_AFTER);
         let this = u32::try_from(now / HOUR).unwrap_or(u32::MAX);
         self.met.retain(|_, hour| this.saturating_sub(*hour) < APART_HOURS);
     }

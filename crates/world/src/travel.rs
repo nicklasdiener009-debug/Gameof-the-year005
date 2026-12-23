@@ -50,13 +50,18 @@ impl World {
 
     /// Whether this player could set off now: `Depart` refuses for the same reasons.
     pub fn may_depart(&self, player: PlayerId) -> Result<(), Refusal> {
-        let p = self.players.get(player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
+        self.may_go(player, false)
+    }
+
+    /// A raider leaves the own land behind on purpose, also while others raid it.
+    pub(crate) fn may_go(&self, player: PlayerId, raiding: bool) -> Result<(), Refusal> {
+        if !self.players.get(player).is_some_and(|p| p.here) {
+            return Err(Refusal::NotInGame {});
+        }
         if self.expedition.is_some() {
             return Err(Refusal::NotPossibleHere {});
         }
-        // Going on a raid leaves the own land behind on purpose.
-        let bound = !self.hours.raids.is_raided(p.team) && self.hours.raids.is_bound(p.team);
-        if (self.body_has_to_stay(player) && !bound)
+        if (!raiding && self.body_has_to_stay(player))
             || self.hours.raids.visitors().any(|(id, ..)| id == player)
             || self.fights.is_open(player)
             || self.fights.is_armed(player)
@@ -73,7 +78,7 @@ impl World {
     pub(crate) fn depart(&mut self, player: PlayerId, home: u64, host: u64) -> Result<(), Refusal> {
         // Asked again for a raider who has crossed: they may have picked something up since.
         // Then they didn't go, and can cross anew.
-        if let Err(no) = self.may_depart(player) {
+        if let Err(no) = self.may_go(player, self.hours.raids.away_in(player).is_some()) {
             let now = self.tick();
             self.hours.raids.home_again(&self.hours.rules, now, player, true);
             return Err(no);

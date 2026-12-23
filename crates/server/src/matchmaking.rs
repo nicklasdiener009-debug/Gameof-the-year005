@@ -90,6 +90,11 @@ impl Matchmaking {
         self.asked = 0;
     }
 
+    /// The matches of the hour, as far as the lobby has told them.
+    pub fn matches(&self) -> &[Matched] {
+        &self.matches
+    }
+
     /// Once the hour has begun and the world waits for an opponent: what to tell it. Empty
     /// while the lobby may still answer.
     pub fn open(&mut self, now: u64, hour: u32) -> Vec<ServerCommand> {

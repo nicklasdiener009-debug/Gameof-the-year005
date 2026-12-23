@@ -128,6 +128,8 @@ pub struct RaidNews {
     pub bound: bool,
     pub raiding: bool,
     pub raided: bool,
+    /// The raid in another world that members can go over to, 0 when there is none.
+    pub away: u64,
 }
 
 impl World {
@@ -145,6 +147,8 @@ impl World {
             bound: hours.raids.is_bound(team),
             raiding: hours.raids.is_on(team, Side::Raiding {}),
             raided: hours.raids.is_on(team, Side::Raided {}),
+            // Teams of this world are walked to.
+            away: hours.raids.raid_by(team).filter(|_| !hours.raiders.plays_here(team)).map_or(0, |id| id.0),
         }
     }
 
