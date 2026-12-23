@@ -444,6 +444,15 @@ impl Door for GameDoor {
         self.open(|door| door.send(wish))
     }
 
+    fn news(&mut self) -> Vec<Value> {
+        let mut told = vec![];
+        // SAFETY: as in `open`.
+        unsafe {
+            with(self.client, (), |c| told.extend(c.events.iter().filter_map(|e| crate::news(&c.client, e))));
+        }
+        told
+    }
+
     fn refused(&mut self) -> Vec<String> {
         // SAFETY: as above; the frame and its notes stay until the next update.
         let answered: Vec<(u32, u32, i32)> = unsafe {
