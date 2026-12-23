@@ -73,7 +73,7 @@ class Guest(unittest.TestCase):
         text = (UNREAL / "make.py").read_text("utf-8")
         runs = re.findall(r"^    game\((.*)", text, re.M)
         self.assertEqual([r for r in runs if "settings()" not in r],
-                         ['"-FFMenu", f"-FFWorlds={player / \'worlds\'}", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900)'])
+                         ['"-FFMenu", f"-FFWorlds={player / \'worlds\'}", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900, person=True)'])
 
     def test_a_person_plays_with_their_own_settings_and_worlds(self):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(make, "HERE", Path(folder)), \
@@ -92,6 +92,15 @@ class Guest(unittest.TestCase):
             with mock.patch.dict(os.environ, FF_HOME=folder):
                 make.play()
             self.assertIn(f"-FFWorlds={Path(folder).resolve() / 'player/worlds'}", game.call_args.args)
+
+    def test_a_person_gets_the_app_because_only_that_hears_the_keys(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(make, "engine", lambda: Path(folder)), \
+                mock.patch.object(make, "SYSTEM", "Mac"):
+            for name in ("UnrealEditor-Cmd", "UnrealEditor.app/Contents/MacOS/UnrealEditor"):
+                (Path(folder) / "Binaries/Mac" / name).parent.mkdir(parents=True, exist_ok=True)
+                (Path(folder) / "Binaries/Mac" / name).touch()
+            self.assertEqual(make.editor(person=True).name, "UnrealEditor")
+            self.assertEqual(make.editor().name, "UnrealEditor-Cmd")
 
     def test_nothing_is_stopped_by_name(self):
         for folder in (UNREAL, UNREAL.parent / "tools/unreal"):

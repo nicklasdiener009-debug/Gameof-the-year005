@@ -91,9 +91,13 @@ def engine():
     stop(f"Unreal {wanted} not found; set UE_ROOT")
 
 
-def editor():
+def editor(person=False):
     folder = engine() / "Binaries" / SYSTEM
-    for name in ("UnrealEditor-Cmd", "UnrealEditor.app/Contents/MacOS/UnrealEditor", "UnrealEditor-Cmd.exe"):
+    names = ("UnrealEditor-Cmd", "UnrealEditor.app/Contents/MacOS/UnrealEditor", "UnrealEditor-Cmd.exe")
+    if person:
+        # A bare program never becomes the active app on a Mac, and the keys go to the Terminal. Only the app gets them.
+        names = ("UnrealEditor.app/Contents/MacOS/UnrealEditor", "UnrealEditor.exe", *names)
+    for name in names:
         if (folder / name).exists():
             return folder / name
     stop(f"no editor in {folder}")
@@ -280,9 +284,9 @@ def settings():
     return f"-GameUserSettingsINI={file}"
 
 
-def game(*more, wide=1920, high=1080, level="/Game/Made/Maps/Yard"):
+def game(*more, wide=1920, high=1080, level="/Game/Made/Maps/Yard", person=False):
     # A Mac keeps the log outside the project unless told where.
-    run(editor(), PROJECT, level, *cache(), f"-abslog={HERE / 'Saved/Logs/FactoryFighter.log'}", "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
+    run(editor(person), PROJECT, level, *cache(), f"-abslog={HERE / 'Saved/Logs/FactoryFighter.log'}", "-game", "-windowed", f"-ResX={wide}", f"-ResY={high}", "-nosplash", *more)
 
 
 def said(option):
@@ -525,7 +529,7 @@ def play():
     if not kept.exists():
         kept.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(HERE / "Config/DefaultGameUserSettings.ini", kept)
-    game("-FFMenu", f"-FFWorlds={player / 'worlds'}", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900)
+    game("-FFMenu", f"-FFWorlds={player / 'worlds'}", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900, person=True)
 
 
 def menu():
@@ -533,7 +537,7 @@ def menu():
     given = {w.split("=", 1)[0] for w in sys.argv[1:]}
     land = [f"-FFMap={said('map')}"] if "--map" in given else []
     if "--out" not in given:
-        game(settings(), "-FFMenu", *land)
+        game(settings(), "-FFMenu", *land, person=True)
         return
     script = HERE / "Data/menu.json"
     film(script, "-FFMenu", f"-FFWatchFor={json.loads(script.read_text('utf-8'))['seconds']}", *land)
