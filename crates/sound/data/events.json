@@ -121,7 +121,8 @@
     "KeyPart": ["part_set", "part_pulled"],
     "SetPart": "part_set",
     "Relay": "upgrade",
-    "Refit": "upgrade"
+    "Refit": "upgrade",
+    "Split": "upgrade"
   },
   "Refusal": {
     "NoSuchThing": "menu_no",

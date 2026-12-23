@@ -91,6 +91,14 @@ pub enum Plan {
     Remove(EntityId),
     /// Old id, new id, kind, travel, gap.
     Relay(EntityId, EntityId, TransportId, u32, u32),
+    /// The old belt, the junction, the two belts in its place, and their travel times.
+    Split {
+        old: EntityId,
+        node: Box<Node>,
+        halves: [(EntityId, u32); 2],
+        ports: [PortRef; 2],
+        slots: [usize; 2],
+    },
     /// Node, what it becomes, and the goods that don't fit into it.
     Refit(u32, Box<Node>, Vec<Stack>),
     Recipe(u32, Box<Works>),
@@ -458,6 +466,50 @@ impl Site {
                 }
                 Ok(Plan::Relay(*entity, *new, *kind, *travel, *gap))
             }
+            SiteChange::Split {
+                entity,
+                junction: at,
+                kind,
+                inlet,
+                outlet,
+                first,
+                second,
+                travel_first,
+                travel_second,
+            } => {
+                unused(at)?;
+                unused(first)?;
+                unused(second)?;
+                if at == first || at == second || first == second {
+                    return Err(Refusal::Invalid {});
+                }
+                let Some(Built::Belt { at: belt, .. }) = self.built.get(entity) else {
+                    return Err(Refusal::NoSuchThing {});
+                };
+                let belt = &self.floor.belts[*belt];
+                let good = |t: &u32| (belt.gap..=LONGEST_TRAVEL).contains(t);
+                if !good(travel_first) || !good(travel_second) {
+                    return Err(Refusal::Invalid {});
+                }
+                let t = content.transport(*kind).ok_or(Refusal::NoSuchThing {})?;
+                let what = junction(t).ok_or(Refusal::NotPossibleHere {})?;
+                let team = self.nodes[belt.from].team;
+                let node = new_node(content, *at, Kind::Junction(*kind), team, what);
+                // Which of the junction's belt entrances and exits these ports are.
+                let slot = |port: u8, flow| {
+                    let ports = ports_of(content, node.kind);
+                    let p = ports.get(usize::from(port)).ok_or(Refusal::WrongPort {})?;
+                    if p.kind != PortKind::Belt || p.flow != flow {
+                        return Err(Refusal::WrongPort {});
+                    }
+                    let same = |q: &&Port| q.kind == PortKind::Belt && q.flow == flow;
+                    Ok(ports[..usize::from(port)].iter().filter(same).count())
+                };
+                let slots = [slot(*inlet, Flow::In)?, slot(*outlet, Flow::Out)?];
+                let ports = [PortRef { entity: *at, port: *inlet }, PortRef { entity: *at, port: *outlet }];
+                let halves = [(*first, *travel_first), (*second, *travel_second)];
+                Ok(Plan::Split { old: *entity, node: Box::new(node), halves, ports, slots })
+            }
             SiteChange::Refit { entity, kind } => {
                 let n = self.node(*entity)?;
                 let (node, out) = self.refitted(content, n, *kind)?;
@@ -789,6 +841,40 @@ impl Site {
                 let out = self.stacks(entity, true);
                 self.remove(entity);
                 out
+            }
+            Plan::Split { old, node, halves: [(first, ta), (second, tb)], ports: [into, onward], slots } => {
+                let Some(Built::Belt { at, kind, from, to }) = self.built.get(&old) else { return vec![] };
+                let (at, kind, from, to) = (*at, *kind, *from, *to);
+                let belt = &self.floor.belts[at];
+                let (gap, ends) = (belt.gap, [belt.from, belt.to]);
+                let [ahead, behind] = belt.halved(tb, self.floor.clock.now);
+                let slot_of = |node: &Node, outs: bool| {
+                    let list = if outs { &node.outs } else { &node.ins };
+                    list.iter().position(|b| *b == at).unwrap_or(0)
+                };
+                let (out_slot, in_slot) = (slot_of(&self.nodes[ends[0]], true), slot_of(&self.nodes[ends[1]], false));
+                self.remove(old);
+                let n = self.nodes.insert(*node);
+                self.built.insert(into.entity, Built::Node(n));
+                self.repace(n);
+                let mut left = vec![];
+                for (entity, travel, from_end, to_end, goods) in [
+                    (second, tb, (n, slots[1], onward), (ends[1], in_slot, to), ahead),
+                    (first, ta, (ends[0], out_slot, from), (n, slots[0], into), behind),
+                ] {
+                    let mut new = Belt::new(travel, gap, from_end.0, to_end.0);
+                    left.extend(new.take_over(goods, self.floor.clock.now));
+                    let at = self.floor.belts.insert(new);
+                    self.nodes[from_end.0].outs[from_end.1] = at;
+                    self.nodes[to_end.0].ins[to_end.1] = at;
+                    self.built.insert(entity, Built::Belt { at, kind, from: from_end.2, to: to_end.2 });
+                    self.ports.insert(from_end.2, entity);
+                    self.ports.insert(to_end.2, entity);
+                }
+                for node in [ends[0], n, ends[1]] {
+                    self.floor.clock.call(node, next);
+                }
+                left.into_iter().map(|item| Stack { item, amount: 1 }).collect()
             }
             Plan::Refit(n, mut node, out) => {
                 if let What::Works(w) = &mut node.what {

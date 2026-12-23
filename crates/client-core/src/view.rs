@@ -407,7 +407,15 @@ impl View {
                 self.may_have(kind)?;
                 let bodies = self.bodies();
                 let site = land.site_at(pos.x, pos.z);
-                let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, turn.get())?;
+                let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, turn.get());
+                let plan = match (plan, kind) {
+                    // Onto a belt: what it shows and costs is the junction.
+                    (Err(Refusal::Blocked {}), BuildKind::Junction { id }) => {
+                        let (on, new) = ((self.team, site), EntityId(u32::MAX));
+                        self.building.plan_onto_belt(content, land, &bodies, on, *id, *pos, turn.get(), new)?.block
+                    }
+                    (plan, _) => plan?,
+                };
                 self.deposit(kind, &space)?;
                 if let BuildKind::Machine { id } = kind {
                     ff_factory::takes(content, *id)?;

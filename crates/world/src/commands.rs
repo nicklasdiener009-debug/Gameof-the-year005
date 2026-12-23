@@ -334,7 +334,14 @@ impl World {
             _ => self.may_claim(who.team, site)?,
         }
         let bodies = self.in_the_way(who.team);
-        let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn)?;
+        let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn);
+        let plan = match (plan, kind) {
+            // Where a belt is in the way, a junction goes onto it.
+            (Err(Refusal::Blocked {}), BuildKind::Junction { id }) => {
+                return self.place_on_belt(who, site, *id, pos, turn);
+            }
+            (plan, _) => plan?,
+        };
         let (entity, next) = self.new_entity()?;
         let change = match *kind {
             BuildKind::Machine { id } => {
@@ -369,6 +376,69 @@ impl World {
             self.change(site, change);
         }
         self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
+        Ok(())
+    }
+
+    /// Cuts the belt in two and sets the junction between: the price of the junction and of
+    /// the new belts, less that of the old one.
+    fn place_on_belt(&mut self, who: Who, site: SiteId, kind: TransportId, pos: Pos, turn: u8) -> Result<(), Refusal> {
+        let content = Arc::clone(&self.content);
+        let (junction, next) = self.new_entity()?;
+        let bodies = self.in_the_way(who.team);
+        let on = (who.team, site);
+        let split = self.building.plan_onto_belt(&content, &*self.map, &bodies, on, kind, pos, turn, junction)?;
+        let belt = split.belt;
+        let ids = [EntityId(next), EntityId(next.checked_add(1).ok_or(Refusal::NoRoom {})?)];
+        let after = next.checked_add(2).ok_or(Refusal::NoRoom {})?;
+        let [a, b] = &split.halves;
+        let Shape::Line { kind: of, .. } = a.built.shape else { return Err(Refusal::Invalid {}) };
+        let gap = content.transport(of).ok_or(Refusal::NoSuchThing {})?.gap_ticks;
+        let (travel_first, travel_second) = (travel(a.length_mm, gap), travel(b.length_mm, gap));
+        for half in &split.halves {
+            if self.sites_under(&half.built.shape).into_iter().any(|s| self.owner(s).is_some_and(|t| t != who.team)) {
+                return Err(Refusal::NotYours {});
+            }
+        }
+        let change = SiteChange::Split {
+            entity: belt,
+            junction,
+            kind,
+            inlet: split.sides[0],
+            outlet: split.sides[1],
+            first: ids[0],
+            second: ids[1],
+            travel_first,
+            travel_second,
+        };
+        self.factory.check(&content, site, &change)?;
+        let refund = self.building.cost(&content, belt).unwrap_or_default();
+        let mut cost = split.block.cost.clone();
+        cost.extend(a.cost.iter().chain(&b.cost).copied());
+        let (due, back) = netted(refund.clone(), &cost);
+        let mut back: Vec<Stack> = stacks(&back).collect();
+        back.extend(self.factory.split_leaves(belt, travel_first, travel_second));
+        let bag = self.bag_with(who, |bag| {
+            bag.take(&due)?;
+            bag.add(&content, &back)
+        })?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.refunded, &refund);
+        self.count(|b| &mut b.spent, &cost);
+        self.next_entity = after;
+        self.change(site, change);
+        self.building.remove(&content, belt);
+        self.sites.remove(belt, site);
+        self.events.push((Audience::Place { pos }, Event::Removed { entity: belt, site, by: who.id }));
+        let mut put = vec![(junction, split.block)];
+        put.extend(ids.into_iter().zip(split.halves));
+        for (entity, plan) in put {
+            self.sites.add(entity, &plan.built);
+            self.building.commit(entity, plan);
+            self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
+        }
+        self.animals.make_way(&(&*self.map, &self.building));
+        self.got(who, &back);
         Ok(())
     }
 
