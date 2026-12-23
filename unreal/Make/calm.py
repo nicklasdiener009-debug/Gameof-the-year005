@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 from scipy.ndimage import gaussian_filter, uniform_filter
 
 # In parts of the picture's width: how wide what counts as a speck is, and the brush. Then how much of the noise goes.
@@ -105,6 +104,7 @@ def whole(made, like):
 
 def surface(name, source, target):
     """Reads NAME_colour.png, _normal and _orm in `source` and writes them calm into `target`."""
+    from PIL import Image  # The sums above need no Pillow, and neither do their tests.
     files = [Path(source) / f"{name}_{end}.png" for end in ("colour", "normal", "orm")]
     pictures = []
     for file in files:
@@ -115,6 +115,7 @@ def surface(name, source, target):
 
 
 if __name__ == "__main__":
+    from PIL import Image
     file = Path(sys.argv[1])
     before = np.asarray(Image.open(file).convert("RGB"))
     after = calm(file.stem.rsplit("_", 1)[0], before)[0]
