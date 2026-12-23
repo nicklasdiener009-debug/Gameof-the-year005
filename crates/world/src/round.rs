@@ -7,6 +7,9 @@ use ff_expeditions::{Bags, Goods, Outcome, Pile, PileId, Round, Rules, Settle, S
 use ff_players::{Bag, Players};
 use std::collections::BTreeMap;
 
+/// What lies at one spot: the number it is taken by, where it is, and how much of each item.
+pub type Heap = (EntityId, Pos, BTreeMap<ItemId, u32>);
+
 /// Piles are told apart from chests by their numbers.
 const PILES: u32 = 1 << 31;
 
@@ -196,7 +199,19 @@ impl World {
         self.expedition.iter().flat_map(|e| e.round.piles()).map(|(id, p)| (EntityId(PILES + id.0), p))
     }
 
-    /// Picks up a whole pile.
+    /// What players may pick up, as heaps: all that lies at one spot, under the lowest of its numbers. What the
+    /// fallen brought shows once the ledger has closed their trip.
+    pub fn heaps(&self) -> impl Iterator<Item = Heap> {
+        let mut heaps: BTreeMap<(i32, i32, i32), Heap> = BTreeMap::new();
+        for (id, p) in self.dropped().filter(|(_, p)| p.of.is_none()) {
+            let heap = heaps.entry((p.pos.x, p.pos.y, p.pos.z)).or_insert((id, p.pos, BTreeMap::new()));
+            let n = heap.2.entry(p.item).or_default();
+            *n = n.saturating_add(p.amount);
+        }
+        heaps.into_values()
+    }
+
+    /// Picks up from the heap that lies under this number.
     pub(crate) fn take_pile(
         &mut self,
         player: PlayerId,
@@ -204,27 +219,16 @@ impl World {
         entity: EntityId,
         stack: Stack,
     ) -> Result<(), Refusal> {
-        let (now, epoch) = (self.tick(), self.epoch);
+        let now = self.tick();
         let (_, pile) = self.dropped().find(|(id, _)| *id == entity).ok_or(Refusal::NoSuchThing {})?;
-        if (pile.item, pile.amount) != (stack.item, stack.amount) {
-            return Err(Refusal::NotEnoughItems {});
-        }
-        // What somebody brought stays their trip's until the ledger has closed it, a moment after they fell. A living
-        // player can't drop things yet, so there is nothing to ask the ledger to hand over.
-        if pile.of.is_some() {
-            return Err(Refusal::Busy {});
-        }
         self.reaches(pos, pile.pos)?;
         let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
         let id = PileId(entity.0 - PILES);
-        match e.round.take(now, epoch, player, id, &Carried(&self.players, &self.content))? {
-            Some(Outcome::Got { item, amount, .. }) => {
-                self.players.bag_mut(player).expect("present").add(&self.content, &[Stack { item, amount }])?;
-                self.tell(player, Event::GotItems { item, amount });
-                Ok(())
-            }
-            _ => unreachable!("a pile of nobody is had at once"),
-        }
+        let bags = Carried(&self.players, &self.content);
+        e.round.take_from_heap(now, player, id, stack.item, stack.amount, &bags)?;
+        self.players.bag_mut(player).expect("present").add(&self.content, &[stack])?;
+        self.tell(player, Event::GotItems { item: stack.item, amount: stack.amount });
+        Ok(())
     }
 
     pub(crate) fn round_step(&mut self, before: Vec<(PlayerId, Pos)>) {

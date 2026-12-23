@@ -120,11 +120,11 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 
 ## Liquids
 
-The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Pipes branch at a pipe cross. Coal engines burn only with water. Height counts and pumps are built (`sharing.rs`); flow limits are another task's. How it was decided is in `docs/decisions/factory.md`.
+The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factory/tests/pipes.rs`): liquids flow through pipes between machines and tanks, and a machine stops when its liquid has nowhere to go. Pipes branch at a pipe cross. Coal engines burn only with water. Height counts and pumps are built (`sharing.rs`); each pipe carries at most its litres a minute (`flow.rs`). How it was decided is in `docs/decisions/factory.md`.
 
 | How players know it | Ours now | Verdict | Task |
 |---|---|---|---|
-| Two pipe sizes, each with its most per minute | The same two steps in the content | missing | 16 |
+| Two pipe sizes, each with its most per minute | Copper 3,000 and lead 6,000 l a minute, checked once a second along a tree of the pipes (`flow.rs`); a ring adds nothing | same | |
 | Low pipes fill first; liquid climbs only as high as its source or pump can push | Every machine and tank pushes 6 m above its opening; a pump lifts further (`crates/server/tests/pumps.rs`) | same | |
 | A pump sets the height anew from where it stands. Pumps side by side don't add up. Without power it lets liquid through one way and pushes nothing | A pump lifts from where it stands and draws its force from a shaft; without force liquid runs through it one way | same | |
 | When sources meet, the highest push counts | Each source serves whoever it reaches, the weakest first | same effect | |
@@ -159,7 +159,7 @@ Nothing is built. Sites exchange goods by letters, and a route takes at least 20
 | They never run out | `Deposit` has no amount | same | |
 | One mine per place | The factory doesn't check: it doesn't know which place. The world has to | missing | 1 |
 | A rich place gives more than a slow belt carries; the mine then waits | Follows from the belt and output rules | same | |
-| A better mine is set over the old one and keeps its connections | `Refit`: belts and shafts stay (`a_better_mine_goes_over_the_old_one`). No button sends it yet | same | 5 |
+| A better mine is set over the old one and keeps its connections | `Refit`: belts and shafts stay (`a_better_mine_goes_over_the_old_one`). With the better mine in hand, a click on the old one | same | 5 |
 | Gathering by hand gives more at rich places | One piece a second everywhere (`Players::mine`) | on purpose: by hand matters for minutes only | |
 
 ## Making things by hand

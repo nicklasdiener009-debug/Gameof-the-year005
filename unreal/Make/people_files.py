@@ -33,7 +33,7 @@ def make(source, target):
     if missing:
         raise FileNotFoundError(f"{source}: {', '.join(missing)}")
     known = set(bones((source / "motion.bin").read_bytes()))
-    worn = sorted(f.stem for f in source.glob("*.glb") if f.stem == "worker_bare" or f.stem.startswith(("armour_", "sash")))
+    worn = sorted(f.stem for f in source.glob("*.glb") if f.stem in ("worker_bare", "guard") or f.stem.startswith(("armour_", "sash")))
     for name in (*BODIES, *FARTHER, *worn):
         if not (source / f"{name}.glb").exists():
             continue
