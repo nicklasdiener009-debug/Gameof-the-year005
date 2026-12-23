@@ -206,6 +206,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         raided: true,
                         away: 0,
                     },
+                    order: None,
                     clocks: vec![ClockNews {
                         clock: ClockId(2),
                         mended: true,

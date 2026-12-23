@@ -19,6 +19,7 @@ mod guests;
 mod lessons;
 mod market;
 mod mounts;
+mod orders;
 mod parcels;
 mod raiders;
 mod raids;
@@ -45,6 +46,7 @@ use ff_factory::Factory;
 use ff_players::{Done, Player, Players};
 use ff_progress::Progress;
 use ff_terrain::Map;
+pub use orders::OrderView;
 use raids::RaidHours;
 use sites::Sites;
 use std::collections::BTreeMap;
@@ -78,6 +80,7 @@ pub struct World {
     sites: Sites,
     hours: RaidHours,
     guests: guests::Guests,
+    contracts: orders::Contracts,
     expedition: Option<round::Expedition>,
     /// Only those that are not how everybody starts.
     looks: BTreeMap<PlayerId, Look>,
@@ -123,6 +126,7 @@ impl World {
             sites,
             hours,
             guests: Default::default(),
+            contracts: Default::default(),
             expedition: None,
             looks: BTreeMap::new(),
             travel: None,
@@ -190,6 +194,7 @@ impl World {
         if self.step.is_multiple_of(STEPS_PER_TICK) {
             self.factory.tick(&self.content);
             self.tick_market();
+            self.tick_orders();
             self.watch_sites();
             self.learn();
             self.tick_raids();

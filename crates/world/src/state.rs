@@ -43,11 +43,13 @@ const CRESTS: u32 = 22;
 const CACHES: u32 = 27;
 /// How players have chosen to look. Only there when somebody has chosen.
 const LOOKS: u32 = 26;
+/// Trade contracts. Only there once an order was posted.
+const ORDERS: u32 = 21;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 18] = [
+const LAYOUTS: [(u32, u16); 19] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -66,6 +68,7 @@ const LAYOUTS: [(u32, u16); 18] = [
     (CACHES, 1),
     (LOOKS, 1),
     (GUESTS, 1),
+    (ORDERS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -130,6 +133,7 @@ impl World {
             !self.emptied.is_empty(),
             !self.looks.is_empty(),
             !self.guests.is_empty(),
+            !self.contracts.seats.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -159,6 +163,7 @@ impl World {
             CARTS => self.carts.write(out),
             RAIDS => self.hours.write(out),
             FIGHTS => self.fights.write(out),
+            ORDERS => self.contracts.write(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             GUESTS => self.guests.put(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
@@ -194,6 +199,7 @@ impl World {
         let crests = parts.remove(&(CRESTS, 0));
         let emptied = parts.remove(&(CACHES, 0));
         let looks = parts.remove(&(LOOKS, 0));
+        let orders = parts.remove(&(ORDERS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -254,6 +260,9 @@ impl World {
         }
         if let Some(bytes) = emptied {
             world.emptied = read("caches", bytes, None, Wire::get)?;
+        }
+        if let Some(bytes) = orders {
+            read("orders", bytes, names, |r| world.contracts.read(r))?;
         }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;

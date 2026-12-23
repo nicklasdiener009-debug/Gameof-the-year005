@@ -270,10 +270,36 @@ wire_struct! {
         /// The lessons this team has begun.
         pub lessons: Vec<LessonNews>,
         pub raid: RaidNews,
+        /// The trade contract the wharf has for the team.
+        pub order: Option<OrderNews>,
         /// The guild clocks this team has brought goods to or mended, in rising order.
         pub clocks: Vec<ClockNews>,
         /// The maker's mark of every team in the world.
         pub crests: Vec<(TeamId, u8)>,
+    }
+}
+
+wire_struct! {
+    pub struct OrderNews {
+        pub item: ItemId,
+        /// Pieces in all, and those due by the half hour.
+        pub need: u64,
+        pub first: u64,
+        pub delivered: u64,
+        /// Pieces the machines have made that may be handed over now.
+        pub ready: u64,
+        pub accepted: bool,
+        /// Ranks above the first.
+        pub rank: u32,
+        /// What the whole order pays.
+        pub coins: u64,
+        /// The next filled order brings a drawing instead of a part.
+        pub drawing: bool,
+        /// The tick at which the half that runs ends, and whether it is the second.
+        pub half_ends: u64,
+        pub second: bool,
+        /// The tick until which it can be taken.
+        pub accept_ends: u64,
     }
 }
 

@@ -203,6 +203,31 @@ pub struct Raid {
     pub bonus_days: f64,
 }
 
+/// The trade contract of this bell. The rules fill it; the screens only show it.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Contract {
+    /// Empty when the wharf has none for the team.
+    pub item: String,
+    pub need: f64,
+    pub first: f64,
+    pub delivered: f64,
+    /// Fresh from the machines, and so may be handed over.
+    pub ready: f64,
+    /// Of the good, in the own bag.
+    pub have: f64,
+    pub accepted: bool,
+    pub rank: u32,
+    pub coins: f64,
+    pub drawing: bool,
+    pub second: bool,
+    /// Seconds to the end of this half, and to the end of taking it.
+    pub half_s: f64,
+    pub accept_s: f64,
+    /// A Market Hall of the team is within reach.
+    pub at_market: bool,
+}
+
 /// Something taken in a raid hour, by us or from us.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -314,6 +339,7 @@ pub struct Game {
     pub treatments: Vec<Treatment>,
     pub deeds: Deeds,
     pub raid: Raid,
+    pub contract: Contract,
     pub clocks: Vec<ClockState>,
     /// None before the first raid hour.
     pub raid_report: Option<RaidReport>,

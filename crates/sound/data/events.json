@@ -39,7 +39,8 @@
     "GotUp": "armour_leather",
     "NewBreath": "breath",
     "CartRobbed": "blade_clash",
-    "TripOver": {"silent": "no sound yet"}
+    "TripOver": {"silent": "no sound yet"},
+    "OrderNews": "market_coins"
   },
   "PlayerCommand": {
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
@@ -60,6 +61,8 @@
     "GiveForClock": "part_set",
     "KeepDrawing": {"silent": "heard as Event.Unlocked"},
     "Sell": "market_coins",
+    "AcceptOrder": "part_set",
+    "DeliverOrder": "part_set",
     "Buy": "market_coins",
     "StopCrafting": "menu_press",
     "SetCrest": "menu_press",
@@ -256,6 +259,7 @@
     "Bag": "menu_open",
     "Chest": "chest_opens",
     "Stage": "menu_open",
+    "Contract": "menu_open",
     "Health": "menu_open",
     "Character": "menu_open",
     "Blueprints": "menu_open",

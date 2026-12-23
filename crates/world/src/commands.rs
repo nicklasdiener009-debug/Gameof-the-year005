@@ -29,7 +29,7 @@ const ITEM_SPACING_MM: u64 = 600;
 /// of an extractor, so two of them can't share one.
 const DEPOSIT_DEPTH_MM: u32 = 3000;
 /// The machine at which goods are sold and bought.
-const MARKET: &str = "market_hall";
+pub(crate) const MARKET: &str = "market_hall";
 
 /// The player who gave the command.
 #[derive(Clone, Copy)]
@@ -321,6 +321,10 @@ impl World {
             PlayerCommand::KeepDrawing { clock, unlock } => self.keep_drawing(who, clock, unlock),
             PlayerCommand::Sell { market, item, amount } => self.sell(who, market, Stack { item, amount }),
             PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
+            PlayerCommand::AcceptOrder { market, item } => self.accept_order(who, market, item),
+            PlayerCommand::DeliverOrder { market, item, amount } => {
+                self.deliver_order(who, market, Stack { item, amount })
+            }
             // Words, not work: whatever the hands do goes on.
             PlayerCommand::SignUp { hour } => return self.sign_up(who, hour),
             PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
@@ -1107,7 +1111,7 @@ impl World {
         Ok(())
     }
 
-    fn at_market(&self, who: Who, market: EntityId) -> Result<(), Refusal> {
+    pub(crate) fn at_market(&self, who: Who, market: EntityId) -> Result<(), Refusal> {
         self.own(who, market, HAND_REACH_MM)?;
         let hall = self.content.find_machine(MARKET);
         match self.building.get(market).map(|b| &b.shape) {

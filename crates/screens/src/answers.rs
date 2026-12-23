@@ -47,6 +47,7 @@ impl Screens {
                 answer["report"] = json!(self.game.raid_report.is_some());
                 Some(answer)
             }
+            "contract" => Some(json!(self.game.contract)),
             "raid_report" => self.game.raid_report.as_ref().map(|r| json!(r)),
             "clocks" => Some(self.clocks()),
             "land" => Some(json!(self.game.land)),
