@@ -90,7 +90,8 @@ def steps(costs, quality):
     base = {**next(level for level in quality["levels"] if level["name"] == want["from"])["set"], **want["also"]}
     if unknown := {key for one in want["sets"] for key in one["set"]} - base.keys():
         raise ValueError(f"steps change {' '.join(sorted(unknown))}, which the others then keep")
-    return dict(costs, whole=[{"name": one["name"], "set": {**base, **one["set"]}} for one in want["sets"]])
+    places = {name: {k: v for k, v in where.items() if k != "whole"} for name, where in costs["places"].items()}
+    return dict(costs, places=places, whole=[{"name": one["name"], "set": {**base, **one["set"]}} for one in want["sets"]])
 
 
 def reached(rows, quality):
