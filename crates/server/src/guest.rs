@@ -11,11 +11,12 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, FolkNews, LessonNews, MarkSeen, MarketGood,
-    MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OrderNews, OwnBody, ParcelSeen,
-    PieceSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, BUILT_SQUARE_M,
-    MOST_BUILT_SQUARES, MOST_CHESTS,
+    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, LessonNews, MarkSeen,
+    MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OrderNews, OwnBody,
+    ParcelSeen, PieceSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews, TeamShare,
+    BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS,
 };
+use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// What `world/guards.rs` gives the guards as a team, cut to the size of a team's number.
@@ -205,6 +206,10 @@ pub struct Guest {
     bag: Option<Vec<Option<Stack>>>,
     unlocks: usize,
     told: Option<TeamNews>,
+    /// The finds, as it was told.
+    finds: Vec<FindSeen>,
+    /// What was told of old machines.
+    old_machines: ServerMessage,
     /// Whether the client was last told of somebody else of the team.
     mates_told: bool,
     /// The team's map as the client was told.
@@ -217,6 +222,33 @@ pub struct Guest {
     gear: [u8; 4],
     /// What was last said in `Pieces`.
     pieces: Vec<PieceSeen>,
+}
+
+/// The finds as a member of `team` learns of them.
+fn finds_for(world: &World, team: TeamId) -> Vec<FindSeen> {
+    let tick = world.step() / STEPS_PER_TICK;
+    // While somebody is here, their clock of play runs with the world's.
+    let at = |played: u64| (tick + played).saturating_sub(world.play_ticks());
+    let kind = |id: &str| world.content().finds.iter().position(|k| k.id == id);
+    let seen = |f: &ff_world::Find| {
+        Some(FindSeen {
+            number: f.number,
+            kind: kind(&f.kind)? as u16,
+            pos: f.pos,
+            lands: at(f.lands),
+            ends: at(f.ends),
+            holder: f.holder,
+            percent: world.find_percent(f),
+            opened: f.opened,
+            left: if f.opened == Some(team) { f.left.values().sum() } else { 0 },
+        })
+    };
+    world.finds().iter().filter_map(seen).collect()
+}
+
+fn old_machines(hunt: Option<&ff_world::Hunt>, at: Option<((i32, i32), u8)>) -> ServerMessage {
+    let searched = hunt.map_or(vec![], |h| h.searched.iter().copied().collect());
+    ServerMessage::OldMachines { searched, at: at.map(|a| a.0), percent: at.map_or(0, |a| a.1) }
 }
 
 fn team_news(game: &Game, team: TeamId) -> TeamNews {
@@ -360,10 +392,12 @@ impl Guest {
             bag: None,
             unlocks: 0,
             told: None,
-            mates_told: false,
-            map_told: None,
+            old_machines: old_machines(None, None),
             fights_over: 0,
             health: None,
+            finds: vec![],
+            mates_told: false,
+            map_told: None,
             gear: [0; 4],
             pieces: vec![],
         }
@@ -481,6 +515,16 @@ impl Guest {
         if self.told.as_ref() != Some(news_of_team) {
             self.told = Some(news_of_team.clone());
             out.push(ServerMessage::Team { news: news_of_team.clone() });
+        }
+        let finds = finds_for(world, self.team);
+        if self.finds != finds {
+            self.finds.clone_from(&finds);
+            out.push(ServerMessage::Finds { list: finds });
+        }
+        let old = old_machines(world.hunt(self.team), world.searching(self.player));
+        if self.old_machines != old {
+            self.old_machines = old.clone();
+            out.push(old);
         }
         self.look_at_map(game, news, tick, &mut out);
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
