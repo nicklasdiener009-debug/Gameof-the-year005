@@ -159,8 +159,12 @@ impl Site {
         let (given, stored) = self.draw_on(&towers, demand.saturating_sub(made));
         let supply = made + stored;
         let mut pin = self.nets[k].pin;
-        // A ranked clutch drops its part of the network before the pin suffers.
-        let open = if pin.broken || supply == 0 || supply >= demand { None } else { self.first_to_open(k) };
+        // A ranked clutch drops its part of the network before the pin suffers. While the team
+        // is away no pin suffers, so none opens.
+        let team = self.nets[k].members.first().map(|n| self.nodes[*n].team);
+        let online = team.is_some_and(|t| self.online.contains(&t));
+        let short = !pin.broken && supply > 0 && supply < demand;
+        let open = if short && online { self.first_to_open(k) } else { None };
         let mut pct = 0;
         if !pin.broken {
             // Without any supply nothing turns, so nothing strains.
@@ -169,8 +173,7 @@ impl Site {
                 pct = if supply == 0 { 0 } else { 100 };
             } else {
                 pct = supply * 100 / demand;
-                let team = self.nets[k].members.first().map(|n| self.nodes[*n].team);
-                if open.is_none() && team.is_some_and(|t| self.online.contains(&t)) {
+                if open.is_none() && online {
                     pin.strain = pin.strain.saturating_add(seconds);
                     let far_too_little = balance(content, "pin_breaks_below_pct").is_some_and(|p| pct < u64::from(p));
                     let too_long = balance(content, "pin_breaks_after_seconds").is_some_and(|s| pin.strain > s);
@@ -305,7 +308,12 @@ impl Site {
                 self.touch(k);
                 self.nets[k].torn = true;
             }
-            self.nodes[n].pin = Pin::default();
+            // Neither it nor what hung on it alone has a network now, and so no pin.
+            for e in self.nodes[n].links.clone().into_iter().chain([n]) {
+                if self.lone(e) {
+                    self.nodes[e].pin = Pin::default();
+                }
+            }
         }
     }
 
@@ -389,9 +397,11 @@ impl Site {
             if let Some(i) = links.iter().position(|n| *n == to) {
                 links.swap_remove(i);
             }
-            // Alone it has no network, and so no pin.
-            if links.iter().all(|n| *n == from) {
-                self.nodes[from].pin = Pin::default();
+        }
+        // Alone it has no network, and so no pin.
+        for n in [a, b] {
+            if self.lone(n) {
+                self.nodes[n].pin = Pin::default();
             }
         }
     }

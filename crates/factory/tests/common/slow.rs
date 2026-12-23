@@ -754,7 +754,7 @@ impl Slow {
         let watched = net.iter().all(|e| self.online.contains(&self.nodes[e].team));
         let ranked = net.iter().filter(|e| self.nodes[*e].on && self.nodes[*e].rank > 0);
         let clutch = ranked.min_by_key(|e| (self.nodes[*e].rank, **e)).copied();
-        let open = clutch.filter(|_| !broken && supply > 0 && supply < demand);
+        let open = clutch.filter(|_| watched && !broken && supply > 0 && supply < demand);
         let share = if supply == 0 { 0 } else { (supply * 100 / demand.max(1)).min(100) };
         let (pct, strain, broken) = if broken {
             (0, 0, true)

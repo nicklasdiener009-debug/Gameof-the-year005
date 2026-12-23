@@ -206,7 +206,7 @@ fn damaged_bytes_never_panic() {
     for seed in 0..6 {
         // Half of the sites come from other content, with parked items and old runs.
         let old = if seed % 2 == 0 { c.clone() } else { rebalanced(&c, &mut rng) };
-        let (mut f, _) = world(&old, 200 + seed, 14, false);
+        let (mut f, _) = world(&old, 200 + seed, 14, true);
         (0..400 * seed).for_each(|_| f.tick(&old));
         let saved = all_bytes(&f);
         saved.iter().enumerate().for_each(|(s, b)| load(&c, &mut f, s as u16, b));
@@ -459,7 +459,7 @@ fn a_save_from_other_content_goes_on() {
     let (to_new, to_old) = (new.renumber(&old.names()), old.renumber(&new.names()));
     assert_ne!(old.find_item("plank"), new.find_item("plank"));
 
-    let (mut f, _) = world(&old, 4, 50, false);
+    let (mut f, _) = world(&old, 4, 50, true);
     (0..700).for_each(|_| f.tick(&old));
     let mut g = Factory::new(&new, 1);
     g.read_site(&new, SiteId(0), &mut Reader::renumbered(&bytes(&f, 0), &to_new)).unwrap();
