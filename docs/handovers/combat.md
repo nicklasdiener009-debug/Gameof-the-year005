@@ -12,12 +12,12 @@
 
 **In Unreal** (`unreal/Source/FFCombat`): `python3 unreal/make.py duel --out=FOLDER` shows the recorded duel `unreal/Data/duel.txt` with two fighters in armour. The models are in the pack `fighters` (`FF_FIGHTERS`). `Make/fighter_files.py` prepares them, `Make/fighters.py` brings them into Unreal, `Make/test_fighters.py` tests bodies and cloth without Unreal. It compiles; nobody has seen it run in Unreal yet.
 
-**Weapons and armour:** longsword, axe, mace, dagger, fists and four makes of armour are numbers in `content/source/fights.json`; `numbers.rs` reads them and `Fight::arm` puts `Gear` on a fighter. Nothing calls `arm` outside tests yet, so everybody in the world has the longsword and work clothes. Whoever wires it (depth task 5) has to give gear again to every fight read from bytes and to every newcomer, on server and client: it is not in the bytes, and their sums don't show a difference. Armour weight counts only inside a fight, not for a fighter who walks with the sword put away. Dagger and fists almost never beat a longsword; tune them with grappling.
+**Weapons and armour:** longsword, axe, mace, dagger, fists and four makes of armour are numbers in `content/source/fights.json`. Players choose with `Equip` (`World::equip`); the choice is kept in `Fights::gear`, saved in section 15, told to the own client in `Gear` and to others in `Blade`. It is not in a fighter's bytes: whoever reads a fight gives it again (`Fights::read_gear`, `ff_client_core::Fights::wear`). The screen is `crates/menus/src/screens/gear.rs`, opened from the health screen. Armour weight counts only inside a fight.
 
 **Next:**
 1. Raids and expeditions put their rules into `World::may_hurt`, how long somebody lies there, and who heals.
 2. Live fighters in `FFCombat` instead of the recording, from `FfFrame.fights`.
-3. Choosing and saving gear (above), then colours of weapons from the rules area.
+3. Colours of weapons from the rules area; making weapons and armour in the factory.
 
 **Watch out:** A player who comes back gets a new delay from nothing, so the server must limit coming back or keep the old one. Eight fighters take about 0.4 ms a step, sixteen in one crowd under 2, forty 5 to 8 and at worst 18 (a step lasts 16.7). A world has 20 players, so that is enough; skipping pairs that can't touch was tried and gained only 17%.
 

@@ -378,7 +378,7 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
         f.stamina -= r.stamina.dodge * 1000;
         f.rest = 0;
     }
-    let leg = f.leg(r) * r.light(f) / 100
+    let leg = f.leg(r) * r.light(f) / 100 * r.weapon(f).step_pct / 100
         * match f.phase {
             WIND => 80,
             SWING => 75,

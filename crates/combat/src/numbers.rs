@@ -34,6 +34,8 @@ numbers! {
         blunt,
         // how long wind-ups and recoveries take, in percent
         pace_pct,
+        // how fast somebody walks in a fight with it, in percent
+        step_pct,
     }
     /// What a piece of armour lets through of each kind of blow, and what its weight costs in speed and breath,
     /// all in percent.
@@ -291,6 +293,7 @@ fn before_gear(content: &Content) -> Content {
     let mut put = |id: String, value| content.balance.insert(id, value);
     put("fight_weapon_blunt".into(), 0);
     put("fight_weapon_pace_pct".into(), 100);
+    put("fight_weapon_step_pct".into(), 100);
     for make in MAKES {
         for (field, value) in [("cut", 100), ("blunt", 100), ("stab", 100), ("weight", 0)] {
             put(format!("fight_armour_{make}_{field}_pct"), value);
