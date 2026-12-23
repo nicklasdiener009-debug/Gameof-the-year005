@@ -9,7 +9,8 @@ Every new run is compared with the old run right beside it, because the whole ma
 
 The program to measure is `ff-endure --serve` in `tools/player`: a large factory on the real server with a client for each player, half of them on bad lines. It fails on its own when a player falls out, sees another factory or an item is lost. `limits.json` holds the limits of `docs/plan/QUALITY.md`:
 
-    ff-endure --serve 30 --players 20 --modules 23 --bad-lines       2,300 machines, about 1 minute
+    ff-endure --serve 30 --players 20 --modules 100 --bad-lines      10,000 machines, about 1 minute
+    ff-endure --serve 30 --players 40 --modules 196 --bad-lines      39,200 machines, about 3 minutes
     python3 budget.py --limits limits.json --new "<that command>"
 
-Not connected to the check of every change yet. 2,300 machines is the most the made-up test map holds; the 5,000 and 40,000 of the plan need a larger map.
+Not connected to the check of every change yet. The first is what the slow test runs. **The second is over the limit for the server tick** (measured 2026-12-22 on 4 cloud cores: 99 % of ticks within 29 to 33 ms, allowed 15; the middle tick 12 to 14 ms; traffic, save and memory far within).

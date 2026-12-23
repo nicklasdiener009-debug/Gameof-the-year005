@@ -424,6 +424,61 @@ fn splitters_and_mergers_take_turns() {
 }
 
 #[test]
+fn a_splitter_shares_out_exactly() {
+    let mut l = Lab::new();
+    for chest in [1, 2, 3] {
+        l.machine(chest, "chest");
+    }
+    l.junction(10, "splitter").unwrap();
+    l.put(1, "plank", 80).unwrap();
+    l.belt(20, (1, 1), (10, 0), 1).unwrap();
+    l.belt(21, (10, 1), (2, 0), 1).unwrap();
+    l.belt(22, (10, 2), (3, 0), 1).unwrap();
+    let entity = EntityId(10);
+    let share = |port, filter| SiteChange::SetFilter { entity, port, filter };
+    l.change(share(1, Filter::Share { parts: 3 }));
+    assert_eq!(l.f.view(&l.c, entity).unwrap().filters.len(), 3);
+    l.run(40 * l.gap());
+    // Saved and read back in the middle of a round, it goes on alike.
+    let mut bytes = vec![];
+    l.f.write_site(SiteId(0), &mut bytes);
+    let mut again = ff_factory::Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut ff_base::Reader::new(&bytes)).unwrap();
+    let mut twice = vec![];
+    again.write_site(SiteId(0), &mut twice);
+    assert_eq!(bytes, twice);
+    l.run(80 * l.gap());
+    assert_eq!([2, 3].map(|e| l.count(e, "plank")), [60, 20]);
+    // Without shares it is a plain splitter again.
+    l.change(share(1, Filter::Anything {}));
+    assert_eq!(l.f.view(&l.c, entity).unwrap().filters, vec![]);
+}
+
+#[test]
+fn a_priority_merger_serves_its_first_entrance_first() {
+    let mut l = Lab::new();
+    for chest in [1, 2, 3] {
+        l.machine(chest, "chest");
+    }
+    l.junction(10, "priority_merger").unwrap();
+    l.put(1, "plank", 30).unwrap();
+    l.put(2, "iron_bar", 30).unwrap();
+    // The goods that wait are already there when the merger starts to take them.
+    l.belt(20, (1, 1), (10, 1), 1).unwrap();
+    l.belt(21, (2, 1), (10, 2), 1).unwrap();
+    l.run(20 * l.gap());
+    l.belt(22, (10, 0), (3, 0), 1).unwrap();
+    l.run(25 * l.gap());
+    // Both belts are full all the time, and only the first one gets through, apart from one
+    // item that took the empty place while the first belt moved up.
+    assert!(l.count(3, "plank") >= 20, "{}", l.count(3, "plank"));
+    assert!(l.count(3, "iron_bar") <= 1, "{}", l.count(3, "iron_bar"));
+    // When the first has nothing left, the second goes on.
+    l.run(80 * l.gap());
+    assert_eq!((l.count(3, "plank"), l.count(3, "iron_bar")), (30, 30));
+}
+
+#[test]
 fn a_belt_waits_with_an_item_nobody_needs() {
     let mut l = Lab::new();
     l.machine(1, "chest");
@@ -501,7 +556,6 @@ fn what_cannot_work_yet_is_refused() {
     l.c.machines[usize::from(great.0)].fuels[0].leaves[0].item = water;
     let add = SiteChange::AddMachine { entity: EntityId(1), kind: great, deposit: None, team: TeamId(0) };
     assert_eq!(l.try_change(add), refused);
-    assert_eq!(l.junction(1, "priority_merger"), refused);
     l.junction(1, "merger").unwrap();
 }
 

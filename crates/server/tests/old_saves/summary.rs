@@ -260,6 +260,7 @@ fn machine(game: &Game, entity: EntityId, line: &mut String) {
             Filter::Anything {} => "all goods".into(),
             Filter::Unnamed {} => "the unnamed".into(),
             Filter::Overflow {} => "the overflow".into(),
+            Filter::Share { parts } => format!("a share of {parts}"),
         };
         let _ = write!(line, ", exit {port} for {filter}");
     }
