@@ -1,0 +1,19 @@
+{
+ "note": "Very rare finds in the main world. Who reaches one and holds the place gets it. Times are minutes of play: only time with somebody in the world counts.",
+ "finds": [
+  {"id": "clockmakers_chest", "name": "The Clockmaker's Chest", "parts": 4, "drawings": 3, "stays_minutes": 60, "description": "A lost chest of the old guild, full of drawings."},
+  {"id": "fallen_star", "name": "The Fallen Star", "parts": 10, "drawings": 1, "stays_minutes": 45, "description": "Iron from the sky, and rare parts forged from it."},
+  {"id": "lost_caravan", "name": "The Lost Caravan", "parts": 14, "drawings": 1, "stays_minutes": 60, "description": "Wagons that never arrived, still loaded."}
+ ],
+ "balance": [
+  {"id": "find_gap_min_minutes", "value": 1200, "unit": "minutes_of_play", "min": 1, "max": 100000, "note": "From one find to the next: at least this, at most find_gap_max_minutes."},
+  {"id": "find_gap_max_minutes", "value": 1800, "unit": "minutes_of_play", "min": 1, "max": 100000},
+  {"id": "find_warning_minutes", "value": 10, "unit": "minutes_of_play", "min": 0, "max": 120, "note": "So long it is known where it will come down before it does, so that everybody can set out."},
+  {"id": "find_open_seconds", "value": 90, "unit": "seconds", "min": 1, "max": 600, "note": "For one who holds the place. Each further teammate there adds as much again."},
+  {"id": "find_most_helpers", "value": 4, "unit": "count", "min": 1, "max": 8},
+  {"id": "find_radius_m", "value": 6, "unit": "metres", "min": 2, "max": 30, "note": "Within this of it one holds the place."},
+  {"id": "find_clear_m", "value": 120, "unit": "metres", "min": 10, "max": 500, "note": "Nothing is built this close to one, and none comes down this close to a building."},
+  {"id": "find_near_m", "value": 250, "unit": "metres", "min": 0, "max": 4000, "note": "It comes down at least this far from where the teams that are here began."},
+  {"id": "find_far_m", "value": 900, "unit": "metres", "min": 1, "max": 4000}
+ ]
+}

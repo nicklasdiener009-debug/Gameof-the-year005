@@ -52,6 +52,13 @@ wire_enum! {
         60 WasFalse { machine: EntityId },
         /// To the raider: their touchstone says that this machine is real.
         61 WasReal { machine: EntityId },
+        /// To the raider: the homing stone of their team takes them home after this many ticks,
+        /// if they keep still and nothing hits them.
+        68 HomingBegun { ticks: u32 },
+        /// To the raider: the way home by stone broke off.
+        69 HomingBroken {},
+        /// To the raider: home, beside the stone.
+        70 CameHome {},
         /// It was hurt too much and lies down for a while. Until then anybody can open its
         /// luggage. `thrown` rode it.
         40 HorseDown { entity: EntityId, thrown: Option<PlayerId> },
@@ -101,5 +108,12 @@ wire_enum! {
         /// A player's trip into a round is over: `out` alive, or else lost. Told only to them,
         /// before they are sent home.
         74 TripOver { out: bool },
+        /// Something rare will come down at this place soon. `kind` is its place in the content.
+        64 FindForetold { kind: u16, pos: Pos },
+        65 FindFell { kind: u16, pos: Pos },
+        /// This team held the place long enough, and it is theirs.
+        66 FindOpened { kind: u16, pos: Pos, team: TeamId },
+        /// Nobody came for it in time.
+        67 FindGone { kind: u16 },
     }
 }
