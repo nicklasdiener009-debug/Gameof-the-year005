@@ -73,7 +73,7 @@ item.bellows.description | Lungs for a furnace. Squeeze, and the fire wakes up.
 item.belt_roller.description | Rolls under a belt, one after another. Dull work, done well.
 item.gear_shaft.description | A cog on an axle. It carries force around corners.
 item.windlass.description | A drum, a rope and a crank. Lifts buckets from deep places.
-item.builders_hoist.description | Lifts stone higher than any ladder. The Clock House wants many of these.
+item.builders_hoist.description | Lifts stone higher than any ladder. Tower cranes are built from them.
 item.cut_gear.description | A steel gear with clean teeth, twelve or a multiple of it. The guild insisted, and it turns out they had a point.
 item.gear_pair.description | Two gears made for each other. Please don't separate them.
 item.bronze_bearing.description | A smooth ring that lets a shaft spin without wearing itself out.

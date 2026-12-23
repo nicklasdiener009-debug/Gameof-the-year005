@@ -10,9 +10,9 @@ Made by `guide.py` from the data. Do not edit by hand. All numbers are starting 
 
 *When it is done:* *The first stones of the Clock House lie where the old ones lay. In the empty tower above them, something ticks. Once.*
 
-Target: 10 hours for a team of 4. Ends with delivering 300 Foundation Course, 200 Builder's Hoist.
+Target: 10 hours for a team of 4. Ends with delivering 300 Foundation Course, 600 Braced Frame.
 
-Delivery made in 2 hours: 5 Joiner's Bench, 3 Shaping Bench, 1 Draught Kiln, 1 Smelting Hearth, 1 Trip Mill. Power 86 kW. Raw a minute: 22 Oak Log, 14 Iron Ore, 9 Limestone, 9 Clay, 9 Flax, 5 Sand.
+Delivery made in 2 hours: 3 Joiner's Bench, 2 Shaping Bench, 1 Smelting Hearth, 1 Draught Kiln. Power 53 kW. Raw a minute: 22 Oak Log, 16 Iron Ore, 9 Limestone, 9 Clay, 5 Sand.
 
 ### Start First Camp
 
@@ -382,9 +382,9 @@ The first great delivery. Don't make it by hand. Work out what it needs a minute
 
 *When it is done:* *There's a roof over the old clock now. The rain drips off outside, and in the quiet you can hear how large the room is. A clock that filled it must have been something to see.*
 
-Target: 13 hours for a team of 4. Ends with delivering 2,000 Foundation Course, 1,600 Vault Rib, 800 Leaded Roof Truss, 240 Tower Crane, 800 Smoked Meat.
+Target: 13 hours for a team of 4. Ends with delivering 2,000 Foundation Course, 1,600 Vault Rib, 800 Leaded Roof Truss, 240 Tower Crane.
 
-Delivery made in 2 hours: 21 Joiner's Bench, 14 Shaping Bench, 7 Grand Workshop, 5 Draught Kiln, 5 Crucible Furnace, 3 Trip Mill, 3 Smelting Hearth, 1 Stock Pen, 1 Boiling Vat. Power 802 kW. Raw a minute: 150 Iron Ore, 142 Oak Log, 137 Limestone, 88 Clay, 54 Flax, 36 Coal, 28 Sand, 23 Lead Ore, 15 l Water, 9 Copper Ore, 7 Barley, 2 Raw Hide, 2 Tin Ore.
+Delivery made in 2 hours: 21 Joiner's Bench, 14 Shaping Bench, 7 Grand Workshop, 5 Draught Kiln, 5 Crucible Furnace, 3 Smelting Hearth, 2 Trip Mill, 1 Boiling Vat. Power 791 kW. Raw a minute: 150 Iron Ore, 141 Oak Log, 137 Limestone, 88 Clay, 36 Coal, 28 Sand, 23 Lead Ore, 20 Flax, 15 l Water, 9 Copper Ore, 2 Raw Hide, 2 Tin Ore.
 
 ### 2.1 Carts and Roads
 
