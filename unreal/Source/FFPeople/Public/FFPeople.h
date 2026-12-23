@@ -8,6 +8,7 @@ class USkeletalMesh;
 class USkeletalMeshComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UPointLightComponent;
 class UFFLinkSubsystem;
 struct FfBody;
 struct FfFrame;
@@ -85,6 +86,8 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Tools;
 	UPROPERTY() TObjectPtr<USkeletalMeshComponent> Arms;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> ArmsTool;
+	/// The gleam of a stolen key part: whoever carries one is seen from afar, also in the dark.
+	UPROPERTY() TObjectPtr<UPointLightComponent> Gleam;
 	TWeakObjectPtr<UCameraComponent> Eyes;
 	TSharedPtr<FInside> In;
 	TSet<uint32> Hidden;

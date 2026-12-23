@@ -37,6 +37,7 @@ mod orders;
 mod parcels;
 mod raiders;
 mod raids;
+mod reports;
 mod round;
 mod sites;
 mod sparring;
@@ -45,6 +46,7 @@ mod state;
 mod tend;
 mod travel;
 mod walls;
+mod watch;
 mod ways;
 mod wild;
 
@@ -62,7 +64,9 @@ pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
 pub use raids::{Bound, RaidNews};
+pub use reports::{RaidReport, Taken, MOST_LINES as MOST_REPORT_LINES, MOST_NAMES as MOST_REPORT_NAMES};
 pub use state::{Balance, SITE};
+pub use walls::StoreLook;
 
 use ff_animals::{Animals, Carts};
 use ff_api::{Audience, EntityId, Event, Look, PlayerId, SiteChange, SiteId, Stack, TeamId};
@@ -112,6 +116,10 @@ pub struct World {
     hunts: blueprints::Hunts,
     guilds: guilds::Guilds,
     calls: Calls,
+    /// How the last raid hour went for each team.
+    reports: BTreeMap<TeamId, RaidReport>,
+    /// What the wall stores feed and guard. Worked out anew after loading.
+    store_looks: Vec<StoreLook>,
     sites: Sites,
     hours: RaidHours,
     guests: guests::Guests,
@@ -174,6 +182,8 @@ impl World {
             hunts: BTreeMap::new(),
             guilds: guilds::Guilds::default(),
             calls: Calls::default(),
+            reports: BTreeMap::new(),
+            store_looks: Vec::new(),
             sites,
             hours,
             guests: Default::default(),

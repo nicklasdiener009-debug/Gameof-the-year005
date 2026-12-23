@@ -120,6 +120,7 @@ impl World {
             self.tell_sites(m.raiders, true);
         }
         self.guests.here.insert(player, Guest { trip, raid });
+        self.report_guest(m.raided, name);
         if let Some(carried) = self.carried.remove(&trip) {
             self.unpack_pieces(player, &carried.pieces, &carried.pieces);
         }

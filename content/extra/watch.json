@@ -3560,6 +3560,20 @@
     "soft_boots"
    ]
   },
+  "grappling_hook": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Three steel bars are bent to claws and bound into one shank, and a tarred rope is knotted through its eye.",
+   "in": [
+    "steel_bar",
+    "tarred_rope"
+   ],
+   "out": [
+    "grappling_hook"
+   ]
+  },
   "fill_rock_oil": {
    "machines": [
     "cooperage"

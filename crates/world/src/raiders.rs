@@ -167,6 +167,7 @@ impl World {
         self.raid_opens(id, hour, raided, RaidSide::Raided {}, most)?;
         self.raid_opens(id | 1, hour, raiders, RaidSide::Raiding {}, most)?;
         self.hours.raiders.matches.insert(id, Match { raiding: id | 1, raiders, raided });
+        self.report_names(raiders, raided);
         Ok(())
     }
 }
@@ -278,10 +279,14 @@ impl World {
         let hours = &mut self.hours;
         let Ok(part) = hours.raids.leave(&hours.rules, now, player) else { return };
         hours.raids.home_again(&hours.rules, now, player, true);
+        let sack = hours.raiders.sacks.get(&player).cloned().unwrap_or_default();
         hours.raiders.sack_to_player(player);
         if let (Some(part), Some(team)) = (part, raided) {
             add(hours.raiders.brought.entry(player).or_default(), Goods::from([(part.item, 1)]));
             self.tell_team(team, Event::PartLost { machine: EntityId(part.number as u32), item: part.item });
+        }
+        if let (Some(raided), Some(p)) = (raided, self.players.get(player)) {
+            self.report_loot(p.team, raided, &sack, part);
         }
         // Off the raided land is home.
         self.guest_leaves(player, true);
@@ -291,6 +296,8 @@ impl World {
     pub(crate) fn raider_is_out(&mut self, raid: RaidId, player: PlayerId, alive: bool) {
         let Some(m) = self.hours.raiders.matches.get(&raid.0).copied() else { return };
         let now = self.tick();
+        let sack = self.hours.raiders.sacks.get(&player).cloned().unwrap_or_default();
+        self.report_dropped(m.raiders, &sack);
         self.hours.raiders.sack_to_team(m.raided, player);
         let hours = &mut self.hours;
         hours.raids.home_again(&hours.rules, now, player, alive);
@@ -490,6 +497,7 @@ impl World {
         if blow.breaks {
             self.hours.raiders.broken.insert(wall, 0);
             self.building.set_broken(wall, true);
+            self.report_wall(owner);
             self.tell_team(owner, Event::WallBroken { structure: wall });
             self.tell_team(who.team, Event::WallBroken { structure: wall });
         }
@@ -749,6 +757,7 @@ impl World {
     pub(crate) fn part_back(&mut self, raid: RaidId, machine: EntityId, part: KeyPart) {
         self.hours.lying.remove(&raid.0);
         let Some(m) = self.hours.raiders.matches.get(&raid.0).copied() else { return };
+        self.report_part_back(m.raiders, part.item);
         let change = SiteChange::KeyPart { entity: machine, inside: true };
         let site = self.building.get(machine).map(|b| b.site);
         match site.filter(|site| self.factory.check(&self.content, *site, &change).is_ok()) {
