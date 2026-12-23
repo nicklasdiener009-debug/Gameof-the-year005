@@ -2,6 +2,7 @@ use crate::state::{At, Away, LastBlow, Loose, Pull, Raid, Shut, Visitor};
 use crate::{KeyPart, Outcome, People, RaidId, Raids, Rules, Side, Standing, Tool};
 use ff_api::{EntityId, PlayerId, Refusal, TeamId};
 use ff_base::{Pos, TICKS_PER_SECOND};
+use ff_content::ItemId;
 
 /// A wall as it stands at this moment.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -141,6 +142,11 @@ impl Raids {
             return Err(Refusal::NotPossibleHere {});
         }
         (r.visitors.len() < usize::from(r.raiders)).then_some(()).ok_or(Refusal::NoRoom {})
+    }
+
+    /// Key parts that are out of their machines and in nobody's bag yet.
+    pub fn loose_parts(&self) -> impl Iterator<Item = ItemId> + '_ {
+        self.raids.values().filter_map(|r| r.loose.map(|l| l.part.item))
     }
 
     /// What still fits into this raider's sack, in value.
