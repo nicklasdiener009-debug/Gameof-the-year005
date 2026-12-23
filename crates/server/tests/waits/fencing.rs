@@ -42,13 +42,21 @@ struct Report {
     other: Seen,
     /// The longest that the own sword took to obey, in frames.
     waited: u32,
+    /// How often it took more than two.
+    late: u32,
+    /// How often the other one really struck, on the server.
+    struck: u32,
     /// How often the server spoke of the own fighter, and how often it said something else.
     words: (u64, u64),
 }
 
 fn fence(name: &str, line: Profile, apart: f64, seconds: u32) -> Report {
+    fence_on(name, line, 33, apart, seconds)
+}
+
+fn fence_on(name: &str, line: Profile, seed: u64, apart: f64, seconds: u32) -> Report {
     let mut s = Stage::clocked(name);
-    let relay = Relay::start(s.server().address(), line, 33);
+    let relay = Relay::start(s.server().address(), line, seed);
     let secret = s.server().invitation().split_once('#').unwrap().1.to_string();
     let ada = s.join("Ada", 0);
     let bob = s.join_at(&format!("{}#{secret}", relay.address), "Bob", 2);
@@ -56,8 +64,9 @@ fn fence(name: &str, line: Profile, apart: f64, seconds: u32) -> Report {
     s.act(bob, PlayerCommand::Draw {});
     s.until(10, "two swords", |s| [ada, bob].iter().all(|p| s.players[*p].client.swords().len() == 2));
 
-    let mut r = Report { own: Seen::default(), other: Seen::default(), waited: 0, words: (0, 0) };
+    let mut r = Report { own: Seen::default(), other: Seen::default(), waited: 0, late: 0, struck: 0, words: (0, 0) };
     let (mut pressed, mut before) = (None, (0, 0));
+    let (rival, mut strikes) = (s.players[ada].client.me().player.unwrap(), false);
     for n in 0..(seconds + 6) * 60 {
         for me in [ada, bob] {
             let swords = s.players[me].client.swords().to_vec();
@@ -91,6 +100,7 @@ fn fence(name: &str, line: Profile, apart: f64, seconds: u32) -> Report {
                     None if buttons == 1 && free => Some(0),
                     Some(waited) if obeys => {
                         r.waited = r.waited.max(waited);
+                        r.late += u32::from(waited > 2);
                         None
                     }
                     Some(waited) if waited < 60 => Some(waited + 1),
@@ -110,6 +120,10 @@ fn fence(name: &str, line: Profile, apart: f64, seconds: u32) -> Report {
             s.players[me].client.send(wish);
         }
         s.frame();
+        let phase = s.server().game().world.fights().fighter(rival).map(|f| f.phase);
+        let now = phase == Some(ff_combat::SWING);
+        r.struck += u32::from(n > 360 && now && !strikes);
+        strikes = now;
     }
     let after = s.players[bob].client.fight_words();
     r.words = (after.0 - before.0, after.1 - before.1);
@@ -155,10 +169,21 @@ fn a_fight_flows_at_home() {
 
 #[test]
 fn a_fight_flows_on_the_road() {
-    let r = fence("fence-mobile", MOBILE, 1300.0, 15);
-    assert!(r.waited <= 2 && r.own.strikes >= 3 && r.other.strikes >= 3);
-    // blades that meet are corrected, but hardly ever so that it shows
-    assert!(r.own.jerks * 25 < r.own.frames && r.other.jerks * 25 < r.other.frames);
+    // How often the other one gets to strike is up to the fight, and a blow a frame earlier changes all that follows.
+    // So several fights, and each strike there was has to be seen.
+    let (mut struck, mut seen, mut own, mut late) = (0, 0, 0, 0);
+    for seed in 33..39 {
+        let r = fence_on("fence-mobile", MOBILE, seed, 1300.0, 15);
+        assert!(r.own.strikes >= 3);
+        (own, late) = (own + r.own.strikes, late + r.late);
+        // blades that meet are corrected, but hardly ever so that it shows
+        assert!(r.own.jerks * 25 < r.own.frames && r.other.jerks * 25 < r.other.frames);
+        assert!(r.other.strikes.abs_diff(r.struck) <= 1, "{} of {}", r.other.strikes, r.struck);
+        (struck, seen) = (struck + r.struck, seen + r.other.strikes);
+    }
+    // Blades that have just met hold up the next strike, and that the server alone knows.
+    assert!(late * 10 < own, "{late} of {own} strikes came late");
+    assert!(struck >= 9 && seen >= 9, "{seen} of {struck}");
 }
 
 #[test]
