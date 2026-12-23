@@ -82,7 +82,7 @@ jobs:
       - run: cargo test -p ff-factory --release --test speed -- --ignored   # the budgets with a large test factory
       - run: cargo build --release --manifest-path tools/player/Cargo.toml --target-dir target/player --bin ff-endure
       # The whole test world: 40,000 machines and 40 players, on the real server.
-      - run: python3 tools/budget/budget.py --limits tools/budget/limits.json --rounds 3 --again 2 --new "target/player/release/ff-endure --serve 30 --players 40 --modules 196 --bad-lines"
+      - run: python3 tools/budget/budget.py --limits tools/budget/limits.json --rounds 3 --again 0 --new "target/player/release/ff-endure --serve 30 --players 40 --modules 196 --bad-lines"
   land:   # the real maps are made here, because they are too large for git: can everybody get everywhere?
     runs-on: ubuntu-latest
     timeout-minutes: 45

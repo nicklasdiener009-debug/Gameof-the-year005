@@ -397,7 +397,7 @@ def check_speed(root=ROOT):
             served += [f"--{side}", f"{shlex.quote(str(target / 'release/ff-endure'))} {SERVED}"]
         budget = root / "tools/budget"
         return run(python(), str(budget / "budget.py"), "--limits", str(budget / "limits.json"),
-                   "--rounds", "3", "--again", "2", *served, folder=root)
+                   "--rounds", "3", "--again", "0", *served, folder=root)
     finally:
         forget()
 
