@@ -1025,7 +1025,7 @@ fn the_sword_of_another_is_heard() {
     }
 }
 
-/// Ada hears what her own wish did, and Bob nothing of it.
+/// Ada hears what her own wish did, and Bob nothing of it. What she says is heard by Bob alone.
 #[test]
 fn news_and_own_deeds_are_heard() {
     let mut g = Game::new("sound-news");
@@ -1047,8 +1047,17 @@ fn news_and_own_deeds_are_heard() {
     let put = g.stage.players[0].put(chest, "nail", 40);
     g.stage.players[0].client.send(put);
     listen(&mut g, 40, &mut heard);
+    assert!(g.stage.players[0].client.say("To the mill"));
+    // The line runs in real time: a busy machine may need longer than a few steps.
+    for _ in 0..30 {
+        listen(&mut g, 40, &mut heard);
+        if heard[1].iter().any(|h| h == "ServerMessage.Said") {
+            break;
+        }
+    }
     let count = |who: usize, name: &str| heard[who].iter().filter(|h| *h == name).count();
     assert_eq!((count(0, "SiteChange.Put"), count(1, "SiteChange.Put")), (1, 0), "{heard:?}");
+    assert_eq!((count(0, "ServerMessage.Said"), count(1, "ServerMessage.Said")), (0, 1), "{heard:?}");
 }
 
 #[test]
@@ -1372,6 +1381,8 @@ fn what_one_says_and_points_at_reaches_the_team_and_no_strangers() {
     g.desks[0].menus.close();
     g.desks[0].menus.point();
     g.run(30);
+    // The line runs in real time: a busy machine may need longer than these steps.
+    g.stage.until(20, "the point reaches Bob", |s| s.players[1].client.points().len() == 1);
     let items = g.ask(1, json!({"ask": "sights"}))["items"].clone();
     // Bob has not looked anywhere yet, so there is nothing to draw on.
     assert_eq!(items, Value::Null);
