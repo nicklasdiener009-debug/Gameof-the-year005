@@ -764,6 +764,9 @@ impl Content {
                 },
             };
             let pumps = transport.litres_per_min >= 60 && transport.power_w > 0 && transport.lift_mm > 0;
+            if kind == TransportKind::Pipe && transport.litres_per_min < 60 {
+                return e.wrong("a pipe needs litres_per_min from 60");
+            }
             if kind == TransportKind::Pump && !pumps {
                 return e.wrong("a pump needs litres_per_min from 60, power_w and lift_cm");
             }

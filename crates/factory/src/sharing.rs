@@ -16,6 +16,7 @@
 //! - Tanks on one main stand equally high where each reaches the next; higher ones run down
 //!   into lower ones, and pumps carry on what no machine takes from tank to tank.
 
+use crate::flow::{Stocks, Tree};
 use crate::node::{Tank, What};
 use crate::site::Site;
 use ff_api::PortRef;
@@ -67,6 +68,26 @@ pub struct Body {
     /// In the order of openings.
     pub members: Vec<Member>,
     pub pumps: Vec<Link>,
+    /// Of each main its pipes, and what stands at the places of the tree.
+    pub pipes: Vec<(Tree, Vec<End>)>,
+}
+
+/// What stands at one end of a pipe: a place in the members or in the pumps.
+#[derive(Clone, Copy)]
+pub enum End {
+    Member(usize),
+    Inlet(usize),
+    Outlet(usize),
+}
+
+/// What moves in one second: what each member gets, gives of by-products and from the ground,
+/// how full each tank is afterwards, and what each pump lifts.
+struct Moves {
+    given: Vec<u64>,
+    waste: Vec<u64>,
+    fresh: Vec<u64>,
+    level: Vec<u64>,
+    lifted: Vec<u64>,
 }
 
 /// Heights from the content. Without a number height doesn't matter.
@@ -504,18 +525,36 @@ impl Site {
             basins.iter_mut().for_each(|b| b.level += rooms.got(b.zone, b.low));
         }
 
-        self.tell_pumps(body, Some(item), &ways, &{
-            let left = from_waste.iter().chain(&from_fresh).filter(|s| s.left > 0).map(|s| (s.zone, s.reach));
-            left.chain(basins.iter().filter(|b| b.level > 0).map(|b| (b.zone, b.reach))).collect::<Vec<_>>()
-        });
-
         let next = self.floor.clock.now + 1;
         let given = each(&wants, |(zone, high)| thirst.got(zone, high));
         let used = |list: &[(usize, i64, u64)], from: &[Source]| {
             let weights: Vec<((i64, usize), u64)> = list.iter().map(|(z, r, n)| ((*r, *z), *n)).collect();
             each(&weights, |key| from.binary_search_by_key(&key, |s| (s.reach, s.zone)).map_or(0, |i| from[i].used))
         };
-        let (waste, fresh) = (used(&waste, &from_waste), used(&fresh, &from_fresh));
+        let (waste_used, fresh_used) = (used(&waste, &from_waste), used(&fresh, &from_fresh));
+        let mut level = vec![0; body.members.len()];
+        for b in &basins {
+            let sizes: Vec<u64> =
+                b.tanks.iter().map(|i| self.tank_of(&body.members[*i]).map_or(0, |t| t.litres.into())).collect();
+            b.tanks.iter().zip(split(b.level, &sizes)).for_each(|(i, n)| level[*i] = n);
+        }
+        let lifted = ways.all.iter().map(|w| w.passed).collect();
+        let mut moves = Moves { given, waste: waste_used, fresh: fresh_used, level, lifted };
+        let amounts = |list: &[(usize, i64, u64)]| list.iter().map(|l| l.2).collect::<Vec<_>>();
+        let have = [wants.iter().map(|w| w.1).collect(), amounts(&waste), amounts(&fresh)];
+        let most = basins.iter().map(|b| b.most).sum();
+        if self.through_pipes(body, push, &have, most, &mut moves) {
+            // What went into machines and tanks of each main, and on through pumps.
+            ways.moved.iter_mut().for_each(|n| *n = 0);
+            for (i, m) in body.members.iter().enumerate() {
+                let gained =
+                    if m.role == Role::Tank { moves.level[i].saturating_sub(self.filled(m)) } else { moves.given[i] };
+                ways.moved[m.zone] += gained;
+            }
+            body.pumps.iter().zip(&moves.lifted).for_each(|(l, n)| ways.moved[l.from] += n);
+            ways.all.iter_mut().zip(&moves.lifted).for_each(|(w, n)| w.passed = *n);
+        }
+        let Moves { given, waste, fresh, level, .. } = moves;
         for (i, m) in body.members.iter().enumerate() {
             let moved = match m.role {
                 Role::Tank => 0,
@@ -539,17 +578,119 @@ impl Site {
                 self.floor.clock.call(m.node, next);
             }
         }
-        for b in &basins {
-            let nodes: Vec<u32> = b.tanks.iter().map(|i| body.members[*i].node).collect();
-            let sizes: Vec<u64> =
-                b.tanks.iter().map(|i| self.tank_of(&body.members[*i]).map_or(0, |t| t.litres.into())).collect();
-            for (n, level) in nodes.into_iter().zip(split(b.level, &sizes)) {
-                if let What::Tank(t) = &mut self.nodes[n].what {
+        for (m, level) in body.members.iter().zip(level) {
+            if let What::Tank(t) = &mut self.nodes[m.node].what {
+                if m.role == Role::Tank && t.litres > 0 {
                     (t.item, t.have) = (item, level as u32);
                 }
             }
         }
+        self.tell_pumps(body, Some(item), &ways, &{
+            let left = from_waste.iter().chain(&from_fresh).filter(|s| s.left > 0).map(|s| (s.zone, s.reach));
+            left.chain(basins.iter().filter(|b| b.level > 0).map(|b| (b.zone, b.reach))).collect::<Vec<_>>()
+        });
+
         Some((item, ways.moved))
+    }
+
+    /// How full this member's tank is.
+    fn filled(&self, m: &Member) -> u64 {
+        self.tank_of(m).map_or(0, |t| t.have.into())
+    }
+
+    /// Cuts the second down to what the pipes carry. `have` is what each member lacks, has of
+    /// by-products and has from the ground. Says whether anything had to be cut.
+    fn through_pipes(&self, body: &Body, push: Push, have: &[Vec<u64>; 3], most: u64, moves: &mut Moves) -> bool {
+        // What leaves and enters each place of each tree.
+        let ends = |moves: &Moves, end: &End| match *end {
+            End::Member(i) => {
+                let m = &body.members[i];
+                if m.role == Role::Tank {
+                    let (was, is) = (self.filled(m), moves.level[i]);
+                    (was.saturating_sub(is), is.saturating_sub(was))
+                } else {
+                    (moves.waste[i] + moves.fresh[i], moves.given[i])
+                }
+            }
+            End::Inlet(j) => (0, moves.lifted[j]),
+            End::Outlet(j) => (moves.lifted[j], 0),
+        };
+        let of = |moves: &Moves, list: &[End]| -> (Vec<u64>, Vec<u64>) { list.iter().map(|e| ends(moves, e)).unzip() };
+        if body.pipes.iter().all(|(tree, list)| {
+            let (out, into) = of(moves, list);
+            tree.holds(&out, &into)
+        }) {
+            return false;
+        }
+
+        // One main where everybody gets up to everybody: what a thin pipe holds back is made
+        // up from whoever can still get there.
+        let [want, waste, fresh] = have;
+        if let ([(tree, list)], true) = (body.pipes.as_slice(), body.pumps.is_empty()) {
+            let members = &body.members;
+            let gives = |i: &usize| waste[*i] + fresh[*i] + self.filled(&members[*i]) > 0;
+            let reaches = (0..members.len()).filter(gives).map(|i| Self::reach(&members[i], push));
+            let (low, top) = (reaches.clone().min(), reaches.max());
+            // What nobody gets up to takes no part.
+            let within = |i: usize| top.is_some_and(|top| members[i].high <= top);
+            let high = (0..members.len())
+                .filter(|i| (want[*i] > 0 || members[*i].role == Role::Tank) && within(*i))
+                .map(|i| members[i].high)
+                .max();
+            if high <= low {
+                let pick = |v: &[u64]| -> Vec<u64> {
+                    list.iter().map(|e| if let End::Member(i) = e { v[*i] } else { 0 }).collect()
+                };
+                let want: Vec<u64> = (0..members.len()).map(|i| if within(i) { want[i] } else { 0 }).collect();
+                let level: Vec<u64> = members.iter().map(|m| self.filled(m)).collect();
+                let room: Vec<u64> = (0..members.len())
+                    .map(|i| self.tank_of(&members[i]).filter(|_| within(i)).map_or(0, |t| t.litres.into()))
+                    .collect();
+                let [want, waste, fresh, level, room] = [&want, waste, fresh, &level, &room].map(|v| pick(v));
+                let stocks = Stocks { want: &want, waste: &waste, fresh: &fresh, level: &level, room: &room };
+                let (given, waste, fresh, level) = tree.squeeze(&stocks, most);
+                for (v, end) in list.iter().enumerate() {
+                    if let End::Member(i) = *end {
+                        (moves.given[i], moves.waste[i]) = (given[v], waste[v]);
+                        (moves.fresh[i], moves.level[i]) = (fresh[v], level[v]);
+                    }
+                }
+                return true;
+            }
+        }
+
+        // With pumps or heights: cut until every pipe holds. What a main can't pass on, the
+        // pumps don't lift either. Everything only ever gets less, so this ends.
+        // Back and forth, so that a cut gets along a line of pumps in one sweep either way.
+        let (mut changed, mut back) = (true, false);
+        while changed {
+            (changed, back) = (false, !back);
+            for k in 0..body.pipes.len() {
+                let (tree, list) = &body.pipes[if back { body.pipes.len() - 1 - k } else { k }];
+                let (mut out, mut into) = of(moves, list);
+                let was = (out.clone(), into.clone());
+                tree.pass(&mut out, &mut into, &mut vec![0; list.len()]);
+                if was == (out.clone(), into.clone()) {
+                    continue;
+                }
+                changed = true;
+                for (v, end) in list.iter().enumerate() {
+                    match *end {
+                        End::Member(i) if body.members[i].role == Role::Tank => {
+                            moves.level[i] = self.filled(&body.members[i]) + into[v] - out[v];
+                        }
+                        End::Member(i) => {
+                            moves.given[i] = into[v];
+                            moves.waste[i] = moves.waste[i].min(out[v]);
+                            moves.fresh[i] = out[v] - moves.waste[i];
+                        }
+                        End::Inlet(j) => moves.lifted[j] = into[v],
+                        End::Outlet(j) => moves.lifted[j] = out[v],
+                    }
+                }
+            }
+        }
+        true
     }
 
     /// The tanks, those with the least reach first.
