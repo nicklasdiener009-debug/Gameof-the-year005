@@ -217,8 +217,7 @@ impl World {
             PlayerCommand::UseHomingStone {} => self.use_homing_stone(who),
             PlayerCommand::BeatTool { structure, item } => self.beat_tool(who, structure, item),
             // Nobody can go to another world yet.
-            PlayerCommand::Cross { .. }
-            | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Cross { .. } | PlayerCommand::Exit {} => Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
             PlayerCommand::PlacePart { machine, item } => self.place_part(who, machine, item),
             PlayerCommand::Steal { machine } => self.steal(who, machine),
