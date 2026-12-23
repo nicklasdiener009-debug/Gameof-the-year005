@@ -49,21 +49,46 @@ const GONE_AFTER_STEPS: u64 = 60;
 /// So many breaks of the line to another world, and the game goes home instead.
 const GIVE_UP_ABROAD: u32 = 6;
 
-/// How to find a server and to know that it is the right one: `host:port#fingerprint`.
+/// With several places to try, so long for each before the next one gets its turn.
+const NEXT_PLACE_US: u64 = 3_000_000;
+/// Places in one address.
+const MOST_PLACES_TO_TRY: usize = 8;
+
+/// How to find a server and to know that it is the right one: `host:port#fingerprint`, or
+/// `host:port,host:port#fingerprint` for one that is found in several places, such as at home
+/// and over a private network.
 pub struct Address {
-    /// With its port. A name is looked up again for each try, because it may move.
-    host: String,
+    /// Each with its port. A name is looked up again for each try, because it may move.
+    hosts: Vec<String>,
+    /// The one that is tried now, or that we are in.
+    at: usize,
     fingerprint: Fingerprint,
+}
+
+impl Address {
+    fn host(&self) -> &str {
+        &self.hosts[self.at]
+    }
+
+    /// On to the next place. False when that was the last and it begins again.
+    fn next_place(&mut self) -> bool {
+        self.at = (self.at + 1) % self.hosts.len();
+        self.at != 0
+    }
 }
 
 impl std::str::FromStr for Address {
     type Err = String;
 
     fn from_str(text: &str) -> Result<Self, String> {
-        let (host, fingerprint) = text.split_once('#').ok_or("the address has no fingerprint behind a #")?;
+        let (places, fingerprint) = text.split_once('#').ok_or("the address has no fingerprint behind a #")?;
         let fingerprint = fingerprint.parse().map_err(|_| "the fingerprint in the address is not complete")?;
-        host.rsplit_once(':').and_then(|(_, port)| port.parse::<u16>().ok()).ok_or("the address has no port")?;
-        Ok(Self { host: host.into(), fingerprint })
+        let mut hosts = vec![];
+        for host in places.split(',').take(MOST_PLACES_TO_TRY) {
+            host.rsplit_once(':').and_then(|(_, port)| port.parse::<u16>().ok()).ok_or("the address has no port")?;
+            hosts.push(host.to_owned());
+        }
+        Ok(Self { hosts, at: 0, fingerprint })
     }
 }
 
@@ -220,6 +245,8 @@ pub struct Online {
     bag_came: bool,
     try_at_us: u64,
     wait_us: u64,
+    /// When the connection that is under way was begun.
+    dialled_us: u64,
     next_ticket: u32,
     last_number: u32,
     wishes: VecDeque<Wish>,
@@ -285,6 +312,7 @@ impl Online {
             bag_came: false,
             try_at_us: 0,
             wait_us: TRY_AGAIN_US,
+            dialled_us: 0,
             next_ticket: 1,
             last_number: 0,
             wishes: VecDeque::new(),
@@ -393,6 +421,11 @@ impl Online {
                 return;
             }
         }
+        // Nothing from here: perhaps the server is only reached the other way.
+        let slow = self.phase == Phase::Opening && self.now_us > self.dialled_us + NEXT_PLACE_US;
+        if slow && self.line.is_some() && self.address.hosts.len() > 1 {
+            self.broken(view, Reason::Lost);
+        }
         // Only now it is known where we stand and what we have.
         if self.line.is_some() && self.phase == Phase::Playing && self.bag_came && self.times.started() {
             view.state = State::Playing;
@@ -411,12 +444,12 @@ impl Online {
         }
         view.state = State::Connecting;
         self.phase = Phase::Opening;
-        let host = &self.address.host;
+        let host = self.address.host().to_owned();
         let at = host.parse().or_else(|_| self.lookup.get_or_insert_with(|| look_up(host.clone())).try_recv());
         let at = match at {
             Ok(at) => at,
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) if !view.came_in => {
+            Err(TryRecvError::Disconnected) if !view.came_in && self.address.hosts.len() == 1 => {
                 return view.end(End::Other {}, format!("There is no computer called {host}."));
             }
             Err(TryRecvError::Disconnected) => {
@@ -428,7 +461,7 @@ impl Online {
         match Connection::open(at, self.address.fingerprint, Limits::client()) {
             Ok(mut line) => {
                 let _ = line.send(Channel::Reliable, Opening::ours(self.content).encode());
-                self.line = Some(line);
+                (self.line, self.dialled_us) = (Some(line), self.now_us);
             }
             Err(e) => view.end(End::Other {}, format!("no connection is possible: {e}")),
         }
@@ -468,12 +501,20 @@ impl Online {
             }
         }
         self.try_at_us = self.now_us + self.wait_us;
-        self.wait_us = (self.wait_us * 2).min(LONGEST_WAIT_US);
+        // A line that was never answered here may be answered at the next place. Only when
+        // all have had their turn does the wait grow.
+        let more = self.phase == Phase::Opening && self.address.next_place();
+        if more {
+            self.lookup = None;
+        } else {
+            self.wait_us = (self.wait_us * 2).min(LONGEST_WAIT_US);
+        }
         match reason {
             // Slow for a moment, for example while the computer was asleep.
             Reason::OurFault(Fault::NotReading) => view.state = State::Connecting,
             // Once we were in, it is only somebody else at the old address, perhaps for a while.
-            Reason::WrongServer if view.came_in => view.state = State::Connecting,
+            // Or somebody else's computer at one of several places.
+            Reason::WrongServer if view.came_in || more => view.state = State::Connecting,
             Reason::WrongServer => view.end(End::Stranger {}, reason.to_string()),
             Reason::OurFault(_) => view.end(End::Other {}, reason.to_string()),
             _ => view.state = State::Connecting,

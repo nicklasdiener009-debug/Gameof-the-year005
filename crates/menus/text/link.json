@@ -3,6 +3,7 @@
 	"link.a_world": "the world",
 	"link.trying": "One moment.",
 	"link.again": "No answer. Next try in {n} s.",
+	"link.hint": "Your friend must be in their world, with friends allowed in. From another house you both need the same private network (a VPN).",
 	"link.stop": "Stop",
 	"link.lost": "Connection lost",
 	"link.lost_trying": "Trying to come back.",

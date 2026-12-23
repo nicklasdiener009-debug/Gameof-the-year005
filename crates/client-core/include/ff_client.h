@@ -38,7 +38,7 @@ typedef struct FfClient FfClient;
 typedef struct FfOpen {
     uint32_t size;
     uint32_t team;
-    const char *address; /* "host:port#fingerprint", as the server prints it, or NULL */
+    const char *address; /* "host:port#fingerprint" (several "host:port" with commas are tried in turn), or NULL */
     const char *name;    /* of the player */
     const char *token;   /* a secret of at least 16 letters that proves who the player is; keep it */
     const uint8_t *map; /* the bytes of a map pack, the same as the server's; only read during
