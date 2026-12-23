@@ -548,6 +548,7 @@ fn guards(
     };
     if ready(&f[0])
         && ready(&f[1])
+        && !f.iter().any(|a| r.grabs(a, a.stab))
         && (f[0].t - f[1].t).abs() <= r.strike.together
         && turn(f[0].side, -f[1].side).abs() <= r.guard.width * 1000
         && faces(r, &f[0], (f[1].x, f[1].z))

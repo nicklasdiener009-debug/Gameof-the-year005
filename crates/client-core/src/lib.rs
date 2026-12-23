@@ -56,6 +56,7 @@ pub use view::{
 use ff_animals::way::{self, Land, Spot, Ways};
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::{Pos, StateHash};
+use ff_combat::DEEP;
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
@@ -529,10 +530,12 @@ impl Client {
         self.view.content.balance.get("fight_bow_drop_mm_s2").map_or(9810, |n| *n as i32)
     }
 
-    /// How far the burst of this spell reaches.
+    /// How far the burst of this spell reaches. Above the staves come their deep ones.
     pub(crate) fn spell_radius_mm(&self, spell: u8) -> i32 {
-        let name = ["gale", "frost", "ember"].get(usize::from(spell)).copied().unwrap_or("gale");
-        self.view.content.balance.get(&format!("fight_{name}_radius_mm")).map_or(2000, |n| *n as i32)
+        let name = ["gale", "frost", "ember"][usize::from(spell % DEEP)];
+        let number = |id: &str, else_| self.view.content.balance.get(id).map_or(else_, |n| *n as i32);
+        let deep = if spell >= DEEP { number("fight_spell_deep_radius_pct", 100) } else { 100 };
+        number(&format!("fight_{name}_radius_mm"), 2000) * deep / 100
     }
 
     pub fn health(&self) -> &Health {
@@ -543,6 +546,12 @@ impl Client {
     pub(crate) fn breath(&self) -> (f32, f32) {
         let Source::Online(s) = &self.source else { return (1.0, 0.0) };
         s.breath().unwrap_or((1.0, 0.0))
+    }
+
+    /// See `Fights::holds`.
+    pub(crate) fn holds(&self) -> (f32, f32) {
+        let Source::Online(s) = &self.source else { return (0.0, 0.0) };
+        s.holds()
     }
 
     /// In how many seconds the player gets up again. 0 for somebody who doesn't lie there.

@@ -1,5 +1,6 @@
 //! Every number of a fight, read from the balance data. Nothing is written in the code.
-use crate::fighter::Fighter;
+use crate::fighter::{Fighter, WIND};
+use crate::strike::{LOOSED_LONG, LOOSED_QUICK};
 use ff_content::{Content, ItemId};
 
 macro_rules! numbers {
@@ -36,6 +37,19 @@ numbers! {
         pace_pct,
         // how fast somebody walks in a fight with it, in percent
         step_pct,
+        // breath: what a blow with it takes from a guard, and what holding one off with it takes, in percent
+        crush_pct,
+        cover_pct,
+        // how long before a blow lands a press of strike still parries it
+        beat_steps,
+        // damage from behind, in percent
+        back_pct,
+        // after a blow that landed, so long the next strike comes as quickly as after a parry
+        flow_steps,
+        // so much longer whoever it struck takes to come round
+        shake_steps,
+        // breath of a strike, in percent
+        cost_pct,
     }
     /// The bow: how long it is drawn and nocked again, how its arrows fly, and what a shot costs in breath.
     Bow "bow" {
@@ -45,6 +59,13 @@ numbers! {
         drop_mm_s2,
         life_steps,
         cost,
+        // let go after `quick_steps` but before it is full, and held full for `steady_steps`: speed and harm in percent
+        quick_steps,
+        quick_pct,
+        quick_reload_steps,
+        steady_steps,
+        steady_pct,
+        tire_per_s,
     }
     /// One spell: how long it takes to call, how long its mark warns, how wide it bursts, how hard it pushes, for how
     /// long it staggers, and what it costs in breath and casting salt.
@@ -57,10 +78,24 @@ numbers! {
         cost,
         salt,
     }
-    /// What all spells share: how far off they can be laid and how long it takes to begin the next.
+    /// What all spells share: how far off they can be laid, how long it takes to begin the next, and what holding a
+    /// ready one does: after `deep_steps` it bursts wider for more salt, and it takes breath.
     Casting "spell" {
         range_mm,
         reload_steps,
+        deep_steps,
+        deep_radius_pct,
+        deep_salt_pct,
+        tire_per_s,
+        // 1 when gale and frost act on embers that lie within them
+        stirs,
+    }
+    /// A thrust with bare fists: no guard stops it, and it throws whoever has stood long enough off their balance.
+    Grab "grab" {
+        harm_pct,
+        throw_steps,
+        push_mm_s,
+        footing_steps,
     }
     /// What a piece of armour lets through of each kind of blow, and what its weight costs in speed and breath,
     /// all in percent.
@@ -210,11 +245,14 @@ pub const PARTS_OF_BODY: [&str; 7] = ["head", "chest", "belly", "left_arm", "rig
 
 /// The weapons, as `Gear::weapon` counts them, by their names in the balance data.
 pub const WEAPONS: [&str; 10] = ["weapon", "axe", "mace", "dagger", "fists", "bow", "shield", "gale", "frost", "ember"];
-/// The two that do more than strike.
+/// Those that do more than strike.
+pub const FISTS: u8 = 4;
 pub const BOW: u8 = 5;
 pub const SHIELD: u8 = 6;
 /// The first of the three staves; each casts its own spell.
 pub const GALE: u8 = 7;
+/// A spell with this added is a deep one, called by holding a ready staff for longer.
+pub const DEEP: u8 = 3;
 /// The makes of armour, as `Gear::armour` counts them.
 pub const MAKES: [&str; 4] = ["work", "padded", "riveted", "plate"];
 /// The bit of a weapon's byte that says that it is a fine one.
@@ -262,6 +300,7 @@ pub struct Rules {
     /// Those of the staves, from `GALE` on.
     pub spells: [Spell; 3],
     pub casting: Casting,
+    pub grab: Grab,
     pub armour: [Make; 4],
     pub strength_pct: Strength,
     /// What a blow of a fine weapon takes, in percent of the plain one's.
@@ -314,7 +353,7 @@ impl Rules {
     }
 
     pub fn new(content: &Content) -> Result<Self, String> {
-        if !content.balance.contains_key("fight_ember_salt") {
+        if !content.balance.contains_key("fight_grab_footing_steps") {
             return Self::new(&before_gear(content));
         }
         let mut rules = Self {
@@ -331,6 +370,7 @@ impl Rules {
             bow: Bow::read(content)?,
             spells: Default::default(),
             casting: Casting::read(content)?,
+            grab: Grab::read(content)?,
             guard: Guard::read(content)?,
             mv: Move::read(content)?,
             net: Net::read(content)?,
@@ -365,16 +405,39 @@ impl Rules {
     }
 }
 
+/// Longer than anybody holds anything.
+const NEVER: i64 = 1_000_000;
+
 /// Old saves carry the content of their day, from before there were these weapons and armour: whatever it lacks is
 /// filled in so that every new weapon is the sword and no armour changes anything.
 fn before_gear(content: &Content) -> Content {
     let mut content = content.clone();
+    let content_beat = content.balance.get("fight_guard_beat").copied().unwrap_or(6);
     let mut put = |id: String, value| {
         content.balance.entry(id).or_insert(value);
     };
     put("fight_weapon_blunt".into(), 0);
     put("fight_weapon_pace_pct".into(), 100);
     put("fight_weapon_step_pct".into(), 100);
+    // from before every weapon had its own way of fighting
+    let beat = content_beat;
+    for (field, value) in [("crush", 100), ("cover", 100), ("back", 100), ("cost", 100)] {
+        put(format!("fight_weapon_{field}_pct"), value);
+    }
+    for (field, value) in [("beat", beat), ("flow", 0), ("shake", 0)] {
+        put(format!("fight_weapon_{field}_steps"), value);
+    }
+    for field in ["harm_pct", "throw_steps", "push_mm_s", "footing_steps"] {
+        put(format!("fight_grab_{field}"), 0);
+    }
+    for (field, value) in [("deep_steps", NEVER), ("deep_radius_pct", 100), ("deep_salt_pct", 100), ("tire_per_s", 0)] {
+        put(format!("fight_spell_{field}"), value);
+    }
+    put("fight_spell_stirs".into(), 0);
+    let held = [("quick_steps", NEVER), ("quick_pct", 100), ("quick_reload_steps", 90), ("steady_steps", NEVER)];
+    for (field, value) in held.into_iter().chain([("steady_pct", 100), ("tire_per_s", 0)]) {
+        put(format!("fight_bow_{field}"), value);
+    }
     for make in MAKES {
         for (field, value) in [("cut", 100), ("blunt", 100), ("stab", 100), ("weight", 0)] {
             put(format!("fight_armour_{make}_{field}_pct"), value);
@@ -405,6 +468,19 @@ fn before_gear(content: &Content) -> Content {
     content
 }
 
+/// Steps to make a weapon ready, from when on it can be let go before that, and how long it is held ready for more;
+/// the steps until the next can be begun, breath of a shot, and breath a second of holding it ready.
+#[derive(Clone, Copy)]
+pub(crate) struct Ready {
+    pub make: i64,
+    pub quick: i64,
+    pub long: i64,
+    pub reload: i64,
+    pub quick_reload: i64,
+    pub cost: i64,
+    pub tire: i64,
+}
+
 impl Make {
     /// How much gets through of a blow with this weapon, in percent.
     fn lets(&self, w: &Weapon, stab: bool) -> i64 {
@@ -421,13 +497,65 @@ impl Rules {
     pub fn spell(&self, f: &Fighter) -> Option<&Spell> {
         self.spells.get(usize::from(f.gear.weapon.checked_sub(GALE)?))
     }
-    /// For a weapon that is held ready and let go, a bow or a staff: the steps to make it ready, the steps until the
-    /// next can be begun, and what a shot costs in breath.
-    pub(crate) fn readies(&self, f: &Fighter) -> Option<(i64, i64, i64)> {
-        match self.spell(f) {
-            Some(s) => Some((s.cast_steps, self.casting.reload_steps, s.cost)),
-            None => (f.gear.weapon == BOW).then_some((self.bow.draw_steps, self.bow.reload_steps, self.bow.cost)),
+    /// How a weapon is made ready that is held and let go, a bow or a staff.
+    pub(crate) fn readies(&self, f: &Fighter) -> Option<Ready> {
+        if let Some(s) = self.spell(f) {
+            let c = &self.casting;
+            return Some(Ready {
+                make: s.cast_steps,
+                quick: s.cast_steps,
+                long: c.deep_steps,
+                reload: c.reload_steps,
+                quick_reload: c.reload_steps,
+                cost: s.cost,
+                tire: c.tire_per_s,
+            });
         }
+        let b = &self.bow;
+        (f.gear.weapon == BOW).then_some(Ready {
+            make: b.draw_steps,
+            quick: b.quick_steps.min(b.draw_steps),
+            long: b.steady_steps,
+            reload: b.reload_steps,
+            quick_reload: b.quick_reload_steps,
+            cost: b.cost,
+            tire: b.tire_per_s,
+        })
+    }
+    /// Is this one making a bow or a staff ready, or holding it so?
+    pub fn holds_ready(&self, f: &Fighter) -> bool {
+        !f.bare && f.phase == WIND && self.readies(f).is_some()
+    }
+    /// For a weapon that is held ready: the steps after which it can be let go, and after which it gives the most.
+    pub fn holds(&self, f: &Fighter) -> Option<(i64, i64)> {
+        self.readies(f).map(|ready| (ready.quick, ready.make + ready.long))
+    }
+    /// How fast an arrow leaves the bow of somebody who has just let go, in mm a second.
+    pub fn arrow_speed(&self, f: &Fighter) -> i64 {
+        let pct = match f.spent {
+            LOOSED_QUICK => self.bow.quick_pct,
+            LOOSED_LONG => self.bow.steady_pct,
+            _ => 100,
+        };
+        self.bow.speed_mm_s * pct / 100
+    }
+    /// A grab: no guard stops it.
+    pub(crate) fn grabs(&self, f: &Fighter, stab: bool) -> bool {
+        stab && f.gear.weapon == FISTS && self.grab.throw_steps > 0
+    }
+    /// The breath of a strike, in thousandths of a point.
+    pub fn strike_cost(&self, f: &Fighter) -> i64 {
+        self.strike.cost * 10 * self.weapon(f).cost_pct
+    }
+    /// The spell of a cast: `spell` counts the staves, and once more the deep ones, which burst wider for more salt.
+    pub fn cast(&self, spell: u8) -> Option<Spell> {
+        let n = self.spells.len();
+        let mut s = self.spells.get(usize::from(spell) % n).filter(|_| usize::from(spell) < 2 * n)?.clone();
+        if usize::from(spell) >= n {
+            s.radius_mm = s.radius_mm * self.casting.deep_radius_pct / 100;
+            s.salt = (s.salt * self.casting.deep_salt_pct).div_euclid(100);
+        }
+        Some(s)
     }
     pub fn weapon(&self, f: &Fighter) -> &Weapon {
         &self.weapons[usize::from(f.gear.weapon).min(self.weapons.len() - 1)]
