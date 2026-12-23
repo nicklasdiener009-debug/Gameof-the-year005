@@ -407,8 +407,10 @@ Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is ful
 - **Machine, Water Intake:** built from 10 Windlass, 20 Copper Foil, 8 Brick Panel; uses 15 kW; 1,000 a minute on a normal vein
 - **Machine, Coal Fire Engine:** built from 12 Brick Panel, 10 Braced Frame, 30 Copper Foil; gives 140 kW; burns 15 Coal a minute; burns 10.91 Hard Coke a minute; burns 20 Charcoal a minute; needs 300 l Water a minute
 - **Machine, Cistern:** built from 8 Brick Panel, 10 Copper Foil; holds 5,000 litres
+- **Machine, Millpond Wheel:** built from 16 Pegged Frame, 8 Wooden Cog, 4 Iron Axle, 80 Brick; gives 30 kW
 - **Transport, Copper Pipe:** 2 Copper Foil per 2 m; 3,000 litres a minute
 - **Transport, Pipe Cross:** 4 Copper Foil
+- **Transport, Shaft Clutch:** 2 Wooden Cog, 2 Iron Axle, 1 Rope Pulley; carries 2,000 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

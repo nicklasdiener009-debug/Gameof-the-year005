@@ -621,7 +621,9 @@ fn random_site(seed: u64, tries: u32) -> Site {
         let newest = u64::from(s.next);
         let any = |rng: &mut Rng| PortRef { entity: EntityId(rng.below(newest) as u32 + 1), port: rng.below(4) as u8 };
         for _ in 0..300 {
-            let kind = ff_content::TransportId(rng.below(s.c.transports.len() as u64) as u16);
+            // The clutch is left out: it is no line, and one more would change this draw.
+            let lines: Vec<usize> = (0..s.c.transports.len()).filter(|i| s.c.transports[*i].id != "clutch").collect();
+            let kind = ff_content::TransportId(lines[rng.below(lines.len() as u64) as usize] as u16);
             let (from, to) = (any(&mut rng), any(&mut rng));
             if let Ok(plan) = s.b.plan_line(&s.c, &ground, US, kind, from, to, &way(&s, from, to)) {
                 s.commit(plan);

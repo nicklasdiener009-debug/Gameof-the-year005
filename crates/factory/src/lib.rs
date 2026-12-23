@@ -80,6 +80,8 @@ pub struct View {
     pub part_missing: bool,
     pub recipe: Option<RecipeId>,
     pub on: bool,
+    /// Of a clutch: when it opens by itself, 1 first, 0 never.
+    pub rank: u8,
     pub state: State,
     /// What it waits for, what there is no room for, or what no exit is for: the first one if
     /// there are several. Set with `WaitsForInput`, `OutputFull` and `NoExit` only.

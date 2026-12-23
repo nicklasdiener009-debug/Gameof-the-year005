@@ -61,6 +61,11 @@ struct Node {
     /// network.
     strain: u32,
     broken: bool,
+    /// Of a clutch.
+    rank: u8,
+    /// Of a weight tower or mill pond: what it holds, and what goes in a tick.
+    charge: i64,
+    flow: i64,
 }
 
 #[derive(Clone)]
@@ -290,6 +295,12 @@ impl Slow {
     pub fn tick(&mut self) {
         self.reweigh_touched();
         self.now += 1;
+        for e in self.nodes.keys().copied().collect::<Vec<_>>() {
+            if let Some((.., most)) = self.store(&self.nodes[&e]) {
+                let n = self.nodes.get_mut(&e).unwrap();
+                n.charge = (n.charge + n.flow).clamp(0, most);
+            }
+        }
         for b in self.belts.values_mut() {
             let mut before: Option<u32> = None;
             for (_, at) in &mut b.items {
@@ -327,7 +338,8 @@ impl Slow {
             self.nodes.insert(*e, n);
         }
         for net in self.nets() {
-            if u64::from(net.first().unwrap().0) % 20 == self.now % 20 {
+            // One that lost a clutch in this tick is weighed in the next.
+            if u64::from(net.first().unwrap().0) % 20 == self.now % 20 && net.is_disjoint(&self.touched) {
                 self.weigh(&net, 1);
             }
         }
@@ -677,9 +689,30 @@ impl Slow {
         (u32::from(self.machine(n).unwrap().slots) - full) * self.stack(item) - count(&n.input, item)
     }
 
+    /// Without a network only its river does anything for a store.
+    fn fill(&mut self, e: EntityId) {
+        if let Some((_, _, inflow, _)) = self.nodes.get(&e).and_then(|n| self.store(n)) {
+            let n = self.nodes.get_mut(&e).unwrap();
+            n.flow = if n.on { inflow } else { 0 };
+        }
+    }
+
+    /// What a store takes and gives at most, what its river pours in and what it holds.
+    fn store(&self, n: &Node) -> Option<(u64, u64, i64, i64)> {
+        let m = self.machine(n).filter(|m| m.kind == MachineKind::PowerStorage)?;
+        let most = i64::from(m.stores_kj) * 1000 * 20;
+        Some((m.max_in_w.into(), m.max_out_w.into(), m.generates_w.into(), most))
+    }
+
+    fn open(&self, e: EntityId) -> bool {
+        let n = &self.nodes[&e];
+        !n.on && n.transport.is_some_and(|t| self.content.transport(t).unwrap().kind == TransportKind::Clutch)
+    }
+
     /// Every group of nodes joined by shafts.
     fn nets(&self) -> Vec<BTreeSet<EntityId>> {
-        let mut nets = joined(self.shafts.values().map(|(a, b)| [a.entity, b.entity]));
+        let shafts = self.shafts.values().map(|(a, b)| [a.entity, b.entity]);
+        let mut nets = joined(shafts.filter(|ends| !ends.iter().any(|e| self.open(*e))));
         nets.retain(|n| n.len() > 1);
         nets
     }
@@ -696,30 +729,68 @@ impl Slow {
             if m.kind == MachineKind::Generator {
                 supply +=
                     if self.has_fuel(n, m) { u64::from((m.generates_w * self.percent(n).0).div_ceil(100)) } else { 0 };
-            } else if n.left.is_some() {
+            } else if m.kind != MachineKind::PowerStorage && n.left.is_some() {
                 demand += u64::from(self.job(n).unwrap().4);
             }
         }
+        // Mill ponds give first, then towers, each in the order of entities.
+        let mut stores: Vec<(bool, EntityId)> =
+            net.iter().filter_map(|e| self.store(&self.nodes[e]).map(|s| (s.2 == 0, *e))).collect();
+        stores.sort();
+        let made = supply;
+        let mut short = demand.saturating_sub(made);
+        let mut gives = vec![];
+        for &(_, e) in &stores {
+            let n = &self.nodes[&e];
+            let (_, max_out, inflow, _) = self.store(n).unwrap();
+            let can = if n.on { max_out.min(inflow as u64 + n.charge as u64 / 20) } else { 0 };
+            gives.push(can.min(short));
+            short -= can.min(short);
+        }
+        supply += gives.iter().sum::<u64>();
         // What was apart a moment ago shares the worst of it.
         let broken = net.iter().any(|e| self.nodes[e].broken);
         let strain = net.iter().map(|e| self.nodes[e].strain).max().unwrap();
         let watched = net.iter().all(|e| self.online.contains(&self.nodes[e].team));
+        let ranked = net.iter().filter(|e| self.nodes[*e].on && self.nodes[*e].rank > 0);
+        let clutch = ranked.min_by_key(|e| (self.nodes[*e].rank, **e)).copied();
+        let open = clutch.filter(|_| !broken && supply > 0 && supply < demand);
         let share = if supply == 0 { 0 } else { (supply * 100 / demand.max(1)).min(100) };
         let (pct, strain, broken) = if broken {
             (0, 0, true)
         } else if supply == 0 || supply >= demand {
             (share, 0, false)
-        } else if !watched {
+        } else if !watched || open.is_some() {
             (share.max(1), 0, false)
         } else if share < 20 || strain + seconds > 15 {
             (0, 0, true)
         } else {
             (share, strain + seconds, false)
         };
+        // What the generators have left over goes into the towers that have room.
+        let mut surplus = made.saturating_sub(demand);
+        let mut charging = false;
+        for (&(_, e), give) in stores.iter().zip(gives) {
+            let (max_in, _, inflow, most) = self.store(&self.nodes[&e]).unwrap();
+            let n = self.nodes.get_mut(&e).unwrap();
+            let take = if n.on && !broken && n.charge < most { max_in.min(surplus) } else { 0 };
+            surplus -= take;
+            charging |= take > 0;
+            let inflow = if n.on { inflow } else { 0 };
+            n.flow = inflow + take as i64 - if broken { 0 } else { give as i64 };
+        }
         for e in net {
             let n = self.nodes.get_mut(e).unwrap();
-            n.net = Some((pct as u8, demand > 0 && !broken));
+            n.net = Some((pct as u8, (demand > 0 || charging) && !broken));
+            // A clutch that opens takes the strain of the moment before with it.
             (n.strain, n.broken) = (strain, broken);
+        }
+        if let Some(e) = open {
+            self.nodes.get_mut(&e).unwrap().on = false;
+            let n = self.nodes.get_mut(&e).unwrap();
+            (n.strain, n.broken, n.net) = (0, false, None);
+            self.touched.insert(e);
+            self.touched.extend(net.iter().copied());
         }
     }
 
@@ -732,6 +803,15 @@ impl Slow {
         for e in &ends {
             if let Some(n) = self.nodes.get_mut(e) {
                 n.net = None;
+            }
+        }
+        let nets = self.nets();
+        for e in &ends {
+            if !nets.iter().any(|n| n.contains(e)) {
+                if let Some(n) = self.nodes.get_mut(e) {
+                    (n.strain, n.broken) = (0, false);
+                }
+                self.fill(*e);
             }
         }
         for net in self.nets().iter().filter(|n| !n.is_disjoint(&ends)) {
@@ -786,7 +866,8 @@ impl Slow {
             }
             SiteChange::AddJunction { entity, kind, .. } => {
                 use TransportKind::*;
-                let known = |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | PipeCross);
+                let known =
+                    |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | Clutch | PipeCross);
                 new(entity) && c.transport(*kind).is_some_and(known)
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
@@ -839,7 +920,14 @@ impl Slow {
             SiteChange::SetSwitch { entity, .. } => {
                 use MachineKind::*;
                 let kind = self.nodes.get(entity).and_then(|n| self.machine(n)).map(|m| m.kind);
-                matches!(kind, Some(Extractor | Crafter | Generator))
+                let clutch = self.nodes.get(entity).and_then(|n| c.transport(n.transport?));
+                matches!(kind, Some(Extractor | Crafter | Generator | PowerStorage))
+                    || clutch.is_some_and(|t| t.kind == TransportKind::Clutch)
+            }
+            SiteChange::SetRank { entity, rank } => {
+                let n = self.nodes.get(entity);
+                let clutch = n.and_then(|n| c.transport(n.transport?)).is_some_and(|t| t.kind == TransportKind::Clutch);
+                clutch && *rank <= 3 && n.is_some_and(|n| n.rank != *rank)
             }
             SiteChange::SetSpeed { entity, speed } => {
                 let most = self.nodes.get(entity).and_then(|n| self.fastest(n));
@@ -994,6 +1082,20 @@ impl Slow {
     }
 
     pub fn change(&mut self, change: &SiteChange) -> Vec<Stack> {
+        let out = self.change_only(change);
+        // What had no network and gets none by this fills from its river at once.
+        if let SiteChange::AddMachine { entity, .. } | SiteChange::SetSwitch { entity, .. } = change {
+            let shafts = self.shafts.values().map(|(a, b)| [a.entity, b.entity]);
+            let lone = shafts.filter(|ends| ends.contains(entity)).all(|ends| ends.iter().any(|e| self.open(*e)));
+            let n = &self.nodes[entity];
+            if lone && n.net.is_none() {
+                self.fill(*entity);
+            }
+        }
+        out
+    }
+
+    fn change_only(&mut self, change: &SiteChange) -> Vec<Stack> {
         let new = Node { on: true, speed: 100, ..Node::default() };
         let mut out = vec![];
         match change.clone() {
@@ -1002,7 +1104,8 @@ impl Slow {
             }
             SiteChange::AddJunction { entity, kind, team } => {
                 let t = self.content.transport(kind).unwrap();
-                let exits = if t.kind == TransportKind::Gearbox { 0 } else { outs(t).count() };
+                let exits =
+                    if matches!(t.kind, TransportKind::Gearbox | TransportKind::Clutch) { 0 } else { outs(t).count() };
                 let filters = if t.kind == TransportKind::Sorter { exits } else { 0 };
                 let junction = Node {
                     // At first the exits come in order.
@@ -1069,8 +1172,21 @@ impl Slow {
                     ..n.clone()
                 };
             }
+            // A clutch that is so already stays as it is.
+            SiteChange::SetSwitch { entity, on }
+                if self.nodes[&entity].on == on && self.nodes[&entity].transport.is_some() => {}
             SiteChange::SetSwitch { entity, on } => {
+                // What hung on it has to be weighed again, and what hangs on it now.
+                self.touched.extend(self.joined(entity).into_iter().flatten());
                 self.nodes.get_mut(&entity).unwrap().on = on;
+                if self.open(entity) {
+                    let n = self.nodes.get_mut(&entity).unwrap();
+                    (n.strain, n.broken) = (0, false);
+                }
+                self.touched.insert(entity);
+            }
+            SiteChange::SetRank { entity, rank } => {
+                self.nodes.get_mut(&entity).unwrap().rank = rank;
                 self.touched.insert(entity);
             }
             SiteChange::SetSpeed { entity, speed } => self.nodes.get_mut(&entity).unwrap().speed = speed,
@@ -1189,7 +1305,14 @@ impl Slow {
             }
             _ => 1,
         };
-        let progress = if n.blocked { Some(1000) } else { n.left.map(|l| ((all - l) * 1000 / all) as u16) };
+        let full = self.store(n).map(|(.., most)| (n.charge * 1000 / most) as u16);
+        let progress = if full.is_some() {
+            full
+        } else if n.blocked {
+            Some(1000)
+        } else {
+            n.left.map(|l| ((all - l) * 1000 / all) as u16)
+        };
         let watts = job.as_ref().map_or(self.machine(n).map_or(0, |m| self.watts(n, m, m.power_w)), |j| j.4);
         let power_pct = if watts == 0 { 100 } else { n.net.map_or(0, |x| x.0) };
         let last = self.machine(n).and_then(|m| m.tiers.get(n.tier.checked_sub(1)?));
@@ -1204,6 +1327,7 @@ impl Slow {
             part_missing: !n.part && last.is_some_and(|t| t.key_part.is_some()),
             recipe: n.recipe,
             on: n.on,
+            rank: n.rank,
             inside: bag.into_iter().map(|(item, amount)| Stack { item, amount }).collect(),
             progress,
             power_pct,
@@ -1235,6 +1359,7 @@ impl Slow {
                     sum.most += watts;
                     sum.demand += if n.on && n.left.is_some() { watts } else { 0 };
                 }
+                MachineKind::PowerStorage => sum.supply += (self.store(n).unwrap().2 - n.flow).max(0) as u64,
                 MachineKind::Generator if n.on && self.has_fuel(n, m) => {
                     sum.supply += u64::from((m.generates_w * self.percent(n).0).div_ceil(100));
                 }
@@ -1258,7 +1383,10 @@ impl Slow {
     /// What it does, and the product it is about.
     fn state(&self, n: &Node, power_pct: u8) -> (State, Option<ItemId>) {
         let rests = if n.broken { State::PinBroken } else { State::Rests };
-        let Some(m) = self.machine(n) else { return (rests, None) };
+        let Some(m) = self.machine(n) else {
+            let clutch = n.transport.map(|t| self.content.transport(t).unwrap().kind) == Some(TransportKind::Clutch);
+            return (if clutch && !n.on { State::SwitchedOff } else { rests }, None);
+        };
         let busy = n.left.is_some() || n.blocked;
         let plain = match m.kind {
             MachineKind::Crafter | MachineKind::Extractor => {
@@ -1285,6 +1413,9 @@ impl Slow {
                     State::Runs
                 }
             }
+            MachineKind::PowerStorage if !n.on => State::SwitchedOff,
+            MachineKind::PowerStorage if n.broken => State::PinBroken,
+            MachineKind::PowerStorage if n.flow != 0 || self.store(n).unwrap().2 > n.flow => State::Runs,
             MachineKind::Generator if !n.on => State::SwitchedOff,
             MachineKind::Generator if n.broken => State::PinBroken,
             MachineKind::Generator if m.fuels.is_empty() => State::Runs,

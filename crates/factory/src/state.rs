@@ -3,7 +3,7 @@
 
 use crate::belt::LAST_TICK;
 use crate::node::{
-    boosts, fastest, fits, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_SHARE, MOST_SPEED, NONE,
+    boosts, fastest, fits, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_RANK, MOST_SHARE, MOST_SPEED, NONE,
 };
 use crate::power::Pin;
 use crate::site::{
@@ -154,9 +154,23 @@ impl Site {
                 (boosts(parts) > 0).then_some((*entity, *parts))
             })
             .collect();
+        // Last the towers that hold something, fill or are switched off.
+        let towers: Vec<_> = self
+            .built
+            .iter()
+            .filter_map(|(entity, b)| {
+                let Built::Node(n) = b else { return None };
+                let node = &self.nodes[*n];
+                let What::Tower(t) = &node.what else { return None };
+                // One that has just come to hang on nothing is written as the next tick has it.
+                let lone = if node.on { t.inflow.into() } else { 0 };
+                let held = (t.at(now), if self.lone(*n) { lone } else { t.flow });
+                (held != (0, 0) || !node.on).then_some((*entity, node.on, held))
+            })
+            .collect();
         // Before the counts stands the list of slots, before the speed parts both, if need be
         // empty ones.
-        if !slotted.is_empty() || !counting.is_empty() || !boosted.is_empty() {
+        if !slotted.is_empty() || !counting.is_empty() || !boosted.is_empty() || !towers.is_empty() {
             (slotted.len() as u64).put(out);
             for (entity, parts, runs) in slotted {
                 entity.put(out);
@@ -164,14 +178,21 @@ impl Site {
                 runs.put(out);
             }
         }
-        if !counting.is_empty() || !boosted.is_empty() {
+        if !counting.is_empty() || !boosted.is_empty() || !towers.is_empty() {
             counting.put(out);
         }
-        if !boosted.is_empty() {
+        if !boosted.is_empty() || !towers.is_empty() {
             (boosted.len() as u64).put(out);
             for (entity, parts) in boosted {
                 entity.put(out);
                 parts[PART_SLOTS..].iter().for_each(|p| p.put(out));
+            }
+        }
+        if !towers.is_empty() {
+            (towers.len() as u64).put(out);
+            for (entity, on, (charge, flow)) in towers {
+                (entity, on, charge).put(out);
+                (flow as u64).put(out);
             }
         }
     }
@@ -187,7 +208,9 @@ impl Site {
             (node.grade.tier, node.grade.part).put(out);
         }
         match &node.what {
-            What::Nothing => {}
+            // What a tower holds stands at the end, for saves from before it held anything.
+            What::Nothing | What::Tower(_) => {}
+            What::Clutch(c) => (node.on, c.rank).put(out),
             What::Works(w) => {
                 match w.deposit {
                     Some(d) => d.put(out),
@@ -320,6 +343,16 @@ impl Site {
         if r.left() > 0 {
             site.read_boosts(content, r)?;
         }
+        // Towers were put up alone, as new ones are. What they held stands below, and nothing
+        // where they held nothing.
+        for n in 0..site.nodes.len() {
+            if let What::Tower(t) = &mut site.nodes[n].what {
+                (t.charge, t.flow, t.since) = (0, 0, now);
+            }
+        }
+        if r.left() > 0 {
+            site.read_towers(r)?;
+        }
         // Only now is it known how fast each may be set: the content may allow less than
         // before.
         for n in 0..site.nodes.len() {
@@ -333,6 +366,25 @@ impl Site {
             }
         }
         Ok(site)
+    }
+
+    fn read_towers(&mut self, r: &mut Reader) -> Result<(), Bad> {
+        let mut last = None;
+        for _ in 0..r.length()? {
+            let (entity, on, charge) = <(EntityId, bool, u64)>::get(r)?;
+            let flow = u64::get(r)? as i64;
+            rising(&mut last, entity)?;
+            let n = self.node(entity).map_err(|_| Bad::Value)?;
+            let now = self.floor.clock.now;
+            // The content may have made a tower of it no longer, or a smaller one.
+            if let What::Tower(t) = &mut self.nodes[n].what {
+                let most_flow = i64::from(t.inflow) + i64::from(t.max_in);
+                (t.charge, t.since) = (charge.min(t.most), now);
+                t.flow = flow.clamp(-i64::from(t.max_out), most_flow);
+                self.nodes[n].on = on;
+            }
+        }
+        Ok(())
     }
 
     /// A part that the content no longer lets this machine have is parked.
@@ -391,7 +443,7 @@ impl Site {
 
     fn read_boosts(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
         let count = r.length()?;
-        check(count > 0)?;
+        check(count > 0 || r.left() > 0)?;
         let mut last = None;
         for _ in 0..count {
             let entity = EntityId::get(r)?;
@@ -465,7 +517,11 @@ impl Site {
             Node { grade, ..new_node(content, entity, kind, team, what) }
         };
         match &mut node.what {
-            What::Nothing => {}
+            What::Nothing | What::Tower(_) => {}
+            What::Clutch(c) => {
+                (node.on, c.rank) = <(bool, u8)>::get(r)?;
+                check(c.rank <= MOST_RANK)?;
+            }
             What::Works(w) => {
                 let mut fits = w.work > 0;
                 let mut had_work = w.deposit.is_some();

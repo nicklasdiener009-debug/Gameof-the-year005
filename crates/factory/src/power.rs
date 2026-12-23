@@ -42,7 +42,11 @@ impl Site {
         let phase = self.floor.clock.now % TICKS_PER_SECOND;
         for k in 0..self.nets.len() {
             let net = &self.nets[k];
-            if u64::from(net.id.0) % TICKS_PER_SECOND == phase && !net.members.is_empty() && self.weigh(content, k, 1) {
+            if u64::from(net.id.0) % TICKS_PER_SECOND == phase
+                && !net.members.is_empty()
+                && !net.stale
+                && self.weigh(content, k, 1)
+            {
                 self.repace_net(k);
             }
         }
@@ -71,16 +75,92 @@ impl Site {
         match self.nodes[n].net {
             NONE => None,
             // Its list can be out of date.
-            k if self.nets[k].stale => Some(self.sum(self.joined(n).iter())),
-            k => Some(self.sum(self.nets[k].members.iter())),
+            // One that hangs on nothing any more is in no network, though not yet taken out.
+            k if self.nets[k].stale => {
+                let joined = self.joined(n);
+                (joined.len() > 1).then(|| self.with_stores(joined.iter()))
+            }
+            k => Some(self.with_stores(self.nets[k].members.iter())),
         }
+    }
+
+    fn with_stores<'a>(&self, members: impl Iterator<Item = &'a u32> + Clone) -> Power {
+        let mut sum = self.sum(members.clone());
+        sum.supply += members
+            .map(|&n| match &self.nodes[n].what {
+                What::Tower(t) => t.gives(),
+                _ => 0,
+            })
+            .sum::<u64>();
+        sum
+    }
+
+    /// The towers of a network, the mill ponds first, each kind in the order of entities.
+    fn towers(&self, k: u32) -> Vec<u32> {
+        let members = self.nets[k].members.iter().copied();
+        let mut towers: Vec<u32> = members.filter(|&n| matches!(self.nodes[n].what, What::Tower(_))).collect();
+        towers.sort_by_key(|&n| {
+            let pond = matches!(&self.nodes[n].what, What::Tower(t) if t.inflow > 0);
+            (!pond, self.nodes[n].entity)
+        });
+        towers
+    }
+
+    /// What each tower gives for this shortage, and what they give together.
+    fn draw_on(&self, towers: &[u32], short: u64) -> (Vec<u64>, u64) {
+        let now = self.floor.clock.now;
+        let mut left = short;
+        let given = towers.iter().map(|&n| {
+            let give = match &self.nodes[n].what {
+                What::Tower(t) if self.nodes[n].on => t.can_give(now).min(left),
+                _ => 0,
+            };
+            left -= give;
+            give
+        });
+        let given = given.collect();
+        (given, short - left)
+    }
+
+    /// Sets how fast each tower fills or empties until the next weighing. Gives back whether
+    /// one of them takes force from the generators.
+    fn move_towers(&mut self, towers: &[u32], given: &[u64], mut surplus: u64, broken: bool) -> bool {
+        let now = self.floor.clock.now;
+        let mut charging = false;
+        for (&n, &give) in towers.iter().zip(given) {
+            let node = &mut self.nodes[n];
+            let on = node.on;
+            let What::Tower(t) = &mut node.what else { continue };
+            let room = t.at(now) < t.most;
+            let take = if on && !broken && room { u64::from(t.max_in).min(surplus) } else { 0 };
+            surplus -= take;
+            charging |= take > 0;
+            let inflow = if on { i64::from(t.inflow) } else { 0 };
+            let give = if broken { 0 } else { give as i64 };
+            t.set(now, inflow + take as i64 - give);
+        }
+        charging
+    }
+
+    /// The closed clutch of a network that has to open next.
+    fn first_to_open(&self, k: u32) -> Option<u32> {
+        let ranked = self.nets[k].members.iter().filter_map(|&n| match self.nodes[n].what {
+            What::Clutch(c) if c.rank > 0 && self.nodes[n].on => Some((c.rank, self.nodes[n].entity, n)),
+            _ => None,
+        });
+        ranked.min().map(|(.., n)| n)
     }
 
     /// Gives back whether anything changed for its machines. `seconds` have passed since the
     /// last time.
     fn weigh(&mut self, content: &Content, k: u32, seconds: u32) -> bool {
-        let Power { supply, demand, .. } = self.sum(self.nets[k].members.iter());
+        let Power { supply: made, demand, .. } = self.sum(self.nets[k].members.iter());
+        let towers = self.towers(k);
+        let (given, stored) = self.draw_on(&towers, demand.saturating_sub(made));
+        let supply = made + stored;
         let mut pin = self.nets[k].pin;
+        // A ranked clutch drops its part of the network before the pin suffers.
+        let open = if pin.broken || supply == 0 || supply >= demand { None } else { self.first_to_open(k) };
         let mut pct = 0;
         if !pin.broken {
             // Without any supply nothing turns, so nothing strains.
@@ -90,7 +170,7 @@ impl Site {
             } else {
                 pct = supply * 100 / demand;
                 let team = self.nets[k].members.first().map(|n| self.nodes[*n].team);
-                if team.is_some_and(|t| self.online.contains(&t)) {
+                if open.is_none() && team.is_some_and(|t| self.online.contains(&t)) {
                     pin.strain = pin.strain.saturating_add(seconds);
                     let far_too_little = balance(content, "pin_breaks_below_pct").is_some_and(|p| pct < u64::from(p));
                     let too_long = balance(content, "pin_breaks_after_seconds").is_some_and(|s| pin.strain > s);
@@ -104,11 +184,16 @@ impl Site {
         if pin.broken {
             (pin.strain, pct) = (0, 0);
         }
-        let new = (pct as u8, demand > 0 && !pin.broken);
+        let charging = self.move_towers(&towers, &given, made.saturating_sub(demand), pin.broken);
+        let new = (pct as u8, (demand > 0 || charging) && !pin.broken);
         let net = &mut self.nets[k];
         let changed = (net.pct, net.drawn) != new;
         (net.pct, net.drawn) = new;
         net.pin = pin;
+        if let Some(n) = open {
+            self.nodes[n].on = false;
+            self.coupled(n, false);
+        }
         changed
     }
 
@@ -152,7 +237,9 @@ impl Site {
         let mut found = BTreeSet::from([n]);
         let mut open = vec![n];
         while let Some(n) = open.pop() {
-            open.extend(self.nodes[n].links.iter().filter(|l| found.insert(**l)));
+            if !self.is_open(n) {
+                open.extend(self.nodes[n].links.iter().filter(|l| !self.is_open(**l) && found.insert(**l)));
+            }
         }
         found
     }
@@ -189,20 +276,57 @@ impl Site {
                     self.floor.clock.call(n, now + 1);
                 }
             }
+            // In a network it is weighed with it; alone only its river fills it.
+            What::Tower(t) if node.net == NONE => t.set(now, if node.on { t.inflow.into() } else { 0 }),
             _ => {}
+        }
+    }
+
+    /// Hangs on nothing that force goes through, whether or not it has been taken out of its
+    /// network yet.
+    pub(crate) fn lone(&self, n: u32) -> bool {
+        self.is_open(n) || self.nodes[n].links.iter().all(|l| *l == n || self.is_open(*l))
+    }
+
+    /// Is it a clutch that is open, so that no force goes through it?
+    fn is_open(&self, n: u32) -> bool {
+        matches!(self.nodes[n].what, What::Clutch(_)) && !self.nodes[n].on
+    }
+
+    /// A clutch has just been closed or opened.
+    pub(crate) fn coupled(&mut self, n: u32, closed: bool) {
+        if closed {
+            for other in self.nodes[n].links.clone() {
+                self.join(n, other);
+            }
+        } else {
+            let k = self.nodes[n].net;
+            if k != NONE {
+                self.touch(k);
+                self.nets[k].torn = true;
+            }
+            self.nodes[n].pin = Pin::default();
         }
     }
 
     /// Joins the networks of two nodes that got a shaft between them. The smaller one moves
     /// into the larger one.
     pub(crate) fn link(&mut self, a: u32, b: u32) {
+        self.nodes[a].links.push(b);
+        self.nodes[b].links.push(a);
+        self.join(a, b);
+    }
+
+    /// Makes one network of two nodes with a shaft between them, unless an open clutch is one.
+    fn join(&mut self, a: u32, b: u32) {
         for k in [self.nodes[a].net, self.nodes[b].net] {
             if k != NONE {
                 self.touch(k);
             }
         }
-        self.nodes[a].links.push(b);
-        self.nodes[b].links.push(a);
+        if self.is_open(a) || self.is_open(b) {
+            return;
+        }
         let k = match (self.nodes[a].net, self.nodes[b].net) {
             (NONE, NONE) if a == b => return,
             (NONE, NONE) => {
@@ -256,6 +380,10 @@ impl Site {
             self.touch(k);
             self.nets[k].torn = true;
         }
+        // An open clutch has no network: what is at its other side is still weighed anew.
+        if self.nodes[b].net != NONE {
+            self.touch(self.nodes[b].net);
+        }
         for (from, to) in [(a, b), (b, a)] {
             let links = &mut self.nodes[from].links;
             if let Some(i) = links.iter().position(|n| *n == to) {
@@ -306,7 +434,9 @@ impl Site {
             if self.nodes[start].net != NONE {
                 continue;
             }
-            if self.nodes[start].links.iter().all(|n| *n == start) {
+            if self.lone(start) {
+                // Alone it has no network, and so no pin.
+                self.nodes[start].pin = Pin::default();
                 self.repace(start);
                 continue;
             }
@@ -317,7 +447,7 @@ impl Site {
             while i < members.len() {
                 for l in 0..self.nodes[members[i]].links.len() {
                     let n = self.nodes[members[i]].links[l];
-                    if self.nodes[n].net == NONE {
+                    if self.nodes[n].net == NONE && !self.is_open(n) {
                         self.nodes[n].net = k;
                         members.push(n);
                     }

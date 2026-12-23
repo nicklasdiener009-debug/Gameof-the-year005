@@ -164,6 +164,8 @@ pub struct Maker<'a> {
     /// Machines and junctions, with the items that come out of them, and whose they are.
     nodes: Vec<(EntityId, Kind, Vec<ItemId>, TeamId)>,
     lines: Vec<EntityId>,
+    /// Also builds stores and clutches and sets them. Off where a test counts on what is made.
+    pub grid: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -183,6 +185,7 @@ impl<'a> Maker<'a> {
             stage: c.find_stage(["settlement", "walls", "settlement", "windows"][(seed % 4) as usize]).unwrap(),
             nodes: vec![],
             lines: vec![],
+            grid: false,
         }
     }
 
@@ -238,7 +241,10 @@ impl<'a> Maker<'a> {
     }
 
     pub fn add_machine(&mut self) -> SiteChange {
-        let machines: Vec<MachineId> = (0..self.c.machines.len() as u16).map(MachineId).collect();
+        let machines = (0..self.c.machines.len() as u16).map(MachineId);
+        // Without the pond, what the other tests build stays as it was before there was one.
+        let pond = |m: &MachineId| self.c.machine(*m).unwrap().id == "millpond_wheel";
+        let machines: Vec<MachineId> = machines.filter(|m| self.grid || !pond(m)).collect();
         let entity = self.new_id();
         // Two teams share the site.
         let team = TeamId(1 + u16::from(self.rng.below(4) == 0));
@@ -247,12 +253,20 @@ impl<'a> Maker<'a> {
             let names = ["gearbox_1", "splitter", "merger", "gearbox_1", "gearbox_1", "goods_post", "sorter"];
             let names = if self.rng.below(8) == 0 { &["programmable_sorter"] } else { &names[..] };
             let cross = self.pipes() && self.rng.below(4) == 0;
-            let name = if cross { "pipe_cross" } else { self.pick(names).unwrap() };
+            let mut name = if cross { "pipe_cross" } else { self.pick(names).unwrap() };
+            if self.grid && name.starts_with("gearbox") && self.rng.below(4) == 0 {
+                name = "clutch";
+            }
             return SiteChange::AddJunction { entity, kind: self.c.find_transport(name).unwrap(), team };
         }
         // Machines of the second stage are heavy.
         if self.pipes() && self.rng.below(3) == 0 {
             let kind = self.c.find_machine("water_wheel").unwrap();
+            return SiteChange::AddMachine { entity, kind, deposit: None, team };
+        }
+        if self.grid && self.rng.below(12) == 0 {
+            let names = ["millpond_wheel", "weight_tower", "millpond_wheel"];
+            let kind = self.c.find_machine(self.pick(&names).unwrap()).unwrap();
             return SiteChange::AddMachine { entity, kind, deposit: None, team };
         }
         let liquids = self.pipes() && self.rng.below(2) == 0;
@@ -419,6 +433,20 @@ impl<'a> Maker<'a> {
             let (slot, item) = self.pick(&parts)?;
             let item = (self.rng.below(4) > 0).then_some(item);
             return Some(SiteChange::SetPart { entity, slot, item });
+        }
+        let clutches: Vec<EntityId> = self
+            .nodes
+            .iter()
+            .filter(|n| matches!(n.1, Kind::Junction(t) if self.c.transport(t).unwrap().kind == TransportKind::Clutch))
+            .map(|n| n.0)
+            .collect();
+        if !clutches.is_empty() && self.rng.below(12) == 0 {
+            let entity = self.pick(&clutches)?;
+            return Some(match self.rng.below(3) {
+                0 => SiteChange::SetSwitch { entity, on: self.rng.below(2) == 0 },
+                1 => SiteChange::SetRank { entity, rank: self.rng.below(5) as u8 },
+                _ => SiteChange::SetSwitch { entity, on: true },
+            });
         }
         Some(match self.rng.below(38) {
             0 => self.add_machine(),

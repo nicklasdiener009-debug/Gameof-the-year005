@@ -235,7 +235,6 @@ fn size(cm: [i32; 3], at: &str) -> Result<Pos, String> {
 fn complete(m: &Machine, e: &Entry) -> Result<(), String> {
     let has = |kind, flow| m.ports.iter().any(|p| p.kind == kind && p.flow == flow);
     let shaft = |flow| has(PortKind::Shaft, flow);
-    let given = |field: &str| e.fields.contains_key(field);
     let missing = match m.kind {
         MachineKind::Extractor if m.extracts.is_empty() => "extracts",
         MachineKind::Extractor if !(1..=TICKS_PER_MINUTE).contains(&m.extract_per_min) => "extract_per_min up to 1200",
@@ -243,10 +242,11 @@ fn complete(m: &Machine, e: &Entry) -> Result<(), String> {
         MachineKind::Generator if m.generates_w == 0 => "generates_w",
         MachineKind::Generator if m.source.is_none() => "source",
         MachineKind::Storage if m.slots == 0 && m.tank_l == 0 => "slots or tank_l",
-        MachineKind::PowerStorage if !["stores_kj", "max_in_w", "max_out_w"].into_iter().all(given) => {
-            "stores_kj, max_in_w and max_out_w"
-        }
+        MachineKind::PowerStorage if m.stores_kj == 0 || m.max_out_w == 0 => "stores_kj and max_out_w",
         MachineKind::PowerStorage if !shaft(Flow::In) || !shaft(Flow::Out) => "a shaft port in and one out",
+        MachineKind::PowerStorage if m.generates_w > 0 && m.source != Some(Source::Water) => {
+            "source water to fill itself"
+        }
         _ if m.power_w > 0 && !shaft(Flow::In) => "a shaft port in, because it uses power",
         _ if m.generates_w > 0 && !shaft(Flow::Out) => "a shaft port out, because it makes power",
         _ if (m.source == Some(Source::Fuel)) == m.fuels.is_empty() => "fuels and source fuel together",
@@ -362,7 +362,9 @@ fn junction_ports(kind: TransportKind) -> Vec<Port> {
         TransportKind::Post => [(-1, Flow::In), (1, Flow::Out)]
             .map(|(z, flow)| Port { pos: Pos::new(0, 1000, z * POST_MM / 2), ..side(0, z, b, flow) })
             .to_vec(),
-        TransportKind::Gearbox => [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, s, Flow::Out)).to_vec(),
+        TransportKind::Gearbox | TransportKind::Clutch => {
+            [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, s, Flow::Out)).to_vec()
+        }
         TransportKind::PipeCross => {
             [(0, -1), (-1, 0), (0, 1), (1, 0)].map(|(x, z)| side(x, z, PortKind::Pipe, Flow::Both)).to_vec()
         }
@@ -658,13 +660,16 @@ impl Content {
                 speed_curve,
                 slots: e.or("slots")?,
                 tank_l: e.or("tank_l")?,
+                stores_kj: e.or("stores_kj")?,
+                max_in_w: e.or("max_in_w")?,
+                max_out_w: e.or("max_out_w")?,
                 tiers,
             };
             if machine.ports.len() > 255 {
                 return e.wrong("more than 255 ports");
             }
             complete(&machine, &e)?;
-            e.skip(&["name", "description", "min_w", "max_w", "stores_kj", "max_in_w", "max_out_w", "upkeep_range_cm"]);
+            e.skip(&["name", "description", "min_w", "max_w", "upkeep_range_cm"]);
             e.done()?;
             machines.push(machine);
         }
@@ -682,6 +687,7 @@ impl Content {
                 "pump" => TransportKind::Pump,
                 "shaft" => TransportKind::Shaft,
                 "gearbox" => TransportKind::Gearbox,
+                "clutch" => TransportKind::Clutch,
                 "cart" => TransportKind::Cart,
                 "rail" => TransportKind::Rail,
                 "boat" => TransportKind::Boat,

@@ -149,6 +149,10 @@ impl Offline {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetSwitch { entity, on })
             }
+            PlayerCommand::SetRank { entity, rank } => {
+                let (site, entity) = one(view, entity)?;
+                (site, SiteChange::SetRank { entity, rank })
+            }
             PlayerCommand::SetSpeed { entity, speed } => {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetSpeed { entity, speed })

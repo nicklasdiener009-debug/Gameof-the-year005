@@ -67,6 +67,9 @@ impl Machine {
             inside(ui, w.room, "gone", |ui| kit.text(ui, kit.say("machine.gone"), BODY, TEXT, Weight::Regular));
             return if w.closed { Next::Close } else { Next::Stay };
         }
+        if !a["clutch"].is_null() {
+            return self.clutch(ui, kit, &a);
+        }
         if !a["sorter"].is_null() {
             return self.sorter(ui, kit, &a);
         }
@@ -140,6 +143,19 @@ impl Machine {
             SOFT,
             Weight::Regular,
         );
+        if let Some(stored) = a["stored_pct"].as_f64() {
+            let x = switch.left() - 156.0;
+            kit.draw_icon(
+                &p,
+                "ui.power",
+                Rect::from_center_size(pos2(x, place.center().y), Vec2::splat(38.0)),
+                Color32::WHITE,
+            );
+            let at = pos2(x + 28.0, place.top() + 13.0);
+            kit.write(&p, at, Align2::LEFT_TOP, &kit.say("machine.stored"), SMALL, SOFT, Weight::Regular);
+            let at = pos2(x + 28.0, place.top() + 31.0);
+            kit.write(&p, at, Align2::LEFT_TOP, &percent(kit, stored), BIG, TEXT, Weight::Bold);
+        }
         let (gives, takes) = (num(&a["now"]["gives_kw"]), num(&a["now"]["power_kw"]));
         if gives > 0.0 || takes > 0.0 {
             let x = switch.left() - 156.0;
@@ -550,6 +566,46 @@ impl Machine {
                     }
                 }
             });
+        }
+        next
+    }
+
+    /// A clutch: open or close the line, and when it opens by itself.
+    fn clutch(&self, ui: &mut Ui, kit: &Kit, a: &Value) -> Next {
+        let w = kit.window(ui, &kit.words.name("transport", text_of(&a["machine"])), vec2(760.0, 320.0));
+        let mut next = if w.closed { Next::Close } else { Next::Stay };
+        let mut room = w.room;
+        let clutch = &a["clutch"];
+        let on = yes(&clutch["on"]);
+        let head = cut_top(&mut room, 60.0);
+        let words = if on { "machine.clutch.closed" } else { "machine.clutch.open" };
+        let at = pos2(head.left(), head.top() + 8.0);
+        kit.write_in(ui.painter(), at, head.width() - 200.0, &kit.say(words), BODY, TEXT, Weight::Regular);
+        let switch = Rect::from_min_size(pos2(head.right() - 180.0, head.top()), vec2(180.0, 40.0));
+        if yes(&clutch["broken"]) {
+            if kit.button_at(ui, switch, &kit.say("machine.reset_pin"), Kind::Main, true).clicked() {
+                next = self.wish(json!({"do": "reset_pin"}));
+            }
+        } else {
+            let (key, kind) = if on { ("machine.switch_off", Kind::Plain) } else { ("machine.switch_on", Kind::Main) };
+            if kit.button_at(ui, switch, &kit.say(key), kind, true).clicked() {
+                next = self.wish(json!({"do": "set_switch", "on": !on}));
+            }
+        }
+        cut_top(&mut room, 20.0);
+        let note = cut_top(&mut room, 56.0);
+        let at = pos2(note.left(), note.top());
+        kit.write_in(ui.painter(), at, note.width(), &kit.say("machine.clutch.rank"), BODY, SOFT, Weight::Regular);
+        let rank = num(&clutch["rank"]) as u64;
+        let row = cut_top(&mut room, 44.0);
+        for n in 0..=3u64 {
+            let place = Rect::from_min_size(pos2(row.left() + n as f32 * 150.0, row.top()), vec2(140.0, 40.0));
+            let kind = if n == rank { Kind::Main } else { Kind::Plain };
+            if kit.button_at(ui, place, &kit.say(&format!("machine.clutch.rank_{n}")), kind, true).clicked()
+                && n != rank
+            {
+                next = self.wish(json!({"do": "set_rank", "rank": n}));
+            }
         }
         next
     }

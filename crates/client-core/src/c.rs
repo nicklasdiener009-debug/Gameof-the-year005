@@ -851,6 +851,7 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         15 => PlayerCommand::StopCrafting {},
         16 => PlayerCommand::SetSpeed { entity, speed: w.amount.try_into().ok()? },
         17 => PlayerCommand::ResetPin { entity },
+        49 => PlayerCommand::SetRank { entity, rank: w.amount.try_into().ok()? },
         18 => {
             let filter = match w.id {
                 1 => Filter::Nothing {},

@@ -3,14 +3,15 @@
 use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
-    boosts, effects, fastest, fits, needed, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part, Run, Slots,
-    Store, Tank, What, Works, MOST_EXITS, MOST_SHARE, MOST_SPEED, NONE,
+    boosts, effects, fastest, fits, needed, Clutch, Engine, Floor, Grade, Job, Junction, Kind, Leaving, Node, Part,
+    Run, Slots, Store, Tank, Tower, What, Works, MOST_EXITS, MOST_RANK, MOST_SHARE, MOST_SPEED, NONE,
 };
 use crate::pipes::Main;
 use crate::power::{Net, Pin};
 use crate::share::Share;
 use crate::slab::Slab;
 use ff_api::{Deposit, EntityId, Filter, PortRef, Refusal, SiteChange, Stack, TeamId};
+use ff_base::TICKS_PER_SECOND;
 use ff_content::{
     Content, Flow, Form, ItemId, Machine, MachineId, MachineKind, Port, PortKind, RecipeId, Source, Transport,
     TransportId, TransportKind,
@@ -93,6 +94,7 @@ pub enum Plan {
     Relay(EntityId, EntityId, TransportId, u32, u32),
     Recipe(u32, Box<Works>),
     Switch(u32, bool),
+    Rank(u32, u8),
     Speed(u32, Box<Works>),
     Grade(u32, Grade, Box<What>),
     Pin(u32),
@@ -218,7 +220,8 @@ pub fn machine(content: &Content, m: &Machine, kind: Kind, deposit: Option<Depos
             })
         }
         MachineKind::Storage => storage(m),
-        MachineKind::PowerStorage | MachineKind::Special => What::Nothing,
+        MachineKind::PowerStorage => tower(m),
+        MachineKind::Special => What::Nothing,
     })
 }
 
@@ -248,8 +251,19 @@ pub fn idle_machine(m: &Machine, deposit: Option<Deposit>) -> What {
             run: Run::default(),
         }),
         MachineKind::Storage => storage(m),
-        MachineKind::PowerStorage | MachineKind::Special => What::Nothing,
+        MachineKind::PowerStorage => tower(m),
+        MachineKind::Special => What::Nothing,
     }
+}
+
+fn tower(m: &Machine) -> What {
+    What::Tower(Tower {
+        most: u64::from(m.stores_kj) * 1000 * TICKS_PER_SECOND,
+        max_in: m.max_in_w,
+        max_out: m.max_out_w,
+        inflow: m.generates_w,
+        ..Tower::default()
+    })
 }
 
 fn storage(m: &Machine) -> What {
@@ -269,6 +283,7 @@ pub fn junction(t: &Transport) -> Option<What> {
         // A junction with one way on, which keeps nothing: goods stay on the belts.
         TransportKind::Post => Some(What::Junction(Junction { post: true, ..Junction::new(1, false, false) })),
         TransportKind::Gearbox => Some(What::Nothing),
+        TransportKind::Clutch => Some(What::Clutch(Clutch::default())),
         // Like a tank without any room.
         TransportKind::PipeCross => Some(What::Tank(Tank::default())),
         _ => None,
@@ -510,7 +525,15 @@ impl Site {
             SiteChange::SetSwitch { entity, on } => {
                 let n = self.node(*entity)?;
                 match self.nodes[n].what {
-                    What::Works(_) | What::Engine(_) => Ok(Plan::Switch(n, *on)),
+                    What::Works(_) | What::Engine(_) | What::Tower(_) | What::Clutch(_) => Ok(Plan::Switch(n, *on)),
+                    _ => Err(Refusal::NotPossibleHere {}),
+                }
+            }
+            SiteChange::SetRank { entity, rank } => {
+                let n = self.node(*entity)?;
+                match self.nodes[n].what {
+                    What::Clutch(c) if *rank <= MOST_RANK && c.rank != *rank => Ok(Plan::Rank(n, *rank)),
+                    What::Clutch(_) => Err(Refusal::Invalid {}),
                     _ => Err(Refusal::NotPossibleHere {}),
                 }
             }
@@ -746,6 +769,23 @@ impl Site {
                 self.floor.clock.call(n, next);
                 out
             }
+            Plan::Rank(n, rank) => {
+                if let What::Clutch(c) = &mut self.nodes[n].what {
+                    c.rank = rank;
+                }
+                // It may have to open at once.
+                if self.nodes[n].net != NONE {
+                    self.touch(self.nodes[n].net);
+                }
+                vec![]
+            }
+            Plan::Switch(n, on) if matches!(self.nodes[n].what, What::Clutch(_)) => {
+                if self.nodes[n].on != on {
+                    self.nodes[n].on = on;
+                    self.coupled(n, on);
+                }
+                vec![]
+            }
             Plan::Switch(n, on) => {
                 self.nodes[n].on = on;
                 self.repace(n);
@@ -928,7 +968,7 @@ pub fn held(node: &Node, all: bool) -> BTreeMap<ItemId, u64> {
         What::Store(s) => s.items.iter().for_each(|(i, n)| add(*i, *n)),
         What::Junction(j) => j.held.iter().flatten().for_each(|i| add(*i, 1)),
         What::Tank(t) => add(t.item, t.have),
-        What::Nothing => {}
+        What::Nothing | What::Tower(_) | What::Clutch(_) => {}
     }
     sum
 }
@@ -964,7 +1004,7 @@ fn take(node: &mut Node, stack: Stack) {
                 held.take_if(|_| one == 0);
             }
         }
-        What::Nothing | What::Tank(_) => {}
+        What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) => {}
     }
 }
 
@@ -973,6 +1013,6 @@ fn put(node: &mut Node, s: Stack) {
         What::Works(w) => w.inputs.iter_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
         What::Engine(e) => e.parts_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
         What::Store(store) => store.add(s.item, s.amount),
-        What::Nothing | What::Tank(_) | What::Junction(_) => {}
+        What::Nothing | What::Tank(_) | What::Junction(_) | What::Tower(_) | What::Clutch(_) => {}
     }
 }

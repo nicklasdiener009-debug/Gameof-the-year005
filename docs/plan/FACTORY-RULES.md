@@ -103,8 +103,8 @@ Nothing here is decided. Each line contradicts or adds to an existing rule, so i
 | The first generator burns in step with its load; the others burn at full rate even when nobody needs it | Burns nothing without load, everything at any load | change: all in step with the load. Kinder, and one rule for all | 11 |
 | Some generators need a second supply such as water, some leave waste | A coal engine takes its water with each piece of fuel. Engines that leave waste are refused | waste: missing | 11 |
 | Some sources swing up and down | Windmill `min_w`, `max_w` in the content; the code uses the average | missing | 14 |
-| Storage fills from what is left over, at a limited rate, and covers any shortage at once until it is empty; only then the network fails | The weight tower can be placed and does nothing | missing. Its output is limited too, on purpose: a weight falls only so fast | 14 |
-| Switches cut a network in two; ranked ones drop the least important part first | No clutch. Workaround: remove a shaft | missing | 14 |
+| Storage fills from what is left over, at a limited rate, and covers any shortage at once until it is empty; only then the network fails | Weight towers and millpond wheels charge from spare force and give it back up to their limit, before anything slows (`crates/server/tests/power_grid.rs`) | same. Output is limited on purpose: a weight falls only so fast | |
+| Switches cut a network in two; ranked ones drop the least important part first | A clutch cuts a network by hand; ranked ones open, lowest first, before a pin breaks, and only a player closes them again | same | |
 | Lines carry any amount | Shafts have a limit in the content that nothing enforces: 300 kW went through a 200 kW shaft | on purpose, not built: a reason for better shafts, and a weak spot players can see | 15 |
 
 **Overload.** It follows the design's "too little power slows or stops the line" and gives the known moment of failure and repair.
