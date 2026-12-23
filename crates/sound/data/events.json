@@ -89,7 +89,14 @@
     "RaidOpens": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "NoRaid": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "RaidCloses": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
-    "MatchHere": {"silent": "never reaches a player as it is; what they hear of it is an Event"}
+    "MatchHere": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "Admit": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "Depart": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "OpenRound": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "Settled": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TripEnded": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TripOpened": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TurnAway": {"silent": "never reaches a player as it is; what they hear of it is an Event"}
   },
   "SiteChange": {
     "AddMachine": {"silent": "heard as Event.Placed"},
