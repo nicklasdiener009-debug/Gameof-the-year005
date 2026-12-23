@@ -396,6 +396,10 @@ void AFFPeople::Learn(const UFFLinkSubsystem& Link)
 		{
 			In->Mounts.Add(Is.id);
 		}
+		if (Is.list == FF_TRANSPORT && Is.sort == FF_SKIFF)
+		{
+			In->Skiffs.Add(Is.id);
+		}
 		if (Is.extent.x > 0)
 		{
 			In->Sizes.Add(TPair<uint32, int32>(Is.list, Is.id), FIntVector(Is.extent.x, Is.extent.y, Is.extent.z));
@@ -443,6 +447,7 @@ void AFFPeople::OnFrame(const FfFrame& Frame)
 		In->Things.Reset();
 		In->Sizes.Reset();
 		In->Mounts.Reset();
+		In->Skiffs.Reset();
 		In->bMountsKnown = false;
 		In->Places.Reset();
 		In->bPlacesKnown = false;
@@ -697,7 +702,8 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			What.Fight = Fight;
 			// This pose is reached so much later, and then the blow has to be there.
 			What.For = Now.For + Until;
-			What.bCarries = Now.bCarries || (Ride && !In->Mounts.Contains((*Ride)->id)); // hands on the cart
+			What.bRows = Ride && In->Skiffs.Contains((*Ride)->id);
+			What.bCarries = Now.bCarries || (Ride && !What.bRows && !In->Mounts.Contains((*Ride)->id)); // hands on the cart
 			What.Seat = Ride && In->Mounts.Contains((*Ride)->id) ? Saddle : 0.f;
 			if (const FInside::FThing* Thing = In->Things.Find(Now.At))
 			{

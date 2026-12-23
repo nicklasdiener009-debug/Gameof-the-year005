@@ -365,6 +365,34 @@ static int Climbed(const Moves& M, float Rate)
 	return 0;
 }
 
+/// Into a skiff, rowing off and turning: how far the hands are from the oars and the hips from the bench.
+static int Rowed(const Moves& M, float Rate)
+{
+	Watch One(M, 7, Rate);
+	One.For(0.5f, 0);
+	One.S.bRows = true;
+	One.S.bOnGround = false;
+	float Hands = 0, Hips = 0, Soles = 9, Knees = 9;
+	for (float T = 0; T < 3; T += One.S.Seconds)
+	{
+		One.Go(3, 0, 0.5f);
+		const std::vector<Place>& Now = One.Body.Now;
+		for (int K = 0; K < 2; ++K)
+		{
+			const float Out = K ? -1.f : 1.f;
+			const Vec From{Out * 0.30f, 0.75f, 0.10f}, Along = (Vec{Out * 2.0f, 0.22f, 0.45f} - From).Unit();
+			const Vec Off = Now[M.Arm[K][Wrist]].P - From;
+			Hands = std::max(Hands, (Off - Along * Off.Dot(Along)).Length());
+			Soles = std::min(Soles, Now[M.Leg[K][Ball]].P.Y - M.Rest[M.Leg[K][Ball]].P.Y);
+			Knees = std::min(Knees, Now[M.Leg[K][Calf]].P.Y);
+		}
+		const Vec Seat = Now[M.KeyBone[Pelvis]].P;
+		Hips = std::max(Hips, (Seat - Vec{0, 0.55f, -0.15f}).Length());
+	}
+	std::printf("{\"hands\": %f, \"hips\": %f, \"soles\": %f, \"knees\": %f}\n", Hands, Hips, Soles, Knees);
+	return 0;
+}
+
 /// Poses 30 and 10 times a second, pictures at `Rate`: what is drawn in between slides no more than the poses do.
 static int BetweenPoses(const Moves& M, float Rate)
 {
@@ -506,6 +534,7 @@ int main(int Count, char** Args)
 	if (!std::strcmp(Args[2], "idle")) { return Stood(M, Rate); }
 	if (!std::strcmp(Args[2], "reach")) { return Reached(M, Rate); }
 	if (!std::strcmp(Args[2], "climb")) { return Climbed(M, Rate); }
+	if (!std::strcmp(Args[2], "row")) { return Rowed(M, Rate); }
 	if (!std::strcmp(Args[2], "between")) { return BetweenPoses(M, Rate); }
 	if (!std::strcmp(Args[2], "cost")) { return Cost(M, Rate); }
 	if (std::strcmp(Args[2], "doings")) { return 0; }

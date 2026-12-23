@@ -505,6 +505,14 @@ impl Client {
         std::mem::take(&mut self.view.notes)
     }
 
+    /// Tells everything that stands once more, for a listener that comes later.
+    pub fn tell_built_again(&mut self) {
+        let all = self.view.building.all();
+        let told =
+            all.map(|(entity, b)| Note::Built { entity, team: b.team, shape: b.shape.clone() }).collect::<Vec<_>>();
+        self.view.notes.extend(told);
+    }
+
     /// The own body, already where the player wants it to be.
     pub fn me(&self) -> Me {
         self.view.me()
