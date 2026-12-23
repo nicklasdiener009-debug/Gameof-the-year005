@@ -102,6 +102,9 @@ pub fn page(ui: &mut Ui, kit: &Kit, place: Rect, link: &Value, play: bool) -> Op
     } else {
         trying(kit, link, "link.trying", "link.again")
     };
+    // A friend's world that never answered: the usual reasons.
+    let hint = !ended && !before && yes(&link["friend"]);
+    let line = if hint { format!("{line}\n{}", kit.say("link.hint")) } else { line };
     let mend = ended && yes(&link["mend"]);
     let line = if mend { format!("{line}\n{}", kit.say("link.mend_about")) } else { line };
     let mut job = egui::text::LayoutJob::simple(line, Weight::Regular.font(BODY), TEXT, place.width() - 90.0);
