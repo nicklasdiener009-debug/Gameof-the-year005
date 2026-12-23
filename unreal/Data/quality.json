@@ -9,7 +9,7 @@
 				"sg.GlobalIlluminationQuality": 0, "sg.ReflectionQuality": 0, "sg.ShadowQuality": 1, "sg.AntiAliasingQuality": 1, "sg.PostProcessQuality": 1,
 				"sg.EffectsQuality": 1, "sg.FoliageQuality": 1, "sg.ShadingQuality": 1, "sg.ViewDistanceQuality": 1, "sg.TextureQuality": 1,
 				"r.ScreenPercentage": 55, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Nanite.MaxPixelsPerEdge": 2,
-				"r.DistanceFieldShadowing": 0, "r.StaticMeshLODDistanceScale": 1.4,
+				"r.DistanceFieldShadowing": 0, "r.StaticMeshLODDistanceScale": 1.8,
 				"foliage.LODDistanceScale": 0.45, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.55, "ff.Land.Reach": 0.6, "ff.Land.PlantShadows": 0, "ff.Land.PlainWater": 1, "ff.Factory.MovingShadows": 20, "ff.Factory.GoodsShadows": 10
 			}
 		},
@@ -20,7 +20,7 @@
 				"sg.GlobalIlluminationQuality": 1, "sg.ReflectionQuality": 1, "sg.ShadowQuality": 1, "sg.AntiAliasingQuality": 2, "sg.PostProcessQuality": 2,
 				"sg.EffectsQuality": 1, "sg.FoliageQuality": 2, "sg.ShadingQuality": 2, "sg.ViewDistanceQuality": 2, "sg.TextureQuality": 2,
 				"r.ScreenPercentage": 65, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Nanite.MaxPixelsPerEdge": 1,
-				"r.DistanceFieldShadowing": 0, "r.StaticMeshLODDistanceScale": 1,
+				"r.DistanceFieldShadowing": 0, "r.StaticMeshLODDistanceScale": 1.4,
 				"foliage.LODDistanceScale": 0.67, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.8, "ff.Land.Reach": 0.8, "ff.Land.PlantShadows": 0, "ff.Land.PlainWater": 0, "ff.Factory.MovingShadows": 40, "ff.Factory.GoodsShadows": 20
 			}
 		},

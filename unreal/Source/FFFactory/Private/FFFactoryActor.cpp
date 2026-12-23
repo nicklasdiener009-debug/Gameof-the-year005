@@ -227,6 +227,13 @@ void AFFFactory::StillShadows(const FVector& From)
 			View.Copies->ShadowCacheInvalidationBehavior = bMoves ? EShadowCacheInvalidationBehavior::Auto : EShadowCacheInvalidationBehavior::Rigid;
 			View.Copies->MarkRenderStateDirty();
 		}
+		// Every copy stands still there anyway; said for the whole square, it isn't drawn once more for its movement.
+		const bool bStill = Away > MovesWithin;
+		if (bStill != View.bStill)
+		{
+			View.bStill = bStill;
+			View.Copies->SetEvaluateWorldPositionOffset(!bStill);
+		}
 	}
 }
 
@@ -249,6 +256,10 @@ UInstancedStaticMeshComponent* AFFFactory::NewCopies(UStaticMesh* Mesh, const FV
 	Copies->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Copies->SetGenerateOverlapEvents(false);
 	Copies->SetCanEverAffectNavigation(false);
+	// For bounced light Unreal would draw every copy near by once more from its sides, always in full detail: 20 to 25 ms
+	// in a large factory. What is on the screen gives and takes bounced light all the same.
+	Copies->bAffectDynamicIndirectLighting = false;
+	Copies->bAffectDistanceFieldLighting = false;
 	// Every copy has its own level of detail, so one square can hold near and far machines.
 	Copies->bUseGpuLodSelection = true;
 	Copies->SetupAttachment(RootComponent);
