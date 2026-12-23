@@ -570,3 +570,85 @@ fn the_real_map_is_playable() {
     wrong.extend(far_first_places(&content, &map));
     assert!(wrong.is_empty(), "{} faults:\n{}", wrong.len(), wrong.join("\n"));
 }
+
+/// The ground of a map as squares half a metre wide that a body can stand on or not. Far
+/// quicker than `Climbs` on a map of 2 km, and it knows no stairs and no floors.
+struct Floor {
+    n: i32,
+    height: Vec<i32>,
+    closed: Vec<bool>,
+}
+
+impl Floor {
+    fn new(map: &Map) -> Self {
+        let n = (map.land().side() * TILE_CELLS) as i32 * CELL_MM / GRID_MM;
+        let middle = |c: i32| (c - n / 2) * GRID_MM + GRID_MM / 2;
+        let mut all = Self { n, height: vec![0; (n * n) as usize], closed: vec![false; (n * n) as usize] };
+        for i in 0..n * n {
+            let (x, z) = (middle(i % n), middle(i / n));
+            let height = map.height(x, z);
+            all.height[i as usize] = height;
+            let body = Box3 {
+                low: Pos::new(x - HALF_BODY_MM, height + STAIR_MM, z - HALF_BODY_MM),
+                high: Pos::new(x + HALF_BODY_MM, height + TALL_MM, z + HALF_BODY_MM),
+            };
+            let mut closed = map.land().water(x, z).is_some_and(|w| w - height > WADE_MM);
+            map.solids(&body, &mut |b| closed |= body.overlaps(b));
+            all.closed[i as usize] = closed;
+        }
+        all
+    }
+
+    fn at(&self, x: i32, z: i32) -> usize {
+        let square = |v: i32| (v.div_euclid(GRID_MM) + self.n / 2).clamp(0, self.n - 1);
+        (square(z) * self.n + square(x)) as usize
+    }
+
+    /// Every square that a body gets to from here, and back: a step rises less than it is long.
+    fn reach(&self, from: usize) -> Vec<bool> {
+        let n = self.n as usize;
+        let mut found = vec![false; n * n];
+        found[from] = true;
+        let mut next = vec![from];
+        while let Some(at) = next.pop() {
+            let (column, row) = (at % n, at / n);
+            let beside = [
+                (column > 0).then(|| at - 1),
+                (column + 1 < n).then_some(at + 1),
+                (row > 0).then(|| at - n),
+                (row + 1 < n).then_some(at + n),
+            ];
+            for to in beside.into_iter().flatten() {
+                if !found[to] && !self.closed[to] && (self.height[to] - self.height[at]).abs() < STAIR_MM {
+                    found[to] = true;
+                    next.push(to);
+                }
+            }
+        }
+        found
+    }
+}
+
+/// The land of an extraction map of 2 km: from every way in a body gets to every way out and
+/// within reach of every chest.
+#[test]
+#[ignore = "needs the map that `world/build_extraction.py --pack` makes"]
+fn the_extraction_map_is_playable() {
+    let file = std::env::var("FF_EXTRACTION").expect("FF_EXTRACTION names the map pack");
+    let map = Map::from_pack(&content(), &std::fs::read(file).unwrap()).unwrap();
+    let floor = Floor::new(&map);
+    let places = |kind: &str| -> Vec<&Place> { map.places().iter().filter(|p| p.kind == kind).collect() };
+    let (entrances, exits) = (places("entrance"), places("exit"));
+    assert_eq!((entrances.len(), exits.len()), (12, 12));
+    let there = floor.reach(floor.at(entrances[0].x, entrances[0].z));
+    let near = |x: i32, z: i32| {
+        let steps = [-1000, -500, 0, 500, 1000];
+        steps.iter().any(|a| steps.iter().any(|b| there[floor.at(x + a, z + b)]))
+    };
+    for place in entrances.iter().chain(&exits) {
+        assert!(there[floor.at(place.x, place.z)], "no way to the {} at {} {}", place.kind, place.x, place.z);
+    }
+    let lost: Vec<_> =
+        map.blocks().spots.iter().filter(|s| s.kind == "chest" && !near(s.pos.x, s.pos.z)).map(|s| &s.place).collect();
+    assert!(lost.is_empty(), "{} chests out of reach, in {lost:?}", lost.len());
+}
