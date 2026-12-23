@@ -214,6 +214,7 @@
     "Through": {"silent": "what a tool notices; its alarm is Tool.*"},
     "Near": {"silent": "what a tool notices; its alarm is Tool.*"},
     "Seen": {"silent": "what a tool notices; its alarm is Tool.*"},
+    "Scent": {"silent": "what a tool notices; its alarm is Tool.*"},
     "Blow": {"silent": "what a tool notices; its alarm is Tool.*"}
   },
   "Outcome": {
