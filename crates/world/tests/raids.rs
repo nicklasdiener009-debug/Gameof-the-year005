@@ -812,6 +812,10 @@ mod here {
 
     /// Ada's team has a shaping bench with its key part, and the raid has begun.
     fn with_a_part() -> (Game, Vec<PlayerId>, EntityId, ItemId, Pos) {
+        with_a_part_and(|_, _| {})
+    }
+    /// `more` builds further things on Ada's land before the raid.
+    fn with_a_part_and(more: impl FnOnce(&mut Game, Pos)) -> (Game, Vec<PlayerId>, EntityId, ItemId, Pos) {
         let mut name = String::new();
         let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
             let bench = c.find_machine("shaping_bench").unwrap();
@@ -829,6 +833,7 @@ mod here {
         g.act(PlayerCommand::Upgrade { entity: bench });
         let item = g.item(&name);
         g.act(PlayerCommand::PlacePart { machine: bench, item });
+        more(&mut g, a);
         begin(&mut g, &all);
         go(&mut g, all[1], a.x - 1000, a.z);
         (g, all, bench, item, a)
@@ -890,6 +895,158 @@ mod here {
         pull(&mut g, all[1], bench);
         raid_is_over(&mut g);
         assert!(has_part(&g, bench));
+        g.assert_balanced();
+    }
+
+    fn give(g: &mut Game, player: PlayerId, item: &str) -> ItemId {
+        let me = std::mem::replace(&mut g.me, player);
+        g.conjure(&[item]);
+        g.me = me;
+        g.item(item)
+    }
+    fn rang(events: &[Event], tool: EntityId) -> usize {
+        events.iter().filter(|e| matches!(e, Event::AlarmRang { tool: t, .. } if *t == tool)).count()
+    }
+
+    #[test]
+    fn a_beaten_tripwire_stays_quiet_and_the_cutters_are_used_up() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["tripwire_set"]);
+        let a = home(&g, 0);
+        let wire = g.place("tripwire", a.x - 6000, a.z + 8000, 0);
+        begin(&mut g, &all);
+        let eve = all[1];
+        let cutters = give(&mut g, eve, "wire_cutters");
+        let felt = give(&mut g, eve, "clapper_felt");
+        go(&mut g, eve, a.x - 6000, a.z + 5200);
+        let beat = |item| PlayerCommand::BeatTool { structure: wire, item };
+        assert_eq!(g.try_as(eve, beat(felt)), Err(Refusal::NotPossibleHere {}), "the wrong thing for a wire");
+        g.try_as(eve, beat(cutters)).unwrap();
+        assert_eq!(held(&g, eve, cutters), 19, "one of a stack of 20");
+        assert_eq!(held(&g, eve, felt), 20);
+        g.w.take_events();
+        seconds(&mut g, 5);
+        let events = g.w.take_events();
+        assert!(events.contains(&Event::ToolBeaten { tool: wire }));
+        go(&mut g, eve, a.x - 6000, a.z + 8000);
+        seconds(&mut g, 2);
+        assert_eq!(rang(&g.w.take_events(), wire), 0);
+        g.assert_balanced();
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+    }
+
+    #[test]
+    fn geese_hear_a_raider_and_soft_boots_get_closer() {
+        for (boots, heard) in [(false, 1), (true, 0)] {
+            let (mut g, all) = at_war(&[("Eve", 1)]);
+            g.conjure(&["timber_frame", "iron_wire", "fodder"]);
+            let a = home(&g, 0);
+            let pen = g.place("goose_pen", a.x - 6000, a.z + 14_000, 0);
+            begin(&mut g, &all);
+            if boots {
+                give(&mut g, all[1], "soft_boots");
+            }
+            g.w.take_events();
+            // About 8 metres from the pen. Standing there, geese call every 30 seconds.
+            go(&mut g, all[1], a.x - 6000, a.z + 6000);
+            g.w.take_events();
+            seconds(&mut g, 31);
+            assert_eq!(rang(&g.w.take_events(), pen), heard, "soft boots: {boots}");
+        }
+    }
+
+    #[test]
+    fn the_homing_stone_takes_a_raider_home() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (eve, a, b) = (all[1], home(&g, 0), home(&g, 1));
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x - 1000, a.z);
+        assert_eq!(g.try_as(eve, PlayerCommand::UseHomingStone {}), Err(Refusal::NoSuchThing {}), "no stone yet");
+
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let me = std::mem::replace(&mut g.me, all[1]);
+        g.conjure(&["homing_core", "marble_slab"]);
+        g.walk(b.x, b.z);
+        g.place("homing_stone", b.x + 4000, b.z, 0);
+        g.me = me;
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x - 1000, a.z);
+        assert_eq!(raiders(&g), [eve]);
+        g.try_as(eve, PlayerCommand::UseHomingStone {}).unwrap();
+        seconds(&mut g, 25);
+        assert!(raiders(&g).is_empty());
+        assert!(g.w.players().get(eve).unwrap().pos.within(b, 3000), "at home");
+        g.assert_balanced();
+    }
+
+    /// A portcullis two metres from Ada's bench.
+    fn with_a_gate() -> (Game, Vec<PlayerId>, EntityId, EntityId, ItemId, Pos) {
+        let mut gate = None;
+        let (g, all, bench, item, a) = with_a_part_and(|g, a| {
+            g.conjure(&["iron_grate", "gearbox", "iron_chain"]);
+            gate = Some(g.place("portcullis", a.x - 5000, a.z + 8000, 0));
+        });
+        (g, all, bench, gate.unwrap(), item, a)
+    }
+    fn down(g: &Game, gate: EntityId) -> bool {
+        g.w.building().shut(gate) == Some(true)
+    }
+
+    #[test]
+    fn a_portcullis_falls_when_a_part_is_pulled_and_rises_by_itself() {
+        let (mut g, all, bench, gate, _, _) = with_a_gate();
+        assert!(!down(&g, gate));
+        pull(&mut g, all[1], bench);
+        assert!(down(&g, gate));
+        let open = PlayerCommand::SetDoor { entity: gate, shut: false };
+        let near = home(&g, 0);
+        go(&mut g, all[0], near.x - 5000, near.z + 6500);
+        assert_eq!(g.try_as(all[0], open), Err(Refusal::Busy {}), "not even the owners");
+        seconds(&mut g, 125);
+        assert!(!down(&g, gate));
+    }
+
+    #[test]
+    fn a_wedge_or_the_part_coming_back_raises_a_portcullis() {
+        let (mut g, all, bench, gate, _, a) = with_a_gate();
+        let eve = all[1];
+        let wedge = give(&mut g, eve, "iron_wedge");
+        pull(&mut g, eve, bench);
+        go(&mut g, eve, a.x - 5000, a.z + 6500);
+        g.try_as(eve, PlayerCommand::BeatTool { structure: gate, item: wedge }).unwrap();
+        seconds(&mut g, 5);
+        assert!(!down(&g, gate), "wedged");
+        g.assert_balanced();
+
+        let (mut g, all, bench, gate, _, _) = with_a_gate();
+        pull(&mut g, all[1], bench);
+        g.try_as(all[1], PlayerCommand::DropPart {}).unwrap();
+        let ada = all[0];
+        let near = home(&g, 0);
+        go(&mut g, ada, near.x - 1500, near.z);
+        g.try_as(ada, PlayerCommand::PickUpPart {}).unwrap();
+        seconds(&mut g, 1);
+        assert!(!down(&g, gate), "the part is back");
+    }
+
+    #[test]
+    fn a_touchstone_tells_a_real_machine_and_a_false_one_gives_nothing() {
+        let mut heart = None;
+        let (mut g, all, bench, _, a) = with_a_part_and(|g, a| {
+            g.conjure(&["hollow_heart"]);
+            heart = Some(g.place("false_heart", a.x - 5000, a.z + 5000, 0));
+        });
+        let (eve, heart) = (all[1], heart.unwrap());
+        let stone = give(&mut g, eve, "touchstone");
+        g.try_as(eve, PlayerCommand::BeatTool { structure: bench, item: stone }).unwrap();
+        g.w.take_events();
+        seconds(&mut g, 5);
+        assert!(g.w.take_events().contains(&Event::WasReal { machine: bench }));
+        go(&mut g, eve, a.x - 4000, a.z + 4000);
+        g.try_as(eve, PlayerCommand::Steal { machine: heart }).unwrap();
+        g.w.take_events();
+        seconds(&mut g, 5);
+        assert!(g.w.take_events().contains(&Event::WasFalse { machine: heart }));
         g.assert_balanced();
     }
 }

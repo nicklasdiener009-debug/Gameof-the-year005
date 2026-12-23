@@ -6,20 +6,12 @@ use crate::commands::{Who, HAND_REACH_MM};
 use crate::World;
 use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, RaidSide, Refusal, SiteChange, Stack, TeamId};
 use ff_base::{wire_struct, Pos, STEPS_PER_TICK, TICKS_PER_SECOND};
-use ff_building::{Built, Shape};
+use ff_building::Shape;
 use ff_content::{Content, Form, ItemId};
 use ff_factory::Factory;
 use ff_players::{body, Bag, Player};
-use ff_raids::{KeyPart, RaidId, Side, Sign, Standing, Tool, WallNow};
-use std::collections::{BTreeMap, BTreeSet};
-
-/// So near to the middle of a tripwire one has walked into it.
-const WIRE_MM: u64 = 2500;
-
-struct Placed {
-    on: Standing,
-    pos: Pos,
-}
+use ff_raids::{KeyPart, RaidId, Side, Tool, WallNow};
+use std::collections::BTreeMap;
 
 /// Ids that a lobby gives out are below this.
 const OWN_RAIDS: u64 = 1 << 63;
@@ -187,59 +179,10 @@ impl World {
         }
         self.let_in_and_out(now);
         self.ring_alarms();
+        self.work_gates();
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.mend_walls();
             self.hand_out();
-        }
-    }
-
-    /// The team's alarms that stand in the world.
-    fn alarms_of(&self, team: TeamId) -> Vec<Placed> {
-        let alarm = |(id, built): (EntityId, &Built)| {
-            let Shape::Block { kind: BuildKind::Structure { id: kind }, pos, .. } = built.shape else { return None };
-            let tool = match self.content.structure(kind)?.id.as_str() {
-                "tripwire" => Tool::Tripwire {},
-                "alarm_bell" => Tool::Bell {},
-                "mirror_tower" => Tool::Mirror {},
-                _ => return None,
-            };
-            Some(Placed { on: Standing { id, tool, site: built.site, owner: built.team }, pos })
-        };
-        self.building.all().filter(|(_, b)| b.team == team).filter_map(alarm).collect()
-    }
-
-    /// Wires and watchtowers look out for raiders. Bells hear blows, see `strike_wall`.
-    fn ring_alarms(&mut self) {
-        let raiders: Vec<(PlayerId, TeamId)> = self.hours.raids.visitors().map(|(p, _, team)| (p, team)).collect();
-        let teams: BTreeSet<TeamId> = raiders.iter().map(|(_, team)| *team).collect();
-        for team in teams {
-            let alarms = self.alarms_of(team);
-            let there: Vec<(PlayerId, Pos)> = raiders
-                .iter()
-                .filter(|(_, t)| *t == team)
-                .filter_map(|(p, _)| Some((*p, self.players.get(*p)?.pos)))
-                .collect();
-            let count = there.len().min(255) as u8;
-            for alarm in &alarms {
-                let bell = alarms.iter().find(|a| a.on.tool == Tool::Bell {} && a.on.site == alarm.on.site);
-                for (player, pos) in &there {
-                    let sign = match alarm.on.tool {
-                        Tool::Tripwire {} if pos.within(alarm.pos, WIRE_MM) => Sign::Through,
-                        Tool::Mirror {} => Sign::Seen { mm: alarm.pos.distance(*pos), raiders: count },
-                        _ => continue,
-                    };
-                    self.ring(*player, alarm.on, sign, bell.map(|b| b.on.id));
-                }
-            }
-        }
-    }
-
-    fn ring(&mut self, raider: PlayerId, on: Standing, sign: Sign, bell: Option<EntityId>) {
-        let now = self.tick();
-        let hours = &mut self.hours;
-        if let Some(alarm) = hours.raids.notice(&hours.rules, now, raider, on, sign, bell) {
-            let event = Event::AlarmRang { tool: alarm.tool, site: alarm.site, raiders: alarm.raiders };
-            self.tell_team(on.owner, event);
         }
     }
 
@@ -409,7 +352,7 @@ impl World {
         owner.is_some() && self.hours.raids.visitors().any(|(player, _, team)| player == who.id && Some(team) == owner)
     }
 
-    fn within_reach(&self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+    pub(crate) fn within_reach(&self, who: Who, entity: EntityId) -> Result<(), Refusal> {
         let far = self.building.distance(&self.content, entity, who.pos).ok_or(Refusal::NoSuchThing {})?;
         (far <= HAND_REACH_MM).then_some(()).ok_or(Refusal::TooFar {})
     }
@@ -437,9 +380,7 @@ impl World {
             self.tell_team(owner, Event::WallAttacked { structure: wall });
         }
         if let Some(site) = self.building.get(wall).map(|b| b.site) {
-            for bell in self.alarms_of(owner).into_iter().filter(|a| a.on.tool == Tool::Bell {} && a.on.site == site) {
-                self.ring(who.id, bell.on, Sign::Blow, None);
-            }
+            self.bells_ring(who.id, owner, site);
         }
         if blow.breaks {
             self.hours.raiders.broken.insert(wall, 0);
@@ -558,6 +499,11 @@ impl World {
     pub(crate) fn steal(&mut self, who: Who, machine: EntityId) -> Result<(), Refusal> {
         let owner = self.building.get(machine).ok_or(Refusal::NoSuchThing {})?.team;
         self.within_reach(who, machine)?;
+        if let Some(heart) = self.placed(machine).filter(|p| p.on.tool == Tool::FalseHeart {}) {
+            let now = self.tick();
+            let hours = &mut self.hours;
+            return hours.raids.steal_false(&hours.rules, now, who.id, heart.on, PULL_PCT);
+        }
         let part = part_in(&self.content, &self.factory, machine);
         let now = self.tick();
         let hours = &mut self.hours;
@@ -621,6 +567,9 @@ impl World {
                 self.count(|b| &mut b.spent, &[(part.item, 1)]);
             }
             None => add(self.hours.raiders.returned.entry(m.raided).or_default(), Goods::from([(part.item, 1)])),
+        }
+        if let Some(site) = self.building.get(machine).map(|b| b.site) {
+            self.raise_gates(m.raided, site);
         }
         self.tell_team(m.raided, Event::PartBack { machine });
     }
