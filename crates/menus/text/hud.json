@@ -1,5 +1,11 @@
 {
 	"hud.lesson": "{n} of {of}",
+	"hud.old.old_workshop": "An old workshop",
+	"hud.old.wreck": "A wreck",
+	"hud.old.ruin": "A ruin",
+	"hud.old.near": "{distance} to the {way}. An old machine may lie there.",
+	"hud.old.search": "Stay and work out how it was built: {n} %",
+	"hud.old.not_yet": "You can't make sense of it yet. Come back when your team knows more.",
 	"hud.notebook": "{key}: open the notebook",
 	"hud.next": "Next: {name}. Unlock it with {key}.",
 	"hint.for": "For the {for}: {hint}",

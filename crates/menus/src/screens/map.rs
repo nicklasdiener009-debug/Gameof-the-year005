@@ -89,7 +89,7 @@ fn letter(column: usize) -> char {
     char::from(b'A' + (column % 26) as u8)
 }
 
-fn metres(kit: &Kit, far: f32) -> String {
+pub(crate) fn metres(kit: &Kit, far: f32) -> String {
     if far < 995.0 {
         kit.words.with("map.metres", &[("n", &kit.words.number(f64::from((far / 10.0).round() * 10.0), 0))])
     } else {
@@ -98,7 +98,7 @@ fn metres(kit: &Kit, far: f32) -> String {
 }
 
 /// The way to something, as one of eight winds.
-fn way(kit: &Kit, to: Vec2) -> String {
+pub(crate) fn way(kit: &Kit, to: Vec2) -> String {
     let eighth = (to.x.atan2(to.y) / TAU * 8.0).round().rem_euclid(8.0) as usize;
     kit.say(&format!("map.way.{eighth}"))
 }

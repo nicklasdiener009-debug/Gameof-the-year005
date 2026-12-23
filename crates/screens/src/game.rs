@@ -288,6 +288,7 @@ pub struct Game {
     pub deeds: Deeds,
     pub raid: Raid,
     pub clocks: Vec<ClockState>,
+    pub old_machine: Option<crate::map::OldMachine>,
     /// None before the first raid hour.
     pub raid_report: Option<RaidReport>,
     pub wall_stores: Vec<WallStore>,

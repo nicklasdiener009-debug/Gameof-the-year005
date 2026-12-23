@@ -3,11 +3,13 @@
 //! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
 //! taking down many things at once and what waits then, `sites.rs` whose site is whose,
+//! `blueprints.rs` old machines that give plans,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
 //! `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
+mod blueprints;
 mod carts;
 mod commands;
 mod defences;
@@ -22,6 +24,7 @@ mod sites;
 mod state;
 mod travel;
 
+pub use blueprints::Hunt;
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
@@ -62,6 +65,7 @@ pub struct World {
     carts: Carts,
     fights: Fights,
     parcels: BTreeMap<EntityId, Parcel>,
+    hunts: blueprints::Hunts,
     sites: Sites,
     hours: RaidHours,
     expedition: Option<round::Expedition>,
@@ -101,6 +105,7 @@ impl World {
             carts,
             fights,
             parcels: BTreeMap::new(),
+            hunts: BTreeMap::new(),
             sites,
             hours,
             expedition: None,
@@ -170,6 +175,7 @@ impl World {
             self.tick_raids();
             self.tick_raiders();
         }
+        self.hunt_blueprints();
     }
 
     pub fn step(&self) -> u64 {

@@ -4,6 +4,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
+use crate::screens::map;
 use crate::{Door, Play};
 use egui::{pos2, vec2, Align2, Color32, Id, Painter, Pos2, Rect, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
@@ -21,6 +22,7 @@ const WOUNDS: usize = 3;
 pub struct Hud {
     lesson: Value,
     body: Value,
+    old_machine: Value,
     /// The answer to the plan kept on the screen.
     plan: Value,
     since: f64,
@@ -45,6 +47,7 @@ impl Hud {
         }
         self.lesson = lesson;
         self.body = door.ask(&json!({"ask": "body"}));
+        self.old_machine = door.ask(&json!({"ask": "old_machine"}));
     }
 
     pub fn show(&self, ui: &Ui, kit: &Kit, play: &Play, now: f64) {
@@ -54,6 +57,7 @@ impl Hud {
         self.plan(&p, kit, screen);
         hands(&p, kit, play, screen);
         self.wounds(&p, kit, play, screen);
+        self.old(&p, kit, screen);
     }
 
     /// A leaf from the notebook: the lesson and its tasks. After a while only the tasks stay.
@@ -152,6 +156,38 @@ impl Hud {
         }
         for (y, done) in marks {
             tick(kit, &p, at + vec2(1.0, y + 2.0), done.map_or(0.0, |at| ((now - at) / 0.5) as f32));
+        }
+    }
+
+    /// Where an old machine lies close by, and how far the search of it is.
+    fn old(&self, p: &Painter, kit: &Kit, screen: Rect) {
+        let m = &self.old_machine;
+        let kind = text_of(&m["kind"]);
+        if kind.is_empty() {
+            return;
+        }
+        let w = &kit.words;
+        let to = vec2(num(&m["dx"]) as f32, num(&m["dz"]) as f32);
+        let (there, percent) = (yes(&m["there"]), num(&m["percent"]));
+        let what = if !there {
+            w.with("hud.old.near", &[("distance", &map::metres(kit, to.length())), ("way", &map::way(kit, to))])
+        } else if percent < 100.0 {
+            w.with("hud.old.search", &[("n", &w.number(percent, 0))])
+        } else {
+            w.say("hud.old.not_yet")
+        };
+        let searching = there && percent < 100.0;
+        let tall = if searching { 90.0 } else { 70.0 };
+        let wide = 2.0 * LEAF;
+        let on = Rect::from_min_size(pos2(screen.center().x - wide / 2.0, screen.top() + 16.0), vec2(wide, tall));
+        kit.look.plate(p, "leaf", on.expand(4.0));
+        let at = on.min + vec2(16.0, 0.0);
+        let title = w.say(&format!("hud.old.{kind}"));
+        kit.write_in(p, at + vec2(0.0, 8.0), wide - 32.0, &title, BIG, HEAD, Weight::Title);
+        kit.write_in(p, at + vec2(0.0, 40.0), wide - 32.0, &what, SMALL, TEXT, Weight::Medium);
+        if searching {
+            let bar = Rect::from_min_size(at + vec2(0.0, 66.0), vec2(wide - 32.0, 13.0));
+            kit.bar(p, bar, percent as f32 / 100.0, GOLD);
         }
     }
 

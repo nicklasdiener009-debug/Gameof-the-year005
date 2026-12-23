@@ -91,6 +91,9 @@ messages! {
         /// Parcels of the own team in sight: those that are new, fell or had something
         /// taken out, and those that are gone.
         32 Parcels { list: Vec<ParcelSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// The old machines the team has learned from, by x and z, and the one this player
+        /// stands at with how far the search is in percent, whenever that changes.
+        40 OldMachines { searched: Vec<(i32, i32)>, at: Option<(i32, i32)>, percent: u8 } Reliable 16 * 1024;
     }
 }
 
@@ -517,6 +520,7 @@ impl ServerMessage {
                 parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
+            Self::OldMachines { searched, percent, .. } => searched.len() <= MOST_ENTRIES && *percent <= 100,
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
                 let n = &news;

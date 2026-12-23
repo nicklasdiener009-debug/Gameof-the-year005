@@ -33,11 +33,13 @@ const FIGHTS: u32 = 10;
 const PARCELS: u32 = 11;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
+/// What teams have learned from old machines. Worlds from before have none.
+const BLUEPRINTS: u32 = 24;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 13] = [
+const LAYOUTS: [(u32, u16); 14] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -51,8 +53,9 @@ const LAYOUTS: [(u32, u16); 13] = [
     (PARCELS, 1),
     (TRIPS, 1),
     (ROUND, 1),
+    (BLUEPRINTS, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 4;
+const SITES_FROM: usize = LAYOUTS.len() - 5;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -95,10 +98,12 @@ impl World {
     }
 
     pub fn section_count(&self) -> usize {
-        self.parcels_at()
-            + usize::from(!self.parcels.is_empty())
-            + usize::from(self.travel.is_some())
-            + usize::from(self.expedition.is_some())
+        self.parcels_at() + self.optional().filter(|there| *there).count()
+    }
+
+    /// Which of the sections behind the sites are there, in the order of `LAYOUTS`.
+    fn optional(&self) -> impl Iterator<Item = bool> {
+        [!self.parcels.is_empty(), self.travel.is_some(), self.expedition.is_some(), !self.hunts.is_empty()].into_iter()
     }
 
     /// The place behind the sites.
@@ -112,10 +117,11 @@ impl World {
         let out = &mut bytes;
         let (entry, site) = if place < self.parcels_at() {
             (place.min(SITES_FROM), place.saturating_sub(SITES_FROM) as u16)
-        } else if place == self.parcels_at() && !self.parcels.is_empty() {
-            (SITES_FROM + 1, 0)
         } else {
-            (SITES_FROM + 2 + usize::from(self.expedition.is_some()), 0)
+            // Each of these is only there when there is something.
+            let there = self.optional().enumerate().filter(|(_, there)| *there);
+            let which = there.map(|(n, _)| n).nth(place - self.parcels_at()).expect("section");
+            (SITES_FROM + 1 + which, 0)
         };
         let (id, version) = LAYOUTS[entry];
         match id {
@@ -136,6 +142,7 @@ impl World {
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
+            BLUEPRINTS => self.hunts.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -158,6 +165,7 @@ impl World {
         let round = parts.remove(&(ROUND, 0));
         let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
+        let hunts = parts.remove(&(BLUEPRINTS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -199,6 +207,9 @@ impl World {
         }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
+        }
+        if let Some(bytes) = hunts {
+            world.hunts = read("blueprints", bytes, names, Wire::get)?;
         }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
@@ -252,6 +263,7 @@ impl World {
             return Err(format!("cart {}: its number is taken", id.0));
         }
         self.parcels_fit()?;
+        self.hunts_fit()?;
         let standing = self.players.all().filter(|(_, p)| !p.here && !p.put_away).map(|(id, _)| id);
         if !standing.eq(self.left.keys().copied()) || self.left.values().any(|left| *left > self.step) {
             return Err("players: it is not clear who is away since when".into());

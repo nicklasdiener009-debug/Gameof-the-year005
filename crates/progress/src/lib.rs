@@ -196,6 +196,15 @@ impl Progress {
         Ok(Done::Unlocked(unlock))
     }
 
+    /// The plans and recipes that are only ever found and that this team could use now, in
+    /// the order of the content.
+    pub fn could_find<'a>(&'a self, content: &'a Content, team: TeamId) -> impl Iterator<Item = UnlockId> + 'a {
+        let known = self.teams.get(&team);
+        let ids = (0..content.unlocks.len()).map(|i| UnlockId(i as u16));
+        let found = ids.filter(|u| content.unlock(*u).is_some_and(|u| u.how == How::Found));
+        found.filter(move |u| known.is_some_and(|t| t.may_get(content, *u).is_ok()))
+    }
+
     /// What the market sells to this team at this moment.
     pub fn offers(&self, content: &Content, team: TeamId, now: u64) -> Result<Vec<Offer>, Refusal> {
         Ok(self.known(team)?.offers(content, now))
