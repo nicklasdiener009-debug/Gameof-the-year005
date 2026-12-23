@@ -377,6 +377,12 @@ def check_links(data, problems):
             where = f"{kind}/{entry['id']}"
             if "stage" in entry:
                 ref(where, "stages", entry["stage"])
+            if kind == "parts":
+                for fit in entry["fits"]:
+                    ref(f"{where}.fits", "machines", fit["machine"])
+                eats = ref(f"{where}.supply", "items", entry["supply"]["item"]) if "supply" in entry else None
+                if eats and eats["form"] != "solid":
+                    problems.append(f"{where}: the supply {entry['supply']['item']} must be solid")
             for field in ("inputs", "outputs", "build_cost", "delivery", "cost", "fuels", "goods", "change_cost"):
                 for s in entry.get(field, ()):
                     item = ref(f"{where}.{field}", "items", s["item"])

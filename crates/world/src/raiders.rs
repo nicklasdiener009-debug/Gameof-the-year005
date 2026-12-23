@@ -214,8 +214,12 @@ impl World {
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.mend_walls();
             self.feed_walls();
-            self.aid_machines();
             self.hand_out();
+        }
+        // Not in the ticks whose sites the players compare with their own: this comes after the factories, so a
+        // copy that is right would seem wrong and be sent anew.
+        if now % TICKS_PER_SECOND == TICKS_PER_SECOND / 2 {
+            self.aid_machines();
         }
     }
 
