@@ -52,7 +52,7 @@ SIZE = 2048
 FINE = {1: 1.0, 2: .5, 3: .36}      # how finely the picture shows each level, against level 1
 # What may be missing in a level that is not written by hand, see lost(): up to the first its parts by themselves do,
 # beyond that a skin round the masses is made, and beyond the second even that is refused.
-GAPS, HOLES = {1: .1, 2: .25}, {1: .15, 2: .3}
+GAPS, HOLES = {1: .1, 2: .25}, {1: .15, 2: .35}
 GLOW = 5.0                          # strength of the glow where its picture is white
 V = Vector
 
@@ -843,6 +843,7 @@ def spread(picture, good):
 def save(out, folder, name):
     good = out["good"]
     colour, orm, glow, normal = (spread(out[k][..., :3], good) for k in ("colour", "orm", "glow", "normal"))
+    normal[normal[..., 2] < .72] = .5, .5, 1    # more than about 64 degrees off its face: would be black, so plain
     orm = np.stack([1 - np.clip(orm[..., 0], 0, 1) * .8, orm[..., 1], orm[..., 2]], -1)
 
     def srgb(c):
