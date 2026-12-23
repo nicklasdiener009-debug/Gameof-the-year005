@@ -170,6 +170,14 @@ class Checks(unittest.TestCase):
                     path = name.replace("../", "")
                     self.assertEqual(check.affected([path]), list(check.STEPS), f"{file}: {name}")
 
+    def test_the_server_parts_divide_the_programs(self):
+        programs = check.server_programs()
+        parts = [[p for p in programs if check.in_part(p, part)] for part in range(len(check.SERVER_PARTS) + 1)]
+        self.assertEqual(sorted(sum(parts, [])), sorted(programs))
+        names = [p[-1] for p in programs]
+        for name in sum(check.SERVER_PARTS, ()):
+            self.assertIn(name, names, "a program that is gone or renamed")
+
     def test_every_test_program_of_the_server_runs(self):
         programs = check.server_programs()
         files = [f.stem if f.is_file() else f.name for f in (check.ROOT / "crates/server/tests").iterdir()
