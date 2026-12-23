@@ -440,6 +440,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-crossing-tests"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
+ "ff-expeditions",
+ "ff-ledger",
+ "ff-protocol",
+ "ff-terrain",
+ "ff-world",
+]
+
+[[package]]
 name = "ff-drawing"
 version = "0.1.0"
 

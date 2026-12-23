@@ -139,7 +139,14 @@ fn member(ui: &mut Ui, kit: &Kit, m: &Value, phase: &str) {
     }
     let name = on.left_center() + vec2(48.0, -10.0);
     let weight = if yes(&m["me"]) { Weight::Bold } else { Weight::Medium };
-    kit.write_in(p, name, on.width() - wide - 90.0, text_of(&m["name"]), BODY, TEXT, weight);
+    // The game knows no names yet.
+    let known = text_of(&m["name"]);
+    let shown = match () {
+        () if !known.is_empty() => known.to_owned(),
+        () if yes(&m["me"]) => kit.say("raid.you"),
+        () => kit.say("raid.teammate"),
+    };
+    kit.write_in(p, name, on.width() - wide - 90.0, &shown, BODY, TEXT, weight);
 }
 
 fn bonus(kit: &Kit, of: &Value) -> String {

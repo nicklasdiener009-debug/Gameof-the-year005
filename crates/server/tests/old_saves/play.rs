@@ -571,6 +571,8 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     let cleo = s.join("Cleo", 0);
     s.run(30);
     s.server(ServerCommand::Leave { player: cleo });
+    let player = s.join("traveller", 0);
+    s.server(ServerCommand::Depart { player, home: 1, host: 2 });
     s.server(ServerCommand::Started { epoch: 2 });
     let (ada, ben) = (s.join("Ada", 0), s.join("Ben", 0));
     let (dora, emil, fay) = (s.join("Dora", 1), s.join("Emil", 1), s.join("Fay", 1));
@@ -698,4 +700,23 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
         sorter,
     };
     (s, things)
+}
+
+/// The other kind of world has no factory game to play first.
+pub fn expedition(content: Content) -> Script {
+    use ff_api::{Arrival, Size, TripId};
+    let mut s = Script::new(content.clone());
+    s.go_on_with(content);
+    s.server(ServerCommand::Started { epoch: 1 });
+    s.server(ServerCommand::OpenRound { size: Size::Duo {} });
+    let item = s.content.find_item("plank").unwrap();
+    let mut group = vec![];
+    for (team, name) in [(0, "red"), (1, "blue")] {
+        let player = s.join(name, team);
+        let trip = TripId { home: 2, epoch: 1, counter: player.0 };
+        group.push(Arrival { player, trip, goods: [(item, 1)].into() });
+    }
+    s.server(ServerCommand::Admit { group });
+    assert_eq!(s.game.world.bodies().count(), 2);
+    s
 }

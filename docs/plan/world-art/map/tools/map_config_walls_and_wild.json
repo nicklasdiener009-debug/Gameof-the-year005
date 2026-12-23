@@ -76,6 +76,12 @@
     "count": 120,
     "min_spacing_m": 420
   },
+  "first_places": [
+    {"_note": "Of each home site the best place of these moves close to where the team appears. Degrees clockwise from north.", "radius_m": 55,
+     "resources": {"iron_ore_vein": 0, "barley_field": 120, "oak_log_grove": 240}},
+    {"radius_m": 120,
+     "resources": {"copper_ore_vein": 45, "limestone_vein": 135, "clay_vein": 225, "flax_field": 315}}
+  ],
   "players_per_team_max": 4,
   "variant": "wild_lands",
   "wild_lands": {

@@ -814,3 +814,34 @@ fn a_belt_gets_faster_under_its_goods() {
     );
     g.assert_balanced();
 }
+
+/// A better mine head goes over the old one. Its belt stays, shorter by the difference of
+/// their ports, and goes on carrying.
+#[test]
+fn a_better_mine_goes_over_the_old_one() {
+    let mut g = Game::new(easy_content(true));
+    g.conjure(&["plank", "peg", "rope", "timber_beam", "iron_strap"]);
+    let (_, ore) = g.deposit(g.item("iron_ore")).unwrap();
+    g.walk(ore.x, ore.z + 6000);
+    let mine = g.place("mine_head_1", ore.x, ore.z, 0);
+    let chest = g.place("chest", ore.x, ore.z + 9000, 0);
+    g.connect("belt_1", port(mine, 0), port(chest, 0));
+    let belt = g.newest();
+    g.run(1800);
+    let length = |g: &Game, e| g.w.factory().belt_view(e).unwrap().travel;
+    let was = length(&g, belt);
+    g.conjure(&["braced_frame", "steel_bar", "windlass"]);
+    let kind = MachineId(g.w.content().machines.iter().position(|m| m.id == "mine_head_2").unwrap() as u16);
+    g.act(PlayerCommand::Refit { entity: mine, kind });
+    let new = g.newest();
+    assert_ne!(new, belt);
+    assert!(length(&g, new) < was);
+    assert!(g.w.building().get(belt).is_none());
+    g.assert_balanced();
+    let there = g.inside(chest, "iron_ore");
+    g.run(1800);
+    assert!(g.inside(chest, "iron_ore") > there);
+    g.assert_balanced();
+    let again = Command::Player { player: g.me, command: PlayerCommand::Refit { entity: mine, kind } };
+    assert_eq!(g.w.apply(&again), Err(Refusal::Invalid {}));
+}
