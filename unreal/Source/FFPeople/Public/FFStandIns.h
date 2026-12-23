@@ -7,7 +7,7 @@ class UStaticMesh;
 class UStaticMeshComponent;
 
 /// Jointed figures of plain shapes for the others: walking, looking, busy, holding, dressed, fighting, until they are drawn properly.
-/// Bodies only while AFFPeople has no pack; sword fighters always. It decides nothing: all of it comes from the library.
+/// Only while AFFPeople has no pack. It decides nothing: all of it comes from the library.
 UCLASS()
 class FFPEOPLE_API AFFStandIns : public AActor
 {
