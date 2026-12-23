@@ -215,6 +215,7 @@ A C header, so every engine can use it. No callbacks and no shared memory that b
     ff_look, ff_click, ff_hold, ff_rotate     what the player points at, its ghost, building it
     ff_land, ff_tile, ff_catalogue            for the start: ground, ore, everything there is
     ff_can, ff_machine, ff_belt, ff_height    questions: "can I build here", what is in it
+    ff_way(handle, from, to)                  a way round what is built, for those who are only drawn
 
 The header is `crates/client-core/include/ff_client.h`. Without an address, `ff_open` gives a small made-up land without a server.
 

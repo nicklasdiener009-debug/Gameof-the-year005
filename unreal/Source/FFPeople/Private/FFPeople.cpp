@@ -538,7 +538,25 @@ void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame,
 		}
 		for (int32 Index = 0; Index < FFVillage::Count(Is.town != 0); ++Index)
 		{
-			const FFVillage::Pose Now = FFVillage::At(Is.town != 0, uint32(Place + 1), Index, Time);
+			// Round what players have built there.
+			const auto Way = [&Link, East, North](const FFVillage::Point& A, const FFVillage::Point& B)
+			{
+				int32 Points[64];
+				const auto Mm = [](double Metres) { return FMath::RoundToInt32(Metres * 1000.0); };
+				const size_t Count = Link.Library().way(Link.Client(), Mm(East + A.East), Mm(North + A.North), Mm(East + B.East), Mm(North + B.North), Points, 32);
+				std::vector<FFVillage::Point> Path;
+				// More corners than fit: no way, rather than half of one.
+				for (size_t I = 0; Count <= 32 && I < Count; ++I)
+				{
+					Path.push_back({Points[2 * I] / 1000.0 - East, Points[2 * I + 1] / 1000.0 - North});
+				}
+				return Path;
+			};
+			const FFVillage::Pose Now = FFVillage::At(Is.town != 0, uint32(Place + 1), Index, Time, Way);
+			if (Now.bGone)
+			{
+				continue;
+			}
 			FfBody Body = {};
 			Body.player = Villagers + uint32(Place * 32 + Index);
 			const double X = East + Now.East, Z = North + Now.North;

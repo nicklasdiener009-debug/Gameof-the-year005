@@ -1888,6 +1888,30 @@ pub unsafe extern "C" fn ff_settlements(client: *mut FfClient, out: *mut FfSettl
 /// # Safety
 /// See the header.
 #[no_mangle]
+pub unsafe extern "C" fn ff_way(
+    client: *mut FfClient,
+    from_x: i32,
+    from_z: i32,
+    to_x: i32,
+    to_z: i32,
+    points: *mut i32,
+    room: usize,
+) -> usize {
+    unsafe {
+        with(client, 0, |c| {
+            let way = c.client.way((from_x, from_z), (to_x, to_z)).unwrap_or_default();
+            for (i, p) in way.iter().take(room).enumerate().filter(|_| !points.is_null()) {
+                points.add(2 * i).write(p.0);
+                points.add(2 * i + 1).write(p.1);
+            }
+            way.len()
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
 pub unsafe extern "C" fn ff_find(client: *mut FfClient, list: u32, id: *const c_char) -> i32 {
     unsafe {
         with(client, -1, |c| {

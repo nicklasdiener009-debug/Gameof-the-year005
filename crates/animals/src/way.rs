@@ -5,6 +5,8 @@
 //! is nearly everywhere, asking costs one look at the solids along it. Where it is not, a
 //! search on a fine grid goes round, and is remembered until something there changes.
 
+pub mod climb;
+
 use ff_api::{Box3, Ground, Solids};
 use ff_base::Pos;
 use std::cmp::Reverse;
@@ -118,6 +120,18 @@ pub fn free_near(land: Land, spot: Spot, reach: i32) -> Option<Spot> {
         }
     }
     None
+}
+
+/// Whether something of `land` stands where the body would be at `spot`.
+pub fn blocked(land: Land, spot: Spot) -> bool {
+    let at = (i64::from(spot.0), i64::from(spot.1));
+    obstacles(land, at, at).iter().any(|o| o.holds(spot))
+}
+
+/// Whether nothing of `land` is on the straight line from `from` to `to`.
+pub fn clear(land: Land, from: Spot, to: Spot) -> bool {
+    let ends = |f: fn(i32, i32) -> i32| (i64::from(f(from.0, to.0)), i64::from(f(from.1, to.1)));
+    flat(from, to) <= LONGEST_MM && !obstacles(land, ends(i32::min), ends(i32::max)).iter().any(|o| o.crosses(from, to))
 }
 
 /// How long a way is.
@@ -382,6 +396,7 @@ mod tests {
         let spot = free_near(land, (0, 0), 3000).unwrap();
         assert!(spot.0.abs().max(spot.1.abs()) >= 1450, "{spot:?}");
         assert_eq!(free_near(land, (0, 0), 1000), None);
+        assert!(blocked(land, (0, 0)) && !blocked(land, spot));
         let way = Ways::default().find(land, (0, 0), (5000, 0)).unwrap();
         assert_eq!(way.last(), Some(&(5000, 0)));
     }

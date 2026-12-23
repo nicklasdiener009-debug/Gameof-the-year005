@@ -2,10 +2,11 @@
 // The people of the villages and the town: each walks a round of their own, stops, does something small and goes on.
 // Plain C++, so that it is tested without the engine (unreal/Make/test_people.py). Out of the place, the number of the
 // villager and the clock alone: everybody who watches sees the same, and nothing is kept or sent. They are only to
-// look at; no rule of the game knows them.
+// look at; no rule of the game knows them. Where players have built across a round, the library gives the way round.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 #include "FFAnimalMoves.h" // Chance and Smooth
 
@@ -56,13 +57,56 @@ namespace FFVillage
 		Busy What;
 		double Since;   // the clock when that began
 		bool bWalks;
+		bool bGone = false; // no way there: not to be seen on this leg
 	};
+
+	/// Nothing built: straight there.
+	struct Straight
+	{
+		std::vector<Point> operator()(const Point& From, const Point& To) const { return {From, To}; }
+	};
+
+	inline double Length(const std::vector<Point>& Path)
+	{
+		double All = 0;
+		for (size_t I = 1; I < Path.size(); ++I)
+		{
+			All += std::hypot(Path[I].East - Path[I - 1].East, Path[I].North - Path[I - 1].North);
+		}
+		return All;
+	}
+
+	/// Where one is who has gone `Far` metres along the way.
+	inline Point Along(const std::vector<Point>& Path, double Far)
+	{
+		for (size_t I = 1; I < Path.size(); ++I)
+		{
+			const Point &A = Path[I - 1], &B = Path[I];
+			const double Long = std::hypot(B.East - A.East, B.North - A.North);
+			if (Far < Long)
+			{
+				const double Part = std::max(Far, 0.0) / Long;
+				return {A.East + (B.East - A.East) * Part, A.North + (B.North - A.North) * Part};
+			}
+			Far -= Long;
+		}
+		return Path.back();
+	}
+
+	/// The way one looks at that place on the way: from a little behind to a little ahead, so that corners are turned.
+	inline double Facing(const std::vector<Point>& Path, double Far)
+	{
+		const double All = Length(Path);
+		const Point A = Along(Path, std::min(Far - 0.3, All - 0.6)), B = Along(Path, std::max(Far + 0.3, 0.6));
+		return std::atan2(B.East - A.East, B.North - A.North);
+	}
 
 	/// Seconds to get up to speed, and to turn to where one goes next.
 	constexpr double Ramp = 0.5, Turns = 1.2;
 
 	/// `Time` is the clock that everybody shares, in seconds; `Place` tells one village from the next.
-	inline Pose At(bool bTown, uint32_t Place, int Index, double Time)
+	template <class Ways = Straight>
+	inline Pose At(bool bTown, uint32_t Place, int Index, double Time, const Ways& Way = Ways())
 	{
 		const Round& Is = bTown ? Town[Index] : Village[Index];
 		const uint32_t Who = uint32_t(Index);
@@ -84,19 +128,24 @@ namespace FFVillage
 			Into -= Wait[Leg] + Walk[Leg];
 			++Leg;
 		}
-		const auto Way = [&Is](int From)
-		{
-			const Point& A = Is.At[From];
-			const Point& B = Is.At[(From + 1) % Is.Count];
-			return std::atan2(B.East - A.East, B.North - A.North);
-		};
 		const Point& From = Is.At[Leg];
-		const Point& To = Is.At[(Leg + 1) % Is.Count];
-		Pose Now{From.East, From.North, Way(Leg), Busy::Nothing, Time - Into, false};
+		const std::vector<Point> Path = Way(From, Is.At[(Leg + 1) % Is.Count]);
+		Pose Now{From.East, From.North, 0.0, Busy::Nothing, Time - Into, false};
+		// Nobody runs: a way more than twice as long as the leg is not walked.
+		if (Path.size() < 2 || Length(Path) > 2.0 * Long[Leg] + 2.0)
+		{
+			Now.bGone = true;
+			return Now;
+		}
+		// Beside where it was, if somebody has built there.
+		Now.East = Path[0].East;
+		Now.North = Path[0].North;
+		Now.Heading = Facing(Path, 0.0);
 		if (Into < Wait[Leg])
 		{
 			// Still the way they came, then round to the way they go.
-			const double Came = Way((Leg + Is.Count - 1) % Is.Count);
+			const std::vector<Point> Last = Way(Is.At[(Leg + Is.Count - 1) % Is.Count], From);
+			const double Came = Last.size() < 2 ? Now.Heading : Facing(Last, Length(Last));
 			const double Turn = std::remainder(Now.Heading - Came, 6.283185307179586);
 			Now.Heading = Came + Turn * FFAnimal::Smooth(Wait[Leg] - Turns, Wait[Leg], Into);
 			const double Pick = FFAnimal::Chance(Place, Who, 20u + uint32_t(Leg));
@@ -111,9 +160,12 @@ namespace FFVillage
 		const double Gone = T < Ramp ? Speed * T * T / (2 * Ramp)
 			: T < Lasts - Ramp     ? Speed * (T - Ramp / 2)
 			                       : Long[Leg] - Speed * (Lasts - T) * (Lasts - T) / (2 * Ramp);
-		const double Part = Gone / Long[Leg];
-		Now.East = From.East + (To.East - From.East) * Part;
-		Now.North = From.North + (To.North - From.North) * Part;
+		// A way round takes the same time, so that the rounds stay in step for everybody.
+		const double Far = Gone / Long[Leg] * Length(Path);
+		const Point Here = Along(Path, Far);
+		Now.East = Here.East;
+		Now.North = Here.North;
+		Now.Heading = Facing(Path, Far);
 		Now.Since = Time - T;
 		Now.bWalks = true;
 		return Now;
