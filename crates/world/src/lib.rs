@@ -10,6 +10,7 @@
 mod abbey;
 mod carts;
 mod commands;
+mod crests;
 mod defences;
 mod fights;
 mod lessons;
@@ -66,6 +67,7 @@ pub struct World {
     parcels: BTreeMap<EntityId, Parcel>,
     /// None for a content that the market's tuning doesn't fit.
     market: Option<ff_economy::Market>,
+    crests: BTreeMap<TeamId, u8>,
     sites: Sites,
     hours: RaidHours,
     expedition: Option<round::Expedition>,
@@ -107,6 +109,7 @@ impl World {
             fights,
             parcels: BTreeMap::new(),
             market,
+            crests: BTreeMap::new(),
             sites,
             hours,
             expedition: None,

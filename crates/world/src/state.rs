@@ -36,11 +36,13 @@ const ROUND: u32 = 14;
 /// The market's prices and what was made and sold since its last bell. Only there once
 /// somebody has.
 const MARKET: u32 = 20;
+/// Chosen maker's marks. Only there when a team has chosen one.
+const CRESTS: u32 = 22;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 14] = [
+const LAYOUTS: [(u32, u16); 15] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -55,8 +57,10 @@ const LAYOUTS: [(u32, u16); 14] = [
     (TRIPS, 1),
     (ROUND, 1),
     (MARKET, 1),
+    (CRESTS, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 5;
+/// The place of `SITE` in `LAYOUTS`.
+const SITES_FROM: usize = 9;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -109,8 +113,13 @@ impl World {
 
     /// The entries of `LAYOUTS` behind the sites that this world has something for.
     fn extras(&self) -> Vec<usize> {
-        let there =
-            [!self.parcels.is_empty(), self.travel.is_some(), self.expedition.is_some(), self.market_state().is_some()];
+        let there = [
+            !self.parcels.is_empty(),
+            self.travel.is_some(),
+            self.expedition.is_some(),
+            self.market_state().is_some(),
+            !self.crests.is_empty(),
+        ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
 
@@ -143,6 +152,7 @@ impl World {
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
             MARKET => out.extend(self.market_state().expect("market section")),
+            CRESTS => self.crests.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -166,6 +176,7 @@ impl World {
         let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
         let market = parts.remove(&(MARKET, 0));
+        let crests = parts.remove(&(CRESTS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -209,6 +220,12 @@ impl World {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
         }
         world.read_market(market).map_err(|e| format!("market: {e}"))?;
+        if let Some(bytes) = crests {
+            world.crests = read("crests", bytes, None, Wire::get)?;
+            if world.crests.values().any(|c| !(1..=ff_api::CRESTS).contains(c)) {
+                return Err("crests: a number is out of range".into());
+            }
+        }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;

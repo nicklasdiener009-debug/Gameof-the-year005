@@ -400,6 +400,9 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.bag = client.slots().iter().flatten().filter_map(stack).collect();
     game.unlocked = client.unlocks().into_iter().filter_map(|u| Some(content.unlock(u)?.id.clone())).collect();
     game.join_code = client.join_code().unwrap_or_default().to_owned();
+    game.mark = client.crest(client.team());
+    let others = client.progress().crests.iter().filter(|c| c.0 != client.team());
+    game.marks_taken = others.map(|c| c.1).collect();
     let team = client.progress();
     game.stage = content.stage(team.stage).map(|s| s.id.clone()).unwrap_or_default();
     let brought =
@@ -754,6 +757,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;
             let unlock = content.find_unlock(text("unlock")).ok_or("invalid")?;
             PlayerCommand::KeepDrawing { clock: ff_content::ClockId(n as u16), unlock }
+        }
+        "mark" => {
+            let crest = wish["mark"].as_u64().and_then(|m| u8::try_from(m).ok()).ok_or("invalid")?;
+            PlayerCommand::SetCrest { crest }
         }
         "raid_agree" => match wish["yes"].as_bool() {
             Some(true) => PlayerCommand::SignUp { hour: client.progress().raid.hour },

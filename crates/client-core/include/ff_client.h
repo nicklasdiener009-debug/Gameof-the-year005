@@ -80,6 +80,7 @@ enum {
     FF_GIVE_FOR_STAGE = 12,  /* id (item), amount */
     FF_SELL = 13,        /* entity (a market hall), id (item), amount */
     FF_BUY = 14,         /* entity (a market hall), id (item), amount */
+    FF_SET_CREST = 54,     /* amount: the maker's mark of the team, 1 to 12 */
     FF_STOP_CRAFTING = 15, /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
     FF_SET_SPEED = 16,   /* entity (a crafter or extractor), amount (percent): see ff_settings */
     FF_RESET_PIN = 17,   /* entity (a generator or gearbox that is FF_PIN_BROKEN); costs nothing */

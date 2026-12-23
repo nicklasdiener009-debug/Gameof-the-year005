@@ -638,6 +638,22 @@ fn both_see_the_raid_hour_and_why_they_can_not_sign_up_yet() {
 }
 
 #[test]
+fn the_makers_mark_one_chooses_is_the_others_too() {
+    let mut g = Game::new("menus-mark");
+    let team = g.stage.players[0].client.team();
+    assert_eq!(g.stage.players[1].client.crest(team), 1, "a team begins with the mark of its number");
+    g.open(0, Screen::Stage);
+    g.open(1, Screen::Stage);
+    g.click(0, "Maker's mark 9");
+    g.run(30);
+    for who in 0..2 {
+        assert_eq!(g.stage.players[who].client.crest(team), 9);
+        assert_eq!(g.ask(who, json!({"ask": "stage"}))["mark"], 9);
+    }
+    assert_eq!(g.desks[0].refused, Vec::<&str>::new());
+}
+
+#[test]
 fn both_see_the_guild_clocks_and_one_far_off_takes_nothing() {
     let mut g = Game::new("menus-clocks");
     (0..2).for_each(|_| g.stage.conjure(0, &["cog_wheel", "rope"]));

@@ -196,6 +196,7 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
                 drawings: c.drawings,
             })
             .collect(),
+        crests: world.crests().collect(),
     }
 }
 
