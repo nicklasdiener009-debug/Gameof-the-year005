@@ -1,7 +1,7 @@
 //! One fighter: what is known about it, and where its blade and body are.
-use crate::numbers::{MAKES, WEAPONS};
 use crate::maths::*;
 use crate::numbers::Rules;
+use crate::numbers::{MAKES, WEAPONS};
 use ff_base::{Bad, Reader, Wire};
 
 pub const HZ: i64 = 60;

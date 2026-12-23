@@ -218,10 +218,12 @@ fn what_each_chose_reaches_both_and_stays() {
     assert_eq!(a.raw.answer(1), Some(Answer::Done {}));
     // not with a sword drawn
     assert_eq!(a.raw.answer(3), Some(Answer::Refused { why: Refusal::Busy {} }));
-    let gear = |one: &Sword| one.raw.heard.iter().rev().find_map(|m| match m {
-        ServerMessage::Gear { gear } => Some(*gear),
-        _ => None,
-    });
+    let gear = |one: &Sword| {
+        one.raw.heard.iter().rev().find_map(|m| match m {
+            ServerMessage::Gear { gear } => Some(*gear),
+            _ => None,
+        })
+    };
     assert_eq!((gear(&a), gear(&b)), (Some(axe_in_plate), None));
 
     b.raw.command(1, PlayerCommand::Draw {});

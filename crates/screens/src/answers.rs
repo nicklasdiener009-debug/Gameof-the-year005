@@ -39,6 +39,7 @@ impl Screens {
             "notebook" => Some(self.notebook()),
             "factory" => Some(self.factory()),
             "body" => Some(self.body()),
+            "gear" => Some(json!({"gear": self.game.gear})),
             "raid" => {
                 let mut answer = json!(self.game.raid);
                 answer["report"] = json!(self.game.raid_report.is_some());

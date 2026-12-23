@@ -312,6 +312,11 @@ impl Client {
     }
 
     /// Life and wounds of the player.
+    /// Weapon, head, body and limbs, as the server last said.
+    pub fn gear(&self) -> [u8; 4] {
+        self.view.gear
+    }
+
     pub fn health(&self) -> &Health {
         &self.view.health
     }
@@ -352,7 +357,8 @@ impl Client {
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
         use PlayerCommand::{AssignCart, Draw, Equip, Fight, SetRoute, Sheathe};
-        let needs_server = matches!(command, SetRoute { .. } | AssignCart { .. } | Draw {} | Sheathe {} | Fight { .. } | Equip { .. });
+        let needs_server =
+            matches!(command, SetRoute { .. } | AssignCart { .. } | Draw {} | Sheathe {} | Fight { .. } | Equip { .. });
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});
         }

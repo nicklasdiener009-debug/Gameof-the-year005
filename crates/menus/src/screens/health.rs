@@ -3,7 +3,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
-use crate::{Door, Next};
+use crate::{Door, Next, Screen};
 use egui::{pos2, vec2, Align2, Color32, Id, Mesh, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
 
@@ -126,6 +126,10 @@ impl Health {
         let mut room = w.room;
         let top = cut_top(&mut room, 72.0);
         self.summary(ui.painter(), kit, top);
+        let button = Rect::from_center_size(top.right_center() - vec2(128.0, 0.0), vec2(232.0, 40.0));
+        if kit.button_at(ui, button, &kit.say("gear.open"), Kind::Plain, true).clicked() {
+            next = Next::Open(Screen::Gear);
+        }
         let side = cut_right(&mut room, 500.0);
         self.body(ui, kit, room);
         if let Some(part) = self.part(&self.chosen) {

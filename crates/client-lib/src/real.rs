@@ -292,6 +292,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     };
     game.offers = team.offers.iter().filter_map(offer).collect();
     game.deeds = deeds(client);
+    game.gear = client.gear();
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
         // All of the own machines that are in sight.
@@ -599,6 +600,7 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         }
         // A round goes the way a building goes.
         "end_round" => PlayerCommand::Remove { entity: route(wish)? },
+        "equip" => PlayerCommand::Equip { gear: serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")? },
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {
             let machine = entity()?;

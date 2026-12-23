@@ -1,0 +1,18 @@
+{
+	"gear.open": "Weapons and armour",
+	"gear.title": "Weapons and Armour",
+	"gear.weapon": "Weapon",
+	"gear.head": "Head",
+	"gear.body": "Body",
+	"gear.limbs": "Arms and legs",
+	"gear.longsword": "Longsword",
+	"gear.axe": "Axe",
+	"gear.mace": "Mace",
+	"gear.dagger": "Dagger",
+	"gear.fists": "Fists",
+	"gear.work": "Work clothes",
+	"gear.padded": "Padded",
+	"gear.riveted": "Riveted",
+	"gear.plate": "Plate",
+	"gear.about": "Padding is good against blunt blows, rivets against cuts, plate against cuts and thrusts but not against a mace. Heavier armour makes you slower and more short of breath in a fight. You can't change while a sword is drawn nearby."
+}

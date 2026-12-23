@@ -263,6 +263,8 @@ pub struct Game {
     pub lines: Vec<Line>,
     pub body: Vec<BodyPart>,
     pub treatments: Vec<Treatment>,
+    /// What the player fights with and wears: weapon, head, body, limbs, as `ff-combat` counts them.
+    pub gear: [u8; 4],
     pub deeds: Deeds,
     pub raid: Raid,
     /// None before the first raid hour.

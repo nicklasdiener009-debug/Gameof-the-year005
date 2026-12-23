@@ -230,6 +230,7 @@ impl Screens {
                 take(&mut self.game.bag, &item, part);
                 *self.game.delivered.entry(item).or_default() += part;
             }
+            "equip" => self.game.gear = serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")?,
             "treat" => {
                 let t = self.game.treatments.iter().find(|t| t.item == item).ok_or("invalid")?.clone();
                 let on = text("part");
