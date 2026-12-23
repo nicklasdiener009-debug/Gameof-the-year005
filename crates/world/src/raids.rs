@@ -6,13 +6,13 @@
 //! portal yet: that needs the trips between worlds.
 
 use crate::commands::Who;
-use crate::raiders::Raiders;
+use crate::raiders::{part_in, Raiders};
 use crate::{LoadError, World};
 use ff_api::{Audience, Event, PlayerId, RaidSide, Refusal, SiteId, TeamId};
-use ff_base::{Bad, Reader, Wire, TICKS_PER_SECOND};
+use ff_base::{Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
 use ff_content::Content;
 use ff_players::Players;
-use ff_raids::{Asking, Opening, Outcome, People, RaidId, Raids, Rules};
+use ff_raids::{Asking, Opening, Outcome, People, RaidId, Raids, Rules, Side};
 use std::collections::{BTreeMap, BTreeSet};
 
 const HOUR: u64 = 3600 * TICKS_PER_SECOND;
@@ -28,6 +28,8 @@ pub(crate) struct RaidHours {
     played: BTreeMap<TeamId, u64>,
     /// Teams that have played since the day of this world began.
     today: BTreeSet<TeamId>,
+    /// Where a key part lies, by the raid of the raided team.
+    pub(crate) lying: BTreeMap<u64, Pos>,
 }
 
 /// The tick at which each player was last seen, looked at every second.
@@ -68,6 +70,7 @@ impl RaidHours {
             seen: Seen::new(),
             played: BTreeMap::new(),
             today: BTreeSet::new(),
+            lying: BTreeMap::new(),
         })
     }
 
@@ -77,6 +80,7 @@ impl RaidHours {
         self.seen.put(out);
         self.played.put(out);
         self.today.put(out);
+        self.lying.put(out);
     }
 
     /// What `write` gave, with the rules of this new one.
@@ -84,6 +88,7 @@ impl RaidHours {
         let raids = Raids::read(now, r)?;
         let raiders = Wire::get(r)?;
         let read = Self { raids, raiders, seen: Wire::get(r)?, played: Wire::get(r)?, today: Wire::get(r)?, ..self };
+        let read = Self { lying: Wire::get(r)?, ..read };
         let possible = read.seen.values().chain(read.played.values()).all(|t| *t <= now);
         possible.then_some(read).ok_or(Bad::Value)
     }
@@ -95,7 +100,42 @@ impl RaidHours {
     }
 }
 
+/// What a team should know of the raid hours, for its screen.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct RaidNews {
+    /// The hour teams can sign up for or are bound to, 0 when there is none.
+    pub hour: u32,
+    /// The tick at which it starts.
+    pub starts: u64,
+    /// Sign-up for it is over.
+    pub closed: bool,
+    pub agreed: Vec<PlayerId>,
+    /// How many must agree.
+    pub needed: u8,
+    /// Enough did: the team takes part.
+    pub bound: bool,
+    pub raiding: bool,
+    pub raided: bool,
+}
+
 impl World {
+    pub fn raid_news(&self, team: TeamId) -> RaidNews {
+        let hours = &self.hours;
+        let (hour, starts) = hours.raids.next_hour().unwrap_or_default();
+        let since = self.tick().saturating_sub(hours.rules.active_days.saturating_mul(DAY));
+        let here = Here { players: &self.players, seen: &hours.seen, since };
+        RaidNews {
+            hour,
+            starts,
+            closed: hours.raids.sign_up_closed(),
+            agreed: hours.raids.agreed(team).collect(),
+            needed: hours.rules.quorum(here.active(team)),
+            bound: hours.raids.is_bound(team),
+            raiding: hours.raids.is_on(team, Side::Raiding {}),
+            raided: hours.raids.is_on(team, Side::Raided {}),
+        }
+    }
+
     /// The raids of this world, to look at only.
     pub fn raids(&self) -> &Raids {
         &self.hours.raids
@@ -184,8 +224,9 @@ impl World {
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.note_who_plays(now);
         }
+        let (content, factory) = (&self.content, &self.factory);
         let (rules, raids, here) = self.hours.ask(&self.players, now);
-        let outcomes = raids.tick(rules, now, &here, &|_| None);
+        let outcomes = raids.tick(rules, now, &here, &|machine| part_in(content, factory, machine));
         self.carry_out(outcomes);
     }
 
@@ -225,13 +266,20 @@ impl World {
                     }
                     continue;
                 }
-                // Key parts and tools can't be touched yet.
-                Outcome::PartPulled { .. }
-                | Outcome::PartDropped { .. }
-                | Outcome::PartBack { .. }
-                | Outcome::ToolBeaten { .. }
-                | Outcome::WasFalse { .. }
-                | Outcome::WasReal { .. } => continue,
+                Outcome::PartPulled { machine, part, .. } => {
+                    self.part_pulled(machine, part);
+                    continue;
+                }
+                Outcome::PartDropped { raid, pos, .. } => {
+                    self.part_dropped(raid, pos);
+                    continue;
+                }
+                Outcome::PartBack { raid, machine, part } => {
+                    self.part_back(raid, machine, part);
+                    continue;
+                }
+                // Tools can't be placed yet.
+                Outcome::ToolBeaten { .. } | Outcome::WasFalse { .. } | Outcome::WasReal { .. } => continue,
             };
             self.tell_team(team, event);
         }

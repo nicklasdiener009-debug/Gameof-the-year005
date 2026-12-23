@@ -360,6 +360,14 @@ impl Ear {
         self.strikes.push(new);
     }
 
+    /// A game event by its name in `data/events.json`; `which` of its sounds, when it has several.
+    /// `false`: it has none.
+    pub fn event(&mut self, name: &str, which: usize, at: Option<Place>) -> bool {
+        let sounds = self.book.event(name);
+        let sound = sounds.get(which).or_else(|| sounds.first()).copied();
+        sound.inspect(|&s| self.happen(s, at, 1.0)).is_some()
+    }
+
     /// Everybody on foot who may be heard, for this picture.
     pub fn walkers(&mut self, all: &[Walker], seconds: f32) {
         for w in all {

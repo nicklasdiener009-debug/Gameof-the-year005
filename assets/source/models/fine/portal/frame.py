@@ -56,7 +56,7 @@ def stairs(face):
         a, b = V((x, face * 2.96, .04)), V((x, face * 1.2, FLOOR - .1))
         beam("iron_cast", a, b, .12, .14)
     for x in (-WIDE - .03, WIDE + .03):  # balustrade: posts, a rail, pointed arches between
-        posts = [V((x, face * (2.92 - .43 * i), FLOOR * (2.92 - 2.92 + .43 * i) / 1.8 + .12)) for i in range(5)]
+        posts = [V((x, face * (2.92 - .43 * i), FLOOR * (2.92 - 2.92 + .43 * i) / 1.8 + .12)) for i in range(5 if face < 0 else 3)]      # to the north the folded leaves stand over the top
         for i, p in enumerate(posts):
             rod("iron_forged", p - V((0, 0, .08)), p + V((0, 0, .95)), .03, sides=8)
             lathe("gold", [(.045, 0), (.02, .06), (.06, .11), (0, .24)], p + V((0, 0, .95)), sides=8)
@@ -68,21 +68,13 @@ def stairs(face):
 
 
 def landing():
-    # two decks beside the hollow, bridges before and behind it, and the dish in which the great ring turns
+    # decks beside the middle, bridges before and behind it, and a floor with a slit for the sill leaf
     for s in (-1, 1):
-        box("stone_cut", (WIDE - 1.7, 2.4, .12), (s * (1.7 + (WIDE - 1.7) / 2 - .05), 0, FLOOR - .06), edge=.02)
+        for t in (-1, 1):
+            box("stone_cut", (WIDE - 1.7, .96, .12), (s * (1.7 + (WIDE - 1.7) / 2 - .05), t * .73, FLOOR - .06), edge=.02)
         box("stone_cut", (3.4, .28, .12), (0, s * 1.06, FLOOR - .06), edge=.02)
-    plate("enamel_blue", [(-1.66, -.94), (1.66, -.94), (1.66, .94), (-1.66, .94)], .05, (0, 0, 1.40), edge=0)
-    for r in (.55, 1.0, 1.5):
-        sweep("gold", [(r * math.cos(q), r * .6 * math.sin(q), 1.43) for q in (2 * pi * i / 48 for i in range(48))], .016, closed=True, round_=1)
-    for k in range(12):
-        a = k * pi / 6
-        plate("gold", [(p + 1.25 * math.cos(a), q + .75 * math.sin(a)) for p, q in star(.1, .35)], .012, (0, 0, 1.43), edge=0)
-    for z in (1.40, FLOOR - .1):          # the bearing of the great ring's lower pin
-        tube("bronze", (0, 0, z), (0, 0, z + .1), .2, .07, sides=20)
-    for s in (-1, 1):
-        box("gold", (3.4, .03, .3), (0, s * .93, 1.66), edge=.008)
-        box("gold", (.03, 1.86, .3), (s * 1.68, 0, 1.66), edge=.008)
+        box("stone_cut", (3.3, .68, .12), (0, s * .59, FLOOR - .06), edge=.02)
+        box("gold", (5.3, .03, .03), (0, s * .245, FLOOR - .012), edge=0)
     # iron posts under the landing and the block that bears the ring
     for x in (-WIDE, -1.7, 1.7, WIDE):
         for y in (-.38, .38):

@@ -131,7 +131,7 @@ pub fn decide(r: &Rules, f: &mut Fighter, i: &Input) -> Plan {
     plan.yaw = plan.yaw.clamp(-l.yaw * 1000, l.yaw * 1000);
     plan.pitch = plan.pitch.clamp(l.pitch_low * 1000, l.pitch_high * 1000);
     // how the wished place moves: the arms carry that along, so a sweeping hand is not braked at every step
-    let most = r.weapon.top_speed * 2000;
+    let most = r.weapon(f).top_speed * 2000;
     let follow = |at: &mut i64, speed: &mut i64, to: i64| {
         let now = ((to - *at) * HZ).clamp(-most, most);
         *speed += (now - *speed) / 3;
@@ -187,7 +187,8 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
                 (0, _) => k.recover_miss,
                 (_, true) => k.recover_stab,
                 _ => k.recover,
-            };
+            } * r.weapon(f).pace_pct
+                / 100;
             if guard && f.t >= k.guard_after || f.t >= long {
                 f.enter(FREE);
                 f.spent = 0;
@@ -220,10 +221,11 @@ fn wind_up(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) -> bool {
     f.stab = i.reach > 0;
     let quick = f.quick > 0;
     f.enter(WIND);
+    let pace = r.weapon(f).pace_pct;
     f.spent = -match (quick, chained) {
         (true, _) => k.wind_answer,
-        (_, true) => k.wind_next,
-        _ => k.wind,
+        (_, true) => k.wind_next * pace / 100,
+        _ => k.wind * pace / 100,
     };
     true
 }
@@ -312,7 +314,7 @@ fn place(r: &Rules, f: &Fighter, i: &Input) -> Plan {
             Plan { accel: k.swing_accel, top: k.swing_top, ..plan(to, reach, strong, lift) }
         }
         RECOVER => {
-            let long = if f.spent == 0 { k.recover_miss } else { k.recover };
+            let long = if f.spent == 0 { k.recover_miss } else { k.recover } * r.weapon(f).pace_pct / 100;
             plan(f.path(wish, [0, 0], long), at_ease(r, i), strong, 0)
         }
         OPEN => {
@@ -348,7 +350,7 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
         (f.kx, f.kz, f.turning) = (0, 0, 0);
         f.rest = (f.rest + 1).min(1_000_000);
         if f.rest > r.stamina.back_after_steps {
-            f.stamina = (f.stamina + r.stamina.back_per_s * 1000 / HZ).min(100_000)
+            f.stamina = (f.stamina + r.stamina.back_per_s * r.light(f) * 10 / HZ).min(100_000)
         }
         return;
     }
@@ -376,7 +378,7 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
         f.stamina -= r.stamina.dodge * 1000;
         f.rest = 0;
     }
-    let leg = f.leg(r)
+    let leg = f.leg(r) * r.light(f) / 100
         * match f.phase {
             WIND => 80,
             SWING => 75,
@@ -425,7 +427,7 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
     }
     f.rest = (f.rest + 1).min(1_000_000);
     if f.rest > r.stamina.back_after_steps && f.guard <= 0 {
-        f.stamina = (f.stamina + r.stamina.back_per_s * 1000 / HZ).min(100_000)
+        f.stamina = (f.stamina + r.stamina.back_per_s * r.light(f) * 10 / HZ).min(100_000)
     }
 }
 pub fn toward(a: i64, b: i64, by: i64) -> i64 {
@@ -435,7 +437,8 @@ pub fn toward(a: i64, b: i64, by: i64) -> i64 {
 pub fn damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
     let k = &r.strike;
     let open = if struck.is_open() { k.open_pct } else { 100 };
-    r.weapon.full_damage * r.part_pct[part] / 100 * open / 100 * if by.stab { k.stab_pct } else { 100 }
+    let stab = if by.stab { k.stab_pct } else { 100 };
+    r.weapon(by).full_damage * r.part_pct[part] / 100 * open / 100 * stab * r.lets(by, struck, part) / 100
 }
 /// Server only: takes life, wears down the part that was hit, pushes the body. Returns true if this killed.
 /// Death comes only from the whole life running out, so no single place on the body is deadly by itself.
@@ -445,7 +448,7 @@ pub fn wound(r: &Rules, f: &mut Fighter, part: usize, damage: i64, d: V3) -> boo
     }
     f.health[part] = (f.health[part] - damage).max(0);
     f.life = (f.life - damage * 10).max(0);
-    let k = r.mv.knock_mm_s * MM * damage / (r.weapon.full_damage * 100);
+    let k = r.mv.knock_mm_s * MM * damage / (r.weapons[0].full_damage * 100);
     let h = hyp(d.x, d.z).max(1);
     f.push(r, d.x * k / h, d.z * k / h);
     f.rest = 0;

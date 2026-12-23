@@ -59,7 +59,7 @@ fn lever(r: &Rules, f: &Fighter, s: i64, n: V3) -> Lever {
     Lever { k: (jy * jy + jp * jp) / inertia(r, f), jy, jp }
 }
 fn inertia(r: &Rules, f: &Fighter) -> i64 {
-    r.weapon.inertia
+    r.weapon(f).inertia
         * if f.phase == SWING {
             r.strike.swing_inertia
         } else if f.braced {
@@ -453,7 +453,7 @@ fn meet(r: &Rules, d: &Fighter, a: &Fighter, plan: &mut Plan) {
 }
 fn arms(r: &Rules, f: &mut Fighter, i: &Plan) {
     let s = &r.strength_pct;
-    let w = &r.weapon;
+    let w = r.weapon(f);
     let (yaw, pitch, reach) = (i.yaw, i.pitch, i.reach);
     let fit = if f.phase == SWING { 100 } else { (s.tired + (100 - s.tired) * f.stamina / 100_000) * f.arm(r) / 100 };
     let k = i.accel * fit / 100;

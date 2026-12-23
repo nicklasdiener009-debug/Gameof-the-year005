@@ -15,6 +15,7 @@ from parts import pipe_1
 from printing_house import moves
 from printing_house import press as PR
 from printing_house.tools import *
+from printing_house.light import slim
 
 SOOT = []
 F = P.FLOOR
@@ -445,6 +446,7 @@ def lantern():
     mark("light_2", (0, .02, z + .10))
 
 
+@slim()
 def make():
     main_shaft()
     lay_shaft()
