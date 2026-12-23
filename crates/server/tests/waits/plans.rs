@@ -3,7 +3,7 @@
 use crate::common::*;
 use ff_api::*;
 use ff_base::Pos;
-use ff_client_core::{key, Choice, Fingers, Fittings, Left, Section, Shape};
+use ff_client_core::{key, Choice, End, Fingers, Fittings, Left, Part, Run, Section, Setting, Shape};
 use ff_content::{ItemId, StructureId};
 use ff_net::clockwork::Relay;
 use ff_net::relay::{Profile, AWFUL, MOBILE};
@@ -218,4 +218,66 @@ fn a_planned_row_of_hearths_is_set_down_and_fed() {
         .collect();
     assert_eq!(hearths.len(), 3);
     s.until(90, "ore in every hearth", |s| hearths.iter().all(|h| s.players[ada].inside(*h, "iron_ore") > 0));
+}
+
+/// A bus is copied, pulled into three copies that join by themselves, and paid from a chest that
+/// is emptied with the use key: first for one copy, then for what is still to come.
+#[test]
+fn copies_join_and_a_chest_pays_for_them() {
+    let mut s = Stage::new("joined-copies", FAST);
+    let (ada, bob) = (s.join("Ada", 0), s.join("Bob", 0));
+    let c = s.content.clone();
+    let (belt, splitter) = (c.find_transport("belt_1").unwrap(), c.find_transport("splitter").unwrap());
+    let chest = {
+        let me = s.players[ada].client.me().pos;
+        build_paid(&mut s, ada, "chest", me.x, me.z + 2500)
+    };
+    for (item, n) in [("cog_wheel", 12), ("plank", 40), ("rope", 10)] {
+        stock(&mut s, ada, item, n);
+        let all = s.players[ada].has(item);
+        let put = s.players[ada].put(chest, item, all);
+        s.act(ada, put);
+    }
+    let stood = floors(&s);
+    let cogs = |s: &Stage| s.players[ada].has("cog_wheel") + s.players[ada].inside(chest, "cog_wheel");
+    let had = cogs(&s);
+    let moved = |s: &Stage, i: &str| s.players[ada].has(i) == 0 && s.players[ada].inside(chest, i) > 0;
+    s.until(20, "all of it in the chest", |s| ["plank", "cog_wheel", "rope"].iter().all(|i| moved(s, i)));
+
+    // Two splitters with a belt between them, as a copy would hold them.
+    let part = |x| Part {
+        kind: BuildKind::Junction { id: splitter },
+        pos: Pos::new(x, 0, 0),
+        turn: 1,
+        set: Setting::default(),
+        was: None,
+    };
+    let port = |i: usize| c.transport(splitter).unwrap().ports[i].pos.quarter_turns(1);
+    let points = vec![port(2), port(0).plus(Pos::new(4000, 0, 0))];
+    let run = Run { kind: belt, from: End::Part(0, 2), to: End::Part(1, 0), points, was: None };
+    let bus = Section { parts: vec![part(0), part(4000)], runs: vec![run] };
+    let mut hands = Hands::new(&s, ada);
+    s.players[ada].client.hold(Some(Choice::Section(Arc::new(bus))));
+
+    hands.at = [0.0, 2500.0];
+    hands.frame(&mut s, 0);
+    hands.press(&mut s, key::USE);
+    s.until(20, "enough for one copy", |s| s.players[ada].has("cog_wheel") == 4 && s.players[ada].has("rope") > 0);
+
+    hands.pull(&mut s, [-8000.0, 7000.0], [8000.0, 7000.0]);
+    s.until(30, "the first copy", |s| floors(s).len() >= stood.len() + 2 && s.players[ada].has("cog_wheel") == 0);
+    assert_eq!(s.players[ada].client.left().why, Some(Refusal::NotEnoughItems {}));
+    hands.at = [0.0, 2500.0];
+    hands.frame(&mut s, 0);
+    hands.press(&mut s, key::USE);
+    // Six splitters, the three belts of the copies and two that joined them.
+    let whole = stood.len() + 6 + 5;
+    s.until(60, "three copies as one bus", |s| floors(s).len() == whole && quiet(s, ada) && quiet(s, bob));
+
+    // Bob sees the same, and one step back takes all of it away again.
+    s.players[ada].client.hold(None);
+    hands.press(&mut s, key::UNDO);
+    s.until(60, "only the chest", |s| floors(s) == stood && quiet(s, ada) && quiet(s, bob));
+    s.until(20, "all cog wheels back", |s| cogs(s) == had);
+    assert_eq!([ada, bob].map(|p| s.players[p].client.differences()), [0, 0]);
 }

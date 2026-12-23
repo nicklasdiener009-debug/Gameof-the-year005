@@ -1,7 +1,8 @@
+use crate::join::{self, Free, Lines};
 use crate::onto;
 use crate::route::{route, End, Route};
 use crate::scene::{body_of, mm, real};
-use crate::section::{Section, Setting, MOST_PIECES};
+use crate::section::{Part, Section, Setting, MOST_PIECES};
 use crate::{Hit, Scene, Socket, Thing, What};
 use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
 use ff_base::Pos;
@@ -16,6 +17,10 @@ const FINE: i32 = 100;
 const CATCH: f64 = 1200.0;
 /// A line without a port at hand runs this high above what is pointed at.
 const LINE_HEIGHT: i32 = 1000;
+/// The pieces of a row may stand so much farther apart than side by side.
+const FARTHEST_APART: i32 = 20_000;
+/// Room for a belt between copies that go on in each other.
+const BETWEEN: i32 = 2000;
 /// Moving less than this with the button down is no pull.
 const CLICK: u32 = 500;
 /// How many pieces a row holds to each side, and how many things are picked one by one.
@@ -76,11 +81,16 @@ pub struct Proposal {
     pub single: bool,
     /// How a new machine or sorter is set.
     pub set: Setting,
+    /// The same with the lines that come along by themselves, when there are any. It is built
+    /// instead of `commands`.
+    pub joined: Option<Arc<Section>>,
+    /// The smallest [`Tool::apart`] that makes a difference here.
+    pub least: i32,
 }
 
 impl Proposal {
     pub(crate) fn new(ghost: Ghost, commands: Vec<PlayerCommand>) -> Self {
-        Self { ghost, commands, folded: false, single: false, set: Setting::default() }
+        Self { ghost, commands, folded: false, single: false, set: Setting::default(), joined: None, least: 0 }
     }
 
     /// The same, standing another way round.
@@ -154,8 +164,12 @@ pub struct Tool {
     /// Things already picked to go, and the only kind that may be picked.
     picked: Vec<EntityId>,
     only: Option<Choice>,
-    /// The first corner of the area to copy, while the button is down.
+    /// The first corner of an area to copy, to take away or to lay anew, while the button is down.
     corner: Option<[f64; 3]>,
+    /// How much farther apart than usual the pieces of a row stand, in millimetres.
+    apart: i32,
+    /// What lines come along by themselves are made of.
+    lines: Lines,
     /// How new machines are set, when they are the same as one that stands.
     pub(crate) like: Setting,
     /// The key for many is down: what is done to one is done to all that belong to it.
@@ -181,8 +195,59 @@ impl Tool {
         self.start = None;
         self.clicked.clear();
         (self.row, self.locked, self.only) = (None, None, None);
-        (self.corner, self.like) = (None, Setting::default());
+        (self.corner, self.like, self.apart) = (None, Setting::default(), 0);
         self.picked.clear();
+    }
+
+    /// The pieces of a row closer together or farther apart, by whole grid steps. False when
+    /// nothing is pulled whose pieces may stand apart: floors and walls never do.
+    pub(crate) fn spread(&mut self, steps: i32) -> bool {
+        let loose = match &self.choice {
+            Some(Choice::Block(kind)) => !matches!(kind, BuildKind::Structure { .. }),
+            Some(Choice::Section(_)) => true,
+            _ => false,
+        };
+        if self.row.is_none() || !loose {
+            return false;
+        }
+        let step = if self.fine { FINE } else { GRID };
+        self.apart = (self.apart + steps * step).clamp(-FARTHEST_APART, FARTHEST_APART);
+        true
+    }
+
+    /// The lines that come along with what is proposed, and the end of what the wheel can close.
+    pub(crate) fn join(&mut self, content: &Content, scene: &Scene, proposal: &mut Proposal, free: Free) {
+        if let (Some(Choice::Line(kind)), Some(_)) = (&self.choice, &self.start) {
+            self.lines.used(content, *kind);
+        }
+        self.apart = self.apart.max(proposal.least);
+        if self.many || proposal.single {
+            return;
+        }
+        let mut whole = match &proposal.ghost {
+            Ghost::Block {
+                kind: kind @ (BuildKind::Machine { .. } | BuildKind::Junction { .. }),
+                places,
+                turn,
+                ..
+            } => {
+                let part =
+                    |pos: &Pos| Part { kind: kind.clone(), pos: *pos, turn: *turn, set: self.like.clone(), was: None };
+                Section { parts: places.iter().map(part).collect(), runs: vec![] }
+            }
+            Ghost::Section { section, .. } => (**section).clone(),
+            _ => return,
+        };
+        let new = join::joins(content, scene, &whole, self.lines, free);
+        if new.is_empty() {
+            return;
+        }
+        whole.runs.extend(new);
+        let whole = Arc::new(whole);
+        match &mut proposal.ghost {
+            Ghost::Section { section, .. } => *section = whole,
+            _ => proposal.joined = Some(whole),
+        }
     }
 
     /// Machines built from now on are set like this, until something else is in hand.
@@ -226,11 +291,20 @@ impl Tool {
     /// comes when the button is let go.
     pub fn press(&mut self, proposal: &Proposal, look: &Look) -> bool {
         if self.choice == Some(Choice::Copy) {
-            self.corner = look.hit.map(|h| h.point);
-            return self.corner.is_some();
+            return self.open_area(look);
         }
         if proposal.single {
             return false;
+        }
+        // A belt that begins nowhere yet: a pull chooses the belts that become this one.
+        if let (Some(Choice::Line(_)), Ghost::Line { from: None, .. } | Ghost::Mark { .. }) =
+            (&self.choice, &proposal.ghost)
+        {
+            return self.open_area(look);
+        }
+        if let (Ghost::Section { pos, .. }, None) = (&proposal.ghost, self.locked) {
+            self.row = look.hit.map(|h| (*pos, h.point));
+            return self.row.is_some();
         }
         if let Ghost::Block { kind, places, .. } = &proposal.ghost {
             if matches!(kind, BuildKind::Vehicle { .. }) {
@@ -242,6 +316,12 @@ impl Tool {
         self.row.is_some()
     }
 
+    /// The first corner of an area lies where the player looks. False when there is only sky.
+    pub(crate) fn open_area(&mut self, look: &Look) -> bool {
+        self.corner = look.hit.map(|h| h.point);
+        self.corner.is_some()
+    }
+
     /// Keeps the thing in hand where it is now, or lets it follow the look again.
     pub fn lock(&mut self, proposal: Option<&Proposal>) -> bool {
         self.locked = match (self.locked, proposal.map(|p| &p.ghost)) {
@@ -251,6 +331,11 @@ impl Tool {
         };
         self.row = None;
         self.locked.is_some()
+    }
+
+    /// Gives up the row or area that is being pulled. What is in hand stays there.
+    pub(crate) fn let_go(&mut self) {
+        (self.row, self.locked, self.corner) = (None, None, None);
     }
 
     /// Moves a locked thing by grid steps, as seen by someone who looks in the direction `turn`.
@@ -325,6 +410,13 @@ impl Tool {
         match self.choice.as_ref()? {
             Choice::Remove => {
                 let mut entities = self.picked.clone();
+                if self.corner.is_some() {
+                    let (found, area) = self.within(scene, look);
+                    let kind = |e: &EntityId| scene.get(*e).map(|t| t.what.alike());
+                    let fits = |e: &EntityId| self.only.is_none() || self.only == kind(e);
+                    entities.extend(found.into_iter().filter(fits).take(MOST_PIECES));
+                    return Some(Proposal::new(Ghost::Mark { entities, area }, vec![]));
+                }
                 entities.extend(self.goes(scene, look).filter(|e| !entities.contains(e) && entities.len() < MANY));
                 if entities.is_empty() {
                     return None;
@@ -341,7 +433,8 @@ impl Tool {
                     return Some(refit);
                 }
                 if self.row.is_some() {
-                    return Some(self.placed(kind, self.row_from(content, look, kind, size), size));
+                    let (places, least) = self.row_from(content, scene, look, kind, size);
+                    return Some(Proposal { least, ..self.placed(kind, places, size) });
                 }
                 if let Some(pos) = self.locked {
                     return Some(self.placed(kind, vec![pos], size));
@@ -349,20 +442,21 @@ impl Tool {
                 self.block(content, ground, scene, look, kind)
             }
             Choice::Line(kind) => self.line(content, scene, look, *kind),
-            Choice::Copy => Some(self.copied(scene, look)),
+            Choice::Copy => {
+                let (found, area) = self.within(scene, look);
+                Some(Proposal::new(Ghost::Mark { entities: found.into_iter().collect(), area }, vec![]))
+            }
             Choice::Section(section) => self.section(content, ground, scene, look, section),
         }
     }
 
     /// Everything whose middle lies in the area pulled open, however high, with the lines
     /// that begin and end there. Without an area, what is looked at.
-    fn copied(&self, scene: &Scene, look: &Look) -> Proposal {
-        let up = [0.0, 1.0, 0.0];
-        let other = self.corner.and_then(|c| look.hit.map(|h| h.point).or_else(|| meets(look, c, up)));
-        let area = self.corner.zip(other).map(|(a, b)| [mm(a), mm(b)]);
+    fn within(&self, scene: &Scene, look: &Look) -> (BTreeSet<EntityId>, Option<[Pos; 2]>) {
+        let area = self.area(look);
         let mut found: BTreeSet<EntityId> = self.picked.iter().copied().collect();
         // A click means what is looked at, a pull only what lies inside.
-        let click = area.is_none_or(|[a, b]| a.x.abs_diff(b.x).max(a.z.abs_diff(b.z)) < CLICK);
+        let click = area.is_none_or(small);
         found.extend(look.hit.and_then(|h| h.entity).filter(|_| click));
         if let Some([a, b]) = area {
             let low = Pos::new(a.x.min(b.x), i32::MIN, a.z.min(b.z));
@@ -382,7 +476,14 @@ impl Tool {
             let lines: Vec<EntityId> = near.iter().copied().filter(both).collect();
             found.extend(lines);
         }
-        Proposal::new(Ghost::Mark { entities: found.into_iter().collect(), area }, vec![])
+        (found, area)
+    }
+
+    /// The two corners of the area that is being pulled open.
+    fn area(&self, look: &Look) -> Option<[Pos; 2]> {
+        let corner = self.corner?;
+        let other = look.hit.map(|h| h.point).or_else(|| meets(look, corner, [0.0, 1.0, 0.0]))?;
+        Some([mm(corner), mm(other)])
     }
 
     fn section(
@@ -393,7 +494,7 @@ impl Tool {
         look: &Look,
         section: &Section,
     ) -> Option<Proposal> {
-        let pos = match self.locked {
+        let pos = match self.row.map(|(first, _)| first).or(self.locked) {
             Some(pos) => pos,
             None => {
                 let line = |h: &Hit| {
@@ -421,8 +522,51 @@ impl Tool {
                 Pos::new(x, floor + self.lift_mm, z)
             }
         };
-        let there = Arc::new(section.at(pos, self.turn));
-        Some(Proposal::new(Ghost::Section { section: there, pos, turn: self.turn }, vec![]))
+        let there = section.at(pos, self.turn);
+        let (there, least) = match self.row {
+            Some((_, point)) => self.repeated(content, there, look, point)?,
+            None => (there, 0),
+        };
+        let ghost = Ghost::Section { section: Arc::new(there), pos, turn: self.turn };
+        Some(Proposal { least, ..Proposal::new(ghost, vec![]) })
+    }
+
+    /// The same copy again and again, side by side, from `point` to where the player looks. Copies
+    /// that go on in each other leave room for a belt between them.
+    fn repeated(&self, content: &Content, one: Section, look: &Look, point: [f64; 3]) -> Option<(Section, i32)> {
+        let around = one.bounds(content)?;
+        let points = || one.runs.iter().flat_map(|r| &r.points);
+        let wide = |low: i32, high: i32, of: &dyn Fn(&Pos) -> i32| {
+            let low = points().map(of).fold(low, i32::min);
+            points().map(of).fold(high, i32::max) - low
+        };
+        let sides = [wide(around.low.x, around.high.x, &|p| p.x), wide(around.low.z, around.high.z, &|p| p.z)];
+        let at = meets(look, point, [0.0, 1.0, 0.0]).unwrap_or(point);
+        let (mut counts, mut steps, mut least) = ([0; 2], [Pos::default(); 2], 0);
+        for (i, axis) in [0, 2].into_iter().enumerate() {
+            let flush = (sides[i] + GRID - 1) / GRID * GRID;
+            let to = |by: i32| if i == 0 { Pos::new(by, 0, 0) } else { Pos::new(0, 0, by) };
+            let mut two = one.clone();
+            two.join(one.at(to(flush + BETWEEN), 0));
+            let goes_on = !join::joins(content, &Scene::default(), &two, self.lines, &|_, _, _| true).is_empty();
+            let usual = flush + if goes_on { BETWEEN } else { 0 };
+            let step = (usual + self.apart).max(flush);
+            least = least.min(flush - usual);
+            let far = at[axis] - point[axis];
+            counts[i] = ((far.abs() / f64::from(step)).round() as i32).min(ROW - 1);
+            steps[i] = to(if far < 0.0 { -step } else { step });
+        }
+        // No more than one plan may hold: the longer side gives way.
+        while (counts[0] + 1) as usize * (counts[1] + 1) as usize * one.len() > MOST_PIECES && counts != [0; 2] {
+            counts[usize::from(counts[1] > counts[0])] -= 1;
+        }
+        let mut all = Section::default();
+        for k in 0..=counts[1] {
+            for i in 0..=counts[0] {
+                all.join(one.at(Pos::new(steps[0].x * i, 0, steps[1].z * k), 0));
+            }
+        }
+        Some((all, least))
     }
 
     /// Rough land: on its highest point below, on a full step, so that neighbours end up level.
@@ -436,7 +580,7 @@ impl Tool {
         if proposal.folded {
             return vec![];
         }
-        (self.row, self.locked) = (None, None);
+        (self.row, self.locked, self.corner) = (None, None, None);
         self.picked.clear();
         if let Ghost::Line { from, points, .. } = &proposal.ghost {
             if !proposal.commands.is_empty() {
@@ -455,8 +599,8 @@ impl Tool {
 
     /// The pieces from the first one towards the look. Which way a row can go depends on
     /// the piece: floors to all sides, walls along and up, stairs on and up or side by side.
-    fn row_from(&self, content: &Content, look: &Look, kind: &BuildKind, size: Pos) -> Vec<Pos> {
-        let Some((first, point)) = self.row else { return vec![] };
+    fn row_from(&self, content: &Content, scene: &Scene, look: &Look, kind: &BuildKind, size: Pos) -> (Vec<Pos>, i32) {
+        let Some((first, point)) = self.row else { return (vec![], 0) };
         let turned = |x, y, z| Pos::new(x, y, z).quarter_turns(self.turn);
         let (x, z) = (turned(size.x, 0, 0), turned(0, 0, size.z));
         let back = |p: Pos| Pos::new(-p.x, -p.y, -p.z);
@@ -497,6 +641,28 @@ impl Tool {
             _ => [0.0, 1.0, 0.0],
         };
         if let Some((a, b, at)) = sides.and_then(|(a, b)| Some((a, b, meets(look, point, level)?))) {
+            let part = Part { kind: kind.clone(), pos: first, turn: self.turn, set: Setting::default(), was: None };
+            let one = Section { parts: vec![part], runs: vec![] };
+            let mut least = 0;
+            // Machines and what joins belts may stand apart; before a row of machines a
+            // splitter comes to each of them.
+            let mut spaced = |side: Pos| {
+                if matches!(kind, BuildKind::Structure { .. }) {
+                    return side;
+                }
+                let flush = side.x.abs().max(side.z.abs());
+                let to = |i: usize| at[i] - point[i];
+                let ahead = to(0) * f64::from(side.x) + to(2) * f64::from(side.z) >= 0.0;
+                let sign = if ahead { 1 } else { -1 };
+                let way = Pos::new(side.x.signum() * sign, 0, side.z.signum() * sign);
+                let junction = matches!(kind, BuildKind::Junction { .. });
+                let beside = junction.then(|| join::step_beside(content, scene, &one, way, flush)).flatten();
+                let usual = beside.unwrap_or(flush);
+                least = least.min(flush - usual);
+                let step = (usual + self.apart).max(flush);
+                Pos::new(way.x * step, 0, way.z * step)
+            };
+            let (a, b) = (spaced(a), spaced(b));
             let steps = |side: Pos| {
                 let side = real(side);
                 let long = side.iter().map(|v| v * v).sum::<f64>().max(1.0);
@@ -505,10 +671,8 @@ impl Tool {
             };
             let (i, k) = (steps(a), steps(b));
             let piece = |i: i32, k: i32| first.plus(Pos::new(a.x * i + b.x * k, a.y * i + b.y * k, a.z * i + b.z * k));
-            return (0..=k.abs())
-                .flat_map(|n| (0..=i.abs()).map(move |m| (m, n)))
-                .map(|(m, n)| piece(m * i.signum(), n * k.signum()))
-                .collect();
+            let all = (0..=k.abs()).flat_map(|n| (0..=i.abs()).map(move |m| (m, n)));
+            return (all.map(|(m, n)| piece(m * i.signum(), n * k.signum())).collect(), least);
         }
         let (_, way, n) = ways
             .iter()
@@ -517,7 +681,7 @@ impl Tool {
             .map(|(w, n)| (beside(w, n), w, n))
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .unwrap_or((0.0, up, 0));
-        (0..=n).map(|i| place(way, i)).collect()
+        ((0..=n).map(|i| place(way, i)).collect(), 0)
     }
 
     fn snap(&self, v: f64) -> i32 {
@@ -675,6 +839,9 @@ impl Tool {
             TransportKind::Shaft => PortKind::Shaft,
             _ => return None,
         };
+        if let Some(area) = self.area(look).filter(|a| self.start.is_none() && !small(*a)) {
+            return Some(onto::swap_all(content, scene, area, kind));
+        }
         let caught = self.catch(scene, look, port);
         let Some(start) = self.start else {
             if let Some(swap) = caught.is_none().then(|| self.over(content, scene, look, kind)).flatten() {
@@ -776,6 +943,11 @@ fn refit(content: &Content, scene: &Scene, look: &Look, kind: &BuildKind) -> Opt
         let ghost = Ghost::Block { kind: kind.clone(), places: vec![*pos], turn: *turn, size };
         Proposal { single: true, ..Proposal::new(ghost, vec![PlayerCommand::Refit { entity, kind: id }]) }
     })
+}
+
+/// Whether the button went down and up at the same place.
+fn small([a, b]: [Pos; 2]) -> bool {
+    a.x.abs_diff(b.x).max(a.z.abs_diff(b.z)) < CLICK
 }
 
 /// Where the look goes through a level that holds `point`. `None` when it looks along it
