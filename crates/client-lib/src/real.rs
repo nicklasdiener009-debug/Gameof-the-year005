@@ -71,7 +71,7 @@ impl Door for Real<'_> {
         let asked = if question["ask"] == "lesson" { screens.lesson_machines() } else { BTreeSet::new() };
         match question["ask"].as_str() {
             Some("land") => screens.game.land = land(self.client),
-            Some("map") => screens.game.around = around(self.client),
+            Some("map" | "factory") => screens.game.around = around(self.client),
             _ => {}
         }
         look(&mut screens.game, self.client, question, &asked);
@@ -411,6 +411,7 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
             parts: view.parts.into_iter().flatten().map(name).collect(),
         },
         key_part_gone: view.part_missing,
+        at: Some([f64::from(pos.x) / 1000.0, f64::from(pos.z) / 1000.0]),
         richness_pct: richness(client, kind, pos),
         on: view.on,
         state: state.to_owned(),
@@ -439,6 +440,8 @@ fn sorter(client: &Client, entity: EntityId) -> Option<Value> {
                 Filter::Items { items } => ("items", items.iter().map(name).collect()),
                 Filter::Unnamed {} => ("unnamed", vec![]),
                 Filter::Overflow {} => ("overflow", vec![]),
+                // Only splitters have shares, and they are not shown here.
+                Filter::Share { .. } => ("anything", vec![]),
             };
             json!({"port": port, "rule": rule, "items": items})
         })

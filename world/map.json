@@ -1,11 +1,11 @@
 {
- "bytes": 19751093,
- "sha256": "bcfaacd1b1c9773283dec194773cfc5059c9a31b53e23e07a45d359ed0c39f00",
+ "bytes": 19779504,
+ "sha256": "7aa806f5d2545ed8d19d876864b0772b99d5c2f23b5664a3cb48cc8b94c552ca",
  "lowest_cm": -4681,
  "highest_cm": 53747,
  "props": {
   "oak": 38744,
-  "pine": 56292,
+  "pine": 56290,
   "birch": 9626,
   "dead_tree": 14637,
   "boulder": 4280,

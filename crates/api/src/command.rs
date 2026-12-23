@@ -87,6 +87,9 @@ wire_enum! {
         /// Puts a part from the bag into a slot of a machine (0 tool, 1 drive, 2 mount), or
         /// takes it out into the bag.
         40 SetPart { machine: EntityId, slot: u8, item: Option<ItemId> },
+        /// Lays a belt or lift of another kind in the place of this one. The goods stay on it, the
+        /// price of the old one comes back and the new one is paid. It gets a new id.
+        41 Replace { entity: EntityId, kind: TransportId },
         /// Takes the sword in the hand. From then on `Fight` moves the player, not `Move`.
         36 Draw {},
         /// Puts it away. `Busy` in the middle of a strike, a guard or a blow whose end is still

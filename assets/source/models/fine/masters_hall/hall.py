@@ -4,6 +4,8 @@ above it a stained window 5 m high, each with the sign of one craft in gold. To 
 The piers carry the eave ring and the gilded ribs of the crown (crown.py)."""
 from masters_hall.common import *
 
+spare(globals(), FINE)
+
 HALF = SIDE_ / 2
 ARCH_W, ARCH_SPRING, ARCH_SHARP = SIDE_ - .62, 2.6, .66
 SILL, WIN_W, WIN_SPRING, WIN_SHARP = 6.0, 4.3, 8.0, .62
@@ -207,6 +209,7 @@ def make():
             # plinth of the open sides
             if k not in (3, 7, 8, 10, 11, 5):
                 box("stone_cut", (SIDE_ - 1.0, .46, .16), (0, 0, .08), edge=.02)
+    light()
 
 
 SOOT = []

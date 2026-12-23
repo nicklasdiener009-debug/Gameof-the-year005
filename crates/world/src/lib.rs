@@ -24,6 +24,7 @@ mod travel;
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
+pub use raids::RaidNews;
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};

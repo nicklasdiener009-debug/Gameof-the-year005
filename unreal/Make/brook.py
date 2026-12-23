@@ -169,10 +169,10 @@ return lerp(grey * float3(.38, .39, .39), lerp(float3(.016, .025, .008), float3(
     return g.done()
 
 
-def box_look(name, got, metres):
+def box_look(name, got, metres, tint=None, folder=TO):
     """For the plain boxes that stand in for buildings: a scan laid along the world, so that a box of any size
-    has stones of the same size. Each copy brings its tint."""
-    g = Graph(name, TO)
+    has stones of the same size. Each copy brings its tint. `tint` is one more, of the material itself."""
+    g = Graph(name, folder)
     for use in ("used_with_instanced_static_meshes", "used_with_nanite"):
         g.owner.set_editor_property(use, True)
     g.owner.set_editor_property("tangent_space_normal", False)
@@ -182,6 +182,8 @@ def box_look(name, got, metres):
                        {"P": g.node("WorldPosition"), "N": facing}, name="along the world"), "rg")
     arm = sample(g, "arm", got["arm"], KINDS.SAMPLERTYPE_MASKS, at)
     own = g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
+    if tint:
+        own = g.of("Multiply", own, g.node("Constant3Vector", constant=unreal.LinearColor(*tint, 1)))
     g.end(g.of("Multiply", (sample(g, "colour", got["colour"], KINDS.SAMPLERTYPE_COLOR, at), "RGB"), own), "BASE_COLOR")
     g.end((arm, "G"), "ROUGHNESS")
     g.end((arm, "R"), "AMBIENT_OCCLUSION")
