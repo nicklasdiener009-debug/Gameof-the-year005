@@ -687,6 +687,7 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
         s.run(1);
     }
     s.act(emil, PlayerCommand::Remove { entity: touched.shaft });
+    war.loose(&mut s);
     let things = Things {
         broken: broken.crucible,
         slowed: slowed.crucible,

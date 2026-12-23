@@ -37,6 +37,15 @@ numbers! {
         // how fast somebody walks in a fight with it, in percent
         step_pct,
     }
+    /// The bow: how long it is drawn and nocked again, how its arrows fly, and what a shot costs in breath.
+    Bow "bow" {
+        draw_steps,
+        reload_steps,
+        speed_mm_s,
+        drop_mm_s2,
+        life_steps,
+        cost,
+    }
     /// What a piece of armour lets through of each kind of blow, and what its weight costs in speed and breath,
     /// all in percent.
     Make "armour" {
@@ -184,7 +193,10 @@ numbers! {
 pub const PARTS_OF_BODY: [&str; 7] = ["head", "chest", "belly", "left_arm", "right_arm", "left_leg", "right_leg"];
 
 /// The weapons, as `Gear::weapon` counts them, by their names in the balance data.
-pub const WEAPONS: [&str; 5] = ["weapon", "axe", "mace", "dagger", "fists"];
+pub const WEAPONS: [&str; 7] = ["weapon", "axe", "mace", "dagger", "fists", "bow", "shield"];
+/// The two that do more than strike.
+pub const BOW: u8 = 5;
+pub const SHIELD: u8 = 6;
 /// The makes of armour, as `Gear::armour` counts them.
 pub const MAKES: [&str; 4] = ["work", "padded", "riveted", "plate"];
 /// The piece that covers each part of the body: head, body or limbs.
@@ -192,7 +204,8 @@ const PIECE: [usize; 7] = [0, 1, 1, 2, 2, 2, 2];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Rules {
-    pub weapons: [Weapon; 5],
+    pub weapons: [Weapon; 7],
+    pub bow: Bow,
     pub armour: [Make; 4],
     pub strength_pct: Strength,
     pub limits: Limits,
@@ -243,7 +256,7 @@ impl Rules {
     }
 
     pub fn new(content: &Content) -> Result<Self, String> {
-        if !content.balance.contains_key("fight_weapon_blunt") {
+        if !content.balance.contains_key("fight_bow_draw_steps") {
             return Self::new(&before_gear(content));
         }
         let mut rules = Self {
@@ -255,6 +268,7 @@ impl Rules {
             contact: Touch::read(content)?,
             stamina: Stamina::read(content)?,
             strike: Strike::read(content)?,
+            bow: Bow::read(content)?,
             guard: Guard::read(content)?,
             mv: Move::read(content)?,
             net: Net::read(content)?,
@@ -286,11 +300,13 @@ impl Rules {
     }
 }
 
-/// Old saves carry the content of their day, from before there were weapons and armour: there, every weapon is the
-/// sword and no armour changes anything.
+/// Old saves carry the content of their day, from before there were these weapons and armour: whatever it lacks is
+/// filled in so that every new weapon is the sword and no armour changes anything.
 fn before_gear(content: &Content) -> Content {
     let mut content = content.clone();
-    let mut put = |id: String, value| content.balance.insert(id, value);
+    let mut put = |id: String, value| {
+        content.balance.entry(id).or_insert(value);
+    };
     put("fight_weapon_blunt".into(), 0);
     put("fight_weapon_pace_pct".into(), 100);
     put("fight_weapon_step_pct".into(), 100);
@@ -299,15 +315,18 @@ fn before_gear(content: &Content) -> Content {
             put(format!("fight_armour_{make}_{field}_pct"), value);
         }
     }
+    let bow = [("draw_steps", 45), ("reload_steps", 90), ("speed_mm_s", 32_000), ("drop_mm_s2", 9810)];
+    for (field, value) in bow.into_iter().chain([("life_steps", 180), ("cost", 12)]) {
+        put(format!("fight_bow_{field}"), value);
+    }
     let sword: Vec<_> = content
         .balance
         .iter()
-        .filter_map(|(id, v)| Some((id.strip_prefix("fight_weapon_")?, *v)))
-        .map(|(f, v)| (f.to_string(), v))
+        .filter_map(|(id, v)| Some((id.strip_prefix("fight_weapon_")?.to_string(), *v)))
         .collect();
     for weapon in &WEAPONS[1..] {
         for (field, value) in &sword {
-            content.balance.insert(format!("fight_{weapon}_{field}"), *value);
+            content.balance.entry(format!("fight_{weapon}_{field}")).or_insert(*value);
         }
     }
     content
@@ -325,6 +344,9 @@ impl Make {
 }
 
 impl Rules {
+    pub fn is_bow(&self, f: &Fighter) -> bool {
+        f.gear.weapon == BOW
+    }
     pub fn weapon(&self, f: &Fighter) -> &Weapon {
         &self.weapons[usize::from(f.gear.weapon).min(self.weapons.len() - 1)]
     }

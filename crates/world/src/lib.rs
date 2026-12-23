@@ -7,6 +7,7 @@
 //! `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
+mod arrows;
 mod carts;
 mod commands;
 mod defences;
@@ -19,6 +20,7 @@ mod raids;
 mod sites;
 mod state;
 
+pub use arrows::Arrow;
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};

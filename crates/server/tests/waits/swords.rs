@@ -244,3 +244,30 @@ fn what_each_chose_reaches_both_and_stays() {
     assert_eq!(world.fights().gear(a.id).bytes(), axe_in_plate);
     assert_eq!(world.fights().fighter(a.id).unwrap().gear.bytes(), axe_in_plate);
 }
+
+#[test]
+fn an_arrow_is_told_to_both() {
+    let mut content = easy_content();
+    content.balance.insert("fight_wounds_at_home".into(), 1);
+    let mut s = Stage::with("bow", FAST, content);
+    let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
+    a.raw.command(1, PlayerCommand::Equip { gear: [ff_combat::BOW, 0, 0, 0] });
+    a.raw.command(2, PlayerCommand::Draw {});
+    b.raw.command(1, PlayerCommand::Draw {});
+    // both walk towards each other, then Ada draws the bow and lets go
+    for n in 0..3000 {
+        let world = &s.server().game().world;
+        let at = |id| world.players().get(id).unwrap().pos;
+        let near = at(a.id).distance(at(b.id)) < 6000 && world.fights().is_armed(a.id);
+        let buttons = if near && n % 150 < 100 { POWER } else { 0 };
+        both(&mut s, &mut a, &mut b, ((0, 0), buttons), (REST, 0));
+        if b.heard(|e| matches!(e, Event::Struck { .. })) {
+            break;
+        }
+    }
+    for one in [&a, &b] {
+        assert!(one.heard(|e| matches!(e, Event::Loosed { by, .. } if *by == a.id)));
+        assert!(one.heard(|e| matches!(e, Event::ArrowStopped { by, .. } if *by == a.id)));
+        assert!(one.heard(|e| matches!(e, Event::Struck { by, who, .. } if (*by, *who) == (a.id, b.id))));
+    }
+}

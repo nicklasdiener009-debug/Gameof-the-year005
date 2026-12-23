@@ -317,6 +317,11 @@ impl Client {
         self.view.gear
     }
 
+    /// How fast an arrow sinks.
+    pub(crate) fn arrow_drop_mm_s2(&self) -> i32 {
+        self.view.content.balance.get("fight_bow_drop_mm_s2").map_or(9810, |n| *n as i32)
+    }
+
     pub fn health(&self) -> &Health {
         &self.view.health
     }

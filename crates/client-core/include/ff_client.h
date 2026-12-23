@@ -371,7 +371,7 @@ typedef struct FfSword {
     float side;         /* from where on the clock a strike comes or a guard covers, in degrees: 0 above,
                          * 90 right, -90 left, seen by whoever holds the sword */
     uint32_t own;       /* 1 for the player's own, which obeys at once. It is the first one */
-    uint32_t weapon;    /* 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists */
+    uint32_t weapon;    /* 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 sword and shield */
     uint32_t armour[3]; /* head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate */
 } FfSword;
 
@@ -395,6 +395,13 @@ typedef struct FfBlow {
     FfPoint at;
 } FfBlow;
 
+typedef struct FfArrow {
+    uint32_t by;
+    uint32_t reserved;
+    FfPoint at;
+    FfPoint way;  /* where it flies, in metres a second */
+} FfArrow;
+
 /* Everything about fights. */
 typedef struct FfFights {
     uint32_t size;
@@ -407,6 +414,8 @@ typedef struct FfFights {
     uint32_t parts[7];     /* the same for the parts of the body, in the order of FfBlow.part */
     uint32_t lies;         /* 1: the player lies on the ground */
     float gets_up_in;      /* seconds until then */
+    const FfArrow *arrows; /* all in the air */
+    size_t arrow_count;
 } FfFights;
 
 /* What there is to draw. Grows only at its end; `size` says how much is there. */

@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::Pos;
-use ff_combat::{side_of, BRACE, DODGE, POWER, RECOVER, SWING};
+use ff_combat::{side_of, BOW, BRACE, DODGE, POWER, RECOVER, SHIELD, SWING};
 use ff_world::World;
 use std::collections::BTreeSet;
 
@@ -499,4 +499,55 @@ fn nobody_comes_back_running() {
     let stopped = pos(&d.w, d.a);
     d.run(60);
     assert_eq!(pos(&d.w, d.a), stopped);
+}
+
+/// `a` draws a bow to the end and lets go, straight at `b`, who does what is said.
+fn shoot(d: &mut Duel, b: Option<((i32, i32), u8)>) -> Vec<Event> {
+    d.events.clear();
+    for n in 0..150 {
+        let buttons = if (100..).contains(&n) { 0 } else { POWER };
+        let command = wish(&d.w, 0, (0, 0), buttons, 0);
+        d.act(d.a, command).unwrap();
+        if let Some((hand, buttons)) = b {
+            let command = wish(&d.w, SOUTH, hand, buttons, 0);
+            d.act(d.b, command).unwrap();
+        }
+        d.run(1);
+    }
+    std::mem::take(&mut d.events)
+}
+
+#[test]
+fn an_arrow_flies_and_a_shield_stops_it() {
+    let mut d = Duel::new(true);
+    let at = pos(&d.w, d.a);
+    walk(&mut d.w, d.b, at.x, at.z + 6000);
+    d.act(d.a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+    d.act(d.b, PlayerCommand::Equip { gear: [SHIELD, 0, 0, 0] }).unwrap();
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    let hit = shoot(&mut d, None);
+    assert!(hit.iter().any(|e| matches!(e, Event::Loosed { by, .. } if *by == d.a)), "{hit:?}");
+    assert!(hit.iter().any(|e| matches!(e, Event::Struck { by, who, .. } if (*by, *who) == (d.a, d.b))), "{hit:?}");
+    let life = d.life(d.b);
+    assert!(life < 100_000 && life > 50_000);
+
+    // saved while it flies, and it goes on the same
+    d.act(d.b, PlayerCommand::Draw {}).unwrap();
+    for n in 0..102 {
+        let buttons = if n < 100 { POWER } else { 0 };
+        let command = wish(&d.w, 0, (0, 0), buttons, 0);
+        d.act(d.a, command).unwrap();
+        let command = wish(&d.w, SOUTH, (0, 30_000), BRACE, 0);
+        d.act(d.b, command).unwrap();
+        d.run(1);
+    }
+    assert!(!d.w.fights().arrows().is_empty());
+    let again = World::from_sections(d.w.content().clone(), d.w.map().clone(), &d.w.sections()).unwrap();
+    assert_eq!(again.fights().arrows(), d.w.fights().arrows());
+    d.events.clear();
+    d.run(30);
+    assert!(d.events.iter().any(|e| matches!(e, Event::Blocked { who, .. } if *who == d.b)), "{:?}", d.events);
+    assert!(d.w.fights().arrows().is_empty());
+    assert!(d.life(d.b) >= life);
 }

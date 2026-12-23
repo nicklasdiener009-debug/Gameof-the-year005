@@ -196,7 +196,18 @@ void AFFPlayerController::Act(const FFFWish& Wish)
 	const FfFrame* Frame = Game ? Game->Frame() : nullptr;
 	const bool bArmed = Frame && Frame->fights && Frame->fights->armed;
 	double Turn = Wish.TurnRight, Tip = Wish.TurnUp;
-	if (bArmed)
+	bool bBow = false;
+	for (size_t I = 0; bArmed && I < Frame->fights->sword_count; ++I)
+	{
+		bBow |= Frame->fights->swords[I].own && Frame->fights->swords[I].weapon == 5;
+	}
+	if (bBow)
+	{
+		// A bow shoots where the eyes look.
+		HandYaw = 0.0;
+		HandPitch = FMath::Clamp(ViewPitch + Tip, -70.0, 85.0);
+	}
+	else if (bArmed)
 	{
 		// The mouse moves the weapon, and the eyes follow by a third. At the end of the arm's reach the body turns.
 		const double Hand = HandYaw + Turn * 2.0 / 3.0;

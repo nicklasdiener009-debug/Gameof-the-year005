@@ -77,5 +77,9 @@ wire_enum! {
         54 GotUp { who: PlayerId },
         /// Whoever struck somebody down gets back so much life, in hundredths of a point.
         55 NewBreath { who: PlayerId, life: u32 },
+        /// An arrow left a bow at this place. `speed` is in mm in a second; it falls as the content says.
+        71 Loosed { by: PlayerId, pos: Pos, speed: Pos },
+        /// The oldest arrow of `by` near this place is gone: it met a wall, the ground or somebody.
+        72 ArrowStopped { by: PlayerId, pos: Pos },
     }
 }

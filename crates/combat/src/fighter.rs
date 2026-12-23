@@ -168,7 +168,7 @@ fighter! {
     /// From where on the clock it comes.
     side [-180_000 180_000],
     /// 1 once this strike has met something. During the wind-up: minus its length.
-    spent [-100 1],
+    spent [-600 2],
     /// Steps left in which a stopped blade waits to hear what became of it.
     caught [0 100],
     /// Steps left in which no strike can begin, because the other one is still waiting.

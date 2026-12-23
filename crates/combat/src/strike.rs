@@ -142,9 +142,15 @@ pub fn decide(r: &Rules, f: &mut Fighter, i: &Input) -> Plan {
     plan
 }
 
+/// `spent` of a bow that has just sent an arrow.
+pub const LOOSED: i64 = 2;
+
 fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     let k = &r.strike;
     let (hit, guard) = (i.buttons & POWER != 0, i.buttons & BRACE != 0);
+    if r.is_bow(f) && f.phase != OPEN {
+        return draw_bow(r, f, i);
+    }
     match f.phase {
         FREE => {
             wind_up(r, f, i, side);
@@ -203,6 +209,36 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     }
 }
 
+/// A bow is drawn as long as strike is held and looses when it is let go. Let go too early, or guard, and it goes
+/// down again. A full draw that leaves the string is marked with `LOOSED` in `spent`.
+fn draw_bow(r: &Rules, f: &mut Fighter, i: &Input) {
+    let (hit, down) = (i.buttons & POWER != 0, i.buttons & BRACE != 0);
+    let cost = r.bow.cost * 1000;
+    match f.phase {
+        FREE if hit && !down && f.stamina >= cost => {
+            f.stab = true;
+            f.enter(WIND);
+            f.spent = -r.bow.draw_steps;
+        }
+        WIND if down || !hit && f.t < -f.spent => {
+            f.enter(FREE);
+            f.spent = 0;
+        }
+        WIND if !hit => {
+            f.stamina = (f.stamina - cost).max(0);
+            f.rest = 0;
+            f.enter(RECOVER);
+            f.spent = LOOSED;
+        }
+        // only after a shot is a new arrow to be nocked
+        RECOVER if f.t >= if f.spent == LOOSED { r.bow.reload_steps } else { r.strike.recover } => {
+            f.enter(FREE);
+            f.spent = 0;
+        }
+        _ => {}
+    }
+}
+
 /// Starts a strike, if the player wants one and can. During the wind-up `spent` holds minus its length.
 fn wind_up(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) -> bool {
     let k = &r.strike;
@@ -241,7 +277,7 @@ fn raise_guard(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     } else if f.beat > 0 {
         f.beat += 1;
     }
-    if f.phase == FREE && i.buttons & BRACE != 0 {
+    if f.phase == FREE && i.buttons & BRACE != 0 && !r.is_bow(f) {
         if f.guard == 0 {
             f.guard_side = side.unwrap_or(f.guard_side);
         }
@@ -287,6 +323,7 @@ fn place(r: &Rules, f: &Fighter, i: &Input) -> Plan {
     };
     let lift = if f.stab { 0 } else { height(arms.lift, arms.sink, f.side) };
     match f.phase {
+        WIND if r.is_bow(f) => plan(wish, arms.pull_back, strong, 0),
         WIND => {
             let speed = [0, 1].map(|x| (end[x] - load[x]) / 90);
             let reach = if f.stab { arms.pull_back } else { arms.pull_back / 2 };
@@ -432,6 +469,10 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
 }
 pub fn toward(a: i64, b: i64, by: i64) -> i64 {
     a + (b - a).clamp(-by, by)
+}
+/// What an arrow of `by` takes from this part. It goes in like a thrust.
+pub fn arrow_damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
+    damage(r, &Fighter { stab: true, ..*by }, struck, part)
 }
 /// What a blow of `by` on this part takes, in hundredths of a point.
 pub fn damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {

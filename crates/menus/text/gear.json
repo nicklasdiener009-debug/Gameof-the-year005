@@ -10,9 +10,11 @@
 	"gear.mace": "Mace",
 	"gear.dagger": "Dagger",
 	"gear.fists": "Fists",
+	"gear.bow": "Bow",
+	"gear.shield": "Shield",
 	"gear.work": "Work clothes",
 	"gear.padded": "Padded",
 	"gear.riveted": "Riveted",
 	"gear.plate": "Plate",
-	"gear.about": "Padding is good against blunt blows, rivets against cuts, plate against cuts and thrusts but not against a mace. Heavier armour makes you slower and more short of breath in a fight. You can't change while a sword is drawn nearby."
+	"gear.about": "Padding is good against blunt blows, rivets against cuts, plate against cuts and thrusts but not against a mace. Heavier armour makes you slower and more short of breath in a fight. Hold to draw the bow and let go to shoot. The shield comes with a short sword and stops arrows while you guard. You can't change while a sword is drawn nearby."
 }

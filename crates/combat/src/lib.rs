@@ -18,9 +18,9 @@ pub use contact::{step, Contact, Ghost, Kind, Pairs};
 pub use feet::Around;
 pub use fight::{Event, Fight, What, MOST_FIGHTERS};
 pub use fighter::{blend, side_of, Fighter, Gear, Input, Pose, BRACE, DODGE, FREE, OPEN, POWER, RECOVER, SWING, WIND};
-pub use numbers::{Rules, MAKES, PARTS_OF_BODY, WEAPONS};
+pub use numbers::{Rules, BOW, MAKES, PARTS_OF_BODY, SHIELD, WEAPONS};
 pub use place::Field;
-pub use strike::{covers, faces, guard_pose};
+pub use strike::{arrow_damage, covers, faces, guard_pose, wound, LOOSED};
 pub use walls::Wall;
 
 #[cfg(test)]

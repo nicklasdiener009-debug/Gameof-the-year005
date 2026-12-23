@@ -9,7 +9,8 @@ use serde_json::json;
 /// The rows with their names in `text/gear.json`, as `ff-combat` counts them.
 const ROWS: [(&str, &[&str]); 4] =
     [("gear.weapon", WEAPONS), ("gear.head", MAKES), ("gear.body", MAKES), ("gear.limbs", MAKES)];
-const WEAPONS: &[&str] = &["gear.longsword", "gear.axe", "gear.mace", "gear.dagger", "gear.fists"];
+const WEAPONS: &[&str] =
+    &["gear.longsword", "gear.axe", "gear.mace", "gear.dagger", "gear.fists", "gear.bow", "gear.shield"];
 const MAKES: &[&str] = &["gear.work", "gear.padded", "gear.riveted", "gear.plate"];
 
 #[derive(Default)]

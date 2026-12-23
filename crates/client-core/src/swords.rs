@@ -27,7 +27,7 @@ c_structs! {
         pub length: f32,
         pub side: f32,
         pub own: u32,
-        /// 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists.
+        /// 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 sword and shield.
         pub weapon: u32,
         /// Head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate.
         pub armour: [u32; 3],
@@ -44,6 +44,15 @@ c_structs! {
         pub at: FfPoint,
     }
 
+    #[derive(Clone, Copy)]
+    pub struct FfArrow {
+        pub by: u32,
+        pub reserved: u32,
+        pub at: FfPoint,
+        /// Where it flies, in metres a second.
+        pub way: FfPoint,
+    }
+
     pub struct FfFights {
         pub size: u32,
         pub armed: u32,
@@ -55,15 +64,30 @@ c_structs! {
         pub parts: [u32; 7],
         pub lies: u32,
         pub gets_up_in: f32,
+        pub arrows: *const FfArrow,
+        pub arrow_count: usize,
     }
 }
 
 const _: () = assert!(PARTS == 7);
 
+/// An arrow since it left the bow. The client flies it by itself until the server says where it stopped.
+struct Flying {
+    by: u32,
+    at: ff_base::Pos,
+    speed: ff_base::Pos,
+    seconds: f64,
+}
+
+/// Longer than this no arrow is in the air.
+const LONGEST_S: f64 = 3.2;
+
 /// What the frame says about fights.
 pub struct Swords {
     swords: Vec<FfSword>,
     blows: Vec<FfBlow>,
+    flying: Vec<Flying>,
+    arrows: Vec<FfArrow>,
     pub face: Box<FfFights>,
 }
 
@@ -80,8 +104,10 @@ impl Default for Swords {
             parts: [100; 7],
             lies: 0,
             gets_up_in: 0.0,
+            arrows: null(),
+            arrow_count: 0,
         };
-        Self { swords: vec![], blows: vec![], face: Box::new(face) }
+        Self { swords: vec![], blows: vec![], flying: vec![], arrows: vec![], face: Box::new(face) }
     }
 }
 
@@ -124,9 +150,26 @@ impl Swords {
         self.blows.clear();
     }
 
+    /// Time goes on for the arrows.
+    pub fn pass(&mut self, microseconds: u64) {
+        let seconds = microseconds as f64 / 1e6;
+        self.flying.iter_mut().for_each(|a| a.seconds += seconds);
+        self.flying.retain(|a| a.seconds < LONGEST_S);
+    }
+
     /// True if this belongs to a fight.
     pub fn note(&mut self, event: &Event) -> bool {
         let (what, by, who, part, damage, pos) = match *event {
+            Event::Loosed { by, pos, speed } => {
+                self.flying.push(Flying { by: by.0, at: pos, speed, seconds: 0.0 });
+                return true;
+            }
+            Event::ArrowStopped { by, .. } => {
+                if let Some(i) = self.flying.iter().position(|a| a.by == by.0) {
+                    self.flying.remove(i);
+                }
+                return true;
+            }
             Event::Struck { by, who, part, damage, pos } => (1, by.0, who.0, part.into(), damage, pos),
             Event::Blocked { by, who, parry, pos } => (2 + u32::from(parry), by.0, who.0, -1, 0, pos),
             Event::Clashed { by, pos } => (4, by.0, 0, -1, 0, pos),
@@ -150,5 +193,15 @@ impl Swords {
         (f.life, f.parts) = (health.life.into(), health.parts.map(u32::from));
         f.lies = health.lies_until.is_some().into();
         f.gets_up_in = client.gets_up_in() as f32;
+        let drop = f64::from(client.arrow_drop_mm_s2());
+        let arrow = |a: &Flying| {
+            let (t, fall) = (a.seconds, drop * a.seconds);
+            let on = |at: i32, speed: i32, sink: f64| f64::from(at) + (f64::from(speed) - sink) * t;
+            let at = [on(a.at.x, a.speed.x, 0.0), on(a.at.y, a.speed.y, fall / 2.0), on(a.at.z, a.speed.z, 0.0)];
+            let way = [f64::from(a.speed.x), f64::from(a.speed.y) - fall, f64::from(a.speed.z)];
+            FfArrow { by: a.by, reserved: 0, at: metres(at), way: metres(way) }
+        };
+        self.arrows = self.flying.iter().map(arrow).collect();
+        (f.arrows, f.arrow_count) = (self.arrows.as_ptr(), self.arrows.len());
     }
 }

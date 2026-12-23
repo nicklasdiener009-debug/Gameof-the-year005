@@ -36,6 +36,8 @@
     "Clashed": "blade_clash",
     "Fell": "body_falls",
     "GotUp": "armour_leather",
+    "Loosed": "bow_loose",
+    "ArrowStopped": "arrow_miss",
     "NewBreath": "breath"
   },
   "PlayerCommand": {

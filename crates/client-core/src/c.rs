@@ -1176,7 +1176,9 @@ impl FfClient {
                 | Event::Clashed { .. }
                 | Event::Fell { .. }
                 | Event::GotUp { .. }
-                | Event::NewBreath { .. } => return,
+                | Event::NewBreath { .. }
+                | Event::Loosed { .. }
+                | Event::ArrowStopped { .. } => return,
                 // No world sends these yet. They get notes of their own together with the raids.
                 Event::SignedUp { .. }
                 | Event::SignUpClosed { .. }
@@ -1343,6 +1345,7 @@ pub unsafe extern "C" fn ff_update(client: *mut FfClient, microseconds: u64) {
     unsafe {
         with(client, (), |c| {
             c.client.update(microseconds);
+            c.swords.pass(microseconds);
             c.fill();
         })
     }
