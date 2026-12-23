@@ -48,3 +48,7 @@ is not picked there: the character screen shows life and armour, which gear, wou
 the shared clock, like the animals in their yards: everybody sees the same, nothing is kept or sent and no rule knows
 them. They walk fixed rounds between what `world/places_blocks.py` puts there; `test_people.py` holds the rounds
 against those walls, so whoever moves a house there moves a round in `FFVillagers.h`.
+
+**2026-12-23, villagers walk round what players build.** Their rounds stay as they were. Where something built lies across
+a leg, the library gives a way round (`ff_way`, the same search as wild game uses) and they walk it in the same time, so
+the rounds stay in step for everybody. Where there is no way, the villager is not drawn for that leg.

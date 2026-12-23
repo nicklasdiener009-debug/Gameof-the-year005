@@ -120,6 +120,12 @@ pub fn free_near(land: Land, spot: Spot, reach: i32) -> Option<Spot> {
     None
 }
 
+/// Whether nothing of `land` is on the straight line from `from` to `to`.
+pub fn clear(land: Land, from: Spot, to: Spot) -> bool {
+    let ends = |f: fn(i32, i32) -> i32| (i64::from(f(from.0, to.0)), i64::from(f(from.1, to.1)));
+    flat(from, to) <= LONGEST_MM && !obstacles(land, ends(i32::min), ends(i32::max)).iter().any(|o| o.crosses(from, to))
+}
+
 /// How long a way is.
 pub fn length(way: &[Spot]) -> u64 {
     way.windows(2).map(|p| flat(p[0], p[1])).sum()

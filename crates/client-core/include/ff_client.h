@@ -1057,6 +1057,12 @@ typedef struct FfSettlement {
     uint32_t town;
 } FfSettlement;
 size_t ff_settlements(FfClient *client, FfSettlement *out, size_t room);
+/* The corners of a way for somebody who is only drawn and walks from one place to another,
+ * round what players have built: x and z of each in millimetres, both ends included, the
+ * first `room` of them written to `points` (2 numbers each). Gives how many there are, 0 if
+ * there is no way. */
+size_t ff_way(FfClient *client, int32_t from_x, int32_t from_z, int32_t to_x, int32_t to_z, int32_t *points,
+              size_t room);
 /* The number behind a text id such as "belt_1", or -1. */
 int32_t ff_find(FfClient *client, uint32_t list, const char *id);
 /* Writes the text id behind a number, cut to `size`. Gives its full length, 0 if unknown. */

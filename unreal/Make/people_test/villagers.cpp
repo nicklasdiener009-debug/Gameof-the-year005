@@ -39,4 +39,27 @@ int main()
 		std::printf("], \"fastest\": %f, \"turning\": %f, \"walking\": %f}", Fastest, Turning, Walking / Seen);
 	}
 	std::printf("]\n");
+
+	// A wall across every way: round it by a point 3 m to the side, never turning or jumping at once.
+	const auto Round = [](const Point& A, const Point& B)
+	{
+		return std::vector<Point>{A, {(A.East + B.East) / 2 + 3.0, (A.North + B.North) / 2}, B};
+	};
+	const double Step = 1.0 / 30;
+	for (int Index = 0; Index < Count(false); ++Index)
+	{
+		Pose Was = At(false, 1, Index, 5000.0, Round);
+		for (double T = 5000.0 + Step; T < 5300.0; T += Step)
+		{
+			const Pose Now = At(false, 1, Index, T, Round);
+			if (std::hypot(Now.East - Was.East, Now.North - Was.North) / Step > 3.0)
+			{
+				return 1;
+			}
+			Was = Now;
+		}
+	}
+	// No way: not to be seen.
+	const auto None = [](const Point&, const Point&) { return std::vector<Point>{}; };
+	return At(false, 1, 0, 5000.0, None).bGone ? 0 : 2;
 }
