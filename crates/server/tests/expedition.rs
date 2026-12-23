@@ -13,7 +13,8 @@ use ff_terrain::{Blocks, Map, Pack, Place, Spot};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// The test map with two entrances, an exit 3 m from the first and a chest at it.
+/// The test map with two entrances, an exit 3 m from the first, a chest at it, and a guard who stands too far off to
+/// notice anybody: on a slow machine he struck Ada down before she was out, and she came home with nothing, as she should.
 fn round_map(s: &Stage) -> Arc<Map> {
     let at = s.map.start(TeamId(0));
     let mut pack = Pack::read(&s.map.to_pack()).unwrap();
@@ -34,8 +35,13 @@ struct Trip {
 
 impl Trip {
     fn new(name: &str) -> Self {
+        Self::with(name, 4)
+    }
+
+    /// `body_stays`: seconds of the game, four times as fast as ours, until somebody without a line counts as dead.
+    fn with(name: &str, body_stays: i64) -> Self {
         let mut content = easy_content();
-        for (number, value) in [("first_exit", 2), ("exit", 2), ("body_stays", 4)] {
+        for (number, value) in [("first_exit", 2), ("exit", 2), ("body_stays", body_stays)] {
             content.balance.insert(format!("expedition_{number}_seconds"), value);
         }
         let mut s = Stage::with(name, FAST, content);
@@ -90,7 +96,8 @@ fn use_key(t: &mut Trip, who: usize) -> Use {
 }
 
 fn goes_out_and_home(name: &str, kill: bool) {
-    let mut t = Trip::new(name);
+    // Whoever was thrown out with the server needs time to come back, also on a slow machine.
+    let mut t = Trip::with(name, if kill { 25 } else { 4 });
     let (ada, bob) = (t.join("Ada"), t.join("Bob"));
     t.home = t.client(ada).world_id().unwrap();
     t.s.conjure(ada, &["plank"]);
