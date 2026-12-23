@@ -1,6 +1,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// The time to an answer before one was measured. The first packets are sent again after three times as long, then after
+/// twice as long as before. The usual 333 ms make somebody whose first packets get lost wait for seconds; on a slower
+/// line than this one or two small packets go out for nothing.
+pub(crate) const FIRST_GUESS: Duration = Duration::from_millis(150);
+
 /// What one connection may use, and how many there may be. Starting values.
 #[derive(Clone, Debug)]
 pub struct Limits {
@@ -41,6 +46,9 @@ pub struct Limits {
     /// Server only: how long the handshake may take, and then the first reliable message
     /// until it is complete.
     pub first_message: Duration,
+    /// Client only: how long one try to connect may take. Each hello that gets no answer is repeated only after twice
+    /// as long, so after a dead line a new try is there sooner than an old one that waits.
+    pub answer: Duration,
     /// Client only: a server that refuses may only have a rush. For so long the client tries
     /// again by itself, after delays that grow and are partly chance, before it gives up.
     pub try_again: Duration,
@@ -67,6 +75,7 @@ impl Limits {
             newcomers: 48,
             per_address: 8,
             first_message: Duration::from_secs(5),
+            answer: Duration::from_secs(4),
             try_again: Duration::from_secs(20),
         }
     }
@@ -97,6 +106,7 @@ impl Limits {
         // On a wobbling line packets overtake each other all the time. Only one that is
         // late counts as lost, not one that three others have overtaken.
         t.packet_threshold(1000).time_threshold(1.5);
+        t.initial_rtt(FIRST_GUESS);
         // The usual way of finding the speed of the line (Cubic) takes every lost packet as
         // a sign that it is full, and gets slower and slower on a bad line: 1 MB took 9 to
         // 22 s on "mobile". This one measures the speed instead: 2 to 3 s. See `tests/lines.rs`.

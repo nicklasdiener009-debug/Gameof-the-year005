@@ -840,6 +840,20 @@ fn a_move_is_used_once_and_in_order() {
 }
 
 #[test]
+fn a_dead_line_is_noticed_once() {
+    let mut inbox = MoveInbox::default();
+    let noticed =
+        |inbox: &mut MoveInbox| (0..200).filter(|_| inbox.next_step().is_none() && inbox.fell_silent()).count();
+    assert_eq!(noticed(&mut inbox), 0, "nobody was under way");
+    inbox.receive(&[step(1)]);
+    assert_eq!(noticed(&mut inbox), 1);
+    assert_eq!(inbox.walked(), 1 + MoveInbox::MOST_HELD);
+    inbox.receive(&[step(90)]);
+    assert_eq!((inbox.next_step().is_some(), inbox.fell_silent()), (true, false));
+    assert_eq!(noticed(&mut inbox), 1);
+}
+
+#[test]
 fn a_held_step_is_told_as_walked() {
     let mut inbox = MoveInbox::default();
     assert_eq!((inbox.next_step(), inbox.walked()), (None, 0));
