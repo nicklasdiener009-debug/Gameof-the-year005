@@ -1104,7 +1104,7 @@ def boxes_of(x, z, turn, hw, hd):
         return [(x - hw, z - hd, x + hw, z + hd)]
     if hd > hw:
         hw, hd, turn = hd, hw, turn + math.pi / 2
-    half = max(hd, .5)
+    half = max(hd, .6)
     n = max(1, math.ceil((hw - half) / half))
     cos, sin = math.cos(turn), math.sin(turn)
     at = [(-hw + half) + k * 2 * (hw - half) / n for k in range(n + 1)]
