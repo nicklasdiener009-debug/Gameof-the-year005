@@ -38,6 +38,8 @@ struct FFLINK_API FFFWayIn
 ///     -FFPrepare=file what stands there from the beginning, without a server: ff_prepare in ff_game.h
 ///     -FFMenu         begins with the main menu. A finished game, without the editor, does so by itself
 ///                     unless there is a server or -FFPlay.
+///     -FFFirst        with -FFMenu: goes on by itself into the last world of the player, or a new one
+///     -FFWorlds=folder   with -FFMenu: where the worlds of the player are, instead of Saved/Worlds
 ///     -FFWeather=hour=18.5,rain=0.6   without a server: holds the sky still for a film, see ff_weather in ff_game.h
 UCLASS()
 class FFLINK_API UFFLinkSubsystem : public UGameInstanceSubsystem

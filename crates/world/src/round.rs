@@ -126,7 +126,7 @@ impl World {
         for s in chests.values() {
             *stock.entry(s.item).or_default() += u64::from(s.amount);
         }
-        let guards = self.new_guards();
+        let guards = guards::posted(&self.map);
         self.expedition = Some(Expedition { round, rules, stock, chests, guards });
         Ok(())
     }

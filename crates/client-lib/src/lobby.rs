@@ -405,6 +405,19 @@ impl Lobby {
         }
     }
 
+    /// Straight into our own world that was played last, or a new one. False: it can't be kept.
+    pub fn first(&mut self) -> bool {
+        let last = self.start.book.worlds.iter().filter(|w| w.mine).max_by_key(|w| w.played).map(|w| w.id);
+        if self.start.book.name.is_empty() {
+            self.send(&json!({"do": "rename_player", "name": "Player"}));
+        }
+        let wish = match last {
+            Some(world) => json!({"do": "play_world", "world": world}),
+            None => json!({"do": "start_world", "name": "Home", "friends": false, "open": false}),
+        };
+        self.send(&wish)["ok"] == true
+    }
+
     fn connect(&mut self, world: &World, address: &str, code: &str) {
         let (content, land) = (self.content.clone(), self.land.clone());
         let name = if world.who.is_empty() { &self.start.book.name } else { &world.who };

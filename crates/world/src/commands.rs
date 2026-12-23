@@ -786,7 +786,12 @@ impl World {
     /// What this team can't build into or shut a door on.
     pub(crate) fn in_the_way(&self, team: TeamId) -> Vec<Box3> {
         let people = self.bodies().map(|(_, p)| body(p.pos));
-        people.chain(self.animals.in_the_way(team)).collect()
+        // A sparring guard keeps its place, also while it is away from it.
+        let guards = self
+            .sparring
+            .iter()
+            .flat_map(|(id, home)| [body(*home), body(self.fights.stands(*id).map_or(*home, |s| s.0))]);
+        people.chain(guards).chain(self.animals.in_the_way(team)).collect()
     }
 
     /// Only the own team has a hand on the latch. An open door lets everybody through.

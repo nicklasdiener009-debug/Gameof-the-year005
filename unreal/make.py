@@ -12,7 +12,9 @@ Steps:
     compile   the C++ modules
     assets    materials, meshes and levels, with every area's script in Make/
     test      the automatic tests named FactoryFighter
-    walk, pictures, play, editor
+    walk, pictures, editor
+    play      the game itself, for a person: the main menu, their own worlds and settings, on the real land.
+              --script=FILE --out=FOLDER films it instead: past the menu into a new world of its own, in Saved/Runs
     menu      the main menu with its factory behind it; --map=FILE for real land, --out=FOLDER films it
     look      models in the light of the game: --job=FOLDER --out=FOLDER, see Make/stage.py
     land      pictures of a level of land without the rest of the game: --out=FOLDER [--level=/Game/Made/Brook/L_Brook];
@@ -292,12 +294,14 @@ def out():
     return folder
 
 
-def film(script, *more):
+def film(script, *more, real=False):
     folder = out()
     frames = HERE / "Saved/Screenshots"
     shutil.rmtree(frames, ignore_errors=True)
     # Counts frames, not time: 30 for every second, however long each takes.
-    game("-RenderOffScreen", settings(), *more, "-benchmark", "-fps=30", "-dumpmovie", "-unattended")
+    # With `real` the clock goes on as always, and the pictures come as fast as they are drawn.
+    clock = [] if real else ["-benchmark", "-fps=30"]
+    game("-RenderOffScreen", settings(), *more, *clock, "-dumpmovie", "-unattended")
     found = sorted(frames.rglob("MovieFrame*"), key=lambda f: int(re.search(r"(\d+)\.\w+$", f.name)[1]))
     if not found:
         stop("no pictures came out")
@@ -490,8 +494,30 @@ def looks():
     (base / "stop").unlink(missing_ok=True)
 
 
+def the_land():
+    """The big map, once it is made (client/world/maps). Without it the game has a small made-up land."""
+    land = ROOT / "client/world/maps/world.ffmap"
+    if not land.exists():
+        print("no big map here (world/build_map.py makes it): a small land instead")
+    return [f"-FFMap={land}"] if land.exists() else []
+
+
 def play():
-    game()
+    """Nothing is built and nothing is waited for: whoever wants to play sits in front of it."""
+    if any(w.startswith("--script=") for w in sys.argv[1:]):
+        script = said("script")
+        worlds = HERE / "Saved/Runs/Worlds"
+        shutil.rmtree(worlds, ignore_errors=True)
+        # The server's time is the real one, so here the game's is too.
+        film(script, "-FFMenu", "-FFFirst", f"-FFWorlds={worlds}", f"-FFAct={script}", *the_land(), real=True)
+        return
+    # On a computer that belongs to somebody the next version comes in another folder, so what is theirs stays outside.
+    player = Path(os.environ["FF_HOME"]).resolve() / "player" if "FF_HOME" in os.environ else HERE / "Saved/Player"
+    kept = player / "GameUserSettings.ini"
+    if not kept.exists():
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(HERE / "Config/DefaultGameUserSettings.ini", kept)
+    game("-FFMenu", f"-FFWorlds={player / 'worlds'}", f"-GameUserSettingsINI={kept}", *the_land(), wide=1600, high=900)
 
 
 def menu():
@@ -518,9 +544,9 @@ if __name__ == "__main__":
     if unknown:
         stop(f"unknown: {' '.join(unknown)}; there are {' '.join(STEPS)}")
     for step in chosen:
-        if step not in ("space", "models", "looks"):
+        if step not in ("space", "models", "looks", "play"):
             space()
-        if step not in ("space", "models", "library", "looks"):
+        if step not in ("space", "models", "library", "looks", "play"):
             room()
         start = time.monotonic()
         STEPS[step]()
