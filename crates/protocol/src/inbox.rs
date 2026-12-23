@@ -55,6 +55,8 @@ pub struct MoveInbox {
     waiting: BTreeMap<u32, Stride>,
     /// Steps walked with the last input that no movement has been used up for yet.
     held: u32,
+    /// Steps in a row without any movement.
+    silent: u32,
 }
 
 impl MoveInbox {
@@ -86,9 +88,11 @@ impl MoveInbox {
             // Before the first movement nobody is under way.
             if self.done > 0 {
                 self.held = (self.held + 1).min(Self::MOST_HELD);
+                self.silent = self.silent.saturating_add(1);
             }
             return None;
         };
+        self.silent = 0;
         // A step was walked already for each one that never came.
         self.held = self.held.saturating_sub(number - self.done - 1);
         self.done = number;
@@ -96,6 +100,12 @@ impl MoveInbox {
         // that stood still or runs slow never sends any for them.
         self.held = self.held.min(self.waiting.len() as u32);
         Some(next)
+    }
+
+    /// True once, when nothing has come for more than `MOST_HELD` steps: the last input holds no longer, and the
+    /// body stands still. Nobody runs on for long behind a dead line.
+    pub fn fell_silent(&self) -> bool {
+        self.silent == Self::MOST_HELD + 1
     }
 
     /// The last number used or skipped.
