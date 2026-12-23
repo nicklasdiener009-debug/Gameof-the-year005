@@ -11,6 +11,8 @@ copper_bar | melt | Green ore is tipped into the fire, orange copper runs into t
 plank | saw | A log is pushed through the swinging saw and falls apart into planks.
 timber_beam | saw | The saw takes the round sides off a log until a square beam is left.
 peg | cut | Planks are split into sticks, and the sticks are driven through a round iron until pegs drop out.
+raw_meat | dig | Bales go in at the gate, animals crowd the trough, and meat and hides come out of the shed.
+smoked_meat | bake | Joints of meat hang in charcoal smoke and are lifted out dark and dry.
 charcoal | bake | Logs are stacked in the closed kiln, smoke pours out of the top and black charcoal is raked out.
 wet_brick | press | Lumps of clay drop into a wooden mould, a press comes down and wet blocks are pushed out.
 brick | bake | Rows of wet blocks slide into the fire, change from brown to red and come out as bricks.

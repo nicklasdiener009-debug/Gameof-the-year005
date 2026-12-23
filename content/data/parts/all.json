@@ -354,6 +354,10 @@
     "from_tier": 0
    },
    {
+    "machine": "stock_pen",
+    "from_tier": 0
+   },
+   {
     "machine": "pasture",
     "from_tier": 0
    },
@@ -475,6 +479,10 @@
    },
    {
     "machine": "mine_head_2",
+    "from_tier": 0
+   },
+   {
+    "machine": "stock_pen",
     "from_tier": 0
    },
    {
@@ -603,6 +611,10 @@
     "from_tier": 1
    },
    {
+    "machine": "stock_pen",
+    "from_tier": 1
+   },
+   {
     "machine": "pasture",
     "from_tier": 1
    },
@@ -724,6 +736,10 @@
    },
    {
     "machine": "mine_head_2",
+    "from_tier": 0
+   },
+   {
+    "machine": "stock_pen",
     "from_tier": 0
    },
    {

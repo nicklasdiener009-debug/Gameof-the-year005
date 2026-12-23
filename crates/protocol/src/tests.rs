@@ -337,9 +337,9 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         ),
         (Party { ready: vec![PlayerId(4)], why: Some(Refusal::NoRoom {}) }, Reliable, vec![38, 1, 4, 1, 6]),
         (
-            Round { exits_open: 300, ends: 400, leaves: Some(9), chests: vec![(EntityId(1), ItemId(3), 5)] },
+            Round { exits_open: 300, ends: 400, leaves: Some(9), danger: 2, chests: vec![(EntityId(1), ItemId(3), 5)] },
             Reliable,
-            vec![39, 172, 2, 144, 3, 1, 9, 1, 1, 3, 5],
+            vec![39, 172, 2, 144, 3, 1, 9, 2, 1, 1, 3, 5],
         ),
         (
             Finds {
@@ -369,6 +369,14 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Pointed { player: PlayerId(1), name: "a".into(), pos: Pos::new(1, -1, 2) },
             Reliable,
             vec![42, 1, 1, 97, 2, 1, 4],
+        ),
+        (
+            Game {
+                step: 300,
+                list: vec![GameSeen { id: 7, kind: 2, pos: Pos::new(1, -1, 2), heading: 300, fleeing: true }],
+            },
+            Lossy,
+            vec![44, 172, 2, 1, 7, 2, 2, 1, 4, 172, 2, 1],
         ),
     ]
 }

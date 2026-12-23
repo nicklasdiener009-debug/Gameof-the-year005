@@ -43,6 +43,8 @@ const FIGHTS: u32 = 10;
 const PARCELS: u32 = 11;
 /// The very rare finds and the clock of play they go by. Worlds from before have none.
 const FINDS: u32 = 17;
+/// Who of the game is gone, hit or on the run. Only there when there is something to say.
+const WILD: u32 = 29;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
 const GUESTS: u32 = 30;
@@ -73,11 +75,15 @@ const ARROWS: u32 = 19;
 const SPELLS: u32 = 23;
 /// The pieces of gear that players own. Only there when somebody owns one.
 const PIECES: u32 = 28;
+/// The pieces of gear that are between worlds. Only there while some are.
+const CARRIED: u32 = 36;
+/// What the guards of a round have in mind, and the danger of its groups. Rounds from before that have none.
+const ALARM: u32 = 35;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 28] = [
+const LAYOUTS: [(u32, u16); 31] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -106,6 +112,9 @@ const LAYOUTS: [(u32, u16); 28] = [
     (SPELLS, 1),
     (PIECES, 1),
     (MARKS, 1),
+    (CARRIED, 1),
+    (WILD, 2),
+    (ALARM, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -180,6 +189,9 @@ impl World {
             !self.fights.spells().is_empty(),
             self.fights.has_pieces(),
             !self.marks.is_empty(),
+            !self.carried.is_empty(),
+            !self.wild.is_quiet(),
+            self.expedition.is_some(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -214,8 +226,10 @@ impl World {
             PIECES => self.fights.write_pieces(out),
             ARROWS => self.fights.write_arrows(out),
             SPELLS => self.fights.write_spells(out),
+            WILD => self.wild.write(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             GUESTS => self.guests.put(out),
+            ALARM => self.expedition.as_ref().expect("round section").alarm.put(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
             MARKET => out.extend(self.market_state().expect("market section")),
@@ -227,6 +241,7 @@ impl World {
             FOLK => self.folk.put(out),
             GUILDS => self.guilds.write(out),
             MARKS => self.marks.put(out),
+            CARRIED => self.carried.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -248,6 +263,7 @@ impl World {
         }
         let round = parts.remove(&(ROUND, 0));
         let trips = parts.remove(&(TRIPS, 0));
+        let alarm = parts.remove(&(ALARM, 0));
         let parcels = parts.remove(&(PARCELS, 0));
         let guests = parts.remove(&(GUESTS, 0));
         let market = parts.remove(&(MARKET, 0));
@@ -264,6 +280,8 @@ impl World {
         let arrows = parts.remove(&(ARROWS, 0));
         let spells = parts.remove(&(SPELLS, 0));
         let marks = parts.remove(&(MARKS, 0));
+        let carried = parts.remove(&(CARRIED, 0));
+        let wild = parts.remove(&(WILD, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -302,6 +320,10 @@ impl World {
         if let Some(bytes) = pieces {
             read("pieces", bytes, names, |r| world.fights.read_pieces(&c, r))?;
         }
+        if let Some(bytes) = wild {
+            let fresh = world.wild.clone();
+            world.wild = read("wild", bytes, None, |r| fresh.read(step, r))?;
+        }
         if let Some(bytes) = arrows {
             read("arrows", bytes, None, |r| world.fights.read_arrows(step, r))?;
         }
@@ -323,8 +345,18 @@ impl World {
         if let Some(bytes) = round {
             world.expedition = Some(read("round", bytes, names, |r| crate::round::Expedition::read(&world, r))?);
         }
+        if let Some(bytes) = alarm {
+            let alarm = read::<crate::danger::Alarm>("alarm", bytes, None, Wire::get)?;
+            if !world.alarm_fits(&alarm) {
+                return Err("alarm: it doesn't fit to the round".into());
+            }
+            world.expedition.as_mut().expect("checked").alarm = alarm;
+        }
         if let Some(bytes) = guests {
             world.guests = read("guests", bytes, names, |r| crate::guests::Guests::read(&world, r))?;
+        }
+        if let Some(bytes) = carried {
+            world.carried = read("carried", bytes, names, Wire::get)?;
         }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;

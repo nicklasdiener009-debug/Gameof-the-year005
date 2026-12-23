@@ -81,6 +81,10 @@ c_structs! {
         pub arrow_count: usize,
         pub spells: *const FfSpell,
         pub spell_count: usize,
+        /// Breath of the player, 1 is full.
+        pub breath: f32,
+        /// The breath that the next strike or shot with this weapon takes. 0 without a weapon.
+        pub strike_breath: f32,
     }
 }
 
@@ -136,6 +140,8 @@ impl Default for Swords {
             arrow_count: 0,
             spells: null(),
             spell_count: 0,
+            breath: 1.0,
+            strike_breath: 0.0,
         };
         Self {
             swords: vec![],
@@ -242,6 +248,7 @@ impl Swords {
         self.swords = client.swords().iter().map(|s| sword(s, me)).collect();
         let (health, f) = (client.health(), &mut self.face);
         f.armed = self.swords.iter().any(|s| s.own != 0).into();
+        (f.breath, f.strike_breath) = client.breath();
         (f.swords, f.sword_count) = (self.swords.as_ptr(), self.swords.len());
         (f.blows, f.blow_count) = (self.blows.as_ptr(), self.blows.len());
         (f.life, f.parts) = (health.life.into(), health.parts.map(u32::from));

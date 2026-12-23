@@ -49,7 +49,7 @@ bool FFFAct::Load()
 			return false;
 		}
 		FDeed& Deed = Deeds.Emplace_GetRef();
-		FString Press, Hold;
+		FString Press, Hold, Blow;
 		// What is left out keeps its value.
 		From->TryGetNumberField(TEXT("at"), Deed.At);
 		From->TryGetNumberField(TEXT("for"), Deed.For);
@@ -61,12 +61,22 @@ bool FFFAct::Load()
 		From->TryGetBoolField(TEXT("sprint"), Deed.bSprint);
 		From->TryGetStringField(TEXT("press"), Press);
 		From->TryGetStringField(TEXT("hold"), Hold);
+		From->TryGetStringField(TEXT("blow"), Blow);
+		From->TryGetBoolField(TEXT("weapon"), Deed.bWeapon);
+		From->TryGetBoolField(TEXT("face"), Deed.bFace);
 		if (int32 Slot = 0; From->TryGetNumberField(TEXT("slot"), Slot))
 		{
 			Deed.Slot = Slot - 1;
 		}
 		Deed.Press = Key(Press);
 		Deed.Hold = Key(Hold);
+		Deed.bThrust = Blow == TEXT("thrust");
+		Deed.Blows = Deed.bThrust || Blow == TEXT("strike") ? FF_STRIKE : Blow == TEXT("guard") ? FF_GUARD
+			: Blow == TEXT("aside") ? FF_STEP_ASIDE : 0;
+		if (!Deed.Blows && !Blow.IsEmpty())
+		{
+			UE_LOG(LogTemp, Error, TEXT("act.json: there is no blow %s"), *Blow);
+		}
 	}
 	return true;
 }
@@ -81,6 +91,7 @@ FFFWish FFFAct::Between(double From, double To) const
 		{
 			Wish.Fingers.Pressed |= Deed.Press;
 			Wish.Fingers.Held |= Deed.Press;
+			Wish.bWeapon |= Deed.bWeapon;
 			Wish.Fingers.Slot = Deed.Slot != INDEX_NONE ? Deed.Slot : Wish.Fingers.Slot;
 		}
 		if (!bBegins && (To <= Deed.At || From >= Deed.At + Deed.For))
@@ -88,6 +99,8 @@ FFFWish FFFAct::Between(double From, double To) const
 			continue;
 		}
 		Wish.Fingers.Held |= Deed.Hold;
+		Wish.Blows |= Deed.Blows;
+		Wish.Thrust |= int32(Deed.bThrust);
 		Wish.Right += Deed.Right;
 		Wish.Forward += Deed.Forward;
 		Wish.bJump |= Deed.bJump;
@@ -102,4 +115,9 @@ FFFWish FFFAct::Between(double From, double To) const
 		Wish.TurnUp += Deed.TurnUp * Part;
 	}
 	return Wish;
+}
+
+bool FFFAct::Faces(double Time) const
+{
+	return Deeds.ContainsByPredicate([Time](const FDeed& D) { return D.bFace && Time >= D.At && Time < D.At + D.For; });
 }

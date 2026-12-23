@@ -18,10 +18,11 @@
 
 **Sorcery:** weapons 7 to 9 are the staves; their numbers are `fight_gale_*`, `fight_frost_*`, `fight_ember_*` and `fight_spell_*`. A staff is readied like a bow (`Rules::readies`), `crates/world/src/spells.rs` lays and bursts the marks (save section 23, events `Chanting`, `SpellAimed`, `SpellBurst`, `SpellBroken`), `FfFights.spells` are the marks to draw. Not judged by a person yet, and the Unreal discs have not been compiled.
 
+**How it feels:** nothing here changes a rule. `crates/client-core/src/feel.rs` shapes what the player wishes before it goes out: speed builds up and runs out over a few steps, a jump, strike or step aside pressed a moment too early is kept and done when it can be. In Unreal `FFPlayer/Public/FFAim.h` turns the mouse into the eyes and the side of the strike and kicks the camera, `FFPeople/Private/FFHitStop.h` holds both bodies for a moment on a hit and lets the struck one flinch, `FFCombat/FFBlows` draws streaks, glints, sparks, dust and bursts. The sounds of blows are in `crates/client-lib/src/sound.rs`, stamina, strike and result on screen in `crates/menus/src/screens/fight.rs`. `unreal/Tests/feel.cpp` tests the pure parts.
+
 **Next:**
 1. Raids and expeditions put their rules into `World::may_hurt`, how long somebody lies there, and who heals.
-2. Live fighters in `FFCombat` instead of the recording, from `FfFrame.fights`.
-3. Colours of weapons from the rules area. Gear as goods (`crates/world/src/gear.rs`, save section 28, message `Pieces`) has no mending, and pieces don't travel to other worlds.
+2. Colours of weapons from the rules area. Gear as goods (`crates/world/src/gear.rs`, save section 28, message `Pieces`) is mended with `Mend` and crosses worlds with its wearer (`crates/world/src/carried.rs`, `add_pieces` in `crates/server/src/rounds.rs`). Spare pieces stay at home.
 
 **Watch out:** A player who comes back gets a new delay from nothing, so the server must limit coming back or keep the old one. Eight fighters take about 0.4 ms a step, sixteen in one crowd under 2, forty 5 to 8 and at worst 18 (a step lasts 16.7). A world has 20 players, so that is enough; skipping pairs that can't touch was tried and gained only 17%.
 

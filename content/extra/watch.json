@@ -16,6 +16,9 @@
   "kiln": [
    "bake"
   ],
+  "stock_pen": [
+   "dig"
+  ],
   "mill": [
    "hammer",
    "saw",
@@ -1259,6 +1262,34 @@
    ],
    "out": [
     "tannin"
+   ]
+  },
+  "raw_meat": {
+   "machines": [
+    "stock_pen"
+   ],
+   "motion": "dig",
+   "line": "Bales go in at the gate, animals crowd the trough, and meat and hides come out of the shed.",
+   "in": [
+    "fodder"
+   ],
+   "out": [
+    "raw_meat",
+    "hide"
+   ]
+  },
+  "smoked_meat": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Joints of meat hang in charcoal smoke and are lifted out dark and dry.",
+   "in": [
+    "raw_meat",
+    "charcoal"
+   ],
+   "out": [
+    "smoked_meat"
    ]
   },
   "leather": {
