@@ -8,31 +8,8 @@ on:
 permissions:
   contents: read
 jobs:
-  check:   # the checks of every change, built afresh
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:   # as in checks.yml, so that the cache of main fits
-      CARGO_INCREMENTAL: 0
-      CARGO_PROFILE_DEV_DEBUG: 0
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2   # the speed step compares with the commit before
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:   # main's own build cache; without it the builds take much longer
-          path: |
-            ~/.cargo/registry
-            target
-          key: rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ github.sha }}
-          restore-keys: |
-            rust-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
-            rust-
-      - run: rustup toolchain install   # reads rust-toolchain.toml
-      - run: python3 tools/ci/check.py --setup
-      - run: python3 tools/ci/check.py --machine lint rust rust-client
-      - run: python3 tools/ci/check.py --machine server server-2 server-3
-      - run: python3 tools/ci/check.py --machine quick bots speed
+  check:   # the checks of every change, on the same machines: in one they take longer than their limit
+    uses: ./.github/workflows/checks.yml
   bots:   # bots play for hours of game time
     runs-on: ubuntu-latest
     timeout-minutes: 120   # the slow set; about an hour of it is bots playing
