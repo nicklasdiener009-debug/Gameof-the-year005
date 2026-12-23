@@ -52,6 +52,7 @@ commands (`crates/api`), in fixed steps.
 | What a fighter sees on the screen (ring, breath, blows) | `crates/menus/src/screens/fight.rs`, told each picture by `Door::fight` in `crates/client-lib/src/c.rs` |
 | Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |
 | Very rare finds | `crates/world/src/finds.rs`, numbers in `content/source/world_finds.json`; HUD `crates/menus/src/screens/hud.rs`, Unreal stand-ins `FFFinds` |
+| Hours per stage, dead ends, enough ore | `tools/content-checker` (limits: `assumptions.json`), `content/supply.py`; all content checks: `sh content/check_all.sh python3` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
 | Free local model that writes tests overnight | `tools/local-ai/` (start in its README) |
 | Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; 2 km packs: `world/build_extraction.py --packs-only`, mine chambers: `world/abbey/export.py` |

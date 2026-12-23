@@ -24,7 +24,7 @@
   {
    "stage": 3,
    "name": "Hall Clock",
-   "goods": "1200 steel_spring, 300 bronze_valve, 200 stained_panel, 200 gearbox",
+   "goods": "1000 steel_spring, 250 bronze_valve, 170 stained_panel, 170 gearbox",
    "strength_pct": 20,
    "reach_m": 450
   },

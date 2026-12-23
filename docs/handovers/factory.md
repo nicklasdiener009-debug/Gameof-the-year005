@@ -20,7 +20,7 @@ Alternate recipes are earned at guild clocks (`GiveForClock`, `KeepDrawing`). Op
 They were told "go" and add their own lines: decoration entries in `content/source/build.py` and `charters.txt` (farm and storage), stage 1 lesson tasks in `first_hour.txt` (new-player guidance), They own the two-player tests for the power and workshop machines.
 
 ## Traps
-- `check.py content` does not build the content, so `content/data/` can fall behind `content/source/` unnoticed. Run `sh content/check_all.sh <python with numpy and scipy>` after any source change and commit what it writes. Making this an automatic check belongs to the owner of `tools/ci`.
+- `check.py content` builds the content in a copy and compares. When it is red, run `sh content/check_all.sh <python with numpy and scipy>` and commit what it writes.
 - Take protocol numbers with `take.sh` and set exactly the number it gave.
 - One full `check.py` run is longer than 10 minutes on a fresh build: run it in groups of steps. The disk can fill: delete `target/`.
 
