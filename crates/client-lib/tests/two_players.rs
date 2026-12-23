@@ -551,3 +551,32 @@ fn a_team_learns_together() {
     let first = lessons.iter().find(|l| usize::from(l.unlock.0) == first).unwrap();
     assert_eq!(first.done, 0b11, "logs, ore, planks and bars");
 }
+
+#[test]
+fn a_belt_one_swaps_is_the_faster_one_for_the_other_too() {
+    let mut g = Game::new("menus-swap");
+    (0..2).for_each(|_| g.stage.conjure(0, &GOODS));
+    (0..2).for_each(|_| g.stage.conjure(0, &["belt_roller", "woven_belting"]));
+    let (a, b) = (g.put_up("chest", 0), g.put_up("chest", 6000));
+    g.run(30);
+    let content = g.stage.players[0].client.content().clone();
+    let [slow, fast] = ["belt_1", "belt_2"].map(|id| content.find_transport(id).unwrap());
+    let port = |entity, port| ff_api::PortRef { entity, port };
+    let lay = ff_api::PlayerCommand::PlaceLine { kind: slow, from: port(a, 1), to: port(b, 0), via: vec![] };
+    let belt = g.stage.build(0, lay);
+    g.run(30);
+    g.stage.players[0].client.send(ff_api::PlayerCommand::Replace { entity: belt, kind: fast });
+    g.run(120);
+    for who in 0..2 {
+        let kinds: Vec<_> = g.stage.players[who]
+            .client
+            .building()
+            .all()
+            .filter_map(|(_, built)| match built.shape {
+                ff_client_core::Shape::Line { kind, .. } => Some(kind),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kinds, vec![fast], "player {who}: {:?}", g.stage.players[0].notes.last());
+    }
+}
