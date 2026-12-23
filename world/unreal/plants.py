@@ -14,7 +14,6 @@ from pathlib import Path
 
 import numpy as np
 
-import lighter
 import trees
 from trees import unit
 
@@ -824,9 +823,9 @@ def main(to, scanned):
     made = {}
     for k, (name, (scan, many, wide)) in enumerate(TURF.items()):
         tufts = {part[len(scan) + 1:]: value for part, value in scanned(scan).items()}
-        made[name] = lighter.write(turf(tufts, many, wide, 40 + k), to / f"{name}.glb"), scan
+        made[name] = trees.write(turf(tufts, many, wide, 40 + k), to / f"{name}.glb"), scan
     for name, make in OWN.items():
-        made[name] = lighter.write(make(), to / f"{name}.glb"), None
+        made[name] = trees.write(make(), to / f"{name}.glb"), None
     made["log"] = trees.write(log(scanned("dead_tree_trunk_02")["dead_tree_trunk_02"]), to / "log.glb"), "dead_tree_trunk_02"
     rocks = scanned("rock_moss_set_02")
     for k, name in enumerate(("rock07", "rock12", "rock10"), 1):

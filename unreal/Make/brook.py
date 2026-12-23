@@ -512,21 +512,19 @@ def make():
             called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
             part = next((p for p in ("Card", "Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
             tree = name.rsplit("_far", 1)[0]
-            mesh.set_material(i, cards[tree] if part == "Card" else looks[about["scans"][tree] if part == "Scan" else part])
+            mesh.set_material(i, cards[tree] if part == "Card" else looks[about["scans"][name] if part == "Scan" else part])
         return mesh
 
     shapes = {}
     # What is cut out by a picture is dear with Nanite, and has few triangles anyway.
     cut_out = lambda name: about["scans"].get(name) in about["cut"] and not about["scans"][name].startswith(FILLED)
-    plants = about.get("lighter", {})
-    many = {**{name: len(counts) for name, counts in about["steps"].items()}, **plants}
-    lighter = [f"{name}_far{k}" for name, count in many.items() for k in range(1, count)]
+    lighter = [f"{name}_far{k}" for name, many in about["steps"].items() for k in range(1, len(many))]
     for name in [*about["shapes"], *lighter, "ground", "far", "water"]:
-        # Loose leaves and blades are what Nanite simplifies worst, so what has steps of its own goes without it.
-        mesh = shapes[name] = dressed(name, shape(name, name not in ("water", *many, *lighter) and not cut_out(name)))
+        # Loose leaves are what Nanite simplifies worst, so trees with steps of their own go without it.
+        mesh = shapes[name] = dressed(name, shape(name, name not in ("water", *about["steps"], *lighter) and not cut_out(name)))
         unreal.log(f"Brook: {name}, {mesh.get_num_triangles(0)} triangles")
-    for name, count in many.items():
-        steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, count)], about["lighter_from" if name in plants else "from"], name in about["cards"])
+    for name, many in about["steps"].items():
+        steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"], name in about["cards"])
     # Nobody sees how a shadow is simplified, and shadows of shapes without Nanite are the dearest.
     shades = {shapes[name]: dressed(name, shape(f"{name}_far2", True, "Shades")) for name in about["steps"]}
     plain = plain_water(numbers.POOL)
