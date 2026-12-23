@@ -466,7 +466,7 @@ impl Server {
             }
             let at_door = |name: &str| {
                 self.clients.iter().find_map(|(c, client)| match client {
-                    Client::Waiting(w) if w.name == name => Some((*c, w.clone())),
+                    Client::Waiting(w) if w.name == name && !w.is_visitor() => Some((*c, w.clone())),
                     _ => None,
                 })
             };

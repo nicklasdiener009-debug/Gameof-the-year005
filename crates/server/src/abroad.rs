@@ -33,8 +33,10 @@ pub(crate) const TICKET: &str = "visit:";
 const PAUSE: Duration = Duration::from_millis(500);
 /// Who is away and not at the door is asked after less often.
 const SELDOM: Duration = Duration::from_secs(5);
-/// A visitor whom the lobby doesn't name by then is sent home.
+/// A visitor who can't be let in by then is sent home.
 const LOST: Duration = Duration::from_secs(60);
+/// The list of visitors is asked for twice a second: whom it doesn't name by then is nobody.
+const UNKNOWN: Duration = Duration::from_secs(3);
 /// Raids of this number and higher are between teams of one world.
 const OWN_RAIDS: u64 = 1 << 63;
 
@@ -42,6 +44,8 @@ const OWN_RAIDS: u64 = 1 << 63;
 #[derive(Debug)]
 enum Asked {
     Match,
+    /// Where the running raids lead.
+    LookUp,
     /// Who is about to cross, before the trip is opened: the other world cancels a trip
     /// that it knows nothing about.
     Announce(TripId),
@@ -58,6 +62,7 @@ impl Asked {
     fn about(&self) -> (u8, Option<TripId>) {
         match self {
             Asked::Match => (1, None),
+            Asked::LookUp => (9, None),
             Asked::Announce(t) => (8, Some(*t)),
             Asked::Open(t) => (2, Some(*t)),
             Asked::Get(t, _) => (3, Some(*t)),
@@ -210,6 +215,7 @@ impl Server {
                 a.ask(Asked::Match, &request);
             }
         }
+        self.look_up_raids(a);
         self.depart_raiders(a)?;
         self.ask_after_travellers(a)?;
         if a.due((5, None), PAUSE) {
@@ -229,6 +235,21 @@ impl Server {
         a.guests.retain(|c, _| self.clients.contains_key(c));
         a.door.retain(|c, _| self.clients.contains_key(c));
         Ok(())
+    }
+
+    /// After a restart the raids go on, and where they lead has to be asked again.
+    fn look_up_raids(&mut self, a: &mut Abroad) {
+        let world = &self.home.game.world;
+        let raids = world.raids();
+        let unknown = world
+            .players()
+            .all()
+            .filter_map(|(_, p)| raids.raid_by(p.team))
+            .find(|raid| raid.0 < OWN_RAIDS && !a.against.contains_key(&raid.0));
+        if let Some(raid) = unknown.filter(|_| a.due((9, None), SELDOM)) {
+            let hour = u32::try_from(raid.0 >> 16).unwrap_or(u32::MAX);
+            a.ask(Asked::LookUp, &LobbyRequest::Matches { hour });
+        }
     }
 
     /// Those who have crossed leave this world.
@@ -279,7 +300,7 @@ impl Server {
             let at_door: Vec<ConnectionId> = self
                 .clients
                 .iter()
-                .filter(|(_, c)| matches!(c, Client::Waiting(w) if w.name == player))
+                .filter(|(_, c)| matches!(c, Client::Waiting(w) if w.name == player && !w.is_visitor()))
                 .map(|(c, _)| *c)
                 .collect();
             let pause = if at_door.is_empty() { SELDOM } else { PAUSE };
@@ -293,6 +314,11 @@ impl Server {
     fn answered(&mut self, a: &mut Abroad, asked: Asked, answer: LobbyAnswer) -> Result<(), String> {
         match (asked, answer) {
             (Asked::Announce(_), LobbyAnswer::Noted {}) => {}
+            (Asked::LookUp, LobbyAnswer::Matches { matches }) => {
+                a.against.extend(matches.into_iter().map(|m| (m.raid, (m.world, m.address))));
+            }
+            // The lobby was restarted as well and knows nothing any more.
+            (Asked::LookUp, _) => {}
             (Asked::Match, answer) => {
                 a.matching.answer(answer);
                 a.note_matches();
@@ -326,9 +352,11 @@ impl Server {
             }
             (Asked::Cross(trip, client, ticket), LobbyAnswer::Noted {}) => {
                 let world = &self.home.game.world;
-                let host = world.trips().and_then(|t| t.travellers().find(|(_, a)| a.trip == trip)).map(|(_, a)| a.host);
+                let host =
+                    world.trips().and_then(|t| t.travellers().find(|(_, a)| a.trip == trip)).map(|(_, a)| a.host);
                 let address = a.against.values().rev().find(|(w, _)| Some(*w) == host).map(|(_, at)| at.clone());
-                if let (Some(address), true) = (address, matches!(self.clients.get(&client), Some(Client::Waiting(_)))) {
+                if let (Some(address), true) = (address, matches!(self.clients.get(&client), Some(Client::Waiting(_))))
+                {
                     self.send(client, &ServerMessage::Abroad { address, ticket });
                     self.part(client, "You cross over.", true, End::Crossing {});
                 }
@@ -380,7 +408,9 @@ impl Server {
 
     /// Never to be let in: written down here before the ledger hears of it.
     fn cancel(&mut self, a: &mut Abroad, trip: TripId) -> Result<(), String> {
-        if a.due((7, Some(trip)), PAUSE) {
+        let guests = self.home.game.world.guests();
+        let came = guests.leaving.contains_key(&trip) || guests.here.values().any(|g| g.trip == trip);
+        if !came && a.due((7, Some(trip)), PAUSE) {
             self.home.flush()?;
             a.ledger(Asked::Cancel(trip), LedgerRequest::Cancel { trip });
         }
@@ -434,6 +464,15 @@ impl Server {
             (None, Some(v)) => Some(visitor_key(&v.name, v.trip)),
             (None, None) => None,
         };
+        // Nobody who has not shown a ticket takes a place. The list may be a moment old.
+        if key.is_none() {
+            if a.door.entry(id).or_insert_with(Instant::now).elapsed() > UNKNOWN {
+                self.part(id, "Nobody expects you here.", true, End::Crossing {});
+            } else {
+                self.clients.insert(id, Client::Waiting(Box::new(who)));
+            }
+            return Ok(());
+        }
         let older = key.as_ref().and_then(|key| {
             let mut others = self.clients.iter().filter(|(c, _)| **c != id);
             others.find(|(_, c)| matches!(c, Client::Playing(g) if g.name == *key)).map(|(c, _)| *c)
@@ -446,6 +485,13 @@ impl Server {
             a.guests.remove(&older);
             self.leave(older)?;
             self.part(older, "You are now playing from another place.", false, End::Elsewhere {});
+        }
+        // Gone already: they hear so once the ledger has taken the trip back.
+        let left = self.home.game.world.guests();
+        if let Some(v) = listed.as_ref().filter(|v| left.leaving.contains_key(&v.trip)) {
+            a.guests.insert(id, v.trip);
+            self.clients.insert(id, Client::Waiting(Box::new(who)));
+            return Ok(());
         }
         let raids = self.home.game.world.raids();
         let running = |v: &&Visitor| {

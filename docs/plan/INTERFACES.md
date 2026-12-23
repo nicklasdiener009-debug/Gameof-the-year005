@@ -290,7 +290,9 @@ Decided by the person: each team decides for itself. It signs up for the next fu
 
 **Extraction rounds.** Three queues: solo (1), duo (2), squad (up to 4*). They never mix. Every member of a group has to accept. Each player has their own trip, so one death never costs a friend's bags.
 
-**If the lobby is down**, running raids and rounds go on. Only new matches wait.
+**If the lobby is down**, running raids and rounds go on. Only new matches wait. Trips between two servers wait too: the lobby keeps their ledger.
+
+**Raids between servers** (`ff-server --lobby ADDRESS#FINGERPRINT`, `ff-lobby DIR`; the server prints its line for `DIR/worlds`). The raider's `Cross` in the home world, then `Depart`. The home server tells the lobby who crosses (`Cross {trip, raid, name, ticket hash}`), opens the trip in the lobby's ledger (`Ledger {request}`), and gives the raider at its door the message `Abroad {address, ticket}`. The other server asks `Visitors`, lets in who shows the ticket (log entry `Visit`, with the ledger's goods), and closes the trip when they leave; home then takes what the ledger says. A visitor who can't come in any more has the trip cancelled. A raider whom the other server never gets comes home when that raid is over.
 
 **Stolen part.** `Steal` takes the key part out of a machine's highest tier. The machine keeps running one tier lower from the next tick on, and what it had inside stays inside. At most one part per machine is missing at a time*. `PlacePart` restores the tier.
 

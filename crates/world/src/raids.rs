@@ -248,6 +248,20 @@ impl World {
         let (rules, raids, here) = self.hours.ask(&self.players, now);
         let outcomes = raids.tick(rules, now, &here, &|machine| part_in(content, factory, machine));
         self.carry_out(outcomes);
+        // Whoever wanted to cross to another world and never left is free again once that
+        // raid is over, or they could never cross again.
+        if now.is_multiple_of(TICKS_PER_SECOND) {
+            let raids = &self.hours.raids;
+            let stayed: Vec<PlayerId> = self
+                .players
+                .all()
+                .filter(|(id, p)| p.here && raids.away_in(*id).is_some_and(|raid| !raids.is_running(raid)))
+                .map(|(id, _)| id)
+                .collect();
+            for player in stayed {
+                self.hours.raids.home_again(&self.hours.rules, now, player, true);
+            }
+        }
     }
 
     fn note_who_plays(&mut self, now: u64) {

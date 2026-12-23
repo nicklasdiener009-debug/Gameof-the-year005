@@ -30,7 +30,7 @@ pub use ledger::{
     HandOverName, LedgerAnswer, LedgerNo, LedgerRequest, Line, LineState, NamedGoods, LONGEST_ID, MOST_KINDS,
     MOST_LINES,
 };
-pub use lobby::{Entrant, LobbyAnswer, LobbyNo, LobbyRequest, Matched, LONGEST_ADDRESS, MOST_TEAMS, Visitor};
+pub use lobby::{Entrant, LobbyAnswer, LobbyNo, LobbyRequest, Matched, Visitor, LONGEST_ADDRESS, MOST_TEAMS};
 pub use opening::{NotOurs, Opening, Reply};
 pub use server::{
     Answer, Answered, Blob, Body, CartSeen, CartTrip, ClockNews, Delivery, End, LessonNews, MarketGood, MarketNews,

@@ -85,6 +85,10 @@ impl World {
         if let Some(&player) = self.guests.here.iter().find(|(_, g)| g.trip == trip).map(|(p, _)| p) {
             if self.players.get(player).is_some_and(|p| !p.here) {
                 self.players.join(name, m.raiders, self.map.start(m.raided), self.most_players())?;
+                // As for whoever comes back at home: no longer gone, and on their feet.
+                self.left.remove(&player);
+                self.raider_is_back(player);
+                self.stand_free(player);
             }
             return Ok(player);
         }

@@ -110,6 +110,13 @@ pub(crate) struct Waiting {
     pub code: JoinCode,
 }
 
+impl Waiting {
+    /// With a ticket, which only says something to `abroad`: never a player of this world.
+    pub fn is_visitor(&self) -> bool {
+        self.token.0.starts_with(TICKET)
+    }
+}
+
 /// How far a connection has got.
 pub(crate) enum Client {
     New {

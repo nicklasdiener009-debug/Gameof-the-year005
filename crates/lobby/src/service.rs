@@ -99,9 +99,10 @@ fn answer(
     id: ConnectionId,
     bytes: &[u8],
 ) -> io::Result<Option<()>> {
-    let Some((world, request)) = bytes.split_first_chunk::<32>().and_then(|(key, rest)| {
-        Some((*keys.get(key)?, LobbyRequest::from_bytes(rest).ok()?))
-    }) else {
+    let Some((world, request)) = bytes
+        .split_first_chunk::<32>()
+        .and_then(|(key, rest)| Some((*keys.get(key)?, LobbyRequest::from_bytes(rest).ok()?)))
+    else {
         return Ok(None);
     };
     listener.admit(id, None);
