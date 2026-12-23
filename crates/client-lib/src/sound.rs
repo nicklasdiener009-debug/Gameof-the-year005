@@ -619,7 +619,8 @@ fn is_of_wood(client: &Client, entity: EntityId) -> bool {
 
 /// Its place in the list of `Event.AlarmRang` in `events.json`: wire, geese, bell, mirror, dog.
 fn alarm(client: &Client, entity: EntityId) -> usize {
-    let id = structure(client, entity).unwrap_or_default();
+    // The bell in the hub of a machine.
+    let id = structure(client, entity).unwrap_or("bell".into());
     ["wire", "geese", "bell", "mirror", "dog"].iter().position(|w| id.contains(w)).unwrap_or(0)
 }
 

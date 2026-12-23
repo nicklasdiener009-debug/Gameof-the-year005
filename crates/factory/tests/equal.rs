@@ -34,6 +34,9 @@ struct Seen {
     tanks: u64,
     /// How often an engine ran that needs more than its fuel.
     needy: u64,
+    /// How warm the ovens got, and how often a part had nothing to eat.
+    warm: BTreeSet<u8>,
+    hungry: u64,
 }
 
 /// The same change to both, which have to agree on whether it is allowed.
@@ -71,6 +74,8 @@ fn compare(f: &Factory, s: &Slow, m: &Maker, when: &str, seen: &mut Seen) {
         if let Some(v) = view {
             seen.pct.insert(v.power_pct);
             seen.speeds.insert(v.speed);
+            seen.warm.extend(v.warm_pct);
+            seen.hungry += u64::from(v.hungry.is_some());
             if v.progress.is_some() {
                 seen.grades.insert((v.tier, v.part_missing));
             }
@@ -96,7 +101,7 @@ fn equals_the_slow_reference() {
     // In game 0 the few machines are torn down before they have made much. The last one
     // has a sorter with two exits for what is too much.
     // Games 2, 4 and 16 build too little to tell anything: changes of the content shuffled them.
-    for seed in [1, 3].into_iter().chain(5..16).chain(17..21).chain([102]) {
+    for seed in [1, 3].into_iter().chain(5..16).chain(17..21).chain([102, 105, 131]) {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
         m.grid = true;
@@ -151,7 +156,7 @@ fn equals_the_slow_reference() {
     // The comparison is worth nothing if little happened.
     println!(
         "{} items made, percents {:?}, {} burnt, {} blocked, {} changes, {} belts with over 5 items, \
-         {} refused, {} parked, {} runs with old amounts, {} liquids through pipes, {} tanks, {} engines with water",
+         {} refused, {} parked, {} runs with old amounts, {} liquids through pipes, {} tanks, {} engines with water, {} warmths, {} hungry",
         seen.made.len(),
         seen.pct,
         seen.burnt,
@@ -163,8 +168,11 @@ fn equals_the_slow_reference() {
         seen.old_runs,
         seen.piped.len(),
         seen.tanks,
-        seen.needy
+        seen.needy,
+        seen.warm.len(),
+        seen.hungry
     );
+    assert!(seen.warm.len() > 10 && seen.hungry > 100);
     assert!(seen.piped.len() >= 4 && seen.tanks > 1000 && seen.needy > 100);
     assert!(seen.made.len() > 15 && seen.pct.len() > 5 && seen.burnt > 50 && seen.changes > 1000);
     assert!(seen.blocked > 100 && seen.full_belts > 1000);

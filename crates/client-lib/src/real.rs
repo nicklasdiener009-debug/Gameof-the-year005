@@ -224,6 +224,10 @@ fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<Entity
     if let (Some(most), Some(speeds)) = (fastest, machine["speeds"].as_array_mut()) {
         speeds.retain(|s| s["speed"].as_f64().is_some_and(|speed| speed <= f64::from(most)));
     }
+    if let Some(view) = entity.and_then(|e| client.machine(e)) {
+        machine["warm_pct"] = json!(view.warm_pct);
+        machine["hungry"] = json!(view.hungry.and_then(|i| content.item(i)).map(|i| &i.id));
+    }
     let known = |c: &Value| c["part"].as_str().is_some_and(|p| part(content, p).is_some());
     let Some(slots) = machine["slots"].as_array_mut() else { return };
     for slot in slots.iter_mut() {
@@ -296,6 +300,9 @@ fn boost_slots(client: &Client, entity: EntityId) -> Vec<Value> {
 
 /// The slots by the number the game gives them.
 const SLOTS: [&str; PART_SLOTS + BOOST_SLOTS] = ["tool", "drive", "mount", "boost1", "boost2", "boost3"];
+
+/// What a player calls the first slot of an engine.
+const WORKS: &str = "works";
 
 fn part<'a>(content: &'a Content, id: &str) -> Option<&'a SlotPart> {
     content.part(content.find_item(id)?)
@@ -1308,7 +1315,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         }
         // No part takes out what is in the slot.
         "place_part" => {
-            let slot = SLOTS.iter().position(|s| *s == text("slot")).ok_or("invalid")?;
+            let slot = SLOTS
+                .iter()
+                .position(|s| *s == text("slot") || (text("slot") == WORKS && *s == "tool"))
+                .ok_or("invalid")?;
             let item = match text("part") {
                 "" => None,
                 _ => Some(content.find_item(text("part")).ok_or("invalid")?),

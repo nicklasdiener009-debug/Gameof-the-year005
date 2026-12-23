@@ -227,6 +227,17 @@ impl Raids {
         Ok(())
     }
 
+    /// Whether the bell in the hub of a machine rings when this raider pulls at it: it stays quiet for a while
+    /// after it rang, like every alarm.
+    pub fn hub_rings(&mut self, rules: &Rules, now: u64, player: PlayerId, machine: EntityId) -> bool {
+        let Ok((_, raid)) = self.raider(now, player) else { return false };
+        let rested = since(now, raid.rang.get(&machine).copied(), rules.alarm_again);
+        if rested {
+            raid.rang.insert(machine, now);
+        }
+        rested
+    }
+
     /// The tools that have gone off in the last `lasts` ticks and still work.
     pub fn rang_within(&self, now: u64, lasts: u64) -> impl Iterator<Item = EntityId> + '_ {
         self.raids.values().flat_map(move |raid| {

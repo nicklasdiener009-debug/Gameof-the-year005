@@ -187,12 +187,15 @@ FIELDS = {
          "kind": one_of("extractor", "crafter", "generator", "storage",
                         "power_storage", "special"),
          "size_cm": vector(1, 10000), "ports": ports, "build_cost": stacks},
-        {**COMMON_OPT, "description": text, "power_w": integer(1),
+        {**COMMON_OPT, "description": text, "power_w": integer(0),
          "speed_curve": curve,
          "extracts": list_of(identifier, 1, unique=str),
          "extract_per_min": integer(1, TICKS_PER_MIN),
          "floods": record({"item": identifier, "litres_per_item": integer(1, 1000),
                            "deep_cm": integer(0, 10000)}),
+         "warms": record({"seconds": integer(1, 3600), "cold_pct": integer(10, 400), "hot_pct": integer(10, 400)}),
+         "neighbours": record({"kinds": list_of(identifier, 1, unique=str), "speed_pct": integer(1, 90),
+                               "most": integer(1, 4), "reach_cm": integer(0, 2000)}),
          "generates_w": integer(1), "source": one_of("fuel", "water", "wind", "animal"),
          "fuels": list_of(record({"item": identifier, "duration_ms": duration},
                                  {"leaves": leftovers}), 1, unique=lambda f: f["item"]),
@@ -256,10 +259,13 @@ FIELDS = {
     "rarities": record(
         {"id": identifier, "name": text, "order": integer(1, 20), "color": color}, COMMON_OPT),
     "parts": record(
-        {"id": identifier, "slot": one_of("tool", "drive", "mount", "boost"),
+        {"id": identifier, "slot": one_of("tool", "drive", "mount", "boost", "works"),
          "fits": list_of(record({"machine": identifier, "from_tier": integer(0, 10)}), 1)},
         {"speed_pct": integer(1, 1000), "power_pct": integer(1, 1000), "free_run_every": integer(2, 250),
-         "max_setting_pct": integer(1, 1000)}),
+         "max_setting_pct": integer(1, 1000), "by_product_pct": integer(0, 200),
+         "buffer_pct": integer(100, 1000), "key_part_pull_pct": integer(10, 1000), "bell": boolean,
+         "output_pct": integer(10, 1000), "fuel_time_pct": integer(10, 1000),
+         "supply": record({"item": identifier, "per_min": integer(1, 60)})}),
     "finds": record(
         {"id": identifier, "name": text, "parts": integer(0, 100), "drawings": integer(0, 100),
          "stays_minutes": integer(1, 10000)}, {**COMMON_OPT, "description": text}),
@@ -453,6 +459,17 @@ def check_links(data, problems):
             pipe = any(p["kind"] == "pipe" and p["flow"] == "out" for p in m["ports"])
             if m["kind"] != "extractor" or not pipe or (item and item["form"] != "liquid"):
                 problems.append(f"{where}: floods needs an extractor, a liquid and a pipe port out")
+        for field in ("warms", "neighbours"):
+            if field in m and m["kind"] != "crafter":
+                problems.append(f"{where}: {field} is only for a crafter")
+        if "warms" in m and m["warms"]["cold_pct"] >= m["warms"]["hot_pct"]:
+            problems.append(f"{where}: warms needs cold_pct below hot_pct")
+        for kind in m.get("neighbours", {}).get("kinds", ()):
+            ref(f"{where}.neighbours", "machines", kind)
+        if m.get("neighbours", {}).get("speed_pct", 0) * m.get("neighbours", {}).get("most", 0) > 90:
+            problems.append(f"{where}: neighbours give at most 90 percent in all")
+        if m.get("power_w") == 0 and any(p["kind"] == "shaft" for p in m["ports"]):
+            problems.append(f"{where}: with a shaft it needs power_w above 0")
         if m["kind"] == "storage" and not ("slots" in m or "tank_l" in m):
             problems.append(f"{where}: a storage needs slots or tank_l")
         if (m.get("source") == "fuel") != ("fuels" in m):
@@ -499,7 +516,7 @@ def check_links(data, problems):
                     problems.append(f"{where}: key part {tier['key_part']} must be solid")
         for resource in m.get("extracts", ()):
             ref(f"{where}.extracts", "resources", resource)
-        if "power_w" in m and not any(p["kind"] == "shaft" and p["flow"] == "in" for p in m["ports"]):
+        if m.get("power_w") and not any(p["kind"] == "shaft" and p["flow"] == "in" for p in m["ports"]):
             problems.append(f"{where}: uses power but has no shaft port in")
         if "generates_w" in m and not any(p["kind"] == "shaft" and p["flow"] == "out" for p in m["ports"]):
             problems.append(f"{where}: makes power but has no shaft port out")

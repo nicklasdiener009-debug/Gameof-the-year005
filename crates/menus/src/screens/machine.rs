@@ -163,6 +163,13 @@ impl Machine {
         let left = place.left() + 88.0;
         kit.write_in(&p, pos2(left, place.top() + 9.0), 480.0, &words(""), 27.0, TEXT, Weight::Bold);
         let because = glance::because(kit, &a["why"]);
+        // An oven that is warm, or a part that got nothing to eat, says why the pace is what it is.
+        let hungry = text_of(&a["hungry"]);
+        let care = if !hungry.is_empty() {
+            Some(kit.words.with("machine.hungry", &[("item", &kit.words.name("item", hungry))]))
+        } else {
+            a["warm_pct"].as_f64().map(|n| kit.words.with("machine.warm", &[("n", &percent(kit, n))]))
+        };
         kit.write_in(
             &p,
             pos2(left, place.top() + 42.0),
@@ -170,6 +177,7 @@ impl Machine {
             &match text_of(&a["season"]["season"]) {
                 // Where the trouble begins says more than that there is some.
                 _ if !because.is_empty() => because,
+                _ if state == "working" && care.is_some() => care.unwrap_or_default(),
                 // While all is well, what the season does is the thing to know.
                 season if state == "working" && !season.is_empty() => {
                     let season = kit.say(&format!("season.{season}"));
@@ -360,8 +368,15 @@ impl Machine {
 
         let now = self.amounts(a);
         let (inputs, outputs) = (list(&now["inputs"]), list(&now["outputs"]));
+        // What the parts eat has its place here too, also when there is none.
+        let eaten = |item: &Value| eats(a).any(|i| i == item);
+        let empty: Vec<Value> = eats(a)
+            .filter(|i| !list(&a["holds"]).iter().any(|s| s["item"] == **i))
+            .map(|i| json!({"item": i, "amount": 0}))
+            .collect();
         let rest: Vec<&Value> = list(&a["holds"])
             .iter()
+            .chain(&empty)
             .filter(|s| !inputs.iter().chain(outputs).any(|x| x["item"] == s["item"]))
             .collect();
         let middle = pos2(
@@ -435,7 +450,7 @@ impl Machine {
                         let item = text_of(&s["item"]);
                         let held = num(&s["amount"]);
                         let slot = kit.slot(ui, item, Some(held), 44.0, "slot");
-                        if let Some(n) = self.move_goods(kit, slot, item, held, false) {
+                        if let Some(n) = self.move_goods(kit, slot, item, held, eaten(&s["item"])) {
                             next = n;
                         }
                     }
@@ -1216,6 +1231,13 @@ fn dial(ui: &Ui, middle: egui::Pos2, reach: f32, done: f32, tint: Color32, worki
 }
 
 /// What a part gives and what it takes, in words.
+/// The goods that the parts in the slots of this machine use up.
+fn eats(a: &Value) -> impl Iterator<Item = &Value> {
+    let inside = |s: &'_ Value| list(&s["choices"]).iter().position(|c| c["part"] == s["part"]);
+    let parts = list(&a["slots"]).iter().filter_map(move |s| Some(&list(&s["choices"])[inside(s)?]));
+    parts.flat_map(|c| list(&c["effects"]["supply"])).map(|eaten| &eaten["item"])
+}
+
 /// `boost1` to `boost3` are three slots of one kind.
 fn kind_of(slot: &str) -> &str {
     slot.trim_end_matches(|c: char| c.is_ascii_digit())

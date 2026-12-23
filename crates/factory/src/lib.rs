@@ -78,6 +78,10 @@ pub struct Flows {
 pub struct View {
     /// The recipes of a pattern, the one being worked on first; empty for every other machine.
     pub pattern: Vec<RecipeId>,
+    /// Of an oven that warms up: 0 cold, 100 hot.
+    pub warm_pct: Option<u8>,
+    /// What a part of it uses up and lacks for the next run: the part only takes until then.
+    pub hungry: Option<ItemId>,
     /// Whose craft it carries.
     pub guild: Option<Guild>,
     /// What guild clocks and a raid give it.
@@ -359,6 +363,20 @@ impl Factory {
     pub fn key_part(&self, content: &Content, entity: EntityId) -> Option<ItemId> {
         let (m, grade) = self.graded(content, entity)?;
         grade.key_part(m)
+    }
+
+    /// What the parts of a machine do against raiders: how long its key part takes to pull out, in percent, and
+    /// whether that rings a bell.
+    pub fn guard(&self, content: &Content, entity: EntityId) -> (u16, bool) {
+        let id = match self.site_of(entity).and_then(|site| Some((site, site.built.get(&entity)?))) {
+            Some((site, Built::Node(n))) => site.nodes[*n].kind,
+            _ => return (100, false),
+        };
+        let (Some((m, grade)), Kind::Machine(id)) = (self.graded(content, entity), id) else { return (100, false) };
+        let parts = self.parts(entity);
+        let awake = || node::awake(content, id, m, grade, parts);
+        let pull = awake().fold(100, |pct: u64, p| pct * u64::from(p.pull_pct) / 100);
+        (pull.clamp(1, 1000) as u16, awake().any(|p| p.bell))
     }
 
     /// What `Upgrade` would make of the machine; `check` says whether it is possible now.

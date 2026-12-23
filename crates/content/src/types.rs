@@ -125,6 +125,41 @@ pub struct SlotPart {
     pub free_run_every: u8,
     /// The speed setting can't go above this. 0: no limit.
     pub max_setting_pct: u32,
+    /// What comes out besides the first product.
+    pub by_product_pct: u32,
+    /// Room for goods inside.
+    pub buffer_pct: u32,
+    /// How long raiders need to pull the key part out.
+    pub pull_pct: u32,
+    /// It rings when somebody goes for the key part.
+    pub bell: bool,
+    /// Of an engine: what it gives, and how long its fuel lasts.
+    pub output_pct: u32,
+    pub fuel_time_pct: u32,
+    /// Uses up so much of a solid item in a minute of work at the plain speed. Without it
+    /// only what the part takes stays.
+    pub supply: Option<(ItemId, u32)>,
+}
+
+/// A machine that works faster the longer it goes on without a pause, and cools in one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Warmth {
+    /// From cold to hot, and back.
+    pub ticks: u32,
+    /// Speed in percent of the plain machine.
+    pub cold_pct: u32,
+    pub hot_pct: u32,
+}
+
+/// A machine that is faster beside others that are at work.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Neighbours {
+    pub kinds: Vec<MachineId>,
+    /// What each of them adds, and how many count.
+    pub speed_pct: u32,
+    pub most: u32,
+    /// No further than this from wall to wall.
+    pub reach_mm: i32,
 }
 
 /// A better version of a machine that stands already. The first one in `Machine::tiers`
@@ -173,6 +208,8 @@ pub struct Machine {
     pub extract_per_min: u32,
     /// Of a machine that digs: what runs in while it does.
     pub floods: Option<Flood>,
+    pub warms: Option<Warmth>,
+    pub neighbours: Option<Neighbours>,
     /// Speed and the power it takes, both in percent and rising, with 100 and 100 among
     /// them. In between it goes in straight lines. Empty: it has only one speed.
     pub speed_curve: Vec<(u32, u32)>,
