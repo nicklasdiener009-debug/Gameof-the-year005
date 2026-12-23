@@ -239,6 +239,9 @@ def assets(**more):
     tries = [["-RenderOffScreen", f"-ExecutePythonScript={script}"], ["-RenderOffScreen", "-run=pythonscript", f"-script={script}"]]
     if "FF_HOME" not in os.environ:
         tries.append([f"-ExecutePythonScript={script}"])
+    if "factory" in ({**os.environ, **more}.get("FF_AREAS") or "factory").split(","):
+        # Always made new, and it names every model: when one of them is gone the editor can't delete it any more.
+        (HERE / "Content/Made/Factory/Models.uasset").unlink(missing_ok=True)
     for number, way in enumerate(tries, 1):
         result.unlink(missing_ok=True)
         subprocess.run([str(editor()), str(PROJECT), *cache(), *way, NO_FIELDS,
