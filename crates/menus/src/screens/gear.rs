@@ -311,7 +311,7 @@ impl Gear {
         // Each strip is followed by a gap of 12.
         let step = (room.height() / facts.len().max(1) as f32 - 12.0).clamp(22.0, 34.0);
         for fact in facts {
-            if room.height() < 26.0 {
+            if room.height() < 20.0 {
                 break;
             }
             let line = cut_top(&mut room, step);
@@ -379,9 +379,9 @@ impl Gear {
         };
         add("walking", "step_pct", 180.0);
         if shown != 5 && shown < 7 {
+            add("back", "back_pct", 200.0);
             add("crush", "crush_pct", 200.0);
             add("cover", "cover_pct", 200.0);
-            add("back", "back_pct", 200.0);
         }
         out
     }
