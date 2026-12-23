@@ -1116,6 +1116,9 @@ mod here {
             tier.stage = StageId(first as u16);
             let item = tier.key_part.unwrap();
             name = c.item(item).unwrap().id.clone();
+            for part in c.parts.iter_mut().filter(|p| p.slot == 2) {
+                part.fits.iter_mut().filter(|f| f.0 == bench).for_each(|f| f.1 = 1);
+            }
             c.balance.insert("raid_steal_tier".into(), 2);
             c.balance.insert("raid_pull_seconds".into(), 3);
             c.balance.insert("raid_leave_bonus_tier".into(), 2);
@@ -1140,6 +1143,26 @@ mod here {
     fn pull(g: &mut Game, eve: PlayerId, bench: EntityId) {
         g.try_as(eve, PlayerCommand::Steal { machine: bench }).unwrap();
         seconds(g, 5);
+    }
+
+    /// The hub makes it last twice as long, and the bell tells the owners when it begins, but not at every try.
+    #[test]
+    fn a_hub_holds_the_key_part_and_a_bell_tells() {
+        for (part, slow, bell) in [("locked_hub", true, false), ("hub_bell", false, true)] {
+            let (mut g, all, bench, _, _) = with_a_part_and(|g, _| {
+                g.conjure(&[part]);
+                let item = Some(g.item(part));
+                g.act(PlayerCommand::SetPart { machine: g.w.building().all().last().unwrap().0, slot: 2, item });
+            });
+            let eve = all[1];
+            g.w.take_events();
+            g.try_as(eve, PlayerCommand::Steal { machine: bench }).unwrap();
+            assert_eq!(rang(&g.w.take_events(), bench), usize::from(bell), "{part}");
+            seconds(&mut g, 4);
+            assert_eq!(has_part(&g, bench), slow, "{part}");
+            seconds(&mut g, 3);
+            assert!(!has_part(&g, bench), "{part}");
+        }
     }
 
     #[test]

@@ -51,3 +51,11 @@
 **2026-12-23, enough ore for everybody.** `content/supply.py` asks for each region whether the ore places of the world map give what a stage needs, with the five sites a team may hold. The saved plan of the map was older than herbs and poppies, which the map itself has; it is made again. Three guild clocks (Beacon, Drowned, Carvers') stand somewhere else now, because the regions no longer gained the same.
 
 **2026-12-23, carrying and using up count.** The hours checker now also counts the rounds for carrying prices and machine parts, and the meals, drinks and wall upkeep that are made again and again. The speeds were fitted to the yardstick again (times 0.945). The first stage then ran to 11.8 of 10 hours, so its great delivery asks for braced frames instead of builder's hoists, and the second one no longer asks for smoked meat; no recipe is gone. The stages take a team of four about 11.4, 14.7, 20, 26 and 37 hours. One player alone takes about 3 times as long (31 to 86 hours a stage, 275 in all): planning does not shrink with smaller amounts, so no content number can close that. The check holds it under 3.3 times the planned hours.
+
+**2026-12-23, four machines that ask for a choice.** Charcoal Clamp (no force, huge slow batches), Tunnel Oven (two
+kilns' worth when it never stops), Waste-Heat Forge (little force, needs a place between furnaces) and Glasshouse (field crops
+in every region and season, for water, charcoal and ash; not the crops only one region has). Their recipes give no more per raw
+good than the plain ones, and the cold or lonely machine is slower than the plain one. So they are a choice of layout, not a
+better step, and the hours per stage stay as they were. The Cooling Coil now eats casting salt and the Jewelled Drive two
+jewel bearings a minute for much speed: a part can only be fed solids, and what it loses without them must be speed or free
+runs. The Treadwheel Crane is left out until something can drive a machine.

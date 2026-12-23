@@ -160,6 +160,7 @@ Three short steps, one after another, and each needs only a little. A small line
 
 - **Costs:** 300 Glass Jar, 150 Alum Crystal, 90 Boiled Bandage
 - **To pay in 20 minutes:** 2 Draught Kiln, 1 Boiling Vat, 1 Joiner's Bench, 1 Shaping Bench, 1 Alchemist's Still, 1 Weaving Shed, 1 Trip Mill (129 kW)
+- **Machine, Glasshouse:** built from 60 Clear Glass, 10 Steel-Bound Frame, 20 Lead Sheet; uses 8 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -167,6 +168,10 @@ Three short steps, one after another, and each needs only a little. A small line
 | Strong Barley Wine | Alchemist's Still | 214.3 l Barley Mash, 12.86 Glass Jar | 12.86 Strong Barley Wine |
 | Strong Ale | Alchemist's Still | 200 l Barley Mash, 5 Barrel Stave | 15 Strong Ale |
 | Poppy Brew | Alchemist's Still | 18.75 Poppy Heads, 7.5 Strong Barley Wine | 7.5 Poppy Brew |
+| Flax under Glass | Glasshouse | 4 Charcoal, 4 Wood Ash, 200 l Water | 48 Flax |
+| Barley under Glass | Glasshouse | 4 Charcoal, 4 Wood Ash, 200 l Water | 48 Barley |
+| Herbs under Glass | Glasshouse | 4 Charcoal, 6 Wood Ash, 240 l Water | 28 Wild Herbs |
+| Poppies under Glass | Glasshouse | 4 Charcoal, 6 Wood Ash, 240 l Water | 24 Poppy Heads |
 
 ### 3.8 Wool and Dyes
 

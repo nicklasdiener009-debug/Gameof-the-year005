@@ -3,9 +3,9 @@
 use crate::belt::{Belt, LONGEST_TRAVEL};
 use crate::look::rules;
 use crate::node::{
-    boosts, craft, effects, fastest, fits, needed, Aid, Clutch, Engine, Floor, Grade, Job, Junction, Kind, Leaving,
-    Node, Part, Pump, Run, Slots, Store, Tank, Tower, Turn, What, Works, MOST_EXITS, MOST_RANK, MOST_SHARE, MOST_SPEED,
-    NONE,
+    boosts, craft, effects, fastest, fits, needed, Aid, Clutch, Engine, Feed, Floor, Grade, Job, Junction, Kind,
+    Leaving, Node, Part, Pump, Run, Slots, Store, Tank, Tower, Turn, What, Works, MOST_EXITS, MOST_RANK, MOST_SHARE,
+    MOST_SPEED, NONE,
 };
 use crate::pipes::Main;
 use crate::power::{Net, Pin};
@@ -180,6 +180,8 @@ pub fn works(watts: u32) -> Works {
         runs: 0,
         extra_every: 0,
         extras: 0,
+        total: 0,
+        care: None,
         watts,
         draw: watts,
         speed: 100,
@@ -766,7 +768,7 @@ impl Site {
                 new.fit(content, self.floor.clock.now);
                 new.slow_down(content);
                 if let What::Works(w) = &mut new.what {
-                    w.drop_free_run();
+                    w.drop_free_run(self.floor.clock.now);
                 }
                 Ok(Plan::Craft(n, *guild, Box::new(new.what)))
             }
@@ -786,7 +788,7 @@ impl Site {
             SiteChange::SetPart { entity, slot, item } => {
                 let n = self.node(*entity)?;
                 let node = &self.nodes[n];
-                let (What::Works(_), Kind::Machine(id)) = (&node.what, node.kind) else {
+                let (What::Works(_) | What::Engine(_), Kind::Machine(id)) = (&node.what, node.kind) else {
                     return Err(Refusal::NotPossibleHere {});
                 };
                 let slot = usize::from(*slot);
@@ -808,7 +810,7 @@ impl Site {
                 // give it without their price.
                 if let What::Works(w) = &mut new.what {
                     w.runs = 0;
-                    w.drop_free_run();
+                    w.drop_free_run(self.floor.clock.now);
                 }
                 Ok(Plan::Part(n, new.parts, Box::new(new.what)))
             }
@@ -888,7 +890,11 @@ impl Site {
                 }
                 let part = |p: &Part| p.limit.saturating_sub(p.have);
                 let room = match &self.nodes[n].what {
-                    What::Works(w) => w.inputs.iter().find(|p| p.item == *item).map(part),
+                    What::Works(w) => {
+                        let into = w.inputs.iter().find(|p| p.item == *item).map(part);
+                        let feeds = w.feeds().filter(|f| f.item == *item && f.to.is_some()).map(Feed::room);
+                        into.into_iter().chain(feeds).reduce(u32::saturating_add)
+                    }
                     What::Engine(e) => e.parts().find(|p| p.item == *item).map(part),
                     What::Store(s) => Some(s.room(content, *item)),
                     _ => None,
@@ -912,7 +918,7 @@ impl Site {
         let mut node = Node { grade, ..self.nodes[n].clone() };
         node.fit(content, self.floor.clock.now);
         if let What::Works(w) = &mut node.what {
-            w.drop_free_run();
+            w.drop_free_run(self.floor.clock.now);
         }
         Ok(Plan::Grade(n, grade, Box::new(node.what)))
     }
@@ -936,6 +942,8 @@ impl Site {
         }
         let mut works = extractor(content, new, deposit)?;
         works.speed = was.speed;
+        // What lies ready for its parts stays; `fit` sorts it.
+        works.care.clone_from(&was.care);
         let mut out = vec![];
         for (to, from) in works.outputs.iter_mut().zip(&was.outputs) {
             to.have = from.have.min(to.limit);
@@ -1299,6 +1307,7 @@ pub fn each_held(node: &Node, all: bool, each: &mut impl FnMut(ItemId, u32)) {
     match &node.what {
         What::Works(w) => {
             w.inputs.iter().chain(&w.outputs).for_each(|p| add(p.item, p.have));
+            w.feeds().for_each(|f| add(f.item, f.have));
             if all {
                 w.inputs.iter().for_each(|p| add(p.item, p.taken));
             }
@@ -1325,7 +1334,8 @@ fn take(node: &mut Node, stack: Stack) {
     }
     match &mut node.what {
         What::Works(w) => {
-            w.outputs.iter_mut().chain(&mut w.inputs).filter(|p| p.item == stack.item).for_each(|p| from(&mut p.have))
+            w.outputs.iter_mut().chain(&mut w.inputs).filter(|p| p.item == stack.item).for_each(|p| from(&mut p.have));
+            w.feeds_mut().filter(|f| f.item == stack.item).for_each(|f| from(&mut f.have));
         }
         What::Engine(e) => {
             e.outputs.iter_mut().filter(|p| p.item == stack.item).for_each(|p| from(&mut p.have));
@@ -1348,7 +1358,17 @@ fn take(node: &mut Node, stack: Stack) {
 
 fn put(node: &mut Node, s: Stack) {
     match &mut node.what {
-        What::Works(w) => w.inputs.iter_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
+        What::Works(w) => {
+            let mut left = s.amount;
+            for p in w.inputs.iter_mut().filter(|p| p.item == s.item) {
+                let n = left.min(p.limit.saturating_sub(p.have));
+                (p.have, left) = (p.have + n, left - n);
+            }
+            for f in w.feeds_mut().filter(|f| f.item == s.item) {
+                let n = left.min(f.room());
+                (f.have, left) = (f.have + n, left - n);
+            }
+        }
         What::Engine(e) => e.parts_mut().filter(|p| p.item == s.item).for_each(|p| p.have += s.amount),
         What::Store(store) => store.add(s.item, s.amount),
         What::Nothing | What::Tank(_) | What::Junction(_) | What::Tower(_) | What::Clutch(_) | What::Pump(_) => {}

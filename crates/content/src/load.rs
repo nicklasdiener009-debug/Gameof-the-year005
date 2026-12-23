@@ -27,6 +27,30 @@ mod raw {
 
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
+    pub struct Warmth {
+        pub seconds: u32,
+        pub cold_pct: u32,
+        pub hot_pct: u32,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct Neighbours {
+        pub kinds: Vec<String>,
+        pub speed_pct: u32,
+        pub most: u32,
+        pub reach_cm: i32,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    pub struct Supply {
+        pub item: String,
+        pub per_min: u32,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
     pub struct Amount {
         pub item: String,
         pub amount: u32,
@@ -246,7 +270,7 @@ fn complete(m: &Machine, e: &Entry) -> Result<(), String> {
     let missing = match m.kind {
         MachineKind::Extractor if m.extracts.is_empty() => "extracts",
         MachineKind::Extractor if !(1..=TICKS_PER_MINUTE).contains(&m.extract_per_min) => "extract_per_min up to 1200",
-        MachineKind::Crafter if m.power_w == 0 => "power_w",
+        MachineKind::Crafter if m.power_w == 0 && shaft(Flow::In) => "power_w",
         MachineKind::Generator if m.generates_w == 0 => "generates_w",
         MachineKind::Generator if m.source.is_none() => "source",
         MachineKind::Storage if m.slots == 0 && m.tank_l == 0 => "slots or tank_l",
@@ -706,6 +730,28 @@ impl Content {
                 extracts: n.all(&e.at, "resources", extracts, ResourceId)?,
                 extract_per_min: e.or("extract_per_min")?,
                 floods,
+                warms: match e.maybe::<raw::Warmth>("warms")? {
+                    None => None,
+                    Some(w) => {
+                        let pct = 10..=400;
+                        let fits = pct.contains(&w.cold_pct) && pct.contains(&w.hot_pct) && w.cold_pct < w.hot_pct;
+                        if !fits || !(1..=3600).contains(&w.seconds) {
+                            return e.wrong("warms: 1 to 3600 seconds, cold_pct below hot_pct, both 10 to 400");
+                        }
+                        Some(Warmth { ticks: w.seconds * 20, cold_pct: w.cold_pct, hot_pct: w.hot_pct })
+                    }
+                },
+                neighbours: match e.maybe::<raw::Neighbours>("neighbours")? {
+                    None => None,
+                    Some(b) => {
+                        let fits = !b.kinds.is_empty() && (1..=4).contains(&b.most) && (0..=2000).contains(&b.reach_cm);
+                        if !fits || b.speed_pct == 0 || b.speed_pct.saturating_mul(b.most) > 90 {
+                            return e.wrong("neighbours: kinds, 1 to 4 of them, 90 percent in all, reach_cm to 2000");
+                        }
+                        let kinds = n.all(&e.at, "machines", b.kinds, MachineId)?;
+                        Some(Neighbours { kinds, speed_pct: b.speed_pct, most: b.most, reach_mm: b.reach_cm * 10 })
+                    }
+                },
                 speed_curve,
                 slots: e.or("slots")?,
                 tank_l: e.or("tank_l")?,
@@ -720,6 +766,9 @@ impl Content {
                 return e.wrong("more than 255 ports");
             }
             complete(&machine, &e)?;
+            if (machine.warms.is_some() || machine.neighbours.is_some()) && machine.kind != MachineKind::Crafter {
+                return e.wrong("warms, neighbours: only for a crafter");
+            }
             if let Some(flood) = &machine.floods {
                 let form = |i: ItemId| items.get(usize::from(i.0)).map(|i| i.form);
                 let pipe = machine.ports.iter().any(|p| p.kind == PortKind::Pipe && p.flow == Flow::Out);
@@ -960,8 +1009,11 @@ impl Content {
                 from_tier: u8,
             }
             let item = ItemId(n.find(&e.at, "items", &id)?);
-            let slot = match e.need::<String>("slot")?.as_str() {
-                "tool" => 0,
+            let slot = e.need::<String>("slot")?;
+            let of_engine = slot == "works";
+            let slot = match slot.as_str() {
+                // An engine or a wheel has only this one.
+                "tool" | "works" => 0,
                 "drive" => 1,
                 "mount" => 2,
                 "boost" => PART_SLOTS as u8,
@@ -979,12 +1031,35 @@ impl Content {
                 power_pct: e.maybe("power_pct")?.unwrap_or(100),
                 free_run_every: e.maybe("free_run_every")?.unwrap_or(0),
                 max_setting_pct: e.maybe("max_setting_pct")?.unwrap_or(0),
+                by_product_pct: e.maybe("by_product_pct")?.unwrap_or(100),
+                buffer_pct: e.maybe("buffer_pct")?.unwrap_or(100),
+                pull_pct: e.maybe("key_part_pull_pct")?.unwrap_or(100),
+                bell: e.or("bell")?,
+                output_pct: e.maybe("output_pct")?.unwrap_or(100),
+                fuel_time_pct: e.maybe("fuel_time_pct")?.unwrap_or(100),
+                supply: match e.maybe::<raw::Supply>("supply")? {
+                    None => None,
+                    Some(s) if !(1..=60).contains(&s.per_min) => return e.wrong("supply: per_min from 1 to 60"),
+                    Some(s) => Some((solid(&e.at, ItemId(n.find(&e.at, "items", &s.item)?))?, s.per_min)),
+                },
             };
+            let more = [part.buffer_pct, part.pull_pct, part.output_pct, part.fuel_time_pct];
+            if more.iter().any(|p| !(10..=1000).contains(p))
+                || part.by_product_pct > 200
+                || !part.buffer_pct.is_multiple_of(100)
+            {
+                return e.wrong("by_product_pct up to 200, buffer_pct whole hundreds, the others from 10 to 1000");
+            }
+            if !of_engine && (part.output_pct, part.fuel_time_pct) != (100, 100) {
+                return e.wrong("output_pct, fuel_time_pct: only in the slot works");
+            }
             let percent = 1..=1000;
             if !percent.contains(&part.speed_pct) || !percent.contains(&part.power_pct) || part.free_run_every == 1 {
                 return e.wrong("speed_pct, power_pct or free_run_every is out of range");
             }
-            let plain = (part.speed_pct, part.power_pct, part.free_run_every, part.max_setting_pct) == (100, 100, 0, 0);
+            let plain = (part.speed_pct, part.power_pct, part.free_run_every, part.max_setting_pct) == (100, 100, 0, 0)
+                && more == [100; 4]
+                && (part.by_product_pct, part.bell, part.supply) == (100, false, None);
             if usize::from(part.slot) == PART_SLOTS && !plain {
                 return e.wrong("a boost part has no effects of its own");
             }
@@ -992,6 +1067,16 @@ impl Content {
             parts.push(part);
         }
         parts.sort_by_key(|p| p.item);
+        for (i, p) in parts.iter().enumerate() {
+            let shares = |q: &&SlotPart| {
+                let eats = p.supply.zip(q.supply).is_some_and(|(a, b)| a.0 == b.0);
+                eats && p.slot != q.slot && p.fits.iter().any(|f| q.fits.iter().any(|g| f.0 == g.0))
+            };
+            if let Some(q) = parts[..i].iter().find(shares) {
+                let name = |p: &SlotPart| items[usize::from(p.item.0)].id.clone();
+                return Err(format!("parts/{}: eats the same as {} beside it", name(p), name(q)));
+            }
+        }
 
         let mut trades = Vec::new();
         for (id, mut e) in each("trades") {
