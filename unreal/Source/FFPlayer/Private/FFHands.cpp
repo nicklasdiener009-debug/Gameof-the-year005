@@ -238,6 +238,7 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 		Kinds.Empty();
 		Standing.Empty();
 		Dug = -1;
+		Names.Empty();
 		if (const FfCatalogue* All = Game.Library().catalogue(Game.Client()))
 		{
 			for (const FfBuildable& Kind : MakeArrayView(All->buildables, All->buildable_count))
@@ -263,6 +264,10 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 		if (Note.what == FF_REFUSED)
 		{
 			Say(Why(Note.why), true);
+		}
+		else
+		{
+			Hear(Game, Frame, Note);
 		}
 	}
 }
@@ -405,6 +410,56 @@ FString AFFHands::Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const
 		Held += Stack.item == Dug ? Stack.amount : 0;
 	}
 	return FString::Printf(TEXT("Gathering %s  ·  %u in the bag  ·  walk to stop"), UTF8_TO_TCHAR(All->items[Dug].name), Held);
+}
+
+void AFFHands::Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& Note)
+{
+	const bool bOwn = int64(Note.player) == Frame.me.player;
+	if (Note.what == FF_JOINED && Note.text)
+	{
+		const FString& Name = Names.Add(Note.player, UTF8_TO_TCHAR(Note.text));
+		if (!bOwn)
+		{
+			Say(FString::Printf(TEXT("%s joined"), *Name), false);
+		}
+		return;
+	}
+	if (Note.what == FF_LEFT && !bOwn)
+	{
+		const FString* Name = Names.Find(Note.player);
+		Say(FString::Printf(TEXT("%s left"), Name ? **Name : TEXT("A player")), false);
+		return;
+	}
+	if (Note.what == FF_FINISHED)
+	{
+		Say(TEXT("The last delivery is made"), false);
+		return;
+	}
+	const FfCatalogue* All = Game.Library().catalogue(Game.Client());
+	if (!All || Note.item < 0)
+	{
+		return;
+	}
+	const int32 Count = Note.what == FF_UNLOCKED ? int32(All->unlock_count)
+		: Note.what == FF_STAGE_REACHED ? int32(All->stage_count)
+		: Note.what == FF_CRAFTED ? int32(All->item_count)
+		: 0;
+	if (Note.item >= Count)
+	{
+		return;
+	}
+	if (Note.what == FF_UNLOCKED)
+	{
+		Say(FString::Printf(TEXT("Discovered: %s"), UTF8_TO_TCHAR(All->unlocks[Note.item].name)), false);
+	}
+	else if (Note.what == FF_STAGE_REACHED)
+	{
+		Say(FString::Printf(TEXT("New stage: %s"), UTF8_TO_TCHAR(All->stages[Note.item].name)), false);
+	}
+	else
+	{
+		Say(FString::Printf(TEXT("Made %u × %s"), Note.amount, UTF8_TO_TCHAR(All->items[Note.item].name)), false);
+	}
 }
 
 void AFFHands::Say(const FString& Text, bool bBad)
