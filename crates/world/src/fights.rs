@@ -359,9 +359,14 @@ impl Fights {
     }
     pub(crate) fn read_spells(&mut self, step: u64, r: &mut Reader) -> Result<(), Bad> {
         self.spells = Wire::get(r)?;
+        // no world is a hundred kilometres wide
+        let near = |p: Pos| [p.x, p.y, p.z].iter().all(|n| n.unsigned_abs() <= 100_000_000);
         let good = !self.spells.is_empty()
             && self.spells.len() <= MOST_SPELLS
-            && self.spells.iter().all(|s| usize::from(s.spell) < self.rules.spells.len() && s.born <= step);
+            && self
+                .spells
+                .iter()
+                .all(|s| usize::from(s.spell) < self.rules.spells.len() && s.born <= step && near(s.at));
         good.then_some(()).ok_or(Bad::Value)
     }
 

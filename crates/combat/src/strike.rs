@@ -490,7 +490,13 @@ pub fn burst(r: &Rules, struck: &mut Fighter, spell: &Spell, damage: i64, away: 
     let h = hyp(away.x, away.z).max(1);
     let push = spell.push_mm_s * MM;
     struck.push(r, away.x * push / h, away.z * push / h);
-    if spell.chill_steps > 0 && struck.phase != SWING {
+    // never a shortcut: a longer stagger or the rest of a reload stays as it is
+    let left = match struck.phase {
+        OPEN => r.strike.broken - struck.t,
+        RECOVER if struck.spent == LOOSED => r.readies(struck).map_or(0, |(_, reload, _)| reload - struck.t),
+        _ => 0,
+    };
+    if spell.chill_steps > left && struck.phase != SWING {
         struck.enter(OPEN);
         struck.spent = 0;
         struck.t = (r.strike.broken - spell.chill_steps).max(-100);

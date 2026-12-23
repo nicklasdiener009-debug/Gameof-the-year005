@@ -602,6 +602,7 @@ fn a_spell_warns_then_bursts_and_uses_salt() {
     assert!(mark.distance(pos(&d.w, d.b)) < 1500, "{mark:?} {:?}", pos(&d.w, d.b));
     assert!(d.events.iter().any(|e| matches!(e, Event::Chanting { by, .. } if *by == d.a)));
     assert_eq!(salt_of(&d), before - 2);
+    assert_eq!(d.w.imbalance(), []);
     // nothing happens before the mark has warned, and it is saved while it lies
     assert_eq!(d.life(d.b), 100_000);
     assert!(!d.w.fights().spells().is_empty() && warns >= 30);
@@ -659,4 +660,32 @@ fn gale_throws_back_and_frost_staggers() {
         }
         assert!(reeled >= if gale { 20 } else { 60 }, "{reeled}");
     }
+}
+
+#[test]
+fn a_stagger_never_cuts_a_reload_short() {
+    let mut d = Duel::new(true);
+    let at = pos(&d.w, d.a);
+    walk(&mut d.w, d.b, at.x, at.z + 6000);
+    d.act(d.a, PlayerCommand::Equip { gear: [GALE, 0, 0, 0] }).unwrap();
+    d.act(d.b, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+    let recipe = d.w.content().find_recipe("~casting_salt").unwrap();
+    d.act(d.a, PlayerCommand::CraftByHand { recipe, times: 1 }).unwrap();
+    d.run(60);
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.act(d.b, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    d.events.clear();
+    // the gale is let go so that it bursts just after the archer has shot
+    let mut reeled = false;
+    for n in 0..220 {
+        let command = wish(&d.w, 0, DOWN, if n < 80 { POWER } else { 0 }, 0);
+        d.act(d.a, command).unwrap();
+        let command = wish(&d.w, SOUTH, (0, 80_000), if (30..100).contains(&n) { POWER } else { 0 }, 0);
+        d.act(d.b, command).unwrap();
+        d.run(1);
+        reeled |= d.w.fights().fighter(d.b).is_some_and(|f| f.phase == OPEN);
+    }
+    assert!(d.events.iter().any(|e| matches!(e, Event::SpellBurst { met: 1, .. })), "{:?}", d.events);
+    assert!(!reeled);
 }
