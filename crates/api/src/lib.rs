@@ -403,6 +403,9 @@ mod tests {
             (Event::ToolBeaten { tool: structure }, &[59, 5]),
             (Event::WasFalse { machine }, &[60, 5]),
             (Event::WasReal { machine }, &[61, 5]),
+            (Event::HomingBegun { ticks: 200 }, &[68, 200, 1]),
+            (Event::HomingBroken {}, &[69]),
+            (Event::CameHome {}, &[70]),
         ];
         for (event, bytes) in events {
             assert_eq!(event.to_bytes(), bytes, "{event:?}");

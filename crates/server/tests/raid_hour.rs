@@ -5,6 +5,7 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::Pos;
+use ff_client_core::Note;
 use ff_server::Options;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -145,4 +146,79 @@ fn a_raid_inside_the_world() {
     s.run(30);
     assert_eq!(inside(&s, Some(ada)), whole);
     assert!(s.players[eve].client.me().pos.x > 0, "who stays too long is sent home");
+}
+
+/// A raider goes home by the team's homing stone: walking breaks it off, keeping still ends
+/// beside the stone, and both players see what happened.
+#[test]
+fn a_raider_goes_home_by_the_homing_stone() {
+    let mut content = easy_content();
+    for (id, value) in [
+        ("raid_first_stage", 1),
+        ("raid_first_played_hours", 0),
+        ("raid_sign_up_closes_seconds", 5),
+        ("raid_length_seconds", 90),
+        ("raid_present_seconds", 30),
+        ("raid_homing_seconds", 5),
+    ] {
+        content.balance.insert(id.into(), value);
+    }
+    let mut s = Stage::with("raid-home", FAST, content);
+    s.server.take();
+    let hour = u64::from(HOUR) * 3_600_000;
+    STONE_NOW.store(hour - 60_000, Ordering::Relaxed);
+    s.start(Options { clock: stone_clock, ..open() });
+    let (ada, eve) = (s.join("Ada", 0), s.join("Eve", 1));
+    let ada_at = s.players[ada].client.me().pos;
+    let home = s.players[eve].client.me().pos;
+    s.conjure(eve, &["homing_core", "marble_slab", "marble_slab"]);
+    let id = s.content.find_machine("homing_stone").unwrap();
+    let spot = Pos::new(home.x + 5000, home.y, home.z);
+    s.build(eve, PlayerCommand::Place { kind: BuildKind::Machine { id }, pos: spot, turn: QuarterTurn::default() });
+    stone_until(&mut s, "hour ahead", |s| s.server().game().world.raids().next_hour().is_some());
+    [ada, eve].into_iter().for_each(|p| s.act(p, PlayerCommand::SignUp { hour: HOUR }));
+    stone_until(&mut s, "raid", |s| s.server().game().world.raids().is_raided(TeamId(0)));
+    s.players[eve].client.send(walk(-127, 0));
+    stone_until(&mut s, "way there", |s| s.players[eve].client.me().pos.x < ada_at.x + 2000);
+    s.players[eve].client.send(walk(0, 0));
+    stone_until(&mut s, "a raider", |s| s.server().game().world.raids().visitors().count() == 1);
+    s.run(30);
+
+    let told = |s: &Stage, what: Event| s.players[eve].notes.iter().any(|n| *n == Note::Event(what.clone()));
+    s.act(eve, PlayerCommand::UseHomingStone {});
+    stone_until(&mut s, "begun", |s| told(s, Event::HomingBegun { ticks: 100 }));
+    s.players[eve].client.send(walk(0, 127));
+    stone_until(&mut s, "broken off", |s| told(s, Event::HomingBroken {}));
+    assert_eq!(s.attempt(eve, PlayerCommand::UseHomingStone {}), Err(Refusal::Busy {}), "still walking");
+    s.players[eve].client.send(walk(0, 0));
+    s.run(30);
+
+    s.act(eve, PlayerCommand::UseHomingStone {});
+    stone_until(&mut s, "home", |s| told(s, Event::CameHome {}));
+    s.run(60);
+    assert_eq!(s.server().game().world.raids().visitors().count(), 0);
+    let beside = |p: Pos| p.within(spot, 2500);
+    assert!(beside(s.players[eve].client.me().pos), "her own client is there");
+    let intruder = |p: Pos| p.within(ada_at, 8000);
+    assert!(!s.players[ada].client.others().iter().any(|o| intruder(position(o.feet))), "Ada sees her gone");
+}
+
+fn position(feet: [f64; 3]) -> Pos {
+    Pos::new(feet[0] as i32, feet[1] as i32, feet[2] as i32)
+}
+
+/// A clock of its own, because tests run side by side.
+static STONE_NOW: AtomicU64 = AtomicU64::new(0);
+fn stone_clock() -> Duration {
+    Duration::from_millis(STONE_NOW.load(Ordering::Relaxed))
+}
+fn stone_until(s: &mut Stage, what: &str, so: impl Fn(&Stage) -> bool) {
+    for _ in 0..60 * 120 {
+        if so(s) {
+            return;
+        }
+        STONE_NOW.fetch_add(STEP_US / 1000 + 1, Ordering::Relaxed);
+        s.frame();
+    }
+    panic!("no {what} within two minutes");
 }

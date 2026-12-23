@@ -85,7 +85,7 @@ enum {
     FF_RESET_PIN = 17,   /* entity (a generator or gearbox that is FF_PIN_BROKEN); costs nothing */
     FF_SET_FILTER = 18,  /* from (an exit of a sorter or splitter), id (FF_LETS_NOTHING and so on), items, item_count */
                          /* a splitter takes only FF_LETS_ANYTHING and FF_LETS_SHARE, with amount (1 to 8) */
-    FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
+    FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot; keep still, see FF_HOMING_BEGUN */
     FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
     FF_DISMOUNT = 31,    /* nothing else */
@@ -288,7 +288,10 @@ enum {
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
-    FF_ROUTE_GONE = 43  /* entity (the route), player */
+    FF_ROUTE_GONE = 43, /* entity (the route), player */
+    FF_HOMING_BEGUN = 44,  /* amount: seconds until the homing stone takes the player home */
+    FF_HOMING_BROKEN = 45, /* the way home broke off */
+    FF_CAME_HOME = 46      /* home, beside the stone */
 };
 
 typedef struct FfNote {

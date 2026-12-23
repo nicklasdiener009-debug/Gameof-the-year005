@@ -20,6 +20,9 @@
     "PartStolen": "part_pulled",
     "ToolBeaten": {"silent": "heard as the trick: Trick.*"},
     "WasFalse": {"silent": "no sound yet"},
+    "HomingBegun": "ratchet",
+    "HomingBroken": "clunk",
+    "CameHome": "portal_cross",
     "WasReal": {"silent": "no sound yet"},
     "PartDropped": "part_dropped",
     "PartBack": "part_set",
@@ -212,7 +215,7 @@
     "ToolBeaten": {"silent": "heard as the trick used: Trick.*"},
     "WasFalse": "false_heart",
     "WasReal": "tick",
-    "WentHome": "portal_cross",
+    "WentHome": {"silent": "heard as Event.CameHome"},
     "NoRaid": {"silent": "heard as Event.NoRaid"},
     "RaidEnded": {"silent": "heard as Event.RaidEnded"}
   },

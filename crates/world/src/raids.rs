@@ -258,6 +258,7 @@ impl World {
                 }
                 Outcome::WentHome { raid, player } => {
                     self.raider_is_out(raid, player, true);
+                    self.arrive_at_stone(player);
                     continue;
                 }
                 Outcome::Attacked { raid, player } => {

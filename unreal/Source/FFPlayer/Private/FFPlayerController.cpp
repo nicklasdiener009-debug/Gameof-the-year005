@@ -221,6 +221,11 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 	UFFLinkSubsystem* Game = Link();
+	if (Game && Tool && bInControl && !Held && !bWalking && !bWatching && !bActing
+		&& WasInputKeyJustPressed(FFKeys::Of(TEXT("go_home"))))
+	{
+		Tool->GoHome(*Game);
+	}
 	if (Game)
 	{
 		Game->Advance(DeltaTime);

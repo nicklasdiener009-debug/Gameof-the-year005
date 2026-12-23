@@ -46,7 +46,9 @@ impl World {
     pub fn apply(&mut self, command: &Command) -> Result<Option<PlayerId>, Refusal> {
         match command {
             Command::Server { command } => self.server(command),
-            Command::Player { player, command } => self.player(*player, command).map(|()| None),
+            Command::Player { player, command } => {
+                self.watch_homing(|world| world.player(*player, command)).map(|()| None)
+            }
         }
     }
 

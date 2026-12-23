@@ -1187,6 +1187,11 @@ impl FfClient {
                 | Event::ToolBeaten { .. }
                 | Event::WasFalse { .. }
                 | Event::WasReal { .. } => return,
+                Event::HomingBegun { ticks } => {
+                    (new.what, new.amount) = (44, u64::from(ticks).div_ceil(ff_base::TICKS_PER_SECOND) as u32);
+                }
+                Event::HomingBroken {} => new.what = 45,
+                Event::CameHome {} => new.what = 46,
                 Event::HorseDown { entity, thrown } => {
                     (new.what, new.entity, new.amount) = (40, entity.0, thrown.is_some().into());
                     new.player = thrown.map_or(0, |p| p.0);

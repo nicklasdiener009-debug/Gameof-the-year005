@@ -108,6 +108,10 @@ impl World {
 
     /// One step of a 60th of a second.
     pub fn advance(&mut self) {
+        self.watch_homing(Self::advance_by_one);
+    }
+
+    fn advance_by_one(&mut self) {
         let mut carried = self.ride();
         for player in self.fights.held() {
             if let Some(p) = self.players.get(player) {
