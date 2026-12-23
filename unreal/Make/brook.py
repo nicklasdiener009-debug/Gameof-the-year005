@@ -61,6 +61,12 @@ float lying = saturate(Snow * 1.6 - (1 - wide) * .6) * smoothstep(.55, .85, Leve
 c = lerp(c, float3(SNOW), lying);
 now = lerp(now, float3(.5, .5, 1), lying * .6);
 Rough = lerp(Rough, .7, lying);
+// Rain: the ground darkens and shines, and after a while water stands in the flat hollows.
+float soaked = Wet * (1 - lying);
+float pool = saturate(soaked * 2 - 1) * smoothstep(.97, .995, Level.z) * smoothstep(.55, .9, sin(q.x * 1.9 + 2 * sin(q.y * 1.3)) * sin(q.y * 2.3 + sin(q.x * .8)));
+c *= 1 - .38 * soaked - .2 * pool;
+Rough = lerp(Rough * (1 - .45 * soaked), .08, pool);
+now = lerp(now, float3(.5, .5, 1), pool);
 Side = now.x;
 Up = now.y;
 return c * lerp(float3(1, 1, 1), float3(DAMP), damp * (1 - lying));
@@ -83,19 +89,19 @@ return normalize(float3(-slope * saturate(1.2 - Far / 6000), 1));
 
 
 def year(g):
-    """The season on the land: dried, turned, snow, 0 to 1. FFLand sets them as the game goes."""
+    """The season and the rain on the land: dried, turned, snow, wet, 0 to 1. FFLand sets them as the game goes."""
     path = TO + "/Year"
     made = ASSETS.load_asset(path) if ASSETS.does_asset_exist(path) else None
     if not made:
         made = create("Year", TO, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
-        all_three = []
-        for name in ("Dry", "Turned", "Snow"):
+        all_four = []
+        for name in ("Dry", "Turned", "Snow", "Wet"):
             one = unreal.CollectionScalarParameter()
             one.set_editor_property("parameter_name", name)
             one.set_editor_property("default_value", 0.0)
-            all_three.append(one)
-        made.set_editor_property("scalar_parameters", all_three)
-    return {name: g.node("CollectionParameter", collection=made, parameter_name=name) for name in ("Dry", "Turned", "Snow")}
+            all_four.append(one)
+        made.set_editor_property("scalar_parameters", all_four)
+    return {name: g.node("CollectionParameter", collection=made, parameter_name=name) for name in ("Dry", "Turned", "Snow", "Wet")}
 
 
 def turning(g, colour, kind):
