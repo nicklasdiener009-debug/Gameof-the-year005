@@ -26,7 +26,7 @@ commands (`crates/api`), in fixed steps.
 ## Crates
 
 - Base: `base`, `content`, `api`, `net`, `protocol`, `save`
-- Simulation: `factory`, `building`, `players`, `animals`, `progress`, `terrain`, `world`
+- Simulation: `factory`, `building`, `players`, `animals`, `progress`, `economy`, `terrain`, `world`
 - Fights and between worlds: `combat`, `raids`, `expeditions`, `lobby`, `trips`, `ledger`
 - What players see and use: `client-core`, `client-lib`, `drawing`, `hands`, `screens`, `menus`, `sound`
 

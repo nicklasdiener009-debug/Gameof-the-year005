@@ -25,7 +25,7 @@ LIMIT_BYTES = 1_000_000
 LIMIT_SECONDS = 600
 # Everything that must give the same result on every computer.
 SIMULATION = ("base", "content", "api", "factory", "building", "players", "combat", "raids",
-              "expeditions", "animals", "terrain", "progress", "trips", "world", "weather")
+              "expeditions", "animals", "terrain", "progress", "trips", "world", "weather", "economy")
 FORBIDDEN = {
     r"\bf(32|64)\b": "floating point",
     r"(?<![\w.])\d[\d_]*\.\d": "a number with a decimal point",
@@ -381,6 +381,9 @@ def setup():
 
 
 def main(names):
+    # As on GitHub (checks.yml): no debugger here, so builds are faster and smaller.
+    os.environ.setdefault("CARGO_PROFILE_DEV_DEBUG", "0")
+    os.environ.setdefault("CARGO_INCREMENTAL", "0")
     wanted = list(STEPS)
     if "--since" in names:
         at = names.index("--since")
