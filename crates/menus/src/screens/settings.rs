@@ -118,7 +118,23 @@ const KEYS: [(&str, &[&str]); 3] = [
     ),
     (
         "settings.keys_open",
-        &["interact", "go_home", "bag", "map", "planner", "blueprints", "stage", "health", "raid", "help", "menu"],
+        &[
+            "interact",
+            "weapon",
+            "go_home",
+            "bag",
+            "map",
+            "chat",
+            "ping",
+            "planner",
+            "blueprints",
+            "contract",
+            "stage",
+            "health",
+            "raid",
+            "help",
+            "menu",
+        ],
     ),
 ];
 

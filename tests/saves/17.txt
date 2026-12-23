@@ -1,6 +1,6 @@
-step 98025
-state hash de9e1f57a59d2978abd9fdb07c5434e2
-sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 2, raids 3, fights 1, parcels 1, trips 1, finds 1, market 1, looks 1, caches 1, people 1
+step 98031
+state hash 5768cd614a496621bd59f26bf2056625
+sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 2, raids 3, fights 1, parcels 1, trips 1, gear 1, arrows 1, market 1, looks 1, caches 1, pieces 1, people 1
 
 # True with every content
 epoch 2
@@ -93,10 +93,10 @@ player 3: 1193 commands done, 128 answers
 player 4: Ben of team 0, at -173499 -3370 -59901
 player 4: here true, put away false
 player 4: 29 commands done, 29 answers
-player 5: Dora of team 1, at 130401 -4990 2300
+player 5: Dora of team 1, at 130405 -4990 2300
 player 5: here true, put away false
 player 5: 435 commands done, 128 answers
-player 6: Emil of team 1, at 154900 -4516 -10103
+player 6: Emil of team 1, at 154900 -4285 -10378
 player 6: here true, put away false
 player 6: 248 commands done, 128 answers
 player 7: Fay of team 1, at 114000 -4990 0
@@ -105,9 +105,9 @@ player 7: 29 commands done, 29 answers
 player 8: Lou of team 1, at 147949 -4990 0
 player 8: here true, put away false
 player 8: 46 commands done, 46 answers
-player 9: Jo of team 1, at 92355 -3458 -1028
+player 9: Jo of team 1, at 92359 -3459 -1030
 player 9: here true, put away false
-player 9: 534 commands done, 128 answers
+player 9: 537 commands done, 128 answers
 player 10: Kim of team 1, at 98016 -4703 0
 player 10: here true, put away false
 player 10: 0 commands done, 0 answers
@@ -120,9 +120,13 @@ player 12: 473 commands done, 128 answers
 player 13: Ivo of team 0, at 93228 -3689 36
 player 13: here true, put away false
 player 13: 3 commands done, 3 answers
+player 14: Quin of team 1, at 128000 -4990 0
+player 14: here true, put away false
+player 14: 5 commands done, 5 answers
 goods: alarm_works 1
 goods: alum 1
 goods: amber 1
+goods: arrow 1
 goods: astrolabe 1
 goods: automaton_figure 1
 goods: automaton_joint 1
@@ -159,7 +163,6 @@ goods: blue_cloth 1
 goods: blue_glass 1
 goods: boiled_bandage 1
 goods: book_block 1
-goods: braced_frame 1
 goods: brimstone 3
 goods: coal 268
 goods: coke 265
@@ -236,7 +239,7 @@ buildings: 2 timber_door
 buildings: 1 timber_stairs
 buildings: 1 timber_wall
 parcel 2: of team 1, at 147949 -4990 0, with peg 10, plank 110
-raid hour ahead: Some((500001, 66423))
+raid hour ahead: Some((500001, 66424))
 team 0: bound false, raided true
 team 1: bound false, raided true
 raid 9223372069622775808: team 1 raids team 0 as raid 9223372069622775809
@@ -258,19 +261,22 @@ player 10: seen at tick 32660
 player 11: seen at tick 28720
 player 12: seen at tick 32660
 player 13: seen at tick 32660
+player 14: seen at tick 32660
 team 0: played 32660 ticks
 team 1: played 31980 ticks
 team 0: played today
 team 1: played today
-fights: clock since step 97881
+fights: clock since step 97884
 fighter 9: with [9, 10, 13], team 1, bare false, alive true, life 100000
 fighter 10: with [9, 10, 13], team 1, bare true, alive false, life 0
 fighter 13: with [9, 10, 13], team 0, bare false, alive true, life 76000
-player 10: life 0, parts [6000, 3800, 10000, 4200, 4200, 6000, 6000], hurt at step 90776
-player 13: life 76000, parts [6000, 8600, 10000, 6000, 6000, 6000, 6000], hurt at step 97932
-player 10: lies until step 126774
-player 9: wished at step 97934, yaw -70000, pitch 30000, turn 0, reach 0, buttons 0, walks 0 0
-player 13: wished at step 97934, yaw -70000, pitch 30000, turn 0, reach 0, buttons 0, walks 0 0
+fighter 14: with [14], team 1, bare false, alive true, life 100000
+player 10: life 0, parts [6000, 3800, 10000, 4200, 4200, 6000, 6000], hurt at step 90779
+player 13: life 76000, parts [6000, 8600, 10000, 6000, 6000, 6000, 6000], hurt at step 97935
+player 10: lies until step 126777
+player 9: wished at step 97937, yaw -70000, pitch 30000, turn 0, reach 0, buttons 0, walks 0 0
+player 13: wished at step 97937, yaw -70000, pitch 30000, turn 0, reach 0, buttons 0, walks 0 0
+player 14: wished at step 98029, yaw 0, pitch 80000, turn 0, reach 0, buttons 0, walks 0 0
 
 # True with the content of that day
 team 0: 2001 coins
@@ -291,28 +297,29 @@ player 5: carries peg 3
 player 6: carries plank 2, peg 1
 player 7: carries oak_log 7
 player 7: makes plank 2 times
-player 8: carries alarm_works 1, alum 1, amber 1, astrolabe 1, automaton_figure 1, automaton_joint 1, automaton_procession 1, axle_grease 1, balance_rod 1, barley 1, barrel 1, barrel_of_amber_oil 1, barrel_of_coal_tar 1, barrel_of_heavy_oil 1, barrel_of_ink 1, barrel_of_kings_water 1, barrel_of_lamp_oil 1, barrel_of_madder_dye 1, barrel_of_purple_dye 1, barrel_of_quicksilver 1, barrel_of_rock_oil 1, barrel_of_tannin 1, barrel_of_varnish 1, barrel_of_vitriol 1, barrel_of_water 1, barrel_of_woad_dye 1, barrel_stave 1, bell_clapper 1, bell_headstock 1, bell_metal 1, bell_mould 1, bell_tower_clock 1, bellows 1, belt_roller 1, blackfire_cake 1, blue_cloth 1, blue_glass 1, boiled_bandage 1, book_block 1, braced_frame 1
+player 8: carries alarm_works 1, alum 1, amber 1, arrow 1, astrolabe 1, automaton_figure 1, automaton_joint 1, automaton_procession 1, axle_grease 1, balance_rod 1, barley 1, barrel 1, barrel_of_amber_oil 1, barrel_of_coal_tar 1, barrel_of_heavy_oil 1, barrel_of_ink 1, barrel_of_kings_water 1, barrel_of_lamp_oil 1, barrel_of_madder_dye 1, barrel_of_purple_dye 1, barrel_of_quicksilver 1, barrel_of_rock_oil 1, barrel_of_tannin 1, barrel_of_varnish 1, barrel_of_vitriol 1, barrel_of_water 1, barrel_of_woad_dye 1, barrel_stave 1, bell_clapper 1, bell_headstock 1, bell_metal 1, bell_mould 1, bell_tower_clock 1, bellows 1, belt_roller 1, blackfire_cake 1, blue_cloth 1, blue_glass 1, boiled_bandage 1, book_block 1
 player 9: carries nothing
 player 10: carries nothing
 player 11: carries nothing
 player 12: carries nothing
 player 13: carries nothing
+player 14: carries nothing
 in work by hand: oak_log 2, peg 8, plank 4
 building 3: foresters_lodge of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, with oak_log 100
 building 4: shaping_bench of team 0 on site 0, on true, recipe Some("plank"), speed 100, tier 0, part missing false, power 100, with oak_log 4
 building 5: chest of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, with plank 402
 building 6: horse_mill of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, with fodder 32
 building 7: belt_1 of team 0 on site 0 from 3/0 to 4/0, 134 ticks long, oak_log 134, oak_log 114, oak_log 94, oak_log 74, oak_log 54, oak_log 34, oak_log 14
-building 8: belt_1 of team 0 on site 0 from 4/1 to 5/0, 73 ticks long, plank 62, plank 42, plank 22
+building 8: belt_1 of team 0 on site 0 from 4/1 to 5/0, 73 ticks long, plank 64, plank 44, plank 24
 building 9: shaft_1 of team 0 on site 0 from 6/1 to 3/2
 building 10: shaft_1 of team 0 on site 0 from 3/1 to 4/2
 building 11: chest of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, with peg 270, plank 386, rope 400
 building 12: programmable_sorter of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, exit 1 for nail or plank, exit 2 for the unnamed, exit 3 for the overflow, with nothing
-building 13: belt_1 of team 0 on site 0 from 11/1 to 12/0, 100 ticks long, peg 80, peg 60, peg 40, peg 20, peg 0
+building 13: belt_1 of team 0 on site 0 from 11/1 to 12/0, 100 ticks long, peg 82, peg 62, peg 42, peg 22, peg 2
 building 14: chest of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, with nail 400, plank 14
 building 15: belt_2 of team 0 on site 0 from 12/1 to 14/0, 109 ticks long, nothing
 building 16: chest of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, with peg 121
-building 17: belt_2 of team 0 on site 0 from 12/2 to 16/0, 70 ticks long, peg 60, peg 40, peg 20, peg 0
+building 17: belt_2 of team 0 on site 0 from 12/2 to 16/0, 70 ticks long, peg 62, peg 42, peg 22, peg 2
 building 18: chest of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, with nothing
 building 19: belt_2 of team 0 on site 0 from 12/3 to 18/0, 109 ticks long, nothing
 building 20: chest of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, with iron_bar 752
@@ -329,8 +336,8 @@ building 30: kiln of team 0 on site 0, on true, recipe Some("coke"), speed 80, t
 building 31: cistern of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, with coal_tar 830
 building 32: chest of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, with coke 240
 building 33: horse_mill of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 100, with fodder 35
-building 34: belt_1 of team 0 on site 0 from 29/1 to 30/0, 143 ticks long, coal 131, coal 111, coal 91, coal 71, coal 51, coal 31, coal 11
-building 35: belt_1 of team 0 on site 0 from 30/2 to 32/0, 324 ticks long, coke 298, coke 278, coke 258, coke 183, coke 163, coke 143, coke 68, coke 48, coke 28
+building 34: belt_1 of team 0 on site 0 from 29/1 to 30/0, 143 ticks long, coal 133, coal 113, coal 93, coal 73, coal 53, coal 33, coal 13
+building 35: belt_1 of team 0 on site 0 from 30/2 to 32/0, 324 ticks long, coke 300, coke 280, coke 260, coke 185, coke 165, coke 145, coke 70, coke 50, coke 30
 building 36: pipe_1 of team 0 on site 0 from 30/3 to 31/0
 building 37: shaft_1 of team 0 on site 0 from 33/1 to 30/4
 building 38: market_hall of team 0 on site 0, on true, recipe None, speed 100, tier 0, part missing false, power 0, with nothing
@@ -352,7 +359,7 @@ building 55: horse_mill of team 1 on site 1, on true, recipe None, speed 100, ti
 building 56: crucible of team 1 on site 1, on true, recipe Some("pig_iron"), speed 100, tier 0, part missing false, power 0, with coke 4, iron_ore 12, limestone 2
 building 57: gearbox_1 of team 1 on site 1, on true, recipe None, speed 100, tier 0, part missing false, power 100, with nothing
 building 58: shaft_1 of team 1 on site 1 from 55/1 to 57/1
-building 60: shaping_bench of team 1 on site 1, on true, recipe Some("nail"), speed 100, tier 0, part missing false, power 0, with iron_bar 86, nail 96
+building 60: shaping_bench of team 1 on site 1, on true, recipe Some("nail"), speed 100, tier 0, part missing false, power 100, with iron_bar 86, nail 96
 building 61: shaft_1 of team 1 on site 1 from 57/0 to 60/3
 building 62: chest of team 1 on site 1, on true, recipe None, speed 100, tier 0, part missing false, power 100, with plank 55
 building 63: timber_wall of team 1 on site 1, shut false
@@ -360,16 +367,17 @@ building 64: chest of team 1 on site 1, on true, recipe None, speed 100, tier 0,
 vehicle 65: cargo_rope of team 1, at 156000 -4780 -9000, rider None
 vehicle 65: heading 0, speed 0, health 0
 vehicle 65: with plank 12
-vehicle 66: riding_horse of team 1, at 130401 -4990 2300, rider Some(5)
-vehicle 66: heading 1290, speed 692029, health 540000
+vehicle 66: riding_horse of team 1, at 130405 -4990 2300, rider Some(5)
+vehicle 66: heading 1290, speed 673917, health 540000
 vehicle 66: with barley 25
 route 48 of team 1: yard 46, load true, only Some("iron_ore"), 3 points
 route 48 of team 1: yard 47, load false, only None, 2 points
-cart 67: on route 48 to stop 1, Road { left: 32450, arrives: 32850 }, with iron_ore 600
-cart 68: on route 48 to stop 0, Stop { since: 32451, next: 32691, done: false }, with nothing
+cart 67: on route 48 to stop 1, Road { left: 32451, arrives: 32851 }, with iron_ore 600
+cart 68: on route 48 to stop 0, Stop { since: 32452, next: 32692, done: false }, with nothing
 alarm_works: made by hand 1
 alum: made by hand 801, delivered 800
 amber: made by hand 1
+arrow: made by hand 2, used by hand 1
 astrolabe: made by hand 1
 automaton_figure: made by hand 1
 automaton_joint: made by hand 1
@@ -406,7 +414,7 @@ blue_cloth: made by hand 401, delivered 400
 blue_glass: made by hand 1
 boiled_bandage: made by hand 1
 book_block: made by hand 1
-braced_frame: made by hand 1619, spent 58, delivered 1560
+braced_frame: made by hand 1618, spent 58, delivered 1560
 brick: made by hand 1368, spent 48, delivered 1320
 brick_panel: made by hand 1698, spent 58, delivered 1640
 brimstone: bought 3
@@ -446,6 +454,8 @@ movable_type: made by hand 4, spent 4
 nail: made by hand 1806, spent 20, delivered 1380
 oak_log: gathered 1, made by hand 9
 oil_lantern: made by hand 120, delivered 120
+padded_cap: made by hand 1, used by hand 1
+padded_jack: made by hand 1, used by hand 1
 paper: made by hand 3600, delivered 3600
 peg: made by hand 691, given back 14, spent 251
 piston_pump: made by hand 309, delivered 309

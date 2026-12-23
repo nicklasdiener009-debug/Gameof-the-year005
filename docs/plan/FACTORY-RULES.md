@@ -137,18 +137,18 @@ The first piece is built (`crates/factory/src/pipes.rs`, tests in `crates/factor
 
 ## Carts, rail and boats
 
-Nothing is built. Sites exchange goods by letters, and a route takes at least 20 seconds (SIMULATION.md). Content: hand barrow, horse cart, rail cart, barge and their yards.
+Built: routes between cart yards, rail yards and river docks (`crates/animals/src/carts.rs`, `docs/decisions/animals.md`). The kind of yard says what drives there.
 
 | How players know it | Ours now | Verdict | Task |
 |---|---|---|---|
-| A stop is set to load or to unload | Planned | missing | 17 |
-| Road vehicles follow a path the player lays, and several share it without crashing | Planned: routes | missing | 17 |
-| The whole load changes hands at the end of a short stop | Planned | missing | 17 |
-| Vehicles need fuel, which the stop hands out | The content has none; the yard draws power | open: fodder for horses would fit and use up chaff | 17 |
-| Rail stops: list of stations, waiting time, choice of goods per stop | Planned for rail | missing | 19 |
-| While a train loads, the station's belts stand still, so players add chests | Nothing | on purpose not: belts keep running. The pause is only a trap | 19 |
+| A stop is set to load or to unload | The same | same | |
+| Road vehicles follow a path the player lays, and several share it without crashing | A route; the game finds the way round hills, along rivers and past buildings. A player may set points (not in the menu) | partly | 17 |
+| The whole load changes hands at the end of a short stop | The same | same | |
+| Vehicles need fuel, which the stop hands out | None; rail yards and docks draw force from a shaft | open: fodder for horses would fit and use up chaff | 17 |
+| Rail stops: list of stations, waiting time, choice of goods per stop | Up to eight stops, goods per stop; one waiting time for all | partly: a waiting time per stop is missing | 19 |
+| While a train loads, the station's belts stand still, so players add chests | Nothing | on purpose not: belts keep running. The pause is only a trap | |
 | Rails carry power to all stations | No | on purpose: force comes through shafts, so far sites need their own wheels | |
-| Signals keep trains apart | No | open; simple at first: one train per piece of track | 19 |
+| Signals keep trains apart | One train on each stretch between two stops | same, simpler | |
 | Flying carriers link two places each, over any land | None; a barge late in the game | on purpose: the setting, and a road can be ambushed | |
 
 ## Ore places
@@ -272,7 +272,7 @@ Tests: as in flow-proof, near and far give the same state; a cart on the road is
 Goal: the chosen parts from `content/extra` work. Needs 9 and 13. Files: `crates/content`, `crates/factory`, content format.
 Tests: every tenth run free, exactly; no loop gives something for nothing.
 
-**19. Rail and barges** (simulation core, world and terrain)
+**19. Rail and barges** (simulation core, world and terrain). Built, except a waiting time per stop.
 Goal: list of stops, waiting time, goods per stop, one train per piece of track. Needs 17. Files: as 17.
 Tests: as 17; two trains never share a piece of track and never wait for each other for ever.
 

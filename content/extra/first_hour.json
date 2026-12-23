@@ -689,7 +689,9 @@
      "iron_axle",
      "gear_shaft",
      "belt_roller",
-     "fodder"
+     "fodder",
+     "barley_bread",
+     "barley_pottage"
     ],
     "machines": [
      "water_wheel"
@@ -852,7 +854,14 @@
    "gives": {
     "recipes": [
      "broad_cutter",
-     "fine_cutter"
+     "fine_cutter",
+     "arrow",
+     "padded_cap",
+     "padded_jack",
+     "padded_hose",
+     "riveted_coif",
+     "riveted_shirt",
+     "riveted_hose"
     ]
    },
    "tasks": [
@@ -890,7 +899,8 @@
     "recipes": [
      "linen_bandage",
      "splint",
-     "tourniquet"
+     "tourniquet",
+     "casting_salt"
     ]
    },
    "tasks": [
@@ -1078,7 +1088,8 @@
      "washed_copper_bar",
      "mud_settling",
      "slag_crushing",
-     "tar_rendering"
+     "tar_rendering",
+     "small_beer"
     ],
     "machines": [
      "boiling_vat",
@@ -1422,7 +1433,16 @@
      "bronze_bar",
      "bronze_bearing",
      "lead_sheet",
-     "roof_tile"
+     "roof_tile",
+     "plate_helm",
+     "plate_breast",
+     "plate_legs",
+     "fine_longsword",
+     "fine_axe",
+     "fine_mace",
+     "fine_dagger",
+     "fine_bow",
+     "fine_shield"
     ],
     "machines": [
      "windmill"
@@ -2245,6 +2265,7 @@
     "recipes": [
      "barley_mash",
      "strong_wine",
+     "strong_ale",
      "poppy_brew"
     ]
    },
@@ -4759,8 +4780,7 @@
     ],
     "machines": [
      "clockwork_guard",
-     "homing_stone",
-     "false_heart"
+     "homing_stone"
     ]
    },
    "tasks": [
@@ -4768,8 +4788,8 @@
      "text": "unlock.last_defences.task_1",
      "done_when": [
       {
-       "kind": "build",
-       "machine": "false_heart",
+       "kind": "make",
+       "item": "hollow_heart",
        "amount": 1
       }
      ]
@@ -4852,12 +4872,16 @@
  ],
  "needs": {
   "recipes": [
+   "arrow",
+   "barley_bread",
+   "barley_pottage",
    "belt_roller",
    "braced_frame",
    "brick",
    "brick_panel",
    "broad_cutter",
    "builders_hoist",
+   "casting_salt",
    "charcoal",
    "cog_wheel",
    "copper_bar",
@@ -4877,10 +4901,16 @@
    "linen_thread",
    "mortar",
    "nail",
+   "padded_cap",
+   "padded_hose",
+   "padded_jack",
    "peg",
    "plank",
    "pulley",
    "quicklime",
+   "riveted_coif",
+   "riveted_hose",
+   "riveted_shirt",
    "rope",
    "splint",
    "timber_beam",
@@ -4951,13 +4981,17 @@
    "trestle_table"
   ],
   "items": [
+   "arrow",
    "barley",
+   "barley_bread",
+   "barley_pottage",
    "belt_roller",
    "braced_frame",
    "brick",
    "brick_panel",
    "broad_cutter",
    "builders_hoist",
+   "casting_salt",
    "chaff",
    "charcoal",
    "clay",
@@ -4984,10 +5018,16 @@
    "mortar",
    "nail",
    "oak_log",
+   "padded_cap",
+   "padded_hose",
+   "padded_jack",
    "peg",
    "plank",
    "pulley",
    "quicklime",
+   "riveted_coif",
+   "riveted_hose",
+   "riveted_shirt",
    "rope",
    "sand",
    "splint",

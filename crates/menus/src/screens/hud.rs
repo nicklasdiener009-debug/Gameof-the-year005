@@ -17,12 +17,21 @@ const READING: f64 = 45.0;
 const PEG: f32 = 54.0;
 /// The worst parts of the body that are named.
 const WOUNDS: usize = 3;
+/// Seconds a line of chat stays in sight, and how many and how wide.
+const SAID_STAYS: f64 = 14.0;
+const SAID_SHOWN: usize = 4;
+const SAID_WIDE: f32 = 420.0;
+/// The engine's view when the player has set none, in degrees.
+const USUAL_WIDE: f64 = 93.8;
 
 #[derive(Default)]
 pub struct Hud {
     lesson: Value,
     body: Value,
     old_machine: Value,
+    talk: Value,
+    /// Where the eye is and looks, and what of the team is marked or pointed at.
+    pub sights: Value,
     season: Value,
     /// The clock of an expedition, or null at home.
     expedition: Value,
@@ -52,14 +61,18 @@ impl Hud {
         self.lesson = lesson;
         self.body = door.ask(&json!({"ask": "body"}));
         self.old_machine = door.ask(&json!({"ask": "old_machine"}));
+        self.talk = door.ask(&json!({"ask": "talk"}));
         self.season = door.ask(&json!({"ask": "season"}));
         self.expedition = door.ask(&json!({"ask": "expedition"}));
         self.finds = door.ask(&json!({"ask": "finds"}));
     }
 
-    pub fn show(&self, ui: &Ui, kit: &Kit, play: &Play, now: f64) {
+    /// `wide` is how wide the player sees, in degrees.
+    pub fn show(&self, ui: &Ui, kit: &Kit, play: &Play, now: f64, wide: Option<f64>) {
         let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Background, Id::unique("hud")));
         let screen = ui.ctx().content_rect();
+        self.signs(&p, kit, screen, wide.unwrap_or(USUAL_WIDE) as f32);
+        self.lines(&p, screen);
         self.leaf(&p, kit, play, screen, now);
         self.season(&p, kit, screen);
         self.expedition(&p, kit, screen);
@@ -68,6 +81,65 @@ impl Hud {
         self.wounds(&p, kit, play, screen);
         self.old(&p, kit, screen);
         self.find(&p, kit, screen);
+    }
+
+    /// Marks and places pointed at, where they are in the world. What is out of the picture
+    /// waits at its edge.
+    fn signs(&self, p: &Painter, kit: &Kit, screen: Rect, wide: f32) {
+        let spot = |v: &Value| [0, 1, 2].map(|i| num(&v[i]) as f32);
+        let (eye, way) = (spot(&self.sights["eye"]), spot(&self.sights["way"]));
+        // East, up and north. Right of the look is north turned a quarter to the east.
+        let flat = way[0].hypot(way[2]).max(1e-6);
+        let right = [way[2] / flat, 0.0, -way[0] / flat];
+        let up = [-way[0] * way[1] / flat, flat, -way[2] * way[1] / flat];
+        let along = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let focus = screen.width() / 2.0 / (wide.clamp(40.0, 140.0).to_radians() / 2.0).tan();
+        let room = screen.shrink(46.0);
+        for item in list(&self.sights["items"]) {
+            let at = spot(&item["at"]);
+            let to = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]];
+            let (x, y, ahead) = (along(to, right), along(to, up), along(to, way));
+            let mut on = screen.center() + vec2(x, -y) * focus / ahead.max(0.1);
+            if ahead <= 0.1 || !room.contains(on) {
+                let out = vec2(if x == 0.0 && y == 0.0 { 1.0 } else { x }, -y).normalized();
+                let reach = (room.width() / 2.0 / out.x.abs()).min(room.height() / 2.0 / out.y.abs());
+                on = room.center() + out * reach;
+            }
+            let kind = text_of(&item["kind"]);
+            let colour = match kind {
+                "danger" => BAD,
+                "point" => CALM,
+                _ => GOLD,
+            };
+            let diamond = [vec2(0.0, -9.0), vec2(8.0, 0.0), vec2(0.0, 9.0), vec2(-8.0, 0.0)].map(|v| on + v);
+            p.add(egui::Shape::convex_polygon(diamond.to_vec(), colour, Stroke::new(1.5, fine::DEEP)));
+            let name = if kind == "point" {
+                kit.words.with("chat.point", &[("name", text_of(&item["name"]))])
+            } else {
+                kit.say(&format!("map.mark.{kind}"))
+            };
+            let far = along(to, to).sqrt();
+            let metres = kit.words.with("map.metres", &[("n", &kit.words.number(f64::from(far), 0))]);
+            let words = format!("{name} · {metres}");
+            let size = p.layout_no_wrap(words.clone(), Weight::Medium.font(SMALL), TEXT).size();
+            let mid = pos2(on.x, on.y + 21.0);
+            let plate = Rect::from_center_size(mid, size + vec2(10.0, 3.0));
+            p.rect_filled(plate, 0.0, fine::DEEP.gamma_multiply(0.75));
+            kit.write(p, mid, Align2::CENTER_CENTER, &words, SMALL, TEXT, Weight::Medium);
+        }
+    }
+
+    /// What the team said a moment ago, low on the left.
+    fn lines(&self, p: &Painter, screen: Rect) {
+        let new: Vec<&Value> = list(&self.talk["lines"]).iter().filter(|l| num(&l["age"]) < SAID_STAYS).collect();
+        for (n, line) in new.iter().rev().take(SAID_SHOWN).enumerate() {
+            let words = format!("{}: {}", text_of(&line["name"]), text_of(&line["text"]));
+            let galley = p.layout(words, Weight::Medium.font(SMALL), TEXT, SAID_WIDE);
+            let size = galley.size() + vec2(12.0, 6.0);
+            let at = pos2(screen.left() + 16.0, screen.bottom() - 150.0 - 40.0 * n as f32 - size.y);
+            p.rect_filled(Rect::from_min_size(at, size), 0.0, fine::DEEP.gamma_multiply(0.75));
+            p.galley(at + vec2(6.0, 3.0), galley, TEXT);
+        }
     }
 
     /// A leaf from the notebook: the lesson and its tasks. After a while only the tasks stay.

@@ -413,7 +413,7 @@ fn entries(files: &BTreeMap<String, Vec<u8>>, kind: &str) -> Result<Vec<(String,
     Ok(all.into_iter().collect())
 }
 
-const KINDS: [&str; 14] = [
+const KINDS: [&str; 17] = [
     "items",
     "recipes",
     "machines",
@@ -428,7 +428,29 @@ const KINDS: [&str; 14] = [
     "balance",
     "parts",
     "finds",
+    "trades",
+    "fare",
+    "guilds",
 ];
+
+/// The percentages of a trade, a meal or a drink: it must give something and take something.
+fn knack(e: &mut Entry) -> Result<Knack, String> {
+    let mut knack = Knack::default();
+    for (name, to) in Knack::NAMES.into_iter().zip(knack.numbers_mut()) {
+        if let Some(pct) = e.maybe(name)? {
+            *to = pct;
+            // a bag never gets smaller than the usual one, and two trades still fit a message
+            let range = if name == "bag_pct" { 100..=250 } else { 50..=300 };
+            if !range.contains(&pct) {
+                return e.wrong("a percentage is out of range");
+            }
+        }
+    }
+    if knack.gives_and_takes() != (true, true) {
+        return e.wrong("must give something and take something");
+    }
+    Ok(knack)
+}
 
 impl Content {
     /// Reads a content folder, for example `content/data`.
@@ -943,6 +965,61 @@ impl Content {
         }
         parts.sort_by_key(|p| p.item);
 
+        let mut trades = Vec::new();
+        for (id, mut e) in each("trades") {
+            let Some(trade) = Trade::from_id(&id) else { return e.wrong("is not a trade") };
+            let knack = knack(&mut e)?;
+            e.skip(&["name", "description"]);
+            e.done()?;
+            trades.push((trade, knack));
+        }
+        trades.sort_by_key(|t| t.0);
+
+        let mut fare = Vec::new();
+        for (id, mut e) in each("fare") {
+            let item = n.all(&e.at, "items", vec![id], ItemId)?[0];
+            let drink = e.or("drink")?;
+            let knack = knack(&mut e)?;
+            e.done()?;
+            fare.push(Fare { item, drink, knack });
+        }
+        fare.sort_by_key(|f| f.item);
+        let mut guilds = Vec::new();
+        for (id, mut e) in each("guilds") {
+            let Some(guild) = Guild::from_id(&id) else { return e.wrong("is not a guild") };
+            let pct = |v: Option<u32>| v.unwrap_or(100);
+            let (machines, hand) = (e.or("machines")?, e.or("hand")?);
+            let machines = n.all(&e.at, "machines", machines, MachineId)?;
+            let hand = n.all(&e.at, "items", hand, ItemId)?;
+            let rules = GuildRules {
+                guild,
+                machines,
+                speed_pct: pct(e.maybe("speed_pct")?),
+                force_pct: pct(e.maybe("force_pct")?),
+                free_run_every: e.or("free_run_every")?,
+                extra_run_every: e.or("extra_run_every")?,
+                carry_pct: pct(e.maybe("carry_pct")?),
+                belt_gap_pct: pct(e.maybe("belt_gap_pct")?),
+                hand,
+                hand_speed_pct: pct(e.maybe("hand_speed_pct")?),
+                change_cost: price(&mut e, "change_cost")?,
+            };
+            // Only ever a gain.
+            let gains = [rules.speed_pct, rules.force_pct, rules.carry_pct, rules.hand_speed_pct];
+            let every = [rules.free_run_every, rules.extra_run_every];
+            if gains.iter().any(|p| !(100..=200).contains(p))
+                || !(50..=100).contains(&rules.belt_gap_pct)
+                || every.contains(&1)
+                || rules.change_cost.is_empty()
+            {
+                return e.wrong("a guild only gains, by at most double, and costs something to change to");
+            }
+            e.skip(&["name", "description"]);
+            e.done()?;
+            guilds.push(rules);
+        }
+        guilds.sort_by_key(|g| g.guild);
+
         let mut balance = BTreeMap::new();
         for (id, mut e) in each("balance") {
             let (value, low, high): (i64, i64, i64) = (e.need("value")?, e.need("min")?, e.need("max")?);
@@ -972,6 +1049,9 @@ impl Content {
             clocks,
             finds,
             parts,
+            trades,
+            fare,
+            guilds,
             titles,
             balance,
             hash,
@@ -998,6 +1078,16 @@ mod tests {
             }
         }
         files
+    }
+
+    #[test]
+    fn every_guild_is_there_and_only_gains() {
+        let c = Content::load(&folder("content/data")).unwrap();
+        assert_eq!(c.guilds.iter().map(|g| g.guild).collect::<Vec<_>>(), Guild::ALL);
+        let hearth = c.find_machine("hearth").unwrap();
+        assert!(c.guild(Guild::Smiths {}).unwrap().has_machine(hearth));
+        let carters = c.guild(Guild::Carters {}).unwrap();
+        assert_eq!((carters.belt_gap(20), carters.belt_gap(2), carters.room(40)), (16, 2, 50));
     }
 
     #[test]

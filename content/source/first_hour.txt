@@ -181,7 +181,7 @@ automata | 2 | make automaton_figure 1
 automata | 3 | make crowing_cock 1, make chime_drum 1
 the_great_movement | 1 | make master_regulator 1, make clock_cabinet 1
 the_great_movement | 2 | make planetary_train 1, make heavens_movement 1
-last_defences | 1 | build false_heart 1
+last_defences | 1 | make hollow_heart 1
 last_defences | 2 | build clockwork_guard 1
 last_defences | 3 | build homing_stone 1
 the_portal | 1 | make portal_keystone 1

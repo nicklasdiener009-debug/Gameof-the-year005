@@ -46,6 +46,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+      # The three server machines build the same, so they share one cache; the first saves it.
+      - run: echo "name=${MACHINE%-[23]}" >> "$GITHUB_OUTPUT"
+        id: build
+        env:
+          MACHINE: ${{ matrix.machine }}
       # GitHub keeps 10 GB of caches, so only main saves them: when every pull
       # request did, they pushed main's out and every build started from nothing.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -55,11 +60,11 @@ jobs:
           path: |
             ~/.cargo/registry
             target
-          key: ${{ matrix.machine }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ github.sha }}
+          key: ${{ steps.build.outputs.name }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-${{ github.sha }}
           # After a change of an outside library, start from the last build instead of from nothing.
           restore-keys: |
-            ${{ matrix.machine }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
-            ${{ matrix.machine }}-
+            ${{ steps.build.outputs.name }}-${{ hashFiles('rust-toolchain.toml', '**/Cargo.lock') }}-
+            ${{ steps.build.outputs.name }}-
             rust-
       - run: rustup toolchain install   # reads rust-toolchain.toml
         if: matrix.machine != 'quick'
@@ -67,7 +72,7 @@ jobs:
       - run: python3 tools/ci/check.py --machine ${{ matrix.machine }} $SINCE
       # Also after a red check, and by a pull request that found none, so the next run is a fast one.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: ${{ !cancelled() && matrix.machine != 'quick' && (github.ref == 'refs/heads/main' || steps.cache.outputs.cache-matched-key == '') }}
+        if: ${{ !cancelled() && matrix.machine != 'quick' && matrix.machine == steps.build.outputs.name && (github.ref == 'refs/heads/main' || steps.cache.outputs.cache-matched-key == '') }}
         with:
           path: |
             ~/.cargo/registry

@@ -20,11 +20,14 @@ namespace
 			{TEXT("build_menu"), EKeys::B, TEXT("build_menu")},
 			{TEXT("bag"), EKeys::Tab, TEXT("bag")},
 			{TEXT("map"), EKeys::M, TEXT("map")},
+			{TEXT("chat"), EKeys::Enter, TEXT("chat")},
+			{TEXT("ping"), EKeys::Q, TEXT("ping")},
 			{TEXT("planner"), EKeys::P, TEXT("planner")},
 			{TEXT("blueprints"), EKeys::L, TEXT("blueprints")},
 			{TEXT("stage"), EKeys::J, TEXT("stage")},
 			{TEXT("health"), EKeys::H, TEXT("health")},
 			{TEXT("raid"), EKeys::K, TEXT("raid")},
+			{TEXT("contract"), EKeys::O, TEXT("contract")},
 			{TEXT("help"), EKeys::F1, TEXT("notebook")},
 			{TEXT("menu"), EKeys::Escape, TEXT("settings")},
 			{TEXT("build_place"), EKeys::LeftMouseButton},
@@ -42,6 +45,7 @@ namespace
 			{TEXT("build_redo"), EKeys::Y},
 			{TEXT("interact"), EKeys::E},
 			{TEXT("go_home"), EKeys::T},
+			{TEXT("weapon"), EKeys::F},
 		};
 	}
 
