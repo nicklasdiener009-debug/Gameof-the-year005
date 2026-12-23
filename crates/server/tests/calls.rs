@@ -82,7 +82,9 @@ fn two_players_answer_a_call_together() {
     let bob = s.join("Bob", 0);
     s.until(10, "as before", |s| s.players[ada].client.calls().first().is_some_and(|c| c.given == 100));
 
-    s.conjure(bob, &[&wanted]);
+    // He stands there already, so the goods may be taken before his client ever shows them.
+    let goods = s.players[bob].conjuring(&wanted);
+    s.act(bob, goods);
     let here = s.players[bob].client.me().pos;
     assert!((here.x - call.pos.x).abs() < 3000 && (here.z - call.pos.z).abs() < 3000, "still there");
     s.until(30, "the prize", |s| [ada, bob].iter().all(|p| heard(s, *p, |e| matches!(e, Event::CallAnswered { .. }))));
