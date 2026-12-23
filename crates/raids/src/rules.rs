@@ -65,6 +65,8 @@ pub struct Rules {
     pub alarm_again: u64,
     /// How long it takes to beat a defence tool.
     pub beat: u64,
+    /// And to climb over a wall with a hook.
+    pub climb: u64,
     pub smoke: u64,
     pub bait: u64,
     /// Geese and dogs eat one fodder this often; without any they do nothing.
@@ -151,6 +153,8 @@ impl Rules {
             tools_per_site: get("tools_per_site")?,
             alarm_again: time("alarm_again_seconds")?,
             beat: time("beat_tool_seconds")?,
+            // Nor for hooks, which are younger still.
+            climb: time("climb_seconds").unwrap_or(6 * TICKS_PER_SECOND),
             smoke: time("smoke_seconds")?,
             bait: time("bait_seconds")?,
             // In content from before animals ate, pens held nothing: theirs never eat.

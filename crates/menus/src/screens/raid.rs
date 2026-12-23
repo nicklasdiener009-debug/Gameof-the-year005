@@ -196,7 +196,7 @@ impl Report {
         left.max.x -= 20.0;
         room.min.x += 20.0;
         scrolled(ui, left, "lost", |ui| {
-            team(ui, kit, "raid.by", text_of(&r["raided_by"]));
+            team(ui, kit, "raid.by", text_of(&r["raided_by"]), yes(&r["by_far"]));
             kit.heading(ui, &kit.say("raid.lost"));
             loot(ui, kit, &r["lost"], "raid.lost_none");
             ui.add_space(6.0);
@@ -208,7 +208,7 @@ impl Report {
             kit.text(ui, words, BODY, SOFT, Weight::Regular);
         });
         scrolled(ui, room, "won", |ui| {
-            team(ui, kit, "raid.at", text_of(&r["raided"]));
+            team(ui, kit, "raid.at", text_of(&r["raided"]), yes(&r["at_far"]));
             kit.heading(ui, &kit.say("raid.won"));
             loot(ui, kit, &r["won"], "raid.won_none");
             if !list(&r["dropped"]).is_empty() {
@@ -221,8 +221,9 @@ impl Report {
     }
 }
 
-fn team(ui: &mut Ui, kit: &Kit, key: &str, name: &str) {
+fn team(ui: &mut Ui, kit: &Kit, key: &str, name: &str, far: bool) {
     let words = match name {
+        "" if far => kit.say(&format!("{key}_far")),
         "" => kit.say(&format!("{key}_nobody")),
         name => kit.words.with(&format!("{key}_team"), &[("team", name)]),
     };

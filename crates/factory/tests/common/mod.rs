@@ -59,13 +59,14 @@ pub fn assert_busy(f: &Factory, least: u64) {
     assert!(done >= least, "only {done} pieces made");
 }
 
-/// Gear, arrows, meat and what can be eaten or drunk are goods like any other. Left out of the random choices, so that adding one does not change which
+/// Gear, hooks, arrows, meat and what can be eaten or drunk are goods like any other. Left out of the random choices, so that adding one does not change which
 /// lines every seed builds.
 fn gear(c: &Content, item: ItemId) -> bool {
     let id = &c.item(item).unwrap().id;
     id == "arrow"
         || id == "raw_meat"
         || id == "smoked_meat"
+        || id == "grappling_hook"
         || [
             "barley_bread",
             "barley_pottage",

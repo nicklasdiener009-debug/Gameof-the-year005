@@ -3,13 +3,14 @@
 //! What a tool does is decided in `ff-raids`; this finds reach, position and items.
 
 use crate::commands::Who;
+use crate::watch::WATCH_POST;
 use crate::World;
 use ff_api::{
     Audience, Box3, BuildKind, EntityId, Event, Ground, PlayerId, Refusal, SiteChange, SiteId, Solids, TeamId,
 };
 use ff_base::{Pos, TICKS_PER_SECOND};
 use ff_building::{Built, Kind, Shape};
-use ff_content::{ItemId, StructureId};
+use ff_content::{ItemId, MachineId, StructureId};
 use ff_players::{body, Input};
 use ff_raids::{Beating, Sign, Standing, Tool, Trick};
 use std::collections::BTreeSet;
@@ -23,8 +24,17 @@ const FALSE_HEART: &str = "false_heart";
 const FODDER: &str = "fodder";
 /// From the middle of a homing stone to where one arrives beside it.
 const BESIDE_MM: i32 = 1500;
-/// Who wears them gets closer to geese.
-const SOFT_BOOTS: &str = "soft_boots";
+/// Who wears them gets closer to geese and clockwork guards.
+pub(crate) const SOFT_BOOTS: &str = "soft_boots";
+/// The mirrors of a tower are so far below its top.
+const MIRRORS_MM: i32 = 1500;
+const HEAD_MM: i32 = 1600;
+/// What is lower than this nobody needs a hook for.
+const CLIMBED_MM: i32 = 1500;
+/// Whoever climbs a wall stands so far in from its edge.
+const ONTO_MM: i32 = 400;
+/// The way from the rope onto the wall is looked at in so many steps, each shorter than a body is wide.
+const ACROSS_STEPS: i32 = 24;
 /// So far above or below the top of a trap feet still tread on it.
 const TREAD_MM: i32 = 200;
 
@@ -43,6 +53,7 @@ fn trick(item: &str) -> Option<Trick> {
         "iron_wedge" => Trick::Wedge {},
         "winding_key" => Trick::Key {},
         "touchstone" => Trick::Touchstone {},
+        "grappling_hook" => Trick::Hook {},
         _ => return None,
     })
 }
@@ -68,7 +79,7 @@ impl World {
                 .structure(id)
                 .is_some_and(|s| matches!(s.id.as_str(), "tripwire" | "alarm_bell" | "mirror_tower" | "portcullis")),
             BuildKind::Machine { id } => {
-                self.content.machine(id).is_some_and(|m| matches!(m.id.as_str(), "goose_pen" | "kennel"))
+                self.content.machine(id).is_some_and(|m| matches!(m.id.as_str(), "goose_pen" | "kennel" | WATCH_POST))
             }
             _ => false,
         }
@@ -84,6 +95,24 @@ impl World {
         standing.count() as u32
     }
 
+    /// The defence tools on this land, and whether each would do its work now. As they are counted by `tools_at`.
+    pub(crate) fn tool_states(&self, site: SiteId) -> Vec<(BuildKind, bool)> {
+        let machines = (0..self.content.machines.len() as u16).map(MachineId);
+        let machines = machines.filter(|id| self.is_defence(&BuildKind::Machine { id: *id })).map(Kind::Machine);
+        let structures = (0..self.content.structures.len() as u16).map(StructureId);
+        let structures = structures.filter(|id| self.is_defence(&BuildKind::Structure { id: *id }));
+        let kinds = machines.chain(structures.map(Kind::Structure));
+        let decoys = self.hours.decoys.iter().filter_map(|id| Some((*id, self.building.get(*id)?)));
+        let here = self.standing(kinds).chain(decoys).filter(|(_, b)| b.site == site);
+        // A pen without fodder does nothing.
+        let works = |id, b: &Built| self.tool(id, b, true).is_some() && self.hours.raids.works(self.tick(), id);
+        let state = |(id, b): (EntityId, &Built)| match b.shape {
+            Shape::Block { ref kind, .. } => Some((kind.clone(), works(id, b))),
+            Shape::Line { .. } => None,
+        };
+        here.filter_map(state).collect()
+    }
+
     /// What a raider could work on, if this is such a thing. A real machine only counts
     /// with `real`: asking the factory about every machine would cost too much each tick.
     fn tool(&self, id: EntityId, built: &Built, real: bool) -> Option<Placed> {
@@ -93,11 +122,16 @@ impl World {
             return Some(Placed { on, pos });
         }
         let tool = match *kind {
-            BuildKind::Structure { id } => structure_tool(&self.content.structure(id)?.id)?,
+            BuildKind::Structure { id } => {
+                let s = self.content.structure(id)?;
+                let wall = s.size.y >= CLIMBED_MM;
+                structure_tool(&s.id).or((real && wall).then_some(Tool::Wall {}))?
+            }
             BuildKind::Machine { id: machine } => match self.content.machine(machine)?.id.as_str() {
                 // A hungry animal warns nobody.
                 "goose_pen" if self.is_fed(id) => Tool::Geese {},
                 "kennel" if self.is_fed(id) => Tool::Dogs {},
+                WATCH_POST => Tool::Clockwork {},
                 FALSE_HEART => Tool::FalseHeart {},
                 // To a touchstone a machine with a key part is one too.
                 _ if real && self.factory.key_part(&self.content, id).is_some() => Tool::RealHeart {},
@@ -173,16 +207,21 @@ impl World {
                 })
                 .collect();
             for alarm in &alarms {
-                // A mirror tower counts only those it can see.
-                let seen = there.iter().filter(|(_, p, _)| alarm.pos.distance(*p) <= self.hours.rules.mirror_mm);
-                let count = seen.count().min(255) as u8;
+                let tower = alarm.on.tool == Tool::Mirror {};
+                // Looking far costs time, so it does that once a second.
+                if tower && !self.tick().is_multiple_of(TICKS_PER_SECOND) {
+                    continue;
+                }
+                let sees = |p: Pos| alarm.pos.distance(p) <= self.hours.rules.mirror_mm && self.tower_sees(alarm, p);
+                let seen: Vec<bool> = there.iter().map(|(_, p, _)| tower && sees(*p)).collect();
+                let count = seen.iter().filter(|s| **s).count().min(255) as u8;
                 let bell = alarms.iter().find(|a| a.on.tool == Tool::Bell {} && a.on.site == alarm.on.site);
-                for &(player, pos, soft) in &there {
+                for (&(player, pos, soft), &seen) in there.iter().zip(&seen) {
                     let sign = match alarm.on.tool {
                         Tool::Tripwire {} if pos.within(alarm.pos, WIRE_MM) => Sign::Through,
                         Tool::SpikeBed {} | Tool::Snare {} if self.steps_on(player, alarm.on.id) => Sign::Through,
                         Tool::Geese {} => Sign::Near { mm: alarm.pos.distance(pos), soft },
-                        Tool::Mirror {} => Sign::Seen { mm: alarm.pos.distance(pos), raiders: count },
+                        Tool::Mirror {} if seen => Sign::Seen { mm: alarm.pos.distance(pos), raiders: count },
                         Tool::Dogs {} => Sign::Scent { at: self.map.site_at(pos.x, pos.z) },
                         _ => continue,
                     };
@@ -192,6 +231,15 @@ impl World {
                 }
             }
         }
+    }
+
+    /// Whether no wall, floor or roof hides this place from the mirrors on top of the tower.
+    fn tower_sees(&self, tower: &Placed, at: Pos) -> bool {
+        let shape = self.building.get(tower.on.id).map(|b| &b.shape);
+        let Some(Shape::Block { kind: BuildKind::Structure { id }, .. }) = shape else { return false };
+        let high = self.content.structure(*id).map_or(0, |s| s.size.y);
+        let mirrors = tower.pos.plus(Pos::new(0, high - MIRRORS_MM, 0));
+        !self.building.wall_between(mirrors, at.plus(Pos::new(0, HEAD_MM, 0)), tower.on.id)
     }
 
     /// A blow against a wall of a site is heard by its bells.
@@ -223,7 +271,7 @@ impl World {
         };
         let Some(size) = self.content.structure(*id).map(|s| s.size) else { return false };
         let space = Box3::standing(*pos, size, *turn);
-        let mounted = self.animals.all().any(|(_, m)| m.rider == Some(player));
+        let mounted = self.is_mounted(player);
         self.players.get(player).is_some_and(|p| {
             let at = p.pos;
             !mounted
@@ -276,6 +324,14 @@ impl World {
     pub(crate) fn beat_tool(&mut self, who: Who, target: EntityId, item: ItemId) -> Result<(), Refusal> {
         let placed = self.placed(target).ok_or(Refusal::NotPossibleHere {})?;
         self.within_reach(who, target)?;
+        if placed.on.tool == (Tool::Wall {}) {
+            self.within_grasp(who, target)?;
+            // An input holds until the next one: who walks on would climb from somewhere else.
+            if self.is_mounted(who.id) || !self.players.get(who.id).is_some_and(|p| p.input.still()) {
+                return Err(Refusal::Busy {});
+            }
+            self.over_the_wall(who.pos, target).ok_or(Refusal::Blocked {})?;
+        }
         let trick = self.content.item(item).and_then(|i| trick(&i.id)).ok_or(Refusal::NotPossibleHere {})?;
         let mut bag = self.players.get(who.id).ok_or(Refusal::NoSuchThing {})?.bag.clone();
         bag.take(&vec![(item, 1)])?;
@@ -288,10 +344,51 @@ impl World {
     }
 
     pub(crate) fn tool_beaten(&mut self, player: PlayerId, tool: EntityId) {
-        if self.placed(tool).is_some_and(|p| p.on.tool == Tool::Portcullis {}) {
-            self.raise(tool);
+        match self.placed(tool).map(|p| p.on.tool) {
+            Some(Tool::Portcullis {}) => self.raise(tool),
+            Some(Tool::Wall {}) => {
+                let who = self.players.get(player).map(|p| Who { id: player, team: p.team, pos: p.pos });
+                // They may have been moved, or something stands in the way by now. Then the hook is lost all the same.
+                let who = who.filter(|w| !self.is_mounted(player) && self.within_grasp(*w, tool).is_ok());
+                if let Some(up) = who.and_then(|w| self.over_the_wall(w.pos, tool)) {
+                    self.players.put(player, up);
+                }
+            }
+            _ => {}
         }
         self.tell(player, Event::ToolBeaten { tool });
+    }
+
+    /// Where somebody lands who climbs this wall with a hook from here: on top of it, or on the sill of an opening
+    /// above it. The rope hangs down outside, so nothing may jut out over their head, and it is only so long. Nor may
+    /// anything stand between the top of the rope and that place, such as a higher wall in front.
+    fn over_the_wall(&self, from: Pos, wall: EntityId) -> Option<Pos> {
+        if self.building.is_broken(wall) {
+            return None;
+        }
+        let Shape::Block { kind: BuildKind::Structure { id }, pos, turn } = self.building.get(wall)?.shape else {
+            return None;
+        };
+        let space = Box3::standing(pos, self.content.structure(id)?.size, turn);
+        let onto = |at: i32, low: i32, high: i32| {
+            let edge = ONTO_MM.min((high - low) / 2);
+            at.clamp(low + edge, high - edge)
+        };
+        let (x, z) = (onto(from.x, space.low.x, space.high.x), onto(from.z, space.low.z, space.high.z));
+        let most = from.y.saturating_add(self.number("raid_hook_reach_mm", 9000) as i32);
+        let heights = (space.high.y.max(from.y)..=most).step_by(100);
+        let up = heights.into_iter().map(|y| Pos::new(x, y, z)).find(|to| self.is_free(*to))?;
+        let top = Pos::new(from.x, up.y, from.z);
+        let rope = Box3 { high: body(top).high, ..body(from) };
+        let across = (0..=ACROSS_STEPS).map(|n| {
+            let part = |a: i32, b: i32| a + (b - a) * n / ACROSS_STEPS;
+            body(Pos::new(part(top.x, up.x), up.y, part(top.z, up.z)))
+        });
+        let mut free = true;
+        for space in across.chain([rope]) {
+            (&*self.map, &self.building).solids(&space, &mut |b| free &= !space.overlaps(b));
+        }
+        free.then_some(up)
     }
 
     /// Where the homing stone of a team stands: the oldest one on land of its own.
@@ -341,7 +438,7 @@ impl World {
         done
     }
 
-    fn is_free(&self, pos: Pos) -> bool {
+    pub(crate) fn is_free(&self, pos: Pos) -> bool {
         let mut free = true;
         (&*self.map, &self.building).solids(&body(pos), &mut |_| free = false);
         free

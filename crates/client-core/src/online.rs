@@ -724,6 +724,8 @@ impl Online {
                 view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests });
             }
             ServerMessage::EmptyChests { at } => view.empty_chests = at,
+            ServerMessage::WallStores { list } => view.wall_stores = list,
+            ServerMessage::RaidReport { report } => view.raid_report = Some(report),
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -902,6 +904,8 @@ impl Online {
         view.treating = None;
         (view.party, view.round) = (None, None);
         view.empty_chests.clear();
+        view.wall_stores.clear();
+        view.raid_report = None;
         self.times.start(step);
         self.heard_us = self.now_us;
         self.lost_abroad_us = None;
