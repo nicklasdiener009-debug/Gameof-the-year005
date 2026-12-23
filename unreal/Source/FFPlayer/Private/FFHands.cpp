@@ -278,7 +278,11 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 					: Note.why == FF_BUSY ? TEXT("Stand still, with your sword put away")
 					: nullptr;
 			}
-			Say(Home ? FString(Home) : Why(Note.why), true);
+			// Pressing again while the stone is at work changes nothing and needs no word.
+			if (!(Home && Note.why == FF_BUSY && HomeAt > Clock))
+			{
+				Say(Home ? FString(Home) : Why(Note.why), true);
+			}
 		}
 		else if (Note.what == FF_HOMING_BEGUN)
 		{
