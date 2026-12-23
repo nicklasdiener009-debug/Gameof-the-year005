@@ -1,5 +1,6 @@
 //! What the engine reads: filled by a server connection or by the made-up land.
 
+use crate::fights::{Health, Sword};
 use crate::hands::Hands;
 use crate::near::{around, Index};
 use crate::walker::Walker;
@@ -12,7 +13,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, Unlock, UnlockId};
 use ff_hands::{Section, What};
-use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, TeamCount, TeamNews, LOOK_UP_DEGREES};
+use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -162,6 +163,14 @@ pub struct View {
     pub player: Option<PlayerId>,
     pub team: TeamId,
     pub walker: Walker,
+    /// What the player wants to do with a sword in the hand: the last `Fight`, unless a `Move` came after it.
+    pub swing: Option<Swing>,
+    /// Buttons that were down since the last step, also those that no longer are.
+    pub pressed: u8,
+    /// The own sword is in the hand.
+    pub armed: bool,
+    pub swords: Vec<Sword>,
+    pub health: Health,
     /// In steps of 3 degrees, as in `ff_protocol::Move`.
     pub look_up: i8,
     /// Of the own player.
@@ -201,6 +210,11 @@ impl View {
             player: None,
             team: TeamId(0),
             walker: Walker::default(),
+            swing: None,
+            pressed: 0,
+            armed: false,
+            swords: vec![],
+            health: Health::default(),
             look_up: 0,
             does: BodyNews::nothing(PlayerId(0)),
             others: vec![],
@@ -687,7 +701,25 @@ impl View {
         }
     }
 
+    /// Lies on the ground, as far as we know.
+    pub fn lies(&self) -> bool {
+        self.health.lies_until.is_some()
+    }
+
+    /// Are the hands free for this? The same rule as in the world; only the middle of a blow is not known here.
+    fn hands_free(&self, command: &PlayerCommand) -> bool {
+        use PlayerCommand::{CancelSignUp, Draw, Fight, Move, Sheathe, SignUp, StopCrafting};
+        match command {
+            Move { .. } | Fight { .. } | StopCrafting {} | SignUp { .. } | CancelSignUp {} => true,
+            Draw {} | Sheathe {} => !self.lies() && self.armed == matches!(command, Sheathe {}),
+            _ => !self.lies() && !self.armed,
+        }
+    }
+
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
+        if !self.hands_free(command) {
+            return Err(Refusal::Busy {});
+        }
         if let Some(answer) = self.use_carts(command) {
             return answer;
         }
@@ -767,6 +799,8 @@ impl View {
                 }
             }
             PlayerCommand::CraftByHand { recipe, .. } => self.may(|u| u.recipes.contains(recipe))?,
+            PlayerCommand::Draw {} if self.walker.riding.is_some() => return Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} => {}
             // Only the server knows the raid: it decides.
             PlayerCommand::SignUp { .. }
@@ -779,11 +813,7 @@ impl View {
             PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
-            | PlayerCommand::UseHomingStone {}
-            // Swords come with a step of their own.
-            | PlayerCommand::Draw {}
-            | PlayerCommand::Sheathe {}
-            | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::UseHomingStone {} => return Err(Refusal::NotPossibleHere {}),
         }
         Ok(vec![])
     }

@@ -44,6 +44,14 @@ macro_rules! fighter {
             $($(#[$list_doc])* pub $list: [i64; $n],)*
             $($(#[$flag_doc])* pub $flag: bool,)*
         }
+        impl Fighter {
+            /// The bytes of one whose numbers are all as long as they can be, for the limits of messages.
+            pub fn extremes(out: &mut Vec<u8>) {
+                $($(let _ = stringify!($field); longest($low, $high).put(out);)*)*
+                $((0..$n).for_each(|_| longest($least, $most).put(out));)*
+                $(let _ = stringify!($flag); true.put(out);)*
+            }
+        }
         /// The least and most of every number, in the order of the bytes.
         #[cfg(test)]
         pub(crate) fn ranges() -> Vec<(i64, i64)> {
@@ -68,6 +76,14 @@ macro_rules! fighter {
             }
         }
     };
+}
+
+fn longest(low: i64, high: i64) -> i64 {
+    if low.abs() > high {
+        low
+    } else {
+        high
+    }
 }
 
 pub(crate) fn within(r: &mut Reader, low: i64, high: i64) -> Result<i64, Bad> {

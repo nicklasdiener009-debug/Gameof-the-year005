@@ -1,7 +1,7 @@
 use crate::doing::{good_look, NEWS_BYTES};
 use crate::kinds::{messages, split, HEAD};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
-use crate::{BodyNews, JoinCode, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
+use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{BuildKind, EntityId, Event, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ItemId, StageId, TransportId, UnlockId};
@@ -79,6 +79,15 @@ messages! {
         /// came into sight, also those that came back, and those that changed. `step` is when
         /// it became so. In the order of the players.
         24 Doing { step: u64, list: Vec<BodyNews> } Reliable NEWS_BYTES;
+        /// Those in sight who have a sword in the hand, at the end of a step, and `you` if there is
+        /// a fight around you, with a sword or without. More than fit are spread over several
+        /// messages, and `you` is in the one with `part` 0. When the last fight is over, that is said
+        /// for another second. `your_move` is the last number of this client's `Moves` and
+        /// `Swings` that is inside `you`.
+        30 Fighters { step: u64, your_move: u32, part: u8, you: Option<OwnFighter>, list: Vec<Blade> } Lossy LARGEST_LOSSY;
+        /// How this player is, whenever that changes: life and the parts of the body, in
+        /// hundredths of what is whole. `lies` is the step at which they get up again.
+        31 Health { life: u8, parts: Vec<u8>, lies: Option<u64> } Reliable 32;
     }
 }
 
@@ -464,6 +473,10 @@ impl ServerMessage {
             Self::Events { list } => {
                 list.len() <= MOST_ENTRIES
                     && list.iter().all(|e| !matches!(e, Event::Joined { name, .. } if name.len() > LONGEST_NAME_BYTES))
+            }
+            Self::Fighters { list, .. } => crate::fight::fits(list),
+            Self::Health { life, parts, .. } => {
+                parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
