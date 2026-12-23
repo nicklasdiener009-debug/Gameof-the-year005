@@ -1,7 +1,8 @@
 //! How high land and buildings reach around a place, so that rain and leaves stop at roofs.
 
 use crate::draw::{square, Drawing};
-use ff_api::Ground;
+use ff_api::{Box3, Ground, Solids};
+use ff_base::Pos;
 use ff_client_core::Client;
 
 /// The fields of `FfCover` in `ff_game.h`.
@@ -56,13 +57,20 @@ pub fn cover(drawing: &Drawing, client: &Client, about: &mut FfCover, heights: &
     };
     let (from, to) = (square(east(0), north(0)), square(east(n - 1), north(n - 1)));
     let near = (from.0..=to.0).flat_map(|x| (from.1..=to.1).map(move |z| (x, z)));
-    for block in near.filter_map(|s| drawing.blocks_in(s)).flatten() {
-        let Some(b) = client.building().solid(*block) else { continue };
+    let mut under = |b: &Box3| {
         let top = b.high.y as f32 / 1000.0;
         for row in held(b.low.z, b.high.z, about.north) {
             for height in &mut heights[row * n..][held(b.low.x, b.high.x, about.east)] {
                 *height = height.max(top);
             }
         }
-    }
+    };
+    near.filter_map(|s| drawing.blocks_in(s))
+        .flatten()
+        .filter_map(|block| client.building().solid(*block))
+        .for_each(|b| under(&b));
+    // What stands on the land from the start, such as the halls of an abbey.
+    let deep = 1_000_000;
+    let all = Box3 { low: Pos::new(east(0), -deep, north(0)), high: Pos::new(east(n - 1) + 1, deep, north(n - 1) + 1) };
+    land.blocks().solids(&all, &mut under);
 }

@@ -491,12 +491,11 @@ def looks():
 
 
 def play():
-    home = HERE / "Data/Made/world.ffmap"
-    game(*([f"-FFMap={home}"] if home.exists() else []))
+    game()
 
 
 def menu():
-    """The main menu with its factory behind it. --map=FILE for another land than the game's own, --out=FOLDER films it."""
+    """The main menu with its factory behind it. --map=FILE for real land, --out=FOLDER films it."""
     given = {w.split("=", 1)[0] for w in sys.argv[1:]}
     land = [f"-FFMap={said('map')}"] if "--map" in given else []
     if "--out" not in given:
