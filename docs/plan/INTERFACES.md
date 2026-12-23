@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 2 |
-| Messages | networking and server | `crates/protocol/` | 96 |
+| Messages | networking and server | `crates/protocol/` | 101 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -73,6 +73,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Party (38) | reliable | who on the team is ready, what prevents departure and which destination hashes have room for the team, on change |
 | server | Round (39) | reliable | in a round: the step at which the exits open and the one at which it ends, when the exit lets this player out, and the chests within 10 m; when it changes |
 | server | EmptyChests (47) | reliable | where the empty chests of the big map stand within 80 m; the list replaces the one before; when it changes |
+| server | WallStores (54) | reliable | what each wall store of the own team feeds and eats, how strong its walls are, the key parts and defence tools it guards; the list replaces the one before; when it changes, at most every 10 s |
+| server | RaidReport (55) | reliable | how the last raid hour went for the own team: names of the other team, lost, won, left behind, walls broken, bonus; once the raid is over |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
 | client | Say (10), Point (11) | reliable | a line of chat for the own team (at most 480 bytes), or a place to show them (at most 500 m away). Five at once, then one a second, else dropped. No command: in no log and no save |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
@@ -96,7 +98,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Events | reliable | what happened, by audience |
 | server | OldMachines (40) | reliable | own team only, when it changes: the old machines it has learned from, and how far the search is at the one this player stands at |
 | server | Team | reliable | own team only, when it changes: stage, coins, the big delivery with what is missing, unlocks that something was brought for, market offers, market prices with the next bell and the coins still paid in full, the team's trade contract |
-| server | WayIn (53) | reliable | the code of the own team and up to 8 addresses where this world can be reached; after a welcome and when either changes. The program keeps them for coming back (protocol 96) |
+| server | WayIn (53) | reliable | the code of the own team and up to 8 addresses where this world can be reached; after a welcome and when either changes. The program keeps them for coming back (protocol 101) |
 | server | Said (41), Pointed (42) | reliable | to everybody of the sender's team who is in, the sender too: who, name, and the line or the place. Nobody else hears |
 | server | GoTo | reliable | address of another server and a ticket |
 | client | Ask | reliable | "what world is this?", at most once, before Hello |

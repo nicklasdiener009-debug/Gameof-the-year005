@@ -11,8 +11,8 @@ use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refus
 use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{Client, MachineState, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M};
 use ff_content::{
-    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, Source, TransportKind, Yield, BOOST_SLOTS,
-    PART_SLOTS,
+    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, Source, StructureId, TransportKind, Yield,
+    BOOST_SLOTS, PART_SLOTS,
 };
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
@@ -672,9 +672,86 @@ fn raid(client: &Client) -> ff_screens::Raid {
         members,
         agree_need: news.needed.into(),
         abroad: news.away,
+        bonus_pct: client.raid_report().map_or(0.0, |r| r.bonus_pct.into()),
+        bonus_days: client.raid_report().map_or(0.0, |r| r.bonus_days.into()),
         refused: if f64::from(stage) < number("raid_first_stage") { "stage".to_owned() } else { String::new() },
-        ..Default::default()
     }
+}
+
+fn raid_report(content: &Content, r: &ff_client_core::RaidReport) -> ff_screens::RaidReport {
+    let loot = |list: &[ff_client_core::RaidLoot]| {
+        let one = |l: &ff_client_core::RaidLoot| {
+            let from = l.from.and_then(|(machine, tier)| Some((content.machine(machine)?.id.clone(), tier)));
+            let (machine, tier) = from.unwrap_or_default();
+            Some(ff_screens::Loot {
+                item: content.item(l.item)?.id.clone(),
+                amount: u32::try_from(l.amount).unwrap_or(u32::MAX),
+                how: if l.part { "part" } else { "sack" }.to_owned(),
+                machine,
+                tier: tier.into(),
+            })
+        };
+        list.iter().filter_map(one).collect()
+    };
+    let names = |of: &Option<Vec<String>>| of.as_ref().map_or_else(String::new, |n| n.join(", "));
+    let far = |of: &Option<Vec<String>>| of.as_ref().is_some_and(Vec::is_empty);
+    ff_screens::RaidReport {
+        raided_by: names(&r.by),
+        raided: names(&r.at),
+        by_far: far(&r.by),
+        at_far: far(&r.at),
+        lost: loot(&r.lost),
+        won: loot(&r.won),
+        dropped: loot(&r.dropped),
+        walls_broken: r.walls_broken,
+        bonus_pct: r.bonus_pct.into(),
+        bonus_days: r.bonus_days.into(),
+    }
+}
+
+/// What a wall store of the own team feeds and guards. One that the server hasn't told of yet feeds nothing.
+fn wall_store(client: &Client, entity: EntityId) -> Option<ff_screens::WallStore> {
+    let content = client.content();
+    let built = client.building().get(entity).filter(|b| b.team == client.team())?;
+    let Shape::Block { kind: BuildKind::Machine { id }, .. } = built.shape else { return None };
+    content.machine(id).filter(|m| m.upkeep_range_mm > 0)?;
+    let number = |name: &str| content.balance.get(name).copied().unwrap_or_default();
+    let mut store = ff_screens::WallStore {
+        entity: entity.0.into(),
+        joined: 1,
+        pct: 100.0,
+        tools_most: number("raid_tools_per_site").try_into().unwrap_or_default(),
+        ..Default::default()
+    };
+    let Some(seen) = client.wall_stores().iter().find(|s| s.store == entity) else { return Some(store) };
+    let walls = |(id, count): &(StructureId, u32)| {
+        let structure = content.structure(*id)?.id.clone();
+        Some(ff_screens::Walls { structure, count: *count, weakest_pct: seen.health_pct.into() })
+    };
+    let eats = |(item, n): &(ItemId, u64)| {
+        Some(ff_screens::Eats { item: content.item(*item)?.id.clone(), per_day: *n as f64 / 100.0 })
+    };
+    let points = |tier: u8| number(&format!("raid_part_points_tier_{tier}")).try_into().unwrap_or(0);
+    let parts = |(tier, count): &(u8, u32)| ff_screens::KeyParts {
+        tier: (*tier).into(),
+        count: *count,
+        points: count.saturating_mul(points(*tier)),
+    };
+    let tools = |(kind, on): &(BuildKind, bool)| {
+        let (text, id) = match *kind {
+            BuildKind::Machine { id } => ("machine", content.machine(id)?.id.clone()),
+            BuildKind::Structure { id } => ("structure", content.structure(id)?.id.clone()),
+            _ => return None,
+        };
+        Some(ff_screens::Tool { text: text.to_owned(), id, on: *on })
+    };
+    store.walls = seen.walls.iter().filter_map(walls).collect();
+    store.eats = seen.eats.iter().filter_map(eats).collect();
+    store.pct = seen.pct as f64;
+    store.parts = seen.parts.iter().map(parts).collect();
+    store.joined = seen.joined;
+    store.tools = seen.tools.iter().filter_map(tools).collect();
+    Some(store)
 }
 
 /// As the server has them.
@@ -760,6 +837,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.market_next_s = ticks as f64 / ff_base::TICKS_PER_SECOND as f64;
     game.raid = raid(client);
     game.contract = contract(client);
+    game.raid_report = client.raid_report().map(|r| raid_report(content, r));
     if question["ask"] == "body" {
         body(game, client);
     }
@@ -784,6 +862,10 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.parcels = client.parcels().iter().map(parcel).collect();
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
+        "wall_store" => {
+            game.wall_stores = entity(question).and_then(|e| wall_store(client, e)).into_iter().collect();
+            entity(question).and_then(|e| standing(client, e)).into_iter().collect()
+        }
         "chest" => {
             entity(question).and_then(|e| standing(client, e).or_else(|| carrier(client, e))).into_iter().collect()
         }

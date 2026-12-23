@@ -43,6 +43,8 @@ pub struct Drawing {
     blocks: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
     /// Doors and gates.
     doors: BTreeSet<EntityId>,
+    /// The posts whose clockwork guard has stepped off. They are not drawn, or it would be seen twice.
+    off_post: BTreeSet<EntityId>,
     /// As the client told them when the signs were last put up.
     crests: Vec<(ff_api::TeamId, u8)>,
     pipes: BTreeMap<u32, Flowing>,
@@ -106,6 +108,7 @@ impl Drawing {
             known: BTreeMap::new(),
             blocks: BTreeMap::new(),
             doors: BTreeSet::new(),
+            off_post: BTreeSet::new(),
             crests: vec![],
             pipes: BTreeMap::new(),
             movers: BTreeMap::new(),
@@ -153,6 +156,7 @@ impl Drawing {
                 self.scene.door(door.0, client.building().shut(door) == Some(true), false);
             }
             self.look(client, tick, first);
+            self.step_off(client);
             self.tick = Some(tick);
         }
         self.now = self.now.max((tick as f64 + f64::from(part)) * TICK);
@@ -276,6 +280,14 @@ impl Drawing {
             });
         }
         out
+    }
+
+    fn step_off(&mut self, client: &Client) {
+        let post = |player: u32| player.checked_sub(ff_api::BASE_GUARDS).map(EntityId);
+        let off: BTreeSet<EntityId> = client.others().iter().filter_map(|o| post(o.player.0)).collect();
+        off.difference(&self.off_post).for_each(|post| self.scene.raise(post.0, None));
+        self.off_post.difference(&off).for_each(|post| self.scene.raise(post.0, Some(0.0)));
+        self.off_post = off;
     }
 
     /// The broken machines of the land, which stand there from the start. Stand-ins: a machine
