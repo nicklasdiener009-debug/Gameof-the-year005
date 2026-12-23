@@ -129,8 +129,8 @@ impl News {
         self.hashes = sites.map(|s| (SiteId(s.instance as u16), StateHash::of(&s.bytes))).collect();
     }
 
-    /// The squares of the map with something of the team in them. Going through everything that
-    /// stands takes a while in a large factory, so it is done only every few seconds.
+    /// The squares of the map with something of the team in them, looked at only every few
+    /// seconds, so that building doesn't send the whole list again at every step.
     fn built(&mut self, game: &Game, team: TeamId) -> &[(i16, i16)] {
         let now = game.world.step();
         let old = self.built.get(&team).is_none_or(|(at, _)| now >= at + BUILT_EVERY_STEPS);
@@ -311,18 +311,11 @@ fn order_news(v: ff_world::OrderView) -> OrderNews {
     }
 }
 
+/// The protocol's squares are the ones that the building counts.
+const _: () = assert!(BUILT_SQUARE_M == ff_building::MARK_M);
+
 fn built_squares(game: &Game, team: TeamId) -> Vec<(i16, i16)> {
-    let square = |v: i32| v.div_euclid(BUILT_SQUARE_M * 1000) as i16;
-    let mut squares = BTreeSet::new();
-    for (_, b) in game.world.building().all().filter(|(_, b)| b.team == team) {
-        match &b.shape {
-            ff_building::Shape::Block { pos, .. } => drop(squares.insert((square(pos.x), square(pos.z)))),
-            ff_building::Shape::Line { points, .. } => {
-                squares.extend(points.iter().map(|p| (square(p.x), square(p.z))))
-            }
-        }
-    }
-    squares.into_iter().take(MOST_BUILT_SQUARES).collect()
+    game.world.building().marks(team).take(MOST_BUILT_SQUARES).collect()
 }
 
 fn market_news(m: ff_world::MarketView) -> MarketNews {

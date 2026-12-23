@@ -2,9 +2,8 @@
 
 use crate::commands::{Who, MARKET};
 use crate::World;
-use ff_api::{BuildKind, EntityId, Event, Refusal, Stack, TeamId};
+use ff_api::{EntityId, Event, Refusal, Stack, TeamId};
 use ff_base::{Bad, Reader, Wire};
-use ff_building::Shape;
 use ff_content::{How, ItemId, MachineId, RecipeId, UnlockId};
 use ff_economy::orders::{Candidate, Order, Passed, Refused, Seat, Terms};
 use std::collections::{BTreeMap, BTreeSet};
@@ -133,12 +132,12 @@ impl World {
         market.goods().filter_map(one).collect()
     }
 
+    /// Asked once a second for every team without orders, so it goes by the kind and not
+    /// through all that the team has.
     fn has_market(&self, team: TeamId) -> bool {
-        let hall = self.content.find_machine(MARKET);
-        let held = self.sites.held.values().filter(|h| h.0 == team).flat_map(|h| &h.1);
-        held.filter_map(|e| self.building.get(*e)).any(
-            |built| matches!(&built.shape, Shape::Block { kind: BuildKind::Machine { id }, .. } if Some(*id) == hall),
-        )
+        let Some(hall) = self.content.find_machine(MARKET) else { return false };
+        let mut halls = self.building.of_team(team, ff_building::Kind::Machine(hall));
+        halls.any(|e| self.building.get(e).is_some_and(|b| self.sites.held.get(&b.site).is_some_and(|h| h.0 == team)))
     }
 
     /// After each tick of the factories: counts machine output and passes time.
