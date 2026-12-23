@@ -565,7 +565,12 @@ pub unsafe extern "C" fn ff_weather(client: *mut FfClient, held: *const c_char, 
     // SAFETY: it is as large as it says.
     let (Ok(held), Some(out)) = (held, unsafe { out.as_mut() }) else { return BAD_CALL };
     // SAFETY: the caller passes a handle that is open, or null.
-    let made = unsafe { with(client, None, |c| weather(c.client.moment().0, held).ok()) };
+    let made = unsafe {
+        with(client, None, |c| {
+            let tick = c.client.moment().0;
+            weather(tick, c.client.content().season_look(tick), held).ok()
+        })
+    };
     made.map_or(BAD_CALL, |w| {
         *out = w;
         0

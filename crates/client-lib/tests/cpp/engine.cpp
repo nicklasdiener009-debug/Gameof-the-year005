@@ -127,7 +127,7 @@ int main(int argc, char **argv) {
     sky.size = sizeof sky;
     CHECK(ff_weather(game, nullptr, &sky) == FF_OK && sky.hour >= 8.0f && sky.hour < 8.1f && sky.sun_height > 20.0f);
     CHECK(ff_weather(game, "hour=0,rain=0.5", &sky) == FF_OK && sky.night == 1.0f && sky.rain == 0.5f);
-    CHECK(ff_weather(game, "snow=1", &sky) == FF_BAD_CALL && ff_weather(nullptr, nullptr, &sky) == FF_BAD_CALL);
+    CHECK(ff_weather(game, "hail=1", &sky) == FF_BAD_CALL && ff_weather(nullptr, nullptr, &sky) == FF_BAD_CALL);
     // The chest stands above the land around it, and nothing else does.
     FfCover roofs{};
     std::vector<float> heights(32 * 32);
