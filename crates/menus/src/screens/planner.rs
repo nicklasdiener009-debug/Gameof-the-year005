@@ -194,7 +194,11 @@ impl Planner {
             step.foot = format!("{makes} · {busy}");
             let (have, need) = (num(&s["have"]), num(&s["count"]));
             if have > 0.0 {
-                let parts = [("have", &w.number(have, 0)[..]), ("need", &w.number(need, 0)), ("machine", &w.name("machine", machine))];
+                let parts = [
+                    ("have", &w.number(have, 0)[..]),
+                    ("need", &w.number(need, 0)),
+                    ("machine", &w.name("machine", machine)),
+                ];
                 step.line = w.with("planner.have_need", &parts);
             }
             step.load = num(&s["load_pct"]) as f32 / 100.0;

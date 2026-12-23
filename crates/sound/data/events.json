@@ -248,6 +248,7 @@
     "Leave": "menu_close",
     "Home": "menu_close",
     "Paste": "menu_press",
-    "Copy": "menu_press"
+    "Copy": "menu_press",
+    "Sound": {"silent": "names its own sound, which the engine plays"}
   }
 }
