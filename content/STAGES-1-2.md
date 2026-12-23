@@ -174,11 +174,15 @@ Fire needs fuel. A kiln takes charcoal next to its stone or clay, so bring two b
 - **Costs:** 120 Dressed Stone, 100 Clay Block, 100 Plank
 - **To pay in 20 minutes:** 1 Shaping Bench (3 kW)
 - **Machine, Draught Kiln:** built from 60 Dressed Stone, 40 Clay Block; uses 6 kW
+- **Machine, Charcoal Clamp:** built from 40 Clay Block, 20 Timber Beam
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
 | Quicklime | Draught Kiln | 40 Limestone, 10 Charcoal | 30 Quicklime |
 | Brick | Draught Kiln | 60 Clay Block, 7.5 Charcoal | 52.5 Brick |
+| Clamp-Burnt Charcoal | Charcoal Clamp | 15 Oak Log, 2 Clay | 22 Charcoal |
+| Clamp-Burnt Brick | Charcoal Clamp | 24 Clay Block, 2 Charcoal | 21.6 Brick |
+| Clamp-Burnt Quicklime | Charcoal Clamp | 12 Limestone, 2 Charcoal | 10 Quicklime |
 
 ### 1.8 Joinery
 
@@ -454,6 +458,7 @@ Steel takes two melts: ore to pig iron, then pig iron to steel. Slag comes out a
 - **Costs:** 300 Hard Coke, 230 Brick Panel, 150 Braced Frame
 - **To pay in 20 minutes:** 4 Joiner's Bench, 3 Shaping Bench, 2 Draught Kiln, 1 Smelting Hearth (74 kW)
 - **Machine, Crucible Furnace:** built from 10 Brick Panel, 6 Braced Frame, 20 Iron Fitting; uses 24 kW
+- **Machine, Tunnel Oven:** built from 30 Brick Panel, 10 Braced Frame, 20 Belt Roller; uses 18 kW
 - **Machine, Winch Mine Head:** built from 10 Braced Frame, 10 Steel Bar, 6 Windlass; uses 11 kW; 110 a minute on a normal vein
 - **To build, Mortared Wall:** 2 Brick Panel, 2 Iron Strap; 1,500 health; eats 6 Brick, 2 Iron Strap a day
 - **To build, Stone Floor:** 4 Dressed Stone, 1 Lime Mortar; 900 health
@@ -470,6 +475,9 @@ Steel takes two melts: ore to pig iron, then pig iron to steel. Slag comes out a
 | Pig Iron | Crucible Furnace | 45 Iron Ore, 15 Hard Coke, 7.5 Limestone | 37.5 Pig Iron, 15 Furnace Slag |
 | Slag Block | Crucible Furnace | 45 Furnace Slag, 15 Clay | 37.5 Slag Block |
 | Steel Bar | Crucible Furnace | 30 Pig Iron, 15 Charcoal | 22.5 Steel Bar |
+| Tunnel-Baked Brick | Tunnel Oven | 36.92 Clay Block, 2.308 Charcoal | 32.31 Brick |
+| Tunnel-Burnt Quicklime | Tunnel Oven | 20 Limestone, 2.5 Charcoal | 15 Quicklime |
+| Tunnel Coke | Tunnel Oven | 24 Coal | 18 Hard Coke, 60 l Coal Tar |
 
 ### 2.4 Steel Shapes
 
@@ -482,6 +490,7 @@ Steel belts carry far more than your old ones. That makes it a good moment to re
 
 - **Costs:** 380 Steel Bar, 150 Cog Axle, 300 Dressed Stone
 - **To pay in 20 minutes:** 2 Shaping Bench, 2 Crucible Furnace, 2 Joiner's Bench, 1 Draught Kiln, 1 Smelting Hearth (89 kW)
+- **Machine, Waste-Heat Forge:** built from 10 Brick Panel, 10 Steel Plate, 10 Iron Fitting; uses 2 kW
 - **Transport, Steel Belt:** 1 Steel Plate, 1 Belt Roller per 2 m; 150 a minute
 - **Transport, Steel Lift:** 1 Steel Plate, 1 Belt Roller per 2 m; 150 a minute
 
@@ -491,6 +500,10 @@ Steel belts carry far more than your old ones. That makes it a good moment to re
 | Steel Rod Shaft | Shaping Bench | 20 Steel Bar | 20 Steel Rod Shaft |
 | Cut Gear | Shaping Bench | 15 Steel Bar | 22.5 Cut Gear |
 | Meshed Gear Pair | Joiner's Bench | 20 Cut Gear, 5 Steel Rod Shaft | 10 Meshed Gear Pair |
+| Hot-Cut Nail | Waste-Heat Forge | 7.5 Iron Bar | 45 Forged Nail |
+| Hot-Drawn Strap | Waste-Heat Forge | 22.5 Iron Bar | 30 Iron Strap |
+| Hot-Drawn Axle | Waste-Heat Forge | 24 Iron Bar | 12 Iron Axle |
+| Hot-Drawn Rod Shaft | Waste-Heat Forge | 15 Steel Bar | 15 Steel Rod Shaft |
 
 ### 2.5 Cooperage
 
@@ -568,6 +581,7 @@ Bronze wants a lot of copper and only a little tin. When several products share 
 | Bronze Bearing | Shaping Bench | 22.5 Bronze Bar | 15 Bronze Bearing |
 | Lead Sheet | Trip Mill | 30 Lead Bar | 30 Lead Sheet |
 | Glazed Roof Tile | Draught Kiln | 36 Clay, 6 Lead Bar | 48 Glazed Roof Tile |
+| Tunnel-Baked Roof Tile | Tunnel Oven | 22.5 Clay, 1.875 Lead Bar | 30 Glazed Roof Tile |
 | Plate Helm | Joiner's Bench | 6 Steel Plate, 3 Tanned Leather | 3 Plate Helm |
 | Breast and Back Plate | Joiner's Bench | 7.5 Steel Plate, 3 Tanned Leather | 1.5 Breast and Back Plate |
 | Arm and Leg Harness | Joiner's Bench | 8 Steel Plate, 4 Tanned Leather | 2 Arm and Leg Harness |
@@ -666,6 +680,7 @@ These are products made of products made of products. Start at the last machine 
 |---|---|---|---|
 | Gear Case | Grand Workshop | 4 Meshed Gear Pair, 4 Bronze Bearing, 6 Steel Plate, 2 Leather Belting | 4 Gear Case |
 | Iron Chain | Shaping Bench | 30 Iron Bar | 30 Iron Chain |
+| Hot-Closed Chain | Waste-Heat Forge | 22.5 Iron Bar | 22.5 Iron Chain |
 | Leaded Roof Truss | Grand Workshop | 4.5 Pegged Frame, 18 Glazed Roof Tile, 4.5 Lead Sheet, 3 Steel Rod Shaft | 3 Leaded Roof Truss |
 | Fill Tannin | Cooper's Filling House | 30 Oak Barrel, 600 l Tannin | 30 Barrel of Tannin |
 | Empty Tannin | Cooper's Filling House | 40 Barrel of Tannin | 800 l Tannin, 40 Oak Barrel |
@@ -684,6 +699,8 @@ Furnaces, vats and engines take parts as well. More slag can be a gift when a hu
 
 - **Costs:** 90 Forge Bellows, 90 Gear Case, 300 Copper Foil
 - **To pay in 20 minutes:** 2 Crucible Furnace, 2 Shaping Bench, 2 Grand Workshop, 2 Joiner's Bench, 1 Trip Mill, 1 Smelting Hearth, 1 Boiling Vat, 1 Draught Kiln (205 kW)
+- **Machine, Tunnel Oven:** built from 30 Brick Panel, 10 Braced Frame, 20 Belt Roller; uses 18 kW
+- **Machine, Waste-Heat Forge:** built from 10 Brick Panel, 10 Steel Plate, 10 Iron Fitting; uses 2 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -693,6 +710,14 @@ Furnaces, vats and engines take parts as well. More slag can be a gift when a hu
 | Quick Paddle | Grand Workshop | 15 Plank, 9 Cut Gear, 6 Bronze Bearing | 3 Quick Paddle |
 | Choke Plate | Joiner's Bench | 10 Steel Plate, 13.33 Brick Panel | 3.333 Choke Plate |
 | Forced Draught | Grand Workshop | 6 Forge Bellows, 1.5 Gear Case, 4.5 Iron Chain | 1.5 Forced Draught |
+| Tunnel-Baked Brick | Tunnel Oven | 36.92 Clay Block, 2.308 Charcoal | 32.31 Brick |
+| Tunnel Coke | Tunnel Oven | 24 Coal | 18 Hard Coke, 60 l Coal Tar |
+| Tunnel-Baked Roof Tile | Tunnel Oven | 22.5 Clay, 1.875 Lead Bar | 30 Glazed Roof Tile |
+| Hot-Cut Nail | Waste-Heat Forge | 7.5 Iron Bar | 45 Forged Nail |
+| Hot-Drawn Strap | Waste-Heat Forge | 22.5 Iron Bar | 30 Iron Strap |
+| Hot-Drawn Axle | Waste-Heat Forge | 24 Iron Bar | 12 Iron Axle |
+| Hot-Drawn Rod Shaft | Waste-Heat Forge | 15 Steel Bar | 15 Steel Rod Shaft |
+| Hot-Closed Chain | Waste-Heat Forge | 22.5 Iron Bar | 22.5 Iron Chain |
 
 - **Part, Thick Lining** (tool slot): Keeps the heat in a furnace. Now and then a run costs nothing, but each melt takes longer.
 - **Part, Strong Draught** (tool slot): More air, more fire, more speed. Also more slag, so have a plan for it.

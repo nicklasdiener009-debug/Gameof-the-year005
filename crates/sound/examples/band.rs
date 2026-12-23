@@ -26,15 +26,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let night = Mood { stage: 4, region: 9, night: 1.0, ..Mood::default() };
     render(&format!("{folder}/night.wav"), 90, |_| night, |band| band.heard().piece == Some(6))?;
     // Scene and cue have no pause worth skipping: they are written from the start.
+    let embers = |band: &Band| band.heard().piece.is_some_and(|p| band.name(p) == "Embers");
+    render(&format!("{folder}/night_second.wav"), 135, |_| night, embers)?;
     let menu = Mood { scene: 1, ..Mood::default() };
+    let table = |band: &Band| band.heard().piece.is_some_and(|p| band.name(p) == "The map on the table");
+    render(&format!("{folder}/menu_second.wav"), 115, |_| menu, table)?;
     render(&format!("{folder}/menu.wav"), 125, |_| menu, |_| false)?;
-    let abbey = Mood { scene: 2, stage: 3, ..Mood::default() };
-    render(&format!("{folder}/expedition.wav"), 145, |_| abbey, |_| false)?;
-    for (n, name) in ["stage_done", "raid_won", "raid_lost"].into_iter().enumerate() {
+    for (region, name) in ["expedition", "expedition_mine", "expedition_road"].into_iter().enumerate() {
+        let there = Mood { scene: 2, stage: 3, region: region as u8, ..Mood::default() };
+        render(&format!("{folder}/{name}.wav"), 145, |_| there, |_| false)?;
+    }
+    let cues = ["stage_done", "raid_won", "raid_lost", "home_with_haul", "left_behind", "twelfth_hour", "rare_find"];
+    for (n, name) in cues.into_iter().enumerate() {
         let mood = Mood { cue: n as u8 + 1, ..Mood::default() };
         // The band waits before its first piece, so the cue is alone.
         let file = format!("{folder}/cue_{name}.wav");
-        render(&file, 15, |_| mood, |_| false)?;
+        render(&file, if n == 5 { 52 } else { 15 }, |_| mood, |_| false)?;
     }
     let raid = |t: f32| Mood { stage: 3, region: 1, tension: ((t - 25.0) / 50.0).clamp(0.0, 1.0), ..Mood::default() };
     render(&format!("{folder}/raid_rising.wav"), 110, raid, |_| false)?;

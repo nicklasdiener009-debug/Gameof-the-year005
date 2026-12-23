@@ -27,8 +27,6 @@
 	"settings.camera": "Camera movement while walking",
 	"settings.leave": "Leave the game",
 	"settings.home": "Main menu",
-	"settings.invite": "Copy an invitation for friends",
-	"settings.alone": "Friends can't come in. Allow it in the main menu, under My worlds.",
 	"settings.copied": "Copied. Send it to your friends.",
 	"settings.degrees": "{n}°",
 	"settings.percent": "{n}%",

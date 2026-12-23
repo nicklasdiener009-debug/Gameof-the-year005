@@ -9,9 +9,9 @@ mod raw;
 use common::*;
 use ff_api::{Event, PlayerCommand, PlayerId, TeamId};
 use ff_base::Pos;
-use ff_client_core::{key, Client, Fingers, Note, State, Use};
-use ff_protocol::{ClientMessage, LineState, ServerMessage};
-use ff_server::{Options, Server};
+use ff_client_core::{key, Client, Fingers, Note, Parting, State, Use};
+use ff_protocol::{ClientMessage, LineState, ServerMessage, ANY_TEAM};
+use ff_server::{Options, Owner, Server, Wish};
 use ff_terrain::{Blocks, Map, Pack, Place, Spot};
 use raw::Raw;
 use std::sync::Arc;
@@ -269,6 +269,53 @@ fn set_off(t: &mut Trip) -> (usize, usize) {
     t.s.players[ada].client.ready(true);
     t.s.players[bob].client.ready(true);
     (ada, bob)
+}
+
+/// The owner sends somebody out who is on a trip. With the new code he goes on in the round, and from then on the name
+/// is his at home, too: neither the code nor the end of the trip lets a friend of the team take it.
+#[test]
+fn whoever_is_sent_out_on_a_trip_keeps_the_name_when_back() {
+    let mut t = Trip::with("expedition-sent-out", 120);
+    let (ada, bob) = set_off(&mut t);
+    t.s.until(60, "both in the round", |s| [ada, bob].iter().all(|p| s.players[*p].client.round().is_some()));
+    t.s.run(70);
+    let (listen, desk) = (t.s.server().address(), Owner::default());
+    t.s.server.take().unwrap().stop().unwrap();
+    let owner = Some(ff_base::hash32(b"the token of Ada, long enough"));
+    let rounds = vec![t.round_map.clone()];
+    t.s.start(Options { listen, round_maps: rounds, desk: Some(desk.clone()), owner, ..Options::default() });
+    t.s.until(60, "back in the round", |s| {
+        [ada, bob].iter().all(|p| {
+            let c = &s.players[*p].client;
+            *c.state() == State::Playing && c.world_id() != Some(t.home)
+        })
+    });
+    let code = |s: &Stage| s.players[ada].client.join_code().unwrap_or_default().to_owned();
+    let old = code(&t.s);
+    desk.wish(Wish::SendOut("Bob".into()));
+    t.s.until(10, "the new code", |s| code(s) != old && s.players[bob].client.end().is_some());
+    let bobs = desk.people().into_iter().find(|p| p.name == "Bob").unwrap();
+    assert_eq!(bobs.back_with.as_ref().map(|c| c.text()), Some(&*code(&t.s)));
+
+    let knock = |t: &mut Trip, token: &str| {
+        let (address, code) = (t.s.invitation(), code(&t.s));
+        let (content, land) = (t.s.content.clone(), t.s.map.clone());
+        let client = Client::connect_with_code(content, land, &address, "Bob", ANY_TEAM, token, &code).unwrap();
+        let client = client.with_round_land(t.round_map.clone());
+        t.s.players.push(Player { client, notes: vec![] });
+        t.s.players.len() - 1
+    };
+    let back = knock(&mut t, "Bob's new computer, long enough");
+    t.s.until(30, "Bob is back in the round", |s| {
+        let c = &s.players[back].client;
+        c.round().is_some() && *c.state() == State::Playing
+    });
+    assert!(t.away(back));
+    let other = knock(&mut t, "somebody of the team, long enough");
+    t.s.until(10, "a no", |s| s.players[other].client.end().is_some());
+    assert_eq!(t.client(other).end(), Some(Parting::NotYou {}));
+    assert!(t.away(back), "he notices nothing");
+    assert_eq!(t.s.server().game().world.imbalance(), []);
 }
 
 #[test]

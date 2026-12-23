@@ -70,7 +70,7 @@ jobs:
       - run: .venv/bin/python world/build_map.py "$RUNNER_TEMP/world.ffmap"
       - run: .venv/bin/python world/build_abbey.py "$RUNNER_TEMP/abbey.ffmap"
       - run: FF_MAP="$RUNNER_TEMP/world.ffmap" FF_ABBEY="$RUNNER_TEMP/abbey.ffmap" cargo test --release -p ff-terrain --test playable -- --ignored --skip the_extraction_map
-      - run: FF_MAP="$RUNNER_TEMP/world.ffmap" cargo test --release -p ff-world --test first_minute -- --ignored
+      - run: FF_MAP="$RUNNER_TEMP/world.ffmap" cargo test --release -p ff-world --test first_minute --test caches -- --ignored
       - run: .venv/bin/python world/build_extraction.py "$RUNNER_TEMP/extraction" --pack
       - run: |
           for map in abbey salt_mine kings_road; do

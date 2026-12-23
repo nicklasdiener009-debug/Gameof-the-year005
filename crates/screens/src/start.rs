@@ -77,6 +77,8 @@ pub struct World {
     pub mine: bool,
     /// In a world of our own: others may come in. Else nobody finds it, not even in the same house.
     pub friends: bool,
+    /// Friends from other houses, too: then the router is asked to let them in.
+    pub far: bool,
     /// In a world of our own: other teams may begin here, too.
     pub open: bool,
     pub address: String,
@@ -100,6 +102,13 @@ impl World {
     pub fn accept(&mut self) {
         if let Some(Invitation { address, code }) = self.offered.take() {
             (self.address, self.code) = (address, code);
+        }
+    }
+
+    /// The server itself says that friends find it here now. Another one is not believed.
+    pub fn found_at(&mut self, address: &str) {
+        if let Some(new) = address.parse::<Invitation>().ok().filter(|i| same_world(&i.address, &self.address)) {
+            self.address = new.address;
         }
     }
 }
@@ -194,7 +203,7 @@ impl Start {
                 let shown = worlds.iter().map(|w| {
                     let days = (w.played > 0).then(|| self.now.saturating_sub(w.played) / 86_400);
                     let host = w.address.split(['#', ',']).next().unwrap_or_default();
-                    json!({"id": w.id, "name": w.name, "mine": w.mine, "open": w.open, "friends": w.friends, "host": host, "days": days})
+                    json!({"id": w.id, "name": w.name, "mine": w.mine, "open": w.open, "friends": w.friends, "far": w.far, "host": host, "days": days})
                 });
                 Some(json!({"name": self.book.name, "worlds": shown.collect::<Vec<_>>()}))
             }
@@ -235,7 +244,9 @@ impl Start {
             }
             "let_friends_in" => {
                 let Some(n) = known.filter(|n| self.book.worlds[*n].mine) else { return missing };
-                self.book.worlds[n].friends = wish["friends"].as_bool().unwrap_or(false);
+                let world = &mut self.book.worlds[n];
+                world.friends = wish["friends"].as_bool().unwrap_or(world.friends);
+                world.far = wish["far"].as_bool().unwrap_or(world.far);
                 Ok(None)
             }
             "start_world" | "join_world" | "play_world" if self.book.name.is_empty() => Err("no_name"),
@@ -246,7 +257,8 @@ impl Start {
                 }
                 let friends = wish["friends"].as_bool().unwrap_or(false);
                 let open = friends && wish["open"].as_bool().unwrap_or(false);
-                Ok(Some(self.add(World { name, mine: true, friends, open, token: secret(), ..World::default() })))
+                let far = friends && wish["far"].as_bool().unwrap_or(false);
+                Ok(Some(self.add(World { name, mine: true, friends, far, open, token: secret(), ..World::default() })))
             }
             "join_world" => match text("invitation").parse::<Invitation>() {
                 Err(()) => Err("bad_invitation"),

@@ -57,3 +57,5 @@ egui = ["menus", "client-lib"]
 png = ["menus"]
 # The addresses of this computer, for invitations. MIT or BSD-3-Clause.
 if-addrs = ["client-lib"]
+# Asks the own router for a way in (UPnP), only when the host ticks it. MIT.
+igd-next = ["client-lib"]

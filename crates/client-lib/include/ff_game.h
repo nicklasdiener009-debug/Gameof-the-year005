@@ -132,7 +132,7 @@ FfSound *ff_sound_open(FfSpeaker **speaker);
 int32_t ff_sound_hear(FfSound *sound, FfClient *client, const FfHears *now);
 
 /* Something that only the engine knows of, such as "menu_press" or "swing_axe"; the names are in
- * crates/sound/data/sounds.json. `at` NULL: not at a place. `strength` 1 is usual.
+ * crates/sound/data/sounds.json, or "Screen.Map" and the like as in events.json. `at` NULL: not at a place. `strength` 1 is usual.
  * FF_OK, FF_NO_SUCH_THING or FF_BAD_CALL. */
 int32_t ff_sound_play(FfSound *sound, const char *name, const FfPoint *at, float strength);
 

@@ -1,4 +1,4 @@
-// The villagers over an hour: nobody jumps or turns at once, and where does everybody go? The second is held against
+// The villagers over a morning, and over a whole day: nobody jumps or turns at once, and where does everybody go? The second is held against
 // the walls of the places by test_people.py.
 #include <cstdio>
 
@@ -8,13 +8,13 @@ int main()
 {
 	using namespace FFVillage;
 	std::printf("[");
-	for (int bTown = 0; bTown < 2; ++bTown)
+	for (const Kinds Kind : {Kinds::Village, Kinds::Town, Kinds::Farm})
 	{
 		double Fastest = 0, Turning = 0, Walking = 0, Seen = 0;
-		std::printf("%s{\"rounds\": [", bTown ? ", " : "");
-		for (int Index = 0; Index < Count(bTown); ++Index)
+		std::printf("%s{\"rounds\": [", Kind != Kinds::Village ? ", " : "");
+		for (int Index = 0; Index < Count(Kind); ++Index)
 		{
-			const Round& Is = bTown ? Town[Index] : Village[Index];
+			const Round& Is = RoundOf(Kind, Index);
 			std::printf("%s[", Index ? ", " : "");
 			for (int I = 0; I < Is.Count; ++I)
 			{
@@ -24,10 +24,10 @@ int main()
 			for (uint32_t Place = 1; Place < 4; ++Place)
 			{
 				const double Step = 1.0 / 30;
-				Pose Was = At(bTown, Place, Index, 5000.0);
+				Pose Was = At(Kind, Place, Index, 5000.0, -1.0);
 				for (double T = 5000.0 + Step; T < 5600.0; T += Step)
 				{
-					const Pose Now = At(bTown, Place, Index, T);
+					const Pose Now = At(Kind, Place, Index, T, -1.0);
 					Fastest = std::max(Fastest, std::hypot(Now.East - Was.East, Now.North - Was.North) / Step);
 					Turning = std::max(Turning, std::abs(std::remainder(Now.Heading - Was.Heading, 6.283185307179586)) / Step);
 					Walking += Now.bWalks;
@@ -36,7 +36,43 @@ int main()
 				}
 			}
 		}
-		std::printf("], \"fastest\": %f, \"turning\": %f, \"walking\": %f}", Fastest, Turning, Walking / Seen);
+		// The whole day: how many are out at noon, talk in the evening and are out at night.
+		double DayFastest = 0, DayTurning = 0;
+		int Noon = 0, Talk = 0, Night = 0;
+		std::printf("], \"evenings\": [");
+		for (int Index = 0; Index < Count(Kind); ++Index)
+		{
+			if (Kind != Kinds::Farm && Index < Count(Kind) - 1)
+			{
+				const Evening& Is = EveningOf(Kind, Index);
+				std::printf("%s[", Index ? ", " : "");
+				for (int I = 0; I < Is.Count; ++I)
+				{
+					std::printf("%s[%f, %f]", I ? ", " : "", Is.At[I].East, Is.At[I].North);
+				}
+				std::printf("]");
+			}
+			// Dawn of the fourth day is where the clock of the world stands at 3 * 2880 - 405.
+			const double Dawn = 3 * DayLong - 405.0, Step = 0.05;
+			Pose Was = At(Kind, 2, Index, Dawn, 0.0);
+			for (double T = Step; T < 2 * DayLong; T += Step)
+			{
+				const Pose Now = At(Kind, 2, Index, Dawn + T, std::fmod(T, DayLong));
+				if (!Was.bGone && !Now.bGone)
+				{
+					DayFastest = std::max(DayFastest, std::hypot(Now.East - Was.East, Now.North - Was.North) / Step);
+					DayTurning = std::max(DayTurning, std::abs(std::remainder(Now.Heading - Was.Heading, 6.283185307179586)) / Step);
+				}
+				Was = Now;
+			}
+			const auto Then = [&](double Hour) { return At(Kind, 2, Index, Dawn + SinceDawn(Hour), SinceDawn(Hour)); };
+			const Pose Late = Then(21.2);
+			Noon += !Then(12.0).bGone;
+			Night += !Then(2.0).bGone;
+			Talk += !Late.bGone && !Late.bWalks && std::hypot(Late.East, Late.North) < 3.0;
+		}
+		std::printf("], \"day\": {\"fastest\": %f, \"turning\": %f, \"noon\": %d, \"talk\": %d, \"night\": %d}", DayFastest, DayTurning, Noon, Talk, Night);
+		std::printf(", \"fastest\": %f, \"turning\": %f, \"walking\": %f}", Fastest, Turning, Walking / Seen);
 	}
 	std::printf("]\n");
 
@@ -46,13 +82,13 @@ int main()
 		return std::vector<Point>{A, {(A.East + B.East) / 2 + 3.0, (A.North + B.North) / 2}, B};
 	};
 	const double Step = 1.0 / 30;
-	for (int Index = 0; Index < Count(false); ++Index)
+	for (int Index = 0; Index < Count(Kinds::Village); ++Index)
 	{
-		Pose Was = At(false, 1, Index, 5000.0, Round);
+		Pose Was = At(Kinds::Village, 1, Index, 5000.0, -1.0, Round);
 		for (double T = 5000.0 + Step; T < 5300.0; T += Step)
 		{
-			const Pose Now = At(false, 1, Index, T, Round);
-			if (std::hypot(Now.East - Was.East, Now.North - Was.North) / Step > 3.0)
+			const Pose Now = At(Kinds::Village, 1, Index, T, -1.0, Round);
+			if (!Was.bGone && !Now.bGone && std::hypot(Now.East - Was.East, Now.North - Was.North) / Step > 3.0)
 			{
 				return 1;
 			}
@@ -61,5 +97,5 @@ int main()
 	}
 	// No way: not to be seen.
 	const auto None = [](const Point&, const Point&) { return std::vector<Point>{}; };
-	return At(false, 1, 0, 5000.0, None).bGone ? 0 : 2;
+	return At(Kinds::Village, 1, 0, 5000.0, -1.0, None).bGone ? 0 : 2;
 }

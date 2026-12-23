@@ -24,6 +24,7 @@ use screens::{
     chat::Chat,
     clocks::Clocks,
     contract::Contract,
+    friends::Friends,
     gear::Gear,
     guild::Guild,
     health::Health,
@@ -174,6 +175,8 @@ pub enum Screen {
     Planner,
     Blueprints,
     Settings,
+    /// Who may come in, and the invitation.
+    Friends,
     Raid,
     RaidReport,
     Clocks,
@@ -187,6 +190,36 @@ pub enum Screen {
 }
 
 impl Screen {
+    /// Its line in `crates/sound/data/events.json`, which says how it sounds when it opens.
+    fn sound(self) -> &'static str {
+        match self {
+            Self::Build => "Screen.Build",
+            Self::Machine(_) => "Screen.Machine",
+            Self::Bag => "Screen.Bag",
+            Self::Chest(_) => "Screen.Chest",
+            Self::Stage => "Screen.Stage",
+            Self::Contract => "Screen.Contract",
+            Self::Guild => "Screen.Guild",
+            Self::Health => "Screen.Health",
+            Self::Gear => "Screen.Gear",
+            Self::Character => "Screen.Character",
+            Self::Trades => "Screen.Trades",
+            Self::Notebook => "Screen.Notebook",
+            Self::Map => "Screen.Map",
+            Self::Planner => "Screen.Planner",
+            Self::Friends => "Screen.Friends",
+            Self::Team => "Screen.Team",
+            Self::Blueprints => "Screen.Blueprints",
+            Self::Settings => "Screen.Settings",
+            Self::Raid => "Screen.Raid",
+            Self::RaidReport => "Screen.RaidReport",
+            Self::Clocks => "Screen.Clocks",
+            Self::WallStore(_) => "Screen.WallStore",
+            Self::Chat => "Screen.Chat",
+            Self::Start => "Screen.Start",
+        }
+    }
+
     pub fn named(name: &str, about: u64) -> Option<Self> {
         match name {
             "build_menu" => Some(Self::Build),
@@ -206,6 +239,7 @@ impl Screen {
             "planner" => Some(Self::Planner),
             "blueprints" => Some(Self::Blueprints),
             "settings" => Some(Self::Settings),
+            "friends" => Some(Self::Friends),
             "raid" => Some(Self::Raid),
             "clocks" => Some(Self::Clocks),
             "raid_report" => Some(Self::RaidReport),
@@ -275,9 +309,9 @@ pub struct Menus {
     /// No world runs: whatever closes, the main menu is there again.
     before: bool,
     link: Link,
-    /// The line that lets friends in.
-    /// Is there a server, and the line that lets friends in.
-    invite: (bool, String),
+    /// Is there a server.
+    online: bool,
+    friends: Friends,
     hud: Hud,
     asked: f64,
     now: f64,
@@ -347,7 +381,8 @@ impl Menus {
             start: Start::default(),
             before: false,
             link: Link::default(),
-            invite: Default::default(),
+            online: false,
+            friends: Friends::default(),
             hud: Hud::default(),
             asked: f64::NEG_INFINITY,
             now: 0.0,
@@ -358,6 +393,9 @@ impl Menus {
     }
 
     pub fn open(&mut self, screen: Screen) {
+        if self.open != Some(screen) {
+            self.wants.push(Want::Sound(screen.sound()));
+        }
         self.open = Some(screen);
         self.asked = f64::NEG_INFINITY;
         self.waiting = None;
@@ -380,6 +418,7 @@ impl Menus {
             Screen::Planner => self.planner.opened(),
             Screen::Blueprints => self.blueprints.opened(),
             Screen::Settings => {}
+            Screen::Friends => self.friends = Friends::default(),
             Screen::Raid => self.raid = Raid::default(),
             Screen::Clocks => self.clocks = Clocks::default(),
             Screen::RaidReport => self.report = Report::default(),
@@ -395,8 +434,14 @@ impl Menus {
     }
 
     pub fn close(&mut self) {
-        if matches!(self.open, Some(Screen::Chest(_))) {
-            self.wants.push(Want::Sound("chest_shuts"));
+        match self.open {
+            // Closing it changes nothing.
+            None | Some(Screen::Start) => {}
+            Some(Screen::Chest(_)) => self.wants.push(Want::Sound("chest_shuts")),
+            Some(Screen::Notebook | Screen::Guild | Screen::Clocks | Screen::Trades) => {
+                self.wants.push(Want::Sound("book_shuts"));
+            }
+            Some(_) => self.wants.push(Want::Sound("menu_close")),
         }
         self.open = self.before.then_some(Screen::Start);
         self.waiting = None;
@@ -597,10 +642,8 @@ impl Menus {
             Some(Screen::Chat) => self.chat.refresh(door),
             Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
             Some(Screen::Blueprints) => self.blueprints.refresh(door),
-            Some(Screen::Settings) => {
-                let about = door.ask(&json!({"ask": "invite"}));
-                self.invite = (kit::yes(&about["online"]), kit::text_of(&about["line"]).to_owned());
-            }
+            Some(Screen::Settings) => self.online = kit::yes(&door.ask(&json!({"ask": "invite"}))["online"]),
+            Some(Screen::Friends) => self.friends.refresh(door),
             Some(Screen::Raid) => self.raid.refresh(door),
             Some(Screen::Clocks) => self.clocks.refresh(door),
             Some(Screen::RaidReport) => self.report.refresh(door),
@@ -646,8 +689,9 @@ impl Menus {
                 &self.play,
                 &self.names,
                 &mut self.waiting,
-                (self.invite.0, &self.invite.1),
+                self.online,
             ),
+            Some(Screen::Friends) => self.friends.show(ui, &self.kit),
             None => {
                 let wide = self.settings.get("view").and_then(Value::as_f64);
                 self.hud.show(ui, &self.kit, &self.play, self.now, wide);

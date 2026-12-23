@@ -1,5 +1,6 @@
 #include "FFBlocks.h"
 
+#include "Algo/Find.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Dom/JsonObject.h"
@@ -7,6 +8,7 @@
 #include "Engine/StaticMesh.h"
 #include "FFBlocksFile.h"
 #include "FFCopies.h"
+#include "FFCover.h"
 #include "FFLandLooks.h"
 #include "FFLinkSubsystem.h"
 #include "FFPlace.h"
@@ -41,10 +43,188 @@ namespace
 		{TEXT("roof"), true, FVector3f(.42f, .40f, .40f)}, {TEXT("cover"), true, FVector3f(1.f, .90f, .76f)},
 		{TEXT("timber"), true, FVector3f(.86f, .72f, .58f)}};
 
+	/// Things of the expedition lands that lie at an angle are rows of small square boxes, and rocks are single ones.
+	/// They are drawn as what they are, with the shapes of the land's own rocks and shrubs (world/build_extraction.py).
+	struct FThings
+	{
+		FFFCopies Stone, Timber;
+		TMap<UStaticMesh*, FFFCopies> Grown;
+		TMap<UStaticMesh*, FFFCopies> Salt;
+	};
+
+	/// A beam between two points on its middle line, in cm.
+	void Beam(FFFCopies& Of, const FVector& From, const FVector& To, double Wide, double High, const FVector3f& Tint)
+	{
+		const FVector Along = To - From;
+		Of.Places.Emplace(Along.Rotation(), (From + To) / 2, FVector(Along.Size(), Wide, High) / 100);
+		Of.Tints.Add(Tint);
+	}
+
+	/// A shape that fills a box, given by its middle and size in cm. One and the same place always gets the same shape.
+	void Fill(TMap<UStaticMesh*, FFFCopies>& All, const FFFGrowthLook& Look, const FVector& Middle, const FVector& Size, double Yaw,
+		const FVector3f& Tint)
+	{
+		const uint32 Chance = FFCover::Mix(uint32(FMath::RoundToInt32(Middle.X)), uint32(FMath::RoundToInt32(Middle.Y)));
+		UStaticMesh* Shape = Look.Shapes.Num() ? Look.Shapes[Chance % Look.Shapes.Num()].Get() : nullptr;
+		if (!Shape)
+		{
+			return;
+		}
+		const FBoxSphereBounds Bounds = Shape->GetBounds();
+		const FVector Scale = Size / (2.0 * Bounds.BoxExtent.ComponentMax(FVector(1.0)));
+		const FRotator Turn(0.0, Yaw + (Chance & 1024 ? 180.0 : 0.0), 0.0);
+		FFFCopies& Mine = All.FindOrAdd(Shape);
+		Mine.Places.Emplace(Turn, Middle - Turn.RotateVector(Bounds.Origin * Scale), Scale);
+		Mine.Tints.Add(Tint * (.88f + .24f * float(Chance % 1000) / 1000.f));
+	}
+
+	/// How wide a row of square boxes really is, in cm, or 0 when boxes of this kind are never a row.
+	double WidthOf(const FString& Kind)
+	{
+		return Kind == TEXT("stone") ? 100.0 : Kind == TEXT("wall") ? 80.0 : Kind == TEXT("timber") ? 110.0
+			: Kind == TEXT("cover") ? 110.0 : Kind == TEXT("rail") ? 20.0 : Kind == TEXT("hedge") ? 190.0 : 0.0;
+	}
+
+	/// How many boxes from this one on are one row: squares of one size, each touching the next, on one line.
+	size_t RowFrom(const std::vector<FFBlocksFile::Block>& All, size_t First)
+	{
+		const auto Side = [](const FFBlocksFile::Block& One) { return FIntPoint(One.High.X - One.Low.X, One.High.Z - One.Low.Z); };
+		const auto Step = [&All](size_t To) { return FVector2D(All[To].Low.X - All[To - 1].Low.X, All[To].Low.Z - All[To - 1].Low.Z); };
+		const FIntPoint Square = Side(All[First]);
+		if (FMath::Abs(Square.X - Square.Y) > 2 || Square.X < 1190 || Square.X > 1810)
+		{
+			return 1;
+		}
+		size_t Next = First + 1;
+		for (; Next < All.size() && All[Next].Kind == All[First].Kind; ++Next)
+		{
+			const FIntPoint Mine = Side(All[Next]);
+			const FVector2D Now = Step(Next);
+			if (FMath::Abs(Mine.X - Square.X) > 2 || FMath::Abs(Mine.Y - Square.Y) > 2 || Now.Size() > Square.X + 5 || Now.Size() < 100
+				|| (Next > First + 1 && !Now.Equals(Step(First + 1), 5.0)))
+			{
+				break;
+			}
+		}
+		return Next - First;
+	}
+
+	/// What lies about to be taken (world/small_places.py): the plant of FFGrowth.h that shows it, how many of it stand
+	/// about its spot, how far out in cm, how large, and its colour on top.
+	struct FFindLook
+	{
+		const TCHAR* Kind;
+		const TCHAR* Plant;
+		int32 Many;
+		float Wide, Size;
+		FVector3f Tint;
+	};
+	const FFindLook FindLooks[] = {
+		{TEXT("herbs"), TEXT("herbs"), 4, 45.f, 1.35f, FVector3f(1.f, 1.f, 1.f)},
+		{TEXT("poppies"), TEXT("poppy"), 4, 40.f, 1.3f, FVector3f(1.f, 1.f, 1.f)},
+		{TEXT("branches"), TEXT("branches"), 2, 30.f, 1.3f, FVector3f(1.f, 1.f, 1.f)},
+		{TEXT("stones"), TEXT("rock"), 4, 45.f, .36f, FVector3f(1.25f, 1.2f, 1.1f)},
+		{TEXT("clay_lumps"), TEXT("rock"), 4, 40.f, .30f, FVector3f(1.1f, .72f, .5f)},
+		{TEXT("iron_bits"), TEXT("rock"), 4, 40.f, .30f, FVector3f(1.1f, .5f, .35f)},
+		{TEXT("copper_bits"), TEXT("rock"), 4, 40.f, .30f, FVector3f(.5f, .95f, .78f)},
+		{TEXT("lost_bundle"), TEXT("sacks"), 1, 0.f, .8f, FVector3f(1.f, 1.f, 1.f)}};
+	/// Further off than this, in cm, a find isn't made out.
+	constexpr float FindsSeen = 9000.f;
+
 	FFPlace::Cm ToCm(const FFBlocksFile::Place& At)
 	{
 		return FFPlace::FromMetres(At.X / 1000.0, At.Y / 1000.0, At.Z / 1000.0);
 	}
+
+	/// Draws what begins with this box, unless it is an ordinary box, and says how many boxes it took.
+	size_t PutUpThing(FThings& Out, const FString& Kind, const std::vector<FFBlocksFile::Block>& All, size_t First,
+		const FFFGrowthLook* Rock, const FFFGrowthLook* Shrub)
+	{
+		const auto Corner = [](const FFBlocksFile::Place& At) { const FFPlace::Cm Is = ToCm(At); return FVector(Is.X, Is.Y, Is.Z); };
+		const FBox Box(TArray<FVector>{Corner(All[First].Low), Corner(All[First].High)});
+		const FVector Middle = Box.GetCenter(), Size = Box.GetSize();
+		if (Rock && (Kind == TEXT("crag") || Kind == TEXT("salt")))
+		{
+			const bool bSalt = Kind == TEXT("salt");
+			// A little larger than the box, as a rock has no corners.
+			Fill(bSalt ? Out.Salt : Out.Grown, *Rock, Middle, Size * FVector(1.15, 1.15, 1.08), 0.0,
+				bSalt ? FVector3f(1.7f, 1.62f, 1.5f) : FVector3f(.72f, .70f, .66f));
+			return 1;
+		}
+		const double Wide = WidthOf(Kind);
+		const size_t Row = Wide > 0.0 ? RowFrom(All, First) : 1;
+		const bool bRail = Kind == TEXT("rail"), bHedge = Kind == TEXT("hedge") && Shrub;
+		if (Row < 2 && !bRail && !bHedge)
+		{
+			return 0;
+		}
+		// The top of the middle line, from one end to the other, and how high it stands there.
+		TArray<FVector> Tops;
+		double High = 0.0;
+		if (Row > 1)
+		{
+			for (size_t i = First; i < First + Row; ++i)
+			{
+				const FBox Each(TArray<FVector>{Corner(All[i].Low), Corner(All[i].High)});
+				Tops.Emplace(Each.GetCenter().X, Each.GetCenter().Y, Each.Max.Z);
+				High = FMath::Max(High, Each.GetSize().Z);
+			}
+			const FVector Half = (Tops[1] - Tops[0]).GetSafeNormal2D() * Size.X / 2;
+			Tops[0] -= Half;
+			Tops.Last() += Half;
+		}
+		else
+		{
+			const FVector Half = Size.X > Size.Y ? FVector(Size.X / 2, 0.0, 0.0) : FVector(0.0, Size.Y / 2, 0.0);
+			const int32 Parts = FMath::Max(1, FMath::RoundToInt32(Half.Size() / 60.0));
+			for (int32 i = 0; i <= Parts; ++i)
+			{
+				Tops.Add(FVector(Middle.X, Middle.Y, Box.Max.Z) + Half * (2.0 * i / Parts - 1.0));
+			}
+			High = Size.Z;
+		}
+		if (bRail)
+		{
+			// A post at every other place, and two rails between them.
+			const FVector3f Tint(.72f, .60f, .47f);
+			for (int32 i = 0; i < Tops.Num(); i += 2)
+			{
+				Out.Timber.Places.Emplace(FRotator(0.0, (Tops.Last() - Tops[0]).Rotation().Yaw, 0.0), Tops[i] - FVector(0.0, 0.0, High / 2), FVector(.14, .14, High / 100));
+				Out.Timber.Tints.Add(Tint);
+				const int32 To = FMath::Min(i + 2, Tops.Num() - 1);
+				for (const double Down : {18.0, 68.0})
+				{
+					if (To > i)
+					{
+						Beam(Out.Timber, Tops[i] - FVector(0.0, 0.0, Down), Tops[To] - FVector(0.0, 0.0, Down), 7.0, 13.0, Tint);
+					}
+				}
+			}
+			return Row;
+		}
+		const FLook* Look = BoxLooks;
+		for (const FLook& Each : BoxLooks)
+		{
+			Look = Kind == Each.Kind ? &Each : Look;
+		}
+		for (int32 i = 0; i + 1 < Tops.Num(); ++i)
+		{
+			const FVector Down(0.0, 0.0, High / 2);
+			if (bHedge)
+			{
+				const FVector Along = Tops[i + 1] - Tops[i];
+				// They grow into each other.
+				Fill(Out.Grown, *Shrub, (Tops[i] + Tops[i + 1]) / 2 - Down, FVector(Along.Size2D() * 1.7, Wide * 1.1, High * 1.05), Along.Rotation().Yaw,
+					FVector3f(.62f, .74f, .46f));
+			}
+			else
+			{
+				Beam(Look->Timber ? Out.Timber : Out.Stone, Tops[i] - Down, Tops[i + 1] - Down, Wide, High, Look->Tint);
+			}
+		}
+		return Row;
+	}
+
 
 	/// The .ffmodels file that was made for the land with these buildings, or nothing. Each land has its buildings
 	/// in a .ffblocks file too, and the models lie beside that one or, as make.py assets needs them, in a folder
@@ -171,15 +351,100 @@ FTransform AFFBlocks::Lie(const FChest& Chest, const FLidPart& Part)
 	return FTransform(Swing, Chest.Hinge + Swing.RotateVector(Part.Middle - Chest.Hinge), Part.Size);
 }
 
+void AFFBlocks::PutUpFinds(const TArray<TPair<FString, FIntVector>>& Spots, const UFFLandLooks& Looks)
+{
+	TArray<UStaticMesh*> Shapes;
+	TArray<FFFCopies> Copies;
+	for (const TPair<FString, FIntVector>& Spot : Spots)
+	{
+		// The name of its kind, then its number.
+		FString Kind, Number;
+		if (!Spot.Key.Split(TEXT("_"), &Kind, &Number, ESearchCase::CaseSensitive, ESearchDir::FromEnd))
+		{
+			continue;
+		}
+		const FFindLook* Look = Algo::FindByPredicate(FindLooks, [&Kind](const FFindLook& One) { return Kind == One.Kind; });
+		const FFFGrowthLook* Plant = Look ? Looks.Growth.Find(FName(Look->Plant)) : nullptr;
+		if (!Plant || !Plant->Shapes.Num())
+		{
+			continue;
+		}
+		FRandomStream Own(FCString::Atoi(*Number) + 1);
+		UStaticMesh* Mesh = Plant->Shapes[Own.RandHelper(Plant->Shapes.Num())].Get();
+		if (!Mesh)
+		{
+			continue;
+		}
+		FFind& Find = Finds.AddDefaulted_GetRef();
+		Find.At = Spot.Value;
+		Find.Shape = Shapes.AddUnique(Mesh);
+		if (Copies.Num() < Shapes.Num())
+		{
+			FFFCopies& New = Copies.AddDefaulted_GetRef();
+			New.Moves = true;
+			New.Shadow = false;
+			New.Reach = FindsSeen;
+		}
+		FFFCopies& Mine = Copies[Find.Shape];
+		Find.First = Mine.Places.Num();
+		for (int32 i = 0; i < Look->Many; ++i)
+		{
+			const float Turn = 360.f * (i + Own.FRand() * .6f) / Look->Many, Out = i ? Look->Wide * (.5f + .5f * Own.FRand()) : 0.f;
+			const FVector Aside = FRotator(0, Turn, 0).RotateVector(FVector(Out, 0, 0));
+			const int32 High = Link->Library().height(Link->Client(), Spot.Value.X + FMath::RoundToInt32(Aside.Y * 10), Spot.Value.Z + FMath::RoundToInt32(Aside.X * 10));
+			const FFPlace::Cm At = ToCm({Spot.Value.X, High, Spot.Value.Z});
+			Find.Copies.Emplace(FRotator(0, Own.FRand() * 360.f, 0), FVector(At.X, At.Y, At.Z) + Aside, FVector(Look->Size * (.85f + .3f * Own.FRand())));
+			Mine.Places.Add(Find.Copies.Last());
+			Mine.Tints.Add(Look->Tint);
+		}
+	}
+	for (int32 i = 0; i < Shapes.Num(); ++i)
+	{
+		Growing.Add(Copies[i].PutUp(this, Shapes[i]));
+	}
+}
+
 void AFFBlocks::Tick(float Seconds)
 {
 	Super::Tick(Seconds);
-	if (!Lids || !Link || !Link->Client())
+	if (!Link || !Link->Client())
 	{
 		return;
 	}
 	FfPos Empty[64];
 	const size_t Count = Link->Library().empty_chests(Link->Client(), Empty, UE_ARRAY_COUNT(Empty));
+	TBitArray<> Picked(false, Growing.Num());
+	for (FFind& Find : Finds)
+	{
+		bool Taken = false;
+		for (size_t i = 0; i < Count; ++i)
+		{
+			Taken = Taken || Find.At == FIntVector(Empty[i].x, Empty[i].y, Empty[i].z);
+		}
+		if (Taken == Find.Taken)
+		{
+			continue;
+		}
+		Find.Taken = Taken;
+		for (int32 i = 0; i < Find.Copies.Num(); ++i)
+		{
+			FTransform Now = Find.Copies[i];
+			Now.SetScale3D(Taken ? FVector::ZeroVector : Now.GetScale3D());
+			Growing[Find.Shape]->UpdateInstanceTransform(Find.First + i, Now, true);
+		}
+		Picked[Find.Shape] = true;
+	}
+	for (int32 i = 0; i < Growing.Num(); ++i)
+	{
+		if (Picked[i])
+		{
+			Growing[i]->MarkRenderStateDirty();
+		}
+	}
+	if (!Lids)
+	{
+		return;
+	}
 	bool Changed = false;
 	for (FChest& Chest : Chests)
 	{
@@ -248,6 +513,8 @@ void AFFBlocks::PutUp()
 	}
 	Chests.Reset();
 	Lids = nullptr;
+	Finds.Reset();
+	Growing.Reset();
 	const FFFLibrary& Library = Link->Library();
 	TArray<uint8> Bytes;
 	Bytes.SetNumUninitialized(int32(Library.buildings(Link->Client(), nullptr, 0)));
@@ -270,8 +537,13 @@ void AFFBlocks::PutUp()
 		return;
 	}
 	const TArray<FBox2D> Modelled = PutUpModels(this, ModelsFor(Bytes));
+	TArray<TPair<FString, FIntVector>> Lying;
 	for (const FFBlocksFile::Spot& Spot : All.Spots)
 	{
+		if (Spot.Kind == "forage")
+		{
+			Lying.Emplace(UTF8_TO_TCHAR(Spot.In.c_str()), FIntVector(Spot.At.X, Spot.At.Y, Spot.At.Z));
+		}
 		if (Spot.Kind == "cache")
 		{
 			FChest& Chest = Chests.AddDefaulted_GetRef();
@@ -280,9 +552,15 @@ void AFFBlocks::PutUp()
 			Chest.Hinge = FVector(Back.X, Back.Y, Back.Z);
 		}
 	}
+	PutUpFinds(Lying, *Made);
 	FFFCopies Copies[2];
-	for (FFBlocksFile::Block One : All.Blocks)
+	FThings Things;
+	const FFFGrowthLook* Rock = Made->Growth.Find(TEXT("crag"));
+	const FFFGrowthLook* Shrub = Made->Growth.Find(TEXT("shrub"));
+	for (size_t Next = 0, Row = 1; Next < All.Blocks.size(); Next += Row)
 	{
+		FFBlocksFile::Block One = All.Blocks[Next];
+		Row = 1;
 		// A box that a model covers is not drawn. It still stops a body; the simulation has it.
 		const FVector2D West(One.Low.X / 1000.0, One.Low.Z / 1000.0), East(One.High.X / 1000.0, One.High.Z / 1000.0);
 		if (Modelled.ContainsByPredicate([&](const FBox2D& Over) { return Over.IsInsideOrOn(West) && Over.IsInsideOrOn(East); }))
@@ -290,6 +568,12 @@ void AFFBlocks::PutUp()
 			continue;
 		}
 		const FString Kind = UTF8_TO_TCHAR(All.Kinds[One.Kind].c_str());
+		Row = Modelled.IsEmpty() ? PutUpThing(Things, Kind, All.Blocks, Next, Rock, Shrub) : 0;
+		if (Row)
+		{
+			continue;
+		}
+		Row = 1;
 		const FLook* Look = BoxLooks;
 		for (const FLook& Each : BoxLooks)
 		{
@@ -333,6 +617,24 @@ void AFFBlocks::PutUp()
 			const FFPlace::Cm At = ToCm(Spot.At);
 			Copies[1].Places.Emplace(FRotator::ZeroRotator, FVector(At.X, At.Y, At.Z + 30), FVector(.65, 1, .6));
 			Copies[1].Tints.Add(FVector3f(1.35f, .9f, .4f));
+		}
+	}
+	for (const FFFCopies* Mine : {&Things.Stone, &Things.Timber})
+	{
+		FFFCopies& Boxes = Copies[Mine == &Things.Timber];
+		Boxes.Places.Append(Mine->Places);
+		Boxes.Tints.Append(Mine->Tints);
+	}
+	for (const auto& [Shape, Mine] : Things.Grown)
+	{
+		Mine.PutUp(this, Shape);
+	}
+	for (const auto& [Shape, Mine] : Things.Salt)
+	{
+		UInstancedStaticMeshComponent* Heaps = Mine.PutUp(this, Shape);
+		for (int32 i = 0; i < Heaps->GetNumMaterials(); ++i)
+		{
+			Heaps->SetMaterial(i, Made->Stone);
 		}
 	}
 	for (int32 Timber = 0; Timber < 2; ++Timber)

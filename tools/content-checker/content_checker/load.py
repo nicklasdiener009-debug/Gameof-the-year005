@@ -6,7 +6,7 @@ rejects badly formed ones. This file is the only one here that depends on the fo
 import importlib.util
 from pathlib import Path
 
-from .model import POWER, Content, Finding, Goal, Item, Part, Process, Stage
+from .model import POWER, VILLAGE, Content, Finding, Goal, Item, Part, Process, Stage
 
 FORMAT_CHECKER = Path(__file__).resolve().parents[3] / "tools" / "content-format" / "check_content.py"
 
@@ -85,6 +85,18 @@ def _goals(data, stages, tiers, findings):
     return goals
 
 
+def _village_goods(data):
+    """{item: the recipe the villages make it by}. The same rule as `village_recipe` of ff-content: the usual
+    recipe, with the item's own id, of a solid product that something else is made of or paid with, but no
+    great delivery asks for."""
+    lists = [r["inputs"] for r in data["recipes"].values()] + [u.get("cost", ()) for u in data["unlocks"].values()]
+    lists += [x["build_cost"] for kind in ("machines", "transports", "structures") for x in data.get(kind, {}).values()]
+    wanted = {s["item"] for stacks in lists for s in stacks}
+    wanted -= {s["item"] for stage in data["stages"].values() for s in stage["delivery"]}
+    return {i: data["recipes"][i] for i in sorted(wanted & data["recipes"].keys())
+            if data["items"][i]["form"] == "solid" and data["recipes"][i]["outputs"][0]["item"] == i}
+
+
 def convert(data, gather_seconds=2.0):
     """(Content, findings). `gather_seconds` is how long picking up one basic raw solid by hand takes."""
     findings = []
@@ -139,6 +151,15 @@ def convert(data, gather_seconds=2.0):
         if res["basic"] and items[res["item"]].form == "solid":
             add(f"{res['id']} by hand", None, gather_seconds, outputs={res["item"]: 1}, resource=res["id"])
 
+    balance = {b["id"]: b["value"] for b in data.get("balance", {}).values()}
+    brought = {}
+    machines = [n for b, n in sorted(balance.items()) if b.startswith("village_machines_stage_")]
+    if machines:
+        for item, r in _village_goods(data).items():
+            brought[VILLAGE + item] = Process(
+                VILLAGE + item, None, r["duration_ms"] / 1000 / r["outputs"][0]["amount"],
+                outputs={item: 1}, needs=frozenset({f"recipes/{r['id']}", VILLAGE + item}))
+
     rows = sorted(data["stages"].values(), key=lambda s: s["order"])
     tiers = _tiers(data)
     for named in tiers.values():
@@ -162,4 +183,6 @@ def convert(data, gather_seconds=2.0):
                    {r["id"]: {x["resource"] for x in r["resources"]} for r in data["regions"].values()},
                    {int(b["id"].rsplit("_", 1)[1]): b["value"] / 100 for b in data.get("balance", {}).values()
                     if b["id"].startswith("team_delivery_pct_")},
-                   mounts, carts, fare, fare_hours, walls), findings
+                   mounts, carts, fare, fare_hours, walls,
+                   {int(b.rsplit("_", 1)[1]): (n / 100, balance.get(b.replace("pct", "start"), 0))
+                    for b, n in balance.items() if b.startswith("village_goods_pct_")}, brought, machines), findings

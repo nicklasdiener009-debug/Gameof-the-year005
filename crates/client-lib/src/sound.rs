@@ -1,6 +1,9 @@
 //! Tells `ff-sound` what stands, runs and walks around the player. It decides what is heard.
 
+mod alive;
+
 use crate::draw::{state, Drawing, SHAFT};
+use alive::{toward, Alive};
 use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
@@ -43,6 +46,10 @@ const MOVES: f64 = 0.2;
 /// Metres between two hoof falls, and seconds between two beginnings of rolling wheels.
 const HOOF_EVERY: f64 = 0.8;
 const ROLLS_EVERY: f64 = 4.5;
+/// Metres within which pipes are looked at: a little farther than they are heard.
+const PIPES: f32 = 12.0;
+/// The number of the first extraction map in `lands.json`.
+const ABBEY: usize = 6;
 /// Seconds between two strokes of the oars, or of legs that swim.
 const STROKE_EVERY: f64 = 1.5;
 /// The snow of a season covers the ground from this share of 1000.
@@ -69,6 +76,8 @@ pub struct Hears {
 /// What stands there, as the ear was told.
 struct Known {
     at: Place,
+    /// What it is made of, as [`made_of`] counts.
+    made: usize,
     /// Told to the ear as a machine.
     sounds: bool,
     /// As a player set it, when last looked at. `None` until then.
@@ -107,12 +116,10 @@ pub struct Listening {
     land: Land,
     /// Whether walls or a roof close the player in, looked at with the machines.
     room: Room,
-    build: usize,
-    remove: usize,
     /// When each player who gathers or crafts strikes next.
     working: BTreeMap<u32, (Doing, f64)>,
-    /// Until when the music is asked for the cue of a finished stage.
-    cue_until: f64,
+    /// What the music is asked for, as [`Mood::cue`] counts, and until when.
+    cue: (u8, f64),
     ended: bool,
     /// Who holds a sword, and whether they strike.
     armed: BTreeMap<u32, bool>,
@@ -121,17 +128,16 @@ pub struct Listening {
     rolling: BTreeMap<u32, (f64, f64)>,
     /// Machines of the own team whose key part raiders pulled in the raid that is on.
     robbed: Vec<EntityId>,
-    /// The cue of a raid that just ended, as [`Mood::cue`] counts, and until when.
-    raid_cue: (u8, f64),
     defends: bool,
+    /// The player carries something out of another team's stores.
+    haul: bool,
+    alive: Alive,
 }
 
 impl Listening {
     /// Makes all sounds, which takes about a second.
     pub fn new() -> Result<(Self, Speaker), String> {
         let book = Arc::new(Book::new()?);
-        let need = |name: &str| book.find(name).ok_or_else(|| format!("there is no sound {name}"));
-        let (build, remove) = (need("build")?, need("remove")?);
         let (post, mut speaker) = desk(Arc::clone(&book));
         speaker.band(Band::new()?);
         let new = Self {
@@ -145,23 +151,26 @@ impl Listening {
             next_bed: 0.0,
             land: Land::default(),
             room: Room::Open,
-            build,
-            remove,
             working: BTreeMap::new(),
-            cue_until: 0.0,
+            cue: (0, 0.0),
             ended: false,
             armed: BTreeMap::new(),
             events: vec![],
             rolling: BTreeMap::new(),
             robbed: vec![],
-            raid_cue: (0, 0.0),
             defends: false,
+            haul: false,
+            alive: Alive::default(),
         };
         Ok((new, speaker))
     }
 
-    /// A sound of the menus, or of something that happened at a place. `false`: there is no such sound.
+    /// A sound of the menus, or of something that happened at a place, by its own name or that of an
+    /// event, such as `Screen.Map`. `false`: there is no such sound.
     pub fn play(&mut self, name: &str, at: Option<Place>, strength: f32) -> bool {
+        if name.contains('.') {
+            return self.ear.event(name, 0, at);
+        }
         let sound = self.ear.book().find(name);
         sound.inspect(|&s| self.ear.happen(s, at, strength)).is_some()
     }
@@ -195,7 +204,8 @@ impl Listening {
             let e = EntityId(d.entity);
             if self.now > 1.0 && !built.contains(&e) {
                 if let Some(at) = place(client, e) {
-                    self.event("Event.DoorMoved", usize::from(d.shut != 0), Some(at));
+                    let heavy = matches!(structure(client, e), Some("portcullis" | "stone_door"));
+                    self.event("Event.DoorMoved", usize::from(d.shut != 0) + 2 * usize::from(heavy), Some(at));
                 }
             }
         }
@@ -294,19 +304,42 @@ impl Listening {
     pub fn happened(&mut self, client: &Client, all: &[Happened]) {
         let mut said = vec![];
         for h in all {
+            self.news(client, h);
             let Some((name, which, at)) = heard(client, h) else { continue };
-            if matches!(h, Happened::Event(Event::StageReached { .. } | Event::Finished {})) {
-                self.cue_until = self.now + CUE;
-            }
-            if let Happened::Event(e) = h {
-                self.raid(e);
-            }
             // Many at once are one.
             if !said.contains(&name) {
                 self.event(&name, which, at);
                 said.push(name);
             }
         }
+    }
+
+    /// What an event means for the music, and arrows.
+    fn news(&mut self, client: &Client, h: &Happened) {
+        let e = match h {
+            Happened::Event(e) => e,
+            // Out of the raid with something in the sack.
+            Happened::Did(PlayerCommand::Exit {}) if std::mem::take(&mut self.haul) => return self.ask(4),
+            Happened::Did(_) => return,
+        };
+        self.raid(e);
+        match *e {
+            Event::StageReached { .. } => self.ask(1),
+            Event::Finished {} => self.ask(6),
+            Event::TripOver { out } => self.ask(if out { 4 } else { 5 }),
+            Event::FindOpened { team, .. } | Event::CallAnswered { team, .. } if team == client.team() => self.ask(7),
+            Event::InSack { .. } => self.haul = true,
+            Event::CameHome {} if std::mem::take(&mut self.haul) => self.ask(4),
+            Event::Fell { who, .. } if Some(who) == client.player() => self.haul = false,
+            Event::ArrowStopped { pos, .. } => self.arrow_ends(metres(&pos)),
+            Event::Loosed { by, pos, speed } if Some(by) != client.player() => self.arrow_flies(client, pos, speed),
+            _ => {}
+        }
+    }
+
+    /// The music plays this cue.
+    fn ask(&mut self, cue: u8) {
+        self.cue = (cue, self.now + CUE);
     }
 
     /// Who was raided hears at the end whether something is gone.
@@ -321,7 +354,7 @@ impl Listening {
             Event::RaidEnded { counted, .. } => {
                 if std::mem::take(&mut self.defends) && counted {
                     let lost = !self.robbed.is_empty();
-                    self.raid_cue = (if lost { 3 } else { 2 }, self.now + CUE);
+                    self.ask(if lost { 3 } else { 2 });
                 }
                 self.robbed.clear();
             }
@@ -329,9 +362,10 @@ impl Listening {
         }
     }
 
-    /// Hooves of horses that go, the wheels of carts, and the water where any of them floats.
+    /// Hooves of horses that go, the wheels of carts, carts on rails and barges, and the water
+    /// where a skiff is rowed or a horse swims.
     fn riding(&mut self, client: &Client) {
-        use ff_content::TransportKind::{Boat, Cart, Mount, Skiff};
+        use ff_content::TransportKind::{Boat, Cart, HandCart, Mount, Rail, Skiff};
         let own = client.vehicles().iter().map(|v| (v.entity.0, v.feet, f64::from(v.speed), v.kind));
         let carts = client.carts().iter().map(|c| (c.entity.0, c.feet, c.speed, c.kind));
         let mut rolling = BTreeMap::new();
@@ -344,15 +378,21 @@ impl Listening {
             let kind = client.content().transport(kind).map(|t| t.kind);
             let water = client.land().land().water(feet[0] as i32, feet[2] as i32);
             // A horse that swims is a metre and a half deep in it.
-            let floats = match kind {
-                Some(Boat | Skiff) => true,
+            let swims = match kind {
+                Some(Skiff) => true,
                 Some(Mount) => water.is_some_and(|w| f64::from(w) > feet[1] + 1200.0),
                 _ => false,
             };
-            let hoofs = !floats && matches!(kind, Some(Mount | Cart));
-            let cart = !floats && !matches!(kind, Some(Mount));
+            // Nothing goes before a hand cart.
+            let hoofs = !swims && matches!(kind, Some(Mount | Cart));
+            let rolls = match kind {
+                Some(Rail) => Some("rail_rolls"),
+                Some(Boat) => Some("barge_glides"),
+                Some(Cart | HandCart) => Some("wheel_rolls"),
+                _ => None,
+            };
             let (mut hoof, mut wheels) = self.rolling.get(&key).copied().unwrap_or((self.now, self.now));
-            if floats && self.now >= hoof {
+            if swims && self.now >= hoof {
                 self.play("splash", Some(at), 0.7);
                 hoof = self.now + STROKE_EVERY;
             }
@@ -360,8 +400,8 @@ impl Listening {
                 self.play("hoof", Some(at), 1.0);
                 hoof = self.now + (HOOF_EVERY / speed).clamp(0.14, 0.6);
             }
-            if cart && self.now >= wheels {
-                self.play("wheel_rolls", Some(at), 1.0);
+            if let Some(name) = rolls.filter(|_| self.now >= wheels) {
+                self.play(name, Some(at), 1.0);
                 wheels = self.now + ROLLS_EVERY;
             }
             rolling.insert(key, (hoof, wheels));
@@ -386,7 +426,11 @@ impl Listening {
             };
             let mut next = self.working.get(&key).filter(|w| w.0 == does.doing).map_or(self.now, |w| w.1);
             if self.now >= next {
-                self.event(name, 0, at);
+                let which = match does.doing {
+                    Doing::Gathering {} => tool(client, at.unwrap_or(me.feet.map(|mm| (mm / 1000.0) as f32))),
+                    _ => 0,
+                };
+                self.event(name, which, at);
                 next = self.now + STRIKES_EVERY;
             }
             working.insert(key, (does.doing, next));
@@ -433,15 +477,16 @@ impl Listening {
             if let Some(old) = self.known.remove(e) {
                 self.ear.machine(e.0.into(), None);
                 if gone.len() <= BUILT_AT_ONCE {
-                    self.ear.happen(self.remove, Some(old.at), 1.0);
+                    self.ear.event("Event.Removed", old.made, Some(old.at));
                 }
             }
         }
         for &e in built {
             let Some(at) = place(client, e) else { continue };
-            self.known.entry(e).or_insert(Known { at, sounds: false, set: None });
+            let made = made_of(client, e);
+            self.known.entry(e).or_insert(Known { at, made, sounds: false, set: None });
             if built.len() <= BUILT_AT_ONCE && self.now > 1.0 {
-                self.ear.happen(self.build, Some(at), 1.0);
+                self.ear.event("Event.Placed", made, Some(at));
             }
         }
 
@@ -454,6 +499,7 @@ impl Listening {
             if far {
                 self.next_far = self.now + FAR_LOOKS;
                 self.belts(client, &near);
+                self.pipes(client, &near, now.head.at);
                 self.land = land(client, now.head.at);
                 let mut here: Vec<u32> = near.machines.iter().map(|m| m.entity).collect();
                 here.sort_unstable();
@@ -471,6 +517,7 @@ impl Listening {
         self.swords(client);
         self.riding(client);
         self.beds(client);
+        self.alive(client, now.menu);
         // The same for every player, from the tick alone.
         let sky = ff_weather::at(0, tick);
         let share = |n: i32| n as f32 / ff_weather::ALL as f32;
@@ -483,6 +530,7 @@ impl Listening {
         let Land { trees, water } = self.land;
         self.ear.air(Air { wind, trees, night, room: self.room, water });
         self.ear.rain(rain);
+        self.ear.snow(f32::from(client.content().season_look(tick)[2]) / 1000.0);
         let map = client.land();
         // The big map has chests of its own now; only an expedition has other spots.
         let away = map.blocks().spots.iter().any(|s| s.kind != "cache");
@@ -499,6 +547,8 @@ impl Listening {
         let tension = match () {
             () if raid.raiding || raid.raided => 1.0,
             () if raid.bound => 0.5,
+            // The guards hunt: with the drums.
+            () if client.danger() > 2 => 1.0,
             () if client.danger() > 0 => 0.5,
             () => 0.0,
         };
@@ -508,12 +558,9 @@ impl Listening {
             () => 0,
         };
         // Blows silence the music by themselves.
-        // Cue 1: a stage is finished; 2 and 3: a raid held off, or not.
-        let cue = match () {
-            () if self.now < self.cue_until => 1,
-            () if self.now < self.raid_cue.1 => self.raid_cue.0,
-            () => 0,
-        };
+        let cue = if self.now < self.cue.1 { self.cue.0 } else { 0 };
+        // Each extraction map has a piece of its own.
+        let region = if away { (extraction(map.places()) - ABBEY) as u8 } else { region };
         let own = client.content().stage(client.progress().stage).map_or(1, |s| s.order.clamp(1, 5) as u8);
         // Once the great clock runs, its twelfth stroke sounds for everybody.
         let stage = if client.progress().great_clock >= 5 { 5 } else { own };
@@ -571,7 +618,19 @@ impl Listening {
             |c| (c.phase, c.rate),
         );
         self.ear.machine(m.entity.into(), Some(Machine { kind, at, phase, rate, state, level }));
-        self.known.insert(entity, Known { at, sounds: true, set });
+        self.known.insert(entity, Known { at, made: MACHINE, sounds: true, set });
+    }
+
+    /// Every metre of the filled pipes close by.
+    fn pipes(&mut self, client: &Client, near: &ff_client_core::Near, head: Place) {
+        let mut all = vec![];
+        for p in near.pipes.iter().filter(|p| p.litres > 0) {
+            if let Some(Shape::Line { points, .. }) = client.building().get(EntityId(p.entity)).map(|l| &l.shape) {
+                points.windows(2).for_each(|w| each_metre(metres(&w[0]), metres(&w[1]), |at| all.push(at)));
+            }
+        }
+        all.retain(|at| (0..3).map(|n| (at[n] - head[n]).powi(2)).sum::<f32>() < PIPES * PIPES);
+        self.ear.pipes(all);
     }
 
     fn belts(&mut self, client: &Client, near: &ff_client_core::Near) {
@@ -586,14 +645,10 @@ impl Listening {
                 continue;
             }
             for w in points.windows(2) {
-                let (a, b) = (metres(&w[0]), metres(&w[1]));
-                let long = (0..3).map(|n| (b[n] - a[n]).powi(2)).sum::<f32>().sqrt();
-                for m in 0..long.ceil() as u32 {
-                    let share = (m as f32 + 0.5) / long.ceil();
-                    let at: Place = std::array::from_fn(|n| a[n] + (b[n] - a[n]) * share);
+                each_metre(metres(&w[0]), metres(&w[1]), |at| {
                     let square = ((at[0] / 64.0).floor() as i32, (at[2] / 64.0).floor() as i32);
                     squares.entry(square).or_default().push(at);
-                }
+                });
             }
         }
         for old in std::mem::take(&mut self.belts) {
@@ -606,8 +661,63 @@ impl Listening {
     }
 }
 
+/// Places in the lists of `Event.Placed` and `Event.Removed`: wood, stone, iron, a machine, a line.
+const STONE: usize = 1;
+const IRON: usize = 2;
+const MACHINE: usize = 3;
+const LINE: usize = 4;
+
+fn made_of(client: &Client, entity: EntityId) -> usize {
+    match client.building().get(entity).map(|b| &b.shape) {
+        Some(Shape::Block { kind: BuildKind::Machine { .. }, .. }) => MACHINE,
+        Some(Shape::Block { kind: BuildKind::Structure { id }, .. }) => {
+            let id = client.content().structure(*id).map_or("", |s| s.id.as_str());
+            let is = |words: &[&str]| words.iter().any(|w| id.contains(w));
+            match () {
+                () if is(&["stone", "brick", "tile", "bastion", "battlement", "bound", "gravel"]) => STONE,
+                () if is(&["iron", "portcullis", "bell", "mirror", "spike", "brazier", "lamp"]) => IRON,
+                () => 0,
+            }
+        }
+        Some(Shape::Line { .. }) => LINE,
+        _ => 0,
+    }
+}
+
+/// Which tool somebody gathers with, as its place in the list of `PlayerCommand.Mine`: by the
+/// nearest deposit.
+fn tool(client: &Client, at: Place) -> usize {
+    let near = |p: &Pos| {
+        let p = metres(p);
+        (p[0] - at[0]).powi(2) + (p[2] - at[2]).powi(2)
+    };
+    let nearest = client.land().deposits().min_by(|a, b| near(&a.1.pos).total_cmp(&near(&b.1.pos)));
+    let is = nearest.and_then(|(_, ore)| client.content().resources.get(usize::from(ore.resource.0)));
+    is.map_or(0, |r| tool_for(&r.id))
+}
+
+fn tool_for(resource: &str) -> usize {
+    match resource {
+        _ if resource.ends_with("_grove") => 1,
+        "clay_vein" | "sand_vein" => 2,
+        _ if resource.ends_with("_field") => 3,
+        _ if resource.ends_with("_pasture") => 4,
+        "water_spring" | "rock_oil_seep" => 5,
+        _ => 0,
+    }
+}
+
 fn metres(p: &ff_base::Pos) -> Place {
     [p.x, p.y, p.z].map(|mm| (f64::from(mm) / 1000.0) as f32)
+}
+
+/// The middle of every metre from one place to another.
+fn each_metre(a: Place, b: Place, mut found: impl FnMut(Place)) {
+    let long = (0..3).map(|n| (b[n] - a[n]).powi(2)).sum::<f32>().sqrt().ceil();
+    for m in 0..long as u32 {
+        let share = (m as f32 + 0.5) / long;
+        found(std::array::from_fn(|n| a[n] + (b[n] - a[n]) * share));
+    }
 }
 
 /// The middle of something built.
@@ -636,7 +746,8 @@ fn is_of_wood(client: &Client, entity: EntityId) -> bool {
 
 /// Its place in the list of `Event.AlarmRang` in `events.json`: wire, geese, bell, mirror, dog.
 fn alarm(client: &Client, entity: EntityId) -> usize {
-    let id = structure(client, entity).unwrap_or_default();
+    // The bell in the hub of a machine.
+    let id = structure(client, entity).unwrap_or("bell");
     ["wire", "geese", "bell", "mirror", "dog"].iter().position(|w| id.contains(w)).unwrap_or(0)
 }
 
@@ -646,6 +757,8 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
         let all = format!("{of:?}");
         all.split([' ', '{']).next().unwrap_or_default().into()
     }
+    // Announced to everybody, however far: heard from its side.
+    let far = |pos: &Pos| toward(client.me().feet.map(|mm| (mm / 1000.0) as f32), metres(pos), FAR as f32 / 4.0);
     let mut which = 0;
     let (name, entity) = match h {
         Happened::Event(e) => {
@@ -659,7 +772,39 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 | Event::Clashed { .. }
                 | Event::Fell { .. }
                 | Event::GotUp { .. }
-                | Event::NewBreath { .. } => return None,
+                | Event::NewBreath { .. }
+                | Event::Chanting { .. }
+                | Event::SpellAimed { .. }
+                | Event::SpellBurst { .. }
+                | Event::SpellBroken { .. }
+                // Broken off: nothing is wound round any more.
+                | Event::Treating { until: 0, .. } => return None,
+                Event::Loosed { by, pos, .. } | Event::ArrowStopped { by, pos } => {
+                    let own = matches!(e, Event::Loosed { .. }) && Some(by) == client.player();
+                    return Some((format!("Event.{}", variant(e)), 0, (!own).then(|| metres(&pos))));
+                }
+                Event::CartRobbed { pos, .. } => return Some(("Event.CartRobbed".into(), 0, Some(far(&pos)))),
+                Event::CallForetold { kind, .. } => {
+                    return Some(("Event.CallForetold".into(), kind.into(), None));
+                }
+                Event::CallBegan { kind, pos } => {
+                    return Some(("Event.CallBegan".into(), kind.into(), Some(far(&pos))));
+                }
+                Event::FindFell { kind, pos } => {
+                    let of = client.content().finds.get(usize::from(kind)).map(|f| f.id.as_str());
+                    let which = match of {
+                        Some("fallen_star") => 1,
+                        Some("lost_caravan") => 2,
+                        _ => 0,
+                    };
+                    return Some(("Event.FindFell".into(), which, Some(far(&pos))));
+                }
+                Event::FindOpened { team, .. } | Event::CallAnswered { team, .. } => {
+                    return Some((format!("Event.{}", variant(e)), usize::from(team != client.team()), None));
+                }
+                Event::OrderNews { news, .. } => {
+                    return Some(("Event.OrderNews".into(), usize::from(news.saturating_sub(1)), None));
+                }
                 Event::WasFalse { .. } => return Some(("Outcome.WasFalse".into(), 0, None)),
                 Event::WasReal { .. } => return Some(("Outcome.WasReal".into(), 0, None)),
                 Event::PartDropped { pos } => {
@@ -705,6 +850,10 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 | PlayerCommand::Refit { entity, .. } => ("SiteChange", Some(entity)),
                 PlayerCommand::Replace { entity, .. } => {
                     return Some(("SiteChange.Relay".into(), 0, place(client, entity)));
+                }
+                PlayerCommand::Eat { item } => {
+                    let drink = client.content().fare.iter().any(|f| f.item == item && f.drink);
+                    return Some(("PlayerCommand.Eat".into(), drink.into(), None));
                 }
                 PlayerCommand::Sell { market, .. } | PlayerCommand::Buy { market, .. } => {
                     ("PlayerCommand", Some(market))
@@ -765,13 +914,17 @@ fn expedition(places: &[ff_terrain::Place], head: Place) -> usize {
         x * x + z * z < 30.0 * 30.0
     };
     let house = HOUSES.iter().find(|(name, _)| places.iter().any(|p| p.kind == *name && near(p)));
+    house.map_or_else(|| extraction(places), |h| h.1)
+}
+
+/// The number in `lands.json` of an extraction map as a whole: abbey, salt mine, king's road.
+fn extraction(places: &[ff_terrain::Place]) -> usize {
     let has = |name: &str| places.iter().any(|p| p.kind == name);
-    let whole = match () {
-        () if has("great_headframe") => 7,
-        () if has("toll_bridge") => 8,
-        () => 6,
-    };
-    house.map_or(whole, |h| h.1)
+    match () {
+        () if has("great_headframe") => ABBEY + 1,
+        () if has("toll_bridge") => ABBEY + 2,
+        () => ABBEY,
+    }
 }
 
 /// The number in `lands.json` of a place on the big map that one stands at.
@@ -789,10 +942,22 @@ fn at_place(places: &[ff_terrain::Place], head: Place) -> Option<usize> {
         ("raid_camp", 30.0),
         ("visitor_gate", 25.0),
     ];
+    // The smaller places sound like one of those.
+    const LIKE: [(&str, &str); 8] = [
+        ("farmstead", "village"),
+        ("windmill", "watchtower"),
+        ("stone_circle", "shrine"),
+        ("charcoal_camp", "raid_camp"),
+        ("hunting_lodge", "shrine"),
+        ("battlefield", "ruin"),
+        ("fishing_hut", "wreck"),
+        ("roadside_camp", "raid_camp"),
+    ];
     /// The extraction maps and their houses come before these.
     const FIRST: usize = 16;
     places.iter().find_map(|p| {
-        let n = PLACES.iter().position(|(kind, _)| p.kind == *kind)?;
+        let sounds = LIKE.iter().find(|(kind, _)| p.kind == *kind).map_or(p.kind.as_str(), |(_, like)| *like);
+        let n = PLACES.iter().position(|(kind, _)| sounds == *kind)?;
         let (x, z) = (p.x as f32 / 1000.0 - head[0], p.z as f32 / 1000.0 - head[2]);
         (x * x + z * z < PLACES[n].1 * PLACES[n].1).then_some(FIRST + n)
     })
@@ -929,6 +1094,12 @@ mod tests {
         assert_eq!(expedition(&kings, [201.0, 0.0, 0.0]), 9);
         assert_eq!(expedition(&[at("great_headframe", 0)], [500.0, 0.0, 0.0]), 7);
         assert_eq!(expedition(&[at("sunken_abbey", 0)], [0.0; 3]), 6);
+    }
+
+    #[test]
+    fn everything_gathered_has_its_tool() {
+        let of = ["iron_ore_vein", "oak_log_grove", "sand_vein", "flax_field", "wool_pasture", "water_spring"];
+        assert_eq!(of.map(super::tool_for), [0, 1, 2, 3, 4, 5]);
     }
 
     #[test]

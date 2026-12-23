@@ -163,6 +163,9 @@ machine.farmstead.description | Grows flax, barley, herbs or poppies, depending 
 machine.pasture.description | A fenced yard with animals. Gives hides for leather.
 machine.ore_washer.description | Washes ore before the hearth, so the same ore gives more metal. Needs water and leaves mud behind.
 machine.rendering_vat.description | Gets useful goods back out of mud, slag and tar.
+machine.charcoal_clamp.description | A heap of logs under earth that smoulders for minutes. Slow and wide, but it needs no force at all.
+machine.tunnel_oven.description | Goods ride through one long fire. Cold it is slow, hot it beats two kilns. Keep it fed, or it cools.
+machine.waste_heat_forge.description | Lives on the heat of others. Up to three furnaces at work against its walls each make it faster.
 machine.water_intake.description | Draws water from a spring and pushes it into your pipes.
 machine.horse_mill.description | A horse walks in circles and your machines turn. Keep the feed box full.
 machine.water_wheel.description | The river does the work and never asks for food. Build it where the water runs.

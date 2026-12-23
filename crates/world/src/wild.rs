@@ -7,15 +7,19 @@ use ff_animals::wild::{mix, Seen, Shot, Wild, WildRules};
 use ff_api::{Event, Ground, PlayerId, Stack};
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_content::Content;
-use ff_terrain::Map;
+use ff_terrain::{Kind, Map};
 
 /// The game looks around this often, in steps.
 const LOOK_EVERY: u64 = 6;
-/// Two of three animals live around a place where teams start, not nearer than this.
+/// Two of three herds live around a place where teams start, not nearer than this.
 const NEAR_MM: i64 = 40_000;
 const FAR_MM: i64 = 160_000;
-/// The others live anywhere this far around the first start.
-const ANYWHERE_MM: i64 = 1_000_000;
+/// The others live anywhere this far around a start.
+const ANYWHERE_MM: i64 = 1_800_000;
+/// So far from the middle of its herd an animal has its home, each way.
+const HERD_MM: i64 = 9000;
+/// When one of a herd flees, those of it within this go too.
+const ALARM_MM: u64 = 25_000;
 
 /// The game of a new or a loaded world. The homes follow from the seed and the land.
 pub(crate) fn wild(content: &Content, map: &Map, seed: u64) -> Wild {
@@ -25,14 +29,40 @@ pub(crate) fn wild(content: &Content, map: &Map, seed: u64) -> Wild {
     Wild::new(rules, seed, homes)
 }
 
-/// A dry, gentle place. If the land offers none, a start: somebody will chase it away.
+/// Which herd an animal belongs to. The kinds go round in fives (`ff_animals::wild`), so of fifteen
+/// in a row the six deer are a herd, the three boar a family, and the hares three pairs.
+fn herd(i: u64) -> (u64, u64) {
+    match i % 5 {
+        0 | 1 => (i / 15, 0),
+        2 => (i / 15, 1),
+        _ => (i / 15, 2 + i % 15 / 5),
+    }
+}
+
+/// Around which start a herd lives, and whether near it. Shifted from one fifteen to the next, so that every start has
+/// every kind.
+fn around(herd: (u64, u64), starts: u64) -> (u64, bool) {
+    ((herd.0 + herd.1) % starts, herd.0 % 3 != 2)
+}
+
+/// Beside the others of its herd, on dry, gentle ground of the kind it likes.
 fn home(map: &Map, seed: u64, i: u64, starts: u64) -> (i32, i32) {
-    let team = ff_api::TeamId((i % starts) as u16);
-    let near = i % 3 != 2;
-    let centre = map.start(if near { team } else { ff_api::TeamId(0) });
+    let herd = herd(i);
+    let kind = herd.1.min(2);
+    let (cx, cz) = middle(map, seed, herd, kind, starts);
+    let at = |c: i32, r: u64| (i64::from(c) + (r % (2 * HERD_MM as u64 + 1)) as i64 - HERD_MM) as i32;
+    let spots = (0..16u64).map(|n| mix(seed ^ 0xB3A5, i + 1, n)).map(|r| (at(cx, r), at(cz, r >> 32)));
+    spots.into_iter().find(|(x, z)| fit(map, *x, *z)).unwrap_or((cx, cz))
+}
+
+/// The middle of a herd. If the land offers no good place, a start: somebody will chase it away.
+fn middle(map: &Map, seed: u64, herd: (u64, u64), kind: u64, starts: u64) -> (i32, i32) {
+    let (start, near) = around(herd, starts);
+    let centre = map.start(ff_api::TeamId(start as u16));
     let reach = if near { FAR_MM } else { ANYWHERE_MM };
+    let mut plain = None;
     for n in 0..64u64 {
-        let r = mix(seed ^ 0x57A6, i + 1, n);
+        let r = mix(seed ^ 0x57A6, herd.0 * 5 + herd.1 + 1, n);
         let span = 2 * reach as u64 + 1;
         let (dx, dz) = (((r % span) as i64) - reach, (((r >> 32) % span) as i64) - reach);
         if dx.abs() < NEAR_MM && dz.abs() < NEAR_MM {
@@ -40,10 +70,22 @@ fn home(map: &Map, seed: u64, i: u64, starts: u64) -> (i32, i32) {
         }
         let (x, z) = ((i64::from(centre.x) + dx) as i32, (i64::from(centre.z) + dz) as i32);
         if fit(map, x, z) {
-            return (x, z);
+            if likes(kind, map.land().ground(x, z)) {
+                return (x, z);
+            }
+            plain = plain.or(Some((x, z)));
         }
     }
-    (centre.x, centre.z)
+    plain.unwrap_or((centre.x, centre.z))
+}
+
+/// Deer graze in the open, boar keep to the wood, hares to meadow and heath.
+fn likes(kind: u64, ground: Kind) -> bool {
+    match kind {
+        0 => matches!(ground, Kind::Grass | Kind::Flowers | Kind::Forest),
+        1 => matches!(ground, Kind::Forest | Kind::Marsh),
+        _ => matches!(ground, Kind::Grass | Kind::Flowers | Kind::Heath),
+    }
 }
 
 /// Land an animal walks on.
@@ -100,15 +142,24 @@ impl World {
         let step = self.step;
         let places: Vec<(i32, i32)> = people.iter().map(|(p, _)| (p.x, p.z)).collect();
         let farthest = people.iter().map(|(_, wary)| *wary).max().unwrap_or(0);
-        let scared: Vec<(u16, (i32, i32))> = self
-            .game_near(step, &places, farthest)
-            .into_iter()
-            .filter(|a| !a.fleeing)
+        let calm: Vec<Seen> =
+            self.game_near(step, &places, farthest + ALARM_MM).into_iter().filter(|a| !a.fleeing).collect();
+        let mut scared: Vec<(u16, (i32, i32))> = calm
+            .iter()
             .filter_map(|a| {
                 let near = |(p, wary): &&(Pos, u64)| Pos::new(p.x, 0, p.z).within(Pos::new(a.x, 0, a.z), *wary);
                 people.iter().find(near).map(|(p, _)| (a.id, (p.x, p.z)))
             })
             .collect();
+        // One that runs takes those of its herd with it that see it.
+        let first: Vec<(Seen, (i32, i32))> =
+            scared.iter().filter_map(|(id, from)| Some((*calm.iter().find(|a| a.id == *id)?, *from))).collect();
+        for a in calm.iter().filter(|a| first.iter().all(|(f, _)| f.id != a.id)) {
+            let sees = |f: &Seen| {
+                herd(f.id.into()) == herd(a.id.into()) && Pos::new(f.x, 0, f.z).within(Pos::new(a.x, 0, a.z), ALARM_MM)
+            };
+            scared.extend(first.iter().find(|(f, _)| sees(f)).map(|(_, from)| (a.id, *from)));
+        }
         let solids = (&*self.map, &self.building);
         let land = Land { ground: &*self.map, solids: &solids };
         for (id, from) in scared {
@@ -180,6 +231,21 @@ impl World {
         }
         for s in kept.iter().chain(&waits) {
             self.count(|b| &mut b.gathered, &[(s.item, s.amount)]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_team_of_the_big_map_has_every_kind_near_its_start() {
+        for start in 0..5 {
+            for kind in 0..3 {
+                let mine = |i: &u64| herd(*i).1.min(2) == kind && around(herd(*i), 5) == (start, true);
+                assert!((0..150).any(|i| mine(&i)), "none of kind {kind} at start {start}");
+            }
         }
     }
 }

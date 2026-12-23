@@ -10,12 +10,15 @@ mod clock;
 mod cover;
 mod draw;
 mod glance;
+mod host;
 mod lobby;
 mod news;
 mod prepare;
 mod real;
+mod router;
 mod shelf;
 mod sound;
+mod village;
 mod weather;
 
 pub use cover::{cover, FfCover};

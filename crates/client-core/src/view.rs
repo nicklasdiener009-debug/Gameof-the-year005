@@ -22,7 +22,7 @@ use ff_protocol::{
 };
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 // The world has the last word on these; here they only let the ghost say it early. They
 // must be those of `crates/world/src/commands.rs`.
@@ -349,6 +349,10 @@ pub struct View {
     pub treating: Option<(ItemId, u8, u64)>,
     /// Lets others into the team. Empty before the server has let us in, and without one.
     pub join_code: JoinCode,
+    /// Where the server says others find it. Empty when it doesn't.
+    pub places: Vec<String>,
+    /// The newest address of this server for the next time, once it told one.
+    pub found: Arc<Mutex<Option<String>>>,
     /// Counts the changes of `unlocks`, `progress` and `join_code`.
     pub learned: u64,
     /// At home: who of the team wants to set off.
@@ -412,6 +416,8 @@ impl View {
             talk: Talk::default(),
             treating: None,
             join_code: JoinCode::default(),
+            places: vec![],
+            found: Arc::default(),
             learned: 0,
             party: None,
             round: None,
@@ -1209,7 +1215,9 @@ impl View {
                 self.touch(*entity, HAND_REACH_MM)?;
                 self.building.may_set_door(*entity, *shut, &self.bodies())?;
             }
-            PlayerCommand::Buy { market, .. } | PlayerCommand::AcceptOrder { market, .. } => {
+            PlayerCommand::Buy { market, .. }
+            | PlayerCommand::AcceptOrder { market, .. }
+            | PlayerCommand::AskVillage { store: market, .. } => {
                 self.touch(*market, HAND_REACH_MM)?;
             }
             PlayerCommand::Put { entity, item, amount }

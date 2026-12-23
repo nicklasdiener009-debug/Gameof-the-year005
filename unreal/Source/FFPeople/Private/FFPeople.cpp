@@ -396,6 +396,10 @@ void AFFPeople::Learn(const UFFLinkSubsystem& Link)
 		{
 			In->Mounts.Add(Is.id);
 		}
+		if (Is.list == FF_TRANSPORT && Is.sort == FF_SKIFF)
+		{
+			In->Skiffs.Add(Is.id);
+		}
 		if (Is.extent.x > 0)
 		{
 			In->Sizes.Add(TPair<uint32, int32>(Is.list, Is.id), FIntVector(Is.extent.x, Is.extent.y, Is.extent.z));
@@ -443,6 +447,7 @@ void AFFPeople::OnFrame(const FfFrame& Frame)
 		In->Things.Reset();
 		In->Sizes.Reset();
 		In->Mounts.Reset();
+		In->Skiffs.Reset();
 		In->bMountsKnown = false;
 		In->Places.Reset();
 		In->bPlacesKnown = false;
@@ -538,16 +543,19 @@ void AFFPeople::Tick(float DeltaTime)
 void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& From, TArray<FfBody>& To) const
 {
 	const double Time = FFPerson::Now(Frame);
+	const FfWeather* Sky = Link.Weather();
+	const double Since = Sky ? FFVillage::SinceDawn(Sky->hour) : -1.0;
 	for (int32 Place = 0; Place < In->Places.Num(); ++Place)
 	{
 		const FfSettlement& Is = In->Places[Place];
 		const double East = Is.x / 1000.0, North = Is.z / 1000.0;
+		const FFVillage::Kinds Kind = FFVillage::Kinds(FMath::Min(Is.town, 2u));
 		// Unreal: X north, Y east, in centimetres.
 		if (FMath::Square(From.X / 100.0 - North) + FMath::Square(From.Y / 100.0 - East) > Peopled * Peopled)
 		{
 			continue;
 		}
-		for (int32 Index = 0; Index < FFVillage::Count(Is.town != 0); ++Index)
+		for (int32 Index = 0; Index < FFVillage::Count(Kind); ++Index)
 		{
 			// Round what players have built there.
 			const auto Way = [&Link, East, North](const FFVillage::Point& A, const FFVillage::Point& B)
@@ -563,7 +571,7 @@ void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame,
 				}
 				return Path;
 			};
-			const FFVillage::Pose Now = FFVillage::At(Is.town != 0, uint32(Place + 1), Index, Time, Way);
+			const FFVillage::Pose Now = FFVillage::At(Kind, uint32(Place + 1), Index, Time, Since, Way);
 			if (Now.bGone)
 			{
 				continue;
@@ -694,7 +702,8 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			What.Fight = Fight;
 			// This pose is reached so much later, and then the blow has to be there.
 			What.For = Now.For + Until;
-			What.bCarries = Now.bCarries || (Ride && !In->Mounts.Contains((*Ride)->id)); // hands on the cart
+			What.bRows = Ride && In->Skiffs.Contains((*Ride)->id);
+			What.bCarries = Now.bCarries || (Ride && !What.bRows && !In->Mounts.Contains((*Ride)->id)); // hands on the cart
 			What.Seat = Ride && In->Mounts.Contains((*Ride)->id) ? Saddle : 0.f;
 			if (const FInside::FThing* Thing = In->Things.Find(Now.At))
 			{

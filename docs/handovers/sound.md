@@ -14,9 +14,18 @@
 
 Under a roof or an upper floor it sounds like a hall: rain on the roof, the land outside quieter. In the cave and the deep rooms of the salt mine it echoes like a cave.
 
+**Worked out from places and times** (`crates/client-lib/src/sound/alive.rs`): the own heart below 35% life, searching an old machine, steps, calls and the fall of deer, boar and hares, arrows of others that pass within 8 m, thunder in a storm (from the tick, the same for everybody), the bell at 5, 2 and 1 minute before an expedition ends or a raid starts, the last ten seconds, exits that open, chat and pointing of teammates, and others at a chest.
+
+**By material and kind:** wood, stone, iron, machines and lines are built and removed with sounds of their own; gathering has a pick, axe, shovel, sickle, shears or scoop by the nearest deposit; carts, rail carts and barges differ; portcullis and stone door are heavy.
+
+**Screens** name their sound themselves (`Want::Sound("Screen.Map")`), `ff_sound_play` takes such event names, and `events.json` says what is heard. The engine no longer plays one of its own.
+
+**Winter:** `warm` in `lands.json` marks what is gone under snow.
+
 **Still missing**
-- Music tension from the danger on an expedition (`Client::danger`, comes with pull request 355).
-- The won and lost cues for the raiding team: it is not told what became of its haul.
-- Fists, bows, sorcery, alchemy and armour: they belong to whoever puts those fights in the game; the sounds are made.
-- What others do without an event (their trades, taking and putting) is not heard.
-- Nobody has listened.
+- A raiding team hears the cue of a haul when the player leaves with something in the sack; whether the whole raid paid is not told.
+- Crossbow, alchemy and snares of fighters: the sounds are made, the fights are not in the game.
+- Pipes are heard when they hold something, because the client is not told whether it flows.
+- Thunder has no lightning to go with it.
+- The change in `FFGameMode.cpp` was not compiled where it was written.
+- Nobody has listened; everything is measured only.

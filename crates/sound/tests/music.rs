@@ -117,13 +117,13 @@ fn only_the_last_stage_hears_the_twelfth_stroke() {
     });
 }
 
-/// The night has one piece of its own: it never follows itself.
+/// The night has two pieces of its own: they never follow each other.
 #[test]
 fn at_night_no_piece_comes_twice_in_a_row() {
     let mut room = Room::new();
     let mood = Mood { night: 1.0, region: 3, ..Mood::default() };
     let mut names: Vec<String> = vec![];
-    for _ in 0..8 {
+    for _ in 0..10 {
         room.band.hurry();
         room.tenth(mood);
         names.push(room.band.name(room.band.heard().piece.unwrap()).to_owned());
@@ -131,7 +131,9 @@ fn at_night_no_piece_comes_twice_in_a_row() {
         room.all.clear();
     }
     assert!(names.windows(2).all(|w| w[0] != w[1]), "{names:?}");
-    assert!(names.iter().any(|n| n == "No hour strikes"), "{names:?}");
+    let own = |n: &String| n == "No hour strikes" || n == "Embers";
+    assert!(names.contains(&"No hour strikes".into()) && names.contains(&"Embers".into()), "{names:?}");
+    assert!(!names.windows(2).any(|w| own(&w[0]) && own(&w[1])), "{names:?}");
 }
 
 #[test]
@@ -223,13 +225,14 @@ fn no_two_evenings_are_the_same() {
 }
 
 /// The new pieces put no more into the band of footsteps than those of the regions: 12 dB down.
-/// The menu and an expedition have their own pieces, with the clock at their end.
+/// The menu and each extraction map have their own pieces, with the clock at their end.
 #[test]
 fn menu_and_expedition_have_their_own_pieces() {
-    for (scene, name) in [(1, "Before the twelfth"), (2, "The drowned nave")] {
+    let abroad = [(2, 0, "The drowned nave"), (2, 1, "The hollow deep"), (2, 2, "The toll road at dusk")];
+    for (scene, region, name) in [(1, 4, "Before the twelfth")].into_iter().chain(abroad) {
         for stage in [1, 5] {
             let mut room = Room::new();
-            let mood = Mood { scene, stage, ..Mood::default() };
+            let mood = Mood { scene, region, stage, ..Mood::default() };
             room.band.mood(mood);
             room.band.hurry();
             room.tenth(mood);
@@ -247,6 +250,27 @@ fn menu_and_expedition_have_their_own_pieces() {
     }
 }
 
+/// Whoever stays in the menu hears more than one piece.
+#[test]
+fn the_menu_has_two_pieces() {
+    let mut room = Room::new();
+    let menu = Mood { scene: 1, stage: 3, ..Mood::default() };
+    let mut names = vec![];
+    room.band.mood(menu);
+    for _ in 0..3 {
+        room.band.hurry();
+        room.tenth(menu);
+        names.push(room.band.name(room.band.heard().piece.unwrap()).to_owned());
+        let lasts = room.piece(menu);
+        assert!((85.0..=200.0).contains(&lasts), "{lasts}");
+        let level = loud(&room.all);
+        assert!((-37.0..=-22.0).contains(&level) && steps(&room.all) < level - 12.0, "{names:?}: {level} dB");
+        room.seconds(8, menu);
+        room.all.clear();
+    }
+    assert_eq!(names, ["Before the twelfth", "The map on the table", "Before the twelfth"]);
+}
+
 #[test]
 fn a_change_of_scene_changes_the_piece() {
     let mut room = Room::new();
@@ -255,14 +279,14 @@ fn a_change_of_scene_changes_the_piece() {
     let menu = Mood { scene: 1, ..world };
     room.seconds(6, menu);
     assert_eq!(room.band.name(room.band.heard().piece.unwrap()), "Before the twelfth");
-    room.seconds(15, Mood { scene: 2, ..world });
+    room.seconds(15, Mood { scene: 2, region: 0, ..world });
     assert_eq!(room.band.name(room.band.heard().piece.unwrap()), "The drowned nave");
 }
 
 /// Short, once, after a fight has ended, and alone.
 #[test]
 fn cues_play_once() {
-    for cue in 1..=3 {
+    for cue in 1..=7 {
         let mut room = Room::new();
         let mood = Mood { region: 1, ..Mood::default() };
         room.seconds(10, mood);
@@ -274,9 +298,11 @@ fn cues_play_once() {
         while tenths == 0 || room.band.heard().cue != 0 {
             room.tenth(asked);
             tenths += 1;
-            assert!(tenths < 200, "cue {cue} goes on");
+            assert!(tenths < 700, "cue {cue} goes on");
         }
-        assert!((50..=150).contains(&tenths), "cue {cue}: {tenths}");
+        // The great clock runs only once in a world: that one may take its time.
+        let long = if cue == 6 { 400..=600 } else { 50..=150 };
+        assert!(long.contains(&tenths), "cue {cue}: {tenths}");
         let (level, peak) = (loud(&room.all), peak(&room.all));
         assert!((-37.0..=-22.0).contains(&level) && peak < 0.6, "cue {cue}: {level} dB, peak {peak}");
         assert!(steps(&room.all) < level - 12.0, "cue {cue}: {level} dB, steps {}", steps(&room.all));

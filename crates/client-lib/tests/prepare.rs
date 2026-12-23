@@ -137,10 +137,12 @@ fn the_factory_behind_the_menu_works_for_half_an_hour() {
     }
 }
 
-/// The yards with dogs and geese of `make.py act` can be built.
+/// The yards with dogs and geese of `make.py act` can be built, and whoever draws hears of both.
 #[test]
 fn the_film_of_the_yards_can_be_prepared() {
-    ff_game::prepare(&mut game(), include_str!("../../../unreal/Data/yards.json")).unwrap();
+    let mut client = game();
+    ff_game::prepare(&mut client, include_str!("../../../unreal/Data/yards.json")).unwrap();
+    assert_eq!(client.notes().iter().filter(|n| matches!(n, ff_client_core::Note::Built { .. })).count(), 2);
 }
 
 /// The made-up land has no village, and the film of one says so.

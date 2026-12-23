@@ -89,3 +89,11 @@
 **2026-12-23, the mine in the game uses the chamber plan.** The three halls of `world/abbey/mine_galleries.json` lie south of the rim, on a level floor. Each of the eight adits has stairs back to daylight at the outer end and an extraction point at the chamber end. The ladders and ramps use the same paired stairs as the Abbey crypt. The cage is a deep exit. The larger tunnel drawing in the draft layout remains a separate study.
 
 **2026-12-23, an emptied chest stands open.** The server tells each player where the empty chests in sight (80 m, as far as bodies are told, so that it gives nobody away from further off) stand (`EmptyChests`), and `FFBlocks` swings their lids. The chests stay the same boxes in the map, so the map and what stops a body don't change. The land also reads the map's roofs and floors, so that no grass grows inside the houses.
+
+**2026-12-23, smaller places between the large ones, and something to find on every walk.** `world/small_places.py` adds
+98 places of eight kinds (farmstead, windmill, stone circle, charcoal camp, hunting lodge, battlefield, fishing hut, camp
+by the road), each turned one of four ways and each with a chest, and small things beside the roads. They keep off the
+building land, the ore and the older places, and `the_places_of_the_real_map_can_be_walked` covers them. 3,600 small finds
+are spots of the kind "forage": they work exactly like the chests (walk up and take it, no command, the same message and
+save section), only with less in them and back after 45 minutes to 3 hours of play. They hold only goods of the first two
+stages. `Blocks::finds_near` looks chests and finds up by squares of 64 m, so more of them cost the server nothing.
