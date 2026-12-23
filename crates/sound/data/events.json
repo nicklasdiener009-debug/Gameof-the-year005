@@ -234,6 +234,7 @@
     "Bag": "menu_open",
     "Chest": "chest_opens",
     "Stage": "menu_open",
+    "Contract": "menu_open",
     "Health": "menu_open",
     "Notebook": "menu_open",
     "Map": "menu_open",

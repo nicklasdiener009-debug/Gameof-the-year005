@@ -1,9 +1,10 @@
-//! Trade contracts: at each bell one order for each team, filled at its Market Hall.
+//! Trade contracts: at each bell one order for each team that has a Market Hall, filled there.
 
-use crate::commands::Who;
+use crate::commands::{Who, MARKET};
 use crate::World;
-use ff_api::{EntityId, Event, Refusal, Stack, TeamId};
+use ff_api::{BuildKind, EntityId, Event, Refusal, Stack, TeamId};
 use ff_base::{Bad, Reader, Wire};
+use ff_building::Shape;
 use ff_content::{How, ItemId, MachineId, RecipeId, UnlockId};
 use ff_economy::orders::{Candidate, Order, Passed, Refused, Seat, Terms};
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,16 +13,6 @@ const POSTED: u8 = 1;
 const TAKEN: u8 = 2;
 const FILLED: u8 = 3;
 const MISSED: u8 = 4;
-
-/// A good the wharf lists, with its price of this bell.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Listed {
-    pub item: ItemId,
-    pub index: u32,
-    pub last_load: u32,
-    /// Normal output of one team in a bell.
-    pub quota: u64,
-}
 
 /// The order as its team sees it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,9 +28,6 @@ pub struct OrderView {
 #[derive(Clone, Default)]
 pub(crate) struct Contracts {
     pub(crate) seats: BTreeMap<TeamId, Seat>,
-    /// From the market, set anew after loading. Not part of the state.
-    listed: Vec<Listed>,
-    bell_ticks: u64,
 }
 
 impl Contracts {
@@ -73,23 +61,21 @@ fn refusal(why: Refused) -> Refusal {
 }
 
 impl World {
-    /// The goods the wharf lists and how long a bell is. Orders are only posted
-    /// while there are goods.
-    pub fn list_goods(&mut self, bell_ticks: u64, listed: Vec<Listed>) {
-        self.contracts.bell_ticks = bell_ticks;
-        self.contracts.listed = listed;
-    }
-
     /// The order of this team, if the wharf has one for it.
     pub fn order(&self, team: TeamId) -> Option<&Order> {
         self.contracts.seats.get(&team)?.order.as_ref()
+    }
+
+    /// Ticks from one bell to the next; 0 without a market, and then nothing is ordered.
+    fn bell_ticks(&self) -> u64 {
+        self.market.as_ref().map_or(0, |m| m.bell_ticks())
     }
 
     pub fn order_view(&self, team: TeamId) -> Option<OrderView> {
         let seat = self.contracts.seats.get(&team)?;
         let order = seat.order.clone()?;
         let terms = Terms::load(&self.content)?;
-        let bell = self.contracts.bell_ticks.max(4);
+        let bell = self.bell_ticks().max(4);
         Some(OrderView {
             coins: u64::try_from(order.gross() / 100).unwrap_or(u64::MAX),
             drawing: (seat.wins + 1).is_multiple_of(terms.plans_every.max(1)),
@@ -101,7 +87,7 @@ impl World {
     }
 
     fn second_half(&self) -> bool {
-        let bell = self.contracts.bell_ticks.max(2);
+        let bell = self.bell_ticks().max(2);
         self.tick() % bell >= bell / 2
     }
 
@@ -128,29 +114,41 @@ impl World {
         found
     }
 
+    /// The goods of the market that the team can make, at the prices of this bell.
     fn candidates(&self, team: TeamId) -> Vec<Candidate> {
-        let one = |l: &Listed| {
-            let value = self.content.item(l.item)?.value;
-            let family = self.family(l.item)?.0;
-            self.can_make(team, l.item, &mut BTreeSet::new()).then_some(Candidate {
-                item: l.item,
+        let Some(market) = &self.market else { return vec![] };
+        let one = |item| {
+            let price = market.price(item)?;
+            let value = self.content.item(item)?.value;
+            let family = self.family(item)?.0;
+            self.can_make(team, item, &mut BTreeSet::new()).then_some(Candidate {
+                item,
                 family,
-                index: l.index,
-                last_load: l.last_load,
-                quota: l.quota,
+                index: price.index.try_into().ok()?,
+                last_load: price.last_load.try_into().ok()?,
+                quota: market.quota(item)?.try_into().ok()?,
                 value,
             })
         };
-        self.contracts.listed.iter().filter_map(one).collect()
+        market.goods().filter_map(one).collect()
+    }
+
+    fn has_market(&self, team: TeamId) -> bool {
+        let hall = self.content.find_machine(MARKET);
+        let held = self.sites.held.values().filter(|h| h.0 == team).flat_map(|h| &h.1);
+        held.filter_map(|e| self.building.get(*e)).any(
+            |built| matches!(&built.shape, Shape::Block { kind: BuildKind::Machine { id }, .. } if Some(*id) == hall),
+        )
     }
 
     /// After each tick of the factories: counts machine output and passes time.
     pub(crate) fn tick_orders(&mut self) {
-        if self.contracts.listed.is_empty() || self.contracts.bell_ticks < 2 {
+        let bell_ticks = self.bell_ticks();
+        if bell_ticks < 2 {
             return;
         }
         let Some(terms) = Terms::load(&self.content) else { return };
-        for (site, (team, _)) in &self.sites.held {
+        for (site, team) in &self.sites.homes {
             let Some(seat) = self.contracts.seats.get_mut(team) else { continue };
             for (_, recipe, runs) in self.factory.finished(*site) {
                 let Some(r) = self.content.recipe(recipe) else { continue };
@@ -164,13 +162,17 @@ impl World {
         if !self.tick().is_multiple_of(ff_base::TICKS_PER_SECOND) {
             return;
         }
-        let half = self.tick() / (self.contracts.bell_ticks / 2);
+        let half = self.tick() / (bell_ticks / 2);
         let second = self.second_half();
         let teams: Vec<TeamId> = self.progress.teams().collect();
         for team in teams {
             let Some(known) = self.progress.team(team) else { continue };
             let stage = self.content.stage(known.stage()).map_or(1, |s| s.order);
             let pct = u32::from(known.delivery_pct());
+            // The wharf starts to send orders once a team has a Market Hall.
+            if !self.contracts.seats.contains_key(&team) && !self.has_market(team) {
+                continue;
+            }
             let mut seat = self.contracts.seats.remove(&team).unwrap_or_default();
             if let Some(order) = &mut seat.order {
                 order.grow(&terms, pct, second);
@@ -189,7 +191,7 @@ impl World {
 
     pub(crate) fn accept_order(&mut self, who: Who, market: EntityId, item: ItemId) -> Result<(), Refusal> {
         self.at_market(who, market)?;
-        let bell = self.contracts.bell_ticks.max(4);
+        let bell = self.bell_ticks().max(4);
         // A quarter of the bell to decide.
         let early = self.tick() % bell < bell / 4;
         let seat = self.contracts.seats.get_mut(&who.team).ok_or(Refusal::NotPossibleHere {})?;
@@ -232,7 +234,7 @@ impl World {
     pub(crate) fn deliver_order(&mut self, who: Who, market: EntityId, stack: Stack) -> Result<(), Refusal> {
         self.at_market(who, market)?;
         let terms = Terms::load(&self.content).ok_or(Refusal::NotPossibleHere {})?;
-        let bell = self.contracts.bell_ticks.max(2);
+        let bell = self.bell_ticks().max(2);
         let second = self.second_half();
         let now = self.tick() / bell;
         // Everything is tried on copies first, so that a refusal changes nothing.
@@ -247,11 +249,22 @@ impl World {
         if let Some((_, Some(part))) = reward {
             bag.add(&self.content, &[Stack { item: part, amount: 1 }])?;
         }
+        // A team with a seat at the market is paid through its hourly allowance.
+        let mut market = self.market.clone().filter(|m| m.full_left(who.team).is_some());
+        if let Some(m) = &mut market {
+            m.surrender(who.team, stack.item, stack.amount.into()).map_err(|_| Refusal::NoRoom {})?;
+        }
         if let Some(f) = filled {
-            let coins = u64::try_from(f.gross / 100).map_err(|_| Refusal::Invalid {})?;
-            self.progress.pay(who.team, coins)?;
+            let coins = match &mut market {
+                Some(m) => m.settle(who.team, f.gross).map_err(|_| Refusal::NoRoom {})?,
+                None => u64::try_from(f.gross / 100).map_err(|_| Refusal::NoRoom {})?,
+            };
+            self.progress.earn(who.team, coins)?;
         }
 
+        if market.is_some() {
+            self.market = market;
+        }
         self.contracts.seats.insert(who.team, seat);
         self.set_bag(who, bag);
         self.count(|b| &mut b.sold, &items);

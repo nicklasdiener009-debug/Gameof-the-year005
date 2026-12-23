@@ -161,9 +161,8 @@ impl Seat {
     /// Chooses the order of bell `bell`. `stage` counts from 1, `pct` is the
     /// team's delivery share. Returns whether there is one.
     pub fn post(&mut self, terms: &Terms, bell: u64, stage: u32, pct: u32, candidates: &[Candidate]) -> bool {
-        let cooled = |c: &&Candidate| {
-            self.done.get(&c.item).is_none_or(|&at| bell > at.saturating_add(terms.cooldown.into()))
-        };
+        let cooled =
+            |c: &&Candidate| self.done.get(&c.item).is_none_or(|&at| bell > at.saturating_add(terms.cooldown.into()));
         // Highest price, then a market that was short, the shorter the better.
         let rank = |c: &&Candidate| {
             let short = c.last_load < 100;

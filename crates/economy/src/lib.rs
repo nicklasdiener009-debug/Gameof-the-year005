@@ -44,6 +44,9 @@ fn prorate(hourly: i128, minutes: u32, bell: u64) -> i128 {
     (start + i128::from(minutes)) * hourly / 60 - start * hourly / 60
 }
 
+/// The tuning that ships with the game.
+pub const DATA: &str = include_str!("../market.json");
+
 mod content;
 pub mod orders;
 mod save;
@@ -140,6 +143,51 @@ impl Market {
     }
     pub fn quota(&self, item: ItemId) -> Option<i128> {
         self.rules.goods.get(&item).map(|&q| prorate(q.into(), self.rules.minutes, self.bell()))
+    }
+    pub fn bell_ticks(&self) -> u64 {
+        self.rules.ticks
+    }
+    /// Takes goods that leave for an order: they count as surrendered, so they
+    /// can't sell above par as well.
+    pub fn surrender(&mut self, team: TeamId, item: ItemId, n: u64) -> Result<(), Error> {
+        let seat = self.seats.get_mut(&team).ok_or(UnknownTeam)?;
+        if self.prices.contains_key(&item) {
+            let flow = seat.flows.entry(item).or_default();
+            flow.surrendered = flow.surrendered.checked_add(n).ok_or(Overflow)?;
+        }
+        Ok(())
+    }
+    /// Pays `gross` hundredths of a coin, earned by an order, through the same
+    /// hourly allowance as sales. Returns the whole coins.
+    pub fn settle(&mut self, team: TeamId, gross: u128) -> Result<u64, Error> {
+        let bell = self.bell();
+        let seat = self.seats.get_mut(&team).ok_or(UnknownTeam)?;
+        let gross = i128::try_from(gross).map_err(|_| Overflow)?;
+        let total = seat.gross.checked_add(gross).ok_or(Overflow)?;
+        let delta = self.rules.payable(total, bell)? - self.rules.payable(seat.gross, bell)?;
+        let credit = delta.checked_add(seat.dust.into()).ok_or(Overflow)?;
+        let coins = (credit / 100).try_into().map_err(|_| Overflow)?;
+        (seat.gross, seat.dust) = (total, (credit % 100) as u8);
+        Ok(coins)
+    }
+    /// The tick at which the next bell rings.
+    pub fn next_bell(&self) -> u64 {
+        (self.bell() + 1) * self.rules.ticks
+    }
+    /// The goods with a price of their own, in item order.
+    pub fn goods(&self) -> impl Iterator<Item = ItemId> + '_ {
+        self.prices.keys().copied()
+    }
+    /// Whole coins that a team still gets in full before the next bell.
+    pub fn full_left(&self, team: TeamId) -> Option<u64> {
+        let left = (self.rules.allowance(self.bell()) - self.seats.get(&team)?.gross).max(0);
+        u64::try_from(left / 100).ok()
+    }
+    /// Pieces that may still sell above par: made this bell and not sold yet.
+    pub fn fresh(&self, team: TeamId, item: ItemId) -> u64 {
+        let flow = self.flow(team, item).unwrap_or_default();
+        let most = self.quota(item).and_then(|q| u64::try_from(q).ok()).unwrap_or(0);
+        most.min(flow.made).saturating_sub(flow.surrendered)
     }
     pub fn flow(&self, team: TeamId, item: ItemId) -> Result<Flow, Error> {
         Ok(self.seats.get(&team).ok_or(UnknownTeam)?.flows.get(&item).copied().unwrap_or_default())

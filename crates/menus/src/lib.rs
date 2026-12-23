@@ -16,6 +16,7 @@ use look::{Look, Weight};
 use screens::{
     bag::Bag,
     build::Build,
+    contract::Contract,
     health::Health,
     hud::Hud,
     link::Link,
@@ -24,7 +25,6 @@ use screens::{
     notebook::Notebook,
     planner::Planner,
     raid::{Raid, Report},
-    contract::Contract,
     stage::Stage,
     start::Start,
     wall_store::WallStore,

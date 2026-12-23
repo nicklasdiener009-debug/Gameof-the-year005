@@ -30,6 +30,15 @@ impl Market {
         out
     }
 
+    /// False for bytes written with other content or other tuning: those can't be read.
+    pub fn fits(rules: &Rules, bytes: &[u8]) -> bool {
+        let mut r = Reader::new(bytes);
+        u16::get(&mut r) == Ok(VERSION)
+            && r.array() == Ok(rules.content_hash)
+            && r.array() == Ok(rules.market_hash)
+            && u32::get(&mut r) == Ok(rules.minutes)
+    }
+
     pub fn load(rules: Rules, bytes: &[u8]) -> Result<Self, Bad> {
         let mut r = Reader::new(bytes);
         if u16::get(&mut r)? != VERSION

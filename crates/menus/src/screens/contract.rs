@@ -1,4 +1,4 @@
-//! The trade contract of the hour: what is wanted, by when, and what it pays.
+//! The trade contract of this bell: what is wanted, by when, and what it pays.
 
 use crate::kit::*;
 use crate::look::*;
@@ -22,7 +22,13 @@ impl Contract {
         let c = &self.about;
         let item = text_of(&c["item"]);
         if item.is_empty() {
-            kit.text(&mut ui.new_child(egui::UiBuilder::new().max_rect(w.room)), kit.say("contract.none"), BODY, SOFT, Weight::Regular);
+            kit.text(
+                &mut ui.new_child(egui::UiBuilder::new().max_rect(w.room)),
+                kit.say("contract.none"),
+                BODY,
+                SOFT,
+                Weight::Regular,
+            );
             return next;
         }
         let mut room = w.room;

@@ -4,15 +4,19 @@ mod common;
 
 use common::*;
 use ff_api::{PlayerCommand, Refusal, TeamId};
-use ff_world::Listed;
 
-const BELL: u64 = 6000; // ticks: five minutes
+const BELL: u64 = 24_000; // ticks: the market's bell of twenty minutes
 
 #[test]
 fn two_players_fill_an_order() {
-    let mut g = Game::new(easy_content(true));
+    // Of the market's goods only planks can be made here, so they are what is ordered.
+    let mut c = easy_content(true);
+    let no: Vec<_> = ["brick", "rope", "gearbox"].iter().filter_map(|i| c.find_item(i)).collect();
+    c.recipes.iter_mut().for_each(|r| r.outputs.retain(|(i, _)| !no.contains(i)));
+    c.machines.iter_mut().filter(|m| m.id == "market_hall").for_each(|m| m.build_cost.clear());
+    let mut g = Game::new(c);
     let other = g.join("Bo", 0);
-    g.conjure(&["barley", "oak_log", "braced_frame", "brick", "linen_cloth"]);
+    g.conjure(&["barley", "oak_log"]);
     g.conjure(&["plank", "peg", "iron_bar", "nail", "iron_strap", "timber_beam", "rope"]);
     let at = g.pos();
     let bench = g.place("shaping_bench", at.x, at.z + 7000, 0);
@@ -20,18 +24,17 @@ fn two_players_fill_an_order() {
     let market = g.place("market_hall", at.x, at.z - 12_000, 0);
     g.connect("shaft_1", port(mill, 1), port(bench, 3));
     let plank = g.item("plank");
-    g.w.list_goods(BELL, vec![Listed { item: plank, index: 110, last_load: 80, quota: 20 }]);
     g.run(120);
     let order = g.w.order(TeamId(0)).expect("posted").clone();
-    assert_eq!((order.item, order.need, order.first, order.rate), (plank, 6, 3, 140));
+    assert_eq!((order.item, order.need, order.first, order.rate), (plank, 37, 19, 130));
 
     let deliver = |amount| PlayerCommand::DeliverOrder { market, item: plank, amount };
-    assert_eq!(g.attempt(deliver(3)), Err(Refusal::NotPossibleHere {}), "not taken yet");
+    assert_eq!(g.attempt(deliver(19)), Err(Refusal::NotPossibleHere {}), "not taken yet");
     g.walk(at.x, at.z - 4_500);
     g.act(PlayerCommand::AcceptOrder { market, item: plank });
     let held = g.has("plank");
-    assert!(held >= 3);
-    assert_eq!(g.attempt(deliver(3)), Err(Refusal::NotEnoughItems {}), "old stock doesn't count");
+    assert!(held >= 19);
+    assert_eq!(g.attempt(deliver(19)), Err(Refusal::NotEnoughItems {}), "old stock doesn't count");
 
     let feed = |g: &mut Game| {
         g.walk(at.x + 8_000, at.z - 1_000);
@@ -43,9 +46,9 @@ fn two_players_fill_an_order() {
     };
     g.act(PlayerCommand::SetRecipe { entity: bench, recipe: Some(g.recipe("plank")) });
     feed(&mut g);
-    g.run(60 * 60);
-    g.act(deliver(3));
-    assert_eq!(g.w.order(TeamId(0)).unwrap().delivered, 3);
+    g.run(60 * 180);
+    g.act(deliver(19));
+    assert_eq!(g.w.order(TeamId(0)).unwrap().delivered, 19);
 
     // Saved and loaded in the middle, the order is the same.
     let again = loaded(&g.w, &g.w.sections()).unwrap();
@@ -56,13 +59,13 @@ fn two_players_fill_an_order() {
         g.run(60);
     }
     feed(&mut g);
-    g.run(60 * 40);
-    let rest = PlayerCommand::DeliverOrder { market, item: plank, amount: 3 };
+    g.run(60 * 180);
+    let rest = PlayerCommand::DeliverOrder { market, item: plank, amount: 18 };
     let bo_has_none = g.try_as(other, rest.clone());
     assert!(matches!(bo_has_none, Err(Refusal::TooFar {} | Refusal::NotEnoughItems {})), "{bo_has_none:?}");
     let coins = g.w.progress().team(TeamId(0)).unwrap().coins();
     g.act(rest);
     let value = u64::from(g.w.content().item(plank).unwrap().value);
-    assert_eq!(g.w.progress().team(TeamId(0)).unwrap().coins(), coins + 6 * value * 140 / 100);
+    assert_eq!(g.w.progress().team(TeamId(0)).unwrap().coins(), coins + 37 * value * 130 / 100);
     g.assert_balanced();
 }

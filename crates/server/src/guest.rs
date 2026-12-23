@@ -11,8 +11,9 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving, Numbered,
-    Offer, OrderNews, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Answer, Answered, Body, BodyNews, CartSeen, Delivery, LessonNews, MarketGood, MarketNews, Mount, MountPlace,
+    MoveInbox, Moving, Numbered, Offer, OrderNews, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape,
+    TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -181,6 +182,7 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
         delivery: delivery.collect(),
         begun: t.begun(content),
         offers: offers.iter().map(|o| Offer { item: o.item, price: o.price, left: o.left }).collect(),
+        market: market_news(world.market_view(team)),
         lessons: lessons.map(|l| LessonNews { unlock: l.unlock, done: l.done, have: l.have }).collect(),
         raid: raid_news(world.raid_news(team)),
         order: world.order_view(team).map(order_news),
@@ -203,6 +205,11 @@ fn order_news(v: ff_world::OrderView) -> OrderNews {
         second: v.second,
         accept_ends: v.accept_ends,
     }
+}
+
+fn market_news(m: ff_world::MarketView) -> MarketNews {
+    let good = |g: ff_world::MarketGood| MarketGood { item: g.item, percent: g.percent, fresh: g.fresh };
+    MarketNews { next_bell: m.next_bell, full_left: m.full_left, goods: m.goods.into_iter().map(good).collect() }
 }
 
 fn raid_news(n: ff_world::RaidNews) -> RaidNews {

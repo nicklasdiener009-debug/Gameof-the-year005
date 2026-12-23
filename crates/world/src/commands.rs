@@ -26,7 +26,7 @@ const ITEM_SPACING_MM: u64 = 600;
 /// of an extractor, so two of them can't share one.
 const DEPOSIT_DEPTH_MM: u32 = 3000;
 /// The machine at which goods are sold and bought.
-const MARKET: &str = "market_hall";
+pub(crate) const MARKET: &str = "market_hall";
 
 /// The player who gave the command.
 #[derive(Clone, Copy)]
@@ -814,7 +814,7 @@ impl World {
         self.at_market(who, market)?;
         let items = vec![(stack.item, stack.amount)];
         let bag = self.bag_with(who, |bag| bag.take(&items))?;
-        self.progress.sell(&self.content, who.team, &items)?;
+        self.sell_at_market(who.team, &items)?;
 
         self.set_bag(who, bag);
         self.count(|b| &mut b.sold, &items);

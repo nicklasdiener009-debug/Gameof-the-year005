@@ -790,3 +790,20 @@ fn a_plan_kept_on_the_screen_stays_during_play() {
     p.rest();
     assert!(p.frame(vec![]) < with, "the list is gone from the screen");
 }
+
+#[test]
+fn a_trade_contract_is_taken_and_handed_over() {
+    let mut p = Player::new();
+    p.door.0.game.contract = serde_json::from_value(json!({
+        "item": "plank", "need": 37, "first": 19, "coins": 48, "ready": 25, "have": 30,
+        "half_s": 500, "accept_s": 200, "at_market": true,
+    }))
+    .unwrap();
+    p.open(Screen::Contract);
+    p.click("Take the order");
+    p.click("Hand over 19");
+    let c = p.door.ask(&json!({"ask": "contract"}));
+    assert_eq!((c["delivered"].as_f64(), c["have"].as_f64()), (Some(19.0), Some(11.0)));
+    p.click("Close");
+    assert!(!p.menus.is_open());
+}
