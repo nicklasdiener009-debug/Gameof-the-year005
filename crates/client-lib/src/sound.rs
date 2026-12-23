@@ -701,7 +701,8 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         // The core doesn't tell armour yet. Until it does, all wear cloth.
         Walker { key, at, ground: ground(client, feet), in_air, armour: 0.0, own, friend }
     };
-    let rides = |player: Option<ff_api::PlayerId>| player.is_some() && client.vehicles().iter().any(|v| v.rider == player);
+    let rides =
+        |player: Option<ff_api::PlayerId>| player.is_some() && client.vehicles().iter().any(|v| v.rider == player);
     let on_foot = client.others().iter().filter(|o| !rides(Some(o.player)));
     // Only strangers turn the factory down, or it would swell with every step of the own team.
     let others = on_foot.map(|o| {
@@ -774,7 +775,8 @@ mod tests {
 
     #[test]
     fn places_of_the_big_map_have_their_sound() {
-        let places = [Place { kind: "village".into(), x: 100_000, z: 0 }, Place { kind: "visitor_gate".into(), x: 0, z: 0 }];
+        let places =
+            [Place { kind: "village".into(), x: 100_000, z: 0 }, Place { kind: "visitor_gate".into(), x: 0, z: 0 }];
         assert_eq!(super::at_place(&places, [130.0, 0.0, 0.0]), Some(17));
         assert_eq!(super::at_place(&places, [0.0; 3]), Some(25));
         assert_eq!(super::at_place(&places, [50.0, 0.0, 50.0]), None);
