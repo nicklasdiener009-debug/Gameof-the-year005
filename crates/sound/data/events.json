@@ -151,6 +151,7 @@
   },
   "ServerMessage": {
     "Gear": {"silent": "only says what was chosen"},
+    "Pieces": {"silent": "what a player owns; shown on the gear screen"},
     "Welcome": {"silent": "the own arrival is Event.Joined"},
     "Fighters": {"silent": "where swords are; what they do is heard as Event.Struck, Blocked and Clashed"},
     "Health": {"silent": "a number; the blow that changed it is heard as Event.Struck"},

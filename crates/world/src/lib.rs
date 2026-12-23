@@ -13,6 +13,7 @@ mod carts;
 mod commands;
 mod defences;
 mod fights;
+mod gear;
 mod lessons;
 mod mounts;
 mod parcels;
@@ -26,6 +27,7 @@ mod travel;
 
 pub use arrows::Arrow;
 pub use fights::{Fights, Group, Hurt, Wish};
+pub use gear::Piece;
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
 pub use raids::RaidNews;

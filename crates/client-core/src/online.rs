@@ -490,6 +490,7 @@ impl Online {
                 view.gear = gear;
                 self.fights.wear(gear);
             }
+            ServerMessage::Pieces { list } => view.pieces = list,
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -618,6 +619,7 @@ impl Online {
         self.fights.forget();
         view.health = Health::default();
         view.gear = [0; 4];
+        view.pieces.clear();
         self.times.start(step);
         self.others.clear();
         self.doings.clear();

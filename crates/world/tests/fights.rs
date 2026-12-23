@@ -10,6 +10,8 @@ use ff_world::World;
 use std::collections::BTreeSet;
 
 /// Two people of different teams who face each other, `a` to the south of `b`.
+use ff_content::Content;
+
 struct Duel {
     w: World,
     a: PlayerId,
@@ -60,6 +62,9 @@ impl Duel {
     fn new(wounds: bool) -> Self {
         let mut c = easy_content(true);
         c.balance.insert("fight_wounds_at_home".into(), wounds.into());
+        Self::with(c)
+    }
+    fn with(c: Content) -> Self {
         let mut w = world(c);
         w.apply(&started(1)).unwrap();
         let a = w.apply(&join("Ada", 0)).unwrap().unwrap();
@@ -526,6 +531,16 @@ fn an_arrow_flies_and_a_shield_stops_it() {
     d.act(d.b, PlayerCommand::Equip { gear: [SHIELD, 0, 0, 0] }).unwrap();
     d.act(d.a, PlayerCommand::Draw {}).unwrap();
     d.run(150);
+    // without an arrow in the bag nothing flies
+    let none = shoot(&mut d, None);
+    assert!(!none.iter().any(|e| matches!(e, Event::Loosed { .. })), "{none:?}");
+    d.run(120);
+    d.act(d.a, PlayerCommand::Sheathe {}).unwrap();
+    d.run(60);
+    let who = d.a;
+    craft(&mut d, who, "~arrow");
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
     let hit = shoot(&mut d, None);
     assert!(hit.iter().any(|e| matches!(e, Event::Loosed { by, .. } if *by == d.a)), "{hit:?}");
     assert!(hit.iter().any(|e| matches!(e, Event::Struck { by, who, .. } if (*by, *who) == (d.a, d.b))), "{hit:?}");
@@ -688,4 +703,86 @@ fn a_stagger_never_cuts_a_reload_short() {
     }
     assert!(d.events.iter().any(|e| matches!(e, Event::SpellBurst { met: 1, .. })), "{:?}", d.events);
     assert!(!reeled);
+}
+
+fn craft(d: &mut Duel, who: PlayerId, recipe: &str) {
+    let recipe = d.w.content().find_recipe(recipe).unwrap();
+    d.act(who, PlayerCommand::CraftByHand { recipe, times: 1 }).unwrap();
+    d.run(10);
+}
+
+fn held(d: &Duel, who: PlayerId, item: &str) -> u32 {
+    let item = d.w.content().find_item(item).unwrap();
+    let bag = &d.w.players().get(who).unwrap().bag;
+    bag.slots().iter().flatten().filter(|s| s.item == item).map(|s| s.amount).sum()
+}
+
+/// Armour and fine weapons are goods until somebody puts them on; then they are that player's pieces, which wear out
+/// and go to whoever strikes their wearer down.
+#[test]
+fn gear_is_made_owned_worn_out_and_taken() {
+    let mut d = Duel::new(true);
+    let want = [0, 0, 2, 0];
+    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: want }), Err(Refusal::NotEnoughItems {}));
+    let who = d.b;
+    craft(&mut d, who, "~riveted_shirt");
+    let who = d.a;
+    craft(&mut d, who, "~fine_longsword");
+    let had = held(&d, d.b, "riveted_shirt");
+    d.act(d.b, PlayerCommand::Equip { gear: want }).unwrap();
+    // one of them has become a piece, with the mark of the team
+    assert_eq!(held(&d, d.b, "riveted_shirt"), had - 1);
+    let team = d.w.players().get(d.b).unwrap().team;
+    let [shirt] = d.w.pieces(d.b) else { panic!() };
+    assert_eq!((shirt.maker, shirt.left), (team, 30));
+    // choosing the sword takes up the fine one in the bag
+    d.act(d.a, PlayerCommand::Equip { gear: [0; 4] }).unwrap();
+    assert!(d.w.fights().gear(d.a).fine);
+    // not a wish: nobody has a fine one by asking
+    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: [0x80, 0, 2, 0] }), Ok(()));
+    assert!(!d.w.fights().gear(d.b).fine);
+    assert!(d.w.imbalance().is_empty());
+
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(60);
+    let mut fell = false;
+    for _ in 0..30 {
+        d.near();
+        let hit = d.strike(None);
+        if hit.iter().any(|e| matches!(e, Event::Fell { who, .. } if *who == d.b)) {
+            fell = true;
+            break;
+        }
+    }
+    assert!(fell);
+    // the shirt has felt the blows on the body, and is the winner's now, still with its maker's mark
+    assert!(d.w.pieces(d.b).is_empty());
+    assert_eq!(d.w.fights().gear(d.b).armour, [0; 3]);
+    let shirt = d.w.content().find_item("riveted_shirt").unwrap();
+    let taken = d.w.pieces(d.a).iter().find(|p| p.item == shirt).unwrap();
+    assert!(taken.maker == team && taken.left < 30, "{taken:?}");
+    let sword = d.w.content().find_item("fine_longsword").unwrap();
+    assert!(d.w.pieces(d.a).iter().any(|p| p.item == sword && p.left < 60));
+
+    let again = loaded(&d.w, &d.w.sections()).unwrap();
+    assert_eq!(again.pieces(d.a), d.w.pieces(d.a));
+    assert_eq!(again.fights().gear(d.a), d.w.fights().gear(d.a));
+}
+
+/// A piece that has given its last blow is gone, and so is what it did.
+#[test]
+fn a_worn_out_piece_is_gone() {
+    let mut c = easy_content(true);
+    c.balance.insert("fight_wounds_at_home".into(), 1);
+    c.balance.insert("gear_wear_weapon".into(), 1);
+    let mut d = Duel::with(c);
+    let who = d.a;
+    craft(&mut d, who, "~fine_longsword");
+    d.act(d.a, PlayerCommand::Equip { gear: [0; 4] }).unwrap();
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.run(60);
+    let hit = d.strike(None);
+    assert!(hit.iter().any(|e| matches!(e, Event::Struck { .. })), "{hit:?}");
+    assert!(d.w.pieces(d.a).is_empty() && !d.w.fights().gear(d.a).fine);
+    assert!(!d.w.fights().fighter(d.a).unwrap().gear.fine);
 }

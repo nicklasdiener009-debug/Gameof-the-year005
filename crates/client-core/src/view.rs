@@ -13,7 +13,7 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, Unlock, UnlockId};
 use ff_hands::{Section, What};
-use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
+use ff_protocol::{BodyNews, CartTrip, End, JoinCode, Moving, PieceSeen, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -181,6 +181,8 @@ pub struct View {
     pub health: Health,
     /// What the own player fights with and wears: weapon, head, body, limbs, as `ff_combat` counts them.
     pub gear: [u8; 4],
+    /// The pieces of gear the own player owns.
+    pub pieces: Vec<PieceSeen>,
     /// In steps of 3 degrees, as in `ff_protocol::Move`.
     pub look_up: i8,
     /// Of the own player.
@@ -230,6 +232,7 @@ impl View {
             swords: vec![],
             health: Health::default(),
             gear: [0; 4],
+            pieces: vec![],
             look_up: 0,
             does: BodyNews::nothing(PlayerId(0)),
             others: vec![],

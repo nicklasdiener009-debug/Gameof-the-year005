@@ -211,13 +211,30 @@ fn what_each_chose_reaches_both_and_stays() {
     let mut s = Stage::with("gear", FAST, easy_content());
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
     let axe_in_plate = [1, 3, 3, 3];
-    a.raw.command(1, PlayerCommand::Equip { gear: axe_in_plate });
-    a.raw.command(2, PlayerCommand::Draw {});
-    a.raw.command(3, PlayerCommand::Equip { gear: [2, 0, 0, 0] });
-    a.raw.until(&mut s, "answers", |r| r.answer(3).is_some());
-    assert_eq!(a.raw.answer(1), Some(Answer::Done {}));
+    // Ada makes three pieces of plate
+    for (n, piece) in ["~plate_helm", "~plate_breast", "~plate_legs"].into_iter().enumerate() {
+        let recipe = s.server().game().world.content().find_recipe(piece).unwrap();
+        a.raw.command(1 + n as u32, PlayerCommand::CraftByHand { recipe, times: 1 });
+    }
+    for _ in 0..30 {
+        s.frame();
+    }
+    a.raw.command(4, PlayerCommand::Equip { gear: axe_in_plate });
+    a.raw.command(5, PlayerCommand::Draw {});
+    a.raw.command(6, PlayerCommand::Equip { gear: [2, 0, 0, 0] });
+    a.raw.until(&mut s, "answers", |r| r.answer(6).is_some());
+    assert_eq!(a.raw.answer(4), Some(Answer::Done {}));
     // not with a sword drawn
-    assert_eq!(a.raw.answer(3), Some(Answer::Refused { why: Refusal::Busy {} }));
+    assert_eq!(a.raw.answer(6), Some(Answer::Refused { why: Refusal::Busy {} }));
+    // three pieces of her own, and nobody else is told of them
+    let pieces = |one: &Sword| {
+        one.raw.heard.iter().rev().find_map(|m| match m {
+            ServerMessage::Pieces { list } => Some(list.iter().map(|p| (p.maker, p.left)).collect::<Vec<_>>()),
+            _ => None,
+        })
+    };
+    let team = s.server().game().world.players().get(a.id).unwrap().team;
+    assert_eq!((pieces(&a), pieces(&b)), (Some(vec![(team, 30); 3]), None));
     let gear = |one: &Sword| {
         one.raw.heard.iter().rev().find_map(|m| match m {
             ServerMessage::Gear { gear } => Some(*gear),
@@ -243,6 +260,7 @@ fn what_each_chose_reaches_both_and_stays() {
     let world = &s.server().game().world;
     assert_eq!(world.fights().gear(a.id).bytes(), axe_in_plate);
     assert_eq!(world.fights().fighter(a.id).unwrap().gear.bytes(), axe_in_plate);
+    assert_eq!(world.pieces(a.id).len(), 3);
 }
 
 #[test]
@@ -251,8 +269,13 @@ fn an_arrow_is_told_to_both() {
     content.balance.insert("fight_wounds_at_home".into(), 1);
     let mut s = Stage::with("bow", FAST, content);
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
-    a.raw.command(1, PlayerCommand::Equip { gear: [ff_combat::BOW, 0, 0, 0] });
-    a.raw.command(2, PlayerCommand::Draw {});
+    let arrows = s.server().game().world.content().find_recipe("~arrow").unwrap();
+    a.raw.command(1, PlayerCommand::CraftByHand { recipe: arrows, times: 1 });
+    for _ in 0..30 {
+        s.frame();
+    }
+    a.raw.command(2, PlayerCommand::Equip { gear: [ff_combat::BOW, 0, 0, 0] });
+    a.raw.command(3, PlayerCommand::Draw {});
     b.raw.command(1, PlayerCommand::Draw {});
     // both walk towards each other, then Ada draws the bow and lets go
     for n in 0..3000 {

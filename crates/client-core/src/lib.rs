@@ -91,6 +91,20 @@ pub struct MirrorReport {
     pub confirmed: u64,
 }
 
+/// One choice on the gear screen that takes goods: which of the four it sets (the weapon, head, body, limbs) and to what.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Armed {
+    pub sets: u8,
+    pub choice: u8,
+    /// Goods of it in the bag.
+    pub bag: u32,
+    /// Own pieces of it, and the blows the one in use has left.
+    pub own: u32,
+    pub left: u16,
+    /// The number, from 1, of the team whose mark the piece in use carries, when it is not the own.
+    pub mark: u16,
+}
+
 pub struct Client {
     view: View,
     source: Source,
@@ -320,6 +334,27 @@ impl Client {
     /// Weapon, head, body and limbs, as the server last said.
     pub fn gear(&self) -> [u8; 4] {
         self.view.gear
+    }
+
+    /// Every good from which gear is put on, with what the player has of it: in the bag and as own pieces.
+    pub fn armory(&self) -> Vec<Armed> {
+        let (content, own) = (&self.view.content, self.view.team);
+        let armour = (0..3).flat_map(|part| {
+            (1..ff_combat::MAKES.len() as u8)
+                .map(move |make| (part + 1, make, ff_combat::armour_item(part.into(), make)))
+        });
+        let weapons = (0..ff_combat::WEAPONS.len() as u8).map(|w| (0, w, ff_combat::fine_item(w)));
+        let has = |(sets, choice, name): (u8, u8, Option<&str>)| {
+            let item = content.find_item(name?)?;
+            let bag = self.slots().iter().flatten().filter(|s| s.item == item).map(|s| s.amount).sum();
+            let pieces = self.view.pieces.iter().filter(|p| p.item == item);
+            // the most worn one is in use
+            let used = pieces.clone().min_by_key(|p| p.left);
+            let mark = used.map_or(0, |p| if p.maker == own { 0 } else { p.maker.0 + 1 });
+            let (count, left) = (pieces.count() as u32, used.map_or(0, |p| p.left));
+            Some(Armed { sets, choice, bag, own: count, left, mark })
+        };
+        armour.chain(weapons).filter_map(has).collect()
     }
 
     /// How fast an arrow sinks.

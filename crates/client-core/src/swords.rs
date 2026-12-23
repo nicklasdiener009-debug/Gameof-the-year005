@@ -177,7 +177,7 @@ fn sword(s: &crate::Sword, me: Option<ff_api::PlayerId>) -> FfSword {
         length: seconds(length.into()),
         side: s.side.into(),
         own: (Some(s.player) == me).into(),
-        weapon: s.gear[0].into(),
+        weapon: (s.gear[0] & !ff_combat::FINE).into(),
         armour: [s.gear[1], s.gear[2], s.gear[3]].map(u32::from),
     }
 }

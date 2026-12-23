@@ -8,6 +8,8 @@ use ff_content::{ClockId, ItemId, StageId, TransportId, UnlockId};
 
 pub const MOST_SLOTS: usize = 256;
 const LIST_BYTES: usize = 64 * 1024;
+/// Three of every kind of piece there is.
+const MOST_PIECES: usize = 48;
 const MOST_ENTRIES: usize = 4096;
 const MOST_BODIES: usize = 128;
 /// A road has at most 16 points between two yards.
@@ -94,6 +96,8 @@ messages! {
         /// What this player fights with and wears, see `PlayerCommand::Equip`. Whenever it changes, and after
         /// `Welcome` unless it is the plain sword and clothes.
         33 Gear { gear: [u8; 4] } Reliable 8;
+        /// All the pieces of gear this player owns. Whenever that changes, and after `Welcome` unless there are none.
+        43 Pieces { list: Vec<PieceSeen> } Reliable 512;
     }
 }
 
@@ -170,6 +174,17 @@ wire_struct! {
         pub place: MountPlace,
         /// Item and amount, in rising order. Only for those who may open it.
         pub luggage: Option<Vec<(ItemId, u32)>>,
+    }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct PieceSeen {
+        pub item: ItemId,
+        /// The team whose maker's mark it carries.
+        pub maker: TeamId,
+        /// The blows it can still take or give.
+        pub left: u16,
     }
 }
 
@@ -485,6 +500,7 @@ impl ServerMessage {
                     })
             }
             Self::Bag { slots } => slots.len() <= MOST_SLOTS,
+            Self::Pieces { list } => list.len() <= MOST_PIECES,
             Self::Bodies { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|b| good_look(b.look_up)),
             Self::Doing { step, list } => crate::doing::fits(*step, list),
             Self::Mounts { list, gone, .. } => {

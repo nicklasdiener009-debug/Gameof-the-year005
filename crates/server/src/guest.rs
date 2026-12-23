@@ -12,7 +12,7 @@ use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving,
-    Numbered, Offer, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Numbered, Offer, OwnBody, ParcelSeen, PieceSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -170,6 +170,8 @@ pub struct Guest {
     health: Option<ServerMessage>,
     /// What was last said in `Gear`.
     gear: [u8; 4],
+    /// What was last said in `Pieces`.
+    pieces: Vec<PieceSeen>,
 }
 
 fn team_news(game: &Game, team: TeamId) -> TeamNews {
@@ -246,6 +248,7 @@ impl Guest {
             fights_over: 0,
             health: None,
             gear: [0; 4],
+            pieces: vec![],
         }
     }
 
@@ -361,6 +364,12 @@ impl Guest {
         if gear != self.gear {
             self.gear = gear;
             out.push(ServerMessage::Gear { gear });
+        }
+        let seen = |p: &ff_world::Piece| PieceSeen { item: p.item, maker: p.maker, left: p.left };
+        let pieces: Vec<PieceSeen> = world.pieces(self.player).iter().map(seen).collect();
+        if pieces != self.pieces {
+            self.pieces.clone_from(&pieces);
+            out.push(ServerMessage::Pieces { list: pieces });
         }
         let health = fights::health(world, self.player);
         if health != self.health {

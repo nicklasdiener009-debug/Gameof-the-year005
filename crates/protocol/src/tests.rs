@@ -276,6 +276,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![32, 1, 7, 2, 1, 4, 1, 3, 50, 1, 6],
         ),
         (Gear { gear: [1, 2, 3, 0] }, Reliable, vec![33, 1, 2, 3, 0]),
+        (
+            Pieces { list: vec![PieceSeen { item: ItemId(3), maker: TeamId(2), left: 30 }] },
+            Reliable,
+            vec![43, 1, 3, 2, 30],
+        ),
     ]
 }
 

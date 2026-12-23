@@ -162,7 +162,7 @@ impl World {
             let away = maths::v(i64::from(at.x) - i64::from(pos.x), 0, i64::from(pos.z) - i64::from(at.z));
             let died = burst(&self.fights.rules, &mut struck, &numbers, damage, away);
             let chest = pos.plus(Pos::new(0, 1200, 0));
-            self.blow_done((cast.by, who, chest), (place, struck), (1, damage, died));
+            self.blow_done((cast.by, who, chest), (place, struck), (1, damage, died), None);
         }
         let event = Event::SpellBurst { by: cast.by, pos: at, spell: cast.spell, met: count };
         self.events.push((Audience::Place { pos: at }, event));

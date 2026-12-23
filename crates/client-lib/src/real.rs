@@ -371,6 +371,11 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     }
     game.deeds = deeds(client);
     game.gear = client.gear();
+    let armed = |a: ff_client_core::Armed| {
+        let ff_client_core::Armed { sets, choice, bag, own, left, mark } = a;
+        ff_screens::Armed { sets, choice, bag, own, left, mark }
+    };
+    game.armory = client.armory().into_iter().map(armed).collect();
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
         // All of the own machines that are in sight.

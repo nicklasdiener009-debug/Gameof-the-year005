@@ -21,7 +21,7 @@
 **Next:**
 1. Raids and expeditions put their rules into `World::may_hurt`, how long somebody lies there, and who heals.
 2. Live fighters in `FFCombat` instead of the recording, from `FfFrame.fights`.
-3. Colours of weapons from the rules area; making weapons, armour and arrows in the factory.
+3. Colours of weapons from the rules area. Gear as goods (`crates/world/src/gear.rs`, save section 28, message `Pieces`) has no mending, and pieces don't travel to other worlds.
 
 **Watch out:** A player who comes back gets a new delay from nothing, so the server must limit coming back or keep the old one. Eight fighters take about 0.4 ms a step, sixteen in one crowd under 2, forty 5 to 8 and at worst 18 (a step lasts 16.7). A world has 20 players, so that is enough; skipping pairs that can't touch was tried and gained only 17%.
 

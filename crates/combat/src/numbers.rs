@@ -217,8 +217,26 @@ pub const SHIELD: u8 = 6;
 pub const GALE: u8 = 7;
 /// The makes of armour, as `Gear::armour` counts them.
 pub const MAKES: [&str; 4] = ["work", "padded", "riveted", "plate"];
+/// The bit of a weapon's byte that says that it is a fine one.
+pub const FINE: u8 = 0x80;
+
+/// The goods from which a piece of armour is put on, by head, body or limbs and by make. Work clothes are free.
+pub fn armour_item(part: usize, make: u8) -> Option<&'static str> {
+    const ITEMS: [[&str; 3]; 3] = [
+        ["padded_cap", "riveted_coif", "plate_helm"],
+        ["padded_jack", "riveted_shirt", "plate_breast"],
+        ["padded_hose", "riveted_hose", "plate_legs"],
+    ];
+    ITEMS.get(part)?.get(usize::from(make).checked_sub(1)?).copied()
+}
+
+/// The goods from which a weapon is a fine one. A plain weapon is free; fists and staves are never fine.
+pub fn fine_item(weapon: u8) -> Option<&'static str> {
+    const ITEMS: [&str; 7] = ["fine_longsword", "fine_axe", "fine_mace", "fine_dagger", "", "fine_bow", "fine_shield"];
+    ITEMS.get(usize::from(weapon)).copied().filter(|item| !item.is_empty())
+}
 /// The piece that covers each part of the body: head, body or limbs.
-const PIECE: [usize; 7] = [0, 1, 1, 2, 2, 2, 2];
+pub const PIECE: [usize; 7] = [0, 1, 1, 2, 2, 2, 2];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Rules {
@@ -229,6 +247,8 @@ pub struct Rules {
     pub casting: Casting,
     pub armour: [Make; 4],
     pub strength_pct: Strength,
+    /// What a blow of a fine weapon takes, in percent of the plain one's.
+    pub fine_pct: i64,
     pub limits: Limits,
     pub arms: Arms,
     pub contact: Touch,
@@ -284,6 +304,8 @@ impl Rules {
             weapons: Default::default(),
             armour: Default::default(),
             strength_pct: Strength::read(content)?,
+            // content from before there were fine weapons knows no difference
+            fine_pct: number(content, "fine_damage_pct").unwrap_or(100),
             limits: Limits::read(content)?,
             arms: Arms::read(content)?,
             contact: Touch::read(content)?,

@@ -15,6 +15,8 @@ const ROWS: [(&str, &[&str], usize, u64); 5] = [
     ("gear.body", MAKES, 2, 0),
     ("gear.limbs", MAKES, 3, 0),
 ];
+/// The bit of the weapon that says it is a fine one, as `ff-combat` sets it.
+const FINE: u64 = 0x80;
 const STAVES: &[&str] = &["gear.gale", "gear.frost", "gear.ember"];
 const WEAPONS: &[&str] =
     &["gear.longsword", "gear.axe", "gear.mace", "gear.dagger", "gear.fists", "gear.bow", "gear.shield"];
@@ -24,12 +26,41 @@ const MAKES: &[&str] = &["gear.work", "gear.padded", "gear.riveted", "gear.plate
 pub struct Gear {
     /// Weapon, head, body, limbs.
     worn: [u64; 4],
+    /// The weapon in the hand is a fine one.
+    fine: bool,
+    /// What there is of every good that gear is put on from, as the core answered.
+    armory: Vec<serde_json::Value>,
 }
 
 impl Gear {
     pub fn refresh(&mut self, door: &dyn Door) {
         let answer = door.ask(&json!({"ask": "gear"}));
         self.worn = std::array::from_fn(|i| answer["gear"][i].as_u64().unwrap_or(0));
+        (self.fine, self.worn[0]) = (self.worn[0] & FINE != 0, self.worn[0] & !FINE);
+        self.armory = answer["armory"].as_array().cloned().unwrap_or_default();
+    }
+
+    /// The line under a choice: what there is of the goods it takes. `None` for the free ones.
+    fn holds(&self, kit: &Kit, sets: usize, choice: u64) -> Option<String> {
+        let is = |a: &&serde_json::Value| a["sets"] == sets as u64 && a["choice"] == choice;
+        let of = self.armory.iter().find(is)?;
+        let number = |key: &str| of[key].as_u64().unwrap_or(0).to_string();
+        let gaps = [("left", number("left")), ("n", number("bag")), ("team", number("mark"))];
+        let gaps = gaps.each_ref().map(|(gap, words)| (*gap, words.as_str()));
+        let key = if of["own"] != 0 {
+            if of["mark"] != 0 {
+                "gear.theirs"
+            } else {
+                "gear.own"
+            }
+        } else if of["bag"] != 0 {
+            "gear.bag"
+        } else if sets == 0 {
+            return None;
+        } else {
+            "gear.none"
+        };
+        Some(kit.words.with(key, &gaps))
     }
 
     pub fn show(&self, ui: &mut Ui, kit: &Kit) -> Next {
@@ -48,7 +79,13 @@ impl Gear {
                 let kind = if chosen { Kind::Main } else { Kind::Plain };
                 // the same words stand in three rows
                 let pressed = ui.push_id(row, |ui| kit.button_at(ui, place, &kit.say(choice), kind, true)).inner;
-                if pressed.clicked() && !chosen {
+                if let Some(words) = self.holds(kit, *sets, first + i as u64) {
+                    let under = egui::pos2(place.center().x, place.bottom() + 2.0);
+                    kit.write(&p, under, egui::Align2::CENTER_TOP, &words, 13.0, SOFT, Weight::Regular);
+                }
+                // choosing the plain weapon again takes up a fine one that has come into the bag
+                let better = *sets == 0 && !self.fine && self.holds(kit, 0, first + i as u64).is_some();
+                if pressed.clicked() && (!chosen || better) {
                     let mut gear = self.worn;
                     gear[*sets] = first + i as u64;
                     next = Next::Wishes(vec![json!({"do": "equip", "gear": gear})]);

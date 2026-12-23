@@ -508,7 +508,12 @@ pub fn damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
     let k = &r.strike;
     let open = if struck.is_open() { k.open_pct } else { 100 };
     let stab = if by.stab { k.stab_pct } else { 100 };
-    r.weapon(by).full_damage * r.part_pct[part] / 100 * open / 100 * stab * r.lets(by, struck, part) / 100
+    let plain = r.weapon(by).full_damage * r.part_pct[part] / 100 * open / 100 * stab * r.lets(by, struck, part) / 100;
+    if !by.gear.fine {
+        return plain;
+    }
+    // a fine weapon takes a little more, but never turns a blow into one that takes more than 45 percent of a life
+    (plain * r.fine_pct / 100).min(plain.max(r.life * 45))
 }
 /// Server only: takes life, wears down the part that was hit, pushes the body. Returns true if this killed.
 /// Death comes only from the whole life running out, so no single place on the body is deadly by itself.

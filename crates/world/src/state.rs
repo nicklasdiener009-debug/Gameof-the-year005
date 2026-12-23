@@ -39,11 +39,13 @@ const GEAR: u32 = 15;
 const ARROWS: u32 = 19;
 /// Spells on their way. Only there when there are some.
 const SPELLS: u32 = 23;
+/// The pieces of gear that players own. Only there when somebody owns one.
+const PIECES: u32 = 28;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 16] = [
+const LAYOUTS: [(u32, u16); 17] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -60,8 +62,9 @@ const LAYOUTS: [(u32, u16); 16] = [
     (GEAR, 1),
     (ARROWS, 1),
     (SPELLS, 1),
+    (PIECES, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 7;
+const SITES_FROM: usize = LAYOUTS.len() - 8;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -116,6 +119,7 @@ impl World {
             self.fights.has_gear(),
             !self.fights.arrows().is_empty(),
             !self.fights.spells().is_empty(),
+            self.fights.has_pieces(),
         ];
         (0..there.len()).filter(|i| there[*i]).map(|i| SITES_FROM + 1 + i).collect()
     }
@@ -151,6 +155,7 @@ impl World {
             RAIDS => self.hours.write(out),
             FIGHTS => self.fights.write(out),
             GEAR => self.fights.write_gear(out),
+            PIECES => self.fights.write_pieces(out),
             ARROWS => self.fights.write_arrows(out),
             SPELLS => self.fights.write_spells(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
@@ -179,6 +184,7 @@ impl World {
         let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
         let gear = parts.remove(&(GEAR, 0));
+        let pieces = parts.remove(&(PIECES, 0));
         let arrows = parts.remove(&(ARROWS, 0));
         let spells = parts.remove(&(SPELLS, 0));
         let mut part =
@@ -216,6 +222,9 @@ impl World {
         if let Some(bytes) = gear {
             read("gear", bytes, None, |r| world.fights.read_gear(r))?;
         }
+        if let Some(bytes) = pieces {
+            read("pieces", bytes, names, |r| world.fights.read_pieces(&c, r))?;
+        }
         if let Some(bytes) = arrows {
             read("arrows", bytes, None, |r| world.fights.read_arrows(step, r))?;
         }
@@ -243,6 +252,12 @@ impl World {
             return Err("building: two teams on one site".into());
         }
         world.fits_together()?;
+        // Gear chosen before it took goods is left off. On an expedition it may be worn from the pocket, and is looked at
+        // again when a sword is drawn.
+        if world.expedition.is_none() {
+            let chosen: Vec<PlayerId> = world.fights.gear.keys().copied().collect();
+            chosen.into_iter().for_each(|id| world.take_off_missing(id));
+        }
         if world.expedition.is_some() && !world.imbalance().is_empty() {
             return Err("round: goods do not balance".into());
         }

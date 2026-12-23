@@ -42,6 +42,8 @@ pub(crate) fn along(a: Pos, b: Pos, part: i64) -> Pos {
     Pos::new(go(a.x, b.x), go(a.y, b.y), go(a.z, b.z))
 }
 
+const ARROW: &str = "arrow";
+
 impl World {
     /// Whoever let go of a drawn bow in this step sends an arrow.
     pub(crate) fn loose(&mut self, shots: Vec<(PlayerId, Field, Fighter, i64, i64)>) {
@@ -61,6 +63,13 @@ impl World {
             let speed_now = Pos::new(-way(d.x, speed), way(d.y, speed), way(d.z, speed));
             let shoulder = field.stands(&f).0.plus(Pos::new(0, UP_MM, 0));
             let at = shoulder.plus(Pos::new(-way(d.x, OUT_MM), way(d.y, OUT_MM), way(d.z, OUT_MM)));
+            // content from before there were arrows asks for none
+            if let Some(item) = self.content.find_item(ARROW) {
+                if self.players.bag_mut(by).is_none_or(|bag| bag.take(&vec![(item, 1)]).is_err()) {
+                    continue;
+                }
+                self.count(|b| &mut b.used, &[(item, 1)]);
+            }
             if self.fights.arrows.len() >= MOST_ARROWS {
                 self.fights.arrows.remove(0);
             }
@@ -163,6 +172,7 @@ impl World {
         (by, who, at): (PlayerId, PlayerId, Pos),
         (place, struck): (Option<(usize, usize)>, Fighter),
         (part, damage, died): (usize, i64, bool),
+        weapon: Option<u8>,
     ) {
         if let Some((g, i)) = place {
             self.fights.groups[g].fight.fighters[i] = struck;
@@ -173,6 +183,7 @@ impl World {
             Event::Struck { by, who, part: part as u8, damage: damage_u32, pos: at },
         ));
         if damage > 0 {
+            self.worn(by, who, part, weapon);
             self.fights.note(who, &struck, self.step);
             let now = self.tick();
             match &mut self.expedition {
@@ -181,6 +192,7 @@ impl World {
             }
         }
         if died {
+            self.looted(by, who);
             self.events.push((Audience::Place { pos: at }, Event::Fell { who, by }));
             if self.expedition.is_some() {
                 self.died(who);
@@ -221,6 +233,6 @@ impl World {
         let way = maths::v(-i64::from(arrow.speed.x), 0, i64::from(arrow.speed.z));
         // also one that only pushes breaks what was begun
         let died = wound(&self.fights.rules, &mut struck, part, damage, way);
-        self.blow_done((by, who, at), (place, struck), (part, damage, died));
+        self.blow_done((by, who, at), (place, struck), (part, damage, died), Some(BOW));
     }
 }
