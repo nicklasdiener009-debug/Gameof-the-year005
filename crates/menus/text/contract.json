@@ -1,0 +1,19 @@
+{
+	"contract.title": "Trade contract",
+	"contract.none": "The wharf has no order for your team this hour.",
+	"contract.pays": "Pays {n} coins",
+	"contract.part": "And a machine part",
+	"contract.drawing": "And a new drawing",
+	"contract.delivered": "Handed over: {have} of {all}",
+	"contract.by_half": "{n} by the half hour, in {time}",
+	"contract.by_end": "All {n} within {time}",
+	"contract.ready": "Fresh from your machines: {n}",
+	"contract.have": "In your bag: {n}",
+	"contract.at_market": "Stand at your Market Hall.",
+	"contract.take_by": "Take it within {time}",
+	"contract.rule": "Only goods your machines make after you take it count.",
+	"contract.passed": "Too late to take this one.",
+	"contract.accept": "Take the order",
+	"contract.deliver": "Hand over {n}",
+	"contract.minutes": "{m}:{s}"
+}

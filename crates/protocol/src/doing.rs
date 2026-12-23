@@ -63,6 +63,8 @@ impl Doing {
             | Put { entity, .. }
             | Sell { market: entity, .. }
             | Buy { market: entity, .. }
+            | AcceptOrder { market: entity, .. }
+            | DeliverOrder { market: entity, .. }
             | PlacePart { machine: entity, .. }
             | SetPart { machine: entity, .. } => (Self::Working {}, Some(entity)),
             Mine { .. } => (Self::Gathering {}, None),

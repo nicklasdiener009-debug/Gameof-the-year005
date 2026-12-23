@@ -36,7 +36,8 @@
     "Clashed": "blade_clash",
     "Fell": "body_falls",
     "GotUp": "armour_leather",
-    "NewBreath": "breath"
+    "NewBreath": "breath",
+    "OrderNews": "market_coins"
   },
   "PlayerCommand": {
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
@@ -52,6 +53,8 @@
     "GiveForUnlock": "part_set",
     "GiveForStage": "part_set",
     "Sell": "market_coins",
+    "AcceptOrder": "part_set",
+    "DeliverOrder": "part_set",
     "Buy": "market_coins",
     "StopCrafting": "menu_press",
     "SetSpeed": {"silent": "heard as SiteChange.SetSpeed"},

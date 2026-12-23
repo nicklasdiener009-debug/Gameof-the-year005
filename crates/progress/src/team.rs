@@ -142,6 +142,10 @@ impl TeamProgress {
     pub fn finished(&self) -> bool {
         self.finished
     }
+    /// The share of a full delivery this team makes, in percent: the most its size has been.
+    pub fn delivery_pct(&self) -> u16 {
+        self.delivery_pct
+    }
     pub fn coins(&self) -> u64 {
         self.coins
     }

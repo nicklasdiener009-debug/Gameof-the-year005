@@ -196,7 +196,9 @@ impl Offline {
             | PlayerCommand::GiveForUnlock { .. }
             | PlayerCommand::GiveForStage { .. }
             | PlayerCommand::Sell { .. }
-            | PlayerCommand::Buy { .. } => return Ok(()),
+            | PlayerCommand::Buy { .. }
+            | PlayerCommand::AcceptOrder { .. }
+            | PlayerCommand::DeliverOrder { .. } => return Ok(()),
             // Nobody raids on the made-up land.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}

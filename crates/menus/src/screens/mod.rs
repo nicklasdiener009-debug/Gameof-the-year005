@@ -3,6 +3,7 @@
 
 pub mod bag;
 pub mod build;
+pub mod contract;
 pub mod health;
 pub mod hud;
 pub mod link;

@@ -68,6 +68,8 @@ wire_struct! {
         pub families: BTreeSet<u16>,
         /// Good to the bell at which it was last completed.
         pub done: BTreeMap<ItemId, u64>,
+        /// Half bells this seat has seen, plus one; 0 before the first.
+        pub seen: u64,
     }
 }
 
@@ -98,6 +100,13 @@ pub enum Refused {
     TooMany,
     /// More than the machines have made for it.
     NotFresh,
+}
+
+/// What happened to a seat's order as time passed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Passed {
+    Posted(ItemId),
+    Missed(ItemId),
 }
 
 /// Paid once, with the last delivery.
@@ -183,6 +192,28 @@ impl Seat {
             ready: 0,
         });
         true
+    }
+
+    /// Brings the seat to half bell `half` (two to a bell, from 0). `post` is
+    /// asked for the order of each bell the seat newly reaches.
+    pub fn advance(&mut self, half: u64, mut post: impl FnMut(&mut Self, u64) -> bool) -> Vec<Passed> {
+        let mut passed = vec![];
+        if self.seen > half {
+            return passed;
+        }
+        let bell = half / 2;
+        // A bell is new for a seat that never saw one, or saw an earlier one.
+        let new_bell = self.seen == 0 || (self.seen - 1) / 2 < bell;
+        self.seen = half + 1;
+        if new_bell {
+            passed.extend(self.close().map(Passed::Missed));
+            if post(self, bell) {
+                passed.extend(self.order.as_ref().map(|o| Passed::Posted(o.item)));
+            }
+        } else {
+            passed.extend(self.midpoint().map(Passed::Missed));
+        }
+        passed
     }
 
     /// `early` is whether less than a quarter of the bell has passed.
@@ -346,6 +377,17 @@ mod tests {
         seat.accept(true).unwrap();
         assert_eq!(seat.midpoint(), Some(ItemId(1)));
         assert_eq!(seat.order, None);
+    }
+
+    #[test]
+    fn time_passes_by_half_bells() {
+        let mut seat = Seat::default();
+        let post = |s: &mut Seat, bell| s.post(&TERMS, bell, 1, 100, &[good(1, 1, 100)]);
+        assert_eq!(seat.advance(0, post), [Passed::Posted(ItemId(1))]);
+        assert_eq!(seat.advance(0, post), []);
+        seat.accept(true).unwrap();
+        assert_eq!(seat.advance(1, post), [Passed::Missed(ItemId(1))]);
+        assert_eq!(seat.advance(2, post), [Passed::Posted(ItemId(1))]);
     }
 
     #[test]

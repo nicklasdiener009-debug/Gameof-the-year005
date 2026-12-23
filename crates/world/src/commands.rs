@@ -267,6 +267,10 @@ impl World {
             PlayerCommand::GiveForStage { item, amount } => self.give(who, Goal::Stage, Stack { item, amount }),
             PlayerCommand::Sell { market, item, amount } => self.sell(who, market, Stack { item, amount }),
             PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
+            PlayerCommand::AcceptOrder { market, item } => self.accept_order(who, market, item),
+            PlayerCommand::DeliverOrder { market, item, amount } => {
+                self.deliver_order(who, market, Stack { item, amount })
+            }
             // Words, not work: whatever the hands do goes on.
             PlayerCommand::SignUp { hour } => return self.sign_up(who, hour),
             PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
@@ -828,7 +832,7 @@ impl World {
         Ok(())
     }
 
-    fn at_market(&self, who: Who, market: EntityId) -> Result<(), Refusal> {
+    pub(crate) fn at_market(&self, who: Who, market: EntityId) -> Result<(), Refusal> {
         self.own(who, market, HAND_REACH_MM)?;
         let hall = self.content.find_machine(MARKET);
         match self.building.get(market).map(|b| &b.shape) {

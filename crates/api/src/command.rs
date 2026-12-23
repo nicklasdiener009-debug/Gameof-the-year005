@@ -107,6 +107,10 @@ wire_enum! {
         /// What doesn't fit into the bag waits in a parcel at the player's feet; `Take`
         /// empties it. Horses and hand carts too, but no carts on routes and no routes.
         39 RemoveMany { entities: Marked },
+        /// Takes the order the wharf posted to the team, at its Market Hall.
+        52 AcceptOrder { market: EntityId, item: ItemId },
+        /// Hands goods from the bag over for that order.
+        53 DeliverOrder { market: EntityId, item: ItemId, amount: u32 },
     }
 }
 

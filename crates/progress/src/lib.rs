@@ -207,6 +207,13 @@ impl Progress {
         self.change(team)?.sell(content, items)
     }
 
+    /// Coins the team earned other than by selling.
+    pub fn pay(&mut self, team: TeamId, coins: u64) -> Result<(), Refusal> {
+        let team = self.change(team)?;
+        team.coins = team.coins.checked_add(coins).ok_or(Refusal::NoRoom {})?;
+        Ok(())
+    }
+
     /// Buys from the market. Returns the coins paid. The caller hands the goods over, and
     /// checks before that there is room for them.
     pub fn buy(

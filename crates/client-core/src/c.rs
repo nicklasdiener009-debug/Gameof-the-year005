@@ -1161,6 +1161,8 @@ impl FfClient {
                 Event::Unlocked { unlock } => (new.what, new.item) = (9, unlock.0.into()),
                 Event::StageReached { stage } => (new.what, new.item) = (10, stage.0.into()),
                 Event::Finished {} => new.what = 11,
+                // The contract itself is in the team's news.
+                Event::OrderNews { .. } => return,
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
                 // They are in `fights`.

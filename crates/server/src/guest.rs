@@ -12,7 +12,7 @@ use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CartSeen, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving, Numbered,
-    Offer, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Offer, OrderNews, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -183,6 +183,25 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
         offers: offers.iter().map(|o| Offer { item: o.item, price: o.price, left: o.left }).collect(),
         lessons: lessons.map(|l| LessonNews { unlock: l.unlock, done: l.done, have: l.have }).collect(),
         raid: raid_news(world.raid_news(team)),
+        order: world.order_view(team).map(order_news),
+    }
+}
+
+fn order_news(v: ff_world::OrderView) -> OrderNews {
+    let o = v.order;
+    OrderNews {
+        item: o.item,
+        need: o.need,
+        first: o.first,
+        delivered: o.delivered,
+        ready: o.ready,
+        accepted: o.accepted,
+        rank: o.rank,
+        coins: v.coins,
+        drawing: v.drawing,
+        half_ends: v.half_ends,
+        second: v.second,
+        accept_ends: v.accept_ends,
     }
 }
 

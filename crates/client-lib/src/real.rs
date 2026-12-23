@@ -313,6 +313,44 @@ fn raid(client: &Client) -> ff_screens::Raid {
     }
 }
 
+/// As the server has them.
+const HALL: &str = "market_hall";
+const HAND_REACH_MM: u64 = 6000;
+
+/// The Market Hall of the own team that is within reach.
+fn market(client: &Client) -> Option<EntityId> {
+    let content = client.content();
+    let hall = content.find_machine(HALL)?;
+    let me = client.me();
+    let near = client.building().all().filter_map(|(entity, built)| {
+        let fits = matches!(built.shape, Shape::Block { kind: BuildKind::Machine { id }, .. } if id == hall);
+        let far = client.building().distance(content, entity, me.pos)?;
+        (fits && built.team == client.team() && far <= HAND_REACH_MM).then_some((far, entity))
+    });
+    near.min().map(|(_, entity)| entity)
+}
+
+fn contract(client: &Client) -> ff_screens::Contract {
+    let Some(news) = &client.progress().order else { return Default::default() };
+    let seconds = |tick: u64| tick.saturating_sub(client.moment().0) as f64 / ff_base::TICKS_PER_SECOND as f64;
+    ff_screens::Contract {
+        item: client.content().item(news.item).map(|i| i.id.clone()).unwrap_or_default(),
+        need: news.need as f64,
+        first: news.first as f64,
+        delivered: news.delivered as f64,
+        ready: news.ready as f64,
+        have: client.bag().get(&news.item).copied().unwrap_or(0).into(),
+        accepted: news.accepted,
+        rank: news.rank,
+        coins: news.coins as f64,
+        drawing: news.drawing,
+        second: news.second,
+        half_s: seconds(news.half_ends),
+        accept_s: seconds(news.accept_ends),
+        at_market: market(client).is_some(),
+    }
+}
+
 /// Brings up to date what this question needs. `asked` are the machines a lesson is about: their
 /// state tells what to do next.
 fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<String>) {
@@ -334,6 +372,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     };
     game.offers = team.offers.iter().filter_map(offer).collect();
     game.raid = raid(client);
+    game.contract = contract(client);
     game.deeds = deeds(client);
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
@@ -614,6 +653,20 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         }
         "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
+        "contract_accept" => PlayerCommand::AcceptOrder {
+            market: market(client).ok_or("too_far")?,
+            item: client.progress().order.as_ref().ok_or("not_possible_here")?.item,
+        },
+        "contract_deliver" => {
+            let news = client.progress().order.as_ref().ok_or("not_possible_here")?;
+            let open = if news.second { news.need } else { news.first }.saturating_sub(news.delivered);
+            let amount = open.min(news.ready).min(carries(news.item).into());
+            PlayerCommand::DeliverOrder {
+                market: market(client).ok_or("too_far")?,
+                item: news.item,
+                amount: u32::try_from(amount).map_err(|_| "invalid")?,
+            }
+        }
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
         "stop_crafting" => PlayerCommand::StopCrafting {},
         "raid_agree" => match wish["yes"].as_bool() {

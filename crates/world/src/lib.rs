@@ -14,6 +14,7 @@ mod defences;
 mod fights;
 mod lessons;
 mod mounts;
+mod orders;
 mod parcels;
 mod raiders;
 mod raids;
@@ -37,6 +38,7 @@ use ff_factory::Factory;
 use ff_players::{Done, Player, Players};
 use ff_progress::Progress;
 use ff_terrain::Map;
+pub use orders::{Listed, OrderView};
 use raids::RaidHours;
 use sites::Sites;
 use std::collections::BTreeMap;
@@ -64,6 +66,7 @@ pub struct World {
     parcels: BTreeMap<EntityId, Parcel>,
     sites: Sites,
     hours: RaidHours,
+    contracts: orders::Contracts,
     expedition: Option<round::Expedition>,
     travel: Option<travel::Travel>,
     balance: BTreeMap<ItemId, Balance>,
@@ -103,6 +106,7 @@ impl World {
             parcels: BTreeMap::new(),
             sites,
             hours,
+            contracts: Default::default(),
             expedition: None,
             travel: None,
             balance: BTreeMap::new(),
@@ -167,6 +171,7 @@ impl World {
             self.factory.tick(&self.content);
             self.watch_sites();
             self.learn();
+            self.tick_orders();
             self.tick_raids();
             self.tick_raiders();
         }
