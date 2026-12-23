@@ -661,6 +661,22 @@ impl View {
 
     /// The price of a line of this way. For ghosts of lines that can't be built or aren't
     /// complete; the price that counts comes with the plan.
+    /// What laying a belt or lift anew takes from the bag and gives back to it. What both
+    /// prices share stays where it is.
+    pub fn swap_price(&self, entity: EntityId, kind: TransportId) -> Result<(Amounts, Amounts), Refusal> {
+        let mut due = self.building.plan_relay(&self.content, entity, kind)?.cost;
+        let mut back = self.building.cost(&self.content, entity).unwrap_or_default();
+        for (item, n) in &mut due {
+            for (_, r) in back.iter_mut().filter(|(i, _)| i == item) {
+                let shared = (*n).min(*r);
+                (*n, *r) = (*n - shared, *r - shared);
+            }
+        }
+        due.retain(|(_, n)| *n > 0);
+        back.retain(|(_, n)| *n > 0);
+        Ok((due, back))
+    }
+
     pub fn line_price(&self, kind: TransportId, points: &[Pos]) -> Amounts {
         let Some(t) = self.content.transport(kind) else { return vec![] };
         let long: u64 = points.windows(2).map(|p| p[0].distance(p[1])).sum();
@@ -739,7 +755,8 @@ impl View {
             PlayerCommand::Replace { entity, kind } => {
                 self.touch(*entity, BUILD_REACH_MM)?;
                 self.may(|u| u.transports.contains(kind))?;
-                self.building.plan_relay(&self.content, *entity, *kind)?;
+                let (due, _) = self.swap_price(*entity, *kind)?;
+                due.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
             }
             PlayerCommand::PlacePart { machine, item } => {
                 self.touch(*machine, HAND_REACH_MM)?;
