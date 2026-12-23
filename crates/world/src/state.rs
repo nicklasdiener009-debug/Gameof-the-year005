@@ -2,7 +2,7 @@
 
 use crate::{Fights, LoadError, World};
 use ff_animals::{Animals, Carts, Rules};
-use ff_api::{BuildKind, PlayerId, Refusal, SiteChange, SiteId};
+use ff_api::{BuildKind, Look, PlayerId, Refusal, SiteChange, SiteId};
 use ff_base::{wire_struct, Bad, Reader, Renumber, Section, Wire};
 use ff_building::{Building, Shape};
 use ff_content::{Content, ItemId};
@@ -40,11 +40,13 @@ const MARKET: u32 = 20;
 const CRESTS: u32 = 22;
 /// Chests at places that were taken from. Only there when there are some.
 const CACHES: u32 = 27;
+/// How players have chosen to look. Only there when somebody has chosen.
+const LOOKS: u32 = 26;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 16] = [
+const LAYOUTS: [(u32, u16); 17] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -61,6 +63,7 @@ const LAYOUTS: [(u32, u16); 16] = [
     (MARKET, 1),
     (CRESTS, 1),
     (CACHES, 1),
+    (LOOKS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -123,6 +126,7 @@ impl World {
             self.market_state().is_some(),
             !self.crests.is_empty(),
             !self.emptied.is_empty(),
+            !self.looks.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -158,6 +162,7 @@ impl World {
             MARKET => out.extend(self.market_state().expect("market section")),
             CRESTS => self.crests.put(out),
             CACHES => self.emptied.put(out),
+            LOOKS => self.looks.iter().map(|(p, look)| (*p, look.bytes())).collect::<BTreeMap<_, _>>().put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -183,6 +188,7 @@ impl World {
         let market = parts.remove(&(MARKET, 0));
         let crests = parts.remove(&(CRESTS, 0));
         let emptied = parts.remove(&(CACHES, 0));
+        let looks = parts.remove(&(LOOKS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -214,6 +220,12 @@ impl World {
         world.hours = read("raids", part(RAIDS, 0)?, names, |r| new.read(now, r))?;
         if let Ok(bytes) = part(FIGHTS, 0) {
             world.fights = read("fights", bytes, None, |r| Fights::read(&c, step, r))?;
+        }
+        if let Some(bytes) = looks {
+            for (player, look) in read::<BTreeMap<PlayerId, [u8; 3]>>("looks", bytes, None, Wire::get)? {
+                let look = Look::from_bytes(look).filter(|_| world.players.get(player).is_some());
+                world.looks.insert(player, look.ok_or("looks: a choice or a player that there is not")?);
+            }
         }
         world.break_again();
         if let Some(bytes) = trips {

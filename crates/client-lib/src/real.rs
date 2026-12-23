@@ -467,6 +467,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         game.clocks = clocks(client);
     }
     game.deeds = deeds(client);
+    game.look = client.me().does.look.bytes();
     let parcel = |(entity, p): (&EntityId, &ff_client_core::Parcel)| {
         let holds = p.items.iter().filter_map(|&(item, amount)| stack(&Stack { item, amount })).collect();
         ff_screens::Parcel { entity: entity.0.into(), holds }
@@ -835,6 +836,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
     let carried = client.bag();
     let carries = |i: ItemId| carried.get(&i).copied().unwrap_or(0);
     let one = match text("do") {
+        "look" => {
+            let chosen = serde_json::from_value(wish["look"].clone()).ok().and_then(ff_api::Look::from_bytes);
+            PlayerCommand::SetLook { look: chosen.ok_or("invalid")? }
+        }
         "set_recipe" => {
             let recipe = match text("recipe") {
                 "" => None,

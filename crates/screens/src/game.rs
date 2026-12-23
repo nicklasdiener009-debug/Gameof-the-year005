@@ -301,6 +301,8 @@ pub struct Game {
     pub machines: Vec<Standing>,
     pub lines: Vec<Line>,
     pub body: Vec<BodyPart>,
+    /// How the player chose to look: skin, without the cap, clothes dye.
+    pub look: [u8; 3],
     pub treatments: Vec<Treatment>,
     pub deeds: Deeds,
     pub raid: Raid,

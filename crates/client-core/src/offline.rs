@@ -109,7 +109,7 @@ impl Offline {
         self.show_vehicles(view);
         let tick = self.step / STEPS_PER_TICK;
         if view.does.doing != (Doing::Idle {}) && tick >= self.act_ends {
-            view.does = BodyNews { since: tick, ..BodyNews::nothing(view.does.player) };
+            view.does = BodyNews { since: tick, look: view.does.look, ..BodyNews::nothing(view.does.player) };
         }
         let steps = (self.step % STEPS_PER_TICK) as f32 + view.walker.part() as f32 / 1000.0;
         self.part = steps / STEPS_PER_TICK as f32;
@@ -132,6 +132,10 @@ impl Offline {
         let one = |v: &View, e| Ok((v.site_of(e).ok_or(Refusal::NoSuchThing {})?, e));
         let (site, change) = match command {
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => return self.build(view, &command),
+            PlayerCommand::SetLook { look } => {
+                view.does.look = look;
+                return Ok(());
+            }
             PlayerCommand::Remove { entity } => return self.remove(view, entity),
             PlayerCommand::Replace { entity, kind } => return self.relay(view, entity, kind),
             PlayerCommand::Refit { entity, kind } => return self.refit(view, entity, kind),

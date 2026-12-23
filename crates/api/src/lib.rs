@@ -8,7 +8,8 @@ mod space;
 mod trip;
 
 pub use command::{
-    crest_of, Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand, CRESTS,
+    crest_of, Axis, BuildKind, Command, Look, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand,
+    CRESTS,
 };
 pub use event::{Audience, Event};
 pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
@@ -199,9 +200,10 @@ mod tests {
                 &[50, 7, 1, 2, 10, 3, 200, 1],
             ),
             (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
+            (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (49, 51), (54, 55)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (49, 51), (54, 55), (58, 58)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
