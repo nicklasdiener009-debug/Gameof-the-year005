@@ -100,7 +100,7 @@ private:
 	void Hear(const FString& News);
 
 	FFFMenusSettings Settings;
-	/// Percent, by the names of the settings page: "sound", "machines" and "text".
+	/// Percent, by the names of the settings page: "sound", "machines", "music" and "text".
 	TMap<FString, double> Own;
 	TSharedPtr<SFFMenus> Widget;
 	/// Only its functions; the widget owns what is behind them.
