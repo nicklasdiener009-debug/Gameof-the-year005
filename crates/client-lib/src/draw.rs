@@ -2,12 +2,16 @@
 
 use ff_api::{BuildKind, EntityId, Ground};
 use ff_base::Pos;
+use ff_client_core::carts;
 use ff_client_core::{Client, MachineState, Near, NearMachine, NearStore, Shape};
 use ff_content::{Content, Flow, Form, ItemId, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
 use ff_drawing::{
     read, wrapped, Cycle, Load, Machine, Mover, OnBelt, Scene, State, Store, Table, Vec3, What, Work, TICK,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+/// Rails are laid in straight pieces about this long, so that they follow the land.
+const TRACK_PIECE_MM: f64 = 4000.0;
 
 /// Goods are drawn within this many metres of the player, every tick.
 const GOODS_WITHIN: f64 = 80.0;
@@ -43,6 +47,8 @@ pub struct Drawing {
     pipes: BTreeMap<u32, Flowing>,
     /// The models of horses and carts, looked up once.
     movers: BTreeMap<TransportId, Option<u32>>,
+    /// The rail routes that are laid, with the points they were laid through.
+    tracks: BTreeMap<EntityId, Vec<(i32, i32)>>,
     /// `None` after a shaft was built or taken away.
     drives: Option<Drives>,
     tick: Option<u64>,
@@ -96,6 +102,7 @@ impl Drawing {
             crests: vec![],
             pipes: BTreeMap::new(),
             movers: BTreeMap::new(),
+            tracks: BTreeMap::new(),
             drives: None,
             tick: None,
             now: 0.0,
@@ -134,6 +141,7 @@ impl Drawing {
         // From far away it draws with fewer copies.
         let [x, y, z] = client.me().feet.map(|mm| (mm / 1000.0) as f32);
         self.scene.look(Vec3::new(x, y, z));
+        self.lay_track(client);
         let movers = self.moving(client);
         let ground = |at: Vec3| client.land().height((at.x * 1000.0) as i32, (at.z * 1000.0) as i32) as f32 / 1000.0;
         self.scene.moving(self.now, Vec3::new(x, y, z), &movers, ground);
@@ -220,7 +228,7 @@ impl Drawing {
             return out;
         }
         let horse = (0..).map(TransportId).zip(&content.transports).find(|(_, t)| t.kind == TransportKind::Mount);
-        let Some(horse) = horse.and_then(|(id, _)| self.mover(content, id)) else { return out };
+        let horse = horse.and_then(|(id, _)| self.mover(content, id));
         for c in client.carts() {
             let Some(model) = self.mover(content, c.kind) else { continue };
             // At a stop goods come from the yard, or go there.
@@ -229,9 +237,16 @@ impl Drawing {
                 Shape::Block { pos, .. } => Some(metres(pos)),
                 Shape::Line { .. } => None,
             });
+            // Only a cart on the road has a horse in front.
+            let what = match (content.transport(c.kind).map(|t| t.kind), horse) {
+                (Some(TransportKind::Rail), _) => What::RailCart,
+                (Some(TransportKind::Boat), _) => What::Barge,
+                (_, Some(horse)) => What::Cart { horse },
+                _ => continue,
+            };
             out.push(Mover {
                 id: c.entity.0,
-                what: What::Cart { horse },
+                what,
                 model,
                 at: place(c.feet),
                 turn: heading(c.heading),
@@ -242,6 +257,59 @@ impl Drawing {
             });
         }
         out
+    }
+
+    /// The rails of the team's rail routes, along the land from each stop to the next.
+    fn lay_track(&mut self, client: &Client) {
+        let Some(model) = self.scene.model("rail_track") else { return };
+        let content = client.content();
+        let yard = |e: EntityId| match &client.building().get(e)?.shape {
+            Shape::Block { kind: BuildKind::Machine { id }, pos, .. } => Some((carts::yard_kind(content, *id)?, *pos)),
+            _ => None,
+        };
+        let now: BTreeMap<EntityId, Vec<(i32, i32)>> = client
+            .routes()
+            .iter()
+            .filter_map(|(&route, stops)| {
+                let mut points = vec![];
+                for stop in stops.iter().chain(stops.first()) {
+                    let (way, pos) = yard(stop.yard)?;
+                    if way != TransportKind::Rail {
+                        return None;
+                    }
+                    points.push((pos.x, pos.z));
+                    points.extend(stop.via.iter().map(|p| (p.x, p.z)));
+                }
+                // The last stop's own points lead back to the first, whose points do not follow it.
+                points.truncate(points.len() - stops.first()?.via.len());
+                Some((route, points))
+            })
+            .collect();
+        if now == self.tracks {
+            return;
+        }
+        for route in self.tracks.keys() {
+            self.scene.remove(route.0);
+        }
+        let ground = |x: i32, z: i32| {
+            let land = client.land().height(x, z);
+            let y = client.land().land().water(x, z).map_or(land, |w| w.max(land));
+            Vec3::new(x as f32, y as f32, z as f32) * 0.001
+        };
+        for (route, points) in &now {
+            let mut laid: Vec<Vec3> = points.first().map(|&(x, z)| ground(x, z)).into_iter().collect();
+            for pair in points.windows(2) {
+                let ((ax, az), (bx, bz)) = (pair[0], pair[1]);
+                let far = f64::from(bx - ax).hypot(f64::from(bz - az));
+                let pieces = (far / TRACK_PIECE_MM).ceil().max(1.0) as i32;
+                laid.extend((1..=pieces).map(|k| {
+                    let part = |a: i32, b: i32| a + (i64::from(b - a) * i64::from(k) / i64::from(pieces)) as i32;
+                    ground(part(ax, bx), part(az, bz))
+                }));
+            }
+            self.scene.build_line(route.0, model, &laid, 0.0);
+        }
+        self.tracks = now;
     }
 
     fn take_away(&mut self, entity: EntityId) {

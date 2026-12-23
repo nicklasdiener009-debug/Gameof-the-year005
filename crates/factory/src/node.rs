@@ -350,6 +350,8 @@ pub struct Store {
     /// A rail yard, river dock or animal pen. They held nothing before, so what is inside them is
     /// saved after everything else, and old saves still load.
     pub later: bool,
+    /// What it draws all the time: a station that works by force. 0 for a plain store.
+    pub draw: u32,
 }
 
 /// Stores force: a weight that is wound up with what the others leave, or a mill pond that

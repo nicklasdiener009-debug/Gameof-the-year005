@@ -374,22 +374,37 @@ fn the_rule_one_gives_a_sorting_gate_shows_for_the_other() {
 
 #[test]
 fn a_cart_round_one_starts_is_the_others_too() {
-    let mut g = Game::new("menus-rounds");
     let goods = ["braced_frame", "cut_stone", "gear_shaft", "goods_cart", "rope"];
-    (0..2).for_each(|_| g.stage.conjure(0, &goods));
-    let here = g.put_up("cart_stop", 11_000);
-    let there = g.put_up("cart_stop", -19_000);
+    rounds_of_two("menus-rounds", &goods, "cart_stop", "Cart rounds", "cart", 11_000);
+}
+
+#[test]
+fn a_rail_round_one_starts_is_the_others_too() {
+    let goods = ["steel_frame", "gearbox", "brick_panel", "goods_cart"];
+    rounds_of_two("menus-rail", &goods, "rail_station", "Rail rounds", "rail_cart", 11_000);
+}
+
+fn rounds_of_two(name: &str, goods: &[&str], machine: &str, window: &str, vehicle: &str, north: i32) {
+    let mut content = easy_content();
+    // The hills of the test map have no room for two rail yards: here they are as small as a cart yard.
+    let small = content.machine(content.find_machine("cart_stop").unwrap()).unwrap().size;
+    let station = usize::from(content.find_machine("rail_station").unwrap().0);
+    content.machines[station].size = small;
+    let mut g = Game::on(Stage::with(name, FAST, content));
+    (0..3).for_each(|_| g.stage.conjure(0, goods));
+    let here = g.put_up(machine, north);
+    let there = g.put_up(machine, -north - 8000);
     g.run(30);
     g.open(0, Screen::Chest(u64::from(here.0)));
-    g.click(0, "Cart rounds");
+    g.click(0, window);
     g.run(30);
-    g.click(0, "Bring to the yard 30 m");
+    g.click(0, "Bring to the yard");
     g.run(120);
     let see = |g: &mut Game, who| g.ask(who, json!({"ask": "chest", "entity": here.0}))["rounds"].clone();
     let shown = see(&mut g, 1);
     let route = &shown["routes"][0];
     assert_eq!(route["stops"][1]["yard"], there.0, "{shown}");
-    let add = json!({"do": "add_cart", "route": route["route"], "kind": "cart"});
+    let add = json!({"do": "add_cart", "route": route["route"], "kind": vehicle});
     assert_eq!(g.send(0, add), json!({"ok": true}), "{shown}");
     g.run(120);
     assert_eq!(see(&mut g, 1)["routes"][0]["carts"], 1);

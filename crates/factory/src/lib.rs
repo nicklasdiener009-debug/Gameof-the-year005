@@ -226,6 +226,11 @@ impl Factory {
         self.site_of(entity)?.worked(entity)
     }
 
+    /// Whether a station that works by force has all of it. True for a plain store.
+    pub fn powered(&self, entity: EntityId) -> bool {
+        self.site_of(entity).is_some_and(|s| s.powered(entity))
+    }
+
     /// The power network that a machine or gearbox hangs on. `None` without one. Walks through
     /// the whole network, so it is for one window and not for all machines in sight.
     pub fn power(&self, entity: EntityId) -> Option<Power> {

@@ -301,7 +301,7 @@ fn storage(m: &Machine) -> What {
         0 if m.tank_l > 0 => What::Tank(Tank { litres: m.tank_l, ..Tank::default() }),
         slots => {
             let later = STORES_SINCE.contains(&m.id.as_str());
-            What::Store(Store { slots, items: vec![], later })
+            What::Store(Store { slots, items: vec![], later, draw: m.power_w })
         }
     }
 }

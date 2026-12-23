@@ -810,7 +810,12 @@ fn rounds(client: &Client, here: EntityId) -> Value {
         content.recipes.iter().flat_map(|r| &r.outputs).map(|o| o.0).filter(|i| solid(*i)).map(item_name).collect();
     wants.sort_unstable();
     wants.dedup();
-    json!({"routes": routes, "yards": others, "kinds": kinds, "offers": offers, "offer": mine, "wants": wants})
+    let way = match way {
+        TransportKind::Rail => "rail",
+        TransportKind::Boat => "water",
+        _ => "road",
+    };
+    json!({"way": way, "routes": routes, "yards": others, "kinds": kinds, "offers": offers, "offer": mine, "wants": wants})
 }
 
 /// How rich the vein under a machine is that digs; 100 for every other.
