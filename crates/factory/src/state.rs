@@ -2,7 +2,9 @@
 //! counted from now, so equal sites have equal bytes however they came to be.
 
 use crate::belt::LAST_TICK;
-use crate::node::{boosts, fastest, fits, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_SPEED, NONE};
+use crate::node::{
+    boosts, fastest, fits, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_SHARE, MOST_SPEED, NONE,
+};
 use crate::power::Pin;
 use crate::site::{
     crafter, flows_or_lies, idle_machine, is_solid, junction, machine, new_node, works, Built, Plan, Site,
@@ -10,7 +12,9 @@ use crate::site::{
 use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, PortRef, Refusal, SiteChange, TeamId};
 use ff_base::{Bad, Reader, Wire};
-use ff_content::{Content, ItemId, MachineId, MachineKind, RecipeId, TransportId, BOOST_SLOTS, PART_SLOTS};
+use ff_content::{
+    Content, ItemId, MachineId, MachineKind, RecipeId, TransportId, TransportKind, BOOST_SLOTS, PART_SLOTS,
+};
 use std::collections::BTreeMap;
 
 /// Maps have a `get` of their own.
@@ -211,6 +215,9 @@ impl Site {
             What::Junction(j) => {
                 (j.turn_in, j.order().to_vec()).put(out);
                 (j.held[..usize::from(j.exits)].to_vec(), j.filters.clone()).put(out);
+                if j.has_shares() {
+                    j.given[..usize::from(j.exits)].to_vec().put(out);
+                }
             }
         }
     }
@@ -560,10 +567,26 @@ impl Site {
                 let mut sorted = order.clone();
                 sorted.sort_unstable();
                 check(sorted == j.order() && held.len() == exits)?;
-                check(filters.len() == if sorts { exits } else { 0 })?;
+                let shares = filters.iter().any(|f| matches!(f, Filter::Share { .. }));
+                if shares {
+                    let splits = matches!(node.kind, Kind::Junction(id) if
+                        content.transport(id).is_some_and(|t| t.kind == TransportKind::Splitter));
+                    let fit = |f: &Filter| match f {
+                        Filter::Share { parts } => (1..=MOST_SHARE).contains(parts),
+                        f => *f == Filter::Anything {},
+                    };
+                    check(splits && filters.len() == exits && filters.iter().all(fit))?;
+                } else {
+                    check(filters.len() == if sorts { exits } else { 0 })?;
+                }
                 j.order[..exits].copy_from_slice(&order);
                 j.held[..exits].copy_from_slice(&held);
                 (j.turn_in, j.filters) = (turn_in, filters);
+                if shares {
+                    let given = Vec::<u8>::get(r)?;
+                    check(given.len() == exits && given.iter().enumerate().all(|(o, g)| *g <= j.share(o)))?;
+                    j.given[..exits].copy_from_slice(&given);
+                }
                 let named =
                     j.filters.iter().filter_map(|f| if let Filter::Items { items } = f { Some(items) } else { None });
                 let solid = |i: &ItemId| is_solid(content, *i);
