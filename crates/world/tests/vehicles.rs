@@ -37,7 +37,7 @@ fn build(g: &mut Game, id: &str, x: i32, z: i32) -> EntityId {
 
 /// Puts a round from `from` to `to` on it, and one vehicle of this kind, paid by `who`.
 fn round(g: &mut Game, from: EntityId, to: EntityId, kind: &str) -> (EntityId, Result<(), Refusal>) {
-    let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![] };
+    let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![], wait: None };
     g.act(PlayerCommand::SetRoute { route: None, stops: vec![stop(from, true), stop(to, false)] });
     let route = g.w.carts().routes().last().unwrap().0;
     let kind = g.line(kind);

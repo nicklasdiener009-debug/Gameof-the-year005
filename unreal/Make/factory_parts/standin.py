@@ -22,7 +22,7 @@ GATES = ("raid_gate", "portal")
 # Open ground with a fence, so that the animals in it are seen.
 YARDS = ("pasture", "goose_pen", "kennel")
 # Horses and carts, which crates/drawing/src/moving.rs moves about.
-MOVERS = ("cart", "hand_cart", "mount", "rail", "boat")
+MOVERS = ("cart", "hand_cart", "mount", "rail", "boat", "skiff")
 WHEEL = 0.55
 FACING = {"north": (0, 1), "south": (0, -1), "east": (1, 0), "west": (-1, 0)}
 # What lies on belts, by the category of an item.
@@ -800,6 +800,56 @@ def barge(level):
     return p
 
 
+def skiff(level):
+    """A rowing boat of overlapping boards, with two benches and its oars out. Its keel is where the
+    rower stands, a quarter of a metre under the water."""
+    p = Piece()
+    # From stern to bow: half the width at the keel and at the rail, how high both are, how far north.
+    ribs = ((0.3, 0.55, 0.1, 0.75, -1.9), (0.4, 0.74, 0.0, 0.62, -0.9), (0.4, 0.78, 0.0, 0.6, 0.3),
+            (0.24, 0.56, 0.03, 0.68, 1.4), (0.03, 0.06, 0.25, 0.95, 2.2))
+    ribs = ribs if level < 3 else (ribs[0], ribs[2], ribs[4])
+    boards = (3, 2, 1, 1)[level]
+
+    def at(rib, up):
+        low, wide, keel, rail, north = rib
+        return low + (wide - low) * up ** 0.6, keel + (rail - keel) * up, north
+    for a, b in zip(ribs, ribs[1:]):
+        p.solid("dark_oak", [(-a[0], a[2] - 0.05, a[4]), (a[0], a[2] - 0.05, a[4]), (b[0], b[2] - 0.05, b[4]), (-b[0], b[2] - 0.05, b[4])],
+                [(-a[0], a[2] + 0.02, a[4]), (a[0], a[2] + 0.02, a[4]), (b[0], b[2] + 0.02, b[4]), (-b[0], b[2] + 0.02, b[4])])
+        for side in (-1, 1):
+            for n in range(boards):
+                low, high = ([at(r, k / boards) for r in (a, b)] for k in (n, n + 1))
+                # Each board stands out a little over the one below it.
+                out = 0.03 * (1.0 if boards > 1 else 0.0)
+
+                def ring(ends, more, thick=0.05):
+                    (x, y, z), (x2, y2, z2) = ends
+                    inner = [(side * max(x + more - thick, 0.0), y, z), (side * max(x2 + more - thick, 0.0), y2, z2)]
+                    outer = [(side * (x2 + more), y2, z2), (side * (x + more), y, z)]
+                    corners = inner + outer
+                    return corners if side < 0 else corners[::-1]
+                p.solid("oak", ring(low, out), ring(high, 0.0), shade_of(n))
+            if level < 2:
+                (x, y, z), (x2, y2, z2) = at(a, 1.0), at(b, 1.0)
+                p.rod("dark_oak", (side * x, y, z), (side * x2, y2, z2), 0.035, 6)
+    stern = ribs[0]
+    p.solid("dark_oak", [(-stern[0], stern[2], -1.93), (stern[0], stern[2], -1.93), (stern[0], stern[2], -1.87), (-stern[0], stern[2], -1.87)],
+            [(-stern[1], stern[3], -1.93), (stern[1], stern[3], -1.93), (stern[1], stern[3], -1.87), (-stern[1], stern[3], -1.87)])
+    if level < 3:
+        for north, half in ((-0.15, 0.6), (1.05, 0.46)):
+            p.box("pale_oak", (-half, 0.4, north - 0.13), (half, 0.45, north + 0.13))
+        for side in (-1, 1):
+            p.rod("pale_oak", (side * 0.3, 0.75, 0.1), (side * 2.0, 0.22, 0.45), 0.025, 6 if level < 2 else 4)
+            a, b = sorted((side * 1.65, side * 2.1))
+            p.box("pale_oak", (a, 0.14, 0.38), (b, 0.3, 0.44))
+            if level < 2:
+                p.rod("iron", (side * 0.76, 0.56, 0.2), (side * 0.76, 0.7, 0.2), 0.03, 6)
+    p.part(9, (0.0, 0.2, -1.1))
+    low = [(e, 0.2, n) for e, n in ((-0.32, -1.7), (0.32, -1.7), (0.42, -0.55), (-0.42, -0.55))]
+    p.solid("white_cloth", low, [(e * 0.7, 0.78, -1.12 + (n + 1.12) * 0.75) for e, _, n in low])
+    return p
+
+
 def horse(level):
     """Only its size and its steps; a real one takes its place."""
     p = Piece()
@@ -954,7 +1004,7 @@ def all_of(data, finished):
         elif kind in MOVERS:
             # The first stage has a cart that is pushed, whether the content has a word for it or not.
             pushed = kind == "hand_cart" or one["stage"] == "settlement"
-            piece = {"mount": horse, "rail": wagon, "boat": barge}.get(kind)
+            piece = {"mount": horse, "rail": wagon, "boat": barge, "skiff": skiff}.get(kind)
             add(one["id"], piece or (lambda n, by=pushed: cart(n, by)))
         else:
             what = kind if kind in ("gearbox", "pump", "pipe_cross") else "crossing"

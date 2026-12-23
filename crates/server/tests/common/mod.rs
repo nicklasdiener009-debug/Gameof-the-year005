@@ -391,7 +391,7 @@ pub fn two_yards(s: &mut Stage, who: usize) -> [EntityId; 2] {
 }
 
 pub fn there_and_back(from: EntityId, to: EntityId) -> PlayerCommand {
-    let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![] };
+    let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![], wait: None };
     PlayerCommand::SetRoute { route: None, stops: vec![stop(from, true), stop(to, false)] }
 }
 

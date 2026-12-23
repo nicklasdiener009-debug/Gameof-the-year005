@@ -129,6 +129,22 @@ pub struct Around {
     pub marks: Vec<Mark>,
     /// Places that somebody of the team has found by going there.
     pub found: Vec<Place>,
+    /// The team's carts, trains and barges on their rounds.
+    pub vehicles: Vec<Vehicle>,
+}
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Vehicle {
+    pub kind: String,
+    pub x: f64,
+    pub z: f64,
+    /// Why it stands and waits, or "".
+    pub why: String,
+    /// What it has the most of, or "".
+    pub load: String,
+    /// The road it is on, from the last yard to the next.
+    pub way: Vec<[f64; 2]>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]

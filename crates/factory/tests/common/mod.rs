@@ -24,7 +24,7 @@ pub fn fast(mut c: Content) -> Content {
 /// Tanks with two more ways in and one more out, so that several machines hang on one.
 pub fn with_wide_tanks() -> Content {
     let mut c = content();
-    for m in c.machines.iter_mut().filter(|m| m.tank_l > 0) {
+    for m in c.machines.iter_mut().filter(|m| m.slots == 0 && m.tank_l > 0) {
         let find = |flow| *m.ports.iter().find(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap();
         let more = [find(Flow::In), find(Flow::In), find(Flow::Out)];
         m.ports.extend(more);

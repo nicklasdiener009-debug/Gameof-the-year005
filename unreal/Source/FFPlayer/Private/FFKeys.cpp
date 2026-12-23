@@ -47,6 +47,7 @@ namespace
 			{TEXT("interact"), EKeys::E},
 			{TEXT("go_home"), EKeys::T},
 			{TEXT("weapon"), EKeys::F},
+			{TEXT("call_horse"), EKeys::N},
 		};
 	}
 

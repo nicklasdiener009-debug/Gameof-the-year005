@@ -23,6 +23,7 @@ pub mod notebook;
 pub mod planner;
 pub mod raid;
 pub mod rail;
+mod round_plan;
 mod rounds;
 pub mod settings;
 pub mod sheet;
