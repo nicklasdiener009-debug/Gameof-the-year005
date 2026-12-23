@@ -1,3 +1,4 @@
+use crate::join::Free;
 use crate::section::{Section, Setting, MOST_PIECES};
 use crate::{Choice, Ghost, Look, Proposal, Scene, Tool, What};
 use ff_api::{EntityId, Ground, PlayerCommand, Refusal};
@@ -23,7 +24,8 @@ pub mod key {
     pub const PLACE: u32 = 1;
     pub const REMOVE: u32 = 1 << 1;
     /// With taking away: adds what is looked at to the things that go together. With a belt in hand:
-    /// the whole line is laid anew. With a sample in hand: the whole row is set like it.
+    /// the whole line is laid anew. With a sample in hand: the whole row is set like it. With
+    /// anything else in hand: no lines come along by themselves.
     pub const MANY: u32 = 1 << 2;
     /// Quarter turns, clockwise and back.
     pub const TURN: u32 = 1 << 3;
@@ -75,6 +77,8 @@ pub struct Sight<'a> {
     pub turn: u16,
     /// What a machine makes, as far as that is known.
     pub setting: &'a dyn Fn(EntityId) -> Setting,
+    /// Whether a line may run there, for those that come along by themselves.
+    pub free: Free<'a>,
 }
 
 /// What happened in the hands, for sounds, movements and lines of text.
@@ -126,6 +130,8 @@ pub struct Shown {
 pub struct Grip {
     tool: Tool,
     row: bool,
+    /// The key for many was down when the button went down: letting go of both counts as with it.
+    row_many: bool,
     locked: bool,
     /// False after a screen closed until the button was let go: that click was for the screen.
     armed: bool,
@@ -203,10 +209,18 @@ impl Grip {
         let had = self.tool.choice().cloned();
         let again = self.repeats(fingers, seconds);
         self.keys(fingers, again, &mut out.felt);
-        let many = fingers.held & key::MANY != 0;
+        let mut many = fingers.held & key::MANY != 0;
+        if fingers.pressed & key::PLACE != 0 && !self.row {
+            self.row_many = many;
+        }
+        many |= self.row && self.row_many;
         self.tool.set_many(many);
         let proposal = self.tool.hand_on(sight, many);
-        let proposal = proposal.or_else(|| self.tool.propose(sight.content, sight.ground, sight.scene, &sight.look));
+        let mut proposal =
+            proposal.or_else(|| self.tool.propose(sight.content, sight.ground, sight.scene, &sight.look));
+        if let Some(p) = &mut proposal {
+            self.tool.join(sight.content, sight.scene, p, sight.free);
+        }
         out.why = proposal.as_ref().and_then(&mut *can);
         // Keeping needs the ghost that is seen now.
         if fingers.pressed & key::LOCK != 0 && matches!(self.tool.choice(), Some(Choice::Block(_) | Choice::Section(_)))
@@ -258,7 +272,7 @@ impl Grip {
         if raise != 0 && holds {
             if self.locked {
                 self.tool.nudge(0, raise, 0, 0);
-            } else {
+            } else if !self.tool.spread(raise) {
                 self.tool.lift(raise);
             }
             felt.push(Felt::Ticks);
@@ -283,17 +297,32 @@ impl Grip {
             self.row = false;
             if self.tool.choice() == Some(&Choice::Copy) {
                 self.copy(sight, fingers, proposal, out);
+            } else if self.tool.choice() == Some(&Choice::Remove) {
+                // What lies in the area is marked. Holding the button then takes it away.
+                if let Some(Ghost::Mark { entities, .. }) = proposal.map(|p| &p.ghost) {
+                    self.tool.pick_all(entities);
+                }
+                out.felt.push(Felt::Ticks);
             } else {
                 self.place(proposal, out);
                 // The new press is a click of its own, on one piece again.
-                if pressed(key::PLACE) && matches!(self.tool.choice(), Some(Choice::Block(_))) {
+                if pressed(key::PLACE) && matches!(self.tool.choice(), Some(Choice::Block(_) | Choice::Section(_))) {
                     let fresh = self.tool.propose(sight.content, sight.ground, sight.scene, &sight.look);
                     self.row = fresh.is_some_and(|p| self.tool.press(&p, &sight.look));
                 }
             }
-        } else if self.armed && pressed(key::PLACE) && self.tool.choice() != Some(&Choice::Remove) {
+        } else if self.armed && pressed(key::PLACE) && self.tool.choice() == Some(&Choice::Remove) {
+            // On the bare ground, with nothing marked yet, a pull opens an area.
+            if self.tool.picked() == 0 && sight.look.hit.is_some_and(|h| h.entity.is_none()) {
+                self.row = self.tool.open_area(&sight.look);
+            }
+        } else if self.armed && pressed(key::PLACE) {
             if let Some(p) = proposal {
                 self.row = self.tool.press(p, &sight.look);
+                if self.row && no_opening(p) {
+                    // Heard at once. A pull from here chooses belts.
+                    out.felt.push(Felt::Ticks);
+                }
                 if !self.row && self.tool.choice() != Some(&Choice::Copy) {
                     self.place(proposal, out);
                 }
@@ -358,18 +387,25 @@ impl Grip {
         let Some(proposal) = proposal else { return };
         if proposal.folded || out.why.is_some() {
             // A row that can't be built is given up, the piece stays in hand.
-            if matches!(proposal.ghost, Ghost::Block { .. }) && !self.locked {
-                self.tool.lock(None);
+            if !self.locked {
+                self.tool.let_go();
             }
             out.felt.push(Felt::Refuses(out.why.clone()));
             return;
         }
-        if matches!(proposal.ghost, Ghost::Line { from: None, .. }) && proposal.commands.is_empty() {
-            // No opening in view to start at.
+        if no_opening(proposal) {
+            self.tool.let_go();
+            return;
+        }
+        if matches!(proposal.ghost, Ghost::Mark { .. }) && proposal.commands.is_empty() {
+            // Nothing in the area that could be better.
+            self.tool.let_go();
             out.felt.push(Felt::Ticks);
             return;
         }
-        out.commands.extend(self.tool.click(proposal));
+        let commands = self.tool.click(proposal);
+        out.section = proposal.joined.clone();
+        out.commands.extend(commands.into_iter().filter(|_| out.section.is_none()));
         out.set = proposal.set.clone();
         if let Ghost::Section { section, .. } = &proposal.ghost {
             out.section = Some(section.clone());
@@ -424,7 +460,7 @@ impl Grip {
             Some(Ghost::Mark { entities, .. }) => entities.as_slice(),
             _ => &[],
         };
-        let going = down || (self.armed && fingers.held & key::PLACE != 0);
+        let going = !self.row && (down || (self.armed && fingers.held & key::PLACE != 0));
         if !going || marked.is_empty() || marked != self.marked {
             self.removing = 0.0;
         } else {
@@ -436,6 +472,11 @@ impl Grip {
         }
         self.marked = marked.to_vec();
     }
+}
+
+/// A line in hand, and no opening in view to start at.
+fn no_opening(p: &Proposal) -> bool {
+    matches!(p.ghost, Ghost::Line { from: None, .. }) && p.commands.is_empty()
 }
 
 impl What {
