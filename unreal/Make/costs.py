@@ -84,6 +84,15 @@ def levels(costs, quality):
     return dict(costs, whole=quality["levels"])
 
 
+def steps(costs, quality):
+    """The usual level with one thing after another taken from a dearer one: what does each cost, and what does it show?"""
+    want = costs["steps"]
+    base = {**next(level for level in quality["levels"] if level["name"] == want["from"])["set"], **want["also"]}
+    if unknown := {key for one in want["sets"] for key in one["set"]} - base.keys():
+        raise ValueError(f"steps change {' '.join(sorted(unknown))}, which the others then keep")
+    return dict(costs, whole=[{"name": one["name"], "set": {**base, **one["set"]}} for one in want["sets"]])
+
+
 def reached(rows, quality):
     """Which level is fast enough on this computer: in every view, in some or in none."""
     goal, text, good = quality["goal_ms"], [], []

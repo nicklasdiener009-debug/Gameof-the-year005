@@ -23,6 +23,7 @@ Steps:
               --out=FOLDER, see Data/costs.json. About five minutes a view;
               --compare measures the few whole sets of settings there instead, in turn and walking, about two minutes a view;
               --levels does the same with low, middle and high of Data/quality.json, and says which reaches 60 here
+              --steps goes from the usual level to a dearer one, a thing at a time ("steps" in Data/costs.json)
     looks     waits for such folders in FF_HOME/looks/in and leaves the pictures in FF_HOME/looks/out
 
     space     how much room we take, and stops when it is too much
@@ -401,7 +402,9 @@ def costs():
     name = next((w[8:] for w in sys.argv[1:] if w.startswith("--place=")), None) or stop("which place? --place=NAME")
     about = json.loads((HERE / "Data/costs.json").read_text("utf-8"))
     quality = json.loads((HERE / "Data/quality.json").read_text("utf-8")) if "--levels" in sys.argv else None
-    compare = quality or "--compare" in sys.argv
+    compare = quality or "--compare" in sys.argv or "--steps" in sys.argv
+    if "--steps" in sys.argv:
+        about = part.steps(about, json.loads((HERE / "Data/quality.json").read_text("utf-8")))
     about = part.levels(about, quality) if quality else about
     where = about["places"][name]
     if where.get("job"):
