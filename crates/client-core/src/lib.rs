@@ -278,6 +278,12 @@ impl Client {
         )
     }
 
+    /// Whether a round at the selected destination has room for our team.
+    pub fn round_open(&self) -> bool {
+        let Source::Online(s) = &self.source else { return false };
+        s.rounds.get(s.selected).is_some_and(|(_, hash)| self.party().is_some_and(|p| p.open.contains(hash)))
+    }
+
     /// Changing plans withdraws a previous Ready, including one still on the wire.
     pub fn select_destination(&mut self, index: usize) -> bool {
         let Source::Online(s) = &mut self.source else { return false };

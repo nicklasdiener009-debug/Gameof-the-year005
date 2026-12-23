@@ -69,8 +69,12 @@ impl Trip {
     }
 
     fn join(&mut self, name: &str) -> usize {
+        self.join_team(name, 0)
+    }
+
+    fn join_team(&mut self, name: &str, team: u16) -> usize {
         let address = self.s.invitation();
-        let client = self.s.client(&address, name, 0).with_round_land(self.round_map.clone());
+        let client = self.s.client(&address, name, team).with_round_land(self.round_map.clone());
         self.s.players.push(Player { client, notes: vec![] });
         let n = self.s.players.len() - 1;
         self.s.until(30, "joining", |s| *s.players[n].client.state() == State::Playing);
@@ -405,6 +409,157 @@ fn an_update_after_somebody_got_out_gives_the_round_up() {
     assert!(t.s.players[bob].has("peg") > 0);
     assert_eq!(t.travellers(), 0);
     assert_eq!(t.s.server().game().world.imbalance(), []);
+}
+
+#[test]
+fn two_duos_share_the_ruins_and_return_independently() {
+    let mut t = Trip::with("expedition-duos", 40);
+    let (ada, bob) = (t.join("Ada"), t.join("Bob"));
+    let (eve, kit) = (t.join_team("Eve", 1), t.join_team("Kit", 1));
+    t.home = t.client(ada).world_id().unwrap();
+    t.s.conjure(eve, &["peg"]);
+    for who in [ada, bob] {
+        t.s.players[who].client.ready(true);
+    }
+    t.s.until(30, "open destination", |s| s.players[eve].client.round_open());
+    assert!(t.client(eve).party().unwrap().ready.is_empty());
+    t.s.until(30, "first duo", |s| s.players[bob].client.round().is_some());
+    let host = t.client(bob).world_id().unwrap();
+    t.s.players[ada].notes.clear();
+    for who in [eve, kit] {
+        t.s.players[who].client.ready(true);
+    }
+    t.s.until(30, "both duos", |s| s.players.iter().all(|p| p.client.round().is_some()));
+    assert_eq!(t.s.server().rounds().count(), 1);
+    assert!(t.s.players.iter().all(|p| p.client.world_id() == Some(host)));
+    let exit = t.round_map.places().iter().find(|p| p.kind == "exit").unwrap().x;
+    t.s.until(10, "separate entrances", |s| {
+        s.players[ada].client.me().pos.x == exit - 3000 && s.players[eve].client.me().pos.x == exit
+    });
+    assert!(!t.s.players[ada].notes.iter().any(|n| matches!(n, Note::Event(Event::Joined { team: TeamId(1), .. }))));
+    t.s.until(10, "mates", |s| s.players.iter().all(|p| p.client.mates().len() == 1));
+    assert_eq!(t.client(ada).mates()[0].name, "Bob");
+    assert_eq!(t.client(eve).mates()[0].name, "Kit");
+    let client = &mut t.s.players[ada].client;
+    let pos = client.me().pos;
+    client.handle([pos.x.into(), f64::from(pos.y) + 1600.0, pos.z.into()], [0.0, -1.0, 0.0], None, 0.05);
+    assert!(client.point() && client.say("chest"));
+    t.s.until(10, "team messages", |s| {
+        let c = &s.players[bob].client;
+        !c.said().is_empty() && !c.points().is_empty()
+    });
+    for other in [eve, kit] {
+        assert!(t.client(other).said().is_empty() && t.client(other).points().is_empty());
+    }
+    let (entity, item, amount) = t.client(eve).round().unwrap().chests[0];
+    t.s.act(ada, PlayerCommand::Take { entity, item, amount });
+    t.s.until(10, "empty chest for both", |s| s.players.iter().all(|p| p.client.round().unwrap().chests.is_empty()));
+
+    t.kill();
+    t.s.until(10, "broken lines", |s| *s.players[ada].client.state() == State::Connecting);
+    t.s.until(60, "everyone back", |s| {
+        s.players.iter().all(|p| {
+            *p.client.state() == State::Playing && p.client.world_id() == Some(host) && p.client.round().is_some()
+        })
+    });
+    assert!(t.client(eve).round().unwrap().chests.is_empty());
+    let attacker = t.client(ada).player().unwrap();
+    let victim = t.client(eve).player().unwrap();
+    let round = t.s.server().rounds().next().unwrap().1.world.round().unwrap();
+    assert!(round.same_group(attacker, t.client(bob).player().unwrap()));
+    assert!(!round.same_group(attacker, victim));
+    // Kit steps away from Eve. Ada approaches with her sword drawn.
+    go(&mut t.s, kit, exit + 6000);
+    t.s.act(ada, PlayerCommand::Draw {});
+    for n in 0..1800 {
+        if !t.client(ada).parcels().is_empty() {
+            break;
+        }
+        let world = &t.s.server().rounds().next().unwrap().1.world;
+        let at = |id| world.players().get(id).unwrap().pos;
+        let (me, them) = (at(attacker), at(victim));
+        let (x, z) = (f64::from(them.x - me.x), f64::from(them.z - me.z));
+        let turn = (x.atan2(z) / std::f64::consts::TAU * 65536.0).round() as i32 as u16;
+        let forward = if x.hypot(z) > 1150.0 { 127 } else { 0 };
+        t.s.players[ada].client.send(PlayerCommand::Fight {
+            seen: 0,
+            yaw: -60000,
+            pitch: 40000,
+            turn,
+            reach: 0,
+            buttons: if n % 130 < 20 { ff_combat::POWER } else { 0 },
+            right: ff_api::Axis::new(0),
+            forward: ff_api::Axis::new(forward),
+        });
+        t.s.frame();
+    }
+    let struck = |who: usize, private: bool| {
+        t.s.players[who].notes.iter().any(|n| matches!(n,
+        Note::Event(Event::Struck { by, who, damage, .. }) if *by == attacker && *who == victim && (*damage > 0) == private))
+    };
+    assert!(struck(ada, true) && struck(eve, true) && struck(kit, false));
+    let peg = t.s.players[ada].item("peg");
+    let (&heap, pile) = t.client(ada).parcels().iter().next().unwrap();
+    let count = pile.items.iter().find(|(i, _)| *i == peg).unwrap().1;
+    let before = t.s.players[ada].has("peg");
+    t.s.players[ada].client.send(walk(0, 0));
+    t.s.run(120);
+    t.s.act(ada, PlayerCommand::Sheathe {});
+    t.s.act(ada, PlayerCommand::Take { entity: heap, item: peg, amount: count });
+    go(&mut t.s, kit, exit);
+    t.s.run(30);
+    t.s.act(kit, PlayerCommand::Exit {});
+    let home = t.home;
+    let back = |p: &Player| p.client.world_id() == Some(home) && *p.client.state() == State::Playing;
+    t.s.until(30, "one team home", |s| back(&s.players[kit]) && back(&s.players[eve]));
+    assert_eq!(t.s.players[eve].has("peg"), 0);
+    assert!(t.away(ada) && t.away(bob));
+    assert!(!t.client(kit).round_open());
+    for who in [ada, bob] {
+        go(&mut t.s, who, exit);
+        t.s.run(30);
+        t.s.act(who, PlayerCommand::Exit {});
+    }
+    t.s.until(30, "all home", |s| s.players.iter().all(back) && s.server().rounds().count() == 0);
+    t.s.until(10, "spoils", |s| s.players[ada].has("peg") == before + count);
+    assert_eq!(
+        t.s.server().ledger().unwrap().book().lines().filter(|l| matches!(l.state, LineState::Closed { .. })).count(),
+        4
+    );
+    assert_eq!(t.s.server().game().world.imbalance(), []);
+}
+
+#[test]
+fn a_missing_duo_does_not_hold_up_another_team() {
+    let mut t = Trip::with("expedition-waiting", 50);
+    let ada = t.join("Ada");
+    let (eve, kit) = (t.join_team("Eve", 1), t.join_team("Kit", 1));
+    let bob = t.join("Bob");
+    t.home = t.client(ada).world_id().unwrap();
+    for who in [ada, bob] {
+        t.s.players[who].client.ready(true);
+    }
+    t.s.until(20, "two reserved places", |s| {
+        s.server().game().world.trips().is_some_and(|x| x.travellers().count() == 2)
+    });
+    t.s.players.remove(bob);
+    for who in [eve, kit] {
+        t.s.players[who].client.ready(true);
+    }
+    t.s.until(20, "second team admitted", |s| [eve, kit].iter().all(|&i| s.players[i].client.round().is_some()));
+    assert_eq!(t.travellers(), 4);
+    assert_eq!(t.s.server().rounds().count(), 1);
+    assert_eq!(t.s.server().rounds().next().unwrap().1.world.round().unwrap().groups(), 1);
+    let home = t.home;
+    t.s.until(45, "incomplete team back", |s| {
+        s.players[ada].client.world_id() == Some(home) && *s.players[ada].client.state() == State::Playing
+    });
+    assert_eq!(t.travellers(), 2);
+    assert!(t.away(eve) && t.away(kit));
+    // A group which never entered can still join in the second half of the minute.
+    t.s.players[ada].client.ready(true);
+    t.s.until(20, "late arrival", |s| s.players[ada].client.round().is_some());
+    assert_eq!(t.client(ada).world_id(), t.client(eve).world_id());
 }
 
 /// Eve sets off again and again, wishes for things while she goes, and breaks her line at once

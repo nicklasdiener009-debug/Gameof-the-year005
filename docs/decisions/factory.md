@@ -86,3 +86,9 @@ new machine beside a large factory is answered at once. Measured with 39,200 mac
 8.8 to 5.1 ms, 99% 12.3 to 7.6 ms, worst 31 to 20 ms. The worst one left is the tick every 10 seconds that writes the whole
 state for the hash. Traffic (8 kbit/s a player) and the save (3.6 MB) are far below their limits, so far sites still need no
 simulation of their own.
+
+**2026-12-23, the server tick with 40 teams.** Two walks through everything that stands were left: the squares of each
+team's map, every 5 seconds and once per team, and the search for a Market Hall, once a second per team without orders. The
+buildings now count the squares as things come and go (`Building::marks`), and the search asks by kind. Nothing anybody is
+told or saves changes. Server with 40 players and 39,200 machines on a 4-core cloud machine, same run before and after:
+tick 99% 58 to 17 ms, middle 12.6 to 8.6 ms. The check machines are about twice as fast (30 ms there before).
