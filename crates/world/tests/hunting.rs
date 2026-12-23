@@ -88,6 +88,9 @@ fn shoot(w: &mut World, player: PlayerId, id: u16, pitch: i32) -> Vec<Event> {
 #[test]
 fn an_arrow_brings_meat_and_hides_to_one_of_two() {
     let (mut w, a, b) = two(false);
+    let arrows = w.content().find_recipe("~arrow").unwrap();
+    go(&mut w, a, PlayerCommand::CraftByHand { recipe: arrows, times: 1 });
+    (0..10).for_each(|_| w.advance());
     go(&mut w, a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] });
     let deer = nearest(&w, pos(&w, a)).id;
     assert!(approach(&mut w, a, deer, 8000));
