@@ -559,3 +559,59 @@ fn a_blueprint_is_kept_as_text() {
         me.frame(0);
     }
 }
+
+#[test]
+fn a_faster_belt_in_hand_takes_the_place_of_a_slower_one() {
+    let mut h = Hands::new();
+    let [slow, fast] = ["belt_1", "belt_2"].map(|id| h.c.content().find_transport(id).unwrap());
+    let chest = Choice::Block(BuildKind::Machine { id: h.c.content().find_machine("chest").unwrap() });
+    let [east, north] = h.at;
+    for at in [north, north + 5000.0] {
+        h.at = [east, at];
+        assert!(h.c.hold(Some(chest.clone())));
+        h.frame(0);
+        h.press(key::PLACE);
+        h.rest(1);
+    }
+    assert!(h.c.hold(Some(h.c.choice_of(slow))));
+    for at in [north, north + 5000.0] {
+        h.at = [east, at];
+        h.press(key::PLACE);
+        h.rest(1);
+    }
+    let line = |h: &Hands| {
+        let lines = h.all().into_iter().filter_map(|(e, s)| match s {
+            Shape::Line { kind, .. } => Some((e, kind)),
+            _ => None,
+        });
+        lines.collect::<Vec<_>>()
+    };
+    let [(first, was)] = line(&h)[..] else { panic!("{:?}", h.all()) };
+    assert_eq!(was, slow);
+
+    // On the long way back past the chests. The same kind in hand does nothing to it.
+    h.at = [east - 2000.0, north + 2500.0];
+    assert!(!h.frame(0).ghost.is_some_and(|g| g.ready));
+
+    assert!(h.c.hold(Some(h.c.choice_of(fast))));
+    let ghost = h.frame(0).ghost.unwrap();
+    assert!(matches!(&ghost.ghost, Ghost::Line { kind, .. } if *kind == fast));
+    assert_eq!((ghost.ready, &ghost.allowed), (true, &Ok(())));
+    assert!(!ghost.cost.is_empty());
+    h.press(key::PLACE);
+    h.rest(1);
+    let [(new, now)] = line(&h)[..] else { panic!("{:?}", h.all()) };
+    assert!(new != first && now == fast);
+
+    // A step back lays the old kind, a step on the new one, and after that the belt and the
+    // chests can still be taken back, whatever the belt is now called.
+    for (key, want) in [(key::UNDO, slow), (key::REDO, fast), (key::UNDO, slow)] {
+        h.press(key);
+        h.rest(1);
+        assert!(matches!(line(&h)[..], [(_, kind)] if kind == want), "{:?}", h.all());
+    }
+    h.press(key::UNDO);
+    h.rest(1);
+    assert!(line(&h).is_empty(), "{:?}", h.all());
+    assert_eq!(h.all().len(), 2);
+}

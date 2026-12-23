@@ -198,13 +198,13 @@ fn faults(content: &Content, map: &Map) -> Vec<String> {
         faults.push(format!("nobody gets out of {} points around {} {} m", group.len(), x / 1000, z / 1000));
     }
 
-    // With dry feet to everything that counts, and back. The town lies on its island.
+    // With dry feet to everything that counts, and back.
     let (there, back) = (walks.reach(&[start], false, false), walks.reach(&[start], true, false));
     let mut goals: Vec<(String, i32, i32)> = vec![];
     goals.extend((0..map.starts()).map(|t| map.start(TeamId(t as _))).map(|p| ("start".into(), p.x, p.z)));
     goals.extend((0..map.sites()).filter_map(|i| map.site(SiteId(i))).map(|s| (s.id.clone(), s.x, s.z)));
     goals.extend(map.deposits().map(|(_, d)| (content.resource(d.resource).unwrap().id.clone(), d.pos.x, d.pos.z)));
-    goals.extend(map.places().iter().filter(|p| p.kind != "town").map(|p| (p.kind.clone(), p.x, p.z)));
+    goals.extend(map.places().iter().map(|p| (p.kind.clone(), p.x, p.z)));
     for (what, x, z) in goals {
         let at = walks.near(x, z);
         if !(there[at] && back[at]) {
@@ -284,6 +284,49 @@ fn lacks(content: &Content, map: &Map) -> Vec<String> {
         }
     }
     lacks
+}
+
+/// The first places of each team lie close to where it appears, clear of what stands there
+/// and apart from each other (`first_places` in the planning map's config). What is wrong,
+/// each in one line.
+fn far_first_places(content: &Content, map: &Map) -> Vec<String> {
+    /// Metres. Farther out than this is the room to build in the middle.
+    const BUILD_ROOM: i64 = 40;
+    let first: [(i64, &[&str]); 2] = [
+        (60, &["iron_ore_vein", "barley_field", "oak_log_grove"]),
+        (130, &["copper_ore_vein", "limestone_vein", "clay_vein", "flax_field"]),
+    ];
+    let mut wrong = vec![];
+    for team in 0..map.starts() {
+        let start = map.start(TeamId(team as _));
+        let site = map.site_at(start.x, start.z);
+        let name = &map.site(site).unwrap().id;
+        for (reach, resources) in first {
+            for id in resources {
+                let resource = content.find_resource(id).unwrap();
+                let flat = |p: Pos| Pos::new(p.x, 0, p.z).distance2(Pos::new(start.x, 0, start.z));
+                let ore = map.deposits().filter(|(_, d)| d.site == site && d.resource == resource);
+                let Some((_, ore)) = ore.min_by_key(|(_, d)| flat(d.pos)) else {
+                    wrong.push(format!("{name} has no {id}"));
+                    continue;
+                };
+                let far = (flat(ore.pos) as f64).sqrt() as i64 / 1000;
+                if !(BUILD_ROOM..=reach).contains(&far) {
+                    wrong.push(format!("{id} of {name} is {far} m from the start, not {BUILD_ROOM} to {reach}"));
+                }
+                // No tree, rock, fence or building where the largest machine for it stands.
+                let extractors = content.machines.iter().filter(|m| m.extracts.contains(&resource));
+                let long = extractors.map(|m| m.size.x.max(m.size.z)).max().unwrap();
+                let space = Box3::standing(ore.pos, Pos::new(long, 4000, long), 0);
+                let mut taken = false;
+                map.solids(&space, &mut |b| taken |= b.high.y > ore.pos.y + STAIR_MM);
+                if taken {
+                    wrong.push(format!("something stands on {id} of {name}"));
+                }
+            }
+        }
+    }
+    wrong
 }
 
 /// The land of the first extraction map, by the numbers of `docs/plan/world-art/map/expedition-check.txt`.
@@ -498,6 +541,12 @@ fn a_poor_start_is_found() {
     let mut pack = Map::test_map(&content).to_pack();
     let map = Map::from_pack(&content, &pack).unwrap();
     assert_eq!(faults(&content, &map), [""; 0]);
+    // Pipes can be tried there: every site has a spring and an oil seep.
+    for id in ["water_spring", "rock_oil_seep"] {
+        let resource = content.find_resource(id).unwrap();
+        let sites: BTreeSet<_> = map.deposits().filter(|(_, d)| d.resource == resource).map(|(_, d)| d.site).collect();
+        assert_eq!(sites.len(), usize::from(map.sites()), "{id}");
+    }
     // The little map is dry; its ground and its ore are enough.
     let lacks = lacks(&content, &map);
     assert!(lacks.iter().all(|l| l.contains("water")) && lacks.len() == 2, "{lacks:?}");
@@ -518,5 +567,6 @@ fn the_real_map_is_playable() {
     let map = Map::from_pack(&content, &std::fs::read(file).unwrap()).unwrap();
     let mut wrong = faults(&content, &map);
     wrong.extend(lacks(&content, &map));
+    wrong.extend(far_first_places(&content, &map));
     assert!(wrong.is_empty(), "{} faults:\n{}", wrong.len(), wrong.join("\n"));
 }

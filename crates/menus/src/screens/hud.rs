@@ -10,6 +10,7 @@ use egui::{pos2, vec2, Align2, Color32, Id, Painter, Pos2, Rect, Stroke, Ui, Vec
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+const MOST_STEPS: usize = 8;
 const LEAF: f32 = 308.0;
 /// Seconds the lesson itself stays; it can be read again in the notebook.
 const READING: f64 = 45.0;
@@ -22,13 +23,17 @@ pub struct Hud {
     lesson: Value,
     body: Value,
     finds: Value,
+    /// The answer to the plan kept on the screen.
+    plan: Value,
     since: f64,
     /// When a task was seen done for the first time, so that its tick draws itself.
     ticked: BTreeMap<usize, f64>,
 }
 
 impl Hud {
-    pub fn refresh(&mut self, door: &dyn Door, now: f64) {
+    /// `followed` is the question of a plan that stays on the screen, or null.
+    pub fn refresh(&mut self, door: &dyn Door, followed: &Value, now: f64) {
+        self.plan = if followed.is_null() { Value::Null } else { door.ask(followed) };
         let lesson = door.ask(&json!({"ask": "lesson"}));
         let new = lesson["unlock"] != self.lesson["unlock"];
         if new {
@@ -49,6 +54,7 @@ impl Hud {
         let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Background, Id::unique("hud")));
         let screen = ui.ctx().content_rect();
         self.leaf(&p, kit, play, screen, now);
+        self.plan(&p, kit, screen);
         hands(&p, kit, play, screen);
         self.wounds(&p, kit, play, screen);
         self.find(&p, kit, screen);
@@ -200,6 +206,35 @@ impl Hud {
         if opening {
             let bar = Rect::from_min_size(at + vec2(0.0, y - 8.0), vec2(LEAF - 32.0, 13.0));
             kit.bar(p, bar, num(&f["percent"]) as f32 / 100.0, if holder == "us" { GOLD } else { BAD });
+        }
+    }
+
+    /// What the plan kept on the screen still needs: each machine with how many stand of
+    /// how many, gold when they are all there.
+    fn plan(&self, p: &Painter, kit: &Kit, screen: Rect) {
+        let steps: Vec<&Value> = list(&self.plan["steps"]).iter().filter(|s| s["process"]["kind"] != "power").collect();
+        if steps.is_empty() {
+            return;
+        }
+        let w = &kit.words;
+        let shown = steps.len().min(MOST_STEPS);
+        let at = screen.min + vec2(16.0, 16.0);
+        let tall = 44.0 + 26.0 * shown as f32;
+        kit.look.plate(p, "leaf", Rect::from_min_size(at, vec2(LEAF, tall)).expand(4.0));
+        let title = w.name("item", text_of(&self.plan["product"]));
+        kit.write_in(p, at + vec2(16.0, 8.0), LEAF - 32.0, &title, BIG, HEAD, Weight::Title);
+        // The ones still missing come first, the deepest of them on top: they are built first.
+        let mut steps = steps;
+        steps.sort_by_key(|s| (num(&s["have"]) >= num(&s["count"]), -(num(&s["rank"]) as i64)));
+        for (n, s) in steps.into_iter().take(shown).enumerate() {
+            let (have, need) = (num(&s["have"]), num(&s["count"]));
+            let y = 40.0 + 26.0 * n as f32;
+            let machine = text_of(&s["process"]["machine"]);
+            let icon = Rect::from_min_size(at + vec2(14.0, y), Vec2::splat(23.0));
+            kit.draw_icon(p, &format!("machine.{machine}"), icon, Color32::WHITE);
+            let colour = if have >= need { GOLD } else { TEXT };
+            let words = format!("{} {}", w.have_of_need(have.min(need), need), w.name("machine", machine));
+            kit.write_in(p, at + vec2(44.0, y + 3.0), LEAF - 60.0, &words, SMALL, colour, Weight::Medium);
         }
     }
 
