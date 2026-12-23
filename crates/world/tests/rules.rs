@@ -161,14 +161,18 @@ fn refusals_change_nothing() {
     assert_eq!(g.attempt(Put { entity: chest, item, amount }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(SetSwitch { entity: bench, on: false }), Err(Refusal::TooFar {}));
     g.act(SetRecipe { entity: bench, recipe });
-    assert_eq!(g.attempt(SetSpeed { entity: bench, speed: 50 }), Err(Refusal::TooFar {}));
+    // Speed and exit rules go as far as the recipe does: they come with a pasted copy.
+    g.act(SetSpeed { entity: bench, speed: 50 });
     assert_eq!(g.attempt(ResetPin { entity: bench }), Err(Refusal::TooFar {}));
     let nothing = Filter::Nothing {};
-    assert_eq!(g.attempt(SetFilter { entity: bench, port: 1, filter: nothing }), Err(Refusal::TooFar {}));
+    let far_filter = SetFilter { entity: bench, port: 1, filter: nothing };
+    assert_eq!(g.attempt(far_filter.clone()), Err(Refusal::NotPossibleHere {}));
     g.act(Remove { entity: chest });
     g.walk(x + 4000, z + 40_000);
     assert_eq!(g.attempt(SetRecipe { entity: bench, recipe }), Err(Refusal::TooFar {}));
     assert_eq!(g.attempt(Remove { entity: bench }), Err(Refusal::TooFar {}));
+    assert_eq!(g.attempt(SetSpeed { entity: bench, speed: 50 }), Err(Refusal::TooFar {}));
+    assert_eq!(g.attempt(far_filter), Err(Refusal::TooFar {}));
 
     let gone = Command::Server { command: ServerCommand::Leave { player: me } };
     g.w.apply(&gone).unwrap();

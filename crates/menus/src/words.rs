@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 const OURS: &[&str] = &[
     include_str!("../text/bag.json"),
+    include_str!("../text/blueprints.json"),
     include_str!("../text/build_menu.json"),
     include_str!("../text/character.json"),
     include_str!("../text/clocks.json"),

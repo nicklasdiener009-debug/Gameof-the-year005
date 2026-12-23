@@ -3,7 +3,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
-use crate::{Door, Next, Want};
+use crate::{Door, Next, Screen, Want};
 use egui::{pos2, vec2, Align2, Color32, Rect, Sense, Ui, Vec2};
 use serde_json::{json, Value};
 
@@ -35,7 +35,9 @@ impl Build {
     pub fn show(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
         let w = kit.window(ui, &kit.say("build.title"), vec2(1224.0, 676.0));
         let mut next = if w.closed { Next::Close } else { Next::Stay };
-        self.head(ui, kit, w.top);
+        if self.head(ui, kit, w.top) {
+            return Next::Open(Screen::Blueprints);
+        }
         let words = self.search.trim().to_lowercase();
         let entries: Vec<Value> = if words.is_empty() { self.of_group() } else { self.fitting(kit, &words) };
         self.chosen = self.chosen.min(entries.len().saturating_sub(1));
@@ -99,8 +101,11 @@ impl Build {
     }
 
     /// The groups as tabs, and the search.
-    fn head(&mut self, ui: &mut Ui, kit: &Kit, mut top: Rect) {
+    /// True when the player wants to see their blueprints.
+    fn head(&mut self, ui: &mut Ui, kit: &Kit, mut top: Rect) -> bool {
         let field = cut_right(&mut top, 240.0);
+        let shelf = cut_right(&mut top, 120.0);
+        let shelved = kit.button_at(ui, shelf, &kit.say("build.blueprints"), Kind::Plain, true).clicked();
         let ids: Vec<&str> = list(&self.groups).iter().map(|g| text_of(&g["id"])).collect();
         let names: Vec<String> = ids.iter().map(|id| kit.say(&format!("build.group.{id}"))).collect();
         let open = ids.iter().position(|id| self.search.is_empty() && self.group == *id);
@@ -132,6 +137,7 @@ impl Build {
         if ui.put(inside, edit).changed() {
             self.chosen = 0;
         }
+        shelved
     }
 
     fn of_group(&self) -> Vec<Value> {

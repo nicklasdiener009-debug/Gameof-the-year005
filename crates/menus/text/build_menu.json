@@ -1,5 +1,6 @@
 {
 	"build.title": "Build",
+	"build.blueprints": "Blueprints",
 	"build.group.dig": "Dig",
 	"build.group.make": "Make",
 	"build.group.force": "Force",

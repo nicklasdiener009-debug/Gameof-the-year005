@@ -282,10 +282,14 @@ impl World {
             }
             PlayerCommand::SetSwitch { entity, on } => self.set(who, entity, SiteChange::SetSwitch { entity, on }),
             PlayerCommand::SetRank { entity, rank } => self.set(who, entity, SiteChange::SetRank { entity, rank }),
-            PlayerCommand::SetSpeed { entity, speed } => self.set(who, entity, SiteChange::SetSpeed { entity, speed }),
+            // Speed and exit rules are part of a copy, like the recipe: as far as building goes.
+            PlayerCommand::SetSpeed { entity, speed } => {
+                self.set_from(who, entity, SiteChange::SetSpeed { entity, speed }, BUILD_REACH_MM)
+            }
             PlayerCommand::ResetPin { entity } => self.set(who, entity, SiteChange::ResetPin { entity }),
             PlayerCommand::SetFilter { entity, port, ref filter } => {
-                self.set(who, entity, SiteChange::SetFilter { entity, port, filter: filter.clone() })
+                let change = SiteChange::SetFilter { entity, port, filter: filter.clone() };
+                self.set_from(who, entity, change, BUILD_REACH_MM)
             }
             PlayerCommand::SetDoor { entity, shut } => self.set_door(who, entity, shut),
             PlayerCommand::SetLook { look } => self.set_look(id, look),
@@ -820,7 +824,11 @@ impl World {
 
     /// Everything that costs nothing and gives nothing back.
     fn set(&mut self, who: Who, entity: EntityId, change: SiteChange) -> Result<(), Refusal> {
-        let site = self.own(who, entity, HAND_REACH_MM)?;
+        self.set_from(who, entity, change, HAND_REACH_MM)
+    }
+
+    fn set_from(&mut self, who: Who, entity: EntityId, change: SiteChange, reach_mm: u64) -> Result<(), Refusal> {
+        let site = self.own(who, entity, reach_mm)?;
         self.factory.check(&self.content, site, &change)?;
         self.change(site, change);
         Ok(())

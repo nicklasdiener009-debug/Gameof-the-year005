@@ -5,25 +5,34 @@
 //! factory fighter blueprint 1
 //! machine hearth 0 0 0 1 smelt_iron
 //! structure plank_floor 0 0 4000 0
+//! junction sorter_1 2000 0 0 0 - f1=items:iron_ore,copper_ore f2=unnamed
 //! line belt_1 0 1 1 0  0 1000 2500  0 1000 4500
 //! ```
 //!
-//! A block has its place in millimetres, its quarter turns and perhaps a recipe. A line has the
-//! number of the part and of the port at both ends, then the points between them.
+//! A block has its place in millimetres, its quarter turns, perhaps a recipe (`-` for none) and
+//! then what is set: `speed=` in percent and `f<exit>=` what an exit lets through. A line has the
+//! number of the part and of the port at both ends, then the points between them. A line
+//! `name ...` says what the player called it.
 
 use crate::scene::body_of;
-use crate::section::{End, Part, Run, Section, MOST_PIECES};
+use crate::section::{End, Part, Run, Section, Setting, MOST_PIECES};
 use ff_api::BuildKind;
+use ff_api::Filter;
 use ff_base::Pos;
 use ff_content::{Content, StructureId, TransportId, TransportKind};
 use std::fmt::Write;
 
+const NAME: &str = "name ";
+/// A name is cut after so many letters.
+pub const LONGEST_NAME: usize = 40;
 const HEAD: &str = "factory fighter blueprint ";
 const VERSION: u32 = 1;
 /// More than any section reaches, and far from where sums would no longer fit.
 const FARTHEST: i32 = 1_000_000;
 /// The server takes no more points between two ports.
 const MOST_VIA: usize = 60;
+/// No junction has more exits.
+const MOST_EXITS: usize = 8;
 
 /// Why a text is no blueprint.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -38,6 +47,59 @@ pub enum Unread {
     Line(usize),
 }
 
+/// What the player called it, if the text says.
+pub fn name_of(text: &str) -> Option<String> {
+    let found = text.lines().find_map(|l| l.trim().strip_prefix(NAME))?;
+    let name = tidy_name(found);
+    (!name.is_empty()).then_some(name)
+}
+
+/// The text of a blueprint with this name in it.
+pub fn named(text: &str, name: &str) -> String {
+    let mut lines: Vec<&str> = text.lines().filter(|l| !l.trim().starts_with(NAME)).collect();
+    let line = format!("{NAME}{}", tidy_name(name));
+    lines.insert(1.min(lines.len()), &line);
+    lines.iter().flat_map(|l| [l, "\n"]).collect()
+}
+
+/// Without what would break a line or a screen.
+pub fn tidy_name(name: &str) -> String {
+    let plain: String = name.chars().filter(|c| !c.is_control()).collect();
+    plain.trim().chars().take(LONGEST_NAME).collect::<String>().trim_end().to_owned()
+}
+
+fn filter_text(content: &Content, filter: &Filter) -> Option<String> {
+    Some(match filter {
+        Filter::Nothing {} => "nothing".to_owned(),
+        Filter::Anything {} => "anything".to_owned(),
+        Filter::Unnamed {} => "unnamed".to_owned(),
+        Filter::Overflow {} => "overflow".to_owned(),
+        Filter::Share { parts } => format!("share:{parts}"),
+        Filter::Items { items } => {
+            let ids: Option<Vec<&str>> = items.iter().map(|i| Some(&*content.item(*i)?.id)).collect();
+            format!("items:{}", ids?.join(","))
+        }
+    })
+}
+
+fn filter_from(content: &Content, text: &str, bad: &Unread) -> Result<Filter, Unread> {
+    Ok(match text.split_once(':') {
+        None => match text {
+            "nothing" => Filter::Nothing {},
+            "anything" => Filter::Anything {},
+            "unnamed" => Filter::Unnamed {},
+            "overflow" => Filter::Overflow {},
+            _ => return Err(bad.clone()),
+        },
+        Some(("share", parts)) => Filter::Share { parts: parts.parse().map_err(|_| bad.clone())? },
+        Some(("items", ids)) => {
+            let item = |id: &str| content.find_item(id).ok_or_else(|| Unread::Unknown(id.to_owned()));
+            Filter::Items { items: ids.split(',').map(item).collect::<Result<_, _>>()? }
+        }
+        Some(_) => return Err(bad.clone()),
+    })
+}
+
 impl Section {
     /// Only for a copy in the hand, whose lines all end at its own parts. `None` otherwise.
     pub fn text(&self, content: &Content) -> Option<String> {
@@ -50,8 +112,19 @@ impl Section {
                 BuildKind::Vehicle { .. } => return None,
             };
             write!(out, "{word} {id} {} {} {} {}", p.pos.x, p.pos.y, p.pos.z, p.turn).ok()?;
-            if let Some(recipe) = p.recipe {
-                write!(out, " {}", content.recipe(recipe)?.id).ok()?;
+            let set = &p.set;
+            if set.speed.is_some() || !set.filters.is_empty() || set.recipe.is_some() {
+                let recipe = match set.recipe {
+                    Some(r) => &content.recipe(r)?.id,
+                    None => "-",
+                };
+                write!(out, " {recipe}").ok()?;
+            }
+            if let Some(speed) = set.speed {
+                write!(out, " speed={speed}").ok()?;
+            }
+            for (port, filter) in &set.filters {
+                write!(out, " f{port}={}", filter_text(content, filter)?).ok()?;
             }
             out.push('\n');
         }
@@ -81,6 +154,9 @@ impl Section {
                 return Err(Unread::TooLarge);
             }
             let bad = Unread::Line(n + 1);
+            if line.strip_prefix(NAME).is_some() {
+                continue;
+            }
             let words: Vec<&str> = line.split_whitespace().collect();
             let [word, id, rest @ ..] = words.as_slice() else { return Err(bad) };
             if *word == "line" {
@@ -141,14 +217,30 @@ fn block(content: &Content, word: &str, id: &str, rest: &[&str], bad: Unread) ->
         }
         _ => return Err(bad),
     };
-    let ([_, _, _, turn] | [_, _, _, turn, _]) = rest else { return Err(bad) };
+    let [_, _, _, turn, after @ ..] = rest else { return Err(bad) };
     let (Some(pos), Some(turn)) = (place(rest), turn.parse::<u8>().ok().filter(|t| *t < 4)) else {
         return Err(bad);
     };
-    let recipe = match rest.get(4) {
+    let mut set = Setting::default();
+    let mut after = after.iter();
+    match after.next() {
+        None | Some(&"-") => {}
         Some(_) if word != "machine" => return Err(bad),
-        Some(id) => Some(content.find_recipe(id).ok_or_else(|| Unread::Unknown((*id).to_owned()))?),
-        None => None,
-    };
-    Ok(Part { kind, pos, turn, recipe, was: None })
+        Some(id) => set.recipe = Some(content.find_recipe(id).ok_or_else(|| Unread::Unknown((*id).to_owned()))?),
+    }
+    for one in after {
+        let (key, value) = one.split_once('=').ok_or_else(|| bad.clone())?;
+        if key == "speed" && word == "machine" {
+            set.speed = Some(value.parse().map_err(|_| bad.clone())?);
+        } else if let Some(port) = key.strip_prefix('f').filter(|_| word == "junction") {
+            let port = port.parse().map_err(|_| bad.clone())?;
+            if set.filters.len() >= MOST_EXITS {
+                return Err(bad);
+            }
+            set.filters.push((port, filter_from(content, value, &bad)?));
+        } else {
+            return Err(bad);
+        }
+    }
+    Ok(Part { kind, pos, turn, set, was: None })
 }

@@ -13,6 +13,7 @@ use ff_hands::{
 };
 use ff_protocol::Doing;
 use std::f64::consts::TAU;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// An ore place this close to what is looked at is meant, too.
@@ -223,14 +224,14 @@ impl Client {
         let empty = view.hands.grip.choice().is_none();
         let mut grip = std::mem::take(&mut view.hands.grip);
         let turn = (look.way[0].atan2(look.way[2]) / TAU * 65536.0).round() as i32 as u16;
-        let recipe = |e| self.source.recipe(view, e);
+        let setting = |e| self.source.setting(view, e);
         let sight = ff_hands::Sight {
             content: &view.content,
             ground: &*view.land,
             scene: &view.hands.scene,
             look,
             turn,
-            recipe: &recipe,
+            setting: &setting,
         };
         let mut plan = None;
         let seconds = if seconds.is_finite() { seconds.clamp(0.0, 1.0) } else { 0.0 };
@@ -349,6 +350,25 @@ impl Client {
             Some(Choice::Section(section)) => section.text(&self.view.content),
             _ => None,
         }
+    }
+
+    /// What such a text describes, without taking it in hand.
+    pub fn read_blueprint(&self, text: &str) -> Result<Section, Unread> {
+        Section::from_text(&self.view.content, text)
+    }
+
+    /// What a section costs to build.
+    pub fn price_of(&self, section: &Section) -> Amounts {
+        self.view.ask_section(section).1
+    }
+
+    /// The file the player's blueprints are kept in.
+    pub fn keep_blueprints_in(&mut self, file: PathBuf) {
+        self.blueprints = Some(file);
+    }
+
+    pub fn blueprint_file(&self) -> Option<&Path> {
+        self.blueprints.as_deref()
     }
 
     /// Takes in hand what such a text describes. When it can't, the hands stay as they are.

@@ -3,6 +3,7 @@
 //! network like all others, so there is only one way to play.
 
 use crate::real::link;
+use crate::shelf;
 use ff_client_core::{Client, State};
 use ff_content::Content;
 use ff_menus::Door;
@@ -409,7 +410,8 @@ impl Lobby {
         let name = if world.who.is_empty() { &self.start.book.name } else { &world.who };
         let made = Client::connect_with_code(content, land, address, name, ANY_TEAM, &world.token, code);
         match made {
-            Ok(client) => {
+            Ok(mut client) => {
+                client.keep_blueprints_in(self.folder.join(shelf::FILE));
                 self.client = Some(match &self.round {
                     Some(round) => client.with_round_land(round.clone()),
                     None => client,
