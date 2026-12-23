@@ -1,6 +1,6 @@
 step 96009
-state hash 96abfe70a12219571f5f63014cba4b12
-sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 1, raids 2, fights 1, parcels 1, trips 1, looks 1, people 1
+state hash a85d97117bcad20d6165da1d92ca0db4
+sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 1, raids 2, fights 1, parcels 1, trips 1, people 1
 
 # True with every content
 epoch 2
@@ -95,7 +95,7 @@ player 4: here true, put away false
 player 4: 29 commands done, 29 answers
 player 5: Dora of team 1, at 130401 -4990 2300
 player 5: here true, put away false
-player 5: 435 commands done, 128 answers
+player 5: 434 commands done, 128 answers
 player 6: Emil of team 1, at 154900 -4516 -10103
 player 6: here true, put away false
 player 6: 248 commands done, 128 answers

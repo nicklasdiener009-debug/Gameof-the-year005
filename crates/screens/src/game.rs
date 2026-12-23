@@ -115,6 +115,14 @@ pub struct Treatment {
     pub parts: BTreeSet<String>,
 }
 
+/// Goods on the ground that no bag could hold.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Parcel {
+    pub entity: u64,
+    pub holds: Vec<Stack>,
+}
+
 /// What the team has done, for the tasks of the lessons.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
@@ -273,6 +281,10 @@ pub struct Game {
     pub stage: String,
     /// Lets others into the team. Empty without a server.
     pub join_code: String,
+    /// The team's maker's mark, 1 to 12; 0 where there is none to choose.
+    pub mark: u8,
+    /// Marks that other teams have.
+    pub marks_taken: Vec<u8>,
     pub unlocked: BTreeSet<String>,
     pub delivered: BTreeMap<String, u32>,
     pub bag_slots: usize,
@@ -281,6 +293,11 @@ pub struct Game {
     pub coins: u64,
     /// What the market sells to the team today.
     pub offers: Vec<Offer>,
+    /// The goods whose price moves. Empty without a market.
+    pub market_goods: Vec<MarketGood>,
+    /// Coins the team still gets in full until the next bell.
+    pub market_full_left: u64,
+    pub market_next_s: f64,
     pub machines: Vec<Standing>,
     pub lines: Vec<Line>,
     pub body: Vec<BodyPart>,
@@ -293,8 +310,18 @@ pub struct Game {
     /// None before the first raid hour.
     pub raid_report: Option<RaidReport>,
     pub wall_stores: Vec<WallStore>,
+    pub parcels: Vec<Parcel>,
     pub land: Land,
     pub around: Around,
+}
+
+/// A good whose price moves: `percent` of its value, above 100 only for the `fresh` pieces.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct MarketGood {
+    pub item: String,
+    pub percent: u32,
+    pub fresh: u32,
 }
 
 /// `price` in coins for one; `left` for today.

@@ -429,7 +429,7 @@ class Script(unittest.TestCase):
             listed = json.loads((Path(folder) / "models/factory/models.json").read_text("utf-8"))
             levels = sum(len(each) for each in listed.values())
             slot = mock.MagicMock()
-            slot.get_editor_property.side_effect = ["oak", "stone_cut", *["plain_oak"] * 999]
+            slot.get_editor_property.side_effect = ["oak", "stone_cut", *["plain_oak"] * 9999]
             part = mock.MagicMock()
             part.get_editor_property.return_value = [slot]
             pictures = []

@@ -8,7 +8,8 @@ mod space;
 mod trip;
 
 pub use command::{
-    Axis, BuildKind, Command, Look, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand,
+    crest_of, Axis, BuildKind, Command, Look, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand,
+    CRESTS,
 };
 pub use event::{Audience, Event};
 pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
@@ -130,6 +131,7 @@ mod tests {
             (PlayerCommand::Refit { entity: EntityId(5), kind: MachineId(6) }, &[45, 5, 6]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::SetCrest { crest: 7 }, &[54, 7]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
             (PlayerCommand::Steal { machine: EntityId(5) }, &[23, 5]),
             (PlayerCommand::DropPart {}, &[24]),
@@ -188,7 +190,7 @@ mod tests {
             (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (58, 58)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (54, 54), (58, 58)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },

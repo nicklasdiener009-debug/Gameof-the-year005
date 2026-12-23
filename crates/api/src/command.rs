@@ -112,6 +112,8 @@ wire_enum! {
         42 GiveForClock { clock: ClockId, bonus: u8, item: ItemId, amount: u32 },
         /// Keeps one of the drawings that a clock of the team offers.
         43 KeepDrawing { clock: ClockId, unlock: UnlockId },
+        /// The team's maker's mark, 1 to [`CRESTS`]. No two teams have the same.
+        54 SetCrest { crest: u8 },
         /// Chooses how to look, to others and in the own hands. Holds from then on; at any time.
         58 SetLook { look: Look },
     }
@@ -304,4 +306,12 @@ impl Look {
         let [skin, bare, dye, 0] = packed.to_le_bytes() else { return None };
         Self::from_bytes([skin, bare, dye])
     }
+}
+
+/// So many maker's marks there are, numbered from 1.
+pub const CRESTS: u8 = 12;
+
+/// The mark on what a team makes: the one it chose, else the one of its number.
+pub fn crest_of(chosen: Option<u8>, team: crate::TeamId) -> u8 {
+    chosen.unwrap_or((u32::from(team.0) % u32::from(CRESTS)) as u8 + 1)
 }

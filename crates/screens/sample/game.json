@@ -1,4 +1,5 @@
 {
+  "mark": 1, "marks_taken": [2, 3, 4, 5],
   "stage": "walls",
   "join_code": "KEMTARDS",
   "unlocked": ["first_camp", "first_tools", "the_first_field", "fire_and_iron", "first_mine", "moving_goods", "flax_and_copper", "stone_and_lime", "joinery", "splitting_and_joining", "weaving", "water_wheels", "strong_frames", "faster_belts", "choice_of_tools", "field_dressings", "great_foundations", "coal_and_coke", "crucible_craft", "steel_shapes", "cooperage", "carts_and_roads", "find_nailed_frame"],

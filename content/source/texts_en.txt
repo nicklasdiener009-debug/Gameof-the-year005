@@ -276,10 +276,12 @@ unlock.heart_of_the_works.task_1 | Make a Geared Heart and fit it to the machine
 unlock.heart_of_the_works.task_2 | Think about where that machine stands, and who could reach it.
 # ---- building pieces
 structure.plank_floor.description | Something to stand on. Put it on posts and you have a second floor.
+structure.plank_belt_floor.description | A plank floor with a hole in the middle, for a lift to pass.
 structure.timber_stairs.description | Goes up exactly one storey, and down again if you turn around.
 structure.timber_ladder.description | A way up where stairs would not fit.
 structure.timber_post.description | Holds up the floor above. Leave enough of them standing.
 structure.timber_wall.description | Keeps out rain and wind. It won't keep out anyone with an axe.
+structure.timber_belt_wall.description | Boarded planks around a hole at belt height. Goods get through, people don't.
 structure.timber_door.description | A boarded wall with a door in it. Wide enough for you and whatever you carry.
 structure.shingle_roof.description | A slope of wooden shingles, one storey high. Put it on a wall and the rain stays out.
 structure.shingle_ridge.description | Where two slopes meet. It also covers a small shed all by itself.
@@ -290,9 +292,11 @@ structure.tile_ridge.description | The top row of a tiled roof, bedded so tight 
 structure.stone_gable.description | A brick triangle that closes the end of a roof.
 structure.stone_gable_half.description | Bricks laid on a slant, for the open side of a sloping roof.
 structure.stone_floor.description | Flat stone, set in mortar. It doesn't creak and it doesn't burn.
+structure.stone_belt_floor.description | A stone floor with a hole in the middle, for a lift to pass.
 structure.stone_stairs.description | One storey of stone steps, for boots that come and go all day.
 structure.stone_post.description | A slim stone pillar. It carries more than it looks like it could.
 structure.stone_wall.description | A thin brick wall for workshops. To stop raiders you need something thicker.
+structure.stone_belt_wall.description | A workshop wall with a hole at belt height. Goods get through, people don't.
 structure.stone_door.description | A brick wall with a door in it, on proper iron hinges.
 structure.name_board.description | Say what this corner of the factory is, before anybody has to ask.
 structure.fingerpost.description | Points the way. Useful the day your factory outgrows your memory.
