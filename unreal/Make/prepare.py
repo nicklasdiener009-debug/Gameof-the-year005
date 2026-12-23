@@ -14,6 +14,7 @@ import turn
 sys.path[:0] = [str(Path(__file__).resolve().parent / part) for part in ("factory_parts", "effects_parts")]
 import bake  # noqa: E402
 import fighter_files  # noqa: E402
+import people_files  # noqa: E402
 import pieces  # noqa: E402
 
 UNREAL = Path(__file__).resolve().parents[1]
@@ -83,6 +84,15 @@ def fighters():
         print(f"no fighters: no models in {source}")
 
 
+def people():
+    """Everybody who isn't fighting: the pack `people-1`, or the folder that FF_PEOPLE names."""
+    source = Path(os.environ.get("FF_PEOPLE") or UNREAL.parent / "assets/packs/people-1")
+    if source.exists():
+        people_files.make(source, MODELS / "people")
+    else:
+        print(f"no people: no models in {source}")
+
+
 def world():
     """The land: heights, pictures, trees and water, from the map."""
     script = UNREAL.parent / "world/unreal/make_files.py"
@@ -98,4 +108,5 @@ if __name__ == "__main__":
     effects()
     factory()
     fighters()
+    people()
     world()

@@ -15,6 +15,7 @@
 		{ "Name": "FFMenus", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "FFSound", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "FFCombat", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "FFPeople", "Type": "Runtime", "LoadingPhase": "Default" },
 		{ "Name": "FFTests", "Type": "DeveloperTool", "LoadingPhase": "Default" },
 		{ "Name": "FactoryFighter", "Type": "Runtime", "LoadingPhase": "Default" }
 	],
