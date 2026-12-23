@@ -354,6 +354,10 @@ impl Server {
                     place.news.doings.did(player, &command, step);
                 }
             }
+        } else if guest.moves.fell_silent() {
+            if let Some(command) = standing(&place.game.world, player) {
+                let _ = place.carry_out(&Entry::Move { player, command })?;
+            }
         }
         self.obey(id, walked)
     }
@@ -468,7 +472,9 @@ impl Server {
             Some(Client::Known { since, asked }) => Some((*since, *asked)),
             Some(Client::Waiting(_)) => {
                 return match ClientMessage::decode(channel, bytes) {
-                    Ok(ClientMessage::Moves { .. } | ClientMessage::Swings { .. } | ClientMessage::Ping { .. }) => {
+                    Ok(ClientMessage::Moves { .. } | ClientMessage::Swings { .. }) => Ok(()),
+                    Ok(ClientMessage::Ping { id: ping }) => {
+                        self.pong(id, ping);
                         Ok(())
                     }
                     Ok(ClientMessage::Bye {}) => {
@@ -492,7 +498,11 @@ impl Server {
                 }
                 ClientMessage::Hello { name, team, token, run, code } => self.hello(id, name, team, &token, run, &code),
                 // The lossy ones may overtake the first message.
-                ClientMessage::Moves { .. } | ClientMessage::Swings { .. } | ClientMessage::Ping { .. } => Ok(()),
+                ClientMessage::Moves { .. } | ClientMessage::Swings { .. } => Ok(()),
+                ClientMessage::Ping { id: ping } => {
+                    self.pong(id, ping);
+                    Ok(())
+                }
                 _ => self.throw_out(id, BAD_MESSAGE),
             };
         }
@@ -526,6 +536,12 @@ impl Server {
             }
         }
         Ok(())
+    }
+
+    /// For somebody who is not in yet.
+    fn pong(&mut self, id: ConnectionId, ping: u64) {
+        let step = self.home.game.step();
+        self.send(id, &ServerMessage::Pong { id: ping, step });
     }
 
     /// What anybody may know who has found this server.
@@ -704,6 +720,30 @@ impl Server {
         }
         self.home.close(self.opening.content)
     }
+}
+
+/// What somebody does whose line went dead: the same as before, but their feet stand still. Whoever holds a guard
+/// still holds it. None if they stand already.
+fn standing(world: &ff_world::World, player: PlayerId) -> Option<PlayerCommand> {
+    let still = Axis::new(0);
+    if world.fights().is_armed(player) {
+        let (_, w) = world.fights().wishes().find(|(id, _)| *id == player)?;
+        let ff_world::Wish { seen, yaw, pitch, turn, reach, buttons, right, forward } = *w;
+        let goes = (right, forward) != (still, still);
+        return goes.then_some(PlayerCommand::Fight {
+            seen,
+            yaw,
+            pitch,
+            turn,
+            reach,
+            buttons,
+            right: still,
+            forward: still,
+        });
+    }
+    let p = world.players().get(player).filter(|p| p.here)?;
+    let command = PlayerCommand::Move { right: still, forward: still, turn: p.input.turn, jump: false, sprint: false };
+    (!same_input(&p.input, &command)).then_some(command)
 }
 
 fn same_input(now: &ff_players::Input, new: &PlayerCommand) -> bool {
