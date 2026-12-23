@@ -527,6 +527,12 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         game.clocks = clocks(client);
     }
     game.deeds = deeds(client);
+    game.gear = client.gear();
+    let armed = |a: ff_client_core::Armed| {
+        let ff_client_core::Armed { sets, choice, bag, own, left, mark } = a;
+        ff_screens::Armed { sets, choice, bag, own, left, mark }
+    };
+    game.armory = client.armory().into_iter().map(armed).collect();
     game.look = client.me().does.look.bytes();
     let parcel = |(entity, p): (&EntityId, &ff_client_core::Parcel)| {
         let holds = p.items.iter().filter_map(|&(item, amount)| stack(&Stack { item, amount })).collect();
@@ -1046,6 +1052,7 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         // A horse, a cart and a round go the way a building goes.
         "give_back" => PlayerCommand::Remove { entity: entity()? },
         "end_round" => PlayerCommand::Remove { entity: route(wish)? },
+        "equip" => PlayerCommand::Equip { gear: serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")? },
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {
             let machine = entity()?;

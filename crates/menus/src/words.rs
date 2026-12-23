@@ -12,6 +12,7 @@ const OURS: &[&str] = &[
     include_str!("../text/clocks.json"),
     include_str!("../text/contract.json"),
     include_str!("../text/guild.json"),
+    include_str!("../text/gear.json"),
     include_str!("../text/hands.json"),
     include_str!("../text/health.json"),
     include_str!("../text/trades.json"),

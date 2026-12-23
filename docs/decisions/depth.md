@@ -8,7 +8,7 @@ Two goals: teams and players don't all play the same, and the factory is at leas
 - It gives something and takes something. Nothing is best everywhere, and `content/` checks it.
 - No character levels, no experience, no extra hours. The 100-hour target stays.
 - The fight promises stay: a right guard always holds, strikes are readable, no kill from one blow (at most 45 of 100 life per blow, checked).
-- The factory makes no weapons and no armour. It makes what keeps them and you going.
+- Plain weapons and work clothes are free. The factory makes armour, fine weapons, ammunition and what keeps them and you going (changed 2026-12-23).
 - Nothing chosen = today's game. Old saves load and old replays give the same result.
 
 ## Factory (the main thing)

@@ -59,11 +59,19 @@ const ORDERS: u32 = 21;
 const FOLK: u32 = 25;
 /// The guild of each player and the carts of carters. Only there when there are some.
 const GUILDS: u32 = 16;
+/// What players have chosen to fight with and wear. Only there when somebody has chosen.
+const GEAR: u32 = 15;
+/// Arrows in the air. Only there when there are some.
+const ARROWS: u32 = 19;
+/// Spells on their way. Only there when there are some.
+const SPELLS: u32 = 23;
+/// The pieces of gear that players own. Only there when somebody owns one.
+const PIECES: u32 = 28;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 21] = [
+const LAYOUTS: [(u32, u16); 25] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -85,6 +93,10 @@ const LAYOUTS: [(u32, u16); 21] = [
     (ORDERS, 1),
     (FOLK, 1),
     (GUILDS, 1),
+    (GEAR, 1),
+    (ARROWS, 1),
+    (SPELLS, 1),
+    (PIECES, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -152,6 +164,10 @@ impl World {
             !self.contracts.seats.is_empty(),
             !self.folk.is_empty(),
             !self.guilds.is_empty(),
+            self.fights.has_gear(),
+            !self.fights.arrows().is_empty(),
+            !self.fights.spells().is_empty(),
+            self.fights.has_pieces(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -182,6 +198,10 @@ impl World {
             RAIDS => self.hours.write(out),
             FIGHTS => self.fights.write(out),
             ORDERS => self.contracts.write(out),
+            GEAR => self.fights.write_gear(out),
+            PIECES => self.fights.write_pieces(out),
+            ARROWS => self.fights.write_arrows(out),
+            SPELLS => self.fights.write_spells(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             GUESTS => self.guests.put(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
@@ -222,6 +242,10 @@ impl World {
         let orders = parts.remove(&(ORDERS, 0));
         let folk = parts.remove(&(FOLK, 0));
         let guilds = parts.remove(&(GUILDS, 0));
+        let gear = parts.remove(&(GEAR, 0));
+        let pieces = parts.remove(&(PIECES, 0));
+        let arrows = parts.remove(&(ARROWS, 0));
+        let spells = parts.remove(&(SPELLS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -253,6 +277,18 @@ impl World {
         world.hours = read("raids", part(RAIDS, 0)?, names, |r| new.read(now, r))?;
         if let Ok(bytes) = part(FIGHTS, 0) {
             world.fights = read("fights", bytes, None, |r| Fights::read(&c, step, r))?;
+        }
+        if let Some(bytes) = gear {
+            read("gear", bytes, None, |r| world.fights.read_gear(r))?;
+        }
+        if let Some(bytes) = pieces {
+            read("pieces", bytes, names, |r| world.fights.read_pieces(&c, r))?;
+        }
+        if let Some(bytes) = arrows {
+            read("arrows", bytes, None, |r| world.fights.read_arrows(step, r))?;
+        }
+        if let Some(bytes) = spells {
+            read("spells", bytes, None, |r| world.fights.read_spells(step, r))?;
         }
         if let Some(bytes) = looks {
             for (player, look) in read::<BTreeMap<PlayerId, [u8; 3]>>("looks", bytes, None, Wire::get)? {
@@ -314,6 +350,12 @@ impl World {
             return Err("building: two teams on one site".into());
         }
         world.fits_together()?;
+        // Gear chosen before it took goods is left off. On an expedition it may be worn from the pocket, and is looked at
+        // again when a sword is drawn.
+        if world.expedition.is_none() {
+            let chosen: Vec<PlayerId> = world.fights.gear.keys().copied().collect();
+            chosen.into_iter().for_each(|id| world.take_off_missing(id));
+        }
         if world.expedition.is_some() && !world.imbalance().is_empty() {
             return Err("round: goods do not balance".into());
         }

@@ -14,6 +14,7 @@ commands (`crates/api`), in fixed steps.
 |---|---|
 | All fast checks | `tools/ci/check.py` (which crates may use which: `tools/ci/dependencies.toml`) |
 | Commands and what they do | `crates/api/src/command.rs`, `crates/world/src/commands.rs` |
+| Gear made in the factory: owned pieces, wear, loot | `crates/world/src/gear.rs` |
 | Market prices | `crates/economy` (numbers: `market.json`), `crates/world/src/market.rs` |
 | Trade contracts | `crates/economy/src/orders.rs` (numbers: `content/source/orders.json`), `crates/world/src/orders.rs`, screen `menus/src/screens/contract.rs` |
 | Trades, meals and drinks | `crates/world/src/folk.rs`, `content/source/trades.json` |

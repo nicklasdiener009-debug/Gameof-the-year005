@@ -111,6 +111,22 @@ pub struct BodyPart {
     pub armour: String,
 }
 
+/// One choice on the gear screen that takes goods: which of the four it sets (the weapon, head, body, limbs) and to
+/// what. For a weapon it is the fine one.
+#[derive(Clone, Copy, Debug, Default, Deserialize, serde::Serialize)]
+#[serde(default)]
+pub struct Armed {
+    pub sets: u8,
+    pub choice: u8,
+    /// Goods of it in the bag.
+    pub bag: u32,
+    /// Own pieces of it, and the blows the one in use has left.
+    pub own: u32,
+    pub left: u16,
+    /// The number, from 1, of the team whose mark the piece in use carries, when it is not the own.
+    pub mark: u16,
+}
+
 /// What a treatment is good for.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
@@ -355,6 +371,10 @@ pub struct Game {
     /// What the player has eaten or drunk, with the minutes it still lasts.
     pub fed: Vec<(String, u32)>,
     pub treatments: Vec<Treatment>,
+    /// What the player fights with and wears: weapon, head, body, limbs, as `ff-combat` counts them.
+    pub gear: [u8; 4],
+    /// What there is of every good that gear is put on from.
+    pub armory: Vec<Armed>,
     pub deeds: Deeds,
     pub raid: Raid,
     pub contract: Contract,

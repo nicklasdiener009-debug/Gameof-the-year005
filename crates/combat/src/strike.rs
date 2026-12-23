@@ -1,7 +1,7 @@
 //! The rules of a strike and a guard: which part comes next, and what each one leads to.
 use crate::fighter::*;
 use crate::maths::*;
-use crate::numbers::Rules;
+use crate::numbers::{Rules, Spell};
 
 fn load_pose(side: i64, stab: bool) -> [i64; 2] {
     let (s, c) = (sin(side), cos(side));
@@ -142,9 +142,15 @@ pub fn decide(r: &Rules, f: &mut Fighter, i: &Input) -> Plan {
     plan
 }
 
+/// `spent` of a bow that has just sent an arrow.
+pub const LOOSED: i64 = 2;
+
 fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     let k = &r.strike;
     let (hit, guard) = (i.buttons & POWER != 0, i.buttons & BRACE != 0);
+    if let Some(ready) = r.readies(f).filter(|_| f.phase != OPEN) {
+        return draw_bow(r, f, i, ready);
+    }
     match f.phase {
         FREE => {
             wind_up(r, f, i, side);
@@ -203,6 +209,36 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     }
 }
 
+/// A bow is drawn as long as strike is held and looses when it is let go; a staff's spell is called the same way. Let
+/// go too early, or guard, and it goes down again. A full one that is let go is marked with `LOOSED` in `spent`.
+fn draw_bow(r: &Rules, f: &mut Fighter, i: &Input, (draw, reload, cost): (i64, i64, i64)) {
+    let (hit, down) = (i.buttons & POWER != 0, i.buttons & BRACE != 0);
+    let cost = cost * 1000;
+    match f.phase {
+        FREE if hit && !down && f.stamina >= cost => {
+            f.stab = true;
+            f.enter(WIND);
+            f.spent = -draw;
+        }
+        WIND if down || !hit && f.t < -f.spent => {
+            f.enter(FREE);
+            f.spent = 0;
+        }
+        WIND if !hit => {
+            f.stamina = (f.stamina - cost).max(0);
+            f.rest = 0;
+            f.enter(RECOVER);
+            f.spent = LOOSED;
+        }
+        // only after a shot is a new arrow to be nocked
+        RECOVER if f.t >= if f.spent == LOOSED { reload } else { r.strike.recover } => {
+            f.enter(FREE);
+            f.spent = 0;
+        }
+        _ => {}
+    }
+}
+
 /// Starts a strike, if the player wants one and can. During the wind-up `spent` holds minus its length.
 fn wind_up(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) -> bool {
     let k = &r.strike;
@@ -241,7 +277,7 @@ fn raise_guard(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     } else if f.beat > 0 {
         f.beat += 1;
     }
-    if f.phase == FREE && i.buttons & BRACE != 0 {
+    if f.phase == FREE && i.buttons & BRACE != 0 && r.readies(f).is_none() {
         if f.guard == 0 {
             f.guard_side = side.unwrap_or(f.guard_side);
         }
@@ -287,6 +323,7 @@ fn place(r: &Rules, f: &Fighter, i: &Input) -> Plan {
     };
     let lift = if f.stab { 0 } else { height(arms.lift, arms.sink, f.side) };
     match f.phase {
+        WIND if r.readies(f).is_some() => plan(wish, arms.pull_back, strong, 0),
         WIND => {
             let speed = [0, 1].map(|x| (end[x] - load[x]) / 90);
             let reach = if f.stab { arms.pull_back } else { arms.pull_back / 2 };
@@ -379,8 +416,10 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
         f.stamina -= r.stamina.dodge * 1000;
         f.rest = 0;
     }
-    let leg = f.leg(r) * r.light(f) / 100
+    let leg = f.leg(r) * r.light(f) / 100 * r.weapon(f).step_pct / 100
         * match f.phase {
+            // whoever calls a spell all but stands
+            WIND if r.spell(f).is_some() => 30,
             WIND => 80,
             SWING => 75,
             OPEN => 40,
@@ -434,12 +473,48 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
 pub fn toward(a: i64, b: i64, by: i64) -> i64 {
     a + (b - a).clamp(-by, by)
 }
+/// What an arrow of `by` takes from this part. It goes in like a thrust.
+pub fn arrow_damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
+    damage(r, &Fighter { stab: true, ..*by }, struck, part)
+}
+/// What the spell of `by`'s staff takes from this part, in hundredths of a point.
+pub fn spell_damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
+    damage(r, &Fighter { stab: false, ..*by }, struck, part)
+}
+/// Server only: a spell bursts by somebody. It breaks what they have begun as any blow does, pushes them away from its
+/// middle (`away`) and staggers them. A strike that is committed goes on. Returns true if this killed.
+pub fn burst(r: &Rules, struck: &mut Fighter, spell: &Spell, damage: i64, away: V3) -> bool {
+    let died = wound(r, struck, 1, damage, away);
+    if died || !struck.alive || struck.bare {
+        return died;
+    }
+    let h = hyp(away.x, away.z).max(1);
+    let push = spell.push_mm_s * MM;
+    struck.push(r, away.x * push / h, away.z * push / h);
+    // never a shortcut: a longer stagger or the rest of a reload stays as it is
+    let left = match struck.phase {
+        OPEN => r.strike.broken - struck.t,
+        RECOVER if struck.spent == LOOSED => r.readies(struck).map_or(0, |(_, reload, _)| reload - struck.t),
+        _ => 0,
+    };
+    if spell.chill_steps > left && struck.phase != SWING {
+        struck.enter(OPEN);
+        struck.spent = 0;
+        struck.t = (r.strike.broken - spell.chill_steps).max(-100);
+    }
+    false
+}
 /// What a blow of `by` on this part takes, in hundredths of a point.
 pub fn damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
     let k = &r.strike;
     let open = if struck.is_open() { k.open_pct } else { 100 };
     let stab = if by.stab { k.stab_pct } else { 100 };
-    r.weapon(by).full_damage * r.part_pct[part] / 100 * open / 100 * stab * r.lets(by, struck, part) / 100
+    let plain = r.weapon(by).full_damage * r.part_pct[part] / 100 * open / 100 * stab * r.lets(by, struck, part) / 100;
+    if !by.gear.fine {
+        return plain;
+    }
+    // a fine weapon takes a little more, but never turns a blow into one that takes more than 45 percent of a life
+    (plain * r.fine_pct / 100).min(plain.max(r.life * 45))
 }
 /// Server only: takes life, wears down the part that was hit, pushes the body. Returns true if this killed.
 /// Death comes only from the whole life running out, so no single place on the body is deadly by itself.

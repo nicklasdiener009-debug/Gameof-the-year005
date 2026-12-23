@@ -46,6 +46,7 @@ impl Screens {
             "notebook" => Some(self.notebook()),
             "factory" => Some(self.factory()),
             "body" => Some(self.body()),
+            "gear" => Some(json!({"gear": self.game.gear, "armory": self.game.armory})),
             "character" => Some(json!({"look": self.game.look})),
             "trades" => Some(self.trades()),
             "raid" => {

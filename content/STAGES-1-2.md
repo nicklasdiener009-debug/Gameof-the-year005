@@ -321,6 +321,13 @@ Machines have a slot for a tool, and you choose what goes in. Nothing is best ev
 |---|---|---|---|
 | Broad Cutter | Joiner's Bench | 22.5 Iron Strap, 7.5 Cog Axle | 3.75 Broad Cutter |
 | Fine Cutter | Joiner's Bench | 33.75 Iron Bar, 11.25 Dressed Stone | 3.75 Fine Cutter |
+| Arrow | Joiner's Bench | 15 Plank, 30 Forged Nail | 60 Arrow |
+| Padded Cap | Weaving Shed | 15 Linen Cloth, 15 Linen Thread | 7.5 Padded Cap |
+| Padded Jack | Weaving Shed | 18.75 Linen Cloth, 15 Linen Thread | 3.75 Padded Jack |
+| Padded Sleeves and Hose | Weaving Shed | 15 Linen Cloth, 15 Linen Thread | 5 Padded Sleeves and Hose |
+| Riveted Coif | Joiner's Bench | 15 Iron Strap, 5 Linen Cloth | 5 Riveted Coif |
+| Riveted Shirt | Joiner's Bench | 22.5 Iron Strap, 5 Linen Cloth | 2.5 Riveted Shirt |
+| Riveted Sleeves and Chausses | Joiner's Bench | 20 Iron Strap, 6.667 Linen Cloth | 3.333 Riveted Sleeves and Chausses |
 
 - **Part, Broad Cutter** (tool slot): A wide blade for benches and mills. Works faster, and uses more force for each piece.
 - **Part, Fine Cutter** (tool slot): A thin blade that wastes nothing. Every so often a run costs no materials, but it is slow.
@@ -342,6 +349,7 @@ Your cloth line can look after people too. Wounds need different things, so carr
 | Linen Bandage (also by hand) | Shaping Bench | 20 Linen Cloth | 50 Linen Bandage |
 | Wooden Splint (also by hand) | Joiner's Bench | 15 Plank, 7.5 Linen Cloth | 15 Wooden Splint |
 | Tourniquet | Joiner's Bench | 6 Woven Belting, 12 Oak Peg | 12 Tourniquet |
+| Casting Salt | Joiner's Bench | 20 Charcoal, 20 Quicklime | 40 Casting Salt |
 
 ### 1.17 Great Foundations
 
@@ -556,6 +564,15 @@ Bronze wants a lot of copper and only a little tin. When several products share 
 | Bronze Bearing | Shaping Bench | 22.5 Bronze Bar | 15 Bronze Bearing |
 | Lead Sheet | Trip Mill | 30 Lead Bar | 30 Lead Sheet |
 | Glazed Roof Tile | Draught Kiln | 36 Clay, 6 Lead Bar | 48 Glazed Roof Tile |
+| Plate Helm | Joiner's Bench | 6 Steel Plate, 3 Tanned Leather | 3 Plate Helm |
+| Breast and Back Plate | Joiner's Bench | 7.5 Steel Plate, 3 Tanned Leather | 1.5 Breast and Back Plate |
+| Arm and Leg Harness | Joiner's Bench | 8 Steel Plate, 4 Tanned Leather | 2 Arm and Leg Harness |
+| Fine Longsword | Joiner's Bench | 6 Steel Bar, 1.5 Tanned Leather | 1.5 Fine Longsword |
+| Fine Axe | Joiner's Bench | 5.625 Steel Bar, 3.75 Timber Beam | 1.875 Fine Axe |
+| Fine Mace | Joiner's Bench | 7.5 Steel Bar, 1.875 Timber Beam | 1.875 Fine Mace |
+| Fine Dagger | Joiner's Bench | 6 Steel Bar, 3 Tanned Leather | 3 Fine Dagger |
+| Fine Bow | Joiner's Bench | 5.625 Oak Log, 1.875 Tanned Leather | 1.875 Fine Bow |
+| Fine Shield | Joiner's Bench | 3.75 Steel Plate, 1.875 Tanned Leather | 1.875 Fine Shield |
 
 ### 2.8 Glass and Paper
 

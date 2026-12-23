@@ -175,6 +175,7 @@ mod tests {
             (PlayerCommand::SetDoor { entity: EntityId(200), shut: true }, &[34, 200, 1, 1]),
             (PlayerCommand::Draw {}, &[36]),
             (PlayerCommand::Sheathe {}, &[37]),
+            (PlayerCommand::Equip { gear: [1, 2, 3, 0] }, &[44, 1, 2, 3, 0]),
             (
                 PlayerCommand::Fight {
                     seen: 300,
@@ -209,7 +210,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 46), (49, 58)]);
+        tags_with::<PlayerCommand>(18, &[(19, 46), (49, 58)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -346,7 +347,7 @@ mod tests {
             (Event::OrderNews { item: ItemId(3), news: 2 }, &[75, 3, 2]),
             (Event::GuildChosen { player: who, guild: Guild::Smiths {} }, &[63, 5, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 63), (73, 75)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 63), (71, 79)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),

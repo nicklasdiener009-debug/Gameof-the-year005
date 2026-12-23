@@ -83,6 +83,19 @@ wire_enum! {
         /// The team's guild clock runs again, or has another bonus.
         62 ClockChanged { clock: ClockId },
         63 GuildChosen { player: PlayerId, guild: Guild },
+        /// An arrow left a bow at this place. `speed` is in mm in a second; it falls as the content says.
+        71 Loosed { by: PlayerId, pos: Pos, speed: Pos },
+        /// The oldest arrow of `by` near this place is gone: it met a wall, the ground or somebody.
+        72 ArrowStopped { by: PlayerId, pos: Pos },
+        /// Somebody at this place has begun to call a spell.
+        76 Chanting { by: PlayerId, pos: Pos },
+        /// A spell is on its way: its mark lies at this place and bursts in so many steps. `spell` counts the staves,
+        /// from the first.
+        77 SpellAimed { by: PlayerId, pos: Pos, spell: u8, steps: u16 },
+        /// The mark of `by` at this place has burst and met so many.
+        78 SpellBurst { by: PlayerId, pos: Pos, spell: u8, met: u8 },
+        /// A spell that was begun is lost: broken off, or there was no casting salt for it.
+        79 SpellBroken { by: PlayerId, pos: Pos },
         /// To the raided team: raiders hold up one of its carts.
         73 CartRobbed { cart: EntityId, pos: Pos },
         /// A player's trip into a round is over: `out` alive, or else lost. Told only to them,

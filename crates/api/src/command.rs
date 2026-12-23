@@ -125,6 +125,9 @@ wire_enum! {
         /// Joins a guild, from the second stage on. The first one is free; changing over takes
         /// that guild's price out of the bag.
         46 ChooseGuild { guild: Guild },
+        /// Chooses what to fight with and wear, as `ff-combat` counts them: the weapon, then head,
+        /// body and limbs. Holds from then on. `Busy` while a sword is drawn nearby.
+        44 Equip { gear: [u8; 4] },
         /// Puts a barter offer on a cart yard of the own team, within reach, or takes it off.
         /// Carts of other teams with a stop there swap goods as it says.
         50 OfferTrade { yard: EntityId, offer: Option<Barter> },

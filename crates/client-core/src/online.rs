@@ -573,6 +573,11 @@ impl Online {
                 let parts = parts.try_into().unwrap_or([life; ff_protocol::PARTS]);
                 view.health = Health { life, parts, lies_until: lies };
             }
+            ServerMessage::Gear { gear } => {
+                view.gear = gear;
+                self.fights.wear(gear);
+            }
+            ServerMessage::Pieces { list } => view.pieces = list,
             ServerMessage::Party { ready, why } => view.party = Some(Party { ready, why }),
             ServerMessage::Round { exits_open, ends, leaves, chests } => {
                 view.round = Some(RoundNews { exits_open, ends, leaves, chests });
@@ -728,6 +733,8 @@ impl Online {
         self.then = None;
         self.fights.forget();
         view.health = Health::default();
+        view.gear = [0; 4];
+        view.pieces.clear();
         (view.party, view.round) = (None, None);
         self.times.start(step);
         self.others.clear();

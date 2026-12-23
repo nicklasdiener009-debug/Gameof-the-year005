@@ -97,6 +97,19 @@ pub struct MirrorReport {
     pub confirmed: u64,
 }
 
+/// One choice on the gear screen that takes goods: which of the four it sets (the weapon, head, body, limbs) and to what.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Armed {
+    pub sets: u8,
+    pub choice: u8,
+    /// Goods of it in the bag.
+    pub bag: u32,
+    /// Own pieces of it, and the blows the one in use has left.
+    pub own: u32,
+    pub left: u16,
+    /// The number, from 1, of the team whose mark the piece in use carries, when it is not the own.
+    pub mark: u16,
+}
 /// The item that looks like any key part in a machine and is none.
 pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
 
@@ -405,6 +418,43 @@ impl Client {
     }
 
     /// Life and wounds of the player.
+    /// Weapon, head, body and limbs, as the server last said.
+    pub fn gear(&self) -> [u8; 4] {
+        self.view.gear
+    }
+
+    /// Every good from which gear is put on, with what the player has of it: in the bag and as own pieces.
+    pub fn armory(&self) -> Vec<Armed> {
+        let (content, own) = (&self.view.content, self.view.team);
+        let armour = (0..3).flat_map(|part| {
+            (1..ff_combat::MAKES.len() as u8)
+                .map(move |make| (part + 1, make, ff_combat::armour_item(part.into(), make)))
+        });
+        let weapons = (0..ff_combat::WEAPONS.len() as u8).map(|w| (0, w, ff_combat::fine_item(w)));
+        let has = |(sets, choice, name): (u8, u8, Option<&str>)| {
+            let item = content.find_item(name?)?;
+            let bag = self.slots().iter().flatten().filter(|s| s.item == item).map(|s| s.amount).sum();
+            let pieces = self.view.pieces.iter().filter(|p| p.item == item);
+            // the most worn one is in use
+            let used = pieces.clone().min_by_key(|p| p.left);
+            let mark = used.map_or(0, |p| if p.maker == own { 0 } else { p.maker.0 + 1 });
+            let (count, left) = (pieces.count() as u32, used.map_or(0, |p| p.left));
+            Some(Armed { sets, choice, bag, own: count, left, mark })
+        };
+        armour.chain(weapons).filter_map(has).collect()
+    }
+
+    /// How fast an arrow sinks.
+    pub(crate) fn arrow_drop_mm_s2(&self) -> i32 {
+        self.view.content.balance.get("fight_bow_drop_mm_s2").map_or(9810, |n| *n as i32)
+    }
+
+    /// How far the burst of this spell reaches.
+    pub(crate) fn spell_radius_mm(&self, spell: u8) -> i32 {
+        let name = ["gale", "frost", "ember"].get(usize::from(spell)).copied().unwrap_or("gale");
+        self.view.content.balance.get(&format!("fight_{name}_radius_mm")).map_or(2000, |n| *n as i32)
+    }
+
     pub fn health(&self) -> &Health {
         &self.view.health
     }
@@ -454,7 +504,7 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Fight, OfferTrade, RobCart, SetRoute, Sheathe};
+        use PlayerCommand::{AssignCart, Draw, Equip, Fight, OfferTrade, RobCart, SetRoute, Sheathe};
         let needs_server = matches!(
             command,
             SetRoute { .. }
@@ -464,6 +514,7 @@ impl Client {
                 | Draw {}
                 | Sheathe {}
                 | Fight { .. }
+                | Equip { .. }
         );
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});

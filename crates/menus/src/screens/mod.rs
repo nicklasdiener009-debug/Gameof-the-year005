@@ -9,6 +9,7 @@ pub mod clocks;
 pub mod contract;
 mod gate;
 pub mod guild;
+pub mod gear;
 pub mod health;
 pub mod hud;
 pub mod link;

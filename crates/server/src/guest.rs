@@ -11,7 +11,7 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, MarketGood, MarketNews, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OrderNews, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, MOST_CHESTS, FolkNews,
+    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, MarketGood, MarketNews, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OfferSeen, OrderNews, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, MOST_CHESTS, FolkNews, PieceSeen,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -182,6 +182,10 @@ pub struct Guest {
     fights_over: u32,
     /// The last `Health`; none yet is a whole one.
     health: Option<ServerMessage>,
+    /// What was last said in `Gear`.
+    gear: [u8; 4],
+    /// What was last said in `Pieces`.
+    pieces: Vec<PieceSeen>,
 }
 
 fn team_news(game: &Game, team: TeamId) -> TeamNews {
@@ -312,6 +316,8 @@ impl Guest {
             told: None,
             fights_over: 0,
             health: None,
+            gear: [0; 4],
+            pieces: vec![],
         }
     }
 
@@ -424,6 +430,17 @@ impl Guest {
         let sees = |team, pos| self.sees(me, team, pos, 0);
         out.extend(fights::fighters(world, self.player, self.moves.walked(), &mut still, sees));
         self.fights_over = still;
+        let gear = world.fights().gear(self.player).bytes();
+        if gear != self.gear {
+            self.gear = gear;
+            out.push(ServerMessage::Gear { gear });
+        }
+        let seen = |p: &ff_world::Piece| PieceSeen { item: p.item, maker: p.maker, left: p.left };
+        let pieces: Vec<PieceSeen> = world.pieces(self.player).iter().map(seen).collect();
+        if pieces != self.pieces {
+            self.pieces.clone_from(&pieces);
+            out.push(ServerMessage::Pieces { list: pieces });
+        }
         let health = fights::health(world, self.player);
         if health != self.health {
             out.push(health.clone().unwrap_or_else(fights::whole));

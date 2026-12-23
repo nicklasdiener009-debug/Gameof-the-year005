@@ -8,6 +8,7 @@
 //! that no item appears or vanishes.
 
 mod abbey;
+mod arrows;
 mod caches;
 mod carts;
 mod commands;
@@ -15,6 +16,7 @@ mod crests;
 mod defences;
 mod fights;
 mod folk;
+mod gear;
 mod guards;
 mod guests;
 mod guilds;
@@ -27,12 +29,15 @@ mod raiders;
 mod raids;
 mod round;
 mod sites;
+mod spells;
 mod state;
 mod travel;
 mod walls;
 
+pub use arrows::Arrow;
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use guests::{Guest, Guests};
+pub use gear::Piece;
 pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};

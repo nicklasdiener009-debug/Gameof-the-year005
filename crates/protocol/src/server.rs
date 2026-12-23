@@ -11,6 +11,8 @@ use ff_content::{ClockId, ItemId, StageId, TransportId, UnlockId};
 
 pub const MOST_SLOTS: usize = 256;
 const LIST_BYTES: usize = 64 * 1024;
+/// Three of every kind of piece there is.
+const MOST_PIECES: usize = 48;
 const MOST_ENTRIES: usize = 4096;
 const MOST_BODIES: usize = 128;
 /// A road has at most 16 points between two yards.
@@ -100,6 +102,11 @@ messages! {
         /// Parcels of the own team in sight: those that are new, fell or had something
         /// taken out, and those that are gone.
         32 Parcels { list: Vec<ParcelSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// What this player fights with and wears, see `PlayerCommand::Equip`. Whenever it changes, and after
+        /// `Welcome` unless it is the plain sword and clothes.
+        33 Gear { gear: [u8; 4] } Reliable 8;
+        /// All the pieces of gear this player owns. Whenever that changes, and after `Welcome` unless there are none.
+        43 Pieces { list: Vec<PieceSeen> } Reliable 512;
         /// All barter offers of all teams, whenever they change. The list replaces the one before.
         37 TradeOffers { list: Vec<OfferSeen> } Reliable LIST_BYTES;
         /// At home, to the members of a team, whenever it changes: who of them wants to set
@@ -191,6 +198,17 @@ wire_struct! {
         pub place: MountPlace,
         /// Item and amount, in rising order. Only for those who may open it.
         pub luggage: Option<Vec<(ItemId, u32)>>,
+    }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct PieceSeen {
+        pub item: ItemId,
+        /// The team whose maker's mark it carries.
+        pub maker: TeamId,
+        /// The blows it can still take or give.
+        pub left: u16,
     }
 }
 
@@ -583,6 +601,7 @@ impl ServerMessage {
                     })
             }
             Self::Bag { slots } => slots.len() <= MOST_SLOTS,
+            Self::Pieces { list } => list.len() <= MOST_PIECES,
             Self::Bodies { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|b| good_look(b.look_up)),
             Self::Doing { step, list } => crate::doing::fits(*step, list),
             Self::Mounts { list, gone, .. } => {
@@ -618,6 +637,7 @@ impl ServerMessage {
             Self::Health { life, parts, .. } => {
                 parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
+            Self::Gear { gear } => ff_combat::Gear::from_bytes(*gear).is_some(),
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {

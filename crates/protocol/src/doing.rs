@@ -94,6 +94,7 @@ impl Doing {
             | Draw {}
             | SetLook { .. }
             | Sheathe {}
+            | Equip { .. }
             | Fight { .. } => return None,
             // No world carries these out yet. What they look like comes with the raids.
             SignUp { .. }

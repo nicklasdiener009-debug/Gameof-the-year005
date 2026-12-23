@@ -38,6 +38,12 @@
     "Clashed": "blade_clash",
     "Fell": "body_falls",
     "GotUp": "armour_leather",
+    "Loosed": "bow_loose",
+    "ArrowStopped": "arrow_miss",
+    "Chanting": "sorcery_cast",
+    "SpellAimed": "sorcery_warn",
+    "SpellBurst": ["sorcery_miss", "hit_spell"],
+    "SpellBroken": "sorcery_broken",
     "NewBreath": "breath",
     "CartRobbed": "blade_clash",
     "TripOver": {"silent": "no sound yet"},
@@ -93,6 +99,7 @@
     "ChooseGuild": {"silent": "heard as Event.GuildChosen"},
     "Draw": "sword_draw",
     "Sheathe": "sword_sheathe",
+    "Equip": {"silent": "chosen on a screen; the buttons there are heard"},
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
     "RemoveMany": {"silent": "heard as each removal in the site changes"},
     "Replace": {"silent": "heard as SiteChange.Relay"},
@@ -163,6 +170,8 @@
     "TooManySites": "menu_no"
   },
   "ServerMessage": {
+    "Gear": {"silent": "only says what was chosen"},
+    "Pieces": {"silent": "what a player owns; shown on the gear screen"},
     "Welcome": {"silent": "the own arrival is Event.Joined"},
     "Fighters": {"silent": "where swords are; what they do is heard as Event.Struck, Blocked and Clashed"},
     "Health": {"silent": "a number; the blow that changed it is heard as Event.Struck"},
@@ -259,6 +268,7 @@
     "RaidEnded": {"silent": "heard as Event.RaidEnded"}
   },
   "Screen": {
+    "Gear": {"silent": "opened by a button, which is heard"},
     "Build": "menu_open",
     "Machine": "menu_open",
     "Bag": "menu_open",

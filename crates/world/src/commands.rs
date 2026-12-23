@@ -214,7 +214,7 @@ impl World {
                 return Err(Refusal::NotInGame {});
             }
             match command {
-                Move { .. } | Fight { .. } | Draw {} | Sheathe {} => {}
+                Move { .. } | Fight { .. } | Draw {} | Sheathe {} | PlayerCommand::Equip { .. } => {}
                 PlayerCommand::Exit {} => return self.exit(id, who.pos),
                 PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
                     let stack = Stack { item: *item, amount: *amount };
@@ -255,6 +255,7 @@ impl World {
                 }
                 Ok(())
             }
+            PlayerCommand::Equip { gear } => self.equip(who, gear),
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
                 let (right, forward) = if self.is_snared(id) {

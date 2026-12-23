@@ -33,7 +33,7 @@ pub use ledger::{
 pub use lobby::{Entrant, LobbyAnswer, LobbyNo, LobbyRequest, Matched, Visitor, LONGEST_ADDRESS, MOST_TEAMS};
 pub use opening::{NotOurs, Opening, Reply};
 pub use server::{
-    Answer, Answered, Blob, Body, CartSeen, CartTrip, ClockNews, Delivery, End, LessonNews, MarketGood, MarketNews, Mount, MountPlace, Moving, Offer, OfferSeen, OrderNews, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamCount, TeamNews, TeamShare, LONGEST_WORLD_NAME, MOST_CHESTS, MOST_PARTY, MOST_SLOTS, MOST_TEAMS_TOLD, FolkNews,
+    Answer, Answered, Blob, Body, CartSeen, CartTrip, ClockNews, Delivery, End, LessonNews, MarketGood, MarketNews, Mount, MountPlace, Moving, Offer, OfferSeen, OrderNews, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamCount, TeamNews, TeamShare, LONGEST_WORLD_NAME, MOST_CHESTS, MOST_PARTY, MOST_SLOTS, MOST_TEAMS_TOLD, FolkNews, PieceSeen,
 };
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
 
