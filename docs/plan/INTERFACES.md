@@ -72,6 +72,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | client | Ready (9) | reliable | yes or no to setting off into a round, and the hash of the map of the rounds that the client has. Not saved. The team sets off when all of it who are online say yes |
 | server | Party (38) | reliable | who of the own team is ready, and why they can't set off although they want to; when it changes |
 | server | Round (39) | reliable | in a round: the step at which the exits open and the one at which it ends, when the exit lets this player out, and the chests within 10 m; when it changes |
+| server | EmptyChests (47) | reliable | where the empty chests of the big map stand within 200 m; the list replaces the one before; when it changes |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
 | server | SiteSnapshot | reliable, in parts | full state of one site at a tick |
