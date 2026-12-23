@@ -44,6 +44,7 @@
     "Place": {"silent": "heard as Event.Placed"},
     "PlaceLine": {"silent": "heard as Event.Placed"},
     "Remove": {"silent": "heard as Event.Removed"},
+    "SetLook": {"silent": "chosen on a screen, whose click is heard"},
     "SetRecipe": {"silent": "heard as SiteChange.SetRecipe"},
     "SetSwitch": {"silent": "heard as SiteChange.SetSwitch"},
     "Take": {"silent": "heard as SiteChange.Take"},
