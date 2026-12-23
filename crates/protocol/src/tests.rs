@@ -399,6 +399,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![46, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 7, 1, 5],
         ),
         (EmptyChests { at: vec![Pos::new(1, -1, 2)] }, Reliable, vec![47, 1, 2, 1, 4]),
+        (
+            WayIn { code: JoinCode::typed("k"), places: vec!["a.b:1".into()] },
+            Reliable,
+            vec![53, 1, 75, 1, 5, 97, 46, 98, 58, 49],
+        ),
     ]
 }
 

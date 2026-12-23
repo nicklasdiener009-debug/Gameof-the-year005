@@ -9,6 +9,7 @@ pub mod chat;
 pub mod clocks;
 pub mod contract;
 pub mod fight;
+pub mod friends;
 mod gate;
 pub mod gear;
 mod glance;

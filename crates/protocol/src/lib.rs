@@ -36,8 +36,8 @@ pub use server::{
     Answer, Answered, Blob, Body, CallSeen, CartSeen, CartTrip, ClockNews, Delivery, End, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, Moving, Offer, OfferSeen, OrderNews,
     OwnBody, ParcelSeen, PieceSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamCount, TeamNews,
-    TeamShare, BUILT_SQUARE_M, LONGEST_WORLD_NAME, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_PARTY, MOST_SLOTS,
-    MOST_TEAMS_TOLD,
+    TeamShare, BUILT_SQUARE_M, LONGEST_WORLD_NAME, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_PARTY, MOST_PLACES,
+    MOST_SLOTS, MOST_TEAMS_TOLD,
 };
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
 
@@ -45,7 +45,7 @@ pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, P
 pub use ff_api::TripId;
 
 /// Goes up with every change to a message. Both sides must have the same.
-pub const PROTOCOL: u16 = 90;
+pub const PROTOCOL: u16 = 96;
 
 /// No name of a player is longer, in bytes.
 pub const LONGEST_NAME_BYTES: usize = 4 * ff_api::LONGEST_NAME;

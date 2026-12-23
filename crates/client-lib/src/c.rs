@@ -5,6 +5,7 @@
 
 use crate::cover::{cover, FfCover};
 use crate::draw::Drawing;
+use crate::host::Host;
 use crate::real::{Known, Real};
 use crate::sound::{Hears, Listening};
 use crate::weather::{weather, FfWeather};
@@ -459,7 +460,11 @@ impl Door for GameDoor {
         });
         let mut remark = None;
         // SAFETY: as in `open`.
-        unsafe { with(self.client, (), |c| remark = c.client.take_remark()) };
+        unsafe {
+            with(self.client, (), |c| {
+                remark = c.client.take_remark().or_else(|| c.client.kept::<Host>().and_then(Host::trouble));
+            });
+        };
         words.chain(remark).map(String::from).collect()
     }
 }

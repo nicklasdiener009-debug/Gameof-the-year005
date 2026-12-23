@@ -164,6 +164,8 @@ pub struct Guest {
     pub name: String,
     /// The round this one is in, `None` at home.
     pub at: Option<u64>,
+    /// Of the ways in that the server counts, the last this player was told.
+    pub way_told: u64,
     /// Wants to set off, with the hash of the map of the rounds that the client has.
     pub ready: Option<StateHash>,
     /// What the client is to know of the party, and what it was told.
@@ -386,6 +388,7 @@ impl Guest {
             last: game.person(&name).map_or(0, |p| p.done),
             name,
             at: None,
+            way_told: 0,
             ready: None,
             party: None,
             party_told: None,

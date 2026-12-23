@@ -5,6 +5,7 @@
 //! expeditions. Such a wish is refused, and the server has the last word on all others.
 
 use crate::glance;
+use crate::host::{Host, Open};
 use crate::shelf::Shelf;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
@@ -166,6 +167,9 @@ impl Door for Real<'_> {
         if let Some(told) = talked {
             return if told { json!({"ok": true}) } else { json!({"refused": "not_possible_here"}) };
         }
+        if let Some(done) = as_host(self.client, wish) {
+            return done.map_or_else(|why| json!({"refused": why}), |()| json!({"ok": true}));
+        }
         // Not a command of the world: the server gathers who wants to go.
         if wish["do"] == "destination" {
             let ok = wish["index"]
@@ -301,13 +305,33 @@ fn part<'a>(content: &'a Content, id: &str) -> Option<&'a SlotPart> {
     content.part(content.find_item(id)?)
 }
 
-/// What a friend needs to come into the own team, as one line. Empty without a server.
+/// What a friend needs to come into the own team, as one line, and for whoever holds the world who may
+/// come in and who was here. The line is empty without a server and when friends may not come in.
 fn invite(client: &Client) -> Value {
+    let host = client.kept::<Host>();
+    let mut about = host.map_or_else(|| json!({}), Host::about);
+    let shut = host.is_some_and(|h| !h.open().friends) || client.address().is_empty();
     let code = client.join_code().unwrap_or_default().to_owned();
-    let line = Invitation { address: client.address().to_owned(), code }.to_string();
-    // The lobby takes the address away when friends may not come in.
-    let line = if client.address().is_empty() { "" } else { &line };
-    json!({"online": client.join_code().is_some(), "line": line})
+    let line = Invitation { address: client.address(), code }.to_string();
+    about["line"] = json!(if shut { "" } else { &line });
+    about["online"] = json!(client.join_code().is_some());
+    about["mine"] = json!(host.is_some());
+    about
+}
+
+/// What the owner of the world wishes. `None`: it is not one of these.
+fn as_host(client: &Client, wish: &Value) -> Option<Result<(), &'static str>> {
+    let what = wish["do"].as_str().filter(|what| matches!(*what, "let_friends_in" | "send_out"))?;
+    let Some(host) = client.kept::<Host>() else { return Some(Err("not_possible_here")) };
+    if what == "send_out" {
+        let Some(name) = wish["name"].as_str() else { return Some(Err("no_such_thing")) };
+        host.owner.wish(ff_server::Wish::SendOut(name.to_owned()));
+        return Some(Ok(()));
+    }
+    let now = host.open();
+    let yes = |key: &str, now| wish[key].as_bool().unwrap_or(now);
+    host.let_in(Open { friends: yes("friends", now.friends), far: yes("far", now.far) });
+    Some(Ok(()))
 }
 
 /// The lines of chat of the team. Their words are data from other computers.
