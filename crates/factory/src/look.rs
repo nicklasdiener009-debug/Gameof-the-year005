@@ -290,6 +290,19 @@ impl Site {
         }
     }
 
+    /// `State::Runs` or `Slowed`, without looking at anything else.
+    pub(crate) fn is_at_work(&self, entity: EntityId) -> bool {
+        let Ok(n) = self.node(entity) else { return false };
+        let node = &self.nodes[n];
+        let What::Works(w) = &node.what else { return false };
+        let power_pct = match node.net {
+            _ if w.watts == 0 => 100,
+            NONE => 0,
+            k => self.nets[k].pct,
+        };
+        matches!(state_of(w, node, power_pct, self.pin(node).broken), State::Runs | State::Slowed)
+    }
+
     pub(crate) fn view(&self, content: &Content, entity: EntityId) -> Option<View> {
         let node = &self.nodes[self.node(entity).ok()?];
         let MachineLook { recipe, state, about, progress, power_pct, speed, .. } = self.look_at(content, node);

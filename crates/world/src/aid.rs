@@ -7,7 +7,7 @@ use ff_api::{Box3, BuildKind, EntityId, SiteChange, TeamId};
 use ff_base::Pos;
 use ff_building::{Kind, Shape};
 use ff_content::{ClockId, MachineId, MachineKind, Neighbours};
-use ff_factory::{Aid, State};
+use ff_factory::Aid;
 use ff_progress::Bonus;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -86,11 +86,7 @@ impl World {
         let gives = |other: EntityId| {
             let Some(b) = self.building.get(other).filter(|b| b.team == team) else { return false };
             let Shape::Block { kind: BuildKind::Machine { id }, .. } = b.shape else { return false };
-            from.kinds.contains(&id)
-                && self
-                    .factory
-                    .view(&self.content, other)
-                    .is_some_and(|v| matches!(v.state, State::Runs | State::Slowed))
+            from.kinds.contains(&id) && self.factory.is_at_work(other)
         };
         let hot = self.building.blocks_near(&around).filter(|other| gives(*other));
         u64::from(from.speed_pct) * hot.take(from.most as usize).count() as u64

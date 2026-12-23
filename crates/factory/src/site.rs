@@ -942,6 +942,8 @@ impl Site {
         }
         let mut works = extractor(content, new, deposit)?;
         works.speed = was.speed;
+        // What lies ready for its parts stays; `fit` sorts it.
+        works.care.clone_from(&was.care);
         let mut out = vec![];
         for (to, from) in works.outputs.iter_mut().zip(&was.outputs) {
             to.have = from.have.min(to.limit);

@@ -1009,7 +1009,9 @@ impl Content {
                 from_tier: u8,
             }
             let item = ItemId(n.find(&e.at, "items", &id)?);
-            let slot = match e.need::<String>("slot")?.as_str() {
+            let slot = e.need::<String>("slot")?;
+            let of_engine = slot == "works";
+            let slot = match slot.as_str() {
                 // An engine or a wheel has only this one.
                 "tool" | "works" => 0,
                 "drive" => 1,
@@ -1042,8 +1044,12 @@ impl Content {
                 },
             };
             let more = [part.buffer_pct, part.pull_pct, part.output_pct, part.fuel_time_pct];
-            if more.iter().any(|p| !(10..=1000).contains(p)) || part.by_product_pct > 200 || part.buffer_pct < 100 {
-                return e.wrong("by_product_pct up to 200, buffer_pct from 100, the others from 10 to 1000");
+            if more.iter().any(|p| !(10..=1000).contains(p)) || part.by_product_pct > 200 || part.buffer_pct % 100 != 0
+            {
+                return e.wrong("by_product_pct up to 200, buffer_pct whole hundreds, the others from 10 to 1000");
+            }
+            if !of_engine && (part.output_pct, part.fuel_time_pct) != (100, 100) {
+                return e.wrong("output_pct, fuel_time_pct: only in the slot works");
             }
             let percent = 1..=1000;
             if !percent.contains(&part.speed_pct) || !percent.contains(&part.power_pct) || part.free_run_every == 1 {
@@ -1059,6 +1065,16 @@ impl Content {
             parts.push(part);
         }
         parts.sort_by_key(|p| p.item);
+        for (i, p) in parts.iter().enumerate() {
+            let shares = |q: &&SlotPart| {
+                let eats = p.supply.zip(q.supply).is_some_and(|(a, b)| a.0 == b.0);
+                eats && p.slot != q.slot && p.fits.iter().any(|f| q.fits.iter().any(|g| f.0 == g.0))
+            };
+            if let Some(q) = parts[..i].iter().find(shares) {
+                let name = |p: &SlotPart| items[usize::from(p.item.0)].id.clone();
+                return Err(format!("parts/{}: eats the same as {} beside it", name(p), name(q)));
+            }
+        }
 
         let mut trades = Vec::new();
         for (id, mut e) in each("trades") {

@@ -882,11 +882,16 @@ impl Works {
         let nothing = !self.inputs.is_empty() && self.inputs.iter().all(|p| p.taken == 0);
         self.deposit.is_none() && self.job != Job::Idle && nothing
     }
-    /// Without such a part the run ends. Nothing goes with it, since nothing was taken.
+    /// After every change of the parts: without the part that gave a free run, that run ends. Nothing goes with it, since nothing was taken.
     pub fn drop_free_run(&mut self, now: u64) {
         self.pass(now);
         if self.free_every == 0 && self.runs_for_free() {
             self.job = Job::Idle;
+        }
+        // A part that was hungry when the run began no longer holds it up when it is gone.
+        self.total = self.total.min(self.longest());
+        if self.job == Job::Working && self.run.left(now) > self.total {
+            self.run.start(now, self.total);
         }
     }
     pub fn supplied(&self) -> bool {

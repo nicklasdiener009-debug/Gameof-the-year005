@@ -578,6 +578,10 @@ impl Slow {
             (n.left, n.blocked) = (None, false);
         }
         self.sort_feeds(&mut n);
+        if let Some(job) = self.job(&n) {
+            n.total = n.total.min(self.longest(&n, job.2 * 1_000_000));
+            n.left = n.left.map(|l| l.min(n.total));
+        }
         self.nodes.insert(entity, n);
     }
 

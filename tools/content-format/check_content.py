@@ -263,7 +263,7 @@ FIELDS = {
          "fits": list_of(record({"machine": identifier, "from_tier": integer(0, 10)}), 1)},
         {"speed_pct": integer(1, 1000), "power_pct": integer(1, 1000), "free_run_every": integer(2, 250),
          "max_setting_pct": integer(1, 1000), "by_product_pct": integer(0, 200),
-         "buffer_pct": integer(100, 1000), "key_part_pull_pct": integer(10, 1000), "bell": boolean,
+         "buffer_pct": one_of(*range(100, 1001, 100)), "key_part_pull_pct": integer(10, 1000), "bell": boolean,
          "output_pct": integer(10, 1000), "fuel_time_pct": integer(10, 1000),
          "supply": record({"item": identifier, "per_min": integer(1, 60)})}),
     "finds": record(
@@ -380,6 +380,12 @@ def check_links(data, problems):
             if kind == "parts":
                 for fit in entry["fits"]:
                     ref(f"{where}.fits", "machines", fit["machine"])
+                if entry["slot"] != "works" and {"output_pct", "fuel_time_pct"} & entry.keys():
+                    problems.append(f"{where}: output_pct and fuel_time_pct are only for the slot works")
+                for other in data["parts"].values():
+                    if (other["slot"] != entry["slot"] and "supply" in entry and entry["supply"]["item"] == other.get("supply", {}).get("item")
+                            and {f["machine"] for f in entry["fits"]} & {f["machine"] for f in other["fits"]}):
+                        problems.append(f"{where}: eats the same as {other['id']} beside it")
                 eats = ref(f"{where}.supply", "items", entry["supply"]["item"]) if "supply" in entry else None
                 if eats and eats["form"] != "solid":
                     problems.append(f"{where}: the supply {entry['supply']['item']} must be solid")

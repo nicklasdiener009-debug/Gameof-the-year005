@@ -233,6 +233,11 @@ impl Factory {
         self.site_of(entity)?.view(content, entity)
     }
 
+    /// Whether this machine is at work now, at whatever pace.
+    pub fn is_at_work(&self, entity: EntityId) -> bool {
+        self.site_of(entity).is_some_and(|site| site.is_at_work(entity))
+    }
+
     /// How much of the last minute (60 to 70 seconds) a crafter or extractor has worked, in
     /// percent, at whatever speed. A new recipe and loading start it anew, so it is the same on
     /// the server and in a mirror only if both have run for that long: it is for showing, and

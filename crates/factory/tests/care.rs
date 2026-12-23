@@ -257,3 +257,25 @@ fn a_bell_and_a_hub_guard_the_key_part() {
     l.change(SiteChange::KeyPart { entity, inside: false });
     assert_eq!(l.f.guard(&l.c, entity), (100, false));
 }
+
+#[test]
+fn a_hungry_part_that_goes_in_the_middle_of_a_run_no_longer_holds_it_up() {
+    let build = |l: &mut Lab| drop(l.extractor(2, "mine_head_1", "iron_ore", 20).unwrap());
+    let mut l = lab(build, 1);
+    part(&mut l, "strong_yoke");
+    l.run(30);
+    l.change(SiteChange::SetPart { entity: EntityId(2), slot: 0, item: None });
+    goes_on_alike(&mut l, 300);
+}
+
+#[test]
+fn a_better_mine_keeps_what_lies_ready_for_its_parts() {
+    let build = |l: &mut Lab| drop(l.extractor(2, "mine_head_1", "iron_ore", 100).unwrap());
+    let mut l = lab(build, 1);
+    part(&mut l, "strong_yoke");
+    l.put(2, "fodder", 6).unwrap();
+    let kind = l.c.find_machine("mine_head_2").unwrap();
+    let out = l.change(SiteChange::Refit { entity: EntityId(2), kind });
+    assert_eq!((out, l.count(2, "fodder")), (vec![], 6));
+    goes_on_alike(&mut l, 300);
+}
