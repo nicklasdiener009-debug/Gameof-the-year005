@@ -254,6 +254,10 @@ pub struct Game {
     pub stage: String,
     /// Lets others into the team. Empty without a server.
     pub join_code: String,
+    /// The team's maker's mark, 1 to 12; 0 where there is none to choose.
+    pub mark: u8,
+    /// Marks that other teams have.
+    pub marks_taken: Vec<u8>,
     pub unlocked: BTreeSet<String>,
     pub delivered: BTreeMap<String, u32>,
     pub bag_slots: usize,

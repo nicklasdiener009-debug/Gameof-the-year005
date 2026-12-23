@@ -6,8 +6,18 @@ use crate::look::*;
 use crate::{Door, Next};
 use egui::{pos2, vec2, Align2, Color32, Painter, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 
 const ROW: f32 = 46.0;
+
+/// Each maker's mark as 5 by 5, the same as the signs in the world.
+fn crests() -> Vec<(u64, Vec<String>)> {
+    let all: BTreeMap<String, Vec<String>> =
+        serde_json::from_str(include_str!("../../../../content/crests.json")).unwrap_or_default();
+    let mut all: Vec<_> = all.into_iter().filter_map(|(n, rows)| Some((n.parse().ok()?, rows))).collect();
+    all.sort();
+    all
+}
 
 #[derive(Default)]
 pub struct Stage {
@@ -48,6 +58,9 @@ impl Stage {
         let head = cut_top(&mut left, 30.0);
         inside(ui, head, "delivery head", |ui| kit.heading(ui, &kit.say("stage.delivery")));
         self.invite(ui, kit, &mut left);
+        if let Some(mark) = self.marks(ui, kit, &mut left) {
+            next = Next::Wish(json!({"do": "mark", "mark": mark}));
+        }
         scrolled(ui, left, "delivery", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             for d in list(&self.about["delivery"]) {
@@ -85,6 +98,44 @@ impl Stage {
         let words = format!("{} {}", &code[..half], &code[half..]);
         kit.write(p, to, Align2::RIGHT_CENTER, &words, BIG, HEAD, Weight::Bold);
         kit.write(p, from, Align2::LEFT_CENTER, &kit.say("stage.invite"), BODY, TEXT, Weight::Regular);
+    }
+
+    /// The maker's marks, of which the team's stands on all it makes. The one that was pressed.
+    fn marks(&self, ui: &mut Ui, kit: &Kit, left: &mut Rect) -> Option<u64> {
+        let own = num(&self.about["mark"]) as u64;
+        if own == 0 {
+            return None;
+        }
+        let taken = list(&self.about["marks_taken"]);
+        let foot = cut_bottom(left, 122.0);
+        let foot = Rect::from_min_max(foot.min + vec2(0.0, 6.0), foot.max - vec2(19.0, 0.0));
+        kit.look.plate(ui.painter(), "sunk", foot);
+        let at = foot.left_top() + vec2(14.0, 16.0);
+        kit.write(ui.painter(), at, Align2::LEFT_CENTER, &kit.say("stage.mark"), BODY, TEXT, Weight::Regular);
+        let mut pressed = None;
+        for (i, (mark, rows)) in crests().iter().enumerate() {
+            let (column, row) = ((i % 6) as f32, (i / 6) as f32);
+            let at = foot.left_top() + vec2(14.0 + column * 52.0, 34.0 + row * 40.0);
+            let on = Rect::from_min_size(at, vec2(42.0, 33.0));
+            let kind = match mark {
+                m if *m == own => Card::Chosen,
+                m if taken.iter().any(|t| num(t) as u64 == *m) => Card::Off,
+                _ => Card::Plain,
+            };
+            let name = kit.words.with("stage.mark_is", &[("n", &mark.to_string())]);
+            let card = kit.card(ui, on, ui.scope_id().with(("mark", mark)), &name, kind);
+            if card.clicked() && *mark != own {
+                pressed = Some(*mark);
+            }
+            let colour = if kind == Card::Off { SOFT } else { HEAD };
+            for (y, line) in rows.iter().enumerate() {
+                for x in line.char_indices().filter(|c| c.1 == '#').map(|c| c.0) {
+                    let at = on.center() + vec2(x as f32 * 5.0 - 12.5, y as f32 * 5.0 - 12.5);
+                    ui.painter().rect_filled(Rect::from_min_size(at, Vec2::splat(5.0)), 0.0, colour);
+                }
+            }
+        }
+        pressed
     }
 
     fn stages(&self, p: &Painter, kit: &Kit, on: Rect) {

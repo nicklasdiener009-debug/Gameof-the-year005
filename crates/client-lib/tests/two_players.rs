@@ -596,3 +596,23 @@ fn both_see_the_raid_hour_and_why_they_can_not_sign_up_yet() {
     let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
     assert!(last.is_some(), "the server says no before stage 3");
 }
+
+#[test]
+fn the_makers_mark_one_chooses_is_the_others_too() {
+    let mut g = Game::new("menus-mark");
+    let team = g.stage.players[0].client.team();
+    assert_eq!(g.stage.players[1].client.crest(team), 1, "a team begins with the mark of its number");
+    g.open(0, Screen::Stage);
+    g.open(1, Screen::Stage);
+    g.click(0, "Maker's mark 9");
+    g.run(30);
+    for who in 0..2 {
+        assert_eq!(g.stage.players[who].client.crest(team), 9);
+        assert_eq!(g.ask(who, json!({"ask": "stage"}))["mark"], 9);
+    }
+    assert_eq!(g.desks[0].refused, Vec::<&str>::new());
+    // Another team's mark is not to be had, however one asks.
+    let taken = g.stage.players[1].client.send(PlayerCommand::SetCrest { crest: 2 });
+    g.run(30);
+    assert!(g.stage.players[1].notes.iter().any(|n| matches!(n, Note::Refused { number, .. } if *number == taken)));
+}

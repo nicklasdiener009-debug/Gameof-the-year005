@@ -229,6 +229,8 @@ wire_struct! {
         /// The lessons this team has begun.
         pub lessons: Vec<LessonNews>,
         pub raid: RaidNews,
+        /// The maker's marks that teams have chosen, of all teams.
+        pub crests: Vec<(TeamId, u8)>,
     }
 }
 

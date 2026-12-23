@@ -401,6 +401,12 @@ impl Client {
     }
 
     /// Coins, stage, deliveries and what the market offers.
+    /// The maker's mark on what a team makes, 1 to `ff_api::CRESTS`.
+    pub fn crest(&self, team: ff_api::TeamId) -> u8 {
+        let chosen = self.progress().crests.iter().find(|c| c.0 == team);
+        ff_api::crest_of(chosen.map(|c| c.1), team)
+    }
+
     pub fn progress(&self) -> &TeamNews {
         &self.view.progress
     }

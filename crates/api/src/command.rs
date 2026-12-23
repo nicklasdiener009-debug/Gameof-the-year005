@@ -107,6 +107,8 @@ wire_enum! {
         /// What doesn't fit into the bag waits in a parcel at the player's feet; `Take`
         /// empties it. Horses and hand carts too, but no carts on routes and no routes.
         39 RemoveMany { entities: Marked },
+        /// The team's maker's mark, 1 to [`CRESTS`]. No two teams have the same.
+        54 SetCrest { crest: u8 },
     }
 }
 
@@ -266,4 +268,12 @@ impl Wire for Marked {
     fn get(r: &mut Reader) -> Result<Self, Bad> {
         Some(Self(Wire::get(r)?)).filter(Self::good).ok_or(Bad::Value)
     }
+}
+
+/// So many maker's marks there are, numbered from 1.
+pub const CRESTS: u8 = 12;
+
+/// The mark on what a team makes: the one it chose, else the one of its number.
+pub fn crest_of(chosen: Option<u8>, team: crate::TeamId) -> u8 {
+    chosen.unwrap_or((u32::from(team.0) % u32::from(CRESTS)) as u8 + 1)
 }

@@ -10,6 +10,7 @@
 mod abbey;
 mod carts;
 mod commands;
+mod crests;
 mod defences;
 mod fights;
 mod lessons;
@@ -62,6 +63,7 @@ pub struct World {
     carts: Carts,
     fights: Fights,
     parcels: BTreeMap<EntityId, Parcel>,
+    crests: BTreeMap<TeamId, u8>,
     sites: Sites,
     hours: RaidHours,
     expedition: Option<round::Expedition>,
@@ -101,6 +103,7 @@ impl World {
             carts,
             fights,
             parcels: BTreeMap::new(),
+            crests: BTreeMap::new(),
             sites,
             hours,
             expedition: None,

@@ -197,6 +197,14 @@ impl Offline {
             | PlayerCommand::GiveForStage { .. }
             | PlayerCommand::Sell { .. }
             | PlayerCommand::Buy { .. } => return Ok(()),
+            // There is no other team, so every mark is free.
+            PlayerCommand::SetCrest { crest } => {
+                if !(1..=ff_api::CRESTS).contains(&crest) {
+                    return Err(Refusal::Invalid {});
+                }
+                view.progress.crests = vec![(view.team, crest)];
+                return Ok(());
+            }
             // Nobody raids on the made-up land.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}

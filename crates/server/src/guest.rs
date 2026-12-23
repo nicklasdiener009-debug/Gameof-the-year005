@@ -183,6 +183,7 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
         offers: offers.iter().map(|o| Offer { item: o.item, price: o.price, left: o.left }).collect(),
         lessons: lessons.map(|l| LessonNews { unlock: l.unlock, done: l.done, have: l.have }).collect(),
         raid: raid_news(world.raid_news(team)),
+        crests: world.chosen_crests().collect(),
     }
 }
 
