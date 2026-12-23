@@ -10,10 +10,12 @@ use crate::sound::{Hears, Listening};
 use crate::weather::{weather, FfWeather};
 use crate::Lobby;
 use ff_api::EntityId;
-use ff_client_core::c::{ff_frame, read_sized, read_text, with, write_text, FfClient, FfPoint};
+use ff_client_core::c::{
+    ff_frame, read_sized, read_text, with, write_text, FfBlow, FfClient, FfFights, FfMe, FfPoint, FfSword,
+};
 use ff_drawing::{BatchHead, Good, Moved, Pile, Row};
 use ff_menus::c::{start, FfmMenus};
-use ff_menus::Door;
+use ff_menus::{Blow, Door, Fight};
 use ff_sound::{Head, Speaker, Volumes};
 use ff_terrain::Map;
 use serde_json::Value;
@@ -351,6 +353,36 @@ pub unsafe extern "C" fn ff_speaker_close(speaker: *mut FfSpeaker) {
     }
 }
 
+/// What the menus show of the own fight.
+fn fight(me: &FfMe, fights: &FfFights, swords: &[FfSword], blows: &[FfBlow]) -> Fight {
+    let place = |p: &FfPoint| [p.x, p.z];
+    let own = swords.iter().find(|s| s.own != 0);
+    let from = |b: &FfBlow| {
+        let striker = swords.iter().find(|s| s.player == b.by);
+        place(striker.map_or(&b.at, |s| &s.feet))
+    };
+    Fight {
+        player: me.player as u32,
+        armed: own.is_some(),
+        weapon: own.map_or(0, |s| s.weapon),
+        doing: own.map_or(0, |s| s.doing),
+        since: own.map_or(0.0, |s| s.since),
+        length: own.map_or(0.0, |s| s.length),
+        side: own.map_or(0.0, |s| s.side),
+        life: fights.life as f32 / 100.0,
+        breath: fights.breath,
+        strike_breath: fights.strike_breath,
+        lies: fights.lies != 0,
+        gets_up_in: fights.gets_up_in,
+        feet: place(&me.feet),
+        turn: own.map_or(me.turn as f32 * 360.0 / 65_536.0, |s| s.turn),
+        blows: blows
+            .iter()
+            .map(|b| Blow { what: b.what, by: b.by, who: b.who, damage: b.damage, from: from(b) })
+            .collect(),
+    }
+}
+
 /// The running game behind the menus.
 struct GameDoor {
     client: *mut FfClient,
@@ -369,6 +401,29 @@ impl GameDoor {
 }
 
 impl Door for GameDoor {
+    fn fight(&mut self) -> Option<Fight> {
+        // SAFETY: the caller of `ffm_open_game` promised that the game outlives the menus and is
+        // used by the same thread; what the frame points to stays until the next update.
+        unsafe {
+            let frame = ff_frame(self.client).as_ref()?;
+            let fights = frame.fights.as_ref()?;
+            let list = |from: *const FfSword, count| {
+                if count == 0 {
+                    &[][..]
+                } else {
+                    std::slice::from_raw_parts(from, count)
+                }
+            };
+            let swords = list(fights.swords, fights.sword_count);
+            let blows = if fights.blow_count == 0 {
+                &[][..]
+            } else {
+                std::slice::from_raw_parts(fights.blows, fights.blow_count)
+            };
+            Some(fight(&frame.me, fights, swords, blows))
+        }
+    }
+
     fn ask(&self, question: &Value) -> Value {
         self.open(|door| door.ask(question))
     }

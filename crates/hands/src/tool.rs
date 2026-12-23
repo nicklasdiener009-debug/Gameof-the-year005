@@ -160,13 +160,24 @@ pub struct Tool {
     pub(crate) like: Setting,
     /// The key for many is down: what is done to one is done to all that belong to it.
     many: bool,
+    /// The block or line that was in hand last and its height, for when it is taken again.
+    before: Option<(Choice, i32)>,
 }
 
 impl Tool {
-    /// Takes something in hand, or nothing. The turn stays, so a row of machines is quick.
+    /// Takes something in hand, or nothing. The turn stays, so a row of machines is quick. The
+    /// height of the block or line held before comes back when it is taken again.
     pub fn choose(&mut self, choice: Option<Choice>) {
+        let old = self.lift_mm;
+        self.lift_mm = match &self.before {
+            _ if choice.is_some() && choice == self.choice => old,
+            Some((was, lift)) if Some(was) == choice.as_ref() => *lift,
+            _ => 0,
+        };
+        if let Some(was @ (Choice::Block(_) | Choice::Line(_))) = &self.choice {
+            self.before = Some((was.clone(), old));
+        }
         self.choice = choice;
-        self.lift_mm = 0;
         self.start = None;
         self.clicked.clear();
         (self.row, self.locked, self.only) = (None, None, None);
@@ -295,6 +306,8 @@ impl Tool {
         }
         let had = self.choice.is_some();
         self.choose(None);
+        // Put away on purpose: the next time it starts on the ground.
+        self.before = None;
         had
     }
 

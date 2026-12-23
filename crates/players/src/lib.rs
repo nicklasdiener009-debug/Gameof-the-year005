@@ -4,7 +4,7 @@ mod bag;
 mod walk;
 
 pub use bag::Bag;
-pub use walk::{step as walk, Motion};
+pub use walk::{step as walk, Motion, SPRINT_MM_S, WALK_MM_S};
 
 use ff_api::{Box3, Ground, PlayerId, Refusal, Solids, Stack, TeamId, LONGEST_NAME};
 use ff_base::{Bad, Pos, Reader, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};

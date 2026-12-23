@@ -8,8 +8,15 @@ use std::sync::Arc;
 const REMOVE_AFTER: f64 = 0.45;
 /// Held longer than this, letting go of the key ends taking away; a short press keeps it on.
 const SHORT: f64 = 0.25;
-/// Seconds without a ghost after something was placed, so that one sees it land.
-const CALM: f64 = 0.3;
+/// Seconds without a ghost after something was placed. Short, so that the next one can be aimed
+/// at once: that one sees it land is the flash's part. A click counts during this time, too.
+const CALM: f64 = 0.1;
+/// A held key for turning, moving or height acts again after `WAIT` seconds, then every `AGAIN`.
+const WAIT: f64 = 0.35;
+const AGAIN: f64 = 0.09;
+/// The keys that repeat, in the order of `Grip::since`.
+const REPEATS: [u32; 8] =
+    [key::TURN, key::TURN_BACK, key::RIGHT, key::LEFT, key::AWAY, key::NEAR, key::RAISE, key::LOWER];
 
 /// The keys and buttons of building, as bits.
 pub mod key {
@@ -42,6 +49,9 @@ pub mod key {
     /// Takes back what was built or taken away last, and does it again.
     pub const UNDO: u32 = 1 << 15;
     pub const REDO: u32 = 1 << 16;
+    /// The keys for higher and lower, only to repeat while held: the notches are in `raise`.
+    pub const RAISE: u32 = 1 << 17;
+    pub const LOWER: u32 = 1 << 18;
 }
 
 /// What the fingers do in one frame.
@@ -125,6 +135,8 @@ pub struct Grip {
     removing: f64,
     marked: Vec<EntityId>,
     calm: f64,
+    /// How long each key of `REPEATS` has been down since it was seen going down.
+    since: [Option<f64>; REPEATS.len()],
 }
 
 impl Grip {
@@ -176,6 +188,7 @@ impl Grip {
         }
         (self.armed, self.removing) = (false, 0.0);
         self.key_down = None;
+        self.since = Default::default();
     }
 
     /// One frame of `seconds`. `can` asks the simulation whether a proposal would be refused.
@@ -188,7 +201,8 @@ impl Grip {
     ) -> Shown {
         let mut out = Shown::default();
         let had = self.tool.choice().cloned();
-        self.keys(fingers, &mut out.felt);
+        let again = self.repeats(fingers, seconds);
+        self.keys(fingers, again, &mut out.felt);
         let many = fingers.held & key::MANY != 0;
         self.tool.set_many(many);
         let proposal = self.tool.hand_on(sight, many);
@@ -202,7 +216,7 @@ impl Grip {
             out.felt.push(Felt::Ticks);
         }
         self.button(sight, fingers, proposal.as_ref(), &mut out);
-        self.nudge(sight.turn, fingers.pressed, &mut out.felt);
+        self.nudge(sight.turn, fingers.pressed, again, &mut out.felt);
         self.take_away(sight, fingers, seconds, proposal.as_ref(), &mut out);
         self.calm = (self.calm - seconds).max(0.0);
         out.proposal = proposal.filter(|_| self.calm == 0.0);
@@ -212,20 +226,40 @@ impl Grip {
         out
     }
 
-    fn keys(&mut self, fingers: Fingers, felt: &mut Vec<Felt>) {
+    /// How often each key of `REPEATS` acts again in this frame. It depends only on the time
+    /// the key has been down, so that it is the same at every frame rate.
+    fn repeats(&mut self, fingers: Fingers, seconds: f64) -> [i32; REPEATS.len()] {
+        let due = |long: f64| if long < WAIT { 0 } else { 1 + ((long - WAIT) / AGAIN) as i32 };
+        std::array::from_fn(|i| {
+            let down = fingers.held & REPEATS[i] != 0;
+            let since = &mut self.since[i];
+            if !down || fingers.pressed & REPEATS[i] != 0 {
+                *since = down.then_some(0.0);
+                return 0;
+            }
+            let Some(long) = since else { return 0 };
+            let before = due(*long);
+            *long += seconds;
+            due(*long) - before
+        })
+    }
+
+    fn keys(&mut self, fingers: Fingers, again: [i32; REPEATS.len()], felt: &mut Vec<Felt>) {
         let pressed = |key| fingers.pressed & key != 0;
         let holds = self.tool.choice().is_some();
-        for (key, quarters) in [(key::TURN, 1), (key::TURN_BACK, -1)] {
-            if pressed(key) {
-                self.tool.rotate(quarters);
+        for (key, more, quarters) in [(key::TURN, again[0], 1), (key::TURN_BACK, again[1], -1)] {
+            let times = i32::from(pressed(key)) + if holds { more } else { 0 };
+            if times > 0 {
+                self.tool.rotate((times % 4) as i8 * quarters);
                 felt.extend(holds.then_some(Felt::Ticks));
             }
         }
-        if fingers.raise != 0 && holds {
+        let raise = fingers.raise + again[6] - again[7];
+        if raise != 0 && holds {
             if self.locked {
-                self.tool.nudge(0, fingers.raise, 0, 0);
+                self.tool.nudge(0, raise, 0, 0);
             } else {
-                self.tool.lift(fingers.raise);
+                self.tool.lift(raise);
             }
             felt.push(Felt::Ticks);
         }
@@ -243,12 +277,19 @@ impl Grip {
         let down = fingers.held & key::PLACE != 0;
         let pressed = |key| fingers.pressed & key != 0;
         self.armed |= !down;
-        if self.row && !down {
+        // Pressed once more while a row is open: at a low frame rate the button can go up and
+        // down again between two frames.
+        if self.row && (!down || pressed(key::PLACE)) {
             self.row = false;
             if self.tool.choice() == Some(&Choice::Copy) {
                 self.copy(sight, fingers, proposal, out);
             } else {
                 self.place(proposal, out);
+                // The new press is a click of its own, on one piece again.
+                if pressed(key::PLACE) && matches!(self.tool.choice(), Some(Choice::Block(_))) {
+                    let fresh = self.tool.propose(sight.content, sight.ground, sight.scene, &sight.look);
+                    self.row = fresh.is_some_and(|p| self.tool.press(&p, &sight.look));
+                }
             }
         } else if self.armed && pressed(key::PLACE) && self.tool.choice() != Some(&Choice::Remove) {
             if let Some(p) = proposal {
@@ -302,10 +343,12 @@ impl Grip {
         }
     }
 
-    fn nudge(&mut self, turn: u16, pressed: u32, felt: &mut Vec<Felt>) {
-        for (key, right, forward) in [(key::RIGHT, 1, 0), (key::LEFT, -1, 0), (key::AWAY, 0, 1), (key::NEAR, 0, -1)] {
-            if self.locked && pressed & key != 0 {
-                self.tool.nudge(right, 0, forward, turn);
+    fn nudge(&mut self, turn: u16, pressed: u32, again: [i32; REPEATS.len()], felt: &mut Vec<Felt>) {
+        let ways = [(key::RIGHT, 1, 0), (key::LEFT, -1, 0), (key::AWAY, 0, 1), (key::NEAR, 0, -1)];
+        for (i, (key, right, forward)) in ways.into_iter().enumerate() {
+            let times = i32::from(pressed & key != 0) + again[2 + i];
+            if self.locked && times > 0 {
+                self.tool.nudge(right * times, 0, forward * times, turn);
                 felt.push(Felt::Ticks);
             }
         }

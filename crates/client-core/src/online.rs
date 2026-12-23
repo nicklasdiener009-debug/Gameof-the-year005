@@ -352,6 +352,10 @@ impl Online {
         ticket
     }
 
+    pub(crate) fn breath(&self) -> Option<(f32, f32)> {
+        self.fights.breath()
+    }
+
     /// The moment that is drawn, in steps of the server.
     pub fn shown_steps(&self) -> f64 {
         self.times.shown_steps()
