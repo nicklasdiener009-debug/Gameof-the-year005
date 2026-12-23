@@ -78,7 +78,7 @@ pub(crate) fn caught(r: &Rules, walls: &[Wall], f: &Fighter, end: i64) -> Option
     }
     let pose = f.pose(r);
     let from = chest(r, f);
-    let tip = pose.hand.lerp(pose.tip, (r.weapon.length - end).max(0), r.weapon.length);
+    let tip = pose.hand.lerp(pose.tip, (r.weapon(f).length - end).max(0), r.weapon(f).length);
     walls.iter().find_map(|w| w.enters(from, pose.hand).or_else(|| w.enters(pose.hand, tip)))
 }
 /// Is there a wall between the two?

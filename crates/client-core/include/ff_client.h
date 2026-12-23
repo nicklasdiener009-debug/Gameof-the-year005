@@ -93,9 +93,14 @@ enum {
     FF_ASSIGN_CART = 33, /* entity (a route), id (transport); FF_REMOVE takes away carts and routes */
     FF_SET_DOOR = 34,    /* entity (a door or gate), on (1: shut). ff_hands does it by itself */
     FF_UPGRADE = 35,     /* entity (a machine): pays for its next tier; see ff_settings */
+    FF_DRAW = 36,        /* nothing: takes the sword in the hand */
+    FF_SHEATHE = 37,     /* nothing: puts it away. FF_BUSY in the middle of a strike, a guard or a blow */
+    FF_FIGHT = 38,       /* right, forward, turn, yaw, pitch, reach, buttons; holds until the next one, in place
+                          * of FF_MOVE. Without a sword in the hand it is walking */
     FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
                           * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
-                          * offer this to players before the server tells clients about parcels. */
+                          * offer this to players before the server tells clients about parcels. */,
+    FF_REPLACE = 41       /* entity (a belt or lift), id (the transport to lay there instead) */
 };
 
 /* What an exit of a sorter or splitter lets through. */
@@ -137,7 +142,14 @@ typedef struct FfWish {
     size_t stop_count;
     const int32_t *items; /* only FF_LETS_ITEMS and FF_REMOVE_MANY; else NULL */
     size_t item_count;
+    float yaw, pitch; /* only FF_FIGHT: where the hand points as seen from the body, in degrees, to the
+                       * right and up; 0 and 50 is a blade at rest */
+    int32_t reach;    /* 1 for a thrust, -1 for hands held close, else 0 */
+    uint32_t buttons; /* a sum of FF_STRIKE, FF_GUARD and FF_STEP_ASIDE */
 } FfWish;
+
+/* FfWish.buttons */
+enum { FF_STRIKE = 1, FF_GUARD = 2, FF_STEP_ASIDE = 4 };
 
 /* Answers of ff_can and ff_machine, FfNote.why and FfLook.why. */
 enum {
@@ -341,6 +353,67 @@ typedef struct FfDoor {
     uint32_t shut; /* 0 or 1 */
 } FfDoor;
 
+/* What somebody does with a sword. */
+enum {
+    FF_AT_REST = 0, FF_WINDS_UP = 1, FF_STRIKES = 2, FF_RECOVERS = 3,
+    FF_REELS = 4, /* beaten back or exhausted */
+    FF_GUARDS = 5, FF_STEPS_ASIDE = 6,
+    FF_LIES = 7   /* on the ground */
+};
+
+/* Somebody with a sword in the hand, at the moment that is drawn. Whoever is also in FfFrame.bodies has
+ * the same number there. */
+typedef struct FfSword {
+    uint32_t player;
+    uint32_t team;
+    FfPoint feet;
+    float turn;         /* where the body faces, in degrees, clockwise from north */
+    float yaw, pitch;   /* where the blade points as seen from the body, in degrees, to the right and up */
+    float reach, lift;  /* how much further out and higher the hands are, in metres */
+    uint32_t doing;
+    uint32_t stab;      /* 1: a thrust, 0: a cut */
+    uint32_t spent;     /* 1: this strike has met something and does no more harm */
+    float since;        /* seconds since `doing` began */
+    float length;       /* seconds that FF_WINDS_UP takes in all */
+    float side;         /* from where on the clock a strike comes or a guard covers, in degrees: 0 above,
+                         * 90 right, -90 left, seen by whoever holds the sword */
+    uint32_t own;       /* 1 for the player's own, which obeys at once. It is the first one */
+} FfSword;
+
+enum {
+    FF_STRUCK = 1,    /* by, who, part, damage, at */
+    FF_BLOCKED_BLOW = 2, FF_PARRIED = 3, /* by, who (who held the guard), at */
+    FF_CLASHED = 4,   /* by, at: two blades, or a blade and a wall */
+    FF_FELL = 5,      /* by, who */
+    FF_GOT_UP = 6,    /* who */
+    FF_NEW_BREATH = 7 /* who; damage is the life that came back, 0 for others */
+};
+
+typedef struct FfBlow {
+    uint32_t what;
+    uint32_t by;
+    uint32_t who;
+    int32_t part;  /* 0 head, 1 chest, 2 belly, 3 left and 4 right arm, 5 left and 6 right leg, or -1 */
+    float damage;  /* in points; a whole life has 100. 0 when a blow only pushes,
+                    * and for a blow between others: how badly they are hurt is not told */
+    uint32_t reserved;
+    FfPoint at;
+} FfBlow;
+
+/* Everything about fights. */
+typedef struct FfFights {
+    uint32_t size;
+    uint32_t armed;        /* 1: the player has a sword in the hand */
+    const FfSword *swords; /* all in sight */
+    size_t sword_count;
+    const FfBlow *blows;   /* since the last ff_update, in order */
+    size_t blow_count;
+    uint32_t life;         /* of the player, in hundredths of what is whole */
+    uint32_t parts[7];     /* the same for the parts of the body, in the order of FfBlow.part */
+    uint32_t lies;         /* 1: the player lies on the ground */
+    float gets_up_in;      /* seconds until then */
+} FfFights;
+
 /* What there is to draw. Grows only at its end; `size` says how much is there. */
 typedef struct FfFrame {
     uint32_t size;
@@ -375,6 +448,7 @@ typedef struct FfFrame {
     uint32_t came_in; /* 1: the player was let in at least once, so a broken line is one that was lost */
     float next_try;   /* seconds until the next try to connect; 0 while one runs or the line stands */
     uint32_t reserved3;
+    const FfFights *fights; /* never NULL */
     const FfParcel *parcels; /* all of the own team in sight */
     size_t parcel_count;
 } FfFrame;
@@ -788,6 +862,8 @@ typedef struct FfFelt {
     uint32_t on;
 } FfFelt;
 
+enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4 };
+
 typedef struct FfHands {
     uint32_t size;
     uint32_t list; /* what is in hand, as for ff_hold */
@@ -806,7 +882,7 @@ typedef struct FfHands {
     const uint32_t *going;
     size_t going_count;
     int32_t left_why; /* what most of it waits for, or FF_OK */
-    uint32_t reserved;
+    uint32_t use_would; /* with empty hands, what FF_KEY_USE would do: FF_USE_... */
 } FfHands;
 
 /* Where the eyes are: in one flowing line over steps and slopes. */
@@ -828,7 +904,7 @@ FfClient *ff_open(uint32_t version, const FfOpen *how, char *why, size_t why_siz
 void ff_close(FfClient *client);
 
 /* Queues a wish. Gives the number that FF_DONE, FF_REFUSED or FF_NOT_KNOWN will carry; 0 for
- * FF_MOVE and for a wish that can't be read. */
+ * FF_MOVE, FF_FIGHT and for a wish that can't be read. */
 uint32_t ff_send(FfClient *client, const FfWish *wish);
 /* Where the player looks, in degrees above the horizon, for others to see: FfBody.look_up. Call
  * it when it changes; it holds until the next one. Beyond 90 it counts as 90. Gives 0 and changes

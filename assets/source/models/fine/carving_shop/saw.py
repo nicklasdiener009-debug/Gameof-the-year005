@@ -216,3 +216,7 @@ def make():
     stone()
     table()
     water()
+
+
+from carving_shop.slim import lighten  # noqa: E402
+make = lighten(make)

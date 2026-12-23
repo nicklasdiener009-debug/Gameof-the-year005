@@ -1,9 +1,9 @@
 use crate::contact::{step, Contact, Kind, Pairs};
 use crate::fight::Blow;
 use crate::maths::*;
-use crate::strike::wound;
+use crate::strike::{damage, wound};
 use crate::*;
-use ff_base::{Bad, Pos, Rng, Wire};
+use ff_base::{Bad, Pos, Reader, Rng, Wire};
 use ff_content::Content;
 use std::path::Path;
 
@@ -153,7 +153,7 @@ fn nobody_dies_from_one_blow() {
     for part in 0..7 {
         for (open, least) in [(100, 4), (r.strike.open_pct, 3)] {
             let mut f = Fighter::new(&r, 0);
-            let damage = r.weapon.full_damage * r.part_pct[part] / 100 * open;
+            let damage = r.weapons[0].full_damage * r.part_pct[part] / 100 * open;
             let mut blows = 0;
             while f.alive {
                 wound(&r, &mut f, part, damage, v(Q, 0, 0));
@@ -288,8 +288,8 @@ fn side(r: &Rules, f: &[Fighter]) -> Option<bool> {
 fn blades_and_bodies_are_solid() {
     let mut r = rules();
     // far wilder than the game allows
-    r.weapon.accel *= 3;
-    r.weapon.top_speed = 1200;
+    r.weapons[0].accel *= 3;
+    r.weapons[0].top_speed = 1200;
     let (mut in_body, mut in_blade, mut clashes, mut hits) = (0, 0, 0, 0);
     for seed in 0..60 {
         let mut rng = Rng::new(seed, "solid");
@@ -2249,4 +2249,114 @@ fn whoever_is_put_somewhere_can_be_saved() {
         assert_eq!(Fighter::from_bytes(&f.to_bytes()), Ok(f), "{far} mm");
         assert_eq!(f.vx != 0, (1..=300).contains(&far));
     }
+}
+
+fn gear(weapon: &str, make: &str) -> Gear {
+    let number = |all: &[&str], name| all.iter().position(|n| *n == name).unwrap() as u8;
+    Gear { weapon: number(&WEAPONS, weapon), armour: [number(&MAKES, make); 3] }
+}
+
+/// Two computer fighters of equal skill, for at most a minute. Each comes as near as the own weapon needs, strikes from
+/// a side by chance, and of the blows coming in reads two in three. 0 or 1 won, who has more life left otherwise.
+fn bout(r: &Rules, seed: u64, kit: [Gear; 2]) -> Option<usize> {
+    let mut rng = Rng::new(seed, "bout");
+    let mut duel = Fight::duel(r);
+    (0..2).for_each(|k| duel.arm(k, kit[k]));
+    // until when the own plan holds, from where to strike, thrust or not, and the guard against what is coming
+    let mut plan = [(0, 0, false); 2];
+    let mut read: [Option<i64>; 2] = [None; 2];
+    for n in 0..60 * 60 {
+        let mut input = [Input::default(); 2];
+        for (k, i) in input.iter_mut().enumerate() {
+            let (me, other) = (duel.fighters[k], duel.fighters[1 - k]);
+            if other.phase != WIND && other.phase != SWING {
+                read[k] = None;
+            } else if read[k].is_none() {
+                read[k] = Some(if rng.below(3) == 0 { between(&mut rng, -180, 180) * 1000 } else { -other.side });
+            }
+            if n >= plan[k].0 {
+                plan[k] = (n + between(&mut rng, 40, 90), between(&mut rng, -150, 150) * 1000, rng.below(3) == 0);
+            }
+            let (until, place, stab) = plan[k];
+            let guard = read[k].filter(|_| me.phase != WIND && me.phase != SWING);
+            (i.yaw, i.pitch) = hand(guard.unwrap_or(place));
+            let gap = hyp(me.x - other.x, me.z - other.z) / MM;
+            let near = r.weapon(&me).length + 350;
+            i.buttons = match guard {
+                Some(_) => BRACE,
+                None if until - n > 20 && gap < near + 300 => POWER,
+                None => 0,
+            };
+            i.reach = i8::from(stab);
+            i.face = facing(&duel.fighters, k);
+            i.forward = if gap > near { 80 } else { 0 };
+            i.seen = duel.step + 1;
+        }
+        duel.step(r, &Around::level(&[]), &input);
+        if let Some(fallen) = (0..2).find(|k| !duel.fighters[*k].alive) {
+            return Some(1 - fallen);
+        }
+    }
+    let life = [0, 1].map(|k| duel.fighters[k].life);
+    (life[0] != life[1]).then_some(usize::from(life[1] > life[0]))
+}
+
+/// Of `of` bouts, the share that the first kit wins, in percent. They change places, so that none of them helps.
+fn share(r: &Rules, a: Gear, b: Gear, of: u64) -> u64 {
+    let won = |seed: u64| {
+        let place = (seed % 2) as usize;
+        let kit = if place == 0 { [a, b] } else { [b, a] };
+        match bout(r, seed, kit) {
+            Some(who) => u64::from(who == place) * 2,
+            None => 1,
+        }
+    };
+    (0..of).map(won).sum::<u64>() * 50 / of
+}
+
+/// `cargo test -p ff-combat duel_table -- --ignored --nocapture`. What computer fighters find, not what people will.
+#[test]
+#[ignore = "a measurement, printed"]
+fn duel_table() {
+    let r = rules();
+    println!("share won by the row, both in work clothes: {WEAPONS:?}");
+    for a in WEAPONS {
+        let row: Vec<_> = WEAPONS.iter().map(|b| share(&r, gear(a, "work"), gear(b, "work"), 100)).collect();
+        println!("{a:>7} {row:?}");
+    }
+    println!("share won by the row against a longsword in: {MAKES:?}, both wearing it");
+    for a in WEAPONS {
+        let row: Vec<_> = MAKES.iter().map(|m| share(&r, gear(a, m), gear("weapon", m), 100)).collect();
+        println!("{a:>7} {row:?}");
+    }
+}
+
+#[test]
+fn a_weapon_and_armour_change_what_a_blow_takes() {
+    let r = rules();
+    let kitted = |kit| Fighter { gear: kit, ..Fighter::new(&r, 0) };
+    let takes = |weapon, make, stab| {
+        let by = Fighter { stab, ..kitted(gear(weapon, "work")) };
+        damage(&r, &by, &kitted(gear("weapon", make)), 1)
+    };
+    // plate turns a cut, lets a thrust past better, and hardly helps against a mace
+    let through = |weapon, stab| takes(weapon, "plate", stab) * 100 / takes(weapon, "work", stab);
+    assert!(through("weapon", false) < through("weapon", true) && through("weapon", true) < through("mace", false));
+    assert!(takes("fists", "work", false) < takes("dagger", "work", false));
+    assert!(takes("dagger", "work", false) < takes("weapon", "work", false));
+}
+
+#[test]
+fn the_gear_is_there_in_remembered_moments_and_not_in_the_bytes() {
+    let r = rules();
+    let mut duel = Fight::duel(&r);
+    (0..30).for_each(|_| drop(duel.step(&r, &Around::level(&[]), &[Input::default(); 2])));
+    duel.arm(0, gear("axe", "plate"));
+    assert!(duel.past.iter().all(|then| then[0].gear == duel.fighters[0].gear));
+    let mut bytes = vec![];
+    duel.put(&mut bytes);
+    let mut read = Fight::get(&mut Reader::new(&bytes)).unwrap();
+    assert_eq!(read.fighters[0].gear, Gear::default());
+    read.arm(0, gear("axe", "plate"));
+    assert!(read == duel);
 }

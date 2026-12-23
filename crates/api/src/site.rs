@@ -88,6 +88,8 @@ wire_enum! {
         16 KeyPart { entity: EntityId, inside: bool },
         /// Puts a part into a slot (0 tool, 1 drive, 2 mount), or takes it out.
         17 SetPart { entity: EntityId, slot: u8, item: Option<ItemId> },
+        /// A belt or lift becomes another kind under the id `new`. Its goods stay where they are.
+        18 Relay { entity: EntityId, new: EntityId, kind: TransportId, travel: u32, gap: u32 },
     }
 }
 

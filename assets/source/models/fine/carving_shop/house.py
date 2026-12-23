@@ -107,7 +107,7 @@ def wall(long, high, holes, place, turn, inside=1):
         # brick, open under doors
         outline = [(-long / 2, plinth), (long / 2, plinth), (long / 2, high), (-long / 2, high)]
         inner = []
-        for (x, w, lo, sp, sh), c in zip(holes, cuts):
+        for (x, w, lo, sp, sh), c in sorted(zip(holes, cuts), key=lambda h: -h[0][0]):      # from the east, so that the outline stays in order
             if lo < plinth:
                 c = [(x + a, b) for a, b in arched(w, plinth - .002, sp, sh)]
                 outline[1:1] = [c[0]] + c[1:][::-1] + []
@@ -189,3 +189,7 @@ def make():
     beams()
     walls()
     heart()
+
+
+from carving_shop.slim import lighten  # noqa: E402
+make = lighten(make)

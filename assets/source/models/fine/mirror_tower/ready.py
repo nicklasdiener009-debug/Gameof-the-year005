@@ -1,6 +1,7 @@
 """The state ready: the wheel with its six bright mirrors turns once in 24 seconds, the pointer of the dial with it; the
 shutters of the lanterns are up and the flames burn."""
 from mirror_tower.common import *
+from mirror_tower.common import few
 
 
 def make():
@@ -23,3 +24,4 @@ def make():
         for p in lantern_places():
             with placed(p + V((0, 0, .07))):
                 shutter()
+    few()
