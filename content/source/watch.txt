@@ -442,3 +442,9 @@ drowsy_bait | dip | Strips of hide are lowered into poppy brew and come out dark
 iron_wedge | hammer | A glowing steel bar is beaten thin on one side and cut into short wedges.
 winding_key | fit | Two brass tubes are pushed together, a toothed end is set in and the key turns once to try it.
 touchstone | saw | A slab is sawn into small flat stones and rubbed smooth on a wet wheel.
+tower_lamp_oil | distil | Rock oil boils at the foot of the tower and the tap for clear lamp oil stands wide open.
+tower_heavy_oil | distil | The tower runs cooler, and dark heavy oil pours from the middle tap.
+tower_pitch | distil | The tower boils hard, and black pitch is raked out at the foot.
+asm_clock_movement | fit | Twelve arms set gears, drives and escapements in place, and four movements begin to tick together.
+asm_strike_train | fit | Wheels, hammers and weights come in from four sides and four striking works leave as one.
+asm_mechanical_clock | fit | Cases, dials, movements and bells meet in the middle, and four clocks strike the hour.

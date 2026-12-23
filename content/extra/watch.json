@@ -71,6 +71,12 @@
   ],
   "masters_hall": [
    "fit"
+  ],
+  "fractionating_tower": [
+   "distil"
+  ],
+  "clockwork_assembler": [
+   "fit"
   ]
  },
  "recipes": {
@@ -2215,6 +2221,51 @@
     "pitch"
    ]
   },
+  "tower_lamp_oil": {
+   "machines": [
+    "fractionating_tower"
+   ],
+   "motion": "distil",
+   "line": "Rock oil boils at the foot of the tower and the tap for clear lamp oil stands wide open.",
+   "in": [
+    "rock_oil"
+   ],
+   "out": [
+    "lamp_oil",
+    "heavy_oil",
+    "pitch"
+   ]
+  },
+  "tower_heavy_oil": {
+   "machines": [
+    "fractionating_tower"
+   ],
+   "motion": "distil",
+   "line": "The tower runs cooler, and dark heavy oil pours from the middle tap.",
+   "in": [
+    "rock_oil"
+   ],
+   "out": [
+    "heavy_oil",
+    "lamp_oil",
+    "pitch"
+   ]
+  },
+  "tower_pitch": {
+   "machines": [
+    "fractionating_tower"
+   ],
+   "motion": "distil",
+   "line": "The tower boils hard, and black pitch is raked out at the foot.",
+   "in": [
+    "rock_oil"
+   ],
+   "out": [
+    "pitch",
+    "lamp_oil",
+    "heavy_oil"
+   ]
+  },
   "tarred_rope": {
    "machines": [
     "joiner_bench"
@@ -4076,6 +4127,54 @@
    ],
    "motion": "fit",
    "line": "The movement slides into its case, the dial goes in front, and it strikes once.",
+   "in": [
+    "clock_movement",
+    "clock_dial",
+    "clock_case",
+    "strike_train"
+   ],
+   "out": [
+    "mechanical_clock"
+   ]
+  },
+  "asm_clock_movement": {
+   "machines": [
+    "clockwork_assembler"
+   ],
+   "motion": "fit",
+   "line": "Twelve arms set gears, drives and escapements in place, and four movements begin to tick together.",
+   "in": [
+    "gear_train",
+    "escapement",
+    "fusee_drive",
+    "bronze_bearing"
+   ],
+   "out": [
+    "clock_movement"
+   ]
+  },
+  "asm_strike_train": {
+   "machines": [
+    "clockwork_assembler"
+   ],
+   "motion": "fit",
+   "line": "Wheels, hammers and weights come in from four sides and four striking works leave as one.",
+   "in": [
+    "gear_train",
+    "count_wheel",
+    "strike_hammer",
+    "clock_weight"
+   ],
+   "out": [
+    "strike_train"
+   ]
+  },
+  "asm_mechanical_clock": {
+   "machines": [
+    "clockwork_assembler"
+   ],
+   "motion": "fit",
+   "line": "Cases, dials, movements and bells meet in the middle, and four clocks strike the hour.",
    "in": [
     "clock_movement",
     "clock_dial",

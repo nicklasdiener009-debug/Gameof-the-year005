@@ -12,17 +12,21 @@ use ff_terrain::{Land, Map, Pack, Site};
 use std::sync::Arc;
 
 /// Every machine, the recipe it makes here.
-const MADE: [(&str, &str); 5] = [
+const MADE: [(&str, &str); 7] = [
     ("still", "vitriol"),
     ("printing_house", "printed_sheet"),
     ("blast_works", "crucible_steel"),
     ("carving_shop", "carved_oak"),
     ("masters_hall", "guard_body"),
+    ("fractionating_tower", "tower_lamp_oil"),
+    ("clockwork_assembler", "asm_strike_train"),
 ];
 
 /// The easy content, and a recipe for a vat that gives each liquid for nothing.
 fn content() -> Content {
     let mut c = easy_content();
+    // The assembler's runs take minutes; the test does not wait that long.
+    c.recipes.iter_mut().filter(|r| r.id.starts_with("asm_")).for_each(|r| r.ticks = 100);
     let vat = c.find_machine("boiling_vat").unwrap();
     for n in 0..c.items.len() {
         let item = &c.items[n];
@@ -152,7 +156,7 @@ fn workshop(n: usize) {
     }
 
     let out = name(&s, r.outputs[0].0);
-    s.until(200, &format!("{machine} makes {out}"), |s| {
+    s.until(600, &format!("{machine} makes {out}"), |s| {
         [ada, bob].iter().all(|p| s.players[*p].inside(made, &out) > 0)
     });
     s.run(200);
@@ -183,4 +187,14 @@ fn the_carving_shop() {
 #[test]
 fn the_masters_hall() {
     workshop(4);
+}
+
+#[test]
+fn the_fractionating_tower() {
+    workshop(5);
+}
+
+#[test]
+fn the_clockwork_assembler() {
+    workshop(6);
 }

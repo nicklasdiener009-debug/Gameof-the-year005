@@ -358,6 +358,10 @@
     "from_tier": 0
    },
    {
+    "machine": "fractionating_tower",
+    "from_tier": 0
+   },
+   {
     "machine": "oil_well",
     "from_tier": 0
    },
@@ -371,6 +375,10 @@
    },
    {
     "machine": "masters_hall",
+    "from_tier": 0
+   },
+   {
+    "machine": "clockwork_assembler",
     "from_tier": 0
    },
    {
@@ -458,6 +466,10 @@
     "from_tier": 0
    },
    {
+    "machine": "fractionating_tower",
+    "from_tier": 0
+   },
+   {
     "machine": "oil_well",
     "from_tier": 0
    },
@@ -471,6 +483,10 @@
    },
    {
     "machine": "masters_hall",
+    "from_tier": 0
+   },
+   {
+    "machine": "clockwork_assembler",
     "from_tier": 0
    },
    {
@@ -559,6 +575,10 @@
     "from_tier": 1
    },
    {
+    "machine": "fractionating_tower",
+    "from_tier": 1
+   },
+   {
     "machine": "oil_well",
     "from_tier": 1
    },
@@ -572,6 +592,10 @@
    },
    {
     "machine": "masters_hall",
+    "from_tier": 1
+   },
+   {
+    "machine": "clockwork_assembler",
     "from_tier": 1
    },
    {
@@ -659,6 +683,10 @@
     "from_tier": 0
    },
    {
+    "machine": "fractionating_tower",
+    "from_tier": 0
+   },
+   {
     "machine": "oil_well",
     "from_tier": 0
    },
@@ -672,6 +700,10 @@
    },
    {
     "machine": "masters_hall",
+    "from_tier": 0
+   },
+   {
+    "machine": "clockwork_assembler",
     "from_tier": 0
    },
    {
