@@ -1,5 +1,6 @@
-//! Play the server's numbered action log directly, so a long walk or a long
-//! recipe only costs simulation steps. No edits to content or progress.
+use ff_save::State;
+// Play the server's numbered action log directly, so a long walk or a long
+// recipe only costs simulation steps. No edits to content or progress.
 use ff_api::{Axis,Box3,BuildKind,EntityId,Event,Ground,PlayerCommand as Cmd,PlayerId,PortRef,QuarterTurn,Refusal,Stack,TeamId};
 use ff_base::Pos;
 use ff_content::{Content,Form,ItemId,MachineId,MachineKind,RecipeId,UnlockId,PortKind,Flow,Source};
@@ -65,7 +66,7 @@ impl Run {
 
     // When the straight path hits a cliff or a tree, preview short runs using
     // the same collision and jumping rules as a player. Replay the way out.
-    fn detour(&mut self,to:Pos){
+    fn detour(&mut self,to:Pos)->bool{
         let distance=|p:Pos|p.distance(Pos::new(to.x,p.y,to.z));
         let start=distance(self.feet());
         let mut queue=std::collections::BinaryHeap::new();
@@ -76,7 +77,7 @@ impl Run {
             let (at,motion,path)=paths[k].clone();
             if distance(at)+3000<start||distance(at)<1500{
                 for turn in path{self.move_for(turn,127,true,30);}
-                return
+                return true
             }
             if paths.len()>10000{break}
             for i in 0..8{
@@ -91,24 +92,25 @@ impl Run {
                 paths.push((p,m,next));
             }
         }
-        panic!("no detour from {:?} towards {to:?}",self.feet());
+        false
     }
 
-    fn walk(&mut self,to:Pos,near:i32){
+    fn walk(&mut self,to:Pos,near:i32){assert!(self.try_walk(to,near),"stuck {:?} -> {to:?}",self.feet());}
+    fn try_walk(&mut self,to:Pos,near:i32)->bool{
         let mut best=u64::MAX;
         for i in 0..20000{
             let at=self.feet();
             let (x,z)=(f64::from(to.x-at.x),f64::from(to.z-at.z));
-            if x.hypot(z)<f64::from(near){return self.move_for(0,0,false,6)}
+            if x.hypot(z)<f64::from(near){self.move_for(0,0,false,6);return true}
             if i%5==0{
                 let distance=at.distance(Pos::new(to.x,at.y,to.z));
-                if distance+200>=best{self.detour(to);best=u64::MAX;continue}
+                if distance+200>=best{if !self.detour(to){return false}best=u64::MAX;continue}
                 best=distance;
             }
             let turn=(x.atan2(z)/std::f64::consts::TAU*65536.0).round() as i32 as u16;
             self.move_for(turn,127,false,6);
         }
-        panic!("stuck at {:?} heading to {to:?}",self.feet());
+        false
     }
 
     fn stock(&mut self,who:PlayerId,items:&[(ItemId,u32)]){
@@ -203,25 +205,39 @@ impl Run{
     }
 
     fn liquid(&mut self,b:Block,item:ItemId,index:usize)->Block{
+        self.tank(b,item,index,Flow::In)
+    }
+
+    fn tank(&mut self,b:Block,item:ItemId,index:usize,flow:Flow)->Block{
+        let feeding=flow==Flow::In;
         let c=self.c.clone();
         let ports=&c.machine(b.id).unwrap().ports;
-        let mut ins=ports.iter().enumerate().filter(|(_,p)|p.kind==PortKind::Pipe&&p.flow==Flow::In);
+        let mut ins=ports.iter().enumerate().filter(|(_,p)|p.kind==PortKind::Pipe&&p.flow==flow);
         let count=ins.clone().count();
         let (port,p)=ins.nth(index).unwrap();
         let tank=self.machine("cistern");
-        let (out,q)=c.machine(tank).unwrap().ports.iter().enumerate().find(|(_,p)|p.flow==Flow::Out).unwrap();
+        let (out,q)=c.machine(tank).unwrap().ports.iter().enumerate().find(|(_,p)|p.flow!=flow).unwrap();
         let offset=if count<2{0}else if index==0{-2000}else{2000};
         let x=b.pos.x+p.pos.x-q.pos.x+offset;
-        let z=b.pos.z+p.pos.z-q.pos.z-4500;
+        let z=b.pos.z+p.pos.z-q.pos.z+if feeding{-4500}else{4500};
         let aisle=self.feet();
         let far=aisle.distance(Pos::new(x,aisle.y,z))>25000;
         let corner=Pos::new(aisle.x,aisle.y,z+2000);
         let side=Pos::new((aisle.x+x)/2,aisle.y,z+2000);
         if far{self.walk(corner,500);self.walk(side,500);}
         let tank=self.place(tank,x,z);
-        assert!(self.made.contains(&item));
-        self.game.world.stock_tank(tank.entity,item);
-        self.line("pipe_1",PortRef{entity:tank.entity,port:out as u8},PortRef{entity:b.entity,port:port as u8});
+        let machine_port=PortRef{entity:b.entity,port:port as u8};
+        let tank_port=PortRef{entity:tank.entity,port:out as u8};
+        if feeding{
+            assert!(self.made.contains(&item));
+            self.game.world.stock_tank(tank.entity,item);
+            self.line("pipe_1",tank_port,machine_port);
+        }else{
+            self.line("pipe_1",machine_port,tank_port);
+            self.step(120);
+            let held=self.game.world.factory().view(&c,tank.entity).unwrap().inside;
+            assert!(held.iter().any(|s|s.item==item&&s.amount>0),"no {} from {}: {held:?}",c.item(item).unwrap().id,c.machine(b.id).unwrap().id);
+        }
         if far{self.walk(corner,500);self.walk(aisle,500);}
         tank
     }
@@ -280,6 +296,7 @@ impl Run{
             let engine=blocks[1];
             let motor=c.machine(engine.id).unwrap();
             let fuel=motor.fuels[0].item;
+            let mut completed=false;
             let clinker=c.find_item("clinker").unwrap();
             for _ in 0..r.ticks*2+200{
                 self.step(3);
@@ -300,9 +317,10 @@ impl Run{
                         }
                     }
                 }
-                if self.game.world.factory().finished(site).any(|(machine,job,n)|machine==id&&Some(job)==recipe&&n>0){break}
+                if self.game.world.factory().finished(site).any(|(machine,job,n)|machine==id&&Some(job)==recipe&&n>0){completed=true; break}
             }
             let view=self.game.world.factory().view(&c,entity).unwrap();
+            assert!(completed,"{}: {:?} {:?}",r.id,view.state,view.inside);
             for &(item,n) in &r.outputs{
                 assert!(view.inside.iter().any(|s|s.item==item&&s.amount>=n),"{}: {:?} {:?} {:?}",r.id,view.state,view.inside,view.power_pct);
                 self.made.insert(item);
@@ -310,6 +328,10 @@ impl Run{
                     self.stock(self.player,&[]);
                     self.act(Cmd::Take{entity,item,amount:n});
                 }
+            }
+            let liquids=r.outputs.iter().filter(|(i,_)|c.item(*i).unwrap().form==Form::Liquid);
+            for (index,&(item,_)) in liquids.enumerate(){
+                blocks.push(self.tank(b,item,index,Flow::Out));
             }
             self.ran.insert(recipe.unwrap());
         }else if watts>0||m.stores_kj>0{
@@ -335,6 +357,10 @@ impl Run{
         self.step(600);
         let v=self.game.world.factory().view(&c,b.entity).unwrap();
         assert!(v.inside.iter().any(|s|s.item==item&&s.amount>0),"{}: {:?} {:?}",m.id,v.state,v.inside);
+        if c.item(item).unwrap().form==Form::Liquid{
+            let tank=self.tank(b,item,0,Flow::Out);
+            self.remove(tank);
+        }
         self.made.insert(item);
         for block in blocks.into_iter().rev(){self.remove(block);}
         self.remove(b);
@@ -457,6 +483,7 @@ impl Run{
             println!("{} delivered in {} ticks; {} recipes, {} machines",s.id,self.game.world.tick()-start,self.ran.len(),self.built.len());
         }
         assert_eq!(self.built.len(),c.machines.len());
+        self.explore();
     }
 }
 
@@ -466,3 +493,52 @@ fn solo(){Run::new(1).play();}
 #[test]
 #[ignore="needs FF_MAP from world/build_map.py"]
 fn pair(){Run::new(2).play();}
+
+impl Run{
+    fn explore(&mut self){
+        let map=self.map.clone();
+        let c=self.c.clone();
+        let save=self.game.sections();let stock=self.made.clone();
+        let mut covered=self.game.world.progress().team(TEAM).unwrap().unlocked().clone();
+        for (i,p) in c.clocks.iter().enumerate(){println!("clock {i} {}",p.id);}
+        let sites:Vec<_>=map.old_machines().collect();
+        for i in [7,23,34,16,22,49,28,44,5,11,17,39,8,33,9,54,20,43]{
+            let p=sites[i];
+            self.walk(Pos::new(p.x,map.height(p.x,p.z),p.z),7500);
+            self.step(2100);
+        }
+        covered.extend(self.game.world.progress().team(TEAM).unwrap().unlocked());
+        println!("after search {}",covered.len());
+        let mut order=[16,29,22,7,14,19,3,12,8,18,26,17,6,23,9,1];
+        for route in ["F0110010100021121", "R1200122222011202", "R2112110201202020", "F1211100112021000", "F-222212220210112", "R-200200000120120", "F-21-1202121-000-", "R--2222---1--1010", "R--121--22----122", "F--110--1022-2-10", "F-000000-2021--0-", "F2-002011--21121-", "R----02-2----11-2", "F-102011222002002", "R0---2--22-21-2-2"]{
+        self.game=Game::from_sections(c.clone(),map.clone(),save.clone()).unwrap();
+        self.made=stock.clone();
+        let reverse=route.starts_with('R');
+        if reverse{order.reverse();}
+        for (i,pick) in order.into_iter().zip(route.bytes().skip(1)){
+            let p=&c.clocks[i];
+            if reverse&&i==29{self.walk(Pos::new(0,0,1000000),20000);}
+            println!("heading to {} {}",i,p.id);
+            self.walk(Pos::new(p.x,map.height(p.x,p.z),p.z),16000);
+            if pick==b'-'{continue}
+            let clock=ff_content::ClockId(i as u16);
+            for &(item,amount) in &p.goods{
+                self.stock(self.player,&[(item,amount)]);
+                self.act(Cmd::GiveForClock{clock,bonus:0,item,amount});
+            }
+            let drawings=self.game.world.progress().drawings(TEAM,clock);
+            println!("{} {:?}",p.id,drawings);
+            let unlock=drawings[usize::from(pick-b'0')];
+            self.act(Cmd::KeepDrawing{clock,unlock});
+        }
+        self.walk(self.yard,500);
+        self.work();
+        covered.extend(self.game.world.progress().team(TEAM).unwrap().unlocked());
+        println!("after {route} {} {}",covered.len(),self.ran.len());
+        if reverse{order.reverse();}
+        }
+        let missing:Vec<_>=c.unlocks.iter().filter(|u|!covered.contains(&c.find_unlock(&u.id).unwrap())).map(|u|&u.id).collect();
+        assert!(missing.is_empty(),"{missing:?}");
+        assert_eq!(self.ran.len(),c.recipes.len());
+    }
+}
