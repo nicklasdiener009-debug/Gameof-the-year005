@@ -252,6 +252,8 @@ pub enum TransportKind {
     PipeCross,
     /// Carries a belt on: one way in, one way out. Makes a line as long as anybody likes.
     Post,
+    /// A boat that a player rows.
+    Skiff,
 }
 
 impl Machine {
@@ -295,6 +297,8 @@ pub struct Transport {
     pub rules_per_exit: u32,
     /// Of what moves by itself; 0 for the rest.
     pub speed_mm_per_s: u32,
+    /// Of a wagon or barge: litres of one liquid that it carries besides its goods.
+    pub tank_l: u32,
     /// Room for goods, in stacks.
     pub slots: u16,
     /// Prefers one of its sides.

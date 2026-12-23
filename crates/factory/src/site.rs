@@ -128,6 +128,8 @@ pub enum Plan {
     },
     Take(u32, Stack),
     Put(u32, Stack),
+    /// Of its tank. Into it with `false`.
+    Pour(u32, Stack, bool),
 }
 
 /// A port, its node, and its number among the belt ports of the same direction.
@@ -314,7 +316,8 @@ fn storage(m: &Machine) -> What {
         0 if m.tank_l > 0 => What::Tank(Tank { litres: m.tank_l, ..Tank::default() }),
         slots => {
             let later = STORES_SINCE.contains(&m.id.as_str());
-            What::Store(Store { slots, items: vec![], later, draw: m.power_w })
+            let tank = Tank { litres: m.tank_l, ..Tank::default() };
+            What::Store(Store { slots, items: vec![], later, draw: m.power_w, tank })
         }
     }
 }
@@ -911,6 +914,32 @@ impl Site {
                 }
                 Ok(Plan::Put(n, Stack { item: *item, amount: *amount }))
             }
+            SiteChange::Pour { entity, item, litres, out } => {
+                let n = self.node(*entity)?;
+                content.item(*item).ok_or(Refusal::NoSuchThing {})?;
+                let What::Store(Store { tank, .. }) = &self.nodes[n].what else {
+                    return Err(Refusal::NotPossibleHere {});
+                };
+                if *litres == 0 {
+                    return Err(Refusal::Invalid {});
+                }
+                if is_solid(content, *item) || tank.litres == 0 || !flows_or_lies(content, *item) {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                if *out && (tank.item != *item || tank.have < *litres) {
+                    return Err(Refusal::NotEnoughItems {});
+                }
+                // Two liquids never meet, also not in the pipes behind it.
+                let other = |held: ItemId| held != *item;
+                if !*out
+                    && (tank.litres.saturating_sub(tank.have) < *litres
+                        || tank.have > 0 && other(tank.item)
+                        || self.stored(PortRef { entity: *entity, port: 0 }).is_some_and(other))
+                {
+                    return Err(Refusal::NoRoom {});
+                }
+                Ok(Plan::Pour(n, Stack { item: *item, amount: *litres }, *out))
+            }
         }
     }
 
@@ -1188,6 +1217,19 @@ impl Site {
                 self.floor.clock.call(n, next);
                 vec![]
             }
+            Plan::Pour(n, s, out) => {
+                if let Some(t) = self.nodes[n].what.tank_mut() {
+                    t.item = s.item;
+                    t.have = if out { t.have.saturating_sub(s.amount) } else { t.have.saturating_add(s.amount) };
+                }
+                let f = self.floor.flow(s.item);
+                let sum = if out { &mut f.taken } else { &mut f.put };
+                *sum = sum.saturating_add(s.amount.into());
+                if !out {
+                    self.poured(n, s.item);
+                }
+                vec![]
+            }
         };
         for s in out.extract_if(.., |s| !is_solid(content, s.item)) {
             self.spill(s.item, s.amount);
@@ -1320,7 +1362,10 @@ pub fn each_held(node: &Node, all: bool, each: &mut impl FnMut(ItemId, u32)) {
             }
         }
         What::Engine(e) => e.parts().chain(&e.outputs).for_each(|p| add(p.item, p.have)),
-        What::Store(s) => s.items.iter().for_each(|(i, n)| add(*i, *n)),
+        What::Store(s) => {
+            s.items.iter().for_each(|(i, n)| add(*i, *n));
+            add(s.tank.item, s.tank.have);
+        }
         What::Junction(j) => j.held.iter().flatten().for_each(|i| add(*i, 1)),
         What::Tank(t) => add(t.item, t.have),
         What::Nothing | What::Tower(_) | What::Clutch(_) | What::Pump(_) => {}

@@ -82,11 +82,11 @@ fn two_players_answer_a_call_together() {
     let bob = s.join("Bob", 0);
     s.until(10, "as before", |s| s.players[ada].client.calls().first().is_some_and(|c| c.given == 100));
 
-    // He stands there already, so the goods may be taken before his client ever shows them.
+    // A killed server may have lost his last steps, so he walks back first. Then the goods may be
+    // taken before his client ever shows them.
+    go_to(&mut s, &[bob], call.pos.x, call.pos.z);
     let goods = s.players[bob].conjuring(&wanted);
     s.act(bob, goods);
-    let here = s.players[bob].client.me().pos;
-    assert!((here.x - call.pos.x).abs() < 3000 && (here.z - call.pos.z).abs() < 3000, "still there");
     s.until(30, "the prize", |s| [ada, bob].iter().all(|p| heard(s, *p, |e| matches!(e, Event::CallAnswered { .. }))));
     s.until(20, "all fetched", |s| s.players[ada].client.calls()[0].left == 0);
     assert!(s.players[ada].client.calls()[0].answered);

@@ -803,6 +803,7 @@ impl Content {
                 "hand_cart" => TransportKind::HandCart,
                 "pipe_cross" => TransportKind::PipeCross,
                 "post" => TransportKind::Post,
+                "skiff" => TransportKind::Skiff,
                 k => return e.wrong(&format!("kind {k}")),
             };
             let per_min: u32 = e.or("per_min")?;
@@ -830,6 +831,7 @@ impl Content {
                 lift_mm: small(e.maybe("lift_cm")?),
                 rules_per_exit: e.or("rules_per_exit")?,
                 speed_mm_per_s: small(e.maybe("speed_cm_per_s")?),
+                tank_l: e.or("tank_l")?,
                 slots: e.or("slots")?,
                 priority: e.or("priority")?,
                 ports: if own.is_empty() { junction_ports(kind) } else { own },
@@ -845,7 +847,7 @@ impl Content {
             if kind == TransportKind::Pump && !pumps {
                 return e.wrong("a pump needs litres_per_min from 60, power_w and lift_cm");
             }
-            e.skip(&["name", "description", "tank_l"]);
+            e.skip(&["name", "description"]);
             e.done()?;
             transports.push(transport);
         }

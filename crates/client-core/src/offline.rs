@@ -243,6 +243,8 @@ impl Offline {
             // Done above.
             PlayerCommand::Mount { .. }
             | PlayerCommand::Dismount {}
+            // Nothing walks by itself without a server.
+            | PlayerCommand::CallHorse {}
             // Carts drive on a server only.
             | PlayerCommand::SetRoute { .. }
             | PlayerCommand::AssignCart { .. }
@@ -287,6 +289,10 @@ impl Offline {
         let c = view.content.clone();
         Some(match *command {
             PlayerCommand::Place { kind: BuildKind::Vehicle { id }, pos, turn } => {
+                let limits = animals.limits(&c, id);
+                let Some(pos) = ff_animals::put_down(&c, &limits, id, pos, &*land) else {
+                    return Some(Err(Refusal::NotPossibleHere {}));
+                };
                 let free = animals.check_add(&c, id, view.team, pos, &*land, &(&*land, &view.building));
                 free.map(|()| {
                     animals.add(&c, EntityId(self.next_entity), id, view.team, pos, u16::from(turn.get()) << 14);
@@ -299,7 +305,7 @@ impl Offline {
                 if let (Ok(_), Some(m)) = (&done, animals.get(entity)) {
                     view.walker.put(m.pos);
                     let limits = animals.limits(&c, m.kind);
-                    view.walker.riding = Some(Riding { entity, gait: m.gait, limits });
+                    view.walker.riding = Some(Riding { entity, gait: m.gait, limits, seat: None });
                 }
                 done.map(|_| ())
             }

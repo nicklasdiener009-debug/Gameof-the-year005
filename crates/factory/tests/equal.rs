@@ -411,7 +411,7 @@ fn pumps_equal_the_slow_reference() {
     let line = |name: &str| c.find_transport(name).unwrap();
     let item = |name: &str| c.find_item(name).unwrap();
     let (mut seen, mut lifted, mut stuck, mut slowed, mut changed) = (Seen::default(), 0, 0, 0, 0);
-    let mut dug = 0;
+    let (mut dug, mut poured) = (0, 0);
     // The later ones also lay the wider pipe. In them a way led through one pump twice, and
     // something waited behind a pump that had done all it could.
     for seed in (0..24).chain([33, 430, 505, 585]) {
@@ -443,6 +443,8 @@ fn pumps_equal_the_slow_reference() {
                     if seed % 3 == 0 { "oil_well" } else { "water_intake" },
                     if seed % 3 == 0 { "rock_oil" } else { "water" },
                 ),
+                // A yard for trains has a tank, too, which they empty and fill below.
+                5 if seed % 2 == 1 => plain("rail_station"),
                 5..7 => plain("cistern"),
                 7..9 => plain("boiling_vat"),
                 9 => plain("coal_engine"),
@@ -539,6 +541,15 @@ fn pumps_equal_the_slow_reference() {
                     stuck += u32::from(state == Some(State::OutputFull));
                 }
             }
+            if seed % 2 == 1 && rng.below(8) == 0 {
+                let (entity, ..) = nodes[rng.below(nodes.len() as u64) as usize];
+                let held = f.yard_tank(entity).and_then(|t| t.0);
+                let pick = |rng: &mut Rng| item(["water", "water", "rock_oil", "plank"][rng.below(4) as usize]);
+                let (item, there) = held.filter(|_| rng.below(5) > 0).unwrap_or_else(|| (pick(&mut rng), 40_000));
+                let litres = rng.below(u64::from(there) + 2) as u32;
+                let pour = SiteChange::Pour { entity, item, litres, out: rng.below(2) == 0 };
+                poured += u32::from(change_both(&mut f, &mut s, &c, &pour, &when).is_some());
+            }
             if rng.below(25) == 0 {
                 let change = match rng.below(7) {
                     6 => Some(nonsense(&mut rng)),
@@ -575,7 +586,7 @@ fn pumps_equal_the_slow_reference() {
         assert_conserved(&f, &format!("seed {seed}"));
     }
     println!("{lifted} pumps at work, {slowed} slowed, {stuck} with nobody who takes it, {changed} changes, {dug} dug");
-    assert!(lifted > 1000 && stuck > 1000 && slowed > 1000 && changed > 300 && dug > 1000);
+    assert!(lifted > 1000 && stuck > 1000 && slowed > 1000 && changed > 300 && dug > 1000 && poured > 100, "{poured}");
 }
 
 /// Junctions go onto running belts.

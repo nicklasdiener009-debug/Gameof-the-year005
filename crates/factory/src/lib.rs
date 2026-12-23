@@ -257,6 +257,12 @@ impl Factory {
         self.site_of(entity).is_some_and(|s| s.powered(entity))
     }
 
+    /// The liquid in the tank of a yard for wagons and barges, and how many litres more fit.
+    /// `None` for everything else.
+    pub fn yard_tank(&self, entity: EntityId) -> Option<(Option<(ItemId, u32)>, u32)> {
+        self.site_of(entity)?.yard_tank(entity)
+    }
+
     /// The power network that a machine or gearbox hangs on. `None` without one. Walks through
     /// the whole network, so it is for one window and not for all machines in sight.
     pub fn power(&self, entity: EntityId) -> Option<Power> {

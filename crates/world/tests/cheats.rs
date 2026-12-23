@@ -156,7 +156,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         34 => C::Mount { entity },
         35 => C::Dismount {},
         36 => {
-            let stop = |yard| RouteStop { yard, load: yes, only: None, via: vec![] };
+            let stop = |yard| RouteStop { yard, load: yes, only: None, via: vec![], wait: None };
             C::SetRoute { route: (small == 0).then_some(entity), stops: vec![stop(entity), stop(other)] }
         }
         37 => C::AssignCart { route: entity, kind: line },
@@ -238,7 +238,7 @@ fn a_stranger_changes_nothing_that_is_not_theirs() {
         g.act(PlayerCommand::PlacePart { machine: false_one, item: g.item("hollow_heart") });
         let plank = g.item("plank");
         g.act(PlayerCommand::Put { entity: built[0], item: plank, amount: 40 });
-        let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![] };
+        let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![], wait: None };
         g.walk(home.x + 6000, home.z);
         g.conjure(&["plank"]);
         g.act(PlayerCommand::Put { entity: built[2], item: plank, amount: 20 });

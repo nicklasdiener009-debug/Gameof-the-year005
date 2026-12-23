@@ -311,6 +311,7 @@ impl World {
         // a fight would carry their body back to where it was
         self.fights.send_off(player);
         let Some(team) = self.players.get(player).map(|p| p.team) else { return };
+        self.animals.leave(player);
         let _ = self.animals.dismount(player, &*self.map, &(&*self.map, &self.building));
         self.players.put(player, self.map.start(team));
         self.stand_free(player);
@@ -433,7 +434,7 @@ impl World {
     }
 
     pub(crate) fn is_mounted(&self, player: PlayerId) -> bool {
-        self.animals.all().any(|(_, m)| m.rider == Some(player))
+        self.animals.carries(player)
     }
 
     pub(crate) fn within_reach(&self, who: Who, entity: EntityId) -> Result<(), Refusal> {

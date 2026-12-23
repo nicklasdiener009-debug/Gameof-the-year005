@@ -13,7 +13,7 @@ pub use command::{
 };
 pub use event::{Audience, Event};
 pub use ff_content::{Guild, Trade};
-pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
+pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack, LONGEST_WAIT, TILL_FULL};
 pub use space::{Box3, Ground, Solids};
 pub use trip::{Arrival, Size, TripId};
 
@@ -162,11 +162,12 @@ mod tests {
                             load: true,
                             only: Some(ItemId(2)),
                             via: vec![Pos::new(1, 0, -1)],
+                            wait: Some(300),
                         },
-                        RouteStop { yard: EntityId(6), load: false, only: None, via: vec![] },
+                        RouteStop { yard: EntityId(6), load: false, only: None, via: vec![], wait: None },
                     ],
                 },
-                &[32, 1, 7, 2, 5, 1, 1, 2, 1, 2, 0, 1, 6, 0, 0, 0],
+                &[32, 1, 7, 2, 5, 1, 1, 2, 1, 2, 0, 1, 1, 172, 2, 6, 0, 0, 0, 0],
             ),
             (PlayerCommand::AssignCart { route: EntityId(7), kind: TransportId(3) }, &[33, 7, 3]),
             (
@@ -212,13 +213,14 @@ mod tests {
             (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
             (PlayerCommand::RobStore { store: EntityId(7) }, &[61, 7]),
             (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
+            (PlayerCommand::CallHorse {}, &[77]),
             (PlayerCommand::ChooseTrades { first: Some(Trade::Porter {}), second: None }, &[56, 1, 1, 0]),
             (PlayerCommand::Eat { item: ItemId(300) }, &[57, 172, 2]),
             (PlayerCommand::Treat { item: ItemId(300), part: 6 }, &[60, 172, 2, 6]),
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 76)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -417,6 +419,7 @@ mod tests {
             (SiteChange::SetRank { entity, rank: 2 }, &[22, 172, 2, 2]),
             (SiteChange::Take { entity, item: ItemId(2), amount: 3 }, &[8, 172, 2, 2, 3]),
             (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
+            (SiteChange::Pour { entity, item: ItemId(2), litres: 3, out: true }, &[28, 172, 2, 2, 3, 1]),
             (
                 SiteChange::AddPipe {
                     entity,
@@ -463,7 +466,7 @@ mod tests {
                 &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
             ),
         ]);
-        tags_with::<SiteChange>(19, &[(20, 23)]);
+        tags_with::<SiteChange>(23, &[(28, 28)]);
         tags::<Filter>(6);
     }
 

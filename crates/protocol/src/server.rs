@@ -406,6 +406,10 @@ wire_struct! {
         pub route: EntityId,
         /// The stop where it is, or to which it drives.
         pub stop: u8,
+        /// Why it waits: 1 for goods, 2 for room, 3 for what stands in its way, 4 for the train
+        /// ahead, 5 for the force of its yard. 0 when it doesn't.
+        pub why: u8,
+        /// Its goods, and the liquid in its tank last.
         pub luggage: Vec<(ItemId, u32)>,
     }
 }

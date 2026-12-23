@@ -208,3 +208,50 @@ fn a_save_with_two_teams_on_a_site_is_refused() {
     forged.write(&mut part.bytes);
     assert!(loaded(&g.w, &saved).err().unwrap().contains("two teams"));
 }
+
+/// Whoever rides along on a cart is put off before it drives onto the land of others.
+#[test]
+fn no_cart_carries_anybody_onto_the_land_of_others() {
+    let (mut g, eve) = row();
+    let ada = g.me;
+    let items = |g: &Game, id: &str| {
+        let c = g.w.content();
+        let cost = match c.find_machine(id) {
+            Some(machine) => &c.machine(machine).unwrap().build_cost,
+            None => &c.transport(g.line(id)).unwrap().build_cost,
+        };
+        cost.iter().map(|(i, _)| c.item(*i).unwrap().id.clone()).collect::<Vec<_>>()
+    };
+    let yards = [2, 4].map(|site| {
+        items(&g, "cart_stop").iter().for_each(|id| g.conjure(&[id]));
+        on(&mut g, "cart_stop", site, 6000).unwrap()
+    });
+    let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![], wait: Some(0) };
+    g.act(PlayerCommand::SetRoute { route: None, stops: vec![stop(yards[0], true), stop(yards[1], false)] });
+    let route = g.w.carts().routes().next().unwrap().0;
+    items(&g, "cart").iter().for_each(|id| g.conjure(&[id]));
+    g.walk(x(2), -8000);
+    g.walk(x(2), -4000);
+    g.act(PlayerCommand::AssignCart { route, kind: g.line("cart") });
+    let cart = g.w.carts().all().next().unwrap().0;
+    // Ada sits on it at its first stop, and Eve claims the site between the yards.
+    g.act(PlayerCommand::Mount { entity: cart });
+    g.me = eve;
+    on(&mut g, "chest", 3, -4000).unwrap();
+    let place = |g: &Game| g.w.players().get(ada).unwrap().pos;
+    let mut before = place(&g);
+    for step in 0.. {
+        assert!(step < 60 * 60, "she still sits there");
+        g.run(1);
+        if !g.w.animals().carries(ada) {
+            break;
+        }
+        before = place(&g);
+    }
+    assert!(before.x > x(2) + 5000, "she rode up to the border: {before:?}");
+    assert_ne!(g.w.owner(g.w.map().site_at(place(&g).x, place(&g).z)), Some(TeamId(1)));
+    // On it goes without her, and nobody gets on there.
+    g.run(60);
+    let over = place(&g);
+    assert!(g.try_as(ada, PlayerCommand::Mount { entity: cart }).is_err(), "{over:?}");
+}

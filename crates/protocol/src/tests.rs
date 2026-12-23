@@ -263,23 +263,29 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                     team: TeamId(1),
                     way: vec![(300, Pos::new(1, -1, 2)), (301, Pos::new(0, 0, 0))],
                     waits: true,
-                    trip: Some(CartTrip { route: EntityId(7), stop: 1, luggage: vec![(ItemId(3), 50)] }),
+                    trip: Some(CartTrip { route: EntityId(7), stop: 1, why: 1, luggage: vec![(ItemId(3), 50)] }),
                 }],
                 gone: vec![EntityId(6)],
             },
             Reliable,
-            vec![22, 1, 200, 1, 3, 1, 2, 172, 2, 2, 1, 4, 173, 2, 0, 0, 0, 1, 1, 7, 1, 1, 3, 50, 1, 6],
+            vec![22, 1, 200, 1, 3, 1, 2, 172, 2, 2, 1, 4, 173, 2, 0, 0, 0, 1, 1, 7, 1, 1, 1, 3, 50, 1, 6],
         ),
         (
             Routes {
                 list: vec![RouteSeen {
                     entity: EntityId(7),
-                    stops: vec![RouteStop { yard: EntityId(5), load: true, only: None, via: vec![Pos::new(1, -1, 2)] }],
+                    stops: vec![RouteStop {
+                        yard: EntityId(5),
+                        load: true,
+                        only: None,
+                        via: vec![Pos::new(1, -1, 2)],
+                        wait: None,
+                    }],
                 }],
                 gone: vec![EntityId(6)],
             },
             Reliable,
-            vec![23, 1, 7, 1, 5, 1, 0, 1, 2, 1, 4, 1, 6],
+            vec![23, 1, 7, 1, 5, 1, 0, 1, 2, 1, 4, 0, 1, 6],
         ),
         (
             Doing { step: 300, list: vec![BodyNews::nothing(PlayerId(1)), busy] },
@@ -790,7 +796,8 @@ fn long_lists_are_split() {
     assert_eq!((places, mounts, left), (300, 300, 5000));
 
     // The largest carts and routes that there can be.
-    let trip = CartTrip { route: EntityId(u32::MAX), stop: 7, luggage: vec![(ItemId(u16::MAX), u32::MAX); 256] };
+    let trip =
+        CartTrip { route: EntityId(u32::MAX), stop: 7, why: 5, luggage: vec![(ItemId(u16::MAX), u32::MAX); 256] };
     let cart = CartSeen {
         entity: EntityId(u32::MAX),
         kind: TransportId(u16::MAX),
@@ -799,7 +806,13 @@ fn long_lists_are_split() {
         waits: true,
         trip: Some(trip),
     };
-    let stop = RouteStop { yard: EntityId(u32::MAX), load: true, only: Some(ItemId(u16::MAX)), via: vec![far; 16] };
+    let stop = RouteStop {
+        yard: EntityId(u32::MAX),
+        load: true,
+        only: Some(ItemId(u16::MAX)),
+        via: vec![far; 16],
+        wait: None,
+    };
     let route = RouteSeen { entity: EntityId(u32::MAX), stops: vec![stop; 8] };
     let gone: Vec<_> = (0..5000).map(EntityId).collect();
     let mut found = [0; 4];

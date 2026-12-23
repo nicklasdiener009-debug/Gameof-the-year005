@@ -202,7 +202,8 @@ transport.clutch.description | A coupling that can be opened. It cuts the line, 
 transport.gearbox_1.description | Turns a shaft around a corner, or splits it in two.
 transport.gearbox_2.description | Corners and branches for steel shafts.
 transport.cargo_rope.description | Two wheels, two handles, and you. A chest you can take along.
-transport.riding_horse.description | Far faster than running, and it knows the way home. Room for a little luggage.
+transport.riding_horse.description | Far faster than running, it swims, and it comes when you whistle. Room for a little luggage.
+transport.skiff.description | Two oars and thirty places. Set it down on water and row: rivers are the straightest roads there are.
 transport.cart.description | A horse, a cart and a route. It goes back and forth without being asked.
 # ---- lessons, step by step
 unlock.first_camp.lesson | Welcome. Pick up ore and wood near the camp and make your first parts by hand. Open a recipe to see what it needs.

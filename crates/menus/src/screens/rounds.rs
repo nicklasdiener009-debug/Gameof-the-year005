@@ -1,5 +1,6 @@
 //! The rounds of horse carts, rail carts and barges, as seen from one of their yards.
 
+use super::round_plan::{goods, wait, Plan};
 use crate::kit::*;
 use crate::look::*;
 use crate::Next;
@@ -16,6 +17,52 @@ pub struct Draft {
     want: String,
     /// Which of `LOTS`, for giving and for wanting.
     lots: [usize; 2],
+    /// The round being planned, if one is.
+    plan: Option<Plan>,
+}
+
+/// Where a vehicle is on its round and what it has with it, with a way to get it back.
+fn on_the_round(ui: &mut Ui, kit: &Kit, one: &Value) -> Option<Next> {
+    let name = kit.words.name("transport", text_of(&one["kind"]));
+    let stop = (num(&one["stop"]) as u64 + 1).to_string();
+    let left = num(&one["left_s"]).ceil();
+    let time = if left < 100.0 {
+        kit.words.with("rounds.in_seconds", &[("n", &left.to_string())])
+    } else {
+        kit.words.with("rounds.in_minutes", &[("n", &(left / 60.0).ceil().to_string())])
+    };
+    let key = match (text_of(&one["why"]), left > 0.0) {
+        ("", true) => "rounds.cart.drives".to_owned(),
+        ("", false) => "rounds.cart.stands".to_owned(),
+        (why, _) => format!("rounds.cart.{why}"),
+    };
+    let waits = !text_of(&one["why"]).is_empty();
+    let load: Vec<String> = list(&one["load"])
+        .iter()
+        .map(|s| {
+            let item = text_of(&s["item"]);
+            format!("{} {}", kit.words.amount(item, num(&s["amount"])), kit.words.name("item", item))
+        })
+        .collect();
+    let load = match load.is_empty() {
+        true => kit.say("rounds.cart.empty"),
+        false => kit.words.with("rounds.cart.load", &[("load", &load.join(&kit.say("machine.comma")))]),
+    };
+    let mut next = None;
+    ui.horizontal(|ui| {
+        if yes(&one["near"]) {
+            let label = kit.say("rounds.take_back");
+            if kit.button(ui, &label, Kind::Plain, true, vec2(130.0, 30.0)).clicked() {
+                next = Some(Next::Wish(json!({"do": "give_back", "entity": one["cart"]})));
+            }
+        }
+        ui.vertical(|ui| {
+            let words = kit.words.with(&key, &[("cart", &name), ("n", &stop), ("time", &time)]);
+            kit.line(ui, words, BODY, if waits { GOLD } else { TEXT }, Weight::Regular);
+            kit.line(ui, load, SMALL, SOFT, Weight::Regular);
+        });
+    });
+    next
 }
 
 /// What the chest holds, what can be asked for, and the buttons to put up or withdraw the offer.
@@ -90,6 +137,9 @@ pub fn show(ui: &mut Ui, kit: &Kit, yard: u64, rounds: &Value, stacks: &Value, d
     let left = kit.button_at(ui, back, &kit.say("machine.back"), Kind::Plain, true).clicked();
     // Which way a yard lies and how far: nothing else tells two of them apart.
     let place = |y: &Value| {
+        if yes(&y["here"]) {
+            return kit.say("rounds.here");
+        }
         let toward = kit.say(&format!("rounds.toward.{}", text_of(&y["toward"])));
         let meters = kit.words.number(num(&y["meters"]), 0);
         match y["team"].as_u64() {
@@ -99,6 +149,13 @@ pub fn show(ui: &mut Ui, kit: &Kit, yard: u64, rounds: &Value, stacks: &Value, d
             None => kit.words.with("rounds.yard", &[("meters", &meters), ("toward", &toward)]),
         }
     };
+    if let Some(plan) = &mut draft.plan {
+        let (wish, done) = scrolled(ui, room, "round_plan", |ui| plan.show(ui, kit, rounds, &place));
+        if done || left {
+            draft.plan = None;
+        }
+        return (wish.unwrap_or(next), false);
+    }
     scrolled(ui, room, "rounds", |ui| {
         let routes = list(&rounds["routes"]);
         if routes.is_empty() {
@@ -108,14 +165,27 @@ pub fn show(ui: &mut Ui, kit: &Kit, yard: u64, rounds: &Value, stacks: &Value, d
             let number = (n + 1).to_string();
             let carts = kit.words.number(num(&route["carts"]), 0);
             kit.heading(ui, &kit.words.with("rounds.round", &[("n", &number), ("carts", &carts)]));
-            for stop in list(&route["stops"]) {
-                let at = if yes(&stop["here"]) { kit.say("rounds.here") } else { place(stop) };
-                let key = match (stop["team"].is_null(), yes(&stop["load"])) {
-                    (false, _) => "rounds.trades",
-                    (true, true) => "rounds.loads",
-                    (true, false) => "rounds.unloads",
+            for (i, stop) in list(&route["stops"]).iter().enumerate() {
+                let (i, at) = ((i + 1).to_string(), place(stop));
+                let words = if stop["team"].is_null() {
+                    let what = kit.say(if yes(&stop["load"]) { "rounds.load" } else { "rounds.unload" });
+                    let gaps = [
+                        ("n", &*i),
+                        ("what", &*what),
+                        ("yard", &*at),
+                        ("goods", &*goods(kit, stop)),
+                        ("wait", &*wait(kit, stop)),
+                    ];
+                    kit.words.with("rounds.line", &gaps)
+                } else {
+                    kit.words.with("rounds.trades", &[("n", &i), ("yard", &at)])
                 };
-                kit.text(ui, kit.words.with(key, &[("yard", &at)]), BODY, TEXT, Weight::Regular);
+                kit.text(ui, words, BODY, TEXT, Weight::Regular);
+            }
+            for (i, one) in list(&route["on"]).iter().enumerate() {
+                if let Some(wish) = ui.push_id((n, "on", i), |ui| on_the_round(ui, kit, one)).inner {
+                    next = wish;
+                }
             }
             ui.push_id(n, |ui| {
                 ui.horizontal(|ui| {
@@ -128,7 +198,13 @@ pub fn show(ui: &mut Ui, kit: &Kit, yard: u64, rounds: &Value, stacks: &Value, d
                             next = Next::Wish(json!({"do": "add_cart", "route": route["route"], "kind": kind}));
                         }
                     }
-                    // While carts drive it, it stays as it is.
+                    let label = kit.say("rounds.change");
+                    let button = kit.button(ui, &label, Kind::Plain, true, vec2(120.0, 34.0));
+                    kit.speak(&button, &format!("{number}: {label}"), true);
+                    if button.clicked() {
+                        draft.plan = Some(Plan::of(route));
+                    }
+                    // While carts drive it, it can't end.
                     let free = num(&route["carts"]) == 0.0;
                     let label = kit.say("rounds.end");
                     let button = kit.button(ui, &label, Kind::Plain, free, vec2(150.0, 34.0));
@@ -150,6 +226,10 @@ pub fn show(ui: &mut Ui, kit: &Kit, yard: u64, rounds: &Value, stacks: &Value, d
             if kit.button(ui, &label, Kind::Plain, true, vec2(420.0, 34.0)).clicked() {
                 next = Next::Wish(json!({"do": "new_round", "entity": yard, "to": other["yard"]}));
             }
+        }
+        if !yards.is_empty() && kit.button(ui, &kit.say("rounds.plan"), Kind::Plain, true, vec2(420.0, 34.0)).clicked()
+        {
+            draft.plan = Some(Plan::new(yard));
         }
         kit.heading(ui, &kit.say("rounds.trade"));
         if list(&rounds["offers"]).is_empty() {

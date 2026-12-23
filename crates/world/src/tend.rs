@@ -46,7 +46,7 @@ impl World {
             return Err(Refusal::Invalid {});
         }
         let hands_full = self.hours.raids.carries(who.id).is_some()
-            || self.animals.all().any(|(_, m)| m.rider == Some(who.id))
+            || self.animals.carries(who.id)
             || self.tending.contains_key(&who.id);
         if hands_full {
             return Err(Refusal::Busy {});

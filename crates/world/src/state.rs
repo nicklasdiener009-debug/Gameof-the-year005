@@ -97,8 +97,8 @@ const LAYOUTS: [(u32, u16); 35] = [
     (PLAYERS, 1),
     (PROGRESS, 1),
     (BUILDING, 1),
-    (ANIMALS, 1),
-    (CARTS, 2),
+    (ANIMALS, 2),
+    (CARTS, 3),
     (RAIDS, 3),
     (FIGHTS, 1),
     (SITE, 1),
@@ -490,6 +490,12 @@ impl World {
             let good = rider.is_none_or(|p| p.is_some_and(|p| p.team == mount.team && !p.put_away));
             if !good || self.building.get(entity).is_some() || self.progress.team(mount.team).is_none() {
                 return Err(format!("horse or cart {}: it doesn't fit to the rest", entity.0));
+            }
+        }
+        for (player, cart, _) in self.animals.aboard() {
+            let team = self.carts.get(cart).and_then(|c| Some(self.carts.route(c.route)?.team));
+            if team.is_none() || self.players.get(player).is_none_or(|p| Some(p.team) != team || p.put_away) {
+                return Err(format!("player {} rides along on nothing", player.0));
             }
         }
         let free = |id| self.building.get(id).is_none() && self.animals.get(id).is_none();

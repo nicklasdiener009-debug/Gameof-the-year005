@@ -120,7 +120,7 @@ impl World {
         }
         let rules = self.wild.rules();
         let (still, walk, run) = (rules.wary_still_mm, rules.wary_walk_mm, rules.wary_run_mm);
-        let riders: Vec<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
+        let riders: Vec<PlayerId> = self.animals.carried().collect();
         let people: Vec<(Pos, u64)> = self
             .bodies()
             .map(|(id, p)| {
