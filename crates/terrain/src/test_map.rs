@@ -1,7 +1,7 @@
 //! The made-up map for tests and first play.
 
-use crate::{Land, Map, Pack, PackDeposit, Site, TILE_MM};
-use ff_base::{isqrt, sin, UNIT};
+use crate::{Blocks, Land, Map, Pack, PackDeposit, Site, Spot, TILE_MM};
+use ff_base::{isqrt, sin, Pos, UNIT};
 use ff_content::{Content, MachineKind, ResourceId};
 
 const M: i32 = 1000;
@@ -102,6 +102,10 @@ pub fn test_map(content: &Content) -> Map {
         });
         pack.deposits.push(PackDeposit { resource: number as u16, purity_pct, site, x, z });
     }
+    // A chest to take from, away from both sites.
+    let at = Pos::new(0, hills(0, -100 * M) / 10 * 10, -100 * M);
+    let spot = Spot { kind: "cache".into(), place: "ruin_0".into(), tier: 1, pos: at };
+    pack.blocks = Blocks::new(vec![], vec![], vec![spot]).expect("one spot on the land");
     Map::new(content, pack).expect("the resources are from this content")
 }
 

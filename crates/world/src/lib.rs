@@ -8,6 +8,7 @@
 //! that no item appears or vanishes.
 
 mod abbey;
+mod caches;
 mod carts;
 mod commands;
 mod crests;
@@ -67,6 +68,8 @@ pub struct World {
     carts: Carts,
     fights: Fights,
     parcels: BTreeMap<EntityId, Parcel>,
+    /// Chests at places that were taken from.
+    emptied: caches::Emptied,
     /// None for a content that the market's tuning doesn't fit.
     market: Option<ff_economy::Market>,
     crests: BTreeMap<TeamId, u8>,
@@ -116,6 +119,7 @@ impl World {
             hours,
             expedition: None,
             travel: None,
+            emptied: BTreeMap::new(),
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -163,6 +167,7 @@ impl World {
         }
         self.collect_returns();
         self.step += 1;
+        self.open_caches();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
         let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();

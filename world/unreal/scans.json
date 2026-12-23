@@ -469,6 +469,33 @@
    }
   }
  },
+ "rock_face_03": {
+  "source": "https://polyhaven.com/a/rock_face_03",
+  "licence": "CC0-1.0",
+  "size": "2k",
+  "files": {
+   "colour.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_diff_2k.jpg",
+    "md5": "657add9e8a8dffaeed19bdfc58078b59",
+    "size": 3814362
+   },
+   "normal.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_nor_dx_2k.jpg",
+    "md5": "daca10c7ff9153b89c47893b9ddf0707",
+    "size": 4462567
+   },
+   "arm.jpg": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_face_03/rock_face_03_arm_2k.jpg",
+    "md5": "f7999b2d14ebbea91e1a5adfb7beabc3",
+    "size": 3215097
+   },
+   "height.png": {
+    "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/rock_face_03/rock_face_03_disp_2k.png",
+    "md5": "f73349643abeff648141626a3471c1b6",
+    "size": 6047229
+   }
+  }
+ },
  "rock_moss_set_01": {
   "source": "https://polyhaven.com/a/rock_moss_set_01",
   "licence": "CC0-1.0",
