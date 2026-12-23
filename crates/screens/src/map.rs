@@ -78,4 +78,4 @@ pub struct Mark {
 /// The kinds of marks, by their numbers in the game.
 pub const MARKS: [&str; 3] = ["meet", "danger", "dig"];
 
-pub const SQUARE: i32 = 16;
+pub const SQUARE: i32 = 8;

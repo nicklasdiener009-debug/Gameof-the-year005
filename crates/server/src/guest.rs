@@ -11,9 +11,9 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Mate, MarkSeen, BUILT_SQUARE_M, MOST_BUILT_SQUARES,
-    Answer, Answered, Body, BodyNews, CartSeen, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving, Numbered,
-    Offer, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Answer, Answered, Body, BodyNews, CartSeen, Delivery, LessonNews, MarkSeen, Mate, Mount, MountPlace, MoveInbox,
+    Moving, Numbered, Offer, OwnBody, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    BUILT_SQUARE_M, MOST_BUILT_SQUARES,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -214,7 +214,9 @@ fn built_squares(game: &Game, team: TeamId) -> Vec<(i16, i16)> {
     for (_, b) in game.world.building().all().filter(|(_, b)| b.team == team) {
         match &b.shape {
             ff_building::Shape::Block { pos, .. } => drop(squares.insert((square(pos.x), square(pos.z)))),
-            ff_building::Shape::Line { points, .. } => squares.extend(points.iter().map(|p| (square(p.x), square(p.z)))),
+            ff_building::Shape::Line { points, .. } => {
+                squares.extend(points.iter().map(|p| (square(p.x), square(p.z))))
+            }
         }
     }
     squares.into_iter().take(MOST_BUILT_SQUARES).collect()

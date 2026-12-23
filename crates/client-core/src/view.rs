@@ -13,7 +13,9 @@ use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
 use ff_content::{Amounts, Content, ItemId, MachineKind, Source, TransportId, Unlock, UnlockId};
 use ff_hands::{Section, What};
-use ff_protocol::{MarkSeen, Mate, BodyNews, CartTrip, End, JoinCode, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES};
+use ff_protocol::{
+    BodyNews, CartTrip, End, JoinCode, MarkSeen, Mate, Moving, Swing, TeamCount, TeamNews, LOOK_UP_DEGREES,
+};
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;

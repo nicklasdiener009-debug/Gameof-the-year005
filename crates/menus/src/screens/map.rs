@@ -315,7 +315,7 @@ impl Map {
     }
 
     fn built(&self, p: &Painter, view: &View) {
-        let size = Vec2::splat((16.0 / view.scale).max(2.0));
+        let size = Vec2::splat((8.0 / view.scale).max(2.0));
         let mut mesh = Mesh::default();
         for b in list(&self.around["built"]) {
             let on = view.at(num(&b[0]) as f32, num(&b[1]) as f32);
@@ -423,7 +423,15 @@ impl Map {
     fn kinds(&mut self, ui: &Ui, kit: &Kit, on: Rect) {
         let set = list(&self.around["marks"]).len();
         let title = kit.words.with("map.marks", &[("n", &*set.to_string()), ("most", &*MOST_MARKS.to_string())]);
-        kit.write(ui.painter(), on.left_top() + vec2(0.0, 10.0), Align2::LEFT_CENTER, &title, SMALL, SOFT, Weight::Regular);
+        kit.write(
+            ui.painter(),
+            on.left_top() + vec2(0.0, 10.0),
+            Align2::LEFT_CENTER,
+            &title,
+            SMALL,
+            SOFT,
+            Weight::Regular,
+        );
         let wide = (on.width() - 2.0 * 6.0) / 3.0;
         for (i, kind) in MARKS.iter().enumerate() {
             let at = Rect::from_min_size(on.min + vec2(i as f32 * (wide + 6.0), 22.0), vec2(wide, 30.0));
@@ -651,10 +659,9 @@ fn sign(p: &Painter, kind: &str, at: Pos2, size: f32) {
             &[(-0.14, 0.28), (0.14, 0.28)],
         ],
         // A hammer.
-        "old_workshop" => &[
-            &[(-0.2, -0.18), (0.14, -0.26), (0.2, -0.1), (-0.14, -0.02), (-0.2, -0.18)],
-            &[(0.0, -0.06), (0.1, 0.28)],
-        ],
+        "old_workshop" => {
+            &[&[(-0.2, -0.18), (0.14, -0.26), (0.2, -0.1), (-0.14, -0.02), (-0.2, -0.18)], &[(0.0, -0.06), (0.1, 0.28)]]
+        }
         // A tent.
         _ => &[&[(0.0, -0.26), (-0.28, 0.2), (0.28, 0.2), (0.0, -0.26)], &[(0.0, -0.02), (0.0, 0.2)]],
     };

@@ -7,7 +7,10 @@ mod site;
 mod space;
 mod trip;
 
-pub use command::{Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand, MARK_KINDS, MOST_MARKS};
+pub use command::{
+    Axis, BuildKind, Command, Marked, PlayerCommand, QuarterTurn, RaidSide, Refusal, ServerCommand, MARK_KINDS,
+    MOST_MARKS,
+};
 pub use event::{Audience, Event};
 pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
@@ -181,7 +184,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 41)]);
+        tags_with::<PlayerCommand>(18, &[(19, 41), (47, 48)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },

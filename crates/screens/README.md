@@ -26,7 +26,7 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 | `raid_report` | | the last raid hour: `raided_by` and `raided` (names of teams, or ""), `lost`, `won`, `dropped` [{item, amount, how: part/sack/mine, machine, tier}], `walls_broken`, `bonus_pct`, `bonus_days` |
 | `wall_store` | `entity` | `walls` [{structure, count, weakest_pct}], `eats` [{item, per_day, inside, carried}], `lasts_h` (null when nothing eats), `pct`, `parts` [{tier, count, points}], `joined`, `tools` [{text, id, on}], `tools_most` |
 | `land` | | what never moves, for the map: `side`, `ore` [{item, purity, x, z}], `places` [{kind, x, z}] that everybody knows, `regions` [{id, x, z}]. Metres, x east, z north, 0 in the middle |
-| `map` | | what changes on it: `me` and `team` [{name, x, z, turn: part of a full turn from north}], `built` [[x, z]] squares of 16 m with buildings of the own team, `marks` [{id, kind: meet, danger or dig, x, z}], `found` [{kind, x, z}] places that the team has found |
+| `map` | | what changes on it: `me` and `team` [{name, x, z, turn: part of a full turn from north}], `built` [[x, z]] squares of 8 m with buildings of the own team, `marks` [{id, kind: meet, danger or dig, x, z}], `found` [{kind, x, z}] places that the team has found |
 | `start` | | before the game: `name` of the player, `worlds` [{id, name ("" for those of friends), mine, open (to other teams), host, days (since it was played, or null)}], the last played first |
 | `invitation` | `text` | `ok`, and then `team` (it holds the code of one), `known` (we have been there) |
 | `invite` | | `online`: there is a server; `line`: the invitation into the own team for friends, or "" when they may not come |

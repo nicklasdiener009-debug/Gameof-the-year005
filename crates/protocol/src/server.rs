@@ -16,7 +16,7 @@ const MOST_STOPS: usize = 8;
 const MOST_WANTED: usize = 256;
 const LONGEST_REASON: usize = 1000;
 /// Metres along a side of the squares in `TeamMap::built`.
-pub const BUILT_SQUARE_M: i32 = 16;
+pub const BUILT_SQUARE_M: i32 = 8;
 pub const MOST_BUILT_SQUARES: usize = 8000;
 const MOST_MATES: usize = 8;
 const MOST_FOUND: usize = 1024;
@@ -500,9 +500,7 @@ impl ServerMessage {
                 parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
-            Self::Mates { list } => {
-                list.len() <= MOST_MATES && list.iter().all(|m| m.name.len() <= LONGEST_NAME_BYTES)
-            }
+            Self::Mates { list } => list.len() <= MOST_MATES && list.iter().all(|m| m.name.len() <= LONGEST_NAME_BYTES),
             Self::TeamMap { marks, found, built } => {
                 marks.len() <= ff_api::MOST_MARKS
                     && marks.iter().all(|m| m.kind < ff_api::MARK_KINDS)

@@ -36,6 +36,8 @@
     "NewBreath": "breath"
   },
   "PlayerCommand": {
+    "Mark": "menu_press",
+    "Unmark": "menu_close",
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
     "Place": {"silent": "heard as Event.Placed"},
     "PlaceLine": {"silent": "heard as Event.Placed"},
@@ -131,6 +133,8 @@
     "Welcome": {"silent": "the own arrival is Event.Joined"},
     "Fighters": {"silent": "where swords are; what they do is heard as Event.Struck, Blocked and Clashed"},
     "Health": {"silent": "a number; the blow that changed it is heard as Event.Struck"},
+    "Mates": {"silent": "where the others of the team are, for the map"},
+    "TeamMap": {"silent": "what is on the map; a mark is heard where it is set"},
     "Answers": {"silent": "see Answer"},
     "SiteSnapshot": {"silent": "state, not a happening"},
     "SiteChanges": {"silent": "each change is heard as SiteChange.*"},

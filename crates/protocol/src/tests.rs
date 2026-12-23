@@ -269,7 +269,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 built: vec![(-1, 1)],
             },
             Reliable,
-            vec![36, 1, 5, 2, 1, 2, 1, 2, 1, 1, 2],
+            vec![36, 1, 5, 2, 1, 2, 1, 2, 1, 1, 1, 2],
         ),
     ]
 }

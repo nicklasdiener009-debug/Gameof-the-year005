@@ -264,6 +264,15 @@ fn around(client: &Client) -> map::Around {
         None => somebody(&m.name, m.x.into(), m.z.into(), m.turn),
     });
     let known = client.team_map();
+    // The server tells of everything, every few seconds. What is in sight shows at once.
+    let square = |v: i32| v.div_euclid(BUILT_SQUARE_M * 1000) as i16;
+    let mut built: BTreeSet<(i16, i16)> = known.built.iter().copied().collect();
+    for (_, b) in client.building().all().filter(|(_, b)| b.team == client.team()) {
+        match &b.shape {
+            Shape::Block { pos, .. } => drop(built.insert((square(pos.x), square(pos.z)))),
+            Shape::Line { points, .. } => built.extend(points.iter().map(|p| (square(p.x), square(p.z)))),
+        }
+    }
     let middle = |n: i16| f64::from(i32::from(n) * BUILT_SQUARE_M + BUILT_SQUARE_M / 2);
     let mark = |m: &MarkSeen| {
         let kind = map::MARKS.get(usize::from(m.kind))?.to_string();
@@ -274,7 +283,7 @@ fn around(client: &Client) -> map::Around {
     map::Around {
         me: somebody("", me.feet[0], me.feet[2], me.turn),
         team: team.collect(),
-        built: known.built.iter().map(|&(x, z)| [middle(x), middle(z)]).collect(),
+        built: built.into_iter().map(|(x, z)| [middle(x), middle(z)]).collect(),
         marks: known.marks.iter().filter_map(mark).collect(),
         found: found.map(|p| map::Place { kind: p.kind.clone(), x: metres(p.x), z: metres(p.z) }).collect(),
     }

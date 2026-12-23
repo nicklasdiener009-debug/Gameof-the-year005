@@ -64,7 +64,7 @@ fn marks_and_found_places_come_back_from_a_save() {
     g.act(PlayerCommand::Mark { x, z, kind: 2 });
     g.run(120);
     let sections = g.w.sections();
-    let again = World::from_sections(g.w.content().clone(), g.w.map().clone().into(), &sections).unwrap();
+    let again = World::from_sections(g.w.content().clone(), g.w.map().clone(), &sections).unwrap();
     assert_eq!(again.team_marks(TeamId(0)), g.w.team_marks(TeamId(0)));
     assert!(again.sections() == sections);
 }
