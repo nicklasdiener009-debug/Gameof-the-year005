@@ -1,7 +1,7 @@
 """Writes the King's Road and the salt mine as map packs (crates/terrain/PACK.md), the same game data as the abbey:
 walls and cover as blocks, chest, guard and lamp spots, and the places entrance, exit, deep_exit, stairs and
-stairs_down. `python export.py OUTDIR` (needs numpy and bpy). The road's land is flat, with a knee-deep river,
-trees and upper floors; hills belong to the world thread's builder. The mine's three levels lie side by side, as the abbey's crypt does."""
+stairs_down. `python export.py OUTDIR` (needs numpy and bpy). The road's land has a knee-deep river, trees, upper floors and
+hills up to 12 m that stay clear of the road, the buildings and the spots. The mine's three levels lie side by side, as the abbey's crypt does."""
 import json
 import math
 import sys
@@ -18,6 +18,7 @@ import pack  # noqa: E402
 import stage  # noqa: E402,F401
 import shells  # noqa: E402
 import spotcheck  # noqa: E402
+from scipy.ndimage import distance_transform_edt  # noqa: E402
 import minegalleries  # noqa: E402
 from loot import SIZES as SETS  # noqa: E402
 
@@ -230,6 +231,19 @@ def salt_mine():
     return out, []
 
 
+def hills(x, z, far, out, road):
+    """Metres of hill at every point: none by the road, the river, a building or a spot, then rising over 30 m."""
+    free = far > 12
+    for _, at in out.blocks:
+        free &= ~((x > at[0] / 1000 - 4) & (x < at[3] / 1000 + 4) & (z > at[2] / 1000 - 4) & (z < at[5] / 1000 + 4))
+    points = [(s[3][0] / 1000, s[3][2] / 1000, 6) for s in out.spots] + [(a / 1000, b / 1000, 10) for _, a, b in out.places]
+    for a, b, r in points + [(a, b, 10) for a, b in road]:
+        free[(x - a) ** 2 + (z - b) ** 2 < r * r] = False
+    rise = np.clip(distance_transform_edt(free) * CELL / 30, 0, 1)
+    shape = .7 + .6 * np.sin(x / 53 + 1.1) * np.sin(z / 37 + .4) + .4 * np.sin(x / 23) * np.sin(z / 29)
+    return (7 * rise * np.maximum(shape, 0)).astype(np.float32)
+
+
 def land(name, out, road):
     props = np.zeros((0, 5), np.int64)
     n = SIZE // CELL
@@ -240,7 +254,7 @@ def land(name, out, road):
     water = np.full((n // 4, n // 4), pack.DRY, np.int32)
     if name == "kings_road":                              # cliffs all round, the road, and a river knee deep
         over = np.maximum(np.maximum(np.abs(x) - 630, np.abs(z) - 222), 0)
-        h = h + np.minimum(over * 2.5, 40)
+        h = h + np.minimum(over * 2.5, 30 + 8 * np.sin(x / 37) * np.sin(z / 29) + 5 * np.sin(x / 13 + z / 17))   # a ragged crest
         ground[over > 2] = pack.GROUNDS.index("rock")
         far = np.full((n, n), 1e9, np.float32)         # metres from the river's middle
         for (ax, az), (bx, bz) in zip(river_line(), river_line()[1:]):
@@ -249,6 +263,7 @@ def land(name, out, road):
             far = np.minimum(far, np.hypot(x - ax - t * dx, z - az - t * dz))
         bank = np.clip((far - 4) / 6, 0, 1)
         h = np.where(over == 0, h - .6 * (1 - bank), h)
+        h += hills(x, z, far, out, road) * (over == 0)
         water = np.where((far[::4, ::4] < 16) & (over[::4, ::4] == 0), round((GROUND_AT - .1) * 100), pack.DRY).astype(np.int32)
         ground[(far < 5) & (over == 0)] = pack.GROUNDS.index("bed")
         props = woods(out)
