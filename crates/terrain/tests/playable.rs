@@ -541,6 +541,12 @@ fn a_poor_start_is_found() {
     let mut pack = Map::test_map(&content).to_pack();
     let map = Map::from_pack(&content, &pack).unwrap();
     assert_eq!(faults(&content, &map), [""; 0]);
+    // Pipes can be tried there: every site has a spring and an oil seep.
+    for id in ["water_spring", "rock_oil_seep"] {
+        let resource = content.find_resource(id).unwrap();
+        let sites: BTreeSet<_> = map.deposits().filter(|(_, d)| d.resource == resource).map(|(_, d)| d.site).collect();
+        assert_eq!(sites.len(), usize::from(map.sites()), "{id}");
+    }
     // The little map is dry; its ground and its ore are enough.
     let lacks = lacks(&content, &map);
     assert!(lacks.iter().all(|l| l.contains("water")) && lacks.len() == 2, "{lacks:?}");
