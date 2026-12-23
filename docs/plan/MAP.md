@@ -46,6 +46,7 @@ commands (`crates/api`), in fixed steps.
 | What stands on a land from the start, drawn | `ff_buildings` in `ff_client.h`, `unreal/Source/FFWorld/Private/FFBlocks.cpp`; anew after each crossing |
 | Which land a game from the main menu gets | `unreal/Data/Made/world.ffmap` (put there by `make.py library`), else a small made-up one: `FFLinkSubsystem.cpp` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
+| Free local model that writes tests overnight | `tools/local-ai/` (start in its README) |
 | Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; draft extraction maps: `world/build_extraction.py` |
 
 ## Crates

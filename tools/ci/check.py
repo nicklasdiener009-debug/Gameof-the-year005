@@ -336,7 +336,7 @@ def check_tools(root=ROOT):
         return run(python(), "-m", "pytest", "-q", ".", folder=root / "tools" / name)
     with ThreadPoolExecutor() as pool:
         make = pool.submit(run, python(), "-m", "unittest", "discover", "-q", "-p", "test_*.py", folder=root / "unreal/Make")
-        return sum(pool.map(tests, ("bigfactory", "unreal", "unreal-check")), make.result())
+        return sum(pool.map(tests, ("bigfactory", "local-ai", "unreal", "unreal-check")), make.result())
 
 
 def check_bots(root=ROOT):
