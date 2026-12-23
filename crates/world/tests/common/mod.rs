@@ -36,7 +36,12 @@ pub fn easy_content(all_unlocked: bool) -> Content {
     });
     let free: Vec<Recipe> = free.collect();
     c.recipes.extend(free);
-    c.machines.iter_mut().step_by(2).for_each(|m| m.power_w = 0);
+    // Later machines are left out, so that the others keep their place in this draw.
+    c.machines
+        .iter_mut()
+        .filter(|m| m.id != "millpond_wheel" && m.id != "deep_shaft")
+        .step_by(2)
+        .for_each(|m| m.power_w = 0);
     // Tests work the shaping bench without drive, wherever it stands in the list.
     c.machines.iter_mut().filter(|m| m.id == "shaping_bench").for_each(|m| m.power_w = 0);
     // So that shaft networks are soon overloaded.

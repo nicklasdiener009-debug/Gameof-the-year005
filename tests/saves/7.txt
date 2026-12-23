@@ -1,6 +1,6 @@
 step 96009
-state hash 44fd5ae0681481fb52e052adf8703a39
-sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 1, raids 3, fights 1, parcels 1, trips 1, unknown 1, people 1
+state hash 7bb23d32ba38f0d10afa25c5bbec991a
+sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 1, raids 2, fights 1, parcels 1, trips 1, unknown 1, people 1
 
 # True with every content
 epoch 2

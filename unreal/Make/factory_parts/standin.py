@@ -201,6 +201,7 @@ WORKS = {
     "shaping_bench": "sparks", "masters_hall": "sparks",
     "mill": "dust", "horse_mill": "dust", "joiner_bench": "dust", "cooperage": "dust", "grand_workshop": "dust",
     "carving_shop": "dust", "mine_head_1": "dust", "mine_head_2": "dust", "mine_head_3": "dust",
+    "deep_shaft": "dust",
 }
 
 

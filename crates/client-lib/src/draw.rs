@@ -616,7 +616,7 @@ fn rests_on(ground: i32, below: impl Iterator<Item = (i32, bool)>) -> Option<i32
 }
 
 fn is_gearbox(content: &Content, kind: TransportId) -> bool {
-    content.transport(kind).is_some_and(|t| t.kind == TransportKind::Gearbox)
+    content.transport(kind).is_some_and(|t| matches!(t.kind, TransportKind::Gearbox | TransportKind::Clutch))
 }
 
 fn is_shaft(content: &Content, kind: TransportId) -> bool {

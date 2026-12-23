@@ -159,6 +159,10 @@ pub struct Transport {
     #[serde(default)]
     pub litres_per_min: f64,
     #[serde(default)]
+    pub power_w: f64,
+    #[serde(default)]
+    pub lift_cm: f64,
+    #[serde(default)]
     pub max_power_w: f64,
     #[serde(default)]
     pub speed_cm_per_s: f64,

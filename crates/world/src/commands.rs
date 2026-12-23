@@ -282,6 +282,7 @@ impl World {
                 self.take_heart_out(who, entity)
             }
             PlayerCommand::SetSwitch { entity, on } => self.set(who, entity, SiteChange::SetSwitch { entity, on }),
+            PlayerCommand::SetRank { entity, rank } => self.set(who, entity, SiteChange::SetRank { entity, rank }),
             PlayerCommand::SetSpeed { entity, speed } => self.set(who, entity, SiteChange::SetSpeed { entity, speed }),
             PlayerCommand::ResetPin { entity } => self.set(who, entity, SiteChange::ResetPin { entity }),
             PlayerCommand::SetFilter { entity, port, ref filter } => {
@@ -534,7 +535,10 @@ impl World {
                 SiteChange::AddBelt { entity, kind, from, to, travel, gap }
             }
             TransportKind::Shaft => SiteChange::AddShaft { entity, kind, a: from, b: to },
-            TransportKind::Pipe => SiteChange::AddPipe { entity, kind, from, to },
+            TransportKind::Pipe => {
+                let [a, b] = ends.map(|p| p.map_or(0, |p| p.y));
+                SiteChange::AddPipe { entity, kind, from, to, heights: (a, b) }
+            }
             _ => return Err(Refusal::NotPossibleHere {}),
         };
         self.factory.check(&content, site, &change)?;

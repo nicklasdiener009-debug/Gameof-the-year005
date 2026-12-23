@@ -356,6 +356,7 @@ fn only_pipes_carry_liquids() {
         kind: c.find_transport(kind).unwrap(),
         from: port(from.0, from.1),
         to: port(to.0, to.1),
+        heights: (0, 0),
     };
     assert_eq!(l.try_change(add("belt_1", a, b)), REFUSED);
     assert!(l.try_change(add("pipe_1", b, a)).is_err(), "from an entrance to an exit");

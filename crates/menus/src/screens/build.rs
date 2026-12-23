@@ -350,6 +350,7 @@ fn fact_table(kit: &Kit, facts: &Value) -> Vec<(&'static str, String)> {
         ("build.speed", some("speed_m_s", w.with("build.speed_value", &[("n", &w.number(n("speed_m_s"), 1))]))),
         ("build.slots", some("slots", w.number(n("slots"), 0))),
         ("build.tank", some("tank_l", w.with("number.litres", &[("n", &w.number(n("tank_l"), 0))]))),
+        ("build.lifts", some("lifts_m", w.with("build.metres", &[("n", &w.number(n("lifts_m"), 1))]))),
         ("build.longest", some("longest_m", w.with("build.metres", &[("n", &w.number(n("longest_m"), 1))]))),
         ("build.health", some("health", w.with("build.health_value", &[("n", &w.number(n("health"), 0))]))),
         ("build.size", size(kit, facts)),

@@ -324,7 +324,7 @@ fn many_thousands_of_pipes() {
         deposit: (name == "water_intake").then(|| Deposit { item: c.find_item("water").unwrap(), purity_pct: 100 }),
         team: TeamId(0),
     };
-    let pipe = |entity, from, to| SiteChange::AddPipe { entity: EntityId(entity), kind, from, to };
+    let pipe = |entity, from, to| SiteChange::AddPipe { entity: EntityId(entity), kind, from, to, heights: (0, 0) };
     let measure = |f: &mut Factory, what: &str| {
         let mut times: Vec<f64> = (0..400)
             .map(|_| {
@@ -448,4 +448,59 @@ fn many_thousands_of_pipes() {
     let crosses = due[390];
     println!("2,000 crosses with intakes and full vats: {crosses:.3} ms, once a second");
     assert!(many < 2.0 && long < 2.0 && each < 5.0 && crosses < 2.0, "over the budget: {many} {long} {each} {crosses}");
+}
+
+/// A pump line is one body: sharing out its water and reading it must not grow with the cube
+/// of its length.
+#[test]
+#[ignore = "a measurement, for release mode"]
+fn a_long_line_of_pumps() {
+    const LONG: u32 = 1000;
+    let mut c = content();
+    let cistern = c.find_machine("cistern").unwrap();
+    c.machines[usize::from(cistern.0)].tank_l = 4;
+    let intake = c.find_machine("water_intake").unwrap();
+    c.machines[usize::from(intake.0)].power_w = 0;
+    let opening = |id: MachineId, flow| {
+        let ports = &c.machine(id).unwrap().ports;
+        ports.iter().position(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap() as u8
+    };
+    let (out, into) = (opening(cistern, Flow::Out), opening(cistern, Flow::In));
+    let (pipe, pump) = (c.find_transport("pipe_1").unwrap(), c.find_transport("pump_1").unwrap());
+    let mut f = Factory::new(&c, 1);
+    let change = |f: &mut Factory, change: &SiteChange| {
+        f.change(&c, SiteId(0), change).unwrap_or_else(|e| panic!("{change:?}: {e:?}"));
+    };
+    let join = |f: &mut Factory, entity, from, to| {
+        let entity = EntityId(entity);
+        change(f, &SiteChange::AddPipe { entity, kind: pipe, from, to, heights: (0, 0) });
+    };
+    let water = Some(Deposit { item: c.find_item("water").unwrap(), purity_pct: 100 });
+    let add =
+        |entity, kind, deposit| SiteChange::AddMachine { entity: EntityId(entity), kind, deposit, team: TeamId(0) };
+    change(&mut f, &add(1, intake, water));
+    change(&mut f, &add(2, cistern, None));
+    join(&mut f, 3, port(1, opening(intake, Flow::Out)), port(2, into));
+    let mut last = 2;
+    for i in 0..LONG {
+        let at = 10 + 4 * i;
+        change(&mut f, &SiteChange::AddJunction { entity: EntityId(at), kind: pump, team: TeamId(0) });
+        change(&mut f, &add(at + 1, cistern, None));
+        join(&mut f, at + 2, port(last, out), port(at, 0));
+        join(&mut f, at + 3, port(at, 1), port(at + 1, into));
+        last = at + 1;
+    }
+    let worst = (0..3000)
+        .map(|_| {
+            let t = Instant::now();
+            f.tick(&c);
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .fold(0.0, f64::max);
+    println!("{LONG} pumps in one line: worst tick {worst:.3} ms");
+    let saved = bytes(&f, 0);
+    let mut fresh = Factory::new(&c, 1);
+    let t = Instant::now();
+    fresh.read_site(&c, SiteId(0), &mut ff_base::Reader::new(&saved)).unwrap();
+    println!("  read in {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
 }

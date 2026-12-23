@@ -44,6 +44,8 @@ wire_enum! {
         17 ResetPin { entity: EntityId },
         /// What the exit `port` of a sorter lets through.
         18 SetFilter { entity: EntityId, port: u8, filter: Filter },
+        /// When a clutch of a shaft line opens by itself: 1 first, up to 3, and 0 never.
+        49 SetRank { entity: EntityId, rank: u8 },
         /// Raiders whose team has a homing stone standing at home: back there, without loot.
         /// The server finishes it; moving or a hit stops it. Once in a raid.
         19 UseHomingStone {},

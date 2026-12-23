@@ -103,6 +103,7 @@ mod tests {
             (PlayerCommand::Remove { entity: EntityId(200) }, &[4, 200, 1]),
             (PlayerCommand::SetRecipe { entity: EntityId(1), recipe: Some(RecipeId(9)) }, &[5, 1, 1, 9]),
             (PlayerCommand::SetSwitch { entity: EntityId(1), on: false }, &[6, 1, 0]),
+            (PlayerCommand::SetRank { entity: EntityId(1), rank: 2 }, &[49, 1, 2]),
             (PlayerCommand::Take { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[7, 1, 2, 3]),
             (PlayerCommand::Put { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[8, 1, 2, 3]),
             (PlayerCommand::Mine { deposit: DepositId(4) }, &[9, 4]),
@@ -189,7 +190,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (54, 55)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (49, 49), (54, 55)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -366,11 +367,18 @@ mod tests {
             (SiteChange::SetRecipe { entity, recipe: Some(RecipeId(9)) }, &[6, 172, 2, 1, 9]),
             (SiteChange::SetRecipe { entity, recipe: None }, &[6, 172, 2, 0]),
             (SiteChange::SetSwitch { entity, on: true }, &[7, 172, 2, 1]),
+            (SiteChange::SetRank { entity, rank: 2 }, &[22, 172, 2, 2]),
             (SiteChange::Take { entity, item: ItemId(2), amount: 3 }, &[8, 172, 2, 2, 3]),
             (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
             (
-                SiteChange::AddPipe { entity, kind: TransportId(4), from: port(5, 1), to: port(6, 0) },
-                &[10, 172, 2, 4, 5, 1, 6, 0],
+                SiteChange::AddPipe {
+                    entity,
+                    kind: TransportId(4),
+                    from: port(5, 1),
+                    to: port(6, 0),
+                    heights: (-1, 300),
+                },
+                &[10, 172, 2, 4, 5, 1, 6, 0, 1, 216, 4],
             ),
             (SiteChange::SetSpeed { entity, speed: 250 }, &[11, 172, 2, 250, 1]),
             (SiteChange::ResetPin { entity }, &[12, 172, 2]),
@@ -406,7 +414,7 @@ mod tests {
                 &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
             ),
         ]);
-        tags_with::<SiteChange>(19, &[(21, 21)]);
+        tags_with::<SiteChange>(19, &[(21, 21), (22, 22)]);
         tags::<Filter>(6);
     }
 

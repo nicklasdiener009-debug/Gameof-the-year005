@@ -142,6 +142,7 @@ machine.rendering_vat.description | Gets useful goods back out of mud, slag and 
 machine.water_intake.description | Draws water from a spring and pushes it into your pipes.
 machine.horse_mill.description | A horse walks in circles and your machines turn. Keep the feed box full.
 machine.water_wheel.description | The river does the work and never asks for food. Build it where the water runs.
+machine.millpond_wheel.description | Saves the river's water while nobody needs it, and pours it out in a surge when the line runs short.
 machine.windmill.description | Strong in a gale, lazy in a calm. Count on its weakest moment, not its best.
 machine.coal_engine.description | Burns coal and boils water for steady force anywhere. If either runs dry, everything on its shaft stops.
 machine.chest.description | A box for whatever you can't carry. Belts can fill it and empty it.
@@ -170,6 +171,7 @@ transport.pipe_cross.description | Four openings, no opinion. Joins pipes, or se
 transport.pump_1.description | Two bellows that push liquid uphill, up to a point.
 transport.shaft_1.description | An oak shaft that carries force from a mill to your machines.
 transport.shaft_2.description | A steel shaft for a whole workshop's worth of force.
+transport.clutch.description | A coupling that can be opened. It cuts the line, by hand or by itself when force runs short.
 transport.gearbox_1.description | Turns a shaft around a corner, or splits it in two.
 transport.gearbox_2.description | Corners and branches for steel shafts.
 transport.cargo_rope.description | Two wheels, two handles, and you. A chest you can take along.

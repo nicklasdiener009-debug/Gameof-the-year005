@@ -54,6 +54,7 @@ def write(first, last, file):
           if e.get("power_w"): bits.append(f"uses {e['power_w']//1000} kW")
           if e.get("generates_w"): bits.append(f"gives {e['generates_w']//1000} kW" + (f" ({e['min_w']//1000} to {e['max_w']//1000} with the wind)" if "min_w" in e else ""))
           if e.get("extract_per_min"): bits.append(f"{e['extract_per_min']:,} a minute on a normal vein")
+          if "floods" in e: bits.append(f"{e['floods']['litres_per_item']} l {nm(e['floods']['item'])} to pump out for each piece")
           for f in e.get("fuels", []): bits.append(f"burns {60000/f['duration_ms']:.4g} {nm(f['item'])} a minute")
           for n in e.get("needs", []): bits.append(f"needs {n['per_min']} l {nm(n['item'])} a minute")
           for k, t in (("slots","places"),("tank_l","litres")):
@@ -63,6 +64,7 @@ def write(first, last, file):
           e = T[x]; b = [f"{plist(e['build_cost'])}" + (f" per {e['cost_per_cm']//100} m" if "cost_per_cm" in e else "")]
           if "per_min" in e: b.append(f"{e['per_min']:,} a minute")
           if "litres_per_min" in e: b.append(f"{e['litres_per_min']:,} litres a minute")
+          if "lift_cm" in e: b.append(f"lifts {e['lift_cm']/100:g} m, uses {e['power_w']//1000} kW")
           if "max_power_w" in e: b.append(f"carries {e['max_power_w']//1000:,} kW")
           if "speed_cm_per_s" in e: b.append(f"{e['speed_cm_per_s']/100:g} m a second, {e.get('slots',0)} places")
           o.append(f"- **Transport, {e['name']}:** " + "; ".join(b))
