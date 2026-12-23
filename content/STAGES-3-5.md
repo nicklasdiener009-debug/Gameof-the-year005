@@ -35,9 +35,9 @@ Whatever you boil from rock oil, something else comes with it: lamp oil leaves p
 | Lamp Oil | Boiling Vat | 7.5 Quicklime, 525 l Rock Oil | 375 l Lamp Oil, 15 Black Pitch |
 | Rock Wax | Boiling Vat | 6 Potash, 420 l Rock Oil | 30 Rock Wax, 120 l Heavy Oil |
 | Heavy Oil Boiling | Boiling Vat | 300 l Heavy Oil | 24 Black Pitch |
-| Tower Run for Lamp Oil | Fractionating Tower | 420 l Rock Oil | 300 l Lamp Oil, 60 l Heavy Oil, 9 Black Pitch |
-| Tower Run for Heavy Oil | Fractionating Tower | 420 l Rock Oil | 240 l Heavy Oil, 90 l Lamp Oil, 9 Black Pitch |
-| Tower Run for Pitch | Fractionating Tower | 420 l Rock Oil | 24 Black Pitch, 90 l Lamp Oil, 60 l Heavy Oil |
+| Tower Run for Lamp Oil | Fractionating Tower | 3 Potash, 420 l Rock Oil | 300 l Lamp Oil, 60 l Heavy Oil, 9 Black Pitch |
+| Tower Run for Heavy Oil | Fractionating Tower | 3 Potash, 420 l Rock Oil | 240 l Heavy Oil, 90 l Lamp Oil, 9 Black Pitch |
+| Tower Run for Pitch | Fractionating Tower | 3 Potash, 420 l Rock Oil | 24 Black Pitch, 90 l Lamp Oil, 60 l Heavy Oil |
 | Fill Rock Oil | Cooper's Filling House | 30 Oak Barrel, 600 l Rock Oil | 30 Barrel of Rock Oil |
 | Empty Rock Oil | Cooper's Filling House | 40 Barrel of Rock Oil | 800 l Rock Oil, 40 Oak Barrel |
 | Fill Lamp Oil | Cooper's Filling House | 30 Oak Barrel, 600 l Lamp Oil | 30 Barrel of Lamp Oil |

@@ -2234,6 +2234,7 @@
    "motion": "distil",
    "line": "Rock oil boils at the foot of the tower and the tap for clear lamp oil stands wide open.",
    "in": [
+    "potash",
     "rock_oil"
    ],
    "out": [
@@ -2249,6 +2250,7 @@
    "motion": "distil",
    "line": "The tower runs cooler, and dark heavy oil pours from the middle tap.",
    "in": [
+    "potash",
     "rock_oil"
    ],
    "out": [
@@ -2264,6 +2266,7 @@
    "motion": "distil",
    "line": "The tower boils hard, and black pitch is raked out at the foot.",
    "in": [
+    "potash",
     "rock_oil"
    ],
    "out": [

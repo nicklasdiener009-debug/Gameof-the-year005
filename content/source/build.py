@@ -52,7 +52,7 @@ MACH = {
 "printing_house": ("Printing House",3,"crafter",(1200,900,1400),24000,2,1,1,0,"2 printing_press, 10 steel_frame, 30 glass_pane",{}),
 "carving_shop": ("Carving Shop",4,"crafter",(1000,800,900),22000,1,0,2,0,"15 steel_frame, 10 gearbox, 40 crucible_steel",{}),
 "masters_hall": ("Masters' Hall",4,"crafter",(3800,1800,3000),800000,4,1,1,1,"60 steel_frame, 40 gilded_panel, 20 clock_movement, 60 stained_panel",{}),
-"fractionating_tower": ("Fractionating Tower",3,"crafter",(900,2400,900),80000,0,1,1,2,"10 steel_frame, 30 lead_sheet, 20 glass_pane",{}),
+"fractionating_tower": ("Fractionating Tower",3,"crafter",(900,2400,900),80000,1,1,1,2,"10 steel_frame, 30 lead_sheet, 20 glass_pane",{}),
 "clockwork_assembler": ("Clockwork Assembler",4,"crafter",(1800,1000,1800),150000,4,0,1,0,"40 steel_frame, 20 gear_train, 20 crucible_steel",{}),
 "pattern_loom": ("Pattern Loom",4,"crafter",(900,900,1400),40000,3,0,1,0,"20 steel_frame, 10 gearbox, 20 linen_cloth",G(pattern=3)),
 "mine_head_1": ("Timber Mine Head",1,"extractor",(700,900,700),4000,0,0,1,0,"20 timber_beam, 6 iron_strap, 4 rope",G(extracts=GROUP["vein"],extract_per_min=50)),

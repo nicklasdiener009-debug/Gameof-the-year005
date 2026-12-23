@@ -107,9 +107,9 @@ lamp_oil | ~Lamp Oil | boiling_vat 8 | 1 quicklime, 7 ~rock_oil | 5 ~lamp_oil, 2
 rock_wax | Rock Wax | boiling_vat 10 | 1 potash, 7 ~rock_oil | 5 rock_wax, 2 ~heavy_oil
 = ~heavy_oil | Heavy Oil
 heavy_oil_boil | Heavy Oil Boiling | boiling_vat 10 | 5 ~heavy_oil | 4 pitch
-tower_lamp_oil | Tower Run for Lamp Oil | fractionating_tower 20 | 14 ~rock_oil | 10 ~lamp_oil, 2 ~heavy_oil, 3 pitch
-tower_heavy_oil | Tower Run for Heavy Oil | fractionating_tower 20 | 14 ~rock_oil | 8 ~heavy_oil, 3 ~lamp_oil, 3 pitch
-tower_pitch | Tower Run for Pitch | fractionating_tower 20 | 14 ~rock_oil | 8 pitch, 3 ~lamp_oil, 2 ~heavy_oil
+tower_lamp_oil | Tower Run for Lamp Oil | fractionating_tower 20 | 1 potash, 14 ~rock_oil | 10 ~lamp_oil, 2 ~heavy_oil, 3 pitch
+tower_heavy_oil | Tower Run for Heavy Oil | fractionating_tower 20 | 1 potash, 14 ~rock_oil | 8 ~heavy_oil, 3 ~lamp_oil, 3 pitch
+tower_pitch | Tower Run for Pitch | fractionating_tower 20 | 1 potash, 14 ~rock_oil | 8 pitch, 3 ~lamp_oil, 2 ~heavy_oil
 tarred_rope | Tarred Rope | joiner_bench 8 | 4 rope, 1 pitch | 4 tarred_rope
 sealed_canvas | Waxed Canvas | joiner_bench 10 | 4 linen_cloth, 3 rock_wax | 4 sealed_canvas
 vitriol | ~Oil of Vitriol | still 8 | 4 brimstone, 4 ~water | 5 ~vitriol

@@ -6158,6 +6158,10 @@
     "per_min": 120.0
    },
    {
+    "item": "potash",
+    "per_min": 5.62
+   },
+   {
     "item": "rock_oil",
     "per_min": 787.5
    }
