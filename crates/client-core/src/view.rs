@@ -728,10 +728,11 @@ impl View {
                     self.may(|u| u.recipes.contains(recipe))?;
                 }
             }
+            PlayerCommand::SetSpeed { entity, .. } | PlayerCommand::SetFilter { entity, .. } => {
+                self.touch(*entity, BUILD_REACH_MM)?;
+            }
             PlayerCommand::SetSwitch { entity, .. }
-            | PlayerCommand::SetSpeed { entity, .. }
             | PlayerCommand::ResetPin { entity }
-            | PlayerCommand::SetFilter { entity, .. }
             | PlayerCommand::Take { entity, .. }
             | PlayerCommand::Upgrade { entity } => {
                 self.touch(*entity, HAND_REACH_MM)?;

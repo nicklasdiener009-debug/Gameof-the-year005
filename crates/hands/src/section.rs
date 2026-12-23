@@ -3,7 +3,7 @@
 
 use crate::scene::body_of;
 use crate::{Scene, What};
-use ff_api::{Box3, BuildKind, EntityId, PortRef};
+use ff_api::{Box3, BuildKind, EntityId, Filter, PortRef};
 use ff_base::Pos;
 use ff_content::{Content, RecipeId, TransportId};
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,13 +13,23 @@ pub const MOST_PIECES: usize = 400;
 /// The anchor lies on this grid, so that what stood on the grid does so again.
 const LATTICE: i32 = 500;
 
+/// How something that stands is set. A copy is set the same way.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Setting {
+    pub recipe: Option<RecipeId>,
+    /// In percent, only where it isn't 100.
+    pub speed: Option<u8>,
+    /// What each exit of a sorter or splitter lets through, only where it isn't anything.
+    pub filters: Vec<(u8, Filter)>,
+}
+
 /// Something that stands.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Part {
     pub kind: BuildKind,
     pub pos: Pos,
     pub turn: u8,
-    pub recipe: Option<RecipeId>,
+    pub set: Setting,
     /// What it was before it was taken away, when it is to come back.
     pub was: Option<EntityId>,
 }
@@ -55,7 +65,7 @@ impl Section {
     pub fn of(
         scene: &Scene,
         entities: &BTreeSet<EntityId>,
-        recipe: &dyn Fn(EntityId) -> Option<RecipeId>,
+        setting: &dyn Fn(EntityId) -> Setting,
     ) -> Option<Self> {
         let mut new = Self::default();
         let mut number = BTreeMap::new();
@@ -64,7 +74,7 @@ impl Section {
             if let What::Block { kind, pos, turn } = what {
                 number.insert(entity, new.parts.len());
                 let (kind, was) = (kind.clone(), Some(entity));
-                new.parts.push(Part { kind, pos: *pos, turn: *turn, recipe: recipe(entity), was });
+                new.parts.push(Part { kind, pos: *pos, turn: *turn, set: setting(entity), was });
             }
         }
         for (entity, what) in things() {

@@ -36,6 +36,11 @@ fn land(pack: Option<&str>) -> Shape {
 
 impl Door for Sample {
     fn ask(&self, q: &Value) -> Value {
+        // The game answers this one itself, not the screens.
+        if q["ask"] == "blueprints" {
+            let sample = include_str!("../../screens/sample/blueprints.json");
+            return serde_json::from_str(sample).expect("the blueprints");
+        }
         self.0.ask(q)
     }
     fn land(&self) -> Option<Arc<Shape>> {

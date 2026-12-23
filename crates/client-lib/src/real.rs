@@ -4,6 +4,7 @@
 //! What the client core doesn't tell yet stays empty: the body, raids, expeditions. Such a wish
 //! is refused, and the server has the last word on all others.
 
+use crate::shelf::Shelf;
 use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
 use ff_content::{
@@ -26,11 +27,12 @@ pub struct Known {
     screens: RefCell<Screens>,
     /// Wishes the server hasn't answered yet, by number.
     sent: BTreeSet<u32>,
+    shelf: RefCell<Shelf>,
 }
 
 impl Known {
     pub fn new(language: &str) -> Result<Self, String> {
-        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new() })
+        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new(), shelf: Default::default() })
     }
 
     /// The name of a thing in the content, as the screens write it.
@@ -61,6 +63,9 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "invite" {
             return invite(self.client);
+        }
+        if question["ask"] == "blueprints" {
+            return self.known.shelf.borrow_mut().answer(self.client, question["chosen"].as_u64());
         }
         if question["ask"] == "machine" {
             if let Some(sorter) = entity(question).and_then(|e| sorter(self.client, e)) {
@@ -103,6 +108,9 @@ impl Door for Real<'_> {
     }
 
     fn send(&mut self, wish: &Value) -> Value {
+        if let Some(done) = self.known.shelf.get_mut().send(self.client, wish) {
+            return done.unwrap_or_else(|why| json!({"refused": why}));
+        }
         let sent = commands(self.client, wish).and_then(|all| {
             // Said at once when it is clear already.
             all.iter().try_for_each(|c| self.client.can(c).map(drop)).map_err(|why| word(&why))?;

@@ -546,3 +546,95 @@ fn a_team_learns_together() {
     let first = lessons.iter().find(|l| usize::from(l.unlock.0) == first).unwrap();
     assert_eq!(first.done, 0b11, "logs, ore, planks and bars");
 }
+
+/// Ada copies a sorting gate with its rule and a slow bench, saves them, and Bob builds them
+/// from the text that she copies for him.
+#[test]
+fn a_blueprint_goes_from_one_player_to_the_other() {
+    let mut g = Game::new("menus-blueprints");
+    let folder = std::env::temp_dir().join(format!("ff-blueprints-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (who, p) in g.stage.players.iter_mut().enumerate() {
+        _ = std::fs::remove_file(folder.join(format!("{who}.json")));
+        p.client.keep_blueprints_in(folder.join(format!("{who}.json")));
+    }
+    let goods = ["plank", "peg", "rope", "iron_bar", "nail", "iron_strap", "timber_beam", "gear_pair", "steel_plate", "bronze_bearing"];
+    (0..2).for_each(|who| g.stage.conjure(who, &goods));
+    let bench = g.put_up("shaping_bench", 0);
+    let at = g.stage.players[0].client.me().pos;
+    let id = g.stage.content.find_transport("sorter").unwrap();
+    let pos = ff_base::Pos::new(at.x - 4000, at.y, at.z);
+    let kind = ff_api::BuildKind::Junction { id };
+    let gate = g.stage.build(0, PlayerCommand::Place { kind, pos, turn: ff_api::QuarterTurn::new(1) });
+    g.run(30);
+    let recipe = g.stage.content.find_recipe("peg");
+    g.stage.act(0, PlayerCommand::SetRecipe { entity: bench, recipe });
+    g.stage.act(0, PlayerCommand::SetSpeed { entity: bench, speed: 60 });
+    let port = g.stage.players[0].client.machine(gate).unwrap().filters[0].0;
+    let plank = g.stage.content.find_item("plank").unwrap();
+    let filter = ff_api::Filter::Items { items: [plank].into() };
+    g.stage.act(0, PlayerCommand::SetFilter { entity: gate, port, filter: filter.clone() });
+    g.run(60);
+
+    // What stands, as a copy in Ada's hand.
+    let text = {
+        let c = &g.stage.players[0].client;
+        let set = |e: EntityId| {
+            let m = c.machine(e).unwrap();
+            format!("{} {}", if m.speed == 100 { String::new() } else { format!("speed={}", m.speed) }, m.filters.len())
+        };
+        assert_eq!(set(bench), "speed=60 0");
+        let place = |e: EntityId| match c.building().get(e).unwrap().shape {
+            ff_client_core::Shape::Block { pos, turn, .. } => (pos.x - at.x, pos.z - at.z, turn),
+            _ => unreachable!(),
+        };
+        let (bx, bz, bt) = place(bench);
+        let (gx, gz, gt) = place(gate);
+        format!(
+            "factory fighter blueprint 1\nmachine shaping_bench {bx} 0 {bz} {bt} peg speed=60\njunction sorter {gx} 0 {gz} {gt} - f{port}=items:plank\n"
+        )
+    };
+    g.stage.players[0].client.hold_blueprint(&text).unwrap();
+    g.open(0, Screen::Blueprints);
+    g.click(0, "Save");
+    g.run(10);
+    g.click(0, "Blueprint 1");
+    g.run(10);
+    g.click(0, "Copy as text");
+    let wants = g.desks[0].menus.wants();
+    let Some(Want::Copy(shared)) = wants.last() else { panic!("{wants:?}") };
+    let shared = shared.clone();
+    assert!(shared.contains("name Blueprint 1"), "{shared}");
+
+    // Bob pastes it on his screen, and builds it a little to the north.
+    g.stage.act(0, PlayerCommand::Remove { entity: bench });
+    g.stage.act(0, PlayerCommand::Remove { entity: gate });
+    g.run(60);
+    g.open(1, Screen::Blueprints);
+    g.click(1, "Paste from clipboard");
+    assert_eq!(g.desks[1].menus.wants(), vec![Want::Paste]);
+    g.desks[1].menus.paste(&shared);
+    g.run(30);
+    g.click(1, "Blueprint 1");
+    g.run(10);
+    g.click(1, "Build this");
+    assert!(!g.desks[1].menus.is_open(), "the screen closes with it in hand");
+    let held = g.stage.players[1].client.blueprint().unwrap();
+    assert!(held.contains("peg speed=60") && held.contains("items:plank"), "{held}");
+
+    // He clicks on the ground in front of him, and both see it grow with its settings.
+    let feet = g.stage.players[1].client.me().feet;
+    let spot = [feet[0], feet[1] + 12_000.0, feet[2] + 9_000.0];
+    g.stage.players[1].client.look(spot, [0.0, -12_000.0, 100.0]);
+    g.stage.players[1].client.click();
+    g.run(240);
+    for who in 0..2 {
+        let c = &g.stage.players[who].client;
+        let kinds: Vec<_> = c.building().all().filter_map(|(e, _)| c.machine(e)).collect();
+        let bench = kinds.iter().find(|m| m.recipe.is_some()).unwrap_or_else(|| panic!("no bench for {who}"));
+        assert_eq!((bench.recipe, bench.speed), (recipe, 60));
+        let gate = kinds.iter().find(|m| !m.filters.is_empty()).unwrap_or_else(|| panic!("no gate for {who}"));
+        assert_eq!(gate.filters[0].1, filter, "{who}");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}

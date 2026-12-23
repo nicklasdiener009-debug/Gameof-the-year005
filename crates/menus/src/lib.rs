@@ -15,6 +15,7 @@ use kit::Kit;
 use look::{Look, Weight};
 use screens::{
     bag::Bag,
+    blueprints::Blueprints,
     build::Build,
     health::Health,
     hud::Hud,
@@ -91,6 +92,8 @@ pub enum Next {
     Wish(Value),
     /// One after the other, whatever the answers are.
     Wishes(Vec<Value>),
+    /// A wish that, when it is carried out, closes the screen and says these words.
+    Then(Value, String),
     /// A line that stays for a moment, by the key of its text.
     Say(&'static str),
     /// The screen needs another answer at once.
@@ -138,6 +141,7 @@ pub enum Screen {
     Notebook,
     Map,
     Planner,
+    Blueprints,
     Settings,
     Raid,
     RaidReport,
@@ -157,6 +161,7 @@ impl Screen {
             "notebook" => Some(Self::Notebook),
             "map" => Some(Self::Map),
             "planner" => Some(Self::Planner),
+            "blueprints" => Some(Self::Blueprints),
             "settings" => Some(Self::Settings),
             "raid" => Some(Self::Raid),
             "raid_report" => Some(Self::RaidReport),
@@ -196,6 +201,7 @@ pub struct Menus {
     notebook: Notebook,
     map: Map,
     planner: Planner,
+    blueprints: Blueprints,
     raid: Raid,
     report: Report,
     wall_store: WallStore,
@@ -238,6 +244,7 @@ impl Menus {
             notebook: Notebook::default(),
             map: Map::default(),
             planner: Planner::default(),
+            blueprints: Blueprints::default(),
             raid: Raid::default(),
             report: Report::default(),
             wall_store: WallStore::default(),
@@ -268,6 +275,7 @@ impl Menus {
             Screen::Notebook => self.notebook = Notebook::default(),
             Screen::Map => self.map.opened(),
             Screen::Planner => self.planner.opened(),
+            Screen::Blueprints => self.blueprints.opened(),
             Screen::Settings => {}
             Screen::Raid => self.raid = Raid::default(),
             Screen::RaidReport => self.report = Report::default(),
@@ -289,7 +297,12 @@ impl Menus {
 
     /// What `Want::Paste` asked for, or the player pasted with the keys.
     pub fn paste(&mut self, text: &str) {
-        if self.open != Some(Screen::Start) || !self.start.paste(text) {
+        let taken = match self.open {
+            Some(Screen::Start) => self.start.paste(text),
+            Some(Screen::Blueprints) => self.blueprints.paste(text),
+            _ => false,
+        };
+        if !taken {
             self.pasted.push(egui::Event::Paste(text.to_owned()));
         }
     }
@@ -417,6 +430,7 @@ impl Menus {
             Some(Screen::Notebook) => self.notebook.refresh(door),
             Some(Screen::Map) => self.map.refresh(door),
             Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
+            Some(Screen::Blueprints) => self.blueprints.refresh(door),
             Some(Screen::Settings) => {
                 let about = door.ask(&json!({"ask": "invite"}));
                 self.invite = (kit::yes(&about["online"]), kit::text_of(&about["line"]).to_owned());
@@ -442,6 +456,7 @@ impl Menus {
             Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
             Some(Screen::Map) => self.map.show(ui, &self.kit),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
+            Some(Screen::Blueprints) => self.blueprints.show(ui, &self.kit, &self.play.keys),
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
             Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
             Some(Screen::WallStore(_)) => self.wall_store.show(ui, &self.kit),
@@ -499,6 +514,16 @@ impl Menus {
             }
             Next::Refused(why) => self.refuse(&why),
             Next::Say(key) => self.notice = (self.kit.say(key), self.now + NOTICE),
+            Next::Then(wish, words) => match door.send(&wish)["refused"].as_str() {
+                Some(why) => {
+                    self.refuse(why);
+                    self.ask(door);
+                }
+                None => {
+                    self.close();
+                    self.notice = (words, self.now + NOTICE * 2.0);
+                }
+            },
             Next::Wishes(wishes) => {
                 for wish in wishes {
                     let answer = door.send(&wish);

@@ -1,0 +1,241 @@
+//! The player's blueprints: the copy in hand is saved here, a saved one is taken in hand again,
+//! and one goes to a friend or comes from one as text.
+
+use crate::kit::*;
+use crate::look::*;
+use crate::screens::start::field;
+use crate::{Door, Next, Want};
+use egui::{pos2, vec2, Align2, Rect, Stroke, Ui};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+const ROW: f32 = 46.0;
+const LONGEST_NAME: usize = 40;
+
+#[derive(Default)]
+pub struct Blueprints {
+    about: Value,
+    chosen: u64,
+    /// The name of the chosen one, as it is being written.
+    name: String,
+    named_for: u64,
+    /// The name for the copy in hand.
+    new_name: String,
+    /// The one that was asked about before it is deleted.
+    sure: u64,
+    /// Paste was asked for, so the next text is a blueprint.
+    waiting: bool,
+    /// A text that came from the clipboard and has not gone to the door yet.
+    pasted: Option<String>,
+}
+
+impl Blueprints {
+    /// What was chosen stays chosen.
+    pub fn opened(&mut self) {
+        (self.sure, self.waiting, self.named_for) = (0, false, 0);
+    }
+
+    pub fn refresh(&mut self, door: &dyn Door) {
+        self.about = door.ask(&json!({"ask": "blueprints", "chosen": self.chosen}));
+        let entries = list(&self.about["entries"]);
+        if self.chosen != 0 && !entries.iter().any(|e| e["id"] == self.chosen) {
+            self.chosen = 0;
+        }
+        if self.chosen != 0 && self.named_for != self.chosen && self.about["chosen"]["id"] == self.chosen {
+            self.name = text_of(&self.about["chosen"]["name"]).to_owned();
+            self.named_for = self.chosen;
+        }
+    }
+
+    /// A text from the clipboard. False when it wasn't asked for, so that a line being written
+    /// gets it.
+    pub fn paste(&mut self, text: &str) -> bool {
+        let wanted = self.waiting || text.trim_start().starts_with("factory fighter blueprint");
+        if wanted {
+            self.waiting = false;
+            self.pasted = Some(text.to_owned());
+        }
+        wanted
+    }
+
+    pub fn show(&mut self, ui: &mut Ui, kit: &Kit, keys: &BTreeMap<String, String>) -> Next {
+        let w = kit.window(ui, &kit.say("blueprints.title"), vec2(1080.0, 664.0));
+        let mut next = if w.closed { Next::Close } else { Next::Stay };
+        let mut room = w.room;
+        let left = cut_left(&mut room, 360.0);
+        let x = room.left() - 7.0;
+        ui.painter().vline(x, room.y_range(), Stroke::new(1.0, SOFT.gamma_multiply(0.3)));
+        room.min.x += 14.0;
+        if let Some(text) = self.pasted.take() {
+            let name = self.next_name(kit);
+            next = Next::Wish(json!({"do": "blueprint_take", "text": text, "name": name}));
+        }
+        self.shelf(ui, kit, left, &mut next);
+        if self.chosen == 0 {
+            self.how(ui, kit, keys, room);
+        } else {
+            self.one(ui, kit, keys, room, &mut next);
+        }
+        next
+    }
+
+    fn next_name(&self, kit: &Kit) -> String {
+        let n = (list(&self.about["entries"]).len() + 1).to_string();
+        kit.words.with("blueprints.default_name", &[("n", &n)])
+    }
+
+    fn shelf(&mut self, ui: &mut Ui, kit: &Kit, mut place: Rect, next: &mut Next) {
+        let can = yes(&self.about["keeps"]);
+        let hand = &self.about["hand"];
+        if hand.is_object() {
+            let head = cut_top(&mut place, 22.0);
+            let pieces = kit.words.with("blueprints.pieces", &[("n", &kit.words.number(num(&hand["pieces"]), 0))]);
+            let words = format!("{}, {pieces}", kit.say("blueprints.hand"));
+            kit.write(ui.painter(), head.left_center(), Align2::LEFT_CENTER, &words, BODY, HEAD, Weight::Bold);
+            let mut row = cut_top(&mut place, 36.0);
+            let save = cut_right(&mut row, 100.0);
+            let entered = field(ui, kit, row, &mut self.new_name, "blueprints.new_name", LONGEST_NAME);
+            let on = can && !yes(&self.about["full"]);
+            if kit.button_at(ui, save, &kit.say("blueprints.save"), Kind::Main, on).clicked() || (entered && on) {
+                let name = self.new_name.trim();
+                let name = if name.is_empty() { self.next_name(kit) } else { name.to_owned() };
+                *next = Next::Wish(json!({"do": "blueprint_save", "name": name}));
+                self.new_name.clear();
+            }
+        }
+        let paste = cut_bottom(&mut place, 36.0);
+        if kit.button_at(ui, paste, &kit.say("blueprints.paste"), Kind::Plain, can).clicked() {
+            self.waiting = true;
+            *next = Next::Want(Want::Paste);
+        }
+        let entries = list(&self.about["entries"]);
+        let head = cut_top(&mut place, 22.0);
+        kit.write(ui.painter(), head.left_center(), Align2::LEFT_CENTER, &kit.say("blueprints.saved"), BODY, HEAD, Weight::Bold);
+        let count = kit.words.with("blueprints.count", &[("n", &entries.len().to_string()), ("most", "200")]);
+        kit.write(ui.painter(), head.right_center(), Align2::RIGHT_CENTER, &count, SMALL, SOFT, Weight::Regular);
+        let mut chosen = None;
+        scrolled(ui, place, "blueprints", |ui| {
+            if entries.is_empty() {
+                kit.text(ui, kit.say("blueprints.empty"), BODY, SOFT, Weight::Regular);
+            }
+            for e in entries {
+                let id = e["id"].as_u64().unwrap_or(0);
+                let name = text_of(&e["name"]);
+                let (on, _) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, ROW), egui::Sense::hover());
+                let kind = if id == self.chosen { Card::Chosen } else { Card::Plain };
+                let r = kit.card(ui, on, ui.scope_id().with(id), name, kind);
+                let p = ui.painter();
+                kit.write_in(p, on.min + vec2(12.0, 5.0), on.width() - 20.0, name, BODY, TEXT, Weight::Bold);
+                let pieces = kit.words.with("blueprints.pieces", &[("n", &kit.words.number(num(&e["pieces"]), 0))]);
+                kit.write(p, pos2(on.left() + 12.0, on.bottom() - 6.0), Align2::LEFT_BOTTOM, &pieces, SMALL, SOFT, Weight::Regular);
+                if r.clicked() {
+                    chosen = Some(id);
+                }
+            }
+        });
+        if let Some(id) = chosen {
+            (self.chosen, self.sure) = (id, 0);
+            *next = Next::Ask;
+        }
+    }
+
+    fn how(&self, ui: &mut Ui, kit: &Kit, keys: &BTreeMap<String, String>, place: Rect) {
+        inside(ui, place, "how", |ui| {
+            if yes(&self.about["damaged"]) {
+                kit.text(ui, kit.say("blueprints.damaged"), BODY, BAD, Weight::Bold);
+            } else if !yes(&self.about["keeps"]) {
+                kit.text(ui, kit.say("blueprints.cannot_keep"), BODY, BAD, Weight::Bold);
+            }
+            if !list(&self.about["entries"]).is_empty() {
+                kit.text(ui, kit.say("blueprints.choose"), BODY, TEXT, Weight::Regular);
+                ui.add_space(10.0);
+            }
+            let copy = keys.get("build_copy").map_or("V", String::as_str);
+            let how = kit.words.with("blueprints.how", &[("copy", copy)]);
+            kit.text(ui, how, BODY, SOFT, Weight::Regular);
+        });
+    }
+
+    fn one(&mut self, ui: &mut Ui, kit: &Kit, keys: &BTreeMap<String, String>, mut place: Rect, next: &mut Next) {
+        let about = &self.about["chosen"];
+        if about["id"] != self.chosen {
+            return;
+        }
+        let can = yes(&self.about["keeps"]);
+        let mut row = cut_top(&mut place, 36.0);
+        let rename = cut_right(&mut row, 110.0);
+        let entered = field(ui, kit, row, &mut self.name, "blueprints.name", LONGEST_NAME);
+        let new = self.name.trim();
+        let other = can && !new.is_empty() && new != text_of(&about["name"]);
+        if (kit.button_at(ui, rename, &kit.say("blueprints.rename"), Kind::Plain, other).clicked() || entered) && other {
+            *next = Next::Wish(json!({"do": "blueprint_rename", "id": self.chosen, "name": new}));
+        }
+
+        let mut foot = cut_bottom(&mut place, 40.0);
+        let build = cut_right(&mut foot, 180.0);
+        let readable = !yes(&about["unreadable"]);
+        if kit.button_at(ui, build, &kit.say("blueprints.build"), Kind::Main, readable).clicked() {
+            let turn = keys.get("build_rotate").map_or("R", String::as_str);
+            let words = kit.words.with("blueprints.built", &[("turn", turn)]);
+            *next = Next::Then(json!({"do": "blueprint_hold", "id": self.chosen}), words);
+        }
+        let share = cut_left(&mut foot, 160.0);
+        if kit.button_at(ui, share, &kit.say("blueprints.share"), Kind::Plain, true).clicked() {
+            *next = Next::Want(Want::Copy(text_of(&about["text"]).to_owned()));
+        }
+        let delete = cut_left(&mut foot, 170.0);
+        let sure = self.sure == self.chosen;
+        let label = kit.say(if sure { "blueprints.sure" } else { "blueprints.delete" });
+        if kit.button_at(ui, delete, &label, Kind::Plain, can).clicked() {
+            if sure {
+                *next = Next::Wish(json!({"do": "blueprint_delete", "id": self.chosen}));
+                (self.chosen, self.sure, self.named_for) = (0, 0, 0);
+            } else {
+                self.sure = self.chosen;
+            }
+        }
+
+        if !readable {
+            inside(ui, place, "unreadable", |ui| {
+                kit.text(ui, kit.say("blueprints.unreadable"), BODY, BAD, Weight::Regular);
+            });
+            return;
+        }
+        let size = list(&about["size"]);
+        let metres = |n: usize| kit.words.number(size.get(n).map_or(0.0, num), 1);
+        let size = kit.words.with("blueprints.size", &[("wide", &metres(0)), ("deep", &metres(1)), ("high", &metres(2))]);
+        let pieces = kit.words.with("blueprints.pieces", &[("n", &kit.words.number(num(&about["pieces"]), 0))]);
+        let line = cut_top(&mut place, 20.0);
+        let words = format!("{pieces}, {size}");
+        kit.write(ui.painter(), line.left_center(), Align2::LEFT_CENTER, &words, BODY, SOFT, Weight::Regular);
+        let locked: Vec<String> =
+            list(&about["locked"]).iter().map(|u| kit.words.name("unlock", text_of(u))).collect();
+        if !locked.is_empty() {
+            let words = kit.words.with("blueprints.locked", &[("what", &locked.join(", "))]);
+            let line = cut_top(&mut place, 20.0);
+            kit.write_in(ui.painter(), line.min, line.width(), &words, BODY, BAD, Weight::Bold);
+        }
+        let half = place.width() / 2.0 - 7.0;
+        let made = cut_left(&mut place, half);
+        scrolled(ui, made, "made_of", |ui| {
+            kit.heading(ui, &kit.say("blueprints.made_of"));
+            for m in list(&about["made_of"]) {
+                let (kind, id) = (text_of(&m["kind"]), text_of(&m["id"]));
+                let (on, r) = ui.allocate_exact_size(vec2(ui.available_width() - 6.0, 27.0), egui::Sense::hover());
+                let p = ui.painter();
+                let icon = Rect::from_min_size(on.min + vec2(0.0, 2.0), egui::Vec2::splat(23.0));
+                kit.draw_icon(p, &format!("{kind}.{id}"), icon, egui::Color32::WHITE);
+                let count = kit.words.number(num(&m["count"]), 0);
+                let words = kit.words.with("blueprints.times", &[("n", &count), ("name", &kit.words.name(kind, id))]);
+                kit.write_in(p, on.min + vec2(32.0, 3.0), on.width() - 34.0, &words, BODY, TEXT, Weight::Regular);
+                kit.speak(&r, &words, false);
+            }
+        });
+        scrolled(ui, place, "cost", |ui| {
+            kit.heading(ui, &kit.say("blueprints.cost"));
+            for cost in list(&about["cost"]) {
+                kit.price_line(ui, cost);
+            }
+        });
+    }
+}

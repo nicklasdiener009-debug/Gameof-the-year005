@@ -38,16 +38,19 @@ pub use hands::{Planned, Sight};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{Cart, Me, Note, Other, State, Vehicle};
 
-use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
+use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
-use ff_content::{Amounts, Content, ItemId, RecipeId};
+use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
+use ff_hands::Setting;
 use ff_terrain::Map;
 use offline::Offline;
 use online::{Address, Online};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use view::View;
+pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 pub use work::Left;
 
 include!(concat!(env!("OUT_DIR"), "/files.rs"));
@@ -88,6 +91,8 @@ pub struct Client {
     address: String,
     /// One word for the menus, about how this game began.
     remark: Option<&'static str>,
+    /// Where the player keeps blueprints, if anywhere.
+    blueprints: Option<PathBuf>,
 }
 
 enum Source {
@@ -117,8 +122,16 @@ impl work::Game for Source {
         self.wish(view, command)
     }
 
-    fn recipe(&self, view: &View, machine: EntityId) -> Option<RecipeId> {
-        self.factory(view, machine)?.0.view(&view.content, machine)?.recipe
+    fn setting(&self, view: &View, entity: EntityId) -> Setting {
+        let Some(seen) = self.factory(view, entity).and_then(|f| f.0.view(&view.content, entity)) else {
+            return Setting::default();
+        };
+        let set = |f: &(u8, Filter)| !matches!(f.1, Filter::Anything {});
+        Setting {
+            recipe: seen.recipe,
+            speed: Some(seen.speed).filter(|s| *s != 100 && *s != 0),
+            filters: seen.filters.into_iter().filter(set).collect(),
+        }
     }
 }
 
@@ -133,7 +146,7 @@ impl Client {
     pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
-        Self { view, source, address: String::new(), remark: None }
+        Self { view, source, address: String::new(), remark: None, blueprints: None }
     }
 
     /// Connects to a server, in the background: see `state`. `address` is what the server
@@ -168,7 +181,7 @@ impl Client {
         let view = View::new(content, land);
         let (place, address): (Address, _) = (address.parse()?, address.to_owned());
         let source = Source::Online(Box::new(Online::new(&view, place, name, team, token, code)?));
-        Ok(Self { view, source, address, remark: None })
+        Ok(Self { view, source, address, remark: None, blueprints: None })
     }
 
     /// The own team.
