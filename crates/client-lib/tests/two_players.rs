@@ -596,3 +596,24 @@ fn both_see_the_raid_hour_and_why_they_can_not_sign_up_yet() {
     let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
     assert!(last.is_some(), "the server says no before stage 3");
 }
+
+#[test]
+fn both_see_the_guild_clocks_and_one_far_off_takes_nothing() {
+    let mut g = Game::new("menus-clocks");
+    (0..2).for_each(|_| g.stage.conjure(0, &["cog_wheel", "rope"]));
+    g.run(60);
+    let clocks = |g: &mut Game, who| g.ask(who, json!({"ask": "clocks"}))["clocks"].clone();
+    let nearest = clocks(&mut g, 0)[0].clone();
+    assert_eq!(clocks(&mut g, 1)[0]["id"], nearest["id"]);
+    assert!(nearest["here"] == false && nearest["away_m"].as_f64().is_some_and(|m| m > 20.0), "{nearest}");
+    assert!(!nearest["missing"].as_array().unwrap().is_empty(), "{nearest}");
+    let wish = json!({"do": "clock_bring", "clock": "wreckers_clock"});
+    assert_eq!(g.send(0, wish), json!({"ok": true}));
+    g.run(30);
+    let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
+    assert!(last.is_some(), "too far from it");
+    g.open(0, Screen::Stage);
+    g.click(0, "Guild clocks");
+    g.run(30);
+    assert!(g.sees(0, nearest["name"].as_str().unwrap()));
+}

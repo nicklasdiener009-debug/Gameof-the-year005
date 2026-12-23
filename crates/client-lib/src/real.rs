@@ -271,6 +271,32 @@ fn around(client: &Client) -> map::Around {
     }
 }
 
+/// How near a guild clock the hands reach it, in millimetres. The server has the last word.
+const CLOCK_REACH_MM: f64 = 20_000.0;
+
+/// Every guild clock of the world with what the server told the team about it.
+fn clocks(client: &Client) -> Vec<ff_screens::ClockState> {
+    let content = client.content();
+    let me = client.me().feet;
+    let one = |(n, clock): (usize, &ff_content::Clock)| {
+        let news = client.progress().clocks.iter().find(|c| usize::from(c.clock.0) == n);
+        let away = (f64::from(clock.x) - me[0]).hypot(f64::from(clock.z) - me[2]);
+        let stack =
+            |&(item, amount): &(ItemId, u32)| Some(ff_screens::Stack { item: content.item(item)?.id.clone(), amount });
+        ff_screens::ClockState {
+            id: clock.id.clone(),
+            away_m: away / 1000.0,
+            here: away <= CLOCK_REACH_MM,
+            mended: news.is_some_and(|c| c.mended),
+            missing: news.map(|c| c.missing.iter().filter_map(stack).collect()),
+            drawings: news.map_or_else(Vec::new, |c| {
+                c.drawings.iter().filter_map(|u| Some(content.unlock(*u)?.id.clone())).collect()
+            }),
+        }
+    };
+    content.clocks.iter().enumerate().map(one).collect()
+}
+
 /// The raid hour as the server tells it to the team. The core knows no names of others, and of
 /// the team only those in sight and those who agreed.
 fn raid(client: &Client) -> ff_screens::Raid {
@@ -334,6 +360,9 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     };
     game.offers = team.offers.iter().filter_map(offer).collect();
     game.raid = raid(client);
+    if question["ask"] == "clocks" {
+        game.clocks = clocks(client);
+    }
     game.deeds = deeds(client);
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
@@ -616,6 +645,24 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
         "stop_crafting" => PlayerCommand::StopCrafting {},
+        // All that is carried and still missing, item by item.
+        "clock_bring" => {
+            let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;
+            let clock = ff_content::ClockId(n as u16);
+            let begun = client.progress().clocks.iter().find(|c| c.clock == clock);
+            let missing = begun.map_or(&content.clocks[n].goods, |c| &c.missing);
+            let give = |&(item, amount): &(ItemId, u32)| {
+                let amount = amount.min(carries(item));
+                (amount > 0).then_some(PlayerCommand::GiveForClock { clock, bonus: 0, item, amount })
+            };
+            let all: Vec<_> = missing.iter().filter_map(give).collect();
+            return if all.is_empty() { Err("not_enough_items") } else { Ok(all) };
+        }
+        "keep_drawing" => {
+            let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;
+            let unlock = content.find_unlock(text("unlock")).ok_or("invalid")?;
+            PlayerCommand::KeepDrawing { clock: ff_content::ClockId(n as u16), unlock }
+        }
         "raid_agree" => match wish["yes"].as_bool() {
             Some(true) => PlayerCommand::SignUp { hour: client.progress().raid.hour },
             _ => PlayerCommand::CancelSignUp {},
