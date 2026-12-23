@@ -55,6 +55,43 @@ pub struct Somebody {
     pub turn: f64,
 }
 
+/// A very rare find. Everybody knows of each, wherever it is.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Find {
+    /// Its kind in the content.
+    pub id: String,
+    pub x: f64,
+    pub z: f64,
+    /// Seconds until it comes down; 0 once it lies there.
+    pub falls_s: f64,
+    /// Seconds until it is gone if nobody has it; 0 once somebody has.
+    pub gone_s: f64,
+    /// How far whoever holds the place has come.
+    pub percent: f64,
+    /// Who holds it: "", "us" or "them".
+    pub holder: String,
+    /// Who has it: "", "us" or "them".
+    pub opened: String,
+    /// For us: how many things still wait in it.
+    pub left: u32,
+}
+
+/// The nearest old machine that the team has not learned from, when it is near.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct OldMachine {
+    /// The kind of its place: "old_workshop", "wreck" or "ruin".
+    pub kind: String,
+    /// Metres from the player.
+    pub dx: f64,
+    pub dz: f64,
+    /// The player stands at it.
+    pub there: bool,
+    /// How far the search is. 100: nothing the team could make of it yet.
+    pub percent: f64,
+}
+
 /// What changes. Nobody of another team is ever in here.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
