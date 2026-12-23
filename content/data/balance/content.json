@@ -30,6 +30,7 @@
   {"id": "find_open_seconds", "value": 90, "unit": "seconds", "min": 1, "max": 600, "note": "For one who holds the place. Each further teammate there adds as much again."},
   {"id": "find_most_helpers", "value": 4, "unit": "count", "min": 1, "max": 8},
   {"id": "find_radius_m", "value": 6, "unit": "metres", "min": 2, "max": 30, "note": "Within this of it one holds the place."},
+  {"id": "find_clear_m", "value": 120, "unit": "metres", "min": 10, "max": 500, "note": "Nothing is built this close to one, and none comes down this close to a building."},
   {"id": "find_near_m", "value": 250, "unit": "metres", "min": 0, "max": 4000, "note": "It comes down at least this far from where the teams that are here began."},
   {"id": "find_far_m", "value": 900, "unit": "metres", "min": 1, "max": 4000}
 ]

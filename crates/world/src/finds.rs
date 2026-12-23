@@ -7,9 +7,11 @@
 //!
 //! What is in it becomes goods only when it reaches a bag, and counts as gathered then.
 
+use crate::state::LAST_STEP;
 use crate::{LoadError, World};
 use ff_api::{Audience, Box3, Event, Ground, PlayerId, Solids, Stack, TeamId};
 use ff_base::{isqrt, wire_struct, Pos, Rng, STEPS_PER_SECOND, STEPS_PER_TICK};
+use ff_building::Shape;
 use ff_content::{Content, ItemId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -18,12 +20,12 @@ const TICKS_PER_SECOND: u64 = STEPS_PER_SECOND / STEPS_PER_TICK;
 const MOST_OPENED: usize = 3;
 /// A missing plan is made up for with so many key parts.
 const PARTS_FOR_A_DRAWING: u32 = 3;
-/// Nothing is built this much beyond the circle, so that nobody walls it in.
-const CLEAR_MM: i64 = 4000;
 /// Steeper ground than this, in millimetres over one metre, is no place to come down.
 const STEEPEST: i32 = 350;
 /// Places tried before the plainest one is taken.
 const TRIES: u32 = 200;
+/// No save holds more ticks of holding, or more of one thing in a find.
+const MOST_HELD: u32 = 1_000_000;
 
 wire_struct! {
     pub struct Find {
@@ -68,6 +70,8 @@ struct Rules {
     radius_mm: i64,
     near_mm: i64,
     far_mm: i64,
+    /// Nothing is built this close, so that nobody walls it in.
+    clear_mm: i64,
 }
 
 fn rules(content: &Content) -> Rules {
@@ -82,6 +86,7 @@ fn rules(content: &Content) -> Rules {
         radius_mm: n("find_radius_m", 6).max(1) as i64 * 1000,
         near_mm: n("find_near_m", 250) as i64 * 1000,
         far_mm: n("find_far_m", 900).max(1) as i64 * 1000,
+        clear_mm: n("find_clear_m", 120) as i64 * 1000,
     }
 }
 
@@ -107,10 +112,11 @@ impl World {
         (u64::from(find.held) * 100 / rules(&self.content).open).min(100) as u8
     }
 
-    /// Whether something here would stand in the circle of a find that nobody has yet.
+    /// Whether something here would stand too close to a find: nobody may wall one in, nor
+    /// keep its team from what is left in it.
     pub(crate) fn find_in_the_way(&self, pos: Pos) -> bool {
-        let clear = rules(&self.content).radius_mm + CLEAR_MM;
-        self.finds.list.iter().any(|f| f.opened.is_none() && apart(f.pos, pos) <= clear)
+        let clear = rules(&self.content).clear_mm;
+        self.finds.list.iter().any(|f| apart(f.pos, pos) <= clear)
     }
 
     pub(crate) fn tick_finds(&mut self) {
@@ -195,6 +201,15 @@ impl World {
             let (x, z) = (at.x + dx, at.z + dz);
             land.inside(x, z) && land.water(x, z).is_none() && land.slope(x, z) <= STEEPEST
         });
+        // Not in or by anybody's base: walls that stand already would keep others out.
+        let clear = rules(&self.content).clear_mm;
+        let close = |shape: &Shape| match shape {
+            Shape::Block { pos, .. } => apart(*pos, at) <= clear,
+            Shape::Line { points, .. } => points.iter().any(|p| apart(*p, at) <= clear),
+        };
+        if self.building.all().any(|(_, b)| close(&b.shape)) {
+            return false;
+        }
         // No tree, rock or building where one would stand.
         let low = Pos::new(at.x - 2000, at.y + 500, at.z - 2000);
         let high = Pos::new(at.x + 2000, at.y + 2500, at.z + 2000);
@@ -299,8 +314,10 @@ impl World {
                 *left.entry(pool[rng.below(pool.len() as u64) as usize]).or_default() += 1;
             }
         }
+        // What nobody fetches is gone after as long again as it lay there.
+        let ends = self.finds.played + u64::from(self.content.finds[which].stays_minutes) * 60 * TICKS_PER_SECOND;
         let find = &mut self.finds.list[at];
-        (find.opened, find.holder, find.held, find.left) = (Some(team), None, 0, left);
+        (find.opened, find.holder, find.held, find.left, find.ends) = (Some(team), None, 0, left, ends);
     }
 
     /// What is left in opened ones goes into the bags of the team members who stand by, in
@@ -342,7 +359,8 @@ impl World {
                 self.finds.list[at].left.retain(|_, n| *n > 0);
             }
         }
-        self.finds.list.retain(|f| f.opened.is_none() || !f.left.is_empty());
+        let played = self.finds.played;
+        self.finds.list.retain(|f| f.opened.is_none() || (!f.left.is_empty() && played < f.ends));
         while self.finds.list.iter().filter(|f| f.opened.is_some()).count() > MOST_OPENED {
             if let Some(oldest) = self.finds.list.iter().position(|f| f.opened.is_some()) {
                 self.finds.list.remove(oldest);
@@ -350,15 +368,29 @@ impl World {
         }
     }
 
-    /// What the finds of a save expect of the rest of it.
+    /// A kind that the content no longer has goes, so that the world still opens.
+    pub(crate) fn forget_unknown_finds(&mut self) {
+        let known = |f: &Find| self.content.finds.iter().any(|k| k.id == f.kind);
+        self.finds.list.retain(known);
+    }
+
+    /// What the finds of a save expect of the rest of it. The numbers are bounded, so that
+    /// counting on from them can't run over.
     pub(crate) fn finds_fit(&self) -> Result<(), LoadError> {
+        let late = |t: u64| t > LAST_STEP;
+        if late(self.finds.played) || late(self.finds.next) || self.finds.count > u32::MAX / 2 {
+            return Err("finds: a number is out of range".into());
+        }
         let bad = |f: &crate::Find| {
             let team = |t: Option<TeamId>| t.is_some_and(|t| self.progress.team(t).is_none());
             f.number > self.finds.count
-                || self.kind_of(f).is_none()
+                || late(f.lands)
+                || late(f.ends)
+                || f.held > MOST_HELD
+                || f.left.len() > self.content.items.len()
                 || team(f.holder)
                 || team(f.opened)
-                || f.left.iter().any(|(i, n)| *n == 0 || self.content.item(*i).is_none())
+                || f.left.iter().any(|(i, n)| *n == 0 || *n > MOST_HELD || self.content.item(*i).is_none())
                 || !self.map.land().inside(f.pos.x, f.pos.z)
         };
         let unopened = self.finds.list.iter().filter(|f| f.opened.is_none()).count();

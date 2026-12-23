@@ -54,7 +54,7 @@ const LAYOUTS: [(u32, u16); 12] = [
 const SITES_FROM: usize = LAYOUTS.len() - 3;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
-const LAST_STEP: u64 = 1 << 47;
+pub(crate) const LAST_STEP: u64 = 1 << 47;
 
 wire_struct! {
     /// What became of one item outside the factories, since the world began.
@@ -190,6 +190,7 @@ impl World {
         }
         if let Some(bytes) = finds {
             world.finds = read("finds", bytes, names, Wire::get)?;
+            world.forget_unknown_finds();
         }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
