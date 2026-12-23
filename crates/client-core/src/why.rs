@@ -55,10 +55,10 @@ pub struct Traces {
 /// Which way along the lines.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Way {
-    ToMakers,
-    ToTakers,
+    Makers,
+    Takers,
     /// Along shafts, both ways.
-    ToEngines,
+    Engines,
 }
 
 enum Found {
@@ -89,10 +89,10 @@ impl Client {
                     if let Some(item) = self.wrong_goods(last.entity) {
                         break Beginning::WrongGoods(item);
                     }
-                    self.search(last.entity, Way::ToMakers, &self.wanted(last))
+                    self.search(last.entity, Way::Makers, &self.wanted(last))
                 }
-                MachineState::OutputFull => self.search(last.entity, Way::ToTakers, last.about.as_slice()),
-                MachineState::NoPower => self.search(last.entity, Way::ToEngines, &[]),
+                MachineState::OutputFull => self.search(last.entity, Way::Takers, last.about.as_slice()),
+                MachineState::NoPower => self.search(last.entity, Way::Engines, &[]),
                 _ => Found::End(Beginning::Itself),
             };
             match next {
@@ -157,7 +157,7 @@ impl Client {
     /// The nearest thing along the lines that explains it. One that runs counts before one that
     /// stands: then goods do come, or are taken away.
     fn search(&self, from: EntityId, way: Way, items: &[ItemId]) -> Found {
-        if way == Way::ToMakers && items.is_empty() {
+        if way == Way::Makers && items.is_empty() {
             return Found::End(Beginning::Itself);
         }
         let mut seen = BTreeSet::from([from]);
@@ -175,7 +175,7 @@ impl Client {
                     // what no exit of a sorter is for holds up all that comes behind it.
                     let blocks = match view.state {
                         MachineState::SwitchedOff | MachineState::NoExit => true,
-                        state => way == Way::ToMakers && !solid && stopped(state),
+                        state => way == Way::Makers && !solid && stopped(state),
                     };
                     if blocks {
                         let new = Stands { entity: next, state: view.state, about: view.about };
@@ -187,7 +187,7 @@ impl Client {
                 };
                 let stands = || Stands { entity: next, state: view.state, about: view.about };
                 match way {
-                    Way::ToEngines => {
+                    Way::Engines => {
                         if machine.kind == MachineKind::Generator {
                             // One that runs or rests can't be why there is no force at all.
                             if stopped(view.state) {
@@ -196,7 +196,7 @@ impl Client {
                         }
                         open.push_back(next);
                     }
-                    Way::ToMakers => {
+                    Way::Makers => {
                         if machine.kind == MachineKind::Storage {
                             if view.inside.iter().any(|s| s.amount > 0 && items.contains(&s.item)) {
                                 return Found::End(Beginning::TooLittle(next));
@@ -209,9 +209,9 @@ impl Client {
                             standing.get_or_insert_with(stands);
                         }
                     }
-                    Way::ToTakers => {
+                    Way::Takers => {
                         if machine.kind == MachineKind::Storage {
-                            full = full.or(Some(next).filter(|_| self.beside(next, way).is_empty()));
+                            full = full.or(self.beside(next, way).is_empty().then_some(next));
                             open.push_back(next);
                         } else if self.uses(machine, view.recipe, items) {
                             if !stopped(view.state) {
@@ -226,9 +226,9 @@ impl Client {
         match (standing, full, way) {
             (Some(next), ..) => Found::Next(next),
             (None, Some(store), _) => Found::End(Beginning::FullStore(store)),
-            (None, None, Way::ToMakers) => Found::End(Beginning::NobodyBrings),
-            (None, None, Way::ToTakers) => Found::End(Beginning::NobodyTakes),
-            (None, None, Way::ToEngines) => Found::End(Beginning::Itself),
+            (None, None, Way::Makers) => Found::End(Beginning::NobodyBrings),
+            (None, None, Way::Takers) => Found::End(Beginning::NobodyTakes),
+            (None, None, Way::Engines) => Found::End(Beginning::Itself),
         }
     }
 
@@ -240,10 +240,10 @@ impl Client {
             let kind = self.content().transport(*kind)?.kind;
             let (here, there) = if from.entity == entity { (from, to) } else { (to, from) };
             let goes = match (kind, way) {
-                (TransportKind::Shaft, Way::ToEngines) => true,
-                (TransportKind::Pipe, Way::ToMakers | Way::ToTakers) => true,
-                (TransportKind::Belt | TransportKind::Lift, Way::ToMakers) => here == to,
-                (TransportKind::Belt | TransportKind::Lift, Way::ToTakers) => here == from,
+                (TransportKind::Shaft, Way::Engines) => true,
+                (TransportKind::Pipe, Way::Makers | Way::Takers) => true,
+                (TransportKind::Belt | TransportKind::Lift, Way::Makers) => here == to,
+                (TransportKind::Belt | TransportKind::Lift, Way::Takers) => here == from,
                 _ => false,
             };
             goes.then_some((there.entity, kind != TransportKind::Pipe))

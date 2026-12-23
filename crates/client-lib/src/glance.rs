@@ -8,7 +8,7 @@ use ff_content::{ItemId, MachineKind, TransportKind};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
-const TICKS_PER_MINUTE: u64 = 60 * ff_base::TICKS_PER_SECOND as u64;
+const TICKS_PER_MINUTE: u64 = 60 * ff_base::TICKS_PER_SECOND;
 /// So many kinds of goods are named.
 const MOST_NAMED: usize = 4;
 /// So many machines are followed to their trouble for the page of the whole factory, and so many
