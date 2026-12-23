@@ -21,4 +21,4 @@ Also concepts: upgrade tiers (`fine/upgrades/`, mill in four tiers, the others a
 
 Concepts only for now: nothing is finished for Unreal yet. Next: judge the concepts, then movement and detail when asked. Switch to `parts/machine.py` (pull request 148) for coupling, stand and shaft, and compare the own roofs with `parts/house.py` (branch `claude/project-thread-pyj91j`). The lifted shaft in `workshops/portal.py` is heavy. Model work goes in a pull request of its own, `assets/source/` only.
 
-2026-12-23: all eight work in the game with plain stand-ins; `crates/server/tests/workshops.rs` shows it with two players (pull request 241). Not covered: recipes that need a liquid to start or their own drive power.
+2026-12-23: all eight work in the game with plain stand-ins; `crates/server/tests/workshops.rs` shows it with two players (pull request 241). The recipes with liquids or their own drive power run too: all of them in `crates/factory/tests/workshops.rs`, and each machine with two players, a shaft and a pipe in the server test.
