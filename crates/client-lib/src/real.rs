@@ -411,6 +411,14 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         Some(ff_screens::Offer { item, price: o.price, left: o.left })
     };
     game.offers = team.offers.iter().filter_map(offer).collect();
+    let price = |g: &ff_client_core::MarketGood| {
+        let item = content.item(g.item)?.id.clone();
+        Some(ff_screens::MarketGood { item, percent: g.percent.into(), fresh: g.fresh })
+    };
+    game.market_goods = team.market.goods.iter().filter_map(price).collect();
+    game.market_full_left = team.market.full_left;
+    let ticks = team.market.next_bell.saturating_sub(client.moment().0);
+    game.market_next_s = ticks as f64 / ff_base::TICKS_PER_SECOND as f64;
     game.raid = raid(client);
     if question["ask"] == "clocks" {
         game.clocks = clocks(client);

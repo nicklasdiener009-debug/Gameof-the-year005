@@ -33,11 +33,14 @@ const FIGHTS: u32 = 10;
 const PARCELS: u32 = 11;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
+/// The market's prices and what was made and sold since its last bell. Only there once
+/// somebody has.
+const MARKET: u32 = 20;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 13] = [
+const LAYOUTS: [(u32, u16); 14] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -51,8 +54,9 @@ const LAYOUTS: [(u32, u16); 13] = [
     (PARCELS, 1),
     (TRIPS, 1),
     (ROUND, 1),
+    (MARKET, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 4;
+const SITES_FROM: usize = LAYOUTS.len() - 5;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -95,15 +99,19 @@ impl World {
     }
 
     pub fn section_count(&self) -> usize {
-        self.parcels_at()
-            + usize::from(!self.parcels.is_empty())
-            + usize::from(self.travel.is_some())
-            + usize::from(self.expedition.is_some())
+        self.parcels_at() + self.extras().len()
     }
 
     /// The place behind the sites.
     fn parcels_at(&self) -> usize {
         SITES_FROM + usize::from(self.map.sites())
+    }
+
+    /// The entries of `LAYOUTS` behind the sites that this world has something for.
+    fn extras(&self) -> Vec<usize> {
+        let there =
+            [!self.parcels.is_empty(), self.travel.is_some(), self.expedition.is_some(), self.market_state().is_some()];
+        (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
 
     /// One of `sections`, by its place. So several threads can share the writing.
@@ -112,10 +120,8 @@ impl World {
         let out = &mut bytes;
         let (entry, site) = if place < self.parcels_at() {
             (place.min(SITES_FROM), place.saturating_sub(SITES_FROM) as u16)
-        } else if place == self.parcels_at() && !self.parcels.is_empty() {
-            (SITES_FROM + 1, 0)
         } else {
-            (SITES_FROM + 2 + usize::from(self.expedition.is_some()), 0)
+            (self.extras()[place - self.parcels_at()], 0)
         };
         let (id, version) = LAYOUTS[entry];
         match id {
@@ -136,6 +142,7 @@ impl World {
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
+            MARKET => out.extend(self.market_state().expect("market section")),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -158,6 +165,7 @@ impl World {
         let round = parts.remove(&(ROUND, 0));
         let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
+        let market = parts.remove(&(MARKET, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -200,6 +208,7 @@ impl World {
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
         }
+        world.read_market(market).map_err(|e| format!("market: {e}"))?;
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;

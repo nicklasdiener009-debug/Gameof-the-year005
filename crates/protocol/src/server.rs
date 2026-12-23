@@ -238,6 +238,7 @@ wire_struct! {
         pub begun: Vec<(UnlockId, Vec<(ItemId, u32)>)>,
         /// What the market sells to this team.
         pub offers: Vec<Offer>,
+        pub market: MarketNews,
         /// The lessons this team has begun.
         pub lessons: Vec<LessonNews>,
         pub raid: RaidNews,
@@ -302,6 +303,20 @@ wire_struct! {
     /// `price` in coins for one piece; `left` pieces today.
     #[derive(Copy)]
     pub struct Offer { pub item: ItemId, pub price: u64, pub left: u32 }
+}
+
+wire_struct! {
+    /// A good whose price moves: `percent` of its value, and above 100 only for the `fresh`
+    /// pieces that the team has made since the last bell.
+    #[derive(Copy)]
+    pub struct MarketGood { pub item: ItemId, pub percent: u8, pub fresh: u32 }
+}
+
+wire_struct! {
+    /// The market as one team sees it: the tick of the next bell (zero without a market),
+    /// and the coins it still gets in full until then.
+    #[derive(Default)]
+    pub struct MarketNews { pub next_bell: u64, pub full_left: u64, pub goods: Vec<MarketGood> }
 }
 
 wire_enum! {
@@ -520,7 +535,14 @@ impl ServerMessage {
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
                 let n = &news;
-                let lists = [n.delivery.len(), n.begun.len(), n.offers.len(), n.lessons.len(), n.clocks.len()];
+                let lists = [
+                    n.delivery.len(),
+                    n.begun.len(),
+                    n.offers.len(),
+                    n.lessons.len(),
+                    n.clocks.len(),
+                    n.market.goods.len(),
+                ];
                 lists.iter().all(|n| *n <= MOST_WANTED)
                     && news.lessons.iter().all(|l| l.have.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.lessons.iter().map(|l| l.unlock))
