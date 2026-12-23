@@ -261,11 +261,16 @@ pub fn idle_machine(m: &Machine, deposit: Option<Deposit>) -> What {
     }
 }
 
+/// These held nothing at first and became stores later: see [`Store::later`].
+const STORES_SINCE: [&str; 4] = ["rail_station", "river_dock", "goose_pen", "kennel"];
+
 fn storage(m: &Machine) -> What {
     match m.slots {
         0 if m.tank_l > 0 => What::Tank(Tank { litres: m.tank_l, ..Tank::default() }),
-        // Only the rail yard and the river dock are stores that draw power.
-        slots => What::Store(Store { slots, items: vec![], later: m.power_w > 0 }),
+        slots => {
+            let later = STORES_SINCE.contains(&m.id.as_str());
+            What::Store(Store { slots, items: vec![], later })
+        }
     }
 }
 
