@@ -1,41 +1,79 @@
 //! What the server tells a player about fights.
 
 use ff_api::{Event, PlayerId, TeamId};
-use ff_base::Pos;
-use ff_protocol::{Blade, OwnFighter, ServerMessage, PARTS};
+use ff_base::{Pos, STEPS_PER_TICK};
+use ff_protocol::{Blade, OwnFighter, ServerMessage, SwordDoing, PARTS};
 use ff_world::World;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A second: one of these messages will arrive.
 const OVER_TICKS: u32 = 20;
 
-/// The drawn swords in sight, and the player's own fighter. When there are none any more, that is said for so many
-/// ticks: `still` counts them down.
+/// So many ticks a guard's sword is told every time after it starts doing something else.
+const NEW_TICKS: u8 = 3;
+/// A blade that moves less than this many degrees a second moves less than a degree between two tellings.
+const AT_REST: u16 = 10;
+
+/// What was last seen of each guard's sword: what it did, from which side, and for how long that is still new.
+#[derive(Default)]
+pub struct Told(BTreeMap<PlayerId, (std::mem::Discriminant<SwordDoing>, i16, u8)>);
+
+impl Told {
+    /// Is this sword told in this tick? Guards are many, and one that only holds its sword still, standing or walking, looks no
+    /// different for being told every other tick.
+    fn due(&mut self, blade: &Blade, tick: u64) -> bool {
+        // players are few, and their swords follow their hands
+        if blade.player.0 < 1 << 31 {
+            return true;
+        }
+        let kind = std::mem::discriminant(&blade.doing);
+        // A blade that moves must be heard of every tick. Who walks need not: the program carries them on.
+        let calm = matches!(blade.doing, SwordDoing::Nothing {} | SwordDoing::Guards {} | SwordDoing::Recovers {})
+            && blade.yaw_speed.unsigned_abs() < AT_REST
+            && blade.pitch_speed.unsigned_abs() < AT_REST;
+        let new = match self.0.get(&blade.player) {
+            Some(&(was, side, left)) if was == kind && side == blade.side => left.saturating_sub(1),
+            _ => NEW_TICKS,
+        };
+        self.0.insert(blade.player, (kind, blade.side, new));
+        !calm || new > 0 || (tick + u64::from(blade.player.0)).is_multiple_of(2)
+    }
+}
+
+/// The drawn swords in sight, and the player's own fighter; and whose swords those are, also the ones that are not
+/// told this time. When there are none any more, that is said for so many ticks: `still` counts them down.
 pub fn fighters(
     world: &World,
     player: PlayerId,
     your_move: u32,
     still: &mut u32,
+    told: &mut Told,
     sees: impl Fn(TeamId, Pos) -> bool,
-) -> Vec<ServerMessage> {
-    let (mut you, mut list) = (None, Vec::new());
+) -> (Vec<ServerMessage>, BTreeSet<PlayerId>) {
+    let (mut you, mut list, mut armed) = (None, Vec::new(), BTreeSet::new());
+    let tick = world.step() / STEPS_PER_TICK;
     for g in world.fights().groups() {
         for (id, f) in g.who.iter().zip(&g.fight.fighters) {
             if *id == player {
                 you = Some(OwnFighter { middle: g.field.middle, fighter: *f });
             } else if !f.bare {
                 let blade = Blade::of(*id, &g.field, f);
-                list.extend(sees(blade.team, blade.pos).then_some(blade));
+                if sees(blade.team, blade.pos) {
+                    armed.insert(blade.player);
+                    list.extend(told.due(&blade, tick).then_some(blade));
+                }
             }
         }
     }
-    if you.is_some() || !list.is_empty() {
+    if you.is_some() || !armed.is_empty() {
         *still = OVER_TICKS;
     } else if *still == 0 {
-        return vec![];
+        told.0.clear();
+        return (vec![], armed);
     } else {
         *still -= 1;
     }
-    ServerMessage::fighters(world.step(), your_move, you, list).collect()
+    (ServerMessage::fighters(world.step(), your_move, you, list).collect(), armed)
 }
 
 /// None for somebody who is whole and stands.
