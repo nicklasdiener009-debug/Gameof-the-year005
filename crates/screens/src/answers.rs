@@ -486,6 +486,12 @@ impl Screens {
         let mut out = json!(answer);
         out["choices"] = json!(choices);
         out["engines"] = json!(engines);
+        // How many of each already stand in sight and do just this.
+        for s in out["steps"].as_array_mut().into_iter().flatten() {
+            let (machine, of) = (&s["process"]["machine"], &s["process"]["of"]);
+            let have = self.game.machines.iter().filter(|m| *machine == *m.machine && *of == *m.work).count();
+            s["have"] = json!(have);
+        }
         for c in out["cost"].as_array_mut().into_iter().flatten() {
             c["stock"] = json!(self.stock(c["item"].as_str().unwrap_or_default()));
         }

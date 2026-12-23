@@ -1,10 +1,10 @@
 //! The running game behind the menus: what the client core knows, in the words of the screens,
 //! and the wishes of the screens as commands.
 //!
-//! What the client core doesn't tell yet stays empty: the body, raids, expeditions. Such a wish
-//! is refused, and the server has the last word on all others.
+//! What the client core doesn't tell yet stays empty: the body, the report of a raid,
+//! expeditions. Such a wish is refused, and the server has the last word on all others.
 
-use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack};
+use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
 use ff_content::{
     Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, TransportKind, BOOST_SLOTS, PART_SLOTS,
@@ -271,6 +271,48 @@ fn around(client: &Client) -> map::Around {
     }
 }
 
+/// The raid hour as the server tells it to the team. The core knows no names of others, and of
+/// the team only those in sight and those who agreed.
+fn raid(client: &Client) -> ff_screens::Raid {
+    let (content, news) = (client.content(), &client.progress().raid);
+    if news.hour == 0 && !news.raiding && !news.raided {
+        return Default::default();
+    }
+    let seconds = |ticks: u64| ticks as f64 / ff_base::TICKS_PER_SECOND as f64;
+    let number = |name: &str| content.balance.get(name).map_or(0.0, |v| *v as f64);
+    let now = client.moment().0;
+    let starts_s = seconds(news.starts.saturating_sub(now));
+    let phase = match () {
+        () if news.raiding || news.raided => "running",
+        () if news.closed && news.bound => "signed",
+        () => "open",
+    };
+    let me = client.player();
+    let mut team: BTreeSet<PlayerId> = news.agreed.iter().copied().collect();
+    team.extend(client.others().iter().filter(|o| o.team == client.team()).map(|o| o.player));
+    team.extend(me);
+    let member = |player: PlayerId| ff_screens::Member {
+        me: Some(player) == me,
+        online: true,
+        active: true,
+        agrees: news.agreed.contains(&player),
+        ..Default::default()
+    };
+    let mut members: Vec<_> = team.into_iter().map(member).collect();
+    members.sort_by_key(|m| !m.me);
+    let stage = content.stage(client.progress().stage).map_or(0, |s| s.order);
+    ff_screens::Raid {
+        phase: phase.to_owned(),
+        starts_s,
+        closes_s: if news.closed { 0.0 } else { (starts_s - number("raid_sign_up_closes_seconds")).max(0.0) },
+        ends_s: (number("raid_length_seconds") - seconds(now.saturating_sub(news.starts))).max(0.0),
+        members,
+        agree_need: news.needed.into(),
+        refused: if f64::from(stage) < number("raid_first_stage") { "stage".to_owned() } else { String::new() },
+        ..Default::default()
+    }
+}
+
 /// Brings up to date what this question needs. `asked` are the machines a lesson is about: their
 /// state tells what to do next.
 fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<String>) {
@@ -294,6 +336,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         Some(ff_screens::Offer { item, price: o.price, left: o.left })
     };
     game.offers = team.offers.iter().filter_map(offer).collect();
+    game.raid = raid(client);
     game.deeds = deeds(client);
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
@@ -582,6 +625,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
         "stop_crafting" => PlayerCommand::StopCrafting {},
+        "raid_agree" => match wish["yes"].as_bool() {
+            Some(true) => PlayerCommand::SignUp { hour: client.progress().raid.hour },
+            _ => PlayerCommand::CancelSignUp {},
+        },
         "set_filter" => {
             let port = wish["port"].as_u64().and_then(|p| u8::try_from(p).ok()).ok_or("invalid")?;
             let filter = match text("rule") {

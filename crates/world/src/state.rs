@@ -31,13 +31,15 @@ const RAIDS: u32 = 9;
 const FIGHTS: u32 = 10;
 /// What waits in parcels. Only there when there are some, as in saves from before.
 const PARCELS: u32 = 11;
+const TRIPS: u32 = 12;
+const ROUND: u32 = 14;
 /// The guild of each player and the carts of carters. Only there when there are some.
 const GUILDS: u32 = 16;
 /// Each section with the version of its layout, in the order in which they are written; one
-/// for each site where `SITE` stands, and then the parcels and the guilds. To change a layout raise only
+/// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 12] = [
+const LAYOUTS: [(u32, u16); 14] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -49,9 +51,11 @@ const LAYOUTS: [(u32, u16); 12] = [
     (FIGHTS, 1),
     (SITE, 1),
     (PARCELS, 1),
+    (TRIPS, 1),
+    (ROUND, 1),
     (GUILDS, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 3;
+const SITES_FROM: usize = LAYOUTS.len() - 5;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -94,7 +98,11 @@ impl World {
     }
 
     pub fn section_count(&self) -> usize {
-        self.parcels_at() + usize::from(!self.parcels.is_empty()) + usize::from(!self.guilds.is_empty())
+        self.parcels_at()
+            + usize::from(!self.parcels.is_empty())
+            + usize::from(self.travel.is_some())
+            + usize::from(self.expedition.is_some())
+            + usize::from(!self.guilds.is_empty())
     }
 
     /// The place behind the sites.
@@ -106,11 +114,14 @@ impl World {
     pub fn section(&self, place: usize) -> Section {
         let mut bytes = Vec::new();
         let out = &mut bytes;
-        let (entry, site) = if place >= self.parcels_at() {
-            let parcels = place == self.parcels_at() && !self.parcels.is_empty();
-            (SITES_FROM + if parcels { 1 } else { 2 }, 0)
-        } else {
+        let (entry, site) = if place < self.parcels_at() {
             (place.min(SITES_FROM), place.saturating_sub(SITES_FROM) as u16)
+        } else if !self.guilds.is_empty() && place + 1 == self.section_count() {
+            (SITES_FROM + 4, 0)
+        } else if place == self.parcels_at() && !self.parcels.is_empty() {
+            (SITES_FROM + 1, 0)
+        } else {
+            (SITES_FROM + 2 + usize::from(self.expedition.is_some()), 0)
         };
         let (id, version) = LAYOUTS[entry];
         match id {
@@ -128,6 +139,8 @@ impl World {
             CARTS => self.carts.write(out),
             RAIDS => self.hours.write(out),
             FIGHTS => self.fights.write(out),
+            ROUND => self.expedition.as_ref().expect("round section").write(out),
+            TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
             GUILDS => self.guilds.write(out),
             _ => self.factory.write_site(SiteId(site), out),
@@ -149,6 +162,8 @@ impl World {
                 return Err(format!("section {}/{} is there twice", s.id, s.instance));
             }
         }
+        let round = parts.remove(&(ROUND, 0));
+        let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
         let guilds = parts.remove(&(GUILDS, 0));
         let mut part =
@@ -184,6 +199,12 @@ impl World {
             world.fights = read("fights", bytes, None, |r| Fights::read(&c, step, r))?;
         }
         world.break_again();
+        if let Some(bytes) = trips {
+            world.travel = Some(read("trips", bytes, names, |r| crate::travel::Travel::read(&world, r))?);
+        }
+        if let Some(bytes) = round {
+            world.expedition = Some(read("round", bytes, names, |r| crate::round::Expedition::read(&world, r))?);
+        }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
         }
@@ -204,6 +225,9 @@ impl World {
             return Err("building: two teams on one site".into());
         }
         world.fits_together()?;
+        if world.expedition.is_some() && !world.imbalance().is_empty() {
+            return Err("round: goods do not balance".into());
+        }
         Ok(world)
     }
 
@@ -287,6 +311,22 @@ impl World {
         self.loot().for_each(|(item, n)| add(item, n, &[], &[]));
         for (item, f) in self.factory.flows() {
             add(*item, 0, &[f.extracted, f.made], &[f.used, f.burnt]);
+        }
+        if let Some(e) = &self.expedition {
+            e.count(&mut add);
+        }
+        if let Some(t) = &self.travel {
+            let away = t.trips.travellers().map(|(_, a)| &a.goods);
+            let waiting = t.trips.parcels().map(|(_, g)| g);
+            for (item, n) in away.chain(waiting).flatten() {
+                add(*item, *n, &[], &[]);
+            }
+            for (item, n) in &t.brought {
+                add(*item, 0, &[*n], &[]);
+            }
+            for (item, n) in &t.left {
+                add(*item, 0, &[], &[*n]);
+            }
         }
         for (item, b) in &self.balance {
             let came = [b.gathered, b.crafted, b.refunded, b.bought];

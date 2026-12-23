@@ -16,7 +16,7 @@ pub const TODAY: &str = "../../content/data";
 const FILES: u32 = 3000;
 
 /// How people call the sections of the real world.
-pub const SECTIONS: [(u32, &str); 12] = [
+pub const SECTIONS: [(u32, &str); 14] = [
     (1, "core"),
     (2, "names"),
     (3, "players"),
@@ -28,6 +28,8 @@ pub const SECTIONS: [(u32, &str); 12] = [
     (9, "raids"),
     (10, "fights"),
     (11, "parcels"),
+    (12, "trips"),
+    (14, "round"),
     (100, "people"),
 ];
 

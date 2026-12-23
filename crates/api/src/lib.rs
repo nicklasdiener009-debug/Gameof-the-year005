@@ -12,7 +12,7 @@ pub use event::{Audience, Event};
 pub use ff_content::Guild;
 pub use site::{Deposit, Filter, PortRef, RouteStop, SiteChange, Stack};
 pub use space::{Box3, Ground, Solids};
-pub use trip::TripId;
+pub use trip::{Arrival, Size, TripId};
 
 /// No name of a player has more characters. One takes at most 4 bytes.
 pub const LONGEST_NAME: usize = 24;
@@ -121,6 +121,7 @@ mod tests {
             (PlayerCommand::UseHomingStone {}, &[19]),
             (PlayerCommand::Upgrade { entity: EntityId(200) }, &[35, 200, 1]),
             (PlayerCommand::Replace { entity: EntityId(5), kind: TransportId(6) }, &[41, 5, 6]),
+            (PlayerCommand::Refit { entity: EntityId(5), kind: MachineId(6) }, &[45, 5, 6]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::Damage { structure: EntityId(5) }, &[22, 5]),
@@ -181,7 +182,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 41), (46, 46)]);
+        tags_with::<PlayerCommand>(18, &[(19, 41), (45, 46)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -195,7 +196,20 @@ mod tests {
             (Command::Server { command: ServerCommand::Leave { player: PlayerId(200) } }, &[2, 3, 200, 1]),
         ]);
         tags::<Command>(2);
-        tags_with::<ServerCommand>(3, &[(10, 14)]);
+        let trip = TripId { home: 1, epoch: 2, counter: 3 };
+        golden::<ServerCommand>(vec![
+            (ServerCommand::Depart { player: PlayerId(1), home: 2, host: 3 }, &[20, 1, 2, 3]),
+            (ServerCommand::TripOpened { trip }, &[21, 1, 2, 3]),
+            (ServerCommand::TripEnded { trip, goods: [(ItemId(4), 5)].into() }, &[22, 1, 2, 3, 1, 4, 5]),
+        ]);
+        let group = vec![Arrival { trip, player: PlayerId(4), goods: [(ItemId(5), 6)].into() }];
+        golden::<ServerCommand>(vec![
+            (ServerCommand::OpenRound { size: Size::Duo {} }, &[23, 2]),
+            (ServerCommand::Admit { group }, &[24, 1, 1, 2, 3, 4, 1, 5, 6]),
+            (ServerCommand::TurnAway { trip }, &[25, 1, 2, 3]),
+            (ServerCommand::Settled { trip }, &[26, 1, 2, 3]),
+        ]);
+        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
@@ -365,9 +379,10 @@ mod tests {
             ),
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
+            (SiteChange::Refit { entity, kind: MachineId(5) }, &[19, 172, 2, 5]),
             (SiteChange::Craft { entity, guild: Some(Guild::Weavers {}) }, &[20, 172, 2, 1, 2]),
         ]);
-        tags_with::<SiteChange>(18, &[(20, 20)]);
+        tags_with::<SiteChange>(19, &[(20, 20)]);
         tags::<Filter>(6);
     }
 
