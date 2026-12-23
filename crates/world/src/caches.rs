@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 /// How near to a chest one has to come, over the ground and in height.
 const REACH_MM: u64 = 1600;
-const HIGHER_MM: i32 = 1500;
+const HIGHER_MM: u32 = 1500;
 
 /// The emptied chests, by where they are, with the step at which each is full again.
 pub(crate) type Emptied = BTreeMap<(i32, i32, i32), u64>;
@@ -32,7 +32,7 @@ impl World {
         if !spots.iter().any(|s| s.kind == "cache") {
             return;
         }
-        // Raiders from elsewhere take nothing with them that their own world doesn't know of.
+        // Who is on a raid takes nothing on the way.
         let there: Vec<(PlayerId, Pos)> = self
             .players
             .all()
@@ -43,7 +43,7 @@ impl World {
         for (player, pos) in there {
             for spot in spots.iter().filter(|s| s.kind == "cache") {
                 let at = spot.pos;
-                let near = Pos::new(at.x, pos.y, at.z).within(pos, REACH_MM) && (pos.y - at.y).abs() <= HIGHER_MM;
+                let near = Pos::new(at.x, pos.y, at.z).within(pos, REACH_MM) && pos.y.abs_diff(at.y) <= HIGHER_MM;
                 if near && !self.cache_is_empty(at) {
                     self.open_cache(player, at, &spot.place, spot.tier);
                 }
