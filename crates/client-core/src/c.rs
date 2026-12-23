@@ -91,6 +91,12 @@ c_structs! {
         pub via_count: usize,
     }
 
+    pub struct FfSettlement {
+        pub x: i32,
+        pub z: i32,
+        pub town: u32,
+    }
+
     pub struct FfVehicle {
         pub entity: u32,
         pub team: u32,
@@ -1754,6 +1760,25 @@ pub unsafe extern "C" fn ff_click(client: *mut FfClient) -> u32 {
 #[no_mangle]
 pub unsafe extern "C" fn ff_height(client: *mut FfClient, x: i32, z: i32) -> i32 {
     unsafe { with(client, 0, |c| c.client.land().height(x, z)) }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_settlements(client: *mut FfClient, out: *mut FfSettlement, room: usize) -> usize {
+    unsafe {
+        with(client, 0, |c| {
+            let places = c.client.land().places().iter().filter(|p| matches!(p.kind.as_str(), "town" | "village"));
+            let mut count = 0;
+            for p in places {
+                if count < room && !out.is_null() {
+                    out.add(count).write(FfSettlement { x: p.x, z: p.z, town: u32::from(p.kind == "town") });
+                }
+                count += 1;
+            }
+            count
+        })
+    }
 }
 
 /// # Safety

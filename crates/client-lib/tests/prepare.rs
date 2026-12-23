@@ -149,3 +149,16 @@ fn the_factory_behind_the_menu_stands_on_the_real_land() {
     let mut client = Client::offline_on(content, Arc::new(land));
     ff_game::prepare(&mut client, include_str!("../../../unreal/Data/menu.json")).unwrap();
 }
+
+/// The yards with dogs and geese of `make.py act` can be built.
+#[test]
+fn the_film_of_the_yards_can_be_prepared() {
+    ff_game::prepare(&mut game(), include_str!("../../../unreal/Data/yards.json")).unwrap();
+}
+
+/// The made-up land has no village, and the film of one says so.
+#[test]
+fn standing_in_a_village_needs_a_map_with_one() {
+    let why = ff_game::prepare(&mut game(), include_str!("../../../unreal/Data/villagers.json")).unwrap_err();
+    assert!(why.contains("no village"), "{why}");
+}
