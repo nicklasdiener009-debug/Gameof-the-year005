@@ -108,6 +108,9 @@ messages! {
         /// `leaves` the step at which the exit lets this player out. `chests` are those
         /// within reach of the eye, 10 m: number, item and how many.
         39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
+        /// The chests of the big map that are empty and near, whenever that changes: where
+        /// each stands. The list replaces the one before.
+        47 EmptyChests { at: Vec<Pos> } Reliable 1024;
     }
 }
 
@@ -585,6 +588,7 @@ impl ServerMessage {
             Self::Welcome { code, .. } => code.fits(),
             Self::Party { ready, .. } => ready.len() <= MOST_PARTY,
             Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
+            Self::EmptyChests { at } => at.len() <= MOST_CHESTS,
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }

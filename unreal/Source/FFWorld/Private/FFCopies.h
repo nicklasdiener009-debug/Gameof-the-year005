@@ -45,6 +45,8 @@ struct FFFCopies
 	/// In cm; 0 is as far as it is seen.
 	float Reach = 0.f;
 	bool Shadow = true;
+	/// Single copies may be moved later.
+	bool Moves = false;
 	/// A simpler shape that is never seen, but may throw the shadow instead.
 	UStaticMesh* Shade = nullptr;
 

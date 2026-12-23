@@ -42,7 +42,7 @@ pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{Cart, Happened, Me, Note, Other, Parcel, Party, RoundNews, State, Vehicle};
 
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
-use ff_base::StateHash;
+use ff_base::{Pos, StateHash};
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
 use ff_hands::Setting;
@@ -242,6 +242,11 @@ impl Client {
     }
 
     /// The round one is in, with the chests nearby.
+    /// Where the chests of the big map stand that are empty, near the player.
+    pub fn empty_chests(&self) -> &[Pos] {
+        &self.view.empty_chests
+    }
+
     pub fn round(&self) -> Option<&RoundNews> {
         self.view.round.as_ref()
     }

@@ -535,6 +535,7 @@ impl Online {
             ServerMessage::Round { exits_open, ends, leaves, chests } => {
                 view.round = Some(RoundNews { exits_open, ends, leaves, chests });
             }
+            ServerMessage::EmptyChests { at } => view.empty_chests = at,
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
