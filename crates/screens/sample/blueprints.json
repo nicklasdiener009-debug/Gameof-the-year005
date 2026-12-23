@@ -1,0 +1,27 @@
+{
+	"keeps": true,
+	"damaged": false,
+	"full": false,
+	"entries": [
+		{"id": 1, "name": "Iron bars, six hearths", "pieces": 38},
+		{"id": 2, "name": "Peg benches", "pieces": 14},
+		{"id": 3, "name": "Gatehouse", "pieces": 61}
+	],
+	"chosen": {
+		"id": 1, "name": "Iron bars, six hearths", "pieces": 38, "size": [17.5, 9, 4],
+		"made_of": [
+			{"kind": "machine", "id": "hearth", "count": 6},
+			{"kind": "transport", "id": "splitter", "count": 6},
+			{"kind": "transport", "id": "merger", "count": 6},
+			{"kind": "transport", "id": "belt_1", "count": 20}
+		],
+		"cost": [
+			{"item": "plank", "need": 96, "have": 140},
+			{"item": "iron_bar", "need": 36, "have": 12},
+			{"item": "nail", "need": 48, "have": 48},
+			{"item": "rope", "need": 20, "have": 3}
+		],
+		"locked": [], "text": "factory fighter blueprint 1"
+	},
+	"hand": {"pieces": 9}
+}

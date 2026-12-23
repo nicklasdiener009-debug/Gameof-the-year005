@@ -8,7 +8,7 @@ Two goals: teams and players don't all play the same, and the factory is at leas
 - It gives something and takes something. Nothing is best everywhere, and `content/` checks it.
 - No character levels, no experience, no extra hours. The 100-hour target stays.
 - The fight promises stay: a right guard always holds, strikes are readable, no kill from one blow (at most 45 of 100 life per blow, checked).
-- The factory makes no weapons and no armour. It makes what keeps them and you going.
+- Plain weapons and work clothes are free. The factory makes armour, fine weapons, ammunition and what keeps them and you going (changed 2026-12-23).
 - Nothing chosen = today's game. Old saves load and old replays give the same result.
 
 ## Factory (the main thing)
@@ -21,7 +21,7 @@ Two factories at the same stage should look and run differently.
 | Weavers | looms and vats need fewer inputs |
 | Millwrights | wheels and engines give more force |
 | Carters | carts and belts carry more |
-| Alchemists | by-products become useful goods |
+| Alchemists | more out of recipes that leave something over |
 
 - **Machine slots:** tool, drive and mount (28 parts, `source/parts.txt`). Fast and hungry, slow and thrifty, more buffer, harder to steal from. Designed, not yet in the game; the biggest gain.
 - **Recipes:** alternates found on expeditions (`source/alternates.txt`): short chain with more ore, or long chain with less. A team can't find them all quickly, so trade and travel matter.
@@ -184,3 +184,8 @@ Seasons and events come from the world's seed and time, so every player and the 
 
 ## Architecture
 No rebuild needed. Flying things (arrows, flasks, spells) and fighting from horseback are new parts of the fight code, the largest work here. Two new things. Each player has a guild, and each machine remembers the guild it was tuned with (one small number in the save). **Gear is owned piece by piece** (kind, colour, fittings, wear), while goods stay plain counts. It lives with the player on the server and needs a new save section and new commands (take numbers first). Before gear travels between worlds or is stolen, it goes through the same checked transfer as items.
+
+**2026-12-23, maker's marks, first part.** Every team has one of 12 marks, by its number until it chooses another on the stage screen (a team's own choice, no two teams alike). It stands on a sign by each of the team's machines, so visitors and raiders see whose work it is. Told to clients in `TeamNews`, saved in section 22, written only once a team has chosen (old saves load). Goods are plain counts and gear is not yet owned piece by piece, so marks on single pieces come with that. The shapes are `content/crests.json`, read by the menus and by the stand-in signs.
+
+## 2026-12-23: the three late-stage machines
+The Fractionating Tower has one recipe for each product of rock oil that it favours, so choosing the product is choosing the recipe. The Clockwork Assembler makes four of a fine work at once from four inputs, more slowly than the Grand Workshop. The Pattern Loom holds up to three of the weaving recipes (`pattern` in its data) and takes them in turn: choosing a recipe adds it, choosing it again takes it out, so no new command or screen was needed. It waits on the recipe whose turn it is. Only a machine with `pattern` writes the further recipes into the save, so older saves load unchanged.

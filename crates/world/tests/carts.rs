@@ -198,9 +198,13 @@ fn a_wall_across_the_road_stops_it_until_it_is_gone() {
     let kind = kind(f.g.w.content(), "timber_wall");
     afford(&mut f.g, &kind);
     let wall = f.g.place("timber_wall", x, z, 1);
-    // A new route doesn't go through it, but around it.
+    // A new route doesn't go through it, but around it. Points that a player chose stay.
     f.at(mine);
-    assert_eq!(f.set(f.stops()), Err(Refusal::Blocked {}));
+    let mut through = f.stops();
+    through[0].via = vec![Pos::new(x, 0, z)];
+    assert_eq!(f.set(through), Err(Refusal::Blocked {}));
+    let found = f.set(f.stops()).unwrap();
+    assert!(!f.g.w.carts().route(found).unwrap().stops[0].via.is_empty());
     let mut around = f.stops();
     let point = |z| Pos::new(x, -5, z);
     around[0].via = vec![point(z + 12_000)];

@@ -26,8 +26,8 @@ jobs:
             rust-
       - run: rustup toolchain install   # reads rust-toolchain.toml
       - run: python3 tools/ci/check.py --setup
-      - run: python3 tools/ci/check.py --machine lint rust
-      - run: python3 tools/ci/check.py --machine server
+      - run: python3 tools/ci/check.py --machine lint rust rust-client
+      - run: python3 tools/ci/check.py --machine server server-2 server-3
       - run: python3 tools/ci/check.py --machine quick bots
       - run: ../../.venv/bin/python -m pytest -q . --slow   # the first two stages, and 25 crashing players
         working-directory: tools/bots
@@ -40,9 +40,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install   # reads rust-toolchain.toml
-      - run: python3 -m venv .venv && .venv/bin/python -m pip install -q numpy==2.5.5 scipy==1.18.1
+      - run: python3 -m venv .venv && .venv/bin/python -m pip install -q numpy==2.5.5 scipy==1.18.1 pillow==13.0.0
       - run: .venv/bin/python world/build_map.py "$RUNNER_TEMP/world.ffmap"
       - run: .venv/bin/python world/build_abbey.py "$RUNNER_TEMP/abbey.ffmap"
-      - run: FF_MAP="$RUNNER_TEMP/world.ffmap" FF_ABBEY="$RUNNER_TEMP/abbey.ffmap" cargo test --release -p ff-terrain --test playable -- --ignored
+      - run: FF_MAP="$RUNNER_TEMP/world.ffmap" FF_ABBEY="$RUNNER_TEMP/abbey.ffmap" cargo test --release -p ff-terrain --test playable -- --ignored --skip the_extraction_map
       - run: FF_MAP="$RUNNER_TEMP/world.ffmap" cargo test --release -p ff-world --test first_minute -- --ignored
+      - run: .venv/bin/python world/build_extraction.py "$RUNNER_TEMP/extraction" --pack
+      - run: |
+          for map in abbey salt_mine kings_road; do
+            export FF_EXTRACTION="$RUNNER_TEMP/extraction/$map.ffmap"
+            cargo test --release -p ff-terrain --test playable -- --ignored the_extraction_map
+            cargo test --release -p ff-world --test extraction -- --ignored
+          done
       - run: cargo test --release -p ff-ledger --test crossing -- --ignored   # 10,000 trips between worlds, with crashes

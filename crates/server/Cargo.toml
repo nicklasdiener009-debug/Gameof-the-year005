@@ -19,8 +19,13 @@ ff-world = { path = "../world" }
 ff-terrain = { path = "../terrain" }
 ff-save = { path = "../save" }
 ff-protocol = { path = "../protocol" }
+ff-expeditions = { path = "../expeditions" }
+ff-ledger = { path = "../ledger" }
+ff-trips = { path = "../trips" }
+ff-raids = { path = "../raids" }
 ff-net = { path = "../net" }
 
 [dev-dependencies]
+ff-lobby = { path = "../lobby" }
 ff-client-core = { path = "../client-core" }
 ff-net = { path = "../net", features = ["relay"] }

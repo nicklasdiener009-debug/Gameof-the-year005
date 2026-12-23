@@ -19,6 +19,7 @@ use ff_terrain::Map;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::ffi::{c_char, CStr, CString};
+use std::mem::offset_of;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
@@ -215,6 +216,7 @@ pub struct FfHears {
     volumes: [f32; 5],
     rain: f32,
     music: f32,
+    scene: u32,
 }
 
 /// Lets no panic out to the engine.
@@ -267,14 +269,16 @@ pub unsafe extern "C" fn ff_sound_hear(sound: *mut FfSound, client: *mut FfClien
         rain: sky(now.rain),
         volumes: Volumes { all, people, factory, around, menus },
         music: share(now.music),
+        menu: now.scene == 1,
     };
     if now.size as usize != size_of::<FfHears>() {
         return BAD_CALL;
     }
     // SAFETY: the frame and what it points to stay until the next update.
-    let (notes, doors) = unsafe {
+    let (notes, doors, blows) = unsafe {
         let Some(f) = ff_frame(client).as_ref() else { return BAD_CALL };
-        (listed(f.notes, f.note_count), listed(f.doors, f.door_count))
+        let blows = f.fights.as_ref().map_or(&[][..], |f| listed(f.blows, f.blow_count));
+        (listed(f.notes, f.note_count), listed(f.doors, f.door_count), blows)
     };
     // SAFETY: as above.
     unsafe {
@@ -282,6 +286,7 @@ pub unsafe extern "C" fn ff_sound_hear(sound: *mut FfSound, client: *mut FfClien
             let kept = c.guest.as_ref().and_then(|g| g.downcast_ref::<Guest>());
             sound.0.hear(&c.client, kept.map(|g| &g.drawing), &built, &gone, &hears);
             sound.0.told(&c.client, notes, doors, &built);
+            sound.0.fought(&c.client, blows);
             0
         })
     }
@@ -413,6 +418,8 @@ pub struct FfStartHow {
     folder: *const c_char,
     map: *const u8,
     map_size: usize,
+    round_map: *const u8,
+    round_map_size: usize,
 }
 
 /// # Safety
@@ -426,7 +433,8 @@ pub unsafe extern "C" fn ff_start_open(
 ) -> *mut FfStart {
     let make = || -> Result<Lobby, String> {
         // SAFETY: the caller passes a struct whose first field says how large it is, or null.
-        let how = unsafe { read_sized(how, size_of::<FfStartHow>()) }.filter(|_| version == ff_client_core::c::VERSION);
+        let how = unsafe { read_sized(how, offset_of!(FfStartHow, round_map)) }
+            .filter(|_| version == ff_client_core::c::VERSION);
         let how = how.ok_or("the header and the library do not belong together")?;
         // SAFETY: the caller passes a text that ends with a zero, or null.
         let folder = unsafe { read_text(how.folder) }.filter(|f| !f.is_empty()).ok_or("the folder is missing")?;
@@ -438,7 +446,14 @@ pub unsafe extern "C" fn ff_start_open(
             let bytes = unsafe { std::slice::from_raw_parts(how.map, how.map_size) };
             Map::from_pack(&content, bytes).map_err(|e| format!("the map can't be read: {e}"))?
         };
-        Lobby::new(folder.into(), content, Arc::new(land))
+        let lobby = Lobby::new(folder.into(), content.clone(), Arc::new(land))?;
+        if how.round_map.is_null() {
+            return Ok(lobby);
+        }
+        // SAFETY: the caller has `round_map_size` bytes at `round_map`.
+        let bytes = unsafe { std::slice::from_raw_parts(how.round_map, how.round_map_size) };
+        let round = Map::from_pack(&content, bytes).map_err(|e| format!("the map of the rounds can't be read: {e}"))?;
+        Ok(lobby.with_round_land(Arc::new(round)))
     };
     match calm(Err("a mistake inside the library".into()), make) {
         Ok(lobby) => Box::into_raw(Box::new(FfStart(lobby))),
@@ -561,7 +576,12 @@ pub unsafe extern "C" fn ff_weather(client: *mut FfClient, held: *const c_char, 
     // SAFETY: it is as large as it says.
     let (Ok(held), Some(out)) = (held, unsafe { out.as_mut() }) else { return BAD_CALL };
     // SAFETY: the caller passes a handle that is open, or null.
-    let made = unsafe { with(client, None, |c| weather(c.client.moment().0, held).ok()) };
+    let made = unsafe {
+        with(client, None, |c| {
+            let tick = c.client.moment().0;
+            weather(tick, c.client.content().season_look(tick), held).ok()
+        })
+    };
     made.map_or(BAD_CALL, |w| {
         *out = w;
         0

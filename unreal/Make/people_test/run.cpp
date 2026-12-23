@@ -1,5 +1,5 @@
 // Lets the bodies of Source/FFPeople walk and work without the engine, and says how well they do. See test_people.py.
-//     run motion.bin read|walk|works|doings|steady|speeds|apron|idle|reach|climb|between|cost PICTURES_A_SECOND
+//     run motion.bin read|walk|works|doings|steady|speeds|apron|idle|reach|climb|between|cost|fight PICTURES_A_SECOND
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -455,6 +455,39 @@ static int Cost(const Moves& M, float Rate)
 	return 0;
 }
 
+/// Every weapon swung round: how far the grip is from where the rules have the hand, and the blade from its line.
+static int Fought(const Moves& M, float Rate)
+{
+	float Off = 0, Turned = 0, Left = 0, Chest = 0;
+	for (const uint32_t Weapon : {0u, 1u, 3u, 4u})
+	{
+		PersonPose Body(M, 7);
+		Seen S;
+		S.Seconds = 1 / Rate;
+		for (int Step = 0; Step < 90; ++Step)
+		{
+			FfSword Is{};
+			Is.yaw = 40 * std::sin(Step * 0.1f);
+			Is.pitch = 25 + 30 * std::cos(Step * 0.07f);
+			S.Fight = Held(Is);
+			S.Fight.Weapon = Weapon;
+			Body.Step(S);
+			const Place Held_ = M.Wielded(Body.Now);
+			const Vec Guard = Weapon == 4 ? S.Fight.Hand + S.Fight.Way * RightGrip : S.Fight.Hand;
+			Off = std::max(Off, (Held_.P - Guard).Length());
+			Turned = std::max(Turned, std::acos(std::min(1.f, (Held_.R * Vec{0, 1, 0}).Dot(S.Fight.Way))));
+			if (Weapon < 3)
+			{
+				const Vec Other = Body.Now[M.KeyBone[HandL]].P, Right = Body.Now[M.KeyBone[HandR]].P;
+				Left = std::max(Left, (Other - Right).Length());
+			}
+			Chest = std::max(Chest, std::abs(Body.Now[M.KeyBone[Spine3]].R.Dot(M.Rest[M.KeyBone[Spine3]].R)));
+		}
+	}
+	std::printf("{\"off\": %f, \"turned\": %f, \"hands\": %f, \"chest\": %f}\n", Off, Turned, Left, Chest);
+	return 0;
+}
+
 int main(int Count, char** Args)
 {
 	if (Count < 4) { return 1; }
@@ -464,6 +497,7 @@ int main(int Count, char** Args)
 	std::string Why;
 	if (!M.Read(Bytes.data(), Bytes.size(), Why)) { std::fprintf(stderr, "%s\n", Why.c_str()); return 2; }
 	const float Rate = float(std::atof(Args[3]));
+	if (!std::strcmp(Args[2], "fight")) { return Fought(M, Rate); }
 	if (!std::strcmp(Args[2], "walk")) { return Walked(M, Rate); }
 	if (!std::strcmp(Args[2], "works")) { return Worked(M, Rate); }
 	if (!std::strcmp(Args[2], "steady")) { return Steady(M, Rate); }

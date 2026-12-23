@@ -4,7 +4,7 @@ use crate::section::{Section, MOST_PIECES};
 use crate::{Hit, Scene, Socket, Thing, What};
 use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
 use ff_base::Pos;
-use ff_content::{Content, Flow, PortKind, RecipeId, TransportId, TransportKind};
+use ff_content::{Content, Flow, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
@@ -191,6 +191,10 @@ impl Tool {
             self.corner = look.hit.map(|h| h.point);
             return self.corner.is_some();
         }
+        // Setting a better mine over one is a single click, never a row.
+        if matches!(proposal.commands[..], [PlayerCommand::Refit { .. }]) {
+            return false;
+        }
         if let Ghost::Block { kind, places, .. } = &proposal.ghost {
             if matches!(kind, BuildKind::Vehicle { .. }) {
                 return false;
@@ -294,6 +298,9 @@ impl Tool {
             }
             Choice::Block(kind) => {
                 let (size, _) = body_of(content, kind)?;
+                if let Some(refit) = refit(content, scene, look, kind) {
+                    return Some(refit);
+                }
                 if self.row.is_some() {
                     return Some(self.placed(kind, self.row_from(content, look, kind, size), size));
                 }
@@ -713,6 +720,22 @@ fn swap(content: &Content, scene: &Scene, look: &Look, kind: TransportId) -> Opt
     (fits && *was != kind).then(|| {
         let ghost = Ghost::Line { kind, points: points.clone(), from: None, to: None };
         Proposal::new(ghost, vec![PlayerCommand::Replace { entity, kind }])
+    })
+}
+
+/// A mine in hand, pointed at one of another kind: a click sets it over the old one, which
+/// keeps its place, belts and shafts.
+fn refit(content: &Content, scene: &Scene, look: &Look, kind: &BuildKind) -> Option<Proposal> {
+    let BuildKind::Machine { id } = *kind else { return None };
+    let entity = look.hit?.entity?;
+    let What::Block { kind: BuildKind::Machine { id: was }, pos, turn } = &scene.get(entity)?.what else {
+        return None;
+    };
+    let digs = |m| content.machine(m).is_some_and(|m| m.kind == MachineKind::Extractor);
+    (digs(id) && digs(*was) && id != *was).then(|| {
+        let size = content.machine(id).map(|m| m.size).unwrap_or_default();
+        let ghost = Ghost::Block { kind: kind.clone(), places: vec![*pos], turn: *turn, size };
+        Proposal::new(ghost, vec![PlayerCommand::Refit { entity, kind: id }])
     })
 }
 

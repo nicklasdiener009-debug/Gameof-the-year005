@@ -174,9 +174,19 @@ def models():
     run(sys.executable, HERE / "Make/prepare.py")
 
 
+def expedition_land(core):
+    """The map of the expeditions, which every player's game and the host's server read. Not in git: it is made here."""
+    target = HERE / "Data/Made/abbey.ffmap"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    made = subprocess.run([sys.executable, str(core / "world/build_abbey.py"), str(target)])
+    if made.returncode:
+        print("make.py: no map of the expeditions (world/build_abbey.py needs numpy and scipy): nobody can set off")
+
+
 def library():
     """The game's library: crates/client-lib, with the menus in it."""
     core = Path(os.environ.get("FF_CORE", ROOT))
+    expedition_land(core)
     file = {"Mac": "libff_game.dylib", "Win64": "ff_game.dll", "Linux": "libff_game.so"}[SYSTEM]
     target = HERE / "Library" / SYSTEM / file
     if not shutil.which("cargo"):

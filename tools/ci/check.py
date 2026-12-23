@@ -43,7 +43,8 @@ def python():
 
 def run(*command, folder=ROOT):
     result = subprocess.run(command, cwd=folder, text=True, capture_output=True)
-    return [] if result.returncode == 0 else [f"$ {' '.join(map(str, command))}\n{(result.stdout + result.stderr)[-6000:]}"]
+    # Which test failed is on stdout; a long log on stderr must not push it out.
+    return [] if result.returncode == 0 else [f"$ {' '.join(map(str, command))}\n{result.stderr[-3000:]}{result.stdout[-5000:]}"]
 
 
 def without_comments_and_text(code):
@@ -57,9 +58,19 @@ def check_lint(root=ROOT):
             or run("cargo", "clippy", "--workspace", "--all-targets", "--quiet", "--", "-D", "warnings", folder=root))
 
 
+# The crates of the game client. Their tests build the drawing libraries, so GitHub gives them a machine of their own.
+CLIENT_CRATES = ("ff-client-core", "ff-client-lib", "ff-drawing", "ff-menus", "ff-screens", "ff-sound")
+
+
 def check_rust(root=ROOT):
-    """The tests of all crates but the server, whose tests are the step below."""
-    return run("cargo", "test", "--workspace", "--exclude", "ff-server", "--quiet", folder=root)
+    """The tests of all crates but the client's and the server, whose tests are the steps below."""
+    excluded = [word for name in ("ff-server", *CLIENT_CRATES) for word in ("--exclude", name)]
+    return run("cargo", "test", "--workspace", *excluded, "--quiet", folder=root)
+
+
+def check_rust_client(root=ROOT):
+    named = [word for name in CLIENT_CRATES for word in ("-p", name)]
+    return run("cargo", "test", *named, "--quiet", folder=root)
 
 
 def server_programs(root=ROOT):
@@ -69,21 +80,42 @@ def server_programs(root=ROOT):
     return [["--lib"], ["--bins"], *(["--test", t["name"]] for t in targets if t["kind"] == ["test"])]
 
 
-def check_server(root=ROOT):
-    """Real servers and players. They mostly wait for a clock, so these programs run side by side."""
+# The server's tests take longest and mostly wait for a clock, so GitHub divides them over three machines. These
+# are the long ones of the second and third; the first runs every program that is not named here, a new one too.
+SERVER_PARTS = (("old_saves", "raid_hour", "yards", "cheats"),
+                ("killed", "farms", "power_grid", "late_machines"))
+
+
+def in_part(program, part):
+    name = program[-1]
+    if part:
+        return name in SERVER_PARTS[part - 1]
+    return not any(name in names for names in SERVER_PARTS)
+
+
+def check_server(root=ROOT, part=0):
+    """Real servers and players. They mostly wait for a clock, so `waits` runs beside the others."""
     # The examples in the documentation are compiled when they run, and that would disturb those who keep time.
     problems = (run("cargo", "test", "-p", "ff-server", "--no-run", "--quiet", folder=root)
-                or run("cargo", "test", "-p", "ff-server", "--doc", "--quiet", folder=root))
+                or (run("cargo", "test", "-p", "ff-server", "--doc", "--quiet", folder=root) if part == 0 else []))
     if problems:
         return problems
     def one_by_one(programs, *how):
         return sum((run("cargo", "test", "-p", "ff-server", "--quiet", *which, "--", *how, folder=root) for which in programs), [])
-    programs = server_programs(root)
-    # `waits` is as long as all others together, and more of its tests run at once than there are cores, because
-    # they mostly wait. No more than two programs side by side: they measure time, and a busy machine disturbs them.
+    programs = [p for p in server_programs(root) if in_part(p, part)]
+    # More of the tests of `waits` run at once than there are cores, because they mostly wait. No more than two
+    # programs side by side: they measure time, and a busy machine disturbs them.
     with ThreadPoolExecutor() as pool:
         waits = pool.submit(one_by_one, [p for p in programs if p[-1] == "waits"], "--test-threads=8")
         return one_by_one([p for p in programs if p[-1] != "waits"]) + waits.result()
+
+
+def check_server_2(root=ROOT):
+    return check_server(root, 1)
+
+
+def check_server_3(root=ROOT):
+    return check_server(root, 2)
 
 
 def check_client_rust(root=ROOT):
@@ -334,9 +366,12 @@ def check_self(root=ROOT):
 
 
 STEPS = {"files": check_files, "secrets": check_secrets, "deps": check_deps, "simulation": check_simulation, "assets": check_assets, "engine": check_engine, "unreal": check_unreal,
-         "self": check_self, "lint": check_lint, "rust": check_rust, "server": check_server, "client-rust": check_client_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "bots": check_bots, "netsim": check_netsim,
+         "self": check_self, "lint": check_lint, "rust": check_rust, "rust-client": check_rust_client,
+         "server": check_server, "server-2": check_server_2, "server-3": check_server_3, "client-rust": check_client_rust, "content": check_content, "proofs": check_proofs, "tools": check_tools, "bots": check_bots, "netsim": check_netsim,
          "screens": check_screens, "budget": check_budget}
 ALONE = ("netsim", "budget")
+# On one computer these follow each other, so that no more server programs run at once than on GitHub.
+IN_TURN = ("server", "server-2", "server-3")
 # These read every file, take seconds, and run on every change.
 ALWAYS = ("files", "secrets", "deps", "simulation", "assets", "engine", "unreal", "self")
 # GitHub divides the steps over these machines, side by side. Each step is on exactly one (test_check.py).
@@ -344,7 +379,10 @@ MACHINES = {
     "quick": (*ALWAYS, "content", "proofs", "tools"),   # needs no Rust
     "lint": ("lint", "screens", "client-rust", "netsim", "budget"),
     "rust": ("rust",),
+    "rust-client": ("rust-client",),
     "server": ("server",),
+    "server-2": ("server-2",),
+    "server-3": ("server-3",),
     "bots": ("bots",),
 }
 # What a change in these places can affect, besides ALWAYS; the first line that fits counts. Any other
@@ -355,6 +393,7 @@ AFFECTS = (
     (r"docs/.*|[^/]*\.md$", ()),
     (r"assets/source/", ()),            # model scripts; nothing that is checked reads them
     (r"assets/(?!assets\.json)", ("tools",)),
+    (r"unreal/Source/FFPlayer/Private/FFKeys\.cpp$", tuple(STEPS)),   # a menus test reads the keys from it
     (r"unreal/(?!Data/)", ("tools",)),   # its C++ is compiled by hand before merging
     (r"world/", ("tools",)),
 )
@@ -406,7 +445,8 @@ def main(names):
     # The steps don't depend on each other, so they run side by side, except those that measure time.
     names = [n for n in names or STEPS if n in wanted]
     with ThreadPoolExecutor() as pool:
-        results = list(pool.map(timed, [n for n in names if n not in ALONE]))
+        turns = pool.submit(lambda: [timed(n) for n in names if n in IN_TURN])
+        results = list(pool.map(timed, [n for n in names if n not in ALONE + IN_TURN])) + turns.result()
     results += [timed(n) for n in names if n in ALONE]
     for name, problems, seconds in results:
         print(f"{'RED  ' if problems else 'green'} {name:<11} {seconds:6.1f} s")

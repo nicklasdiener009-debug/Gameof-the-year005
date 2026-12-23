@@ -4,17 +4,28 @@
 
 use crate::commands::Who;
 use crate::World;
-use ff_api::{Audience, BuildKind, EntityId, Event, PlayerId, Refusal, SiteId, TeamId};
-use ff_base::Pos;
+use ff_api::{
+    Audience, Box3, BuildKind, EntityId, Event, Ground, PlayerId, Refusal, SiteChange, SiteId, Solids, TeamId,
+};
+use ff_base::{Pos, TICKS_PER_SECOND};
 use ff_building::{Built, Shape};
 use ff_content::ItemId;
+use ff_players::{body, Input};
 use ff_raids::{Beating, Sign, Standing, Tool, Trick};
 use std::collections::BTreeSet;
 
 /// So near to the middle of a tripwire one has walked into it.
 const WIRE_MM: u64 = 2500;
+/// Where geese and dogs live.
+const ANIMAL_HOMES: [&str; 2] = ["goose_pen", "kennel"];
+/// What geese and dogs eat.
+const FODDER: &str = "fodder";
+/// From the middle of a homing stone to where one arrives beside it.
+const BESIDE_MM: i32 = 1500;
 /// Who wears them gets closer to geese.
 const SOFT_BOOTS: &str = "soft_boots";
+/// So far above or below the top of a trap feet still tread on it.
+const TREAD_MM: i32 = 200;
 
 pub(crate) struct Placed {
     pub on: Standing,
@@ -24,6 +35,7 @@ pub(crate) struct Placed {
 fn trick(item: &str) -> Option<Trick> {
     Some(match item {
         "wire_cutters" => Trick::Cutters {},
+        "plank" => Trick::Board {},
         "clapper_felt" => Trick::Felt {},
         "smoke_pot" => Trick::Smoke {},
         "drowsy_bait" => Trick::Bait {},
@@ -35,20 +47,52 @@ fn trick(item: &str) -> Option<Trick> {
 }
 
 impl World {
+    /// Whether a thing of this kind is a defence tool, of which a site holds only so many.
+    pub(crate) fn is_defence(&self, kind: &BuildKind) -> bool {
+        match *kind {
+            BuildKind::Structure { id } => self
+                .content
+                .structure(id)
+                .is_some_and(|s| matches!(s.id.as_str(), "tripwire" | "alarm_bell" | "mirror_tower" | "portcullis")),
+            BuildKind::Machine { id } => {
+                self.content.machine(id).is_some_and(|m| matches!(m.id.as_str(), "goose_pen" | "kennel"))
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn tools_at(&self, site: SiteId) -> u32 {
+        // A false key part counts too.
+        let standing = self.building.all().filter(|(id, b)| {
+            b.site == site
+                && (self.hours.decoys.contains(id)
+                    || matches!(b.shape, Shape::Block { ref kind, .. } if self.is_defence(kind)))
+        });
+        standing.count() as u32
+    }
+
     /// What a raider could work on, if this is such a thing. A real machine only counts
     /// with `real`: asking the factory about every machine would cost too much each tick.
     fn tool(&self, id: EntityId, built: &Built, real: bool) -> Option<Placed> {
         let Shape::Block { ref kind, pos, .. } = built.shape else { return None };
+        if real && self.hours.decoys.contains(&id) {
+            let on = Standing { id, tool: Tool::FalseHeart {}, site: built.site, owner: built.team };
+            return Some(Placed { on, pos });
+        }
         let tool = match *kind {
             BuildKind::Structure { id } => match self.content.structure(id)?.id.as_str() {
                 "tripwire" => Tool::Tripwire {},
                 "alarm_bell" => Tool::Bell {},
                 "mirror_tower" => Tool::Mirror {},
                 "portcullis" => Tool::Portcullis {},
+                "spike_bed" => Tool::SpikeBed {},
+                "snare" => Tool::Snare {},
                 _ => return None,
             },
             BuildKind::Machine { id: machine } => match self.content.machine(machine)?.id.as_str() {
-                "goose_pen" => Tool::Geese {},
+                // A hungry animal warns nobody.
+                "goose_pen" if self.is_fed(id) => Tool::Geese {},
+                "kennel" if self.is_fed(id) => Tool::Dogs {},
                 "false_heart" => Tool::FalseHeart {},
                 // To a touchstone a machine with a key part is one too.
                 _ if real && self.factory.key_part(&self.content, id).is_some() => Tool::RealHeart {},
@@ -59,6 +103,43 @@ impl World {
         Some(Placed { on: Standing { id, tool, site: built.site, owner: built.team }, pos })
     }
 
+    /// The fodder that lies in a pen or kennel.
+    fn fodder_in(&self, id: EntityId) -> Option<ItemId> {
+        let fodder = self.content.find_item(FODDER)?;
+        let inside = self.factory.view(&self.content, id)?.inside;
+        inside.iter().any(|s| s.item == fodder && s.amount > 0).then_some(fodder)
+    }
+
+    fn is_fed(&self, id: EntityId) -> bool {
+        self.fodder_in(id).is_some()
+    }
+
+    pub(crate) fn is_animal_home(&self, shape: &Shape) -> bool {
+        let Shape::Block { kind: BuildKind::Machine { id }, .. } = shape else { return false };
+        ANIMAL_HOMES.iter().any(|home| self.content.find_machine(home) == Some(*id))
+    }
+
+    /// Every so often each goose pen and kennel eats one fodder.
+    pub(crate) fn feed_animals(&mut self) {
+        let every = self.hours.rules.fodder;
+        if every == 0 || !self.tick().is_multiple_of(every) {
+            return;
+        }
+        let hungry: Vec<(EntityId, SiteId, ItemId)> = self
+            .building
+            .all()
+            .filter(|(_, b)| self.is_animal_home(&b.shape))
+            .filter_map(|(id, b)| Some((id, b.site, self.fodder_in(id)?)))
+            .collect();
+        for (entity, site, item) in hungry {
+            let change = SiteChange::Take { entity, item, amount: 1 };
+            if self.factory.check(&self.content, site, &change).is_ok() {
+                self.change(site, change);
+                self.count(|b| &mut b.used, &[(item, 1)]);
+            }
+        }
+    }
+
     pub(crate) fn placed(&self, id: EntityId) -> Option<Placed> {
         self.tool(id, self.building.get(id)?, true)
     }
@@ -67,7 +148,7 @@ impl World {
         self.building.all().filter(move |(_, b)| b.team == team).filter_map(|(id, b)| self.tool(id, b, false))
     }
 
-    /// Wires, geese and watchtowers look out for raiders. Bells hear blows, see `bells_ring`.
+    /// Traps, wires, geese and watchtowers look out for raiders. Bells hear blows, see `bells_ring`.
     pub(crate) fn ring_alarms(&mut self) {
         let raiders: Vec<(PlayerId, TeamId)> = self.hours.raids.visitors().map(|(p, _, team)| (p, team)).collect();
         let teams: BTreeSet<TeamId> = raiders.iter().map(|(_, team)| *team).collect();
@@ -91,11 +172,15 @@ impl World {
                 for &(player, pos, soft) in &there {
                     let sign = match alarm.on.tool {
                         Tool::Tripwire {} if pos.within(alarm.pos, WIRE_MM) => Sign::Through,
+                        Tool::SpikeBed {} | Tool::Snare {} if self.steps_on(player, alarm.on.id) => Sign::Through,
                         Tool::Geese {} => Sign::Near { mm: alarm.pos.distance(pos), soft },
                         Tool::Mirror {} => Sign::Seen { mm: alarm.pos.distance(pos), raiders: count },
+                        Tool::Dogs {} => Sign::Scent { at: self.map.site_at(pos.x, pos.z) },
                         _ => continue,
                     };
-                    self.ring(player, alarm.on, sign, bell.map(|b| b.on.id));
+                    if self.ring(player, alarm.on, sign, bell.map(|b| b.on.id)) {
+                        self.spring(player, alarm.on.tool);
+                    }
                 }
             }
         }
@@ -110,13 +195,73 @@ impl World {
         }
     }
 
-    fn ring(&mut self, raider: PlayerId, on: Standing, sign: Sign, bell: Option<EntityId>) {
+    fn ring(&mut self, raider: PlayerId, on: Standing, sign: Sign, bell: Option<EntityId>) -> bool {
         let now = self.tick();
         let hours = &mut self.hours;
         if let Some(alarm) = hours.raids.notice(&hours.rules, now, raider, on, sign, bell) {
             let event = Event::AlarmRang { tool: alarm.tool, site: alarm.site, raiders: alarm.raiders };
             self.tell_team(on.owner, event);
+            return true;
         }
+        false
+    }
+
+    /// Whether the player's feet are on the trap. Who jumps it or rides over it is not.
+    fn steps_on(&self, player: PlayerId, trap: EntityId) -> bool {
+        let Some(Shape::Block { kind: BuildKind::Structure { id }, pos, turn, .. }) =
+            self.building.get(trap).map(|b| &b.shape)
+        else {
+            return false;
+        };
+        let Some(size) = self.content.structure(*id).map(|s| s.size) else { return false };
+        let space = Box3::standing(*pos, size, *turn);
+        let mounted = self.animals.all().any(|(_, m)| m.rider == Some(player));
+        self.players.get(player).is_some_and(|p| {
+            let at = p.pos;
+            !mounted
+                && (space.low.x..=space.high.x).contains(&at.x)
+                && (space.low.z..=space.high.z).contains(&at.z)
+                && (space.low.y - TREAD_MM..=space.high.y + TREAD_MM).contains(&at.y)
+        })
+    }
+
+    /// What a trap does to the raider who set it off.
+    fn spring(&mut self, raider: PlayerId, tool: Tool) {
+        match tool {
+            Tool::SpikeBed {} => self.spiked(raider),
+            Tool::Snare {} => {
+                self.hours.raids.stop_pulling(raider);
+                let turn = self.players.get(raider).map_or(0, |p| p.input.turn);
+                let _ = self.players.set_input(raider, Input { turn, ..Input::default() });
+                self.fights.stop_walking(raider);
+                self.stung(raider, 0);
+            }
+            _ => {}
+        }
+    }
+
+    /// Whether a snare has this player by the ankle now. Only snares that have just gone off
+    /// are looked at, so this is cheap enough to ask at every step a client sends.
+    pub(crate) fn is_snared(&self, player: PlayerId) -> bool {
+        let lasts = self.number("snare_hold_seconds", 5) * TICKS_PER_SECOND;
+        self.hours.raids.rang_within(self.tick(), lasts).any(|id| {
+            let snare = self.placed(id).is_some_and(|p| p.on.tool == Tool::Snare {});
+            snare && self.steps_on(player, id)
+        })
+    }
+
+    /// Whether this structure is a trap, which a site holds only so many of.
+    pub(crate) fn is_trap(&self, kind: &BuildKind) -> bool {
+        let BuildKind::Structure { id } = *kind else { return false };
+        self.content.structure(id).is_some_and(|s| matches!(s.id.as_str(), "spike_bed" | "snare"))
+    }
+
+    pub(crate) fn room_for_trap(&self, team: TeamId, site: SiteId) -> bool {
+        let traps = self.building.all().filter(|(_, b)| {
+            let Shape::Block { ref kind, .. } = b.shape else { return false };
+            b.team == team && b.site == site && self.is_trap(kind)
+        });
+        (traps.count() as u64) < self.number("traps_per_site", 4)
     }
 
     /// The item is used up as the work starts, whatever comes of it.
@@ -141,19 +286,72 @@ impl World {
         self.tell(player, Event::ToolBeaten { tool });
     }
 
-    /// The team needs a homing stone standing on land of its own.
-    pub(crate) fn use_homing_stone(&mut self, who: Who) -> Result<(), Refusal> {
-        let stone = self.content.find_machine("homing_stone");
-        let at_home = self.building.all().any(|(_, b)| {
-            let Shape::Block { kind: BuildKind::Machine { id }, pos, .. } = b.shape else { return false };
-            b.team == who.team && Some(id) == stone && self.owner(self.map.site_at(pos.x, pos.z)) == Some(who.team)
+    /// Where the homing stone of a team stands: the oldest one on land of its own.
+    fn homing_stone(&self, team: TeamId) -> Option<Pos> {
+        let stone = self.content.find_machine("homing_stone")?;
+        let own = |pos: Pos| self.owner(self.map.site_at(pos.x, pos.z)) == Some(team);
+        let stones = self.building.all().filter_map(|(id, b)| match b.shape {
+            Shape::Block { kind: BuildKind::Machine { id: kind }, pos, .. } if kind == stone && b.team == team => {
+                own(pos).then_some((id, pos))
+            }
+            _ => None,
         });
-        if !at_home {
+        stones.min_by_key(|(id, _)| *id).map(|(_, pos)| pos)
+    }
+
+    /// The team needs a homing stone standing on land of its own, and the raider keeps still.
+    pub(crate) fn use_homing_stone(&mut self, who: Who) -> Result<(), Refusal> {
+        if !self.hours.raids.visitors().any(|(player, ..)| player == who.id) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if self.homing_stone(who.team).is_none() {
             return Err(Refusal::NoSuchThing {});
+        }
+        // An input holds until the next one: who walks on would take the stone's time along.
+        if !self.players.get(who.id).is_some_and(|p| p.input.still()) {
+            return Err(Refusal::Busy {});
         }
         let now = self.tick();
         let hours = &mut self.hours;
-        hours.raids.go_home(&hours.rules, now, who.id)
+        hours.raids.go_home(&hours.rules, now, who.id)?;
+        let ticks = hours.rules.homing.min(u32::MAX.into()) as u32;
+        self.tell(who.id, Event::HomingBegun { ticks });
+        Ok(())
+    }
+
+    /// Runs a change to the world and tells those whose way home it broke off.
+    pub(crate) fn watch_homing<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> T {
+        let before: Vec<PlayerId> = self.hours.raids.homing().collect();
+        let done = change(self);
+        for player in before {
+            let raids = &self.hours.raids;
+            // Who is out of the raid arrived, fell or was sent home: that is told otherwise.
+            if raids.visitors().any(|(p, ..)| p == player) && raids.homing().all(|p| p != player) {
+                self.tell(player, Event::HomingBroken {});
+            }
+        }
+        done
+    }
+
+    fn is_free(&self, pos: Pos) -> bool {
+        let mut free = true;
+        (&*self.map, &self.building).solids(&body(pos), &mut |_| free = false);
+        free
+    }
+
+    /// Puts somebody who came home by stone beside it: the first side that is free.
+    pub(crate) fn arrive_at_stone(&mut self, player: PlayerId) {
+        let Some(team) = self.players.get(player).map(|p| p.team) else { return };
+        if let Some(stone) = self.homing_stone(team) {
+            let beside = [(0, BESIDE_MM), (BESIDE_MM, 0), (0, -BESIDE_MM), (-BESIDE_MM, 0)].map(|(x, z)| {
+                let (x, z) = (stone.x + x, stone.z + z);
+                Pos::new(x, stone.y.max(self.map.height(x, z)), z)
+            });
+            let free = beside.into_iter().find(|pos| self.is_free(*pos));
+            self.players.put(player, free.unwrap_or(beside[0]));
+            self.stand_free(player);
+        }
+        self.tell(player, Event::CameHome {});
     }
 
     /// Whether this is a portcullis that is down now.

@@ -2,7 +2,15 @@
 //! everything else, and says what it wants through `Next`.
 
 pub mod bag;
+pub mod blueprints;
 pub mod build;
+pub mod character;
+pub mod chat;
+pub mod clocks;
+pub mod contract;
+mod gate;
+pub mod gear;
+pub mod guild;
 pub mod health;
 pub mod hud;
 pub mod link;
@@ -16,4 +24,5 @@ pub mod settings;
 pub mod sheet;
 pub mod stage;
 pub mod start;
+pub mod trades;
 pub mod wall_store;

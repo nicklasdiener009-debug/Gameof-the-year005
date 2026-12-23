@@ -29,12 +29,15 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	const APawn* Pawn = Player ? Player->GetPawn() : nullptr;
 	UCameraComponent* Camera = Pawn && Player->GetViewTarget() == Pawn ? Pawn->FindComponentByClass<UCameraComponent>() : nullptr;
 	const bool bOwnEyes = Camera && Frame.me.player >= 0 && FVector::Dist(Camera->GetComponentLocation(), FFPlace::Vector(Frame.me.feet)) < EyesNear;
-	const Work Now = bOwnEyes ? FFPerson::Own(Frame) : Work{};
+	const FfSword* Sword = bOwnEyes ? FFPerson::SwordOf(Frame, uint32(Frame.me.player)) : nullptr;
+	const Work Now = bOwnEyes && !Sword ? FFPerson::Own(Frame) : Work{};
 	const bool bBusy = Now.What != Does::Nothing || Now.bCarries;
-	const float Before = In->ArmsUp;
-	In->ArmsUp = bOwnEyes ? FMath::FInterpConstantTo(In->ArmsUp, bBusy ? 1.f : 0.f, Time, bBusy ? 7.f : 4.f) : 0.f;
-	Arms->SetVisibility(In->ArmsUp > 0.f);
-	if (In->ArmsUp <= 0.f)
+	const float Before = Sword ? 0.f : In->ArmsUp;
+	In->ArmsUp = Sword ? 0.f : bOwnEyes ? FMath::FInterpConstantTo(In->ArmsUp, bBusy ? 1.f : 0.f, Time, bBusy ? 7.f : 4.f) : 0.f;
+	const bool bFights = Sword && Sword->doing != FF_LIES;
+	Arms->SetVisibility(bFights || In->ArmsUp > 0.f);
+	Tone(Arms, Frame.me.look);
+	if (!bFights && In->ArmsUp <= 0.f)
 	{
 		ArmsTool->SetVisibility(false);
 		return;
@@ -48,6 +51,27 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 		Camera->SetFirstPersonFieldOfView(Lens);
 		Camera->SetEnableFirstPersonScale(true);
 		Camera->SetFirstPersonScale(Smaller);
+	}
+	if (bFights)
+	{
+		// In a fight the hands are not led by the eyes: they are where the rules have the weapon, seen from wherever the eyes are.
+		Seen Fighter;
+		Fighter.Seconds = Time;
+		Fighter.Fight = FFPerson::Held(*Sword);
+		In->ArmsPose->Step(Fighter);
+		if (UFFPersonBody* Shown = Cast<UFFPersonBody>(Arms->GetAnimInstance()))
+		{
+			In->ArmsSuit.Fill(In->ArmsPose->Now, Shown->Bones);
+		}
+		UStaticMesh* Mesh = Weapon(Fighter.Fight.Weapon);
+		if (Mesh && ArmsTool->GetStaticMesh() != Mesh)
+		{
+			ArmsTool->SetStaticMesh(Mesh);
+		}
+		ArmsTool->SetRelativeTransform(FFPersonSpace::To(In->Moves.Wielded(In->ArmsPose->Now)));
+		ArmsTool->SetVisibility(Mesh != nullptr);
+		Arms->SetWorldLocationAndRotation(FFPlace::Vector(Sword->feet), FFPersonSpace::Facing(Sword->turn));
+		return;
 	}
 	if (Before <= 0.f)
 	{

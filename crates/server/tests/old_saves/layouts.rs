@@ -118,15 +118,20 @@ fn everybody_means_the_same_version() {
     // The full home and the round have mutually exclusive sections.
     let all = keep::all();
     let latest = |round: bool| {
-        let kept =
-            all.iter().rev().find(|k| k.versions().contains_key(&14) == round).expect("a kept save of each kind");
-        keep::load(&content, kept.decode().1).unwrap()
+        let kept = all.iter().rev().find(|k| {
+            let versions = k.versions();
+            !versions.contains_key(&30) && versions.contains_key(&14) == round
+        });
+        let kept = kept.expect("a kept save of each kind");
+        // With the content of its day: a changed number starts the market anew.
+        keep::load(&Arc::new(kept.content().unwrap()), kept.decode().1).unwrap()
     };
     let written: BTreeMap<u32, u16> = game
         .sections()
         .iter()
         .chain(&latest(false).sections())
         .chain(&latest(true).sections())
+        .chain(&latest_with_guests(&all))
         .map(|s| (s.id, s.version))
         .collect();
     assert_eq!(
@@ -143,6 +148,12 @@ fn everybody_means_the_same_version() {
             name(id)
         );
     }
+}
+
+/// The sections of the newest save with raiders from another world, read with its content.
+fn latest_with_guests(all: &[Kept]) -> Vec<Section> {
+    let kept = all.iter().rev().find(|k| k.versions().contains_key(&30)).expect("a kept save with guests");
+    keep::load(&Arc::new(kept.content().unwrap()), kept.decode().1).unwrap().sections()
 }
 
 #[test]

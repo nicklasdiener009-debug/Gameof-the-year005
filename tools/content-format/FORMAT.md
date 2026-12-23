@@ -13,7 +13,7 @@ Everything in the game that is a thing or a number lives here, not in code.
     <folder>/format.json          {"format": 1}
     <folder>/<kind>/<any>.json    a list of entries
 
-Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts finds calls`.
+Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts finds trades fare guilds calls`.
 Split a kind over as many files as you like (one per stage works well), so that people can work side by side.
 
 ## Rules for every entry
@@ -46,6 +46,7 @@ Fields marked * are required.
 
 - A port is `{"id", "kind": belt/pipe/shaft, "flow": in/out, "pos_cm": [x,y,z], "facing"}`. x is east, y is up, z is north, measured from the middle of the machine's floor. A recipe needs one belt port per solid and one pipe port per liquid or gas, on each side. A shaft port carries power.
 - Generators may also have: in a fuel, `leaves: [{"item", "amount", "per_fuel"}]` (so many pieces after burning so many of that fuel); `needs: [{"item", "per_min"}]` for a second supply such as water; `min_w` and `max_w` for output that swings with the wind.
+- An extractor may have `floods: {"item", "litres_per_item", "deep_cm"}`: so much of a liquid runs in with every piece it digs, stands so far below its pipe port, and has to be pumped out.
 - `tiers`: `[{"name", "stage", "speed_pct", "power_pct", "build_cost", "key_part"}]`, better versions of the same machine in rising order, compared with the plain machine at 100. `key_part` is optional: the item that sits in the machine, and without it the machine works one tier lower. Raiders can steal it.
 - `speed_curve`: `[[speed %, power %], ...]`, must contain `[100, 100]`. Values between points lie on a straight line. Without it the machine has one speed.
 
@@ -54,15 +55,16 @@ Fields marked * are required.
 | kind | also needs |
 |---|---|
 | belt, lift, splitter, merger, sorter | `per_min`, one of 60 80 100 120 150 200 240 300 400 600 1200 (it must divide 1200 evenly) |
-| pipe, pump | `litres_per_min` |
+| pipe | `litres_per_min` |
+| pump (in at the south, out at the north, force goes in at the west and on at the east) | `litres_per_min` from 60, `power_w`, `lift_cm`; the balance needs `pipe_push_cm` and `pump_suck_cm` |
 | pipe_cross (joins up to four pipes, either way) | nothing |
 | post (one belt in, one out; carries a line further) | `per_min` |
-| shaft, gearbox | `max_power_w` |
+| shaft, gearbox, clutch | `max_power_w` |
 | cart, rail, boat, mount (an animal that a player rides), hand_cart (a player pushes it) | `speed_cm_per_s` |
 
 Optional: `cost_per_cm` (one `build_cost` per this many centimetres of length), `max_length_cm`, `max_slope_pct`, `power_w`, `ports`, `slots`, `tank_l`, `lift_cm` (how high a pump lifts), `rules_per_exit` (sorters), `priority` (splitters and mergers that prefer one side).
 
-**structures**: `id* name* stage* kind* size_cm* build_cost*`, `health`, `upkeep` as `[{"item", "per_day"}]`, `boxes_cm`, `leaf_cm`. `kind` is floor, wall, gate, roof, stairs, support, alarm or decoration. Upkeep is paid from a storage with `upkeep_range_cm`, which belts can fill; it pays for everything in that range.
+**structures**: `id* name* stage* kind* size_cm* build_cost*`, `health`, `upkeep` as `[{"item", "per_day"}]`, `boxes_cm`, `leaf_cm`. `kind` is floor, wall, gate, roof, stairs, support, alarm, trap or decoration. Upkeep is paid from a storage with `upkeep_range_cm`, which belts can fill; it pays for everything in that range.
 
 - `boxes_cm`: `[{"from": [x,y,z], "to": [x,y,z]}]`, the parts that stop a body, at most 32, inside `size_cm` and measured like ports. So one can climb stairs and walk through a doorway. Without it the whole size is one solid box. A step that is climbed without jumping is at most 50 cm high. A person is 60 cm wide and 180 cm tall.
 - `leaf_cm`: `{"from": [x,y,z], "to": [x,y,z]}`, what fills the opening in `boxes_cm` while the door or gate is shut. Whatever has it can be opened and shut, and is built open.
@@ -83,6 +85,11 @@ Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions
 **calls**: `id* name* wants* amount* drawings* parts* coins* gift_parts* stays_minutes*` pauses_raids description. The great fair, plague and siege. A team whose member reaches the site gets one found plan and `gift_parts` key parts. A team that brings `amount` of `wants` there gets `drawings` plans, `parts` key parts and `coins`. How often: the `call_*` numbers in balance.
 
 **rarities**: `id* name* order* color*` such as `#3a7bd5`. The colour tiers of weapons and loot, from common to rarest. Show the name as well as the colour, because not everyone sees colours the same.
+
+**trades**: `id* name* description` and at least one gain and one drawback of `bag_pct walk_pct breath_pct knock_pct heal_pct tend_pct hand_pct ride_pct wall_pct`, each 50 to 300 percent of the same thing without (`bag_pct` 100 to 250). `knock_pct` below 100 is the gain. A player has at most two trades.
+
+**fare**: meals and drinks. `id*` is the item, `drink` and the same percentages as a trade. A player has one meal and one drink at a time, for the balance number `fare_minutes`.
+**guilds**: `id* name* change_cost* machines speed_pct force_pct free_run_every extra_run_every carry_pct belt_gap_pct hand hand_speed_pct`. `id` is `smiths`, `weavers`, `millwrights`, `carters` or `alchemists`. A guild only gains: percent of the same thing without it (`force_pct` for what generators give; `belt_gap_pct` below 100 packs belts closer, never below two ticks). Every `free_run_every` runs of its machines one takes nothing; every `extra_run_every` runs of a recipe with a by-product one gives its first product twice. `hand` lists what such a player makes `hand_speed_pct` as fast by hand. `change_cost` is what it takes out of the bag to change over from another guild.
 
 **parts**: `id* slot* fits* speed_pct power_pct free_run_every max_setting_pct`. A part for a slot of a machine; `id` is its item, `slot` is `tool`, `drive`, `mount` or `boost`, `fits` lists `{machine, from_tier}`. Percent of the machine without it; every `free_run_every` runs one takes nothing. A machine has three `boost` slots; each one that is filled raises the highest speed that can be set by the balance number `speed_pct_per_part`; a `boost` part has no effects of its own.
 

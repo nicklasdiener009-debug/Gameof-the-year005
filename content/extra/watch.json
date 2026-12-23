@@ -45,6 +45,12 @@
   "crucible": [
    "melt"
   ],
+  "ore_washer": [
+   "spin"
+  ],
+  "rendering_vat": [
+   "stir"
+  ],
   "cooperage": [
    "fill"
   ],
@@ -71,9 +77,117 @@
   ],
   "masters_hall": [
    "fit"
+  ],
+  "pattern_loom": [
+   "weave",
+   "spin"
+  ],
+  "fractionating_tower": [
+   "distil"
+  ],
+  "clockwork_assembler": [
+   "fit"
   ]
  },
  "recipes": {
+  "arrow": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "cut",
+   "line": "A plank is split into shafts, and each gets a point and its flights.",
+   "in": [
+    "plank",
+    "nail"
+   ],
+   "out": [
+    "arrow"
+   ]
+  },
+  "padded_cap": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Layers of linen are stitched into a round cap.",
+   "in": [
+    "linen_cloth",
+    "linen_thread"
+   ],
+   "out": [
+    "padded_cap"
+   ]
+  },
+  "padded_jack": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Layers of linen are quilted into a thick coat.",
+   "in": [
+    "linen_cloth",
+    "linen_thread"
+   ],
+   "out": [
+    "padded_jack"
+   ]
+  },
+  "padded_hose": {
+   "machines": [
+    "weaving_shed"
+   ],
+   "motion": "weave",
+   "line": "Long strips of linen are quilted for arms and legs.",
+   "in": [
+    "linen_cloth",
+    "linen_thread"
+   ],
+   "out": [
+    "padded_hose"
+   ]
+  },
+  "riveted_coif": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Small iron pieces are riveted onto a hood.",
+   "in": [
+    "iron_strap",
+    "linen_cloth"
+   ],
+   "out": [
+    "riveted_coif"
+   ]
+  },
+  "riveted_shirt": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Iron pieces are riveted row by row onto a shirt.",
+   "in": [
+    "iron_strap",
+    "linen_cloth"
+   ],
+   "out": [
+    "riveted_shirt"
+   ]
+  },
+  "riveted_hose": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Sleeves and leggings are laid out and riveted.",
+   "in": [
+    "iron_strap",
+    "linen_cloth"
+   ],
+   "out": [
+    "riveted_hose"
+   ]
+  },
   "iron_bar": {
    "machines": [
     "hearth"
@@ -315,7 +429,8 @@
   },
   "linen_cloth": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "A shuttle flies back and forth between the threads, and cloth grows on the roller.",
@@ -329,7 +444,8 @@
   },
   "woven_belting": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Cloth is folded over rope, stitched along both sides and wound up as a thick band.",
@@ -563,6 +679,20 @@
     "splint"
    ]
   },
+  "casting_salt": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "mix",
+   "line": "Black charcoal and white lime are worked together on the bench into a grey salt.",
+   "in": [
+    "charcoal",
+    "quicklime"
+   ],
+   "out": [
+    "casting_salt"
+   ]
+  },
   "tourniquet": {
    "machines": [
     "joiner_bench"
@@ -575,6 +705,34 @@
    ],
    "out": [
     "tourniquet"
+   ]
+  },
+  "barley_bread": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Loaves of barley dough go into the kiln pale and come out brown and cracked.",
+   "in": [
+    "barley",
+    "charcoal"
+   ],
+   "out": [
+    "barley_bread"
+   ]
+  },
+  "barley_pottage": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Crocks of barley go into the kiln and come out bubbling and thick.",
+   "in": [
+    "barley",
+    "charcoal"
+   ],
+   "out": [
+    "barley_pottage"
    ]
   },
   "alt_bloomery_iron": {
@@ -715,6 +873,146 @@
    ],
    "out": [
     "iron_fitting"
+   ]
+  },
+  "small_beer": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Barley and water go into the vat, the brew is stirred and drawn off into jugs.",
+   "in": [
+    "barley",
+    "water"
+   ],
+   "out": [
+    "small_beer"
+   ]
+  },
+  "plate_helm": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "A plate is beaten into a helm and lined with leather.",
+   "in": [
+    "steel_plate",
+    "leather"
+   ],
+   "out": [
+    "plate_helm"
+   ]
+  },
+  "plate_breast": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Two plates are beaten round and strapped together.",
+   "in": [
+    "steel_plate",
+    "leather"
+   ],
+   "out": [
+    "plate_breast"
+   ]
+  },
+  "plate_legs": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Narrow plates are bent and hinged for arms and legs.",
+   "in": [
+    "steel_plate",
+    "leather"
+   ],
+   "out": [
+    "plate_legs"
+   ]
+  },
+  "fine_longsword": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "A steel bar is drawn out into a blade and gripped in leather.",
+   "in": [
+    "steel_bar",
+    "leather"
+   ],
+   "out": [
+    "fine_longsword"
+   ]
+  },
+  "fine_axe": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "A head is forged and wedged onto its haft.",
+   "in": [
+    "steel_bar",
+    "timber_beam"
+   ],
+   "out": [
+    "fine_axe"
+   ]
+  },
+  "fine_mace": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "Steel flanges are fitted round the head.",
+   "in": [
+    "steel_bar",
+    "timber_beam"
+   ],
+   "out": [
+    "fine_mace"
+   ]
+  },
+  "fine_dagger": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "hammer",
+   "line": "A short blade is forged and gripped in leather.",
+   "in": [
+    "steel_bar",
+    "leather"
+   ],
+   "out": [
+    "fine_dagger"
+   ]
+  },
+  "fine_bow": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "cut",
+   "line": "A stave is shaved to shape, gripped and strung.",
+   "in": [
+    "oak_log",
+    "leather"
+   ],
+   "out": [
+    "fine_bow"
+   ]
+  },
+  "fine_shield": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Boards are glued, faced with leather and bound with steel.",
+   "in": [
+    "steel_plate",
+    "leather"
+   ],
+   "out": [
+    "fine_shield"
    ]
   },
   "coke": {
@@ -1530,6 +1828,104 @@
     "herbal_salve"
    ]
   },
+  "washed_iron_ore": {
+   "machines": [
+    "ore_washer"
+   ],
+   "motion": "spin",
+   "line": "Ore tumbles in a drum half under water; brown mud settles in the pit and clean lumps ride out.",
+   "in": [
+    "iron_ore",
+    "water"
+   ],
+   "out": [
+    "washed_iron_ore",
+    "ore_mud"
+   ]
+  },
+  "washed_copper_ore": {
+   "machines": [
+    "ore_washer"
+   ],
+   "motion": "spin",
+   "line": "Green ore tumbles in a drum half under water and rides out clean.",
+   "in": [
+    "copper_ore",
+    "water"
+   ],
+   "out": [
+    "washed_copper_ore",
+    "ore_mud"
+   ]
+  },
+  "washed_iron_bar": {
+   "machines": [
+    "hearth"
+   ],
+   "motion": "melt",
+   "line": "Clean ore glows in the hearth and runs into bars, more of them than from dirty ore.",
+   "in": [
+    "washed_iron_ore"
+   ],
+   "out": [
+    "iron_bar"
+   ]
+  },
+  "washed_copper_bar": {
+   "machines": [
+    "hearth"
+   ],
+   "motion": "melt",
+   "line": "Clean copper ore melts in the hearth and is poured into bars.",
+   "in": [
+    "washed_copper_ore"
+   ],
+   "out": [
+    "copper_bar"
+   ]
+  },
+  "mud_settling": {
+   "machines": [
+    "rendering_vat"
+   ],
+   "motion": "stir",
+   "line": "The paddle turns the thick mud until the water stands clear and soft clay is scooped out.",
+   "in": [
+    "ore_mud",
+    "water"
+   ],
+   "out": [
+    "clay"
+   ]
+  },
+  "slag_crushing": {
+   "machines": [
+    "rendering_vat"
+   ],
+   "motion": "stir",
+   "line": "Slag cracks in the hot water and settles as coarse sand.",
+   "in": [
+    "slag",
+    "water"
+   ],
+   "out": [
+    "sand"
+   ]
+  },
+  "tar_rendering": {
+   "machines": [
+    "rendering_vat"
+   ],
+   "motion": "stir",
+   "line": "Black tar rolls in the cauldron until it thickens into pitch.",
+   "in": [
+    "coal_tar",
+    "water"
+   ],
+   "out": [
+    "pitch"
+   ]
+  },
   "fill_water": {
    "machines": [
     "cooperage"
@@ -2215,6 +2611,54 @@
     "pitch"
    ]
   },
+  "tower_lamp_oil": {
+   "machines": [
+    "fractionating_tower"
+   ],
+   "motion": "distil",
+   "line": "Rock oil boils at the foot of the tower and the tap for clear lamp oil stands wide open.",
+   "in": [
+    "potash",
+    "rock_oil"
+   ],
+   "out": [
+    "lamp_oil",
+    "heavy_oil",
+    "pitch"
+   ]
+  },
+  "tower_heavy_oil": {
+   "machines": [
+    "fractionating_tower"
+   ],
+   "motion": "distil",
+   "line": "The tower runs cooler, and dark heavy oil pours from the middle tap.",
+   "in": [
+    "potash",
+    "rock_oil"
+   ],
+   "out": [
+    "heavy_oil",
+    "lamp_oil",
+    "pitch"
+   ]
+  },
+  "tower_pitch": {
+   "machines": [
+    "fractionating_tower"
+   ],
+   "motion": "distil",
+   "line": "The tower boils hard, and black pitch is raked out at the foot.",
+   "in": [
+    "potash",
+    "rock_oil"
+   ],
+   "out": [
+    "pitch",
+    "lamp_oil",
+    "heavy_oil"
+   ]
+  },
   "tarred_rope": {
    "machines": [
     "joiner_bench"
@@ -2315,7 +2759,8 @@
   },
   "wool_cloth": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Yarn dusted with alum runs into the loom, and thick pale cloth rolls off.",
@@ -2359,7 +2804,8 @@
   },
   "tapestry": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Strips of red and blue cloth are woven through each other, and a picture grows row by row.",
@@ -2651,7 +3097,8 @@
   },
   "silk_cloth": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "A fine loom beats silk over linen threads, and smooth cloth rolls off.",
@@ -2695,7 +3142,8 @@
   },
   "lamp_wick": {
    "machines": [
-    "weaving_shed"
+    "weaving_shed",
+    "pattern_loom"
    ],
    "motion": "weave",
    "line": "Threads are braided to a flat cord, drawn through wax and cut into wicks.",
@@ -3008,6 +3456,20 @@
    "out": [
     "barley_mash",
     "fodder"
+   ]
+  },
+  "strong_ale": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "The mash steams, dark ale runs down into a cask and the cask is closed.",
+   "in": [
+    "barley_mash",
+    "barrel_stave"
+   ],
+   "out": [
+    "strong_ale"
    ]
   },
   "strong_wine": {
@@ -4076,6 +4538,54 @@
    ],
    "motion": "fit",
    "line": "The movement slides into its case, the dial goes in front, and it strikes once.",
+   "in": [
+    "clock_movement",
+    "clock_dial",
+    "clock_case",
+    "strike_train"
+   ],
+   "out": [
+    "mechanical_clock"
+   ]
+  },
+  "asm_clock_movement": {
+   "machines": [
+    "clockwork_assembler"
+   ],
+   "motion": "fit",
+   "line": "Twelve arms set gears, drives and escapements in place, and four movements begin to tick together.",
+   "in": [
+    "gear_train",
+    "escapement",
+    "fusee_drive",
+    "bronze_bearing"
+   ],
+   "out": [
+    "clock_movement"
+   ]
+  },
+  "asm_strike_train": {
+   "machines": [
+    "clockwork_assembler"
+   ],
+   "motion": "fit",
+   "line": "Wheels, hammers and weights come in from four sides and four striking works leave as one.",
+   "in": [
+    "gear_train",
+    "count_wheel",
+    "strike_hammer",
+    "clock_weight"
+   ],
+   "out": [
+    "strike_train"
+   ]
+  },
+  "asm_mechanical_clock": {
+   "machines": [
+    "clockwork_assembler"
+   ],
+   "motion": "fit",
+   "line": "Cases, dials, movements and bells meet in the middle, and four clocks strike the hour.",
    "in": [
     "clock_movement",
     "clock_dial",
@@ -6604,6 +7114,10 @@
    "motion": "dig",
    "line": "Two buckets pass each other in the shaft, and each tips its load on the belt at the top."
   },
+  "deep_shaft": {
+   "motion": "dig",
+   "line": "A bucket sinks past the water line and comes up dripping and full. When nobody pumps, the water climbs and it hangs still."
+  },
   "mine_head_3": {
    "motion": "dig",
    "line": "A long chain of buckets climbs out of the deep without a stop and pours ore on the belt."
@@ -6651,6 +7165,10 @@
   "great_engine": {
    "motion": "drive",
    "line": "Black cakes drop in a blue fire, four beams push in turn, and clinker falls out below."
+  },
+  "millpond_wheel": {
+   "motion": "drive",
+   "line": "The pond rises behind its gate. When force runs short the gate lifts and the wheel spins hard."
   },
   "weight_tower": {
    "motion": "drive",

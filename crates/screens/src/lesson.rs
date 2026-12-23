@@ -5,14 +5,21 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
 impl Screens {
-    /// The newest unlock that comes with tasks. None once the last lesson is over.
-    fn lesson_now(&self) -> Option<(usize, &Lesson)> {
-        let (n, lesson) =
-            self.all.lessons.iter().enumerate().rev().find(|(_, l)| self.game.unlocked.contains(&l.unlock))?;
+    /// The newest open unlock of this stage with a task left. When all are done the newest
+    /// stays, to lead on to what comes next. None once the last lesson is over.
+    pub(crate) fn lesson_now(&self) -> Option<(usize, &Lesson)> {
         let stage = |id: &str| self.all.stage_order(id);
-        let past = self.all.unlocks.get(&lesson.unlock).is_some_and(|u| stage(&self.game.stage) > stage(&u.stage));
-        let over = past || n + 1 == self.all.lessons.len() && (0..lesson.tasks.len()).all(|t| self.is_done(lesson, t));
-        (!over).then_some((n, lesson))
+        let now = |l: &Lesson| {
+            self.game.unlocked.contains(&l.unlock)
+                && self.all.unlocks.get(&l.unlock).is_none_or(|u| stage(&u.stage) >= stage(&self.game.stage))
+        };
+        let left = |l: &Lesson| (0..l.tasks.len()).any(|t| !self.is_done(l, t));
+        let mut open = self.all.lessons.iter().enumerate().rev().filter(|(_, l)| now(l));
+        let newest = open.next()?;
+        if left(newest.1) {
+            return Some(newest);
+        }
+        open.find(|(_, l)| left(l)).or_else(|| (newest.0 + 1 < self.all.lessons.len()).then_some(newest))
     }
 
     /// How much of a condition there is and how much it takes, and what to draw for it.
@@ -20,7 +27,11 @@ impl Screens {
         let deeds = &self.game.deeds;
         let pair = |a: &String, b: &String| (a.clone(), b.clone());
         match c {
-            Condition::Hold { item, amount } => (self.stock(item), *amount, format!("item.{item}")),
+            Condition::Hold { item, amount } => {
+                // The server knows what the others of the team carry.
+                let have = if deeds.held.contains(item) { *amount } else { self.stock(item) };
+                (have, *amount, format!("item.{item}"))
+            }
             Condition::Make { item, amount } => {
                 (deeds.made.get(item).copied().unwrap_or(0), *amount, format!("item.{item}"))
             }
@@ -108,7 +119,8 @@ impl Screens {
             hint["task"] = json!(t);
             hint
         });
-        let next = self.all.lessons.get(n + 1).and_then(|l| self.all.unlocks.get(&l.unlock)).map(|u| {
+        let after = self.all.lessons.iter().find(|l| !self.game.unlocked.contains(&l.unlock));
+        let next = after.and_then(|l| self.all.unlocks.get(&l.unlock)).map(|u| {
             let (cost, can_pay) = self.price(&u.cost);
             if open.is_none() {
                 hint = self.towards(&u.cost);
@@ -180,15 +192,33 @@ mod tests {
     }
 
     #[test]
+    fn a_later_stage_has_its_own_lessons_and_goes_back_to_an_unfinished_one() {
+        let every: Vec<String> = screens(json!({}), json!([])).all.lessons.iter().map(|l| l.unlock.clone()).collect();
+        let to = every.iter().position(|u| u == "coal_and_coke").unwrap();
+        let mut s = screens(json!({}), json!(every[..=to]));
+        s.game.stage = "walls".to_owned();
+        assert_eq!(s.lesson()["unlock"], "coal_and_coke");
+        assert_eq!(s.lesson()["next"]["unlock"], "crucible_craft");
+        s.game.deeds.ticked.extend(["coal_and_coke.1".to_owned(), "coal_and_coke.2".to_owned()]);
+        assert_eq!(s.lesson()["unlock"], "carts_and_roads");
+    }
+
+    #[test]
     fn either_of_two_joins_is_enough_and_the_lessons_end() {
         let every: Vec<String> = screens(json!({}), json!([])).all.lessons.iter().map(|l| l.unlock.clone()).collect();
-        assert_eq!(every.last().unwrap(), "joinery");
+        assert_eq!(every.last().unwrap(), "the_portal");
         let flax = json!(every[..7]);
         let task = |to: &str| screens(json!({"joined": [["mill", to]]}), flax.clone()).lesson()["tasks"][1].clone();
         assert_eq!(task("chest")["done"], true);
         assert_eq!(task("horse_mill")["done"], true);
         assert_eq!(task("kiln")["done"], false);
-        let over = screens(json!({"ticked": ["joinery.1", "joinery.2"]}), json!(every)).lesson();
+        let ticked = screens(json!({}), json!([]))
+            .all
+            .lessons
+            .iter()
+            .flat_map(|l| (1..=l.tasks.len()).map(move |n| format!("{}.{n}", l.unlock)))
+            .collect::<Vec<_>>();
+        let over = screens(json!({ "ticked": ticked }), json!(every)).lesson();
         assert_eq!(over["unlock"], "");
     }
 }

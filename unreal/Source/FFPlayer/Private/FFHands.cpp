@@ -266,11 +266,43 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 			One.Points.Add(FFPlace::Vector(Place));
 		}
 	}
+	Parcels.Reset();
+	for (const FfParcel& Parcel : MakeArrayView(Frame.parcels, Frame.parcel_count))
+	{
+		Parcels.Add(Parcel.entity);
+	}
 	for (const FfNote& Note : MakeArrayView(Frame.notes, Frame.note_count))
 	{
 		if (Note.what == FF_REFUSED)
 		{
-			Say(Why(Note.why), true);
+			const TCHAR* Home = nullptr;
+			if (HomeWish != 0 && Note.number == HomeWish)
+			{
+				Home = Note.why == FF_NOT_POSSIBLE_HERE ? TEXT("The stone only calls raiders: once in a raid, and not with a key part")
+					: Note.why == FF_NO_SUCH_THING ? TEXT("Your team has no Homing Stone at home")
+					: Note.why == FF_BUSY ? TEXT("Stand still, with your sword put away")
+					: nullptr;
+			}
+			// Pressing again while the stone is at work changes nothing and needs no word.
+			if (!(Home && Note.why == FF_BUSY && HomeAt > Clock))
+			{
+				Say(Home ? FString(Home) : Why(Note.why), true);
+			}
+		}
+		else if (Note.what == FF_HOMING_BEGUN)
+		{
+			HomeAt = Clock + Note.amount;
+			SaidUntil = Clock;
+		}
+		else if (Note.what == FF_HOMING_BROKEN)
+		{
+			HomeAt = 0.0;
+			Say(TEXT("The way home broke off"), true);
+		}
+		else if (Note.what == FF_CAME_HOME)
+		{
+			HomeAt = 0.0;
+			Say(TEXT("Home"), false);
 		}
 		else
 		{
@@ -343,17 +375,33 @@ void AFFHands::Feel(const FfHands& Hands)
 		switch (Felt.what)
 		{
 		case FF_FELT_USES:
-			if (const FStanding* One = Standing.Find(Felt.entity))
+			// A parcel is looked into like a chest.
+			if (Parcels.Contains(Felt.entity))
+			{
+				Opened = Felt.entity;
+				OpenedAt = Clock;
+				bScreenCame = false;
+				OnUse.Broadcast(TEXT("chest"), Felt.entity);
+			}
+			else if (const FStanding* One = Standing.Find(Felt.entity))
 			{
 				const FfBuildable* Kind = Buildable(One->List, One->Id);
-				// A sorting gate is a junction, but has rules to set.
-				if (Kind && (One->List == FF_MACHINE || (One->List == FF_TRANSPORT && Kind->sort == FF_SORTER)))
+				// These are junctions, but have something to set or to tell.
+				if (Kind && (One->List == FF_MACHINE || (One->List == FF_TRANSPORT && (Kind->sort == FF_SORTER || Kind->sort == FF_CLUTCH || Kind->sort == FF_PUMP))))
 				{
 					Opened = Felt.entity;
 					OpenedAt = Clock;
 					bScreenCame = false;
 					OnUse.Broadcast(Kind->sort == FF_STORAGE ? TEXT("chest") : TEXT("machine"), Felt.entity);
 				}
+			}
+			else
+			{
+				// What isn't built is a horse or a hand cart: its bags open like a chest.
+				Opened = Felt.entity;
+				OpenedAt = Clock;
+				bScreenCame = false;
+				OnUse.Broadcast(TEXT("chest"), Felt.entity);
 			}
 			break;
 		case FF_FELT_REFUSES:
@@ -404,6 +452,14 @@ void AFFHands::Tell(UFFLinkSubsystem& Game, const FfHands& Hands, bool bAway)
 	}
 }
 
+void AFFHands::GoHome(UFFLinkSubsystem& Game)
+{
+	FfWish Wish = {};
+	Wish.size = sizeof(Wish);
+	Wish.what = FF_USE_HOMING_STONE;
+	HomeWish = Game.Send(Wish);
+}
+
 FString AFFHands::Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const
 {
 	const FfCatalogue* All = Game.Library().catalogue(Game.Client());
@@ -439,10 +495,39 @@ void AFFHands::Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& 
 	}
 	if (Note.what == FF_FINISHED)
 	{
-		Say(TEXT("The last delivery is made"), false);
+		Say(TEXT("Seven minutes later it's noon. The great clock runs."), false);
 		return;
 	}
 	const FfCatalogue* All = Game.Library().catalogue(Game.Client());
+	const FString Item = All && Note.item >= 0 && Note.item < int32(All->item_count)
+		? FString(UTF8_TO_TCHAR(All->items[Note.item].name)) : FString(TEXT("something"));
+	switch (Note.what)
+	{
+	case FF_SIGNED_UP: Say(FString::Printf(TEXT("Raid at %02d:00: %u of %u agreed"), Note.item, Note.amount, Note.number), false); return;
+	case FF_SIGN_UP_CLOSED:
+		// Printf takes only a text that is written out, so one call for each.
+		Say(Note.amount ? FString::Printf(TEXT("The raid at %02d:00 is on"), Note.item)
+			: FString::Printf(TEXT("Too few for the raid at %02d:00"), Note.item), false);
+		return;
+	case FF_NO_RAID: Say(FString::Printf(TEXT("Nobody to raid at %02d:00"), Note.item), false); return;
+	case FF_TRIP_OVER: Say(Note.amount ? TEXT("You made it home with what you carried") : TEXT("Lost out there. What you carried is gone"), !Note.amount); return;
+	case FF_RAID_STARTED: Say(Note.amount ? TEXT("Raiders are coming!") : TEXT("The raid has started"), Note.amount != 0); return;
+	case FF_RAID_ENDED: Say(Note.amount ? TEXT("The raid is over") : TEXT("The raid is over and did not count"), false); return;
+	case FF_WALL_ATTACKED: Say(TEXT("A wall is under attack"), true); return;
+	case FF_WALL_BROKEN: Say(TEXT("A wall is broken"), false); return;
+	case FF_PART_STOLEN: Say(FString::Printf(TEXT("Your %s has been taken!"), *Item), true); return;
+	case FF_PART_DROPPED: Say(TEXT("A key part lies on the ground"), false); return;
+	case FF_PART_BACK: Say(TEXT("The key part is back in its machine"), false); return;
+	case FF_PART_LOST: Say(FString::Printf(TEXT("The %s was carried off"), *Item), true); return;
+	case FF_ALARM_RANG:
+		Say(Note.amount ? FString::Printf(TEXT("Alarm! %u raiders seen"), Note.amount) : FString(TEXT("Alarm!")), true);
+		return;
+	case FF_IN_SACK: Say(FString::Printf(TEXT("In the sack: %u × %s"), Note.amount, *Item), false); return;
+	case FF_TOOL_BEATEN: Say(TEXT("It is out of order now"), false); return;
+	case FF_WAS_FALSE: Say(TEXT("That was a false key part"), true); return;
+	case FF_WAS_REAL: Say(TEXT("This machine is real"), false); return;
+	default: break;
+	}
 	if (!All || Note.item < 0)
 	{
 		return;
@@ -515,6 +600,11 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 	const FfLook& Look = *Hands.look;
 	Now.Hint.Reset();
 	Now.bHintIsBad = false;
+	if (HomeAt > Clock)
+	{
+		Now.Hint = FString::Printf(TEXT("Going home in %d s  ·  stand still"), FMath::CeilToInt32(HomeAt - Clock));
+		return;
+	}
 	const int32 Left = int32(Hands.left_count + Hands.going_count);
 	if ((Hands.list == FF_NOTHING || Hands.list == FF_SECTION) && Left > 0 && Hands.left_why != FF_OK)
 	{
@@ -542,13 +632,19 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 		}
 		const TCHAR* Use = Hands.use_would == FF_USE_OPEN ? TEXT("open")
 			: Hands.use_would == FF_USE_GATHER ? TEXT("gather by hand  ·  stand still")
-			: Hands.use_would == FF_USE_GET_ON ? TEXT("get on")
+			: Hands.use_would == FF_USE_GET_ON ? TEXT("get on  ·  click: what it carries")
 			: Hands.use_would == FF_USE_GET_OFF ? TEXT("get off")
 			: Hands.use_would == FF_USE_STEAL ? TEXT("take the key part")
 			: Hands.use_would == FF_USE_STRIKE ? TEXT("strike  ·  press again for each blow")
 			: Hands.use_would == FF_USE_DROP ? TEXT("put the key part down")
 			: Hands.use_would == FF_USE_PICK_UP ? TEXT("take up the key part")
 			: Hands.use_would == FF_USE_BEAT ? TEXT("work on it with your raid tool")
+			: Hands.use_would == FF_USE_ROB ? TEXT("rob the cart")
+			: Hands.use_would == FF_USE_REPAIR ? TEXT("mend")
+			: Hands.use_would == FF_USE_DECOY ? TEXT("put in the false key part")
+			: Hands.use_would == FF_USE_LEAVE ? TEXT("leave from here, or take the stairs  ·  stand still")
+			: Hands.use_would == FF_USE_LOOT ? TEXT("take what is in the chest")
+			: Hands.use_would == FF_USE_TAKE ? TEXT("take the goods off the belt")
 			: nullptr;
 		if (Use)
 		{

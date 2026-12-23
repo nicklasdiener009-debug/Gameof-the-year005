@@ -24,7 +24,7 @@ impl One {
     fn go(&mut self, input: Input, steps: u32, ground: &dyn Ground, solids: &dyn Solids) -> Pos {
         self.p.set_input(self.id, input).unwrap();
         for _ in 0..steps {
-            self.p.step(&self.c, &BTreeMap::new(), ground, solids);
+            self.p.step(&self.c, &BTreeMap::new(), ground, solids, &|_, _| 100);
         }
         self.p.get(self.id).unwrap().pos
     }
@@ -152,7 +152,7 @@ fn what_appears_around_a_body_pushes_it_up() {
     let mut one = One::at(1000, -300, 0);
     one.p.set_input(one.id, EAST).unwrap();
     one.p.leave(one.id).unwrap();
-    one.p.step(&one.c, &BTreeMap::new(), &Slope(10), &());
+    one.p.step(&one.c, &BTreeMap::new(), &Slope(10), &(), &|_, _| 100);
     assert_eq!(one.p.get(one.id).unwrap().pos, Pos::new(1000, 100, 0));
 }
 
@@ -189,7 +189,7 @@ fn wander(steps: u32, save_at: Option<u32>, mut check: impl FnMut(&Players, &Hil
             let at = p.get(PlayerId(1 + step / 100 % 36)).unwrap().pos;
             town.add(solid(at.x - 100, at.y + 200, at.z - 100, 900, 700, 900));
         }
-        p.step(&c, &BTreeMap::new(), &hills, &town);
+        p.step(&c, &BTreeMap::new(), &hills, &town, &|_, _| 100);
         check(&p, &hills, &town);
         if save_at == Some(step) {
             let mut bytes = vec![];
@@ -274,7 +274,7 @@ fn nobody_trembles_at_a_corner() {
         };
         let (mut pos, mut motion) = (Pos::new(-300 + rng.below(240) as i32, 0, -600), Motion::default());
         let mut step = || {
-            walk(&mut pos, &mut motion, &input, &Slope(0), &boxes);
+            walk(&mut pos, &mut motion, &input, 100, &Slope(0), &boxes);
             pos
         };
         let start = (0..600).map(|_| step()).last().unwrap();
@@ -318,7 +318,7 @@ fn up_and_down_a_ladder() {
     let input = |forward| Input { right: 0, forward, turn: 0, jump: false, sprint: false };
     let (mut pos, mut motion) = (Pos::new(0, 0, 0), Motion::default());
     let mut go = |built: &Ladders, forward, steps| {
-        (0..steps).for_each(|_| walk(&mut pos, &mut motion, &input(forward), &Slope(0), built));
+        (0..steps).for_each(|_| walk(&mut pos, &mut motion, &input(forward), 100, &Slope(0), built));
         pos
     };
     // To the ladder, then two seconds up it at 1.2 m a second.
@@ -337,10 +337,10 @@ fn up_and_down_a_ladder() {
     assert!(top.y == 4200 && top.z > 1500, "{top:?}");
     // A ladder that is taken away under somebody lets them fall.
     let (mut pos, mut motion) = (Pos::new(0, 0, 700), Motion::default());
-    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(127), &Slope(0), &built));
+    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(127), 100, &Slope(0), &built));
     assert!(pos.y > 1500);
     (built.all, built.ladders) = (List(vec![floor]), vec![]);
-    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(0), &Slope(0), &built));
+    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(0), 100, &Slope(0), &built));
     assert_eq!(pos.y, 0);
 }
 
@@ -353,7 +353,7 @@ fn a_ladder_catches_nobody() {
     let mut motion = Motion::default();
     let mut go = |pos: &mut Pos, forward, jump, steps| {
         (0..steps).fold(0, |highest, _| {
-            walk(pos, &mut motion, &input(forward, jump), &Slope(0), &built);
+            walk(pos, &mut motion, &input(forward, jump), 100, &Slope(0), &built);
             pos.y.max(highest)
         })
     };
@@ -375,6 +375,67 @@ fn past_a_ladder() {
     let built = Ladders { all: List(vec![ladder]), ladders: vec![ladder] };
     let input = Input { right: 127, forward: 0, turn: 0, jump: false, sprint: false };
     let (mut pos, mut motion) = (Pos::new(-2000, 0, 700), Motion::default());
-    (0..120).for_each(|_| walk(&mut pos, &mut motion, &input, &Slope(0), &built));
+    (0..120).for_each(|_| walk(&mut pos, &mut motion, &input, 100, &Slope(0), &built));
     assert!(pos.y == 0 && pos.x > 1000, "{pos:?}");
+}
+
+/// A belt along x, moving east at 2 m/s, with its top `.0` above the land.
+struct Belt(i32);
+impl Solids for Belt {
+    fn solids(&self, _: &Box3, _: &mut dyn FnMut(&Box3)) {}
+    fn belts(&self, _: &Box3, each: &mut dyn FnMut(&Box3, [i32; 2])) {
+        let piece = Box3 { low: Pos::new(-10_000, self.0 - 400, -500), high: Pos::new(10_000, self.0, 500) };
+        each(&piece, [2000, 0]);
+    }
+}
+
+#[test]
+fn a_belt_carries_who_stands_on_it_and_stops_nobody() {
+    // Dropped onto it, and left alone for a second.
+    let mut one = One::at(0, 1500, 0);
+    let p = one.go(Input::default(), 60, &Slope(0), &Belt(1200));
+    assert!(p.y == 1200 && p.x > 1000, "{p:?}");
+    let q = one.go(Input::default(), 60, &Slope(0), &Belt(1200));
+    assert!((q.x - p.x - 2000).abs() <= 1 && q.y == 1200 && q.z == 0, "{p:?} {q:?}");
+    // Underneath, the way is free.
+    let mut one = One::at(0, 0, -3000);
+    let p = one.go(NORTH, 120, &Slope(0), &Belt(2400));
+    assert!(p.y == 0 && p.x == 0 && p.z > 4000, "{p:?}");
+    // A low one is stepped onto, like a stair.
+    let mut one = One::at(0, 0, -3000);
+    let p = one.go(NORTH, 30, &Slope(0), &Belt(200));
+    let q = one.go(NORTH, 15, &Slope(0), &Belt(200));
+    assert!(p.z < q.z && q.y == 200, "{p:?} {q:?}");
+}
+
+/// Pieces of a belt along x that rises `.0` with each half metre, under a slab at `.1`.
+struct Steep(i32, i32);
+impl Solids for Steep {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        let slab = Box3 { low: Pos::new(-10_000, self.1, -2000), high: Pos::new(10_000, self.1 + 300, 2000) };
+        if slab.overlaps(area) {
+            each(&slab);
+        }
+    }
+    fn belts(&self, area: &Box3, each: &mut dyn FnMut(&Box3, [i32; 2])) {
+        for i in 0..20 {
+            let top = 200 + i * self.0;
+            let piece = Box3 { low: Pos::new(i * 500, top - 400, -500), high: Pos::new(i * 500 + 500, top, 500) };
+            if piece.overlaps(area) {
+                each(&piece, [2000, 0]);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_steep_belt_keeps_hold_and_lifts_nobody_through_a_floor() {
+    let mut one = One::at(100, 200, 0);
+    let p = one.go(Input::default(), 90, &Slope(0), &Steep(275, 100_000));
+    assert!(p.y >= 1300, "{p:?}");
+    let mut one = One::at(100, 200, 0);
+    for _ in 0..400 {
+        let p = one.go(Input::default(), 1, &Slope(0), &Steep(200, 3200));
+        assert!(p.y + 1800 <= 3200, "{p:?}");
+    }
 }

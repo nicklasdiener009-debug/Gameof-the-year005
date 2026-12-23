@@ -256,6 +256,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ff-economy"
+version = "0.1.0"
+dependencies = [
+ "ff-api",
+ "ff-base",
+ "ff-content",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "ff-expeditions"
 version = "0.1.0"
 dependencies = [
@@ -280,6 +291,14 @@ dependencies = [
  "ff-api",
  "ff-base",
  "ff-content",
+]
+
+[[package]]
+name = "ff-ledger"
+version = "0.1.0"
+dependencies = [
+ "ff-base",
+ "ff-protocol",
 ]
 
 [[package]]
@@ -371,11 +390,15 @@ dependencies = [
  "ff-building",
  "ff-combat",
  "ff-content",
+ "ff-expeditions",
+ "ff-ledger",
  "ff-net",
  "ff-players",
  "ff-protocol",
+ "ff-raids",
  "ff-save",
  "ff-terrain",
+ "ff-trips",
  "ff-world",
 ]
 
@@ -407,6 +430,7 @@ dependencies = [
  "ff-building",
  "ff-combat",
  "ff-content",
+ "ff-economy",
  "ff-expeditions",
  "ff-factory",
  "ff-players",

@@ -29,6 +29,10 @@ wire_enum! {
         /// No tool, but a real machine that looks just as good. A touchstone works on it in
         /// the same way, or a refusal would tell which is which.
         9 RealHeart {},
+        /// Wounds whoever steps on it.
+        10 SpikeBed {},
+        /// Holds whoever steps into it.
+        11 Snare {},
     }
 }
 
@@ -43,6 +47,7 @@ wire_enum! {
         5 Wedge {},
         6 Key {},
         7 Touchstone {},
+        8 Board {},
     }
 }
 
@@ -56,6 +61,8 @@ impl Tool {
             Self::Mirror {} => Trick::Smoke {},
             Self::Dogs {} => Trick::Bait {},
             Self::Portcullis {} => Trick::Wedge {},
+            Self::SpikeBed {} => Trick::Board {},
+            Self::Snare {} => Trick::Cutters {},
             Self::Clockwork {} => Trick::Key {},
             Self::FalseHeart {} | Self::RealHeart {} => Trick::Touchstone {},
         })
@@ -82,13 +89,16 @@ pub enum Sign {
     Seen { mm: u64, raiders: u8 },
     /// Hit a wall of the site.
     Blow,
+    /// Carries a key part, at this site: dogs smell it wherever it goes.
+    Scent { at: SiteId },
 }
 
 /// Goes to the raided team.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Alarm {
     pub tool: EntityId,
-    /// Only a mirror tower says where. A tripwire or geese are heard where they are.
+    /// A mirror tower says where, and dogs where the thief is. A tripwire or geese are heard
+    /// where they are.
     pub site: Option<SiteId>,
     /// Only a mirror tower counts.
     pub raiders: Option<u8>,
@@ -116,14 +126,19 @@ impl Raids {
         sign: Sign,
         bell: Option<EntityId>,
     ) -> Option<Alarm> {
+        // Asked before the raid is borrowed for changes.
+        let smelt = self.scent(now, on) == Some(player);
         let (_, raid) = self.raider(now, player).ok()?;
         if raid.team != on.owner {
             return None;
         }
         let noticed = match (on.tool, sign) {
-            (Tool::Tripwire {}, Sign::Through) | (Tool::Bell {}, Sign::Blow) => true,
+            (Tool::Tripwire {} | Tool::SpikeBed {} | Tool::Snare {}, Sign::Through) | (Tool::Bell {}, Sign::Blow) => {
+                true
+            }
             (Tool::Geese {}, Sign::Near { mm, soft }) => mm <= if soft { rules.geese_soft_mm } else { rules.geese_mm },
             (Tool::Mirror {}, Sign::Seen { mm, .. }) => mm <= rules.mirror_mm,
+            (Tool::Dogs {}, Sign::Scent { .. }) => smelt,
             _ => false,
         };
         let rested = since(now, raid.rang.get(&on.id).copied(), rules.alarm_again);
@@ -135,7 +150,11 @@ impl Raids {
         let loud = on.tool == Tool::Bell {} || (mirror && bell.is_some_and(|b| raid.works(now, b)));
         Some(Alarm {
             tool: on.id,
-            site: mirror.then_some(on.site),
+            site: match sign {
+                // Dogs lead to where the thief is now.
+                Sign::Scent { at } => Some(at),
+                _ => mirror.then_some(on.site),
+            },
             raiders: if let Sign::Seen { raiders, .. } = sign { Some(raiders) } else { None },
             across: loud,
         })
@@ -206,6 +225,14 @@ impl Raids {
         me.stop();
         me.homing = Some(now.saturating_add(rules.homing));
         Ok(())
+    }
+
+    /// The tools that have gone off in the last `lasts` ticks and still work.
+    pub fn rang_within(&self, now: u64, lasts: u64) -> impl Iterator<Item = EntityId> + '_ {
+        self.raids.values().flat_map(move |raid| {
+            let fresh = raid.rang.iter().filter(move |(_, at)| now.saturating_sub(**at) < lasts);
+            fresh.map(|(id, _)| *id).filter(move |id| raid.works(now, *id))
+        })
     }
 
     /// Whom the dogs of this team follow: whoever carries one of its key parts.

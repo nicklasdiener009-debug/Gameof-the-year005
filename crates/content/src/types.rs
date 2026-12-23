@@ -1,5 +1,5 @@
 use crate::*;
-use ff_base::Pos;
+use ff_base::{wire_enum, Pos};
 use std::collections::BTreeMap;
 
 pub type Amounts = Vec<(ItemId, u32)>;
@@ -143,6 +143,16 @@ pub struct Tier {
     pub key_part: Option<ItemId>,
 }
 
+/// Every piece that a machine digs lets so much of a liquid in. It stands below the opening
+/// for pipes, so somebody has to lift it out, and without room for more the machine stops.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Flood {
+    pub item: ItemId,
+    pub litres_per_item: u32,
+    /// So far below the opening.
+    pub deep_mm: i32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Machine {
     pub id: String,
@@ -161,12 +171,23 @@ pub struct Machine {
     pub needs: Amounts,
     pub extracts: Vec<ResourceId>,
     pub extract_per_min: u32,
+    /// Of a machine that digs: what runs in while it does.
+    pub floods: Option<Flood>,
     /// Speed and the power it takes, both in percent and rising, with 100 and 100 among
     /// them. In between it goes in straight lines. Empty: it has only one speed.
     pub speed_curve: Vec<(u32, u32)>,
     pub slots: u16,
     /// Room for one liquid, in litres.
     pub tank_l: u32,
+    /// Of a power store.
+    pub stores_kj: u32,
+    pub max_in_w: u32,
+    pub max_out_w: u32,
+    /// Of a wall store: walls this near use up what is in it. 0 for everything else.
+    pub upkeep_range_mm: u32,
+    /// How many recipes it works through in turn; 0 or 1: one recipe. A machine that saves
+    /// already hold must keep having it or not: the save says more for one that has it.
+    pub pattern: u8,
     pub tiers: Vec<Tier>,
 }
 
@@ -181,6 +202,8 @@ pub enum TransportKind {
     Pump,
     Shaft,
     Gearbox,
+    /// A gearbox that can be switched off.
+    Clutch,
     Cart,
     Rail,
     Boat,
@@ -192,6 +215,14 @@ pub enum TransportKind {
     PipeCross,
     /// Carries a belt on: one way in, one way out. Makes a line as long as anybody likes.
     Post,
+}
+
+impl TransportKind {
+    /// Stands at one place, with openings on its sides. The others are lines, or move.
+    pub fn is_junction(self) -> bool {
+        use TransportKind::{Clutch, Gearbox, Merger, PipeCross, Post, Pump, Sorter, Splitter};
+        matches!(self, Splitter | Merger | Sorter | Post | Gearbox | Clutch | PipeCross | Pump)
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -207,6 +238,12 @@ pub struct Transport {
     /// Ticks between two items at full speed; 0 when it carries no items.
     pub gap_ticks: u32,
     pub max_power_w: u32,
+    /// What it draws itself: pumps.
+    pub power_w: u32,
+    /// The most that goes through a pipe or a pump.
+    pub litres_per_min: u32,
+    /// How high above itself a pump lifts with all its force.
+    pub lift_mm: u32,
     /// Of a sorter: how many items can be named for one exit.
     pub rules_per_exit: u32,
     /// Of what moves by itself; 0 for the rest.
@@ -355,6 +392,82 @@ pub struct FindKind {
     pub stays_minutes: u32,
 }
 
+wire_enum! {
+    /// The craft a player has chosen. The numbers are in saves and messages.
+    #[derive(Copy, PartialOrd, Ord, Hash)]
+    pub enum Guild {
+        1 Smiths {},
+        2 Weavers {},
+        3 Millwrights {},
+        4 Carters {},
+        5 Alchemists {},
+    }
+}
+
+impl Guild {
+    pub const ALL: [Self; 5] =
+        [Self::Smiths {}, Self::Weavers {}, Self::Millwrights {}, Self::Carters {}, Self::Alchemists {}];
+
+    /// The id in the content.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Smiths {} => "smiths",
+            Self::Weavers {} => "weavers",
+            Self::Millwrights {} => "millwrights",
+            Self::Carters {} => "carters",
+            Self::Alchemists {} => "alchemists",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|g| g.id() == id)
+    }
+}
+
+/// What a guild gives. Only ever a gain: outside its craft nothing changes.
+#[derive(Clone, Debug)]
+pub struct GuildRules {
+    pub guild: Guild,
+    /// The machines of its craft, in rising order. One that such a player builds or tunes
+    /// carries the craft.
+    pub machines: Vec<MachineId>,
+    /// Speed of its machines, in percent. 100: no change.
+    pub speed_pct: u32,
+    /// Force that its generators give, in percent, for the same fuel.
+    pub force_pct: u32,
+    /// Every so many runs of its machines one takes nothing. 0: never.
+    pub free_run_every: u8,
+    /// Every so many runs of a recipe with a by-product one gives its first product twice.
+    /// 0: never.
+    pub extra_run_every: u8,
+    /// Room of the carts and saddlebags that this player builds, in percent.
+    pub carry_pct: u32,
+    /// Ticks between two goods on belts that this player lays, in percent; never below two.
+    pub belt_gap_pct: u32,
+    /// What this player makes faster by hand, in rising order, and how fast in percent.
+    pub hand: Vec<ItemId>,
+    pub hand_speed_pct: u32,
+    /// What it takes out of the bag to change over to this guild from another.
+    pub change_cost: Amounts,
+}
+
+impl GuildRules {
+    pub fn has_machine(&self, machine: MachineId) -> bool {
+        self.machines.binary_search(&machine).is_ok()
+    }
+
+    /// The gap of a belt of this craft, from the gap of its kind.
+    pub fn belt_gap(&self, gap: u32) -> u32 {
+        let less = u64::from(gap) * u64::from(self.belt_gap_pct) / 100;
+        u32::try_from(less).unwrap_or(gap).max(2).min(gap)
+    }
+
+    /// The room of a cart of this craft, from the room of its kind.
+    pub fn room(&self, slots: u16) -> u16 {
+        u16::try_from(u32::from(slots) * self.carry_pct / 100).unwrap_or(u16::MAX).max(slots)
+    }
+}
+
 /// A great fair, a plague or a siege: far rarer than a find. Whoever comes gets a gift, and
 /// a team that brings the goods there gets the prize. Saves name it by its text id.
 #[derive(Clone, Debug)]
@@ -390,6 +503,12 @@ pub struct Content {
     pub calls: Vec<CallKind>,
     /// What a player can put into the slots of a machine, by item.
     pub parts: Vec<SlotPart>,
+    /// What each trade changes, in the order of [`Trade`].
+    pub trades: Vec<(Trade, Knack)>,
+    /// What can be eaten and drunk, by item.
+    pub fare: Vec<Fare>,
+    /// What each guild gives, in the order of [`Guild`].
+    pub guilds: Vec<GuildRules>,
     /// The names for people of each list, by the name of its folder. See `title`.
     pub titles: BTreeMap<&'static str, Vec<String>>,
     pub balance: BTreeMap<String, i64>,
@@ -409,6 +528,18 @@ macro_rules! lookup {
     };
 }
 impl Content {
+    pub fn trade(&self, trade: Trade) -> Option<&Knack> {
+        self.trades.iter().find(|(t, _)| *t == trade).map(|(_, k)| k)
+    }
+
+    pub fn fare(&self, item: ItemId) -> Option<&Fare> {
+        self.fare.binary_search_by_key(&item, |f| f.item).ok().map(|i| &self.fare[i])
+    }
+
+    pub fn guild(&self, guild: Guild) -> Option<&GuildRules> {
+        self.guilds.iter().find(|g| g.guild == guild)
+    }
+
     pub fn part(&self, item: ItemId) -> Option<&SlotPart> {
         self.parts.binary_search_by_key(&item, |p| p.item).ok().map(|i| &self.parts[i])
     }
@@ -448,4 +579,128 @@ impl Content {
         let find = |kind: &u8, name: &String| today.get(kind)?.binary_search(name).ok().map(|i| i as u16);
         ff_base::Renumber(old.iter().map(|(k, list)| (*k, list.iter().map(|n| find(k, n)).collect())).collect())
     }
+}
+
+wire_enum! {
+    /// A trade that a player has taken up. The numbers are in saves and messages.
+    #[derive(Copy, PartialOrd, Ord, Hash)]
+    pub enum Trade {
+        1 Porter {},
+        2 Scout {},
+        3 Surgeon {},
+        4 Mason {},
+        5 Smith {},
+        6 Rider {},
+        7 Duellist {},
+        8 Warden {},
+    }
+}
+
+impl Trade {
+    pub const ALL: [Self; 8] = [
+        Self::Porter {},
+        Self::Scout {},
+        Self::Surgeon {},
+        Self::Mason {},
+        Self::Smith {},
+        Self::Rider {},
+        Self::Duellist {},
+        Self::Warden {},
+    ];
+
+    /// The id in the content.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Porter {} => "porter",
+            Self::Scout {} => "scout",
+            Self::Surgeon {} => "surgeon",
+            Self::Mason {} => "mason",
+            Self::Smith {} => "smith",
+            Self::Rider {} => "rider",
+            Self::Duellist {} => "duellist",
+            Self::Warden {} => "warden",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.id() == id)
+    }
+}
+
+/// What a trade, a meal or a drink changes about a player, each in percent of the same thing
+/// without. 100: no change.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Knack {
+    /// Places in the bag.
+    pub bag_pct: u32,
+    /// Walking and sprinting.
+    pub walk_pct: u32,
+    /// How fast breath comes back in a fight.
+    pub breath_pct: u32,
+    /// How far blows push. Less is better.
+    pub knock_pct: u32,
+    /// How fast own wounds close.
+    pub heal_pct: u32,
+    /// How fast the wounds of team mates close who rest close by.
+    pub tend_pct: u32,
+    /// Speed of making things by hand.
+    pub hand_pct: u32,
+    /// Speed of the horse that they ride.
+    pub ride_pct: u32,
+    /// What the walls of the own team bear while they stand by.
+    pub wall_pct: u32,
+}
+
+impl Default for Knack {
+    fn default() -> Self {
+        Self {
+            bag_pct: 100,
+            walk_pct: 100,
+            breath_pct: 100,
+            knock_pct: 100,
+            heal_pct: 100,
+            tend_pct: 100,
+            hand_pct: 100,
+            ride_pct: 100,
+            wall_pct: 100,
+        }
+    }
+}
+
+impl Knack {
+    pub const NAMES: [&'static str; 9] =
+        ["bag_pct", "walk_pct", "breath_pct", "knock_pct", "heal_pct", "tend_pct", "hand_pct", "ride_pct", "wall_pct"];
+
+    pub fn numbers_mut(&mut self) -> [&mut u32; 9] {
+        let Self { bag_pct, walk_pct, breath_pct, knock_pct, heal_pct, tend_pct, hand_pct, ride_pct, wall_pct } = self;
+        [bag_pct, walk_pct, breath_pct, knock_pct, heal_pct, tend_pct, hand_pct, ride_pct, wall_pct]
+    }
+
+    /// Both together.
+    pub fn and(mut self, other: &Self) -> Self {
+        let mut other = *other;
+        for (a, b) in self.numbers_mut().into_iter().zip(other.numbers_mut()) {
+            *a = *a * *b / 100;
+        }
+        self
+    }
+
+    /// Whether it gives something and whether it takes something.
+    pub fn gives_and_takes(&self) -> (bool, bool) {
+        let mut copy = *self;
+        let better = Self::NAMES.into_iter().zip(copy.numbers_mut()).filter(|(_, n)| **n != 100);
+        better.fold((false, false), |(gives, takes), (name, n)| {
+            let good = (*n > 100) != (name == "knock_pct");
+            (gives || good, takes || !good)
+        })
+    }
+}
+
+/// A meal or a drink.
+#[derive(Clone, Debug)]
+pub struct Fare {
+    pub item: ItemId,
+    /// A player has one meal and one drink at a time.
+    pub drink: bool,
+    pub knack: Knack,
 }

@@ -511,7 +511,10 @@ dependencies = [
 name = "ff-lobby"
 version = "0.1.0"
 dependencies = [
+ "ff-api",
  "ff-base",
+ "ff-ledger",
+ "ff-net",
  "ff-protocol",
 ]
 
@@ -603,11 +606,16 @@ dependencies = [
  "ff-client-core",
  "ff-combat",
  "ff-content",
+ "ff-expeditions",
+ "ff-ledger",
+ "ff-lobby",
  "ff-net",
  "ff-players",
  "ff-protocol",
+ "ff-raids",
  "ff-save",
  "ff-terrain",
+ "ff-trips",
  "ff-world",
 ]
 
@@ -653,6 +661,7 @@ dependencies = [
  "ff-building",
  "ff-combat",
  "ff-content",
+ "ff-economy",
  "ff-expeditions",
  "ff-factory",
  "ff-players",

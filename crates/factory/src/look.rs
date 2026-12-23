@@ -100,7 +100,7 @@ fn share(left: u64, all: u64) -> Option<u16> {
 fn watts(content: &Content, kind: Kind) -> u32 {
     match kind {
         Kind::Machine(id) => content.machine(id).map_or(0, |m| m.power_w),
-        Kind::Junction(_) => 0,
+        Kind::Junction(id) => content.transport(id).map_or(0, |t| t.power_w),
     }
 }
 
@@ -171,7 +171,7 @@ impl MachineLook<'_> {
             What::Tank(t) if t.have > 0 => {
                 each(Store { port: NO_PORT, item: t.item, amount: t.have, most: t.litres });
             }
-            What::Nothing | What::Tank(_) => {}
+            What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) | What::Pump(_) => {}
         }
     }
 }
@@ -223,7 +223,34 @@ impl Site {
                 let about = arrived.find(|item| j.is_lost(*item, &node.outs));
                 MachineLook { state: if about.is_some() { State::NoExit } else { State::Rests }, about, ..look }
             }
-            What::Store(_) | What::Tank(_) | What::Junction(_) | What::Nothing => look,
+            What::Tower(t) => {
+                let state = match (node.on, broken) {
+                    (false, _) => State::SwitchedOff,
+                    (_, true) => State::PinBroken,
+                    _ if t.flow != 0 || t.gives() > 0 => State::Runs,
+                    _ => State::Rests,
+                };
+                // How full it is.
+                let full = (t.at(now).saturating_mul(1000)).checked_div(t.most).map(|f| f as u16);
+                MachineLook { state, progress: full, ..look }
+            }
+            What::Pump(p) => {
+                let state = match power_pct {
+                    _ if !node.on => State::SwitchedOff,
+                    _ if broken => State::PinBroken,
+                    0 if node.net == NONE => State::NotConnected,
+                    0 => State::NoPower,
+                    100 if p.moved > 0 => State::Runs,
+                    _ if p.moved > 0 => State::Slowed,
+                    // It gets nobody who takes the liquid, or not so high.
+                    _ if p.waits => State::OutputFull,
+                    _ => State::WaitsForInput,
+                };
+                let about = p.item.filter(|_| state == State::OutputFull);
+                MachineLook { state, about, ..look }
+            }
+            What::Clutch(_) if !node.on => MachineLook { state: State::SwitchedOff, ..look },
+            What::Store(_) | What::Tank(_) | What::Junction(_) | What::Nothing | What::Clutch(_) => look,
         }
     }
 
@@ -273,7 +300,7 @@ impl Site {
         let mut fastest = fastest(content, node.kind, boosts(&node.parts));
         if let Kind::Machine(id) = node.kind {
             if let Some(m) = content.machine(id) {
-                let most = effects(content, id, m, node.grade, &node.parts).most_setting;
+                let most = effects(content, id, m, node.grade, &node.parts, node.guild).most_setting;
                 fastest = fastest.map(|f| f.min(most));
             }
         }
@@ -285,13 +312,23 @@ impl Site {
             Kind::Machine(id) => content.machine(id),
             Kind::Junction(_) => None,
         };
+        let pattern = match &node.what {
+            What::Works(w) if w.pattern => w.chosen(),
+            _ => vec![],
+        };
         Some(View {
+            pattern,
             tier: node.grade.tier,
+            guild: node.guild,
             tiers: machine.map_or(0, |m| m.tiers.len().min(255) as u8),
             key_part: machine.and_then(|m| node.grade.key_part(m)),
             part_missing: machine.is_some_and(|m| node.grade.is_missing(m)),
             recipe,
             on: node.on,
+            rank: match node.what {
+                What::Clutch(c) => c.rank,
+                _ => 0,
+            },
             state,
             about,
             inside: to_stacks(held(node, false)),

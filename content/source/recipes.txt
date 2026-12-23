@@ -1,6 +1,13 @@
 # Standard recipes. Format: item_id | Name | machine seconds | inputs | outputs
 # "= Name" lines add an item that only exists as a by-product. ~ before a name marks a liquid.
 ## stage 1
+arrow | Arrow | joiner_bench 4 | 1 plank, 2 nail | 4 arrow
+padded_cap | Padded Cap | weaving_shed 8 | 2 linen_cloth, 2 linen_thread | 1 padded_cap
+padded_jack | Padded Jack | weaving_shed 16 | 5 linen_cloth, 4 linen_thread | 1 padded_jack
+padded_hose | Padded Sleeves and Hose | weaving_shed 12 | 3 linen_cloth, 3 linen_thread | 1 padded_hose
+riveted_coif | Riveted Coif | joiner_bench 12 | 3 iron_strap, 1 linen_cloth | 1 riveted_coif
+riveted_shirt | Riveted Shirt | joiner_bench 24 | 9 iron_strap, 2 linen_cloth | 1 riveted_shirt
+riveted_hose | Riveted Sleeves and Chausses | joiner_bench 18 | 6 iron_strap, 2 linen_cloth | 1 riveted_hose
 iron_bar | Iron Bar | hearth 4 | 3 iron_ore | 2 iron_bar
 copper_bar | Copper Bar | hearth 4 | 3 copper_ore | 2 copper_bar
 plank | Plank | shaping_bench 4 | 2 oak_log | 3 plank
@@ -38,8 +45,21 @@ broad_cutter | Broad Cutter | joiner_bench 16 | 6 iron_strap, 2 gear_shaft | 1 b
 fine_cutter | Fine Cutter | joiner_bench 16 | 9 iron_bar, 3 cut_stone | 1 fine_cutter
 linen_bandage | Linen Bandage | shaping_bench 6 | 2 linen_cloth | 5 linen_bandage
 splint | Wooden Splint | joiner_bench 8 | 2 plank, 1 linen_cloth | 2 splint
+casting_salt | Casting Salt | joiner_bench 6 | 2 charcoal, 2 quicklime | 4 casting_salt
 tourniquet | Tourniquet | joiner_bench 10 | 1 woven_belting, 2 peg | 2 tourniquet
+barley_bread | Barley Bread | kiln 8 | 4 barley, 1 charcoal | 3 barley_bread
+barley_pottage | Barley Pottage | kiln 10 | 6 barley, 1 charcoal | 3 barley_pottage
 ## stage 2
+small_beer | Small Beer | boiling_vat 10 | 4 barley, 4 ~water | 3 small_beer
+plate_helm | Plate Helm | joiner_bench 20 | 2 steel_plate, 1 leather | 1 plate_helm
+plate_breast | Breast and Back Plate | joiner_bench 40 | 5 steel_plate, 2 leather | 1 plate_breast
+plate_legs | Arm and Leg Harness | joiner_bench 30 | 4 steel_plate, 2 leather | 1 plate_legs
+fine_longsword | Fine Longsword | joiner_bench 40 | 4 steel_bar, 1 leather | 1 fine_longsword
+fine_axe | Fine Axe | joiner_bench 32 | 3 steel_bar, 2 timber_beam | 1 fine_axe
+fine_mace | Fine Mace | joiner_bench 32 | 4 steel_bar, 1 timber_beam | 1 fine_mace
+fine_dagger | Fine Dagger | joiner_bench 20 | 2 steel_bar, 1 leather | 1 fine_dagger
+fine_bow | Fine Bow | joiner_bench 32 | 3 oak_log, 1 leather | 1 fine_bow
+fine_shield | Fine Shield | joiner_bench 32 | 2 steel_plate, 1 leather | 1 fine_shield
 coke | Hard Coke | kiln 6 | 4 coal | 3 coke, 1 ~coal_tar
 = ~coal_tar | Coal Tar
 pitch | Black Pitch | boiling_vat 8 | 5 ~coal_tar | 4 pitch
@@ -102,11 +122,22 @@ boiled_bandage | Boiled Bandage | boiling_vat 10 | 7 linen_bandage, 1 potash, 4 
 herb_paste | Herb Paste | boiling_vat 10 | 5 wild_herb, 1 pitch, 3 ~water | 4 herb_paste
 glass_jar | Glass Jar | kiln 10 | 5 glass_batch, 1 charcoal | 4 glass_jar
 herbal_salve | Herbal Salve | joiner_bench 10 | 3 herb_paste, 2 glass_jar | 2 herbal_salve
+washed_iron_ore | Washed Iron Ore | ore_washer 8 | 8 iron_ore, 3 ~water | 8 washed_iron_ore, 1 ore_mud
+= ore_mud | Ore Mud
+washed_copper_ore | Washed Copper Ore | ore_washer 8 | 8 copper_ore, 3 ~water | 8 washed_copper_ore, 1 ore_mud
+washed_iron_bar | Iron Bar from Washed Ore | hearth 4 | 3 washed_iron_ore | 3 iron_bar
+washed_copper_bar | Copper Bar from Washed Ore | hearth 4 | 3 washed_copper_ore | 3 copper_bar
+mud_settling | Clay from Ore Mud | rendering_vat 10 | 4 ore_mud, 2 ~water | 3 clay
+slag_crushing | Sand from Slag | rendering_vat 10 | 4 slag, 2 ~water | 3 sand
+tar_rendering | Pitch from Rendered Tar | rendering_vat 8 | 5 ~coal_tar, 2 ~water | 5 pitch
 ## stage 3
 lamp_oil | ~Lamp Oil | boiling_vat 8 | 1 quicklime, 7 ~rock_oil | 5 ~lamp_oil, 2 pitch
 rock_wax | Rock Wax | boiling_vat 10 | 1 potash, 7 ~rock_oil | 5 rock_wax, 2 ~heavy_oil
 = ~heavy_oil | Heavy Oil
 heavy_oil_boil | Heavy Oil Boiling | boiling_vat 10 | 5 ~heavy_oil | 4 pitch
+tower_lamp_oil | Tower Run for Lamp Oil | fractionating_tower 20 | 1 potash, 14 ~rock_oil | 10 ~lamp_oil, 2 ~heavy_oil, 3 pitch
+tower_heavy_oil | Tower Run for Heavy Oil | fractionating_tower 20 | 1 potash, 14 ~rock_oil | 8 ~heavy_oil, 3 ~lamp_oil, 3 pitch
+tower_pitch | Tower Run for Pitch | fractionating_tower 20 | 1 potash, 14 ~rock_oil | 8 pitch, 3 ~lamp_oil, 2 ~heavy_oil
 tarred_rope | Tarred Rope | joiner_bench 8 | 4 rope, 1 pitch | 4 tarred_rope
 sealed_canvas | Waxed Canvas | joiner_bench 10 | 4 linen_cloth, 3 rock_wax | 4 sealed_canvas
 vitriol | ~Oil of Vitriol | still 8 | 4 brimstone, 4 ~water | 5 ~vitriol
@@ -161,6 +192,7 @@ deep_hopper | Deep Hopper | grand_workshop 50 | 2 steel_frame, 6 lead_sheet, 2 s
 storm_sails | Storm Sails | weaving_shed 40 | 6 sealed_canvas, 4 tarred_rope | 1 storm_sails
 reefed_sails | Reefed Sails | grand_workshop 40 | 5 sealed_canvas, 6 steel_spring, 2 gear_pair | 1 reefed_sails
 barley_mash | ~Barley Mash | boiling_vat 10 | 6 barley, 6 ~water | 5 ~barley_mash, 1 fodder
+strong_ale | Strong Ale | still 12 | 4 ~barley_mash, 1 barrel_stave | 3 strong_ale
 strong_wine | Strong Barley Wine | still 14 | 5 ~barley_mash, 3 glass_jar | 3 strong_wine
 poppy_brew | Poppy Brew | still 16 | 5 poppy, 2 strong_wine | 2 poppy_brew
 wire_cutters | Wire Cutters | joiner_bench 12 | 2 steel_bar, 1 steel_spring | 1 wire_cutters
@@ -191,6 +223,9 @@ clock_movement | Clock Movement | grand_workshop 40 | 3 gear_train, 1 escapement
 enamel | Fired Enamel | crucible 8 | 3 blue_glass, 1 silver_bar, 1 soot | 4 enamel
 clock_dial | Enamelled Dial | grand_workshop 24 | 3 enamel, 4 copper_foil, 1 gilt_brass, 2 glass_pane, 1 ~ink | 2 clock_dial
 mechanical_clock | Mechanical Clock | grand_workshop 60 | 1 clock_movement, 1 clock_dial, 1 clock_case, 1 strike_train | 1 mechanical_clock
+asm_clock_movement | Assembled Clock Movements | clockwork_assembler 240 | 12 gear_train, 4 escapement, 8 fusee_drive, 8 bronze_bearing | 4 clock_movement
+asm_strike_train | Assembled Striking Works | clockwork_assembler 216 | 4 gear_train, 4 count_wheel, 8 strike_hammer, 4 clock_weight | 4 strike_train
+asm_mechanical_clock | Assembled Mechanical Clocks | clockwork_assembler 360 | 4 clock_movement, 4 clock_dial, 4 clock_case, 4 strike_train | 4 mechanical_clock
 carillon | Carillon | grand_workshop 90 | 5 hung_bell, 2 steel_frame, 1 strike_train, 6 tarred_rope | 1 carillon
 blackfire_cake | Blackfire Cake | still 12 | 6 coke, 4 brimstone, 3 ~heavy_oil, 1 ~coal_tar | 4 blackfire_cake
 = clinker | Blackfire Clinker

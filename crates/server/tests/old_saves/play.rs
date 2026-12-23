@@ -15,7 +15,7 @@ use ff_content::*;
 use ff_protocol::{Answer, JoinCode};
 use ff_save::State;
 use ff_server::{Entry, Game};
-use ff_terrain::Map;
+use ff_terrain::{Map, Pack, Place};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -48,10 +48,18 @@ pub struct Script {
     numbers: BTreeMap<PlayerId, u32>,
 }
 
+/// The test land with an old machine where the first team begins.
+fn land(content: &Content) -> Map {
+    let mut pack = Pack::read(&Map::test_map(content).to_pack()).unwrap();
+    let at = Map::test_map(content).start(TeamId(0));
+    pack.places.push(Place { kind: "ruin".into(), x: at.x, z: at.z });
+    Map::new(content, pack).unwrap()
+}
+
 impl Script {
     fn new(content: Content) -> Self {
         let content = Arc::new(war::with_early_raids(with_free_hands(content)));
-        let map = Arc::new(Map::test_map(&content));
+        let map = Arc::new(land(&content));
         let game = Game::new(content.clone(), map.clone(), 7).unwrap();
         Self { game, content, map, numbers: BTreeMap::new() }
     }
@@ -59,7 +67,7 @@ impl Script {
     /// From here on nobody makes anything out of nothing.
     fn go_on_with(&mut self, content: Content) {
         self.content = Arc::new(content);
-        self.map = Arc::new(Map::test_map(&self.content));
+        self.map = Arc::new(land(&self.content));
         self.game = Game::from_sections(self.content.clone(), self.map.clone(), self.game.sections()).unwrap();
     }
 
@@ -538,6 +546,7 @@ fn doors(s: &mut Script, who: PlayerId, at: Near) {
     s.structure(who, "stone_wall", at(20, 50), 1);
     s.structure(who, "timber_stairs", at(100, 60), 0);
     s.act(who, PlayerCommand::SetDoor { entity: door, shut: true });
+    s.act(who, PlayerCommand::SetLook { look: ff_api::Look { skin: 2, bare: 1, dye: 4 } });
     s.structure(who, "timber_door", at(60, 90), 0);
     let wall = s.structure(who, "timber_wall", at(140, 50), 0);
     s.act(who, PlayerCommand::Remove { entity: wall });
@@ -570,6 +579,9 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.server(ServerCommand::Started { epoch: 1 });
     let cleo = s.join("Cleo", 0);
     s.run(30);
+    // She finds the chest between the sites.
+    s.visit(cleo, &|x, z| (x * M / 10, z * M / 10), 0, -1000);
+    s.run(60);
     s.server(ServerCommand::Leave { player: cleo });
     let player = s.join("traveller", 0);
     s.server(ServerCommand::Depart { player, home: 1, host: 2 });
@@ -689,6 +701,7 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
         s.run(1);
     }
     s.act(emil, PlayerCommand::Remove { entity: touched.shaft });
+    war.loose(&mut s);
     let things = Things {
         broken: broken.crucible,
         slowed: slowed.crucible,
@@ -718,5 +731,31 @@ pub fn expedition(content: Content) -> Script {
     }
     s.server(ServerCommand::Admit { group });
     assert_eq!(s.game.world.bodies().count(), 2);
+    s
+}
+
+/// A raid from another world with its raider in it. The content lets a new team raid.
+pub fn guests(content: Content) -> Script {
+    use ff_api::{RaidSide, TripId};
+    let mut s = Script::new(content.clone());
+    s.go_on_with(content);
+    s.server(ServerCommand::Started { epoch: 1 });
+    let (ada, bea) = (s.join("Ada", 0), s.join("Bea", 0));
+    s.join("Cy", 1);
+    s.server(ServerCommand::HourAhead { hour: 500_000, in_ticks: 400 * 20 });
+    for player in [ada, bea] {
+        s.act(player, PlayerCommand::SignUp { hour: 500_000 });
+    }
+    s.run(400 * STEPS_PER_SECOND);
+    let (side, raiders) = (RaidSide::Raided {}, 2);
+    s.server(ServerCommand::RaidOpens { raid: 7, hour: 500_000, team: TeamId(0), side, raiders });
+    let item = s.content.find_item("plank").unwrap();
+    for (counter, name) in [(1, "stays"), (2, "goes")] {
+        let trip = TripId { home: 2, epoch: 1, counter };
+        let goods = [(item, 5)].into();
+        s.server(ServerCommand::VisitRaid { raid: 7, name: name.into(), trip, goods });
+    }
+    assert_eq!(s.game.world.guests().here.len(), 2);
+    s.run(3);
     s
 }

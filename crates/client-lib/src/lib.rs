@@ -6,11 +6,13 @@
 
 #[doc(hidden)]
 pub mod c;
+mod clock;
 mod cover;
 mod draw;
 mod lobby;
 mod prepare;
 mod real;
+mod shelf;
 mod sound;
 mod weather;
 

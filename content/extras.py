@@ -21,7 +21,7 @@ for s in S:
     for t, mins in C["crate_minutes"].items():
         worth = mins*pace[s]; opts = []
         for i, e in I.items():
-            if e["form"] != "solid" or e.get("raw") or i in final or i in hearts.values() or e["category"] in ("by_product", "barrel", "masterwork", "machine_part", "treatment", "raid_tool") or order[e["stage"]] != n: continue
+            if e["form"] != "solid" or e.get("raw") or i in final or i in hearts.values() or e["category"] in ("by_product", "barrel", "masterwork", "machine_part", "treatment", "raid_tool", "food") or order[e["stage"]] != n: continue
             a = worth/max(1, e["value"]); a = round(a) if a < 20 else round(a/5)*5
             if 3 <= a <= 3*e["stack"] and abs(a*e["value"]/worth-1) < .15: opts.append((abs(math.log(a/25)), i, a))
         gives = [{"item": i, "amount": a} for _, i, a in sorted(opts)[:6]]
@@ -78,15 +78,18 @@ for c in CLOCKS.values():
     if goods[-1]["amount"] > 20*I[goods[-1]["item"]]["stack"]: bad.append(f"{c['name']} needs {goods[-1]['amount']} {goods[-1]['item']}, more than 20 stacks")
     clocks.append({**{k: v for k, v in c.items() if k != "at_m"}, "grade": grade, "x_m": c["at_m"][0], "z_m": c["at_m"][1]})
 put("guild_clocks.json", {**G, "clocks": clocks})
-# --- the first hour: everything the first playable factory needs, and when a task counts as done ------------
-steps = sorted((u for u in U.values() if order[u["stage"]] == 1 and u["how"] in ("start", "milestone")), key=lambda u: u.get("order", 0)); F = {k for k, u in U.items() if "tasks" in u}
-steps = [u for u in steps if u["id"] in F]; ask = {}; owned = {"recipes": set(), "machines": set(), "transports": set(), "structures": set()}; hour = []
-if len(steps) != len(F) or [u.get("order", 0) for u in steps] != list(range(len(steps))): bad.append("first hour: the steps are not the first ones of stage 1")
+# --- the lessons: when a task counts as done. What stage 1 needs, for the first playable factory ------------
+steps = sorted((u for u in U.values() if u["how"] in ("start", "milestone")), key=lambda u: (order[u["stage"]], u.get("order", 0))); F = {k for k, u in U.items() if "tasks" in u}
+ask = {}; owned = {"recipes": set(), "machines": set(), "transports": set(), "structures": set()}; hour = []
+if {u["id"] for u in steps} != F: bad.append("lessons: every unlock of the path has tasks, and no other one")
+steps = [u for u in steps if u["id"] in F]
+UPKEEP = {p["item"] for e in ST.values() for p in e.get("upkeep", [])}
 RAW = {r["item"] for r in RES.values()}; seen_raw = set()
 for u in steps:
     for k in owned: owned[k] |= set(u["gives"].get(k, []))
     can = {p["item"] for r in owned["recipes"] for p in R[r]["outputs"]} | RAW
-    for p in u.get("cost", []) + [p for k, T_ in (("machines", M), ("transports", T)) for m in u["gives"].get(k, []) for p in T_[m]["build_cost"]] + [p for r in u["gives"].get("recipes", []) for p in R[r]["inputs"]]:
+    first = order[u["stage"]] == 1
+    for p in [] if not first else u.get("cost", []) + [p for k, T_ in (("machines", M), ("transports", T)) for m in u["gives"].get(k, []) for p in T_[m]["build_cost"]] + [p for r in u["gives"].get("recipes", []) for p in R[r]["inputs"]]:
         if p["item"] not in can: bad.append(f"first hour, {u['name']}: {p['item']} can't be made yet")
         if p["item"] in RAW: seen_raw.add(p["item"])
     tasks = []
@@ -94,19 +97,21 @@ for u in steps:
         for c in cs:
             m, i, r = c.get("machine"), c.get("item"), c.get("recipe")
             ok = {"hold": lambda: i in can, "make": lambda: i in can, "by_hand": lambda: any(R[r]["outputs"][0]["item"] == i and R[r].get("by_hand") for r in owned["recipes"]), "build": lambda: m in owned["machines"], "join": lambda: {c["from"], *c["to"]} <= owned["machines"],
-                  "run": lambda: m in owned["machines"] and r in owned["recipes"] and m in R[r]["machines"], "feed": lambda: m in owned["machines"] and i in {f["item"] for f in M[m].get("fuels", [])} | {p["item"] for r in owned["recipes"] if m in R[r]["machines"] for p in R[r]["inputs"]}}
+                  "run": lambda: m in owned["machines"] and r in owned["recipes"] and m in R[r]["machines"], "feed": lambda: m in owned["machines"] and i in {f["item"] for f in M[m].get("fuels", [])} | {p["item"] for r in owned["recipes"] if m in R[r]["machines"] for p in R[r]["inputs"]} | (UPKEEP if m == "wall_store" else set())}
             if not ok[c["kind"]](): bad.append(f"first hour, {u['name']} task {n}: {c} can't be done yet")
         tasks.append({"text": f"unlock.{u['id']}.task_{n}", "done_when": cs})
+    if first: stage_1 = {k: set(v) for k, v in owned.items()}; stage_1_raw = set(seen_raw)
     hour.append({"unlock": u["id"], "lesson": f"unlock.{u['id']}.lesson", "story": f"unlock.{u['id']}.story", "cost": u.get("cost", []), "gives": u["gives"], "tasks": tasks})
+owned, seen_raw = stage_1, stage_1_raw
 used = sorted({p["item"] for r in owned["recipes"] for p in R[r]["inputs"]+R[r]["outputs"]} | seen_raw | {p["item"] for k, T_ in (("machines", M), ("transports", T), ("structures", ST)) for m in owned[k] for p in T_[m]["build_cost"]} | {f["item"] for m in owned["machines"] for f in M[m].get("fuels", []) if f["item"] != "fodder"})
-put("first_hour.json", {"note": "Made from source/first_hour.txt and data/. The first steps of stage 1, about 70 minutes for one player and less for a team. The numbers in done_when are starting values.",
+put("first_hour.json", {"note": "Made from source/first_hour.txt and data/. The lessons of the path, in order. needs and near_the_camp are for stage 1. The numbers in done_when are starting values.",
     "steps": hour, "needs": {**{k: sorted(v) for k, v in owned.items()}, "items": used},
     "near_the_camp": sorted(r["id"] for r in RES.values() if r["item"] in seen_raw | {"barley"})})
 print(f"first hour: {len(hour)} steps, {sum(len(h['tasks']) for h in hour)} tasks, {len(used)} items, {len(owned['recipes'])} recipes, {len(owned['machines'])} machines")
 # --- what you see in every machine, for the animations ------------------------------------------------------
 TOOLS = {"hearth": "melt", "shaping_bench": "saw cut hammer roll turn press spin", "kiln": "bake", "mill": "hammer saw cut roll", "joiner_bench": "fit mix press cut hammer turn roll dip melt carve",
-         "weaving_shed": "weave spin", "boiling_vat": "stir dip", "crucible": "melt", "cooperage": "fill", "grand_workshop": "fit cut press", "still": "distil stir", "printing_house": "print",
-         "blast_works": "melt press hammer", "carving_shop": "carve saw", "masters_hall": "fit"}
+         "weaving_shed": "weave spin", "boiling_vat": "stir dip", "crucible": "melt", "ore_washer": "spin", "rendering_vat": "stir", "cooperage": "fill", "grand_workshop": "fit cut press", "still": "distil stir", "printing_house": "print",
+         "blast_works": "melt press hammer", "carving_shop": "carve saw", "masters_hall": "fit", "pattern_loom": "weave spin", "fractionating_tower": "distil", "clockwork_assembler": "fit"}
 see = {}
 for l in (H/"source/watch.txt").read_text().splitlines():
     if not l or l.startswith("#"): continue

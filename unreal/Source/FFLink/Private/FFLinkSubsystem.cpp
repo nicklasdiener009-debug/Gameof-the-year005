@@ -77,6 +77,11 @@ void UFFLinkSubsystem::Begin()
 		UE_LOG(LogFFLink, Error, TEXT("%s"), *Wrong);
 		return;
 	}
+	// The land of the expeditions, which unreal/make.py builds. Without it nobody can set off.
+	FString RoundFile = FPaths::ProjectDir() / TEXT("Data/Made/abbey.ffmap");
+	FParse::Value(FCommandLine::Get(), TEXT("FFRoundMap="), RoundFile);
+	TArray<uint8> Round;
+	FFileHelper::LoadFileToArray(Round, *RoundFile, FILEREAD_Silent);
 	ANSICHAR Why[512] = {};
 	if (In.bMenu && !Start)
 	{
@@ -87,6 +92,8 @@ void UFFLinkSubsystem::Begin()
 		How.folder = FolderText.Get();
 		How.map = Land.IsEmpty() ? nullptr : Land.GetData();
 		How.map_size = Land.Num();
+		How.round_map = Round.IsEmpty() ? nullptr : Round.GetData();
+		How.round_map_size = Round.Num();
 		Start = Lib.start_open(FF_CLIENT_VERSION, &How, Why, sizeof(Why));
 		if (!Start)
 		{
@@ -104,6 +111,8 @@ void UFFLinkSubsystem::Begin()
 	How.code = In.Code.IsEmpty() ? nullptr : CodeText.Get();
 	How.map = Land.IsEmpty() ? nullptr : Land.GetData();
 	How.map_size = Land.Num();
+	How.round_map = Round.IsEmpty() ? nullptr : Round.GetData();
+	How.round_map_size = Round.Num();
 	Running = Lib.open(FF_CLIENT_VERSION, &How, Why, sizeof(Why));
 	if (!Running)
 	{

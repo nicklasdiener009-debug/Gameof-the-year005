@@ -108,12 +108,27 @@ impl Raids {
     }
 
     /// Every visitor with the raid and the team they are raiding.
+    /// The raid on another world that this player of ours has crossed to.
+    pub fn away_in(&self, player: PlayerId) -> Option<RaidId> {
+        self.away.get(&player).map(|a| a.raid)
+    }
+
     pub fn visitors(&self) -> impl Iterator<Item = (PlayerId, RaidId, TeamId)> + '_ {
         self.raids.iter().flat_map(|(id, r)| r.visitors.keys().map(|p| (*p, *id, r.team)))
     }
 
+    /// Who is on the way home by homing stone.
+    pub fn homing(&self) -> impl Iterator<Item = PlayerId> + '_ {
+        self.raids.values().flat_map(|r| r.visitors.iter().filter(|(_, v)| v.homing.is_some()).map(|(p, _)| *p))
+    }
+
     pub fn is_running(&self, raid: RaidId) -> bool {
         self.raids.contains_key(&raid)
+    }
+
+    /// The raid in which this team goes over to others.
+    pub fn raid_by(&self, team: TeamId) -> Option<RaidId> {
+        self.raids.iter().find(|(_, r)| r.team == team && r.side == Side::Raiding {}).map(|(id, _)| *id)
     }
 
     /// The team of a running raid, and which side it is on.
@@ -222,6 +237,26 @@ impl Raids {
             raid.broken.insert(wall);
         }
         Ok(Blow { first, breaks })
+    }
+
+    /// The damage of a wall that stands, in hundredths of a health point, when its owner may
+    /// mend it now. `Busy` while the latest blow of a raider who is here was at this wall,
+    /// less than `Rules::mend_quiet` ago.
+    pub fn mendable(&self, rules: &Rules, now: u64, wall: EntityId) -> Result<u64, Refusal> {
+        let of_wall = |r: &Raid| r.walls.get(&wall).copied().filter(|d| *d > 0 && !r.broken.contains(&wall));
+        let (raid, damage) =
+            self.raids.values().find_map(|r| of_wall(r).map(|d| (r, d))).ok_or(Refusal::NotPossibleHere {})?;
+        let at_it = |v: &Visitor| v.blow.is_some_and(|b| b.wall == wall && !since(now, Some(b.at), rules.mend_quiet));
+        if raid.visitors.values().any(at_it) {
+            return Err(Refusal::Busy {});
+        }
+        Ok(damage)
+    }
+
+    /// The wall is whole again. The entry stays, so that the next blow is not told as a new
+    /// attack.
+    pub fn mended(&mut self, wall: EntityId) {
+        self.raids.values_mut().filter_map(|r| r.walls.get_mut(&wall)).for_each(|damage| *damage = 0);
     }
 
     /// True while a wall lies open. Raiders and defenders can walk through.

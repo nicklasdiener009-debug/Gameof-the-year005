@@ -1,7 +1,10 @@
 //! Turns a question into an answer. `README.md` lists them.
 
+use crate::catalogue::Knack;
 use crate::start::Start;
-use crate::{count, line, plan, process, Amount, Catalogue, Game, Open, Setup, Standing, Transport, Wish};
+use crate::{
+    count, line, plan, process, Amount, Catalogue, Clock, ClockState, Game, Open, Setup, Standing, Transport, Wish,
+};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -20,6 +23,9 @@ fn until(reach: &str) -> Option<&str> {
 /// The one machine where goods are sold and bought.
 const MARKET: &str = "market_hall";
 
+/// The first stage from which a player may join a guild; the server holds to the same.
+const GUILDS_FROM: u32 = 2;
+
 impl Screens {
     pub fn new(all: Catalogue, game: Game) -> Self {
         Self { all, game, start: Start::default() }
@@ -35,16 +41,23 @@ impl Screens {
             "bag" => Some(self.bag()),
             "chest" => self.chest(entity),
             "stage" => Some(self.stage()),
+            "guild" => Some(self.guild()),
             "lesson" => Some(self.lesson()),
             "notebook" => Some(self.notebook()),
             "factory" => Some(self.factory()),
             "body" => Some(self.body()),
+            "gear" => Some(json!({"gear": self.game.gear, "armory": self.game.armory})),
+            "character" => Some(json!({"look": self.game.look})),
+            "trades" => Some(self.trades()),
             "raid" => {
                 let mut answer = json!(self.game.raid);
                 answer["report"] = json!(self.game.raid_report.is_some());
                 Some(answer)
             }
+            "contract" => Some(json!(self.game.contract)),
             "raid_report" => self.game.raid_report.as_ref().map(|r| json!(r)),
+            "clocks" => Some(self.clocks()),
+            "old_machine" => Some(json!(self.game.old_machine)),
             "land" => Some(json!(self.game.land)),
             "map" => Some(json!(self.game.around)),
             "finds" => Some(json!({"me": self.game.around.me, "list": self.game.finds, "calls": self.game.calls})),
@@ -92,6 +105,7 @@ impl Screens {
         names("resource", all.resources.keys().collect());
         names("region", all.regions.keys().collect());
         names("stage", all.stages.keys().collect());
+        names("guild", all.guilds.keys().collect());
         names("unlock", all.unlocks.keys().collect());
         for u in all.unlocks.values() {
             let from_data = format!("unlock.{}.name", u.id);
@@ -167,8 +181,9 @@ impl Screens {
             let Transport { per_min, litres_per_min, speed_cm_per_s, max_length_cm, .. } = t;
             let facts = json!({"per_min": per_min, "litres_per_min": litres_per_min, "carries_kw": t.max_power_w / 1000.0,
                 "speed_m_s": speed_cm_per_s / 100.0, "slots": t.slots, "longest_m": max_length_cm / 100.0,
+                "power_kw": t.power_w / 1000.0, "lifts_m": t.lift_cm / 100.0,
                 "metres_per_price": t.cost_per_cm.map_or(0.0, |c| c / 100.0)});
-            let group = if matches!(t.kind.as_str(), "shaft" | "gearbox") { "force" } else { "move" };
+            let group = if matches!(t.kind.as_str(), "shaft" | "gearbox" | "clutch") { "force" } else { "move" };
             add(group, kind, "transport", &t.id, open.transports.contains(&t.id), &t.build_cost, facts);
         }
         for s in self.all.structures.values() {
@@ -193,11 +208,20 @@ impl Screens {
         for s in self.game.bag.iter().filter(|s| value(&s.item) > 0.0) {
             *sell.entry(&s.item).or_default() += s.amount;
         }
-        let sell: Vec<Value> =
-            sell.into_iter().map(|(item, have)| json!({"item": item, "have": have, "value": value(item)})).collect();
+        // What the next piece brings: the moving price for what has one, else the value.
+        let row = |(item, have): (&str, u32)| {
+            let moving = self.game.market_goods.iter().find(|g| g.item == item);
+            let percent = moving.map(|g| if g.fresh > 0 { g.percent } else { g.percent.min(100) });
+            let price = value(item) * f64::from(percent.unwrap_or(100)) / 100.0;
+            json!({"item": item, "have": have, "value": value(item), "price": price, "percent": percent,
+                "fresh": moving.map_or(0, |g| g.fresh)})
+        };
+        let sell: Vec<Value> = sell.into_iter().map(row).collect();
         let buy: Vec<Value> =
             self.game.offers.iter().map(|o| json!({"item": o.item, "price": o.price, "left": o.left})).collect();
-        json!({"coins": self.game.coins, "sell": sell, "buy": buy})
+        let bell = (!self.game.market_goods.is_empty())
+            .then(|| json!({"full_left": self.game.market_full_left, "next_s": self.game.market_next_s}));
+        json!({"coins": self.game.coins, "bell": bell, "sell": sell, "buy": buy})
     }
 
     fn machine(&self, entity: u64) -> Option<Value> {
@@ -265,9 +289,9 @@ impl Screens {
         let key_part = at.setup.tier.checked_sub(1).and_then(|t| m.tiers.get(t)).and_then(|t| t.key_part.clone());
         Some(json!({
             "entity": entity, "machine": m.id, "kind": m.kind, "tier": tier, "built_tier": at.setup.tier,
-            "tier_name": tier.checked_sub(1).and_then(|t| m.tiers.get(t)).map(|t| &t.name),
+            "craft": at.craft, "tier_name": tier.checked_sub(1).and_then(|t| m.tiers.get(t)).map(|t| &t.name),
             "key_part_have": key_part.as_ref().map_or(0, |k| self.game.carries(k)), "key_part": key_part, "key_part_gone": at.key_part_gone, "next_tier": next,
-            "work": at.work, "on": at.on, "state": at.state, "about": at.about, "done_pct": at.done_pct,
+            "work": at.work, "pattern": at.pattern, "turns": m.pattern, "worked_pct": at.worked, "on": at.on, "state": at.state, "about": at.about, "done_pct": at.done_pct,
             "seconds": all.recipes.get(&at.work).zip(now.as_ref())
                 .map(|(r, p)| r.duration_ms / 1000.0 / (p.speed_pct / 100.0)),
             "speed": at.setup.speed, "speed_pct": now.as_ref().map(|p| p.speed_pct), "speeds": speeds,
@@ -300,8 +324,20 @@ impl Screens {
     }
 
     fn chest(&self, entity: u64) -> Option<Value> {
+        if let Some(parcel) = self.game.parcels.iter().find(|p| p.entity == entity) {
+            let slots = parcel.holds.len();
+            return Some(
+                json!({"entity": entity, "parcel": true, "slots": slots, "stacks": self.stacks(&parcel.holds)}),
+            );
+        }
         let at = self.game.machine(entity)?;
-        let m = self.all.machines.get(&at.machine)?;
+        let Some(m) = self.all.machines.get(&at.machine) else {
+            // A horse or a hand cart.
+            let t = self.all.transports.get(&at.machine)?;
+            return Some(
+                json!({"entity": entity, "machine": t.id, "of": "transport", "slots": t.slots, "tank_l": 0.0, "stacks": self.stacks(&at.holds)}),
+            );
+        };
         Some(
             json!({"entity": entity, "machine": m.id, "slots": m.slots, "tank_l": m.tank_l, "stacks": self.stacks(&at.holds)}),
         )
@@ -349,6 +385,7 @@ impl Screens {
             .stages
             .get(&self.game.stage)
             .into_iter()
+            .filter(|_| !self.game.finished)
             .flat_map(|s| &s.delivery)
             .map(|d| {
                 let done = self.game.delivered.get(&d.item).copied().unwrap_or(0);
@@ -381,7 +418,51 @@ impl Screens {
             })
             .collect();
         json!({"stage": self.game.stage, "order": all.stage_order(&self.game.stage), "stages": all.stages.len(),
-            "join_code": self.game.join_code, "delivery": delivery, "steps": steps})
+            "join_code": self.game.join_code, "mark": self.game.mark,
+            "marks_taken": self.game.marks_taken, "delivery": delivery, "steps": steps,
+            "id": self.game.stage, "finished": self.game.finished, "great_clock": self.game.great_clock,
+            "great_share": self.game.great_share,
+                "guild": self.game.guild, "guilds_open": !all.guilds.is_empty() && all.stage_order(&self.game.stage) >= GUILDS_FROM})
+    }
+
+    /// The trades and what can be eaten and drunk, and what the player has of both.
+    fn trades(&self) -> Value {
+        let all = &self.all;
+        let changes = |k: &Knack| k.changes().iter().map(|(of, n)| json!({"of": of, "n": n})).collect::<Vec<_>>();
+        let trades: Vec<Value> = (all.trades.values())
+            .map(|t| {
+                json!({"id": t.id, "name": t.name, "description": t.description,
+                    "mine": self.game.trades.contains(&t.id), "changes": changes(t)})
+            })
+            .collect();
+        let fare: Vec<Value> = (all.fare.values())
+            .map(|f| {
+                let left = self.game.fed.iter().find(|(id, _)| *id == f.id).map_or(0, |(_, left)| *left);
+                json!({"item": f.id, "drink": f.drink, "have": self.game.carries(&f.id), "left": left,
+                    "changes": changes(f)})
+            })
+            .collect();
+        json!({"trades": trades, "fare": fare})
+    }
+
+    /// The guilds, what each gives, and which the player and the others are in.
+    fn guild(&self) -> Value {
+        let all = &self.all;
+        let order = all.stage_order(&self.game.stage);
+        let guilds: Vec<Value> = all
+            .guilds
+            .values()
+            .map(|g| {
+                let (cost, can_pay) = self.price(&g.change_cost);
+                json!({"id": g.id, "description": g.description, "machines": g.machines, "hand": g.hand,
+                    "speed_pct": g.speed_pct, "force_pct": g.force_pct, "free_run_every": g.free_run_every,
+                    "extra_run_every": g.extra_run_every, "carry_pct": g.carry_pct,
+                    "belt_gap_pct": g.belt_gap_pct, "hand_speed_pct": g.hand_speed_pct,
+                    "mates": self.game.mates.iter().filter(|m| **m == g.id).count(),
+                    "cost": cost, "can_pay": can_pay})
+            })
+            .collect();
+        json!({"mine": self.game.guild, "open": order >= GUILDS_FROM, "from": GUILDS_FROM, "guilds": guilds})
     }
 
     fn body(&self) -> Value {
@@ -434,6 +515,35 @@ impl Screens {
 
     fn made(r: &crate::Recipe) -> &str {
         r.main()
+    }
+
+    /// Those at hand and those begun first, then the nearest.
+    fn clocks(&self) -> Value {
+        let all = &self.all;
+        let mut clocks: Vec<_> = self.game.clocks.iter().filter_map(|c| Some((c, all.clocks.get(&c.id)?))).collect();
+        clocks.sort_by(|(a, _), (b, _)| {
+            let rank = |c: &ClockState| (!c.here, !(c.mended || c.missing.is_some()));
+            rank(a).cmp(&rank(b)).then(a.away_m.total_cmp(&b.away_m))
+        });
+        let one = |(c, clock): (&ClockState, &Clock)| {
+            let wanted: Vec<(&str, u32)> = match &c.missing {
+                Some(missing) => missing.iter().map(|s| (s.item.as_str(), s.amount)).collect(),
+                None if c.mended => vec![],
+                None => clock.goods.iter().map(|a| (a.item.as_str(), a.amount as u32)).collect(),
+            };
+            let missing: Vec<Value> = wanted
+                .into_iter()
+                .map(|(item, need)| json!({"item": item, "need": need, "have": self.game.carries(item)}))
+                .collect();
+            let drawing = |id: &String| {
+                let makes = all.unlocks.get(id).map_or(&[][..], |u| &u.gives.recipes[..]);
+                json!({"unlock": id, "recipes": makes})
+            };
+            json!({"id": c.id, "name": clock.name, "region": clock.region, "away_m": c.away_m, "here": c.here,
+                "mended": c.mended, "missing": missing,
+                "drawings": c.drawings.iter().map(drawing).collect::<Vec<_>>()})
+        };
+        json!({"clocks": clocks.into_iter().map(one).collect::<Vec<_>>()})
     }
 
     fn plan(&self, question: &Value) -> Option<Value> {

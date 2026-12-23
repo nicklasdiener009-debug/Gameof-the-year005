@@ -3,6 +3,7 @@
 //! network like all others, so there is only one way to play.
 
 use crate::real::link;
+use crate::shelf;
 use ff_client_core::{Client, State};
 use ff_content::Content;
 use ff_menus::Door;
@@ -48,6 +49,7 @@ impl Home {
         folder: PathBuf,
         content: Arc<Content>,
         land: Arc<Map>,
+        round: Option<Arc<Map>>,
         world: &World,
         before: Option<Self>,
         mend: bool,
@@ -59,7 +61,7 @@ impl Home {
         let work = move || {
             drop(before);
             let new = !ff_save::has_world(&folder);
-            let open = |how: How| open_at_a_port(&folder, &content, &land, &world, new, how);
+            let open = |how: How| open_at_a_port(&folder, &content, &land, &round, &world, new, how);
             let (second, word) = if mend { (How::Mend, "mended") } else { (How::Updated, "updated") };
             let (server, remark) = match open(How::Strict) {
                 // After a crash the log is played again. When the game was updated in between, that
@@ -141,6 +143,7 @@ fn open_at_a_port(
     folder: &Path,
     content: &Arc<Content>,
     land: &Arc<Map>,
+    round: &Option<Arc<Map>>,
     world: &World,
     new: bool,
     how: How,
@@ -161,6 +164,7 @@ fn open_at_a_port(
             accept_other_build: how != How::Strict,
             accept_difference: how != How::Strict,
             recover_to: (how == How::Mend).then_some(u64::MAX),
+            round_map: round.clone(),
             ..Options::default()
         };
         match Server::open(folder, content.clone(), land.clone(), options) {
@@ -306,6 +310,8 @@ pub struct Lobby {
     folder: PathBuf,
     content: Arc<Content>,
     land: Arc<Map>,
+    /// The land of the expeditions, for the worlds of our own and for every game we enter.
+    round: Option<Arc<Map>>,
     screens: Screens,
     start: Start,
     /// Where we are going or are.
@@ -339,6 +345,7 @@ impl Lobby {
             folder,
             content,
             land,
+            round: None,
             screens,
             start,
             world: None,
@@ -350,6 +357,12 @@ impl Lobby {
             ended: None,
             _only: only,
         })
+    }
+
+    /// Without this nobody can set off on an expedition.
+    pub fn with_round_land(mut self, land: Arc<Map>) -> Self {
+        self.round = Some(land);
+        self
     }
 
     fn keep(&self) -> Result<(), &'static str> {
@@ -376,7 +389,15 @@ impl Lobby {
         if world.mine {
             let (folder, mend) = (self.place(world.id), self.mending);
             let before = self.old.iter().position(|h| h.world == world.id).map(|n| self.old.remove(n));
-            self.home = Some(Home::start(folder, self.content.clone(), self.land.clone(), &world, before, mend));
+            self.home = Some(Home::start(
+                folder,
+                self.content.clone(),
+                self.land.clone(),
+                self.round.clone(),
+                &world,
+                before,
+                mend,
+            ));
         } else {
             let new = Invitation { address: world.address.clone(), code: world.code.clone() };
             let Invitation { address, code } = world.offered.clone().unwrap_or(new);
@@ -389,7 +410,13 @@ impl Lobby {
         let name = if world.who.is_empty() { &self.start.book.name } else { &world.who };
         let made = Client::connect_with_code(content, land, address, name, ANY_TEAM, &world.token, code);
         match made {
-            Ok(client) => self.client = Some(client),
+            Ok(mut client) => {
+                client.keep_blueprints_in(self.folder.join(shelf::FILE));
+                self.client = Some(match &self.round {
+                    Some(round) => client.with_round_land(round.clone()),
+                    None => client,
+                });
+            }
             Err(why) => self.end(ended(&why)),
         }
     }

@@ -66,6 +66,8 @@ impl Motion {
 struct Near<'a> {
     ground: &'a dyn Ground,
     solids: Vec<Box3>,
+    /// The pieces of belts, each with the way it moves.
+    belts: Vec<(Box3, [i32; 2])>,
 }
 
 impl Near<'_> {
@@ -75,7 +77,21 @@ impl Near<'_> {
         // Up two stairs, one for each axis, with some land and a jump on top.
         let high = Pos::new(side, TALL_MM + 4 * STAIR_MM, side);
         self.solids.clear();
-        solids.solids(&Box3 { low: pos.plus(low), high: pos.plus(high) }, &mut |b| self.solids.push(*b));
+        let area = Box3 { low: pos.plus(low), high: pos.plus(high) };
+        solids.solids(&area, &mut |b| self.solids.push(*b));
+        self.belts.clear();
+        solids.belts(&area, &mut |b, moves| self.belts.push((*b, moves)));
+    }
+
+    /// The highest belt under the middle of a body at `pos`. One as low as a stair is stepped
+    /// onto, which also keeps hold of a steep one; a higher one is walked under. None lifts a
+    /// body into what hangs above it.
+    fn belt(&self, pos: Pos) -> Option<(i32, [i32; 2])> {
+        let under = |b: &Box3| (b.low.x..b.high.x).contains(&pos.x) && (b.low.z..b.high.z).contains(&pos.z);
+        let fits = |top: i32| top <= pos.y || self.blocked(Pos { y: top, ..pos }).is_none();
+        let reach = pos.y.saturating_add(STAIR_MM);
+        let near = self.belts.iter().filter(|(b, _)| under(b) && b.high.y <= reach && fits(b.high.y));
+        near.map(|(b, moves)| (b.high.y, *moves)).max_by_key(|b| b.0)
     }
 
     /// The highest top of all solids in the way of a body at `pos`.
@@ -93,7 +109,8 @@ impl Near<'_> {
     /// What carries a body at `pos`: the land or the highest top under its feet.
     fn floor(&self, pos: Pos) -> i32 {
         let tops = self.above_or_below(pos).map(|b| b.high.y).filter(|y| *y <= pos.y);
-        tops.fold(self.ground.height(pos.x, pos.z), i32::max)
+        let floor = tops.fold(self.ground.height(pos.x, pos.z), i32::max);
+        self.belt(pos).map_or(floor, |b| floor.max(b.0))
     }
 
     /// Steeper than 45 degrees, with a little room for rounded heights.
@@ -195,12 +212,12 @@ fn whole(rest: u16, parts: i64) -> (i32, u16) {
 
 /// The way of one step to the east and to the north. All directions are equally fast,
 /// and no input is faster than a full one.
-fn wish(input: &Input) -> (i64, i64) {
+fn wish(input: &Input, pace: u32) -> (i64, i64) {
     let (right, forward) = (i64::from(input.right), i64::from(input.forward));
     let (sin, cos) = (i64::from(sin(input.turn)), i64::from(cos(input.turn)));
     let (x, z) = (forward * sin + right * cos, forward * cos - right * sin);
     let long = (isqrt((x * x + z * z) as u128) as i64).max(FULL * i64::from(UNIT));
-    let speed = if input.sprint { SPRINT } else { WALK };
+    let speed = (if input.sprint { SPRINT } else { WALK }) * i64::from(pace) / 100;
     (speed * x / long, speed * z / long)
 }
 
@@ -252,8 +269,10 @@ fn ladder(
 }
 
 /// One step of one body. Clients use it, too, to show their own steps without waiting.
-pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Ground, solids: &dyn Solids) {
-    let mut near = Near { ground, solids: Vec::new() };
+///
+/// `pace` is how fast this body walks, in percent of the usual.
+pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, pace: u32, ground: &dyn Ground, solids: &dyn Solids) {
+    let mut near = Near { ground, solids: Vec::new(), belts: Vec::new() };
     let mut p = *pos;
     // The land or a solid may have come to where the body is: up it goes.
     p.y = p.y.max(ground.height(p.x, p.z));
@@ -277,7 +296,11 @@ pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Grou
         }
     }
 
-    let (east, north) = wish(input);
+    let (mut east, mut north) = wish(input, pace);
+    // Who stands on a belt moves with it, besides their own steps.
+    if let Some((_, [x, z])) = near.belt(p).filter(|b| standing && b.0 == p.y) {
+        (east, north) = (east + per_step(x.into()), north + per_step(z.into()));
+    }
     let climb = if motion.up > 0 {
         None
     } else {

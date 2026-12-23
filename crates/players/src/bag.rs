@@ -2,6 +2,8 @@ use ff_api::{Refusal, Stack};
 use ff_base::{Bad, Reader, Wire};
 use ff_content::{Amounts, Content, Form, ItemId};
 
+const MOST_SLOTS: usize = 256;
+
 /// Slots with one kind of item each, up to its stack size.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Bag {
@@ -104,16 +106,35 @@ impl Bag {
         Ok(())
     }
 
+    /// Makes the bag larger or smaller. What lies in a place that goes moves to a free one;
+    /// refused when there is none.
+    pub fn resize(&mut self, slots: u16) -> Result<(), Refusal> {
+        let slots = usize::from(slots);
+        let mut new = self.clone();
+        if slots < new.slots.len() {
+            let over: Vec<Stack> = new.slots.split_off(slots).into_iter().flatten().collect();
+            for stack in over {
+                let free = new.slots.iter_mut().find(|s| s.is_none()).ok_or(Refusal::NoRoom {})?;
+                *free = Some(stack);
+            }
+        }
+        new.slots.resize(slots, None);
+        *self = new;
+        Ok(())
+    }
+
     pub(crate) fn write(&self, out: &mut Vec<u8>) {
         self.slots.put(out);
     }
 
     /// A stack larger than today's content allows stays: the content may have changed.
     pub(crate) fn read(content: &Content, r: &mut Reader, slots: u16) -> Result<Self, Bad> {
-        if r.length()? != usize::from(slots) {
+        // a trade may have made it larger, never smaller
+        let has = r.length()?;
+        if !(usize::from(slots)..=MOST_SLOTS).contains(&has) {
             return Err(Bad::Value);
         }
-        let mut new = Self::new(slots);
+        let mut new = Self::new(has as u16);
         for slot in &mut new.slots {
             *slot = Wire::get(r)?;
             if slot.is_some_and(|s| s.amount == 0 || content.item(s.item).is_none()) {

@@ -304,6 +304,7 @@ fn forged_saves_are_refused() {
 /// Raids between teams of this world, with the server saying only which hour begins.
 mod here {
     use super::*;
+    use ff_animals::carts::Phase;
     use ff_base::Pos;
     use ff_content::{Content, Flow, ItemId, StageId};
     use ff_terrain::{Map, Pack};
@@ -377,6 +378,93 @@ mod here {
     fn take(g: &mut Game, player: PlayerId, entity: EntityId, amount: u32) -> Result<(), Refusal> {
         let item = g.item("plank");
         g.try_as(player, PlayerCommand::Take { entity, item, amount })
+    }
+
+    /// A lobby raid on team 0 by people of another world, at the hour.
+    fn from_outside(g: &mut Game, all: &[PlayerId], raid: u64) {
+        hour_ahead(g);
+        all.iter().for_each(|p| sign_up(g, *p).unwrap());
+        seconds(g, 20);
+        server(&mut g.w, opens(raid, 0, RAIDED)).unwrap();
+    }
+    fn visits(g: &mut Game, raid: u64, number: u32, planks: u64) -> PlayerId {
+        let trip = TripId { home: 9, epoch: 1, counter: number };
+        let goods = [(g.item("plank"), planks)].into();
+        let command = ServerCommand::VisitRaid { raid, name: "Zed".into(), trip, goods };
+        act(&mut g.w, &Command::Server { command }).unwrap().unwrap()
+    }
+
+    #[test]
+    fn a_raider_from_another_world_comes_and_goes() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["plank", "peg", "nail"]);
+        let chest = g.place("chest", home(&g, 0).x - 5000, home(&g, 0).z, 0);
+        g.conjure(&["plank"]);
+        let item = g.item("plank");
+        g.act(PlayerCommand::Put { entity: chest, item, amount: 60 });
+        from_outside(&mut g, &all, 700);
+        let zed = visits(&mut g, 700, 1, 5);
+        assert_eq!(count(&g, zed, "plank"), 5);
+        assert_eq!(take(&mut g, zed, chest, 10), Err(Refusal::NotYours {}), "a raider only raids");
+        assert!(raiders(&g).is_empty(), "still beside the land");
+        let camp = g.w.players().get(zed).unwrap().pos;
+
+        let a = home(&g, 0);
+        go(&mut g, zed, a.x, a.z);
+        seconds(&mut g, 1);
+        assert_eq!(raiders(&g), [zed]);
+        assert!(g.w.may_hurt(zed, all[0]) && g.w.may_hurt(all[0], zed));
+        assert_eq!(g.try_as(zed, PlayerCommand::Exit {}), Err(Refusal::NotPossibleHere {}), "walk out");
+        // A save in the middle of it.
+        let saved = loaded(&g.w, &g.w.sections()).unwrap();
+        assert_eq!(saved.guests(), g.w.guests());
+
+        // Home at the first step off the land.
+        let east = Axis::new(127);
+        let step = PlayerCommand::Move { right: east, forward: Axis::new(0), turn: 0, jump: false, sprint: true };
+        g.try_as(zed, step).unwrap();
+        for _ in 0..60 * 60 {
+            if g.w.players().get(zed).is_none() {
+                break;
+            }
+            g.run(1);
+        }
+        assert!(camp.x > a.x);
+        seconds(&mut g, 1);
+        let trip = TripId { home: 9, epoch: 1, counter: 1 };
+        let goods: u64 = g.w.guests().leaving[&trip].values().sum();
+        assert_eq!(goods, 5);
+        assert!(g.w.guests().here.is_empty() && g.w.players().get(zed).is_none());
+        loaded(&g.w, &g.w.sections()).unwrap();
+        assert!(g.w.imbalance().is_empty(), "{:?}", g.w.imbalance());
+        server(&mut g.w, ServerCommand::VisitSettled { trip }).unwrap();
+        assert!(g.w.guests().leaving.is_empty());
+        let saved = loaded(&g.w, &g.w.sections()).unwrap();
+        assert!(saved.imbalance().is_empty(), "{:?}", saved.imbalance());
+    }
+
+    #[test]
+    fn guest_places_are_free_again() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        from_outside(&mut g, &all, 700);
+        for number in 1..8 {
+            let zed = visits(&mut g, 700, number, 1);
+            g.try_as(zed, PlayerCommand::Exit {}).unwrap();
+        }
+    }
+
+    #[test]
+    fn one_who_is_left_inside_leaves_their_things() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        from_outside(&mut g, &all, 700);
+        let zed = visits(&mut g, 700, 2, 5);
+        let a = home(&g, 0);
+        go(&mut g, zed, a.x, a.z);
+        seconds(&mut g, 600);
+        let trip = TripId { home: 9, epoch: 1, counter: 2 };
+        assert_eq!(g.w.guests().leaving[&trip].len(), 0);
+        assert!(g.w.players().get(zed).is_none());
+        assert!(g.w.imbalance().is_empty(), "{:?}", g.w.imbalance());
     }
 
     /// Eve breaks a wall, fills her sack and walks home with it.
@@ -890,12 +978,78 @@ mod here {
     }
 
     #[test]
+    fn drawing_a_sword_drops_the_part() {
+        let (mut g, all, bench, item, _) = with_a_part();
+        let eve = all[1];
+        pull(&mut g, eve, bench);
+        g.try_as(eve, PlayerCommand::Draw {}).unwrap();
+        assert!(g.w.raids().carries(eve).is_none());
+        assert_eq!(held(&g, eve, item), 0);
+        g.assert_balanced();
+    }
+
+    #[test]
     fn a_part_goes_back_when_the_raid_ends() {
         let (mut g, all, bench, _, _) = with_a_part();
         pull(&mut g, all[1], bench);
         raid_is_over(&mut g);
         assert!(has_part(&g, bench));
         g.assert_balanced();
+    }
+
+    #[test]
+    fn a_wall_is_mended_by_hand_once_the_raider_has_left_it_alone() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let (ada, eve, a) = (all[0], all[1], home(&g, 0));
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        let mend = PlayerCommand::Repair { structure: wall };
+        assert_eq!(g.try_as(ada, mend.clone()), Err(Refusal::NotPossibleHere {}), "nothing is damaged");
+        begin(&mut g, &all);
+        go(&mut g, eve, a.x, a.z + 8000);
+        go(&mut g, ada, a.x, a.z + 3500);
+        g.try_as(eve, PlayerCommand::Damage { structure: wall }).unwrap();
+        assert_eq!(g.try_as(ada, mend.clone()), Err(Refusal::Busy {}), "the raider is at it");
+        assert_eq!(g.try_as(eve, mend.clone()), Err(Refusal::NotYours {}));
+        seconds(&mut g, 11);
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        let bag =
+            |g: &Game| g.w.players().get(ada).unwrap().bag.slots().iter().flatten().map(|s| s.amount).sum::<u32>();
+        let before = bag(&g);
+        g.try_as(ada, mend.clone()).unwrap();
+        assert!(bag(&g) < before, "mending costs goods");
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn walls_eat_from_their_store_and_crumble_without_it() {
+        for fill in [true, false] {
+            let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
+                c.balance.insert("raid_wall_hunger_seconds".into(), 60);
+            });
+            g.conjure(&["brick_panel", "iron_fitting", "cut_stone", "timber_beam", "iron_strap"]);
+            let a = home(&g, 0);
+            let store = g.place("wall_store", a.x - 6000, a.z, 0);
+            let wall = g.place("palisade", a.x - 6000, a.z + 8000, 0);
+            let beam = g.item("timber_beam");
+            let held = |g: &Game| {
+                let view = g.w.factory().view(g.w.content(), store).unwrap();
+                view.inside.iter().filter(|s| s.item == beam).map(|s| s.amount).sum::<u32>()
+            };
+            if fill {
+                g.act(PlayerCommand::Put { entity: store, item: beam, amount: 10 });
+            }
+            seconds(&mut g, 75);
+            assert_eq!(held(&g), if fill { 9 } else { 0 }, "the first piece is due at once");
+            g.assert_balanced();
+            g.w = loaded(&g.w, &g.w.sections()).unwrap();
+            begin(&mut g, &all);
+            go(&mut g, all[1], a.x - 6000, a.z + 9200);
+            g.w.take_events();
+            g.try_as(all[1], PlayerCommand::Damage { structure: wall }).unwrap();
+            let broke = g.w.take_events().contains(&Event::WallBroken { structure: wall });
+            assert_eq!(broke, !fill, "fed: {fill}");
+        }
     }
 
     fn give(g: &mut Game, player: PlayerId, item: &str) -> ItemId {
@@ -935,13 +1089,99 @@ mod here {
         g.w = loaded(&g.w, &g.w.sections()).unwrap();
     }
 
+    /// How much of a whole life is left, in percent.
+    fn life(g: &Game, player: PlayerId) -> i64 {
+        let whole = g.w.fights().rules().life * 1000;
+        g.w.fights().hurt(player).map_or(100, |h| h.life * 100 / whole)
+    }
+
+    /// Walks north for so many steps, without reading what the world tells meanwhile.
+    fn north(g: &mut Game, player: PlayerId, steps: u32) -> Vec<Event> {
+        let (right, forward) = (Axis::default(), Axis::new(127));
+        g.try_as(player, PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: false }).unwrap();
+        (0..steps).for_each(|_| g.w.advance());
+        let events = g.w.take_events();
+        let (right, forward) = (Axis::default(), Axis::default());
+        g.try_as(player, PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: false }).unwrap();
+        events
+    }
+
+    #[test]
+    fn a_spike_bed_wounds_a_raider_and_a_plank_makes_it_harmless() {
+        for planked in [false, true] {
+            let (mut g, all) = at_war(&[("Eve", 1)]);
+            g.conjure(&["plank", "nail", "iron_strap"]);
+            let a = home(&g, 0);
+            let (x, z) = (a.x - 6000, a.z + 8000);
+            let bed = g.place("spike_bed", x, z, 0);
+            g.run(1);
+            assert_eq!(life(&g, all[0]), 100, "its owners know the way");
+            begin(&mut g, &all);
+            let eve = all[1];
+            let plank = give(&mut g, eve, "plank");
+            go(&mut g, eve, x, z - 2000);
+            if planked {
+                g.try_as(eve, PlayerCommand::BeatTool { structure: bed, item: plank }).unwrap();
+                seconds(&mut g, 5);
+            }
+            g.w.take_events();
+            let events = north(&mut g, eve, 60);
+            assert_eq!(life(&g, eve), if planked { 100 } else { 80 });
+            assert_eq!(rang(&events, bed), usize::from(!planked));
+            let stung = |e: &Event| matches!(e, Event::Struck { who, damage, .. } if *who == eve && *damage > 0);
+            assert_eq!(events.iter().any(stung), !planked);
+            g.w = loaded(&g.w, &g.w.sections()).unwrap();
+            assert_eq!(life(&g, eve), if planked { 100 } else { 80 });
+        }
+    }
+
+    #[test]
+    fn a_snare_holds_a_raider_for_a_moment() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["rope", "iron_strap"]);
+        let a = home(&g, 0);
+        let (x, z) = (a.x - 6000, a.z + 8000);
+        g.place("snare", x, z, 0);
+        begin(&mut g, &all);
+        let eve = all[1];
+        go(&mut g, eve, x, z - 2000);
+        north(&mut g, eve, 40);
+        let on = |g: &Game| g.w.players().get(eve).unwrap().pos;
+        let (caught, back) = (on(&g), Axis::new(-127));
+        let leave = PlayerCommand::Move { right: Axis::default(), forward: back, turn: 0, jump: true, sprint: true };
+        for _ in 0..4 {
+            g.try_as(eve, leave.clone()).unwrap();
+            seconds(&mut g, 1);
+            assert_eq!(on(&g), caught);
+        }
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        seconds(&mut g, 2);
+        g.try_as(eve, leave).unwrap();
+        seconds(&mut g, 2);
+        assert!(on(&g).z < caught.z - 1000, "let go after five seconds");
+    }
+
+    #[test]
+    fn a_site_holds_only_so_many_traps() {
+        let (mut g, _) = at_war(&[("Eve", 1)]);
+        g.conjure(&["rope", "iron_strap", "plank", "nail"]);
+        let a = home(&g, 0);
+        for (i, id) in ["snare", "spike_bed", "snare", "spike_bed"].iter().enumerate() {
+            g.place(id, a.x - 9000 + 3000 * i as i32, a.z + 8000, 0);
+        }
+        assert_eq!(g.try_place("snare", a.x + 6000, a.z + 8000, 0), Err(Refusal::NotPossibleHere {}));
+    }
+
     #[test]
     fn geese_hear_a_raider_and_soft_boots_get_closer() {
-        for (boots, heard) in [(false, 1), (true, 0)] {
+        for (boots, fed, heard) in [(false, true, 1), (true, true, 0), (false, false, 0)] {
             let (mut g, all) = at_war(&[("Eve", 1)]);
             g.conjure(&["timber_frame", "iron_wire", "fodder"]);
             let a = home(&g, 0);
             let pen = g.place("goose_pen", a.x - 6000, a.z + 14_000, 0);
+            if fed {
+                feed(&mut g, pen, a.x - 6000, a.z + 9500);
+            }
             begin(&mut g, &all);
             if boots {
                 give(&mut g, all[1], "soft_boots");
@@ -953,6 +1193,54 @@ mod here {
             seconds(&mut g, 31);
             assert_eq!(rang(&g.w.take_events(), pen), heard, "soft boots: {boots}");
         }
+    }
+
+    /// Walks there and puts one fodder into the pen or kennel.
+    fn feed(g: &mut Game, home: EntityId, x: i32, z: i32) {
+        g.conjure(&["fodder"]);
+        g.walk(x, z);
+        g.act(PlayerCommand::Put { entity: home, item: g.item("fodder"), amount: 1 });
+    }
+
+    #[test]
+    fn dogs_tell_where_the_thief_of_a_key_part_is() {
+        let mut kennel = None;
+        let (mut g, all, bench, _, _) = with_a_part_and(|g, a| {
+            g.conjure(&["carved_oak", "iron_grate", "leather"]);
+            let id = g.place("kennel", a.x - 6000, a.z + 14_000, 0);
+            feed(g, id, a.x - 6000, a.z + 9500);
+            kennel = Some(id);
+        });
+        let kennel = kennel.unwrap();
+        g.w.take_events();
+        seconds(&mut g, 31);
+        assert_eq!(rang(&g.w.take_events(), kennel), 0, "nothing to smell yet");
+        let take = PlayerCommand::Take { entity: kennel, item: g.item("fodder"), amount: 1 };
+        let a = home(&g, 0);
+        go(&mut g, all[1], a.x - 6000, a.z + 9500);
+        assert_eq!(g.try_as(all[1], take), Err(Refusal::NotPossibleHere {}), "the dogs' food stays");
+        go(&mut g, all[1], a.x - 1000, a.z);
+        pull(&mut g, all[1], bench);
+        let barked = |e: &Event| matches!(e, Event::AlarmRang { tool, site: Some(_), .. } if *tool == kennel);
+        assert!(g.w.take_events().iter().any(barked));
+    }
+
+    #[test]
+    fn a_kennel_eats_its_fodder_and_keeps_it_over_a_save() {
+        let (mut g, _) = at_war_with(&[("Eve", 1)], |c| {
+            c.balance.insert("raid_fodder_seconds".into(), 10);
+        });
+        g.conjure(&["carved_oak", "iron_grate", "leather"]);
+        let a = home(&g, 0);
+        let kennel = g.place("kennel", a.x - 6000, a.z + 14_000, 0);
+        feed(&mut g, kennel, a.x - 6000, a.z + 9500);
+        let inside = |g: &Game| g.w.factory().view(g.w.content(), kennel).unwrap().inside.len();
+        assert_eq!(inside(&g), 1);
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        assert_eq!(inside(&g), 1);
+        seconds(&mut g, 11);
+        assert_eq!(inside(&g), 0);
+        g.assert_balanced();
     }
 
     #[test]
@@ -975,7 +1263,8 @@ mod here {
         g.try_as(eve, PlayerCommand::UseHomingStone {}).unwrap();
         seconds(&mut g, 25);
         assert!(raiders(&g).is_empty());
-        assert!(g.w.players().get(eve).unwrap().pos.within(b, 3000), "at home");
+        let stone = Pos::new(b.x + 4000, b.y, b.z);
+        assert!(g.w.players().get(eve).unwrap().pos.within(stone, 2000), "beside the stone");
         g.assert_balanced();
     }
 
@@ -1012,7 +1301,7 @@ mod here {
         let eve = all[1];
         let wedge = give(&mut g, eve, "iron_wedge");
         pull(&mut g, eve, bench);
-        go(&mut g, eve, a.x - 5000, a.z + 6500);
+        go(&mut g, eve, a.x - 5000, a.z + 4000);
         g.try_as(eve, PlayerCommand::BeatTool { structure: gate, item: wedge }).unwrap();
         seconds(&mut g, 5);
         assert!(!down(&g, gate), "wedged");
@@ -1033,21 +1322,166 @@ mod here {
     fn a_touchstone_tells_a_real_machine_and_a_false_one_gives_nothing() {
         let mut heart = None;
         let (mut g, all, bench, _, a) = with_a_part_and(|g, a| {
-            g.conjure(&["hollow_heart"]);
-            heart = Some(g.place("false_heart", a.x - 5000, a.z + 5000, 0));
+            g.conjure(&["plank", "iron_bar", "steel_frame", "iron_strap", "brick_panel", "hollow_heart"]);
+            let decoy = g.place("shaping_bench", a.x - 5000, a.z + 8000, 0);
+            g.act(PlayerCommand::Upgrade { entity: decoy });
+            let hollow = g.item("hollow_heart");
+            let put = PlayerCommand::PlacePart { machine: decoy, item: hollow };
+            assert_eq!(g.attempt(put.clone()), Err(Refusal::NotPossibleHere {}), "switch it off first");
+            g.act(PlayerCommand::SetSwitch { entity: decoy, on: false });
+            g.act(put);
+            heart = Some(decoy);
+            g.assert_balanced();
         });
-        let (eve, heart) = (all[1], heart.unwrap());
+        let (ada, eve, heart) = (all[0], all[1], heart.unwrap());
+        let look = |g: &Game, id| {
+            let view = g.w.factory().view(g.w.content(), id).unwrap();
+            (view.tier, view.key_part, view.part_missing)
+        };
+        assert_eq!(look(&g, heart), look(&g, bench), "to a client it has its part");
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
         let stone = give(&mut g, eve, "touchstone");
         g.try_as(eve, PlayerCommand::BeatTool { structure: bench, item: stone }).unwrap();
         g.w.take_events();
         seconds(&mut g, 5);
         assert!(g.w.take_events().contains(&Event::WasReal { machine: bench }));
-        go(&mut g, eve, a.x - 4000, a.z + 4000);
+        go(&mut g, eve, a.x - 5000, a.z + 4000);
         g.try_as(eve, PlayerCommand::Steal { machine: heart }).unwrap();
         g.w.take_events();
         seconds(&mut g, 5);
         assert!(g.w.take_events().contains(&Event::WasFalse { machine: heart }));
         g.assert_balanced();
+        // After the raid the owners take it out by switching the machine on.
+        raid_is_over(&mut g);
+        go(&mut g, ada, a.x - 5000, a.z + 4000);
+        let hollow = g.item("hollow_heart");
+        let had = held(&g, ada, hollow);
+        g.try_as(ada, PlayerCommand::SetSwitch { entity: heart, on: true }).unwrap();
+        assert_eq!(held(&g, ada, hollow), had + 1);
+        assert!(look(&g, heart).2, "the part is missing again");
+        g.assert_balanced();
+    }
+
+    fn as_player<T>(g: &mut Game, player: PlayerId, f: impl FnOnce(&mut Game) -> T) -> T {
+        let me = std::mem::replace(&mut g.me, player);
+        let out = f(g);
+        g.me = me;
+        out
+    }
+    fn yard_at(g: &mut Game, player: PlayerId, x: i32, z: i32) -> EntityId {
+        as_player(g, player, |g| {
+            let c = g.w.content().clone();
+            for (item, n) in &c.machine(c.find_machine("cart_stop").unwrap()).unwrap().build_cost {
+                let id = c.item(*item).unwrap().id.clone();
+                while g.has(&id) < *n {
+                    g.conjure(&[&id]);
+                }
+            }
+            g.walk(x, z - 9000);
+            g.place("cart_stop", x, z, 0)
+        })
+    }
+    fn store(g: &mut Game, player: PlayerId, yard: EntityId, id: &str, amount: u32) {
+        as_player(g, player, |g| {
+            while g.has(id) < amount {
+                g.conjure(&[id]);
+            }
+            let item = g.item(id);
+            g.act(PlayerCommand::Put { entity: yard, item, amount });
+        });
+    }
+    fn until(g: &mut Game, most: u64, what: &str, good: impl Fn(&Game) -> bool) {
+        let start = g.w.tick();
+        while !good(g) {
+            assert!(g.w.tick() < start + most, "{what}");
+            g.run(3);
+            g.assert_balanced();
+        }
+    }
+
+    /// Eve offers planks for iron ore. Ada's cart swaps them there and brings them home; in the
+    /// raid hour Eve holds it up on the road.
+    #[test]
+    fn a_caravan_trades_between_teams_and_can_be_robbed_on_the_road() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        let (ada, eve) = (all[0], all[1]);
+        let (a, b) = (home(&g, 0), home(&g, 1));
+        let mine = yard_at(&mut g, ada, a.x, a.z + 14_000);
+        let theirs = yard_at(&mut g, eve, b.x, b.z + 14_000);
+        store(&mut g, eve, theirs, "plank", 100);
+        store(&mut g, ada, mine, "iron_ore", 200);
+        let (plank, ore) = (g.item("plank"), g.item("iron_ore"));
+        let barter = Barter { give: Stack { item: plank, amount: 10 }, want: Stack { item: ore, amount: 20 } };
+        let offer = |yard| PlayerCommand::OfferTrade { yard, offer: Some(barter) };
+        assert_eq!(g.try_as(ada, offer(theirs)), Err(Refusal::NotPossibleHere {}), "not her yard");
+
+        let part = g.w.content().machines.iter().flat_map(|m| &m.tiers).find_map(|t| t.key_part).unwrap();
+        let heart = Barter { give: Stack { item: part, amount: 1 }, ..barter };
+        let barter_heart = PlayerCommand::OfferTrade { yard: theirs, offer: Some(heart) };
+        assert_eq!(g.try_as(eve, barter_heart), Err(Refusal::Invalid {}), "a key part is not for trade");
+        let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![] };
+        let stops = vec![stop(mine, true, Some(ore)), stop(theirs, false, None), stop(mine, false, Some(plank))];
+        let set = PlayerCommand::SetRoute { route: None, stops };
+        assert_eq!(g.try_as(ada, set.clone()), Err(Refusal::NotYours {}), "no offer there yet");
+        g.try_as(eve, offer(theirs)).unwrap();
+        go(&mut g, ada, a.x, a.z + 2000);
+        g.try_as(ada, set).unwrap();
+        let route = g.w.carts().routes().next().unwrap().0;
+        let kind = g.line("cart");
+        as_player(&mut g, ada, |g| {
+            for (item, n) in g.w.content().transport(kind).unwrap().build_cost.clone() {
+                let id = g.w.content().item(item).unwrap().id.clone();
+                while g.has(&id) < n {
+                    g.conjure(&[&id]);
+                }
+            }
+        });
+        g.try_as(ada, PlayerCommand::AssignCart { route, kind }).unwrap();
+        let cart = g.w.carts().all().next().unwrap().0;
+
+        // There with ore, back with planks: ten lots for two hundred ore.
+        until(&mut g, 20_000, "no planks come home", |g| g.inside(mine, "plank") == 100);
+        assert_eq!((g.inside(theirs, "iron_ore"), g.inside(theirs, "plank")), (200, 0));
+        assert_eq!(g.inside(mine, "iron_ore"), 0);
+
+        // Another load, and this time Eve lies in wait.
+        store(&mut g, eve, theirs, "plank", 100);
+        store(&mut g, ada, mine, "iron_ore", 200);
+        let rob = PlayerCommand::RobCart { cart };
+        assert_eq!(g.try_as(eve, rob.clone()), Err(Refusal::NotPossibleHere {}), "no raid");
+        until(&mut g, 3000, "it doesn't set out", |g| {
+            let c = g.w.carts().get(cart).unwrap();
+            c.stop == 1 && matches!(c.phase, Phase::Road { .. })
+        });
+        let place = |g: &Game| g.w.carts().place(g.w.carts().get(cart).unwrap(), g.w.tick(), &**g.w.map());
+        // She walks to the road, and then the raid hour begins.
+        let road = g.w.carts().route(route).unwrap().roads[0].clone();
+        go(&mut g, eve, (road[0].x + road[1].x) / 2, (road[0].z + road[1].z) / 2);
+        begin(&mut g, &all);
+        until(&mut g, 6000, "it doesn't pass", |g| place(g).within(g.w.players().get(eve).unwrap().pos, 2500));
+        assert_eq!(raiders(&g), [eve], "near the caravan she is in the raid");
+        let load = g.w.carts().get(cart).unwrap().luggage.items().next().unwrap();
+        g.w.take_events();
+        g.try_as(eve, rob.clone()).unwrap();
+        let heard = g.w.take_events();
+        assert!(heard.iter().any(|e| matches!(e, Event::CartRobbed { cart: c, .. } if *c == cart)));
+        assert!(heard.iter().any(|e| matches!(e, Event::InSack { item, .. } if *item == load.0)));
+        assert!(matches!(g.w.carts().get(cart).unwrap().phase, Phase::Held { .. }));
+        assert!(g.w.carts().get(cart).unwrap().luggage.count(load.0) < load.1);
+        g.assert_balanced();
+
+        // It stands where it was, also after saving and loading, and drives on later.
+        let stands = place(&g);
+        g.w = loaded(&g.w, &g.w.sections()).unwrap();
+        seconds(&mut g, 20);
+        assert_eq!(place(&g), stands);
+        seconds(&mut g, 15);
+        assert!(matches!(g.w.carts().get(cart).unwrap().phase, Phase::Road { .. }));
+        // What she took counts once she is away from the carts and home.
+        go(&mut g, eve, b.x, b.z - 20_000);
+        until(&mut g, 4000, "she doesn't get home", |g| {
+            raiders(g).is_empty() && count(g, eve, "iron_ore") + count(g, eve, "plank") > 0
+        });
     }
 }
 
@@ -1102,4 +1536,16 @@ fn no_raid_opens_while_the_plague_is_about() {
     server(&mut g.w, ServerCommand::MatchHere { hour: HOUR }).unwrap();
     let none = Event::NoRaid { hour: HOUR };
     assert_eq!(told(&mut g), [(0, none.clone()), (1, none)]);
+}
+
+#[test]
+fn a_site_holds_three_defence_tools() {
+    let mut g = Game::new(easy_content(true));
+    g.conjure(&["tripwire_set"; 4]);
+    let at = g.pos();
+    let place = |g: &mut Game, n: i32| g.try_place("tripwire", at.x - 9000 + n * 5000, at.z + 4000, 0).map(|_| ());
+    for n in 0..3 {
+        place(&mut g, n).unwrap();
+    }
+    assert_eq!(place(&mut g, 3), Err(Refusal::NoRoom {}));
 }

@@ -1,0 +1,1 @@
+[{"id": "smiths", "name": "Smiths", "machines": ["smelter"], "speed_pct": 125, "hand": ["iron_bar"], "hand_speed_pct": 150, "change_cost": [{"item": "iron_bar", "amount": 20}]}]

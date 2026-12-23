@@ -1,13 +1,18 @@
 //! Tells `ff-drawing` what stands and moves in the running game. It decides how that looks.
 
+use crate::clock::House;
 use ff_api::{BuildKind, EntityId, Ground};
 use ff_base::Pos;
+use ff_client_core::carts;
 use ff_client_core::{Client, MachineState, Near, NearMachine, NearStore, Shape};
 use ff_content::{Content, Flow, Form, ItemId, MachineId, MachineKind, PortKind, RecipeId, TransportId, TransportKind};
 use ff_drawing::{
     read, wrapped, Cycle, Load, Machine, Mover, OnBelt, Scene, State, Store, Table, Vec3, What, Work, TICK,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+/// Rails are laid in straight pieces about this long, so that they follow the land.
+const TRACK_PIECE_MM: f64 = 4000.0;
 
 /// Goods are drawn within this many metres of the player, every tick.
 const GOODS_WITHIN: f64 = 80.0;
@@ -38,14 +43,19 @@ pub struct Drawing {
     blocks: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
     /// Doors and gates.
     doors: BTreeSet<EntityId>,
+    /// As the client told them when the signs were last put up.
+    crests: Vec<(ff_api::TeamId, u8)>,
     pipes: BTreeMap<u32, Flowing>,
     /// The models of horses and carts, looked up once.
     movers: BTreeMap<TransportId, Option<u32>>,
+    /// The rail routes that are laid, with the points they were laid through.
+    tracks: BTreeMap<EntityId, Vec<(i32, i32)>>,
     /// `None` after a shaft was built or taken away.
     drives: Option<Drives>,
     tick: Option<u64>,
     /// Never goes back, or every movement would jump.
     now: f64,
+    house: House,
     pub table: Table,
 }
 
@@ -74,7 +84,14 @@ struct Known {
     /// Whether there is a model for it.
     drawn: bool,
     squares: Vec<(i32, i32)>,
+    /// The maker's mark that stands by it.
+    crest: Option<u8>,
 }
+
+/// A sign is drawn as a thing of its own, under the number of its machine with this bit.
+const SIGN: u32 = 1 << 31;
+/// Numbers in the scene for what belongs to the land: far above any that a world gives out.
+const OLD_MACHINES: u32 = 0xf000_0000;
 
 impl Drawing {
     /// `marks` is the text that `ff_drawing::read` explains.
@@ -86,11 +103,14 @@ impl Drawing {
             known: BTreeMap::new(),
             blocks: BTreeMap::new(),
             doors: BTreeSet::new(),
+            crests: vec![],
             pipes: BTreeMap::new(),
             movers: BTreeMap::new(),
+            tracks: BTreeMap::new(),
             drives: None,
             tick: None,
             now: 0.0,
+            house: House::default(),
             table: Table::default(),
         })
     }
@@ -100,6 +120,9 @@ impl Drawing {
         let (tick, part) = client.moment();
         let first = self.tick.is_none();
         gone.iter().for_each(|&e| self.take_away(e));
+        if first {
+            self.stand_old_machines(client);
+        }
         let mut new: Vec<(EntityId, &Shape)> = if first {
             client.building().all().map(|(e, b)| (e, &b.shape)).collect()
         } else {
@@ -108,6 +131,11 @@ impl Drawing {
         // Lines last, because they stand on the others.
         new.sort_by_key(|(_, shape)| matches!(shape, Shape::Line { .. }));
         new.into_iter().for_each(|(e, shape)| self.put_up(client, e, shape));
+        if client.progress().crests != self.crests {
+            self.crests.clone_from(&client.progress().crests);
+            let signed: Vec<EntityId> = self.known.iter().filter(|k| k.1.crest.is_some()).map(|k| *k.0).collect();
+            signed.into_iter().for_each(|e| self.sign(client, e));
+        }
         if self.tick.is_none_or(|t| tick > t) {
             self.now = self.now.max(tick as f64 * TICK);
             self.scene.tick(self.now);
@@ -121,9 +149,16 @@ impl Drawing {
         // From far away it draws with fewer copies.
         let [x, y, z] = client.me().feet.map(|mm| (mm / 1000.0) as f32);
         self.scene.look(Vec3::new(x, y, z));
+        self.house.show(&mut self.scene, client, self.now);
+        self.lay_track(client);
         let movers = self.moving(client);
         let ground = |at: Vec3| client.land().height((at.x * 1000.0) as i32, (at.z * 1000.0) as i32) as f32 / 1000.0;
         self.scene.moving(self.now, Vec3::new(x, y, z), &movers, ground);
+        let heaps = client.parcels().values().map(|p| {
+            let holds = p.items.iter().map(|&(item, n)| (u32::from(item.0), n)).collect();
+            (metres(&p.pos), holds)
+        });
+        self.scene.loose(heaps);
         self.table.fill(&mut self.scene, self.now);
         self.table.clock = wrapped(self.now) as f32;
         &self.table
@@ -202,7 +237,7 @@ impl Drawing {
             return out;
         }
         let horse = (0..).map(TransportId).zip(&content.transports).find(|(_, t)| t.kind == TransportKind::Mount);
-        let Some(horse) = horse.and_then(|(id, _)| self.mover(content, id)) else { return out };
+        let horse = horse.and_then(|(id, _)| self.mover(content, id));
         for c in client.carts() {
             let Some(model) = self.mover(content, c.kind) else { continue };
             // At a stop goods come from the yard, or go there.
@@ -211,9 +246,16 @@ impl Drawing {
                 Shape::Block { pos, .. } => Some(metres(pos)),
                 Shape::Line { .. } => None,
             });
+            // Only a cart on the road has a horse in front.
+            let what = match (content.transport(c.kind).map(|t| t.kind), horse) {
+                (Some(TransportKind::Rail), _) => What::RailCart,
+                (Some(TransportKind::Boat), _) => What::Barge,
+                (_, Some(horse)) => What::Cart { horse },
+                _ => continue,
+            };
             out.push(Mover {
                 id: c.entity.0,
-                what: What::Cart { horse },
+                what,
                 model,
                 at: place(c.feet),
                 turn: heading(c.heading),
@@ -226,6 +268,75 @@ impl Drawing {
         out
     }
 
+    /// The broken machines of the land, which stand there from the start. Stand-ins: a machine
+    /// that there is a model for, at rest and turned by where it lies.
+    fn stand_old_machines(&mut self, client: &Client) {
+        let models: Vec<u32> = client.content().machines.iter().filter_map(|m| self.scene.model(&m.id)).collect();
+        if models.is_empty() {
+            return;
+        }
+        for (n, place) in client.land().old_machines().enumerate() {
+            let any = place.x.unsigned_abs().wrapping_mul(31).wrapping_add(place.z.unsigned_abs()) as usize;
+            let y = client.land().height(place.x, place.z);
+            let at = Vec3::new(place.x as f32 / 1000.0, y as f32 / 1000.0, place.z as f32 / 1000.0);
+            let turn = (any % 360) as f32 * std::f32::consts::PI / 180.0;
+            self.scene.build_structure(OLD_MACHINES + n as u32, models[any % models.len()], at, turn);
+        }
+    }
+
+    /// The rails of the team's rail routes, along the land from each stop to the next.
+    fn lay_track(&mut self, client: &Client) {
+        let Some(model) = self.scene.model("rail_track") else { return };
+        let content = client.content();
+        let yard = |e: EntityId| match &client.building().get(e)?.shape {
+            Shape::Block { kind: BuildKind::Machine { id }, pos, .. } => Some((carts::yard_kind(content, *id)?, *pos)),
+            _ => None,
+        };
+        let now: BTreeMap<EntityId, Vec<(i32, i32)>> = client
+            .routes()
+            .iter()
+            .filter_map(|(&route, stops)| {
+                let mut points = vec![];
+                for stop in stops.iter().chain(stops.first()) {
+                    let (way, pos) = yard(stop.yard)?;
+                    if way != TransportKind::Rail {
+                        return None;
+                    }
+                    points.push((pos.x, pos.z));
+                    points.extend(stop.via.iter().map(|p| (p.x, p.z)));
+                }
+                // The last stop's own points lead back to the first, whose points do not follow it.
+                points.truncate(points.len() - stops.first()?.via.len());
+                Some((route, points))
+            })
+            .collect();
+        if now == self.tracks {
+            return;
+        }
+        for route in self.tracks.keys() {
+            self.scene.remove(route.0);
+        }
+        let ground = |x: i32, z: i32| {
+            let land = client.land().height(x, z);
+            let y = client.land().land().water(x, z).map_or(land, |w| w.max(land));
+            Vec3::new(x as f32, y as f32, z as f32) * 0.001
+        };
+        for (route, points) in &now {
+            let mut laid: Vec<Vec3> = points.first().map(|&(x, z)| ground(x, z)).into_iter().collect();
+            for pair in points.windows(2) {
+                let ((ax, az), (bx, bz)) = (pair[0], pair[1]);
+                let far = f64::from(bx - ax).hypot(f64::from(bz - az));
+                let pieces = (far / TRACK_PIECE_MM).ceil().max(1.0) as i32;
+                laid.extend((1..=pieces).map(|k| {
+                    let part = |a: i32, b: i32| a + (i64::from(b - a) * i64::from(k) / i64::from(pieces)) as i32;
+                    ground(part(ax, bx), part(az, bz))
+                }));
+            }
+            self.scene.build_line(route.0, model, &laid, 0.0);
+        }
+        self.tracks = now;
+    }
+
     fn take_away(&mut self, entity: EntityId) {
         let Some(known) = self.known.remove(&entity) else { return };
         let on = |d: &Drives| d.of.contains_key(&entity) || d.shafts.iter().flatten().any(|s| s.0 == entity);
@@ -236,6 +347,9 @@ impl Drawing {
         self.pipes.remove(&entity.0);
         if known.drawn {
             self.scene.remove(entity.0);
+        }
+        if known.crest.is_some() {
+            self.scene.remove(entity.0 | SIGN);
         }
         for square in known.squares {
             if let Some(here) = self.blocks.get_mut(&square) {
@@ -311,7 +425,26 @@ impl Drawing {
             squares = (from.0..=to.0).flat_map(|x| (from.1..=to.1).map(move |z| (x, z))).collect();
             squares.iter().for_each(|s| _ = self.blocks.entry(*s).or_default().insert(entity));
         }
-        self.known.insert(entity, Known { shape: shape.clone(), drawn: model.is_some(), squares });
+        self.known.insert(entity, Known { shape: shape.clone(), drawn: model.is_some(), squares, crest: None });
+        self.sign(client, entity);
+    }
+
+    /// Stands the maker's mark of its team at a corner of a machine, or changes it.
+    fn sign(&mut self, client: &Client, entity: EntityId) {
+        let Some(built) = client.building().get(entity) else { return };
+        if !matches!(built.shape, Shape::Block { kind: BuildKind::Machine { .. }, .. }) {
+            return;
+        }
+        let crest = client.crest(built.team);
+        let model = self.scene.model(&format!("makers_mark_{crest}"));
+        let (Some(model), Some(solid)) = (model, client.building().solid(entity)) else { return };
+        let Some(known) = self.known.get_mut(&entity) else { return };
+        if known.crest.replace(crest).is_some() {
+            self.scene.remove(entity.0 | SIGN);
+        }
+        // Just outside the corner, across it.
+        let at = metres(&solid.low) + Vec3::new(-0.15, 0.0, -0.15);
+        self.scene.build_structure(entity.0 | SIGN, model, at, -std::f32::consts::FRAC_PI_4);
     }
 
     fn stand(&mut self, client: &Client, line: EntityId, kind: TransportId) {
@@ -576,7 +709,7 @@ fn rests_on(ground: i32, below: impl Iterator<Item = (i32, bool)>) -> Option<i32
 }
 
 fn is_gearbox(content: &Content, kind: TransportId) -> bool {
-    content.transport(kind).is_some_and(|t| t.kind == TransportKind::Gearbox)
+    content.transport(kind).is_some_and(|t| matches!(t.kind, TransportKind::Gearbox | TransportKind::Clutch))
 }
 
 fn is_shaft(content: &Content, kind: TransportId) -> bool {

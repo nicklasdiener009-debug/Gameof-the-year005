@@ -44,6 +44,10 @@ pub trait Ground {
     fn height(&self, x: i32, z: i32) -> i32;
     /// False outside the map.
     fn inside(&self, x: i32, z: i32) -> bool;
+    /// Something that stands from the start fills this space, so nothing may be built into it.
+    fn taken(&self, _area: &Box3) -> bool {
+        false
+    }
 }
 
 /// Everything that a body can't walk through.
@@ -53,6 +57,9 @@ pub trait Solids {
     /// Calls `each` for every ladder that overlaps `area`, in the same way. A ladder is
     /// solid as well, so `solids` names it too.
     fn ladders(&self, _area: &Box3, _each: &mut dyn FnMut(&Box3)) {}
+    /// The pieces of belts that overlap `area`, each with the way it moves east and north
+    /// in millimetres a second. Their tops carry who stands on them; they stop nobody.
+    fn belts(&self, _area: &Box3, _each: &mut dyn FnMut(&Box3, [i32; 2])) {}
 }
 
 /// Two sorts of solids at once, for example the trees of the land and the buildings.
@@ -64,6 +71,10 @@ impl<A: Solids + ?Sized, B: Solids + ?Sized> Solids for (&A, &B) {
     fn ladders(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
         self.0.ladders(area, each);
         self.1.ladders(area, each);
+    }
+    fn belts(&self, area: &Box3, each: &mut dyn FnMut(&Box3, [i32; 2])) {
+        self.0.belts(area, each);
+        self.1.belts(area, each);
     }
 }
 

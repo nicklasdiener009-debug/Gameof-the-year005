@@ -6,7 +6,7 @@ mod common;
 use common::*;
 use egui::{Event, PointerButton};
 use ff_api::{Axis, EntityId, PlayerCommand, Refusal};
-use ff_client_core::Note;
+use ff_client_core::{key, Choice, Felt, Fingers, Note};
 use ff_game::Known;
 use ff_menus::{Door, Menus, Screen, Want};
 use serde_json::{json, Value};
@@ -36,7 +36,10 @@ fn word(why: &Refusal) -> &'static str {
 
 impl Game {
     fn new(name: &str) -> Self {
-        let mut stage = Stage::new(name, FAST);
+        Self::on(Stage::new(name, FAST))
+    }
+
+    fn on(mut stage: Stage) -> Self {
         let desks = ["Ada", "Bob"].map(|who| {
             let n = stage.join(who, 0);
             let mut known = Known::new("en").unwrap();
@@ -155,6 +158,36 @@ fn two_players_use_the_same_chest() {
 }
 
 #[test]
+fn two_players_open_the_same_saddlebags() {
+    let mut g = Game::new("menus-horse");
+    let horse = new_vehicle(&mut g.stage, 0, "riding_horse", 0);
+    g.stage.conjure(0, &["plank"]);
+    let had = g.stage.players[0].has("plank");
+    g.run(30);
+    let screen = Screen::Chest(u64::from(horse.0));
+    (0..2).for_each(|who| g.open(who, screen));
+    assert!((0..2).all(|who| g.sees(who, "Give back")));
+    let put = json!({"do": "put", "entity": horse.0, "item": "plank", "amount": had});
+    assert_eq!(g.send(0, put), json!({"ok": true}));
+    g.run(120);
+
+    // Bob sees what Ada stored, and takes it.
+    let held = g.ask(1, json!({"ask": "chest", "entity": horse.0}));
+    assert_eq!(held["stacks"][0]["item"], "plank", "{held}");
+    g.click(1, "Take all");
+    g.run(120);
+    assert_eq!(g.stage.players[1].has("plank"), had);
+    assert_eq!(g.ask(0, json!({"ask": "chest", "entity": horse.0}))["stacks"], json!([]));
+
+    // Ada gives the horse back: her window closes, Bob's says that it is gone.
+    g.click(0, "Give back");
+    g.run(120);
+    assert!(!g.desks[0].menus.is_open());
+    assert!(g.stage.players.iter().all(|p| p.client.vehicles().is_empty()));
+    assert!(g.desks[1].menus.is_open() && !g.sees(1, "Give back"));
+}
+
+#[test]
 fn two_players_look_at_the_same_machine() {
     let mut g = Game::new("menus-machine");
     g.stage.conjure(0, &GOODS);
@@ -258,7 +291,13 @@ fn what_one_sells_at_the_market_is_the_teams_money() {
     g.run(30);
     let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": hall.0}))["market"].clone();
     let planks = g.stage.players[0].has("plank");
-    let before = see(&mut g, 1)["coins"].as_u64().unwrap();
+    let first = see(&mut g, 1);
+    let before = first["coins"].as_u64().unwrap();
+    // The other sees the price that moves and when the bell rings next.
+    assert!(first["bell"]["next_s"].as_f64().unwrap() > 0.0, "{first}");
+    let pieces = g.ask(0, json!({"ask": "machine", "entity": hall.0}))["market"]["sell"].clone();
+    let plank = pieces.as_array().unwrap().iter().find(|r| r["item"] == "plank").unwrap().clone();
+    assert_eq!(plank["percent"], 100, "{pieces}");
 
     let sell = json!({"do": "sell", "entity": hall.0, "item": "plank", "amount": 10});
     assert_eq!(g.send(0, sell), json!({"ok": true}));
@@ -280,6 +319,46 @@ fn what_one_sells_at_the_market_is_the_teams_money() {
     g.click(0, "Sell 1 Plank");
     g.run(120);
     assert_eq!(g.stage.players[0].has("plank"), planks - 1);
+}
+
+#[test]
+fn each_of_two_players_has_a_guild_and_both_see_it() {
+    let mut g = Game::new("menus-guild");
+    // Delivers until the team is in its second stage.
+    for _ in 0..200 {
+        let team = g.stage.players[0].client.progress().clone();
+        if g.ask(0, json!({"ask": "guild"}))["open"] == true {
+            break;
+        }
+        let content = g.stage.players[0].client.content().clone();
+        let Some(next) = team.delivery.iter().find(|d| d.missing > 0) else { break };
+        let id = content.item(next.item).unwrap().id.clone();
+        if g.stage.players[0].has(&id) == 0 {
+            g.stage.conjure(0, &[&id]);
+        }
+        assert_eq!(g.send(0, json!({"do": "deliver", "item": id})), json!({"ok": true}));
+        g.run(20);
+    }
+    g.open(0, Screen::Guild);
+    g.click(0, "Join");
+    g.run(60);
+    let mine = g.ask(0, json!({"ask": "guild"}))["mine"].as_str().unwrap().to_owned();
+    assert!(!mine.is_empty());
+    let seen = g.ask(1, json!({"ask": "guild"}));
+    assert_eq!(seen["mine"], "", "the other has their own choice to make");
+    let mates =
+        |v: &Value| v["guilds"].as_array().unwrap().iter().find(|x| x["id"] == mine.as_str()).unwrap()["mates"].clone();
+    assert_eq!(mates(&seen), 1, "{seen}");
+    assert_eq!(g.send(1, json!({"do": "choose_guild", "guild": "smiths"})), json!({"ok": true}));
+    g.run(60);
+    assert_eq!(g.ask(1, json!({"ask": "guild"}))["mine"], "smiths");
+    // A furnace of the smith carries the craft, for both of them to see.
+    g.stage.conjure(1, &["plank", "iron_strap", "limestone"]);
+    let start = g.stage.players[1].client.me().pos;
+    let command = g.stage.players[1].placing("hearth", start.x - 7000, start.z);
+    let hearth = g.stage.build(1, command);
+    g.run(60);
+    assert_eq!(g.ask(0, json!({"ask": "machine", "entity": hearth.0}))["craft"], "smiths");
 }
 
 #[test]
@@ -335,22 +414,37 @@ fn the_rule_one_gives_a_sorting_gate_shows_for_the_other() {
 
 #[test]
 fn a_cart_round_one_starts_is_the_others_too() {
-    let mut g = Game::new("menus-rounds");
     let goods = ["braced_frame", "cut_stone", "gear_shaft", "goods_cart", "rope"];
-    (0..2).for_each(|_| g.stage.conjure(0, &goods));
-    let here = g.put_up("cart_stop", 11_000);
-    let there = g.put_up("cart_stop", -19_000);
+    rounds_of_two("menus-rounds", &goods, "cart_stop", "Cart rounds", "cart", 11_000);
+}
+
+#[test]
+fn a_rail_round_one_starts_is_the_others_too() {
+    let goods = ["steel_frame", "gearbox", "brick_panel", "goods_cart"];
+    rounds_of_two("menus-rail", &goods, "rail_station", "Rail rounds", "rail_cart", 11_000);
+}
+
+fn rounds_of_two(name: &str, goods: &[&str], machine: &str, window: &str, vehicle: &str, north: i32) {
+    let mut content = easy_content();
+    // The hills of the test map have no room for two rail yards: here they are as small as a cart yard.
+    let small = content.machine(content.find_machine("cart_stop").unwrap()).unwrap().size;
+    let station = usize::from(content.find_machine("rail_station").unwrap().0);
+    content.machines[station].size = small;
+    let mut g = Game::on(Stage::with(name, FAST, content));
+    (0..3).for_each(|_| g.stage.conjure(0, goods));
+    let here = g.put_up(machine, north);
+    let there = g.put_up(machine, -north - 8000);
     g.run(30);
     g.open(0, Screen::Chest(u64::from(here.0)));
-    g.click(0, "Cart rounds");
+    g.click(0, window);
     g.run(30);
-    g.click(0, "Bring to the yard 30 m");
+    g.click(0, "Bring to the yard");
     g.run(120);
     let see = |g: &mut Game, who| g.ask(who, json!({"ask": "chest", "entity": here.0}))["rounds"].clone();
     let shown = see(&mut g, 1);
     let route = &shown["routes"][0];
     assert_eq!(route["stops"][1]["yard"], there.0, "{shown}");
-    let add = json!({"do": "add_cart", "route": route["route"], "kind": "cart"});
+    let add = json!({"do": "add_cart", "route": route["route"], "kind": vehicle});
     assert_eq!(g.send(0, add), json!({"ok": true}), "{shown}");
     g.run(120);
     assert_eq!(see(&mut g, 1)["routes"][0]["carts"], 1);
@@ -360,7 +454,64 @@ fn a_cart_round_one_starts_is_the_others_too() {
     assert_eq!(see(&mut g, 0)["routes"].as_array().unwrap().len(), 1, "a cart is on it");
 }
 
+#[test]
+fn a_mark_set_on_the_map_is_the_others_too_and_no_strangers() {
+    let mut g = Game::new("menus-map");
+    let stranger = g.stage.join("Cy", 1);
+    g.open(0, Screen::Map);
+    g.open(1, Screen::Map);
+    g.run(90);
+    let map = |g: &mut Game, who| g.ask(who, json!({"ask": "map"}));
+    // Each sees the other by name, and only the own team.
+    for (who, other) in [(0, "Bob"), (1, "Ada")] {
+        let team = map(&mut g, who)["team"].clone();
+        assert_eq!(team.as_array().unwrap().len(), 1, "{team}");
+        assert_eq!(team[0]["name"], other);
+    }
+    // A click on the land, beside where they stand, is a mark.
+    let me = g.place(0, "Where you stand");
+    let at = me + egui::vec2(90.0, 40.0);
+    let press = |g: &mut Game, who, at| {
+        g.draw(who, vec![Event::PointerMoved(at)]);
+        for pressed in [true, false] {
+            let modifiers = Default::default();
+            g.draw(who, vec![Event::PointerButton { pos: at, button: PointerButton::Primary, pressed, modifiers }]);
+        }
+    };
+    press(&mut g, 0, at);
+    g.run(60);
+    let marks = map(&mut g, 1)["marks"].clone();
+    assert_eq!(marks.as_array().unwrap().len(), 1, "{marks}");
+    assert_eq!(marks[0]["kind"], "meet");
+    let theirs = g.ask_stranger(stranger);
+    assert_eq!(theirs["marks"], json!([]));
+    assert_eq!(theirs["team"], json!([]));
+    // The other one takes it away with a click on it, seen from the same place.
+    g.open(1, Screen::Map);
+    let bob = g.place(1, "Where you stand");
+    let (ada, mark) = (map(&mut g, 0)["me"].clone(), marks[0].clone());
+    let theirs = map(&mut g, 1)["me"].clone();
+    let far = |axis: &str, of: &Value| (of[axis].as_f64().unwrap() - theirs[axis].as_f64().unwrap()) as f32;
+    let points_per_metre = 90.0 / (mark["x"].as_f64().unwrap() - ada["x"].as_f64().unwrap()) as f32;
+    let on = bob + egui::vec2(far("x", &mark), -far("z", &mark)) * points_per_metre;
+    press(&mut g, 1, on);
+    g.run(60);
+    assert_eq!(map(&mut g, 0)["marks"], json!([]));
+    // What the team built is on the map, however it got there.
+    ["braced_frame", "cut_stone", "gear_shaft", "rope"].iter().for_each(|i| g.stage.conjure(0, &[i]));
+    g.put_up("cart_stop", 11_000);
+    g.run(400);
+    assert!(!map(&mut g, 1)["built"].as_array().unwrap().is_empty());
+    assert_eq!(g.ask_stranger(stranger)["built"], json!([]));
+}
+
 impl Game {
+    /// What a player of another team, without menus of their own here, would be shown.
+    fn ask_stranger(&mut self, player: usize) -> Value {
+        let mut known = Known::new("en").unwrap();
+        known.door(&mut self.stage.players[player].client).ask(&json!({"ask": "map"}))
+    }
+
     fn send(&mut self, who: usize, wish: Value) -> Value {
         self.desks[who].known.door(&mut self.stage.players[who].client).send(&wish)
     }
@@ -531,17 +682,18 @@ fn a_client_that_ran_before_tells_what_stands_there() {
 fn a_team_learns_together() {
     let mut g = Game::new("menus-lesson");
     g.run(90);
-    let ask = |g: &mut Game| {
-        let (d, p) = (&mut g.desks[1], &mut g.stage.players[1]);
-        d.known.door(&mut p.client).ask(&json!({"ask": "lesson"}))["tasks"].clone()
+    // The joiner's lesson: a bench that makes cogs, and fifty of them.
+    let cogs = |g: &Game| {
+        let joinery = g.stage.content.unlocks.iter().position(|u| u.id == "joinery").unwrap();
+        let lessons = &g.stage.players[1].client.progress().lessons;
+        let lesson = lessons.iter().find(|l| usize::from(l.unlock.0) == joinery).unwrap();
+        // Building, running, joining, making.
+        lesson.have[3]
     };
-    // The last lesson: a bench that makes cogs, and fifty of them.
-    let before = ask(&mut g);
-    assert_eq!((&before[1]["done"], &before[1]["parts"][1]["have"]), (&json!(false), &json!(0)), "{before}");
+    assert_eq!(cogs(&g), 0);
     g.stage.conjure(0, &["cog_wheel"]);
     g.run(90);
-    let need = ask(&mut g)[1]["parts"][1].clone();
-    assert!(need["have"].as_u64() > Some(0) && need["need"] == 50, "{need}");
+    assert!(cogs(&g) > 0);
 
     g.stage.conjure(0, &["plank", "peg", "rope", "iron_bar", "nail", "iron_strap", "timber_beam", "cog_wheel"]);
     g.stage.conjure(0, &["iron_ore", "oak_log"]);
@@ -550,6 +702,82 @@ fn a_team_learns_together() {
     let first = g.stage.content.unlocks.iter().position(|u| u.id == "first_camp").unwrap();
     let first = lessons.iter().find(|l| usize::from(l.unlock.0) == first).unwrap();
     assert_eq!(first.done, 0b11, "logs, ore, planks and bars");
+
+    // A lesson of a later stage: the raid gate's first task is a wall store.
+    let gate = |g: &Game| {
+        let gate = g.stage.content.unlocks.iter().position(|u| u.id == "the_raid_gate").unwrap();
+        let lessons = &g.stage.players[1].client.progress().lessons;
+        lessons.iter().find(|l| usize::from(l.unlock.0) == gate).unwrap().done
+    };
+    assert_eq!(gate(&g), 0);
+    g.stage.conjure(0, &["brick_panel", "iron_fitting", "cut_stone"]);
+    g.put_up("wall_store", 0);
+    g.run(90);
+    assert_eq!(gate(&g), 0b1);
+}
+
+#[test]
+fn what_no_bag_can_hold_lies_there_for_the_team() {
+    let mut g = Game::new("menus-parcel");
+    // Bob builds a chest and puts rope into it. Ada carries nothing of either.
+    g.stage.conjure(1, &GOODS);
+    let at = g.stage.players[0].client.me().pos;
+    let command = g.stage.players[1].placing("chest", at.x + 4000, at.z);
+    let chest = g.stage.build(1, command);
+    let put = g.stage.players[1].put(chest, "rope", 5);
+    g.stage.act(1, put);
+    // Ada's bag is full to the last slot.
+    while g.stage.players[0].client.slots().iter().any(Option::is_none) {
+        let more = g.stage.players[0].conjuring("nail");
+        let had = g.stage.players[0].has("nail");
+        g.stage.act(0, more);
+        g.stage.until(10, "nails", |s| s.players[0].has("nail") > had);
+    }
+    g.run(30);
+
+    // She takes the chest down with her hands, looking at it.
+    let eye = |g: &Game, who: usize| {
+        let [x, y, z] = g.stage.players[who].client.me().feet;
+        [x, y + 1700.0, z]
+    };
+    let towards = |from: [f64; 3], to: ff_base::Pos, up: f64| {
+        [f64::from(to.x) - from[0], f64::from(to.y) + up - from[1], f64::from(to.z) - from[2]]
+    };
+    let at = g.stage.players[0].client.building().solid(chest).unwrap();
+    let middle = ff_base::Pos::new((at.low.x + at.high.x) / 2, (at.low.y + at.high.y) / 2, (at.low.z + at.high.z) / 2);
+    g.stage.players[0].client.hold(Some(Choice::Remove));
+    for held in std::iter::once(0).chain([key::PLACE; 90]).chain([0; 30]) {
+        g.stage.frame();
+        let from = eye(&g, 0);
+        let fingers = Fingers { held, pressed: 0, raise: 0 };
+        g.stage.players[0].client.handle(from, towards(from, middle, 0.0), Some(fingers), 1.0 / 60.0);
+    }
+    g.stage.players[0].client.hold(None);
+    g.stage.until(10, "the parcel", |s| (0..2).all(|p| s.players[p].client.parcels().len() == 1));
+    assert!(g.stage.players[0].client.building().get(chest).is_none(), "the chest is gone");
+    let (&parcel, lies) = g.stage.players[0].client.parcels().iter().next().unwrap();
+    let pos = lies.pos;
+
+    // Bob looks at it and presses the key to open things.
+    g.stage.frame();
+    let from = eye(&g, 1);
+    let fingers = Fingers { held: key::USE, pressed: key::USE, raise: 0 };
+    let (_, felt) = g.stage.players[1].client.handle(from, towards(from, pos, 200.0), Some(fingers), 1.0 / 60.0);
+    assert!(felt.contains(&Felt::Uses(parcel)), "{felt:?}");
+
+    let screen = Screen::Chest(u64::from(parcel.0));
+    g.run(30);
+    (0..2).for_each(|who| g.open(who, screen));
+    assert!((0..2).all(|who| g.sees(who, "Take all")));
+    assert!(!g.sees(1, "Store what the chest already has"), "nothing goes into a parcel");
+
+    let had = g.stage.players[1].has("rope");
+    g.click(1, "Take all");
+    g.run(120);
+    assert!(g.stage.players[1].has("rope") >= had + 5, "the rope of the chest came along");
+    assert!((0..2).all(|who| g.stage.players[who].client.parcels().is_empty()), "nothing is left");
+    assert!(g.desks.iter().all(|d| !d.menus.is_open()), "the screens close with it");
+    assert!(g.desks.iter().all(|d| d.refused.is_empty()));
 }
 
 #[test]
@@ -595,4 +823,407 @@ fn both_see_the_raid_hour_and_why_they_can_not_sign_up_yet() {
     g.run(30);
     let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
     assert!(last.is_some(), "the server says no before stage 3");
+}
+
+#[test]
+fn the_makers_mark_one_chooses_is_the_others_too() {
+    let mut g = Game::new("menus-mark");
+    let team = g.stage.players[0].client.team();
+    assert_eq!(g.stage.players[1].client.crest(team), 1, "a team begins with the mark of its number");
+    g.open(0, Screen::Stage);
+    g.open(1, Screen::Stage);
+    g.click(0, "Maker's mark 9");
+    g.run(30);
+    for who in 0..2 {
+        assert_eq!(g.stage.players[who].client.crest(team), 9);
+        assert_eq!(g.ask(who, json!({"ask": "stage"}))["mark"], 9);
+    }
+    assert_eq!(g.desks[0].refused, Vec::<&str>::new());
+}
+
+#[test]
+fn both_see_the_guild_clocks_and_one_far_off_takes_nothing() {
+    let mut g = Game::new("menus-clocks");
+    (0..2).for_each(|_| g.stage.conjure(0, &["cog_wheel", "rope"]));
+    g.run(60);
+    let clocks = |g: &mut Game, who| g.ask(who, json!({"ask": "clocks"}))["clocks"].clone();
+    let nearest = clocks(&mut g, 0)[0].clone();
+    assert_eq!(clocks(&mut g, 1)[0]["id"], nearest["id"]);
+    assert!(nearest["here"] == false && nearest["away_m"].as_f64().is_some_and(|m| m > 20.0), "{nearest}");
+    assert!(!nearest["missing"].as_array().unwrap().is_empty(), "{nearest}");
+    let wish = json!({"do": "clock_bring", "clock": "wreckers_clock"});
+    assert_eq!(g.send(0, wish), json!({"ok": true}));
+    g.run(30);
+    let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
+    assert!(last.is_some(), "too far from it");
+    g.open(0, Screen::Stage);
+    g.click(0, "Guild clocks");
+    g.run(30);
+    assert!(g.sees(0, nearest["name"].as_str().unwrap()));
+}
+
+impl Game {
+    fn lesson(&mut self, who: usize) -> Value {
+        let (d, p) = (&mut self.desks[who], &mut self.stage.players[who]);
+        d.known.door(&mut p.client).ask(&json!({"ask": "lesson"}))
+    }
+
+    /// Turns to where the arrow of the hint points and walks, until the hint says one is there.
+    fn follow_the_arrow(&mut self, who: usize) {
+        for _ in 0..600 {
+            let hint = self.lesson(who)["hint"].clone();
+            let (Some(far), Some(bearing)) = (hint["m"].as_f64(), hint["bearing"].as_f64()) else {
+                panic!("no way is shown: {hint}");
+            };
+            let there = far <= 1.0;
+            let turn = self.stage.players[who].client.me().turn;
+            let turn = turn.wrapping_add((bearing * 65536.0).round() as u32 as u16);
+            let forward = Axis::new(if there { 0 } else { 127 });
+            let walk = PlayerCommand::Move { right: Axis::new(0), forward, turn, jump: false, sprint: far > 8.0 };
+            self.stage.players[who].client.send(walk);
+            self.run(6);
+            if there {
+                return;
+            }
+        }
+        panic!("never got there: {}", self.lesson(who)["hint"]);
+    }
+
+    /// Gathers from the nearest place with this item until the bag holds so many.
+    fn gather(&mut self, who: usize, item: &str, amount: u32) {
+        let content = self.stage.content.clone();
+        let wanted = content.find_item(item).unwrap();
+        let client = &self.stage.players[who].client;
+        let at = client.me().pos;
+        let gives = |r| content.resource(r).is_some_and(|r| r.item == wanted);
+        let places = client.land().deposits().filter(|(_, d)| gives(d.resource));
+        let (deposit, _) = places.min_by_key(|(_, d)| d.pos.distance2(at)).unwrap();
+        self.stage.act(who, PlayerCommand::Mine { deposit });
+        self.stage.until(60, item, |s| s.players[who].has(item) >= amount);
+        // A step ends the gathering.
+        for right in [127, 0] {
+            self.stage.players[who].client.send(walk(right, 0));
+            self.run(6);
+        }
+    }
+}
+
+/// A new team does its first task by what the lesson says alone: each of the two follows the
+/// arrow to one of the things it asks for, and what both gathered counts for both.
+#[test]
+fn a_new_team_is_led_to_what_it_has_to_gather() {
+    // The real content: nothing is unlocked yet.
+    let mut g = Game::on(Stage::with("menus-first-task", FAST, ff_client_core::content().unwrap()));
+    g.run(30);
+    let first = g.lesson(0);
+    assert_eq!((&first["unlock"], &first["hint"]["say"]), (&json!("first_camp"), &json!("hint.gather_at")), "{first}");
+    assert_eq!(first["hint"]["item"], "oak_log");
+    g.follow_the_arrow(0);
+    g.gather(0, "oak_log", 20);
+    g.run(90);
+    // Ada has the logs, so her next step is the ore.
+    assert_eq!(g.lesson(0)["hint"]["item"], "iron_ore");
+    g.follow_the_arrow(0);
+    g.gather(0, "iron_ore", 1);
+    // Bob is spared the logs, which Ada carries, and led to the ore to bring the rest.
+    g.run(90);
+    assert_eq!(g.lesson(1)["hint"]["item"], "iron_ore", "{}", g.lesson(1));
+    g.follow_the_arrow(1);
+    g.gather(1, "iron_ore", 15);
+    g.run(120);
+    for who in 0..2 {
+        assert_eq!(g.lesson(who)["tasks"][0]["done"], true, "{}", g.lesson(who));
+    }
+}
+
+/// Bob hears Ada draw, strike and put the sword away.
+#[test]
+fn the_sword_of_another_is_heard() {
+    let mut g = Stage::new("sound-sword", FAST);
+    let (ada, bob) = (g.join("Ada", 0), g.join("Bob", 0));
+    let (mut sound, _speaker) = ff_game::Listening::new().unwrap();
+    let mut heard = vec![];
+    let mut listen = |g: &mut Stage, steps: usize| {
+        for _ in 0..steps {
+            g.frame();
+            let client = &g.players[bob].client;
+            let at = client.me().feet.map(|mm| (mm / 1000.0) as f32);
+            let head = ff_sound::Head { at, turn: 0.0 };
+            sound.hear(client, None, &[], &[], &ff_game::Hears { seconds: 0.05, head, ..Default::default() });
+            heard.extend_from_slice(sound.events());
+        }
+    };
+    listen(&mut g, 40);
+    g.players[ada].client.send(PlayerCommand::Draw {});
+    listen(&mut g, 40);
+    let strike = PlayerCommand::Fight {
+        seen: 0,
+        yaw: 0,
+        pitch: 50_000,
+        turn: 0,
+        reach: 0,
+        buttons: 1,
+        right: Axis::new(0),
+        forward: Axis::new(0),
+    };
+    g.players[ada].client.send(strike.clone());
+    listen(&mut g, 10);
+    // Letting go strikes.
+    if let PlayerCommand::Fight { seen, yaw, pitch, turn, reach, right, forward, .. } = strike {
+        g.players[ada].client.send(PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons: 0, right, forward });
+    }
+    listen(&mut g, 40);
+    // On foot again, or the sword stays in the hand.
+    let still = Axis::new(0);
+    g.players[ada].client.send(PlayerCommand::Move {
+        right: still,
+        forward: still,
+        turn: 0,
+        jump: false,
+        sprint: false,
+    });
+    listen(&mut g, 40);
+    g.players[ada].client.send(PlayerCommand::Sheathe {});
+    listen(&mut g, 80);
+    for name in ["PlayerCommand.Draw", "swing_sword", "PlayerCommand.Sheathe"] {
+        assert!(heard.iter().any(|h| h == name), "{name} is missing in {heard:?}");
+    }
+}
+
+/// Ada hears what her own wish did, and Bob nothing of it.
+#[test]
+fn news_and_own_deeds_are_heard() {
+    let mut g = Game::new("sound-news");
+    g.stage.conjure(0, &GOODS);
+    let chest = g.put_up("chest", 0);
+    let mut ears: Vec<_> = (0..2).map(|_| ff_game::Listening::new().unwrap()).collect();
+    let mut heard = [vec![], vec![]];
+    let mut listen = |g: &mut Game, steps: usize, heard: &mut [Vec<String>; 2]| {
+        for _ in 0..steps {
+            g.run(1);
+            for who in 0..2 {
+                let hears = ff_game::Hears { seconds: 0.05, ..Default::default() };
+                ears[who].0.hear(&g.stage.players[who].client, None, &[], &[], &hears);
+                heard[who].extend_from_slice(ears[who].0.events());
+            }
+        }
+    };
+    listen(&mut g, 40, &mut heard);
+    let put = g.stage.players[0].put(chest, "nail", 40);
+    g.stage.players[0].client.send(put);
+    listen(&mut g, 40, &mut heard);
+    let count = |who: usize, name: &str| heard[who].iter().filter(|h| *h == name).count();
+    assert_eq!((count(0, "SiteChange.Put"), count(1, "SiteChange.Put")), (1, 0), "{heard:?}");
+}
+
+#[test]
+fn the_look_one_chooses_is_the_one_the_other_sees() {
+    let mut g = Game::new("menus-look");
+    g.open(0, Screen::Character);
+    for words in ["Skin 3", "Clothes 2", "Bare head"] {
+        g.click(0, words);
+        g.run(20);
+    }
+    assert!(g.desks[0].refused.is_empty());
+    g.run(20);
+    let ada = g.stage.players[0].client.player().expect("in the game");
+    let seen = g.stage.players[1].client.others().iter().find(|o| o.player == ada).expect("in sight").does.look;
+    assert_eq!(seen.bytes(), [2, 1, 1]);
+    assert_eq!(g.ask(0, json!({"ask": "character"}))["look"], json!([2, 1, 1]));
+}
+
+/// Ada copies a sorting gate with its rule and a slow bench, saves them, and Bob builds them
+/// from the text that she copies for him.
+#[test]
+fn a_blueprint_goes_from_one_player_to_the_other() {
+    let mut g = Game::new("menus-blueprints");
+    let folder = std::env::temp_dir().join(format!("ff-blueprints-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (who, p) in g.stage.players.iter_mut().enumerate() {
+        _ = std::fs::remove_file(folder.join(format!("{who}.json")));
+        p.client.keep_blueprints_in(folder.join(format!("{who}.json")));
+    }
+    let goods = [
+        "plank",
+        "peg",
+        "rope",
+        "iron_bar",
+        "nail",
+        "iron_strap",
+        "timber_beam",
+        "gear_pair",
+        "steel_plate",
+        "bronze_bearing",
+    ];
+    (0..2).for_each(|who| g.stage.conjure(who, &goods));
+    let bench = g.put_up("shaping_bench", 0);
+    let at = g.stage.players[0].client.me().pos;
+    let id = g.stage.content.find_transport("sorter").unwrap();
+    let pos = ff_base::Pos::new(at.x - 4000, at.y, at.z);
+    let kind = ff_api::BuildKind::Junction { id };
+    let gate = g.stage.build(0, PlayerCommand::Place { kind, pos, turn: ff_api::QuarterTurn::new(1) });
+    g.run(30);
+    let recipe = g.stage.content.find_recipe("peg");
+    g.stage.act(0, PlayerCommand::SetRecipe { entity: bench, recipe });
+    g.stage.act(0, PlayerCommand::SetSpeed { entity: bench, speed: 60 });
+    let port = g.stage.players[0].client.machine(gate).unwrap().filters[0].0;
+    let plank = g.stage.content.find_item("plank").unwrap();
+    let filter = ff_api::Filter::Items { items: [plank].into() };
+    g.stage.act(0, PlayerCommand::SetFilter { entity: gate, port, filter: filter.clone() });
+    g.run(60);
+
+    // What stands, as a copy in Ada's hand.
+    let text = {
+        let c = &g.stage.players[0].client;
+        let set = |e: EntityId| {
+            let m = c.machine(e).unwrap();
+            format!("{} {}", if m.speed == 100 { String::new() } else { format!("speed={}", m.speed) }, m.filters.len())
+        };
+        assert_eq!(set(bench), "speed=60 0");
+        let place = |e: EntityId| match c.building().get(e).unwrap().shape {
+            ff_client_core::Shape::Block { pos, turn, .. } => (pos.x - at.x, pos.z - at.z, turn),
+            _ => unreachable!(),
+        };
+        let (bx, bz, bt) = place(bench);
+        let (gx, gz, gt) = place(gate);
+        format!(
+            "factory fighter blueprint 1\nmachine shaping_bench {bx} 0 {bz} {bt} peg speed=60\njunction sorter {gx} 0 {gz} {gt} - f{port}=items:plank\n"
+        )
+    };
+    g.stage.players[0].client.hold_blueprint(&text).unwrap();
+    g.open(0, Screen::Blueprints);
+    g.click(0, "Save");
+    g.run(10);
+    g.click(0, "Blueprint 1");
+    g.run(10);
+    g.click(0, "Copy as text");
+    let wants = g.desks[0].menus.wants();
+    let Some(Want::Copy(shared)) = wants.last() else { panic!("{wants:?}") };
+    let shared = shared.clone();
+    assert!(shared.contains("name Blueprint 1"), "{shared}");
+
+    // Bob pastes it on his screen, and builds it a little to the north.
+    g.stage.act(0, PlayerCommand::Remove { entity: bench });
+    g.stage.act(0, PlayerCommand::Remove { entity: gate });
+    g.run(60);
+    g.open(1, Screen::Blueprints);
+    g.click(1, "Paste from clipboard");
+    assert_eq!(g.wants(1), vec![Want::Paste]);
+    g.desks[1].menus.paste(&shared);
+    g.run(30);
+    g.click(1, "Blueprint 1");
+    g.run(10);
+    g.click(1, "Build this");
+    assert!(!g.desks[1].menus.is_open(), "the screen closes with it in hand");
+    let held = g.stage.players[1].client.blueprint().unwrap();
+    assert!(held.contains("peg speed=60") && held.contains("items:plank"), "{held}");
+
+    // He clicks on the ground in front of him, and both see it grow with its settings.
+    let feet = g.stage.players[1].client.me().feet;
+    let spot = [feet[0], feet[1] + 12_000.0, feet[2] + 9_000.0];
+    g.stage.players[1].client.look(spot, [0.0, -12_000.0, 100.0]);
+    g.stage.players[1].client.click();
+    g.run(240);
+    for who in 0..2 {
+        let c = &g.stage.players[who].client;
+        let kinds: Vec<_> = c.building().all().filter_map(|(e, _)| c.machine(e)).collect();
+        let bench = kinds.iter().find(|m| m.recipe.is_some()).unwrap_or_else(|| panic!("no bench for {who}"));
+        assert_eq!((bench.recipe, bench.speed), (recipe, 60));
+        let gate = kinds.iter().find(|m| !m.filters.is_empty()).unwrap_or_else(|| panic!("no gate for {who}"));
+        assert_eq!(gate.filters[0].1, filter, "{who}");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+
+    // A step of the planner comes into the hands as a row with its recipe.
+    let row = json!({"do": "blueprint_row", "recipe": "peg", "machine": "shaping_bench", "count": 2});
+    assert_eq!(g.send(0, row), json!({"ok": true}));
+    let held = g.stage.players[0].client.blueprint().unwrap();
+    assert_eq!(held.matches("machine shaping_bench").count(), 2, "{held}");
+    assert!(held.contains("splitter") && held.contains("merger"), "{held}");
+}
+
+#[test]
+fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
+    let mut g = Game::new("menus-trades");
+    g.stage.conjure(0, &["barley_bread"]);
+    g.run(30);
+    g.open(1, Screen::Trades);
+    g.click(1, "Scout");
+    g.run(60);
+    let mine = |g: &mut Game, who| {
+        let seen = g.ask(who, json!({"ask": "trades"}));
+        let all = seen["trades"].as_array().unwrap().iter();
+        all.filter(|t| t["mine"] == true).map(|t| t["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(mine(&mut g, 1), ["scout"]);
+    assert_eq!(mine(&mut g, 0), Vec::<String>::new(), "the other has their own choice to make");
+
+    let bread = |g: &mut Game| {
+        let seen = g.ask(0, json!({"ask": "trades"}));
+        let one = seen["fare"].as_array().unwrap().iter().find(|f| f["item"] == "barley_bread").unwrap().clone();
+        (one["have"].as_u64().unwrap(), one["left"].as_u64().unwrap())
+    };
+    let had = bread(&mut g).0;
+    assert_eq!(g.send(0, json!({"do": "eat", "item": "barley_bread"})), json!({"ok": true}));
+    g.run(60);
+    assert_eq!(bread(&mut g), (had - 1, 30));
+
+    // The scout walks faster, and their own screen knows it without being pulled back.
+    let start: Vec<_> = (0..2).map(|who| g.stage.players[who].client.me().pos).collect();
+    for player in &mut g.stage.players {
+        player.client.send(PlayerCommand::Move {
+            right: Axis::default(),
+            forward: Axis::new(127),
+            turn: 0,
+            jump: false,
+            sprint: false,
+        });
+    }
+    g.run(90);
+    let gone: Vec<i32> = (0..2).map(|who| g.stage.players[who].client.me().pos.z - start[who].z).collect();
+    assert!(gone[1] * 100 > gone[0] * 108, "{gone:?}");
+}
+
+#[test]
+fn what_one_says_and_points_at_reaches_the_team_and_no_strangers() {
+    let mut g = Game::new("menus-chat");
+    let stranger = g.stage.join("Cy", 1);
+    g.run(30);
+    // Written in the chat screen and sent with Enter.
+    g.open(0, Screen::Chat);
+    let enter = |pressed| Event::Key {
+        key: egui::Key::Enter,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    g.draw(0, vec![Event::Text("to the mine".into())]);
+    g.draw(0, vec![enter(true), enter(false)]);
+    g.run(30);
+    for who in [0, 1] {
+        let lines = g.ask(who, json!({"ask": "talk"}))["lines"].clone();
+        assert_eq!(lines.as_array().unwrap().len(), 1, "{lines}");
+        assert_eq!((&lines[0]["name"], &lines[0]["text"]), (&json!("Ada"), &json!("to the mine")));
+    }
+    assert!(g.stage.players[stranger].client.said().is_empty());
+    // Ada looks down at the land in front and points there.
+    let eye = g.stage.players[0].client.me().feet;
+    let eye = [eye[0], eye[1] + 1600.0, eye[2]];
+    g.stage.players[0].client.look(eye, [0.0, -0.2, 1.0]);
+    g.desks[0].menus.close();
+    g.desks[0].menus.point();
+    g.run(30);
+    let items = g.ask(1, json!({"ask": "sights"}))["items"].clone();
+    // Bob has not looked anywhere yet, so there is nothing to draw on.
+    assert_eq!(items, Value::Null);
+    let points = g.stage.players[1].client.points();
+    assert_eq!(points.len(), 1);
+    assert_eq!(points[0].name, "Ada");
+    let ahead = f64::from(points[0].pos.z) - eye[2];
+    assert!((5000.0..12_000.0).contains(&ahead), "{ahead}");
+    assert!(g.stage.players[stranger].client.points().is_empty());
+    // It goes away by itself.
+    g.run(60 * 14);
+    assert!(g.stage.players[1].client.points().is_empty());
 }

@@ -9,7 +9,8 @@ use crate::Flows;
 use ff_api::{Deposit, EntityId, Filter, TeamId};
 use ff_base::TICKS_PER_SECOND;
 use ff_content::{
-    Content, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, TransportId, BOOST_SLOTS, PART_SLOTS,
+    Content, Form, Guild, GuildRules, ItemId, Machine, MachineId, MachineKind, RecipeId, SlotPart, Source, TransportId,
+    Yield, BOOST_SLOTS, PART_SLOTS,
 };
 use std::collections::BTreeMap;
 
@@ -83,15 +84,34 @@ pub struct Effects {
     pub power: u32,
     /// Every so many runs one takes nothing. 0: never.
     pub free_every: u8,
+    /// Every so many runs of a recipe with a by-product one gives its first product twice.
+    /// 0: never.
+    pub extra_every: u8,
     /// The speed setting can't go above this.
     pub most_setting: u8,
 }
 
+/// What a guild gives this machine: nothing outside its craft.
+pub fn craft(content: &Content, id: MachineId, guild: Option<Guild>) -> Option<&GuildRules> {
+    content.guild(guild?).filter(|g| g.has_machine(id))
+}
+
 /// A part in a slot that its tier doesn't give yet, or whose key part is missing, sleeps.
-pub fn effects(content: &Content, id: MachineId, m: &Machine, grade: Grade, parts: &Slots) -> Effects {
+pub fn effects(
+    content: &Content,
+    id: MachineId,
+    m: &Machine,
+    grade: Grade,
+    parts: &Slots,
+    guild: Option<Guild>,
+) -> Effects {
     let (speed, power) = grade.percent(m);
     let tier = usize::from(grade.tier) - usize::from(grade.is_missing(m));
-    let mut e = Effects { speed, power, free_every: 0, most_setting: u8::MAX };
+    let mut e = Effects { speed, power, free_every: 0, extra_every: 0, most_setting: u8::MAX };
+    if let Some(craft) = craft(content, id, guild) {
+        e.speed = percent(e.speed, craft.speed_pct);
+        (e.free_every, e.extra_every) = (craft.free_run_every, craft.extra_run_every);
+    }
     for (slot, item) in parts.iter().enumerate() {
         let Some(part) = item.and_then(|i| content.part(i)) else { continue };
         if fits(part, slot, id).is_none_or(|from| usize::from(from) > tier) {
@@ -116,6 +136,9 @@ pub struct Node {
     /// Of a machine.
     pub grade: Grade,
     pub parts: Slots,
+    /// Whose craft it carries: that of the last player of a fitting guild who built or
+    /// tuned it.
+    pub guild: Option<Guild>,
     pub team: TeamId,
     /// Index of the power network, or `NONE`.
     pub net: u32,
@@ -144,6 +167,9 @@ pub enum What {
     Store(Store),
     Tank(Tank),
     Junction(Junction),
+    Tower(Tower),
+    Clutch(Clutch),
+    Pump(Pump),
 }
 
 /// One kind of item going into or out of a machine.
@@ -160,13 +186,15 @@ pub struct Part {
     pub taken: u32,
     /// Most a player can put in, or that products pile up to.
     pub limit: u32,
+    /// The most that any recipe of a pattern takes in one run; 0 without a pattern.
+    pub most: u32,
 }
 
 impl Part {
     pub fn new(content: &Content, item: ItemId, per: u32) -> Self {
         let liquid = content.item(item).is_some_and(|i| i.form == Form::Liquid);
         let limit = stack(content, item).max(per.saturating_mul(2));
-        Self { item, liquid, per, have: 0, taken: 0, limit }
+        Self { item, liquid, per, have: 0, taken: 0, limit, most: 0 }
     }
     /// Mains share out once a second, so a machine has room for two seconds of its work.
     /// A run takes `work`, and a tick does `pace` of it.
@@ -177,12 +205,12 @@ impl Part {
         }
         self
     }
-    fn has_room(&self) -> bool {
-        u64::from(self.have) + u64::from(self.per) <= u64::from(self.limit)
+    fn has_room_for(&self, runs: u32) -> bool {
+        u64::from(self.have) + u64::from(self.per) * u64::from(runs) <= u64::from(self.limit)
     }
     /// Belts bring only enough for two runs.
     fn wanted(&self) -> bool {
-        self.have < self.per.saturating_mul(2)
+        self.have < self.per.max(self.most).saturating_mul(2)
     }
 }
 
@@ -229,10 +257,25 @@ impl Run {
     }
 }
 
+/// One recipe of a pattern, with its amounts of every input and output of the pattern.
+#[derive(Clone)]
+pub struct Turn {
+    pub recipe: RecipeId,
+    pub takes: Vec<u32>,
+    pub makes: Vec<u32>,
+    pub work: u64,
+}
+
 /// A crafter with its recipe, or an extractor, which is a crafter without inputs.
 #[derive(Clone)]
 pub struct Works {
     pub recipe: Option<RecipeId>,
+    /// The recipes a pattern works through, in their order; empty with fewer than two.
+    /// `recipe`, `work` and the amounts of the parts are those of the one at `turn`.
+    pub turns: Vec<Turn>,
+    pub turn: usize,
+    /// The machine can hold a pattern: its save says which recipes follow.
+    pub pattern: bool,
     pub deposit: Option<Deposit>,
     pub inputs: Vec<Part>,
     pub outputs: Vec<Part>,
@@ -245,6 +288,10 @@ pub struct Works {
     /// Of its parts: every so many runs one takes nothing, and how many have begun since.
     pub free_every: u8,
     pub runs: u8,
+    /// Of its craft: every so many runs with a by-product one gives more, and how many have
+    /// ended since.
+    pub extra_every: u8,
+    pub extras: u8,
     /// What it draws while it works, at the speed of 100% and at the one that is set.
     pub watts: u32,
     pub draw: u32,
@@ -326,7 +373,60 @@ pub struct Store {
     pub slots: u16,
     /// In rising order, no zeros.
     pub items: Vec<(ItemId, u32)>,
+    /// A rail yard, river dock or animal pen. They held nothing before, so what is inside them is
+    /// saved after everything else, and old saves still load.
+    pub later: bool,
+    /// What it draws all the time: a station that works by force. 0 for a plain store.
+    pub draw: u32,
 }
+
+/// Stores force: a weight that is wound up with what the others leave, or a mill pond that
+/// its river fills. It gives that back when the generators of its network are too weak.
+///
+/// Its charge is in watt-ticks and follows from `flow` and the time alone, so it may be
+/// weighed at any tick.
+#[derive(Clone, Default)]
+pub struct Tower {
+    /// At the tick `since`.
+    pub charge: u64,
+    /// In watts since then: more than 0 while it fills.
+    pub flow: i64,
+    pub since: u64,
+    pub most: u64,
+    /// What it takes from the generators, and what it gives.
+    pub max_in: u32,
+    pub max_out: u32,
+    /// What its river pours in, whatever the network does.
+    pub inflow: u32,
+}
+
+impl Tower {
+    pub fn at(&self, now: u64) -> u64 {
+        let past = i64::try_from(now - self.since).unwrap_or(i64::MAX);
+        self.charge.saturating_add_signed(self.flow.saturating_mul(past)).min(self.most)
+    }
+    /// From now on it fills with `flow`.
+    pub fn set(&mut self, now: u64, flow: i64) {
+        (self.charge, self.since, self.flow) = (self.at(now), now, flow);
+    }
+    /// What it can give at most, evenly over the next second.
+    pub fn can_give(&self, now: u64) -> u64 {
+        u64::from(self.max_out).min(u64::from(self.inflow) + self.at(now) / TICKS_PER_SECOND)
+    }
+    pub fn gives(&self) -> u64 {
+        (i64::from(self.inflow) - self.flow).max(0) as u64
+    }
+}
+
+/// A clutch in a shaft line. Switched off it cuts the line. With a rank it opens by itself
+/// before a pin would break, the lowest rank first, and only a player closes it again.
+#[derive(Clone, Copy, Default)]
+pub struct Clutch {
+    pub rank: u8,
+}
+
+/// No clutch has a higher rank.
+pub const MOST_RANK: u8 = 3;
 
 /// A tank for one liquid at a time.
 #[derive(Clone, Default)]
@@ -335,6 +435,24 @@ pub struct Tank {
     /// Says nothing while it is empty.
     pub item: ItemId,
     pub have: u32,
+}
+
+/// Lifts liquid from the main at its entrance into the one at its exit. It holds nothing, and
+/// draws its force as long as it is switched on, like a bellows that goes up and down.
+#[derive(Clone, Default)]
+pub struct Pump {
+    /// The numbers of its openings.
+    pub inlet: u8,
+    pub outlet: u8,
+    /// Litres a second.
+    pub most: u32,
+    pub watts: u32,
+    pub lift_mm: u32,
+    /// What went through in the last second, whether something waits before it, and what it
+    /// is. For the eye only.
+    pub moved: u32,
+    pub waits: bool,
+    pub item: Option<ItemId>,
 }
 
 /// Splitter, merger or sorter. Takes in one item per tick, from the entrances in turn or the
@@ -431,15 +549,35 @@ impl Floor {
 
 impl Node {
     /// Makes speed and power fit to the grade. `repace` has to follow.
-    pub fn fit(&mut self, content: &Content) {
+    /// `now` is the factory tick: what grows and what turns in water or wind follows the season.
+    pub fn fit(&mut self, content: &Content, now: u64) {
+        let season = content.season(now);
         let Kind::Machine(id) = self.kind else { return };
         let Some(m) = content.machine(id) else { return };
         match &mut self.what {
-            What::Works(w) => w.fit(content, id, m, self.grade, &self.parts),
+            What::Works(w) => {
+                w.fit(content, id, m, self.grade, &self.parts, self.guild);
+                if w.deposit.is_some_and(|d| content.grows(d.item)) {
+                    w.gain = percent(w.gain, content.season_pct(season, Yield::Field));
+                }
+            }
             // One that can't do its work any more has nothing to burn.
             What::Engine(e) if e.free || !e.fuels.is_empty() => {
                 let (speed, power) = self.grade.percent(m);
-                (e.watts, e.burns) = (percent(m.generates_w, speed), power);
+                let force = craft(content, id, self.guild).map_or(100, |g| g.force_pct);
+                (e.watts, e.burns) = (percent(percent(m.generates_w, speed), force), power);
+                let driven = match m.source {
+                    Some(Source::Water) => Some(Yield::Water),
+                    Some(Source::Wind) => Some(Yield::Wind),
+                    _ => None,
+                };
+                if let Some(driven) = driven {
+                    e.watts = percent(e.watts, content.season_pct(season, driven));
+                }
+            }
+            // A mill pond fills from its river as a wheel turns in it.
+            What::Tower(t) if m.source == Some(Source::Water) => {
+                t.inflow = percent(m.generates_w, content.season_pct(season, Yield::Water));
             }
             _ => {}
         }
@@ -461,7 +599,7 @@ impl Node {
     pub fn act(&mut self, content: &Content, floor: &mut Floor) -> u64 {
         match &mut self.what {
             // Pipes fill and empty tanks: see `pipes.rs`.
-            What::Nothing | What::Tank(_) => NEVER,
+            What::Nothing | What::Tank(_) | What::Tower(_) | What::Clutch(_) | What::Pump(_) => NEVER,
             What::Works(w) => w.act(self.on && (w.watts == 0 || self.net != NONE), &self.ins, &self.outs, floor),
             What::Engine(e) => e.act(&self.ins, &self.outs, floor),
             What::Store(s) => s.act(content, &self.ins, &self.outs, floor),
@@ -477,14 +615,40 @@ fn percent(of: u32, pct: u32) -> u32 {
 
 impl Works {
     /// See `Node::fit`.
-    pub fn fit(&mut self, content: &Content, id: MachineId, m: &Machine, grade: Grade, parts: &Slots) {
-        let Effects { speed, power, free_every, most_setting } = effects(content, id, m, grade, parts);
+    pub fn fit(
+        &mut self,
+        content: &Content,
+        id: MachineId,
+        m: &Machine,
+        grade: Grade,
+        parts: &Slots,
+        guild: Option<Guild>,
+    ) {
+        let Effects { speed, power, free_every, extra_every, most_setting } =
+            effects(content, id, m, grade, parts, guild);
+        self.extra_every = extra_every;
+        self.extras = if extra_every == 0 { 0 } else { self.extras.min(extra_every - 1) };
         self.free_every = free_every;
         self.runs = if free_every == 0 { 0 } else { self.runs.min(free_every - 1) };
-        let recipe = self.recipe.and_then(|r| content.recipe(r));
+        // A pattern draws what the machine draws, whichever recipe is on.
+        let recipe = self.recipe.filter(|_| self.turns.is_empty()).and_then(|r| content.recipe(r));
         self.gain = speed;
         self.watts = percent(recipe.and_then(|r| r.power_w).unwrap_or(m.power_w), power);
         self.set_speed(&m.speed_curve, self.speed.min(most_setting));
+    }
+    /// Moves on to the recipe at `turn`.
+    pub fn take_turn(&mut self, turn: usize) {
+        let Some(next) = self.turns.get(turn) else { return };
+        (self.turn, self.recipe, self.work) = (turn, Some(next.recipe), next.work);
+        self.inputs.iter_mut().zip(&next.takes).for_each(|(p, per)| p.per = *per);
+        self.outputs.iter_mut().zip(&next.makes).for_each(|(p, per)| p.per = *per);
+    }
+    /// The recipes chosen, the one being worked on first.
+    pub fn chosen(&self) -> Vec<RecipeId> {
+        if self.turns.is_empty() {
+            return self.recipe.into_iter().collect();
+        }
+        self.turns.iter().cycle().skip(self.turn).take(self.turns.len()).map(|t| t.recipe).collect()
     }
     /// `curve` is that of the machine. Work that is done stays done, but `repace` has to
     /// follow.
@@ -515,7 +679,13 @@ impl Works {
     }
     /// The first product that has no room.
     pub fn too_much(&self) -> Option<ItemId> {
-        self.outputs.iter().find(|p| !p.has_room()).map(|p| p.item)
+        let twice = |i| i == 0 && self.gives_more();
+        let full = |(i, p): &(usize, &Part)| !p.has_room_for(if twice(*i) { 2 } else { 1 });
+        self.outputs.iter().enumerate().find(full).map(|(_, p)| p.item)
+    }
+    /// The run at work is one that gives its first product twice.
+    pub fn gives_more(&self) -> bool {
+        self.extra_every > 0 && self.outputs.len() > 1 && self.extras + 1 >= self.extra_every
     }
     /// After every change of `job` or of the pace.
     pub fn note(&mut self, now: u64) {
@@ -535,14 +705,22 @@ impl Works {
                 let f = floor.flow(p.item);
                 f.used = f.used.saturating_add(u64::from(std::mem::take(&mut p.taken)));
             }
-            for p in &mut self.outputs {
-                p.have += p.per;
+            let more = self.gives_more();
+            if self.extra_every > 0 && self.outputs.len() > 1 {
+                self.extras = if more { 0 } else { self.extras + 1 };
+            }
+            for (i, p) in self.outputs.iter_mut().enumerate() {
+                let made = if more && i == 0 { p.per.saturating_mul(2) } else { p.per };
+                p.have += made;
                 let f = floor.flow(p.item);
                 let count = if self.recipe.is_some() { &mut f.made } else { &mut f.extracted };
-                *count = count.saturating_add(u64::from(p.per));
+                *count = count.saturating_add(u64::from(made));
             }
             self.job = Job::Idle;
             floor.finished = self.recipe;
+            if !self.turns.is_empty() {
+                self.take_turn((self.turn + 1) % self.turns.len());
+            }
         }
         if self.job == Job::Idle && may_start && self.supplied() {
             // The run that a part gives for free needs its inputs there, but leaves them.

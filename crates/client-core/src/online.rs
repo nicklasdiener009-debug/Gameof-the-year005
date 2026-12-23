@@ -5,7 +5,7 @@ use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Cart, Note, Other, State, Vehicle, View};
+use crate::view::{Cart, Note, Other, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
 use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
@@ -19,11 +19,15 @@ use ff_protocol::{
     Answer, Answered, Body, CartSeen, ClientMessage, End, JoinCode, Mount, MountPlace, Move, Numbered, Opening,
     OwnBody, OwnFighter, Placed, Reply, ServerMessage, Stride, Swing, Token, LAST_MOVES, LOOK_UP_DEGREES,
 };
+use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::Arc;
 
+/// A team has at most 20 around; more than this is a lie.
+const MOST_PARCELS: usize = 64;
 /// The server keeps the answers to the last 128 commands. With fewer under way, none that
 /// has to be asked for again can be missing.
 const MOST_UNDER_WAY: u32 = 64;
@@ -41,6 +45,9 @@ const MOST_MOVES: usize = 300;
 const MOST_PLACES: usize = 40;
 /// A body that wasn't heard of for so many steps is out of sight.
 const GONE_AFTER_STEPS: u64 = 60;
+
+/// So many breaks of the line to another world, and the game goes home instead.
+const GIVE_UP_ABROAD: u32 = 6;
 
 /// How to find a server and to know that it is the right one: `host:port#fingerprint`.
 pub struct Address {
@@ -192,8 +199,19 @@ pub struct Online {
     /// The name of the server is being looked up.
     lookup: Option<Receiver<SocketAddr>>,
     hello: ClientMessage,
+    /// Where the next crossing leads, when the home server said so: a raid in another world.
+    next_world: Option<(Address, Token)>,
+    /// The home server and the token there, while we are with another one.
+    away_from: Option<(Address, Token)>,
+    breaks_abroad: u32,
     content: [u8; 32],
-    map: StateHash,
+    /// The home world's land and its hash, and those of the rounds if the game has them.
+    home: (Arc<Map>, StateHash),
+    round: Option<(Arc<Map>, StateHash)>,
+    /// Of the last `Welcome`.
+    world: Option<u64>,
+    /// The server has sent us to another of its worlds.
+    crossing: bool,
     line: Option<Connection>,
     phase: Phase,
     /// Time since the start, and when to try the next connection.
@@ -253,8 +271,14 @@ impl Online {
             address,
             lookup: None,
             hello,
+            next_world: None,
+            away_from: None,
+            breaks_abroad: 0,
             content: view.content.hash,
-            map: StateHash::of(&view.land.to_pack()),
+            home: (view.land.clone(), StateHash::of(&view.land.to_pack())),
+            round: None,
+            world: None,
+            crossing: false,
             line: None,
             phase: Phase::Opening,
             now_us: 0,
@@ -282,6 +306,29 @@ impl Online {
             old: BTreeSet::new(),
             differences: 0,
         })
+    }
+
+    /// Says whether this player wants to set off. Lost without a line.
+    pub fn ready(&mut self, yes: bool) {
+        let map = self.round.as_ref().map_or(StateHash([0; 16]), |r| r.1);
+        if self.phase == Phase::Playing {
+            self.put(&ClientMessage::Ready { yes, map });
+        }
+    }
+
+    /// The land of the rounds, which the server may send this player into.
+    pub fn set_round_land(&mut self, land: Arc<Map>) {
+        let hash = StateHash::of(&land.to_pack());
+        self.round = Some((land, hash));
+    }
+
+    pub fn has_round_land(&self) -> bool {
+        self.round.is_some()
+    }
+
+    /// The number of the world we were let into last.
+    pub fn world(&self) -> Option<u64> {
+        self.world
     }
 
     /// Seconds until the next try to connect. `None` while one runs or the line stands.
@@ -334,6 +381,13 @@ impl Online {
                 Event::Message { channel, bytes } => self.message(view, channel, &bytes),
                 Event::Disconnected { reason } => self.broken(view, reason),
             }
+            if std::mem::take(&mut self.crossing) {
+                // At once: the server knows where we belong now.
+                self.change_server();
+                (self.line, self.try_at_us, self.wait_us) = (None, self.now_us, TRY_AGAIN_US);
+                view.state = State::Connecting;
+                break;
+            }
             if matches!(view.state, State::Ended(_)) {
                 self.line = None;
                 return;
@@ -380,9 +434,39 @@ impl Online {
         }
     }
 
+    /// To the other world's server, back home, or nowhere else: it depends on what was said.
+    fn change_server(&mut self) {
+        if let Some((address, token)) = self.next_world.take() {
+            let before = (std::mem::replace(&mut self.address, address), self.use_token(token));
+            self.away_from.get_or_insert(before);
+        } else if let Some((address, token)) = self.away_from.take() {
+            self.address = address;
+            self.use_token(token);
+        }
+        (self.lookup, self.breaks_abroad) = (None, 0);
+    }
+
+    /// Gives the one that was used until now.
+    fn use_token(&mut self, new: Token) -> Token {
+        match &mut self.hello {
+            ClientMessage::Hello { token, .. } => std::mem::replace(token, new),
+            _ => new,
+        }
+    }
+
     /// Most breaks heal by themselves.
     fn broken(&mut self, view: &mut View, reason: Reason) {
         self.line = None;
+        // The other world is gone: home knows what becomes of the trip.
+        if self.away_from.is_some() {
+            self.breaks_abroad += 1;
+            if self.breaks_abroad >= GIVE_UP_ABROAD {
+                self.change_server();
+                (self.try_at_us, self.wait_us) = (self.now_us, TRY_AGAIN_US);
+                view.state = State::Connecting;
+                return;
+            }
+        }
         self.try_at_us = self.now_us + self.wait_us;
         self.wait_us = (self.wait_us * 2).min(LONGEST_WAIT_US);
         match reason {
@@ -396,7 +480,7 @@ impl Online {
         }
     }
 
-    fn put(&mut self, message: &ClientMessage) {
+    pub(crate) fn put(&mut self, message: &ClientMessage) {
         if let (Some(line), Ok((channel, bytes))) = (&mut self.line, message.encode()) {
             // When the connection is over, `Disconnected` will say so.
             let _ = line.send(channel, bytes);
@@ -428,14 +512,19 @@ impl Online {
 
     fn news(&mut self, view: &mut View, message: ServerMessage) {
         match message {
-            ServerMessage::Welcome { player, team, step, done, same_run, map, code } => {
+            ServerMessage::Welcome { player, team, step, done, same_run, map, code, world } => {
                 if done > u32::MAX / 2 {
                     return self.impossible(view);
                 }
-                if map != self.map {
+                let lands = std::iter::once(&self.home).chain(&self.round);
+                let Some(land) = lands.into_iter().find(|l| l.1 == map).map(|l| l.0.clone()) else {
                     view.end(End::Map {}, "this server has another map than your game".into());
                     return;
+                };
+                if self.world.replace(world).is_some_and(|before| before != world) {
+                    self.cross(view);
                 }
+                view.land = land;
                 (view.player, view.team) = (Some(player), team);
                 view.join_code(code);
                 self.come_in(view, step, done, same_run);
@@ -462,6 +551,10 @@ impl Online {
                 }
                 view.finds = list;
             }
+            ServerMessage::Mates { list } => view.mates = list,
+            ServerMessage::Said { player, name, text } => view.talk.said(player, name, text),
+            ServerMessage::Pointed { player, name, pos } => view.talk.pointed(player, name, pos),
+            ServerMessage::TeamMap { marks, found, built } => view.team_map = TeamMap { marks, found, built },
             ServerMessage::Calls { mut list } => {
                 let kinds = view.content.calls.len();
                 list.retain(|c| usize::from(c.kind) < kinds);
@@ -501,6 +594,15 @@ impl Online {
                 let parts = parts.try_into().unwrap_or([life; ff_protocol::PARTS]);
                 view.health = Health { life, parts, lies_until: lies };
             }
+            ServerMessage::Gear { gear } => {
+                view.gear = gear;
+                self.fights.wear(gear);
+            }
+            ServerMessage::Pieces { list } => view.pieces = list,
+            ServerMessage::Party { ready, why } => view.party = Some(Party { ready, why }),
+            ServerMessage::Round { exits_open, ends, leaves, chests } => {
+                view.round = Some(RoundNews { exits_open, ends, leaves, chests });
+            }
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -522,7 +624,7 @@ impl Online {
                 if step.saturating_sub(self.times.last()) > MOST_JUMP {
                     return self.impossible(view);
                 }
-                list.into_iter().for_each(|news| self.doings.heard(step, news));
+                list.into_iter().for_each(|news| self.doings.heard(step, news, &view.content));
             }
             ServerMessage::Mounts { step, list, gone } => {
                 gone.iter().for_each(|e| drop(self.vehicles.remove(e)));
@@ -544,9 +646,31 @@ impl Online {
                     self.carts.insert(cart.entity, cart);
                 }
             }
+            ServerMessage::TradeOffers { list } => {
+                view.offers = list.into_iter().map(|o| (o.yard, o)).collect();
+                view.learned += 1;
+            }
             ServerMessage::Routes { list, gone } => {
                 gone.iter().for_each(|e| drop(view.routes.remove(e)));
                 view.routes.extend(list.into_iter().map(|r| (r.entity, r.stops)));
+            }
+            ServerMessage::OldMachines { searched, at, percent } => {
+                view.searched = searched.into_iter().collect();
+                view.searching = at.map(|at| (at, percent));
+            }
+            ServerMessage::Parcels { list, gone } => {
+                gone.iter().for_each(|e| drop(view.parcels.remove(e)));
+                for mut parcel in list {
+                    // The engine looks these up in its tables.
+                    parcel.items.retain(|&(item, n)| n > 0 && view.content.item(item).is_some());
+                    if !view.in_the_world(parcel.pos) {
+                        return self.impossible(view);
+                    }
+                    view.parcels.insert(parcel.entity, Parcel { pos: parcel.pos, items: parcel.items });
+                }
+                if view.parcels.len() > MOST_PARCELS {
+                    self.impossible(view);
+                }
             }
             ServerMessage::Rides { step, list } => {
                 for place in list {
@@ -580,6 +704,13 @@ impl Online {
                 self.mirrors.remove(&site);
             }
             ServerMessage::Pong { .. } => {}
+            ServerMessage::Abroad { address, ticket } => match address.parse() {
+                Ok(address) => self.next_world = Some((address, Token(ticket))),
+                Err(_) => self.impossible(view),
+            },
+            ServerMessage::Bye { end: End::Crossing {}, again: true, .. } => self.crossing = true,
+            // Turned away over there: that doesn't end the game, we go home.
+            ServerMessage::Bye { again: false, .. } if self.away_from.is_some() => self.crossing = true,
             ServerMessage::Bye { reason, again: false, end } => view.end(end, reason),
             ServerMessage::World { name, teams } => view.world = Some((name, teams)),
             ServerMessage::Bye { again: true, .. } => {}
@@ -588,6 +719,19 @@ impl Online {
 
     fn impossible(&mut self, view: &mut View) {
         view.end(End::Other {}, "the server sent something impossible".into());
+    }
+
+    /// Another world: nothing of the one before holds here. What was wished there and not
+    /// answered is not known, and is never sent again.
+    fn cross(&mut self, view: &mut View) {
+        for wish in self.wishes.drain(..) {
+            view.notes.push(Note::NotKnown { number: wish.ticket });
+        }
+        let built: Vec<EntityId> = view.building.all().map(|(e, _)| e).collect();
+        built.into_iter().for_each(|e| view.hide(e));
+        self.mirrors.clear();
+        self.times = Times::default();
+        view.leave_world();
     }
 
     /// Everything that was not answered is sent again. What the server had carried out
@@ -614,13 +758,22 @@ impl Online {
         self.then = None;
         self.fights.forget();
         view.health = Health::default();
+        view.gear = [0; 4];
+        view.pieces.clear();
+        (view.party, view.round) = (None, None);
         self.times.start(step);
         self.others.clear();
         self.doings.clear();
         self.vehicles.clear();
         self.carts.clear();
         view.routes.clear();
+        view.mates.clear();
+        view.talk.points.clear();
+        view.offers.clear();
+        view.parcels.clear();
         view.finds.clear();
+        view.searched.clear();
+        view.searching = None;
         view.calls.clear();
         self.asked.clear();
         self.sent_sites.clear();
@@ -688,6 +841,7 @@ impl Online {
         // Walk again from there what the server hasn't seen yet.
         let mut again = Walker::at(you.pos);
         again.motion = motion;
+        again.knack = view.walker.knack;
         again.riding = you.ride.zip(ride).map(|(r, (entity, gait))| {
             let limits = self.rules.limits(&view.content, r.kind);
             Riding { entity, gait, limits }
@@ -719,6 +873,7 @@ impl Online {
         }
         self.words.1 += 1;
         let mut again = Walker::default();
+        again.knack = view.walker.knack;
         for a in &mut self.ahead {
             let swing = with_sword(&a.input);
             self.fights.step(&mut again, (&view.land, &view.building), &swing);
@@ -859,6 +1014,15 @@ impl Online {
         self.fights.show(now, me, &view.walker, &mut view.swords);
         view.armed = self.fights.is_armed();
         view.carts = self.carts.values().map(|c| drive(c, now / STEPS_PER_TICK as f64, &view.land)).collect();
+        // A barge floats on the water, and a train crosses it on trestles.
+        for c in &mut view.carts {
+            use ff_content::TransportKind::{Boat, Rail};
+            if view.content.transport(c.kind).is_some_and(|t| matches!(t.kind, Boat | Rail)) {
+                if let Some(water) = view.land.land().water(c.feet[0] as i32, c.feet[2] as i32) {
+                    c.feet[1] = c.feet[1].max(f64::from(water));
+                }
+            }
+        }
         view.vehicles.clear();
         for Known { what, seen } in self.vehicles.values_mut() {
             let Some(d) = seen.show(now, microseconds) else { continue };

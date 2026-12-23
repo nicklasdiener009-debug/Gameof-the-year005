@@ -1,4 +1,4 @@
-# When a task of a lesson counts as done, for the first hour of play. unlock | task | conditions, all of them together.
+# When a task of a lesson counts as done, in the order of the path. unlock | task | conditions, all of them together.
 # hold item n: so many in the bags and chests of the team. make item n: so many made since the lesson began, by hand or by a machine.
 # by_hand item n: made by hand. build thing n: the team has so many standing. join a b: a shaft or belt path leads from an a to a b; b/c means one of the two.
 # run machine recipe n: a machine of that kind finished n runs of that recipe. feed machine item: the item lies in that machine.
@@ -21,3 +21,168 @@ stone_and_lime | 1 | build kiln 1, run kiln charcoal 5
 stone_and_lime | 2 | build kiln 2, run kiln brick 5
 joinery | 1 | build joiner_bench 1, run joiner_bench cog_wheel 5
 joinery | 2 | join shaping_bench joiner_bench, make cog_wheel 50
+splitting_and_joining | 1 | build storehouse 1
+splitting_and_joining | 2 | join shaping_bench storehouse
+weaving | 1 | build weaving_shed 1, run weaving_shed linen_cloth 5
+water_wheels | 1 | build water_wheel 1
+water_wheels | 2 | make gear_shaft 10
+into_the_saddle | 1 | hold fodder 20
+strong_frames | 1 | make braced_frame 10
+faster_belts | 1 | make belt_roller 20
+choice_of_tools | 1 | make broad_cutter 1
+field_dressings | 1 | make linen_bandage 5
+great_foundations | 1 | build expedition_gate 1
+great_foundations | 2 | build market_hall 1
+great_foundations | 3 | make foundation_course 5
+great_foundations | 4 | make builders_hoist 3
+carts_and_roads | 1 | make cart_wheel 4, make goods_cart 1
+carts_and_roads | 2 | build cart_stop 2
+coal_and_coke | 1 | run kiln coke 5, feed boiling_vat coal_tar
+coal_and_coke | 2 | build coal_engine 1, feed coal_engine coal
+crucible_craft | 1 | build crucible 1, run crucible pig_iron 5
+crucible_craft | 2 | make slag_block 5
+crucible_craft | 3 | make steel_bar 10
+steel_shapes | 1 | make steel_plate 10, make cut_gear 10
+steel_shapes | 2 | make steel_shaft 10, make gear_pair 5
+cooperage | 1 | build cooperage 1, run cooperage fill_water 5
+cooperage | 2 | run cooperage empty_water 5
+tanning | 1 | make tannin 10, make leather 5
+tanning | 2 | run boiling_vat settled_water 5
+tin_lead_and_bronze | 1 | make bronze_bar 10
+tin_lead_and_bronze | 2 | make lead_sheet 10, make roof_tile 10
+glass_and_paper | 1 | make potash 10
+glass_and_paper | 2 | make glass_pane 5, make paper 5
+herbs_and_clean_cloth | 1 | make boiled_bandage 5
+herbs_and_clean_cloth | 2 | make herbal_salve 3
+gears_to_choose | 1 | make patient_gears 1
+gears_to_choose | 2 | make axle_grease 5, make greased_drive 1
+heavy_frames | 1 | make gearbox 10
+heavy_frames | 2 | make steel_frame 10
+heavy_frames | 3 | make vault_rib 5, make roof_truss 5, make tower_crane 1
+fire_and_sieve | 1 | make thick_lining 1, make strong_draught 1
+fire_and_sieve | 2 | make choke_plate 1
+heart_of_the_works | 1 | make workshop_heart 1
+heart_of_the_works | 2 | build wall_store 1
+oil_springs | 1 | feed boiling_vat rock_oil
+oil_springs | 2 | make rock_wax 5, make lamp_oil 10
+oil_springs | 3 | run boiling_vat heavy_oil_boil 5
+oil_engines | 1 | build oil_engine 1, feed oil_engine heavy_oil
+oil_engines | 2 | make sealed_canvas 5, make tarred_rope 5
+pumps_and_pistons | 1 | make piston_pump 5
+pumps_and_pistons | 2 | make pumped_heart 1
+pumps_and_pistons | 3 | build great_cistern 1
+the_raid_gate | 1 | build wall_store 1
+the_raid_gate | 2 | feed wall_store brick, feed wall_store steel_plate
+the_raid_gate | 3 | build raid_gate 1
+hubs_and_beds | 1 | make locked_hub 1
+hubs_and_beds | 2 | make deep_hopper 1
+hubs_and_beds | 3 | make catch_tray 1
+alchemy | 1 | hold brimstone 20
+alchemy | 2 | build still 1, run still vitriol 3
+alchemy | 3 | make alum 10
+wine_and_poppy | 1 | run boiling_vat barley_mash 3
+wine_and_poppy | 2 | make strong_wine 5, make poppy_brew 5
+wool_and_dyes | 1 | make wool_cloth 5
+wool_and_dyes | 2 | make red_cloth 5, make blue_cloth 5
+wool_and_dyes | 3 | make tapestry 1
+rail_carts | 1 | build rail_station 2
+coloured_glass | 1 | make silver_bar 5, make lead_came 5
+coloured_glass | 2 | make red_glass 5, make blue_glass 5
+coloured_glass | 3 | make stained_panel 1
+ink_and_type | 1 | make type_metal 5, make movable_type 5
+ink_and_type | 2 | make ink 5
+ink_and_type | 3 | make press_screw 1, make printing_press 1
+bookbinding | 1 | build printing_house 1, run printing_house printed_sheet 5, make illustrated_sheet 1
+bookbinding | 2 | make printed_book 1
+silk_and_lanterns | 1 | make purple_cloth 5
+silk_and_lanterns | 2 | make oil_lantern 1, make reading_desk 1
+silk_and_lanterns | 3 | make embroidered_banner 1
+the_quiet_watch | 1 | make iron_wire 5, make hand_bell 1
+the_quiet_watch | 2 | make tripwire_set 1
+the_quiet_watch | 3 | build goose_pen 1
+windows_and_libraries | 1 | make rose_window 1, make scribes_library 1, make ring_of_pumps 1
+windows_and_libraries | 2 | build weight_tower 1
+windows_and_libraries | 3 | make roof_truss 10
+gold_washing | 1 | make vitriol 20
+gold_washing | 2 | make gold_bar 5
+gold_washing | 3 | make gold_leaf 5
+the_blast_works | 1 | build blast_works 1, run blast_works crucible_steel 3
+the_blast_works | 2 | build mine_head_3 1
+calamine_and_brass | 1 | make brass_bar 10
+calamine_and_brass | 2 | make brass_sheet 5, make brass_tube 5, make brass_screw 5
+bell_founding | 1 | make bell_mould 1
+bell_founding | 2 | make bronze_bell 1
+bell_founding | 3 | make hung_bell 1
+gilding | 1 | build carving_shop 1, make carved_oak 5
+gilding | 2 | make varnish 5
+gilding | 3 | make gilded_panel 1
+the_surgeon | 1 | make surgeon_blade 1, make steel_needle 5, make silk_suture 5
+the_surgeon | 2 | hold boiled_bandage 5, hold herbal_salve 3, hold poppy_brew 3
+the_surgeon | 3 | make surgeon_kit 1
+quicksilver | 1 | make quicksilver 5
+quicksilver | 2 | make gilt_brass 5
+river_boats | 1 | build river_dock 2
+the_marble_yard | 1 | make marble_slab 5, run kiln dust_burning 3
+the_marble_yard | 2 | make marble_column 1
+the_marble_yard | 3 | make marble_statue 1, make choir_screen 1
+clockwork | 1 | make gear_train 5
+clockwork | 2 | make fusee_drive 1, make escapement 1
+clockwork | 3 | make clock_movement 1
+organ_pipes | 1 | make pipe_rank 1
+organ_pipes | 2 | make stop_action 1, make wind_regulator 1, make organ_keyboard 1
+organ_pipes | 3 | make wind_chest 1
+blackfire | 1 | make blackfire_cake 5
+blackfire | 2 | run still clinker_quenching 3
+blackfire | 3 | build great_engine 1, feed great_engine blackfire_cake
+dials_and_clocks | 1 | make enamel 5, make clock_dial 1
+dials_and_clocks | 2 | make clock_case 1, make strike_train 1
+dials_and_clocks | 3 | make mechanical_clock 1, make carillon 1
+masters_tools | 1 | make master_cutter 1
+masters_tools | 2 | make hot_mantle 1
+masters_tools | 3 | make racing_gears 1
+the_great_alarm | 1 | make alarm_works 1, make brass_mirror 1
+the_great_alarm | 2 | make iron_grate 5
+the_great_alarm | 3 | build kennel 1
+the_masters_hall | 1 | build masters_hall 1
+the_masters_hall | 2 | make church_organ 1, make bell_tower_clock 1
+the_masters_hall | 3 | make printed_book 10
+damask_steel | 1 | feed blast_works crucible_steel, feed blast_works silver_bar
+damask_steel | 2 | make damask_steel 1
+kings_water | 1 | make kings_water 5
+kings_water | 2 | make fine_gold 1
+kings_water | 3 | make electrum 1
+lens_grinding | 1 | make jewel_bearing 1
+lens_grinding | 2 | make polished_lens 1
+lens_grinding | 3 | run kiln glass_dust_melt 1
+master_belts | 1 | hold damask_steel 5, hold jewel_bearing 5, hold leather_belting 5
+sky_iron | 1 | hold sky_iron 20
+sky_iron | 2 | make sky_steel 5
+sky_iron | 3 | make lodestone_needle 1
+star_charts | 1 | make star_chart 1
+star_charts | 2 | make astrolabe 1
+the_observatory | 1 | make mirror_glass 5, make star_tube 1
+the_observatory | 2 | make star_compass 1
+the_observatory | 3 | make observatory_frame 1
+wandering_stars | 1 | make engraved_ring 1
+wandering_stars | 2 | make planet_arm 1
+wandering_stars | 3 | make epicycle_gear 1, make deferent_arm 1
+amber_and_light | 1 | make amber_oil 10, build great_cistern 1
+amber_and_light | 2 | make star_varnish 1
+amber_and_light | 3 | make sun_lamp 1
+jewelled_works | 1 | make star_grinder 1
+jewelled_works | 2 | make jewelled_drive 1
+seven_lights | 1 | make planet_sphere 7
+seven_lights | 2 | make inner_heavens 1
+seven_lights | 3 | make outer_heavens 1
+dials_of_heaven | 1 | make calendar_wheel 1
+dials_of_heaven | 2 | make moon_dial 1, make eclipse_work 1, make zodiac_tile 1, make starry_vault 1
+automata | 1 | make automaton_joint 1, make cam_stack 1
+automata | 2 | make automaton_figure 1
+automata | 3 | make crowing_cock 1, make chime_drum 1
+the_great_movement | 1 | make master_regulator 1, make clock_cabinet 1
+the_great_movement | 2 | make planetary_train 1, make heavens_movement 1
+last_defences | 1 | make hollow_heart 1
+last_defences | 2 | build clockwork_guard 1
+last_defences | 3 | build homing_stone 1
+the_portal | 1 | make portal_keystone 1
+the_portal | 2 | build portal 1

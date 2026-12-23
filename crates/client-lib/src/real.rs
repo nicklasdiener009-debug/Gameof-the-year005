@@ -4,10 +4,13 @@
 //! What the client core doesn't tell yet stays empty: the body, the report of a raid,
 //! expeditions. Such a wish is refused, and the server has the last word on all others.
 
-use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
-use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
+use crate::shelf::Shelf;
+use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
+use ff_client_core::carts::{yard_kind, YARDS};
+use ff_client_core::{Client, MachineState, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M};
 use ff_content::{
-    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, TransportKind, BOOST_SLOTS, PART_SLOTS,
+    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, Source, TransportKind, Yield, BOOST_SLOTS,
+    PART_SLOTS,
 };
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
@@ -26,11 +29,12 @@ pub struct Known {
     screens: RefCell<Screens>,
     /// Wishes the server hasn't answered yet, by number.
     sent: BTreeSet<u32>,
+    shelf: RefCell<Shelf>,
 }
 
 impl Known {
     pub fn new(language: &str) -> Result<Self, String> {
-        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new() })
+        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new(), shelf: Default::default() })
     }
 
     /// The name of a thing in the content, as the screens write it.
@@ -59,12 +63,35 @@ impl Door for Real<'_> {
         if question["ask"] == "link" {
             return link(self.client);
         }
+        if question["ask"] == "talk" {
+            return talk(self.client);
+        }
+        if question["ask"] == "sights" {
+            return sights(self.client);
+        }
+        if question["ask"] == "expedition" {
+            return self.client.round_times().map_or(Value::Null, |(ends, exits, leaves)| {
+                json!({"ends_s": ends.ceil(), "exits_s": exits.ceil(), "leaves_s": leaves.map(f64::ceil)})
+            });
+        }
         if question["ask"] == "invite" {
             return invite(self.client);
+        }
+        if question["ask"] == "season" {
+            return season(self.client);
+        }
+        if question["ask"] == "blueprints" {
+            return self.known.shelf.borrow_mut().answer(self.client, question["chosen"].as_u64());
         }
         if question["ask"] == "machine" {
             if let Some(sorter) = entity(question).and_then(|e| sorter(self.client, e)) {
                 return sorter;
+            }
+            if let Some(clutch) = entity(question).and_then(|e| clutch(self.client, e)) {
+                return clutch;
+            }
+            if let Some(pump) = entity(question).and_then(|e| pump(self.client, e)) {
+                return pump;
             }
         }
         let mut screens = self.known.screens.borrow_mut();
@@ -72,6 +99,14 @@ impl Door for Real<'_> {
         match question["ask"].as_str() {
             Some("land") => screens.game.land = land(self.client),
             Some("map" | "factory") => screens.game.around = around(self.client),
+            Some("old_machine") => screens.game.old_machine = old_machine(self.client),
+            // A lesson points the way to veins and fields.
+            Some("lesson") => {
+                if screens.game.land.ore.is_empty() {
+                    screens.game.land = land(self.client);
+                }
+                screens.game.around.me = somebody(self.client.me().feet, self.client.me().turn);
+            }
             Some("finds") => {
                 screens.game.around.me = around_me(self.client);
                 screens.game.finds = finds(self.client);
@@ -81,13 +116,19 @@ impl Door for Real<'_> {
         }
         look(&mut screens.game, self.client, question, &asked);
         let mut answer = screens.ask(question);
-        if question["ask"] == "chest" && answer["machine"] == YARD {
+        if question["ask"] == "chest" && YARDS.iter().any(|y| answer["machine"] == y.1) {
             if let Some(here) = entity(question) {
                 answer["rounds"] = rounds(self.client, here);
             }
         }
         if question["ask"] == "machine" {
             fit_to_this_world(&mut answer, self.client, entity(question));
+            if answer["machine"] == GATE {
+                answer["gate"] = gate(self.client);
+            }
+            if let Some(season) = entity(question).and_then(|e| season_of(self.client, e)) {
+                answer["season"] = season;
+            }
         }
         answer
     }
@@ -108,6 +149,23 @@ impl Door for Real<'_> {
     }
 
     fn send(&mut self, wish: &Value) -> Value {
+        // Talking changes nothing in the world, so it is no command.
+        let talked = match wish["do"].as_str() {
+            Some("say") => Some(self.client.say(wish["text"].as_str().unwrap_or_default())),
+            Some("point") => Some(self.client.point()),
+            _ => None,
+        };
+        if let Some(told) = talked {
+            return if told { json!({"ok": true}) } else { json!({"refused": "not_possible_here"}) };
+        }
+        // Not a command of the world: the server gathers who wants to go.
+        if wish["do"] == "set_off" {
+            self.client.ready(wish["on"].as_bool().unwrap_or(false));
+            return json!({"ok": true});
+        }
+        if let Some(done) = self.known.shelf.get_mut().send(self.client, wish) {
+            return done.unwrap_or_else(|why| json!({"refused": why}));
+        }
         let sent = commands(self.client, wish).and_then(|all| {
             // Said at once when it is clear already.
             all.iter().try_for_each(|c| self.client.can(c).map(drop)).map_err(|why| word(&why))?;
@@ -123,10 +181,29 @@ impl Door for Real<'_> {
     }
 }
 
+/// The machine from which a team sets off on an expedition.
+const GATE: &str = "expedition_gate";
+
+/// Who of the team wants to go. The core knows no names of others.
+fn gate(client: &Client) -> Value {
+    let me = client.player();
+    let party = client.party();
+    let ready = party.is_some_and(|p| me.is_some_and(|me| p.ready.contains(&me)));
+    let others = party.map_or(0, |p| p.ready.iter().filter(|r| Some(**r) != me).count());
+    let why = if !client.has_round_land() { "no_land" } else { party.and_then(|p| p.why.as_ref()).map_or("", word) };
+    json!({"ready": ready, "others_ready": others, "why": why})
+}
+
 /// The screens know more than the game carries out. The speed lever ends where the machine does,
 /// only parts that work are offered, and a slot with none is left out.
 fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<EntityId>) {
     let content = client.content();
+    // A weight tower or a mill pond says how full it is.
+    let stores = content.find_machine(machine["machine"].as_str().unwrap_or_default());
+    if stores.and_then(|m| content.machine(m)).is_some_and(|m| m.kind == MachineKind::PowerStorage) {
+        let full = entity.and_then(|e| client.machine(e)).and_then(|m| m.progress);
+        machine["stored_pct"] = json!(f64::from(full.unwrap_or(0)) / 10.0);
+    }
     let fastest = entity.and_then(|e| client.machine(e)).and_then(|m| m.fastest);
     if let (Some(most), Some(speeds)) = (fastest, machine["speeds"].as_array_mut()) {
         speeds.retain(|s| s["speed"].as_f64().is_some_and(|speed| speed <= f64::from(most)));
@@ -140,6 +217,37 @@ fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<Entity
     }
     slots.retain(|s| s["choices"].as_array().is_some_and(|c| !c.is_empty()));
     slots.extend(entity.into_iter().flat_map(|e| boost_slots(client, e)));
+}
+
+/// The season of now, with what it does to fields, water and wind. Null without seasons.
+fn season(client: &Client) -> Value {
+    let content = client.content();
+    let tick = client.moment().0;
+    let Some(left) = content.season_left(tick) else { return Value::Null };
+    let now = content.season(tick);
+    let pct = |of| content.season_pct(now, of);
+    // 20 factory ticks a second.
+    json!({"season": now.id(), "next": now.next().id(), "left_min": left.div_ceil(20 * 60),
+        "field": pct(Yield::Field), "water": pct(Yield::Water), "wind": pct(Yield::Wind)})
+}
+
+/// Whether the season changes how this machine works, and how much.
+fn season_of(client: &Client, entity: EntityId) -> Option<Value> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Machine { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let machine = content.machine(id)?;
+    let grows = |r: &ff_content::ResourceId| content.resource(*r).is_some_and(|r| content.grows(r.item));
+    let of = match machine.source {
+        Some(Source::Water) => Yield::Water,
+        Some(Source::Wind) => Yield::Wind,
+        _ if machine.extracts.iter().any(grows) => Yield::Field,
+        _ => return None,
+    };
+    let now = content.season(client.moment().0);
+    let pct = content.season_pct(now, of);
+    (pct != 100).then(|| json!({"season": now.id(), "pct": pct}))
 }
 
 /// The slots for parts that let the speed lever go higher. The screens' own data has none.
@@ -186,8 +294,38 @@ fn invite(client: &Client) -> Value {
     json!({"online": client.join_code().is_some(), "line": line})
 }
 
+/// The lines of chat of the team. Their words are data from other computers.
+fn talk(client: &Client) -> Value {
+    let line = |l: &Said| {
+        let (name, text) = (clean(&l.name, LONGEST_NAME), clean(&l.text, LONGEST_TEXT));
+        json!({"name": name, "text": text, "age": l.age_us / 1_000_000})
+    };
+    json!({"lines": client.said().iter().map(line).collect::<Vec<_>>()})
+}
+
+/// The eye and the look in metres, and what of the team shows in the world: marks and
+/// places pointed at.
+fn sights(client: &Client) -> Value {
+    let Some((eye, way)) = client.looking() else { return Value::Null };
+    let mut items: Vec<Value> = vec![];
+    for m in &client.team_map().marks {
+        let Some(kind) = map::MARKS.get(usize::from(m.kind)) else { continue };
+        let high = client.land().land().height(m.x, m.z).saturating_add(MARK_ABOVE_MM);
+        items.push(json!({"kind": kind, "at": [metres(m.x), metres(high), metres(m.z)]}));
+    }
+    for p in client.points() {
+        let at = [metres(p.pos.x), metres(p.pos.y), metres(p.pos.z)];
+        items.push(json!({"kind": "point", "name": clean(&p.name, LONGEST_NAME), "at": at}));
+    }
+    json!({"eye": eye.map(|v| v / 1000.0), "way": way, "items": items})
+}
+
+/// A mark of the map floats so high over the land.
+const MARK_ABOVE_MM: i32 = 2000;
 /// Of what a server says, in letters.
 const LONGEST_TEXT: usize = 300;
+/// Of the name of somebody else on the map.
+const LONGEST_NAME: usize = 24;
 
 /// How the line to the world is doing.
 pub(crate) fn link(client: &Client) -> Value {
@@ -217,6 +355,8 @@ fn why(end: End) -> &'static str {
         End::Version {} => "version",
         End::Map {} => "map",
         End::Stranger {} => "stranger",
+        // the client core crosses over by itself
+        End::Crossing {} => "",
     }
 }
 
@@ -244,14 +384,41 @@ fn land(client: &Client) -> map::Land {
     // A region is named where its first site lies, the home.
     let regions = land.regions().iter().zip(1u8..).filter_map(|(id, number)| {
         let home = (0..land.sites()).filter_map(|i| land.site(SiteId(i))).find(|s| s.region == number)?;
-        Some(map::Region { id: id.clone(), x: metres(home.x), z: metres(home.z) })
+        // What is dug in this region and not in every other.
+        let own = land.deposits().filter_map(|(_, d)| {
+            let site = land.site(land.site_at(d.pos.x, d.pos.z))?;
+            let resource = content.resource(d.resource).filter(|r| !r.basic && site.region == number)?;
+            Some(content.item(resource.item)?.id.clone())
+        });
+        let own = own.collect::<BTreeSet<_>>().into_iter().collect();
+        Some(map::Region { id: id.clone(), x: metres(home.x), z: metres(home.z), own })
     });
     let side = metres(-2 * land.land().corner_mm());
     map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }
 }
 
+/// Metres within which an old machine is noticed.
+const NOTICED_M: f64 = 200.0;
+
+fn old_machine(client: &Client) -> Option<map::OldMachine> {
+    let me = client.me().feet;
+    let (x, z) = (me[0] / 1000.0, me[2] / 1000.0);
+    let unsearched = client.land().old_machines().filter(|p| !client.searched().contains(&(p.x, p.z)));
+    let apart = |p: &&ff_terrain::Place| (metres(p.x) - x).hypot(metres(p.z) - z);
+    let nearest = unsearched.min_by(|a, b| apart(a).total_cmp(&apart(b)))?;
+    let studied = client.searching().filter(|(at, _)| *at == (nearest.x, nearest.z));
+    (studied.is_some() || apart(&nearest) <= NOTICED_M).then(|| map::OldMachine {
+        kind: nearest.kind.clone(),
+        dx: metres(nearest.x) - x,
+        dz: metres(nearest.z) - z,
+        there: studied.is_some(),
+        percent: studied.map_or(0.0, |s| s.1.into()),
+    })
+}
+
 fn somebody(feet: [f64; 3], turn: u16) -> map::Somebody {
-    map::Somebody { name: String::new(), x: feet[0] / 1000.0, z: feet[2] / 1000.0, turn: f64::from(turn) / 65536.0 }
+    let (x, z) = (feet[0] / 1000.0, feet[2] / 1000.0);
+    map::Somebody { name: String::new(), x, z, turn: f64::from(turn) / 65536.0 }
 }
 
 fn around_me(client: &Client) -> map::Somebody {
@@ -308,23 +475,73 @@ fn calls(client: &Client) -> Vec<map::Call> {
     client.calls().iter().filter_map(known).collect()
 }
 
-/// The player, those of the team that are in sight, and what the team built. Strangers must never
-/// be seen here. The core doesn't tell the names of others, nor where they are farther away.
+/// The player, the rest of the team, what the team built, marked and found. Strangers must
+/// never be seen here, and the server tells nothing about them.
 fn around(client: &Client) -> map::Around {
-    let square = |v: i32| v.div_euclid(map::SQUARE * 1000);
-    let mut built = BTreeSet::new();
+    let me = client.me();
+    let somebody = |name: &str, x: f64, z: f64, turn: u16| map::Somebody {
+        name: clean(name, LONGEST_NAME),
+        x: x / 1000.0,
+        z: z / 1000.0,
+        turn: f64::from(turn) / 65536.0,
+    };
+    // Whoever is in sight stands where they are seen, which is newer.
+    let seen = |player| client.others().iter().find(|o| o.player == player && o.team == client.team());
+    let team = client.mates().iter().map(|m| match seen(m.player) {
+        Some(o) => somebody(&m.name, o.feet[0], o.feet[2], o.turn),
+        None => somebody(&m.name, m.x.into(), m.z.into(), m.turn),
+    });
+    let known = client.team_map();
+    // The server tells of everything, every few seconds. What is in sight shows at once.
+    let square = |v: i32| v.div_euclid(BUILT_SQUARE_M * 1000) as i16;
+    let mut built: BTreeSet<(i16, i16)> = known.built.iter().copied().collect();
     for (_, b) in client.building().all().filter(|(_, b)| b.team == client.team()) {
         match &b.shape {
             Shape::Block { pos, .. } => drop(built.insert((square(pos.x), square(pos.z)))),
             Shape::Line { points, .. } => built.extend(points.iter().map(|p| (square(p.x), square(p.z)))),
         }
     }
-    let middle = |n: i32| f64::from(n * map::SQUARE + map::SQUARE / 2);
+    let middle = |n: i16| f64::from(i32::from(n) * BUILT_SQUARE_M + BUILT_SQUARE_M / 2);
+    let mark = |m: &MarkSeen| {
+        let kind = map::MARKS.get(usize::from(m.kind))?.to_string();
+        Some(map::Mark { id: m.id.0, kind, x: metres(m.x), z: metres(m.z) })
+    };
+    let places = client.land().places();
+    let found = places.iter().filter(|p| known.found.contains(&(p.x, p.z)));
     map::Around {
-        me: around_me(client),
-        team: client.others().iter().filter(|o| o.team == client.team()).map(|o| somebody(o.feet, o.turn)).collect(),
+        me: somebody("", me.feet[0], me.feet[2], me.turn),
+        team: team.collect(),
+        points: client.points().iter().map(|p| somebody(&p.name, p.pos.x.into(), p.pos.z.into(), 0)).collect(),
         built: built.into_iter().map(|(x, z)| [middle(x), middle(z)]).collect(),
+        marks: known.marks.iter().filter_map(mark).collect(),
+        found: found.map(|p| map::Place { kind: p.kind.clone(), x: metres(p.x), z: metres(p.z) }).collect(),
     }
+}
+
+/// How near a guild clock the hands reach it, in millimetres. The server has the last word.
+const CLOCK_REACH_MM: f64 = 20_000.0;
+
+/// Every guild clock of the world with what the server told the team about it.
+fn clocks(client: &Client) -> Vec<ff_screens::ClockState> {
+    let content = client.content();
+    let me = client.me().feet;
+    let one = |(n, clock): (usize, &ff_content::Clock)| {
+        let news = client.progress().clocks.iter().find(|c| usize::from(c.clock.0) == n);
+        let away = (f64::from(clock.x) - me[0]).hypot(f64::from(clock.z) - me[2]);
+        let stack =
+            |&(item, amount): &(ItemId, u32)| Some(ff_screens::Stack { item: content.item(item)?.id.clone(), amount });
+        ff_screens::ClockState {
+            id: clock.id.clone(),
+            away_m: away / 1000.0,
+            here: away <= CLOCK_REACH_MM,
+            mended: news.is_some_and(|c| c.mended),
+            missing: news.map(|c| c.missing.iter().filter_map(stack).collect()),
+            drawings: news.map_or_else(Vec::new, |c| {
+                c.drawings.iter().filter_map(|u| Some(content.unlock(*u)?.id.clone())).collect()
+            }),
+        }
+    };
+    content.clocks.iter().enumerate().map(one).collect()
 }
 
 /// The raid hour as the server tells it to the team. The core knows no names of others, and of
@@ -364,8 +581,47 @@ fn raid(client: &Client) -> ff_screens::Raid {
         ends_s: (number("raid_length_seconds") - seconds(now.saturating_sub(news.starts))).max(0.0),
         members,
         agree_need: news.needed.into(),
+        abroad: news.away,
         refused: if f64::from(stage) < number("raid_first_stage") { "stage".to_owned() } else { String::new() },
         ..Default::default()
+    }
+}
+
+/// As the server has them.
+const HALL: &str = "market_hall";
+const HAND_REACH_MM: u64 = 6000;
+
+/// The Market Hall of the own team that is within reach.
+fn market(client: &Client) -> Option<EntityId> {
+    let content = client.content();
+    let hall = content.find_machine(HALL)?;
+    let me = client.me();
+    let near = client.building().all().filter_map(|(entity, built)| {
+        let fits = matches!(built.shape, Shape::Block { kind: BuildKind::Machine { id }, .. } if id == hall);
+        let far = client.building().distance(content, entity, me.pos)?;
+        (fits && built.team == client.team() && far <= HAND_REACH_MM).then_some((far, entity))
+    });
+    near.min().map(|(_, entity)| entity)
+}
+
+fn contract(client: &Client) -> ff_screens::Contract {
+    let Some(news) = &client.progress().order else { return Default::default() };
+    let seconds = |tick: u64| tick.saturating_sub(client.moment().0) as f64 / ff_base::TICKS_PER_SECOND as f64;
+    ff_screens::Contract {
+        item: client.content().item(news.item).map(|i| i.id.clone()).unwrap_or_default(),
+        need: news.need as f64,
+        first: news.first as f64,
+        delivered: news.delivered as f64,
+        ready: news.ready as f64,
+        have: client.bag().get(&news.item).copied().unwrap_or(0).into(),
+        accepted: news.accepted,
+        rank: news.rank,
+        coins: news.coins as f64,
+        drawing: news.drawing,
+        second: news.second,
+        half_s: seconds(news.half_ends),
+        accept_s: seconds(news.accept_ends),
+        at_market: market(client).is_some(),
     }
 }
 
@@ -378,21 +634,63 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.bag = client.slots().iter().flatten().filter_map(stack).collect();
     game.unlocked = client.unlocks().into_iter().filter_map(|u| Some(content.unlock(u)?.id.clone())).collect();
     game.join_code = client.join_code().unwrap_or_default().to_owned();
+    game.mark = client.crest(client.team());
+    let others = client.progress().crests.iter().filter(|c| c.0 != client.team());
+    game.marks_taken = others.map(|c| c.1).collect();
     let team = client.progress();
     game.stage = content.stage(team.stage).map(|s| s.id.clone()).unwrap_or_default();
+    game.finished = team.finished;
+    game.great_clock = team.great_clock;
+    let own = team.great_shares.iter().find(|s| s.team == client.team());
+    game.great_share = own.map_or(0, |s| s.pct);
     let brought =
         |d: &ff_client_core::Delivery| Some((content.item(d.item)?.id.clone(), d.all.saturating_sub(d.missing)));
     game.delivered = team.delivery.iter().filter_map(brought).collect();
     game.coins = team.coins;
+    let folk = client.player().and_then(|p| team.folk.iter().find(|f| f.player == p));
+    let trades = folk.into_iter().flat_map(|f| &f.trades);
+    game.trades = trades.map(|t| t.id().to_owned()).collect();
+    let fed = folk.into_iter().flat_map(|f| [f.meal, f.drink]).flatten();
+    game.fed = fed.filter_map(|(item, left)| Some((content.item(item)?.id.clone(), u32::from(left)))).collect();
+    let (mine, mates) = client.guilds();
+    game.guild = mine.map_or_else(String::new, |g| g.id().to_owned());
+    game.mates = mates.iter().map(|g| g.id().to_owned()).collect();
     let offer = |o: &ff_client_core::Offer| {
         let item = content.item(o.item)?.id.clone();
         Some(ff_screens::Offer { item, price: o.price, left: o.left })
     };
     game.offers = team.offers.iter().filter_map(offer).collect();
+    let price = |g: &ff_client_core::MarketGood| {
+        let item = content.item(g.item)?.id.clone();
+        Some(ff_screens::MarketGood { item, percent: g.percent.into(), fresh: g.fresh })
+    };
+    game.market_goods = team.market.goods.iter().filter_map(price).collect();
+    game.market_full_left = team.market.full_left;
+    let ticks = team.market.next_bell.saturating_sub(client.moment().0);
+    game.market_next_s = ticks as f64 / ff_base::TICKS_PER_SECOND as f64;
     game.raid = raid(client);
+    game.contract = contract(client);
+    if question["ask"] == "clocks" {
+        game.clocks = clocks(client);
+    }
     game.deeds = deeds(client);
+    game.gear = client.gear();
+    let armed = |a: ff_client_core::Armed| {
+        let ff_client_core::Armed { sets, choice, bag, own, left, mark } = a;
+        ff_screens::Armed { sets, choice, bag, own, left, mark }
+    };
+    game.armory = client.armory().into_iter().map(armed).collect();
+    game.look = client.me().does.look.bytes();
+    let parcel = |(entity, p): (&EntityId, &ff_client_core::Parcel)| {
+        let holds = p.items.iter().filter_map(|&(item, amount)| stack(&Stack { item, amount })).collect();
+        ff_screens::Parcel { entity: entity.0.into(), holds }
+    };
+    game.parcels = client.parcels().iter().map(parcel).collect();
     game.machines = match question["ask"].as_str().unwrap_or_default() {
-        "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
+        "machine" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
+        "chest" => {
+            entity(question).and_then(|e| standing(client, e).or_else(|| carrier(client, e))).into_iter().collect()
+        }
         // All of the own machines that are in sight.
         "factory" => client.building().all().filter_map(|(e, _)| standing(client, e)).collect(),
         // Everything the team has stored within sight.
@@ -431,6 +729,8 @@ fn deeds(client: &Client) -> Deeds {
                         let recipe = content.recipe(*recipe).map(|r| r.id.clone()).unwrap_or_default();
                         deeds.runs.entry(machine(m)).or_default().insert(recipe, have);
                     }
+                    // Anybody of the team may carry it, also out of sight.
+                    Condition::Hold { item: i, .. } if have > 0 => drop(deeds.held.insert(item(i))),
                     Condition::Join { from, to } if have > 0 => {
                         deeds.joined.extend(to.iter().map(|t| (machine(from), machine(t))));
                     }
@@ -443,6 +743,35 @@ fn deeds(client: &Client) -> Deeds {
         }
     }
     deeds
+}
+
+/// What a horse or hand cart carries, shown like a chest. `None` when we may not open it.
+fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
+    let content = client.content();
+    let vehicle = client.vehicles().iter().find(|v| v.entity == entity)?;
+    let kind = content.transport(vehicle.kind)?;
+    let holds = vehicle
+        .luggage
+        .as_ref()?
+        .iter()
+        .filter_map(|s| Some(ff_screens::Stack { item: content.item(s.item)?.id.clone(), amount: s.amount }));
+    Some(Standing {
+        entity: u64::from(entity.0),
+        machine: kind.id.clone(),
+        work: String::new(),
+        setup: Setup::default(),
+        pattern: Vec::new(),
+        worked: None,
+        key_part_gone: false,
+        craft: String::new(),
+        at: None,
+        richness_pct: 100.0,
+        on: true,
+        state: "working".to_owned(),
+        about: String::new(),
+        done_pct: 0.0,
+        holds: holds.collect(),
+    })
 }
 
 /// A machine or chest of the own team. `None` when it is gone, too far away or not ours.
@@ -474,10 +803,11 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
     let (state, about) = match view.progress {
         _ if view.state == MachineState::PinBroken => ("pin_broken", None),
         _ if kind.kind == MachineKind::Storage => ("working", None),
+        _ if kind.kind == MachineKind::PowerStorage && view.on => ("working", None),
         _ if !view.on => ("off", None),
         _ if kind.kind == MachineKind::Crafter && recipe.is_none() => ("no_recipe", None),
         // A finished run that finds no room.
-        Some(1000) => ("blocked", recipe.and_then(|r| r.outputs.first()).map(|(i, _)| *i)),
+        Some(1000) => ("blocked", view.about.or_else(|| recipe.and_then(|r| r.outputs.first()).map(|(i, _)| *i))),
         _ if view.power_pct == 0 => ("no_power", None),
         Some(_) => ("working", None),
         // A wheel turns without any run, and an engine rests while nobody draws its force.
@@ -504,11 +834,14 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         entity: u64::from(entity.0),
         machine: kind.id.clone(),
         work: work.unwrap_or_default(),
+        pattern: view.pattern.iter().filter_map(|r| content.recipe(*r)).map(|r| r.id.clone()).collect(),
         setup: Setup {
             speed: f64::from(view.speed),
             tier: view.tier.into(),
             parts: view.parts.into_iter().flatten().map(name).collect(),
+            craft: String::new(),
         },
+        craft: view.guild.map_or_else(String::new, |g| g.id().to_owned()),
         key_part_gone: view.part_missing,
         at: Some([f64::from(pos.x) / 1000.0, f64::from(pos.z) / 1000.0]),
         richness_pct: richness(client, kind, pos),
@@ -516,8 +849,47 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         state: state.to_owned(),
         about: about.map(name).unwrap_or_default(),
         done_pct: f64::from(view.progress.unwrap_or(0)) / 10.0,
+        worked: client.worked(entity),
         holds,
     })
+}
+
+/// A clutch of the own team: whether it is closed, and its rank.
+fn clutch(client: &Client, entity: EntityId) -> Option<Value> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Junction { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let clutch = content.transport(id).filter(|t| t.kind == ff_content::TransportKind::Clutch)?;
+    let view = client.machine(entity)?;
+    let broken = view.state == MachineState::PinBroken;
+    Some(json!({"machine": clutch.id, "clutch": {"on": view.on, "rank": view.rank, "broken": broken}}))
+}
+
+/// A pump of the own team: what it does, and how high it can lift.
+fn pump(client: &Client, entity: EntityId) -> Option<Value> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Junction { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let pump = content.transport(id).filter(|t| t.kind == TransportKind::Pump)?;
+    let view = client.machine(entity)?;
+    let state = match view.state {
+        MachineState::SwitchedOff => "off",
+        MachineState::PinBroken => "pin_broken",
+        MachineState::NotConnected | MachineState::NoPower => "no_power",
+        MachineState::Slowed => "pump_slowed",
+        MachineState::OutputFull => "pump_blocked",
+        MachineState::WaitsForInput => "pump_waiting",
+        _ => "pump_working",
+    };
+    let about = view.about.and_then(|i| content.item(i)).map_or("", |i| i.id.as_str());
+    Some(json!({
+        "machine": pump.id, "on": view.on, "state": state, "about": about,
+        "now": {"power_kw": f64::from(pump.power_w) / 1000.0},
+        "pump": {"force_pct": view.power_pct, "lifts_m": f64::from(pump.lift_mm) / 1000.0,
+            "litres_per_min": pump.litres_per_min},
+    }))
 }
 
 /// A sorting gate of the own team: the rule of each exit, and what can be named in one.
@@ -562,13 +934,14 @@ fn sorter(client: &Client, entity: EntityId) -> Option<Value> {
     Some(json!({"machine": gate.id, "sorter": {"exits": exits, "choices": choices, "most": gate.rules_per_exit}}))
 }
 
-/// The machine at which carts load and unload.
-const YARD: &str = "cart_stop";
-
-/// The cart rounds that stop at this yard, the other yards of the team, and the carts it can build.
+/// The cart rounds that stop at this yard, the other yards of its kind, and the carts it can build.
 fn rounds(client: &Client, here: EntityId) -> Value {
     let content = client.content();
-    let yard = content.find_machine(YARD);
+    let yard = client.building().get(here).and_then(|b| match b.shape {
+        Shape::Block { kind: BuildKind::Machine { id }, .. } => Some(id),
+        _ => None,
+    });
+    let Some(way) = yard.and_then(|id| yard_kind(content, id)) else { return Value::Null };
     let yards: BTreeMap<EntityId, ff_base::Pos> = client
         .building()
         .all()
@@ -582,12 +955,22 @@ fn rounds(client: &Client, here: EntityId) -> Value {
         })
         .collect();
     let Some(from) = yards.get(&here).copied() else { return Value::Null };
+    let item_name = |i: ItemId| content.item(i).map_or("", |i| i.id.as_str());
+    let terms = |b: &Barter| {
+        json!({"give": item_name(b.give.item), "give_n": b.give.amount,
+               "want": item_name(b.want.item), "want_n": b.want.amount})
+    };
     let place = |e: EntityId| {
-        let to = yards.get(&e).copied().unwrap_or(from);
+        let foreign = client.offers().get(&e).filter(|o| o.team != client.team()).map(|o| o.pos);
+        let to = yards.get(&e).copied().or(foreign).unwrap_or(from);
         let (x, z) = (f64::from(to.x - from.x) / 1000.0, f64::from(to.z - from.z) / 1000.0);
         let eighth = (x.atan2(z) / std::f64::consts::TAU * 8.0).round().rem_euclid(8.0) as usize;
         let toward = ["n", "ne", "e", "se", "s", "sw", "w", "nw"][eighth % 8];
-        json!({"yard": e.0, "here": e == here, "meters": x.hypot(z).round(), "toward": toward})
+        let mut yard = json!({"yard": e.0, "here": e == here, "meters": x.hypot(z).round(), "toward": toward});
+        if let Some(o) = client.offers().get(&e).filter(|o| o.team != client.team()) {
+            yard["team"] = json!(o.team.0);
+        }
+        yard
     };
     let driving = |route| client.carts().iter().filter(|c| c.trip.as_ref().is_some_and(|t| t.route == route)).count();
     let routes: Vec<Value> = client
@@ -612,13 +995,35 @@ fn rounds(client: &Client, here: EntityId) -> Value {
         .filter_map(|u| content.unlock(*u))
         .flat_map(|u| &u.transports)
         .filter_map(|t| content.transport(*t))
-        .filter(|t| t.kind == TransportKind::Cart)
+        .filter(|t| t.kind == way)
         .map(|t| t.id.as_str())
         .collect();
     kinds.sort_unstable();
     kinds.dedup();
     let others: Vec<Value> = yards.keys().filter(|e| **e != here).map(|e| place(*e)).collect();
-    json!({"routes": routes, "yards": others, "kinds": kinds})
+    let offers: Vec<Value> = client
+        .offers()
+        .values()
+        .filter(|o| o.team != client.team())
+        .map(|o| {
+            let mut offer = place(o.yard);
+            offer["terms"] = terms(&o.barter);
+            offer
+        })
+        .collect();
+    let mine = client.offers().get(&here).map(|o| terms(&o.barter));
+    // What may be asked for: whatever solid thing the team can make or finds in the ground.
+    let solid = |i: ItemId| content.item(i).is_some_and(|i| i.form == Form::Solid && i.stack > 0 && i.value > 0);
+    let mut wants: Vec<&str> =
+        content.recipes.iter().flat_map(|r| &r.outputs).map(|o| o.0).filter(|i| solid(*i)).map(item_name).collect();
+    wants.sort_unstable();
+    wants.dedup();
+    let way = match way {
+        TransportKind::Rail => "rail",
+        TransportKind::Boat => "water",
+        _ => "road",
+    };
+    json!({"way": way, "routes": routes, "yards": others, "kinds": kinds, "offers": offers, "offer": mine, "wants": wants})
 }
 
 /// How rich the vein under a machine is that digs; 100 for every other.
@@ -656,6 +1061,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
     let carried = client.bag();
     let carries = |i: ItemId| carried.get(&i).copied().unwrap_or(0);
     let one = match text("do") {
+        "look" => {
+            let chosen = serde_json::from_value(wish["look"].clone()).ok().and_then(ff_api::Look::from_bytes);
+            PlayerCommand::SetLook { look: chosen.ok_or("invalid")? }
+        }
         "set_recipe" => {
             let recipe = match text("recipe") {
                 "" => None,
@@ -668,14 +1077,87 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let speed = wish["speed"].as_f64().ok_or("invalid")?;
             PlayerCommand::SetSpeed { entity: entity()?, speed: speed as u8 }
         }
+        "choose_guild" => {
+            let guild = ff_client_core::Guild::ALL.into_iter().find(|g| g.id() == text("guild")).ok_or("invalid")?;
+            PlayerCommand::ChooseGuild { guild }
+        }
         "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
+        "contract_accept" => PlayerCommand::AcceptOrder {
+            market: market(client).ok_or("too_far")?,
+            item: client.progress().order.as_ref().ok_or("not_possible_here")?.item,
+        },
+        "contract_deliver" => {
+            let news = client.progress().order.as_ref().ok_or("not_possible_here")?;
+            let open = if news.second { news.need } else { news.first }.saturating_sub(news.delivered);
+            let amount = open.min(news.ready).min(carries(news.item).into());
+            PlayerCommand::DeliverOrder {
+                market: market(client).ok_or("too_far")?,
+                item: news.item,
+                amount: u32::try_from(amount).map_err(|_| "invalid")?,
+            }
+        }
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
+        "set_rank" => PlayerCommand::SetRank { entity: entity()?, rank: wish["rank"].as_u64().ok_or("invalid")? as u8 },
         "stop_crafting" => PlayerCommand::StopCrafting {},
+        // Recipe and speed of another machine of the same kind, in one go.
+        "set_like" => {
+            let recipe = match text("recipe") {
+                "" => None,
+                id => Some(content.find_recipe(id).ok_or("invalid")?),
+            };
+            let speed = wish["speed"].as_f64().ok_or("invalid")? as u8;
+            let entity = entity()?;
+            let now = client.machine(entity).ok_or("no_such_thing")?;
+            // A recipe that is set already stays, or its run would start anew.
+            let recipe = (now.recipe != recipe).then_some(PlayerCommand::SetRecipe { entity, recipe });
+            let speed = (now.speed != speed).then_some(PlayerCommand::SetSpeed { entity, speed });
+            return Ok(recipe.into_iter().chain(speed).collect());
+        }
+        "choose_trades" => {
+            let chosen = wish["trades"].as_array().ok_or("invalid")?;
+            let trade = |v: &Value| ff_content::Trade::from_id(v.as_str()?);
+            let chosen: Option<Vec<_>> = chosen.iter().map(trade).collect();
+            let chosen = chosen.filter(|c| c.len() <= 2).ok_or("invalid")?;
+            PlayerCommand::ChooseTrades { first: chosen.first().copied(), second: chosen.get(1).copied() }
+        }
+        "eat" => PlayerCommand::Eat { item: item()? },
+        // All that is carried and still missing, item by item.
+        "clock_bring" => {
+            let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;
+            let clock = ff_content::ClockId(n as u16);
+            let begun = client.progress().clocks.iter().find(|c| c.clock == clock);
+            let missing = begun.map_or(&content.clocks[n].goods, |c| &c.missing);
+            let give = |&(item, amount): &(ItemId, u32)| {
+                let amount = amount.min(carries(item));
+                (amount > 0).then_some(PlayerCommand::GiveForClock { clock, bonus: 0, item, amount })
+            };
+            let all: Vec<_> = missing.iter().filter_map(give).collect();
+            return if all.is_empty() { Err("not_enough_items") } else { Ok(all) };
+        }
+        "keep_drawing" => {
+            let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;
+            let unlock = content.find_unlock(text("unlock")).ok_or("invalid")?;
+            PlayerCommand::KeepDrawing { clock: ff_content::ClockId(n as u16), unlock }
+        }
+        "mark" => {
+            let crest = wish["mark"].as_u64().and_then(|m| u8::try_from(m).ok()).ok_or("invalid")?;
+            PlayerCommand::SetCrest { crest }
+        }
         "raid_agree" => match wish["yes"].as_bool() {
             Some(true) => PlayerCommand::SignUp { hour: client.progress().raid.hour },
             _ => PlayerCommand::CancelSignUp {},
         },
+        "raid_cross" => PlayerCommand::Cross { raid: client.progress().raid.away },
+        "set_mark" => {
+            let at = |name: &str| wish[name].as_f64().map(|m| (m * 1000.0) as i32).ok_or("invalid");
+            let kind = map::MARKS.iter().position(|k| Some(*k) == wish["kind"].as_str()).ok_or("invalid")?;
+            PlayerCommand::Mark { x: at("x")?, z: at("z")?, kind: kind as u8 }
+        }
+        "unmark" => {
+            let mark = wish["mark"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("invalid")?;
+            PlayerCommand::Unmark { mark: EntityId(mark) }
+        }
         "set_filter" => {
             let port = wish["port"].as_u64().and_then(|p| u8::try_from(p).ok()).ok_or("invalid")?;
             let filter = match text("rule") {
@@ -697,12 +1179,36 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![] };
             PlayerCommand::SetRoute { route: None, stops: vec![stop(entity()?, true), stop(to, false)] }
         }
+        "offer" => {
+            let stack = |item: &str, n: &str| {
+                let item = content.find_item(text(item)).ok_or("invalid")?;
+                Ok::<_, &str>(Stack { item, amount: wish[n].as_f64().unwrap_or(0.0) as u32 })
+            };
+            let barter = Barter { give: stack("give", "give_n")?, want: stack("want", "want_n")? };
+            PlayerCommand::OfferTrade { yard: entity()?, offer: Some(barter) }
+        }
+        "withdraw" => PlayerCommand::OfferTrade { yard: entity()?, offer: None },
+        // There with what is wanted, back with what is given.
+        "trade_round" => {
+            let to = wish["to"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")?;
+            let barter = client.offers().get(&to).ok_or("no_such_thing")?.barter;
+            let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![] };
+            let home = entity()?;
+            let stops = vec![
+                stop(home, true, Some(barter.want.item)),
+                stop(to, false, None),
+                stop(home, false, Some(barter.give.item)),
+            ];
+            PlayerCommand::SetRoute { route: None, stops }
+        }
         "add_cart" => {
             let kind = content.find_transport(text("kind")).ok_or("invalid")?;
             PlayerCommand::AssignCart { route: route(wish)?, kind }
         }
-        // A round goes the way a building goes.
+        // A horse, a cart and a round go the way a building goes.
+        "give_back" => PlayerCommand::Remove { entity: entity()? },
         "end_round" => PlayerCommand::Remove { entity: route(wish)? },
+        "equip" => PlayerCommand::Equip { gear: serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")? },
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {
             let machine = entity()?;

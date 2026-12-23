@@ -14,7 +14,7 @@ Numbers use the encoding of `ff-base` (7 bits a byte, lowest first; signed ones 
     sites      id, site kind, region (0 none, else its place in the list plus 1), x, z in mm, radius in m
     starts     for each team the site where it begins
     ore places resource, purity in percent, site, x, z in mm
-    places     kind as text, x, z in mm (town, visitor gates, raid camps, things to discover)
+    places     kind as text, x, z in mm (town, visitor gates, raid camps, things to discover, villages)
     roads      each a list of x, z in mm
     kinds of things   name, half the width and the height in mm of the box that stops a body
     tiles      side * side, west to east, then south to north; each its length in bytes and:
@@ -41,7 +41,7 @@ A map may go on after its last tile with boxes that stand from the start: the bu
     version    2 bytes, little-endian, 1
     kinds      texts: what a block looks like
     blocks     kind, lowest corner, highest corner; each corner x, y, z in mm
-    spots      kind as text (chest, guard, lamp), the name of its place on the map, tier 1 to 5, x, y, z in mm
+    spots      kind as text (chest, guard, lamp, and cache for the chests of the big map), the name of its place on the map, tier 1 to 5, x, y, z in mm
 
 Refused are more than 65,535 blocks, blocks without thickness or of an unknown kind, anything beyond 5 km from the middle, blocks that touch more than a million squares of 8 m together, and tiers other than 1 to 5. A spot's kind and place are free texts: a reader skips what it doesn't know.
 

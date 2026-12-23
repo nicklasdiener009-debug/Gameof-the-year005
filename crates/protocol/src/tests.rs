@@ -1,4 +1,5 @@
 use super::*;
+use crate::TeamShare;
 use ff_api::*;
 use ff_base::{Bad, Pos, Rng, StateHash, Wire};
 use ff_content::*;
@@ -47,6 +48,9 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Bye {}, Reliable, vec![6]),
         (Ask {}, Reliable, vec![7]),
         (Swings { list: vec![swing(9)] }, Lossy, vec![8, 1, 9, 172, 2, 1, 2, 172, 2, 1, 5, 1, 254, 1]),
+        (Ready { yes: true, map: StateHash([7; 16]) }, Reliable, [vec![9, 1], vec![7; 16]].concat()),
+        (Say { text: "hi".into() }, Reliable, vec![10, 2, 104, 105]),
+        (Point { pos: Pos::new(1, -1, 2) }, Reliable, vec![11, 2, 1, 4]),
     ]
 }
 
@@ -66,6 +70,7 @@ fn blade() -> Blade {
         doing: SwordDoing::WindsUp { stab: true, steps: 30 },
         since: 9,
         side: -90,
+        gear: [1, 2, 3, 0],
     }
 }
 
@@ -94,6 +99,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
     let mut welcome = vec![1, 4, 3, 172, 2, 200, 1, 1];
     welcome.extend([7; 16]);
     welcome.extend(b"\x08JBAAAAAA");
+    welcome.extend([172, 2]);
     let answered = |number, answer| Answered { number, step: 300, answer };
     let you = OwnBody { pos: Pos::new(1, -1, 2), rest: (1, 2, 300), up: -1, ride: None };
     let place = MountPlace {
@@ -123,6 +129,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         at: Some(EntityId(200)),
         in_hand: Some(ItemId(3)),
         worn: Worn([Some(ItemId(5)), None, None, None, None, None, Some(ItemId(300))]),
+        look: ff_api::Look { skin: 1, bare: 1, dye: 3 },
     };
     vec![
         (
@@ -134,6 +141,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 same_run: true,
                 map: StateHash([7; 16]),
                 code: JoinCode::from_random(28),
+                world: 300,
             },
             Reliable,
             welcome,
@@ -179,12 +187,23 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (
             Team {
                 news: TeamNews {
+                    folk: vec![FolkNews {
+                        player: PlayerId(4),
+                        trades: vec![Trade::Porter {}],
+                        meal: Some((ItemId(5), 30)),
+                        drink: None,
+                    }],
                     stage: StageId(2),
                     finished: false,
                     coins: 300,
                     delivery: vec![Delivery { item: ItemId(4), all: 200, missing: 5 }],
                     begun: vec![(UnlockId(6), vec![(ItemId(7), 8)])],
                     offers: vec![Offer { item: ItemId(9), price: 10, left: 11 }],
+                    market: MarketNews {
+                        next_bell: 5,
+                        full_left: 6,
+                        goods: vec![MarketGood { item: ItemId(7), percent: 110, fresh: 8 }],
+                    },
                     lessons: vec![LessonNews { unlock: UnlockId(3), done: 2, have: vec![5, 0] }],
                     raid: RaidNews {
                         hour: 3,
@@ -195,13 +214,27 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         bound: true,
                         raiding: false,
                         raided: true,
+                        away: 0,
                     },
+                    order: None,
+                    clocks: vec![ClockNews {
+                        clock: ClockId(2),
+                        mended: true,
+                        bonus: 1,
+                        missing: vec![(ItemId(4), 5)],
+                        drawings: vec![UnlockId(6)],
+                    }],
+                    crests: vec![(TeamId(2), 9)],
+                    great_clock: 3,
+                    great_shares: vec![TeamShare { team: TeamId(2), pct: 60 }],
+                    guilds: vec![(PlayerId(4), Guild::Carters {})],
                 },
             },
             Reliable,
             vec![
-                14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 1, 3, 2, 2, 5, 0, 3, 200, 1, 1, 1, 4,
-                2, 1, 0, 1,
+                14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 5, 6, 1, 7, 110, 8, 1, 3, 2, 2, 5, 0,
+                3, 200, 1, 1, 1, 4, 2, 1, 0, 1, 0, 0, 1, 2, 1, 1, 1, 4, 5, 1, 6, 1, 2, 9, 3, 1, 2, 60, 1, 4, 1, 1, 1,
+                5, 30, 0, 1, 4, 4,
             ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
@@ -245,17 +278,68 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (
             Doing { step: 300, list: vec![BodyNews::nothing(PlayerId(1)), busy] },
             Reliable,
-            vec![24, 172, 2, 2, 1, 0, 0, 0, 0, 0, 4, 3, 100, 1, 200, 1, 1, 3, 65, 5, 172, 2],
+            vec![24, 172, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 100, 1, 200, 1, 1, 3, 65, 5, 172, 2, 1, 1, 3],
         ),
         (
             Fighters { step: 300, your_move: 9, part: 1, you: None, list: vec![blade()] },
             Lossy,
-            vec![30, 172, 2, 9, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 1, 2, 3, 4, 5, 6, 7, 8, 1, 1, 30, 9, 179, 1],
+            vec![
+                30, 172, 2, 9, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 1, 2, 3, 4, 5, 6, 7, 8, 1, 1, 30, 9, 179, 1, 1, 2, 3, 0,
+            ],
         ),
         (
             Health { life: 90, parts: vec![100, 0, 1, 2, 3, 4, 5], lies: Some(300) },
             Reliable,
             vec![31, 90, 7, 100, 0, 1, 2, 3, 4, 5, 1, 172, 2],
+        ),
+        (
+            Parcels {
+                list: vec![ParcelSeen { entity: EntityId(7), pos: Pos::new(1, -1, 2), items: vec![(ItemId(3), 50)] }],
+                gone: vec![EntityId(6)],
+            },
+            Reliable,
+            vec![32, 1, 7, 2, 1, 4, 1, 3, 50, 1, 6],
+        ),
+        (Gear { gear: [1, 2, 3, 0] }, Reliable, vec![33, 1, 2, 3, 0]),
+        (
+            Pieces { list: vec![PieceSeen { item: ItemId(3), maker: TeamId(2), left: 30 }] },
+            Reliable,
+            vec![43, 1, 3, 2, 30],
+        ),
+        (
+            Mates { list: vec![crate::Mate { player: PlayerId(1), name: "a".into(), x: 1, z: -1, turn: 2 }] },
+            Reliable,
+            vec![35, 1, 1, 1, 97, 2, 1, 2],
+        ),
+        (
+            TeamMap {
+                marks: vec![crate::MarkSeen { id: EntityId(5), x: 1, z: -1, kind: 2 }],
+                found: vec![(1, -1)],
+                built: vec![(-1, 1)],
+            },
+            Reliable,
+            vec![36, 1, 5, 2, 1, 2, 1, 2, 1, 1, 1, 2],
+        ),
+        (
+            TradeOffers {
+                list: vec![OfferSeen {
+                    yard: EntityId(7),
+                    team: TeamId(1),
+                    pos: Pos::new(1, -1, 64),
+                    barter: Barter {
+                        give: Stack { item: ItemId(2), amount: 10 },
+                        want: Stack { item: ItemId(3), amount: 20 },
+                    },
+                }],
+            },
+            Reliable,
+            vec![37, 1, 7, 1, 2, 1, 128, 1, 2, 10, 3, 20],
+        ),
+        (Party { ready: vec![PlayerId(4)], why: Some(Refusal::NoRoom {}) }, Reliable, vec![38, 1, 4, 1, 6]),
+        (
+            Round { exits_open: 300, ends: 400, leaves: Some(9), chests: vec![(EntityId(1), ItemId(3), 5)] },
+            Reliable,
+            vec![39, 172, 2, 144, 3, 1, 9, 1, 1, 3, 5],
         ),
         (
             Finds {
@@ -273,6 +357,18 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             },
             Reliable,
             vec![34, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 1, 3, 60, 0, 5],
+        ),
+        (
+            OldMachines { searched: vec![(1, -1)], at: Some((2, 3)), percent: 40 },
+            Reliable,
+            vec![40, 1, 2, 1, 1, 4, 6, 40],
+        ),
+        (Abroad { address: "ab".into(), ticket: "c".into() }, Reliable, vec![45, 2, 97, 98, 1, 99]),
+        (Said { player: PlayerId(1), name: "a".into(), text: "hi".into() }, Reliable, vec![41, 1, 1, 97, 2, 104, 105]),
+        (
+            Pointed { player: PlayerId(1), name: "a".into(), pos: Pos::new(1, -1, 2) },
+            Reliable,
+            vec![42, 1, 1, 97, 2, 1, 4],
         ),
         (
             Calls {
@@ -538,7 +634,8 @@ fn the_largest_values_fit() {
         done: u32::MAX,
         same_run: true,
         map,
-        code: JoinCode::typed(&"x".repeat(100))
+        code: JoinCode::typed(&"x".repeat(100)),
+        world: u64::MAX,
     }
     .encode()
     .is_ok());
@@ -594,6 +691,7 @@ fn long_lists_are_split() {
             at: Some(EntityId(u32::MAX)),
             in_hand: Some(ItemId(u16::MAX)),
             worn: Worn([Some(ItemId(u16::MAX)); 7]),
+            look: ff_api::Look { skin: 4, bare: 1, dye: 5 },
         })
         .collect();
     let mut back = Vec::new();
@@ -863,6 +961,7 @@ fn a_crowd_with_swords_is_split() {
         doing: SwordDoing::WindsUp { stab: true, steps: 255 },
         since: u16::MAX,
         side: i16::MIN,
+        gear: [u8::MAX; 4],
     };
     // a fighter for whom every number is as large as it can be
     let mut bytes: Vec<u8> = vec![];

@@ -3,38 +3,59 @@
 //! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
 //! taking down many things at once and what waits then, `sites.rs` whose site is whose,
+//! `blueprints.rs` old machines that give plans,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
-//! `fights.rs` who fights whom, `finds.rs` the very rare finds,
-//! `calls.rs` the great fair, the plague and the siege, `state.rs` how a world is written and read, and the proof
+//! `market.rs` the prices at the Market Hall, `guilds.rs` the guild of each player, `fights.rs` who fights whom,
+//! `finds.rs` the very rare finds, `calls.rs` the great fair, the plague and the siege,
+//! `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
+mod arrows;
+mod blueprints;
+mod caches;
 mod calls;
 mod carts;
 mod commands;
+mod crests;
 mod defences;
 mod fights;
 mod finds;
+mod folk;
+mod gear;
+mod guards;
+mod guests;
+mod guilds;
 mod lessons;
+mod market;
+mod marks;
 mod mounts;
+mod orders;
 mod parcels;
 mod raiders;
 mod raids;
 mod round;
 mod sites;
+mod spells;
 mod state;
 mod travel;
+mod walls;
 
+pub use arrows::Arrow;
+pub use blueprints::Hunt;
 pub use calls::{Call, Calls, Share};
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use finds::{Find, Finds};
+pub use gear::Piece;
+pub use guests::{Guest, Guests};
+pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
-pub use raids::RaidNews;
+pub use raids::{Bound, RaidNews};
 pub use state::{Balance, SITE};
 
 use ff_animals::{Animals, Carts};
-use ff_api::{Audience, EntityId, Event, PlayerId, SiteChange, SiteId, Stack, TeamId};
+use ff_api::{Audience, EntityId, Event, Look, PlayerId, SiteChange, SiteId, Stack, TeamId};
 use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_building::Building;
 use ff_content::{Content, ItemId, UnlockId};
@@ -42,6 +63,8 @@ use ff_factory::Factory;
 use ff_players::{Done, Player, Players};
 use ff_progress::Progress;
 use ff_terrain::Map;
+pub use marks::{Mark, TeamMarks};
+pub use orders::OrderView;
 use raids::RaidHours;
 use sites::Sites;
 use std::collections::BTreeMap;
@@ -66,13 +89,26 @@ pub struct World {
     animals: Animals,
     carts: Carts,
     fights: Fights,
+    folk: folk::AllFolk,
     parcels: BTreeMap<EntityId, Parcel>,
+    /// Chests at places that were taken from.
+    emptied: caches::Emptied,
+    /// None for a content that the market's tuning doesn't fit.
+    market: Option<ff_economy::Market>,
+    crests: BTreeMap<TeamId, u8>,
     finds: Finds,
+    hunts: blueprints::Hunts,
+    guilds: guilds::Guilds,
     calls: Calls,
     sites: Sites,
     hours: RaidHours,
+    guests: guests::Guests,
+    contracts: orders::Contracts,
     expedition: Option<round::Expedition>,
+    /// Only those that are not how everybody starts.
+    looks: BTreeMap<PlayerId, Look>,
     travel: Option<travel::Travel>,
+    marks: marks::Marks,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
     /// left.
@@ -93,6 +129,7 @@ impl World {
         let fights = Fights::new(&content)?;
         let sites = Sites::new(&map);
         let hours = RaidHours::new(&content)?;
+        let market = market::new(&content, &map);
         Ok(Self {
             content,
             map,
@@ -107,13 +144,23 @@ impl World {
             animals,
             carts,
             fights,
+            folk: Default::default(),
             parcels: BTreeMap::new(),
+            market,
+            crests: BTreeMap::new(),
             finds: Finds::default(),
+            hunts: BTreeMap::new(),
+            guilds: guilds::Guilds::default(),
             calls: Calls::default(),
             sites,
             hours,
+            guests: Default::default(),
+            contracts: Default::default(),
             expedition: None,
+            looks: BTreeMap::new(),
             travel: None,
+            marks: BTreeMap::new(),
+            emptied: BTreeMap::new(),
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -124,7 +171,12 @@ impl World {
 
     /// One step of a 60th of a second.
     pub fn advance(&mut self) {
+        self.watch_homing(Self::advance_by_one);
+    }
+
+    fn advance_by_one(&mut self) {
         let before = self.expedition.as_ref().map(|_| self.bodies().map(|(id, p)| (id, p.pos)).collect());
+        self.set_paces();
         let mut carried = self.ride();
         for player in self.fights.held() {
             if let Some(p) = self.players.get(player) {
@@ -133,7 +185,16 @@ impl World {
         }
         // Trees and rocks belong to the land.
         let solids = (&*self.map, &self.building);
-        for done in self.players.step(&self.content, &carried, &*self.map, &solids) {
+        // What a guild member makes faster by hand, in percent of the usual speed.
+        let pace = |player, recipe: &ff_content::Recipe| {
+            let rules = self.guilds.joined.get(&player).and_then(|g| self.content.guild(*g));
+            let item = recipe.outputs.first().map(|o| o.0);
+            match rules {
+                Some(g) if item.is_some_and(|i| g.hand.binary_search(&i).is_ok()) => g.hand_speed_pct,
+                _ => 100,
+            }
+        };
+        for done in self.players.step(&self.content, &carried, &*self.map, &solids, &pace) {
             match done {
                 Done::Mined { player, item, amount } => {
                     self.count(|b| &mut b.gathered, &[(item, amount)]);
@@ -157,9 +218,12 @@ impl World {
         }
         if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
             self.drive();
+            self.feed_animals();
         }
         self.collect_returns();
         self.step += 1;
+        self.find_places();
+        self.open_caches();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
         let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();
@@ -174,6 +238,8 @@ impl World {
         }
         if self.step.is_multiple_of(STEPS_PER_TICK) {
             self.factory.tick(&self.content);
+            self.tick_market();
+            self.tick_orders();
             self.watch_sites();
             self.learn();
             self.tick_raids();
@@ -181,6 +247,7 @@ impl World {
             self.tick_finds();
             self.tick_calls();
         }
+        self.hunt_blueprints();
     }
 
     pub fn step(&self) -> u64 {

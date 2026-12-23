@@ -46,7 +46,8 @@ fn told(step: u64, done_before: u32, lies: Vec<ServerMessage>) -> (State, Durati
                     let map = StateHash::of(&map.to_pack());
                     let (player, team, done_now, same_run) = (PlayerId(1), TeamId(0), done_before, true);
                     let code = JoinCode::default();
-                    let welcome = ServerMessage::Welcome { player, team, step, done: done_now, same_run, map, code };
+                    let welcome =
+                        ServerMessage::Welcome { player, team, step, done: done_now, same_run, map, code, world: 1 };
                     for message in std::iter::once(&welcome).chain(&lies) {
                         let (channel, bytes) = message.encode().unwrap();
                         server.send(from, channel, bytes).unwrap();
@@ -158,6 +159,7 @@ fn impossible_fighters() {
         doing: SwordDoing::Strikes { stab: false, spent: false },
         since: u16::MAX,
         side: n,
+        gear: [0; 4],
     };
     let here = Pos::new(0, 5000, 0);
     let mut lies = vec![bodies(63, 0)];
@@ -196,6 +198,7 @@ fn blade_of(n: u32, pos: Pos) -> Blade {
         doing: SwordDoing::Nothing {},
         since: 0,
         side: 0,
+        gear: [0; 4],
     }
 }
 

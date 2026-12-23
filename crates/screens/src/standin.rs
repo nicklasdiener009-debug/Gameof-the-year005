@@ -104,6 +104,11 @@ impl Screens {
                 let speed = wish["speed"].as_f64().unwrap_or(100.0);
                 self.standing(entity).ok_or("no_such_thing")?.setup.speed = speed.round();
             }
+            "set_like" => {
+                let (recipe, speed) = (text("recipe"), wish["speed"].as_f64().unwrap_or(100.0));
+                let m = self.standing(entity).ok_or("no_such_thing")?;
+                (m.work, m.setup.speed) = (recipe, speed.round());
+            }
             "set_switch" => {
                 let m = self.standing(entity).ok_or("no_such_thing")?;
                 m.on = wish["on"].as_bool().unwrap_or(true);
@@ -230,6 +235,8 @@ impl Screens {
                 take(&mut self.game.bag, &item, part);
                 *self.game.delivered.entry(item).or_default() += part;
             }
+            "equip" => self.game.gear = serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")?,
+            "look" => self.game.look = serde_json::from_value(wish["look"].clone()).map_err(|_| "invalid")?,
             "treat" => {
                 let t = self.game.treatments.iter().find(|t| t.item == item).ok_or("invalid")?.clone();
                 let on = text("part");
@@ -246,6 +253,22 @@ impl Screens {
                 }
                 let me = raid.members.iter_mut().find(|m| m.me).ok_or("invalid")?;
                 me.agrees = wish["yes"].as_bool().unwrap_or(false);
+            }
+            "contract_accept" => {
+                let c = &mut self.game.contract;
+                if c.item.is_empty() || c.accepted || c.accept_s <= 0.0 {
+                    return Err("not_possible_here");
+                }
+                c.accepted = true;
+            }
+            "contract_deliver" => {
+                let c = &mut self.game.contract;
+                let open = if c.second { c.need } else { c.first } - c.delivered;
+                let n = open.min(c.ready).min(c.have);
+                if !c.accepted || !c.at_market || n < 1.0 {
+                    return Err("not_possible_here");
+                }
+                (c.delivered, c.ready, c.have) = (c.delivered + n, c.ready - n, c.have - n);
             }
             _ => return Err("invalid"),
         }

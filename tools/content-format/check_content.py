@@ -18,7 +18,7 @@ TICK_MS = 50          # one simulation tick
 TICKS_PER_MIN = 1200
 MOST_BOXES = 32       # solid boxes of one structure
 KINDS = ("items", "recipes", "machines", "transports", "structures", "resources",
-         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "finds", "calls")
+         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "finds", "trades", "fare", "guilds", "calls")
 ID = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*\Z")
 FORMS = ("solid", "liquid", "gas")
 FACINGS = ("north", "east", "south", "west", "up", "down")
@@ -151,6 +151,9 @@ solid_box = record({"from": vector(-5000, 10000), "to": vector(-5000, 10000)})
 leftovers = list_of(record({"item": identifier, "amount": integer(1), "per_fuel": integer(1)}), 1,
                     unique=lambda x: x["item"])
 COMMON_OPT = {"note": text}
+# What a trade, a meal or a drink changes, in percent of the same thing without.
+KNACK = {f"{n}_pct": integer(50, 300) for n in ("walk", "breath", "knock", "heal", "tend", "hand", "ride", "wall")}
+KNACK["bag_pct"] = integer(100, 250)
 
 
 def tasks(v):
@@ -188,21 +191,23 @@ FIELDS = {
          "speed_curve": curve,
          "extracts": list_of(identifier, 1, unique=str),
          "extract_per_min": integer(1, TICKS_PER_MIN),
+         "floods": record({"item": identifier, "litres_per_item": integer(1, 1000),
+                           "deep_cm": integer(0, 10000)}),
          "generates_w": integer(1), "source": one_of("fuel", "water", "wind", "animal"),
          "fuels": list_of(record({"item": identifier, "duration_ms": duration},
                                  {"leaves": leftovers}), 1, unique=lambda f: f["item"]),
          "needs": list_of(record({"item": identifier, "per_min": integer(1)}), 1,
                           unique=lambda n: n["item"]),
          "min_w": integer(), "max_w": integer(1),
-         "stores_kj": integer(1), "max_in_w": integer(1), "max_out_w": integer(1),
+         "stores_kj": integer(1), "max_in_w": integer(0), "max_out_w": integer(1),
          "tiers": list_of(record({"name": text, "stage": identifier,
                                   "speed_pct": integer(1, 10000), "power_pct": integer(1, 10000),
                                   "build_cost": stacks}, {"key_part": identifier}), 1),
-         "slots": integer(1, 1000), "tank_l": integer(1),
+         "slots": integer(1, 1000), "tank_l": integer(1), "pattern": integer(2, 3),
          "upkeep_range_cm": integer(1)}),
     "structures": record(
         {"id": identifier, "name": text, "stage": identifier,
-         "kind": one_of("floor", "wall", "ladder", "gate", "roof", "stairs", "support", "alarm", "decoration"),
+         "kind": one_of("floor", "wall", "ladder", "gate", "roof", "stairs", "support", "alarm", "trap", "decoration"),
          "size_cm": vector(1, 10000), "build_cost": stacks},
         {**COMMON_OPT, "description": text, "health": integer(1),
          "boxes_cm": list_of(solid_box, 1), "leaf_cm": solid_box,
@@ -211,7 +216,7 @@ FIELDS = {
     "transports": record(
         {"id": identifier, "name": text, "stage": identifier,
          "kind": one_of("belt", "lift", "splitter", "merger", "sorter", "pipe",
-                        "pump", "shaft", "gearbox", "cart", "rail", "boat", "mount", "hand_cart",
+                        "pump", "shaft", "gearbox", "clutch", "cart", "rail", "boat", "mount", "hand_cart",
                         "pipe_cross", "post"),
          "build_cost": stacks},
         {**COMMON_OPT, "description": text,
@@ -263,6 +268,17 @@ FIELDS = {
          "drawings": integer(0, 100), "parts": integer(0, 100), "coins": integer(0, 1000000),
          "gift_parts": integer(0, 100), "stays_minutes": integer(1, 10000)},
         {**COMMON_OPT, "description": text, "pauses_raids": boolean}),
+    "trades": record(
+        {"id": one_of("porter", "scout", "surgeon", "mason", "smith", "rider", "duellist", "warden"), "name": text},
+        {"description": text, **KNACK}),
+    "fare": record({"id": identifier}, {"drink": boolean, **KNACK}),
+    "guilds": record(
+        {"id": one_of("smiths", "weavers", "millwrights", "carters", "alchemists"), "name": text,
+         "change_cost": stacks},
+        {"description": text, "machines": list_of(identifier), "speed_pct": integer(100, 200),
+         "force_pct": integer(100, 200), "free_run_every": integer(2, 250), "extra_run_every": integer(2, 250),
+         "carry_pct": integer(100, 200), "belt_gap_pct": integer(50, 100), "hand": list_of(identifier),
+         "hand_speed_pct": integer(100, 200)}),
     "balance": record(
         {"id": identifier, "value": integer(-2**53 + 1), "unit": text,
          "min": integer(-2**53 + 1), "max": integer(-2**53 + 1)}, COMMON_OPT),
@@ -334,6 +350,8 @@ def possible(c, data):
     if c["kind"] == "feed" and machine:
         eats = {f["item"] for f in [*machine.get("fuels", ()), *machine.get("needs", ())]}
         eats |= {p["item"] for r in recipes if c["machine"] in r["machines"] for p in r["inputs"]}
+        if c["machine"] == "wall_store":  # it takes what walls eat
+            eats |= {p["item"] for s in data["structures"].values() for p in s.get("upkeep", ())}
         return c["item"] in eats
     return True
 
@@ -350,11 +368,17 @@ def check_links(data, problems):
             where = f"{kind}/{entry['id']}"
             if "stage" in entry:
                 ref(where, "stages", entry["stage"])
-            for field in ("inputs", "outputs", "build_cost", "delivery", "cost", "fuels", "goods"):
+            for field in ("inputs", "outputs", "build_cost", "delivery", "cost", "fuels", "goods", "change_cost"):
                 for s in entry.get(field, ()):
                     item = ref(f"{where}.{field}", "items", s["item"])
-                    if item and item["form"] != "solid" and field in ("build_cost", "cost", "delivery", "goods"):
+                    if item and item["form"] != "solid" and field in ("build_cost", "cost", "delivery", "goods", "change_cost"):
                         problems.append(f"{where}.{field}: {s['item']} must be solid")
+
+    for g in data["guilds"].values():
+        for m in g.get("machines", ()):
+            ref(f"guilds/{g['id']}.machines", "machines", m)
+        for i in g.get("hand", ()):
+            ref(f"guilds/{g['id']}.hand", "items", i)
 
     order_of = {}
     for x in data["rarities"].values():
@@ -421,6 +445,11 @@ def check_links(data, problems):
         for field in needed:
             if field not in m:
                 problems.append(f"{where}: a {m['kind']} needs {field}")
+        if "floods" in m:
+            item = ref(f"{where}.floods", "items", m["floods"]["item"])
+            pipe = any(p["kind"] == "pipe" and p["flow"] == "out" for p in m["ports"])
+            if m["kind"] != "extractor" or not pipe or (item and item["form"] != "liquid"):
+                problems.append(f"{where}: floods needs an extractor, a liquid and a pipe port out")
         if m["kind"] == "storage" and not ("slots" in m or "tank_l" in m):
             problems.append(f"{where}: a storage needs slots or tank_l")
         if (m.get("source") == "fuel") != ("fuels" in m):
@@ -474,13 +503,15 @@ def check_links(data, problems):
 
     need_by_kind = {"belt": "per_min", "lift": "per_min", "splitter": "per_min",
                     "merger": "per_min", "sorter": "per_min", "pipe": "litres_per_min",
-                    "pump": "litres_per_min", "shaft": "max_power_w", "gearbox": "max_power_w",
+                    "pump": "litres_per_min", "shaft": "max_power_w", "gearbox": "max_power_w", "clutch": "max_power_w",
                     "cart": "speed_cm_per_s", "rail": "speed_cm_per_s", "boat": "speed_cm_per_s",
                     "mount": "speed_cm_per_s", "hand_cart": "speed_cm_per_s"}
     for t in data["transports"].values():
         where = f"transports/{t['id']}"
         if t["kind"] in need_by_kind and need_by_kind[t["kind"]] not in t:
             problems.append(f"{where}: a {t['kind']} needs {need_by_kind[t['kind']]}")
+        if t["kind"] == "pump" and not (t.get("litres_per_min", 0) >= 60 and "power_w" in t and "lift_cm" in t):
+            problems.append(f"{where}: a pump needs litres_per_min from 60, power_w and lift_cm")
         if "per_min" in t and TICKS_PER_MIN % t["per_min"]:
             problems.append(f"{where}: per_min must divide {TICKS_PER_MIN} evenly "
                             "(60, 80, 100, 120, 150, 200, 240, 300, 400, 600, 1200)")

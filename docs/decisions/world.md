@@ -59,6 +59,10 @@
 
 **2026-12-23, a causeway leads to the island town.** It was the one place without a dry way. A road on raised ground runs from the shore on the side of the first start; the lake bed beside it rises gently, so nobody who falls in is caught. Land that the simulation knows needs no new rule, unlike a bridge or boats, which may come later. The dry-feet test no longer excuses the town.
 
+**2026-12-23, the three extraction maps of 2 km are maps the game loads.** Each draft's land, paths, cover and loot go into the same map pack as the abbey's, so an expedition world runs on it without new code. The game's boxes stand upright, so a turned wall is a row of small squares; trees and rocks are the pack's own. Nightly, a body gets on each from a way in to every way out and chest, and two players loot it and leave. The tunnels under the salt mine are not in it yet.
+
+**2026-12-23, the use of a way out also takes the stairs.** A land has one height at a place, so the crypt and the mine's lower levels lie beside the map. `Exit` within reach of `stairs` number n puts a body at `stairs_down` number n, and back. Other way: a command of its own; needed only if a way out and stairs ever lie together.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.
@@ -77,3 +81,5 @@
 | Trees and rocks around a body | 0.5 µs |
 
 **Not measured:** anything on a real graphics card: pictures a second, and hitches from sending new trees to the card.
+
+**2026-12-23, every place of the big map has something standing and something to take.** Ruins, caves, shrines, wrecks, watchtowers, old workshops, raid camps and visitor gates are built of the same upright boxes as the abbey, and ten villages and the town with its great clock are new. Every clock stands at seven minutes to twelve. Boxes need no new engine code, the server already knows them, and finished models can replace them like the abbey's. All but the gates hold a chest: whoever walks up takes it, and it fills again after two hours of play, so there is a reason to go and no key to learn. Places are moved off roads and rivers, their ledges are levelled again after paths are cut, and `the_places_of_the_real_map_can_be_walked` checks that every chest is reached on foot.

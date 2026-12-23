@@ -5,7 +5,7 @@ use crate::view::{Note, State, Vehicle, View};
 use crate::walker::{reins, Riding, Walker};
 use ff_animals::{Animals, Outcome, Rules};
 use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, Refusal, SiteChange, SiteId, Stack, TeamId};
-use ff_base::STEPS_PER_TICK;
+use ff_base::{Pos, STEPS_PER_TICK};
 use ff_building::Shape;
 use ff_content::{Content, Form, MachineId, TransportId, TransportKind};
 use ff_factory::Factory;
@@ -109,7 +109,7 @@ impl Offline {
         self.show_vehicles(view);
         let tick = self.step / STEPS_PER_TICK;
         if view.does.doing != (Doing::Idle {}) && tick >= self.act_ends {
-            view.does = BodyNews { since: tick, ..BodyNews::nothing(view.does.player) };
+            view.does = BodyNews { since: tick, look: view.does.look, ..BodyNews::nothing(view.does.player) };
         }
         let steps = (self.step % STEPS_PER_TICK) as f32 + view.walker.part() as f32 / 1000.0;
         self.part = steps / STEPS_PER_TICK as f32;
@@ -132,6 +132,10 @@ impl Offline {
         let one = |v: &View, e| Ok((v.site_of(e).ok_or(Refusal::NoSuchThing {})?, e));
         let (site, change) = match command {
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => return self.build(view, &command),
+            PlayerCommand::SetLook { look } => {
+                view.does.look = look;
+                return Ok(());
+            }
             PlayerCommand::Remove { entity } => return self.remove(view, entity),
             PlayerCommand::Replace { entity, kind } => return self.relay(view, entity, kind),
             PlayerCommand::Refit { entity, kind } => return self.refit(view, entity, kind),
@@ -149,6 +153,10 @@ impl Offline {
             PlayerCommand::SetSwitch { entity, on } => {
                 let (site, entity) = one(view, entity)?;
                 (site, SiteChange::SetSwitch { entity, on })
+            }
+            PlayerCommand::SetRank { entity, rank } => {
+                let (site, entity) = one(view, entity)?;
+                (site, SiteChange::SetRank { entity, rank })
             }
             PlayerCommand::SetSpeed { entity, speed } => {
                 let (site, entity) = one(view, entity)?;
@@ -191,12 +199,27 @@ impl Offline {
             }
             // The bag already holds everything, and nothing is locked.
             PlayerCommand::Mine { .. }
+            | PlayerCommand::ChooseTrades { .. }
+            | PlayerCommand::Eat { .. }
+            | PlayerCommand::ChooseGuild { .. }
             | PlayerCommand::CraftByHand { .. }
             | PlayerCommand::StopCrafting {}
             | PlayerCommand::GiveForUnlock { .. }
             | PlayerCommand::GiveForStage { .. }
+            | PlayerCommand::GiveForClock { .. }
+            | PlayerCommand::KeepDrawing { .. }
             | PlayerCommand::Sell { .. }
-            | PlayerCommand::Buy { .. } => return Ok(()),
+            | PlayerCommand::Buy { .. }
+            | PlayerCommand::AcceptOrder { .. }
+            | PlayerCommand::DeliverOrder { .. } => return Ok(()),
+            // There is no other team, so every mark is free.
+            PlayerCommand::SetCrest { crest } => {
+                if !(1..=ff_api::CRESTS).contains(&crest) {
+                    return Err(Refusal::Invalid {});
+                }
+                view.progress.crests = vec![(view.team, crest)];
+                return Ok(());
+            }
             // Nobody raids on the made-up land.
             PlayerCommand::SignUp { .. }
             | PlayerCommand::CancelSignUp {}
@@ -207,17 +230,24 @@ impl Offline {
             | PlayerCommand::Cross { .. }
             | PlayerCommand::Exit {}
             | PlayerCommand::BeatTool { .. }
+            | PlayerCommand::Repair { .. }
             | PlayerCommand::UseHomingStone {}
             // Nor is there anybody to fight.
             | PlayerCommand::Draw {}
             | PlayerCommand::Sheathe {}
+            | PlayerCommand::Equip { .. }
             | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }
             | PlayerCommand::Dismount {}
             // Carts drive on a server only.
             | PlayerCommand::SetRoute { .. }
-            | PlayerCommand::AssignCart { .. } => return Err(Refusal::NotPossibleHere {}),
+            | PlayerCommand::AssignCart { .. }
+            // A team's map is the server's.
+            | PlayerCommand::Mark { .. }
+            | PlayerCommand::Unmark { .. }
+            | PlayerCommand::OfferTrade { .. }
+            | PlayerCommand::RobCart { .. } => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Move { .. } => return Err(Refusal::Invalid {}),
         };
         self.factory.change(&view.content, site, &change).map(|_| ())
@@ -309,8 +339,53 @@ impl Offline {
         }
     }
 
+    fn split(&mut self, view: &mut View, kind: TransportId, pos: Pos, turn: u8) -> Result<(), Refusal> {
+        let (content, land, bodies) = (view.content.clone(), view.land.clone(), view.bodies());
+        let on = (view.team, land.site_at(pos.x, pos.z));
+        let ids = [self.next_entity, self.next_entity + 1, self.next_entity + 2].map(EntityId);
+        let split = view.building.plan_onto_belt(&content, &*land, &bodies, on, kind, pos, turn, ids[0])?;
+        let [a, b] = &split.halves;
+        let Shape::Line { kind: of, .. } = a.built.shape else { return Err(Refusal::Invalid {}) };
+        let gap = content.transport(of).ok_or(Refusal::NoSuchThing {})?.gap_ticks.max(1);
+        let change = SiteChange::Split {
+            entity: split.belt,
+            junction: ids[0],
+            kind,
+            inlet: split.sides[0],
+            outlet: split.sides[1],
+            first: ids[1],
+            second: ids[2],
+            travel_first: travel(a.length_mm, gap),
+            travel_second: travel(b.length_mm, gap),
+        };
+        self.factory.change(&content, on.1, &change)?;
+        self.next_entity += 3;
+        view.hide(split.belt);
+        let mut put = vec![split.block];
+        put.extend(split.halves);
+        for (entity, plan) in ids.into_iter().zip(put) {
+            view.show(entity, plan.built);
+        }
+        Ok(())
+    }
+
     fn build(&mut self, view: &mut View, command: &PlayerCommand) -> Result<(), Refusal> {
         let plan = view.plan(command)?;
+        if let PlayerCommand::Place { kind: BuildKind::Junction { id }, pos, turn } = *command {
+            let clear = view.building.plan_block(
+                &view.content,
+                &*view.land,
+                &view.bodies(),
+                view.team,
+                plan.built.site,
+                &BuildKind::Junction { id },
+                pos,
+                turn.get(),
+            );
+            if clear == Err(Refusal::Blocked {}) {
+                return self.split(view, id, pos, turn.get());
+            }
+        }
         let entity = EntityId(self.next_entity);
         let content = &view.content;
         let change = match &plan.built.shape {
@@ -328,7 +403,10 @@ impl Offline {
                 let (kind, from, to) = (*kind, *from, *to);
                 Some(match t.kind {
                     TransportKind::Shaft => SiteChange::AddShaft { entity, kind, a: from, b: to },
-                    TransportKind::Pipe => SiteChange::AddPipe { entity, kind, from, to },
+                    TransportKind::Pipe => {
+                        let height = |end| view.building.port(content, end).map_or(0, |p| p.pos.y);
+                        SiteChange::AddPipe { entity, kind, from, to, heights: (height(from), height(to)) }
+                    }
                     _ => {
                         let gap = t.gap_ticks.max(1);
                         SiteChange::AddBelt { entity, kind, from, to, travel: travel(plan.length_mm, gap), gap }

@@ -200,6 +200,13 @@ impl Animals {
     }
 
     /// The caller changes a copy, checks the other side, and then puts it back here.
+    /// Room for more: what a carter's has.
+    pub fn widen(&mut self, entity: EntityId, slots: u16) {
+        if let Some(mount) = self.all.get_mut(&entity) {
+            mount.luggage.set_slots(slots);
+        }
+    }
+
     pub fn set_luggage(&mut self, entity: EntityId, luggage: Luggage) {
         if let Some(mount) = self.all.get_mut(&entity) {
             mount.luggage = luggage;

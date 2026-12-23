@@ -121,7 +121,21 @@ FFFWish AFFPlayerController::FromKeys() const
 	const double Speed = MouseSpeed * Looking.Mouse / 100.0;
 	Wish.TurnRight = X * Speed;
 	Wish.TurnUp = Y * (Looking.bUpsideDown ? -Speed : Speed);
-	Wish.Fingers = FingersFromKeys();
+	Wish.bWeapon = WasInputKeyJustPressed(FFKeys::Of(TEXT("weapon")));
+	const UFFLinkSubsystem* Game = Link();
+	const FfFrame* Frame = Game ? Game->Frame() : nullptr;
+	if (Frame && Frame->fights && Frame->fights->armed)
+	{
+		// The same buttons as for building, which has nothing to do while a weapon is out.
+		Wish.Blows = (IsInputKeyDown(FFKeys::Of(TEXT("build_place"))) ? FF_STRIKE : 0)
+			| (IsInputKeyDown(FFKeys::Of(TEXT("build_cancel"))) ? FF_GUARD : 0) | (Down(TEXT("jump")) ? FF_STEP_ASIDE : 0);
+		Wish.Thrust = IsInputKeyDown(FFKeys::Of(TEXT("build_pick"))) ? 1 : 0;
+		Wish.bJump = false;
+	}
+	else
+	{
+		Wish.Fingers = FingersFromKeys();
+	}
 	return Wish;
 }
 
@@ -178,8 +192,37 @@ void AFFPlayerController::Take(const FString& Kind, const FString& Id)
 
 void AFFPlayerController::Act(const FFFWish& Wish)
 {
-	ViewYaw = FRotator::NormalizeAxis(ViewYaw + Wish.TurnRight);
-	ViewPitch = FMath::Clamp(ViewPitch + Wish.TurnUp, -88.8, 88.8);
+	UFFLinkSubsystem* Game = Link();
+	const FfFrame* Frame = Game ? Game->Frame() : nullptr;
+	const bool bArmed = Frame && Frame->fights && Frame->fights->armed;
+	double Turn = Wish.TurnRight, Tip = Wish.TurnUp;
+	bool bBow = false;
+	for (size_t I = 0; bArmed && I < Frame->fights->sword_count; ++I)
+	{
+		bBow |= Frame->fights->swords[I].own && Frame->fights->swords[I].weapon == 5;
+	}
+	if (bBow)
+	{
+		// A bow shoots where the eyes look.
+		HandYaw = 0.0;
+		HandPitch = FMath::Clamp(ViewPitch + Tip, -70.0, 85.0);
+	}
+	else if (bArmed)
+	{
+		// The mouse moves the weapon, and the eyes follow by a third. At the end of the arm's reach the body turns.
+		const double Hand = HandYaw + Turn * 2.0 / 3.0;
+		HandYaw = FMath::Clamp(Hand, -110.0, 110.0);
+		Turn = Turn / 3.0 + (Hand - HandYaw);
+		HandPitch = FMath::Clamp(HandPitch + Tip, -70.0, 85.0);
+		Tip /= 3.0;
+	}
+	else
+	{
+		HandYaw = 0.0;
+		HandPitch = 50.0;
+	}
+	ViewYaw = FRotator::NormalizeAxis(ViewYaw + Turn);
+	ViewPitch = FMath::Clamp(ViewPitch + Tip, -88.8, 88.8);
 	// Diagonally as fast as straight on.
 	FVector2D Way(Wish.Right, Wish.Forward);
 	if (Way.SizeSquared() > 1.0)
@@ -194,8 +237,23 @@ void AFFPlayerController::Act(const FFFWish& Wish)
 	Move.turn = FFPlace::Turn(ViewYaw);
 	Move.jump = Wish.bJump;
 	Move.sprint = Wish.bSprint;
-	if (UFFLinkSubsystem* Game = Link())
+	if (bArmed)
 	{
+		Move.what = FF_FIGHT;
+		Move.yaw = float(HandYaw);
+		Move.pitch = float(HandPitch);
+		Move.reach = Wish.Thrust;
+		Move.buttons = Wish.Blows;
+	}
+	if (Game)
+	{
+		if (Wish.bWeapon)
+		{
+			FfWish Weapon = {};
+			Weapon.size = sizeof(Weapon);
+			Weapon.what = bArmed ? FF_SHEATHE : FF_DRAW;
+			Game->Send(Weapon);
+		}
 		Game->Send(Move);
 	}
 }
@@ -221,6 +279,11 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 	UFFLinkSubsystem* Game = Link();
+	if (Game && Tool && bInControl && !Held && !bWalking && !bWatching && !bActing
+		&& WasInputKeyJustPressed(FFKeys::Of(TEXT("go_home"))))
+	{
+		Tool->GoHome(*Game);
+	}
 	if (Game)
 	{
 		Game->Advance(DeltaTime);

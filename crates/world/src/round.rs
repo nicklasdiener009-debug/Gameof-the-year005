@@ -1,17 +1,25 @@
 //! One short-lived world. Round owns admission and settlement, Players owns bags.
-use crate::{commands::HAND_REACH_MM, World};
-use ff_api::{Arrival, PlayerId, Refusal, Stack, TripId};
+use crate::{commands::HAND_REACH_MM, guards, World};
+use ff_api::{Arrival, EntityId, Event, Ground, PlayerId, Refusal, Stack, TripId};
 use ff_base::{Bad, Pos, Reader, Wire};
 use ff_content::{Content, ItemId};
-use ff_expeditions::{Bags, Goods, Outcome, Round, Rules, Settle, Size};
+use ff_expeditions::{Bags, Goods, Outcome, Pile, PileId, Round, Rules, Settle, Size};
 use ff_players::{Bag, Players};
 use std::collections::BTreeMap;
+
+/// What lies at one spot: the number it is taken by, where it is, and how much of each item.
+pub type Heap = (EntityId, Pos, BTreeMap<ItemId, u32>);
+
+/// Piles are told apart from chests by their numbers.
+const PILES: u32 = 1 << 31;
 
 #[derive(Clone)]
 pub(crate) struct Expedition {
     pub round: Round,
     rules: Rules,
     pub chests: crate::abbey::Chests,
+    /// Those that still stand.
+    pub guards: guards::Guards,
     // Goods received on admission or found here, less confirmed exports.
     stock: BTreeMap<ItemId, u64>,
 }
@@ -37,12 +45,21 @@ impl Expedition {
         self.round.write(out);
         self.stock.put(out);
         self.chests.put(out);
+        self.guards.put(out);
     }
     pub fn read(w: &World, r: &mut Reader) -> Result<Self, Bad> {
         let rules = Rules::read(&w.content).map_err(|_| Bad::Value)?;
         let round = Round::read(r)?;
         let stock: BTreeMap<ItemId, u64> = Wire::get(r)?;
         let chests: crate::abbey::Chests = Wire::get(r)?;
+        let guards: guards::Guards = Wire::get(r)?;
+        let spot = |id: PlayerId| {
+            let n = id.0.checked_sub(guards::GUARDS)?;
+            w.map.blocks().spots.get(n as usize).filter(|s| s.kind == "guard")
+        };
+        if guards.iter().any(|(id, g)| spot(*id).is_none_or(|s| s.pos != g.home) || !w.map.inside(g.pos.x, g.pos.z)) {
+            return Err(Bad::Value);
+        }
         if chests.iter().any(|(id, s)| {
             id.0 == 0
                 || s.amount == 0
@@ -58,7 +75,7 @@ impl Expedition {
         {
             return Err(Bad::Value);
         }
-        Ok(Self { round, rules, stock, chests })
+        Ok(Self { round, rules, stock, chests, guards })
     }
     pub fn count(&self, mut add: impl FnMut(ItemId, u64, &[u64], &[u64])) {
         for s in self.chests.values() {
@@ -109,7 +126,8 @@ impl World {
         for s in chests.values() {
             *stock.entry(s.item).or_default() += u64::from(s.amount);
         }
-        self.expedition = Some(Expedition { round, rules, stock, chests });
+        let guards = self.new_guards();
+        self.expedition = Some(Expedition { round, rules, stock, chests, guards });
         Ok(())
     }
 
@@ -120,6 +138,14 @@ impl World {
         for a in group {
             let p = self.players.get(a.player).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
             let mut bag = p.bag.clone();
+            // A porter brings more than the usual bag holds, and no trade widens it over here.
+            let stacks = |(item, n): (&ItemId, &u32)| {
+                self.content.item(*item).map_or(0, |i| n.div_ceil(i.stack.max(1)) as usize)
+            };
+            let brought: usize = a.goods.iter().map(stacks).sum();
+            if brought > bag.slots().len() && brought <= 256 {
+                bag.resize(brought as u16)?;
+            }
             for (&item, &amount) in &a.goods {
                 if amount == 0 {
                     return Err(Refusal::Invalid {});
@@ -143,8 +169,29 @@ impl World {
         Ok(())
     }
 
+    /// Where the stairs within reach lead: nobody can be below the land, so what lies under
+    /// it is a hall or a level beside the map. Stairs number n go down to `stairs_down`
+    /// number n, and back.
+    fn stairs(&self, pos: Pos) -> Option<Pos> {
+        let all = |kind: &'static str| {
+            let places = self.map.places().iter().filter(move |p| p.kind == kind);
+            places.map(|p| self.map.land().on_ground(p.x, p.z))
+        };
+        [("stairs", "stairs_down"), ("stairs_down", "stairs")].into_iter().find_map(|(from, to)| {
+            let n = all(from).position(|at| at.distance(pos) <= HAND_REACH_MM)?;
+            all(to).nth(n)
+        })
+    }
+
+    /// Takes the way out, or the stairs, within reach.
     pub(crate) fn exit(&mut self, id: PlayerId, pos: Pos) -> Result<(), Refusal> {
         let now = self.tick();
+        if let Some(to) = self.stairs(pos) {
+            let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
+            e.round.stop_leaving(id);
+            self.players.put(id, to);
+            return Ok(());
+        }
         let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
         if !self.map.places().iter().any(|p| {
             matches!(p.kind.as_str(), "exit" | "deep_exit")
@@ -153,6 +200,43 @@ impl World {
             return Err(Refusal::TooFar {});
         }
         e.round.start_leaving(&e.rules, now, id)
+    }
+
+    /// What lies on the ground, under the numbers that `Take` knows it by.
+    pub fn dropped(&self) -> impl Iterator<Item = (EntityId, &Pile)> {
+        self.expedition.iter().flat_map(|e| e.round.piles()).map(|(id, p)| (EntityId(PILES + id.0), p))
+    }
+
+    /// What players may pick up, as heaps: all that lies at one spot, under the lowest of its numbers. What the
+    /// fallen brought shows once the ledger has closed their trip.
+    pub fn heaps(&self) -> impl Iterator<Item = Heap> {
+        let mut heaps: BTreeMap<(i32, i32, i32), Heap> = BTreeMap::new();
+        for (id, p) in self.dropped().filter(|(_, p)| p.of.is_none()) {
+            let heap = heaps.entry((p.pos.x, p.pos.y, p.pos.z)).or_insert((id, p.pos, BTreeMap::new()));
+            let n = heap.2.entry(p.item).or_default();
+            *n = n.saturating_add(p.amount);
+        }
+        heaps.into_values()
+    }
+
+    /// Picks up from the heap that lies under this number.
+    pub(crate) fn take_pile(
+        &mut self,
+        player: PlayerId,
+        pos: Pos,
+        entity: EntityId,
+        stack: Stack,
+    ) -> Result<(), Refusal> {
+        let now = self.tick();
+        let (_, pile) = self.dropped().find(|(id, _)| *id == entity).ok_or(Refusal::NoSuchThing {})?;
+        self.reaches(pos, pile.pos)?;
+        let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
+        let id = PileId(entity.0 - PILES);
+        let bags = Carried(&self.players, &self.content);
+        e.round.take_from_heap(now, player, id, stack.item, stack.amount, &bags)?;
+        self.players.bag_mut(player).expect("present").add(&self.content, &[stack])?;
+        self.tell(player, Event::GotItems { item: stack.item, amount: stack.amount });
+        Ok(())
     }
 
     pub(crate) fn round_step(&mut self, before: Vec<(PlayerId, Pos)>) {
@@ -175,20 +259,34 @@ impl World {
 
     pub(crate) fn died(&mut self, id: PlayerId) {
         let Some(e) = &mut self.expedition else { return };
+        if guards::is_guard(id) {
+            e.guards.remove(&id);
+            self.fights.forget(id);
+            return;
+        }
         let pos = self.players.get(id).expect("fighter").pos;
         if let Some(outcome) = e.round.died(id, pos, &Carried(&self.players, &self.content)) {
             self.finish(outcome);
         }
     }
 
+    /// The tick at which the exits of a round open.
+    pub fn exits_open(&self) -> Option<u64> {
+        self.expedition.as_ref().map(|e| e.round.began().saturating_add(e.rules.first_exit))
+    }
+
     fn finish(&mut self, outcome: Outcome) {
-        let id = match outcome {
-            Outcome::GotOut { player, .. } | Outcome::Lost { player, .. } => player,
+        let (id, out) = match outcome {
+            Outcome::GotOut { player, .. } => (player, true),
+            Outcome::Lost { player, .. } => (player, false),
             Outcome::Got { .. } => unreachable!("no handover in a tick"),
         };
+        self.tell(id, Event::TripOver { out });
         let bag = self.players.bag_mut(id).expect("admitted");
         *bag = Bag::with_slots(vec![None; bag.slots().len()]);
         self.fights.send_off(id);
+        // the pocket is empty: what was worn from it is gone
+        self.take_off_missing(id);
         if self.players.get(id).is_some_and(|p| p.here) {
             self.leave(id).expect("present");
         }

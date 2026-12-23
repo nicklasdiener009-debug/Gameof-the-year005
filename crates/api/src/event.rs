@@ -1,6 +1,6 @@
 use crate::{EntityId, PlayerId, RaidSide, SiteId, TeamId};
 use ff_base::{wire_enum, Pos};
-use ff_content::{ItemId, StageId, UnlockId};
+use ff_content::{ClockId, Guild, ItemId, StageId, UnlockId};
 
 wire_enum! {
     /// Who may learn about an event.
@@ -52,6 +52,13 @@ wire_enum! {
         60 WasFalse { machine: EntityId },
         /// To the raider: their touchstone says that this machine is real.
         61 WasReal { machine: EntityId },
+        /// To the raider: the homing stone of their team takes them home after this many ticks,
+        /// if they keep still and nothing hits them.
+        68 HomingBegun { ticks: u32 },
+        /// To the raider: the way home by stone broke off.
+        69 HomingBroken {},
+        /// To the raider: home, beside the stone.
+        70 CameHome {},
         /// It was hurt too much and lies down for a while. Until then anybody can open its
         /// luggage. `thrown` rode it.
         40 HorseDown { entity: EntityId, thrown: Option<PlayerId> },
@@ -71,12 +78,36 @@ wire_enum! {
         51 Blocked { by: PlayerId, who: PlayerId, parry: bool, pos: Pos },
         /// This blade met another one, or a wall.
         52 Clashed { by: PlayerId, pos: Pos },
+        /// The team's trade contract for this good: `news` is 1 posted, 2 taken, 3 filled
+        /// and paid, 4 missed.
+        75 OrderNews { item: ItemId, news: u8 },
         /// No life left: they lie there for a while.
         53 Fell { who: PlayerId, by: PlayerId },
         /// They stand again.
         54 GotUp { who: PlayerId },
         /// Whoever struck somebody down gets back so much life, in hundredths of a point.
         55 NewBreath { who: PlayerId, life: u32 },
+        /// The team's guild clock runs again, or has another bonus.
+        62 ClockChanged { clock: ClockId },
+        63 GuildChosen { player: PlayerId, guild: Guild },
+        /// An arrow left a bow at this place. `speed` is in mm in a second; it falls as the content says.
+        71 Loosed { by: PlayerId, pos: Pos, speed: Pos },
+        /// The oldest arrow of `by` near this place is gone: it met a wall, the ground or somebody.
+        72 ArrowStopped { by: PlayerId, pos: Pos },
+        /// Somebody at this place has begun to call a spell.
+        76 Chanting { by: PlayerId, pos: Pos },
+        /// A spell is on its way: its mark lies at this place and bursts in so many steps. `spell` counts the staves,
+        /// from the first.
+        77 SpellAimed { by: PlayerId, pos: Pos, spell: u8, steps: u16 },
+        /// The mark of `by` at this place has burst and met so many.
+        78 SpellBurst { by: PlayerId, pos: Pos, spell: u8, met: u8 },
+        /// A spell that was begun is lost: broken off, or there was no casting salt for it.
+        79 SpellBroken { by: PlayerId, pos: Pos },
+        /// To the raided team: raiders hold up one of its carts.
+        73 CartRobbed { cart: EntityId, pos: Pos },
+        /// A player's trip into a round is over: `out` alive, or else lost. Told only to them,
+        /// before they are sent home.
+        74 TripOver { out: bool },
         /// Something rare will come down at this place soon. `kind` is its place in the content.
         64 FindForetold { kind: u16, pos: Pos },
         65 FindFell { kind: u16, pos: Pos },

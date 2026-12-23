@@ -9,7 +9,7 @@ mod lessons;
 mod market;
 mod team;
 
-pub use clocks::{Bonus, Mended};
+pub use clocks::{Bonus, ClockLook, Mended};
 pub use lessons::{LessonLook, Work};
 pub use market::{Offer, TICKS_PER_DAY};
 pub use team::TeamProgress;
@@ -48,6 +48,16 @@ pub enum Done {
     BonusSet(ClockId),
 }
 
+/// The one great clock of the world. All teams build its house by their great deliveries.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct GreatClock {
+    /// How many parts of the house stand: as many stages as the leading team has completed.
+    /// With all of them the clock runs again.
+    pub built: u8,
+    /// Each team's part of all that was brought, in whole percent.
+    pub shares: Vec<(TeamId, u8)>,
+}
+
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Progress {
     teams: BTreeMap<TeamId, TeamProgress>,
@@ -68,6 +78,17 @@ impl Progress {
         }
         self.teams.insert(team, TeamProgress::new(content, delivery_pct).ok_or(Refusal::Invalid {})?);
         Ok(())
+    }
+
+    /// Follows from where the teams stand, so it is not saved.
+    pub fn great_clock(&self, content: &Content) -> GreatClock {
+        let work: Vec<_> = self.teams.iter().map(|(&t, p)| (t, p.delivered_work(content))).collect();
+        let total: u128 = work.iter().map(|(_, (_, w))| u128::from(*w)).sum();
+        let share = |w: u64| (u128::from(w) * 100).checked_div(total).unwrap_or(0) as u8;
+        GreatClock {
+            built: work.iter().map(|(_, (b, _))| *b).max().unwrap_or(0),
+            shares: work.iter().map(|&(t, (_, w))| (t, share(w))).collect(),
+        }
     }
 
     pub fn team(&self, team: TeamId) -> Option<&TeamProgress> {
@@ -221,6 +242,11 @@ impl Progress {
     /// The caller checks that the team has a Market Hall within reach.
     pub fn sell(&mut self, content: &Content, team: TeamId, items: &Amounts) -> Result<u64, Refusal> {
         self.change(team)?.sell(content, items)
+    }
+
+    /// Coins that the market has worked out for a sale.
+    pub fn earn(&mut self, team: TeamId, coins: u64) -> Result<(), Refusal> {
+        self.change(team)?.earn(coins)
     }
 
     /// Buys from the market. Returns the coins paid. The caller hands the goods over, and

@@ -25,6 +25,9 @@ pub struct Region {
     pub id: String,
     pub x: f64,
     pub z: f64,
+    /// The items that are dug only here.
+    #[serde(default)]
+    pub own: Vec<String>,
 }
 
 /// What never moves. The middle of the map is 0, 0.
@@ -40,7 +43,7 @@ pub struct Land {
 }
 
 /// The kinds of `Place` that everybody knows of.
-pub const KNOWN_PLACES: [&str; 3] = ["town", "visitor_gate", "raid_camp"];
+pub const KNOWN_PLACES: [&str; 4] = ["town", "village", "visitor_gate", "raid_camp"];
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -74,6 +77,21 @@ pub struct Find {
     pub left: u32,
 }
 
+/// The nearest old machine that the team has not learned from, when it is near.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct OldMachine {
+    /// The kind of its place: "old_workshop", "wreck" or "ruin".
+    pub kind: String,
+    /// Metres from the player.
+    pub dx: f64,
+    pub dz: f64,
+    /// The player stands at it.
+    pub there: bool,
+    /// How far the search is. 100: nothing the team could make of it yet.
+    pub percent: f64,
+}
+
 /// A great fair, plague or siege. Everybody knows of it, wherever they are.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -102,8 +120,26 @@ pub struct Call {
 pub struct Around {
     pub me: Somebody,
     pub team: Vec<Somebody>,
+    /// Where somebody of the team points right now, with their name.
+    pub points: Vec<Somebody>,
     /// Squares of `SQUARE` metres with something in it that the team built, by their middle.
     pub built: Vec<[f64; 2]>,
+    /// What players of the team have set on the map.
+    pub marks: Vec<Mark>,
+    /// Places that somebody of the team has found by going there.
+    pub found: Vec<Place>,
 }
+
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct Mark {
+    pub id: u32,
+    /// One of `MARKS`.
+    pub kind: String,
+    pub x: f64,
+    pub z: f64,
+}
+
+/// The kinds of marks, by their numbers in the game.
+pub const MARKS: [&str; 3] = ["meet", "danger", "dig"];
 
 pub const SQUARE: i32 = 8;

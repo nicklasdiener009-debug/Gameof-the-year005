@@ -14,7 +14,7 @@ use std::sync::Arc;
 
 const USE: &str = "\
 ff-server run --world DIR [--new SEED] [--listen ADDR] [--content DIR] [--map FILE]
-              [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
+              [--round-map FILE] [--lobby ADDR#FP] [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
               [--save-every TICKS] [--name NAME] [--open-teams] [--one-team] [--accept-difference]
               [--accept-other-build] [--recover-to STEP|damage]
 ff-server replay SAVE LOG [--until STEP] [--content DIR] [--map FILE]
@@ -25,6 +25,11 @@ ff-server check SAVE [--content DIR] [--map FILE]
 standard output is `ready ADDRESS#FINGERPRINT`, which is what a client needs.
 The first player of a team founds it and gets a join code, which others need to come in.
 NAME is how players see this world before they come in.
+With --round-map FILE (a pack of the map of the rounds, which players carry too) teams can
+set off into rounds; the folder then holds the rounds and the ledger of the trips.
+With --lobby ADDRESS#FINGERPRINT (an ff-lobby) the raid hour matches teams of different
+worlds, and raiders cross to the other server. The second line this prints is the world's
+line for the `worlds` file of the lobby.
 With --one-team nobody can found a second one.
 With --open-teams everybody may join every team: for tests, bots and playing at home.
 
@@ -114,6 +119,8 @@ fn serve(words: &[String]) -> Done {
         "name",
         "content",
         "map",
+        "round-map",
+        "lobby",
         "ticks",
         "speed",
         "metrics",
@@ -134,6 +141,7 @@ fn serve(words: &[String]) -> Done {
     options.hash_every_steps = ticks("hash-every")?.unwrap_or(options.hash_every_steps).max(1);
     options.save_every_steps = ticks("save-every")?.unwrap_or(options.save_every_steps).max(1);
     options.name = words.get("name")?.unwrap_or_default();
+    options.lobby = words.options.get("lobby").cloned();
     options.open_teams = words.options.contains_key("open-teams");
     options.one_team = words.options.contains_key("one-team");
     options.accept_difference = words.options.contains_key("accept-difference");
@@ -145,11 +153,18 @@ fn serve(words: &[String]) -> Done {
     let metrics = words.options.get("metrics").map(File::create).transpose();
     let metrics = metrics.map_err(|e| Failed(3, format!("--metrics: {e}")))?;
     let (content, map) = words.ground()?;
+    if let Some(file) = words.options.get("round-map") {
+        let round = Map::from_pack(&content, &load(file)?).map_err(|e| Failed(3, format!("{file}: {e}")))?;
+        options.round_map = Some(Arc::new(round));
+    }
 
     let stop = Stop::default();
     stop.on_signals();
     let server = Server::open(&folder, content, map, options).map_err(|e| Failed(1, e))?;
     println!("ready {}", server.invitation());
+    if let Some(line) = server.lobby_line() {
+        println!("{line}");
+    }
     run(server, speed, ticks("ticks")?, &stop, metrics).map_err(|e| Failed(1, e))?;
     say("stopped in good order");
     Ok(())

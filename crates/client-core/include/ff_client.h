@@ -47,6 +47,8 @@ typedef struct FfOpen {
     const char *code; /* only for a new player in a team that has members already: one of them reads
                        * out their FfTeam.join_code. Small letters, spaces and dashes don't matter.
                        * Else NULL */
+    const uint8_t *round_map; /* the pack of the map of the expeditions, or NULL: then one can't set off */
+    size_t round_map_size;
 } FfOpen;
 
 /* A place in millimetres, exactly as in the simulation. */
@@ -80,13 +82,16 @@ enum {
     FF_GIVE_FOR_STAGE = 12,  /* id (item), amount */
     FF_SELL = 13,        /* entity (a market hall), id (item), amount */
     FF_BUY = 14,         /* entity (a market hall), id (item), amount */
+    FF_SET_CREST = 54,     /* amount: the maker's mark of the team, 1 to 12 */
     FF_STOP_CRAFTING = 15, /* nothing: empties the queue of FF_CRAFT; what has begun is finished */
     FF_SET_SPEED = 16,   /* entity (a crafter or extractor), amount (percent): see ff_settings */
     FF_RESET_PIN = 17,   /* entity (a generator or gearbox that is FF_PIN_BROKEN); costs nothing */
+    FF_SET_RANK = 49,   /* entity (a clutch); amount: 1 opens first, up to 3, 0 never */
     FF_SET_FILTER = 18,  /* from (an exit of a sorter or splitter), id (FF_LETS_NOTHING and so on), items, item_count */
                          /* a splitter takes only FF_LETS_ANYTHING and FF_LETS_SHARE, with amount (1 to 8) */
-    FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
+    FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot; keep still, see FF_HOMING_BEGUN */
     FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
+    FF_EXIT = 28,        /* nothing: on an expedition, begins to leave at the exit one stands in */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
     FF_DISMOUNT = 31,    /* nothing else */
     FF_SET_ROUTE = 32,   /* stops, stop_count; entity (an old route without carts) or 0 for a new one */
@@ -98,10 +103,16 @@ enum {
     FF_FIGHT = 38,       /* right, forward, turn, yaw, pitch, reach, buttons; holds until the next one, in place
                           * of FF_MOVE. Without a sword in the hand it is walking */
     FF_REMOVE_MANY = 39  /* items (here the entities, 1 to 50, none twice), item_count: all of them or none.
-                          * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
-                          * offer this to players before the server tells clients about parcels. */,
+                          * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE).
+                          * The hands send it for a thing that doesn't fit into a full bag. */,
     FF_REPLACE = 41,      /* entity (a belt or lift), id (the transport to lay there instead) */
-    FF_REFIT = 45         /* entity (a machine that digs), id (the machine to set there instead) */
+    FF_GIVE_FOR_CLOCK = 42, /* id (guild clock), item, amount; list 0: mend it, 1 to 4: choose its bonus
+                             * (the first choice is free, amount 0). Within 20 m of the clock */
+    FF_KEEP_DRAWING = 43,   /* id (guild clock), item (the number of the unlock). Within 20 m */
+    FF_EQUIP = 44,          /* id: the weapon; items: armour on head, body and limbs, item_count 3. FF_BUSY while a
+                             * sword is drawn nearby */
+    FF_REFIT = 45,        /* entity (a machine that digs), id (the machine to set there instead) */
+    FF_LOOK = 58          /* amount (as FfMe.look): how to look from now on */
 };
 
 /* What an exit of a sorter or splitter lets through. */
@@ -138,7 +149,7 @@ typedef struct FfWish {
     FfPort from, to;
     const FfPos *via; /* may be NULL when via_count is 0 */
     size_t via_count;
-    int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
+    int32_t item;     /* FF_GIVE_FOR_UNLOCK, FF_GIVE_FOR_CLOCK and FF_KEEP_DRAWING */
     const FfStop *stops; /* only FF_SET_ROUTE */
     size_t stop_count;
     const int32_t *items; /* only FF_LETS_ITEMS and FF_REMOVE_MANY; else NULL */
@@ -205,6 +216,7 @@ typedef struct FfMe {
     uint32_t at;
     int32_t in_hand;
     int32_t worn[7];
+    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
 } FfMe;
 
 /* Somebody else. */
@@ -221,6 +233,7 @@ typedef struct FfBody {
                            * taken away has been in FfFrame.gone already */
     int32_t in_hand;      /* an item, or -1 */
     int32_t worn[7];      /* items, or -1: head, chest, stomach, left arm, right arm, left leg, right leg */
+    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
 } FfBody;
 
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */
@@ -259,6 +272,15 @@ typedef struct FfRoute {
     size_t stop_count;
 } FfRoute;
 
+/* Goods on the ground that no bag could hold, of the own team and in sight. FF_TAKE with
+ * `entity` empties it; with the last thing it is gone. Nobody is stopped by it. */
+typedef struct FfParcel {
+    uint32_t entity;
+    FfPos pos;
+    const FfStack *items;
+    size_t item_count;
+} FfParcel;
+
 /* Something that came into sight or was just built. */
 typedef struct FfBuilt {
     uint32_t entity;
@@ -286,15 +308,38 @@ enum {
     FF_FINISHED = 11,
     FF_NOT_KNOWN = 12, /* number: nobody can say whether it was done, because the same player has
                        * played from another place meanwhile. It is not tried again */
+    FF_CLOCK_CHANGED = 13, /* item (the number of the guild clock): it runs, or has another bonus */
+    FF_TRIP_OVER = 70,  /* back home: amount is 1 when what was carried came along */
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
     FF_ROUTE_GONE = 43, /* entity (the route), player */
+    /* Raid news. */
+    FF_SIGNED_UP = 20,      /* item (the hour); amount have agreed, number are needed */
+    FF_SIGN_UP_CLOSED = 21, /* item (the hour); amount is 1 when enough agreed */
+    FF_NO_RAID = 22,        /* item (the hour) */
+    FF_RAID_STARTED = 23,   /* amount is 1 when raiders come here, 0 when we go there */
+    FF_RAID_ENDED = 24,     /* amount is 1 when it counted */
+    FF_WALL_ATTACKED = 25,  /* entity */
+    FF_WALL_BROKEN = 26,    /* entity */
+    FF_PART_STOLEN = 27,    /* entity (the machine), item */
+    FF_PART_DROPPED = 28,
+    FF_PART_BACK = 29,      /* entity */
+    FF_PART_LOST = 30,      /* entity, item */
+    FF_ALARM_RANG = 31,     /* entity (the tool), amount (raiders seen, or 0) */
+    FF_WALL_STANDS = 44,    /* entity */
+    FF_IN_SACK = 45,        /* item, amount */
+    FF_TOOL_BEATEN = 59,    /* entity */
+    FF_WAS_FALSE = 60,      /* entity */
+    FF_WAS_REAL = 61,       /* entity */
     /* A very rare find, wherever it is. item: its kind, a place among the finds of the content. */
     FF_FIND_FORETOLD = 64, /* item: it will come down soon; where: FfFrame.finds */
     FF_FIND_FELL = 65,     /* item */
     FF_FIND_OPENED = 66,   /* item; amount is 1 when the own team has it, else 0 */
     FF_FIND_GONE = 67,     /* item: nobody came for it */
+    FF_HOMING_BEGUN = 74,  /* amount: seconds until the homing stone takes the player home */
+    FF_HOMING_BROKEN = 75, /* the way home broke off */
+    FF_CAME_HOME = 76,     /* home, beside the stone */
     /* A great fair, plague or siege. item: its kind, a place among the calls of the content. */
     FF_CALL_FORETOLD = 80, /* item: where: FfFrame.calls */
     FF_CALL_BEGAN = 81,    /* item */
@@ -380,6 +425,9 @@ typedef struct FfSword {
     float side;         /* from where on the clock a strike comes or a guard covers, in degrees: 0 above,
                          * 90 right, -90 left, seen by whoever holds the sword */
     uint32_t own;       /* 1 for the player's own, which obeys at once. It is the first one */
+    uint32_t weapon;    /* 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 sword and shield,
+                         * 7 gale, 8 frost, 9 ember staff */
+    uint32_t armour[3]; /* head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate */
 } FfSword;
 
 enum {
@@ -388,7 +436,11 @@ enum {
     FF_CLASHED = 4,   /* by, at: two blades, or a blade and a wall */
     FF_FELL = 5,      /* by, who */
     FF_GOT_UP = 6,    /* who */
-    FF_NEW_BREATH = 7 /* who; damage is the life that came back, 0 for others */
+    FF_NEW_BREATH = 7, /* who; damage is the life that came back, 0 for others */
+    FF_CHANTING = 8,   /* by, at: a spell is being called */
+    FF_SPELL_AIMED = 9, /* by, at: a mark lies; part is the spell, 0 to 2 */
+    FF_SPELL_BURST = 10, /* by, at; who is how many it met, part the spell */
+    FF_SPELL_BROKEN = 11 /* by, at: the call is lost */
 };
 
 typedef struct FfBlow {
@@ -402,6 +454,22 @@ typedef struct FfBlow {
     FfPoint at;
 } FfBlow;
 
+typedef struct FfArrow {
+    uint32_t by;
+    uint32_t reserved;
+    FfPoint at;
+    FfPoint way;  /* where it flies, in metres a second */
+} FfArrow;
+
+/* The mark of a spell that has not burst yet. */
+typedef struct FfSpell {
+    uint32_t by;
+    uint32_t spell; /* 0 gale, 1 frost, 2 ember */
+    FfPoint at;     /* the middle of the mark */
+    float radius;   /* in metres */
+    float left;     /* seconds until it bursts */
+} FfSpell;
+
 /* Everything about fights. */
 typedef struct FfFights {
     uint32_t size;
@@ -414,6 +482,10 @@ typedef struct FfFights {
     uint32_t parts[7];     /* the same for the parts of the body, in the order of FfBlow.part */
     uint32_t lies;         /* 1: the player lies on the ground */
     float gets_up_in;      /* seconds until then */
+    const FfArrow *arrows; /* all in the air */
+    size_t arrow_count;
+    const FfSpell *spells; /* all marks that lie */
+    size_t spell_count;
 } FfFights;
 
 /* A very rare find that is foretold, lies somewhere, or was opened and is not yet empty. One
@@ -478,6 +550,11 @@ typedef struct FfFrame {
     float next_try;   /* seconds until the next try to connect; 0 while one runs or the line stands */
     uint32_t reserved3;
     const FfFights *fights; /* never NULL */
+    const FfParcel *parcels; /* all of the own team in sight */
+    size_t parcel_count;
+    uint32_t land; /* counts up when the player is on other land, as after a crossing to or from
+                    * an expedition: ask ff_land and ff_tile anew and drop what was built from them */
+    uint32_t reserved4;
     const FfFind *finds; /* all there are, near or far */
     size_t find_count;
     const FfCall *calls; /* all there are, near or far */
@@ -697,7 +774,7 @@ enum {
     FF_EXTRACTOR = 1, FF_CRAFTER = 2, FF_GENERATOR = 3, FF_STORAGE = 4, FF_POWER_STORAGE = 5, FF_SPECIAL = 6,
     FF_BELT = 11, FF_LIFT = 12, FF_SPLITTER = 13, FF_MERGER = 14, FF_SORTER = 15, FF_PIPE = 16, FF_PUMP = 17,
     FF_SHAFT = 18, FF_GEARBOX = 19, FF_CART = 20, FF_RAIL = 21, FF_BOAT = 22, FF_MOUNT = 23, FF_HAND_CART = 24,
-    FF_PIPE_CROSS = 25,
+    FF_PIPE_CROSS = 25, FF_POST = 26, FF_CLUTCH = 27,
     FF_WALLS_AND_FLOORS = 31
 };
 
@@ -895,7 +972,8 @@ typedef struct FfFelt {
 
 enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3, FF_USE_GET_OFF = 4,
        FF_USE_STEAL = 5, FF_USE_STRIKE = 6, FF_USE_DROP = 7, FF_USE_PICK_UP = 8,
-       FF_USE_BEAT = 9 };
+       FF_USE_BEAT = 9, FF_USE_ROB = 10, FF_USE_REPAIR = 11, FF_USE_DECOY = 12, FF_USE_LEAVE = 13,
+       FF_USE_LOOT = 14, FF_USE_TAKE = 15 };
 
 typedef struct FfHands {
     uint32_t size;

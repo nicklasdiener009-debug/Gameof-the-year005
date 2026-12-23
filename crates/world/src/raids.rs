@@ -6,13 +6,14 @@
 //! portal yet: that needs the trips between worlds.
 
 use crate::commands::Who;
+use crate::raiders::OWN_RAIDS;
 use crate::raiders::{part_in, Raiders};
 use crate::{LoadError, World};
-use ff_api::{Audience, Event, PlayerId, RaidSide, Refusal, SiteId, TeamId};
+use ff_api::{Audience, EntityId, Event, PlayerId, RaidSide, Refusal, SiteId, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
 use ff_content::Content;
 use ff_players::Players;
-use ff_raids::{Asking, Opening, Outcome, People, RaidId, Raids, Rules, Side};
+use ff_raids::{Asking, Opening, Outcome, People, RaidId, Raids, Rules, Side, Walls};
 use std::collections::{BTreeMap, BTreeSet};
 
 const HOUR: u64 = 3600 * TICKS_PER_SECOND;
@@ -23,13 +24,18 @@ pub(crate) struct RaidHours {
     pub(crate) rules: Rules,
     pub(crate) raids: Raids,
     pub(crate) raiders: Raiders,
-    seen: Seen,
+    pub(crate) seen: Seen,
     /// Ticks in which at least one of the team was here.
     played: BTreeMap<TeamId, u64>,
     /// Teams that have played since the day of this world began.
     today: BTreeSet<TeamId>,
     /// Where a key part lies, by the raid of the raided team.
     pub(crate) lying: BTreeMap<u64, Pos>,
+    /// What the wall stores owe and how hungry their walls are.
+    pub(crate) walls: Walls,
+    /// Machines that hold a hollow heart where their key part belongs. Nothing about this
+    /// ever goes to a client: to all of them it is a switched-off machine with its part.
+    pub(crate) decoys: BTreeSet<EntityId>,
 }
 
 /// The tick at which each player was last seen, looked at every second.
@@ -71,6 +77,8 @@ impl RaidHours {
             played: BTreeMap::new(),
             today: BTreeSet::new(),
             lying: BTreeMap::new(),
+            walls: Walls::new(),
+            decoys: BTreeSet::new(),
         })
     }
 
@@ -81,6 +89,8 @@ impl RaidHours {
         self.played.put(out);
         self.today.put(out);
         self.lying.put(out);
+        self.walls.write(out);
+        self.decoys.put(out);
     }
 
     /// What `write` gave, with the rules of this new one.
@@ -89,6 +99,8 @@ impl RaidHours {
         let raiders = Wire::get(r)?;
         let read = Self { raids, raiders, seen: Wire::get(r)?, played: Wire::get(r)?, today: Wire::get(r)?, ..self };
         let read = Self { lying: Wire::get(r)?, ..read };
+        let read = Self { walls: Walls::read(r)?, ..read };
+        let read = Self { decoys: Wire::get(r)?, ..read };
         let possible = read.seen.values().chain(read.played.values()).all(|t| *t <= now);
         possible.then_some(read).ok_or(Bad::Value)
     }
@@ -116,6 +128,8 @@ pub struct RaidNews {
     pub bound: bool,
     pub raiding: bool,
     pub raided: bool,
+    /// The raid in another world that members can go over to, 0 when there is none.
+    pub away: u64,
 }
 
 impl World {
@@ -133,6 +147,8 @@ impl World {
             bound: hours.raids.is_bound(team),
             raiding: hours.raids.is_on(team, Side::Raiding {}),
             raided: hours.raids.is_on(team, Side::Raided {}),
+            // Teams of this world are walked to.
+            away: hours.raids.raid_by(team).filter(|_| !hours.raiders.plays_here(team)).map_or(0, |id| id.0),
         }
     }
 
@@ -198,6 +214,10 @@ impl World {
         let (rules, raids, here) = self.hours.ask(&self.players, now);
         raids.open(rules, now, Opening { raid: RaidId(raid), team, side, hour, raiders, stage }, &here)?;
         self.tell_team(team, Event::RaidStarted { raid, side });
+        // The raiders of a raid from another world are a team of their own here.
+        if side == (RaidSide::Raided {}) && raid < OWN_RAIDS {
+            self.expect_guests(raid, team, raiders)?;
+        }
         Ok(())
     }
 
@@ -228,6 +248,20 @@ impl World {
         let (rules, raids, here) = self.hours.ask(&self.players, now);
         let outcomes = raids.tick(rules, now, &here, &|machine| part_in(content, factory, machine));
         self.carry_out(outcomes);
+        // Whoever wanted to cross to another world and never left is free again once that
+        // raid is over, or they could never cross again.
+        if now.is_multiple_of(TICKS_PER_SECOND) {
+            let raids = &self.hours.raids;
+            let stayed: Vec<PlayerId> = self
+                .players
+                .all()
+                .filter(|(id, p)| p.here && raids.away_in(*id).is_some_and(|raid| !raids.is_running(raid)))
+                .map(|(id, _)| id)
+                .collect();
+            for player in stayed {
+                self.hours.raids.home_again(&self.hours.rules, now, player, true);
+            }
+        }
     }
 
     fn note_who_plays(&mut self, now: u64) {
@@ -258,6 +292,7 @@ impl World {
                 }
                 Outcome::WentHome { raid, player } => {
                     self.raider_is_out(raid, player, true);
+                    self.arrive_at_stone(player);
                     continue;
                 }
                 Outcome::Attacked { raid, player } => {
@@ -332,5 +367,36 @@ impl World {
             return Err("raids: a team or player is unknown".into());
         }
         Ok(())
+    }
+}
+
+/// What the server tells a lobby about a bound team.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bound {
+    pub team: TeamId,
+    pub stage: u32,
+    /// Members who played in the last days, and those here now.
+    pub active: u8,
+    pub online: u8,
+    pub may_be_raided: bool,
+}
+
+impl World {
+    /// Once sign-up for `hour` has closed: the teams that are bound to it.
+    pub fn bound_for_raids(&self) -> Option<(u32, Vec<Bound>)> {
+        let raids = &self.hours.raids;
+        let (hour, _) = raids.next_hour().filter(|_| raids.sign_up_closed())?;
+        let since = self.tick().saturating_sub(self.hours.rules.active_days.saturating_mul(DAY));
+        let here = Here { players: &self.players, seen: &self.hours.seen, since };
+        let teams = raids.bound_teams().filter_map(|team| {
+            Some(Bound {
+                team,
+                stage: self.raid_stage(team).ok()?,
+                active: here.active(team),
+                online: here.online(team),
+                may_be_raided: raids.can_be_raided(&self.hours.rules, team, hour),
+            })
+        });
+        Some((hour, teams.collect()))
     }
 }

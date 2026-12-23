@@ -2,7 +2,7 @@
 
 use crate::{Fights, LoadError, World};
 use ff_animals::{Animals, Carts, Rules};
-use ff_api::{BuildKind, PlayerId, Refusal, SiteChange, SiteId};
+use ff_api::{Box3, BuildKind, Look, PlayerId, Refusal, SiteChange, SiteId, Solids};
 use ff_base::{wire_struct, Bad, Reader, Renumber, Section, Wire};
 use ff_building::{Building, Shape};
 use ff_content::{Content, ItemId};
@@ -11,6 +11,16 @@ use ff_progress::Progress;
 use ff_terrain::Map;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+struct Foundations<'a>(&'a Map);
+
+impl Solids for Foundations<'_> {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        if let Some(house) = self.0.great_clock_foundations().filter(|h| h.overlaps(area)) {
+            each(&house);
+        }
+    }
+}
 
 // Section numbers are in every save. One is never used again for something else.
 /// Seed, epoch, step, next id, balance, when machines last worked on start sites, who left when.
@@ -37,28 +47,71 @@ const FINDS: u32 = 17;
 const CALLS: u32 = 32;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
+const GUESTS: u32 = 30;
+/// The marks on the teams' maps and the places they have found. Only there when there are some.
+const MARKS: u32 = 18;
+/// The market's prices and what was made and sold since its last bell. Only there once
+/// somebody has.
+const MARKET: u32 = 20;
+/// Chosen maker's marks. Only there when a team has chosen one.
+const CRESTS: u32 = 22;
+/// Chests at places that were taken from. Only there when there are some.
+const CACHES: u32 = 27;
+/// How players have chosen to look. Only there when somebody has chosen.
+const LOOKS: u32 = 26;
+/// What teams have learned from old machines. Worlds from before have none.
+const BLUEPRINTS: u32 = 24;
+/// Trade contracts. Only there once an order was posted.
+const ORDERS: u32 = 21;
+/// Trades, meals and drinks. Only there when somebody has some.
+const FOLK: u32 = 25;
+/// The guild of each player and the carts of carters. Only there when there are some.
+const GUILDS: u32 = 16;
+/// What players have chosen to fight with and wear. Only there when somebody has chosen.
+const GEAR: u32 = 15;
+/// Arrows in the air. Only there when there are some.
+const ARROWS: u32 = 19;
+/// Spells on their way. Only there when there are some.
+const SPELLS: u32 = 23;
+/// The pieces of gear that players own. Only there when somebody owns one.
+const PIECES: u32 = 28;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 15] = [
+const LAYOUTS: [(u32, u16); 29] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
     (PROGRESS, 1),
     (BUILDING, 1),
     (ANIMALS, 1),
-    (CARTS, 1),
-    (RAIDS, 2),
+    (CARTS, 2),
+    (RAIDS, 3),
     (FIGHTS, 1),
     (SITE, 1),
     (PARCELS, 1),
     (TRIPS, 1),
-    (ROUND, 1),
+    (ROUND, 2),
+    (MARKET, 1),
+    (CRESTS, 1),
+    (CACHES, 1),
+    (LOOKS, 1),
     (FINDS, 1),
+    (BLUEPRINTS, 1),
+    (GUESTS, 1),
+    (ORDERS, 1),
+    (FOLK, 1),
+    (GUILDS, 1),
+    (GEAR, 1),
+    (ARROWS, 1),
+    (SPELLS, 1),
+    (PIECES, 1),
+    (MARKS, 1),
     (CALLS, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 6;
+/// The place of `SITE` in `LAYOUTS`.
+const SITES_FROM: usize = 9;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 pub(crate) const LAST_STEP: u64 = 1 << 47;
@@ -101,24 +154,38 @@ impl World {
     }
 
     pub fn section_count(&self) -> usize {
-        self.parcels_at() + self.optional().filter(|there| *there).count()
-    }
-
-    /// Which of the sections behind the sites are there, in the order of `LAYOUTS`.
-    fn optional(&self) -> impl Iterator<Item = bool> {
-        [
-            !self.parcels.is_empty(),
-            self.travel.is_some(),
-            self.expedition.is_some(),
-            self.finds != Default::default(),
-            self.calls != Default::default(),
-        ]
-        .into_iter()
+        self.parcels_at() + self.extras().len()
     }
 
     /// The place behind the sites.
     fn parcels_at(&self) -> usize {
         SITES_FROM + usize::from(self.map.sites())
+    }
+
+    /// The entries of `LAYOUTS` behind the sites that this world has something for.
+    fn extras(&self) -> Vec<usize> {
+        let there = [
+            !self.parcels.is_empty(),
+            self.travel.is_some(),
+            self.expedition.is_some(),
+            self.market_state().is_some(),
+            !self.crests.is_empty(),
+            !self.emptied.is_empty(),
+            !self.looks.is_empty(),
+            self.finds != Default::default(),
+            !self.hunts.is_empty(),
+            !self.guests.is_empty(),
+            !self.contracts.seats.is_empty(),
+            !self.folk.is_empty(),
+            !self.guilds.is_empty(),
+            self.fights.has_gear(),
+            !self.fights.arrows().is_empty(),
+            !self.fights.spells().is_empty(),
+            self.fights.has_pieces(),
+            !self.marks.is_empty(),
+            self.calls != Default::default(),
+        ];
+        (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
 
     /// One of `sections`, by its place. So several threads can share the writing.
@@ -128,10 +195,7 @@ impl World {
         let (entry, site) = if place < self.parcels_at() {
             (place.min(SITES_FROM), place.saturating_sub(SITES_FROM) as u16)
         } else {
-            // Each of these is only there when there is something.
-            let there = self.optional().enumerate().filter(|(_, there)| *there);
-            let which = there.map(|(n, _)| n).nth(place - self.parcels_at()).expect("section");
-            (SITES_FROM + 1 + which, 0)
+            (self.extras()[place - self.parcels_at()], 0)
         };
         let (id, version) = LAYOUTS[entry];
         match id {
@@ -149,10 +213,24 @@ impl World {
             CARTS => self.carts.write(out),
             RAIDS => self.hours.write(out),
             FIGHTS => self.fights.write(out),
+            ORDERS => self.contracts.write(out),
+            GEAR => self.fights.write_gear(out),
+            PIECES => self.fights.write_pieces(out),
+            ARROWS => self.fights.write_arrows(out),
+            SPELLS => self.fights.write_spells(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
+            GUESTS => self.guests.put(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
+            MARKET => out.extend(self.market_state().expect("market section")),
+            CRESTS => self.crests.put(out),
+            CACHES => self.emptied.put(out),
+            LOOKS => self.looks.iter().map(|(p, look)| (*p, look.bytes())).collect::<BTreeMap<_, _>>().put(out),
             FINDS => self.finds.put(out),
+            BLUEPRINTS => self.hunts.put(out),
+            FOLK => self.folk.put(out),
+            GUILDS => self.guilds.write(out),
+            MARKS => self.marks.put(out),
             CALLS => self.calls.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
@@ -176,7 +254,21 @@ impl World {
         let round = parts.remove(&(ROUND, 0));
         let trips = parts.remove(&(TRIPS, 0));
         let parcels = parts.remove(&(PARCELS, 0));
+        let guests = parts.remove(&(GUESTS, 0));
+        let market = parts.remove(&(MARKET, 0));
+        let crests = parts.remove(&(CRESTS, 0));
+        let emptied = parts.remove(&(CACHES, 0));
+        let looks = parts.remove(&(LOOKS, 0));
         let finds = parts.remove(&(FINDS, 0));
+        let hunts = parts.remove(&(BLUEPRINTS, 0));
+        let orders = parts.remove(&(ORDERS, 0));
+        let folk = parts.remove(&(FOLK, 0));
+        let guilds = parts.remove(&(GUILDS, 0));
+        let gear = parts.remove(&(GEAR, 0));
+        let pieces = parts.remove(&(PIECES, 0));
+        let arrows = parts.remove(&(ARROWS, 0));
+        let spells = parts.remove(&(SPELLS, 0));
+        let marks = parts.remove(&(MARKS, 0));
         let calls = parts.remove(&(CALLS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
@@ -210,19 +302,68 @@ impl World {
         if let Ok(bytes) = part(FIGHTS, 0) {
             world.fights = read("fights", bytes, None, |r| Fights::read(&c, step, r))?;
         }
+        if let Some(bytes) = gear {
+            read("gear", bytes, None, |r| world.fights.read_gear(r))?;
+        }
+        if let Some(bytes) = pieces {
+            read("pieces", bytes, names, |r| world.fights.read_pieces(&c, r))?;
+        }
+        if let Some(bytes) = arrows {
+            read("arrows", bytes, None, |r| world.fights.read_arrows(step, r))?;
+        }
+        if let Some(bytes) = spells {
+            read("spells", bytes, None, |r| world.fights.read_spells(step, r))?;
+        }
+        if let Some(bytes) = looks {
+            for (player, look) in read::<BTreeMap<PlayerId, [u8; 3]>>("looks", bytes, None, Wire::get)? {
+                let look = Look::from_bytes(look).filter(|_| world.players.get(player).is_some());
+                world.looks.insert(player, look.ok_or("looks: a choice or a player that there is not")?);
+            }
+        }
         world.break_again();
+        // A save from before the foundations of the great clock may have a horse inside them.
+        world.animals.make_way(&Foundations(&world.map));
         if let Some(bytes) = trips {
             world.travel = Some(read("trips", bytes, names, |r| crate::travel::Travel::read(&world, r))?);
         }
         if let Some(bytes) = round {
             world.expedition = Some(read("round", bytes, names, |r| crate::round::Expedition::read(&world, r))?);
         }
+        if let Some(bytes) = guests {
+            world.guests = read("guests", bytes, names, |r| crate::guests::Guests::read(&world, r))?;
+        }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
+        }
+        world.read_market(market).map_err(|e| format!("market: {e}"))?;
+        if let Some(bytes) = crests {
+            world.crests = read("crests", bytes, None, Wire::get)?;
+            if world.crests.values().any(|c| !(1..=ff_api::CRESTS).contains(c)) {
+                return Err("crests: a number is out of range".into());
+            }
+        }
+        if let Some(bytes) = emptied {
+            world.emptied = read("caches", bytes, None, Wire::get)?;
         }
         if let Some(bytes) = finds {
             world.finds = read("finds", bytes, names, Wire::get)?;
             world.forget_unknown_finds();
+        }
+        if let Some(bytes) = hunts {
+            world.hunts = read("blueprints", bytes, names, Wire::get)?;
+        }
+        if let Some(bytes) = orders {
+            read("orders", bytes, names, |r| world.contracts.read(r))?;
+        }
+        if let Some(bytes) = folk {
+            world.folk = read("folk", bytes, names, Wire::get)?;
+            world.forget_old_fare();
+            if !world.folk_fits() {
+                return Err("folk: not possible".into());
+            }
+        }
+        if let Some(bytes) = marks {
+            world.marks = read("marks", bytes, None, Wire::get)?;
         }
         if let Some(bytes) = calls {
             world.calls = read("calls", bytes, names, Wire::get)?;
@@ -231,14 +372,28 @@ impl World {
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
+            let building = &world.building;
+            world.factory.level_pipes(SiteId(site), |port| building.port(&c, port).map(|p| p.pos.y));
         }
         if let Some((id, instance)) = parts.keys().next() {
             return Err(format!("section {id}/{instance} is unknown"));
+        }
+        if let Some(bytes) = guilds {
+            world.guilds = read("guilds", bytes, None, crate::guilds::Guilds::read)?;
+            if world.guilds.is_empty() || !world.guilds_fit() {
+                return Err("guilds: they don't fit to the rest".into());
+            }
         }
         if !world.sites.read(&world.building) {
             return Err("building: two teams on one site".into());
         }
         world.fits_together()?;
+        // Gear chosen before it took goods is left off. On an expedition it may be worn from the pocket, and is looked at
+        // again when a sword is drawn.
+        if world.expedition.is_none() {
+            let chosen: Vec<PlayerId> = world.fights.gear.keys().copied().collect();
+            chosen.into_iter().for_each(|id| world.take_off_missing(id));
+        }
         if world.expedition.is_some() && !world.imbalance().is_empty() {
             return Err("round: goods do not balance".into());
         }
@@ -250,8 +405,8 @@ impl World {
         if self.players.all().any(|(_, p)| self.progress.team(p.team).is_none()) {
             return Err("players: a player's team has no progress".into());
         }
-        let at = |p| self.players.get(p).map(|p| p.pos);
-        if self.fights.everybody().any(|p| at(p).is_none()) || !self.fights.fits(at) {
+        let there = |p| self.body_of(p).map(|b| b.pos);
+        if self.fights.everybody().any(|p| there(p).is_none()) || !self.fights.fits(there) {
             return Err("fights: they don't fit to the players".into());
         }
         for team in self.players.all().map(|(_, p)| p.team) {
@@ -271,16 +426,28 @@ impl World {
         }
         let free = |id| self.building.get(id).is_none() && self.animals.get(id).is_none();
         for (id, route) in self.carts.routes() {
-            let yards = route.stops.iter().all(|s| self.is_yard(s.yard, route.team));
+            // A yard of another team, where it trades, may be gone by now.
+            let traded =
+                |s: &ff_api::RouteStop| !s.load && self.building.get(s.yard).is_none_or(|b| b.team != route.team);
+            let yards = route.stops.iter().all(|s| self.is_yard(s.yard, route.team) || traded(s));
             if !yards || !free(id) || self.progress.team(route.team).is_none() {
                 return Err(format!("route {}: it doesn't fit to the rest", id.0));
+            }
+        }
+        for (yard, offer) in self.carts.offers() {
+            if !self.is_yard(yard, offer.team) {
+                return Err(format!("trade offer at {}: it doesn't fit to the rest", yard.0));
             }
         }
         if let Some((id, _)) = self.carts.all().find(|(id, _)| !free(*id) || self.carts.route(*id).is_some()) {
             return Err(format!("cart {}: its number is taken", id.0));
         }
         self.parcels_fit()?;
+        if !self.marks_fit() {
+            return Err("marks: they don't fit to the rest".into());
+        }
         self.finds_fit()?;
+        self.hunts_fit()?;
         self.calls_fit()?;
         let standing = self.players.all().filter(|(_, p)| !p.here && !p.put_away).map(|(id, _)| id);
         if !standing.eq(self.left.keys().copied()) || self.left.values().any(|left| *left > self.step) {
@@ -343,6 +510,12 @@ impl World {
             for (item, n) in &t.left {
                 add(*item, 0, &[], &[*n]);
             }
+        }
+        for (item, n) in &self.guests.brought {
+            add(*item, 0, &[*n], &[]);
+        }
+        for (item, n) in &self.guests.left {
+            add(*item, 0, &[], &[*n]);
         }
         for (item, b) in &self.balance {
             let came = [b.gathered, b.crafted, b.refunded, b.bought];

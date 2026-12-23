@@ -10,6 +10,8 @@ east, up, north from the middle of the floor, as in the content.
 import json
 import math
 
+import clock
+
 # Metres that one picture covers, see metres_per_picture in assets/style/looks.json.
 WIDE = {"oak": 1.6, "dark_oak": 1.6, "pale_oak": 1.6, "black_wood": 1.6, "clay_tile": 1.6, "green_shingle": 1.6,
         "stone": 1.8, "brick": 1.8, "slate": 1.8, "ore": 1.8, "coal": 1.8,
@@ -201,6 +203,7 @@ WORKS = {
     "shaping_bench": "sparks", "masters_hall": "sparks",
     "mill": "dust", "horse_mill": "dust", "joiner_bench": "dust", "cooperage": "dust", "grand_workshop": "dust",
     "carving_shop": "dust", "mine_head_1": "dust", "mine_head_2": "dust", "mine_head_3": "dust",
+    "deep_shaft": "dust",
 }
 
 
@@ -403,9 +406,9 @@ def newcomer(one, level):
         for i, side in enumerate((-1, 1)):
             p.part(2, (side * x * 0.6, h - 0.8, 0.0), (0.0, 0.0, side * 0.6), 2.0, 0.5 * i)
             box("iron", (side * x * 0.6 - 0.15, h - 2.0, -0.15), (side * x * 0.6 + 0.15, h - 0.8, 0.15))
-        p.part(1, (0.0, h - 0.8, -z), (0.0, 0.0, 1.0), 1.0)
+        p.part(1, (0.0, h - 0.9, -z), (0.0, 0.0, 1.0), 1.0)
         for turn in ((0.9, 0.15), (0.15, 0.9)):
-            box("bronze", (-turn[0], h - 0.8 - turn[1], -z - 0.1), (turn[0], h - 0.8 + turn[1], -z + 0.1))
+            box("bronze", (-turn[0], h - 0.9 - turn[1], -z - 0.1), (turn[0], h - 0.9 + turn[1], -z + 0.1))
     p.part()
     return p
 
@@ -590,6 +593,13 @@ def line(kind, level):
         for side in (-1, 1):
             a, b = sorted((side * 0.36, side * 0.48))
             p.box("oak", (a, -0.22, 0.0), (b, 0.09, 1.0))
+    elif kind == "track":
+        # Two iron rails on oak sleepers, low enough that everything drives over them.
+        for side in (-1, 1):
+            a, b = sorted((side * 0.42, side * 0.52))
+            p.box("iron", (a, 0.06, 0.0), (b, 0.14, 1.0))
+        for north in (0.1, 0.6) if level < 3 else (0.35,):
+            p.box("dark_oak", (-0.75, 0.0, north), (0.75, 0.06, north + 0.22))
     elif kind == "shaft":
         p.rod("iron", (0.0, 0.0, 0.0), (0.0, 0.0, 1.0), 0.09, (12, 8, 6, 4)[level])
     else:
@@ -890,6 +900,23 @@ def marks_of_new(one):
     return lines
 
 
+def sign(rows, level):
+    """A team's maker's mark on a post: the board shows it on both sides, so it reads from either way."""
+    p = Piece()
+    p.box("dark_oak", (-0.04, 0.0, -0.04), (0.04, 1.5, 0.04))
+    p.box("black_wood", (-0.3, 1.5, -0.03), (0.3, 2.1, 0.03))
+    if level < 3:
+        for row, line in enumerate(rows):
+            for column, mark in enumerate(line):
+                if mark == "#":
+                    for front in (-0.05, 0.03):
+                        # Seen from behind the columns run the other way, and the mark stays the same.
+                        east = -0.25 + 0.1 * (column if front < 0 else 4 - column)
+                        up = 1.95 - 0.1 * row
+                        p.box("white_cloth", (east, up, front), (east + 0.1, up + 0.1, front + 0.02))
+    return p
+
+
 def all_of(data, finished):
     """What `finished` lacks. Pieces: {id: (four levels, its marks)}. Same: {id: id of what is drawn in
     its place}. Goods: {item: id of its piece}."""
@@ -903,8 +930,15 @@ def all_of(data, finished):
         add(one["id"], lambda n, o=one: machine(o, n), marks_of(one["ports"]) + marks_of_tank(one) + marks_of_new(one) + marks_of_work(one))
     for one in read(data, "structures"):
         add(one["id"], lambda n, o=one: structure(o, n))
+    # The house of the great clock is nothing that anybody builds, so the content doesn't name it.
+    for name, levels, marks in clock.all_of(Piece):
+        if name not in finished:
+            pieces[name] = (levels, marks)
     for name, make in (("pipe_joint", joint), ("pipe_leg", pipe_leg), ("gauge", glass)):
         add(name, make)
+    for number, rows in json.loads((data.parent / "crests.json").read_text("utf-8")).items():
+        add(f"makers_mark_{number}", lambda n, r=rows: sign(r, n))
+    add("rail_track", lambda n: line("track", n))
     first = {}
     for one in read(data, "transports"):
         kind = one["kind"]

@@ -18,3 +18,10 @@ All numbers are starting values in `content/source/expeditions.json`. Nobody has
 - 2026-12-22: The ledger starts only when its two copies prove everything together. Two bad places in different entries mend each other. Two bad ends are refused, because one of them may have been answered already.
 - 2026-12-22: The tests of the ledger use the crates of trips and rounds. Only so the real parts are tested together. The programs still know nothing of each other.
 - 2026-12-22: Extraction maps are about 2 by 2 km (the person asked for double the size of Tarkov): 24 players and 40 minutes. The numbers are in `content/source/expeditions.json`; the map size is nowhere in the rules.
+- 2026-12-23: A guard stands at every guard spot and fights like a player with a sword, so strikes, guards and wounds are the same against it. It draws on whoever comes within 14 m and is seen, follows up to 40 m from its spot, strikes every two and a half seconds and walks back when they are gone. It holds its sword against a strike in four of ten moments, so a feint or a second try gets through. Struck down, it stays down for the round. What a fallen player leaves can be picked up as soon as the ledger has closed their trip.
+- 2026-12-23: Players are told of guards like of other bodies (numbers from 2^31 on), also while they only stand, within the sight they have of other teams. No new message. The stand-ins show them in brass.
+
+2026-12-23. What the fallen left shows to players like a parcel: all that lies at one spot is one heap, once the ledger
+has closed their trip. Anybody who finds it takes from it, whole or in part; it uses the parcel messages, no new ones.
+
+- 2026-12-23: A player sets off at the Expedition Gate. The whole bag is the kit: choosing it is choosing what to carry. In a round the use key takes from the chest within reach and leaves at a way out, and no chest screen exists. The map of the expeditions is made when the game is built (`unreal/make.py`, needs numpy and scipy).

@@ -95,10 +95,11 @@ fn equals_the_slow_reference() {
     updates[1].balance.insert("speed_pct_without_parts".into(), 120);
     // In game 0 the few machines are torn down before they have made much. The last one
     // has a sorter with two exits for what is too much.
-    // Game 2 builds too little to tell anything: a change of the content shuffled it.
-    for seed in [1].into_iter().chain(3..19).chain([102]) {
+    // Games 2, 4 and 16 build too little to tell anything: changes of the content shuffled them.
+    for seed in [1, 3].into_iter().chain(5..16).chain(17..21).chain([102]) {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
+        m.grid = true;
         m.build(&mut f, 22 + seed as usize % 16 * 3 + seed as usize % 2 * 20, &mut |change, _| {
             s.change(change);
         });
@@ -239,7 +240,10 @@ fn taking_from_every_kind_of_thing() {
                 }
             }
         }
-        assert_eq!(f.view(&c, it).unwrap().inside, [], "{}", m.id);
+        // Nobody takes out by hand what runs into a mine.
+        let mut inside = f.view(&c, it).unwrap().inside;
+        inside.retain(|i| m.floods.is_none_or(|f| f.item != i.item));
+        assert_eq!(inside, [], "{}", m.id);
         assert_eq!(f.contents(&c, it), s.contents(it));
         assert_conserved(&f, &m.id);
     }
@@ -272,10 +276,25 @@ fn taking_from_every_kind_of_thing() {
         s.tick();
     }
     assert!(!f.belt_items(EntityId(5)).is_empty());
-    for entity in (2..8).map(EntityId) {
+    for entity in [2, 3, 4, 6, 7].map(EntityId) {
         let take = SiteChange::Take { entity, item: plank, amount: 1 };
         assert_eq!(change_both(&mut f, &mut s, &c, &take, "no machine"), None);
     }
+    // Goods come off a belt, those nearest its end first, and the rest moves up.
+    let riding = f.belt_items(EntityId(5)).len() as u32;
+    let take = |amount| SiteChange::Take { entity: EntityId(5), item: plank, amount };
+    assert_eq!(change_both(&mut f, &mut s, &c, &take(riding + 1), "too many"), None);
+    for amount in [1, riding / 2] {
+        let out = change_both(&mut f, &mut s, &c, &take(amount), "off the belt").unwrap();
+        assert_eq!(out, [Stack { item: plank, amount }]);
+        assert_eq!(f.belt_items(EntityId(5)).len() as u32, riding - amount);
+        for tick in 0..2 * gap {
+            f.tick(&c);
+            s.tick();
+            assert_eq!(f.contents(&c, EntityId(5)), s.contents(EntityId(5)), "tick {tick}");
+        }
+    }
+    assert_conserved(&f, "after goods were taken off a belt");
 }
 
 /// Belts and lifts that are laid again in another kind, with goods on them, while all of it
@@ -291,6 +310,7 @@ fn relaid_belts_equal_the_slow_reference() {
     for seed in [1].into_iter().chain(3..9) {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
+        m.grid = true;
         m.build(&mut f, 30 + seed as usize * 5, &mut |change, _| {
             s.change(change);
         });
@@ -334,7 +354,8 @@ fn refitted_mines_equal_the_slow_reference() {
         .filter(|m| c.machine(*m).unwrap().kind == MachineKind::Extractor)
         .collect();
     let (mut seen, mut refitted) = (Seen::default(), 0);
-    for seed in 1..9 {
+    // Later games: new machines shuffle what the first ones build.
+    for seed in 1..16 {
         let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
         let mut m = Maker::new(&c, seed, 0);
         m.build(&mut f, 30 + seed as usize * 5, &mut |change, _| {
@@ -367,4 +388,245 @@ fn refitted_mines_equal_the_slow_reference() {
         assert_conserved(&f, &format!("seed {seed}"));
     }
     assert!(refitted > 50, "{refitted}");
+}
+
+/// Water works at many heights: intakes, mines that fill up, vats, cisterns, crosses and pumps,
+/// while pipes, shafts and switches come and go and the site is saved and loaded.
+#[test]
+fn pumps_equal_the_slow_reference() {
+    let mut c = fast(with_wide_tanks());
+    // Everything runs, only pumps need force. Water is all there is, or a little oil.
+    c.machines.iter_mut().for_each(|m| m.power_w = 0);
+    // A wheel is too weak for the large pump.
+    c.machines.iter_mut().filter(|m| m.id == "water_wheel").for_each(|m| m.generates_w = 6000);
+    let machine = |name: &str| c.find_machine(name).unwrap();
+    let line = |name: &str| c.find_transport(name).unwrap();
+    let item = |name: &str| c.find_item(name).unwrap();
+    let (mut seen, mut lifted, mut stuck, mut slowed, mut changed) = (Seen::default(), 0, 0, 0, 0);
+    let mut dug = 0;
+    // The later ones also lay the wider pipe. In them a way led through one pump twice, and
+    // something waited behind a pump that had done all it could.
+    for seed in (0..24).chain([33, 430, 505, 585]) {
+        let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
+        let m = Maker::new(&c, seed, 0);
+        let mut rng = Rng::new(seed, "pumps");
+        let (mut nodes, mut lines) = (vec![], vec![]);
+        let mut next = 0;
+        // Few and large bodies, or many small ones.
+        let size = 12 + rng.below(25);
+        let team = TeamId(1);
+        change_both(&mut f, &mut s, &c, &SiteChange::Online { team, online: seed % 4 == 0 }, "start");
+        for _ in 0..size {
+            next += 1 + rng.below(3) as u32;
+            let entity = EntityId(next);
+            let floor = [0, 0, 0, 2000, 5000, 6000, 7000, 11_000, 14_000, 30_000][rng.below(10) as usize];
+            let dig = |name: &str, what: &str| {
+                let deposit = Some(Deposit { item: item(what), purity_pct: 100 });
+                (SiteChange::AddMachine { entity, kind: machine(name), deposit, team }, machine(name))
+            };
+            let plain = |name: &str| {
+                (SiteChange::AddMachine { entity, kind: machine(name), deposit: None, team }, machine(name))
+            };
+            let junction = |name: &str| (SiteChange::AddJunction { entity, kind: line(name), team }, line(name));
+            let (change, ports) = match rng.below(16) {
+                0..2 => dig("water_intake", "water"),
+                2..4 => dig("deep_shaft", "iron_ore"),
+                4 => dig(
+                    if seed % 3 == 0 { "oil_well" } else { "water_intake" },
+                    if seed % 3 == 0 { "rock_oil" } else { "water" },
+                ),
+                5..7 => plain("cistern"),
+                7..9 => plain("boiling_vat"),
+                9 => plain("coal_engine"),
+                10 => {
+                    let (change, kind) = junction("pipe_cross");
+                    change_both(&mut f, &mut s, &c, &change, "start").unwrap();
+                    nodes.push((entity, floor, c.transport(kind).unwrap().ports.clone()));
+                    continue;
+                }
+                _ => {
+                    let (change, kind) = junction(["pump_1", "pump_2"][rng.below(2) as usize]);
+                    change_both(&mut f, &mut s, &c, &change, "start").unwrap();
+                    nodes.push((entity, floor, c.transport(kind).unwrap().ports.clone()));
+                    // Mostly a mill of its own, and some that several share.
+                    next += 1;
+                    let wheel = SiteChange::AddMachine {
+                        entity: EntityId(next),
+                        kind: machine("water_wheel"),
+                        deposit: None,
+                        team,
+                    };
+                    change_both(&mut f, &mut s, &c, &wheel, "start").unwrap();
+                    let a = PortRef { entity: EntityId(next), port: 0 };
+                    next += 1;
+                    let shaft = SiteChange::AddShaft {
+                        entity: EntityId(next),
+                        kind: line("shaft_1"),
+                        a,
+                        b: PortRef { entity, port: 2 },
+                    };
+                    change_both(&mut f, &mut s, &c, &shaft, "start").unwrap();
+                    lines.push(EntityId(next));
+                    continue;
+                }
+            };
+            change_both(&mut f, &mut s, &c, &change, "start").unwrap();
+            nodes.push((entity, floor, c.machine(ports).unwrap().ports.clone()));
+            if ports == machine("boiling_vat") {
+                let recipe = c.find_recipe(["tannin", "paper_pulp"][rng.below(2) as usize]);
+                change_both(&mut f, &mut s, &c, &SiteChange::SetRecipe { entity, recipe }, "start").unwrap();
+                for (i, n) in &c.recipe(recipe.unwrap()).unwrap().inputs {
+                    change_both(&mut f, &mut s, &c, &SiteChange::Put { entity, item: *i, amount: 8 * n }, "start");
+                }
+            }
+            if ports == machine("coal_engine") {
+                change_both(&mut f, &mut s, &c, &SiteChange::Put { entity, item: item("coal"), amount: 50 }, "start")
+                    .unwrap();
+            }
+        }
+        let pipe = |rng: &mut Rng, next: &mut u32| {
+            let mut end = |flow: Flow| {
+                let (entity, floor, ports) = &nodes[rng.below(nodes.len() as u64) as usize];
+                let fits: Vec<usize> = (0..ports.len())
+                    .filter(|i| ports[*i].kind == PortKind::Pipe && ports[*i].flow.fits(flow))
+                    .collect();
+                let port = *fits.get(rng.below(fits.len().max(1) as u64) as usize)?;
+                Some((PortRef { entity: *entity, port: port as u8 }, floor + ports[port].pos.y))
+            };
+            let ((from, mut a), (to, mut b)) = (end(Flow::Out)?, end(Flow::In)?);
+            if rng.below(60) == 0 {
+                (a, b) = (i32::MAX, i32::MIN);
+            }
+            *next += 1;
+            let kind = line(if seed < 24 { "pipe_1" } else { ["pipe_1", "pipe_2"][rng.below(2) as usize] });
+            Some(SiteChange::AddPipe { entity: EntityId(*next), kind, from, to, heights: (a, b) })
+        };
+        let pumps: Vec<EntityId> = s.entities().into_iter().filter(|e| f.power(*e).is_some()).collect();
+        for _ in 0..size * 8 {
+            if let Some(change) = pipe(&mut rng, &mut next) {
+                if change_both(&mut f, &mut s, &c, &change, "pipes").is_some() {
+                    lines.push(EntityId(next));
+                }
+            }
+        }
+        for tick in 1..=1500 {
+            let when = format!("seed {seed}, tick {tick}");
+            if tick % 500 == 0 {
+                let saved = bytes(&f, 0);
+                f = Factory::new(&c, 1);
+                f.read_site(&c, SiteId(0), &mut Reader::new(&saved)).unwrap();
+                assert_eq!(bytes(&f, 0), saved, "{when}");
+                s.new_content(&c);
+            }
+            f.tick(&c);
+            s.tick();
+            if tick % 20 == 0 || tick < 45 || tick % 500 > 480 {
+                if tick % 500 >= 20 {
+                    compare(&f, &s, &m, &when, &mut seen);
+                }
+                for e in &pumps {
+                    let state = f.view(&c, *e).map(|v| v.state);
+                    lifted += u32::from(state == Some(State::Runs));
+                    slowed += u32::from(state == Some(State::Slowed));
+                    stuck += u32::from(state == Some(State::OutputFull));
+                }
+            }
+            if rng.below(25) == 0 {
+                let change = match rng.below(7) {
+                    6 => Some(nonsense(&mut rng)),
+                    0..2 if !lines.is_empty() => {
+                        Some(SiteChange::Remove { entity: lines[rng.below(lines.len() as u64) as usize] })
+                    }
+                    2 if !pumps.is_empty() => {
+                        let entity = pumps[rng.below(pumps.len() as u64) as usize];
+                        Some(SiteChange::SetSwitch { entity, on: rng.below(3) > 0 })
+                    }
+                    3 if pumps.len() > 3 => {
+                        next += 1;
+                        let mut end = |port| PortRef { entity: pumps[rng.below(pumps.len() as u64) as usize], port };
+                        let (a, b) = (end(3), end(2));
+                        Some(SiteChange::AddShaft { entity: EntityId(next), kind: line("shaft_1"), a, b })
+                    }
+                    _ => pipe(&mut rng, &mut next),
+                };
+                if let Some(change) = change {
+                    if change_both(&mut f, &mut s, &c, &change, &when).is_some() {
+                        changed += 1;
+                        match change {
+                            SiteChange::Remove { entity } => lines.retain(|l| *l != entity),
+                            SiteChange::AddPipe { entity, .. } | SiteChange::AddShaft { entity, .. } => {
+                                lines.push(entity)
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        dug += f.flows().get(&item("iron_ore")).map_or(0, |w| w.extracted);
+        assert_conserved(&f, &format!("seed {seed}"));
+    }
+    println!("{lifted} pumps at work, {slowed} slowed, {stuck} with nobody who takes it, {changed} changes, {dug} dug");
+    assert!(lifted > 1000 && stuck > 1000 && slowed > 1000 && changed > 300 && dug > 1000);
+}
+
+/// Junctions go onto running belts.
+#[test]
+fn split_belts_equal_the_slow_reference() {
+    let c = fast(with_wide_tanks());
+    let junctions: Vec<TransportId> = (0..c.transports.len() as u16)
+        .map(TransportId)
+        .filter(|t| {
+            use TransportKind::{Merger, Post, Sorter, Splitter};
+            matches!(c.transport(*t).unwrap().kind, Splitter | Merger | Sorter | Post)
+        })
+        .collect();
+    let (mut seen, mut split, mut full) = (Seen::default(), 0, 0);
+    for seed in 1..9 {
+        let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
+        let mut m = Maker::new(&c, seed, 0);
+        m.build(&mut f, 30 + seed as usize * 5, &mut |change, _| {
+            s.change(change);
+        });
+        let mut rng = Rng::new(seed, "split");
+        let mut belts = m.lines().to_vec();
+        let mut next = 90_000;
+        for tick in 1..=1500 {
+            f.tick(&c);
+            s.tick();
+            if tick % 40 == 0 {
+                let at = rng.below(belts.len() as u64) as usize;
+                let kind = junctions[rng.below(junctions.len() as u64) as usize];
+                let t = c.transport(kind).unwrap();
+                let port = |flow| t.ports.iter().position(|p| p.flow == flow).unwrap() as u8;
+                let travel = |rng: &mut Rng| 40 + rng.below(100) as u32;
+                let change = SiteChange::Split {
+                    entity: belts[at],
+                    junction: EntityId(next + 1),
+                    kind,
+                    inlet: port(Flow::In),
+                    outlet: port(Flow::Out),
+                    first: EntityId(next + 2),
+                    second: EntityId(next + 3),
+                    travel_first: travel(&mut rng),
+                    travel_second: travel(&mut rng),
+                };
+                next += 3;
+                let fast_one = f.change(&c, SiteId(0), &change);
+                assert_eq!(fast_one.is_ok(), s.allows(&change), "seed {seed}, tick {tick}: {change:?}");
+                if let Ok(out) = fast_one {
+                    assert_eq!(out, s.change(&change), "seed {seed}, tick {tick}");
+                    belts[at] = EntityId(next - 1);
+                    belts.push(EntityId(next));
+                    split += 1;
+                    full += u32::from(!f.belt_items(EntityId(next)).is_empty());
+                }
+            }
+            if tick % 3 == 0 {
+                compare(&f, &s, &m, &format!("seed {seed}, tick {tick}"), &mut seen);
+            }
+        }
+        assert_conserved(&f, &format!("seed {seed}"));
+    }
+    assert!(split > 50 && full > 10, "{split} {full}");
 }

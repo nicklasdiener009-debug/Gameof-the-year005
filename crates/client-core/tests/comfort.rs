@@ -136,6 +136,16 @@ fn the_use_key_gets_on_a_horse_and_off_again() {
         me.c.handle([at[0], at[1] + 1700.0, at[2]], way, Some(Fingers::default()), 0.0).0.use_would
     };
     assert_eq!(would(&mut me, [0.0, -600.0, 1800.0]), Use::GetOn);
+    // A click opens what it carries.
+    let click = |me: &mut Hands, way: [f64; 3]| {
+        let at = me.c.me().feet;
+        let fingers = Fingers { held: key::PLACE, pressed: key::PLACE, raise: 0 };
+        me.c.handle([at[0], at[1] + 1700.0, at[2]], way, Some(fingers), 0.0).1
+    };
+    assert!(click(&mut me, [0.0, -600.0, 1800.0]).contains(&Felt::Uses(horse)));
+    assert!(!click(&mut me, [1.0, -1.0, 0.0]).contains(&Felt::Uses(horse)), "looking away");
+    let eyes = |me: &mut Hands| me.c.eyes(5.0, 0.0, 0).height - me.c.me().feet[1] / 1000.0;
+    let on_foot = eyes(&mut me);
     let press = |me: &mut Hands, way: [f64; 3]| {
         for pressed in [key::USE, 0] {
             let at = me.c.me().feet;
@@ -146,6 +156,8 @@ fn the_use_key_gets_on_a_horse_and_off_again() {
     press(&mut me, [0.0, -600.0, 1800.0]);
     assert_eq!(me.c.me().riding, Some(horse), "{:?}", me.c.notes());
     me.rest(2);
+    assert!(eyes(&mut me) - on_foot > 0.4, "from the saddle one sees farther");
+    assert!(click(&mut me, [1.0, -1.0, 0.0]).contains(&Felt::Uses(horse)), "the own saddlebags");
     assert_eq!(would(&mut me, [1.0, -1.0, 0.0]), Use::GetOff);
     press(&mut me, [1.0, -1.0, 0.0]);
     assert_eq!(me.c.me().riding, None, "{:?}", me.c.notes());
@@ -614,4 +626,47 @@ fn a_faster_belt_in_hand_takes_the_place_of_a_slower_one() {
     h.rest(1);
     assert!(line(&h).is_empty(), "{:?}", h.all());
     assert_eq!(h.all().len(), 2);
+}
+
+#[test]
+fn the_use_key_takes_the_goods_off_a_belt() {
+    let mut me = Hands::new();
+    let chest = me.machine("chest", 0, 4000);
+    let splitter = {
+        let feet = me.c.me().pos;
+        let id = me.c.content().find_transport("splitter").unwrap();
+        let pos = Pos::new(feet.x, feet.y + 500, feet.z + 10_000);
+        me.act(PlayerCommand::Place { kind: BuildKind::Junction { id }, pos, turn: QuarterTurn::default() });
+        me.all().last().unwrap().0
+    };
+    let c = me.c.content().clone();
+    let port = |me: &Hands, entity, flow| {
+        let is = |p: &u8| {
+            let found = me.c.building().port(&c, ff_api::PortRef { entity, port: *p });
+            found.is_some_and(|f| f.kind == ff_content::PortKind::Belt && f.flow == flow)
+        };
+        ff_api::PortRef { entity, port: (0..20).find(is).unwrap() }
+    };
+    let (from, to) = (port(&me, chest, ff_content::Flow::Out), port(&me, splitter, ff_content::Flow::In));
+    let kind = c.find_transport("belt_1").unwrap();
+    me.act(PlayerCommand::PlaceLine { kind, from, to, via: vec![] });
+    let (belt, shape) = me.all().pop().unwrap();
+    let plank = c.find_item("plank").unwrap();
+    me.act(PlayerCommand::Put { entity: chest, item: plank, amount: 3 });
+    me.rest(20);
+    // From above the middle of the belt.
+    let Shape::Line { points, .. } = shape else { panic!() };
+    me.at = [0, 2].map(|i| {
+        let (a, b) = (points[0], points[points.len() - 1]);
+        f64::from([a.x + b.x, a.y, a.z + b.z][i]) / 2.0
+    });
+    let seen = me.frame(0);
+    assert_eq!((seen.hit.and_then(|h| h.entity), seen.use_would), (Some(belt), Use::Take));
+    me.felt.clear();
+    me.press(key::USE);
+    me.c.update(FRAME);
+    assert!(me.c.notes().iter().any(|n| matches!(n, Note::Done { .. })));
+    // The splitter keeps one, the belt had the rest; and a belt opens no screen.
+    assert_eq!(me.frame(0).use_would, Use::Nothing);
+    assert!(!me.felt.contains(&Felt::Uses(belt)), "{:?}", me.felt);
 }
