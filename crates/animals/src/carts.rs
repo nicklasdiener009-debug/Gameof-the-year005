@@ -1,7 +1,8 @@
-//! Horse carts that drive a fixed route by themselves.
+//! Horse carts, rail carts and river barges that drive a fixed route by themselves.
 //!
-//! A route goes round through two to eight stops, each at a yard where carts load or
-//! unload. A yard is a store of the factory, so belts fill and empty it all the time, and
+//! A route goes round through two to eight stops, each at a yard where they load or
+//! unload. All yards of a route are of one kind: cart yards, rail yards or river docks.
+//! A yard is a store of the factory, so belts fill and empty it all the time, and
 //! the whole load changes hands at the end of a short stop.
 //!
 //! Nothing here asks whether a player is near. A cart on the road has only the tick at
@@ -12,7 +13,7 @@
 use crate::{gait, Luggage};
 use ff_api::{EntityId, Ground, Refusal, RouteStop, Solids, Stack, TeamId};
 use ff_base::{wire_enum, Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
-use ff_content::{Amounts, Content, ItemId, TransportId, TransportKind};
+use ff_content::{Amounts, Content, ItemId, MachineId, TransportId, TransportKind};
 use std::collections::BTreeMap;
 
 /// The shortest way between two yards takes 20 seconds. See docs/plan/SIMULATION.md.
@@ -29,8 +30,14 @@ pub const MOST_VIA: usize = 16;
 pub const LONGEST_MM: u64 = 10_000_000;
 /// The road is checked this often. Less than the length of a cart, so nothing is missed.
 const LOOK_MM: u64 = 1000;
-/// The machine at which carts load and unload.
+/// The machine at which horse carts load and unload.
 pub const YARD: &str = "cart_stop";
+/// Each kind of vehicle, and the machine at which it loads and unloads.
+pub const YARDS: [(TransportKind, &str); 3] =
+    [(TransportKind::Cart, YARD), (TransportKind::Rail, "rail_station"), (TransportKind::Boat, "river_dock")];
+/// How steep the way may be, as height for 100 of length: about 40 degrees for a horse, 14 for rails.
+const STEEPEST_ROAD: u64 = 84;
+const STEEPEST_RAIL: u64 = 25;
 /// Around a yard nothing is in the way: carts find their place there.
 const YARD_ROOM_MM: u64 = 3000;
 
@@ -39,6 +46,15 @@ pub trait Built {
     /// Where a yard of the asking team stands, or why it can't be used.
     fn yard(&self, entity: EntityId) -> Result<Pos, Refusal>;
     fn distance(&self, entity: EntityId, from: Pos) -> u64;
+    /// Which vehicles load there.
+    fn way(&self, entity: EntityId) -> TransportKind;
+    /// How high the water stands at this place, if there is any.
+    fn water(&self, x: i32, z: i32) -> Option<i32>;
+}
+
+/// Which vehicles load at this machine, if any do.
+pub fn yard_kind(content: &Content, machine: MachineId) -> Option<TransportKind> {
+    YARDS.iter().find(|(_, id)| content.find_machine(id) == Some(machine)).map(|y| y.0)
 }
 
 /// The numbers from the content's balance.
@@ -97,8 +113,9 @@ pub struct Carts {
     all: BTreeMap<EntityId, Cart>,
 }
 
+/// Whether this drives routes: a cart, a rail cart or a barge.
 pub fn is_cart(content: &Content, kind: TransportId) -> bool {
-    content.transport(kind).is_some_and(|t| t.kind == TransportKind::Cart)
+    content.transport(kind).is_some_and(|t| YARDS.iter().any(|y| y.0 == t.kind))
 }
 
 fn length(road: &[Pos]) -> u64 {
@@ -121,8 +138,8 @@ fn along(road: &[Pos], mut mm: u64) -> (Pos, Pos) {
     (road.last().copied().unwrap_or_default(), Pos::default())
 }
 
-/// Whether carts get along the road between two yards: inside the map, not too steep, and
-/// past everything that is built.
+/// Whether the vehicle of these yards gets from one to the other: inside the map, not too
+/// steep, past everything that is built, and for a barge on water all the way.
 pub fn road_free(
     road: &[Pos],
     ends: [EntityId; 2],
@@ -131,23 +148,35 @@ pub fn road_free(
     solids: &dyn Solids,
 ) -> bool {
     let skip = |p| ends.iter().any(|e| built.distance(*e, p) <= YARD_ROOM_MM);
+    let way = built.way(ends[0]);
+    let steepest = if way == TransportKind::Rail { STEEPEST_RAIL } else { STEEPEST_ROAD };
     let mut before: Option<Pos> = None;
     let long = length(road);
-    (0..=long.div_ceil(LOOK_MM)).all(|k| {
+    let mut wet = false;
+    let free = (0..=long.div_ceil(LOOK_MM)).all(|k| {
         let (p, _) = along(road, (k * LOOK_MM).min(long));
         if !ground.inside(p.x, p.z) {
             return false;
         }
-        let here = Pos { y: ground.height(p.x, p.z), ..p };
-        // As steep as a horse still goes: about 40 degrees.
+        let water = built.water(p.x, p.z);
+        wet |= water.is_some();
+        if way == TransportKind::Boat && water.is_none() && !skip(Pos { y: ground.height(p.x, p.z), ..p }) {
+            return false;
+        }
+        // A barge floats; everything else is on the land.
+        let under = ground.height(p.x, p.z);
+        let here = Pos { y: if way == TransportKind::Boat { water.unwrap_or(under) } else { under }, ..p };
         let flat = before.is_none_or(|b| {
             let far = Pos { y: 0, ..b }.distance(Pos { y: 0, ..here }).max(LOOK_MM / 2);
-            u64::from(b.y.abs_diff(here.y)) * 100 <= far * 84
+            u64::from(b.y.abs_diff(here.y)) * 100 <= far * steepest
         });
-        before = Some(here);
+        // A barge has no slope between the dock on the bank and the water.
+        before = (way != TransportKind::Boat || water.is_some()).then_some(here);
         // Kerbs and floors that lie on the ground don't stop it.
         flat && (skip(here) || gait::room(Pos { y: here.y.saturating_add(gait::STAIR_MM), ..here }, solids))
-    })
+    });
+    // Two docks side by side on dry land are no river.
+    free && (way != TransportKind::Boat || wet || ends[0] == ends[1])
 }
 
 /// Checks a round of stops and gives it with its roads. The points of its roads lie on the
@@ -169,6 +198,11 @@ pub fn plan(
         p.y = ground.height(p.x, p.z);
     }
     let roads = Carts::roads(&stops, &|yard| built.yard(yard))?;
+    // One round is for one kind of vehicle.
+    let one = stops.first().map(|s| built.way(s.yard));
+    if stops.iter().any(|s| Some(built.way(s.yard)) != one) {
+        return Err(Refusal::NotPossibleHere {});
+    }
     let ends = |i: usize| [stops[i].yard, stops[(i + 1) % stops.len()].yard];
     if !roads.iter().enumerate().all(|(i, road)| road_free(road, ends(i), built, ground, solids)) {
         return Err(Refusal::Blocked {});

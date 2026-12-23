@@ -102,6 +102,31 @@ impl Belt {
         }
     }
 
+    /// The goods of this belt for two that take its place, the second one first: goods
+    /// within `second` ticks of the end go on it.
+    pub fn halved(&self, second: u32, now: u64) -> [Vec<(ItemId, u32)>; 2] {
+        let cut = self.travel.saturating_sub(second);
+        let (ahead, behind): (Vec<_>, Vec<_>) = self.items(now).partition(|(_, p)| *p >= cut);
+        [ahead.into_iter().map(|(i, p)| (i, p - cut)).collect(), behind]
+    }
+
+    /// Takes over goods of a longer belt, first the foremost, each as far along as it says.
+    /// Gives back those for which there is no room.
+    pub fn take_over(&mut self, goods: impl IntoIterator<Item = (ItemId, u32)>, now: u64) -> Vec<ItemId> {
+        let (gap, mut most, mut out) = (u64::from(self.gap), Some(u64::from(self.travel)), vec![]);
+        for (item, travelled) in goods {
+            match most {
+                Some(room) => {
+                    let p = u64::from(travelled).min(room).min(now);
+                    self.riders.push_back(Rider::new(item, now - p));
+                    most = p.checked_sub(gap);
+                }
+                None => out.push(item),
+            }
+        }
+        out
+    }
+
     /// Items with the ticks they have travelled, from the end to the start.
     pub fn items(&self, now: u64) -> impl Iterator<Item = (ItemId, u32)> + '_ {
         self.riders.iter().enumerate().map(move |(i, r)| (r.item(), self.travelled(i as u64, *r, now)))

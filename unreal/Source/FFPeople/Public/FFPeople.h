@@ -40,6 +40,8 @@ private:
 	bool Load();
 	void OnFrame(const FfFrame& Frame);
 	USkeletalMeshComponent* NewBody(USkeletalMesh* Mesh);
+	/// Something that is worn over a body and moves with it. Hidden.
+	USkeletalMeshComponent* NewWorn(USkeletalMeshComponent* Body);
 	UStaticMeshComponent* NewTool();
 	/// What is drawn for an item in somebody's hand, or null.
 	UStaticMesh* InHand(const UFFLinkSubsystem& Link, int32 Item);
@@ -47,12 +49,27 @@ private:
 	void Remember(const FfFrame& Frame);
 	int32 TakeBody();
 	void Leave(FPerson& One);
+	/// The mesh of a weapon as the fight rules count them, or null for fists.
+	UStaticMesh* Weapon(uint32 Which) const;
+	/// The team's cloth, and the armour that somebody who fights wears.
+	void Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], bool bNear);
 	void Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 	void DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 
 	/// Near, farther, far.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Meshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> Hammer;
+	/// Longsword, axe, mace, dagger.
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Weapons;
+	/// The team's cloth: the kerchief of work clothes, and on the left hip over armour.
+	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Sashes;
+	UPROPERTY() TObjectPtr<USkeletalMesh> Kerchief;
+	UPROPERTY() TObjectPtr<USkeletalMesh> HipCloth;
+	/// The near body without its cap, for those who wear something on the head; or null.
+	UPROPERTY() TObjectPtr<USkeletalMesh> Bare;
+	/// Padded, riveted and plate, each for head, body and limbs; and what each body has on, three a body.
+	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Armour;
+	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Worn;
 	/// By item, as far as somebody held it. Null when the pack has none.
 	UPROPERTY() TMap<int32, TObjectPtr<UStaticMesh>> Held;
 	/// Bodies with what they hold in the right hand; those that nobody uses are hidden.

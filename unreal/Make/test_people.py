@@ -4,6 +4,7 @@ The movements are made up here, simple ones on a simple skeleton: the real ones 
 """
 import json
 import math
+import re
 import struct
 import subprocess
 import tempfile
@@ -158,6 +159,18 @@ class People(unittest.TestCase):
         done = self.ran(what, rate)
         self.assertEqual(done.returncode, 0, done.stderr)
         return json.loads(done.stdout)
+
+    def test_a_weapon_is_where_the_rules_have_it(self):
+        fought = self.measured("fight")
+        self.assertLess(fought["off"], 0.03)     # the grip, metres
+        self.assertLess(fought["turned"], 0.02)  # the blade, radians
+        self.assertLess(fought["hands"], 0.35)   # both hands on one weapon
+        rules = {row["id"]: row["value"] for row in json.loads((UNREAL.parent / "content/data/balance/fights.json").read_text())}
+        code = (SOURCE / "FFDoings.h").read_text()
+        for name, key, part in (("ShoulderHigh", "shoulder_height", 1000), ("HandAway", "hand_distance", 1000), ("HandTurn", "hand_yaw_pct", 100),
+                                ("HandRise", "hand_pitch_pct", 100), ("HandLower", "hand_pitch_offset", 1)):
+            found = re.search(rf"\b{name} = (-?[0-9.]+)f?[,;]", code)
+            self.assertEqual(float(found.group(1)), rules[f"fight_arms_{key}"] / part, name)
 
     def test_a_long_walk(self):
         """Starts, stops, curves, sideways, back, work, a load and a leap."""
