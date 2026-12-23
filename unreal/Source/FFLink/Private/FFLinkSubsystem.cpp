@@ -38,7 +38,12 @@ FFFWayIn FFFWayIn::Menu()
 	FFFWayIn In;
 	In.bMenu = true;
 	In.Prepared = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/menu.json"));
-	FParse::Value(FCommandLine::Get(), TEXT("FFMap="), In.Map);
+	if (!FParse::Value(FCommandLine::Get(), TEXT("FFMap="), In.Map))
+	{
+		// The game's own land, which unreal/make.py puts there. Without it there is only a small made-up one.
+		const FString Home = FPaths::ProjectDir() / TEXT("Data/Made/world.ffmap");
+		In.Map = FPaths::FileExists(Home) ? Home : FString();
+	}
 	return In;
 }
 

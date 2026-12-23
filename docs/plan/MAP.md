@@ -42,6 +42,9 @@ commands (`crates/api`), in fixed steps.
 | Horse carts, rail carts, barges and finding their way | `crates/animals/src/carts.rs`, `crates/world/src/carts.rs` |
 | Sword fights online | `crates/server/src/fights.rs`, `crates/client-core/src/fights.rs`, `crates/protocol/src/fight.rs` |
 | Game data | edit `content/source/`, then `python3 content/source/build.py` writes `content/data/` |
+| The start of a real game, played by two on the real land | `crates/server/tests/whole_game.rs` (by hand, needs the map pack: `FF_MAP`) |
+| What stands on a land from the start, drawn | `ff_buildings` in `ff_client.h`, `unreal/Source/FFWorld/Private/FFBlocks.cpp`; anew after each crossing |
+| Which land a game from the main menu gets | `unreal/Data/Made/world.ffmap` (put there by `make.py library`), else a small made-up one: `FFLinkSubsystem.cpp` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
 | Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; draft extraction maps: `world/build_extraction.py` |
 

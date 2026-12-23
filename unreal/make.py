@@ -185,10 +185,25 @@ def expedition_land(core):
         print("make.py: no map of the expeditions (world/build_abbey.py needs numpy and scipy): nobody can set off")
 
 
+def home_land(core):
+    """The game's own land, for every game that begins in the main menu. Not in git. Made once, in four minutes; a new one
+    is made only when the old file is deleted."""
+    source = core / "client/world/maps/world.ffmap"
+    if not source.exists():
+        source.parent.mkdir(parents=True, exist_ok=True)
+        if subprocess.run([sys.executable, str(core / "world/build_map.py"), str(source)]).returncode:
+            print("make.py: no land of the game (world/build_map.py needs numpy and scipy): the menu plays on a small made-up one")
+            return
+    for file in (source, source.with_suffix(".ffblocks")):
+        if file.exists():
+            shutil.copyfile(file, HERE / "Data/Made" / file.name)
+
+
 def library():
     """The game's library: crates/client-lib, with the menus in it."""
     core = Path(os.environ.get("FF_CORE", ROOT))
     expedition_land(core)
+    home_land(core)
     file = {"Mac": "libff_game.dylib", "Win64": "ff_game.dll", "Linux": "libff_game.so"}[SYSTEM]
     target = HERE / "Library" / SYSTEM / file
     if not shutil.which("cargo"):
