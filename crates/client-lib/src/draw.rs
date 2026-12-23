@@ -82,6 +82,8 @@ struct Known {
 
 /// A sign is drawn as a thing of its own, under the number of its machine with this bit.
 const SIGN: u32 = 1 << 31;
+/// Numbers in the scene for what belongs to the land: far above any that a world gives out.
+const OLD_MACHINES: u32 = 0xf000_0000;
 
 impl Drawing {
     /// `marks` is the text that `ff_drawing::read` explains.
@@ -108,6 +110,9 @@ impl Drawing {
         let (tick, part) = client.moment();
         let first = self.tick.is_none();
         gone.iter().for_each(|&e| self.take_away(e));
+        if first {
+            self.stand_old_machines(client);
+        }
         let mut new: Vec<(EntityId, &Shape)> = if first {
             client.building().all().map(|(e, b)| (e, &b.shape)).collect()
         } else {
@@ -242,6 +247,22 @@ impl Drawing {
             });
         }
         out
+    }
+
+    /// The broken machines of the land, which stand there from the start. Stand-ins: a machine
+    /// that there is a model for, at rest and turned by where it lies.
+    fn stand_old_machines(&mut self, client: &Client) {
+        let models: Vec<u32> = client.content().machines.iter().filter_map(|m| self.scene.model(&m.id)).collect();
+        if models.is_empty() {
+            return;
+        }
+        for (n, place) in client.land().old_machines().enumerate() {
+            let any = place.x.unsigned_abs().wrapping_mul(31).wrapping_add(place.z.unsigned_abs()) as usize;
+            let y = client.land().height(place.x, place.z);
+            let at = Vec3::new(place.x as f32 / 1000.0, y as f32 / 1000.0, place.z as f32 / 1000.0);
+            let turn = (any % 360) as f32 * std::f32::consts::PI / 180.0;
+            self.scene.build_structure(OLD_MACHINES + n as u32, models[any % models.len()], at, turn);
+        }
     }
 
     fn take_away(&mut self, entity: EntityId) {

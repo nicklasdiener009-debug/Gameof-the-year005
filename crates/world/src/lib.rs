@@ -3,12 +3,14 @@
 //! `lib.rs` holds the world and its clock, `commands.rs` what commands do, `mounts.rs`
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
 //! taking down many things at once and what waits then, `sites.rs` whose site is whose,
+//! `blueprints.rs` old machines that give plans,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
 //! `market.rs` the prices at the Market Hall, `fights.rs` who fights whom, `finds.rs` the very rare finds,
 //! `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
+mod blueprints;
 mod caches;
 mod carts;
 mod commands;
@@ -29,6 +31,7 @@ mod state;
 mod travel;
 mod walls;
 
+pub use blueprints::Hunt;
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use finds::{Find, Finds};
 pub use market::{MarketGood, MarketView};
@@ -77,6 +80,7 @@ pub struct World {
     market: Option<ff_economy::Market>,
     crests: BTreeMap<TeamId, u8>,
     finds: Finds,
+    hunts: blueprints::Hunts,
     sites: Sites,
     hours: RaidHours,
     expedition: Option<round::Expedition>,
@@ -122,6 +126,7 @@ impl World {
             market,
             crests: BTreeMap::new(),
             finds: Finds::default(),
+            hunts: BTreeMap::new(),
             sites,
             hours,
             expedition: None,
@@ -201,6 +206,7 @@ impl World {
             self.tick_raiders();
             self.tick_finds();
         }
+        self.hunt_blueprints();
     }
 
     pub fn step(&self) -> u64 {

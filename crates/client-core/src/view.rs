@@ -226,6 +226,10 @@ pub struct View {
     pub offers: BTreeMap<EntityId, OfferSeen>,
     /// Those of the own team in sight.
     pub parcels: BTreeMap<EntityId, Parcel>,
+    /// The old machines the team has learned from, by x and z.
+    pub searched: BTreeSet<(i32, i32)>,
+    /// The one the player stands at, and how far the search is in percent.
+    pub searching: Option<((i32, i32), u8)>,
     pub building: Building,
     /// The same things to point at, and what the player holds.
     pub hands: Hands,
@@ -279,6 +283,8 @@ impl View {
             routes: BTreeMap::new(),
             offers: BTreeMap::new(),
             parcels: BTreeMap::new(),
+            searched: BTreeSet::new(),
+            searching: None,
             vehicles: vec![],
             building: Building::new(),
             hands: Hands::default(),

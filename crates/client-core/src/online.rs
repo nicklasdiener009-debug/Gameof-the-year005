@@ -595,6 +595,10 @@ impl Online {
                 gone.iter().for_each(|e| drop(view.routes.remove(e)));
                 view.routes.extend(list.into_iter().map(|r| (r.entity, r.stops)));
             }
+            ServerMessage::OldMachines { searched, at, percent } => {
+                view.searched = searched.into_iter().collect();
+                view.searching = at.map(|at| (at, percent));
+            }
             ServerMessage::Parcels { list, gone } => {
                 gone.iter().for_each(|e| drop(view.parcels.remove(e)));
                 for mut parcel in list {
@@ -699,6 +703,8 @@ impl Online {
         view.offers.clear();
         view.parcels.clear();
         view.finds.clear();
+        view.searched.clear();
+        view.searching = None;
         self.asked.clear();
         self.sent_sites.clear();
         self.old = view.building.all().map(|(e, _)| e).collect();

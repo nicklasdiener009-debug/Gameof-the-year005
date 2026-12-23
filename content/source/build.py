@@ -367,6 +367,9 @@ balance+=[{"id":"wall_store_full_hours","value":24,"unit":"hours","min":12,"max"
  {"id":"water_wheels_per_river_site","value":8,"unit":"wheels","min":2,"max":30,"note":"Keeps horse mills, windmills and engines useful."}]
 balance+=[{"id":f"team_delivery_pct_{s['players']}","value":s["delivery_pct"],"unit":"percent","min":10,"max":100,"note":"What a team of this size delivers of the full amount for a stage."} for s in json.loads((H/"team_sizes.json").read_text())["sizes"]]
 balance+=[{"id":"alternate_choices_per_find","value":3,"unit":"recipes","min":2,"max":4,"note":"A find shows this many recipes, the player keeps one."}]
+balance+=[{"id":"blueprint_search_seconds","value":30,"unit":"seconds","min":5,"max":600,"note":"So long one stays by an old machine to work out its plan. Each more member of the team there counts as much."},
+          {"id":"blueprint_reach_m","value":8,"unit":"metres","min":2,"max":30,"note":"So near the old machine one has to be."},
+          {"id":"blueprint_most_helpers","value":4,"unit":"players","min":1,"max":8,"note":"More than this don't search faster."}]
 balance+=[{"id":"sites_per_team","value":5,"unit":"sites","min":1,"max":20,"note":"The one where the team begins counts."},
  {"id":"traps_per_site","value":4,"unit":"traps","min":1,"max":12,"note":"Spike beds and snares together."},
  {"id":"spike_wound_pct","value":20,"unit":"percent_of_life","min":5,"max":40,"note":"It never takes the last of anybody's life."},

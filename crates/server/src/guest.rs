@@ -183,6 +183,8 @@ pub struct Guest {
     told: Option<TeamNews>,
     /// The finds, as it was told.
     finds: Vec<FindSeen>,
+    /// What was told of old machines.
+    old_machines: ServerMessage,
     /// See `fights::fighters`.
     fights_over: u32,
     /// The last `Health`; none yet is a whole one.
@@ -209,6 +211,11 @@ fn finds_for(world: &World, team: TeamId) -> Vec<FindSeen> {
         })
     };
     world.finds().iter().filter_map(seen).collect()
+}
+
+fn old_machines(hunt: Option<&ff_world::Hunt>, at: Option<((i32, i32), u8)>) -> ServerMessage {
+    let searched = hunt.map_or(vec![], |h| h.searched.iter().copied().collect());
+    ServerMessage::OldMachines { searched, at: at.map(|a| a.0), percent: at.map_or(0, |a| a.1) }
 }
 
 fn team_news(game: &Game, team: TeamId) -> TeamNews {
@@ -295,6 +302,7 @@ impl Guest {
             bag: None,
             unlocks: 0,
             told: None,
+            old_machines: old_machines(None, None),
             fights_over: 0,
             health: None,
             finds: vec![],
@@ -387,6 +395,11 @@ impl Guest {
         if self.finds != finds {
             self.finds.clone_from(&finds);
             out.push(ServerMessage::Finds { list: finds });
+        }
+        let old = old_machines(world.hunt(self.team), world.searching(self.player));
+        if self.old_machines != old {
+            self.old_machines = old.clone();
+            out.push(old);
         }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));

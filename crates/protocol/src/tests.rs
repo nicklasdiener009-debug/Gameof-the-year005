@@ -320,6 +320,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![34, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 1, 3, 60, 0, 5],
         ),
+        (
+            OldMachines { searched: vec![(1, -1)], at: Some((2, 3)), percent: 40 },
+            Reliable,
+            vec![40, 1, 2, 1, 1, 4, 6, 40],
+        ),
     ]
 }
 

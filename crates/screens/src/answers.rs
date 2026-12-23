@@ -49,6 +49,7 @@ impl Screens {
             }
             "raid_report" => self.game.raid_report.as_ref().map(|r| json!(r)),
             "clocks" => Some(self.clocks()),
+            "old_machine" => Some(json!(self.game.old_machine)),
             "land" => Some(json!(self.game.land)),
             "map" => Some(json!(self.game.around)),
             "finds" => Some(json!({"me": self.game.around.me, "list": self.game.finds})),

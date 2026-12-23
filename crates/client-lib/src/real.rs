@@ -93,6 +93,7 @@ impl Door for Real<'_> {
         match question["ask"].as_str() {
             Some("land") => screens.game.land = land(self.client),
             Some("map" | "factory") => screens.game.around = around(self.client),
+            Some("old_machine") => screens.game.old_machine = old_machine(self.client),
             // A lesson points the way to veins and fields.
             Some("lesson") => {
                 if screens.game.land.ore.is_empty() {
@@ -348,6 +349,25 @@ fn land(client: &Client) -> map::Land {
     });
     let side = metres(-2 * land.land().corner_mm());
     map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }
+}
+
+/// Metres within which an old machine is noticed.
+const NOTICED_M: f64 = 200.0;
+
+fn old_machine(client: &Client) -> Option<map::OldMachine> {
+    let me = client.me().feet;
+    let (x, z) = (me[0] / 1000.0, me[2] / 1000.0);
+    let unsearched = client.land().old_machines().filter(|p| !client.searched().contains(&(p.x, p.z)));
+    let apart = |p: &&ff_terrain::Place| (metres(p.x) - x).hypot(metres(p.z) - z);
+    let nearest = unsearched.min_by(|a, b| apart(a).total_cmp(&apart(b)))?;
+    let studied = client.searching().filter(|(at, _)| *at == (nearest.x, nearest.z));
+    (studied.is_some() || apart(&nearest) <= NOTICED_M).then(|| map::OldMachine {
+        kind: nearest.kind.clone(),
+        dx: metres(nearest.x) - x,
+        dz: metres(nearest.z) - z,
+        there: studied.is_some(),
+        percent: studied.map_or(0.0, |s| s.1.into()),
+    })
 }
 
 fn somebody(feet: [f64; 3], turn: u16) -> map::Somebody {

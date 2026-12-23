@@ -111,6 +111,9 @@ messages! {
         /// All the very rare finds there are just now, whenever anything about them changes.
         /// Everybody learns of them, wherever they are.
         34 Finds { list: Vec<FindSeen> } Reliable 512;
+        /// The old machines the team has learned from, by x and z, and the one this player
+        /// stands at with how far the search is in percent, whenever that changes.
+        40 OldMachines { searched: Vec<(i32, i32)>, at: Option<(i32, i32)>, percent: u8 } Reliable 16 * 1024;
     }
 }
 
@@ -588,6 +591,7 @@ impl ServerMessage {
             }
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Finds { list } => list.len() <= MOST_FINDS && list.iter().all(|f| f.percent <= 100),
+            Self::OldMachines { searched, percent, .. } => searched.len() <= MOST_ENTRIES && *percent <= 100,
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
                 let n = &news;

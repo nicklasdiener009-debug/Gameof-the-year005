@@ -44,11 +44,13 @@ const CRESTS: u32 = 22;
 const CACHES: u32 = 27;
 /// How players have chosen to look. Only there when somebody has chosen.
 const LOOKS: u32 = 26;
+/// What teams have learned from old machines. Worlds from before have none.
+const BLUEPRINTS: u32 = 24;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 18] = [
+const LAYOUTS: [(u32, u16); 19] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -67,6 +69,7 @@ const LAYOUTS: [(u32, u16); 18] = [
     (CACHES, 1),
     (LOOKS, 1),
     (FINDS, 1),
+    (BLUEPRINTS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -131,6 +134,7 @@ impl World {
             !self.emptied.is_empty(),
             !self.looks.is_empty(),
             self.finds != Default::default(),
+            !self.hunts.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -168,6 +172,7 @@ impl World {
             CACHES => self.emptied.put(out),
             LOOKS => self.looks.iter().map(|(p, look)| (*p, look.bytes())).collect::<BTreeMap<_, _>>().put(out),
             FINDS => self.finds.put(out),
+            BLUEPRINTS => self.hunts.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -195,6 +200,7 @@ impl World {
         let emptied = parts.remove(&(CACHES, 0));
         let looks = parts.remove(&(LOOKS, 0));
         let finds = parts.remove(&(FINDS, 0));
+        let hunts = parts.remove(&(BLUEPRINTS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -256,6 +262,9 @@ impl World {
         if let Some(bytes) = finds {
             world.finds = read("finds", bytes, names, Wire::get)?;
             world.forget_unknown_finds();
+        }
+        if let Some(bytes) = hunts {
+            world.hunts = read("blueprints", bytes, names, Wire::get)?;
         }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
@@ -320,6 +329,7 @@ impl World {
         }
         self.parcels_fit()?;
         self.finds_fit()?;
+        self.hunts_fit()?;
         let standing = self.players.all().filter(|(_, p)| !p.here && !p.put_away).map(|(id, _)| id);
         if !standing.eq(self.left.keys().copied()) || self.left.values().any(|left| *left > self.step) {
             return Err("players: it is not clear who is away since when".into());

@@ -77,6 +77,21 @@ pub struct Find {
     pub left: u32,
 }
 
+/// The nearest old machine that the team has not learned from, when it is near.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct OldMachine {
+    /// The kind of its place: "old_workshop", "wreck" or "ruin".
+    pub kind: String,
+    /// Metres from the player.
+    pub dx: f64,
+    pub dz: f64,
+    /// The player stands at it.
+    pub there: bool,
+    /// How far the search is. 100: nothing the team could make of it yet.
+    pub percent: f64,
+}
+
 /// What changes. Nobody of another team is ever in here.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]

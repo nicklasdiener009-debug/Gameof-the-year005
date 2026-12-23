@@ -53,7 +53,7 @@ use ff_protocol::Swing;
 use ff_terrain::Map;
 use offline::Offline;
 use online::{Address, Online};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use view::View;
@@ -432,6 +432,16 @@ impl Client {
     /// The own team's routes for them.
     pub fn routes(&self) -> &BTreeMap<EntityId, Vec<RouteStop>> {
         &self.view.routes
+    }
+
+    /// The old machines the team has learned from, by x and z.
+    pub fn searched(&self) -> &BTreeSet<(i32, i32)> {
+        &self.view.searched
+    }
+
+    /// The old machine the player stands at, and how far the search is in percent.
+    pub fn searching(&self) -> Option<((i32, i32), u8)> {
+        self.view.searching
     }
 
     /// The own team's parcels in sight. `PlayerCommand::Take` empties them.
