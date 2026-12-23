@@ -1,5 +1,7 @@
 //! The server tells the world when the next full hour begins, and players sign up for it.
 
+#[path = "common/clocked.rs"]
+mod clocked;
 mod common;
 
 use common::*;
@@ -22,7 +24,9 @@ fn two_teams_sign_up_and_a_restart_keeps_it() {
     content.balance.insert("raid_first_stage".into(), 1);
     content.balance.insert("raid_first_played_hours".into(), 0);
     let options = || Options { clock: half_past, ..open() };
-    let mut s = Stage::with("raid-hour", Duration::ZERO, content);
+    // On the game's clock: without waiting, a busy machine used up the 30 s before the real
+    // network had let anybody in.
+    let mut s = Stage::with("raid-hour", Duration::ZERO, content).on_the_clock();
     s.server.take();
     s.start(options());
     let (ada, eve) = (s.join("Ada", 0), s.join("Eve", 1));
