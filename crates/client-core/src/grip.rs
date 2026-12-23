@@ -43,6 +43,10 @@ c_structs! {
         pub going_count: usize,
         pub left_why: i32,
         pub use_would: u32,
+        pub raid_open: u32,
+        pub raid_agreed: u32,
+        pub raid_needed: u32,
+        pub raid_mine: u32,
     }
 
     pub struct FfEyes {
@@ -91,6 +95,10 @@ impl Default for Hands {
             going_count: 0,
             left_why: 0,
             use_would: 0,
+            raid_open: 0,
+            raid_agreed: 0,
+            raid_needed: 0,
+            raid_mine: 0,
         };
         Self { felt: vec![], left: Pieces::default(), going: vec![], face }
     }
@@ -125,6 +133,10 @@ impl Hands {
             going_count: self.going.len(),
             left_why: left.why.as_ref().map_or(0, code),
             use_would: use_would as u32,
+            raid_open: client.raid().0.into(),
+            raid_agreed: client.raid().1,
+            raid_needed: client.raid().2,
+            raid_mine: client.raid().3.into(),
             ..self.face
         };
         &self.face

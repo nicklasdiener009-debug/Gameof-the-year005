@@ -835,7 +835,8 @@ enum {
     FF_KEY_USE = 512,      /* with empty hands: FF_FELT_USES */
     FF_KEY_RIGHT = 1024, FF_KEY_LEFT = 2048, FF_KEY_AWAY = 4096, FF_KEY_NEAR = 8192, /* move a kept ghost */
     FF_KEY_COPY = 16384,   /* then a click copies one thing, a pull all in an area; with FF_KEY_MANY more can follow */
-    FF_KEY_UNDO = 32768, FF_KEY_REDO = 65536 /* the last step of building or taking away */
+    FF_KEY_UNDO = 32768, FF_KEY_REDO = 65536, /* the last step of building or taking away */
+    FF_KEY_RAID = 131072 /* agrees to the raid hour that is open, or takes that back */
 };
 
 /* What the fingers do in this frame. */
@@ -892,6 +893,9 @@ typedef struct FfHands {
     size_t going_count;
     int32_t left_why; /* what most of it waits for, or FF_OK */
     uint32_t use_would; /* with empty hands, what FF_KEY_USE would do: FF_USE_... */
+    /* The raid hour: whether it can still be agreed to (FF_KEY_RAID), how many of the team
+     * have, how many must, and whether this player has. */
+    uint32_t raid_open, raid_agreed, raid_needed, raid_mine;
 } FfHands;
 
 /* Where the eyes are: in one flowing line over steps and slopes. */

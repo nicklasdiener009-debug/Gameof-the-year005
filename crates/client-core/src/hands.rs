@@ -197,6 +197,9 @@ impl Client {
         }
         let use_would = if empty { would } else { Use::Nothing };
         self.begin(std::mem::take(&mut shown.commands), shown.section.take(), shown.recipe);
+        if fingers.pressed & key::RAID != 0 {
+            self.sign_up_or_back();
+        }
         for (key, again) in [(key::UNDO, false), (key::REDO, true)] {
             if fingers.pressed & key != 0 {
                 let any = self.view.hands.work.back(again);
@@ -226,6 +229,25 @@ impl Client {
             _ => true,
         });
         (Sight { hit: look.hit, ore, ghost: plan.filter(|_| shown.proposal.is_some()), use_would }, felt)
+    }
+
+    /// Whether a raid hour can be agreed to, how many have agreed, how many must, and whether
+    /// this player is one of them.
+    pub(crate) fn raid(&self) -> (bool, u32, u32, bool) {
+        let raid = &self.view.progress.raid;
+        let mine = self.view.player.is_some_and(|me| raid.agreed.contains(&me));
+        (raid.hour != 0 && !raid.closed, raid.agreed.len() as u32, raid.needed.into(), mine)
+    }
+
+    /// Agrees to the raid hour that is open, or takes the own agreement back.
+    fn sign_up_or_back(&mut self) {
+        let raid = &self.view.progress.raid;
+        if raid.hour == 0 || raid.closed {
+            return;
+        }
+        let mine = self.view.player.is_some_and(|me| raid.agreed.contains(&me));
+        let hour = raid.hour;
+        self.send(if mine { PlayerCommand::CancelSignUp {} } else { PlayerCommand::SignUp { hour } });
     }
 
     /// What was clicked goes to the work that is still to do, so that it can be taken back.
