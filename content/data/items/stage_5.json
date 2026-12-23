@@ -71,7 +71,7 @@
   {"id": "portal_keystone", "name": "Portal Keystone", "form": "solid", "stage": "heavens", "category": "masterwork", "stack": 1, "value": 3018},
   {"id": "guard_body", "name": "Guard Body", "form": "solid", "stage": "heavens", "category": "masterwork", "stack": 1, "value": 666},
   {"id": "homing_core", "name": "Homing Core", "form": "solid", "stage": "heavens", "category": "assembly", "stack": 50, "value": 64},
-  {"id": "hollow_heart", "name": "Hollow Heart", "form": "solid", "stage": "heavens", "category": "assembly", "stack": 50, "value": 32},
+  {"id": "hollow_heart", "name": "Hollow Heart", "form": "solid", "stage": "heavens", "category": "raid_tool", "stack": 20, "value": 32},
   {"id": "star_grinder", "name": "Star Grinder", "form": "solid", "stage": "heavens", "category": "machine_part", "stack": 20, "value": 127},
   {"id": "jewelled_drive", "name": "Jewelled Drive", "form": "solid", "stage": "heavens", "category": "machine_part", "stack": 20, "value": 184},
   {"id": "winding_key", "name": "Winding Key", "form": "solid", "stage": "heavens", "category": "raid_tool", "stack": 20, "value": 16},

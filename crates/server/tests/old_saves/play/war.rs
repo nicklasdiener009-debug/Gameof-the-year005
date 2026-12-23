@@ -5,7 +5,7 @@
 
 use super::{Near, Script};
 use ff_api::*;
-use ff_base::{STEPS_PER_SECOND, TICKS_PER_SECOND};
+use ff_base::{STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_content::Content;
 
 const HOUR: u32 = 500_000;
@@ -37,12 +37,23 @@ pub fn with_early_raids(mut c: Content) -> Content {
 pub struct War {
     defender: PlayerId,
     raider: PlayerId,
+    archer: PlayerId,
 }
 
 /// `callers` sign up, one of each team.
 pub fn begin(s: &mut Script, blue: Near, callers: &[PlayerId]) -> War {
     let [jo, kim] = ["Jo", "Kim"].map(|name| s.join(name, 1));
     let [gil, hal, ivo] = ["Gil", "Hal", "Ivo"].map(|name| s.join(name, 0));
+    // chosen long before any sword is drawn, and saved in a section of its own
+    for id in ["padded_cap", "padded_jack"] {
+        s.get(jo, s.item(id), 1);
+    }
+    s.act(jo, PlayerCommand::Equip { gear: [0, 1, 1, 0] });
+    let lou = s.join("Quin", 1);
+    s.act(lou, PlayerCommand::Equip { gear: [5, 0, 0, 0] });
+    for _ in 0..8 {
+        s.get(lou, s.item("arrow"), 1);
+    }
     s.visit(jo, blue, -330, 0);
     let chest = s.machine(jo, "chest", blue(-330, -45), 0);
     s.put(jo, chest, "plank", 100);
@@ -93,7 +104,7 @@ pub fn begin(s: &mut Script, blue: Near, callers: &[PlayerId]) -> War {
     s.until(60, "end of the hour", |s| s.game.world.raids().next_hour().is_none());
     let in_ticks = (1800 * TICKS_PER_SECOND) as u32;
     s.server(ServerCommand::HourAhead { hour: HOUR + 1, in_ticks });
-    War { defender: jo, raider: ivo }
+    War { defender: jo, raider: ivo, archer: lou }
 }
 
 impl War {
@@ -102,6 +113,9 @@ impl War {
         let (jo, ivo) = (self.defender, self.raider);
         s.strike(jo, ivo, |s| s.game.world.fights().hurt(ivo).is_some());
         s.act(ivo, PlayerCommand::Draw {});
+        s.act(self.archer, PlayerCommand::Draw {});
+        let command = s.bow(true);
+        s.act(self.archer, command);
         for who in [jo, ivo] {
             let command = s.blade(0, 0, 0);
             s.act(who, command);
@@ -109,7 +123,33 @@ impl War {
     }
 }
 
+impl War {
+    /// An arrow that is still in the air when the game is kept.
+    pub fn loose(&self, s: &mut Script) {
+        let command = s.bow(false);
+        s.act(self.archer, command);
+        s.run(1);
+        while !s.game.world.step().is_multiple_of(STEPS_PER_TICK) {
+            s.run(1);
+        }
+    }
+}
+
 impl Script {
+    /// A bow held up and drawn, or let go.
+    fn bow(&self, drawn: bool) -> PlayerCommand {
+        PlayerCommand::Fight {
+            seen: self.game.world.step() + 1,
+            yaw: 0,
+            pitch: 80_000,
+            turn: 0,
+            reach: 0,
+            buttons: u8::from(drawn),
+            right: Axis::new(0),
+            forward: Axis::new(0),
+        }
+    }
+
     /// From the raided team's chest.
     #[track_caller]
     fn fill_sack(&mut self, who: PlayerId, blue: Near, chest: EntityId, amount: u32) {

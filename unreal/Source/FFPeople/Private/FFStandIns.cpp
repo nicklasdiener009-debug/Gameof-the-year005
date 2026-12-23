@@ -35,6 +35,7 @@ struct AFFStandIns::FOne
 	USceneComponent* Arms[2]; // left, right, about the shoulders
 	UStaticMeshComponent* Sword;
 	UStaticMeshComponent* Held;
+	UStaticMeshComponent* Shield;
 	UStaticMeshComponent* Worn[7]; // as in FfBody.worn
 	TArray<UStaticMeshComponent*> Skin;
 	FVector Was = FVector::ZeroVector;
@@ -47,6 +48,8 @@ struct AFFStandIns::FInside
 {
 	TArray<FOne> All;
 	TMap<uint32, int32> Of;
+	TArray<UStaticMeshComponent*> Shafts; // one for each arrow in the air, kept for the next ones
+	TArray<UStaticMeshComponent*> Marks; // one for each spell's mark, kept in the same way
 	TWeakObjectPtr<AFFPeople> People;
 };
 
@@ -131,6 +134,7 @@ int32 AFFStandIns::Make()
 	}
 	One.Sword = Shape(One.Root, Box, FVector::ZeroVector, FVector(Blade, 5.0, 1.5));
 	One.Skin.Pop(); // steel keeps its own colour
+	One.Shield = Extra(One.Root, Box, FVector(40.0, -20.0, 115.0), FVector(6.0, 50.0, 65.0), Thing);
 	return In->All.Add(MoveTemp(One));
 }
 
@@ -188,6 +192,7 @@ void AFFStandIns::Tick(float DeltaTime)
 		One.Head->SetRelativeRotation(FRotator::ZeroRotator);
 		One.Sword->SetVisibility(false);
 		One.Held->SetVisibility(false);
+		One.Shield->SetVisibility(false);
 		for (UStaticMeshComponent* Piece : One.Worn)
 		{
 			Piece->SetVisibility(false);
@@ -261,8 +266,15 @@ void AFFStandIns::Tick(float DeltaTime)
 			}
 			const FVector From = FVector(0.0, 0.0, Shoulder + Is.lift * 100.0)
 				+ FRotator(0.45 * Is.pitch - 32.0, 0.62 * Is.yaw, 0.0).Vector() * (Arm + Is.reach * 100.0);
-			const FRotator Points(Is.pitch, Is.yaw, 0.0);
-			One.Sword->SetRelativeLocationAndRotation(From + Points.Vector() * (Blade / 2.0), Points);
+			// a bow (5) is held upright across the way it shoots, and so is a staff (7 to 9)
+			const bool bBow = Is.weapon == 5 || Is.weapon >= 7;
+			const FRotator Points(Is.pitch + (bBow ? 90.0 : 0.0), Is.yaw, 0.0);
+			One.Sword->SetRelativeLocationAndRotation(From + Points.Vector() * (bBow ? 0.0 : Blade / 2.0), Points);
+			if (Is.weapon == 6) // the shield is raised while its owner guards
+			{
+				One.Shield->SetRelativeLocation(Is.doing == FF_GUARDS ? FVector(45.0, -8.0, 135.0) : FVector(25.0, -35.0, 95.0));
+				One.Shield->SetVisibility(!bLies);
+			}
 			One.Sword->SetVisibility(!bLies);
 			// The right arm points from its shoulder to the hand: a hanging arm is straight down.
 			const FVector To = From - FVector(0.0, 27.0, Shoulder);
@@ -280,6 +292,60 @@ void AFFStandIns::Tick(float DeltaTime)
 				}
 			}
 		}
+	}
+	size_t Flying = 0;
+	if (Frame && Frame->state == FF_PLAYING)
+	{
+		Flying = Frame->fights->arrow_count;
+		for (size_t I = 0; I < Flying; ++I)
+		{
+			if (I >= size_t(In->Shafts.Num()))
+			{
+				UStaticMeshComponent* Made = NewObject<UStaticMeshComponent>(this);
+				Made->SetStaticMesh(Box);
+				Made->SetupAttachment(RootComponent);
+				Made->SetRelativeScale3D(FVector(0.8, 0.025, 0.025));
+				Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Made->RegisterComponent();
+				Parts.Add(Made);
+				In->Shafts.Add(Made);
+			}
+			const FfArrow& Is = Frame->fights->arrows[I];
+			In->Shafts[I]->SetWorldLocationAndRotation(FFPlace::Vector(Is.at), FFPlace::Vector(Is.way).Rotation());
+			In->Shafts[I]->SetVisibility(true);
+		}
+	}
+	// A flat disc where a spell will burst, as wide as it reaches; it grows full as the moment comes.
+	size_t Lying = 0;
+	if (Frame && Frame->state == FF_PLAYING)
+	{
+		Lying = Frame->fights->spell_count;
+		for (size_t I = 0; I < Lying; ++I)
+		{
+			if (I >= size_t(In->Marks.Num()))
+			{
+				UStaticMeshComponent* Made = NewObject<UStaticMeshComponent>(this);
+				Made->SetStaticMesh(Cylinder);
+				Made->SetupAttachment(RootComponent);
+				Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				Made->RegisterComponent();
+				Parts.Add(Made);
+				In->Marks.Add(Made);
+			}
+			const FfSpell& Is = Frame->fights->spells[I];
+			const double Wide = 2.0 * Is.radius * FMath::Clamp(1.0 - 0.3 * Is.left, 0.6, 1.0);
+			In->Marks[I]->SetWorldLocation(FFPlace::Vector(Is.at) + FVector(0.0, 0.0, 4.0));
+			In->Marks[I]->SetRelativeScale3D(FVector(Wide, Wide, 0.04));
+			In->Marks[I]->SetVisibility(true);
+		}
+	}
+	for (size_t I = Lying; I < size_t(In->Marks.Num()); ++I)
+	{
+		In->Marks[I]->SetVisibility(false);
+	}
+	for (size_t I = Flying; I < size_t(In->Shafts.Num()); ++I)
+	{
+		In->Shafts[I]->SetVisibility(false);
 	}
 	for (const TPair<uint32, int32>& One : In->Of)
 	{

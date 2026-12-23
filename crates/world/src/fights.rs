@@ -4,13 +4,16 @@
 //! Everybody near a drawn sword is in one fight with it, also without a sword of their own: anybody can be struck. Who
 //! has none in the hand walks as always and only shows the fight where they are.
 
+use crate::arrows::{Arrow, MOST_ARROWS};
 use crate::commands::Who;
+use crate::gear::Piece;
 use crate::guards::is_guard;
+use crate::spells::{Cast, MOST_SPELLS};
 use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
-use ff_combat::{Field, Fight, Fighter, Input, Rules, What, MOST_FIGHTERS, PARTS_OF_BODY};
-use ff_content::Content;
+use ff_combat::{Field, Fight, Fighter, Gear, Input, Rules, What, MOST_FIGHTERS, PARTS_OF_BODY};
+use ff_content::{Content, ItemId};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Whoever is further from a drawn sword than this is in no fight with it. Nobody reaches half as far, and nobody gets
@@ -77,6 +80,13 @@ pub struct Group {
     pub fight: Fight,
 }
 
+/// The blows of a step that gear feels: by whom, against whom, and on which part.
+#[derive(Default)]
+struct Blows {
+    wounds: Vec<(PlayerId, PlayerId, usize)>,
+    deaths: Vec<(PlayerId, PlayerId)>,
+}
+
 /// Where a player is in the list of groups, and there in the list of fighters.
 type Place = (usize, usize);
 
@@ -91,14 +101,22 @@ pub(crate) struct Body {
 
 #[derive(Clone)]
 pub struct Fights {
-    rules: Rules,
+    pub(crate) rules: Rules,
     /// The step of the world at which the clock of all fights stood at 0.
     began: u64,
-    groups: Vec<Group>,
+    pub(crate) groups: Vec<Group>,
     wishes: BTreeMap<PlayerId, Wish>,
     hurt: BTreeMap<PlayerId, Hurt>,
     /// Who lies on the ground, and the step at which they get up.
     fallen: BTreeMap<PlayerId, u64>,
+    /// What each player has chosen, unless it is the longsword in work clothes. Saved in a section of its own.
+    pub(crate) gear: BTreeMap<PlayerId, Gear>,
+    /// The pieces each player owns, unless none. Saved in a section of its own.
+    pub(crate) pieces: BTreeMap<PlayerId, Vec<Piece>>,
+    /// What is in the air. Saved in a section of its own.
+    pub(crate) arrows: Vec<Arrow>,
+    /// Spells whose marks lie and have not burst yet. Saved in a section of its own.
+    pub(crate) spells: Vec<Cast>,
 }
 
 impl Fights {
@@ -110,6 +128,10 @@ impl Fights {
             wishes: BTreeMap::new(),
             hurt: BTreeMap::new(),
             fallen: BTreeMap::new(),
+            gear: BTreeMap::new(),
+            pieces: BTreeMap::new(),
+            arrows: vec![],
+            spells: vec![],
         })
     }
 
@@ -142,6 +164,10 @@ impl Fights {
     pub fn lies_until(&self, player: PlayerId) -> Option<u64> {
         self.fallen.get(&player).copied()
     }
+    /// What this player fights with and wears.
+    pub fn gear(&self, player: PlayerId) -> Gear {
+        self.gear.get(&player).copied().unwrap_or_default()
+    }
     /// Has this player a sword in the hand?
     pub fn is_armed(&self, player: PlayerId) -> bool {
         self.fighter(player).is_some_and(|f| !f.bare)
@@ -151,7 +177,7 @@ impl Fights {
         self.place(player).map(|(g, i)| &self.groups[g].fight.fighters[i])
     }
 
-    fn place(&self, player: PlayerId) -> Option<Place> {
+    pub(crate) fn place(&self, player: PlayerId) -> Option<Place> {
         self.groups.iter().enumerate().find_map(|(g, group)| Some((g, group.who.binary_search(&player).ok()?)))
     }
 
@@ -282,8 +308,9 @@ impl Fights {
         }
     }
 
-    fn newcomer(&self, id: PlayerId, body: Body, field: &Field) -> Fighter {
+    pub(crate) fn newcomer(&self, id: PlayerId, body: Body, field: &Field) -> Fighter {
         let mut f = Fighter::new(&self.rules, 0);
+        f.gear = self.gear(id);
         f.team = body.team;
         f.bare = true;
         f.alive = !self.fallen.contains_key(&id);
@@ -297,7 +324,14 @@ impl Fights {
     }
 
     /// Rest closes wounds, but only with the sword put away.
-    fn heal(&mut self, step: u64, after: u64, whole: u64, raiders: &BTreeSet<PlayerId>) {
+    fn heal(
+        &mut self,
+        step: u64,
+        after: u64,
+        whole: u64,
+        raiders: &BTreeSet<PlayerId>,
+        pcts: &BTreeMap<PlayerId, u32>,
+    ) {
         let life = self.rules.life * 1000;
         let part = |i: usize| self.rules.health[i] * 100;
         // once a second
@@ -313,8 +347,11 @@ impl Fights {
             if !rests || step < hurt.since + after * STEPS_PER_SECOND {
                 continue;
             }
-            hurt.life = (hurt.life + share(life)).min(life);
-            hurt.parts.iter_mut().enumerate().for_each(|(i, p)| *p = (*p + share(part(i))).min(part(i)));
+            let pct = i64::from(pcts.get(id).copied().unwrap_or(100));
+            hurt.life = (hurt.life + share(life) * pct / 100).min(life);
+            for (i, p) in hurt.parts.iter_mut().enumerate() {
+                *p = (*p + share(part(i)) * pct / 100).min(part(i));
+            }
             if let Some(f) = fighter {
                 f.life = hurt.life;
                 f.health.copy_from_slice(&hurt.parts);
@@ -339,6 +376,85 @@ impl Fights {
         self.fallen.put(out);
     }
 
+    pub(crate) fn has_gear(&self) -> bool {
+        !self.gear.is_empty()
+    }
+
+    pub(crate) fn write_gear(&self, out: &mut Vec<u8>) {
+        let list: Vec<(PlayerId, [u8; 4])> = self.gear.iter().map(|(id, g)| (*id, g.bytes())).collect();
+        list.put(out);
+    }
+
+    pub fn arrows(&self) -> &[Arrow] {
+        &self.arrows
+    }
+    pub(crate) fn write_arrows(&self, out: &mut Vec<u8>) {
+        self.arrows.put(out);
+    }
+    pub(crate) fn read_arrows(&mut self, step: u64, r: &mut Reader) -> Result<(), Bad> {
+        self.arrows = Wire::get(r)?;
+        let fast = |s: Pos| [s.x, s.y, s.z].iter().all(|n| n.unsigned_abs() <= 200_000);
+        let good = !self.arrows.is_empty()
+            && self.arrows.len() <= MOST_ARROWS
+            && self.arrows.iter().all(|a| fast(a.speed) && a.born <= step);
+        good.then_some(()).ok_or(Bad::Value)
+    }
+
+    pub fn spells(&self) -> &[Cast] {
+        &self.spells
+    }
+    pub(crate) fn write_spells(&self, out: &mut Vec<u8>) {
+        self.spells.put(out);
+    }
+    pub(crate) fn read_spells(&mut self, step: u64, r: &mut Reader) -> Result<(), Bad> {
+        self.spells = Wire::get(r)?;
+        // no world is a hundred kilometres wide
+        let near = |p: Pos| [p.x, p.y, p.z].iter().all(|n| n.unsigned_abs() <= 100_000_000);
+        let good = !self.spells.is_empty()
+            && self.spells.len() <= MOST_SPELLS
+            && self
+                .spells
+                .iter()
+                .all(|s| usize::from(s.spell) < self.rules.spells.len() && s.born <= step && near(s.at));
+        good.then_some(()).ok_or(Bad::Value)
+    }
+
+    pub(crate) fn has_pieces(&self) -> bool {
+        !self.pieces.is_empty()
+    }
+
+    pub(crate) fn write_pieces(&self, out: &mut Vec<u8>) {
+        self.pieces.put(out);
+    }
+
+    /// Only goods of which pieces are made, with something left of each.
+    pub(crate) fn read_pieces(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
+        self.pieces = Wire::get(r)?;
+        let kinds: BTreeSet<ItemId> = crate::gear::kinds(content).collect();
+        let few = |list: &[Piece], item| list.iter().filter(|p| p.item == item).count() <= crate::gear::MOST_OF_A_KIND;
+        let good = |list: &Vec<Piece>| {
+            !list.is_empty() && list.iter().all(|p| kinds.contains(&p.item) && p.left > 0 && few(list, p.item))
+        };
+        (!self.pieces.is_empty() && self.pieces.values().all(good)).then_some(()).ok_or(Bad::Value)
+    }
+
+    /// Comes after `read`: the fights learn again what everybody in them holds and wears.
+    pub(crate) fn read_gear(&mut self, r: &mut Reader) -> Result<(), Bad> {
+        let list: Vec<(PlayerId, [u8; 4])> = Wire::get(r)?;
+        for (id, bytes) in list {
+            let gear = Gear::from_bytes(bytes).filter(|g| *g != Gear::default()).ok_or(Bad::Value)?;
+            if self.gear.insert(id, gear).is_some() {
+                return Err(Bad::Value);
+            }
+        }
+        for g in &mut self.groups {
+            for (i, id) in g.who.iter().enumerate() {
+                g.fight.arm(i, self.gear.get(id).copied().unwrap_or_default());
+            }
+        }
+        Ok(())
+    }
+
     /// Bytes may come from a damaged file: they are checked and never cause a panic. `step` is the world's.
     pub(crate) fn read(content: &Content, step: u64, r: &mut Reader) -> Result<Self, Bad> {
         let rules = Field::rules(Rules::new(content).map_err(|_| Bad::Value)?);
@@ -349,6 +465,10 @@ impl Fights {
             wishes: <_>::default(),
             hurt: <_>::default(),
             fallen: <_>::default(),
+            gear: <_>::default(),
+            pieces: <_>::default(),
+            arrows: vec![],
+            spells: vec![],
         };
         let mut seen = BTreeSet::new();
         for _ in 0..r.length()? {
@@ -388,7 +508,9 @@ impl Fights {
 
     /// Everybody of whom something is known here.
     pub(crate) fn everybody(&self) -> impl Iterator<Item = PlayerId> + '_ {
-        let known = self.wishes.keys().chain(self.hurt.keys()).chain(self.fallen.keys());
+        let known = self.wishes.keys().chain(self.hurt.keys()).chain(self.fallen.keys()).chain(self.gear.keys());
+        let known = known.chain(self.pieces.keys());
+        let known = known.chain(self.arrows.iter().map(|a| &a.by)).chain(self.spells.iter().map(|s| &s.by));
         self.groups.iter().flat_map(|g| &g.who).chain(known).copied()
     }
 }
@@ -419,6 +541,7 @@ impl World {
         if self.animals.all().any(|(_, m)| m.rider == Some(who.id)) {
             return Err(Refusal::NotPossibleHere {});
         }
+        self.take_off_missing(who.id);
         self.draw_for(who.id)?;
         self.players.stop_mining(who.id);
         Ok(())
@@ -489,20 +612,33 @@ impl World {
         self.get_up();
         self.guards_think();
         let fights = &self.fights;
-        if fights.groups.is_empty() && fights.hurt.is_empty() {
+        if fights.groups.is_empty() && fights.hurt.is_empty() && fights.arrows.is_empty() && fights.spells.is_empty() {
             return;
         }
         if !fights.groups.is_empty() && self.step.is_multiple_of(LOOK_STEPS) {
             self.put_away_swords();
             self.look_around(None);
         }
+        let chanting = self.chanting();
         let mut fights = std::mem::take(&mut self.fights.groups);
         let began = self.fights.began;
         let mut fell = Vec::new();
+        let mut blows = Blows::default();
+        let mut shots = Vec::new();
         for g in &mut fights {
-            self.fight_in(began, g, &mut fell);
+            self.fight_in(began, g, &mut fell, &mut blows);
+            for (id, f) in g.who.iter().zip(&g.fight.fighters) {
+                let input = self.fights.wishes.get(id).copied().unwrap_or_default().input(began);
+                shots.extend(World::shots(g.field, f, *id, input.yaw.into(), input.pitch.into()));
+            }
         }
         self.fights.groups = fights;
+        for (by, who, part) in blows.wounds {
+            let weapon = self.fights.gear(by).weapon;
+            self.worn(by, who, part, Some(weapon));
+        }
+        blows.deaths.into_iter().for_each(|(by, who)| self.looted(by, who));
+        self.loose(shots);
         // a raider is taken home at once, so no fight may hold on to their body
         for who in fell {
             if self.expedition.is_some() {
@@ -511,10 +647,14 @@ impl World {
                 self.raider_fell(who);
             }
         }
+        self.fly();
+        self.burst_spells();
+        self.hear_chants(chanting);
         if self.step.is_multiple_of(STEPS_PER_SECOND) {
             let (after, whole) = (self.number("fight_heal_after_s", 10), self.number("fight_heal_s", 60));
             let raiders: BTreeSet<PlayerId> = self.hours.raids.visitors().map(|(player, ..)| player).collect();
-            self.fights.heal(self.step, after, whole, &raiders);
+            let pcts = self.heal_pcts();
+            self.fights.heal(self.step, after, whole, &raiders, &pcts);
         }
     }
 
@@ -533,11 +673,15 @@ impl World {
         }
     }
 
-    fn fight_in(&mut self, began: u64, g: &mut Group, fell: &mut Vec<PlayerId>) {
+    fn fight_in(&mut self, began: u64, g: &mut Group, fell: &mut Vec<PlayerId>, blows: &mut Blows) {
         for (id, f) in g.who.iter().zip(&mut g.fight.fighters).filter(|(_, f)| f.bare) {
             if let Some(body) = self.body_of(*id) {
                 g.field.follow(f, body.pos, body.turn);
             }
+        }
+        for (i, id) in g.who.iter().enumerate() {
+            let k = self.knack(*id);
+            g.fight.set_knack(i, i64::from(k.breath_pct) - 100, i64::from(k.knock_pct) - 100);
         }
         let wishes = &self.fights.wishes;
         let input: Vec<Input> = g
@@ -572,6 +716,7 @@ impl World {
                 (What::Wound, Some(who)) => {
                     self.fights.note(who, &g.fight.fighters[e.who.unwrap_or(0)], self.step);
                     if damage > 0 {
+                        blows.wounds.push((by, who, usize::from(e.part.unwrap_or(1) as u8)));
                         let now = self.tick();
                         if let Some(e) = &mut self.expedition {
                             e.round.hit(now, who);
@@ -589,6 +734,7 @@ impl World {
                         self.fall(who);
                     }
                     fell.push(who);
+                    blows.deaths.push((by, who));
                     Event::Fell { who, by }
                 }
                 (What::Breath, _) => {
@@ -603,9 +749,11 @@ impl World {
 
     /// Does a blade of `by` take life from `who`? Outside of raids and expeditions nobody loses any, so nobody is killed
     /// at the factory, except where the content says so.
-    fn takes_life(&self, by: PlayerId, who: PlayerId) -> bool {
+    pub(crate) fn takes_life(&self, by: PlayerId, who: PlayerId) -> bool {
         if let Some(r) = self.round() {
-            return by != who && !r.same_group(by, who) && !(is_guard(by) && is_guard(who));
+            // whoever is out of the round harms nobody in it, also with an arrow still in the air
+            let inside = is_guard(by) || r.pocket(by).is_some();
+            return by != who && inside && !r.same_group(by, who) && !(is_guard(by) && is_guard(who));
         }
         by != who && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
     }
@@ -639,7 +787,7 @@ impl World {
     }
 
     /// Somebody has no life left. Everything that follows from it begins here.
-    fn fall(&mut self, who: PlayerId) {
+    pub(crate) fn fall(&mut self, who: PlayerId) {
         let lies = self.number("fight_lie_s", 8) * STEPS_PER_SECOND;
         let until = self.back_after_raid(who).max(self.step + lies);
         self.fights.fallen.insert(who, until);
@@ -669,7 +817,7 @@ impl World {
 
 impl Fights {
     /// Remembers how somebody is after a blow.
-    fn note(&mut self, id: PlayerId, f: &Fighter, step: u64) {
+    pub(crate) fn note(&mut self, id: PlayerId, f: &Fighter, step: u64) {
         let since = self.hurt.get(&id).map_or(step, |h| h.since);
         self.hurt.insert(id, Hurt { life: f.life, parts: f.health.to_vec(), since: since.max(step) });
     }
