@@ -12,8 +12,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
-// 1 as soon as ff_client.h has FfFrame.fights (protocol 18). Until then nobody has a sword.
-#define FF_FIGHTS_THERE 0
+#define FF_FIGHTS_THERE 1
 
 using namespace FFPerson;
 
