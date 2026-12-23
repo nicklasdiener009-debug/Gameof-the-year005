@@ -112,6 +112,11 @@ impl Raids {
         self.raids.iter().flat_map(|(id, r)| r.visitors.keys().map(|p| (*p, *id, r.team)))
     }
 
+    /// Who is on the way home by homing stone.
+    pub fn homing(&self) -> impl Iterator<Item = PlayerId> + '_ {
+        self.raids.values().flat_map(|r| r.visitors.iter().filter(|(_, v)| v.homing.is_some()).map(|(p, _)| *p))
+    }
+
     pub fn is_running(&self, raid: RaidId) -> bool {
         self.raids.contains_key(&raid)
     }

@@ -138,6 +138,10 @@ impl World {
 
     /// One step of a 60th of a second.
     pub fn advance(&mut self) {
+        self.watch_homing(Self::advance_by_one);
+    }
+
+    fn advance_by_one(&mut self) {
         let before = self.expedition.as_ref().map(|_| self.bodies().map(|(id, p)| (id, p.pos)).collect());
         let mut carried = self.ride();
         for player in self.fights.held() {

@@ -52,6 +52,13 @@ wire_enum! {
         60 WasFalse { machine: EntityId },
         /// To the raider: their touchstone says that this machine is real.
         61 WasReal { machine: EntityId },
+        /// To the raider: the homing stone of their team takes them home after this many ticks,
+        /// if they keep still and nothing hits them.
+        68 HomingBegun { ticks: u32 },
+        /// To the raider: the way home by stone broke off.
+        69 HomingBroken {},
+        /// To the raider: home, beside the stone.
+        70 CameHome {},
         /// It was hurt too much and lies down for a while. Until then anybody can open its
         /// luggage. `thrown` rode it.
         40 HorseDown { entity: EntityId, thrown: Option<PlayerId> },

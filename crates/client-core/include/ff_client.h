@@ -89,7 +89,7 @@ enum {
     FF_SET_RANK = 49,   /* entity (a clutch); amount: 1 opens first, up to 3, 0 never */
     FF_SET_FILTER = 18,  /* from (an exit of a sorter or splitter), id (FF_LETS_NOTHING and so on), items, item_count */
                          /* a splitter takes only FF_LETS_ANYTHING and FF_LETS_SHARE, with amount (1 to 8) */
-    FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot */
+    FF_USE_HOMING_STONE = 19, /* nothing: raiders go home without loot; keep still, see FF_HOMING_BEGUN */
     FF_PLACE_PART = 26,  /* entity (a machine), id (item): puts in the key part of its tier */
     FF_EXIT = 28,        /* nothing: on an expedition, begins to leave at the exit one stands in */
     FF_RIDE = 30,        /* entity (a horse or hand cart); from then on FF_MOVE steers it */
@@ -334,7 +334,10 @@ enum {
     FF_FIND_FORETOLD = 64, /* item: it will come down soon; where: FfFrame.finds */
     FF_FIND_FELL = 65,     /* item */
     FF_FIND_OPENED = 66,   /* item; amount is 1 when the own team has it, else 0 */
-    FF_FIND_GONE = 67      /* item: nobody came for it */
+    FF_FIND_GONE = 67,     /* item: nobody came for it */
+    FF_HOMING_BEGUN = 74,  /* amount: seconds until the homing stone takes the player home */
+    FF_HOMING_BROKEN = 75, /* the way home broke off */
+    FF_CAME_HOME = 76      /* home, beside the stone */
 };
 
 typedef struct FfNote {

@@ -337,7 +337,7 @@ mod tests {
             (Event::FindOpened { kind: 1, pos: Pos::new(1, -1, 2), team: TeamId(3) }, &[66, 1, 2, 1, 4, 3]),
             (Event::FindGone { kind: 1 }, &[67, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62), (64, 67), (73, 74)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62), (64, 70), (73, 74)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -469,6 +469,9 @@ mod tests {
             (Event::WasFalse { machine }, &[60, 5]),
             (Event::WasReal { machine }, &[61, 5]),
             (Event::ClockChanged { clock: ClockId(4) }, &[62, 4]),
+            (Event::HomingBegun { ticks: 200 }, &[68, 200, 1]),
+            (Event::HomingBroken {}, &[69]),
+            (Event::CameHome {}, &[70]),
         ];
         for (event, bytes) in events {
             assert_eq!(event.to_bytes(), bytes, "{event:?}");

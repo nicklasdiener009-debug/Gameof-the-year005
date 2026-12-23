@@ -41,6 +41,7 @@ namespace
 			{TEXT("build_undo"), EKeys::Z},
 			{TEXT("build_redo"), EKeys::Y},
 			{TEXT("interact"), EKeys::E},
+			{TEXT("go_home"), EKeys::T},
 		};
 	}
 
