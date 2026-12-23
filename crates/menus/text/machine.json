@@ -91,6 +91,8 @@
 	"machine.key_part_gone": "The {part} was stolen.",
 	"machine.key_part_need": "It was built as {built}. Until a new {part} is placed it works one tier lower.",
 	"machine.key_part_place": "Place it",
+	"machine.hollow_note": "A Hollow Heart looks like the real part to others. Switch the machine off first.",
+	"machine.hollow_place": "Put in a Hollow Heart",
 	"machine.next_tier": "Next: {name}",
 	"machine.no_next_tier": "There is no higher tier for it at this stage.",
 	"machine.upgrade": "Raise the tier",

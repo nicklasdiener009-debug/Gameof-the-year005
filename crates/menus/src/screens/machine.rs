@@ -781,6 +781,14 @@ impl Machine {
                 {
                     next = self.wish(json!({"do": "place_key_part"}));
                 }
+                if num(&a["hollow_have"]) >= 1.0 {
+                    kit.text(ui, kit.say("machine.hollow_note"), SMALL, SOFT, Weight::Regular);
+                    let off = !yes(&a["on"]);
+                    let label = kit.say("machine.hollow_place");
+                    if kit.button(ui, &label, Kind::Plain, off, vec2(wide, 38.0)).clicked() {
+                        next = self.wish(json!({"do": "place_hollow_heart"}));
+                    }
+                }
                 return next;
             }
         }

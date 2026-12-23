@@ -312,11 +312,6 @@ impl World {
     fn place(&mut self, who: Who, kind: &BuildKind, pos: Pos, turn: u8) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
         let team = self.progress.team(who.team).ok_or(Refusal::NotUnlocked {})?;
-        // Its kind would tell every client what it is: a hollow heart goes into a real
-        // machine instead, see `put_heart_in`.
-        if matches!(*kind, BuildKind::Machine { id } if content.machine(id).is_some_and(|m| m.id == "false_heart")) {
-            return Err(Refusal::NotPossibleHere {});
-        }
         let (size, unlocked) = match *kind {
             BuildKind::Machine { id } => (content.machine(id).map(|m| m.size), team.may_build_machine(id)),
             BuildKind::Junction { id } => (content.transport(id).map(|t| t.size), team.may_build_transport(id)),
