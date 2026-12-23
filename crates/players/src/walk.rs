@@ -195,12 +195,12 @@ fn whole(rest: u16, parts: i64) -> (i32, u16) {
 
 /// The way of one step to the east and to the north. All directions are equally fast,
 /// and no input is faster than a full one.
-fn wish(input: &Input) -> (i64, i64) {
+fn wish(input: &Input, pace: u32) -> (i64, i64) {
     let (right, forward) = (i64::from(input.right), i64::from(input.forward));
     let (sin, cos) = (i64::from(sin(input.turn)), i64::from(cos(input.turn)));
     let (x, z) = (forward * sin + right * cos, forward * cos - right * sin);
     let long = (isqrt((x * x + z * z) as u128) as i64).max(FULL * i64::from(UNIT));
-    let speed = if input.sprint { SPRINT } else { WALK };
+    let speed = (if input.sprint { SPRINT } else { WALK }) * i64::from(pace) / 100;
     (speed * x / long, speed * z / long)
 }
 
@@ -252,7 +252,9 @@ fn ladder(
 }
 
 /// One step of one body. Clients use it, too, to show their own steps without waiting.
-pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Ground, solids: &dyn Solids) {
+///
+/// `pace` is how fast this body walks, in percent of the usual.
+pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, pace: u32, ground: &dyn Ground, solids: &dyn Solids) {
     let mut near = Near { ground, solids: Vec::new() };
     let mut p = *pos;
     // The land or a solid may have come to where the body is: up it goes.
@@ -277,7 +279,7 @@ pub fn step(pos: &mut Pos, motion: &mut Motion, input: &Input, ground: &dyn Grou
         }
     }
 
-    let (east, north) = wish(input);
+    let (east, north) = wish(input, pace);
     let climb = if motion.up > 0 {
         None
     } else {

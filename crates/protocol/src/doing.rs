@@ -70,6 +70,8 @@ impl Doing {
             // Made with a word or on paper, or seen by itself, as walking and riding are.
             Move { .. }
             | StopCrafting {}
+            | ChooseTrades { .. }
+            | Eat { .. }
             | GiveForUnlock { .. }
             | GiveForStage { .. }
             | GiveForClock { .. }

@@ -188,6 +188,44 @@ pub struct Resource {
     pub item: String,
 }
 
+/// What a trade, a meal or a drink changes, each in percent of the same thing without; 0 for
+/// no change. A meal or a drink has the id of its item.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Knack {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub drink: bool,
+    pub bag_pct: f64,
+    pub walk_pct: f64,
+    pub breath_pct: f64,
+    pub knock_pct: f64,
+    pub heal_pct: f64,
+    pub tend_pct: f64,
+    pub hand_pct: f64,
+    pub ride_pct: f64,
+    pub wall_pct: f64,
+}
+
+impl Knack {
+    /// Every number that changes something, as the difference in percent.
+    pub fn changes(&self) -> Vec<(&'static str, f64)> {
+        let all = [
+            ("bag", self.bag_pct),
+            ("walk", self.walk_pct),
+            ("breath", self.breath_pct),
+            ("knock", self.knock_pct),
+            ("heal", self.heal_pct),
+            ("tend", self.tend_pct),
+            ("hand", self.hand_pct),
+            ("ride", self.ride_pct),
+            ("wall", self.wall_pct),
+        ];
+        all.into_iter().filter(|(_, pct)| *pct > 0.0 && *pct != 100.0).map(|(k, pct)| (k, pct - 100.0)).collect()
+    }
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct Stage {
     pub id: String,
@@ -345,6 +383,8 @@ pub struct Catalogue {
     pub clocks: BTreeMap<String, Clock>,
     pub stages: BTreeMap<String, Stage>,
     pub unlocks: BTreeMap<String, Unlock>,
+    pub trades: BTreeMap<String, Knack>,
+    pub fare: BTreeMap<String, Knack>,
     pub parts: BTreeMap<String, Part>,
     pub slots: Vec<Slot>,
     pub texts: BTreeMap<String, String>,
@@ -416,6 +456,9 @@ impl Catalogue {
             clocks: list(files, "clocks")?,
             stages: list(files, "stages")?,
             unlocks: list(files, "unlocks")?,
+            // A folder without them is a game without trades and meals.
+            trades: list(files, "trades").unwrap_or_default(),
+            fare: list(files, "fare").unwrap_or_default(),
             ..Self::default()
         };
         let extra = |name: &str| files.get(name).map(|bytes| read(name, bytes)).transpose();

@@ -398,7 +398,7 @@ fn entries(files: &BTreeMap<String, Vec<u8>>, kind: &str) -> Result<Vec<(String,
     Ok(all.into_iter().collect())
 }
 
-const KINDS: [&str; 13] = [
+const KINDS: [&str; 15] = [
     "items",
     "recipes",
     "machines",
@@ -412,7 +412,26 @@ const KINDS: [&str; 13] = [
     "rarities",
     "balance",
     "parts",
+    "trades",
+    "fare",
 ];
+
+/// The percentages of a trade, a meal or a drink: it must give something and take something.
+fn knack(e: &mut Entry) -> Result<Knack, String> {
+    let mut knack = Knack::default();
+    for (name, to) in Knack::NAMES.into_iter().zip(knack.numbers_mut()) {
+        if let Some(pct) = e.maybe(name)? {
+            *to = pct;
+            if !(50..=300).contains(&pct) {
+                return e.wrong("a percentage is out of range");
+            }
+        }
+    }
+    if knack.gives_and_takes() != (true, true) {
+        return e.wrong("must give something and take something");
+    }
+    Ok(knack)
+}
 
 impl Content {
     /// Reads a content folder, for example `content/data`.
@@ -875,6 +894,26 @@ impl Content {
         }
         parts.sort_by_key(|p| p.item);
 
+        let mut trades = Vec::new();
+        for (id, mut e) in each("trades") {
+            let Some(trade) = Trade::from_id(&id) else { return e.wrong("is not a trade") };
+            let knack = knack(&mut e)?;
+            e.skip(&["name", "description"]);
+            e.done()?;
+            trades.push((trade, knack));
+        }
+        trades.sort_by_key(|t| t.0);
+
+        let mut fare = Vec::new();
+        for (id, mut e) in each("fare") {
+            let item = n.all(&e.at, "items", vec![id], ItemId)?[0];
+            let drink = e.or("drink")?;
+            let knack = knack(&mut e)?;
+            e.done()?;
+            fare.push(Fare { item, drink, knack });
+        }
+        fare.sort_by_key(|f| f.item);
+
         let mut balance = BTreeMap::new();
         for (id, mut e) in each("balance") {
             let (value, low, high): (i64, i64, i64) = (e.need("value")?, e.need("min")?, e.need("max")?);
@@ -898,6 +937,8 @@ impl Content {
             unlocks,
             clocks,
             parts,
+            trades,
+            fare,
             titles,
             balance,
             hash,

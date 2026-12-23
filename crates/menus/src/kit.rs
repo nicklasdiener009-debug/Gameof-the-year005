@@ -148,7 +148,11 @@ impl Kit {
         if self.look.has_icon(key) || self.look.has_model(key) {
             return key.to_owned();
         }
-        let kind = key.strip_prefix("item.").map(|item| format!("category.{}", self.words.category(item)));
+        let kind = key.strip_prefix("item.").map(|item| match self.words.category(item) {
+            // meals and drinks have no picture of their own yet: a sheaf says where they come from
+            "food" => "category.crop".to_owned(),
+            other => format!("category.{other}"),
+        });
         kind.filter(|k| self.look.has_icon(k)).unwrap_or_else(|| "ui.hammer".to_owned())
     }
 

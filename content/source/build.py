@@ -125,6 +125,7 @@ MST = {m["id"]: SID.index(m["stage"])+1 for m in machines}
 PARTS = {c[0]: c for _, c, _ in rows("parts.txt")} | {"speed_spring": None}   # parts for machine slots; extras.py adds the speed part
 RAID = "wire_cutters soft_boots clapper_felt smoke_pot drowsy_bait iron_wedge winding_key touchstone".split()   # each beats one defence, see the raid rules
 TREAT = "linen_bandage splint tourniquet boiled_bandage herbal_salve strong_wine poppy_brew surgeon_kit".split()   # what each heals is the combat area's data
+FARE = "barley_bread barley_pottage small_beer strong_ale".split()   # eaten and drunk, see trades.json
 recipes = []
 def recipe(i, name, st, mach, t, ins, outs, **k):
     e = {"id":i,"name":name,"stage":SID[st-1],"machines":mach,"inputs":ins,"outputs":[dict(o, **({"by_product":True} if n else {})) for n,o in enumerate(outs)],"duration_ms":t*1000}
@@ -143,6 +144,7 @@ for sec, c, n in rows("recipes.txt"):
         items[i] = {"id":i,"name":name,"form":"liquid" if liq else "solid","stage":SID[st-1],"category":"liquid" if liq else CAT[m]}
         if not liq: items[i]["stack"] = 1 if m=="masters_hall" else 50 if m=="grand_workshop" or i=="goods_cart" else 100
         if i in TREAT: items[i].update(category="treatment", stack=20)
+        if i in FARE: items[i].update(category="food", stack=20)
         if i in PARTS: items[i].update(category="machine_part", stack=20)
     k = {"by_hand":True} if i in HAND else {}
     recipe(i,name,st,[m],int(t),parts(a),outs,**k)
@@ -367,6 +369,10 @@ balance+=[{"id":"clock_new_bonus_pct","value":GC["new_bonus_pct"],"unit":"percen
 
 strangers={f.stem for f in (OUT/"balance").glob("*.json")}-{"animals","content","expeditions","factory","fights","players","raids"}
 if strangers: raise SystemExit(f"data/balance has {sorted(strangers)}, but no source: this script would delete it. Put it into source/ and name it below.")
+# trades, and the meals and drinks that the factory makes
+TF=json.loads((H/"trades.json").read_text())
+balance.append({"id":"fare_minutes","value":TF["fare_minutes"],"unit":"count","min":1,"max":600,"note":"Minutes for which one meal or drink lasts."})
+
 if OUT.exists(): shutil.rmtree(OUT)
 def put(kind,name,lst):
     p=OUT/kind/(name+".json"); p.parent.mkdir(parents=True,exist_ok=True)
@@ -385,5 +391,5 @@ for n,(i,nm,col,dealt,taken) in enumerate((("worn","Worn","#8a8a86",100,100),("f
     balance+=[{"id":f"weapon_dealt_pct_{i}","value":dealt,"unit":"percent","min":100,"max":150,"note":"Damage that a weapon of this colour deals."},
               {"id":f"weapon_taken_pct_{i}","value":taken,"unit":"percent","min":60,"max":100,"note":"Damage that its owner takes."}]
 for one in ("animals","expeditions","factory","fights","players","raids"): put("balance",one,json.loads((H/f"{one}.json").read_text()))
-for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
+for k,l in (("resources",resources),("regions",regions),("stages",stages),("clocks",clocks),("rarities",rarities),("trades",TF["trades"]),("fare",TF["fare"]),("balance",balance)): put(k,"all" if k!="balance" else "content",l)
 print({k:len(v) for k,v in dict(items=items,recipes=recipes,machines=machines,transports=T,unlocks=unlocks).items()})

@@ -11,8 +11,9 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving,
-    Numbered, Offer, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, FolkNews, LessonNews, Mount, MountPlace,
+    MoveInbox, Moving, Numbered, Offer, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape,
+    TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -194,7 +195,21 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
                 drawings: c.drawings,
             })
             .collect(),
+        folk: folk_news(world, team),
     }
+}
+
+fn folk_news(world: &ff_world::World, team: TeamId) -> Vec<FolkNews> {
+    let minutes = |fare: Option<(ItemId, u64)>| {
+        let left = world.fare_left(fare).div_ceil(60 * STEPS_PER_SECOND);
+        fare.filter(|_| left > 0).map(|(item, _)| (item, left as u16))
+    };
+    (world.players().all().filter(|(_, p)| p.team == team))
+        .filter_map(|(player, _)| {
+            let f = world.folk(player)?;
+            Some(FolkNews { player, trades: f.trades.clone(), meal: minutes(f.meal), drink: minutes(f.drink) })
+        })
+        .collect()
 }
 
 fn raid_news(n: ff_world::RaidNews) -> RaidNews {

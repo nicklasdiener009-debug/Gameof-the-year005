@@ -179,6 +179,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (
             Team {
                 news: TeamNews {
+                    folk: vec![],
                     stage: StageId(2),
                     finished: false,
                     coins: 300,

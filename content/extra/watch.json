@@ -583,6 +583,34 @@
     "tourniquet"
    ]
   },
+  "barley_bread": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Loaves of barley dough go into the kiln pale and come out brown and cracked.",
+   "in": [
+    "barley",
+    "charcoal"
+   ],
+   "out": [
+    "barley_bread"
+   ]
+  },
+  "barley_pottage": {
+   "machines": [
+    "kiln"
+   ],
+   "motion": "bake",
+   "line": "Crocks of barley go into the kiln and come out bubbling and thick.",
+   "in": [
+    "barley",
+    "charcoal"
+   ],
+   "out": [
+    "barley_pottage"
+   ]
+  },
   "alt_bloomery_iron": {
    "machines": [
     "kiln"
@@ -721,6 +749,20 @@
    ],
    "out": [
     "iron_fitting"
+   ]
+  },
+  "small_beer": {
+   "machines": [
+    "boiling_vat"
+   ],
+   "motion": "stir",
+   "line": "Barley and water go into the vat, the brew is stirred and drawn off into jugs.",
+   "in": [
+    "barley",
+    "water"
+   ],
+   "out": [
+    "small_beer"
    ]
   },
   "coke": {
@@ -3112,6 +3154,20 @@
    "out": [
     "barley_mash",
     "fodder"
+   ]
+  },
+  "strong_ale": {
+   "machines": [
+    "still"
+   ],
+   "motion": "distil",
+   "line": "The mash steams, dark ale runs down into a cask and the cask is closed.",
+   "in": [
+    "barley_mash",
+    "barrel_stave"
+   ],
+   "out": [
+    "strong_ale"
    ]
   },
   "strong_wine": {

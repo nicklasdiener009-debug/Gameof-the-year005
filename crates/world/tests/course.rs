@@ -25,7 +25,7 @@ impl Game {
         let (map, building) = (self.w.map().as_ref(), self.w.building());
         for _ in 0..steps {
             let before = p;
-            walk(&mut p, &mut motion, &input, map, &(map, building));
+            walk(&mut p, &mut motion, &input, 100, map, &(map, building));
             building.solids(&body(p), &mut |b| panic!("{p:?} is inside {b:?}"));
             stuck += u32::from(p.distance(Pos { y: p.y, ..before }) < 20);
         }
@@ -113,7 +113,7 @@ fn a_ledge_helps_only_a_little() {
             let (mut p, mut motion) = (Pos::new(0, 0, 0), Motion::default());
             let input = Input { right: 0, forward: 127, turn: 0, jump: true, sprint };
             for _ in 0..400 {
-                walk(&mut p, &mut motion, &input, &Flat, &Step(high));
+                walk(&mut p, &mut motion, &input, 100, &Flat, &Step(high));
             }
             assert_eq!(p.z > 1000, over, "{high} mm, sprint {sprint}: {p:?}");
         }

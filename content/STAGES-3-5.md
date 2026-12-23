@@ -160,6 +160,7 @@ Three short steps, one after another, and each needs only a little. A small line
 |---|---|---|---|
 | Barley Mash | Boiling Vat | 36 Barley, 360 l Water | 300 l Barley Mash, 6 Fodder Bale |
 | Strong Barley Wine | Alchemist's Still | 214.3 l Barley Mash, 12.86 Glass Jar | 12.86 Strong Barley Wine |
+| Strong Ale | Alchemist's Still | 200 l Barley Mash, 5 Barrel Stave | 15 Strong Ale |
 | Poppy Brew | Alchemist's Still | 18.75 Poppy Heads, 7.5 Strong Barley Wine | 7.5 Poppy Brew |
 
 ### 3.8 Wool and Dyes

@@ -350,7 +350,8 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
         (f.kx, f.kz, f.turning) = (0, 0, 0);
         f.rest = (f.rest + 1).min(1_000_000);
         if f.rest > r.stamina.back_after_steps {
-            f.stamina = (f.stamina + r.stamina.back_per_s * r.light(f) * 10 / HZ).min(100_000)
+            f.stamina =
+                (f.stamina + r.stamina.back_per_s * r.light(f) * 10 / HZ * (100 + f.breath_more) / 100).min(100_000)
         }
         return;
     }
@@ -427,7 +428,7 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
     }
     f.rest = (f.rest + 1).min(1_000_000);
     if f.rest > r.stamina.back_after_steps && f.guard <= 0 {
-        f.stamina = (f.stamina + r.stamina.back_per_s * r.light(f) * 10 / HZ).min(100_000)
+        f.stamina = (f.stamina + r.stamina.back_per_s * r.light(f) * 10 / HZ * (100 + f.breath_more) / 100).min(100_000)
     }
 }
 pub fn toward(a: i64, b: i64, by: i64) -> i64 {
@@ -448,7 +449,7 @@ pub fn wound(r: &Rules, f: &mut Fighter, part: usize, damage: i64, d: V3) -> boo
     }
     f.health[part] = (f.health[part] - damage).max(0);
     f.life = (f.life - damage * 10).max(0);
-    let k = r.mv.knock_mm_s * MM * damage / (r.weapons[0].full_damage * 100);
+    let k = r.mv.knock_mm_s * MM * damage / (r.weapons[0].full_damage * 100) * (100 + f.knock_more) / 100;
     let h = hyp(d.x, d.z).max(1);
     f.push(r, d.x * k / h, d.z * k / h);
     f.rest = 0;

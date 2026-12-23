@@ -1,0 +1,19 @@
+{
+	"trades.title": "Trades and Meals",
+	"trades.about": "Choose up to two trades, at home. One meal and one drink last half an hour.",
+	"trades.open": "Trades and meals",
+	"trades.back": "Your health",
+	"trades.bag": "Bag places {n}%",
+	"trades.walk": "Walking {n}%",
+	"trades.breath": "Breath comes back {n}%",
+	"trades.knock": "Blows push you {n}%",
+	"trades.heal": "Your wounds close {n}%",
+	"trades.tend": "Mates beside you heal {n}%",
+	"trades.hand": "Work by hand {n}%",
+	"trades.ride": "Your horse's speed {n}%",
+	"trades.wall": "Your walls bear {n}% beside you",
+	"trades.have": "You carry {n}",
+	"trades.left": "{n} minutes left",
+	"trades.eat": "Eat",
+	"trades.drink": "Drink"
+}

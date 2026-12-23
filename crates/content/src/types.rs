@@ -1,5 +1,5 @@
 use crate::*;
-use ff_base::Pos;
+use ff_base::{wire_enum, Pos};
 use std::collections::BTreeMap;
 
 pub type Amounts = Vec<(ItemId, u32)>;
@@ -342,6 +342,130 @@ pub struct Clock {
     pub goods: Amounts,
 }
 
+wire_enum! {
+    /// A trade that a player has taken up. The numbers are in saves and messages.
+    #[derive(Copy, PartialOrd, Ord, Hash)]
+    pub enum Trade {
+        1 Porter {},
+        2 Scout {},
+        3 Surgeon {},
+        4 Mason {},
+        5 Smith {},
+        6 Rider {},
+        7 Duellist {},
+        8 Warden {},
+    }
+}
+
+impl Trade {
+    pub const ALL: [Self; 8] = [
+        Self::Porter {},
+        Self::Scout {},
+        Self::Surgeon {},
+        Self::Mason {},
+        Self::Smith {},
+        Self::Rider {},
+        Self::Duellist {},
+        Self::Warden {},
+    ];
+
+    /// The id in the content.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Porter {} => "porter",
+            Self::Scout {} => "scout",
+            Self::Surgeon {} => "surgeon",
+            Self::Mason {} => "mason",
+            Self::Smith {} => "smith",
+            Self::Rider {} => "rider",
+            Self::Duellist {} => "duellist",
+            Self::Warden {} => "warden",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.id() == id)
+    }
+}
+
+/// What a trade, a meal or a drink changes about a player, each in percent of the same thing
+/// without. 100: no change.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Knack {
+    /// Places in the bag.
+    pub bag_pct: u32,
+    /// Walking and sprinting.
+    pub walk_pct: u32,
+    /// How fast breath comes back in a fight.
+    pub breath_pct: u32,
+    /// How far blows push. Less is better.
+    pub knock_pct: u32,
+    /// How fast own wounds close.
+    pub heal_pct: u32,
+    /// How fast the wounds of team mates close who rest close by.
+    pub tend_pct: u32,
+    /// Speed of making things by hand.
+    pub hand_pct: u32,
+    /// Speed of the horse that they ride.
+    pub ride_pct: u32,
+    /// What the walls of the own team bear while they stand by.
+    pub wall_pct: u32,
+}
+
+impl Default for Knack {
+    fn default() -> Self {
+        Self {
+            bag_pct: 100,
+            walk_pct: 100,
+            breath_pct: 100,
+            knock_pct: 100,
+            heal_pct: 100,
+            tend_pct: 100,
+            hand_pct: 100,
+            ride_pct: 100,
+            wall_pct: 100,
+        }
+    }
+}
+
+impl Knack {
+    pub const NAMES: [&'static str; 9] =
+        ["bag_pct", "walk_pct", "breath_pct", "knock_pct", "heal_pct", "tend_pct", "hand_pct", "ride_pct", "wall_pct"];
+
+    pub fn numbers_mut(&mut self) -> [&mut u32; 9] {
+        let Self { bag_pct, walk_pct, breath_pct, knock_pct, heal_pct, tend_pct, hand_pct, ride_pct, wall_pct } = self;
+        [bag_pct, walk_pct, breath_pct, knock_pct, heal_pct, tend_pct, hand_pct, ride_pct, wall_pct]
+    }
+
+    /// Both together.
+    pub fn and(mut self, other: &Self) -> Self {
+        let mut other = *other;
+        for (a, b) in self.numbers_mut().into_iter().zip(other.numbers_mut()) {
+            *a = *a * *b / 100;
+        }
+        self
+    }
+
+    /// Whether it gives something and whether it takes something.
+    pub fn gives_and_takes(&self) -> (bool, bool) {
+        let mut copy = *self;
+        let better = Self::NAMES.into_iter().zip(copy.numbers_mut()).filter(|(_, n)| **n != 100);
+        better.fold((false, false), |(gives, takes), (name, n)| {
+            let good = (*n > 100) != (name == "knock_pct");
+            (gives || good, takes || !good)
+        })
+    }
+}
+
+/// A meal or a drink.
+#[derive(Clone, Debug)]
+pub struct Fare {
+    pub item: ItemId,
+    /// A player has one meal and one drink at a time.
+    pub drink: bool,
+    pub knack: Knack,
+}
+
 /// Everything from the content folder. An id is the place in its list.
 #[derive(Clone, Debug)]
 pub struct Content {
@@ -356,6 +480,10 @@ pub struct Content {
     pub clocks: Vec<Clock>,
     /// What a player can put into the slots of a machine, by item.
     pub parts: Vec<SlotPart>,
+    /// What each trade changes, in the order of [`Trade`].
+    pub trades: Vec<(Trade, Knack)>,
+    /// What can be eaten and drunk, by item.
+    pub fare: Vec<Fare>,
     /// The names for people of each list, by the name of its folder. See `title`.
     pub titles: BTreeMap<&'static str, Vec<String>>,
     pub balance: BTreeMap<String, i64>,
@@ -375,6 +503,14 @@ macro_rules! lookup {
     };
 }
 impl Content {
+    pub fn trade(&self, trade: Trade) -> Option<&Knack> {
+        self.trades.iter().find(|(t, _)| *t == trade).map(|(_, k)| k)
+    }
+
+    pub fn fare(&self, item: ItemId) -> Option<&Fare> {
+        self.fare.binary_search_by_key(&item, |f| f.item).ok().map(|i| &self.fare[i])
+    }
+
     pub fn part(&self, item: ItemId) -> Option<&SlotPart> {
         self.parts.binary_search_by_key(&item, |p| p.item).ok().map(|i| &self.parts[i])
     }
