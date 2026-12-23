@@ -781,39 +781,76 @@ mod tests {
         assert!(came > 1000 && went > 500 && looks > 100_000, "{came} came, {went} went, {looks} looks");
     }
 
-    /// Somebody on an expedition is told of a guard like of another player, long before it draws.
+    /// Two players on an expedition. Both are told of a guard like of another player, long before it draws. One walks
+    /// up to it and is struck, and both are told of its sword.
     #[test]
-    fn a_standing_guard_is_seen() {
-        use ff_api::{Arrival, ServerCommand, Size, TripId};
+    fn two_players_see_a_guard_and_it_fights() {
+        use ff_api::{Arrival, Axis, PlayerCommand, ServerCommand, Size, TripId};
         use ff_terrain::{Blocks, Map, Pack, Place, Spot};
         let c = Arc::new(ff_client_core::content().unwrap());
         let land = Map::test_map(&c);
         let from = land.start(TeamId(0));
-        let spot = land.land().on_ground(from.x, from.z + 40_000);
+        let spot = land.land().on_ground(from.x, from.z + 25_000);
         let mut pack = Pack::read(&land.to_pack()).unwrap();
         pack.places.push(Place { kind: "entrance".into(), x: from.x, z: from.z });
         let guard = Spot { kind: "guard".into(), place: "yard".into(), tier: 1, pos: spot };
         pack.blocks = Blocks::new(vec![], vec![], vec![guard]).unwrap();
         let map = Arc::new(Map::from_pack(&c, &pack.write()).unwrap());
         let mut game = Game::new(c, map, 1).unwrap();
-        let open = ServerCommand::OpenRound { size: Size::Solo {} };
-        game.carry_out(&Entry::Server { command: ServerCommand::Started { epoch: 1 } }).unwrap();
-        game.carry_out(&Entry::Server { command: open }).unwrap();
-        game.carry_out(&Entry::Join { name: "Ada".into(), team: TeamId(0), token: [0; 32], run: 1, code: None })
-            .unwrap();
-        let player = game.world.players().all().next().unwrap().0;
-        let trip = TripId { home: 1, epoch: 1, counter: 1 };
-        let group = vec![Arrival { player, trip, goods: Default::default() }];
-        game.carry_out(&Entry::Server { command: ServerCommand::Admit { group } }).unwrap();
-        let welcome = ServerMessage::Pong { id: 0, step: 0 };
-        let mut guest = Guest::new(&game, "Ada".into(), player, TeamId(0), welcome);
-        let seen = guest.tell(&game, &mut News::default(), true).into_iter().find_map(|m| match m {
-            ServerMessage::Bodies { list, .. } => list.first().copied(),
-            _ => None,
-        });
-        let seen = seen.expect("the guard");
-        assert_eq!((seen.pos, seen.team), (spot, GUARD_TEAM));
-        assert!(seen.player.0 >= 1 << 31);
+        let server = |game: &mut Game, command| game.carry_out(&Entry::Server { command }).unwrap();
+        server(&mut game, ServerCommand::Started { epoch: 1 });
+        server(&mut game, ServerCommand::OpenRound { size: Size::Duo {} });
+        let mut group = vec![];
+        for (n, name) in ["Ada", "Bo"].into_iter().enumerate() {
+            let join =
+                Entry::Join { name: name.into(), team: TeamId(n as u16), token: [n as u8; 32], run: 1, code: None };
+            game.carry_out(&join).unwrap();
+            let player = game.world.players().all().last().unwrap().0;
+            let trip = TripId { home: 1, epoch: 1, counter: n as u32 + 1 };
+            group.push(Arrival { player, trip, goods: Default::default() });
+        }
+        let ids: Vec<PlayerId> = group.iter().map(|a| a.player).collect();
+        server(&mut game, ServerCommand::Admit { group });
+        let welcome = || ServerMessage::Pong { id: 0, step: 0 };
+        let mut guests = [("Ada", 0), ("Bo", 1)]
+            .map(|(name, n)| Guest::new(&game, name.into(), ids[n], TeamId(n as u16), welcome()));
+        for guest in &mut guests {
+            let seen = guest.tell(&game, &mut News::default(), true).into_iter().find_map(|m| match m {
+                ServerMessage::Bodies { list, .. } => list.into_iter().find(|b| b.player.0 >= 1 << 31),
+                _ => None,
+            });
+            let seen = seen.expect("the guard");
+            assert_eq!((seen.pos, seen.team), (spot, GUARD_TEAM));
+        }
+
+        // Ada walks north, up to the guard, and only stands there.
+        let (mut news, mut struck, mut swords) = (News::default(), [false; 2], [false; 2]);
+        for tick in 0..600 {
+            let near = game.world.players().get(ids[0]).unwrap().pos.z >= spot.z - 4000;
+            let forward = Axis::new(if near { 0 } else { 127 });
+            let command = PlayerCommand::Move { right: Axis::new(0), forward, turn: 0, jump: false, sprint: false };
+            let _ = game.world.apply(&Command::Player { player: ids[0], command });
+            (0..STEPS_PER_TICK).for_each(|_| game.world.advance());
+            news.events = game.world.take_events_with_audience();
+            for (n, guest) in guests.iter_mut().enumerate() {
+                for message in guest.tell(&game, &mut news, true) {
+                    match message {
+                        ServerMessage::Events { list } => {
+                            struck[n] |= list.iter().any(|e| matches!(e, Event::Struck { by, .. } if by.0 >= 1 << 31));
+                        }
+                        ServerMessage::Fighters { list, .. } => {
+                            swords[n] |= list.iter().any(|b| b.player.0 >= 1 << 31 && b.team == GUARD_TEAM);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            news.forget();
+            if struck == [true; 2] && swords == [true; 2] {
+                return;
+            }
+            assert!(tick < 599, "struck {struck:?}, swords {swords:?}");
+        }
     }
 
     /// Two teams with as many carts as they may have, going to and fro beside their start.
