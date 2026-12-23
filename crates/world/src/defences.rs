@@ -39,6 +39,30 @@ fn trick(item: &str) -> Option<Trick> {
 }
 
 impl World {
+    /// Whether a thing of this kind is a defence tool, of which a site holds only so many.
+    pub(crate) fn is_defence(&self, kind: &BuildKind) -> bool {
+        match *kind {
+            BuildKind::Structure { id } => self
+                .content
+                .structure(id)
+                .is_some_and(|s| matches!(s.id.as_str(), "tripwire" | "alarm_bell" | "mirror_tower" | "portcullis")),
+            BuildKind::Machine { id } => {
+                self.content.machine(id).is_some_and(|m| matches!(m.id.as_str(), "goose_pen" | "kennel"))
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn tools_at(&self, site: SiteId) -> u32 {
+        // A false key part counts too.
+        let standing = self.building.all().filter(|(id, b)| {
+            b.site == site
+                && (self.hours.decoys.contains(id)
+                    || matches!(b.shape, Shape::Block { ref kind, .. } if self.is_defence(kind)))
+        });
+        standing.count() as u32
+    }
+
     /// What a raider could work on, if this is such a thing. A real machine only counts
     /// with `real`: asking the factory about every machine would cost too much each tick.
     fn tool(&self, id: EntityId, built: &Built, real: bool) -> Option<Placed> {

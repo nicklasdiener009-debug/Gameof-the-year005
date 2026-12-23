@@ -1260,3 +1260,15 @@ fn a_signed_up_team_cannot_hide_its_goods_in_a_parcel() {
     assert!(g.w.parcels().is_empty());
     g.assert_balanced();
 }
+
+#[test]
+fn a_site_holds_three_defence_tools() {
+    let mut g = Game::new(easy_content(true));
+    g.conjure(&["tripwire_set"; 4]);
+    let at = g.pos();
+    let place = |g: &mut Game, n: i32| g.try_place("tripwire", at.x - 9000 + n * 5000, at.z + 4000, 0).map(|_| ());
+    for n in 0..3 {
+        place(&mut g, n).unwrap();
+    }
+    assert_eq!(place(&mut g, 3), Err(Refusal::NoRoom {}));
+}

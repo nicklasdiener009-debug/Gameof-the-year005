@@ -351,6 +351,9 @@ impl World {
             BuildKind::Structure { .. } => self.may_change_walls(who.team, site)?,
             _ => self.may_claim(who.team, site)?,
         }
+        if self.is_defence(kind) && !self.hours.rules.room_for_tool(self.tools_at(site)) {
+            return Err(Refusal::NoRoom {});
+        }
         let bodies = self.in_the_way(who.team);
         let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn);
         let plan = match (plan, kind) {
@@ -818,6 +821,9 @@ impl World {
             return Err(Refusal::NotPossibleHere {});
         }
         self.may_touch_parts(who.team)?;
+        if !self.hours.rules.room_for_tool(self.tools_at(site)) {
+            return Err(Refusal::NoRoom {});
+        }
         let change = SiteChange::KeyPart { entity, inside: true };
         self.factory.check(&self.content, site, &change)?;
         let part = vec![(item, 1)];
@@ -841,6 +847,9 @@ impl World {
             return Err(Refusal::NotPossibleHere {});
         }
         self.may_touch_parts(who.team)?;
+        if !self.hours.rules.room_for_tool(self.tools_at(site)) {
+            return Err(Refusal::NoRoom {});
+        }
         let change = SiteChange::KeyPart { entity, inside: true };
         self.factory.check(&self.content, site, &change)?;
         let heart = vec![(item, 1)];
