@@ -43,7 +43,9 @@ for (int i = 0; i < 5; i++)
 	green *= 1 - s;
 }
 float damp = Mask.a;
-Rough = saturate(Rough - damp * .42);
+Rough = saturate(Rough - damp * .30);
+// Dry earth hardly mirrors: with more, a low sun turns the whole plain white. Only mud and wet stones shine.
+Gloss = lerp(.03, .30, damp);
 Side = now.x;
 Up = now.y;
 c *= float3(far.zw, lerp(1, Blue.x, Full));
@@ -194,7 +196,7 @@ return lerp(float3{root}, float3{tip}, smoothstep(0, {high}, P.z)) * own * lerp(
     g.end(snowed(g, c, "turf", -.5, .8), "BASE_COLOR")
     g.end(g.code("return normalize(N * .35 + float3(0, 0, 1));", {"N": g.node("VertexNormalWS")}, name="as the meadow"), "NORMAL")
     g.end(g.node("Constant", r=.8), "ROUGHNESS")
-    g.end(g.node("Constant", r=.15), "SPECULAR")
+    g.end(g.node("Constant", r=.03), "SPECULAR")
     leafy(g, c, .4)
     return g.done()
 
@@ -294,10 +296,10 @@ def soil(names):
     text = BLEND.replace("ROUGH", ", ".join(str(one[3]) for one in numbers.SOIL)).replace("DAMP", ", ".join(map(str, numbers.DAMP))).replace("MEADOW", ", ".join(map(str, numbers.MEADOW)))
     for word, value in (("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
         text = text.replace(f"float3({word})", f"float3{value}")
-    look = g.code(text, sources, outs=("Rough", "Side", "Up"), name="soil")
+    look = g.code(text, sources, outs=("Rough", "Side", "Up", "Gloss"), name="soil")
     g.end(look, "BASE_COLOR")
     g.end((look, "Rough"), "ROUGHNESS")
-    g.end(g.node("Constant", r=.3), "SPECULAR")
+    g.end((look, "Gloss"), "SPECULAR")
     g.owner.set_editor_property("tangent_space_normal", False)
     g.end(g.code("return normalize(N + float3(S, U, 0) * .8);", {"N": g.node("VertexNormalWS"), "S": (look, "Side"), "U": (look, "Up")}, name="relief on the slope"), "NORMAL")
     return g.done()
