@@ -276,10 +276,25 @@ fn taking_from_every_kind_of_thing() {
         s.tick();
     }
     assert!(!f.belt_items(EntityId(5)).is_empty());
-    for entity in (2..8).map(EntityId) {
+    for entity in [2, 3, 4, 6, 7].map(EntityId) {
         let take = SiteChange::Take { entity, item: plank, amount: 1 };
         assert_eq!(change_both(&mut f, &mut s, &c, &take, "no machine"), None);
     }
+    // Goods come off a belt, those nearest its end first, and the rest moves up.
+    let riding = f.belt_items(EntityId(5)).len() as u32;
+    let take = |amount| SiteChange::Take { entity: EntityId(5), item: plank, amount };
+    assert_eq!(change_both(&mut f, &mut s, &c, &take(riding + 1), "too many"), None);
+    for amount in [1, riding / 2] {
+        let out = change_both(&mut f, &mut s, &c, &take(amount), "off the belt").unwrap();
+        assert_eq!(out, [Stack { item: plank, amount }]);
+        assert_eq!(f.belt_items(EntityId(5)).len() as u32, riding - amount);
+        for tick in 0..2 * gap {
+            f.tick(&c);
+            s.tick();
+            assert_eq!(f.contents(&c, EntityId(5)), s.contents(EntityId(5)), "tick {tick}");
+        }
+    }
+    assert_conserved(&f, "after goods were taken off a belt");
 }
 
 /// Belts and lifts that are laid again in another kind, with goods on them, while all of it

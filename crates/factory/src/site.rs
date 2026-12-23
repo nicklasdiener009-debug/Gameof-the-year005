@@ -106,6 +106,7 @@ pub enum Plan {
         ports: [PortRef; 2],
         slots: [usize; 2],
     },
+    TakeBelt(u32, Stack),
     /// Node, what it becomes, and the goods that don't fit into it.
     Refit(u32, Box<Node>, Vec<Stack>),
     Recipe(u32, Box<Works>),
@@ -816,11 +817,18 @@ impl Site {
                 Ok(Plan::Filter { node: n, exit, filter: filter.clone(), splits })
             }
             SiteChange::Take { entity, item, amount } => {
-                let n = self.node(*entity)?;
                 in_hand(content, *item)?;
                 if *amount == 0 {
                     return Err(Refusal::Invalid {});
                 }
+                if let Some(Built::Belt { at, .. }) = self.built.get(entity) {
+                    let riding = self.floor.belts[*at].items(self.floor.clock.now).filter(|r| r.0 == *item);
+                    if riding.count() < *amount as usize {
+                        return Err(Refusal::NotEnoughItems {});
+                    }
+                    return Ok(Plan::TakeBelt(*at, Stack { item: *item, amount: *amount }));
+                }
+                let n = self.node(*entity)?;
                 let have = held(&self.nodes[n], false).get(item).copied().unwrap_or(0);
                 if have < u64::from(*amount) {
                     return Err(Refusal::NotEnoughItems {});
@@ -1092,6 +1100,13 @@ impl Site {
             Plan::Take(n, stack) => {
                 take(&mut self.nodes[n], stack);
                 self.floor.clock.call(n, next);
+                vec![stack]
+            }
+            Plan::TakeBelt(at, stack) => {
+                let belt = &mut self.floor.belts[at];
+                belt.take(stack.item, stack.amount, self.floor.clock.now);
+                let ends = [belt.from, belt.to];
+                ends.into_iter().for_each(|n| self.floor.clock.call(n, next));
                 vec![stack]
             }
             Plan::Put(n, stack) => {

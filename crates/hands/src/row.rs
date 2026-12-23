@@ -2,7 +2,7 @@
 //! along a bus south of them through splitters, what they make leaving north through mergers.
 //! Pipes and shafts are laid by hand.
 
-use crate::section::{End, Part, Run, Section, MOST_PIECES};
+use crate::section::{End, Part, Run, Section, Setting, MOST_PIECES};
 use ff_api::BuildKind;
 use ff_base::Pos;
 use ff_content::{Content, Flow, MachineId, Port, PortKind, RecipeId, TransportId};
@@ -57,7 +57,10 @@ impl Section {
 
         let junction = |id: TransportId| content.transport(id).map(|t| (t.size, t.ports.as_slice()));
         let mut new = Self::default();
-        let part = |kind, pos, turn, recipe| Part { kind, pos, turn, recipe, was: None };
+        let part = |kind, pos, turn, recipe| {
+            let set = Setting { recipe, ..Setting::default() };
+            Part { kind, pos, turn, set, was: None }
+        };
         for i in 0..count {
             let kind = BuildKind::Machine { id: machine };
             new.parts.push(part(kind, Pos::new(i as i32 * pitch, 0, 0), 0, Some(recipe)));

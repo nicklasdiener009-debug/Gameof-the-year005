@@ -4,6 +4,7 @@
 //! What the client core doesn't tell yet stays empty: the body, the report of a raid,
 //! expeditions. Such a wish is refused, and the server has the last word on all others.
 
+use crate::shelf::Shelf;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{Client, MachineState, Parting as End, Shape, State};
@@ -28,11 +29,12 @@ pub struct Known {
     screens: RefCell<Screens>,
     /// Wishes the server hasn't answered yet, by number.
     sent: BTreeSet<u32>,
+    shelf: RefCell<Shelf>,
 }
 
 impl Known {
     pub fn new(language: &str) -> Result<Self, String> {
-        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new() })
+        Ok(Self { screens: RefCell::new(screens(language)?), sent: BTreeSet::new(), shelf: Default::default() })
     }
 
     /// The name of a thing in the content, as the screens write it.
@@ -71,6 +73,9 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "season" {
             return season(self.client);
+        }
+        if question["ask"] == "blueprints" {
+            return self.known.shelf.borrow_mut().answer(self.client, question["chosen"].as_u64());
         }
         if question["ask"] == "machine" {
             if let Some(sorter) = entity(question).and_then(|e| sorter(self.client, e)) {
@@ -136,6 +141,9 @@ impl Door for Real<'_> {
         if wish["do"] == "set_off" {
             self.client.ready(wish["on"].as_bool().unwrap_or(false));
             return json!({"ok": true});
+        }
+        if let Some(done) = self.known.shelf.get_mut().send(self.client, wish) {
+            return done.unwrap_or_else(|why| json!({"refused": why}));
         }
         let sent = commands(self.client, wish).and_then(|all| {
             // Said at once when it is clear already.
@@ -548,6 +556,7 @@ fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
         work: String::new(),
         setup: Setup::default(),
         pattern: Vec::new(),
+        worked: None,
         key_part_gone: false,
         at: None,
         richness_pct: 100.0,
@@ -632,6 +641,7 @@ fn standing(client: &Client, entity: EntityId) -> Option<Standing> {
         state: state.to_owned(),
         about: about.map(name).unwrap_or_default(),
         done_pct: f64::from(view.progress.unwrap_or(0)) / 10.0,
+        worked: client.worked(entity),
         holds,
     })
 }
@@ -859,6 +869,20 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
         "set_rank" => PlayerCommand::SetRank { entity: entity()?, rank: wish["rank"].as_u64().ok_or("invalid")? as u8 },
         "stop_crafting" => PlayerCommand::StopCrafting {},
+        // Recipe and speed of another machine of the same kind, in one go.
+        "set_like" => {
+            let recipe = match text("recipe") {
+                "" => None,
+                id => Some(content.find_recipe(id).ok_or("invalid")?),
+            };
+            let speed = wish["speed"].as_f64().ok_or("invalid")? as u8;
+            let entity = entity()?;
+            let now = client.machine(entity).ok_or("no_such_thing")?;
+            // A recipe that is set already stays, or its run would start anew.
+            let recipe = (now.recipe != recipe).then_some(PlayerCommand::SetRecipe { entity, recipe });
+            let speed = (now.speed != speed).then_some(PlayerCommand::SetSpeed { entity, speed });
+            return Ok(recipe.into_iter().chain(speed).collect());
+        }
         // All that is carried and still missing, item by item.
         "clock_bring" => {
             let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;

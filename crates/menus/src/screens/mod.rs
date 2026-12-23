@@ -2,6 +2,7 @@
 //! everything else, and says what it wants through `Next`.
 
 pub mod bag;
+pub mod blueprints;
 pub mod build;
 pub mod character;
 pub mod clocks;
