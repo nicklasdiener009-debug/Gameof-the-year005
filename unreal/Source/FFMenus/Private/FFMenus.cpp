@@ -8,6 +8,7 @@
 #include "HAL/PlatformApplicationMisc.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Engine/GameInstance.h"
+#include "GameFramework/GameUserSettings.h"
 #include "FFLinkSubsystem.h"
 #include "FFMenusLibrary.h"
 #include "Misc/CommandLine.h"
@@ -25,13 +26,15 @@ namespace
 {
 	const TCHAR* const Kept = TEXT("FactoryFighter.Menus");
 
-	/// What this module keeps itself, in percent, and the console variable that carries it out.
+	/// What this module keeps itself and the console variable that carries it out: the number times Scale.
 	struct FOwn
 	{
 		const TCHAR* Name;
 		double Low;
 		double High;
 		const TCHAR* Variable;
+		double Usual = 100.0;
+		double Scale = 0.01;
 	};
 	constexpr FOwn Owns[] = {
 		{TEXT("sound"), 0.0, 100.0, TEXT("ff.Volume")},
@@ -39,14 +42,23 @@ namespace
 		{TEXT("music"), 0.0, 100.0, TEXT("ff.VolumeMusic")},
 		// The library draws all menus in this size.
 		{TEXT("text"), 80.0, 115.0, nullptr},
+		// -1 leaves the picture as the game came.
+		{TEXT("quality"), -1.0, 2.0, TEXT("ff.Quality"), -1.0, 1.0},
 	};
 
-	void CarryOut(const FOwn& One, double Percent)
+	void CarryOut(const FOwn& One, double Number)
 	{
 		if (IConsoleVariable* Variable = One.Variable ? IConsoleManager::Get().FindConsoleVariable(One.Variable) : nullptr)
 		{
 			// What somebody typed on the console or passed on the command line stays.
-			Variable->Set(float(Percent / 100.0), ECVF_SetByGameSetting);
+			if (One.Scale == 1.0)
+			{
+				Variable->Set(FMath::RoundToInt32(Number), ECVF_SetByGameSetting);
+			}
+			else
+			{
+				Variable->Set(float(Number * One.Scale), ECVF_SetByGameSetting);
+			}
 		}
 	}
 }
@@ -111,12 +123,12 @@ void AFFMenus::BeginPlay()
 		{
 			continue;
 		}
-		double Percent = 100.0;
-		GConfig->GetDouble(Kept, One.Name, Percent, GGameUserSettingsIni);
+		double Number = One.Usual;
+		GConfig->GetDouble(Kept, One.Name, Number, GGameUserSettingsIni);
 		// The file can hold anything.
-		Percent = FMath::Clamp(Percent, One.Low, One.High);
-		Own.Add(One.Name, Percent);
-		CarryOut(One, Percent);
+		Number = FMath::Clamp(Number, One.Low, One.High);
+		Own.Add(One.Name, Number);
+		CarryOut(One, Number);
 	}
 	SetSettings(Settings);
 
@@ -201,6 +213,11 @@ void AFFMenus::SetSettings(const FFFMenusSettings& New)
 	{
 		Values->SetNumberField(One.Key, One.Value);
 	}
+	// The editor's window is not the game's to change.
+	if (const UGameUserSettings* Screen = GIsEditor ? nullptr : UGameUserSettings::GetGameUserSettings())
+	{
+		Values->SetBoolField(TEXT("fullscreen"), Screen->GetFullscreenMode() != EWindowMode::Windowed);
+	}
 	const TSharedRef<FJsonObject> Keys = MakeShared<FJsonObject>();
 	for (const TPair<FString, FString>& Key : Settings.Keys)
 	{
@@ -236,6 +253,12 @@ void AFFMenus::Hear(const FString& News)
 	TSharedPtr<FJsonObject> Said;
 	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(News), Said) || !Said)
 	{
+		return;
+	}
+	FString Sound;
+	if (Said->TryGetStringField(TEXT("sound"), Sound))
+	{
+		OnSound.Broadcast(Sound);
 		return;
 	}
 	bool bLeave = false;
@@ -291,6 +314,16 @@ void AFFMenus::Hear(const FString& News)
 	if (What == TEXT("upside_down") && Said->TryGetBoolField(TEXT("to"), bYes))
 	{
 		Settings.UpsideDown = bYes;
+	}
+	else if (What == TEXT("fullscreen") && Said->TryGetBoolField(TEXT("to"), bYes))
+	{
+		if (UGameUserSettings* Screen = UGameUserSettings::GetGameUserSettings())
+		{
+			Screen->SetFullscreenMode(bYes ? EWindowMode::WindowedFullscreen : EWindowMode::Windowed);
+			Screen->ApplyResolutionSettings(false);
+			Screen->SaveSettings();
+		}
+		return;
 	}
 	else if (Said->TryGetNumberField(TEXT("to"), Number))
 	{

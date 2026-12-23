@@ -39,7 +39,7 @@ pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
-pub use view::{Cart, Me, Note, Other, State, Vehicle};
+pub use view::{Cart, Me, Note, Other, Parcel, State, Vehicle};
 
 use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
@@ -179,6 +179,11 @@ impl Client {
         let (place, address): (Address, _) = (address.parse()?, address.to_owned());
         let source = Source::Online(Box::new(Online::new(&view, place, name, team, token, code)?));
         Ok(Self { view, source, address, remark: None })
+    }
+
+    /// The own player, once the server has said who that is.
+    pub fn player(&self) -> Option<ff_api::PlayerId> {
+        self.view.player
     }
 
     /// The own team.
@@ -340,6 +345,11 @@ impl Client {
     /// The own team's routes for them.
     pub fn routes(&self) -> &BTreeMap<EntityId, Vec<RouteStop>> {
         &self.view.routes
+    }
+
+    /// The own team's parcels in sight. `PlayerCommand::Take` empties them.
+    pub fn parcels(&self) -> &BTreeMap<EntityId, Parcel> {
+        &self.view.parcels
     }
 
     /// The own bag, slot by slot.

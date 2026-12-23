@@ -58,6 +58,7 @@ impl Doing {
             | ResetPin { entity }
             | Upgrade { entity }
             | Replace { entity, .. }
+            | Refit { entity, .. }
             | Take { entity, .. }
             | Put { entity, .. }
             | Sell { market: entity, .. }
@@ -73,6 +74,8 @@ impl Doing {
             | StopCrafting {}
             | GiveForUnlock { .. }
             | GiveForStage { .. }
+            | GiveForClock { .. }
+            | KeepDrawing { .. }
             | SetRoute { .. }
             | AssignCart { .. }
             | Mount { .. }

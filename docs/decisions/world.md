@@ -53,7 +53,15 @@
 
 **2026-12-22, one sees from afar what a place gives.** All 28 resources that are not trees have their own ground in `FFOre.h`, and fields, pastures, springs and seeps have plants in `FFGrowth.h` that grow only there: barley, flax, herbs, poppies, woad and madder in stands of 13 m around the middle, dropped antlers on hide pastures, tufts of wool, mulberry bushes with cocoons, small pools with reeds, and pools of oil. Nobody bumps into them, so a machine can be built there. A test keeps a look for every resource that a machine digs or gathers.
 
+**2026-12-23, a team's first places lie where it appears.** Every ore place was 210 to 330 m from the start, so a first line needed hundreds of metres of shaft and belt. The best iron, oak and barley of each home site now lie at 55 m, and the best copper, limestone, clay and flax at 120 m, the same for every team; the rest is where it was. The distances are data (`first_places` in the planning map's config), `playable.rs` checks them on the finished map, and `crates/world/tests/first_minute.rs` has two players of every team walk there and gather.
+
 **2026-12-23, the abbey's models stand where its boxes are, and the boxes stay.** A building that has models is not drawn as boxes, but stops a body exactly as before, so play doesn't change. The models wear the two scans of the boxes with a tint for each material, and plain metal and glow: their own surfaces wait for the finish. Without the model files, which are not in git, the boxes are drawn.
+
+**2026-12-23, a causeway leads to the island town.** It was the one place without a dry way. A road on raised ground runs from the shore on the side of the first start; the lake bed beside it rises gently, so nobody who falls in is caught. Land that the simulation knows needs no new rule, unlike a bridge or boats, which may come later. The dry-feet test no longer excuses the town.
+
+**2026-12-23, the three extraction maps of 2 km are maps the game loads.** Each draft's land, paths, cover and loot go into the same map pack as the abbey's, so an expedition world runs on it without new code. The game's boxes stand upright, so a turned wall is a row of small squares; trees and rocks are the pack's own. Nightly, a body gets on each from a way in to every way out and chest, and two players loot it and leave. The tunnels under the salt mine are not in it yet.
+
+**2026-12-23, the use of a way out also takes the stairs.** A land has one height at a place, so the crypt and the mine's lower levels lie beside the map. `Exit` within reach of `stairs` number n puts a body at `stairs_down` number n, and back. Other way: a command of its own; needed only if a way out and stairs ever lie together.
 
 ## Measured on 2026-12-21
 

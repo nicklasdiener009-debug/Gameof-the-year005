@@ -1,0 +1,18 @@
+[package]
+name = "ff-crossing-tests"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+ff-api = { path = "../api" }
+ff-base = { path = "../base" }
+ff-content = { path = "../content" }
+ff-expeditions = { path = "../expeditions" }
+ff-ledger = { path = "../ledger" }
+ff-protocol = { path = "../protocol" }
+ff-terrain = { path = "../terrain" }
+ff-world = { path = "../world" }

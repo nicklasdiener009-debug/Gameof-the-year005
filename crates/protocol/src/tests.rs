@@ -196,12 +196,19 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         raiding: false,
                         raided: true,
                     },
+                    clocks: vec![ClockNews {
+                        clock: ClockId(2),
+                        mended: true,
+                        bonus: 1,
+                        missing: vec![(ItemId(4), 5)],
+                        drawings: vec![UnlockId(6)],
+                    }],
                 },
             },
             Reliable,
             vec![
                 14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 1, 3, 2, 2, 5, 0, 3, 200, 1, 1, 1, 4,
-                2, 1, 0, 1,
+                2, 1, 0, 1, 1, 2, 1, 1, 1, 4, 5, 1, 6,
             ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
@@ -256,6 +263,14 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Health { life: 90, parts: vec![100, 0, 1, 2, 3, 4, 5], lies: Some(300) },
             Reliable,
             vec![31, 90, 7, 100, 0, 1, 2, 3, 4, 5, 1, 172, 2],
+        ),
+        (
+            Parcels {
+                list: vec![ParcelSeen { entity: EntityId(7), pos: Pos::new(1, -1, 2), items: vec![(ItemId(3), 50)] }],
+                gone: vec![EntityId(6)],
+            },
+            Reliable,
+            vec![32, 1, 7, 2, 1, 4, 1, 3, 50, 1, 6],
         ),
         (
             TradeOffers {

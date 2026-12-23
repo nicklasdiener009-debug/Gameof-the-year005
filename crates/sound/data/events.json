@@ -7,6 +7,7 @@
     "GotItems": "pick_up",
     "Crafted": "craft_done",
     "Unlocked": "unlock",
+    "ClockChanged": "stage_reached",
     "StageReached": "stage_reached",
     "Finished": "stage_reached",
     "DoorMoved": ["door_opens", "door_shuts"],
@@ -52,6 +53,8 @@
     "CraftByHand": "tool_hammer",
     "GiveForUnlock": "part_set",
     "GiveForStage": "part_set",
+    "GiveForClock": "part_set",
+    "KeepDrawing": {"silent": "heard as Event.Unlocked"},
     "Sell": "market_coins",
     "Buy": "market_coins",
     "StopCrafting": "menu_press",
@@ -81,11 +84,19 @@
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
     "RemoveMany": {"silent": "heard as each removal in the site changes"},
     "Replace": {"silent": "heard as SiteChange.Relay"},
+    "Refit": {"silent": "heard as SiteChange.Refit"},
     "OfferTrade": {"silent": "a word on a notice board"},
     "RobCart": {"silent": "heard as Event.InSack and CartRobbed"}
   },
   "ServerCommand": {
     "Started": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "Admit": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "Depart": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "OpenRound": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "Settled": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TripEnded": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TripOpened": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TurnAway": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Join": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "Leave": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "HourAhead": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
@@ -112,7 +123,8 @@
     "Upgrade": "upgrade",
     "KeyPart": ["part_set", "part_pulled"],
     "SetPart": "part_set",
-    "Relay": "upgrade"
+    "Relay": "upgrade",
+    "Refit": "upgrade"
   },
   "Refusal": {
     "NoSuchThing": "menu_no",
@@ -157,6 +169,7 @@
     "Carts": {"silent": "positions of carts, not a happening"},
     "Routes": {"silent": "state; a change is Event.RouteSet or RouteGone"},
     "Doing": {"silent": "what other players are doing, as state; no sound of its own yet"},
+    "Parcels": {"silent": "state; taking things down has its own sound"},
     "TradeOffers": {"silent": "state, shown on the screen of a cart yard"}
   },
   "End": {
@@ -233,6 +246,7 @@
     "Settings": "menu_open",
     "Raid": "menu_open",
     "RaidReport": "menu_open",
+    "Clocks": "menu_open",
     "WallStore": "menu_open",
     "Start": "menu_open"
   },
@@ -255,6 +269,7 @@
     "Leave": "menu_close",
     "Home": "menu_close",
     "Paste": "menu_press",
-    "Copy": "menu_press"
+    "Copy": "menu_press",
+    "Sound": {"silent": "names its own sound, which the engine plays"}
   }
 }

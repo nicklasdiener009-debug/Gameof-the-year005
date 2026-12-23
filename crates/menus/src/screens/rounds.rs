@@ -39,7 +39,7 @@ fn offer_here(ui: &mut Ui, kit: &Kit, yard: u64, rounds: &Value, stacks: &Value,
         let button = kit.button(ui, &label, Kind::Plain, true, vec2(220.0, 34.0));
         return button.clicked().then(|| Next::Wish(json!({"do": "withdraw", "entity": yard})));
     }
-    let mut pick = |ui: &mut Ui, title: &str, chosen: &mut String, lot: &mut usize, all: Vec<&str>| {
+    let pick = |ui: &mut Ui, title: &str, chosen: &mut String, lot: &mut usize, all: Vec<&str>| {
         kit.text(ui, kit.say(title), BODY, SOFT, Weight::Regular);
         ui.horizontal_wrapped(|ui| {
             for id in all {
