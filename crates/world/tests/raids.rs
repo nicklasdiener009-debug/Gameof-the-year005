@@ -898,6 +898,37 @@ mod here {
         g.assert_balanced();
     }
 
+    #[test]
+    fn walls_eat_from_their_store_and_crumble_without_it() {
+        for fill in [true, false] {
+            let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
+                c.balance.insert("raid_wall_hunger_seconds".into(), 60);
+            });
+            g.conjure(&["brick_panel", "iron_fitting", "cut_stone", "timber_beam", "iron_strap"]);
+            let a = home(&g, 0);
+            let store = g.place("wall_store", a.x - 6000, a.z, 0);
+            let wall = g.place("palisade", a.x - 6000, a.z + 8000, 0);
+            let beam = g.item("timber_beam");
+            let held = |g: &Game| {
+                let view = g.w.factory().view(g.w.content(), store).unwrap();
+                view.inside.iter().filter(|s| s.item == beam).map(|s| s.amount).sum::<u32>()
+            };
+            if fill {
+                g.act(PlayerCommand::Put { entity: store, item: beam, amount: 10 });
+            }
+            seconds(&mut g, 75);
+            assert_eq!(held(&g), if fill { 9 } else { 0 }, "the first piece is due at once");
+            g.assert_balanced();
+            g.w = loaded(&g.w, &g.w.sections()).unwrap();
+            begin(&mut g, &all);
+            go(&mut g, all[1], a.x - 6000, a.z + 9200);
+            g.w.take_events();
+            g.try_as(all[1], PlayerCommand::Damage { structure: wall }).unwrap();
+            let broke = g.w.take_events().contains(&Event::WallBroken { structure: wall });
+            assert_eq!(broke, !fill, "fed: {fill}");
+        }
+    }
+
     fn give(g: &mut Game, player: PlayerId, item: &str) -> ItemId {
         let me = std::mem::replace(&mut g.me, player);
         g.conjure(&[item]);

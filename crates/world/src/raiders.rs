@@ -182,6 +182,7 @@ impl World {
         self.work_gates();
         if now.is_multiple_of(TICKS_PER_SECOND) {
             self.mend_walls();
+            self.feed_walls();
             self.hand_out();
         }
     }
@@ -371,8 +372,8 @@ impl World {
         let near = |pos| self.building.distance(&self.content, wall, pos).is_some_and(|far| far <= GUARD_MM);
         let guards = self.players.all().filter(|(_, p)| p.here && p.team == owner && near(p.pos)).count();
         let health = self.content.structure(id).ok_or(Refusal::NoSuchThing {})?.health;
-        // Walls can't be fed yet, so nobody pays for a hungry one.
-        let state = WallNow { health, fed: true, guards: guards.min(255) as u8 };
+        let (health, fed) = self.wall_now(wall, health);
+        let state = WallNow { health, fed, guards: guards.min(255) as u8 };
         let now = self.tick();
         let hours = &mut self.hours;
         let blow = hours.raids.strike_wall(&hours.rules, now, who.id, wall, owner, state)?;

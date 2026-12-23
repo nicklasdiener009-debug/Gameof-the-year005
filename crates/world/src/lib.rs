@@ -18,6 +18,7 @@ mod raiders;
 mod raids;
 mod sites;
 mod state;
+mod walls;
 
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use parcels::Parcel;

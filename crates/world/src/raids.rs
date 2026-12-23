@@ -12,7 +12,7 @@ use ff_api::{Audience, Event, PlayerId, RaidSide, Refusal, SiteId, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire, TICKS_PER_SECOND};
 use ff_content::Content;
 use ff_players::Players;
-use ff_raids::{Asking, Opening, Outcome, People, RaidId, Raids, Rules, Side};
+use ff_raids::{Asking, Opening, Outcome, People, RaidId, Raids, Rules, Side, Walls};
 use std::collections::{BTreeMap, BTreeSet};
 
 const HOUR: u64 = 3600 * TICKS_PER_SECOND;
@@ -30,6 +30,8 @@ pub(crate) struct RaidHours {
     today: BTreeSet<TeamId>,
     /// Where a key part lies, by the raid of the raided team.
     pub(crate) lying: BTreeMap<u64, Pos>,
+    /// What the wall stores owe and how hungry their walls are.
+    pub(crate) walls: Walls,
 }
 
 /// The tick at which each player was last seen, looked at every second.
@@ -71,6 +73,7 @@ impl RaidHours {
             played: BTreeMap::new(),
             today: BTreeSet::new(),
             lying: BTreeMap::new(),
+            walls: Walls::new(),
         })
     }
 
@@ -81,6 +84,7 @@ impl RaidHours {
         self.played.put(out);
         self.today.put(out);
         self.lying.put(out);
+        self.walls.write(out);
     }
 
     /// What `write` gave, with the rules of this new one.
@@ -89,6 +93,7 @@ impl RaidHours {
         let raiders = Wire::get(r)?;
         let read = Self { raids, raiders, seen: Wire::get(r)?, played: Wire::get(r)?, today: Wire::get(r)?, ..self };
         let read = Self { lying: Wire::get(r)?, ..read };
+        let read = Self { walls: Walls::read(r)?, ..read };
         let possible = read.seen.values().chain(read.played.values()).all(|t| *t <= now);
         possible.then_some(read).ok_or(Bad::Value)
     }
