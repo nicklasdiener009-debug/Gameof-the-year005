@@ -73,6 +73,8 @@ impl Doing {
             | SetCrest { .. }
             | GiveForUnlock { .. }
             | GiveForStage { .. }
+            | GiveForClock { .. }
+            | KeepDrawing { .. }
             | SetRoute { .. }
             | AssignCart { .. }
             | Mount { .. }

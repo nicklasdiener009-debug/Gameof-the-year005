@@ -6,6 +6,7 @@ use crate::{Done, Progress};
 use ff_api::{Refusal, TeamId};
 use ff_base::{Bad, Pos, Reader, Wire};
 use ff_content::{Amounts, ClockId, Content, How, UnlockId};
+use std::collections::BTreeSet;
 
 /// What a running clock helps with. The strength is a percentage.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -67,7 +68,44 @@ pub(crate) fn draw(content: &Content, clock: ClockId, may_get: impl Fn(UnlockId)
     picks
 }
 
+/// A clock as its team sees it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ClockLook {
+    pub clock: ClockId,
+    pub mended: bool,
+    /// 1 to 4 as in `Bonus::ALL`, 0 for none.
+    pub bonus: u8,
+    pub missing: Amounts,
+    pub drawings: Vec<UnlockId>,
+}
+
 impl Progress {
+    /// The clocks this team has brought goods to or mended.
+    pub fn clock_looks(&self, content: &Content, team: TeamId) -> Vec<ClockLook> {
+        let Some(t) = self.teams.get(&team) else { return vec![] };
+        let mine = self.clocks.iter().filter(|(_, m)| m.team == team).map(|(c, _)| *c);
+        let ids: BTreeSet<ClockId> = mine.chain(t.clock_paid.keys().copied()).collect();
+        ids.into_iter()
+            .filter_map(|clock| {
+                let goods = &content.clock(clock)?.goods;
+                let mended = self.clocks.get(&clock).filter(|m| m.team == team);
+                let paid = t.clock_paid.get(&clock);
+                // Bonus goods are only kept track of as long as they are brought.
+                let missing = match mended {
+                    None => missing(goods.iter().copied(), paid),
+                    Some(m) if m.bonus.is_some() && paid.is_some() => {
+                        missing(new_bonus_price(content, goods).into_iter(), paid)
+                    }
+                    Some(_) => vec![],
+                };
+                let bonus = mended.and_then(|m| m.bonus);
+                let bonus = bonus.and_then(|b| Bonus::ALL.iter().position(|a| *a == b)).map_or(0, |i| i as u8 + 1);
+                let drawings = self.drawings(team, clock).to_vec();
+                Some(ClockLook { clock, mended: mended.is_some(), bonus, missing, drawings })
+            })
+            .collect()
+    }
+
     /// Who mended this clock, and what it helps with.
     pub fn clock(&self, clock: ClockId) -> Option<Mended> {
         self.clocks.get(&clock).copied()

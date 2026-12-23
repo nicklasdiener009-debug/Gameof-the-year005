@@ -5,7 +5,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Interface | Owner area | Where | Version |
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
-| Commands, events, letters | simulation core | `crates/api/` | 2 |
+| Commands, events, letters | simulation core | `crates/api/` | 1 |
 | Messages | networking and server | `crates/protocol/` | 40 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
@@ -31,7 +31,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Progress | GiveForUnlock {unlock, item, amount}, GiveForStage {item, amount}, Sell {market, item, amount}, Buy |
 | Combat | Draw, Sheathe, Fight {where the hand points, facing, reach, strike, guard, step aside, right and forward, step of the others on the player's screen}. Fight comes once a step in place of Move, for whoever has a sword in the hand |
 | Raids | SignUp {hour}, CancelSignUp, Damage {structure}, Steal {machine}, DropPart, PickUpPart, PlacePart {machine, item}, Cross {raid}, Exit, BeatTool {structure, item}, UseHomingStone |
-| Trips | Exit, Take {entity, item, amount} at a chest |
+| Trips | Exit (at a way out, or at stairs, which lead to the matching stairs), Take {entity, item, amount} at a chest |
 | Team | SetCrest {1 to 12}: the maker's mark, never another team's |
 | Riding | Mount {horse or hand cart}, Dismount. From then on Move steers it. Take, Put and Remove work with its id, too, and Place puts a new one down |
 
@@ -84,6 +84,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Rides | lossy | step, then position, heading, speed and rider of those that moved; each of the others once a second |
 | server | Carts | reliable | horse carts that came into sight, left a yard, arrived or changed their load: where they are at which ticks from now on. The own team gets the whole way to the next yard with route and load, everybody else 3 s before now and up to 6 s after, and nothing about route, load or waiting |
 | server | Routes | reliable | routes of the own team, only when they change |
+| server | Parcels (32) | reliable | parcels of the own team in sight: new ones, those that fell or had something taken out, and those that are gone |
 | server | Events | reliable | what happened, by audience |
 | server | Team | reliable | own team only, when it changes: stage, coins, the big delivery with what is missing, unlocks that something was brought for, market offers |
 | server | GoTo | reliable | address of another server and a ticket |
@@ -204,7 +205,7 @@ A C header, so every engine can use it. No callbacks and no shared memory that b
 
 The header is `crates/client-core/include/ff_client.h`. Without an address, `ff_open` gives a small made-up land without a server.
 
-`ff_frame` holds plain tables: bodies, horses and carts, what was built and removed, events since the last frame, own inventory, coins, stage and join code. `ff_near` holds state, progress and power of each machine, goods in its openings, and belts with each of their goods and its distance along the belt. Each body, and `me`, also says how far up it looks, what it does, since when and at what, and what it holds and wears. That changes in step with the past moment in which others are drawn; only the own look is there at once. An engine draws between two ticks with `tick_part`. An engine loads one library, `ff_game`, with this, the menus (`crates/menus/include/ff_menus.h`), and the drawing and sound of the running game (`crates/client-lib/include/ff_game.h`) in it. It is built by `tools/client-core/build.py`, see `crates/client-lib/README.md`; `crates/client-core/README.md` shows a frame of use. Floating point is allowed from here on, because nothing flows back.
+`ff_frame` holds plain tables: bodies, horses and carts, what was built and removed, events since the last frame, own parcels, own inventory, coins, stage and join code. `ff_near` holds state, progress and power of each machine, goods in its openings, and belts with each of their goods and its distance along the belt. Each body, and `me`, also says how far up it looks, what it does, since when and at what, and what it holds and wears. That changes in step with the past moment in which others are drawn; only the own look is there at once. An engine draws between two ticks with `tick_part`. An engine loads one library, `ff_game`, with this, the menus (`crates/menus/include/ff_menus.h`), and the drawing and sound of the running game (`crates/client-lib/include/ff_game.h`) in it. It is built by `tools/client-core/build.py`, see `crates/client-lib/README.md`; `crates/client-core/README.md` shows a frame of use. Floating point is allowed from here on, because nothing flows back.
 
 ## 7. Map pack
 

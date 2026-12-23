@@ -3,7 +3,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
-use crate::{Door, Next};
+use crate::{Door, Next, Screen};
 use egui::{pos2, vec2, Align2, Color32, Painter, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -60,6 +60,11 @@ impl Stage {
         self.invite(ui, kit, &mut left);
         if let Some(mark) = self.marks(ui, kit, &mut left) {
             next = Next::Wish(json!({"do": "mark", "mark": mark}));
+        }
+        let foot = cut_bottom(&mut left, 44.0);
+        let on = Rect::from_min_size(foot.min + vec2(0.0, 6.0), vec2(foot.width() - 19.0, 34.0));
+        if kit.button_at(ui, on, &kit.say("clocks.open"), Kind::Plain, true).clicked() {
+            next = Next::Open(Screen::Clocks);
         }
         scrolled(ui, left, "delivery", |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;

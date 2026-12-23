@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 impl Screens {
     /// The newest unlock that comes with tasks. None once the last lesson is over.
-    fn lesson_now(&self) -> Option<(usize, &Lesson)> {
+    pub(crate) fn lesson_now(&self) -> Option<(usize, &Lesson)> {
         let (n, lesson) =
             self.all.lessons.iter().enumerate().rev().find(|(_, l)| self.game.unlocked.contains(&l.unlock))?;
         let stage = |id: &str| self.all.stage_order(id);
@@ -20,7 +20,11 @@ impl Screens {
         let deeds = &self.game.deeds;
         let pair = |a: &String, b: &String| (a.clone(), b.clone());
         match c {
-            Condition::Hold { item, amount } => (self.stock(item), *amount, format!("item.{item}")),
+            Condition::Hold { item, amount } => {
+                // The server knows what the others of the team carry.
+                let have = if deeds.held.contains(item) { *amount } else { self.stock(item) };
+                (have, *amount, format!("item.{item}"))
+            }
             Condition::Make { item, amount } => {
                 (deeds.made.get(item).copied().unwrap_or(0), *amount, format!("item.{item}"))
             }
@@ -182,13 +186,19 @@ mod tests {
     #[test]
     fn either_of_two_joins_is_enough_and_the_lessons_end() {
         let every: Vec<String> = screens(json!({}), json!([])).all.lessons.iter().map(|l| l.unlock.clone()).collect();
-        assert_eq!(every.last().unwrap(), "joinery");
+        assert_eq!(every.last().unwrap(), "great_foundations");
         let flax = json!(every[..7]);
         let task = |to: &str| screens(json!({"joined": [["mill", to]]}), flax.clone()).lesson()["tasks"][1].clone();
         assert_eq!(task("chest")["done"], true);
         assert_eq!(task("horse_mill")["done"], true);
         assert_eq!(task("kiln")["done"], false);
-        let over = screens(json!({"ticked": ["joinery.1", "joinery.2"]}), json!(every)).lesson();
+        let ticked = screens(json!({}), json!([]))
+            .all
+            .lessons
+            .iter()
+            .flat_map(|l| (1..=l.tasks.len()).map(move |n| format!("{}.{n}", l.unlock)))
+            .collect::<Vec<_>>();
+        let over = screens(json!({ "ticked": ticked }), json!(every)).lesson();
         assert_eq!(over["unlock"], "");
     }
 }

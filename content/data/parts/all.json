@@ -334,6 +334,14 @@
     "from_tier": 0
    },
    {
+    "machine": "ore_washer",
+    "from_tier": 0
+   },
+   {
+    "machine": "rendering_vat",
+    "from_tier": 0
+   },
+   {
     "machine": "grand_workshop",
     "from_tier": 0
    },
@@ -431,6 +439,14 @@
    },
    {
     "machine": "cooperage",
+    "from_tier": 0
+   },
+   {
+    "machine": "ore_washer",
+    "from_tier": 0
+   },
+   {
+    "machine": "rendering_vat",
     "from_tier": 0
    },
    {
@@ -535,6 +551,14 @@
     "from_tier": 1
    },
    {
+    "machine": "ore_washer",
+    "from_tier": 1
+   },
+   {
+    "machine": "rendering_vat",
+    "from_tier": 1
+   },
+   {
     "machine": "grand_workshop",
     "from_tier": 1
    },
@@ -632,6 +656,14 @@
    },
    {
     "machine": "cooperage",
+    "from_tier": 0
+   },
+   {
+    "machine": "ore_washer",
+    "from_tier": 0
+   },
+   {
+    "machine": "rendering_vat",
     "from_tier": 0
    },
    {
