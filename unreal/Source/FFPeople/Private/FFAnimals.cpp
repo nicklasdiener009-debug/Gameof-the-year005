@@ -161,6 +161,42 @@ void AFFAnimals::Fill(FYard& Yard)
 		}
 		Parts.Add(Made);
 	};
+	// The drawn animals of the pack, in parts with their pivots at these joints (characters/person/src/gear/animals.py).
+	// Without the pack, plain shapes stand for them.
+	struct FBuild
+	{
+		const TCHAR* Name;
+		const TCHAR* Fore;
+		const TCHAR* Hind;
+		FVector Neck, ForeHip, HindHip; // cm: ahead, to the side, up
+	};
+	static const FBuild Builds[] = {
+		{TEXT("sheep"), TEXT("foreleg"), TEXT("hindleg"), {30.0, 0.0, 62.0}, {23.0, 11.0, 45.0}, {-26.0, 11.0, 45.0}},
+		{TEXT("goose"), TEXT("leg"), nullptr, {16.0, 0.0, 37.6}, {-1.6, 6.0, 24.0}, {0.0, 0.0, 0.0}},
+		{TEXT("dog"), TEXT("foreleg"), TEXT("hindleg"), {30.0, 0.0, 63.0}, {21.0, 11.0, 47.0}, {-30.0, 11.0, 47.0}},
+	};
+	const FBuild& Build = Builds[int32(Yard.What)];
+	const auto Load = [&Build](const TCHAR* Part)
+	{
+		const FString Name = FString::Printf(TEXT("%s_%s"), Build.Name, Part);
+		return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Made/People/%s.%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+	UStaticMesh* Body = Load(TEXT("body"));
+	UStaticMesh* Front = Load(TEXT("neck"));
+	UStaticMesh* Fore = Load(Build.Fore);
+	UStaticMesh* Hind = Build.Hind ? Load(Build.Hind) : nullptr;
+	const bool bDrawn = Body && Front && Fore && (Hind || !Build.Hind);
+	const auto Put = [this](USceneComponent* On, UStaticMesh* Mesh)
+	{
+		UStaticMeshComponent* Made = NewObject<UStaticMeshComponent>(this);
+		Made->SetStaticMesh(Mesh);
+		Made->SetupAttachment(On);
+		// Our models face the way Unreal's Y goes.
+		Made->SetRelativeRotation(FRotator(0.0, -90.0, 0.0));
+		Made->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Made->RegisterComponent();
+		Parts.Add(Made);
+	};
 	for (int32 Index = 0; Index < FFAnimal::Of(Yard.What).Count; ++Index)
 	{
 		FBeast Beast;
@@ -176,7 +212,20 @@ void AFFAnimals::Fill(FYard& Yard)
 				Beast.Legs.Add(Made);
 			}
 		};
-		switch (Yard.What)
+		if (bDrawn)
+		{
+			Put(Beast.Root, Body);
+			Beast.Neck = Joint(Beast.Root, Build.Neck);
+			Put(Beast.Neck, Front);
+			// Left and right of the front, then of the back.
+			for (int32 Leg = 0; Leg < (Hind ? 4 : 2); ++Leg)
+			{
+				const FVector& Hip = Leg < 2 ? Build.ForeHip : Build.HindHip;
+				Beast.Legs.Add(Joint(Beast.Root, FVector(Hip.X, Leg % 2 ? Hip.Y : -Hip.Y, Hip.Z)));
+				Put(Beast.Legs.Last(), Leg < 2 ? Fore : Hind);
+			}
+		}
+		else switch (Yard.What)
 		{
 		case Kind::Sheep:
 			Shape(Beast.Root, Ball, FVector(0.0, 0.0, 62.0), FVector(105.0, 62.0, 62.0), Wool);

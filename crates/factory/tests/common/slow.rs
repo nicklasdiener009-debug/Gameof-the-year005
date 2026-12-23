@@ -1215,6 +1215,23 @@ impl Slow {
                 let most = self.nodes.get(entity).and_then(|n| self.fastest(n));
                 most.is_some_and(|most| (1..=most).contains(speed))
             }
+            SiteChange::Split { entity, junction, kind, inlet, outlet, first, second, travel_first, travel_second } => {
+                let (Some(b), Some(t)) = (self.belts.get(entity), c.transport(*kind)) else { return false };
+                let port = |i: u8, flow| {
+                    t.ports.get(usize::from(i)).is_some_and(|p| p.kind == PortKind::Belt && p.flow == flow)
+                };
+                use TransportKind::*;
+                matches!(t.kind, Splitter | Merger | Sorter | Post)
+                    && new(junction)
+                    && new(first)
+                    && new(second)
+                    && junction != first
+                    && junction != second
+                    && first != second
+                    && [travel_first, travel_second].iter().all(|x| (b.gap..=100_000).contains(x))
+                    && port(*inlet, Flow::In)
+                    && port(*outlet, Flow::Out)
+            }
             SiteChange::Refit { entity, kind } => {
                 let Some(n) = self.nodes.get(entity) else { return false };
                 let (Some(m), Some(new), Some(d)) = (self.machine(n), c.machine(*kind), n.deposit) else {
@@ -1487,6 +1504,32 @@ impl Slow {
                 self.touched.insert(entity);
             }
             SiteChange::SetSpeed { entity, speed } => self.nodes.get_mut(&entity).unwrap().speed = speed,
+            SiteChange::Split { entity, junction, kind, inlet, outlet, first, second, travel_first, travel_second } => {
+                let old = self.belts.remove(&entity).unwrap();
+                let team = self.nodes[&old.from.entity].team;
+                self.change(&SiteChange::AddJunction { entity: junction, kind, team });
+                let cut = old.travel.saturating_sub(travel_second);
+                let (ahead, behind): (Vec<_>, Vec<_>) = old.items.iter().copied().partition(|i| i.1 >= cut);
+                let ahead: Vec<_> = ahead.into_iter().map(|(i, p)| (i, p - cut)).collect();
+                for (id, from, to, travel, goods) in [
+                    (second, PortRef { entity: junction, port: outlet }, old.to, travel_second, ahead),
+                    (first, old.from, PortRef { entity: junction, port: inlet }, travel_first, behind),
+                ] {
+                    let mut most = Some(travel);
+                    let mut items = vec![];
+                    for (item, p) in goods {
+                        match most {
+                            Some(room) => {
+                                let p = p.min(room).min(self.now as u32);
+                                items.push((item, p));
+                                most = p.checked_sub(old.gap);
+                            }
+                            None => out.push(Stack { item, amount: 1 }),
+                        }
+                    }
+                    self.belts.insert(id, Belt { kind: old.kind, from, to, travel, gap: old.gap, items });
+                }
+            }
             SiteChange::Refit { entity, kind } => {
                 self.worked.remove(&entity);
                 let mut n = self.nodes[&entity].clone();

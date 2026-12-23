@@ -95,6 +95,10 @@ wire_enum! {
         18 Relay { entity: EntityId, new: EntityId, kind: TransportId, travel: u32, gap: u32 },
         /// A machine that digs becomes another kind. Its ground, shafts and belts stay.
         19 Refit { entity: EntityId, kind: MachineId },
+        /// A junction goes onto the belt `entity`: the belt `first` ends at its port `inlet`
+        /// and `second` starts at its port `outlet`. The goods stay where they are.
+        21 Split { entity: EntityId, junction: EntityId, kind: TransportId, inlet: u8, outlet: u8,
+            first: EntityId, second: EntityId, travel_first: u32, travel_second: u32 },
     }
 }
 

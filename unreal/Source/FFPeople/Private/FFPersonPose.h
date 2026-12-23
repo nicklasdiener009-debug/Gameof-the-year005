@@ -9,6 +9,21 @@
 
 namespace FFPerson
 {
+	/// A weapon in the hands of somebody who fights, in the space of the body, where the fight rules have it.
+	struct Fighting
+	{
+		bool bHeld = false;
+		Vec Hand;               // the guard of the weapon
+		Vec Way{0, 1, 0};       // along the blade
+		float Turn = 0;         // how far the blade is turned to the right of ahead, radians
+		uint32_t Weapon = 0;    // as the rules count: 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists
+		uint32_t Armour[3] = {}; // head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate
+		bool bLies = false, bReels = false;
+	};
+
+	/// The hands on the grip, so far below the guard along the blade, in metres: the right one, and the left of the longer weapons.
+	constexpr float RightGrip = 0.052f, LeftGrip = 0.2f;
+
 	/// What is known about a person in this picture. The world here: metres, y up, a turn of 0 looks along z.
 	struct Seen
 	{
@@ -24,6 +39,7 @@ namespace FFPerson
 		bool bHasThing = false;       // what the hands are at stands in this box
 		double Low[3] = {}, High[3] = {};
 		double RungsFrom = 0;         // height of the ladder's foot
+		Fighting Fight;
 	};
 
 	class PersonPose
@@ -85,6 +101,8 @@ namespace FFPerson
 		void BendArm(int Side, Vec To);
 		void ReachOut(float Time);
 		void Climb();
+		void Wield();
+		void HoldHand(int Side, Vec At, Vec Along);
 		void Sit();
 		void Aprons();
 		float Behind(Vec Hip, Vec Ball) const;
