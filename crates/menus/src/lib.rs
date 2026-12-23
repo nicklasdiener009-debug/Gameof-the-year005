@@ -59,6 +59,11 @@ pub trait Door {
     fn fight(&mut self) -> Option<Fight> {
         None
     }
+    /// What happened since the last picture, each with a word for it: `news.<what>` in the texts.
+    /// Asked once a picture.
+    fn news(&mut self) -> Vec<Value> {
+        vec![]
+    }
     /// Why wishes failed that were sent before, by the words of [`Menus::refuse`]. Asked once a picture.
     fn refused(&mut self) -> Vec<String> {
         vec![]
@@ -420,6 +425,14 @@ impl Menus {
         let key = format!("refused.{why}");
         let key = if self.kit.words.knows(&key) { &key } else { "refused.other" };
         self.notice = (self.kit.say(key), self.now + NOTICE);
+    }
+
+    /// Something happened. It stands in the list during play, and what can't wait also shows over an open page.
+    pub fn hear(&mut self, news: &Value) {
+        let Some(line) = self.hud.news.hear(&self.kit.words, news, self.now) else { return };
+        if self.open.is_some() && line.mood == screens::news::Mood::Bad {
+            self.notice = (line.words, self.now + NOTICE * 2.0);
+        }
     }
 
     /// Where in points the first thing lies that can be pressed and begins with these words.

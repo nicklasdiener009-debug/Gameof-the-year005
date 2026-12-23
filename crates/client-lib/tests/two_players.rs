@@ -17,6 +17,8 @@ struct Desk {
     known: Known,
     now: f64,
     refused: Vec<&'static str>,
+    /// What the menus were told has happened.
+    told: Vec<Value>,
     /// Notes of the player that were passed on already.
     heard: usize,
 }
@@ -24,6 +26,14 @@ struct Desk {
 struct Game {
     stage: Stage,
     desks: Vec<Desk>,
+}
+
+fn event_of(note: &Note) -> Option<&ff_api::Event> {
+    if let Note::Event(event) = note {
+        Some(event)
+    } else {
+        None
+    }
 }
 
 fn word(why: &Refusal) -> &'static str {
@@ -44,7 +54,7 @@ impl Game {
             let n = stage.join(who, 0);
             let mut known = Known::new("en").unwrap();
             let menus = Menus::new(&known.door(&mut stage.players[n].client));
-            Desk { menus, known, now: 0.0, refused: vec![], heard: 0 }
+            Desk { menus, known, now: 0.0, refused: vec![], told: vec![], heard: 0 }
         });
         Self { stage, desks: desks.into() }
     }
@@ -52,6 +62,10 @@ impl Game {
     fn draw(&mut self, who: usize, events: Vec<Event>) {
         let (d, p) = (&mut self.desks[who], &mut self.stage.players[who]);
         for note in &p.notes[d.heard..] {
+            if let Some(told) = event_of(note).and_then(|e| ff_game::news(&p.client, e)) {
+                d.menus.hear(&told);
+                d.told.push(told);
+            }
             let (number, why) = match note {
                 Note::Done { number } => (*number, None),
                 Note::Refused { number, why } => (*number, Some(word(why))),
@@ -624,6 +638,19 @@ fn the_stage_shows_the_code_for_friends() {
     for who in 0..2 {
         assert_eq!(g.ask(who, json!({"ask": "stage"}))["join_code"], code, "both are in the same team");
     }
+}
+
+#[test]
+fn each_is_told_who_came_and_what_they_made() {
+    let mut g = Game::new("menus-news");
+    let heard = |g: &mut Game, who: usize, what: &str| {
+        g.draw(who, vec![]);
+        g.desks[who].told.iter().rfind(|n| n["what"] == what).cloned()
+    };
+    g.until("word that the other came", |g| heard(g, 0, "joined").is_some_and(|n| n["name"] == "Bob"));
+    g.stage.conjure(0, &["plank"]);
+    g.until("word of what was made", |g| heard(g, 0, "crafted").is_some_and(|n| n["item"] == "plank"));
+    assert!(heard(&mut g, 1, "crafted").is_none(), "that goes to whoever made it");
 }
 
 #[test]

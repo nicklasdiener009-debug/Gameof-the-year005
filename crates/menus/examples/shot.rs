@@ -277,6 +277,11 @@ fn main() {
     for _ in 0..3 {
         step(&mut menus, &mut door, vec![]);
     }
+    if let Some(news) = option("news=") {
+        let news: Vec<Value> = serde_json::from_str(news).expect("a list of news");
+        news.iter().for_each(|n| menus.hear(n));
+        step(&mut menus, &mut door, vec![]);
+    }
     for word in rest {
         let Some((what, on)) = word.split_once('=') else { continue };
         let button = |pos, pressed| Event::PointerButton {

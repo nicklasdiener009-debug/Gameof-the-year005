@@ -486,6 +486,8 @@ pub struct FfClient {
     swords: Swords,
     feel: Feel,
     notes: Vec<FfNote>,
+    /// What happened since the last update, for whoever shares this library and wants more than a note.
+    pub events: Vec<Event>,
     texts: Vec<CString>,
     slots: Vec<FfStack>,
     near: Near,
@@ -1119,6 +1121,7 @@ impl FfClient {
             swords: Swords::default(),
             feel: Feel::default(),
             notes: vec![],
+            events: vec![],
             texts: vec![],
             slots: vec![],
             near: Near::default(),
@@ -1163,6 +1166,7 @@ impl FfClient {
         self.doors.clear();
         self.swords.clear();
         self.notes.clear();
+        self.events.clear();
         self.texts.clear();
         if !Arc::ptr_eq(&self.stood_on, self.client.land()) {
             self.stood_on = Arc::clone(self.client.land());
@@ -1171,6 +1175,9 @@ impl FfClient {
             self.frame.destination = self.client.active_destination();
         }
         for note in std::mem::take(&mut self.early).into_iter().chain(self.client.notes()) {
+            if let Note::Event(event) = &note {
+                self.events.push(event.clone());
+            }
             self.note(note);
         }
         let other = |o: &crate::Other| FfBody {
