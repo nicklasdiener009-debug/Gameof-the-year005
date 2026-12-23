@@ -172,6 +172,8 @@ pub struct Point {
     pub age_us: u64,
 }
 
+/// Players whose pointing shows at once.
+const MOST_POINTED: usize = 16;
 /// Lines of chat that are kept.
 const MOST_LINES: usize = 50;
 /// A place pointed at shows for so long.
@@ -197,6 +199,10 @@ impl Talk {
 
     pub fn pointed(&mut self, player: PlayerId, name: String, pos: Pos) {
         self.points.retain(|p| p.player != player);
+        // A server can name any number of players.
+        if self.points.len() >= MOST_POINTED {
+            self.points.remove(0);
+        }
         self.points.push(Point { player, name, pos, age_us: 0 });
     }
 

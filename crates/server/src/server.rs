@@ -8,7 +8,8 @@ use crate::game::{token_hash, Entry, Game, No};
 use crate::guesses::Guesses;
 use crate::guest::{Guest, News};
 use crate::hours;
-use ff_api::{Axis, PlayerCommand, Refusal, ServerCommand, TeamId};
+use crate::talk::Talk;
+use ff_api::{Axis, PlayerCommand, PlayerId, Refusal, ServerCommand, TeamId};
 use ff_base::{Section, StateHash, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
 use ff_content::Content;
 use ff_net::{Channel, ConnectionId, Event, Fingerprint, Limits, Listener};
@@ -112,6 +113,8 @@ pub struct Server {
     listener: Listener,
     clients: BTreeMap<ConnectionId, Client>,
     guesses: Guesses,
+    /// How much each player may still say. It outlives their connection.
+    talk: BTreeMap<PlayerId, Talk>,
     news: News,
     opening: Opening,
     map: StateHash,
@@ -176,6 +179,7 @@ impl Server {
             listener,
             clients: BTreeMap::new(),
             guesses: Guesses::default(),
+            talk: BTreeMap::new(),
             news: News::default(),
             opening: Opening::ours(content.hash),
             map: StateHash::of(&map.to_pack()),
@@ -508,14 +512,16 @@ impl Server {
                 self.listener.disconnect(id);
             }
             ClientMessage::Say { text } => {
-                let said = guest.talk.said(&self.game, guest.player, &guest.name, &text);
+                let said =
+                    self.talk.entry(guest.player).or_default().said(&self.game, guest.player, &guest.name, &text);
                 let team = guest.team;
                 if let Some(said) = said {
                     self.tell_team(team, &said);
                 }
             }
             ClientMessage::Point { pos } => {
-                let pointed = guest.talk.pointed(&self.game, guest.player, &guest.name, pos);
+                let pointed =
+                    self.talk.entry(guest.player).or_default().pointed(&self.game, guest.player, &guest.name, pos);
                 let team = guest.team;
                 if let Some(pointed) = pointed {
                     self.tell_team(team, &pointed);
