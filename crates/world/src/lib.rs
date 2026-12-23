@@ -17,6 +17,7 @@ mod raiders;
 mod raids;
 mod sites;
 mod state;
+mod travel;
 
 pub use fights::{Fights, Group, Hurt, Wish};
 pub use parcels::Parcel;
@@ -59,6 +60,7 @@ pub struct World {
     parcels: BTreeMap<EntityId, Parcel>,
     sites: Sites,
     hours: RaidHours,
+    travel: Option<travel::Travel>,
     balance: BTreeMap<ItemId, Balance>,
     /// Everybody whose body still stands there without them, with the step at which they
     /// left.
@@ -96,6 +98,7 @@ impl World {
             parcels: BTreeMap::new(),
             sites,
             hours,
+            travel: None,
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -134,6 +137,7 @@ impl World {
         if (self.step + 1).is_multiple_of(STEPS_PER_TICK) {
             self.drive();
         }
+        self.collect_returns();
         self.step += 1;
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);

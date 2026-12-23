@@ -52,9 +52,20 @@ impl World {
 
     fn server(&mut self, command: &ServerCommand) -> Result<Option<PlayerId>, Refusal> {
         match command {
+            ServerCommand::Depart { player, home, host } => self.depart(*player, *home, *host).map(|()| None),
+            ServerCommand::TripOpened { trip } => {
+                if let Some(t) = &mut self.travel {
+                    t.trips.opened(*trip);
+                }
+                Ok(None)
+            }
+            ServerCommand::TripEnded { trip, goods } => self.trip_ended(*trip, goods).map(|()| None),
             ServerCommand::Started { epoch } => {
                 if *epoch <= self.epoch {
                     return Err(Refusal::Invalid {});
+                }
+                if let Some(travel) = &mut self.travel {
+                    travel.trips.start(*epoch);
                 }
                 self.epoch = *epoch;
                 let here: Vec<PlayerId> = self.players.all().filter(|(_, p)| p.here).map(|(id, _)| id).collect();
@@ -75,6 +86,9 @@ impl World {
 
     /// A known name comes back as the same player, in the team it has always been in.
     fn join(&mut self, name: &str, team: TeamId) -> Result<PlayerId, Refusal> {
+        if self.players.all().any(|(id, p)| p.name == name && self.trips().is_some_and(|t| t.away(id).is_some())) {
+            return Err(Refusal::Busy {});
+        }
         let team = self.players.all().find(|(_, p)| p.name == name).map_or(team, |(_, p)| p.team);
         let new_team = match self.progress.team(team) {
             Some(_) => None,
@@ -136,7 +150,7 @@ impl World {
         }
     }
 
-    fn leave(&mut self, player: PlayerId) -> Result<(), Refusal> {
+    pub(crate) fn leave(&mut self, player: PlayerId) -> Result<(), Refusal> {
         self.players.leave(player)?;
         if let Some(team) = self.players.get(player).map(|p| p.team).filter(|t| !self.is_online(*t)) {
             self.tell_sites(team, false);

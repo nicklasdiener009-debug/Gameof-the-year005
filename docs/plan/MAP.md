@@ -14,6 +14,7 @@ commands (`crates/api`), in fixed steps.
 |---|---|
 | All fast checks | `tools/ci/check.py` (which crates may use which: `tools/ci/dependencies.toml`) |
 | Commands and what they do | `crates/api/src/command.rs`, `crates/world/src/commands.rs` |
+| Home trips | `crates/world/src/travel.rs`, `crates/trips` |
 | Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |
 | Messages and their version | `crates/protocol/src/` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |

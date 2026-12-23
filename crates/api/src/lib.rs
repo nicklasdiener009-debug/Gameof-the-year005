@@ -188,7 +188,13 @@ mod tests {
             (Command::Server { command: ServerCommand::Leave { player: PlayerId(200) } }, &[2, 3, 200, 1]),
         ]);
         tags::<Command>(2);
-        tags_with::<ServerCommand>(3, &[(10, 14)]);
+        let trip = TripId { home: 1, epoch: 2, counter: 3 };
+        golden::<ServerCommand>(vec![
+            (ServerCommand::Depart { player: PlayerId(1), home: 2, host: 3 }, &[20, 1, 2, 3]),
+            (ServerCommand::TripOpened { trip }, &[21, 1, 2, 3]),
+            (ServerCommand::TripEnded { trip, goods: [(ItemId(4), 5)].into() }, &[22, 1, 2, 3, 1, 4, 5]),
+        ]);
+        tags_with::<ServerCommand>(3, &[(10, 14), (20, 22)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
