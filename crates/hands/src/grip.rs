@@ -1,7 +1,7 @@
 use crate::section::{Section, Setting, MOST_PIECES};
 use crate::{Choice, Ghost, Look, Proposal, Scene, Tool, What};
 use ff_api::{EntityId, Ground, PlayerCommand, Refusal};
-use ff_content::{Content, RecipeId};
+use ff_content::Content;
 use std::sync::Arc;
 
 /// Seconds that taking away takes.
@@ -15,7 +15,8 @@ const CALM: f64 = 0.3;
 pub mod key {
     pub const PLACE: u32 = 1;
     pub const REMOVE: u32 = 1 << 1;
-    /// With taking away: adds what is looked at to the things that go together.
+    /// With taking away: adds what is looked at to the things that go together. With a belt in hand:
+    /// the whole line is laid anew. With a sample in hand: the whole row is set like it.
     pub const MANY: u32 = 1 << 2;
     /// Quarter turns, clockwise and back.
     pub const TURN: u32 = 1 << 3;
@@ -26,7 +27,8 @@ pub mod key {
     pub const BACK: u32 = 1 << 6;
     /// Keeps the ghost where it is, or lets it go.
     pub const LOCK: u32 = 1 << 7;
-    /// Takes the same as what is looked at. With taking away: only this kind goes.
+    /// Takes the same as what is looked at, set the same way; a click on others of its kind sets
+    /// them so, too. With taking away: only this kind goes.
     pub const SAME: u32 = 1 << 8;
     /// With empty hands: opens what is looked at.
     pub const USE: u32 = 1 << 9;
@@ -100,8 +102,8 @@ pub struct Shown {
     pub commands: Vec<PlayerCommand>,
     /// To be built as a whole. Never together with `commands`.
     pub section: Option<Arc<Section>>,
-    /// What the machines of `commands` make.
-    pub recipe: Option<RecipeId>,
+    /// How the machines of `commands` are set.
+    pub set: Setting,
     pub felt: Vec<Felt>,
 }
 
@@ -187,7 +189,10 @@ impl Grip {
         let mut out = Shown::default();
         let had = self.tool.choice().cloned();
         self.keys(fingers, &mut out.felt);
-        let proposal = self.tool.propose(sight.content, sight.ground, sight.scene, &sight.look);
+        let many = fingers.held & key::MANY != 0;
+        self.tool.set_many(many);
+        let proposal = self.tool.hand_on(sight, many);
+        let proposal = proposal.or_else(|| self.tool.propose(sight.content, sight.ground, sight.scene, &sight.look));
         out.why = proposal.as_ref().and_then(&mut *can);
         // Keeping needs the ghost that is seen now.
         if fingers.pressed & key::LOCK != 0 && matches!(self.tool.choice(), Some(Choice::Block(_) | Choice::Section(_)))
@@ -266,7 +271,7 @@ impl Grip {
                 out.felt.push(Felt::OnlySame(self.tool.only_same(sight.scene, &sight.look)));
             } else if let Some(thing) = sight.scene.get(entity) {
                 self.choose(Some(thing.what.alike()));
-                self.tool.set_recipe((sight.setting)(entity).recipe);
+                self.tool.set_like((sight.setting)(entity));
             }
         }
     }
@@ -322,7 +327,7 @@ impl Grip {
             return;
         }
         out.commands.extend(self.tool.click(proposal));
-        out.recipe = proposal.recipe;
+        out.set = proposal.set.clone();
         if let Ghost::Section { section, .. } = &proposal.ghost {
             out.section = Some(section.clone());
         }

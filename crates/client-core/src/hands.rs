@@ -7,11 +7,12 @@ use crate::work::{section_of, Left, Work};
 use crate::{Client, Shape, Source};
 use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal};
 use ff_base::Pos;
-use ff_content::{Amounts, ItemId, RecipeId, TransportId, TransportKind};
+use ff_content::{Amounts, ItemId, TransportId, TransportKind};
 use ff_hands::{
-    key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Step, Unread, REACH,
+    key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Setting, Step, Unread, REACH,
 };
 use ff_protocol::Doing;
+use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -268,7 +269,7 @@ impl Client {
             self.send(command);
         }
         let use_would = if empty { would } else { Use::Nothing };
-        self.begin(std::mem::take(&mut shown.commands), shown.section.take(), shown.recipe);
+        self.begin(std::mem::take(&mut shown.commands), shown.section.take(), &shown.set);
         for (key, again) in [(key::UNDO, false), (key::REDO, true)] {
             if fingers.pressed & key != 0 {
                 let any = self.view.hands.work.back(again);
@@ -310,7 +311,7 @@ impl Client {
     }
 
     /// What was clicked goes to the work that is still to do, so that it can be taken back.
-    fn begin(&mut self, commands: Vec<PlayerCommand>, section: Option<Arc<Section>>, recipe: Option<RecipeId>) {
+    fn begin(&mut self, commands: Vec<PlayerCommand>, section: Option<Arc<Section>>, set: &Setting) {
         let mut work = std::mem::take(&mut self.view.hands.work);
         let going: Vec<EntityId> = commands
             .iter()
@@ -319,16 +320,24 @@ impl Client {
                 _ => None,
             })
             .collect();
-        if let [PlayerCommand::Replace { entity, kind }] = commands[..] {
-            work.swap(&self.view, entity, kind);
+        let swapped = |c: &PlayerCommand| match c {
+            PlayerCommand::Replace { entity, kind } => Some((*entity, *kind)),
+            _ => None,
+        };
+        if let Some((_, kind)) = commands.first().and_then(swapped) {
+            let all: Vec<EntityId> = commands.iter().filter_map(swapped).map(|(e, _)| e).collect();
+            work.swap(&self.view, &all, kind);
         } else if let Some(section) = section {
             work.build(&self.view, &section);
         } else if !going.is_empty() && going.len() == commands.len() {
             work.take(&self.view, &self.source, &going);
-        } else if let Some(section) = section_of(&self.view, &commands, recipe) {
-            work.build(&self.view, &section);
+        } else if let Some(section) = section_of(&self.view, &commands, set) {
+            match commands.first().and_then(|c| self.view.cut_by(c)).filter(|_| commands.len() == 1) {
+                Some(belt) => work.cut(&self.view, &section, belt),
+                None => work.build(&self.view, &section),
+            }
         } else {
-            // Horses and hand carts.
+            // Horses and hand carts, and the settings of what stands.
             commands.into_iter().for_each(|c| _ = self.send(c));
         }
         self.view.hands.work = work;
@@ -422,7 +431,7 @@ impl Client {
         let Some(proposal) = hands.proposal.take() else { return 0 };
         let commands = hands.grip.tool_mut().click(&proposal);
         if let Ghost::Section { section, .. } = &proposal.ghost {
-            self.begin(vec![], Some(section.clone()), None);
+            self.begin(vec![], Some(section.clone()), &Setting::default());
         }
         let numbers: Vec<u32> = commands.into_iter().map(|c| self.send(c)).collect();
         numbers.first().copied().unwrap_or(0)
@@ -613,7 +622,34 @@ fn aimed(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<Look> {
     Some(Look { eye, way, hit: view.hands.scene.aim(&*view.land, eye, way, REACH) })
 }
 
+/// What setting or laying anew many things costs, and why the first of them would be refused.
+fn changed(view: &View, p: &Proposal) -> Planned {
+    let mut sum: BTreeMap<ItemId, u32> = BTreeMap::new();
+    let mut allowed = Err(Refusal::NoSuchThing {});
+    for command in &p.commands {
+        if let PlayerCommand::Replace { entity, kind } = command {
+            for (item, n) in view.swap_price(*entity, *kind).map(|(due, _)| due).unwrap_or_default() {
+                let all = sum.entry(item).or_default();
+                *all = all.saturating_add(n);
+            }
+        }
+        // One that can be done is enough: the far belts wait for the player.
+        if allowed.is_err() {
+            let answer = view.can(command).map(|_| ());
+            allowed = if allowed == Err(Refusal::NoSuchThing {}) { answer } else { allowed.or(answer) };
+        }
+    }
+    let paid = sum.iter().all(|(item, n)| view.count(*item) >= *n);
+    let allowed = allowed.and(paid.then_some(()).ok_or(Refusal::NotEnoughItems {}));
+    let cost = sum.into_iter().collect();
+    Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost }
+}
+
 fn planned(view: &View, p: &Proposal) -> Planned {
+    let takes = |c: &PlayerCommand| matches!(c, PlayerCommand::Remove { .. });
+    if matches!(p.ghost, Ghost::Mark { .. }) && p.commands.first().is_some_and(|c| !takes(c)) {
+        return changed(view, p);
+    }
     if let (Ghost::Mark { .. }, true) = (&p.ghost, p.commands.len() > 1) {
         // One that can go is enough: the far ones wait, and what isn't ours stays.
         let mut answers = p.commands.iter().map(|c| view.can(c).map(|_| ()));
@@ -626,7 +662,7 @@ fn planned(view: &View, p: &Proposal) -> Planned {
         return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost };
     }
     // Floors and walls of an area hold each other up, and the far ones are built on the way.
-    let many = Some(&p.commands).filter(|c| c.len() > 1).and_then(|c| section_of(view, c, None));
+    let many = Some(&p.commands).filter(|c| c.len() > 1).and_then(|c| section_of(view, c, &Setting::default()));
     if let Some(section) = many {
         let (allowed, cost) = view.ask_section(&section);
         let paid = cost.iter().all(|(item, n)| view.count(*item) >= *n);
