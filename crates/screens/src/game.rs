@@ -112,6 +112,14 @@ pub struct Treatment {
     pub parts: BTreeSet<String>,
 }
 
+/// Goods on the ground that no bag could hold.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Parcel {
+    pub entity: u64,
+    pub holds: Vec<Stack>,
+}
+
 /// What the team has done, for the tasks of the lessons.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
@@ -268,6 +276,7 @@ pub struct Game {
     /// None before the first raid hour.
     pub raid_report: Option<RaidReport>,
     pub wall_stores: Vec<WallStore>,
+    pub parcels: Vec<Parcel>,
     pub land: Land,
     pub around: Around,
 }

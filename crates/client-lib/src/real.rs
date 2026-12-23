@@ -292,6 +292,11 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     };
     game.offers = team.offers.iter().filter_map(offer).collect();
     game.deeds = deeds(client);
+    let parcel = |(entity, p): (&EntityId, &ff_client_core::Parcel)| {
+        let holds = p.items.iter().filter_map(|&(item, amount)| stack(&Stack { item, amount })).collect();
+        ff_screens::Parcel { entity: entity.0.into(), holds }
+    };
+    game.parcels = client.parcels().iter().map(parcel).collect();
     game.machines = match question["ask"].as_str().unwrap_or_default() {
         "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
         // All of the own machines that are in sight.

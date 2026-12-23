@@ -6,7 +6,7 @@
 //! materials. Nothing here can do more than a player who clicks fast.
 
 use crate::view::{Note, View};
-use ff_api::{BuildKind, EntityId, PlayerCommand, PortRef, QuarterTurn, Refusal};
+use ff_api::{BuildKind, EntityId, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal};
 use ff_base::Pos;
 use ff_content::{Amounts, RecipeId};
 use ff_hands::{End, Part, Run, Section, What};
@@ -73,6 +73,8 @@ struct Task {
     tries: u8,
     blocked: f64,
     why: Option<Refusal>,
+    /// Taken down by [`PlayerCommand::RemoveMany`], see [`Task::leaves_a_parcel`].
+    whole: bool,
 }
 
 /// One click, or one step back.
@@ -264,6 +266,7 @@ impl Work {
         let mut tasks = self.jobs.iter_mut().flat_map(|j| &mut j.tasks);
         let Some(task) = tasks.find(|t| t.state == State::Asked(*number)) else { return };
         match note {
+            Note::Refused { why, .. } if task.leaves_a_parcel(why) => task.state = State::Waits(0.0),
             Note::Refused { why, .. } => {
                 task.tries += 1;
                 task.why = Some(why.clone());
@@ -465,7 +468,7 @@ fn watch(view: &View, section: &Section, tasks: &mut [Task], seconds: f64) -> Ve
 
 impl Task {
     fn new(what: Do) -> Self {
-        Self { what, state: State::Waits(0.0), tries: 0, blocked: 0.0, why: None }
+        Self { what, state: State::Waits(0.0), tries: 0, blocked: 0.0, why: None, whole: false }
     }
 
     fn entity(&self) -> Option<EntityId> {
@@ -550,7 +553,7 @@ impl Job {
                 break;
             }
             let what = self.tasks[i].what;
-            let command = match self.wish(what) {
+            let command = match self.wish(what, self.tasks[i].whole) {
                 Ok(Some(command)) => command,
                 // Something it hangs on isn't there yet.
                 Ok(None) => continue,
@@ -565,6 +568,9 @@ impl Job {
                 price.iter().all(enough).then_some(()).ok_or(Refusal::NotEnoughItems {})
             });
             if let Err(why) = can {
+                if self.tasks[i].leaves_a_parcel(&why) {
+                    continue;
+                }
                 let holds =
                     matches!(why, Refusal::NotPossibleHere {} | Refusal::TooSteep {}) && self.comes_under(view, what);
                 let task = &mut self.tasks[i];
@@ -587,7 +593,7 @@ impl Job {
     }
 
     /// `None` while something is missing that it hangs on, an error when that will never come.
-    fn wish(&self, what: Do) -> Result<Option<PlayerCommand>, ()> {
+    fn wish(&self, what: Do, whole: bool) -> Result<Option<PlayerCommand>, ()> {
         let failed = |n: usize| self.tasks.iter().any(|t| t.what == Do::Part(n) && t.state == State::Failed);
         Ok(match what {
             Do::Part(i) => {
@@ -609,6 +615,9 @@ impl Job {
                 let recipe: Option<RecipeId> = self.section.parts[i].recipe;
                 entity_of(&self.tasks, i).map(|entity| PlayerCommand::SetRecipe { entity, recipe })
             }
+            Do::Take(entity) if whole => {
+                Some(PlayerCommand::RemoveMany { entities: Marked::new(&[entity]).ok_or(())? })
+            }
             Do::Take(entity) => Some(PlayerCommand::Remove { entity }),
         })
     }
@@ -623,6 +632,14 @@ impl Job {
 }
 
 impl Task {
+    /// With a full bag, something that is taken down goes all at once: what fits into the bag does,
+    /// the rest waits in a parcel. True the first time, when that is to be tried.
+    fn leaves_a_parcel(&mut self, why: &Refusal) -> bool {
+        let first = matches!(self.what, Do::Take(_)) && *why == Refusal::NoRoom {} && !self.whole;
+        self.whole |= first;
+        first
+    }
+
     fn part(&self) -> Option<usize> {
         match self.what {
             Do::Part(n) => Some(n),

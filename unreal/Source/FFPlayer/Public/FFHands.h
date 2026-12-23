@@ -106,6 +106,9 @@ private:
 	TMap<TPair<uint32, int32>, const FfBuildable*> Kinds;
 	const FfClient* KindsOf = nullptr;
 	TMap<uint32, FStanding> Standing;
+	/// Goods on the ground that wait to be taken: where each lies.
+	TMap<uint32, FVector> Parcels;
+	FVector Eye = FVector::ZeroVector;
 
 	FFFHandsShown Now;
 	double Clock = 0.0;

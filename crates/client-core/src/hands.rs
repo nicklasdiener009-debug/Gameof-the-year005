@@ -1,7 +1,7 @@
 //! What the player looks at, holds and would build with a click. `ff-hands` finds out what
 //! is meant; whether it is allowed says the same code as for every other wish.
 
-use crate::view::View;
+use crate::view::{View, HAND_REACH_MM};
 use crate::work::Game;
 use crate::work::{section_of, Left, Work};
 use crate::Client;
@@ -20,6 +20,8 @@ const ORE_MM: u64 = 3000;
 const MOUNT_MM: f64 = 4000.0;
 /// Farther out there is no land, and whole numbers would overflow.
 const FARTHEST_MM: f64 = 100_000_000.0;
+/// Half the width of a parcel when looking at it.
+const PARCEL_MM: i32 = 500;
 
 #[derive(Default)]
 pub struct Hands {
@@ -163,10 +165,18 @@ impl Client {
         });
         let ore = look.hit.and_then(|h| ore_at(view, &h));
         self.view.hands.grip = grip;
+        // A parcel is nothing built, so the grip doesn't know it. Nearer than what it met, it opens.
+        let parcel = (fingers.pressed & key::USE != 0 && empty)
+            .then(|| parcel_at(&self.view, eye, direction, look.hit.map(|h| h.distance)))
+            .flatten();
+        if let Some(entity) = parcel {
+            shown.felt.retain(|f| !matches!(f, Felt::Uses(_)));
+            shown.felt.push(Felt::Uses(entity));
+        }
         // Horses, carts and ore are no things that open. The key gets on and off; with empty
         // hands at ore it starts gathering, which goes on until the player moves or does
         // something else.
-        if fingers.pressed & key::USE != 0 && look.hit.and_then(|h| h.entity).is_none() {
+        if fingers.pressed & key::USE != 0 && look.hit.and_then(|h| h.entity).is_none() && parcel.is_none() {
             let command = if self.view.walker.riding.is_some() {
                 Some(PlayerCommand::Dismount {})
             } else if let Some(entity) = vehicle_at(&self.view, eye, direction) {
@@ -303,21 +313,41 @@ impl Client {
     }
 }
 
+/// Where a line of sight of the unit length `way` enters a box, if that is within `far`.
+fn enters(low: Pos, high: Pos, eye: [f64; 3], way: [f64; 3], far: f64) -> Option<f64> {
+    let (low, high) = ([low.x, low.y, low.z], [high.x, high.y, high.z]);
+    // Where the line of sight enters the box, and where it has left it again.
+    let (mut enters, mut leaves) = (0.0_f64, far);
+    for i in 0..3 {
+        let (a, b) = ((f64::from(low[i]) - eye[i]) / way[i], (f64::from(high[i]) - eye[i]) / way[i]);
+        (enters, leaves) = (enters.max(a.min(b)), leaves.min(a.max(b)));
+    }
+    (enters <= leaves).then_some(enters)
+}
+
+fn unit(direction: [f64; 3]) -> [f64; 3] {
+    let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
+    direction.map(|d| d / long)
+}
+
+/// The parcel looked at, unless what the look met (`met`, its distance) is well in front of it.
+fn parcel_at(view: &View, eye: [f64; 3], direction: [f64; 3], met: Option<f64>) -> Option<EntityId> {
+    let way = unit(direction);
+    let far = met.map_or(HAND_REACH_MM as f64, |m| (m + PARCEL_MM as f64).min(HAND_REACH_MM as f64));
+    let near = view.parcels.iter().filter_map(|(&entity, p)| {
+        let (low, high) = (p.pos.plus(Pos::new(-PARCEL_MM, 0, -PARCEL_MM)), p.pos.plus(Pos::new(PARCEL_MM, 600, PARCEL_MM)));
+        Some((enters(low, high, eye, way, far)?, entity))
+    });
+    near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
+}
+
 /// Where a look ends, or `None` when it is no look at all.
 /// The horse or cart looked at, the nearest one within reach of the eye.
 fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
-    let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
-    let way = direction.map(|d| d / long);
+    let way = unit(direction);
     let near = view.vehicles.iter().filter_map(|v| {
         let body = ff_animals::body(v.pos);
-        let (low, high) = ([body.low.x, body.low.y, body.low.z], [body.high.x, body.high.y, body.high.z]);
-        // Where the line of sight enters the box, and where it has left it again.
-        let (mut enters, mut leaves) = (0.0_f64, MOUNT_MM);
-        for i in 0..3 {
-            let (a, b) = ((f64::from(low[i]) - eye[i]) / way[i], (f64::from(high[i]) - eye[i]) / way[i]);
-            (enters, leaves) = (enters.max(a.min(b)), leaves.min(a.max(b)));
-        }
-        (enters <= leaves).then_some((enters, v.entity))
+        Some((enters(body.low, body.high, eye, way, MOUNT_MM)?, v.entity))
     });
     near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
 }

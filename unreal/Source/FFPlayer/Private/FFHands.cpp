@@ -2,6 +2,7 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "FFKeys.h"
 #include "FFLinkSubsystem.h"
 #include "Materials/MaterialInterface.h"
 
@@ -257,6 +258,11 @@ void AFFHands::Remember(UFFLinkSubsystem& Game, const FfFrame& Frame)
 			One.Points.Add(FFPlace::Vector(Place));
 		}
 	}
+	Parcels.Reset();
+	for (const FfParcel& Parcel : MakeArrayView(Frame.parcels, Frame.parcel_count))
+	{
+		Parcels.Add(Parcel.entity, FFPlace::Vector(Parcel.pos));
+	}
 	for (const FfNote& Note : MakeArrayView(Frame.notes, Frame.note_count))
 	{
 		if (Note.what == FF_REFUSED)
@@ -274,6 +280,7 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 		return;
 	}
 	Clock += Seconds;
+	Eye = Eyes;
 	const FFFHandsShown Before = Now;
 	Remember(Game, *Frame);
 
@@ -316,7 +323,15 @@ void AFFHands::Feel(const FfHands& Hands)
 		switch (Felt.what)
 		{
 		case FF_FELT_USES:
-			if (const FStanding* One = Standing.Find(Felt.entity))
+			// A parcel is looked into like a chest.
+			if (Parcels.Contains(Felt.entity))
+			{
+				Opened = Felt.entity;
+				OpenedAt = Clock;
+				bScreenCame = false;
+				OnUse.Broadcast(TEXT("chest"), Felt.entity);
+			}
+			else if (const FStanding* One = Standing.Find(Felt.entity))
 			{
 				const FfBuildable* Kind = Buildable(One->List, One->Id);
 				if (Kind && One->List == FF_MACHINE)
@@ -411,6 +426,16 @@ void AFFHands::Help(const FfHands& Hands)
 	}
 	if (Hands.list == FF_NOTHING)
 	{
+		// Within reach of a parcel: it is small, and nobody knows of it otherwise.
+		for (const TPair<uint32, FVector>& Parcel : Parcels)
+		{
+			if (FVector::DistSquared(Eye, Parcel.Value) < FMath::Square(400.0))
+			{
+				Now.Hint = FString::Printf(TEXT("What didn't fit lies here  ·  look at it and press %s"),
+					*FFKeys::Of(TEXT("interact")).GetDisplayName().ToString());
+				return;
+			}
+		}
 		if (Standing.IsEmpty())
 		{
 			Now.Hint = TEXT("W A S D walk  ·  Space jump  ·  Shift run  ·  1 to 0 build  ·  B everything to build");
