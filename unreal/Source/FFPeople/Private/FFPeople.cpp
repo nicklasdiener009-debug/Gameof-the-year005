@@ -1,6 +1,7 @@
 #include "FFPeople.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
@@ -45,6 +46,16 @@ AFFPeople::AFFPeople()
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Movable);
+	Gleam = CreateDefaultSubobject<UPointLightComponent>(TEXT("Gleam"));
+	Gleam->SetupAttachment(RootComponent);
+	Gleam->SetMobility(EComponentMobility::Movable);
+	Gleam->SetIntensityUnits(ELightUnits::Candelas);
+	Gleam->SetIntensity(90.f);
+	Gleam->SetLightColor(FLinearColor(1.f, 0.62f, 0.18f));
+	Gleam->SetAttenuationRadius(900.f);
+	Gleam->SetSourceRadius(12.f);
+	Gleam->SetCastShadows(false);
+	Gleam->SetVisibility(false);
 }
 
 AFFPeople* AFFPeople::Of(const UWorld* World)
@@ -598,6 +609,8 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 	}
 	TArray<FfBody> Everybody(Frame.bodies, int32(Frame.body_count));
 	AddVillagers(Link, Frame, From, Everybody);
+	double GleamAway = SeenTo;
+	bool bGleams = false;
 	for (const FfBody& Is : Everybody)
 	{
 		FPerson& One = In->People.FindOrAdd(Is.player);
@@ -606,6 +619,13 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		const FfPoint& Feet = Ride ? (*Ride)->feet : Is.feet;
 		const FVector At = FFPlace::Vector(Feet);
 		const double Away = FVector::Dist(At, From);
+		// One light for the nearest carrier: a raid has only one key part out at a time.
+		if (Away < GleamAway && FFPerson::Of(Is, Frame).bCarries)
+		{
+			GleamAway = Away;
+			bGleams = true;
+			Gleam->SetWorldLocation(At + FVector(0.0, 0.0, 125.0));
+		}
 		if (Hidden.Contains(Is.player) || Away > SeenTo)
 		{
 			Leave(One);
@@ -745,6 +765,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			}
 		}
 	}
+	Gleam->SetVisibility(bGleams);
 	for (auto One = In->People.CreateIterator(); One; ++One)
 	{
 		if (!One.Value().bStillThere)

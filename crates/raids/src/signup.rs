@@ -152,6 +152,10 @@ impl Raids {
         self.raids.values().any(|r| r.team == team && r.side == Side::Raided {})
     }
 
+    pub fn is_raiding(&self, team: TeamId) -> bool {
+        self.raids.values().any(|r| r.team == team && r.side == Side::Raiding {})
+    }
+
     /// Every team about which something is remembered.
     pub fn teams(&self) -> impl Iterator<Item = TeamId> + '_ {
         self.teams.keys().copied()
@@ -257,6 +261,11 @@ impl Raids {
     pub fn speed_pct(&self, rules: &Rules, team: TeamId, tier: u8) -> u64 {
         let bonus = self.teams.get(&team).filter(|t| t.bonus_days > 0 && u64::from(tier) >= rules.leave_bonus_tier);
         100 + bonus.map_or(0, |t| t.bonus_pct.into())
+    }
+
+    /// The bonus of a team in percent, and for how many more days of play it lasts.
+    pub fn bonus_left(&self, team: TeamId) -> Option<(u8, u8)> {
+        self.teams.get(&team).filter(|t| t.bonus_days > 0).map(|t| (t.bonus_pct, t.bonus_days))
     }
 
     /// Bound teams wait for an opponent, their hour has begun and nobody has opened a raid.

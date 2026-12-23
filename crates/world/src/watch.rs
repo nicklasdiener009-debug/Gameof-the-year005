@@ -1,0 +1,230 @@
+//! The clockwork guard of a base. It rests at its post until a raider comes into its sight, steps off and fights by
+//! itself, no further from the post than its leash reaches. Struck down, or with its post wound back by a key, it is out
+//! of order until the raid is over.
+//!
+//! Its post is a machine that stands in the way of whoever comes from the front: it looks where it faces, and a raider
+//! behind it is only noticed from near, or in soft boots not at all. So where it stands and what is behind it matters.
+//!
+//! Like the sparring guard it remembers nothing that would have to be saved: one with its sword drawn is where its fight
+//! has it, and any other is at its post.
+
+use crate::defences::SOFT_BOOTS;
+use crate::fights::{Body, Wish};
+use crate::guards::{between, flat, towards, UP_MM};
+use crate::sparring::{Drill, CLOSE_MM, STRIKE_MM};
+use crate::World;
+use ff_api::{Audience, Axis, BuildKind, EntityId, Event, Ground, PlayerId, TeamId, BASE_GUARDS};
+use ff_base::{Pos, STEPS_PER_SECOND};
+use ff_building::{Kind, Shape};
+use ff_raids::{Standing, Tool};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The machine that is its post.
+pub(crate) const WATCH_POST: &str = "clockwork_guard";
+/// From the side of its post to the middle of a guard that has stepped off it.
+const STEP_MM: i32 = 500;
+/// It looks this far to each side of where it faces: 77 degrees.
+const SIDEWAYS: u16 = 14_000;
+/// It chooses its way so often.
+const LOOK: u64 = STEPS_PER_SECOND / 4;
+const EYES_MM: i32 = 1600;
+
+pub(crate) fn is_watch(id: PlayerId) -> bool {
+    id.0 >= BASE_GUARDS
+}
+
+fn post_of(id: PlayerId) -> EntityId {
+    EntityId(id.0 - BASE_GUARDS)
+}
+
+fn guard_of(post: EntityId) -> Option<PlayerId> {
+    post.0.checked_add(BASE_GUARDS).map(PlayerId)
+}
+
+/// Where a guard belongs.
+struct Post {
+    /// Where it stands when it has stepped off.
+    home: Pos,
+    faces: u16,
+    on: Standing,
+}
+
+/// A raider on the land of a team.
+struct Raider {
+    id: PlayerId,
+    pos: Pos,
+    soft: bool,
+}
+
+struct Numbers {
+    notice: u64,
+    feels: u64,
+    leash: u64,
+    drill: Drill,
+}
+
+impl World {
+    pub(crate) fn is_watch_post(&self, kind: &BuildKind) -> bool {
+        matches!(*kind, BuildKind::Machine { id } if self.content.find_machine(WATCH_POST) == Some(id))
+    }
+
+    /// `None` when there is no such post, or no free place beside it.
+    fn post(&self, id: PlayerId) -> Option<Post> {
+        let entity = post_of(id);
+        let built = self.building.get(entity)?;
+        let Shape::Block { ref kind, pos, turn } = built.shape else { return None };
+        let BuildKind::Machine { id: machine } = *kind else { return None };
+        if !self.is_watch_post(kind) {
+            return None;
+        }
+        let size = self.content.machine(machine)?.size;
+        let beside = |way: u8| {
+            let deep = if way.is_multiple_of(2) { size.z } else { size.x };
+            let step = Pos::new(0, 0, deep / 2 + STEP_MM).quarter_turns(turn + way);
+            let at = pos.plus(step);
+            Pos::new(at.x, at.y.max(self.map.height(at.x, at.z)), at.z)
+        };
+        // To the front, or where there is room.
+        let home = [0, 1, 3, 2].map(beside).into_iter().find(|at| self.is_free(*at))?;
+        let faces = towards(pos, pos.plus(Pos::new(0, 0, 1000).quarter_turns(turn)));
+        let on = Standing { id: entity, tool: Tool::Clockwork {}, site: built.site, owner: built.team };
+        Some(Post { home, faces, on })
+    }
+
+    /// Those that have stepped off their posts: where each is and where it looks.
+    pub(crate) fn watch_guards(&self) -> impl Iterator<Item = (PlayerId, Pos, u16)> + '_ {
+        let out = self.fights.held().filter(|id| is_watch(*id));
+        out.filter_map(|id| self.fights.stands(id).map(|(pos, turn)| (id, pos, turn)))
+    }
+
+    pub(crate) fn watch_body(&self, id: PlayerId) -> Option<Body> {
+        let built = self.building.get(post_of(id))?;
+        let Shape::Block { pos, .. } = built.shape else { return None };
+        let at_home = || self.post(id).map_or((pos, 0), |p| (p.home, p.faces));
+        let (pos, turn) = self.fights.stands(id).unwrap_or_else(at_home);
+        Some(Body { pos, turn, team: built.team.0.into() })
+    }
+
+    /// Whether this is a guard, and that one a raider on the land of its team.
+    pub(crate) fn watch_against(&self, guard: PlayerId, raider: PlayerId) -> bool {
+        is_watch(guard)
+            && self.building.get(post_of(guard)).is_some_and(|b| {
+                self.hours.raids.visitors().any(|(player, _, team)| player == raider && team == b.team)
+            })
+    }
+
+    /// Struck down. It lies there for a moment, see `Fights::fallen`.
+    pub(crate) fn watch_fell(&mut self, id: PlayerId) {
+        if let Some(post) = self.building.get(post_of(id)) {
+            let on = Standing { id: post_of(id), tool: Tool::Clockwork {}, site: post.site, owner: post.team };
+            self.hours.raids.struck_down(on);
+        }
+    }
+
+    /// Its post was taken down.
+    pub(crate) fn watch_gone(&mut self, post: EntityId) {
+        if let Some(id) = guard_of(post) {
+            self.fights.forget(id);
+        }
+    }
+
+    /// What each wants in this step, before the fights.
+    pub(crate) fn watch_think(&mut self) {
+        let known: BTreeSet<PlayerId> = self.fights.everybody().filter(|id| is_watch(*id)).collect();
+        let mut raiders: BTreeMap<TeamId, Vec<Raider>> = BTreeMap::new();
+        let boots = self.content.find_item(SOFT_BOOTS);
+        for (id, _, team) in self.hours.raids.visitors() {
+            let Some(p) = self.players.get(id).filter(|p| !p.put_away && !self.fights.has_fallen(id)) else { continue };
+            let soft = boots.is_some_and(|b| p.bag.count(b) > 0);
+            raiders.entry(team).or_default().push(Raider { id, pos: p.pos, soft });
+        }
+        if known.is_empty() && raiders.is_empty() {
+            return;
+        }
+        let Some(kind) = self.content.find_machine(WATCH_POST) else { return };
+        let posts = raiders.keys().flat_map(|team| self.building.of_team(*team, Kind::Machine(kind)));
+        let all: BTreeSet<PlayerId> = posts.filter_map(guard_of).chain(known).collect();
+        if all.is_empty() {
+            return;
+        }
+        let n = Numbers {
+            notice: self.number("clockwork_guard_notice_mm", 14_000),
+            feels: self.number("clockwork_guard_feels_mm", 4500),
+            leash: self.number("clockwork_guard_leash_mm", 25_000),
+            drill: Drill {
+                every: self.number("clockwork_guard_strike_every_steps", 120).max(1),
+                blocks: self.number("clockwork_guard_blocks_of_ten", 5),
+            },
+        };
+        for id in all {
+            if self.fights.has_fallen(id) {
+                continue;
+            }
+            let post = self
+                .post(id)
+                .filter(|p| self.hours.raids.is_raided(p.on.owner) && self.hours.raids.works(self.tick(), p.on.id));
+            // Out of order, or no raid any more: it is at its post again, and whole.
+            let Some(post) = post else {
+                self.fights.forget(id);
+                continue;
+            };
+            let there = raiders.get(&post.on.owner).map_or(&[][..], |all| all);
+            self.watch_acts(id, &post, there, &n);
+        }
+    }
+
+    /// Neither land nor a wall between the eyes of the two.
+    fn watch_sees(&self, id: PlayerId, from: Pos, to: Pos) -> bool {
+        let eyes = Pos::new(0, EYES_MM, 0);
+        self.sees(from, to) && !self.building.wall_between(from.plus(eyes), to.plus(eyes), post_of(id))
+    }
+
+    fn watch_acts(&mut self, id: PlayerId, post: &Post, raiders: &[Raider], n: &Numbers) {
+        let look = (self.step + u64::from(id.0 % 64) * 7).is_multiple_of(LOOK);
+        let out = self.fights.stands(id);
+        let (pos, looks) = out.unwrap_or((post.home, post.faces));
+        // At its post it has to see them; once it is out it follows whoever is near.
+        let notices = |r: &&Raider| {
+            let away = flat(pos, r.pos);
+            let ahead = || between(towards(pos, r.pos), post.faces).unsigned_abs() < SIDEWAYS;
+            r.pos.y.abs_diff(pos.y) <= UP_MM
+                && flat(r.pos, post.home) <= n.leash
+                && away <= n.notice
+                && (out.is_some() || (ahead() || !r.soft && away <= n.feels) && self.watch_sees(id, pos, r.pos))
+        };
+        if out.is_none() {
+            if !look {
+                return;
+            }
+            let Some(r) = raiders.iter().filter(notices).min_by_key(|r| (flat(pos, r.pos), r.id)) else { return };
+            if self.draw_for(id).is_ok() {
+                self.events.push((Audience::Place { pos }, Event::Noticed { by: id, who: r.id, pos }));
+            }
+            return;
+        }
+        let after = raiders.iter().filter(notices).min_by_key(|r| (flat(pos, r.pos), r.id));
+        let goal = after.map_or(post.home, |r| r.pos);
+        let away = flat(pos, goal);
+        if after.is_none() && away <= 600 {
+            // Whatever it was about to do, it lets go of: a sword held back or up is not put away.
+            let wish = Wish { seen: self.step + 1, turn: looks, pitch: 50_000, ..Wish::default() };
+            self.fights.wish_for(id, wish);
+            return self.guard_rests(id);
+        }
+        let near = after.filter(|r| away <= 2 * STRIKE_MM && self.watch_sees(id, pos, r.pos));
+        let (turn, walks) = match near {
+            Some(_) => (towards(pos, goal), away > CLOSE_MM),
+            // From one look to the next it goes on as it was.
+            None if !look => return,
+            None if self.walks_straight(pos, goal) => (towards(pos, goal), away > 300),
+            None => match self.way(pos, goal).into_iter().find(|corner| flat(pos, *corner) > 350) {
+                Some(corner) => (towards(pos, corner), true),
+                None => (towards(pos, goal), false),
+            },
+        };
+        let ((yaw, pitch), buttons) = self.drilled(id, near.map(|r| r.id), away, &n.drill);
+        let forward = Axis::new(if walks { 127 } else { 0 });
+        let wish = Wish { seen: self.step + 1, yaw, pitch, turn, reach: 0, buttons, right: Axis::new(0), forward };
+        self.fights.wish_for(id, wish);
+    }
+}

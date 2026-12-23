@@ -17,8 +17,8 @@ use ff_content::{
 };
 use ff_hands::{Section, What};
 use ff_protocol::{
-    BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, Swing,
-    TeamCount, TeamNews, LOOK_UP_DEGREES,
+    BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, RaidReport,
+    Swing, TeamCount, TeamNews, WallStoreSeen, LOOK_UP_DEGREES,
 };
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
@@ -357,6 +357,10 @@ pub struct View {
     pub round: Option<RoundNews>,
     /// Where the chests of the big map stand that are empty, as far as the server told.
     pub empty_chests: Vec<Pos>,
+    /// What the wall stores of the own team feed and guard.
+    pub wall_stores: Vec<WallStoreSeen>,
+    /// How the last raid hour went, once there has been one.
+    pub raid_report: Option<RaidReport>,
     pub notes: Vec<Note>,
     /// Wishes not yet answered, by their numbers.
     pub asked: BTreeMap<u32, PlayerCommand>,
@@ -412,6 +416,8 @@ impl View {
             party: None,
             round: None,
             empty_chests: Vec::new(),
+            wall_stores: Vec::new(),
+            raid_report: None,
             notes: vec![],
             asked: BTreeMap::new(),
             happened: vec![],
@@ -434,6 +440,8 @@ impl View {
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
         self.empty_chests.clear();
+        self.wall_stores.clear();
+        self.raid_report = None;
         self.learned += 1;
     }
 
@@ -1202,8 +1210,10 @@ impl View {
                 }
                 self.hold(*item, 1)?;
             }
+            // Whether a raid is on, and what stands above a wall, the server knows.
+            PlayerCommand::BeatTool { item, .. } => self.hold(*item, 1)?,
             // Not part of the world yet.
-            PlayerCommand::Exit {} | PlayerCommand::BeatTool { .. } => return Err(Refusal::NotPossibleHere {}),
+            PlayerCommand::Exit {} => return Err(Refusal::NotPossibleHere {}),
         }
         Ok(vec![])
     }

@@ -9,6 +9,7 @@ use crate::commands::Who;
 use crate::gear::Piece;
 use crate::guards::is_guard;
 use crate::spells::{Cast, MOST_SPELLS};
+use crate::watch::is_watch;
 use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
@@ -541,7 +542,8 @@ impl World {
                 && !riders.contains(id)
                 && self.expedition.as_ref().is_none_or(|e| e.round.pocket(*id).is_some())
         });
-        let ids = players.map(|(id, _)| id).chain(self.guards().map(|(id, ..)| id));
+        // A guard that is about to draw isn't among them yet when it steps off its post.
+        let ids = players.map(|(id, _)| id).chain(self.guards().map(|(id, ..)| id)).chain(draws);
         let bodies: BTreeMap<PlayerId, Body> = ids.filter_map(|id| Some((id, self.body_of(id)?))).collect();
         self.fights.look_around(self.step, &bodies, draws);
     }
@@ -658,6 +660,8 @@ impl World {
         for who in fell {
             if self.expedition.is_some() {
                 self.died(who);
+            } else if is_watch(who) {
+                self.watch_fell(who);
             } else {
                 self.raider_fell(who);
             }
@@ -667,7 +671,10 @@ impl World {
         self.hear_chants(chanting);
         if self.step.is_multiple_of(STEPS_PER_SECOND) {
             let (after, whole) = (self.number("fight_heal_after_s", 10), self.number("fight_heal_s", 60));
-            let raiders: BTreeSet<PlayerId> = self.hours.raids.visitors().map(|(player, ..)| player).collect();
+            // Nor does a clockwork guard mend itself: what raiders do to it stays done until they are gone.
+            let raiders = self.hours.raids.visitors().map(|(player, ..)| player);
+            let raiders: BTreeSet<PlayerId> =
+                raiders.chain(self.fights.hurt.keys().copied().filter(|id| is_watch(*id))).collect();
             let pcts = self.heal_pcts();
             self.fights.heal(self.step, after, whole, &raiders, &pcts);
         }
@@ -771,6 +778,9 @@ impl World {
             // whoever is out of the round harms nobody in it, also with an arrow still in the air
             let inside = is_guard(by) || r.pocket(by).is_some();
             return by != who && inside && !r.same_group(by, who) && !(is_guard(by) && is_guard(who));
+        }
+        if is_watch(by) || is_watch(who) {
+            return self.watch_against(by, who) || self.watch_against(who, by);
         }
         let sparring = is_guard(by) || is_guard(who);
         by != who && !sparring && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
