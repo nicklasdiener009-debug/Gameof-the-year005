@@ -4,6 +4,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
+use crate::screens::fight::FightHud;
 use crate::{Door, Play};
 use egui::{pos2, vec2, Align2, Color32, Id, Painter, Pos2, Rect, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
@@ -27,6 +28,7 @@ pub struct Hud {
     /// The answer to the plan kept on the screen.
     plan: Value,
     since: f64,
+    pub fight: FightHud,
     /// When a task was seen done for the first time, so that its tick draws itself.
     ticked: BTreeMap<usize, f64>,
 }
@@ -55,11 +57,12 @@ impl Hud {
     pub fn show(&self, ui: &Ui, kit: &Kit, play: &Play, now: f64) {
         let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Background, Id::unique("hud")));
         let screen = ui.ctx().content_rect();
+        self.fight.show(&p, kit, screen, now);
         self.leaf(&p, kit, play, screen, now);
         self.season(&p, kit, screen);
         self.expedition(&p, kit, screen);
         self.plan(&p, kit, screen);
-        hands(&p, kit, play, screen);
+        hands(&p, kit, play, screen, |foot| self.fight.bars(&p, screen, foot, now));
         self.wounds(&p, kit, play, screen);
     }
 
@@ -420,7 +423,7 @@ fn tick(kit: &Kit, p: &Painter, at: Pos2, done: f32) {
 }
 
 /// The row of things a number key takes in hand, and one line of help above it.
-fn hands(p: &Painter, kit: &Kit, play: &Play, screen: Rect) {
+fn hands(p: &Painter, kit: &Kit, play: &Play, screen: Rect, between: impl FnOnce(f32) -> f32) {
     let n = play.slots.len() as f32;
     let wide = n * (PEG + 6.0) - 6.0;
     let row =
@@ -429,6 +432,8 @@ fn hands(p: &Painter, kit: &Kit, play: &Play, screen: Rect) {
     if play.slots.is_empty() {
         foot = screen.bottom() - 22.0;
     }
+    // Life and breath come right above the row.
+    foot = between(foot);
     for (i, (kind, id)) in play.slots.iter().enumerate() {
         let on = Rect::from_min_size(row.min + vec2(i as f32 * (PEG + 6.0), 0.0), Vec2::splat(PEG));
         let held = !kind.is_empty() && play.held.0 == *kind && play.held.1 == *id;

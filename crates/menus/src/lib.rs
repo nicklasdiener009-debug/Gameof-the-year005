@@ -10,6 +10,8 @@ pub mod relief;
 pub mod screens;
 pub mod words;
 
+pub use screens::fight::{Blow, Fight};
+
 use egui::{pos2, vec2, Align2, Color32, Rect, Ui};
 use kit::Kit;
 use look::{Look, Weight};
@@ -43,6 +45,11 @@ pub trait Door {
     fn send(&mut self, wish: &Value) -> Value;
     /// The shape of the land, for the map.
     fn land(&self) -> Option<Arc<relief::Shape>> {
+        None
+    }
+    /// The own fight as it stands now, for the display during play. Asked once a picture, so it has
+    /// to be cheap; none where nothing is fought.
+    fn fight(&mut self) -> Option<Fight> {
         None
     }
     /// Why wishes failed that were sent before, by the words of [`Menus::refuse`]. Asked once a picture.
@@ -410,6 +417,8 @@ impl Menus {
         if now - self.asked >= PACE {
             self.ask(door);
         }
+        self.hud.fight.calm = self.settings.get("camera").and_then(Value::as_f64) == Some(0.0);
+        self.hud.fight.update(door.fight(), now);
         let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(size[0] as f32, size[1] as f32) / pixels)),
             time: Some(now),

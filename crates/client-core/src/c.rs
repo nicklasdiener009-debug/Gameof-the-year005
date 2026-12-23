@@ -9,7 +9,7 @@ use crate::grip::{eyes, FfEyes, FfFingers, FfHands, Hands};
 use crate::land::{FfLand, FfTile, Land, Tile};
 use crate::layout::c_structs;
 use crate::swords::Swords;
-pub use crate::swords::{FfBlow, FfFights};
+pub use crate::swords::{FfBlow, FfFights, FfSword};
 use crate::texts::{text, Lists};
 use crate::{
     Choice, Client, Delivery, Ghost, Me, Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore, Note, Offer, Part,
