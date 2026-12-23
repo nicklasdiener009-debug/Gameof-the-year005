@@ -682,6 +682,7 @@ impl Online {
         self.fights.forget();
         view.health = Health::default();
         (view.party, view.round) = (None, None);
+        view.empty_chests.clear();
         self.times.start(step);
         self.others.clear();
         self.doings.clear();

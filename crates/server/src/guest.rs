@@ -49,8 +49,6 @@ const PART_EVERY_TICKS: u64 = 2;
 const LOOK_INTO_MM: u64 = 10_000;
 /// So near a chest is told to somebody in a round.
 const CHESTS_MM: u64 = 10_000;
-/// So far off a chest of the big map is seen to stand open.
-const OPEN_SEEN_MM: u64 = 200_000;
 /// Where a horse stands is told again so often although nothing changed.
 const PLACE_AGAIN_TICKS: u64 = TICKS_PER_SECOND;
 /// A site is sent anew at most this often.
@@ -399,7 +397,7 @@ impl Guest {
             self.party_told = self.party.clone();
         }
         let empty: Vec<Pos> = (world.map().blocks().spots.iter())
-            .filter(|s| s.kind == "cache" && s.pos.within(me.pos, OPEN_SEEN_MM) && world.cache_is_empty(s.pos))
+            .filter(|s| s.kind == "cache" && s.pos.within(me.pos, SIGHT_MM) && world.cache_is_empty(s.pos))
             .map(|s| s.pos)
             .take(MOST_CHESTS)
             .collect();

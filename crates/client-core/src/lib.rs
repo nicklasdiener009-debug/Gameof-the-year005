@@ -241,12 +241,12 @@ impl Client {
         self.view.party.as_ref()
     }
 
-    /// The round one is in, with the chests nearby.
     /// Where the chests of the big map stand that are empty, near the player.
     pub fn empty_chests(&self) -> &[Pos] {
         &self.view.empty_chests
     }
 
+    /// The round one is in, with the chests nearby.
     pub fn round(&self) -> Option<&RoundNews> {
         self.view.round.as_ref()
     }
