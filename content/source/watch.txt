@@ -443,3 +443,10 @@ drowsy_bait | dip | Strips of hide are lowered into poppy brew and come out dark
 iron_wedge | hammer | A glowing steel bar is beaten thin on one side and cut into short wedges.
 winding_key | fit | Two brass tubes are pushed together, a toothed end is set in and the key turns once to try it.
 touchstone | saw | A slab is sawn into small flat stones and rubbed smooth on a wet wheel.
+washed_iron_ore | spin | Ore tumbles in a drum half under water; brown mud settles in the pit and clean lumps ride out.
+washed_copper_ore | spin | Green ore tumbles in a drum half under water and rides out clean.
+washed_iron_bar | melt | Clean ore glows in the hearth and runs into bars, more of them than from dirty ore.
+washed_copper_bar | melt | Clean copper ore melts in the hearth and is poured into bars.
+mud_settling | stir | The paddle turns the thick mud until the water stands clear and soft clay is scooped out.
+slag_crushing | stir | Slag cracks in the hot water and settles as coarse sand.
+tar_rendering | stir | Black tar rolls in the cauldron until it thickens into pitch.

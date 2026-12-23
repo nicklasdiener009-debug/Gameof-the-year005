@@ -1,7 +1,9 @@
 //! Turns a question into an answer. `README.md` lists them.
 
 use crate::start::Start;
-use crate::{count, line, plan, process, Amount, Catalogue, Game, Open, Setup, Standing, Transport, Wish};
+use crate::{
+    count, line, plan, process, Amount, Catalogue, Clock, ClockState, Game, Open, Setup, Standing, Transport, Wish,
+};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -45,6 +47,7 @@ impl Screens {
                 Some(answer)
             }
             "raid_report" => self.game.raid_report.as_ref().map(|r| json!(r)),
+            "clocks" => Some(self.clocks()),
             "land" => Some(json!(self.game.land)),
             "map" => Some(json!(self.game.around)),
             "wall_store" => self.wall_store(entity),
@@ -433,6 +436,35 @@ impl Screens {
 
     fn made(r: &crate::Recipe) -> &str {
         r.main()
+    }
+
+    /// Those at hand and those begun first, then the nearest.
+    fn clocks(&self) -> Value {
+        let all = &self.all;
+        let mut clocks: Vec<_> = self.game.clocks.iter().filter_map(|c| Some((c, all.clocks.get(&c.id)?))).collect();
+        clocks.sort_by(|(a, _), (b, _)| {
+            let rank = |c: &ClockState| (!c.here, !(c.mended || c.missing.is_some()));
+            rank(a).cmp(&rank(b)).then(a.away_m.total_cmp(&b.away_m))
+        });
+        let one = |(c, clock): (&ClockState, &Clock)| {
+            let wanted: Vec<(&str, u32)> = match &c.missing {
+                Some(missing) => missing.iter().map(|s| (s.item.as_str(), s.amount)).collect(),
+                None if c.mended => vec![],
+                None => clock.goods.iter().map(|a| (a.item.as_str(), a.amount as u32)).collect(),
+            };
+            let missing: Vec<Value> = wanted
+                .into_iter()
+                .map(|(item, need)| json!({"item": item, "need": need, "have": self.game.carries(item)}))
+                .collect();
+            let drawing = |id: &String| {
+                let makes = all.unlocks.get(id).map_or(&[][..], |u| &u.gives.recipes[..]);
+                json!({"unlock": id, "recipes": makes})
+            };
+            json!({"id": c.id, "name": clock.name, "region": clock.region, "away_m": c.away_m, "here": c.here,
+                "mended": c.mended, "missing": missing,
+                "drawings": c.drawings.iter().map(drawing).collect::<Vec<_>>()})
+        };
+        json!({"clocks": clocks.into_iter().map(one).collect::<Vec<_>>()})
     }
 
     fn plan(&self, question: &Value) -> Option<Value> {

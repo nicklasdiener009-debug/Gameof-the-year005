@@ -1,0 +1,14 @@
+{
+	"clocks.title": "Guild Clocks",
+	"clocks.back": "Stage and delivery",
+	"clocks.open": "Guild clocks",
+	"clocks.runs": "runs again",
+	"clocks.here": "here",
+	"clocks.away": "{n} m away",
+	"clocks.go": "Go to the clock to bring goods or choose.",
+	"clocks.bring": "Bring what I carry",
+	"clocks.needs": "To run again it needs",
+	"clocks.choose": "It runs. Keep one of these drawings.",
+	"clocks.keep": "Keep {name}",
+	"clocks.done": "It runs again, and your drawing is in the team's books."
+}

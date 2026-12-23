@@ -45,6 +45,12 @@
   "crucible": [
    "melt"
   ],
+  "ore_washer": [
+   "spin"
+  ],
+  "rendering_vat": [
+   "stir"
+  ],
   "cooperage": [
    "fill"
   ],
@@ -1528,6 +1534,104 @@
    ],
    "out": [
     "herbal_salve"
+   ]
+  },
+  "washed_iron_ore": {
+   "machines": [
+    "ore_washer"
+   ],
+   "motion": "spin",
+   "line": "Ore tumbles in a drum half under water; brown mud settles in the pit and clean lumps ride out.",
+   "in": [
+    "iron_ore",
+    "water"
+   ],
+   "out": [
+    "washed_iron_ore",
+    "ore_mud"
+   ]
+  },
+  "washed_copper_ore": {
+   "machines": [
+    "ore_washer"
+   ],
+   "motion": "spin",
+   "line": "Green ore tumbles in a drum half under water and rides out clean.",
+   "in": [
+    "copper_ore",
+    "water"
+   ],
+   "out": [
+    "washed_copper_ore",
+    "ore_mud"
+   ]
+  },
+  "washed_iron_bar": {
+   "machines": [
+    "hearth"
+   ],
+   "motion": "melt",
+   "line": "Clean ore glows in the hearth and runs into bars, more of them than from dirty ore.",
+   "in": [
+    "washed_iron_ore"
+   ],
+   "out": [
+    "iron_bar"
+   ]
+  },
+  "washed_copper_bar": {
+   "machines": [
+    "hearth"
+   ],
+   "motion": "melt",
+   "line": "Clean copper ore melts in the hearth and is poured into bars.",
+   "in": [
+    "washed_copper_ore"
+   ],
+   "out": [
+    "copper_bar"
+   ]
+  },
+  "mud_settling": {
+   "machines": [
+    "rendering_vat"
+   ],
+   "motion": "stir",
+   "line": "The paddle turns the thick mud until the water stands clear and soft clay is scooped out.",
+   "in": [
+    "ore_mud",
+    "water"
+   ],
+   "out": [
+    "clay"
+   ]
+  },
+  "slag_crushing": {
+   "machines": [
+    "rendering_vat"
+   ],
+   "motion": "stir",
+   "line": "Slag cracks in the hot water and settles as coarse sand.",
+   "in": [
+    "slag",
+    "water"
+   ],
+   "out": [
+    "sand"
+   ]
+  },
+  "tar_rendering": {
+   "machines": [
+    "rendering_vat"
+   ],
+   "motion": "stir",
+   "line": "Black tar rolls in the cauldron until it thickens into pitch.",
+   "in": [
+    "coal_tar",
+    "water"
+   ],
+   "out": [
+    "pitch"
    ]
   },
   "fill_water": {

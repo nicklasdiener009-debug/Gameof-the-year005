@@ -128,7 +128,7 @@ fn the_order_of_building_does_not_show() {
 #[test]
 fn sites_are_independent() {
     let c = content();
-    let (mut whole, _) = world(&c, 78, 60, false);
+    let (mut whole, _) = world(&c, 79, 60, false);
     let mut backwards = whole.clone();
     let parts: Vec<Factory> = std::thread::scope(|s| {
         let threads: Vec<_> = (0..SITES)

@@ -407,6 +407,8 @@ Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is ful
 - **Machine, Water Intake:** built from 10 Windlass, 20 Copper Foil, 8 Brick Panel; uses 15 kW; 1,000 a minute on a normal vein
 - **Machine, Coal Fire Engine:** built from 12 Brick Panel, 10 Braced Frame, 30 Copper Foil; gives 140 kW; burns 15 Coal a minute; burns 10.91 Hard Coke a minute; burns 20 Charcoal a minute; needs 300 l Water a minute
 - **Machine, Cistern:** built from 8 Brick Panel, 10 Copper Foil; holds 5,000 litres
+- **Machine, Ore Washer:** built from 10 Braced Frame, 20 Copper Foil, 20 Dressed Stone; uses 8 kW
+- **Machine, Rendering Vat:** built from 20 Brick Panel, 20 Copper Foil, 10 Braced Frame; uses 20 kW
 - **Machine, Millpond Wheel:** built from 16 Pegged Frame, 8 Wooden Cog, 4 Iron Axle, 80 Brick; gives 30 kW
 - **Transport, Copper Pipe:** 2 Copper Foil per 2 m; 3,000 litres a minute
 - **Transport, Pipe Cross:** 4 Copper Foil
@@ -416,6 +418,13 @@ Liquids run through pipes. Coke leaves coal tar behind, and when its pipe is ful
 |---|---|---|---|
 | Hard Coke | Draught Kiln | 40 Coal | 30 Hard Coke, 100 l Coal Tar |
 | Black Pitch | Boiling Vat | 375 l Coal Tar | 30 Black Pitch |
+| Washed Iron Ore | Ore Washer | 60 Iron Ore, 225 l Water | 60 Washed Iron Ore, 7.5 Ore Mud |
+| Washed Copper Ore | Ore Washer | 60 Copper Ore, 225 l Water | 60 Washed Copper Ore, 7.5 Ore Mud |
+| Iron Bar from Washed Ore | Smelting Hearth | 45 Washed Iron Ore | 45 Iron Bar |
+| Copper Bar from Washed Ore | Smelting Hearth | 45 Washed Copper Ore | 45 Copper Bar |
+| Clay from Ore Mud | Rendering Vat | 24 Ore Mud, 120 l Water | 18 Clay |
+| Sand from Slag | Rendering Vat | 24 Furnace Slag, 120 l Water | 18 Sand |
+| Pitch from Rendered Tar | Rendering Vat | 375 l Coal Tar, 150 l Water | 37.5 Black Pitch |
 
 ### 2.3 Crucible Craft
 
