@@ -710,3 +710,24 @@ class PIPE_CROSS:
 def _round(x, y, r, a, far=1.0):
     """A point on the round of a level pipe that runs towards x, y: seen from its end the points run against the clock."""
     return (x * far - y * r * math.cos(a), y * far + x * r * math.cos(a), 1.0 + r * math.sin(a))
+
+
+class TIMBER_LADDER:
+    SIZE, GRID, MARKS, POINTS, INSIDE = 512, .3, {}, {}, {}
+
+    def near(area, node, low, high, size):
+        return None if size < 2e-6 else .003
+
+    def one(d):
+        for s in (-1, 1):
+            d.bar([(s * .43, 0, 0), (s * .43, 0, 3.994)], .095, .12, (1, 0, 0), 4, reach=.02)
+        for k in range(1, 14):
+            d.bar([(-.39, 0, .3 * k), (.39, 0, .3 * k)], .056, .056, (0, 1, 0), 4, reach=.01)
+
+    def three(d):
+        for s in (-1, 1):
+            d.bar([(s * .43, 0, 0), (s * .43, 0, 3.994)], .095, .12, (1, 0, 0), 4, reach=.02)
+        for k in range(2, 14, 3):
+            d.face((-.39, 0, .3 * k - .04), (.39, 0, .3 * k - .04), (.39, 0, .3 * k + .04), (-.39, 0, .3 * k + .04), reach=.05)
+
+    LEVELS = {1: (one, 0, 1, 0), 2: (one, 0, 1, 0), 3: (three, 0, 1, 0)}
