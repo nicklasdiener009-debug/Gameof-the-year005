@@ -56,14 +56,9 @@ impl World {
                 _ => return None,
             },
             BuildKind::Machine { id: machine } => match self.content.machine(machine)?.id.as_str() {
-<<<<<<< HEAD
-                "goose_pen" => Tool::Geese {},
-=======
                 // A hungry animal warns nobody.
                 "goose_pen" if self.is_fed(id) => Tool::Geese {},
                 "kennel" if self.is_fed(id) => Tool::Dogs {},
-                "false_heart" => Tool::FalseHeart {},
->>>>>>> origin/main
                 // To a touchstone a machine with a key part is one too.
                 _ if real && self.factory.key_part(&self.content, id).is_some() => Tool::RealHeart {},
                 _ => return None,
