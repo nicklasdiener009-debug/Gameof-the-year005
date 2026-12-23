@@ -12,7 +12,7 @@ from still.common import *
 from hearth import furnace, props
 
 RW = .240                               # radius of the band on its wheels
-FAR, HEAD_Z = (2.25, (BELL - FEET[1]).length - 3.073), 9.05      # the upper axle: how far beyond the foot, how high; the east one so that 15 buckets pass in 24 turns
+FAR, HEAD_Z = (2.234, (BELL - FEET[1]).length - 3.073), 9.05      # the upper axle: how far beyond the foot, how high; the east one both so that 15 buckets pass in 24 turns
 DOOR = (rad(195), rad(330))
 BUCKET = .60                            # about how far the buckets stand apart
 OFF = .235                              # from the middle of the hoist to the middle of a stringer
@@ -75,20 +75,20 @@ class Hoist:
         a = DOOR[self.i]
         start = self.bucket_place(tips)
         c = start @ V((0, 0, .10))
-        line = [c, self.mouth + Z * 8.55, BELL + polar(2.10, a, 8.05), BELL + polar(1.58, a, 7.62), BELL + polar(1.38, a, 7.10), BELL + polar(1.30, a, BREW - .15)]
+        line = [c, self.mouth + Z * 8.40, BELL + polar(2.19, a, 8.09), BELL + polar(1.55, a, 7.56), BELL + polar(1.38, a, 7.10), BELL + polar(1.30, a, BREW - .15)]
         when = (0, .22, .36, .60, .72, 1.0)
         k = max(j for j in range(6) if when[j] <= t)
         k = min(k, 4)
         f = (t - when[k]) / (when[k + 1] - when[k])
         p = line[k].lerp(line[k + 1], f * f if k in (0, 4) else f)
-        return Matrix.Translation(p) @ start.to_3x3().to_4x4() @ turned(2.2 * t) @ Matrix.Translation((0, 0, -.10)), 1.0
+        return Matrix.Translation(p) @ start.to_3x3().to_4x4() @ turned(2.2 * t) @ Matrix.Translation((0, 0, -.09)), 1.0
 
     def knock(self, u):
         """The flap over the throat swings up while a load goes by. u counts buckets, the first of which stands at 0."""
         x = u * self.gap
         tips = (self.run + RW * 1.75) % self.gap
         t = ((x - tips) % self.gap) / self.speed / 1.9
-        return smooth(.20, .32, t) * (1 - smooth(.44, .66, t))
+        return smooth(.22, .34, t) * (1 - smooth(.50, .70, t))
 
 
 HOISTS = tuple(Hoist(i) for i in range(2))
@@ -128,7 +128,7 @@ def bucket():
 def lumps(seed):
     d = random.Random(seed)
     for k in range(5):
-        furnace.coal((d.uniform(-.065, .065), d.uniform(-.05, .075), d.uniform(.065, .125)), d.uniform(.042, .062), "lime", k % 5)
+        furnace.coal((d.uniform(-.040, .040), d.uniform(-.030, .045), d.uniform(.070, .105)), d.uniform(.036, .050), "lime", k % 5)
 
 
 def buckets(h):
@@ -139,7 +139,7 @@ def buckets(h):
         with moving(f"bucket_{h.i}_{k}", place.translation, turn, hoist=h.i, share=round(s / h.long, 6)):
             bucket()
         with moving(f"load_{h.i}_{k}", place.translation, turn, hoist=h.i, share=round(s / h.long, 6)):
-            lumps(h.i * 100 + k % 3)
+            lumps(h.i * 100)
 
 
 # ------------------------------------------------------------------------------------------------ the hoist
@@ -329,11 +329,11 @@ def hood_and_chute(h):
     edge = rows[2]
     for p, q in zip(edge, edge[1:] + edge[:1]):
         rod("iron_forged", p, q, .011, 8)
-    # a leather-hinged flap over the throat, pushed up by what slides by
-    hinge = c + d * .10 + up * .118
-    with moving(f"flap_{h.i}", hinge, Matrix((across, up, across.cross(up))).transposed().to_4x4(), hoist=h.i, swing=62):
-        plate("iron_forged", [(-.125, -.215), (.125, -.215), (.125, 0), (-.125, 0)], .007, edge=.002)
-        rod("iron_forged", (-.15, 0, 0), (.15, 0, 0), .010, 8)
+    # a flap inside the top of the straight door throat, pushed up by what slides by
+    hinge = c - d * .065 + up * .102
+    with moving(f"flap_{h.i}", hinge, Matrix((across, up, across.cross(up))).transposed().to_4x4(), hoist=h.i, swing=-85):
+        plate("iron_forged", [(-.122, -.196), (.122, -.196), (.122, 0), (-.122, 0)], .007, edge=.002)
+        rod("iron_forged", (-.138, 0, 0), (.138, 0, 0), .008, 8)
 
 
 def hoist(h):
@@ -385,3 +385,7 @@ def make():
     for h in HOISTS:
         hoist(h)
     ways()
+
+
+from still.slim import lighten  # noqa: E402
+make = lighten(make)

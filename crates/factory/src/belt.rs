@@ -78,6 +78,30 @@ impl Belt {
         Some(rider.item())
     }
 
+    /// Would what is on it now fit on a belt of these numbers?
+    pub fn fits(&self, travel: u32, gap: u32) -> bool {
+        (self.riders.len() as u64).saturating_sub(1) * u64::from(gap) <= u64::from(travel)
+    }
+
+    /// Makes it faster or slower. Every item stays at its place in metres, pushed up to the one
+    /// before it where rounding makes that too close. Only when `fits`.
+    pub fn retime(&mut self, travel: u32, gap: u32, now: u64) {
+        let old = u64::from(self.travel);
+        let at: Vec<(ItemId, u64)> =
+            self.items(now).map(|(i, p)| (i, u64::from(p) * u64::from(travel) / old)).collect();
+        (self.travel, self.gap, self.left, self.waiting) = (travel, gap, 0, false);
+        self.riders.clear();
+        let mut most = u64::from(travel);
+        for (n, &(item, p)) in at.iter().enumerate() {
+            // Room for those behind.
+            let least = (at.len() - 1 - n) as u64 * u64::from(gap);
+            // Nothing has travelled for longer than the world is old.
+            let p = p.max(least).min(most).min(now);
+            self.riders.push_back(Rider::new(item, now - p));
+            most = p.saturating_sub(u64::from(gap));
+        }
+    }
+
     /// Items with the ticks they have travelled, from the end to the start.
     pub fn items(&self, now: u64) -> impl Iterator<Item = (ItemId, u32)> + '_ {
         self.riders.iter().enumerate().map(move |(i, r)| (r.item(), self.travelled(i as u64, *r, now)))

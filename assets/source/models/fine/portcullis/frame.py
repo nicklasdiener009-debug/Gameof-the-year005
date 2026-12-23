@@ -38,13 +38,17 @@ def course(x0, x1, z0, z1, y0, y1, surface="stone_cut"):
 def pier():
     """The eastern one; the other is its mirror."""
     # plinth: a block, a hollow and a roll, on both faces and into the way flush
-    course(1.0, 1.5, 0, .30, -PROUD, .30)
+    deep, near = -.182, -.098                           # the slot through the plinth in which the front grate runs
+    course(1.0, 1.10, 0, .30, -PROUD, deep)
+    course(1.0, 1.10, 0, .30, near, .30)
+    course(1.10, 1.5, 0, .30, -PROUD, .30)
     course(1.5, 2.0, 0, .30, -PROUD, .30)
     profile = [(-.29, .30), (0, .30), (0, .400), (-.004, .412)] + [(-.025 + .021 * math.cos(t), .432 + .021 * math.sin(t)) for t in (pi / 2 * (i / 4 - .5) for i in range(5))] + [(-.022, .470), (-.020, .490), (-.025, .55), (-.29, .55)]
-    for turn in (Matrix(), turned(0, 0, pi)):
+    lip = [(max(o, -PROUD - deep), z) for o, z in profile]
+    for x0, x1, shape, turn in ((1.0, 1.10, lip, Matrix()), (1.10, 2.0, profile, Matrix()), (-2.0, -1.0, profile, turned(0, 0, pi))):
         with placed((0, 0, 0), turn):
-            a, b = (1.0, 2.0) if turn == Matrix() else (-2.0, -1.0)
-            plate("stone_cut", [(-PROUD - o, z) for o, z in profile], b - a - .003, ((a + b) / 2, 0, 0), SIDE, edge=.003, rounds=1, grain=2)
+            plate("stone_cut", [(-PROUD - o, z) for o, z in shape], x1 - x0 - .003, ((x0 + x1) / 2, 0, 0), SIDE, edge=.003, rounds=1, grain=2)
+    course(1.0, 1.10, .30, .55, near, -.012)
     s0, s1 = SLOT_X - SLOT_W / 2, SLOT_X + SLOT_W / 2
     for i, (z0, z1) in enumerate(zip(COURSES, COURSES[1:])):
         open_ = z1 > SLOT_LOW + .05

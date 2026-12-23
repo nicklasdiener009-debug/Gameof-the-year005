@@ -26,6 +26,9 @@ STEPS, TREAD, TOP = 7, .275, .35
 WAY = 1.86                              # half the width of the stairs
 PEDESTAL = (3.12, 1.475)                # where the hearts stand
 PEDESTAL_TOP = .93
+from raid_gate.common import lighten
+
+
 SOOT = [((s * 3.1, y, z), .8, .30) for s in (-1, 1) for y in (-.5, .5) for z in (1.5, 2.6)] + \
        [((x, y, 6.9), .8, .5) for x in (-.5, .5) for y in (-.4, .4)] + [((s * 2.9, y, .1), 1.0, .35) for s in (-1, 1) for y in (-1.9, 1.9)]
 
@@ -355,3 +358,4 @@ def make():
     whole()
     for f, k in ((-1, 1), (1, 2)):
         mark(f"walk_{k}", (0, f * 1.9, 0))
+    lighten()

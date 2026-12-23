@@ -3,6 +3,29 @@ from parts.upgrade import *
 from hearth import drive
 
 
+def braces(a, b, c, d, thick=.016):
+    """Two crossed steel rods over the four corners a, b (bottom) and c, d (top), with a ring where they cross."""
+    a, b, c, d = map(V, (a, b, c, d))
+    for p, q in ((a, c), (b, d)):
+        rod("steel", p, q, thick, 10, edge=.002)
+    middle = (a + b + c + d) / 4
+    way = (b - a).cross(d - a).normalized()
+    lathe("iron_forged", [(.045, -.03), (.085, -.03), (.085, .03), (.045, .03), (.045, -.03)], middle, towards(way), 20)
+    for p in (a, b, c, d):
+        kit.box("iron_forged", (.11, .11, .11), p, edge=.02)
+
+
+def heart(place, size=1.0):
+    """The key part in its cage: a glowing core in three bronze hoops on a forged foot."""
+    s = size
+    with placed(place):
+        lathe("iron_forged", [(0, -.42 * s), (.14 * s, -.42 * s), (.13 * s, -.38 * s), (.045 * s, -.32 * s), (.035 * s, -.20 * s), (.07 * s, -.18 * s), (0, -.17 * s)], sides=24)
+        lathe("heart", [(0, -.10 * s), (.07 * s, -.075 * s), (.10 * s, 0), (.07 * s, .075 * s), (0, .10 * s)], sides=16)
+        for turn in (Matrix(), Y90, X90):
+            tube("bronze", (turn @ V((0, 0, -.012 * s))), (turn @ V((0, 0, .012 * s))), .19 * s, .165 * s, 40, .003)
+        lathe("bronze", [(0, .18 * s), (.035 * s, .19 * s), (.02 * s, .23 * s), (.045 * s, .26 * s), (0, .33 * s)], sides=16)
+
+
 def tower(w0, d0, w1, d1, z0, z1, storeys, post=.26):
     """Four leaning oak posts from w0 x d0 at z0 to w1 x d1 at z1, braced in every storey."""
     def corner(t, sx, sy):
@@ -86,7 +109,7 @@ def lay_shaft(y, z, half):
         kit.box("oak", (.2, .3, z), (s * (half - .55), y, z / 2 - .05), edge=.02)
 
 
-def slate_roof(z, half, rise, deep):
+def slate_roof(z, half, rise, deep, tip=.8, rafters=(-1, 0, 1)):
     """Two slopes of single slates on oak rafters, a ridge and two finials."""
     d = random.Random(5)
     for s in (-1, 1):
@@ -98,11 +121,11 @@ def slate_roof(z, half, rise, deep):
                 kit.box("slate", (half / 9 / math.cos(lean) * 1.45, deep / n - .012, .022),
                         (s * half * (1 - t - .5 / 9), -deep / 2 + (i + .5 * (row % 2) + .25) * deep / n, z + rise * (t + .5 / 9) + d.uniform(0, .008)),
                         turned(0, s * (lean - .07), 0), edge=.004)
-        for y in (-deep / 2, 0, deep / 2):
+        for y in [k * deep / 2 for k in rafters]:
             kit.beam("oak_dark", (s * (half + .05), y, z - .09), (0, y, z + rise - .09), .11, edge=.01)
     kit.beam("oak", (0, -deep / 2 - .15, z + rise), (0, deep / 2 + .15, z + rise), .18, edge=.015)
     for y in (-deep / 2 - .1, deep / 2 + .1):
-        lathe("bronze", [(0, 0), (.09, .02), (.04, .2), (.11, .32), (.03, .46), (0, .8)], (0, y, z + rise), sides=16)
+        lathe("bronze", [(r, h * tip / .8) for r, h in ((0, 0), (.09, .02), (.04, .2), (.11, .32), (.03, .46), (0, .8))], (0, y, z + rise), sides=16)
 
 
 def gallery(half, z):
@@ -132,10 +155,10 @@ def arcade(w, d, high):
         kit.pointed_stones("stone_cut", d - .7, 0, .3, .45, (s * w / 2, 0, high * .45), turned(0, 0, pi / 2), sharp=.85, stones=9)
 
 
-def outlet(y):
+def outlet(y, shift=0.0):
     """Hopper, chute and belt out to the north."""
-    kit.plate("oak", [(-.8, 0), (.8, 0), (.45, -.8), (-.45, -.8)], 1.4, (0, y - 2.6, 3.0), X90, edge=.01)
-    kit.beam("oak_dark", (0, y - 2.0, 2.3), (0, y - 1.1, 1.15), .7, .08, edge=.01)
+    kit.plate("oak", [(-.8, 0), (.8, 0), (.45, -.8), (-.45, -.8)], 1.4, (0, y - 2.6 + shift, 3.0), X90, edge=.01)
+    kit.beam("oak_dark", (0, y - 2.0 + shift, 2.3), (0, y - 1.1, 1.15), .7, .08, edge=.01)
     belt_out("belt_out_1", 0, y, 1.45)
 
 

@@ -213,6 +213,8 @@ pub struct FfHears {
     night: f32,
     /// All, people, factory, around, menus.
     volumes: [f32; 5],
+    rain: f32,
+    music: f32,
 }
 
 /// Lets no panic out to the engine.
@@ -234,6 +236,16 @@ pub unsafe extern "C" fn ff_sound_open(speaker: *mut *mut FfSpeaker) -> *mut FfS
 }
 
 /// # Safety
+/// `count` of them stand at `first`, unless there are none.
+unsafe fn listed<'a, T>(first: *const T, count: usize) -> &'a [T] {
+    if count == 0 {
+        return &[];
+    }
+    // SAFETY: as promised.
+    unsafe { std::slice::from_raw_parts(first, count) }
+}
+
+/// # Safety
 /// See the header.
 #[no_mangle]
 pub unsafe extern "C" fn ff_sound_hear(sound: *mut FfSound, client: *mut FfClient, now: *const FfHears) -> i32 {
@@ -243,23 +255,33 @@ pub unsafe extern "C" fn ff_sound_hear(sound: *mut FfSound, client: *mut FfClien
     let Some((built, gone)) = (unsafe { news(client) }) else { return BAD_CALL };
     let whole = |x: f32| if x.is_finite() { x } else { 0.0 };
     let share = |x: f32| whole(x).clamp(0.0, 1.0);
+    // Below 0: the sound takes it from the sky.
+    let sky = |x: f32| if whole(x) < 0.0 { -1.0 } else { share(x) };
     let eye = [now.eye.x, now.eye.y, now.eye.z].map(|v| whole(v as f32));
     let [all, people, factory, around, menus] = now.volumes.map(share);
     let hears = Hears {
         seconds: whole(now.seconds),
         head: Head { at: eye, turn: whole(now.turn) },
-        wind: share(now.wind),
-        night: share(now.night),
+        wind: sky(now.wind),
+        night: sky(now.night),
+        rain: sky(now.rain),
         volumes: Volumes { all, people, factory, around, menus },
+        music: share(now.music),
     };
     if now.size as usize != size_of::<FfHears>() {
         return BAD_CALL;
     }
+    // SAFETY: the frame and what it points to stay until the next update.
+    let (notes, doors) = unsafe {
+        let Some(f) = ff_frame(client).as_ref() else { return BAD_CALL };
+        (listed(f.notes, f.note_count), listed(f.doors, f.door_count))
+    };
     // SAFETY: as above.
     unsafe {
         with(client, BAD_CALL, |c| {
             let kept = c.guest.as_ref().and_then(|g| g.downcast_ref::<Guest>());
             sound.0.hear(&c.client, kept.map(|g| &g.drawing), &built, &gone, &hears);
+            sound.0.told(&c.client, notes, doors, &built);
             0
         })
     }

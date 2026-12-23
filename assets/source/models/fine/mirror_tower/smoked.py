@@ -1,5 +1,6 @@
 """The state smoked: all stands, the mirrors are black with soot, the lanterns are out."""
 from mirror_tower.common import *
+from mirror_tower.common import few
 
 
 def make():
@@ -18,3 +19,4 @@ def make():
             mirror("iron_cast", "lead")
     with moving("pointer_smoked", DIAL, TILT, state="smoked"):
         pointer()
+    few()

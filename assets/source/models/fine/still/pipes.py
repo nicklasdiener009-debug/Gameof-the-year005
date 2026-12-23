@@ -114,3 +114,7 @@ def make():
     # the finished liquid
     f = TOWER + polar(2.52, rad(135))
     run([(f.x, f.y, 2.68), (f.x, f.y, HIGH - .001), (2.0, 6.55, HIGH), (2.0, 7.5, HIGH)], bend=.16, legs=((2.0, 6.75, 0),), windows=((2.0, 7.12, 0),), collars=.8)
+
+
+from still.slim import lighten  # noqa: E402
+make = lighten(make)

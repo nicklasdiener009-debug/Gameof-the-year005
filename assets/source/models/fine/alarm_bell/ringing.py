@@ -3,10 +3,12 @@ other areas, once more as nodes that move, see moves.py."""
 from alarm_bell import bell, shutters, works
 from alarm_bell.frame import AXLE
 from kit import moving
+from alarm_bell.light import slim
 
 GROUND = False
 
 
+@slim()
 def make():
     extras = dict(state="ringing", runs="state")
     bell.hanging("_swinging", ratio=1 / 3, **extras)

@@ -89,6 +89,8 @@ pub enum Plan {
         ends: [End; 2],
     },
     Remove(EntityId),
+    /// Old id, new id, kind, travel, gap.
+    Relay(EntityId, EntityId, TransportId, u32, u32),
     Recipe(u32, Box<Works>),
     Switch(u32, bool),
     Speed(u32, Box<Works>),
@@ -430,6 +432,23 @@ impl Site {
                 }
                 self.belt(content, *entity, *kind, [*from, *to], *travel, *gap)
             }
+            SiteChange::Relay { entity, new, kind, travel, gap } => {
+                unused(new)?;
+                let Some(Built::Belt { at, kind: old, .. }) = self.built.get(entity) else {
+                    return Err(Refusal::NoSuchThing {});
+                };
+                let t = content.transport(*kind).ok_or(Refusal::NoSuchThing {})?;
+                if content.transport(*old).is_none_or(|o| o.kind != t.kind) {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                if t.gap_ticks != *gap || *gap == 0 || !(*gap..=LONGEST_TRAVEL).contains(travel) {
+                    return Err(Refusal::Invalid {});
+                }
+                if !self.floor.belts[*at].fits(*travel, *gap) {
+                    return Err(Refusal::NoRoom {});
+                }
+                Ok(Plan::Relay(*entity, *new, *kind, *travel, *gap))
+            }
             SiteChange::AddShaft { entity, kind, a, b } => {
                 unused(entity)?;
                 if content.transport(*kind).ok_or(Refusal::NoSuchThing {})?.kind != TransportKind::Shaft {
@@ -700,6 +719,17 @@ impl Site {
                 self.ports.insert(a.port, entity);
                 self.ports.insert(b.port, entity);
                 self.link_pipe(entity, a.port, b.port);
+                vec![]
+            }
+            Plan::Relay(old, new, kind, travel, gap) => {
+                if let Some(Built::Belt { at, from, to, .. }) = self.built.remove(&old) {
+                    self.floor.belts[at].retime(travel, gap, self.floor.clock.now);
+                    let ends = [self.floor.belts[at].from, self.floor.belts[at].to];
+                    self.built.insert(new, Built::Belt { at, kind, from, to });
+                    self.ports.insert(from, new);
+                    self.ports.insert(to, new);
+                    ends.into_iter().for_each(|n| self.floor.clock.call(n, next));
+                }
                 vec![]
             }
             Plan::Remove(entity) => {
