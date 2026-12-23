@@ -61,6 +61,13 @@ struct Node {
     /// network.
     strain: u32,
     broken: bool,
+    /// Of a clutch.
+    rank: u8,
+    /// Of a weight tower or mill pond: what it holds, and what goes in a tick.
+    charge: i64,
+    flow: i64,
+    /// Of a pump: litres in the last second, whether something waits before it, and what.
+    pumped: (u32, bool, Option<ItemId>),
 }
 
 type Bags = BTreeMap<PortRef, u32>;
@@ -145,6 +152,15 @@ impl Tree {
     }
 }
 
+/// What moves in one second, by spot; and what each pump lifts.
+#[derive(Default)]
+struct Moves {
+    out: Bags,
+    into: Bags,
+    level: Bags,
+    lifted: Vec<u32>,
+}
+
 #[derive(Clone)]
 pub struct Slow {
     content: Content,
@@ -152,9 +168,10 @@ pub struct Slow {
     nodes: BTreeMap<EntityId, Node>,
     belts: BTreeMap<EntityId, Belt>,
     shafts: BTreeMap<EntityId, (PortRef, PortRef)>,
-    pipes: BTreeMap<EntityId, (PortRef, PortRef)>,
     /// What each pipe carries in a second.
     rates: BTreeMap<EntityId, u32>,
+    /// With the heights of both ends.
+    pipes: BTreeMap<EntityId, (PortRef, PortRef, (i32, i32))>,
     /// Ends of shafts that came or went since the last tick.
     touched: BTreeSet<EntityId>,
     online: BTreeSet<TeamId>,
@@ -211,6 +228,127 @@ fn by_weight(total: u32, list: &[(EntityId, u32)]) -> impl Iterator<Item = (Enti
     shares.into_iter()
 }
 
+#[derive(Clone)]
+struct Pump {
+    entity: EntityId,
+    /// Places of its mains.
+    from: usize,
+    to: usize,
+    at: i64,
+    force: i64,
+    suck: i64,
+    lift: i64,
+    left: u32,
+    passed: u32,
+}
+
+struct Taker {
+    who: EntityId,
+    zone: usize,
+    up: i64,
+    room: u32,
+    got: u32,
+}
+
+struct Giver {
+    who: EntityId,
+    at: PortRef,
+    zone: usize,
+    reach: i64,
+    well: bool,
+    there: u32,
+}
+
+struct Basin {
+    zone: usize,
+    low: i64,
+    reach: i64,
+    level: u32,
+    size: u32,
+    most: u32,
+    tanks: Vec<(EntityId, u32)>,
+}
+
+impl Basin {
+    fn taker(&self, up_to: u32) -> Taker {
+        Taker { who: self.tanks[0].0, zone: self.zone, up: self.low, room: up_to.saturating_sub(self.level), got: 0 }
+    }
+}
+
+/// A main that a liquid gets to, how high it gets there, and the pumps that it goes through.
+struct Reached {
+    zone: usize,
+    reach: i64,
+    through: Vec<usize>,
+}
+
+/// Everywhere that a liquid gets, through as few pumps as possible. A longer way counts when
+/// it gets higher.
+fn ways(pumps: &[Pump], zone: usize, reach: i64) -> Vec<Reached> {
+    let mut found = vec![Reached { zone, reach, through: vec![] }];
+    let mut at = 0;
+    while at < found.len() {
+        for (i, p) in pumps.iter().enumerate() {
+            let here = &found[at];
+            if p.from != here.zone || p.left == 0 || here.reach < p.at - p.suck * p.force / 100 {
+                continue;
+            }
+            let reach = if p.force > 0 { here.reach.max(p.at + p.lift * p.force / 100) } else { here.reach };
+            if found.iter().all(|f| f.zone != p.to || f.reach < reach) {
+                let through = here.through.iter().copied().chain([i]).collect();
+                found.push(Reached { zone: p.to, reach, through });
+            }
+        }
+        at += 1;
+    }
+    found
+}
+
+/// Gives litres from a main to those who can be reached, the nearest main and there the
+/// lowest first; those at the same height share by need. Gives back how much went.
+fn pour(pumps: &mut [Pump], zone: usize, reach: i64, amount: u32, takers: &mut [Taker]) -> u32 {
+    let mut left = amount;
+    while left > 0 {
+        let mut next = None;
+        for way in ways(pumps, zone, reach) {
+            let open = takers.iter().filter(|t| t.zone == way.zone && t.up <= way.reach && t.room > 0);
+            if let Some(up) = open.map(|t| t.up).min() {
+                next = Some((way, up));
+                break;
+            }
+        }
+        let Some((way, up)) = next else { break };
+        let equal = |t: &&mut Taker| t.zone == way.zone && t.up == up;
+        let room = takers.iter_mut().filter(equal).map(|t| t.room).sum::<u32>();
+        let most = way.through.iter().map(|p| pumps[*p].left).min().unwrap_or(left);
+        let mut n = left.min(room).min(most);
+        left -= n;
+        way.through
+            .iter()
+            .for_each(|p| (pumps[*p].left, pumps[*p].passed) = (pumps[*p].left - n, pumps[*p].passed + n));
+        // Who gets what is only settled at the end: see `settle`.
+        for t in takers.iter_mut().filter(equal) {
+            let some = n.min(t.room);
+            (t.room, t.got) = (t.room - some, t.got + some);
+            n -= some;
+        }
+    }
+    amount - left
+}
+
+/// Shares out by need what those at the same height have got together.
+fn settle(takers: &mut [Taker]) {
+    let heights: BTreeSet<(usize, i64)> = takers.iter().map(|t| (t.zone, t.up)).collect();
+    for key in heights {
+        let mine: Vec<(EntityId, u32)> =
+            takers.iter().filter(|t| (t.zone, t.up) == key).map(|t| (t.who, t.room + t.got)).collect();
+        let all = takers.iter().filter(|t| (t.zone, t.up) == key).map(|t| t.got).sum();
+        for (who, n) in by_weight(all, &mine) {
+            takers.iter_mut().filter(|t| t.who == who).for_each(|t| t.got = n);
+        }
+    }
+}
+
 /// Ticks of a run at 250% in the best tier.
 fn quickest(m: &Machine, ticks: i64, rate: i64) -> i64 {
     let best = m.tiers.iter().map(|t| i64::from(t.speed_pct)).max().unwrap_or(100).max(100);
@@ -263,9 +401,10 @@ impl Slow {
             let rate = i64::from(m.extract_per_min) * i64::from(d.purity_pct);
             let best = m.tiers.iter().map(|t| i64::from(t.speed_pct)).max().unwrap_or(100).max(100);
             let pieces = ((rate * 250 * best + 1_199_999_999) / 1_200_000_000).max(1);
+            let flood = m.floods.map(|f| (f.item, pieces as u32 * f.litres_per_item));
             return Some((
                 vec![],
-                vec![(d.item, pieces as u32)],
+                [(d.item, pieces as u32)].into_iter().chain(flood).collect(),
                 pieces * 1200 * 100,
                 rate,
                 self.watts(n, m, m.power_w),
@@ -375,6 +514,12 @@ impl Slow {
     pub fn tick(&mut self) {
         self.reweigh_touched();
         self.now += 1;
+        for e in self.nodes.keys().copied().collect::<Vec<_>>() {
+            if let Some((.., most)) = self.store(&self.nodes[&e]) {
+                let n = self.nodes.get_mut(&e).unwrap();
+                n.charge = (n.charge + n.flow).clamp(0, most);
+            }
+        }
         for b in self.belts.values_mut() {
             let mut before: Option<u32> = None;
             for (_, at) in &mut b.items {
@@ -412,17 +557,38 @@ impl Slow {
             self.nodes.insert(*e, n);
         }
         for net in self.nets() {
-            if u64::from(net.first().unwrap().0) % 20 == self.now % 20 {
+            // One that lost a clutch in this tick is weighed in the next.
+            if u64::from(net.first().unwrap().0) % 20 == self.now % 20 && net.is_disjoint(&self.touched) {
                 self.weigh(&net, 1);
             }
         }
-        let mut mains = joined(self.pipes.values().map(|(a, b)| [self.spot(*a), self.spot(*b)]));
-        mains.sort();
-        for main in mains {
-            if u64::from(main.first().unwrap().entity.0) % 20 == self.now % 20 {
-                self.share_out(&main);
+        let mut bodies = self.bodies();
+        bodies.sort();
+        for body in bodies {
+            if u64::from(body[0].first().unwrap().entity.0) % 20 == self.now % 20 {
+                self.share_out(&body);
             }
         }
+    }
+
+    /// What pipes join, and of that what pumps join.
+    fn bodies(&self) -> Vec<Vec<BTreeSet<PortRef>>> {
+        let ends = || self.pipes.values().map(|(a, b, _)| [self.spot(*a), self.spot(*b)]);
+        let used: BTreeSet<PortRef> = ends().flatten().collect();
+        let mut mains = joined(ends());
+        mains.sort();
+        let pumps = self
+            .nodes
+            .iter()
+            .filter(|(_, n)| self.is_pump(n))
+            .map(|(e, _)| [0, 1].map(|port| PortRef { entity: *e, port }));
+        let through = joined(ends().chain(pumps.filter(|p| p.iter().all(|p| used.contains(p)))));
+        let of = |body: &BTreeSet<PortRef>| mains.iter().filter(|m| m.is_subset(body)).cloned().collect();
+        through.iter().map(of).collect()
+    }
+
+    fn is_pump(&self, n: &Node) -> bool {
+        n.transport.is_some_and(|t| self.content.transport(t).unwrap().kind == TransportKind::Pump)
     }
 
     fn is_tank(&self, n: &Node) -> bool {
@@ -453,10 +619,14 @@ impl Slow {
     /// The liquid in the tanks that hang together with this opening.
     fn stored(&self, p: PortRef) -> Option<ItemId> {
         let spot = self.spot(p);
-        let mains = joined(self.pipes.values().map(|(a, b)| [self.spot(*a), self.spot(*b)]));
-        let main = mains.into_iter().find(|m| m.contains(&spot)).unwrap_or(BTreeSet::from([spot]));
-        let found = self.in_tanks(&main).next();
-        found.map(|(item, _)| item)
+        // Of a pump without a pipe here also what is on its other side.
+        let ends = if self.is_pump(&self.nodes[&p.entity]) { [0, 1] } else { [spot.port; 2] };
+        let ends = ends.map(|port| PortRef { port, ..spot });
+        let bodies = self.bodies().into_iter().map(|b| b.into_iter().flatten().collect::<BTreeSet<_>>());
+        let near = bodies.filter(|b| ends.iter().any(|e| b.contains(e))).chain([BTreeSet::from([spot])]);
+        let found: BTreeSet<ItemId> = near.flat_map(|b| self.in_tanks(&b).map(|t| t.0).collect::<Vec<_>>()).collect();
+        assert!(found.len() < 2, "two liquids hang together");
+        found.first().copied()
     }
 
     fn in_tanks<'a>(&'a self, main: &'a BTreeSet<PortRef>) -> impl Iterator<Item = (ItemId, u32)> + 'a {
@@ -508,171 +678,348 @@ impl Slow {
         limit.unwrap_or(0).saturating_sub(count(&n.input, item))
     }
 
-    /// One second of everything that hangs together.
-    fn share_out(&mut self, main: &BTreeSet<PortRef>) {
-        let stored = self.in_tanks(main).next().map(|t| t.0);
-        // With empty tanks: the first liquid that is there and can go somewhere.
-        let useful = |p: &PortRef| {
-            let item = self.comes_out(*p).filter(|i| count(&self.nodes[&p.entity].output, *i) > 0)?;
-            let goes = |q: &PortRef| {
-                let n = &self.nodes[&q.entity];
-                let Some(m) = self.machine(n) else { return false };
-                let port = m.ports[usize::from(q.port)];
-                self.is_tank(n) || (port.flow == Flow::In && self.lacks(q.entity, item) > 0)
-            };
-            main.iter().any(goes).then_some(item)
+    /// One second of everything that hangs together, also through pumps: each of `mains` is
+    /// what pipes alone join.
+    fn share_out(&mut self, mains: &[BTreeSet<PortRef>]) {
+        let zone_of = |p: PortRef| mains.iter().position(|m| m.contains(&p));
+        let in_pump = |s: &Self, p: PortRef| s.is_pump(&s.nodes[&p.entity]);
+        let high = |s: &Self, p: PortRef| {
+            let ends = s.pipes.values().flat_map(|(a, b, h)| [(*a, h.0), (*b, h.1)]);
+            i64::from(ends.filter(|e| s.spot(e.0) == p).map(|e| e.1).min().unwrap())
         };
-        let Some(item) = stored.or_else(|| main.iter().find_map(useful)) else { return };
-        let (mut takers, mut waste, mut wells, mut tanks) = (vec![], vec![], vec![], vec![]);
-        for p in main {
-            let n = &self.nodes[&p.entity];
-            // A cross holds nothing.
-            let Some(m) = self.machine(n) else { continue };
-            if self.is_tank(n) {
-                tanks.push((p.entity, m.tank_l));
-            } else if m.ports[usize::from(p.port)].flow == Flow::In {
-                if takers.last().is_none_or(|t: &(EntityId, u32)| t.0 != p.entity) {
-                    takers.push((p.entity, self.lacks(p.entity, item)));
-                }
-            } else if self.comes_out(*p) == Some(item) {
-                if n.deposit.is_some() { &mut wells } else { &mut waste }.push((p.entity, count(&n.output, item)));
+        let number = |s: &Self, name: &str| s.content.balance[name] * 10;
+        let mut spots: Vec<PortRef> = mains.iter().flatten().copied().filter(|p| !in_pump(self, *p)).collect();
+        spots.sort();
+
+        let mut pumps = vec![];
+        for (e, n) in self.nodes.iter().filter(|(_, n)| self.is_pump(n)) {
+            let t = self.content.transport(n.transport.unwrap()).unwrap();
+            let side = |flow| PortRef {
+                entity: *e,
+                port: t.ports.iter().position(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap() as u8,
+            };
+            let (Some(from), Some(to)) = (zone_of(side(Flow::In)), zone_of(side(Flow::Out))) else { continue };
+            if from != to {
+                let force = if n.on { i64::from(n.net.map_or(0, |x| x.0)) } else { 0 };
+                let (at, left) = (high(self, side(Flow::In)), t.litres_per_min / 60);
+                let suck = number(self, "pump_suck_cm");
+                pumps.push(Pump { entity: *e, from, to, at, force, suck, lift: i64::from(t.lift_mm), left, passed: 0 });
             }
         }
-        let sum = |list: &[(EntityId, u32)]| list.iter().map(|l| l.1).sum::<u32>();
-        let all_in_tanks: u32 = self.in_tanks(main).map(|t| t.1).sum();
-        let room = |up_to: u32, level: u32| up_to.saturating_sub(level);
+        let strong: Vec<Pump> = pumps.iter().map(|p| Pump { force: 100, ..p.clone() }).collect();
+
+        // How high this opening gives, and whether a well lies under it.
+        let gives = |s: &Self, p: PortRef| {
+            let n = &s.nodes[&p.entity];
+            let flood = s.machine(n).and_then(|m| m.floods);
+            match flood {
+                Some(f) => (high(s, p) - i64::from(f.deep_mm), false),
+                None => (high(s, p) + number(s, "pipe_push_cm"), n.deposit.is_some()),
+            }
+        };
+        let is_tank = |s: &Self, p: &PortRef| s.is_tank(&s.nodes[&p.entity]);
+        let ready = |s: &Self, p: PortRef| {
+            let item = if is_tank(s, &p) { None } else { s.comes_out(p) };
+            item.map(|i| (i, count(&s.nodes[&p.entity].output, i))).filter(|r| r.1 > 0)
+        };
+        let is_in = |s: &Self, p: PortRef| {
+            let m = s.machine(&s.nodes[&p.entity]);
+            m.is_some_and(|m| !is_tank(s, &p) && m.ports[usize::from(p.port)].flow == Flow::In)
+        };
+        let reaches = |list: &[(usize, i64)], pumps: &[Pump], zone: usize, up: i64| {
+            list.iter().any(|(z, r)| ways(pumps, *z, *r).iter().any(|w| w.zone == zone && w.reach >= up))
+        };
+
+        // What is in the tanks, or the first liquid that is there and gets to somebody.
+        let mut item = self.in_tanks(&spots.iter().copied().collect()).next().map(|t| t.0);
+        let outs: Vec<PortRef> = spots.iter().copied().filter(|p| ready(self, *p).is_some()).collect();
+        for first in &outs {
+            let liquid = ready(self, *first).unwrap().0;
+            let from: Vec<_> = outs.iter().filter(|p| ready(self, **p).unwrap().0 == liquid).collect();
+            let from: Vec<_> = from.iter().map(|p| (zone_of(**p).unwrap(), gives(self, **p).0)).collect();
+            let wants = |p: &&PortRef| is_tank(self, p) || is_in(self, **p) && self.lacks(p.entity, liquid) > 0;
+            let mut takers = spots.iter().filter(wants);
+            if item.is_none() && takers.any(|p| reaches(&from, &pumps, zone_of(*p).unwrap(), high(self, *p))) {
+                item = Some(liquid);
+            }
+        }
+        let Some(item) = item else {
+            let left: Vec<_> = outs.iter().map(|p| (zone_of(*p).unwrap(), gives(self, *p).0)).collect();
+            self.tell(&pumps, &left, outs.first().map(|p| ready(self, *p).unwrap().0));
+            return;
+        };
+
+        // Tanks of one main that reach each other from below upwards are one basin.
+        let mut tanks: Vec<_> = spots.iter().filter(|p| is_tank(self, p)).collect();
+        tanks.sort_by_key(|p| (zone_of(**p), high(self, **p)));
+        let mut basins: Vec<Basin> = vec![];
+        for p in tanks {
+            let (zone, up) = (zone_of(*p).unwrap(), high(self, *p));
+            let n = &self.nodes[&p.entity];
+            let (litres, reach) = (self.machine(n).unwrap().tank_l, up + number(self, "pipe_push_cm"));
+            match basins.last_mut().filter(|b| b.zone == zone && b.reach >= up) {
+                Some(b) => b.reach = reach,
+                None => basins.push(Basin { zone, low: up, reach, level: 0, size: 0, most: 0, tanks: vec![] }),
+            }
+            let b = basins.last_mut().unwrap();
+            (b.level, b.size) = (b.level + count(&n.input, item), b.size + litres);
+            b.tanks.push((p.entity, litres));
+        }
+        let made_here = |p: &&PortRef| !is_tank(self, p) && self.comes_out(**p) == Some(item) && !gives(self, **p).1;
+        let back: Vec<_> = spots.iter().filter(made_here).collect();
+        let back: Vec<_> = back.iter().map(|p| (zone_of(**p).unwrap(), gives(self, **p).0)).collect();
+        for b in &mut basins {
+            b.most = if reaches(&back, &strong, b.zone, b.low) { b.size / 2 } else { b.size };
+            b.tanks.sort();
+        }
+        basins.sort_by_key(|b| (b.reach, b.zone));
+
+        // A machine drinks at the first opening that the liquid gets to.
+        let mut all: Vec<_> = outs.iter().filter(|p| ready(self, **p).unwrap().0 == item).copied().collect();
+        all.extend(spots.iter().filter(|p| is_tank(self, p) && !self.nodes[&p.entity].input.is_empty()));
+        let all: Vec<_> = all.iter().map(|p| (zone_of(*p).unwrap(), gives(self, *p).0)).collect();
+        let mut takers: Vec<Taker> = vec![];
+        for p in spots.iter().filter(|p| is_in(self, **p)) {
+            let zone = zone_of(*p).unwrap();
+            let twins = spots.iter().filter(|q| q.entity == p.entity && zone_of(**q) == Some(zone) && is_in(self, **q));
+            let up = twins.map(|q| high(self, *q)).min().unwrap();
+            let served = takers.iter().any(|t| t.who == p.entity);
+            if !served && reaches(&all, &pumps, zone, up) {
+                takers.push(Taker { who: p.entity, zone, up, room: self.lacks(p.entity, item), got: 0 });
+            }
+        }
+
+        let mut givers: Vec<Giver> = vec![];
+        for p in spots.iter().filter(|p| ready(self, **p).is_some_and(|r| r.0 == item)) {
+            let (reach, well) = gives(self, *p);
+            let there = ready(self, *p).unwrap().1;
+            givers.push(Giver { who: p.entity, at: *p, zone: zone_of(*p).unwrap(), reach, well, there });
+        }
+        let groups: BTreeSet<(bool, i64, usize)> = givers.iter().map(|g| (g.well, g.reach, g.zone)).collect();
+        let left_of = |givers: &[Giver], key| {
+            let mine = givers.iter().filter(|g| (g.well, g.reach, g.zone) == key);
+            mine.map(|g| g.there).sum::<u32>()
+        };
+        let mut left: BTreeMap<(bool, i64, usize), u32> = groups.iter().map(|k| (*k, left_of(&givers, *k))).collect();
 
         // Takers get waste first, then what tanks have too much of, then from wells, then from
-        // tanks. The rest goes into tanks.
-        let up_to = if waste.is_empty() { sum(&tanks) } else { sum(&tanks) / 2 };
-        let mut thirst = sum(&takers);
-        let mut drink = |there: u32| {
-            let n = there.min(thirst);
-            thirst -= n;
-            n
+        // tanks. The rest goes into tanks, and from tank to tank.
+        let drink =
+            |left: &mut BTreeMap<(bool, i64, usize), u32>, well, pumps: &mut Vec<Pump>, takers: &mut Vec<Taker>| {
+                for (key, n) in left.iter_mut().filter(|l| l.0 .0 == well) {
+                    *n -= pour(pumps, key.2, key.1, *n, takers);
+                }
+            };
+        drink(&mut left, false, &mut pumps, &mut takers);
+        for b in &mut basins {
+            b.level -= pour(&mut pumps, b.zone, b.reach, b.level.saturating_sub(b.most), &mut takers);
+        }
+        drink(&mut left, true, &mut pumps, &mut takers);
+        for b in &mut basins {
+            b.level -= pour(&mut pumps, b.zone, b.reach, b.level, &mut takers);
+        }
+        for well in [false, true] {
+            let up_to = |b: &Basin| if well { b.most } else { b.size };
+            let mut rooms: Vec<Taker> = basins.iter().map(|b| b.taker(up_to(b))).collect();
+            drink(&mut left, well, &mut pumps, &mut rooms);
+            basins.iter_mut().zip(&rooms).for_each(|(b, r)| b.level += r.got);
+        }
+        let mut came = vec![0; basins.len()];
+        for i in 0..basins.len() {
+            let mut rooms: Vec<Taker> = vec![];
+            for (o, b) in basins.iter().enumerate() {
+                rooms.push(Taker { room: b.most.saturating_sub(b.level + came[o]), ..b.taker(0) });
+            }
+            rooms[i].room = 0;
+            let (zone, reach, level) = (basins[i].zone, basins[i].reach, basins[i].level);
+            basins[i].level -= pour(&mut pumps, zone, reach, level, &mut rooms);
+            came.iter_mut().zip(&rooms).for_each(|(c, r)| *c += r.got);
+        }
+        basins.iter_mut().zip(came).for_each(|(b, c)| b.level += c);
+
+        let mut rest: Vec<(usize, i64)> = left.iter().filter(|l| *l.1 > 0).map(|l| (l.0 .2, l.0 .1)).collect();
+        rest.extend(basins.iter().filter(|b| b.level > 0).map(|b| (b.zone, b.reach)));
+        settle(&mut takers);
+
+        // By spot, and what the pipes can't take of it.
+        let spot_of =
+            |e: EntityId, zone: usize| *mains[zone].iter().find(|p| p.entity == e && is_in(self, **p)).unwrap();
+        let mut moves = Moves { lifted: pumps.iter().map(|p| p.passed).collect(), ..Moves::default() };
+        let mut want = Bags::new();
+        for t in &takers {
+            let spot = spot_of(t.who, t.zone);
+            moves.into.insert(spot, t.got);
+            want.insert(spot, t.room + t.got);
+        }
+        let (mut waste, mut fresh) = (Bags::new(), Bags::new());
+        for (key, left) in &left {
+            let mine: Vec<_> = givers.iter().filter(|g| (g.well, g.reach, g.zone) == *key).collect();
+            let list: Vec<_> = mine.iter().map(|g| (g.who, g.there)).collect();
+            let all = list.iter().map(|m| m.1).sum::<u32>();
+            for (g, (_, n)) in mine.iter().zip(by_weight(all - left, &list)) {
+                moves.out.insert(g.at, n);
+                if g.well { &mut fresh } else { &mut waste }.insert(g.at, g.there);
+            }
+        }
+        let (mut tank_at, mut room, mut most) = (BTreeMap::new(), Bags::new(), 0);
+        for b in &basins {
+            most += b.most;
+            for ((e, litres), (_, n)) in b.tanks.iter().zip(by_weight(b.level, &b.tanks)) {
+                let spot = *mains[b.zone].iter().find(|p| p.entity == *e).unwrap();
+                tank_at.insert(spot, count(&self.nodes[e].input, item));
+                room.insert(spot, *litres);
+                moves.level.insert(spot, n);
+            }
+        }
+
+        // The places of each main, with the ends of pumps.
+        let pump_end = |i: usize, flow: Flow| {
+            let t = self.content.transport(self.nodes[&pumps[i].entity].transport.unwrap()).unwrap();
+            let port = t.ports.iter().position(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap() as u8;
+            PortRef { entity: pumps[i].entity, port }
         };
-        let used_waste = drink(sum(&waste));
-        let too_much = drink(room(all_in_tanks, up_to));
-        let used_wells = drink(sum(&wells));
-        let used_tanks = too_much + drink(all_in_tanks - too_much);
-        let mut level = all_in_tanks - used_tanks;
-        let more_waste = (sum(&waste) - used_waste).min(room(sum(&tanks), level));
-        level += more_waste;
-        let more_wells = (sum(&wells) - used_wells).min(room(up_to, level));
-        level += more_wells;
-
-        let takers_get: Vec<_> = by_weight(used_waste + used_wells + used_tanks, &takers).collect();
-        let givers: Vec<_> =
-            by_weight(used_waste + more_waste, &waste).chain(by_weight(used_wells + more_wells, &wells)).collect();
-        let levels: Vec<_> = by_weight(level, &tanks).collect();
-
-        // What goes out of and into each, by the spot where its pipes are.
-        let place = |e: EntityId, flow: Option<Flow>| {
-            let fits = |p: &&PortRef| {
-                let n = &self.nodes[&p.entity];
-                let way = |f: Flow| self.machine(n).is_some_and(|m| m.ports[usize::from(p.port)].flow == f);
-                p.entity == e && flow.is_none_or(way)
-            };
-            *main.iter().find(fits).unwrap()
+        let trees: Vec<Tree> = (0..mains.len()).map(|z| self.tree(&mains[z])).collect();
+        let moving = |moves: &Moves, zone: usize| -> BTreeMap<PortRef, (u32, u32)> {
+            let mut all = BTreeMap::new();
+            for p in &mains[zone] {
+                let of = |bags: &Bags| bags.get(p).copied().unwrap_or(0);
+                let mut ends = (of(&moves.out), of(&moves.into));
+                if let Some(new) = moves.level.get(p) {
+                    let was = tank_at[p];
+                    ends = (was.saturating_sub(*new), new.saturating_sub(was));
+                }
+                for (i, pump) in pumps.iter().enumerate() {
+                    if pump.from == zone && *p == pump_end(i, Flow::In) {
+                        ends = (0, moves.lifted[i]);
+                    }
+                    if pump.to == zone && *p == pump_end(i, Flow::Out) {
+                        ends = (moves.lifted[i], 0);
+                    }
+                }
+                all.insert(*p, ends);
+            }
+            all
         };
-        let out_of = |e: EntityId| *main.iter().find(|p| p.entity == e && self.comes_out(**p) == Some(item)).unwrap();
-        let before = |e: EntityId| count(&self.nodes[&e].input, item);
-        let mut moving: BTreeMap<PortRef, (u32, u32)> = BTreeMap::new();
-        for (e, n) in &takers_get {
-            moving.entry(place(*e, Some(Flow::In))).or_default().1 += n;
-        }
-        for (e, n) in &givers {
-            moving.entry(out_of(*e)).or_default().0 += n;
-        }
-        for (e, n) in &levels {
-            let spot = moving.entry(place(*e, None)).or_default();
-            *spot = (before(*e).saturating_sub(*n), n.saturating_sub(before(*e)));
-        }
-
-        // When the pipes can't take all that: one kind after the other through what is free.
-        let tree = self.tree(main);
-        if !tree.holds(&moving) {
-            let by = |list: &[(EntityId, u32)], at: &dyn Fn(EntityId) -> PortRef| -> Bags {
-                list.iter().map(|(e, n)| (at(*e), *n)).collect()
-            };
-            let mut want = by(&takers, &|e| place(e, Some(Flow::In)));
-            let had = [by(&waste, &out_of), by(&wells, &out_of)];
-            let [mut used, mut dug] = had.clone();
-            let room = by(&tanks, &|e| place(e, None));
-            let mut level: Bags = tanks.iter().map(|(e, _)| (place(*e, None), before(*e))).collect();
-            let spread = |total: u32| -> Bags { by_weight(total, &tanks).map(|(e, n)| (place(e, None), n)).collect() };
-            let part = spread(up_to);
-            let over = |a: &Bags, b: &Bags| -> Bags {
-                a.iter().map(|(p, n)| (*p, n.saturating_sub(b.get(p).copied().unwrap_or(0)))).collect()
-            };
-            let mut net = BTreeMap::new();
-
-            tree.pass(&mut used, &mut want, &mut net);
-            let mut too_full = over(&level, &part);
-            let was = too_full.clone();
-            tree.pass(&mut too_full, &mut want, &mut net);
-            level = over(&level, &over(&was, &too_full));
-            tree.pass(&mut dug, &mut want, &mut net);
-            tree.pass(&mut level, &mut want, &mut net);
-            for (from, up_to) in [(&mut used, &room), (&mut dug, &part)] {
-                let mut space = over(up_to, &level);
-                let was = space.clone();
-                tree.pass(from, &mut space, &mut net);
-                for (p, n) in over(&was, &space) {
-                    *level.get_mut(&p).unwrap() += n;
+        if (0..mains.len()).any(|z| !trees[z].holds(&moving(&moves, z))) {
+            let low = givers
+                .iter()
+                .map(|g| (g.at, g.there, g.reach))
+                .chain(tank_at.iter().filter(|t| *t.1 > 0).map(|t| (*t.0, *t.1, gives(self, *t.0).0)))
+                .filter(|g| g.1 > 0)
+                .map(|g| g.2)
+                .min();
+            let high = mains[0]
+                .iter()
+                .filter(|p| {
+                    want.get(p).is_some_and(|n| *n > 0)
+                        || is_tank(self, p)
+                        || self.nodes[&p.entity].transport.is_some() && !self.is_pump(&self.nodes[&p.entity])
+                })
+                .map(|p| high(self, *p))
+                .max();
+            if mains.len() == 1 && pumps.is_empty() && high <= low {
+                self.one_after_another(&trees[0], &mut moves, [&want, &waste, &fresh, &tank_at, &room], most);
+            } else {
+                let mut changed = true;
+                while changed {
+                    changed = false;
+                    for zone in 0..mains.len() {
+                        let was = moving(&moves, zone);
+                        let mut give: Bags = was.iter().map(|(p, m)| (*p, m.0)).collect();
+                        let mut take: Bags = was.iter().map(|(p, m)| (*p, m.1)).collect();
+                        let (all_give, all_take) = (give.clone(), take.clone());
+                        trees[zone].pass(&mut give, &mut take, &mut BTreeMap::new());
+                        for p in &mains[zone] {
+                            // `pass` leaves what did not go.
+                            let went = (all_give[p] - give[p], all_take[p] - take[p]);
+                            if went == was[p] {
+                                continue;
+                            }
+                            changed = true;
+                            let pump = (0..pumps.len()).find(|i| pumps[*i].entity == p.entity);
+                            if let Some(i) = pump {
+                                moves.lifted[i] = if *p == pump_end(i, Flow::In) { went.1 } else { went.0 };
+                            } else if moves.level.contains_key(p) {
+                                moves.level.insert(*p, tank_at[p] + went.1 - went.0);
+                            } else {
+                                moves.out.insert(*p, went.0);
+                                moves.into.insert(*p, went.1);
+                            }
+                        }
+                    }
                 }
             }
-            let even = spread(level.values().sum());
-            let (mut high, mut low) = (over(&level, &even), over(&even, &level));
-            let was = (high.clone(), low.clone());
-            tree.pass(&mut high, &mut low, &mut net);
-            for (p, n) in over(&was.0, &high) {
-                *level.get_mut(&p).unwrap() -= n;
-            }
-            for (p, n) in over(&was.1, &low) {
+        }
+        for (pump, n) in pumps.iter_mut().zip(&moves.lifted) {
+            pump.passed = *n;
+        }
+        self.tell(&pumps, &rest, Some(item));
+
+        for (p, n) in &moves.into {
+            more(&mut self.nodes.get_mut(&p.entity).unwrap().input, item, *n);
+        }
+        for (p, n) in &moves.out {
+            less(&mut self.nodes.get_mut(&p.entity).unwrap().output, item, *n);
+        }
+        for (p, n) in moves.level {
+            self.nodes.get_mut(&p.entity).unwrap().input = [(item, n)].into_iter().filter(|i| i.1 > 0).collect();
+        }
+    }
+
+    /// One main where everybody gets up to everybody: one kind after the other through what
+    /// is still free.
+    fn one_after_another(&self, tree: &Tree, moves: &mut Moves, have: [&Bags; 5], most: u32) {
+        let [want, waste, fresh, was, room] = have;
+        let spread = |total: u32| -> Bags {
+            let list: Vec<_> = room.iter().map(|(p, n)| (p.entity, *n)).collect();
+            room.keys().copied().zip(by_weight(total, &list).map(|s| s.1)).collect()
+        };
+        let part = spread(most);
+        let over = |a: &Bags, b: &Bags| -> Bags {
+            a.iter().map(|(p, n)| (*p, n.saturating_sub(b.get(p).copied().unwrap_or(0)))).collect()
+        };
+        let (mut lacks, mut used, mut dug, mut level) = (want.clone(), waste.clone(), fresh.clone(), was.clone());
+        let mut net = BTreeMap::new();
+
+        tree.pass(&mut used, &mut lacks, &mut net);
+        let mut too_full = over(&level, &part);
+        let before = too_full.clone();
+        tree.pass(&mut too_full, &mut lacks, &mut net);
+        level = over(&level, &over(&before, &too_full));
+        tree.pass(&mut dug, &mut lacks, &mut net);
+        tree.pass(&mut level, &mut lacks, &mut net);
+        for (from, up_to) in [(&mut used, room), (&mut dug, &part)] {
+            let mut space = over(up_to, &level);
+            let before = space.clone();
+            tree.pass(from, &mut space, &mut net);
+            for (p, n) in over(&before, &space) {
                 *level.get_mut(&p).unwrap() += n;
             }
-
-            moving.clear();
-            for (e, lacked) in &takers {
-                let spot = place(*e, Some(Flow::In));
-                moving.entry(spot).or_default().1 = lacked - want[&spot];
-            }
-            for (list, had, left) in [(&waste, &had[0], &used), (&wells, &had[1], &dug)] {
-                for (e, _) in list.iter() {
-                    let spot = out_of(*e);
-                    moving.entry(spot).or_default().0 = had[&spot] - left[&spot];
-                }
-            }
-            for (p, n) in &level {
-                let had = before(p.entity);
-                moving.insert(*p, (had.saturating_sub(*n), n.saturating_sub(had)));
-            }
+        }
+        let even = spread(level.values().sum());
+        let (mut high, mut low) = (over(&level, &even), over(&even, &level));
+        let before = (high.clone(), low.clone());
+        tree.pass(&mut high, &mut low, &mut net);
+        for (p, n) in over(&before.0, &high) {
+            *level.get_mut(&p).unwrap() -= n;
+        }
+        for (p, n) in over(&before.1, &low) {
+            *level.get_mut(&p).unwrap() += n;
         }
 
-        let moving = |p: &PortRef| moving.get(p).copied().unwrap_or_default();
-        let into: Vec<_> = takers.iter().map(|(e, _)| (*e, moving(&place(*e, Some(Flow::In))).1)).collect();
-        let mine = |e: EntityId| main.iter().filter(move |p| p.entity == e);
-        let out: Vec<_> = givers
-            .iter()
-            .map(|(e, _)| (*e, mine(*e).filter(|p| self.comes_out(**p) == Some(item)).map(|p| moving(p).0).sum()))
-            .collect();
-        let levels: Vec<_> = levels
-            .iter()
-            .map(|(e, _)| {
-                let (out, into) = moving(&place(*e, None));
-                (*e, count(&self.nodes[e].input, item) + into - out)
-            })
-            .collect();
+        moves.into = over(want, &lacks);
+        moves.out = over(waste, &used);
+        moves.out.extend(over(fresh, &dug));
+        moves.level = level;
+    }
 
-        for (e, n) in into {
-            more(&mut self.nodes.get_mut(&e).unwrap().input, item, n);
-        }
-        for (e, n) in out {
-            less(&mut self.nodes.get_mut(&e).unwrap().output, item, n);
-        }
-        for (e, n) in levels {
-            self.nodes.get_mut(&e).unwrap().input = [(item, n)].into_iter().filter(|i| i.1 > 0).collect();
+    /// What there is to see of pumps: what went through, and whether something waits.
+    fn tell(&mut self, pumps: &[Pump], left: &[(usize, i64)], item: Option<ItemId>) {
+        for p in pumps {
+            let waits = left.iter().any(|(z, r)| {
+                ways(pumps, *z, *r).iter().any(|w| w.zone == p.from && w.reach >= p.at - p.suck * p.force / 100)
+            });
+            self.nodes.get_mut(&p.entity).unwrap().pumped = (p.passed, waits, item);
         }
     }
 
@@ -691,7 +1038,7 @@ impl Slow {
             }
         };
         let mut pipes: BTreeMap<(PortRef, PortRef), u32> = BTreeMap::new();
-        for (pipe, (a, b)) in &self.pipes {
+        for (pipe, (a, b, _)) in &self.pipes {
             let (a, b) = (self.spot(*a), self.spot(*b));
             if main.contains(&a) && one(a) != one(b) {
                 *pipes.entry((one(a).min(one(b)), one(a).max(one(b)))).or_default() += self.rates[pipe];
@@ -922,9 +1269,30 @@ impl Slow {
         (u32::from(self.machine(n).unwrap().slots) - full) * self.stack(item) - count(&n.input, item)
     }
 
+    /// Without a network only its river does anything for a store.
+    fn fill(&mut self, e: EntityId) {
+        if let Some((_, _, inflow, _)) = self.nodes.get(&e).and_then(|n| self.store(n)) {
+            let n = self.nodes.get_mut(&e).unwrap();
+            n.flow = if n.on { inflow } else { 0 };
+        }
+    }
+
+    /// What a store takes and gives at most, what its river pours in and what it holds.
+    fn store(&self, n: &Node) -> Option<(u64, u64, i64, i64)> {
+        let m = self.machine(n).filter(|m| m.kind == MachineKind::PowerStorage)?;
+        let most = i64::from(m.stores_kj) * 1000 * 20;
+        Some((m.max_in_w.into(), m.max_out_w.into(), m.generates_w.into(), most))
+    }
+
+    fn open(&self, e: EntityId) -> bool {
+        let n = &self.nodes[&e];
+        !n.on && n.transport.is_some_and(|t| self.content.transport(t).unwrap().kind == TransportKind::Clutch)
+    }
+
     /// Every group of nodes joined by shafts.
     fn nets(&self) -> Vec<BTreeSet<EntityId>> {
-        let mut nets = joined(self.shafts.values().map(|(a, b)| [a.entity, b.entity]));
+        let shafts = self.shafts.values().map(|(a, b)| [a.entity, b.entity]);
+        let mut nets = joined(shafts.filter(|ends| !ends.iter().any(|e| self.open(*e))));
         nets.retain(|n| n.len() > 1);
         nets
     }
@@ -937,34 +1305,75 @@ impl Slow {
         let (mut supply, mut demand) = (0u64, 0u64);
         for e in net {
             let n = &self.nodes[e];
+            if n.on && self.is_pump(n) {
+                demand += u64::from(self.content.transport(n.transport.unwrap()).unwrap().power_w);
+            }
             let Some(m) = self.machine(n).filter(|_| n.on) else { continue };
             if m.kind == MachineKind::Generator {
                 supply +=
                     if self.has_fuel(n, m) { u64::from((m.generates_w * self.percent(n).0).div_ceil(100)) } else { 0 };
-            } else if n.left.is_some() {
+            } else if m.kind != MachineKind::PowerStorage && n.left.is_some() {
                 demand += u64::from(self.job(n).unwrap().4);
             }
         }
+        // Mill ponds give first, then towers, each in the order of entities.
+        let mut stores: Vec<(bool, EntityId)> =
+            net.iter().filter_map(|e| self.store(&self.nodes[e]).map(|s| (s.2 == 0, *e))).collect();
+        stores.sort();
+        let made = supply;
+        let mut short = demand.saturating_sub(made);
+        let mut gives = vec![];
+        for &(_, e) in &stores {
+            let n = &self.nodes[&e];
+            let (_, max_out, inflow, _) = self.store(n).unwrap();
+            let can = if n.on { max_out.min(inflow as u64 + n.charge as u64 / 20) } else { 0 };
+            gives.push(can.min(short));
+            short -= can.min(short);
+        }
+        supply += gives.iter().sum::<u64>();
         // What was apart a moment ago shares the worst of it.
         let broken = net.iter().any(|e| self.nodes[e].broken);
         let strain = net.iter().map(|e| self.nodes[e].strain).max().unwrap();
         let watched = net.iter().all(|e| self.online.contains(&self.nodes[e].team));
+        let ranked = net.iter().filter(|e| self.nodes[*e].on && self.nodes[*e].rank > 0);
+        let clutch = ranked.min_by_key(|e| (self.nodes[*e].rank, **e)).copied();
+        let open = clutch.filter(|_| watched && !broken && supply > 0 && supply < demand);
         let share = if supply == 0 { 0 } else { (supply * 100 / demand.max(1)).min(100) };
         let (pct, strain, broken) = if broken {
             (0, 0, true)
         } else if supply == 0 || supply >= demand {
             (share, 0, false)
-        } else if !watched {
+        } else if !watched || open.is_some() {
             (share.max(1), 0, false)
         } else if share < 20 || strain + seconds > 15 {
             (0, 0, true)
         } else {
             (share, strain + seconds, false)
         };
+        // What the generators have left over goes into the towers that have room.
+        let mut surplus = made.saturating_sub(demand);
+        let mut charging = false;
+        for (&(_, e), give) in stores.iter().zip(gives) {
+            let (max_in, _, inflow, most) = self.store(&self.nodes[&e]).unwrap();
+            let n = self.nodes.get_mut(&e).unwrap();
+            let take = if n.on && !broken && n.charge < most { max_in.min(surplus) } else { 0 };
+            surplus -= take;
+            charging |= take > 0;
+            let inflow = if n.on { inflow } else { 0 };
+            n.flow = inflow + take as i64 - if broken { 0 } else { give as i64 };
+        }
         for e in net {
             let n = self.nodes.get_mut(e).unwrap();
-            n.net = Some((pct as u8, demand > 0 && !broken));
+            n.net = Some((pct as u8, (demand > 0 || charging) && !broken));
+            // A clutch that opens takes the strain of the moment before with it.
             (n.strain, n.broken) = (strain, broken);
+        }
+        if let Some(e) = open {
+            self.nodes.get_mut(&e).unwrap().on = false;
+            let n = self.nodes.get_mut(&e).unwrap();
+            (n.strain, n.broken, n.net) = (0, false, None);
+            self.touched.insert(e);
+            self.touched.extend(net.iter().copied());
         }
     }
 
@@ -977,6 +1386,15 @@ impl Slow {
         for e in &ends {
             if let Some(n) = self.nodes.get_mut(e) {
                 n.net = None;
+            }
+        }
+        let nets = self.nets();
+        for e in &ends {
+            if !nets.iter().any(|n| n.contains(e)) {
+                if let Some(n) = self.nodes.get_mut(e) {
+                    (n.strain, n.broken) = (0, false);
+                }
+                self.fill(*e);
             }
         }
         for net in self.nets().iter().filter(|n| !n.is_disjoint(&ends)) {
@@ -1001,8 +1419,9 @@ impl Slow {
         };
         let right =
             ports.get(usize::from(port.port)).is_some_and(|p| p.kind == kind && flow.is_none_or(|f| p.flow.fits(f)));
-        let mut lines = self.shafts.values().chain(self.pipes.values());
-        right && self.belt_at(port).is_none() && !lines.any(|(a, b)| *a == port || *b == port)
+        let pipes = self.pipes.values().map(|p| (p.0, p.1));
+        let mut lines = self.shafts.values().copied().chain(pipes);
+        right && self.belt_at(port).is_none() && !lines.any(|(a, b)| a == port || b == port)
     }
 
     /// Is this change allowed right now?
@@ -1031,7 +1450,9 @@ impl Slow {
             }
             SiteChange::AddJunction { entity, kind, .. } => {
                 use TransportKind::*;
-                let known = |t: &Transport| matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | PipeCross);
+                let known = |t: &Transport| {
+                    matches!(t.kind, Splitter | Merger | Sorter | Post | Gearbox | Clutch | PipeCross | Pump)
+                };
                 new(entity) && c.transport(*kind).is_some_and(known)
             }
             SiteChange::AddBelt { entity, kind, from, to, travel, gap } => {
@@ -1059,7 +1480,7 @@ impl Slow {
                     && [a, b].iter().all(|p| self.is_open(**p, PortKind::Shaft, None))
                     && self.nodes[&a.entity].team == self.nodes[&b.entity].team
             }
-            SiteChange::AddPipe { entity, kind, from, to } => {
+            SiteChange::AddPipe { entity, kind, from, to, .. } => {
                 new(entity)
                     && c.transport(*kind).is_some_and(|t| t.kind == TransportKind::Pipe)
                     && self.is_open(*from, PortKind::Pipe, Some(Flow::Out))
@@ -1069,7 +1490,8 @@ impl Slow {
             }
             SiteChange::Remove { entity } => {
                 let belts = self.belts.values().map(|b| (b.from, b.to));
-                let mut lines = belts.chain(self.shafts.values().chain(self.pipes.values()).copied());
+                let pipes = self.pipes.values().map(|p| (p.0, p.1));
+                let mut lines = belts.chain(self.shafts.values().copied()).chain(pipes);
                 !new(entity) && !lines.any(|(a, b)| a.entity == *entity || b.entity == *entity)
             }
             SiteChange::SetRecipe { entity, recipe } => {
@@ -1084,7 +1506,14 @@ impl Slow {
             SiteChange::SetSwitch { entity, .. } => {
                 use MachineKind::*;
                 let kind = self.nodes.get(entity).and_then(|n| self.machine(n)).map(|m| m.kind);
-                matches!(kind, Some(Extractor | Crafter | Generator))
+                let clutch = self.nodes.get(entity).and_then(|n| c.transport(n.transport?));
+                matches!(kind, Some(Extractor | Crafter | Generator | PowerStorage))
+                    || clutch.is_some_and(|t| matches!(t.kind, TransportKind::Clutch | TransportKind::Pump))
+            }
+            SiteChange::SetRank { entity, rank } => {
+                let n = self.nodes.get(entity);
+                let clutch = n.and_then(|n| c.transport(n.transport?)).is_some_and(|t| t.kind == TransportKind::Clutch);
+                clutch && *rank <= 3 && n.is_some_and(|n| n.rank != *rank)
             }
             SiteChange::SetSpeed { entity, speed } => {
                 let most = self.nodes.get(entity).and_then(|n| self.fastest(n));
@@ -1193,6 +1622,8 @@ impl Slow {
     pub fn new_content(&mut self, content: &Content) {
         self.content = content.clone();
         self.worked.clear();
+        // Only for the eye, so no save has it.
+        self.nodes.values_mut().for_each(|n| n.pumped = (0, false, None));
         for (e, mut n) in self.nodes.clone() {
             n.speed = n.speed.min(self.fastest(&n).unwrap_or(100));
             let Some(m) = self.machine(&n) else { continue };
@@ -1267,6 +1698,20 @@ impl Slow {
     }
 
     pub fn change(&mut self, change: &SiteChange) -> Vec<Stack> {
+        let out = self.change_only(change);
+        // What had no network and gets none by this fills from its river at once.
+        if let SiteChange::AddMachine { entity, .. } | SiteChange::SetSwitch { entity, .. } = change {
+            let shafts = self.shafts.values().map(|(a, b)| [a.entity, b.entity]);
+            let lone = shafts.filter(|ends| ends.contains(entity)).all(|ends| ends.iter().any(|e| self.open(*e)));
+            let n = &self.nodes[entity];
+            if lone && n.net.is_none() {
+                self.fill(*entity);
+            }
+        }
+        out
+    }
+
+    fn change_only(&mut self, change: &SiteChange) -> Vec<Stack> {
         let new = Node { on: true, speed: 100, ..Node::default() };
         let mut out = vec![];
         match change.clone() {
@@ -1275,7 +1720,8 @@ impl Slow {
             }
             SiteChange::AddJunction { entity, kind, team } => {
                 let t = self.content.transport(kind).unwrap();
-                let exits = if t.kind == TransportKind::Gearbox { 0 } else { outs(t).count() };
+                let exits =
+                    if matches!(t.kind, TransportKind::Gearbox | TransportKind::Clutch) { 0 } else { outs(t).count() };
                 let filters = if t.kind == TransportKind::Sorter { exits } else { 0 };
                 let junction = Node {
                     // At first the exits come in order.
@@ -1294,8 +1740,8 @@ impl Slow {
                 self.shafts.insert(entity, (a, b));
                 self.touched.extend([a.entity, b.entity]);
             }
-            SiteChange::AddPipe { entity, kind, from, to, .. } => {
-                self.pipes.insert(entity, (from, to));
+            SiteChange::AddPipe { entity, kind, from, to, heights } => {
+                self.pipes.insert(entity, (from, to, heights));
                 self.rates.insert(entity, self.content.transport(kind).unwrap().litres_per_min / 60);
             }
             SiteChange::Relay { entity, new, kind, travel, gap } => {
@@ -1343,8 +1789,23 @@ impl Slow {
                     ..n.clone()
                 };
             }
+            // A clutch that is so already stays as it is.
+            SiteChange::SetSwitch { entity, on }
+                if self.nodes[&entity].on == on
+                    && self.nodes[&entity].transport.is_some()
+                    && !self.is_pump(&self.nodes[&entity]) => {}
             SiteChange::SetSwitch { entity, on } => {
+                // What hung on it has to be weighed again, and what hangs on it now.
+                self.touched.extend(self.joined(entity).into_iter().flatten());
                 self.nodes.get_mut(&entity).unwrap().on = on;
+                if self.open(entity) {
+                    let n = self.nodes.get_mut(&entity).unwrap();
+                    (n.strain, n.broken) = (0, false);
+                }
+                self.touched.insert(entity);
+            }
+            SiteChange::SetRank { entity, rank } => {
+                self.nodes.get_mut(&entity).unwrap().rank = rank;
                 self.touched.insert(entity);
             }
             SiteChange::SetSpeed { entity, speed } => self.nodes.get_mut(&entity).unwrap().speed = speed,
@@ -1513,8 +1974,16 @@ impl Slow {
             }
             _ => 1,
         };
-        let progress = if n.blocked { Some(1000) } else { n.left.map(|l| ((all - l) * 1000 / all) as u16) };
-        let watts = job.as_ref().map_or(self.machine(n).map_or(0, |m| self.watts(n, m, m.power_w)), |j| j.4);
+        let full = self.store(n).map(|(.., most)| (n.charge * 1000 / most) as u16);
+        let progress = if full.is_some() {
+            full
+        } else if n.blocked {
+            Some(1000)
+        } else {
+            n.left.map(|l| ((all - l) * 1000 / all) as u16)
+        };
+        let own = transport.map_or(0, |t| t.power_w);
+        let watts = job.as_ref().map_or(self.machine(n).map_or(own, |m| self.watts(n, m, m.power_w)), |j| j.4);
         let power_pct = if watts == 0 { 100 } else { n.net.map_or(0, |x| x.0) };
         let last = self.machine(n).and_then(|m| m.tiers.get(n.tier.checked_sub(1)?));
         let (state, about) = match self.stuck(entity, n) {
@@ -1528,6 +1997,7 @@ impl Slow {
             part_missing: !n.part && last.is_some_and(|t| t.key_part.is_some()),
             recipe: n.recipe,
             on: n.on,
+            rank: n.rank,
             inside: bag.into_iter().map(|(item, amount)| Stack { item, amount }).collect(),
             progress,
             power_pct,
@@ -1555,12 +2025,16 @@ impl Slow {
         let mut sum = Power::default();
         for e in self.joined(entity)? {
             let (n, watts) = (&self.nodes[&e], u64::from(self.view(e).unwrap().watts));
+            if self.is_pump(n) {
+                (sum.most, sum.demand) = (sum.most + watts, sum.demand + if n.on { watts } else { 0 });
+            }
             let Some(m) = self.machine(n) else { continue };
             match m.kind {
                 MachineKind::Crafter | MachineKind::Extractor => {
                     sum.most += watts;
                     sum.demand += if n.on && n.left.is_some() { watts } else { 0 };
                 }
+                MachineKind::PowerStorage => sum.supply += (self.store(n).unwrap().2 - n.flow).max(0) as u64,
                 MachineKind::Generator if n.on && self.has_fuel(n, m) => {
                     sum.supply += u64::from((m.generates_w * self.percent(n).0).div_ceil(100));
                 }
@@ -1584,7 +2058,22 @@ impl Slow {
     /// What it does, and the product it is about.
     fn state(&self, n: &Node, power_pct: u8) -> (State, Option<ItemId>) {
         let rests = if n.broken { State::PinBroken } else { State::Rests };
-        let Some(m) = self.machine(n) else { return (rests, None) };
+        if self.is_pump(n) {
+            let (litres, waits, item) = n.pumped;
+            return match power_pct {
+                _ if !n.on => (State::SwitchedOff, None),
+                _ if n.broken => (State::PinBroken, None),
+                _ if n.net.is_none() => (State::NotConnected, None),
+                0 => (State::NoPower, None),
+                pct if litres > 0 => (if pct == 100 { State::Runs } else { State::Slowed }, None),
+                _ if waits => (State::OutputFull, item),
+                _ => (State::WaitsForInput, None),
+            };
+        }
+        let Some(m) = self.machine(n) else {
+            let clutch = n.transport.map(|t| self.content.transport(t).unwrap().kind) == Some(TransportKind::Clutch);
+            return (if clutch && !n.on { State::SwitchedOff } else { rests }, None);
+        };
         let busy = n.left.is_some() || n.blocked;
         let plain = match m.kind {
             MachineKind::Crafter | MachineKind::Extractor => {
@@ -1611,6 +2100,9 @@ impl Slow {
                     State::Runs
                 }
             }
+            MachineKind::PowerStorage if !n.on => State::SwitchedOff,
+            MachineKind::PowerStorage if n.broken => State::PinBroken,
+            MachineKind::PowerStorage if n.flow != 0 || self.store(n).unwrap().2 > n.flow => State::Runs,
             MachineKind::Generator if !n.on => State::SwitchedOff,
             MachineKind::Generator if n.broken => State::PinBroken,
             MachineKind::Generator if m.fuels.is_empty() => State::Runs,

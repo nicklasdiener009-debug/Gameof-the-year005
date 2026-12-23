@@ -356,6 +356,7 @@ fn only_pipes_carry_liquids() {
         kind: c.find_transport(kind).unwrap(),
         from: port(from.0, from.1),
         to: port(to.0, to.1),
+        heights: (0, 0),
     };
     assert_eq!(l.try_change(add("belt_1", a, b)), REFUSED);
     assert!(l.try_change(add("pipe_1", b, a)).is_err(), "from an entrance to an exit");
@@ -584,10 +585,22 @@ fn a_pipe_carries_only_so_much_a_second() {
         // Lead up to here, so that only the last pipe holds back.
         let kind = |l: &Lab, name: &str| l.c.find_transport(name).unwrap();
         let lead = kind(&l, "pipe_2");
-        l.change(SiteChange::AddPipe { entity: EntityId(20), kind: lead, from: port(10, 3), to: port(11, 1) });
+        l.change(SiteChange::AddPipe {
+            entity: EntityId(20),
+            kind: lead,
+            from: port(10, 3),
+            to: port(11, 1),
+            heights: (500, 500),
+        });
         l.machine(30, "great_cistern");
         let (tank, kind) = (into(&l, 30, "great_cistern"), kind(&l, last));
-        l.change(SiteChange::AddPipe { entity: EntityId(21), kind, from: port(11, 2), to: port(tank.0, tank.1) });
+        l.change(SiteChange::AddPipe {
+            entity: EntityId(21),
+            kind,
+            from: port(11, 2),
+            to: port(tank.0, tank.1),
+            heights: (500, 500),
+        });
         l.run(2 * 1200);
         let before = l.count(30, "water");
         l.run(1200);

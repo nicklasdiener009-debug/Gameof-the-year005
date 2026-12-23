@@ -7,7 +7,7 @@
 //! what fits, moves the most that can be moved. What is near is served first; what shares a
 //! pipe shares it by how much it could do.
 
-use crate::pipes::split;
+use crate::sharing::split;
 use std::collections::BTreeMap;
 
 /// The pipes of a main, as a tree over its spots.

@@ -53,6 +53,7 @@ impl Doing {
             SetRecipe { entity, .. }
             | SetSwitch { entity, .. }
             | SetSpeed { entity, .. }
+            | SetRank { entity, .. }
             | SetFilter { entity, .. }
             | SetDoor { entity, .. }
             | ResetPin { entity }
