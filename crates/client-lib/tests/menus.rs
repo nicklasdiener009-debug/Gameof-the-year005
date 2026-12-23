@@ -177,7 +177,7 @@ fn the_lesson_says_what_to_do_next() {
     let mut content = content().unwrap();
     let joinery = content.unlocks.iter().find(|u| u.id == "joinery").unwrap().order;
     let stage = content.find_stage("settlement");
-    let later = content.unlocks.iter_mut().filter(|u| Some(u.stage) == stage && u.order > joinery);
+    let later = content.unlocks.iter_mut().filter(|u| Some(u.stage) != stage || u.order > joinery);
     later.for_each(|u| u.id.insert_str(0, "later_"));
     let mut g = Game::with(content);
     let hint = |g: &mut Game| g.ask(json!({"ask": "lesson"}))["hint"].clone();

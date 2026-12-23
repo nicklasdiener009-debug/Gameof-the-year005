@@ -101,7 +101,7 @@ transport.pump_2.description | Pushes liquid up a tall tower without losing its 
 transport.rail_cart.description | A wagon on rails, for goods or liquids. Faster than any horse, and it never stops to eat.
 # ---- lessons, step by step
 unlock.oil_springs.lesson | Whatever you boil from rock oil, something else comes with it: lamp oil leaves pitch, and wax leaves heavy oil. Plan a place for both before you light the fire. If there's no seep near you, have the oil brought in barrels.
-unlock.oil_springs.task_1 | Build a Rock Oil Well on a seep, or bring rock oil in barrels.
+unlock.oil_springs.task_1 | Get rock oil into a Boiling Vat, from a well on a seep or in barrels.
 unlock.oil_springs.task_2 | Boil rock wax in one vat and lamp oil in another.
 unlock.oil_springs.task_3 | Boil the heavy oil to pitch, so that the wax vat never stops.
 unlock.oil_engines.lesson | A left-over can be a fuel. An oil engine burns heavy oil or lamp oil and needs no water, so a wax line can help to turn its own machines. The wax itself makes canvas watertight.
@@ -110,11 +110,11 @@ unlock.oil_engines.task_2 | Make waxed canvas and tarred rope.
 unlock.pumps_and_pistons.lesson | A Pumped Heart is built around a Geared Heart, so yesterday's best product is now an ingredient. Fit it to a machine you already have. That often helps more than building another one.
 unlock.pumps_and_pistons.task_1 | Build a line for piston pumps.
 unlock.pumps_and_pistons.task_2 | Make a Pumped Heart and fit it to your slowest important machine.
-unlock.pumps_and_pistons.task_3 | Bring water to a high floor with a Piston Lift Pump.
+unlock.pumps_and_pistons.task_3 | Build a Great Cistern, and use a Piston Lift Pump to bring liquids up high.
 unlock.the_raid_gate.lesson | Your machines now hold parts that others would like to own. Decide what you can't afford to lose and build your walls around that first. A strong wall needs a full Wall Store, every day.
-unlock.the_raid_gate.task_1 | Put an Iron-Bound Wall around your most valuable machines.
+unlock.the_raid_gate.task_1 | Build a Wall Store and put Iron-Bound Walls around your most valuable machines.
 unlock.the_raid_gate.task_2 | Keep its Wall Store filled with brick and steel plate by belt.
-unlock.the_raid_gate.task_3 | Build a Raid Gate when you feel ready.
+unlock.the_raid_gate.task_3 | Build a Raid Gate. Press K to see the raid hour and sign your team up.
 unlock.hubs_and_beds.lesson | A Pumped Heart opens one more slot, the hub. You can use it for safety, for less force or for a bigger store. A machine at the edge of town needs something else than one in the middle.
 unlock.hubs_and_beds.task_1 | Fit a Locked Hub to a machine that raiders could reach.
 unlock.hubs_and_beds.task_2 | Give a Deep Hopper to a machine that waits for carts.
@@ -131,9 +131,7 @@ unlock.wool_and_dyes.task_1 | Weave fulled wool with alum.
 unlock.wool_and_dyes.task_2 | Dye half of it scarlet and half of it azure, each with its own pipe.
 unlock.wool_and_dyes.task_3 | Weave your first hall tapestry.
 unlock.rail_carts.lesson | Far-off places used to be too far. Rail carts carry goods and liquids over long distances at speed, so you can make things where the materials are and send home only the finished part.
-unlock.rail_carts.task_1 | Build a Rail Yard at home and one at a distant site.
-unlock.rail_carts.task_2 | Send a Rail Cart between them.
-unlock.rail_carts.task_3 | Make the belts behind your Rail Yard Chain Belts, so that it's never waiting.
+unlock.rail_carts.task_1 | Build a Rail Yard at home and one far away. Press E at one to plan the cart's round.
 unlock.coloured_glass.lesson | Silver comes out of lead ore, and most of what you get is still lead. That's lucky, because a window needs strips of it. Look for left-overs that the same factory can use a few steps later.
 unlock.coloured_glass.task_1 | Smelt silver, and shape the lead into lead came.
 unlock.coloured_glass.task_2 | Melt red glass and blue glass.
@@ -145,7 +143,6 @@ unlock.ink_and_type.task_3 | Make press screws and put your first Printing Press
 unlock.bookbinding.lesson | Printed sheets go straight into books, but some go through the woodcut first. When one product has two destinations, decide who is served first. A Clerk's Sorting Gate and a Toll Merger let you write that rule down.
 unlock.bookbinding.task_1 | Build a Printing House around your presses. Print sheets, and colour a part of them.
 unlock.bookbinding.task_2 | Sew them into book blocks and bind your first books.
-unlock.bookbinding.task_3 | Use a Toll Merger where one belt should always go first.
 unlock.silk_and_lanterns.lesson | A library needs more than books. Purple uses the red and blue you already make, lanterns use your wax and glass. Before you build a new line, see what the old ones have to spare.
 unlock.silk_and_lanterns.task_1 | Reel silk, weave it and dye it purple.
 unlock.silk_and_lanterns.task_2 | Make hanging lanterns and build reading desks with them.
@@ -157,7 +154,7 @@ unlock.the_quiet_watch.task_3 | Build a Goose Pen and lead fodder to it.
 unlock.windows_and_libraries.lesson | The third great delivery. Each piece is a very large job, so fill the stores in front of the last machine first. A Weight Tower saves up force for the busy hours.
 unlock.windows_and_libraries.task_1 | Build separate lines for rose windows, libraries and fountain works.
 unlock.windows_and_libraries.task_2 | Build a Weight Tower and let it fill while your machines are calm. Pick sails for your windmills that suit the wind there.
-unlock.windows_and_libraries.task_3 | Deliver them to the building site, together with more roof trusses.
+unlock.windows_and_libraries.task_3 | Make more roof trusses, then deliver it all to the building site. Press J to see it.
 # ==== STAGE 4: BELLS AND CLOCKS
 # ---- raw materials
 item.gold_ore.description | Grey rock with a yellow glint. People get strange around it, so keep the cart covered.
@@ -268,9 +265,8 @@ unlock.gold_washing.task_1 | Make more oil of vitriol than your alum line uses.
 unlock.gold_washing.task_2 | Wash gold and send the foul water to your settling vats.
 unlock.gold_washing.task_3 | Beat the gold into leaf.
 unlock.the_blast_works.lesson | One Great Blast Works needs as much force as a whole street of benches. Build the engines first, then the furnace. If a shaft is overloaded, everything on it suffers.
-unlock.the_blast_works.task_1 | Add engines until you have force to spare.
-unlock.the_blast_works.task_2 | Build a Great Blast Works and make crucible steel.
-unlock.the_blast_works.task_3 | Put a Deep Mine Head on the vein that runs short first.
+unlock.the_blast_works.task_1 | Build a Great Blast Works and make crucible steel. It needs force to spare.
+unlock.the_blast_works.task_2 | Put a Deep Mine Head on the vein that runs short first.
 unlock.calamine_and_brass.lesson | One brass bar can become a sheet, a tube or a handful of screws. Everything from here on wants all three, but never equally. Keep the bars in one place and let each bench take what it needs.
 unlock.calamine_and_brass.task_1 | Roast calamine and melt it with copper to make brass.
 unlock.calamine_and_brass.task_2 | Lead one brass belt past benches for sheets, tubes and screws.
@@ -289,10 +285,8 @@ unlock.the_surgeon.task_3 | Pack a Surgeon's Kit before your next expedition.
 unlock.quicksilver.lesson | Gilding gives back a part of the quicksilver it used. Lead it back to the start and use it before the fresh one, or the pipe fills and the gilding stops. The brimstone from the cinnabar is useful as well.
 unlock.quicksilver.task_1 | Distil quicksilver from cinnabar.
 unlock.quicksilver.task_2 | Gild brass and pipe the returned quicksilver back.
-unlock.quicksilver.task_3 | Send the brimstone to your vitriol line.
 unlock.river_boats.lesson | A barge is slower than a rail cart, but it holds far more. Send heavy goods in bulk by water, and small or urgent ones by rail. A big store at both docks makes up for the wait.
-unlock.river_boats.task_1 | Build two River Docks.
-unlock.river_boats.task_2 | Send a River Barge between them with something you need a lot of.
+unlock.river_boats.task_1 | Build two River Docks and send a River Barge with something you need a lot of.
 unlock.the_marble_yard.lesson | Every cut in marble makes dust. Burn the dust and you have quicklime, and quicklime makes the mortar that columns stand on. This line can feed a part of itself.
 unlock.the_marble_yard.task_1 | Saw marble slabs and burn the dust to quicklime.
 unlock.the_marble_yard.task_2 | Use that lime for the mortar in your columns.
@@ -318,13 +312,13 @@ unlock.masters_tools.task_1 | Put a Master's Cutter where a costly material is u
 unlock.masters_tools.task_2 | Try a Hot Mantle beside a strong engine and a slag line.
 unlock.masters_tools.task_3 | Fit Racing Gears to the slowest machine, but only behind good walls.
 unlock.the_great_alarm.lesson | Good defence comes in layers. Something hears them, something shows you where, something slows them down, and then you arrive. Walk in as a thief would, and see which layer is missing.
-unlock.the_great_alarm.task_1 | Build a Great Alarm Bell and a Mirror Watchtower.
-unlock.the_great_alarm.task_2 | Close your main entrance with a Portcullis.
+unlock.the_great_alarm.task_1 | Make alarm works and a brass mirror for a Great Alarm Bell and a Mirror Watchtower.
+unlock.the_great_alarm.task_2 | Make iron grates for a Portcullis at your main entrance.
 unlock.the_great_alarm.task_3 | Put a Guard Kennel near your best key parts.
 unlock.the_masters_hall.lesson | The fourth great delivery. A Masters' Hall takes whole products as if they were nails, and one work keeps it busy for a long time. Fill its stores well before you start, and add halls rather than wait.
 unlock.the_masters_hall.task_1 | Build a Masters' Hall with enough force behind it.
 unlock.the_masters_hall.task_2 | Make church organs and tower clocks.
-unlock.the_masters_hall.task_3 | Deliver them with your choir screens and a great many printed books.
+unlock.the_masters_hall.task_3 | Make printed books, then deliver them with organs, clocks and choir screens.
 # ==== STAGE 5: THE CLOCK OF HEAVENS
 # ---- raw materials
 item.rough_garnet.description | A dark red pebble with a stone inside worth cutting.
@@ -421,9 +415,8 @@ transport.belt_6.description | Damask steel on jewelled bearings. The fastest be
 transport.lift_6.description | A master lift, to match a master belt.
 # ---- lessons, step by step
 unlock.damask_steel.lesson | The finest steel needs plain pig iron again, next to your best crucible steel. Old lines come back into fashion now. Look at what your first furnaces can still give before you build new ones.
-unlock.damask_steel.task_1 | Bring pig iron, crucible steel and silver to a Great Blast Works.
+unlock.damask_steel.task_1 | Bring crucible steel and silver to a Great Blast Works.
 unlock.damask_steel.task_2 | Pipe in vitriol and make your first damask steel.
-unlock.damask_steel.task_3 | Give the slag somewhere to go.
 unlock.kings_water.lesson | Here you improve something that was already finished. Gold becomes fine gold, and fine gold with silver becomes electrum. Every step costs acid, so use the finest only where plain gold won't do.
 unlock.kings_water.task_1 | Distil king's water from rock salt, alum and vitriol.
 unlock.kings_water.task_2 | Refine gold bars to fine gold.
@@ -433,8 +426,7 @@ unlock.lens_grinding.task_1 | Cut garnets and set them as jewel bearings.
 unlock.lens_grinding.task_2 | Turn the grit into polishing paste and polish ground lenses with it.
 unlock.lens_grinding.task_3 | Melt the glass dust back into panes.
 unlock.master_belts.lesson | One master belt can do the work of several older ones. Use it for the main road through your factory and keep the side streets as they are. Slow machines don't get faster from a fast belt.
-unlock.master_belts.task_1 | Find a place where several belts carry the same product.
-unlock.master_belts.task_2 | Replace them with one Master Belt and split it at the end.
+unlock.master_belts.task_1 | Gather what a stretch of Master Belt costs, for where several belts carry one thing.
 unlock.sky_iron.lesson | Sky iron is hard to come by, but one bar gives a lot of wire and needles. Work out how much you really need before you build. A small, steady supply is worth more than a big pile.
 unlock.sky_iron.task_1 | Secure a steady supply of sky iron.
 unlock.sky_iron.task_2 | Make sky steel in a Great Blast Works.
@@ -463,16 +455,14 @@ unlock.seven_lights.task_2 | Collect sun, moon, Mercury and Venus for the inner 
 unlock.seven_lights.task_3 | Collect Mars, Jupiter and Saturn, with planet arms, for the outer heavens.
 unlock.dials_of_heaven.lesson | Many different parts, and only a few of each. A separate belt for each would be a waste. Put them on one mixed belt and let sorting gates hand them out, but don't let one product fill it up.
 unlock.dials_of_heaven.task_1 | Make month rings, leap cams and feast tables for calendar wheels.
-unlock.dials_of_heaven.task_2 | Run a mixed belt with a Clerk's Sorting Gate at every stop.
-unlock.dials_of_heaven.task_3 | Make moon dials, eclipse works, zodiac tiles and starry vaults.
+unlock.dials_of_heaven.task_2 | Make moon dials, eclipse works, zodiac tiles and starry vaults.
 unlock.automata.lesson | An automaton brings together silk, wax, steel and music, so almost every trade in your town has a hand in it. When it stops, walk back along the chain and look for the first empty belt. That's where the problem is.
 unlock.automata.task_1 | Make automaton joints and cam stacks.
 unlock.automata.task_2 | Add painted faces and court robes, and build your first figure.
 unlock.automata.task_3 | Make a crowing cock and a pinned chime drum.
 unlock.the_great_movement.lesson | The last great delivery, and everything you have built takes part in it. Four works make up the clock, so finish a small, complete line for each one first. Then find the slowest, make it bigger, and look again.
 unlock.the_great_movement.task_1 | Make master regulators and marble clock cabinets.
-unlock.the_great_movement.task_2 | Build a line for each of the four works of the clock.
-unlock.the_great_movement.task_3 | Deliver them, and listen for the first strike.
+unlock.the_great_movement.task_2 | Make the planetary train and the heavens movement.
 unlock.last_defences.lesson | You can't guard every door, but you can make a thief choose the wrong one. Mix real guards with false key parts, and leave yourself a quick way home.
 unlock.last_defences.task_1 | Put a Hollow Heart where a thief will look first.
 unlock.last_defences.task_2 | Set a Clockwork Guard beside a real one.
