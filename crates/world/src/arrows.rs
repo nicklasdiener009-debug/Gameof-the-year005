@@ -47,16 +47,25 @@ impl World {
     pub(crate) fn loose(&mut self, shots: Vec<(PlayerId, Field, Fighter, i64, i64)>) {
         for (by, field, f, yaw, pitch) in shots {
             let speed = self.fights.rules.bow.speed_mm_s;
+            // no further than the arm goes, whatever a client says
+            let limits = &self.fights.rules.limits;
+            let yaw = yaw.clamp(-limits.yaw * 1000, limits.yaw * 1000);
+            let pitch = pitch.clamp(limits.pitch_low * 1000, limits.pitch_high * 1000);
             let d = maths::dir(f.body + yaw, pitch);
             // the world counts to the right, a fight to the left
             let way = |n: i64, long: i64| ((n * long) >> 20) as i32;
             let speed_now = Pos::new(-way(d.x, speed), way(d.y, speed), way(d.z, speed));
-            let at = field.stands(&f).0.plus(Pos::new(-way(d.x, OUT_MM), UP_MM + way(d.y, OUT_MM), way(d.z, OUT_MM)));
+            let shoulder = field.stands(&f).0.plus(Pos::new(0, UP_MM, 0));
+            let at = shoulder.plus(Pos::new(-way(d.x, OUT_MM), way(d.y, OUT_MM), way(d.z, OUT_MM)));
             if self.fights.arrows.len() >= MOST_ARROWS {
                 self.fights.arrows.remove(0);
             }
-            self.fights.arrows.push(Arrow { by, at, speed: speed_now, born: self.step });
             self.events.push((Audience::Place { pos: at }, Event::Loosed { by, pos: at, speed: speed_now }));
+            // from the shoulder on: nobody shoots through the wall they stand against
+            let arrow = Arrow { by, at: shoulder, speed: speed_now, born: self.step };
+            if !self.meets(arrow, at) {
+                self.fights.arrows.push(Arrow { at, ..arrow });
+            }
         }
     }
 
@@ -103,7 +112,8 @@ impl World {
         let riders: Vec<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
         let mut hit = None;
         for (id, p) in self.players.all() {
-            if id == arrow.by || p.put_away || self.fights.has_fallen(id) || riders.contains(&id) {
+            let outside = self.expedition.as_ref().is_some_and(|e| e.round.pocket(id).is_none());
+            if id == arrow.by || p.put_away || outside || self.fights.has_fallen(id) || riders.contains(&id) {
                 continue;
             }
             let low = p.pos.plus(Pos::new(-HALF_MM, 0, -HALF_MM));
@@ -169,12 +179,20 @@ impl World {
         ));
         if damage > 0 {
             self.fights.note(who, &struck, self.step);
-            self.hit_in_raid(who);
+            let now = self.tick();
+            match &mut self.expedition {
+                Some(e) => e.round.hit(now, who),
+                None => self.hit_in_raid(who),
+            }
         }
         if died {
-            self.fall(who);
             self.events.push((Audience::Place { pos: at }, Event::Fell { who, by }));
-            self.raider_fell(who);
+            if self.expedition.is_some() {
+                self.died(who);
+            } else {
+                self.fall(who);
+                self.raider_fell(who);
+            }
         }
     }
 }

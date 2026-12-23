@@ -638,7 +638,8 @@ impl World {
     /// at the factory, except where the content says so.
     pub(crate) fn takes_life(&self, by: PlayerId, who: PlayerId) -> bool {
         if let Some(r) = self.round() {
-            return by != who && !r.same_group(by, who);
+            // whoever is out of the round harms nobody in it, also with an arrow still in the air
+            return by != who && r.pocket(by).is_some() && !r.same_group(by, who);
         }
         by != who && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
     }
