@@ -580,3 +580,19 @@ fn a_belt_one_swaps_is_the_faster_one_for_the_other_too() {
         assert_eq!(kinds, vec![fast], "player {who}: {:?}", g.stage.players[0].notes.last());
     }
 }
+
+#[test]
+fn both_see_the_raid_hour_and_why_they_can_not_sign_up_yet() {
+    let mut g = Game::new("menus-raid");
+    g.run(90);
+    for who in 0..2 {
+        let raid = g.ask(who, json!({"ask": "raid"}));
+        assert!(raid["starts_s"].as_f64().is_some_and(|s| s > 0.0 && s <= 3600.0), "{raid}");
+        assert!(raid["members"][0]["me"] == true && raid["refused"] == "stage", "{raid}");
+    }
+    let wish = json!({"do": "raid_agree", "yes": true});
+    assert_eq!(g.send(0, wish), json!({"ok": true}));
+    g.run(30);
+    let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
+    assert!(last.is_some(), "the server says no before stage 3");
+}
