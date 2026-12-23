@@ -53,7 +53,9 @@ impl World {
     pub fn apply(&mut self, command: &Command) -> Result<Option<PlayerId>, Refusal> {
         match command {
             Command::Server { command } => self.server(command),
-            Command::Player { player, command } => self.player(*player, command).map(|()| None),
+            Command::Player { player, command } => {
+                self.watch_homing(|world| world.player(*player, command)).map(|()| None)
+            }
         }
     }
 
@@ -378,6 +380,10 @@ impl World {
         let content = Arc::clone(&self.content);
         if self.is_trap(kind) && !self.room_for_trap(who.team, self.map.site_at(pos.x, pos.z)) {
             return Err(Refusal::NotPossibleHere {});
+        }
+        // Nobody walls in what everybody may come for.
+        if self.find_in_the_way(pos) {
+            return Err(Refusal::Blocked {});
         }
         let team = self.progress.team(who.team).ok_or(Refusal::NotUnlocked {})?;
         let (size, unlocked) = match *kind {

@@ -124,6 +124,7 @@ const KEYS: [(&str, &[&str]); 3] = [
         &[
             "interact",
             "weapon",
+            "go_home",
             "bag",
             "map",
             "chat",

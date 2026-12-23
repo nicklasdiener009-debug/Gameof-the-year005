@@ -4,11 +4,13 @@
 
 use crate::commands::Who;
 use crate::World;
-use ff_api::{Audience, Box3, BuildKind, EntityId, Event, PlayerId, Refusal, SiteChange, SiteId, TeamId};
+use ff_api::{
+    Audience, Box3, BuildKind, EntityId, Event, Ground, PlayerId, Refusal, SiteChange, SiteId, Solids, TeamId,
+};
 use ff_base::{Pos, TICKS_PER_SECOND};
 use ff_building::{Built, Shape};
 use ff_content::ItemId;
-use ff_players::Input;
+use ff_players::{body, Input};
 use ff_raids::{Beating, Sign, Standing, Tool, Trick};
 use std::collections::BTreeSet;
 
@@ -18,6 +20,8 @@ const WIRE_MM: u64 = 2500;
 const ANIMAL_HOMES: [&str; 2] = ["goose_pen", "kennel"];
 /// What geese and dogs eat.
 const FODDER: &str = "fodder";
+/// From the middle of a homing stone to where one arrives beside it.
+const BESIDE_MM: i32 = 1500;
 /// Who wears them gets closer to geese.
 const SOFT_BOOTS: &str = "soft_boots";
 /// So far above or below the top of a trap feet still tread on it.
@@ -282,19 +286,72 @@ impl World {
         self.tell(player, Event::ToolBeaten { tool });
     }
 
-    /// The team needs a homing stone standing on land of its own.
-    pub(crate) fn use_homing_stone(&mut self, who: Who) -> Result<(), Refusal> {
-        let stone = self.content.find_machine("homing_stone");
-        let at_home = self.building.all().any(|(_, b)| {
-            let Shape::Block { kind: BuildKind::Machine { id }, pos, .. } = b.shape else { return false };
-            b.team == who.team && Some(id) == stone && self.owner(self.map.site_at(pos.x, pos.z)) == Some(who.team)
+    /// Where the homing stone of a team stands: the oldest one on land of its own.
+    fn homing_stone(&self, team: TeamId) -> Option<Pos> {
+        let stone = self.content.find_machine("homing_stone")?;
+        let own = |pos: Pos| self.owner(self.map.site_at(pos.x, pos.z)) == Some(team);
+        let stones = self.building.all().filter_map(|(id, b)| match b.shape {
+            Shape::Block { kind: BuildKind::Machine { id: kind }, pos, .. } if kind == stone && b.team == team => {
+                own(pos).then_some((id, pos))
+            }
+            _ => None,
         });
-        if !at_home {
+        stones.min_by_key(|(id, _)| *id).map(|(_, pos)| pos)
+    }
+
+    /// The team needs a homing stone standing on land of its own, and the raider keeps still.
+    pub(crate) fn use_homing_stone(&mut self, who: Who) -> Result<(), Refusal> {
+        if !self.hours.raids.visitors().any(|(player, ..)| player == who.id) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        if self.homing_stone(who.team).is_none() {
             return Err(Refusal::NoSuchThing {});
+        }
+        // An input holds until the next one: who walks on would take the stone's time along.
+        if !self.players.get(who.id).is_some_and(|p| p.input.still()) {
+            return Err(Refusal::Busy {});
         }
         let now = self.tick();
         let hours = &mut self.hours;
-        hours.raids.go_home(&hours.rules, now, who.id)
+        hours.raids.go_home(&hours.rules, now, who.id)?;
+        let ticks = hours.rules.homing.min(u32::MAX.into()) as u32;
+        self.tell(who.id, Event::HomingBegun { ticks });
+        Ok(())
+    }
+
+    /// Runs a change to the world and tells those whose way home it broke off.
+    pub(crate) fn watch_homing<T>(&mut self, change: impl FnOnce(&mut Self) -> T) -> T {
+        let before: Vec<PlayerId> = self.hours.raids.homing().collect();
+        let done = change(self);
+        for player in before {
+            let raids = &self.hours.raids;
+            // Who is out of the raid arrived, fell or was sent home: that is told otherwise.
+            if raids.visitors().any(|(p, ..)| p == player) && raids.homing().all(|p| p != player) {
+                self.tell(player, Event::HomingBroken {});
+            }
+        }
+        done
+    }
+
+    fn is_free(&self, pos: Pos) -> bool {
+        let mut free = true;
+        (&*self.map, &self.building).solids(&body(pos), &mut |_| free = false);
+        free
+    }
+
+    /// Puts somebody who came home by stone beside it: the first side that is free.
+    pub(crate) fn arrive_at_stone(&mut self, player: PlayerId) {
+        let Some(team) = self.players.get(player).map(|p| p.team) else { return };
+        if let Some(stone) = self.homing_stone(team) {
+            let beside = [(0, BESIDE_MM), (BESIDE_MM, 0), (0, -BESIDE_MM), (-BESIDE_MM, 0)].map(|(x, z)| {
+                let (x, z) = (stone.x + x, stone.z + z);
+                Pos::new(x, stone.y.max(self.map.height(x, z)), z)
+            });
+            let free = beside.into_iter().find(|pos| self.is_free(*pos));
+            self.players.put(player, free.unwrap_or(beside[0]));
+            self.stand_free(player);
+        }
+        self.tell(player, Event::CameHome {});
     }
 
     /// Whether this is a portcullis that is down now.
