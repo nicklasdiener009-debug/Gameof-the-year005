@@ -241,6 +241,9 @@ impl Rules {
     }
 
     pub fn new(content: &Content) -> Result<Self, String> {
+        if !content.balance.contains_key("fight_weapon_blunt") {
+            return Self::new(&before_gear(content));
+        }
         let mut rules = Self {
             weapons: Default::default(),
             armour: Default::default(),
@@ -279,6 +282,32 @@ impl Rules {
         rules.sound()?;
         Ok(rules)
     }
+}
+
+/// Old saves carry the content of their day, from before there were weapons and armour: there, every weapon is the
+/// sword and no armour changes anything.
+fn before_gear(content: &Content) -> Content {
+    let mut content = content.clone();
+    let mut put = |id: String, value| content.balance.insert(id, value);
+    put("fight_weapon_blunt".into(), 0);
+    put("fight_weapon_pace_pct".into(), 100);
+    for make in MAKES {
+        for (field, value) in [("cut", 100), ("blunt", 100), ("stab", 100), ("weight", 0)] {
+            put(format!("fight_armour_{make}_{field}_pct"), value);
+        }
+    }
+    let sword: Vec<_> = content
+        .balance
+        .iter()
+        .filter_map(|(id, v)| Some((id.strip_prefix("fight_weapon_")?, *v)))
+        .map(|(f, v)| (f.to_string(), v))
+        .collect();
+    for weapon in &WEAPONS[1..] {
+        for (field, value) in &sword {
+            content.balance.insert(format!("fight_{weapon}_{field}"), *value);
+        }
+    }
+    content
 }
 
 impl Make {
