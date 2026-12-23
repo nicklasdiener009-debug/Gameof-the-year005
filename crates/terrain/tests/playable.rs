@@ -286,6 +286,49 @@ fn lacks(content: &Content, map: &Map) -> Vec<String> {
     lacks
 }
 
+/// The first places of each team lie close to where it appears, clear of what stands there
+/// and apart from each other (`first_places` in the planning map's config). What is wrong,
+/// each in one line.
+fn far_first_places(content: &Content, map: &Map) -> Vec<String> {
+    /// Metres. Farther out than this is the room to build in the middle.
+    const BUILD_ROOM: i64 = 40;
+    let first: [(i64, &[&str]); 2] = [
+        (60, &["iron_ore_vein", "barley_field", "oak_log_grove"]),
+        (130, &["copper_ore_vein", "limestone_vein", "clay_vein", "flax_field"]),
+    ];
+    let mut wrong = vec![];
+    for team in 0..map.starts() {
+        let start = map.start(TeamId(team as _));
+        let site = map.site_at(start.x, start.z);
+        let name = &map.site(site).unwrap().id;
+        for (reach, resources) in first {
+            for id in resources {
+                let resource = content.find_resource(id).unwrap();
+                let flat = |p: Pos| Pos::new(p.x, 0, p.z).distance2(Pos::new(start.x, 0, start.z));
+                let ore = map.deposits().filter(|(_, d)| d.site == site && d.resource == resource);
+                let Some((_, ore)) = ore.min_by_key(|(_, d)| flat(d.pos)) else {
+                    wrong.push(format!("{name} has no {id}"));
+                    continue;
+                };
+                let far = (flat(ore.pos) as f64).sqrt() as i64 / 1000;
+                if !(BUILD_ROOM..=reach).contains(&far) {
+                    wrong.push(format!("{id} of {name} is {far} m from the start, not {BUILD_ROOM} to {reach}"));
+                }
+                // No tree, rock, fence or building where the largest machine for it stands.
+                let extractors = content.machines.iter().filter(|m| m.extracts.contains(&resource));
+                let long = extractors.map(|m| m.size.x.max(m.size.z)).max().unwrap();
+                let space = Box3::standing(ore.pos, Pos::new(long, 4000, long), 0);
+                let mut taken = false;
+                map.solids(&space, &mut |b| taken |= b.high.y > ore.pos.y + STAIR_MM);
+                if taken {
+                    wrong.push(format!("something stands on {id} of {name}"));
+                }
+            }
+        }
+    }
+    wrong
+}
+
 /// The land of the first extraction map, by the numbers of `docs/plan/world-art/map/expedition-check.txt`.
 #[test]
 #[ignore = "needs the map that world/build_abbey.py makes; see above"]
@@ -518,5 +561,6 @@ fn the_real_map_is_playable() {
     let map = Map::from_pack(&content, &std::fs::read(file).unwrap()).unwrap();
     let mut wrong = faults(&content, &map);
     wrong.extend(lacks(&content, &map));
+    wrong.extend(far_first_places(&content, &map));
     assert!(wrong.is_empty(), "{} faults:\n{}", wrong.len(), wrong.join("\n"));
 }

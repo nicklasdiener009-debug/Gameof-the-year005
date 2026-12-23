@@ -53,6 +53,8 @@
 
 **2026-12-22, one sees from afar what a place gives.** All 28 resources that are not trees have their own ground in `FFOre.h`, and fields, pastures, springs and seeps have plants in `FFGrowth.h` that grow only there: barley, flax, herbs, poppies, woad and madder in stands of 13 m around the middle, dropped antlers on hide pastures, tufts of wool, mulberry bushes with cocoons, small pools with reeds, and pools of oil. Nobody bumps into them, so a machine can be built there. A test keeps a look for every resource that a machine digs or gathers.
 
+**2026-12-23, a team's first places lie where it appears.** Every ore place was 210 to 330 m from the start, so a first line needed hundreds of metres of shaft and belt. The best iron, oak and barley of each home site now lie at 55 m, and the best copper, limestone, clay and flax at 120 m, the same for every team; the rest is where it was. The distances are data (`first_places` in the planning map's config), `playable.rs` checks them on the finished map, and `crates/world/tests/first_minute.rs` has two players of every team walk there and gather.
+
 ## Measured on 2026-12-21
 
 4 shared cores at 2.1 GHz, no graphics card. The first map, 147,000 trees and rocks.
