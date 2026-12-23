@@ -77,6 +77,7 @@
     "SetPart": {"silent": "heard as SiteChange.SetPart"},
     "Draw": "sword_draw",
     "Sheathe": "sword_sheathe",
+    "Equip": {"silent": "chosen on a screen; the buttons there are heard"},
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
     "RemoveMany": {"silent": "heard as each removal in the site changes"},
     "Replace": {"silent": "heard as SiteChange.Relay"}
@@ -131,6 +132,7 @@
     "TooManySites": "menu_no"
   },
   "ServerMessage": {
+    "Gear": {"silent": "only says what was chosen"},
     "Welcome": {"silent": "the own arrival is Event.Joined"},
     "Fighters": {"silent": "where swords are; what they do is heard as Event.Struck, Blocked and Clashed"},
     "Health": {"silent": "a number; the blow that changed it is heard as Event.Struck"},
@@ -217,6 +219,7 @@
     "RaidEnded": {"silent": "heard as Event.RaidEnded"}
   },
   "Screen": {
+    "Gear": {"silent": "opened by a button, which is heard"},
     "Build": "menu_open",
     "Machine": "menu_open",
     "Bag": "menu_open",
