@@ -165,7 +165,7 @@ fn two_players_open_the_same_saddlebags() {
     let had = g.stage.players[0].has("plank");
     g.run(30);
     let screen = Screen::Chest(u64::from(horse.0));
-    (0..2).for_each(|who| g.open(who, screen.clone()));
+    (0..2).for_each(|who| g.open(who, screen));
     assert!((0..2).all(|who| g.sees(who, "Give back")));
     let put = json!({"do": "put", "entity": horse.0, "item": "plank", "amount": had});
     assert_eq!(g.send(0, put), json!({"ok": true}));
