@@ -38,6 +38,7 @@ broad_cutter | Broad Cutter | joiner_bench 16 | 6 iron_strap, 2 gear_shaft | 1 b
 fine_cutter | Fine Cutter | joiner_bench 16 | 9 iron_bar, 3 cut_stone | 1 fine_cutter
 linen_bandage | Linen Bandage | shaping_bench 6 | 2 linen_cloth | 5 linen_bandage
 splint | Wooden Splint | joiner_bench 8 | 2 plank, 1 linen_cloth | 2 splint
+casting_salt | Casting Salt | joiner_bench 6 | 2 charcoal, 2 quicklime | 4 casting_salt
 tourniquet | Tourniquet | joiner_bench 10 | 1 woven_belting, 2 peg | 2 tourniquet
 ## stage 2
 coke | Hard Coke | kiln 6 | 4 coal | 3 coke, 1 ~coal_tar

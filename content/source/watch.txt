@@ -43,6 +43,7 @@ fine_cutter | cut | Iron is drawn along whetstones, back and forth, until a thin
 linen_bandage | cut | Cloth runs under a blade, falls into strips, and each strip is rolled up.
 splint | fit | Two short boards are laid together, and cloth is wrapped around them.
 tourniquet | fit | A band is cut to length, looped, and a peg is pushed through the loop.
+casting_salt | mix | Black charcoal and white lime are worked together on the bench into a grey salt.
 alt_bloomery_iron | bake | Ore and charcoal are layered in the kiln, and a glowing lump is raked out and cut into bars.
 alt_smothered_copper | bake | Ore and charcoal glow behind a closed door, and copper runs out at the bottom.
 alt_riven_beam | cut | An iron wedge splits the log along its length, and the halves are trimmed to beams.

@@ -3,7 +3,7 @@
 use crate::World;
 use ff_api::{Audience, Box3, Event, Ground, PlayerId, Solids};
 use ff_base::{wire_struct, Pos, STEPS_PER_SECOND};
-use ff_combat::{arrow_damage, faces, maths, wound, Field, Fighter, Wall, BOW, LOOSED, SHIELD};
+use ff_combat::{arrow_damage, faces, maths, wound, Field, Fighter, Wall, BOW, GALE, LOOSED, SHIELD};
 
 wire_struct! {
     /// An arrow that flies. `speed` is in mm in a second.
@@ -26,7 +26,7 @@ const HALF_MM: i32 = 250;
 const TALL_MM: i32 = 1800;
 
 /// Where the line from `a` to `b` first enters the box, as parts of 2^20 of the line.
-fn enters(a: Pos, b: Pos, low: Pos, high: Pos) -> Option<i64> {
+pub(crate) fn enters(a: Pos, b: Pos, low: Pos, high: Pos) -> Option<i64> {
     let v = |p: Pos| {
         let near = |p: i32, from: i32| (i64::from(p) - i64::from(from)).clamp(-1_000_000, 1_000_000) * 100;
         maths::v(near(p.x, a.x), near(p.y, a.y), near(p.z, a.z))
@@ -37,7 +37,7 @@ fn enters(a: Pos, b: Pos, low: Pos, high: Pos) -> Option<i64> {
     Some(if long.1 == 0 { 0 } else { long.0 * (1 << 20) / long.1 })
 }
 
-fn along(a: Pos, b: Pos, part: i64) -> Pos {
+pub(crate) fn along(a: Pos, b: Pos, part: i64) -> Pos {
     let go = |a: i32, b: i32| (i64::from(a) + (i64::from(b) - i64::from(a)) * part / (1 << 20)) as i32;
     Pos::new(go(a.x, b.x), go(a.y, b.y), go(a.z, b.z))
 }
@@ -46,6 +46,10 @@ impl World {
     /// Whoever let go of a drawn bow in this step sends an arrow.
     pub(crate) fn loose(&mut self, shots: Vec<(PlayerId, Field, Fighter, i64, i64)>) {
         for (by, field, f, yaw, pitch) in shots {
+            if f.gear.weapon >= GALE {
+                self.cast(by, field, f, yaw, pitch);
+                continue;
+            }
             let speed = self.fights.rules.bow.speed_mm_s;
             // no further than the arm goes, whatever a client says
             let limits = &self.fights.rules.limits;
@@ -77,7 +81,7 @@ impl World {
         yaw: i64,
         pitch: i64,
     ) -> Option<(PlayerId, Field, Fighter, i64, i64)> {
-        let now = f.gear.weapon == BOW && !f.bare && f.spent == LOOSED && f.t == 0;
+        let now = (f.gear.weapon == BOW || f.gear.weapon >= GALE) && !f.bare && f.spent == LOOSED && f.t == 0;
         (now).then_some((by, field, *f, yaw, pitch))
     }
 
@@ -99,6 +103,22 @@ impl World {
     /// Whether the arrow is stopped on its way to `to`, with all that follows from it.
     fn meets(&mut self, arrow: Arrow, to: Pos) -> bool {
         let from = arrow.at;
+        let (first, hit) = self.first_met(arrow.by, from, to);
+        let at = match first {
+            Some(part) => along(from, to, part),
+            None if to.y <= self.map.height(to.x, to.z) => to,
+            None => return false,
+        };
+        if let Some(who) = hit {
+            self.strikes(arrow, who, at);
+        }
+        self.events.push((Audience::Place { pos: at }, Event::ArrowStopped { by: arrow.by, pos: at }));
+        true
+    }
+
+    /// What a straight line from `from` to `to` meets first of what is built and who stands there, `by` apart, as parts
+    /// of 2^20 of the line; and who that is, if it is somebody.
+    pub(crate) fn first_met(&self, by: PlayerId, from: Pos, to: Pos) -> (Option<i64>, Option<PlayerId>) {
         let (low, high) = (
             Pos::new(from.x.min(to.x), from.y.min(to.y), from.z.min(to.z)),
             Pos::new(from.x.max(to.x), from.y.max(to.y), from.z.max(to.z)),
@@ -113,7 +133,7 @@ impl World {
         let mut hit = None;
         for (id, p) in self.players.all() {
             let outside = self.expedition.as_ref().is_some_and(|e| e.round.pocket(id).is_none());
-            if id == arrow.by || p.put_away || outside || self.fights.has_fallen(id) || riders.contains(&id) {
+            if id == by || p.put_away || outside || self.fights.has_fallen(id) || riders.contains(&id) {
                 continue;
             }
             let low = p.pos.plus(Pos::new(-HALF_MM, 0, -HALF_MM));
@@ -123,52 +143,27 @@ impl World {
                 hit = Some(id);
             }
         }
-        let at = match first {
-            Some(part) => along(from, to, part),
-            None if to.y <= self.map.height(to.x, to.z) => to,
-            None => return false,
-        };
-        if let Some(who) = hit {
-            self.strikes(arrow, who, at);
-        }
-        self.events.push((Audience::Place { pos: at }, Event::ArrowStopped { by: arrow.by, pos: at }));
-        true
+        (first, hit)
     }
 
-    fn strikes(&mut self, arrow: Arrow, who: PlayerId, at: Pos) {
-        let Some(player) = self.players.get(who) else { return };
-        let (feet, rules) = (player.pos.y, &self.fights.rules);
-        let part = match at.y.saturating_sub(feet) {
-            1500.. => 0,
-            1150.. => 1,
-            900.. => 2,
-            _ => 5,
-        };
-        let by = arrow.by;
+    /// Whoever a shot or a spell meets: their place in a fight, if they are in one, and how they stand.
+    pub(crate) fn meet(&self, who: PlayerId) -> Option<(Option<(usize, usize)>, Fighter)> {
+        let player = self.players.get(who)?;
         let place = self.fights.place(who);
-        let mut struck = match place {
+        let struck = match place {
             Some((g, i)) => self.fights.groups[g].fight.fighters[i],
             None => self.fights.newcomer(who, player, &Field { middle: player.pos }),
         };
-        // where it comes from, seen from the one it meets
-        let from = (struck.x + i64::from(arrow.speed.x), struck.z - i64::from(arrow.speed.z));
-        if !struck.bare && struck.gear.weapon == SHIELD && struck.guard > 0 && faces(rules, &struck, from) {
-            self.events.push((Audience::Place { pos: at }, Event::Blocked { by, who, parry: false, pos: at }));
-            return;
-        }
-        let mut archer = Fighter::new(rules, 0);
-        archer.gear = self.fights.gear(by);
-        archer.gear.weapon = BOW;
-        let takes = self.takes_life(by, who);
-        let damage = if takes {
-            let rules = &self.fights.rules;
-            // no arrow takes half of a whole life
-            arrow_damage(rules, &archer, &struck, part).min(rules.life * 45)
-        } else {
-            0
-        };
-        let way = maths::v(-i64::from(arrow.speed.x), 0, i64::from(arrow.speed.z));
-        let died = damage > 0 && wound(&self.fights.rules, &mut struck, part, damage, way);
+        Some((place, struck))
+    }
+
+    /// Keeps how they are after it, and everything that follows from a blow of `by` on `who`.
+    pub(crate) fn blow_done(
+        &mut self,
+        (by, who, at): (PlayerId, PlayerId, Pos),
+        (place, struck): (Option<(usize, usize)>, Fighter),
+        (part, damage, died): (usize, i64, bool),
+    ) {
         if let Some((g, i)) = place {
             self.fights.groups[g].fight.fighters[i] = struck;
         }
@@ -194,5 +189,38 @@ impl World {
                 self.raider_fell(who);
             }
         }
+    }
+
+    fn strikes(&mut self, arrow: Arrow, who: PlayerId, at: Pos) {
+        let Some(feet) = self.players.get(who).map(|p| p.pos.y) else { return };
+        let Some((place, mut struck)) = self.meet(who) else { return };
+        let rules = &self.fights.rules;
+        let part = match at.y.saturating_sub(feet) {
+            1500.. => 0,
+            1150.. => 1,
+            900.. => 2,
+            _ => 5,
+        };
+        let by = arrow.by;
+        // where it comes from, seen from the one it meets
+        let from = (struck.x + i64::from(arrow.speed.x), struck.z - i64::from(arrow.speed.z));
+        if !struck.bare && struck.gear.weapon == SHIELD && struck.guard > 0 && faces(rules, &struck, from) {
+            self.events.push((Audience::Place { pos: at }, Event::Blocked { by, who, parry: false, pos: at }));
+            return;
+        }
+        let mut archer = Fighter::new(rules, 0);
+        archer.gear = self.fights.gear(by);
+        archer.gear.weapon = BOW;
+        let damage = if self.takes_life(by, who) {
+            let rules = &self.fights.rules;
+            // no arrow takes half of a whole life
+            arrow_damage(rules, &archer, &struck, part).min(rules.life * 45)
+        } else {
+            0
+        };
+        let way = maths::v(-i64::from(arrow.speed.x), 0, i64::from(arrow.speed.z));
+        // also one that only pushes breaks what was begun
+        let died = wound(&self.fights.rules, &mut struck, part, damage, way);
+        self.blow_done((by, who, at), (place, struck), (part, damage, died));
     }
 }

@@ -95,6 +95,10 @@
      "amount": 11
     },
     {
+     "item": "casting_salt",
+     "amount": 11
+    },
+    {
      "item": "charcoal",
      "amount": 11
     },
@@ -108,10 +112,6 @@
     },
     {
      "item": "cut_stone",
-     "amount": 11
-    },
-    {
-     "item": "flax_fibre",
      "amount": 11
     }
    ],
@@ -148,6 +148,10 @@
      "amount": 20
     },
     {
+     "item": "casting_salt",
+     "amount": 20
+    },
+    {
      "item": "charcoal",
      "amount": 20
     },
@@ -161,10 +165,6 @@
     },
     {
      "item": "cut_stone",
-     "amount": 20
-    },
-    {
-     "item": "flax_fibre",
      "amount": 20
     }
    ],
@@ -209,6 +209,10 @@
      "amount": 30
     },
     {
+     "item": "casting_salt",
+     "amount": 30
+    },
+    {
      "item": "charcoal",
      "amount": 30
     },
@@ -222,10 +226,6 @@
     },
     {
      "item": "cut_stone",
-     "amount": 30
-    },
-    {
-     "item": "flax_fibre",
      "amount": 30
     }
    ],

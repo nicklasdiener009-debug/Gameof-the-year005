@@ -141,6 +141,7 @@ for sec, c, n in rows("recipes.txt"):
         items[i] = {"id":i,"name":name,"form":"liquid" if liq else "solid","stage":SID[st-1],"category":"liquid" if liq else CAT[m]}
         if not liq: items[i]["stack"] = 1 if m=="masters_hall" else 50 if m=="grand_workshop" or i=="goods_cart" else 100
         if i in TREAT: items[i].update(category="treatment", stack=20)
+        if i == "casting_salt": items[i].update(category="reagent")   # used up by spells
         if i in PARTS: items[i].update(category="machine_part", stack=20)
     k = {"by_hand":True} if i in HAND else {}
     recipe(i,name,st,[m],int(t),parts(a),outs,**k)

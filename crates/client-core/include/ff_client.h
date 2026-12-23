@@ -372,7 +372,8 @@ typedef struct FfSword {
     float side;         /* from where on the clock a strike comes or a guard covers, in degrees: 0 above,
                          * 90 right, -90 left, seen by whoever holds the sword */
     uint32_t own;       /* 1 for the player's own, which obeys at once. It is the first one */
-    uint32_t weapon;    /* 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 sword and shield */
+    uint32_t weapon;    /* 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 sword and shield,
+                         * 7 gale, 8 frost, 9 ember staff */
     uint32_t armour[3]; /* head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate */
 } FfSword;
 
@@ -382,7 +383,11 @@ enum {
     FF_CLASHED = 4,   /* by, at: two blades, or a blade and a wall */
     FF_FELL = 5,      /* by, who */
     FF_GOT_UP = 6,    /* who */
-    FF_NEW_BREATH = 7 /* who; damage is the life that came back, 0 for others */
+    FF_NEW_BREATH = 7, /* who; damage is the life that came back, 0 for others */
+    FF_CHANTING = 8,   /* by, at: a spell is being called */
+    FF_SPELL_AIMED = 9, /* by, at: a mark lies; part is the spell, 0 to 2 */
+    FF_SPELL_BURST = 10, /* by, at; who is how many it met, part the spell */
+    FF_SPELL_BROKEN = 11 /* by, at: the call is lost */
 };
 
 typedef struct FfBlow {
@@ -403,6 +408,15 @@ typedef struct FfArrow {
     FfPoint way;  /* where it flies, in metres a second */
 } FfArrow;
 
+/* The mark of a spell that has not burst yet. */
+typedef struct FfSpell {
+    uint32_t by;
+    uint32_t spell; /* 0 gale, 1 frost, 2 ember */
+    FfPoint at;     /* the middle of the mark */
+    float radius;   /* in metres */
+    float left;     /* seconds until it bursts */
+} FfSpell;
+
 /* Everything about fights. */
 typedef struct FfFights {
     uint32_t size;
@@ -417,6 +431,8 @@ typedef struct FfFights {
     float gets_up_in;      /* seconds until then */
     const FfArrow *arrows; /* all in the air */
     size_t arrow_count;
+    const FfSpell *spells; /* all marks that lie */
+    size_t spell_count;
 } FfFights;
 
 /* What there is to draw. Grows only at its end; `size` says how much is there. */

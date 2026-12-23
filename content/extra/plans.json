@@ -840,6 +840,38 @@
   ]
  },
  {
+  "id": "plan_casting_salt",
+  "name": "Plan: Casting Salt",
+  "stage": "settlement",
+  "makes": "casting_salt",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "casting_salt",
+    "count": 3
+   },
+   {
+    "recipe": "charcoal",
+    "count": 2
+   },
+   {
+    "recipe": "quicklime",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "oak_log",
+    "per_min": 60.0
+   },
+   {
+    "item": "limestone",
+    "per_min": 80.0
+   }
+  ]
+ },
+ {
   "id": "plan_tourniquet",
   "name": "Plan: Tourniquet",
   "stage": "settlement",

@@ -327,6 +327,12 @@ impl Client {
         self.view.content.balance.get("fight_bow_drop_mm_s2").map_or(9810, |n| *n as i32)
     }
 
+    /// How far the burst of this spell reaches.
+    pub(crate) fn spell_radius_mm(&self, spell: u8) -> i32 {
+        let name = ["gale", "frost", "ember"].get(usize::from(spell)).copied().unwrap_or("gale");
+        self.view.content.balance.get(&format!("fight_{name}_radius_mm")).map_or(2000, |n| *n as i32)
+    }
+
     pub fn health(&self) -> &Health {
         &self.view.health
     }

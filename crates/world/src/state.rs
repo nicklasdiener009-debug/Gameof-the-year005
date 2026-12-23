@@ -37,11 +37,13 @@ const ROUND: u32 = 14;
 const GEAR: u32 = 15;
 /// Arrows in the air. Only there when there are some.
 const ARROWS: u32 = 19;
+/// Spells on their way. Only there when there are some.
+const SPELLS: u32 = 23;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 15] = [
+const LAYOUTS: [(u32, u16); 16] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -57,8 +59,9 @@ const LAYOUTS: [(u32, u16); 15] = [
     (ROUND, 1),
     (GEAR, 1),
     (ARROWS, 1),
+    (SPELLS, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 6;
+const SITES_FROM: usize = LAYOUTS.len() - 7;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -112,6 +115,7 @@ impl World {
             self.expedition.is_some(),
             self.fights.has_gear(),
             !self.fights.arrows().is_empty(),
+            !self.fights.spells().is_empty(),
         ];
         (0..there.len()).filter(|i| there[*i]).map(|i| SITES_FROM + 1 + i).collect()
     }
@@ -148,6 +152,7 @@ impl World {
             FIGHTS => self.fights.write(out),
             GEAR => self.fights.write_gear(out),
             ARROWS => self.fights.write_arrows(out),
+            SPELLS => self.fights.write_spells(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
@@ -175,6 +180,7 @@ impl World {
         let parcels = parts.remove(&(PARCELS, 0));
         let gear = parts.remove(&(GEAR, 0));
         let arrows = parts.remove(&(ARROWS, 0));
+        let spells = parts.remove(&(SPELLS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -212,6 +218,9 @@ impl World {
         }
         if let Some(bytes) = arrows {
             read("arrows", bytes, None, |r| world.fights.read_arrows(step, r))?;
+        }
+        if let Some(bytes) = spells {
+            read("spells", bytes, None, |r| world.fights.read_spells(step, r))?;
         }
         world.break_again();
         if let Some(bytes) = trips {

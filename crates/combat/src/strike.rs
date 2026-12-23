@@ -1,7 +1,7 @@
 //! The rules of a strike and a guard: which part comes next, and what each one leads to.
 use crate::fighter::*;
 use crate::maths::*;
-use crate::numbers::Rules;
+use crate::numbers::{Rules, Spell};
 
 fn load_pose(side: i64, stab: bool) -> [i64; 2] {
     let (s, c) = (sin(side), cos(side));
@@ -148,8 +148,8 @@ pub const LOOSED: i64 = 2;
 fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     let k = &r.strike;
     let (hit, guard) = (i.buttons & POWER != 0, i.buttons & BRACE != 0);
-    if r.is_bow(f) && f.phase != OPEN {
-        return draw_bow(r, f, i);
+    if let Some(ready) = r.readies(f).filter(|_| f.phase != OPEN) {
+        return draw_bow(r, f, i, ready);
     }
     match f.phase {
         FREE => {
@@ -209,16 +209,16 @@ fn next_phase(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     }
 }
 
-/// A bow is drawn as long as strike is held and looses when it is let go. Let go too early, or guard, and it goes
-/// down again. A full draw that leaves the string is marked with `LOOSED` in `spent`.
-fn draw_bow(r: &Rules, f: &mut Fighter, i: &Input) {
+/// A bow is drawn as long as strike is held and looses when it is let go; a staff's spell is called the same way. Let
+/// go too early, or guard, and it goes down again. A full one that is let go is marked with `LOOSED` in `spent`.
+fn draw_bow(r: &Rules, f: &mut Fighter, i: &Input, (draw, reload, cost): (i64, i64, i64)) {
     let (hit, down) = (i.buttons & POWER != 0, i.buttons & BRACE != 0);
-    let cost = r.bow.cost * 1000;
+    let cost = cost * 1000;
     match f.phase {
         FREE if hit && !down && f.stamina >= cost => {
             f.stab = true;
             f.enter(WIND);
-            f.spent = -r.bow.draw_steps;
+            f.spent = -draw;
         }
         WIND if down || !hit && f.t < -f.spent => {
             f.enter(FREE);
@@ -231,7 +231,7 @@ fn draw_bow(r: &Rules, f: &mut Fighter, i: &Input) {
             f.spent = LOOSED;
         }
         // only after a shot is a new arrow to be nocked
-        RECOVER if f.t >= if f.spent == LOOSED { r.bow.reload_steps } else { r.strike.recover } => {
+        RECOVER if f.t >= if f.spent == LOOSED { reload } else { r.strike.recover } => {
             f.enter(FREE);
             f.spent = 0;
         }
@@ -277,7 +277,7 @@ fn raise_guard(r: &Rules, f: &mut Fighter, i: &Input, side: Option<i64>) {
     } else if f.beat > 0 {
         f.beat += 1;
     }
-    if f.phase == FREE && i.buttons & BRACE != 0 && !r.is_bow(f) {
+    if f.phase == FREE && i.buttons & BRACE != 0 && r.readies(f).is_none() {
         if f.guard == 0 {
             f.guard_side = side.unwrap_or(f.guard_side);
         }
@@ -323,7 +323,7 @@ fn place(r: &Rules, f: &Fighter, i: &Input) -> Plan {
     };
     let lift = if f.stab { 0 } else { height(arms.lift, arms.sink, f.side) };
     match f.phase {
-        WIND if r.is_bow(f) => plan(wish, arms.pull_back, strong, 0),
+        WIND if r.readies(f).is_some() => plan(wish, arms.pull_back, strong, 0),
         WIND => {
             let speed = [0, 1].map(|x| (end[x] - load[x]) / 90);
             let reach = if f.stab { arms.pull_back } else { arms.pull_back / 2 };
@@ -417,6 +417,8 @@ pub fn legs(r: &Rules, f: &mut Fighter, i: &Input) {
     }
     let leg = f.leg(r) * r.light(f) / 100 * r.weapon(f).step_pct / 100
         * match f.phase {
+            // whoever calls a spell all but stands
+            WIND if r.spell(f).is_some() => 30,
             WIND => 80,
             SWING => 75,
             OPEN => 40,
@@ -473,6 +475,27 @@ pub fn toward(a: i64, b: i64, by: i64) -> i64 {
 /// What an arrow of `by` takes from this part. It goes in like a thrust.
 pub fn arrow_damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
     damage(r, &Fighter { stab: true, ..*by }, struck, part)
+}
+/// What the spell of `by`'s staff takes from this part, in hundredths of a point.
+pub fn spell_damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
+    damage(r, &Fighter { stab: false, ..*by }, struck, part)
+}
+/// Server only: a spell bursts by somebody. It breaks what they have begun as any blow does, pushes them away from its
+/// middle (`away`) and staggers them. A strike that is committed goes on. Returns true if this killed.
+pub fn burst(r: &Rules, struck: &mut Fighter, spell: &Spell, damage: i64, away: V3) -> bool {
+    let died = wound(r, struck, 1, damage, away);
+    if died || !struck.alive || struck.bare {
+        return died;
+    }
+    let h = hyp(away.x, away.z).max(1);
+    let push = spell.push_mm_s * MM;
+    struck.push(r, away.x * push / h, away.z * push / h);
+    if spell.chill_steps > 0 && struck.phase != SWING {
+        struck.enter(OPEN);
+        struck.spent = 0;
+        struck.t = (r.strike.broken - spell.chill_steps).max(-100);
+    }
+    false
 }
 /// What a blow of `by` on this part takes, in hundredths of a point.
 pub fn damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {

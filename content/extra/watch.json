@@ -563,6 +563,20 @@
     "splint"
    ]
   },
+  "casting_salt": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "mix",
+   "line": "Black charcoal and white lime are worked together on the bench into a grey salt.",
+   "in": [
+    "charcoal",
+    "quicklime"
+   ],
+   "out": [
+    "casting_salt"
+   ]
+  },
   "tourniquet": {
    "machines": [
     "joiner_bench"

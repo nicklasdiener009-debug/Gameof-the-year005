@@ -81,5 +81,14 @@ wire_enum! {
         71 Loosed { by: PlayerId, pos: Pos, speed: Pos },
         /// The oldest arrow of `by` near this place is gone: it met a wall, the ground or somebody.
         72 ArrowStopped { by: PlayerId, pos: Pos },
+        /// Somebody at this place has begun to call a spell.
+        76 Chanting { by: PlayerId, pos: Pos },
+        /// A spell is on its way: its mark lies at this place and bursts in so many steps. `spell` counts the staves,
+        /// from the first.
+        77 SpellAimed { by: PlayerId, pos: Pos, spell: u8, steps: u16 },
+        /// The mark of `by` at this place has burst and met so many.
+        78 SpellBurst { by: PlayerId, pos: Pos, spell: u8, met: u8 },
+        /// A spell that was begun is lost: broken off, or there was no casting salt for it.
+        79 SpellBroken { by: PlayerId, pos: Pos },
     }
 }

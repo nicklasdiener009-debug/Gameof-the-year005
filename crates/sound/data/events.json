@@ -38,6 +38,10 @@
     "GotUp": "armour_leather",
     "Loosed": "bow_loose",
     "ArrowStopped": "arrow_miss",
+    "Chanting": "sorcery_cast",
+    "SpellAimed": "sorcery_warn",
+    "SpellBurst": ["sorcery_miss", "hit_spell"],
+    "SpellBroken": "sorcery_broken",
     "NewBreath": "breath"
   },
   "PlayerCommand": {

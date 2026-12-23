@@ -1179,7 +1179,11 @@ impl FfClient {
                 | Event::GotUp { .. }
                 | Event::NewBreath { .. }
                 | Event::Loosed { .. }
-                | Event::ArrowStopped { .. } => return,
+                | Event::ArrowStopped { .. }
+                | Event::Chanting { .. }
+                | Event::SpellAimed { .. }
+                | Event::SpellBurst { .. }
+                | Event::SpellBroken { .. } => return,
                 // No world sends these yet. They get notes of their own together with the raids.
                 Event::SignedUp { .. }
                 | Event::SignUpClosed { .. }

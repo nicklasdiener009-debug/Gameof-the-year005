@@ -20,6 +20,7 @@ mod raiders;
 mod raids;
 mod round;
 mod sites;
+mod spells;
 mod state;
 mod travel;
 

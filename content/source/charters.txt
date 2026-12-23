@@ -18,7 +18,7 @@ Into the Saddle | 40 linen_cloth, 60 rope, 60 fodder | | | riding_horse
 Strong Frames | 80 timber_frame, 400 nail, 200 iron_strap | iron_fitting, braced_frame | |
 Faster Belts | 60 belt_roller, 40 woven_belting, 40 braced_frame | | | belt_2, lift_2
 Choice of Tools | 40 gear_shaft, 80 iron_strap, 60 cut_stone | broad_cutter, fine_cutter | |
-Field Dressings | 60 linen_cloth, 40 woven_belting, 100 plank | linen_bandage, splint, tourniquet | |
+Field Dressings | 60 linen_cloth, 40 woven_belting, 100 plank | linen_bandage, splint, tourniquet, casting_salt | |
 Great Foundations | 100 braced_frame, 300 mortar, 400 brick, 40 gear_shaft | brick_panel, foundation_course, windlass, builders_hoist | market_hall, expedition_gate, palisade, wall_store |
 ## stage 2
 Carts and Roads | 100 gear_shaft, 120 braced_frame, 40 windlass | cart_wheel, goods_cart | cart_stop | cart

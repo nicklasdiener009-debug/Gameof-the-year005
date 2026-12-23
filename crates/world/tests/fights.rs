@@ -5,7 +5,7 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::Pos;
-use ff_combat::{side_of, BOW, BRACE, DODGE, POWER, RECOVER, SHIELD, SWING};
+use ff_combat::{side_of, BOW, BRACE, DODGE, GALE, OPEN, POWER, RECOVER, SHIELD, SWING};
 use ff_world::World;
 use std::collections::BTreeSet;
 
@@ -550,4 +550,113 @@ fn an_arrow_flies_and_a_shield_stops_it() {
     assert!(d.events.iter().any(|e| matches!(e, Event::Blocked { who, .. } if *who == d.b)), "{:?}", d.events);
     assert!(d.w.fights().arrows().is_empty());
     assert!(d.life(d.b) >= life);
+}
+
+/// `a` holds a staff against `b`, who stands so far north, and both have it drawn.
+fn sorcery(stave: u8, salt: u32, north: i32) -> Duel {
+    let mut d = Duel::new(true);
+    let at = pos(&d.w, d.a);
+    walk(&mut d.w, d.b, at.x, at.z + north);
+    d.act(d.a, PlayerCommand::Equip { gear: [stave, 0, 0, 0] }).unwrap();
+    if salt > 0 {
+        let c = d.w.content();
+        let recipe = c.find_recipe("~casting_salt").unwrap();
+        d.act(d.a, PlayerCommand::CraftByHand { recipe, times: 1 }).unwrap();
+        d.run(60);
+    }
+    d.act(d.a, PlayerCommand::Draw {}).unwrap();
+    d.act(d.b, PlayerCommand::Draw {}).unwrap();
+    d.run(150);
+    d.events.clear();
+    d
+}
+
+/// Looks at the ground by `b`'s feet.
+const DOWN: (i32, i32) = (0, -14_000);
+
+/// `a` holds strike for `held` steps and lets go.
+fn call(d: &mut Duel, held: u32, steps: u32) {
+    for n in 0..steps {
+        let buttons = if n < held { POWER } else { 0 };
+        let command = wish(&d.w, 0, DOWN, buttons, 0);
+        d.act(d.a, command).unwrap();
+        d.run(1);
+    }
+}
+
+fn salt_of(d: &Duel) -> u32 {
+    let item = d.w.content().find_item("casting_salt").unwrap();
+    d.w.players().get(d.a).unwrap().bag.count(item)
+}
+
+#[test]
+fn a_spell_warns_then_bursts_and_uses_salt() {
+    let mut d = sorcery(GALE + 2, 2, 6000);
+    let before = salt_of(&d);
+    call(&mut d, 100, 110);
+    let aimed = d.events.iter().find_map(|e| match *e {
+        Event::SpellAimed { by, pos, spell: 2, steps } if by == d.a => Some((pos, steps)),
+        _ => None,
+    });
+    let (mark, warns) = aimed.unwrap_or_else(|| panic!("{:?}", d.events));
+    assert!(mark.distance(pos(&d.w, d.b)) < 1500, "{mark:?} {:?}", pos(&d.w, d.b));
+    assert!(d.events.iter().any(|e| matches!(e, Event::Chanting { by, .. } if *by == d.a)));
+    assert_eq!(salt_of(&d), before - 2);
+    // nothing happens before the mark has warned, and it is saved while it lies
+    assert_eq!(d.life(d.b), 100_000);
+    assert!(!d.w.fights().spells().is_empty() && warns >= 30);
+    let again = World::from_sections(d.w.content().clone(), d.w.map().clone(), &d.w.sections()).unwrap();
+    assert_eq!(again.fights().spells(), d.w.fights().spells());
+    d.run(u32::from(warns));
+    assert!(d.events.iter().any(|e| matches!(e, Event::SpellBurst { met: 1, .. })), "{:?}", d.events);
+    let life = d.life(d.b);
+    assert!(life < 100_000 && life > 55_000, "{life}");
+    assert!(d.w.fights().spells().is_empty());
+}
+
+#[test]
+fn a_blow_breaks_the_call_and_without_salt_nothing_comes() {
+    // no salt: the call is lost when let go
+    let mut d = sorcery(GALE + 1, 0, 6000);
+    call(&mut d, 90, 100);
+    assert!(d.events.iter().any(|e| matches!(e, Event::SpellBroken { .. })), "{:?}", d.events);
+    assert!(!d.events.iter().any(|e| matches!(e, Event::SpellAimed { .. })));
+
+    // struck while calling: lost, and the salt is kept
+    let mut d = sorcery(GALE, 1, 1100);
+    let before = salt_of(&d);
+    d.events.clear();
+    for n in 0..100 {
+        let buttons = if n < 20 { POWER } else { 0 };
+        let command = wish(&d.w, SOUTH, LEFT, buttons, 0);
+        d.act(d.b, command).unwrap();
+        let command = wish(&d.w, 0, DOWN, POWER, 0);
+        d.act(d.a, command).unwrap();
+        d.run(1);
+        if d.events.iter().any(|e| matches!(e, Event::SpellBroken { .. })) {
+            break;
+        }
+    }
+    assert!(d.events.iter().any(|e| matches!(e, Event::Struck { who, .. } if *who == d.a)), "{:?}", d.events);
+    assert!(d.events.iter().any(|e| matches!(e, Event::SpellBroken { by, .. } if *by == d.a)));
+    assert_eq!(salt_of(&d), before);
+}
+
+#[test]
+fn gale_throws_back_and_frost_staggers() {
+    for (stave, gale) in [(GALE, true), (GALE + 1, false)] {
+        let mut d = sorcery(stave, 1, 6000);
+        call(&mut d, 80, 85);
+        let before = pos(&d.w, d.b);
+        let mut reeled = 0;
+        for _ in 0..180 {
+            d.run(1);
+            reeled += u32::from(d.w.fights().fighter(d.b).is_some_and(|f| f.phase == OPEN));
+        }
+        let moved = pos(&d.w, d.b).distance(before);
+        if gale {
+            assert!(moved > 250, "{moved}");
+        }
+        assert!(reeled >= if gale { 20 } else { 60 }, "{reeled}");
+    }
 }

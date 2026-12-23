@@ -271,3 +271,32 @@ fn an_arrow_is_told_to_both() {
         assert!(one.heard(|e| matches!(e, Event::Struck { by, who, .. } if (*by, *who) == (a.id, b.id))));
     }
 }
+
+#[test]
+fn a_spell_is_seen_coming_by_both() {
+    let mut content = easy_content();
+    content.balance.insert("fight_wounds_at_home".into(), 1);
+    content.balance.insert("fight_gale_salt".into(), 0);
+    let mut s = Stage::with("sorcery", FAST, content);
+    let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
+    a.raw.command(1, PlayerCommand::Equip { gear: [ff_combat::GALE, 0, 0, 0] });
+    a.raw.command(2, PlayerCommand::Draw {});
+    b.raw.command(1, PlayerCommand::Draw {});
+    // both walk towards each other, then Ada calls a spell onto the ground before Eve
+    for n in 0..3000 {
+        let world = &s.server().game().world;
+        let at = |id| world.players().get(id).unwrap().pos;
+        let near = at(a.id).distance(at(b.id)) < 6000 && world.fights().is_armed(a.id);
+        let buttons = if near && n % 200 < 120 { POWER } else { 0 };
+        both(&mut s, &mut a, &mut b, ((0, -14_000), buttons), (REST, 0));
+        if b.heard(|e| matches!(e, Event::Struck { .. })) {
+            break;
+        }
+    }
+    for one in [&a, &b] {
+        assert!(one.heard(|e| matches!(e, Event::Chanting { by, .. } if *by == a.id)));
+        assert!(one.heard(|e| matches!(e, Event::SpellAimed { by, spell: 0, .. } if *by == a.id)));
+        assert!(one.heard(|e| matches!(e, Event::SpellBurst { by, .. } if *by == a.id)));
+        assert!(one.heard(|e| matches!(e, Event::Struck { by, who, .. } if (*by, *who) == (a.id, b.id))));
+    }
+}

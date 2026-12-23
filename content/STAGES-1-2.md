@@ -338,6 +338,7 @@ Your cloth line can look after people too. Wounds need different things, so carr
 | Linen Bandage (also by hand) | Shaping Bench | 20 Linen Cloth | 50 Linen Bandage |
 | Wooden Splint (also by hand) | Joiner's Bench | 15 Plank, 7.5 Linen Cloth | 15 Wooden Splint |
 | Tourniquet | Joiner's Bench | 6 Woven Belting, 12 Oak Peg | 12 Tourniquet |
+| Casting Salt | Joiner's Bench | 20 Charcoal, 20 Quicklime | 40 Casting Salt |
 
 ### 1.17 Great Foundations
 

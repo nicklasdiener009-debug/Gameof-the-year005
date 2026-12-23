@@ -6,6 +6,7 @@
 
 use crate::arrows::{Arrow, MOST_ARROWS};
 use crate::commands::Who;
+use crate::spells::{Cast, MOST_SPELLS};
 use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
@@ -93,6 +94,8 @@ pub struct Fights {
     gear: BTreeMap<PlayerId, Gear>,
     /// What is in the air. Saved in a section of its own.
     pub(crate) arrows: Vec<Arrow>,
+    /// Spells whose marks lie and have not burst yet. Saved in a section of its own.
+    pub(crate) spells: Vec<Cast>,
 }
 
 impl Fights {
@@ -106,6 +109,7 @@ impl Fights {
             fallen: BTreeMap::new(),
             gear: BTreeMap::new(),
             arrows: vec![],
+            spells: vec![],
         })
     }
 
@@ -347,6 +351,20 @@ impl Fights {
         good.then_some(()).ok_or(Bad::Value)
     }
 
+    pub fn spells(&self) -> &[Cast] {
+        &self.spells
+    }
+    pub(crate) fn write_spells(&self, out: &mut Vec<u8>) {
+        self.spells.put(out);
+    }
+    pub(crate) fn read_spells(&mut self, step: u64, r: &mut Reader) -> Result<(), Bad> {
+        self.spells = Wire::get(r)?;
+        let good = !self.spells.is_empty()
+            && self.spells.len() <= MOST_SPELLS
+            && self.spells.iter().all(|s| usize::from(s.spell) < self.rules.spells.len() && s.born <= step);
+        good.then_some(()).ok_or(Bad::Value)
+    }
+
     /// Comes after `read`: the fights learn again what everybody in them holds and wears.
     pub(crate) fn read_gear(&mut self, r: &mut Reader) -> Result<(), Bad> {
         let list: Vec<(PlayerId, [u8; 4])> = Wire::get(r)?;
@@ -376,6 +394,7 @@ impl Fights {
             fallen: <_>::default(),
             gear: <_>::default(),
             arrows: vec![],
+            spells: vec![],
         };
         let mut seen = BTreeSet::new();
         for _ in 0..r.length()? {
@@ -416,7 +435,7 @@ impl Fights {
     /// Everybody of whom something is known here.
     pub(crate) fn everybody(&self) -> impl Iterator<Item = PlayerId> + '_ {
         let known = self.wishes.keys().chain(self.hurt.keys()).chain(self.fallen.keys()).chain(self.gear.keys());
-        let known = known.chain(self.arrows.iter().map(|a| &a.by));
+        let known = known.chain(self.arrows.iter().map(|a| &a.by)).chain(self.spells.iter().map(|s| &s.by));
         self.groups.iter().flat_map(|g| &g.who).chain(known).copied()
     }
 }
@@ -519,13 +538,14 @@ impl World {
     pub(crate) fn fight(&mut self) {
         self.get_up();
         let fights = &self.fights;
-        if fights.groups.is_empty() && fights.hurt.is_empty() && fights.arrows.is_empty() {
+        if fights.groups.is_empty() && fights.hurt.is_empty() && fights.arrows.is_empty() && fights.spells.is_empty() {
             return;
         }
         if !fights.groups.is_empty() && self.step.is_multiple_of(LOOK_STEPS) {
             self.put_away_swords();
             self.look_around(None);
         }
+        let chanting = self.chanting();
         let mut fights = std::mem::take(&mut self.fights.groups);
         let began = self.fights.began;
         let mut fell = Vec::new();
@@ -548,6 +568,8 @@ impl World {
             }
         }
         self.fly();
+        self.burst_spells();
+        self.hear_chants(chanting);
         if self.step.is_multiple_of(STEPS_PER_SECOND) {
             let (after, whole) = (self.number("fight_heal_after_s", 10), self.number("fight_heal_s", 60));
             let raiders: BTreeSet<PlayerId> = self.hours.raids.visitors().map(|(player, ..)| player).collect();

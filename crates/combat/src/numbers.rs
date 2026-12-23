@@ -46,6 +46,22 @@ numbers! {
         life_steps,
         cost,
     }
+    /// One spell: how long it takes to call, how long its mark warns, how wide it bursts, how hard it pushes, for how
+    /// long it staggers, and what it costs in breath and casting salt.
+    Spell "spell" {
+        cast_steps,
+        warn_steps,
+        radius_mm,
+        push_mm_s,
+        chill_steps,
+        cost,
+        salt,
+    }
+    /// What all spells share: how far off they can be laid and how long it takes to begin the next.
+    Casting "spell" {
+        range_mm,
+        reload_steps,
+    }
     /// What a piece of armour lets through of each kind of blow, and what its weight costs in speed and breath,
     /// all in percent.
     Make "armour" {
@@ -193,10 +209,13 @@ numbers! {
 pub const PARTS_OF_BODY: [&str; 7] = ["head", "chest", "belly", "left_arm", "right_arm", "left_leg", "right_leg"];
 
 /// The weapons, as `Gear::weapon` counts them, by their names in the balance data.
-pub const WEAPONS: [&str; 7] = ["weapon", "axe", "mace", "dagger", "fists", "bow", "shield"];
+pub const WEAPONS: [&str; 10] =
+    ["weapon", "axe", "mace", "dagger", "fists", "bow", "shield", "gale", "frost", "ember"];
 /// The two that do more than strike.
 pub const BOW: u8 = 5;
 pub const SHIELD: u8 = 6;
+/// The first of the three staves; each casts its own spell.
+pub const GALE: u8 = 7;
 /// The makes of armour, as `Gear::armour` counts them.
 pub const MAKES: [&str; 4] = ["work", "padded", "riveted", "plate"];
 /// The piece that covers each part of the body: head, body or limbs.
@@ -204,8 +223,11 @@ const PIECE: [usize; 7] = [0, 1, 1, 2, 2, 2, 2];
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Rules {
-    pub weapons: [Weapon; 7],
+    pub weapons: [Weapon; 10],
     pub bow: Bow,
+    /// Those of the staves, from `GALE` on.
+    pub spells: [Spell; 3],
+    pub casting: Casting,
     pub armour: [Make; 4],
     pub strength_pct: Strength,
     pub limits: Limits,
@@ -256,7 +278,7 @@ impl Rules {
     }
 
     pub fn new(content: &Content) -> Result<Self, String> {
-        if !content.balance.contains_key("fight_bow_draw_steps") {
+        if !content.balance.contains_key("fight_ember_salt") {
             return Self::new(&before_gear(content));
         }
         let mut rules = Self {
@@ -269,6 +291,8 @@ impl Rules {
             stamina: Stamina::read(content)?,
             strike: Strike::read(content)?,
             bow: Bow::read(content)?,
+            spells: Default::default(),
+            casting: Casting::read(content)?,
             guard: Guard::read(content)?,
             mv: Move::read(content)?,
             net: Net::read(content)?,
@@ -281,6 +305,9 @@ impl Rules {
         };
         for (w, name) in rules.weapons.iter_mut().zip(WEAPONS) {
             *w = Weapon::read_as(content, name)?;
+        }
+        for (s, name) in rules.spells.iter_mut().zip(&WEAPONS[usize::from(GALE)..]) {
+            *s = Spell::read_as(content, name)?;
         }
         for (m, name) in rules.armour.iter_mut().zip(MAKES) {
             *m = Make::read_as(content, &format!("armour_{name}"))?;
@@ -319,6 +346,14 @@ fn before_gear(content: &Content) -> Content {
     for (field, value) in bow.into_iter().chain([("life_steps", 180), ("cost", 12)]) {
         put(format!("fight_bow_{field}"), value);
     }
+    put("fight_spell_range_mm".into(), 16_000);
+    put("fight_spell_reload_steps".into(), 120);
+    for name in &WEAPONS[usize::from(GALE)..] {
+        let spell = [("cast_steps", 90), ("warn_steps", 60), ("radius_mm", 2000), ("push_mm_s", 0)];
+        for (field, value) in spell.into_iter().chain([("chill_steps", 0), ("cost", 25), ("salt", 0)]) {
+            put(format!("fight_{name}_{field}"), value);
+        }
+    }
     let sword: Vec<_> = content
         .balance
         .iter()
@@ -344,8 +379,17 @@ impl Make {
 }
 
 impl Rules {
-    pub fn is_bow(&self, f: &Fighter) -> bool {
-        f.gear.weapon == BOW
+    /// The spell of the staff in this hand, if it is one.
+    pub fn spell(&self, f: &Fighter) -> Option<&Spell> {
+        self.spells.get(usize::from(f.gear.weapon.checked_sub(GALE)?))
+    }
+    /// For a weapon that is held ready and let go, a bow or a staff: the steps to make it ready, the steps until the
+    /// next can be begun, and what a shot costs in breath.
+    pub(crate) fn readies(&self, f: &Fighter) -> Option<(i64, i64, i64)> {
+        match self.spell(f) {
+            Some(s) => Some((s.cast_steps, self.casting.reload_steps, s.cost)),
+            None => (f.gear.weapon == BOW).then_some((self.bow.draw_steps, self.bow.reload_steps, self.bow.cost)),
+        }
     }
     pub fn weapon(&self, f: &Fighter) -> &Weapon {
         &self.weapons[usize::from(f.gear.weapon).min(self.weapons.len() - 1)]

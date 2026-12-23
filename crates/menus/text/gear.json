@@ -12,9 +12,13 @@
 	"gear.fists": "Fists",
 	"gear.bow": "Bow",
 	"gear.shield": "Shield",
+	"gear.sorcery": "Staff",
+	"gear.gale": "Gale staff",
+	"gear.frost": "Frost staff",
+	"gear.ember": "Ember staff",
 	"gear.work": "Work clothes",
 	"gear.padded": "Padded",
 	"gear.riveted": "Riveted",
 	"gear.plate": "Plate",
-	"gear.about": "Padding is good against blunt blows, rivets against cuts, plate against cuts and thrusts but not against a mace. Heavier armour makes you slower and more short of breath in a fight. Hold to draw the bow and let go to shoot. The shield comes with a short sword and stops arrows while you guard. You can't change while a sword is drawn nearby."
+	"gear.about": "Padding is good against blunt blows, rivets against cuts, plate against cuts and thrusts but not against a mace. Heavier armour makes you slower and more short of breath in a fight. Hold to draw the bow and let go to shoot. The shield comes with a short sword and stops arrows while you guard. With a staff, hold to call a spell and let go to lay it where you look: it bursts a moment after its mark shows. Gale throws back, frost staggers, ember burns. Each uses casting salt, and any blow breaks the call. You can't change while a sword is drawn nearby."
 }
