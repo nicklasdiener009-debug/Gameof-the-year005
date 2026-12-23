@@ -556,6 +556,7 @@ fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
         work: String::new(),
         setup: Setup::default(),
         pattern: Vec::new(),
+        worked: None,
         key_part_gone: false,
         at: None,
         richness_pct: 100.0,

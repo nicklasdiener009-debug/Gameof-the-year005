@@ -605,7 +605,7 @@ impl Building {
         }
         let (_, halves, sides) = best.ok_or(why)?;
         let built = Built { team, site, shape: Shape::Block { kind: junction, pos, turn } };
-        let block = Plan { cost: cost.clone(), built, length_mm: 0, solid: Some(solid) };
+        let block = Plan { cost: cost.clone(), built, length_mm: 0, solid: Some(solid), carries: 0 };
         Ok(Split { block, belt, sides, halves })
     }
 
