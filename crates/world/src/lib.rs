@@ -4,7 +4,7 @@
 //! those for horses and hand carts, `carts.rs` those for carts on routes, `parcels.rs`
 //! taking down many things at once and what waits then, `sites.rs` whose site is whose,
 //! `raids.rs` the raid hours, `raiders.rs` raids between two teams of this world,
-//! `fights.rs` who fights whom, `state.rs` how a world is written and read, and the proof
+//! `fights.rs` who fights whom, `wild.rs` the game to hunt, `state.rs` how a world is written and read, and the proof
 //! that no item appears or vanishes.
 
 mod abbey;
@@ -22,6 +22,7 @@ mod round;
 mod sites;
 mod state;
 mod travel;
+mod wild;
 
 pub use arrows::Arrow;
 pub use fights::{Fights, Group, Hurt, Wish};
@@ -61,6 +62,7 @@ pub struct World {
     building: Building,
     factory: Factory,
     animals: Animals,
+    wild: ff_animals::Wild,
     carts: Carts,
     fights: Fights,
     parcels: BTreeMap<EntityId, Parcel>,
@@ -88,6 +90,7 @@ impl World {
         let fights = Fights::new(&content)?;
         let sites = Sites::new(&map);
         let hours = RaidHours::new(&content)?;
+        let wild = wild::wild(&content, &map, seed);
         Ok(Self {
             content,
             map,
@@ -100,6 +103,7 @@ impl World {
             building: Building::new(),
             factory,
             animals,
+            wild,
             carts,
             fights,
             parcels: BTreeMap::new(),
@@ -172,6 +176,7 @@ impl World {
             self.tick_raids();
             self.tick_raiders();
         }
+        self.tick_wild();
     }
 
     pub fn step(&self) -> u64 {

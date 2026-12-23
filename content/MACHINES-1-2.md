@@ -308,6 +308,22 @@ extractor, stage 2, 700 wide, 1200 high, 900 deep.
 - Slot **mount**, from tier 1 (Pumped Winch Mine Head): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Winch Mine Head (key part pumped_heart), Striking Winch Mine Head (key part striking_heart), Star Winch Mine Head (key part star_heart)
 
+## Stock Pen (`stock_pen`)
+
+crafter, stage 2, 900 wide, 500 high, 900 deep.
+
+| Port | Kind | Flow | Position x, y, z | Faces |
+|---|---|---|---|---|
+| belt_in_1 | belt | in | 0, 100, -450 | south |
+| belt_out_1 | belt | out | -250, 100, 450 | north |
+| belt_out_2 | belt | out | 250, 100, 450 | north |
+| drive | shaft | in | -450, 150, 0 | west |
+| drive_2 | shaft | in | 450, 150, 0 | east |
+
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 450, 100, 250; supply opening for a pipe at 450, 250, 250
+- Slot **mount**, from tier 1 (Pumped Stock Pen): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
+- Better tiers: Pumped Stock Pen (key part pumped_heart), Striking Stock Pen (key part striking_heart), Star Stock Pen (key part star_heart)
+
 ## Pasture Yard (`pasture`)
 
 extractor, stage 2, 1600 wide, 500 high, 1600 deep.

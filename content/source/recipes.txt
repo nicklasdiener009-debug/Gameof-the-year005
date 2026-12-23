@@ -61,6 +61,8 @@ oak_bark | Oak Bark | mill 6 | 6 oak_log | 6 oak_bark, 2 sawdust
 = sawdust | Sawdust
 sawdust_briquette | Sawdust Briquette | joiner_bench 6 | 6 sawdust, 1 pitch | 5 charcoal
 tannin | ~Tannin | boiling_vat 6 | 4 oak_bark, 4 ~water | 4 ~tannin
+raw_meat | Raw Meat | stock_pen 30 | 6 fodder | 4 raw_meat, 2 hide
+smoked_meat | Smoked Meat | kiln 8 | 4 raw_meat, 1 charcoal | 4 smoked_meat
 leather | Tanned Leather | boiling_vat 12 | 3 hide, 3 ~tannin | 4 leather, 2 ~dirty_water
 = ~dirty_water | Foul Water
 settled_water | Water Settling | boiling_vat 6 | 1 quicklime, 6 ~dirty_water | 5 ~water, 1 sludge

@@ -123,11 +123,32 @@ impl World {
                 hit = Some(id);
             }
         }
+        let mut game = None;
+        if self.expedition.is_none() {
+            for a in self.wild.all(self.step) {
+                // only those the arrow can reach in this step are looked at closely
+                if !Pos::new(a.x, 0, a.z).within(Pos::new(from.x, 0, from.z), 5000) {
+                    continue;
+                }
+                let (half, tall) = ff_animals::Wild::size(a.kind);
+                let feet = Pos::new(a.x, self.map.height(a.x, a.z), a.z);
+                let low = feet.plus(Pos::new(-half, 0, -half));
+                let high = feet.plus(Pos::new(half, tall, half));
+                if let Some(part) = enters(from, to, low, high).filter(|part| first.is_none_or(|f| *part < f)) {
+                    first = Some(part);
+                    hit = None;
+                    game = Some(a.id);
+                }
+            }
+        }
         let at = match first {
             Some(part) => along(from, to, part),
             None if to.y <= self.map.height(to.x, to.z) => to,
             None => return false,
         };
+        if let Some(id) = game {
+            self.hit_game(id, arrow.by);
+        }
         if let Some(who) = hit {
             self.strikes(arrow, who, at);
         }

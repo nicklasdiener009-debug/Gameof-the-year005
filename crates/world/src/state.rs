@@ -31,6 +31,8 @@ const RAIDS: u32 = 9;
 const FIGHTS: u32 = 10;
 /// What waits in parcels. Only there when there are some, as in saves from before.
 const PARCELS: u32 = 11;
+/// Who of the game is gone, hit or on the run. Only there when there is something to say.
+const WILD: u32 = 29;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
 /// What players have chosen to fight with and wear. Only there when somebody has chosen.
@@ -41,7 +43,7 @@ const ARROWS: u32 = 19;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 15] = [
+const LAYOUTS: [(u32, u16); 16] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -57,8 +59,9 @@ const LAYOUTS: [(u32, u16); 15] = [
     (ROUND, 1),
     (GEAR, 1),
     (ARROWS, 1),
+    (WILD, 1),
 ];
-const SITES_FROM: usize = LAYOUTS.len() - 6;
+const SITES_FROM: usize = LAYOUTS.len() - 7;
 
 /// Longer than any world lives (74,000 years), and small enough to count on from it.
 const LAST_STEP: u64 = 1 << 47;
@@ -112,6 +115,7 @@ impl World {
             self.expedition.is_some(),
             self.fights.has_gear(),
             !self.fights.arrows().is_empty(),
+            !self.wild.is_quiet(),
         ];
         (0..there.len()).filter(|i| there[*i]).map(|i| SITES_FROM + 1 + i).collect()
     }
@@ -148,6 +152,7 @@ impl World {
             FIGHTS => self.fights.write(out),
             GEAR => self.fights.write_gear(out),
             ARROWS => self.fights.write_arrows(out),
+            WILD => self.wild.write(out),
             ROUND => self.expedition.as_ref().expect("round section").write(out),
             TRIPS => self.travel.as_ref().expect("trips section").write(out),
             PARCELS => self.parcels.put(out),
@@ -175,6 +180,7 @@ impl World {
         let parcels = parts.remove(&(PARCELS, 0));
         let gear = parts.remove(&(GEAR, 0));
         let arrows = parts.remove(&(ARROWS, 0));
+        let wild = parts.remove(&(WILD, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -209,6 +215,10 @@ impl World {
         }
         if let Some(bytes) = gear {
             read("gear", bytes, None, |r| world.fights.read_gear(r))?;
+        }
+        if let Some(bytes) = wild {
+            let fresh = world.wild.clone();
+            world.wild = read("wild", bytes, None, |r| fresh.read(step, r))?;
         }
         if let Some(bytes) = arrows {
             read("arrows", bytes, None, |r| world.fights.read_arrows(step, r))?;

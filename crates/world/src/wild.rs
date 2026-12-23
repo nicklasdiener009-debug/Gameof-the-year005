@@ -1,0 +1,150 @@
+//! Game in the wild: where it lives, what scares it, and what an arrow in it brings.
+
+use crate::commands::Who;
+use crate::{Parcel, World};
+use ff_animals::wild::{mix, Shot, Wild, WildRules};
+use ff_api::{Event, Ground, PlayerId, Stack};
+use ff_base::{Pos, STEPS_PER_SECOND};
+use ff_content::Content;
+use ff_terrain::Map;
+
+/// The game looks around this often, in steps.
+const LOOK_EVERY: u64 = 6;
+/// Two of three animals live around a place where teams start, not nearer than this.
+const NEAR_MM: i64 = 40_000;
+const FAR_MM: i64 = 160_000;
+/// The others live anywhere this far around the first start.
+const ANYWHERE_MM: i64 = 1_000_000;
+
+/// The game of a new or a loaded world. The homes follow from the seed and the land.
+pub(crate) fn wild(content: &Content, map: &Map, seed: u64) -> Wild {
+    let rules = WildRules::new(content);
+    let starts = u64::from(map.starts().max(1));
+    let homes = (0..u64::from(rules.animals)).map(|i| home(map, seed, i, starts)).collect();
+    Wild::new(rules, seed, homes)
+}
+
+/// A dry, gentle place. If the land offers none, a start: somebody will chase it away.
+fn home(map: &Map, seed: u64, i: u64, starts: u64) -> (i32, i32) {
+    let team = ff_api::TeamId((i % starts) as u16);
+    let near = i % 3 != 2;
+    let centre = map.start(if near { team } else { ff_api::TeamId(0) });
+    let reach = if near { FAR_MM } else { ANYWHERE_MM };
+    for n in 0..64u64 {
+        let r = mix(seed ^ 0x57A6, i + 1, n);
+        let span = 2 * reach as u64 + 1;
+        let (dx, dz) = (((r % span) as i64) - reach, (((r >> 32) % span) as i64) - reach);
+        if dx.abs() < NEAR_MM && dz.abs() < NEAR_MM {
+            continue;
+        }
+        let (x, z) = ((i64::from(centre.x) + dx) as i32, (i64::from(centre.z) + dz) as i32);
+        if fit(map, x, z) {
+            return (x, z);
+        }
+    }
+    (centre.x, centre.z)
+}
+
+/// Land an animal walks on.
+fn fit(map: &Map, x: i32, z: i32) -> bool {
+    map.inside(x, z) && map.land().water(x, z).is_none() && map.land().slope(x, z) < 600
+}
+
+impl World {
+    pub fn wild(&self) -> &Wild {
+        &self.wild
+    }
+
+    /// Who comes too near sends the game running.
+    pub(crate) fn tick_wild(&mut self) {
+        if !self.step.is_multiple_of(LOOK_EVERY) {
+            return;
+        }
+        if self.step.is_multiple_of(STEPS_PER_SECOND) {
+            self.wild.tidy(self.step);
+        }
+        let rules = self.wild.rules();
+        let (still, walk, run) = (rules.wary_still_mm, rules.wary_walk_mm, rules.wary_run_mm);
+        let riders: Vec<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
+        let people: Vec<(Pos, u64)> = self
+            .bodies()
+            .map(|(id, p)| {
+                let moves = p.here && (p.input.right != 0 || p.input.forward != 0);
+                // Somebody with a bow or a blade in the hand creeps.
+                let wary = match () {
+                    () if riders.contains(&id) => run,
+                    () if self.fights.is_armed(id) => still.midpoint(walk),
+                    () if moves && p.input.sprint => run,
+                    () if moves => walk,
+                    () => still,
+                };
+                (p.pos, wary)
+            })
+            .collect();
+        if people.is_empty() {
+            return;
+        }
+        let step = self.step;
+        let scared: Vec<(u16, (i32, i32))> = self
+            .wild
+            .all(step)
+            .filter(|a| !a.fleeing)
+            .filter_map(|a| {
+                let near = |(p, wary): &&(Pos, u64)| Pos::new(p.x, 0, p.z).within(Pos::new(a.x, 0, a.z), *wary);
+                people.iter().find(near).map(|(p, _)| (a.id, (p.x, p.z)))
+            })
+            .collect();
+        for (id, from) in scared {
+            let map = &self.map;
+            self.wild.scare(id, step, from, |x, z| fit(map, x, z));
+        }
+    }
+
+    /// An arrow of `by` is in an animal.
+    pub(crate) fn hit_game(&mut self, id: u16, by: PlayerId) {
+        let Some(player) = self.players.get(by) else { return };
+        let who = Who { id: by, team: player.team, pos: player.pos };
+        let step = self.step;
+        match self.wild.hit(id, step) {
+            None => {}
+            Some(Shot::Hit) => {
+                let map = &self.map;
+                self.wild.scare(id, step, (who.pos.x, who.pos.z), |x, z| fit(map, x, z));
+            }
+            Some(Shot::Killed { meat, hide }) => {
+                let found = |name, amount| Some(Stack { item: self.content.find_item(name)?, amount });
+                let got: Vec<Stack> =
+                    [found("raw_meat", meat), found("hide", hide)].into_iter().flatten().filter(|s| s.amount > 0).collect();
+                self.bring_home(who, got);
+            }
+        }
+    }
+
+    /// What a hunter gets goes into the bag; what has no room there waits at their feet.
+    fn bring_home(&mut self, who: Who, got: Vec<Stack>) {
+        let mut kept = vec![];
+        let mut left = vec![];
+        for stack in got {
+            match self.bag_with(who, |bag| bag.add(&self.content, &[stack])) {
+                Ok(bag) => {
+                    self.set_bag(who, bag);
+                    kept.push(stack);
+                }
+                Err(_) => left.push(stack),
+            }
+        }
+        // With no room for one more parcel either, the rest stays in the wild.
+        if !left.is_empty() {
+            if let Ok((id, next)) = self.room_for_parcel(who.team) {
+                self.next_entity = next;
+                let items = left.iter().map(|s| (s.item, s.amount)).collect();
+                self.parcels.insert(id, Parcel { team: who.team, pos: who.pos, items });
+                kept.extend(left);
+            }
+        }
+        for s in &kept {
+            self.count(|b| &mut b.gathered, &[(s.item, s.amount)]);
+            self.tell(who.id, Event::GotItems { item: s.item, amount: s.amount });
+        }
+    }
+}

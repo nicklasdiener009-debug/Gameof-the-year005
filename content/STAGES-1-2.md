@@ -369,9 +369,9 @@ The first great delivery. Don't make it by hand. Work out what it needs a minute
 
 *When it is done:* *There's a roof over the old clock now. The rain drips off outside, and in the quiet you can hear how large the room is. A clock that filled it must have been something to see.*
 
-Target: 13 hours for a team of 4. Ends with delivering 3,000 Foundation Course, 2,400 Vault Rib, 1,200 Leaded Roof Truss, 360 Tower Crane.
+Target: 13 hours for a team of 4. Ends with delivering 3,000 Foundation Course, 2,400 Vault Rib, 1,200 Leaded Roof Truss, 360 Tower Crane, 1,200 Smoked Meat.
 
-Delivery made in 2 hours: 31 Joiner's Bench, 21 Shaping Bench, 10 Grand Workshop, 7 Draught Kiln, 7 Crucible Furnace, 4 Smelting Hearth, 3 Trip Mill, 1 Boiling Vat. Power 1,129 kW. Raw a minute: 225 Iron Ore, 211 Oak Log, 206 Limestone, 131 Clay, 54 Coal, 42 Sand, 34 Lead Ore, 30 Flax, 23 l Water, 14 Copper Ore, 3 Raw Hide, 3 Tin Ore.
+Delivery made in 2 hours: 31 Joiner's Bench, 21 Shaping Bench, 10 Grand Workshop, 8 Draught Kiln, 7 Crucible Furnace, 4 Trip Mill, 4 Smelting Hearth, 2 Stock Pen, 1 Boiling Vat. Power 1,151 kW. Raw a minute: 225 Iron Ore, 213 Oak Log, 206 Limestone, 131 Clay, 80 Flax, 54 Coal, 42 Sand, 34 Lead Ore, 23 l Water, 14 Copper Ore, 10 Barley, 3 Raw Hide, 3 Tin Ore.
 
 ### 2.1 Carts and Roads
 
@@ -498,6 +498,7 @@ Leather makes foul water. Settle it with lime, and most of it can go back into t
 - **Costs:** 200 Steel Rod Shaft, 200 Steel Plate, 600 Dressed Stone
 - **To pay in 20 minutes:** 2 Crucible Furnace, 2 Shaping Bench, 1 Draught Kiln, 1 Trip Mill (66 kW)
 - **Machine, Pasture Yard:** built from 20 Pegged Frame, 20 Iron Fitting, 20 Fodder Bale; uses 4 kW; 60 a minute on a normal vein
+- **Machine, Stock Pen:** built from 20 Pegged Frame, 20 Forged Nail, 20 Dressed Stone; uses 5 kW
 - **Transport, Bellows Pump:** 2 Forge Bellows, 4 Copper Foil; 3,000 litres a minute
 
 | Recipe | Machine | Uses a minute | Makes a minute |
@@ -510,6 +511,8 @@ Leather makes foul water. Settle it with lime, and most of it can go back into t
 | Sawdust Briquette | Joiner's Bench | 60 Sawdust, 10 Black Pitch | 50 Charcoal |
 | Leather Belting | Joiner's Bench | 18 Tanned Leather, 36 Forged Nail | 18 Leather Belting |
 | Forge Bellows | Joiner's Bench | 12.86 Tanned Leather, 25.71 Plank | 8.571 Forge Bellows |
+| Raw Meat | Stock Pen | 12 Fodder Bale | 8 Raw Meat, 4 Raw Hide |
+| Smoked Meat | Draught Kiln | 30 Raw Meat, 7.5 Charcoal | 30 Smoked Meat |
 
 ### 2.7 Tin, Lead and Bronze
 
