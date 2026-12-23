@@ -207,6 +207,11 @@ impl Progress {
         self.change(team)?.sell(content, items)
     }
 
+    /// Coins that the market has worked out for a sale.
+    pub fn earn(&mut self, team: TeamId, coins: u64) -> Result<(), Refusal> {
+        self.change(team)?.earn(coins)
+    }
+
     /// Buys from the market. Returns the coins paid. The caller hands the goods over, and
     /// checks before that there is room for them.
     pub fn buy(

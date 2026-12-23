@@ -810,7 +810,7 @@ impl World {
         self.at_market(who, market)?;
         let items = vec![(stack.item, stack.amount)];
         let bag = self.bag_with(who, |bag| bag.take(&items))?;
-        self.progress.sell(&self.content, who.team, &items)?;
+        self.sell_at_market(who.team, &items)?;
 
         self.set_bag(who, bag);
         self.count(|b| &mut b.sold, &items);
