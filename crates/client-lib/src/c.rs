@@ -215,6 +215,7 @@ pub struct FfHears {
     volumes: [f32; 5],
     rain: f32,
     music: f32,
+    scene: u32,
 }
 
 /// Lets no panic out to the engine.
@@ -267,14 +268,16 @@ pub unsafe extern "C" fn ff_sound_hear(sound: *mut FfSound, client: *mut FfClien
         rain: sky(now.rain),
         volumes: Volumes { all, people, factory, around, menus },
         music: share(now.music),
+        menu: now.scene == 1,
     };
     if now.size as usize != size_of::<FfHears>() {
         return BAD_CALL;
     }
     // SAFETY: the frame and what it points to stay until the next update.
-    let (notes, doors) = unsafe {
+    let (notes, doors, blows) = unsafe {
         let Some(f) = ff_frame(client).as_ref() else { return BAD_CALL };
-        (listed(f.notes, f.note_count), listed(f.doors, f.door_count))
+        let blows = f.fights.as_ref().map_or(&[][..], |f| listed(f.blows, f.blow_count));
+        (listed(f.notes, f.note_count), listed(f.doors, f.door_count), blows)
     };
     // SAFETY: as above.
     unsafe {
@@ -282,6 +285,7 @@ pub unsafe extern "C" fn ff_sound_hear(sound: *mut FfSound, client: *mut FfClien
             let kept = c.guest.as_ref().and_then(|g| g.downcast_ref::<Guest>());
             sound.0.hear(&c.client, kept.map(|g| &g.drawing), &built, &gone, &hears);
             sound.0.told(&c.client, notes, doors, &built);
+            sound.0.fought(&c.client, blows);
             0
         })
     }

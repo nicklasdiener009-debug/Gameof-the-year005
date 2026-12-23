@@ -38,6 +38,14 @@ pub enum State {
     Ended(String),
 }
 
+/// What [`Client::happened`](crate::Client::happened) tells.
+#[derive(Clone, Debug)]
+pub enum Happened {
+    Event(Event),
+    /// A wish of the own player that was carried out.
+    Did(PlayerCommand),
+}
+
 /// What happened. The engine reads them once, in order.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Note {
@@ -210,6 +218,10 @@ pub struct View {
     /// Counts the changes of `unlocks`, `progress` and `join_code`.
     pub learned: u64,
     pub notes: Vec<Note>,
+    /// Wishes not yet answered, by their numbers.
+    pub asked: BTreeMap<u32, PlayerCommand>,
+    /// What happened in the last update, for whoever must not take the notes away.
+    pub happened: Vec<Happened>,
 }
 
 impl View {
@@ -247,6 +259,8 @@ impl View {
             join_code: JoinCode::default(),
             learned: 0,
             notes: vec![],
+            asked: BTreeMap::new(),
+            happened: vec![],
         }
     }
 
