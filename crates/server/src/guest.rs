@@ -11,7 +11,8 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
+    Answer, Answered, Body, BodyNews, CartSeen, ClockNews, Delivery, LessonNews, Mount, MountPlace, MoveInbox, Moving,
+    Numbered, Offer, OwnBody, ParcelSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape, TeamNews,
 };
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 

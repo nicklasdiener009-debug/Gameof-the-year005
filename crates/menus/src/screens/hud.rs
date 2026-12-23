@@ -435,10 +435,15 @@ mod tests {
         let hints: Vec<_> = hud.iter().filter(|(k, _)| k.starts_with("hint.")).collect();
         assert!(hints.len() > 10);
         for (name, words) in hints {
+            // The distance beside the arrow is filled where the arrow is drawn, not by `step`.
+            if name == "hint.away" {
+                assert_eq!(words, "{m} m");
+                continue;
+            }
             for gap in words.as_str().unwrap().split('{').skip(1).map(|g| g.split('}').next().unwrap()) {
                 let known = match gap.strip_prefix("k_") {
                     Some(key) => settings.contains_key(&format!("settings.key.{key}")),
-                    None => ["n", "item", "recipe", "machine", "to", "tool", "for", "hint"].contains(&gap),
+                    None => ["n", "item", "recipe", "machine", "to", "tool", "resource", "for", "hint"].contains(&gap),
                 };
                 assert!(known, "{name}: {gap}");
             }

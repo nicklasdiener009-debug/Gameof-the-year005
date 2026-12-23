@@ -9,7 +9,8 @@ use ff_api::{
 use ff_base::Pos;
 use ff_building::Shape;
 use ff_content::{
-    Amounts, ClockId, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, Source, TransportId, TransportKind, UnlockId,
+    Amounts, ClockId, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, Source, TransportId, TransportKind,
+    UnlockId,
 };
 use ff_players::{body, Bag, Input};
 use ff_progress::{Bonus, Done, Goal};
