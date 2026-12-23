@@ -299,9 +299,10 @@ fn weapon_and_armour_are_chosen() {
     p.open(Screen::Health);
     p.click("Weapons");
     p.click("Mace");
+    p.click("Head");
     p.click("Plate");
     let gear = p.door.ask(&json!({"ask": "gear"}))["gear"].to_string();
-    assert_eq!(gear, "[2,3,0,0]");
+    assert_eq!(gear, "[2,3,1,0]");
 }
 
 #[test]
@@ -701,7 +702,8 @@ fn everything_stays_in_sight_at_every_size_of_text() {
             (Screen::Settings, vec!["Close", "Leave", "Size of text"]),
             (Screen::Stage, vec!["Close"]),
             (Screen::Health, vec!["Close", "Weapons"]),
-            (Screen::Gear, vec!["Close", "Longsword", "Fists", "Plate"]),
+            (Screen::Gear, vec!["Close", "Longsword", "Fists", "Ember staff", "Arms and legs"]),
+            (Screen::Team, vec!["Close", "Maker's mark 12"]),
             (Screen::Notebook, vec!["Close"]),
         ] {
             p.open(screen);
@@ -881,4 +883,15 @@ fn the_bar_and_the_keys_turn_from_page_to_page() {
     assert!(p.menus.pressed("M"), "its own key closes it");
     assert!(!p.menus.is_open());
     assert!(!p.menus.pressed("M"), "the hands open it");
+}
+
+#[test]
+fn the_team_page_shows_who_is_here_and_lets_a_friend_in() {
+    let mut p = Player::new();
+    p.open(Screen::Team);
+    p.click("Maker's mark 9");
+    assert_eq!(p.door.ask(&json!({"ask": "team"}))["mark"], 9);
+    assert!(p.menus.place_of("Copy an invitation").is_none(), "nobody can come in yet");
+    let members = p.door.ask(&json!({"ask": "team"}))["members"].clone();
+    assert_eq!(members[1]["trades"], json!(["Porter", "Rider"]), "by their names");
 }

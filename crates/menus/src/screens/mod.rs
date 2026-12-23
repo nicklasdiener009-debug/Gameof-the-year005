@@ -27,5 +27,6 @@ pub mod settings;
 pub mod sheet;
 pub mod stage;
 pub mod start;
+pub mod team;
 pub mod trades;
 pub mod wall_store;

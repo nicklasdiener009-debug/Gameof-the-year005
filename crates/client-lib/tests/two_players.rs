@@ -834,13 +834,19 @@ fn the_makers_mark_one_chooses_is_the_others_too() {
     let mut g = Game::new("menus-mark");
     let team = g.stage.players[0].client.team();
     assert_eq!(g.stage.players[1].client.crest(team), 1, "a team begins with the mark of its number");
-    g.open(0, Screen::Stage);
-    g.open(1, Screen::Stage);
+    g.open(0, Screen::Team);
+    g.open(1, Screen::Team);
     g.click(0, "Maker's mark 9");
     g.run(30);
     for who in 0..2 {
         assert_eq!(g.stage.players[who].client.crest(team), 9);
-        assert_eq!(g.ask(who, json!({"ask": "stage"}))["mark"], 9);
+        let about = g.ask(who, json!({"ask": "team"}));
+        assert_eq!(about["mark"], 9);
+        // Each sees itself first and then the other, with their name and looks.
+        let members = about["members"].as_array().unwrap();
+        assert_eq!(members.len(), 2, "{members:?}");
+        assert!(members[0]["me"] == true && members[1]["seen"] == true, "{members:?}");
+        assert_eq!(members[1]["name"], ["Bob", "Ada"][who]);
     }
     assert_eq!(g.desks[0].refused, Vec::<&str>::new());
 }

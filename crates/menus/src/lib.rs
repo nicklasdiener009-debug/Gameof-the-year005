@@ -3,6 +3,7 @@
 //! the mouse, the keys and the size of the window. See README.md.
 
 pub mod c;
+mod figure;
 mod fine;
 pub mod kit;
 pub mod look;
@@ -36,6 +37,7 @@ use screens::{
     rail,
     stage::Stage,
     start::Start,
+    team::Team,
     trades::Trades,
     wall_store::WallStore,
 };
@@ -171,6 +173,8 @@ pub enum Screen {
     RaidReport,
     Clocks,
     WallStore(u64),
+    /// Who is in the team, its mark and the code that lets others in.
+    Team,
     /// The chat of the team.
     Chat,
     /// The main menu, before any world.
@@ -186,6 +190,7 @@ impl Screen {
             "stage" => Some(Self::Stage),
             "contract" => Some(Self::Contract),
             "guild" => Some(Self::Guild),
+            "team" => Some(Self::Team),
             "health" => Some(Self::Health),
             "gear" => Some(Self::Gear),
             "character" => Some(Self::Character),
@@ -235,6 +240,7 @@ pub struct Menus {
     stage: Stage,
     contract: Contract,
     guild: Guild,
+    team: Team,
     health: Health,
     gear: Gear,
     character: Character,
@@ -307,6 +313,7 @@ impl Menus {
             stage: Stage::default(),
             contract: Contract::default(),
             guild: Guild::default(),
+            team: Team::default(),
             health: Health::default(),
             gear: Gear::default(),
             character: Character::default(),
@@ -347,6 +354,7 @@ impl Menus {
             Screen::Stage => self.stage = Stage::default(),
             Screen::Contract => self.contract = Contract::default(),
             Screen::Guild => self.guild = Guild::default(),
+            Screen::Team => self.team = Team::default(),
             Screen::Health => self.health = Health::default(),
             Screen::Gear => self.gear = Gear::default(),
             Screen::Character => self.character = Character::default(),
@@ -556,6 +564,7 @@ impl Menus {
             Some(Screen::Stage) => self.stage.refresh(door),
             Some(Screen::Contract) => self.contract.refresh(door),
             Some(Screen::Guild) => self.guild.refresh(door),
+            Some(Screen::Team) => self.team.refresh(door),
             Some(Screen::Health) => self.health.refresh(door),
             Some(Screen::Gear) => self.gear.refresh(door),
             Some(Screen::Character) => self.character.refresh(door),
@@ -592,6 +601,7 @@ impl Menus {
             Some(Screen::Bag | Screen::Chest(_)) => self.bag.show(ui, &self.kit),
             Some(Screen::Stage) => self.stage.show(ui, &self.kit),
             Some(Screen::Contract) => self.contract.show(ui, &self.kit),
+            Some(Screen::Team) => self.team.show(ui, &self.kit),
             Some(Screen::Guild) => self.guild.show(ui, &self.kit),
             Some(Screen::Health) => self.health.show(ui, &self.kit),
             Some(Screen::Gear) => self.gear.show(ui, &self.kit),

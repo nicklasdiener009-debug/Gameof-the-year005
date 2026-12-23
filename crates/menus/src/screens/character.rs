@@ -1,15 +1,12 @@
 //! The character: how one looks, which others see, and how strong one is now.
 
+use crate::figure::{DYE, SKIN};
 use crate::kit::*;
 use crate::look::*;
 use crate::{Door, Next};
-use egui::{pos2, vec2, Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui};
+use egui::{pos2, vec2, Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 use serde_json::{json, Value};
 
-/// The colours to choose from, in the order of `ff_api::Look`. `FFPeople` in the engine paints
-/// with the same ones; the first of each list is the model as it was painted.
-const SKIN: [u32; 5] = [0xC08A68, 0xD9A98A, 0xA8704C, 0x7E4F35, 0x57372A];
-const DYE: [u32; 6] = [0x8A7A5C, 0x6E2A22, 0x2E4A63, 0x3F5A34, 0x8C6A24, 0x4A3550];
 const SWATCH: f32 = 44.0;
 
 #[derive(Default)]
@@ -32,10 +29,17 @@ impl Character {
     }
 
     pub fn show(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
-        let w = kit.window(ui, &kit.say("character.title"), vec2(940.0, 640.0));
+        let w = kit.window(ui, &kit.say("character.title"), vec2(1140.0, 676.0));
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
-        let side = cut_right(&mut room, 400.0);
+        let whole = room.width();
+        let figure = cut_left(&mut room, whole * 0.36);
+        room.min.x += 24.0;
+        let side = cut_right(&mut room, whole * 0.27);
+        kit.look.plate(ui.painter(), "sunk", figure);
+        let on = kit.look.figure.place(figure.shrink(10.0));
+        crate::fine::glow(ui.painter(), on.center(), on.size() * 0.62, GOLD.gamma_multiply(0.16));
+        kit.look.figure.paint(ui.painter(), on, self.look, [0; 3], 1.0);
         if let Some(look) = self.choices(ui, kit, room) {
             (self.look, self.wished) = (look, Some(look));
             next = Next::Wish(json!({"do": "look", "look": look}));
@@ -54,11 +58,12 @@ impl Character {
         let mut chosen = None;
         let rows: [(&str, usize, &[u32]); 2] = [("skin", 0, &SKIN), ("dye", 2, &DYE)];
         let mut y = at.y + 96.0;
+        let step = (SWATCH + 10.0).min((room.width() - 16.0) / DYE.len() as f32);
         for (name, field, colours) in rows {
             let label = kit.say(&format!("character.{name}"));
             kit.write(&p, pos2(at.x, y), Align2::LEFT_TOP, &label, BODY, TEXT, Weight::Bold);
             for (i, colour) in colours.iter().enumerate() {
-                let on = Rect::from_min_size(pos2(at.x + i as f32 * (SWATCH + 10.0), y + 26.0), vec2(SWATCH, SWATCH));
+                let on = Rect::from_min_size(pos2(at.x + i as f32 * step, y + 26.0), Vec2::splat(step - 10.0));
                 let r = ui.interact(on, ui.scope_id().with((name, i)), Sense::click());
                 let words = format!("{label} {}", i + 1);
                 kit.speak(&r, &words, true);
@@ -109,14 +114,7 @@ impl Character {
             kit.write(&p, pos2(room.left(), y + 20.0), Align2::LEFT_TOP, &armour, SMALL, SOFT, Weight::Regular);
             y += 46.0;
         }
-        kit.write_in(
-            &p,
-            pos2(room.left(), y + 6.0),
-            room.width(),
-            &kit.say("character.how"),
-            SMALL,
-            SOFT,
-            Weight::Regular,
-        );
+        let how = p.layout(kit.say("character.how"), Weight::Regular.font(SMALL), SOFT, room.width());
+        p.galley(pos2(room.left(), y + 6.0), how, SOFT);
     }
 }
