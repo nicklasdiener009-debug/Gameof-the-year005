@@ -158,6 +158,9 @@ wire_enum! {
         /// A raider takes from a cart of the raided team what the sack still holds, and stops
         /// it for a while.
         51 RobCart { cart: EntityId },
+        /// A raider takes from a chest or machine of the raided team what the sack still holds.
+        /// The raider's client never learns what is in there, so the world chooses.
+        61 RobStore { store: EntityId },
         /// Takes the order the wharf posted to the team, at its Market Hall.
         52 AcceptOrder { market: EntityId, item: ItemId },
         /// Hands goods from the bag over for that order.

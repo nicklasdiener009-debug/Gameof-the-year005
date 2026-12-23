@@ -115,7 +115,8 @@
     "Replace": {"silent": "heard as SiteChange.Relay"},
     "Refit": {"silent": "heard as SiteChange.Refit"},
     "OfferTrade": {"silent": "a word on a notice board"},
-    "RobCart": {"silent": "heard as Event.InSack and CartRobbed"}
+    "RobCart": {"silent": "heard as Event.InSack and CartRobbed"},
+    "RobStore": {"silent": "heard as Event.InSack"}
   },
   "ServerCommand": {
     "Started": {"silent": "never reaches a player as it is; what they hear of it is an Event"},

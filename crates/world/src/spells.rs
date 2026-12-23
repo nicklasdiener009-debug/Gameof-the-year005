@@ -120,7 +120,9 @@ impl World {
         for cast in std::mem::take(&mut self.fights.spells) {
             let warns = self.fights.rules.spells[usize::from(cast.spell)].warn_steps as u64;
             if self.step < cast.born + warns {
-                self.fights.spells.push(cast);
+                if self.body_of(cast.by).is_some() {
+                    self.fights.spells.push(cast);
+                }
             } else {
                 self.bursts(cast);
             }

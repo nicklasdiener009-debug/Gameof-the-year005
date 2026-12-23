@@ -51,7 +51,9 @@ impl World {
         self.may_change_gear(who.id)?;
         // whether it is a fine one is not a wish
         gear.fine = false;
-        let fitted = self.fitted(who.id, gear, true)?;
+        // A raider from another world chooses among the plain weapons: a piece made here would
+        // be lost on the way home.
+        let fitted = self.fitted(who.id, gear, !self.is_guest(who.id))?;
         for piece in fitted.new {
             self.count(|b| &mut b.used, &[(piece.item, 1)]);
             self.fights.pieces.entry(who.id).or_default().push(piece);
@@ -247,8 +249,8 @@ impl World {
 
     /// Whoever strikes somebody down takes the pieces they had on.
     pub(crate) fn looted(&mut self, by: PlayerId, who: PlayerId) {
-        // a guard owns nothing
-        if by == who || is_guard(by) {
+        // a guard owns nothing, and what a guest wears on would be lost on the way home
+        if by == who || is_guard(by) || self.is_guest(by) {
             return;
         }
         let gear = self.fights.gear(who);
