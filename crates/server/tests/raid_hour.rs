@@ -7,6 +7,7 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::Pos;
+use ff_client_core::Use;
 use ff_server::Options;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -95,6 +96,7 @@ fn a_raid_inside_the_world() {
         ("raid_length_seconds", 90),
         ("raid_present_seconds", 30),
         ("raid_ram_health_1", 400),
+        ("raid_sack_value_stage_1", 1_000_000),
     ] {
         content.balance.insert(id.into(), value);
     }
@@ -113,6 +115,13 @@ fn a_raid_inside_the_world() {
     let door = structure(&s, ada, "timber_door", at.x + 2000, at.z - 3000);
     let door = s.build(ada, door);
     s.act(ada, PlayerCommand::SetDoor { entity: door, shut: true });
+    let id = s.content.find_machine("chest").unwrap();
+    let pos = Pos::new(at.x, at.y, at.z + 6000);
+    let chest =
+        s.build(ada, PlayerCommand::Place { kind: BuildKind::Machine { id }, pos, turn: QuarterTurn::default() });
+    s.conjure(ada, &["plank"]);
+    let item = s.content.find_item("plank").unwrap();
+    s.act(ada, PlayerCommand::Put { entity: chest, item, amount: 20 });
     [ada, eve].into_iter().for_each(|p| s.act(p, PlayerCommand::SignUp { hour: HOUR }));
 
     until(&mut s, "raid", |s| s.server().game().world.raids().is_raided(TeamId(0)));
@@ -144,6 +153,20 @@ fn a_raid_inside_the_world() {
         assert_eq!(now.len(), left);
         assert_eq!([inside(&s, Some(ada)), inside(&s, Some(eve))], [now.clone(), now]);
     }
+    // Eve's client offers to empty the chest, without ever having seen into it, and the sack
+    // is hers once she is home.
+    s.players[eve].client.send(walk(0, 127));
+    until(&mut s, "the chest", |s| s.players[eve].client.me().pos.z > at.z + 4000);
+    s.players[eve].client.send(walk(0, 0));
+    s.run(30);
+    let me = s.players[eve].client.me().pos;
+    let eye = [me.x.into(), (me.y + 1600).into(), me.z.into()];
+    let way = [(pos.x - me.x).into(), -1000.0, (pos.z - me.z).into()];
+    assert_eq!(s.players[eve].client.look(eye, way).use_would, Use::Loot);
+    s.act(eve, PlayerCommand::RobStore { store: chest });
+    s.players[eve].client.send(walk(127, 0));
+    until(&mut s, "the sack at home", |s| s.players[eve].has("plank") == 20);
+    s.players[eve].client.send(walk(0, 0));
     assert_eq!(s.attempt(ada, PlayerCommand::SetDoor { entity: door, shut: true }), Err(Refusal::NotPossibleHere {}));
     until(&mut s, "end", |s| !s.server().game().world.raids().is_raided(TeamId(0)));
     until(&mut s, "wall that stands", |s| inside(s, None) == whole);

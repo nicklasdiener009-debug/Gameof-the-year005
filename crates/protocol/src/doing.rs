@@ -72,7 +72,8 @@ impl Doing {
             | PlacePart { machine: entity, .. }
             | SetPart { machine: entity, .. }
             | OfferTrade { yard: entity, .. }
-            | RobCart { cart: entity } => (Self::Working {}, Some(entity)),
+            | RobCart { cart: entity }
+            | RobStore { store: entity } => (Self::Working {}, Some(entity)),
             Mine { .. } => (Self::Gathering {}, None),
             CraftByHand { .. } => (Self::Crafting {}, None),
             // Made with a word or on paper, or seen by itself, as walking and riding are.

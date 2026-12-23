@@ -206,6 +206,7 @@ mod tests {
                 &[50, 7, 1, 2, 10, 3, 200, 1],
             ),
             (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
+            (PlayerCommand::RobStore { store: EntityId(7) }, &[61, 7]),
             (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
             (PlayerCommand::ChooseTrades { first: Some(Trade::Porter {}), second: None }, &[56, 1, 1, 0]),
             (PlayerCommand::Eat { item: ItemId(300) }, &[57, 172, 2]),

@@ -205,7 +205,9 @@ impl World {
         let player = self.players.get(id).filter(|p| p.here).ok_or(Refusal::NotInGame {})?;
         let who = Who { id, team: player.team, pos: player.pos };
         // A raider from another world only walks, fights and raids.
-        if self.is_guest(id) && !guests_may(command) {
+        // Of taking things, only what goes into a raider's sack.
+        let elsewhere = matches!(command, PlayerCommand::Take { entity, .. } if !self.raids_at(who, *entity));
+        if self.is_guest(id) && (!guests_may(command) || elsewhere) {
             return Err(Refusal::NotYours {});
         }
         use PlayerCommand::{CancelSignUp, Draw, Fight, Mount, Move, SetCrest, SetLook, Sheathe, SignUp, StopCrafting};
@@ -356,6 +358,7 @@ impl World {
             PlayerCommand::AssignCart { route, kind } => self.assign_cart(who, route, kind),
             PlayerCommand::OfferTrade { yard, offer } => self.offer_trade(who, yard, offer),
             PlayerCommand::RobCart { cart } => self.rob_cart(who, cart),
+            PlayerCommand::RobStore { store } => self.rob_store(who, store),
         }?;
         self.mark_craft(id, command, built);
         self.players.stop_mining(id);
@@ -1226,6 +1229,10 @@ fn guests_may(command: &PlayerCommand) -> bool {
             | C::DropPart {}
             | C::PickUpPart {}
             | C::BeatTool { .. }
+            | C::Take { .. }
+            | C::RobCart { .. }
+            | C::RobStore { .. }
+            | C::Equip { .. }
             | C::Exit {}
     )
 }

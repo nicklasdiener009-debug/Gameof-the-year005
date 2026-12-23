@@ -123,6 +123,12 @@ impl World {
         }
         let now = self.step / ff_base::STEPS_PER_TICK;
         t.trips.ended(trip, goods.clone());
+        // Whoever brings home more than they took along has filled a sack over there, which
+        // counts as an attack like it does between teams of one world.
+        let gained = goods.iter().any(|(i, n)| *n > sent.get(i).copied().unwrap_or_default());
+        if let Some(raid) = self.hours.raids.away_in(id).filter(|_| gained) {
+            self.hours.raids.attacked_there(raid, id);
+        }
         self.hours.raids.home_again(&self.hours.rules, now, id, true);
         for (sum, items) in [(&mut t.brought, goods), (&mut t.left, &sent)] {
             for (item, n) in items {

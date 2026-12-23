@@ -66,7 +66,9 @@ impl World {
         }
         // whether it is a fine one is not a wish
         gear.fine = false;
-        let fitted = self.fitted(who.id, gear, true)?;
+        // A raider from another world chooses among the plain weapons: a piece made here would
+        // be lost on the way home.
+        let fitted = self.fitted(who.id, gear, !self.is_guest(who.id))?;
         for piece in fitted.new {
             self.count(|b| &mut b.used, &[(piece.item, 1)]);
             self.fights.pieces.entry(who.id).or_default().push(piece);

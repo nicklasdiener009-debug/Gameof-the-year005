@@ -1018,7 +1018,8 @@ impl View {
             | PlayerCommand::SetRoute { .. }
             | PlayerCommand::AssignCart { .. }
             | PlayerCommand::OfferTrade { .. }
-            | PlayerCommand::RobCart { .. } => {
+            | PlayerCommand::RobCart { .. }
+            | PlayerCommand::RobStore { .. } => {
                 return Err(Refusal::NoSuchThing {});
             }
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } => {
