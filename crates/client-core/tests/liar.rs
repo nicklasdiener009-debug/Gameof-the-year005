@@ -72,7 +72,7 @@ fn told(step: u64, done_before: u32, lies: Vec<ServerMessage>) -> (State, Durati
 fn bodies(step: u64, at: i32) -> ServerMessage {
     let pos = Pos::new(at, at, at);
     let list = vec![Body { player: PlayerId(2), team: TeamId(0), pos, turn: 0, moving: Moving::STANDS, look_up: 0 }];
-    ServerMessage::Bodies { step, your_move: 0, you: OwnBody { pos, ..OwnBody::default() }, list }
+    ServerMessage::Bodies { step, your_move: 0, you: OwnBody { pos, ..OwnBody::default() }, list: list.into() }
 }
 
 fn snapshot(tick: u64) -> ServerMessage {
@@ -134,7 +134,7 @@ fn bodies_outside_the_world() {
 #[test]
 fn a_fall_faster_than_any() {
     let you = OwnBody { up: i32::MIN, ..OwnBody::default() };
-    let fall = ServerMessage::Bodies { step: 61, your_move: 0, you, list: vec![] };
+    let fall = ServerMessage::Bodies { step: 61, your_move: 0, you, list: Default::default() };
     assert!(matches!(after(60, vec![fall]), State::Ended(_)));
 }
 
@@ -145,7 +145,7 @@ fn impossible_fighters() {
     Fighter::extremes(&mut bytes);
     let large = Fighter::from_bytes(&bytes).unwrap();
     let near = Fighter { x: 0, z: 0, floor: 0, ..large };
-    let blade = |pos, n: i16, m: i32| Blade {
+    let blade = |pos, n: i16, m: i16| Blade {
         player: PlayerId(2),
         team: TeamId(1),
         pos,
@@ -166,7 +166,7 @@ fn impossible_fighters() {
     let mut lies = vec![bodies(63, 0)];
     let armed = |fighter| Some(OwnFighter { middle: here, fighter: Fighter { bare: false, ..fighter } });
     for (n, own) in (0..).zip([armed(near), armed(large), armed(Fighter { alive: false, ..near }), None]) {
-        let list = vec![blade(here, i16::MIN, i32::MIN), blade(here, i16::MAX, i32::MAX)];
+        let list = vec![blade(here, i16::MIN, i16::MIN), blade(here, i16::MAX, i16::MAX)];
         for m in ServerMessage::fighters(66 + n * 3, 0, own, list) {
             lies.push(m);
         }
