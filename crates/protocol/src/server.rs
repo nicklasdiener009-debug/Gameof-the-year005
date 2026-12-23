@@ -306,7 +306,9 @@ wire_struct! {
         /// The tick until which it can be taken.
         pub accept_ends: u64,
     }
+}
 
+wire_struct! {
     #[derive(Copy)]
     pub struct TeamShare {
         pub team: TeamId,

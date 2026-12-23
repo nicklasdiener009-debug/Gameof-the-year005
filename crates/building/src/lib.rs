@@ -393,7 +393,8 @@ impl Building {
             let hangs = above.iter().all(|a| *a > MOST_ABOVE_MM);
             return Err(if hangs { Refusal::NotPossibleHere {} } else { Refusal::TooSteep {} });
         }
-        let hits = |part: &Box3| ground.taken(part) || bodies.iter().any(|b| b.overlaps(part)) || self.line_in(part, but);
+        let hits =
+            |part: &Box3| ground.taken(part) || bodies.iter().any(|b| b.overlaps(part)) || self.line_in(part, but);
         let structure = |kind: &BuildKind| matches!(kind, BuildKind::Structure { .. });
         let in_the_way = |(entity, whole): &(EntityId, Box3)| {
             let Some(Standing { built, solid: Some(other), .. }) = self.all.get(entity) else { return true };
