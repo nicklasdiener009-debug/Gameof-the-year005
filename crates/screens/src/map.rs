@@ -25,6 +25,9 @@ pub struct Region {
     pub id: String,
     pub x: f64,
     pub z: f64,
+    /// The items that are dug only here.
+    #[serde(default)]
+    pub own: Vec<String>,
 }
 
 /// What never moves. The middle of the map is 0, 0.

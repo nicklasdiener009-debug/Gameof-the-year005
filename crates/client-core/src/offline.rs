@@ -5,7 +5,7 @@ use crate::view::{Note, State, Vehicle, View};
 use crate::walker::{reins, Riding, Walker};
 use ff_animals::{Animals, Outcome, Rules};
 use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, Refusal, SiteChange, SiteId, Stack, TeamId};
-use ff_base::STEPS_PER_TICK;
+use ff_base::{Pos, STEPS_PER_TICK};
 use ff_building::Shape;
 use ff_content::{Content, Form, MachineId, TransportId, TransportKind};
 use ff_factory::Factory;
@@ -195,6 +195,8 @@ impl Offline {
             | PlayerCommand::StopCrafting {}
             | PlayerCommand::GiveForUnlock { .. }
             | PlayerCommand::GiveForStage { .. }
+            | PlayerCommand::GiveForClock { .. }
+            | PlayerCommand::KeepDrawing { .. }
             | PlayerCommand::Sell { .. }
             | PlayerCommand::Buy { .. } => return Ok(()),
             // Nobody raids on the made-up land.
@@ -312,8 +314,53 @@ impl Offline {
         }
     }
 
+    fn split(&mut self, view: &mut View, kind: TransportId, pos: Pos, turn: u8) -> Result<(), Refusal> {
+        let (content, land, bodies) = (view.content.clone(), view.land.clone(), view.bodies());
+        let on = (view.team, land.site_at(pos.x, pos.z));
+        let ids = [self.next_entity, self.next_entity + 1, self.next_entity + 2].map(EntityId);
+        let split = view.building.plan_onto_belt(&content, &*land, &bodies, on, kind, pos, turn, ids[0])?;
+        let [a, b] = &split.halves;
+        let Shape::Line { kind: of, .. } = a.built.shape else { return Err(Refusal::Invalid {}) };
+        let gap = content.transport(of).ok_or(Refusal::NoSuchThing {})?.gap_ticks.max(1);
+        let change = SiteChange::Split {
+            entity: split.belt,
+            junction: ids[0],
+            kind,
+            inlet: split.sides[0],
+            outlet: split.sides[1],
+            first: ids[1],
+            second: ids[2],
+            travel_first: travel(a.length_mm, gap),
+            travel_second: travel(b.length_mm, gap),
+        };
+        self.factory.change(&content, on.1, &change)?;
+        self.next_entity += 3;
+        view.hide(split.belt);
+        let mut put = vec![split.block];
+        put.extend(split.halves);
+        for (entity, plan) in ids.into_iter().zip(put) {
+            view.show(entity, plan.built);
+        }
+        Ok(())
+    }
+
     fn build(&mut self, view: &mut View, command: &PlayerCommand) -> Result<(), Refusal> {
         let plan = view.plan(command)?;
+        if let PlayerCommand::Place { kind: BuildKind::Junction { id }, pos, turn } = *command {
+            let clear = view.building.plan_block(
+                &view.content,
+                &*view.land,
+                &view.bodies(),
+                view.team,
+                plan.built.site,
+                &BuildKind::Junction { id },
+                pos,
+                turn.get(),
+            );
+            if clear == Err(Refusal::Blocked {}) {
+                return self.split(view, id, pos, turn.get());
+            }
+        }
         let entity = EntityId(self.next_entity);
         let content = &view.content;
         let change = match &plan.built.shape {

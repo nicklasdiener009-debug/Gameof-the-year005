@@ -368,3 +368,64 @@ fn refitted_mines_equal_the_slow_reference() {
     }
     assert!(refitted > 50, "{refitted}");
 }
+
+/// Junctions go onto running belts.
+#[test]
+fn split_belts_equal_the_slow_reference() {
+    let c = fast(with_wide_tanks());
+    let junctions: Vec<TransportId> = (0..c.transports.len() as u16)
+        .map(TransportId)
+        .filter(|t| {
+            use TransportKind::{Merger, Post, Sorter, Splitter};
+            matches!(c.transport(*t).unwrap().kind, Splitter | Merger | Sorter | Post)
+        })
+        .collect();
+    let (mut seen, mut split, mut full) = (Seen::default(), 0, 0);
+    for seed in 1..9 {
+        let (mut f, mut s) = (Factory::new(&c, 1), Slow::new(&c));
+        let mut m = Maker::new(&c, seed, 0);
+        m.build(&mut f, 30 + seed as usize * 5, &mut |change, _| {
+            s.change(change);
+        });
+        let mut rng = Rng::new(seed, "split");
+        let mut belts = m.lines().to_vec();
+        let mut next = 90_000;
+        for tick in 1..=1500 {
+            f.tick(&c);
+            s.tick();
+            if tick % 40 == 0 {
+                let at = rng.below(belts.len() as u64) as usize;
+                let kind = junctions[rng.below(junctions.len() as u64) as usize];
+                let t = c.transport(kind).unwrap();
+                let port = |flow| t.ports.iter().position(|p| p.flow == flow).unwrap() as u8;
+                let travel = |rng: &mut Rng| 40 + rng.below(100) as u32;
+                let change = SiteChange::Split {
+                    entity: belts[at],
+                    junction: EntityId(next + 1),
+                    kind,
+                    inlet: port(Flow::In),
+                    outlet: port(Flow::Out),
+                    first: EntityId(next + 2),
+                    second: EntityId(next + 3),
+                    travel_first: travel(&mut rng),
+                    travel_second: travel(&mut rng),
+                };
+                next += 3;
+                let fast_one = f.change(&c, SiteId(0), &change);
+                assert_eq!(fast_one.is_ok(), s.allows(&change), "seed {seed}, tick {tick}: {change:?}");
+                if let Ok(out) = fast_one {
+                    assert_eq!(out, s.change(&change), "seed {seed}, tick {tick}");
+                    belts[at] = EntityId(next - 1);
+                    belts.push(EntityId(next));
+                    split += 1;
+                    full += u32::from(!f.belt_items(EntityId(next)).is_empty());
+                }
+            }
+            if tick % 3 == 0 {
+                compare(&f, &s, &m, &format!("seed {seed}, tick {tick}"), &mut seen);
+            }
+        }
+        assert_conserved(&f, &format!("seed {seed}"));
+    }
+    assert!(split > 50 && full > 10, "{split} {full}");
+}

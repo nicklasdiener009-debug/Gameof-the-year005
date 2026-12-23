@@ -5,9 +5,10 @@
 //! expeditions. Such a wish is refused, and the server has the last word on all others.
 
 use ff_api::{BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
+use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{Client, MachineState, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M};
 use ff_content::{
-    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, TransportKind, BOOST_SLOTS, PART_SLOTS,
+    Condition, Content, Form, ItemId, Machine, MachineKind, SlotPart, Source, Yield, BOOST_SLOTS, PART_SLOTS,
 };
 use ff_menus::relief::{Shape as Relief, Spot};
 use ff_menus::Door;
@@ -68,6 +69,9 @@ impl Door for Real<'_> {
         if question["ask"] == "invite" {
             return invite(self.client);
         }
+        if question["ask"] == "season" {
+            return season(self.client);
+        }
         if question["ask"] == "machine" {
             if let Some(sorter) = entity(question).and_then(|e| sorter(self.client, e)) {
                 return sorter;
@@ -78,17 +82,27 @@ impl Door for Real<'_> {
         match question["ask"].as_str() {
             Some("land") => screens.game.land = land(self.client),
             Some("map" | "factory") => screens.game.around = around(self.client),
+            // A lesson points the way to veins and fields.
+            Some("lesson") => {
+                if screens.game.land.ore.is_empty() {
+                    screens.game.land = land(self.client);
+                }
+                screens.game.around.me = somebody(self.client.me().feet, self.client.me().turn);
+            }
             _ => {}
         }
         look(&mut screens.game, self.client, question, &asked);
         let mut answer = screens.ask(question);
-        if question["ask"] == "chest" && answer["machine"] == YARD {
+        if question["ask"] == "chest" && YARDS.iter().any(|y| answer["machine"] == y.1) {
             if let Some(here) = entity(question) {
                 answer["rounds"] = rounds(self.client, here);
             }
         }
         if question["ask"] == "machine" {
             fit_to_this_world(&mut answer, self.client, entity(question));
+            if let Some(season) = entity(question).and_then(|e| season_of(self.client, e)) {
+                answer["season"] = season;
+            }
         }
         answer
     }
@@ -150,6 +164,37 @@ fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<Entity
     }
     slots.retain(|s| s["choices"].as_array().is_some_and(|c| !c.is_empty()));
     slots.extend(entity.into_iter().flat_map(|e| boost_slots(client, e)));
+}
+
+/// The season of now, with what it does to fields, water and wind. Null without seasons.
+fn season(client: &Client) -> Value {
+    let content = client.content();
+    let tick = client.moment().0;
+    let Some(left) = content.season_left(tick) else { return Value::Null };
+    let now = content.season(tick);
+    let pct = |of| content.season_pct(now, of);
+    // 20 factory ticks a second.
+    json!({"season": now.id(), "next": now.next().id(), "left_min": left.div_ceil(20 * 60),
+        "field": pct(Yield::Field), "water": pct(Yield::Water), "wind": pct(Yield::Wind)})
+}
+
+/// Whether the season changes how this machine works, and how much.
+fn season_of(client: &Client, entity: EntityId) -> Option<Value> {
+    let content = client.content();
+    let Shape::Block { kind: BuildKind::Machine { id }, .. } = client.building().get(entity)?.shape else {
+        return None;
+    };
+    let machine = content.machine(id)?;
+    let grows = |r: &ff_content::ResourceId| content.resource(*r).is_some_and(|r| content.grows(r.item));
+    let of = match machine.source {
+        Some(Source::Water) => Yield::Water,
+        Some(Source::Wind) => Yield::Wind,
+        _ if machine.extracts.iter().any(grows) => Yield::Field,
+        _ => return None,
+    };
+    let now = content.season(client.moment().0);
+    let pct = content.season_pct(now, of);
+    (pct != 100).then(|| json!({"season": now.id(), "pct": pct}))
 }
 
 /// The slots for parts that let the speed lever go higher. The screens' own data has none.
@@ -284,10 +329,22 @@ fn land(client: &Client) -> map::Land {
     // A region is named where its first site lies, the home.
     let regions = land.regions().iter().zip(1u8..).filter_map(|(id, number)| {
         let home = (0..land.sites()).filter_map(|i| land.site(SiteId(i))).find(|s| s.region == number)?;
-        Some(map::Region { id: id.clone(), x: metres(home.x), z: metres(home.z) })
+        // What is dug in this region and not in every other.
+        let own = land.deposits().filter_map(|(_, d)| {
+            let site = land.site(land.site_at(d.pos.x, d.pos.z))?;
+            let resource = content.resource(d.resource).filter(|r| !r.basic && site.region == number)?;
+            Some(content.item(resource.item)?.id.clone())
+        });
+        let own = own.collect::<BTreeSet<_>>().into_iter().collect();
+        Some(map::Region { id: id.clone(), x: metres(home.x), z: metres(home.z), own })
     });
     let side = metres(-2 * land.land().corner_mm());
     map::Land { side, ore: ore.collect(), places: places.collect(), regions: regions.collect() }
+}
+
+fn somebody(feet: [f64; 3], turn: u16) -> map::Somebody {
+    let (x, z) = (feet[0] / 1000.0, feet[2] / 1000.0);
+    map::Somebody { name: String::new(), x, z, turn: f64::from(turn) / 65536.0 }
 }
 
 /// The player, the rest of the team, what the team built, marked and found. Strangers must
@@ -331,6 +388,32 @@ fn around(client: &Client) -> map::Around {
         marks: known.marks.iter().filter_map(mark).collect(),
         found: found.map(|p| map::Place { kind: p.kind.clone(), x: metres(p.x), z: metres(p.z) }).collect(),
     }
+}
+
+/// How near a guild clock the hands reach it, in millimetres. The server has the last word.
+const CLOCK_REACH_MM: f64 = 20_000.0;
+
+/// Every guild clock of the world with what the server told the team about it.
+fn clocks(client: &Client) -> Vec<ff_screens::ClockState> {
+    let content = client.content();
+    let me = client.me().feet;
+    let one = |(n, clock): (usize, &ff_content::Clock)| {
+        let news = client.progress().clocks.iter().find(|c| usize::from(c.clock.0) == n);
+        let away = (f64::from(clock.x) - me[0]).hypot(f64::from(clock.z) - me[2]);
+        let stack =
+            |&(item, amount): &(ItemId, u32)| Some(ff_screens::Stack { item: content.item(item)?.id.clone(), amount });
+        ff_screens::ClockState {
+            id: clock.id.clone(),
+            away_m: away / 1000.0,
+            here: away <= CLOCK_REACH_MM,
+            mended: news.is_some_and(|c| c.mended),
+            missing: news.map(|c| c.missing.iter().filter_map(stack).collect()),
+            drawings: news.map_or_else(Vec::new, |c| {
+                c.drawings.iter().filter_map(|u| Some(content.unlock(*u)?.id.clone())).collect()
+            }),
+        }
+    };
+    content.clocks.iter().enumerate().map(one).collect()
 }
 
 /// The raid hour as the server tells it to the team. The core knows no names of others, and of
@@ -396,9 +479,15 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     };
     game.offers = team.offers.iter().filter_map(offer).collect();
     game.raid = raid(client);
+    if question["ask"] == "clocks" {
+        game.clocks = clocks(client);
+    }
     game.deeds = deeds(client);
     game.machines = match question["ask"].as_str().unwrap_or_default() {
-        "machine" | "chest" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
+        "machine" => entity(question).and_then(|e| standing(client, e)).into_iter().collect(),
+        "chest" => {
+            entity(question).and_then(|e| standing(client, e).or_else(|| carrier(client, e))).into_iter().collect()
+        }
         // All of the own machines that are in sight.
         "factory" => client.building().all().filter_map(|(e, _)| standing(client, e)).collect(),
         // Everything the team has stored within sight.
@@ -437,6 +526,8 @@ fn deeds(client: &Client) -> Deeds {
                         let recipe = content.recipe(*recipe).map(|r| r.id.clone()).unwrap_or_default();
                         deeds.runs.entry(machine(m)).or_default().insert(recipe, have);
                     }
+                    // Anybody of the team may carry it, also out of sight.
+                    Condition::Hold { item: i, .. } if have > 0 => drop(deeds.held.insert(item(i))),
                     Condition::Join { from, to } if have > 0 => {
                         deeds.joined.extend(to.iter().map(|t| (machine(from), machine(t))));
                     }
@@ -449,6 +540,32 @@ fn deeds(client: &Client) -> Deeds {
         }
     }
     deeds
+}
+
+/// What a horse or hand cart carries, shown like a chest. `None` when we may not open it.
+fn carrier(client: &Client, entity: EntityId) -> Option<Standing> {
+    let content = client.content();
+    let vehicle = client.vehicles().iter().find(|v| v.entity == entity)?;
+    let kind = content.transport(vehicle.kind)?;
+    let holds = vehicle
+        .luggage
+        .as_ref()?
+        .iter()
+        .filter_map(|s| Some(ff_screens::Stack { item: content.item(s.item)?.id.clone(), amount: s.amount }));
+    Some(Standing {
+        entity: u64::from(entity.0),
+        machine: kind.id.clone(),
+        work: String::new(),
+        setup: Setup::default(),
+        key_part_gone: false,
+        at: None,
+        richness_pct: 100.0,
+        on: true,
+        state: "working".to_owned(),
+        about: String::new(),
+        done_pct: 0.0,
+        holds: holds.collect(),
+    })
 }
 
 /// A machine or chest of the own team. `None` when it is gone, too far away or not ours.
@@ -568,13 +685,14 @@ fn sorter(client: &Client, entity: EntityId) -> Option<Value> {
     Some(json!({"machine": gate.id, "sorter": {"exits": exits, "choices": choices, "most": gate.rules_per_exit}}))
 }
 
-/// The machine at which carts load and unload.
-const YARD: &str = "cart_stop";
-
-/// The cart rounds that stop at this yard, the other yards of the team, and the carts it can build.
+/// The cart rounds that stop at this yard, the other yards of its kind, and the carts it can build.
 fn rounds(client: &Client, here: EntityId) -> Value {
     let content = client.content();
-    let yard = content.find_machine(YARD);
+    let yard = client.building().get(here).and_then(|b| match b.shape {
+        Shape::Block { kind: BuildKind::Machine { id }, .. } => Some(id),
+        _ => None,
+    });
+    let Some(way) = yard.and_then(|id| yard_kind(content, id)) else { return Value::Null };
     let yards: BTreeMap<EntityId, ff_base::Pos> = client
         .building()
         .all()
@@ -618,7 +736,7 @@ fn rounds(client: &Client, here: EntityId) -> Value {
         .filter_map(|u| content.unlock(*u))
         .flat_map(|u| &u.transports)
         .filter_map(|t| content.transport(*t))
-        .filter(|t| t.kind == TransportKind::Cart)
+        .filter(|t| t.kind == way)
         .map(|t| t.id.as_str())
         .collect();
     kinds.sort_unstable();
@@ -678,6 +796,24 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
         "reset_pin" => PlayerCommand::ResetPin { entity: entity()? },
         "stop_crafting" => PlayerCommand::StopCrafting {},
+        // All that is carried and still missing, item by item.
+        "clock_bring" => {
+            let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;
+            let clock = ff_content::ClockId(n as u16);
+            let begun = client.progress().clocks.iter().find(|c| c.clock == clock);
+            let missing = begun.map_or(&content.clocks[n].goods, |c| &c.missing);
+            let give = |&(item, amount): &(ItemId, u32)| {
+                let amount = amount.min(carries(item));
+                (amount > 0).then_some(PlayerCommand::GiveForClock { clock, bonus: 0, item, amount })
+            };
+            let all: Vec<_> = missing.iter().filter_map(give).collect();
+            return if all.is_empty() { Err("not_enough_items") } else { Ok(all) };
+        }
+        "keep_drawing" => {
+            let n = content.clocks.iter().position(|c| c.id == text("clock")).ok_or("invalid")?;
+            let unlock = content.find_unlock(text("unlock")).ok_or("invalid")?;
+            PlayerCommand::KeepDrawing { clock: ff_content::ClockId(n as u16), unlock }
+        }
         "raid_agree" => match wish["yes"].as_bool() {
             Some(true) => PlayerCommand::SignUp { hour: client.progress().raid.hour },
             _ => PlayerCommand::CancelSignUp {},
@@ -716,7 +852,8 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let kind = content.find_transport(text("kind")).ok_or("invalid")?;
             PlayerCommand::AssignCart { route: route(wish)?, kind }
         }
-        // A round goes the way a building goes.
+        // A horse, a cart and a round go the way a building goes.
+        "give_back" => PlayerCommand::Remove { entity: entity()? },
         "end_round" => PlayerCommand::Remove { entity: route(wish)? },
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {

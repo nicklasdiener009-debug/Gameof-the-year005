@@ -110,6 +110,11 @@ mod tests {
             (PlayerCommand::CraftByHand { recipe: RecipeId(4), times: 5 }, &[10, 4, 5]),
             (PlayerCommand::GiveForUnlock { unlock: UnlockId(7), item: ItemId(2), amount: 200 }, &[11, 7, 2, 200, 1]),
             (PlayerCommand::GiveForStage { item: ItemId(2), amount: 3 }, &[12, 2, 3]),
+            (
+                PlayerCommand::GiveForClock { clock: ClockId(4), bonus: 1, item: ItemId(2), amount: 3 },
+                &[42, 4, 1, 2, 3],
+            ),
+            (PlayerCommand::KeepDrawing { clock: ClockId(4), unlock: UnlockId(7) }, &[43, 4, 7]),
             (PlayerCommand::Sell { market: EntityId(1), item: ItemId(2), amount: 3 }, &[13, 1, 2, 3]),
             (PlayerCommand::Buy { market: EntityId(1), item: ItemId(2), amount: 3 }, &[14, 1, 2, 3]),
             (PlayerCommand::StopCrafting {}, &[15]),
@@ -185,7 +190,7 @@ mod tests {
             ),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 41), (45, 45), (47, 48)]);
+        tags_with::<PlayerCommand>(18, &[(19, 43), (45, 45), (47, 48)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -313,7 +318,7 @@ mod tests {
             (Event::GotUp { who }, &[54, 5]),
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 61)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 62)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -382,8 +387,22 @@ mod tests {
             (SiteChange::KeyPart { entity, inside: true }, &[16, 172, 2, 1]),
             (SiteChange::SetPart { entity, slot: 0, item: None }, &[17, 172, 2, 0, 0]),
             (SiteChange::Refit { entity, kind: MachineId(5) }, &[19, 172, 2, 5]),
+            (
+                SiteChange::Split {
+                    entity,
+                    junction: EntityId(4),
+                    kind: TransportId(5),
+                    inlet: 0,
+                    outlet: 1,
+                    first: EntityId(6),
+                    second: EntityId(7),
+                    travel_first: 8,
+                    travel_second: 9,
+                },
+                &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
+            ),
         ]);
-        tags::<SiteChange>(19);
+        tags_with::<SiteChange>(19, &[(21, 21)]);
         tags::<Filter>(6);
     }
 
@@ -423,6 +442,7 @@ mod tests {
             (Event::ToolBeaten { tool: structure }, &[59, 5]),
             (Event::WasFalse { machine }, &[60, 5]),
             (Event::WasReal { machine }, &[61, 5]),
+            (Event::ClockChanged { clock: ClockId(4) }, &[62, 4]),
         ];
         for (event, bytes) in events {
             assert_eq!(event.to_bytes(), bytes, "{event:?}");

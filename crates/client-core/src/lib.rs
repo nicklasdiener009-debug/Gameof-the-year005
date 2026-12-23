@@ -39,7 +39,7 @@ pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
-pub use view::{Cart, Me, Note, Other, Point, Said, State, TeamMap, Vehicle, POINT_US};
+pub use view::{Cart, Me, Note, Other, Parcel, Point, Said, State, TeamMap, Vehicle, POINT_US};
 
 use ff_api::{EntityId, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::StateHash;
@@ -245,6 +245,8 @@ impl Client {
     pub fn send(&mut self, command: PlayerCommand) -> u32 {
         if let PlayerCommand::Move { right, forward, turn, jump, sprint } = command {
             let (right, forward) = (right.get(), forward.get());
+            // As the server has it: nobody runs with a key part in both arms.
+            let sprint = sprint && self.view.does.doing != (ff_protocol::Doing::Carrying {});
             self.view.walker.hold(ff_players::Input { right, forward, turn, jump, sprint });
             (self.view.swing, self.view.pressed) = (None, 0);
             return 0;
@@ -342,6 +344,11 @@ impl Client {
     /// The own team's routes for them.
     pub fn routes(&self) -> &BTreeMap<EntityId, Vec<RouteStop>> {
         &self.view.routes
+    }
+
+    /// The own team's parcels in sight. `PlayerCommand::Take` empties them.
+    pub fn parcels(&self) -> &BTreeMap<EntityId, Parcel> {
+        &self.view.parcels
     }
 
     /// The own bag, slot by slot.
@@ -573,3 +580,6 @@ impl Client {
         &self.view.land
     }
 }
+
+/// Which machines are yards, and for which vehicles.
+pub use ff_animals::carts;

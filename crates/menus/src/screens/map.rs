@@ -341,6 +341,11 @@ impl Map {
                 kit.write(p, at + by, Align2::CENTER_CENTER, &name, 24.0, dark, Weight::Title);
             }
             kit.write(p, at, Align2::CENTER_CENTER, &name, 24.0, fine::NAME.gamma_multiply(seen), Weight::Title);
+            let own: Vec<String> = list(&r["own"]).iter().map(|i| kit.words.name("item", text_of(i))).collect();
+            let own = own.join(", ");
+            let below = at + vec2(0.0, 20.0);
+            kit.write(p, below + vec2(1.5, 1.5), Align2::CENTER_CENTER, &own, SMALL, dark, Weight::Bold);
+            kit.write(p, below, Align2::CENTER_CENTER, &own, SMALL, fine::NAME.gamma_multiply(seen), Weight::Bold);
         }
     }
 

@@ -16,11 +16,11 @@ use crate::{
 };
 use ff_animals::carts;
 use ff_api::{
-    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal,
-    RouteStop, Stack, TeamId,
+    Axis, BuildKind, DepositId, EntityId, Event, Filter, Ground, Marked, PlayerCommand, PortRef, QuarterTurn, RaidSide,
+    Refusal, RouteStop, Stack, TeamId,
 };
 use ff_base::{Pos, Wire};
-use ff_content::{Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
+use ff_content::{ClockId, Content, ItemId, MachineId, RecipeId, StructureId, TransportId, UnlockId};
 use ff_terrain::Map;
 use std::ffi::{c_char, CStr, CString};
 use std::mem::{offset_of, MaybeUninit};
@@ -120,6 +120,13 @@ c_structs! {
         pub reserved: u32,
         pub stops: *const FfStop,
         pub stop_count: usize,
+    }
+
+    pub struct FfParcel {
+        pub entity: u32,
+        pub pos: FfPos,
+        pub items: *const FfStack,
+        pub item_count: usize,
     }
 
     pub struct FfWish {
@@ -239,6 +246,8 @@ c_structs! {
         pub next_try: f32,
         pub reserved3: u32,
         pub fights: *const FfFights,
+        pub parcels: *const FfParcel,
+        pub parcel_count: usize,
     }
 
     pub struct FfDoor {
@@ -390,6 +399,7 @@ impl FfFrame {
         (self.vehicles, self.vehicle_count) = (null(), 0);
         (self.carts, self.cart_count) = (null(), 0);
         (self.routes, self.route_count) = (null(), 0);
+        (self.parcels, self.parcel_count) = (null(), 0);
     }
 }
 
@@ -429,6 +439,9 @@ pub struct FfClient {
     /// What `routes` point to.
     stops: Vec<Vec<FfStop>>,
     via: Vec<Vec<FfPos>>,
+    parcels: Vec<FfParcel>,
+    /// What `parcels` point to.
+    contents: Vec<Vec<FfStack>>,
     /// Something went wrong inside. The handle can only be closed.
     broken: bool,
 }
@@ -819,6 +832,13 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         10 => PlayerCommand::CraftByHand { recipe: RecipeId(id.ok()?), times: w.amount.try_into().ok()? },
         11 => PlayerCommand::GiveForUnlock { unlock: UnlockId(id.ok()?), item: item(w.item)?, amount: w.amount },
         12 => PlayerCommand::GiveForStage { item: item(w.id)?, amount: w.amount },
+        42 => PlayerCommand::GiveForClock {
+            clock: ClockId(id.ok()?),
+            bonus: w.list.try_into().ok()?,
+            item: item(w.item)?,
+            amount: w.amount,
+        },
+        43 => PlayerCommand::KeepDrawing { clock: ClockId(id.ok()?), unlock: UnlockId(w.item.try_into().ok()?) },
         13 => PlayerCommand::Sell { market: entity, item: item(w.id)?, amount: w.amount },
         19 => PlayerCommand::UseHomingStone {},
         26 => PlayerCommand::PlacePart { machine: entity, item: item(w.id)? },
@@ -969,6 +989,8 @@ impl FfClient {
             next_try: 0.0,
             reserved3: 0,
             fights: null(),
+            parcels: null(),
+            parcel_count: 0,
         };
         let mut new = Self {
             client,
@@ -1000,6 +1022,8 @@ impl FfClient {
             routes: vec![],
             stops: vec![],
             via: vec![],
+            parcels: vec![],
+            contents: vec![],
             broken: false,
         };
         new.fill();
@@ -1090,6 +1114,16 @@ impl FfClient {
             self.stops.push(list);
         }
 
+        (self.parcels, self.contents) = (vec![], vec![]);
+        for (entity, parcel) in self.client.parcels() {
+            let items = parcel.items.iter();
+            let items: Vec<FfStack> = items.map(|&(item, amount)| stack(&Stack { item, amount })).collect();
+            let (entity, pos) = (entity.0, (&parcel.pos).into());
+            self.parcels.push(FfParcel { entity, pos, items: items.as_ptr(), item_count: items.len() });
+            // The stacks stay where they are when the outer list grows.
+            self.contents.push(items);
+        }
+
         self.team.fill(&self.client);
         self.swords.fill(&self.client);
         if let Some(catalogue) = &mut self.catalogue {
@@ -1122,6 +1156,7 @@ impl FfClient {
         (f.vehicles, f.vehicle_count) = (self.vehicles.as_ptr(), self.vehicles.len());
         (f.carts, f.cart_count) = (self.carts.as_ptr(), self.carts.len());
         (f.routes, f.route_count) = (self.routes.as_ptr(), self.routes.len());
+        (f.parcels, f.parcel_count) = (self.parcels.as_ptr(), self.parcels.len());
         f.riding = now.riding.map_or(0, |e| e.0);
     }
 
@@ -1161,6 +1196,7 @@ impl FfClient {
                 Event::Unlocked { unlock } => (new.what, new.item) = (9, unlock.0.into()),
                 Event::StageReached { stage } => (new.what, new.item) = (10, stage.0.into()),
                 Event::Finished {} => new.what = 11,
+                Event::ClockChanged { clock } => (new.what, new.item) = (13, clock.0.into()),
                 // It is in `doors`, for everybody who sees it.
                 Event::DoorMoved { .. } => return,
                 // They are in `fights`.
@@ -1170,24 +1206,34 @@ impl FfClient {
                 | Event::Fell { .. }
                 | Event::GotUp { .. }
                 | Event::NewBreath { .. } => return,
-                // No world sends these yet. They get notes of their own together with the raids.
-                Event::SignedUp { .. }
-                | Event::SignUpClosed { .. }
-                | Event::NoRaid { .. }
-                | Event::RaidStarted { .. }
-                | Event::RaidEnded { .. }
-                | Event::WallAttacked { .. }
-                | Event::WallBroken { .. }
-                | Event::WallStands { .. }
-                | Event::InSack { .. }
-                | Event::PartStolen { .. }
-                | Event::PartDropped { .. }
-                | Event::PartBack { .. }
-                | Event::PartLost { .. }
-                | Event::AlarmRang { .. }
-                | Event::ToolBeaten { .. }
-                | Event::WasFalse { .. }
-                | Event::WasReal { .. } => return,
+                // Raid news, numbered as the events are.
+                Event::SignedUp { hour, agreed, needed } => {
+                    (new.what, new.item, new.amount, new.number) = (20, hour as i32, agreed.into(), needed.into())
+                }
+                Event::SignUpClosed { hour, enough } => {
+                    (new.what, new.item, new.amount) = (21, hour as i32, enough.into())
+                }
+                Event::NoRaid { hour } => (new.what, new.item) = (22, hour as i32),
+                Event::RaidStarted { side, .. } => {
+                    (new.what, new.amount) = (23, matches!(side, RaidSide::Raided {}).into())
+                }
+                Event::RaidEnded { counted, .. } => (new.what, new.amount) = (24, counted.into()),
+                Event::WallAttacked { structure } => (new.what, new.entity) = (25, structure.0),
+                Event::WallBroken { structure } => (new.what, new.entity) = (26, structure.0),
+                Event::PartStolen { machine, item } => {
+                    (new.what, new.entity, new.item) = (27, machine.0, item.0.into())
+                }
+                Event::PartDropped { .. } => new.what = 28,
+                Event::PartBack { machine } => (new.what, new.entity) = (29, machine.0),
+                Event::PartLost { machine, item } => (new.what, new.entity, new.item) = (30, machine.0, item.0.into()),
+                Event::AlarmRang { tool, raiders, .. } => {
+                    (new.what, new.entity, new.amount) = (31, tool.0, raiders.map_or(0, u32::from))
+                }
+                Event::WallStands { structure } => (new.what, new.entity) = (44, structure.0),
+                Event::InSack { item, amount, .. } => (new.what, new.item, new.amount) = (45, item.0.into(), amount),
+                Event::ToolBeaten { tool } => (new.what, new.entity) = (59, tool.0),
+                Event::WasFalse { machine } => (new.what, new.entity) = (60, machine.0),
+                Event::WasReal { machine } => (new.what, new.entity) = (61, machine.0),
                 Event::HorseDown { entity, thrown } => {
                     (new.what, new.entity, new.amount) = (40, entity.0, thrown.is_some().into());
                     new.player = thrown.map_or(0, |p| p.0);

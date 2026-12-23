@@ -30,6 +30,7 @@ pub struct Hud {
     talk: Value,
     /// Where the eye is and looks, and what of the team is marked or pointed at.
     pub sights: Value,
+    season: Value,
     /// The answer to the plan kept on the screen.
     plan: Value,
     since: f64,
@@ -55,6 +56,7 @@ impl Hud {
         self.lesson = lesson;
         self.body = door.ask(&json!({"ask": "body"}));
         self.talk = door.ask(&json!({"ask": "talk"}));
+        self.season = door.ask(&json!({"ask": "season"}));
     }
 
     /// `wide` is how wide the player sees, in degrees.
@@ -64,6 +66,7 @@ impl Hud {
         self.signs(&p, kit, screen, wide.unwrap_or(USUAL_WIDE) as f32);
         self.lines(&p, screen);
         self.leaf(&p, kit, play, screen, now);
+        self.season(&p, kit, screen);
         self.plan(&p, kit, screen);
         hands(&p, kit, play, screen);
         self.wounds(&p, kit, play, screen);
@@ -219,11 +222,33 @@ impl Hud {
                 Line::Icon(by, key) => {
                     kit.draw_icon(&p, &key, Rect::from_min_size(at + by, Vec2::splat(23.0)), Color32::WHITE)
                 }
+                Line::Arrow(by, turn) => arrow(&p, at + by, turn),
             }
         }
         for (y, done) in marks {
             tick(kit, &p, at + vec2(1.0, y + 2.0), done.map_or(0.0, |at| ((now - at) / 0.5) as f32));
         }
+    }
+
+    /// The season and what it does, at the top. Known in advance, so that factories are
+    /// planned around it.
+    fn season(&self, p: &Painter, kit: &Kit, screen: Rect) {
+        let s = &self.season;
+        let id = text_of(&s["season"]);
+        if id.is_empty() {
+            return;
+        }
+        let w = &kit.words;
+        let left = w.number(num(&s["left_min"]), 0);
+        let title = w.with("hud.season", &[("season", &w.say(&format!("season.{id}"))), ("n", &left)]);
+        let pct = |key: &str| format!("{} %", w.number(num(&s[key]), 0));
+        let yields =
+            w.with("hud.season.yields", &[("field", &pct("field")), ("water", &pct("water")), ("wind", &pct("wind"))]);
+        let place = Rect::from_min_size(pos2(screen.center().x - 150.0, screen.top() + 16.0), vec2(300.0, 50.0));
+        kit.look.plate(p, "leaf", place.expand(4.0));
+        let middle = place.center().x;
+        kit.write(p, pos2(middle, place.top() + 16.0), Align2::CENTER_CENTER, &title, BODY, HEAD, Weight::Bold);
+        kit.write(p, pos2(middle, place.top() + 36.0), Align2::CENTER_CENTER, &yields, SMALL, SOFT, Weight::Regular);
     }
 
     /// What the plan kept on the screen still needs: each machine with how many stand of
@@ -310,6 +335,7 @@ impl Hud {
 enum Line {
     Words(Vec2, std::sync::Arc<egui::Galley>, Color32),
     Icon(Vec2, String),
+    Arrow(Vec2, f32),
 }
 
 /// Words that wrap, `x` in from the left.
@@ -339,9 +365,14 @@ fn step(kit: &Kit, play: &Play, p: &Painter, lines: &mut Vec<Line>, y: &mut f32,
         return;
     }
     let mut gaps: Vec<(String, String)> = play.keys.iter().map(|(k, v)| (format!("k_{k}"), v.clone())).collect();
-    for (gap, kind) in
-        [("item", "item"), ("recipe", "recipe"), ("machine", "machine"), ("to", "machine"), ("tool", "transport")]
-    {
+    for (gap, kind) in [
+        ("item", "item"),
+        ("recipe", "recipe"),
+        ("machine", "machine"),
+        ("to", "machine"),
+        ("tool", "transport"),
+        ("resource", "resource"),
+    ] {
         gaps.push((gap.to_owned(), w.name(kind, text_of(&hint[gap]))));
     }
     gaps.push(("n".to_owned(), w.number(num(&hint["n"]), 0)));
@@ -352,6 +383,27 @@ fn step(kit: &Kit, play: &Play, p: &Painter, lines: &mut Vec<Line>, y: &mut f32,
     }
     *y += 3.0;
     put(p, lines, y, inner, x, &words, SMALL, HEAD, Weight::Medium);
+    // The way there: an arrow that turns with the player, and how far it is.
+    if hint["bearing"].is_number() {
+        *y += 2.0;
+        lines.push(Line::Arrow(vec2(x, *y), num(&hint["bearing"]) as f32));
+        let far = w.with("hint.away", &[("m", &w.number(num(&hint["m"]), 0))]);
+        let galley = p.layout_no_wrap(far, Weight::Bold.font(SMALL), HEAD);
+        lines.push(Line::Words(vec2(x + 27.0, *y + 3.5), galley, HEAD));
+        *y += 25.0;
+    }
+}
+
+/// An arrow in a square at `at`; up is straight ahead, `turn` in parts of a full turn, clockwise.
+fn arrow(p: &Painter, at: Pos2, turn: f32) {
+    let middle = at + Vec2::splat(11.5);
+    let (sin, cos) = (turn * std::f32::consts::TAU).sin_cos();
+    let spin = |x: f32, y: f32| middle + vec2(x * cos - y * sin, x * sin + y * cos);
+    let points = [spin(0.0, -11.0), spin(8.0, 9.0), spin(0.0, 5.0), spin(-8.0, 9.0)];
+    // Two halves: the tail is notched.
+    for half in [[points[0], points[1], points[2]], [points[0], points[2], points[3]]] {
+        p.add(egui::Shape::convex_polygon(half.to_vec(), GOLD, Stroke::NONE));
+    }
 }
 
 /// Pictures with "3 of 10", as many in a row as fit.
@@ -479,10 +531,15 @@ mod tests {
         let hints: Vec<_> = hud.iter().filter(|(k, _)| k.starts_with("hint.")).collect();
         assert!(hints.len() > 10);
         for (name, words) in hints {
+            // The distance beside the arrow is filled where the arrow is drawn, not by `step`.
+            if name == "hint.away" {
+                assert_eq!(words, "{m} m");
+                continue;
+            }
             for gap in words.as_str().unwrap().split('{').skip(1).map(|g| g.split('}').next().unwrap()) {
                 let known = match gap.strip_prefix("k_") {
                     Some(key) => settings.contains_key(&format!("settings.key.{key}")),
-                    None => ["n", "item", "recipe", "machine", "to", "tool", "for", "hint"].contains(&gap),
+                    None => ["n", "item", "recipe", "machine", "to", "tool", "resource", "for", "hint"].contains(&gap),
                 };
                 assert!(known, "{name}: {gap}");
             }

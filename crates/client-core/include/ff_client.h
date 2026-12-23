@@ -101,6 +101,9 @@ enum {
                           * What the bag can't hold waits in a parcel at the player's feet (FF_TAKE). Don't
                           * offer this to players before the server tells clients about parcels. */,
     FF_REPLACE = 41,      /* entity (a belt or lift), id (the transport to lay there instead) */
+    FF_GIVE_FOR_CLOCK = 42, /* id (guild clock), item, amount; list 0: mend it, 1 to 4: choose its bonus
+                             * (the first choice is free, amount 0). Within 20 m of the clock */
+    FF_KEEP_DRAWING = 43,   /* id (guild clock), item (the number of the unlock). Within 20 m */
     FF_REFIT = 45         /* entity (a machine that digs), id (the machine to set there instead) */
 };
 
@@ -138,7 +141,7 @@ typedef struct FfWish {
     FfPort from, to;
     const FfPos *via; /* may be NULL when via_count is 0 */
     size_t via_count;
-    int32_t item;     /* only FF_GIVE_FOR_UNLOCK */
+    int32_t item;     /* FF_GIVE_FOR_UNLOCK, FF_GIVE_FOR_CLOCK and FF_KEEP_DRAWING */
     const FfStop *stops; /* only FF_SET_ROUTE */
     size_t stop_count;
     const int32_t *items; /* only FF_LETS_ITEMS and FF_REMOVE_MANY; else NULL */
@@ -259,6 +262,15 @@ typedef struct FfRoute {
     size_t stop_count;
 } FfRoute;
 
+/* Goods on the ground that no bag could hold, of the own team and in sight. FF_TAKE with
+ * `entity` empties it; with the last thing it is gone. Nobody is stopped by it. */
+typedef struct FfParcel {
+    uint32_t entity;
+    FfPos pos;
+    const FfStack *items;
+    size_t item_count;
+} FfParcel;
+
 /* Something that came into sight or was just built. */
 typedef struct FfBuilt {
     uint32_t entity;
@@ -286,10 +298,29 @@ enum {
     FF_FINISHED = 11,
     FF_NOT_KNOWN = 12, /* number: nobody can say whether it was done, because the same player has
                        * played from another place meanwhile. It is not tried again */
+    FF_CLOCK_CHANGED = 13, /* item (the number of the guild clock): it runs, or has another bonus */
     FF_HORSE_DOWN = 40, /* entity; amount is 1 when it threw its rider `player` */
     FF_HORSE_UP = 41,   /* entity */
     FF_ROUTE_SET = 42,  /* entity (the route), player */
-    FF_ROUTE_GONE = 43  /* entity (the route), player */
+    FF_ROUTE_GONE = 43, /* entity (the route), player */
+    /* Raid news. */
+    FF_SIGNED_UP = 20,      /* item (the hour); amount have agreed, number are needed */
+    FF_SIGN_UP_CLOSED = 21, /* item (the hour); amount is 1 when enough agreed */
+    FF_NO_RAID = 22,        /* item (the hour) */
+    FF_RAID_STARTED = 23,   /* amount is 1 when raiders come here, 0 when we go there */
+    FF_RAID_ENDED = 24,     /* amount is 1 when it counted */
+    FF_WALL_ATTACKED = 25,  /* entity */
+    FF_WALL_BROKEN = 26,    /* entity */
+    FF_PART_STOLEN = 27,    /* entity (the machine), item */
+    FF_PART_DROPPED = 28,
+    FF_PART_BACK = 29,      /* entity */
+    FF_PART_LOST = 30,      /* entity, item */
+    FF_ALARM_RANG = 31,     /* entity (the tool), amount (raiders seen, or 0) */
+    FF_WALL_STANDS = 44,    /* entity */
+    FF_IN_SACK = 45,        /* item, amount */
+    FF_TOOL_BEATEN = 59,    /* entity */
+    FF_WAS_FALSE = 60,      /* entity */
+    FF_WAS_REAL = 61        /* entity */
 };
 
 typedef struct FfNote {
@@ -441,6 +472,8 @@ typedef struct FfFrame {
     float next_try;   /* seconds until the next try to connect; 0 while one runs or the line stands */
     uint32_t reserved3;
     const FfFights *fights; /* never NULL */
+    const FfParcel *parcels; /* all of the own team in sight */
+    size_t parcel_count;
 } FfFrame;
 
 /* What a machine is doing, or the first thing that keeps it from working. */

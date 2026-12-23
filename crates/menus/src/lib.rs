@@ -17,6 +17,7 @@ use screens::{
     bag::Bag,
     build::Build,
     chat::Chat,
+    clocks::Clocks,
     health::Health,
     hud::Hud,
     link::Link,
@@ -144,6 +145,7 @@ pub enum Screen {
     Settings,
     Raid,
     RaidReport,
+    Clocks,
     WallStore(u64),
     /// The chat of the team.
     Chat,
@@ -165,6 +167,7 @@ impl Screen {
             "planner" => Some(Self::Planner),
             "settings" => Some(Self::Settings),
             "raid" => Some(Self::Raid),
+            "clocks" => Some(Self::Clocks),
             "raid_report" => Some(Self::RaidReport),
             "wall_store" => Some(Self::WallStore(about)),
             "start" => Some(Self::Start),
@@ -182,7 +185,7 @@ const NOTICE: f64 = 2.6;
 pub struct Menus {
     pub play: Play,
     /// What the player can set, with its value now: "view" (degrees from left to right), "mouse",
-    /// "camera", "sound", "machines", "music" (percent), "upside_down" (true or false), and "text": the size
+    /// "camera", "sound", "machines", "music" (percent), "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
     /// of all menus in percent, which is carried out here. The page shows only what is here.
     pub settings: serde_json::Map<String, Value>,
     names: BTreeMap<String, String>,
@@ -206,6 +209,7 @@ pub struct Menus {
     pointing: bool,
     planner: Planner,
     raid: Raid,
+    clocks: Clocks,
     report: Report,
     wall_store: WallStore,
     start: Start,
@@ -250,6 +254,7 @@ impl Menus {
             pointing: false,
             planner: Planner::default(),
             raid: Raid::default(),
+            clocks: Clocks::default(),
             report: Report::default(),
             wall_store: WallStore::default(),
             start: Start::default(),
@@ -282,6 +287,7 @@ impl Menus {
             Screen::Planner => self.planner.opened(),
             Screen::Settings => {}
             Screen::Raid => self.raid = Raid::default(),
+            Screen::Clocks => self.clocks = Clocks::default(),
             Screen::RaidReport => self.report = Report::default(),
             Screen::WallStore(entity) => self.wall_store = WallStore::about(entity),
             Screen::Bag => self.bag = Bag::about(None),
@@ -452,6 +458,7 @@ impl Menus {
                 self.invite = (kit::yes(&about["online"]), kit::text_of(&about["line"]).to_owned());
             }
             Some(Screen::Raid) => self.raid.refresh(door),
+            Some(Screen::Clocks) => self.clocks.refresh(door),
             Some(Screen::RaidReport) => self.report.refresh(door),
             Some(Screen::WallStore(_)) => self.wall_store.refresh(door),
             Some(Screen::Start) => self.start.refresh(door),
@@ -474,6 +481,7 @@ impl Menus {
             Some(Screen::Chat) => self.chat.show(ui, &self.kit),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
+            Some(Screen::Clocks) => self.clocks.show(ui, &self.kit),
             Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
             Some(Screen::WallStore(_)) => self.wall_store.show(ui, &self.kit),
             Some(Screen::Settings) => screens::settings::show(

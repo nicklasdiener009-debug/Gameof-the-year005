@@ -9,15 +9,18 @@ use ff_api::{
 use ff_base::Pos;
 use ff_building::Shape;
 use ff_content::{
-    Amounts, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, Source, TransportId, TransportKind,
+    Amounts, ClockId, Form, ItemId, Machine, MachineId, MachineKind, RecipeId, Source, TransportId, TransportKind,
+    UnlockId,
 };
 use ff_players::{body, Bag, Input};
-use ff_progress::{Done, Goal};
+use ff_progress::{Bonus, Done, Goal};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// How far hands reach (starting value).
 pub(crate) const HAND_REACH_MM: u64 = 6000;
+/// A guild clock is a tower: it is reached from anywhere round it.
+const CLOCK_REACH_MM: u64 = 20_000;
 /// How far away something can be put up or taken down (starting value).
 pub(crate) const BUILD_REACH_MM: u64 = 25_000;
 /// Between two items on a belt (starting value).
@@ -236,9 +239,15 @@ impl World {
                 if right != 0 || forward != 0 {
                     self.hours.raids.stop_pulling(id); // pulling a part takes both hands and standing still
                 }
+                // Nobody runs with a key part in both arms.
+                let sprint = sprint && self.hours.raids.carries(id).is_none();
                 return self.players.set_input(id, Input { right, forward, turn, jump, sprint });
             }
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
+            // Nor builds.
+            PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } if self.hours.raids.carries(id).is_some() => {
+                Err(Refusal::Busy {})
+            }
             PlayerCommand::Place { ref kind, pos, turn } => self.place(who, kind, pos, turn.get()),
             PlayerCommand::PlaceLine { kind, from, to, ref via } => self.place_line(who, kind, from, to, via),
             PlayerCommand::Remove { entity } => self.remove(who, entity),
@@ -266,6 +275,10 @@ impl World {
                 self.give(who, Goal::Unlock(unlock), Stack { item, amount })
             }
             PlayerCommand::GiveForStage { item, amount } => self.give(who, Goal::Stage, Stack { item, amount }),
+            PlayerCommand::GiveForClock { clock, bonus, item, amount } => {
+                self.give_for_clock(who, clock, bonus, Stack { item, amount })
+            }
+            PlayerCommand::KeepDrawing { clock, unlock } => self.keep_drawing(who, clock, unlock),
             PlayerCommand::Sell { market, item, amount } => self.sell(who, market, Stack { item, amount }),
             PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
             // Words, not work: whatever the hands do goes on.
@@ -330,7 +343,14 @@ impl World {
             _ => self.may_claim(who.team, site)?,
         }
         let bodies = self.in_the_way(who.team);
-        let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn)?;
+        let plan = self.building.plan_block(&content, &*self.map, &bodies, who.team, site, kind, pos, turn);
+        let plan = match (plan, kind) {
+            // Where a belt is in the way, a junction goes onto it.
+            (Err(Refusal::Blocked {}), BuildKind::Junction { id }) => {
+                return self.place_on_belt(who, site, *id, pos, turn);
+            }
+            (plan, _) => plan?,
+        };
         let (entity, next) = self.new_entity()?;
         let change = match *kind {
             BuildKind::Machine { id } => {
@@ -365,6 +385,69 @@ impl World {
             self.change(site, change);
         }
         self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
+        Ok(())
+    }
+
+    /// Cuts the belt in two and sets the junction between: the price of the junction and of
+    /// the new belts, less that of the old one.
+    fn place_on_belt(&mut self, who: Who, site: SiteId, kind: TransportId, pos: Pos, turn: u8) -> Result<(), Refusal> {
+        let content = Arc::clone(&self.content);
+        let (junction, next) = self.new_entity()?;
+        let bodies = self.in_the_way(who.team);
+        let on = (who.team, site);
+        let split = self.building.plan_onto_belt(&content, &*self.map, &bodies, on, kind, pos, turn, junction)?;
+        let belt = split.belt;
+        let ids = [EntityId(next), EntityId(next.checked_add(1).ok_or(Refusal::NoRoom {})?)];
+        let after = next.checked_add(2).ok_or(Refusal::NoRoom {})?;
+        let [a, b] = &split.halves;
+        let Shape::Line { kind: of, .. } = a.built.shape else { return Err(Refusal::Invalid {}) };
+        let gap = content.transport(of).ok_or(Refusal::NoSuchThing {})?.gap_ticks;
+        let (travel_first, travel_second) = (travel(a.length_mm, gap), travel(b.length_mm, gap));
+        for half in &split.halves {
+            if self.sites_under(&half.built.shape).into_iter().any(|s| self.owner(s).is_some_and(|t| t != who.team)) {
+                return Err(Refusal::NotYours {});
+            }
+        }
+        let change = SiteChange::Split {
+            entity: belt,
+            junction,
+            kind,
+            inlet: split.sides[0],
+            outlet: split.sides[1],
+            first: ids[0],
+            second: ids[1],
+            travel_first,
+            travel_second,
+        };
+        self.factory.check(&content, site, &change)?;
+        let refund = self.building.cost(&content, belt).unwrap_or_default();
+        let mut cost = split.block.cost.clone();
+        cost.extend(a.cost.iter().chain(&b.cost).copied());
+        let (due, back) = netted(refund.clone(), &cost);
+        let mut back: Vec<Stack> = stacks(&back).collect();
+        back.extend(self.factory.split_leaves(belt, travel_first, travel_second));
+        let bag = self.bag_with(who, |bag| {
+            bag.take(&due)?;
+            bag.add(&content, &back)
+        })?;
+
+        self.set_bag(who, bag);
+        self.count(|b| &mut b.refunded, &refund);
+        self.count(|b| &mut b.spent, &cost);
+        self.next_entity = after;
+        self.change(site, change);
+        self.building.remove(&content, belt);
+        self.sites.remove(belt, site);
+        self.events.push((Audience::Place { pos }, Event::Removed { entity: belt, site, by: who.id }));
+        let mut put = vec![(junction, split.block)];
+        put.extend(ids.into_iter().zip(split.halves));
+        for (entity, plan) in put {
+            self.sites.add(entity, &plan.built);
+            self.building.commit(entity, plan);
+            self.events.push((Audience::Place { pos }, Event::Placed { entity, site, by: who.id }));
+        }
+        self.animals.make_way(&(&*self.map, &self.building));
+        self.got(who, &back);
         Ok(())
     }
 
@@ -799,13 +882,48 @@ impl World {
         self.set_bag(who, bag);
         self.count(|b| &mut b.delivered, &items);
         let event = match done {
-            // Clocks and lessons get their own commands and events; nothing here reaches them.
-            None | Some(Done::Task { .. } | Done::Mended(_) | Done::BonusSet(_)) => return Ok(()),
+            // Lessons get their own events; nothing here reaches them.
+            None | Some(Done::Task { .. }) => return Ok(()),
+            Some(Done::Mended(clock) | Done::BonusSet(clock)) => Event::ClockChanged { clock },
             Some(Done::Unlocked(unlock)) => Event::Unlocked { unlock },
             Some(Done::StageReached(stage)) => Event::StageReached { stage },
             Some(Done::Finished) => Event::Finished {},
         };
         self.events.push((Audience::Team { team: who.team }, event));
+        Ok(())
+    }
+
+    fn at_clock(&self, who: Who, clock: ClockId) -> Result<(), Refusal> {
+        let c = self.content.clock(clock).ok_or(Refusal::NoSuchThing {})?;
+        // Over the ground: the content gives a clock no height.
+        let at = Pos::new(c.x, who.pos.y, c.z);
+        if at.within(who.pos, CLOCK_REACH_MM) {
+            Ok(())
+        } else {
+            Err(Refusal::TooFar {})
+        }
+    }
+
+    fn give_for_clock(&mut self, who: Who, clock: ClockId, bonus: u8, stack: Stack) -> Result<(), Refusal> {
+        self.at_clock(who, clock)?;
+        let goal = match bonus {
+            0 => Goal::Clock(clock),
+            n => {
+                let bonus = Bonus::ALL.get(usize::from(n) - 1).ok_or(Refusal::Invalid {})?;
+                // Bonuses don't act on the simulation yet, so nobody pays for changing one.
+                if stack.amount != 0 {
+                    return Err(Refusal::NotPossibleHere {});
+                }
+                Goal::Bonus(clock, *bonus)
+            }
+        };
+        self.give(who, goal, stack)
+    }
+
+    fn keep_drawing(&mut self, who: Who, clock: ClockId, unlock: UnlockId) -> Result<(), Refusal> {
+        self.at_clock(who, clock)?;
+        self.progress.keep_drawing(&self.content, who.team, clock, unlock)?;
+        self.events.push((Audience::Team { team: who.team }, Event::Unlocked { unlock }));
         Ok(())
     }
 

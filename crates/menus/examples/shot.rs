@@ -14,7 +14,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-struct Sample(ff_screens::Screens, Arc<Shape>, Value);
+struct Sample(ff_screens::Screens, Arc<Shape>, Value, Value);
 
 /// The land of a map pack, or without one a made-up hill by the sea.
 fn land(pack: Option<&str>) -> Shape {
@@ -39,6 +39,9 @@ impl Door for Sample {
         // What the team says and points at has a file of its own.
         if let Some(made_up) = q["ask"].as_str().and_then(|a| self.2.get(a)) {
             return made_up.clone();
+        }
+        if q["ask"] == "season" {
+            return self.3.clone();
         }
         self.0.ask(q)
     }
@@ -175,7 +178,10 @@ fn main() {
     let all = ff_screens::Catalogue::load(&root.join("content"), "en").expect("the content");
     let talk = std::fs::read_to_string(root.join("crates/screens/sample/talk.json")).expect("what was said");
     let talk = serde_json::from_str(&talk).expect("talk");
-    let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))), talk);
+    let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))), talk, Value::Null);
+    if let Some(season) = option("season=") {
+        door.3 = serde_json::from_str(season).expect("a season");
+    }
     let drawn = std::fs::read_to_string(root.join("crates/screens/sample/map.json")).expect("what is on the map");
     let drawn: Value = serde_json::from_str(&drawn).expect("a map");
     door.0.game.land = serde_json::from_value(drawn["land"].clone()).expect("a land");
@@ -217,6 +223,8 @@ fn main() {
         menus.settings.insert(what.into(), to.into());
     }
     menus.settings.insert("upside_down".into(), true.into());
+    menus.settings.insert("quality".into(), (-1).into());
+    menus.settings.insert("fullscreen".into(), true.into());
     menus.settings.insert("text".into(), option("text=").map_or(100.0, |n| n.parse().expect("a percentage")).into());
     let keys = ff_menus::Keys { labels: menus.play.keys.clone(), names: menus.play.keys.clone(), taken: vec![] };
     menus.set(menus.settings.clone(), keys);
