@@ -6,6 +6,7 @@ use ff_client_core::{content, Client, Note};
 use ff_content::{Flow, PortKind};
 use ff_drawing::{Kind, Table, Vec3};
 use ff_game::{cover, Drawing, FfCover, Hears, Listening};
+use ff_terrain::{Block, Blocks, Map, Pack};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -416,6 +417,21 @@ fn rain_stops_at_what_was_built() {
 }
 
 /// It is made anew a few times a second while it rains, so it must not be felt.
+#[test]
+fn rain_stops_at_the_roofs_of_the_land_itself() {
+    let content = Arc::new(content().unwrap());
+    let mut pack = Pack::read(&Map::test_map(&content).to_pack()).unwrap();
+    let me = Client::offline(content.clone()).me().pos;
+    let (low, high) = (me.plus(Pos::new(-4000, 5000, -4000)), me.plus(Pos::new(4000, 5200, 4000)));
+    pack.blocks = Blocks::new(vec!["roof".into()], vec![Block { kind: 0, low, high }], vec![]).unwrap();
+    let land = Arc::new(Map::from_pack(&content, &pack.write()).unwrap());
+    let client = Client::offline_on(content, land);
+    let mut about = FfCover { size: 0, east: me.x - 8000, north: me.z - 8000, cell: 250, cells: 64, trees: 0.0 };
+    let mut heights = vec![0.0; 64 * 64];
+    cover(&Drawing::new(MARKS).unwrap(), &client, &mut about, &mut heights);
+    assert_eq!(heights.iter().filter(|h| **h == high.y as f32 / 1000.0).count(), 32 * 32);
+}
+
 #[test]
 fn looking_for_roofs_takes_no_time() {
     let mut g = Game::new();

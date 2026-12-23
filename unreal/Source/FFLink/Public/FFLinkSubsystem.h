@@ -34,7 +34,7 @@ struct FFLINK_API FFFWayIn
 ///
 /// Options on the command line, all may be left out; without a server it is a land of its own:
 ///     -FFServer=host:port#fingerprint -FFName=Ada -FFTeam=0 -FFToken=... -FFCode=...
-///     -FFMap=file     a map pack, the same as the server's; without it a small made-up land
+///     -FFMap=file     a map pack, the same as the server's; without it the main menu takes Data/Made/world.ffmap, and the rest a small made-up land
 ///     -FFPrepare=file what stands there from the beginning, without a server: ff_prepare in ff_game.h
 ///     -FFMenu         begins with the main menu. A finished game, without the editor, does so by itself
 ///                     unless there is a server or -FFPlay.
