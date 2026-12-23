@@ -903,6 +903,33 @@ fn who_attacks_the_base_is_told_once() {
     }
 }
 
+#[test]
+fn a_wall_is_climbed_again_and_again_but_not_with_a_key_part() {
+    let climb = |n| Beating { player: raider(n), trick: Trick::Hook {}, on: tool(60, Tool::Wall {}) };
+    let (mut r, now) = stolen();
+    assert_eq!(r.beat(rules(), now, climb(0)), Err(Refusal::Busy {}), "both arms are full");
+    let mut r2 = raided();
+    r2.admit(START, RAID, raider(1)).unwrap();
+    for start in [START, START + 6 * S] {
+        r2.beat(rules(), start, climb(1)).unwrap();
+        assert_eq!(r2.tick(rules(), start + 6 * S - 1, &all(), &machine), []);
+        let up = Outcome::ToolBeaten { raid: RAID, player: raider(1), tool: EntityId(60), until: start + 6 * S };
+        assert_eq!(r2.tick(rules(), start + 6 * S, &all(), &machine), [up]);
+        assert!(r2.works(start + 6 * S, EntityId(60)));
+    }
+}
+
+#[test]
+fn a_tool_that_is_struck_down_works_again_after_the_raid() {
+    let mut r = raided();
+    r.struck_down(Standing { owner: TeamId(US.0 + 1), ..tool(60, Tool::Clockwork {}) });
+    assert!(r.works(START, EntityId(60)), "only in a raid on its team");
+    r.struck_down(tool(60, Tool::Clockwork {}));
+    assert!(!r.works(END - 1, EntityId(60)));
+    r.tick(rules(), END, &all(), &machine);
+    assert!(r.works(END, EntityId(60)));
+}
+
 fn tool(id: u32, tool: Tool) -> Standing {
     Standing { id: EntityId(id), tool, site: SiteId(4), owner: US }
 }

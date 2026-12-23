@@ -124,6 +124,7 @@ impl World {
         if let Some(mount) = self.animals.get(entity) {
             self.players.carry_to(who.id, mount.pos);
         }
+        self.hours.raids.stop_pulling(who.id); // that takes both hands
         Ok(())
     }
 

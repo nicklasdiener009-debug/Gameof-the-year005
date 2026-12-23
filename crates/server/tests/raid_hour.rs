@@ -7,8 +7,7 @@ mod common;
 use common::*;
 use ff_api::*;
 use ff_base::Pos;
-use ff_client_core::Note;
-use ff_client_core::Use;
+use ff_client_core::{Note, RaidLoot, Use};
 use ff_server::Options;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -68,16 +67,19 @@ static NOW: AtomicU64 = AtomicU64::new(0);
 fn set_by_hand() -> Duration {
     Duration::from_millis(NOW.load(Ordering::Relaxed))
 }
-/// Like `Stage::until`, while the clock goes on with the world.
-fn until(s: &mut Stage, what: &str, so: impl Fn(&Stage) -> bool) {
+/// Like `Stage::until`, while this clock goes on with the world.
+fn until_by(clock: &AtomicU64, s: &mut Stage, what: &str, so: impl Fn(&Stage) -> bool) {
     for _ in 0..60 * 120 {
         if so(s) {
             return;
         }
-        NOW.fetch_add(STEP_US / 1000 + 1, Ordering::Relaxed);
+        clock.fetch_add(STEP_US / 1000 + 1, Ordering::Relaxed);
         s.frame();
     }
     panic!("no {what} within two minutes");
+}
+fn until(s: &mut Stage, what: &str, so: impl Fn(&Stage) -> bool) {
+    until_by(&NOW, s, what, so);
 }
 fn structure(s: &Stage, who: usize, id: &str, x: i32, z: i32) -> PlayerCommand {
     let id = s.content.find_structure(id).unwrap();
@@ -174,6 +176,79 @@ fn a_raid_inside_the_world() {
     s.run(30);
     assert_eq!(inside(&s, Some(ada)), whole);
     assert!(s.players[eve].client.me().pos.x > 0, "who stays too long is sent home");
+    // Both read how it went.
+    let report = |who: usize| s.players[who].client.raid_report().unwrap().clone();
+    let planks = [RaidLoot { item, amount: 20, part: false, from: None }];
+    let (hers, theirs) = (report(ada), report(eve));
+    assert_eq!((hers.by, hers.at, hers.walls_broken), (Some(vec!["Eve".into()]), Some(vec!["Eve".into()]), 2));
+    assert_eq!((&hers.lost[..], hers.won), (&planks[..], vec![]));
+    assert_eq!((&theirs.won[..], theirs.lost), (&planks[..], vec![]));
+    assert_eq!((theirs.by, theirs.walls_broken), (Some(vec!["Ada".into()]), 0));
+}
+
+/// Eve climbs over a wall of Ada's with a hook, and behind it the clockwork guard steps off its post. Both see it.
+#[test]
+fn a_hook_and_a_clockwork_guard() {
+    let mut content = easy_content();
+    for (id, value) in [
+        ("raid_first_stage", 1),
+        ("raid_first_played_hours", 0),
+        ("raid_sign_up_closes_seconds", 5),
+        ("raid_length_seconds", 90),
+        ("raid_present_seconds", 30),
+    ] {
+        content.balance.insert(id.into(), value);
+    }
+    let mut s = Stage::with("raid-hook", FAST, content);
+    s.server.take();
+    let hour = u64::from(HOUR) * 3_600_000;
+    HOOK_NOW.store(hour - 60_000, Ordering::Relaxed);
+    s.start(Options { clock: hook_clock, ..open() });
+    let (ada, eve) = (s.join("Ada", 0), s.join("Eve", 1));
+    until_by(&HOOK_NOW, &mut s, "hour ahead", |s| s.server().game().world.raids().next_hour().is_some());
+    s.conjure(ada, &["timber_beam", "iron_strap", "guard_body", "gilt_brass"]);
+    s.conjure(eve, &["grappling_hook"]);
+    let at = s.players[ada].client.me().pos;
+    // Across the way from Eve's land.
+    let turn = QuarterTurn::new(1);
+    let mut wall = structure(&s, ada, "palisade", at.x + 9000, at.z);
+    if let PlayerCommand::Place { turn: t, .. } = &mut wall {
+        *t = turn;
+    }
+    let wall = s.build(ada, wall);
+    let id = s.content.find_machine("clockwork_guard").unwrap();
+    let pos = Pos::new(at.x + 2000, at.y, at.z + 3000);
+    let post = s.build(ada, PlayerCommand::Place { kind: BuildKind::Machine { id }, pos, turn });
+    [ada, eve].into_iter().for_each(|p| s.act(p, PlayerCommand::SignUp { hour: HOUR }));
+    until_by(&HOOK_NOW, &mut s, "raid", |s| s.server().game().world.raids().is_raided(TeamId(0)));
+
+    s.players[eve].client.send(walk(-127, 0));
+    until_by(&HOOK_NOW, &mut s, "way there", |s| s.players[eve].client.me().pos.x < at.x + 10_500);
+    s.players[eve].client.send(walk(0, 0));
+    s.run(30);
+    let me = s.players[eve].client.me().pos;
+    let eye = [me.x.into(), (me.y + 1600).into(), me.z.into()];
+    let mut would = |way| s.players[eve].client.look(eye, way).use_would;
+    assert_eq!((would([-1.0, 0.0, 0.0]), would([-1.0, 0.8, 0.0])), (Use::Strike, Use::Climb));
+    let item = s.content.find_item("grappling_hook").unwrap();
+    s.act(eve, PlayerCommand::BeatTool { structure: wall, item });
+    let feet = |s: &Stage, who: usize| match who == eve {
+        true => s.players[eve].client.me().feet,
+        false => s.players[ada].client.others().iter().find(|o| o.team == TeamId(1)).map_or([0.0; 3], |o| o.feet),
+    };
+    let up = f64::from(at.y) + 3000.0;
+    until_by(&HOOK_NOW, &mut s, "climb", |s| [ada, eve].iter().all(|who| feet(s, *who)[1] > up));
+
+    // Down on the other side, where the guard sees her.
+    s.players[eve].client.send(walk(-127, 0));
+    until_by(&HOOK_NOW, &mut s, "way down", |s| s.players[eve].client.me().pos.x < at.x + 6000);
+    s.players[eve].client.send(walk(0, 0));
+    let guard = PlayerId(BASE_GUARDS + post.0);
+    until_by(&HOOK_NOW, &mut s, "a guard that both see", |s| {
+        [ada, eve].iter().all(|who| s.players[*who].client.others().iter().any(|o| o.player == guard))
+    });
+    until_by(&HOOK_NOW, &mut s, "a wound", |s| s.players[eve].client.health().life < 100);
+    assert_eq!(s.players[ada].client.health().life, 100);
 }
 
 /// A raider goes home by the team's homing stone: walking breaks it off, keeping still ends
@@ -242,12 +317,10 @@ fn stone_clock() -> Duration {
     Duration::from_millis(STONE_NOW.load(Ordering::Relaxed))
 }
 fn stone_until(s: &mut Stage, what: &str, so: impl Fn(&Stage) -> bool) {
-    for _ in 0..60 * 120 {
-        if so(s) {
-            return;
-        }
-        STONE_NOW.fetch_add(STEP_US / 1000 + 1, Ordering::Relaxed);
-        s.frame();
-    }
-    panic!("no {what} within two minutes");
+    until_by(&STONE_NOW, s, what, so);
+}
+
+static HOOK_NOW: AtomicU64 = AtomicU64::new(0);
+fn hook_clock() -> Duration {
+    Duration::from_millis(HOOK_NOW.load(Ordering::Relaxed))
 }

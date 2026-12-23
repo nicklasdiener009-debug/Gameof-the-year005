@@ -204,6 +204,16 @@ impl Screen {
             _ => None,
         }
     }
+
+    /// To the engine a wall store is one more store. Its own screen comes first, and from there one looks inside.
+    pub fn of_store(self, door: &dyn Door) -> Self {
+        match self {
+            Self::Chest(e) if door.ask(&json!({"ask": "chest", "entity": e}))["machine"] == "wall_store" => {
+                Self::WallStore(e)
+            }
+            other => other,
+        }
+    }
 }
 
 /// Seconds between two looks at the core.
