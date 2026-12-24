@@ -56,7 +56,22 @@ use std::collections::BTreeMap;
 use Error::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Commission {
+    pub after: ItemId,
+    pub wins: u32,
+    pub bonus: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Port {
+    pub export: (ItemId, u32),
+    pub import: (ItemId, u32),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rules {
+    commissions: BTreeMap<ItemId, Commission>,
+    ports: Vec<(String, Port)>,
     minutes: u32,
     ticks: u64,
     goods: BTreeMap<ItemId, u32>,
@@ -94,6 +109,9 @@ impl Rules {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Seat {
     flows: BTreeMap<ItemId, Flow>,
+    // All output and sinks move prices. Only uncommitted output and spot sales
+    // enter the premium calculation. Abandoning a writ never frees its batches.
+    spot: BTreeMap<ItemId, Flow>,
     gross: i128,
     dust: u8,
 }
@@ -132,6 +150,16 @@ impl Market {
         let prices = rules.goods.keys().map(|&item| (item, Price { index: 100, last_load: 0 })).collect();
         Ok(Self { rules, tick: 0, prices, seats })
     }
+    pub fn commission(&self, item: ItemId) -> Option<&Commission> {
+        self.rules.commissions.get(&item)
+    }
+    pub fn start_port(&self, team: TeamId) -> Option<Port> {
+        let n = usize::from(team.0) % self.rules.ports.len().max(1);
+        self.rules.ports.get(n).map(|p| p.1)
+    }
+    pub fn port(&self, region: &str) -> Option<Port> {
+        self.rules.ports.iter().find(|p| p.0 == region).map(|p| p.1)
+    }
     pub fn tick(&self) -> u64 {
         self.tick
     }
@@ -147,8 +175,7 @@ impl Market {
     pub fn bell_ticks(&self) -> u64 {
         self.rules.ticks
     }
-    /// Takes goods that leave for an order: they count as surrendered, so they
-    /// can't sell above par as well.
+    /// Order deliveries are permanent sinks, independent of spot sales.
     pub fn surrender(&mut self, team: TeamId, item: ItemId, n: u64) -> Result<(), Error> {
         let seat = self.seats.get_mut(&team).ok_or(UnknownTeam)?;
         if self.prices.contains_key(&item) {
@@ -160,15 +187,23 @@ impl Market {
     /// Pays `gross` hundredths of a coin, earned by an order, through the same
     /// hourly allowance as sales. Returns the whole coins.
     pub fn settle(&mut self, team: TeamId, gross: u128) -> Result<u64, Error> {
-        let bell = self.bell();
+        let (coins, total, dust) = self.settlement(team, gross)?;
         let seat = self.seats.get_mut(&team).ok_or(UnknownTeam)?;
+        (seat.gross, seat.dust) = (total, dust);
+        Ok(coins)
+    }
+    pub fn order_credit(&self, team: TeamId, gross: u128) -> Result<u64, Error> {
+        self.settlement(team, gross).map(|s| s.0)
+    }
+    fn settlement(&self, team: TeamId, gross: u128) -> Result<(u64, i128, u8), Error> {
+        let bell = self.bell();
+        let seat = self.seats.get(&team).ok_or(UnknownTeam)?;
         let gross = i128::try_from(gross).map_err(|_| Overflow)?;
         let total = seat.gross.checked_add(gross).ok_or(Overflow)?;
         let delta = self.rules.payable(total, bell)? - self.rules.payable(seat.gross, bell)?;
         let credit = delta.checked_add(seat.dust.into()).ok_or(Overflow)?;
         let coins = (credit / 100).try_into().map_err(|_| Overflow)?;
-        (seat.gross, seat.dust) = (total, (credit % 100) as u8);
-        Ok(coins)
+        Ok((coins, total, (credit % 100) as u8))
     }
     /// The tick at which the next bell rings.
     pub fn next_bell(&self) -> u64 {
@@ -185,7 +220,7 @@ impl Market {
     }
     /// Pieces that may still sell above par: made this bell and not sold yet.
     pub fn fresh(&self, team: TeamId, item: ItemId) -> u64 {
-        let flow = self.flow(team, item).unwrap_or_default();
+        let flow = self.seats.get(&team).and_then(|s| s.spot.get(&item)).copied().unwrap_or_default();
         let most = self.quota(item).and_then(|q| u64::try_from(q).ok()).unwrap_or(0);
         most.min(flow.made).saturating_sub(flow.surrendered)
     }
@@ -217,6 +252,7 @@ impl Market {
             }
             for seat in self.seats.values_mut() {
                 seat.flows.clear();
+                seat.spot.clear();
                 seat.gross = 0;
             }
         }
@@ -226,16 +262,24 @@ impl Market {
 
     /// Record a committed machine batch once, even if consumed downstream.
     pub fn made(&mut self, bell: u64, team: TeamId, item: ItemId, n: u64) -> Result<(), Error> {
+        self.batch(bell, team, item, n, 0)
+    }
+
+    pub fn batch(&mut self, bell: u64, team: TeamId, item: ItemId, n: u64, reserved: u64) -> Result<(), Error> {
         if bell != self.bell() {
             return Err(WrongBell);
         }
-        if n == 0 || !self.rules.values.contains_key(&item) {
+        if n == 0 || reserved > n || !self.rules.values.contains_key(&item) {
             return Err(InvalidSale);
         }
         let seat = self.seats.get_mut(&team).ok_or(UnknownTeam)?;
         if self.prices.contains_key(&item) {
             let flow = seat.flows.entry(item).or_default();
             flow.made = flow.made.checked_add(n).ok_or(Overflow)?;
+            if reserved < n {
+                // A subset of the checked total above.
+                seat.spot.entry(item).or_default().made += n - reserved;
+            }
         }
         Ok(())
     }
@@ -274,7 +318,9 @@ impl Market {
             let value = *self.rules.values.get(&item).filter(|&&v| v > 0).ok_or(InvalidSale)?;
             let gross = if let Some(q) = self.quota(item) {
                 let flow = seat.flows.entry(item).or_default();
-                let g = flow.gross(value, n, self.prices[&item].index, q);
+                let spot = seat.spot.entry(item).or_default();
+                let g = spot.gross(value, n, self.prices[&item].index, q);
+                spot.surrendered = spot.surrendered.checked_add(n).ok_or(Overflow)?;
                 flow.surrendered = flow.surrendered.checked_add(n).ok_or(Overflow)?;
                 g
             } else {

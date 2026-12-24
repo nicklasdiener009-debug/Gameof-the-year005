@@ -16,9 +16,10 @@ commands (`crates/api`), in fixed steps.
 | Budgets for tick, traffic, save, memory | `tools/budget/limits.json`; step `speed` of `check.py` against main, the whole test world in `.github/workflows/nightly.yml` |
 | Commands and what they do | `crates/api/src/command.rs`, `crates/world/src/commands.rs` |
 | Gear made in the factory: owned pieces, wear, loot, mending; crossing to other worlds | `crates/world/src/gear.rs`, `carried.rs`; lists for the ledger in `crates/server/src/rounds.rs` |
-| Market prices | `crates/economy` (numbers: `market.json`), `crates/world/src/market.rs` |
+| Market prices and automatic Hall belt sales | `crates/economy` (numbers: `market.json`), `crates/world/src/market.rs` |
 | Bandages and other treatments | `crates/world/src/tend.rs`, `content/source/treatments.json` |
 | What guild clocks, raids and hot neighbours give machines | `crates/world/src/aid.rs`, `crates/progress/src/clocks.rs` |
+| Contract chains, regional freight and call honours | `crates/world/src/wharf.rs`, `crates/economy/market.json`, two clients in `crates/server/tests/wharf.rs` |
 | Trade contracts | `crates/economy/src/orders.rs` (numbers: `content/source/orders.json`), `crates/world/src/orders.rs`, screen `menus/src/screens/contract.rs` |
 | Trades, meals and drinks | `crates/world/src/folk.rs`, `content/source/trades.json` |
 | Home trips | `crates/world/src/travel.rs`, `crates/trips` |
@@ -73,7 +74,7 @@ commands (`crates/api`), in fixed steps.
 | Which land a game from the main menu gets | `unreal/Data/Made/world.ffmap` (put there by `make.py library`), else a small made-up one: `FFLinkSubsystem.cpp` |
 | Very rare finds | `crates/world/src/finds.rs`, numbers in `content/source/world_finds.json`; HUD `crates/menus/src/screens/hud.rs`, Unreal stand-ins `FFFinds` |
 | Hours per stage, dead ends, enough ore | `tools/content-checker` (limits: `assumptions.json`), `content/supply.py`; all content checks: `sh content/check_all.sh python3` |
-| Great fair, plague, siege | `crates/world/src/calls.rs`, numbers and kinds in `content/source/world_finds.json` (`calls`); HUD `hud.rs`, Unreal stand-ins `FFFinds` |
+| Great fair, plague, siege, tidewheel and sky weavers | `crates/world/src/calls.rs`, numbers and kinds in `content/source/world_finds.json` (`calls`); HUD `hud.rs`, Unreal stand-ins `FFFinds` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
 | Free local model that writes tests overnight | `tools/local-ai/` (start in its README) |
 | Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; 2 km packs: `world/build_extraction.py --packs-only`, mine chambers: `world/abbey/export.py` |

@@ -1,5 +1,7 @@
 [
   {"id": "fair", "name": "The Great Fair", "wants": "rope", "amount": 200, "drawings": 4, "parts": 30, "coins": 20000, "gift_parts": 6, "stays_minutes": 90, "description": "Tents go up and traders come from far off. They need rope."},
   {"id": "plague", "name": "The Plague", "wants": "brick", "amount": 400, "drawings": 5, "parts": 40, "coins": 10000, "gift_parts": 6, "stays_minutes": 90, "pauses_raids": true, "description": "Hearths are needed to keep the sick apart. Nobody raids while it lasts."},
-  {"id": "siege", "name": "The Siege", "wants": "plank", "amount": 400, "drawings": 4, "parts": 45, "coins": 15000, "gift_parts": 6, "stays_minutes": 90, "description": "A town beyond the walls is cut off. Planks for bridges would free it."}
+  {"id": "siege", "name": "The Siege", "wants": "plank", "amount": 400, "drawings": 4, "parts": 45, "coins": 15000, "gift_parts": 6, "stays_minutes": 90, "description": "A town beyond the walls is cut off. Planks for bridges would free it."},
+  {"id": "tidewheel", "name": "The Turning of the Tidewheel", "wants": "cog_wheel", "amount": 240, "drawings": 9, "parts": 80, "coins": 42000, "gift_parts": 12, "stays_minutes": 90, "description": "At the lowest tide in a generation the teeth of the great tidewheel stand bare. Send cog wheels before the sea comes back."},
+  {"id": "sky_weavers", "name": "The Sky Weavers", "wants": "pulley", "amount": 180, "drawings": 8, "parts": 90, "coins": 48000, "gift_parts": 12, "stays_minutes": 90, "description": "Silk sails hang from the ridge. Bring pulleys to lift a whole village of lanterns into the night."}
 ]

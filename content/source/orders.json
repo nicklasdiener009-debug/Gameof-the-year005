@@ -6,5 +6,11 @@
   {"id": "order_load_step_pct", "value": 25, "unit": "percent", "min": 0, "max": 100, "note": "Added per rank."},
   {"id": "order_bonus_pct", "value": 30, "unit": "percent", "min": 7, "max": 120, "note": "Paid above the price of the bell."},
   {"id": "order_rank_bonus_pct", "value": 10, "unit": "percent", "min": 0, "max": 40, "note": "Paid above that per rank."},
-  {"id": "order_plans_every", "value": 3, "unit": "count", "min": 1, "max": 12, "note": "Every this many filled orders the reward is a drawing."}
+  {"id": "order_plans_every", "value": 3, "unit": "count", "min": 1, "max": 12, "note": "Every this many filled orders the reward is a drawing."},
+  {"id": "order_import_parts", "value": 3, "unit": "count", "min": 1, "max": 10, "note": "Extra parts for selling a full import lot while filling the order."},
+  {"id": "order_honour_parts", "value": 1, "unit": "count", "min": 1, "max": 5, "note": "Extra parts on a follow-up per different call answered."},
+  {"id": "order_shortage_price_pct", "value": 120, "unit": "percent", "min": 101, "max": 140, "note": "The wharf offers a restock contract once a good this dear is still undersupplied."},
+  {"id": "order_restock_load_pct", "value": 125, "unit": "percent", "min": 100, "max": 150, "note": "Normal quota requested on a restock contract."},
+  {"id": "order_restock_bonus_pct", "value": 20, "unit": "percent", "min": 1, "max": 60, "note": "Extra points on the locked rate for a restock contract."},
+  {"id": "call_fresh_drawings", "value": 3, "unit": "count", "min": 1, "max": 10, "note": "Extra drawings if the team makes a whole call load after the warning and brings the goods in time."}
 ]

@@ -5,7 +5,34 @@
     ["brick", "kiln", 700],
     ["plank", "saw", 400],
     ["rope", "cordage", 200],
-    ["gearbox", "assembly", 200]
+    ["gearbox", "assembly", 200],
+    ["cog_wheel", "joinery", 240],
+    ["gear_shaft", "joinery", 120],
+    ["pulley", "rigging", 180],
+    ["windlass", "rigging", 60],
+    ["brick_panel", "masonry", 150],
+    ["foundation_course", "masonry", 60],
+    ["steel_plate", "rolling", 240],
+    ["gear_pair", "gearing", 120],
+    ["workshop_heart", "assembly", 24]
+  ],
+  "commissions": [
+    ["plank", "cog_wheel", 1, 25],
+    ["cog_wheel", "gear_shaft", 2, 55],
+    ["rope", "pulley", 1, 25],
+    ["pulley", "windlass", 2, 55],
+    ["brick", "brick_panel", 1, 25],
+    ["brick_panel", "foundation_course", 2, 55],
+    ["steel_plate", "gear_pair", 3, 35],
+    ["gear_pair", "gearbox", 4, 50],
+    ["gearbox", "workshop_heart", 5, 85]
+  ],
+  "ports": [
+    ["greatwood", "plank", 48, "iron_axle", 8],
+    ["iron_hills", "iron_axle", 12, "plank", 32],
+    ["stonevale", "brick", 48, "mortar", 32],
+    ["dyers_meadow", "linen_thread", 48, "brick", 32],
+    ["tar_marsh", "mortar", 36, "linen_thread", 32]
   ],
   "weights": [
     ["barrel", 1480], ["rock_oil", 20], ["barrel_of_rock_oil", 1880],

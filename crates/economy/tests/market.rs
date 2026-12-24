@@ -325,3 +325,84 @@ fn rejects_unpayable_peak_and_positional_data() {
     assert_eq!(Rules::load(&c, &peak).err(), Some(Error::Overflow));
     assert_eq!(Rules::load(&c, "[20,60,140,40,10,5000,20,[],[]]").err(), Some(Error::InvalidContent));
 }
+
+#[test]
+fn signed_batches_move_prices_once_and_never_earn_a_spot_premium() {
+    let (mut m, rope, _) = setup(&hourly(), 4);
+    m.advance_to(72000).unwrap();
+    m.made(1, A, rope, 10).unwrap();
+    m.batch(1, A, rope, 200, 200).unwrap();
+    m.surrender(A, rope, 100).unwrap();
+    assert_eq!(m.fresh(A, rope), 10);
+    let mut m = Market::load(Rules::load(&content(), &hourly()).unwrap(), &m.save()).unwrap();
+    let mut coins = 0;
+    m.sell(1, A, &[(rope, 100)], &mut coins).unwrap();
+    assert_eq!(coins, 404);
+    assert_eq!(m.fresh(A, rope), 0);
+    assert_eq!(m.flow(A, rope).unwrap(), Flow { made: 210, surrendered: 200 });
+    let credit = m.order_credit(A, 877500).unwrap();
+    assert_eq!(credit, m.settle(A, 877500).unwrap());
+    assert_eq!(credit, 4596 + (8775 - 4596) / 5);
+    m.advance_to(144000).unwrap();
+    assert_eq!(m.price(rope).unwrap().last_load, 25);
+}
+
+#[test]
+fn rejects_broken_commissions_and_untradeable_lots() {
+    let c = content();
+    for bad in [
+        DATA.replace("1, 25]", "0, 25]"),
+        DATA.replace("greatwood", "iron_hills"),
+        DATA.replace("48,", "99999,"),
+        DATA.replace("iron_axle", "broad_cutter"),
+    ] {
+        assert_eq!(Rules::load(&c, &bad).err(), Some(Error::InvalidContent));
+    }
+}
+
+#[test]
+fn the_two_save_sections_recover_the_same_book_as_the_standalone_format() {
+    let (mut market, rope, _) = setup(DATA, 4);
+    market.batch(0, A, rope, 18, 13).unwrap();
+    market.surrender(A, rope, 9).unwrap();
+    market.sell(0, A, &[(rope, 1)], &mut 0).unwrap();
+    let rules = Rules::load(&content(), DATA).unwrap();
+    let mut old = Market::load(rules, &market.save_totals()).unwrap();
+    assert_eq!(old.fresh(A, rope), 8);
+    assert!(old.restore_spot(vec![(A, rope, 19, 10)]).is_err());
+    old.restore_spot(market.spot_rows()).unwrap();
+    assert_eq!(old.fresh(A, rope), 4);
+    assert_eq!(market, old);
+}
+
+#[test]
+fn all_import_lots_have_a_trading_partner_and_all_calls_have_a_line() {
+    let (market, _, _) = setup(DATA, 5);
+    for team in TEAMS {
+        let own = market.start_port(team).unwrap();
+        assert!(TEAMS.iter().filter(|&&other| other != team).any(|&other| {
+            let (item, n) = market.start_port(other).unwrap().export;
+            item == own.import.0 && n >= own.import.1
+        }));
+    }
+    let c = content();
+    for call in &c.calls {
+        assert!(market.price(call.wants).is_some());
+    }
+    for item in market.goods() {
+        let output = market.quota(item).unwrap() as u64;
+        let capacity = c
+            .recipes
+            .iter()
+            .filter(|r| !r.machines.is_empty() && r.ticks > 0)
+            .flat_map(|r| {
+                r.outputs
+                    .iter()
+                    .filter(|o| o.0 == item)
+                    .map(|o| (market.bell_ticks() / u64::from(r.ticks)) * u64::from(o.1))
+            })
+            .max()
+            .unwrap();
+        assert!(capacity >= output, "{}", c.item(item).unwrap().id);
+    }
+}
