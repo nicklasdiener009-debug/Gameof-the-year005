@@ -1,6 +1,7 @@
 //! Tells `ff-drawing` what stands and moves in the running game. It decides how that looks.
 
 use crate::clock::House;
+use crate::looks::look;
 use ff_api::{BuildKind, EntityId, Ground};
 use ff_base::Pos;
 use ff_client_core::carts;
@@ -61,6 +62,8 @@ pub struct Drawing {
     /// Never goes back, or every movement would jump.
     now: f64,
     house: House,
+    /// The look each machine shows that has several.
+    looks: BTreeMap<u32, &'static str>,
     pub table: Table,
 }
 
@@ -119,6 +122,7 @@ impl Drawing {
             world: None,
             now: 0.0,
             house: House::default(),
+            looks: BTreeMap::new(),
             table: Table::default(),
         })
     }
@@ -371,6 +375,7 @@ impl Drawing {
         }
         self.doors.remove(&entity);
         self.pipes.remove(&entity.0);
+        self.looks.remove(&entity.0);
         if known.drawn {
             self.scene.remove(entity.0);
         }
@@ -525,6 +530,7 @@ impl Drawing {
             self.states(client.content(), &near);
             self.shafts(client.content(), &near);
             self.flow(client.content(), &near);
+            self.looks(client, &near);
         }
         let near = client.near(middle, GOODS_WITHIN * 1000.0);
         self.states(client.content(), &near);
@@ -573,6 +579,20 @@ impl Drawing {
             let on = &near.goods[b.first_good as usize..][..b.good_count as usize];
             // An empty belt runs, a full one that isn't emptied stops.
             self.scene.line_state(b.entity, on.is_empty() || on.iter().any(|g| g.along_next > g.along));
+        }
+    }
+
+    /// A clamp that burns, an oven that glows, beds that become green.
+    fn looks(&mut self, client: &Client, near: &Near) {
+        for m in &near.machines {
+            let Some(id) = self.machine(m.entity) else { continue };
+            let before = self.looks.get(&m.entity).copied();
+            let view = || client.machine(EntityId(m.entity));
+            let Some(now) = look(client.content(), id, m, before, view) else { continue };
+            // What already looked so when it came into sight doesn't change before one's eyes.
+            let ago = before.is_some_and(|b| b != now).then_some(0.0);
+            self.scene.becomes(m.entity, now, ago);
+            self.looks.insert(m.entity, now);
         }
     }
 

@@ -1,11 +1,11 @@
-"""Movements: windlass wound to and fro, sheave, chain and lid; see ../moves.py."""
-from workshops import moves as common
+"""The clamp stands still but for the ends of its belts; what else changes is shown by its states."""
+from parts.machine import belt_moves
 
 PERIOD = 1
 
 
 def special(name, does, rest, film=True):
-    return common.shared(name, does, rest, film)
+    return belt_moves(name, does, rest, film)
 
 
 def split(thing, film=True):
