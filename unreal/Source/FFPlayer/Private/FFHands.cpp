@@ -676,9 +676,9 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 		}
 		if (Standing.IsEmpty())
 		{
-			Now.Hint = FString::Printf(TEXT("%s %s %s %s walk  ·  %s jump  ·  %s run  ·  1 to 0 build  ·  %s everything to build"),
+			Now.Hint = FString::Printf(TEXT("%s %s %s %s walk  ·  %s jump  ·  %s run  ·  %s bag  ·  1 to 0 build  ·  %s everything to build"),
 				*Key(TEXT("move_forward")), *Key(TEXT("move_left")), *Key(TEXT("move_back")), *Key(TEXT("move_right")),
-				*Key(TEXT("jump")), *Key(TEXT("sprint")), *Key(TEXT("build_menu")));
+				*Key(TEXT("jump")), *Key(TEXT("sprint")), *Key(TEXT("bag")), *Key(TEXT("build_menu")));
 		}
 		return;
 	}
