@@ -537,6 +537,7 @@ fn calls(client: &Client) -> Vec<map::Call> {
             given: c.given,
             answered: c.answered,
             left: c.left,
+            fresh: c.fresh,
         })
     };
     client.calls().iter().filter_map(known).collect()
@@ -856,8 +857,10 @@ fn market(client: &Client) -> Option<EntityId> {
 fn contract(client: &Client) -> ff_screens::Contract {
     let Some(news) = &client.progress().order else { return Default::default() };
     let seconds = |tick: u64| tick.saturating_sub(client.moment().0) as f64 / ff_base::TICKS_PER_SECOND as f64;
+    let id =
+        |item: Option<ItemId>| item.and_then(|i| client.content().item(i)).map(|i| i.id.clone()).unwrap_or_default();
     ff_screens::Contract {
-        item: client.content().item(news.item).map(|i| i.id.clone()).unwrap_or_default(),
+        item: id(Some(news.item)),
         need: news.need as f64,
         first: news.first as f64,
         delivered: news.delivered as f64,
@@ -871,6 +874,14 @@ fn contract(client: &Client) -> ff_screens::Contract {
         half_s: seconds(news.half_ends),
         accept_s: seconds(news.accept_ends),
         at_market: market(client).is_some(),
+        follows: id(news.follows),
+        then: id(news.then),
+        export: id(news.export.map(|e| e.0)),
+        export_amount: news.export.map_or(0, |e| e.1),
+        import: id(news.import.map(|e| e.0)),
+        import_amount: news.import.map_or(0, |e| e.1),
+        imported: news.imported,
+        honours: news.honours,
     }
 }
 

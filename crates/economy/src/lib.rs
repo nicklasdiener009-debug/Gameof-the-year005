@@ -153,6 +153,10 @@ impl Market {
     pub fn commission(&self, item: ItemId) -> Option<&Commission> {
         self.rules.commissions.get(&item)
     }
+    /// The first line that this one opens.
+    pub fn leads_to(&self, item: ItemId) -> Option<ItemId> {
+        self.rules.commissions.iter().find(|(_, row)| row.after == item).map(|(&next, _)| next)
+    }
     pub fn start_port(&self, team: TeamId) -> Option<Port> {
         let n = usize::from(team.0) % self.rules.ports.len().max(1);
         self.rules.ports.get(n).map(|p| p.1)

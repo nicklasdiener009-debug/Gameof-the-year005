@@ -113,6 +113,8 @@ pub struct Call {
     pub answered: bool,
     /// How many things still wait there for us.
     pub left: u32,
+    /// Of the wanted goods, made since it was foretold.
+    pub fresh: u32,
 }
 
 /// What changes. Nobody of another team is ever in here.
