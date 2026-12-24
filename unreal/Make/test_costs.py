@@ -71,6 +71,8 @@ class Costs(unittest.TestCase):
         self.assertEqual(len({tuple(t["set"].values()) for t in plan["trials"]}), len({t["name"] for t in plan["trials"]}))
         self.assertFalse([t["name"] for t in plan["trials"] if "," in t["name"]], "the result is a table with commas")
         self.assertNotIn("whole", costs.steps(ABOUT, QUALITY)["places"]["brook"])
+        own = costs.plan(costs.steps(ABOUT, QUALITY, "factory"), "factory", Path(), True)
+        self.assertEqual(own["trials"][1]["name"], ABOUT["places"]["factory"]["steps"]["sets"][1]["name"])
 
     def test_the_parts_of_a_picture(self):
         row_ = "x ┃ 0 │ 0 │ 0.0% ┊ │ {} ms ┃ 0 │ 9.0% ┊ │ {} ms ┃   {}   ┃"

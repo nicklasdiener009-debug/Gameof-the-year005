@@ -21,7 +21,7 @@ There are two sets of scripts. `fine/` is the new way of making: real proportion
 | `hearth/` | the Smelting Hearth, one file per area |
 | `melt.py` | the glow of iron that sets, coloured by its temperature |
 | `moves.py`, `*/moves.py` | where each moving part is at a given turn of the drive shaft |
-| `far.py`, `*/far_shapes.py` | the four levels: hand-written simple shapes, small parts chosen by how much they show |
+| `far.py`, `*/far_shapes.py` | the four levels: simple shapes, hand-written or a closed skin found in the model, and small parts chosen by how much they show. `far.py` refuses levels 1 and 2 with holes in such a skin |
 | `surfaces.json` | source and licence of every surface (all CC0 from ambientCG and Poly Haven). The pictures are not in the repository |
 | `layers.json` | how each surface wears, rusts and gets dirty in the game |
 
