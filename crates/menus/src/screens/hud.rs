@@ -143,7 +143,8 @@ impl Hud {
     fn leaf(&self, p: &Painter, kit: &Kit, play: &Play, screen: Rect, now: f64) {
         let l = &self.lesson;
         let unlock = text_of(&l["unlock"]);
-        if unlock.is_empty() {
+        // Its tasks wait at home: on an expedition they would only point the wrong way.
+        if unlock.is_empty() || num(&self.expedition["ends_s"]) > 0.0 {
             return;
         }
         let w = &kit.words;

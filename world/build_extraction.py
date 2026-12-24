@@ -1089,8 +1089,10 @@ def Noise_(rng, n):
 
 # What a thing of the draft is in a map pack: a tree or rock of the pack's own kinds, or boxes that stop a body.
 PROPS_AS = {"oak": "oak", "pine": "pine", "dead_tree": "dead_tree", "boulder": "boulder"}
-BLOCK_AS = {"wall": "wall", "broken_wall": "stone", "crag": "stone", "salt_heap": "stone", "fence": "fence",
-            "hedge": "cover", "cart": "timber", "barrels": "cover", "woodpile": "timber", "way_stone": "pillar",
+# The last four kinds are drawn as what they are (FFBlocks.cpp), not as boxes.
+BLOCK_KINDS = [*abbey_blocks.KINDS, "crag", "salt", "rail", "hedge"]
+BLOCK_AS = {"wall": "wall", "broken_wall": "stone", "crag": "crag", "salt_heap": "salt", "fence": "rail",
+            "hedge": "hedge", "cart": "timber", "barrels": "cover", "woodpile": "timber", "way_stone": "pillar",
             "landmark": "pillar"}
 
 
@@ -1159,6 +1161,16 @@ def add_mine(places, blocks, spots, spot):
         places.append((kind, x, z - south))
 
 
+def mountains(h, pad, rough):
+    """Around the land a cliff that nobody gets up, and steep slopes behind it up to 140 m."""
+    n = len(h)
+    row, col = np.indices(h.shape)
+    away = CELL * np.maximum.reduce([pad - row, row - (n - pad - 1), pad - col, col - (n - pad - 1), np.zeros_like(row)])
+    rough = np.pad(rough, (n - len(rough)) // 2, mode="reflect") if len(rough) < n else rough[:n, :n]
+    rise = 9 * (away > 2) + 1.4 * away + 5 * rough * np.clip(away / 20, 0, 1)
+    return np.where(away > 0, np.minimum(np.maximum(h, 40) + rise, 140 + 3 * rough), h)
+
+
 def map_pack(key, m):
     """The map as the game loads it (crates/terrain/PACK.md): the pack and its buildings alone.
     Players come in at the starts (`entrance`), leave at the ways out (`exit`), and the loot
@@ -1187,7 +1199,7 @@ def map_pack(key, m):
         elif name in BLOCK_AS:
             for west, south, east, north in boxes_of(x, z, turn, hw, hd):
                 floors = [height(a, b) for a in (west, east) for b in (south, north)]
-                blocks.append((abbey_blocks.KINDS.index(BLOCK_AS[name]),
+                blocks.append((BLOCK_KINDS.index(BLOCK_AS[name]),
                                [mm(west), mm(min(floors) - .3), mm(south), mm(east), mm(max(floors) + tall), mm(north)]))
 
     stand = packed_ground(h, water, blocks, props, d["starts"][0])
@@ -1215,16 +1227,16 @@ def map_pack(key, m):
     if key == "salt_mine":
         add_mine(places, blocks, spots, stand)
         # Pad symmetrically so world coordinates stay fixed. Only prop positions
-        # are measured from the corner. A high rim separates land and galleries.
+        # are measured from the corner. Mountains separate land and galleries.
         pad = 256
-        h = np.pad(h, pad, constant_values=140)
+        h = mountains(np.pad(h, pad, mode="edge"), pad, Noise(d["seed"] + 2)(24))
         h[16:240, pad:pad + n] = 40
         ground = np.pad(ground, pad, constant_values=land.GROUND["rock"])
         levels = np.pad(levels, pad // 4, constant_values=pack.DRY)
         offset = pad * CELL * 100
         props = [(k, x + offset, z + offset, turn, size) for k, x, z, turn, size in props]
         n = len(h)
-    packed = (b"FFBL" + (1).to_bytes(2, "little") + pack.many(map(pack.text, abbey_blocks.KINDS))
+    packed = (b"FFBL" + (1).to_bytes(2, "little") + pack.many(map(pack.text, BLOCK_KINDS))
               + pack.many(bytes([k]) + pack.signed(at) for k, at in blocks)
               + pack.many(pack.text(kind) + pack.text(name) + bytes([tier]) + pack.signed(at)
                           for kind, name, tier, at in spots))
