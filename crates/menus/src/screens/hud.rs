@@ -364,7 +364,11 @@ impl Hud {
         let title = w.say(&format!("call.{}", text_of(&c["id"])));
         let open = !answered && ends > 0.0;
         let bar = open.then(|| (num(&c["given"]) / num(&c["amount"]).max(1.0)) as f32);
-        let lines = [(self.place(kit, c), TEXT), (when, SOFT), (what, colour)];
+        let mut lines = vec![(self.place(kit, c), TEXT), (when, SOFT), (what, colour)];
+        if !answered && num(&c["fresh"]) > 0.0 {
+            let (n, amount) = (w.number(num(&c["fresh"]), 0), w.number(num(&c["amount"]), 0));
+            lines.push((w.with("call.fresh", &[("n", &n), ("amount", &amount)]), SOFT));
+        }
         self.card(p, kit, screen, &title, lines, bar.map(|b| (b, GOLD)));
         true
     }
@@ -385,7 +389,7 @@ impl Hud {
         kit: &Kit,
         screen: Rect,
         title: &str,
-        lines: [(String, Color32); 3],
+        lines: Vec<(String, Color32)>,
         bar: Option<(f32, Color32)>,
     ) {
         let lines: Vec<_> = lines.into_iter().filter(|(words, _)| !words.is_empty()).collect();
@@ -431,7 +435,7 @@ impl Hud {
         let opening = !holder.is_empty() && text_of(&f["opened"]).is_empty();
         let bar = opening.then(|| (num(&f["percent"]) as f32 / 100.0, if holder == "us" { GOLD } else { BAD }));
         let title = w.say(&format!("find.{}", text_of(&f["id"])));
-        self.card(p, kit, screen, &title, [(place, TEXT), (when, SOFT), (what, colour)], bar);
+        self.card(p, kit, screen, &title, vec![(place, TEXT), (when, SOFT), (what, colour)], bar);
     }
 
     /// What the plan kept on the screen still needs: each machine with how many stand of

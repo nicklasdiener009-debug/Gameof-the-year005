@@ -17,7 +17,7 @@ impl Contract {
     }
 
     pub fn show(&self, ui: &mut Ui, kit: &Kit) -> Next {
-        let w = kit.window(ui, &kit.say("contract.title"), vec2(720.0, 480.0));
+        let w = kit.window(ui, &kit.say("contract.title"), vec2(720.0, 600.0));
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let c = &self.about;
         let item = text_of(&c["item"]);
@@ -46,6 +46,8 @@ impl Contract {
         let second = yes(&c["second"]);
         let due = if second { need } else { first };
         let number = |n: f64| kit.words.number(n, 0);
+        let name = |key: &str| kit.words.name("item", text_of(&c[key]));
+        let has = |key: &str| !text_of(&c[key]).is_empty();
         inside(ui, room, "facts", |ui| {
             let mut line = |words: String, colour| {
                 kit.text(ui, words, BODY, colour, Weight::Medium);
@@ -55,6 +57,9 @@ impl Contract {
             let reward = if yes(&c["drawing"]) { "contract.drawing" } else { "contract.part" };
             line(kit.say(reward), TEXT);
             line(kit.words.with("contract.delivered", &[("have", &number(delivered)), ("all", &number(need))]), TEXT);
+            if has("follows") {
+                line(kit.words.with("contract.follows", &[("item", &name("follows"))]), SOFT);
+            }
             let by = if second { "contract.by_end" } else { "contract.by_half" };
             line(kit.words.with(by, &[("n", &number(due)), ("time", &time(kit, num(&c["half_s"])))]), TEXT);
             if accepted {
@@ -68,6 +73,23 @@ impl Contract {
                 line(kit.say("contract.rule"), SOFT);
             } else {
                 line(kit.say("contract.passed"), SOFT);
+            }
+            if has("export") {
+                let n = number(num(&c["export_amount"]));
+                line(kit.words.with("contract.export", &[("n", &n), ("item", &name("export"))]), TEXT);
+            }
+            if has("import") {
+                let (have, all) = (number(num(&c["imported"])), number(num(&c["import_amount"])));
+                line(
+                    kit.words.with("contract.import", &[("item", &name("import")), ("have", &have), ("all", &all)]),
+                    TEXT,
+                );
+            }
+            if has("then") {
+                line(kit.words.with("contract.then", &[("item", &name("then"))]), SOFT);
+            }
+            if num(&c["honours"]) > 0.0 {
+                line(kit.words.with("contract.honours", &[("n", &number(num(&c["honours"])))]), SOFT);
             }
         });
 

@@ -286,6 +286,17 @@ pub struct Contract {
     pub accept_s: f64,
     /// A Market Hall of the team is within reach.
     pub at_market: bool,
+    /// Item ids, empty when there is none: the line that brought this order, and the one it opens.
+    pub follows: String,
+    pub then: String,
+    /// What filling it puts in the bag.
+    pub export: String,
+    pub export_amount: u32,
+    /// Selling this many meanwhile earns extra parts.
+    pub import: String,
+    pub import_amount: u32,
+    pub imported: u32,
+    pub honours: u32,
 }
 
 /// Something taken in a raid hour, by us or from us.

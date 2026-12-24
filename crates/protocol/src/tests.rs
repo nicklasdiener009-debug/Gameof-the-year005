@@ -406,10 +406,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                     given: 7,
                     answered: true,
                     left: 5,
+                    fresh: 0,
                 }],
             },
             Reliable,
-            vec![46, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 7, 1, 5],
+            vec![46, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 7, 1, 5, 0],
         ),
         (EmptyChests { at: vec![Pos::new(1, -1, 2)] }, Reliable, vec![47, 1, 2, 1, 4]),
         (

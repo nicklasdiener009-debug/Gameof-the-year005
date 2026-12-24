@@ -15,5 +15,10 @@
 	"contract.passed": "Too late to take this one.",
 	"contract.accept": "Take the order",
 	"contract.deliver": "Hand over {n}",
-	"contract.minutes": "{m}:{s}"
+	"contract.minutes": "{m}:{s}",
+	"contract.follows": "A follow-up to your {item} order",
+	"contract.export": "Filling it also brings you {n} {item}",
+	"contract.import": "Extra parts for selling {item} meanwhile: {have} of {all}",
+	"contract.then": "Can open an order for {item}",
+	"contract.honours": "Calls you have answered: {n} kinds"
 }

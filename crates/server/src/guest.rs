@@ -277,6 +277,7 @@ fn calls_for(world: &World, team: TeamId) -> Vec<CallSeen> {
             given: share.map_or(0, |s| s.given),
             answered: share.is_some_and(|s| s.answered),
             left: share.map_or(0, |s| s.left.values().sum()),
+            fresh: world.book(team).and_then(|b| b.fresh).filter(|f| f.0 == c.number).map_or(0, |f| f.1),
         })
     };
     world.calls().iter().filter_map(seen).collect()
@@ -383,6 +384,12 @@ fn order_news(v: ff_world::OrderView) -> OrderNews {
         half_ends: v.half_ends,
         second: v.second,
         accept_ends: v.accept_ends,
+        follows: v.follows,
+        then: v.then,
+        export: v.export,
+        import: v.import,
+        imported: v.imported,
+        honours: v.honours,
     }
 }
 
