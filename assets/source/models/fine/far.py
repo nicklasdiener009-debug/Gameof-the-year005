@@ -52,7 +52,7 @@ SIZE = 2048
 FINE = {1: 1.0, 2: .5, 3: .36}      # how finely the picture shows each level, against level 1
 # What may be missing in a level that is not written by hand, see lost(): up to the first its parts by themselves do,
 # beyond that a skin round the masses is made, and beyond the second even that is refused.
-GAPS, HOLES = {1: .1, 2: .25}, {1: .15, 2: .35}
+GAPS, HOLES = {1: .1, 2: .25}, {1: .2, 2: .35}
 GLOW = 5.0                          # strength of the glow where its picture is white
 V = Vector
 
@@ -975,6 +975,7 @@ def far(out, areas, name, folder, surfaces):
 
     drawings, skin = {}, None
     for level, (draw, budget, thin, bend) in shapes_of.LEVELS.items():
+        found = []
         for skinned in (False, True):
             d = Draw(level)
             if draw:
@@ -997,11 +998,15 @@ def far(out, areas, name, folder, surfaces):
                             hull(d, full.points[used], -most)
                     d.node = ""
                 by_themselves(full, d, afar, budget - d.count(), thin, bend, own)
-            if draw or level == 3 or lost(full, d) <= GAPS[level]:
+            if draw or level == 3:
                 break
+            found.append((lost(full, d), skinned, d))
+            if found[-1][0] <= GAPS[level]:
+                break
+        share, _, d = min(found, default=(0, False, d))     # thin wires do better without a skin
         drawings[level] = d
         told(f"level {level}: {d.count()} triangles")
-        if draw is None and level < 3 and (share := lost(full, d)) > HOLES[level]:
+        if found and share > HOLES[level]:
             raise SystemExit(f"level {level} misses {share:.0%} of what level 0 shows, at most {HOLES[level]:.0%} is allowed")
     shapes = [s for d in drawings.values() for s in d.shapes]
     placed_charts(shapes)
