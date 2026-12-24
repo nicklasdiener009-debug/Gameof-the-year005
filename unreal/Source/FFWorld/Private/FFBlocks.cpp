@@ -136,6 +136,47 @@ namespace
 		return FFPlace::FromMetres(At.X / 1000.0, At.Y / 1000.0, At.Z / 1000.0);
 	}
 
+	/// A bare box of ten metres and more has no size to the eye. So it gets a foot, a course of stone every few metres and
+	/// an edge on top, and a tower battlements and slits. Only to look at: they stand out less than a hand's length.
+	void Dress(FFFCopies& Stone, FFFCopies& Dark, const FBox& Box, bool bTower, const FVector3f& Tint)
+	{
+		const FVector Middle = Box.GetCenter(), Size = Box.GetSize();
+		const auto Course = [&](double From, double High, double Out)
+		{
+			Stone.Places.Emplace(FRotator::ZeroRotator, FVector(Middle.X, Middle.Y, Box.Min.Z + From + High / 2), (Size + FVector(2 * Out, 2 * Out, 0.0)) * FVector(.01, .01, 0.0) + FVector(0.0, 0.0, High / 100));
+			Stone.Tints.Add(Tint * .82f);
+		};
+		// Boxes reach into the ground, so the foot is a high one.
+		Course(0.0, 260.0, 18.0);
+		const int32 Floors = FMath::Max(2, FMath::RoundToInt32(Size.Z / 480.0));
+		for (int32 i = 1; i < Floors; ++i)
+		{
+			Course(Size.Z * i / Floors, 28.0, 9.0);
+		}
+		Course(Size.Z - 45.0, 50.0, 16.0);
+		if (!bTower)
+		{
+			return;
+		}
+		const int32 Teeth = FMath::Max(2, FMath::RoundToInt32(Size.X / 170.0));
+		for (int32 Side = 0; Side < 4; ++Side)
+		{
+			const FRotator Turn(0.0, 90.0 * Side, 0.0);
+			const double Out = (Side % 2 ? Size.Y : Size.X) / 2, Along = Side % 2 ? Size.X : Size.Y;
+			for (int32 i = 0; i < Teeth; ++i)
+			{
+				const double At = Along * ((i + .5) / Teeth - .5);
+				Stone.Places.Emplace(Turn, FVector(Middle.X, Middle.Y, Box.Max.Z + 45.0) + Turn.RotateVector(FVector(Out - 12.0, At, 0.0)), FVector(.45, Along / Teeth * .0056, .95));
+				Stone.Tints.Add(Tint * .9f);
+			}
+			for (int32 i = 1; i < Floors; ++i)
+			{
+				Dark.Places.Emplace(Turn, FVector(Middle.X, Middle.Y, Box.Min.Z + Size.Z * (i + .5) / Floors) + Turn.RotateVector(FVector(Out, 0.0, 0.0)), FVector(.03, .22, 1.3));
+				Dark.Tints.Add(FVector3f(.05f, .045f, .04f));
+			}
+		}
+	}
+
 	/// Draws what begins with this box, unless it is an ordinary box, and says how many boxes it took.
 	size_t PutUpThing(FThings& Out, const FString& Kind, const std::vector<FFBlocksFile::Block>& All, size_t First,
 		const FFFGrowthLook* Rock, const FFFGrowthLook* Shrub)
@@ -607,6 +648,12 @@ void AFFBlocks::PutUp()
 		// The engine's cube is a metre wide, around its middle.
 		Mine.Places.Emplace(FRotator::ZeroRotator, (From + To) / 2, (To - From).GetAbs() / 100);
 		Mine.Tints.Add(Look->Tint);
+		// The landmarks of the expedition lands, 4 or 6 m wide, and the high walls of their halls.
+		const bool bTower = Kind == TEXT("pillar") && FMath::Abs(Wide - Deep) <= 2 && Wide >= 3990 && Wide <= 6010;
+		if (Modelled.IsEmpty() && One.High.Y - One.Low.Y >= 10000 && (bTower || Kind == TEXT("wall")))
+		{
+			Dress(Copies[0], Copies[1], FBox(TArray<FVector>{From, To}), bTower, Look->Tint);
+		}
 	}
 	// The large maps have no modelled containers. Show where a chest stands
 	// even after somebody has taken its contents.
