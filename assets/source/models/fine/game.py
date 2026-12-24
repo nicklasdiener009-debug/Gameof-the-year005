@@ -19,7 +19,7 @@ NOT_AREAS = ("tier2", "tier3", "raised", "stand_in")
 SURFACES_NEAR, TRIANGLES_NEAR = 8, 100_000
 # Surfaces so alike that one can stand for the other, the usual one of each kind first.
 KIN = (("oak", "oak_dark", "oak_grey", "oak_green", "bark"), ("iron_forged", "iron_cast", "steel"),
-       ("bronze", "brass", "copper_old", "copper"), ("stone_cut", "lime", "cobble", "slate", "earth"),
+       ("bronze", "brass", "copper_old", "copper"), ("stone_cut", "lime", "cobble", "slate"),
        ("brick_fire", "brick_laid"), ("tile_laid", "tile_clay", "shingle_laid", "thatch", "slate"),
        ("rope", "leather", "linen", "wool", "straw"), ("hot", "fire", "hot_red", "heart"),
        ("glass_clear", "glass", "glass_gold", "glass_blue", "glass_red", "glass_green"), ("enamel_blue", "enamel_white"))
