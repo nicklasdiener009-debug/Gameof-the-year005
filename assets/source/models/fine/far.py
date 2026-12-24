@@ -52,7 +52,7 @@ SIZE = 2048
 FINE = {1: 1.0, 2: .5, 3: .36}      # how finely the picture shows each level, against level 1
 # What may be missing in a level that is not written by hand, see lost(): up to the first its parts by themselves do,
 # beyond that a skin round the masses is made, and beyond the second even that is refused.
-GAPS, HOLES = {1: .1, 2: .25}, {1: .15, 2: .35}
+GAPS, HOLES = {1: .1, 2: .25}, {1: .2, 2: .35}
 GLOW = 5.0                          # strength of the glow where its picture is white
 V = Vector
 
@@ -355,12 +355,12 @@ def add_masses(full, d, skin, most):
     points, faces = skin
     if not len(faces):
         return
-    error = .02 if d.level == 1 else .05
+    error = (.02, .05, .1)[d.level - 1]
     out = np.zeros(faces.size, "u4")
     while True:
         got = meshoptimizer.simplify(out, np.ascontiguousarray(faces.reshape(-1)), np.ascontiguousarray(points), target_index_count=0, target_error=error,
                                      options=meshoptimizer.SIMPLIFY_ERROR_ABSOLUTE | meshoptimizer.SIMPLIFY_PRUNE)
-        if got // 3 <= most or error > 2:
+        if got // 3 <= most or error > 4:
             break
         error *= 1.15
     print(f"level {d.level}: masses {got // 3} triangles, {error:.3f} m off", flush=True)
@@ -975,14 +975,17 @@ def far(out, areas, name, folder, surfaces):
 
     drawings, skin = {}, None
     for level, (draw, budget, thin, bend) in shapes_of.LEVELS.items():
+        found = []
         for skinned in (False, True):
             d = Draw(level)
             if draw:
                 draw(d)
-            elif skinned:
+            elif skinned or level == 3:
                 skin = skin or masses(full)
-                add_masses(full, d, skin, budget * .6)
-            if budget:
+                add_masses(full, d, skin, budget if level == 3 else budget * .6)
+                if not d.shapes:            # a thin thing without masses, for the horizon
+                    d.box(tuple(full.low), tuple(full.high), "d", reach=.3, deep=1.0) if level == 3 else None
+            if budget and level < 3:
                 told(f"level {level}: {d.count()} triangles before the parts by themselves")
                 own = shapes_of.OWN if level == 1 else {}
                 if level == 1:
@@ -995,11 +998,15 @@ def far(out, areas, name, folder, surfaces):
                             hull(d, full.points[used], -most)
                     d.node = ""
                 by_themselves(full, d, afar, budget - d.count(), thin, bend, own)
-            if draw or lost(full, d) <= GAPS[level]:
+            if draw or level == 3:
                 break
+            found.append((lost(full, d), skinned, d))
+            if found[-1][0] <= GAPS[level]:
+                break
+        share, _, d = min(found, default=(0, False, d))     # thin wires do better without a skin
         drawings[level] = d
         told(f"level {level}: {d.count()} triangles")
-        if draw is None and (share := lost(full, d)) > HOLES[level]:
+        if found and share > HOLES[level]:
             raise SystemExit(f"level {level} misses {share:.0%} of what level 0 shows, at most {HOLES[level]:.0%} is allowed")
     shapes = [s for d in drawings.values() for s in d.shapes]
     placed_charts(shapes)

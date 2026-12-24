@@ -141,7 +141,7 @@ Every model is a short Python file that adds beams, stones, gears and roofs to a
 ## What a finished .glb holds
 
 - Metres, origin in the middle of the floor. In the scripts x = east, y = north, z = up. In the file and in Godot east = +X, up = +Y, north = **-Z**. The game data counts z towards the north, so Godot's z is minus the data's z.
-- `<id>_lod0` to `<id>_lod3`: up to 25 m, 70 m, 200 m and beyond. At most 12,000 / 2,500 / 400 / 40 triangles for a normal machine, up to twice that for a very large one.
+- `<id>_lod0` to `<id>_lod3`: up to 25 m, 70 m, 200 m and beyond. At most 12,000 / 2,500 / 400 / 240 triangles for a normal machine, up to twice that for a very large one.
 - Moving parts are child nodes with their pivot at the origin and these extras. `turns` = turns per turn of the drive shaft, negative for the other way. `axis` = a direction in the axes of the file.
 
 | motion | extras | position at drive turn t |
