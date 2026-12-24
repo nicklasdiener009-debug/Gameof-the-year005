@@ -14,7 +14,7 @@ int main()
 	A.Begin(65);
 	for (int i = 0; i < 100; ++i) CHECK(!A.Second(14.f));
 	// Far too slow: down to the least, and no further.
-	for (int i = 0; i < 20; ++i) A.Second(40.f);
+	for (int i = 0; i < 30; ++i) A.Second(40.f);
 	CHECK(A.Now == 65 * FFAdapt::Least);
 	CHECK(!A.Second(40.f));
 	// Cool again: back to what the level wants.
@@ -30,17 +30,24 @@ int main()
 	A.Begin(65, 3);
 	for (int i = 0; i < 30; ++i) A.Second(20.f - 2.f * A.Eased);
 	CHECK(A.Eased == 3 && A.Now == 65);
-	for (int i = 0; i < 10; ++i) A.Second(30.f);
+	for (int i = 0; i < 20; ++i) A.Second(30.f);
 	CHECK(A.Eased == 3 && A.Now == 65 * FFAdapt::Least);
 	for (int i = 0; i < 12; ++i) A.Second(9.f);
 	CHECK(A.Eased == 3 && A.Now > 65 * FFAdapt::Least);
 	for (int i = 0; i < 60; ++i) A.Second(9.f);
 	CHECK(A.Eased == 0 && A.Now == 65);
-	// A step that saves so much that the one before seems possible again is not tried over and over.
+	// A step that saves so much that the one before seems possible again is tried ever more seldom.
 	A.Begin(65, 3);
 	Changes = 0;
-	for (int i = 0; i < 600; ++i) Changes += A.Second(A.Eased ? 11.f : 18.f);
-	CHECK(Changes <= 25);
+	for (int i = 0; i < 1800; ++i) Changes += A.Second(A.Eased ? 12.f : 18.f);
+	CHECK(Changes <= 12);
+	// But in an easy place it comes back soon.
+	for (int i = 0; i < 10; ++i) A.Second(8.f);
+	CHECK(A.Eased == 0);
+	// Loading at the start and a slow second now and then change nothing.
+	A.Begin(65, 3);
+	for (int i = 0; i < FFAdapt::Loading; ++i) CHECK(!A.Second(45.f));
+	for (int i = 0; i < 100; ++i) CHECK(!A.Second(i % 10 ? 14.f : 30.f));
 	// Without a measurement nothing happens.
 	for (int i = 0; i < 60; ++i) CHECK(!A.Second(0.f));
 	return 0;

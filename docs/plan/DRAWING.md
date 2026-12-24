@@ -15,7 +15,7 @@ Goal: 60 pictures a second on a MacBook Air M5 with 16 GB, at 1920 x 1080 drawn 
 
 The same evening, with all the newest models and places in the game, low, middle and high: by a hearth 12.7, 17.9 and 39.8; open land 8.7, 14.5 and 32.0; wood 9.3, 20.6 and 38.8; yard 9.7, 15.7 and 29.6. The large factory had grown to 46 between and above the machines with the newest models; far squares drawn together bring it to **21** (`levels`; 20 and 17 with single settings).
 
-In play the middle level eases what is seen least while a place is too slow (`ease` in `unreal/Data/quality.json`). Measured on 2026-12-24 with single settings, usual, simpler shapes, then also lower shadows: large factory between the machines 19.0, 13.4 and 13.0; from above 16.9, 13.7 and 12.9. The wood goes from 20.9 to about 18 this way, and under 16.6 with some fewer pixels.
+In play the middle level eases what is seen least while a place is too slow (`ease` in `unreal/Data/quality.json`). Measured on 2026-12-24 with single settings, usual, simpler shapes, then also lower shadows: large factory between the machines 19.2, 13.4 and 13.1; from above 17.0, 13.3 and 12.8; the wood 21.4, 20.7 and 19.2, and 16.4 drawn at 55% as well. In the running game the wood settled at about 14.4 ms on the chip, without a frame over 32 ms.
 
 The middle level now has the plants, materials and view distance of the high one. Not there yet: the wood and the brook. By the brook drawing the plants themselves takes 10 of 24 ms on the chip, and leaving out all shadows saves only 3 to 4.
 

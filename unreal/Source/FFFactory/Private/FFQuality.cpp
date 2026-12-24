@@ -27,6 +27,9 @@ namespace
 	bool bChosen = false;
 	TArray<float> Chip;
 	double Since = 0.0;
+	/// The longest picture of this second, in seconds. After a longer one than this the second tells nothing.
+	float Longest = 0.f;
+	constexpr float Hitch = .2f;
 
 	/// Films, pictures and measurements say themselves what they are drawn with.
 	bool IsPlayed()
@@ -131,13 +134,14 @@ static TAutoConsoleVariable<int32> Quality(TEXT("ff.Quality"), -1,
 
 static TAutoConsoleVariable<int32> Adapt(TEXT("ff.Adapt"), 1, TEXT("1: draws less detail far away and then fewer pixels while the graphics chip is too slow for 60 pictures a second."));
 
-static bool Watch(float)
+static bool Watch(float Took)
 {
 	if (!bChosen && Quality.GetValueOnGameThread() < 0)
 	{
 		Apply(Usual);
 	}
 	const double Now = FPlatformTime::Seconds();
+	Longest = FMath::Max(Longest, Took);
 	Chip.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 	if (Now - Since < 1.0)
 	{
@@ -146,8 +150,9 @@ static bool Watch(float)
 	Since = Now;
 	// The middle one, so that a single hitch while land is loading changes nothing.
 	Chip.Sort();
-	const float Middle = Chip[Chip.Num() / 2];
+	const float Middle = Longest < Hitch ? Chip[Chip.Num() / 2] : 0.f;
 	Chip.Reset();
+	Longest = 0.f;
 	if (bChosen && Adapt.GetValueOnGameThread() && Pixels.Second(Middle))
 	{
 		Ease();
