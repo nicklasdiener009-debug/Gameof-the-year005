@@ -176,7 +176,7 @@ fn two_players_use_the_same_chest() {
     let screen = Screen::Chest(u64::from(chest.0));
     g.run(30);
     (0..2).for_each(|who| g.open(who, screen));
-    assert!((0..2).all(|who| g.sees(who, "Take all")));
+    g.until("goods in the chest for both", |g| (0..2).all(|who| g.sees(who, "Take all")));
 
     // Both reach for the same nails before either hears of the other.
     (0..2).for_each(|who| g.click(who, "Take all"));
@@ -973,9 +973,9 @@ fn both_see_the_raid_hour_and_why_they_can_not_sign_up_yet() {
     }
     let wish = json!({"do": "raid_agree", "yes": true});
     assert_eq!(g.send(0, wish), json!({"ok": true}));
-    g.run(30);
-    let last = g.stage.players[0].notes.iter().rev().find(|n| matches!(n, Note::Refused { .. }));
-    assert!(last.is_some(), "the server says no before stage 3");
+    g.until("no from the server before stage 3", |g| {
+        g.stage.players[0].notes.iter().any(|n| matches!(n, Note::Refused { .. }))
+    });
 }
 
 #[test]
