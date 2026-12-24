@@ -10,9 +10,9 @@ Made by `guide.py` from the data. Do not edit by hand. All numbers are starting 
 
 *When it is done:* *Coloured light falls on the floor and moves along with the day. For the first time in a very long while, something in this house keeps time.*
 
-Target: 18 hours for a team of 4. Ends with delivering 1,600 Leaded Roof Truss, 96 Rose Window, 80 Scribes' Library, 96 Fountain Works.
+Target: 18 hours for a team of 4. Ends with delivering 1,600 Leaded Roof Truss, 96 Rose Window, 80 Scribes' Library, 96 Fountain Works, 160 Tracker's Tea.
 
-Delivery made in 2 hours: 48 Grand Workshop, 26 Shaping Bench, 20 Boiling Vat, 17 Crucible Furnace, 17 Draught Kiln, 15 Joiner's Bench, 9 Smelting Hearth, 7 Trip Mill, 5 Weaving Shed, 5 Printing House, 1 Alchemist's Still. Power 3,621 kW. Raw a minute: 3546 l Water, 432 Oak Log, 364 Lead Ore, 255 l Rock Oil, 252 Iron Ore, 177 Sand, 171 Coal, 125 Flax, 112 Limestone, 102 Copper Ore, 85 Clay, 80 Wool, 46 Madder Root, 35 Woad Leaf, 34 Raw Hide, 31 Tin Ore, 20 Silk Cocoon, 15 Brimstone.
+Delivery made in 2 hours: 48 Grand Workshop, 26 Shaping Bench, 20 Boiling Vat, 17 Crucible Furnace, 17 Draught Kiln, 15 Joiner's Bench, 9 Smelting Hearth, 7 Trip Mill, 5 Weaving Shed, 5 Printing House, 1 Alchemist's Still, 1 Stock Pen, 1 Copper Kitchen. Power 3,632 kW. Raw a minute: 3564 l Water, 432 Oak Log, 364 Lead Ore, 255 l Rock Oil, 252 Iron Ore, 177 Sand, 171 Coal, 125 Flax, 112 Limestone, 102 Copper Ore, 85 Clay, 80 Wool, 46 Madder Root, 35 Woad Leaf, 34 Raw Hide, 31 Tin Ore, 20 Silk Cocoon, 15 Brimstone, 2 Wild Herbs.
 
 ### 3.1 Oil Springs
 
@@ -188,6 +188,7 @@ Two lines that look the same, one red and one blue. Build the first one well, th
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
+| Shear Sheep | Stock Pen | 6.667 Frost Turnips | 8.333 Wool |
 | Madder Red | Boiling Vat | 37.5 Madder Root, 300 l Water | 300 l Madder Red |
 | Woad Blue | Boiling Vat | 45 Woad Leaf, 300 l Water | 300 l Woad Blue |
 | Wool Yarn | Shaping Bench | 45 Wool | 60 Wool Yarn |
@@ -370,9 +371,9 @@ The third great delivery. Each piece is a very large job, so fill the stores in 
 
 *When it is done:* *The bells ring over all five regions. Out in the ruins, the Unwound stop and turn their heads. They have heard that sound before.*
 
-Target: 24 hours for a team of 4. Ends with delivering 5,600 Printed Book, 110 Church Organ, 84 Tower Clock, 84 Choir Screen.
+Target: 24 hours for a team of 4. Ends with delivering 5,600 Printed Book, 110 Church Organ, 84 Tower Clock, 84 Choir Screen, 110 Road Hamper.
 
-Delivery made in 2 hours: 177 Grand Workshop, 120 Shaping Bench, 72 Joiner's Bench, 63 Smelting Hearth, 50 Crucible Furnace, 49 Draught Kiln, 43 Boiling Vat, 28 Masters' Hall, 26 Trip Mill, 25 Great Blast Works, 23 Carving Shop, 19 Clockwork Assembler, 9 Alchemist's Still, 8 Printing House, 7 Weaving Shed. Power 45,799 kW. Raw a minute: 6899 l Water, 3459 l Rock Oil, 1255 Oak Log, 1230 Copper Ore, 957 Coal, 884 Lead Ore, 726 Tin Ore, 690 Iron Ore, 558 Flax, 293 Clay, 254 Limestone, 149 Sand, 147 Marble, 121 Calamine, 111 Gold Ore, 97 Raw Hide, 62 Brimstone, 35 Woad Leaf, 35 Wool, 30 Madder Root, 10 Cinnabar.
+Delivery made in 2 hours: 177 Grand Workshop, 120 Shaping Bench, 72 Joiner's Bench, 63 Smelting Hearth, 50 Crucible Furnace, 49 Draught Kiln, 43 Boiling Vat, 28 Masters' Hall, 26 Trip Mill, 25 Great Blast Works, 23 Carving Shop, 19 Clockwork Assembler, 9 Alchemist's Still, 8 Printing House, 7 Weaving Shed, 1 Copper Kitchen, 1 Stock Pen, 1 Bedded Field. Power 45,813 kW. Raw a minute: 6936 l Water, 3459 l Rock Oil, 1255 Oak Log, 1230 Copper Ore, 957 Coal, 884 Lead Ore, 726 Tin Ore, 690 Iron Ore, 558 Flax, 293 Clay, 254 Limestone, 149 Sand, 147 Marble, 121 Calamine, 111 Gold Ore, 97 Raw Hide, 62 Brimstone, 35 Woad Leaf, 35 Wool, 30 Madder Root, 10 Cinnabar, 3 Wild Herbs, 2 Barley.
 
 ### 4.1 Gold Washing
 
@@ -734,9 +735,9 @@ The fourth great delivery. A Masters' Hall takes whole products as if they were 
 
 *When it is done:* *Seven minutes later it's noon. The cock crows, late by a lifetime. A warm wind crosses the snow in the Iron Hills, and in the Greatwood the last leaf falls at last.*
 
-Target: 35 hours for a team of 4. Ends with delivering 160 Planetary Gearing, 160 Zodiac Dial, 160 Automaton Procession, 120 Heavens Movement.
+Target: 35 hours for a team of 4. Ends with delivering 160 Planetary Gearing, 160 Zodiac Dial, 160 Automaton Procession, 120 Heavens Movement, 240 Infirmary Hamper.
 
-Delivery made in 2 hours: 671 Grand Workshop, 274 Masters' Hall, 261 Shaping Bench, 209 Crucible Furnace, 195 Draught Kiln, 173 Boiling Vat, 160 Great Blast Works, 155 Alchemist's Still, 153 Joiner's Bench, 122 Smelting Hearth, 89 Carving Shop, 56 Trip Mill, 33 Weaving Shed, 21 Clockwork Assembler, 7 Printing House. Power 324,537 kW. Raw a minute: 34692 l Water, 14814 l Rock Oil, 4412 Lead Ore, 3638 Copper Ore, 3375 Coal, 3319 Oak Log, 2107 Iron Ore, 1667 Sand, 1414 Flax, 1237 Clay, 1147 Brimstone, 921 Gold Ore, 780 Silk Cocoon, 742 Tin Ore, 698 Limestone, 580 Rough Garnet, 554 Marble, 385 Calamine, 362 Rock Salt, 238 Sky Iron, 212 Raw Amber, 198 Wool, 171 Cinnabar, 145 Madder Root, 138 Woad Leaf, 25 Raw Hide.
+Delivery made in 2 hours: 671 Grand Workshop, 274 Masters' Hall, 261 Shaping Bench, 209 Crucible Furnace, 195 Draught Kiln, 173 Boiling Vat, 160 Great Blast Works, 155 Alchemist's Still, 153 Joiner's Bench, 122 Smelting Hearth, 89 Carving Shop, 56 Trip Mill, 34 Weaving Shed, 21 Clockwork Assembler, 7 Printing House, 2 Copper Kitchen, 2 Bedded Field, 2 Stock Pen. Power 324,575 kW. Raw a minute: 34898 l Water, 14814 l Rock Oil, 4412 Lead Ore, 3638 Copper Ore, 3375 Coal, 3319 Oak Log, 2107 Iron Ore, 1667 Sand, 1418 Flax, 1237 Clay, 1147 Brimstone, 921 Gold Ore, 780 Silk Cocoon, 742 Tin Ore, 698 Limestone, 580 Rough Garnet, 554 Marble, 385 Calamine, 362 Rock Salt, 238 Sky Iron, 212 Raw Amber, 198 Wool, 171 Cinnabar, 145 Madder Root, 138 Woad Leaf, 25 Raw Hide, 4 Wild Herbs, 1 Barley.
 
 ### 5.1 Damask Steel
 
@@ -840,8 +841,8 @@ A sky map uses printed sheets, azure cloth, gold leaf and glue. You make all of 
 1. Take printed sheets and azure cloth from your book factory and print sky maps.
 2. Combine the maps with lenses, electrum and clock gears to make astrolabes.
 
-- **Costs:** 3,500 Jewel Bearing, 3,500 Damask Pinion, 2,100 Printed Book
-- **To pay in 20 minutes:** 50 Boiling Vat, 39 Grand Workshop, 24 Shaping Bench, 23 Draught Kiln, 17 Crucible Furnace, 17 Printing House, 11 Trip Mill, 10 Joiner's Bench, 10 Weaving Shed, 9 Great Blast Works, 8 Alchemist's Still, 4 Carving Shop, 1 Smelting Hearth (7,523 kW)
+- **Costs:** 3,500 Jewel Bearing, 3,500 Damask Pinion, 2,100 Printed Book, 70 Honeyed Whey
+- **To pay in 20 minutes:** 50 Boiling Vat, 39 Grand Workshop, 24 Shaping Bench, 23 Draught Kiln, 17 Crucible Furnace, 17 Printing House, 11 Trip Mill, 10 Joiner's Bench, 10 Weaving Shed, 9 Great Blast Works, 8 Alchemist's Still, 4 Carving Shop, 1 Smelting Hearth, 1 Stock Pen, 1 Bedded Field, 1 Copper Kitchen (7,537 kW)
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|

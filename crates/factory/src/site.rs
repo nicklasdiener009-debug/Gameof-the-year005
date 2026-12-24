@@ -700,7 +700,16 @@ impl Site {
                             if let What::Works(old) = &self.nodes[n].what {
                                 new.speed = old.speed;
                                 let node = &self.nodes[n];
-                                new.fit(content, id, m, node.grade, &node.parts, node.guild, node.aid);
+                                new.fit(
+                                    content,
+                                    id,
+                                    m,
+                                    node.grade,
+                                    &node.parts,
+                                    node.guild,
+                                    node.aid,
+                                    self.floor.clock.now,
+                                );
                             }
                             Ok(Plan::Recipe(n, Box::new(new)))
                         }

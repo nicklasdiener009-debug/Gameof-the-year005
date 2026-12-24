@@ -19,6 +19,14 @@
   "stock_pen": [
    "dig"
   ],
+  "seed_field": [
+   "dig"
+  ],
+  "kitchen": [
+   "bake",
+   "stir",
+   "press"
+  ],
   "mill": [
    "hammer",
    "saw",
@@ -2132,6 +2140,347 @@
     "iron_chain"
    ]
   },
+  "seed_tray": {
+   "machines": [
+    "seed_field"
+   ],
+   "motion": "dig",
+   "line": "A sieve drops seed into straw and a slat presses the rows flat.",
+   "in": [
+    "barley",
+    "wild_herb"
+   ],
+   "out": [
+    "seed_tray"
+   ]
+  },
+  "compost": {
+   "machines": [
+    "seed_field"
+   ],
+   "motion": "dig",
+   "line": "A fork turns the heap and lifts out dark crumbs.",
+   "in": [
+    "chaff",
+    "fodder"
+   ],
+   "out": [
+    "compost"
+   ]
+  },
+  "pea": {
+   "machines": [
+    "seed_field"
+   ],
+   "motion": "dig",
+   "line": "Vines climb a frame and a rake strips the pods.",
+   "in": [
+    "seed_tray",
+    "water"
+   ],
+   "out": [
+    "pea"
+   ]
+  },
+  "squash": {
+   "machines": [
+    "seed_field"
+   ],
+   "motion": "dig",
+   "line": "Broad leaves fan out and yellow squash roll into a basket.",
+   "in": [
+    "seed_tray",
+    "water"
+   ],
+   "out": [
+    "squash"
+   ]
+  },
+  "turnip": {
+   "machines": [
+    "seed_field"
+   ],
+   "motion": "dig",
+   "line": "A blade lifts the roots and shakes off the soil.",
+   "in": [
+    "seed_tray",
+    "water"
+   ],
+   "out": [
+    "turnip"
+   ]
+  },
+  "mulch_pea": {
+   "machines": [
+    "seed_field"
+   ],
+   "motion": "dig",
+   "line": "Straw drops between the vines and a comb strips the heavy pods.",
+   "in": [
+    "seed_tray",
+    "compost",
+    "water"
+   ],
+   "out": [
+    "pea"
+   ]
+  },
+  "mulch_squash": {
+   "machines": [
+    "seed_field"
+   ],
+   "motion": "dig",
+   "line": "Straw is spread under the leaves and pairs of squash roll down a chute.",
+   "in": [
+    "seed_tray",
+    "compost",
+    "water"
+   ],
+   "out": [
+    "squash"
+   ]
+  },
+  "mulch_turnip": {
+   "machines": [
+    "seed_field"
+   ],
+   "motion": "dig",
+   "line": "Straw closes over the rows and forks lift bunches of roots.",
+   "in": [
+    "seed_tray",
+    "compost",
+    "water"
+   ],
+   "out": [
+    "turnip"
+   ]
+  },
+  "egg": {
+   "machines": [
+    "stock_pen"
+   ],
+   "motion": "dig",
+   "line": "Hens peck at grain and eggs roll down a padded board.",
+   "in": [
+    "barley"
+   ],
+   "out": [
+    "egg"
+   ]
+  },
+  "milk": {
+   "machines": [
+    "stock_pen"
+   ],
+   "motion": "dig",
+   "line": "Goats crowd the trough and milk foams in a pail.",
+   "in": [
+    "turnip"
+   ],
+   "out": [
+    "milk"
+   ]
+  },
+  "honey": {
+   "machines": [
+    "stock_pen"
+   ],
+   "motion": "dig",
+   "line": "Bees settle on herbs and a comb drips into a pot.",
+   "in": [
+    "wild_herb"
+   ],
+   "out": [
+    "honey"
+   ]
+  },
+  "trout": {
+   "machines": [
+    "stock_pen"
+   ],
+   "motion": "dig",
+   "line": "Peas scatter across the pond and a net lifts silver trout.",
+   "in": [
+    "pea"
+   ],
+   "out": [
+    "trout"
+   ]
+  },
+  "curd": {
+   "machines": [
+    "kitchen"
+   ],
+   "motion": "press",
+   "line": "A weight sinks onto soft curd and whey runs off the board.",
+   "in": [
+    "milk"
+   ],
+   "out": [
+    "curd",
+    "whey"
+   ]
+  },
+  "whey_cup": {
+   "machines": [
+    "kitchen"
+   ],
+   "motion": "stir",
+   "line": "A spoon winds honey into the whey and fills the cups.",
+   "in": [
+    "whey",
+    "honey"
+   ],
+   "out": [
+    "whey_cup"
+   ]
+  },
+  "trail_tea": {
+   "machines": [
+    "kitchen"
+   ],
+   "motion": "stir",
+   "line": "Leaves swirl in the pot and a thin stream of honey falls from a spoon.",
+   "in": [
+    "wild_herb",
+    "honey",
+    "water"
+   ],
+   "out": [
+    "trail_tea"
+   ]
+  },
+  "marsh_pie": {
+   "machines": [
+    "kitchen"
+   ],
+   "motion": "bake",
+   "line": "Fish goes under a crust and comes out golden.",
+   "in": [
+    "trout",
+    "egg",
+    "barley"
+   ],
+   "out": [
+    "marsh_pie"
+   ]
+  },
+  "field_bowl": {
+   "machines": [
+    "kitchen"
+   ],
+   "motion": "stir",
+   "line": "A paddle folds curd through peas and chunks of squash.",
+   "in": [
+    "squash",
+    "pea",
+    "curd",
+    "water"
+   ],
+   "out": [
+    "field_bowl"
+   ]
+  },
+  "game_pasties": {
+   "machines": [
+    "kitchen"
+   ],
+   "motion": "bake",
+   "line": "A fork crimps the dough round the meat and the pastry browns.",
+   "in": [
+    "smoked_meat",
+    "turnip",
+    "egg"
+   ],
+   "out": [
+    "game_pasties"
+   ]
+  },
+  "road_hamper": {
+   "machines": [
+    "kitchen"
+   ],
+   "motion": "press",
+   "line": "A slatted lid comes down over pies and stoppered tea.",
+   "in": [
+    "marsh_pie",
+    "trail_tea",
+    "plank"
+   ],
+   "out": [
+    "road_hamper"
+   ]
+  },
+  "ward_hamper": {
+   "machines": [
+    "kitchen"
+   ],
+   "motion": "press",
+   "line": "Linen folds over bowls and cups and a knot draws tight.",
+   "in": [
+    "field_bowl",
+    "whey_cup",
+    "linen_cloth"
+   ],
+   "out": [
+    "ward_hamper"
+   ]
+  },
+  "rain_pea": {
+   "machines": [
+    "seed_field"
+   ],
+   "motion": "dig",
+   "line": "A deep mulch holds the rain and a rake combs the low vines for pods.",
+   "in": [
+    "seed_tray",
+    "compost"
+   ],
+   "out": [
+    "pea"
+   ]
+  },
+  "pea_feed": {
+   "machines": [
+    "seed_field"
+   ],
+   "motion": "dig",
+   "line": "Green vines twist through straw and the press binds the bales tight.",
+   "in": [
+    "pea",
+    "chaff"
+   ],
+   "out": [
+    "fodder"
+   ]
+  },
+  "snare_lure": {
+   "machines": [
+    "kitchen"
+   ],
+   "motion": "stir",
+   "line": "Chopped squash darkens in hot honey and rolls into sticky balls.",
+   "in": [
+    "squash",
+    "honey"
+   ],
+   "out": [
+    "snare_lure"
+   ]
+  },
+  "snare_run": {
+   "machines": [
+    "stock_pen"
+   ],
+   "motion": "dig",
+   "line": "Bait drops into wicker traps and a line draws the catch into the shed.",
+   "in": [
+    "snare_lure"
+   ],
+   "out": [
+    "raw_meat"
+   ]
+  },
   "fill_water": {
    "machines": [
     "cooperage"
@@ -3807,6 +4156,19 @@
    ],
    "out": [
     "grappling_hook"
+   ]
+  },
+  "shear": {
+   "machines": [
+    "stock_pen"
+   ],
+   "motion": "dig",
+   "line": "Sheep bend to the trough and shears peel off a fleece.",
+   "in": [
+    "turnip"
+   ],
+   "out": [
+    "wool"
    ]
   },
   "fill_rock_oil": {

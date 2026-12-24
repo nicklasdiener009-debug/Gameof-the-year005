@@ -576,6 +576,14 @@
     "from_tier": 0
    },
    {
+    "machine": "seed_field",
+    "from_tier": 0
+   },
+   {
+    "machine": "kitchen",
+    "from_tier": 0
+   },
+   {
     "machine": "stock_pen",
     "from_tier": 0
    },
@@ -713,6 +721,14 @@
    },
    {
     "machine": "mine_head_2",
+    "from_tier": 0
+   },
+   {
+    "machine": "seed_field",
+    "from_tier": 0
+   },
+   {
+    "machine": "kitchen",
     "from_tier": 0
    },
    {
@@ -854,6 +870,14 @@
    },
    {
     "machine": "mine_head_2",
+    "from_tier": 0
+   },
+   {
+    "machine": "seed_field",
+    "from_tier": 0
+   },
+   {
+    "machine": "kitchen",
     "from_tier": 0
    },
    {
@@ -1001,6 +1025,14 @@
     "from_tier": 0
    },
    {
+    "machine": "seed_field",
+    "from_tier": 0
+   },
+   {
+    "machine": "kitchen",
+    "from_tier": 0
+   },
+   {
     "machine": "stock_pen",
     "from_tier": 0
    },
@@ -1139,6 +1171,14 @@
    },
    {
     "machine": "mine_head_2",
+    "from_tier": 0
+   },
+   {
+    "machine": "seed_field",
+    "from_tier": 0
+   },
+   {
+    "machine": "kitchen",
     "from_tier": 0
    },
    {
@@ -1286,6 +1326,14 @@
     "from_tier": 1
    },
    {
+    "machine": "seed_field",
+    "from_tier": 1
+   },
+   {
+    "machine": "kitchen",
+    "from_tier": 1
+   },
+   {
     "machine": "stock_pen",
     "from_tier": 1
    },
@@ -1423,6 +1471,14 @@
    },
    {
     "machine": "mine_head_2",
+    "from_tier": 1
+   },
+   {
+    "machine": "seed_field",
+    "from_tier": 1
+   },
+   {
+    "machine": "kitchen",
     "from_tier": 1
    },
    {
@@ -1566,6 +1622,14 @@
     "from_tier": 1
    },
    {
+    "machine": "seed_field",
+    "from_tier": 1
+   },
+   {
+    "machine": "kitchen",
+    "from_tier": 1
+   },
+   {
     "machine": "stock_pen",
     "from_tier": 1
    },
@@ -1706,6 +1770,14 @@
     "from_tier": 1
    },
    {
+    "machine": "seed_field",
+    "from_tier": 1
+   },
+   {
+    "machine": "kitchen",
+    "from_tier": 1
+   },
+   {
     "machine": "stock_pen",
     "from_tier": 1
    },
@@ -1843,6 +1915,14 @@
    },
    {
     "machine": "mine_head_2",
+    "from_tier": 1
+   },
+   {
+    "machine": "seed_field",
+    "from_tier": 1
+   },
+   {
+    "machine": "kitchen",
     "from_tier": 1
    },
    {
@@ -2031,6 +2111,14 @@
    },
    {
     "machine": "mine_head_2",
+    "from_tier": 0
+   },
+   {
+    "machine": "seed_field",
+    "from_tier": 0
+   },
+   {
+    "machine": "kitchen",
     "from_tier": 0
    },
    {

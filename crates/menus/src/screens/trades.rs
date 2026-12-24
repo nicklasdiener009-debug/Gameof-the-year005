@@ -82,7 +82,10 @@ impl Trades {
             ui.spacing_mut().item_spacing.y = 8.0;
             for fare in list(&self.about["fare"]) {
                 let item = text_of(&fare["item"]);
-                let tall = 62.0 + 19.0 * list(&fare["changes"]).len().max(2) as f32;
+                // What the tracker's tea does beside the numbers.
+                let tracks = item == "trail_tea";
+                let lines = list(&fare["changes"]).len() + usize::from(tracks);
+                let tall = 62.0 + 19.0 * lines.max(2) as f32;
                 let (on, _) = ui.allocate_exact_size(vec2(ui.available_width() - 14.0, tall), Sense::hover());
                 kit.look.plate(ui.painter(), "sunk", on);
                 let inner = on.shrink(10.0);
@@ -107,6 +110,10 @@ impl Trades {
                     let colour = if good { GOLD } else { SOFT };
                     kit.write_in(p, egui::pos2(x, y), inner.right() - x, &words, SMALL, colour, Weight::Medium);
                     y += 19.0;
+                }
+                if tracks {
+                    let words = kit.say("trades.tracks");
+                    kit.write_in(p, egui::pos2(x, y), inner.right() - x, &words, SMALL, GOLD, Weight::Medium);
                 }
                 let eat = Rect::from_min_size(egui::pos2(inner.right() - 76.0, inner.top()), vec2(76.0, 34.0));
                 let key = if yes(&fare["drink"]) { "trades.drink" } else { "trades.eat" };

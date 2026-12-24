@@ -94,7 +94,23 @@ fn shoot(w: &mut World, player: PlayerId, id: u16, pitch: i32) -> Vec<Event> {
 
 #[test]
 fn an_arrow_brings_meat_and_hides_to_one_of_two() {
+    hunt(false);
+}
+
+#[test]
+fn tea_helps_only_the_hunter_recover_more_meat() {
+    hunt(true);
+}
+
+fn hunt(track: bool) {
     let (mut w, a, b) = two(false);
+    if track {
+        let recipe = w.content().find_recipe("~trail_tea").unwrap();
+        go(&mut w, a, PlayerCommand::CraftByHand { recipe, times: 1 });
+        (0..10).for_each(|_| w.advance());
+        let item = w.content().find_item("trail_tea").unwrap();
+        go(&mut w, a, PlayerCommand::Eat { item });
+    }
     let arrows = w.content().find_recipe("~arrow").unwrap();
     go(&mut w, a, PlayerCommand::CraftByHand { recipe: arrows, times: 1 });
     (0..10).for_each(|_| w.advance());
@@ -112,7 +128,7 @@ fn an_arrow_brings_meat_and_hides_to_one_of_two() {
     }
     assert!(w.game(deer, w.step()).is_none(), "{got:?}");
     let has = |p, id: &str| w.players().get(p).unwrap().bag.count(w.content().find_item(id).unwrap());
-    assert_eq!((has(a, "raw_meat"), has(a, "hide")), (6, 2));
+    assert_eq!((has(a, "raw_meat"), has(a, "hide")), (if track { 9 } else { 6 }, 2));
     assert_eq!((has(b, "raw_meat"), has(b, "hide")), (0, 0));
     assert!(w.imbalance().is_empty(), "{:?}", w.imbalance());
     let again = loaded(&w, &w.sections()).unwrap();

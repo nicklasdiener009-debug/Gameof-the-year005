@@ -400,15 +400,15 @@
      "amount": 20
     },
     {
+     "item": "honey",
+     "amount": 20
+    },
+    {
      "item": "iron_chain",
      "amount": 20
     },
     {
      "item": "lead_sheet",
-     "amount": 20
-    },
-    {
-     "item": "pig_iron",
      "amount": 20
     }
    ],
@@ -442,6 +442,10 @@
    "worth": 83,
    "one_of": [
     {
+     "item": "curd",
+     "amount": 30
+    },
+    {
      "item": "leather",
      "amount": 30
     },
@@ -450,19 +454,15 @@
      "amount": 30
     },
     {
+     "item": "snare_lure",
+     "amount": 30
+    },
+    {
+     "item": "squash",
+     "amount": 30
+    },
+    {
      "item": "cut_gear",
-     "amount": 20
-    },
-    {
-     "item": "glass_jar",
-     "amount": 20
-    },
-    {
-     "item": "glass_pane",
-     "amount": 20
-    },
-    {
-     "item": "potash",
      "amount": 20
     }
    ],
@@ -1324,7 +1324,7 @@
    "id": "crate_voices_3",
    "stage": "voices",
    "tier": 3,
-   "worth": 927,
+   "worth": 928,
    "one_of": [
     {
      "item": "clock_dial",
@@ -1416,7 +1416,7 @@
    "id": "crate_voices_4",
    "stage": "voices",
    "tier": 4,
-   "worth": 1545,
+   "worth": 1546,
    "one_of": [
     {
      "item": "bronze_bell",
@@ -1508,7 +1508,7 @@
    "id": "crate_voices_5",
    "stage": "voices",
    "tier": 5,
-   "worth": 2163,
+   "worth": 2165,
    "one_of": [
     {
      "item": "wind_regulator",
@@ -1605,7 +1605,7 @@
    "id": "crate_heavens_1",
    "stage": "heavens",
    "tier": 1,
-   "worth": 978,
+   "worth": 979,
    "one_of": [
     {
      "item": "cam_stack",
@@ -1659,7 +1659,7 @@
    "id": "crate_heavens_2",
    "stage": "heavens",
    "tier": 2,
-   "worth": 1956,
+   "worth": 1957,
    "one_of": [
     {
      "item": "great_star",
@@ -1741,7 +1741,7 @@
    "id": "crate_heavens_3",
    "stage": "heavens",
    "tier": 3,
-   "worth": 2935,
+   "worth": 2936,
    "one_of": [
     {
      "item": "astrolabe",
@@ -1831,7 +1831,7 @@
    "id": "crate_heavens_4",
    "stage": "heavens",
    "tier": 4,
-   "worth": 4891,
+   "worth": 4893,
    "one_of": [
     {
      "item": "sun_sphere",
@@ -1921,7 +1921,7 @@
    "id": "crate_heavens_5",
    "stage": "heavens",
    "tier": 5,
-   "worth": 6847,
+   "worth": 6851,
    "one_of": [
     {
      "item": "starry_vault",

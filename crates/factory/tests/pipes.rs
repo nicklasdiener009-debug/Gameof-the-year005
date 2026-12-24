@@ -654,3 +654,59 @@ fn a_site_from_before_yards_had_a_tank_loads() {
     assert_eq!(all, water);
     assert!(l.count(30, "water") > 0);
 }
+
+#[test]
+fn irrigated_beds_keep_their_work_when_summer_arrives() {
+    let mut l = Lab::new();
+    l.c.balance.insert("season_minutes".into(), 1);
+    intake(&mut l, 1);
+    driven(&mut l, 10, "seed_field", "mulch_squash");
+    let feed = out(&l, 1, "water_intake");
+    let bed = into(&l, 10, "seed_field");
+    l.pipe(20, feed, bed).unwrap();
+    l.put(10, "seed_tray", 1).unwrap();
+    l.run(900);
+    assert_eq!(l.count(10, "seed_tray"), 1);
+    l.put(10, "compost", 2).unwrap();
+    l.run(300);
+    let saved = bytes(&l.f, 0);
+    let mut again = Factory::new(&l.c, 1);
+    again.read_site(&l.c, SiteId(0), &mut Reader::new(&saved)).unwrap();
+    // About 270 ticks of spring growth. Summer needs another 371 ticks,
+    // a fresh planting would need 530.
+    l.run(340);
+    assert_eq!(l.count(10, "squash"), 0);
+    l.run(70);
+    assert_eq!(l.count(10, "squash"), 10);
+    for _ in 0..410 {
+        again.tick(&l.c);
+    }
+    assert_eq!(bytes(&again, 0), bytes(&l.f, 0));
+    assert_conserved(&l.f, "summer squash");
+}
+
+#[test]
+fn seed_to_supper_on_belts() {
+    let mut l = Lab::new();
+    intake(&mut l, 1);
+    driven(&mut l, 10, "seed_field", "seed_tray");
+    driven(&mut l, 20, "seed_field", "pea");
+    driven(&mut l, 30, "stock_pen", "trout");
+    driven(&mut l, 40, "stock_pen", "egg");
+    driven(&mut l, 50, "kitchen", "marsh_pie");
+    let feed = out(&l, 1, "water_intake");
+    let bed = into(&l, 20, "seed_field");
+    l.pipe(60, feed, bed).unwrap();
+    l.belt(61, (10, 3), (20, 0), 3).unwrap();
+    l.belt(62, (20, 3), (30, 0), 3).unwrap();
+    l.belt(63, (30, 1), (50, 0), 3).unwrap();
+    l.belt(64, (40, 1), (50, 1), 3).unwrap();
+    l.put(10, "barley", 2).unwrap();
+    l.put(10, "wild_herb", 1).unwrap();
+    l.put(40, "barley", 3).unwrap();
+    l.put(50, "barley", 8).unwrap();
+    // Four eggs make four batches. Leaving the line running cannot make a fifth.
+    l.run(6000);
+    assert_eq!(l.count(50, "marsh_pie"), 12);
+    assert_conserved(&l.f, "supper");
+}

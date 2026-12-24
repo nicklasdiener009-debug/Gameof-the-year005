@@ -148,3 +148,54 @@ fn cooperage() {
 fn grand_workshop() {
     two_players_work("grand_workshop");
 }
+
+#[test]
+fn seed_field() {
+    two_players_work("seed_field");
+}
+
+#[test]
+fn kitchen() {
+    two_players_work("kitchen");
+}
+
+#[test]
+fn a_shared_supper_and_a_private_trail() {
+    let mut s = Stage::new("pasties", FAST);
+    let (a, b) = (s.join("Ada", 0), s.join("Bob", 0));
+    let at = s.players[a].client.me().pos;
+    let kitchen = build_paid(&mut s, a, "kitchen", at.x + 6500, at.z);
+    let recipe = s.content.find_recipe("game_pasties").unwrap();
+    s.act(b, PlayerCommand::SetRecipe { entity: kitchen, recipe: Some(recipe) });
+    for (who, good, n) in [(a, "smoked_meat", 2), (b, "turnip", 1), (a, "egg", 1)] {
+        s.conjure(who, &[good]);
+        let put = s.players[who].put(kitchen, good, n);
+        s.act(who, put);
+    }
+    s.until(30, "pasties", |s| [a, b].iter().all(|p| s.players[*p].inside(kitchen, "game_pasties") == 4));
+    let item = s.players[b].item("game_pasties");
+    s.act(b, PlayerCommand::Take { entity: kitchen, item, amount: 1 });
+    s.act(b, PlayerCommand::Eat { item });
+    s.conjure(b, &["trail_tea"]);
+    let tea = s.players[b].item("trail_tea");
+    s.act(b, PlayerCommand::Eat { item: tea });
+    let signs = |s: &Stage, p: usize| s.players[p].client.points().iter().any(|point| point.name.ends_with(" tracks"));
+    s.until(20, "fresh tracks", |s| signs(s, b));
+    assert!(!signs(&s, a));
+    s.run(120);
+    for who in [a, b] {
+        s.assert_mirrors(who, 1);
+    }
+    s.players.clear();
+    s.server = None;
+    s.start(open());
+    let b = s.join("Bob", 0);
+    s.until(20, "supper and tracking after restart", |s| {
+        signs(s, b) && s.players[b].inside(kitchen, "game_pasties") == 3
+    });
+    s.conjure(b, &["small_beer"]);
+    let beer = s.players[b].item("small_beer");
+    s.act(b, PlayerCommand::Eat { item: beer });
+    s.run(60 * 15);
+    assert!(!signs(&s, b));
+}

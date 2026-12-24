@@ -13,5 +13,6 @@
 	"trades.have": "You carry {n}",
 	"trades.left": "{n} minutes left",
 	"trades.eat": "Eat",
-	"trades.drink": "Drink"
+	"trades.drink": "Drink",
+	"trades.tracks": "Shows the tracks of game near you"
 }

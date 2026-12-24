@@ -3688,6 +3688,698 @@
   ]
  },
  {
+  "id": "plan_seed_tray",
+  "name": "Plan: Meadow Seed Tray",
+  "stage": "walls",
+  "makes": "seed_tray",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 71,
+  "machines": [
+   {
+    "recipe": "seed_tray",
+    "count": 4
+   },
+   {
+    "recipe": "glass_barley",
+    "count": 1
+   },
+   {
+    "recipe": "glass_herb",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "charcoal",
+    "per_min": 6.19
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 7.62
+   },
+   {
+    "item": "water",
+    "per_min": 338.1
+   }
+  ]
+ },
+ {
+  "id": "plan_compost",
+  "name": "Plan: Fold Compost",
+  "stage": "walls",
+  "makes": "compost",
+  "per_min": 180.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "compost",
+    "count": 5
+   },
+   {
+    "recipe": "fodder",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "chaff",
+    "per_min": 160.0
+   },
+   {
+    "item": "barley",
+    "per_min": 20.0
+   }
+  ]
+ },
+ {
+  "id": "plan_pea",
+  "name": "Plan: Spring Peas",
+  "stage": "walls",
+  "makes": "pea",
+  "per_min": 82.29,
+  "slowest_supply_busy_pct": 46,
+  "machines": [
+   {
+    "recipe": "pea",
+    "count": 8
+   },
+   {
+    "recipe": "seed_tray",
+    "count": 1
+   },
+   {
+    "recipe": "settled_water",
+    "count": 3
+   }
+  ],
+  "needs": [
+   {
+    "item": "barley",
+    "per_min": 4.57
+   },
+   {
+    "item": "wild_herb",
+    "per_min": 2.29
+   },
+   {
+    "item": "quicklime",
+    "per_min": 21.94
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 1316.57
+   }
+  ]
+ },
+ {
+  "id": "plan_squash",
+  "name": "Plan: Sun Squash",
+  "stage": "walls",
+  "makes": "squash",
+  "per_min": 53.33,
+  "slowest_supply_busy_pct": 36,
+  "machines": [
+   {
+    "recipe": "squash",
+    "count": 8
+   },
+   {
+    "recipe": "seed_tray",
+    "count": 1
+   },
+   {
+    "recipe": "settled_water",
+    "count": 3
+   }
+  ],
+  "needs": [
+   {
+    "item": "barley",
+    "per_min": 3.56
+   },
+   {
+    "item": "wild_herb",
+    "per_min": 1.78
+   },
+   {
+    "item": "quicklime",
+    "per_min": 25.6
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 1536.0
+   }
+  ]
+ },
+ {
+  "id": "plan_turnip",
+  "name": "Plan: Frost Turnips",
+  "stage": "walls",
+  "makes": "turnip",
+  "per_min": 60.0,
+  "slowest_supply_busy_pct": 40,
+  "machines": [
+   {
+    "recipe": "turnip",
+    "count": 8
+   },
+   {
+    "recipe": "seed_tray",
+    "count": 1
+   },
+   {
+    "recipe": "settled_water",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "barley",
+    "per_min": 4.0
+   },
+   {
+    "item": "wild_herb",
+    "per_min": 2.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 14.4
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 864.0
+   }
+  ]
+ },
+ {
+  "id": "plan_egg",
+  "name": "Plan: Hen Eggs",
+  "stage": "walls",
+  "makes": "egg",
+  "per_min": 53.33,
+  "slowest_supply_busy_pct": 83,
+  "machines": [
+   {
+    "recipe": "egg",
+    "count": 4
+   },
+   {
+    "recipe": "glass_barley",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "charcoal",
+    "per_min": 3.33
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 3.33
+   },
+   {
+    "item": "water",
+    "per_min": 166.67
+   }
+  ]
+ },
+ {
+  "id": "plan_milk",
+  "name": "Plan: Goat Milk Pail",
+  "stage": "walls",
+  "makes": "milk",
+  "per_min": 10.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "milk",
+    "count": 1
+   },
+   {
+    "recipe": "turnip",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "seed_tray",
+    "per_min": 1.5
+   },
+   {
+    "item": "water",
+    "per_min": 90.0
+   }
+  ]
+ },
+ {
+  "id": "plan_honey",
+  "name": "Plan: Hive Honey",
+  "stage": "walls",
+  "makes": "honey",
+  "per_min": 42.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "honey",
+    "count": 7
+   },
+   {
+    "recipe": "glass_herb",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "charcoal",
+    "per_min": 8.0
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 12.0
+   },
+   {
+    "item": "water",
+    "per_min": 480.0
+   }
+  ]
+ },
+ {
+  "id": "plan_trout",
+  "name": "Plan: Pond Trout",
+  "stage": "walls",
+  "makes": "trout",
+  "per_min": 25.71,
+  "slowest_supply_busy_pct": 94,
+  "machines": [
+   {
+    "recipe": "trout",
+    "count": 3
+   },
+   {
+    "recipe": "pea",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "seed_tray",
+    "per_min": 3.21
+   },
+   {
+    "item": "water",
+    "per_min": 257.14
+   }
+  ]
+ },
+ {
+  "id": "plan_curd",
+  "name": "Plan: Pressed Curd",
+  "stage": "walls",
+  "makes": "curd",
+  "per_min": 18.0,
+  "slowest_supply_busy_pct": 90,
+  "machines": [
+   {
+    "recipe": "curd",
+    "count": 1
+   },
+   {
+    "recipe": "milk",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "turnip",
+    "per_min": 13.5
+   }
+  ]
+ },
+ {
+  "id": "plan_whey_cup",
+  "name": "Plan: Honeyed Whey",
+  "stage": "walls",
+  "makes": "whey_cup",
+  "per_min": 45.0,
+  "slowest_supply_busy_pct": 94,
+  "machines": [
+   {
+    "recipe": "whey_cup",
+    "count": 3
+   },
+   {
+    "recipe": "honey",
+    "count": 4
+   }
+  ],
+  "needs": [
+   {
+    "item": "whey",
+    "per_min": 45.0
+   },
+   {
+    "item": "wild_herb",
+    "per_min": 30.0
+   }
+  ]
+ },
+ {
+  "id": "plan_trail_tea",
+  "name": "Plan: Tracker's Tea",
+  "stage": "walls",
+  "makes": "trail_tea",
+  "per_min": 67.5,
+  "slowest_supply_busy_pct": 77,
+  "machines": [
+   {
+    "recipe": "trail_tea",
+    "count": 3
+   },
+   {
+    "recipe": "glass_herb",
+    "count": 3
+   },
+   {
+    "recipe": "honey",
+    "count": 4
+   },
+   {
+    "recipe": "settled_water",
+    "count": 4
+   }
+  ],
+  "needs": [
+   {
+    "item": "charcoal",
+    "per_min": 10.71
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 16.07
+   },
+   {
+    "item": "quicklime",
+    "per_min": 30.86
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 1851.43
+   }
+  ]
+ },
+ {
+  "id": "plan_marsh_pie",
+  "name": "Plan: Millpond Pie",
+  "stage": "walls",
+  "makes": "marsh_pie",
+  "per_min": 33.75,
+  "slowest_supply_busy_pct": 64,
+  "machines": [
+   {
+    "recipe": "marsh_pie",
+    "count": 3
+   },
+   {
+    "recipe": "trout",
+    "count": 3
+   },
+   {
+    "recipe": "egg",
+    "count": 1
+   },
+   {
+    "recipe": "glass_barley",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "pea",
+    "per_min": 16.88
+   },
+   {
+    "item": "charcoal",
+    "per_min": 2.58
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 2.58
+   },
+   {
+    "item": "water",
+    "per_min": 128.91
+   }
+  ]
+ },
+ {
+  "id": "plan_field_bowl",
+  "name": "Plan: Harvest Bowl",
+  "stage": "walls",
+  "makes": "field_bowl",
+  "per_min": 45.0,
+  "slowest_supply_busy_pct": 78,
+  "machines": [
+   {
+    "recipe": "field_bowl",
+    "count": 3
+   },
+   {
+    "recipe": "squash",
+    "count": 5
+   },
+   {
+    "recipe": "pea",
+    "count": 3
+   },
+   {
+    "recipe": "curd",
+    "count": 1
+   },
+   {
+    "recipe": "settled_water",
+    "count": 4
+   }
+  ],
+  "needs": [
+   {
+    "item": "seed_tray",
+    "per_min": 11.0
+   },
+   {
+    "item": "milk",
+    "per_min": 15.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 31.4
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 1884.0
+   }
+  ]
+ },
+ {
+  "id": "plan_game_pasties",
+  "name": "Plan: Huntsman's Pasties",
+  "stage": "walls",
+  "makes": "game_pasties",
+  "per_min": 51.43,
+  "slowest_supply_busy_pct": 86,
+  "machines": [
+   {
+    "recipe": "game_pasties",
+    "count": 3
+   },
+   {
+    "recipe": "smoked_meat",
+    "count": 1
+   },
+   {
+    "recipe": "turnip",
+    "count": 2
+   },
+   {
+    "recipe": "egg",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "raw_meat",
+    "per_min": 25.71
+   },
+   {
+    "item": "charcoal",
+    "per_min": 6.43
+   },
+   {
+    "item": "seed_tray",
+    "per_min": 2.57
+   },
+   {
+    "item": "water",
+    "per_min": 154.29
+   },
+   {
+    "item": "barley",
+    "per_min": 9.64
+   }
+  ]
+ },
+ {
+  "id": "plan_road_hamper",
+  "name": "Plan: Road Hamper",
+  "stage": "walls",
+  "makes": "road_hamper",
+  "per_min": 23.33,
+  "slowest_supply_busy_pct": 52,
+  "machines": [
+   {
+    "recipe": "road_hamper",
+    "count": 7
+   },
+   {
+    "recipe": "marsh_pie",
+    "count": 5
+   },
+   {
+    "recipe": "trail_tea",
+    "count": 3
+   },
+   {
+    "recipe": "plank",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "trout",
+    "per_min": 31.11
+   },
+   {
+    "item": "egg",
+    "per_min": 15.56
+   },
+   {
+    "item": "barley",
+    "per_min": 31.11
+   },
+   {
+    "item": "wild_herb",
+    "per_min": 31.11
+   },
+   {
+    "item": "honey",
+    "per_min": 15.56
+   },
+   {
+    "item": "water",
+    "per_min": 622.22
+   },
+   {
+    "item": "oak_log",
+    "per_min": 15.56
+   }
+  ]
+ },
+ {
+  "id": "plan_ward_hamper",
+  "name": "Plan: Infirmary Hamper",
+  "stage": "walls",
+  "makes": "ward_hamper",
+  "per_min": 20.0,
+  "slowest_supply_busy_pct": 89,
+  "machines": [
+   {
+    "recipe": "ward_hamper",
+    "count": 6
+   },
+   {
+    "recipe": "field_bowl",
+    "count": 3
+   },
+   {
+    "recipe": "whey_cup",
+    "count": 3
+   },
+   {
+    "recipe": "linen_cloth",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "squash",
+    "per_min": 26.67
+   },
+   {
+    "item": "pea",
+    "per_min": 26.67
+   },
+   {
+    "item": "curd",
+    "per_min": 13.33
+   },
+   {
+    "item": "water",
+    "per_min": 400.0
+   },
+   {
+    "item": "whey",
+    "per_min": 40.0
+   },
+   {
+    "item": "honey",
+    "per_min": 20.0
+   },
+   {
+    "item": "linen_thread",
+    "per_min": 53.33
+   },
+   {
+    "item": "peg",
+    "per_min": 6.67
+   }
+  ]
+ },
+ {
+  "id": "plan_snare_lure",
+  "name": "Plan: Sweet Root Bait",
+  "stage": "walls",
+  "makes": "snare_lure",
+  "per_min": 90.0,
+  "slowest_supply_busy_pct": 94,
+  "machines": [
+   {
+    "recipe": "snare_lure",
+    "count": 3
+   },
+   {
+    "recipe": "squash",
+    "count": 7
+   },
+   {
+    "recipe": "honey",
+    "count": 4
+   }
+  ],
+  "needs": [
+   {
+    "item": "seed_tray",
+    "per_min": 9.0
+   },
+   {
+    "item": "water",
+    "per_min": 1080.0
+   },
+   {
+    "item": "wild_herb",
+    "per_min": 30.0
+   }
+  ]
+ },
+ {
   "id": "plan_flax",
   "name": "Plan: Flax",
   "stage": "windows",
@@ -3984,6 +4676,30 @@
    {
     "item": "brimstone",
     "per_min": 54.0
+   }
+  ]
+ },
+ {
+  "id": "plan_wool_yarn",
+  "name": "Plan: Wool Yarn",
+  "stage": "windows",
+  "makes": "wool_yarn",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 98,
+  "machines": [
+   {
+    "recipe": "wool_yarn",
+    "count": 2
+   },
+   {
+    "recipe": "shear",
+    "count": 11
+   }
+  ],
+  "needs": [
+   {
+    "item": "turnip",
+    "per_min": 72.0
    }
   ]
  },
@@ -6256,6 +6972,34 @@
    {
     "item": "pitch",
     "per_min": 15.0
+   }
+  ]
+ },
+ {
+  "id": "plan_wool",
+  "name": "Plan: Wool",
+  "stage": "windows",
+  "makes": "wool",
+  "per_min": 58.33,
+  "slowest_supply_busy_pct": 89,
+  "machines": [
+   {
+    "recipe": "shear",
+    "count": 7
+   },
+   {
+    "recipe": "turnip",
+    "count": 7
+   }
+  ],
+  "needs": [
+   {
+    "item": "seed_tray",
+    "per_min": 9.33
+   },
+   {
+    "item": "water",
+    "per_min": 560.0
    }
   ]
  },
@@ -9164,14 +9908,18 @@
     "count": 2
    },
    {
+    "recipe": "shear",
+    "count": 6
+   },
+   {
     "recipe": "settled_water",
     "count": 1
    }
   ],
   "needs": [
    {
-    "item": "wool",
-    "per_min": 48.0
+    "item": "turnip",
+    "per_min": 38.4
    },
    {
     "item": "quicklime",
