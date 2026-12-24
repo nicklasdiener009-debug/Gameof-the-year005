@@ -53,6 +53,10 @@ class Costs(unittest.TestCase):
         for one in QUALITY["levels"]:
             groups = [key.startswith("sg.") for key in one["set"]]
             self.assertEqual(groups, sorted(groups, reverse=True))
+            # What a slow place leaves away is set by the level too, or it never came back.
+            for step in one.get("ease", []):
+                self.assertEqual(step.keys(), one["ease"][0].keys())
+                self.assertLessEqual(step.keys(), one["set"].keys())
         # A higher level never draws less.
         for key in QUALITY["levels"][0]["set"]:
             if key.startswith("sg.") or key == "r.ScreenPercentage":

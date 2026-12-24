@@ -26,6 +26,21 @@ int main()
 	for (int i = 0; i < 600; ++i) Changes += A.Second(Time(A, 4, 30));
 	CHECK(Changes <= 25);
 	CHECK(Time(A, 4, 30) <= FFAdapt::Slow);
+	// Detail goes first and comes back last; a place that is fast enough with it keeps all its pixels.
+	A.Begin(65, 3);
+	for (int i = 0; i < 30; ++i) A.Second(20.f - 2.f * A.Eased);
+	CHECK(A.Eased == 3 && A.Now == 65);
+	for (int i = 0; i < 10; ++i) A.Second(30.f);
+	CHECK(A.Eased == 3 && A.Now == 65 * FFAdapt::Least);
+	for (int i = 0; i < 12; ++i) A.Second(9.f);
+	CHECK(A.Eased == 3 && A.Now > 65 * FFAdapt::Least);
+	for (int i = 0; i < 60; ++i) A.Second(9.f);
+	CHECK(A.Eased == 0 && A.Now == 65);
+	// A step that saves so much that the one before seems possible again is not tried over and over.
+	A.Begin(65, 3);
+	Changes = 0;
+	for (int i = 0; i < 600; ++i) Changes += A.Second(A.Eased ? 11.f : 18.f);
+	CHECK(Changes <= 25);
 	// Without a measurement nothing happens.
 	for (int i = 0; i < 60; ++i) CHECK(!A.Second(0.f));
 	return 0;

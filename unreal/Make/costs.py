@@ -87,13 +87,14 @@ def levels(costs, quality):
 
 def steps(costs, quality, name=None):
     """The usual level with one thing after another taken from a dearer one: what does each cost, and what does it show?
-    A place can have a list of its own."""
+    A place can have a list of its own. ease: with so many of the level's steps to lighter detail."""
     want = costs["places"].get(name, {}).get("steps", costs["steps"])
-    base = {**next(level for level in quality["levels"] if level["name"] == want["from"])["set"], **want["also"]}
+    level = next(level for level in quality["levels"] if level["name"] == want["from"])
+    base = {**level["set"], **want["also"]}
     if unknown := {key for one in want["sets"] for key in one["set"]} - base.keys():
         raise ValueError(f"steps change {' '.join(sorted(unknown))}, which the others then keep")
     places = {name: {k: v for k, v in where.items() if k != "whole"} for name, where in costs["places"].items()}
-    return dict(costs, places=places, whole=[{"name": one["name"], "set": {**base, **one["set"]}} for one in want["sets"]])
+    return dict(costs, places=places, whole=[{"name": one["name"], "set": {**base, **(level["ease"][one["ease"] - 1] if "ease" in one else {}), **one["set"]}} for one in want["sets"]])
 
 
 def reached(rows, quality):
