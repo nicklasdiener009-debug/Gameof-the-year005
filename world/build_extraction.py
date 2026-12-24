@@ -18,7 +18,7 @@ import zlib
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
-from scipy.ndimage import binary_dilation, binary_erosion, gaussian_filter, gaussian_filter1d, label
+from scipy.ndimage import binary_dilation, binary_erosion, distance_transform_edt, gaussian_filter, gaussian_filter1d, label
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import dijkstra, minimum_spanning_tree
 from scipy.spatial import cKDTree
@@ -267,9 +267,11 @@ def shape(d, noise):
     h = h + d["rim"] * smooth(HALF - 34, HALF - 6, edge) + 8 * smooth(HALF - 90, HALF - 40, edge)
 
     water = np.full(h.shape, np.nan, np.float32)
+    wave = Noise(d["seed"] + 1000)                   # of its own, so that nothing else of the map moves
     for points, top, bottom, half, depth in d["rivers"]:
         line, share = along(points, 3)
         away, level = nearest(line, top + (bottom - top) * share, 140)
+        away = np.maximum(0, away + 2.4 * wave(28) + 1.1 * wave(10))      # no bank is a ruled line
         banks = level + .7 + np.maximum(0, away - half - 3) * .16
         w = 1 - smooth(half + 12, half + 95, away)
         w = np.where(np.isfinite(water), 0, w)          # banks never fill an earlier river
@@ -326,6 +328,14 @@ def level_grounds(d, h, water, river):
             w = 1 - smooth(10, 42, dist)
             h = h * (1 - w) + float(np.median(h[dist < 14])) * w
     return h.astype(np.float32), water.astype(np.float32)
+
+
+def lips(h, water):
+    """No water stands higher than the land beside it: a low bank round it, which runs out gently."""
+    dry = ~np.isfinite(water)
+    away, (r, c) = distance_transform_edt(dry, sampling=CELL, return_indices=True)
+    bank = water[r, c] + .1 - .16 * np.maximum(0, away - 6)
+    return np.where(dry, np.maximum(h, bank), h).astype(np.float32)
 
 
 def place_starts(d, water):
@@ -739,11 +749,12 @@ def build(key, d):
     d = {**d, "starts": place_starts(d, water)}
     h, water = level_grounds(d, h, water, river)
     h, water = landforms(d, h, water, noise)
+    h = lips(h, water)
     walk, dry_water, deck, bridges = decks(d, h, water)
     lines, main_roads = find_paths(d, walk, dry_water)
     walk = grade(walk, dry_water, lines)
     h = np.where(deck, h, walk).astype(np.float32)
-    h = np.round(holes(d, h), 2)
+    h = np.round(lips(holes(d, h), water), 2)        # paths may have cut into a bank
     walk, dry_water, deck, bridges = decks(d, h, water)
     water, ground_water = dry_water, water
     ground, h = h, walk                              # from here on: what a body stands on
