@@ -61,7 +61,7 @@ material alone (`Make/factory_parts/motion.hlsl`), from four numbers per copy, s
 
 Every effect is a mesh of loose squares that its material puts in their place from the clock alone, so a thousand
 chimneys cost the processor nothing. How they look is text in `Make/effects_parts`: numbers in `looks.py`, shader code in
-the `.hlsl` files. `python3 Make/effects_parts/preview.py FOLDER [--film] [day|late|against|night|forge|chimney|rain|autumn]`
+the `.hlsl` files. `python3 Make/effects_parts/preview.py FOLDER [--film] [day|late|against|night|forge|chimney|rain|snow|autumn]`
 draws them without Unreal. The moments of smoke and fire come from a small simulation in `assets/effects/source`.
 
 A model says where it gives off what, with empty nodes: `fire_1`, `smoke_1`, `steam_1`, `sparks_1`, `dust_1`. Extras:
@@ -69,7 +69,8 @@ A model says where it gives off what, with empty nodes: `fire_1`, `smoke_1`, `st
 whole number, and `at` at which share of a stroke it strikes. They only show while the machine works. A plain piece, which stands in for a machine without a finished model, takes its
 marks and chimneys from `WORKS` in `Make/factory_parts/standin.py`.
 
-Rain and leaves follow `ff_weather`, the same for every player. `-FFWeather=hour=18.5,rain=0.6` holds the weather still (`dry=1`, `turned=1` or `snow=1` the season)
+Rain and leaves follow `ff_weather`, the same for every player. While snow lies on the land the same pieces fall as
+flakes and no leaves drop; `-FFWeather=rain=0.8,snow=1` shows it. `-FFWeather=hour=18.5,rain=0.6` holds the weather still (`dry=1`, `turned=1` or `snow=1` the season)
 for a film; `wet=1` shows the soaked ground of the brook (`make.py act --weather=hour=0` passes it on); without it, runs without a person have none.
 
 ## Light and colours
