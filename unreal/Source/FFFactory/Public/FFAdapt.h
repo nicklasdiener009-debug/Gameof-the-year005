@@ -9,14 +9,16 @@ struct FFAdapt
 	static constexpr float Slow = 15.8f, Fast = 12.5f, Sharp = 13.5f, Easy = 10.f;
 	/// Per cent of the width of the screen. Every change makes the engine build its pictures anew, so they are few and large.
 	static constexpr float Step = 5.f;
-	/// Of what the level wants, at least so much stays.
-	static constexpr float Least = 0.7f;
+	/// Of what the level wants, at least so much stays; on a wider screen than Usual the same number of pixels, not the same share.
+	static constexpr float Least = 0.7f, Usual = 1920.f;
 	/// Seconds without a change before more is tried; after each try that failed twice as long, from Patience up to Longest.
 	static constexpr int Calm = 6, Patience = 60, Longest = 960;
 	/// Even seconds at the start in which the world is still loading, and how many slow ones in a row count: one alone is a hitch.
 	static constexpr int Loading = 10, Sure = 2;
 
 	float Wanted = 100.f, Now = 100.f;
+	/// Of the screen or window, in pixels.
+	float Width = Usual;
 	/// How many of the level's steps of lighter detail are taken.
 	int Eased = 0;
 
@@ -46,7 +48,7 @@ struct FFAdapt
 			--Start;
 			return false;
 		}
-		const float Low = Wanted * Least;
+		const float Low = Wanted * Least * std::min(1.f, Usual / std::max(Width, 1.f));
 		SlowFor = Chip > Slow ? SlowFor + 1 : 0;
 		if (SlowFor >= Sure && (Eased < Most || Now > Low))
 		{

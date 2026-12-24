@@ -1,6 +1,7 @@
 // A computer that is too slow, that cools down, and one that would swing to and fro.
 #include "FFAdapt.h"
 
+#include <cmath>
 #include <cstdio>
 
 #define CHECK(What) if (!(What)) return std::printf("line %d: %s\n", __LINE__, #What), 1
@@ -48,6 +49,16 @@ int main()
 	A.Begin(65, 3);
 	for (int i = 0; i < FFAdapt::Loading; ++i) CHECK(!A.Second(45.f));
 	for (int i = 0; i < 100; ++i) CHECK(!A.Second(i % 10 ? 14.f : 30.f));
+	// A wider screen may go down to as many pixels as the usual one, a smaller one no further than its share.
+	A.Begin(65);
+	A.Width = 2560;
+	for (int i = 0; i < 40; ++i) A.Second(40.f);
+	CHECK(std::abs(A.Now * 2560 - 65 * FFAdapt::Least * 1920) < 1);
+	A.Begin(65);
+	A.Width = 1280;
+	for (int i = 0; i < 40; ++i) A.Second(40.f);
+	CHECK(A.Now == 65 * FFAdapt::Least);
+	A.Width = FFAdapt::Usual;
 	// Without a measurement nothing happens.
 	for (int i = 0; i < 60; ++i) CHECK(!A.Second(0.f));
 	return 0;

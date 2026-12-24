@@ -3,6 +3,8 @@
 #include "Containers/Ticker.h"
 #include "Dom/JsonObject.h"
 #include "DynamicRHI.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "FFAdapt.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
@@ -12,6 +14,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "RHIStats.h"
+#include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFFQuality, Log, All);
 
@@ -153,6 +156,10 @@ static bool Watch(float Took)
 	const float Middle = Longest < Hitch ? Chip[Chip.Num() / 2] : 0.f;
 	Chip.Reset();
 	Longest = 0.f;
+	if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
+	{
+		Pixels.Width = GEngine->GameViewport->Viewport->GetSizeXY().X;
+	}
 	if (bChosen && Adapt.GetValueOnGameThread() && Pixels.Second(Middle))
 	{
 		Ease();
