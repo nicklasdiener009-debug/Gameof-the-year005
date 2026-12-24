@@ -77,7 +77,7 @@ for a film; `wet=1` shows the soaked ground of the brook (`make.py act --weather
 
 `Data/light.json` holds the whole look: the late afternoon of films at the top, then the running game's light for eight
 hours of the day and for a closed sky. `FFSky.cpp` goes smoothly from one to the next (`FFMood.h`, no engine in it) and
-moves sun and moon. The palette of the picture is `Make/grade.py`, the sky with its clouds, stars and moon dial `Make/sky.py`.
+moves sun and moon; `FFMood::Season` adds the year: warm haze in autumn, a pale cold sun while snow lies. The palette of the picture is `Make/grade.py`, the sky with its clouds, stars and moon dial `Make/sky.py`.
 `python3 Make/look_preview.py FOLDER [picture ...]` shows every hour without Unreal, and what the colours do to pictures
 of the game. In the game: `-FFWeather=hour=20`.
 

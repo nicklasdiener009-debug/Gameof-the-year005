@@ -282,7 +282,8 @@ void AFFSky::Turn(const FfWeather& Weather)
 		Sun->SetWorldRotation(Way);
 	}
 	const float Share = FMath::Clamp(FMath::Abs(Weather.sun_height) / FullFrom, 0.f, 1.f);
-	Wear(Day.At(Weather.hour, Weather.night, Weather.cloud, Weather.rain, Weather.fog), Share);
+	const FFMood Now = Day.At(Weather.hour, Weather.night, Weather.cloud, Weather.rain, Weather.fog);
+	Wear(FFMood::Season(Now, Weather.turned, Weather.snow), Share);
 	if (Paint)
 	{
 		Paint->SetScalarParameterValue(TEXT("Night"), Weather.night);
