@@ -12,6 +12,7 @@ mod draw;
 mod glance;
 mod host;
 mod lobby;
+mod looks;
 mod news;
 mod prepare;
 mod real;

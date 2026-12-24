@@ -18,3 +18,4 @@
 
 **2026-12-23, bare earth is earth, not black.** The scan of the forest mud is of wet soil, almost black, so every trodden place and way looked burnt beside the meadow. `brook_files.py` brings it to the lightness of dry earth (`EARTH`) before Unreal sees it; `DAMP` still darkens it where the ground is wet. Split wood lies as thin yellow chips instead of thick white blocks.
 
+**2026-12-24, machines that show how they are.** Charcoal Clamp, Tunnel Oven, Waste-Heat Forge and Glasshouse have their final models, each with looks that the game chooses (`crates/client-lib/src/looks.rs`): embers and an open stack, a glow that grows, a hot flue, beds that become green. The rule for models: a look is one part per state, everything else stays the same. A flat pane of `glass_clear` needs a point in its middle, or `far.py` takes it for hidden and leaves it out.
