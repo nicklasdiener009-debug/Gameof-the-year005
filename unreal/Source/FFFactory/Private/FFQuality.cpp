@@ -3,6 +3,8 @@
 #include "Containers/Ticker.h"
 #include "Dom/JsonObject.h"
 #include "DynamicRHI.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "FFAdapt.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/App.h"
@@ -12,6 +14,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "RHIStats.h"
+#include "UnrealClient.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogFFQuality, Log, All);
 
@@ -20,14 +23,34 @@ namespace
 	/// What a player has who never chose: middle.
 	constexpr int32 Usual = 1;
 	FFAdapt Pixels;
+	/// The level that is on, and its steps to lighter detail for where the chip is too slow; each names all it changes.
+	TSharedPtr<FJsonObject> Whole;
+	TArray<TSharedPtr<FJsonObject>> Lighter;
+	int32 Taken = 0;
 	bool bChosen = false;
 	TArray<float> Chip;
 	double Since = 0.0;
+	/// The longest picture of this second, in seconds. After a longer one than this the second tells nothing.
+	float Longest = 0.f;
+	constexpr float Hitch = .2f;
 
 	/// Films, pictures and measurements say themselves what they are drawn with.
 	bool IsPlayed()
 	{
 		return !GIsEditor && !IsRunningCommandlet() && !FApp::IsBenchmarking() && !FApp::IsUnattended();
+	}
+}
+
+static void Put(const FString& Name, const FString& To)
+{
+	if (IConsoleVariable* Found = IConsoleManager::Get().FindConsoleVariable(*Name))
+	{
+		// Above Config/DefaultEngine.ini, below the command line and the console.
+		Found->Set(*To, ECVF_SetByGameOverride);
+	}
+	else
+	{
+		UE_LOG(LogFFQuality, Warning, TEXT("There is no setting %s"), *Name);
 	}
 }
 
@@ -55,21 +78,46 @@ static void Apply(int32 Level)
 			{
 				continue;
 			}
-			if (IConsoleVariable* Found = IConsoleManager::Get().FindConsoleVariable(*Name))
-			{
-				// Above Config/DefaultEngine.ini, below the command line and the console.
-				Found->Set(*To->AsString(), ECVF_SetByGameOverride);
-			}
-			else
-			{
-				UE_LOG(LogFFQuality, Warning, TEXT("There is no setting %s"), *Name);
-			}
+			Put(Name, To->AsString());
 		}
 	}
 	UE_LOG(LogFFQuality, Display, TEXT("Quality level %d, %s"), Level, *One->GetStringField(TEXT("name")));
 	bChosen = true;
-	Pixels.Begin(float(Set->GetNumberField(TEXT("r.ScreenPercentage"))));
+	Whole = Set;
+	Lighter.Reset();
+	Taken = 0;
+	const TArray<TSharedPtr<FJsonValue>>* Steps = nullptr;
+	if (One->TryGetArrayField(TEXT("ease"), Steps))
+	{
+		for (const TSharedPtr<FJsonValue>& Step : *Steps)
+		{
+			Lighter.Add(Step->AsObject());
+		}
+	}
+	Pixels.Begin(float(Set->GetNumberField(TEXT("r.ScreenPercentage"))), Lighter.Num());
 	Chip.Reset();
+}
+
+/// Every step names the same settings, so the last one taken says it all, and the level itself brings them back.
+static void Ease()
+{
+	if (Lighter.IsEmpty() || Taken == Pixels.Eased)
+	{
+		return;
+	}
+	Taken = Pixels.Eased;
+	const TSharedPtr<FJsonObject> From = Taken > 0 ? Lighter[Taken - 1] : Whole;
+	for (const bool bGroups : {true, false})
+	{
+		for (const auto& [Key, Unused] : Lighter[0]->Values)
+		{
+			const FString Name(Key);
+			if (Name.StartsWith(TEXT("sg.")) == bGroups)
+			{
+				Put(Name, From->GetStringField(Name));
+			}
+		}
+	}
 }
 
 static void SetLevel(IConsoleVariable* Variable)
@@ -87,15 +135,16 @@ static void SetLevel(IConsoleVariable* Variable)
 static TAutoConsoleVariable<int32> Quality(TEXT("ff.Quality"), -1,
 	TEXT("0 low, 1 middle, 2 high; -1 the usual one in play, and in films and measurements the settings as they are."), FConsoleVariableDelegate::CreateStatic(&SetLevel));
 
-static TAutoConsoleVariable<int32> Adapt(TEXT("ff.Adapt"), 1, TEXT("1: draws fewer pixels while the graphics chip is too slow for 60 pictures a second."));
+static TAutoConsoleVariable<int32> Adapt(TEXT("ff.Adapt"), 1, TEXT("1: draws less detail far away and then fewer pixels while the graphics chip is too slow for 60 pictures a second."));
 
-static bool Watch(float)
+static bool Watch(float Took)
 {
 	if (!bChosen && Quality.GetValueOnGameThread() < 0)
 	{
 		Apply(Usual);
 	}
 	const double Now = FPlatformTime::Seconds();
+	Longest = FMath::Max(Longest, Took);
 	Chip.Add(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 	if (Now - Since < 1.0)
 	{
@@ -104,15 +153,18 @@ static bool Watch(float)
 	Since = Now;
 	// The middle one, so that a single hitch while land is loading changes nothing.
 	Chip.Sort();
-	const float Middle = Chip[Chip.Num() / 2];
+	const float Middle = Longest < Hitch ? Chip[Chip.Num() / 2] : 0.f;
 	Chip.Reset();
+	Longest = 0.f;
+	if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
+	{
+		Pixels.Width = GEngine->GameViewport->Viewport->GetSizeXY().X;
+	}
 	if (bChosen && Adapt.GetValueOnGameThread() && Pixels.Second(Middle))
 	{
-		if (IConsoleVariable* Found = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage")))
-		{
-			Found->Set(Pixels.Now, ECVF_SetByGameOverride);
-			UE_LOG(LogFFQuality, Display, TEXT("%.1f ms on the graphics chip: drawn at %.0f%%"), Middle, Pixels.Now);
-		}
+		Ease();
+		Put(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Pixels.Now));
+		UE_LOG(LogFFQuality, Display, TEXT("%.1f ms on the graphics chip: %d steps lighter, drawn at %.0f%%"), Middle, Pixels.Eased, Pixels.Now);
 	}
 	return true;
 }
