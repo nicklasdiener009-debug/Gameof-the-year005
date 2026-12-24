@@ -354,3 +354,32 @@ star_grinder | Star Grinder | grand_workshop 90 | 3 damask_steel, 6 jewel_bearin
 jewelled_drive | Jewelled Drive | grand_workshop 90 | 8 jewel_bearing, 4 damask_pinion, 1 greased_drive | 1 jewelled_drive
 winding_key | Winding Key | grand_workshop 24 | 1 damask_pinion, 2 brass_tube | 1 winding_key
 touchstone | Touchstone | carving_shop 10 | 1 marble_slab | 4 touchstone
+
+## stage 2
+seed_tray | Meadow Seed Tray | seed_field 12 | 2 barley, 1 wild_herb | 6 seed_tray
+compost | Fold Compost | seed_field 10 | 4 chaff, 1 fodder | 6 compost
+pea | Spring Peas | seed_field 35 | 1 seed_tray, 8 ~water | 6 pea
+squash | Sun Squash | seed_field 45 | 1 seed_tray, 12 ~water | 5 squash
+turnip | Frost Turnips | seed_field 40 | 1 seed_tray, 6 ~water | 5 turnip
+mulch_pea | Mulch Peas | seed_field 35 | 1 seed_tray, 1 compost, 4 ~water | 10 pea
+mulch_squash | Mulch Squash | seed_field 45 | 1 seed_tray, 2 compost, 6 ~water | 10 squash
+mulch_turnip | Mulch Turnips | seed_field 40 | 1 seed_tray, 1 compost, 3 ~water | 8 turnip
+egg | Hen Eggs | stock_pen 18 | 3 barley | 4 egg
+milk | Goat Milk Pail | stock_pen 24 | 3 turnip | 4 milk
+honey | Hive Honey | stock_pen 30 | 4 wild_herb | 3 honey
+trout | Pond Trout | stock_pen 28 | 3 pea | 4 trout
+curd | Pressed Curd | kitchen 10 | 3 milk | 3 curd, 2 whey
+=whey | Whey
+whey_cup | Honeyed Whey | kitchen 8 | 2 whey, 1 honey | 2 whey_cup
+trail_tea | Tracker's Tea | kitchen 8 | 2 wild_herb, 1 honey, 4 ~water | 3 trail_tea
+marsh_pie | Millpond Pie | kitchen 16 | 2 trout, 1 egg, 2 barley | 3 marsh_pie
+field_bowl | Harvest Bowl | kitchen 12 | 2 squash, 2 pea, 1 curd, 3 ~water | 3 field_bowl
+game_pasties | Huntsman's Pasties | kitchen 14 | 2 smoked_meat, 1 turnip, 1 egg | 4 game_pasties
+road_hamper | Road Hamper | kitchen 18 | 2 marsh_pie, 2 trail_tea, 1 plank | 1 road_hamper
+ward_hamper | Infirmary Hamper | kitchen 18 | 2 field_bowl, 2 whey_cup, 1 linen_cloth | 1 ward_hamper
+rain_pea | Dryland Peas | seed_field 60 | 1 seed_tray, 2 compost | 4 pea
+pea_feed | Pea Vine Bales | seed_field 8 | 3 pea, 2 chaff | 4 fodder
+snare_lure | Sweet Root Bait | kitchen 8 | 2 squash, 1 honey | 4 snare_lure
+snare_run | Run Hare Snares | stock_pen 48 | 2 snare_lure | 5 raw_meat
+## stage 3
+shear | Shear Sheep | stock_pen 36 | 4 turnip | 5 wool

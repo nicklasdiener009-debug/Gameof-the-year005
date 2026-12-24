@@ -577,7 +577,7 @@ impl Node {
         let Some(m) = content.machine(id) else { return };
         match &mut self.what {
             What::Works(w) => {
-                w.fit(content, id, m, self.grade, &self.parts, self.guild, self.aid);
+                w.fit(content, id, m, self.grade, &self.parts, self.guild, self.aid, now);
                 if w.deposit.is_some_and(|d| content.grows(d.item)) {
                     w.gain = percent(w.gain, content.season_pct(season, Yield::Field));
                 }
@@ -646,6 +646,7 @@ impl Works {
         parts: &Slots,
         guild: Option<Guild>,
         aid: Aid,
+        now: u64,
     ) {
         let Effects { speed, power, free_every, extra_every, most_setting } =
             effects(content, id, m, grade, parts, guild, aid);
@@ -656,6 +657,16 @@ impl Works {
         // A pattern draws what the machine draws, whichever recipe is on.
         let recipe = self.recipe.filter(|_| self.turns.is_empty()).and_then(|r| content.recipe(r));
         self.gain = speed;
+        // A bed keeps its work across a change of season. Both ways of tending a
+        // crop follow the same calendar, keyed by the harvest, not the recipe.
+        if m.id == "seed_field" {
+            if let Some(crop) = recipe.and_then(|r| r.outputs.first()).and_then(|(i, _)| content.item(*i)) {
+                let key = format!("grow_{}_{}_pct", crop.id, content.season(now).id());
+                if let Some(rate) = content.balance.get(&key) {
+                    self.gain = percent(speed, (*rate).clamp(1, 1000) as u32);
+                }
+            }
+        }
         self.watts = percent(recipe.and_then(|r| r.power_w).unwrap_or(m.power_w), power);
         self.set_speed(&m.speed_curve, self.speed.min(most_setting));
     }

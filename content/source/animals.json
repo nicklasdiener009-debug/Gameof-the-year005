@@ -1,4 +1,7 @@
 [
+  {"id": "track_range_mm", "value": 180000, "unit": "mm", "min": 1000, "max": 400000, "note": "How far a tracker can pick up signs."},
+  {"id": "track_interval_seconds", "value": 5, "unit": "seconds", "min": 1, "max": 60, "note": "Time between readings of tracks."},
+  {"id": "track_meat_pct", "value": 150, "unit": "percent", "min": 100, "max": 300, "note": "Meat recovered by a hunter drinking trail tea."},
   {"id": "mounts_each_team", "value": 16, "unit": "count", "min": 4, "max": 1000, "note": "Riding horses and hand carts together."},
   {"id": "mount_again_ms", "value": 1000, "unit": "ms", "min": 0, "max": 10000, "note": "From getting off to getting on again. Otherwise a row of carts would be faster than a horse."},
   {"id": "horse_easy_pct", "value": 50, "unit": "percent", "min": 20, "max": 100, "note": "Of its fastest speed, when the rider doesn't sprint."},

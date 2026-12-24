@@ -148,7 +148,7 @@ item.forced_draught.description | Blows air into an engine. Much more force from
 machine.hearth.description | Melts ore into bars. One thing in, one thing out, and warm hands all winter.
 machine.shaping_bench.description | Saws, bends and hammers one material into one part. Your first real helper.
 machine.mill.description | A heavy hammer lifted by a turning shaft. It breaks stems and beats metal into sheets.
-machine.stock_pen.description | Keeps animals and feeds them fodder. Gives meat and hides.
+machine.stock_pen.description | Feed hens, goats and sheep, tend hives, raise pond trout or rear stock for meat and hides.
 machine.kiln.description | Burns bricks, lime and charcoal. Fuel comes in next to the goods, so feed both sides.
 machine.joiner_bench.description | Puts two parts together. If one side runs out, the other side waits.
 machine.weaving_shed.description | Turns thread into cloth and belting, row after row after row.
@@ -342,3 +342,25 @@ structure.boardwalk.description | Dry boards over the mud.
 item.ore_mud.description | Brown sludge left over from washing ore. Settle it in a vat and it gives back clay.
 item.washed_copper_ore.description | Copper ore tumbled clean in water, ready for the hearth.
 item.washed_iron_ore.description | Iron ore tumbled clean in water, ready for the hearth.
+
+machine.seed_field.description | Sprout trays, then irrigate rows. Mulch saves water. Peas like spring, squash summer and turnips the cold.
+machine.kitchen.description | Press milk and cook meals. Pair one dish with one drink or pack them for delivery.
+item.seed_tray.description | Sort seed by hand or in a field. Sow a tray in each bed. Dryland peas grow without pipes.
+item.compost.description | Pack chaff round old fodder. Mulched rows need half the water and yield more.
+item.pea.description | Pods fill fastest in spring. Feed the trout or save the peas for bowls.
+item.squash.description | A thirsty summer crop for the kitchen. Mulch the beds to double the harvest.
+item.turnip.description | Sweetest in winter. Feed goats for milk or sheep for wool.
+item.egg.description | Feed hens barley and gather the eggs for pies and pasties.
+item.milk.description | Goats turn roots into milk. Press it for curd and catch the whey.
+item.honey.description | Set herbs by the hives. One comb sweetens a whole pot of tea.
+item.trout.description | Feed peas to pond trout and bake them under a barley crust.
+item.curd.description | Press milk for the harvest bowls. Leave an outlet for whey.
+item.whey.description | The pale runnings from the curd press. Stir in honey for a work drink.
+item.whey_cup.description | Faster hands at the bench, slower feet on the road.
+item.trail_tea.description | Follow prints and cut half again as much meat. Walk faster, heal more slowly.
+item.marsh_pie.description | Catch your breath sooner and ride faster. Fine work takes longer.
+item.field_bowl.description | You and resting companions heal faster. Breath returns slowly.
+item.game_pasties.description | Keep your footing and walk faster. Wounds take longer to close.
+item.road_hamper.description | Pie and tea for the road crews building the walls.
+item.ward_hamper.description | Bowls and sweet whey wrapped in linen for the infirmary.
+item.snare_lure.description | Sweet enough to draw hares. Supply a Stock Pen to run a trap line while you hunt.

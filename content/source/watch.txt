@@ -480,3 +480,29 @@ tower_pitch | distil | The tower boils hard, and black pitch is raked out at the
 asm_clock_movement | fit | Twelve arms set gears, drives and escapements in place, and four movements begin to tick together.
 asm_strike_train | fit | Wheels, hammers and weights come in from four sides and four striking works leave as one.
 asm_mechanical_clock | fit | Cases, dials, movements and bells meet in the middle, and four clocks strike the hour.
+
+seed_tray | dig | A sieve drops seed into straw and a slat presses the rows flat.
+compost | dig | A fork turns the heap and lifts out dark crumbs.
+pea | dig | Vines climb a frame and a rake strips the pods.
+squash | dig | Broad leaves fan out and yellow squash roll into a basket.
+turnip | dig | A blade lifts the roots and shakes off the soil.
+mulch_pea | dig | Straw drops between the vines and a comb strips the heavy pods.
+mulch_squash | dig | Straw is spread under the leaves and pairs of squash roll down a chute.
+mulch_turnip | dig | Straw closes over the rows and forks lift bunches of roots.
+egg | dig | Hens peck at grain and eggs roll down a padded board.
+milk | dig | Goats crowd the trough and milk foams in a pail.
+honey | dig | Bees settle on herbs and a comb drips into a pot.
+trout | dig | Peas scatter across the pond and a net lifts silver trout.
+curd | press | A weight sinks onto soft curd and whey runs off the board.
+whey_cup | stir | A spoon winds honey into the whey and fills the cups.
+trail_tea | stir | Leaves swirl in the pot and a thin stream of honey falls from a spoon.
+marsh_pie | bake | Fish goes under a crust and comes out golden.
+field_bowl | stir | A paddle folds curd through peas and chunks of squash.
+game_pasties | bake | A fork crimps the dough round the meat and the pastry browns.
+road_hamper | press | A slatted lid comes down over pies and stoppered tea.
+ward_hamper | press | Linen folds over bowls and cups and a knot draws tight.
+shear | dig | Sheep bend to the trough and shears peel off a fleece.
+rain_pea | dig | A deep mulch holds the rain and a rake combs the low vines for pods.
+pea_feed | dig | Green vines twist through straw and the press binds the bales tight.
+snare_lure | stir | Chopped squash darkens in hot honey and rolls into sticky balls.
+snare_run | dig | Bait drops into wicker traps and a line draws the catch into the shed.

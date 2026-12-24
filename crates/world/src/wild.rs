@@ -117,6 +117,36 @@ impl World {
         }
     }
 
+    fn tracking(&self, player: PlayerId) -> bool {
+        let Some(drink) = self.folk(player).and_then(|f| f.drink) else { return false };
+        self.fare_left(Some(drink)) > 0 && self.content.find_item("trail_tea") == Some(drink.0)
+    }
+
+    /// The last set of prints near the hunter. Sample the previous interval so
+    /// that a fleeing animal leaves a trail without giving away its next position.
+    pub fn tracks(&self, player: PlayerId) -> Option<(&'static str, Pos)> {
+        if self.round().is_some() || !self.tracking(player) {
+            return None;
+        }
+        let interval = self.number("track_interval_seconds", 0);
+        let second = self.step / STEPS_PER_SECOND;
+        if interval == 0 || !(second + u64::from(player.0)).is_multiple_of(interval) {
+            return None;
+        }
+        let at = self.players.get(player)?.pos;
+        let here = Pos::new(at.x, 0, at.z);
+        let range = self.number("track_range_mm", 0);
+        let when = self.step.saturating_sub(interval * STEPS_PER_SECOND);
+        let foot = |a: &Seen| Pos::new(a.x, 0, a.z);
+        let sign = self
+            .game_near(when, &[(at.x, at.z)], range)
+            .into_iter()
+            .filter(|a| foot(a).within(here, range) && self.game(a.id, self.step).is_some())
+            .min_by_key(|a| (foot(a).distance2(here), a.id))?;
+        let kind = ff_animals::wild::KINDS[usize::from(sign.kind)];
+        Some((kind, Pos::new(sign.x, self.map.height(sign.x, sign.z), sign.z)))
+    }
+
     /// An arrow of `by` is in an animal.
     pub(crate) fn hit_game(&mut self, id: u16, by: PlayerId) {
         let Some(player) = self.players.get(by) else { return };
@@ -131,6 +161,11 @@ impl World {
                 self.wild.scare(land, id, step, (who.pos.x, who.pos.z), |x, z| fit(map, x, z));
             }
             Some(Shot::Killed { meat, hide }) => {
+                let meat = if self.tracking(by) {
+                    (u64::from(meat) * self.number("track_meat_pct", 100) / 100).min(u64::from(u32::MAX)) as u32
+                } else {
+                    meat
+                };
                 let found = |name, amount| Some(Stack { item: self.content.find_item(name)?, amount });
                 let got: Vec<Stack> = [found("raw_meat", meat), found("hide", hide)]
                     .into_iter()

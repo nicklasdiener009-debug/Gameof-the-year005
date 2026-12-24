@@ -343,6 +343,42 @@ extractor, stage 2, 700 wide, 1200 high, 900 deep.
 - Slot **mount**, from tier 1 (Pumped Winch Mine Head): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Winch Mine Head (key part pumped_heart), Striking Winch Mine Head (key part striking_heart), Star Winch Mine Head (key part star_heart)
 
+## Bedded Field (`seed_field`)
+
+crafter, stage 2, 1200 wide, 300 high, 1200 deep.
+
+| Port | Kind | Flow | Position x, y, z | Faces |
+|---|---|---|---|---|
+| belt_in_1 | belt | in | -300, 100, -600 | south |
+| belt_in_2 | belt | in | 300, 100, -600 | south |
+| pipe_in_1 | pipe | in | -300, 250, -600 | south |
+| belt_out_1 | belt | out | 0, 100, 600 | north |
+| drive | shaft | in | -600, 150, 0 | west |
+| drive_2 | shaft | in | 600, 150, 0 | east |
+
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 600, 100, 300; supply opening for a pipe at 600, 250, 300
+- Slot **mount**, from tier 1 (Pumped Bedded Field): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
+- Better tiers: Pumped Bedded Field (key part pumped_heart), Striking Bedded Field (key part striking_heart), Star Bedded Field (key part star_heart)
+
+## Copper Kitchen (`kitchen`)
+
+crafter, stage 2, 900 wide, 600 high, 900 deep.
+
+| Port | Kind | Flow | Position x, y, z | Faces |
+|---|---|---|---|---|
+| belt_in_1 | belt | in | -300, 100, -450 | south |
+| belt_in_2 | belt | in | 0, 100, -450 | south |
+| belt_in_3 | belt | in | 300, 100, -450 | south |
+| pipe_in_1 | pipe | in | -250, 250, -450 | south |
+| belt_out_1 | belt | out | -250, 100, 450 | north |
+| belt_out_2 | belt | out | 250, 100, 450 | north |
+| drive | shaft | in | -450, 150, 0 | west |
+| drive_2 | shaft | in | 450, 150, 0 | east |
+
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 450, 100, 250; supply opening for a pipe at 450, 250, 250
+- Slot **mount**, from tier 1 (Pumped Copper Kitchen): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
+- Better tiers: Pumped Copper Kitchen (key part pumped_heart), Striking Copper Kitchen (key part striking_heart), Star Copper Kitchen (key part star_heart)
+
 ## Stock Pen (`stock_pen`)
 
 crafter, stage 2, 900 wide, 500 high, 900 deep.

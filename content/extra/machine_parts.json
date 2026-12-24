@@ -278,6 +278,8 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "seed_field",
+    "kitchen",
     "stock_pen",
     "pasture",
     "water_intake",
@@ -319,6 +321,8 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "seed_field",
+    "kitchen",
     "stock_pen",
     "pasture",
     "water_intake",
@@ -361,6 +365,8 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "seed_field",
+    "kitchen",
     "stock_pen",
     "pasture",
     "water_intake",
@@ -408,6 +414,8 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "seed_field",
+    "kitchen",
     "stock_pen",
     "pasture",
     "water_intake",
@@ -450,6 +458,8 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "seed_field",
+    "kitchen",
     "stock_pen",
     "pasture",
     "water_intake",
@@ -496,6 +506,8 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "seed_field",
+    "kitchen",
     "stock_pen",
     "pasture",
     "water_intake",
@@ -537,6 +549,8 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "seed_field",
+    "kitchen",
     "stock_pen",
     "pasture",
     "water_intake",
@@ -578,6 +592,8 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "seed_field",
+    "kitchen",
     "stock_pen",
     "pasture",
     "water_intake",
@@ -619,6 +635,8 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "seed_field",
+    "kitchen",
     "stock_pen",
     "pasture",
     "water_intake",
@@ -660,6 +678,8 @@
     "rendering_vat",
     "grand_workshop",
     "mine_head_2",
+    "seed_field",
+    "kitchen",
     "stock_pen",
     "pasture",
     "water_intake",
@@ -1338,6 +1358,66 @@
   },
   {
    "machine": "mine_head_2",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "seed_field",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      600,
+      100,
+      300
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      600,
+      250,
+      300
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "seed_field",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "kitchen",
+   "slot": "drive",
+   "from_tier": 0,
+   "supply_ports": [
+    {
+     "kind": "belt",
+     "pos_cm": [
+      450,
+      100,
+      250
+     ],
+     "facing": "east"
+    },
+    {
+     "kind": "pipe",
+     "pos_cm": [
+      450,
+      250,
+      250
+     ],
+     "facing": "east"
+    }
+   ]
+  },
+  {
+   "machine": "kitchen",
    "slot": "mount",
    "from_tier": 1
   },

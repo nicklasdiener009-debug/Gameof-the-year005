@@ -16,6 +16,11 @@
   {"id": "barley_pottage", "heal_pct": 150, "walk_pct": 95},
   {"id": "smoked_meat", "heal_pct": 125, "knock_pct": 80, "walk_pct": 97},
   {"id": "small_beer", "drink": true, "walk_pct": 108, "knock_pct": 120},
-  {"id": "strong_ale", "drink": true, "knock_pct": 75, "breath_pct": 90}
+  {"id": "strong_ale", "drink": true, "knock_pct": 75, "breath_pct": 90},
+  {"id": "trail_tea", "drink": true, "walk_pct": 110, "heal_pct": 80},
+  {"id": "whey_cup", "drink": true, "hand_pct": 140, "walk_pct": 92},
+  {"id": "marsh_pie", "breath_pct": 135, "ride_pct": 115, "hand_pct": 80},
+  {"id": "field_bowl", "tend_pct": 225, "heal_pct": 140, "breath_pct": 85},
+  {"id": "game_pasties", "walk_pct": 110, "knock_pct": 70, "heal_pct": 80}
  ]
 }

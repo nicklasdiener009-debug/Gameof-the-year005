@@ -439,6 +439,14 @@ impl Slow {
             speed = (speed * part.speed_pct / 100).max(1);
             power = (power * part.power_pct).div_ceil(100);
         }
+        if m.id == "seed_field" {
+            if let Some(r) = n.recipe.and_then(|id| self.content.recipe(id)) {
+                let crop = &self.content.item(r.outputs[0].0).unwrap().id;
+                let key = format!("grow_{crop}_{}_pct", self.content.season(self.now).id());
+                let pct = self.content.balance.get(&key).copied().unwrap_or(100) as u32;
+                speed = (speed * pct).div_ceil(100);
+            }
+        }
         (speed, power)
     }
 

@@ -526,6 +526,8 @@ Leather makes foul water. Settle it with lime, and most of it can go back into t
 - **To pay in 20 minutes:** 2 Crucible Furnace, 2 Shaping Bench, 1 Draught Kiln, 1 Trip Mill (66 kW)
 - **Machine, Pasture Yard:** built from 20 Pegged Frame, 20 Iron Fitting, 20 Fodder Bale; uses 4 kW; 60 a minute on a normal vein
 - **Machine, Stock Pen:** built from 20 Pegged Frame, 20 Forged Nail, 20 Dressed Stone; uses 5 kW
+- **Machine, Bedded Field:** built from 20 Plank, 10 Copper Foil, 8 Dressed Stone; uses 3 kW
+- **Machine, Copper Kitchen:** built from 12 Brick Panel, 10 Copper Foil, 6 Iron Fitting; uses 6 kW
 - **Transport, Bellows Pump:** 2 Forge Bellows, 4 Copper Foil; 3,000 litres a minute; lifts 15 m, uses 4 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
@@ -540,6 +542,30 @@ Leather makes foul water. Settle it with lime, and most of it can go back into t
 | Forge Bellows | Joiner's Bench | 12.86 Tanned Leather, 25.71 Plank | 8.571 Forge Bellows |
 | Raw Meat | Stock Pen | 12 Fodder Bale | 8 Raw Meat, 4 Raw Hide |
 | Smoked Meat | Draught Kiln | 30 Raw Meat, 7.5 Charcoal | 30 Smoked Meat |
+| Meadow Seed Tray (also by hand) | Bedded Field | 10 Barley, 5 Wild Herbs | 30 Meadow Seed Tray |
+| Fold Compost | Bedded Field | 24 Chaff, 6 Fodder Bale | 36 Fold Compost |
+| Spring Peas | Bedded Field | 1.714 Meadow Seed Tray, 137.1 l Water | 10.29 Spring Peas |
+| Sun Squash | Bedded Field | 1.333 Meadow Seed Tray, 160 l Water | 6.667 Sun Squash |
+| Frost Turnips | Bedded Field | 1.5 Meadow Seed Tray, 90 l Water | 7.5 Frost Turnips |
+| Mulch Peas | Bedded Field | 1.714 Meadow Seed Tray, 1.714 Fold Compost, 68.57 l Water | 17.14 Spring Peas |
+| Mulch Squash | Bedded Field | 1.333 Meadow Seed Tray, 2.667 Fold Compost, 80 l Water | 13.33 Sun Squash |
+| Mulch Turnips | Bedded Field | 1.5 Meadow Seed Tray, 1.5 Fold Compost, 45 l Water | 12 Frost Turnips |
+| Hen Eggs | Stock Pen | 10 Barley | 13.33 Hen Eggs |
+| Goat Milk Pail | Stock Pen | 7.5 Frost Turnips | 10 Goat Milk Pail |
+| Hive Honey | Stock Pen | 8 Wild Herbs | 6 Hive Honey |
+| Pond Trout | Stock Pen | 6.429 Spring Peas | 8.571 Pond Trout |
+| Pressed Curd | Copper Kitchen | 18 Goat Milk Pail | 18 Pressed Curd, 12 Whey |
+| Honeyed Whey | Copper Kitchen | 15 Whey, 7.5 Hive Honey | 15 Honeyed Whey |
+| Tracker's Tea | Copper Kitchen | 15 Wild Herbs, 7.5 Hive Honey, 300 l Water | 22.5 Tracker's Tea |
+| Millpond Pie | Copper Kitchen | 7.5 Pond Trout, 3.75 Hen Eggs, 7.5 Barley | 11.25 Millpond Pie |
+| Harvest Bowl | Copper Kitchen | 10 Sun Squash, 10 Spring Peas, 5 Pressed Curd, 150 l Water | 15 Harvest Bowl |
+| Huntsman's Pasties | Copper Kitchen | 8.571 Smoked Meat, 4.286 Frost Turnips, 4.286 Hen Eggs | 17.14 Huntsman's Pasties |
+| Road Hamper | Copper Kitchen | 6.667 Millpond Pie, 6.667 Tracker's Tea, 3.333 Plank | 3.333 Road Hamper |
+| Infirmary Hamper | Copper Kitchen | 6.667 Harvest Bowl, 6.667 Honeyed Whey, 3.333 Linen Cloth | 3.333 Infirmary Hamper |
+| Dryland Peas | Bedded Field | 1 Meadow Seed Tray, 2 Fold Compost | 4 Spring Peas |
+| Pea Vine Bales | Bedded Field | 22.5 Spring Peas, 15 Chaff | 30 Fodder Bale |
+| Sweet Root Bait | Copper Kitchen | 15 Sun Squash, 7.5 Hive Honey | 30 Sweet Root Bait |
+| Run Hare Snares | Stock Pen | 2.5 Sweet Root Bait | 6.25 Raw Meat |
 
 ### 2.7 Tin, Lead and Bronze
 

@@ -1372,11 +1372,37 @@
      "leather_belting",
      "bellows",
      "raw_meat",
-     "smoked_meat"
+     "smoked_meat",
+     "seed_tray",
+     "compost",
+     "pea",
+     "squash",
+     "turnip",
+     "mulch_pea",
+     "mulch_squash",
+     "mulch_turnip",
+     "egg",
+     "milk",
+     "honey",
+     "trout",
+     "curd",
+     "whey_cup",
+     "trail_tea",
+     "marsh_pie",
+     "field_bowl",
+     "game_pasties",
+     "road_hamper",
+     "ward_hamper",
+     "rain_pea",
+     "pea_feed",
+     "snare_lure",
+     "snare_run"
     ],
     "machines": [
      "pasture",
-     "stock_pen"
+     "stock_pen",
+     "seed_field",
+     "kitchen"
     ],
     "transports": [
      "pump_1"
@@ -2321,6 +2347,7 @@
    ],
    "gives": {
     "recipes": [
+     "shear",
      "madder_dye",
      "woad_dye",
      "wool_yarn",
@@ -4213,6 +4240,10 @@
     {
      "item": "printed_book",
      "amount": 2100
+    },
+    {
+     "item": "whey_cup",
+     "amount": 70
     }
    ],
    "gives": {
