@@ -43,6 +43,8 @@ struct AFFAnimals::FYard
 	FVector Middle;
 	double Half = 0.0; // metres
 	bool bShown = false;
+	/// It belongs to a village or farmstead of the land, where nobody made the ground level.
+	bool bOpen = false;
 	TArray<FBeast> All;
 };
 
@@ -50,6 +52,8 @@ struct AFFAnimals::FInside
 {
 	const void* Of = nullptr;
 	bool bLearned = false;
+	/// Whether the animals of the villages were put on their land.
+	bool bSettled = false;
 	TMap<int32, TPair<Kind, double>> Kinds; // machine id to its animals and half its side in metres
 	TMap<uint32, FYard> Yards;              // by entity
 	TMap<uint32, FWild> Wild;               // by the number of the animal
@@ -104,6 +108,7 @@ void AFFAnimals::OnFrame(const FfFrame& Frame)
 		In->Wild.Reset();
 		In->Kinds.Reset();
 		In->bLearned = false;
+		In->bSettled = false;
 		In->Of = Link->Client();
 	}
 	if (!In->bLearned && Link->Library().catalogue)
@@ -124,6 +129,11 @@ void AFFAnimals::OnFrame(const FfFrame& Frame)
 				In->bLearned = true;
 			}
 		}
+	}
+	if (!In->bSettled && Link->Library().catalogue && Link->Library().catalogue(Link->Client()))
+	{
+		In->bSettled = true;
+		Settle();
 	}
 	for (size_t I = 0; I < Frame.gone_count; ++I)
 	{
@@ -146,6 +156,40 @@ void AFFAnimals::OnFrame(const FfFrame& Frame)
 		Yard.Half = Has->Value;
 		const FFPlace::Cm At = FFPlace::FromMillimetres(Is.pos.x, Is.pos.y, Is.pos.z);
 		Yard.Middle = FVector(At.X, At.Y, At.Z);
+	}
+}
+
+/// The geese, sheep and dogs of the villages, the town and the farmsteads: everybody has the same, and they are nobody's.
+void AFFAnimals::Settle()
+{
+	// Between the houses of `world/places_blocks.py`, and north of a farmstead of `world/small_places.py`, in metres.
+	struct FPen { uint32 Where; Kind What; double East, North, Half; };
+	static const FPen Pens[] = {
+		{0, Kind::Goose, -14.0, 2.7, 2.2}, {0, Kind::Sheep, 14.4, 2.9, 3.2}, {0, Kind::Dog, 5.4, 14.6, 2.2},
+		{1, Kind::Goose, -8.0, -4.0, 1.9}, {1, Kind::Dog, 0.0, 24.5, 2.2},
+		{2, Kind::Sheep, 0.0, 18.5, 3.6}, {2, Kind::Goose, 18.0, 0.0, 2.6}, {2, Kind::Dog, 0.0, -17.0, 2.0}};
+	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	TArray<FfSettlement> Places;
+	Places.SetNumZeroed(int32(Link->Library().settlements(Link->Client(), nullptr, 0)));
+	Link->Library().settlements(Link->Client(), Places.GetData(), size_t(Places.Num()));
+	// Above the number of anything that is built.
+	uint32 Number = 0xF0000000u;
+	for (const FfSettlement& Is : Places)
+	{
+		for (const FPen& Pen : Pens)
+		{
+			++Number;
+			if (Pen.Where != Is.town)
+			{
+				continue;
+			}
+			FYard& Yard = In->Yards.FindOrAdd(Number);
+			Yard.What = Pen.What;
+			Yard.Half = Pen.Half;
+			Yard.bOpen = true;
+			const FFPlace::Cm At = FFPlace::FromMetres(Is.x / 1000.0 + Pen.East, 0.0, Is.z / 1000.0 + Pen.North);
+			Yard.Middle = FVector(At.X, At.Y, 0.0);
+		}
 	}
 }
 
@@ -411,7 +455,12 @@ void AFFAnimals::Tick(float DeltaTime)
 			const double Hip = Yard.What == Kind::Goose ? 0.24 : Yard.What == Kind::Dog ? 0.47 : 0.45;
 			const FFAnimal::Limbs Limbs = FFAnimal::Move(Yard.What, Index, Is, Hip, Time);
 			// Unreal: X north, Y east, yaw clockwise from north.
-			Beast.Root->SetWorldLocationAndRotation(Yard.Middle + FVector(Is.North * 100.0, Is.East * 100.0, Limbs.Bob * 100.0),
+			FVector Stands = Yard.Middle + FVector(Is.North * 100.0, Is.East * 100.0, Limbs.Bob * 100.0);
+			if (Yard.bOpen)
+			{
+				Stands.Z += Link->Library().height(Link->Client(), FMath::RoundToInt32(Stands.Y * 10.0), FMath::RoundToInt32(Stands.X * 10.0)) / 10.0;
+			}
+			Beast.Root->SetWorldLocationAndRotation(Stands,
 				FRotator(0.0, FMath::RadiansToDegrees(Is.Heading), Limbs.Roll));
 			for (int32 Leg = 0; Leg < Beast.Legs.Num(); ++Leg)
 			{

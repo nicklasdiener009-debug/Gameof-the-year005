@@ -116,6 +116,7 @@ enum {
     FF_EQUIP = 44,          /* id: the weapon; items: armour on head, body and limbs, item_count 3. FF_BUSY while a
                              * sword is drawn nearby */
     FF_REFIT = 45,        /* entity (a machine that digs), id (the machine to set there instead) */
+    FF_CALL_HORSE = 77,   /* the nearest free horse of the team comes */
     FF_LOOK = 58,         /* amount (as FfMe.look): how to look from now on */
     FF_TREAT = 60         /* id (item: a bandage and the like), amount (the part of the body: 0 head, chest, belly,
                            * left arm, right arm, left leg, 6 right leg). A step, a blow or a drawn sword ends it */
@@ -798,7 +799,7 @@ enum {
     FF_EXTRACTOR = 1, FF_CRAFTER = 2, FF_GENERATOR = 3, FF_STORAGE = 4, FF_POWER_STORAGE = 5, FF_SPECIAL = 6,
     FF_BELT = 11, FF_LIFT = 12, FF_SPLITTER = 13, FF_MERGER = 14, FF_SORTER = 15, FF_PIPE = 16, FF_PUMP = 17,
     FF_SHAFT = 18, FF_GEARBOX = 19, FF_CART = 20, FF_RAIL = 21, FF_BOAT = 22, FF_MOUNT = 23, FF_HAND_CART = 24,
-    FF_PIPE_CROSS = 25, FF_POST = 26, FF_CLUTCH = 27,
+    FF_PIPE_CROSS = 25, FF_POST = 26, FF_CLUTCH = 27, FF_SKIFF = 28,
     FF_WALLS_AND_FLOORS = 31
 };
 
@@ -1119,12 +1120,12 @@ size_t ff_belt(FfClient *client, uint32_t entity, FfOnBelt *items, size_t room);
 
 /* Height of the land in millimetres. */
 int32_t ff_height(FfClient *client, int32_t x, int32_t z);
-/* A village or the town of the land, at its middle, in millimetres. Writes up to `room` and gives how many
+/* A village, the town or a farmstead of the land, at its middle, in millimetres. Writes up to `room` and gives how many
  * there are. */
 typedef struct FfSettlement {
     int32_t x;
     int32_t z;
-    uint32_t town;
+    uint32_t town; /* 0 a village, 1 the town, 2 a farmstead */
 } FfSettlement;
 size_t ff_settlements(FfClient *client, FfSettlement *out, size_t room);
 /* The corners of a way for somebody who is only drawn and walks from one place to another,

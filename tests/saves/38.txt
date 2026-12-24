@@ -1,6 +1,6 @@
 step 0
-state hash 315623979434c63dfdf2fb5be21458ce
-sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 2, raids 3, fights 1, round 2, destination 1, alarm 1, people 1
+state hash 05884482c778a77c93e6a7cf13e4328f
+sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 2, carts 3, raids 3, fights 1, round 2, destination 1, alarm 1, people 1
 
 # True with every content
 epoch 1

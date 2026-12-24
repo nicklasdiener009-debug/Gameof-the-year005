@@ -1,12 +1,12 @@
-//! What a team has earned outside its factories and its machines feel: the bonus of a guild clock nearby, and the
-//! faster high tiers after going out on raids. The factory gets it as a change like any other, so copies of a site
+//! What machines feel from outside their own factory: the bonus of a guild clock nearby, the faster high tiers after
+//! its team went out on raids, and the heat of furnaces at work beside a forge that lives on it. The factory gets it as a change like any other, so copies of a site
 //! stay equal to it.
 
 use crate::World;
-use ff_api::{BuildKind, EntityId, SiteChange, TeamId};
+use ff_api::{Box3, BuildKind, EntityId, SiteChange, TeamId};
 use ff_base::Pos;
-use ff_building::Shape;
-use ff_content::{ClockId, MachineKind};
+use ff_building::{Kind, Shape};
+use ff_content::{ClockId, MachineId, MachineKind, Neighbours};
 use ff_factory::Aid;
 use ff_progress::Bonus;
 use std::collections::{BTreeMap, BTreeSet};
@@ -59,6 +59,9 @@ impl World {
             }
         }
         look_at.extend(fresh);
+        // Furnaces start and stop all the time.
+        let warmed = self.content.machines.iter().enumerate().filter(|(_, m)| m.neighbours.is_some());
+        look_at.extend(self.building.of_kinds(warmed.map(|(n, _)| Kind::Machine(MachineId(n as u16)))));
         for entity in look_at {
             let Some(site) = self.building.get(entity).map(|b| b.site) else { continue };
             let Some((had, gets)) = self.factory.aid(entity).zip(self.earned_by(entity)) else { continue };
@@ -73,13 +76,30 @@ impl World {
         self.hours.raids.speed_pct(&self.hours.rules, team, tier).saturating_sub(100)
     }
 
+    /// What the furnaces of the same team that work close to this machine give it, in percent.
+    fn heat_beside(&self, entity: EntityId, from: &Neighbours) -> u64 {
+        let Some((space, team)) = self.building.solid(entity).zip(self.building.get(entity).map(|b| b.team)) else {
+            return 0;
+        };
+        let reach = Pos::new(from.reach_mm, from.reach_mm, from.reach_mm);
+        let around = Box3 { low: space.low.plus(Pos::new(-reach.x, -reach.y, -reach.z)), high: space.high.plus(reach) };
+        let gives = |other: EntityId| {
+            let Some(b) = self.building.get(other).filter(|b| b.team == team) else { return false };
+            let Shape::Block { kind: BuildKind::Machine { id }, .. } = b.shape else { return false };
+            from.kinds.contains(&id) && self.factory.is_at_work(other)
+        };
+        let hot = self.building.blocks_near(&around).filter(|other| gives(*other));
+        u64::from(from.speed_pct) * hot.take(from.most as usize).count() as u64
+    }
+
     fn earned_by(&self, entity: EntityId) -> Option<Aid> {
         let built = self.building.get(entity)?;
         let Shape::Block { kind: BuildKind::Machine { id }, pos, .. } = built.shape else { return None };
         let view = self.factory.view(&self.content, entity)?;
         let brings_up = self.content.machine(id)?.kind == MachineKind::Extractor;
         let strike = if brings_up { self.clock_help(built.team, Bonus::DeepStrike, pos).into() } else { 0 };
-        let speed = strike + self.raid_pct(built.team, view.shown_tier());
+        let heat = self.content.machine(id)?.neighbours.as_ref().map_or(0, |n| self.heat_beside(entity, n));
+        let speed = strike + self.raid_pct(built.team, view.shown_tier()) + heat;
         let force = self.clock_help(built.team, Bonus::LightHour, pos).into();
         let most = |pct: u64| pct.min(Aid::MOST.into()) as u8;
         Some(Aid { speed: most(speed), force: most(force) })

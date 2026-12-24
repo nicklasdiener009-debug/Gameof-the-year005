@@ -1116,6 +1116,9 @@ mod here {
             tier.stage = StageId(first as u16);
             let item = tier.key_part.unwrap();
             name = c.item(item).unwrap().id.clone();
+            for part in c.parts.iter_mut().filter(|p| p.slot == 2) {
+                part.fits.iter_mut().filter(|f| f.0 == bench).for_each(|f| f.1 = 1);
+            }
             c.balance.insert("raid_steal_tier".into(), 2);
             c.balance.insert("raid_pull_seconds".into(), 3);
             c.balance.insert("raid_leave_bonus_tier".into(), 2);
@@ -1140,6 +1143,26 @@ mod here {
     fn pull(g: &mut Game, eve: PlayerId, bench: EntityId) {
         g.try_as(eve, PlayerCommand::Steal { machine: bench }).unwrap();
         seconds(g, 5);
+    }
+
+    /// The hub makes it last twice as long, and the bell tells the owners when it begins, but not at every try.
+    #[test]
+    fn a_hub_holds_the_key_part_and_a_bell_tells() {
+        for (part, slow, bell) in [("locked_hub", true, false), ("hub_bell", false, true)] {
+            let (mut g, all, bench, _, _) = with_a_part_and(|g, _| {
+                g.conjure(&[part]);
+                let item = Some(g.item(part));
+                g.act(PlayerCommand::SetPart { machine: g.w.building().all().last().unwrap().0, slot: 2, item });
+            });
+            let eve = all[1];
+            g.w.take_events();
+            g.try_as(eve, PlayerCommand::Steal { machine: bench }).unwrap();
+            assert_eq!(rang(&g.w.take_events(), bench), usize::from(bell), "{part}");
+            seconds(&mut g, 4);
+            assert_eq!(has_part(&g, bench), slow, "{part}");
+            seconds(&mut g, 3);
+            assert!(!has_part(&g, bench), "{part}");
+        }
     }
 
     #[test]
@@ -1657,9 +1680,9 @@ mod here {
         let heart = Barter { give: Stack { item: part, amount: 1 }, ..barter };
         let barter_heart = PlayerCommand::OfferTrade { yard: theirs, offer: Some(heart) };
         assert_eq!(g.try_as(eve, barter_heart), Err(Refusal::Invalid {}), "a key part is not for trade");
-        let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![] };
+        let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![], wait: None };
         let stops = vec![stop(mine, true, Some(ore)), stop(theirs, false, None), stop(mine, false, Some(plank))];
-        let set = PlayerCommand::SetRoute { route: None, stops };
+        let set = PlayerCommand::SetRoute { route: None, stops: stops.clone() };
         assert_eq!(g.try_as(ada, set.clone()), Err(Refusal::NotYours {}), "no offer there yet");
         g.try_as(eve, offer(theirs)).unwrap();
         go(&mut g, ada, a.x, a.z + 2000);
@@ -1681,6 +1704,18 @@ mod here {
         until(&mut g, 20_000, "no planks come home", |g| g.inside(mine, "plank") == 100);
         assert_eq!((g.inside(theirs, "iron_ore"), g.inside(theirs, "plank")), (200, 0));
         assert_eq!(g.inside(mine, "iron_ore"), 0);
+
+        // Eve asks more. Ada changes how long her cart waits at home: that agrees to nothing.
+        let dear = Barter { give: Stack { item: plank, amount: 1 }, ..barter };
+        g.try_as(eve, PlayerCommand::OfferTrade { yard: theirs, offer: Some(dear) }).unwrap();
+        let mut stops = stops;
+        stops[1].wait = Some(TILL_FULL);
+        let change = |stops: &[RouteStop]| PlayerCommand::SetRoute { route: Some(route), stops: stops.to_vec() };
+        assert_eq!(g.try_as(ada, change(&stops)), Err(Refusal::Invalid {}), "that yard isn't hers");
+        (stops[0].wait, stops[1].wait) = (Some(30), None);
+        g.try_as(ada, change(&stops)).unwrap();
+        assert_eq!(g.w.carts().terms(route, 1), Some(barter));
+        g.try_as(eve, offer(theirs)).unwrap();
 
         // Another load, and this time Eve lies in wait.
         store(&mut g, eve, theirs, "plank", 100);

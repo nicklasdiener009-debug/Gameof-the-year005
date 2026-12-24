@@ -228,13 +228,19 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                     great_clock: 3,
                     great_shares: vec![TeamShare { team: TeamId(2), pct: 60 }],
                     guilds: vec![(PlayerId(4), Guild::Carters {})],
+                    village: VillageNews {
+                        goods: vec![VillageGood { item: ItemId(8), store: EntityId(6) }],
+                        most: 5,
+                        next_in: 9,
+                        rest: vec![7],
+                    },
                 },
             },
             Reliable,
             vec![
                 14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 5, 6, 1, 7, 110, 8, 1, 3, 2, 2, 5, 0,
                 3, 200, 1, 1, 1, 4, 2, 1, 0, 1, 0, 0, 1, 2, 1, 1, 1, 4, 5, 1, 6, 1, 2, 9, 3, 1, 2, 60, 1, 4, 1, 1, 1,
-                5, 30, 0, 1, 4, 4,
+                5, 30, 0, 1, 4, 4, 1, 8, 6, 5, 9, 1, 7,
             ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
@@ -257,23 +263,29 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                     team: TeamId(1),
                     way: vec![(300, Pos::new(1, -1, 2)), (301, Pos::new(0, 0, 0))],
                     waits: true,
-                    trip: Some(CartTrip { route: EntityId(7), stop: 1, luggage: vec![(ItemId(3), 50)] }),
+                    trip: Some(CartTrip { route: EntityId(7), stop: 1, why: 1, luggage: vec![(ItemId(3), 50)] }),
                 }],
                 gone: vec![EntityId(6)],
             },
             Reliable,
-            vec![22, 1, 200, 1, 3, 1, 2, 172, 2, 2, 1, 4, 173, 2, 0, 0, 0, 1, 1, 7, 1, 1, 3, 50, 1, 6],
+            vec![22, 1, 200, 1, 3, 1, 2, 172, 2, 2, 1, 4, 173, 2, 0, 0, 0, 1, 1, 7, 1, 1, 1, 3, 50, 1, 6],
         ),
         (
             Routes {
                 list: vec![RouteSeen {
                     entity: EntityId(7),
-                    stops: vec![RouteStop { yard: EntityId(5), load: true, only: None, via: vec![Pos::new(1, -1, 2)] }],
+                    stops: vec![RouteStop {
+                        yard: EntityId(5),
+                        load: true,
+                        only: None,
+                        via: vec![Pos::new(1, -1, 2)],
+                        wait: None,
+                    }],
                 }],
                 gone: vec![EntityId(6)],
             },
             Reliable,
-            vec![23, 1, 7, 1, 5, 1, 0, 1, 2, 1, 4, 1, 6],
+            vec![23, 1, 7, 1, 5, 1, 0, 1, 2, 1, 4, 0, 1, 6],
         ),
         (
             Doing { step: 300, list: vec![BodyNews::nothing(PlayerId(1)), busy] },
@@ -400,6 +412,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![46, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 7, 1, 5],
         ),
         (EmptyChests { at: vec![Pos::new(1, -1, 2)] }, Reliable, vec![47, 1, 2, 1, 4]),
+        (
+            WayIn { code: JoinCode::typed("k"), places: vec!["a.b:1".into()] },
+            Reliable,
+            vec![53, 1, 75, 1, 5, 97, 46, 98, 58, 49],
+        ),
         (
             WallStores {
                 list: vec![WallStoreSeen {
@@ -779,7 +796,8 @@ fn long_lists_are_split() {
     assert_eq!((places, mounts, left), (300, 300, 5000));
 
     // The largest carts and routes that there can be.
-    let trip = CartTrip { route: EntityId(u32::MAX), stop: 7, luggage: vec![(ItemId(u16::MAX), u32::MAX); 256] };
+    let trip =
+        CartTrip { route: EntityId(u32::MAX), stop: 7, why: 5, luggage: vec![(ItemId(u16::MAX), u32::MAX); 256] };
     let cart = CartSeen {
         entity: EntityId(u32::MAX),
         kind: TransportId(u16::MAX),
@@ -788,7 +806,13 @@ fn long_lists_are_split() {
         waits: true,
         trip: Some(trip),
     };
-    let stop = RouteStop { yard: EntityId(u32::MAX), load: true, only: Some(ItemId(u16::MAX)), via: vec![far; 16] };
+    let stop = RouteStop {
+        yard: EntityId(u32::MAX),
+        load: true,
+        only: Some(ItemId(u16::MAX)),
+        via: vec![far; 16],
+        wait: None,
+    };
     let route = RouteSeen { entity: EntityId(u32::MAX), stops: vec![stop; 8] };
     let gone: Vec<_> = (0..5000).map(EntityId).collect();
     let mut found = [0; 4];

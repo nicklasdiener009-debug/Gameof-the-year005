@@ -52,6 +52,8 @@ struct AFFPeople::FInside
 	const FfClient* Of = nullptr;
 	/// Transports that carry their rider on their back.
 	TSet<int32> Mounts;
+	/// Rowing boats: their rider sits in them.
+	TSet<int32> Skiffs;
 	bool bMountsKnown = false;
 	/// The villages and the town, where villagers walk.
 	TArray<FfSettlement> Places;

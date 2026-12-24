@@ -1,1 +1,1 @@
-"""Glasshouse: a brick dwarf wall, a light oak frame glazed in lead, raised beds, a water pipe and a stove."""
+"""The Glasshouse: beds under glass that green in three steps, watered by booms that the shaft moves along the house."""

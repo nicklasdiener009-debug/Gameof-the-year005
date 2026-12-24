@@ -7,6 +7,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 use tokio::sync::{oneshot, OwnedSemaphorePermit, Semaphore};
 use tokio::time::timeout;
 
@@ -14,6 +15,8 @@ use tokio::time::timeout;
 /// each may bring along.
 const KNOCKING: usize = 1024;
 const KNOCKING_BYTES: u64 = 16 << 10;
+/// So long `move_to` waits at most until the old socket is gone. It takes a few milliseconds.
+const LET_GO: Duration = Duration::from_millis(500);
 
 /// One connection to this server. Never used twice while the server runs.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -43,7 +46,8 @@ struct Line {
     stop: Option<oneshot::Sender<()>>,
     thread: Option<JoinHandle<()>>,
     over: Arc<AtomicBool>,
-    #[cfg(any(test, feature = "relay"))]
+    runtime: tokio::runtime::Handle,
+    /// Holds the port, so it goes before the next line is opened.
     endpoint: Option<Endpoint>,
 }
 
@@ -116,8 +120,46 @@ impl Listener {
         let rest = self.poll();
         self.old_news.extend(rest);
         self.line.wait();
+        self.line.endpoint = None;
         self.line = Line::open(self.address, self.config.clone(), self.door.clone())?.0;
         Ok(())
+    }
+
+    /// Listens at another address of this computer from now on, with the same port. Connections that
+    /// reach it there, too, go on and notice nothing. After an error it listens where it did before.
+    pub fn move_to(&mut self, ip: IpAddr) -> io::Result<()> {
+        let (old, new) = (self.address, SocketAddr::new(ip, self.address.port()));
+        let endpoint = self.line.endpoint.clone().filter(|_| self.is_open());
+        let endpoint = endpoint.ok_or_else(|| io::Error::other("the network is down"))?;
+        if old == new {
+            return Ok(());
+        }
+        // The system gives the port to one socket only, so the old one has to go first. It is gone
+        // when every connection has let go of it, and the endpoint keeps the last one, too.
+        let elsewhere = || std::net::UdpSocket::bind((old.ip(), 0)).and_then(|s| endpoint.rebind(s));
+        // The runtime of the line takes the sockets.
+        let _inside = self.line.runtime.enter();
+        elsewhere()?;
+        elsewhere()?;
+        let take = |at: SocketAddr| {
+            let start = Instant::now();
+            loop {
+                match std::net::UdpSocket::bind(at) {
+                    Err(e) if e.kind() == io::ErrorKind::AddrInUse && start.elapsed() < LET_GO => {
+                        std::thread::sleep(Duration::from_millis(2));
+                    }
+                    done => return done.and_then(|s| endpoint.rebind(s)),
+                }
+            }
+        };
+        let done = take(new);
+        if done.is_ok() {
+            self.address = new;
+        } else if take(old).is_err() {
+            // Everybody is gone then, and `reopen` tries to get the port back.
+            self.line.stop = None;
+        }
+        done
     }
 
     /// Everything that happened since the last call. Never waits. Call it often: a client's
@@ -229,6 +271,7 @@ impl Drop for Over {
 impl Line {
     fn open(address: SocketAddr, config: quinn::ServerConfig, door: Door) -> io::Result<(Self, SocketAddr)> {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        let handle = runtime.handle().clone();
         let inside = runtime.enter();
         let endpoint = Endpoint::server(config, address)?;
         drop(inside);
@@ -236,7 +279,6 @@ impl Line {
         let (stop, stopped) = oneshot::channel();
         let over = Arc::new(AtomicBool::new(false));
         let flag = Over(over.clone());
-        #[cfg(any(test, feature = "relay"))]
         let copy = Some(endpoint.clone());
         let thread = std::thread::Builder::new().name("ff-net".into()).spawn(move || {
             // Dropped last, after the runtime with all connections and the socket.
@@ -244,13 +286,7 @@ impl Line {
             let runtime = runtime;
             runtime.block_on(door.keep(endpoint, stopped));
         })?;
-        let line = Self {
-            stop: Some(stop),
-            thread: Some(thread),
-            over,
-            #[cfg(any(test, feature = "relay"))]
-            endpoint: copy,
-        };
+        let line = Self { stop: Some(stop), thread: Some(thread), over, runtime: handle, endpoint: copy };
         Ok((line, address))
     }
 
@@ -436,7 +472,6 @@ mod tests {
     use crate::relay::*;
     use crate::Channel::Reliable;
     use std::net::UdpSocket;
-    use std::time::Duration;
 
     #[test]
     fn a_home_counts_as_one_address() {

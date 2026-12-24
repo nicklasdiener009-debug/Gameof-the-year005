@@ -466,6 +466,23 @@ fn the_regions_are_alive_and_not_crowded() {
 }
 
 /// Rain is heard outside, duller under a roof, and not in a cave.
+/// Under snow the insects, frogs and summer birds are gone.
+#[test]
+fn winter_is_quieter_than_summer() {
+    let night = |name: &str, snow: f32| {
+        let mut y = Yard::new();
+        y.ear.air(Air { wind: 0.1, trees: 0.3, night: 1.0, room: Room::Open, water: None });
+        y.ear.land(book().lands.iter().position(|l| l.name == name).unwrap());
+        y.ear.snow(snow);
+        y.seconds(20.0);
+        loudness(&y.mono()[RATE..])
+    };
+    for name in ["wild", "tar_marsh", "dyers_meadow"] {
+        let (summer, winter) = (night(name, 0.0), night(name, 1.0));
+        assert!(winter < summer - 2.0, "{name}: {summer} dB, under snow {winter} dB");
+    }
+}
+
 #[test]
 fn rain_falls_outside_and_on_the_roof() {
     // Loudness, and how much of it changes from one sample to the next: the share of the high tones.

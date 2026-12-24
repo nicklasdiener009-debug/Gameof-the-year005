@@ -5,7 +5,9 @@
 //! expeditions. Such a wish is refused, and the server has the last word on all others.
 
 use crate::glance;
+use crate::host::{Host, Open};
 use crate::shelf::Shelf;
+use crate::village;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
 use ff_client_core::{Client, MachineState, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M};
@@ -81,6 +83,9 @@ impl Door for Real<'_> {
         if question["ask"] == "glance" {
             return glance::glance(self.client);
         }
+        if question["ask"] == "village" {
+            return entity(question).map_or(Value::Null, |e| village::answer(self.client, e));
+        }
         if question["ask"] == "season" {
             return season(self.client);
         }
@@ -122,8 +127,15 @@ impl Door for Real<'_> {
         let mut answer = screens.ask(question);
         if question["ask"] == "chest" && YARDS.iter().any(|y| answer["machine"] == y.1) {
             if let Some(here) = entity(question) {
-                answer["rounds"] = rounds(self.client, here);
+                let mut rounds = rounds(self.client, here);
+                if let (Some(all), Some(stacks)) = (rounds.as_object_mut(), answer["stacks"].as_array()) {
+                    all.insert("held".into(), stacks.iter().map(|s| s["item"].clone()).collect());
+                }
+                answer["rounds"] = rounds;
             }
+        }
+        if let (Some("chest"), Some(here)) = (question["ask"].as_str(), entity(question)) {
+            answer["village"] = json!(village::open_here(self.client, here));
         }
         if question["ask"] == "factory" {
             answer["roots"] = glance::roots(self.client);
@@ -165,6 +177,9 @@ impl Door for Real<'_> {
         };
         if let Some(told) = talked {
             return if told { json!({"ok": true}) } else { json!({"refused": "not_possible_here"}) };
+        }
+        if let Some(done) = as_host(self.client, wish) {
+            return done.map_or_else(|why| json!({"refused": why}), |()| json!({"ok": true}));
         }
         // Not a command of the world: the server gathers who wants to go.
         if wish["do"] == "destination" {
@@ -223,6 +238,10 @@ fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<Entity
     let fastest = entity.and_then(|e| client.machine(e)).and_then(|m| m.fastest);
     if let (Some(most), Some(speeds)) = (fastest, machine["speeds"].as_array_mut()) {
         speeds.retain(|s| s["speed"].as_f64().is_some_and(|speed| speed <= f64::from(most)));
+    }
+    if let Some(view) = entity.and_then(|e| client.machine(e)) {
+        machine["warm_pct"] = json!(view.warm_pct);
+        machine["hungry"] = json!(view.hungry.and_then(|i| content.item(i)).map(|i| &i.id));
     }
     let known = |c: &Value| c["part"].as_str().is_some_and(|p| part(content, p).is_some());
     let Some(slots) = machine["slots"].as_array_mut() else { return };
@@ -297,17 +316,48 @@ fn boost_slots(client: &Client, entity: EntityId) -> Vec<Value> {
 /// The slots by the number the game gives them.
 const SLOTS: [&str; PART_SLOTS + BOOST_SLOTS] = ["tool", "drive", "mount", "boost1", "boost2", "boost3"];
 
+/// What a player calls the first slot of an engine.
+const WORKS: &str = "works";
+
 fn part<'a>(content: &'a Content, id: &str) -> Option<&'a SlotPart> {
     content.part(content.find_item(id)?)
 }
 
-/// What a friend needs to come into the own team, as one line. Empty without a server.
+/// What a friend needs to come into the own team, as one line, and for whoever holds the world who may
+/// come in and who was here. The line is empty without a server and when friends may not come in.
 fn invite(client: &Client) -> Value {
+    let host = client.kept::<Host>();
+    let mut about = host.map_or_else(|| json!({}), Host::about);
+    let shut = host.is_some_and(|h| !h.open().friends) || client.address().is_empty();
     let code = client.join_code().unwrap_or_default().to_owned();
-    let line = Invitation { address: client.address().to_owned(), code }.to_string();
-    // The lobby takes the address away when friends may not come in.
-    let line = if client.address().is_empty() { "" } else { &line };
-    json!({"online": client.join_code().is_some(), "line": line})
+    let line = Invitation { address: client.address(), code }.to_string();
+    // Whoever was sent out comes back with the code of their own team.
+    for one in about["people"].as_array_mut().into_iter().flatten() {
+        let code = one["code"].take();
+        if let Some(code) = code.as_str().filter(|_| !shut) {
+            one["line"] = json!(Invitation { address: client.address(), code: code.to_owned() }.to_string());
+        }
+        one["out"] = json!(!code.is_null());
+    }
+    about["line"] = json!(if shut { "" } else { &line });
+    about["online"] = json!(client.join_code().is_some());
+    about["mine"] = json!(host.is_some());
+    about
+}
+
+/// What the owner of the world wishes. `None`: it is not one of these.
+fn as_host(client: &Client, wish: &Value) -> Option<Result<(), &'static str>> {
+    let what = wish["do"].as_str().filter(|what| matches!(*what, "let_friends_in" | "send_out"))?;
+    let Some(host) = client.kept::<Host>() else { return Some(Err("not_possible_here")) };
+    if what == "send_out" {
+        let Some(name) = wish["name"].as_str() else { return Some(Err("no_such_thing")) };
+        host.owner.wish(ff_server::Wish::SendOut(name.to_owned()));
+        return Some(Ok(()));
+    }
+    let now = host.open();
+    let yes = |key: &str, now| wish[key].as_bool().unwrap_or(now);
+    host.let_in(Open { friends: yes("friends", now.friends), far: yes("far", now.far) });
+    Some(Ok(()))
 }
 
 /// The lines of chat of the team. Their words are data from other computers.
@@ -525,13 +575,77 @@ fn around(client: &Client) -> map::Around {
     };
     let places = client.land().places();
     let found = places.iter().filter(|p| known.found.contains(&(p.x, p.z)));
+    let carts = client.carts().iter().filter(|c| c.team == client.team()).map(|c| on_the_way(client, c));
+    // And what waits somewhere for a rider. Whoever rides is on the map themselves.
+    let waiting = client.vehicles().iter().filter(|v| v.team == client.team() && v.rider.is_none()).filter_map(|v| {
+        Some(map::Vehicle {
+            kind: client.content().transport(v.kind)?.id.clone(),
+            x: metres(v.pos.x),
+            z: metres(v.pos.z),
+            why: "stands".into(),
+            load: String::new(),
+            way: vec![],
+        })
+    });
     map::Around {
         me: somebody("", me.feet[0], me.feet[2], me.turn),
         team: team.collect(),
         points: client.points().iter().map(|p| somebody(&p.name, p.pos.x.into(), p.pos.z.into(), 0)).collect(),
         built: built.into_iter().map(|(x, z)| [middle(x), middle(z)]).collect(),
         marks: known.marks.iter().filter_map(mark).collect(),
+        vehicles: carts.chain(waiting).collect(),
         found: found.map(|p| map::Place { kind: p.kind.clone(), x: metres(p.x), z: metres(p.z) }).collect(),
+    }
+}
+
+/// The own player and the others of the team, wherever they are. Only of those in sight it is known what they wear.
+fn team_here(client: &Client) -> Vec<ff_screens::Mate> {
+    let (content, news, me) = (client.content(), client.progress(), client.me());
+    let one = |player: Option<PlayerId>, name: &str, at: [f64; 2], does: Option<&ff_protocol::BodyNews>| {
+        let guild = news.guilds.iter().find(|(p, _)| Some(*p) == player);
+        let folk = news.folk.iter().find(|f| Some(f.player) == player);
+        let make = |part: usize| {
+            let id = does.and_then(|d| d.worn.0[part]).and_then(|item| content.item(item)).map_or("", |i| &i.id);
+            let kinds = ["padded_", "riveted_", "plate_"];
+            kinds.iter().position(|kind| id.starts_with(kind)).map_or(0, |n| n as u8 + 1)
+        };
+        ff_screens::Mate {
+            name: clean(name, LONGEST_NAME),
+            me: player == client.player(),
+            guild: guild.map_or_else(String::new, |(_, g)| g.id().to_owned()),
+            trades: folk.into_iter().flat_map(|f| &f.trades).map(|t| t.id().to_owned()).collect(),
+            to: [(at[0] - me.feet[0]) / 1000.0, (at[1] - me.feet[2]) / 1000.0],
+            seen: does.is_some(),
+            look: does.map_or([0; 3], |d| d.look.bytes()),
+            worn: [make(0), make(1), make(3)],
+        }
+    };
+    let mut team = vec![one(client.player(), "", [me.feet[0], me.feet[2]], Some(&me.does))];
+    team.extend(client.mates().iter().filter(|m| Some(m.player) != client.player()).map(|m| {
+        let seen = client.others().iter().find(|o| o.player == m.player && o.team == client.team());
+        match seen {
+            Some(o) => one(Some(m.player), &m.name, [o.feet[0], o.feet[2]], Some(&o.does)),
+            None => one(Some(m.player), &m.name, [m.x.into(), m.z.into()], None),
+        }
+    }));
+    team
+}
+
+fn on_the_way(client: &Client, cart: &ff_client_core::Cart) -> map::Vehicle {
+    let seen = vehicle(client, cart);
+    let name = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+    map::Vehicle {
+        kind: name(&seen["kind"]),
+        x: cart.feet[0] / 1000.0,
+        z: cart.feet[2] / 1000.0,
+        why: name(&seen["why"]),
+        // The most of anything, to have one picture for it.
+        load: seen["load"]
+            .as_array()
+            .and_then(|l| l.iter().max_by_key(|s| s["amount"].as_u64()))
+            .map(|s| name(&s["item"]))
+            .unwrap_or_default(),
+        way: client.cart_way(cart.entity).iter().map(|(_, p)| [metres(p.x), metres(p.z)]).collect(),
     }
 }
 
@@ -803,11 +917,15 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.market_full_left = team.market.full_left;
     let ticks = team.market.next_bell.saturating_sub(client.moment().0);
     game.market_next_s = ticks as f64 / ff_base::TICKS_PER_SECOND as f64;
+    game.village_waits = team.village.most > 0 && team.village.goods.is_empty();
     game.raid = raid(client);
     game.contract = contract(client);
     game.raid_report = client.raid_report().map(|r| raid_report(content, r));
     if question["ask"] == "body" {
         body(game, client);
+    }
+    if question["ask"] == "team" {
+        game.team = team_here(client);
     }
     if question["ask"] == "clocks" {
         game.clocks = clocks(client);
@@ -1120,7 +1238,6 @@ fn rounds(client: &Client, here: EntityId) -> Value {
         }
         yard
     };
-    let driving = |route| client.carts().iter().filter(|c| c.trip.as_ref().is_some_and(|t| t.route == route)).count();
     let routes: Vec<Value> = client
         .routes()
         .iter()
@@ -1131,10 +1248,25 @@ fn rounds(client: &Client, here: EntityId) -> Value {
                 .map(|s| {
                     let mut stop = place(s.yard);
                     stop["load"] = json!(s.load);
+                    stop["only"] = json!(s.only.map(item_name));
+                    stop["wait"] = json!(s.wait);
                     stop
                 })
                 .collect();
-            json!({"route": route.0, "stops": stops, "carts": driving(*route)})
+            let on: Vec<Value> = client
+                .carts()
+                .iter()
+                .filter_map(|c| {
+                    let trip = c.trip.as_ref().filter(|t| t.route == *route)?;
+                    let mut one = vehicle(client, c);
+                    one["cart"] = json!(c.entity.0);
+                    one["stop"] = json!(trip.stop);
+                    // Only what stands within reach can be taken back.
+                    one["near"] = json!(client.can(&PlayerCommand::Remove { entity: c.entity }).is_ok());
+                    Some(one)
+                })
+                .collect();
+            json!({"route": route.0, "stops": stops, "carts": on.len(), "on": on})
         })
         .collect();
     let unlocked = client.unlocks();
@@ -1148,6 +1280,17 @@ fn rounds(client: &Client, here: EntityId) -> Value {
         .collect();
     kinds.sort_unstable();
     kinds.dedup();
+    // What a stop can be told to take: what the team makes by now, and liquids where a tank drives.
+    let tank = kinds.iter().filter_map(|k| content.transport(content.find_transport(k)?)).any(|t| t.tank_l > 0);
+    let made = unlocked.iter().filter_map(|u| content.unlock(*u)).flat_map(|u| &u.recipes);
+    let mut goods: Vec<&str> = made
+        .filter_map(|r| content.recipe(*r))
+        .flat_map(|r| r.inputs.iter().chain(&r.outputs))
+        .filter(|(i, _)| content.item(*i).is_some_and(|i| i.form == Form::Solid || (tank && i.form == Form::Liquid)))
+        .map(|(i, _)| item_name(*i))
+        .collect();
+    goods.sort_unstable();
+    goods.dedup();
     let others: Vec<Value> = yards.keys().filter(|e| **e != here).map(|e| place(*e)).collect();
     let offers: Vec<Value> = client
         .offers()
@@ -1171,7 +1314,25 @@ fn rounds(client: &Client, here: EntityId) -> Value {
         TransportKind::Boat => "water",
         _ => "road",
     };
-    json!({"way": way, "routes": routes, "yards": others, "kinds": kinds, "offers": offers, "offer": mine, "wants": wants})
+    json!({"way": way, "routes": routes, "yards": others, "kinds": kinds, "offers": offers, "offer": mine, "wants": wants,
+           "goods": goods, "here": here.0})
+}
+
+/// A cart, train or barge of the own team: what it has with it, and why it stands.
+fn vehicle(client: &Client, cart: &ff_client_core::Cart) -> Value {
+    let content = client.content();
+    let trip = cart.trip.as_ref();
+    let load: Vec<Value> = trip
+        .iter()
+        .flat_map(|t| &t.luggage)
+        .filter_map(|&(item, amount)| Some(json!({"item": content.item(item)?.id, "amount": amount})))
+        .collect();
+    let why = trip.and_then(|t| ["goods", "room", "way", "train", "force"].get(usize::from(t.why).checked_sub(1)?));
+    let kind = content.transport(cart.kind).map_or("", |t| t.id.as_str());
+    let (now, part) = client.moment();
+    let there = client.cart_way(cart.entity).last().map_or(0.0, |w| w.0 as f64 - now as f64 - f64::from(part));
+    let left_s = (there / ff_base::TICKS_PER_SECOND as f64).max(0.0);
+    json!({"kind": kind, "load": load, "why": why, "stands": cart.speed == 0.0, "left_s": left_s})
 }
 
 /// How rich the vein under a machine is that digs; 100 for every other.
@@ -1228,6 +1389,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "choose_guild" => {
             let guild = ff_client_core::Guild::ALL.into_iter().find(|g| g.id() == text("guild")).ok_or("invalid")?;
             PlayerCommand::ChooseGuild { guild }
+        }
+        "ask_village" => {
+            let item = if text("item").is_empty() { None } else { Some(item()?) };
+            PlayerCommand::AskVillage { store: entity()?, item }
         }
         "sell" => PlayerCommand::Sell { market: entity()?, item: item()?, amount },
         "buy" => PlayerCommand::Buy { market: entity()?, item: item()?, amount },
@@ -1348,8 +1513,20 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         }
         "new_round" => {
             let to = wish["to"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")?;
-            let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![] };
+            let stop = |yard, load| RouteStop { yard, load, only: None, via: vec![], wait: None };
             PlayerCommand::SetRoute { route: None, stops: vec![stop(entity()?, true), stop(to, false)] }
+        }
+        // A round with every stop as it was put together, new or in place of an old one.
+        "set_round" => {
+            let old = if wish["route"].is_null() { None } else { Some(route(wish)?) };
+            let stop = |s: &Value| {
+                let yard = s["yard"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")?;
+                let only = s["only"].as_str().map(|i| content.find_item(i).ok_or("invalid")).transpose()?;
+                let wait = s["wait"].as_u64().map(|w| u16::try_from(w).map_err(|_| "invalid")).transpose()?;
+                Ok::<_, &str>(RouteStop { yard, load: s["load"] == true, only, via: vec![], wait })
+            };
+            let stops = wish["stops"].as_array().ok_or("invalid")?.iter().map(stop).collect::<Result<_, _>>()?;
+            PlayerCommand::SetRoute { route: old, stops }
         }
         "offer" => {
             let stack = |item: &str, n: &str| {
@@ -1364,7 +1541,7 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "trade_round" => {
             let to = wish["to"].as_u64().and_then(|e| u32::try_from(e).ok()).map(EntityId).ok_or("invalid")?;
             let barter = client.offers().get(&to).ok_or("no_such_thing")?.barter;
-            let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![] };
+            let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![], wait: None };
             let home = entity()?;
             let stops = vec![
                 stop(home, true, Some(barter.want.item)),
@@ -1390,7 +1567,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         }
         // No part takes out what is in the slot.
         "place_part" => {
-            let slot = SLOTS.iter().position(|s| *s == text("slot")).ok_or("invalid")?;
+            let slot = SLOTS
+                .iter()
+                .position(|s| *s == text("slot") || (text("slot") == WORKS && *s == "tool"))
+                .ok_or("invalid")?;
             let item = match text("part") {
                 "" => None,
                 _ => Some(content.find_item(text("part")).ok_or("invalid")?),

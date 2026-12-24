@@ -4,6 +4,9 @@ use crate::{Condition, Lesson, Screens};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
+/// The lessons of the first chest, to which the villages can bring something, and the one after it.
+const CHEST_LESSONS: [&str; 2] = ["the_first_field", "fire_and_iron"];
+
 impl Screens {
     /// The newest open unlock of this stage with a task left. When all are done the newest
     /// stays, to lead on to what comes next. None once the last lesson is over.
@@ -140,6 +143,8 @@ impl Screens {
             "tip.raid".to_owned()
         } else if no_guild {
             "tip.guild".to_owned()
+        } else if self.game.village_waits && CHEST_LESSONS.contains(&unlock) {
+            "tip.village".to_owned()
         } else {
             format!("tip.{unlock}")
         }
@@ -171,6 +176,10 @@ mod tests {
     fn a_tip_puts_what_can_be_done_now_before_what_the_lesson_adds() {
         let mut s = screens(json!({}), json!(["first_camp"]));
         assert_eq!(s.lesson()["tip"], "tip.first_camp");
+        s.game.village_waits = true;
+        assert_eq!(s.lesson()["tip"], "tip.first_camp", "there is no chest yet");
+        s.game.unlocked.insert("the_first_field".into());
+        assert_eq!(s.lesson()["tip"], "tip.village");
         s.game.stage = "walls".into();
         s.game.unlocked.insert("carts_and_roads".into());
         assert_eq!(s.lesson()["tip"], "tip.guild");

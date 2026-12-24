@@ -11,6 +11,7 @@ const OURS: &[&str] = &[
     include_str!("../text/chat.json"),
     include_str!("../text/character.json"),
     include_str!("../text/clocks.json"),
+    include_str!("../text/friends.json"),
     include_str!("../text/glance.json"),
     include_str!("../text/contract.json"),
     include_str!("../text/guild.json"),
@@ -23,11 +24,15 @@ const OURS: &[&str] = &[
     include_str!("../text/link.json"),
     include_str!("../text/machine.json"),
     include_str!("../text/map.json"),
+    include_str!("../text/news.json"),
     include_str!("../text/planner.json"),
     include_str!("../text/raid.json"),
+    include_str!("../text/rail.json"),
     include_str!("../text/settings.json"),
     include_str!("../text/stage.json"),
+    include_str!("../text/team.json"),
     include_str!("../text/start.json"),
+    include_str!("../text/village.json"),
 ];
 
 pub struct Words {

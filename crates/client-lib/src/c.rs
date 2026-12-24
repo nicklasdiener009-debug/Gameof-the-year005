@@ -5,6 +5,7 @@
 
 use crate::cover::{cover, FfCover};
 use crate::draw::Drawing;
+use crate::host::Host;
 use crate::real::{Known, Real};
 use crate::sound::{Hears, Listening};
 use crate::weather::{weather, FfWeather};
@@ -443,6 +444,15 @@ impl Door for GameDoor {
         self.open(|door| door.send(wish))
     }
 
+    fn news(&mut self) -> Vec<Value> {
+        let mut told = vec![];
+        // SAFETY: as in `open`.
+        unsafe {
+            with(self.client, (), |c| told.extend(c.events.iter().filter_map(|e| crate::news(&c.client, e))));
+        }
+        told
+    }
+
     fn refused(&mut self) -> Vec<String> {
         // SAFETY: as above; the frame and its notes stay until the next update.
         let answered: Vec<(u32, u32, i32)> = unsafe {
@@ -460,7 +470,11 @@ impl Door for GameDoor {
         });
         let mut remark = None;
         // SAFETY: as in `open`.
-        unsafe { with(self.client, (), |c| remark = c.client.take_remark()) };
+        unsafe {
+            with(self.client, (), |c| {
+                remark = c.client.take_remark().or_else(|| c.client.kept::<Host>().and_then(Host::trouble));
+            });
+        };
         words.chain(remark).map(String::from).collect()
     }
 }

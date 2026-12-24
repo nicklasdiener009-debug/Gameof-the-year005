@@ -3,8 +3,8 @@
 
 use crate::belt::LAST_TICK;
 use crate::node::{
-    boosts, fastest, fits, Aid, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_RANK, MOST_SHARE, MOST_SPEED,
-    NONE,
+    boosts, fastest, fits, Aid, Feed, Grade, Job, Kind, Node, Part, Slots, What, Works, MOST_RANK, MOST_SHARE,
+    MOST_SPEED, NONE,
 };
 use crate::power::Pin;
 use crate::site::{
@@ -203,8 +203,39 @@ impl Site {
                 (aid != Aid::default()).then_some((*entity, (aid.speed, aid.force)))
             })
             .collect();
+        let tanks: Vec<_> = self
+            .built
+            .iter()
+            .filter_map(|(entity, b)| {
+                let Built::Node(n) = b else { return None };
+                let What::Store(s) = &self.nodes[*n].what else { return None };
+                (s.tank.have > 0).then_some((*entity, (s.tank.item, s.tank.have)))
+            })
+            .collect();
+        let cared: Vec<_> = self
+            .built
+            .iter()
+            .filter_map(|(entity, b)| {
+                let Built::Node(n) = b else { return None };
+                let What::Works(w) = &self.nodes[*n].what else { return None };
+                let total = if w.job == Job::Working && w.total != w.work { w.total } else { 0 };
+                let (mut trays, mut heat, mut feeds) = (0, 0, vec![]);
+                if let Some(care) = &w.care {
+                    let mut care = care.clone();
+                    care.pass(now, w.is_working());
+                    (trays, heat) = (care.trays, care.heat);
+                    let some = care.feeds.iter().filter(|f| f.have > 0 || f.credit > 0);
+                    feeds = some.map(|f| (f.item, f.have, f.credit)).collect();
+                }
+                let any = trays > 0 || heat > 0 || total > 0 || !feeds.is_empty();
+                any.then_some((*entity, (trays, heat, total), feeds))
+            })
+            .collect();
         // Each of these lists stands after the ones before it, if need be empty ones.
-        let after_heights = !crafted.is_empty() || !aided.is_empty();
+        let after_tanks = !cared.is_empty();
+        let after_aids = !tanks.is_empty() || after_tanks;
+        let after_crafts = !aided.is_empty() || after_aids;
+        let after_heights = !crafted.is_empty() || after_crafts;
         let after_towers = !heights.is_empty() || after_heights;
         let after_yards = !towers.is_empty() || after_towers;
         let after_boosts = !yards.is_empty() || after_yards;
@@ -247,8 +278,14 @@ impl Site {
                 (runs, extras).put(out);
             }
         }
-        if !aided.is_empty() {
+        if after_crafts {
             aided.put(out);
+        }
+        if after_aids {
+            tanks.put(out);
+        }
+        if after_tanks {
+            cared.put(out);
         }
     }
 
@@ -394,6 +431,8 @@ impl Site {
                 site.apply(content, plan);
             }
             site.loading = false;
+            // Before yards had a tank, each of their pipe ports was for itself.
+            site.settle_yards();
             check(site.one_liquid_each())?;
         }
         let mut slotted_nodes = vec![];
@@ -442,16 +481,30 @@ impl Site {
         if r.left() > 0 {
             site.read_aids(content, r)?;
         }
+        if r.left() > 0 {
+            site.read_tanks(content, r)?;
+        }
+        if r.left() > 0 {
+            site.read_cares(content, r)?;
+        }
         // Only now is it known which of the slotted machines still give a free run.
         for n in slotted_nodes {
             if let What::Works(w) = &mut site.nodes[n].what {
-                w.drop_free_run();
+                w.drop_free_run(now);
             }
         }
         // Only now is it known how fast each may be set: the content may allow less than
         // before.
         for n in 0..site.nodes.len() {
             site.nodes[n].slow_down(content);
+            // The work of a run, which the content may have made shorter since.
+            if let What::Works(w) = &mut site.nodes[n].what {
+                w.total = w.total.min(w.longest());
+                if w.job == Job::Working {
+                    let left = w.run.left(now).min(w.total);
+                    w.run.start(now, left);
+                }
+            }
             site.repace(n);
         }
         // Only now is it known which runs a part may have given for free.
@@ -493,7 +546,7 @@ impl Site {
             let n = self.node(entity).map_err(|_| Bad::Value)?;
             let Kind::Machine(id) = self.nodes[n].kind else { return Err(Bad::Value) };
             // The content may have made another kind of machine of it.
-            let works = matches!(self.nodes[n].what, What::Works(_));
+            let works = matches!(self.nodes[n].what, What::Works(_) | What::Engine(_));
             let mut slots = Slots::default();
             self.read_slots(content, r, (n, id), works, &mut slots[..PART_SLOTS], 0)?;
             let runs = u8::get(r)?;
@@ -594,7 +647,7 @@ impl Site {
     /// What comes to some machines from outside.
     fn read_aids(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
         let list = Vec::<(EntityId, (u8, u8))>::get(r)?;
-        check(!list.is_empty())?;
+        check(!list.is_empty() || r.left() > 0)?;
         let mut last = None;
         for (entity, (speed, force)) in list {
             rising(&mut last, entity)?;
@@ -610,6 +663,67 @@ impl Site {
             }
         }
         Ok(())
+    }
+
+    /// The warmth of ovens, and what lies ready for parts that use something up.
+    fn read_cares(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
+        type Cared = (EntityId, (u8, u32, u64), Vec<(ItemId, u32, u32)>);
+        let list = Vec::<Cared>::get(r)?;
+        check(!list.is_empty())?;
+        let (mut last, now) = (None, self.floor.clock.now);
+        for (entity, (trays, heat, total), feeds) in list {
+            rising(&mut last, entity)?;
+            let n = self.node(entity).map_err(|_| Bad::Value)?;
+            check(trays < 100 && (trays > 0 || heat > 0 || total > 0 || !feeds.is_empty()))?;
+            check(feeds.iter().all(|f| is_solid(content, f.0) && (f.1 > 0 || f.2 > 0) && f.2 < 1000))?;
+            let node = &mut self.nodes[n];
+            let What::Works(w) = &mut node.what else {
+                // The content made something else of it.
+                for (item, have, _) in feeds.into_iter().filter(|f| f.1 > 0) {
+                    let parked = node.parked.entry(item).or_default();
+                    *parked = parked.checked_add(have).ok_or(Bad::Value)?;
+                }
+                continue;
+            };
+            if total > 0 {
+                w.total = total;
+            }
+            let care = w.care.get_or_insert_default();
+            (care.trays, care.heat, care.since) = (trays, heat, now);
+            for (item, have, credit) in feeds {
+                match care.feeds.iter_mut().find(|f| f.item == item && (f.have, f.credit) == (0, 0)) {
+                    Some(f) => (f.have, f.credit) = (have, credit),
+                    None => care.feeds.push(Feed { item, have, limit: have, credit, to: None }),
+                }
+            }
+            // What has no use here any more only waits to be taken out.
+            node.fit(content, now);
+        }
+        Ok(())
+    }
+
+    /// The liquid in the tanks of yards for wagons and barges.
+    fn read_tanks(&mut self, content: &Content, r: &mut Reader) -> Result<(), Bad> {
+        let list = Vec::<(EntityId, (ItemId, u32))>::get(r)?;
+        // Empty where only a later list has something.
+        check(!list.is_empty() || r.left() > 0)?;
+        let mut last = None;
+        for (entity, (item, have)) in list {
+            rising(&mut last, entity)?;
+            check(have > 0 && flows_or_lies(content, item) && !is_solid(content, item))?;
+            let n = self.node(entity).map_err(|_| Bad::Value)?;
+            let What::Store(s) = &mut self.nodes[n].what else { return Err(Bad::Value) };
+            // The tank may have become smaller since.
+            (s.tank.item, s.tank.have) = (item, have.min(s.tank.litres));
+            if have > s.tank.litres {
+                let more = have - s.tank.litres;
+                self.spill(item, more);
+            }
+            if self.nodes[n].what.tank().is_some_and(|t| t.have > 0) {
+                self.poured(n, item);
+            }
+        }
+        check(self.one_liquid_each())
     }
 
     /// For engines that leave something: how many of each fuel since the last time.
@@ -731,7 +845,9 @@ impl Site {
                     w.outputs.iter_mut().for_each(|p| p.have = amount(&outputs, p));
                     w.job = job;
                     if job == Job::Working {
-                        w.run.start(now, left.min(w.work));
+                        // How long it can be at most is known once its parts are.
+                        w.total = w.work;
+                        w.run.start(now, left.min(w.work.saturating_mul(1000)));
                     }
                 } else {
                     let watts = if let Kind::Machine(id) = node.kind { content.machine(id) } else { None };

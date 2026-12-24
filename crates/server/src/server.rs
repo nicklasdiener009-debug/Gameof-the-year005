@@ -12,6 +12,7 @@ use crate::game::{token_hash, Entry, Game, No};
 use crate::guesses::Guesses;
 use crate::guest::Guest;
 use crate::hours;
+use crate::owner::Owner;
 use crate::place::{Place, ROOM_FOR_PARTS};
 use crate::rounds::Rounds;
 use crate::talk::Talk;
@@ -70,6 +71,10 @@ pub struct Options {
     pub one_team: bool,
     /// Only who has the token with this hash founds the first team. Until then all others wait.
     pub owner: Option<[u8; 32]>,
+    /// Where the owner's wishes come from, when they run this in their own program.
+    pub desk: Option<Owner>,
+    /// Only the owner comes in, until they wish otherwise.
+    pub shut: bool,
     /// Destination packs, also carried by the clients.
     pub round_maps: Vec<Arc<Map>>,
     /// `ADDRESS#FINGERPRINT` of the lobby, which finds raids with other worlds and keeps
@@ -96,6 +101,8 @@ impl Default for Options {
             open_teams: false,
             one_team: false,
             owner: None,
+            desk: None,
+            shut: false,
             round_maps: vec![],
             lobby: None,
             clock: hours::clock,
@@ -137,6 +144,16 @@ pub(crate) enum Client {
     Playing(Box<Guest>),
 }
 
+impl Client {
+    pub fn name(&self) -> Option<&str> {
+        match self {
+            Client::Playing(guest) => Some(&guest.name),
+            Client::Waiting(w) => Some(&w.name),
+            _ => None,
+        }
+    }
+}
+
 /// Something for a client that may leave only once the world `at` is safe up to `step`.
 struct Held {
     at: Option<u64>,
@@ -160,6 +177,13 @@ pub struct Server {
     map: StateHash,
     fingerprint: Fingerprint,
     pub(crate) options: Options,
+    /// See `Options::shut`, and the step at which it stops to listen outside.
+    pub(crate) shut: bool,
+    pub(crate) leaves_at: Option<u64>,
+    /// Where others find this server, as far as the owner has said.
+    pub(crate) places: Vec<String>,
+    /// Counts the changes of what an invitation says.
+    pub(crate) way: u64,
     /// How often the network broke down lately, and the step of the last time.
     breakdowns: (u32, u64),
     /// Bytes handed to the network so far, for measurements.
@@ -229,6 +253,10 @@ impl Server {
             opening: Opening::ours(content.hash),
             map: StateHash::of(&map.to_pack()),
             fingerprint: identity.fingerprint(),
+            shut: options.shut,
+            leaves_at: None,
+            places: vec![],
+            way: 0,
             options,
             breakdowns: (0, 0),
             bytes_out: 0,
@@ -343,6 +371,8 @@ impl Server {
             self.pump()?;
             self.pump_abroad()?;
             self.let_in_the_waiting()?;
+            self.serve_owner()?;
+            self.tell_way_in();
         }
         Ok(())
     }
@@ -494,7 +524,7 @@ impl Server {
     }
 
     /// `of`: the world and the step that the message is about.
-    fn tell(&mut self, id: ConnectionId, message: &ServerMessage, of: Option<(Option<u64>, u64)>) {
+    pub(crate) fn tell(&mut self, id: ConnectionId, message: &ServerMessage, of: Option<(Option<u64>, u64)>) {
         match message.encode() {
             Ok((Channel::Lossy, bytes)) => self.put_out(id, Channel::Lossy, bytes),
             Ok((channel, bytes)) => {
@@ -569,7 +599,7 @@ impl Server {
     }
 
     /// Ends the connection of somebody who broke the rules.
-    fn throw_out(&mut self, id: ConnectionId, reason: &str) -> Result<(), String> {
+    pub(crate) fn throw_out(&mut self, id: ConnectionId, reason: &str) -> Result<(), String> {
         if let Some(name) = self.leave(id)? {
             say(&format!("{name} was sent away: {reason}"));
         }
@@ -754,6 +784,9 @@ impl Server {
             self.part(id, No::NotYou.text(), false, End::NotYou {});
             return Ok(());
         }
+        if self.shut && self.options.owner != Some(hash) {
+            return self.shut_out(id);
+        }
         if self.options.owner.is_some_and(|owner| owner != hash) && self.home.game.teams().0.next().is_none() {
             self.part(id, "The owner of this world has not begun yet.", true, End::Other {});
             return Ok(());
@@ -761,7 +794,7 @@ impl Server {
         // Whoever has guessed wrong waits, whether the next one would be right or not. A
         // player who is known needs no code.
         let (from, step) = (self.listener.from(id), self.home.game.step());
-        let guesses = !self.options.open_teams && !code.is_empty() && self.home.game.person(&name).is_none();
+        let guesses = !self.options.open_teams && !code.is_empty() && !self.home.game.has_key(&name);
         if let Some(seconds) = from.filter(|_| guesses).and_then(|from| self.guesses.wait(from, step)) {
             self.part(id, &format!("Too many wrong join codes. Try again in {seconds} seconds."), false, End::Other {});
             return Ok(());
@@ -785,14 +818,7 @@ impl Server {
             self.part(id, no.text(), false, no.end());
             return Ok(());
         }
-        let same = |(other, c): &(&ConnectionId, &Client)| {
-            **other != id
-                && match c {
-                    Client::Playing(g) => g.name == name,
-                    Client::Waiting(w) => w.name == name,
-                    _ => false,
-                }
-        };
+        let same = |(other, c): &(&ConnectionId, &Client)| **other != id && c.name() == Some(&name);
         let older = self.clients.iter().find(same).map(|(id, _)| *id);
         if !self.listener.admit(id, older) {
             self.part(id, "This server is full.", true, End::WorldFull {});
@@ -801,6 +827,11 @@ impl Server {
         if let Some(older) = older {
             self.leave(older)?;
             self.part(older, "You are now playing from another place.", false, End::Elsewhere {});
+        }
+        // Before anything else, also for somebody who is on a trip: from here on nobody else gets the name.
+        let key = Entry::Key { name: name.clone(), token: hash };
+        if known && !self.home.game.has_key(&name) {
+            let _ = self.home.carry_out(&key)?;
         }
         let waiting = Waiting { name, team, token: token.clone(), run, code: code.clone() };
         // Home is the door: where somebody is, the home world says.
@@ -811,6 +842,11 @@ impl Server {
             .person(&waiting.name)
             .and_then(|p| Some((world.trips()?.away(p.player)?.host, world.players().get(p.player)?.team)));
         if let Some((host, team)) = away {
+            // A round has its own list, which may be behind: after a new key, or when the server died between the two.
+            let round = self.rounds.places.get_mut(&host);
+            if let Some(round) = round.filter(|p| p.game.person(&waiting.name).is_some_and(|p| p.token != hash)) {
+                let _ = round.carry_out(&key)?;
+            }
             let inside = self.rounds.places.get(&host).is_some_and(|p| {
                 let player = p.game.person(&waiting.name).map(|p| p.player);
                 player.is_some_and(|id| p.game.world.round().is_some_and(|r| r.pocket(id).is_some()))

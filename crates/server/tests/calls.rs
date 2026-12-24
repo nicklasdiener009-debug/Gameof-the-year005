@@ -82,6 +82,8 @@ fn two_players_answer_a_call_together() {
     let bob = s.join("Bob", 0);
     s.until(10, "as before", |s| s.players[ada].client.calls().first().is_some_and(|c| c.given == 100));
 
+    // The restart can lose the last steps of the walk.
+    go_to(&mut s, &[bob], call.pos.x, call.pos.z);
     // The automatic collection can empty the bag in the very tick of the
     // craft. Start just after a collection so both bag states reach the client.
     s.until(3, "collection tick", |s| s.server().game().world.call_ticks().is_multiple_of(ff_base::TICKS_PER_SECOND));

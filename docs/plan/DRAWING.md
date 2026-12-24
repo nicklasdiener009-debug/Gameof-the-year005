@@ -13,7 +13,11 @@ Goal: 60 pictures a second on a MacBook Air M5 with 16 GB, at 1920 x 1080 drawn 
 | Large factory, between the machines | 40.3, now 10.5 | 83.8, now 14.9 | 122.8, now 26.2 |
 | Large factory, from above | 52.9, now 30.7 | 93.0, now 41.7 | 127.2, now 55.7 |
 
-The middle level now has the plants, materials and view distance of the high one. Not there yet: the wood, the brook and a factory seen from above. By the brook drawing the plants themselves takes 10 of 24 ms on the chip, and leaving out all shadows saves only 3 to 4.
+The same evening, with all the newest models and places in the game, low, middle and high: by a hearth 12.7, 17.9 and 39.8; open land 8.7, 14.5 and 32.0; wood 9.3, 20.6 and 38.8; yard 9.7, 15.7 and 29.6. The large factory had grown to 46 between and above the machines with the newest models; far squares drawn together bring it to **21** (`levels`; 20 and 17 with single settings).
+
+In play the middle level eases what is seen least while a place is too slow (`ease` in `unreal/Data/quality.json`). Measured on 2026-12-24 with single settings, usual, simpler shapes, then also lower shadows: large factory between the machines 19.2, 13.4 and 13.1; from above 17.0, 13.3 and 12.8; the wood 21.4, 20.7 and 19.2, and 16.4 drawn at 55% as well. In the running game the wood settled at about 14.4 ms on the chip, without a frame over 32 ms.
+
+The middle level now has the plants, materials and view distance of the high one. Not there yet: the wood and the brook. By the brook drawing the plants themselves takes 10 of 24 ms on the chip, and leaving out all shadows saves only 3 to 4.
 
 **The limits below are a draft.** "Measured" there comes from one run of `make.py costs` in the forge yard, on a nearly empty battery, with a whole picture drifting between 43 and 62 ms; only differences above about 10 ms can be trusted. The limits are set by hand so that they add up. Both are replaced after the next run on a charged Mac.
 
@@ -114,4 +118,4 @@ The yard took 6 to 7 GB in Unreal's editor. The game shares 16 GB with everythin
 
 ## How far things are drawn
 
-Squares of 64 m. Beyond 260 m nothing built moves and eight belt pieces are one copy. Beyond 600 m belts, pipes, legs and effects are not given to the engine, only machines and buildings. Beyond 1,200 m nothing built is given. Coming back takes 40 m less than going away, so nobody walks to and fro over a border. In a test with 10,000 machines over 2 by 2 km, a corner gets 3,057 of them (`crates/drawing/tests/near.rs`). This limits what is drawn; what the game loads into memory is not changed by it.
+Squares of 64 m. From 200 m on, 4 by 4 squares are drawn together, because every group of copies costs about 3 microseconds for each level and material, also an empty one. The simpler shapes of machines come from about half the distance the models ask for (`LevelsWithin`); they are closed (`assets/source/models/fine/far.py`, `masses`). Beyond 260 m nothing built moves and eight belt pieces are one copy. Beyond 600 m belts, pipes, legs and effects are not given to the engine, only machines and buildings. Beyond 1,200 m nothing built is given. Coming back takes 40 m less than going away, so nobody walks to and fro over a border. In a test with 10,000 machines over 2 by 2 km, a corner gets 3,057 of them (`crates/drawing/tests/near.rs`). This limits what is drawn; what the game loads into memory is not changed by it.

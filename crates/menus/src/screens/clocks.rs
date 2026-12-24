@@ -3,7 +3,7 @@
 
 use crate::kit::*;
 use crate::look::*;
-use crate::{Door, Next, Screen};
+use crate::{Door, Next};
 use egui::{vec2, Align2, Rect, Sense, Ui};
 use serde_json::{json, Value};
 
@@ -30,10 +30,6 @@ impl Clocks {
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
         let foot = cut_bottom(&mut room, 44.0);
-        let back = Rect::from_min_size(foot.min, vec2(200.0, 38.0));
-        if kit.button_at(ui, back, &kit.say("clocks.back"), Kind::Plain, true).clicked() {
-            next = Next::Open(Screen::Stage);
-        }
         if list(&self.clocks["clocks"]).is_empty() {
             kit.write(ui.painter(), room.min, Align2::LEFT_TOP, &kit.say("clocks.none"), BODY, SOFT, Weight::Regular);
             return next;
@@ -83,7 +79,7 @@ impl Clocks {
             }
         }
         if !here {
-            let at = egui::pos2(back.right() + 16.0, back.center().y);
+            let at = egui::pos2(foot.left(), foot.top() + 19.0);
             kit.write(ui.painter(), at, Align2::LEFT_CENTER, &kit.say("clocks.go"), BODY, SOFT, Weight::Regular);
         }
         scrolled(ui, room, "clock", |ui| {

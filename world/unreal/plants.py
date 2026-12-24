@@ -286,8 +286,8 @@ def chips(seed, many=30):
     h, rng = Herb(seed), np.random.default_rng(seed + 1)
     for k in range(many):
         at, turn = np.array([rng.normal(0, .18), rng.uniform(.005, .025), rng.normal(0, .18)]), rng.uniform(0, np.pi)
-        way = np.array([np.cos(turn), rng.uniform(-.2, .2), np.sin(turn)]) * rng.uniform(.03, .08)
-        h.tube([at - way / 2, at + way / 2], rng.uniform(.010, .022), PALE if rng.random() < .6 else BROWN, rng.uniform(.55, .9), 4)
+        way = np.array([np.cos(turn), rng.uniform(-.2, .2), np.sin(turn)]) * rng.uniform(.04, .11)
+        h.tube([at - way / 2, at + way / 2], rng.uniform(.004, .010), STRAW if rng.random() < .6 else BROWN, rng.uniform(.55, .9), 4)
     return h.done()
 
 

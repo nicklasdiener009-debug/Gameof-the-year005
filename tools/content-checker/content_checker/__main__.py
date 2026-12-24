@@ -9,7 +9,7 @@ from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
 
 from .checks import run_checks
-from .hours import check_hours, check_pace, check_solo, estimate, load_assumptions
+from .hours import check_hours, check_pace, check_solo, check_team_sizes, estimate, load_assumptions
 from .load import LoadError, convert, read_folder
 
 
@@ -51,6 +51,7 @@ def main(argv=None):
         if team == a["team_size"]:
             findings += check_pace(c, ests["typical"], a["longest_unlock_hours"], a["longest_delivery_share"], a["landmarks"])
             findings += check_solo(c, smaller[1], a["solo_longest_factor"])
+            findings += check_team_sizes(smaller, ests["typical"])
         print_hours(c, ests, team)
         for n, e in smaller.items():
             print(f"{f'typical, team of {n}':28}" + " / ".join(f"{h:.0f}" for h in e.per_stage().values()) + f" = {sum(e.per_stage().values()):.0f} h")

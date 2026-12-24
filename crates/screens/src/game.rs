@@ -200,6 +200,23 @@ pub struct Member {
     pub abroad: bool,
 }
 
+/// Somebody of the own team who is in the world right now.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Mate {
+    /// Empty for the player who looks at the screen.
+    pub name: String,
+    pub me: bool,
+    pub guild: String,
+    pub trades: Vec<String>,
+    /// Metres from the player to the east and to the north.
+    pub to: [f64; 2],
+    /// In sight, so that `look` and `worn` are known: the makes on head, body and limbs.
+    pub seen: bool,
+    pub look: [u8; 3],
+    pub worn: [u8; 3],
+}
+
 /// A guild clock as the team knows it. One that isn't here was not found by the game.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -366,6 +383,8 @@ pub struct Game {
     pub great_share: u8,
     /// Lets others into the team. Empty without a server.
     pub join_code: String,
+    /// Who of the team is here, the player first. Only the page of the team reads it.
+    pub team: Vec<Mate>,
     /// The team's maker's mark, 1 to 12; 0 where there is none to choose.
     pub mark: u8,
     /// Marks that other teams have.
@@ -406,6 +425,8 @@ pub struct Game {
     pub armory: Vec<Armed>,
     pub deeds: Deeds,
     pub raid: Raid,
+    /// The villages would make goods for this small team, and it has asked for none yet.
+    pub village_waits: bool,
     pub contract: Contract,
     pub clocks: Vec<ClockState>,
     pub old_machine: Option<crate::map::OldMachine>,

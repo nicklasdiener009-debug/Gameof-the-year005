@@ -160,6 +160,20 @@ impl TeamProgress {
         (built, all)
     }
 
+    /// Milestones paid and great deliveries made so far.
+    pub fn steps_done(&self, content: &Content) -> u64 {
+        let paid = self.unlocked.iter().filter(|u| content.unlock(**u).is_some_and(Unlock::is_bought)).count();
+        let now = content.stage(self.stage).map_or(0, |s| s.order);
+        let past = content.stages.iter().filter(|s| s.order < now || self.finished && s.order == now).count();
+        (paid + past) as u64
+    }
+
+    /// Of all that `steps_done` counts, what is still to come.
+    pub fn steps_left(&self, content: &Content) -> u64 {
+        let all = content.unlocks.iter().filter(|u| u.is_bought()).count() + content.stages.len();
+        (all as u64).saturating_sub(self.steps_done(content))
+    }
+
     pub fn stage(&self) -> StageId {
         self.stage
     }

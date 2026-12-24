@@ -33,6 +33,8 @@ from preview_views import VIEWS  # noqa: E402
 QUARTER = np.array([[0, 0, -1], [0, 1, 0], [1, 0, 0]], float)     # x east, y up, z south to x north, y up, z east
 # The layers of the ground, from the meadow up: FFCover.h's, damp left out.
 SOIL = ["forrest_ground_01", "forest_leaves_02", "mud_forest", "ganges_river_pebbles", "rock_face_03", "snow_02"]
+# What dry earth looks like, for a scan that is far from it.
+EARTH = {"mud_forest": (.088, .061, .036)}
 BARK, PINE, STONE = "jolcham_oak_bark_01", "pine_bark", "mossy_rock"
 BARKS = {"Bark": BARK, "Pine": PINE, "Birch": "birch"}       # the picture of each part that is wood
 # A tree's flat picture: the pixels of one of its views, how much finer it is drawn first, how much light reaches the
@@ -61,6 +63,18 @@ def scanned(name):
     return out
 
 
+def as_earth(colour, mean):
+    """The picture (0 to 255) with `mean` as its colour on the whole, as parts of the light: each spot keeps how light
+    it is beside the others and a third of its own hue. A tint can't do it: this scan is of wet soil, almost black."""
+    part = np.maximum(colour / 255, 1e-3) ** 2.2
+    light = part @ np.array([.3, .6, .1], "f4")
+    hue = part / light[..., None]
+    hue = 1 + (hue / hue.mean((0, 1)) - 1) / 3
+    level = (light / light.mean()) ** .75
+    made = np.asarray(mean, "f4") * hue * (level / level.mean())[..., None]
+    return np.clip(made, 0, 1) ** (1 / 2.2) * 255
+
+
 def soil_pictures(name, to):
     """Two pictures instead of four, or the ground reads two dozen at every point: the colour with
     its hollows darkened, and the relief's two directions with the height."""
@@ -73,7 +87,10 @@ def soil_pictures(name, to):
     high = np.clip((high - low) / (top - low), 0, 1) * 255
     if name == "snow_02":                   # Its few dark cracks would show where the picture repeats.
         colour = np.maximum(colour, np.median(colour) * .96)
-    for kind, a in (("a", colour * (.25 + .75 * arm[..., :1] / 255)), ("b", np.dstack([normal[..., :2], high]))):
+    shade = colour * (.25 + .75 * arm[..., :1] / 255)
+    if name in EARTH:
+        shade = as_earth(shade, EARTH[name])
+    for kind, a in (("a", shade), ("b", np.dstack([normal[..., :2], high]))):
         Image.fromarray(a.round().astype("u1")).save(to / f"soil_{name}_{kind}.jpg", quality=92, subsampling=0)
 
 

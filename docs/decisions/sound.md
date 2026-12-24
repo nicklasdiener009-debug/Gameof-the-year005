@@ -32,3 +32,9 @@
 **2026-12-23, a place is heard over its region.** Standing at a town, village, ruin or another place of the big map, its own surroundings replace the region's. A raid's cue is worked out from what the raided team is told: a key part pulled and not back when the raid ends means lost.
 
 **2026-12-23, inside sounds inside.** A solid thing above the head (roof, upper floor, rock) makes a hall or a cave. The inn, the salt mine and the mine rooms keep their own beds and calls under it; the lands of outside fall quiet.
+
+**2026-12-23, the body, the weather and the clock are heard.** Whatever a player must know without looking has a sound of its own: little life left, an arrow that passes, exits that open, the last minutes of an expedition or before a raid. Thunder comes from the tick, so everybody hears the same one. Snow silences insects, frogs and summer birds.
+
+**2026-12-23, a sound comes from where it happens, once.** Spells were heard twice and arrows of others as if beside the ear; plague and siege sounded like the fair. What is announced to everybody is now heard from its side, at most 55 m away, so that it can't be missed.
+
+**2026-12-23, more music for special moments, not more often.** Each extraction map has its own piece, the menu and the night a second one. New cues mark the way home with or without the haul and something rare that is ours. When the great clock runs, a piece of 46 seconds plays with its twelve strokes, once in a world. Guards that hunt bring the drums of a raid.

@@ -158,6 +158,9 @@ impl MachineLook<'_> {
             }
             What::Engine(e) => find(Flow::In, &mut e.parts()),
             What::Store(s) => {
+                if s.tank.have > 0 {
+                    each(Store { port: NO_PORT, item: s.tank.item, amount: s.tank.have, most: s.tank.litres });
+                }
                 let Some(&(item, amount)) = s.items.first() else { return };
                 exits_of(self.content, *kind).for_each(|port| each(Store { port, item, amount, most: 0 }));
             }
@@ -194,7 +197,7 @@ impl Site {
                 let power_pct = power(w.watts);
                 let progress = match w.job {
                     Job::Idle => None,
-                    Job::Working => share(w.run.left(now), w.work),
+                    Job::Working => share(w.run.left(now), w.total),
                     Job::Blocked => Some(1000),
                 };
                 let state = state_of(w, node, power_pct, broken);
@@ -290,6 +293,19 @@ impl Site {
         }
     }
 
+    /// `State::Runs` or `Slowed`, without looking at anything else.
+    pub(crate) fn is_at_work(&self, entity: EntityId) -> bool {
+        let Ok(n) = self.node(entity) else { return false };
+        let node = &self.nodes[n];
+        let What::Works(w) = &node.what else { return false };
+        let power_pct = match node.net {
+            _ if w.watts == 0 => 100,
+            NONE => 0,
+            k => self.nets[k].pct,
+        };
+        matches!(state_of(w, node, power_pct, self.pin(node).broken), State::Runs | State::Slowed)
+    }
+
     pub(crate) fn view(&self, content: &Content, entity: EntityId) -> Option<View> {
         let node = &self.nodes[self.node(entity).ok()?];
         let MachineLook { recipe, state, about, progress, power_pct, speed, .. } = self.look_at(content, node);
@@ -318,6 +334,19 @@ impl Site {
         };
         Some(View {
             pattern,
+            warm_pct: match &node.what {
+                What::Works(w) => w.care.as_ref().and_then(|c| {
+                    let mut c = c.clone();
+                    c.pass(self.floor.clock.now, w.is_working());
+                    let ticks = c.warms?.ticks;
+                    Some((u64::from(c.heat) * 100 / u64::from(ticks)) as u8)
+                }),
+                _ => None,
+            },
+            hungry: match &node.what {
+                What::Works(w) if w.work > 0 => w.care.as_ref().and_then(|c| c.hungry(w.work, w.rate)),
+                _ => None,
+            },
             tier: node.grade.tier,
             guild: node.guild,
             aid: node.aid,

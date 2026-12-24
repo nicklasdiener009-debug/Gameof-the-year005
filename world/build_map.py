@@ -26,6 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "world"))
 import pack
 import places_blocks  # noqa: E402
+import small_places  # noqa: E402
 import yard_blocks  # noqa: E402
 
 SIZE, CELL, COARSE = 8192, 2, 16
@@ -235,6 +236,13 @@ def move_off_the_ways(plan, shaped, h, water):
         near = [(p["x"], p["z"])] + [(round(p["x"] + d * math.sin(a)), round(p["z"] + d * math.cos(a)))
                                      for d in range(8, 160, 8) for a in turns]
         p["x"], p["z"] = next((q for q in near if good(*q)), near[0])
+
+
+def taken(plan, villages):
+    """Where the smaller places may not lie: x, z and how far to keep off."""
+    return ([(v["x"], v["z"], 45) for v in plan["veins"]] + [(s["x"], s["z"], s["pad_m"] * 1.4) for s in plan["sites"]]
+            + [(p["x"], p["z"], 110) for p in plan["places"] + plan["raid_camps"] + plan["lands"]["visitor_gates"]]
+            + [(v["x"], v["z"], 160) for v in villages])
 
 
 def place_villages(plan, shaped, h, water, many=10):
@@ -533,9 +541,12 @@ def build(plan_dir):
     move_off_the_ways(plan, shaped, h, water)
     villages = place_villages(plan, shaped, h, water)
     town_at = plan["town"]
+    small = small_places.choose(plan, h, water, index, *lines_to_keep_off(plan, shaped), taken(plan, villages), shaped["yard"])
     h = level_places(h, plan["places"] + plan["raid_camps"], water)
     for p in villages:
         h = level_places(h, [p], water, 30, 52)
+    for p in small:
+        h = level_places(h, [p], water, small_places.REACH[p["kind"]], small_places.REACH[p["kind"]] + 14)
     h = level_places(h, [town_at], water, 44, 72)
     # What digs or harvests is up to 16 m long, and a floor allows for 3.5 m of slope under it.
     h = level_places(h, plan["veins"], water, 13, 32, 2)
@@ -574,7 +585,7 @@ def build(plan_dir):
     # On foot everything can be reached.
     h = gentle_beds(h, water)
     start = plan["sites"][0]["x"], plan["sites"][0]["z"]
-    goals = plan["places"] + plan["raid_camps"] + plan["lands"]["visitor_gates"] + plan["sites"] + plan["veins"] + villages
+    goals = plan["places"] + plan["raid_camps"] + plan["lands"]["visitor_gates"] + plan["sites"] + plan["veins"] + villages + small
     h, cut = ways_out(h, [(p["x"], p["z"]) for p in goals], water, start)
     # Paths cut to reach one place may run over another's ledge: level what is built on again.
     h = level_places(h, plan["places"] + plan["raid_camps"], water, 11, 30)
@@ -671,6 +682,8 @@ def build(plan_dir):
     free &= ~discs(veins, 16) & ~discs([(p["x"], p["z"]) for p in plan["places"] + plan["raid_camps"]], 14)
     free &= ~discs([(p["x"], p["z"]) for p in villages], 34) & ~discs([(town_at["x"], town_at["z"])], 55)
     free &= ~discs([(g["x"], g["z"]) for g in plan["lands"]["visitor_gates"]], 28)
+    for p in small:
+        free &= ~discs([(p["x"], p["z"])], small_places.REACH[p["kind"]] + 3)
     free &= (h > 1.5) & (r < 4050)
     tree_line = 1 - smooth(230, 330, h)
     chance = np.where(slope < .75, trees * tree_line, 0)
@@ -718,6 +731,19 @@ def build(plan_dir):
     spots += [("sparring", s["id"], 1, [round(v * 1000) for v in (a, ground_at(a, b), b)])
               for s in plan["sites"] if s["kind"] == "home" for a, b in [(s["x"] + SPARRING[0], s["z"] + SPARRING[1])]]
     standing += built
+    more, more_spots = small_places.build(small, ground_at)
+    # Beside the roads, where nothing else is: off the water, the ore, the building land and the places.
+    clear = ~(wet | pad | (river_d < 26) & inland | (brook_d < 8) | (slope > .35))
+    clear &= ~discs(veins, 18) & ~discs([(p["x"], p["z"]) for p in plan["places"] + plan["raid_camps"] + small + villages], 40)
+    clear &= ~discs([(town_at["x"], town_at["z"])], 120)
+    beside, lamps, stood = small_places.beside_the_roads(
+        plan, lines, ground_at, lambda a, b: clear[tuple(index((a, b)))] and 1000 < math.hypot(a, b) < 3900)
+    standing += more + beside
+    spots += more_spots + lamps
+    props = props[cKDTree(stood).query(props[:, 1:3] / 100 - SIZE / 2)[0] > 3.5]
+    dry = ~(wet | (road_d < 4) | (river_d < 21) & inland | (brook_d < 4.5)) & (r < 3900)
+    spots += small_places.scatter(plan, ground_at, ground, {v: k for k, v in GROUND.items()}, slope, dry, index,
+                                  cKDTree(np.concatenate(lines)), standing)
     props = props[~closes_the_way(h, water, props, start)]
 
     site_no = {s["id"]: i for i, s in enumerate(plan["sites"])}
@@ -737,6 +763,7 @@ def build(plan_dir):
         + [("visitor_gate", g["x"] * 1000, g["z"] * 1000) for g in plan["lands"]["visitor_gates"]]
         + [("village", v["x"] * 1000, v["z"] * 1000) for v in villages]
         + [("raid_camp", c["x"] * 1000, c["z"] * 1000) for c in plan["raid_camps"]]
+        + [(p["kind"], p["x"] * 1000, p["z"] * 1000) for p in small]
         + [(p["kind"].replace(" ", "_"), p["x"] * 1000, p["z"] * 1000) for p in plan["places"]],
         "roads": [[(round(a * 1000), round(b * 1000)) for a, b in line[::5]] for line in lines],
     }

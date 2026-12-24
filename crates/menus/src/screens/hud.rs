@@ -6,6 +6,7 @@ use crate::kit::*;
 use crate::look::*;
 use crate::screens::fight::FightHud;
 use crate::screens::map;
+use crate::screens::news::News;
 use crate::{Door, Play};
 use egui::{pos2, vec2, Align2, Color32, Id, Painter, Pos2, Rect, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
@@ -18,10 +19,6 @@ const READING: f64 = 45.0;
 const PEG: f32 = 54.0;
 /// The worst parts of the body that are named.
 const WOUNDS: usize = 3;
-/// Seconds a line of chat stays in sight, and how many and how wide.
-const SAID_STAYS: f64 = 14.0;
-const SAID_SHOWN: usize = 4;
-const SAID_WIDE: f32 = 420.0;
 /// The engine's view when the player has set none, in degrees.
 const USUAL_WIDE: f64 = 93.8;
 
@@ -42,6 +39,9 @@ pub struct Hud {
     /// What is looked at, or null.
     glance: Value,
     since: f64,
+    /// When the door was asked last.
+    looked: f64,
+    pub news: News,
     pub fight: FightHud,
     /// When a task was seen done for the first time, so that its tick draws itself.
     ticked: BTreeMap<usize, f64>,
@@ -50,6 +50,7 @@ pub struct Hud {
 impl Hud {
     /// `followed` is the question of a plan that stays on the screen, or null.
     pub fn refresh(&mut self, door: &dyn Door, followed: &Value, now: f64) {
+        self.looked = now;
         self.plan = if followed.is_null() { Value::Null } else { door.ask(followed) };
         let lesson = door.ask(&json!({"ask": "lesson"}));
         let new = lesson["unlock"] != self.lesson["unlock"];
@@ -78,7 +79,7 @@ impl Hud {
         let screen = ui.ctx().content_rect();
         self.fight.show(&p, kit, screen, now);
         self.signs(&p, kit, screen, wide.unwrap_or(USUAL_WIDE) as f32);
-        self.lines(&p, screen);
+        self.news.show(&p, &self.talk, self.looked, screen, now);
         self.leaf(&p, kit, play, screen, now);
         self.season(&p, kit, screen);
         self.expedition(&p, kit, screen);
@@ -138,24 +139,12 @@ impl Hud {
         }
     }
 
-    /// What the team said a moment ago, low on the left.
-    fn lines(&self, p: &Painter, screen: Rect) {
-        let new: Vec<&Value> = list(&self.talk["lines"]).iter().filter(|l| num(&l["age"]) < SAID_STAYS).collect();
-        for (n, line) in new.iter().rev().take(SAID_SHOWN).enumerate() {
-            let words = format!("{}: {}", text_of(&line["name"]), text_of(&line["text"]));
-            let galley = p.layout(words, Weight::Medium.font(SMALL), TEXT, SAID_WIDE);
-            let size = galley.size() + vec2(12.0, 6.0);
-            let at = pos2(screen.left() + 16.0, screen.bottom() - 150.0 - 40.0 * n as f32 - size.y);
-            p.rect_filled(Rect::from_min_size(at, size), 0.0, fine::DEEP.gamma_multiply(0.75));
-            p.galley(at + vec2(6.0, 3.0), galley, TEXT);
-        }
-    }
-
     /// A leaf from the notebook: the lesson and its tasks. After a while only the tasks stay.
     fn leaf(&self, p: &Painter, kit: &Kit, play: &Play, screen: Rect, now: f64) {
         let l = &self.lesson;
         let unlock = text_of(&l["unlock"]);
-        if unlock.is_empty() {
+        // Its tasks wait at home: on an expedition they would only point the wrong way.
+        if unlock.is_empty() || num(&self.expedition["ends_s"]) > 0.0 {
             return;
         }
         let w = &kit.words;

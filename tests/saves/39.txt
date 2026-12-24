@@ -1,6 +1,6 @@
 step 24003
-state hash ee098177d88d4eb7fbbcca3502e54aac
-sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 1, carts 2, raids 3, fights 1, finds 1, marks 1, blueprints 1, guests 1, calls 1, reports 1, people 1
+state hash 4134e0633ba2b24e22e0ce21f08032e6
+sections core 1, names 1, players 1, progress 1, building 1, site 1, animals 2, carts 3, raids 3, fights 1, finds 1, marks 1, blueprints 1, guests 1, calls 1, reports 1, people 1
 
 # True with every content
 epoch 1

@@ -80,7 +80,7 @@ namespace FFPerson
 		Here = {Yawed(W.Yaw), {float(W.X - AnchorX), float(W.Y), float(W.Z - AnchorZ)}};
 
 		Vec Pushed;
-		if (bStarted && W.Seat <= 0)
+		if (bStarted && W.Seat <= 0 && !W.bRows)
 		{
 			const Vec Was = Velocity;
 			Velocity = Velocity.To(Moved * (1 / Time), Ease(16, Time));
@@ -105,7 +105,7 @@ namespace FFPerson
 		Blend(Time);
 		Lean(Time, Turned, Pushed);
 		Trunk();
-		if (Mode.bRides) { FeetInAir(); Sit(); }
+		if (Mode.bRides) { FeetInAir(); Mode.bRows ? Row() : Sit(); }
 		else if (Mode.bClimbs) { Climb(); FeetInAir(); }
 		else if (Mode.bFlying) { FeetInAir(); }
 		else { FeetOnGround(Floor, Time); }
@@ -123,7 +123,8 @@ namespace FFPerson
 		const float Speed = Velocity.Flat();
 		Pace = Mode.bMoving ? Mix(Pace, Speed, Ease(5, Time)) : Speed; // hands differ between the clips, so not at once
 		const bool bWasInAir = Mode.bFlying, bFlew = bWasInAir || Mode.bClimbs;
-		Mode.bRides = W.Seat > 0;
+		Mode.bRows = W.bRows;
+		Mode.bRides = W.Seat > 0 || W.bRows;
 		Mode.bClimbs = W.What == Does::Climbing && !Mode.bRides;
 		Mode.bFlying = !W.bOnGround && !Mode.bRides && !Mode.bClimbs;
 		Mode.bCarries = !Mode.bClimbs && (W.bCarries || W.What == Does::Carrying);
@@ -748,6 +749,30 @@ namespace FFPerson
 			G.Toe = Here.R * FlatBall.R;
 			G.Ball = G.Ankle + Here.R * (FlatBall.P - FlatFoot.P);
 			BendLeg(Side, G, W.Seconds);
+		}
+	}
+
+	/// On the bench of the skiff, looking to its bow: feet on the boards ahead, a hand on each oar. The places are those of
+	/// `skiff` in Make/factory_parts/standin.py.
+	void PersonPose::Row()
+	{
+		constexpr float Bench = 0.45f, Back = -0.15f, Hips = 0.10f; // top and middle of the bench, and the hips above it
+		const Vec Pelvic = Now[M.KeyBone[Pelvis]].P;
+		MoveAll({-Pelvic.X, Bench + Hips - Pelvic.Y, Back - Pelvic.Z});
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const float Out = Side == 0 ? 1.f : -1.f;
+			const Place &FlatFoot = M.Rest[M.Leg[Side][Foot]], &FlatBall = M.Rest[M.Leg[Side][Ball]];
+			const Vec Sole = Vec{Out * 0.13f, 0.02f + FlatBall.P.Y, 0.47f};
+			Goal G;
+			G.Ball = Here * Sole;
+			G.Ankle = Here * (Sole + FlatFoot.P - FlatBall.P);
+			G.Foot = Here.R * FlatFoot.R;
+			G.Toe = Here.R * FlatBall.R;
+			BendLeg(Side, G, W.Seconds);
+			// The oar goes from its handle out over the rail and down to the water.
+			const Vec Handle{Out * 0.30f, 0.75f, 0.10f}, Blade{Out * 2.0f, 0.22f, 0.45f}, Along = (Handle - Blade).Unit();
+			HoldHand(Side, Handle - Along * 0.07f, Along);
 		}
 	}
 

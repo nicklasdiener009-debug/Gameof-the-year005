@@ -1,5 +1,5 @@
 {
-	"about": "The three quality levels of the game: ff.Quality 0, 1 and 2, in this order. Drafts until make.py costs --levels has measured them. Every level names the same settings, or switching would keep some of the one before. for says which computer has to draw every picture within goal_ms. A player who never chose (-1) gets the middle one; films and measurements then take Config/DefaultGameUserSettings.ini.",
+	"about": "The three quality levels of the game: ff.Quality 0, 1 and 2, in this order. Drafts until make.py costs --levels has measured them. Every level names the same settings, or switching would keep some of the one before. for says which computer has to draw every picture within goal_ms. ease is what the game changes in play, one step after the other, while the graphics chip is too slow, before it draws fewer pixels; every step names the same settings. A player who never chose (-1) gets the middle one; films and measurements then take Config/DefaultGameUserSettings.ini.",
 	"goal_ms": 16.6,
 	"levels": [
 		{
@@ -22,7 +22,11 @@
 				"r.ScreenPercentage": 65, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Nanite.MaxPixelsPerEdge": 1,
 				"r.DistanceFieldShadowing": 0, "r.StaticMeshLODDistanceScale": 1,
 				"r.Shadow.Virtual.MarkCoarsePagesDirectional": 0, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.PlainWater": 0, "ff.Factory.MovingShadows": 40, "ff.Factory.GoodsShadows": 20
-			}
+			},
+			"ease": [
+				{ "r.StaticMeshLODDistanceScale": 1.4, "r.Nanite.MaxPixelsPerEdge": 1.5, "sg.ShadowQuality": 2 },
+				{ "r.StaticMeshLODDistanceScale": 1.4, "r.Nanite.MaxPixelsPerEdge": 1.5, "sg.ShadowQuality": 1 }
+			]
 		},
 		{
 			"name": "high",

@@ -33,6 +33,7 @@ mod walker;
 mod why;
 mod work;
 
+pub use ff_animals::DECK_MM;
 pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_combat::FINE;
@@ -42,7 +43,7 @@ pub use ff_hands::{
 };
 pub use ff_protocol::{
     BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, RaidLoot,
-    RaidReport, SwordDoing, TeamNews, TeamShare, WallStoreSeen, BUILT_SQUARE_M,
+    RaidReport, SwordDoing, TeamNews, TeamShare, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
@@ -64,9 +65,10 @@ use ff_protocol::Swing;
 use ff_terrain::Map;
 use offline::Offline;
 use online::{Address, Online};
+use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use view::View;
 pub use why::{Beginning, Stands, Traces, Why};
 pub use work::Left;
@@ -136,6 +138,8 @@ pub struct Client {
     remark: Option<&'static str>,
     /// Where the player keeps blueprints, if anywhere.
     blueprints: Option<PathBuf>,
+    /// See `keep`.
+    theirs: Option<Arc<dyn Any + Send + Sync>>,
 }
 
 enum Source {
@@ -189,7 +193,15 @@ impl Client {
     pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
-        Self { view, source, address: String::new(), remark: None, blueprints: None, ways: Ways::default() }
+        Self {
+            view,
+            source,
+            address: String::new(),
+            remark: None,
+            blueprints: None,
+            theirs: None,
+            ways: Ways::default(),
+        }
     }
 
     /// Connects to a server, in the background: see `state`. `address` is what the server
@@ -224,7 +236,7 @@ impl Client {
         let view = View::new(content, land);
         let (place, address): (Address, _) = (address.parse()?, address.to_owned());
         let source = Source::Online(Box::new(Online::new(&view, place, name, team, token, code)?));
-        Ok(Self { view, source, address, remark: None, blueprints: None, ways: Ways::default() })
+        Ok(Self { view, source, address, remark: None, blueprints: None, theirs: None, ways: Ways::default() })
     }
 
     /// Append a destination in gate order. Each pack must match a server `--round-map`. Without
@@ -356,8 +368,26 @@ impl Client {
     }
 
     /// `host:port#fingerprint`, for friends who want to come, too. Empty without a server.
-    pub fn address(&self) -> &str {
-        &self.address
+    pub fn address(&self) -> String {
+        match self.address.split_once('#') {
+            Some((_, print)) if !self.view.places.is_empty() => format!("{}#{print}", self.view.places.join(",")),
+            _ => self.address.clone(),
+        }
+    }
+
+    /// Where the newest address of this server is noted as soon as it tells one, for whoever keeps
+    /// it for the next time. It moves now and then.
+    pub fn found(&self) -> Arc<Mutex<Option<String>>> {
+        self.view.found.clone()
+    }
+
+    /// Something of whoever made this client, for them to find again.
+    pub fn keep(&mut self, theirs: Arc<dyn Any + Send + Sync>) {
+        self.theirs = Some(theirs);
+    }
+
+    pub fn kept<T: Any>(&self) -> Option<&T> {
+        self.theirs.as_ref()?.downcast_ref()
     }
 
     /// The server is on this computer, and others find it under another address.
@@ -475,6 +505,14 @@ impl Client {
         std::mem::take(&mut self.view.notes)
     }
 
+    /// Tells everything that stands once more, for a listener that comes later.
+    pub fn tell_built_again(&mut self) {
+        let all = self.view.building.all();
+        let told =
+            all.map(|(entity, b)| Note::Built { entity, team: b.team, shape: b.shape.clone() }).collect::<Vec<_>>();
+        self.view.notes.extend(told);
+    }
+
     /// The own body, already where the player wants it to be.
     pub fn me(&self) -> Me {
         self.view.me()
@@ -581,6 +619,14 @@ impl Client {
         &self.view.carts
     }
 
+    /// Where one of them drives, with the tick it is at each point; nothing in a game without them.
+    pub fn cart_way(&self, cart: EntityId) -> &[(u64, Pos)] {
+        match &self.source {
+            Source::Offline(_) => &[],
+            Source::Online(s) => s.cart_way(cart),
+        }
+    }
+
     /// Barter offers of all teams, by yard.
     pub fn offers(&self) -> &BTreeMap<EntityId, ff_protocol::OfferSeen> {
         &self.view.offers
@@ -620,11 +666,14 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe};
+        use PlayerCommand::{
+            AssignCart, CallHorse, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe,
+        };
         let needs_server = matches!(
             command,
             SetRoute { .. }
                 | AssignCart { .. }
+                | CallHorse {}
                 | OfferTrade { .. }
                 | RobCart { .. }
                 | RobStore { .. }

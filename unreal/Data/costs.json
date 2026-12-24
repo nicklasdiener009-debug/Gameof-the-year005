@@ -65,18 +65,13 @@
 		{"name": "older smoothing and all that at resolution 55", "set": {"sg.GlobalIlluminationQuality": 1, "sg.ShadowQuality": 1, "sg.EffectsQuality": 1, "r.ScreenPercentage": 55, "r.Nanite": 1, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.DistanceFieldShadowing": 0}}
 	],
 	"steps": {
-		"from": "middle", "also": {"ShowFlag.DynamicShadows": 2, "r.Nanite.ComputeRasterization": 1, "r.Nanite.MeshShaderRasterization": 1, "r.Nanite.MinPixelsPerEdgeHW": 32},
+		"from": "middle", "also": {},
 		"sets": [
 			{"name": "usual", "set": {}},
-			{"name": "no small plants", "set": {"ff.Land.Plants": 0}},
-			{"name": "no small plants and no shadows", "set": {"ff.Land.Plants": 0, "ShowFlag.DynamicShadows": 0}},
-			{"name": "Nanite only by the hardware", "set": {"r.Nanite.ComputeRasterization": 0}},
-			{"name": "Nanite without mesh shaders", "set": {"r.Nanite.MeshShaderRasterization": 0}},
-			{"name": "Nanite more by software", "set": {"r.Nanite.MinPixelsPerEdgeHW": 128}},
-			{"name": "Nanite twice as coarse", "set": {"r.Nanite.MaxPixelsPerEdge": 2}},
-			{"name": "trees flat from nearer", "set": {"foliage.LODDistanceScale": 0.67}},
-			{"name": "plants thinner and less far", "set": {"ff.Land.Plants": 0.7, "ff.Land.Reach": 0.7}},
-			{"name": "shadows one worse", "set": {"sg.ShadowQuality": 1}}
+			{"name": "one step lighter", "ease": 1, "set": {}},
+			{"name": "two steps lighter", "ease": 2, "set": {}},
+			{"name": "two steps and fewer pixels", "ease": 2, "set": {"r.ScreenPercentage": 55}},
+			{"name": "two steps and fewest pixels", "ease": 2, "set": {"r.ScreenPercentage": 45.5}}
 		]
 	},
 	"places": {
@@ -109,6 +104,15 @@
 		"factory": { "sample": 40000, "views": [
 			{ "name": "factory-between", "eye": [606, 1.7, 3234], "on": [601, 1.2, 3180] },
 			{ "name": "factory-above", "eye": [600, 35, 3290], "on": [600, 0, 3140] }
-		] }
+		], "steps": {
+			"from": "middle", "also": {"r.ForceLOD": -1},
+			"sets": [
+				{"name": "usual", "set": {}},
+				{"name": "one step lighter", "ease": 1, "set": {}},
+				{"name": "two steps lighter", "ease": 2, "set": {}},
+				{"name": "next shape from half as far", "set": {"r.StaticMeshLODDistanceScale": 2}},
+				{"name": "only the farthest shapes", "set": {"r.ForceLOD": 3}}
+			]
+		} }
 	}
 }

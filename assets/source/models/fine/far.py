@@ -21,7 +21,8 @@ A machine's far_shapes.py holds, or for a small piece a class in it that has the
     MARKS    {empty point in the model: its name in the file}, all others are left out
     POINTS   {name: (place, extras)} openings, the way of the goods, slots
     SIZE, GRID   width of the pictures, 2048 unless told; how fine the rays lie that tell what can be seen, 1 for a machine
-    LEVELS   {level: (draw(d), triangles in all, thinning of rows, how far a bar's middle line may move)}
+    LEVELS   {level: (draw(d), triangles in all, thinning of rows, how far a bar's middle line may move)}; draw None:
+             the large masses are not written by hand but found in the model, see masses()
 """
 import argparse
 import heapq
@@ -38,6 +39,7 @@ import bmesh  # only there once bpy is
 import meshoptimizer
 import numpy as np
 from mathutils import Matrix, Vector
+from scipy import ndimage
 from mathutils.bvhtree import BVHTree
 
 HERE = Path(__file__).resolve().parent
@@ -48,6 +50,9 @@ import moves  # noqa: E402
 
 SIZE = 2048
 FINE = {1: 1.0, 2: .5, 3: .36}      # how finely the picture shows each level, against level 1
+# What may be missing in a level that is not written by hand, see lost(): up to the first its parts by themselves do,
+# beyond that a skin round the masses is made, and beyond the second even that is refused.
+GAPS, HOLES = {1: .1, 2: .25}, {1: .2, 2: .35}
 GLOW = 5.0                          # strength of the glow where its picture is white
 V = Vector
 
@@ -270,6 +275,152 @@ class Draw:
 
 # ------------------------------------------------------------------------------------------------ parts by themselves
 
+def nets(solid):
+    """The surface between full and empty cells of a grid, as points in cells and triangles that face outwards."""
+    solid = np.pad(solid, 1).astype("i1")
+    corners = [solid[x:solid.shape[0] - 1 + x, y:solid.shape[1] - 1 + y, z:solid.shape[2] - 1 + z] for x in (0, 1) for y in (0, 1) for z in (0, 1)]
+    full = sum(corners)
+    cells = np.argwhere((full > 0) & (full < 8))
+    number = np.full(full.shape, -1, "i4")
+    number[tuple(cells.T)] = np.arange(len(cells))
+    # a point lies in the middle of the crossings of its cell
+    sums, count = np.zeros((len(cells), 3)), np.zeros(len(cells))
+    here = [c[tuple(cells.T)] for c in corners]
+    for a in range(8):
+        for axis, bit in enumerate((4, 2, 1)):
+            if not a & bit:
+                cross = here[a] != here[a | bit]
+                place = np.array([a >> 2 & 1, a >> 1 & 1, a & 1], "f8")
+                place[axis] = .5
+                sums[cross] += place
+                count += cross
+    points = cells + sums / count[:, None] - .5
+    faces = []
+    for axis in range(3):
+        u, v = (axis + 1) % 3, (axis + 2) % 3
+        step = np.diff(solid, axis=axis)
+        at = np.argwhere(step != 0)
+        out = step[tuple(at.T)] < 0             # full before, empty after: faces along the axis
+        quad = []
+        for du, dv in ((1, 1), (0, 1), (0, 0), (1, 0)):
+            c = at.copy()
+            c[:, u] -= du
+            c[:, v] -= dv
+            quad.append(number[tuple(c.T)])
+        a, b, c, d = quad
+        for one, two, three in ((a, b, c), (a, c, d)):
+            faces.append(np.where(out[:, None], np.stack([one, two, three], -1), np.stack([one, three, two], -1)))
+    return points, np.concatenate(faces)
+
+
+def masses(full):
+    """The large masses of the model as one closed skin: roofs, walls, shafts and drums, also where they consist of a
+    thousand tiles or bricks. Thin things that stand by themselves are left to by_themselves()."""
+    cell = float(np.clip((full.high - full.low).max() / 110, .02, .05))
+    cell = max(cell, (full.high - full.low).max() / 220)
+    a, b, c = (full.points[full.tris[:, k]] for k in range(3))
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+    dice = np.random.default_rng(7)
+    of = np.repeat(np.arange(len(area)), np.ceil(area / cell ** 2 * 6).astype(int) + 1)
+    u, v = np.sqrt(dice.random(len(of))), dice.random(len(of))
+    spots = a[of] * (1 - u)[:, None] + b[of] * (u * (1 - v))[:, None] + c[of] * (u * v)[:, None]
+    base, wide = full.low - 4 * cell, 9
+    grid = np.zeros(np.ceil((full.high - full.low) / cell).astype(int) + 9, bool)
+    grid[tuple(((spots - base) / cell).astype(int).T)] = True
+    grid = ndimage.binary_closing(grid, np.ones((3, 3, 3)))
+    grid = ndimage.binary_fill_holes(grid)
+    # A sheet or a lump has much round each of its cells, a thin bar has little.
+    core = grid & (ndimage.uniform_filter(grid.astype("f4"), wide, mode="constant") * wide ** 3 > 1.15 * wide ** 2)
+    grid &= ndimage.binary_dilation(core, np.ones((3, 3, 3)), iterations=3)
+    names, count = ndimage.label(grid, np.ones((3, 3, 3)))
+    size = np.bincount(names.ravel())
+    size[0] = 0
+    grid = (size > 96)[names]
+    points, faces = nets(grid)
+    points = points * cell + base
+    pairs = np.concatenate([faces[:, (0, 1)], faces[:, (1, 2)], faces[:, (2, 0)]])
+    for _ in range(4):                      # without the steps of the grid, so that a flat roof stays flat
+        sums, count = np.zeros_like(points), np.bincount(pairs[:, 0], minlength=len(points))
+        for k in range(3):
+            sums[:, k] = np.bincount(pairs[:, 0], points[pairs[:, 1], k], minlength=len(points))
+        points = np.where(count[:, None] > 0, sums / np.maximum(count, 1)[:, None], points)
+    a, b, c = (points[faces[:, k]] for k in range(3))
+    normal = np.cross(b - a, c - a)
+    under = (normal[:, 2] < -.9 * np.linalg.norm(normal, axis=1)) & (np.maximum(np.maximum(a[:, 2], b[:, 2]), c[:, 2]) < full.low[2] + .15)
+    return points.astype("f4"), faces[~under].astype("u4")
+
+
+def add_masses(full, d, skin, most):
+    """Draws the skin of masses() with at most so many triangles."""
+    points, faces = skin
+    if not len(faces):
+        return
+    error = (.02, .05, .1)[d.level - 1]
+    out = np.zeros(faces.size, "u4")
+    while True:
+        got = meshoptimizer.simplify(out, np.ascontiguousarray(faces.reshape(-1)), np.ascontiguousarray(points), target_index_count=0, target_error=error,
+                                     options=meshoptimizer.SIMPLIFY_ERROR_ABSOLUTE | meshoptimizer.SIMPLIFY_PRUNE)
+        if got // 3 <= most or error > 4:
+            break
+        error *= 1.15
+    print(f"level {d.level}: masses {got // 3} triangles, {error:.3f} m off", flush=True)
+    if got:
+        used, back = np.unique(out[:got], return_inverse=True)
+        faces, stood = back.reshape(-1, 3), points[used].astype("f8")
+        points = stood.copy()
+        for i, p in enumerate(points):      # the grid stands a little outside: back onto the model
+            place, _, _, _ = full.tree.find_nearest(V(p), .12)
+            if place:
+                points[i] = place
+
+        def normals(points):
+            n = np.cross(points[faces[:, 1]] - points[faces[:, 0]], points[faces[:, 2]] - points[faces[:, 0]])
+            return n / np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+        before = normals(stood)
+        for _ in range(20):                 # but not where that would turn a face over or far round
+            turned = (normals(points) * before).sum(1) < .7
+            if not turned.any():
+                break
+            points[faces[turned]] = stood[faces[turned]]
+        d.mesh(points, faces, reach=max(.2, error * 1.6), deep=.15 + error)
+
+
+def lost(full, d):
+    """What share of the model, seen from afar from all round, is missing in this level or shows only what lies far
+    behind it: holes in roofs, a chimney without its shaft."""
+    shapes = [s for s in d.shapes if s["node"] == d.node or d.level == 1]
+    shift = np.cumsum([0] + [len(s["points"]) for s in shapes[:-1]])
+    tree = BVHTree.FromPolygons(np.concatenate([s["points"] for s in shapes]).tolist(), np.concatenate([s["faces"] + k for s, k in zip(shapes, shift)]).tolist(), all_triangles=True)
+
+    def first(tree, eye, way):          # a face seen from behind is not drawn
+        run = 0
+        for _ in range(12):
+            place, normal, _, far = tree.ray_cast(eye + way * run, way)
+            if place is None:
+                return None
+            run += far + .002
+            if normal.dot(way) < 0:
+                return run
+        return None
+    middle, wide = V((full.low + full.high) / 2), float(np.linalg.norm(full.high - full.low)) / 2
+    shown = gone = 0
+    for height in (.15, .6):
+        for k in range(8):
+            a = 2 * math.pi * (k + .3) / 8
+            back = V((math.cos(a) * math.cos(height), math.sin(a) * math.cos(height), math.sin(height)))
+            side = V((-math.sin(a), math.cos(a), 0))
+            up = back.cross(side)
+            for i in np.linspace(-wide, wide, 60):
+                for j in np.linspace(-wide, wide, 60):
+                    eye = middle + back * (wide + 1) + side * i + up * j
+                    want = first(full.tree, eye, -back)
+                    if want is not None:
+                        got = first(tree, eye, -back)
+                        shown += 1
+                        gone += got is None or got > want + max(.25, wide * .06)
+    return gone / max(1, shown)
+
+
 def middle_line(points, tris):
     """The middle line of a long thin part and its size across it, or None if it is no such part.
     Gives (path, wide, high, across)."""
@@ -471,7 +622,9 @@ def by_themselves(full, d, seen, budget, thin, bend, own):
 # ------------------------------------------------------------------------------------------------ pictures
 
 def placed_charts(shapes):
-    """Gives every chart its place in the picture: long flat rectangles on shelves. Sets shape["uv"]."""
+    """Gives every chart its place in the picture: long flat rectangles on shelves. Sets shape["uv"]. The picture gets
+    twice as wide if a metre of level 1 would have fewer than 20 pixels."""
+    global SIZE
     charts = []
     for shape in shapes:
         shape["uv"] = np.zeros((len(shape["faces"]), 3, 2))
@@ -484,23 +637,31 @@ def placed_charts(shapes):
             if size[0] < size[1]:           # lie down, without mirroring
                 uv, size = np.stack([uv[..., 1], 1 - uv[..., 0]], -1), size[::-1]
             charts.append((shape, faces, uv, size * FINE[shape["level"]] * shape["fine"]))
-    sizes, low, high, best = np.array([c[3] for c in charts]), 5.0, 900.0, None
-    pad = 5
-    for _ in range(16):
-        scale = (low + high) / 2
-        pixels = np.ceil(np.clip(sizes * scale, (6, 3), SIZE - 2 * pad)).astype(int) + 1
-        x, y, shelf, places = pad, pad, 0, np.zeros((len(charts), 2), int)
-        for k in np.lexsort((-pixels[:, 0], -pixels[:, 1])):
-            w, h = pixels[k]
-            if x + w + pad > SIZE:
-                x, y, shelf = pad, y + shelf + pad, 0
-            shelf = max(shelf, h)
-            places[k] = x, y
-            x += w + pad
-        if y + shelf + pad <= SIZE:
-            low, best = scale, (pixels, places)
-        else:
-            high = scale
+    sizes, best = np.array([c[3] for c in charts]), None
+    for pad in (5, 3, 2):                   # closer together if there are too many
+        if best:
+            break
+        low, high = 1.0, 900.0
+        for _ in range(18):
+            scale = (low + high) / 2
+            pixels = np.ceil(np.clip(sizes * scale, (6, 3), SIZE - 2 * pad)).astype(int) + 1
+            x, y, shelf, places = pad, pad, 0, np.zeros((len(charts), 2), int)
+            for k in np.lexsort((-pixels[:, 0], -pixels[:, 1])):
+                w, h = pixels[k]
+                if x + w + pad > SIZE:
+                    x, y, shelf = pad, y + shelf + pad, 0
+                shelf = max(shelf, h)
+                places[k] = x, y
+                x += w + pad
+            if y + shelf + pad <= SIZE:
+                low, best = scale, (pixels, places)
+            else:
+                high = scale
+    if SIZE < 2048 and (not best or low < 20):
+        SIZE *= 2
+        return placed_charts(shapes)
+    if not best:
+        raise SystemExit(f"{len(charts)} pieces do not fit in a picture of {SIZE}")
     pixels, places = best
     for (shape, faces, uv, _), size, place in zip(charts, pixels, places):
         shape["uv"][faces] = (place + .5 + uv * (size - 1)) / SIZE
@@ -682,6 +843,7 @@ def spread(picture, good):
 def save(out, folder, name):
     good = out["good"]
     colour, orm, glow, normal = (spread(out[k][..., :3], good) for k in ("colour", "orm", "glow", "normal"))
+    normal[normal[..., 2] < .72] = .5, .5, 1    # more than about 64 degrees off its face: would be black, so plain
     orm = np.stack([1 - np.clip(orm[..., 0], 0, 1) * .8, orm[..., 1], orm[..., 2]], -1)
 
     def srgb(c):
@@ -811,25 +973,41 @@ def far(out, areas, name, folder, surfaces):
     close = full.seen(.014 * grid, (.9, 1.7, 3.2, 5.2), 14, near=True)
     told(f"{len(full.parts)} parts, {len(full.tris)} triangles")
 
-    drawings = {}
+    drawings, skin = {}, None
     for level, (draw, budget, thin, bend) in shapes_of.LEVELS.items():
-        d = Draw(level)
-        draw(d)
-        if budget:
-            told(f"level {level}: {d.count()} triangles drawn by hand")
-            own = shapes_of.OWN if level == 1 else {}
-            if level == 1:
-                for node, most in own.items():
-                    d.node = node
-                    if most > 0:
-                        by_themselves(full, d, afar, most - d.count(node), 1, bend, own)
-                    elif most < 0:      # a simple outline round the whole node
-                        used = np.unique(np.concatenate([p["tris"] for p in full.parts if p["node"] in (node, *shapes_of.INSIDE.get(node, ()))]))
-                        hull(d, full.points[used], -most)
-                d.node = ""
-            by_themselves(full, d, afar, budget - d.count(), thin, bend, own)
+        found = []
+        for skinned in (False, True):
+            d = Draw(level)
+            if draw:
+                draw(d)
+            elif skinned or level == 3:
+                skin = skin or masses(full)
+                add_masses(full, d, skin, budget if level == 3 else budget * .6)
+                if not d.shapes:            # a thin thing without masses, for the horizon
+                    d.box(tuple(full.low), tuple(full.high), "d", reach=.3, deep=1.0) if level == 3 else None
+            if budget and level < 3:
+                told(f"level {level}: {d.count()} triangles before the parts by themselves")
+                own = shapes_of.OWN if level == 1 else {}
+                if level == 1:
+                    for node, most in own.items():
+                        d.node = node
+                        if most > 0:
+                            by_themselves(full, d, afar, most - d.count(node), 1, bend, own)
+                        elif most < 0:      # a simple outline round the whole node
+                            used = np.unique(np.concatenate([p["tris"] for p in full.parts if p["node"] in (node, *shapes_of.INSIDE.get(node, ()))]))
+                            hull(d, full.points[used], -most)
+                    d.node = ""
+                by_themselves(full, d, afar, budget - d.count(), thin, bend, own)
+            if draw or level == 3:
+                break
+            found.append((lost(full, d), skinned, d))
+            if found[-1][0] <= GAPS[level]:
+                break
+        share, _, d = min(found, default=(0, False, d))     # thin wires do better without a skin
         drawings[level] = d
         told(f"level {level}: {d.count()} triangles")
+        if found and share > HOLES[level]:
+            raise SystemExit(f"level {level} misses {share:.0%} of what level 0 shows, at most {HOLES[level]:.0%} is allowed")
     shapes = [s for d in drawings.values() for s in d.shapes]
     placed_charts(shapes)
     folder.mkdir(parents=True, exist_ok=True)

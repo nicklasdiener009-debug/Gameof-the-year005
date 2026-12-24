@@ -3,7 +3,7 @@ makes the four levels and checks that the importer takes them.
 
     python game.py WORK TO ID...          WORK keeps the built areas and can be thrown away; TO gets TO/<id>/
 
-FF_SURFACES as for make.py. A machine without a far_shapes.py of its own gets one made from its size.
+FF_SURFACES as for make.py. A machine without a far_shapes.py of its own gets the usual one, see parts/auto_far.py.
 The areas of a machine are its files with a `make()`, without the higher levels and the stand-ins for pictures.
 """
 import ast
@@ -82,19 +82,12 @@ def far_child(work, to, machine, coarse):
     far.make.fetch = fetched
 
     if not (HERE / machine / "far_shapes.py").exists():
-        things = fetch(work, areas(machine))
-        points = [t.matrix_world @ far.Vector(c) for t in things if t.type == "MESH" for c in t.bound_box]
-        low, high = ([f(p[i] for p in points) for i in range(3)] for f in (min, max))
-        middle = (low[2] + high[2]) / 2
-        boxes = [(tuple(low), (high[0], high[1], middle)),
-                 (tuple(low[i] * .7 + high[i] * .3 for i in (0, 1)) + (middle,), tuple(low[i] * .3 + high[i] * .7 for i in (0, 1)) + (high[2],))]
-
         class Marks(dict):
             def get(self, name, default=None):
                 return name if name.startswith(("port_", "way_", "slot_", "fire_", "smoke_", "steam_", "sparks_", "dust_", "light_", "gauge_")) else default
         shapes = types.ModuleType(machine + ".far_shapes")
         shapes.__dict__.update(SIZE=auto_far.SIZE, GRID=auto_far.GRID, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=auto_far.near,
-                               LEVELS=auto_far.levels(*boxes))
+                               LEVELS=auto_far.levels())
         importlib.import_module(machine)
         sys.modules[shapes.__name__] = shapes
 

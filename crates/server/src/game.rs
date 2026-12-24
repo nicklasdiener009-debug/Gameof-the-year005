@@ -41,6 +41,12 @@ wire_enum! {
         /// A raider of another world comes in, or comes back. `token` is the hash of their
         /// ticket.
         5 Visit { raid: u64, name: String, trip: TripId, goods: BTreeMap<ItemId, u64>, token: [u8; 32], run: u64 },
+        /// The owner sends somebody out: nobody has the key to this name any more, and the team gets
+        /// another code. Who comes with both is this player from then on.
+        6 Vacate { name: String, code: JoinCode },
+        /// This token opens the name from now on. The server has checked that it may: at home the name was
+        /// vacated and the code was right, and a round goes by what home says.
+        7 Key { name: String, token: [u8; 32] },
     }
 }
 
@@ -59,6 +65,9 @@ wire_struct! {
         pub answers: Vec<Answered>,
     }
 }
+
+/// The hash of no token: the name waits for whoever comes with the code of its team.
+const NOBODY: [u8; 32] = [0; 32];
 
 /// Visitors are noted beside the players of this world under a key that no name can be.
 const VISITOR: char = '\u{1}';
@@ -162,7 +171,20 @@ impl Game {
 
     /// Does this name belong to somebody with another token?
     pub fn is_somebody_else(&self, name: &str, token: &[u8; 32]) -> bool {
-        self.people.get(name).is_some_and(|p| p.token != *token)
+        self.people.get(name).is_some_and(|p| p.token != *token && p.token != NOBODY)
+    }
+
+    /// Is there a player of this name who comes in by their token alone?
+    pub fn has_key(&self, name: &str) -> bool {
+        self.people.get(name).is_some_and(|p| p.token != NOBODY)
+    }
+
+    pub(crate) fn people(&self) -> impl Iterator<Item = (&str, &Person)> {
+        self.people.iter().filter(|(name, _)| !is_visitor(name)).map(|(name, p)| (name.as_str(), p))
+    }
+
+    fn team_of(&self, name: &str) -> Option<TeamId> {
+        Some(self.world.players().get(self.people.get(name)?.player)?.team)
     }
 
     /// May this player come in? Asked before anything is noted, so that strangers don't
@@ -171,8 +193,17 @@ impl Game {
         if self.is_somebody_else(name, token) {
             return Err(No::NotYou);
         }
-        if self.people.contains_key(name) {
+        if self.has_key(name) {
             return Ok(());
+        }
+        if self.people.contains_key(name) {
+            // Sent out, or on a new computer. The place in the team is still theirs.
+            let right = self.team_of(name).and_then(|team| self.codes.get(&team));
+            return match code {
+                Some(code) if code.is_empty() => Err(No::NotYou),
+                Some(code) if Some(code) != right => Err(No::WrongCode),
+                _ => Ok(()),
+            };
         }
         if !ff_players::good_name(name) {
             return Err(No::BadName);
@@ -266,15 +297,27 @@ impl Game {
                     return Err(Refusal::NotYours {});
                 }
                 // Whoever is known stays in their team, whatever they ask for.
-                let known = self.people.get(name).and_then(|p| self.world.players().get(p.player));
-                let team = known.map_or(*team, |p| p.team);
+                let team = self.team_of(name).unwrap_or(*team);
                 let join = ServerCommand::Join { name: name.clone(), team };
                 let player = self.world.apply(&Command::Server { command: join })?.ok_or(Refusal::Invalid {})?;
                 let new = Person { player, token: *token, run: *run, done_by: *run, done: 0, answers: vec![] };
-                self.people.entry(name.clone()).or_insert(new).run = *run;
+                let person = self.people.entry(name.clone()).or_insert(new);
+                (person.token, person.run) = (*token, *run);
                 if let Some(code) = code {
                     self.codes.entry(team).or_insert_with(|| code.clone());
                 }
+                Ok(())
+            }
+            Entry::Vacate { name, code } => {
+                let team = self.team_of(name);
+                self.people.get_mut(name).ok_or(Refusal::Invalid {})?.token = NOBODY;
+                if let Some(old) = team.and_then(|team| self.codes.get_mut(&team)) {
+                    *old = code.clone();
+                }
+                Ok(())
+            }
+            Entry::Key { name, token } => {
+                self.people.get_mut(name).ok_or(Refusal::Invalid {})?.token = *token;
                 Ok(())
             }
             Entry::Move { player, command } => self.act(*player, command),
