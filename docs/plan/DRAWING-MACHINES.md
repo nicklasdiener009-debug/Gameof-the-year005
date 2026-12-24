@@ -1,6 +1,6 @@
 # How the new machines are drawn (plan, 2026-12-22)
 
-For the machines in `docs/decisions/depth.md`. Plans only: their data and rules don't exist yet. Model threads can build to the states and parts named here.
+For the machines in `docs/decisions/depth.md`. Their data and rules are in the game, but for the Treadwheel Crane. `crates/client-lib/src/looks.rs` chooses the state; model threads build to the names here.
 
 ## What already works
 - Goods in and out along marked ways, so they are seen going in and coming out.
@@ -13,20 +13,20 @@ Content ids are expected to be the names in lower case with underscores (`charco
 
 | Machine | What one sees | States | Needs |
 |---|---|---|---|
-| Charcoal Clamp | earth mound, smoke for the whole batch, opened when done | `banked burning drawn` | state from progress (drawing only) |
+| Charcoal Clamp | earth mound, smoke for the whole batch, opened when done | `banked burning drawn` | built: from progress |
 | Ore Washer | tumbling drum, water in a slit, mud pile | ordinary | liquid on a machine, not only pipes and tanks |
-| Tunnel Oven | arched tunnel, goods ride through, glow grows | `cold warm hot` | the oven's warmth |
-| Waste-Heat Forge | forge with a duct to its neighbour, duct glows | `alone heated` | whether it is built against a burning furnace |
+| Tunnel Oven | arched tunnel, goods ride through, glow grows | `cold warm hot` | built: `warm_pct` of the client's site |
+| Waste-Heat Forge | forge with a duct to its neighbour, duct glows | `alone heated` | built: speed from its neighbours |
 | Rendering Vat | open vat, paddle, coloured liquid | ordinary | liquid on a machine |
 | Millpond Wheel | pond with a level, wheel, sluice gate | `filling surging` | water level and surge |
 | Treadwheel Crane | large treadwheel, rope, a load lifted in one go | `idle lifting` (table with `runs: state`) | who drives it (ox is drawn like a horse) |
-| Glasshouse | glass roof, beds that green in steps | `bare sprouting grown` | progress (drawing only) |
+| Glasshouse | glass roof, beds that green in steps | `bare sprouting grown` | built: from progress |
 | Deep Shaft | headframe, bucket, water that rises when not pumped | `working flooded` | whether water stops it |
-| Fractionating Tower | tall column, one tap per product, the chosen one open | `first second third` | the chosen product |
-| Pattern Loom | loom with a turning card drum | `first second third` | which recipe is running |
+| Fractionating Tower | tall column, one tap per product, the chosen one open | `first second third` | built: from the recipe |
+| Pattern Loom | loom with a turning card drum | `first second third` | built: its place in the pattern |
 | Clockwork Assembler | several inlets with flags, arms that wait | ordinary (flags use `signal`) | which inlet is empty |
 
-States from progress or the chosen recipe need only `crates/client-lib` to call `Scene::becomes`; warmth, neighbour heat, pond level and water need a number from the simulation, told with each nearby machine.
+Asked every ten ticks, and more than the near list only for the kinds that need it. A model without the word stays as it is. Still open: the pond's surge and a flooded shaft.
 
 ## Guild and tiers
 A machine shows whose craft it carries and its tier as small fixed parts: states cannot hold both at once with the working state. Plan: a separate small piece per guild and per tier, drawn at a mark on the model (`badge_1`), left out in far squares like lights.
