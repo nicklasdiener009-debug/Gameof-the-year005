@@ -106,7 +106,7 @@ fn rival_regions_can_exchange_their_import_lots_at_the_yards() {
     let incoming = stock(&mut s, b, theirs, east.export, offer.give);
     s.act(b, P::OfferTrade { yard: theirs, offer: Some(offer) });
     s.until(10, "regional offer", |s| s.players[a].client.offers().get(&theirs).is_some_and(|o| o.barter == offer));
-    let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![] };
+    let stop = |yard, load, only| RouteStop { yard, load, only, via: vec![], wait: None };
     let stops = vec![
         stop(mine, true, Some(offer.want.item)),
         stop(theirs, false, None),
