@@ -7,7 +7,10 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture.h"
 #include "Engine/World.h"
@@ -15,15 +18,27 @@
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "UnrealClient.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogFFSky, Log, All);
 
 namespace
 {
+	/// Seconds after the world is uncovered until the first look at it, between two while it is black, and until the last one.
+	constexpr float LookFirst = 1.5f, LookAgain = 2.f, LookLast = 15.f;
+	/// Of 255. The palette leaves no place this dark, not even at night, so a whole picture of it is a fault.
+	constexpr uint8 AsBlack = 2;
+	/// How many things Help() can try.
+	constexpr int32 Helps = 4;
+
 	// Radius of the sky in centimetres: 100 km, the land is 8 km wide.
 	constexpr double SkyFar = 1.0e7;
 
@@ -209,14 +224,8 @@ bool AFFSky::Read(const TSharedPtr<FJsonObject>& Light)
 	P.BloomIntensity = Light->GetNumberField(TEXT("bloom"));
 	P.bOverride_VignetteIntensity = true;
 	P.VignetteIntensity = Light->GetNumberField(TEXT("vignette"));
-	if (UTexture* Palette = LoadObject<UTexture>(nullptr, TEXT("/Game/Made/Sky/T_palette.T_palette")))
-	{
-		P.bOverride_ColorGradingLUT = true;
-		P.ColorGradingLUT = Palette;
-		P.bOverride_ColorGradingIntensity = true;
-		P.ColorGradingIntensity = 1.f;
-	}
-	else
+	Palette = LoadObject<UTexture>(nullptr, TEXT("/Game/Made/Sky/T_palette.T_palette"));
+	if (!Palette)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("No palette: Make/sky.py has not run."));
 	}
@@ -316,9 +325,130 @@ float AFFSky::Roofed() const
 	return FFMood::Smooth(0.3f, 0.9f, float(Under) / (Cells * Cells));
 }
 
+void AFFSky::Colours()
+{
+	bool bThere = Palette && !bNoPalette && Palette->GetResource() && !Palette->HasPendingInitOrStreaming();
+#if WITH_EDITOR
+	// Only the editor makes pictures ready while it runs.
+	bThere = bThere && !Palette->IsDefaultTexture();
+#endif
+	FPostProcessSettings& P = Picture->Settings;
+	if (bThere == bool(P.bOverride_ColorGradingLUT))
+	{
+		return;
+	}
+	P.bOverride_ColorGradingLUT = bThere;
+	P.ColorGradingLUT = bThere ? Palette.Get() : nullptr;
+	P.bOverride_ColorGradingIntensity = bThere;
+	P.ColorGradingIntensity = bThere ? 1.f : 0.f;
+}
+
+void AFFSky::Look(float Seconds)
+{
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const APlayerCameraManager* Camera = Player ? Player->PlayerCameraManager.Get() : nullptr;
+	// Films and measurements take their pictures themselves.
+	if (!Camera || !GEngine || !GEngine->GameViewport || GIsDumpingMovie || FApp::IsBenchmarking())
+	{
+		return;
+	}
+	if (Camera->bEnableFading && Camera->FadeAmount > 0.f)
+	{
+		Open = 0.f;
+		LookAt = LookFirst;
+		Good = Tried = 0;
+		return;
+	}
+	Open += Seconds;
+	if (LookAt <= 0.f || Open < LookAt || Looking.IsValid() || FScreenshotRequest::IsScreenshotRequested())
+	{
+		return;
+	}
+	Looking = UGameViewportClient::OnScreenshotCaptured().AddUObject(this, &AFFSky::Looked);
+	FScreenshotRequest::RequestScreenshot(false);
+}
+
+void AFFSky::Looked(int32 Width, int32 Height, const TArray<FColor>& Drawn)
+{
+	UGameViewportClient::OnScreenshotCaptured().Remove(Looking);
+	Looking.Reset();
+	int32 Brightest = 0;
+	// Every pixel would take longer than it is worth.
+	for (int32 i = 0; i < Drawn.Num(); i += 37)
+	{
+		Brightest = FMath::Max3(Brightest, int32(Drawn[i].G), FMath::Max(int32(Drawn[i].R), int32(Drawn[i].B)));
+	}
+	if (Drawn.IsEmpty() || Brightest > AsBlack)
+	{
+		UE_LOG(LogFFSky, Display, TEXT("The world is seen: brightest %d of 255, %d x %d, after %.1f s, %d things tried."), Brightest, Width, Height, Open, Tried);
+		LookAt = ++Good > 1 ? 0.f : LookLast;
+		return;
+	}
+	Good = 0;
+	UE_LOG(LogFFSky, Warning, TEXT("The world is drawn black after %.1f s. Palette there: %d, exposure %f, sun %f, sky light %f."), Open,
+		int32(Picture->Settings.bOverride_ColorGradingLUT), Picture->Settings.AutoExposureBias, Sun->Intensity, SkyLight->Intensity);
+	if (Tried >= Helps)
+	{
+		UE_LOG(LogFFSky, Error, TEXT("The world stays black, whatever is tried."));
+		LookAt = 0.f;
+		return;
+	}
+	Help();
+	LookAt = Open + LookAgain;
+}
+
+void AFFSky::Help()
+{
+	const auto Put = [](const TCHAR* Name, int32 To)
+	{
+		if (IConsoleVariable* Found = IConsoleManager::Get().FindConsoleVariable(Name))
+		{
+			Found->Set(To, ECVF_SetByGameOverride);
+		}
+	};
+	// One at a time, so that the log says which one helped.
+	switch (Tried++)
+	{
+	case 0:
+		UE_LOG(LogFFSky, Display, TEXT("Trying: forget the pictures before."));
+		if (APlayerController* Player = GetWorld()->GetFirstPlayerController(); Player && Player->PlayerCameraManager)
+		{
+			Player->PlayerCameraManager->SetGameCameraCutThisFrame();
+		}
+		break;
+	case 1:
+		UE_LOG(LogFFSky, Display, TEXT("Trying: without the palette."));
+		bNoPalette = true;
+		break;
+	case 2:
+		UE_LOG(LogFFSky, Display, TEXT("Trying: the light of the sky anew."));
+		SkyLight->MarkRenderStateDirty();
+		Sky->MarkRenderStateDirty();
+		Fog->MarkRenderStateDirty();
+		break;
+	default:
+		UE_LOG(LogFFSky, Display, TEXT("Trying: without bounced light and glow."));
+		Put(TEXT("r.Lumen.DiffuseIndirect.Allow"), 0);
+		Put(TEXT("r.Lumen.Reflections.Allow"), 0);
+		Put(TEXT("r.BloomQuality"), 0);
+	}
+}
+
+void AFFSky::EndPlay(const EEndPlayReason::Type Why)
+{
+	UGameViewportClient::OnScreenshotCaptured().Remove(Looking);
+	Looking.Reset();
+	Super::EndPlay(Why);
+}
+
 void AFFSky::Tick(float Seconds)
 {
 	Super::Tick(Seconds);
+	if (bReady)
+	{
+		Colours();
+		Look(Seconds);
+	}
 	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
 	const FfWeather* Weather = Link ? Link->Weather() : nullptr;
 	if (!bReady || !Weather)

@@ -12,6 +12,8 @@ class UPostProcessComponent;
 class USkyAtmosphereComponent;
 class USkyLightComponent;
 class UStaticMeshComponent;
+class UTexture;
+class APlayerController;
 
 struct FfWeather;
 
@@ -26,6 +28,7 @@ public:
 	AFFSky();
 	virtual void BeginPlay() override;
 	virtual void Tick(float Seconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
 
 private:
 	bool Read(const TSharedPtr<FJsonObject>& Light);
@@ -35,6 +38,12 @@ private:
 	void Wear(const FFMood& Mood, float Share);
 	/// 1 where a roof is overhead, in between at its edge.
 	float Roofed() const;
+	/// Puts the palette on once its picture is really there: with an empty one everything is black.
+	void Colours();
+	/// Looks at the drawn world after it was uncovered. If it is all black, tries what may help, one thing after the other.
+	void Look(float Seconds);
+	void Looked(int32 Width, int32 Height, const TArray<FColor>& Drawn);
+	void Help();
 
 	UPROPERTY() TObjectPtr<UDirectionalLightComponent> Sun;
 	UPROPERTY() TObjectPtr<USkyAtmosphereComponent> Sky;
@@ -43,6 +52,7 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Clouds;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Paint;
 	UPROPERTY() TObjectPtr<UPostProcessComponent> Picture;
+	UPROPERTY() TObjectPtr<UTexture> Palette;
 	/// The light of films, and that of the running game.
 	FFMood Still;
 	FFDay Day;
@@ -56,5 +66,12 @@ private:
 	float Next = 0.f;
 	float Roof = 0.f;
 	float RoofHere = 0.f;
+	/// Seconds since the world was uncovered, when to look next, how many looks were good, and what was tried.
+	float Open = 0.f;
+	float LookAt = 0.f;
+	int32 Good = 0;
+	int32 Tried = 0;
+	bool bNoPalette = false;
+	FDelegateHandle Looking;
 	FRotator Turned = FRotator(MAX_flt, 0.f, 0.f);
 };
