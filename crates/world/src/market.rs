@@ -2,7 +2,7 @@
 //! and so does what is sold.
 
 use crate::World;
-use ff_api::{Refusal, TeamId};
+use ff_api::{Refusal, SiteChange, TeamId};
 use ff_content::{Amounts, Content, ItemId};
 use ff_economy::{Error, Market, Rules, DATA};
 use ff_terrain::Map;
@@ -47,16 +47,75 @@ impl World {
     pub(crate) fn tick_market(&mut self) {
         let tick = self.tick();
         let Some(market) = &mut self.market else { return };
-        // Time never goes back in a world.
-        let _ = market.advance_to(tick);
+        // The factory just finished [tick-1, tick). Drain it before closing
+        // either the price book or the order half at this boundary.
+        let terms = ff_economy::orders::Terms::load(&self.content);
         let bell = market.bell();
+        let call = self
+            .calls
+            .list
+            .iter()
+            .find(|c| self.calls.played < c.ends)
+            .and_then(|c| self.content.calls.iter().find(|k| k.id == c.kind).map(|k| (c, k)));
         for (site, (team, _)) in &self.sites.held {
-            for (_, recipe, runs) in self.factory.finished(*site) {
+            for (machine, recipe, runs) in self.factory.finished(*site) {
                 let Some(recipe) = self.content.recipe(recipe) else { continue };
                 for (item, amount) in &recipe.outputs {
-                    // Refused only for a team without a seat, which has no price to move.
-                    let _ = market.made(bell, *team, *item, u64::from(*amount) * u64::from(runs));
+                    if market.price(*item).is_none() {
+                        continue;
+                    }
+                    let n = u64::from(*amount) * u64::from(runs);
+                    let reserved = terms.as_ref().is_some_and(|terms| {
+                        let terms = self.contracts.books.get(team).and_then(|b| b.terms.as_ref()).unwrap_or(terms);
+                        self.contracts.seats.entry(*team).or_default().made(terms, *item, Some(machine), n)
+                    });
+                    let held = if reserved {
+                        n
+                    } else if let Some((c, k)) =
+                        call.filter(|(c, k)| k.wants == *item && c.teams.get(team).is_none_or(|s| !s.answered))
+                    {
+                        self.contracts.books.entry(*team).or_default().reserve(c.number, k.amount, n)
+                    } else {
+                        0
+                    };
+                    let _ = market.batch(bell, *team, *item, n, held);
                 }
+            }
+        }
+        self.sell_arrivals();
+        if let Some(market) = &mut self.market {
+            let _ = market.advance_to(tick);
+        }
+    }
+
+    /// Take only the front piece at the Hall door. A refused sale stays on
+    /// the belt. The ordinary Take change keeps site mirrors in lockstep.
+    fn sell_arrivals(&mut self) {
+        let Some(kind) = self.content.find_machine(crate::commands::MARKET) else { return };
+        let halls = self.building.of_kinds(std::iter::once(ff_building::Kind::Machine(kind)));
+        let mut arrivals = Vec::new();
+        for hall in halls {
+            for entity in self.building.removal(hall) {
+                let Some(line) = self.building.get(entity) else { continue };
+                let ff_building::Shape::Line { to, .. } = &line.shape else { continue };
+                if to.entity != hall || self.sites.held.get(&line.site).is_none_or(|(t, _)| *t != line.team) {
+                    continue;
+                }
+                let Some(belt) = self.factory.belt_view(entity) else { continue };
+                if let Some(&(item, at, _)) = belt.items.first() {
+                    if at == belt.travel {
+                        arrivals.push((line.site, hall, to.port, item, entity, line.team));
+                    }
+                }
+            }
+        }
+        arrivals.sort_unstable();
+        for (site, _, _, item, entity, team) in arrivals {
+            let change = SiteChange::Take { entity, item, amount: 1 };
+            let items = vec![(item, 1)];
+            if self.factory.check(&self.content, site, &change).is_ok() && self.sell_at_market(team, &items).is_ok() {
+                self.change(site, change);
+                self.count(|b| &mut b.sold, &items);
             }
         }
     }
@@ -79,6 +138,7 @@ impl World {
         self.progress.earn(team, coins)?;
         let market = self.market.as_mut().expect("seen above");
         market.sell(bell, team, &rows, &mut 0).map_err(no)?;
+        self.note_imports(team, items);
         Ok(())
     }
 
@@ -88,14 +148,14 @@ impl World {
         let market = self.market.as_ref()?;
         let mut untouched = new(&self.content, &self.map)?;
         untouched.advance_to(market.tick()).ok()?;
-        (untouched != *market).then(|| market.save())
+        (untouched != *market).then(|| market.save_totals())
     }
 
     /// Takes up the market of a save. Without one, or with one from other content or other
     /// tuning, the market starts anew at the world's time.
-    pub(crate) fn read_market(&mut self, bytes: Option<&[u8]>) -> Result<(), ff_base::Bad> {
+    pub(crate) fn read_market(&mut self, bytes: Option<&[u8]>) -> Result<bool, ff_base::Bad> {
         let tick = if self.expedition.is_some() { 0 } else { self.tick() };
-        let Some(market) = &mut self.market else { return Ok(()) };
+        let Some(market) = &mut self.market else { return Ok(false) };
         let rules = Rules::load(&self.content, DATA).map_err(|_| ff_base::Bad::Value)?;
         match bytes.filter(|b| Market::fits(&rules, b)) {
             Some(bytes) => {
@@ -104,9 +164,12 @@ impl World {
                     return Err(ff_base::Bad::Value);
                 }
                 *market = loaded;
+                Ok(true)
             }
-            None => market.advance_to(tick).map_err(|_| ff_base::Bad::Value)?,
+            None => {
+                market.advance_to(tick).map_err(|_| ff_base::Bad::Value)?;
+                Ok(false)
+            }
         }
-        Ok(())
     }
 }

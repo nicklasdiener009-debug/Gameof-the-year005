@@ -48,6 +48,7 @@ mod travel;
 mod walls;
 mod watch;
 mod ways;
+mod wharf;
 mod wild;
 
 pub use arrows::Arrow;
@@ -83,6 +84,7 @@ use raids::RaidHours;
 use sites::Sites;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+pub use wharf::Book;
 
 /// What a loaded world can't be: damaged, or made with something that no longer exists.
 pub type LoadError = String;

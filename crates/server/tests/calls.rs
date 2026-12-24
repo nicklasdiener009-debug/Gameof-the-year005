@@ -82,12 +82,19 @@ fn two_players_answer_a_call_together() {
     let bob = s.join("Bob", 0);
     s.until(10, "as before", |s| s.players[ada].client.calls().first().is_some_and(|c| c.given == 100));
 
+    // The automatic collection can empty the bag in the very tick of the
+    // craft. Start just after a collection so both bag states reach the client.
+    s.until(3, "collection tick", |s| s.server().game().world.call_ticks().is_multiple_of(ff_base::TICKS_PER_SECOND));
     s.conjure(bob, &[&wanted]);
+    assert_eq!(s.players[bob].has(&wanted), 100);
     let here = s.players[bob].client.me().pos;
     assert!((here.x - call.pos.x).abs() < 3000 && (here.z - call.pos.z).abs() < 3000, "still there");
     s.until(30, "the prize", |s| [ada, bob].iter().all(|p| heard(s, *p, |e| matches!(e, Event::CallAnswered { .. }))));
     s.until(20, "all fetched", |s| s.players[ada].client.calls()[0].left == 0);
     assert!(s.players[ada].client.calls()[0].answered);
+    assert_eq!(s.players[bob].has(&wanted), 0);
+    let book = s.server().game().world.book(ff_api::TeamId(0)).unwrap();
+    assert_eq!(book.honours.iter().collect::<Vec<_>>(), [&kind.id]);
     let c = s.content.clone();
     let got = |s: &Stage, who: usize| {
         let ids = c.parts.iter().map(|p| c.item(p.item).unwrap().id.as_str());

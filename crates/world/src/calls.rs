@@ -232,8 +232,11 @@ impl World {
         if done {
             let mut rng = Rng::new(self.seed, &format!("call-prize {} {}", self.calls.list[at].number, team.0));
             self.events.push((Audience::World {}, Event::CallAnswered { kind: which as u16, team }));
-            prize = self.rare_goods(team, &mut rng, kind.drawings, kind.parts);
+            let fresh = self.book(team).and_then(|b| b.fresh) == Some((self.calls.list[at].number, kind.amount));
+            let extra = if fresh { self.number("call_fresh_drawings", 0).min(100) as u32 } else { 0 };
+            prize = self.rare_goods(team, &mut rng, kind.drawings + extra, kind.parts);
             self.progress.reward(team, kind.coins.into());
+            self.contracts.books.entry(team).or_default().honours.insert(kind.id);
         }
         if let Some(share) = self.calls.list[at].teams.get_mut(&team) {
             (share.given, share.answered) = (given, done);

@@ -67,6 +67,8 @@ const LOOKS: u32 = 26;
 const BLUEPRINTS: u32 = 24;
 /// Trade contracts. Only there once an order was posted.
 const ORDERS: u32 = 21;
+/// Import lots, settled receipts and honours. Absent in older worlds.
+const WHARF: u32 = 40;
 /// Trades, meals and drinks. Only there when somebody has some.
 const FOLK: u32 = 25;
 /// Treatments under way. Only there when there are some.
@@ -89,7 +91,7 @@ const ALARM: u32 = 35;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 34] = [
+const LAYOUTS: [(u32, u16); 35] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -124,6 +126,7 @@ const LAYOUTS: [(u32, u16); 34] = [
     (TENDING, 1),
     (CALLS, 1),
     (REPORTS, 1),
+    (WHARF, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -204,6 +207,7 @@ impl World {
             !self.tending.is_empty(),
             self.calls != Default::default(),
             !self.reports.is_empty(),
+            !self.contracts.books.is_empty() || self.market.as_ref().is_some_and(|m| !m.spot_rows().is_empty()),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -256,6 +260,10 @@ impl World {
             MARKS => self.marks.put(out),
             CARRIED => self.carried.put(out),
             CALLS => self.calls.put(out),
+            WHARF => {
+                self.contracts.books.put(out);
+                self.market.as_ref().map(|m| m.spot_rows()).unwrap_or_default().put(out);
+            }
             REPORTS => self.reports.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
@@ -299,6 +307,7 @@ impl World {
         let wild = parts.remove(&(WILD, 0));
         let tending = parts.remove(&(TENDING, 0));
         let calls = parts.remove(&(CALLS, 0));
+        let wharf = parts.remove(&(WHARF, 0));
         let reports = parts.remove(&(REPORTS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
@@ -379,7 +388,7 @@ impl World {
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;
         }
-        world.read_market(market).map_err(|e| format!("market: {e}"))?;
+        let same_market = world.read_market(market).map_err(|e| format!("market: {e}"))?;
         if let Some(bytes) = crests {
             world.crests = read("crests", bytes, None, Wire::get)?;
             if world.crests.values().any(|c| !(1..=ff_api::CRESTS).contains(c)) {
@@ -419,6 +428,17 @@ impl World {
         if let Some(bytes) = calls {
             world.calls = read("calls", bytes, names, Wire::get)?;
             world.forget_unknown_calls();
+        }
+        if let Some(bytes) = wharf {
+            let (books, spot) = read("wharf", bytes, names, |r| Ok((Wire::get(r)?, Wire::get(r)?)))?;
+            world.contracts.books = books;
+            if let Some(m) = world.market.as_mut().filter(|_| same_market) {
+                m.restore_spot(spot).map_err(|e| format!("wharf: {e}"))?;
+            }
+            world.check_books()?;
+        }
+        if !same_market {
+            world.retire_orders()?;
         }
         if let Some(bytes) = reports {
             world.reports = read("reports", bytes, names, Wire::get)?;

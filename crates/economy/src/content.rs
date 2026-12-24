@@ -18,6 +18,10 @@ struct Data {
     goods: Vec<(String, String, u32)>,
     #[serde(default)]
     weights: Vec<(String, u64)>,
+    #[serde(default)]
+    commissions: Vec<(String, String, u32, u32)>,
+    #[serde(default)]
+    ports: Vec<(String, String, u32, String, u32)>,
 }
 
 fn default_minutes() -> u32 {
@@ -67,6 +71,41 @@ impl Rules {
                 return Err(InvalidContent);
             }
         }
+        let mut commissions = BTreeMap::new();
+        let listed = |name: &str| content.find_item(name).filter(|i| goods.contains_key(i)).ok_or(InvalidContent);
+        for (from, to, wins, bonus) in d.commissions {
+            let (after, item) = (listed(&from)?, listed(&to)?);
+            let row = super::Commission { after, wins, bonus };
+            if after == item
+                || !(1..=100).contains(&wins)
+                || !(1..=100).contains(&bonus)
+                || commissions.insert(item, row).is_some()
+            {
+                return Err(InvalidContent);
+            }
+        }
+        let mut ports = Vec::new();
+        let mut regions = BTreeSet::new();
+        let solid = |name: &str, amount| {
+            let item = content.find_item(name).ok_or(InvalidContent)?;
+            let good = content.item(item).ok_or(InvalidContent)?;
+            if good.form != Form::Solid
+                || good.value == 0
+                || amount == 0
+                || amount > good.stack
+                || content.parts.iter().any(|p| p.item == item)
+            {
+                return Err(InvalidContent);
+            }
+            Ok((item, amount))
+        };
+        for (region, give, n, want, m) in d.ports {
+            let port = super::Port { export: solid(&give, n)?, import: solid(&want, m)? };
+            if !id(&region) || give == want || !regions.insert(region.clone()) {
+                return Err(InvalidContent);
+            }
+            ports.push((region, port));
+        }
         let mut weights = BTreeMap::new();
         for (name, w) in d.weights {
             let item = content.find_item(&name).ok_or(InvalidContent)?;
@@ -88,6 +127,8 @@ impl Rules {
             minutes,
             ticks,
             goods,
+            commissions,
+            ports,
             values,
             low: d.low,
             high: d.high,

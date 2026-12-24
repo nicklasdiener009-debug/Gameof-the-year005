@@ -165,6 +165,7 @@ fn everything_is_there(s: &Script, t: &Things) {
         assert!(s.game.code(TeamId(n as u16)).is_some());
     }
     assert!(teams[0].coins() > 0);
+    assert!(w.book(TeamId(0)).is_some_and(|b| b.terms.is_some()));
 
     // Every number of the books.
     let sum = |of: fn(&ff_world::Balance) -> u64| w.balance().values().map(of).sum::<u64>();

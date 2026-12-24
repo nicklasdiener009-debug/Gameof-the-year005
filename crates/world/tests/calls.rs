@@ -72,6 +72,10 @@ fn coming_gives_a_gift_and_bringing_the_goods_wins_the_prize() {
     g.run(2 * SECOND);
     let seen = g.w.take_events();
     assert_eq!(answered(&seen), [TeamId(0)]);
+    let again = loaded(&g.w, &g.w.sections()).unwrap();
+    let book = again.book(TeamId(0)).unwrap();
+    assert!(book.honours.contains(&call.kind));
+    assert_eq!(book.fresh, None, "hand crafting never earns the machine bonus");
     assert_eq!(g.has(&item), 100, "no more than was asked");
     let c = g.w.content().clone();
     let kind = c.calls.iter().find(|k| k.id == call.kind).unwrap();
@@ -134,4 +138,30 @@ fn a_save_keeps_it_halfway() {
         c.advance();
     }
     assert!(a.w.sections() == b.w.sections() && a.w.sections() == c.sections());
+}
+
+#[test]
+fn a_warning_reserves_one_load_and_the_excess_still_sells() {
+    let mut c = easy_content(true);
+    c.calls.retain(|kind| kind.id == "siege");
+    c.calls[0].amount = 5;
+    c.balance.insert("call_gap_min_minutes".into(), 1);
+    c.balance.insert("call_gap_max_minutes".into(), 1);
+    c.balance.insert("call_warning_minutes".into(), 1);
+    c.machines.iter_mut().filter(|m| m.id == "shaping_bench").for_each(|m| m.build_cost.clear());
+    let mut g = Game::new(c);
+    let call = begins(&mut g);
+    let at = g.pos();
+    let bench = g.place("shaping_bench", at.x - 6000, at.z, 0);
+    g.conjure(&["oak_log"]);
+    g.act(PlayerCommand::SetRecipe { entity: bench, recipe: Some(g.recipe("plank")) });
+    g.act(PlayerCommand::Put { entity: bench, item: g.item("oak_log"), amount: 4 });
+    g.run(30 * SECOND);
+    let team = TeamId(0);
+    let again = loaded(&g.w, &g.w.sections()).unwrap();
+    assert_eq!(again.book(team).unwrap().fresh, Some((call.number, 5)));
+    let plank = g.item("plank");
+    assert_eq!(again.market_view(team).goods.iter().find(|g| g.item == plank).unwrap().fresh, 1);
+    assert_eq!(again.sections(), g.w.sections());
+    g.assert_balanced();
 }
