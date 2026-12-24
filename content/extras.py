@@ -52,16 +52,14 @@ put("loot.json", {"note": C["note"], **{k: C[k] for k in ("bag_crates", "crates_
 import parts as machine_parts
 PARTS, SLOTS = machine_parts.load(I, M, order); slots = []
 for (m, slot), tier in SLOTS.items():
-    e = {"machine": m, "slot": slot, "from_tier": tier}; x, _, z = M[m]["size_cm"]
-    kinds = {"pipe" if I[p["item"]]["form"] == "liquid" else "belt" for q in PARTS.values() if q["slot"] == slot and m in q["fits"] for p in q["effects"].get("supply", [])}
-    if kinds: e["supply_ports"] = [{"kind": k, "pos_cm": [x//2, 250 if k == "pipe" else 100, int(z/200+.5)*50*(-1 if slot == "tool" else 1)], "facing": "east"} for k in sorted(kinds)]
+    e = {"machine": m, "slot": slot, "from_tier": tier}
     slots.append(e)
 # The parts the game can fit already: only those whose every effect it carries out.
-BUILT = {"speed_pct", "power_pct", "free_run_every", "max_setting_pct"}
-put("../data/parts/all.json", [{"id": p["id"], "slot": p["slot"], "fits": [{"machine": m, "from_tier": SLOTS[m, p["slot"]]} for m in p["fits"]], **p["effects"]}
-    for p in PARTS.values() if set(p["effects"]) <= BUILT and p["slot"] != "works"]
+BUILT = {"speed_pct", "power_pct", "free_run_every", "max_setting_pct", "by_product_pct", "buffer_pct", "key_part_pull_pct", "bell", "supply", "output_pct", "fuel_time_pct"}
+put("../data/parts/all.json", [{"id": p["id"], "slot": p["slot"], "fits": [{"machine": m, "from_tier": SLOTS[m, p["slot"]]} for m in p["fits"]], **p["effects"], **({"supply": p["effects"]["supply"][0]} if "supply" in p["effects"] else {})}
+    for p in PARTS.values() if set(p["effects"]) <= BUILT]
     # The speed part: each one raises the highest speed by the balance number speed_pct_per_part.
-    + [{"id": "speed_spring", "slot": "boost", "fits": [{"machine": m, "from_tier": 0} for m in M if M[m]["kind"] in ("crafter", "extractor")]}])
+    + [{"id": "speed_spring", "slot": "boost", "fits": [{"machine": m, "from_tier": 0} for m in M if M[m]["kind"] in ("crafter", "extractor") and M[m]["power_w"]]}])
 put("machine_parts.json", {"note": "Not confirmed. A stolen key part drops the machine one tier; a slot that came with that tier sleeps until the key part is back. Chosen parts can't be stolen.",
     "parts": [{k: v for k, v in p.items() if k != "price"} for p in PARTS.values()], "slots": slots})
 # --- stopped guild clocks in the home world ---------------------------------------------------------------
@@ -111,7 +109,8 @@ print(f"first hour: {len(hour)} steps, {sum(len(h['tasks']) for h in hour)} task
 # --- what you see in every machine, for the animations ------------------------------------------------------
 TOOLS = {"hearth": "melt", "shaping_bench": "saw cut hammer roll turn press spin", "kiln": "bake", "stock_pen": "dig", "seed_field": "dig", "kitchen": "bake stir press", "mill": "hammer saw cut roll", "joiner_bench": "fit mix press cut hammer turn roll dip melt carve",
          "weaving_shed": "weave spin", "boiling_vat": "stir dip", "crucible": "melt", "ore_washer": "spin", "rendering_vat": "stir", "cooperage": "fill", "grand_workshop": "fit cut press", "still": "distil stir", "printing_house": "print",
-         "blast_works": "melt press hammer", "carving_shop": "carve saw", "masters_hall": "fit", "pattern_loom": "weave spin", "fractionating_tower": "distil", "clockwork_assembler": "fit"}
+         "blast_works": "melt press hammer", "carving_shop": "carve saw", "masters_hall": "fit", "pattern_loom": "weave spin", "fractionating_tower": "distil", "clockwork_assembler": "fit",
+         "charcoal_clamp": "bake", "tunnel_oven": "bake", "waste_heat_forge": "hammer", "glasshouse": "dig"}
 see = {}
 for l in (H/"source/watch.txt").read_text().splitlines():
     if not l or l.startswith("#"): continue

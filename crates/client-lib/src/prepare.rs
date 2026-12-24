@@ -31,6 +31,8 @@ pub fn prepare(client: &mut Client, text: &str) -> Result<(), String> {
         client.update(FRAME);
     }
     client.notes();
+    // Nobody listened yet: grass that has to go and animals in their yards begin with these.
+    client.tell_built_again();
     Ok(())
 }
 

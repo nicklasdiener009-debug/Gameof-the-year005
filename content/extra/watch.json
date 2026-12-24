@@ -98,6 +98,18 @@
   ],
   "clockwork_assembler": [
    "fit"
+  ],
+  "charcoal_clamp": [
+   "bake"
+  ],
+  "tunnel_oven": [
+   "bake"
+  ],
+  "waste_heat_forge": [
+   "hammer"
+  ],
+  "glasshouse": [
+   "dig"
   ]
  },
  "recipes": {
@@ -744,6 +756,48 @@
    ],
    "out": [
     "barley_pottage"
+   ]
+  },
+  "clamp_charcoal": {
+   "machines": [
+    "charcoal_clamp"
+   ],
+   "motion": "bake",
+   "line": "Logs are stacked, covered with earth and lit; thin smoke rises for minutes, and black wood is raked out.",
+   "in": [
+    "oak_log",
+    "clay"
+   ],
+   "out": [
+    "charcoal"
+   ]
+  },
+  "clamp_brick": {
+   "machines": [
+    "charcoal_clamp"
+   ],
+   "motion": "bake",
+   "line": "Blocks are stacked around a slow fire under earth, and red bricks are carried out when it has cooled.",
+   "in": [
+    "wet_brick",
+    "charcoal"
+   ],
+   "out": [
+    "brick"
+   ]
+  },
+  "clamp_quicklime": {
+   "machines": [
+    "charcoal_clamp"
+   ],
+   "motion": "bake",
+   "line": "Pale stones glow under the earth for minutes, and white lumps are raked out.",
+   "in": [
+    "limestone",
+    "charcoal"
+   ],
+   "out": [
+    "quicklime"
    ]
   },
   "alt_bloomery_iron": {
@@ -1965,6 +2019,127 @@
     "pitch"
    ]
   },
+  "oven_brick": {
+   "machines": [
+    "tunnel_oven"
+   ],
+   "motion": "bake",
+   "line": "Blocks ride in at one end, glow in the middle of the tunnel and ride out red at the other.",
+   "in": [
+    "wet_brick",
+    "charcoal"
+   ],
+   "out": [
+    "brick"
+   ]
+  },
+  "oven_quicklime": {
+   "machines": [
+    "tunnel_oven"
+   ],
+   "motion": "bake",
+   "line": "Pale stones ride through the white glow and crumble to lumps on the way out.",
+   "in": [
+    "limestone",
+    "charcoal"
+   ],
+   "out": [
+    "quicklime"
+   ]
+  },
+  "oven_coke": {
+   "machines": [
+    "tunnel_oven"
+   ],
+   "motion": "bake",
+   "line": "Coal rides through the fire, tar drips below and grey coke rolls out at the end.",
+   "in": [
+    "coal"
+   ],
+   "out": [
+    "coke",
+    "coal_tar"
+   ]
+  },
+  "oven_roof_tile": {
+   "machines": [
+    "tunnel_oven"
+   ],
+   "motion": "bake",
+   "line": "Clay tiles ride through the glow, and the glaze turns to glass on the way.",
+   "in": [
+    "clay",
+    "lead_bar"
+   ],
+   "out": [
+    "roof_tile"
+   ]
+  },
+  "heat_nail": {
+   "machines": [
+    "waste_heat_forge"
+   ],
+   "motion": "hammer",
+   "line": "A bar glows in the draught from next door, and nails are cut and headed while it is soft.",
+   "in": [
+    "iron_bar"
+   ],
+   "out": [
+    "nail"
+   ]
+  },
+  "heat_strap": {
+   "machines": [
+    "waste_heat_forge"
+   ],
+   "motion": "hammer",
+   "line": "A glowing bar is drawn long and flat under the hammer and cut into straps.",
+   "in": [
+    "iron_bar"
+   ],
+   "out": [
+    "iron_strap"
+   ]
+  },
+  "heat_axle": {
+   "machines": [
+    "waste_heat_forge"
+   ],
+   "motion": "hammer",
+   "line": "Glowing bars are drawn out and rounded into long axles.",
+   "in": [
+    "iron_bar"
+   ],
+   "out": [
+    "iron_axle"
+   ]
+  },
+  "heat_shaft": {
+   "machines": [
+    "waste_heat_forge"
+   ],
+   "motion": "hammer",
+   "line": "A white-hot steel bar is hammered round and straight.",
+   "in": [
+    "steel_bar"
+   ],
+   "out": [
+    "steel_shaft"
+   ]
+  },
+  "heat_chain": {
+   "machines": [
+    "waste_heat_forge"
+   ],
+   "motion": "hammer",
+   "line": "Glowing links are bent through each other and closed with one blow.",
+   "in": [
+    "iron_bar"
+   ],
+   "out": [
+    "iron_chain"
+   ]
+  },
   "seed_tray": {
    "machines": [
     "seed_field"
@@ -2948,6 +3123,66 @@
     "vault_rib"
    ]
   },
+  "glass_flax": {
+   "machines": [
+    "glasshouse"
+   ],
+   "motion": "dig",
+   "line": "Rows of blue flax come up behind the panes, are pulled and bundled.",
+   "in": [
+    "charcoal",
+    "wood_ash",
+    "water"
+   ],
+   "out": [
+    "flax"
+   ]
+  },
+  "glass_barley": {
+   "machines": [
+    "glasshouse"
+   ],
+   "motion": "dig",
+   "line": "Green blades turn gold behind the glass and are cut and tied.",
+   "in": [
+    "charcoal",
+    "wood_ash",
+    "water"
+   ],
+   "out": [
+    "barley"
+   ]
+  },
+  "glass_herb": {
+   "machines": [
+    "glasshouse"
+   ],
+   "motion": "dig",
+   "line": "Herbs fill the warm beds, are picked and laid on the belt.",
+   "in": [
+    "charcoal",
+    "wood_ash",
+    "water"
+   ],
+   "out": [
+    "wild_herb"
+   ]
+  },
+  "glass_poppy": {
+   "machines": [
+    "glasshouse"
+   ],
+   "motion": "dig",
+   "line": "Red petals fall behind the glass, and the heads are picked.",
+   "in": [
+    "charcoal",
+    "wood_ash",
+    "water"
+   ],
+   "out": [
+    "poppy"
+   ]
+  },
   "lamp_oil": {
    "machines": [
     "boiling_vat"
@@ -3907,6 +4142,20 @@
    ],
    "out": [
     "soft_boots"
+   ]
+  },
+  "grappling_hook": {
+   "machines": [
+    "joiner_bench"
+   ],
+   "motion": "fit",
+   "line": "Three steel bars are bent to claws and bound into one shank, and a tarred rope is knotted through its eye.",
+   "in": [
+    "steel_bar",
+    "tarred_rope"
+   ],
+   "out": [
+    "grappling_hook"
    ]
   },
   "shear": {

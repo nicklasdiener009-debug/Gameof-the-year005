@@ -13,8 +13,9 @@ use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
-    OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidNews, Ride, RouteSeen, ServerMessage, Shape,
-    TeamNews, TeamShare, BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME,
+    OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride, RouteSeen,
+    ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
+    MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -45,6 +46,8 @@ const MOST_AT_ONCE: u64 = 40;
 /// Kilometres of road are looked at for a route, so there may be one a second, and never
 /// two at once.
 const ROUTE_COUNTS_AS: u64 = MOST_AT_ONCE;
+/// A way for a horse is looked for: two a second are enough.
+const CALL_COUNTS_AS: u64 = MOST_AT_ONCE / 2;
 /// Nobody who keeps to `KEPT_ANSWERS` has more waiting.
 const MOST_WAITING: usize = KEPT_ANSWERS;
 /// A command waits so long for the movement that came before it: movements get lost.
@@ -164,6 +167,8 @@ pub struct Guest {
     pub name: String,
     /// The round this one is in, `None` at home.
     pub at: Option<u64>,
+    /// Of the ways in that the server counts, the last this player was told.
+    pub way_told: u64,
     /// Wants to set off, with the hash of the map of the rounds that the client has.
     pub ready: Option<StateHash>,
     /// What the client is to know of the party, and what it was told.
@@ -208,6 +213,9 @@ pub struct Guest {
     bag: Option<Vec<Option<Stack>>>,
     /// Where the empty chests near by stand, as last told.
     empty_chests: Vec<Pos>,
+    /// The wall stores of the team and its last raid hour, as last told.
+    wall_stores: Vec<WallStoreSeen>,
+    raid_report: Option<RaidReport>,
     unlocks: usize,
     told: Option<TeamNews>,
     /// The finds, as it was told.
@@ -222,6 +230,7 @@ pub struct Guest {
     calls: Vec<CallSeen>,
     /// See `fights::fighters`.
     fights_over: u32,
+    swords_told: fights::Told,
     /// The last `Health`; none yet is a whole one.
     health: Option<ServerMessage>,
     /// What was last said in `Gear`.
@@ -273,6 +282,41 @@ fn calls_for(world: &World, team: TeamId) -> Vec<CallSeen> {
     world.calls().iter().filter_map(seen).collect()
 }
 
+/// The wall stores of the team. Their looks change with every meal of the walls at most.
+fn stores_for(world: &World, team: TeamId) -> Vec<WallStoreSeen> {
+    let seen = |s: &ff_world::StoreLook| WallStoreSeen {
+        store: s.store,
+        health_pct: s.health_pct,
+        walls: s.walls.iter().map(|(id, n)| (*id, *n)).collect(),
+        eats: s.eats.iter().map(|(id, n)| (*id, *n)).collect(),
+        pct: s.pct,
+        parts: s.parts.iter().map(|(tier, n)| (*tier, *n)).collect(),
+        joined: s.joined,
+        tools: s.tools.clone(),
+    };
+    world.store_looks(team).take(MOST_STORES).map(seen).collect()
+}
+
+/// How the last raid hour went, but not while one goes on: what is in a sack may still come back.
+fn raid_report(world: &World, team: TeamId) -> Option<RaidReport> {
+    let raids = world.raids();
+    let r = world.raid_report(team).filter(|_| !raids.is_raided(team) && !raids.is_raiding(team))?;
+    let loot = |list: &[ff_world::Taken]| {
+        list.iter().map(|t| RaidLoot { item: t.item, amount: t.amount, part: t.part, from: t.from }).collect()
+    };
+    let (bonus_pct, bonus_days) = raids.bonus_left(team).unwrap_or((0, 0));
+    Some(RaidReport {
+        by: r.by.clone(),
+        at: r.at.clone(),
+        lost: loot(&r.lost),
+        won: loot(&r.won),
+        dropped: loot(&r.dropped),
+        walls_broken: r.walls_broken,
+        bonus_pct,
+        bonus_days,
+    })
+}
+
 fn old_machines(hunt: Option<&ff_world::Hunt>, at: Option<((i32, i32), u8)>) -> ServerMessage {
     let searched = hunt.map_or(vec![], |h| h.searched.iter().copied().collect());
     ServerMessage::OldMachines { searched, at: at.map(|a| a.0), percent: at.map_or(0, |a| a.1) }
@@ -315,7 +359,13 @@ fn team_news(game: &Game, team: TeamId) -> TeamNews {
             .filter(|(_, p)| p.team == team)
             .filter_map(|(id, _)| Some((id, world.guild_of(id)?)))
             .collect(),
+        village: village_news(world.village_view(team)),
     }
+}
+
+fn village_news(v: ff_world::VillageView) -> VillageNews {
+    let good = |g: &ff_world::VillageGood| VillageGood { item: g.item, store: g.store };
+    VillageNews { goods: v.goods.iter().map(good).collect(), most: v.most, next_in: v.next_in, rest: v.rest }
 }
 
 fn order_news(v: ff_world::OrderView) -> OrderNews {
@@ -386,6 +436,7 @@ impl Guest {
             last: game.person(&name).map_or(0, |p| p.done),
             name,
             at: None,
+            way_told: 0,
             ready: None,
             party: None,
             party_told: None,
@@ -411,10 +462,13 @@ impl Guest {
             sites: BTreeMap::new(),
             bag: None,
             empty_chests: Vec::new(),
+            wall_stores: Vec::new(),
+            raid_report: None,
             unlocks: 0,
             told: None,
             old_machines: old_machines(None, None),
             fights_over: 0,
+            swords_told: Default::default(),
             health: None,
             finds: vec![],
             mates_told: false,
@@ -458,6 +512,7 @@ impl Guest {
     pub fn next_command(&mut self, step: u64, walked: u32) -> Option<(u32, PlayerCommand)> {
         let counts = match &self.waiting.front()?.1.command {
             PlayerCommand::SetRoute { .. } => ROUTE_COUNTS_AS,
+            PlayerCommand::CallHorse {} => CALL_COUNTS_AS,
             // Each thing counts. More than the allowance ever holds could never be done.
             PlayerCommand::RemoveMany { entities } => (entities.iter().count() as u64).min(MOST_AT_ONCE),
             _ => 1,
@@ -557,6 +612,16 @@ impl Guest {
             self.calls.clone_from(&calls);
             out.push(ServerMessage::Calls { list: calls });
         }
+        let stores = stores_for(world, self.team);
+        if self.wall_stores != stores {
+            self.wall_stores.clone_from(&stores);
+            out.push(ServerMessage::WallStores { list: stores });
+        }
+        let report = raid_report(world, self.team).filter(|r| self.raid_report.as_ref() != Some(r));
+        if let Some(report) = report {
+            self.raid_report = Some(report.clone());
+            out.push(ServerMessage::RaidReport { report });
+        }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));
         out.extend(ServerMessage::events(events.map(|(_, e)| fights::as_told(e, self.player)).collect()));
@@ -583,10 +648,11 @@ impl Guest {
         }
         self.look_at_doings(game, me, news, &known, &mut out);
         let mut still = self.fights_over;
+        let mut told = std::mem::take(&mut self.swords_told);
         let sees = |team, pos| self.sees(me, team, pos, 0);
-        let swords = fights::fighters(world, self.player, self.moves.walked(), &mut still, sees);
-        self.fights_over = still;
-        out.extend(self.bodies(game, me, news, tick, &swords));
+        let (swords, armed) = fights::fighters(world, self.player, self.moves.walked(), &mut still, &mut told, sees);
+        (self.fights_over, self.swords_told) = (still, told);
+        out.extend(self.bodies(game, me, news, tick, &armed));
         out.extend(swords);
         let gear = world.fights().gear(self.player).bytes();
         if gear != self.gear {
@@ -608,8 +674,8 @@ impl Guest {
             out.extend(self.party.clone());
             self.party_told = self.party.clone();
         }
-        let empty: Vec<Pos> = (world.map().blocks().spots.iter())
-            .filter(|s| s.kind == "cache" && s.pos.within(me.pos, SIGHT_MM) && world.cache_is_empty(s.pos))
+        let empty: Vec<Pos> = (world.map().blocks().finds_near(me.pos, SIGHT_MM as u32))
+            .filter(|s| world.cache_is_empty(s.pos))
             .map(|s| s.pos)
             .take(MOST_CHESTS)
             .collect();
@@ -832,7 +898,8 @@ impl Guest {
         let mut before = std::mem::take(&mut self.mounts);
         for (entity, m) in world.animals().all() {
             let old = before.remove(&entity);
-            if !self.sees(me, m.team, m.pos, if old.is_some() { MARGIN_MM } else { 0 }) {
+            // Everybody knows where the own horses are, to find them again.
+            if m.team != self.team && !self.sees(me, m.team, m.pos, if old.is_some() { MARGIN_MM } else { 0 }) {
                 before.extend(old.map(|o| (entity, o)));
                 continue;
             }
@@ -968,15 +1035,16 @@ impl Guest {
         out.extend(ServerMessage::doing(game.world.step(), new));
     }
 
-    /// Everybody in sight of whom something is new. `swords`: what is told of fights in this tick. It says where those
-    /// with a sword in the hand are, so that is not said twice.
+    /// Everybody in sight of whom something is new. `armed`: those with a sword in the hand. The news of fights says
+    /// where they are, so that is not said twice. A guard that only turns, looking around at its post, is said every
+    /// other tick.
     fn bodies(
         &mut self,
         game: &Game,
         me: &Player,
         news: &News,
         tick: u64,
-        swords: &[ServerMessage],
+        armed: &BTreeSet<PlayerId>,
     ) -> impl Iterator<Item = ServerMessage> {
         let players = game.world.players();
         let near = game.world.bodies().filter(|(id, p)| *id != self.player && self.sees(me, p.team, p.pos, 0));
@@ -1006,11 +1074,6 @@ impl Guest {
             moving: Moving::STANDS,
             look_up: 0,
         };
-        let blades = swords.iter().flat_map(|m| match m {
-            ServerMessage::Fighters { list, .. } => list.as_slice(),
-            _ => &[],
-        });
-        let armed: BTreeSet<PlayerId> = blades.map(|b| b.player).collect();
         let all: Vec<Body> = near.map(body).chain(guards.map(guard)).collect();
         let mut before = std::mem::take(&mut self.bodies);
         let mut list = Vec::new();
@@ -1021,8 +1084,14 @@ impl Guest {
                     if armed.contains(&body.player) { Body { pos: old.pos, turn: old.turn, ..body } } else { body };
                 *old == there
             });
+            let turns = body.team == GUARD_TEAM
+                && known
+                    .as_ref()
+                    .is_some_and(|(old, _)| old.turn != body.turn && Body { turn: body.turn, ..*old } == body);
             let left = if same { known.map_or(0, |k| k.1) } else { BODY_NEW_TICKS };
-            if left > 0 || (tick + u64::from(body.player.0)).is_multiple_of(BODY_AGAIN_TICKS) {
+            let again = (tick + u64::from(body.player.0)).is_multiple_of(BODY_AGAIN_TICKS);
+            let waits = turns && !(tick + u64::from(body.player.0)).is_multiple_of(2);
+            if !waits && (left > 0 || again) {
                 list.push(body);
             }
             self.bodies.insert(body.player, (body, left.saturating_sub(1)));
@@ -1048,6 +1117,11 @@ fn round_news(game: &Game, me: &Player, player: PlayerId) -> Option<ServerMessag
 
 fn ride(game: &Game, player: PlayerId) -> Option<Ride> {
     let animals = game.world.animals();
+    if let Some((_, entity, seat)) = animals.aboard().find(|(p, ..)| *p == player) {
+        // Nothing to work out for the client but where the cart is that it sees anyway.
+        let kind = game.world.carts().get(entity)?.kind;
+        return Some(Ride { entity, kind, heading: 0, speed: 0, rest: (seat as u16, 0, 0), up: 0 });
+    }
     let entity = animals.held_by(player)?;
     let mount = animals.get(entity)?;
     let Gait { heading, speed, x, y, z, up } = mount.gait;
@@ -1327,7 +1401,7 @@ mod tests {
                 act(PlayerCommand::Place { kind: BuildKind::Machine { id: yard }, pos, turn: Default::default() });
             }
             let yards: Vec<EntityId> = game.world.building().all().map(|(e, _)| e).collect();
-            let stop = |yard, load| ff_api::RouteStop { yard, load, only: None, via: vec![] };
+            let stop = |yard, load| ff_api::RouteStop { yard, load, only: None, via: vec![], wait: None };
             let stops = vec![stop(yards[yards.len() - 2], true), stop(yards[yards.len() - 1], false)];
             let mut act = |command| game.world.apply(&Command::Player { player, command }).unwrap();
             for _ in 0..routes {

@@ -1,28 +1,45 @@
 {
  "note": "Not confirmed. small_team_help false: every team pays the full price and builds at normal speed. From test-tools/team-size/README.md; plan_price_pct is this thread's addition.",
  "small_team_help": true,
+ "village_machines_per_stage": [
+  4,
+  6,
+  9,
+  14,
+  20
+ ],
+ "village_stacks": 4,
+ "village_rest_minutes": 20,
  "sizes": [
   {
    "players": 1,
    "delivery_pct": 30,
+   "village_goods_start": 5,
+   "village_goods_pct": 120,
    "build_time_pct": 50,
    "plan_price_pct": 25
   },
   {
    "players": 2,
    "delivery_pct": 55,
+   "village_goods_start": 2,
+   "village_goods_pct": 60,
    "build_time_pct": 75,
    "plan_price_pct": 50
   },
   {
    "players": 3,
    "delivery_pct": 80,
+   "village_goods_start": 1,
+   "village_goods_pct": 25,
    "build_time_pct": 90,
    "plan_price_pct": 75
   },
   {
    "players": 4,
    "delivery_pct": 100,
+   "village_goods_start": 0,
+   "village_goods_pct": 0,
    "build_time_pct": 100,
    "plan_price_pct": 100
   }

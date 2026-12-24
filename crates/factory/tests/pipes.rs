@@ -613,6 +613,48 @@ fn a_pipe_carries_only_so_much_a_second() {
     }
 }
 
+/// Before rail yards had a tank, each of their pipe ports was for itself, so there could be
+/// water at one and tar at the other. Such a site still loads: what there is more of stays.
+#[test]
+fn a_site_from_before_yards_had_a_tank_loads() {
+    let mut l = Lab::new();
+    let new = l.c.clone();
+    let yard = usize::from(l.c.find_machine("rail_station").unwrap().0);
+    l.c.machines[yard].tank_l = 0;
+    intake(&mut l, 1);
+    driven(&mut l, 20, "kiln", "coke");
+    l.machine(10, "cistern");
+    l.machine(11, "cistern");
+    let (a, b) = (out(&l, 1, "water_intake"), into(&l, 10, "cistern"));
+    l.pipe(12, a, b).unwrap();
+    let (a, b) = (out(&l, 20, "kiln"), into(&l, 11, "cistern"));
+    l.pipe(13, a, b).unwrap();
+    let coal = l.c.recipe(l.c.find_recipe("coke").unwrap()).unwrap().inputs[0].1;
+    l.put(20, "coal", coal).unwrap();
+    l.run(6000);
+    let (water, tar) = (l.count(10, "water"), l.count(11, "coal_tar"));
+    assert!(water > tar && tar > 0, "{water} {tar}");
+    l.change(SiteChange::Remove { entity: EntityId(12) });
+    l.change(SiteChange::Remove { entity: EntityId(13) });
+    l.machine(30, "rail_station");
+    let (a, b) = (out(&l, 10, "cistern"), into(&l, 30, "rail_station"));
+    l.pipe(14, a, b).unwrap();
+    let (a, b) = (out(&l, 30, "rail_station"), into(&l, 11, "cistern"));
+    l.pipe(15, a, b).unwrap();
+    l.run(100);
+    let saved = bytes(&l.f, 0);
+
+    l.f = Factory::new(&new, 1);
+    l.c = new;
+    l.f.read_site(&l.c, SiteId(0), &mut Reader::new(&saved)).unwrap();
+    assert_eq!((l.count(10, "water"), l.count(11, "coal_tar")), (water, 0));
+    assert_conserved(&l.f, "tar has run out");
+    l.run(1200);
+    let all: u32 = [10, 11, 30].iter().map(|e| l.count(*e, "water")).sum();
+    assert_eq!(all, water);
+    assert!(l.count(30, "water") > 0);
+}
+
 #[test]
 fn irrigated_beds_keep_their_work_when_summer_arrives() {
     let mut l = Lab::new();

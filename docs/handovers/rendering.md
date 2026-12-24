@@ -8,7 +8,7 @@
 
 **Open, newest first:**
 1. Raid things on screen with stand-ins (walls breaking, carried key part, warnings). Raid events are in `crates/api/src/event.rs`; check what of them reaches the client (`crates/client-core/include/ff_client.h`) once pull requests 211 and 213 are merged.
-2. Frame time: the wood (24 ms), the brook (27 to 31 ms) and a large factory from above (42 ms) are over 16.6. By the brook the plants themselves cost most, not their shadows; the next list for `costs --steps` tries that.
+2. Frame time: the wood (21 ms) and the brook (27 to 31 ms) are over 16.6, a large factory (17 to 21 ms) and the hearth (18 ms) just. By the brook the plants themselves cost most, not their shadows; the next list for `costs --steps` tries that.
 3. The player shapes have never been measured in Unreal.
 4. Models thread is adding goods and three machines as `models-4` next to `rendering/models-3/` in the shared folder.
 

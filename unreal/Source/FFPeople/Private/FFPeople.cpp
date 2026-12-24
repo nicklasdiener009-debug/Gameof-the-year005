@@ -1,6 +1,7 @@
 #include "FFPeople.h"
 
 #include "Camera/PlayerCameraManager.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
@@ -45,6 +46,16 @@ AFFPeople::AFFPeople()
 	PrimaryActorTick.bCanEverTick = true;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	RootComponent->SetMobility(EComponentMobility::Movable);
+	Gleam = CreateDefaultSubobject<UPointLightComponent>(TEXT("Gleam"));
+	Gleam->SetupAttachment(RootComponent);
+	Gleam->SetMobility(EComponentMobility::Movable);
+	Gleam->SetIntensityUnits(ELightUnits::Candelas);
+	Gleam->SetIntensity(90.f);
+	Gleam->SetLightColor(FLinearColor(1.f, 0.62f, 0.18f));
+	Gleam->SetAttenuationRadius(900.f);
+	Gleam->SetSourceRadius(12.f);
+	Gleam->SetCastShadows(false);
+	Gleam->SetVisibility(false);
 }
 
 AFFPeople* AFFPeople::Of(const UWorld* World)
@@ -322,7 +333,7 @@ void AFFPeople::Tone(USkeletalMeshComponent* Body, uint32 Look)
 	{
 		return;
 	}
-	// What the character screen shows, `crates/menus/src/screens/character.rs`; the first is as painted.
+	// What the character screen shows, `crates/menus/src/figure.rs`; the first is as painted.
 	static const FColor Skin[] = {FColor(0xC0, 0x8A, 0x68), FColor(0xD9, 0xA9, 0x8A), FColor(0xA8, 0x70, 0x4C), FColor(0x7E, 0x4F, 0x35), FColor(0x57, 0x37, 0x2A)};
 	static const FColor Dye[] = {FColor(0x8A, 0x7A, 0x5C), FColor(0x6E, 0x2A, 0x22), FColor(0x2E, 0x4A, 0x63), FColor(0x3F, 0x5A, 0x34), FColor(0x8C, 0x6A, 0x24), FColor(0x4A, 0x35, 0x50)};
 	const auto Times = [](const FColor& Chosen, const FColor& Painted)
@@ -385,6 +396,10 @@ void AFFPeople::Learn(const UFFLinkSubsystem& Link)
 		{
 			In->Mounts.Add(Is.id);
 		}
+		if (Is.list == FF_TRANSPORT && Is.sort == FF_SKIFF)
+		{
+			In->Skiffs.Add(Is.id);
+		}
 		if (Is.extent.x > 0)
 		{
 			In->Sizes.Add(TPair<uint32, int32>(Is.list, Is.id), FIntVector(Is.extent.x, Is.extent.y, Is.extent.z));
@@ -432,6 +447,7 @@ void AFFPeople::OnFrame(const FfFrame& Frame)
 		In->Things.Reset();
 		In->Sizes.Reset();
 		In->Mounts.Reset();
+		In->Skiffs.Reset();
 		In->bMountsKnown = false;
 		In->Places.Reset();
 		In->bPlacesKnown = false;
@@ -527,16 +543,19 @@ void AFFPeople::Tick(float DeltaTime)
 void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& From, TArray<FfBody>& To) const
 {
 	const double Time = FFPerson::Now(Frame);
+	const FfWeather* Sky = Link.Weather();
+	const double Since = Sky ? FFVillage::SinceDawn(Sky->hour) : -1.0;
 	for (int32 Place = 0; Place < In->Places.Num(); ++Place)
 	{
 		const FfSettlement& Is = In->Places[Place];
 		const double East = Is.x / 1000.0, North = Is.z / 1000.0;
+		const FFVillage::Kinds Kind = FFVillage::Kinds(FMath::Min(Is.town, 2u));
 		// Unreal: X north, Y east, in centimetres.
 		if (FMath::Square(From.X / 100.0 - North) + FMath::Square(From.Y / 100.0 - East) > Peopled * Peopled)
 		{
 			continue;
 		}
-		for (int32 Index = 0; Index < FFVillage::Count(Is.town != 0); ++Index)
+		for (int32 Index = 0; Index < FFVillage::Count(Kind); ++Index)
 		{
 			// Round what players have built there.
 			const auto Way = [&Link, East, North](const FFVillage::Point& A, const FFVillage::Point& B)
@@ -552,7 +571,7 @@ void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame,
 				}
 				return Path;
 			};
-			const FFVillage::Pose Now = FFVillage::At(Is.town != 0, uint32(Place + 1), Index, Time, Way);
+			const FFVillage::Pose Now = FFVillage::At(Kind, uint32(Place + 1), Index, Time, Since, Way);
 			if (Now.bGone)
 			{
 				continue;
@@ -598,6 +617,8 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 	}
 	TArray<FfBody> Everybody(Frame.bodies, int32(Frame.body_count));
 	AddVillagers(Link, Frame, From, Everybody);
+	double GleamAway = SeenTo;
+	bool bGleams = false;
 	for (const FfBody& Is : Everybody)
 	{
 		FPerson& One = In->People.FindOrAdd(Is.player);
@@ -606,6 +627,13 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		const FfPoint& Feet = Ride ? (*Ride)->feet : Is.feet;
 		const FVector At = FFPlace::Vector(Feet);
 		const double Away = FVector::Dist(At, From);
+		// One light for the nearest carrier: a raid has only one key part out at a time.
+		if (Away < GleamAway && FFPerson::Of(Is, Frame).bCarries)
+		{
+			GleamAway = Away;
+			bGleams = true;
+			Gleam->SetWorldLocation(At + FVector(0.0, 0.0, 125.0));
+		}
 		if (Hidden.Contains(Is.player) || Away > SeenTo)
 		{
 			Leave(One);
@@ -674,7 +702,8 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			What.Fight = Fight;
 			// This pose is reached so much later, and then the blow has to be there.
 			What.For = Now.For + Until;
-			What.bCarries = Now.bCarries || (Ride && !In->Mounts.Contains((*Ride)->id)); // hands on the cart
+			What.bRows = Ride && In->Skiffs.Contains((*Ride)->id);
+			What.bCarries = Now.bCarries || (Ride && !What.bRows && !In->Mounts.Contains((*Ride)->id)); // hands on the cart
 			What.Seat = Ride && In->Mounts.Contains((*Ride)->id) ? Saddle : 0.f;
 			if (const FInside::FThing* Thing = In->Things.Find(Now.At))
 			{
@@ -745,6 +774,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			}
 		}
 	}
+	Gleam->SetVisibility(bGleams);
 	for (auto One = In->People.CreateIterator(); One; ++One)
 	{
 		if (!One.Value().bStillThere)

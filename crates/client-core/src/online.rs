@@ -24,7 +24,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError};
 
 /// A team has at most 20 around; more than this is a lie.
 const MOST_PARCELS: usize = 64;
@@ -63,31 +63,39 @@ const TURNED_AWAY_US: u64 = 8_000_000;
 /// When the line to another world is gone for so long, the game goes home instead.
 const GIVE_UP_ABROAD_US: u64 = 30_000_000;
 
-/// With several places to try, so long for each before the next one gets its turn.
-const NEXT_PLACE_US: u64 = 3_000_000;
-/// Places in one address.
-const MOST_PLACES_TO_TRY: usize = 8;
-
 /// How to find a server and to know that it is the right one: `host:port#fingerprint`, or
 /// `host:port,host:port#fingerprint` for one that is found in several places, such as at home
 /// and over a private network.
 pub struct Address {
-    /// Each with its port. A name is looked up again for each try, because it may move.
+    /// Each with its port, the one that answered last at the front. All are tried together. A name is
+    /// looked up again for each try, because it may move.
     hosts: Vec<String>,
-    /// The one that is tried now, or that we are in.
-    at: usize,
     fingerprint: Fingerprint,
 }
 
 impl Address {
-    fn host(&self) -> &str {
-        &self.hosts[self.at]
+    /// This one led to the server.
+    fn reached(&mut self, host: &str) {
+        if let Some(n) = self.hosts.iter().position(|h| h == host) {
+            self.hosts[..=n].rotate_right(1);
+        }
     }
 
-    /// On to the next place. False when that was the last and it begins again.
-    fn next_place(&mut self) -> bool {
-        self.at = (self.at + 1) % self.hosts.len();
-        self.at != 0
+    /// The server says where it is found now. The way that led to it stays the first.
+    fn learn(&mut self, places: &[String]) {
+        self.hosts.truncate(1);
+        let new = places
+            .iter()
+            .filter(|p| !self.hosts.contains(p))
+            .take(ff_protocol::MOST_PLACES - self.hosts.len())
+            .cloned();
+        self.hosts.extend(new.collect::<Vec<_>>());
+    }
+}
+
+impl std::fmt::Display for Address {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}#{}", self.hosts.join(","), self.fingerprint)
     }
 }
 
@@ -98,23 +106,35 @@ impl std::str::FromStr for Address {
         let (places, fingerprint) = text.split_once('#').ok_or("the address has no fingerprint behind a #")?;
         let fingerprint = fingerprint.parse().map_err(|_| "the fingerprint in the address is not complete")?;
         let mut hosts = vec![];
-        for host in places.split(',').take(MOST_PLACES_TO_TRY) {
+        for host in places.split(',').take(ff_protocol::MOST_PLACES) {
             host.rsplit_once(':').and_then(|(_, port)| port.parse::<u16>().ok()).ok_or("the address has no port")?;
             hosts.push(host.to_owned());
         }
-        Ok(Self { hosts, at: 0, fingerprint })
+        Ok(Self { hosts, fingerprint })
     }
 }
 
-/// Asks the system in a thread of its own, because the answer can take many seconds.
-fn look_up(host: String) -> Receiver<SocketAddr> {
-    let (tell, answer) = channel();
-    let ask = move || {
-        let found = std::net::ToSocketAddrs::to_socket_addrs(&host).ok().and_then(|mut all| all.next());
-        // Nobody may be waiting any more.
-        found.map(|at| tell.send(at));
+/// The hosts that were found, and where.
+type Found = Vec<(String, SocketAddr)>;
+
+fn find(hosts: &[String]) -> Found {
+    let find = |host: &String| match host.parse() {
+        Ok(at) => Some(at),
+        Err(_) => std::net::ToSocketAddrs::to_socket_addrs(host).ok()?.next(),
     };
-    // Without a thread nobody answers, which is the same as a name that isn't found.
+    hosts.iter().filter_map(|h| Some((h.clone(), find(h)?))).collect()
+}
+
+/// Asks the system for names in a thread of its own, because the answer can take many seconds.
+fn look_up(hosts: Vec<String>) -> Receiver<Found> {
+    let (tell, answer) = channel();
+    if hosts.iter().all(|h| h.parse::<SocketAddr>().is_ok()) {
+        let _ = tell.send(find(&hosts));
+        return answer;
+    }
+    // Nobody may be waiting any more. Without a thread nobody answers, which is the same as names
+    // that aren't found.
+    let ask = move || drop(tell.send(find(&hosts)));
     let _ = std::thread::Builder::new().name("look up".into()).spawn(ask);
     answer
 }
@@ -235,8 +255,10 @@ struct Known {
 
 pub struct Online {
     address: Address,
-    /// The name of the server is being looked up.
-    lookup: Option<Receiver<SocketAddr>>,
+    /// The names of the server are being looked up.
+    lookup: Option<Receiver<Found>>,
+    /// What is tried now, in the order in which the line knows it.
+    tried: Vec<String>,
     hello: ClientMessage,
     /// Where the next crossing leads, when the home server said so: a raid in another world.
     next_world: Option<(Address, Token)>,
@@ -267,10 +289,6 @@ pub struct Online {
     bag_came: bool,
     try_at_us: u64,
     wait_us: u64,
-    /// When the connection that is under way was begun.
-    dialled_us: u64,
-    /// In this round through the places of the address, one of them didn't answer at all.
-    silent_place: bool,
     next_ticket: u32,
     last_number: u32,
     wishes: VecDeque<Wish>,
@@ -325,6 +343,7 @@ impl Online {
         Ok(Self {
             address,
             lookup: None,
+            tried: vec![],
             hello,
             next_world: None,
             away_from: None,
@@ -345,8 +364,6 @@ impl Online {
             bag_came: false,
             try_at_us: 0,
             wait_us: TRY_AGAIN_US,
-            dialled_us: 0,
-            silent_place: false,
             next_ticket: 1,
             last_number: 0,
             wishes: VecDeque::new(),
@@ -420,6 +437,10 @@ impl Online {
         self.fights.breath()
     }
 
+    pub(crate) fn holds(&self) -> (f32, f32) {
+        self.fights.holds()
+    }
+
     /// The moment that is drawn, in steps of the server.
     pub fn shown_steps(&self) -> f64 {
         self.times.shown_steps()
@@ -428,6 +449,10 @@ impl Online {
     pub fn moment(&self) -> (u64, f32) {
         let ticks = self.times.shown_steps() / STEPS_PER_TICK as f64;
         (ticks as u64, ticks.fract() as f32)
+    }
+
+    pub(crate) fn cart_way(&self, cart: EntityId) -> &[(u64, Pos)] {
+        self.carts.get(&cart).map_or(&[], |c| &c.way)
     }
 
     /// The line stands, but for a moment nothing has come through it.
@@ -450,7 +475,12 @@ impl Online {
         self.connect(view);
         for event in self.line.as_mut().map(Connection::poll).unwrap_or_default() {
             match event {
-                Event::Connected => (self.greeted_us, self.answered) = (Some(self.now_us), false),
+                Event::Connected => {
+                    (self.greeted_us, self.answered) = (Some(self.now_us), false);
+                    if let Some(host) = self.line.as_ref().and_then(|line| self.tried.get(line.reached())) {
+                        self.address.reached(host);
+                    }
+                }
                 Event::Message { channel, bytes } => self.message(view, channel, &bytes),
                 Event::Disconnected { reason } => self.broken(view, reason),
             }
@@ -466,11 +496,6 @@ impl Online {
                 self.line = None;
                 return;
             }
-        }
-        // Nothing from here: perhaps the server is only reached the other way.
-        let slow = self.greeted_us.is_none() && self.now_us > self.dialled_us + NEXT_PLACE_US;
-        if slow && self.line.is_some() && self.address.hosts.len() > 1 {
-            self.broken(view, Reason::Lost);
         }
         if !self.answered && self.greeted_us.is_some_and(|at| self.now_us > at + NO_ANSWER_US) {
             self.broken(view, Reason::Silent);
@@ -498,24 +523,24 @@ impl Online {
         }
         view.state = State::Connecting;
         self.phase = Phase::Opening;
-        let host = self.address.host().to_owned();
-        let at = host.parse().or_else(|_| self.lookup.get_or_insert_with(|| look_up(host.clone())).try_recv());
-        let at = match at {
-            Ok(at) => at,
+        let lookup = self.lookup.get_or_insert_with(|| look_up(self.address.hosts.clone()));
+        let found = match lookup.try_recv() {
             Err(TryRecvError::Empty) => return,
-            Err(TryRecvError::Disconnected) if !view.came_in && self.address.hosts.len() == 1 => {
-                return view.end(End::Other {}, format!("There is no computer called {host}."));
-            }
-            Err(TryRecvError::Disconnected) => {
-                self.lookup = None;
-                return self.broken(view, Reason::Lost);
-            }
+            found => found.unwrap_or_default(),
         };
         self.lookup = None;
-        match Connection::open(at, self.address.fingerprint, Limits::client()) {
+        if found.is_empty() {
+            if let ([host], false) = (&self.address.hosts[..], view.came_in) {
+                return view.end(End::Other {}, format!("There is no computer called {host}."));
+            }
+            return self.broken(view, Reason::Lost);
+        }
+        let ways: Vec<SocketAddr>;
+        (self.tried, ways) = found.into_iter().unzip();
+        match Connection::open_any(&ways, self.address.fingerprint, Limits::client()) {
             Ok(mut line) => {
                 let _ = line.send(Channel::Reliable, Opening::ours(self.content).encode());
-                (self.line, self.dialled_us) = (Some(line), self.now_us);
+                self.line = Some(line);
             }
             Err(e) => view.end(End::Other {}, format!("no connection is possible: {e}")),
         }
@@ -554,27 +579,13 @@ impl Online {
                 return;
             }
         }
-        // A line that was never answered here may be answered at the next place. Only when
-        // all have had their turn does the wait grow.
-        let more = self.phase == Phase::Opening && self.address.next_place();
-        self.try_at_us = self.now_us + if more { TRY_AGAIN_US } else { self.wait_us };
-        if more {
-            self.lookup = None;
-        } else {
-            self.wait_us = (self.wait_us * 2).min(LONGEST_WAIT_US);
-        }
-        // Only when somebody else answers at every place is the invitation no good: the right
-        // computer may just not be up yet.
-        self.silent_place |= !matches!(reason, Reason::WrongServer);
-        let may_be_elsewhere = more || self.silent_place;
-        if !more {
-            self.silent_place = false;
-        }
+        self.try_at_us = self.now_us + self.wait_us;
+        self.wait_us = (self.wait_us * 2).min(LONGEST_WAIT_US);
         match reason {
             // Slow for a moment, for example while the computer was asleep.
             Reason::OurFault(Fault::NotReading) => view.state = State::Connecting,
             // Once we were in, it is only somebody else at the old address, perhaps for a while.
-            Reason::WrongServer if view.came_in || may_be_elsewhere => view.state = State::Connecting,
+            Reason::WrongServer if view.came_in => view.state = State::Connecting,
             Reason::WrongServer => view.end(End::Stranger {}, reason.to_string()),
             Reason::OurFault(_) => view.end(End::Other {}, reason.to_string()),
             _ => view.state = State::Connecting,
@@ -648,6 +659,17 @@ impl Online {
                 }
                 view.notes.extend(list.into_iter().map(Note::Event));
             }
+            // Another world's server knows nothing of our invitations.
+            ServerMessage::WayIn { .. } if self.away_from.is_some() => {}
+            ServerMessage::WayIn { code, places } => {
+                view.join_code(code);
+                if !places.is_empty() {
+                    self.address.learn(&places);
+                    let found = Some(self.address.to_string());
+                    *view.found.lock().unwrap_or_else(PoisonError::into_inner) = found;
+                    view.places = places;
+                }
+            }
             ServerMessage::Unlocks { list } => view.unlocked(&list),
             ServerMessage::Team { news } => view.team_news(news),
             ServerMessage::Finds { mut list } => {
@@ -703,7 +725,7 @@ impl Online {
                         seen.heard(step, body);
                     }
                 }
-                self.fights.heard(step, list);
+                self.fights.heard(step, list.0);
                 // the own fighter is only in the first part
                 if part == 0 && self.fights.is_news(step) {
                     self.fighter(view, your_move, you);
@@ -724,6 +746,8 @@ impl Online {
                 view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests });
             }
             ServerMessage::EmptyChests { at } => view.empty_chests = at,
+            ServerMessage::WallStores { list } => view.wall_stores = list,
+            ServerMessage::RaidReport { report } => view.raid_report = Some(report),
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -738,7 +762,7 @@ impl Online {
                 if !motion.possible() || !places.into_iter().all(|p| view.in_the_world(p)) {
                     self.impossible(view);
                 } else {
-                    self.bodies(view, step, your_move, &you, list);
+                    self.bodies(view, step, your_move, &you, list.0);
                 }
             }
             ServerMessage::Doing { step, list } => {
@@ -902,6 +926,8 @@ impl Online {
         view.treating = None;
         (view.party, view.round) = (None, None);
         view.empty_chests.clear();
+        view.wall_stores.clear();
+        view.raid_report = None;
         self.times.start(step);
         self.heard_us = self.now_us;
         self.lost_abroad_us = None;
@@ -992,7 +1018,8 @@ impl Online {
         again.knack = view.walker.knack;
         again.riding = you.ride.zip(ride).map(|(r, (entity, gait))| {
             let limits = self.rules.limits(&view.content, r.kind);
-            Riding { entity, gait, limits }
+            let seat = ff_animals::carts::is_cart(&view.content, r.kind).then_some(r.rest.0);
+            Riding { entity, gait, limits, seat }
         });
         for a in &mut self.ahead {
             again.input = on_foot(&a.input);
@@ -1045,7 +1072,9 @@ impl Online {
         if self.fights.is_armed() {
             let swing = swing.unwrap_or_else(|| {
                 let Input { right, forward, turn, .. } = walker.input;
-                Swing { number, seen, right, forward, turn, ..at_rest() }
+                // a drawn bow goes down instead of shooting when the keys do something else
+                let buttons = if self.fights.holds_ready() { ff_combat::BRACE } else { 0 };
+                Swing { number, seen, right, forward, turn, buttons, ..at_rest() }
             });
             let swing = if silent { Swing { right: 0, forward: 0, ..swing } } else { swing };
             self.held = walker.input;

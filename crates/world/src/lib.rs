@@ -37,6 +37,7 @@ mod orders;
 mod parcels;
 mod raiders;
 mod raids;
+mod reports;
 mod round;
 mod sites;
 mod sparring;
@@ -44,7 +45,9 @@ mod spells;
 mod state;
 mod tend;
 mod travel;
+mod village;
 mod walls;
+mod watch;
 mod ways;
 mod wild;
 
@@ -62,7 +65,9 @@ pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
 pub use raids::{Bound, RaidNews};
+pub use reports::{RaidReport, Taken, MOST_LINES as MOST_REPORT_LINES, MOST_NAMES as MOST_REPORT_NAMES};
 pub use state::{Balance, SITE};
+pub use walls::StoreLook;
 
 use ff_animals::{Animals, Carts};
 use ff_api::{Audience, EntityId, Event, Look, PlayerId, SiteChange, SiteId, Stack, TeamId};
@@ -79,6 +84,7 @@ use raids::RaidHours;
 use sites::Sites;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+pub use village::{VillageGood, VillageView, Villages};
 
 /// What a loaded world can't be: damaged, or made with something that no longer exists.
 pub type LoadError = String;
@@ -112,11 +118,16 @@ pub struct World {
     hunts: blueprints::Hunts,
     guilds: guilds::Guilds,
     calls: Calls,
+    /// How the last raid hour went for each team.
+    reports: BTreeMap<TeamId, RaidReport>,
+    /// What the wall stores feed and guard. Worked out anew after loading.
+    store_looks: Vec<StoreLook>,
     sites: Sites,
     hours: RaidHours,
     guests: guests::Guests,
     carried: std::collections::BTreeMap<ff_api::TripId, carried::Carried>,
     contracts: orders::Contracts,
+    villages: village::AllVillages,
     expedition: Option<round::Expedition>,
     /// Guards to practise with, where the map has a spot for one.
     sparring: BTreeMap<PlayerId, ff_base::Pos>,
@@ -174,11 +185,14 @@ impl World {
             hunts: BTreeMap::new(),
             guilds: guilds::Guilds::default(),
             calls: Calls::default(),
+            reports: BTreeMap::new(),
+            store_looks: Vec::new(),
             sites,
             hours,
             guests: Default::default(),
             carried: Default::default(),
             contracts: Default::default(),
+            villages: Default::default(),
             expedition: None,
             sparring,
             looks: BTreeMap::new(),
@@ -265,6 +279,7 @@ impl World {
             self.factory.tick(&self.content);
             self.tick_market();
             self.tick_orders();
+            self.tick_villages();
             self.watch_sites();
             self.learn();
             self.tick_raids();

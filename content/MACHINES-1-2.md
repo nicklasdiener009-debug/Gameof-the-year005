@@ -16,7 +16,7 @@ crafter, stage 1, 600 wide, 700 high, 500 deep.
 | drive_2 | shaft | in | 300, 150, 0 | east |
 
 - Slot **tool**, on the plain machine: thick_lining, strong_draught, hot_mantle, star_grinder
-- Slot **drive**, from tier 1 (Geared Smelting Hearth): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 300, 100, 150; supply opening for a pipe at 300, 250, 150
+- Slot **drive**, from tier 1 (Geared Smelting Hearth): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 2 (Pumped Smelting Hearth): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Geared Smelting Hearth (key part workshop_heart), Pumped Smelting Hearth (key part pumped_heart), Striking Smelting Hearth (key part striking_heart), Star Smelting Hearth (key part star_heart)
 
@@ -32,7 +32,7 @@ crafter, stage 1, 500 wide, 500 high, 700 deep.
 | drive_2 | shaft | in | 250, 150, 0 | east |
 
 - Slot **tool**, on the plain machine: broad_cutter, fine_cutter, master_cutter, star_grinder
-- Slot **drive**, from tier 1 (Geared Shaping Bench): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 250, 100, 200; supply opening for a pipe at 250, 250, 200
+- Slot **drive**, from tier 1 (Geared Shaping Bench): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 2 (Pumped Shaping Bench): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Geared Shaping Bench (key part workshop_heart), Pumped Shaping Bench (key part pumped_heart), Striking Shaping Bench (key part striking_heart), Star Shaping Bench (key part star_heart)
 
@@ -49,7 +49,7 @@ crafter, stage 1, 700 wide, 800 high, 700 deep.
 | drive_2 | shaft | in | 350, 150, 0 | east |
 
 - Slot **tool**, on the plain machine: broad_cutter, fine_cutter, catch_tray, lean_tray, master_cutter, star_grinder
-- Slot **drive**, from tier 1 (Geared Trip Mill): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 350, 100, 200; supply opening for a pipe at 350, 250, 200
+- Slot **drive**, from tier 1 (Geared Trip Mill): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 2 (Pumped Trip Mill): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Geared Trip Mill (key part workshop_heart), Pumped Trip Mill (key part pumped_heart), Striking Trip Mill (key part striking_heart), Star Trip Mill (key part star_heart)
 
@@ -67,7 +67,7 @@ crafter, stage 1, 600 wide, 900 high, 600 deep.
 | drive_2 | shaft | in | 300, 150, 0 | east |
 
 - Slot **tool**, on the plain machine: thick_lining, strong_draught, catch_tray, lean_tray, hot_mantle, star_grinder
-- Slot **drive**, from tier 1 (Geared Draught Kiln): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 300, 100, 150; supply opening for a pipe at 300, 250, 150
+- Slot **drive**, from tier 1 (Geared Draught Kiln): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 2 (Pumped Draught Kiln): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Geared Draught Kiln (key part workshop_heart), Pumped Draught Kiln (key part pumped_heart), Striking Draught Kiln (key part striking_heart), Star Draught Kiln (key part star_heart)
 
@@ -84,7 +84,7 @@ crafter, stage 1, 900 wide, 600 high, 1000 deep.
 | drive_2 | shaft | in | 450, 150, 0 | east |
 
 - Slot **tool**, on the plain machine: broad_cutter, fine_cutter, master_cutter, star_grinder
-- Slot **drive**, from tier 1 (Geared Joiner's Bench): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 450, 100, 250; supply opening for a pipe at 450, 250, 250
+- Slot **drive**, from tier 1 (Geared Joiner's Bench): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 2 (Pumped Joiner's Bench): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Geared Joiner's Bench (key part workshop_heart), Pumped Joiner's Bench (key part pumped_heart), Striking Joiner's Bench (key part striking_heart), Star Joiner's Bench (key part star_heart)
 
@@ -101,9 +101,21 @@ crafter, stage 1, 900 wide, 700 high, 1200 deep.
 | drive_2 | shaft | in | 450, 150, 0 | east |
 
 - Slot **tool**, on the plain machine: broad_cutter, fine_cutter, master_cutter, star_grinder
-- Slot **drive**, from tier 1 (Geared Weaving Shed): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 450, 100, 300; supply opening for a pipe at 450, 250, 300
+- Slot **drive**, from tier 1 (Geared Weaving Shed): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 2 (Pumped Weaving Shed): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Geared Weaving Shed (key part workshop_heart), Pumped Weaving Shed (key part pumped_heart), Striking Weaving Shed (key part striking_heart), Star Weaving Shed (key part star_heart)
+
+## Charcoal Clamp (`charcoal_clamp`)
+
+crafter, stage 1, 900 wide, 500 high, 900 deep.
+
+| Port | Kind | Flow | Position x, y, z | Faces |
+|---|---|---|---|---|
+| belt_in_1 | belt | in | -250, 100, -450 | south |
+| belt_in_2 | belt | in | 250, 100, -450 | south |
+| belt_out_1 | belt | out | 0, 100, 450 | north |
+
+- Better tiers: Geared Charcoal Clamp (key part workshop_heart), Pumped Charcoal Clamp (key part pumped_heart), Striking Charcoal Clamp (key part striking_heart), Star Charcoal Clamp (key part star_heart)
 
 ## Timber Mine Head (`mine_head_1`)
 
@@ -115,8 +127,8 @@ extractor, stage 1, 700 wide, 900 high, 700 deep.
 | drive | shaft | in | -350, 150, 0 | west |
 | drive_2 | shaft | in | 350, 150, 0 | east |
 
-- Slot **tool**, on the plain machine: strong_yoke, light_yoke; supply opening for a belt at 350, 100, -200
-- Slot **drive**, from tier 1 (Geared Timber Mine Head): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 350, 100, 200; supply opening for a pipe at 350, 250, 200
+- Slot **tool**, on the plain machine: strong_yoke, light_yoke
+- Slot **drive**, from tier 1 (Geared Timber Mine Head): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 2 (Pumped Timber Mine Head): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Geared Timber Mine Head (key part workshop_heart), Pumped Timber Mine Head (key part pumped_heart), Striking Timber Mine Head (key part striking_heart), Star Timber Mine Head (key part star_heart)
 
@@ -130,8 +142,8 @@ extractor, stage 1, 900 wide, 600 high, 900 deep.
 | drive | shaft | in | -450, 150, 0 | west |
 | drive_2 | shaft | in | 450, 150, 0 | east |
 
-- Slot **tool**, on the plain machine: strong_yoke, light_yoke; supply opening for a belt at 450, 100, -250
-- Slot **drive**, from tier 1 (Geared Forester's Lodge): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 450, 100, 250; supply opening for a pipe at 450, 250, 250
+- Slot **tool**, on the plain machine: strong_yoke, light_yoke
+- Slot **drive**, from tier 1 (Geared Forester's Lodge): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 2 (Pumped Forester's Lodge): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Geared Forester's Lodge (key part workshop_heart), Pumped Forester's Lodge (key part pumped_heart), Striking Forester's Lodge (key part striking_heart), Star Forester's Lodge (key part star_heart)
 
@@ -145,8 +157,8 @@ extractor, stage 1, 1200 wide, 600 high, 1200 deep.
 | drive | shaft | in | -600, 150, 0 | west |
 | drive_2 | shaft | in | 600, 150, 0 | east |
 
-- Slot **tool**, on the plain machine: strong_yoke, light_yoke; supply opening for a belt at 600, 100, -300
-- Slot **drive**, from tier 1 (Geared Farmstead): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 600, 100, 300; supply opening for a pipe at 600, 250, 300
+- Slot **tool**, on the plain machine: strong_yoke, light_yoke
+- Slot **drive**, from tier 1 (Geared Farmstead): brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 2 (Pumped Farmstead): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Geared Farmstead (key part workshop_heart), Pumped Farmstead (key part pumped_heart), Striking Farmstead (key part striking_heart), Star Farmstead (key part star_heart)
 
@@ -218,6 +230,41 @@ storage, stage 1, 400 wide, 400 high, 400 deep.
 special, stage 1, 600 wide, 600 high, 300 deep.
 
 
+## Tunnel Oven (`tunnel_oven`)
+
+crafter, stage 2, 700 wide, 700 high, 1800 deep.
+
+| Port | Kind | Flow | Position x, y, z | Faces |
+|---|---|---|---|---|
+| belt_in_1 | belt | in | -200, 100, -900 | south |
+| belt_in_2 | belt | in | 200, 100, -900 | south |
+| belt_out_1 | belt | out | 0, 100, 900 | north |
+| pipe_out_1 | pipe | out | -200, 250, 900 | north |
+| drive | shaft | in | -350, 150, 0 | west |
+| drive_2 | shaft | in | 350, 150, 0 | east |
+
+- Slot **tool**, on the plain machine: thick_lining, strong_draught, hot_mantle, star_grinder
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
+- Slot **mount**, from tier 1 (Pumped Tunnel Oven): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
+- Better tiers: Pumped Tunnel Oven (key part pumped_heart), Striking Tunnel Oven (key part striking_heart), Star Tunnel Oven (key part star_heart)
+
+## Waste-Heat Forge (`waste_heat_forge`)
+
+crafter, stage 2, 600 wide, 600 high, 600 deep.
+
+| Port | Kind | Flow | Position x, y, z | Faces |
+|---|---|---|---|---|
+| belt_in_1 | belt | in | -150, 100, -300 | south |
+| belt_in_2 | belt | in | 150, 100, -300 | south |
+| belt_out_1 | belt | out | 0, 100, 300 | north |
+| drive | shaft | in | -300, 150, 0 | west |
+| drive_2 | shaft | in | 300, 150, 0 | east |
+
+- Slot **tool**, on the plain machine: broad_cutter, fine_cutter, master_cutter, star_grinder
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
+- Slot **mount**, from tier 1 (Pumped Waste-Heat Forge): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
+- Better tiers: Pumped Waste-Heat Forge (key part pumped_heart), Striking Waste-Heat Forge (key part striking_heart), Star Waste-Heat Forge (key part star_heart)
+
 ## Crucible Furnace (`crucible`)
 
 crafter, stage 2, 1100 wide, 1200 high, 1100 deep.
@@ -233,7 +280,7 @@ crafter, stage 2, 1100 wide, 1200 high, 1100 deep.
 | drive_2 | shaft | in | 550, 150, 0 | east |
 
 - Slot **tool**, on the plain machine: thick_lining, strong_draught, catch_tray, lean_tray, hot_mantle, star_grinder
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 550, 100, 300; supply opening for a pipe at 550, 250, 300
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Crucible Furnace): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Crucible Furnace (key part pumped_heart), Striking Crucible Furnace (key part striking_heart), Star Crucible Furnace (key part star_heart)
 
@@ -251,8 +298,8 @@ crafter, stage 2, 900 wide, 1100 high, 1600 deep.
 | drive | shaft | in | -450, 150, 0 | west |
 | drive_2 | shaft | in | 450, 150, 0 | east |
 
-- Slot **tool**, on the plain machine: fine_sieve, quick_paddle, catch_tray, lean_tray, cooling_coil, star_grinder; supply opening for a pipe at 450, 250, -400
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 450, 100, 400; supply opening for a pipe at 450, 250, 400
+- Slot **tool**, on the plain machine: fine_sieve, quick_paddle, catch_tray, lean_tray, cooling_coil, star_grinder
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Boiling Vat): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Boiling Vat (key part pumped_heart), Striking Boiling Vat (key part striking_heart), Star Boiling Vat (key part star_heart)
 
@@ -269,7 +316,7 @@ crafter, stage 2, 700 wide, 600 high, 1100 deep.
 | drive | shaft | in | -350, 150, 0 | west |
 | drive_2 | shaft | in | 350, 150, 0 | east |
 
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 350, 100, 300; supply opening for a pipe at 350, 250, 300
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Cooper's Filling House): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Cooper's Filling House (key part pumped_heart), Striking Cooper's Filling House (key part striking_heart), Star Cooper's Filling House (key part star_heart)
 
@@ -286,7 +333,7 @@ crafter, stage 2, 800 wide, 600 high, 1200 deep.
 | drive | shaft | in | -400, 150, 0 | west |
 | drive_2 | shaft | in | 400, 150, 0 | east |
 
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 400, 100, 300; supply opening for a pipe at 400, 250, 300
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Ore Washer): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Ore Washer (key part pumped_heart), Striking Ore Washer (key part striking_heart), Star Ore Washer (key part star_heart)
 
@@ -304,7 +351,7 @@ crafter, stage 2, 600 wide, 700 high, 700 deep.
 | drive | shaft | in | -300, 150, 0 | west |
 | drive_2 | shaft | in | 300, 150, 0 | east |
 
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 300, 100, 200; supply opening for a pipe at 300, 250, 200
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Rendering Vat): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Rendering Vat (key part pumped_heart), Striking Rendering Vat (key part striking_heart), Star Rendering Vat (key part star_heart)
 
@@ -324,7 +371,7 @@ crafter, stage 2, 2200 wide, 1000 high, 1600 deep.
 | drive_2 | shaft | in | 1100, 150, 0 | east |
 
 - Slot **tool**, on the plain machine: broad_cutter, fine_cutter, master_cutter, star_grinder
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 1100, 100, 400; supply opening for a pipe at 1100, 250, 400
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Grand Workshop): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Grand Workshop (key part pumped_heart), Striking Grand Workshop (key part striking_heart), Star Grand Workshop (key part star_heart)
 
@@ -338,8 +385,8 @@ extractor, stage 2, 700 wide, 1200 high, 900 deep.
 | drive | shaft | in | -350, 150, 0 | west |
 | drive_2 | shaft | in | 350, 150, 0 | east |
 
-- Slot **tool**, on the plain machine: strong_yoke, light_yoke; supply opening for a belt at 350, 100, -250
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 350, 100, 250; supply opening for a pipe at 350, 250, 250
+- Slot **tool**, on the plain machine: strong_yoke, light_yoke
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Winch Mine Head): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Winch Mine Head (key part pumped_heart), Striking Winch Mine Head (key part striking_heart), Star Winch Mine Head (key part star_heart)
 
@@ -356,7 +403,7 @@ crafter, stage 2, 1200 wide, 300 high, 1200 deep.
 | drive | shaft | in | -600, 150, 0 | west |
 | drive_2 | shaft | in | 600, 150, 0 | east |
 
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 600, 100, 300; supply opening for a pipe at 600, 250, 300
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Bedded Field): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Bedded Field (key part pumped_heart), Striking Bedded Field (key part striking_heart), Star Bedded Field (key part star_heart)
 
@@ -375,7 +422,7 @@ crafter, stage 2, 900 wide, 600 high, 900 deep.
 | drive | shaft | in | -450, 150, 0 | west |
 | drive_2 | shaft | in | 450, 150, 0 | east |
 
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 450, 100, 250; supply opening for a pipe at 450, 250, 250
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Copper Kitchen): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Copper Kitchen (key part pumped_heart), Striking Copper Kitchen (key part striking_heart), Star Copper Kitchen (key part star_heart)
 
@@ -391,7 +438,7 @@ crafter, stage 2, 900 wide, 500 high, 900 deep.
 | drive | shaft | in | -450, 150, 0 | west |
 | drive_2 | shaft | in | 450, 150, 0 | east |
 
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 450, 100, 250; supply opening for a pipe at 450, 250, 250
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Stock Pen): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Stock Pen (key part pumped_heart), Striking Stock Pen (key part striking_heart), Star Stock Pen (key part star_heart)
 
@@ -405,8 +452,8 @@ extractor, stage 2, 1600 wide, 500 high, 1600 deep.
 | drive | shaft | in | -800, 150, 0 | west |
 | drive_2 | shaft | in | 800, 150, 0 | east |
 
-- Slot **tool**, on the plain machine: strong_yoke, light_yoke; supply opening for a belt at 800, 100, -400
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 800, 100, 400; supply opening for a pipe at 800, 250, 400
+- Slot **tool**, on the plain machine: strong_yoke, light_yoke
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Pasture Yard): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Pasture Yard (key part pumped_heart), Striking Pasture Yard (key part striking_heart), Star Pasture Yard (key part star_heart)
 
@@ -420,8 +467,8 @@ extractor, stage 2, 1000 wide, 800 high, 1000 deep.
 | drive | shaft | in | -500, 150, 0 | west |
 | drive_2 | shaft | in | 500, 150, 0 | east |
 
-- Slot **tool**, on the plain machine: strong_yoke, light_yoke; supply opening for a belt at 500, 100, -250
-- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive; supply opening for a belt at 500, 100, 250; supply opening for a pipe at 500, 250, 250
+- Slot **tool**, on the plain machine: strong_yoke, light_yoke
+- Slot **drive**, on the plain machine: brisk_gears, patient_gears, greased_drive, racing_gears, jewelled_drive
 - Slot **mount**, from tier 1 (Pumped Water Intake): stone_bed, locked_hub, open_hub, deep_hopper, hub_bell
 - Better tiers: Pumped Water Intake (key part pumped_heart), Striking Water Intake (key part striking_heart), Star Water Intake (key part star_heart)
 

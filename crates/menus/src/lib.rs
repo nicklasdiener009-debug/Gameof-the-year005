@@ -3,6 +3,7 @@
 //! the mouse, the keys and the size of the window. See README.md.
 
 pub mod c;
+mod figure;
 mod fine;
 pub mod kit;
 pub mod look;
@@ -23,6 +24,7 @@ use screens::{
     chat::Chat,
     clocks::Clocks,
     contract::Contract,
+    friends::Friends,
     gear::Gear,
     guild::Guild,
     health::Health,
@@ -33,8 +35,10 @@ use screens::{
     notebook::Notebook,
     planner::Planner,
     raid::{Raid, Report},
+    rail,
     stage::Stage,
     start::Start,
+    team::Team,
     trades::Trades,
     wall_store::WallStore,
 };
@@ -55,6 +59,11 @@ pub trait Door {
     /// to be cheap; none where nothing is fought.
     fn fight(&mut self) -> Option<Fight> {
         None
+    }
+    /// What happened since the last picture, each with a word for it: `news.<what>` in the texts.
+    /// Asked once a picture.
+    fn news(&mut self) -> Vec<Value> {
+        vec![]
     }
     /// Why wishes failed that were sent before, by the words of [`Menus::refuse`]. Asked once a picture.
     fn refused(&mut self) -> Vec<String> {
@@ -166,10 +175,14 @@ pub enum Screen {
     Planner,
     Blueprints,
     Settings,
+    /// Who may come in, and the invitation.
+    Friends,
     Raid,
     RaidReport,
     Clocks,
     WallStore(u64),
+    /// Who is in the team, its mark and the code that lets others in.
+    Team,
     /// The chat of the team.
     Chat,
     /// The main menu, before any world.
@@ -177,6 +190,36 @@ pub enum Screen {
 }
 
 impl Screen {
+    /// Its line in `crates/sound/data/events.json`, which says how it sounds when it opens.
+    fn sound(self) -> &'static str {
+        match self {
+            Self::Build => "Screen.Build",
+            Self::Machine(_) => "Screen.Machine",
+            Self::Bag => "Screen.Bag",
+            Self::Chest(_) => "Screen.Chest",
+            Self::Stage => "Screen.Stage",
+            Self::Contract => "Screen.Contract",
+            Self::Guild => "Screen.Guild",
+            Self::Health => "Screen.Health",
+            Self::Gear => "Screen.Gear",
+            Self::Character => "Screen.Character",
+            Self::Trades => "Screen.Trades",
+            Self::Notebook => "Screen.Notebook",
+            Self::Map => "Screen.Map",
+            Self::Planner => "Screen.Planner",
+            Self::Friends => "Screen.Friends",
+            Self::Team => "Screen.Team",
+            Self::Blueprints => "Screen.Blueprints",
+            Self::Settings => "Screen.Settings",
+            Self::Raid => "Screen.Raid",
+            Self::RaidReport => "Screen.RaidReport",
+            Self::Clocks => "Screen.Clocks",
+            Self::WallStore(_) => "Screen.WallStore",
+            Self::Chat => "Screen.Chat",
+            Self::Start => "Screen.Start",
+        }
+    }
+
     pub fn named(name: &str, about: u64) -> Option<Self> {
         match name {
             "build_menu" => Some(Self::Build),
@@ -185,6 +228,7 @@ impl Screen {
             "stage" => Some(Self::Stage),
             "contract" => Some(Self::Contract),
             "guild" => Some(Self::Guild),
+            "team" => Some(Self::Team),
             "health" => Some(Self::Health),
             "gear" => Some(Self::Gear),
             "character" => Some(Self::Character),
@@ -195,6 +239,7 @@ impl Screen {
             "planner" => Some(Self::Planner),
             "blueprints" => Some(Self::Blueprints),
             "settings" => Some(Self::Settings),
+            "friends" => Some(Self::Friends),
             "raid" => Some(Self::Raid),
             "clocks" => Some(Self::Clocks),
             "raid_report" => Some(Self::RaidReport),
@@ -202,6 +247,16 @@ impl Screen {
             "start" => Some(Self::Start),
             "chest" => Some(Self::Chest(about)),
             _ => None,
+        }
+    }
+
+    /// To the engine a wall store is one more store. Its own screen comes first, and from there one looks inside.
+    pub fn of_store(self, door: &dyn Door) -> Self {
+        match self {
+            Self::Chest(e) if door.ask(&json!({"ask": "chest", "entity": e}))["machine"] == "wall_store" => {
+                Self::WallStore(e)
+            }
+            other => other,
         }
     }
 }
@@ -221,6 +276,8 @@ pub struct Menus {
     taken: Vec<String>,
     /// The action that gets the next key.
     waiting: Option<String>,
+    /// A key that was just chosen turns no page yet: it may still be held down.
+    chosen_at: f64,
     /// The size of everything, once the player lets go of its knob.
     scale: f32,
     ctx: egui::Context,
@@ -232,6 +289,7 @@ pub struct Menus {
     stage: Stage,
     contract: Contract,
     guild: Guild,
+    team: Team,
     health: Health,
     gear: Gear,
     character: Character,
@@ -251,9 +309,9 @@ pub struct Menus {
     /// No world runs: whatever closes, the main menu is there again.
     before: bool,
     link: Link,
-    /// The line that lets friends in.
-    /// Is there a server, and the line that lets friends in.
-    invite: (bool, String),
+    /// Is there a server.
+    online: bool,
+    friends: Friends,
     hud: Hud,
     asked: f64,
     now: f64,
@@ -278,7 +336,14 @@ impl Menus {
     pub fn new(door: &dyn Door) -> Self {
         let ctx = egui::Context::default();
         let words = words::Words::new(door.ask(&json!({"ask": "catalogue"})));
-        let kit = Kit { look: Look::new(&ctx), words, spoken: Default::default(), clicked: Default::default() };
+        let kit = Kit {
+            look: Look::new(&ctx),
+            words,
+            spoken: Default::default(),
+            clicked: Default::default(),
+            rail: Default::default(),
+            top: Default::default(),
+        };
         ctx.global_style_mut(style);
         Self {
             play: Play::default(),
@@ -286,6 +351,7 @@ impl Menus {
             names: BTreeMap::new(),
             taken: vec![],
             waiting: None,
+            chosen_at: f64::MIN,
             scale: 1.0,
             ctx,
             kit,
@@ -296,6 +362,7 @@ impl Menus {
             stage: Stage::default(),
             contract: Contract::default(),
             guild: Guild::default(),
+            team: Team::default(),
             health: Health::default(),
             gear: Gear::default(),
             character: Character::default(),
@@ -314,7 +381,8 @@ impl Menus {
             start: Start::default(),
             before: false,
             link: Link::default(),
-            invite: Default::default(),
+            online: false,
+            friends: Friends::default(),
             hud: Hud::default(),
             asked: f64::NEG_INFINITY,
             now: 0.0,
@@ -325,6 +393,9 @@ impl Menus {
     }
 
     pub fn open(&mut self, screen: Screen) {
+        if self.open != Some(screen) {
+            self.wants.push(Want::Sound(screen.sound()));
+        }
         self.open = Some(screen);
         self.asked = f64::NEG_INFINITY;
         self.waiting = None;
@@ -336,6 +407,7 @@ impl Menus {
             Screen::Stage => self.stage = Stage::default(),
             Screen::Contract => self.contract = Contract::default(),
             Screen::Guild => self.guild = Guild::default(),
+            Screen::Team => self.team = Team::default(),
             Screen::Health => self.health = Health::default(),
             Screen::Gear => self.gear = Gear::default(),
             Screen::Character => self.character = Character::default(),
@@ -346,6 +418,7 @@ impl Menus {
             Screen::Planner => self.planner.opened(),
             Screen::Blueprints => self.blueprints.opened(),
             Screen::Settings => {}
+            Screen::Friends => self.friends = Friends::default(),
             Screen::Raid => self.raid = Raid::default(),
             Screen::Clocks => self.clocks = Clocks::default(),
             Screen::RaidReport => self.report = Report::default(),
@@ -361,10 +434,17 @@ impl Menus {
     }
 
     pub fn close(&mut self) {
-        if matches!(self.open, Some(Screen::Chest(_))) {
-            self.wants.push(Want::Sound("chest_shuts"));
+        match self.open {
+            // Closing it changes nothing.
+            None | Some(Screen::Start) => {}
+            Some(Screen::Chest(_)) => self.wants.push(Want::Sound("chest_shuts")),
+            Some(Screen::Notebook | Screen::Guild | Screen::Clocks | Screen::Trades) => {
+                self.wants.push(Want::Sound("book_shuts"));
+            }
+            Some(_) => self.wants.push(Want::Sound("menu_close")),
         }
         self.open = self.before.then_some(Screen::Start);
+        self.waiting = None;
         self.asked = f64::NEG_INFINITY;
     }
 
@@ -390,6 +470,14 @@ impl Menus {
         let key = format!("refused.{why}");
         let key = if self.kit.words.knows(&key) { &key } else { "refused.other" };
         self.notice = (self.kit.say(key), self.now + NOTICE);
+    }
+
+    /// Something happened. It stands in the list during play, and what can't wait also shows over an open page.
+    pub fn hear(&mut self, news: &Value) {
+        let Some(line) = self.hud.news.hear(&self.kit.words, news, self.now) else { return };
+        if self.open.is_some() && line.mood == screens::news::Mood::Bad {
+            self.notice = (line.words, self.now + NOTICE * 2.0);
+        }
     }
 
     /// Where in points the first thing lies that can be pressed and begins with these words.
@@ -419,15 +507,16 @@ impl Menus {
     /// Tells of a key or mouse button that went down, by the engine's name for it. True: it was
     /// waited for and is used up, so nothing else may happen with it.
     pub fn pressed(&mut self, key: &str) -> bool {
-        if key == ESCAPE || self.open != Some(Screen::Settings) {
+        if key == ESCAPE {
             return false;
         }
-        let Some(action) = self.waiting.clone() else { return false };
+        let Some(action) = self.waiting.clone() else { return self.turn(key) };
         if self.taken.iter().any(|t| t == key) {
             self.notice = (self.kit.say("settings.taken_key"), self.now + NOTICE);
             return true;
         }
         self.waiting = None;
+        self.chosen_at = self.now;
         let old = self.names.insert(action.clone(), key.to_owned()).unwrap_or_default();
         if old == key {
             return true;
@@ -441,6 +530,25 @@ impl Menus {
             }
         }
         self.wants.push(Want::Keys(changed));
+        true
+    }
+
+    /// The key of a page turns to it while another one is open, and closes its own. Not while the
+    /// player writes something.
+    fn turn(&mut self, key: &str) -> bool {
+        let Some(open) = self
+            .open
+            .filter(|_| self.now - self.chosen_at > 0.6 && !self.before && !self.ctx.egui_wants_keyboard_input())
+        else {
+            return false;
+        };
+        let actions = self.names.iter().filter(|(_, its)| *its == key);
+        let Some(to) = actions.filter_map(|(action, _)| rail::by_key(action, open)).next() else { return false };
+        match to {
+            Some(page) => self.open(page),
+            None => self.close(),
+        }
+        self.wants.push(Want::Sound("menu_press"));
         true
     }
 
@@ -524,6 +632,7 @@ impl Menus {
             Some(Screen::Stage) => self.stage.refresh(door),
             Some(Screen::Contract) => self.contract.refresh(door),
             Some(Screen::Guild) => self.guild.refresh(door),
+            Some(Screen::Team) => self.team.refresh(door),
             Some(Screen::Health) => self.health.refresh(door),
             Some(Screen::Gear) => self.gear.refresh(door),
             Some(Screen::Character) => self.character.refresh(door),
@@ -533,10 +642,8 @@ impl Menus {
             Some(Screen::Chat) => self.chat.refresh(door),
             Some(Screen::Planner) => self.planner.refresh(door, &self.kit),
             Some(Screen::Blueprints) => self.blueprints.refresh(door),
-            Some(Screen::Settings) => {
-                let about = door.ask(&json!({"ask": "invite"}));
-                self.invite = (kit::yes(&about["online"]), kit::text_of(&about["line"]).to_owned());
-            }
+            Some(Screen::Settings) => self.online = kit::yes(&door.ask(&json!({"ask": "invite"}))["online"]),
+            Some(Screen::Friends) => self.friends.refresh(door),
             Some(Screen::Raid) => self.raid.refresh(door),
             Some(Screen::Clocks) => self.clocks.refresh(door),
             Some(Screen::RaidReport) => self.report.refresh(door),
@@ -547,6 +654,10 @@ impl Menus {
     }
 
     fn show(&mut self, ui: &mut Ui) -> Next {
+        // Before the game there is nothing to turn to.
+        let page = self.open.filter(|s| !self.before && rail::entry(*s).is_some());
+        self.kit.rail.set(page.is_some());
+        self.kit.top.set(None);
         let mut next = match self.open {
             // Nothing else can be done any more.
             _ if self.link.ended() => Next::Stay,
@@ -556,6 +667,7 @@ impl Menus {
             Some(Screen::Bag | Screen::Chest(_)) => self.bag.show(ui, &self.kit),
             Some(Screen::Stage) => self.stage.show(ui, &self.kit),
             Some(Screen::Contract) => self.contract.show(ui, &self.kit),
+            Some(Screen::Team) => self.team.show(ui, &self.kit),
             Some(Screen::Guild) => self.guild.show(ui, &self.kit),
             Some(Screen::Health) => self.health.show(ui, &self.kit),
             Some(Screen::Gear) => self.gear.show(ui, &self.kit),
@@ -577,14 +689,18 @@ impl Menus {
                 &self.play,
                 &self.names,
                 &mut self.waiting,
-                (self.invite.0, &self.invite.1),
+                self.online,
             ),
+            Some(Screen::Friends) => self.friends.show(ui, &self.kit),
             None => {
                 let wide = self.settings.get("view").and_then(Value::as_f64);
                 self.hud.show(ui, &self.kit, &self.play, self.now, wide);
                 Next::Stay
             }
         };
+        if let (Some(page), Some(top), Next::Stay) = (page, self.kit.top.get(), &next) {
+            next = rail::show(ui, &self.kit, page, top, &self.play.keys).map_or(Next::Stay, Next::Open);
+        }
         if !self.before {
             next = self.link.show(ui, &self.kit, self.now).unwrap_or(next);
         }

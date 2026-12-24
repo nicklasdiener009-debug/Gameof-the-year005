@@ -15,6 +15,8 @@ constexpr float BeltSpeed = 1.2f;
 constexpr float GoodsApart = 0.6f;
 /** From here on a square is drawn cheaper, as in crates/drawing. */
 constexpr double FarFrom = 260.0;
+constexpr double SmallGone = 600.0;
+constexpr double AllGone = 1200.0;
 constexpr int32 LongPiece = 8;
 
 struct FBatchKey
@@ -84,20 +86,27 @@ FFFactorySample::FFFactorySample(const FString& Marks, double Time, double Step)
 		const uint32 Belt = ModelNumber(Marks, TEXT("belt_1"));
 		const int32 Long = ModelNumber(Marks, TEXT("belt_1_x8"));
 		const uint32 Leg = ModelNumber(Marks, TEXT("belt_leg"));
-		// Seen from the yard, where the measurements are made.
-		const auto IsFar = [&](const FVector3f& At)
+		// Seen from where the measurements are made (Data/costs.json): the near edge, a quarter along.
+		const double EyeEast = Start.X + Side * Apart / 4, EyeNorth = Start.Z;
+		const auto Away = [&](const FVector3f& At)
 		{
 			const auto Beside = [](double Eye, double Place)
 			{
 				const double Low = FMath::FloorToDouble(Place / Square) * Square;
 				return FMath::Max3(Low - Eye, Eye - Low - Square, 0.0);
 			};
-			return FMath::Sqrt(FMath::Square(Beside(Yard.Y / 100.0, At.X)) + FMath::Square(Beside(Yard.X / 100.0, At.Z))) > FarFrom;
+			return FMath::Sqrt(FMath::Square(Beside(EyeEast, At.X)) + FMath::Square(Beside(EyeNorth, At.Z)));
 		};
 		for (int32 i = 0; i < Count; ++i)
 		{
 			const FVector3f At = PlaceOf(i);
-			const bool bFar = IsFar(At);
+			// As the game does it: crates/drawing gives no belts beyond 600 m and nothing beyond 1,200 m.
+			const double Metres = Away(At);
+			if (Metres > AllGone)
+			{
+				continue;
+			}
+			const bool bFar = Metres > FarFrom;
 			// One in five waits, so that the difference shows.
 			const FVector4f Data(FMath::Frac(i * 0.618f), i % 5 == 4 ? 0.f : 0.0625f, i % 5 == 4 ? 1.f : 0.f, -1.f);
 			const int32 Kind = i % Machines.Num();
@@ -107,6 +116,10 @@ FFFactorySample::FFFactorySample(const FString& Marks, double Time, double Step)
 				Add(FF_DRAW_FIRE, 0, At + FVector3f(0.f, 1.12f, -0.95f), Data);
 				Add(FF_DRAW_LIGHT, 0, At + FVector3f(0.f, 1.62f, -1.4f), Data);
 				Add(FF_DRAW_SMOKE, 0, At + FVector3f(0.f, 6.75f, 0.75f), Data);
+			}
+			if (Metres > SmallGone)
+			{
+				continue;
 			}
 			int32 Pieces = 1;
 			for (int32 Piece = 0; Piece < BeltLong; Piece += Pieces)

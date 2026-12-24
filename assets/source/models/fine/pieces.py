@@ -274,9 +274,8 @@ def one(work, to, name, coarse):
         from parts import far_shapes
         setattr(shapes, name.upper(), far_shapes.SPLITTER if "sorter" in name else far_shapes.MERGER)
     else:
-        w, d, h = sizes().get(name, (2.0, 2.0, 2.0) if name == "clutch" else (1.0, 1.0, 2.0))
         shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path") else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=auto_far.near,
-                               LEVELS=auto_far.levels(((-w / 2 * .9, -d / 2 * .9, 0), (w / 2 * .9, d / 2 * .9, h * .9))))
+                               LEVELS=auto_far.levels())
     sys.modules["pieces.far_shapes"] = shapes
 
     fetch = far.make.fetch

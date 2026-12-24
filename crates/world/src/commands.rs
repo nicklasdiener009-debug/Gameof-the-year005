@@ -307,6 +307,8 @@ impl World {
             PlayerCommand::Eat { item } => self.eat(who, item),
             PlayerCommand::Treat { item, part } => self.treat(who, item, part),
             // Nor builds.
+            // Nor rides, or nobody could catch them.
+            PlayerCommand::Mount { .. } if self.hours.raids.carries(id).is_some() => Err(Refusal::Busy {}),
             PlayerCommand::Place { .. } | PlayerCommand::PlaceLine { .. } if self.hours.raids.carries(id).is_some() => {
                 Err(Refusal::Busy {})
             }
@@ -353,6 +355,7 @@ impl World {
             PlayerCommand::Sell { market, item, amount } => self.sell(who, market, Stack { item, amount }),
             PlayerCommand::Buy { market, item, amount } => self.buy(who, market, Stack { item, amount }),
             PlayerCommand::AcceptOrder { market, item } => self.accept_order(who, market, item),
+            PlayerCommand::AskVillage { store, item } => self.ask_village(who, store, item),
             PlayerCommand::DeliverOrder { market, item, amount } => {
                 self.deliver_order(who, market, Stack { item, amount })
             }
@@ -377,6 +380,7 @@ impl World {
             PlayerCommand::SetPart { machine, slot, item } => self.set_part(who, machine, slot, item),
             PlayerCommand::Mount { entity } => self.mount(who, entity),
             PlayerCommand::Dismount {} => self.dismount(who),
+            PlayerCommand::CallHorse {} => self.call_horse(who),
             PlayerCommand::SetRoute { route, ref stops } => self.set_route(who, route, stops),
             PlayerCommand::AssignCart { route, kind } => self.assign_cart(who, route, kind),
             PlayerCommand::OfferTrade { yard, offer } => self.offer_trade(who, yard, offer),
@@ -433,6 +437,9 @@ impl World {
         match kind {
             BuildKind::Structure { .. } => self.may_change_walls(who.team, site)?,
             _ => self.may_claim(who.team, site)?,
+        }
+        if self.is_watch_post(kind) {
+            self.may_change_walls(who.team, site)?; // one anew would be whole at once
         }
         if self.is_defence(kind) && !self.hours.rules.room_for_tool(self.tools_at(site)) {
             return Err(Refusal::NoRoom {});
@@ -775,6 +782,9 @@ impl World {
         if matches!(shape, Some(Shape::Block { kind: BuildKind::Structure { .. }, .. })) {
             self.may_change_walls(who.team, site)?;
         }
+        if matches!(shape, Some(Shape::Block { kind, .. }) if self.is_watch_post(kind)) {
+            self.may_change_walls(who.team, site)?;
+        }
         if self.factory.key_part(&self.content, entity).is_some() {
             self.may_touch_parts(who.team)?;
         }
@@ -813,6 +823,7 @@ impl World {
             }
             self.building.remove(&content, entity);
             self.hours.raiders.broken.remove(&entity);
+            self.watch_gone(entity);
             self.carts.set_offer(entity, None);
             self.hours.decoys.remove(&entity);
             self.sites.remove(entity, site);
@@ -1174,7 +1185,7 @@ impl World {
     }
 
     /// The site of something that this player's team has built and that is within reach.
-    fn own(&self, who: Who, entity: EntityId, reach_mm: u64) -> Result<SiteId, Refusal> {
+    pub(crate) fn own(&self, who: Who, entity: EntityId, reach_mm: u64) -> Result<SiteId, Refusal> {
         let built = self.building.get(entity).ok_or(Refusal::NoSuchThing {})?;
         if built.team != who.team {
             return Err(Refusal::NotYours {});

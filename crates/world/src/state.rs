@@ -47,6 +47,8 @@ const FINDS: u32 = 17;
 const WILD: u32 = 29;
 /// The great fair, plague and siege. Worlds from before have none.
 const CALLS: u32 = 32;
+/// How the last raid hour went for each team. Only there once there has been one.
+const REPORTS: u32 = 42;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
 const GUESTS: u32 = 30;
@@ -83,18 +85,20 @@ const PIECES: u32 = 28;
 const CARRIED: u32 = 36;
 /// What the guards of a round have in mind, and the danger of its groups. Rounds from before that have none.
 const ALARM: u32 = 35;
+/// What the villages make for small teams. Only there once a team has asked for something.
+const VILLAGES: u32 = 41;
 /// Each section with the version of its layout, in the order in which they are written; one
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 33] = [
+const LAYOUTS: [(u32, u16); 35] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
     (PROGRESS, 1),
     (BUILDING, 1),
-    (ANIMALS, 1),
-    (CARTS, 2),
+    (ANIMALS, 2),
+    (CARTS, 3),
     (RAIDS, 3),
     (FIGHTS, 1),
     (SITE, 1),
@@ -121,6 +125,8 @@ const LAYOUTS: [(u32, u16); 33] = [
     (ALARM, 1),
     (TENDING, 1),
     (CALLS, 1),
+    (VILLAGES, 1),
+    (REPORTS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -200,6 +206,8 @@ impl World {
             self.expedition.is_some(),
             !self.tending.is_empty(),
             self.calls != Default::default(),
+            !self.villages.is_empty(),
+            !self.reports.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -252,6 +260,8 @@ impl World {
             MARKS => self.marks.put(out),
             CARRIED => self.carried.put(out),
             CALLS => self.calls.put(out),
+            VILLAGES => self.villages.put(out),
+            REPORTS => self.reports.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -294,6 +304,8 @@ impl World {
         let wild = parts.remove(&(WILD, 0));
         let tending = parts.remove(&(TENDING, 0));
         let calls = parts.remove(&(CALLS, 0));
+        let villages = parts.remove(&(VILLAGES, 0));
+        let reports = parts.remove(&(REPORTS, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -414,6 +426,17 @@ impl World {
             world.calls = read("calls", bytes, names, Wire::get)?;
             world.forget_unknown_calls();
         }
+        if let Some(bytes) = villages {
+            world.villages = read("villages", bytes, names, Wire::get)?;
+            world.forget_old_village_goods();
+            if !world.villages_fit() {
+                return Err("villages: not possible".into());
+            }
+        }
+        if let Some(bytes) = reports {
+            world.reports = read("reports", bytes, names, Wire::get)?;
+            world.forget_unknown_reports();
+        }
         for site in 0..world.map.sites() {
             let bytes = part(SITE, site.into())?;
             read("site", bytes, names, |r| world.factory.read_site(&c, SiteId(site), r))?;
@@ -467,6 +490,12 @@ impl World {
             let good = rider.is_none_or(|p| p.is_some_and(|p| p.team == mount.team && !p.put_away));
             if !good || self.building.get(entity).is_some() || self.progress.team(mount.team).is_none() {
                 return Err(format!("horse or cart {}: it doesn't fit to the rest", entity.0));
+            }
+        }
+        for (player, cart, _) in self.animals.aboard() {
+            let team = self.carts.get(cart).and_then(|c| Some(self.carts.route(c.route)?.team));
+            if team.is_none() || self.players.get(player).is_none_or(|p| Some(p.team) != team || p.put_away) {
+                return Err(format!("player {} rides along on nothing", player.0));
             }
         }
         let free = |id| self.building.get(id).is_none() && self.animals.get(id).is_none();

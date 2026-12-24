@@ -8,6 +8,7 @@
 //! sword, a guard and a wound work against it as they do between players. Its kind is what it holds and wears.
 
 use crate::fights::{Body, Wish};
+use crate::watch::is_watch;
 use crate::ways::MOST_CORNERS;
 use crate::World;
 use ff_api::{Audience, Axis, Box3, Event, PlayerId, Solids, Stack};
@@ -177,7 +178,7 @@ pub(crate) fn towards(from: Pos, to: Pos) -> u16 {
 }
 
 /// How far one turn is from another, the shorter way round.
-fn between(a: u16, b: u16) -> i16 {
+pub(crate) fn between(a: u16, b: u16) -> i16 {
     a.wrapping_sub(b) as i16
 }
 
@@ -217,7 +218,7 @@ impl World {
     /// The guards that still stand: where each is and where it looks.
     pub fn guards(&self) -> impl Iterator<Item = (PlayerId, Pos, u16)> + '_ {
         let posted = self.expedition.iter().flat_map(|e| &e.guards).map(|(id, g)| (*id, g.pos, g.turn));
-        posted.chain(self.sparring_guards())
+        posted.chain(self.sparring_guards()).chain(self.watch_guards())
     }
 
     /// What kind of guard this is.
@@ -251,6 +252,9 @@ impl World {
 
     /// The body of a player or a guard, as a fight sees it.
     pub(crate) fn body_of(&self, id: PlayerId) -> Option<Body> {
+        if is_watch(id) {
+            return self.watch_body(id);
+        }
         if is_guard(id) {
             let (pos, turn) = match &self.expedition {
                 Some(e) => e.guards.get(&id).map(|g| (g.pos, g.turn))?,
@@ -320,7 +324,7 @@ impl World {
         there
             .map(|(id, p)| {
                 // a shot is over at once, so it is heard until every guard has listened
-                let shot = |f: &Fighter| f.phase == ff_combat::RECOVER && f.spent == LOOSED && f.t < LOOK as i64;
+                let shot = |f: &Fighter| f.phase == ff_combat::RECOVER && f.spent >= LOOSED && f.t < LOOK as i64;
                 let strikes =
                     self.fights.fighter(id).is_some_and(|f| !f.bare && (f.phase == ff_combat::SWING || shot(f)));
                 let fast = p.input.right.unsigned_abs().max(p.input.forward.unsigned_abs()) > 64;
@@ -337,7 +341,10 @@ impl World {
 
     /// What every guard wants in this step, before the fights.
     pub(crate) fn guards_think(&mut self) {
-        let Some(e) = &self.expedition else { return self.sparring_think() };
+        let Some(e) = &self.expedition else {
+            self.sparring_think();
+            return self.watch_think();
+        };
         if e.guards.is_empty() {
             return;
         }

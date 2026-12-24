@@ -49,6 +49,9 @@ casting_salt | Casting Salt | joiner_bench 6 | 2 charcoal, 2 quicklime | 4 casti
 tourniquet | Tourniquet | joiner_bench 10 | 1 woven_belting, 2 peg | 2 tourniquet
 barley_bread | Barley Bread | kiln 8 | 4 barley, 1 charcoal | 3 barley_bread
 barley_pottage | Barley Pottage | kiln 10 | 6 barley, 1 charcoal | 3 barley_pottage
+clamp_charcoal | Clamp-Burnt Charcoal | charcoal_clamp 120 | 30 oak_log, 4 clay | 44 charcoal
+clamp_brick | Clamp-Burnt Brick | charcoal_clamp 150 | 60 wet_brick, 5 charcoal | 54 brick
+clamp_quicklime | Clamp-Burnt Quicklime | charcoal_clamp 120 | 24 limestone, 4 charcoal | 20 quicklime
 ## stage 2
 small_beer | Small Beer | boiling_vat 10 | 4 barley, 4 ~water | 3 small_beer
 plate_helm | Plate Helm | joiner_bench 20 | 2 steel_plate, 1 leather | 1 plate_helm
@@ -132,7 +135,20 @@ washed_copper_bar | Copper Bar from Washed Ore | hearth 4 | 3 washed_copper_ore 
 mud_settling | Clay from Ore Mud | rendering_vat 10 | 4 ore_mud, 2 ~water | 3 clay
 slag_crushing | Sand from Slag | rendering_vat 10 | 4 slag, 2 ~water | 3 sand
 tar_rendering | Pitch from Rendered Tar | rendering_vat 8 | 5 ~coal_tar, 2 ~water | 5 pitch
+oven_brick | Tunnel-Baked Brick | tunnel_oven 26 | 16 wet_brick, 1 charcoal | 14 brick
+oven_quicklime | Tunnel-Burnt Quicklime | tunnel_oven 24 | 8 limestone, 1 charcoal | 6 quicklime
+oven_coke | Tunnel Coke | tunnel_oven 20 | 8 coal | 6 coke, 2 ~coal_tar
+oven_roof_tile | Tunnel-Baked Roof Tile | tunnel_oven 32 | 12 clay, 1 lead_bar | 16 roof_tile
+heat_nail | Hot-Cut Nail | waste_heat_forge 8 | 1 iron_bar | 6 nail
+heat_strap | Hot-Drawn Strap | waste_heat_forge 8 | 3 iron_bar | 4 iron_strap
+heat_axle | Hot-Drawn Axle | waste_heat_forge 10 | 4 iron_bar | 2 iron_axle
+heat_shaft | Hot-Drawn Rod Shaft | waste_heat_forge 8 | 2 steel_bar | 2 steel_shaft
+heat_chain | Hot-Closed Chain | waste_heat_forge 8 | 3 iron_bar | 3 iron_chain
 ## stage 3
+glass_flax | Flax under Glass | glasshouse 30 | 2 charcoal, 2 wood_ash, 10 ~water | 24 flax
+glass_barley | Barley under Glass | glasshouse 30 | 2 charcoal, 2 wood_ash, 10 ~water | 24 barley
+glass_herb | Herbs under Glass | glasshouse 30 | 2 charcoal, 3 wood_ash, 12 ~water | 14 wild_herb
+glass_poppy | Poppies under Glass | glasshouse 30 | 2 charcoal, 3 wood_ash, 12 ~water | 12 poppy
 lamp_oil | ~Lamp Oil | boiling_vat 8 | 1 quicklime, 7 ~rock_oil | 5 ~lamp_oil, 2 pitch
 rock_wax | Rock Wax | boiling_vat 10 | 1 potash, 7 ~rock_oil | 5 rock_wax, 2 ~heavy_oil
 = ~heavy_oil | Heavy Oil
@@ -199,6 +215,7 @@ strong_wine | Strong Barley Wine | still 14 | 5 ~barley_mash, 3 glass_jar | 3 st
 poppy_brew | Poppy Brew | still 16 | 5 poppy, 2 strong_wine | 2 poppy_brew
 wire_cutters | Wire Cutters | joiner_bench 12 | 2 steel_bar, 1 steel_spring | 1 wire_cutters
 soft_boots | Soft Boots | grand_workshop 20 | 2 leather, 1 wool_cloth, 2 linen_thread | 1 soft_boots
+grappling_hook | Grappling Hook | joiner_bench 14 | 3 steel_bar, 2 tarred_rope | 1 grappling_hook
 ## stage 4
 gold_bar | Gold Bar | boiling_vat 8 | 5 gold_ore, 2 ~vitriol | 2 gold_bar, 2 ~dirty_water
 gold_leaf | Gold Leaf | mill 8 | 1 gold_bar | 6 gold_leaf

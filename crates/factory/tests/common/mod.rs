@@ -24,7 +24,7 @@ pub fn fast(mut c: Content) -> Content {
 /// Tanks with two more ways in and one more out, so that several machines hang on one.
 pub fn with_wide_tanks() -> Content {
     let mut c = content();
-    for m in c.machines.iter_mut().filter(|m| m.tank_l > 0) {
+    for m in c.machines.iter_mut().filter(|m| m.slots == 0 && m.tank_l > 0) {
         let find = |flow| *m.ports.iter().find(|p| p.kind == PortKind::Pipe && p.flow == flow).unwrap();
         let more = [find(Flow::In), find(Flow::In), find(Flow::Out)];
         m.ports.extend(more);
@@ -59,13 +59,14 @@ pub fn assert_busy(f: &Factory, least: u64) {
     assert!(done >= least, "only {done} pieces made");
 }
 
-/// Gear, arrows, meat and what can be eaten or drunk are goods like any other. Left out of the random choices, so that adding one does not change which
+/// Gear, hooks, arrows, meat and what can be eaten or drunk are goods like any other. Left out of the random choices, so that adding one does not change which
 /// lines every seed builds.
 fn gear(c: &Content, item: ItemId) -> bool {
     let id = &c.item(item).unwrap().id;
     id == "arrow"
         || id == "raw_meat"
         || id == "smoked_meat"
+        || id == "grappling_hook"
         || [
             "barley_bread",
             "barley_pottage",

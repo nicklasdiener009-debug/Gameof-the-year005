@@ -3,7 +3,7 @@
 use crate::World;
 use ff_api::{PlayerId, Refusal, Stack, TripId};
 use ff_base::{Bad, Reader, Wire};
-use ff_content::Form;
+use ff_content::{Form, ItemId};
 use ff_players::Bag;
 use ff_trips::{Goods, Trips};
 
@@ -67,7 +67,7 @@ impl World {
             || self.fights.is_open(player)
             || self.fights.is_armed(player)
             || self.fights.has_fallen(player)
-            || self.animals.all().any(|(_, m)| m.rider == Some(player))
+            || self.animals.carries(player)
             || self.players.crafting(player).next().is_some()
             || self.trips().is_some_and(|t| t.away(player).is_some())
         {
@@ -128,8 +128,10 @@ impl World {
         t.trips.ended(trip, goods.clone());
         // Whoever brings home more than they took along has filled a sack over there, which
         // counts as an attack like it does between teams of one world.
-        let gained = goods.iter().any(|(i, n)| *n > sent.get(i).copied().unwrap_or_default());
-        if let Some(raid) = self.hours.raids.away_in(id).filter(|_| gained) {
+        let more = |(i, n): (&ItemId, &u64)| Some((*i, n.saturating_sub(sent.get(i).copied().unwrap_or(0))));
+        let gain: Goods = goods.iter().filter_map(more).filter(|(_, n)| *n > 0).collect();
+        let raid = self.hours.raids.away_in(id).filter(|_| !gain.is_empty());
+        if let Some(raid) = raid {
             self.hours.raids.attacked_there(raid, id);
         }
         self.hours.raids.home_again(&self.hours.rules, now, id, true);
@@ -140,6 +142,9 @@ impl World {
         }
         if let Some(carried) = self.carried.remove(&trip) {
             self.unpack_pieces(id, &carried.pieces, &carried.took);
+        }
+        if let Some(team) = raid.and_then(|_| self.players.get(id)).map(|p| p.team) {
+            self.report_gain(team, gain);
         }
         self.collect_returns();
         Ok(())

@@ -1,7 +1,7 @@
 # Parts a player puts in the slots of a machine. Suggestion, not confirmed. The recipes that make them are in recipes.txt.
 # item | slot | fits | effects | what the player gives up, in one line
 # Effects are whole percentages against the machine without the part. free 10 = every 10th run takes no inputs.
-# supply 2 axle_grease = needs 2 a minute; without it only the downsides stay. limit 100 = the speed setting can't go above 100.
+# supply 2 axle_grease = needs 2 a minute at the plain speed, by any belt into the machine or by hand; without it only the downsides stay. limit 100 = the speed setting can't go above 100.
 # pull = how long raiders need to pull out the key part. setups.py proves that no choice always wins.
 broad_cutter | tool | bench | speed 135, power 150 | Uses more force for each piece.
 fine_cutter | tool | bench | free 10, speed 75 | Slow, so you need more machines.
@@ -15,13 +15,13 @@ catch_tray | tool | mill kiln crucible blast_works wet | by_product 200, speed 9
 lean_tray | tool | mill kiln crucible blast_works wet | by_product 50, power 125 | More force to keep things clean.
 master_cutter | tool | bench | free 6, speed 60, power 120 | Very slow and hungry.
 hot_mantle | tool | fire | speed 190, power 230, by_product 150 | Very hungry, and it leaves more slag.
-cooling_coil | tool | wet | free 6, speed 70, supply 200 water | Needs its own water pipe.
+cooling_coil | tool | wet | free 6, speed 70, supply 2 casting_salt | Needs casting salt all the time.
 star_grinder | tool | bench fire wet | free 5, speed 45, power 170 | The slowest of all.
 brisk_gears | drive | drive | speed 145, power 165 | Uses more force.
-patient_gears | drive | drive | speed 75, power 55, limit 150 | Slow, and it can't be sped up far.
+patient_gears | drive | drive | speed 75, power 58, limit 150 | Slow, and it can't be sped up far.
 greased_drive | drive | drive | speed 150, power 120, supply 3 axle_grease | Needs grease all the time.
 racing_gears | drive | drive | speed 190, power 250, pull 60 | Raiders pull the key part out faster.
-jewelled_drive | drive | drive | power 65, supply 10 amber_oil | Needs amber oil all the time.
+jewelled_drive | drive | drive | speed 170, power 142, supply 2 jewel_bearing | Wears out two jewel bearings every minute.
 stone_bed | mount | mount | power 75, speed 90 | A little slower.
 locked_hub | mount | mount | pull 200, speed 90 | A little slower.
 open_hub | mount | mount | speed 120, pull 50 | Raiders pull the key part out in half the time.

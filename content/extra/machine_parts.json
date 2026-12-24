@@ -10,6 +10,7 @@
     "joiner_bench",
     "mill",
     "weaving_shed",
+    "waste_heat_forge",
     "grand_workshop",
     "printing_house",
     "carving_shop",
@@ -29,6 +30,7 @@
     "joiner_bench",
     "mill",
     "weaving_shed",
+    "waste_heat_forge",
     "grand_workshop",
     "printing_house",
     "carving_shop",
@@ -46,6 +48,7 @@
    "fits": [
     "hearth",
     "kiln",
+    "tunnel_oven",
     "crucible",
     "blast_works"
    ],
@@ -61,6 +64,7 @@
    "fits": [
     "hearth",
     "kiln",
+    "tunnel_oven",
     "crucible",
     "blast_works"
    ],
@@ -185,6 +189,7 @@
     "joiner_bench",
     "mill",
     "weaving_shed",
+    "waste_heat_forge",
     "grand_workshop",
     "printing_house",
     "carving_shop",
@@ -203,6 +208,7 @@
    "fits": [
     "hearth",
     "kiln",
+    "tunnel_oven",
     "crucible",
     "blast_works"
    ],
@@ -225,8 +231,8 @@
     "speed_pct": 70,
     "supply": [
      {
-      "item": "water",
-      "per_min": 200
+      "item": "casting_salt",
+      "per_min": 2
      }
     ]
    }
@@ -240,12 +246,14 @@
     "joiner_bench",
     "mill",
     "weaving_shed",
+    "waste_heat_forge",
     "grand_workshop",
     "printing_house",
     "carving_shop",
     "masters_hall",
     "hearth",
     "kiln",
+    "tunnel_oven",
     "crucible",
     "blast_works",
     "boiling_vat",
@@ -271,6 +279,8 @@
     "mine_head_1",
     "foresters_lodge",
     "farmstead",
+    "tunnel_oven",
+    "waste_heat_forge",
     "crucible",
     "boiling_vat",
     "cooperage",
@@ -283,6 +293,7 @@
     "stock_pen",
     "pasture",
     "water_intake",
+    "glasshouse",
     "still",
     "printing_house",
     "fractionating_tower",
@@ -314,6 +325,8 @@
     "mine_head_1",
     "foresters_lodge",
     "farmstead",
+    "tunnel_oven",
+    "waste_heat_forge",
     "crucible",
     "boiling_vat",
     "cooperage",
@@ -326,6 +339,7 @@
     "stock_pen",
     "pasture",
     "water_intake",
+    "glasshouse",
     "still",
     "printing_house",
     "fractionating_tower",
@@ -340,7 +354,7 @@
    ],
    "effects": {
     "speed_pct": 75,
-    "power_pct": 55,
+    "power_pct": 58,
     "max_setting_pct": 150
    }
   },
@@ -358,6 +372,8 @@
     "mine_head_1",
     "foresters_lodge",
     "farmstead",
+    "tunnel_oven",
+    "waste_heat_forge",
     "crucible",
     "boiling_vat",
     "cooperage",
@@ -370,6 +386,7 @@
     "stock_pen",
     "pasture",
     "water_intake",
+    "glasshouse",
     "still",
     "printing_house",
     "fractionating_tower",
@@ -407,6 +424,8 @@
     "mine_head_1",
     "foresters_lodge",
     "farmstead",
+    "tunnel_oven",
+    "waste_heat_forge",
     "crucible",
     "boiling_vat",
     "cooperage",
@@ -419,6 +438,7 @@
     "stock_pen",
     "pasture",
     "water_intake",
+    "glasshouse",
     "still",
     "printing_house",
     "fractionating_tower",
@@ -451,6 +471,8 @@
     "mine_head_1",
     "foresters_lodge",
     "farmstead",
+    "tunnel_oven",
+    "waste_heat_forge",
     "crucible",
     "boiling_vat",
     "cooperage",
@@ -463,6 +485,7 @@
     "stock_pen",
     "pasture",
     "water_intake",
+    "glasshouse",
     "still",
     "printing_house",
     "fractionating_tower",
@@ -476,11 +499,12 @@
     "mine_head_3"
    ],
    "effects": {
-    "power_pct": 65,
+    "speed_pct": 170,
+    "power_pct": 142,
     "supply": [
      {
-      "item": "amber_oil",
-      "per_min": 10
+      "item": "jewel_bearing",
+      "per_min": 2
      }
     ]
    }
@@ -499,6 +523,8 @@
     "mine_head_1",
     "foresters_lodge",
     "farmstead",
+    "tunnel_oven",
+    "waste_heat_forge",
     "crucible",
     "boiling_vat",
     "cooperage",
@@ -511,6 +537,7 @@
     "stock_pen",
     "pasture",
     "water_intake",
+    "glasshouse",
     "still",
     "printing_house",
     "fractionating_tower",
@@ -542,6 +569,8 @@
     "mine_head_1",
     "foresters_lodge",
     "farmstead",
+    "tunnel_oven",
+    "waste_heat_forge",
     "crucible",
     "boiling_vat",
     "cooperage",
@@ -554,6 +583,7 @@
     "stock_pen",
     "pasture",
     "water_intake",
+    "glasshouse",
     "still",
     "printing_house",
     "fractionating_tower",
@@ -585,6 +615,8 @@
     "mine_head_1",
     "foresters_lodge",
     "farmstead",
+    "tunnel_oven",
+    "waste_heat_forge",
     "crucible",
     "boiling_vat",
     "cooperage",
@@ -597,6 +629,7 @@
     "stock_pen",
     "pasture",
     "water_intake",
+    "glasshouse",
     "still",
     "printing_house",
     "fractionating_tower",
@@ -628,6 +661,8 @@
     "mine_head_1",
     "foresters_lodge",
     "farmstead",
+    "tunnel_oven",
+    "waste_heat_forge",
     "crucible",
     "boiling_vat",
     "cooperage",
@@ -640,6 +675,7 @@
     "stock_pen",
     "pasture",
     "water_intake",
+    "glasshouse",
     "still",
     "printing_house",
     "fractionating_tower",
@@ -671,6 +707,8 @@
     "mine_head_1",
     "foresters_lodge",
     "farmstead",
+    "tunnel_oven",
+    "waste_heat_forge",
     "crucible",
     "boiling_vat",
     "cooperage",
@@ -683,6 +721,7 @@
     "stock_pen",
     "pasture",
     "water_intake",
+    "glasshouse",
     "still",
     "printing_house",
     "fractionating_tower",
@@ -764,27 +803,7 @@
   {
    "machine": "hearth",
    "slot": "drive",
-   "from_tier": 1,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      300,
-      100,
-      150
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      300,
-      250,
-      150
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 1
   },
   {
    "machine": "hearth",
@@ -799,27 +818,7 @@
   {
    "machine": "shaping_bench",
    "slot": "drive",
-   "from_tier": 1,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      250,
-      100,
-      200
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      250,
-      250,
-      200
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 1
   },
   {
    "machine": "shaping_bench",
@@ -834,27 +833,7 @@
   {
    "machine": "mill",
    "slot": "drive",
-   "from_tier": 1,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      350,
-      100,
-      200
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      350,
-      250,
-      200
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 1
   },
   {
    "machine": "mill",
@@ -869,27 +848,7 @@
   {
    "machine": "kiln",
    "slot": "drive",
-   "from_tier": 1,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      300,
-      100,
-      150
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      300,
-      250,
-      150
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 1
   },
   {
    "machine": "kiln",
@@ -904,27 +863,7 @@
   {
    "machine": "joiner_bench",
    "slot": "drive",
-   "from_tier": 1,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      450,
-      100,
-      250
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      450,
-      250,
-      250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 1
   },
   {
    "machine": "joiner_bench",
@@ -939,27 +878,7 @@
   {
    "machine": "weaving_shed",
    "slot": "drive",
-   "from_tier": 1,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      450,
-      100,
-      300
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      450,
-      250,
-      300
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 1
   },
   {
    "machine": "weaving_shed",
@@ -969,43 +888,12 @@
   {
    "machine": "mine_head_1",
    "slot": "tool",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      350,
-      100,
-      -200
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "mine_head_1",
    "slot": "drive",
-   "from_tier": 1,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      350,
-      100,
-      200
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      350,
-      250,
-      200
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 1
   },
   {
    "machine": "mine_head_1",
@@ -1015,43 +903,12 @@
   {
    "machine": "foresters_lodge",
    "slot": "tool",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      450,
-      100,
-      -250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "foresters_lodge",
    "slot": "drive",
-   "from_tier": 1,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      450,
-      100,
-      250
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      450,
-      250,
-      250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 1
   },
   {
    "machine": "foresters_lodge",
@@ -1061,43 +918,12 @@
   {
    "machine": "farmstead",
    "slot": "tool",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      600,
-      100,
-      -300
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "farmstead",
    "slot": "drive",
-   "from_tier": 1,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      600,
-      100,
-      300
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      600,
-      250,
-      300
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 1
   },
   {
    "machine": "farmstead",
@@ -1110,6 +936,36 @@
    "from_tier": 0
   },
   {
+   "machine": "tunnel_oven",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "tunnel_oven",
+   "slot": "drive",
+   "from_tier": 0
+  },
+  {
+   "machine": "tunnel_oven",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
+   "machine": "waste_heat_forge",
+   "slot": "tool",
+   "from_tier": 0
+  },
+  {
+   "machine": "waste_heat_forge",
+   "slot": "drive",
+   "from_tier": 0
+  },
+  {
+   "machine": "waste_heat_forge",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
    "machine": "crucible",
    "slot": "tool",
    "from_tier": 0
@@ -1117,27 +973,7 @@
   {
    "machine": "crucible",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      550,
-      100,
-      300
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      550,
-      250,
-      300
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "crucible",
@@ -1147,43 +983,12 @@
   {
    "machine": "boiling_vat",
    "slot": "tool",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      450,
-      250,
-      -400
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "boiling_vat",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      450,
-      100,
-      400
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      450,
-      250,
-      400
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "boiling_vat",
@@ -1193,27 +998,7 @@
   {
    "machine": "cooperage",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      350,
-      100,
-      300
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      350,
-      250,
-      300
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "cooperage",
@@ -1223,27 +1008,7 @@
   {
    "machine": "ore_washer",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      400,
-      100,
-      300
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      400,
-      250,
-      300
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "ore_washer",
@@ -1253,27 +1018,7 @@
   {
    "machine": "rendering_vat",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      300,
-      100,
-      200
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      300,
-      250,
-      200
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "rendering_vat",
@@ -1288,27 +1033,7 @@
   {
    "machine": "grand_workshop",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      1100,
-      100,
-      400
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      1100,
-      250,
-      400
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "grand_workshop",
@@ -1318,43 +1043,12 @@
   {
    "machine": "mine_head_2",
    "slot": "tool",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      350,
-      100,
-      -250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "mine_head_2",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      350,
-      100,
-      250
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      350,
-      250,
-      250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "mine_head_2",
@@ -1364,27 +1058,7 @@
   {
    "machine": "seed_field",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      600,
-      100,
-      300
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      600,
-      250,
-      300
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "seed_field",
@@ -1394,27 +1068,7 @@
   {
    "machine": "kitchen",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      450,
-      100,
-      250
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      450,
-      250,
-      250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "kitchen",
@@ -1424,27 +1078,7 @@
   {
    "machine": "stock_pen",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      450,
-      100,
-      250
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      450,
-      250,
-      250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "stock_pen",
@@ -1454,43 +1088,12 @@
   {
    "machine": "pasture",
    "slot": "tool",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      800,
-      100,
-      -400
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "pasture",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      800,
-      100,
-      400
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      800,
-      250,
-      400
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "pasture",
@@ -1500,43 +1103,12 @@
   {
    "machine": "water_intake",
    "slot": "tool",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      500,
-      100,
-      -250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "water_intake",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      500,
-      100,
-      250
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      500,
-      250,
-      250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "water_intake",
@@ -1554,45 +1126,24 @@
    "from_tier": 0
   },
   {
+   "machine": "glasshouse",
+   "slot": "drive",
+   "from_tier": 0
+  },
+  {
+   "machine": "glasshouse",
+   "slot": "mount",
+   "from_tier": 1
+  },
+  {
    "machine": "still",
    "slot": "tool",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      750,
-      250,
-      -400
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "still",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      750,
-      100,
-      400
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      750,
-      250,
-      400
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "still",
@@ -1607,27 +1158,7 @@
   {
    "machine": "printing_house",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      600,
-      100,
-      350
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      600,
-      250,
-      350
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "printing_house",
@@ -1637,27 +1168,7 @@
   {
    "machine": "fractionating_tower",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      450,
-      100,
-      250
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      450,
-      250,
-      250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "fractionating_tower",
@@ -1667,43 +1178,12 @@
   {
    "machine": "deep_shaft",
    "slot": "tool",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      500,
-      100,
-      -250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "deep_shaft",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      500,
-      100,
-      250
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      500,
-      250,
-      250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "deep_shaft",
@@ -1713,43 +1193,12 @@
   {
    "machine": "oil_well",
    "slot": "tool",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      500,
-      100,
-      -300
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "oil_well",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      500,
-      100,
-      300
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      500,
-      250,
-      300
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "oil_well",
@@ -1769,27 +1218,7 @@
   {
    "machine": "blast_works",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      1500,
-      100,
-      650
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      1500,
-      250,
-      650
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "blast_works",
@@ -1804,27 +1233,7 @@
   {
    "machine": "carving_shop",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      500,
-      100,
-      250
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      500,
-      250,
-      250
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "carving_shop",
@@ -1839,27 +1248,7 @@
   {
    "machine": "masters_hall",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      1900,
-      100,
-      750
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      1900,
-      250,
-      750
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "masters_hall",
@@ -1869,27 +1258,7 @@
   {
    "machine": "clockwork_assembler",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      900,
-      100,
-      450
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      900,
-      250,
-      450
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "clockwork_assembler",
@@ -1899,27 +1268,7 @@
   {
    "machine": "pattern_loom",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      450,
-      100,
-      350
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      450,
-      250,
-      350
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "pattern_loom",
@@ -1929,43 +1278,12 @@
   {
    "machine": "mine_head_3",
    "slot": "tool",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      450,
-      100,
-      -300
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "mine_head_3",
    "slot": "drive",
-   "from_tier": 0,
-   "supply_ports": [
-    {
-     "kind": "belt",
-     "pos_cm": [
-      450,
-      100,
-      300
-     ],
-     "facing": "east"
-    },
-    {
-     "kind": "pipe",
-     "pos_cm": [
-      450,
-      250,
-      300
-     ],
-     "facing": "east"
-    }
-   ]
+   "from_tier": 0
   },
   {
    "machine": "mine_head_3",

@@ -1,5 +1,6 @@
 use crate::doing::{good_look, NEWS_BYTES};
 use crate::kinds::{messages, split, HEAD};
+use crate::packed::{self, Packed};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{
@@ -7,7 +8,7 @@ use ff_api::{
     TeamId, Trade,
 };
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
-use ff_content::{ClockId, ItemId, StageId, TransportId, UnlockId};
+use ff_content::{ClockId, ItemId, MachineId, StageId, StructureId, TransportId, UnlockId};
 
 pub const MOST_SLOTS: usize = 256;
 const LIST_BYTES: usize = 64 * 1024;
@@ -25,6 +26,10 @@ pub const BUILT_SQUARE_M: i32 = 8;
 pub const MOST_BUILT_SQUARES: usize = 8000;
 const MOST_MATES: usize = 64;
 const MOST_FOUND: usize = 1024;
+/// Wall stores of a team that are told of.
+pub const MOST_STORES: usize = 64;
+const MOST_LOOT: usize = 256;
+const MOST_FOES: usize = 8;
 /// Bytes.
 pub const LONGEST_WORLD_NAME: usize = 120;
 pub const MOST_TEAMS_TOLD: usize = 64;
@@ -61,7 +66,7 @@ messages! {
         /// Bodies at the end of a step. More than fit are spread over several messages, so
         /// keep the newest step of each body. `your_move` is the last number of this
         /// client's `Moves` that is inside `you`, the own body, which is not in the list.
-        8 Bodies { step: u64, your_move: u32, you: OwnBody, list: Vec<Body> } Lossy LARGEST_LOSSY;
+        8 Bodies { step: u64, your_move: u32, you: OwnBody, list: Packed<Body> } Lossy LARGEST_LOSSY;
         9 Events { list: Vec<Event> } Reliable LIST_BYTES;
         /// Everything this team has unlocked, in rising order.
         10 Unlocks { list: Vec<UnlockId> } Reliable 16 * 1024;
@@ -100,7 +105,7 @@ messages! {
         /// messages, and `you` is in the one with `part` 0. When the last fight is over, that is said
         /// for another second. `your_move` is the last number of this client's `Moves` and
         /// `Swings` that is inside `you`.
-        30 Fighters { step: u64, your_move: u32, part: u8, you: Option<OwnFighter>, list: Vec<Blade> } Lossy LARGEST_LOSSY;
+        30 Fighters { step: u64, your_move: u32, part: u8, you: Option<OwnFighter>, list: Packed<Blade> } Lossy LARGEST_LOSSY;
         /// How this player is, whenever that changes: life and the parts of the body, in
         /// hundredths of what is whole. `lies` is the step at which they get up again.
         31 Health { life: u8, parts: Vec<u8>, lies: Option<u64> } Reliable 32;
@@ -149,6 +154,59 @@ messages! {
         /// The chests of the big map that are empty and near, whenever that changes: where
         /// each stands. The list replaces the one before.
         47 EmptyChests { at: Vec<Pos> } Reliable 1024;
+        /// What an invitation to the own team says now, when that is something else than before: the
+        /// code after somebody was sent out, and each `host:port` where this server is found. No places
+        /// means that the server doesn't know them, and the player keeps the one they came by.
+        53 WayIn { code: JoinCode, places: Vec<String> } Reliable 2048;
+        /// What the wall stores of the own team feed and guard, whenever that changes. The list
+        /// replaces the one before.
+        54 WallStores { list: Vec<WallStoreSeen> } Reliable 32 * 1024;
+        /// How the last raid hour went for the own team, once it is over.
+        55 RaidReport { report: RaidReport } Reliable 16 * 1024;
+    }
+}
+
+wire_struct! {
+    pub struct WallStoreSeen {
+        pub store: EntityId,
+        /// How strong its walls are: new ones grow while they are fed, hungry ones crumble.
+        pub health_pct: u8,
+        pub walls: Vec<(StructureId, u32)>,
+        /// Hundredths of a piece a day, with `pct` in it.
+        pub eats: Vec<(ItemId, u64)>,
+        /// 100 is what the walls eat by themselves. The rest is because of the key parts.
+        pub pct: u64,
+        /// Tier, counted from 1, and how many key parts of it there are.
+        pub parts: Vec<(u8, u32)>,
+        /// Stores that count as one with this one, itself included.
+        pub joined: u32,
+        /// The defence tools of its land, and whether each works now.
+        pub tools: Vec<(BuildKind, bool)>,
+    }
+}
+
+wire_struct! {
+    /// A key part has a line of its own. `from` is the own machine that lost it, and the tier it works at since.
+    #[derive(Copy)]
+    pub struct RaidLoot { pub item: ItemId, pub amount: u64, pub part: bool, pub from: Option<(MachineId, u8)> }
+}
+
+wire_struct! {
+    #[derive(Default)]
+    pub struct RaidReport {
+        /// The names of those who raided this team, `None` when nobody did; empty when they never came from their
+        /// world.
+        pub by: Option<Vec<String>>,
+        /// The names of those this team raided; empty when that was in another world.
+        pub at: Option<Vec<String>>,
+        pub lost: Vec<RaidLoot>,
+        pub won: Vec<RaidLoot>,
+        /// What the own raiders had in their hands and didn't bring home.
+        pub dropped: Vec<RaidLoot>,
+        pub walls_broken: u32,
+        /// How much faster the high tiers of the team run now, and for how many more days of play.
+        pub bonus_pct: u8,
+        pub bonus_days: u8,
     }
 }
 
@@ -156,6 +214,17 @@ wire_struct! {
     /// A deer, boar or hare (`kind` 0, 1, 2). `pos` is between its feet, `heading` in 1/65536 of a turn.
     #[derive(Copy)]
     pub struct GameSeen { pub id: u16, pub kind: u8, pub pos: Pos, pub heading: u16, pub fleeing: bool }
+}
+
+/// More places than this one server isn't found in.
+pub const MOST_PLACES: usize = 8;
+const LONGEST_PLACE: usize = 200;
+
+/// `host:port`, with nothing in it that could change an invitation it is copied into.
+fn is_place(text: &str) -> bool {
+    let host = |h: &str| !h.is_empty() && h.bytes().all(|c| c.is_ascii_alphanumeric() || b".-:[]".contains(&c));
+    text.len() <= LONGEST_PLACE
+        && text.rsplit_once(':').is_some_and(|(h, port)| host(h) && port.parse::<u16>().is_ok_and(|p| p > 0))
 }
 
 /// No more of the game is told at once.
@@ -337,6 +406,10 @@ wire_struct! {
         pub route: EntityId,
         /// The stop where it is, or to which it drives.
         pub stop: u8,
+        /// Why it waits: 1 for goods, 2 for room, 3 for what stands in its way, 4 for the train
+        /// ahead, 5 for the force of its yard. 0 when it doesn't.
+        pub why: u8,
+        /// Its goods, and the liquid in its tank last.
         pub luggage: Vec<(ItemId, u32)>,
     }
 }
@@ -400,6 +473,30 @@ wire_struct! {
         pub folk: Vec<FolkNews>,
         /// Who of the team has joined which guild, by player in rising order.
         pub guilds: Vec<(PlayerId, Guild)>,
+        /// What the villages make for the team.
+        pub village: VillageNews,
+    }
+}
+
+wire_struct! {
+    #[derive(Default)]
+    pub struct VillageNews {
+        /// In the order in which they were asked for; only the first `most` are brought.
+        pub goods: Vec<VillageGood>,
+        pub most: u32,
+        /// Milestones and great deliveries until there is one more; 0 when there never is.
+        pub next_in: u32,
+        /// The ticks at which villages that were sent home can make something else.
+        pub rest: Vec<u64>,
+    }
+}
+
+wire_struct! {
+    #[derive(Copy)]
+    pub struct VillageGood {
+        pub item: ItemId,
+        /// The chest it is brought to.
+        pub store: EntityId,
     }
 }
 
@@ -557,7 +654,7 @@ wire_struct! {
 
 /// How a body moves, for its animation. A sum of the constants.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub struct Moving(u8);
+pub struct Moving(pub(crate) u8);
 
 impl Moving {
     pub const STANDS: Self = Self(0);
@@ -633,9 +730,9 @@ impl ServerMessage {
 
     /// Always at least one, because of the own body.
     pub fn bodies(step: u64, your_move: u32, you: OwnBody, list: Vec<Body>) -> impl Iterator<Item = Self> {
-        let mut pieces = split(list, MOST_BODIES, LARGEST_LOSSY - 2 * HEAD);
+        let mut pieces = packed::split(list, MOST_BODIES, LARGEST_LOSSY - 2 * HEAD);
         if pieces.is_empty() {
-            pieces.push(Vec::new());
+            pieces.push(Packed::default());
         }
         pieces.into_iter().map(move |list| Self::Bodies { step, your_move, you, list })
     }
@@ -682,6 +779,9 @@ impl ServerMessage {
 
     pub(crate) fn fits(&self) -> bool {
         match self {
+            Self::WayIn { code, places } => {
+                code.fits() && places.len() <= MOST_PLACES && places.iter().all(|p| is_place(p))
+            }
             Self::Answers { list } => list.len() <= MOST_COMMANDS,
             Self::SiteSnapshot { part, parts, bytes, .. } => {
                 part < parts && *parts <= MOST_PARTS && bytes.0.len() <= PART_BYTES
@@ -780,6 +880,15 @@ impl ServerMessage {
             Self::Party { ready, open, .. } => ready.len() <= MOST_PARTY && crate::kinds::rising(open.iter()),
             Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
             Self::EmptyChests { at } => at.len() <= MOST_CHESTS,
+            Self::WallStores { list } => {
+                let lists = |s: &WallStoreSeen| s.walls.len().max(s.eats.len()).max(s.parts.len()).max(s.tools.len());
+                list.len() <= MOST_STORES && list.iter().all(|s| s.health_pct <= 100 && lists(s) <= MOST_WANTED)
+            }
+            Self::RaidReport { report: r } => {
+                let names = |n: &Vec<String>| n.len() <= MOST_FOES && n.iter().all(|n| n.len() <= LONGEST_NAME_BYTES);
+                [&r.lost, &r.won, &r.dropped].iter().all(|l| l.len() <= MOST_LOOT)
+                    && r.by.iter().chain(&r.at).all(names)
+            }
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }

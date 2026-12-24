@@ -22,7 +22,7 @@ wire_enum! {
         5 Dogs {},
         /// Falls shut when a key part is pulled out.
         6 Portcullis {},
-        /// Fights by itself.
+        /// Steps off its post and fights, until it is struck down or its post is wound back.
         7 Clockwork {},
         /// Looks like a machine with a good key part.
         8 FalseHeart {},
@@ -33,6 +33,8 @@ wire_enum! {
         10 SpikeBed {},
         /// Holds whoever steps into it.
         11 Snare {},
+        /// No tool, but a wall or door that somebody can climb over with a hook.
+        12 Wall {},
     }
 }
 
@@ -48,6 +50,7 @@ wire_enum! {
         6 Key {},
         7 Touchstone {},
         8 Board {},
+        9 Hook {},
     }
 }
 
@@ -64,6 +67,7 @@ impl Tool {
             Self::SpikeBed {} => Trick::Board {},
             Self::Snare {} => Trick::Cutters {},
             Self::Clockwork {} => Trick::Key {},
+            Self::Wall {} => Trick::Hook {},
             Self::FalseHeart {} | Self::RealHeart {} => Trick::Touchstone {},
         })
     }
@@ -83,7 +87,7 @@ pub struct Standing {
 pub enum Sign {
     /// Walked through the wire.
     Through,
-    /// Is this far away, with nothing solid between. `soft`: wears soft boots.
+    /// Is this far away. Geese hear, so no wall helps. `soft`: wears soft boots.
     Near { mm: u64, soft: bool },
     /// Stands this far away in the sight of the tool, one of so many that it sees now.
     Seen { mm: u64, raiders: u8 },
@@ -170,6 +174,10 @@ impl Raids {
         if by.on.tool.beaten_by() != Some(by.trick) {
             return Err(Refusal::NotPossibleHere {});
         }
+        // Nobody climbs with a key part in both arms.
+        if by.on.tool == (Tool::Wall {}) && raid.carrier() == Some(by.player) {
+            return Err(Refusal::Busy {});
+        }
         let works = raid.works(now, by.on.id);
         let me = raid.visitors.get_mut(&by.player).expect("raider() found it");
         if !works || me.beating.is_some() || me.pull.is_some() || me.homing.is_some() {
@@ -178,15 +186,25 @@ impl Raids {
         let lasts = match by.on.tool {
             Tool::Mirror {} => Some(rules.smoke),
             Tool::Dogs {} => Some(rules.bait),
+            // A wall stays what it is, for the next one who comes with a hook too.
+            Tool::Wall {} => Some(0),
             _ => None,
         };
         me.beating = Some(Work {
             on: by.on.id,
-            done: now.saturating_add(rules.beat),
+            done: now.saturating_add(if by.on.tool == (Tool::Wall {}) { rules.climb } else { rules.beat }),
             lasts,
             real: by.on.tool == Tool::RealHeart {},
         });
         Ok(())
+    }
+
+    /// A tool that raiders have struck down is out of order until their raid is over.
+    pub fn struck_down(&mut self, tool: Standing) {
+        let theirs = |r: &&mut Raid| r.team == tool.owner && r.side == Side::Raided {};
+        for raid in self.raids.values_mut().filter(theirs) {
+            raid.beaten.insert(tool.id, raid.ends);
+        }
     }
 
     /// False while raiders have beaten this tool. After the raid all work again.
@@ -227,6 +245,17 @@ impl Raids {
         Ok(())
     }
 
+    /// Whether the bell in the hub of a machine rings when this raider pulls at it: it stays quiet for a while
+    /// after it rang, like every alarm.
+    pub fn hub_rings(&mut self, rules: &Rules, now: u64, player: PlayerId, machine: EntityId) -> bool {
+        let Ok((_, raid)) = self.raider(now, player) else { return false };
+        let rested = since(now, raid.rang.get(&machine).copied(), rules.alarm_again);
+        if rested {
+            raid.rang.insert(machine, now);
+        }
+        rested
+    }
+
     /// The tools that have gone off in the last `lasts` ticks and still work.
     pub fn rang_within(&self, now: u64, lasts: u64) -> impl Iterator<Item = EntityId> + '_ {
         self.raids.values().flat_map(move |raid| {
@@ -264,8 +293,10 @@ impl Raid {
                     continue;
                 }
                 let until = work.lasts.map_or(self.ends, |l| work.done.saturating_add(l).min(self.ends));
-                let had = self.beaten.entry(work.on).or_default();
-                *had = until.max(*had);
+                if work.lasts != Some(0) {
+                    let had = self.beaten.entry(work.on).or_default();
+                    *had = until.max(*had);
+                }
                 out.push(Outcome::ToolBeaten { raid: id, player: *player, tool: work.on, until });
             }
         }

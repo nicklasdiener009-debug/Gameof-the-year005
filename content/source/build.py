@@ -43,6 +43,10 @@ MACH = {
 "kiln": ("Draught Kiln",1,"crafter",(600,900,600),6000,2,0,1,1,"60 cut_stone, 40 wet_brick",{}),
 "joiner_bench": ("Joiner's Bench",1,"crafter",(900,600,1000),12000,2,0,1,0,"30 plank, 12 iron_strap, 6 rope",{}),
 "weaving_shed": ("Weaving Shed",1,"crafter",(900,700,1200),10000,2,0,1,0,"4 timber_frame, 6 pulley, 20 peg",{}),
+"charcoal_clamp": ("Charcoal Clamp",1,"crafter",(900,500,900),0,2,0,1,0,"40 wet_brick, 20 timber_beam",{}),
+"tunnel_oven": ("Tunnel Oven",2,"crafter",(700,700,1800),18000,2,0,1,1,"30 brick_panel, 10 braced_frame, 20 belt_roller",G(warms={"seconds":240,"cold_pct":80,"hot_pct":300})),
+"waste_heat_forge": ("Waste-Heat Forge",2,"crafter",(600,600,600),2000,2,0,1,0,"10 brick_panel, 10 steel_plate, 10 iron_fitting",G(neighbours={"kinds":["hearth","kiln","crucible","tunnel_oven","blast_works"],"speed_pct":30,"most":3,"reach_cm":150})),
+"glasshouse": ("Glasshouse",3,"crafter",(1200,800,1600),8000,2,1,1,0,"60 glass_pane, 10 steel_frame, 20 lead_sheet",{}),
 "crucible": ("Crucible Furnace",2,"crafter",(1100,1200,1100),24000,3,0,2,0,"10 brick_panel, 6 braced_frame, 20 iron_fitting",{}),
 "boiling_vat": ("Boiling Vat",2,"crafter",(900,1100,1600),26000,2,1,1,1,"10 braced_frame, 30 copper_foil, 8 brick_panel",{}),
 "cooperage": ("Cooper's Filling House",2,"crafter",(700,600,1100),8000,1,1,1,1,"10 steel_plate, 30 copper_foil, 20 plank",{}),
@@ -83,8 +87,8 @@ MACH = {
 "weight_tower": ("Weight Tower",3,"power_storage",(600,2400,600),0,0,0,0,0,"20 steel_frame, 20 iron_chain, 10 gearbox",G(stores_kj=300000,max_in_w=80000,max_out_w=160000,shaft="both")),
 "market_hall": ("Market Hall",1,"special",(1600,1200,1300),20000,1,0,0,0,"20 braced_frame, 40 brick, 10 linen_cloth",G(note="Takes any product that has a value. The way to get rid of surplus.")),
 "cart_stop": ("Cart Yard",2,"storage",(1100,600,1700),0,1,0,1,0,"10 braced_frame, 20 cut_stone, 4 gear_shaft",G(slots=80,note="Two full carts. Horses do the work, so it needs no shaft.")),
-"rail_station": ("Rail Yard",3,"storage",(1600,1500,3400),30000,2,1,2,1,"20 steel_frame, 20 gearbox, 20 brick_panel",G(slots=88,note="Two full wagons. It loads by force, so it needs a shaft.")),
-"river_dock": ("River Dock",4,"storage",(2400,1000,3000),30000,2,1,2,1,"40 steel_frame, 100 tarred_rope, 20 piston_pump",G(slots=240,note="Two full barges. It stands at the water, and its cranes need a shaft.")),
+"rail_station": ("Rail Yard",3,"storage",(1600,1500,3400),30000,2,1,2,1,"20 steel_frame, 20 gearbox, 20 brick_panel",G(slots=88,tank_l=32000,note="Two full wagons, goods and liquid. It loads by force, so it needs a shaft.")),
+"river_dock": ("River Dock",4,"storage",(2400,1000,3000),30000,2,1,2,1,"40 steel_frame, 100 tarred_rope, 20 piston_pump",G(slots=240,tank_l=120000,note="Two full barges, goods and liquid. It stands at the water, and its cranes need a shaft.")),
 "wall_store": ("Wall Store",1,"storage",(400,400,400),0,2,0,0,0,"8 brick_panel, 10 iron_fitting, 20 cut_stone",G(slots=24,upkeep_range_cm=6000,note="Belts or players fill it. Walls in its range use it up; when it is empty they crumble.")),
 "expedition_gate": ("Expedition Gate",1,"special",(600,600,300),0,0,0,0,0,"10 braced_frame, 20 cut_stone, 10 rope",G(note="Suggestion: start of expeditions, at about 10 hours.")),
 "raid_gate": ("Raid Gate",3,"special",(800,900,400),0,0,0,0,0,"4 pumped_heart, 20 steel_frame, 10 vault_rib",G(note="Suggestion: raids start here, at about 30 hours.")),
@@ -130,7 +134,7 @@ for i,(name,st,kind,size,w,si,li,so,lo,cost,x) in MACH.items():
 MST = {m["id"]: SID.index(m["stage"])+1 for m in machines}
 
 PARTS = {c[0]: c for _, c, _ in rows("parts.txt")} | {"speed_spring": None}   # parts for machine slots; extras.py adds the speed part
-RAID = "wire_cutters soft_boots clapper_felt smoke_pot drowsy_bait iron_wedge winding_key touchstone hollow_heart".split()   # used by hand in raids, see the raid rules
+RAID = "wire_cutters soft_boots grappling_hook clapper_felt smoke_pot drowsy_bait iron_wedge winding_key touchstone hollow_heart".split()   # used by hand in raids, see the raid rules
 TREAT = "linen_bandage splint tourniquet boiled_bandage herbal_salve strong_wine poppy_brew surgeon_kit".split()   # what each heals is the combat area's data
 FARE = [f["id"] for f in json.loads((H/"trades.json").read_text())["fare"]]   # eaten and drunk, see trades.json
 recipes = []
@@ -139,7 +143,7 @@ def recipe(i, name, st, mach, t, ins, outs, **k):
     e.update(k); recipes.append(e)
 HAND = "seed_tray iron_bar plank timber_beam peg nail iron_strap flax_fibre linen_thread rope copper_bar charcoal wet_brick cut_stone linen_cloth cog_wheel linen_bandage splint".split()
 GEAR = ("padded_", "riveted_", "plate_helm", "plate_breast", "plate_legs", "fine_longsword", "fine_axe", "fine_mace", "fine_dagger", "fine_bow", "fine_shield")
-CAT = {"hearth":"metal","crucible":"metal","blast_works":"metal","shaping_bench":"part","joiner_bench":"part","mill":"material","kiln":"material","weaving_shed":"textile","boiling_vat":"material","still":"alchemy","fractionating_tower":"alchemy","pattern_loom":"textile","clockwork_assembler":"assembly","grand_workshop":"assembly","masters_hall":"masterwork","printing_house":"material","carving_shop":"part","ore_washer":"material","rendering_vat":"material","stock_pen":"material","seed_field":"crop","kitchen":"material"}
+CAT = {"hearth":"metal","crucible":"metal","blast_works":"metal","shaping_bench":"part","joiner_bench":"part","mill":"material","kiln":"material","weaving_shed":"textile","boiling_vat":"material","still":"alchemy","fractionating_tower":"alchemy","pattern_loom":"textile","clockwork_assembler":"assembly","grand_workshop":"assembly","masters_hall":"masterwork","printing_house":"material","carving_shop":"part","ore_washer":"material","rendering_vat":"material","stock_pen":"material","seed_field":"crop","kitchen":"material","charcoal_clamp":"material","tunnel_oven":"material","waste_heat_forge":"part","glasshouse":"crop"}
 for sec, c, n in rows("recipes.txt"):
     st = int(sec.split()[1])
     if c[0].startswith("="):
@@ -203,6 +207,7 @@ for n,(nm,st,w,cost,gc) in enumerate([("Oak Driveshaft",1,200000,"2 plank, 1 peg
     tr(f"shaft_{n}",nm,st,"shaft",cost,max_power_w=w,cost_per_cm=400); tr(f"gearbox_{n}",nm.replace("Driveshaft","Shaft Coupling"),st,"gearbox",gc,max_power_w=w)
 tr("cargo_rope","Hand Cart",1,"hand_cart","10 plank, 4 peg, 2 iron_strap",speed_cm_per_s=400,slots=24,note="Pushed by a player. A chest on wheels.")
 tr("riding_horse","Riding Horse",1,"mount","4 linen_cloth, 8 rope, 2 iron_strap, 10 fodder",speed_cm_per_s=1400,slots=12,note="One player rides it, and this is its gallop. The places are its saddlebags. Riding costs no fodder.")
+tr("skiff","River Skiff",1,"skiff","20 plank, 8 peg, 4 rope, 2 iron_strap",speed_cm_per_s=700,slots=30,note="Rowed by one player, and set down on water. On land it is only pushed.")
 tr("cart","Horse Cart",2,"cart","1 goods_cart, 10 rope",speed_cm_per_s=800,slots=40)
 tr("rail_cart","Rail Cart",3,"rail","2 goods_cart, 4 steel_frame, 4 gearbox",speed_cm_per_s=1800,slots=44,tank_l=16000,note="Per wagon.")
 tr("boat","River Barge",4,"boat","10 steel_frame, 40 sealed_canvas, 20 tarred_rope, 40 carved_oak",speed_cm_per_s=1000,slots=120,tank_l=60000)
@@ -375,7 +380,14 @@ balance+=[{"id":"wall_store_full_hours","value":24,"unit":"hours","min":12,"max"
  *({"id":f"market_special_per_day_stage_{n}","value":v,"unit":"items_per_team","min":v//4,"max":v*5,"note":"For each special raw material while the team is in this stage. Liquids are sold in barrels, and a barrel counts as one."} for n,v in ((3,3000),(4,6000),(5,20000))),
  {"id":"expedition_special_crate","value":200,"unit":"items","min":50,"max":1000,"note":"One crate of a special raw material found on an expedition."},
  {"id":"water_wheels_per_river_site","value":8,"unit":"wheels","min":2,"max":30,"note":"Keeps horse mills, windmills and engines useful."}]
-balance+=[{"id":f"team_delivery_pct_{s['players']}","value":s["delivery_pct"],"unit":"percent","min":10,"max":100,"note":"What a team of this size delivers of the full amount for a stage."} for s in json.loads((H/"team_sizes.json").read_text())["sizes"]]
+TEAMS=json.loads((H/"team_sizes.json").read_text())
+balance+=[{"id":f"team_delivery_pct_{s['players']}","value":s["delivery_pct"],"unit":"percent","min":10,"max":100,"note":"What a team of this size delivers of the full amount for a stage."} for s in TEAMS["sizes"]]
+balance+=[b for s in TEAMS["sizes"] for b in (
+ {"id":f"village_goods_start_{s['players']}","value":s["village_goods_start"],"unit":"goods","min":0,"max":20,"note":"So many goods the villages make for a team of this size from the start, so that few players need not plan every line."},
+ {"id":f"village_goods_pct_{s['players']}","value":s["village_goods_pct"],"unit":"percent","min":0,"max":300,"note":"And so many more with every 100 milestones and great deliveries."})]
+balance+=[{"id":f"village_machines_stage_{n}","value":v,"unit":"machines","min":1,"max":100,"note":"As much of each of these goods as so many plain machines make, while the team is in this stage."} for n,v in enumerate(TEAMS["village_machines_per_stage"],1)]
+balance+=[{"id":"village_stacks","value":TEAMS["village_stacks"],"unit":"stacks","min":1,"max":20,"note":"The villages fill a chest up to so many stacks of their goods."},
+ {"id":"village_rest_minutes","value":TEAMS["village_rest_minutes"],"unit":"minutes","min":0,"max":240,"note":"So long a village that already brought something needs before it makes something else."}]
 balance+=[{"id":"alternate_choices_per_find","value":3,"unit":"recipes","min":2,"max":4,"note":"A find shows this many recipes, the player keeps one."}]
 balance+=[{"id":"blueprint_search_seconds","value":30,"unit":"seconds","min":5,"max":600,"note":"So long one stays by an old machine to work out its plan. Each more member of the team there counts as much."},
           {"id":"blueprint_reach_m","value":8,"unit":"metres","min":2,"max":30,"note":"So near the old machine one has to be."},

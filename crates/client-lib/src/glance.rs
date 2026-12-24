@@ -32,7 +32,7 @@ fn id_of(client: &Client, entity: EntityId) -> Option<(&'static str, String)> {
 }
 
 /// Its name, and how far off in which direction from the player.
-fn place(client: &Client, entity: EntityId) -> Value {
+pub fn place(client: &Client, entity: EntityId) -> Value {
     let Some((kind, id)) = id_of(client, entity) else { return Value::Null };
     let there = client.building().solid(entity).map(|b| {
         let feet = client.me().feet;

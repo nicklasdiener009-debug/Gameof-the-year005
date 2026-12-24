@@ -1,45 +1,95 @@
 #pragma once
-// How many pixels are drawn, so that a computer keeps its speed when it warms up. No engine in here: Tests/adapt.cpp.
+// What a computer that is too slow leaves away: first the detail that is seen least, step by step, then pixels. No engine in here: Tests/adapt.cpp.
 #include <algorithm>
 
 struct FFAdapt
 {
-	/// Milliseconds on the graphics chip. Above Slow fewer pixels are drawn, below Fast more, in between nothing changes.
-	static constexpr float Slow = 15.8f, Fast = 12.5f;
+	/// Milliseconds on the graphics chip. Above Slow less is drawn, below Fast more detail and below Sharp more pixels, in
+	/// between nothing changes. Below Easy the place is another one, where what failed before may well do.
+	static constexpr float Slow = 15.8f, Fast = 12.5f, Sharp = 13.5f, Easy = 10.f;
 	/// Per cent of the width of the screen. Every change makes the engine build its pictures anew, so they are few and large.
 	static constexpr float Step = 5.f;
-	/// Of what the level wants, at least so much stays.
-	static constexpr float Least = 0.7f;
-	/// Seconds without a change before more pixels are tried, and after a try that failed.
-	static constexpr int Calm = 6, Patience = 60;
+	/// Of what the level wants, at least so much stays; on a wider screen than Usual the same number of pixels, not the same share.
+	static constexpr float Least = 0.7f, Usual = 1920.f;
+	/// Seconds without a change before more is tried; after each try that failed twice as long, from Patience up to Longest.
+	static constexpr int Calm = 6, Patience = 60, Longest = 960;
+	/// Even seconds at the start in which the world is still loading, and how many slow ones in a row count: one alone is a hitch.
+	static constexpr int Loading = 10, Sure = 2;
 
 	float Wanted = 100.f, Now = 100.f;
+	/// Of the screen or window, in pixels.
+	float Width = Usual;
+	/// How many of the level's steps of lighter detail are taken.
+	int Eased = 0;
 
-	void Begin(float Percent)
+	void Begin(float Percent, int Steps = 0)
 	{
 		Wanted = Now = Percent;
-		Quiet = 0;
+		Eased = 0;
+		Most = Steps;
+		Quiet = SlowFor = 0;
 		Wait = Calm;
+		Failed = Patience;
+		Start = Loading;
 		bRaised = false;
 	}
 
-	/// Once a second with the middle time of that second. True if Now has changed.
+	/// Once a second with the middle time of that second, or 0 if it tells nothing. True if Now or Eased has changed.
 	bool Second(float Chip)
 	{
 		++Quiet;
-		const float Low = Wanted * Least;
-		if (Chip > Slow && Now > Low)
+		if (Chip <= 0.f)
+		{
+			SlowFor = 0;
+			return false;
+		}
+		if (Start > 0)
+		{
+			--Start;
+			return false;
+		}
+		const float Low = Wanted * Least * std::min(1.f, Usual / std::max(Width, 1.f));
+		SlowFor = Chip > Slow ? SlowFor + 1 : 0;
+		if (SlowFor >= Sure && (Eased < Most || Now > Low))
 		{
 			// What was just tried was too much: don't swing to and fro.
-			Wait = bRaised && Quiet <= Calm ? Patience : Calm;
-			Now = std::max(Low, Now - (Chip > Slow * 1.25f ? 2 : 1) * Step);
+			if (bRaised && Quiet <= Calm)
+			{
+				Wait = Failed;
+				Failed = std::min(Longest, Failed * 2);
+			}
+			else
+			{
+				Wait = Calm;
+			}
+			if (Eased < Most)
+			{
+				++Eased;
+			}
+			else
+			{
+				Now = std::max(Low, Now - (Chip > Slow * 1.25f ? 2 : 1) * Step);
+			}
 			bRaised = false;
-			Quiet = 0;
+			Quiet = SlowFor = 0;
 			return true;
 		}
-		if (Chip > 0.f && Chip < Fast && Now < Wanted && Quiet >= Wait)
+		if (Chip < Easy)
 		{
-			Now = std::min(Wanted, Now + Step);
+			Wait = Calm;
+			Failed = Patience;
+		}
+		const bool bPixels = Now < Wanted;
+		if (Quiet >= Wait && (bPixels ? Chip < Sharp : Eased > 0 && Chip < Fast))
+		{
+			if (bPixels)
+			{
+				Now = std::min(Wanted, Now + Step);
+			}
+			else
+			{
+				--Eased;
+			}
 			bRaised = true;
 			Quiet = 0;
 			return true;
@@ -48,6 +98,6 @@ struct FFAdapt
 	}
 
 private:
-	int Quiet = 0, Wait = Calm;
+	int Most = 0, Quiet = 0, Wait = Calm, Failed = Patience, Start = 0, SlowFor = 0;
 	bool bRaised = false;
 };

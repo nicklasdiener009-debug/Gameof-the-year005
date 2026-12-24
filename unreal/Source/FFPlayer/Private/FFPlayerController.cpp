@@ -1,6 +1,8 @@
 #include "FFPlayerController.h"
 
 #include "Camera/CameraComponent.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "FFBody.h"
 #include "FFKeys.h"
@@ -51,6 +53,13 @@ namespace
 	}
 	/// Seconds that the fixed walk waits for models and pictures at most.
 	constexpr double Patience = 180.0;
+	/// While land appears the view is dark: seconds until the first look whether it is there, between two looks, how
+	/// long it waits at most, and how long it takes to get light.
+	constexpr double LooksFirst = 1.0;
+	constexpr double LookAgain = 0.25;
+	constexpr double DarkAtMost = 20.0;
+	constexpr float GetsLight = 0.8f;
+	const FLinearColor Dark(0.008f, 0.006f, 0.004f);
 	const TCHAR* const Kept = TEXT("FactoryFighter.Looking");
 }
 
@@ -78,6 +87,9 @@ void FFFLooking::Keep() const
 void AFFPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
+	// The engine's own words in the corner ("Preparing Textures") are for its makers.
+	GAreScreenMessagesEnabled = false;
+	DarkSince = FPlatformTime::Seconds();
 	Tool = GetWorld()->SpawnActor<AFFHands>();
 	bWalking = FParse::Param(FCommandLine::Get(), TEXT("FFWalk"));
 	FParse::Value(FCommandLine::Get(), TEXT("FFPictures="), Pictures);
@@ -306,10 +318,16 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 		}
 	}
 	UFFLinkSubsystem* Game = Link();
-	if (Game && Tool && bInControl && !Held && !bWalking && !bWatching && !bActing
-		&& WasInputKeyJustPressed(FFKeys::Of(TEXT("go_home"))))
+	if (Game && Tool && bInControl && !Held && !bWalking && !bWatching && !bActing)
 	{
-		Tool->GoHome(*Game);
+		if (WasInputKeyJustPressed(FFKeys::Of(TEXT("go_home"))))
+		{
+			Tool->GoHome(*Game);
+		}
+		if (WasInputKeyJustPressed(FFKeys::Of(TEXT("call_horse"))))
+		{
+			Tool->CallHorse(*Game);
+		}
 	}
 	if (Game)
 	{
@@ -319,6 +337,7 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 			FeelBlows(*Game->Frame());
 		}
 	}
+	Cover(Game ? Game->Frame() : nullptr);
 	if (bWalking)
 	{
 		FollowWalk(DeltaTime);
@@ -432,6 +451,39 @@ void AFFPlayerController::PutEyes(const FVector& Place, const FRotator& Way)
 	if (APawn* Body = GetPawn())
 	{
 		Body->SetActorLocationAndRotation(Place, Way);
+	}
+}
+
+void AFFPlayerController::Cover(const FfFrame* Frame)
+{
+	const double Now = FPlatformTime::Seconds();
+	if (Frame && (!Land || *Land != Frame->land))
+	{
+		Land = Frame->land;
+		DarkSince = Now;
+		// Not at once: the land needs a moment to ask for its parts.
+		NextLook = Now + LooksFirst;
+	}
+	if (!PlayerCameraManager || DarkSince <= 0.0)
+	{
+		return;
+	}
+	// Whoever films with a camera of its own waits by itself.
+	const bool bOwnCamera = bWalking || GetViewTarget() != GetPawn();
+	bool bThere = bOwnCamera || Now - DarkSince > DarkAtMost;
+	if (!bThere && Frame && Now >= NextLook)
+	{
+		NextLook = Now + LookAgain;
+		bThere = FFReady::Missing(GetWorld()) == 0;
+	}
+	if (bThere)
+	{
+		DarkSince = 0.0;
+		PlayerCameraManager->StartCameraFade(1.f, 0.f, bOwnCamera ? 0.f : GetsLight, Dark);
+	}
+	else
+	{
+		PlayerCameraManager->SetManualCameraFade(1.f, Dark, false);
 	}
 }
 

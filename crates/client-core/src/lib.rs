@@ -33,14 +33,17 @@ mod walker;
 mod why;
 mod work;
 
+pub use ff_animals::DECK_MM;
 pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Shape};
 pub use ff_combat::FINE;
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
-pub use ff_hands::{key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Unread};
+pub use ff_hands::{
+    key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Setting, Unread,
+};
 pub use ff_protocol::{
-    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, SwordDoing,
-    TeamNews, TeamShare, BUILT_SQUARE_M,
+    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, RaidLoot,
+    RaidReport, SwordDoing, TeamNews, TeamShare, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword};
@@ -53,18 +56,19 @@ pub use view::{
 use ff_animals::way::{self, Land, Spot, Ways};
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::{Pos, StateHash};
+use ff_combat::DEEP;
 use ff_content::{Amounts, Content, ItemId};
 use ff_factory::Factory;
-use ff_hands::Setting;
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
 use ff_terrain::Map;
 use offline::Offline;
 use online::{Address, Online};
+use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use view::View;
 pub use why::{Beginning, Stands, Traces, Why};
 pub use work::Left;
@@ -134,6 +138,8 @@ pub struct Client {
     remark: Option<&'static str>,
     /// Where the player keeps blueprints, if anywhere.
     blueprints: Option<PathBuf>,
+    /// See `keep`.
+    theirs: Option<Arc<dyn Any + Send + Sync>>,
 }
 
 enum Source {
@@ -187,7 +193,15 @@ impl Client {
     pub fn offline_on(content: Arc<Content>, land: Arc<Map>) -> Self {
         let mut view = View::new(content, land);
         let source = Source::Offline(Box::new(Offline::new(&mut view)));
-        Self { view, source, address: String::new(), remark: None, blueprints: None, ways: Ways::default() }
+        Self {
+            view,
+            source,
+            address: String::new(),
+            remark: None,
+            blueprints: None,
+            theirs: None,
+            ways: Ways::default(),
+        }
     }
 
     /// Connects to a server, in the background: see `state`. `address` is what the server
@@ -222,7 +236,7 @@ impl Client {
         let view = View::new(content, land);
         let (place, address): (Address, _) = (address.parse()?, address.to_owned());
         let source = Source::Online(Box::new(Online::new(&view, place, name, team, token, code)?));
-        Ok(Self { view, source, address, remark: None, blueprints: None, ways: Ways::default() })
+        Ok(Self { view, source, address, remark: None, blueprints: None, theirs: None, ways: Ways::default() })
     }
 
     /// Append a destination in gate order. Each pack must match a server `--round-map`. Without
@@ -313,6 +327,16 @@ impl Client {
         &self.view.empty_chests
     }
 
+    /// What the wall stores of the own team feed and guard, as the server told.
+    pub fn wall_stores(&self) -> &[WallStoreSeen] {
+        &self.view.wall_stores
+    }
+
+    /// How the last raid hour went, once there has been one.
+    pub fn raid_report(&self) -> Option<&RaidReport> {
+        self.view.raid_report.as_ref()
+    }
+
     /// The round one is in, with the chests nearby.
     pub fn round(&self) -> Option<&RoundNews> {
         self.view.round.as_ref()
@@ -344,8 +368,26 @@ impl Client {
     }
 
     /// `host:port#fingerprint`, for friends who want to come, too. Empty without a server.
-    pub fn address(&self) -> &str {
-        &self.address
+    pub fn address(&self) -> String {
+        match self.address.split_once('#') {
+            Some((_, print)) if !self.view.places.is_empty() => format!("{}#{print}", self.view.places.join(",")),
+            _ => self.address.clone(),
+        }
+    }
+
+    /// Where the newest address of this server is noted as soon as it tells one, for whoever keeps
+    /// it for the next time. It moves now and then.
+    pub fn found(&self) -> Arc<Mutex<Option<String>>> {
+        self.view.found.clone()
+    }
+
+    /// Something of whoever made this client, for them to find again.
+    pub fn keep(&mut self, theirs: Arc<dyn Any + Send + Sync>) {
+        self.theirs = Some(theirs);
+    }
+
+    pub fn kept<T: Any>(&self) -> Option<&T> {
+        self.theirs.as_ref()?.downcast_ref()
     }
 
     /// The server is on this computer, and others find it under another address.
@@ -463,6 +505,14 @@ impl Client {
         std::mem::take(&mut self.view.notes)
     }
 
+    /// Tells everything that stands once more, for a listener that comes later.
+    pub fn tell_built_again(&mut self) {
+        let all = self.view.building.all();
+        let told =
+            all.map(|(entity, b)| Note::Built { entity, team: b.team, shape: b.shape.clone() }).collect::<Vec<_>>();
+        self.view.notes.extend(told);
+    }
+
     /// The own body, already where the player wants it to be.
     pub fn me(&self) -> Me {
         self.view.me()
@@ -517,10 +567,12 @@ impl Client {
         self.view.content.balance.get("fight_bow_drop_mm_s2").map_or(9810, |n| *n as i32)
     }
 
-    /// How far the burst of this spell reaches.
+    /// How far the burst of this spell reaches. Above the staves come their deep ones.
     pub(crate) fn spell_radius_mm(&self, spell: u8) -> i32 {
-        let name = ["gale", "frost", "ember"].get(usize::from(spell)).copied().unwrap_or("gale");
-        self.view.content.balance.get(&format!("fight_{name}_radius_mm")).map_or(2000, |n| *n as i32)
+        let name = ["gale", "frost", "ember"][usize::from(spell % DEEP)];
+        let number = |id: &str, else_| self.view.content.balance.get(id).map_or(else_, |n| *n as i32);
+        let deep = if spell >= DEEP { number("fight_spell_deep_radius_pct", 100) } else { 100 };
+        number(&format!("fight_{name}_radius_mm"), 2000) * deep / 100
     }
 
     pub fn health(&self) -> &Health {
@@ -531,6 +583,12 @@ impl Client {
     pub(crate) fn breath(&self) -> (f32, f32) {
         let Source::Online(s) = &self.source else { return (1.0, 0.0) };
         s.breath().unwrap_or((1.0, 0.0))
+    }
+
+    /// See `Fights::holds`.
+    pub(crate) fn holds(&self) -> (f32, f32) {
+        let Source::Online(s) = &self.source else { return (0.0, 0.0) };
+        s.holds()
     }
 
     /// In how many seconds the player gets up again. 0 for somebody who doesn't lie there.
@@ -559,6 +617,14 @@ impl Client {
     /// Horse carts on routes: all of the own team, and those of others in sight.
     pub fn carts(&self) -> &[Cart] {
         &self.view.carts
+    }
+
+    /// Where one of them drives, with the tick it is at each point; nothing in a game without them.
+    pub fn cart_way(&self, cart: EntityId) -> &[(u64, Pos)] {
+        match &self.source {
+            Source::Offline(_) => &[],
+            Source::Online(s) => s.cart_way(cart),
+        }
     }
 
     /// Barter offers of all teams, by yard.
@@ -600,11 +666,14 @@ impl Client {
 
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
-        use PlayerCommand::{AssignCart, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe};
+        use PlayerCommand::{
+            AssignCart, CallHorse, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe,
+        };
         let needs_server = matches!(
             command,
             SetRoute { .. }
                 | AssignCart { .. }
+                | CallHorse {}
                 | OfferTrade { .. }
                 | RobCart { .. }
                 | RobStore { .. }

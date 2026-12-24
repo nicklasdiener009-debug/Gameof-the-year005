@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 2 |
-| Messages | networking and server | `crates/protocol/` | 90 |
+| Messages | networking and server | `crates/protocol/` | 106 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -28,12 +28,12 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 | Machines | SetRecipe, SetSpeed {entity, percent}, SetFilter {entity, exit, filter}, SetSwitch, SetRank {clutch, 0 to 3}, ResetPin {generator or gearbox}, Upgrade {entity}, PlacePart {machine, item} |
 | Things | Take {from, slot, amount}, Put, Drop, PickUp, CraftByHand, StopCrafting, Mine |
 | Routes | SetRoute {route or a new one, stops: yard, load or unload, only this item, points of the road}, AssignCart {route, cart}. OfferTrade {cart yard, give and want, or none}, RobCart {cart, by a raider}. RobStore {chest or machine, by a raider: the world chooses what fits the sack}. Remove takes away a cart or a route without carts |
-| Progress | GiveForUnlock {unlock, item, amount}, GiveForStage {item, amount}, Sell {market, item, amount}, Buy, ChooseGuild {guild} |
+| Progress | GiveForUnlock {unlock, item, amount}, GiveForStage {item, amount}, Sell {market, item, amount}, Buy, ChooseGuild {guild}, AskVillage {store, item or nothing} (a small team only) |
 | Combat | Draw, Sheathe, Equip {weapon and armour on head, body and limbs; not while a sword is drawn nearby; armour not owned yet is made a piece of from its goods in the bag, else refused}, Mend {item: the piece of it that is in use is made whole for a share of its materials; not in a fight, riding, raiding or on an expedition}, Fight {where the hand points, facing, reach, strike, guard, step aside, right and forward, step of the others on the player's screen}. Fight comes once a step in place of Move, for whoever has a sword in the hand |
 | Raids | SignUp {hour}, CancelSignUp, Damage {structure}, Steal {machine}, DropPart, PickUpPart, PlacePart {machine, item}, Cross {raid}, Exit, BeatTool {structure, item}, UseHomingStone, Treat {item, part of the body 0 to 6} |
 | Trips | Exit (at a way out, or at stairs, which lead to the matching stairs), Take {entity, item, amount} at a chest, or a whole pile on the ground (its number is 2^31 plus the pile's) |
 | Team | SetCrest {1 to 12}: the maker's mark, never another team's |
-| Riding | Mount {horse or hand cart}, Dismount. From then on Move steers it. Take, Put and Remove work with its id, too, and Place puts a new one down |
+| Riding | Mount {horse, skiff, hand cart, or a cart on its round to ride along}, Dismount, CallHorse (the nearest free one comes). From then on Move steers it. Take, Put and Remove work with its id, too, and Place puts a new one down |
 
 | From the server | Commands |
 |---|---|
@@ -73,6 +73,8 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Party (38) | reliable | who on the team is ready, what prevents departure and which destination hashes have room for the team, on change |
 | server | Round (39) | reliable | in a round: the step at which the exits open and the one at which it ends, when the exit lets this player out, and the chests within 10 m; when it changes |
 | server | EmptyChests (47) | reliable | where the empty chests of the big map stand within 80 m; the list replaces the one before; when it changes |
+| server | WallStores (54) | reliable | what each wall store of the own team feeds and eats, how strong its walls are, the key parts and defence tools it guards; the list replaces the one before; when it changes, at most every 10 s |
+| server | RaidReport (55) | reliable | how the last raid hour went for the own team: names of the other team, lost, won, left behind, walls broken, bonus; once the raid is over |
 | client | RequestSite | reliable | "my copy differs"; at most once per 10 s per site |
 | client | Say (10), Point (11) | reliable | a line of chat for the own team (at most 480 bytes), or a place to show them (at most 500 m away). Five at once, then one a second, else dropped. No command: in no log and no save |
 | server | Answers | reliable | command number, step at which it was carried out, done, refusal, or "forgotten" for a number too old to be known |
@@ -81,9 +83,9 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | SiteHash | reliable | hash of a mirrored site, once a second |
 | server | SiteLeft | reliable | this site is no longer sent: out of sight, or no longer the team's |
 | server | SiteView | reliable | only what is visible, for people who are not in the owning team |
-| server | Bodies | lossy | step, last own movement used, own body with its exact motion and that of the horse it rides, then visible players: whose team, position, turn, how they move, how far up they look |
+| server | Bodies | lossy | step, last own movement used, own body with its exact motion and that of the horse it rides, then visible players: whose team, position, turn, how they move, how far up they look. In a list each body is told after the one before it (protocol 91). A guard that only turns is told every other tick |
 | server | Doing (24) | reliable | what the players in Bodies do, the own one too: idle, building, taking away, working, carrying, gathering or crafting, since which tick, at which thing, what is in the hand and what is worn. Once when a body comes into sight, also again, and once for each change; see below |
-| server | Fighters | lossy | every tick while there is a drawn sword in sight and a second longer: the own fighter with everything the fight knows of it, and of the others what can be seen: place, blade and its speed, what they do and since when. Never how tired or hurt they are |
+| server | Fighters | lossy | every tick while there is a drawn sword in sight and a second longer: the own fighter with everything the fight knows of it, and of the others what can be seen: place, blade and its speed, what they do and since when. Never how tired or hurt they are. A guard whose blade is at rest and who has not just changed is told every other tick, and the program carries a walking one on for up to 6 steps; speeds in whole degrees a second (protocol 91) |
 | server | Gear | reliable | what the player has chosen to fight with and wear; when it is not the plain sword and clothes, and on every change. The high bit of the weapon says it is a fine one |
 | server | Pieces | reliable | the pieces of gear the own player owns: goods, maker's team, blows left; on every change |
 | server | Health | reliable | own life and parts of the body in hundredths, and when somebody who fell gets up; only when it changes |
@@ -96,6 +98,7 @@ First message each way, never changed in any version: `magic "FFNW", protocol u1
 | server | Events | reliable | what happened, by audience |
 | server | OldMachines (40) | reliable | own team only, when it changes: the old machines it has learned from, and how far the search is at the one this player stands at |
 | server | Team | reliable | own team only, when it changes: stage, coins, the big delivery with what is missing, unlocks that something was brought for, market offers, market prices with the next bell and the coins still paid in full, the team's trade contract |
+| server | WayIn (53) | reliable | the code of the own team and up to 8 addresses where this world can be reached; after a welcome and when either changes. The program keeps them for coming back (protocol 101) |
 | server | Said (41), Pointed (42) | reliable | to everybody of the sender's team who is in, the sender too: who, name, and the line or the place. Nobody else hears |
 | server | GoTo | reliable | address of another server and a ticket |
 | client | Ask | reliable | "what world is this?", at most once, before Hello |

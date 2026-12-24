@@ -1,10 +1,11 @@
 //! Arrows in the air: the server flies them, and they stop in what they meet. A shield held towards them stops them.
 
 use crate::guards::is_guard;
+use crate::watch::is_watch;
 use crate::World;
 use ff_api::{Audience, Box3, Event, Ground, PlayerId, Solids};
 use ff_base::{wire_struct, Pos, STEPS_PER_SECOND};
-use ff_combat::{arrow_damage, faces, maths, wound, Field, Fighter, Wall, BOW, GALE, LOOSED, SHIELD};
+use ff_combat::{arrow_damage, faces, maths, wound, Field, Fighter, Wall, BOW, GALE, LOOSED, RECOVER, SHIELD};
 
 wire_struct! {
     /// An arrow that flies. `speed` is in mm in a second.
@@ -57,7 +58,7 @@ impl World {
                 self.cast(by, field, f, yaw, pitch);
                 continue;
             }
-            let speed = self.fights.rules.bow.speed_mm_s;
+            let speed = self.fights.rules.arrow_speed(&f);
             // no further than the arm goes, whatever a client says
             let limits = &self.fights.rules.limits;
             let yaw = yaw.clamp(-limits.yaw * 1000, limits.yaw * 1000);
@@ -95,7 +96,11 @@ impl World {
         yaw: i64,
         pitch: i64,
     ) -> Option<(PlayerId, Field, Fighter, i64, i64)> {
-        let now = (f.gear.weapon == BOW || f.gear.weapon >= GALE) && !f.bare && f.spent == LOOSED && f.t == 0;
+        let now = (f.gear.weapon == BOW || f.gear.weapon >= GALE)
+            && !f.bare
+            && f.spent >= LOOSED
+            && f.t == 0
+            && f.phase == RECOVER;
         (now).then_some((by, field, *f, yaw, pitch))
     }
 
@@ -183,7 +188,7 @@ impl World {
 
     /// Everybody whom a shot or a spell of `by` can meet, and where they stand. Those of guards spare other guards.
     pub(crate) fn targets(&self, by: PlayerId) -> Vec<(PlayerId, Pos)> {
-        let riders: Vec<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
+        let riders: Vec<PlayerId> = self.animals.carried().collect();
         let players = self.players.all().filter(|(id, p)| {
             let outside = self.expedition.as_ref().is_some_and(|e| e.round.pocket(*id).is_none());
             !(p.put_away || outside || self.fights.has_fallen(*id) || riders.contains(id))
@@ -236,6 +241,9 @@ impl World {
                 self.died(who);
             } else {
                 self.fall(who);
+                if is_watch(who) {
+                    return self.watch_fell(who);
+                }
                 self.raider_fell(who);
             }
         }
@@ -264,7 +272,11 @@ impl World {
         let damage = if self.takes_life(by, who) {
             let rules = &self.fights.rules;
             // no arrow takes half of a whole life
-            arrow_damage(rules, &archer, &struck, part).min(rules.life * 45)
+            // a slow arrow hurts less, one of a bow held long hurts more
+            let (s, full) = (arrow.speed, rules.bow.speed_mm_s.max(1));
+            let fast = maths::hyp(maths::hyp(s.x.into(), s.z.into()), s.y.into()) * 100 / full;
+            let fast = fast.clamp(rules.bow.quick_pct.min(100), rules.bow.steady_pct.max(100));
+            (arrow_damage(rules, &archer, &struck, part) * fast / 100).min(rules.life * 45)
         } else {
             0
         };

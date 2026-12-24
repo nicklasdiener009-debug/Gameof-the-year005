@@ -862,6 +862,11 @@ impl Building {
         self.all.get(&entity)?.solid.as_ref().map(|s| s.whole)
     }
 
+    /// The blocks that reach into `area`, in the order of their ids.
+    pub fn blocks_near(&self, area: &Box3) -> impl Iterator<Item = EntityId> {
+        self.grid.overlapping(area).into_iter().map(|(entity, _)| entity)
+    }
+
     /// Whether a door or gate is shut; `None` for everything without a leaf. What is broken
     /// counts as open, also a wall.
     pub fn shut(&self, entity: EntityId) -> Option<bool> {

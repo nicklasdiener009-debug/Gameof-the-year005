@@ -12,19 +12,23 @@ struct Sword {
     raw: Raw,
     id: PlayerId,
     sent: Vec<Swing>,
+    /// 1 for thrusts.
+    reach: i8,
 }
 
 impl Sword {
     fn join(s: &mut Stage, name: &str, team: u16) -> Self {
         let raw = Raw::join(s, name, team);
         let id = s.server().game().person(name).unwrap().player;
-        Self { raw, id, sent: vec![] }
+        Self { raw, id, sent: vec![], reach: 0 }
     }
 
     /// The newest thing that was said about swords here.
     fn told(&self) -> Option<(u64, u32, Option<OwnFighter>, Vec<Blade>)> {
         self.raw.heard.iter().rev().find_map(|m| match m {
-            ServerMessage::Fighters { step, your_move, you, list, .. } => Some((*step, *your_move, *you, list.clone())),
+            ServerMessage::Fighters { step, your_move, you, list, .. } => {
+                Some((*step, *your_move, *you, list.to_vec()))
+            }
             _ => None,
         })
     }
@@ -50,7 +54,7 @@ impl Sword {
         let forward = if east.hypot(north) > 1150.0 { 127 } else { 0 };
         let seen = self.told().map_or(0, |t| t.0);
         let number = self.sent.len() as u32 + 1;
-        self.sent.push(Swing { number, seen, yaw, pitch, turn, reach: 0, buttons, right: 0, forward });
+        self.sent.push(Swing { number, seen, yaw, pitch, turn, reach: self.reach, buttons, right: 0, forward });
         let list = self.sent[self.sent.len().saturating_sub(LAST_MOVES)..].to_vec();
         self.raw.say(&ClientMessage::Swings { list });
     }
@@ -310,7 +314,7 @@ fn a_spell_is_seen_coming_by_both() {
         let world = &s.server().game().world;
         let at = |id| world.players().get(id).unwrap().pos;
         let near = at(a.id).distance(at(b.id)) < 6000 && world.fights().is_armed(a.id);
-        let buttons = if near && n % 200 < 120 { POWER } else { 0 };
+        let buttons = if near && n % 200 < 90 { POWER } else { 0 };
         both(&mut s, &mut a, &mut b, ((0, -14_000), buttons), (REST, 0));
         if b.heard(|e| matches!(e, Event::Struck { .. })) {
             break;
@@ -321,5 +325,35 @@ fn a_spell_is_seen_coming_by_both() {
         assert!(one.heard(|e| matches!(e, Event::SpellAimed { by, spell: 0, .. } if *by == a.id)));
         assert!(one.heard(|e| matches!(e, Event::SpellBurst { by, .. } if *by == a.id)));
         assert!(one.heard(|e| matches!(e, Event::Struck { by, who, .. } if (*by, *who) == (a.id, b.id))));
+    }
+}
+
+/// Both hold a guard that would stop any blow; a grab of bare fists goes past it, and both are told.
+#[test]
+fn a_grab_throws_a_guard_and_both_see_it() {
+    let mut content = easy_content();
+    content.balance.insert("fight_wounds_at_home".into(), 1);
+    let mut s = Stage::with("grab", FAST, content).on_the_clock();
+    let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
+    a.raw.command(1, PlayerCommand::Equip { gear: [ff_combat::FISTS, 0, 0, 0] });
+    a.raw.command(2, PlayerCommand::Draw {});
+    b.raw.command(1, PlayerCommand::Draw {});
+    let mut thrown = false;
+    for n in 0..4000 {
+        let world = &s.server().game().world;
+        let at = |id| world.players().get(id).unwrap().pos;
+        let near = at(a.id).distance(at(b.id)) < 900 && world.fights().is_armed(a.id);
+        let buttons = if near && n % 120 < 20 { POWER } else { 0 };
+        a.reach = 1;
+        both(&mut s, &mut a, &mut b, ((0, 95_000), buttons), ((0, 95_000), BRACE));
+        thrown |= s.server().game().world.fights().fighter(b.id).is_some_and(|f| f.phase == ff_combat::OPEN);
+        if thrown && b.heard(|e| matches!(e, Event::Struck { .. })) {
+            break;
+        }
+    }
+    assert!(thrown);
+    for one in [&a, &b] {
+        assert!(one.heard(|e| matches!(e, Event::Struck { by, who, .. } if (*by, *who) == (a.id, b.id))));
+        assert!(!one.heard(|e| matches!(e, Event::Blocked { .. })));
     }
 }

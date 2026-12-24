@@ -145,7 +145,8 @@ Built: routes between cart yards, rail yards and river docks (`crates/animals/sr
 | Road vehicles follow a path the player lays, and several share it without crashing | A route; the game finds the way round hills, along rivers and past buildings. A player may set points (not in the menu) | partly | 17 |
 | The whole load changes hands at the end of a short stop | The same | same | |
 | Vehicles need fuel, which the stop hands out | None; rail yards and docks draw force from a shaft | open: fodder for horses would fit and use up chaff | 17 |
-| Rail stops: list of stations, waiting time, choice of goods per stop | Up to eight stops, goods per stop; one waiting time for all | partly: a waiting time per stop is missing | 19 |
+| Rail stops: list of stations, waiting time, choice of goods per stop | Up to eight stops, each with its goods and waiting time; both can change while carts drive | same | |
+| Trains carry liquids from pipe to pipe | The same: a wagon and a barge have a tank besides their room for goods, a rail yard and a dock have pipe ports | same | |
 | While a train loads, the station's belts stand still, so players add chests | Nothing | on purpose not: belts keep running. The pause is only a trap | |
 | Rails carry power to all stations | No | on purpose: force comes through shafts, so far sites need their own wheels | |
 | Signals keep trains apart | One train on each stretch between two stops | same, simpler | |
@@ -183,7 +184,7 @@ Built: routes between cart yards, rail yards and river docks (`crates/animals/sr
 | Highest building point *(not confirmed)* | 200 m above the land | same for all practical use | |
 | Most things in one world *(not confirmed)* | The budget is 40,000 machines ([QUALITY.md](QUALITY.md)); no limit for players | open: a limit per team, before others can join | |
 | Lines snap to openings and floors; holding the ghost still and nudging it | `crates/hands` | same | |
-| Build up to ten in a row with one click | Pull: an area of floors, walls or machines, up to ten each way (`crates/hands`) | wider | |
+| Build up to ten in a row with one click | Pull: an area of floors, walls, machines or whole copies, up to ten each way; the wheel sets the room between; belts and shafts that fit join by themselves (`crates/hands`) | wider | |
 | Copy something that stands, with its settings | One machine with its recipe, or an area with its lines, up to 400 pieces; steps back and forth (`crates/client-core/src/work.rs`) | wider | |
 | Save a part of a factory and place it as one, also remove it as one | `PlaceMany` planned; 235 ready-made plans in `content/extra` | missing | 12 |
 | Hovering near power to build high up | Nothing | on purpose no flying: it would pass over every wall in a raid. Instead a building view | 12 |
@@ -272,7 +273,7 @@ Tests: as in flow-proof, near and far give the same state; a cart on the road is
 Goal: the chosen parts from `content/extra` work. Needs 9 and 13. Files: `crates/content`, `crates/factory`, content format.
 Tests: every tenth run free, exactly; no loop gives something for nothing.
 
-**19. Rail and barges** (simulation core, world and terrain). Built, except a waiting time per stop.
+**19. Rail and barges** (simulation core, world and terrain). Built.
 Goal: list of stops, waiting time, goods per stop, one train per piece of track. Needs 17. Files: as 17.
 Tests: as 17; two trains never share a piece of track and never wait for each other for ever.
 

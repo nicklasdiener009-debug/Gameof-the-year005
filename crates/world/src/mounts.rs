@@ -1,14 +1,40 @@
-//! Horses and hand carts: getting them, loading them, riding them. As in `commands.rs`,
-//! everything is checked before anything changes.
+//! Horses, skiffs and hand carts, and riding along on carts: getting on, loading and riding.
+//! As in `commands.rs`, everything is checked before anything changes.
 
 use crate::commands::{Who, BUILD_REACH_MM, HAND_REACH_MM};
 use crate::{stacks, World};
-use ff_animals::{Luggage, Mount, Outcome, Reins};
-use ff_api::{Audience, EntityId, Event, PlayerId, Refusal, Stack};
+use ff_animals::way::{free_near_where, Land, Ways};
+use ff_animals::{Luggage, Mount, Outcome, Reins, BOARD_MM, DECK_MM, SEAT_MM};
+use ff_api::{Audience, Box3, EntityId, Event, PlayerId, Refusal, Solids, Stack, TeamId};
 use ff_base::Pos;
 use ff_content::{Amounts, TransportId};
 use std::collections::BTreeMap;
 use std::sync::Arc;
+
+/// Around a yard, free ground to get off on is found within this.
+const OFF_MM: i32 = 30_000;
+
+/// Solids that keep this much more away, to the sides and below: ways are found for walkers
+/// 90 cm wide and 1.5 m tall.
+struct Roomy<S> {
+    solids: S,
+    aside: i32,
+    below: i32,
+}
+
+impl<S: Solids> Solids for Roomy<S> {
+    fn solids(&self, area: &Box3, each: &mut dyn FnMut(&Box3)) {
+        let grown = |b: &Box3, below: i32| Box3 {
+            low: Pos::new(
+                b.low.x.saturating_sub(self.aside),
+                b.low.y.saturating_sub(below),
+                b.low.z.saturating_sub(self.aside),
+            ),
+            high: Pos { x: b.high.x.saturating_add(self.aside), z: b.high.z.saturating_add(self.aside), ..b.high },
+        };
+        self.solids.solids(&grown(area, 0), &mut |b| each(&grown(b, self.below)));
+    }
+}
 
 impl World {
     pub(crate) fn place_mount(&mut self, who: Who, kind: TransportId, pos: Pos, turn: u8) -> Result<(), Refusal> {
@@ -23,6 +49,8 @@ impl World {
         if !self.progress.team(who.team).is_some_and(|t| t.may_build_transport(kind)) {
             return Err(Refusal::NotUnlocked {});
         }
+        let limits = self.animals.limits(&content, kind);
+        let pos = ff_animals::put_down(&content, &limits, kind, pos, &*self.map).ok_or(Refusal::NotPossibleHere {})?;
         self.animals.check_add(&content, kind, who.team, pos, &*self.map, &(&*self.map, &self.building))?;
         if !ff_animals::free_way(who.pos, pos, &(&*self.map, &self.building)) {
             return Err(Refusal::Blocked {}); // not over a wall
@@ -109,7 +137,78 @@ impl World {
         Ok(())
     }
 
+    /// A seat on a cart, wagon or barge of the own team. Not where it trades with others: no
+    /// caravan carries anybody through their gates.
+    fn board(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+        let cart = self.carts.get(entity).ok_or(Refusal::NoSuchThing {})?;
+        let route = self.carts.route(cart.route).ok_or(Refusal::NoSuchThing {})?;
+        if route.team != who.team {
+            return Err(Refusal::NotYours {});
+        }
+        if route.stops.iter().any(|s| !self.is_yard(s.yard, who.team)) {
+            return Err(Refusal::NotPossibleHere {});
+        }
+        self.cart_near(who, cart, BOARD_MM)?;
+        // Not through a wall, nor inside somebody's base.
+        let at = self.cart_on_the_way(cart);
+        if self.is_foreign(who.team, at) {
+            return Err(Refusal::Blocked {});
+        }
+        self.sees_there(who, at)?;
+        self.animals.board(who.id, entity)?;
+        self.hours.raids.stop_pulling(who.id);
+        Ok(())
+    }
+
+    /// Whether this is on a site of another team.
+    fn is_foreign(&self, team: TeamId, at: Pos) -> bool {
+        self.owner(self.map.site_at(at.x, at.z)).is_some_and(|t| t != team)
+    }
+
+    /// Where a seat on this cart is now.
+    fn seat(&self, entity: EntityId, seat: usize) -> Option<Pos> {
+        let cart = self.carts.get(entity)?;
+        let (at, way) = (self.cart_on_the_way(cart), self.carts.heads(cart, self.tick()));
+        let long = i64::from(way.x.abs().max(way.z.abs())).max(1);
+        let back = |v: i32| (i64::from(v) * i64::from(SEAT_MM) * seat as i64 / long) as i32;
+        Some(at.plus(Pos::new(-back(way.x), DECK_MM, -back(way.z))))
+    }
+
+    /// Onto free ground beside the cart, or beside the yard that it stands in, but never behind
+    /// the walls of others.
+    fn get_off(&mut self, player: PlayerId) {
+        let Some((pos, team)) = self.players.get(player).map(|p| (p.pos, p.team)) else { return };
+        if self.animals.leave(player).is_none() {
+            return;
+        }
+        let solids = Roomy { solids: (&*self.map, &self.building), aside: 0, below: 500 };
+        let land = Land { ground: &*self.map, solids: &solids };
+        let good = |(x, z): (i32, i32)| {
+            let head = self.map.land().on_ground(x, z).plus(Pos::new(0, 1600, 0));
+            !self.is_foreign(team, head) && !self.building.wall_between(pos, head, EntityId::default())
+        };
+        let (x, z) = free_near_where(land, (pos.x, pos.z), OFF_MM, &good).unwrap_or((pos.x, pos.z));
+        self.players.carry_to(player, self.map.land().on_ground(x, z));
+        self.stand_free(player);
+    }
+
+    pub(crate) fn call_horse(&mut self, who: Who) -> Result<(), Refusal> {
+        if self.animals.carries(who.id) {
+            return Err(Refusal::Busy {});
+        }
+        let reach = self.number("horse_call_mm", ff_animals::CALL_MM);
+        let solids = Roomy { solids: (&*self.map, &self.building), aside: 300, below: 1000 };
+        let land = Land { ground: &*self.map, solids: &solids };
+        let to = (who.pos.x, who.pos.z);
+        // Where no way around is found it goes straight on, as far as it gets.
+        let way = |from: Pos| Ways::default().find(land, (from.x, from.z), to).unwrap_or_else(|| vec![to]);
+        self.animals.call(&self.content, who.team, who.pos, reach, &way).map(|_| ())
+    }
+
     pub(crate) fn mount(&mut self, who: Who, entity: EntityId) -> Result<(), Refusal> {
+        if self.carts.get(entity).is_some() {
+            return self.board(who, entity);
+        }
         let here = |p: PlayerId| self.players.get(p).is_some_and(|p| p.here);
         let before = self.animals.mount(
             entity,
@@ -124,16 +223,22 @@ impl World {
         if let Some(mount) = self.animals.get(entity) {
             self.players.carry_to(who.id, mount.pos);
         }
+        self.hours.raids.stop_pulling(who.id); // that takes both hands
         Ok(())
     }
 
     pub(crate) fn dismount(&mut self, who: Who) -> Result<(), Refusal> {
+        if self.animals.aboard().any(|(player, ..)| player == who.id) {
+            self.get_off(who.id);
+            return Ok(());
+        }
         let pos = self.animals.dismount(who.id, &*self.map, &(&*self.map, &self.building))?;
         self.players.carry_to(who.id, pos);
         Ok(())
     }
 
-    /// One step of all horses and hand carts. Gives who is on one, and where.
+    /// One step of all horses, skiffs and hand carts. Gives who is on one, and where; also those
+    /// who ride along on a cart.
     pub(crate) fn ride(&mut self) -> BTreeMap<PlayerId, Pos> {
         let pcts: BTreeMap<PlayerId, u32> = self.folk.keys().map(|p| (*p, self.knack(*p).ride_pct)).collect();
         let reins = |player: PlayerId| {
@@ -156,7 +261,18 @@ impl World {
                 self.events.push((Audience::Place { pos: mount.pos }, event));
             }
         }
-        self.animals.all().filter_map(|(_, m)| Some((m.rider?, m.pos))).collect()
+        let mut carried: BTreeMap<_, _> = self.animals.all().filter_map(|(_, m)| Some((m.rider?, m.pos))).collect();
+        let aboard: Vec<_> = self.animals.aboard().collect();
+        for (player, cart, seat) in aboard {
+            // Whoever is gone gets off, and so does everybody when the cart is given back or its
+            // road leads onto the land of another team.
+            let team = self.players.get(player).filter(|p| p.here).map(|p| p.team);
+            match self.seat(cart, seat).filter(|at| team.is_some_and(|t| !self.is_foreign(t, *at))) {
+                Some(pos) => _ = carried.insert(player, pos),
+                None => self.get_off(player),
+            }
+        }
+        carried
     }
 }
 

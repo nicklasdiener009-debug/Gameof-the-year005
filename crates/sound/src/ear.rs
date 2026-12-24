@@ -117,13 +117,14 @@ pub struct Air {
 }
 
 impl Air {
-    fn share(&self, by: &[By], rain: f32) -> f32 {
+    fn share(&self, by: &[By], rain: f32, snow: f32) -> f32 {
         let one = |b: &By| match b {
             By::Wind => self.wind,
             By::Calm => (1.0 - 0.8 * self.wind) * (1.0 - 0.9 * rain),
             By::Trees => self.trees,
             By::Day => 1.0 - self.night,
             By::Night => self.night,
+            By::Warm => 1.0 - 0.92 * snow,
         };
         by.iter().map(one).product()
     }
@@ -143,6 +144,7 @@ struct Own {
     no_power: usize,
     murmur: usize,
     belt: usize,
+    pipe: usize,
     /// Cloth, leather, mail and plate.
     gear: [usize; 4],
     jump: usize,
@@ -169,6 +171,8 @@ pub struct Ear {
     tiles: BTreeMap<Square, (u32, [f64; 3])>,
     /// Metres of moving belt in squares of 8 m, by the square of the drawing that they came with.
     belts: HashMap<Square, Vec<(Place, f32)>>,
+    /// Every metre of filled pipe close by.
+    pipes: Vec<Place>,
     walks: HashMap<u64, Walk>,
     /// The take that each sound of feet and armour had last.
     stepped: HashMap<usize, usize>,
@@ -178,6 +182,7 @@ pub struct Ear {
     land: usize,
     /// 0 to 1.
     rain: f32,
+    snow: f32,
     /// The clock of the drawing, never set back.
     now: f64,
     clock: Option<f64>,
@@ -205,6 +210,7 @@ impl Ear {
             no_power: book.need("no_power")?,
             murmur: book.need("murmur")?,
             belt: book.need("belt")?,
+            pipe: book.need("pipe_flows")?,
             gear: [
                 book.need("armour_cloth")?,
                 book.need("armour_leather")?,
@@ -235,12 +241,14 @@ impl Ear {
             cells: HashMap::new(),
             tiles: BTreeMap::new(),
             belts: HashMap::new(),
+            pipes: vec![],
             walks: HashMap::new(),
             stepped: HashMap::new(),
             head: Head::default(),
             air: Air::default(),
             land: 0,
             rain: 0.0,
+            snow: 0.0,
             now: 0.0,
             clock: None,
             looks: 0,
@@ -326,6 +334,11 @@ impl Ear {
         }
     }
 
+    /// All filled pipes close by: the place of every metre.
+    pub fn pipes(&mut self, metres: Vec<Place>) {
+        self.pipes = metres;
+    }
+
     pub fn head(&mut self, head: Head) {
         self.head = head;
     }
@@ -344,6 +357,11 @@ impl Ear {
     /// How hard it rains, 0 to 1.
     pub fn rain(&mut self, rain: f32) {
         self.rain = if rain.is_finite() { rain.clamp(0.0, 1.0) } else { 0.0 };
+    }
+
+    /// How much snow lies, 0 to 1: insects, frogs and the birds of summer are gone.
+    pub fn snow(&mut self, snow: f32) {
+        self.snow = if snow.is_finite() { snow.clamp(0.0, 1.0) } else { 0.0 };
     }
 
     /// Something that just happened. `strength`: 0 to 1, but no limit.
@@ -663,6 +681,7 @@ impl Ear {
                 }
             }
         }
+        self.pipes.iter().for_each(|at| add(self.own.pipe, *at, 0.25, 1.0));
         for (sound, (near, places, pitch)) in sums {
             let at = places.map(|p| p / near);
             // As loud as all of them where they stand: the mixer takes the distance off again.
@@ -724,7 +743,7 @@ impl Ear {
         let Some(land) = self.book.lands.get(self.land) else { return };
         for (sound, gain, by) in &land.beds {
             let windy = by.iter().any(|b| matches!(b, By::Wind));
-            let gain = gain * self.air.share(by, self.rain) * open * if windy { breath } else { 1.0 };
+            let gain = gain * self.air.share(by, self.rain, self.snow) * open * if windy { breath } else { 1.0 };
             if gain > 0.01 {
                 let pitch = if windy { 0.9 + 0.2 * self.air.wind } else { 1.0 };
                 self.beds.push(Bed { sound: *sound, at: None, gain, pitch });
@@ -746,7 +765,7 @@ impl Ear {
             return;
         };
         for c in &land.calls {
-            let chance = c.a_minute * self.air.share(&c.by, self.rain) * (passed / 60.0) as f32;
+            let chance = c.a_minute * self.air.share(&c.by, self.rain, self.snow) * (passed / 60.0) as f32;
             // Asked with a finer die than `share`, for these chances are tiny.
             if ((self.dice.next() >> 11) as f64 / (1u64 << 53) as f64) < f64::from(chance) {
                 let (away, gain) = (self.dice.between(c.near, c.far), self.dice.between(0.6, 1.0));

@@ -232,6 +232,7 @@ impl Map {
         self.ores(ui, kit, &p, &view, over, &mut tip);
         self.places(kit, &p, &view, over, &mut tip);
         self.marks(kit, &p, &view, over, &mut tip);
+        self.vehicles(kit, &p, &view, over, &mut tip);
         self.names(kit, &p, &view);
         self.people(ui, kit, &p, &view);
         self.finds(kit, &p, &view, over, &mut tip);
@@ -329,6 +330,41 @@ impl Map {
             }
         }
         p.add(Shape::mesh(mesh));
+    }
+
+    /// Carts, trains and barges on their roads: green while they go, gold while they wait.
+    fn vehicles(&self, kit: &Kit, p: &Painter, view: &View, over: Option<Pos2>, tip: &mut Option<(String, Vec2)>) {
+        let all = list(&self.around["vehicles"]);
+        for road in all.iter().map(|v| list(&v["way"])) {
+            let points = road.iter().map(|w| view.at(num(&w[0]) as f32, num(&w[1]) as f32)).collect();
+            p.add(Shape::line(points, Stroke::new(1.5, CALM.gamma_multiply(0.45))));
+        }
+        for v in all {
+            let on = place(v);
+            let at = view.at(on.x, on.y);
+            if !view.room.expand(20.0).contains(at) {
+                continue;
+            }
+            let why = text_of(&v["why"]);
+            let colour = if why.is_empty() { CALM } else { GOLD };
+            let (wide, high) = (6.5, 4.5);
+            let body = Rect::from_center_size(at - vec2(0.0, 2.0), vec2(2.0 * wide, 2.0 * high));
+            p.rect_filled(body.expand(1.5), 2.0, fine::DEEP);
+            p.rect_filled(body, 1.0, colour);
+            for x in [-3.5, 3.5] {
+                p.circle(at + vec2(x, high - 1.0), 2.4, colour, Stroke::new(1.0, fine::DEEP));
+            }
+            if over.is_some_and(|m| m.distance(at) < 11.0) {
+                let (cart, load) = (kit.words.name("transport", text_of(&v["kind"])), text_of(&v["load"]));
+                let key = match (why, load) {
+                    ("", "") => "map.vehicle.empty".to_owned(),
+                    ("", _) => "map.vehicle".to_owned(),
+                    _ => format!("map.vehicle.{why}"),
+                };
+                let load = kit.words.name("item", load);
+                *tip = Some((kit.words.with(&key, &[("cart", &*cart), ("load", &*load)]), on));
+            }
+        }
     }
 
     /// The regions, as long as much of the land is seen.
@@ -726,6 +762,48 @@ fn sign(p: &Painter, kind: &str, at: Pos2, size: f32) {
         "old_workshop" => {
             &[&[(-0.2, -0.18), (0.14, -0.26), (0.2, -0.1), (-0.14, -0.02), (-0.2, -0.18)], &[(0.0, -0.06), (0.1, 0.28)]]
         }
+        // One roof and a fence.
+        "farmstead" => &[
+            &[(-0.28, 0.2), (-0.28, -0.04), (-0.1, -0.22), (0.08, -0.04), (0.08, 0.2), (-0.28, 0.2)],
+            &[(0.08, 0.06), (0.32, 0.06)],
+            &[(0.18, -0.02), (0.18, 0.2)],
+            &[(0.3, -0.02), (0.3, 0.2)],
+        ],
+        // Its tower and four sails.
+        "windmill" => &[
+            &[(-0.12, 0.28), (-0.07, -0.08), (0.07, -0.08), (0.12, 0.28), (-0.12, 0.28)],
+            &[(-0.24, -0.32), (0.24, 0.16)],
+            &[(0.24, -0.32), (-0.24, 0.16)],
+        ],
+        // Two stones with one across them.
+        "stone_circle" => &[
+            &[(-0.18, 0.24), (-0.18, -0.14)],
+            &[(0.18, 0.24), (0.18, -0.14)],
+            &[(-0.28, -0.2), (0.28, -0.2)],
+            &[(0.0, 0.24), (0.0, 0.08)],
+        ],
+        // A smoking mound.
+        "charcoal_camp" => &[
+            &[(-0.28, 0.22), (-0.16, 0.0), (0.0, -0.06), (0.16, 0.0), (0.28, 0.22), (-0.28, 0.22)],
+            &[(0.0, -0.12), (0.06, -0.2), (0.0, -0.26), (0.06, -0.34)],
+        ],
+        // A bow with its arrow.
+        "hunting_lodge" => &[
+            &[(-0.08, -0.3), (0.12, -0.16), (0.18, 0.0), (0.12, 0.16), (-0.08, 0.3), (-0.08, -0.3)],
+            &[(-0.26, 0.0), (0.3, 0.0)],
+        ],
+        // Two crossed swords.
+        "battlefield" => &[
+            &[(-0.24, -0.26), (0.2, 0.22)],
+            &[(0.24, -0.26), (-0.2, 0.22)],
+            &[(0.04, 0.24), (0.22, 0.06)],
+            &[(-0.04, 0.24), (-0.22, 0.06)],
+        ],
+        // A fish.
+        "fishing_hut" => &[
+            &[(-0.3, 0.0), (-0.1, -0.14), (0.12, 0.0), (-0.1, 0.14), (-0.3, 0.0)],
+            &[(0.12, 0.0), (0.3, -0.14), (0.3, 0.14), (0.12, 0.0)],
+        ],
         // A tent.
         _ => &[&[(0.0, -0.26), (-0.28, 0.2), (0.28, 0.2), (0.0, -0.26)], &[(0.0, -0.02), (0.0, 0.2)]],
     };

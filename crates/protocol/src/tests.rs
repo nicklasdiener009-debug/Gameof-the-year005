@@ -175,9 +175,9 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         ),
         (Bag { slots: vec![None, Some(Stack { item: ItemId(3), amount: 50 })] }, Reliable, vec![7, 2, 0, 1, 3, 50]),
         (
-            Bodies { step: 300, your_move: 9, you, list: vec![body] },
+            Bodies { step: 300, your_move: 9, you, list: vec![body].into() },
             Lossy,
-            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 5, 60],
+            vec![8, 172, 2, 9, 2, 1, 4, 1, 2, 172, 2, 1, 0, 1, 40, 4, 1, 2, 1, 4, 44, 1, 60],
         ),
         (Events { list: vec![Event::Left { player: PlayerId(4) }] }, Reliable, vec![9, 1, 2, 4]),
         (Unlocks { list: vec![UnlockId(1), UnlockId(7)] }, Reliable, vec![10, 2, 1, 7]),
@@ -228,13 +228,19 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                     great_clock: 3,
                     great_shares: vec![TeamShare { team: TeamId(2), pct: 60 }],
                     guilds: vec![(PlayerId(4), Guild::Carters {})],
+                    village: VillageNews {
+                        goods: vec![VillageGood { item: ItemId(8), store: EntityId(6) }],
+                        most: 5,
+                        next_in: 9,
+                        rest: vec![7],
+                    },
                 },
             },
             Reliable,
             vec![
                 14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 5, 6, 1, 7, 110, 8, 1, 3, 2, 2, 5, 0,
                 3, 200, 1, 1, 1, 4, 2, 1, 0, 1, 0, 0, 1, 2, 1, 1, 1, 4, 5, 1, 6, 1, 2, 9, 3, 1, 2, 60, 1, 4, 1, 1, 1,
-                5, 30, 0, 1, 4, 4,
+                5, 30, 0, 1, 4, 4, 1, 8, 6, 5, 9, 1, 7,
             ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
@@ -257,23 +263,29 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                     team: TeamId(1),
                     way: vec![(300, Pos::new(1, -1, 2)), (301, Pos::new(0, 0, 0))],
                     waits: true,
-                    trip: Some(CartTrip { route: EntityId(7), stop: 1, luggage: vec![(ItemId(3), 50)] }),
+                    trip: Some(CartTrip { route: EntityId(7), stop: 1, why: 1, luggage: vec![(ItemId(3), 50)] }),
                 }],
                 gone: vec![EntityId(6)],
             },
             Reliable,
-            vec![22, 1, 200, 1, 3, 1, 2, 172, 2, 2, 1, 4, 173, 2, 0, 0, 0, 1, 1, 7, 1, 1, 3, 50, 1, 6],
+            vec![22, 1, 200, 1, 3, 1, 2, 172, 2, 2, 1, 4, 173, 2, 0, 0, 0, 1, 1, 7, 1, 1, 1, 3, 50, 1, 6],
         ),
         (
             Routes {
                 list: vec![RouteSeen {
                     entity: EntityId(7),
-                    stops: vec![RouteStop { yard: EntityId(5), load: true, only: None, via: vec![Pos::new(1, -1, 2)] }],
+                    stops: vec![RouteStop {
+                        yard: EntityId(5),
+                        load: true,
+                        only: None,
+                        via: vec![Pos::new(1, -1, 2)],
+                        wait: None,
+                    }],
                 }],
                 gone: vec![EntityId(6)],
             },
             Reliable,
-            vec![23, 1, 7, 1, 5, 1, 0, 1, 2, 1, 4, 1, 6],
+            vec![23, 1, 7, 1, 5, 1, 0, 1, 2, 1, 4, 0, 1, 6],
         ),
         (
             Doing { step: 300, list: vec![BodyNews::nothing(PlayerId(1)), busy] },
@@ -281,10 +293,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![24, 172, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 100, 1, 200, 1, 1, 3, 65, 5, 172, 2, 1, 1, 3],
         ),
         (
-            Fighters { step: 300, your_move: 9, part: 1, you: None, list: vec![blade()] },
+            Fighters { step: 300, your_move: 9, part: 1, you: None, list: vec![blade()].into() },
             Lossy,
             vec![
-                30, 172, 2, 9, 1, 0, 1, 4, 1, 2, 1, 4, 172, 2, 1, 2, 3, 4, 5, 6, 7, 8, 1, 1, 30, 9, 179, 1, 1, 2, 3, 0,
+                30, 172, 2, 9, 1, 0, 1, 0, 4, 1, 2, 1, 4, 44, 1, 1, 2, 254, 255, 2, 0, 5, 6, 7, 8, 1, 1, 30, 9, 179, 1,
+                1, 2, 3, 0,
             ],
         ),
         (
@@ -399,6 +412,43 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![46, 1, 1, 2, 2, 1, 4, 172, 2, 200, 1, 7, 1, 5],
         ),
         (EmptyChests { at: vec![Pos::new(1, -1, 2)] }, Reliable, vec![47, 1, 2, 1, 4]),
+        (
+            WayIn { code: JoinCode::typed("k"), places: vec!["a.b:1".into()] },
+            Reliable,
+            vec![53, 1, 75, 1, 5, 97, 46, 98, 58, 49],
+        ),
+        (
+            WallStores {
+                list: vec![WallStoreSeen {
+                    store: EntityId(9),
+                    health_pct: 80,
+                    walls: vec![(StructureId(2), 3)],
+                    eats: vec![(ItemId(4), 300)],
+                    pct: 200,
+                    parts: vec![(3, 1)],
+                    joined: 1,
+                    tools: vec![(BuildKind::Machine { id: MachineId(5) }, true)],
+                }],
+            },
+            Reliable,
+            vec![54, 1, 9, 80, 1, 2, 3, 1, 4, 172, 2, 200, 1, 1, 3, 1, 1, 1, 1, 5, 1],
+        ),
+        (
+            RaidReport {
+                report: crate::RaidReport {
+                    by: Some(vec!["a".into()]),
+                    at: Some(vec![]),
+                    lost: vec![RaidLoot { item: ItemId(1), amount: 1, part: true, from: Some((MachineId(2), 3)) }],
+                    won: vec![RaidLoot { item: ItemId(4), amount: 300, part: false, from: None }],
+                    dropped: vec![],
+                    walls_broken: 2,
+                    bonus_pct: 10,
+                    bonus_days: 7,
+                },
+            },
+            Reliable,
+            vec![55, 1, 1, 1, 97, 1, 0, 1, 1, 1, 1, 1, 2, 3, 1, 4, 172, 2, 0, 0, 0, 2, 10, 7],
+        ),
     ]
 }
 
@@ -582,8 +632,12 @@ fn limits_hold_in_both_directions() {
     let body =
         |look_up| Body { player: PlayerId(4), team: TeamId(1), pos: point, turn: 0, moving: Moving::STANDS, look_up };
     let nobody = BodyNews::nothing;
-    let bodies =
-        |look_up| ServerMessage::Bodies { step: 1, your_move: 1, you: OwnBody::default(), list: vec![body(look_up)] };
+    let bodies = |look_up| ServerMessage::Bodies {
+        step: 1,
+        your_move: 1,
+        you: OwnBody::default(),
+        list: vec![body(look_up)].into(),
+    };
     let doing = |list| ServerMessage::Doing { step: 300, list };
     assert!(
         bodies(-30).encode().is_ok() && doing(vec![BodyNews { since: 100, ..nobody(PlayerId(1)) }]).encode().is_ok()
@@ -742,7 +796,8 @@ fn long_lists_are_split() {
     assert_eq!((places, mounts, left), (300, 300, 5000));
 
     // The largest carts and routes that there can be.
-    let trip = CartTrip { route: EntityId(u32::MAX), stop: 7, luggage: vec![(ItemId(u16::MAX), u32::MAX); 256] };
+    let trip =
+        CartTrip { route: EntityId(u32::MAX), stop: 7, why: 5, luggage: vec![(ItemId(u16::MAX), u32::MAX); 256] };
     let cart = CartSeen {
         entity: EntityId(u32::MAX),
         kind: TransportId(u16::MAX),
@@ -751,7 +806,13 @@ fn long_lists_are_split() {
         waits: true,
         trip: Some(trip),
     };
-    let stop = RouteStop { yard: EntityId(u32::MAX), load: true, only: Some(ItemId(u16::MAX)), via: vec![far; 16] };
+    let stop = RouteStop {
+        yard: EntityId(u32::MAX),
+        load: true,
+        only: Some(ItemId(u16::MAX)),
+        via: vec![far; 16],
+        wait: None,
+    };
     let route = RouteSeen { entity: EntityId(u32::MAX), stops: vec![stop; 8] };
     let gone: Vec<_> = (0..5000).map(EntityId).collect();
     let mut found = [0; 4];
@@ -981,8 +1042,8 @@ fn a_crowd_with_swords_is_split() {
         going: (i16::MIN, i16::MIN),
         yaw: i16::MIN,
         pitch: i16::MIN,
-        yaw_speed: i32::MIN,
-        pitch_speed: i32::MIN,
+        yaw_speed: i16::MIN,
+        pitch_speed: i16::MIN,
         reach: i16::MIN,
         lift: i16::MIN,
         doing: SwordDoing::WindsUp { stab: true, steps: 255 },

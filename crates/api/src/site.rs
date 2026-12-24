@@ -20,6 +20,11 @@ wire_struct! {
     pub struct Deposit { pub item: ItemId, pub purity_pct: u16 }
 }
 
+/// The longest time that a stop of a round can ask a cart to wait, in seconds.
+pub const LONGEST_WAIT: u16 = 3600;
+/// A cart leaves this stop only when nothing more fits.
+pub const TILL_FULL: u16 = u16::MAX;
+
 wire_struct! {
     /// One stop of a horse cart's round.
     pub struct RouteStop {
@@ -30,6 +35,9 @@ wire_struct! {
         pub only: Option<ItemId>,
         /// The road from here to the next stop goes through these points.
         pub via: Vec<Pos>,
+        /// How many seconds it waits here to be full, at most `LONGEST_WAIT`. `None` is the
+        /// usual time, `TILL_FULL` as long as it takes. Says nothing where it unloads.
+        pub wait: Option<u16>,
     }
 }
 
@@ -110,6 +118,8 @@ wire_enum! {
         /// What guild clocks nearby and a raid that its team went out on give a machine that works: so many percent
         /// more speed and less force.
         23 Aid { entity: EntityId, speed: u8, force: u8 },
+        /// Liquid out of the tank of a yard into a wagon or barge (`out`), or the other way.
+        28 Pour { entity: EntityId, item: ItemId, litres: u32, out: bool },
         /// A junction goes onto the belt `entity`: the belt `first` ends at its port `inlet`
         /// and `second` starts at its port `outlet`. The goods stay where they are.
         21 Split { entity: EntityId, junction: EntityId, kind: TransportId, inlet: u8, outlet: u8,

@@ -379,7 +379,7 @@ impl Script {
         }
     }
     fn stop(yard: EntityId, load: bool, only: Option<ItemId>, via: Vec<Pos>) -> RouteStop {
-        RouteStop { yard, load, only, via }
+        RouteStop { yard, load, only, via, wait: None }
     }
 }
 
@@ -550,7 +550,8 @@ fn carts(s: &mut Script, who: PlayerId, at: Near) -> EntityId {
     s.visit(who, at, -140, 0);
     let (ore, (x, z)) = (s.item("iron_ore"), at(120, 250));
     let via = vec![Pos::new(x, 0, z)];
-    let stops = vec![Script::stop(mine, true, Some(ore), via), Script::stop(home, false, None, vec![])];
+    let mut stops = vec![Script::stop(mine, true, Some(ore), via), Script::stop(home, false, None, vec![])];
+    stops[0].wait = Some(45);
     s.act(who, PlayerCommand::SetRoute { route: None, stops });
     for _ in 0..6 {
         s.put(who, mine, "iron_ore", 100);
@@ -569,6 +570,24 @@ fn doors(s: &mut Script, who: PlayerId, at: Near) {
     s.structure(who, "timber_door", at(60, 90), 0);
     let wall = s.structure(who, "timber_wall", at(140, 50), 0);
     s.act(who, PlayerCommand::Remove { entity: wall });
+}
+
+/// The villages make two goods for somebody alone, and are sent home with one of them.
+fn villages(s: &mut Script, who: PlayerId, team: u16, at: Near) {
+    s.buy_unlocks(who, team, None);
+    let known = s.game.world.progress().team(TeamId(team)).unwrap();
+    let good = |i: &ItemId| {
+        let id = &s.content.item(*i).unwrap().id;
+        s.content.village_recipe(*i).is_some() && known.may_make(s.content.find_recipe(id).unwrap())
+    };
+    let goods: Vec<ItemId> = (0..s.content.items.len() as u16).map(ItemId).filter(good).take(2).collect();
+    let chests = [30, -30].map(|x| s.machine(who, "chest", at(x, 0), 0));
+    for (store, item) in chests.into_iter().zip(goods) {
+        s.act(who, PlayerCommand::AskVillage { store, item: Some(item) });
+    }
+    let team = TeamId(team);
+    s.until(120, "goods from the villages", |s| s.game.world.village_view(team).goods.iter().all(|g| g.begun));
+    s.act(who, PlayerCommand::AskVillage { store: chests[0], item: None });
 }
 
 /// With every place in the bag taken, what a taken down chest held waits in a parcel.
@@ -674,6 +693,8 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.visit(dora, &blue, 0, 0);
     let horse = s.vehicle(dora, "riding_horse", blue(20, 0));
     s.put(dora, horse, "barley", 25);
+    s.vehicle(dora, "riding_horse", blue(-20, 0));
+    s.visit(lou, &blue, -180, 30);
     s.walk(ben, s.pos(ben).x, grove.1 + 12 * M);
     s.walk(ben, grove.0, grove.1 + 12 * M);
     s.walk(ben, grove.0, grove.1);
@@ -696,6 +717,8 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     let cart = s.content.transport(kind).unwrap().build_cost.clone();
     assert!(cart.iter().all(|(item, n)| s.has(fay, *item) >= *n));
     s.act(fay, PlayerCommand::AssignCart { route, kind });
+    let newest = s.game.world.carts().all().last().unwrap().0;
+    s.act(lou, PlayerCommand::Mount { entity: newest });
     let nail = s.recipe("nail");
     s.act(ada, PlayerCommand::CraftByHand { recipe: nail, times: 1 });
     s.until(30, "nail made by hand", |s| s.game.world.players().crafting(ada).count() == 0);
@@ -714,6 +737,7 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.run(80);
     s.server(ServerCommand::Leave { player: fay });
     s.act(emil, PlayerCommand::Dismount {});
+    s.act(emil, PlayerCommand::CallHorse {});
     s.steer(emil, 0, -100, true);
     s.run(10);
     while !s.game.step().is_multiple_of(STEPS_PER_TICK) {
@@ -757,10 +781,12 @@ pub fn expedition(content: Content) -> Script {
 pub fn guests(content: Content) -> Script {
     use ff_api::{RaidSide, TripId};
     let mut s = Script::new(content.clone());
-    s.go_on_with(content);
     s.server(ServerCommand::Started { epoch: 1 });
     let (ada, bea) = (s.join("Ada", 0), s.join("Bea", 0));
-    s.join("Cy", 1);
+    let cy = s.join("Cy", 1);
+    let start = s.map.start(TeamId(1));
+    villages(&mut s, cy, 1, &|x, z| (start.x + x * M / 10, start.z + z * M / 10));
+    s.go_on_with(content);
     s.server(ServerCommand::HourAhead { hour: 500_000, in_ticks: 400 * 20 });
     for player in [ada, bea] {
         s.act(player, PlayerCommand::SignUp { hour: 500_000 });
@@ -775,6 +801,8 @@ pub fn guests(content: Content) -> Script {
         s.server(ServerCommand::VisitRaid { raid: 7, name: name.into(), trip, goods });
     }
     assert_eq!(s.game.world.guests().here.len(), 2);
+    let help = s.game.world.village_view(TeamId(1));
+    assert!(help.goods.iter().any(|g| g.begun) && !help.rest.is_empty(), "goods made for a small team");
     s.run(3);
     s
 }

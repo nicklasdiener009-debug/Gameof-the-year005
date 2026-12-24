@@ -87,26 +87,6 @@
    {
     "slot": "drive",
     "from_tier": 1,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       300,
-       100,
-       150
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       300,
-       250,
-       150
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -216,26 +196,6 @@
    {
     "slot": "drive",
     "from_tier": 1,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       250,
-       100,
-       200
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       250,
-       250,
-       200
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -358,26 +318,6 @@
    {
     "slot": "drive",
     "from_tier": 1,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       350,
-       100,
-       200
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       350,
-       250,
-       200
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -511,26 +451,6 @@
    {
     "slot": "drive",
     "from_tier": 1,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       300,
-       100,
-       150
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       300,
-       250,
-       150
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -651,26 +571,6 @@
    {
     "slot": "drive",
     "from_tier": 1,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       450,
-       100,
-       250
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       450,
-       250,
-       250
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -791,26 +691,6 @@
    {
     "slot": "drive",
     "from_tier": 1,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       450,
-       100,
-       300
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       450,
-       250,
-       300
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -831,6 +711,71 @@
     ]
    }
   ]
+ },
+ {
+  "id": "charcoal_clamp",
+  "name": "Charcoal Clamp",
+  "kind": "crafter",
+  "stage": "settlement",
+  "size_cm": [
+   900,
+   500,
+   900
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -250,
+     100,
+     -450
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     250,
+     100,
+     -450
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     450
+    ],
+    "facing": "north"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Geared Charcoal Clamp",
+    "key_part": "workshop_heart"
+   },
+   {
+    "name": "Pumped Charcoal Clamp",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Charcoal Clamp",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Charcoal Clamp",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": []
  },
  {
   "id": "mine_head_1",
@@ -899,17 +844,6 @@
    {
     "slot": "tool",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       350,
-       100,
-       -200
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "strong_yoke",
      "light_yoke"
@@ -918,26 +852,6 @@
    {
     "slot": "drive",
     "from_tier": 1,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       350,
-       100,
-       200
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       350,
-       250,
-       200
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -1026,17 +940,6 @@
    {
     "slot": "tool",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       450,
-       100,
-       -250
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "strong_yoke",
      "light_yoke"
@@ -1045,26 +948,6 @@
    {
     "slot": "drive",
     "from_tier": 1,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       450,
-       100,
-       250
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       450,
-       250,
-       250
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -1153,17 +1036,6 @@
    {
     "slot": "tool",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       600,
-       100,
-       -300
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "strong_yoke",
      "light_yoke"
@@ -1172,26 +1044,6 @@
    {
     "slot": "drive",
     "from_tier": 1,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       600,
-       100,
-       300
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       600,
-       250,
-       300
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -1481,6 +1333,249 @@
   "slots": []
  },
  {
+  "id": "tunnel_oven",
+  "name": "Tunnel Oven",
+  "kind": "crafter",
+  "stage": "walls",
+  "size_cm": [
+   700,
+   700,
+   1800
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -200,
+     100,
+     -900
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     200,
+     100,
+     -900
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     900
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "pipe_out_1",
+    "kind": "pipe",
+    "flow": "out",
+    "pos_cm": [
+     -200,
+     250,
+     900
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -350,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     350,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Tunnel Oven",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Tunnel Oven",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Tunnel Oven",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "parts": [
+     "thick_lining",
+     "strong_draught",
+     "hot_mantle",
+     "star_grinder"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
+  "id": "waste_heat_forge",
+  "name": "Waste-Heat Forge",
+  "kind": "crafter",
+  "stage": "walls",
+  "size_cm": [
+   600,
+   600,
+   600
+  ],
+  "ports": [
+   {
+    "id": "belt_in_1",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     -150,
+     100,
+     -300
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_in_2",
+    "kind": "belt",
+    "flow": "in",
+    "pos_cm": [
+     150,
+     100,
+     -300
+    ],
+    "facing": "south"
+   },
+   {
+    "id": "belt_out_1",
+    "kind": "belt",
+    "flow": "out",
+    "pos_cm": [
+     0,
+     100,
+     300
+    ],
+    "facing": "north"
+   },
+   {
+    "id": "drive",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     -300,
+     150,
+     0
+    ],
+    "facing": "west"
+   },
+   {
+    "id": "drive_2",
+    "kind": "shaft",
+    "flow": "in",
+    "pos_cm": [
+     300,
+     150,
+     0
+    ],
+    "facing": "east"
+   }
+  ],
+  "tiers": [
+   {
+    "name": "Pumped Waste-Heat Forge",
+    "key_part": "pumped_heart"
+   },
+   {
+    "name": "Striking Waste-Heat Forge",
+    "key_part": "striking_heart"
+   },
+   {
+    "name": "Star Waste-Heat Forge",
+    "key_part": "star_heart"
+   }
+  ],
+  "slots": [
+   {
+    "slot": "tool",
+    "from_tier": 0,
+    "parts": [
+     "broad_cutter",
+     "fine_cutter",
+     "master_cutter",
+     "star_grinder"
+    ]
+   },
+   {
+    "slot": "drive",
+    "from_tier": 0,
+    "parts": [
+     "brisk_gears",
+     "patient_gears",
+     "greased_drive",
+     "racing_gears",
+     "jewelled_drive"
+    ]
+   },
+   {
+    "slot": "mount",
+    "from_tier": 1,
+    "parts": [
+     "stone_bed",
+     "locked_hub",
+     "open_hub",
+     "deep_hopper",
+     "hub_bell"
+    ]
+   }
+  ]
+ },
+ {
   "id": "crucible",
   "name": "Crucible Furnace",
   "kind": "crafter",
@@ -1599,26 +1694,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       550,
-       100,
-       300
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       550,
-       250,
-       300
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -1747,17 +1822,6 @@
    {
     "slot": "tool",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       450,
-       250,
-       -400
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "fine_sieve",
      "quick_paddle",
@@ -1770,26 +1834,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       450,
-       100,
-       400
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       450,
-       250,
-       400
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -1907,26 +1951,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       350,
-       100,
-       300
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       350,
-       250,
-       300
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -2044,26 +2068,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       400,
-       100,
-       300
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       400,
-       250,
-       300
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -2192,26 +2196,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       300,
-       100,
-       200
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       300,
-       250,
-       200
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -2361,26 +2345,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       1100,
-       100,
-       400
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       1100,
-       250,
-       400
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -2465,17 +2429,6 @@
    {
     "slot": "tool",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       350,
-       100,
-       -250
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "strong_yoke",
      "light_yoke"
@@ -2484,26 +2437,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       350,
-       100,
-       250
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       350,
-       250,
-       250
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -2621,26 +2554,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       600,
-       100,
-       300
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       600,
-       250,
-       300
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -2780,26 +2693,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       450,
-       100,
-       250
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       450,
-       250,
-       250
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -2906,26 +2799,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       450,
-       100,
-       250
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       450,
-       250,
-       250
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -3010,17 +2883,6 @@
    {
     "slot": "tool",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       800,
-       100,
-       -400
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "strong_yoke",
      "light_yoke"
@@ -3029,26 +2891,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       800,
-       100,
-       400
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       800,
-       250,
-       400
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",
@@ -3133,17 +2975,6 @@
    {
     "slot": "tool",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       500,
-       100,
-       -250
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "strong_yoke",
      "light_yoke"
@@ -3152,26 +2983,6 @@
    {
     "slot": "drive",
     "from_tier": 0,
-    "supply_ports": [
-     {
-      "kind": "belt",
-      "pos_cm": [
-       500,
-       100,
-       250
-      ],
-      "facing": "east"
-     },
-     {
-      "kind": "pipe",
-      "pos_cm": [
-       500,
-       250,
-       250
-      ],
-      "facing": "east"
-     }
-    ],
     "parts": [
      "brisk_gears",
      "patient_gears",

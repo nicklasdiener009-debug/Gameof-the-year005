@@ -66,6 +66,9 @@ fine_dagger | hammer | A short blade is forged and gripped in leather.
 fine_bow | cut | A stave is shaved to shape, gripped and strung.
 fine_shield | fit | Boards are glued, faced with leather and bound with steel.
 casting_salt | mix | Black charcoal and white lime are worked together on the bench into a grey salt.
+clamp_charcoal | bake | Logs are stacked, covered with earth and lit; thin smoke rises for minutes, and black wood is raked out.
+clamp_brick | bake | Blocks are stacked around a slow fire under earth, and red bricks are carried out when it has cooled.
+clamp_quicklime | bake | Pale stones glow under the earth for minutes, and white lumps are raked out.
 alt_bloomery_iron | bake | Ore and charcoal are layered in the kiln, and a glowing lump is raked out and cut into bars.
 alt_smothered_copper | bake | Ore and charcoal glow behind a closed door, and copper runs out at the bottom.
 alt_riven_beam | cut | An iron wedge splits the log along its length, and the halves are trimmed to beams.
@@ -85,6 +88,15 @@ steel_bar | melt | Raw iron melts under a layer of charcoal, sparks fly and brig
 steel_plate | hammer | The trip hammer beats a glowing bar flat and square, and plates slide out.
 steel_shaft | turn | A long bar spins, and a blade peels off bright curls until it is round.
 cut_gear | cut | A steel disc turns one step at a time, and a cutter takes out one notch at each step.
+oven_brick | bake | Blocks ride in at one end, glow in the middle of the tunnel and ride out red at the other.
+oven_quicklime | bake | Pale stones ride through the white glow and crumble to lumps on the way out.
+oven_coke | bake | Coal rides through the fire, tar drips below and grey coke rolls out at the end.
+oven_roof_tile | bake | Clay tiles ride through the glow, and the glaze turns to glass on the way.
+heat_nail | hammer | A bar glows in the draught from next door, and nails are cut and headed while it is soft.
+heat_strap | hammer | A glowing bar is drawn long and flat under the hammer and cut into straps.
+heat_axle | hammer | Glowing bars are drawn out and rounded into long axles.
+heat_shaft | hammer | A white-hot steel bar is hammered round and straight.
+heat_chain | hammer | Glowing links are bent through each other and closed with one blow.
 tin_bar | melt | Dark pebbles are tipped into the fire, and silvery metal runs into the mould.
 lead_bar | melt | Heavy grey ore is tipped into the fire, and lead runs quickly into the mould.
 bronze_bar | melt | Copper bars sink in the pot, one tin bar follows and golden metal is poured.
@@ -173,6 +185,10 @@ alt_chain_driven_gear_case | fit | Loose gears are set in a steel case and joine
 alt_slag_filled_frame | fit | Steel plates are bolted to a wooden frame, and slag blocks are stacked in its foot.
 alt_poured_rib | fit | Bricks are laid on a curved form, mortar is poured over iron straps and the arch is lifted off.
 ## stage 3
+glass_flax | dig | Rows of blue flax come up behind the panes, are pulled and bundled.
+glass_barley | dig | Green blades turn gold behind the glass and are cut and tied.
+glass_herb | dig | Herbs fill the warm beds, are picked and laid on the belt.
+glass_poppy | dig | Red petals fall behind the glass, and the heads are picked.
 lamp_oil | stir | Dark oil warms in the vat, clear yellow oil runs off the top and black pitch is ladled from the bottom.
 rock_wax | stir | Oil cools under slow paddles, pale wax sets on top and is lifted off in blocks.
 heavy_oil_boil | stir | Thick oil bubbles until black lumps are left, which are ladled out.
@@ -461,6 +477,7 @@ machine.millpond_wheel | drive | The pond rises behind its gate. When force runs
 machine.weight_tower | drive | Spare force winds a huge stone up the tower, and it sinks again when force is short.
 wire_cutters | fit | Two steel jaws are laid crosswise, a pin goes through and a spring pushes them open.
 soft_boots | cut | Leather is cut to a sole, wool goes round it and a needle runs along the edge.
+grappling_hook | fit | Three steel bars are bent to claws and bound into one shank, and a tarred rope is knotted through its eye.
 clapper_felt | stir | Loose wool turns in hot water until it clings together, and thick grey felt is lifted out.
 smoke_pot | fit | Pitch and lampblack are poured into a jar, a cloth is tied over it and a wick pushed through.
 drowsy_bait | dip | Strips of hide are lowered into poppy brew and come out dark and dripping.

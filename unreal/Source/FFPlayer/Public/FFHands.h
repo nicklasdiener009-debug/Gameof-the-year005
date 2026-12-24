@@ -53,6 +53,8 @@ public:
 	void Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector& Way, const FFFFingers& Fingers, double Seconds, bool bAway);
 	/// Asks to be taken home by the team's Homing Stone. The server decides.
 	void GoHome(UFFLinkSubsystem& Game);
+	/** The nearest free horse of the team comes. */
+	void CallHorse(UFFLinkSubsystem& Game);
 
 	/// Takes something in hand, with the words of the menus: "machine", "junction", "structure",
 	/// "line" or "remove", and the id. Anything else empties the hands.
@@ -92,8 +94,6 @@ private:
 
 	void Remember(UFFLinkSubsystem& Game, const FfFrame& Frame);
 	void Feel(const FfHands& Hands);
-	/// Says what has happened to the team: who came and went, and what is new for it.
-	void Hear(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfNote& Note);
 	void Tell(UFFLinkSubsystem& Game, const FfHands& Hands, bool bAway);
 	void Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands& Hands);
 	/// What the thing in hand costs and how much of it the bag holds: empty if that isn't known.
@@ -139,8 +139,6 @@ private:
 	uint32 Opened = 0;
 	/// The item of the ore that the use key last pointed at: gathering goes on when the eyes leave it.
 	int32 Dug = -1;
-	/// The names of those who have joined, by player number: leaving only says the number.
-	TMap<uint32, FString> Names;
 	/// The line about digging, made before the hands are asked; see Digging.
 	FString DigLine;
 	double OpenedAt = 0.0;

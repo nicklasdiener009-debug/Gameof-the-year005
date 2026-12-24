@@ -236,6 +236,7 @@ impl Screens {
                 *self.game.delivered.entry(item).or_default() += part;
             }
             "equip" => self.game.gear = serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")?,
+            "mark" => self.game.mark = serde_json::from_value(wish["mark"].clone()).map_err(|_| "invalid")?,
             "look" => self.game.look = serde_json::from_value(wish["look"].clone()).map_err(|_| "invalid")?,
             "treat" => {
                 let t = self.game.treatments.iter().find(|t| t.item == item).ok_or("invalid")?.clone();

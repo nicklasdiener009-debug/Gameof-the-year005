@@ -20,6 +20,8 @@ use score::{Piece, Score};
 
 /// Output samples between two looks at the score.
 const PART: usize = 32;
+/// The most pieces in the score.
+const PIECES: usize = 32;
 /// Of everything the score says.
 const QUIET: f32 = 0.45;
 const PARTS: f32 = crate::RATE as f32 / PART as f32;
@@ -33,13 +35,15 @@ pub struct Mood {
     pub night: f32,
     /// 1 to 5. Each adds an instrument.
     pub stage: u8,
-    /// 0 wild, 1 Greatwood, 2 Tar Marsh, 3 Iron Hills, 4 Stonevale, 5 Dyers' Meadow.
+    /// 0 wild, 1 Greatwood, 2 Tar Marsh, 3 Iron Hills, 4 Stonevale, 5 Dyers' Meadow. On an
+    /// expedition: 0 the abbey, 1 the salt mine, 2 the king's road.
     pub region: u8,
     /// A fight is on: players need their ears.
     pub silent: bool,
     /// 0 the world, 1 the main menu, 2 an expedition.
     pub scene: u8,
-    /// 1 a stage is finished, 2 a raid is won, 3 a raid is lost. Played once when it changes to
+    /// 1 a stage is finished, 2 a raid is won, 3 a raid is lost, 4 home with what was found, 5 not
+    /// home, 6 the great clock runs, 7 something rare is ours. Played once when it changes to
     /// that, so set it back to 0 before the same cue can come again.
     pub cue: u8,
 }
@@ -124,9 +128,9 @@ pub struct Band {
     now: u64,
     wait: u64,
     /// For each piece the order in which it was played last.
-    last: [Option<usize>; 16],
+    last: [Option<usize>; PIECES],
     /// For each piece the part at which it began last; 0: never.
-    played: [u64; 16],
+    played: [u64; PIECES],
     /// What was worked out and not handed out yet.
     ready: [[f32; 2]; PART],
     used: usize,
@@ -137,6 +141,9 @@ impl Band {
     /// Reads the score and the instruments.
     pub fn new() -> Result<Self, String> {
         let score = Score::new()?;
+        if score.pieces.len() > PIECES {
+            return Err(format!("music: more than {PIECES} pieces"));
+        }
         let mut band = Self {
             player: Player::new()?,
             score,
@@ -151,8 +158,8 @@ impl Band {
             open: Fade::new(1.0),
             now: 0,
             wait: 0,
-            last: [None; 16],
-            played: [0; 16],
+            last: [None; PIECES],
+            played: [0; PIECES],
             ready: [[0.0; 2]; PART],
             used: PART,
             heard: Heard::default(),
@@ -305,16 +312,16 @@ impl Band {
         // At night every second piece is the one that belongs to the night.
         let mut night = mood.scene == 0 && mood.night > 0.5 && self.dice.share() < 0.5;
         let pieces = &self.score.pieces;
-        // The night has one piece only: not twice in a row.
+        // Not two of the night in a row.
         let newest = self.played.iter().max().copied().filter(|&at| at > 0);
         night &= !pieces.iter().zip(self.played).any(|(p, at)| p.night && Some(at) == newest);
         let fits = |p: &Piece| {
             p.scene == mood.scene
-                && (mood.scene != 0 || if night { p.night } else { !p.night && p.region == mood.region })
+                && (mood.scene == 1 || if night { p.night } else { !p.night && p.region == mood.region })
         };
         // Of those that fit, the one that was not heard for the longest.
         let longest = (0..pieces.len()).filter(|&n| fits(&pieces[n])).min_by_key(|&n| self.played.get(n));
-        let found = longest.or_else(|| pieces.iter().position(|p| p.scene == 0 && !p.night));
+        let found = longest.or_else(|| pieces.iter().position(|p| p.scene == mood.scene && !p.night));
         let Some(piece) = found else { return };
         // Slower in the dark.
         let pace = if mood.scene == 0 && mood.night > 0.5 && !night { 0.9 } else { 1.0 };

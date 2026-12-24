@@ -1,6 +1,9 @@
 //! Chests at the places of the big map: ruins, caves, villages and so on (spots of the kind
 //! "cache" in the map). Whoever walks up to a full one gets what it holds, and it fills
 //! again after a while. It takes no command.
+//!
+//! Small finds all over the land work the same way (spots of the kind "forage"): herbs, fallen
+//! branches, a bundle that somebody lost. They are back sooner.
 
 use crate::World;
 use ff_api::{Event, PlayerId, Stack};
@@ -8,7 +11,7 @@ use ff_base::{Pos, Rng, STEPS_PER_SECOND};
 use std::collections::BTreeMap;
 
 /// How near to a chest one has to come, over the ground and in height.
-const REACH_MM: u64 = 1600;
+const REACH_MM: u32 = 1600;
 const HIGHER_MM: u32 = 1500;
 
 /// The emptied chests, by where they are, with the step at which each is full again.
@@ -28,10 +31,6 @@ impl World {
         let step = self.step;
         self.emptied.retain(|_, full| *full > step);
         let map = std::sync::Arc::clone(&self.map);
-        let spots = &map.blocks().spots;
-        if !spots.iter().any(|s| s.kind == "cache") {
-            return;
-        }
         // Who is on a raid takes nothing on the way.
         let there: Vec<(PlayerId, Pos)> = self
             .players
@@ -41,10 +40,9 @@ impl World {
             .map(|(id, p)| (id, p.pos))
             .collect();
         for (player, pos) in there {
-            for spot in spots.iter().filter(|s| s.kind == "cache") {
+            for spot in map.blocks().finds_near(pos, REACH_MM) {
                 let at = spot.pos;
-                let near = Pos::new(at.x, pos.y, at.z).within(pos, REACH_MM) && pos.y.abs_diff(at.y) <= HIGHER_MM;
-                if near && !self.cache_is_empty(at) {
+                if pos.y.abs_diff(at.y) <= HIGHER_MM && !self.cache_is_empty(at) {
                     self.open_cache(player, at, &spot.place, spot.tier);
                 }
             }
@@ -59,7 +57,7 @@ impl World {
         if goods.is_empty() {
             return;
         }
-        let refill = u64::from(content.cache_refill_minutes()) * 60 * STEPS_PER_SECOND;
+        let refill = u64::from(content.cache_refill_minutes(kind)) * 60 * STEPS_PER_SECOND;
         // Another lot after every filling.
         let mut rng = Rng::new(self.seed, &format!("cache {} {} {} {}", at.x, at.y, at.z, self.step / refill));
         let (item, amount) = goods[rng.below(goods.len() as u64) as usize];

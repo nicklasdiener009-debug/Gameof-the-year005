@@ -275,7 +275,7 @@ pub unsafe extern "C" fn ffm_show(menus: *mut FfmMenus, screen: *const c_char, a
             }
             name => match name.and_then(|name| Screen::named(&name, about)) {
                 Some(screen) => {
-                    m.menus.open(screen);
+                    m.menus.open(screen.of_store(&*m.door));
                     1
                 }
                 None => 0,
@@ -471,6 +471,9 @@ pub unsafe extern "C" fn ffm_frame(menus: *mut FfmMenus, width: u32, height: u32
             }
             for why in m.door.refused() {
                 m.menus.refuse(&why);
+            }
+            for news in m.door.news() {
+                m.menus.hear(&news);
             }
             let events = std::mem::take(&mut m.events);
             let painted = m.menus.frame(&mut *m.door, [width, height], seconds, events);

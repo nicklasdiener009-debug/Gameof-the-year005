@@ -17,6 +17,7 @@ import unittest
 import zlib
 from array import array
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent / "factory_parts"))
@@ -174,6 +175,16 @@ class Baked(unittest.TestCase):
                     self.assertAlmostEqual(a, b, places=6)
             self.assertEqual(glb.read(attributes["TEXCOORD_6"]), [(0, 0)] * 3)
 
+    def test_a_mark_that_the_game_cannot_read_never_gets_to_it(self):
+        def named(*names):
+            return SimpleNamespace(top=lambda: [{"name": n} for n in names], json={})
+        with mock.patch.object(bake, "states_of", return_value=[]):
+            # where hands work means nothing to the game
+            self.assertEqual(bake.marks("loom", named("way_work_1", "way_in_1_2")), ["model loom", "way_in_1_2 0.0000 0.0000 -0.0000"])
+            for bad in ("way_in_first", "port_belt_left_1"):
+                with self.assertRaises(ValueError):
+                    bake.marks("loom", named(bad))
+
     def test_laid_pieces_touch(self):
         self.assertEqual([bake.closed(x) for x in (-0.486, 0.486, 0.5, 0.47, 0.0)], [-0.5, 0.5, 0.5, 0.47, 0.0])
 
@@ -251,7 +262,7 @@ class StandIns(unittest.TestCase):
 
     def test_horses_and_carts_have_moving_parts(self):
         movers = standin.movers(self.data)
-        self.assertEqual({"riding_horse", "cargo_rope", "cart", "rail_cart", "boat"}, set(movers))
+        self.assertEqual({"riding_horse", "cargo_rope", "cart", "rail_cart", "boat", "skiff"}, set(movers))
         for name in ("riding_horse", "cargo_rope", "cart"):
             for level in self.pieces[name][0]:
                 kinds = {int(uv[1]) for m in level.values() for uv in m["uv"][4]}
@@ -262,7 +273,7 @@ class StandIns(unittest.TestCase):
                 self.assertAlmostEqual(min(v[1] for v in corners), 0.0, delta=0.08)
 
     def test_rail_cart_turns_its_wheels_and_the_barge_floats(self):
-        for name, turns in (("rail_cart", {0, bake.ROLL, bake.COVER}), ("boat", {0, bake.COVER})):
+        for name, turns in (("rail_cart", {0, bake.ROLL, bake.COVER}), ("boat", {0, bake.COVER}), ("skiff", {0, bake.COVER})):
             for level in self.pieces[name][0]:
                 self.assertEqual({int(uv[1]) for m in level.values() for uv in m["uv"][4]}, turns, name)
                 low = min(v[1] for m in level.values() for v in m["at"])

@@ -160,6 +160,7 @@ Three short steps, one after another, and each needs only a little. A small line
 
 - **Costs:** 300 Glass Jar, 150 Alum Crystal, 90 Boiled Bandage
 - **To pay in 20 minutes:** 2 Draught Kiln, 1 Boiling Vat, 1 Joiner's Bench, 1 Shaping Bench, 1 Alchemist's Still, 1 Weaving Shed, 1 Trip Mill (129 kW)
+- **Machine, Glasshouse:** built from 60 Clear Glass, 10 Steel-Bound Frame, 20 Lead Sheet; uses 8 kW
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -167,6 +168,10 @@ Three short steps, one after another, and each needs only a little. A small line
 | Strong Barley Wine | Alchemist's Still | 214.3 l Barley Mash, 12.86 Glass Jar | 12.86 Strong Barley Wine |
 | Strong Ale | Alchemist's Still | 200 l Barley Mash, 5 Barrel Stave | 15 Strong Ale |
 | Poppy Brew | Alchemist's Still | 18.75 Poppy Heads, 7.5 Strong Barley Wine | 7.5 Poppy Brew |
+| Flax under Glass | Glasshouse | 4 Charcoal, 4 Wood Ash, 200 l Water | 48 Flax |
+| Barley under Glass | Glasshouse | 4 Charcoal, 4 Wood Ash, 200 l Water | 48 Barley |
+| Herbs under Glass | Glasshouse | 4 Charcoal, 6 Wood Ash, 240 l Water | 28 Wild Herbs |
+| Poppies under Glass | Glasshouse | 4 Charcoal, 6 Wood Ash, 240 l Water | 24 Poppy Heads |
 
 ### 3.8 Wool and Dyes
 
@@ -206,7 +211,7 @@ Far-off places used to be too far. Rail carts carry goods and liquids over long 
 
 - **Costs:** 180 Steel-Bound Frame, 750 Steel Rod Shaft, 300 Tarred Rope, 150 Scarlet Cloth
 - **To pay in 20 minutes:** 8 Shaping Bench, 5 Crucible Furnace, 4 Joiner's Bench, 3 Grand Workshop, 3 Draught Kiln, 2 Trip Mill, 1 Smelting Hearth, 1 Boiling Vat, 1 Weaving Shed, 1 Alchemist's Still (449 kW)
-- **Machine, Rail Yard:** built from 20 Steel-Bound Frame, 20 Gear Case, 20 Brick Panel; uses 30 kW; holds 88 places
+- **Machine, Rail Yard:** built from 20 Steel-Bound Frame, 20 Gear Case, 20 Brick Panel; uses 30 kW; holds 88 places; holds 32,000 litres
 - **Transport, Rail Cart:** 2 Goods Cart, 4 Steel-Bound Frame, 4 Gear Case; 18 m a second, 44 places
 - **Transport, Chain Belt:** 1 Leather Belting, 1 Iron Chain, 1 Steel Plate per 2 m; 300 a minute
 - **Transport, Chain Lift:** 1 Leather Belting, 1 Iron Chain, 1 Steel Plate per 2 m; 300 a minute
@@ -331,6 +336,7 @@ These things don't stop anybody. They tell you that somebody is there, and that 
 | Open Hub | Grand Workshop | 6 Bronze Bearing, 3 Steel Rod Shaft, 1.5 Bronze Valve | 1.5 Open Hub |
 | Wire Cutters | Joiner's Bench | 10 Steel Bar, 5 Coiled Spring | 5 Wire Cutters |
 | Soft Boots | Grand Workshop | 6 Tanned Leather, 3 Fulled Wool, 6 Linen Thread | 3 Soft Boots |
+| Grappling Hook | Joiner's Bench | 12.86 Steel Bar, 8.571 Tarred Rope | 4.286 Grappling Hook |
 
 - **Part, Open Hub** (hub slot): Nothing in the way, so the machine runs faster. Nothing in the way of raiders either.
 
@@ -524,7 +530,7 @@ A barge is slower than a rail cart, but it holds far more. Send heavy goods in b
 
 - **Costs:** 300 Gilded Panel, 900 Waxed Canvas, 900 Crucible Steel, 600 Tarred Rope
 - **To pay in 20 minutes:** 8 Shaping Bench, 6 Draught Kiln, 5 Trip Mill, 5 Crucible Furnace, 4 Joiner's Bench, 4 Boiling Vat, 2 Weaving Shed, 2 Grand Workshop, 2 Great Blast Works, 2 Carving Shop, 1 Alchemist's Still (1,170 kW)
-- **Machine, River Dock:** built from 40 Steel-Bound Frame, 100 Tarred Rope, 20 Piston Pump; uses 30 kW; holds 240 places
+- **Machine, River Dock:** built from 40 Steel-Bound Frame, 100 Tarred Rope, 20 Piston Pump; uses 30 kW; holds 240 places; holds 120,000 litres
 - **Transport, River Barge:** 10 Steel-Bound Frame, 40 Waxed Canvas, 20 Tarred Rope, 40 Carved Oak; 10 m a second, 120 places
 
 ### 4.9 The Marble Yard

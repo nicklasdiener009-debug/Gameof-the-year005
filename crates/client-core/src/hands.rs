@@ -5,9 +5,9 @@ use crate::view::{View, HAND_REACH_MM};
 use crate::work::Game;
 use crate::work::{section_of, Left, Work};
 use crate::{Client, Shape, Source};
-use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal};
+use ff_api::{BuildKind, DepositId, EntityId, PlayerCommand, Refusal, Stack};
 use ff_base::Pos;
-use ff_content::{Amounts, ItemId, MachineId, TransportId, TransportKind};
+use ff_content::{Amounts, ItemId, MachineId, MachineKind, TransportId, TransportKind};
 use ff_hands::{
     key, Choice, Eyes, Felt, Fingers, Ghost, Grip, Hit, Look, Proposal, Scene, Section, Setting, Step, Unread, REACH,
 };
@@ -27,6 +27,9 @@ const SADDLE_M: f64 = 0.55;
 const FARTHEST_MM: f64 = 100_000_000.0;
 /// Half the width of a parcel when looking at it.
 const PARCEL_MM: i32 = 500;
+/// The use key at a chest fetches enough for so many of the thing in hand, or for such a line.
+const FETCH_PIECES: u32 = 10;
+const FETCH_LINE: Pos = Pos::new(50_000, 0, 0);
 
 #[derive(Default)]
 pub struct Hands {
@@ -83,6 +86,10 @@ pub enum Use {
     Loot,
     /// Take the goods off a belt or lift: all of the sort that is nearest its end.
     Take,
+    /// Take out of an own chest what the thing in hand still needs.
+    Fetch,
+    /// Climb over another team's wall with the hook in the bag.
+    Climb,
 }
 
 /// What a click would do.
@@ -124,10 +131,10 @@ impl Client {
 
     /// The way to hold a transport: some stand on the ground, others run between openings.
     pub fn choice_of(&self, id: TransportId) -> Choice {
-        use TransportKind::{Belt, HandCart, Lift, Mount, Pipe, Shaft};
+        use TransportKind::{Belt, HandCart, Lift, Mount, Pipe, Shaft, Skiff};
         match self.view.content.transport(id).map(|t| t.kind) {
             Some(Belt | Lift | Pipe | Shaft) => Choice::Line(id),
-            Some(Mount | HandCart) => Choice::Block(BuildKind::Vehicle { id }),
+            Some(Mount | HandCart | Skiff) => Choice::Block(BuildKind::Vehicle { id }),
             _ => Choice::Block(BuildKind::Junction { id }),
         }
     }
@@ -238,6 +245,7 @@ impl Client {
         let mut grip = std::mem::take(&mut view.hands.grip);
         let turn = (look.way[0].atan2(look.way[2]) / TAU * 65536.0).round() as i32 as u16;
         let setting = |e| self.source.setting(view, e);
+        let free = |kind, points: &[Pos], ends| view.line_may_come(kind, points, ends);
         let sight = ff_hands::Sight {
             content: &view.content,
             ground: &*view.land,
@@ -245,6 +253,7 @@ impl Client {
             look,
             turn,
             setting: &setting,
+            free: &free,
         };
         let mut plan = None;
         let seconds = if seconds.is_finite() { seconds.clamp(0.0, 1.0) } else { 0.0 };
@@ -279,6 +288,13 @@ impl Client {
             self.send(command);
         }
         let use_would = if empty { would } else { Use::Nothing };
+        // Something in hand that needs materials, and a look at an own chest: the key fetches them.
+        let fetched = if empty { vec![] } else { self.fetches(plan.as_ref(), &look) };
+        let use_would = if fetched.is_empty() { use_would } else { Use::Fetch };
+        if fingers.pressed & key::USE != 0 && !fetched.is_empty() {
+            fetched.into_iter().for_each(|c| _ = self.send(c));
+            shown.felt.push(Felt::Ticks);
+        }
         self.begin(std::mem::take(&mut shown.commands), shown.section.take(), &shown.set);
         for (key, again) in [(key::UNDO, false), (key::REDO, true)] {
             if fingers.pressed & key != 0 {
@@ -320,6 +336,60 @@ impl Client {
         (Sight { hit: look.hit, ore, ghost: plan.filter(|_| shown.proposal.is_some()), use_would }, felt)
     }
 
+    /// What to take out of the chest looked at for what is in hand: all of a plan and of what is
+    /// still to come, or enough for ten machines or 50 m of belt. As much as is there and the bag
+    /// has room for.
+    fn fetches(&self, plan: Option<&Planned>, look: &Look) -> Vec<PlayerCommand> {
+        let view = &self.view;
+        let Some(entity) = look.hit.and_then(|h| h.entity) else { return vec![] };
+        let near = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(|d| d <= HAND_REACH_MM);
+        let chest = view.building.get(entity).filter(|b| b.team == view.team).is_some_and(|b| {
+            let Shape::Block { kind: BuildKind::Machine { id }, .. } = &b.shape else { return false };
+            view.content.machine(*id).is_some_and(|m| m.kind == MachineKind::Storage)
+        });
+        if !near || !chest {
+            return vec![];
+        }
+        let mut needs: BTreeMap<ItemId, u32> = BTreeMap::new();
+        let mut need = |all: Amounts, times: u32| {
+            for (item, n) in all {
+                let sum = needs.entry(item).or_default();
+                *sum = sum.saturating_add(n.saturating_mul(times));
+            }
+        };
+        match view.hands.grip.choice() {
+            Some(Choice::Block(kind)) => need(view.block_price(kind).unwrap_or_default(), FETCH_PIECES),
+            Some(Choice::Line(kind)) => need(view.line_price(*kind, &[Pos::default(), FETCH_LINE]), 1),
+            Some(Choice::Section(section)) => {
+                // Pulled into a row, the ghost holds more than one of it.
+                let pulled =
+                    plan.and_then(|p| if let Ghost::Section { section, .. } = &p.ghost { Some(section) } else { None });
+                need(self.price_of(pulled.unwrap_or(section)), 1);
+            }
+            _ => return vec![],
+        }
+        let left = view.hands.work.left();
+        need(self.price_of(&Section { parts: left.parts, runs: left.runs }), 1);
+        let Some(inside) = self.machine(entity) else { return vec![] };
+        let mut all = vec![];
+        let mut bag = ff_players::Bag::with_slots(view.slots.clone());
+        for (item, n) in needs {
+            let there: u32 = inside.inside.iter().filter(|s| s.item == item).map(|s| s.amount).sum();
+            let mut amount = n.saturating_sub(view.count(item)).min(there);
+            // As much as fits: a full bag still takes what tops up its stacks.
+            while amount > 0 {
+                let mut with = bag.clone();
+                if with.add(&view.content, &[Stack { item, amount }]).is_ok() {
+                    bag = with;
+                    all.push(PlayerCommand::Take { entity, item, amount });
+                    break;
+                }
+                amount /= 2;
+            }
+        }
+        all
+    }
+
     /// What was clicked goes to the work that is still to do, so that it can be taken back.
     fn begin(&mut self, commands: Vec<PlayerCommand>, section: Option<Arc<Section>>, set: &Setting) {
         let mut work = std::mem::take(&mut self.view.hands.work);
@@ -336,7 +406,15 @@ impl Client {
         };
         if let Some((_, kind)) = commands.first().and_then(swapped) {
             let all: Vec<EntityId> = commands.iter().filter_map(swapped).map(|(e, _)| e).collect();
-            work.swap(&self.view, &all, kind);
+            // Belts of an area can be of several kinds. Each kind is a step back of its own.
+            let mut kinds: BTreeMap<TransportId, Vec<EntityId>> = BTreeMap::new();
+            for entity in all {
+                let built = self.view.building.get(entity).filter(|b| b.team == self.view.team);
+                if let Some(Shape::Line { kind, .. }) = built.map(|b| &b.shape) {
+                    kinds.entry(*kind).or_default().push(entity);
+                }
+            }
+            kinds.values().for_each(|all| work.swap(&self.view, all, kind));
         } else if let Some(section) = section {
             work.build(&self.view, &section);
         } else if !going.is_empty() && going.len() == commands.len() {
@@ -514,10 +592,25 @@ fn used(
     }) {
         return (Use::Leave, Some(PlayerCommand::Exit {}));
     }
-    if let Some(entity) = look.hit.and_then(|h| h.entity) {
+    // On a cart the key gets off: what goes by is out of reach in a moment.
+    if view.walker.riding.is_some_and(|r| r.seat.is_some()) {
+        return (Use::GetOff, Some(PlayerCommand::Dismount {}));
+    }
+    let hit = look.hit.and_then(|h| h.entity);
+    // An own cart, unless something stands before it. Around one in a yard is only the yard.
+    let yard = |hit| view.routes.values().flatten().any(|s| s.yard == hit);
+    if let Some(entity) = cart_at(view, eye, direction, true).filter(|_| hit.is_none_or(yard)) {
+        return (Use::GetOn, Some(PlayerCommand::Mount { entity }));
+    }
+    if let Some(entity) = hit {
         let reach = view.building.distance(&view.content, entity, view.walker.pos).is_some_and(near);
         // Only the server knows whether a raid is on, so the wish goes out and it decides.
         if let Some(built) = view.building.get(entity).filter(|b| b.team != view.team) {
+            // A wall is struck looking ahead, and climbed looking up.
+            if let Some(item) = hook_for(view, &built.shape).filter(|_| unit(direction)[1] >= UPWARDS) {
+                let climb = PlayerCommand::BeatTool { structure: entity, item };
+                return (if reach { Use::Climb } else { Use::Nothing }, Some(climb));
+            }
             if let Some(item) = trick_for(view, &built.shape) {
                 let beat = PlayerCommand::BeatTool { structure: entity, item };
                 return (if reach { Use::Beat } else { Use::Nothing }, Some(beat));
@@ -567,7 +660,7 @@ fn used(
         return (Use::PickUp, Some(PlayerCommand::PickUpPart {}));
     }
     // Only the server knows whether a raid is on, so the wish goes out and it decides.
-    if let Some(cart) = cart_at(view, eye, direction) {
+    if let Some(cart) = cart_at(view, eye, direction, false) {
         return (Use::Rob, Some(PlayerCommand::RobCart { cart }));
     }
     let Some(deposit) = ore else { return (Use::Nothing, None) };
@@ -589,17 +682,42 @@ fn mends(view: &View, shape: &Shape, entity: EntityId) -> bool {
 fn trick_for(view: &View, shape: &Shape) -> Option<ItemId> {
     let Shape::Block { kind, .. } = shape else { return None };
     let tool = match *kind {
-        BuildKind::Structure { id } => match view.content.structure(id)?.id.as_str() {
-            "tripwire" | "snare" => "wire_cutters",
-            "spike_bed" => "plank",
-            "alarm_bell" => "clapper_felt",
-            "mirror_tower" => "smoke_pot",
-            "portcullis" => "iron_wedge",
+        BuildKind::Structure { id } => against_structure(&view.content.structure(id)?.id)?,
+        BuildKind::Machine { id } => match view.content.machine(id)?.id.as_str() {
+            "kennel" => "drowsy_bait",
+            "clockwork_guard" => "winding_key",
             _ => return None,
         },
         _ => return None,
     };
-    view.content.find_item(tool).filter(|item| view.count(*item) > 0)
+    carried(view, tool)
+}
+
+fn against_structure(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "tripwire" | "snare" => "wire_cutters",
+        "spike_bed" => "plank",
+        "alarm_bell" => "clapper_felt",
+        "mirror_tower" => "smoke_pot",
+        "portcullis" => "iron_wedge",
+        _ => return None,
+    })
+}
+
+fn carried(view: &View, item: &str) -> Option<ItemId> {
+    view.content.find_item(item).filter(|item| view.count(*item) > 0)
+}
+
+/// The upward part of a look at a wall that means its top: 20 degrees.
+const UPWARDS: f64 = 0.34;
+/// As the world has it: what is lower nobody climbs with a hook.
+const CLIMBED_MM: i32 = 1500;
+
+/// The grappling hook in the bag, if this is a wall to climb. Defence tools have their own trick.
+fn hook_for(view: &View, shape: &Shape) -> Option<ItemId> {
+    let Shape::Block { kind: BuildKind::Structure { id }, .. } = shape else { return None };
+    let s = view.content.structure(*id)?;
+    (against_structure(&s.id).is_none() && s.size.y >= CLIMBED_MM).then(|| carried(view, "grappling_hook")).flatten()
 }
 
 /// The horse or cart looked at, if its bags are close enough and may be opened.
@@ -615,14 +733,10 @@ fn vehicle_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityI
     looked_at(view.vehicles.iter().map(|v| (v.entity, v.pos)), eye, direction)
 }
 
-/// Another team's cart on its round that is looked at, within reach.
-fn cart_at(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
-    let others = view.carts.iter().filter(|c| c.team != view.team);
-    looked_at(
-        others.map(|c| (c.entity, Pos::new(c.feet[0] as i32, c.feet[1] as i32, c.feet[2] as i32))),
-        eye,
-        direction,
-    )
+/// A cart on its round that is looked at, within reach: one of our own, or of the others.
+fn cart_at(view: &View, eye: [f64; 3], direction: [f64; 3], own: bool) -> Option<EntityId> {
+    let all = view.carts.iter().filter(|c| (c.team == view.team) == own);
+    looked_at(all.map(|c| (c.entity, Pos::new(c.feet[0] as i32, c.feet[1] as i32, c.feet[2] as i32))), eye, direction)
 }
 
 fn looked_at(all: impl Iterator<Item = (EntityId, Pos)>, eye: [f64; 3], direction: [f64; 3]) -> Option<EntityId> {
@@ -708,6 +822,18 @@ fn planned(view: &View, p: &Proposal) -> Planned {
     if let Ghost::Section { section, .. } = &p.ghost {
         let (allowed, cost) = view.ask_section(section);
         return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost };
+    }
+    // With lines that come along, it is shown and built as one piece of factory.
+    if let Some(section) = &p.joined {
+        let (allowed, cost) = view.ask_section(section);
+        let mut parts = Section::clone(section);
+        parts.runs.clear();
+        // The lines may wait for materials, what they hang on may not.
+        let paid = view.ask_section(&parts).1.iter().all(|(item, n)| view.count(*item) >= *n);
+        let allowed = allowed.and(paid.then_some(()).ok_or(Refusal::NotEnoughItems {}));
+        let first = section.parts.first().map_or((Pos::default(), 0), |p| (p.pos, p.turn));
+        let ghost = Ghost::Section { section: section.clone(), pos: first.0, turn: first.1 };
+        return Planned { ghost, ready: true, turns_back: false, allowed, cost };
     }
     // Floors and walls of an area hold each other up, and the far ones are built on the way.
     let many = Some(&p.commands).filter(|c| c.len() > 1).and_then(|c| section_of(view, c, &Setting::default()));

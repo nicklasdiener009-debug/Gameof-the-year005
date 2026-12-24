@@ -214,6 +214,7 @@ impl World {
         let (rules, raids, here) = self.hours.ask(&self.players, now);
         raids.open(rules, now, Opening { raid: RaidId(raid), team, side, hour, raiders, stage }, &here)?;
         self.tell_team(team, Event::RaidStarted { raid, side });
+        self.report_begins(team, hour, side == RaidSide::Raided {});
         // The raiders of a raid from another world are a team of their own here.
         if side == (RaidSide::Raided {}) && raid < OWN_RAIDS {
             self.expect_guests(raid, team, raiders)?;

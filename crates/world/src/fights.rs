@@ -9,6 +9,7 @@ use crate::commands::Who;
 use crate::gear::Piece;
 use crate::guards::is_guard;
 use crate::spells::{Cast, MOST_SPELLS};
+use crate::watch::is_watch;
 use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
@@ -425,10 +426,7 @@ impl Fights {
         let near = |p: Pos| [p.x, p.y, p.z].iter().all(|n| n.unsigned_abs() <= 100_000_000);
         let good = !self.spells.is_empty()
             && self.spells.len() <= MOST_SPELLS
-            && self
-                .spells
-                .iter()
-                .all(|s| usize::from(s.spell) < self.rules.spells.len() && s.born <= step && near(s.at));
+            && self.spells.iter().all(|s| self.rules.cast(s.spell).is_some() && s.born <= step && near(s.at));
         good.then_some(()).ok_or(Bad::Value)
     }
 
@@ -538,13 +536,14 @@ fn within(a: Pos, b: Pos, mm: u32) -> bool {
 impl World {
     /// Everybody whose body stands here can be in a fight. Who rides can't, for now.
     fn look_around(&mut self, draws: Option<PlayerId>) {
-        let riders: BTreeSet<PlayerId> = self.animals.all().filter_map(|(_, m)| m.rider).collect();
+        let riders: BTreeSet<PlayerId> = self.animals.carried().collect();
         let players = self.players.all().filter(|(id, p)| {
             !p.put_away
                 && !riders.contains(id)
                 && self.expedition.as_ref().is_none_or(|e| e.round.pocket(*id).is_some())
         });
-        let ids = players.map(|(id, _)| id).chain(self.guards().map(|(id, ..)| id));
+        // A guard that is about to draw isn't among them yet when it steps off its post.
+        let ids = players.map(|(id, _)| id).chain(self.guards().map(|(id, ..)| id)).chain(draws);
         let bodies: BTreeMap<PlayerId, Body> = ids.filter_map(|id| Some((id, self.body_of(id)?))).collect();
         self.fights.look_around(self.step, &bodies, draws);
     }
@@ -553,7 +552,7 @@ impl World {
         if self.fights.is_armed(who.id) {
             return Err(Refusal::Busy {});
         }
-        if self.animals.all().any(|(_, m)| m.rider == Some(who.id)) {
+        if self.animals.carries(who.id) {
             return Err(Refusal::NotPossibleHere {});
         }
         self.take_off_missing(who.id);
@@ -588,8 +587,11 @@ impl World {
 
     /// Whoever leaves wants nothing more, also when they are back.
     pub(crate) fn let_go(&mut self, id: PlayerId) {
+        // a drawn bow goes down instead of shooting
+        let holds = self.fights.fighter(id).is_some_and(|f| self.fights.rules.holds_ready(f));
         if let Some(wish) = self.fights.wishes.get_mut(&id) {
-            *wish = Wish { turn: wish.turn, pitch: 50_000, ..Wish::default() };
+            let buttons = if holds { ff_combat::BRACE } else { 0 };
+            *wish = Wish { turn: wish.turn, pitch: 50_000, buttons, ..Wish::default() };
         }
     }
 
@@ -658,6 +660,8 @@ impl World {
         for who in fell {
             if self.expedition.is_some() {
                 self.died(who);
+            } else if is_watch(who) {
+                self.watch_fell(who);
             } else {
                 self.raider_fell(who);
             }
@@ -667,7 +671,10 @@ impl World {
         self.hear_chants(chanting);
         if self.step.is_multiple_of(STEPS_PER_SECOND) {
             let (after, whole) = (self.number("fight_heal_after_s", 10), self.number("fight_heal_s", 60));
-            let raiders: BTreeSet<PlayerId> = self.hours.raids.visitors().map(|(player, ..)| player).collect();
+            // Nor does a clockwork guard mend itself: what raiders do to it stays done until they are gone.
+            let raiders = self.hours.raids.visitors().map(|(player, ..)| player);
+            let raiders: BTreeSet<PlayerId> =
+                raiders.chain(self.fights.hurt.keys().copied().filter(|id| is_watch(*id))).collect();
             let pcts = self.heal_pcts();
             self.fights.heal(self.step, after, whole, &raiders, &pcts);
         }
@@ -771,6 +778,9 @@ impl World {
             // whoever is out of the round harms nobody in it, also with an arrow still in the air
             let inside = is_guard(by) || r.pocket(by).is_some();
             return by != who && inside && !r.same_group(by, who) && !(is_guard(by) && is_guard(who));
+        }
+        if is_watch(by) || is_watch(who) {
+            return self.watch_against(by, who) || self.watch_against(who, by);
         }
         let sparring = is_guard(by) || is_guard(who);
         by != who && !sparring && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))

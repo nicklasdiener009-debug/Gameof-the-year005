@@ -460,6 +460,74 @@
   ]
  },
  {
+  "id": "plan_flax_fibre",
+  "name": "Plan: Combed Flax",
+  "stage": "settlement",
+  "makes": "flax_fibre",
+  "per_min": 280.0,
+  "slowest_supply_busy_pct": 91,
+  "machines": [
+   {
+    "recipe": "flax_fibre",
+    "count": 7
+   },
+   {
+    "recipe": "glass_flax",
+    "count": 8
+   }
+  ],
+  "needs": [
+   {
+    "item": "charcoal",
+    "per_min": 29.17
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 29.17
+   },
+   {
+    "item": "water",
+    "per_min": 1458.33
+   }
+  ]
+ },
+ {
+  "id": "plan_fodder",
+  "name": "Plan: Fodder Bale",
+  "stage": "settlement",
+  "makes": "fodder",
+  "per_min": 210.0,
+  "slowest_supply_busy_pct": 97,
+  "machines": [
+   {
+    "recipe": "fodder",
+    "count": 7
+   },
+   {
+    "recipe": "glass_barley",
+    "count": 3
+   }
+  ],
+  "needs": [
+   {
+    "item": "chaff",
+    "per_min": 280.0
+   },
+   {
+    "item": "charcoal",
+    "per_min": 11.67
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 11.67
+   },
+   {
+    "item": "water",
+    "per_min": 583.33
+   }
+  ]
+ },
+ {
   "id": "plan_linen_thread",
   "name": "Plan: Linen Thread",
   "stage": "settlement",
@@ -1184,26 +1252,34 @@
   "name": "Plan: Barley Bread",
   "stage": "settlement",
   "makes": "barley_bread",
-  "per_min": 112.5,
-  "slowest_supply_busy_pct": 94,
+  "per_min": 180.0,
+  "slowest_supply_busy_pct": 100,
   "machines": [
    {
     "recipe": "barley_bread",
+    "count": 8
+   },
+   {
+    "recipe": "glass_barley",
     "count": 5
    },
    {
     "recipe": "charcoal",
-    "count": 1
+    "count": 2
    }
   ],
   "needs": [
    {
-    "item": "barley",
-    "per_min": 150.0
+    "item": "wood_ash",
+    "per_min": 20.0
+   },
+   {
+    "item": "water",
+    "per_min": 1000.0
    },
    {
     "item": "oak_log",
-    "per_min": 28.12
+    "per_min": 60.0
    }
   ]
  },
@@ -1212,12 +1288,16 @@
   "name": "Plan: Barley Pottage",
   "stage": "settlement",
   "makes": "barley_pottage",
-  "per_min": 108.0,
+  "per_min": 72.0,
   "slowest_supply_busy_pct": 90,
   "machines": [
    {
     "recipe": "barley_pottage",
-    "count": 6
+    "count": 4
+   },
+   {
+    "recipe": "glass_barley",
+    "count": 3
    },
    {
     "recipe": "charcoal",
@@ -1226,8 +1306,12 @@
   ],
   "needs": [
    {
-    "item": "barley",
-    "per_min": 216.0
+    "item": "wood_ash",
+    "per_min": 12.0
+   },
+   {
+    "item": "water",
+    "per_min": 600.0
    },
    {
     "item": "oak_log",
@@ -1240,30 +1324,38 @@
   "name": "Plan: Small Beer",
   "stage": "walls",
   "makes": "small_beer",
-  "per_min": 36.0,
-  "slowest_supply_busy_pct": 96,
+  "per_min": 72.0,
+  "slowest_supply_busy_pct": 91,
   "machines": [
    {
     "recipe": "small_beer",
+    "count": 4
+   },
+   {
+    "recipe": "glass_barley",
     "count": 2
    },
    {
     "recipe": "settled_water",
-    "count": 1
+    "count": 3
    }
   ],
   "needs": [
    {
-    "item": "barley",
-    "per_min": 48.0
+    "item": "charcoal",
+    "per_min": 8.0
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 8.0
    },
    {
     "item": "quicklime",
-    "per_min": 9.6
+    "per_min": 27.2
    },
    {
     "item": "dirty_water",
-    "per_min": 576.0
+    "per_min": 1632.0
    }
   ]
  },
@@ -3340,11 +3432,15 @@
   "name": "Plan: Herb Paste",
   "stage": "walls",
   "makes": "herb_paste",
-  "per_min": 120.0,
-  "slowest_supply_busy_pct": 90,
+  "per_min": 96.0,
+  "slowest_supply_busy_pct": 80,
   "machines": [
    {
     "recipe": "herb_paste",
+    "count": 4
+   },
+   {
+    "recipe": "glass_herb",
     "count": 5
    },
    {
@@ -3353,25 +3449,29 @@
    },
    {
     "recipe": "settled_water",
-    "count": 2
+    "count": 4
    }
   ],
   "needs": [
    {
-    "item": "wild_herb",
-    "per_min": 150.0
+    "item": "charcoal",
+    "per_min": 17.14
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 25.71
    },
    {
     "item": "coal_tar",
-    "per_min": 375.0
+    "per_min": 300.0
    },
    {
     "item": "quicklime",
-    "per_min": 18.0
+    "per_min": 34.97
    },
    {
     "item": "dirty_water",
-    "per_min": 1080.0
+    "per_min": 2098.29
    }
   ]
  },
@@ -3588,6 +3688,42 @@
   ]
  },
  {
+  "id": "plan_seed_tray",
+  "name": "Plan: Meadow Seed Tray",
+  "stage": "walls",
+  "makes": "seed_tray",
+  "per_min": 120.0,
+  "slowest_supply_busy_pct": 71,
+  "machines": [
+   {
+    "recipe": "seed_tray",
+    "count": 4
+   },
+   {
+    "recipe": "glass_barley",
+    "count": 1
+   },
+   {
+    "recipe": "glass_herb",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "charcoal",
+    "per_min": 6.19
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 7.62
+   },
+   {
+    "item": "water",
+    "per_min": 338.1
+   }
+  ]
+ },
+ {
   "id": "plan_compost",
   "name": "Plan: Fold Compost",
   "stage": "walls",
@@ -3736,6 +3872,38 @@
   ]
  },
  {
+  "id": "plan_egg",
+  "name": "Plan: Hen Eggs",
+  "stage": "walls",
+  "makes": "egg",
+  "per_min": 53.33,
+  "slowest_supply_busy_pct": 83,
+  "machines": [
+   {
+    "recipe": "egg",
+    "count": 4
+   },
+   {
+    "recipe": "glass_barley",
+    "count": 1
+   }
+  ],
+  "needs": [
+   {
+    "item": "charcoal",
+    "per_min": 3.33
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 3.33
+   },
+   {
+    "item": "water",
+    "per_min": 166.67
+   }
+  ]
+ },
+ {
   "id": "plan_milk",
   "name": "Plan: Goat Milk Pail",
   "stage": "walls",
@@ -3760,6 +3928,38 @@
    {
     "item": "water",
     "per_min": 90.0
+   }
+  ]
+ },
+ {
+  "id": "plan_honey",
+  "name": "Plan: Hive Honey",
+  "stage": "walls",
+  "makes": "honey",
+  "per_min": 42.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "honey",
+    "count": 7
+   },
+   {
+    "recipe": "glass_herb",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "charcoal",
+    "per_min": 8.0
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 12.0
+   },
+   {
+    "item": "water",
+    "per_min": 480.0
    }
   ]
  },
@@ -3849,10 +4049,14 @@
   "stage": "walls",
   "makes": "trail_tea",
   "per_min": 67.5,
-  "slowest_supply_busy_pct": 90,
+  "slowest_supply_busy_pct": 77,
   "machines": [
    {
     "recipe": "trail_tea",
+    "count": 3
+   },
+   {
+    "recipe": "glass_herb",
     "count": 3
    },
    {
@@ -3861,21 +4065,25 @@
    },
    {
     "recipe": "settled_water",
-    "count": 2
+    "count": 4
    }
   ],
   "needs": [
    {
-    "item": "wild_herb",
-    "per_min": 75.0
+    "item": "charcoal",
+    "per_min": 10.71
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 16.07
    },
    {
     "item": "quicklime",
-    "per_min": 18.0
+    "per_min": 30.86
    },
    {
     "item": "dirty_water",
-    "per_min": 1080.0
+    "per_min": 1851.43
    }
   ]
  },
@@ -3884,30 +4092,42 @@
   "name": "Plan: Millpond Pie",
   "stage": "walls",
   "makes": "marsh_pie",
-  "per_min": 78.75,
-  "slowest_supply_busy_pct": 88,
+  "per_min": 33.75,
+  "slowest_supply_busy_pct": 64,
   "machines": [
    {
     "recipe": "marsh_pie",
-    "count": 7
+    "count": 3
    },
    {
     "recipe": "trout",
-    "count": 7
+    "count": 3
    },
    {
     "recipe": "egg",
-    "count": 2
+    "count": 1
+   },
+   {
+    "recipe": "glass_barley",
+    "count": 1
    }
   ],
   "needs": [
    {
-    "item": "barley",
-    "per_min": 72.19
+    "item": "pea",
+    "per_min": 16.88
    },
    {
-    "item": "pea",
-    "per_min": 39.38
+    "item": "charcoal",
+    "per_min": 2.58
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 2.58
+   },
+   {
+    "item": "water",
+    "per_min": 128.91
    }
   ]
  },
@@ -4156,6 +4376,166 @@
    {
     "item": "wild_herb",
     "per_min": 30.0
+   }
+  ]
+ },
+ {
+  "id": "plan_flax",
+  "name": "Plan: Flax",
+  "stage": "windows",
+  "makes": "flax",
+  "per_min": 336.0,
+  "slowest_supply_busy_pct": 70,
+  "machines": [
+   {
+    "recipe": "glass_flax",
+    "count": 7
+   },
+   {
+    "recipe": "charcoal",
+    "count": 1
+   },
+   {
+    "recipe": "wood_ash",
+    "count": 1
+   },
+   {
+    "recipe": "settled_water",
+    "count": 3
+   }
+  ],
+  "needs": [
+   {
+    "item": "oak_log",
+    "per_min": 58.33
+   },
+   {
+    "item": "quicklime",
+    "per_min": 28.0
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 1680.0
+   }
+  ]
+ },
+ {
+  "id": "plan_barley",
+  "name": "Plan: Barley",
+  "stage": "windows",
+  "makes": "barley",
+  "per_min": 336.0,
+  "slowest_supply_busy_pct": 70,
+  "machines": [
+   {
+    "recipe": "glass_barley",
+    "count": 7
+   },
+   {
+    "recipe": "charcoal",
+    "count": 1
+   },
+   {
+    "recipe": "wood_ash",
+    "count": 1
+   },
+   {
+    "recipe": "settled_water",
+    "count": 3
+   }
+  ],
+  "needs": [
+   {
+    "item": "oak_log",
+    "per_min": 58.33
+   },
+   {
+    "item": "quicklime",
+    "per_min": 28.0
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 1680.0
+   }
+  ]
+ },
+ {
+  "id": "plan_wild_herb",
+  "name": "Plan: Wild Herbs",
+  "stage": "windows",
+  "makes": "wild_herb",
+  "per_min": 224.0,
+  "slowest_supply_busy_pct": 80,
+  "machines": [
+   {
+    "recipe": "glass_herb",
+    "count": 8
+   },
+   {
+    "recipe": "charcoal",
+    "count": 1
+   },
+   {
+    "recipe": "wood_ash",
+    "count": 2
+   },
+   {
+    "recipe": "settled_water",
+    "count": 4
+   }
+  ],
+  "needs": [
+   {
+    "item": "oak_log",
+    "per_min": 88.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 38.4
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 2304.0
+   }
+  ]
+ },
+ {
+  "id": "plan_poppy",
+  "name": "Plan: Poppy Heads",
+  "stage": "windows",
+  "makes": "poppy",
+  "per_min": 192.0,
+  "slowest_supply_busy_pct": 80,
+  "machines": [
+   {
+    "recipe": "glass_poppy",
+    "count": 8
+   },
+   {
+    "recipe": "charcoal",
+    "count": 1
+   },
+   {
+    "recipe": "wood_ash",
+    "count": 2
+   },
+   {
+    "recipe": "settled_water",
+    "count": 4
+   }
+  ],
+  "needs": [
+   {
+    "item": "oak_log",
+    "per_min": 88.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 38.4
+   },
+   {
+    "item": "dirty_water",
+    "per_min": 2304.0
    }
   ]
  },
@@ -6444,14 +6824,26 @@
     "count": 5
    },
    {
+    "recipe": "glass_poppy",
+    "count": 4
+   },
+   {
     "recipe": "strong_wine",
     "count": 3
    }
   ],
   "needs": [
    {
-    "item": "poppy",
-    "per_min": 93.75
+    "item": "charcoal",
+    "per_min": 15.62
+   },
+   {
+    "item": "wood_ash",
+    "per_min": 23.44
+   },
+   {
+    "item": "water",
+    "per_min": 937.5
    },
    {
     "item": "barley_mash",
@@ -6540,6 +6932,46 @@
    {
     "item": "flax_fibre",
     "per_min": 24.0
+   }
+  ]
+ },
+ {
+  "id": "plan_grappling_hook",
+  "name": "Plan: Grappling Hook",
+  "stage": "windows",
+  "makes": "grappling_hook",
+  "per_min": 30.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "grappling_hook",
+    "count": 7
+   },
+   {
+    "recipe": "steel_bar",
+    "count": 4
+   },
+   {
+    "recipe": "tarred_rope",
+    "count": 2
+   }
+  ],
+  "needs": [
+   {
+    "item": "pig_iron",
+    "per_min": 120.0
+   },
+   {
+    "item": "charcoal",
+    "per_min": 60.0
+   },
+   {
+    "item": "rope",
+    "per_min": 60.0
+   },
+   {
+    "item": "pitch",
+    "per_min": 15.0
    }
   ]
  },

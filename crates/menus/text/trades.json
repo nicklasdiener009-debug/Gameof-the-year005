@@ -1,8 +1,6 @@
 {
 	"trades.title": "Trades and Meals",
 	"trades.about": "Choose up to two trades, at home. One meal and one drink last half an hour.",
-	"trades.open": "Trades and meals",
-	"trades.back": "Your health",
 	"trades.bag": "Bag places {n}%",
 	"trades.walk": "Walking {n}%",
 	"trades.breath": "Breath comes back {n}%",

@@ -1,6 +1,7 @@
 //! Tells `ff-drawing` what stands and moves in the running game. It decides how that looks.
 
 use crate::clock::House;
+use crate::looks::look;
 use ff_api::{BuildKind, EntityId, Ground};
 use ff_base::Pos;
 use ff_client_core::carts;
@@ -43,6 +44,8 @@ pub struct Drawing {
     blocks: BTreeMap<(i32, i32), BTreeSet<EntityId>>,
     /// Doors and gates.
     doors: BTreeSet<EntityId>,
+    /// The posts whose clockwork guard has stepped off. They are not drawn, or it would be seen twice.
+    off_post: BTreeSet<EntityId>,
     /// As the client told them when the signs were last put up.
     crests: Vec<(ff_api::TeamId, u8)>,
     pipes: BTreeMap<u32, Flowing>,
@@ -59,6 +62,8 @@ pub struct Drawing {
     /// Never goes back, or every movement would jump.
     now: f64,
     house: House,
+    /// The look each machine shows that has several.
+    looks: BTreeMap<u32, &'static str>,
     pub table: Table,
 }
 
@@ -106,6 +111,7 @@ impl Drawing {
             known: BTreeMap::new(),
             blocks: BTreeMap::new(),
             doors: BTreeSet::new(),
+            off_post: BTreeSet::new(),
             crests: vec![],
             pipes: BTreeMap::new(),
             movers: BTreeMap::new(),
@@ -116,6 +122,7 @@ impl Drawing {
             world: None,
             now: 0.0,
             house: House::default(),
+            looks: BTreeMap::new(),
             table: Table::default(),
         })
     }
@@ -153,6 +160,7 @@ impl Drawing {
                 self.scene.door(door.0, client.building().shut(door) == Some(true), false);
             }
             self.look(client, tick, first);
+            self.step_off(client);
             self.tick = Some(tick);
         }
         self.now = self.now.max((tick as f64 + f64::from(part)) * TICK);
@@ -232,6 +240,7 @@ impl Drawing {
                     Some(TransportKind::Mount) => What::Horse,
                     Some(TransportKind::Rail) => What::RailCart,
                     Some(TransportKind::Boat) => What::Barge,
+                    Some(TransportKind::Skiff) => What::Skiff,
                     _ => What::HandCart,
                 },
                 model,
@@ -276,6 +285,14 @@ impl Drawing {
             });
         }
         out
+    }
+
+    fn step_off(&mut self, client: &Client) {
+        let post = |player: u32| player.checked_sub(ff_api::BASE_GUARDS).map(EntityId);
+        let off: BTreeSet<EntityId> = client.others().iter().filter_map(|o| post(o.player.0)).collect();
+        off.difference(&self.off_post).for_each(|post| self.scene.raise(post.0, None));
+        self.off_post.difference(&off).for_each(|post| self.scene.raise(post.0, Some(0.0)));
+        self.off_post = off;
     }
 
     /// The broken machines of the land, which stand there from the start. Stand-ins: a machine
@@ -358,6 +375,7 @@ impl Drawing {
         }
         self.doors.remove(&entity);
         self.pipes.remove(&entity.0);
+        self.looks.remove(&entity.0);
         if known.drawn {
             self.scene.remove(entity.0);
         }
@@ -512,6 +530,7 @@ impl Drawing {
             self.states(client.content(), &near);
             self.shafts(client.content(), &near);
             self.flow(client.content(), &near);
+            self.looks(client, &near);
         }
         let near = client.near(middle, GOODS_WITHIN * 1000.0);
         self.states(client.content(), &near);
@@ -560,6 +579,20 @@ impl Drawing {
             let on = &near.goods[b.first_good as usize..][..b.good_count as usize];
             // An empty belt runs, a full one that isn't emptied stops.
             self.scene.line_state(b.entity, on.is_empty() || on.iter().any(|g| g.along_next > g.along));
+        }
+    }
+
+    /// A clamp that burns, an oven that glows, beds that become green.
+    fn looks(&mut self, client: &Client, near: &Near) {
+        for m in &near.machines {
+            let Some(id) = self.machine(m.entity) else { continue };
+            let before = self.looks.get(&m.entity).copied();
+            let view = || client.machine(EntityId(m.entity));
+            let Some(now) = look(client.content(), id, m, before, view) else { continue };
+            // What already looked so when it came into sight doesn't change before one's eyes.
+            let ago = before.is_some_and(|b| b != now).then_some(0.0);
+            self.scene.becomes(m.entity, now, ago);
+            self.looks.insert(m.entity, now);
         }
     }
 

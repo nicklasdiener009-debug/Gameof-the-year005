@@ -1,6 +1,29 @@
 {
   "mark": 1, "marks_taken": [2, 3, 4, 5],
   "stage": "walls",
+  "team": [
+    {"me": true, "guild": "smiths", "trades": ["mason"], "seen": true, "worn": [0, 1, 0]},
+    {"name": "Ash", "guild": "carters", "trades": ["porter", "rider"], "to": [38, 22], "seen": true, "look": [3, 0, 2], "worn": [2, 2, 1]},
+    {"name": "Linden", "to": [-640, 410]}
+  ],
+  "gear": [0, 0, 1, 0],
+  "armory": [
+    {"sets": 0, "choice": 0, "item": "fine_longsword"},
+    {"sets": 0, "choice": 1, "own": 1, "left": 210, "item": "fine_axe"},
+    {"sets": 0, "choice": 2, "item": "fine_mace"},
+    {"sets": 0, "choice": 3, "item": "fine_dagger"},
+    {"sets": 0, "choice": 5, "item": "fine_bow"},
+    {"sets": 0, "choice": 6, "bag": 1, "item": "fine_shield"},
+    {"sets": 1, "choice": 1, "bag": 2, "item": "padded_cap"},
+    {"sets": 1, "choice": 2, "own": 1, "left": 25, "mark": 3, "item": "riveted_coif"},
+    {"sets": 1, "choice": 3, "bag": 1, "item": "plate_helm"},
+    {"sets": 2, "choice": 1, "own": 1, "left": 18, "item": "padded_jack", "cost": [{"item": "linen_cloth", "amount": 3}]},
+    {"sets": 2, "choice": 2, "item": "riveted_shirt"},
+    {"sets": 2, "choice": 3, "item": "plate_breast"},
+    {"sets": 3, "choice": 1, "item": "padded_hose"},
+    {"sets": 3, "choice": 2, "item": "riveted_hose"},
+    {"sets": 3, "choice": 3, "bag": 1, "item": "plate_legs"}
+  ],
   "join_code": "KEMTARDS",
   "unlocked": ["first_camp", "first_tools", "the_first_field", "fire_and_iron", "first_mine", "moving_goods", "flax_and_copper", "stone_and_lime", "joinery", "splitting_and_joining", "weaving", "water_wheels", "strong_frames", "faster_belts", "choice_of_tools", "field_dressings", "great_foundations", "coal_and_coke", "crucible_craft", "steel_shapes", "cooperage", "carts_and_roads", "find_nailed_frame"],
   "delivered": {"foundation_course": 1240, "vault_rib": 0},
