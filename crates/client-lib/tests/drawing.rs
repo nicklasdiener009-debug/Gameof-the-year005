@@ -32,6 +32,8 @@ model kiln
 model cistern
 gauge_1 3 1 0 high 4
 model gauge
+model charcoal_clamp
+states banked burning drawn
 ";
 
 struct Game {
@@ -484,4 +486,30 @@ fn tar_runs_through_a_pipe() {
     assert!(ran, "nothing ran");
     let glass = seen(&g, Kind::Leg, gauge);
     assert!(glass.len() == 1 && glass[0][3] == TAR, "{glass:?}");
+}
+
+#[test]
+fn a_clamp_shows_how_far_its_batch_is() {
+    let mut content = content().unwrap();
+    // Ten seconds instead of minutes.
+    let recipe = content.find_recipe("clamp_quicklime").unwrap();
+    content.recipes[usize::from(recipe.0)].ticks = 200;
+    let inputs = content.recipes[usize::from(recipe.0)].inputs.clone();
+    let mut g = Game::with(content);
+    let clamp = g.machine("charcoal_clamp", 9000);
+    g.send(PlayerCommand::SetRecipe { entity: clamp, recipe: Some(recipe) });
+    let look = |g: &Game| g.rows.iter().find(|(k, _)| k.1 == 15).unwrap().1[0].data[2] as i32 - 4;
+    (0..60).for_each(|_| _ = g.frame());
+    assert_eq!(look(&g), 0);
+    for (item, amount) in inputs {
+        g.send(PlayerCommand::Put { entity: clamp, item, amount });
+    }
+    let mut seen = vec![look(&g)];
+    for _ in 0..60 * 14 {
+        g.frame();
+        if seen.last() != Some(&look(&g)) {
+            seen.push(look(&g));
+        }
+    }
+    assert_eq!(seen, [0, 1, 2, 0], "closed, burning, opened, closed again");
 }
