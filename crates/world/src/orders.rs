@@ -22,6 +22,17 @@ pub struct OrderView {
     pub half_ends: u64,
     pub second: bool,
     pub accept_ends: u64,
+    /// The line whose filled order, one bell ago, brought this one.
+    pub follows: Option<ItemId>,
+    /// The line that filling this one can open.
+    pub then: Option<ItemId>,
+    /// Put in the bag of whoever fills it.
+    pub export: Option<(ItemId, u32)>,
+    /// Sold at the Hall while the order runs, it earns extra parts.
+    pub import: Option<(ItemId, u32)>,
+    pub imported: u32,
+    /// Different calls the team has answered.
+    pub honours: u32,
 }
 
 #[derive(Clone, Default)]
@@ -88,7 +99,17 @@ impl World {
         } else {
             u64::try_from(order.gross() / 100).ok()?
         };
+        let book = self.book(team);
+        let port = self.port(team);
+        let follows = self.market.as_ref().and_then(|m| m.commission(order.item)).map(|row| row.after);
+        let follows = follows.filter(|i| seat.done.get(i).and_then(|b| b.checked_add(1)) == Some(order.bell));
         Some(OrderView {
+            follows,
+            then: self.market.as_ref().and_then(|m| m.leads_to(order.item)),
+            export: port.map(|p| p.export),
+            import: port.map(|p| p.import),
+            imported: book.filter(|b| b.bell == order.bell).map_or(0, |b| b.imported),
+            honours: book.map_or(0, |b| b.honours.len() as u32),
             coins,
             drawing: receipt.map_or_else(
                 || !order.complete() && self.reward(team, &terms, seat.wins.saturating_add(1)).0.is_some(),

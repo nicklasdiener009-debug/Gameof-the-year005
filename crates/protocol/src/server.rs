@@ -315,6 +315,8 @@ wire_struct! {
         pub answered: bool,
         /// How many things still wait there for them.
         pub left: u32,
+        /// Of the wanted goods, made since it was foretold. A whole load earns more.
+        pub fresh: u32,
     }
 }
 
@@ -521,6 +523,15 @@ wire_struct! {
         pub second: bool,
         /// The tick until which it can be taken.
         pub accept_ends: u64,
+        /// The line whose filled order brought this one, and the line it can open.
+        pub follows: Option<ItemId>,
+        pub then: Option<ItemId>,
+        /// What filling it puts in the bag, and what sold meanwhile earns extra parts.
+        pub export: Option<(ItemId, u32)>,
+        pub import: Option<(ItemId, u32)>,
+        pub imported: u32,
+        /// Different calls the team has answered.
+        pub honours: u32,
     }
 }
 
