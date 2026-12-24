@@ -77,10 +77,207 @@ def spring():
         tube("steel", (0, 0, z), (0, 0, z + .022), .125, .05, 36, .003)
 
 
+def leaf(at, turn, long, wide, lift, colour="4f7a24"):
+    """A pointed leaf that bends over."""
+    out, side, up = V((math.cos(turn), math.sin(turn), 0)), V((-math.sin(turn), math.cos(turn), 0)), V((0, 0, 1))
+    at = V(at)
+    middle = at + out * long * .5 + up * lift
+    points = [at, middle + side * wide / 2, middle + up * wide * .12, middle - side * wide / 2, at + out * long + up * lift * .55]
+    faces = [(0, 1, 2), (0, 2, 3), (1, 4, 2), (2, 4, 3)]
+    finish(raw(points, faces + [f[::-1] for f in faces]), tint(colour), edge=0)
+
+
+def seed_tray():
+    for s in (-1, 1):
+        box("oak", (.42, .025, .07), (0, s * .14, .035), edge=.004)
+        box("oak", (.025, .28, .07), (s * .21, 0, .035), edge=.004)
+    box(tint("3a2616"), (.40, .26, .04), (0, 0, .025), edge=.004)
+    for i in range(5):
+        for j in range(3):
+            at = (-.16 + .08 * i, -.085 + .085 * j, .045)
+            for k in range(2):
+                leaf(at, k * pi + i + j, .045, .028, .04, "6ea02c")
+
+
+def compost():
+    lathe(tint("32210f"), [(0, 0), (.23, 0), (.20, .05), (.12, .10), (.05, .14), (0, .15)], sides=22)
+    for i in range(30):
+        a, r = i * 2.4, .19 * math.sqrt(i / 30)
+        lathe(tint(("4a3018", "241608", "8a7038")[i % 3]), [(0, -.018), (.026, 0), (0, .016)], (r * math.cos(a), r * math.sin(a), .145 - .55 * r), turned(i, i, 0), sides=5)
+    for k in range(3):
+        leaf((.03 * k - .03, 0, .14), k * 2.2, .11, .055, .06, "7a8a28")
+
+
+def pea():
+    for x, y, turn in ((-.06, .05, .3), (.05, -.03, -.2), (0, -.11, .9)):
+        with placed((x, y, .03), turned(0, 0, turn)):
+            sweep(tint("4c8a22"), [(-.15, 0, .03), (-.08, 0, 0), (0, 0, -.008), (.08, 0, 0), (.15, 0, .035)], .024)
+            for i in range(5):
+                lathe(tint("8cc43c"), [(0, -.026), (.020, -.017), (.027, 0), (.020, .017), (0, .026)], (-.085 + .043 * i, 0, .022), sides=14)
+
+
+def squash():
+    for x, y, r, turn in ((-.08, .05, .13, 0), (.14, -.06, .095, 1)):
+        for i in range(9):
+            a = 2 * pi * i / 9 + turn
+            lathe(tint("e8961c" if i % 2 else "d67e12"), [(0, 0), (r * .42, r * .1), (r * .55, r * .65), (r * .38, r * 1.15), (0, r * 1.22)],
+                  (x + math.cos(a) * r * .48, y + math.sin(a) * r * .48, 0), sides=14)
+        rod(tint("5c6a22"), (x, y, r * 1.1), (x + .02, y + .01, r * 1.55), r * .10, 8)
+
+
+def turnip():
+    for x, y, lean in ((-.09, .02, -.3), (.09, -.02, .35), (0, .11, 0)):
+        with placed((x, y, .02), turned(0, lean, 0)):
+            lathe(tint("e8e0cc"), [(0, -.02), (.012, 0), (.07, .05), (.09, .10), (.075, .15)], sides=28)
+            lathe(tint("8a3a68"), [(.075, .15), (.05, .175), (0, .185)], sides=28)
+            for k in range(3):
+                leaf((0, 0, .175), k * 2.1, .13, .07, .11)
+
+
+def egg():
+    lathe("straw", [(0, 0), (.17, 0), (.20, .05), (.17, .06), (.11, .03), (0, .03)], sides=24)
+    for i in range(36):
+        a = i * 2.4
+        rod("straw", (.15 * math.cos(a), .15 * math.sin(a), .05), (.19 * math.cos(a + .5), .19 * math.sin(a + .5), .06 + .02 * (i % 3)), .005, 5)
+    for x, y, t in ((-.06, .03, .5), (.06, .02, -.4), (0, -.07, 1.3)):
+        with placed((x, y, .085), turned(t, 1.2, t)):
+            lathe(tint("eadfc4"), [(0, -.062), (.028, -.053), (.045, -.022), (.044, .014), (.030, .047), (0, .064)], sides=24)
+
+
+def jug(liquid):
+    lathe("lime", [(0, 0), (.09, 0), (.13, .06), (.135, .14), (.10, .22), (.065, .27), (.08, .31), (.066, .31), (.055, .27)], sides=36)
+    lathe(tint(liquid), [(0, .295), (.066, .295), (0, .30)], sides=28)
+    sweep("oak_dark", [(.075, 0, .29), (.17, 0, .26), (.18, 0, .18), (.125, 0, .10)], .017)
+
+
+def honey():
+    lathe(tint("e09a14"), [(0, 0), (.11, 0), (.14, .05), (.14, .15), (.10, .20), (.085, .20), (0, .20)], sides=36)
+    lathe("linen", [(0, .235), (.06, .232), (.10, .215), (.115, .175), (.095, .20), (.085, .20)], sides=30)
+    sweep("rope", [(.098 * math.cos(a), .098 * math.sin(a), .205) for a in (i * pi / 16 for i in range(32))], .007, closed=True)
+    rod("oak", (.16, -.05, .02), (.30, -.10, .03), .012, 10)
+    for i in range(4):
+        lathe("oak", [(0, -.008), (.035, -.006), (.035, .006), (0, .008)], (.15 - .019 * i, -.046 + .0068 * i, .02), turned(0, pi / 2, -.33), sides=16)
+
+
+def trout():
+    for x, y, turn in ((0, .06, .15), (.02, -.07, -.1)):
+        with placed((x, y, .045), turned(0, 0, turn)):
+            for colour, z, flat in (("647a60", .012, .55), ("d8c8b0", -.012, .5)):
+                lathe(tint(colour), [(0, -.19), (.035, -.13), (.062, -.02), (.052, .08), (.018, .16), (0, .175)], (0, 0, z), Y90, sides=20)
+            plate(tint("7a6a48"), [(.16, 0), (.25, .055), (.22, 0), (.25, -.055)], .012, edge=.002)
+            plate(tint("7a6a48"), [(-.03, .05), (.05, .095), (.07, .05)], .012, edge=.002)
+            lathe(tint("101010"), [(0, -.012), (.012, 0), (0, .012)], (-.135, -.028, .022), sides=10)
+            for i in range(9):
+                lathe(tint("c4584a"), [(0, -.008), (.009, 0), (0, .008)], (-.08 + .023 * i, -.012 + .018 * (i % 2), .05), sides=6)
+
+
+def curd():
+    box("oak", (.42, .30, .035), (0, 0, .018), edge=.008)
+    lathe(tint("f2e8c8"), [(0, .035), (.125, .035), (.135, .07), (.12, .13), (0, .14)], (-.03, 0, 0), sides=36)
+    box(tint("f7efd4"), (.075, .09, .06), (.14, -.05, .065), turned(0, 0, .4), edge=.018)
+    box("linen", (.13, .12, .012), (.11, .08, .042), turned(0, 0, -.3), edge=.004)
+
+
+def whey():
+    lathe("oak", [(0, 0), (.13, 0), (.16, .22), (.145, .22), (.12, .02), (0, .02)], sides=30)
+    for z, r in ((.035, .137), (.18, .157)):
+        tube("iron_forged", (0, 0, z - .012), (0, 0, z + .012), r, r - .015, 32, .002)
+    lathe(tint("e4dc9c"), [(0, .185), (.147, .185), (0, .19)], sides=30)
+    sweep("rope", [(-.155, 0, .19), (-.10, 0, .33), (0, 0, .37), (.10, 0, .33), (.155, 0, .19)], .008)
+
+
+def cup(x, y, liquid):
+    lathe("oak", [(0, 0), (.055, 0), (.07, .12), (.058, .12), (.048, .02), (0, .02)], (x, y, 0), sides=24)
+    lathe(tint(liquid), [(0, .10), (.060, .10), (0, .104)], (x, y, 0), sides=24)
+
+
+def whey_cup():
+    cup(-.07, .03, "ecd874")
+    cup(.08, -.05, "ecd874")
+    lathe(tint("d8900c"), [(0, -.012), (.02, 0), (0, .014)], (.08, -.05, .115), sides=10)
+
+
+def trail_tea():
+    lathe("copper", [(0, 0), (.10, 0), (.14, .05), (.13, .13), (.07, .17), (.05, .175), (0, .18)], sides=36)
+    sweep("copper", [(.12, 0, .07), (.20, 0, .12), (.23, 0, .19)], .018)
+    sweep("oak_dark", [(-.09, 0, .15), (-.10, 0, .24), (0, 0, .28), (.08, 0, .23), (.07, 0, .16)], .016)
+    for k in range(3):
+        leaf((-.17, -.10, .01), k * 1.3 - 1, .12, .06, .03)
+
+
+def pie(at, size, fish=False):
+    with placed(at):
+        lathe(tint("a4642a"), [(0, 0), (size * .8, 0), (size, size * .42), (size * .9, size * .45)], sides=36)
+        lathe(tint("d99a48"), [(size * .9, size * .42), (size * .55, size * .66), (0, size * .72)], sides=36)
+        for i in range(18):
+            a = 2 * pi * i / 18
+            lathe(tint("c08034"), [(0, -size * .09), (size * .10, 0), (0, size * .09)], (size * .94 * math.cos(a), size * .94 * math.sin(a), size * .45), sides=8)
+        if fish:
+            plate(tint("7a3e14"), [(-size * .45, 0), (-size * .1, size * .2), (size * .25, 0), (size * .45, size * .18), (size * .45, -size * .18), (size * .25, 0), (-size * .1, -size * .2)],
+                  size * .08, (0, 0, size * .72), edge=.002)
+        else:
+            for t in (-.3, 0, .3):
+                box(tint("7a3e14"), (size * .09, size * .5, size * .05), (size * t, 0, size * .7), turned(0, 0, -.4), edge=.003)
+
+
+def marsh_pie():
+    pie((0, 0, 0), .20, fish=True)
+
+
+def game_pasties():
+    for x, y, turn in ((-.08, .06, .4), (.09, -.04, -.5), (-.03, -.12, 2.8)):
+        with placed((x, y, 0), turned(0, 0, turn)):
+            half = [(math.cos(a) * .12, math.sin(a) * .095) for a in (pi * i / 14 for i in range(15))]
+            plate(tint("c4802e"), half, .06, (0, 0, .032), edge=.026)
+            for i in range(11):
+                lathe(tint("8a4e1c"), [(0, -.012), (.016, 0), (0, .012)], (-.10 + .02 * i, .004, .035), sides=8)
+
+
+def field_bowl():
+    lathe("oak_dark", [(0, 0), (.08, 0), (.085, .015), (.18, .10), (.19, .13), (.175, .13), (.16, .10), (0, .09)], sides=44)
+    lathe(tint("9a7a2c"), [(0, .108), (.166, .106), (.160, .098)], sides=40)
+    for i in range(34):
+        a, r = i * 2.4, .14 * math.sqrt(i / 34)
+        at = (r * math.cos(a), r * math.sin(a), .118)
+        if i % 3 == 0:
+            box(tint("e8901c"), (.045, .04, .035), at, turned(.3, .2, a), edge=.008)
+        elif i % 3 == 1:
+            lathe(tint("7cb834"), [(0, -.018), (.018, 0), (0, .018)], at, sides=12)
+        else:
+            box(tint("f4ecd0"), (.035, .035, .03), at, turned(.2, .3, a), edge=.01)
+
+
+def hamper(cloth, lid):
+    for i in range(7):
+        k = 1 + .025 * i
+        tube("straw", (0, 0, .03 * i), (0, 0, .03 * i + .027), .16 * k, .14 * k, 32, .008)
+    lathe("oak", [(0, 0), (.15, 0), (0, .02)], sides=32)
+    lathe(tint(cloth), [(0, .24), (.10, .23), (.17, .20), (.20, .14), (.185, .14), (.16, .19), (0, .22)], sides=20)
+    sweep("oak_dark", [(-.18, 0, .19), (-.13, 0, .34), (0, 0, .39), (.13, 0, .34), (.18, 0, .19)], .016)
+    if lid == "herbs":
+        for k in range(6):
+            leaf((-.02, -.06, .235), k * 1.05, .10, .05, .035)
+        lathe(tint("e09a14"), [(0, 0), (.035, .004), (.025, .06), (.014, .07), (0, .072)], (.09, -.02, .215), sides=14)
+    else:
+        lathe(tint("d99a48"), [(0, 0), (.07, .005), (.05, .05), (0, .06)], (-.06, -.04, .23), sides=20)
+        rod("oak", (.06, -.02, .2), (.12, -.07, .32), .012, 10)
+
+
+def snare_lure():
+    for x, y, turn in ((-.07, .03, .3), (.05, -.04, -.5), (.02, .07, 1.4)):
+        with placed((x, y, .045), turned(0, 0, turn)):
+            lathe(tint("c4702c"), [(0, -.13), (.018, -.09), (.045, .02), (.038, .09), (0, .11)], turn=Y90, sides=20)
+            leaf((.10, 0, 0), 0, .09, .05, .05)
+    sweep("rope", [(.02 + .10 * math.cos(a), .10 * math.sin(a) * .9, .05 + .03 * math.cos(a * 2)) for a in (i * pi / 16 for i in range(32))], .008, closed=True)
+    lathe(tint("e09a14"), [(0, 0), (.05, .004), (.03, .02), (0, .024)], (.13, -.10, 0), sides=16)
+
+
 def plain(build, *more):
     return partial(build, *more), 0, False
 
 
 GOODS = {"washed_iron_ore": plain(ore, "6e3020", 3), "washed_copper_ore": plain(ore, "2c6a58", 4), "ore_mud": plain(mud), "casting_salt": plain(salt),
          "barley_bread": plain(bread), "barley_pottage": plain(bowl), "small_beer": plain(tankard, "c98a2c", .22), "strong_ale": plain(tankard, "5a2c12", .28),
-         "raw_meat": plain(ham, "701a20", "e8c9b4", False), "smoked_meat": plain(ham, "42180e", "a8643a", True), "speed_spring": plain(spring)}
+         "raw_meat": plain(ham, "701a20", "e8c9b4", False), "smoked_meat": plain(ham, "42180e", "a8643a", True), "speed_spring": plain(spring),
+         "seed_tray": plain(seed_tray), "compost": plain(compost), "pea": plain(pea), "squash": plain(squash), "turnip": plain(turnip), "egg": plain(egg), "honey": plain(honey), "trout": plain(trout), "curd": plain(curd), "whey": plain(whey), "whey_cup": plain(whey_cup), "trail_tea": plain(trail_tea), "marsh_pie": plain(marsh_pie), "field_bowl": plain(field_bowl), "game_pasties": plain(game_pasties), "snare_lure": plain(snare_lure),
+         "milk": plain(jug, "f8f4e8"), "road_hamper": plain(hamper, "c8b896", "bread"), "ward_hamper": plain(hamper, "e8e4da", "herbs")}

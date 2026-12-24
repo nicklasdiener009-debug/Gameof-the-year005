@@ -346,5 +346,17 @@
    }
   ],
   "changes": "made from our own surface oak: weathered grey"
+ },
+ "leaf": {
+  "metres": 1.1,
+  "sources": [
+   {
+    "name": "Wood060",
+    "from": "ambientCG",
+    "page": "https://ambientcg.com/a/Wood060",
+    "licence": "CC0-1.0"
+   }
+  ],
+  "changes": "made from our own surface oak_dark: green-grey, for old shingles; made bright leaf green from the painted oak"
  }
 }
