@@ -49,6 +49,7 @@ mod village;
 mod walls;
 mod watch;
 mod ways;
+mod wharf;
 mod wild;
 
 pub use arrows::Arrow;
@@ -85,6 +86,7 @@ use sites::Sites;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 pub use village::{VillageGood, VillageView, Villages};
+pub use wharf::Book;
 
 /// What a loaded world can't be: damaged, or made with something that no longer exists.
 pub type LoadError = String;
