@@ -496,10 +496,48 @@ fn early_tiers() -> Content {
     c
 }
 
-fn play(seed: u64, commands: usize) -> Played {
+const MILL_SEED: u64 = 172;
+
+/// One random game resumes just before a safety pin trips. In a random layout a
+/// mill rarely gets a shaft, a load and enough fuel to break its pin together.
+/// Leave the repair to the players so it goes through the command log and both replays.
+fn strained_mill() -> World {
+    let mut c = early_tiers();
+    // easy_content makes every other machine free of drive, in name order.
+    let hearth = c.find_machine("hearth").unwrap();
+    c.machines[usize::from(hearth.0)].power_w = real_content().machine(hearth).unwrap().power_w;
+    let mut w = world(c);
+    w.apply(&started(1)).unwrap();
+    let me = w.apply(&join(NAMES[0].0, NAMES[0].1)).unwrap().unwrap();
+    let mut g = Game { w, me };
+    g.conjure(&["plank", "iron_bar", "nail", "timber_beam", "peg", "iron_strap", "limestone", "barley", "iron_ore"]);
+    for id in ["first_tools", "the_first_field", "fire_and_iron"] {
+        let unlock = g.unlock(id);
+        for (item, amount) in g.w.progress().wants(g.w.content(), TeamId(0), Goal::Unlock(unlock)).unwrap() {
+            g.act(PlayerCommand::GiveForUnlock { unlock, item, amount });
+        }
+    }
+    let at = g.pos();
+    let furnace = g.place("hearth", at.x - 6000, at.z + 6000, 0);
+    let mill = g.place("horse_mill", at.x + 6000, at.z + 6000, 0);
+    g.connect("shaft_1", port(mill, 1), port(furnace, 3));
+    g.act(PlayerCommand::SetRecipe { entity: furnace, recipe: Some(g.recipe("iron_bar")) });
+    g.act(PlayerCommand::Put { entity: furnace, item: g.item("iron_ore"), amount: 30 });
+    g.act(PlayerCommand::Put { entity: mill, item: g.item("barley"), amount: 10 });
+    // The pin trips only after the limit is exceeded. Save under load so the
+    // trip, repair and further fuel use have to happen during random play.
+    let seconds = g.w.content().balance["pin_breaks_after_seconds"];
+    g.run(u32::try_from(seconds).unwrap() * ff_base::STEPS_PER_SECOND as u32);
+    let power = g.w.factory().view(g.w.content(), furnace).unwrap().power_pct;
+    assert!((1..100).contains(&power));
+    g.assert_balanced();
+    loaded(&g.w, &g.w.sections()).unwrap()
+}
+
+fn play(seed: u64, commands: usize, mut w: World) -> Played {
     let mut rng = Rng::new(seed, "players");
-    let mut w = world(early_tiers());
     let mut mirror = Mirror::new(&w);
+    mirror.start(&w);
     let mut p = Played {
         log: vec![],
         hashes: BTreeMap::new(),
@@ -508,7 +546,7 @@ fn play(seed: u64, commands: usize) -> Played {
         end: w.clone(),
     };
     let first = NAMES.iter().map(|(name, team)| join(name, *team));
-    let mut waiting: Vec<Command> = std::iter::once(started(1)).chain(first).rev().collect();
+    let mut waiting: Vec<Command> = std::iter::once(started(w.epoch() + 1)).chain(first).rev().collect();
     let mut changes = vec![];
     while p.log.len() < commands {
         let command = waiting.pop().or_else(|| match rng.below(400) {
@@ -557,8 +595,7 @@ fn play(seed: u64, commands: usize) -> Played {
 }
 
 /// Does the same again. Saves and loads now and then when asked to.
-fn again(p: &Played, saves: Option<u64>) -> World {
-    let mut w = world(early_tiers());
+fn again(p: &Played, saves: Option<u64>, mut w: World) -> World {
     let mut rng = saves.map(|seed| Rng::new(seed, "saves"));
     for (n, (step, command, answer)) in p.log.iter().enumerate() {
         loop {
@@ -586,7 +623,8 @@ fn again(p: &Played, saves: Option<u64>) -> World {
 /// Gives back which commands were carried out, and what machines have extracted, made, used
 /// and burnt.
 fn check(seed: u64, commands: usize) -> (BTreeSet<String>, [u64; 4]) {
-    let p = play(seed, commands);
+    let start = if seed == MILL_SEED { strained_mill() } else { world(early_tiers()) };
+    let p = play(seed, commands, start.clone());
     let good: u32 = p.done.values().sum();
     println!(
         "seed {seed}: {} commands, {good} done, {} steps, {} built things and {} parcels at the end\n{:?}\n{:?}",
@@ -597,12 +635,19 @@ fn check(seed: u64, commands: usize) -> (BTreeSet<String>, [u64; 4]) {
         p.done,
         p.refused
     );
-    let flows = p.end.factory().flows().values();
-    let sum = flows.fold([0; 4], |s, f| [s[0] + f.extracted, s[1] + f.made, s[2] + f.used, s[3] + f.burnt]);
+    // Only work during the random game counts, even when resuming a fed mill.
+    let totals = |w: &World| {
+        w.factory()
+            .flows()
+            .values()
+            .fold([0; 4], |s, f| [s[0] + f.extracted, s[1] + f.made, s[2] + f.used, s[3] + f.burnt])
+    };
+    let (before, after) = (totals(&start), totals(&p.end));
+    let sum = std::array::from_fn(|i| after[i] - before[i]);
     println!("extracted, made, used and burnt by machines: {sum:?}");
     let end = p.end.sections();
-    assert!(again(&p, None).sections() == end, "a replay ends differently");
-    assert!(again(&p, Some(seed)).sections() == end, "saving and loading made a difference");
+    assert!(again(&p, None, start.clone()).sections() == end, "a replay ends differently");
+    assert!(again(&p, Some(seed), start).sections() == end, "saving and loading made a difference");
     (p.done.into_keys().collect(), sum)
 }
 
@@ -611,7 +656,7 @@ fn whatever_players_do() {
     // Every kind of command and of machine work must happen. No single game has all of it for
     // sure, and which one has changes with every number in the content. So a few may share it.
     let (mut done, mut worked) = (BTreeSet::new(), [0; 4]);
-    for seed in [172, 197, 214].into_iter().chain(108..129) {
+    for seed in [MILL_SEED, 197, 214].into_iter().chain(108..129) {
         let (more, sum) = check(seed, 15_000);
         done.extend(more);
         worked.iter_mut().zip(sum).for_each(|(all, n)| *all += n);

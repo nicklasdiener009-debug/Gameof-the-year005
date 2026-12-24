@@ -575,8 +575,10 @@ fn a_mark_set_on_the_map_is_the_others_too_and_no_strangers() {
     let stranger = g.stage.join("Cy", 1);
     g.open(0, Screen::Map);
     g.open(1, Screen::Map);
-    g.run(90);
     let map = |g: &mut Game, who| g.ask(who, json!({"ask": "map"}));
+    g.until("both team lists", |g| {
+        (0..2).all(|who| map(g, who)["team"].as_array().is_some_and(|team| !team.is_empty()))
+    });
     // Each sees the other by name, and only the own team.
     for (who, other) in [(0, "Bob"), (1, "Ada")] {
         let team = map(&mut g, who)["team"].clone();
@@ -594,10 +596,15 @@ fn a_mark_set_on_the_map_is_the_others_too_and_no_strangers() {
         }
     };
     press(&mut g, 0, at);
-    g.run(60);
+    // TeamMap reaches the clients independently. Both must see the mark before
+    // an empty list can mean that the removal has arrived.
+    g.until("mark on both maps", |g| {
+        (0..2).all(|who| map(g, who)["marks"].as_array().is_some_and(|marks| !marks.is_empty()))
+    });
     let marks = map(&mut g, 1)["marks"].clone();
     assert_eq!(marks.as_array().unwrap().len(), 1, "{marks}");
     assert_eq!(marks[0]["kind"], "meet");
+    assert_eq!(map(&mut g, 0)["marks"], marks);
     let theirs = g.ask_stranger(stranger);
     assert_eq!(theirs["marks"], json!([]));
     assert_eq!(theirs["team"], json!([]));
@@ -610,12 +617,13 @@ fn a_mark_set_on_the_map_is_the_others_too_and_no_strangers() {
     let points_per_metre = 90.0 / (mark["x"].as_f64().unwrap() - ada["x"].as_f64().unwrap()) as f32;
     let on = bob + egui::vec2(far("x", &mark), -far("z", &mark)) * points_per_metre;
     press(&mut g, 1, on);
-    g.run(60);
+    g.until("mark removed from both maps", |g| (0..2).all(|who| map(g, who)["marks"] == json!([])));
     assert_eq!(map(&mut g, 0)["marks"], json!([]));
+    assert_eq!(map(&mut g, 1)["marks"], json!([]));
     // What the team built is on the map, however it got there.
     ["braced_frame", "cut_stone", "gear_shaft", "rope"].iter().for_each(|i| g.stage.conjure(0, &[i]));
     g.put_up("cart_stop", 11_000);
-    g.run(400);
+    g.until("cart stop on the other map", |g| map(g, 1)["built"].as_array().is_some_and(|built| !built.is_empty()));
     assert!(!map(&mut g, 1)["built"].as_array().unwrap().is_empty());
     assert_eq!(g.ask_stranger(stranger)["built"], json!([]));
 }
