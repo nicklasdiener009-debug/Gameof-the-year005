@@ -1,0 +1,28 @@
+{
+	"about": "The machines that show their state, to film: make.py act --script=unreal/Data/new_machines.json. A clamp burns and is opened towards the end, a waste-heat forge stands against a hearth that runs, a cold tunnel oven and an empty glasshouse stand behind. `yard` and `do` are explained in factory.json and act.json.",
+	"seconds": 30,
+	"yard": {
+		"ahead": 84,
+		"steps": [
+			{ "build": "charcoal_clamp", "as": "clamp", "east": -8, "north": 10 },
+			{ "recipe": "clamp_charcoal", "in": "clamp" },
+			{ "build": "hearth", "as": "hearth", "east": 2, "north": 10 },
+			{ "build": "waste_heat_forge", "as": "forge", "east": 8, "north": 10 },
+			{ "recipe": "iron_bar", "in": "hearth" },
+			{ "recipe": "heat_nail", "in": "forge" },
+			{ "build": "tunnel_oven", "east": -6, "north": 28 },
+			{ "build": "glasshouse", "east": 8, "north": 28 },
+			{ "go": true, "east": -8, "north": 3 },
+			{ "put": "oak_log", "in": "clamp", "amount": 30 },
+			{ "put": "clay", "in": "clamp", "amount": 4 },
+			{ "go": true, "east": 0, "north": 0 }
+		]
+	},
+	"do": [
+		{ "at": 0, "for": 2, "turn": -30 },
+		{ "at": 4, "for": 4, "turn": 55 },
+		{ "at": 10, "for": 3, "turn": -55 },
+		{ "at": 20, "for": 4, "turn": 30, "up": 6 },
+		{ "at": 24, "for": 6, "forward": 0.6 }
+	]
+}
