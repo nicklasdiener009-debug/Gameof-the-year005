@@ -16,7 +16,7 @@ pub(crate) struct Travel {
 
 wire_struct! {
     /// What a trip to an expedition has brought, for a player who is not back yet to hear of it.
-    pub struct Homecoming { pub goods: Goods, pub learnt: Vec<UnlockId> }
+    pub struct Homecoming { pub goods: Goods, pub learnt: Vec<UnlockId>, pub places: u8 }
 }
 
 /// Nobody is told of more kinds; the dearest come first.
@@ -59,7 +59,8 @@ impl World {
         goods.sort_by_key(|&(item, n)| (std::cmp::Reverse(worth(item, n)), item));
         let goods = goods.into_iter().map(|(item, n)| (item, u32::try_from(n).unwrap_or(u32::MAX)));
         let goods = goods.take(MOST_TOLD).collect();
-        self.tell(player, Event::BroughtHome { goods, learnt: home.learnt.into_iter().take(MOST_TOLD).collect() });
+        let learnt = home.learnt.into_iter().take(MOST_TOLD).collect();
+        self.tell(player, Event::BroughtHome { goods, learnt, places: home.places });
     }
 
     /// Send pending opens only after flushing the command log.
@@ -137,6 +138,7 @@ impl World {
         let Some(t) = &mut self.travel else { return Ok(()) };
         let Some((id, away)) = t.trips.travellers().find(|(_, a)| a.trip == trip) else { return Ok(()) };
         let (sent, mut goods) = (away.goods.clone(), goods.clone());
+        let places = self.read_maps(id, &mut goods);
         let learnt = self.read_drawings(id, &mut goods);
         let goods = &goods;
         let Some(t) = &mut self.travel else { return Ok(()) };
@@ -153,8 +155,8 @@ impl World {
         let more = |(i, n): (&ItemId, &u64)| Some((*i, n.saturating_sub(sent.get(i).copied().unwrap_or(0))));
         let gain: Goods = goods.iter().filter_map(more).filter(|(_, n)| *n > 0).collect();
         let raid = self.hours.raids.away_in(id);
-        if raid.is_none() && !(gain.is_empty() && learnt.is_empty()) {
-            self.homecomings.insert(id, Homecoming { goods: gain.clone(), learnt });
+        if raid.is_none() && !(gain.is_empty() && learnt.is_empty() && places == 0) {
+            self.homecomings.insert(id, Homecoming { goods: gain.clone(), learnt, places });
         }
         let raid = raid.filter(|_| !gain.is_empty());
         if let Some(raid) = raid {

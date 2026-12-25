@@ -4,6 +4,7 @@
   {"id": "expedition_most_players", "value": 24, "unit": "count", "min": 1, "max": 64},
   {"id": "expedition_first_exit_seconds", "value": 180, "unit": "seconds", "min": 0, "max": 900, "note": "The exits are shut until then."},
   {"id": "expedition_exit_seconds", "value": 10, "unit": "seconds", "min": 1, "max": 60, "note": "Standing still at the exit. A step or a hit begins it anew."},
+  {"id": "expedition_map_places", "value": 4, "unit": "count", "min": 1, "max": 20, "note": "So many places that a team has not been to does one survey map put on its map."},
   {"id": "expedition_pocket_slots", "value": 2, "unit": "slots", "min": 0, "max": 8, "note": "What lies in it comes home also after dying. Key parts don't go in."},
   {"id": "expedition_pocket_after_hit_seconds", "value": 10, "unit": "seconds", "min": 0, "max": 60, "note": "Nothing goes into the pocket so soon after a hit."},
   {"id": "expedition_body_stays_seconds", "value": 120, "unit": "seconds", "min": 30, "max": 600, "note": "After a lost connection. Then it counts as dying there."},

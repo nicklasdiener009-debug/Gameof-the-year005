@@ -50,10 +50,10 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         Event::WasReal { .. } => json!({"what": "was_real"}),
         Event::CartRobbed { .. } => json!({"what": "cart_robbed"}),
         Event::TripOver { out } => json!({"what": if *out { "trip_home" } else { "trip_lost" }}),
-        Event::BroughtHome { goods, learnt } => {
+        Event::BroughtHome { goods, learnt, places } => {
             let goods: Vec<Value> = goods.iter().map(|(id, n)| json!({"item": item(id), "amount": n})).collect();
             let learnt: Vec<&str> = learnt.iter().filter_map(|u| content.unlock(*u)).map(|u| &*u.id).collect();
-            json!({"what": "brought_home", "goods": goods, "learnt": learnt})
+            json!({"what": "brought_home", "goods": goods, "learnt": learnt, "places": places})
         }
         Event::Danger { hunted: true, .. } => json!({"what": "hunted"}),
         Event::Danger { level, .. } => json!({"what": if *level > 1 { "danger_high" } else { "danger" }}),

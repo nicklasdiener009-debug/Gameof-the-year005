@@ -236,6 +236,9 @@ wire_enum! {
         /// Told to a round before a group of this team is admitted: how far the team is at home, and which of the goods
         /// that lie in chests it can make. Chests hold things for the team that opens them.
         33 TeamAhead { team: TeamId, stage: StageId, makes: Vec<ItemId> },
+        /// Told to a round before a group of this team is admitted: the kinds of things that its players have asked
+        /// for at the gate, as the loot tables count them, from 1.
+        34 TeamWants { team: TeamId, kinds: Vec<u8> },
     }
 }
 

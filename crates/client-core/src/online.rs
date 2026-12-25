@@ -270,6 +270,8 @@ pub struct Online {
     home: (Arc<Map>, StateHash),
     pub rounds: Vec<(Arc<Map>, StateHash)>,
     pub selected: usize,
+    /// The kind of thing asked for at the gate, see `ClientMessage::Ready`.
+    pub wants: u8,
     /// Of the last `Welcome`.
     world: Option<u64>,
     /// The server has sent us to another of its worlds.
@@ -352,6 +354,7 @@ impl Online {
             home: (view.land.clone(), StateHash::of(&view.land.to_pack())),
             rounds: vec![],
             selected: 0,
+            wants: 0,
             world: None,
             crossing: false,
             line: None,
@@ -393,7 +396,7 @@ impl Online {
     pub fn ready(&mut self, yes: bool) {
         let map = self.rounds.get(self.selected).map_or(StateHash([0; 16]), |r| r.1);
         if self.phase == Phase::Playing {
-            self.put(&ClientMessage::Ready { yes, map });
+            self.put(&ClientMessage::Ready { yes, map, wants: self.wants });
         }
     }
 

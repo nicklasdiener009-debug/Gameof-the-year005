@@ -3,7 +3,7 @@
 mod common;
 use common::*;
 use ff_api::*;
-use ff_content::{Content, How, ItemId, DRAWING};
+use ff_content::{Content, How, ItemId, DRAWING, SURVEY_MAP};
 use ff_terrain::{Blocks, Map, Pack, Place, Spot};
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet};
@@ -257,10 +257,75 @@ fn a_trip_that_found_something_is_told_once_after_coming_home() {
         assert_eq!(told(&mut w), []);
         w.apply(&join("Ada", 0)).unwrap();
         let all = told(&mut w);
-        let gain = Event::BroughtHome { goods: vec![(nail, 3)], learnt: vec![] };
+        let gain = Event::BroughtHome { goods: vec![(nail, 3)], learnt: vec![], places: 0 };
         assert_eq!(all, if n > 0 { vec![gain] } else { vec![] });
         w.apply(&leave(ada)).unwrap();
         w.apply(&join("Ada", 0)).unwrap();
         assert_eq!(told(&mut w), []);
     }
+}
+
+/// What a team asks for at the gate lies in more of its chests, and nothing else changes for the other team.
+#[test]
+fn a_commission_makes_its_kind_likelier() {
+    let content = real_content();
+    let loot = content.expedition_loot().unwrap();
+    let paper = 1 + loot.kinds().iter().position(|k| k == "paper").unwrap() as u8;
+    let map = content.find_item(SURVEY_MAP).unwrap();
+    let maps = |w: &World, id| seen(w, id).values().flatten().filter(|s| s.item == map).count();
+    let mut found = [0; 3];
+    for seed in 0..20 {
+        let (mut w, [ada, bo]) = round(seed, ["walls", "walls"], |_, _| true);
+        found[0] += maps(&w, ada);
+        let others = seen(&w, bo);
+        let wants = |kinds| ServerCommand::TeamWants { team: TeamId(0), kinds };
+        assert!(w.apply(&Command::Server { command: wants(vec![9]) }).is_err());
+        server(&mut w, wants(vec![paper]));
+        w = checked(&w);
+        found[1] += maps(&w, ada);
+        found[2] += 1;
+        assert_eq!(seen(&w, bo), others);
+    }
+    // 30% of the best chests, and half as much again
+    let all = found[2] * CHESTS;
+    assert!((all / 4..all * 35 / 100).contains(&found[0]) && found[1] > found[0] * 13 / 10, "{found:?}");
+}
+
+#[test]
+fn a_survey_map_shows_places_nobody_has_been_to() {
+    let content = Arc::new(real_content());
+    let map = Map::test_map(&content);
+    let home = map.start(TeamId(0));
+    let mut pack = Pack::read(&map.to_pack()).unwrap();
+    pack.places.retain(|p| !["ruin", "village"].contains(&p.kind.as_str()));
+    let ruins = (1..=6).map(|n| Place { kind: "ruin".into(), x: home.x, z: home.z + 1000 * n });
+    pack.places.extend(ruins);
+    let map = Arc::new(Map::from_pack(&content, &pack.write()).unwrap());
+    let survey = content.find_item(SURVEY_MAP).unwrap();
+    let mut w = World::new(content.clone(), map, 5).unwrap();
+    w.apply(&started(1)).unwrap();
+    let ada = w.apply(&join("Ada", 0)).unwrap().unwrap();
+    let all = w.map().places().iter().filter(|p| !["town", "visitor_gate", "raid_camp"].contains(&p.kind.as_str()));
+    let all = all.map(|p| (p.x, p.z)).collect::<BTreeSet<_>>().len();
+    let mut shown = 0;
+    let mut learnt = 0;
+    while learnt == 0 {
+        server(&mut w, ServerCommand::Depart { player: ada, home: 1, host: 2 });
+        let trip = w.trips().unwrap().away(ada).unwrap().trip;
+        server(&mut w, ServerCommand::TripOpened { trip });
+        server(&mut w, ServerCommand::TripEnded { trip, goods: [(survey, 1)].into() });
+        w = checked(&w);
+        w.take_events_with_audience();
+        w.apply(&join("Ada", 0)).unwrap();
+        let home = w.take_events_with_audience().into_iter().find_map(|(_, e)| match e {
+            Event::BroughtHome { goods, learnt, places } => Some((goods, learnt, places)),
+            _ => None,
+        });
+        let (goods, new, places) = home.unwrap();
+        assert_eq!(goods, []);
+        assert!(places <= 4 && (places == 0) != new.is_empty());
+        (shown, learnt) = (shown + usize::from(places), new.len());
+    }
+    assert_eq!(shown, all);
+    assert_eq!(w.team_marks(TeamId(0)).unwrap().found.len(), all);
 }

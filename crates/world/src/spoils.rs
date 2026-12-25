@@ -8,7 +8,7 @@ use crate::guards::{flat, Kind};
 use crate::World;
 use ff_api::{EntityId, Event, PlayerId, Refusal, ServerCommand, Stack, TeamId};
 use ff_base::{wire_struct, Pos, Rng};
-use ff_content::{Content, ItemId, Loot, StageId, UnlockId, DRAWING};
+use ff_content::{Content, ItemId, Loot, StageId, UnlockId, DRAWING, SURVEY_MAP};
 use ff_terrain::Spot;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -98,6 +98,15 @@ impl World {
         Ok(())
     }
 
+    pub(crate) fn team_wants(&mut self, team: TeamId, kinds: &[u8]) -> Result<(), Refusal> {
+        let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
+        if kinds.iter().any(|k| *k == 0 || usize::from(*k) > e.loot.kinds().len()) {
+            return Err(Refusal::Invalid {});
+        }
+        e.wants.entry(team).or_default().extend(kinds);
+        Ok(())
+    }
+
     /// Draws what lies in a chest of this tier for a team. `rare_pct`: how much more likely rare things are.
     fn draw_loot(&self, team: TeamId, tier: u8, rare_pct: u64, rng: &mut Rng) -> Vec<Stack> {
         let Some(e) = &self.expedition else { return vec![] };
@@ -120,8 +129,10 @@ impl World {
             found.insert(item, amount);
         }
         let map = self.map.site(ff_api::SiteId(0)).map_or("", |s| s.id.as_str());
+        let wants = e.wants.get(&team).cloned().unwrap_or_default();
         for rare in e.loot.of(stage, tier).into_iter().flat_map(|c| &c.rare) {
-            let chance = u64::from(rare.chance) * u64::from(e.loot.strength(map, rare.kind)) * rare_pct / 10_000;
+            let pct = u64::from(e.loot.strength(map, rare.kind)) * u64::from(e.loot.asked(&wants, rare.kind));
+            let chance = u64::from(rare.chance) * pct * rare_pct / 1_000_000;
             let hit = rng.below(ALL) < chance;
             let mut at = rng.below(rare.one_of.iter().map(|(.., w)| u64::from(*w)).sum::<u64>().max(1));
             for &(item, amount, weight) in rare.one_of.iter().filter(|_| hit) {
@@ -246,6 +257,23 @@ impl World {
         let Some(cures) = of.and_then(|c| c.rare.iter().find(|r| r.kind == "treatment")) else { return vec![] };
         let (item, ..) = cures.one_of[rng.below(cures.one_of.len() as u64) as usize];
         vec![Stack { item, amount: 1 }]
+    }
+
+    /// Survey maps that somebody brings home: each puts the nearest places that nobody of the team has been to on its
+    /// map, and gives their number. When there is none left, a map is an old drawing.
+    pub(crate) fn read_maps(&mut self, player: PlayerId, goods: &mut BTreeMap<ItemId, u64>) -> u8 {
+        let Some(maps) = self.content.find_item(SURVEY_MAP).and_then(|item| goods.remove(&item)) else { return 0 };
+        let Some(team) = self.players.get(player).map(|p| p.team) else { return 0 };
+        let each = self.number("expedition_map_places", 4) as usize;
+        let mut shown = 0u8;
+        for _ in 0..maps.min(1000) {
+            let new = self.show_places(team, each);
+            shown = shown.saturating_add(new);
+            if let Some(drawing) = self.content.find_item(DRAWING).filter(|_| new == 0) {
+                *goods.entry(drawing).or_default() += 1;
+            }
+        }
+        shown
     }
 
     /// Old drawings that somebody brings home: each teaches the team something it could only find. When there is nothing

@@ -113,8 +113,8 @@ wire_enum! {
         /// before they are sent home.
         74 TripOver { out: bool },
         /// To the player alone, at home after an expedition: what they came back with and did not take along, and what
-        /// old drawings have taught the team.
-        102 BroughtHome { goods: Vec<(ItemId, u32)>, learnt: Vec<UnlockId> },
+        /// old drawings have taught the team, and how many places survey maps have put on its map.
+        102 BroughtHome { goods: Vec<(ItemId, u32)>, learnt: Vec<UnlockId>, places: u8 },
         /// Something rare will come down at this place soon. `kind` is its place in the content.
         64 FindForetold { kind: u16, pos: Pos },
         65 FindFell { kind: u16, pos: Pos },

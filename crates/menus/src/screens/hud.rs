@@ -357,7 +357,8 @@ impl Hud {
         let shown = goods.len().min(HOME_SHOWN);
         let row = |n: usize| n as f32 * HOME_STEP;
         let wide = row(shown).max(340.0) + 36.0;
-        let under = (learnt.len() + usize::from(goods.len() > shown)) as f32 * 22.0;
+        let under =
+            (learnt.len() + usize::from(goods.len() > shown) + usize::from(num(&home["places"]) > 0.0)) as f32 * 22.0;
         let tall = 46.0 + if shown > 0 { HOME_STEP } else { 0.0 } + under + 10.0;
         let place = Rect::from_min_size(pos2(screen.center().x - wide / 2.0, screen.top() + 150.0), vec2(wide, tall));
         kit.look.plate(&p, "leaf", place.expand(4.0));
@@ -386,6 +387,10 @@ impl Hud {
         let mut lines: Vec<(String, Color32)> = vec![];
         if goods.len() > shown {
             lines.push((w.with("hud.home.more", &[("n", &(goods.len() - shown).to_string())]), SOFT));
+        }
+        let places = num(&home["places"]);
+        if places > 0.0 {
+            lines.push((w.with("hud.home.places", &[("n", &w.number(places, 0))]), GOLD));
         }
         for unlock in learnt {
             lines.push((w.with("hud.home.learnt", &[("name", &w.name("unlock", text_of(unlock)))]), GOLD));

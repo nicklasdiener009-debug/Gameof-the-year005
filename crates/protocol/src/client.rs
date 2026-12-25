@@ -47,8 +47,9 @@ messages! {
         8 Swings { list: Vec<Swing> } Lossy 256;
         /// At home: whether this player wants to set off into a round now. `map` is the hash
         /// of the map of the rounds that the client has. It is not saved: whoever comes back
-        /// says it again.
-        9 Ready { yes: bool, map: StateHash } Reliable 32;
+        /// says it again. `wants` is the kind of thing this player asks for out there, as the loot tables count them
+        /// from 1, or 0.
+        9 Ready { yes: bool, map: StateHash, wants: u8 } Reliable 32;
         /// A line of chat for the own team, at most `MOST_SAID_BYTES`. It is no part of the
         /// world: in no log and no save.
         10 Say { text: String } Reliable 1024;

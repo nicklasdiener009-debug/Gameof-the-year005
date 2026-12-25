@@ -311,6 +311,25 @@ impl Client {
         true
     }
 
+    /// The kind of thing this player hopes to find, as the loot tables count them from 1; 0 for none in particular.
+    pub fn wants(&self) -> u8 {
+        if let Source::Online(s) = &self.source {
+            s.wants
+        } else {
+            0
+        }
+    }
+
+    /// Changing it withdraws a previous Ready, as with the destination.
+    pub fn want(&mut self, kind: u8) {
+        if let Source::Online(s) = &mut self.source {
+            if s.wants != kind {
+                s.ready(false);
+                s.wants = kind;
+            }
+        }
+    }
+
     /// The pack the server actually welcomed us onto, also on reconnect.
     fn active_destination(&self) -> u32 {
         let Source::Online(s) = &self.source else { return 0 };

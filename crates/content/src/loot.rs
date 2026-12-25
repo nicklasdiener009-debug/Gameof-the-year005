@@ -2,16 +2,25 @@
 //! things, each kind drawn on its own. What is really in one is drawn by `crates/world/src/spoils.rs`.
 use crate::{Amounts, Content, Form, ItemId, StageId};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The recipes and plans that a chest holds come home as this.
 pub const DRAWING: &str = "old_drawing";
+/// Comes home as places on the map of the team.
+pub const SURVEY_MAP: &str = "survey_map";
 
 #[derive(Deserialize)]
 struct Tables {
     crates: Vec<Row>,
     maps: BTreeMap<String, serde_json::Value>,
     weapon_kinds_pct: BTreeMap<String, u32>,
+    commission: Commission,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+struct Commission {
+    kinds: Vec<String>,
+    chance_pct: u32,
 }
 
 #[derive(Deserialize)]
@@ -20,6 +29,7 @@ struct Row {
     tier: u8,
     one_of: Vec<Choice>,
     recipe_chance_pct: u32,
+    paper_chance_pct: u32,
     special_raw: Option<Kind>,
     machine_part: Option<Kind>,
     treatment: Option<Kind>,
@@ -83,6 +93,7 @@ pub struct Loot {
     crates: BTreeMap<(StageId, u8), Crate>,
     /// How strong each map is in each kind, in percent.
     maps: BTreeMap<String, BTreeMap<String, u32>>,
+    commission: Commission,
 }
 
 impl Loot {
@@ -92,6 +103,21 @@ impl Loot {
 
     pub fn crates(&self) -> impl Iterator<Item = (StageId, u8, &Crate)> {
         self.crates.iter().map(|((stage, tier), c)| (*stage, *tier, c))
+    }
+
+    /// The kinds that a player may ask for before leaving. The first is number 1; 0 stands for none.
+    pub fn kinds(&self) -> &[String] {
+        &self.commission.kinds
+    }
+
+    /// In percent of the usual chance, for a team whose players have asked for these.
+    pub fn asked(&self, wants: &BTreeSet<u8>, kind: &str) -> u32 {
+        let number = self.commission.kinds.iter().zip(1u8..).find(|(k, _)| *k == kind).map(|(_, n)| n);
+        if number.is_some_and(|n| wants.contains(&n)) {
+            self.commission.chance_pct
+        } else {
+            100
+        }
     }
 
     /// In percent of the usual chance. Several maps are parts of the same place, so `map` only has to end in the name.
@@ -126,6 +152,7 @@ impl Content {
                 }
             };
             add("recipe", row.recipe_chance_pct * 100, vec![(DRAWING, 1, 1)]);
+            add("paper", row.paper_chance_pct * 100, vec![(SURVEY_MAP, 1, 1)]);
             if let Some(p) = &row.plan {
                 add("plan", p.chance_pct * 100, vec![(DRAWING, 1, 1)]);
             }
@@ -148,7 +175,7 @@ impl Content {
         }
         let kinds = |v: serde_json::Value| serde_json::from_value(v).ok();
         let maps = tables.maps.into_iter().filter_map(|(name, v)| Some((name, kinds(v)?))).collect();
-        Some(Loot { crates, maps })
+        Some(Loot { crates, maps, commission: tables.commission })
     }
 }
 
@@ -172,6 +199,9 @@ mod tests {
         assert_eq!((best["recipe"], best["plan"], best["key_part"], best["weapon"]), (1, 1, 1, 5));
         assert!(best["special_raw"] > 9 && best["machine_part"] > 1 && best["treatment"] > 3);
         assert!(!of("settlement", 1).contains_key("recipe"));
+        // each kind that somebody can ask for is in the best chest
+        assert_eq!(loot.kinds().iter().filter(|k| best.contains_key(k.as_str())).count(), 8);
+        assert_eq!((loot.asked(&[2].into(), "plan"), loot.asked(&[2].into(), "recipe")), (150, 100));
         assert_eq!((loot.strength("kings_road", "key_part"), loot.strength("sunken_abbey", "recipe")), (0, 200));
         assert_eq!(loot.strength("somewhere", "recipe"), 100);
     }

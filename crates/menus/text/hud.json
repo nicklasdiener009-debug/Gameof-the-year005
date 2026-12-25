@@ -29,6 +29,7 @@
 	"hud.expedition": "Expedition · {time} left",
 	"hud.home": "You brought home",
 	"hud.home.learnt": "An old drawing taught your team: {name}",
+	"hud.home.places": "A survey map put new places on your team's map: {n}",
 	"hud.home.more": "and {n} more",
 	"hud.expedition.danger_1": "The guards look out for you",
 	"hud.expedition.danger_2": "What you carry draws the guards",

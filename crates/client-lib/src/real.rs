@@ -190,6 +190,10 @@ impl Door for Real<'_> {
                 .is_some_and(|i| self.client.select_destination(i));
             return json!({"ok": ok});
         }
+        if wish["do"] == "commission" {
+            self.client.want(wish["kind"].as_u64().and_then(|n| u8::try_from(n).ok()).unwrap_or(0));
+            return json!({"ok": true});
+        }
         if wish["do"] == "set_off" {
             self.client.ready(wish["on"].as_bool().unwrap_or(false));
             return json!({"ok": true});
@@ -223,7 +227,8 @@ fn gate(client: &Client) -> Value {
     let others = party.map_or(0, |p| p.ready.iter().filter(|r| Some(**r) != me).count());
     let why = if !client.has_round_land() { "no_land" } else { party.and_then(|p| p.why.as_ref()).map_or("", word) };
     let (destinations, selected) = client.destinations();
-    json!({"open": client.round_open(), "destinations": destinations, "selected": selected, "ready": ready, "others_ready": others, "why": why})
+    json!({"open": client.round_open(), "destinations": destinations, "selected": selected, "ready": ready, "others_ready": others, "why": why,
+        "kinds": client.content().expedition_loot().map(|l| l.kinds().to_vec()), "wants": client.wants()})
 }
 
 /// The screens know more than the game carries out. The speed lever ends where the machine does,

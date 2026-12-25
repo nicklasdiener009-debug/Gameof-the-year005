@@ -171,6 +171,8 @@ pub struct Guest {
     pub way_told: u64,
     /// Wants to set off, with the hash of the map of the rounds that the client has.
     pub ready: Option<StateHash>,
+    /// What the player asks for out there, see `ClientMessage::Ready`.
+    pub wants: u8,
     /// What the client is to know of the party, and what it was told.
     pub party: Option<ServerMessage>,
     party_told: Option<ServerMessage>,
@@ -445,6 +447,7 @@ impl Guest {
             at: None,
             way_told: 0,
             ready: None,
+            wants: 0,
             party: None,
             party_told: None,
             round_told: None,

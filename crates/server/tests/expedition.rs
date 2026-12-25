@@ -235,7 +235,7 @@ fn goes_out_and_home(name: &str, kill: bool) {
         assert_eq!(t.s.players[ada].notes.iter().filter(|n| out(n)).count(), 1);
     }
     // She hears once what it was good for, also when the server died in between.
-    let gain = Event::BroughtHome { goods: vec![(item, amount)], learnt: vec![] };
+    let gain = Event::BroughtHome { goods: vec![(item, amount)], learnt: vec![], places: 0 };
     let told = |s: &Stage| s.players[ada].notes.iter().filter(|n| matches!(n, Note::Event(e) if *e == gain)).count();
     t.s.until(20, "what she brought", |s| told(s) > 0);
     assert_eq!(told(&t.s), 1);

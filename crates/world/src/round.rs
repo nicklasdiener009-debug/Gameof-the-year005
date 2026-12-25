@@ -1,11 +1,11 @@
 //! One short-lived world. Round owns admission and settlement, Players owns bags.
 use crate::{commands::HAND_REACH_MM, guards, spoils::Spoils, World};
-use ff_api::{Arrival, EntityId, Event, Ground, PlayerId, Refusal, Stack, TripId};
+use ff_api::{Arrival, EntityId, Event, Ground, PlayerId, Refusal, Stack, TeamId, TripId};
 use ff_base::{Bad, Pos, Reader, Wire};
 use ff_content::{Content, ItemId, Loot};
 use ff_expeditions::{Bags, Goods, Outcome, Pile, PileId, Round, Rules, Settle, Size};
 use ff_players::{Bag, Players};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// What lies at one spot: the number it is taken by, where it is, and how much of each item.
@@ -24,6 +24,8 @@ pub(crate) struct Expedition {
     pub loot: Arc<Loot>,
     /// Saved in a section of its own.
     pub spoils: Spoils,
+    /// The kinds of things that the players of each team have asked for. Saved in a section of its own.
+    pub wants: BTreeMap<TeamId, BTreeSet<u8>>,
     /// Those that still stand.
     pub guards: guards::Guards,
     /// What they have in mind, and the danger. Saved in a section of its own.
@@ -82,7 +84,7 @@ impl Expedition {
         {
             return Err(Bad::Value);
         }
-        Ok(Self { round, rules, stock, loot, spoils, guards, alarm: Default::default() })
+        Ok(Self { round, rules, stock, loot, spoils, wants: BTreeMap::new(), guards, alarm: Default::default() })
     }
     pub fn count(&self, mut add: impl FnMut(ItemId, u64, &[u64], &[u64])) {
         for s in self.spoils.open.values().flatten() {
@@ -142,7 +144,16 @@ impl World {
         let guards = self.new_guards();
         let ids: Vec<PlayerId> = guards.keys().copied().collect();
         let alarm = crate::danger::Alarm { chest: self.plain_chest_worth(&loot), ..Default::default() };
-        self.expedition = Some(Expedition { round, rules, stock: BTreeMap::new(), loot, spoils, guards, alarm });
+        self.expedition = Some(Expedition {
+            round,
+            rules,
+            stock: BTreeMap::new(),
+            loot,
+            spoils,
+            wants: BTreeMap::new(),
+            guards,
+            alarm,
+        });
         ids.into_iter().for_each(|id| self.arm_guard(id));
         Ok(())
     }

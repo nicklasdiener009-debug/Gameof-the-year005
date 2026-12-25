@@ -257,12 +257,13 @@ mod tests {
                 ServerCommand::CarryPieces { trip, pieces: vec![Piece { item: ItemId(4), maker: OWN_MAKER, left: 5 }] },
                 &[32, 1, 2, 3, 1, 4, 255, 255, 3, 5],
             ),
+            (ServerCommand::TeamWants { team: TeamId(1), kinds: vec![2, 8] }, &[34, 1, 2, 2, 8]),
             (
                 ServerCommand::TeamAhead { team: TeamId(1), stage: StageId(2), makes: vec![ItemId(3)] },
                 &[33, 1, 2, 1, 3],
             ),
         ]);
-        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 33)]);
+        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 34)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
@@ -365,8 +366,8 @@ mod tests {
             (Event::CartRobbed { cart: EntityId(7), pos }, &[73, 7, 2, 1, 4]),
             (Event::TripOver { out: true }, &[74, 1]),
             (
-                Event::BroughtHome { goods: vec![(ItemId(5), 200)], learnt: vec![UnlockId(7)] },
-                &[102, 1, 5, 200, 1, 1, 7],
+                Event::BroughtHome { goods: vec![(ItemId(5), 200)], learnt: vec![UnlockId(7)], places: 4 },
+                &[102, 1, 5, 200, 1, 1, 7, 4],
             ),
             (Event::Danger { level: 2, hunted: true }, &[87, 2, 1]),
             (Event::FindForetold { kind: 1, pos: Pos::new(1, -1, 2) }, &[64, 1, 2, 1, 4]),
