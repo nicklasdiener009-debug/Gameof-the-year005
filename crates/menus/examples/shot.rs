@@ -4,7 +4,8 @@
 //!
 //! The answers come from the sample game of `ff-screens`. `link` is how the line to the world is doing,
 //! and with `new` the player has never played. `fight=1` is a moment of a fight: winding up from the right,
-//! struck from the left, out of breath.
+//! struck from the left, out of breath. `raid=0` to `raid=3` are moments of a raid, `raid=over` the one after it (with
+//! `game=crates/screens/sample/raid.json`).
 
 use egui::{pos2, Event, PointerButton, Pos2, TextureId};
 use ff_menus::relief::{Shape, Spot};
@@ -193,6 +194,15 @@ fn main() {
     let talk = std::fs::read_to_string(root.join("crates/screens/sample/talk.json")).expect("what was said");
     let talk = serde_json::from_str(&talk).expect("talk");
     let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))), talk, Value::Null, None);
+    // One of the moments of a raid, or with `raid=over` the one right after it.
+    let raid = option("raid=");
+    if let Some(moment) = raid {
+        let made_up = std::fs::read_to_string(root.join("crates/screens/sample/raid_sight.json")).expect("a raid");
+        let made_up: Value = serde_json::from_str(&made_up).expect("a raid");
+        door.2["raid_sight"] = made_up["moments"][moment.parse::<usize>().unwrap_or(0)].clone();
+        door.2["glance"] = Value::Null;
+        door.2["sights"] = made_up["sights"].clone();
+    }
     if option("fight=").is_some() {
         door.4 = Some(Fight {
             player: 1,
@@ -246,6 +256,7 @@ fn main() {
         ("build_copy", "V"),
         ("blueprints", "L"),
         ("map", "M"),
+        ("raid", "K"),
         ("menu", "Escape"),
     ]
     .map(|(a, k)| (a.to_owned(), k.to_owned()))
@@ -276,6 +287,12 @@ fn main() {
     };
     for _ in 0..3 {
         step(&mut menus, &mut door, vec![]);
+    }
+    if raid == Some("over") {
+        door.2["raid_sight"] = Value::Null;
+        for _ in 0..10 {
+            step(&mut menus, &mut door, vec![]);
+        }
     }
     if let Some(news) = option("news=") {
         let news: Vec<Value> = serde_json::from_str(news).expect("a list of news");

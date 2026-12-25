@@ -163,6 +163,8 @@ messages! {
         54 WallStores { list: Vec<WallStoreSeen> } Reliable 32 * 1024;
         /// How the last raid hour went for the own team, once it is over.
         55 RaidReport { report: RaidReport } Reliable 16 * 1024;
+        /// The raid of the own team as this player sees it, whenever that changes, and `None` once it is over.
+        56 RaidSight { sight: Option<RaidSight> } Reliable 1024;
     }
 }
 
@@ -209,6 +211,48 @@ wire_struct! {
         pub bonus_days: u8,
     }
 }
+
+wire_struct! {
+    /// The own team's raid on another. Times are ticks.
+    #[derive(Copy, Default)]
+    pub struct RaidAttack {
+        /// The middle of the raided team's nearest site, at height 0; `None` while it is in another world.
+        pub land: Option<Pos>,
+        /// This player is a raider there now.
+        pub inside: bool,
+        /// They fell in this raid and can't go back.
+        pub fell: bool,
+        /// From when they may go in, or while inside, may leave.
+        pub from: u64,
+        /// The value of what they have taken, and the most they can take in this raid.
+        pub sack: u64,
+        pub most: u64,
+        /// When the key part they pull at comes out.
+        pub pulled: Option<u64>,
+        /// The key part in their hands.
+        pub carries: Option<ItemId>,
+    }
+}
+
+wire_struct! {
+    #[derive(Default)]
+    pub struct RaidSight {
+        pub ends: u64,
+        /// The people of the raided team, empty when they are of another world.
+        pub foes: Vec<String>,
+        pub attack: Option<RaidAttack>,
+        /// The own team is raided, and its key part that is out of its machine.
+        pub raided: bool,
+        pub stolen: Option<ItemId>,
+        /// Where a key part lies, and when it goes back by itself.
+        pub lying: Vec<(Pos, u64)>,
+        /// Damaged walls close by, and what is left of each in percent.
+        pub walls: Vec<(EntityId, u8)>,
+    }
+}
+
+/// So many damaged walls are told at once.
+pub const MOST_WALLS: usize = 16;
 
 wire_struct! {
     /// A deer, boar or hare (`kind` 0, 1, 2). `pos` is between its feet, `heading` in 1/65536 of a turn.
@@ -900,6 +944,13 @@ impl ServerMessage {
                 [&r.lost, &r.won, &r.dropped].iter().all(|l| l.len() <= MOST_LOOT)
                     && r.by.iter().chain(&r.at).all(names)
             }
+            Self::RaidSight { sight } => sight.as_ref().is_none_or(|s| {
+                s.foes.len() <= MOST_FOES
+                    && s.foes.iter().all(|n| n.len() <= LONGEST_NAME_BYTES)
+                    && s.lying.len() <= 2
+                    && s.walls.len() <= MOST_WALLS
+                    && s.walls.iter().all(|w| w.1 <= 100)
+            }),
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }

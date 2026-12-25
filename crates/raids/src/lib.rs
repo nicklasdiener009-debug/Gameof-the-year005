@@ -18,7 +18,7 @@ mod state;
 mod walls;
 
 pub use alarms::{Alarm, Beating, Sign, Standing, Tool, Trick};
-pub use host::{Blow, WallNow};
+pub use host::{Blow, Visit, WallNow};
 pub use rules::Rules;
 pub use signup::{Asking, Opening};
 pub use state::{KeyPart, Outcome, RaidId, Raids, HOURS_PER_DAY};

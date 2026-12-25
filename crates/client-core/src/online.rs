@@ -5,10 +5,10 @@ use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Animal, Cart, Note, Other, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View};
+use crate::view::{AlarmKind, Animal, Cart, Note, Other, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
-use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
+use ff_api::{Box3, EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
 use ff_base::{Pos, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::{Built, Shape};
 use ff_combat::Fighter;
@@ -647,6 +647,16 @@ impl Online {
             ServerMessage::Answers { list } => list.into_iter().for_each(|a| self.answer(view, a)),
             ServerMessage::Events { list } => {
                 for event in &list {
+                    if let Some((kind, thing)) = alarm(event) {
+                        // Raiders hear of the walls they break, too.
+                        let own = view.building.get(thing).is_some_and(|b| b.team == view.team);
+                        let middle = |b: Box3| {
+                            Pos::new(b.low.x.midpoint(b.high.x), b.low.y.midpoint(b.high.y), b.low.z.midpoint(b.high.z))
+                        };
+                        if let Some(space) = view.building.solid(thing).filter(|_| own) {
+                            view.talk.alarm(kind, thing, middle(space));
+                        }
+                    }
                     match *event {
                         ff_api::Event::PartDropped { pos } => view.part_lies = Some(pos),
                         ff_api::Event::PartBack { .. } | ff_api::Event::PartLost { .. } => view.part_lies = None,
@@ -748,6 +758,7 @@ impl Online {
             ServerMessage::EmptyChests { at } => view.empty_chests = at,
             ServerMessage::WallStores { list } => view.wall_stores = list,
             ServerMessage::RaidReport { report } => view.raid_report = Some(report),
+            ServerMessage::RaidSight { sight } => view.raid_sight = sight,
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -927,7 +938,7 @@ impl Online {
         (view.party, view.round) = (None, None);
         view.empty_chests.clear();
         view.wall_stores.clear();
-        view.raid_report = None;
+        (view.raid_report, view.raid_sight) = (None, None);
         self.times.start(step);
         self.heard_us = self.now_us;
         self.lost_abroad_us = None;
@@ -1317,5 +1328,15 @@ fn between<T: Moves + Copy>(places: &VecDeque<(u64, T)>, now: f64) -> Option<Dra
         turn: turn.wrapping_add(turned as i16 as u16),
         look_up,
         is: if part < 0.5 { *a } else { *b },
+    })
+}
+/// What of the news is an alarm at a thing.
+fn alarm(event: &ff_api::Event) -> Option<(AlarmKind, EntityId)> {
+    use ff_api::Event::{AlarmRang, PartStolen, WallAttacked, WallBroken};
+    Some(match *event {
+        WallAttacked { structure } | WallBroken { structure } => (AlarmKind::Wall, structure),
+        AlarmRang { tool, .. } => (AlarmKind::Rang, tool),
+        PartStolen { machine, .. } => (AlarmKind::Stolen, machine),
+        _ => return None,
     })
 }

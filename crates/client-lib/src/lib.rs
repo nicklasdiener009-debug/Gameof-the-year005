@@ -15,6 +15,7 @@ mod lobby;
 mod looks;
 mod news;
 mod prepare;
+mod raid;
 mod real;
 mod router;
 mod shelf;

@@ -18,7 +18,7 @@ use ff_content::{
 use ff_hands::{Section, What};
 use ff_protocol::{
     BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, RaidReport,
-    Swing, TeamCount, TeamNews, WallStoreSeen, LOOK_UP_DEGREES,
+    RaidSight, Swing, TeamCount, TeamNews, WallStoreSeen, LOOK_UP_DEGREES,
 };
 use ff_terrain::Map;
 use std::collections::{BTreeMap, BTreeSet};
@@ -225,9 +225,33 @@ const MOST_LINES: usize = 50;
 /// A place pointed at shows for so long.
 pub const POINT_US: u64 = 12_000_000;
 
-/// What the own team said and pointed at.
+/// Something happened at an own thing that can't wait. In millimetres.
+#[derive(Clone, Copy, Debug)]
+pub struct Alarm {
+    pub kind: AlarmKind,
+    pub thing: EntityId,
+    pub pos: Pos,
+    pub age_us: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AlarmKind {
+    /// A wall is struck or broken.
+    Wall,
+    /// A defence tool rang.
+    Rang,
+    /// The key part was pulled out of this machine.
+    Stolen,
+}
+
+/// An alarm shows in the world for so long.
+const ALARM_US: u64 = 25_000_000;
+const MOST_ALARMS: usize = 8;
+
+/// What the own team said and pointed at, and the alarms at its base.
 #[derive(Default)]
 pub struct Talk {
+    pub alarms: Vec<Alarm>,
     pub lines: Vec<Said>,
     /// At most one for each player: the newest.
     pub points: Vec<Point>,
@@ -252,7 +276,19 @@ impl Talk {
         self.points.push(Point { player, name, pos, age_us: 0 });
     }
 
+    pub fn alarm(&mut self, kind: AlarmKind, thing: EntityId, pos: Pos) {
+        self.alarms.retain(|a| (a.kind, a.thing) != (kind, thing));
+        if self.alarms.len() >= MOST_ALARMS {
+            self.alarms.remove(0);
+        }
+        self.alarms.push(Alarm { kind, thing, pos, age_us: 0 });
+    }
+
     pub fn pass(&mut self, us: u64) {
+        for alarm in &mut self.alarms {
+            alarm.age_us = alarm.age_us.saturating_add(us);
+        }
+        self.alarms.retain(|a| a.age_us < ALARM_US);
         for line in &mut self.lines {
             line.age_us = line.age_us.saturating_add(us);
         }
@@ -365,6 +401,8 @@ pub struct View {
     pub wall_stores: Vec<WallStoreSeen>,
     /// How the last raid hour went, once there has been one.
     pub raid_report: Option<RaidReport>,
+    /// The raid that goes on now, as this player sees it.
+    pub raid_sight: Option<RaidSight>,
     pub notes: Vec<Note>,
     /// Wishes not yet answered, by their numbers.
     pub asked: BTreeMap<u32, PlayerCommand>,
@@ -424,6 +462,7 @@ impl View {
             empty_chests: Vec::new(),
             wall_stores: Vec::new(),
             raid_report: None,
+            raid_sight: None,
             notes: vec![],
             asked: BTreeMap::new(),
             happened: vec![],
@@ -447,7 +486,7 @@ impl View {
         (self.party, self.round) = (None, None);
         self.empty_chests.clear();
         self.wall_stores.clear();
-        self.raid_report = None;
+        (self.raid_report, self.raid_sight) = (None, None);
         self.learned += 1;
     }
 

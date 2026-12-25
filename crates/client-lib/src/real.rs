@@ -6,6 +6,7 @@
 
 use crate::glance;
 use crate::host::{Host, Open};
+use crate::raid;
 use crate::shelf::Shelf;
 use crate::village;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
@@ -71,6 +72,9 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "sights" {
             return sights(self.client);
+        }
+        if question["ask"] == "raid_sight" {
+            return raid::sight(self.client);
         }
         if question["ask"] == "expedition" {
             return self.client.round_times().map_or(Value::Null, |(ends, exits, leaves)| {
@@ -383,6 +387,7 @@ fn sights(client: &Client) -> Value {
         let at = [metres(p.pos.x), metres(p.pos.y), metres(p.pos.z)];
         items.push(json!({"kind": "point", "name": clean(&p.name, LONGEST_NAME), "at": at}));
     }
+    items.extend(raid::signs(client));
     json!({"eye": eye.map(|v| v / 1000.0), "way": way, "items": items})
 }
 
@@ -392,6 +397,11 @@ const MARK_ABOVE_MM: i32 = 2000;
 const LONGEST_TEXT: usize = 300;
 /// Of the name of somebody else on the map.
 const LONGEST_NAME: usize = 24;
+
+/// The name of somebody else, as another computer told it.
+pub(crate) fn name_of(name: &str) -> String {
+    clean(name, LONGEST_NAME)
+}
 
 /// How the line to the world is doing.
 pub(crate) fn link(client: &Client) -> Value {

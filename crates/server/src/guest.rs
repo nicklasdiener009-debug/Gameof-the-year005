@@ -13,9 +13,9 @@ use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
-    OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride, RouteSeen,
-    ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
-    MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
+    OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidAttack, RaidLoot, RaidNews, RaidReport,
+    RaidSight, Ride, RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen,
+    BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -216,6 +216,8 @@ pub struct Guest {
     /// The wall stores of the team and its last raid hour, as last told.
     wall_stores: Vec<WallStoreSeen>,
     raid_report: Option<RaidReport>,
+    /// The raid that goes on, as last told.
+    raid_sight: Option<RaidSight>,
     unlocks: usize,
     told: Option<TeamNews>,
     /// The finds, as it was told.
@@ -316,6 +318,17 @@ fn raid_report(world: &World, team: TeamId) -> Option<RaidReport> {
         bonus_pct,
         bonus_days,
     })
+}
+
+/// The raid that goes on, as this player sees it.
+fn raid_sight(world: &World, player: PlayerId) -> Option<RaidSight> {
+    let s = world.raid_sight(player)?;
+    let attack = s.attack.map(|a| {
+        let ff_world::RaidAttack { land, inside, fell, from, sack, most, pulled, carries } = a;
+        RaidAttack { land, inside, fell, from, sack, most, pulled, carries }
+    });
+    let ff_world::RaidSight { ends, foes, raided, stolen, lying, walls, .. } = s;
+    Some(RaidSight { ends, foes, attack, raided, stolen, lying, walls })
 }
 
 fn old_machines(hunt: Option<&ff_world::Hunt>, at: Option<((i32, i32), u8)>) -> ServerMessage {
@@ -471,6 +484,7 @@ impl Guest {
             empty_chests: Vec::new(),
             wall_stores: Vec::new(),
             raid_report: None,
+            raid_sight: None,
             unlocks: 0,
             told: None,
             old_machines: old_machines(None, None),
@@ -628,6 +642,12 @@ impl Guest {
         if let Some(report) = report {
             self.raid_report = Some(report.clone());
             out.push(ServerMessage::RaidReport { report });
+        }
+        // Before the events, so that both tell of the same moment.
+        let sight = raid_sight(world, self.player);
+        if self.raid_sight != sight {
+            self.raid_sight.clone_from(&sight);
+            out.push(ServerMessage::RaidSight { sight });
         }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));

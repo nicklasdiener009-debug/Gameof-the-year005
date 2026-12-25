@@ -656,7 +656,8 @@ fn used(
     if let Some(entity) = vehicle_at(view, eye, direction) {
         return (Use::GetOn, Some(PlayerCommand::Mount { entity }));
     }
-    if view.part_lies.is_some_and(|at| view.walker.pos.within(at, HAND_REACH_MM)) {
+    let lying = view.raid_sight.iter().flat_map(|s| &s.lying).map(|l| l.0);
+    if view.part_lies.into_iter().chain(lying).any(|at| view.walker.pos.within(at, HAND_REACH_MM)) {
         return (Use::PickUp, Some(PlayerCommand::PickUpPart {}));
     }
     // Only the server knows whether a raid is on, so the wish goes out and it decides.

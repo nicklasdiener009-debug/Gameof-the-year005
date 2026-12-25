@@ -7,6 +7,7 @@ use crate::look::*;
 use crate::screens::fight::FightHud;
 use crate::screens::map;
 use crate::screens::news::News;
+use crate::screens::raid_hud::RaidHud;
 use crate::{Door, Play};
 use egui::{pos2, vec2, Align2, Color32, Id, Painter, Pos2, Rect, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
@@ -33,6 +34,7 @@ pub struct Hud {
     season: Value,
     /// The clock of an expedition, or null at home.
     expedition: Value,
+    raid: RaidHud,
     finds: Value,
     /// The answer to the plan kept on the screen.
     plan: Value,
@@ -70,6 +72,7 @@ impl Hud {
         self.season = door.ask(&json!({"ask": "season"}));
         self.glance = door.ask(&json!({"ask": "glance"}));
         self.expedition = door.ask(&json!({"ask": "expedition"}));
+        self.raid.refresh(door, now);
         self.finds = door.ask(&json!({"ask": "finds"}));
     }
 
@@ -83,11 +86,15 @@ impl Hud {
         self.leaf(&p, kit, play, screen, now);
         self.season(&p, kit, screen);
         self.expedition(&p, kit, screen);
+        let raid = self.raid.show(&p, kit, play, screen, now);
         self.plan(&p, kit, screen);
         super::glance::show(&p, kit, &self.glance, screen);
         hands(&p, kit, play, screen, |foot| self.fight.bars(&p, screen, foot, now));
         self.wounds(&p, kit, play, screen);
-        self.old(&p, kit, screen);
+        // It has the same place, and can wait.
+        if !raid {
+            self.old(&p, kit, screen);
+        }
         if !self.call(&p, kit, screen) {
             self.find(&p, kit, screen);
         }
@@ -117,7 +124,7 @@ impl Hud {
             }
             let kind = text_of(&item["kind"]);
             let colour = match kind {
-                "danger" => BAD,
+                "danger" | "raid_wall" | "raid_alarm" | "raid_stolen" => BAD,
                 "point" => CALM,
                 _ => GOLD,
             };
@@ -132,7 +139,8 @@ impl Hud {
             let metres = kit.words.with("map.metres", &[("n", &kit.words.number(f64::from(far), 0))]);
             let words = format!("{name} · {metres}");
             let size = p.layout_no_wrap(words.clone(), Weight::Medium.font(SMALL), TEXT).size();
-            let mid = pos2(on.x, on.y + 21.0);
+            let half = size.x / 2.0 + 9.0;
+            let mid = pos2(on.x.clamp(screen.left() + half, screen.right() - half), on.y + 21.0);
             let plate = Rect::from_center_size(mid, size + vec2(10.0, 3.0));
             p.rect_filled(plate, 0.0, fine::DEEP.gamma_multiply(0.75));
             kit.write(p, mid, Align2::CENTER_CENTER, &words, SMALL, TEXT, Weight::Medium);

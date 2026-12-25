@@ -1192,6 +1192,68 @@ mod here {
         g.assert_balanced();
     }
 
+    /// Each sees on the screen what is theirs to know: the raider the way there, the pull and the sack,
+    /// the owner what was taken, and both where the part lies. Nobody else sees anything.
+    #[test]
+    fn a_raid_is_seen_by_both_sides() {
+        let (mut g, all) = at_war(&[("Eve", 1), ("Cid", 2)]);
+        assert!(all.iter().all(|p| g.w.raid_sight(*p).is_none()), "no raid, nothing to see");
+        begin(&mut g, &all[..2]);
+        assert_eq!(g.w.raid_sight(all[2]), None);
+        let (a, sight) = (home(&g, 0), g.w.raid_sight(all[1]).unwrap());
+        let attack = sight.attack.unwrap();
+        assert_eq!((sight.foes, attack.land), (vec!["Ada".to_string()], Some(Pos::new(a.x, 0, a.z))));
+        assert!(!attack.inside && attack.from <= g.w.tick() && sight.ends > g.w.tick());
+
+        let (mut g, all, bench, item, a) = with_a_part();
+        let (ada, eve) = (all[0], all[1]);
+        let attack = |g: &Game| g.w.raid_sight(eve).unwrap().attack.unwrap();
+        g.try_as(eve, PlayerCommand::Steal { machine: bench }).unwrap();
+        assert!(attack(&g).inside && attack(&g).pulled.is_some_and(|at| at > g.w.tick()));
+        let seen = g.w.raid_sight(ada).unwrap();
+        assert!(seen.raided && seen.stolen.is_none(), "only an alarm tells the owner before it is out");
+        seconds(&mut g, 5);
+        assert_eq!((attack(&g).pulled, attack(&g).carries), (None, Some(item)));
+        assert_eq!(g.w.raid_sight(ada).unwrap().stolen, Some(item));
+        assert!(g.w.raid_sight(ada).unwrap().lying.is_empty(), "nobody is told where the thief is");
+        g.try_as(eve, PlayerCommand::DropPart {}).unwrap();
+        let lying = g.w.raid_sight(ada).unwrap().lying;
+        assert!(lying.len() == 1 && lying[0].0.within(a, 3000) && lying[0].1 > g.w.tick());
+        assert_eq!(g.w.raid_sight(eve).unwrap().lying, lying);
+        strike_down(&mut g, ada, eve);
+        assert!(attack(&g).fell && !attack(&g).inside);
+        raid_is_over(&mut g);
+        seconds(&mut g, 1);
+        assert!(all.iter().all(|p| g.w.raid_sight(*p).is_none()));
+    }
+
+    /// Whoever is near sees how much of a wall is left, and it only gets less until it breaks.
+    #[test]
+    fn a_wall_shows_how_much_is_left() {
+        let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
+            c.balance.insert("raid_ram_health_1".into(), 40);
+        });
+        g.conjure(&["plank", "peg", "iron_bar"]);
+        let a = home(&g, 0);
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x, a.z + 8000);
+        let mut last = 101;
+        while !g.w.raids().is_broken(wall) {
+            g.try_as(all[1], PlayerCommand::Damage { structure: wall }).unwrap();
+            let walls = |who: usize| g.w.raid_sight(all[who]).unwrap().walls;
+            assert_eq!(walls(0), walls(1));
+            if let [(seen, left)] = walls(0)[..] {
+                assert!(seen == wall && (1..last).contains(&left), "{left} after {last}");
+                last = left;
+            }
+            seconds(&mut g, 1);
+        }
+        assert!(last < 101, "it took more than one blow");
+        assert!(g.w.raid_sight(all[0]).unwrap().walls.is_empty(), "what is broken is seen anyway");
+        assert_eq!(g.w.raid_sight(all[1]).unwrap().attack.unwrap().sack, 0);
+    }
+
     #[test]
     fn no_part_is_handed_through_a_wall() {
         let (mut g, all, bench, _, a) = with_a_part_and(|g, a| {
