@@ -40,6 +40,8 @@ namespace FFPerson
 		bool bHasThing = false;       // what the hands are at stands in this box
 		double Low[3] = {}, High[3] = {};
 		double RungsFrom = 0;         // height of the ladder's foot
+		bool bMeets = false;          // somebody is near whom they look at now and then, with the eyes here
+		double EyesX = 0, EyesY = 0, EyesZ = 0;
 		Fighting Fight;
 	};
 
@@ -128,7 +130,7 @@ namespace FFPerson
 		Vec HipRest, HipRestSpeed;
 		float Settle = 14;
 		Follow<Vec> Leaning, Lead;
-		Follow<float> Base, YawLag, Dip;
+		Follow<float> Base, YawLag, Dip, Gaze, GazeUp;
 		float HipsWay = 0, Level = 1, Short = 0, Life = 0, Sway = 0;
 		std::array<Quat, Keys> Extra;
 		std::array<std::array<Place, 2>, 2> ClipFeet;  // left, right: foot and ball

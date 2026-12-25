@@ -168,6 +168,36 @@ namespace FFVillage
 	/// Seconds to get up to speed, and to turn to where one goes next.
 	constexpr double Ramp = 0.5, Turns = 1.2;
 
+	/// What they wear over the worker's clothes, in the order of the models that AFFPeople loads.
+	enum class Folk : int { Hat, Straw, Headcloth, Coif, Hood, Cape, Shawl, Skirt, Basket, Bundle, Hair, Bun, Many };
+	/// Dyes of wool and linen; after them come the colours of hair.
+	constexpr int Dyes = 8, Hairs = 5;
+	struct Clothes
+	{
+		int Head, Back, Hips; // a `Folk`, or -1: the worker's cap, nothing, nothing
+		int Dye[3];           // of each of them
+		double Tall;          // against the worker
+	};
+
+	inline Clothes ClothesOf(uint32_t Place, uint32_t Who)
+	{
+		constexpr int Heads[] = {int(Folk::Hat), int(Folk::Headcloth), int(Folk::Hair), int(Folk::Hood), int(Folk::Bun), int(Folk::Straw), int(Folk::Coif), -1};
+		constexpr int Backs[] = {-1, int(Folk::Cape), int(Folk::Basket), int(Folk::Shawl), int(Folk::Bundle)};
+		Clothes Is;
+		// Eight and five have no common part, so nobody of one place is like another before the forty-first.
+		Is.Head = Heads[(Place + Who) % 8];
+		Is.Back = Backs[(Place * 3 + Who) % 5];
+		if (Is.Head == int(Folk::Hood) && Is.Back != int(Folk::Bundle)) { Is.Back = -1; }
+		const bool bSkirt = Is.Head == int(Folk::Headcloth) || Is.Head == int(Folk::Coif) || Is.Head == int(Folk::Bun) || (Is.Head == int(Folk::Hood) && Who % 2);
+		Is.Hips = bSkirt ? int(Folk::Skirt) : -1;
+		const bool bHair = Is.Head == int(Folk::Hair) || Is.Head == int(Folk::Bun);
+		Is.Dye[0] = bHair ? Dyes + int((Place + Who / 3) % Hairs) : int((Place + Who + Who / 8 * 3) % Dyes);
+		Is.Dye[1] = int((Place + Who * 3 + 2) % Dyes);
+		Is.Dye[2] = int((Place * 5 + Who * 5 + 5) % Dyes);
+		Is.Tall = 0.94 + 0.09 * FFAnimal::Chance(Place, Who, 40);
+		return Is;
+	}
+
 	inline double SpeedOf(uint32_t Place, uint32_t Who) { return 0.9 + 0.4 * FFAnimal::Chance(Place, Who, 1); }
 
 	/// The round of the day. `Time` is the clock that everybody shares, in seconds; `Place` tells one village from the

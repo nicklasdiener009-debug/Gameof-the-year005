@@ -66,3 +66,16 @@ talk; at night they go into the houses, and one keeps watch. All of it still com
 the hour of the sky, so nothing is sent. They leave and join a round only where it begins, so nobody jumps. Villages, town
 and farmsteads have geese, sheep and dogs that belong to nobody. `test_people.py` holds the evening ways and the pens
 against the walls. Birds (`FFFlocks.h`) are made the same way, but whether crows were frightened is each player's own.
+
+**2026-12-25, villagers have clothes of their own.** Over the worker's body they wear hats, headcloths, coifs, hoods,
+capes, shawls, skirts, baskets and bundles in eight dyes, or short hair or a knot in five colours, and they are of
+different height. `FFVillage::ClothesOf` chooses by the place and the number, so that no two of one place are alike and
+everybody sees the same. The pieces are fitted to the body in every step of the walk, not only at rest. Nobody crouches in
+a skirt. Who chose to go without a cap has hair, near and far. Threads and hairs are worked out in the material from where a
+point lies on the body at rest: no picture to load, and they fade before they get finer than a pixel.
+
+**2026-12-25, villagers look at who comes near.** The head goes first, then neck and chest, for a while and then back to
+what they were at; less often at work, and never at who is behind them. Each player's own picture, no rule knows it.
+
+**2026-12-25, who isn't in the newest list of wild game is gone.** The server sends one empty list after the last one left,
+so a shot animal falls at once and not half a second later. Who was told of may go 20 m farther before they leave the list.

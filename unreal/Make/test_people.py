@@ -229,6 +229,15 @@ class People(unittest.TestCase):
         self.assertGreater(got["unlike"], 0.05, "two people look the same way all the time")
         self.assertLess(got["slide"], 0.02)
 
+    def test_they_look_at_who_comes_near(self):
+        for rate in (30, 144):
+            got = self.measured("meets", rate)
+            self.assertTrue(0.4 < got["at"] < 0.95, f"looks at them {got['at']:.0%} of the time")
+            self.assertGreater(got["walks"], 0.3, "not while walking")
+            self.assertLess(got["most"], 1.3)
+            self.assertLess(got["fast"], 6, "the head jerks round (radians a second)")
+            self.assertLess(got["behind"], 0.5, "an owl")
+
     def test_hands_go_to_the_machine(self):
         got = self.measured("reach")
         self.assertAlmostEqual(got["ahead"], 0.5, delta=0.15)
@@ -382,6 +391,7 @@ class Villagers(unittest.TestCase):
             for part in (got, got["day"]):
                 self.assertLess(part["fastest"], 1.31, "faster than a walk, or a jump")
                 self.assertLess(part["turning"], 4.5, "turns at once (radians a second)")
+            self.assertEqual(got["alike"], 0, f"{kind}: two wear the same")
             many = len(got["rounds"])
             self.assertEqual((got["day"]["noon"], got["day"]["night"]), (many, 1), "out by day, and only the watch by night")
             self.assertGreaterEqual(got["day"]["talk"], (many - 1) * 2 // 3, "together in the evening")

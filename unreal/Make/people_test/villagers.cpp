@@ -72,6 +72,22 @@ int main()
 			Talk += !Late.bGone && !Late.bWalks && std::hypot(Late.East, Late.North) < 3.0;
 		}
 		std::printf("], \"day\": {\"fastest\": %f, \"turning\": %f, \"noon\": %d, \"talk\": %d, \"night\": %d}", DayFastest, DayTurning, Noon, Talk, Night);
+		int Alike = 0;
+		for (uint32_t Place = 1; Place < 40; ++Place)
+		{
+			for (int A = 0; A < Count(Kind); ++A)
+			{
+				const Clothes One = ClothesOf(Place, uint32_t(A));
+				// Nothing under a hood's cape, and no cap under anything.
+				Alike += One.Head == int(Folk::Hood) && One.Back >= 0 && One.Back != int(Folk::Bundle);
+				for (int B = 0; B < A; ++B)
+				{
+					const Clothes Two = ClothesOf(Place, uint32_t(B));
+					Alike += One.Head == Two.Head && One.Back == Two.Back && One.Hips == Two.Hips && One.Dye[0] == Two.Dye[0] && One.Dye[1] == Two.Dye[1];
+				}
+			}
+		}
+		std::printf(", \"alike\": %d", Alike);
 		std::printf(", \"fastest\": %f, \"turning\": %f, \"walking\": %f}", Fastest, Turning, Walking / Seen);
 	}
 	std::printf("]\n");

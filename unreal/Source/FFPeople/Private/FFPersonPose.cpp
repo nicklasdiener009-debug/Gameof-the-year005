@@ -62,7 +62,7 @@ namespace FFPerson
 			std::fill(Rest.begin(), Rest.end(), Vec{});
 			std::fill(RestSpeed.begin(), RestSpeed.end(), Vec{});
 			Leaning = Lead = {};
-			YawLag = Dip = {};
+			YawLag = Dip = Gaze = GazeUp = {};
 			Base = {float(W.Y), 0};
 			Mode = {};
 			Clock = Offset;
@@ -325,14 +325,33 @@ namespace FFPerson
 		const bool bIdle = !Mode.bMoving && !Mode.bFlying && !Mode.bRides && !Mode.bClimbs && Mode.What == Does::Nothing;
 		Life += ((bIdle ? 1.f : 0.f) - Life) * Ease(bIdle ? 1.5f : 8.f, Time);
 		Sway = Life * 0.022f * Wander(Bits + 1, Clock / 3.7f);
-		const float Glance = Wander(Bits + 2, Clock / 2.3f), Turn = Life * 0.45f * Glance * std::abs(Glance);
+		const float Glance = Wander(Bits + 2, Clock / 2.3f), Turn = Life * 0.45f * Glance * std::abs(Glance) * (W.bMeets ? 0.3f : 1.f);
 		Extra[Spine2] = Tilt({-Sway * 1.2f, 0, 0}) * Extra[Spine2];
 		Extra[Neck] = Yawed(Turn * 0.4f) * Extra[Neck];
 		Extra[Head] = Yawed(Turn * 0.6f) * Quat::Round({1, 0, 0}, Life * 0.05f * Wander(Bits + 3, Clock / 3.1f)) * Extra[Head];
 
+		// Who comes near is looked at for a while, then the eyes go back to what they were at. Work lets go of them less often.
+		float Meets = 0, MeetsUp = 0;
+		if (W.bMeets && !Mode.bFlying && !Mode.bRides && !Mode.bClimbs)
+		{
+			const float East = float(W.EyesX - W.X), North = float(W.EyesZ - W.Z), Off = std::hypot(East, North);
+			const float There = Wrap(std::atan2(East, North) - W.Yaw), Most = Mode.bMoving ? 0.9f : 1.2f;
+			// Nobody turns the head to who is behind them.
+			if (Off > 0.3f && std::abs(There) < Most + 0.6f && Wander(Bits + 4, Clock / 3.3f) > (Mode.What == Does::Nothing ? -0.45f : 0.35f))
+			{
+				Meets = Clamp(There, -Most, Most);
+				MeetsUp = Clamp(std::atan2(float(W.EyesY - W.Y) - 1.66f, Off), -0.5f, 0.5f);
+			}
+		}
+		Gaze.Go(Meets, 5, Time);
+		GazeUp.Go(MeetsUp, 5, Time);
+		Extra[Spine3] = Yawed(Gaze.At * 0.2f) * Extra[Spine3];
+		Extra[Neck] = Yawed(Gaze.At * 0.3f) * Extra[Neck];
+		Extra[Head] = Yawed(Gaze.At * 0.5f) * Extra[Head];
+
 		// Looking up and down: mostly the head, a little the chest.
 		const Vec Side = Yawed(Hips * 0.1f) * Vec{1, 0, 0};
-		const float Look = Clamp(W.LookUp, -1.2f, 1.2f);
+		const float Look = Clamp(W.LookUp + GazeUp.At, -1.2f, 1.2f);
 		Extra[Spine3] = Quat::Round(Side, -Look * 0.15f) * Extra[Spine3];
 		Extra[Neck] = Quat::Round(Side, -Look * 0.35f) * Extra[Neck];
 		Extra[Head] = Quat::Round(Side, -Look * 0.50f) * Extra[Head];
@@ -360,7 +379,7 @@ namespace FFPerson
 			if (K == Head)
 			{
 				// Eyes stay level: about half of the head's nod and roll is taken out.
-				const Quat Look = Now[B].R * M.Rest[B].R.Back(), Even = Yawed(YawOf(Look)) * Quat::Round({1, 0, 0}, -Clamp(W.LookUp, -1.2f, 1.2f));
+				const Quat Look = Now[B].R * M.Rest[B].R.Back(), Even = Yawed(YawOf(Look)) * Quat::Round({1, 0, 0}, -Clamp(W.LookUp + GazeUp.At, -1.2f, 1.2f));
 				Now[B].R = Quat{}.To(Even * Look.Back(), Level) * Now[B].R;
 			}
 		}

@@ -15,5 +15,10 @@ height of the saddle on to the rider in `FFPeople`.
 Not yet seen in Unreal: the animals and horses on bones. After taking them over, the people's models have to be imported anew.
 The old parts in the pack (`sheep_*`, `goose_*`, `dog_*`) can go once no version in use reads them.
 
+Clothes and hair of villagers: `folk_*` in the pack, made by `gear/folk.py` and fitted by `gear/fit.py` to the clips; order and
+choice in `FFVillagers.h`, dyes in `AFFPeople::Wear`. A new piece goes at the end of `Folk` and of the list in `AFFPeople::Load`.
+`armour.py` also takes the cap off all three bodies (`worker_bare`, `worker_1_bare`, `worker_2_bare`); without them those farther
+off keep it. Not yet seen in Unreal either, nor are the threads and hairs of `grained` in `people.py`.
+
 Villagers walk the villages and the town (`FFVillagers.h`, drawn by `AFFPeople::AddVillagers`, places from
 `ff_settlements`).

@@ -1,5 +1,5 @@
 // Lets the bodies of Source/FFPeople walk and work without the engine, and says how well they do. See test_people.py.
-//     run motion.bin read|walk|works|doings|steady|speeds|apron|idle|reach|climb|between|cost|fight PICTURES_A_SECOND
+//     run motion.bin read|walk|works|doings|steady|speeds|apron|idle|meets|reach|climb|between|cost|fight PICTURES_A_SECOND
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -281,6 +281,36 @@ static int Stood(const Moves& M, float Rate)
 	return 0;
 }
 
+/// Somebody stands two metres off, a quarter turn less a little to the left, then behind; and once more while they walk past.
+static int Met(const Moves& M, float Rate)
+{
+	const auto Try = [&](float From, float Pace, float& At, float& Most, float& Fast)
+	{
+		Watch One(M, 7, Rate);
+		One.S.bMeets = true;
+		float Was = 0;
+		for (float T = 0; T < 60; T += One.S.Seconds)
+		{
+			One.S.EyesX = One.S.X + 2 * std::sin(From);
+			One.S.EyesZ = One.S.Z + 2 * std::cos(From);
+			One.S.EyesY = 1.4;
+			One.Go(Pace);
+			const Quat Is = One.Body.Now[M.KeyBone[Head]].R * M.Rest[M.KeyBone[Head]].R.Back();
+			const float Looks = YawOf(Is);
+			At += (std::abs(Looks - From) < 0.2f) * One.S.Seconds / 60;
+			Most = std::max(Most, std::abs(Looks));
+			Fast = T > 0 ? std::max(Fast, std::abs(Looks - Was) / One.S.Seconds) : 0;
+			Was = Looks;
+		}
+	};
+	float At = 0, Most = 0, Fast = 0, Walks = 0, WalksMost = 0, Never = 0, Behind = 0;
+	Try(1.0f, 0, At, Most, Fast);
+	Try(0.8f, 1.2f, Walks, WalksMost, Fast);
+	Try(3.0f, 0, Never, Behind, Fast);
+	std::printf("{\"at\": %f, \"most\": %f, \"fast\": %f, \"walks\": %f, \"behind\": %f}\n", At, Most, Fast, Walks, Behind);
+	return 0;
+}
+
 /// Hands at a machine 0.6 m ahead, 1.4 m wide and as high as the hips, then without one, then with one that is too far.
 static int Reached(const Moves& M, float Rate)
 {
@@ -532,6 +562,7 @@ int main(int Count, char** Args)
 	if (!std::strcmp(Args[2], "speeds")) { return Sped(M, Rate); }
 	if (!std::strcmp(Args[2], "apron")) { return Aproned(M, Rate); }
 	if (!std::strcmp(Args[2], "idle")) { return Stood(M, Rate); }
+	if (!std::strcmp(Args[2], "meets")) { return Met(M, Rate); }
 	if (!std::strcmp(Args[2], "reach")) { return Reached(M, Rate); }
 	if (!std::strcmp(Args[2], "climb")) { return Climbed(M, Rate); }
 	if (!std::strcmp(Args[2], "row")) { return Rowed(M, Rate); }
