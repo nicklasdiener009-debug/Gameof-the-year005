@@ -94,7 +94,10 @@ static void Apply(int32 Level)
 			Lighter.Add(Step->AsObject());
 		}
 	}
-	Pixels.Begin(float(Set->GetNumberField(TEXT("r.ScreenPercentage"))), Lighter.Num());
+	double OnFine = 0.0;
+	One->TryGetNumberField(TEXT("fine_screen_wide"), OnFine);
+	Pixels.Begin(float(Set->GetNumberField(TEXT("r.ScreenPercentage"))), Lighter.Num(), float(OnFine));
+	Put(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Pixels.Now));
 	Chip.Reset();
 }
 
@@ -158,7 +161,12 @@ static bool Watch(float Took)
 	Longest = 0.f;
 	if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
 	{
-		Pixels.Width = GEngine->GameViewport->Viewport->GetSizeXY().X;
+		const FIntPoint Size = GEngine->GameViewport->Viewport->GetSizeXY();
+		if (bChosen && Size.X > 0 && Pixels.Fit(float(Size.X)))
+		{
+			Put(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Pixels.Now));
+			UE_LOG(LogFFQuality, Display, TEXT("A window of %d by %d pixels: drawn at %.0f%%"), Size.X, Size.Y, Pixels.Now);
+		}
 	}
 	if (bChosen && Adapt.GetValueOnGameThread() && Pixels.Second(Middle))
 	{
