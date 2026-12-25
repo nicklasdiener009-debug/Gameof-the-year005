@@ -459,7 +459,11 @@ enum {
     FF_CHANTING = 8,   /* by, at: a spell is being called */
     FF_SPELL_AIMED = 9, /* by, at: a mark lies; part is the spell, 0 to 2 */
     FF_SPELL_BURST = 10, /* by, at; who is how many it met, part the spell */
-    FF_SPELL_BROKEN = 11 /* by, at: the call is lost */
+    FF_SPELL_BROKEN = 11, /* by, at: the call is lost */
+    FF_TOUCHED = 12    /* by, who, part (-1: the guard), at: a strike of or against the player meets something on
+                        * this screen, once a strike. The word on what it did, FF_STRUCK, FF_BLOCKED_BLOW or
+                        * FF_PARRIED, follows a good moment later, or never if it missed after all. Only for what is
+                        * felt at once: sparks, sounds, the arm that sticks */
 };
 
 typedef struct FfBlow {
@@ -469,7 +473,7 @@ typedef struct FfBlow {
     int32_t part;  /* 0 head, 1 chest, 2 belly, 3 left and 4 right arm, 5 left and 6 right leg, or -1 */
     float damage;  /* in points; a whole life has 100. 0 when a blow only pushes,
                     * and for a blow between others: how badly they are hurt is not told */
-    uint32_t reserved;
+    uint32_t felt; /* 1: FF_TOUCHED has shown this blow already, and as what it turned out to be */
     FfPoint at;
 } FfBlow;
 
@@ -509,6 +513,8 @@ typedef struct FfFights {
     float strike_breath;   /* what the next strike or shot takes of it, 0 without a weapon */
     float hold_least;      /* bow or staff: seconds of holding after which it can be let go, else 0 */
     float hold_most;       /* and after which it gives the most: a steady arrow, a wider spell */
+    float answer;          /* for so many seconds more the next strike is a quick one: after a parry, or a punch that landed */
+    uint32_t reserved;
 } FfFights;
 
 /* A very rare find that is foretold, lies somewhere, or was opened and is not yet empty. One

@@ -219,10 +219,19 @@ impl Listening {
     pub fn fought(&mut self, client: &Client, blows: &[FfBlow]) {
         let me = client.player().map(|p| p.0);
         for b in blows {
+            // A strike is heard when it lands on this screen, not when the word on it comes. Then only what was not
+            // known yet is added.
+            if b.felt != 0 {
+                if b.what == 3 {
+                    self.event("Event.Clashed", 0, Some([b.at.x, b.at.y, b.at.z].map(|v| v as f32)));
+                }
+                continue;
+            }
             // The numbers are those of `FfBlow.what` in `ff_client.h`.
             let name = match b.what {
                 1 => "Event.Struck",
-                2 | 3 => "Event.Blocked",
+                TOUCHED if b.part >= 0 => "Event.Struck",
+                2 | 3 | TOUCHED => "Event.Blocked",
                 4 => "Event.Clashed",
                 5 => "Event.Fell",
                 6 => "Event.GotUp",
@@ -247,7 +256,8 @@ impl Listening {
             let gear = |player: u32| client.swords().iter().find(|s| s.player.0 == player).map(|s| s.gear);
             let which = match b.what {
                 1 => struck(gear(b.by), gear(b.who), b.part),
-                2 | 3 => blocked(gear(b.by), gear(b.who)),
+                TOUCHED if b.part >= 0 => struck(gear(b.by), gear(b.who), b.part),
+                2 | 3 | TOUCHED => blocked(gear(b.by), gear(b.who)),
                 // A burst that met somebody sounds like a hit.
                 _ => usize::from(b.what == 10 && b.who > 0),
             };
@@ -893,6 +903,8 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
 
 /// As `ff_combat` counts the weapons.
 const FISTS: u8 = 4;
+/// `FF_TOUCHED` of `FfBlow.what`.
+const TOUCHED: u32 = 12;
 const BOW: u8 = 5;
 
 fn weapon(gear: [u8; 4]) -> u8 {
