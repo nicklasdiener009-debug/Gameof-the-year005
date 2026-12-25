@@ -2,7 +2,7 @@
 
 use crate::c::{metres, FfPoint};
 use crate::layout::c_structs;
-use crate::{Client, SwordDoing};
+use crate::{Client, SwordDoing, Touch};
 use ff_api::Event;
 use ff_combat::DEEP;
 use ff_protocol::PARTS;
@@ -41,7 +41,8 @@ c_structs! {
         pub who: u32,
         pub part: i32,
         pub damage: f32,
-        pub reserved: u32,
+        /// 1: this screen has shown it already, as `TOUCHED`.
+        pub felt: u32,
         pub at: FfPoint,
     }
 
@@ -89,8 +90,16 @@ c_structs! {
         /// Seconds of holding after which a bow or a staff can be let go, and after which it gives the most. Else 0.
         pub hold_least: f32,
         pub hold_most: f32,
+        /// For so many seconds more the next strike is a quick one, else 0.
+        pub answer: f32,
+        pub reserved: u32,
     }
 }
+
+/// `FfBlow.what` of a strike that meets something on this screen, before the server's word on it.
+const TOUCHED: u32 = 12;
+/// The server's word on it comes sooner than this, in seconds, or never.
+const WORD_S: f64 = 1.5;
 
 const _: () = assert!(PARTS == 7);
 
@@ -124,6 +133,8 @@ pub struct Swords {
     arrows: Vec<FfArrow>,
     marks: Vec<Mark>,
     spells: Vec<FfSpell>,
+    /// What was touched and has no answer yet, and how long ago that was.
+    touched: Vec<(Touch, f64)>,
     pub face: Box<FfFights>,
 }
 
@@ -148,6 +159,8 @@ impl Default for Swords {
             strike_breath: 0.0,
             hold_least: 0.0,
             hold_most: 0.0,
+            answer: 0.0,
+            reserved: 0,
         };
         Self {
             swords: vec![],
@@ -156,6 +169,7 @@ impl Default for Swords {
             arrows: vec![],
             marks: vec![],
             spells: vec![],
+            touched: vec![],
             face: Box::new(face),
         }
     }
@@ -208,6 +222,29 @@ impl Swords {
         self.marks.iter_mut().for_each(|m| m.seconds_left -= seconds);
         // one whose burst was out of earshot goes by itself
         self.marks.retain(|m| m.seconds_left > -0.5);
+        self.touched.iter_mut().for_each(|(_, ago)| *ago += seconds);
+        self.touched.retain(|(_, ago)| *ago < WORD_S);
+    }
+
+    /// What strikes meet right now on this screen. The server's word follows with [`Swords::note`].
+    pub fn touch(&mut self, touches: Vec<Touch>) {
+        for t in touches {
+            let part = t.part.map_or(-1, i32::from);
+            let at = metres([t.at.x.into(), t.at.y.into(), t.at.z.into()]);
+            self.blows.push(FfBlow { what: TOUCHED, by: t.by.0, who: t.who.0, part, damage: 0.0, felt: 0, at });
+            self.touched.push((t, 0.0));
+        }
+    }
+
+    /// Was this blow shown when it landed, and as what it turned out to be? Its touch is answered either way.
+    fn felt(&mut self, what: u32, by: u32, who: u32) -> bool {
+        let guard = match what {
+            1 => false,
+            2 | 3 => true,
+            _ => return false,
+        };
+        let Some(i) = self.touched.iter().position(|(t, _)| t.by.0 == by && t.who.0 == who) else { return false };
+        self.touched.remove(i).0.part.is_none() == guard
     }
 
     /// True if this belongs to a fight.
@@ -249,7 +286,8 @@ impl Swords {
             _ => return false,
         };
         let at = metres([pos.x.into(), pos.y.into(), pos.z.into()]);
-        self.blows.push(FfBlow { what, by, who, part, damage: damage as f32 / 100.0, reserved: 0, at });
+        let felt = self.felt(what, by, who).into();
+        self.blows.push(FfBlow { what, by, who, part, damage: damage as f32 / 100.0, felt, at });
         true
     }
 
@@ -260,6 +298,7 @@ impl Swords {
         f.armed = self.swords.iter().any(|s| s.own != 0).into();
         (f.breath, f.strike_breath) = client.breath();
         (f.hold_least, f.hold_most) = client.holds();
+        f.answer = client.quick_for();
         (f.swords, f.sword_count) = (self.swords.as_ptr(), self.swords.len());
         (f.blows, f.blow_count) = (self.blows.as_ptr(), self.blows.len());
         (f.life, f.parts) = (health.life.into(), health.parts.map(u32::from));

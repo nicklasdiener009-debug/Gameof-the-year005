@@ -4,12 +4,13 @@
 //!
 //! The answers come from the sample game of `ff-screens`. `link` is how the line to the world is doing,
 //! and with `new` the player has never played. `fight=1` is a moment of a fight: winding up from the right,
-//! struck from the left, out of breath. `raid=0` to `raid=4` are moments of a raid, `raid=over` the one after it (with
-//! `game=crates/screens/sample/raid.json`).
+//! struck from the left, out of breath. `fight=2`: the guard holds a strike, another one comes from behind.
+//! `fight=3`: in the mark of a spell, with time to answer a parry, while bare hands grab.
+//! `raid=0` to `raid=4` are moments of a raid, `raid=over` the one after it (with `game=crates/screens/sample/raid.json`).
 
 use egui::{pos2, Event, PointerButton, Pos2, TextureId};
 use ff_menus::relief::{Shape, Spot};
-use ff_menus::{Blow, Door, Fight, Menus, Painted, Screen};
+use ff_menus::{Blow, Door, Fight, Menus, Painted, Rival, Screen, Spell};
 use ff_terrain::Pack;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -203,19 +204,36 @@ fn main() {
         door.2["glance"] = Value::Null;
         door.2["sights"] = made_up["sights"].clone();
     }
-    if option("fight=").is_some() {
-        door.4 = Some(Fight {
-            player: 1,
-            armed: true,
-            doing: 1,
-            since: 0.3,
-            length: 0.45,
-            side: 90.0,
-            life: 0.62,
-            breath: 0.07,
-            strike_breath: 0.1,
-            blows: vec![Blow { what: 1, by: 2, who: 1, damage: 0.18, from: [-2.0, 0.0] }],
-            ..Fight::default()
+    if let Some(which) = option("fight=") {
+        let ahead = Rival { feet: [0.5, 1.8], turn: 195.0, doing: 2, since: 0.3, side: 60.0, ..Rival::default() };
+        let calm = Fight { player: 1, armed: true, life: 0.8, breath: 0.6, strike_breath: 0.1, ..Fight::default() };
+        door.4 = Some(match which {
+            "2" => Fight {
+                doing: 5,
+                side: -50.0,
+                rivals: vec![ahead, Rival { feet: [1.6, -0.6], turn: 290.0, ..ahead }],
+                ..calm
+            },
+            "3" => Fight {
+                answer: 0.45,
+                side: 40.0,
+                rivals: vec![Rival { weapon: 4, stab: true, ..ahead }],
+                spells: vec![Spell { spell: 2, at: [1.0, 0.5], radius: 2.0, left: 0.7 }],
+                ..calm
+            },
+            _ => Fight {
+                player: 1,
+                armed: true,
+                doing: 1,
+                since: 0.3,
+                length: 0.45,
+                side: 90.0,
+                life: 0.62,
+                breath: 0.07,
+                strike_breath: 0.1,
+                blows: vec![Blow { what: 1, by: 2, who: 1, damage: 0.18, from: [-2.0, 0.0] }],
+                ..Fight::default()
+            },
         });
     }
     if let Some(season) = option("season=") {
@@ -258,6 +276,11 @@ fn main() {
         ("map", "M"),
         ("raid", "K"),
         ("menu", "Escape"),
+        ("build_remove", "X"),
+        ("build_undo", "Z"),
+        ("build_cancel", "Right mouse"),
+        ("build_pick", "Middle mouse"),
+        ("build_rotate", "R"),
     ]
     .map(|(a, k)| (a.to_owned(), k.to_owned()))
     .into();

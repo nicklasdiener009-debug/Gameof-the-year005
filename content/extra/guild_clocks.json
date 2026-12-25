@@ -53,19 +53,19 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "bronze_valve",
-     "amount": 250
+     "amount": 180
     },
     {
      "item": "stained_panel",
-     "amount": 170
+     "amount": 120
     },
     {
      "item": "gearbox",
-     "amount": 170
+     "amount": 120
     }
    ],
    "strength_pct": 20,
@@ -77,19 +77,19 @@
    "goods": [
     {
      "item": "clock_movement",
-     "amount": 200
+     "amount": 140
     },
     {
      "item": "hung_bell",
-     "amount": 60
+     "amount": 40
     },
     {
      "item": "gilt_brass",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "crucible_steel",
-     "amount": 800
+     "amount": 500
     }
    ],
    "strength_pct": 25,
@@ -101,19 +101,19 @@
    "goods": [
     {
      "item": "jewel_bearing",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "astrolabe",
-     "amount": 250
+     "amount": 170
     },
     {
      "item": "sky_steel",
-     "amount": 500
+     "amount": 350
     },
     {
      "item": "sun_lamp",
-     "amount": 100
+     "amount": 70
     }
    ],
    "strength_pct": 30,
@@ -248,23 +248,23 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "bronze_valve",
-     "amount": 250
+     "amount": 180
     },
     {
      "item": "stained_panel",
-     "amount": 170
+     "amount": 120
     },
     {
      "item": "gearbox",
-     "amount": 170
+     "amount": 120
     },
     {
      "item": "press_screw",
-     "amount": 470
+     "amount": 330
     }
    ],
    "grade": 3,
@@ -281,23 +281,23 @@
    "goods": [
     {
      "item": "clock_movement",
-     "amount": 200
+     "amount": 140
     },
     {
      "item": "hung_bell",
-     "amount": 60
+     "amount": 40
     },
     {
      "item": "gilt_brass",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "crucible_steel",
-     "amount": 800
+     "amount": 500
     },
     {
      "item": "bell_headstock",
-     "amount": 500
+     "amount": 340
     }
    ],
    "grade": 4,
@@ -314,23 +314,23 @@
    "goods": [
     {
      "item": "jewel_bearing",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "astrolabe",
-     "amount": 250
+     "amount": 170
     },
     {
      "item": "sky_steel",
-     "amount": 500
+     "amount": 350
     },
     {
      "item": "sun_lamp",
-     "amount": 100
+     "amount": 70
     },
     {
      "item": "fine_gold",
-     "amount": 1100
+     "amount": 780
     }
    ],
    "grade": 5,
@@ -434,23 +434,23 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "bronze_valve",
-     "amount": 250
+     "amount": 180
     },
     {
      "item": "stained_panel",
-     "amount": 170
+     "amount": 120
     },
     {
      "item": "gearbox",
-     "amount": 170
+     "amount": 120
     },
     {
      "item": "wool_cloth",
-     "amount": 1600
+     "amount": 1100
     }
    ],
    "grade": 3,
@@ -467,23 +467,23 @@
    "goods": [
     {
      "item": "clock_movement",
-     "amount": 200
+     "amount": 140
     },
     {
      "item": "hung_bell",
-     "amount": 60
+     "amount": 40
     },
     {
      "item": "gilt_brass",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "crucible_steel",
-     "amount": 800
+     "amount": 500
     },
     {
      "item": "marble_column",
-     "amount": 320
+     "amount": 220
     }
    ],
    "grade": 4,
@@ -500,23 +500,23 @@
    "goods": [
     {
      "item": "jewel_bearing",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "astrolabe",
-     "amount": 250
+     "amount": 170
     },
     {
      "item": "sky_steel",
-     "amount": 500
+     "amount": 350
     },
     {
      "item": "sun_lamp",
-     "amount": 100
+     "amount": 70
     },
     {
      "item": "red_star",
-     "amount": 280
+     "amount": 190
     }
    ],
    "grade": 5,
@@ -620,23 +620,23 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "bronze_valve",
-     "amount": 250
+     "amount": 180
     },
     {
      "item": "stained_panel",
-     "amount": 170
+     "amount": 120
     },
     {
      "item": "gearbox",
-     "amount": 170
+     "amount": 120
     },
     {
      "item": "red_cloth",
-     "amount": 670
+     "amount": 470
     }
    ],
    "grade": 3,
@@ -653,23 +653,23 @@
    "goods": [
     {
      "item": "clock_movement",
-     "amount": 200
+     "amount": 140
     },
     {
      "item": "hung_bell",
-     "amount": 60
+     "amount": 40
     },
     {
      "item": "gilt_brass",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "crucible_steel",
-     "amount": 800
+     "amount": 500
     },
     {
      "item": "gilded_panel",
-     "amount": 810
+     "amount": 550
     }
    ],
    "grade": 4,
@@ -686,23 +686,23 @@
    "goods": [
     {
      "item": "jewel_bearing",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "astrolabe",
-     "amount": 250
+     "amount": 170
     },
     {
      "item": "sky_steel",
-     "amount": 500
+     "amount": 350
     },
     {
      "item": "sun_lamp",
-     "amount": 100
+     "amount": 70
     },
     {
      "item": "mirror_glass",
-     "amount": 1000
+     "amount": 720
     }
    ],
    "grade": 5,
@@ -806,23 +806,23 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "bronze_valve",
-     "amount": 250
+     "amount": 180
     },
     {
      "item": "stained_panel",
-     "amount": 170
+     "amount": 120
     },
     {
      "item": "gearbox",
-     "amount": 170
+     "amount": 120
     },
     {
      "item": "oil_lantern",
-     "amount": 290
+     "amount": 210
     }
    ],
    "grade": 3,
@@ -839,23 +839,23 @@
    "goods": [
     {
      "item": "clock_movement",
-     "amount": 200
+     "amount": 140
     },
     {
      "item": "hung_bell",
-     "amount": 60
+     "amount": 40
     },
     {
      "item": "gilt_brass",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "crucible_steel",
-     "amount": 800
+     "amount": 500
     },
     {
      "item": "alarm_works",
-     "amount": 38
+     "amount": 26
     }
    ],
    "grade": 4,
@@ -872,23 +872,23 @@
    "goods": [
     {
      "item": "jewel_bearing",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "astrolabe",
-     "amount": 250
+     "amount": 170
     },
     {
      "item": "sky_steel",
-     "amount": 500
+     "amount": 350
     },
     {
      "item": "sun_lamp",
-     "amount": 100
+     "amount": 70
     },
     {
      "item": "electrum",
-     "amount": 1100
+     "amount": 780
     }
    ],
    "grade": 5,
@@ -992,23 +992,23 @@
    "goods": [
     {
      "item": "steel_spring",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "bronze_valve",
-     "amount": 250
+     "amount": 180
     },
     {
      "item": "stained_panel",
-     "amount": 170
+     "amount": 120
     },
     {
      "item": "gearbox",
-     "amount": 170
+     "amount": 120
     },
     {
      "item": "silk_cloth",
-     "amount": 590
+     "amount": 410
     }
    ],
    "grade": 3,
@@ -1025,23 +1025,23 @@
    "goods": [
     {
      "item": "clock_movement",
-     "amount": 200
+     "amount": 140
     },
     {
      "item": "hung_bell",
-     "amount": 60
+     "amount": 40
     },
     {
      "item": "gilt_brass",
-     "amount": 300
+     "amount": 200
     },
     {
      "item": "crucible_steel",
-     "amount": 800
+     "amount": 500
     },
     {
      "item": "clock_case",
-     "amount": 560
+     "amount": 380
     }
    ],
    "grade": 4,
@@ -1058,23 +1058,23 @@
    "goods": [
     {
      "item": "jewel_bearing",
-     "amount": 1000
+     "amount": 700
     },
     {
      "item": "astrolabe",
-     "amount": 250
+     "amount": 170
     },
     {
      "item": "sky_steel",
-     "amount": 500
+     "amount": 350
     },
     {
      "item": "sun_lamp",
-     "amount": 100
+     "amount": 70
     },
     {
      "item": "silk_robe",
-     "amount": 240
+     "amount": 160
     }
    ],
    "grade": 5,
