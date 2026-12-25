@@ -22,8 +22,13 @@ return Colour * (0.22 + 0.30 * saturate(Out.z * 0.5 + 0.5) + 1.1 * Rim * Rim);
 """
 
 # Models hold every look of a thing at once, such as an open and a shut flap. Only the first one shows, as in
-# factory_parts/motion.hlsl, which also says what B and A are: here everything else shrinks to a point.
+# factory_parts/motion.hlsl, which also says what B and A are: here everything else shrinks to a point. Pieces of a
+# belt are cut slanted where it bends.
 FIRST_LOOK = """
+if (S0 != 0.0 || S1 != 0.0)
+{
+    return float3(P.y * lerp(S0, S1, saturate(P.x * 0.01)), 0.0, 0.0);
+}
 int Among = ((int)floor(B.y + 0.0005) >> 5) & 255;
 return Among != 0 && (Among & 1) == 0 ? float3(A.x, A.y, B.x) * 100.0 - P : float3(0, 0, 0);
 """
@@ -46,7 +51,8 @@ def make_ghost():
     g.end((seen, "Cover"), "OPACITY")
     place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS,
                    local_origin=unreal.LocalPositionOrigin.INSTANCE)
-    only = g.code(FIRST_LOOK, {"P": place, "A": g.coordinate(3), "B": g.coordinate(4)}, (), "first look")
+    only = g.code(FIRST_LOOK, {"P": place, "A": g.coordinate(3), "B": g.coordinate(4),
+                               **{f"S{i}": g.node("PerInstanceCustomData", data_index=i) for i in range(2)}}, (), "first look")
     g.end(g.of("Transform", only, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE,
                transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD), "WORLD_POSITION_OFFSET")
     g.done()

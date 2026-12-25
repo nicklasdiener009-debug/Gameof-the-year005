@@ -1,5 +1,6 @@
 #include "FFHands.h"
 
+#include "Algo/Reverse.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "FFFactoryModels.h"
@@ -33,6 +34,8 @@ namespace
 	/// More copies of one model than this are drawn from its second level, and more than that from its third.
 	constexpr int32 NearCopies = 6;
 	constexpr int32 MiddleCopies = 40;
+	/// The height of a lift's foot, below its tower.
+	constexpr double LiftFoot = 200.0;
 
 	/// A number key that stays down this long puts what was in hand on that number.
 	constexpr double PinAfter = 0.4;
@@ -188,6 +191,17 @@ void AFFHands::FSketch::Thing(const FTransform& Where, const FVector& Size, USta
 void AFFHands::FSketch::Line(TConstArrayView<FVector> Points, uint32 Sort, UStaticMesh* Model)
 {
 	const double Side = Sort == FF_BELT || Sort == FF_LIFT ? 45.0 : Sort == FF_PIPE ? 22.0 : 8.0;
+	// Pieces that meet in a level bend are cut slanted there, or a corner would stay open: see `slant` in
+	// crates/drawing/src/belt.rs. In cm along for each cm to the right.
+	const auto Slant = [&Points](int32 At) -> float
+	{
+		if (At <= 0 || At + 1 >= Points.Num())
+		{
+			return 0.f;
+		}
+		const FVector2D From = FVector2D(Points[At] - Points[At - 1]).GetSafeNormal(), To = FVector2D(Points[At + 1] - Points[At]).GetSafeNormal();
+		return float(FMath::Clamp(FMath::Tan(FMath::Atan2(FVector2D::CrossProduct(From, To), FVector2D::DotProduct(From, To)) / 2.0), -1.0, 1.0));
+	};
 	for (int32 I = 1; I < Points.Num(); ++I)
 	{
 		const FVector Along = Points[I] - Points[I - 1];
@@ -202,12 +216,13 @@ void AFFHands::FSketch::Line(TConstArrayView<FVector> Points, uint32 Sort, UStat
 		Rod(Points[I - 1] - Across, Points[I] - Across, Thick);
 		if (Model)
 		{
-			// The model is a piece of 1 m that begins at its own middle.
+			// The model is a piece of 1 m, and its place the middle of where it begins.
 			const int32 Pieces = FMath::Max(1, FMath::RoundToInt32(Length / 100.0));
 			const FQuat Turn = Way.Rotation().Quaternion();
 			for (int32 Piece = 0; Piece < Pieces; ++Piece)
 			{
-				Models.Add({Model, FTransform(Turn, Points[I - 1] + Along * (double(Piece) / Pieces), FVector(Length / (100.0 * Pieces), 1.0, 1.0))});
+				Models.Add({Model, FTransform(Turn, Points[I - 1] + Along * (double(Piece) / Pieces), FVector(Length / (100.0 * Pieces), 1.0, 1.0)),
+					{Piece == 0 ? Slant(I - 1) : 0.f, Piece == Pieces - 1 ? -Slant(I) : 0.f}});
 			}
 			continue;
 		}
@@ -304,15 +319,77 @@ void AFFHands::BeginPlay()
 	}
 }
 
+UStaticMesh* AFFHands::Shape(const FString& Name) const
+{
+	const TObjectPtr<UStaticMesh>* Found = ShapeOf.Find(Name);
+	return Found ? Found->Get() : nullptr;
+}
+
 UStaticMesh* AFFHands::Shape(const FfBuildable* Kind) const
 {
-	// A lift is put together from many parts, so it stays a sketch.
-	if (!Kind || Kind->sort == FF_LIFT)
+	return Kind ? Shape(FString(UTF8_TO_TCHAR(Kind->key))) : nullptr;
+}
+
+void AFFHands::DrawLine(FSketch& Sketch, TConstArrayView<FVector> Points, const FfBuildable* Kind, bool bAsLines) const
+{
+	const bool bModels = !bAsLines && Sketch.Models.Num() < ModelsMost;
+	if (!Kind || Kind->sort != FF_LIFT)
 	{
-		return nullptr;
+		Sketch.Line(Points, Kind ? Kind->sort : FF_BELT, bModels ? Shape(Kind) : nullptr);
+		return;
 	}
-	const TObjectPtr<UStaticMesh>* Found = ShapeOf.Find(UTF8_TO_TCHAR(Kind->key));
-	return Found ? Found->Get() : nullptr;
+	// A tower with a foot and a head, as crates/drawing/src/lift.rs builds it.
+	const FString Name = UTF8_TO_TCHAR(Kind->key);
+	const auto End = [&](const TCHAR* Which)
+	{
+		UStaticMesh* Own = Shape(Name + Which);
+		return Own ? Own : Shape(FString(TEXT("lift_1")) + Which);
+	};
+	UStaticMesh* const Tower = Shape(Kind);
+	UStaticMesh* const Foot = End(TEXT("_foot"));
+	UStaticMesh* const Head = End(TEXT("_head"));
+	if (!bModels || !Tower || !Foot || !Head || Points.Num() < 2)
+	{
+		Sketch.Line(Points, Kind->sort);
+		return;
+	}
+	TArray<FVector> Up(Points);
+	if (Up.Last().Z < Up[0].Z)
+	{
+		Algo::Reverse(Up);
+	}
+	// The way to its foot, seen from above.
+	const double Low = Up[0].Z;
+	const FVector Top = Up.Last();
+	TArray<FVector> Plan;
+	for (const FVector& Point : Up)
+	{
+		const FVector Level(Point.X, Point.Y, Low);
+		if (Plan.IsEmpty() || FVector::Dist(Plan.Last(), Level) > 5.0)
+		{
+			Plan.Add(Level);
+		}
+	}
+	const FVector Step = Plan.Num() > 1 ? Plan.Last() - Plan.Last(1) : FVector::ZeroVector;
+	const FVector Along = Plan.Num() > 1 ? Step.GetSafeNormal() : FVector::ForwardVector;
+	// Its openings are 1 m above its floors and 1 m from its middle.
+	const FVector Floor = FVector(Top.X, Top.Y, Low - 100.0) - Along * 100.0;
+	const FQuat Turn = Along.Rotation().Quaternion();
+	const double Rise = Top.Z - Low - LiftFoot;
+	const int32 Pieces = FMath::Max(FMath::RoundToInt32(Rise / 100.0), Rise > 5.0 ? 1 : 0);
+	Sketch.Thing(FTransform(Turn, Floor), FVector(100.0, 50.0, 0.0), Foot);
+	Sketch.Models.Add({Head, FTransform(Turn, FVector(Floor.X, Floor.Y, Top.Z - 100.0))});
+	const FQuat Upright = FRotator(90.0, Along.Rotation().Yaw, 0.0).Quaternion();
+	for (int32 Piece = 0; Piece < Pieces; ++Piece)
+	{
+		Sketch.Models.Add({Tower, FTransform(Upright, Floor + FVector(0.0, 0.0, LiftFoot + Rise * Piece / Pieces), FVector(Rise / (100.0 * Pieces), 1.0, 1.0))});
+	}
+	if (Step.Size() > 195.0)
+	{
+		Plan.Last() = Floor - Along * 100.0 + FVector(0.0, 0.0, 100.0);
+		UStaticMesh* Belt = Shape(Name.Replace(TEXT("lift"), TEXT("belt")));
+		Sketch.Line(Plan, FF_BELT, Belt ? Belt : Shape(FString(TEXT("belt_1"))));
+	}
 }
 
 const FfBuildable* AFFHands::Buildable(uint32 List, int32 Id) const
@@ -923,7 +1000,7 @@ void AFFHands::DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, cons
 			{
 				Points.Add(Place.InverseTransformPosition(FFPlace::Vector(Corner)).GridSnap(0.1));
 			}
-			Sketch.Line(Points, Kind ? Kind->sort : FF_BELT, Model);
+			DrawLine(Sketch, Points, Kind, bAsLines);
 		}
 		else
 		{
@@ -977,7 +1054,7 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 		{
 			Points[I] -= Points[0];
 		}
-		Sketch.Line(Points, Kind ? Kind->sort : FF_BELT, Shape(Kind));
+		DrawLine(Sketch, Points, Kind, false);
 		Sketch.Colour = Caught;
 		if (Look.from.entity || Points.Num() == 1)
 		{
@@ -1155,6 +1232,7 @@ void AFFHands::PutModels(const FSketch& Sketch, const FLinearColor& Colour)
 	{
 		Which.Add(Model.Mesh);
 		NoteDown(Same, Model.Where);
+		Same.Append(Model.Slants, 2);
 	}
 	if (Same == DrawnModels && Which == DrawnShapes)
 	{
@@ -1163,9 +1241,11 @@ void AFFHands::PutModels(const FSketch& Sketch, const FLinearColor& Colour)
 	DrawnModels = MoveTemp(Same);
 	DrawnShapes = MoveTemp(Which);
 	TMap<UStaticMesh*, TArray<FTransform>> Places;
+	TMap<UStaticMesh*, TArray<float>> Slants;
 	for (const FSketch::FModel& Model : Sketch.Models)
 	{
 		Places.FindOrAdd(Model.Mesh).Add(Model.Where);
+		Slants.FindOrAdd(Model.Mesh).Append(Model.Slants, 2);
 	}
 	// Another thing in hand has other models: those of the last one go.
 	for (auto Old = Ghosts.CreateIterator(); Old; ++Old)
@@ -1184,6 +1264,7 @@ void AFFHands::PutModels(const FSketch& Sketch, const FLinearColor& Colour)
 			Copies = NewObject<UInstancedStaticMeshComponent>(this);
 			Copies->SetupAttachment(Rods);
 			NeverInTheWay(*Copies);
+			Copies->SetNumCustomDataFloats(2);
 			Copies->SetStaticMesh(Of.Key);
 			for (int32 Slot = 0; Slot < Copies->GetNumMaterials(); ++Slot)
 			{
@@ -1198,6 +1279,10 @@ void AFFHands::PutModels(const FSketch& Sketch, const FLinearColor& Colour)
 		Copies->SetForcedLodModel(FMath::Min(Level, Of.Key->GetNumLODs()));
 		Copies->ClearInstances();
 		Copies->AddInstances(Of.Value, false);
+		for (int32 I = 0; I < Of.Value.Num(); ++I)
+		{
+			Copies->SetCustomData(I, MakeArrayView(&Slants[Of.Key][I * 2], 2), I == Of.Value.Num() - 1);
+		}
 	}
 }
 

@@ -100,6 +100,8 @@ private:
 		{
 			UStaticMesh* Mesh;
 			FTransform Where;
+			/// How its two ends are cut, for pieces that meet in a bend.
+			float Slants[2] = {0.f, 0.f};
 		};
 		TArray<FModel> Models;
 		TArray<FTransform> Rods;
@@ -132,6 +134,7 @@ private:
 	void PutModels(const FSketch& Sketch, const FLinearColor& Colour);
 	/// The model of a kind of thing, or null: then it is drawn as lines.
 	UStaticMesh* Shape(const FfBuildable* Kind) const;
+	UStaticMesh* Shape(const FString& Name) const;
 	/// The number bar as the player set it, or the usual one.
 	void ReadBar(UFFLinkSubsystem& Game);
 	/// Puts what was in hand on the number whose key stays down.
@@ -141,6 +144,7 @@ private:
 	void FadeFlash();
 	/// Things that are planned, seen from `Place`.
 	void DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, const FTransform& Place, bool bAsLines) const;
+	void DrawLine(FSketch& Sketch, TConstArrayView<FVector> Points, const FfBuildable* Kind, bool bAsLines) const;
 	void DrawPorts(FSketch& Sketch, const FfBuildable& Kind) const;
 	void DrawStanding(FSketch& Sketch, const FStanding& One) const;
 	const FfBuildable* Buildable(uint32 List, int32 Id) const;
