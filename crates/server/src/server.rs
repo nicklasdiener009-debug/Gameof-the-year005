@@ -64,6 +64,8 @@ pub struct Options {
     pub accept_other_build: bool,
     /// Go back to this step, or to the first damage. See `ff_save::Recovery::up_to`.
     pub recover_to: Option<u64>,
+    /// Only to a save made at just that step. See `ff_save::Recovery::only_that_save`.
+    pub recover_only_there: bool,
     /// Everybody may join every team with a free place, and there are as many teams as
     /// anybody asks for. For tests, bots and playing at home.
     pub open_teams: bool,
@@ -98,6 +100,7 @@ impl Default for Options {
             accept_difference: false,
             accept_other_build: false,
             recover_to: None,
+            recover_only_there: false,
             open_teams: false,
             one_team: false,
             owner: None,
@@ -207,6 +210,7 @@ impl Server {
             accept_other_build: options.accept_other_build,
             accept_difference: options.accept_difference,
             up_to: options.recover_to,
+            only_that_save: options.recover_only_there,
             ..Recovery::new(options.build, content.hash)
         };
         let (game, store, world) = match (ff_save::recover(folder, &how, make), options.new) {

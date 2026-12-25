@@ -733,11 +733,14 @@ pub struct Recovery {
     /// the second. Everything later is dropped and listed in the report. When no save with a
     /// log will do, the world goes back to the best older one.
     pub up_to: Option<u64>,
+    /// Only a save that was made at exactly the step of `up_to` will do, as `moments` lists them,
+    /// and nothing is replayed. Fails without one, before anything is changed.
+    pub only_that_save: bool,
 }
 
 impl Recovery {
     pub fn new(build: [u8; 20], content: [u8; 32]) -> Self {
-        Self { build, content, accept_other_build: false, accept_difference: false, up_to: None }
+        Self { build, content, accept_other_build: false, accept_difference: false, up_to: None, only_that_save: false }
     }
 }
 
@@ -844,11 +847,12 @@ pub(crate) fn recover_on<S: State, E: Display>(
     let (mut refused, mut unusable) = (Vec::new(), BTreeSet::new());
     let (order, later_saves) = match up_to {
         None => (saves.iter().rev().copied().collect(), false),
-        Some(step) => saves_up_to(&*disk, &saves, step, &mut refused)?,
+        Some(step) => saves_up_to(&*disk, &saves, step, how.only_that_save, &mut refused)?,
     };
     let order = order.into_iter().map(|number| (number, save_name(number), false));
     // Their steps are in their names.
-    let back = older.iter().rev().filter(|(step, _)| up_to.is_some_and(|up_to| *step <= up_to));
+    let fits = |step: u64| up_to.is_some_and(|to| if how.only_that_save { step == to } else { step <= to });
+    let back = older.iter().rev().filter(|(step, _)| fits(*step));
     let back = back.map(|&(step, number)| (number, older_name(number, step), true));
     let mut loaded = None;
     for (number, name, is_older) in order.chain(back) {
@@ -880,7 +884,7 @@ pub(crate) fn recover_on<S: State, E: Display>(
     let (mut reports, mut dropped) = (Vec::new(), Vec::new());
     // When going back: nothing after this is carried out. The logs that followed an older save
     // are gone, so the ones that are left don't fit to it.
-    let mut stopped = is_older;
+    let mut stopped = is_older || how.only_that_save;
     for &number in logs.range(save..) {
         let name = log_name(number);
         let damaged =
@@ -965,17 +969,19 @@ pub(crate) fn recover_on<S: State, E: Display>(
 
 /// The saves that hold nothing given at `step` or later, best first, and whether there are
 /// later ones. A save made at `step` itself may hold some of that, so these come last,
-/// oldest first.
+/// oldest first. With `only_at` they are the only ones.
 fn saves_up_to(
     disk: &dyn Disk,
     saves: &BTreeSet<u64>,
     step: u64,
+    only_at: bool,
     refused: &mut Vec<(String, String)>,
 ) -> Result<(Vec<u64>, bool), Error> {
     let (mut before, mut at, mut later) = (Vec::new(), VecDeque::new(), false);
     for &number in saves.iter().rev() {
         let name = save_name(number);
         match doing(disk.read(&name, MAX_FILE), "reading", &name).and_then(|bytes| check(&bytes)) {
+            Ok(head) if head.step < step && only_at => {}
             Ok(head) if head.step < step => before.push(number),
             Ok(head) if head.step == step => at.push_front(number),
             Ok(head) => {

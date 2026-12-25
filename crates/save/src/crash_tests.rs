@@ -657,6 +657,33 @@ fn an_operator_can_go_back() {
     }
 }
 
+/// The save of the chosen moment itself is loaded: what came before it may be damaged or play
+/// differently by now. When it can't be read, nothing happens.
+#[test]
+fn a_player_goes_back_to_one_save() {
+    let life = long_life(11);
+    let kept = saves(&life.disk);
+    let (before, chosen) = (&kept[1], &kept[2]);
+    let head = crate::file::check(&life.disk.read(chosen, crate::MAX_FILE).unwrap()).unwrap();
+    let back = Recovery { up_to: Some(head.step), only_that_save: true, ..how() };
+    let was = life.commands.iter().filter(|c| c.0 < head.step).count();
+
+    let disk = life.disk.copy();
+    disk.change(&before.replace(".save", ".log"), |f| f[250] ^= 1);
+    let r = open(&disk, &back).unwrap();
+    assert_eq!((r.report().save_step, r.state().step), (head.step, head.step));
+    assert!(r.state().applied as usize >= was);
+    let state = r.state().clone();
+    drop(r.start().unwrap());
+    assert_eq!(open(&disk, &how()).unwrap().state(), &state);
+
+    let disk = life.disk.copy();
+    disk.change(chosen, |f| *f.last_mut().unwrap() ^= 1);
+    let names = disk.names();
+    assert!(matches!(open(&disk, &back).map(drop), Err(Error::NoGoodSave { .. })));
+    assert_eq!(disk.names(), names);
+}
+
 /// Stopped at any point of going back, the next start finds either the whole old world or
 /// the one that was chosen.
 #[test]

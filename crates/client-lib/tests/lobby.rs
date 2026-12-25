@@ -612,6 +612,12 @@ fn a_healthy_world_goes_back_when_the_player_chooses() {
         json!([]),
         "less than a minute is not worth a line"
     );
+    // A moment that isn't there: the world stays, and is not called damaged.
+    ada.send(json!({"do": "play_world", "world": 1, "back_to": evening + 3}));
+    until(&mut [&mut ada], "it is told", |h| h[0].link()["state"] == "ended");
+    assert_eq!(ada.link()["mend"], false);
+    assert!(ada.link()["text"].as_str().unwrap().starts_with("Your world is as it was."), "{}", ada.link());
+    assert!(!folder.0.join("Ada/worlds/1.new").exists() && ff_save::moments(&world)[0].step == later);
     ada.send(json!({"do": "play_world", "world": 1, "back_to": evening}));
     until(&mut [&mut ada], "Ada plays as before", |h| h[0].game.is_some());
     assert_eq!(ada.game.as_mut().unwrap().take_remark(), Some("went_back"));

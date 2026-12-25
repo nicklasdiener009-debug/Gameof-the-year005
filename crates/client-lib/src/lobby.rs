@@ -77,7 +77,7 @@ impl Home {
             let open = |how: How| open_at_a_port(&folder, &content, &land, &round, (&world, &owner), new, how);
             let (second, word) = match back {
                 Some(step) => (How::Back(step), "went_back"),
-                None if mend => (How::Back(u64::MAX), "mended"),
+                None if mend => (How::Mend, "mended"),
                 None => (How::Updated, "updated"),
             };
             let first =
@@ -87,7 +87,10 @@ impl Home {
                 // goes a little differently, which nobody at home can judge. The new rules check
                 // every command of it, so the world is a good one. The old one is kept beside it.
                 Err(why) if !new => {
-                    let copy = copy_world(&folder).map_err(|e| format!("{why} ({e})"))?;
+                    let copy = copy_world(&folder).map_err(|e| match back {
+                        Some(_) => format!("Your world is as it was. There must be a copy before it goes back: {e}"),
+                        None => format!("{why} ({e})"),
+                    })?;
                     match open(second) {
                         Ok(server) => {
                             (keep_copy(&folder, &copy, &why).map(|()| server).map_err(|e| e.to_string())?, Some(word))
@@ -95,12 +98,13 @@ impl Home {
                         // Then it was something else. A second try that got far enough to change
                         // the world leaves the copy, so that nothing of before is lost.
                         Err(e) => {
-                            let _ = if names(&folder) == names(&copy) {
-                                fs::remove_dir_all(&copy)
-                            } else {
-                                keep_copy(&folder, &copy, &why)
-                            };
-                            return Err(if back.is_some() { e } else { why });
+                            let same = names(&folder) == names(&copy);
+                            let _ = if same { fs::remove_dir_all(&copy) } else { keep_copy(&folder, &copy, &why) };
+                            return Err(match back {
+                                Some(_) if same => format!("Your world is as it was. It can't go back to then: {e}"),
+                                Some(_) => e,
+                                None => why,
+                            });
                         }
                     }
                 }
@@ -161,7 +165,9 @@ enum How {
     Strict,
     /// By the rules of the game as it is now.
     Updated,
-    /// As it was at this step, or as far as it is whole. The rest is given up.
+    /// As far as it is whole. The rest is given up.
+    Mend,
+    /// As the save of this step has it. The rest is given up.
     Back(u64),
 }
 
@@ -193,7 +199,12 @@ fn open_at_a_port(
             shut: !world.friends,
             accept_other_build: how != How::Strict,
             accept_difference: how != How::Strict,
-            recover_to: if let How::Back(step) = how { Some(step) } else { None },
+            recover_to: match how {
+                How::Strict | How::Updated => None,
+                How::Mend => Some(u64::MAX),
+                How::Back(step) => Some(step),
+            },
+            recover_only_there: matches!(how, How::Back(_)),
             round_maps: round.to_vec(),
             ..Options::default()
         };
@@ -223,7 +234,8 @@ fn worth_rescuing(why: &str) -> bool {
 fn copy_world(folder: &Path) -> std::io::Result<PathBuf> {
     let copy = folder.with_extension("new");
     remove_folder(&copy)?;
-    copy_folder(folder, &copy)?;
+    // Half a copy would only fill the disk.
+    copy_folder(folder, &copy).inspect_err(|_| drop(remove_folder(&copy)))?;
     Ok(copy)
 }
 
@@ -501,7 +513,7 @@ impl Lobby {
         self.world = Some(enter.world);
         let Some(world) = self.entered().cloned() else { return };
         if world.mine {
-            let (folder, mend, back) = (self.place(world.id), self.mending, self.back.take());
+            let (folder, mend, back) = (self.place(world.id), self.mending, self.back);
             let before = self.old.iter().position(|h| h.world == world.id).map(|n| self.old.remove(n));
             self.home = Some(Home::start(
                 folder,
@@ -589,6 +601,7 @@ impl Lobby {
                     let mut link = ended(&why);
                     link["mend"] = json!(
                         !self.mending
+                            && self.back.is_none()
                             && worth_rescuing(&why)
                             && self.world.is_some_and(|id| ff_save::has_world(&self.place(id)))
                     );

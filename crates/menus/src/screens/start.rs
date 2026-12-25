@@ -259,7 +259,7 @@ impl Start {
         if yes(&w["mine"]) {
             let back = Rect::from_min_max(pos2(play.left() - 142.0, foot.top()), pos2(play.left() - 12.0, foot.max.y));
             if kit.button_at(ui, back, &kit.say("start.older"), Kind::Plain, true).clicked() {
-                (self.page, self.moment, self.sure) = (Page::Older, 0, 0);
+                (self.page, self.moment, self.sure, self.older) = (Page::Older, 0, 0, None);
                 next = Next::Ask;
             }
             let place = Rect::from_min_max(foot.min + vec2(0.0, 6.0), pos2(back.left() - 12.0, foot.max.y));

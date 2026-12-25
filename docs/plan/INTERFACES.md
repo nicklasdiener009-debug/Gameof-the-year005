@@ -182,7 +182,7 @@ Then batches. Each flush writes exactly one:
 - Every save starts a new log. If the new log can't be created, the old one goes on without a save; a new log that holds only a hash which the log before it holds, too, is passed over. A log has at most 1 GB.
 - Falling back to an older save replays all logs from it on.
 
-**Recovery refuses** when a log is damaged, when the replay comes to another hash than the log has, and when a log with work in it (a command, or a later step) was written by another build or with other content. An operator can accept the last two, or go back to a step or to the first damage. Then the server lists what is dropped, writes a new save, and renames all older files to `*.dropped`.
+**Recovery refuses** when a log is damaged, when the replay comes to another hash than the log has, and when a log with work in it (a command, or a later step) was written by another build or with other content. An operator can accept the last two, or go back to a step or to the first damage. Then the server lists what is dropped, writes a new save, and renames all older files to `*.dropped`. A player who picks an older save in the menu gets that save itself, with nothing replayed (`only_that_save`); when it can't be read, nothing changes.
 
 **Epoch.** The file `epoch` holds a number that rises at every start. It has two places, at bytes 0 and 4096, each `magic "FFEP", epoch u32, CRC-32`. The new number goes over the older one and is flushed, so one good place is always left. If only one can be read, one number is skipped.
 
