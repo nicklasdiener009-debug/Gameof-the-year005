@@ -10,6 +10,8 @@ use egui::{pos2, vec2, Color32, Mesh, Painter, Pos2, Rect, Shape, Stroke, Stroke
 use std::f32::consts::{PI, TAU};
 
 pub const DEEP: Color32 = rgb(0x100F0D);
+/// The middle tone of the windows' plates.
+pub const PLATE: Color32 = rgb(0x171513);
 /// Old brass: every line that isn't lit.
 pub const BRASS: Color32 = rgb(0xB59666);
 /// Names, brighter than text.

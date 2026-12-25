@@ -792,6 +792,7 @@ fn style(s: &mut egui::Style) {
     s.spacing.scroll = egui::style::ScrollStyle::solid();
     s.spacing.scroll.bar_width = 3.0;
     s.spacing.scroll.bar_inner_margin = 5.0;
+    s.spacing.scroll.fade = egui::style::ScrollFadeStyle { strength: 1.0, size: 30.0 };
     s.spacing.tooltip_width = 320.0;
     let v = &mut s.visuals;
     *v = egui::Visuals::dark();

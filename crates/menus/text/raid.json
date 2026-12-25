@@ -2,6 +2,7 @@
 	"raid.title": "Raid Hour",
 	"raid.go_over": "Go over to them",
 	"raid.none": "No raid hour is coming up.",
+	"raid.when": "When an hour is set, your team agrees here to take part.",
 	"raid.starts": "Starts in {time}",
 	"raid.ends": "Ends in {time}",
 	"raid.minutes": "{m}:{s}",
