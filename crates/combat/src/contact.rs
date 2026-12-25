@@ -619,6 +619,33 @@ fn guards(
         }
     }
 }
+/// For a client that hears that the strike of `by` has met something, though it touched nothing here: what it met of `own`,
+/// if it is near enough to have been that one. Their places differ by a little, so a hand's width of air counts.
+pub fn reached(r: &Rules, own: &Fighter, by: &Fighter) -> Option<Contact> {
+    const AIR: i64 = 30_000;
+    let (blade, theirs) = (by.pose(r), own.pose(r));
+    let (part, far, q) = (0..7)
+        .map(|i| {
+            let (from, to, wide) = own.part_with(&theirs, i);
+            let (_, _, p, q) = closest(blade.hand, blade.tip, from, to);
+            (i, (p - q).length() - wide * MM, q)
+        })
+        .min_by_key(|near| near.1)?;
+    let guard = stops(r, own, by);
+    let near = far < if guard { r.guard.reach * MM + AIR } else { AIR };
+    let way = v(own.x - by.x, 0, own.z - by.z).unit();
+    let (kind, part) = if guard { (Kind::Block, 255) } else { (Kind::Hit, part as u8) };
+    (own.team != by.team && own.alive && near).then_some(Contact {
+        kind,
+        by: 1,
+        on: 0,
+        part,
+        pos: q,
+        dir: way,
+        speed: 0,
+        damage: 0,
+    })
+}
 /// Blade against blade. Returns the closing speed (at least 1) if they touch.
 /// `fresh`: they did not touch just before, so they may spring apart.
 fn blades(r: &Rules, f: &mut [Fighter; 2], fresh: bool, ghost: Option<&Ghost>) -> i64 {

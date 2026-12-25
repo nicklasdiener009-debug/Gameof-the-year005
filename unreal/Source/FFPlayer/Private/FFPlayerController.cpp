@@ -397,17 +397,25 @@ void AFFPlayerController::FeelBlows(const FfFrame& Frame)
 		const bool bMine = Blow.by == Me;
 		// At home a blow only pushes and takes nothing: it is felt all the same.
 		const double Hard = Blow.damage > 0.f ? FMath::Min(Blow.damage / Hardest, 1.0) : 0.35;
-		if (Blow.what == FF_STRUCK && Blow.who == Me)
+		const bool bTouched = Blow.what == FF_TOUCHED;
+		const bool bStruck = Blow.what == FF_STRUCK || (bTouched && Blow.part >= 0);
+		// The view is kicked when a strike lands on this screen, not once more when the word on it comes. Only that it
+		// was a parry is news then.
+		if (Blow.felt && Blow.what != FF_PARRIED)
+		{
+			continue;
+		}
+		if (bStruck && Blow.who == Me)
 		{
 			const FfSword* By = SwordOf(Fights, Blow.by);
 			const FVector Way = FFPlace::Vector(By ? By->feet : Blow.at) - FFPlace::Vector(Frame.me.feet);
 			Kick.Struck(FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)) - ViewYaw, Hard);
 		}
-		else if (Blow.what == FF_STRUCK && bMine)
+		else if (bStruck && bMine)
 		{
 			Kick.Landed(Side, Hard);
 		}
-		else if (Blow.what == FF_BLOCKED_BLOW || Blow.what == FF_PARRIED)
+		else if (Blow.what == FF_BLOCKED_BLOW || Blow.what == FF_PARRIED || bTouched)
 		{
 			const bool bParry = Blow.what == FF_PARRIED;
 			if (Blow.who == Me)
