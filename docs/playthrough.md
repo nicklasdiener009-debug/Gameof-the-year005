@@ -4,7 +4,7 @@ Both a solo player and a pair finished all five stages on the generated home map
 
 ## What was blocked
 
-The existing connected-client tests stopped at the first workshop and a mine feeding a hearth. They left a gap in our evidence. **No mandatory gameplay dead end turned up on this route.** The fixes were to the playthrough itself. No balance, save, protocol or release behaviour changed.
+The connected-client tests then stopped at the first workshop and a mine feeding a hearth, which left a gap in our evidence. Two connected players now go on to the joiner's bench: they share every payment, lay a belt from the mine and fire the bricks for it in a kiln. **No mandatory gameplay dead end turned up on this route.** The fixes were to the playthrough itself. No balance, save, protocol or release behaviour changed.
 
 - The first tools need hand-made goods. The player gathers solids, crafts prerequisites in dependency order and builds machines as the materials become available. Every hand-in uses goods already obtained on that run.
 - A straight walk can end against a cliff. The walker now previews short detours with player collision rules and sends movement commands. A deposit can have room for a mine but no level space beside it for the mill. The test checks both footprints and tries another deposit if necessary. After the ending, a separate tour extracts all 29 raw materials with working machines.
