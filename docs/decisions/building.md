@@ -23,3 +23,11 @@ None of these is a decision of the person.
 **2026-12-23, areas for belts and for taking away.** With a belt in hand, a pull from where no opening is lays every slower belt in the area anew; faster ones stay. While taking away, a pull from the bare ground marks an area, and only holding the button afterwards takes it away.
 
 **2026-12-23, building is still paid from the bag, but a chest fills it with one key.** The use key at an own chest takes what the plan in hand still lacks, through the ordinary wish to take. Other way: paying straight out of chests nearby. That would change what raiders can find and what carrying means, so it is a rule for the person to decide.
+
+**2026-12-25, what is in hand hovers as itself.** A see-through copy of the real model follows the aim, blue where it fits and red where it doesn't, with its footprint and openings as lines. Belts, pipes and shafts show as themselves too. Lifts, what has no model and everything past 200 pieces stay lines. Only the first look of a model shows (`M_Ghost` in `unreal/Make/player.py`).
+
+**2026-12-25, moving is taking away and building anew in one click.** The many key with the pick key takes up what is looked at; while copying, the pick key takes up everything marked. It stays where it is until it is set down. Belts and shafts that hang on it find a new way; one that finds none is taken down. One step back undoes the whole move. No new command: the server sees ordinary wishes, so goods inside come back into the bag as with any taking away. Other way: a command that moves a thing with its contents, which the server would have to check anew for reach, room and raids.
+
+**2026-12-25, one belt for the whole row.** Holding the many key while a belt is about to be connected lays the same belt for every pair of the two rows that its ends stand in.
+
+**2026-12-25, a step back is what one click did.** Also when that click changed settings or took several steps.

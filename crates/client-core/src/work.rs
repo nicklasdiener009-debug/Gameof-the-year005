@@ -6,7 +6,7 @@
 //! materials. Nothing here can do more than a player who clicks fast.
 
 use crate::view::{Note, View};
-use ff_api::{BuildKind, EntityId, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal};
+use ff_api::{BuildKind, EntityId, Filter, Marked, PlayerCommand, PortRef, QuarterTurn, Refusal};
 use ff_base::Pos;
 use ff_content::{Amounts, TransportId};
 use ff_hands::{End, Part, Run, Section, Setting, What};
@@ -104,6 +104,8 @@ struct Job {
     was: Option<TransportId>,
     /// The belt that the only part of the section, a junction, goes into or comes out of.
     cut: Option<Run>,
+    /// Of what is set down elsewhere, what each part was. It waits until that is taken away.
+    origin: Option<Vec<EntityId>>,
 }
 
 /// Something done. The parts and lines carry the names that they have, or had.
@@ -115,6 +117,14 @@ struct Step {
     swap: Option<TransportId>,
     /// The belt, whole, that the only part of the section was set into.
     cut: Option<Run>,
+    /// How things were set before and are now. Then there is no section.
+    sets: Vec<(EntityId, Setting, Setting)>,
+}
+
+impl Step {
+    fn new(number: u64, built: bool, section: Section) -> Self {
+        Self { number, built, section, swap: None, cut: None, sets: vec![] }
+    }
 }
 
 /// What the work needs from the game besides what is in view.
@@ -130,8 +140,9 @@ pub struct Work {
     jobs: Vec<Job>,
     past: Vec<Step>,
     future: Vec<Step>,
-    /// Steps back (or on again, when true) that wait for the one before them.
-    wanted: Vec<bool>,
+    /// Steps back (or on again, when true) that wait for the one before them. With a number: the
+    /// rest of one click that was several steps.
+    wanted: Vec<(bool, Option<u64>)>,
     allowance: f64,
     clicks: u64,
     /// Why a step back did nothing, or not all of it.
@@ -179,6 +190,7 @@ impl Work {
             late: false,
             was: None,
             cut: None,
+            origin: None,
         });
     }
 
@@ -215,10 +227,74 @@ impl Work {
         self.start(how, number, section, tasks);
     }
 
-    /// Lays belts or lifts of one kind anew in another, where they stand.
-    pub fn swap(&mut self, view: &View, entities: &[EntityId], kind: TransportId) {
+    /// Takes these away and builds them as `section`, each part of it what was one of them.
+    pub fn carry(&mut self, view: &View, game: &dyn Game, section: &Section, from: &[EntityId]) {
         let number = self.click();
-        self.start_swapping(view, entities, kind, How::New, number);
+        let before = self.jobs.len();
+        self.start_taking(view, game, from, How::New, number);
+        if self.jobs.len() > before {
+            self.start_building(view, section.clone(), How::New, number);
+            if let Some(job) = self.jobs.last_mut() {
+                job.origin = Some(from.to_vec());
+            }
+        }
+    }
+
+    /// Lays belts or lifts anew in another kind, where they stand. Each list is of one kind.
+    pub fn swap(&mut self, view: &View, kinds: &[Vec<EntityId>], kind: TransportId) {
+        let number = self.click();
+        kinds.iter().for_each(|all| self.start_swapping(view, all, kind, How::New, number));
+    }
+
+    /// Remembers how things were set, before these wishes to set them go out.
+    pub fn sets(&mut self, view: &View, game: &dyn Game, commands: &[PlayerCommand]) {
+        let mut sets: Vec<(EntityId, Setting, Setting)> = vec![];
+        for command in commands {
+            let Some(entity) = set_by(command).filter(|e| view.can(command).is_ok() && view.building.get(*e).is_some())
+            else {
+                continue;
+            };
+            let at = sets.iter().position(|s| s.0 == entity).unwrap_or_else(|| {
+                let now = game.setting(view, entity);
+                sets.push((entity, now.clone(), now));
+                sets.len() - 1
+            });
+            put(&mut sets[at].2, command);
+        }
+        if !sets.is_empty() {
+            let number = self.click();
+            keep(&mut self.past, false, Step { sets, ..Step::new(number, true, Section::default()) });
+        }
+    }
+
+    /// Sets everything back to how it was, or as it was set then. What somebody has set in a third
+    /// way since stays so.
+    fn set_back(&mut self, view: &mut View, game: &mut dyn Game, again: bool, step: Step) {
+        let (mut done, mut far) = (vec![], vec![]);
+        for (entity, was, new) in step.sets {
+            let (from, to) = if again { (&was, &new) } else { (&new, &was) };
+            let now = game.setting(view, entity);
+            if view.building.get(entity).is_none() || (now != *from && now != *to) {
+                continue;
+            }
+            // From what it will be when every wish that is under way has arrived.
+            let commands = changes(entity, from, to);
+            if commands.iter().any(|c| view.can(c) == Err(Refusal::TooFar {})) {
+                far.push((entity, was, new));
+                continue;
+            }
+            commands.into_iter().for_each(|c| _ = game.send(view, c));
+            done.push((entity, was, new));
+        }
+        let (from, to) = if again { (&mut self.future, &mut self.past) } else { (&mut self.past, &mut self.future) };
+        let part = |sets| Step { sets, ..Step::new(step.number, true, Section::default()) };
+        if !done.is_empty() {
+            keep(to, !again, part(done));
+        }
+        if !far.is_empty() {
+            self.said = Some(Refusal::TooFar {});
+            keep(from, again, part(far));
+        }
     }
 
     fn start_swapping(&mut self, view: &View, entities: &[EntityId], kind: TransportId, how: How, number: u64) {
@@ -264,24 +340,24 @@ impl Work {
         }
         let open = |new: bool| self.jobs.iter().filter(|j| (j.how == How::New) == new).count();
         let steps = if again { self.future.len() } else { self.past.len() + open(true) };
-        let waiting = self.wanted.iter().filter(|w| **w == again).count();
+        let waiting = self.wanted.iter().filter(|w| w.0 == again).count();
         let any = steps + open(false) > waiting;
         if any && self.wanted.len() < STEPS {
-            self.wanted.push(again);
+            self.wanted.push((again, None));
         }
         any
     }
 
     /// Begins the next step back that is wanted, when the one before it is over.
-    fn go_back(&mut self, view: &View, game: &dyn Game) {
-        let Some(again) = self.wanted.first().copied() else { return };
+    fn go_back(&mut self, view: &mut View, game: &mut dyn Game) {
+        let Some((again, rest_of)) = self.wanted.first().copied() else { return };
         if self.jobs.iter().any(|j| j.stops || j.how != How::New) {
             return;
         }
-        if !again {
+        if !again && rest_of.is_none() {
             // What is still being built may be the last step: it ends here, and then goes back.
             let last = self.past.last().map_or(0, |s| s.number);
-            let open = self.jobs.iter_mut().filter(|j| j.number > last).max_by_key(|j| j.number);
+            let open = self.jobs.iter_mut().filter(|j| j.number >= last).max_by_key(|j| j.number);
             if let Some(job) = open {
                 job.stops = true;
                 return;
@@ -289,8 +365,21 @@ impl Work {
         }
         self.wanted.remove(0);
         let how = if again { How::Redo } else { How::Undo };
-        let Some(step) = (if again { self.future.pop() } else { self.past.pop() }) else { return };
+        let steps = if again { &mut self.future } else { &mut self.past };
+        let at = match rest_of {
+            Some(number) => steps.iter().rposition(|s| s.number == number),
+            None => steps.len().checked_sub(1),
+        };
+        let Some(step) = at.map(|i| steps.remove(i)) else { return };
         let number = step.number;
+        if rest_of.is_none() {
+            // One click goes back at once, also when it was several steps.
+            let others = steps.iter().filter(|s| s.number == number).count();
+            self.wanted.splice(0..0, vec![(again, Some(number)); others]);
+        }
+        if !step.sets.is_empty() {
+            return self.set_back(view, game, again, step);
+        }
         if let Some(kind) = step.swap {
             // Only what still lies there as this step left it. Out of sight it may still lie there.
             let s = &step.section;
@@ -421,17 +510,38 @@ impl Work {
                 job.price(view, task.what).iter().for_each(|(item, n)| *owed.entry(*item).or_insert(0u32) += n);
             }
         }
+        // What is set down elsewhere waits until it is taken away.
+        let takes = |j: &&Job| j.how == How::New && j.tasks.iter().any(|t| matches!(t.what, Do::Take(_)));
+        let taking: BTreeSet<u64> = self.jobs.iter().filter(takes).map(|j| j.number).collect();
         // The newest first: what the player clicks now doesn't wait behind a large plan.
         for job in self.jobs.iter_mut().rev() {
+            if job.origin.is_some() && !job.stops && taking.contains(&job.number) {
+                continue;
+            }
             job.ask(view, seconds, &mut self.allowance, &mut open, &mut owed, game);
         }
         for i in (0..self.jobs.len()).rev() {
             if self.jobs[i].tasks.iter().all(|t| t.state.over()) {
                 let job = self.jobs.remove(i);
+                self.stays(&job);
                 self.finish(job);
             }
         }
         self.go_back(view, game);
+    }
+
+    /// What could not be taken away is not built a second time elsewhere.
+    fn stays(&mut self, job: &Job) {
+        let Some(next) = self.jobs.iter_mut().find(|j| j.number == job.number && j.origin.is_some()) else { return };
+        let kept = |t: &&Task| t.state == State::Failed && matches!(t.what, Do::Take(_));
+        for task in job.tasks.iter().filter(kept) {
+            let origin = next.origin.iter().flatten();
+            let part = origin.enumerate().find(|(_, e)| task.what == Do::Take(**e)).map(|(i, _)| Do::Part(i));
+            for t in next.tasks.iter_mut().filter(|t| Some(t.what) == part) {
+                t.state = State::Failed;
+                self.said = task.why.clone().or(self.said.take());
+            }
+        }
     }
 
     /// Remembers what was done, and what is still open of a step back.
@@ -489,7 +599,7 @@ impl Work {
         let any = done.is_some();
         if let Some(section) = done.filter(|_| how != How::Undo || !late) {
             let steps = if how == How::Undo { &mut self.future } else { &mut self.past };
-            keep(steps, how == How::Undo, Step { number, built: !takes, section, swap: None, cut: None });
+            keep(steps, how == How::Undo, Step::new(number, !takes, section));
         }
         let Some(rest) = rest.filter(|_| how == How::Undo || how == How::Redo && !late) else { return };
         let why = tasks.iter().filter(|t| t.state == State::Failed).find_map(|t| t.why.clone());
@@ -499,9 +609,7 @@ impl Work {
         match steps.last_mut() {
             // What stood on something that was taken away before it comes back together with that.
             Some(older) if !takes && !older.built => older.section.join(rest),
-            _ if any || can_wait => {
-                keep(steps, how == How::Redo, Step { number, built: takes, section: rest, swap: None, cut: None })
-            }
+            _ if any || can_wait => keep(steps, how == How::Redo, Step::new(number, takes, rest)),
             _ => {}
         }
     }
@@ -512,7 +620,7 @@ impl Work {
             run.was = task.entity().or(run.was);
         }
         let done = |i: usize| tasks[i].entity().is_some();
-        let step = |section| Step { number, built: true, section, swap: Some(was), cut: None };
+        let step = |section| Step { swap: Some(was), ..Step::new(number, true, section) };
         if let Some(section) = section.only(&|_| false, &done).filter(|_| how != How::Undo || !late) {
             let steps = if how == How::Undo { &mut self.future } else { &mut self.past };
             keep(steps, how == How::Undo, step(section));
@@ -539,7 +647,7 @@ impl Work {
         let Some(task) = tasks.first() else { return };
         let healed = tasks.iter().find(|t| t.what == Do::Heal);
         let built = healed.is_none();
-        let step = |section, built| Step { number, built, section, swap: None, cut };
+        let step = |section, built| Step { cut, ..Step::new(number, built, section) };
         if let Some(entity) = task.entity() {
             if let Some(part) = section.parts.first_mut() {
                 part.was = Some(entity);
@@ -594,10 +702,12 @@ impl Work {
             *cut = one.runs.pop();
         };
         for step in self.past.iter_mut().chain(&mut self.future) {
+            step.sets.iter_mut().for_each(|s| change(&mut s.0));
             in_belt(&mut step.cut);
             in_section(&mut step.section);
         }
         for job in &mut self.jobs {
+            job.origin.iter_mut().flatten().for_each(change);
             in_belt(&mut job.cut);
             in_section(&mut job.section);
         }
@@ -913,6 +1023,49 @@ fn settings_of(part: usize, set: &Setting) -> impl Iterator<Item = Do> {
     let recipe = set.recipe.map(|_| Do::Recipe(part));
     let speed = set.speed.map(|_| Do::Speed(part));
     recipe.into_iter().chain(speed).chain((0..set.filters.len()).map(move |n| Do::Filter(part, n)))
+}
+
+/// What a wish sets, if it is one of those that a sample gives.
+fn set_by(command: &PlayerCommand) -> Option<EntityId> {
+    match command {
+        PlayerCommand::SetRecipe { entity, .. }
+        | PlayerCommand::SetSpeed { entity, .. }
+        | PlayerCommand::SetFilter { entity, .. } => Some(*entity),
+        _ => None,
+    }
+}
+
+/// What such a wish makes of a setting.
+fn put(set: &mut Setting, command: &PlayerCommand) {
+    match command {
+        PlayerCommand::SetRecipe { recipe, .. } => set.recipe = *recipe,
+        PlayerCommand::SetSpeed { speed, .. } => set.speed = Some(*speed).filter(|s| *s != FULL),
+        PlayerCommand::SetFilter { port, filter, .. } => {
+            set.filters.retain(|f| f.0 != *port);
+            if *filter != (Filter::Anything {}) {
+                let at = set.filters.partition_point(|f| f.0 < *port);
+                set.filters.insert(at, (*port, filter.clone()));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The wishes that make one setting into the other.
+fn changes(entity: EntityId, from: &Setting, to: &Setting) -> Vec<PlayerCommand> {
+    let mut all = vec![];
+    if from.recipe != to.recipe {
+        all.push(PlayerCommand::SetRecipe { entity, recipe: to.recipe });
+    }
+    if from.speed != to.speed {
+        all.push(PlayerCommand::SetSpeed { entity, speed: to.speed.unwrap_or(FULL) });
+    }
+    let of = |s: &Setting, port| s.filters.iter().find(|f| f.0 == port).map_or(Filter::Anything {}, |f| f.1.clone());
+    let ports: BTreeSet<u8> = from.filters.iter().chain(&to.filters).map(|f| f.0).collect();
+    for port in ports.into_iter().filter(|p| of(from, *p) != of(to, *p)) {
+        all.push(PlayerCommand::SetFilter { entity, port, filter: of(to, port) });
+    }
+    all
 }
 
 /// The wishes of one click as a section. `None` when they are something else: horses and

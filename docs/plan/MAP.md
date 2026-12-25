@@ -63,6 +63,8 @@ commands (`crates/api`), in fixed steps.
 | Belts and shafts that come along by themselves, copies pulled into rows | `crates/hands/src/join.rs`, `repeated` in `tool.rs` |
 | Materials for a plan out of a chest (use key) | `fetches` in `crates/client-core/src/hands.rs` |
 | Junction into a belt, a whole line anew, a sample's settings | `crates/hands/src/onto.rs`, undone in `crates/client-core/src/work.rs` |
+| Moving what stands, one belt for a whole row | `crates/hands/src/moving.rs`, `along_the_row` in `tool.rs`, carried out by `crates/client-core/src/work.rs` |
+| The see-through preview | `PutModels` in `unreal/Source/FFPlayer/Private/FFHands.cpp`, `M_Ghost` in `unreal/Make/player.py` |
 | Why something stands still, back to the first cause | `crates/client-core/src/why.rs`, told by `crates/client-lib/src/glance.rs`, shown by `crates/menus/src/screens/glance.rs` |
 | Horse carts, rail carts, barges and finding their way | `crates/animals/src/carts.rs`, `crates/world/src/carts.rs` |
 | Sword fights online | `crates/server/src/fights.rs`, `crates/client-core/src/fights.rs`, `crates/protocol/src/fight.rs` |

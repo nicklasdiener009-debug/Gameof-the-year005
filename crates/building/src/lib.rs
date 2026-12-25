@@ -340,7 +340,7 @@ impl Building {
         pos: Pos,
         turn: u8,
     ) -> Result<Plan, Refusal> {
-        let solid = self.room(content, ground, bodies, kind, pos, turn, false, None)?;
+        let solid = self.room(content, ground, bodies, kind, pos, turn, false, &BTreeSet::new())?;
         let cost = block(content, kind)?.1.clone();
         let built = Built { team, site, shape: Shape::Block { kind: kind.clone(), pos, turn } };
         Ok(Plan { cost, built, length_mm: 0, solid: Some(solid), carries: 0 })
@@ -358,7 +358,23 @@ impl Building {
         turn: u8,
         carried: bool,
     ) -> Result<(), Refusal> {
-        self.room(content, ground, bodies, kind, pos, turn, carried, None).map(|_| ())
+        self.may_stand_without(content, ground, bodies, kind, pos, turn, carried, &BTreeSet::new())
+    }
+
+    /// The same as if everything in `gone` had been taken away already.
+    #[allow(clippy::too_many_arguments)]
+    pub fn may_stand_without(
+        &self,
+        content: &Content,
+        ground: &dyn Ground,
+        bodies: &[Box3],
+        kind: &BuildKind,
+        pos: Pos,
+        turn: u8,
+        carried: bool,
+        gone: &BTreeSet<EntityId>,
+    ) -> Result<(), Refusal> {
+        self.room(content, ground, bodies, kind, pos, turn, carried, gone).map(|_| ())
     }
 
     fn room(
@@ -370,8 +386,8 @@ impl Building {
         pos: Pos,
         turn: u8,
         carried: bool,
-        // A line that is about to be cut in two there.
-        but: Option<EntityId>,
+        // What doesn't count: a line that is about to be cut in two there, or things that move.
+        but: &BTreeSet<EntityId>,
     ) -> Result<Solid, Refusal> {
         let (size, ..) = block(content, kind)?;
         if turn > 3 {
@@ -398,7 +414,7 @@ impl Building {
         if above.iter().any(|a| *a < -MOST_UNDER_MM) {
             return Err(Refusal::TooSteep {});
         }
-        let held = || carried || self.on_a_block(&solid) || self.beside_a_floor(content, kind, &solid.whole);
+        let held = || carried || self.on_a_block(&solid, but) || self.beside_a_floor(content, kind, &solid.whole, but);
         if above.iter().any(|a| *a > MOST_ABOVE_MM) && !held() {
             let hangs = above.iter().all(|a| *a > MOST_ABOVE_MM);
             return Err(if hangs { Refusal::NotPossibleHere {} } else { Refusal::TooSteep {} });
@@ -412,7 +428,8 @@ impl Building {
             let free = |door: &Solid, b: &Box3| door.opening().is_none_or(|o| !o.overlaps(b));
             !(both && joined(&solid.whole, whole) && free(&solid, whole) && free(other, &solid.whole))
         };
-        if self.grid.overlapping(&solid.whole).iter().any(in_the_way) || solid.parts().any(hits) {
+        let there = self.grid.overlapping(&solid.whole);
+        if there.iter().filter(|(e, _)| !but.contains(e)).any(in_the_way) || solid.parts().any(hits) {
             return Err(Refusal::Blocked {});
         }
         Ok(solid)
@@ -462,30 +479,30 @@ impl Building {
         }
     }
 
-    fn line_in(&self, area: &Box3, but: Option<EntityId>) -> bool {
+    fn line_in(&self, area: &Box3, but: &BTreeSet<EntityId>) -> bool {
         let points = |e: EntityId| match &self.all.get(&e)?.built.shape {
             Shape::Line { points, .. } => Some(points),
             Shape::Block { .. } => None,
         };
         let near = self.line_grid.overlapping(area).into_iter();
-        near.filter(|(e, _)| Some(*e) != but)
+        near.filter(|(e, _)| !but.contains(e))
             .filter_map(|(e, _)| points(e))
             .any(|p| line::boxes(p).any(|b| b.overlaps(area)))
     }
 
     /// True when some block ends exactly where this one begins.
-    fn on_a_block(&self, solid: &Solid) -> bool {
+    fn on_a_block(&self, solid: &Solid, but: &BTreeSet<EntityId>) -> bool {
         let floor = solid.whole.low.y;
         let mut under = solid.whole;
         (under.low.y, under.high.y) = (floor - 1, floor);
         let mut found = false;
-        self.blocks_in(&under, |_, b| found |= b.high.y == floor);
+        self.blocks_in(&under, |e, b| found |= b.high.y == floor && !but.contains(&e));
         found
     }
 
     /// True for a floor with another floor at its height along one of its sides. So floors
     /// reach out over a gap, piece by piece; a corner alone holds nothing.
-    fn beside_a_floor(&self, content: &Content, kind: &BuildKind, whole: &Box3) -> bool {
+    fn beside_a_floor(&self, content: &Content, kind: &BuildKind, whole: &Box3, but: &BTreeSet<EntityId>) -> bool {
         if !floor(content, kind) {
             return false;
         }
@@ -497,7 +514,7 @@ impl Building {
             let is_floor = matches!(self.get(*entity), Some(Built { shape: Shape::Block { kind, .. }, .. }) if floor(content, kind));
             let x = shared((whole.low.x, whole.high.x), (other.low.x, other.high.x));
             let z = shared((whole.low.z, whole.high.z), (other.low.z, other.high.z));
-            is_floor && other.low.y == whole.low.y && x.min(z) == 0 && x.max(z) > 0
+            is_floor && !but.contains(entity) && other.low.y == whole.low.y && x.min(z) == 0 && x.max(z) > 0
         })
     }
 
@@ -601,7 +618,7 @@ impl Building {
         if old.team != team || old.site != site {
             return Err(Refusal::NotYours {});
         }
-        let solid = self.room(content, ground, bodies, &junction, pos, turn, false, Some(belt))?;
+        let solid = self.room(content, ground, bodies, &junction, pos, turn, false, &BTreeSet::from([belt]))?;
         // The stretch that runs through, and what lies before and after it outside the junction.
         let apart = |i: usize| line::distance(&points[i..=i + 1], pos).unwrap_or(u64::MAX);
         let k = (0..points.len().saturating_sub(1)).min_by_key(|i| apart(*i)).ok_or(Refusal::Invalid {})?;
@@ -713,6 +730,35 @@ impl Building {
     /// Whether nothing is in the way of a line through these points. Close to
     /// its first and last point it may touch the thing it hangs on there.
     pub fn way_free(&self, ground: &dyn Ground, points: &[Pos], ends: [Option<EntityId>; 2]) -> Result<(), Refusal> {
+        self.way_free_without(ground, points, ends, &BTreeSet::new())
+    }
+
+    /// Whether a line of this kind may run so, not too long or steep either, as if everything in
+    /// `gone` had been taken away already.
+    pub fn line_fits(
+        &self,
+        content: &Content,
+        ground: &dyn Ground,
+        kind: TransportId,
+        points: &[Pos],
+        ends: [Option<EntityId>; 2],
+        gone: &BTreeSet<EntityId>,
+    ) -> Result<(), Refusal> {
+        if points.len() > MOST_VIA + 2 {
+            return Err(Refusal::Invalid {});
+        }
+        within_limits(content.transport(kind).ok_or(Refusal::NoSuchThing {})?, points)?;
+        self.way_free_without(ground, points, ends, gone)
+    }
+
+    /// Like `way_free`, as if everything in `gone` had been taken away already.
+    pub fn way_free_without(
+        &self,
+        ground: &dyn Ground,
+        points: &[Pos],
+        ends: [Option<EntityId>; 2],
+        gone: &BTreeSet<EntityId>,
+    ) -> Result<(), Refusal> {
         let (Some(first), Some(last)) = (points.first(), points.last()) else { return Err(Refusal::Invalid {}) };
         for (place, space) in points.windows(2).flat_map(|p| line::pieces(p[0], p[1])) {
             if !ground.inside(place.x, place.z) {
@@ -721,7 +767,9 @@ impl Building {
             let under = i64::from(ground.height(place.x, place.z)) - i64::from(place.y);
             let near = |end: Option<EntityId>, port: &Pos, e| end == Some(e) && port.within(place, NEAR_PORT_MM);
             let mut blocked = under > MOST_UNDER_MM || ground.taken(&space);
-            self.whole_blocks_in(&space, |e| blocked |= !near(ends[0], first, e) && !near(ends[1], last, e));
+            self.whole_blocks_in(&space, |e| {
+                blocked |= !gone.contains(&e) && !near(ends[0], first, e) && !near(ends[1], last, e);
+            });
             if blocked {
                 return Err(Refusal::Blocked {});
             }
@@ -906,7 +954,7 @@ impl Building {
             return Err(Refusal::NotPossibleHere {});
         }
         let (leaf, old) = solid.and_then(|s| Some((s.leaf?, s.shut))).ok_or(Refusal::NotPossibleHere {})?;
-        if shut && !old && (bodies.iter().any(|b| b.overlaps(&leaf)) || self.line_in(&leaf, None)) {
+        if shut && !old && (bodies.iter().any(|b| b.overlaps(&leaf)) || self.line_in(&leaf, &BTreeSet::new())) {
             return Err(Refusal::Blocked {});
         }
         Ok(shut != old)
