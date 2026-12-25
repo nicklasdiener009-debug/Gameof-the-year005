@@ -13,3 +13,9 @@ None of these is a decision of the person.
 **2026-12-22, each section has its own version, and version 1 is fixed from now on.** One number for all would ask for an upgrade of everything after every change. Layouts could still change in place until the first release, but then the way that saves the worlds of players would be tried for the first time when it matters.
 
 2026-12-23: When a player or operator accepts a replay that comes out differently (after a crash and an update), that holds for the rounds of expeditions as for the home world; before, a running round was given up. Once a trip to a round has ended, it is still given up: the replay could hold goods that are home already. The copy kept beside a world before such a replay takes the folders inside too, the rounds and their ledger.
+
+2026-12-26: Older saves stay, further apart the longer ago (`.older`). Five saves cover 25 minutes, and a fault that spoils a world is often noticed later. Time is counted in steps of play, so the folder needs no clock and days off don't use anything up. Fewer than twenty files for a world of 1,000 hours. Other way: one per day. That needs a clock and grows without end. They are only used when somebody goes back, because the logs after them are gone: hours of play would be lost, and that is a choice of the player ("Rescue the world").
+
+2026-12-26: The list of the player's worlds is written twice (`worlds.json`, `worlds.second.json`). It holds the only proof of who owns a world. A damaged first one is kept as `worlds.damaged.json`.
+
+2026-12-26: The check compares the content with main, not only with the kept saves. Three merges had taken something out that a world could hold (`false_heart`, two openings of the cart stop, three recipes); no kept save had it, so nothing turned red.

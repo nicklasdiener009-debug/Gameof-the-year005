@@ -304,7 +304,20 @@ fn damaged_files_are_told_and_kept() {
     drop(ada);
     #[cfg(unix)]
     assert_eq!(std::os::unix::fs::PermissionsExt::mode(&book.metadata().unwrap().permissions()) & 0o777, 0o600);
+    let second = folder.0.join("Ada/worlds.second.json");
+    let good = std::fs::read(&book).unwrap();
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::PermissionsExt::mode(&second.metadata().unwrap().permissions()) & 0o777, 0o600);
     std::fs::write(&book, b"{").unwrap();
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    assert_eq!(ada.worlds()[0]["name"], "Mill", "the second book serves");
+    assert_eq!(std::fs::read(folder.0.join("Ada/worlds.damaged.json")).unwrap(), b"{");
+    assert_eq!(ada.send(json!({"do": "rename_player", "name": "Ada"}))["ok"], true);
+    drop(ada);
+    assert_eq!(std::fs::read(&book).unwrap(), good, "both are whole again");
+
+    std::fs::write(&book, b"{").unwrap();
+    std::fs::write(&second, b"{").unwrap();
     let content = Arc::new(ff_client_core::content().unwrap());
     let land = Arc::new(Map::test_map(&content));
     assert!(Lobby::new(folder.0.join("Ada"), content, land).is_err());
@@ -381,7 +394,12 @@ fn a_lost_book_never_mixes_two_worlds() {
     until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
     ada.leave();
     drop(ada);
+    // There are two, and one is enough.
     std::fs::remove_file(folder.0.join("Ada/worlds.json")).unwrap();
+    let ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    assert_eq!(ada.worlds()[0]["name"], "Mill");
+    drop(ada);
+    std::fs::remove_file(folder.0.join("Ada/worlds.second.json")).unwrap();
     let mut ada = Home::new(&folder, "Ada");
     ada.send(new_world("Second", false));
     until(&mut [&mut ada], "Ada plays in a new one", |h| h[0].game.is_some());
@@ -555,6 +573,36 @@ fn a_damaged_world_goes_back_to_its_last_good_moment() {
     until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
     assert_eq!(ada.game.as_mut().unwrap().take_remark(), Some("mended"));
     assert_eq!(std::fs::read(folder.0.join("Ada/worlds/1.before").join(&newest)).unwrap(), bytes);
+}
+
+/// None of the newest saves can be read any more: an older one still brings the world back.
+#[test]
+fn a_world_comes_back_from_an_older_save() {
+    let _ports = shared_ports();
+    let folder = Folder::new("lobby-older");
+    let mut ada = Home::new(&folder, "Ada");
+    ada.send(new_world("Mill", false));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    ada.leave();
+    drop(ada);
+    let world = folder.0.join("Ada/worlds/1");
+    let all = || std::fs::read_dir(&world).unwrap().map(|f| f.unwrap().path());
+    let mut saves: Vec<_> = all().filter(|f| f.extension().is_some_and(|e| e == "save")).collect();
+    saves.sort();
+    // As the store names one after half an hour of play.
+    let bytes = std::fs::read(saves.last().unwrap()).unwrap();
+    let step = u64::from_le_bytes(bytes[8..16].try_into().unwrap());
+    let number = saves.last().unwrap().file_stem().unwrap().to_str().unwrap().to_owned();
+    std::fs::write(world.join(format!("{number}.{step:012}.older")), bytes).unwrap();
+    saves.iter().for_each(|save| std::fs::write(save, b"nothing").unwrap());
+
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    ada.send(json!({"do": "play_world", "world": 1}));
+    until(&mut [&mut ada], "it is told", |h| h[0].link()["state"] == "ended");
+    assert_eq!(ada.link()["mend"], true, "nothing happens by itself");
+    ada.send(json!({"do": "play_world", "world": 1, "mend": true}));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    assert_eq!(ada.game.as_mut().unwrap().take_remark(), Some("mended"));
 }
 
 /// Where nothing is left to go back to, it says so and doesn't offer it again.

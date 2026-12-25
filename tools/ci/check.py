@@ -23,6 +23,8 @@ import venv
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import old_worlds
+
 ROOT = Path(__file__).resolve().parents[2]
 LIMIT_BYTES = 1_000_000
 LIMIT_SECONDS = 600
@@ -321,7 +323,9 @@ def check_unreal(root=ROOT):
 
 
 def check_content(root=ROOT):
-    """Every product can be made, nothing leads nowhere, the hours per stage hold, and content/data is what content/source gives."""
+    """Every product can be made, nothing leads nowhere, the hours per stage hold, content/data is what content/source gives,
+    and it still has all that worlds made with main may hold."""
+    base = speed_base(root)
     tools = root / "tools"
     with tempfile.TemporaryDirectory() as folder:   # built in a copy, so that a check changes no file
         copy = Path(folder) / "content"
@@ -333,6 +337,7 @@ def check_content(root=ROOT):
         design += ["content/ is not what content/source gives; run sh content/check_all.sh and commit what it writes\n" + s for s in stale]
     return (run(python(), "-m", "unittest", "-q", "test_check_content", folder=tools / "content-format")
             + design
+            + (old_worlds.check(root, base) if base else ["content: no commit of main to compare with; fetch more history"])
             + run(python(), "-m", "pytest", "-q", "tests", folder=tools / "content-checker"))
 
 

@@ -26,6 +26,8 @@ use std::thread::JoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const BOOK: &str = "worlds.json";
+/// The same again, for when a disk spoils the first.
+const SECOND_BOOK: &str = "worlds.second.json";
 const WORLDS: &str = "worlds";
 /// The first world of a player listens here, the next ones close by.
 const FIRST_PORT: u16 = 4020;
@@ -349,9 +351,19 @@ fn hold(folder: &Path) -> Result<fs::File, String> {
     }
 }
 
-/// The book holds the player's tokens, so only they may read it. A crash never leaves half of it.
 fn write_book(folder: &Path, book: &Book) -> std::io::Result<()> {
+    let bytes = serde_json::to_vec_pretty(book)?;
     fs::create_dir_all(folder)?;
+    write_whole(folder, BOOK, &bytes)?;
+    // The first is what counts.
+    if let Err(e) = write_whole(folder, SECOND_BOOK, &bytes) {
+        eprintln!("{}: {e}", folder.join(SECOND_BOOK).display());
+    }
+    Ok(())
+}
+
+/// The book holds the player's tokens, so only they may read it. A crash never leaves half of it.
+fn write_whole(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     let half = folder.join("worlds.tmp");
     match fs::remove_file(&half) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
@@ -362,19 +374,31 @@ fn write_book(folder: &Path, book: &Book) -> std::io::Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
     let mut file = how.open(&half)?;
-    file.write_all(&serde_json::to_vec_pretty(book)?)?;
+    file.write_all(bytes)?;
     file.sync_all()?;
     drop(file);
-    fs::rename(&half, folder.join(BOOK))
+    fs::rename(&half, folder.join(name))
 }
 
 fn read_book(folder: &Path) -> Result<Book, String> {
-    let path = folder.join(BOOK);
-    match fs::read(&path) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Book::default()),
-        Err(e) => Err(format!("{}: {e}", path.display())),
+    let read = |name| match fs::read(folder.join(name)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(format!("{}: {e}", folder.join(name).display())),
+        Ok(bytes) => {
+            serde_json::from_slice(&bytes).map_err(|e| format!("{} is damaged: {e}", folder.join(name).display()))
+        }
+    };
+    match (read(BOOK), read(SECOND_BOOK)) {
+        (Ok(Some(book)), _) | (Ok(None), Ok(Some(book))) => Ok(book),
+        (Ok(None), Ok(None)) => Ok(Book::default()),
+        (Err(why), Ok(Some(book))) => {
+            eprintln!("{why}. The second one is used.");
+            // The next change writes a new one, and somebody may still want to look at this.
+            let aside = fs::rename(folder.join(BOOK), folder.join("worlds.damaged.json"));
+            aside.map(|()| book).map_err(|_| why)
+        }
         // Written over it, all worlds would be gone.
-        Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| format!("{} is damaged: {e}", path.display())),
+        (Err(why), _) | (_, Err(why)) => Err(why),
     }
 }
 

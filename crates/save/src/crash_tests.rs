@@ -182,6 +182,8 @@ impl Life {
         let names = self.disk.names();
         let count = |end: &str| names.iter().filter(|n| n.ends_with(end)).count();
         assert!(count(".save") <= KEPT_SAVES + 1 && count(".tmp") == 0, "{names:?}");
+        // One for each span, and the spans double: 10 steps in tests.
+        assert!(count(".older") <= 8, "{names:?}");
     }
 
     /// Every way of falling back to an older save ends in the same state.
@@ -198,6 +200,21 @@ impl Life {
             assert!(r.report().differs.is_none(), "{bad} of {saves:?} bad: {:?}", r.report());
             assert_eq!(expected.get_or_insert_with(|| r.state().clone()), r.state(), "{bad} of {saves:?} bad");
         }
+        // With all of them bad, going back finds the best of the older ones.
+        let disk = self.disk.copy();
+        saves.iter().for_each(|name| disk.change(name, |f| f[100] ^= 1));
+        let older = steps_of_older(&disk);
+        let back = Recovery { up_to: Some(u64::MAX), ..how() };
+        for &step in older.iter().rev() {
+            let r = open(&disk, &back).unwrap();
+            assert!(r.report().is_older && r.report().save_step == step, "{step} {:?}", r.report());
+            let applied = r.state().applied as usize;
+            assert_eq!(*r.state(), toy().straight(&self.commands[..applied], step));
+            let name = disk.names().into_iter().rfind(|n| n.ends_with(".older")).unwrap();
+            drop(r);
+            disk.remove(&name).unwrap();
+        }
+        assert!(matches!(open(&disk, &back), Err(Error::NoGoodSave { .. } | Error::NoSave)));
     }
 }
 
@@ -423,6 +440,68 @@ fn restarts_do_not_push_out_older_saves() {
     assert_eq!(kept.len(), KEPT_SAVES);
     assert_eq!(kept[..4], older[1..], "all restarts together count as one");
     life.check_older_saves();
+}
+
+fn steps_of_older(disk: &Sim) -> Vec<u64> {
+    let names = disk.names().into_iter().filter(|n| n.ends_with(".older"));
+    names.map(|n| n.split('.').nth(1).unwrap().parse().unwrap()).collect()
+}
+
+/// The longer ago, the further apart, and always one from the first half of the game.
+#[test]
+fn a_few_older_saves_stay_from_the_whole_game() {
+    let mut life = Life::new(12);
+    for n in 1..=60 {
+        life.play(&Session { steps: 21, save_every: 6, finish: true });
+        let (now, older) = (n * 21, steps_of_older(&life.disk));
+        assert!(older.len() <= 9 && older.is_sorted(), "{older:?}");
+        assert!(n < 4 || older[0] <= now / 2 + 21, "{older:?} at {now}");
+        // No gap is much longer than the time since.
+        assert!(older.windows(2).all(|w| w[1] - w[0] <= 3 * (now - w[1]) + 42), "{older:?} at {now}");
+    }
+    life.check_few_files();
+    life.check_older_saves();
+}
+
+/// Going back to one of them sets everything later aside, and the world plays on.
+#[test]
+fn a_world_goes_on_from_an_older_save() {
+    let mut life = Life::new(13);
+    life.play(&Session { steps: 200, save_every: 6, finish: true });
+    let older = steps_of_older(&life.disk);
+    let chosen = older[older.len() / 2];
+    let back = Recovery { up_to: Some(chosen + 1), ..how() };
+    for crash in CRASHES {
+        for at in 1..40 {
+            let disk = life.disk.copy();
+            disk.stop_in(at, at);
+            let _ = open(&disk, &back).and_then(Recovered::start);
+            disk.restart(crash);
+            let step = open(&disk, &how()).unwrap().state().step;
+            assert!([chosen, 201].contains(&step), "{step} {chosen}");
+        }
+    }
+    let r = open(&life.disk, &back).unwrap();
+    assert!(r.report().is_older && r.state().step == chosen && !r.report().dropped.is_empty(), "{:?}", r.report());
+    drop(r.start().unwrap());
+    let set_aside = life.disk.names().iter().filter(|n| n.ends_with(".older.dropped")).count();
+    assert_eq!((steps_of_older(&life.disk).last(), set_aside > 0), (Some(&chosen), true));
+    life.commands.retain(|c| c.0 < chosen);
+    life.promised = (0, 0);
+    life.play(&Session { steps: 100, save_every: 6, finish: true });
+    life.check_older_saves();
+}
+
+/// They are only a comfort: with no space left they go, and the world plays on.
+#[test]
+fn older_saves_make_room_on_a_full_disk() {
+    let mut life = Life::new(14);
+    life.play(&Session { steps: 200, save_every: 6, finish: true });
+    let before = steps_of_older(&life.disk);
+    life.disk.leave_space(150);
+    life.try_play(&Session { steps: 9, save_every: 100, finish: true }).unwrap();
+    let after = steps_of_older(&life.disk);
+    assert!(life.disk.was_full() && after.len() < before.len() && before.ends_with(&after), "{before:?} {after:?}");
 }
 
 fn saves(disk: &Sim) -> Vec<String> {

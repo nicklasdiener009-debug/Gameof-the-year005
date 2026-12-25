@@ -224,6 +224,9 @@ impl Server {
             (Ok(old), None) => {
                 let report = old.report();
                 say(&format!("recovered: save {} and {} logs", report.save, report.logs.len()));
+                if report.is_older {
+                    say("no newer save could be used: everything that was played after this one is lost");
+                }
                 report.refused.iter().for_each(|(file, why)| say(&format!("not used: {file}: {why}")));
                 report.dropped.iter().for_each(|what| say(&format!("dropped: {what}")));
                 if options.recover_to.is_some() {
