@@ -174,3 +174,20 @@ fn a_drawing_brought_home_teaches_the_team() {
     let parts: u32 = w.content().parts.iter().map(|p| bag.count(p.item)).sum();
     assert_eq!(parts as usize, 202 - learnt);
 }
+
+/// Whoever asks for what they cannot see learns nothing of it.
+#[test]
+fn a_chest_far_away_keeps_its_secret() {
+    let (mut w, [ada, _]) = round(7, ["walls", "walls"], |_, _| true);
+    let all = seen(&w, ada);
+    let nail = w.content().find_item("nail").unwrap();
+    let forward =
+        PlayerCommand::Move { right: Axis::default(), forward: Axis::new(127), turn: 0, jump: false, sprint: false };
+    w.apply(&Command::Player { player: ada, command: forward }).unwrap();
+    (0..600).for_each(|_| w.advance());
+    for (id, inside) in all {
+        for s in [inside[0], Stack { item: nail, amount: 999 }] {
+            assert_eq!(take(&mut w, ada, id, s), Err(Refusal::TooFar {}));
+        }
+    }
+}

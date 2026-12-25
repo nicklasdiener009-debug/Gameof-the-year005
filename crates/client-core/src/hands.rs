@@ -590,7 +590,7 @@ fn used(
     }) {
         return (Use::Leave, Some(PlayerCommand::Exit {}));
     }
-    if let Some(&(entity, item, amount)) = view.chest_near().first() {
+    if let Some(&(entity, item, amount)) = view.chests_near().next() {
         return (Use::Loot, Some(PlayerCommand::Take { entity, item, amount }));
     }
     // On a cart the key gets off: what goes by is out of reach in a moment.
