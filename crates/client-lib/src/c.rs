@@ -145,7 +145,10 @@ pub unsafe extern "C" fn ff_draw(client: *mut FfClient) -> *const FfDraw {
                 };
                 face = &raw const g.face;
                 // Who rides along is shown on the cart as it is drawn.
-                let drawn = t.moved.iter().map(|m| (EntityId(m.entity), [m.at.x, m.at.y, m.at.z], m.facing.turn));
+                let drawn = t.moved.iter().map(|m| {
+                    let speed = m.data[1].abs() * std::f32::consts::TAU * ff_drawing::WHEEL;
+                    (EntityId(m.entity), [m.at.x, m.at.y, m.at.z], m.facing.turn, speed)
+                });
                 c.client.set_drawn_carts(drawn);
             }
             c.guest = Some(kept);

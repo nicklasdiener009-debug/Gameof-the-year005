@@ -315,7 +315,7 @@ pub struct View {
     pub carts: Vec<Cart>,
     /// Where the pictures have the carts, trains and barges: feet in millimetres and heading. They are
     /// drawn a little behind their news, and who rides along is shown with what is seen.
-    pub drawn_carts: BTreeMap<EntityId, ([f64; 3], u16)>,
+    pub drawn_carts: BTreeMap<EntityId, DrawnCart>,
     /// The game in the wild that is near.
     pub animals: Vec<Animal>,
     /// Of the own team.
@@ -479,7 +479,7 @@ impl View {
     }
 
     fn cart_drawn(&self, cart: &Cart) -> ([f64; 3], u16) {
-        self.drawn_carts.get(&cart.entity).copied().unwrap_or((cart.feet, cart.heading))
+        self.drawn_carts.get(&cart.entity).map_or((cart.feet, cart.heading), |d| (d.feet, d.heading))
     }
 
     /// The server puts who rides along on the seats its cart has by the news. They are moved to the
@@ -1351,6 +1351,14 @@ fn standing(end: ff_hands::End) -> Option<EntityId> {
         ff_hands::End::Thing(port) => Some(port.entity),
         ff_hands::End::Part(..) => None,
     }
+}
+
+/// A cart as the last picture has it: feet in millimetres, heading, and millimetres a second.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct DrawnCart {
+    pub feet: [f64; 3],
+    pub heading: u16,
+    pub speed: f64,
 }
 
 /// A seat of a cart that stands at `feet`, one behind the other.

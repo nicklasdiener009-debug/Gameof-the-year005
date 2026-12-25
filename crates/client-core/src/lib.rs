@@ -53,6 +53,7 @@ pub use view::{
     Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
 };
 
+use crate::view::DrawnCart;
 use ff_animals::way::{self, Land, Spot, Ways};
 use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::{Pos, StateHash};
@@ -619,11 +620,19 @@ impl Client {
         &self.view.carts
     }
 
-    /// Where the last picture has them, the horse before its cart: feet in metres, heading in radians.
-    pub fn set_drawn_carts(&mut self, drawn: impl Iterator<Item = (EntityId, [f32; 3], f32)>) {
+    /// Where the last picture has them, the horse before its cart: feet in metres, heading in radians and
+    /// metres a second.
+    pub fn set_drawn_carts(&mut self, drawn: impl Iterator<Item = (EntityId, [f32; 3], f32, f32)>) {
         let turns = |turn: f32| (f64::from(turn) / std::f64::consts::TAU * 65536.0) as i32 as u16;
-        let mm = |at: [f32; 3]| at.map(|m| f64::from(m) * 1000.0);
-        self.view.drawn_carts = drawn.map(|(entity, at, turn)| (entity, (mm(at), turns(turn)))).collect();
+        let mm = |m: f32| f64::from(m) * 1000.0;
+        let cart = |at: [f32; 3], turn, speed| DrawnCart { feet: at.map(mm), heading: turns(turn), speed: mm(speed) };
+        self.view.drawn_carts = drawn.map(|(entity, at, turn, speed)| (entity, cart(at, turn, speed))).collect();
+    }
+
+    /// A cart, train or barge where it is seen and as fast, which is a little behind its news. One that no
+    /// picture has yet is where the news has it.
+    pub fn cart_as_drawn(&self, cart: &Cart) -> ([f64; 3], f64) {
+        self.view.drawn_carts.get(&cart.entity).map_or((cart.feet, cart.speed), |d| (d.feet, d.speed))
     }
 
     /// Where one of them drives, with the tick it is at each point; nothing in a game without them.
