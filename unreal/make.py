@@ -50,6 +50,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 PROJECT = HERE / "FactoryFighter.uproject"
+# Windows reads text files in its own old encoding unless told: so for every Python that we start.
+os.environ.setdefault("PYTHONUTF8", "1")
 SYSTEM = {"Darwin": "Mac", "Windows": "Win64", "Linux": "Linux"}[platform.system()]
 # On a computer that belongs to somebody. First guesses; FF_LIMIT_GB sets another limit where there is more room.
 LIMIT_GB = int(os.environ.get("FF_LIMIT_GB", 20))
