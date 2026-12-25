@@ -235,30 +235,23 @@ unlock.joinery.lesson | A Joiner's Bench needs two different parts. Look at how 
 unlock.joinery.task_1 | Build a Joiner's Bench and make wooden cogs from planks and pegs.
 unlock.joinery.task_2 | Count how many Shaping Benches one Joiner's Bench keeps busy.
 unlock.splitting_and_joining.lesson | One belt can feed many machines. A splitter shares the goods, a merger brings them together again, and a lift takes them upstairs. Where two lines end near each other, let them share one Storehouse, and you'll save a walk.
-unlock.splitting_and_joining.task_1 | Feed three machines from one belt with splitters.
-unlock.splitting_and_joining.task_2 | Bring their products together with a merger.
-unlock.splitting_and_joining.task_3 | Build a Storehouse and lead two lines into it.
+unlock.splitting_and_joining.task_1 | Build a Storehouse, where lines can end.
+unlock.splitting_and_joining.task_2 | Lead a line from a Shaping Bench into it.
 unlock.weaving.lesson | Cloth is a long chain: field, comb, spin, weave. Work back from the loom and count the machines each step needs.
 unlock.weaving.task_1 | Build a Weaving Shed and make linen cloth.
-unlock.weaving.task_2 | Add machines to the slowest step until the shed never waits.
 unlock.water_wheels.lesson | A river gives more force than a horse and eats nothing. But it's where it is, so either build beside it or bring the force to you with shafts.
 unlock.water_wheels.task_1 | Build a Water Wheel in a river.
 unlock.water_wheels.task_2 | Carry its force to your machines, and use a coupling at the corners.
 unlock.into_the_saddle.lesson | Your works have grown wide. A horse is far faster than your own feet, and its saddlebags hold what you need for a new line.
 unlock.into_the_saddle.task_1 | Bale fodder and weave cloth for a saddle.
-unlock.into_the_saddle.task_2 | Saddle a horse and ride to a place you haven't seen.
 unlock.strong_frames.lesson | For the first time, your wood line and your iron line have to meet. Leave room where they do, because you'll want more of these.
-unlock.strong_frames.task_1 | Make iron fittings and pegged frames on separate lines.
-unlock.strong_frames.task_2 | Bring both to one Joiner's Bench and make braced frames.
+unlock.strong_frames.task_1 | Make braced frames at a Joiner's Bench, from iron fittings and pegged frames.
 unlock.faster_belts.lesson | A full belt doesn't need a neighbour, it needs an upgrade. Replace the crowded piece and leave the rest.
-unlock.faster_belts.task_1 | Find a belt that is always full and make it a Roller Belt.
-unlock.faster_belts.task_2 | Build a line of Roller Belts from a mine to its hearths.
+unlock.faster_belts.task_1 | Make belt rollers for a Roller Belt, and lay it where a belt is always full.
 unlock.choice_of_tools.lesson | Machines have a slot for a tool, and you choose what goes in. Nothing is best everywhere. Swap a tool whenever you like, you never lose it.
 unlock.choice_of_tools.task_1 | Put a Broad Cutter in a bench that holds up the rest.
-unlock.choice_of_tools.task_2 | Put a Fine Cutter in a bench where materials are short, and compare the two.
 unlock.field_dressings.lesson | Your cloth line can look after people too. Wounds need different things, so carry a few of each before you go anywhere dangerous.
 unlock.field_dressings.task_1 | Make linen bandages from your own cloth.
-unlock.field_dressings.task_2 | Make splints and a tourniquet, and put them in your pack.
 unlock.great_foundations.lesson | The first great delivery. Don't make it by hand. Work out what it needs a minute, and build one factory for it. It also opens the Expedition Gate: stand at it, choose Ready to set off, and bring home what you find in the ruins.
 unlock.great_foundations.task_1 | Build an Expedition Gate.
 unlock.great_foundations.task_2 | Build a Market Hall. Press E at it to sell what is left over.

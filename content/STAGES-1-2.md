@@ -210,9 +210,8 @@ One belt can feed many machines. A splitter shares the goods, a merger brings th
 
 *"They asked me to divide a load fairly between five halls. It took me a morning to build the splitter, and all year to hear the complaints."*
 
-1. Feed three machines from one belt with splitters.
-2. Bring their products together with a merger.
-3. Build a Storehouse and lead two lines into it.
+1. Build a Storehouse, where lines can end.
+2. Lead a line from a Shaping Bench into it.
 
 - **Costs:** 50 Wooden Cog, 100 Iron Strap, 100 Plank
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Joiner's Bench, 1 Smelting Hearth (20 kW)
@@ -228,7 +227,6 @@ Cloth is a long chain: field, comb, spin, weave. Work back from the loom and cou
 *"The Meadow wove its secrets into cloth, where everybody could see them. Nobody ever asked. They simply thought it was a nice pattern."*
 
 1. Build a Weaving Shed and make linen cloth.
-2. Add machines to the slowest step until the shed never waits.
 
 - **Costs:** 50 Pegged Frame, 150 Linen Thread, 60 Copper Bar
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Joiner's Bench, 1 Trip Mill, 1 Smelting Hearth (26 kW)
@@ -272,7 +270,6 @@ Your works have grown wide. A horse is far faster than your own feet, and its sa
 *"I rode from hall to hall that year, and in every yard someone held my horse. Nobody asked what I carried. I wish one of them had."*
 
 1. Bale fodder and weave cloth for a saddle.
-2. Saddle a horse and ride to a place you haven't seen.
 
 - **Costs:** 40 Linen Cloth, 60 Laid Rope, 60 Fodder Bale
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Trip Mill, 1 Joiner's Bench, 1 Weaving Shed (31 kW)
@@ -285,8 +282,7 @@ For the first time, your wood line and your iron line have to meet. Leave room w
 
 *"Oak from the Greatwood, iron from the Hills. Separately they bend or crack. The guild's oldest tower is made of both, and so was the guild."*
 
-1. Make iron fittings and pegged frames on separate lines.
-2. Bring both to one Joiner's Bench and make braced frames.
+1. Make braced frames at a Joiner's Bench, from iron fittings and pegged frames.
 
 - **Costs:** 80 Pegged Frame, 400 Forged Nail, 200 Iron Strap
 - **To pay in 20 minutes:** 2 Shaping Bench, 1 Joiner's Bench, 1 Smelting Hearth (23 kW)
@@ -302,8 +298,7 @@ A full belt doesn't need a neighbour, it needs an upgrade. Replace the crowded p
 
 *"Speed came later. At first they only wanted to make things well. Then one hall wanted to make them before the others did."*
 
-1. Find a belt that is always full and make it a Roller Belt.
-2. Build a line of Roller Belts from a mine to its hearths.
+1. Make belt rollers for a Roller Belt, and lay it where a belt is always full.
 
 - **Costs:** 60 Belt Roller, 40 Woven Belting, 40 Braced Frame
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Joiner's Bench, 1 Weaving Shed, 1 Smelting Hearth, 1 Trip Mill (36 kW)
@@ -317,7 +312,6 @@ Machines have a slot for a tool, and you choose what goes in. Nothing is best ev
 *"Every master swore by one tool and laughed at the rest. I borrowed all of them. They all laughed at me, and I got my work done."*
 
 1. Put a Broad Cutter in a bench that holds up the rest.
-2. Put a Fine Cutter in a bench where materials are short, and compare the two.
 
 - **Costs:** 40 Cog Axle, 80 Iron Strap, 60 Dressed Stone
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Joiner's Bench, 1 Smelting Hearth (20 kW)
@@ -344,7 +338,6 @@ Your cloth line can look after people too. Wounds need different things, so carr
 *"Take bandages if you go into the old halls. The guardians don't hate you. They're only doing what they were told, and they do it very well."*
 
 1. Make linen bandages from your own cloth.
-2. Make splints and a tourniquet, and put them in your pack.
 
 - **Costs:** 60 Linen Cloth, 40 Woven Belting, 100 Plank
 - **To pay in 20 minutes:** 1 Shaping Bench, 1 Weaving Shed, 1 Trip Mill (19 kW)
