@@ -17,7 +17,7 @@
 | Splitting and joining | splitter, smart, programmable, merger, priority merger | the same five functions |
 | Power sources | 5, plus an augmenter | 6: horse mill, water wheel, windmill, coal, oil and blackfire engines |
 | Speed setting | 1% to 250%, costs extra power | 25% to 250%, costs extra power |
-| Unlock steps | 6 at the start + 42 | 77, often two or more to choose from |
+| Unlock steps | 6 at the start + 42 | 79, often two or more to choose from |
 | Big deliveries | 5 | 5 |
 | Longest chain, in recipes | 9 | 11 |
 
@@ -127,10 +127,10 @@ Eight treatments, made next to the main lines: linen bandage, splint and tourniq
 |---|---|---|
 | 1 | 10 h | 11 h |
 | 2 | 13 h | 15 h |
-| 3 | 18 h | 21 h |
-| 4 | 24 h | 27 h |
-| 5 | 35 h | 38 h |
-| Total | 100 h | 111 h |
+| 3 | 18 h | 20 h |
+| 4 | 24 h | 26 h |
+| 5 | 35 h | 36 h |
+| Total | 100 h | 108 h |
 
 The estimate comes from the content checker, and every change is checked: a stage may be at most 15% off its plan, an unlock takes at most 3.5 hours, and a great delivery at most 35% of its stage. The Expedition Gate opens after about 10 hours, the Raid Gate after 30. The same checker gives Satisfactory 101 hours for one player, where its director says [80 to 100](https://www.pcgamesn.com/satisfactory/satisfactory-game-length), so it may run about a tenth too long. A quick team gets 81 hours and a slow one 181. Teams of three, two and one need about 133, 174 and 282 hours. Only playtests can confirm this. Raids, travel and machine tiers are not counted.
 
