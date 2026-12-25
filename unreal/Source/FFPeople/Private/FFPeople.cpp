@@ -644,7 +644,11 @@ void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame,
 			}
 			FfBody Body = {};
 			Body.player = Villagers + uint32(Place * 32 + Index);
-			const double X = East + Now.East, Z = North + Now.North;
+			FInside::FBeside& Beside = In->Beside.FindOrAdd(Body.player);
+			Beside.Way.Step(Now.East, Now.North, 3.2, Time - Beside.Then);
+			Beside.Then = Time;
+			Beside.Talks = Now.bTalks ? FFVillage::Talks(uint32(Place + 1), FFVillage::Count(Kind), Index, Time) : 0;
+			const double X = East + Now.East + Beside.Way.East, Z = North + Now.North + Beside.Way.North;
 			Body.feet.x = float(X);
 			Body.feet.z = float(Z);
 			Body.feet.y = float(Link.Library().height(Link.Client(), FMath::RoundToInt32(X * 1000.0), FMath::RoundToInt32(Z * 1000.0)) / 1000.0);
@@ -773,6 +777,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			What.Z = At.Y / Metre;
 			if (One.Wears)
 			{
+				What.Talks = In->Beside.FindOrAdd(Is.player).Talks;
 				FVector Eyes = From;
 				for (size_t I = 0; I < Frame.body_count; ++I)
 				{

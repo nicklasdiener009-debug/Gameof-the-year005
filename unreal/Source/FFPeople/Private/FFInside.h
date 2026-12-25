@@ -62,6 +62,9 @@ struct AFFPeople::FInside
 	bool bMountsKnown = false;
 	/// The villages and the town, where villagers walk.
 	TArray<FfSettlement> Places;
+	/// Where each villager is shown beside their way, when that was worked out, and whether they talk (`FFVillage::Talks`).
+	struct FBeside { FFAnimal::Aside Way; double Then = 0.0; int32 Talks = 0; };
+	TMap<uint32, FBeside> Beside;
 	bool bPlacesKnown = false;
 
 	FFFPersonSuit ArmsSuit;

@@ -79,3 +79,10 @@ what they were at; less often at work, and never at who is behind them. Each pla
 
 **2026-12-25, who isn't in the newest list of wild game is gone.** The server sends one empty list after the last one left,
 so a shot animal falls at once and not half a second later. Who was told of may go 20 m farther before they leave the list.
+
+**2026-12-25, villagers talk with their hands and wave.** In the evening one after the other speaks, the same one for everybody
+who watches, and the others nod. Two in three wave to who comes near, at most once in 45 seconds. Both are made on top of the
+clips (`PersonPose::Gesture`), so they fit any pose.
+
+**2026-12-25, nobody jumps aside for a new wall.** The rounds and the server still put an animal or a villager on the new
+way at once, which keeps them the same for everybody; the picture lets them walk over there (`FFAnimal::Aside`).

@@ -52,6 +52,36 @@ namespace FFAnimal
 		return S * S * (3.0 - 2.0 * S);
 	}
 
+	/// Somebody whose way changed because something was built across it is put on the new one at once. They are shown on their
+	/// way over there instead, no faster than `Most` metres a second more than they go anyway.
+	struct Aside
+	{
+		double East = 0, North = 0; // from where they are to where they are shown
+		double WasEast = 0, WasNorth = 0;
+		bool bKnown = false;
+
+		void Step(double ToEast, double ToNorth, double Most, double Seconds)
+		{
+			const double AwayE = ToEast - WasEast, AwayN = ToNorth - WasNorth, Far = std::hypot(AwayE, AwayN);
+			// Farther than a way round is: another place, and nobody walks there.
+			if (!bKnown || Far > 12.0 || Seconds > 0.5) { East = North = 0; }
+			else if (Far > Most * Seconds)
+			{
+				const double Over = 1.0 - Most * Seconds / Far;
+				East -= AwayE * Over;
+				North -= AwayN * Over;
+			}
+			bKnown = true;
+			WasEast = ToEast;
+			WasNorth = ToNorth;
+			const double Off = std::hypot(East, North);
+			if (Off > 12.0 || Off < 0.005) { East = North = 0; return; }
+			const double Less = std::max(1.0 - std::min(Most * 0.4 * Seconds, Off * (1.0 - std::exp(-3.0 * Seconds)) + 0.002) / Off, 0.0);
+			East *= Less;
+			North *= Less;
+		}
+	};
+
 	/// `Half` is half the side of the square yard, `Time` the clock that everybody shares, in seconds.
 	inline Pose At(Kind What, uint32_t Yard, int Index, double Half, double Time)
 	{

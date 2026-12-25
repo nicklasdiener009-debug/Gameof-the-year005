@@ -238,6 +238,16 @@ class People(unittest.TestCase):
             self.assertLess(got["fast"], 6, "the head jerks round (radians a second)")
             self.assertLess(got["behind"], 0.5, "an owl")
 
+    def test_they_talk_with_their_hands_and_wave(self):
+        for rate in (30, 144):
+            got = self.measured("talks", rate)
+            self.assertGreater(got["speaks"], 0.25, "the hands stay down")
+            self.assertGreater(got["rests"], 0.1, "the hands stay up")
+            self.assertGreater(got["high"], 1.45, "nobody waves")
+            self.assertGreater(got["nods"], 0.05)
+            self.assertLess(got["fast"], 4.5, "a hand jumps (metres a second)")
+            self.assertLess(got["limbs"], 0.001)
+
     def test_hands_go_to_the_machine(self):
         got = self.measured("reach")
         self.assertAlmostEqual(got["ahead"], 0.5, delta=0.15)

@@ -97,6 +97,13 @@ namespace FFVillage
 		{5, 2, {{-8, -20.5}, {-4, -10}, {-2.51, -1.45}, {-10, -12}, {-13, -23.9}}},
 		{3, 1, {{14, 24}, {2.51, -1.45}, {12, 28.4}}},
 	};
+	/// In the evening one speaks for some breaths, then another: 2 for who speaks now, 1 for who listens.
+	inline int Talks(uint32_t Place, int Count, int Who, double Time)
+	{
+		const double Turn = std::floor(Time / 4.3);
+		return int(FFAnimal::Chance(Place, uint32_t(int64_t(Turn)), 50) * Count) == Who ? 2 : 1;
+	}
+
 	/// Not for the last of a place.
 	inline const Evening& EveningOf(Kinds Is, int Index) { return Is == Kinds::Town ? TownEvenings[Index] : VillageEvenings[Index]; }
 	static_assert(sizeof(VillageEvenings) / sizeof(Evening) + 1 == sizeof(VillageRounds) / sizeof(Round));
@@ -122,6 +129,7 @@ namespace FFVillage
 		double Since;   // the clock when that began
 		bool bWalks;
 		bool bGone = false; // no way there: not to be seen on this leg
+		bool bTalks = false; // stands with the others in the evening
 	};
 
 	/// Nothing built: straight there.
@@ -390,7 +398,7 @@ namespace FFVillage
 			// Looking now at this one, now at that one.
 			const double Calm = FFAnimal::Smooth(Comes, Comes + 4.0, Time) * (1.0 - FFAnimal::Smooth(Goes - 4.0, Goes, Time));
 			const double Look = 0.5 * std::sin(Time * 0.37 + Who * 2.1) * std::sin(Time * 0.11 + Who) * Calm;
-			return {There.back().East, There.back().North, Middle + Look, Busy::Nothing, Comes, false};
+			return {There.back().East, There.back().North, Middle + Look, Busy::Nothing, Comes, false, false, true};
 		}
 		if (Time < Goes + Lasts(Home))
 		{

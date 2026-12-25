@@ -1,5 +1,5 @@
 // Lets the bodies of Source/FFPeople walk and work without the engine, and says how well they do. See test_people.py.
-//     run motion.bin read|walk|works|doings|steady|speeds|apron|idle|meets|reach|climb|between|cost|fight PICTURES_A_SECOND
+//     run motion.bin read|walk|works|doings|steady|speeds|apron|idle|meets|talks|reach|climb|between|cost|fight PICTURES_A_SECOND
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -311,6 +311,36 @@ static int Met(const Moves& M, float Rate)
 	return 0;
 }
 
+/// Speaks for ten seconds, listens for ten, then somebody comes. How far the hands go, how fast, and where they end up.
+static int Talked(const Moves& M, float Rate)
+{
+	Watch One(M, 7, Rate);
+	float Fast = 0, Speaks = 0, Rests = 9, High = 0, Nods = 0;
+	Vec Was[2];
+	for (float T = 0; T < 40; T += One.S.Seconds)
+	{
+		One.S.Talks = T < 10 ? 2 : T < 20 ? 1 : 0;
+		One.S.bMeets = T > 25;
+		One.S.EyesX = 0.5;
+		One.S.EyesZ = 3;
+		One.S.EyesY = 1.65;
+		One.Go(0);
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const Vec Is = One.Body.Now[M.Arm[Side][Wrist]].P;
+			if (T > 0) { Fast = std::max(Fast, (Is - Was[Side]).Length() / One.S.Seconds); }
+			Was[Side] = Is;
+			if (T > 2 && T < 10) { Speaks = std::max(Speaks, Is.Z); }
+			if (T > 12 && T < 20) { Rests = std::min(Rests, 1.2f - Is.Y); }
+			High = std::max(High, Is.Y);
+		}
+		const Vec Nose = One.Body.Now[M.KeyBone[Head]].R * M.Rest[M.KeyBone[Head]].R.Back() * Vec{0, 0, 1};
+		if (T > 10 && T < 20) { Nods = std::max(Nods, -Nose.Y); }
+	}
+	std::printf("{\"fast\": %f, \"speaks\": %f, \"rests\": %f, \"high\": %f, \"nods\": %f, \"limbs\": %f}\n", Fast, Speaks, Rests, High, Nods, One.Limbs);
+	return 0;
+}
+
 /// Hands at a machine 0.6 m ahead, 1.4 m wide and as high as the hips, then without one, then with one that is too far.
 static int Reached(const Moves& M, float Rate)
 {
@@ -563,6 +593,7 @@ int main(int Count, char** Args)
 	if (!std::strcmp(Args[2], "apron")) { return Aproned(M, Rate); }
 	if (!std::strcmp(Args[2], "idle")) { return Stood(M, Rate); }
 	if (!std::strcmp(Args[2], "meets")) { return Met(M, Rate); }
+	if (!std::strcmp(Args[2], "talks")) { return Talked(M, Rate); }
 	if (!std::strcmp(Args[2], "reach")) { return Reached(M, Rate); }
 	if (!std::strcmp(Args[2], "climb")) { return Climbed(M, Rate); }
 	if (!std::strcmp(Args[2], "row")) { return Rowed(M, Rate); }

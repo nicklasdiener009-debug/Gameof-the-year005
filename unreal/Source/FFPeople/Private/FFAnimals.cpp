@@ -62,6 +62,7 @@ struct AFFAnimals::FWild
 	FVector At = FVector::ZeroVector;
 	FVector2D Speed = FVector2D::ZeroVector; // cm a second
 	double Yaw = 0.0;
+	FFAnimal::Aside Beside;
 	bool bAlert = false;
 	/// Seconds since it was shot, or below 0.
 	float Gone = -1.f;
@@ -408,7 +409,8 @@ void AFFAnimals::DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time)
 		There.Add(Is.id);
 		FWild& One = In->Wild.FindOrAdd(Is.id);
 		const FFPlace::Cm Cm = FFPlace::FromMetres(Is.feet.x, Is.feet.y, Is.feet.z);
-		const FVector At(Cm.X, Cm.Y, Cm.Z);
+		One.Beside.Step(Cm.Y / 100.0, Cm.X / 100.0, Is.fleeing ? 18.0 : 5.0, Time);
+		const FVector At(Cm.X + One.Beside.North * 100.0, Cm.Y + One.Beside.East * 100.0, Cm.Z);
 		if (!One.Beast.Body)
 		{
 			// Of fifteen in a row six deer are a herd and three boar a family (crates/world/src/wild.rs): one stag, and young ones.

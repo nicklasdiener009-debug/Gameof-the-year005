@@ -63,6 +63,10 @@ namespace FFPerson
 			std::fill(RestSpeed.begin(), RestSpeed.end(), Vec{});
 			Leaning = Lead = {};
 			YawLag = Dip = Gaze = GazeUp = {};
+			Waves = 60;
+			Raised[0] = Raised[1] = Waving = Nods = 0;
+			Met = Offset;
+			Told[0] = Told[1] = {};
 			Base = {float(W.Y), 0};
 			Mode = {};
 			Clock = Offset;
@@ -111,6 +115,7 @@ namespace FFPerson
 		else { FeetOnGround(Floor, Time); }
 		for (const int B : M.OnLegs) { Now[B] = Now[M.Bones[B].Parent] * Place{Pose[B], M.Bones[B].Rest.P}; }
 		ReachOut(Time);
+		Gesture(Time);
 		Wield();
 		Aprons();
 		bStarted = true;
@@ -346,7 +351,7 @@ namespace FFPerson
 		Gaze.Go(Meets, 5, Time);
 		GazeUp.Go(MeetsUp, 5, Time);
 		Extra[Spine3] = Yawed(Gaze.At * 0.2f) * Extra[Spine3];
-		Extra[Neck] = Yawed(Gaze.At * 0.3f) * Extra[Neck];
+		Extra[Neck] = Yawed(Gaze.At * 0.3f) * Quat::Round({1, 0, 0}, Nods * 0.2f * (1 + std::sin(Clock * 9))) * Extra[Neck];
 		Extra[Head] = Yawed(Gaze.At * 0.5f) * Extra[Head];
 
 		// Looking up and down: mostly the head, a little the chest.
@@ -672,6 +677,67 @@ namespace FFPerson
 		if (!bStarted) { Lead = {To, {}}; }
 		if (Lead.At.Length() < 0.002f) { return; }
 		for (int Side = 0; Side < 2; ++Side) { BendArm(Side, Now[M.Arm[Side][Wrist]].P + Lead.At); }
+	}
+
+	/// Who speaks shows it with the hands, and who sees somebody come waves to them, once in a while.
+	void PersonPose::Gesture(float Time)
+	{
+		const bool bFree = !Mode.bFlying && !Mode.bRides && !Mode.bClimbs && !Mode.bCarries && Mode.What == Does::Nothing && !W.Fight.bHeld;
+		Waves += Time;
+		if (!W.bMeets && !W.Talks && Raised[0] + Raised[1] < 0.004f && Nods < 0.001f)
+		{
+			Met = Clock;
+			return;
+		}
+		constexpr float Long = 2.2f;
+		// The head has found them already.
+		if (bFree && W.bMeets && Waves > 45 && std::abs(Gaze.At) < 1.0f && Clock - Met > 0.7f) { Waves = Bits % 3 ? 0.f : 20.f; }
+		if (!W.bMeets) { Met = Clock; }
+		const bool bWaves = bFree && Waves < Long;
+		const bool bSpeaks = bFree && W.Talks == 2 && !Mode.bMoving;
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const float Out = Side ? -1.f : 1.f; // x is to the left
+			const bool bUp = (bWaves && Side == 1) || bSpeaks;
+			const Vec Clip = Now[M.Arm[Side][Wrist]].P;
+			Vec To = Clip;
+			if (bWaves && Side == 1) { To = {Out * 0.36f, 1.60f, 0.22f}; }
+			else if (bSpeaks)
+			{
+				const uint32_t Seed = Bits + 5 + 3 * uint32_t(Side);
+				const float T = Clock * 1.5f;
+				To = {Out * (0.24f + 0.07f * Wander(Seed, T)), 1.13f + 0.11f * Wander(Seed + 1, T), 0.34f + 0.07f * Wander(Seed + 2, T)};
+			}
+			Raised[Side] += ((bUp ? 1.f : 0.f) - Raised[Side]) * Ease(bUp ? 7.f : 5.f, Time);
+			if (Raised[Side] < 0.004f)
+			{
+				Told[Side] = {Clip, {}};
+				continue;
+			}
+			if (bUp) { Told[Side].Go(To, 12, Time); }
+			const auto& A = M.Arm[Side];
+			const Quat Bent = Now[A[LowerArm]].R.Back() * Now[A[Wrist]].R;
+			const float There = Side ? Waving : 0.f, Swings = There * There * std::sin(Waves * 10);
+			BendArm(Side, Clip.To(Told[Side].At, Raised[Side]) + Vec{0.055f * Swings, 0, 0});
+			// The hand goes on as the arm points.
+			const Vec Along = (Now[A[Wrist]].P - Now[A[LowerArm]].P).Unit();
+			Now[A[Wrist]].R = (Quat::Round(Along, Out * Raised[Side] * -0.6f * (1 - There)) * Now[A[LowerArm]].R * Bent).Unit();
+			if (Side == 1)
+			{
+				// Who waves shows the palm and turns the fingers up.
+				Waving += ((bWaves ? 1.f : 0.f) - Waving) * Ease(9, Time);
+				const Vec Tip = M.Grip.R * Vec{0, 1, 0}, Inner = M.Grip.R * Vec{0, 0, 1};
+				const Vec Points = Vec{0.28f * Swings - 0.08f, 1, -0.05f}.Unit(), Shows = Vec{0, 0, 1}.Beside(Points).Unit();
+				const Quat Open = Quat::Of(Points, Shows, Points.Cross(Shows)) * Quat::Of(Tip, Inner, Tip.Cross(Inner)).Back();
+				Now[A[Wrist]].R = Now[A[Wrist]].R.To(Open.Unit(), There);
+			}
+			for (const int B : M.OnArm[Side])
+			{
+				if (B != A[UpperArm] && B != A[LowerArm] && B != A[Wrist]) { Now[B] = Now[M.Bones[B].Parent] * Place{Pose[B], M.Bones[B].Rest.P}; }
+			}
+		}
+		// Who listens nods now and then.
+		Nods += ((bFree && W.Talks == 1 && Wander(Bits + 12, Clock / 2.1f) > 0.25f ? 1.f : 0.f) - Nods) * Ease(5, Time);
 	}
 
 	/// One hand closed round a grip at a place, the thumb's end towards `Along`, the fingers pointing on and a bit down.
