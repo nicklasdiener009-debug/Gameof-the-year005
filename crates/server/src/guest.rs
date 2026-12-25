@@ -231,6 +231,8 @@ pub struct Guest {
     /// See `fights::fighters`.
     fights_over: u32,
     swords_told: fights::Told,
+    /// Who was in the last list of game.
+    game_told: Vec<u16>,
     /// The last `Health`; none yet is a whole one.
     health: Option<ServerMessage>,
     /// What was last said in `Gear`.
@@ -476,6 +478,7 @@ impl Guest {
             old_machines: old_machines(None, None),
             fights_over: 0,
             swords_told: Default::default(),
+            game_told: vec![],
             health: None,
             finds: vec![],
             mates_told: false,
@@ -651,7 +654,12 @@ impl Guest {
         self.look_at_carts(game, me, news, tick, &mut out);
         self.look_at_offers(game, &mut out);
         if tick.is_multiple_of(GAME_EVERY_TICKS) {
-            out.extend(self.look_at_game(game, me));
+            let near = self.look_at_game(game, me);
+            // One empty list after the last of them went, so that a shot animal is gone at once.
+            if !near.is_empty() || !self.game_told.is_empty() {
+                self.game_told = near.iter().map(|a| a.id).collect();
+                out.push(ServerMessage::Game { step: world.step(), list: near });
+            }
         }
         self.look_at_doings(game, me, news, &known, &mut out);
         let mut still = self.fights_over;
@@ -874,19 +882,22 @@ impl Guest {
         }
     }
 
-    /// Horses and hand carts: new ones, their luggage, where they are, and which are gone.
-    /// The deer, boar and hares near a player, the nearest first. Nothing when there are none.
-    fn look_at_game(&self, game: &Game, me: &Player) -> Option<ServerMessage> {
+    /// The deer, boar and hares near a player, the nearest first. Who is told of already may go a
+    /// little farther, or it would come and go at the edge.
+    fn look_at_game(&self, game: &Game, me: &Player) -> Vec<GameSeen> {
         let world = &game.world;
         if world.round().is_some() {
-            return None;
+            return vec![];
         }
         let (step, map) = (world.step(), world.map());
         let here = Pos::new(me.pos.x, 0, me.pos.z);
         let mut near: Vec<_> = world
-            .game_near(step, &[(here.x, here.z)], SIGHT_MM)
+            .game_near(step, &[(here.x, here.z)], SIGHT_MM + MARGIN_MM)
             .into_iter()
-            .filter(|a| Pos::new(a.x, 0, a.z).within(here, SIGHT_MM))
+            .filter(|a| {
+                let more = if self.game_told.contains(&a.id) { MARGIN_MM } else { 0 };
+                Pos::new(a.x, 0, a.z).within(here, SIGHT_MM + more)
+            })
             .collect();
         near.sort_by_key(|a| (Pos::new(a.x, 0, a.z).distance2(here), a.id));
         near.truncate(MOST_GAME);
@@ -896,9 +907,10 @@ impl Guest {
             let pos = Pos::new(a.x, map.height(a.x, a.z), a.z);
             GameSeen { id: a.id, kind: a.kind, pos, heading: heading(next.x - a.x, next.z - a.z), fleeing: a.fleeing }
         };
-        (!near.is_empty()).then(|| ServerMessage::Game { step, list: near.iter().map(seen).collect() })
+        near.iter().map(seen).collect()
     }
 
+    /// Horses and hand carts: new ones, their luggage, where they are, and which are gone.
     fn look_at_mounts(&mut self, game: &Game, me: &Player, tick: u64, out: &mut Vec<ServerMessage>) {
         let world = &game.world;
         let (mut new, mut places) = (Vec::new(), Vec::new());
