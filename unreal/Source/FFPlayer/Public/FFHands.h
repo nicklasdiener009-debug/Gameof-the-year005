@@ -4,8 +4,11 @@
 #include "GameFramework/Actor.h"
 #include "FFHands.generated.h"
 
+class UFFFactoryModels;
 class UFFLinkSubsystem;
 class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UStaticMesh;
 
 /// What the fingers do in one frame. The keys are FF_KEY_PLACE and so on.
 struct FFFFingers
@@ -38,8 +41,8 @@ struct FFFHandsShown
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnHandsShown, const FFFHandsShown&);
 DECLARE_MULTICAST_DELEGATE_TwoParams(FFFOnHandsUse, const TCHAR*, uint32);
 
-/// The building tool as one sees it: a sketch of light where something would stand, and a line
-/// of help. What fits where, rows, lines and taking away are worked out by the Rust library.
+/// The building tool as one sees it: the thing itself, see-through, where it would stand, with its
+/// outline and openings as lines of light, and a line of help. What fits where, rows, lines and taking away are worked out by the Rust library.
 UCLASS()
 class FFPLAYER_API AFFHands : public AActor
 {
@@ -77,17 +80,37 @@ private:
 		uint32 Turn;
 		FVector Place;
 		TArray<FVector> Points;
+
+		/// The same, with its places counted from `Middle`.
+		FStanding From(const FVector& Middle) const
+		{
+			FStanding Near = *this;
+			Near.Place -= Middle;
+			for (FVector& Corner : Near.Points)
+			{
+				Corner -= Middle;
+			}
+			return Near;
+		}
 	};
-	/// Thin rods of light, in the actor's own space.
+	/// Thin rods of light, and see-through things, in the space of what draws them.
 	struct FSketch
 	{
+		struct FModel
+		{
+			UStaticMesh* Mesh;
+			FTransform Where;
+		};
+		TArray<FModel> Models;
 		TArray<FTransform> Rods;
 		TArray<float> Numbers;
 		FLinearColor Colour;
 
 		void Rod(const FVector& From, const FVector& To, double Thick);
-		void Box(const FTransform& Where, const FVector& Half);
-		void Line(TConstArrayView<FVector> Points, uint32 Sort);
+		void Box(const FTransform& Where, const FVector& Half, bool bFloorOnly = false);
+		/// With its model if there is one, or else as a box.
+		void Thing(const FTransform& Where, const FVector& Half, UStaticMesh* Model);
+		void Line(TConstArrayView<FVector> Points, uint32 Sort, UStaticMesh* Model = nullptr);
 		void Arrow(const FVector& From, const FVector& Way);
 		void Ring(const FVector& Middle);
 	};
@@ -102,6 +125,13 @@ private:
 	FString Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const;
 	void Say(const FString& Text, bool bBad);
 	void Draw(const FfHands& Hands, double Seconds);
+	/// What is still to come, and what leaves its place. It stands still while the sketch glides.
+	void DrawPlanned(const FfHands& Hands);
+	/// Both make something anew only when it changed.
+	static void Put(UInstancedStaticMeshComponent& Copies, const FSketch& Sketch, TArray<float>& Before);
+	void PutModels(const FSketch& Sketch, const FLinearColor& Colour);
+	/// The model of a kind of thing, or null: then it is drawn as lines.
+	UStaticMesh* Shape(const FfBuildable* Kind) const;
 	/// The number bar as the player set it, or the usual one.
 	void ReadBar(UFFLinkSubsystem& Game);
 	/// Puts what was in hand on the number whose key stays down.
@@ -110,7 +140,7 @@ private:
 	void StartFlash();
 	void FadeFlash();
 	/// Things that are planned, seen from `Place`.
-	void DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, const FTransform& Place) const;
+	void DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, const FTransform& Place, bool bAsLines) const;
 	void DrawPorts(FSketch& Sketch, const FfBuildable& Kind) const;
 	void DrawStanding(FSketch& Sketch, const FStanding& One) const;
 	const FfBuildable* Buildable(uint32 List, int32 Id) const;
@@ -121,6 +151,19 @@ private:
 	/// Stays where something was placed, while the rods go on with the next one.
 	UPROPERTY()
 	TObjectPtr<UInstancedStaticMeshComponent> Flash;
+	UPROPERTY()
+	TObjectPtr<UInstancedStaticMeshComponent> Planned;
+	/// The see-through things, one for each model in the sketch. They hang on the rods and glide with them.
+	UPROPERTY()
+	TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UInstancedStaticMeshComponent>> Ghosts;
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> Ghost;
+	/// Holds on to the models.
+	UPROPERTY()
+	TObjectPtr<UFFFactoryModels> Shapes;
+	/// By the id in the content.
+	TMap<FString, TObjectPtr<UStaticMesh>> ShapeOf;
+	FLinearColor GhostColour = FLinearColor::Transparent;
 
 	/// By list and number. Its texts and tables live as long as the game.
 	TMap<TPair<uint32, int32>, const FfBuildable*> Kinds;
@@ -162,4 +205,7 @@ private:
 	bool bVisible = false;
 	/// What is drawn, to draw it again only when it changes.
 	TArray<float> Drawn;
+	TArray<float> DrawnPlanned;
+	TArray<float> DrawnModels;
+	TArray<const UStaticMesh*> DrawnShapes;
 };

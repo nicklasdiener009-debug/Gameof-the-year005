@@ -1,10 +1,11 @@
 use crate::join::{self, Free, Lines};
+use crate::moving::{Led, Moving};
 use crate::onto;
 use crate::route::{route, End, Route};
 use crate::scene::{body_of, mm, real};
-use crate::section::{Part, Section, Setting, MOST_PIECES};
+use crate::section::{End as RunEnd, Part, Run, Section, Setting, MOST_PIECES};
 use crate::{Hit, Scene, Socket, Thing, What};
-use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand, QuarterTurn};
+use ff_api::{Box3, BuildKind, EntityId, Ground, PlayerCommand, PortRef, QuarterTurn};
 use ff_base::Pos;
 use ff_content::{Content, Flow, MachineKind, PortKind, TransportId, TransportKind};
 use std::collections::BTreeSet;
@@ -172,6 +173,9 @@ pub struct Tool {
     lines: Lines,
     /// How new machines are set, when they are the same as one that stands.
     pub(crate) like: Setting,
+    /// What the section in hand was, when it is being moved, and the lines that follow it.
+    moving: Option<Arc<Moving>>,
+    led: Led,
     /// The key for many is down: what is done to one is done to all that belong to it.
     many: bool,
     /// The block or line that was in hand last and its height, for when it is taken again.
@@ -196,6 +200,7 @@ impl Tool {
         self.clicked.clear();
         (self.row, self.locked, self.only) = (None, None, None);
         (self.corner, self.like, self.apart) = (None, Setting::default(), 0);
+        (self.moving, self.led) = (None, Led::default());
         self.picked.clear();
     }
 
@@ -221,6 +226,18 @@ impl Tool {
             self.lines.used(content, *kind);
         }
         self.apart = self.apart.max(proposal.least);
+        if let (Some(moving), Ghost::Section { section, pos, turn }) = (&self.moving, &mut proposal.ghost) {
+            if !self.many {
+                let runs = self.led.to(moving, content, scene, section, (*pos, *turn), free);
+                Arc::make_mut(section).runs.extend(runs);
+            }
+            return;
+        }
+        if let (true, Ghost::Line { from: Some(from), to: Some(to), .. }) = (self.many, &proposal.ghost) {
+            let ends = [from.port.entity, to.port.entity];
+            proposal.joined = proposal.commands.first().and_then(|c| along_the_row(scene, ends, c, free));
+            return;
+        }
         if self.many || proposal.single {
             return;
         }
@@ -248,6 +265,32 @@ impl Tool {
             Ghost::Section { section, .. } => *section = whole,
             _ => proposal.joined = Some(whole),
         }
+    }
+
+    /// Takes these things in hand to set them down elsewhere. How many pieces that is, lines
+    /// included, or `None` when there is nothing to take or too much.
+    pub(crate) fn pick_up(
+        &mut self,
+        content: &Content,
+        scene: &Scene,
+        chosen: &[EntityId],
+        setting: &dyn Fn(EntityId) -> Setting,
+    ) -> Option<usize> {
+        let (section, moving) = Moving::of(content, scene, chosen, setting)?;
+        let many = section.parts.len() + moving.gone.len() - moving.from.len();
+        if many > MOST_PIECES {
+            return None;
+        }
+        self.choose(Some(Choice::Section(Arc::new(section))));
+        // As it stands, whatever was built before.
+        self.turn = 0;
+        self.moving = Some(Arc::new(moving));
+        Some(many)
+    }
+
+    /// What is being moved, while the section in hand is no copy.
+    pub fn moving(&self) -> Option<&Arc<Moving>> {
+        self.moving.as_ref()
     }
 
     /// Machines built from now on are set like this, until something else is in hand.
@@ -293,7 +336,7 @@ impl Tool {
         if self.choice == Some(Choice::Copy) {
             return self.open_area(look);
         }
-        if proposal.single {
+        if proposal.single || self.moving.is_some() {
             return false;
         }
         // A belt that begins nowhere yet: a pull chooses the belts that become this one.
@@ -497,12 +540,12 @@ impl Tool {
         let pos = match self.row.map(|(first, _)| first).or(self.locked) {
             Some(pos) => pos,
             None => {
-                let line = |h: &Hit| {
-                    let seen = h.entity.and_then(|e| scene.get(e));
-                    seen.is_some_and(|t| matches!(t.what, What::Line { .. }))
-                };
+                // What moves is as good as gone.
+                let goes = |e: EntityId| self.moving.as_ref().is_some_and(|m| m.gone.contains(&e));
+                let skips = |e: EntityId, t: &Thing| goes(e) || is_line(t);
                 let hit = look.hit?;
-                let hit = if line(&hit) { scene.aim_at(ground, look.eye, look.way, REACH, false)? } else { hit };
+                let skipped = hit.entity.is_some_and(|e| scene.get(e).is_some_and(|t| skips(e, t)));
+                let hit = if skipped { scene.aim_at(ground, look.eye, look.way, REACH, &skips)? } else { hit };
                 let (x, z) = (self.snap(hit.point[0]), self.snap(hit.point[2]));
                 let floor = match hit.entity.and_then(|e| scene.get(e)) {
                     Some(thing) if hit.side.y > 0 => thing.bounds.high.y,
@@ -714,9 +757,9 @@ impl Tool {
                 return Some(new);
             }
         }
-        if hit.entity.and_then(|e| scene.get(e)).is_some_and(|t| matches!(t.what, What::Line { .. })) {
+        if hit.entity.and_then(|e| scene.get(e)).is_some_and(is_line) {
             // Nothing stands on a belt: what lies behind it counts.
-            hit = scene.aim_at(ground, look.eye, look.way, REACH, false)?;
+            hit = scene.aim_at(ground, look.eye, look.way, REACH, &|_, t| is_line(t))?;
         }
         let target = hit.entity.and_then(|e| scene.get(e));
         let mut at = hit.point;
@@ -927,6 +970,44 @@ impl Tool {
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map(|(_, s)| s)
     }
+}
+
+fn is_line(thing: &Thing) -> bool {
+    matches!(thing.what, What::Line { .. })
+}
+
+/// The line that was drawn, and the same one again between all pairs that stand to each other as
+/// its two ends do: one belt from a hearth to its chest, and every hearth of the row has one.
+/// `None` when there is no other such pair.
+fn along_the_row(scene: &Scene, ends: [EntityId; 2], line: &PlayerCommand, free: Free) -> Option<Arc<Section>> {
+    let PlayerCommand::PlaceLine { kind, from, to, via } = line else { return None };
+    let place = |e: EntityId| match &scene.get(e)?.what {
+        What::Block { kind, pos, turn } => Some((kind, *pos, *turn)),
+        What::Line { .. } => None,
+    };
+    let port = |e: EntityId, port: u8| scene.get(e)?.ports.get(usize::from(port)).map(|p| p.pos);
+    let points: Vec<Pos> = [port(from.entity, from.port)?]
+        .into_iter()
+        .chain(via.iter().copied())
+        .chain([port(to.entity, to.port)?])
+        .collect();
+    let (first, second) = (place(ends[0])?, place(ends[1])?);
+    let mine = Run { kind: *kind, from: RunEnd::Thing(*from), to: RunEnd::Thing(*to), points, was: None };
+    let mut runs = vec![mine];
+    for entity in onto::row(scene, ends[0]) {
+        let Some(other) = place(entity).filter(|o| entity != ends[0] && o.2 == first.2) else { continue };
+        let by = Pos::new(other.1.x - first.1.x, other.1.y - first.1.y, other.1.z - first.1.z);
+        let there = second.1.plus(by);
+        let partner = scene.near(&Box3 { low: there, high: there }).into_iter();
+        let Some(partner) = partner.filter(|e| place(*e) == Some((second.0, there, second.2))).min() else { continue };
+        let moved = |end: PortRef| PortRef { entity: if end.entity == ends[0] { entity } else { partner }, ..end };
+        let (a, b) = (moved(*from), moved(*to));
+        let points: Vec<Pos> = runs[0].points.iter().map(|p| p.plus(by)).collect();
+        if scene.is_free(a) && scene.is_free(b) && free(*kind, &points, [Some(a.entity), Some(b.entity)]) {
+            runs.push(Run { kind: *kind, from: RunEnd::Thing(a), to: RunEnd::Thing(b), points, was: None });
+        }
+    }
+    (runs.len() > 1).then(|| Arc::new(Section { parts: vec![], runs }))
 }
 
 /// A mine in hand, pointed at one of another kind: a click sets it over the old one, which
