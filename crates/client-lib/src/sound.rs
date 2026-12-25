@@ -25,6 +25,8 @@ const FAR: f64 = 220.0;
 /// Seconds between two looks at what is near, and at everything else.
 const LOOKS: f64 = 0.1;
 const FAR_LOOKS: f64 = 1.0;
+/// The far machines are told within so many near looks, before the next far one.
+const LATER_LOOKS: usize = 8;
 /// Seconds in a simulation step.
 const TICK: f64 = 0.05;
 /// Metres between two places where the land is looked at.
@@ -111,6 +113,10 @@ pub struct Listening {
     now: f64,
     next: f64,
     next_far: f64,
+    /// Machines farther than [`NEAR`] that the ear is still to be told of, some at each look: thousands at once are felt.
+    later: Vec<NearMachine>,
+    /// How many of them at each look.
+    at_once: usize,
     /// When the sound of the fair, plague or siege is over.
     next_bed: f64,
     land: Land,
@@ -148,6 +154,8 @@ impl Listening {
             now: 0.0,
             next: 0.0,
             next_far: 0.0,
+            later: vec![],
+            at_once: 0,
             next_bed: 0.0,
             land: Land::default(),
             room: Room::Open,
@@ -495,7 +503,19 @@ impl Listening {
             self.next = self.now + LOOKS;
             let near = client.near(client.me().feet, if far { FAR } else { NEAR } * 1000.0);
             self.room = room(client);
-            near.machines.iter().for_each(|m| self.machine(client, drawing, m));
+            let here = client.me().feet.map(|mm| (mm / 1000.0) as f32);
+            let close = |m: &NearMachine| {
+                let at = place(client, EntityId(m.entity));
+                at.is_none_or(|at| (0..3).map(|n| (at[n] - here[n]).powi(2)).sum::<f32>() < (NEAR * NEAR) as f32)
+            };
+            let (now_told, later): (Vec<_>, Vec<_>) = near.machines.iter().partition(|m| !far || close(m));
+            if far {
+                self.later = later;
+                self.at_once = self.later.len().div_ceil(LATER_LOOKS);
+            }
+            let left = self.later.len().saturating_sub(self.at_once);
+            let some = self.later.split_off(left);
+            some.iter().chain(&now_told).for_each(|m| self.machine(client, drawing, m));
             if far {
                 self.next_far = self.now + FAR_LOOKS;
                 self.belts(client, &near);

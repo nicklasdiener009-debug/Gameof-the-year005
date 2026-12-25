@@ -2,7 +2,7 @@
 
 use crate::belt::Belt;
 use crate::node::{boosts, effects, fastest, Job, Kind, Node, Part, What, Works, NONE};
-use crate::site::{held, ports_of, to_stacks, Built, Site};
+use crate::site::{each_held, held, ports_of, to_stacks, Built, Site};
 use crate::{PipeView, View};
 use ff_api::EntityId;
 use ff_content::{Content, Flow, ItemId, PortKind, RecipeId};
@@ -136,6 +136,11 @@ fn exits_of(content: &Content, kind: Kind) -> impl Iterator<Item = u8> + '_ {
 }
 
 impl MachineLook<'_> {
+    /// All that lies inside, as `View::inside` has it, but one pile at a time: an item may come more than once.
+    pub fn inside(&self, mut each: impl FnMut(ItemId, u32)) {
+        each_held(self.node, false, &mut each);
+    }
+
     /// Ingredients, fuels and products, of a chest what leaves next at each exit, and of a
     /// splitter, merger or sorter what waits there.
     pub fn stores(&self, mut each: impl FnMut(Store)) {

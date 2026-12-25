@@ -169,6 +169,25 @@ fn the_map_shows_the_running_game() {
     assert!(((shape.at)(x, z).height - high).abs() < 0.05);
 }
 
+/// The stores are counted all at once, because there may be thousands of them.
+#[test]
+fn what_lies_in_all_stores_is_counted_together() {
+    let mut g = Game::new();
+    let (a, b) = (g.put_up("chest", 3000), g.put_up("chest", -3000));
+    let name = g.ask(json!({"ask": "stage"}))["delivery"][0]["item"].as_str().unwrap().to_owned();
+    let item = g.client.content().find_item(&name).unwrap();
+    for (chest, amount) in [(a, 3), (b, 4)] {
+        assert_eq!(
+            g.send(json!({"do": "put", "entity": chest.0, "item": name, "amount": amount})),
+            json!({"ok": true})
+        );
+    }
+    assert_eq!(g.client.inside([a, b, a, EntityId(9999)]), [(item, 7)].into());
+    let told = g.ask(json!({"ask": "stage"}));
+    let one = told["delivery"].as_array().unwrap().iter().find(|d| d["item"] == name.as_str()).unwrap();
+    assert_eq!(one["stock"].as_f64().unwrap() - one["carried"].as_f64().unwrap(), 7.0, "{one}");
+}
+
 /// The hint of the lesson follows what the player does in the running game.
 #[test]
 fn the_lesson_says_what_to_do_next() {

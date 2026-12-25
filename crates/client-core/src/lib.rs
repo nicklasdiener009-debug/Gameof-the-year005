@@ -35,7 +35,7 @@ mod work;
 
 pub use ff_animals::DECK_MM;
 pub use ff_api::Guild;
-pub use ff_building::{Building, Built, Shape};
+pub use ff_building::{Building, Built, Kind as BuiltKind, Shape};
 pub use ff_combat::FINE;
 pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
 pub use ff_hands::{
@@ -58,7 +58,7 @@ use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack,
 use ff_base::{Pos, StateHash};
 use ff_combat::DEEP;
 use ff_content::{Amounts, Content, ItemId};
-use ff_factory::Factory;
+use ff_factory::{Factory, Seen};
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
@@ -874,6 +874,26 @@ impl Client {
     /// belongs to another team.
     pub fn machine(&self, entity: EntityId) -> Option<MachineView> {
         self.factory(entity)?.0.view(&self.view.content, entity)
+    }
+
+    /// What lies in all of these together. In a large factory that is much faster than to ask
+    /// [`Self::machine`] for each of them.
+    pub fn inside(&self, machines: impl IntoIterator<Item = EntityId>) -> BTreeMap<ItemId, u64> {
+        let mut all: Vec<(SiteId, EntityId)> =
+            machines.into_iter().filter_map(|e| Some((self.view.site_of(e)?, e))).collect();
+        all.sort_unstable();
+        all.dedup();
+        let mut sum = BTreeMap::new();
+        for wanted in all.chunk_by(|a, b| a.0 == b.0) {
+            let (site, first) = wanted[0];
+            let Some((factory, _)) = self.factory(first) else { continue };
+            factory.look(&self.view.content, site, wanted.iter().map(|w| w.1), |_, seen| {
+                if let Seen::Machine(m) = seen {
+                    m.inside(|item, n| *sum.entry(item).or_default() += u64::from(n));
+                }
+            });
+        }
+        sum
     }
 
     /// How much of the last minute a crafter or extractor has worked, in percent. It counts
