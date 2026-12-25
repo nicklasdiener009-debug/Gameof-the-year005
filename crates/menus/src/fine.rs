@@ -135,7 +135,6 @@ pub fn window(p: &Painter, on: Rect) {
     plain(p, on, rgb(0x1A1815).gamma_multiply(0.975), rgb(0x141210).gamma_multiply(0.975));
     p.rect_stroke(on, 0.0, line(p, 0.55), StrokeKind::Inside);
     let inner = snap(p, on.shrink(6.0));
-    p.rect_stroke(inner, 0.0, line(p, 0.35), StrokeKind::Inside);
     for (corner, x, y) in [
         (inner.left_top(), 1.0, 1.0),
         (inner.right_top(), -1.0, 1.0),
@@ -190,7 +189,13 @@ pub fn marks(p: &Painter, from: Pos2, wide: f32, step: f32, major: usize) {
 
 /// The rod under titles and headings.
 pub fn rod(p: &Painter, from: Pos2, wide: f32) {
-    marks(p, from, wide, 6.0, 10);
+    // One hairline with a small mark at each end: the measuring rod at its quietest.
+    let y = mid(p, from.y);
+    p.line_segment([pos2(from.x, y), pos2(from.x + wide, y)], line(p, 0.45));
+    for x in [from.x, from.x + wide] {
+        let x = mid(p, x);
+        p.line_segment([pos2(x, y), pos2(x, y + 4.0)], line(p, 0.45));
+    }
 }
 
 /// The amber slider on the rod, under the open tab.

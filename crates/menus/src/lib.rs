@@ -265,6 +265,8 @@ impl Screen {
 const PACE: f64 = 0.25;
 /// Seconds that a refusal stays.
 const NOTICE: f64 = 2.6;
+/// Seconds in which a page comes up over the game. Turning from page to page is at once.
+const COMES_UP: f64 = 0.14;
 
 pub struct Menus {
     pub play: Play,
@@ -278,6 +280,8 @@ pub struct Menus {
     waiting: Option<String>,
     /// A key that was just chosen turns no page yet: it may still be held down.
     chosen_at: f64,
+    /// When a page last came up over the game.
+    opened_at: f64,
     /// The size of everything, once the player lets go of its knob.
     scale: f32,
     ctx: egui::Context,
@@ -352,6 +356,7 @@ impl Menus {
             taken: vec![],
             waiting: None,
             chosen_at: f64::MIN,
+            opened_at: f64::MIN,
             scale: 1.0,
             ctx,
             kit,
@@ -395,6 +400,9 @@ impl Menus {
     pub fn open(&mut self, screen: Screen) {
         if self.open != Some(screen) {
             self.wants.push(Want::Sound(screen.sound()));
+        }
+        if self.open.is_none() {
+            self.opened_at = self.now;
         }
         self.open = Some(screen);
         self.asked = f64::NEG_INFINITY;
@@ -658,6 +666,11 @@ impl Menus {
         let page = self.open.filter(|s| !self.before && rail::entry(*s).is_some());
         self.kit.rail.set(page.is_some());
         self.kit.top.set(None);
+        if self.open.is_some() {
+            // Never from nothing: the first picture already shows where the page is.
+            let come = ((self.now - self.opened_at) / COMES_UP).clamp(0.0, 1.0) as f32;
+            ui.multiply_opacity(0.3 + 0.7 * come * (2.0 - come));
+        }
         let mut next = match self.open {
             // Nothing else can be done any more.
             _ if self.link.ended() => Next::Stay,
