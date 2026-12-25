@@ -419,7 +419,8 @@ fn an_update_after_somebody_got_out_gives_the_round_up() {
     go(&mut t.s, ada, exit);
     // A chest stands there too, and the use key empties it first.
     assert_eq!(use_key(&mut t, ada), Use::Loot);
-    t.s.run(30);
+    // On a slow machine she hears of it late, and until then the key would go for the chest again.
+    t.s.until(20, "an empty chest", |s| s.players[ada].client.round().is_some_and(|r| r.chests.is_empty()));
     for tries in 0.. {
         assert!(tries < 30, "the exit never opens");
         assert_eq!(use_key(&mut t, ada), Use::Leave);
