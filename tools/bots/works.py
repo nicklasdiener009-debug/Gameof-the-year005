@@ -133,6 +133,8 @@ class Works(Player):
 
     def watts(self, kind, speed):
         m = self.d["machines"][kind]
+        if "speed_curve" not in m:          # needs no turning (the Bedded Field): any speed, no power
+            return 0
         (v0, p0), (v1, p1) = next((a, b) for a, b in zip([[0, 0], *m["speed_curve"]], m["speed_curve"]) if a[0] < speed <= b[0])
         return m["power_w"] * (p0 + (p1 - p0) * (speed - v0) / (v1 - v0)) / 100
 
