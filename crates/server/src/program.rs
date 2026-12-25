@@ -2,7 +2,8 @@
 
 use crate::game::Game;
 use crate::run::{run, Speed, Stop};
-use crate::server::{say, Options, Server};
+use crate::say::{said, say};
+use crate::server::{Options, Server};
 use ff_base::STEPS_PER_TICK;
 use ff_content::Content;
 use ff_save::{decode, hash_sections, read_log, replay, State};
@@ -165,14 +166,20 @@ fn serve(words: &[String]) -> Done {
 
     let stop = Stop::default();
     stop.on_signals();
-    let server = Server::open(&folder, content, map, options).map_err(|e| Failed(1, e))?;
+    let server = Server::open(&folder, content, map, options).map_err(|e| {
+        said();
+        Failed(1, e)
+    })?;
     println!("ready {}", server.invitation());
     if let Some(line) = server.lobby_line() {
         println!("{line}");
     }
-    run(server, speed, ticks("ticks")?, &stop, metrics).map_err(|e| Failed(1, e))?;
-    say("stopped in good order");
-    Ok(())
+    let ran = run(server, speed, ticks("ticks")?, &stop, metrics).map_err(|e| Failed(1, e));
+    if ran.is_ok() {
+        say("stopped in good order");
+    }
+    said();
+    ran
 }
 
 /// The commit, if whoever built this program gave it in FF_BUILD.

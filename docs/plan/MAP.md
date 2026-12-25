@@ -51,7 +51,7 @@ commands (`crates/api`), in fixed steps.
 | Messages and their version | `crates/protocol/src/` |
 | Team chat and pointing | `crates/server/src/talk.rs`, `crates/menus/src/screens/chat.rs`, signs over the world in `screens/hud.rs` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |
-| Shared rounds on the live server (gate availability, team admission, ledger, crossing) | `crates/server/src/rounds.rs`, one world each: `place.rs`; test `crates/server/tests/expedition.rs` |
+| Shared rounds on the live server (gate availability, team admission, ledger, crossing) | `crates/server/src/rounds.rs`, one world each: `place.rs`; the ledger on its own thread: `clerk.rs`; test `crates/server/tests/expedition.rs` |
 | How play feels on bad lines and slow disks (dead lines, rejoining, trips, traffic) | `crates/server/tests/feel.rs`, `crates/server/tests/slow_disk.rs`, `crates/server/tests/waits/`; lines of the tests: `crates/net/src/clockwork.rs` |
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
 | The bar beside every page, its tabs and keys | `crates/menus/src/screens/rail.rs` |
@@ -97,7 +97,6 @@ requests.
 
 Remove a line when it is fixed. These were seen in reviews and have not been rechecked since 2026-12-22.
 
-- Server: writing its messages can block when nobody reads them.
 - Raids: if the computer's clock is set back just after a full hour, that hour may be told again.
 - Saves made before speed and sorters no longer load and are reported as damaged (there are no players' saves yet).
 - Factory: priority mergers are accepted by the content and work as plain mergers.
