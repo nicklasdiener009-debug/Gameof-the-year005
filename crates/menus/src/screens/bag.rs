@@ -31,6 +31,8 @@ pub struct Bag {
     chest: Value,
     item: String,
     recipe: String,
+    /// The kind of things that the shelf of crafts shows, or all.
+    kind: Option<usize>,
     all: Option<All>,
     /// The cart rounds are shown instead of the yard's load.
     rounds: bool,
@@ -183,39 +185,58 @@ impl Bag {
 
     // Making by hand
 
+    /// Making by hand: a shelf of pictures, sorted by what one looks for, and below it the chosen
+    /// thing with all it takes.
     fn crafts(&mut self, ui: &mut Ui, kit: &Kit, room: &mut Rect) -> Option<Next> {
         let all = list(&self.bag["by_hand"]);
-        let (ready, short): (Vec<&Value>, Vec<&Value>) = all.iter().partition(|r| num(&r["times"]) >= 1.0);
-        if !all.iter().any(|r| r["recipe"] == self.recipe.as_str()) {
-            self.recipe = ready.iter().chain(&short).next().map_or("", |r| text_of(&r["recipe"])).to_owned();
+        let kinds: Vec<usize> = (0..KINDS.len()).filter(|k| all.iter().any(|r| kind_of(r) == *k)).collect();
+        if self.kind.is_some_and(|k| !kinds.contains(&k)) {
+            self.kind = None;
+        }
+        let mut shown: Vec<&Value> = all.iter().filter(|r| self.kind.is_none_or(|k| kind_of(r) == k)).collect();
+        // What can be made now stands first.
+        shown.sort_by_key(|r| num(&r["times"]) < 1.0);
+        if !shown.iter().any(|r| r["recipe"] == self.recipe.as_str()) {
+            self.recipe = shown.first().map_or("", |r| text_of(&r["recipe"])).to_owned();
         }
         let of = all.iter().find(|r| r["recipe"] == self.recipe.as_str());
-        let lines = of.map_or(0, |r| list(&r["inputs"]).len());
-        let detail = of.map(|_| cut_bottom(room, 142.0 + lines as f32 * 31.0));
+        let detail = of.map(|_| cut_bottom(room, DETAIL));
         let head = cut_top(room, 32.0);
         inside(ui, head, "by_hand", |ui| kit.heading(ui, &kit.say("bag.by_hand")));
         let stop = Rect::from_min_size(head.right_top() - vec2(96.0, 0.0), vec2(92.0, 26.0));
         let stopped = kit.button_at(ui, stop, &kit.say("bag.stop"), Kind::Plain, true).clicked();
 
+        if kinds.len() > 1 {
+            let row = cut_top(room, 34.0);
+            let wide = ((row.width() + 6.0) / (kinds.len() + 1) as f32 - 6.0).min(150.0);
+            for (i, kind) in std::iter::once(None).chain(kinds.iter().map(|k| Some(*k))).enumerate() {
+                let on = Rect::from_min_size(row.min + vec2(i as f32 * (wide + 6.0), 0.0), vec2(wide, 28.0));
+                let words = kit.say(kind.map_or("bag.kind.all", |k| KINDS[k].0));
+                let look = if self.kind == kind { Kind::Main } else { Kind::Plain };
+                if kit.button_at(ui, on, &words, look, true).clicked() {
+                    self.kind = kind;
+                }
+            }
+        }
+
         let mut chosen = None;
         scrolled(ui, *room, "crafts", |ui| {
-            ui.spacing_mut().item_spacing.y = 5.0;
             if all.is_empty() {
                 kit.text(ui, kit.say("bag.no_recipes"), BODY, TEXT, Weight::Regular);
                 return;
             }
-            kit.text(ui, kit.say("bag.ready"), SMALL, SOFT, Weight::Medium);
-            if ready.is_empty() {
-                kit.text(ui, kit.say("bag.none_ready"), BODY, TEXT, Weight::Regular);
-            }
-            for (i, r) in ready.iter().chain(&short).enumerate() {
-                if i == ready.len() {
-                    ui.add_space(4.0);
-                    kit.text(ui, kit.say("bag.short"), SMALL, SOFT, Weight::Medium);
-                }
-                if craft_row(ui, kit, r, r["recipe"] == self.recipe.as_str()).clicked() {
-                    chosen = Some(text_of(&r["recipe"]).to_owned());
-                }
+            let room = ui.available_width() - 8.0;
+            let columns = ((room + 8.0) / (TILE.x + 8.0)).floor().max(2.0) as usize;
+            let tile = vec2((room + 8.0) / columns as f32 - 8.0, TILE.y);
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            for row in shown.chunks(columns) {
+                ui.horizontal(|ui| {
+                    for r in row {
+                        if craft_tile(ui, kit, r, tile, r["recipe"] == self.recipe.as_str()).clicked() {
+                            chosen = Some(text_of(&r["recipe"]).to_owned());
+                        }
+                    }
+                });
             }
         });
         let next = of.zip(detail).and_then(|(r, on)| craft_detail(ui, kit, r, on));
@@ -436,45 +457,44 @@ fn small_slot(ui: &Ui, kit: &Kit, on: Rect, item: &str) -> Response {
     r
 }
 
-fn craft_row(ui: &mut Ui, kit: &Kit, r: &Value, chosen: bool) -> Response {
-    let (all, _) = ui.allocate_exact_size(vec2(ui.available_width() - 4.0, 42.0), Sense::hover());
-    let on = all.shrink2(vec2(0.0, 1.0));
+/// The kinds of things made by hand, with the categories of the content that each holds.
+const KINDS: [(&str, &[&str]); 4] = [
+    ("bag.kind.material", &["metal", "material", "textile", "ore", "raw", "liquid"]),
+    ("bag.kind.part", &["part", "frame", "mechanism"]),
+    ("bag.kind.food", &["crop", "food", "drink", "treatment", "medicine"]),
+    ("bag.kind.gear", &["tool", "weapon", "armour", "ammunition"]),
+];
+const TILE: egui::Vec2 = vec2(108.0, 104.0);
+const DETAIL: f32 = 212.0;
+
+/// A category that is in none of the lists counts as a part.
+fn kind_of(r: &Value) -> usize {
+    let category = text_of(&r["category"]);
+    KINDS.iter().position(|(_, of)| of.contains(&category)).unwrap_or(1)
+}
+
+/// The picture and the name, and in the corner how often it can be made now. What can't is dim.
+fn craft_tile(ui: &mut Ui, kit: &Kit, r: &Value, size: egui::Vec2, chosen: bool) -> Response {
+    let (on, _) = ui.allocate_exact_size(size, Sense::hover());
     let id = text_of(&r["recipe"]);
     let name = kit.words.name("recipe", id);
     let card = kit.card(ui, on, ui.scope_id().with(id), &name, if chosen { Card::Chosen } else { Card::Plain });
     let p = ui.painter();
-    let y = on.center().y;
-    let at = |x: f32, size: f32| Rect::from_center_size(pos2(x, y), Vec2::splat(size));
-    kit.draw_icon(
-        p,
-        &format!("item.{}", text_of(&r["outputs"][0]["item"])),
-        at(on.left() + 23.0, 32.0),
-        Color32::WHITE,
-    );
-    let mut x = on.right() - 6.0;
-    for i in list(&r["inputs"]).iter().rev() {
-        let enough = num(&i["have"]) >= num(&i["need"]);
-        x -= 66.0;
-        kit.draw_icon(p, &format!("item.{}", text_of(&i["item"])), at(x + 13.0, 25.0), Color32::WHITE);
-        let words = kit.words.number(num(&i["need"]), 0);
-        let wide = kit.write(
-            p,
-            pos2(x + 28.0, y),
-            Align2::LEFT_CENTER,
-            &words,
-            SMALL,
-            if enough { TEXT } else { BAD },
-            Weight::Bold,
-        );
-        kit.draw_icon(p, if enough { "ui.tick" } else { "ui.cross" }, at(x + 37.0 + wide, 14.0), Color32::WHITE);
-    }
     let times = num(&r["times"]);
-    if times >= 1.0 {
-        let words = kit.words.with("bag.times", &[("n", &kit.words.number(times, 0))]);
-        x -= kit.write(p, pos2(x - 8.0, y), Align2::RIGHT_CENTER, &words, SMALL, SOFT, Weight::Regular) + 8.0;
+    let ready = times >= 1.0;
+    let picture = Rect::from_center_size(pos2(on.center().x, on.top() + 37.0), Vec2::splat(56.0));
+    let tint = if ready { Color32::WHITE } else { Color32::from_white_alpha(90) };
+    kit.draw_icon(p, &format!("item.{}", text_of(&r["outputs"][0]["item"])), picture, tint);
+    let colour = if ready { TEXT } else { SOFT };
+    let mut job = egui::text::LayoutJob::simple(name, Weight::Medium.font(SMALL), colour, size.x - 10.0);
+    job.halign = egui::Align::Center;
+    job.wrap.max_rows = 2;
+    let words = p.layout_job(job);
+    p.galley(pos2(on.center().x, on.top() + 68.0), words, colour);
+    if ready {
+        let n = kit.words.number(times, 0);
+        kit.write(p, on.right_top() + vec2(-7.0, 5.0), Align2::RIGHT_TOP, &n, SMALL, GOLD, Weight::Bold);
     }
-    let left = on.left() + 46.0;
-    kit.write_in(p, pos2(left, y - 10.0), x - left - 8.0, &name, BODY, TEXT, Weight::Medium);
     card
 }
 
@@ -510,13 +530,22 @@ fn craft_detail(ui: &mut Ui, kit: &Kit, r: &Value, on: Rect) -> Option<Next> {
     kit.write_in(&p, pos2(x, head.top()), clock.left() - x - 8.0, &name, BIG, HEAD, Weight::Bold);
     kit.write_in(&p, pos2(x, head.top() + 28.0), head.right() - x, &gives.join(". "), SMALL, SOFT, Weight::Regular);
 
-    let foot = cut_bottom(&mut room, 36.0);
-    inside(ui, room, "price", |ui| {
-        ui.spacing_mut().item_spacing.y = 4.0;
-        for i in list(&r["inputs"]) {
-            kit.price_line(ui, i);
-        }
-    });
+    let foot = cut_bottom(&mut room, 44.0);
+    room.min.y += 8.0;
+    let inputs = list(&r["inputs"]);
+    let wide = (room.width() / inputs.len().max(1) as f32).min(170.0);
+    for (n, i) in inputs.iter().enumerate() {
+        let at = room.min + vec2(n as f32 * wide, 0.0);
+        let item = text_of(&i["item"]);
+        let (have, need) = (num(&i["have"]), num(&i["need"]));
+        let picture = Rect::from_min_size(at, Vec2::splat(46.0));
+        kit.draw_icon(&p, &format!("item.{item}"), picture, Color32::WHITE);
+        let count = kit.words.have_of_need(have, need);
+        let colour = if have >= need { TEXT } else { BAD };
+        kit.write(&p, at + vec2(52.0, 8.0), Align2::LEFT_TOP, &count, BODY, colour, Weight::Bold);
+        let name = kit.words.name("item", item);
+        kit.write_in(&p, at + vec2(0.0, 52.0), wide - 8.0, &name, SMALL, SOFT, Weight::Regular);
+    }
     let most = num(&r["times"]);
     let all = if most >= 1.0 {
         kit.words.with("bag.make_all", &[("n", &kit.words.number(most, 0))])

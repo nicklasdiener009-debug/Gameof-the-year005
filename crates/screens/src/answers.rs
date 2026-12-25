@@ -318,7 +318,8 @@ impl Screens {
             .map(|r| {
                 let (inputs, _) = self.price(&r.inputs);
                 let times = r.inputs.iter().map(|i| (f64::from(self.game.carries(&i.item)) / i.amount).floor());
-                json!({"recipe": r.id, "inputs": inputs, "outputs": r.outputs, "seconds": r.duration_ms / 1000.0,
+                let category = r.outputs.first().and_then(|o| self.all.items.get(&o.item)).map(|i| &*i.category);
+                json!({"recipe": r.id, "category": category, "inputs": inputs, "outputs": r.outputs, "seconds": r.duration_ms / 1000.0,
                     "times": times.fold(f64::INFINITY, f64::min)})
             })
             .collect();
