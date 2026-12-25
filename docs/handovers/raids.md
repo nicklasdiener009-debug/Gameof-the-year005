@@ -10,6 +10,8 @@
 
 **Grappling hook** (`World::over_the_wall` in `defences.rs`): the use key looking up at a wall climbs, looking level strikes.
 
+**A raid on the screen** (`crates/world/src/raid_sight.rs`, message 56): worked out from the raids for each player, in no save. Alarms, struck walls and robbed machines are signs in the world for 25 s (`Talk::alarms` in `crates/client-core/src/view.rs`). When the hour is over, the display says for 25 s what was won and lost.
+
 **Raid report** (`crates/world/src/reports.rs`): save section 42, message 55.
 
 **Parked:** branch `expeditions/server`, a stand-in expedition inside the home world. Do not merge: the separate expedition world is built elsewhere and has the departure and the abbey map. `crates/raids` and `crates/world/src/raids.rs`, `raiders.rs`, `defences.rs` stay ours.

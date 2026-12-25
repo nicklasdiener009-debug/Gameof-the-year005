@@ -27,9 +27,9 @@ PICTURES = os.path.join(HERE, "../../assets/effects")
 # How much of the picture's height an effect fills when the next level takes over.
 SCREEN_SIZES = [1.0, 0.30, 0.12]
 # What everything in the air shares. Time: the clock of the machines, in seconds, as ff_draw gives it. Now: the clock
-# of the weather. Rain, Leaves, Wet: 0 to 1. Lengths in centimetres. Roofs: south-west corner of the map of heights
+# of the weather. Rain, Leaves, Wet: 0 to 1. Snow: how much of what falls is snow. Turned: how far the leaves are. Lengths in centimetres. Roofs: south-west corner of the map of heights
 # (north, east), and its side. Sun, Sky: light as it arrives.
-NUMBERS = {"Time": 0.0, "Now": 0.0, "Rain": 0.0, "Leaves": 0.0, "Wet": 0.0}
+NUMBERS = {"Time": 0.0, "Now": 0.0, "Rain": 0.0, "Leaves": 0.0, "Wet": 0.0, "Snow": 0.0, "Turned": 0.0}
 VECTORS = {"Wind": (90.0, 40.0, 0.0), "ToSun": (0.5, 0.5, 0.7), "Sun": (18.0, 14.4, 10.4), "Sky": (4.0, 4.4, 5.4),
            "Eye": (0.0, 0.0, 0.0), "Roofs": (0.0, 0.0, 3200.0)}
 
@@ -165,7 +165,8 @@ def make_falling(name, p, air, black):
     g = Effect("M_" + name, air, "TRANSLUCENT", copies=False)
     kind = "Ring" if name == "rain" else "Kind"
     here = {"Time": g.shared("Now"), "Eye": g.shared("Eye"), "Box": g.scalar("Box", p["box"])}
-    spot = g.custom(f"{'rain' if name == 'rain' else 'leaf'}_spot", Own=g.own, Wind=g.shared("Wind"), **{kind: g.more}, **here)
+    falls = {"Snow": g.shared("Snow")} if name == "rain" else {}
+    spot = g.custom(f"{'rain' if name == 'rain' else 'leaf'}_spot", Own=g.own, Wind=g.shared("Wind"), **{kind: g.more}, **falls, **here)
     # How high the land or a roof is there.
     at = g.mask(g.code("return float3((Spot.y - Roofs.y) / Roofs.z, (Spot.x - Roofs.x) / Roofs.z, 0.0);",
                        {"Spot": spot, "Roofs": g.shared("Roofs")}, name="in the map of heights"), "rg")
@@ -174,13 +175,13 @@ def make_falling(name, p, air, black):
                mip_value_mode=unreal.TextureMipValueMode.TMVM_MIP_LEVEL)
     common_ = {"Corner": g.corner, "Own": g.own, kind: g.more, "Spot": spot, "Top": (top, "R"), **here}
     if name == "rain":
-        made = g.custom("rain", Wind=g.shared("Wind"), Much=g.shared("Rain"), **common_)
+        made = g.custom("rain", Wind=g.shared("Wind"), Much=g.shared("Rain"), **falls, **g.eye("Right", "Up"), **common_)
         light = g.custom("rain_light", Corner=g.corner, Ring=g.between(g.more), Seen=g.between((made, "Seen")),
-                         Sun=g.shared("Sun"), Sky=g.shared("Sky"))
+                         Flake=g.between((made, "Flake")), Sun=g.shared("Sun"), Sky=g.shared("Sky"))
     else:
         made = g.custom("leaf", Much=g.shared("Leaves"), **g.eye("Right", "Up"), **common_)
         light = g.custom("leaf_light", Corner=g.corner, Kind=g.between(g.more), Seen=g.between((made, "Seen")),
-                         Shade=g.between((made, "Shade")), Sun=g.shared("Sun"), Sky=g.shared("Sky"))
+                         Shade=g.between((made, "Shade")), Turned=g.shared("Turned"), Sun=g.shared("Sun"), Sky=g.shared("Sky"))
     g.put(made)
     g.end(light, "EMISSIVE_COLOR")
     g.end((light, "Cover"), "OPACITY")
