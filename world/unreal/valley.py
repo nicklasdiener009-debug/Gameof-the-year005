@@ -373,9 +373,14 @@ near, far = seen(grown["at"][:, 0], grown["at"][:, 1])
 # As FFFSpare does it: only so many, and those a little larger.
 near &= np.random.default_rng(5).random(len(grown)) < version["ff.Land.Plants"]
 grown["size"] *= max(version["ff.Land.Plants"], .1) ** -.25
+near &= ~np.isin(np.array(land.names)[grown["plant"]], list(looks.FLIES))      # without the engine's clock they lie on the ground
 for one in grown[near]:
     names = plants.SHAPES[land.names[one["plant"]]]
-    put(names[int(one["pick"]) % len(names)], one["at"], one["turn"], float(one["size"]), one["tint"])
+    name, away = names[int(one["pick"]) % len(names)], math.hypot(one["at"][0] - n0, one["at"][1] - e0)
+    if name in about["steps"]:
+        k = sum(away > start * version["foliage.LODDistanceScale"] for start in about["from"][1:len(about["steps"][name])])
+        name += f"_far{k}" if k else ""
+    put(name, one["at"], one["turn"], float(one["size"]), one["tint"])
 print("grown", near.sum(), "of", len(grown))
 
 n, e, up, cover = land.cover(n0, e0, 1000)
