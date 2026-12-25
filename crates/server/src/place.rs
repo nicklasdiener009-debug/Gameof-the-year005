@@ -25,11 +25,13 @@ pub(crate) struct Place {
     pub game: Game,
     pub store: Store,
     pub news: News,
+    /// The last save failed, so only the log goes on.
+    pub unsaved: bool,
 }
 
 impl Place {
     pub fn new(world: u64, game: Game, store: Store) -> Self {
-        Self { world, game, store, news: News::default() }
+        Self { world, game, store, news: News::default(), unsaved: false }
     }
 
     /// Notes an entry, then carries it out. The outer error means that nothing is safe any
@@ -95,6 +97,7 @@ impl Place {
             self.save(head, sections)?;
         }
         while let Some(result) = self.store.poll_save() {
+            self.unsaved = result.is_err();
             match result {
                 Ok(s) => {
                     say(&format!("save {} written: step {}, {} bytes", s.number, s.step, s.bytes));

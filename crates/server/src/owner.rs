@@ -44,6 +44,8 @@ struct Desk {
     people: Vec<Person>,
     /// The port could not be opened to others.
     failed: bool,
+    /// The last save failed, and whether that was told.
+    unsaved: Option<bool>,
 }
 
 /// Both ends are the same. The game holds one, the server another.
@@ -68,6 +70,12 @@ impl Owner {
     pub fn failed(&self) -> bool {
         std::mem::take(&mut self.desk().failed)
     }
+
+    /// The world can't be saved any more; what is played is still noted in the log. Says so once,
+    /// and again only after a save worked.
+    pub fn unsaved(&self) -> bool {
+        self.desk().unsaved.as_mut().is_some_and(|told| !std::mem::replace(told, true))
+    }
 }
 
 impl Server {
@@ -86,6 +94,11 @@ impl Server {
                 Wish::FoundAt(_) => {}
                 Wish::SendOut(name) => self.send_out(&name)?,
             }
+        }
+        if self.home.unsaved {
+            owner.desk().unsaved.get_or_insert(false);
+        } else {
+            owner.desk().unsaved = None;
         }
         let step = self.home.game.step();
         if self.leaves_at.is_some_and(|at| step >= at) {

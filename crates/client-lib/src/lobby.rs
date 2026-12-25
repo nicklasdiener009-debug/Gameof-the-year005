@@ -227,7 +227,7 @@ fn names(folder: &Path) -> Vec<std::ffi::OsString> {
 
 /// Whether going back can help. Not when the trouble is not in what the folder holds.
 fn worth_rescuing(why: &str) -> bool {
-    !["newer build", CANT_LISTEN, "another server"].iter().any(|other| why.contains(other))
+    !["newer build", CANT_LISTEN, "another server", "the disk is full"].iter().any(|other| why.contains(other))
 }
 
 /// `worlds/7` to `worlds/7.new`, which it gives.
@@ -755,6 +755,15 @@ impl Door for Lobby {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// It would need a copy of the world, on the same disk.
+    #[test]
+    fn a_full_disk_is_no_damage() {
+        let error = std::io::ErrorKind::StorageFull.into();
+        let full = ff_save::Error::File { doing: "writing", name: "epoch".into(), error };
+        assert_eq!(full.to_string(), "the disk is full: writing epoch");
+        assert!(!worth_rescuing(&full.to_string()) && worth_rescuing("0000000007.log: damaged"));
+    }
 
     #[test]
     fn an_invitation_names_home_and_private_networks_and_nothing_public() {

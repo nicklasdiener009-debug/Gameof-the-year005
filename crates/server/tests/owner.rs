@@ -134,3 +134,24 @@ fn the_new_way_in_arrives_on_bad_lines() {
         assert_eq!(kept, Some(format!("{},192.168.1.5:4020,203.0.114.7:4020#{print}", relay.address)));
     }
 }
+
+/// A folder stands where each of the next saves would be written, as if the disk had no room for them.
+#[test]
+fn the_owner_hears_once_that_the_world_is_not_saved() {
+    let (mut s, desk) = two("owner-unsaved", FAST);
+    let bob = s.players.pop();
+    drop(bob);
+    s.server.take().unwrap().stop().unwrap();
+    let in_the_way: Vec<_> = (1..40).map(|n| s.folder.0.join(format!("{n:010}.save.tmp"))).collect();
+    s.start(Options { save_every_steps: 60, ..owned(&desk) });
+    s.run(200);
+    assert!(!desk.unsaved());
+    in_the_way.iter().for_each(|f| std::fs::create_dir(f).unwrap());
+    s.until(10, "it is told", |_| desk.unsaved());
+    s.run(300);
+    assert!(!desk.unsaved(), "once is enough");
+    in_the_way.iter().for_each(|f| drop(std::fs::remove_dir(f)));
+    s.run(300);
+    in_the_way.iter().for_each(|f| std::fs::create_dir(f).unwrap());
+    s.until(10, "it is told again", |_| desk.unsaved());
+}
