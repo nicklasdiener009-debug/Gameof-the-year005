@@ -742,8 +742,8 @@ impl Online {
             }
             ServerMessage::Pieces { list } => view.pieces = list,
             ServerMessage::Party { ready, why, open } => view.party = Some(Party { ready, why, open }),
-            ServerMessage::Round { exits_open, ends, leaves, danger, chests } => {
-                view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests });
+            ServerMessage::Round { exits_open, ends, leaves, danger, chests, pocket } => {
+                view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests, pocket });
             }
             ServerMessage::EmptyChests { at } => view.empty_chests = at,
             ServerMessage::WallStores { list } => view.wall_stores = list,

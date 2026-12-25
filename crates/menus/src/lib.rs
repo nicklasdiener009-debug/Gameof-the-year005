@@ -474,6 +474,11 @@ impl Menus {
 
     /// Something happened. It stands in the list during play, and what can't wait also shows over an open page.
     pub fn hear(&mut self, news: &Value) {
+        // More than a line can say: it has a leaf of its own.
+        if news["what"] == "brought_home" {
+            self.hud.home = Some((news.clone(), None));
+            return;
+        }
         let Some(line) = self.hud.news.hear(&self.kit.words, news, self.now) else { return };
         if self.open.is_some() && line.mood == screens::news::Mood::Bad {
             self.notice = (line.words, self.now + NOTICE * 2.0);

@@ -8,7 +8,7 @@ use crate::guards::{flat, Kind};
 use crate::World;
 use ff_api::{EntityId, Event, PlayerId, Refusal, ServerCommand, Stack, TeamId};
 use ff_base::{wire_struct, Pos, Rng};
-use ff_content::{Content, ItemId, Loot, StageId, DRAWING};
+use ff_content::{Content, ItemId, Loot, StageId, UnlockId, DRAWING};
 use ff_terrain::Spot;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -250,9 +250,13 @@ impl World {
 
     /// Old drawings that somebody brings home: each teaches the team something it could only find. When there is nothing
     /// left for it to find, a drawing is worth a key part.
-    pub(crate) fn read_drawings(&mut self, player: PlayerId, goods: &mut BTreeMap<ItemId, u64>) {
-        let Some(count) = self.content.find_item(DRAWING).and_then(|item| goods.remove(&item)) else { return };
-        let Some(team) = self.players.get(player).map(|p| p.team) else { return };
+    pub(crate) fn read_drawings(&mut self, player: PlayerId, goods: &mut BTreeMap<ItemId, u64>) -> Vec<UnlockId> {
+        let Some(count) = self.content.find_item(DRAWING).and_then(|item| goods.remove(&item)) else {
+            return vec![];
+        };
+        let Some(team) = self.players.get(player).map(|p| p.team) else { return vec![] };
+        let known = |w: &Self| w.progress.team(team).map(|t| t.unlocked().clone()).unwrap_or_default();
+        let before = known(self);
         let mut rng = Rng::new(self.seed, &format!("drawings {} {}", player.0, self.step));
         // no bag holds more
         for _ in 0..count.min(1000) {
@@ -261,5 +265,6 @@ impl World {
                 *goods.entry(part).or_default() += u64::from(n);
             }
         }
+        known(self).difference(&before).copied().collect()
     }
 }

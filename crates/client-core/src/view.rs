@@ -109,6 +109,8 @@ pub struct RoundNews {
     pub danger: u8,
     /// Those within 10 m: number, item and how many. `PlayerCommand::Take` takes from one.
     pub chests: Vec<(EntityId, ItemId, u32)>,
+    /// What is in the safe pocket. `PlayerCommand::Pocket` moves things there and back.
+    pub pocket: Vec<(ItemId, u32)>,
 }
 
 /// The own body.
@@ -1305,6 +1307,21 @@ impl View {
             }
             // Whether a raid is on, and what stands above a wall, the server knows.
             PlayerCommand::BeatTool { item, .. } => self.hold(*item, 1)?,
+            // Key parts, and how long the last blow is ago, are for the server to judge.
+            PlayerCommand::Pocket { item, amount, out } => {
+                let round = self.round.as_ref().ok_or(Refusal::NotPossibleHere {})?;
+                if !out {
+                    self.hold(*item, *amount)?;
+                } else if round.pocket.iter().find(|p| p.0 == *item).is_none_or(|p| p.1 < *amount) {
+                    return Err(Refusal::NotEnoughItems {});
+                } else {
+                    self.room(&[Stack { item: *item, amount: *amount }])?;
+                }
+            }
+            PlayerCommand::DropItems { item, amount } => {
+                self.round.as_ref().ok_or(Refusal::NotPossibleHere {})?;
+                self.hold(*item, *amount)?;
+            }
             // Not part of the world yet.
             PlayerCommand::Exit {} => return Err(Refusal::NotPossibleHere {}),
         }

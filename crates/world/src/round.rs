@@ -13,6 +13,9 @@ pub type Heap = (EntityId, Pos, BTreeMap<ItemId, u32>);
 
 /// Piles are told apart from chests by their numbers.
 const PILES: u32 = 1 << 31;
+/// Nobody litters a round with more. The fallen may.
+const MOST_PILES: usize = 2000;
+const ONE_HEAP_MM: u64 = 1000;
 
 #[derive(Clone)]
 pub(crate) struct Expedition {
@@ -90,6 +93,11 @@ impl Expedition {
         }
         for (_, p) in self.round.piles() {
             add(p.item, p.amount.into(), &[], &[]);
+        }
+        for pocket in self.round.inside_players().filter_map(|id| self.round.pocket(id)) {
+            for (i, n) in pocket {
+                add(*i, (*n).into(), &[], &[]);
+            }
         }
         for (_, s) in self.round.to_settle() {
             if let Settle::Close { home } = s {
@@ -239,11 +247,11 @@ impl World {
         self.expedition.iter().flat_map(|e| e.round.piles()).map(|(id, p)| (EntityId(PILES + id.0), p))
     }
 
-    /// What players may pick up, as heaps: all that lies at one spot, under the lowest of its numbers. What the
-    /// fallen brought shows once the ledger has closed their trip.
-    pub fn heaps(&self) -> impl Iterator<Item = Heap> {
+    /// What this player may pick up, as heaps: all that lies at one spot, under the lowest of its numbers. What others
+    /// brought shows once the ledger has closed their trip.
+    pub fn heaps(&self, player: PlayerId) -> impl Iterator<Item = Heap> {
         let mut heaps: BTreeMap<(i32, i32, i32), Heap> = BTreeMap::new();
-        for (id, p) in self.dropped().filter(|(_, p)| p.of.is_none()) {
+        for (id, p) in self.dropped().filter(|(_, p)| self.round().is_some_and(|r| r.may_have(player, p))) {
             let heap = heaps.entry((p.pos.x, p.pos.y, p.pos.z)).or_insert((id, p.pos, BTreeMap::new()));
             let n = heap.2.entry(p.item).or_default();
             *n = n.saturating_add(p.amount);
@@ -268,6 +276,38 @@ impl World {
         e.round.take_from_heap(now, player, id, stack.item, stack.amount, &bags)?;
         self.players.bag_mut(player).expect("present").add(&self.content, &[stack])?;
         self.tell(player, Event::GotItems { item: stack.item, amount: stack.amount });
+        Ok(())
+    }
+
+    /// Between the bag and the safe pocket.
+    pub(crate) fn pocket(&mut self, player: PlayerId, stack: Stack, out: bool) -> Result<(), Refusal> {
+        let now = self.tick();
+        let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
+        let Stack { item, amount } = stack;
+        let bags = Carried(&self.players, &self.content);
+        if out {
+            e.round.unstash(now, player, item, amount, &bags)?;
+            self.players.bag_mut(player).expect("inside").add(&self.content, &[stack])?;
+        } else {
+            e.round.stash(&e.rules, &self.content, now, player, item, amount, &bags)?;
+            self.players.bag_mut(player).expect("inside").take(&vec![(stack.item, stack.amount)])?;
+            self.take_off_missing(player);
+        }
+        Ok(())
+    }
+
+    /// Lays it on a heap that lies at the feet, or begins one.
+    pub(crate) fn drop_items(&mut self, player: PlayerId, pos: Pos, stack: Stack) -> Result<(), Refusal> {
+        let now = self.tick();
+        if self.dropped().count() >= MOST_PILES {
+            return Err(Refusal::NoRoom {});
+        }
+        let near = self.dropped().map(|(_, p)| p.pos).filter(|p| p.within(pos, ONE_HEAP_MM));
+        let pos = near.min_by_key(|p| (p.distance(pos), p.x, p.z)).unwrap_or(pos);
+        let e = self.expedition.as_mut().ok_or(Refusal::NotPossibleHere {})?;
+        e.round.drop(now, player, stack.item, stack.amount, pos, &Carried(&self.players, &self.content))?;
+        self.players.bag_mut(player).expect("inside").take(&vec![(stack.item, stack.amount)])?;
+        self.take_off_missing(player);
         Ok(())
     }
 

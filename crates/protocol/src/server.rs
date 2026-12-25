@@ -37,6 +37,8 @@ pub const MOST_TEAMS_TOLD: usize = 64;
 pub const MOST_PARTY: usize = 16;
 /// Chests told at once.
 pub const MOST_CHESTS: usize = 64;
+/// The safe pocket of an expedition holds no more kinds.
+pub const MOST_IN_POCKET: usize = 8;
 
 messages! {
     /// From server to client.
@@ -131,7 +133,8 @@ messages! {
         /// In a round, whenever it changes. `exits_open` and `ends` are steps of this world,
         /// `leaves` the step at which the exit lets this player out. `chests` are those
         /// within reach of the eye, 10 m: number, item and how many. `danger` is that of the player's group, 0 to 3.
-        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, danger: u8, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
+        /// `pocket` is what this player has in the safe pocket.
+        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, danger: u8, chests: Vec<(EntityId, ItemId, u32)>, pocket: Vec<(ItemId, u32)> } Reliable 1024;
         /// All the very rare finds there are just now, whenever anything about them changes.
         /// Everybody learns of them, wherever they are.
         34 Finds { list: Vec<FindSeen> } Reliable 512;
@@ -889,7 +892,7 @@ impl ServerMessage {
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
             Self::Welcome { code, .. } => code.fits(),
             Self::Party { ready, open, .. } => ready.len() <= MOST_PARTY && crate::kinds::rising(open.iter()),
-            Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
+            Self::Round { chests, pocket, .. } => chests.len() <= MOST_CHESTS && pocket.len() <= MOST_IN_POCKET,
             Self::EmptyChests { at } => at.len() <= MOST_CHESTS,
             Self::WallStores { list } => {
                 let lists = |s: &WallStoreSeen| s.walls.len().max(s.eats.len()).max(s.parts.len()).max(s.tools.len());

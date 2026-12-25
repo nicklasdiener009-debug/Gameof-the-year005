@@ -195,6 +195,15 @@ fn goes_out_and_home(name: &str, kill: bool) {
     assert_eq!(use_key(&mut t, ada), Use::Loot);
     let _ = (entity, amount);
     t.s.until(20, "loot", |s| s.players[ada].client.bag().get(&item) == Some(&(had + amount)));
+    // One of it goes into the safe pocket. A plank she lays down is still hers, and she picks it up again.
+    t.s.act(ada, PlayerCommand::Pocket { item, amount: 1, out: false });
+    t.s.until(20, "a full pocket", |s| s.players[ada].client.round().is_some_and(|r| r.pocket == [(item, 1)]));
+    let plank = t.s.players[ada].item("plank");
+    t.s.act(ada, PlayerCommand::DropItems { item: plank, amount: 1 });
+    t.s.until(20, "a plank on the ground", |s| !s.players[ada].client.parcels().is_empty());
+    let entity = *t.client(ada).parcels().keys().next().unwrap();
+    t.s.act(ada, PlayerCommand::Take { entity, item: plank, amount: 1 });
+    t.s.until(20, "a clean floor", |s| s.players[ada].client.parcels().is_empty());
 
     // Bob's line breaks for good.
     t.s.players.remove(bob);
@@ -225,6 +234,11 @@ fn goes_out_and_home(name: &str, kill: bool) {
         let out = |n: &Note| matches!(n, Note::Event(Event::TripOver { out: true }));
         assert_eq!(t.s.players[ada].notes.iter().filter(|n| out(n)).count(), 1);
     }
+    // She hears once what it was good for, also when the server died in between.
+    let gain = Event::BroughtHome { goods: vec![(item, amount)], learnt: vec![] };
+    let told = |s: &Stage| s.players[ada].notes.iter().filter(|n| matches!(n, Note::Event(e) if *e == gain)).count();
+    t.s.until(20, "what she brought", |s| told(s) > 0);
+    assert_eq!(told(&t.s), 1);
     // What she brought and what she took, each once.
     let loot_is_plank = item == t.s.players[ada].item("plank");
     t.s.until(20, "the parcel", |s| s.players[ada].has("plank") >= planks);

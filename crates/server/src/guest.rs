@@ -15,7 +15,7 @@ use ff_protocol::{
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
     OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride, RouteSeen,
     ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
-    MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
+    MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_IN_POCKET, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -944,7 +944,7 @@ impl Guest {
         // On an expedition, what the fallen left lies there for whoever finds it, and is shown the same way.
         let own = game.world.parcels().iter().filter(|(_, p)| p.team == self.team);
         let own = own.map(|(&entity, p)| (entity, p.team, p.pos, p.items.clone()));
-        let found = game.world.heaps().map(|(entity, pos, items)| (entity, GUARD_TEAM, pos, items));
+        let found = game.world.heaps(self.player).map(|(entity, pos, items)| (entity, GUARD_TEAM, pos, items));
         for (entity, team, pos, items) in own.chain(found) {
             let old = before.remove(&entity);
             if !self.sees(me, team, pos, if old.is_some() { MARGIN_MM } else { 0 }) {
@@ -1110,7 +1110,8 @@ impl Guest {
 /// Only in a round, and only for somebody who is inside.
 fn round_news(game: &Game, player: PlayerId) -> Option<ServerMessage> {
     let world = &game.world;
-    let round = world.round().filter(|r| r.pocket(player).is_some())?;
+    let round = world.round()?;
+    let pocket = round.pocket(player)?;
     let steps = |tick: u64| tick.saturating_mul(STEPS_PER_TICK);
     let near = world.chests(player, CHESTS_MM);
     Some(ServerMessage::Round {
@@ -1119,6 +1120,7 @@ fn round_news(game: &Game, player: PlayerId) -> Option<ServerMessage> {
         leaves: round.leaves(player).map(steps),
         danger: world.danger(player),
         chests: near.map(|(id, _, s)| (id, s.item, s.amount)).take(MOST_CHESTS).collect(),
+        pocket: pocket.iter().map(|(item, n)| (*item, *n)).take(MOST_IN_POCKET).collect(),
     })
 }
 
@@ -1357,7 +1359,7 @@ mod tests {
             wait += 1;
             assert!(wait < 1200, "she doesn't fall");
         }
-        assert_eq!(game.world.heaps().count(), 0);
+        assert_eq!(game.world.heaps(ids[1]).count(), 0);
         server(&mut game, ServerCommand::Settled { trip: TripId { home: 1, epoch: 1, counter: 1 } });
         // Bo walks up until he is told of it, and takes it.
         let mut heap = None;

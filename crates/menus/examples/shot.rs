@@ -1,9 +1,10 @@
 //! One picture of one screen, without an engine and without a graphics card.
 //!
-//!     cargo run -p ff-menus --example shot -- 1280x720 out.png build_menu 0 [click=Words type=Words over=Words wait=1 map=world.ffmap behind=yard.png game=file.json link=json new=1]
+//!     cargo run -p ff-menus --example shot -- 1280x720 out.png build_menu 0 [click=Words type=Words over=Words wait=1 map=world.ffmap behind=yard.png game=file.json link=json new=1 answers=json]
 //!
 //! The answers come from the sample game of `ff-screens`. `link` is how the line to the world is doing,
-//! and with `new` the player has never played. `fight=1` is a moment of a fight: winding up from the right,
+//! and with `new` the player has never played. `answers` are answers to questions, by their names.
+//! `fight=1` is a moment of a fight: winding up from the right,
 //! struck from the left, out of breath.
 
 use egui::{pos2, Event, PointerButton, Pos2, TextureId};
@@ -191,7 +192,11 @@ fn main() {
     let game = serde_json::from_str(&std::fs::read_to_string(game).expect("the game")).expect("a game");
     let all = ff_screens::Catalogue::load(&root.join("content"), "en").expect("the content");
     let talk = std::fs::read_to_string(root.join("crates/screens/sample/talk.json")).expect("what was said");
-    let talk = serde_json::from_str(&talk).expect("talk");
+    let mut talk: Value = serde_json::from_str(&talk).expect("talk");
+    if let Some(more) = option("answers=") {
+        let more: serde_json::Map<String, Value> = serde_json::from_str(more).expect("answers");
+        more.into_iter().for_each(|(k, v)| talk[k] = v);
+    }
     let mut door = Sample(ff_screens::Screens::new(all, game), Arc::new(land(option("map="))), talk, Value::Null, None);
     if option("fight=").is_some() {
         door.4 = Some(Fight {

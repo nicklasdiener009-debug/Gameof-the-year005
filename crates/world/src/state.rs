@@ -95,7 +95,9 @@ const VILLAGES: u32 = 41;
 /// `tests/saves/README.md`.
 /// The chests of a round and how far its teams are. Rounds from before that have goods in the round itself.
 const SPOILS: u32 = 43;
-const LAYOUTS: [(u32, u16); 37] = [
+/// What players came home with from an expedition and have not heard yet. Only there while there is some.
+const HOMECOMINGS: u32 = 45;
+const LAYOUTS: [(u32, u16); 38] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -133,6 +135,7 @@ const LAYOUTS: [(u32, u16); 37] = [
     (REPORTS, 1),
     (WHARF, 1),
     (SPOILS, 1),
+    (HOMECOMINGS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -216,6 +219,7 @@ impl World {
             !self.reports.is_empty(),
             !self.contracts.books.is_empty() || self.market.as_ref().is_some_and(|m| !m.spot_rows().is_empty()),
             self.expedition.is_some(),
+            !self.homecomings.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -268,6 +272,7 @@ impl World {
             GUILDS => self.guilds.write(out),
             MARKS => self.marks.put(out),
             CARRIED => self.carried.put(out),
+            HOMECOMINGS => self.homecomings.put(out),
             CALLS => self.calls.put(out),
             WHARF => {
                 self.contracts.books.put(out);
@@ -315,6 +320,7 @@ impl World {
         let spells = parts.remove(&(SPELLS, 0));
         let marks = parts.remove(&(MARKS, 0));
         let carried = parts.remove(&(CARRIED, 0));
+        let homecomings = parts.remove(&(HOMECOMINGS, 0));
         let wild = parts.remove(&(WILD, 0));
         let tending = parts.remove(&(TENDING, 0));
         let calls = parts.remove(&(CALLS, 0));
@@ -403,6 +409,9 @@ impl World {
         }
         if let Some(bytes) = carried {
             world.carried = read("carried", bytes, names, Wire::get)?;
+        }
+        if let Some(bytes) = homecomings {
+            world.homecomings = read("homecomings", bytes, names, Wire::get)?;
         }
         if let Some(bytes) = parcels {
             world.parcels = read("parcels", bytes, names, Wire::get)?;

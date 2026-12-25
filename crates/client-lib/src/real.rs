@@ -74,7 +74,8 @@ impl Door for Real<'_> {
         }
         if question["ask"] == "expedition" {
             return self.client.round_times().map_or(Value::Null, |(ends, exits, leaves)| {
-                json!({"ends_s": ends.ceil(), "exits_s": exits.ceil(), "leaves_s": leaves.map(f64::ceil), "danger": self.client.danger()})
+                json!({"ends_s": ends.ceil(), "exits_s": exits.ceil(), "leaves_s": leaves.map(f64::ceil),
+                    "danger": self.client.danger(), "pocket": pocket(self.client)})
             });
         }
         if question["ask"] == "invite" {
@@ -383,7 +384,44 @@ fn sights(client: &Client) -> Value {
         let at = [metres(p.pos.x), metres(p.pos.y), metres(p.pos.z)];
         items.push(json!({"kind": "point", "name": clean(&p.name, LONGEST_NAME), "at": at}));
     }
+    items.extend(way_out(client));
     json!({"eye": eye.map(|v| v / 1000.0), "way": way, "items": items})
+}
+
+/// The safe pocket of an expedition, the way a bag is told.
+fn pocket(client: &Client) -> Value {
+    let content = client.content();
+    let mut stacks = vec![];
+    for &(item, amount) in client.round().map_or(&[][..], |r| &r.pocket) {
+        let Some(i) = content.item(item) else { continue };
+        let most = i.stack.max(1);
+        let mut left = amount;
+        while left > 0 && stacks.len() < MOST_POCKETS {
+            stacks.push(json!({"item": i.id, "amount": left.min(most), "stack": most}));
+            left = left.saturating_sub(most);
+        }
+    }
+    json!({"slots": content.balance.get("expedition_pocket_slots"), "stacks": stacks})
+}
+
+const MOST_POCKETS: usize = 64;
+
+/// On an expedition the nearest way out. Whoever is below the ground is shown the way up first: the halls lie beside
+/// the map, so there the stairs are nearer than any exit.
+fn way_out(client: &Client) -> Option<Value> {
+    client.round()?;
+    let land = client.land();
+    let me = client.me().pos;
+    let ways = land.places().iter().filter_map(|p| {
+        let kind = match p.kind.as_str() {
+            "exit" | "deep_exit" => "exit",
+            "stairs_down" => "up",
+            _ => return None,
+        };
+        Some((kind, land.land().on_ground(p.x, p.z)))
+    });
+    let (kind, at) = ways.min_by_key(|(_, at)| at.distance(me))?;
+    Some(json!({"kind": kind, "at": [metres(at.x), metres(at.y.saturating_add(MARK_ABOVE_MM)), metres(at.z)]}))
 }
 
 /// A mark of the map floats so high over the land.
@@ -1589,6 +1627,9 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             PlayerCommand::SetPart { machine: entity()?, slot: slot as u8, item }
         }
         "take" => PlayerCommand::Take { entity: entity()?, item: item()?, amount },
+        "pocket" => PlayerCommand::Pocket { item: item()?, amount, out: false },
+        "unpocket" => PlayerCommand::Pocket { item: item()?, amount, out: true },
+        "drop" => PlayerCommand::DropItems { item: item()?, amount },
         "put" => PlayerCommand::Put { entity: entity()?, item: item()?, amount },
         "craft_by_hand" => {
             let recipe = content.find_recipe(text("recipe")).ok_or("invalid")?;

@@ -163,6 +163,7 @@ impl World {
         self.progress.set_delivery_pct(team, self.delivery_pct(members))?;
         self.settle_crest(team);
         self.events.push((Audience::World {}, Event::Joined { player, name: name.into(), team }));
+        self.tell_homecoming(player);
         Ok(player)
     }
 
@@ -244,6 +245,15 @@ impl World {
                         return self.take_pile(id, who.pos, *entity, stack);
                     }
                     return self.take_chest(id, who.pos, *entity, stack);
+                }
+                PlayerCommand::Pocket { .. } | PlayerCommand::DropItems { .. } if self.fights.is_armed(id) => {
+                    return Err(Refusal::Busy {});
+                }
+                PlayerCommand::Pocket { item, amount, out } => {
+                    return self.pocket(id, Stack { item: *item, amount: *amount }, *out);
+                }
+                PlayerCommand::DropItems { item, amount } => {
+                    return self.drop_items(id, who.pos, Stack { item: *item, amount: *amount });
                 }
                 _ => return Err(Refusal::NotPossibleHere {}),
             }
@@ -371,6 +381,8 @@ impl World {
             PlayerCommand::BeatTool { structure, item } => self.beat_tool(who, structure, item),
             PlayerCommand::Cross { raid } => self.cross_over(who, raid),
             PlayerCommand::Exit {} => self.guest_exit(id),
+            // Only on an expedition, see above.
+            PlayerCommand::Pocket { .. } | PlayerCommand::DropItems { .. } => Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Upgrade { entity } => self.upgrade(who, entity),
             PlayerCommand::Replace { entity, kind } => self.replace(who, entity, kind),
             PlayerCommand::Refit { entity, kind } => self.refit(who, entity, kind),

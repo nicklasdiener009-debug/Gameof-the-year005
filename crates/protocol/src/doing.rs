@@ -95,6 +95,8 @@ impl Doing {
             | Mount { .. }
             | Dismount {}
             | CallHorse {}
+            | Pocket { .. }
+            | DropItems { .. }
             | ChooseGuild { .. }
             // Fighters are told apart, with their swords.
             | Draw {}
