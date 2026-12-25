@@ -33,7 +33,11 @@ the simulation first. Horses and carts are not theirs: the library's drawing alr
 
 **2026-12-23, the team is a cloth.** A red-to-purple kerchief with work clothes, and the cloth on the left hip over armour, both from the clothes models. Armour is one skinned mesh for each kind and each of head, body and limbs, decimated from the clothes models, and follows the body's bones. Under a helmet the worker's cap is left off.
 
-**2026-12-23, animals are drawn in parts.** Body, neck with head and legs, turned at joints by `FFAnimalMoves`, without a skeleton: they are small, many and seen from a few metres.
+**2026-12-25, every animal is one skin on bones.** Replaces the animals in parts and the plain game: deer, boar, hares, sheep,
+dogs and geese are whole models (`beast_*.glb`), and `FFBeast` works out all their bones from where they are, how fast they go
+and the ground. The gait follows from speed and leg length, a foot that stands stays where it is on the ground, and the legs
+are solved from it. There are no clips, so any speed, turn and slope fits. It is plain C++ and tested without the engine.
+Looks only: where an animal is, and whether it flees or is dead, stays with the server.
 
 2026-12-23. The guards of a ruin are clockwork machines, not people: a body of their own (`guard.glb` in the pack `people-1`,
 made by `characters/person/src/gear/guard.py` in the shared folder), stiff parts on the same skeleton, so every movement
