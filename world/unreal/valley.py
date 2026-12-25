@@ -373,6 +373,7 @@ near, far = seen(grown["at"][:, 0], grown["at"][:, 1])
 # As FFFSpare does it: only so many, and those a little larger.
 near &= np.random.default_rng(5).random(len(grown)) < version["ff.Land.Plants"]
 grown["size"] *= max(version["ff.Land.Plants"], .1) ** -.25
+near &= (far > 2.2) | np.isin(np.array(land.names)[grown["plant"]], ["turf", "turf_high"])      # the game parts leaves before the eye
 near &= ~np.isin(np.array(land.names)[grown["plant"]], list(looks.FLIES))      # without the engine's clock they lie on the ground
 for one in grown[near]:
     names = plants.SHAPES[land.names[one["plant"]]]

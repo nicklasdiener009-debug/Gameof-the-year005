@@ -6,10 +6,10 @@ z east, in metres; red at a corner is the leaf's tone, green how much light reac
 """
 import numpy as np
 
-from trees import UP, unit
+from trees import UP, comb, unit
 
 # Triangles of the three steps.
-STEPS = (5200, 960, 220)
+STEPS = (8800, 960, 220)
 # Name: seed, how it grows, which leaves, height, half its width, stems. bow: how far the stems hang over.
 KINDS = {
     "hazel_1": dict(seed=1, part="Leaf", tall=2.5, wide=1.35, stems=13, bow=.55, leaf=.07),
@@ -76,7 +76,7 @@ def bush(one, step):
     at, way = np.concatenate(at), np.concatenate(way)
     at[:, 1] = np.maximum(at[:, 1], .05)
     # Bunches of leaves at the twigs' ends.
-    most = STEPS[0] // 2 - 230
+    most = STEPS[0] // 4 - 130
     who = rng.integers(0, len(at), most)
     base = at[who] + rng.normal(size=(most, 3)) * .05 * min(1.0, tall)
     middle = np.array([0, tall * .42, 0])
@@ -85,18 +85,26 @@ def bush(one, step):
     size = one["leaf"] * rng.uniform(.8, 1.25, most)
     tone, deep = rng.random(most) * .72, np.clip(np.linalg.norm((base - middle) / [wide, tall * .6, wide], axis=1), .05, 1)
     p, n, i = wood(stems, step, 300)
-    left = (STEPS[step] - len(i)) // (2 if step < 2 else 1)
+    left = (STEPS[step] - len(i)) // (4, 2, 1)[step]
     pick = np.arange(most) if step == 0 else rng.permutation(most)[:left]
     more = (most / len(pick)) ** (0, .43, .40)[step]
     x = unit(np.cross(unit(UP + out * .6 + rng.normal(size=(most, 3)) * .3), face))[pick]
-    # Foot, right, tip, left; at the last step a triangle.
+    # Close by a rounded leaf whose tip hangs; then foot, right, tip, left; at the last step a triangle.
     long, broad = (face[pick] * (size[pick] * more)[:, None]), x * (size[pick] * more * (.29 if step < 2 else .60))[:, None]
-    foot = base[pick]
+    foot = base[pick] - long * (0, 0, .35)[step]
     corner = np.stack([foot, foot + long * .5 + broad, foot + long, foot + long * .5 - broad], 1)
     uv = np.array([[.5, 1.], [.76, .4], [.5, 0], [.24, .4]])
     tri = np.array([(0, 3, 1), (3, 2, 1)])
+    if step == 0:
+        hang = np.cross(long, x) * rng.uniform(.05, .22, (len(pick), 1))
+        hang *= np.where(hang[:, 1:2] > 0, -1, 1)
+        low, high = foot + long * .30, foot + long * .68 + hang * .4
+        corner = np.stack([foot, low + broad, high + broad * .82, foot + long + hang, high - broad * .82, low - broad], 1)
+        uv = np.array([[.5, 1.], [.76, .68], [.71, .32], [.5, 0], [.29, .32], [.24, .68]])
+        tri = np.array([(0, 5, 1), (5, 4, 1), (4, 2, 1), (4, 3, 2)])
     if step == 2:
         corner, uv, tri = np.stack([foot - broad * .8, foot + broad * .8, foot + long * 1.2], 1), np.array([[.3, .7], [.7, .7], [.5, .1]]), np.array([(0, 2, 1)])
+    corner[..., 1] = np.minimum(corner[..., 1], tall * 1.15)
     c = corner.shape[1]
     normal = np.repeat(unit(out[pick] * .8 + UP * .5), c, 0)
     leaf_tri = (tri[None] + np.arange(len(pick))[:, None, None] * c).reshape(-1, 3)
@@ -126,6 +134,14 @@ def young_fir(one, step):
         y += tall * (.028 + .040 * left)
     foot, way, size = np.array(foot), np.array(way), np.array(size)
     p, n, i = wood([(np.stack([0 * (h := np.linspace(-.1, tall, 13)), h, 0 * h], 1), .035 * tall / 2.8 * (1.05 - np.linspace(0, 1, 13)))], step, 300)
+    if step == 0:
+        pairs = np.clip((size * (STEPS[0] - 200) / size.sum() / 2).astype(int), 2, 9)
+        corner, who, t = comb(foot, way, size * 1.12, pairs, .07 + .15 * size, rng)
+        normal = np.repeat(unit(UP * .8 + unit(corner.mean(1) * [1, 0, 1]) * .7), 3, 0)
+        deep = np.stack([.3 + .4 * t, .3 + .4 * t, np.ones(len(who))], 1).ravel()
+        return joined(one["part"], (p, n, np.tile([.5, .5], (len(p), 1)), i, np.tile([0., .3], (len(p), 1))),
+                      (corner.reshape(-1, 3), normal, np.tile([.5, .5], (len(who) * 3, 1)), np.arange(len(who) * 3).reshape(-1, 3),
+                       np.stack([np.repeat(rng.random(len(foot))[who], 3), deep], 1)))
     each = 2 if step < 2 else 1
     many = min(len(foot), (STEPS[step] - len(i)) // each)
     pick = np.sort(rng.permutation(len(foot))[:many])

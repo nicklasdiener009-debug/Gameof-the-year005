@@ -125,7 +125,7 @@ def moved(g, text, most, **sources):
 
 
 def windy(g, text, most):
-    g.end(moved(g, text, most, P=g.node("WorldPosition"), **year(g, "Blow")), "WORLD_POSITION_OFFSET")
+    g.end(moved(g, text, most + breeze.PART, P=g.node("WorldPosition"), Eye=g.node("CameraPositionWS"), **year(g, "Blow")), "WORLD_POSITION_OFFSET")
 
 
 def turning(g, colour, kind):

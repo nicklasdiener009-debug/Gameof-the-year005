@@ -19,19 +19,25 @@ float gust = smoothstep(-.45, 1.0, .64 * sin(dot(gp, float2(11, 4)) + 1.4 * sin(
 float blows = length(Blow.xy);
 """
 
+# Nobody is stopped by a bush, so its leaves part before the eye instead of filling the picture. cm: from where on, how far.
+REACH, PART = 100, 60
+ASIDE = f"""float3 off = P - Eye;
+float3 aside = off / max(length(off), 1.0) * saturate(1.0 - length(off) / {REACH}.0) * {PART}.0;
+"""
+
 # How far a corner is pushed. STIFF: how much a stalk gives way. No stalk gets longer: what is pushed aside comes down.
-BEND = GUST + """float high = max(L.z, 0.0);
+BEND = GUST + ASIDE + """float high = max(L.z, 0.0);
 float push = min((.22 + gust) * blows * STIFF * high * high / (high + 30.0), high * .42);
 float shake = sin(Time * 4.3 + dot(P.xy, float2(.041, .057))) * .16 * push;
 float2 way = Blow.xy / max(blows, .001);
-return float3(way * push + float2(-way.y, way.x) * shake, -.5 * (push * push + shake * shake) / max(high, 1.0));
+return float3(way * push + float2(-way.y, way.x) * shake, -.5 * (push * push + shake * shake) / max(high, 1.0)) + aside;
 """
 
 # The crown of a tree sways a little, and every leaf trembles. The wood stands still, so that it must stay small.
-LEAF = GUST + """float high = max(L.z, 0.0);
+LEAF = GUST + ASIDE + """float high = max(L.z, 0.0);
 float push = (.2 + gust) * blows * min(high * .009, 5.0);
 float3 beat = sin(Time * float3(5.1, 6.3, 4.4) + P * float3(.061, .053, .071) + P.yzx * float3(.027, .031, .019));
-return float3(Blow.xy / max(blows, .001) * push, 0) + beat * (.35 + 1.3 * blows * gust);
+return float3(Blow.xy / max(blows, .001) * push, 0) + beat * (.35 + 1.3 * blows * gust) + aside;
 """
 
 # Small animals. Each is drawn around the foot of its shape: Paint.b tells those of one shape apart, Paint.a is 0 on
