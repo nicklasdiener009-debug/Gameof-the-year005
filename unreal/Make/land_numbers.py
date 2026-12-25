@@ -26,9 +26,9 @@ WELL = ((.020, .028, .022), .06, .30)
 # how much of its own hue is left. Then how light each picture is on the whole.
 GRASS = ((.062, .078, .020), (.150, .185, .040), 38, .45, .25)
 MIDDLE = {"grass_medium_01": .107, "grass_medium_02": .297}
-# The scans were lit by another sun than ours; these bring them together. Stone ends at 14 to 18 of a hundred, dead wood at 10
+# The scans were lit by another sun than ours; these bring them together. Stone ends at 12 to 15 of a hundred, dead wood at 10
 # to 15: darker, and their shaded side is black on a sunny day.
-TINT = {"fern_02": (.75, .85, .50), "rock_moss_set_02": (1.45, 1.50, 1.90), "rock_moss_set_01": (1.30, 1.75, 2.90),
+TINT = {"fern_02": (.75, .85, .50), "rock_moss_set_02": (1.20, 1.25, 1.55), "rock_moss_set_01": (1.10, 1.45, 2.40),
         "dead_tree_trunk_02": (1.05, 1.15, 1.45), "tree_stump_01": (1.10, 1.15, 1.40), "bark_debris_01": (1.0, 1.05, 1.15), "dry_branches_medium_01": (1.35, 1.35, 1.30), "nettle_plant": (.60, .66, .45), "celandine_01": (.65, .70, .50), "shrub_02": (.70, .78, .48)}
 # Leaves of our own: colours by the tone of the corner (place, colour), whether leaf.png lies on them,
 # and how much light comes through.
