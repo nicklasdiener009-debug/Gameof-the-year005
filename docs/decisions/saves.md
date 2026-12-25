@@ -22,4 +22,4 @@ None of these is a decision of the person.
 
 2026-12-26: A player can take a healthy world back to an older save from the menu (My worlds, "Older saves"). The whole folder is copied beside it first, as with "Rescue the world", and the button asks twice, because it holds for everybody in the world. The list says how much play ago, not the hour: the save knows only that, and the date comes from the file.
 
-2026-12-26: The owner of a world hears once that it can't be saved, and again only after a save worked in between. The log goes on, so nothing is lost yet, but only until it can't grow either. A disk that is full when a world is opened is called that, and "Rescue the world" is not offered: nothing is damaged.
+2026-12-26: The owner of a world hears that it can't be saved, and again every five minutes of play while it lasts. The log goes on, so nothing is lost yet, but only until it can't grow either. A disk that is full when a world is opened is called that, and "Rescue the world" is not offered: nothing is damaged.

@@ -44,8 +44,8 @@ struct Desk {
     people: Vec<Person>,
     /// The port could not be opened to others.
     failed: bool,
-    /// The last save failed, and whether that was told.
-    unsaved: Option<bool>,
+    /// The last save failed.
+    unsaved: bool,
 }
 
 /// Both ends are the same. The game holds one, the server another.
@@ -71,10 +71,10 @@ impl Owner {
         std::mem::take(&mut self.desk().failed)
     }
 
-    /// The world can't be saved any more; what is played is still noted in the log. Says so once,
-    /// and again only after a save worked.
+    /// The world can't be saved; what is played is still noted in the log. Says so once, and
+    /// again after the time of a save for as long as it lasts.
     pub fn unsaved(&self) -> bool {
-        self.desk().unsaved.as_mut().is_some_and(|told| !std::mem::replace(told, true))
+        std::mem::take(&mut self.desk().unsaved)
     }
 }
 
@@ -95,12 +95,15 @@ impl Server {
                 Wish::SendOut(name) => self.send_out(&name)?,
             }
         }
-        if self.home.unsaved {
-            owner.desk().unsaved.get_or_insert(false);
-        } else {
-            owner.desk().unsaved = None;
-        }
         let step = self.home.game.step();
+        match self.home.unsaved {
+            None => owner.desk().unsaved = false,
+            // Not at every try: with a long log there is one every second.
+            Some(since) if step.saturating_sub(since).is_multiple_of(self.options.save_every_steps) => {
+                owner.desk().unsaved = true;
+            }
+            Some(_) => {}
+        }
         if self.leaves_at.is_some_and(|at| step >= at) {
             self.leaves_at = None;
             if let Err(e) = self.listener.move_to(Ipv4Addr::LOCALHOST.into()) {
