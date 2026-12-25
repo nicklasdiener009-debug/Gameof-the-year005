@@ -63,13 +63,13 @@ function eye(from, to, wide) {
 
 const OUT = "vec3 shown(vec3 c){c*=0.42;return pow(clamp((c*(2.51*c+0.03))/(c*(2.43*c+0.59)+0.14),0.0,1.0),vec3(1.0/2.2));}\n";
 const land = program(`layout(location=0) in vec3 a;in vec3 b;in vec3 c;uniform mat4 M;out vec3 n,k,w;void main(){n=b;k=c;w=a;gl_Position=M*vec4(a,1.0);}`,
-  `in vec3 n,k,w;out vec4 o;uniform vec3 ToSun,Sun,Sky,FireAt;uniform float Fire;${OUT}
+  `in vec3 n,k,w;out vec4 o;uniform vec3 ToSun,Sun,Sky,FireAt;uniform float Fire,Lying;${OUT}
   float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
   float s(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.0),f.x),f.y);}
   void main(){vec2 q=n.z>0.5?w.xy:vec2(w.x+w.y,w.z);float g=0.7+0.35*s(q*0.02)+0.2*s(q*0.11);
   if(n.z<0.5&&k.r>0.2){vec2 b=vec2(q.x/42.0+0.5*mod(floor(q.y/21.0),2.0),q.y/21.0);vec2 e=abs(fract(b)-0.5);g*=(e.x>0.46||e.y>0.42)?0.55:0.8+0.4*h(floor(b));}
   vec3 f=FireAt-w;float d=length(f);
-  vec3 c=k*g*0.32*(Sun*max(dot(n,ToSun),0.0)+Sky*(0.6+0.4*n.z)+vec3(1.0,0.42,0.13)*Fire*40.0/(1.0+d*d/9000.0)*max(dot(n,f/d)+0.2,0.0)*0.4);
+  vec3 c=mix(k*g,vec3(0.72,0.77,0.85),n.z>0.5?Lying:0.0)*0.32*(Sun*max(dot(n,ToSun),0.0)+Sky*(0.6+0.4*n.z)+vec3(1.0,0.42,0.13)*Fire*40.0/(1.0+d*d/9000.0)*max(dot(n,f/d)+0.2,0.0)*0.4);
   o=vec4(shown(c),1.0);}`);
 const sky = program(`in vec2 a;out vec2 p;void main(){p=a;gl_Position=vec4(a,0.9999,1.0);}`,
   `in vec2 p;out vec4 o;uniform vec3 Right,Up,Ahead,ToSun,Sun,Sky;${OUT}void main(){vec3 e=normalize(Ahead+Right*p.x*0.85+Up*p.y*0.48);
@@ -94,12 +94,12 @@ const spark = program(`${SAME}in vec2 a,b;uniform float Fast,Spread;out vec2 k;o
 // The height above the ground at a place: the roofs of the yard, as the game's own map of them says it.
 const TOP = `float top(vec3 p){float t=0.0;for(int i=0;i<3;i++){vec2 d=abs(p.xy-vec2(520.0,-520.0+520.0*float(i)));if(max(d.x,d.y)<150.0)t=330.0;if(max(d.x,d.y)<45.0)t=590.0;}
   if(abs(p.x+300.0)<250.0&&abs(p.y+650.0)<200.0)t=300.0;return t;}\n`;
-const air = (body, more, pixel) => program(`${SAME}${TOP}in vec2 a,b;uniform vec3 Eye;uniform float Box,Much,Kinds;out vec2 k;out float Seen,Shade,Kind;void main(){float x=0.0,y=0.0;
-  ${body}Seen=x;Shade=y;Kind=b.y;k=a;gl_Position=M*vec4(p+Eye,1.0);}`, `${LIGHT}in vec2 k;in float Seen,Shade,Kind;void main(){float c=0.0;${pixel}o=vec4(shown(l),c);}`);
-const rain = air("vec3 s=fx_rain_spot(b.x,b.y,Time,Eye,Box,Wind);vec3 p=fx_rain(a,b.x,b.y,Time,Eye,Box,Wind,Much,s,top(s),x,y);", "",
-  "vec3 l=fx_rain_light(k,Kind,Seen,Sun,Sky,c);");
+const air = (body, more, pixel) => program(`${SAME}${TOP}in vec2 a,b;uniform vec3 Eye;uniform float Box,Much,Kinds,Snow;out vec2 k;out float Seen,Shade,Kind,Flake;void main(){float x=0.0,y=0.0,z=0.0;
+  ${body}Seen=x;Shade=y;Flake=z;Kind=b.y;k=a;gl_Position=M*vec4(p+Eye,1.0);}`, `${LIGHT}in vec2 k;in float Seen,Shade,Kind,Flake;uniform float Turned;void main(){float c=0.0;${pixel}o=vec4(shown(l),c);}`);
+const rain = air("vec3 s=fx_rain_spot(b.x,b.y,Time,Eye,Box,Wind,Snow);vec3 p=fx_rain(a,b.x,b.y,Time,Eye,Box,Wind,Snow,Right,Up,Much,s,top(s),x,y,z);", "",
+  "vec3 l=fx_rain_light(k,Kind,Seen,Flake,Sun,Sky,c);");
 const leaf = air("vec3 s=fx_leaf_spot(b.x,b.y,Time,Eye,Box,Wind);vec3 p=fx_leaf(a,b.x,b.y,Time,Eye,Box,Right,Up,Much,s,top(s),x,y);", "",
-  "vec3 l=fx_leaf_light(k,Kind,Seen,Shade,Sun,Sky,c);");
+  "vec3 l=fx_leaf_light(k,Kind,Seen,Shade,Turned,Sun,Sky,c);");
 
 const BRICK = [0.62, 0.36, 0.25], STONE = [0.55, 0.52, 0.47], OAK = [0.19, 0.14, 0.10], EARTH = [0.17, 0.15, 0.11];
 const yard = mesh([
@@ -135,7 +135,7 @@ window.draw = (name, time) => {
   gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   use(sky); show(whole);
-  use(land, { FireAt: [0, 0, 130], Fire: 1 }); show(yard);
+  use(land, { FireAt: [0, 0, 130], Fire: 1, Lying: s.snow || 0 }); show(yard);
   gl.enable(gl.BLEND); gl.depthMask(false);
   for (const [kind, at, I] of things) {
     const more = { At: at, I }, [p, f, k] = [LOOKS.puffs[kind], LOOKS.flames[kind], LOOKS.sparks[kind]];
@@ -147,8 +147,8 @@ window.draw = (name, time) => {
     show(meshes[kind]);
   }
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-  if (s.rain) { use(rain, { Eye: e.from, Box: LOOKS.air.rain.box, Much: s.rain }); show(meshes.rain); }
-  if (s.leaves) { use(leaf, { Eye: e.from, Box: LOOKS.air.leaves.box, Much: s.leaves }); show(meshes.leaves); }
+  if (s.rain) { use(rain, { Eye: e.from, Box: LOOKS.air.rain.box, Much: s.rain, Snow: s.snow || 0 }); show(meshes.rain); }
+  if (s.leaves) { use(leaf, { Eye: e.from, Box: LOOKS.air.leaves.box, Much: s.leaves, Turned: s.turned ?? 0 }); show(meshes.leaves); }
   if (gl.getError()) stop("WebGL refused something");
   return canvas.toDataURL("image/jpeg", 0.93);
 };
