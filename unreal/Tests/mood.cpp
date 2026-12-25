@@ -29,6 +29,12 @@ int main()
 	}
 	CHECK(Day.At(13, 0, 1, 1, 0).Lux == 4);
 	CHECK(Day.At(13, 0, 0, 0, 1).Air == 6);
+	// Spring and summer leave the light as it is; winter dims it and takes colour; no jump as autumn goes into winter.
+	const FFMood Noon = Day.At(13, 0, 0, 0, 0);
+	CHECK(FFMood::Season(Noon, 0, 0).Lux == Noon.Lux && FFMood::Season(Noon, 0, 0).Air == Noon.Air);
+	CHECK(FFMood::Season(Noon, 1, 1).Lux < Noon.Lux && FFMood::Season(Noon, 1, 1).Colour < Noon.Colour);
+	CHECK(FFMood::Season(Noon, 1, 0).Air > Noon.Air && FFMood::Season(Noon, 1, 0).Lux == Noon.Lux);
+	CHECK(std::fabs(FFMood::Season(Noon, 1, 0.001f).Air - FFMood::Season(Noon, 1, 0).Air) < 0.01f);
 	std::swap(Day.Hours[0], Day.Hours[1]);
 	CHECK(!Day.Good());
 	return 0;
