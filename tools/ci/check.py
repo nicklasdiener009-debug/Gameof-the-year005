@@ -88,7 +88,7 @@ def server_programs(root=ROOT):
 # The server's tests take longest and mostly wait for a clock, so GitHub divides them over three machines. These
 # are the long ones of the second and third; the first runs every program that is not named here, a new one too.
 SERVER_PARTS = (("old_saves", "raid_hour", "yards", "cheats"),
-                ("killed", "farms", "power_grid", "late_machines"))
+                ("killed", "farms", "power_grid", "late_machines", "other_worlds"))
 
 
 def in_part(program, part):
@@ -405,6 +405,9 @@ def check_speed(root=ROOT):
                 return problems
             served += [f"--{side}", f"{shlex.quote(str(target / 'release/ff-endure'))} {SERVED}"]
         budget = root / "tools/budget"
+        # The server waits for its log to be on disk in every step measured. What the cache and the builds left
+        # unwritten must be there first, or a tick waits for gigabytes that have nothing to do with it.
+        os.sync()
         return run(python(), str(budget / "budget.py"), "--limits", str(budget / "limits.json"),
                    "--rounds", "3", "--again", "0", *served, folder=root)
     finally:
