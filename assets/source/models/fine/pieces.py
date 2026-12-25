@@ -188,7 +188,33 @@ def goods_post():
         rod("oak_dark", (0, 0, .5), (0, y, .86), .035, 8)
 
 
+def rail_track():
+    """A metre of iron rail on oak sleepers, laid one after the other along y. Low enough that everything drives over it,
+    with the heads of the rails where the wheels of the carts run."""
+    from kit import box
+    from parts.shared import nail
+    for x in (-.47, .47):
+        # Foot, web and head, open at the ends so that one metre meets the next without a seam.
+        for wide, low, high in ((.11, .060, .074), (.035, .074, .114), (.064, .114, .140)):
+            box("iron_forged" if high < .14 else "steel", (wide, 1.0, high - low), (x, 0, (low + high) / 2), edge=0)
+    d = random.Random(5)
+    for y in (-.25, .25):
+        box("oak_dark", (1.5, .22, .06), (d.uniform(-.015, .015), y, .030), edge=.008)
+        for x in (-.47, .47):
+            box("iron_cast", (.22, .17, .008), (x, y, .064), edge=.002)
+            for s in (-1, 1):
+                for t in (-.055, .055):
+                    nail((x + s * .08, y + t, .068), (0, 0, 1), .016)
+    # The plate that holds two lengths of rail together, with its bolts.
+    for x in (-.47, .47):
+        for s in (-1, 1):
+            box("iron_cast", (.008, .16, .030), (x + s * .022, 0, .094), edge=.002)
+            for y in (-.045, .045):
+                nail((x + s * .026, y, .094), (s, 0, 0), .010)
+
+
 PIECES = {
+    "rail_track": rail_track,
     "stone_belt_wall": _wall_belt_stone, "timber_belt_wall": _wall_belt_timber,
     "stone_belt_floor": lambda: _floor(True), "plank_belt_floor": lambda: _floor(False),
     "bound_wall": bound_wall, "gravel_path": gravel_path,
