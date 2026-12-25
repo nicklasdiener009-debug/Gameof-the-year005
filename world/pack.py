@@ -12,6 +12,14 @@ GROUNDS = ["grass", "forest", "heath", "rock", "sand", "road", "bed", "marsh", "
 PROPS = [("oak", 350, 6000), ("pine", 300, 9000), ("birch", 200, 6000), ("dead_tree", 300, 5000), ("boulder", 1100, 1500), ("stone", 500, 600)]
 
 
+def hypot(a, b):
+    """np.hypot to the same last bit everywhere: the C library of Windows rounds it otherwise, and then a
+    Windows computer builds another land. For 32-bit numbers this is what Linux does."""
+    kind = np.result_type(a, b)
+    far = np.sqrt(np.square(a, dtype=np.float64) + np.square(b, dtype=np.float64))
+    return far.astype(kind if kind.kind == "f" else np.float64)
+
+
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
 

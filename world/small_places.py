@@ -7,6 +7,8 @@ and what stands beside the roads. Plain boxes like all the rest, each place turn
 import math
 
 import numpy as np
+
+import pack
 from scipy.spatial import cKDTree
 
 import places_blocks
@@ -294,7 +296,7 @@ def choose(plan, h, water, index, roads, rivers, taken, yard):
             river = rivers.query((x, z))[0]
             if not (32 <= river <= 44 if kind == "fishing_hut" else river >= 45 + REACH[kind]):
                 continue
-            if (np.hypot(others[:, 0] - x, others[:, 1] - z) < others[:, 2] + REACH[kind]).any():
+            if (pack.hypot(others[:, 0] - x, others[:, 1] - z) < others[:, 2] + REACH[kind]).any():
                 continue
             if math.hypot(x - yard["x"], z - yard["z"]) < 200:
                 continue
