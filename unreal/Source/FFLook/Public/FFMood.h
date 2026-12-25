@@ -22,6 +22,22 @@ struct FFMood
 		return T * T * (3.f - 2.f * T);
 	}
 
+	static FThree Times(const FThree& A, const FThree& B) { return {A.R * B.R, A.G * B.G, A.B * B.B}; }
+
+	/// The year on the light, `Turned` and `Snow` as in FfWeather: warm haze while the leaves turn, a pale cold sun,
+	/// less colour and thicker air while snow lies. Spring and summer are the light as it is.
+	static FFMood Season(FFMood Now, float Turned, float Snow)
+	{
+		const float Autumn = Turned * (1.f - Snow);
+		Now.Sun = Times(Now.Sun, Between(FThree{}, {1.03f, 0.98f, 0.92f}, Autumn));
+		Now.Air *= 1.f + 0.2f * Autumn + 0.3f * Snow;
+		Now.Sun = Times(Now.Sun, Between(FThree{}, {0.93f, 0.98f, 1.09f}, Snow));
+		Now.Sky = Times(Now.Sky, Between(FThree{}, {0.94f, 0.99f, 1.08f}, Snow));
+		Now.Lux *= 1.f - 0.15f * Snow;
+		Now.Colour *= 1.f - 0.14f * Snow;
+		return Now;
+	}
+
 	static FFMood Between(const FFMood& A, const FFMood& B, float T)
 	{
 		return {Between(A.Sun, B.Sun, T), Between(A.Sky, B.Sky, T), Between(A.Fog, B.Fog, T), Between(A.Glow, B.Glow, T),
