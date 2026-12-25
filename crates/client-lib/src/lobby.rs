@@ -5,7 +5,7 @@
 use crate::host::{Host, Open, Ways};
 use crate::real::link;
 use crate::router::towards;
-use crate::shelf;
+use crate::{shelf, twice};
 use ff_client_core::{Client, State};
 use ff_content::Content;
 use ff_menus::Door;
@@ -17,7 +17,6 @@ use ff_terrain::Map;
 use serde_json::{json, Value};
 use std::fs;
 use std::hash::{BuildHasher, RandomState};
-use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
@@ -26,8 +25,6 @@ use std::thread::JoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const BOOK: &str = "worlds.json";
-/// The same again, for when a disk spoils the first.
-const SECOND_BOOK: &str = "worlds.second.json";
 const WORLDS: &str = "worlds";
 /// The first world of a player listens here, the next ones close by.
 const FIRST_PORT: u16 = 4020;
@@ -371,58 +368,16 @@ fn hold(folder: &Path) -> Result<fs::File, String> {
     }
 }
 
+/// It holds the player's tokens, the only proof of who owns a world.
 fn write_book(folder: &Path, book: &Book) -> std::io::Result<()> {
     let bytes = serde_json::to_vec_pretty(book)?;
     fs::create_dir_all(folder)?;
-    write_whole(folder, BOOK, &bytes)?;
-    // The first is what counts.
-    if let Err(e) = write_whole(folder, SECOND_BOOK, &bytes) {
-        eprintln!("{}: {e}", folder.join(SECOND_BOOK).display());
-        // Without the newest worlds it must not serve later.
-        let _ = fs::remove_file(folder.join(SECOND_BOOK));
-    }
-    Ok(())
-}
-
-/// The book holds the player's tokens, so only they may read it. A crash never leaves half of it.
-fn write_whole(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
-    let half = folder.join("worlds.tmp");
-    match fs::remove_file(&half) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
-        _ => {}
-    }
-    let mut how = fs::OpenOptions::new();
-    how.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
-    let mut file = how.open(&half)?;
-    file.write_all(bytes)?;
-    file.sync_all()?;
-    drop(file);
-    fs::rename(&half, folder.join(name))
+    twice::write(&folder.join(BOOK), &bytes)
 }
 
 fn read_book(folder: &Path) -> Result<Book, String> {
-    // What can't be read now may be whole the next time. Only a damaged one is replaced.
-    let read = |name| match fs::read(folder.join(name)) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Ok(None)),
-        Err(e) => Err(format!("{}: {e}", folder.join(name).display())),
-        Ok(bytes) => {
-            Ok(serde_json::from_slice(&bytes).map_err(|e| format!("{} is damaged: {e}", folder.join(name).display())))
-        }
-    };
-    match (read(BOOK)?, read(SECOND_BOOK).unwrap_or_else(Err)) {
-        (Ok(Some(book)), _) | (Ok(None), Ok(Some(book))) => Ok(book),
-        (Ok(None), Ok(None)) => Ok(Book::default()),
-        (Err(why), Ok(Some(book))) => {
-            eprintln!("{why}. The second one is used.");
-            // The next change writes a new one, and somebody may still want to look at this.
-            let aside = fs::rename(folder.join(BOOK), folder.join("worlds.damaged.json"));
-            aside.map(|()| book).map_err(|_| why)
-        }
-        // Written over it, all worlds would be gone.
-        (Err(why), _) | (_, Err(why)) => Err(why),
-    }
+    let parse = |bytes: &[u8]| serde_json::from_slice(bytes).map_err(|e| e.to_string());
+    Ok(twice::read(&folder.join(BOOK), u64::MAX, parse)?.unwrap_or_default())
 }
 
 /// The main menu's side of everything.
