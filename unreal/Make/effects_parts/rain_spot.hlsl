@@ -11,12 +11,17 @@ if (Ring > 0.5)
     float3 Low = Eye - Box * 0.3;
     return float3(Low.x + fmod(Free.x - Low.x + 40000.0 * Box, Box * 0.6), Low.y + fmod(Free.y - Low.y + 40000.0 * Box, Box * 0.6), 0.0);
 }
+// In winter it is a flake: far slower, and it sails from side to side. Which pieces are, rain.hlsl works out the same way.
+float Flake = frac(Dice.x * 57.3 + Own * 13.7) < Snow ? 1.0 : 0.0;
+float Speed = Flake > 0.5 ? 80.0 + 60.0 * Dice.y : 950.0;
 // Whole falls in a period of the clock, so that nothing jumps when it starts anew.
 float3 Size = Box * float3(1.0, 1.0, 0.5);
-float Falls = floor(Period * 950.0 / Size.z);
+float Falls = floor(Period * Speed / Size.z);
 float Down = frac(Dice.z * 7.7 + Time * Falls / Period);
-float Gone = Down * Size.z / 950.0;
+float Gone = Down * Size.z / Speed;
+float Round = (Dice.x + Time * floor(Period * (0.15 + 0.2 * Dice.y)) / Period) * 6.2831853;
 Free = float3(Dice.x * Box + Wind.x * Gone, Dice.y * Box + Wind.y * Gone, (1.0 - Down) * Size.z);
+Free += float3(sin(Round), cos(Round), 0.0) * (28.0 * Flake);
 // Little of it below the eye, where the ground is.
 float3 From = Eye - Size * float3(0.5, 0.5, 0.35);
 return From + frac((Free - From) / Size) * Size;
