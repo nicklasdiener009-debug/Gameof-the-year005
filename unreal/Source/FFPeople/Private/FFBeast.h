@@ -17,7 +17,7 @@ namespace FFBeast
 	using FFPerson::Quat;
 	using FFPerson::Vec;
 
-	enum class Kind { Stag, Hind, Boar, Hare, Sheep, Dog, Goose, Many };
+	enum class Kind { Stag, Hind, Boar, Hare, Sheep, Dog, Goose, RidingHorse, CartHorse, Many };
 	/// The model of each, `SK_beast_...`.
 	extern const char* const Names[int(Kind::Many)];
 

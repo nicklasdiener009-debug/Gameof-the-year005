@@ -582,6 +582,12 @@ void AFFFactory::ShowPile(uint32 Item, bool bShadow, TConstArrayView<const FfGoo
 	View.Copies->BatchUpdateInstancesTransforms(0, View.Now, View.Before, false, true, false);
 }
 
+bool AFFFactory::IsHorse(uint32 Model) const
+{
+	const UStaticMesh* Mesh = Models->Models.IsValidIndex(Model) ? Models->Models[Model].Get() : nullptr;
+	return Mesh && Mesh->GetName().Contains(TEXT("riding_horse"));
+}
+
 void AFFFactory::ShowMoved(const FfDraw& Draw)
 {
 	// A library made before there were horses gives a shorter list of lists.
@@ -593,9 +599,28 @@ void AFFFactory::ShowMoved(const FfDraw& Draw)
 	{
 		Each.Value.Count = 0;
 	}
+	UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	FFFHorses* Horses = Link && Link->Horses.Within > 0.0 ? &Link->Horses : nullptr;
+	if (Horses)
+	{
+		Horses->Near.Reset();
+	}
+	// FFPeople draws those near the eyes with bones.
+	const auto Elsewhere = [this, Horses](const FfMoved& Is)
+	{
+		return Horses && IsHorse(Is.model) && FVector::DistSquared(Place(Is.at), Seen) < FMath::Square(Horses->Within);
+	};
 	for (size_t i = 0; i < Draw.moved_count; ++i)
 	{
-		++Moved.FindOrAdd(Draw.moved[i].model).Count;
+		const FfMoved& Is = Draw.moved[i];
+		if (Elsewhere(Is))
+		{
+			// The horse of a cart comes right before it, under the same number.
+			const bool bCart = i + 1 < Draw.moved_count && Draw.moved[i + 1].entity == Is.entity;
+			Horses->Near.Add({Is.entity, Place(Is.at), FMath::RadiansToDegrees(double(Is.turn)), bCart});
+			continue;
+		}
+		++Moved.FindOrAdd(Is.model).Count;
 	}
 	for (TPair<uint32, FFFMovedView>& Each : Moved)
 	{
@@ -625,6 +650,10 @@ void AFFFactory::ShowMoved(const FfDraw& Draw)
 	for (size_t i = 0; i < Draw.moved_count; ++i)
 	{
 		const FfMoved& Is = Draw.moved[i];
+		if (Elsewhere(Is))
+		{
+			continue;
+		}
 		FFFMovedView& View = Moved[Is.model];
 		if (View.Copies)
 		{

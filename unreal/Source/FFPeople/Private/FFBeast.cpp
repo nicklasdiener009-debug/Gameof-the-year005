@@ -4,7 +4,7 @@ namespace FFBeast
 {
 	using namespace FFPerson;
 
-	const char* const Names[int(Kind::Many)] = {"stag", "hind", "boar", "hare", "sheep", "dog", "goose"};
+	const char* const Names[int(Kind::Many)] = {"stag", "hind", "boar", "hare", "sheep", "dog", "goose", "ride_horse", "cart_horse"};
 
 	namespace
 	{
@@ -29,6 +29,7 @@ namespace FFBeast
 			case Kind::Hare: return {1.35f, 0.32f, 0.30f, {1.15f, 0.35f, -0.70f}, 0.45f, 0.32f, true};
 			case Kind::Sheep: return {0.95f, 0.06f, 0.08f, {1.20f, 0.30f, -0.80f}, 0.15f, 0.40f, false};
 			case Kind::Dog: return {1.05f, 0.18f, 0.12f, {1.15f, 0.35f, -0.80f}, 0.15f, 0.24f, false};
+			case Kind::RidingHorse: case Kind::CartHorse: return {What == Kind::CartHorse ? 0.92f : 1.f, 0.05f, 0.11f, {1.30f, 0.30f, -0.75f}, 0.14f, 0.27f, false};
 			default: return {0.95f, 0.f, 0.16f, {1.15f, 1.05f, -0.35f}, 0.12f, 0.42f, false};
 			}
 		}
@@ -167,7 +168,9 @@ namespace FFBeast
 		}
 		const bool bWas = bMoves;
 		bMoves = Speed > (bMoves ? MoveOff : MoveOn) && !W.bFalls;
-		const Pace Is = Choose(Velocity.Length());
+		Pace Is = Choose(Velocity.Length());
+		// Whoever turns takes shorter steps, or the feet would be left behind to the side.
+		if (F.Leg[0][0] >= 0) { Is.Long *= Clamp(0.45f * Velocity.Length() / (std::max(std::abs(Turning), 0.01f) * Is.Duty * Is.Long), 0.4f, 1); }
 		Trot = Mix(Trot, Is.Trot, Ease(bWas ? 6.f : 60.f, Time));
 		Gallop = Mix(Gallop, Is.Gallop, Ease(bWas ? 5.f : 60.f, Time));
 		Go += ((bMoves ? 1.f : 0.f) - Go) * Ease(7, Time);
@@ -313,9 +316,9 @@ namespace FFBeast
 			{
 				FootState& Foot = Feet[L];
 				const float Is_ = F.Leg[L][0] >= 0 && Foot.bStands ? Reach(L) : 0;
-				if (Is_ > 0 && Gallop > 0.5f && Go > 0.5f)
+				if (Is_ > 0 && Go > 0.5f && (Gallop > 0.5f || Low + Is_ > 0.14f * F.Hip))
 				{
-					// Whoever gallops pushes off and does not crouch.
+					// Whoever gallops pushes off and does not crouch, and nobody kneels for a foot that was left behind.
 					Foot.bStands = Stands[L] = false;
 					Foot.From = Foot.At;
 					Foot.FromYaw = Foot.Yaw;
@@ -359,7 +362,7 @@ namespace FFBeast
 		{
 			const bool bDog = K == Kind::Dog, bDeer = K == Kind::Stag || K == Kind::Hind;
 			const float Wag = bDog ? (W.bAlert ? 0.55f : 0.16f) * std::sin(Clock * 13) : 0.45f * std::pow(std::max(0.f, Wander(20, 1.6f)), 3.f) * std::sin(Clock * 17);
-			const float Lifts = bDeer ? 1.2f * std::max(Gallop, Wakes.At * 0.6f) : bDog ? 0.55f * std::max(Go, Wakes.At) : K == Kind::Boar ? 1.3f * Gallop : 0.15f * Gallop;
+			const float Lifts = bDeer ? 1.2f * std::max(Gallop, Wakes.At * 0.6f) : bDog ? 0.55f * std::max(Go, Wakes.At) : K == Kind::Boar ? 1.3f * Gallop : K == Kind::RidingHorse || K == Kind::CartHorse ? 0.10f * Go + 0.55f * Gallop : 0.15f * Gallop;
 			const Quat Swings = Yawed(Wag * (1 - Limp)) * Nod(Lifts * (1 - Limp));
 			const int P = F.Bones[B].Parent;
 			Now[B] = Now[P] * Place{Swings, F.Bones[B].At - F.Bones[P].At};

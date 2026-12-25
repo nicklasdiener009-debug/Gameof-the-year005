@@ -744,7 +744,7 @@ namespace FFPerson
 		{
 			const Place &FlatFoot = M.Rest[M.Leg[Side][Foot]], &FlatBall = M.Rest[M.Leg[Side][Ball]];
 			Goal G;
-			G.Ankle = Here * Vec{Side == 0 ? 0.33f : -0.33f, W.Seat - 0.66f, 0.12f};
+			G.Ankle = Here * Vec{Side == 0 ? 0.42f : -0.42f, W.Seat - 0.68f, 0.12f};
 			G.Foot = Here.R * FlatFoot.R;
 			G.Toe = Here.R * FlatBall.R;
 			G.Ball = G.Ankle + Here.R * (FlatBall.P - FlatFoot.P);

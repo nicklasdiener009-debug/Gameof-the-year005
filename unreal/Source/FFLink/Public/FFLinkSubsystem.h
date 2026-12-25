@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "FFDoing.h"
+#include "FFHorses.h"
 #include "FFLibrary.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "FFLinkSubsystem.generated.h"
@@ -84,6 +85,9 @@ public:
 
 	/// What the own hands do. FFPlayer writes it, after OnFrame.
 	FFFDoing Doing;
+
+	/// The horses near the eyes, see FFHorses.h.
+	FFFHorses Horses;
 
 	/// After every `Advance`.
 	FFFOnFrame OnFrame;

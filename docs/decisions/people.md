@@ -39,6 +39,10 @@ and the ground. The gait follows from speed and leg length, a foot that stands s
 are solved from it. There are no clips, so any speed, turn and slope fits. It is plain C++ and tested without the engine.
 Looks only: where an animal is, and whether it flees or is dead, stays with the server.
 
+**2026-12-25, horses near the eyes have bones.** Within 120 m `FFAnimals` draws them, one with a saddle and one with a collar
+for carts; further off they stay copies of the plain model. Where they are comes from `FFFactory`, which places them with
+their carts; both meet in `FFHorses.h` in `FFLink`. The rider's hips follow the height of the saddle, which moves with the gait.
+
 2026-12-23. The guards of a ruin are clockwork machines, not people: a body of their own (`guard.glb` in the pack `people-1`,
 made by `characters/person/src/gear/guard.py` in the shared folder), stiff parts on the same skeleton, so every movement
 fits. They wear no armour and no team cloth; without the model the stand-ins show them in brass.

@@ -329,7 +329,7 @@ class Beasts(unittest.TestCase):
             ran = [subprocess.run([program, HERE / "people_test/beasts.txt"], capture_output=True, text=True, check=True).stdout for _ in range(2)]
         self.assertEqual(*ran, "not the same every time")
         kinds = json.loads(ran[0])
-        self.assertEqual(len(kinds), 7)
+        self.assertEqual(len(kinds), 9)
         for got in kinds:
             with self.subTest(got["name"]):
                 self.assertLess(got["slides"], 0.001, "a standing foot slides (metres a picture)")
