@@ -7,6 +7,7 @@ import sys
 
 import pytest
 
+import play
 import station
 import watch
 
@@ -138,3 +139,16 @@ def test_only_one_at_a_time(tmp_path):
     assert subprocess.run([sys.executable, "-c", program]).returncode == 1
     held.close()
     assert subprocess.run([sys.executable, "-c", program]).returncode == 0
+
+
+def test_play_ends_the_round_and_starts_the_game(tmp_path):
+    work = tmp_path / "work"
+    (work / "code/unreal/Content/Made/Maps").mkdir(parents=True)
+    (work / "code/unreal/make.py").write_text(
+        "import os, pathlib, sys\nwith open(pathlib.Path(os.environ['FF_HOME']) / 'ran', 'a') as f:\n"
+        "    f.write(' '.join(sys.argv[1:]) + ' ' + os.environ['UE_ROOT'] + os.linesep)\n")
+    (work / "engine.txt").write_text("engine\n")
+    assert play.play(work) == 1 and not (work / "ran").exists(), "nothing was built yet"
+    (work / "code/unreal/Content/Made/Maps/Yard.umap").write_bytes(b"x")
+    assert play.play(work) == 0 and (work / "stop").exists()
+    assert (work / "ran").read_text().split("\n")[:2] == ["library compile engine", "play engine"]
