@@ -265,6 +265,11 @@ fn main() {
         ("blueprints", "L"),
         ("map", "M"),
         ("menu", "Escape"),
+        ("build_remove", "X"),
+        ("build_undo", "Z"),
+        ("build_cancel", "Right mouse"),
+        ("build_pick", "Middle mouse"),
+        ("build_rotate", "R"),
     ]
     .map(|(a, k)| (a.to_owned(), k.to_owned()))
     .into();
