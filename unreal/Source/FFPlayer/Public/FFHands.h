@@ -59,6 +59,8 @@ public:
 	/// Takes something in hand, with the words of the menus: "machine", "junction", "structure",
 	/// "line" or "remove", and the id. Anything else empties the hands.
 	void Hold(UFFLinkSubsystem& Game, const FString& Kind, const FString& Id);
+	/// The same, for a choice from a menu: a thing that is on no number key yet takes the first free one.
+	void Pick(UFFLinkSubsystem& Game, const FString& Kind, const FString& Id);
 
 	/// How many things stand that the player knows of.
 	int32 HowMany() const { return Standing.Num(); }
@@ -106,6 +108,8 @@ private:
 	void ReadBar(UFFLinkSubsystem& Game);
 	/// Puts what was in hand on the number whose key stays down.
 	void Pin(UFFLinkSubsystem& Game, uint32 SlotsHeld);
+	/// Puts a thing on a number key and keeps it for the next time.
+	void PutOnBar(int32 Slot, const TPair<FString, FString>& Thing);
 	/// The outline of what was just placed lights up where it stands, and fades.
 	void StartFlash();
 	void FadeFlash();

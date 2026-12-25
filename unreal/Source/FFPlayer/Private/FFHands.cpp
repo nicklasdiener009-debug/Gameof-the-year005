@@ -37,13 +37,8 @@ namespace
 	constexpr double ShakeSwings = 3.0;
 	constexpr double ShakeFar = 7.0;
 
-	/// What the number keys take in hand until the player puts something else there.
-	const TPair<const TCHAR*, const TCHAR*> Bar[] = {
-		{TEXT("machine"), TEXT("hearth")}, {TEXT("machine"), TEXT("shaping_bench")}, {TEXT("line"), TEXT("belt_1")},
-		{TEXT("junction"), TEXT("splitter")}, {TEXT("junction"), TEXT("merger")}, {TEXT("line"), TEXT("lift_1")},
-		{TEXT("structure"), TEXT("plank_floor")}, {TEXT("structure"), TEXT("timber_stairs")},
-		{TEXT("structure"), TEXT("timber_wall")}, {TEXT("structure"), TEXT("timber_door")},
-	};
+	/// The number keys 1 to 9 and 0. They start empty.
+	constexpr int32 BarSlots = 10;
 
 	FString Why(int32 Reason)
 	{
@@ -209,10 +204,7 @@ AFFHands::AFFHands()
 	Flash->SetCastShadow(false);
 	Flash->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Flash->SetVisibility(false);
-	for (const TPair<const TCHAR*, const TCHAR*>& Slot : Bar)
-	{
-		Now.Slots.Emplace(Slot.Key, Slot.Value);
-	}
+	Now.Slots.SetNum(BarSlots);
 }
 
 void AFFHands::BeginPlay()
@@ -269,9 +261,9 @@ void AFFHands::Hold(UFFLinkSubsystem& Game, const FString& Kind, const FString& 
 
 void AFFHands::ReadBar(UFFLinkSubsystem& Game)
 {
-	for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Bar)); ++I)
+	for (int32 I = 0; I < BarSlots; ++I)
 	{
-		Now.Slots[I] = {Bar[I].Key, Bar[I].Value};
+		Now.Slots[I] = {};
 		FString Text, Kind, Id;
 		// The file can hold anything, and a thing can be gone in this version.
 		if (!GConfig->GetString(KeptBar, *FString::Printf(TEXT("Slot%d"), I), Text, GGameUserSettingsIni)
@@ -284,6 +276,34 @@ void AFFHands::ReadBar(UFFLinkSubsystem& Game)
 		if (Found.Key == Kind && Found.Value == Id)
 		{
 			Now.Slots[I] = Found;
+		}
+	}
+}
+
+void AFFHands::PutOnBar(int32 Slot, const TPair<FString, FString>& Thing)
+{
+	Now.Slots[Slot] = Thing;
+	GConfig->SetString(KeptBar, *FString::Printf(TEXT("Slot%d"), Slot), *(Thing.Key + TEXT(":") + Thing.Value), GGameUserSettingsIni);
+	GConfig->Flush(false, GGameUserSettingsIni);
+}
+
+void AFFHands::Pick(UFFLinkSubsystem& Game, const FString& Kind, const FString& Id)
+{
+	Hold(Game, Kind, Id);
+	// Before the first frame the bar is not read yet, and writing would overwrite what is kept.
+	if (!IsPlaced(Kind) || KindsOf != Game.Client())
+	{
+		return;
+	}
+	const TPair<FString, FString> Thing{Kind, Id};
+	const int32 Free = Now.Slots.IndexOfByPredicate([](const TPair<FString, FString>& Slot) { return Slot.Key.IsEmpty(); });
+	if (Free != INDEX_NONE && !Now.Slots.Contains(Thing))
+	{
+		const FFFHandsShown Before = Now;
+		PutOnBar(Free, Thing);
+		if (!(Now == Before))
+		{
+			OnShown.Broadcast(Now);
 		}
 	}
 }
@@ -301,10 +321,7 @@ void AFFHands::Pin(UFFLinkSubsystem& Game, uint32 SlotsHeld)
 	}
 	if (IsPlaced(HeldBefore.Key))
 	{
-		Now.Slots[Pinning] = HeldBefore;
-		GConfig->SetString(KeptBar, *FString::Printf(TEXT("Slot%d"), Pinning),
-			*(HeldBefore.Key + TEXT(":") + HeldBefore.Value), GGameUserSettingsIni);
-		GConfig->Flush(false, GGameUserSettingsIni);
+		PutOnBar(Pinning, HeldBefore);
 		// The key went down as a tap would: back to what was in hand.
 		Hold(Game, HeldBefore.Key, HeldBefore.Value);
 		Say(FString::Printf(TEXT("On key %d now"), (Pinning + 1) % 10), false);
@@ -402,8 +419,11 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 		PinningSince = Clock;
 		HeldBefore = Now.Held;
 		const TPair<FString, FString>& Slot = Now.Slots[Fingers.Slot];
-		const uint32 List = ListOf(Slot.Key);
-		Game.Library().swap(Game.Client(), List, Game.Library().find(Game.Client(), List, TCHAR_TO_UTF8(*Slot.Value)));
+		if (!Slot.Key.IsEmpty())
+		{
+			const uint32 List = ListOf(Slot.Key);
+			Game.Library().swap(Game.Client(), List, Game.Library().find(Game.Client(), List, TCHAR_TO_UTF8(*Slot.Value)));
+		}
 	}
 	if (Pinning != INDEX_NONE)
 	{
