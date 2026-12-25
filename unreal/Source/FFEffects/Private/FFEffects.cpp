@@ -149,8 +149,13 @@ void AFFEffects::Tick(float DeltaTime)
 		LookForRoofs(Eye);
 	}
 	Trees = FMath::FInterpTo(Trees, TreesHere, DeltaTime, 0.5f);
-	const float Loose = Trees * (0.25f + 0.75f * Weather->wind) * (1.f - 0.7f * Weather->rain);
+	// More of them come down while the year turns, and none once snow lies.
+	const float Loose = FMath::Min(Trees * (0.25f + 0.75f * Weather->wind) * (1.f - 0.7f * Weather->rain)
+		* (1.f + 0.8f * Weather->turned) * (1.f - Weather->snow), 1.f);
 	Tell(TEXT("Rain"), Weather->rain);
+	// What falls turns to snow as the snow comes to lie, and back to rain while it melts.
+	Tell(TEXT("Snow"), FMath::SmoothStep(0.1f, 0.5f, Weather->snow));
+	Tell(TEXT("Turned"), Weather->turned);
 	Tell(TEXT("Leaves"), Loose);
 	Tell(TEXT("Eye"), Eye);
 	SetActorLocation(Eye);
