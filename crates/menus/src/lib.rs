@@ -717,6 +717,10 @@ impl Menus {
     }
 
     fn show_notice(&self, ui: &Ui) {
+        let moment = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("moment"));
+        let key = self.play.keys.get("stage").map(String::as_str);
+        let screen = ui.ctx().content_rect();
+        self.hud.news.show_moment(&ui.ctx().layer_painter(moment), &self.kit, key, screen, self.now);
         let left = (self.notice.1 - self.now) as f32;
         if left <= 0.0 {
             return;
