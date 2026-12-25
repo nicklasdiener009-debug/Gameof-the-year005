@@ -358,6 +358,8 @@ fn write_book(folder: &Path, book: &Book) -> std::io::Result<()> {
     // The first is what counts.
     if let Err(e) = write_whole(folder, SECOND_BOOK, &bytes) {
         eprintln!("{}: {e}", folder.join(SECOND_BOOK).display());
+        // Without the newest worlds it must not serve later.
+        let _ = fs::remove_file(folder.join(SECOND_BOOK));
     }
     Ok(())
 }
@@ -381,14 +383,15 @@ fn write_whole(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<()> {
 }
 
 fn read_book(folder: &Path) -> Result<Book, String> {
+    // What can't be read now may be whole the next time. Only a damaged one is replaced.
     let read = |name| match fs::read(folder.join(name)) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Ok(None)),
         Err(e) => Err(format!("{}: {e}", folder.join(name).display())),
         Ok(bytes) => {
-            serde_json::from_slice(&bytes).map_err(|e| format!("{} is damaged: {e}", folder.join(name).display()))
+            Ok(serde_json::from_slice(&bytes).map_err(|e| format!("{} is damaged: {e}", folder.join(name).display())))
         }
     };
-    match (read(BOOK), read(SECOND_BOOK)) {
+    match (read(BOOK)?, read(SECOND_BOOK).unwrap_or_else(Err)) {
         (Ok(Some(book)), _) | (Ok(None), Ok(Some(book))) => Ok(book),
         (Ok(None), Ok(None)) => Ok(Book::default()),
         (Err(why), Ok(Some(book))) => {

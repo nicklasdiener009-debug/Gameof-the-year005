@@ -479,6 +479,14 @@ fn a_world_goes_on_from_an_older_save() {
             disk.restart(crash);
             let step = open(&disk, &how()).unwrap().state().step;
             assert!([chosen, 201].contains(&step), "{step} {chosen}");
+            if step == 201 {
+                continue;
+            }
+            // Play goes on, and later all its saves are lost: never back into the other history.
+            let mut after = Life { disk: disk.copy(), ..Life::new(at) };
+            after.commands = life.commands.iter().filter(|c| c.0 < chosen).cloned().collect();
+            after.play(&Session { steps: 24, save_every: 3, finish: true });
+            after.check_older_saves();
         }
     }
     let r = open(&life.disk, &back).unwrap();
@@ -501,6 +509,23 @@ fn older_saves_make_room_on_a_full_disk() {
     life.disk.leave_space(150);
     life.try_play(&Session { steps: 9, save_every: 100, finish: true }).unwrap();
     let after = steps_of_older(&life.disk);
+    // Also for the log alone, while nothing is saved.
+    let disk = life.disk.copy();
+    let (_, mut store) = open(&disk, &how()).unwrap().start().unwrap();
+    let left = steps_of_older(&disk).len();
+    disk.leave_space(100);
+    store.command(store.flushed_up_to(), 1, &[7; 200]).unwrap();
+    store.flush(store.flushed_up_to()).unwrap();
+    assert!(left > 1 && disk.was_full() && steps_of_older(&disk).len() < left);
+    drop(store);
+    // With nothing else there, a new save still gets a higher number.
+    let disk = life.disk.copy();
+    let others = disk.names().into_iter().filter(|n| n.ends_with(".save") || n.ends_with(".log"));
+    others.for_each(|n| disk.remove(&n).unwrap());
+    let number = |n: &String| n[..10].parse::<u64>().unwrap();
+    let last = disk.names().iter().filter(|n| n.ends_with(".older")).map(number).max().unwrap();
+    drop(open(&disk, &Recovery { up_to: Some(u64::MAX), ..how() }).unwrap().start().unwrap());
+    assert!(number(&saves(&disk)[0]) > last);
     assert!(life.disk.was_full() && after.len() < before.len() && before.ends_with(&after), "{before:?} {after:?}");
 }
 

@@ -58,7 +58,8 @@
 //!
 //! **Going back** (`Recovery::up_to`) is for an operator, when a log is damaged or something
 //! went badly wrong. `start` writes the new save first and then sets all older files aside,
-//! because replaying them would bring back what was dropped.
+//! because replaying them would bring back what was dropped. If that is cut short, the next save
+//! finishes it for the saves: they have a lower number and a higher step.
 //!
 //! **What waits for what:** `command` only writes into memory. `flush(step)` returns when
 //! everything is on disk. A message that the world sent out at step S may leave the server
@@ -129,6 +130,17 @@ fn thinned(older: &BTreeSet<(u64, u64)>, now: u64) -> BTreeSet<(u64, u64)> {
         spans.entry(spans_ago.checked_ilog2().map_or(0, |n| n + 1)).or_insert(*save);
     }
     spans.into_values().collect()
+}
+
+/// Saves that somebody went back behind, when setting them aside was cut short: numbers only
+/// rise, and so do the steps of one history. Given and told by number.
+fn undone(steps: &BTreeMap<u64, u64>) -> BTreeSet<u64> {
+    let mut lowest = u64::MAX;
+    let mut is_undone = |step| {
+        lowest = lowest.min(step);
+        step > lowest
+    };
+    steps.iter().rev().filter(|(_, &step)| is_undone(step)).map(|(&number, _)| number).collect()
 }
 
 /// Deletes the oldest of the older saves, for the space. Says whether there was one.
@@ -202,15 +214,26 @@ fn sweep(disk: &dyn Disk, files: &[String]) -> Result<(), Error> {
 fn clean(disk: &dyn Disk, unusable: &BTreeSet<u64>) -> Result<(), Error> {
     let files = doing(disk.list(), "listing", "the world folder")?;
     let swept = sweep(disk, &files);
-    let there = older_saves(&files);
+    let mut there = older_saves(&files);
+    let mut good: BTreeMap<u64, u64> = there.iter().map(|&(step, number)| (number, step)).collect();
+    for &number in numbers(&files, save_name).iter().filter(|n| !unusable.contains(n)) {
+        good.extend(readable(disk, number).map(|head| (number, head.step)));
+    }
+    let undone = undone(&good);
+    let left: Vec<String> = numbers(&files, save_name).intersection(&undone).map(|&n| save_name(n)).collect();
+    let older = there.iter().filter(|(_, number)| undone.contains(number)).map(|&(step, n)| older_name(n, step));
+    let left: Vec<String> = left.into_iter().chain(older).collect();
+    if !left.is_empty() {
+        set_aside(disk, &left)?;
+        there.retain(|(_, number)| !undone.contains(number));
+    }
     let (mut steps, mut oldest, mut old_saves, mut leaving) = (BTreeSet::new(), 0, Vec::new(), BTreeSet::new());
-    for &number in numbers(&files, save_name).iter().rev() {
-        let good = if unusable.contains(&number) { None } else { readable(disk, number) };
-        match good {
-            Some(head) if steps.len() == KEPT_SAVES && !steps.contains(&head.step) => {
-                leaving.insert((head.step, number));
+    for number in (&numbers(&files, save_name) - &undone).into_iter().rev() {
+        match good.get(&number) {
+            Some(step) if steps.len() == KEPT_SAVES && !steps.contains(step) => {
+                leaving.insert((*step, number));
             }
-            Some(head) if steps.insert(head.step) => oldest = number,
+            Some(step) if steps.insert(*step) => oldest = number,
             None if steps.len() < KEPT_SAVES => {}
             _ => old_saves.push(save_name(number)),
         }

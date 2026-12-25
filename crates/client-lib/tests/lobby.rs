@@ -316,10 +316,16 @@ fn damaged_files_are_told_and_kept() {
     drop(ada);
     assert_eq!(std::fs::read(&book).unwrap(), good, "both are whole again");
 
-    std::fs::write(&book, b"{").unwrap();
-    std::fs::write(&second, b"{").unwrap();
+    // One that only can't be read now is left alone.
     let content = Arc::new(ff_client_core::content().unwrap());
     let land = Arc::new(Map::test_map(&content));
+    std::fs::remove_file(&book).unwrap();
+    std::fs::create_dir(&book).unwrap();
+    assert!(Lobby::new(folder.0.join("Ada"), content.clone(), land.clone()).is_err());
+    std::fs::remove_dir(&book).unwrap();
+
+    std::fs::write(&book, b"{").unwrap();
+    std::fs::write(&second, b"{").unwrap();
     assert!(Lobby::new(folder.0.join("Ada"), content, land).is_err());
     assert_eq!(std::fs::read(&book).unwrap(), b"{", "nobody wrote over it");
 }
