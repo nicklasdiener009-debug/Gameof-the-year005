@@ -44,6 +44,12 @@ pub fn sight(client: &Client) -> Value {
         };
         Some(json!({"id": content.structure(id)?.id, "pct": pct}))
     });
+    // Only for raiders: a guest who looks round a base is not told how to rob it.
+    let defence = client.defence_ahead().filter(|_| s.attack.is_some_and(|a| a.inside));
+    let defence = defence.map(|(entity, helps, have)| {
+        let what = crate::glance::place_of_any(client, entity);
+        json!({"kind": what["kind"], "id": what["id"], "helps": item(Some(helps)), "have": have})
+    });
     json!({
         "ends_s": seconds(s.ends),
         // Names are data from other computers.
@@ -53,6 +59,7 @@ pub fn sight(client: &Client) -> Value {
         "stolen": item(s.stolen),
         "lies_s": s.lying.first().map(|l| seconds(l.1)),
         "wall": wall,
+        "defence": defence,
     })
 }
 

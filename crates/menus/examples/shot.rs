@@ -4,7 +4,7 @@
 //!
 //! The answers come from the sample game of `ff-screens`. `link` is how the line to the world is doing,
 //! and with `new` the player has never played. `fight=1` is a moment of a fight: winding up from the right,
-//! struck from the left, out of breath. `raid=0` to `raid=3` are moments of a raid, `raid=over` the one after it (with
+//! struck from the left, out of breath. `raid=0` to `raid=4` are moments of a raid, `raid=over` the one after it (with
 //! `game=crates/screens/sample/raid.json`).
 
 use egui::{pos2, Event, PointerButton, Pos2, TextureId};

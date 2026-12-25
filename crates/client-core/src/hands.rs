@@ -495,6 +495,16 @@ impl Client {
         self.view.hands.seen
     }
 
+    /// The defence of another team that the player looks at, what helps against it, and
+    /// whether that is in the bag.
+    pub fn defence_ahead(&self) -> Option<(EntityId, ItemId, bool)> {
+        let view = &self.view;
+        let entity = view.hands.seen?;
+        let built = view.building.get(entity).filter(|b| b.team != view.team)?;
+        let item = view.content.find_item(against(&view.content, &built.shape)?)?;
+        Some((entity, item, view.count(item) > 0))
+    }
+
     pub fn grip(&self) -> &Grip {
         &self.view.hands.grip
     }
@@ -681,17 +691,24 @@ fn mends(view: &View, shape: &Shape, entity: EntityId) -> bool {
 /// The raid tool in the bag that works against this, if it is a defence that one can see.
 /// The false key part is left out on purpose: a hint on it would give it away.
 fn trick_for(view: &View, shape: &Shape) -> Option<ItemId> {
-    let Shape::Block { kind, .. } = shape else { return None };
-    let tool = match *kind {
-        BuildKind::Structure { id } => against_structure(&view.content.structure(id)?.id)?,
-        BuildKind::Machine { id } => match view.content.machine(id)?.id.as_str() {
-            "kennel" => "drowsy_bait",
-            "clockwork_guard" => "winding_key",
-            _ => return None,
-        },
-        _ => return None,
-    };
+    // Boots are worn past the geese, and nobody works on them.
+    let tool = against(&view.content, shape).filter(|tool| *tool != "soft_boots")?;
     carried(view, tool)
+}
+
+/// The thing that helps against this defence, whether or not anybody has one.
+fn against(content: &ff_content::Content, shape: &Shape) -> Option<&'static str> {
+    let Shape::Block { kind, .. } = shape else { return None };
+    match *kind {
+        BuildKind::Structure { id } => against_structure(&content.structure(id)?.id),
+        BuildKind::Machine { id } => match content.machine(id)?.id.as_str() {
+            "kennel" => Some("drowsy_bait"),
+            "clockwork_guard" => Some("winding_key"),
+            "goose_pen" => Some("soft_boots"),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 fn against_structure(id: &str) -> Option<&'static str> {

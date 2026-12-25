@@ -56,7 +56,7 @@ commands (`crates/api`), in fixed steps.
 | C interface for engines | `crates/client-core/include/ff_client.h`, `src/c.rs` |
 | The bar beside every page, its tabs and keys | `crates/menus/src/screens/rail.rs` |
 | Pictures in the menus, and the player's figure | `assets/source/models/fine/menu_pictures.py` and `figure_pictures.py`, shown by `crates/menus/src/look.rs` and `figure.rs` |
-| News during play: raids, alarms, comings and goings | picked in `crates/client-lib/src/news.rs`, shown by `crates/menus/src/screens/news.rs`, words in `text/news.json` |
+| News during play: raids, alarms, comings and goings | picked in `crates/client-lib/src/news.rs`, shown by `crates/menus/src/screens/news.rs`, words in `text/news.json`. Also rare finds, great events and traps |
 | Team page | `crates/menus/src/screens/team.rs`, told by `team_here` in `crates/client-lib/src/real.rs` |
 | Copy, undo, blueprints | `crates/hands` (`section.rs`, `blueprint.rs`), `crates/client-core/src/work.rs`, kept by `crates/client-lib/src/shelf.rs`, screen in `crates/menus` |
 | Ways round walls and buildings for what walks by itself | `crates/animals/src/way.rs` (stairs and floors: `way/climb.rs`); wild game `animals/src/wild.rs` |
@@ -74,7 +74,7 @@ commands (`crates/api`), in fixed steps.
 | Which land a game from the main menu gets | `unreal/Data/Made/world.ffmap` (put there by `make.py library`), else a small made-up one: `FFLinkSubsystem.cpp` |
 | Very rare finds | `crates/world/src/finds.rs`, numbers in `content/source/world_finds.json`; HUD `crates/menus/src/screens/hud.rs`, Unreal stand-ins `FFFinds` |
 | Hours per stage, dead ends, enough ore | `tools/content-checker` (limits: `assumptions.json`), `content/supply.py`; all content checks: `sh content/check_all.sh python3` |
-| Great fair, plague, siege, tidewheel and sky weavers | `crates/world/src/calls.rs`, numbers and kinds in `content/source/world_finds.json` (`calls`); HUD `hud.rs`, Unreal stand-ins `FFFinds` |
+| Great fair, plague, siege, tidewheel and sky weavers | `crates/world/src/calls.rs`, numbers and kinds in `content/source/world_finds.json` (`calls`); HUD `hud.rs`, signs in the world `rare_signs` in `crates/client-lib/src/real.rs`, Unreal stand-ins `FFFinds` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |
 | Free local model that writes tests overnight | `tools/local-ai/` (start in its README) |
 | Land and maps | `world/build_map.py`, `crates/terrain`; solid things at the team start: `world/yard_blocks.py`; 2 km packs: `world/build_extraction.py --packs-only`, mine chambers: `world/abbey/export.py` |

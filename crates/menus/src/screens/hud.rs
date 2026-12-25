@@ -117,12 +117,17 @@ impl Hud {
             let to = [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]];
             let (x, y, ahead) = (along(to, right), along(to, up), along(to, way));
             let mut on = screen.center() + vec2(x, -y) * focus / ahead.max(0.1);
+            let kind = text_of(&item["kind"]);
+            let rare = matches!(kind, "find" | "call");
             if ahead <= 0.1 || !room.contains(on) {
+                // These stay for an hour and more, and the card says which way they are.
+                if rare {
+                    continue;
+                }
                 let out = vec2(if x == 0.0 && y == 0.0 { 1.0 } else { x }, -y).normalized();
                 let reach = (room.width() / 2.0 / out.x.abs()).min(room.height() / 2.0 / out.y.abs());
                 on = room.center() + out * reach;
             }
-            let kind = text_of(&item["kind"]);
             let colour = match kind {
                 "danger" | "raid_wall" | "raid_alarm" | "raid_stolen" => BAD,
                 "point" => CALM,
@@ -132,6 +137,8 @@ impl Hud {
             p.add(egui::Shape::convex_polygon(diamond.to_vec(), colour, Stroke::new(1.5, fine::DEEP)));
             let name = if kind == "point" {
                 kit.words.with("chat.point", &[("name", text_of(&item["name"]))])
+            } else if rare {
+                kit.say(&format!("{kind}.{}", text_of(&item["id"])))
             } else {
                 kit.say(&format!("map.mark.{kind}"))
             };
@@ -377,6 +384,9 @@ impl Hud {
             let (n, amount) = (w.number(num(&c["fresh"]), 0), w.number(num(&c["amount"]), 0));
             lines.push((w.with("call.fresh", &[("n", &n), ("amount", &amount)]), SOFT));
         }
+        if yes(&c["no_raids"]) && ends > 0.0 {
+            lines.push((w.say("call.no_raids"), CALM));
+        }
         self.card(p, kit, screen, &title, lines, bar.map(|b| (b, GOLD)));
         true
     }
@@ -435,6 +445,7 @@ impl Hud {
         } else {
             let when = w.with("find.lies", &[("time", &clock(num(&f["gone_s"])))]);
             match holder {
+                _ if yes(&f["contested"]) => (when, w.say("find.contested"), BAD),
                 "us" => (when, w.with("find.ours", &[("n", &percent)]), GOLD),
                 "them" => (when, w.with("find.theirs", &[("n", &percent)]), BAD),
                 _ => (when, w.say("find.how"), TEXT),

@@ -12,6 +12,8 @@
 
 **A raid on the screen** (`crates/world/src/raid_sight.rs`, message 56): worked out from the raids for each player, in no save. Alarms, struck walls and robbed machines are signs in the world for 25 s (`Talk::alarms` in `crates/client-core/src/view.rs`). When the hour is over, the display says for 25 s what was won and lost.
 
+**Rare finds and great events on the screen**: news lines, signs over the place while one looks that way, and "fought over" when somebody of another team stands there with the player. All of it is worked out by the client (`finds`, `calls`, `rare_signs` in `crates/client-lib/src/real.rs`) from what the server told already.
+
 **Raid report** (`crates/world/src/reports.rs`): save section 42, message 55.
 
 **Parked:** branch `expeditions/server`, a stand-in expedition inside the home world. Do not merge: the separate expedition world is built elsewhere and has the departure and the abbey map. `crates/raids` and `crates/world/src/raids.rs`, `raiders.rs`, `defences.rs` stay ours.

@@ -254,6 +254,16 @@ fn a_hook_and_a_clockwork_guard() {
     s.players[eve].client.send(walk(-127, 0));
     until_by(&HOOK_NOW, &mut s, "way down", |s| s.players[eve].client.me().pos.x < at.x + 6000);
     s.players[eve].client.send(walk(0, 0));
+    // Eve is told what helps against its post, which she has not brought. Ada's own is no riddle to her.
+    let me = s.players[eve].client.me().pos;
+    let eye = [me.x.into(), (me.y + 1600).into(), me.z.into()];
+    let way = [f64::from(pos.x) - eye[0], f64::from(pos.y + 600) - eye[1], f64::from(pos.z) - eye[2]];
+    let key = s.content.find_item("winding_key").unwrap();
+    for (who, told) in [(eve, Some((post, key, false))), (ada, None)] {
+        let client = &mut s.players[who].client;
+        client.handle(eye, way, Some(ff_client_core::Fingers::default()), 0.02);
+        assert_eq!((client.looks_at(), client.defence_ahead()), (Some(post), told));
+    }
     let guard = PlayerId(BASE_GUARDS + post.0);
     until_by(&HOOK_NOW, &mut s, "a guard that both see", |s| {
         [ada, eve].iter().all(|who| s.players[*who].client.others().iter().any(|o| o.player == guard))

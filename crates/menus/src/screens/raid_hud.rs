@@ -33,6 +33,10 @@ pub struct RaidHud {
 impl RaidHud {
     pub fn refresh(&mut self, door: &dyn Door, now: f64) {
         self.now = door.ask(&json!({"ask": "raid_sight"}));
+        // Whoever knows nothing of raids says so in words.
+        if self.now["ends_s"].is_null() {
+            self.now = Value::Null;
+        }
         self.looked = now;
         let pull = num(&self.now["attack"]["pull_s"]);
         self.pull = if pull > 0.0 { self.pull.max(pull) } else { 0.0 };
@@ -116,7 +120,7 @@ impl RaidHud {
             let words = w.with("raid.now.wall", &[("name", &name), ("n", &w.number(pct, 0))]);
             (words, pct / 100.0, if pct < 40.0 { BAD } else { GOLD })
         } else {
-            return;
+            return self.defence(p, kit, screen);
         };
         let on = Rect::from_center_size(screen.center() + vec2(0.0, 96.0), vec2(340.0, 48.0));
         kit.look.plate(p, "leaf", on.expand(3.0));
@@ -124,6 +128,26 @@ impl RaidHud {
         kit.write(p, mid, Align2::CENTER_CENTER, &words, SMALL, TEXT, Weight::Medium);
         let bar = Rect::from_min_size(on.min + vec2(14.0, 28.0), vec2(on.width() - 28.0, 13.0));
         kit.bar(p, bar, part as f32, colour);
+    }
+
+    /// What helps against the defence one looks at, and whether one has it along.
+    fn defence(&self, p: &Painter, kit: &Kit, screen: Rect) {
+        let (d, w) = (&self.now["defence"], &kit.words);
+        if d.is_null() {
+            return;
+        }
+        let name = w.name(text_of(&d["kind"]), text_of(&d["id"]));
+        let helps = text_of(&d["helps"]);
+        let (say, colour) = match (helps, yes(&d["have"])) {
+            ("soft_boots", true) => ("raid.now.quiet", GOLD),
+            (_, true) => ("raid.now.beat", GOLD),
+            (_, false) => ("raid.now.lacks", SOFT),
+        };
+        let words = w.with(say, &[("name", &name), ("item", &w.name("item", helps))]);
+        let size = p.layout_no_wrap(words.clone(), Weight::Medium.font(SMALL), TEXT).size();
+        let on = Rect::from_center_size(screen.center() + vec2(0.0, 96.0), size + vec2(32.0, 16.0));
+        kit.look.plate(p, "leaf", on.expand(3.0));
+        kit.write(p, on.center(), Align2::CENTER_CENTER, &words, SMALL, colour, Weight::Medium);
     }
 
     /// How the hour went, right after it.

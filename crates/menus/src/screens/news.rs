@@ -45,10 +45,9 @@ pub struct News {
 fn mood(what: &str) -> Mood {
     match what {
         "raiders" | "wall_attacked" | "part_stolen" | "part_lost" | "alarm" | "alarm_seen" | "was_false"
-        | "cart_robbed" | "trip_lost" | "hunted" | "danger_high" => Mood::Bad,
-        "unlocked" | "stage" | "finished" | "raid_on" | "raiding" | "part_back" | "wall_stands" | "trip_home" => {
-            Mood::Good
-        }
+        | "alarm_by" | "spiked" | "snared" | "cart_robbed" | "trip_lost" | "hunted" | "danger_high" => Mood::Bad,
+        "unlocked" | "stage" | "finished" | "raid_on" | "raiding" | "part_back" | "wall_stands" | "trip_home"
+        | "find_foretold" | "find_fell" | "find_ours" | "call_foretold" | "call_began" | "call_ours" => Mood::Good,
         _ => Mood::Plain,
     }
 }
@@ -69,7 +68,9 @@ impl News {
             // Whoever isn't known is of another team.
             news["name"] = json!(self.names.remove(&player)?);
         }
-        let about = ["item", "unlock", "stage", "name"].map(|k| text_of(&news[k])).concat();
+        let about = ["item", "unlock", "stage", "name", "find", "call"].map(|k| text_of(&news[k])).concat();
+        // Each alarm that rings is told, so that one can see which way they go.
+        let about = if what == "alarm_by" { format!("{about}{}", news["at"]["entity"]) } else { about };
         // Goods made or taken one after another are one line that counts, and so are the voices for a raid.
         let same = if what == "left" { format!("joined{about}") } else { format!("{what}{about}{}", news["hour"]) };
         let before = self.lines.iter().position(|l| l.same == same && now - l.at < STAYS).map(|n| self.lines.remove(n));
@@ -125,6 +126,15 @@ fn said(w: &Words, what: &str, news: &Value, n: f64) -> String {
             name = w.name(kind, id);
         }
     }
+    for kind in ["find", "call"] {
+        let id = text_of(&news[kind]);
+        if !id.is_empty() {
+            name = w.say(&format!("{kind}.{id}"));
+        }
+    }
+    if name.is_empty() && !text_of(&news["at"]["id"]).is_empty() {
+        name = w.name(text_of(&news["at"]["kind"]), text_of(&news["at"]["id"]));
+    }
     let hour = format!("{:02}:00", num(&news["hour"]) as u64);
     let gaps = [("name", &*name), ("n", &w.number(n, 0)), ("of", &w.number(num(&news["of"]), 0)), ("hour", &hour)];
     let words = w.with(&format!("news.{what}"), &gaps);
@@ -155,6 +165,15 @@ mod tests {
         let wall = json!({"what": "wall_attacked", "at": {"m": 40.2, "eighth": 0}});
         let line = news.hear(&w, &wall, 61.0).unwrap();
         assert_eq!((line.words.as_str(), line.mood), ("A wall is under attack, 40 m north", Mood::Bad));
+
+        let snare = |entity, m| json!({"what": "alarm_by", "at": {"kind": "structure", "id": "snare", "entity": entity, "m": m, "eighth": 2}});
+        let w = Words::new(json!({"texts": {"structure.snare.name": "Snare"}}));
+        assert_eq!(news.hear(&w, &snare(1, 12.0), 61.0).unwrap().words, "Alarm! Snare, 12 m east");
+        let before = news.lines.len();
+        news.hear(&w, &snare(2, 30.0), 61.5);
+        assert_eq!(news.lines.len(), before + 1, "another one rings too");
+        let star = json!({"what": "find_fell", "find": "fallen_star", "at": {"m": 145.0, "eighth": 1}});
+        assert_eq!(news.hear(&w, &star, 61.6).unwrap().words, "It is down: The Fallen Star, 145 m north-east");
 
         let joined = |player, me| json!({"what": "joined", "player": player, "name": "Ash", "me": me});
         assert!(news.hear(&w, &joined(1, true), 62.0).is_none(), "oneself");
