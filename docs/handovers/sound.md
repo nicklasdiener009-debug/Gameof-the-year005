@@ -24,7 +24,7 @@ Under a roof or an upper floor it sounds like a hall: rain on the roof, the land
 
 **Still missing**
 - A raiding team hears the cue of a haul when the player leaves with something in the sack; whether the whole raid paid is not told.
-- Crossbow, alchemy and snares of fighters: the sounds are made, the fights are not in the game.
+- Crossbow and alchemy of fighters: the sounds are made, the fights are not in the game.
 - Pipes are heard when they hold something, because the client is not told whether it flows.
 - Thunder has no lightning to go with it.
 - The change in `FFGameMode.cpp` was not compiled where it was written.

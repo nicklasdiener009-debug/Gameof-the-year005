@@ -732,9 +732,12 @@ impl Ear {
             Room::Hall => [0.12, 1.0],
             Room::Cave => [0.0, 0.0],
         };
+        // While snow lies, what falls turns to snow, which makes no sound: the same share that is drawn as flakes.
+        let turned = ((self.snow - 0.1) / 0.4).clamp(0.0, 1.0);
+        let wet = 1.0 - turned * turned * (3.0 - 2.0 * turned);
         for (sound, much) in [self.own.rain, self.own.rain_roof].into_iter().zip(falls) {
             // Twice the drops are half as loud again; hard rain also falls in bigger drops, which sound lower.
-            let gain = much * self.rain.sqrt();
+            let gain = much * wet * self.rain.sqrt();
             if gain > 0.01 {
                 self.beds.push(Bed { sound, at: None, gain, pitch: 1.1 - 0.2 * self.rain });
             }
