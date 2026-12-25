@@ -17,3 +17,7 @@
 **2026-12-22, no flashes.** Flames change over tenths of a second, a fire that starts takes 1.6 s, and there is no lightning. Sparks are small.
 
 **2026-12-23, the hour and the weather turn the game's one sun.** By day it is the sun where `crates/weather` puts it; by night the same light is a weak blue moon, and the two change over at the horizon, where both give nothing. Cloud and rain dim it, mist and rain thicken the fog, and the fog stops glowing at night. Everything starts from what `Data/light.json` says, and films and measurements, which have no weather, keep that light. To look at one hour: `-FFWeather=hour=0`. Not yet seen in Unreal.
+
+**2026-12-24, in winter the rain falls as snow.** What the weather calls rain is snow while the season's snow lies: the same 1900 pieces fall slowly as flakes, without splashes, and turn back to rain as the snow melts. So winter costs no more than a wet day, and no new mesh, material or number for the weather. Leaves are green until the year turns, more of them fall in autumn, and none once snow lies. Snow still sounds like rain; the sound area owns that.
+
+**2026-12-24, the light follows the season.** While the leaves turn the sun is a little warmer and the haze thicker; while snow lies the sun is paler, bluer and weaker, with less colour in the picture. It is a few numbers on top of the hour's light, four times a second, so it costs nothing. Films keep their late afternoon.
