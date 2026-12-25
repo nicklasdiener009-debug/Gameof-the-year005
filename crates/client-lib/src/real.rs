@@ -959,8 +959,13 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         "chest" => {
             entity(question).and_then(|e| standing(client, e).or_else(|| carrier(client, e))).into_iter().collect()
         }
-        // All of the own machines that are in sight.
-        "factory" => client.building().all().filter_map(|(e, _)| standing(client, e)).collect(),
+        // All of the own machines that are in sight. The page tells nothing about stores.
+        "factory" => {
+            let kinds = (0..).map(MachineId).zip(&client.content().machines);
+            let works = kinds.filter(|(_, m)| m.kind != MachineKind::Storage);
+            let own = |(id, _)| client.building().of_team(client.team(), BuiltKind::Machine(id));
+            works.flat_map(own).filter_map(|e| standing(client, e)).collect()
+        }
         // Everything the team has stored within sight.
         "stage" | "lesson" => {
             let (told, at) = stores(client, asked);

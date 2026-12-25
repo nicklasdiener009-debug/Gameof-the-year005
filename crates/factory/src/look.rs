@@ -311,6 +311,10 @@ impl Site {
         matches!(state_of(w, node, power_pct, self.pin(node).broken), State::Runs | State::Slowed)
     }
 
+    pub(crate) fn glimpse<'a>(&'a self, content: &'a Content, entity: EntityId) -> Option<MachineLook<'a>> {
+        Some(self.look_at(content, &self.nodes[self.node(entity).ok()?]))
+    }
+
     pub(crate) fn view(&self, content: &Content, entity: EntityId) -> Option<View> {
         let node = &self.nodes[self.node(entity).ok()?];
         let MachineLook { recipe, state, about, progress, power_pct, speed, .. } = self.look_at(content, node);
