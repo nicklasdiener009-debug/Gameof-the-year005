@@ -5,7 +5,7 @@
 //! guards a base, defenders nothing about raiders. That is what alarms are for.
 
 use crate::World;
-use ff_api::{BuildKind, EntityId, PlayerId, TeamId};
+use ff_api::{BuildKind, EntityId, PlayerId, Refusal, TeamId};
 use ff_base::Pos;
 use ff_building::Shape;
 use ff_content::ItemId;
@@ -25,6 +25,8 @@ pub struct RaidAttack {
     pub inside: bool,
     /// They fell in this raid and can't go back.
     pub fell: bool,
+    /// As many raiders are there as there are defenders, so nobody else gets in now.
+    pub full: bool,
     /// The tick from which they may go in, or while inside, may leave.
     pub from: u64,
     /// The value of what they have taken, and the most they can take in this raid.
@@ -72,6 +74,7 @@ impl World {
                 land: there.and_then(|(_, team)| self.nearest_site(team, me.pos)),
                 inside: visit.is_some(),
                 fell,
+                full: there.is_some_and(|(id, _)| raids.may_admit(self.tick(), id, player) == Err(Refusal::NoRoom {})),
                 from: if visit.is_some() { v.held_until } else { raids.may_cross_from(rules, player) },
                 sack: v.sack,
                 most: v.most,
@@ -112,7 +115,8 @@ impl World {
         let left = |(_, wall, damage): (u64, EntityId, u64)| {
             let built = self.building.get(wall)?;
             let Shape::Block { kind: BuildKind::Structure { id }, .. } = built.shape else { return None };
-            let full = u64::from(self.wall_state(wall, built.team, id)?.health) * 100;
+            // Without what a defender beside it adds: that would show through the wall who stands there.
+            let full = u64::from(self.wall_now(wall, self.content.structure(id)?.health).0) * 100;
             // Rounded up: what still stands is never at nothing.
             Some((wall, (full.saturating_sub(damage) * 100).div_ceil(full.max(1)).max(1) as u8))
         };

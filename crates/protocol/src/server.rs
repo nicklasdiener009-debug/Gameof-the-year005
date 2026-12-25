@@ -164,7 +164,7 @@ messages! {
         /// How the last raid hour went for the own team, once it is over.
         55 RaidReport { report: RaidReport } Reliable 16 * 1024;
         /// The raid of the own team as this player sees it, whenever that changes, and `None` once it is over.
-        56 RaidSight { sight: Option<RaidSight> } Reliable 1024;
+        56 RaidSight { sight: Option<RaidSight> } Reliable 2048;
     }
 }
 
@@ -222,6 +222,8 @@ wire_struct! {
         pub inside: bool,
         /// They fell in this raid and can't go back.
         pub fell: bool,
+        /// As many raiders are there as there are defenders, so nobody else gets in now.
+        pub full: bool,
         /// From when they may go in, or while inside, may leave.
         pub from: u64,
         /// The value of what they have taken, and the most they can take in this raid.

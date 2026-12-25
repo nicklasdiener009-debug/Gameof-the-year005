@@ -950,6 +950,7 @@ impl Online {
         view.routes.clear();
         view.mates.clear();
         view.talk.points.clear();
+        view.talk.alarms.clear();
         view.offers.clear();
         view.parcels.clear();
         view.finds.clear();

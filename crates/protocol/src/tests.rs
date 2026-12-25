@@ -459,6 +459,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         land: Some(Pos::new(1, -1, 2)),
                         inside: true,
                         fell: false,
+                        full: false,
                         from: 5,
                         sack: 6,
                         most: 7,
@@ -473,8 +474,8 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             },
             Reliable,
             vec![
-                56, 1, 172, 2, 1, 1, 97, 1, 1, 2, 1, 4, 1, 0, 5, 6, 7, 1, 172, 2, 1, 3, 1, 1, 4, 1, 2, 1, 4, 9, 1, 7,
-                80,
+                56, 1, 172, 2, 1, 1, 97, 1, 1, 2, 1, 4, 1, 0, 0, 5, 6, 7, 1, 172, 2, 1, 3, 1, 1, 4, 1, 2, 1, 4, 9, 1,
+                7, 80,
             ],
         ),
     ]

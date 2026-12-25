@@ -324,8 +324,8 @@ fn raid_report(world: &World, team: TeamId) -> Option<RaidReport> {
 fn raid_sight(world: &World, player: PlayerId) -> Option<RaidSight> {
     let s = world.raid_sight(player)?;
     let attack = s.attack.map(|a| {
-        let ff_world::RaidAttack { land, inside, fell, from, sack, most, pulled, carries } = a;
-        RaidAttack { land, inside, fell, from, sack, most, pulled, carries }
+        let ff_world::RaidAttack { land, inside, fell, full, from, sack, most, pulled, carries } = a;
+        RaidAttack { land, inside, fell, full, from, sack, most, pulled, carries }
     });
     let ff_world::RaidSight { ends, foes, raided, stolen, lying, walls, .. } = s;
     Some(RaidSight { ends, foes, attack, raided, stolen, lying, walls })

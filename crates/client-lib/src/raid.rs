@@ -30,6 +30,7 @@ pub fn sight(client: &Client) -> Value {
             "to": a.land.map(to),
             "inside": a.inside,
             "fell": a.fell,
+            "full": a.full,
             "from_s": seconds(a.from),
             "sack_pct": (a.sack.saturating_mul(100)).checked_div(a.most).unwrap_or(0),
             "pull_s": a.pulled.map(seconds),

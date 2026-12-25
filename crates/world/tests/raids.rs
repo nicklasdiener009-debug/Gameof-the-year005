@@ -1051,8 +1051,11 @@ mod here {
         go(&mut g, eve, a.x + 1000, a.z);
         go(&mut g, fay, a.x - 1000, a.z);
         assert_eq!(raiders(&g), [eve]);
+        let full = |g: &Game, who| g.w.raid_sight(who).unwrap().attack.unwrap().full;
+        assert_eq!((full(&g, eve), full(&g, fay)), (false, true));
         g.join("Bea", 0);
         seconds(&mut g, 2);
+        assert!(!full(&g, fay));
         assert_eq!(raiders(&g), [eve, fay]);
         g.w.apply(&leave(bea)).unwrap();
         seconds(&mut g, 2);

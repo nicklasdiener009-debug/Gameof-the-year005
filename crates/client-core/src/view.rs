@@ -487,6 +487,7 @@ impl View {
         self.empty_chests.clear();
         self.wall_stores.clear();
         (self.raid_report, self.raid_sight) = (None, None);
+        self.talk.alarms.clear();
         self.learned += 1;
     }
 

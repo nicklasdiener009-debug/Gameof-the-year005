@@ -56,6 +56,7 @@
 	"raid.now": "Raid hour · {time}",
 	"raid.now.their_land": "Raid {foes}: {distance} {way}",
 	"raid.now.far": "Your raid is in another world. [{key}] to go over",
+	"raid.now.full": "No more of you than of them at once. Wait until one leaves",
 	"raid.now.wait": "You can go back in {n} s",
 	"raid.now.inside": "You are on the land of {foes}",
 	"raid.now.inside_far": "You are on their land",

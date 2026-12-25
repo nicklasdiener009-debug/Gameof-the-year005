@@ -65,6 +65,7 @@ impl RaidHud {
                 () if !carries.is_empty() => (w.with("raid.now.carry", &[("item", &w.name("item", carries))]), GOLD),
                 () if yes(&a["inside"]) && foes.is_empty() => (w.say("raid.now.inside_far"), TEXT),
                 () if yes(&a["inside"]) => (w.with("raid.now.inside", &[("foes", foes)]), TEXT),
+                () if yes(&a["full"]) => (w.say("raid.now.full"), SOFT),
                 () if a["to"].is_null() => {
                     let key = play.keys.get("raid").map_or("", String::as_str);
                     (w.with("raid.now.far", &[("key", key)]), TEXT)
