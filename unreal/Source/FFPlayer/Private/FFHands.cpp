@@ -2,8 +2,10 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "FFFactoryModels.h"
 #include "FFKeys.h"
 #include "FFLinkSubsystem.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/ConfigCacheIni.h"
 
@@ -25,6 +27,12 @@ namespace
 	/// Farther than this it jumps.
 	constexpr double GlideMost = 400.0;
 	constexpr double SaidFor = 1.2;
+
+	/// So many things stand there as they will look. The rest of a large plan is drawn as lines.
+	constexpr int32 ModelsMost = 200;
+	/// More copies of one model than this are drawn from its second level, and more than that from its third.
+	constexpr int32 NearCopies = 6;
+	constexpr int32 MiddleCopies = 40;
 
 	/// A number key that stays down this long puts what was in hand on that number.
 	constexpr double PinAfter = 0.4;
@@ -102,6 +110,32 @@ namespace
 	{
 		return FFPlace::Vector(Extent) / 2.0;
 	}
+
+	void NeverInTheWay(UInstancedStaticMeshComponent& Copies)
+	{
+		Copies.SetMobility(EComponentMobility::Movable);
+		Copies.SetCastShadow(false);
+		Copies.SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Copies.bAffectDynamicIndirectLighting = false;
+		Copies.bAffectDistanceFieldLighting = false;
+	}
+
+	/// Adds a place to a list of numbers, to see later whether anything changed.
+	void NoteDown(TArray<float>& Numbers, const FTransform& Where)
+	{
+		const FVector3f At(Where.GetLocation()), Size(Where.GetScale3D());
+		const FQuat4f Turn(Where.GetRotation());
+		Numbers.Append({At.X, At.Y, At.Z, Size.X, Turn.X, Turn.Y, Turn.Z, Turn.W});
+	}
+
+	/// Stands where it is told, whatever the hands do.
+	void StandAlone(UInstancedStaticMeshComponent& Copies, USceneComponent* Parent)
+	{
+		Copies.SetupAttachment(Parent);
+		Copies.SetUsingAbsoluteLocation(true);
+		Copies.SetUsingAbsoluteRotation(true);
+		Copies.SetUsingAbsoluteScale(true);
+	}
 }
 
 void AFFHands::FSketch::Rod(const FVector& From, const FVector& To, double Width)
@@ -117,7 +151,7 @@ void AFFHands::FSketch::Rod(const FVector& From, const FVector& To, double Width
 	Numbers.Append({Colour.R, Colour.G, Colour.B, Colour.A});
 }
 
-void AFFHands::FSketch::Box(const FTransform& Where, const FVector& Size)
+void AFFHands::FSketch::Box(const FTransform& Where, const FVector& Size, bool bFloorOnly)
 {
 	// `Where` is the middle of the floor.
 	const auto Corner = [&](int32 I)
@@ -128,7 +162,7 @@ void AFFHands::FSketch::Box(const FTransform& Where, const FVector& Size)
 	{
 		for (const int32 Side : {1, 2, 4})
 		{
-			if (!(I & Side))
+			if (!(I & Side) && !(bFloorOnly && ((I | Side) & 4)))
 			{
 				// What touches the floor is stronger: it tells where the thing stands.
 				Rod(Corner(I), Corner(I | Side), !(I & 4) && Side != 4 ? Thick : Thin);
@@ -137,7 +171,16 @@ void AFFHands::FSketch::Box(const FTransform& Where, const FVector& Size)
 	}
 }
 
-void AFFHands::FSketch::Line(TConstArrayView<FVector> Points, uint32 Sort)
+void AFFHands::FSketch::Thing(const FTransform& Where, const FVector& Size, UStaticMesh* Model)
+{
+	Box(Where, Size, Model != nullptr);
+	if (Model)
+	{
+		Models.Add({Model, Where});
+	}
+}
+
+void AFFHands::FSketch::Line(TConstArrayView<FVector> Points, uint32 Sort, UStaticMesh* Model)
 {
 	const double Side = Sort == FF_BELT || Sort == FF_LIFT ? 45.0 : Sort == FF_PIPE ? 22.0 : 8.0;
 	for (int32 I = 1; I < Points.Num(); ++I)
@@ -152,6 +195,17 @@ void AFFHands::FSketch::Line(TConstArrayView<FVector> Points, uint32 Sort)
 		const FVector Across = (FMath::Abs(Way.Z) > 0.99 ? FVector::RightVector : FVector::CrossProduct(FVector::UpVector, Way).GetSafeNormal()) * Side;
 		Rod(Points[I - 1] + Across, Points[I] + Across, Thick);
 		Rod(Points[I - 1] - Across, Points[I] - Across, Thick);
+		if (Model)
+		{
+			// The model is a piece of 1 m that begins at its own middle.
+			const int32 Pieces = FMath::Max(1, FMath::RoundToInt32(Length / 100.0));
+			const FQuat Turn = Way.Rotation().Quaternion();
+			for (int32 Piece = 0; Piece < Pieces; ++Piece)
+			{
+				Models.Add({Model, FTransform(Turn, Points[I - 1] + Along * (double(Piece) / Pieces), FVector(Length / (100.0 * Pieces), 1.0, 1.0))});
+			}
+			continue;
+		}
 		const int32 Ties = FMath::Max(1, FMath::RoundToInt32(Length / 50.0));
 		for (int32 Tie = 0; Tie <= Ties; ++Tie)
 		{
@@ -189,21 +243,16 @@ AFFHands::AFFHands()
 	PrimaryActorTick.bCanEverTick = false;
 	Rods = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Rods"));
 	RootComponent = Rods;
-	Rods->SetMobility(EComponentMobility::Movable);
-	Rods->SetNumCustomDataFloats(4);
-	Rods->SetCastShadow(false);
-	Rods->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Rods->SetVisibility(false);
+	Planned = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Planned"));
 	Flash = CreateDefaultSubobject<UInstancedStaticMeshComponent>(TEXT("Flash"));
-	Flash->SetupAttachment(Rods);
-	Flash->SetUsingAbsoluteLocation(true);
-	Flash->SetUsingAbsoluteRotation(true);
-	Flash->SetUsingAbsoluteScale(true);
-	Flash->SetMobility(EComponentMobility::Movable);
-	Flash->SetNumCustomDataFloats(4);
-	Flash->SetCastShadow(false);
-	Flash->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Flash->SetVisibility(false);
+	StandAlone(*Planned, Rods);
+	StandAlone(*Flash, Rods);
+	for (UInstancedStaticMeshComponent* One : {Rods.Get(), Planned.Get(), Flash.Get()})
+	{
+		NeverInTheWay(*One);
+		One->SetNumCustomDataFloats(4);
+		One->SetVisibility(false);
+	}
 	Now.Slots.SetNum(BarSlots);
 }
 
@@ -216,10 +265,46 @@ void AFFHands::BeginPlay()
 		UE_LOG(LogFFLink, Error, TEXT("M_Line is missing: run unreal/make.py assets player. Nothing shows where something will be built."));
 		return;
 	}
-	Rods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-	Rods->SetMaterial(0, Line);
-	Flash->SetStaticMesh(Rods->GetStaticMesh());
-	Flash->SetMaterial(0, Line);
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	for (UInstancedStaticMeshComponent* One : {Rods.Get(), Planned.Get(), Flash.Get()})
+	{
+		One->SetStaticMesh(Cube);
+		One->SetMaterial(0, Line);
+	}
+	UMaterialInterface* SeeThrough = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Made/Player/M_Ghost.M_Ghost"), nullptr, LOAD_NoWarn);
+	Shapes = LoadObject<UFFFactoryModels>(nullptr, TEXT("/Game/Made/Factory/Models.Models"), nullptr, LOAD_NoWarn);
+	if (!SeeThrough || !Shapes)
+	{
+		UE_LOG(LogFFLink, Warning, TEXT("M_Ghost or the factory's models are missing: what will be built shows as lines only."));
+		return;
+	}
+	Ghost = UMaterialInstanceDynamic::Create(SeeThrough, this);
+	TArray<FString> Lines;
+	Shapes->Marks.ParseIntoArrayLines(Lines);
+	int32 Number = 0;
+	for (const FString& Mark : Lines)
+	{
+		TArray<FString> Parts;
+		if (Mark.ParseIntoArrayWS(Parts) > 1 && Parts[0] == TEXT("model"))
+		{
+			if (Shapes->Models.IsValidIndex(Number) && Shapes->Models[Number])
+			{
+				ShapeOf.Add(Parts[1], Shapes->Models[Number]);
+			}
+			++Number;
+		}
+	}
+}
+
+UStaticMesh* AFFHands::Shape(const FfBuildable* Kind) const
+{
+	// A lift is put together from many parts, so it stays a sketch.
+	if (!Kind || Kind->sort == FF_LIFT)
+	{
+		return nullptr;
+	}
+	const TObjectPtr<UStaticMesh>* Found = ShapeOf.Find(UTF8_TO_TCHAR(Kind->key));
+	return Found ? Found->Get() : nullptr;
 }
 
 const FfBuildable* AFFHands::Buildable(uint32 List, int32 Id) const
@@ -522,6 +607,9 @@ void AFFHands::Feel(const FfHands& Hands)
 		case FF_FELT_COPIED:
 			Say(FString::Printf(TEXT("%u copied  ·  click to build it again"), Felt.on), false);
 			break;
+		case FF_FELT_PICKED_UP:
+			Say(FString::Printf(TEXT("Picked up %u  ·  click where it should stand"), Felt.on), false);
+			break;
 		case FF_FELT_UNDONE:
 			Say(Felt.on ? TEXT("Taken back") : TEXT("Nothing to take back"), !Felt.on);
 			break;
@@ -660,8 +748,8 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 	if (Hands.list == FF_COPIER)
 	{
 		Now.Hint = Look.marked_count > 0
-			? FString::Printf(TEXT("Copies %d  ·  Pull to choose an area  ·  %s adds more  ·  %s takes them away"),
-				int32(Look.marked_count), *Key(TEXT("build_many")), *Key(TEXT("build_remove")))
+			? FString::Printf(TEXT("Copies %d  ·  Pull to choose an area  ·  %s adds more  ·  %s moves them  ·  %s takes them away"),
+				int32(Look.marked_count), *Key(TEXT("build_many")), *Key(TEXT("build_pick")), *Key(TEXT("build_remove")))
 			: TEXT("Click something to copy it, or pull over an area");
 		return;
 	}
@@ -696,9 +784,9 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 		}
 		if (Standing.IsEmpty())
 		{
-			Now.Hint = FString::Printf(TEXT("%s %s %s %s walk  ·  %s jump  ·  %s run  ·  1 to 0 build  ·  %s everything to build"),
+			Now.Hint = FString::Printf(TEXT("%s %s %s %s walk  ·  %s jump  ·  %s run  ·  %s bag  ·  1 to 0 build  ·  %s everything to build"),
 				*Key(TEXT("move_forward")), *Key(TEXT("move_left")), *Key(TEXT("move_back")), *Key(TEXT("move_right")),
-				*Key(TEXT("jump")), *Key(TEXT("sprint")), *Key(TEXT("build_menu")));
+				*Key(TEXT("jump")), *Key(TEXT("sprint")), *Key(TEXT("bag")), *Key(TEXT("build_menu")));
 		}
 		return;
 	}
@@ -746,6 +834,10 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 		}
 		Now.Hint = FString::Printf(TEXT("%s  ·  %.0f m"),
 			Look.ready ? TEXT("Click to connect") : TEXT("Click an opening, or the ground for a corner"), Length / 100.0);
+		if (Look.ready)
+		{
+			Now.Hint += FString::Printf(TEXT("  ·  hold %s: the same for the whole row"), *Key(TEXT("build_many")));
+		}
 	}
 	else if (Look.ghost == FF_GHOST_MARK && Hands.list == FF_TRANSPORT && Look.point_count == 2)
 	{
@@ -766,6 +858,31 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 	{
 		Now.Hint = FString::Printf(TEXT("%d pieces%s"), int32(Look.point_count),
 			Look.list == FF_STRUCTURE ? TEXT("") : TEXT("  ·  Wheel: closer or farther apart"));
+	}
+	else if (Look.ghost == FF_GHOST_SECTION && Look.marked_count > 0)
+	{
+		// What is being moved, with the lines that hang on it. A line that finds no way is taken down.
+		int32 Lines = 0;
+		for (const uint32 Entity : MakeArrayView(Look.marked, Look.marked_count))
+		{
+			const FStanding* One = Standing.Find(Entity);
+			Lines += One && One->Points.Num() > 1 ? 1 : 0;
+		}
+		for (const FfPiece& Piece : MakeArrayView(Look.pieces, Look.piece_count))
+		{
+			Lines -= Piece.point_count > 1 ? 1 : 0;
+		}
+		Now.Hint = FString::Printf(TEXT("Click to set it down here  ·  %s turn  ·  %s leaves it where it was"),
+			*Key(TEXT("build_rotate")), *Key(TEXT("build_cancel")));
+		if (Lines > 0)
+		{
+			Now.Hint += FString::Printf(TEXT("  ·  %d can't come along"), Lines);
+		}
+	}
+	else if (Look.ghost == FF_GHOST_SECTION && Hands.list == FF_TRANSPORT && Now.Held.Key == TEXT("line"))
+	{
+		Now.Hint = FString::Printf(TEXT("Click to connect %d at once  ·  let go of %s for only one"),
+			int32(Look.piece_count), *Key(TEXT("build_many")));
 	}
 	else if (Look.ghost == FF_GHOST_SECTION && Hands.list != FF_SECTION)
 	{
@@ -813,10 +930,12 @@ void AFFHands::DrawStanding(FSketch& Sketch, const FStanding& One) const
 	}
 }
 
-void AFFHands::DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, const FTransform& Place) const
+void AFFHands::DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, const FTransform& Place, bool bAsLines) const
 {
 	for (const FfPiece& Piece : Pieces)
 	{
+		const FfBuildable* Kind = Buildable(Piece.list, Piece.id);
+		UStaticMesh* Model = bAsLines || Sketch.Models.Num() >= ModelsMost ? nullptr : Shape(Kind);
 		if (Piece.point_count > 1)
 		{
 			TArray<FVector> Points;
@@ -824,13 +943,12 @@ void AFFHands::DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, cons
 			{
 				Points.Add(Place.InverseTransformPosition(FFPlace::Vector(Corner)).GridSnap(0.1));
 			}
-			const FfBuildable* Kind = Buildable(Piece.list, Piece.id);
-			Sketch.Line(Points, Kind ? Kind->sort : FF_BELT);
+			Sketch.Line(Points, Kind ? Kind->sort : FF_BELT, Model);
 		}
 		else
 		{
 			const FQuat Turn = Place.InverseTransformRotation(Quarters(Piece.turn).Quaternion());
-			Sketch.Box(FTransform(Turn, Place.InverseTransformPosition(FFPlace::Vector(Piece.pos)).GridSnap(0.1)), Half(Piece.extent));
+			Sketch.Thing(FTransform(Turn, Place.InverseTransformPosition(FFPlace::Vector(Piece.pos)).GridSnap(0.1)), Half(Piece.extent), Model);
 		}
 	}
 }
@@ -841,6 +959,7 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 	FSketch Sketch;
 	Sketch.Colour = Look.ghost == FF_GHOST_MARK && Hands.list == FF_REMOVER ? Going
 		: Hands.list == FF_COPIER || Look.why == FF_OK ? Good : Bad;
+	const FLinearColor Colour = Sketch.Colour;
 	FTransform Place = FTransform::Identity;
 	bool bGlides = false;
 	const FfBuildable* Kind = Buildable(Look.list, Look.id);
@@ -853,7 +972,8 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 		bGlides = true;
 		for (const FfPos& Piece : MakeArrayView(Look.points, Look.point_count))
 		{
-			Sketch.Box(FTransform(Place.InverseTransformPosition(FFPlace::Vector(Piece)).GridSnap(0.1)), Half(Look.extent));
+			Sketch.Thing(FTransform(Place.InverseTransformPosition(FFPlace::Vector(Piece)).GridSnap(0.1)), Half(Look.extent),
+				Sketch.Models.Num() < ModelsMost ? Shape(Kind) : nullptr);
 		}
 		if (Kind)
 		{
@@ -877,7 +997,7 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 		{
 			Points[I] -= Points[0];
 		}
-		Sketch.Line(Points, Kind ? Kind->sort : FF_BELT);
+		Sketch.Line(Points, Kind ? Kind->sort : FF_BELT, Shape(Kind));
 		Sketch.Colour = Caught;
 		if (Look.from.entity || Points.Num() == 1)
 		{
@@ -892,7 +1012,7 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 	case FF_GHOST_SECTION:
 		Place = FTransform(Quarters(Look.turn), FFPlace::Vector(Look.pos));
 		bGlides = true;
-		DrawPieces(Sketch, MakeArrayView(Look.pieces, Look.piece_count), Place);
+		DrawPieces(Sketch, MakeArrayView(Look.pieces, Look.piece_count), Place, false);
 		break;
 	case FF_GHOST_MARK:
 		if (Look.point_count == 2)
@@ -914,13 +1034,7 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 				{
 					Place = FTransform(One->Place);
 				}
-				FStanding Near = *One;
-				Near.Place -= Place.GetLocation();
-				for (FVector& Corner : Near.Points)
-				{
-					Corner -= Place.GetLocation();
-				}
-				DrawStanding(Sketch, Near);
+				DrawStanding(Sketch, One->From(Place.GetLocation()));
 			}
 		}
 		break;
@@ -934,33 +1048,7 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 	LastGhost = bWouldPlace ? Sketch : FSketch();
 	LastPlace = Place;
 
-	// What is still to come stands still, so nothing glides while it is there.
-	if (Hands.left_count > 0 || Hands.going_count > 0)
-	{
-		if (Sketch.Rods.IsEmpty())
-		{
-			Place = FTransform(Hands.left_count > 0 ? FFPlace::Vector(Hands.left[0].pos) : GetActorLocation());
-		}
-		bGlides = false;
-		Sketch.Colour = Coming;
-		// The next ones only: drawing hundreds anew in every frame costs too much.
-		DrawPieces(Sketch, MakeArrayView(Hands.left, FMath::Min<size_t>(Hands.left_count, 100)), Place);
-		Sketch.Colour = Going;
-		for (const uint32 Entity : MakeArrayView(Hands.going, Hands.going_count))
-		{
-			if (const FStanding* One = Standing.Find(Entity))
-			{
-				FStanding Near = *One;
-				Near.Place = Place.InverseTransformPosition(Near.Place);
-				Near.Turn = uint32(FMath::RoundToInt32(Place.InverseTransformRotation(Quarters(Near.Turn).Quaternion()).Rotator().Yaw / 90.0) + 4) % 4;
-				for (FVector& Corner : Near.Points)
-				{
-					Corner = Place.InverseTransformPosition(Corner);
-				}
-				DrawStanding(Sketch, Near);
-			}
-		}
-	}
+	DrawPlanned(Hands);
 
 	const double Shaken = (Clock - ShookAt) / ShakeFor;
 	if (Shaken < 1.0)
@@ -971,6 +1059,10 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 		{
 			Rod.AddToTranslation(Off);
 		}
+		for (FSketch::FModel& Model : Sketch.Models)
+		{
+			Model.Where.AddToTranslation(Off);
+		}
 	}
 
 	const bool bWas = bVisible;
@@ -978,6 +1070,10 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 	if (bVisible != bWas)
 	{
 		Rods->SetVisibility(bVisible);
+		for (const TPair<TObjectPtr<UStaticMesh>, TObjectPtr<UInstancedStaticMeshComponent>>& One : Ghosts)
+		{
+			One.Value->SetVisibility(bVisible);
+		}
 	}
 	if (!bVisible)
 	{
@@ -996,23 +1092,132 @@ void AFFHands::Draw(const FfHands& Hands, double Seconds)
 		SetActorLocationAndRotation(Place.GetLocation(), Place.GetRotation());
 	}
 
+	Put(*Rods, Sketch, Drawn);
+	PutModels(Sketch, Colour);
+}
+
+void AFFHands::DrawPlanned(const FfHands& Hands)
+{
+	const FfLook& Look = *Hands.look;
+	// What is being moved is still where it was: it lights up there until it is set down.
+	TConstArrayView<uint32> Moving;
+	if (Look.ghost == FF_GHOST_SECTION)
+	{
+		Moving = MakeArrayView(Look.marked, Look.marked_count);
+	}
+	const TConstArrayView<uint32> Leaving = MakeArrayView(Hands.going, Hands.going_count);
+	FSketch Sketch;
+	FTransform Place = FTransform::Identity;
+	if (Hands.left_count > 0)
+	{
+		Place = FTransform(FFPlace::Vector(Hands.left[0].pos));
+		Sketch.Colour = Coming;
+		// The next ones only: drawing hundreds anew in every frame costs too much.
+		DrawPieces(Sketch, MakeArrayView(Hands.left, FMath::Min<size_t>(Hands.left_count, 100)), Place, true);
+	}
+	Sketch.Colour = Going;
+	for (const TConstArrayView<uint32> Those : {Leaving, Moving})
+	{
+		for (const uint32 Entity : Those)
+		{
+			if (const FStanding* One = Standing.Find(Entity))
+			{
+				if (Sketch.Rods.IsEmpty())
+				{
+					Place = FTransform(One->Place);
+				}
+				DrawStanding(Sketch, One->From(Place.GetLocation()));
+			}
+		}
+	}
+	Planned->SetVisibility(!Sketch.Rods.IsEmpty());
+	if (!Sketch.Rods.IsEmpty())
+	{
+		Planned->SetWorldLocation(Place.GetLocation());
+		Put(*Planned, Sketch, DrawnPlanned);
+	}
+}
+
+void AFFHands::Put(UInstancedStaticMeshComponent& Copies, const FSketch& Sketch, TArray<float>& Before)
+{
 	TArray<float> Same = Sketch.Numbers;
 	for (const FTransform& Rod : Sketch.Rods)
 	{
-		const FVector3f At(Rod.GetLocation()), Size(Rod.GetScale3D());
-		const FQuat4f Turn(Rod.GetRotation());
-		Same.Append({At.X, At.Y, At.Z, Size.X, Turn.X, Turn.Y, Turn.Z, Turn.W});
+		NoteDown(Same, Rod);
 	}
-	if (Same == Drawn)
+	if (Same == Before)
 	{
 		return;
 	}
-	Drawn = MoveTemp(Same);
-	Rods->ClearInstances();
-	Rods->AddInstances(Sketch.Rods, false);
+	Before = MoveTemp(Same);
+	Copies.ClearInstances();
+	Copies.AddInstances(Sketch.Rods, false);
 	for (int32 I = 0; I < Sketch.Rods.Num(); ++I)
 	{
-		Rods->SetCustomData(I, MakeArrayView(&Sketch.Numbers[I * 4], 4), I == Sketch.Rods.Num() - 1);
+		Copies.SetCustomData(I, MakeArrayView(&Sketch.Numbers[I * 4], 4), I == Sketch.Rods.Num() - 1);
+	}
+}
+
+void AFFHands::PutModels(const FSketch& Sketch, const FLinearColor& Colour)
+{
+	if (!Ghost)
+	{
+		return;
+	}
+	if (GhostColour != Colour)
+	{
+		GhostColour = Colour;
+		Ghost->SetVectorParameterValue(TEXT("Colour"), Colour);
+	}
+	TArray<float> Same;
+	TArray<const UStaticMesh*> Which;
+	for (const FSketch::FModel& Model : Sketch.Models)
+	{
+		Which.Add(Model.Mesh);
+		NoteDown(Same, Model.Where);
+	}
+	if (Same == DrawnModels && Which == DrawnShapes)
+	{
+		return;
+	}
+	DrawnModels = MoveTemp(Same);
+	DrawnShapes = MoveTemp(Which);
+	TMap<UStaticMesh*, TArray<FTransform>> Places;
+	for (const FSketch::FModel& Model : Sketch.Models)
+	{
+		Places.FindOrAdd(Model.Mesh).Add(Model.Where);
+	}
+	// Another thing in hand has other models: those of the last one go.
+	for (auto Old = Ghosts.CreateIterator(); Old; ++Old)
+	{
+		if (!Places.Contains(Old.Key().Get()))
+		{
+			Old.Value()->DestroyComponent();
+			Old.RemoveCurrent();
+		}
+	}
+	for (const TPair<UStaticMesh*, TArray<FTransform>>& Of : Places)
+	{
+		TObjectPtr<UInstancedStaticMeshComponent>& Copies = Ghosts.FindOrAdd(Of.Key);
+		if (!Copies)
+		{
+			Copies = NewObject<UInstancedStaticMeshComponent>(this);
+			Copies->SetupAttachment(Rods);
+			NeverInTheWay(*Copies);
+			Copies->SetStaticMesh(Of.Key);
+			for (int32 Slot = 0; Slot < Copies->GetNumMaterials(); ++Slot)
+			{
+				Copies->SetMaterial(Slot, Ghost);
+			}
+			// Behind the lines, or it would dull them.
+			Copies->SetTranslucentSortPriority(-1);
+			Copies->RegisterComponent();
+		}
+		// Many see-through copies over each other cost the most, and their finest parts can't be seen.
+		const int32 Level = Of.Value.Num() <= NearCopies ? 0 : Of.Value.Num() <= MiddleCopies ? 2 : 3;
+		Copies->SetForcedLodModel(FMath::Min(Level, Of.Key->GetNumLODs()));
+		Copies->ClearInstances();
+		Copies->AddInstances(Of.Value, false);
 	}
 }
 

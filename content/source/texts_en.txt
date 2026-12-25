@@ -292,9 +292,15 @@ unlock.glass_and_paper.task_2 | Run a glass line and a paper line at the same ti
 unlock.herbs_and_clean_cloth.lesson | Better treatment starts with clean water, glass and herbs. You make most of that already, so hang a small side line on it.
 unlock.herbs_and_clean_cloth.task_1 | Boil your linen bandages.
 unlock.herbs_and_clean_cloth.task_2 | Grow wild herbs and fill your first jars of salve.
+unlock.the_kitchen_garden.lesson | A Bedded Field grows what you sow, wherever there's room for it. Chaff from the mill makes compost, and beds with compost bear more and drink half as much.
+unlock.the_kitchen_garden.task_1 | Fill seed trays from barley and wild herbs, and sow one bed of peas.
+unlock.the_kitchen_garden.task_2 | Turn chaff and fodder into compost, and feed it to a bed.
 unlock.gears_to_choose.lesson | Bigger machines have a second slot, for gears. Think about the place. By a river, force is cheap, so go fast. Far from home, go easy on it.
 unlock.gears_to_choose.task_1 | Give Patient Gears to a machine that is short of force.
 unlock.gears_to_choose.task_2 | Fit a Greased Drive and keep it supplied with axle grease.
+unlock.the_copper_kitchen.lesson | Every player can have one meal and one drink at work. Tea is for walkers, pasties are for fighters, a harvest bowl helps you tend the wounded.
+unlock.the_copper_kitchen.task_1 | Brew Tracker's Tea from wild herbs and honey.
+unlock.the_copper_kitchen.task_2 | Bake Millpond Pie from trout, eggs and barley.
 unlock.heavy_frames.lesson | These are products made of products made of products. Start at the last machine and work back, one step at a time.
 unlock.heavy_frames.task_1 | Build a line for gear cases.
 unlock.heavy_frames.task_2 | Build a line for steel-bound frames.

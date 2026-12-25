@@ -98,6 +98,9 @@ pub fn route(scene: &Scene, from: End, clicked: &[Pos], to: End, lift: bool) -> 
         }
     }
     let clean = !folds(&points);
+    if let Some(points) = aside(from, to).filter(|_| !clean && clicked.is_empty() && !lift) {
+        return Route { points, clean: true };
+    }
     let level = [&stops[..], &points[..1]].concat();
     Route { points: rounded(&points, &level), clean }
 }
@@ -209,6 +212,32 @@ fn folds(points: &[Pos]) -> bool {
         })
     })
 }
+
+/// Two openings that look at each other a little beside each other, too close for two corners: one
+/// flowing curve from the one to the other.
+fn aside(from: End, to: End) -> Option<Vec<Pos>> {
+    let (out, back) = (from.out?, to.out?);
+    if out != times(back, -1) || out.y != 0 {
+        return None;
+    }
+    let d = Pos::new(to.pos.x - from.pos.x, to.pos.y - from.pos.y, to.pos.z - from.pos.z);
+    let far = d.x * out.x + d.z * out.z;
+    let beside = Pos::new(d.x - out.x * far, 0, d.z - out.z * far);
+    if far < MOUTH * 4 || beside.x.abs().max(beside.z.abs()) > far * 4 / 5 {
+        return None;
+    }
+    // Both ends run straight, and in between the way aside is 3t² - 2t³.
+    let part = |whole: i32, n: i64| (i64::from(whole) * n * n * (3 * PIECES - 2 * n) / PIECES.pow(3)) as i32;
+    let at = |n: i64| {
+        let along = MOUTH + (i64::from(far - 2 * MOUTH) * n / PIECES) as i32;
+        let up = (i64::from(d.y) * i64::from(along) / i64::from(far)) as i32;
+        from.pos.plus(times(out, along)).plus(Pos::new(part(beside.x, n), up, part(beside.z, n)))
+    };
+    Some(std::iter::once(from.pos).chain((0..=PIECES).map(at)).chain([to.pos]).collect())
+}
+
+/// Of so many pieces such a curve is made.
+const PIECES: i64 = 8;
 
 fn faces(a: End, b: End) -> bool {
     let (Some(out), Some(back)) = (a.out, b.out) else { return false };
