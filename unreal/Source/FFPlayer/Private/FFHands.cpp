@@ -3,7 +3,6 @@
 #include "Algo/Reverse.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
-#include "FFFactoryModels.h"
 #include "FFKeys.h"
 #include "FFLinkSubsystem.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -295,33 +294,17 @@ void AFFHands::BeginPlay()
 		One->SetMaterial(0, Line);
 	}
 	UMaterialInterface* SeeThrough = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Made/Player/M_Ghost.M_Ghost"), nullptr, LOAD_NoWarn);
-	Shapes = LoadObject<UFFFactoryModels>(nullptr, TEXT("/Game/Made/Factory/Models.Models"), nullptr, LOAD_NoWarn);
-	if (!SeeThrough || !Shapes)
+	if (!SeeThrough)
 	{
-		UE_LOG(LogFFLink, Warning, TEXT("M_Ghost or the factory's models are missing: what will be built shows as lines only."));
+		UE_LOG(LogFFLink, Warning, TEXT("M_Ghost is missing: run unreal/make.py assets player. What will be built shows as lines only."));
 		return;
 	}
 	Ghost = UMaterialInstanceDynamic::Create(SeeThrough, this);
-	TArray<FString> Lines;
-	Shapes->Marks.ParseIntoArrayLines(Lines);
-	int32 Number = 0;
-	for (const FString& Mark : Lines)
-	{
-		TArray<FString> Parts;
-		if (Mark.ParseIntoArrayWS(Parts) > 1 && Parts[0] == TEXT("model"))
-		{
-			if (Shapes->Models.IsValidIndex(Number) && Shapes->Models[Number])
-			{
-				ShapeOf.Add(Parts[1], Shapes->Models[Number]);
-			}
-			++Number;
-		}
-	}
 }
 
 UStaticMesh* AFFHands::Shape(const FString& Name) const
 {
-	const TObjectPtr<UStaticMesh>* Found = ShapeOf.Find(Name);
+	const TObjectPtr<UStaticMesh>* Found = Ghost && Shapes ? Shapes->Find(Name) : nullptr;
 	return Found ? Found->Get() : nullptr;
 }
 
@@ -553,6 +536,7 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 		return;
 	}
 	Clock += Seconds;
+	Shapes = &Game.Shapes;
 	const FFFHandsShown Before = Now;
 	Remember(Game, *Frame);
 	DigLine = Digging(Game, *Frame);

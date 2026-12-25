@@ -4,7 +4,6 @@
 #include "GameFramework/Actor.h"
 #include "FFHands.generated.h"
 
-class UFFFactoryModels;
 class UFFLinkSubsystem;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
@@ -162,11 +161,8 @@ private:
 	TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UInstancedStaticMeshComponent>> Ghosts;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> Ghost;
-	/// Holds on to the models.
-	UPROPERTY()
-	TObjectPtr<UFFFactoryModels> Shapes;
-	/// By the id in the content.
-	TMap<FString, TObjectPtr<UStaticMesh>> ShapeOf;
+	/// Those of the game, which lives longer than this.
+	const TMap<FString, TObjectPtr<UStaticMesh>>* Shapes = nullptr;
 	FLinearColor GhostColour = FLinearColor::Transparent;
 
 	/// By list and number. Its texts and tables live as long as the game.

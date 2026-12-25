@@ -5,6 +5,8 @@
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "FFLinkSubsystem.generated.h"
 
+class UStaticMesh;
+
 FFLINK_API DECLARE_LOG_CATEGORY_EXTERN(LogFFLink, Log, All);
 DECLARE_MULTICAST_DELEGATE_OneParam(FFFOnFrame, const FfFrame&);
 
@@ -84,6 +86,11 @@ public:
 
 	/// What the own hands do. FFPlayer writes it, after OnFrame.
 	FFFDoing Doing;
+
+	/// The model of everything that can be built, by its id in the content. FFFactory writes it when it begins; empty
+	/// without models.
+	UPROPERTY()
+	TMap<FString, TObjectPtr<UStaticMesh>> Shapes;
 
 	/// After every `Advance`.
 	FFFOnFrame OnFrame;
