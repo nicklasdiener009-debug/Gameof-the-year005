@@ -75,7 +75,7 @@
 //!   left behind; the replay passes over it, because log 7 has the same hash inside.
 
 use crate::disk::{doing, Disk, Folder};
-use crate::file::{check, check_writable};
+use crate::file::{check, check_writable, step_of, HEADER};
 use crate::log::{read_parts, Batch, LogWriter, Parts, MAX_LOG};
 use crate::replay::{advance_to, belongs_to, is_before, Replay};
 use crate::writer::{Next, Work, Writer};
@@ -83,11 +83,11 @@ use crate::{decode, encode, epoch, hash_sections, Difference, Ending, Error, Hea
 use ff_base::{Section, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::{self, Display};
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// How many saves with different steps are kept, with all logs back to the oldest of them.
 pub const KEPT_SAVES: usize = 5;
@@ -359,6 +359,34 @@ pub fn has_world(folder: &Path) -> bool {
             !numbers(file, save_name).is_empty() || !numbers(file, log_name).is_empty() || !older_saves(file).is_empty()
         }),
     }
+}
+
+/// A save that a world can go back to, with `Recovery::up_to` its step.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Moment {
+    pub step: u64,
+    pub written: SystemTime,
+}
+
+/// All of them, the newest first. Reads only the start of each file, so one may still turn out
+/// to be damaged; then the best one before it serves.
+pub fn moments(folder: &Path) -> Vec<Moment> {
+    let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    let read = |file: std::fs::DirEntry| {
+        let name = [file.file_name().into_string().ok()?];
+        if numbers(&name, save_name).is_empty() && older_saves(&name).is_empty() {
+            return None;
+        }
+        let mut start = [0; HEADER];
+        std::fs::File::open(file.path()).ok()?.read_exact(&mut start).ok()?;
+        Some((step_of(&start)?, file.metadata().ok()?.modified().ok()?))
+    };
+    let mut all = BTreeMap::new();
+    for (step, written) in files.filter_map(read) {
+        // The first one of a step tells when the world was there; a start writes it again.
+        all.entry(step).and_modify(|w: &mut SystemTime| *w = written.min(*w)).or_insert(written);
+    }
+    all.into_iter().rev().map(|(step, written)| Moment { step, written }).collect()
 }
 
 impl Store {

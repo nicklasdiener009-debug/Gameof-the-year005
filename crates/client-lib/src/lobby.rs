@@ -10,7 +10,7 @@ use ff_client_core::{Client, State};
 use ff_content::Content;
 use ff_menus::Door;
 use ff_protocol::ANY_TEAM;
-use ff_screens::start::{Book, Enter, Invitation, Start, World};
+use ff_screens::start::{Book, Enter, Invitation, Older, Start, World};
 use ff_screens::Screens;
 use ff_server::{run, Options, Owner, Server, Speed, Stop};
 use ff_terrain::Map;
@@ -55,6 +55,7 @@ struct Home {
 
 impl Home {
     /// `before` is the same world, still being saved. `mend`: the player goes back to its last good moment.
+    /// `back`: to this step, though nothing is wrong.
     fn start(
         folder: PathBuf,
         content: Arc<Content>,
@@ -63,6 +64,7 @@ impl Home {
         world: &World,
         before: Option<Self>,
         mend: bool,
+        back: Option<u64>,
     ) -> Self {
         let stop = Stop::default();
         let (tell, ready) = channel();
@@ -73,8 +75,14 @@ impl Home {
             drop(before);
             let new = !ff_save::has_world(&folder);
             let open = |how: How| open_at_a_port(&folder, &content, &land, &round, (&world, &owner), new, how);
-            let (second, word) = if mend { (How::Mend, "mended") } else { (How::Updated, "updated") };
-            let (server, remark) = match open(How::Strict) {
+            let (second, word) = match back {
+                Some(step) => (How::Back(step), "went_back"),
+                None if mend => (How::Back(u64::MAX), "mended"),
+                None => (How::Updated, "updated"),
+            };
+            let first =
+                back.map_or_else(|| open(How::Strict), |step| Err(format!("the player went back to step {step}")));
+            let (server, remark) = match first {
                 // After a crash the log is played again. When the game was updated in between, that
                 // goes a little differently, which nobody at home can judge. The new rules check
                 // every command of it, so the world is a good one. The old one is kept beside it.
@@ -86,13 +94,13 @@ impl Home {
                         }
                         // Then it was something else. A second try that got far enough to change
                         // the world leaves the copy, so that nothing of before is lost.
-                        Err(_) => {
+                        Err(e) => {
                             let _ = if names(&folder) == names(&copy) {
                                 fs::remove_dir_all(&copy)
                             } else {
                                 keep_copy(&folder, &copy, &why)
                             };
-                            return Err(why);
+                            return Err(if back.is_some() { e } else { why });
                         }
                     }
                 }
@@ -153,8 +161,8 @@ enum How {
     Strict,
     /// By the rules of the game as it is now.
     Updated,
-    /// As far as it is whole. The rest is given up.
-    Mend,
+    /// As it was at this step, or as far as it is whole. The rest is given up.
+    Back(u64),
 }
 
 /// Opens our own world, or makes it when it is `new`.
@@ -185,7 +193,7 @@ fn open_at_a_port(
             shut: !world.friends,
             accept_other_build: how != How::Strict,
             accept_difference: how != How::Strict,
-            recover_to: (how == How::Mend).then_some(u64::MAX),
+            recover_to: if let How::Back(step) = how { Some(step) } else { None },
             round_maps: round.to_vec(),
             ..Options::default()
         };
@@ -418,6 +426,8 @@ pub struct Lobby {
     world: Option<u64>,
     /// The player chose to go back to the last good moment of a damaged one.
     mending: bool,
+    /// The step that the player chose to go back to.
+    back: Option<u64>,
     home: Option<Home>,
     /// Where the game that was handed out notes a newer address of the world of a friend.
     found: Option<Arc<Mutex<Option<String>>>>,
@@ -452,6 +462,7 @@ impl Lobby {
             start,
             world: None,
             mending: false,
+            back: None,
             home: None,
             found: None,
             old: vec![],
@@ -490,7 +501,7 @@ impl Lobby {
         self.world = Some(enter.world);
         let Some(world) = self.entered().cloned() else { return };
         if world.mine {
-            let (folder, mend) = (self.place(world.id), self.mending);
+            let (folder, mend, back) = (self.place(world.id), self.mending, self.back.take());
             let before = self.old.iter().position(|h| h.world == world.id).map(|n| self.old.remove(n));
             self.home = Some(Home::start(
                 folder,
@@ -500,6 +511,7 @@ impl Lobby {
                 &world,
                 before,
                 mend,
+                back,
             ));
         } else {
             let new = Invitation { address: world.address.clone(), code: world.code.clone() };
@@ -671,6 +683,16 @@ impl Lobby {
         self.home.as_mut().filter(|_| self.inside)?.ended().inspect(|_| self.home = None)
     }
 
+    /// Where a world of our own can go back to. Not to where it is.
+    fn older(&self, world: u64) -> Vec<Older> {
+        let moments = ff_save::moments(&self.place(world));
+        let newest = moments.first().map_or(0, |m| m.step);
+        let days = |m: &ff_save::Moment| m.written.elapsed().map_or(0, |d| d.as_secs() / 86_400);
+        let minutes = |step| (newest - step) / (60 * ff_base::STEPS_PER_SECOND);
+        let all = moments.iter().map(|m| Older { step: m.step, minutes: minutes(m.step), days: days(m) });
+        all.filter(|m| m.minutes > 0).collect()
+    }
+
     fn link(&self) -> Value {
         let mut link = match (&self.client, &self.ended) {
             (Some(client), _) => link(client),
@@ -691,6 +713,9 @@ impl Door for Lobby {
         if question["ask"] == "link" {
             return self.link();
         }
+        if question["ask"] == "older" {
+            return json!(question["world"].as_u64().map_or(vec![], |world| self.older(world)));
+        }
         self.start.ask(question).unwrap_or_else(|| self.screens.ask(question))
     }
 
@@ -705,6 +730,7 @@ impl Door for Lobby {
             self.keep()?;
             if let Some(enter) = enter {
                 self.mending = wish["mend"] == true;
+                self.back = wish["back_to"].as_u64();
                 self.enter(&enter);
             }
             Ok(())

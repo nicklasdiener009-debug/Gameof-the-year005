@@ -581,6 +581,49 @@ fn a_damaged_world_goes_back_to_its_last_good_moment() {
     assert_eq!(std::fs::read(folder.0.join("Ada/worlds/1.before").join(&newest)).unwrap(), bytes);
 }
 
+/// The world is as it was at the end of the first evening, and nothing of the second is thrown away.
+#[test]
+fn a_healthy_world_goes_back_when_the_player_chooses() {
+    let _ports = shared_ports();
+    let folder = Folder::new("lobby-back");
+    let mut ada = Home::new(&folder, "Ada");
+    ada.send(new_world("Mill", false));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    let world = folder.0.join("Ada/worlds/1");
+    let begin = ada.game().me().pos.z;
+    ada.leave();
+    drop(ada);
+    let evening = ff_save::moments(&world)[0].step;
+
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    ada.send(json!({"do": "play_world", "world": 1}));
+    until(&mut [&mut ada], "Ada plays again", |h| h[0].game.is_some());
+    let (right, forward) = (Axis::new(0), Axis::new(127));
+    ada.game.as_mut().unwrap().send(PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: false });
+    until(&mut [&mut ada], "Ada walks", |h| (h[0].game().me().pos.z - begin).abs() > 2000);
+    ada.leave();
+    drop(ada);
+    let later = ff_save::moments(&world)[0].step;
+    assert!(later > evening);
+
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    assert_eq!(
+        ada.lobby.ask(&json!({"ask": "older", "world": 1})),
+        json!([]),
+        "less than a minute is not worth a line"
+    );
+    ada.send(json!({"do": "play_world", "world": 1, "back_to": evening}));
+    until(&mut [&mut ada], "Ada plays as before", |h| h[0].game.is_some());
+    assert_eq!(ada.game.as_mut().unwrap().take_remark(), Some("went_back"));
+    assert!((ada.game().me().pos.z - begin).abs() < 1000);
+    assert_eq!(ff_save::moments(&folder.0.join("Ada/worlds/1.before"))[0].step, later);
+    // Only once: afterwards it is a world like all others.
+    ada.leave();
+    ada.send(json!({"do": "play_world", "world": 1}));
+    until(&mut [&mut ada], "Ada plays on", |h| h[0].game.is_some());
+    assert_eq!(ada.game.as_mut().unwrap().take_remark(), None);
+}
+
 /// None of the newest saves can be read any more: an older one still brings the world back.
 #[test]
 fn a_world_comes_back_from_an_older_save() {

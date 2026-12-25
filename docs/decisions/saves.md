@@ -19,3 +19,5 @@ None of these is a decision of the person.
 2026-12-26: The list of the player's worlds is written twice (`worlds.json`, `worlds.second.json`). It holds the only proof of who owns a world. A damaged first one is kept as `worlds.damaged.json`.
 
 2026-12-26: The check compares the content with main, not only with the kept saves. Three merges had taken something out that a world could hold (`false_heart`, two openings of the cart stop, three recipes); no kept save had it, so nothing turned red.
+
+2026-12-26: A player can take a healthy world back to an older save from the menu (My worlds, "Older saves"). The whole folder is copied beside it first, as with "Rescue the world", and the button asks twice, because it holds for everybody in the world. The list says how much play ago, not the hour: the save knows only that, and the date comes from the file.
