@@ -59,7 +59,8 @@ for m in M.values():
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent)); import parts as machine_parts
 PARTS, SLOTS = machine_parts.load(I, M, {k: s["order"] for k, s in S.items()})
 FOUND_PARTS = {i for i in PARTS if all(U[u]["how"] == "found" for u in U if i in U[u]["gives"].get("recipes", []))}  # optional parts that only expeditions bring
-need(have >= set(I)-FOUND_PARTS, f"never makeable without finds: {sorted(set(I)-FOUND_PARTS-have)}")
+ONLY_FOUND = FOUND_PARTS | {i for i, e in I.items() if e["category"] == "find"}   # nobody makes a find
+need(have >= set(I)-ONLY_FOUND, f"never makeable without finds: {sorted(set(I)-ONLY_FOUND-have)}")
 for i in FOUND_PARTS: need(all(p["item"] in have for p in R[i]["inputs"]), f"found part {i} needs something that can't be made")
 for i, e in PARTS.items():
     for p in e["effects"].get("supply", []): need(makeable_at(p["item"]) <= makeable_at(i), f"part {i}: supply {p['item']} comes in a later stage")
@@ -90,7 +91,7 @@ for t in list(T.values())+list(ST.values()):
     for p in t["build_cost"]: use[p["item"]].add("build")
 for i in [*PARTS, "speed_spring"]: use[i].add("machine slot")   # the speed part is written by extras.py
 for i, e in I.items():
-    if e["category"] in ("treatment", "raid_tool", "food", "reagent", "ammunition", "gear"): use[i].add("players")
+    if e["category"] in ("treatment", "raid_tool", "food", "reagent", "ammunition", "gear", "find"): use[i].add("players")
 for s in S.values():
     for p in s["delivery"]: use[p["item"]].add("delivery")
 for i in I:

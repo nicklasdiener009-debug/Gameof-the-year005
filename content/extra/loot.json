@@ -72,14 +72,18 @@
   "chance_pct": 150
  },
  "weapon_kinds_pct": {
-  "sword": 55,
-  "axe": 45
+  "fine_longsword": 30,
+  "fine_axe": 20,
+  "fine_mace": 15,
+  "fine_dagger": 15,
+  "fine_bow": 20
  },
  "rules": [
   "Only products whose recipe the team has unlocked.",
   "Never a product that a stage delivery asks for.",
-  "A recipe is one the team does not have yet. When none is left for its stage, the crate gives a survey map or a drawing.",
+  "A recipe or plan lies in the crate as an old drawing. At home it teaches the team one it does not have yet, up to its stage; when none is left it is a key part instead.",
   "Each kind is drawn on its own: first the chance in the crate, times the map, times the commission, at most 100%.",
+  "A weapon is only given from fine up; worn and forged ones are no better than what everybody has. Survey maps, master drawings, commissions and the wagons are not in the game yet.",
   "Goods are always in the crate. What does not fit the bag stays behind.",
   "A crate belongs to the stage of the team whose player opens it, so a new team never carries home late goods."
  ],
@@ -473,7 +477,6 @@
     "items": [
      "brimstone",
      "madder",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -557,7 +560,6 @@
     "items": [
      "brimstone",
      "madder",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -641,7 +643,6 @@
     "items": [
      "brimstone",
      "madder",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -725,7 +726,6 @@
     "items": [
      "brimstone",
      "madder",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -868,7 +868,6 @@
     "items": [
      "brimstone",
      "madder",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -948,7 +947,6 @@
     "items": [
      "brimstone",
      "madder",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -1038,7 +1036,6 @@
     "items": [
      "brimstone",
      "madder",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -1128,7 +1125,6 @@
     "items": [
      "brimstone",
      "madder",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -1281,7 +1277,6 @@
      "gold_ore",
      "madder",
      "marble",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -1362,7 +1357,6 @@
      "gold_ore",
      "madder",
      "marble",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -1454,7 +1448,6 @@
      "gold_ore",
      "madder",
      "marble",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -1546,7 +1539,6 @@
      "gold_ore",
      "madder",
      "marble",
-     "rock_oil",
      "silk_cocoon",
      "woad",
      "wool"
@@ -1698,7 +1690,6 @@
      "gold_ore",
      "madder",
      "marble",
-     "rock_oil",
      "rock_salt",
      "rough_garnet",
      "silk_cocoon",
@@ -1780,7 +1771,6 @@
      "gold_ore",
      "madder",
      "marble",
-     "rock_oil",
      "rock_salt",
      "rough_garnet",
      "silk_cocoon",
@@ -1870,7 +1860,6 @@
      "gold_ore",
      "madder",
      "marble",
-     "rock_oil",
      "rock_salt",
      "rough_garnet",
      "silk_cocoon",
@@ -1960,7 +1949,6 @@
      "gold_ore",
      "madder",
      "marble",
-     "rock_oil",
      "rock_salt",
      "rough_garnet",
      "silk_cocoon",

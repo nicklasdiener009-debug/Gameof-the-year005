@@ -257,6 +257,8 @@ A line leaves `open` once and never changes again. A known id with other content
 
 **Pieces of gear.** The pieces a player has on go with them, and stand in the same list as the goods, each as `item@maker.left`: the maker is 65535 when it is the carrier's own team, for team numbers differ from world to world. Home takes them off their owner in the step the trip starts, and when it ends gives back those that the line says come home, in one step with the goods. Of one kind a player keeps the best three; a fourth that comes home is gone. On the way they are the host's: they wear, they can be taken from whoever is struck down, and whoever doesn't get out loses them. `CarryPieces` brings them to a world just before the command that moves the player.
 
+**How far a team is.** Before a group is admitted to a round, `TeamAhead` tells the round the stage of its team at home and which goods of the loot tables it can make. Without it a team counts as one of the first stage.
+
 **Stacks.** Brought and own goods are not mixed in one stack until the hand-over is done, so a returning host knows which are which. Things used up during a trip, such as bandages, come back if the host is lost. That is accepted.
 
 **Many quick crossings.** During a raid hour people go back and forth, and a team attacks and is attacked at the same time. A home world is then host and home at once. That is no special case: every crossing is its own trip, a body is in one world only, and a new trip can start only when the last one is settled. Because the client already holds both connections, a crossing costs a few disk writes. How often someone may cross is a balance number, so that a portal is no escape from a duel.

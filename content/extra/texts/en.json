@@ -451,6 +451,8 @@
  "item.observatory_frame.name": "Observatory Frame",
  "item.oil_lantern.description": "Glass held in lead, bronze and a small flame. Now you can work nights as well, congratulations.",
  "item.oil_lantern.name": "Hanging Lantern",
+ "item.old_drawing.description": "A sheet from a chest far from home. Bring it back, and your team learns something from it that nobody can research.",
+ "item.old_drawing.name": "Old Drawing",
  "item.open_hub.description": "Nothing in the way, so the machine runs faster. Nothing in the way of raiders either.",
  "item.open_hub.name": "Open Hub",
  "item.open_hub.price": "Raiders pull the key part out in half the time.",

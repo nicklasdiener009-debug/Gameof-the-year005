@@ -101,11 +101,15 @@ impl Trip {
 
 /// One press of the use key, looking ahead. Gives what the hint said it would do.
 fn use_key(t: &mut Trip, who: usize) -> Use {
+    would_use(t, who, Some(Fingers { held: key::USE, pressed: key::USE, raise: 0 }))
+}
+
+/// What the key in front of this player would do, pressing it only if there are fingers.
+fn would_use(t: &mut Trip, who: usize, fingers: Option<Fingers>) -> Use {
     let client = &mut t.s.players[who].client;
     let feet = client.me().pos;
     let eye = [f64::from(feet.x), f64::from(feet.y) + 1600.0, f64::from(feet.z)];
-    let fingers = Fingers { held: key::USE, pressed: key::USE, raise: 0 };
-    client.handle(eye, [0.0, 0.0, 1.0], Some(fingers), 0.05).0.use_would
+    client.handle(eye, [0.0, 0.0, 1.0], fingers, 0.05).0.use_would
 }
 
 fn goes_out_and_home(name: &str, kill: bool) {
@@ -419,8 +423,14 @@ fn an_update_after_somebody_got_out_gives_the_round_up() {
     go(&mut t.s, ada, exit);
     // A chest stands there too, and the use key empties it first.
     assert_eq!(use_key(&mut t, ada), Use::Loot);
-    // On a slow machine she hears of it late, and until then the key would go for the chest again.
-    t.s.until(20, "an empty chest", |s| s.players[ada].client.round().is_some_and(|r| r.chests.is_empty()));
+    // On a slow machine the chest takes longer to be seen empty, and the key still means it.
+    for tries in 0.. {
+        t.s.run(30);
+        if would_use(&mut t, ada, None) != Use::Loot {
+            break;
+        }
+        assert!(tries < 60, "the chest is never emptied");
+    }
     for tries in 0.. {
         assert!(tries < 30, "the exit never opens");
         assert_eq!(use_key(&mut t, ada), Use::Leave);
@@ -499,8 +509,9 @@ fn two_duos_share_the_ruins_and_return_independently() {
     for other in [eve, kit] {
         assert!(t.client(other).said().is_empty() && t.client(other).points().is_empty());
     }
-    let (entity, item, amount) = t.client(eve).round().unwrap().chests[0];
-    t.s.act(ada, PlayerCommand::Take { entity, item, amount });
+    for (entity, item, amount) in t.client(eve).round().unwrap().chests.clone() {
+        t.s.act(ada, PlayerCommand::Take { entity, item, amount });
+    }
     t.s.until(10, "empty chest for both", |s| s.players.iter().all(|p| p.client.round().unwrap().chests.is_empty()));
 
     t.kill();

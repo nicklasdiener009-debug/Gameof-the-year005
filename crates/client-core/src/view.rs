@@ -836,6 +836,31 @@ impl View {
         ff_players::Bag::with_slots(self.slots.clone()).add(&self.content, items).map(|_| vec![])
     }
 
+    /// What lies in the chest of an expedition within reach. The server tells of the chests around; the land says where
+    /// each stands.
+    pub(crate) fn chest_near(&self) -> Vec<(EntityId, ItemId, u32)> {
+        let chests = || self.round.iter().flat_map(|r| &r.chests);
+        let near = chests().map(|c| c.0).find(|chest| {
+            let spot = (chest.0 as usize).checked_sub(1).and_then(|n| self.land.blocks().spots.get(n));
+            spot.is_some_and(|s| s.pos.distance(self.walker.pos) <= HAND_REACH_MM)
+        });
+        chests().filter(|c| Some(c.0) == near).copied().collect()
+    }
+
+    /// The wishes that take it, as far as the bag has room.
+    pub(crate) fn loot_near(&self) -> Vec<PlayerCommand> {
+        let mut bag = ff_players::Bag::with_slots(self.slots.clone());
+        let mut all = vec![];
+        for (entity, item, amount) in self.chest_near() {
+            let rest = bag.fill(&self.content, &[Stack { item, amount }]);
+            let left = rest.map_or(amount, |r| r.iter().map(|s| s.amount).sum());
+            if left < amount {
+                all.push(PlayerCommand::Take { entity, item, amount: amount - left });
+            }
+        }
+        all
+    }
+
     /// A limit from the balance.
     fn most(&self, id: &str) -> usize {
         self.content.balance.get(id).map_or(0, |n| *n as usize)

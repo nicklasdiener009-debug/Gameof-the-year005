@@ -690,7 +690,7 @@ impl Guest {
             self.empty_chests.clone_from(&empty);
             out.push(ServerMessage::EmptyChests { at: empty });
         }
-        let round = round_news(game, me, self.player);
+        let round = round_news(game, self.player);
         if round != self.round_told {
             out.extend(round.clone());
             self.round_told = round;
@@ -1108,11 +1108,11 @@ impl Guest {
 }
 
 /// Only in a round, and only for somebody who is inside.
-fn round_news(game: &Game, me: &Player, player: PlayerId) -> Option<ServerMessage> {
+fn round_news(game: &Game, player: PlayerId) -> Option<ServerMessage> {
     let world = &game.world;
     let round = world.round().filter(|r| r.pocket(player).is_some())?;
     let steps = |tick: u64| tick.saturating_mul(STEPS_PER_TICK);
-    let near = world.chests().filter(|(_, spot, _)| spot.pos.within(me.pos, CHESTS_MM));
+    let near = world.chests(player, CHESTS_MM);
     Some(ServerMessage::Round {
         exits_open: steps(world.exits_open()?),
         ends: steps(round.ends()),
