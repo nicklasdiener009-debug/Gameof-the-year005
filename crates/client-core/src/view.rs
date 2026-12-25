@@ -313,6 +313,9 @@ pub struct View {
     /// All in sight, the own one included.
     pub vehicles: Vec<Vehicle>,
     pub carts: Vec<Cart>,
+    /// Where the pictures have the carts, trains and barges: feet in millimetres and heading. They are
+    /// drawn a little behind their news, and who rides along is shown with what is seen.
+    pub drawn_carts: BTreeMap<EntityId, ([f64; 3], u16)>,
     /// The game in the wild that is near.
     pub animals: Vec<Animal>,
     /// Of the own team.
@@ -395,6 +398,7 @@ impl View {
             does: BodyNews::nothing(PlayerId(0)),
             others: vec![],
             carts: vec![],
+            drawn_carts: BTreeMap::new(),
             routes: BTreeMap::new(),
             offers: BTreeMap::new(),
             parcels: BTreeMap::new(),
@@ -470,11 +474,30 @@ impl View {
     /// Where the own seat on a cart is drawn: with the cart, not where the last news put us.
     fn seat(&self) -> Option<[f64; 3]> {
         let ride = self.walker.riding?;
-        let back = f64::from(ff_animals::SEAT_MM) * f64::from(ride.seat?);
-        let cart = self.carts.iter().find(|c| c.entity == ride.entity)?;
-        let (sin, cos) = (f64::from(cart.heading) / 65536.0 * std::f64::consts::TAU).sin_cos();
-        let [x, y, z] = cart.feet;
-        Some([x - sin * back, y + f64::from(ff_animals::DECK_MM), z - cos * back])
+        let (feet, heading) = self.cart_drawn(self.carts.iter().find(|c| c.entity == ride.entity)?);
+        Some(on_deck(feet, heading, ride.seat?.into()))
+    }
+
+    fn cart_drawn(&self, cart: &Cart) -> ([f64; 3], u16) {
+        self.drawn_carts.get(&cart.entity).copied().unwrap_or((cart.feet, cart.heading))
+    }
+
+    /// The server puts who rides along on the seats its cart has by the news. They are moved to the
+    /// same seat of the cart as it is drawn. Deck height tells them from who stands beside it.
+    pub(crate) fn seat_others(&mut self) {
+        let own = self.carts.iter().filter(|c| c.team == self.team);
+        let carts: Vec<_> = own.map(|c| (c.feet, c.heading, self.cart_drawn(c))).collect();
+        for other in self.others.iter_mut().filter(|o| o.team == self.team) {
+            let at = other.feet;
+            let seat = carts.iter().find_map(|&(feet, heading, drawn)| {
+                let near = |seat: &u16| {
+                    let s = on_deck(feet, heading, (*seat).into());
+                    (s[0] - at[0]).hypot(s[2] - at[2]) < 400.0 && (s[1] - at[1]).abs() < 400.0
+                };
+                (0..ff_animals::SEATS as u16).find(near).map(|seat| on_deck(drawn.0, drawn.1, seat.into()))
+            });
+            other.feet = seat.unwrap_or(at);
+        }
     }
 
     pub fn me(&self) -> Me {
@@ -1328,6 +1351,13 @@ fn standing(end: ff_hands::End) -> Option<EntityId> {
         ff_hands::End::Thing(port) => Some(port.entity),
         ff_hands::End::Part(..) => None,
     }
+}
+
+/// A seat of a cart that stands at `feet`, one behind the other.
+fn on_deck([x, y, z]: [f64; 3], heading: u16, seat: u32) -> [f64; 3] {
+    let back = f64::from(ff_animals::SEAT_MM) * f64::from(seat);
+    let (sin, cos) = (f64::from(heading) / 65536.0 * std::f64::consts::TAU).sin_cos();
+    [x - sin * back, y + f64::from(ff_animals::DECK_MM), z - cos * back]
 }
 
 #[cfg(test)]

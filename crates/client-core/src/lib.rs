@@ -619,6 +619,13 @@ impl Client {
         &self.view.carts
     }
 
+    /// Where the last picture has them, the horse before its cart: feet in metres, heading in radians.
+    pub fn set_drawn_carts(&mut self, drawn: impl Iterator<Item = (EntityId, [f32; 3], f32)>) {
+        let turns = |turn: f32| (f64::from(turn) / std::f64::consts::TAU * 65536.0) as i32 as u16;
+        let mm = |at: [f32; 3]| at.map(|m| f64::from(m) * 1000.0);
+        self.view.drawn_carts = drawn.map(|(entity, at, turn)| (entity, (mm(at), turns(turn)))).collect();
+    }
+
     /// Where one of them drives, with the tick it is at each point; nothing in a game without them.
     pub fn cart_way(&self, cart: EntityId) -> &[(u64, Pos)] {
         match &self.source {
