@@ -40,3 +40,5 @@
 **2026-12-23, more music for special moments, not more often.** Each extraction map has its own piece, the menu and the night a second one. New cues mark the way home with or without the haul and something rare that is ours. When the great clock runs, a piece of 46 seconds plays with its twelve strokes, once in a world. Guards that hunt bring the drums of a raid.
 
 **2026-12-24, every defence rings its own alarm.** Geese, dogs and the clockwork guard had rung the hub bell, and spike bed, snare and portcullis a tripwire. Each is now told apart by what stands there, another's bare hands are heard winding up, and rain that falls as snow is silent.
+
+**2026-12-26, raiders hear how their raid went.** The won or lost cue plays when the raid's report comes in: won if anything came home. A team that was raided in the same hour keeps the defender's cue only.
