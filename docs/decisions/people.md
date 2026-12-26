@@ -91,3 +91,5 @@ way at once, which keeps them the same for everybody; the picture lets them walk
 rounds and lies down: a sheep on its knees first, a goose straight down, a dog sits, then lies and lays its head down. A dog
 that lies sits up when somebody comes near. `FFBeast::Seen::Rest` is 0 on its feet, 0.5 halfway and 1 down; `LiesOf` holds
 the two poses of each kind, and getting up is the same way back. Up again, sheep and dogs shake themselves.
+
+**2026-12-26, a wolf of its own.** The wolf is made like the other animals (`beast_wolf.glb` in the pack `people-1`): longer in the leg than the dog, with a ruff of carved locks, pale cheeks and legs, a dark back and yellow eyes. It carries its tail low, never wags it, and does not graze while it stands. Hounds are the dog of the kennel.

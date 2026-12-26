@@ -40,7 +40,8 @@ namespace
 	const FPlain Plain[] = {
 		{{150.0, 45.0, 130.0}, {.32f, .17f, .06f}}, {{150.0, 45.0, 120.0}, {.32f, .17f, .06f}}, {{120.0, 45.0, 80.0}, {.08f, .05f, .035f}}, {{45.0, 18.0, 28.0}, {.45f, .36f, .24f}},
 		{{110.0, 50.0, 80.0}, {.62f, .58f, .48f}}, {{100.0, 32.0, 65.0}, {.30f, .18f, .08f}}, {{55.0, 26.0, 50.0}, {.40f, .37f, .33f}},
-		{{230.0, 65.0, 160.0}, {.13f, .05f, .02f}}, {{230.0, 70.0, 160.0}, {.05f, .025f, .015f}}};
+		{{230.0, 65.0, 160.0}, {.13f, .05f, .02f}}, {{230.0, 70.0, 160.0}, {.05f, .025f, .015f}},
+		{{140.0, 36.0, 90.0}, {.20f, .19f, .17f}}};
 	static_assert(UE_ARRAY_COUNT(Plain) == int32(FFBeast::Kind::Many));
 
 	int32 InYard(Kind What) { return int32(What == Kind::Sheep ? FFBeast::Kind::Sheep : What == Kind::Goose ? FFBeast::Kind::Goose : FFBeast::Kind::Dog); }
@@ -437,11 +438,9 @@ void AFFAnimals::DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time)
 			// Of fifteen in a row six deer are a herd and three boar a family (crates/world/src/wild.rs): one stag, and young ones.
 			const uint32 Place = Is.id % 15;
 			const bool bYoung = Place == 6 || Place == 11 || Place == 12;
-			// A wolf (3) is a large dog until it has a model of its own.
-			const bool bWolf = Is.kind == 3;
 			const bool bHound = Is.kind == 4;
-			const FFBeast::Kind Which = Is.kind == 1 ? FFBeast::Kind::Boar : Is.kind == 2 ? FFBeast::Kind::Hare : bWolf || bHound ? FFBeast::Kind::Dog : Place == 0 ? FFBeast::Kind::Stag : FFBeast::Kind::Hind;
-			Make(One.Beast, int32(Which), Is.id, bWolf ? 1.45 : (bHound ? 1.0 : bYoung ? 0.76 : 0.94) + 0.12 * FFAnimal::Chance(Is.id, 3, 7));
+			const FFBeast::Kind Which = Is.kind == 1 ? FFBeast::Kind::Boar : Is.kind == 2 ? FFBeast::Kind::Hare : Is.kind == 3 ? FFBeast::Kind::Wolf : bHound ? FFBeast::Kind::Dog : Place == 0 ? FFBeast::Kind::Stag : FFBeast::Kind::Hind;
+			Make(One.Beast, int32(Which), Is.id, (bHound || Is.kind == 3 ? 0.96 : bYoung ? 0.76 : 0.94) + 0.12 * FFAnimal::Chance(Is.id, 3, 7));
 			// A hound has just left the nearest kennel, and one dog fewer lies there.
 			One.bHound = bHound;
 			One.Kennel = bHound ? NearestKennel(At) : 0;
@@ -459,7 +458,8 @@ void AFFAnimals::DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time)
 		}
 		const double Away = FVector::Dist(At, Eyes);
 		One.bAlert = !bMoves && Away < Notices * (One.bAlert ? 1.15 : 1.0);
-		Move(One.Beast, At, One.Yaw, Time, bMoves || Is.fleeing ? 0.f : 1.f, One.bAlert, Yaw(FVector2D(Eyes - At)), false, true);
+		// Whoever hunts does not graze.
+		Move(One.Beast, At, One.Yaw, Time, bMoves || Is.fleeing || Is.kind >= 3 ? 0.f : 1.f, One.bAlert, Yaw(FVector2D(Eyes - At)), false, true);
 	}
 	for (auto One = In->Wild.CreateIterator(); One; ++One)
 	{

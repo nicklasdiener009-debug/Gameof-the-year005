@@ -4,7 +4,7 @@ namespace FFBeast
 {
 	using namespace FFPerson;
 
-	const char* const Names[int(Kind::Many)] = {"stag", "hind", "boar", "hare", "sheep", "dog", "goose", "ride_horse", "cart_horse"};
+	const char* const Names[int(Kind::Many)] = {"stag", "hind", "boar", "hare", "sheep", "dog", "goose", "ride_horse", "cart_horse", "wolf"};
 
 	namespace
 	{
@@ -29,6 +29,7 @@ namespace FFBeast
 			case Kind::Hare: return {1.35f, 0.32f, 0.30f, {1.15f, 0.35f, -0.70f}, 0.45f, 0.32f, true};
 			case Kind::Sheep: return {0.95f, 0.06f, 0.08f, {1.20f, 0.30f, -0.80f}, 0.15f, 0.40f, false};
 			case Kind::Dog: return {1.05f, 0.18f, 0.12f, {1.15f, 0.35f, -0.80f}, 0.15f, 0.24f, false};
+			case Kind::Wolf: return {1.10f, 0.20f, 0.11f, {1.15f, 0.35f, -0.80f}, 0.10f, 0.22f, false};
 			case Kind::RidingHorse: case Kind::CartHorse: return {What == Kind::CartHorse ? 0.92f : 1.f, 0.05f, 0.11f, {1.30f, 0.30f, -0.75f}, 0.14f, 0.27f, false};
 			default: return {0.95f, 0.f, 0.16f, {1.15f, 1.05f, -0.35f}, 0.12f, 0.42f, false};
 			}
@@ -41,7 +42,7 @@ namespace FFBeast
 		{
 			switch (What)
 			{
-			case Kind::Dog: return {{0.0f, 0.36f, {0.075f, 0, 0.10f, 0}, {0.24f, 0, 1.45f, 0}, 1.45f}, {0.30f, 0.33f, {0.235f, -0.02f, 1.50f, 0}, {0.13f, 0, 1.50f, 0}, 0.95f}, 1.8f};
+			case Kind::Dog: case Kind::Wolf: return {{0.0f, 0.36f, {0.075f, 0, 0.10f, 0}, {0.24f, 0, 1.45f, 0}, 1.45f}, {0.30f, 0.33f, {0.235f, -0.02f, 1.50f, 0}, {0.13f, 0, 1.50f, 0}, 0.95f}, 1.8f};
 			case Kind::Goose: return {{0.08f, 0.08f, {}, {0.01f, 0, 0.7f, 0}, 0}, {0.178f, 0.178f, {}, {0.02f, 0, 1.45f, 0}, 0}, 1.3f};
 			default: return {{0.26f, 0.05f, {-0.065f, -0.015f, -1.50f, 1.4f}, {0, 0, 0.1f, 0}, 0}, {0.27f, 0.27f, {-0.065f, -0.015f, -1.50f, 1.4f}, {0.155f, 0, 1.45f, 0}, 0.2f}, 2.4f};
 			}
@@ -412,7 +413,7 @@ namespace FFBeast
 		{
 			const bool bDog = K == Kind::Dog, bDeer = K == Kind::Stag || K == Kind::Hind;
 			const float Wag = bDog ? (W.bAlert ? 0.55f : 0.16f) * std::sin(Clock * 13) : 0.45f * std::pow(std::max(0.f, Wander(20, 1.6f)), 3.f) * std::sin(Clock * 17);
-			const float Lifts = bDeer ? 1.2f * std::max(Gallop, Wakes.At * 0.6f) : bDog ? 0.55f * std::max(Go, Wakes.At) : K == Kind::Boar ? 1.3f * Gallop : K == Kind::RidingHorse || K == Kind::CartHorse ? 0.10f * Go + 0.55f * Gallop : 0.15f * Gallop;
+			const float Lifts = bDeer ? 1.2f * std::max(Gallop, Wakes.At * 0.6f) : bDog ? 0.55f * std::max(Go, Wakes.At) : K == Kind::Wolf ? 0.35f * Go + 0.35f * Gallop : K == Kind::Boar ? 1.3f * Gallop : K == Kind::RidingHorse || K == Kind::CartHorse ? 0.10f * Go + 0.55f * Gallop : 0.15f * Gallop;
 			const Quat Swings = Yawed(Wag * (1 - Limp)) * Nod(Lifts * (1 - Limp) * (1 - 0.6f * std::min(1.f, Rest * 2)) + Rested(0, Rests.Half.Tail, Rests.Low.Tail));
 			const int P = F.Bones[B].Parent;
 			Now[B] = Now[P] * Place{Swings, F.Bones[B].At - F.Bones[P].At};
