@@ -153,10 +153,18 @@ fn a_kept_server_comes_back() {
     let port = std::net::UdpSocket::bind("0.0.0.0:0").unwrap().local_addr().unwrap().port();
     std::fs::write(own("settings.txt"), format!("name = Kept\nport = {port}\nfound-at = localhost:{port}\n")).unwrap();
 
+    // Ends with the test, also when that fails.
+    struct Running(std::process::Child);
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
     let start = || {
         let _ = std::fs::remove_file(own("invitation.txt"));
         let mut call = Command::new(env!("CARGO_BIN_EXE_ff-server"));
-        let running = call.arg("keep").arg(&folder.0).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let running = Running(call.arg("keep").arg(&folder.0).stdout(std::process::Stdio::null()).spawn().unwrap());
         for _ in 0..600 {
             std::thread::sleep(std::time::Duration::from_millis(50));
             // Written whole or not at all.
@@ -168,11 +176,10 @@ fn a_kept_server_comes_back() {
         panic!("it never opened");
     };
     let copies = || std::fs::read_dir(own("copies")).map_or(0, Iterator::count);
-    let (mut running, line) = start();
+    let (running, line) = start();
     assert_eq!(copies(), 0, "nothing to copy yet");
-    running.kill().unwrap();
-    running.wait().unwrap();
-    let (mut running, again) = start();
+    drop(running);
+    let (running, again) = start();
     assert_eq!(line, again, "friends come in with the same line");
     assert_eq!(copies(), 1);
     let map = Arc::new(ff_terrain::Map::test_map(&content));
@@ -187,8 +194,7 @@ fn a_kept_server_comes_back() {
         }
     }
     assert_eq!(client.state(), &ff_client_core::State::Playing);
-    running.kill().unwrap();
-    running.wait().unwrap();
+    drop(running);
 
     // It needs its owner, and says so with a code of its own.
     std::fs::write(own("settings.txt"), "port = many").unwrap();

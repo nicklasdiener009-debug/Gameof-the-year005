@@ -28,7 +28,7 @@ Wants=network-online.target
 
 [Service]
 User=$owner
-WorkingDirectory="$folder"
+WorkingDirectory=$folder
 ExecStart="$folder/ff-server" keep "$folder"
 Restart=always
 RestartSec=5
