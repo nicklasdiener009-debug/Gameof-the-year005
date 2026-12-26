@@ -135,6 +135,11 @@ impl Screens {
         let open = self.all.open(&self.game.unlocked).recipes;
         let recipe = self.all.recipes.values().find(|r| r.by_hand && r.main() == item && open.contains(&r.id));
         let (Some(recipe), false, true) = (recipe, raw, deep > 0) else {
+            // Not for the hands: a new player is told which machine makes it.
+            let made = self.all.recipes.values().find(|r| !r.alternate && r.main() == item && open.contains(&r.id));
+            if let (false, Some(machine)) = (raw, made.and_then(|r| r.machines.first())) {
+                return json!({"say": "hint.in_machine", "item": item, "n": n, "machine": machine});
+            }
             let plain = json!({"say": if raw { "hint.gather" } else { "hint.missing" }, "item": item, "n": n});
             let Some(resource) = self.resource_of(item).filter(|_| raw) else { return plain };
             return self.lead(json!({"say": "hint.gather_at", "item": item, "n": n, "resource": resource}), item);
@@ -290,6 +295,26 @@ mod tests {
             (&json!("hint.join"), &json!("shaft_1"), &json!("shaping_bench"))
         );
         assert_eq!(hint(json!([]), json!([{"entity": 1, "machine": "horse_mill"}]), join)["for"], "shaping_bench");
+    }
+
+    /// In the order of the path, with every lesson so far open: nothing is just "missing".
+    #[test]
+    fn what_hands_cannot_make_names_its_machine() {
+        let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+        let lessons = Catalogue::load(&content, "en").unwrap().lessons;
+        let mut open = vec![];
+        let mut named = 0;
+        for l in lessons.iter().take(16) {
+            open.push(l.unlock.clone());
+            let game: Game = serde_json::from_value(json!({"stage": "settlement", "unlocked": open})).unwrap();
+            let s = Screens::new(Catalogue::load(&content, "en").unwrap(), game);
+            for c in l.tasks.iter().flat_map(|t| &t.done_when) {
+                let h = s.hint(c);
+                assert_ne!(h["say"], "hint.missing", "{}: {h}", l.unlock);
+                named += u32::from(h["say"] == "hint.in_machine");
+            }
+        }
+        assert!(named > 0);
     }
 
     /// Whatever the lessons ask, there is a step for it from the very beginning.

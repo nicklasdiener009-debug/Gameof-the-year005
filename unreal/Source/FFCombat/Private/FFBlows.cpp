@@ -128,22 +128,24 @@ void AFFBlows::Meet(const FfFrame& Frame, const FfBlow& Blow)
 	}
 	const FfSword* By = SwordOf(Fights, Blow.by);
 	const FfSword* Who = SwordOf(Fights, Blow.who);
+	// Sparks and dust fly when a strike lands on this screen. What the word on it adds later is blood and the gold of a parry.
+	const uint32 What = Blow.what != FF_TOUCHED ? Blow.what : Blow.part >= 0 ? FF_STRUCK : FF_BLOCKED_BLOW;
 	// From whoever strikes to where it met.
 	FVector Way = By ? At - FFPlace::Vector(By->feet) : FVector::UpVector;
 	Way.Z = 0.0;
 	Way = Way.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
-	switch (Blow.what)
+	switch (What)
 	{
 	case FF_STRUCK:
 	{
 		const uint32 Armour = Worn(Who, Blow.part);
 		// Mail and plate throw sparks. How hard strangers strike each other is not told.
-		if (Armour >= 2)
+		if (!Blow.felt && Armour >= 2)
 		{
 			Burst(At, -Way, Steel, 14, 260.f, 0.9f);
 			Light(At, Steel, 12.f);
 		}
-		else
+		else if (!Blow.felt)
 		{
 			Burst(At, Way, Dust, 12, 130.f, 1.0f);
 		}
@@ -157,6 +159,10 @@ void AFFBlows::Meet(const FfFrame& Frame, const FfBlow& Blow)
 	case FF_BLOCKED_BLOW:
 	case FF_CLASHED:
 	{
+		if (Blow.felt)
+		{
+			break;
+		}
 		const bool bSoft = By && By->weapon == 4;
 		Burst(At, -Way, bSoft ? Dust : Steel, bSoft ? 8 : 26, bSoft ? 110.f : 330.f, 1.0f);
 		if (!bSoft)

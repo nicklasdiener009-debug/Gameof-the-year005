@@ -459,7 +459,11 @@ enum {
     FF_CHANTING = 8,   /* by, at: a spell is being called */
     FF_SPELL_AIMED = 9, /* by, at: a mark lies; part is the spell, 0 to 2 */
     FF_SPELL_BURST = 10, /* by, at; who is how many it met, part the spell */
-    FF_SPELL_BROKEN = 11 /* by, at: the call is lost */
+    FF_SPELL_BROKEN = 11, /* by, at: the call is lost */
+    FF_TOUCHED = 12    /* by, who, part (-1: the guard), at: a strike of or against the player meets something on
+                        * this screen, once a strike. The word on what it did, FF_STRUCK, FF_BLOCKED_BLOW or
+                        * FF_PARRIED, follows a good moment later, or never if it missed after all. Only for what is
+                        * felt at once: sparks, sounds, the arm that sticks */
 };
 
 typedef struct FfBlow {
@@ -469,7 +473,7 @@ typedef struct FfBlow {
     int32_t part;  /* 0 head, 1 chest, 2 belly, 3 left and 4 right arm, 5 left and 6 right leg, or -1 */
     float damage;  /* in points; a whole life has 100. 0 when a blow only pushes,
                     * and for a blow between others: how badly they are hurt is not told */
-    uint32_t reserved;
+    uint32_t felt; /* 1: FF_TOUCHED has shown this blow already, and as what it turned out to be */
     FfPoint at;
 } FfBlow;
 
@@ -509,6 +513,8 @@ typedef struct FfFights {
     float strike_breath;   /* what the next strike or shot takes of it, 0 without a weapon */
     float hold_least;      /* bow or staff: seconds of holding after which it can be let go, else 0 */
     float hold_most;       /* and after which it gives the most: a steady arrow, a wider spell */
+    float answer;          /* for so many seconds more the next strike is a quick one: after a parry, or a punch that landed */
+    uint32_t reserved;
 } FfFights;
 
 /* A very rare find that is foretold, lies somewhere, or was opened and is not yet empty. One
@@ -940,7 +946,7 @@ typedef struct FfLook {
     int32_t why;      /* FF_OK, or why it can't be done */
     const FfStack *cost; /* of all of it, also when it can't be done */
     size_t cost_count;
-    const uint32_t *marked;
+    const uint32_t *marked; /* of FF_GHOST_SECTION: what moves, where it still stands. Empty for a copy */
     size_t marked_count;
     const FfPiece *pieces; /* of FF_GHOST_SECTION: where everything would stand. `pos` and `turn` are its middle */
     size_t piece_count;
@@ -956,12 +962,14 @@ enum {
     FF_KEY_PLACE = 1,
     FF_KEY_REMOVE = 2,     /* held: takes away what is looked at; pressed shortly: FF_KEY_PLACE does, held */
     FF_KEY_MANY = 4,       /* while taking away: adds what is looked at to what goes together. While placing: no belts
-                            * or shafts come along by themselves */
+                            * or shafts come along by themselves. While drawing a belt: the same one for every
+                            * pair of the row. With FF_KEY_SAME: picks up what is looked at, to move it */
     FF_KEY_TURN = 8, FF_KEY_TURN_BACK = 16, /* a quarter */
     FF_KEY_GRID = 32,      /* the fine grid, on or off */
     FF_KEY_BACK = 64,      /* one step back, at last with empty hands */
     FF_KEY_KEEP = 128,     /* the ghost stays where it is, or follows the look again */
-    FF_KEY_SAME = 256,     /* takes the same in hand as what is looked at; while taking away: only that kind goes */
+    FF_KEY_SAME = 256,     /* takes the same in hand as what is looked at; while taking away: only that kind goes;
+                            * while copying: picks up all that is chosen, to set it down elsewhere */
     FF_KEY_USE = 512,      /* with empty hands: FF_FELT_USES */
     FF_KEY_RIGHT = 1024, FF_KEY_LEFT = 2048, FF_KEY_AWAY = 4096, FF_KEY_NEAR = 8192, /* move a kept ghost */
     FF_KEY_COPY = 16384,   /* then a click copies one thing, a pull all in an area; with FF_KEY_MANY more can follow */
@@ -992,7 +1000,8 @@ enum {
     FF_FELT_FINE = 6,    /* on: the grid is fine now */
     FF_FELT_ONLY_SAME = 7, /* on: only one kind is taken away now */
     FF_FELT_COPIED = 8,  /* on: how many pieces are in hand now */
-    FF_FELT_UNDONE = 9, FF_FELT_REDONE = 10 /* on: 0 when there was no step */
+    FF_FELT_UNDONE = 9, FF_FELT_REDONE = 10, /* on: 0 when there was no step */
+    FF_FELT_PICKED_UP = 11 /* on: how many pieces are in hand now, to be set down elsewhere */
 };
 
 typedef struct FfFelt {

@@ -437,6 +437,14 @@ impl Online {
         self.fights.breath()
     }
 
+    pub(crate) fn take_touches(&mut self) -> Vec<crate::Touch> {
+        self.fights.take_touches()
+    }
+
+    pub(crate) fn quick_for(&self) -> f32 {
+        self.fights.quick_for()
+    }
+
     pub(crate) fn holds(&self) -> (f32, f32) {
         self.fights.holds()
     }
@@ -1051,7 +1059,7 @@ impl Online {
         again.knack = view.walker.knack;
         for a in &mut self.ahead {
             let swing = with_sword(&a.input);
-            self.fights.step(&mut again, (&view.land, &view.building), &swing);
+            self.fights.step(&mut again, (&view.land, &view.building), &swing, None);
             (a.pos, a.motion, a.ride, a.fighter) = (again.pos, again.motion, None, self.fights.own().copied());
         }
         if self.ahead.is_empty() {
@@ -1068,6 +1076,7 @@ impl Online {
         let swing = view.swing.map(|s| Swing { number, seen, buttons: s.buttons | pressed, ..s });
         let lies = view.lies();
         let silent = self.is_silent();
+        let me = view.player;
         let View { walker, land, building, look_up, .. } = view;
         if self.fights.is_armed() {
             let swing = swing.unwrap_or_else(|| {
@@ -1079,7 +1088,7 @@ impl Online {
             let swing = if silent { Swing { right: 0, forward: 0, ..swing } } else { swing };
             self.held = walker.input;
             walker.input.jump = false;
-            self.fights.step(walker, (land, building), &swing);
+            self.fights.step(walker, (land, building), &swing, me);
             return Stride::Fight(swing);
         }
         let wanted = walker.input;
