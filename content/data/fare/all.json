@@ -1,4 +1,8 @@
 [
+  {"id": "wild_mushroom", "heal_pct": 115, "walk_pct": 97},
+  {"id": "blackberries", "breath_pct": 110, "heal_pct": 90},
+  {"id": "hazelnuts", "walk_pct": 104, "knock_pct": 105},
+  {"id": "bird_eggs", "hand_pct": 110, "breath_pct": 95},
   {"id": "barley_bread", "breath_pct": 120, "heal_pct": 75},
   {"id": "barley_pottage", "heal_pct": 150, "walk_pct": 95},
   {"id": "smoked_meat", "heal_pct": 125, "knock_pct": 80, "walk_pct": 97},

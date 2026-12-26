@@ -9,9 +9,9 @@ use serde_json::{json, Map, Value};
 
 /// What can stand in a row that is turned from one to the next.
 enum Choice {
-    /// Numbers with a text of their own each: `settings.<name>.<number>`.
-    Named(&'static [i64]),
-    /// Numbers in this text; the first one, which has its own, leaves it to the game.
+    /// Numbers with a text of their own each: this and ".<number>".
+    Named(&'static [i64], &'static str),
+    /// Numbers in this text, unless `settings.<name>.<number>` says it in words.
     Counted(&'static [i64], &'static str),
     /// The words in the list that the engine passes in under this name.
     Given(&'static str),
@@ -31,7 +31,7 @@ const fn on_off(name: &'static str) -> Row {
     Row { name, choice: None }
 }
 
-const LEVELS: Choice = Choice::Named(&[-1, 0, 1, 2]);
+const LEVELS: Choice = Choice::Named(&[-1, 0, 1, 2], "settings.part");
 
 const SCREEN: &[Row] = &[
     on_off("fullscreen"),
@@ -44,10 +44,15 @@ const SCREEN: &[Row] = &[
     on_off("vsync"),
     row("cap", Choice::Counted(&[0, 30, 40, 60, 75, 90, 120, 144, 165, 240], "settings.per_second")),
     on_off("counter"),
+    row(
+        "brightness",
+        Choice::Counted(&[50, 60, 70, 80, 90, 95, 100, 105, 110, 120, 130, 140, 150], "settings.percent"),
+    ),
+    row("colour_blind", Choice::Named(&[0, 1, 2, 3], "settings.colours")),
 ];
 
 const DETAIL: &[Row] = &[
-    row("quality", LEVELS),
+    row("quality", Choice::Named(&[-1, 0, 1, 2], "settings.quality")),
     row("shadows", LEVELS),
     row("light", LEVELS),
     row("reflections", LEVELS),
@@ -116,16 +121,13 @@ fn turn(ui: &mut Ui, kit: &Kit, row: &Row, given: Option<&Value>, now: &mut Valu
         return clicked;
     };
     let all: Vec<(Value, String)> = match choice {
-        Choice::Named(numbers) => {
-            let of = if row.name == "quality" { "settings.quality" } else { "settings.part" };
-            numbers.iter().map(|n| (json!(n), kit.say(&format!("{of}.{n}")))).collect()
-        }
+        Choice::Named(numbers, of) => numbers.iter().map(|n| (json!(n), kit.say(&format!("{of}.{n}")))).collect(),
         Choice::Counted(numbers, unit) => numbers
             .iter()
-            .enumerate()
-            .map(|(i, n)| {
-                let words = if i == 0 {
-                    kit.say(&format!("settings.{}.{n}", row.name))
+            .map(|n| {
+                let own = format!("settings.{}.{n}", row.name);
+                let words = if kit.words.knows(&own) {
+                    kit.say(&own)
                 } else {
                     kit.words.with(unit, &[("n", &kit.words.number(*n as f64, 0))])
                 };

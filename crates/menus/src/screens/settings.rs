@@ -48,6 +48,7 @@ const KNOBS: [(&str, &[Knob]); 3] = [
             range("around", 0.0, 100.0, 5.0, "settings.percent"),
             range("interface", 0.0, 100.0, 5.0, "settings.percent"),
             range("music", 0.0, 100.0, 5.0, "settings.percent"),
+            range("subtitles", 0.0, 1.0, 1.0, "settings.on_off"),
         ],
     ),
     (
@@ -119,6 +120,7 @@ const KEYS: [(&str, &[&str]); 3] = [
             "weapon",
             "go_home",
             "call_horse",
+            "photo",
             "bag",
             "map",
             "chat",
@@ -302,7 +304,13 @@ fn turn(ui: &mut Ui, kit: &Kit, knob: &Knob, now: &mut Value) -> bool {
     let p = ui.painter();
     let near = r.hovered() || r.has_focus() || r.is_pointer_button_down_on();
     kit.write(p, on.min + vec2(0.0, 12.0), Align2::LEFT_CENTER, &words, BODY, TEXT, Weight::Regular);
-    let number = kit.words.with(range.unit, &[("n", &kit.words.number(new, 0))]);
+    // Numbers with a name of their own, such as the kinds of quality.
+    let named = format!("{}.{}", range.unit, new as i64);
+    let number = if kit.words.knows(&named) {
+        kit.say(&named)
+    } else {
+        kit.words.with(range.unit, &[("n", &kit.words.number(new, 0))])
+    };
     kit.write(p, on.right_top() + vec2(0.0, 12.0), Align2::RIGHT_CENTER, &number, BODY, HEAD, Weight::Bold);
     let part = (((new - range.low) / (range.high - range.low)) as f32).clamp(0.0, 1.0);
     fine::lever(p, rail, part, 1.0, near);

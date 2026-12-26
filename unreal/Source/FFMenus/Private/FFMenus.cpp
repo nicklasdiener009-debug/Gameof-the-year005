@@ -5,6 +5,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Dom/JsonObject.h"
 #include "GenericPlatform/GenericApplication.h"
 #include "HAL/IConsoleManager.h"
@@ -71,6 +72,11 @@ namespace
 		{TEXT("ease"), 0.0, 1.0, TEXT("ff.Adapt"), 1.0, 1.0, true, true},
 		{TEXT("vsync"), 0.0, 1.0, TEXT("r.VSync"), 1.0, 1.0, true, true, true},
 		{TEXT("cap"), 0.0, 240.0, TEXT("t.MaxFPS"), 0.0, 1.0, false, true, true},
+		{TEXT("brightness"), 50.0, 150.0, TEXT("ff.Brightness"), 100.0, 0.01, false, true},
+		// Off, then weak green, red and blue.
+		{TEXT("colour_blind"), 0.0, 3.0, TEXT("ff.ColourBlind"), 0.0, 1.0, false, true},
+		// The library shows them itself.
+		{TEXT("subtitles"), 0.0, 1.0, nullptr, 0.0, 1.0},
 		// The library counts and shows it.
 		{TEXT("counter"), 0.0, 1.0, nullptr, 0.0, 1.0, true, true},
 	};
@@ -167,6 +173,25 @@ namespace
 		}
 	}
 
+	TAutoConsoleVariable<float> Brightness(TEXT("ff.Brightness"), 1.0f, TEXT("How bright the picture is; 1 is as made."));
+	TAutoConsoleVariable<int32> ColourBlind(TEXT("ff.ColourBlind"), 0, TEXT("Shifts colours: 0 off, 1 green, 2 red, 3 blue."));
+
+	void Brighten(IConsoleVariable* Variable)
+	{
+		if (GEngine)
+		{
+			GEngine->DisplayGamma = 2.2f * FMath::Clamp(Variable->GetFloat(), 0.5f, 1.5f);
+		}
+	}
+
+	void Recolour(IConsoleVariable* Variable)
+	{
+		const EColorVisionDeficiency Types[] = {EColorVisionDeficiency::NormalVision, EColorVisionDeficiency::Deuteranope,
+			EColorVisionDeficiency::Protanope, EColorVisionDeficiency::Tritanope};
+		const int32 Which = FMath::Clamp(Variable->GetInt(), 0, 3);
+		UWidgetBlueprintLibrary::SetColorVisionDeficiencyType(Types[Which], 1.0f, Which != 0, false);
+	}
+
 	void CarryOut(const FOwn& One, double Number)
 	{
 		if (One.bScreen && !IsPlayed())
@@ -241,6 +266,8 @@ void AFFMenus::BeginPlay()
 	Widget->OnNews = [this](const FString& News) { Hear(News); };
 	Window->AddViewportWidgetContent(Widget.ToSharedRef(), 10);
 
+	Brightness->SetOnChangedCallback(FConsoleVariableDelegate::CreateStatic(&Brighten));
+	ColourBlind->SetOnChangedCallback(FConsoleVariableDelegate::CreateStatic(&Recolour));
 	for (const FOwn& One : Owns)
 	{
 		// What nothing carries out isn't offered.
@@ -303,6 +330,14 @@ void AFFMenus::Hide()
 bool AFFMenus::IsOpen() const
 {
 	return Widget && Widget->IsOpen();
+}
+
+void AFFMenus::SetHidden(bool bHidden)
+{
+	if (Widget)
+	{
+		Widget->SetVisibility(bHidden ? EVisibility::Hidden : EVisibility::Visible);
+	}
 }
 
 void AFFMenus::Refuse(const FString& Why)

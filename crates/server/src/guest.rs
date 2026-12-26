@@ -13,9 +13,9 @@ use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
-    OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidAttack, RaidLoot, RaidNews, RaidReport,
-    RaidSight, Ride, RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen,
-    BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
+    OfferSeen, OrderNews, OwnBody, ParcelSeen, Placed, RaidAttack, RaidLoot, RaidNews, RaidReport, RaidSight, Ride,
+    RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
+    MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -240,7 +240,7 @@ pub struct Guest {
     /// What was last said in `Gear`.
     gear: [u8; 4],
     /// What was last said in `Pieces`.
-    pieces: Vec<PieceSeen>,
+    pieces: Vec<ff_api::Piece>,
 }
 
 /// The finds as a member of `team` learns of them.
@@ -694,8 +694,7 @@ impl Guest {
             self.gear = gear;
             out.push(ServerMessage::Gear { gear });
         }
-        let seen = |p: &ff_world::Piece| PieceSeen { item: p.item, maker: p.maker, left: p.left };
-        let pieces: Vec<PieceSeen> = world.pieces(self.player).iter().map(seen).collect();
+        let pieces = world.pieces(self.player).to_vec();
         if pieces != self.pieces {
             self.pieces.clone_from(&pieces);
             out.push(ServerMessage::Pieces { list: pieces });

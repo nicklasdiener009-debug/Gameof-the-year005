@@ -79,6 +79,13 @@ namespace FFPerson
 			const Vec Along = Grip_.R * Vec{1, 0, 0}, Edge = Grip_.R * Vec{0, 1, 0};
 			return {Quat::Of(Along.Cross(Edge), Along, Edge), Grip_.P + Along * 0.052f};
 		}
+		/// The grip of a hand beside its bone, the left one as the mirror image of the right: x along what it holds, y along
+		/// the fingers.
+		Place GripOf(int Side) const;
+		/// Where a shield in the left hand is: the strap at its origin, up along y, its face along z.
+		Place Strapped(const std::vector<Place>& Now) const;
+		/// Where the arrow on a bow is: the nock in the left hand, and it points past the right one along y.
+		Place Nocked(const std::vector<Place>& Now) const;
 		/// The middle of what both arms carry.
 		Place HeldInBoth(const std::vector<Place>& Now) const;
 		/// How far below the eyes the right hand is in this clip, on average, in radians.
