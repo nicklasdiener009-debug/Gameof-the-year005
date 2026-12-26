@@ -658,6 +658,9 @@ def make():
             called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
             part = next((p for p in ("Card", "Scan", *numbers.SPRAYS, "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water", *numbers.FLIES.values()) if p in called), None) or fail(f"{name}: unknown part {called}")
             tree = name.rsplit("_far", 1)[0]
+            if "Scan_" in called:      # things of several scans, see world/unreal/gear.py
+                mesh.set_material(i, looks[max((scan for scan in set(about["scans"].values()) if f"Scan_{scan}" in called), key=len)])
+                continue
             mesh.set_material(i, cards[tree] if part == "Card" else looks[about["scans"][name] if part == "Scan" else part])
         return mesh
 

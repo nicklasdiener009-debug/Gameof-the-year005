@@ -180,3 +180,8 @@ costs more with each machine, and laying the ground anew, which stops the game w
 because that costs half. A seed head is a flat piece that is nearly all cut, so over every meadow stood pale rags. The test
 pictures cut them and hid it; now they draw like the game (`FILLED` in land_numbers.py). `brook_files.slender` finds the
 pieces that are more than half empty and presses them to a sixth of their width.
+
+**2026-12-26, what lies about is made of something.** Crates, pails, sacks, boards, logs, rope, the cart wheel and the camp were
+shapes in plain colours beside scanned stones and ground, and looked like toys. `world/unreal/gear.py` lays them together
+from scanned things (Poly Haven, CC0, in scans.json) and own shapes in scanned wood, cloth and iron; `log_end` draws the
+rings of sawn wood. A shape may wear several scans now: its parts are named `Scan_<scan>`.

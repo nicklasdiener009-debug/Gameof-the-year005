@@ -419,6 +419,10 @@ def look(part, shape):
         if f"card {tree}" not in made:
             made[f"card {tree}"] = card(tree)
         return made[f"card {tree}"]
+    if name.startswith("Scan_"):
+        if name not in made:
+            made[name] = scanned(name[5:])
+        return made[name]
     key = name if name != "Scan" else f"scan {about['scans'][shape]}"
     if key not in made:
         made[key] = scanned(about["scans"][shape]) if name == "Scan" else bark(name) if name in about["bark"] else still(name, looks.TAR) if name == "Tar" else still(name, looks.WELL) if name == "Well" else ore(shape) if name == "Ore" else tones(name)

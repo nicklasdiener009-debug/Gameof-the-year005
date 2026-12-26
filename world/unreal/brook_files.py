@@ -17,6 +17,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+import gear
 import guild
 import patch
 import plants
@@ -99,6 +100,23 @@ def scanned(name):
         if name.startswith("grass"):
             p = slender(p, uv, i, np.asarray(Image.open(SCANS / name / "textures/alpha.png")).astype("f4") / 257)
         out[node["name"].replace("_LOD0", "")] = (p, trees.unit(n), uv, i)
+    return out
+
+
+@lru_cache(maxsize=None)
+def whole(name):
+    """The pieces of a scanned thing where they belong, about the foot of all of it: {piece: (points, normals, uv, triangles)}."""
+    file = next((SCANS / name).glob("*.gltf"))
+    head = json.loads(file.read_text("utf-8"))
+    body = (file.parent / head["buffers"][0]["uri"]).read_bytes()
+    # Of several materials only the last has its pictures here, see scans.json.
+    last, out = len(head["materials"]) - 1, {}
+    for node in head["nodes"]:
+        part = head["meshes"][node["mesh"]]["primitives"][0] if "mesh" in node else {}
+        if part.get("material") == last:
+            place = stage.matrix(node)
+            p, n, uv = (stage.table(head, body, part["attributes"][k]).astype(float) for k in ("POSITION", "NORMAL", "TEXCOORD_0"))
+            out[node["name"]] = (p @ place[:3, :3].T + place[:3, 3], n @ np.linalg.inv(place[:3, :3]), uv, stage.table(head, body, part["indices"]).reshape(-1, 3).astype(int))
     return out
 
 
@@ -442,8 +460,15 @@ def main():
             about["scans"][name] = scan
             if scan not in about["cut"] and pictures(scan, OUT / "pictures"):
                 about["cut"].append(scan)
+    gear.log_end(OUT / "pictures")
+    for name, (many, scans) in gear.main(OUT / "shapes", whole).items():
+        about["shapes"][name] = many
+        for scan in scans:
+            about["scans"][f"{name}/{scan}"] = scan
+            if scan != gear.ENDS and not list((OUT / "pictures").glob(f"{scan}_colour.*")) and pictures(scan, OUT / "pictures"):
+                about["cut"].append(scan)
     about["growth"] = plants.SHAPES
-    wanted = {k[2:] for k in data if k.startswith("s_")} | {name for many in plants.SHAPES.values() for name in many} - set(grown)
+    wanted = {k[2:] for k in data if k.startswith("s_")} | {name for many in plants.SHAPES.values() for name in many} - set(grown) - set(gear.SHAPES)
     for scan in sorted(json.loads((HERE / "scans.json").read_text("utf-8"))):
         if (SCANS / scan / "colour.jpg").exists():      # a material, no shape
             continue
