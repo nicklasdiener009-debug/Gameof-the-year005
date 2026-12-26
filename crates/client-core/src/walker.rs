@@ -162,7 +162,9 @@ impl Walker {
                 let reins = Reins { pct: self.knack.ride_pct, ..reins(&used) };
                 ff_animals::ride(&mut self.pos, &mut r.gait, &reins, &r.limits, land.map, &solids);
             }
-            None => walk(&mut self.pos, &mut self.motion, &used, self.knack.walk_pct, land.map, &solids),
+            None => {
+                walk(&mut self.pos, &mut self.motion, &used, self.knack.walk_pct, land.map, &solids);
+            }
         }
         if self.riding.is_some() {
             self.climb();

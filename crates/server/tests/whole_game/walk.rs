@@ -29,7 +29,7 @@ impl Run {
             }
             for i in 0..8 {
                 let turn = i * 8192;
-                let input = ff_players::Input { forward: 127, turn, jump: true, sprint: true, right: 0 };
+                let input = ff_players::Input { forward: 127, turn, jump: true, sprint: true, right: 0, crouch: false };
                 let (mut p, mut m) = (at, motion);
                 for _ in 0..30 {
                     ff_players::walk(

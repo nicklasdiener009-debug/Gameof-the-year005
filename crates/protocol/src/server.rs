@@ -770,6 +770,7 @@ impl Moving {
     pub const WALKS: Self = Self(1);
     pub const SPRINTS: Self = Self(2);
     pub const IN_AIR: Self = Self(4);
+    pub const CROUCHES: Self = Self(8);
 
     pub fn and(self, other: Self) -> Self {
         Self(self.0 | other.0)
@@ -786,7 +787,7 @@ impl Wire for Moving {
     }
     fn get(r: &mut Reader) -> Result<Self, Bad> {
         let flags = r.byte()?;
-        if flags < 8 {
+        if flags < 16 {
             Ok(Self(flags))
         } else {
             Err(Bad::Value)

@@ -434,6 +434,9 @@ balance+=[{"id":"sites_per_team","value":5,"unit":"sites","min":1,"max":20,"note
  {"id":"bedrolls_per_team","value":4,"unit":"bedrolls","min":0,"max":16,"note":"One for each of a full team."},
  {"id":"traps_per_site","value":4,"unit":"traps","min":1,"max":12,"note":"Spike beds and snares together."},
  {"id":"spike_wound_pct","value":20,"unit":"percent_of_life","min":5,"max":40,"note":"It never takes the last of anybody's life."},
+ {"id":"fall_safe_mm_per_s","value":11000,"unit":"mm_per_second","min":7000,"max":50000,"note":"A fall of about 4 metres hurts nobody."},
+ {"id":"fall_wound_pct","value":6,"unit":"percent_of_life","min":0,"max":100,"note":"For each metre per second above that: 10 metres take a good third, 26 metres all."},
+ {"id":"creep_notice_pct","value":55,"unit":"percent","min":10,"max":100,"note":"From so much of the usual distance guards notice somebody who crouches. They hear nothing of them."},
  {"id":"snare_hold_seconds","value":5,"unit":"seconds","min":2,"max":15},
  {"id":"site_lapse_hours","value":24,"unit":"hours","min":1,"max":720,"note":"So long the empty start site of a team stays its own when no machine works there."}]
 

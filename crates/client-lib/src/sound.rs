@@ -1182,7 +1182,8 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         })
     };
     let rides = |player: PlayerId| client.vehicles().iter().any(|v| v.rider == Some(player));
-    let on_foot = client.others().iter().filter(|o| !rides(o.player) && !sits(o.feet));
+    let on_foot =
+        client.others().iter().filter(|o| !rides(o.player) && !sits(o.feet) && !o.moving.has(Moving::CROUCHES));
     // Only strangers turn the factory down, or it would swell with every step of the own team.
     let others = on_foot.map(|o| {
         walker(
@@ -1207,10 +1208,11 @@ fn ground(client: &Client, feet: [f64; 3]) -> usize {
     let [x, y, z] = feet.map(|mm| mm as i32);
     let land = client.land().land();
     let height = land.height(x, z);
-    if y > height + 60 {
-        WOOD
-    } else if client.water(x, z).is_some_and(|w| w > y + 30) {
+    // Before the wood: who swims is far above the bed, too.
+    if client.water(x, z).is_some_and(|w| w > y + 30) {
         WATER
+    } else if y > height + 60 {
+        WOOD
     } else {
         let kind = land.ground(x, z) as usize;
         let snowed = client.content().season_look(client.moment().0)[2] >= SNOWED;

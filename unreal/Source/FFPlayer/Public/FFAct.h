@@ -25,6 +25,7 @@ private:
 		double TurnUp = 0.0;
 		bool bJump = false;
 		bool bSprint = false;
+		bool bCrouch = false;
 		uint32 Press = 0;
 		uint32 Hold = 0;
 		int32 Slot = INDEX_NONE;

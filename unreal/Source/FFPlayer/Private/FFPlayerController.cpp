@@ -166,6 +166,7 @@ FFFWish AFFPlayerController::FromKeys() const
 	};
 	Wish.bJump = Hit(TEXT("jump"));
 	Wish.bSprint = Down(TEXT("sprint"));
+	Wish.bCrouch = Down(TEXT("crouch"));
 	float X = 0.f, Y = 0.f;
 	GetInputMouseDelta(X, Y);
 	// Behind a drawn bow the hand is as much calmer as the view is narrower.
@@ -186,6 +187,7 @@ FFFWish AFFPlayerController::FromKeys() const
 	const auto Pad = [this](const FKey& Of) { return IsInputKeyDown(Of) || WasInputKeyJustPressed(Of); };
 	Wish.bJump |= Pad(EKeys::Gamepad_FaceButton_Bottom);
 	Wish.bSprint |= IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
+	Wish.bCrouch |= IsInputKeyDown(EKeys::Gamepad_RightThumbstick);
 	Wish.bWeapon = WasInputKeyJustPressed(FFKeys::Of(TEXT("weapon"))) || WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top);
 	const UFFLinkSubsystem* Game = Link();
 	const FfFrame* Frame = Game ? Game->Frame() : nullptr;
@@ -306,6 +308,7 @@ void AFFPlayerController::Act(const FFFWish& Wish, double Seconds)
 	Move.turn = FFPlace::Turn(ViewYaw);
 	Move.jump = Wish.bJump;
 	Move.sprint = Wish.bSprint;
+	Move.on = Wish.bCrouch;
 	if (bArmed)
 	{
 		Move.what = FF_FIGHT;

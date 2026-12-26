@@ -106,6 +106,7 @@ impl Doing {
             CraftByHand { .. } => (Self::Crafting {}, None),
             // Made with a word or on paper, or seen by itself, as walking and riding are.
             Move { .. }
+            | Creep { .. }
             | StopCrafting {}
             | SetCrest { .. }
             | ChooseTrades { .. }
