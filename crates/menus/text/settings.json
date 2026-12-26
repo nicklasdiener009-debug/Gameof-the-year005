@@ -75,5 +75,14 @@
 	"settings.key.chat": "Team chat",
 	"settings.key.ping": "Point for the team",
 	"settings.key.help": "Notebook",
-	"settings.key.menu": "Close, or settings"
+	"settings.key.menu": "Close, or settings",
+	"settings.subtitles": "Subtitles",
+	"settings.on_off.0": "Off",
+	"settings.on_off.1": "On",
+	"settings.brightness": "Brightness",
+	"settings.colour_blind": "Colour blindness",
+	"settings.colours.0": "Off",
+	"settings.colours.1": "Weak green",
+	"settings.colours.2": "Weak red",
+	"settings.colours.3": "Weak blue"
 }

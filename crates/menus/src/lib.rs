@@ -485,6 +485,10 @@ impl Menus {
 
     /// Something happened. It stands in the list during play, and what can't wait also shows over an open page.
     pub fn hear(&mut self, news: &Value) {
+        let subtitles = self.settings.get("subtitles").and_then(Value::as_f64) == Some(1.0);
+        if !subtitles && news["what"].as_str().is_some_and(|w| w.starts_with("caption_")) {
+            return;
+        }
         let Some(line) = self.hud.news.hear(&self.kit.words, news, self.now) else { return };
         if self.open.is_some() && line.mood == screens::news::Mood::Bad {
             self.notice = (line.words, self.now + NOTICE * 2.0);
