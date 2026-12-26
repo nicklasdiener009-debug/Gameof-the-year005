@@ -279,7 +279,19 @@ impl Bag {
                 next = Next::Wish(json!({"do": "give_back", "entity": self.chest_id}));
             }
         }
-        let words = kit.say(if self.parcel { "parcel.hint" } else { "bag.hint" });
+        let gives = &self.chest["gives"];
+        let words = match (self.parcel, gives.is_null()) {
+            (true, _) => kit.say("parcel.hint"),
+            (_, true) => kit.say("bag.hint"),
+            _ => {
+                let (worth, each) = (num(&gives["worth"]), num(&gives["each"]).max(1.0));
+                let n = |v: f64| kit.words.number(v, 0);
+                let (soon, worth_, each_) = (n((worth / each).floor()), n(worth), n(each));
+                let item = kit.words.name("item", text_of(&gives["item"]));
+                let key = if worth < each { "bag.worth_more" } else { "bag.worth" };
+                kit.words.with(key, &[("n", &soon), ("worth", &worth_), ("each", &each_), ("item", &item)])
+            }
+        };
         kit.write(ui.painter(), hint.center(), Align2::CENTER_CENTER, &words, SMALL, SOFT, Weight::Regular);
         let mut inside_ = cut_left(&mut room, columns as f32 * STEP + 6.0);
         room = cut_right(&mut room, (both - columns) as f32 * STEP + 6.0);

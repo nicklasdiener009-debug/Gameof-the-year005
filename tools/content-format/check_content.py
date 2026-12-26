@@ -207,7 +207,7 @@ FIELDS = {
                                   "speed_pct": integer(1, 10000), "power_pct": integer(1, 10000),
                                   "build_cost": stacks}, {"key_part": identifier}), 1),
          "slots": integer(1, 1000), "tank_l": integer(1), "pattern": integer(2, 3),
-         "upkeep_range_cm": integer(1)}),
+         "upkeep_range_cm": integer(1), "gives_for_worth": identifier}),
     "structures": record(
         {"id": identifier, "name": text, "stage": identifier,
          "kind": one_of("floor", "wall", "ladder", "gate", "roof", "stairs", "support", "alarm", "trap", "decoration"),
@@ -560,6 +560,10 @@ def check_links(data, problems):
     for m in data["machines"].values():
         if "upkeep_range_cm" in m and m["kind"] != "storage":
             problems.append(f"machines/{m['id']}: upkeep_range_cm is for storages")
+        if "gives_for_worth" in m:
+            item = ref(f"machines/{m['id']}.gives_for_worth", "items", m["gives_for_worth"])
+            if m["kind"] != "storage" or "slots" not in m or (item and item["form"] != "solid"):
+                problems.append(f"machines/{m['id']}: gives_for_worth is a solid, given by a storage with slots")
 
     for r in data["resources"].values():
         item = ref(f"resources/{r['id']}", "items", r["item"])

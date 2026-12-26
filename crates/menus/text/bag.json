@@ -93,6 +93,8 @@
 	"bag.store_same": "Store what the chest already has",
 	"bag.store_same_none": "Nothing in your bag matches what is inside.",
 	"bag.hint": "Click a stack to move it. Shift-click or right-click moves half.",
+	"bag.worth": "Worth {worth}. At the next weighing, once a minute, it becomes {n} × {item}.",
+	"bag.worth_more": "Worth {worth} of the {each} that make a {item}. It is weighed once a minute.",
 	"bag.some_stayed": "Your bag is full. The rest stays in the chest.",
 	"bag.some_kept": "The chest is full. You keep the rest.",
 	"bag.tank_of": "{amount} of {most}",

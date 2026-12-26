@@ -111,6 +111,7 @@ item.paper.description | Made from rags. The guild kept it under lock and key, b
 item.axle_grease.description | Pitch and lime, stirred until slippery. Greased gears run faster for the same force.
 # ---- finds
 item.old_drawing.description | A sheet from a chest far from home. Bring it back, and your team learns something from it that nobody can research.
+item.keepsake.description | A small brass wheel with your mark on it. No machine needs it, but the finest things for your yard are paid with it.
 # ---- wounds
 item.linen_bandage.description | A clean strip of linen. Wrap it tight. Pack a few before you leave home.
 item.splint.description | Two boards and some cloth. Keeps a broken arm or leg straight.
@@ -185,6 +186,7 @@ machine.chest.description | A box for whatever you can't carry. Belts can fill i
 machine.storehouse.description | Room for a whole line's goods, with two belts in and two out.
 machine.cistern.description | A tank that keeps a pipe calm when supply and demand don't agree.
 machine.market_hall.description | Buys what you have too much of. Useful for surplus, and for left-overs nobody wants.
+machine.keepsake_house.description | Lead your surplus here, any goods at all. Every minute the house weighs what lies in it and gives keepsakes for its worth.
 machine.wall_store.description | Bricks and iron go in, and the walls near it stay strong. When it's empty, they crumble.
 machine.expedition_gate.description | Stand at it and choose Ready to set off into the guild's ruins. What you carry back is yours. What you lose out there is gone.
 machine.cart_stop.description | Horse carts load and unload here. Build two, join them with a road, and stop carrying.
@@ -346,6 +348,11 @@ structure.flood_gate.description | A little dam above soft ground. It fills by i
 structure.log_slide.description | Greased timbers down a river bank. Let go of the logs you carry, and the water takes them to your nearest Log Boom downstream.
 structure.log_boom.description | Chained logs across the water. What comes down the river from your Log Slides ends here and lies ready for you.
 structure.sounding_stake.description | Drive it in near a vein and listen. It rings back how far the richest rock lies.
+structure.hand_cart.description | It carried the first stones of this place. Now it may rest.
+structure.vine_trellis.description | Leaves for between the wheels. It smells better than tar.
+structure.sundial.description | The only clock in the yard that nobody has to wind.
+structure.weather_vane.description | A wheel and an arrow that always look for the wind.
+structure.fountain.description | Water that turns no wheel and drives nothing. That is the point of it.
 structure.brazier.description | A basket of embers to stand around.
 structure.banner.description | Your colours, where visitors can see them.
 structure.pennant_line.description | Small flags on a rope. Nobody needs it, and everybody likes it.

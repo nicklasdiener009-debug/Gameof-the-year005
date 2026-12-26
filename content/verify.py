@@ -22,6 +22,9 @@ def spread():
                 if f["item"] in have and all(n["item"] in have for n in M[m].get("needs", [])):
                     for l in f.get("leaves", []):
                         if l["item"] not in have: have.add(l["item"]); grew = True
+        for m in machs:
+            gift = M[m].get("gives_for_worth")
+            if gift and gift not in have: have.add(gift); grew = True
         for r in recs:
             x = R[r]
             if (x.get("by_hand") or machs & set(x["machines"])) and all(p["item"] in have for p in x["inputs"]):

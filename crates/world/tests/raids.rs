@@ -489,6 +489,10 @@ mod here {
         g.conjure(&["plank"]);
         let item = g.item("plank");
         g.act(PlayerCommand::Put { entity: chest, item, amount: 60 });
+        // One keepsake weighs as much as the goods that were given for it: more than this sack holds.
+        g.conjure(&["keepsake"]);
+        let keepsake = g.item("keepsake");
+        g.act(PlayerCommand::Put { entity: chest, item: keepsake, amount: 1 });
         from_outside(&mut g, &all, 700);
         let zed = visits(&mut g, 700, 1, 5);
         let rob = PlayerCommand::RobStore { store: chest };
@@ -499,7 +503,7 @@ mod here {
         seconds(&mut g, 1);
         g.try_as(zed, rob.clone()).unwrap();
         // The sack holds forty planks.
-        assert_eq!(g.inside(chest, "plank"), 20);
+        assert_eq!((g.inside(chest, "plank"), g.inside(chest, "keepsake")), (20, 1));
         assert_eq!(g.try_as(zed, rob), Err(Refusal::NoRoom {}));
         g.assert_balanced();
 

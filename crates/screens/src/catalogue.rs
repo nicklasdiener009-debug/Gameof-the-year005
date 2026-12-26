@@ -123,6 +123,8 @@ pub struct Machine {
     pub extract_per_min: f64,
     #[serde(default)]
     pub slots: usize,
+    /// What the goods in it become for their worth.
+    pub gives_for_worth: Option<String>,
     #[serde(default)]
     pub tank_l: f64,
     #[serde(default)]
@@ -416,7 +418,7 @@ pub struct Catalogue {
     pub slots: Vec<Slot>,
     pub texts: BTreeMap<String, String>,
     pub lessons: Vec<Lesson>,
-    /// The balance numbers of fights and gear, for the page that compares weapons and armour.
+    /// The balance numbers of fights and gear, for the page that compares weapons and armour, and of keepsakes.
     pub fights: BTreeMap<String, f64>,
 }
 
@@ -498,7 +500,9 @@ impl Catalogue {
             fights: list::<Number>(files, "balance")
                 .unwrap_or_default()
                 .into_iter()
-                .filter(|(id, _)| ["fight_", "gear_", "forge_", "smith_"].iter().any(|start| id.starts_with(start)))
+                .filter(|(id, _)| {
+                    ["fight_", "gear_", "forge_", "smith_", "keepsake_"].iter().any(|start| id.starts_with(start))
+                })
                 .map(|(id, n)| (id, n.value))
                 .collect(),
             ..Self::default()

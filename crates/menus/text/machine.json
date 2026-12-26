@@ -108,6 +108,7 @@
 	"machine.speed": "Speed",
 	"machine.at_usual": "{value} at {at}",
 	"machine.speed_usual": "The usual speed. It costs no extra force.",
+	"machine.speed_wind": "The usual speed. Springs in the slots beside this make it go faster.",
 	"machine.speed_above": "Faster, but it costs {force} of extra force.",
 	"machine.speed_below": "Slower, and it saves {force} of force.",
 	"machine.parts": "Parts you choose",

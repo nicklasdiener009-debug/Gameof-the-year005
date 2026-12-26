@@ -29,6 +29,7 @@ mod gear;
 mod guards;
 mod guests;
 mod guilds;
+mod keepsakes;
 mod lessons;
 mod market;
 mod marks;
@@ -299,6 +300,7 @@ impl World {
             self.tick_market();
             self.tick_orders();
             self.tick_villages();
+            self.tick_keepsakes();
             self.watch_sites();
             self.learn();
             self.tick_raids();

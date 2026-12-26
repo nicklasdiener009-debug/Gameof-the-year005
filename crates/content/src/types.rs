@@ -222,6 +222,8 @@ pub struct Machine {
     pub max_out_w: u32,
     /// Of a wall store: walls this near use up what is in it. 0 for everything else.
     pub upkeep_range_mm: u32,
+    /// Of a store: every minute the goods in it become this, for their worth.
+    pub gives_for_worth: Option<ItemId>,
     /// How many recipes it works through in turn; 0 or 1: one recipe. A machine that saves
     /// already hold must keep having it or not: the save says more for one that has it.
     pub pattern: u8,

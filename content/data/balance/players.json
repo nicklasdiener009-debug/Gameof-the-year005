@@ -39,5 +39,6 @@
   {"id": "raise_blows_machine", "value": 3, "unit": "count", "min": 0, "max": 50, "note": "Blows of the hammer after a machine has all its goods."},
   {"id": "raise_blows_piece", "value": 1, "unit": "count", "min": 0, "max": 50, "note": "The same for a wall, floor, stair, roof or door."},
   {"id": "raise_crane_metres", "value": 60, "unit": "metres", "min": 0, "max": 1000, "note": "So far around a Raising Crane, what stands already is copied at once."},
-  {"id": "raise_most", "value": 100, "unit": "count", "min": 1, "max": 1000, "note": "So many outlines of one team stand at once."}
+  {"id": "raise_most", "value": 100, "unit": "count", "min": 1, "max": 1000, "note": "So many outlines of one team stand at once."},
+  {"id": "keepsake_worth", "value": 500, "unit": "coins", "min": 1, "max": 1000000, "note": "So much worth of goods becomes one keepsake in a Keepsake House. By the plain value of the goods, whatever the market pays."}
 ]

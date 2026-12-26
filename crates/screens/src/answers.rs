@@ -348,9 +348,15 @@ impl Screens {
                 json!({"entity": entity, "machine": t.id, "of": "transport", "slots": t.slots, "tank_l": 0.0, "stacks": self.stacks(&at.holds)}),
             );
         };
-        Some(
-            json!({"entity": entity, "machine": m.id, "slots": m.slots, "tank_l": m.tank_l, "stacks": self.stacks(&at.holds)}),
-        )
+        let mut answer = json!({"entity": entity, "machine": m.id, "slots": m.slots, "tank_l": m.tank_l, "stacks": self.stacks(&at.holds)});
+        if let Some(gift) = &m.gives_for_worth {
+            let goods = at.holds.iter().filter(|h| h.item != *gift);
+            let value = |item: &str| self.all.items.get(item).and_then(|i| i.value).unwrap_or(0.0);
+            let worth: f64 = goods.map(|h| value(&h.item) * f64::from(h.amount)).sum();
+            let each = self.all.fights.get("keepsake_worth").copied().unwrap_or(500.0);
+            answer["gives"] = json!({"item": gift, "worth": worth, "each": each});
+        }
+        Some(answer)
     }
 
     fn wall_store(&self, entity: u64) -> Option<Value> {

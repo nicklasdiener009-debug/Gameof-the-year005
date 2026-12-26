@@ -129,6 +129,10 @@ def _decor(module, name):
     return make
 
 
+def _keepsake(name):
+    return lambda: getattr(importlib.import_module("decor.keepsakes"), name)()
+
+
 def _junction(kind):
     def make():
         from parts import junction
@@ -364,6 +368,9 @@ PIECES = {
     "flood_gate": flood_gate, "log_slide": log_slide, "log_boom": log_boom,
     **{name: _clock(name.removeprefix("great_clock_")) for name in CLOCK},
     "rail_track": rail_track, "stock_pen": lambda: importlib.import_module("stock_pen.body").make(),
+    **{name: _keepsake(name) for name in ("keepsake_house", "fountain", "street_clock", "founders_statue", "great_orrery")},
+    "hand_cart": _decor("more", "hand_cart"), "vine_trellis": _decor("more", "vine_trellis"), "sundial": _decor("more", "sundial"),
+    "weather_vane": _decor("more", "weather_vane"),
     "fire_stack": fire_stack, "sounding_stake": sounding_stake,
     "stone_belt_wall": _wall_belt_stone, "timber_belt_wall": _wall_belt_timber,
     "stone_belt_floor": lambda: _floor(True), "plank_belt_floor": lambda: _floor(False),
@@ -433,7 +440,7 @@ def one(work, to, name, coarse):
 
     if name == "clutch":
         movement = importlib.import_module("gearbox.moves")
-    elif name in ("sorter", "programmable_sorter", "priority_merger", "stock_pen"):
+    elif name in ("sorter", "programmable_sorter", "priority_merger", "stock_pen", "keepsake_house"):
         movement = belt_moves
     else:
         movement = types.ModuleType("pieces.moves")
@@ -450,7 +457,7 @@ def one(work, to, name, coarse):
         from parts import far_shapes
         setattr(shapes, name.upper(), far_shapes.SPLITTER if "sorter" in name else far_shapes.MERGER)
     else:
-        shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path", "stock_pen", *CLOCK) else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=auto_far.near,
+        shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path", "stock_pen", "keepsake_house", "great_orrery", "fountain", "founders_statue", *CLOCK) else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=auto_far.near,
                                LEVELS=auto_far.levels())
     sys.modules["pieces.far_shapes"] = shapes
 
@@ -499,7 +506,7 @@ def main():
             with open(log, "w", encoding="utf-8") as file:
                 good = subprocess.run([sys.executable, __file__, "--one", str(work / name), str(to), name, str(coarse)], cwd=HERE,
                                       stdout=file, stderr=subprocess.STDOUT, env=os.environ).returncode == 0
-            if not good or game.near_triangles(to / name / f"{name}.glb") <= (120_000 if name in CLOCK or name == "stock_pen" else 30_000):
+            if not good or game.near_triangles(to / name / f"{name}.glb") <= (120_000 if name in CLOCK or name in ("stock_pen", "keepsake_house") else 30_000):
                 break
         print(name, "ok" if good else f"FAILED, see {log}", flush=True)
         failed += [] if good else [name]
