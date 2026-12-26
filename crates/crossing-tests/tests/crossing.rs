@@ -113,6 +113,8 @@ fn an_extraction_and_a_death() {
     let mut c = Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap();
     // With the real abbey the walk below leads past its guards, who see nobody here.
     c.balance.insert("expedition_guard_notice_mm".into(), 0);
+    // Whoever strikes here has the sword that everybody had once.
+    c.balance.insert("fight_weapons_are_made".into(), 0);
     // Give both home players one stack through ordinary crafting and accounting.
     let item = c.find_item("plank").unwrap();
     let recipe = RecipeId(c.recipes.len() as u16);

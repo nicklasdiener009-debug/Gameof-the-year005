@@ -221,7 +221,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (80, 80)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -257,7 +257,7 @@ mod tests {
                     trip,
                     pieces: vec![Piece { item: ItemId(4), maker: OWN_MAKER, left: 5, parts: 9 }],
                 },
-                &[32, 1, 2, 3, 1, 4, 255, 255, 3, 5],
+                &[32, 1, 2, 3, 1, 4, 255, 255, 3, 133, 36],
             ),
         ]);
         tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 32)]);
