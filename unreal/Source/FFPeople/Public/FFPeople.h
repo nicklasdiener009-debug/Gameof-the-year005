@@ -71,7 +71,7 @@ private:
 	/// The team's cloth, and the armour that somebody who fights wears.
 	void Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], bool bNear);
 	/// The body with its cap or without it, and the colours of skin and clothes.
-	void Undress(FPerson& One, uint32 Look, bool bHeadwear, bool bSoft = false);
+	void Undress(FPerson& One, uint32 Look, bool bHeadwear);
 	/// A piece of `Folk`, or none, in a dye.
 	void Wear(USkeletalMeshComponent* Piece, int32 Which, uint32 Dye);
 	/// Hat, cape, skirt and so on, in their dyes.
@@ -99,8 +99,8 @@ private:
 	UPROPERTY() TObjectPtr<USkeletalMesh> HipCloth;
 	/// The bodies without their cap, for those who wear something on the head; or null.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Bares;
-	/// The near body of villagers with the other face; or null.
-	UPROPERTY() TObjectPtr<USkeletalMesh> Soft;
+	/// The bodies of villagers, a man, a woman and an old man; or null.
+	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> VillageBodies;
 	/// What villagers wear, in the order of `FFVillage::Folk`; null when the pack has none.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Folk;
 	/// The clockwork guard of a ruin, one body at every distance; or null.

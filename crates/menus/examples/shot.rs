@@ -271,7 +271,7 @@ fn main() {
         ("help", "F1"),
         ("stage", "N"),
         ("health", "H"),
-        ("bag", "I"),
+        ("bag", "Tab"),
         ("move_forward", "W"),
         ("build_menu", "B"),
         ("interact", "E"),
@@ -289,12 +289,25 @@ fn main() {
     ]
     .map(|(a, k)| (a.to_owned(), k.to_owned()))
     .into();
-    for (what, to) in [("view", 94), ("mouse", 100), ("camera", 60), ("sound", 80), ("machines", 60)] {
+    for (what, to) in [("view", 94), ("mouse", 100), ("camera", 60), ("sound", 80), ("machines", 60), ("voices", 90)] {
         menus.settings.insert(what.into(), to.into());
     }
     menus.settings.insert("upside_down".into(), true.into());
+    menus.settings.insert("voice_others".into(), false.into());
     menus.settings.insert("quality".into(), (-1).into());
-    menus.settings.insert("fullscreen".into(), true.into());
+    menus.settings.insert("fullscreen".into(), false.into());
+    menus.settings.insert("window".into(), "3200 x 1800".into());
+    menus.settings.insert("windows".into(), serde_json::json!(["2560 x 1440", "3200 x 1800"]));
+    for (what, to) in [("drawn", 0), ("cap", 60), ("shadows", 2), ("light", -1), ("reflections", -1), ("textures", -1)]
+    {
+        menus.settings.insert(what.into(), to.into());
+    }
+    for (what, to) in [("effects", -1), ("plants", 1), ("distance", -1), ("edges", -1)] {
+        menus.settings.insert(what.into(), to.into());
+    }
+    for what in ["ease", "vsync", "counter"] {
+        menus.settings.insert(what.into(), true.into());
+    }
     menus.settings.insert("text".into(), option("text=").map_or(100.0, |n| n.parse().expect("a percentage")).into());
     let keys = ff_menus::Keys { labels: menus.play.keys.clone(), names: menus.play.keys.clone(), taken: vec![] };
     menus.set(menus.settings.clone(), keys);

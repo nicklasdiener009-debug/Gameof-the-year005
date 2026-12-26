@@ -81,6 +81,13 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
             (_, 0) => "flood_higher",
             (_, _) => "flood_higher_soon",
         }}),
+        Event::Ranked { branch, rank } => {
+            json!({"what": format!("ranked_{}", ff_content::BRANCHES.get(usize::from(*branch))?), "n": rank})
+        }
+        Event::SkillUsed { by, skill, .. } => {
+            let id = &content.skill(*skill)?.id;
+            json!({"what": "skill", "skill": id, "player": by.0, "me": Some(*by) == client.player()})
+        }
         Event::Vein { sign, .. } => match sign {
             VeinSign::Lit {} => json!({"what": "vein_lit"}),
             VeinSign::Glows {} => json!({"what": "vein_glows"}),

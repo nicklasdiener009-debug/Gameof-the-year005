@@ -37,6 +37,7 @@ use screens::{
     planner::Planner,
     raid::{Raid, Report},
     rail,
+    skills::Skills,
     stage::Stage,
     start::Start,
     team::Team,
@@ -120,6 +121,8 @@ pub enum Next {
     Wishes(Vec<Value>),
     /// A wish that, when it is carried out, closes the screen and says these words.
     Then(Value, String),
+    /// The same without words.
+    Done(Value),
     /// A line that stays for a moment, by the key of its text.
     Say(&'static str),
     /// The screen needs another answer at once.
@@ -171,6 +174,8 @@ pub enum Screen {
     /// How one looks and how strong one is.
     Character,
     Trades,
+    /// What the player has learned by doing.
+    Skills,
     Notebook,
     Map,
     Planner,
@@ -186,6 +191,8 @@ pub enum Screen {
     Team,
     /// The chat of the team.
     Chat,
+    /// What one can show with the body.
+    Gestures,
     /// The main menu, before any world.
     Start,
 }
@@ -205,6 +212,7 @@ impl Screen {
             Self::Gear => "Screen.Gear",
             Self::Character => "Screen.Character",
             Self::Trades => "Screen.Trades",
+            Self::Skills => "Screen.Skills",
             Self::Notebook => "Screen.Notebook",
             Self::Map => "Screen.Map",
             Self::Planner => "Screen.Planner",
@@ -217,6 +225,7 @@ impl Screen {
             Self::Clocks => "Screen.Clocks",
             Self::WallStore(_) => "Screen.WallStore",
             Self::Chat => "Screen.Chat",
+            Self::Gestures => "Screen.Gestures",
             Self::Start => "Screen.Start",
         }
     }
@@ -234,9 +243,11 @@ impl Screen {
             "gear" => Some(Self::Gear),
             "character" => Some(Self::Character),
             "trades" => Some(Self::Trades),
+            "skills" => Some(Self::Skills),
             "notebook" => Some(Self::Notebook),
             "map" => Some(Self::Map),
             "chat" => Some(Self::Chat),
+            "gestures" => Some(Self::Gestures),
             "planner" => Some(Self::Planner),
             "blueprints" => Some(Self::Blueprints),
             "settings" => Some(Self::Settings),
@@ -272,13 +283,16 @@ const COMES_UP: f64 = 0.14;
 pub struct Menus {
     pub play: Play,
     /// What the player can set, with its value now: "view" (degrees from left to right), "mouse",
-    /// "camera", "sound", "machines", "people", "around", "interface", "music" (percent), "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
-    /// of all menus in percent, which is carried out here. The page shows only what is here.
+    /// "camera", "sound", "machines", "people", "around", "interface", "music", "voices" (percent), "voice_others",
+    /// "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
+    /// of all menus in percent, which is carried out here. `screens/picture.rs` lists those of the graphics page, with
+    /// "windows" for the sizes that "window" can have; "counter" is carried out here too. The page shows only what is here.
     pub settings: serde_json::Map<String, Value>,
     names: BTreeMap<String, String>,
     taken: Vec<String>,
     /// The action that gets the next key.
     waiting: Option<String>,
+    counter: screens::picture::Counter,
     /// A key that was just chosen turns no page yet: it may still be held down.
     chosen_at: f64,
     /// When a page last came up over the game.
@@ -299,10 +313,13 @@ pub struct Menus {
     gear: Gear,
     character: Character,
     trades: Trades,
+    skills: Skills,
     notebook: Notebook,
     record: record::Record,
     map: Map,
     chat: Chat,
+    /// Who spoke lately.
+    near: Value,
     /// The player pointed; told with the next frame.
     pointing: bool,
     planner: Planner,
@@ -357,6 +374,7 @@ impl Menus {
             names: BTreeMap::new(),
             taken: vec![],
             waiting: None,
+            counter: Default::default(),
             chosen_at: f64::MIN,
             opened_at: f64::MIN,
             record: Default::default(),
@@ -375,9 +393,11 @@ impl Menus {
             gear: Gear::default(),
             character: Character::default(),
             trades: Trades::default(),
+            skills: Skills::default(),
             notebook: Notebook::default(),
             map: Map::default(),
             chat: Chat::default(),
+            near: Value::Null,
             pointing: false,
             later: vec![],
             planner: Planner::default(),
@@ -423,12 +443,13 @@ impl Menus {
             Screen::Gear => self.gear = Gear::default(),
             Screen::Character => self.character = Character::default(),
             Screen::Trades => self.trades = Trades::default(),
+            Screen::Skills => self.skills = Skills::default(),
             Screen::Notebook => self.notebook = Notebook::default(),
             Screen::Map => self.map.opened(),
             Screen::Chat => self.chat = Chat::default(),
             Screen::Planner => self.planner.opened(),
             Screen::Blueprints => self.blueprints.opened(),
-            Screen::Settings => {}
+            Screen::Settings | Screen::Gestures => {}
             Screen::Friends => self.friends = Friends::default(),
             Screen::Raid => self.raid = Raid::default(),
             Screen::Clocks => self.clocks = Clocks::default(),
@@ -449,7 +470,7 @@ impl Menus {
             // Closing it changes nothing.
             None | Some(Screen::Start) => {}
             Some(Screen::Chest(_)) => self.wants.push(Want::Sound("chest_shuts")),
-            Some(Screen::Notebook | Screen::Guild | Screen::Clocks | Screen::Trades) => {
+            Some(Screen::Notebook | Screen::Guild | Screen::Clocks | Screen::Trades | Screen::Skills) => {
                 self.wants.push(Want::Sound("book_shuts"));
             }
             Some(_) => self.wants.push(Want::Sound("menu_close")),
@@ -595,6 +616,7 @@ impl Menus {
         }
         let pixels = (size[0] as f32 / 1280.0).min(size[1] as f32 / 720.0).max(0.5) * self.scale;
         self.now = now;
+        self.counter.picture(now);
         if std::mem::take(&mut self.pointing) {
             if let Some(why) = door.send(&json!({"do": "point"}))["refused"].as_str() {
                 self.refuse(why);
@@ -608,6 +630,7 @@ impl Menus {
         // Every picture, or the signs would lag behind the look.
         if self.open.is_none() {
             self.hud.sights = door.ask(&json!({"ask": "sights"}));
+            self.hud.voices = door.ask(&json!({"ask": "voices"}));
         }
         let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(size[0] as f32, size[1] as f32) / pixels)),
@@ -669,6 +692,7 @@ impl Menus {
             Some(Screen::Gear) => self.gear.refresh(door),
             Some(Screen::Character) => self.character.refresh(door),
             Some(Screen::Trades) => self.trades.refresh(door),
+            Some(Screen::Skills) => self.skills.refresh(door),
             Some(Screen::Notebook) => self.notebook.refresh(door),
             Some(Screen::Map) => self.map.refresh(door),
             Some(Screen::Chat) => self.chat.refresh(door),
@@ -681,6 +705,7 @@ impl Menus {
             Some(Screen::RaidReport) => self.report.refresh(door),
             Some(Screen::WallStore(_)) => self.wall_store.refresh(door),
             Some(Screen::Start) => self.start.refresh(door),
+            Some(Screen::Gestures) => self.near = door.ask(&json!({"ask": "talk"})),
             None => self.hud.refresh(door, &self.planner.followed, self.now),
         }
     }
@@ -710,9 +735,14 @@ impl Menus {
             Some(Screen::Gear) => self.gear.show(ui, &self.kit),
             Some(Screen::Character) => self.character.show(ui, &self.kit),
             Some(Screen::Trades) => self.trades.show(ui, &self.kit),
+            Some(Screen::Skills) => {
+                let key = self.names.get("use_skill").map_or("I", |k| k);
+                self.skills.show(ui, &self.kit, key)
+            }
             Some(Screen::Notebook) => self.notebook.show(ui, &self.kit, &self.record),
             Some(Screen::Map) => self.map.show(ui, &self.kit),
             Some(Screen::Chat) => self.chat.show(ui, &self.kit),
+            Some(Screen::Gestures) => screens::gestures::show(ui, &self.kit, &self.near),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
             Some(Screen::Blueprints) => self.blueprints.show(ui, &self.kit, &self.play.keys),
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
@@ -742,6 +772,9 @@ impl Menus {
             next = self.link.show(ui, &self.kit, self.now).unwrap_or(next);
         }
         self.show_notice(ui);
+        if self.settings.get("counter").is_some_and(kit::yes) {
+            self.counter.show(ui, &self.kit, self.open.is_some());
+        }
         if self.open.is_some() && next == Next::Stay && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             // The first one only keeps the old key.
             if self.open == Some(Screen::Start) {
@@ -791,6 +824,10 @@ impl Menus {
                     self.close();
                     self.notice = (words, self.now + NOTICE * 2.0);
                 }
+            },
+            Next::Done(wish) => match door.send(&wish)["refused"].as_str() {
+                Some(why) => self.refuse(why),
+                None => self.close(),
             },
             Next::Wishes(wishes) => {
                 for wish in wishes {
