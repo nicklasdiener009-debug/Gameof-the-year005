@@ -28,6 +28,8 @@ pub const REAL: Duration = Duration::from_micros(STEP_US);
 /// out of nothing in one tick, by the recipe `~item`. Machines run without power.
 pub fn easy_content() -> Content {
     let mut c = ff_client_core::content().unwrap();
+    // Only the tests of raising raise by hand.
+    c.balance.insert("raise_by_hand".into(), 0);
     // Making weapons has tests of its own.
     c.balance.insert("fight_weapons_are_made".into(), 0);
     let first = c.recipes.len();
@@ -235,6 +237,11 @@ impl Stage {
             // In real time as the program does it: a slow disk must not hold up the bodies. On the game's clock
             // everything of a step leaves in it.
             if self.near.is_none() { server.step_ahead() } else { server.step() }.unwrap();
+            // The players hear of nothing that is not on disk yet, and the server may run 2 seconds ahead of it. Here
+            // it is never more than a tenth, or tests would see a slow disk and not the game.
+            if server.game().world.step().is_multiple_of(6) {
+                while !server.rest(Duration::from_secs(1)).unwrap() {}
+            }
             let world = &server.game().world;
             if world.step().is_multiple_of(ff_base::STEPS_PER_TICK) {
                 for site in (0..self.map.sites()).map(SiteId) {

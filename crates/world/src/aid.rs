@@ -4,7 +4,7 @@
 
 use crate::World;
 use ff_api::{Box3, BuildKind, EntityId, SiteChange, TeamId};
-use ff_base::Pos;
+use ff_base::{Pos, TICKS_PER_SECOND};
 use ff_building::{Kind, Shape};
 use ff_content::{ClockId, MachineId, MachineKind, Neighbours};
 use ff_factory::Aid;
@@ -21,6 +21,8 @@ pub(crate) struct Aided {
     teams: BTreeMap<TeamId, Earned>,
     /// Machines that are new or changed their tier since.
     fresh: BTreeSet<EntityId>,
+    /// Machines on a site that the players compared with their copy when it was looked at: the next tick does them.
+    late: BTreeSet<EntityId>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -49,8 +51,17 @@ impl World {
         self.progress.help(&self.content, team, bonus, at)
     }
 
-    /// Once every second.
+    /// Once every second, in the tick after it for the sites the players compare in this one: this comes after the
+    /// factories, so a copy that is right would seem wrong and be sent anew.
     pub(crate) fn aid_machines(&mut self) {
+        let now = self.tick();
+        let fields = ["seed_field", "stock_pen"].map(|name| self.content.find_machine(name));
+        if now % TICKS_PER_SECOND == TICKS_PER_SECOND / 2 + 1 {
+            std::mem::take(&mut self.aided.late).into_iter().for_each(|entity| self.aid_machine(entity, fields));
+        }
+        if now % TICKS_PER_SECOND != TICKS_PER_SECOND / 2 {
+            return;
+        }
         let fresh = std::mem::take(&mut self.aided.fresh);
         let teams: Vec<TeamId> = self.progress.teams().collect();
         let mut look_at = BTreeSet::new();
@@ -65,14 +76,22 @@ impl World {
         // Furnaces start and stop all the time.
         let warmed = self.content.machines.iter().enumerate().filter(|(_, m)| m.neighbours.is_some());
         look_at.extend(self.building.of_kinds(warmed.map(|(n, _)| Kind::Machine(MachineId(n as u16)))));
-        let fields = ["seed_field", "stock_pen"].map(|name| self.content.find_machine(name));
         for entity in look_at {
-            self.set_beside(entity, fields);
             let Some(site) = self.building.get(entity).map(|b| b.site) else { continue };
-            let Some((had, gets)) = self.factory.aid(entity).zip(self.earned_by(entity)) else { continue };
-            if had != gets {
-                self.change(site, SiteChange::Aid { entity, speed: gets.speed, force: gets.force });
+            if (now + u64::from(site.0)).is_multiple_of(TICKS_PER_SECOND) {
+                self.aided.late.insert(entity);
+            } else {
+                self.aid_machine(entity, fields);
             }
+        }
+    }
+
+    fn aid_machine(&mut self, entity: EntityId, fields: [Option<MachineId>; 2]) {
+        self.set_beside(entity, fields);
+        let Some(site) = self.building.get(entity).map(|b| b.site) else { return };
+        let Some((had, gets)) = self.factory.aid(entity).zip(self.earned_by(entity)) else { return };
+        if had != gets {
+            self.change(site, SiteChange::Aid { entity, speed: gets.speed, force: gets.force });
         }
     }
 

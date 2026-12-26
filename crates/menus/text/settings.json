@@ -76,6 +76,7 @@
 	"settings.key.move_right": "Right",
 	"settings.key.jump": "Jump",
 	"settings.key.sprint": "Run",
+	"settings.key.crouch": "Crouch",
 	"settings.key.camera_motion": "Camera movement on or off",
 	"settings.key.build_menu": "Build menu",
 	"settings.key.build_place": "Place",

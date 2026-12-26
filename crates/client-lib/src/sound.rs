@@ -6,7 +6,8 @@ mod voices;
 use crate::draw::{state, Drawing, SHAFT};
 use alive::{toward, Alive};
 use ff_api::{
-    Box3, BuildKind, EntityId, Event, GearCode, PlayerCommand, PlayerId, RaidSide, Solids, VeinSign, GATHER_REACH_MM,
+    Box3, BuildKind, EntityId, Event, GearCode, PlayerCommand, PlayerId, RaidSide, RaiseSign, Solids, VeinSign,
+    GATHER_REACH_MM,
 };
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
@@ -946,6 +947,15 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 Event::OrderNews { news, .. } => {
                     return Some(("Event.OrderNews".into(), usize::from(news.saturating_sub(1)), None));
                 }
+                Event::Raised { pos, sign, .. } => {
+                    let sign = match sign {
+                        RaiseSign::SetOut {} => "SetOut",
+                        RaiseSign::Fitted { .. } => "Fitted",
+                        RaiseSign::Hammered { .. } => "Hammered",
+                        RaiseSign::Stands {} => "Stands",
+                    };
+                    return Some((format!("RaiseSign.{sign}"), 0, Some(metres(&pos))));
+                }
                 Event::Vein { entity, sign } => {
                     let sign = match sign {
                         VeinSign::Lit {} => "Lit",
@@ -955,6 +965,10 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                         VeinSign::Rings { .. } => "Rings",
                         VeinSign::Heart { .. } => "Heart",
                         VeinSign::Silent {} => "Silent",
+                        VeinSign::Full {} => "Full",
+                        VeinSign::Flooded { .. } => "Flooded",
+                        VeinSign::Adrift { .. } => "Adrift",
+                        VeinSign::Landed { .. } => "Landed",
                     };
                     return Some((format!("VeinSign.{sign}"), 0, place(client, entity)));
                 }
@@ -1168,7 +1182,8 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         })
     };
     let rides = |player: PlayerId| client.vehicles().iter().any(|v| v.rider == Some(player));
-    let on_foot = client.others().iter().filter(|o| !rides(o.player) && !sits(o.feet));
+    let on_foot =
+        client.others().iter().filter(|o| !rides(o.player) && !sits(o.feet) && !o.moving.has(Moving::CROUCHES));
     // Only strangers turn the factory down, or it would swell with every step of the own team.
     let others = on_foot.map(|o| {
         walker(
@@ -1193,10 +1208,11 @@ fn ground(client: &Client, feet: [f64; 3]) -> usize {
     let [x, y, z] = feet.map(|mm| mm as i32);
     let land = client.land().land();
     let height = land.height(x, z);
-    if y > height + 60 {
-        WOOD
-    } else if client.water(x, z).is_some_and(|w| w > y + 30) {
+    // Before the wood: who swims is far above the bed, too.
+    if client.water(x, z).is_some_and(|w| w > y + 30) {
         WATER
+    } else if y > height + 60 {
+        WOOD
     } else {
         let kind = land.ground(x, z) as usize;
         let snowed = client.content().season_look(client.moment().0)[2] >= SNOWED;

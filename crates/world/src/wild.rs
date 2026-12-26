@@ -134,6 +134,7 @@ impl World {
                 let wary = match () {
                     () if riders.contains(&id) => run,
                     () if self.fights.is_armed(id) => still.midpoint(walk),
+                    () if p.input.crouch => still,
                     () if moves && p.input.sprint => run,
                     () if moves => walk,
                     () => still,

@@ -106,3 +106,11 @@ the end of a site, so older saves load, and nothing is written for machines that
 1.5 m, up to three. The world looks once a second and tells the factory with the same change as guild clocks do, so there is
 no new message. It does so half a second away from the moment players compare their copy of a site: a change after the
 factories in that very tick made a right copy seem wrong, and it was sent anew.
+
+**2026-12-26, surplus goods become keepsakes.** A Keepsake House takes any goods by belt or hand and once a minute turns
+them into keepsakes, one for every 500 worth of goods (`keepsake_worth`). They pay for eight decorations and for nothing
+else, so a team that makes none falls behind in nothing. The cheapest goods go first, never more than needed, and what
+is worth less than one keepsake waits. It is a store like any other, so it needs no new command, message or part of a
+save. For a raider's sack a keepsake weighs what was given for it; at its price of 1 a single raider would have carried
+off a full house. A site's houses work half a second away from the tick in which players compare their copy of that site.
+The help that machines get from their neighbours had the same fault on every twentieth site and now waits one tick there.

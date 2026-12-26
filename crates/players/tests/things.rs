@@ -255,6 +255,7 @@ fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
         }
         for done in p.step(c, &BTreeMap::new(), &Slope(0), &(), &|_, _| 100) {
             match done {
+                ff_players::Done::Landed { .. } => {}
                 Done::Mined { item, amount, .. } => *sum.entry(item).or_default() += i64::from(amount),
                 Done::Crafted { used, made: new, .. } => {
                     new.iter().for_each(|s| *sum.entry(s.item).or_default() += i64::from(s.amount));
@@ -317,7 +318,8 @@ fn damaged_bytes_never_panic() {
         p.mine(id, item(&c, "clay")).unwrap();
     }
     steps(&mut p, &c, 10);
-    p.set_input(PlayerId(2), Input { right: 5, forward: -128, turn: 7, jump: true, sprint: true }).unwrap();
+    p.set_input(PlayerId(2), Input { right: 5, forward: -128, turn: 7, jump: true, sprint: true, crouch: false })
+        .unwrap();
     steps(&mut p, &c, 3);
     p.leave(PlayerId(3)).unwrap();
     let whole = bytes(&p);
@@ -367,9 +369,11 @@ fn places_at_the_end_of_all_numbers() {
             for z in [i32::MIN, 0, i32::MAX] {
                 let mut p = Players::new();
                 let a = p.join("a", TeamId(0), Pos::new(x, y, z), 4).unwrap();
-                p.set_input(a, Input { right: 127, forward: 127, turn: 0, jump: true, sprint: true }).unwrap();
+                p.set_input(a, Input { right: 127, forward: 127, turn: 0, jump: true, sprint: true, crouch: false })
+                    .unwrap();
                 steps(&mut p, &c, 30);
-                p.set_input(a, Input { right: -128, forward: -128, turn: 0, jump: false, sprint: true }).unwrap();
+                p.set_input(a, Input { right: -128, forward: -128, turn: 0, jump: false, sprint: true, crouch: false })
+                    .unwrap();
                 steps(&mut p, &c, 30);
             }
         }

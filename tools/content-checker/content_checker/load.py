@@ -100,9 +100,10 @@ def _village_goods(data):
 def convert(data, gather_seconds=2.0):
     """(Content, findings). `gather_seconds` is how long picking up one basic raw solid by hand takes."""
     findings = []
+    gifts = {m["gives_for_worth"]: m["id"] for m in data["machines"].values() if "gives_for_worth" in m}
     items = {i["id"]: Item(i["id"], i["form"], i.get("disposable", False), "value" in i,
                              i.get("category") in USED_BY_PLAYER, i.get("stack", 0))
-             for i in data["items"].values() if i.get("category") != "find"}  # nobody makes a find
+             for i in data["items"].values() if i.get("category") != "find" or i["id"] in gifts}  # nobody makes any other find
     parts = {f"machines/{m['id']}": Part(m["id"], _amounts(m["build_cost"]), m["kind"] in ("storage", "special", "power_storage"))
              for m in data["machines"].values()}
     parts |= {f"transports/{t['id']}": Part(t["id"], _amounts(t["build_cost"]), True)
@@ -147,6 +148,8 @@ def convert(data, gather_seconds=2.0):
                     inputs={f["item"]: 1} | {i: a * s for i, a in supply.items()}, outputs={POWER: kw * s} | left)
             if not m.get("fuels"):
                 add(f"power from {m['id']}", name, 1.0, inputs=supply, outputs={POWER: kw})
+    for item, m in gifts.items():  # for the worth of any goods, so nothing in particular goes in
+        add(f"{item} from {m}", f"machines/{m}", 60.0, outputs={item: 1})
     for res in data["resources"].values():
         if res["basic"] and items[res["item"]].form == "solid":
             add(f"{res['id']} by hand", None, gather_seconds, outputs={res["item"]: 1}, resource=res["id"])

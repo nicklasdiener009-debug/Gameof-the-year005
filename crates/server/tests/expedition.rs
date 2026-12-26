@@ -112,6 +112,18 @@ fn would_use(t: &mut Trip, who: usize, fingers: Option<Fingers>) -> Use {
     client.handle(eye, [0.0, 0.0, 1.0], fingers, 0.05).0.use_would
 }
 
+/// Uses the key at the exit until the way out has begun.
+fn take_the_exit(t: &mut Trip, who: usize) {
+    for tries in 0.. {
+        assert!(tries < 30, "the exit never opens");
+        assert_eq!(use_key(t, who), Use::Leave);
+        t.s.run(30);
+        if t.client(who).round().is_none_or(|r| r.leaves.is_some()) {
+            break;
+        }
+    }
+}
+
 fn goes_out_and_home(name: &str, kill: bool) {
     // Whoever was thrown out with the server needs time to come back, also on a slow machine.
     let mut t = Trip::with(name, if kill { 25 } else { 4 });
@@ -217,20 +229,21 @@ fn goes_out_and_home(name: &str, kill: bool) {
     // Ada walks to the exit and waits there.
     let exit = t.round_map.places().iter().find(|p| p.kind == "exit").unwrap().x;
     go(&mut t.s, ada, exit);
-    for tries in 0.. {
-        assert!(tries < 30, "the exit never opens");
-        assert_eq!(use_key(&mut t, ada), Use::Leave);
-        t.s.run(30);
-        if t.client(ada).round().is_none_or(|r| r.leaves.is_some()) {
-            break;
-        }
-    }
+    take_the_exit(&mut t, ada);
     if kill {
         // Out of the round, not yet home.
         t.s.until(30, "out", |s| {
             s.server().rounds().any(|(_, g)| g.world.round().is_some_and(|r| r.finished(PlayerId(1))))
         });
         t.kill();
+        // What had not reached the disk has not happened: on a slow one she stands at the exit again and has to take
+        // it once more.
+        t.s.until(10, "a broken line", |s| *s.players[ada].client.state() == State::Connecting);
+        t.s.until(60, "an answer", |s| *s.players[ada].client.state() == State::Playing);
+        let still_in = |r: &ff_expeditions::Round| r.inside_players().any(|p| p == PlayerId(1));
+        if t.s.server().rounds().any(|(_, g)| g.world.round().is_some_and(still_in)) {
+            take_the_exit(&mut t, ada);
+        }
     }
     t.s.until(60, "home", |s| {
         s.players[ada].client.world_id() == Some(t.home) && *s.players[ada].client.state() == State::Playing
@@ -456,14 +469,7 @@ fn an_update_after_somebody_got_out_gives_the_round_up() {
         }
         assert!(tries < 60, "the chest is never emptied");
     }
-    for tries in 0.. {
-        assert!(tries < 30, "the exit never opens");
-        assert_eq!(use_key(&mut t, ada), Use::Leave);
-        t.s.run(30);
-        if t.client(ada).round().is_none_or(|r| r.leaves.is_some()) {
-            break;
-        }
-    }
+    take_the_exit(&mut t, ada);
     t.s.until(60, "home", |s| {
         s.players[ada].client.world_id() == Some(t.home) && *s.players[ada].client.state() == State::Playing
     });

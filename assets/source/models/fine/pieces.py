@@ -129,6 +129,10 @@ def _decor(module, name):
     return make
 
 
+def _keepsake(name):
+    return lambda: getattr(importlib.import_module("decor.keepsakes"), name)()
+
+
 def _junction(kind):
     def make():
         from parts import junction
@@ -263,9 +267,110 @@ def sounding_stake():
     lathe("brass", [(.055, 0), (.045, .012), (.034, .06), (.012, .08), (0, .082)], (.13, 0, 1.29), sides=16)
 
 
+def flood_gate():
+    """A little dam: planks between posts, a sluice gate in the middle that a windlass lifts, water held behind it."""
+    import math
+    from kit import box, lathe, rod
+    for x in (-2.05, -.72, .72, 2.05):
+        tall = 2.18 if abs(x) < 1 else 1.55
+        box("oak_dark", (.20, .24, tall), (x, 0, tall / 2), edge=.02)
+        rod("oak", (x, .74, .06), (x, .10, tall * .62), .055, 8)                 # a strut downstream
+    for side in (-1, 1):
+        for k in range(5):
+            box("oak", (1.20, .07, .245), (side * 1.385, -.09, .14 + k * .255), edge=.008)
+    for k in range(4):                                                            # the gate, a hand open
+        box("oak_dark", (1.22, .06, .245), (0, -.02, .30 + k * .255), edge=.008)
+    for x in (-.42, .42):
+        box("iron_forged", (.07, .02, 1.02), (x, .02, .68), edge=.004)
+        rod("rope", (x, .01, 1.18), (x, .01, 2.02), .016, 8)
+    rod("oak", (-.95, .01, 2.03), (.95, .01, 2.03), .075, 14)                     # the windlass
+    for k in range(4):
+        a = k * math.pi / 2 + .4
+        rod("oak", (.98, .01, 2.03), (.98, .01 + .30 * math.cos(a), 2.03 + .30 * math.sin(a) * .45), .022, 8)
+    lathe("iron_forged", [(.085, -.03), (.10, -.03), (.10, .03), (.085, .03)], (-.60, .01, 2.03), sides=14)
+    box("oak", (3.9, .16, .10), (0, .10, .05), edge=.01)                          # the sill, and an apron for the flood
+    for k in range(6):
+        box("oak", (.21, .62, .05), (-.56 + k * .225, .46, .035), edge=.006)
+
+
+def log_slide():
+    """Two greased timbers on trestles that run down a bank, with round sleepers and a log on its way."""
+    from kit import box, rod
+    high, low = 1.18, .22
+    at = lambda y: high + (low - high) * (y + 2.9) / 5.8                          # down towards the water
+    for x in (-.52, .52):
+        rod("oak", (x, -2.9, at(-2.9)), (x, 2.9, at(2.9)), .125, 14)
+    for k in range(7):
+        y = -2.6 + k * .86
+        rod("oak_dark", (-.92, y, at(y) - .16), (.92, y, at(y) - .16), .075, 10)
+    for y in (-2.6, -.88, .84):                                                   # trestles
+        for x in (-1, 1):
+            rod("oak_dark", (x * 1.0, y, 0), (x * .66, y, at(y) - .14), .07, 10)
+            box("iron_forged", (.05, .20, .10), (x * .70, y, at(y) - .16), edge=.004)
+    for x in (-.95, .95):                                                         # rails that keep a log in
+        rod("oak", (x, -2.8, at(-2.8) + .20), (x, 2.7, at(2.7) + .20), .05, 10)
+        for y in (-2.6, -.02, 2.56):                                              # and the pegs that carry them
+            rod("oak_dark", (x * .93, y, at(y) - .16), (x, y, at(y) + .20), .035, 8)
+    rod("oak_dark", (-.02, -2.3, at(-2.3) + .27), (.02, -.5, at(-.5) + .27), .19, 16)
+
+
+def log_boom():
+    """Three long logs end to end, chained, between two posts that hold them against the stream."""
+    from kit import box, lathe, rod
+    for x in (-3.86, 3.86):
+        rod("oak_dark", (x, 0, 0), (x, 0, .79), .12, 14)
+        lathe("iron_forged", [(.125, 0), (.14, 0), (.14, .06), (.125, .06)], (x, 0, .52), sides=16)
+    for k, x in enumerate((-2.42, 0, 2.42)):
+        rod("oak", (x - 1.10, .04 * (k - 1), .34), (x + 1.10, -.04 * (k - 1), .34), .20, 18)
+        for end in (-1, 1):
+            rod("iron_forged", (x + end * .88 - .025, 0, .34), (x + end * .88 + .025, 0, .34), .213, 18)
+    for x in (-3.62, -1.21, 1.21, 3.62):                                          # the chains
+        for k in (-1, 0, 1):
+            size = (.10, .03, .055) if k % 2 else (.10, .055, .03)
+            box("iron_forged", size, (x + k * .075, 0, .36), edge=.012)
+    for y in (-.42, .42):                                                         # two caught logs
+        rod("oak_dark", (-1.7 + y, y, .15), (1.3 + y, y * 1.05, .15), .14, 14)
+
+
+def raising_crane():
+    """A mast on crossed sills with a treadwheel at its foot, a jib with a stay, and a rope with a hook."""
+    import math
+    from kit import box, lathe, rod, sweep
+    for turn in (0, 1):
+        size = (2.8, .22, .20) if turn else (.22, 2.8, .20)
+        box("oak_dark", size, (0, 0, .10 + .02 * turn), edge=.02)
+    box("oak", (.26, .26, 5.4), (0, 0, 2.85), edge=.03)
+    for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1)):         # struts from the sills to the mast
+        rod("oak", (x * 1.25, y * 1.25, .2), (x * .10, y * .10, 1.9), .07, 8)
+    rod("oak", (-.55, 0, 5.05), (1.42, 0, 5.75), .085, 8)     # the jib, its strut and its stay
+    rod("oak", (.08, 0, 3.7), (.95, 0, 5.55), .06, 8)
+    sweep("rope", [(0, 0, 5.60), (.7, 0, 5.72), (1.36, 0, 5.80)], .014)
+    lathe("iron_forged", [(.16, 5.50), (.17, 5.50), (.17, 5.62), (.16, 5.62)], (0, 0, 0), sides=12)
+    # The treadwheel, on an axle that runs through the mast.
+    wheel, wide = .95, .5
+    rod("iron_forged", (0, -1.0, 1.25), (0, .3, 1.25), .035, 10)
+    for y in (-.92, -.92 + wide):
+        ring = [(wheel * math.cos(a / 24 * 2 * math.pi), y, 1.25 + wheel * math.sin(a / 24 * 2 * math.pi)) for a in range(25)]
+        sweep("oak", ring, .035)
+        for k in range(3):
+            a = k * math.pi / 3
+            rod("oak", (-wheel * math.cos(a), y, 1.25 - wheel * math.sin(a)), (wheel * math.cos(a), y, 1.25 + wheel * math.sin(a)), .03, 8)
+    for k in range(20):                                       # the treads
+        a = k / 20 * 2 * math.pi
+        rod("oak", (wheel * math.cos(a), -.94, 1.25 + wheel * math.sin(a)), (wheel * math.cos(a), -.90 + wide, 1.25 + wheel * math.sin(a)), .028, 6)
+    sweep("rope", [(0, -.2, 1.30), (.12, -.05, 3.4), (.2, 0, 5.36), (1.38, 0, 5.80), (1.42, 0, 5.70), (1.42, 0, 2.6)], .014)
+    lathe("iron_forged", [(0, 2.46), (.05, 2.48), (.06, 2.56), (.03, 2.62), (0, 2.62)], (1.42, 0, 0), sides=12)
+    sweep("iron_forged", [(1.42, 0, 2.48), (1.42, 0, 2.34), (1.47, 0, 2.26), (1.43, 0, 2.20), (1.36, 0, 2.25)], .016)
+
+
 PIECES = {
+    "raising_crane": raising_crane,
+    "flood_gate": flood_gate, "log_slide": log_slide, "log_boom": log_boom,
     **{name: _clock(name.removeprefix("great_clock_")) for name in CLOCK},
     "rail_track": rail_track, "stock_pen": lambda: importlib.import_module("stock_pen.body").make(),
+    **{name: _keepsake(name) for name in ("keepsake_house", "fountain", "street_clock", "founders_statue", "great_orrery")},
+    "hand_cart": _decor("more", "hand_cart"), "vine_trellis": _decor("more", "vine_trellis"), "sundial": _decor("more", "sundial"),
+    "weather_vane": _decor("more", "weather_vane"),
     "fire_stack": fire_stack, "sounding_stake": sounding_stake,
     "stone_belt_wall": _wall_belt_stone, "timber_belt_wall": _wall_belt_timber,
     "stone_belt_floor": lambda: _floor(True), "plank_belt_floor": lambda: _floor(False),
@@ -335,7 +440,7 @@ def one(work, to, name, coarse):
 
     if name == "clutch":
         movement = importlib.import_module("gearbox.moves")
-    elif name in ("sorter", "programmable_sorter", "priority_merger", "stock_pen"):
+    elif name in ("sorter", "programmable_sorter", "priority_merger", "stock_pen", "keepsake_house"):
         movement = belt_moves
     else:
         movement = types.ModuleType("pieces.moves")
@@ -352,7 +457,7 @@ def one(work, to, name, coarse):
         from parts import far_shapes
         setattr(shapes, name.upper(), far_shapes.SPLITTER if "sorter" in name else far_shapes.MERGER)
     else:
-        shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path", "stock_pen", *CLOCK) else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=auto_far.near,
+        shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path", "stock_pen", "keepsake_house", "great_orrery", "fountain", "founders_statue", *CLOCK) else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=auto_far.near,
                                LEVELS=auto_far.levels())
     sys.modules["pieces.far_shapes"] = shapes
 
@@ -401,7 +506,7 @@ def main():
             with open(log, "w", encoding="utf-8") as file:
                 good = subprocess.run([sys.executable, __file__, "--one", str(work / name), str(to), name, str(coarse)], cwd=HERE,
                                       stdout=file, stderr=subprocess.STDOUT, env=os.environ).returncode == 0
-            if not good or game.near_triangles(to / name / f"{name}.glb") <= (120_000 if name in CLOCK or name == "stock_pen" else 30_000):
+            if not good or game.near_triangles(to / name / f"{name}.glb") <= (120_000 if name in CLOCK or name in ("stock_pen", "keepsake_house") else 30_000):
                 break
         print(name, "ok" if good else f"FAILED, see {log}", flush=True)
         failed += [] if good else [name]
