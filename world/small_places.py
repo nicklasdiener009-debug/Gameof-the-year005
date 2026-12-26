@@ -396,12 +396,13 @@ def beside_the_roads(plan, lines, height, fits, every=230):
 
 
 # What lies about to be taken, by the kind of ground (their goods: content/source/caches.json).
-FINDS = {"grass": ("herbs", "herbs", "poppies"), "flowers": ("herbs", "poppies", "poppies"), "forest": ("branches", "branches", "herbs"),
-         "heath": ("herbs", "branches", "stones"), "sand": ("clay_lumps",), "marsh": ("clay_lumps", "branches"),
+FINDS = {"grass": ("herbs", "poppies", "berries", "nest"), "flowers": ("herbs", "poppies", "berries"),
+         "forest": ("branches", "branches", "mushrooms", "mushrooms", "nuts", "berries", "nest"),
+         "heath": ("herbs", "branches", "stones", "berries"), "sand": ("clay_lumps", "nest"), "marsh": ("clay_lumps", "branches", "mushrooms"),
          "rock": ("copper_bits", "stones"), "pale_rock": ("stones",), "red_rock": ("iron_bits",)}
 
 
-def scatter(plan, height, ground, names, slope, free, index, roads, blocks, many=3600):
+def scatter(plan, height, ground, names, slope, free, index, roads, blocks, many=24_000):
     """Small finds all over the land, more of them near the roads: spots of the kind "forage"."""
     rng = np.random.default_rng(plan["seed"] + 7200)
     boxes = np.array([b for _, b in blocks]) / 1000
@@ -414,7 +415,7 @@ def scatter(plan, height, ground, names, slope, free, index, roads, blocks, many
         else:
             x, z = rng.uniform(-3800, 3800, 2)
         row, col = index((x, z))
-        square = (int(x // 40), int(z // 40))
+        square = (int(x // 14), int(z // 14))
         kinds = FINDS.get(names[ground[row, col]])
         lost = roads.query((x, z))[0] < 12
         if not free[row, col] or slope[row, col] > .5 or not kinds or square in at or built.query((x, z))[0] < 3:

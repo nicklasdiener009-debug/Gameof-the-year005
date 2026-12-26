@@ -127,6 +127,10 @@ namespace
 		{TEXT("clay_lumps"), TEXT("rock"), 4, 40.f, .30f, FVector3f(1.1f, .72f, .5f)},
 		{TEXT("iron_bits"), TEXT("rock"), 4, 40.f, .30f, FVector3f(1.1f, .5f, .35f)},
 		{TEXT("copper_bits"), TEXT("rock"), 4, 40.f, .30f, FVector3f(.5f, .95f, .78f)},
+		{TEXT("mushrooms"), TEXT("rock"), 5, 40.f, .14f, FVector3f(.85f, .5f, .3f)},
+		{TEXT("berries"), TEXT("herbs"), 3, 40.f, .9f, FVector3f(.5f, .35f, .75f)},
+		{TEXT("nuts"), TEXT("rock"), 6, 35.f, .09f, FVector3f(.75f, .5f, .25f)},
+		{TEXT("nest"), TEXT("rock"), 3, 14.f, .11f, FVector3f(1.4f, 1.35f, 1.2f)},
 		{TEXT("lost_bundle"), TEXT("sacks"), 1, 0.f, .8f, FVector3f(1.f, 1.f, 1.f)}};
 	/// Further off than this, in cm, a find isn't made out.
 	constexpr float FindsSeen = 9000.f;

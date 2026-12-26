@@ -3,6 +3,7 @@
 
 use crate::kit::*;
 use crate::look::*;
+use crate::record::{Record, KEPT};
 use crate::{Door, Next};
 use egui::{pos2, vec2, Align2, Color32, Rect, Sense, Stroke, Ui, Vec2};
 use serde_json::{json, Value};
@@ -11,6 +12,7 @@ use serde_json::{json, Value};
 const STAGE: &str = "stage:";
 /// The page that the builder of today writes: the factory as it stands.
 const FACTORY: &str = "factory";
+const AWARDS: &str = "awards";
 
 #[derive(Default)]
 pub struct Notebook {
@@ -18,6 +20,7 @@ pub struct Notebook {
     factory: Value,
     stage: String,
     chosen: String,
+    awards: Value,
     seen: bool,
 }
 
@@ -26,6 +29,7 @@ impl Notebook {
         let mut answer = door.ask(&json!({"ask": "notebook"}));
         self.stage = text_of(&answer["stage"]).to_owned();
         self.pages = answer["pages"].take();
+        self.awards = answer["awards"].take();
         if self.chosen.is_empty() {
             // The page of the lesson that runs, else the newest.
             let lesson = door.ask(&json!({"ask": "lesson"}));
@@ -38,7 +42,7 @@ impl Notebook {
         }
     }
 
-    pub fn show(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
+    pub fn show(&mut self, ui: &mut Ui, kit: &Kit, record: &Record) -> Next {
         let w = kit.window(ui, &kit.say("notebook.title"), vec2(1080.0, 664.0));
         let mut room = w.room;
         let left = cut_left(&mut room, 288.0);
@@ -47,7 +51,7 @@ impl Notebook {
         ui.painter().vline(x, room.y_range(), Stroke::new(1.0, SOFT.gamma_multiply(0.3)));
         room.min.x += 34.0;
         room.max.x -= 24.0;
-        self.page(ui, kit, room);
+        self.page(ui, kit, record, room);
         if w.closed {
             Next::Close
         } else {
@@ -61,6 +65,8 @@ impl Notebook {
         // Stays in sight however far the pages are turned.
         let mut head = ui.new_child(egui::UiBuilder::new().max_rect(cut_top(&mut place, 37.0)));
         self.row(&mut head, kit, FACTORY, &kit.say("notebook.factory"), &mut chosen);
+        let mut head = ui.new_child(egui::UiBuilder::new().max_rect(cut_top(&mut place, 37.0)));
+        self.row(&mut head, kit, AWARDS, &kit.say("notebook.awards"), &mut chosen);
         scrolled(ui, place, "pages", |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             let mut stage = "";
@@ -96,7 +102,7 @@ impl Notebook {
         let weight = if hot { Weight::Bold } else { Weight::Regular };
         kit.write_in(p, on.min + vec2(13.0, 5.0), on.width() - 18.0, words, BODY, TEXT, weight);
         kit.speak(&r, words, true);
-        if hot && !self.seen && id != FACTORY {
+        if hot && !self.seen && id != FACTORY && id != AWARDS {
             r.scroll_to_me(Some(egui::Align::Center));
         }
         if r.clicked() {
@@ -104,11 +110,15 @@ impl Notebook {
         }
     }
 
-    fn page(&self, ui: &mut Ui, kit: &Kit, place: Rect) {
+    fn page(&self, ui: &mut Ui, kit: &Kit, record: &Record, place: Rect) {
         // Each page starts at its own top.
         scrolled(ui, place, &format!("page {}", self.chosen), |ui| {
             if self.chosen == FACTORY {
-                self.factory(ui, kit);
+                self.factory(ui, kit, record);
+                return;
+            }
+            if self.chosen == AWARDS {
+                self.awards(ui, kit);
                 return;
             }
             if self.chosen.is_empty() {
@@ -147,7 +157,38 @@ impl Notebook {
         });
     }
 
-    fn factory(&self, ui: &mut Ui, kit: &Kit) {
+    fn awards(&self, ui: &mut Ui, kit: &Kit) {
+        let all = list(&self.awards);
+        kit.heading(ui, &kit.say("notebook.awards"));
+        let earned = all.iter().filter(|a| a["have"] == a["need"]).count();
+        let count = [("n", earned.to_string()), ("all", all.len().to_string())];
+        let count: Vec<(&str, &str)> = count.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        kit.text(ui, kit.words.with("notebook.awards_count", &count), BODY, TEXT, Weight::Bold);
+        ui.add_space(8.0);
+        for a in all {
+            let id = text_of(&a["id"]);
+            let done = a["have"] == a["need"];
+            let (on, r) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 58.0), Sense::hover());
+            let p = ui.painter();
+            kit.look.plate(p, if done { "card_hot" } else { "card_off" }, on.shrink(2.0));
+            let under = if done { GOLD } else { SOFT.gamma_multiply(0.5) };
+            crate::fine::gear(p, on.left_center() + vec2(30.0, 0.0), 15.0, under, crate::fine::PLATE);
+            let name = kit.say(&format!("award.{id}"));
+            let x = on.left() + 62.0;
+            let colour = if done { HEAD } else { SOFT };
+            kit.write_in(p, pos2(x, on.top() + 8.0), on.width() - 160.0, &name, BODY, colour, Weight::Bold);
+            let about = kit.say(&format!("award.{id}.about"));
+            kit.write_in(p, pos2(x, on.top() + 32.0), on.width() - 160.0, &about, SMALL, SOFT, Weight::Regular);
+            if !done {
+                let n = kit.words.have_of_need(num(&a["have"]), num(&a["need"]));
+                let at = on.right_center() - vec2(16.0, 0.0);
+                kit.write(p, at, Align2::RIGHT_CENTER, &n, BODY, SOFT, Weight::Medium);
+            }
+            kit.speak(&r, &name, true);
+        }
+    }
+
+    fn factory(&self, ui: &mut Ui, kit: &Kit, record: &Record) {
         let a = &self.factory;
         let line = |ui: &mut Ui, icon: &str, words: &str, colour| {
             let (on, r) = ui.allocate_exact_size(vec2(ui.available_width() - 6.0, 27.0), Sense::hover());
@@ -165,6 +206,7 @@ impl Notebook {
         let count = |n: f64| kit.words.number(n, 0);
         let sum = kit.words.with("notebook.running", &[("working", &count(working)), ("all", &count(all))]);
         kit.text(ui, sum, BODY, TEXT, Weight::Bold);
+        force_graph(ui, kit, record);
         let roots = list(&a["roots"]);
         if !roots.is_empty() {
             ui.add_space(8.0);
@@ -202,6 +244,10 @@ impl Notebook {
                 let item = kit.words.name("item", item);
                 words = kit.words.with("notebook.group_makes", &[("group", &words), ("item", &item), ("made", &made)]);
             }
+            if let Some(share) = record.uptime(list(&g["ids"]).iter().map(|e| num(e) as u64)) {
+                let share = share.to_string();
+                words = kit.words.with("notebook.uptime", &[("group", &words), ("n", &share)]);
+            }
             let icon = if item.is_empty() || item == "$power" { "ui.power".to_owned() } else { format!("item.{item}") };
             line(ui, &icon, &words, TEXT);
         }
@@ -233,4 +279,32 @@ impl Notebook {
             }
         }
     }
+}
+
+/// The force the machines took and could have had, over the last ten minutes.
+fn force_graph(ui: &mut Ui, kit: &Kit, record: &Record) {
+    let Some(&(used, given)) = record.force.back() else { return };
+    ui.add_space(8.0);
+    kit.heading(ui, &kit.say("notebook.force_graph"));
+    let now = [("used", kit.words.force(used.into())), ("given", kit.words.force(given.into()))];
+    let now: Vec<(&str, &str)> = now.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let words = kit.words.with("notebook.force_now", &now);
+    kit.text(ui, words.clone(), BODY, if used > given { BAD } else { TEXT }, Weight::Medium);
+    let (on, r) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 120.0), Sense::hover());
+    kit.speak(&r, &words, true);
+    kit.look.plate(ui.painter(), "sunk", on);
+    let inner = on.shrink2(vec2(10.0, 10.0));
+    let top = record.force.iter().fold(1.0f32, |top, (u, g)| top.max(*u).max(*g));
+    // The newest stands at the right; an empty left is time not seen yet.
+    let line = |of: fn(&(f32, f32)) -> f32, colour| {
+        let way = record.force.iter().rev().enumerate().map(|(back, look)| {
+            let shown = record.force.len().clamp(12, KEPT);
+            let x = inner.right() - inner.width() * back as f32 / (shown - 1) as f32;
+            egui::pos2(x, inner.bottom() - inner.height() * of(look) / top)
+        });
+        ui.painter().add(egui::Shape::line(way.collect(), Stroke::new(2.0, colour)));
+    };
+    line(|l| l.1, GOOD);
+    line(|l| l.0, GOLD);
+    ui.add_space(8.0);
 }

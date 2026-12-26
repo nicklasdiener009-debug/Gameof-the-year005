@@ -36,7 +36,7 @@ pub struct Kit {
     pub spoken: std::cell::RefCell<Vec<(String, Rect, bool)>>,
     /// One of them was pressed on this frame, for the click that is heard.
     pub clicked: std::cell::Cell<bool>,
-    /// The open page has the bar of `screens/rail.rs` beside it.
+    /// The open page has a key of its own, see `screens/rail.rs`.
     pub rail: std::cell::Cell<bool>,
     /// The room beside the title of the last window, for the tabs.
     pub top: std::cell::Cell<Option<Rect>>,
@@ -367,12 +367,14 @@ impl Kit {
         let screen = ui.ctx().content_rect();
         let alone =
             || Rect::from_center_size(screen.center() + vec2(0.0, 4.0), size.min(screen.size() - vec2(20.0, 26.0)));
-        let place = if self.rail.get() { rail::places(screen).1 } else { alone() };
+        let place = if self.rail.get() { rail::place(screen) } else { alone() };
         let p = ui.painter();
-        p.rect_filled(ui.ctx().content_rect(), 0.0, Color32::from_rgba_unmultiplied(5, 5, 6, 165));
+        p.rect_filled(ui.ctx().content_rect(), 0.0, Color32::from_rgba_unmultiplied(12, 8, 5, 170));
         fine::window(p, place);
         let head = Rect::from_min_max(place.min + vec2(38.0, 24.0), pos2(place.right() - 38.0, place.top() + 56.0));
-        let wide = self.write(p, head.left_center(), Align2::LEFT_CENTER, title, 33.0, HEAD, Weight::Title);
+        fine::gear(p, head.left_center() + vec2(11.0, 0.0), 12.0, HEAD, fine::PLATE);
+        let at = head.left_center() + vec2(34.0, 0.0);
+        let wide = 34.0 + self.write(p, at, Align2::LEFT_CENTER, title, 33.0, HEAD, Weight::Title);
         fine::rod(p, pos2(head.left(), place.top() + ROD), head.width());
         let room = Rect::from_min_max(pos2(head.left(), place.top() + 88.0), pos2(head.right(), place.bottom() - 28.0));
         let close = Rect::from_min_size(pos2(head.right() - 108.0, head.top()), vec2(108.0, 32.0));

@@ -2,7 +2,7 @@
 
 use crate::c::{code, numbers, FfLook, FfPiece, FfPoint, Pieces, COPIER, REMOVER, SECTION, TURNS_BACK};
 use crate::layout::c_structs;
-use crate::{Choice, Client, Eyes, Felt, Fingers, Use};
+use crate::{Choice, Client, Eyes, Felt, Fingers, Sight};
 use std::ptr::null;
 
 c_structs! {
@@ -43,6 +43,8 @@ c_structs! {
         pub going_count: usize,
         pub left_why: i32,
         pub use_would: u32,
+        /// The item that `use_would` 2 gathers, -1 for none.
+        pub gathers: i32,
     }
 
     pub struct FfEyes {
@@ -91,13 +93,14 @@ impl Default for Hands {
             going_count: 0,
             left_why: 0,
             use_would: 0,
+            gathers: -1,
         };
         Self { felt: vec![], left: Pieces::default(), going: vec![], face }
     }
 }
 
 impl Hands {
-    pub fn fill(&mut self, client: &Client, felt: &[Felt], look: *const FfLook, use_would: Use) -> *const FfHands {
+    pub fn fill(&mut self, client: &Client, felt: &[Felt], look: *const FfLook, sight: &Sight) -> *const FfHands {
         self.felt = felt.iter().map(one).collect();
         let (grip, left) = (client.grip(), client.left());
         self.left = Pieces::new(client.content(), &left.parts, &left.runs);
@@ -124,7 +127,8 @@ impl Hands {
             going: self.going.as_ptr(),
             going_count: self.going.len(),
             left_why: left.why.as_ref().map_or(0, code),
-            use_would: use_would as u32,
+            use_would: sight.use_would as u32,
+            gathers: sight.gathers.map_or(-1, |i| i.0.into()),
             ..self.face
         };
         &self.face

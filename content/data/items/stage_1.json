@@ -1,4 +1,8 @@
 [
+  {"id": "wild_mushroom", "name": "Wild Mushrooms", "form": "solid", "stage": "settlement", "category": "food", "raw": true, "value": 1, "stack": 20},
+  {"id": "blackberries", "name": "Blackberries", "form": "solid", "stage": "settlement", "category": "food", "raw": true, "value": 1, "stack": 20},
+  {"id": "hazelnuts", "name": "Hazelnuts", "form": "solid", "stage": "settlement", "category": "food", "raw": true, "value": 1, "stack": 20},
+  {"id": "bird_eggs", "name": "Bird Eggs", "form": "solid", "stage": "settlement", "category": "food", "raw": true, "value": 1, "stack": 20},
   {"id": "iron_ore", "name": "Iron Ore", "form": "solid", "stage": "settlement", "category": "ore", "raw": true, "value": 1, "stack": 100},
   {"id": "copper_ore", "name": "Copper Ore", "form": "solid", "stage": "settlement", "category": "ore", "raw": true, "value": 1, "stack": 100},
   {"id": "limestone", "name": "Limestone", "form": "solid", "stage": "settlement", "category": "ore", "raw": true, "value": 1, "stack": 100},
@@ -52,6 +56,9 @@
   {"id": "linen_bandage", "name": "Linen Bandage", "form": "solid", "stage": "settlement", "category": "treatment", "stack": 20, "value": 2},
   {"id": "splint", "name": "Wooden Splint", "form": "solid", "stage": "settlement", "category": "treatment", "stack": 20, "value": 4},
   {"id": "casting_salt", "name": "Casting Salt", "form": "solid", "stage": "settlement", "category": "reagent", "stack": 100, "value": 1},
+  {"id": "gale_staff", "name": "Gale Staff", "form": "solid", "stage": "settlement", "category": "gear", "stack": 10, "value": 20},
+  {"id": "frost_staff", "name": "Frost Staff", "form": "solid", "stage": "settlement", "category": "gear", "stack": 10, "value": 22},
+  {"id": "ember_staff", "name": "Ember Staff", "form": "solid", "stage": "settlement", "category": "gear", "stack": 10, "value": 22},
   {"id": "tourniquet", "name": "Tourniquet", "form": "solid", "stage": "settlement", "category": "treatment", "stack": 20, "value": 5},
   {"id": "barley_bread", "name": "Barley Bread", "form": "solid", "stage": "settlement", "category": "food", "stack": 20, "value": 2},
   {"id": "barley_pottage", "name": "Barley Pottage", "form": "solid", "stage": "settlement", "category": "food", "stack": 20, "value": 3},
