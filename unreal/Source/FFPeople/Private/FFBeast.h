@@ -86,7 +86,7 @@ namespace FFBeast
 		void Bend(int Leg);
 		Vec Home(int Leg) const;
 		/// What `Rest` makes of something that is `Up` on its feet, `Half` halfway and `Low` when it lies.
-		float Rested(float Up, float Half, float Low) const;
+		float Rested(float Standing, float Half, float Low) const;
 		float Wander(uint32_t Salt, float Every) const;
 
 		const Frame& F;

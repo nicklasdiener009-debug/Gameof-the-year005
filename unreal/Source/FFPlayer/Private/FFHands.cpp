@@ -729,12 +729,12 @@ FString AFFHands::Digging(UFFLinkSubsystem& Game, const FfFrame& Frame) const
 	{
 		return FString();
 	}
-	uint32 Held = 0;
+	uint32 InBag = 0;
 	for (const FfStack& Stack : MakeArrayView(Frame.slots, Frame.slot_count))
 	{
-		Held += Stack.item == Dug ? Stack.amount : 0;
+		InBag += Stack.item == Dug ? Stack.amount : 0;
 	}
-	return FString::Printf(TEXT("Gathering %s  ·  %u in the bag  ·  walk to stop"), UTF8_TO_TCHAR(All->items[Dug].name), Held);
+	return FString::Printf(TEXT("Gathering %s  ·  %u in the bag  ·  walk to stop"), UTF8_TO_TCHAR(All->items[Dug].name), InBag);
 }
 
 void AFFHands::Say(const FString& Text, bool bBad)
@@ -759,14 +759,14 @@ FString AFFHands::Lacking(UFFLinkSubsystem& Game, const FfFrame& Frame, const Ff
 		{
 			continue;
 		}
-		uint32 Held = 0;
+		uint32 InBag = 0;
 		for (const FfStack& Stack : MakeArrayView(Frame.slots, Frame.slot_count))
 		{
-			Held += Stack.item == Cost.item ? Stack.amount : 0;
+			InBag += Stack.item == Cost.item ? Stack.amount : 0;
 		}
-		if (Held < Cost.amount)
+		if (InBag < Cost.amount)
 		{
-			Parts.Add(FString::Printf(TEXT("%u %s (%u in the bag)"), Cost.amount, UTF8_TO_TCHAR(All->items[Cost.item].name), Held));
+			Parts.Add(FString::Printf(TEXT("%u %s (%u in the bag)"), Cost.amount, UTF8_TO_TCHAR(All->items[Cost.item].name), InBag));
 		}
 	}
 	if (Parts.IsEmpty())
