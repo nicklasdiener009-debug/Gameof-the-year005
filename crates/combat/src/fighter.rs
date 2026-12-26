@@ -35,6 +35,11 @@ impl Input {
         self.forward = self.forward.clamp(-100, 100);
         self
     }
+    /// The same steps, but the weapon only breaks off what it had begun, so that it can be put away.
+    pub fn calmed(mut self, phase: i64) -> Input {
+        self.buttons = if phase == WIND { BRACE } else { 0 };
+        self
+    }
 }
 
 /// A weapon and a piece of armour for head, body and limbs, numbered as `WEAPONS` and `MAKES` are. Nothing is a

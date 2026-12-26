@@ -562,6 +562,9 @@ fn within(a: Pos, b: Pos, mm: u32) -> bool {
     a.x.abs_diff(b.x) <= mm && a.y.abs_diff(b.y) <= mm && a.z.abs_diff(b.z) <= mm
 }
 
+/// Whoever goes down faster than this falls, 1.5 m a second as a `Motion` counts it. A stair is slower.
+const FALLS: i32 = 1500 * 65536 / STEPS_PER_SECOND as i32;
+
 impl World {
     /// Everybody whose body stands here can be in a fight. Who rides can't, for now.
     fn look_around(&mut self, draws: Option<PlayerId>) {
@@ -582,7 +585,9 @@ impl World {
             return Err(Refusal::Busy {});
         }
         let wet = self.players.get(who.id).is_some_and(|p| ff_players::swims(p.pos, &*self.map));
-        if wet || self.animals.carries(who.id) {
+        // a drawn weapon starts a fall anew, so it can't be drawn on the way down
+        let falls = self.players.motion(who.id).is_some_and(|m| m.up < -FALLS);
+        if wet || falls || self.animals.carries(who.id) {
             return Err(Refusal::NotPossibleHere {});
         }
         self.take_off_missing(who.id);
@@ -712,12 +717,13 @@ impl World {
         }
     }
 
-    /// Nobody swims with a weapon in the hand: it goes away as soon as the fight lets it.
+    /// No player swims with a weapon in the hand: it goes away as soon as the fight lets it.
     fn put_away_in_water(&mut self) {
         for g in &mut self.fights.groups {
             for (i, id) in g.who.iter().enumerate() {
                 let f = &g.fight.fighters[i];
-                if !f.bare && ff_players::swims(g.field.stands(f).0, &*self.map) && g.fight.sheathe(i) {
+                let swims = !f.bare && !is_guard(*id) && ff_players::swims(g.field.stands(f).0, &*self.map);
+                if swims && g.fight.sheathe(i) {
                     self.fights.wishes.remove(id);
                 }
             }
@@ -753,9 +759,17 @@ impl World {
         let input: Vec<Input> = g
             .who
             .iter()
-            .map(|id| {
+            .zip(&g.fight.fighters)
+            .map(|(id, f)| {
                 // somebody who is gone holds the sword and does nothing, see `let_go`
-                wishes.get(id).copied().unwrap_or_default().input(began)
+                let input = wishes.get(id).copied().unwrap_or_default().input(began);
+                // who swims has no hand free for a weapon, see `put_away_in_water`
+                let swims = !f.bare && !is_guard(*id) && ff_players::swims(g.field.stands(f).0, &*self.map);
+                if swims {
+                    input.calmed(f.phase)
+                } else {
+                    input
+                }
             })
             .collect();
         let who = &g.who;
@@ -765,7 +779,7 @@ impl World {
         let falls: Vec<i64> = g.fight.fighters.iter().map(|f| f.fall).collect();
         let events = g.field.step(&mut g.fight, &self.fights.rules, &water, &solids, &wounds, &input);
         for ((id, f), fall) in g.who.iter().zip(&g.fight.fighters).zip(falls).filter(|((_, f), _)| !f.bare) {
-            if fall > 0 && f.fall == 0 && !ff_players::swims(g.field.stands(f).0, &*self.map) {
+            if f.alive && fall > 0 && f.fall == 0 && !ff_players::swims(g.field.stands(f).0, &*self.map) {
                 blows.landed.push((*id, u32::try_from(fall / MM).unwrap_or(0)));
             }
         }

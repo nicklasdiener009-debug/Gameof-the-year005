@@ -59,9 +59,23 @@ fn one_swims_and_falls_and_the_other_sees_it() {
     s.players[ada].client.send(walk(0, 0));
 
     // Off the cliff.
+    // Holding a guard doesn't keep the weapon in the hand in the water.
+    let armed = |s: &Stage, who| s.server().game().world.fights().is_armed(id(s, who));
+    s.attempt(ada, PlayerCommand::Draw {}).unwrap();
+    assert!(armed(&s, ada));
+    let (yaw, pitch, turn) = (0, 50_000, 32_768);
+    let (right, forward) = (Axis::new(0), Axis::new(127));
+    let guard = PlayerCommand::Fight { seen: 0, yaw, pitch, turn, reach: 0, buttons: 2, right, forward };
+    s.players[ada].client.send(guard);
+    s.until(30, "deep water again", |s| ff_players::swims(real(s, ada), &*s.map));
+    s.until(2, "the weapon put away", |s| !armed(s, ada));
+
     let life = |s: &Stage| s.server().game().world.fights().hurt(id(s, bo)).map(|h| h.life);
     assert_eq!(life(&s), None);
     s.players[bo].client.send(north(32_768));
+    s.until(20, "a fall", |s| real(s, bo).y < start.y - 4000);
+    // A weapon drawn on the way down would begin the fall anew.
+    assert_eq!(s.attempt(bo, PlayerCommand::Draw {}), Err(Refusal::NotPossibleHere {}));
     s.until(20, "a hard landing", |s| life(s).is_some());
     assert!(real(&s, bo).y < start.y - 8000);
     // 10 m take a good third of a life.

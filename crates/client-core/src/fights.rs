@@ -252,7 +252,10 @@ impl Own {
             .unzip();
         self.before = self.now;
         let solids = Around { land, building, body: ff_players::body(me) };
-        let input = Self::input(swing);
+        let mut input = Self::input(swing);
+        if ff_players::swims(me, land) {
+            input = input.calmed(self.now.phase);
+        }
         let water = ff_players::Afloat(land);
         let met = self.field.foresee(&mut self.now, &mut self.pairs, rules, &water, &solids, &ghosts, &input);
         // the own fighter is the first of the list
