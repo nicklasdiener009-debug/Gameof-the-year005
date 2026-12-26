@@ -74,7 +74,12 @@ class Noise:
         """Smooth random hills of about this size, with spread 1."""
         step = max(1, int(metres / CELL / 5))        # large hills don't need the fine grid
         n = -(-N // step)
-        a = pack.gaussian_filter(self.rng.standard_normal((n, n), dtype=np.float32), metres / CELL / step / 2, mode="wrap")
+        drawn = self.rng.standard_normal((n, n), dtype=np.float32)
+        # The rare far values come out of the C library's logarithm, whose last bit differs on Windows. Rounded,
+        # they are the same everywhere.
+        far = np.abs(drawn) > 3.65
+        drawn[far] = np.round(drawn[far] * 64) / 64
+        a = pack.gaussian_filter(drawn, metres / CELL / step / 2, mode="wrap")
         if step > 1:
             c = np.arange(N, dtype=np.float32) / step
             a = resample(a, c, c)
