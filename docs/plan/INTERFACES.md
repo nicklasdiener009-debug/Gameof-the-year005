@@ -6,7 +6,7 @@ Draft 2 follows an independent review with 20 findings; [REVIEW.md](REVIEW.md) s
 |---|---|---|---|
 | Content data | project structure now, content data later | [content-format/](../../tools/content-format/FORMAT.md) | 1 |
 | Commands, events, letters | simulation core | `crates/api/` | 2 |
-| Messages | networking and server | `crates/protocol/` | 168 |
+| Messages | networking and server | `crates/protocol/` | 178 |
 | Save file and action log | saving and loading | `crates/save/` | 1 |
 | Trips and ledger | raiding and defence | `crates/trips/`, `crates/ledger/` | 1 |
 | Lobby | networking and server | `crates/lobby/` | 1 |
@@ -264,6 +264,8 @@ A line leaves `open` once and never changes again. A known id with other content
 8. **The host is gone.** Only an operator, after making sure that the machine is stopped and its disk unreadable, declares a host lost. All its open trips become void in one write. If it does return, it hears that its trips ended in another way, drops everything that visitors brought and keeps its own. A round of an extraction map is simply over then.
 
 **Pieces of gear.** The pieces a player has on go with them, and stand in the same list as the goods, each as `item@maker.left`: the maker is 65535 when it is the carrier's own team, for team numbers differ from world to world. Home takes them off their owner in the step the trip starts, and when it ends gives back those that the line says come home, in one step with the goods. Of one kind a player keeps the best three; a fourth that comes home is gone. On the way they are the host's: they wear, they can be taken from whoever is struck down, and whoever doesn't get out loses them. `CarryPieces` brings them to a world just before the command that moves the player.
+
+**Clockwork hound.** Protocol 178. A hound is a mount of the transport kind `hound`, so `Mounts` and `Rides` carry it and `Take`, `Put` and `Remove` work on it; `Mount.hound` tells its keeper, whether it stays, follows or fetches, what is left of its spring in percent, and whether it growls. `Heel` (100) lets it follow, stay, or winds it up; `CallHorse` sets it down from the bag, sends it to fetch, or calls it back. The event `Hound` (119) tells its keeper of growls, goods brought, winding and running down. Save section 68. C interface version 5: `FfVehicle` ends with `hound, wound, growls, minder`, and `FF_USE_HEEL`, `FF_USE_STAY`, `FF_USE_WIND` are new.
 
 **Pocket, ground and homecoming.** Protocol 129. `Pocket` (81) moves things between the bag and the safe pocket, `DropItems` (82) lays them at the feet, both only in a round; the `Round` message tells what is in the pocket. What lies on the ground comes as `Parcels`, to its owner alone while it still belongs to their trip. `BroughtHome` (event 102) tells a player once, at home, what the trip gained; until then it is in save section 45. `Ready` carries the kind of thing a player asks for, and `TeamWants` (server command 34) tells the round; it is in section 46. Protocol 137 adds event `WagonsSetOut` (105). The king's wagons come as `Carts` of nobody's team; `ff_api::wagon_of` tells which wagon a crate among the chests of `Round` is on. They are saved in section 50. A map has them when it has places `wagon_halt`; its last road is then their way. Protocol 142 adds event `FloodRises` (109). Places `flood_from` and `flood_to` are corners of a hall that floods; `Map::water_at` in `ff-terrain` works out the water on both sides, and `ff_floods` hands it to the engine.
 

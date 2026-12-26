@@ -260,7 +260,8 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         (
             Mounts { step: 300, list: vec![mount], gone: vec![EntityId(6)] },
             Reliable,
-            [&[20, 172, 2, 1, 3, 1][..], &place_bytes, &[1, 1, 3, 50, 100, 110, 120, 1, 1, 6]].concat(),
+            [&[20, 172, 2, 1, 3, 1][..], &place_bytes, &[1, 1, 3, 50, 100, 110, 120, 1, 1, 1, 4, 2, 50, 1, 1, 6]]
+                .concat(),
         ),
         (Rides { step: 300, list: vec![place] }, Lossy, [&[21, 172, 2, 1][..], &place_bytes].concat()),
         (
