@@ -24,6 +24,15 @@ pub use trip::{Arrival, Size, TripId};
 pub const LONGEST_NAME: usize = 24;
 /// The clockwork guard of a base that has stepped off is told of as a player with this number plus that of its post.
 pub const BASE_GUARDS: u32 = 3 << 30;
+/// On an expedition wagons are numbered from here on, 16 apart. The numbers after a wagon's own are its crates.
+pub const WAGONS: u32 = 1 << 20;
+pub const MOST_WAGONS: u32 = 16;
+
+/// The wagon that a crate is on. `None` for a chest of the land.
+pub fn wagon_of(chest: EntityId) -> Option<EntityId> {
+    let n = chest.0.checked_sub(WAGONS)?;
+    (n / 16 < MOST_WAGONS && n % 16 > 0).then_some(EntityId(WAGONS + n / 16 * 16))
+}
 
 ff_base::id! {
     /// A player of this world. Given out by the world, never by a client. 0 is never given
@@ -222,13 +231,15 @@ mod tests {
             (PlayerCommand::RobStore { store: EntityId(7) }, &[61, 7]),
             (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
             (PlayerCommand::CallHorse {}, &[77]),
+            (PlayerCommand::Pocket { item: ItemId(3), amount: 300, out: true }, &[81, 3, 172, 2, 1]),
+            (PlayerCommand::DropItems { item: ItemId(3), amount: 300 }, &[82, 3, 172, 2]),
             (PlayerCommand::ChooseTrades { first: Some(Trade::Porter {}), second: None }, &[56, 1, 1, 0]),
             (PlayerCommand::Eat { item: ItemId(300) }, &[57, 172, 2]),
             (PlayerCommand::Treat { item: ItemId(300), part: 6 }, &[60, 172, 2, 6]),
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (79, 80), (83, 83), (85, 86)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (79, 83), (85, 86)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -266,12 +277,13 @@ mod tests {
                 },
                 &[32, 1, 2, 3, 1, 4, 255, 255, 3, 133, 36],
             ),
+            (ServerCommand::TeamWants { team: TeamId(1), kinds: vec![2, 8] }, &[34, 1, 2, 2, 8]),
             (
                 ServerCommand::TeamAhead { team: TeamId(1), stage: StageId(2), makes: vec![ItemId(3)] },
                 &[33, 1, 2, 1, 3],
             ),
         ]);
-        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 33)]);
+        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 34)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
@@ -373,6 +385,12 @@ mod tests {
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
             (Event::CartRobbed { cart: EntityId(7), pos }, &[73, 7, 2, 1, 4]),
             (Event::TripOver { out: true }, &[74, 1]),
+            (
+                Event::BroughtHome { goods: vec![(ItemId(5), 200)], learnt: vec![UnlockId(7)], places: 4 },
+                &[102, 1, 5, 200, 1, 1, 7, 4],
+            ),
+            (Event::WagonsSetOut {}, &[105]),
+            (Event::FloodRises { part: 1, seconds: 60 }, &[109, 1, 60]),
             (Event::Vein { entity, sign: VeinSign::Rings { metres: 7 } }, &[104, 172, 2, 5, 7]),
             (Event::Danger { level: 2, hunted: true }, &[87, 2, 1]),
             (Event::Ranked { branch: 1, rank: 2 }, &[101, 1, 2]),
@@ -393,7 +411,8 @@ mod tests {
             (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
             (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87), (101, 101), (104, 104), (107, 107)]);
+        let more = [(20, 31), (40, 45), (50, 55), (59, 87), (101, 102), (104, 105), (107, 107), (109, 109)];
+        tags_with::<Event>(10, &more);
         tags::<VeinSign>(7);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),

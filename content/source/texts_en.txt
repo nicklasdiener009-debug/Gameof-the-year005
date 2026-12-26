@@ -111,6 +111,7 @@ item.paper.description | Made from rags. The guild kept it under lock and key, b
 item.axle_grease.description | Pitch and lime, stirred until slippery. Greased gears run faster for the same force.
 # ---- finds
 item.old_drawing.description | A sheet from a chest far from home. Bring it back, and your team learns something from it that nobody can research.
+item.survey_map.description | Somebody walked your part of the land long ago and wrote down what they saw. Bring it back, and places you have not been to appear on your team's map.
 # ---- wounds
 item.linen_bandage.description | A clean strip of linen. Wrap it tight. Pack a few before you leave home.
 item.splint.description | Two boards and some cloth. Keeps a broken arm or leg straight.

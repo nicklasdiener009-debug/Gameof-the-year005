@@ -235,7 +235,7 @@ mod tests {
         assert_eq!(w.guard_kind(captain), Kind::Captain);
         for _ in 0..2 {
             w.died(captain);
-            assert_eq!((w.guards().count(), w.heaps().count()), (0, 1));
+            assert_eq!((w.guards().count(), w.dropped().count()), (0, 1));
             assert!(w.imbalance().is_empty());
             let again = World::from_sections(content.clone(), map.clone(), &w.sections()).unwrap();
             assert_eq!(again.sections(), w.sections());

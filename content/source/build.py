@@ -187,7 +187,9 @@ for l in FILL:
     recipe("fill_"+l,"Fill "+nm,st,["cooperage"],4,[{"item":"barrel","amount":2},{"item":l,"amount":40}],[{"item":"barrel_of_"+l,"amount":2}])
     recipe("empty_"+l,"Empty "+nm,st,["cooperage"],3,[{"item":"barrel_of_"+l,"amount":2}],[{"item":l,"amount":40},{"item":"barrel","amount":2}])
 for i in RAID: items[i].update(category="raid_tool", stack=20)
-# Only ever found in a chest of an expedition. At home it teaches the team one found recipe or plan, and is gone.
+# Only ever found in a chest of an expedition, and gone once it is home: the map shows the team places it has not been
+# to, the drawing teaches it one found recipe or plan.
+items["survey_map"] = {"id":"survey_map","name":"Survey Map","form":"solid","stage":SID[0],"category":"find","stack":5}
 items["old_drawing"] = {"id":"old_drawing","name":"Old Drawing","form":"solid","stage":SID[0],"category":"find","stack":5}
 found = []
 for sec, c, n in rows("alternates.txt"):

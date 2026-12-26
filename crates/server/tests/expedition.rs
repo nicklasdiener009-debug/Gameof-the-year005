@@ -134,6 +134,8 @@ fn goes_out_and_home(name: &str, kill: bool) {
     t.s.run(30);
     let planks = t.s.players[ada].has("plank");
 
+    // Ada hopes for survey maps, and the round hears of it.
+    t.s.players[ada].client.want(7);
     // One alone is not the party.
     t.s.players[ada].client.ready(true);
     t.s.until(10, "party", |s| s.players[bob].client.party().is_some_and(|p| p.ready.len() == 1));
@@ -187,14 +189,27 @@ fn goes_out_and_home(name: &str, kill: bool) {
         assert_eq!(t.s.players[ada].has("plank"), planks);
     }
 
+    assert!(kill || t.s.server().rounds().all(|(_, g)| g.world.sections().iter().any(|s| s.id == 46)));
     // Ada takes what is in the chest.
     t.s.until(20, "a chest", |s| s.players[ada].client.round().is_some_and(|r| !r.chests.is_empty()));
-    let (entity, item, amount) = t.client(ada).round().unwrap().chests[0];
+    // The goods in it: papers are read at home.
+    let papers = [ff_content::DRAWING, ff_content::SURVEY_MAP].map(|id| t.s.players[ada].item(id));
+    let chests = &t.client(ada).round().unwrap().chests;
+    let (entity, item, amount) = *chests.iter().find(|c| !papers.contains(&c.1)).unwrap();
     let had = t.s.players[ada].client.bag().get(&item).copied().unwrap_or(0);
     // With the hands, as a player does: the use key on the chest that is within reach.
     assert_eq!(use_key(&mut t, ada), Use::Loot);
     let _ = (entity, amount);
     t.s.until(20, "loot", |s| s.players[ada].client.bag().get(&item) == Some(&(had + amount)));
+    // One of it goes into the safe pocket. A plank she lays down is still hers, and she picks it up again.
+    t.s.act(ada, PlayerCommand::Pocket { item, amount: 1, out: false });
+    t.s.until(20, "a full pocket", |s| s.players[ada].client.round().is_some_and(|r| r.pocket == [(item, 1)]));
+    let plank = t.s.players[ada].item("plank");
+    t.s.act(ada, PlayerCommand::DropItems { item: plank, amount: 1 });
+    t.s.until(20, "a plank on the ground", |s| !s.players[ada].client.parcels().is_empty());
+    let entity = *t.client(ada).parcels().keys().next().unwrap();
+    t.s.act(ada, PlayerCommand::Take { entity, item: plank, amount: 1 });
+    t.s.until(20, "a clean floor", |s| s.players[ada].client.parcels().is_empty());
 
     // Bob's line breaks for good.
     t.s.players.remove(bob);
@@ -225,6 +240,16 @@ fn goes_out_and_home(name: &str, kill: bool) {
         let out = |n: &Note| matches!(n, Note::Event(Event::TripOver { out: true }));
         assert_eq!(t.s.players[ada].notes.iter().filter(|n| out(n)).count(), 1);
     }
+    // She hears once what it was good for, also when the server died in between.
+    let told = |s: &Stage| {
+        let notes = s.players[ada].notes.iter();
+        let home =
+            notes
+                .filter_map(|n| if let Note::Event(Event::BroughtHome { goods, .. }) = n { Some(goods) } else { None });
+        home.map(|goods| goods.contains(&(item, amount))).collect::<Vec<_>>()
+    };
+    t.s.until(20, "what she brought", |s| !told(s).is_empty());
+    assert_eq!(told(&t.s), [true]);
     // What she brought and what she took, each once.
     let loot_is_plank = item == t.s.players[ada].item("plank");
     t.s.until(20, "the parcel", |s| s.players[ada].has("plank") >= planks);
@@ -640,18 +665,18 @@ fn whoever_sets_off_again_and_again_gains_nothing() {
             eve.command(number, peg.clone());
             t.s.run(60);
             // A map that is not the server's, and a wish that is taken back.
-            eve.say(&ClientMessage::Ready { yes: true, map: ff_base::StateHash([7; 16]) });
+            eve.say(&ClientMessage::Ready { yes: true, map: ff_base::StateHash([7; 16]), wants: 0 });
             t.s.run(5);
-            eve.say(&ClientMessage::Ready { yes: false, map });
+            eve.say(&ClientMessage::Ready { yes: false, map, wants: 0 });
             t.s.run(5);
             assert_eq!((t.travellers(), t.s.server().rounds().count()), (0, 0));
         }
         let slots = |t: &Trip| t.s.server().game().world.players().get(id).unwrap().bag.slots().to_vec();
         let before = bag.get_or_insert_with(|| slots(&t)).clone();
         assert_eq!(slots(&t), before, "{turn}");
-        eve.say(&ClientMessage::Ready { yes: true, map });
+        eve.say(&ClientMessage::Ready { yes: true, map, wants: 200 });
         for _ in 0..200 {
-            eve.say(&ClientMessage::Ready { yes: true, map });
+            eve.say(&ClientMessage::Ready { yes: true, map, wants: 200 });
         }
         t.s.until(20, "departure", |s| s.server().game().world.trips().is_some_and(|x| x.travellers().count() == 1));
         if turn % 2 == 0 {

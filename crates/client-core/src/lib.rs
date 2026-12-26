@@ -66,7 +66,7 @@ use ff_factory::{Factory, Seen};
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
-use ff_terrain::Map;
+use ff_terrain::{Flood, FloodRules, Map};
 use offline::Offline;
 use online::{Address, Online};
 use std::any::Any;
@@ -280,6 +280,27 @@ impl Client {
         Some((left(round.ends), left(round.exits_open), round.leaves.map(left)))
     }
 
+    /// The step of the round that is drawn, 0 anywhere else.
+    fn round_step(&self) -> u64 {
+        let (Some(round), Source::Online(s)) = (&self.view.round, &self.source) else { return 0 };
+        let long = self.content().balance.get("expedition_length_seconds").map_or(0, |v| (*v).max(0) as u64);
+        let began = round.ends.saturating_sub(long * ff_base::STEPS_PER_SECOND);
+        (s.shown_steps().max(0.0) as u64).saturating_sub(began)
+    }
+
+    /// The halls of an expedition that fill with water now, and how high it stands there.
+    pub fn floods(&self) -> Vec<(Flood, i32)> {
+        let rules = FloodRules::of(self.content());
+        let step = self.round_step();
+        let floods = self.land().floods(&rules).into_iter();
+        floods.filter_map(|f| f.level(step, &rules).map(|level| (f, level))).collect()
+    }
+
+    /// The water at this place, a flood too.
+    pub fn water(&self, x: i32, z: i32) -> Option<i32> {
+        self.land().water_at(x, z, self.round_step(), &FloodRules::of(self.content()))
+    }
+
     /// In a round: how much the guards are after this player's group, 0 to 3.
     pub fn danger(&self) -> u8 {
         self.view.round.as_ref().map_or(0, |r| r.danger)
@@ -328,6 +349,25 @@ impl Client {
             s.selected = index;
         }
         true
+    }
+
+    /// The kind of thing this player hopes to find, as the loot tables count them from 1; 0 for none in particular.
+    pub fn wants(&self) -> u8 {
+        if let Source::Online(s) = &self.source {
+            s.wants
+        } else {
+            0
+        }
+    }
+
+    /// Changing it withdraws a previous Ready, as with the destination.
+    pub fn want(&mut self, kind: u8) {
+        if let Source::Online(s) = &mut self.source {
+            if s.wants != kind {
+                s.ready(false);
+                s.wants = kind;
+            }
+        }
     }
 
     /// The pack the server actually welcomed us onto, also on reconnect.
@@ -765,14 +805,16 @@ impl Client {
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
         use PlayerCommand::{
-            AssignCart, CallHorse, Draw, Equip, Fight, Forge, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe,
-            UseSkill,
+            AssignCart, CallHorse, Draw, DropItems, Equip, Fight, Forge, Mend, OfferTrade, Pocket, RobCart, RobStore,
+            SetRoute, Sheathe, UseSkill,
         };
         let needs_server = matches!(
             command,
             SetRoute { .. }
                 | AssignCart { .. }
                 | CallHorse {}
+                | Pocket { .. }
+                | DropItems { .. }
                 | UseSkill {}
                 | OfferTrade { .. }
                 | RobCart { .. }

@@ -215,6 +215,12 @@ wire_enum! {
         58 SetLook { look: Look },
         /// The nearest free horse of the team comes here, if it hears it: within `horse_call_mm`.
         77 CallHorse {},
+        /// On an expedition: from the bag into the safe pocket, whose content comes home also after a death, or back
+        /// `out` of it. Not in with a key part, and not within 10 s of a hit.
+        81 Pocket { item: ItemId, amount: u32, out: bool },
+        /// On an expedition: lays something out of the bag on the ground at the player's feet. What was found is for
+        /// anybody; what was brought is only for its owner until their trip is over.
+        82 DropItems { item: ItemId, amount: u32 },
     }
 }
 
@@ -267,6 +273,9 @@ wire_enum! {
         /// Told to a round before a group of this team is admitted: how far the team is at home, and which of the goods
         /// that lie in chests it can make. Chests hold things for the team that opens them.
         33 TeamAhead { team: TeamId, stage: StageId, makes: Vec<ItemId> },
+        /// Told to a round before a group of this team is admitted: the kinds of things that its players have asked
+        /// for at the gate, as the loot tables count them, from 1.
+        34 TeamWants { team: TeamId, kinds: Vec<u8> },
     }
 }
 

@@ -723,6 +723,8 @@
  "item.surgeon_kit.name": "Surgeon's Kit",
  "item.surgeon_tools.description": "Blades, needles and thread in a brass case. Everything in its place, and please count it afterwards.",
  "item.surgeon_tools.name": "Surgeon's Tools",
+ "item.survey_map.description": "Somebody walked your part of the land long ago and wrote down what they saw. Bring it back, and places you have not been to appear on your team's map.",
+ "item.survey_map.name": "Survey Map",
  "item.swift_star.description": "The quickest of them all, coated with quicksilver. Blink and it's round the other side.",
  "item.swift_star.name": "Mercury",
  "item.tannin.description": "Brown bark water. It turns hide into leather.",

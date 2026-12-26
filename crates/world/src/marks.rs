@@ -12,6 +12,8 @@ const FOUND_MM: u64 = 80_000;
 const MOST_FOUND: usize = 1024;
 /// Places that everybody knows of from the start, so there is nothing to find.
 const KNOWN: [&str; 3] = ["town", "visitor_gate", "raid_camp"];
+/// Those, and the villages that every map shows: nobody needs a survey map for them.
+const EVERYBODY_KNOWS: [&str; 4] = ["town", "visitor_gate", "raid_camp", "village"];
 
 wire_struct! {
     #[derive(Copy)]
@@ -77,6 +79,26 @@ impl World {
                 }
             }
         }
+    }
+
+    /// Puts the nearest places that the team does not know yet on its map. Says how many.
+    pub(crate) fn show_places(&mut self, team: TeamId, most: usize) -> u8 {
+        let home = self.map.start(team);
+        let known = self.marks.get(&team).map(|m| &m.found);
+        let unknown = |p: &&ff_terrain::Place| {
+            !EVERYBODY_KNOWS.contains(&p.kind.as_str()) && known.is_none_or(|k| !k.contains(&(p.x, p.z)))
+        };
+        let mut all: Vec<(u64, (i32, i32))> = (self.map.places().iter().filter(unknown))
+            .map(|p| (Pos::new(p.x, home.y, p.z).distance(home), (p.x, p.z)))
+            .collect();
+        all.sort_unstable();
+        all.dedup();
+        let room = MOST_FOUND.saturating_sub(known.map_or(0, BTreeSet::len));
+        all.truncate(most.min(room).min(usize::from(u8::MAX)));
+        if !all.is_empty() {
+            self.marks.entry(team).or_default().found.extend(all.iter().map(|p| p.1));
+        }
+        all.len() as u8
     }
 
     /// For a save: marks only of teams that exist, on the land, and numbers already given out.

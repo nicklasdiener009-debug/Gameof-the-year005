@@ -63,7 +63,7 @@ fn a_raider_crosses_to_another_server_and_comes_home() {
             strangers.push((at, eve));
             continue;
         }
-        eve.say(&ClientMessage::Ready { yes: true, map: ff_base::StateHash([1; 16]) });
+        eve.say(&ClientMessage::Ready { yes: true, map: ff_base::StateHash([1; 16]), wants: 0 });
         strangers.push((at, eve));
     }
     for _ in 0..60 * 10 {

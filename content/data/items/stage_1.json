@@ -62,5 +62,6 @@
   {"id": "tourniquet", "name": "Tourniquet", "form": "solid", "stage": "settlement", "category": "treatment", "stack": 20, "value": 5},
   {"id": "barley_bread", "name": "Barley Bread", "form": "solid", "stage": "settlement", "category": "food", "stack": 20, "value": 2},
   {"id": "barley_pottage", "name": "Barley Pottage", "form": "solid", "stage": "settlement", "category": "food", "stack": 20, "value": 3},
+  {"id": "survey_map", "name": "Survey Map", "form": "solid", "stage": "settlement", "category": "find", "stack": 5, "value": 1},
   {"id": "old_drawing", "name": "Old Drawing", "form": "solid", "stage": "settlement", "category": "find", "stack": 5, "value": 1}
 ]
