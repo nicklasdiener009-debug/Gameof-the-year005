@@ -345,8 +345,9 @@ impl World {
         if let Some(b) = self.beasts.all.get_mut(&id) {
             b.met = self.step;
         }
+        // What is no player hurts a wolf too, and nobody is told of it.
         match kind {
-            WOLF => self.wolf_hurt(id, by),
+            WOLF if self.players.get(by).is_none() => self.wolf_hurt(id, by),
             _ => self.hit_game(id, by),
         }
     }

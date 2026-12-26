@@ -98,6 +98,8 @@ class Player:
                     self.w.wait(SECOND // 2)
                     if outline not in self.look()["outlines"]:
                         break
+                if why == "Busy" and self.back_after_a_fall(lies=True):
+                    continue
                 if why not in ("TooFar", "Blocked"):
                     break
             if outline in self.look()["outlines"]:
@@ -279,6 +281,8 @@ class Player:
                 part = min(part, n - done)
             elif why == "NoRoom":
                 part //= 2
+            elif why in ("Busy", "TooFar") and self.back_after_a_fall(lies=why == "Busy"):
+                pass                        # struck down: walked back to the machine
             else:
                 raise Broken(f"putting {part} {item} into {entity}: {why}")
         return done

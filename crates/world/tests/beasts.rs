@@ -87,6 +87,8 @@ fn a_blade_kills_a_wolf_and_it_leaves_a_hide() {
     let first = seen(&g, g.me, WOLF)[0].0;
     g.act(PlayerCommand::Draw {});
     let before = g.has("hide");
+    // What screen and ears answer a hit with: the same word as for a blow on a person.
+    let (me, mut hits) = (g.me, 0);
     for step in 0..180 * STEPS_PER_SECOND {
         let Some(at) = seen(&g, g.me, WOLF).into_iter().find(|(id, _)| *id == first).map(|(_, at)| at) else { break };
         let (x, z) = (i64::from(at.x - g.pos().x), i64::from(at.z - g.pos().z));
@@ -103,9 +105,12 @@ fn a_blade_kills_a_wolf_and_it_leaves_a_hide() {
         };
         let _ = g.attempt(wish);
         g.run(1);
+        let struck = |e: &Event| matches!(e, Event::Struck { by, who, damage, .. } if *by == me && who.0 == BEASTS + u32::from(WOLF) && *damage > 0);
+        hits += g.w.take_events().iter().filter(|e| struck(e)).count();
     }
     assert!(g.w.beasts().get(first).is_none(), "it still stands: {:?}", g.w.beasts());
     assert_eq!(g.has("hide"), before + 2);
+    assert_eq!(hits, 4, "one word for each of the four hits");
     g.assert_balanced();
 }
 
