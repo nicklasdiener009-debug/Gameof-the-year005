@@ -45,6 +45,13 @@ colour[ROCKY] *= band * lerp(float3(STONE_COLD), float3(STONE_WARM), .5 + .5 * s
 float rubble = smoothstep(.35, .65, relief[3].z + .25 * sin(r.x * .9 + 2 * sin(r.y * .7)) * sin(r.y * .8));
 colour[ROCKY] = lerp(colour[ROCKY], lerp(colour[2], colour[3], rubble), worn);
 relief[ROCKY] = lerp(relief[ROCKY], lerp(relief[2], relief[3], rubble), worn);
+// Beside machines and walls the ground is trodden: bare earth with gravel in it, dark right at their feet, and a ragged edge.
+float feet = Trodden * Feet.r * (1 - smoothstep(FEETNEAR, FEETFAR, distance(P.xy, Eye.xy)));
+float ragged = .5 + .25 * sin(r.x * 2.3 + 1.9 * sin(r.y * 1.7)) + .25 * sin(r.y * 3.1 + 1.6 * sin(r.x * 2.7));
+float bare = smoothstep(.22, .62, feet + (ragged - .5) * .45 + (relief[2].z - .5) * .3) * saturate(feet * 8);
+mask[0] *= 1 - bare;
+mask[1] = max(mask[1], .95 * bare);
+mask[2] = max(mask[2], bare * (.30 + .38 * smoothstep(.45, .9, ragged)));
 float3 c = colour[0], now = relief[0];
 Rough = dull[0];
 float green = 1;
@@ -60,6 +67,7 @@ for (int i = 0; i < 5; i++)
 }
 Tall = tall;
 float damp = Mask.a;
+c *= 1 - .38 * smoothstep(.72, 1, feet);
 Rough = saturate(Rough - damp * .30);
 // Dry earth hardly mirrors: with more, a low sun turns the whole plain white. Only mud and wet stones shine.
 Gloss = lerp(.03, .30, damp);
@@ -434,7 +442,7 @@ def soil(names):
     g.owner.set_editor_property("used_with_nanite", True)
     place = g.node("WorldPosition")
     sources = {"P": place, "Mask": paint(g), "More": g.coordinate(1), "Warm": g.coordinate(2), "Blue": g.coordinate(3), "Full": g.scalar("Full", 1.0),
-               "Far": g.node("PixelDepth"), "Level": g.node("VertexNormalWS"), **year(g), **year(g, "Blow")}
+               "Far": g.node("PixelDepth"), "Level": g.node("VertexNormalWS"), "Eye": g.node("CameraPositionWS"), "Trodden": g.scalar("Trodden", 0.0), **year(g), **year(g, "Blow")}
     for k, (name, (size, tint, turn, _)) in enumerate(zip(names, numbers.SOIL)):
         at = os.path.join(FROM, f"pictures/soil_{name}")
         colour, relief = picture(at + "_a.jpg", TO + "/Pictures"), picture(at + "_b.jpg", TO + "/Pictures", "data")
@@ -464,13 +472,16 @@ def soil(names):
         sources[f"C{k}"] = g.of("Multiply", (sample(g, f"colour{k}", colour, KINDS.SAMPLERTYPE_COLOR, at), "RGB"), g.node("Constant3Vector", constant=unreal.LinearColor(*tint, 1)))
         sources[f"B{k}"] = g.code(f"float s, c; sincos({turn}, s, c); float2 n = N.xy * 2 - 1; return float3(c * n.x + s * n.y, -s * n.x + c * n.y, N.z);",
                                   {"N": (sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, at), "RGB")}, name="relief")
+    # FFLand puts its own picture in; any other does until then, for Trodden is 0.
+    where = g.mask(g.code(f"return float3(P.yx / {numbers.FEET}, 0);", {"P": place}, name="feet"), "rg")
+    sources["Feet"] = (sample(g, "Feet", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, where), "RGB")
     text = BLEND.replace("ROUGH", ", ".join(str(one[3]) for one in numbers.SOIL)).replace("DAMP", ", ".join(map(str, numbers.DAMP))).replace("MEADOW", ", ".join(map(str, numbers.MEADOW)))
     text = text.replace("GUST", breeze.GUST).replace("SHEEN", str(breeze.SHEEN))
     bands = " + ".join(f"{much} * sin(tier * {round(6.2832 / long, 4)} + {k} * sin(tier * .11))" for k, (long, much) in enumerate(numbers.BANDS))
     for word, value in (("BANDS", bands), ("ROCKY", numbers.ROCK)):
         text = text.replace(word, str(value))
     low, high = numbers.SNOWHOLDS
-    for word, value in (("WORNLOW", numbers.ROCK_WORN[0]), ("WORNHIGH", numbers.ROCK_WORN[1]), ("STONE_TURN", round(6.2832 / numbers.STONE_TURN, 4)), ("SNOWLINE", numbers.SNOWLINE), ("SNOWFULL", numbers.SNOWFULL), ("SNOWLOW", low), ("SNOWHIGH", high)):
+    for word, value in (("FEETNEAR", numbers.FEET_FAR[0]), ("FEETFAR", numbers.FEET_FAR[1]), ("WORNLOW", numbers.ROCK_WORN[0]), ("WORNHIGH", numbers.ROCK_WORN[1]), ("STONE_TURN", round(6.2832 / numbers.STONE_TURN, 4)), ("SNOWLINE", numbers.SNOWLINE), ("SNOWFULL", numbers.SNOWFULL), ("SNOWLOW", low), ("SNOWHIGH", high)):
         text = text.replace(word, str(value))
     for word, value in (("STONE_COLD", numbers.STONE_COLD), ("STONE_WARM", numbers.STONE_WARM), ("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
         text = text.replace(f"float3({word})", f"float3{value}")

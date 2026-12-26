@@ -168,3 +168,10 @@ of about 33 degrees down it now wears to earth and gravel, laid from above (`ROC
 the engine did not know how fine its pictures must be: they no longer stream. And leaves and needles mirrored the sky: a
 crown is lit as one round thing, so that sheen lay over all of it, mint in the light and white against the sun
 (`LEAF_SHINE`, `THROUGH`). Rock also keeps its cracks from afar (`ROCK_CRISP`).
+
+**2026-12-26, the ground is trodden around what is built.** Machines and walls stood on an untouched meadow, and grass grew
+through belts. `AFFLand` now paints a small picture of where something stands (512 x 512 points of 50 cm around the
+eyes, only when something changed or the eyes went 12 m), and M_Soil lays bare earth and gravel there, dark at the feet,
+with a ragged edge. One more picture read for each point of the ground, whatever stands there. Grass is thinner and
+shorter towards it, and now and then a stone, straw or a chip lies in its place. Not taken: a decal for each machine, which
+costs more with each machine, and laying the ground anew, which stops the game whenever somebody builds.

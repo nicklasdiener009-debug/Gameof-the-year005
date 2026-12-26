@@ -4,6 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "FFBlocksFile.h"
 #include "FFCopies.h"
@@ -13,6 +14,7 @@
 #include "FFReady.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "MeshDescription.h"
 #include "Misc/CommandLine.h"
@@ -39,6 +41,17 @@ namespace
 	constexpr double FloorSquare = 1600.0;
 	/// Plants keep so far from a floor's edge, and grow freely under one that lies this high above them.
 	constexpr double FloorEdge = 12.0, FloorHigh = 150.0;
+	/// Beside whatever is built the ground is trodden bare for so many cm, along a belt from so far beside its middle on, and
+	/// less there. The picture of it: so many points a side, each so many cm. Painted anew after so many cm on the way, and
+	/// not more often than so many seconds. brook.py has its size and looks no farther than half of it, less that way.
+	constexpr double FeetWide = 160.0, WayWide = 45.0;
+	constexpr float WayWorn = .75f;
+	constexpr int32 FeetPoints = 512;
+	constexpr double FeetPoint = 50.0, FeetMoved = 1200.0;
+	constexpr float FeetEvery = .25f;
+	/// What lies on trodden ground in place of the grass, and one in so many blades that leaves it there.
+	constexpr const char* OnTrodden[] = {"grit", "pebble", "grit", "straw", "chips"};
+	constexpr uint32 Fewer = 7;
 	/// Tiles whose trees are collected in one go.
 	constexpr int32 PlantedAtOnce = 60;
 	/// How many tiles' tables are kept.
@@ -109,6 +122,16 @@ void AFFLand::BeginPlay()
 		Regions.Empty();
 		UE_LOG(LogFFLand, Error, TEXT("%s can't be read."), *Path);
 	}
+	Soil = UMaterialInstanceDynamic::Create(Looks->Ground, this);
+	Feet = UTexture2D::CreateTransient(FeetPoints, FeetPoints, PF_G8, TEXT("Feet"));
+	if (Soil && Feet)
+	{
+		Feet->SRGB = false;
+		Feet->Filter = TF_Bilinear;
+		Feet->AddressX = Feet->AddressY = TA_Wrap;
+		Feet->UpdateResource();
+		Soil->SetTextureParameterValue(TEXT("Feet"), Feet);
+	}
 	AddMapFloors();
 	Listening = Link->OnFrame.AddUObject(this, &AFFLand::OnFrame);
 	Settings = FFFSpare::Listen(FConsoleCommandDelegate::CreateWeakLambda(this, [this, Was = FFFSpare::Now()]() mutable
@@ -148,12 +171,13 @@ void AFFLand::AddMapFloors()
 		}
 		// In mm: x to the east, z to the north. Under a large roof nothing grows, however high it is.
 		const FFloor Floor{FBox2D(FVector2D(One.Low.Z / 10.0, One.Low.X / 10.0), FVector2D(One.High.Z / 10.0, One.High.X / 10.0)).ExpandBy(FloorEdge),
-			Roof ? -1e9 : One.Low.Y / 10.0};
+			Roof ? -1e9 : One.Low.Y / 10.0, {}};
 		const uint32 Entity = Number++;
 		Floors.Add(Entity, Floor);
-		for (int32 X = FMath::FloorToInt32(Floor.Area.Min.X / FloorSquare); X <= FMath::FloorToInt32(Floor.Area.Max.X / FloorSquare); ++X)
+		const FBox2D Wide = Floor.Area.ExpandBy(FeetWide);
+		for (int32 X = FMath::FloorToInt32(Wide.Min.X / FloorSquare); X <= FMath::FloorToInt32(Wide.Max.X / FloorSquare); ++X)
 		{
-			for (int32 Y = FMath::FloorToInt32(Floor.Area.Min.Y / FloorSquare); Y <= FMath::FloorToInt32(Floor.Area.Max.Y / FloorSquare); ++Y)
+			for (int32 Y = FMath::FloorToInt32(Wide.Min.Y / FloorSquare); Y <= FMath::FloorToInt32(Wide.Max.Y / FloorSquare); ++Y)
 			{
 				FloorsIn.FindOrAdd(FIntPoint(X, Y)).Add(Entity);
 			}
@@ -308,6 +332,7 @@ void AFFLand::Tick(float Seconds)
 		return true;
 	};
 	const bool Done = Lay(NearTiles);
+	PaintTrodden(Eyes, Seconds);
 	while (Done && InTime() && Grow(Eyes))
 	{
 	}
@@ -427,21 +452,38 @@ void AFFLand::OnFrame(const FfFrame& Frame)
 		FFloor Floor;
 		if (Floors.RemoveAndCopyValue(Frame.gone[i], Floor))
 		{
-			Each(Floor.Area, [this, Entity = Frame.gone[i]](FIntPoint At)
+			Each(Floor.Area.ExpandBy(FeetWide), [this, Entity = Frame.gone[i]](FIntPoint At)
 			{
 				if (TArray<uint32>* Here = FloorsIn.Find(At))
 				{
 					Here->RemoveSwap(Entity);
 				}
 			});
-			Regrow(Floor.Area);
+			Regrow(Floor.Area.ExpandBy(FeetWide));
+			FeetOld = true;
 		}
 	}
+	const auto Stand = [this, &Each](uint32 Entity, FFloor&& Floor)
+	{
+		const FBox2D Wide = Floor.Area.ExpandBy(FeetWide);
+		Floors.Add(Entity, MoveTemp(Floor));
+		Each(Wide, [this, Entity](FIntPoint At) { FloorsIn.FindOrAdd(At).AddUnique(Entity); });
+		Regrow(Wide);
+		FeetOld = true;
+	};
 	for (size_t i = 0; All && i < Frame.built_count; ++i)
 	{
 		const FfBuilt& One = Frame.built[i];
 		if (One.point_count)
 		{
+			FFloor Floor{FBox2D(ForceInit), 0.0, {}};
+			for (size_t k = 0; k < One.point_count; ++k)
+			{
+				// In mm: x to the east, y up, z to the north.
+				Floor.Way.Emplace(One.points[k].z / 10.0, One.points[k].x / 10.0, One.points[k].y / 10.0);
+				Floor.Area += FVector2D(Floor.Way.Last());
+			}
+			Stand(One.entity, MoveTemp(Floor));
 			continue;
 		}
 		for (size_t k = 0; k < All->buildable_count; ++k)
@@ -454,10 +496,7 @@ void AFFLand::OnFrame(const FfFrame& Frame)
 			// In mm: x to the east, z to the north.
 			const FVector2D Half = One.turn % 2 ? FVector2D(What.extent.x, What.extent.z) : FVector2D(What.extent.z, What.extent.x);
 			const FVector2D Middle(One.pos.z / 10.0, One.pos.x / 10.0);
-			const FFloor Floor{FBox2D(Middle - Half / 20.0, Middle + Half / 20.0).ExpandBy(FloorEdge), One.pos.y / 10.0};
-			Floors.Add(One.entity, Floor);
-			Each(Floor.Area, [this, &One](FIntPoint At) { FloorsIn.FindOrAdd(At).AddUnique(One.entity); });
-			Regrow(Floor.Area);
+			Stand(One.entity, {FBox2D(Middle - Half / 20.0, Middle + Half / 20.0).ExpandBy(FloorEdge), One.pos.y / 10.0, {}});
 			break;
 		}
 	}
@@ -485,14 +524,88 @@ void AFFLand::Regrow(const FBox2D& Floor)
 	}
 }
 
-bool AFFLand::IsBuiltOver(const FVector& Foot) const
+float AFFLand::FFloor::Trodden(const FVector& Foot) const
 {
-	const TArray<uint32>* Here = FloorsIn.Find(FIntPoint(FMath::FloorToInt32(Foot.X / FloorSquare), FMath::FloorToInt32(Foot.Y / FloorSquare)));
-	return Here && Here->ContainsByPredicate([this, &Foot](uint32 Entity)
+	const auto Worn = [](double Away) { return float(1.0 - FMath::Clamp(Away / FeetWide, 0.0, 1.0)); };
+	const FVector2D Flat(Foot);
+	if (Way.IsEmpty())
 	{
-		const FFloor& Floor = Floors[Entity];
-		return Floor.Low < Foot.Z + FloorHigh && Floor.Area.IsInside(FVector2D(Foot));
+		return Low < Foot.Z + FloorHigh ? Worn(FMath::Sqrt(Area.ComputeSquaredDistanceToPoint(Flat))) : 0.f;
+	}
+	float Most = 0.f;
+	for (int32 i = 1; i < Way.Num(); ++i)
+	{
+		const FVector2D From(Way[i - 1]), Along = FVector2D(Way[i]) - From;
+		const double Long = Along.SizeSquared(), Part = Long > 0.0 ? FMath::Clamp((Flat - From).Dot(Along) / Long, 0.0, 1.0) : 0.0;
+		if (FMath::Lerp(Way[i - 1].Z, Way[i].Z, Part) < Foot.Z + FloorHigh)
+		{
+			Most = FMath::Max(Most, WayWorn * Worn(FVector2D::Distance(Flat, From + Along * Part) - WayWide));
+		}
+	}
+	return Most;
+}
+
+float AFFLand::Trodden(const FVector& Foot) const
+{
+	float Most = 0.f;
+	if (const TArray<uint32>* Here = FloorsIn.Find(FIntPoint(FMath::FloorToInt32(Foot.X / FloorSquare), FMath::FloorToInt32(Foot.Y / FloorSquare))))
+	{
+		for (const uint32 Entity : *Here)
+		{
+			Most = FMath::Max(Most, Floors[Entity].Trodden(Foot));
+		}
+	}
+	return Most;
+}
+
+void AFFLand::PaintTrodden(const FVector& Eyes, float Seconds)
+{
+	FeetIn -= Seconds;
+	const FVector2D Here(Eyes);
+	if (!Soil || !Feet || FeetIn > 0.f || (!FeetOld && FVector2D::Distance(Here, FeetAt) < FeetMoved))
+	{
+		return;
+	}
+	FeetIn = FeetEvery;
+	FeetOld = false;
+	FeetAt = Here;
+	uint8* Points = static_cast<uint8*>(FMemory::MallocZeroed(FeetPoints * FeetPoints));
+	const FIntPoint First(FMath::FloorToInt32(Here.X / FeetPoint) - FeetPoints / 2, FMath::FloorToInt32(Here.Y / FeetPoint) - FeetPoints / 2);
+	for (const auto& [Entity, Floor] : Floors)
+	{
+		const FBox2D Wide = Floor.Area.ExpandBy(FeetWide);
+		const int32 South = FMath::Max(FMath::FloorToInt32(Wide.Min.X / FeetPoint), First.X), North = FMath::Min(FMath::FloorToInt32(Wide.Max.X / FeetPoint), First.X + FeetPoints - 1);
+		const int32 West = FMath::Max(FMath::FloorToInt32(Wide.Min.Y / FeetPoint), First.Y), East = FMath::Min(FMath::FloorToInt32(Wide.Max.Y / FeetPoint), First.Y + FeetPoints - 1);
+		if (South > North || West > East)
+		{
+			continue;
+		}
+		for (int32 X = South; X <= North; ++X)
+		{
+			for (int32 Y = West; Y <= East; ++Y)
+			{
+				const FVector2D Foot((X + .5) * FeetPoint, (Y + .5) * FeetPoint);
+				uint8& Point = Points[(X & (FeetPoints - 1)) * FeetPoints + (Y & (FeetPoints - 1))];
+				// First as if the ground were high enough: looking up its height costs more.
+				const float Much = Floor.Trodden(FVector(Foot, 1e9));
+				if (Much * 255.f <= Point)
+				{
+					continue;
+				}
+				if (const TOptional<float> Up = HeightAt((Foot.X - Corner) / 100.0, (Foot.Y - Corner) / 100.0))
+				{
+					Point = FMath::Max(Point, uint8(Floor.Trodden(FVector(Foot, *Up * 100.0)) * 255.f));
+				}
+			}
+		}
+	}
+	FUpdateTextureRegion2D* All = new FUpdateTextureRegion2D(0, 0, 0, 0, FeetPoints, FeetPoints);
+	Feet->UpdateTextureRegions(0, 1, All, FeetPoints, 1, Points, [](uint8* Data, const FUpdateTextureRegion2D* Regions)
+	{
+		FMemory::Free(Data);
+		delete Regions;
 	});
+	Soil->SetScalarParameterValue(TEXT("Trodden"), 1.f);
 }
 
 void AFFLand::Plan(FIntPoint Middle)
@@ -733,6 +846,19 @@ bool AFFLand::Grow(const FVector& Eyes)
 	FFGrowth::Grow(Tile->Table, Tile->Cover.data(), Next.Z, Next.Y % Every, Next.X % Every, Sprouts);
 	const FVector Foot(Corner + double(At.Y) * FF_TILE * 100, Corner + double(At.X) * FF_TILE * 100, 0.0);
 	const FFFSpare Less = FFFSpare::Now();
+	static const TArray<int32> Trash = []
+	{
+		TArray<int32> Out;
+		for (const char* Name : OnTrodden)
+		{
+			Out.Add(INDEX_NONE);
+			for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Plants)); ++i)
+			{
+				Out.Last() = FCStringAnsi::Strcmp(Plants[i].Name, Name) ? Out.Last() : i;
+			}
+		}
+		return Out;
+	}();
 	uint32 Number = 0;
 	TMap<UStaticMesh*, FFFCopies> Shapes;
 	for (const Sprout& One : Sprouts)
@@ -744,8 +870,36 @@ bool AFFLand::Grow(const FVector& Eyes)
 			continue;
 		}
 		const FVector Place = Foot + FVector(One.X, One.Y, One.Z);
-		if (!Less.Keeps(Number++) || IsBuiltOver(Place))
+		if (!Less.Keeps(Number++))
 		{
+			continue;
+		}
+		const float Bare = Trodden(Place);
+		// What grows is shorter and thinner the nearer it stands to a machine or a wall; beneath, nothing does. No straight edge.
+		const uint32 Chance = Bare > 0.f ? FFCover::Mix(uint32(FMath::FloorToInt32(Place.X * 2.0)), uint32(FMath::FloorToInt32(Place.Y * 2.0))) : 0;
+		const bool Grows = Plants[One.Plant].Tint == AsGrass || Plants[One.Plant].Tint == AsLeaf;
+		if (Bare >= .999f || (Grows && Bare * 1.5f > .15f + float(Chance % 1000) / 1000.f))
+		{
+			// Here and there lies a stone in its place, or what falls off when people work.
+			const uint32 Which = Chance / 1000;
+			const int32 Lying = Bare < .999f && Less.Clutter && Which % Fewer == 0 ? Trash[Which / Fewer % UE_ARRAY_COUNT(OnTrodden)] : -1;
+			if (Lying < 0)
+			{
+				continue;
+			}
+			const Plant& What = Plants[Lying];
+			const FFFGrowthLook* Thing = Looks->Growth.Find(FName(UTF8_TO_TCHAR(What.Name)));
+			UStaticMesh* Its = Thing && Thing->Shapes.Num() ? Thing->Shapes[One.Pick % Thing->Shapes.Num()].Get() : nullptr;
+			if (!Its)
+			{
+				continue;
+			}
+			const float Size = FMath::Lerp(What.Small, What.Large, float(Chance % 97) / 96.f);
+			FFFCopies& Copies = Shapes.FindOrAdd(Its);
+			Copies.Reach = float(ReachOf(Next.Z) * 100.0);
+			Copies.Shadow = Thing->Shadow && Less.Shadows;
+			Copies.Places.Emplace(FRotator(One.Pitch, One.Yaw, One.Roll), Place - FVector(0.0, 0.0, What.Sunk * Size * 100.0), FVector(Size * Less.Size()));
+			Copies.Tints.Add(TintOf(Where, What.Tint == AsRock ? RockColour : 0, (Place.X - Corner) / 100.0, (Place.Y - Corner) / 100.0));
 			continue;
 		}
 		FFFCopies& Copies = Shapes.FindOrAdd(Shape);
@@ -753,7 +907,7 @@ bool AFFLand::Grow(const FVector& Eyes)
 		Copies.Shadow = Look->Shadow && Less.Shadows;
 		// Animals fly as far as they are drawn, or they would drop to the ground.
 		Copies.Sway = Look->Sway * 100.f * (Look->Flies ? 1.f : Less.Wind);
-		Copies.Places.Emplace(FRotator(One.Pitch, One.Yaw, One.Roll), Place, FVector(One.Size * Less.Size()));
+		Copies.Places.Emplace(FRotator(One.Pitch, One.Yaw, One.Roll), Place, FVector(One.Size * Less.Size() * (Grows ? 1.f - .45f * Bare : 1.f)));
 		Copies.Tints.Emplace(One.Tint[0], One.Tint[1], One.Tint[2]);
 	}
 	for (const auto& [Shape, Copies] : Shapes)
@@ -816,7 +970,7 @@ void AFFLand::Draw(FIntPoint At, int32 Step)
 		return;
 	}
 	const TArray<float> Levels = Own->Water;
-	UStaticMeshComponent* Ground = Build(FFTileShape::Ground(What->Heights.GetData(), What->Cover.data(), Step, Sampled), At, Looks->Ground, TEXT("Ground"));
+	UStaticMeshComponent* Ground = Build(FFTileShape::Ground(What->Heights.GetData(), What->Cover.data(), Step, Sampled), At, Soil ? Soil.Get() : Looks->Ground.Get(), TEXT("Ground"));
 	Ground->SetCastShadow(Step <= ShadowStep);
 	FTile& Tile = Drawn.FindOrAdd(At);
 	if (UStaticMeshComponent* Old = Tile.Ground.Get())
@@ -864,7 +1018,7 @@ bool AFFLand::DrawFar()
 	FTile& Made = Distant.Add(One);
 	if (!DistantGround.Triangles.empty())
 	{
-		UStaticMeshComponent* Land = Build(DistantGround, One * Block, Looks->Ground, TEXT("Ground"));
+		UStaticMeshComponent* Land = Build(DistantGround, One * Block, Soil ? Soil.Get() : Looks->Ground.Get(), TEXT("Ground"));
 		Land->SetCastShadow(false);
 		Made.Ground = Land;
 	}
@@ -1038,7 +1192,8 @@ const AFFLand::FRaw* AFFLand::Read(FIntPoint) { return nullptr; }
 bool AFFLand::Plant(const FVector&, double) { return false; }
 void AFFLand::OnFrame(const FfFrame&) {}
 void AFFLand::Regrow(const FBox2D&) {}
-bool AFFLand::IsBuiltOver(const FVector&) const { return false; }
+float AFFLand::Trodden(const FVector&) const { return 0.f; }
+void AFFLand::PaintTrodden(const FVector&, float) {}
 bool AFFLand::Mine() { return false; }
 TOptional<float> AFFLand::HeightAt(double, double) { return {}; }
 bool AFFLand::Grow(const FVector&) { return false; }

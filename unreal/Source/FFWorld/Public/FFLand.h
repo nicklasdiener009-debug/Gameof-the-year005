@@ -13,6 +13,8 @@ class UFFLinkSubsystem;
 class UMaterialParameterCollection;
 class UInstancedStaticMeshComponent;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
+class UTexture2D;
 class UStaticMeshComponent;
 
 /// Draws the land of the running game around the eyes: ground and water tile by tile, near ones
@@ -90,7 +92,10 @@ private:
 	void Clear();
 	/// Takes away the plants that stand where something was just built, or lets them grow again.
 	void Regrow(const FBox2D& Floor);
-	bool IsBuiltOver(const FVector& Foot) const;
+	/// How trodden the ground is there: 1 where something is built, less beside it, 0 from FeetWide on.
+	float Trodden(const FVector& Foot) const;
+	/// Tells the ground around the eyes how trodden it is, when something was built or the eyes have gone far enough.
+	void PaintTrodden(const FVector& Eyes, float Seconds);
 	/// What the settings in ff.Land leave away, and the water they choose, applied to all that stands.
 	void Spare();
 	UMaterialInterface* WaterLook() const;
@@ -103,6 +108,16 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<UFFLandLooks> Looks;
+	/// The ground's material, and the picture in it of how trodden it is around the eyes. The picture lies on the whole
+	/// world again and again; the material looks at it only near the eyes.
+	UPROPERTY()
+	TObjectPtr<UMaterialInstanceDynamic> Soil;
+	UPROPERTY()
+	TObjectPtr<UTexture2D> Feet;
+	/// Where the eyes were when it was painted, whether something was built since, and the seconds until it may be painted anew.
+	FVector2D FeetAt = FVector2D(MAX_dbl, MAX_dbl);
+	bool FeetOld = true;
+	float FeetIn = 0.f;
 
 	UFFLinkSubsystem* Link = nullptr;
 	/// Tiles along a side, and the south-west corner in cm.
@@ -163,6 +178,10 @@ private:
 	{
 		FBox2D Area;
 		double Low;
+		/// Only belts and other lines: the way they take. Then `Area` is what holds all of it.
+		TArray<FVector> Way;
+		/// Beneath it 1, beside it less, where the ground is as high as `Foot`.
+		float Trodden(const FVector& Foot) const;
 	};
 	TMap<uint32, FFloor> Floors;
 	/// What stands in each square of FloorSquare cm.
