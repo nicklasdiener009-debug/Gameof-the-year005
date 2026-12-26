@@ -37,6 +37,7 @@ commands (`crates/api`), in fixed steps.
 | Old machines that give plans (blueprint hunting) | `crates/world/src/blueprints.rs`, `Map::old_machines`, HUD in `crates/menus/src/screens/hud.rs` |
 | Two-player ledger crossing | `crates/crossing-tests/tests/crossing.rs` (set `FF_ABBEY` to the generated pack) |
 | Bedded fields, Stock Pen produce and Copper Kitchen | `content/source/recipes.txt`, `trades.json`, ground, neighbours and seed in `crates/factory/src/fields.rs`, who stands beside whom in `crates/world/src/aid.rs`, shown in `crates/menus/src/screens/machine.rs`, tracks in `crates/world/src/wild.rs`, two-player tests in `crates/server/tests/workshops.rs` |
+| How animals look and move | `unreal/Source/FFPeople/Private/`: `FFBeast.cpp` (bones, gaits, feet), `FFAnimals.cpp` (which does what); tests `unreal/Make/people_test/beasts.cpp` |
 | Game to hunt | `crates/animals/src/wild.rs`, `crates/world/src/wild.rs` (numbers: `wild_...` in `content/source/animals.json`) |
 | Seasons (what they are and change) | `crates/content/src/season.rs`, numbers `season_*` in `content/source/factory.json`; the look of the land: `unreal/Make/brook.py` (colours in `land_numbers.py`), set by `FFLand` |
 | The great clock: what stands, its picture, its model | `crates/progress` `great_clock`, `crates/client-lib/src/clock.rs`, `unreal/Make/factory_parts/clock.py` (foundations: `crates/terrain`) |
@@ -75,6 +76,7 @@ commands (`crates/api`), in fixed steps.
 | What stands on a land from the start, drawn | `ff_buildings` in `ff_client.h`, `unreal/Source/FFWorld/Private/FFBlocks.cpp`; anew after each crossing |
 | Which land a game from the main menu gets | `unreal/Data/Made/world.ffmap` (put there by `make.py library`), else a small made-up one: `FFLinkSubsystem.cpp` |
 | Very rare finds | `crates/world/src/finds.rs`, numbers in `content/source/world_finds.json`; HUD `crates/menus/src/screens/hud.rs`, Unreal stand-ins `FFFinds` |
+| What each guild saves, and that none is best all game long | `content/guilds.py` |
 | Hours per stage, dead ends, enough ore | `tools/content-checker` (limits: `assumptions.json`), `content/supply.py`; all content checks: `sh content/check_all.sh python3` |
 | Great fair, plague, siege, tidewheel and sky weavers | `crates/world/src/calls.rs`, numbers and kinds in `content/source/world_finds.json` (`calls`); HUD `hud.rs`, Unreal stand-ins `FFFinds` |
 | Unreal build | `unreal/make.py`, assets from `unreal/Make/` |

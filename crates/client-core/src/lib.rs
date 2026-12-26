@@ -46,7 +46,7 @@ pub use ff_protocol::{
     RaidReport, SwordDoing, TeamNews, TeamShare, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
-pub use fights::{Health, Sword};
+pub use fights::{Health, Sword, Touch};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{
@@ -583,6 +583,18 @@ impl Client {
     pub(crate) fn breath(&self) -> (f32, f32) {
         let Source::Online(s) = &self.source else { return (1.0, 0.0) };
         s.breath().unwrap_or((1.0, 0.0))
+    }
+
+    /// What strikes have met on this screen since this was last asked; the server's word on them comes later.
+    pub fn take_touches(&mut self) -> Vec<Touch> {
+        let Source::Online(s) = &mut self.source else { return vec![] };
+        s.take_touches()
+    }
+
+    /// See `Fights::quick_for`.
+    pub(crate) fn quick_for(&self) -> f32 {
+        let Source::Online(s) = &self.source else { return 0.0 };
+        s.quick_for()
     }
 
     /// See `Fights::holds`.
