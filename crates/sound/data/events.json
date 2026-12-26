@@ -1,4 +1,13 @@
 {
+  "VeinSign": {
+    "Lit": "bellows",
+    "Glows": "bell_cracked",
+    "Cools": "tick",
+    "Cracked": "rocks_far",
+    "Rings": "tool_hammer",
+    "Heart": "unlock",
+    "Silent": "menu_no"
+  },
   "Event": {
     "Joined": "player_joins",
     "Left": "player_leaves",
@@ -58,6 +67,7 @@
     "FindGone": "menu_close",
     "OrderNews": ["paper_stamp", "part_set", "market_coins", "bad_news"],
     "Noticed": "guard_call",
+    "Vein": {"silent": "heard as the sign: VeinSign.*"},
     "Danger": "ruin_bell",
     "CallForetold": ["event_fair", "event_plague", "event_siege"],
     "CallBegan": ["event_fair", "event_plague", "event_siege"],
@@ -80,6 +90,7 @@
     "Take": {"silent": "heard as SiteChange.Take"},
     "Put": {"silent": "heard as SiteChange.Put"},
     "Mine": ["tool_pick", "tool_axe", "tool_shovel", "tool_sickle", "tool_shears", "water_scoop"],
+    "Quench": "splash",
     "Chop": {"silent": "heard as PlayerCommand.Mine, from whoever gathers"},
     "CraftByHand": "tool_hammer",
     "GiveForUnlock": "part_set",

@@ -3,7 +3,7 @@
 
 use crate::glance::{place_at, place_of_any as place};
 use crate::real::no_raids;
-use ff_api::{Event, PlayerId, RaidSide, TeamId};
+use ff_api::{Event, PlayerId, RaidSide, TeamId, VeinSign};
 use ff_client_core::Client;
 use ff_content::ItemId;
 use serde_json::{json, Value};
@@ -69,6 +69,15 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         Event::WasReal { .. } => json!({"what": "was_real"}),
         Event::CartRobbed { .. } => json!({"what": "cart_robbed"}),
         Event::TripOver { out } => json!({"what": if *out { "trip_home" } else { "trip_lost" }}),
+        Event::Vein { sign, .. } => match sign {
+            VeinSign::Lit {} => json!({"what": "vein_lit"}),
+            VeinSign::Glows {} => json!({"what": "vein_glows"}),
+            VeinSign::Cools {} => json!({"what": "vein_cools"}),
+            VeinSign::Cracked { item: id, amount } => json!({"what": "vein_cracked", "item": item(id), "n": amount}),
+            VeinSign::Rings { metres } => json!({"what": "vein_rings", "n": metres}),
+            VeinSign::Heart { item: id, amount } => json!({"what": "vein_heart", "item": item(id), "n": amount}),
+            VeinSign::Silent {} => json!({"what": "vein_silent"}),
+        },
         Event::Danger { hunted: true, .. } => json!({"what": "hunted"}),
         Event::Danger { level, .. } => json!({"what": if *level > 1 { "danger_high" } else { "danger" }}),
         // Nobody's blow is a trap: a spike bed hurts, and a snare only holds.

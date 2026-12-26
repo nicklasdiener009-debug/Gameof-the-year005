@@ -704,6 +704,9 @@ impl View {
                     return Err(Refusal::TooFar {});
                 }
                 self.may_have(kind)?;
+                if ff_terrain::VeinWork::of(content, kind).is_some() {
+                    land.vein_to_work(content, *pos).ok_or(Refusal::NotPossibleHere {})?;
+                }
                 let bodies = self.bodies();
                 let site = land.site_at(pos.x, pos.z);
                 let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, turn.get());
@@ -1366,6 +1369,7 @@ impl View {
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::Repair { .. }
+            | PlayerCommand::Quench { .. }
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::UseHomingStone {}
             | PlayerCommand::Cross { .. } => {}

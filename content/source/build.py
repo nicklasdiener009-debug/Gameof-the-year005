@@ -266,6 +266,9 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  "iron_railing": ("Iron Railing","decoration",2,(220,120,30),400,"3 iron_bar",{},""),
  "hedge": ("Hedge","decoration",1,(200,80,60),100,"2 plank, 2 peg",{},""),
  "flower_box": ("Flower Box","decoration",1,(150,70,50),100,"3 plank, 2 nail",{},""),
+ # Works a vein by hand: crates/world/src/veins.rs.
+ "fire_stack": ("Fire Stack","support",1,(200,140,120),100,"6 oak_log, 2 plank",{},"Heats the rock of a vein. Throw water on it while it glows."),
+ "sounding_stake": ("Sounding Stake","support",1,(30,150,30),50,"1 plank, 1 peg",{},"Rings how far off the heart of a vein lies."),
  "bench": ("Bench","decoration",1,(180,100,60),100,"3 plank, 4 peg",{},""),
  "trestle_table": ("Trestle Table","decoration",1,(220,110,100),100,"4 plank, 4 peg",{},""),
  "rain_barrel": ("Rain Barrel","decoration",1,(100,120,80),150,"4 plank, 1 iron_strap",{},""),

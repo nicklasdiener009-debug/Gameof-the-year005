@@ -68,6 +68,8 @@ wire_enum! {
         9 Mine { deposit: DepositId },
         /// Gathers wood at the tree that stands at `at`, like `Mine` until the player walks.
         83 Chop { at: Pos },
+        /// Cold water on the hot rock behind an own Fire Stack.
+        85 Quench { fire: EntityId },
         10 CraftByHand { recipe: RecipeId, times: u16 },
         /// Brings a part of what an unlock costs. It is reached with the last missing piece,
         /// and more than is missing is refused. `amount` 0 only when nothing is missing any
