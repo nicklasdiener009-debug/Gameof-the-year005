@@ -140,6 +140,11 @@ impl Scene {
         cells(area).filter_map(|c| self.cells.get(&c)).flatten().copied().collect()
     }
 
+    /// No line hangs on this port.
+    pub(crate) fn is_free(&self, port: PortRef) -> bool {
+        !self.used.contains(&port)
+    }
+
     /// Free ports of one kind in `area`.
     pub fn sockets(&self, area: &Box3, kind: PortKind) -> Vec<Socket> {
         let mut found = vec![];
@@ -156,17 +161,17 @@ impl Scene {
 
     /// The first thing or piece of land on a look from `eye` along `way` (length 1).
     pub fn aim(&self, ground: &dyn Ground, eye: [f64; 3], way: [f64; 3], reach: f64) -> Option<Hit> {
-        self.aim_at(ground, eye, way, reach, true)
+        self.aim_at(ground, eye, way, reach, &|_, _| false)
     }
 
-    /// The same, but it can look through belts, pipes and shafts.
+    /// The same, but it looks through what `skips` says.
     pub(crate) fn aim_at(
         &self,
         ground: &dyn Ground,
         eye: [f64; 3],
         way: [f64; 3],
         reach: f64,
-        lines: bool,
+        skips: &dyn Fn(EntityId, &Thing) -> bool,
     ) -> Option<Hit> {
         let end: [f64; 3] = std::array::from_fn(|i| eye[i] + way[i] * reach);
         let area = Box3 {
@@ -176,9 +181,12 @@ impl Scene {
         let mut best = land(ground, eye, way, reach);
         for entity in self.near(&area) {
             let thing = &self.things[&entity];
+            if skips(entity, thing) {
+                continue;
+            }
             let found = match &thing.what {
                 What::Block { .. } => enter(&thing.bounds, eye, way),
-                What::Line { .. } if !lines || !passes(&thing.bounds, eye, way) => None,
+                What::Line { .. } if !passes(&thing.bounds, eye, way) => None,
                 What::Line { points, .. } => points
                     .windows(2)
                     .filter_map(|w| along(real(w[0]), real(w[1]), eye, way))
