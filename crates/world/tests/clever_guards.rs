@@ -126,6 +126,41 @@ fn a_guard_hears_a_runner_and_walks_round_the_wall() {
     panic!("it stays behind the wall: {:?} from {:?}", w.guards().next(), y.from);
 }
 
+/// Bent low nobody is heard behind the wall, and in the open they come nearer before a guard sees them.
+#[test]
+fn a_guard_overlooks_who_crouches() {
+    let creep = |w: &mut World, player, forward| {
+        act_as(w, player, PlayerCommand::Creep { right: Axis::new(0), forward: Axis::new(forward), turn: 0 });
+        w.advance();
+    };
+    let behind = yard(&[(1, 0, 14_000)], &[wall((-5000, 5000), (8000, 8500))], 0);
+    let open = yard(&[(1, 0, 14_000)], &[], 0);
+    for (y, far) in [(behind, 6500), (open, 4000)] {
+        let (mut w, ada, bo) = y.round();
+        // Out of sight, so that only one of them counts.
+        walk(&mut w, bo, y.at(0, -14_000), true);
+        creep(&mut w, ada, 0);
+        w.take_events();
+        while pos(&w, ada).z < y.from.z + far {
+            creep(&mut w, ada, 127);
+        }
+        for _ in 0..20 * STEPS_PER_SECOND {
+            creep(&mut w, ada, 0);
+        }
+        assert!(notices(&mut w).is_empty(), "noticed at {far}");
+        assert!(w.players().get(ada).unwrap().input.crouch);
+        assert_eq!(loaded(&w, &w.sections()).unwrap().players(), w.players());
+        if far == 4000 {
+            act_as(&mut w, ada, stand());
+            let seen = (0..20 * STEPS_PER_SECOND).any(|_| {
+                w.advance();
+                !notices(&mut w).is_empty()
+            });
+            assert!(seen, "nobody sees who stands up 10 m ahead");
+        }
+    }
+}
+
 /// One that notices calls the others. All come, but no more than two strike at the same time, and both players are told.
 #[test]
 fn guards_call_each_other_and_two_strike_at_a_time() {

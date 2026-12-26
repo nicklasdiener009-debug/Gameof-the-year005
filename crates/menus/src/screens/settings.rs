@@ -95,7 +95,7 @@ pub const LARGEST: f64 = 115.0;
 const KEYS: [(&str, &[&str]); 3] = [
     (
         "settings.keys_walk",
-        &["move_forward", "move_left", "move_back", "move_right", "jump", "sprint", "camera_motion"],
+        &["move_forward", "move_left", "move_back", "move_right", "jump", "sprint", "crouch", "camera_motion"],
     ),
     (
         "settings.keys_build",

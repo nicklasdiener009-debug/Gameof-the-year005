@@ -27,7 +27,8 @@ fn forty_players_under_a_millisecond() {
         if step % 30 == 0 {
             for i in 0..40 {
                 let turn = rng.next_u64() as u16;
-                let input = Input { right: 0, forward: 127, turn, jump: rng.below(3) == 0, sprint: true };
+                let input =
+                    Input { right: 0, forward: 127, turn, jump: rng.below(3) == 0, sprint: true, crouch: false };
                 p.set_input(PlayerId(1 + i), input).unwrap();
             }
         }

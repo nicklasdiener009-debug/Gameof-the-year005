@@ -172,7 +172,7 @@ pub fn eyes(eyes: &Eyes, feet: [f64; 3], turn: u16) -> FfEyes {
         jolt: eyes.jolt as f32,
         place: FfPoint {
             x: feet[0] / 1000.0 + aside * cos,
-            y: eyes.height + EYES_UP + up,
+            y: eyes.height + EYES_UP - eyes.low + up,
             z: feet[2] / 1000.0 - aside * sin,
         },
     }

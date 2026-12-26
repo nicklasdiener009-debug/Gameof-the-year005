@@ -1247,6 +1247,9 @@ impl Guest {
             if players.motion(player).is_some_and(|m| m.up != 0 || m.y != 0) {
                 moving = moving.and(Moving::IN_AIR);
             }
+            if p.input.crouch {
+                moving = moving.and(Moving::CROUCHES);
+            }
             let look_up = news.doings.look_up(player);
             Body { player, team: p.team, pos: p.pos, turn: p.input.turn, moving, look_up }
         };
