@@ -11,10 +11,13 @@
 #include "EngineUtils.h"
 #include "FFInside.h"
 #include "FFLinkSubsystem.h"
+#include "FFLook.h"
 #include "FFVillagers.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 
@@ -138,10 +141,15 @@ bool AFFPeople::Load()
 	{
 		Bares.Add(Asset<USkeletalMesh>(Name));
 	}
-	for (const TCHAR* Name : {TEXT("hat"), TEXT("straw"), TEXT("headcloth"), TEXT("coif"), TEXT("hood"), TEXT("cape"), TEXT("shawl"), TEXT("kirtle"), TEXT("basket"), TEXT("bundle"), TEXT("hair"), TEXT("bun"), TEXT("beard"), TEXT("longbeard"), TEXT("tunic")})
+	for (const TCHAR* Name : {TEXT("hat"), TEXT("straw"), TEXT("headcloth"), TEXT("coif"), TEXT("hood"), TEXT("cape"), TEXT("shawl"), TEXT("kirtle"), TEXT("basket"), TEXT("bundle"), TEXT("hair"), TEXT("bun"), TEXT("beard"), TEXT("longbeard"), TEXT("tunic"), TEXT("cropped"), TEXT("bob"), TEXT("braid"), TEXT("moustache"), TEXT("workcap")})
 	{
 		Folk.Add(Asset<USkeletalMesh>(*FString::Printf(TEXT("SK_folk_%s"), Name)));
 	}
+	for (const TCHAR* Name : {TEXT("SK_player_woman"), TEXT("SK_player_old"), TEXT("SK_player_round"), TEXT("SK_player_matron")})
+	{
+		OtherFaces.Add(Asset<USkeletalMesh>(Name));
+	}
+	check(OtherFaces.Num() == FFLook::Faces - 1);
 	for (const TCHAR* Name : {TEXT("SK_villager"), TEXT("SK_villager_soft"), TEXT("SK_villager_old")})
 	{
 		VillageBodies.Add(Asset<USkeletalMesh>(Name));
@@ -155,6 +163,7 @@ bool AFFPeople::Load()
 		Guard = nullptr;
 	}
 	Hammer = Asset<UStaticMesh>(TEXT("hammer"));
+	MakeRipples();
 	// The longsword comes with the fighters' pack, if not with ours.
 	UStaticMesh* Long = Asset<UStaticMesh>(TEXT("longsword"));
 	Long = Long ? Long : LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Made/Fighters/longsword.longsword"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -433,12 +442,20 @@ void AFFPeople::Dress(FPerson& One, const FfBody& Is, const FFPerson::Fighting* 
 		Piece->SetVisibility(Mesh != nullptr);
 	};
 	const auto Tier = [Wears, bNear](int32 Part) { return bNear && Wears && Wears->Armour[Part] <= 3 ? Wears->Armour[Part] : 0u; };
+	using Cut = FFVillage::Folk;
+	constexpr Cut Hairs[FFLook::Hairs] = {Cut::Hair, Cut::Cropped, Cut::Bob, Cut::Bun, Cut::Braid};
+	constexpr Cut Chins[FFLook::Beards] = {Cut::Moustache, Cut::Beard, Cut::LongBeard};
+	const FFLook::Choices Look = FFLook::Of(Is.look);
+	const uint32 Tint = FFVillage::Dyes + FMath::Min(Look.Tint, FFVillage::Hairs - 1);
+	// The body of the worker has a cap with brown hair of its own, also from afar.
+	const bool bOwnCap = !Look.bBare && !Look.Face && !Look.Tint;
 	for (int32 Part = 0; Part < 3; ++Part)
 	{
-		// Who goes without a cap has hair.
-		if (Part == 0 && !Tier(0) && (Is.look >> 8 & 0xff))
+		if (Part == 0 && !Tier(0) && !bOwnCap)
 		{
-			Wear(Worn[One.Body * 3], int32(FFVillage::Folk::Hair), FFVillage::Dyes);
+			// No braid through a breastplate.
+			const Cut Hair = Hairs[FMath::Min(Look.Hair, FFLook::Hairs - 1)];
+			Wear(Worn[One.Body * 3], int32(!Look.bBare ? Cut::WorkCap : Hair == Cut::Braid && Tier(1) ? Cut::Bun : Hair), Tint);
 			continue;
 		}
 		USkeletalMeshComponent* Piece = Worn[One.Body * 3 + Part];
@@ -463,16 +480,28 @@ void AFFPeople::Dress(FPerson& One, const FfBody& Is, const FFPerson::Fighting* 
 			Paint->SetVectorParameterValue(TEXT("Colour"), FFTeamColours[Is.team % UE_ARRAY_COUNT(FFTeamColours)]);
 		}
 	}
-	Undress(One, Is.look, Tier(0) != 0);
+	// A helmet of iron closes over the chin.
+	const bool bChin = Look.Beard && FFLook::Bearded(Look.Face) && Tier(0) < 2;
+	Wear(Beards[One.Body], bChin ? int32(Chins[Look.Beard - 1]) : INDEX_NONE, Tint);
+	Undress(One, Is.look, Tier(0) || !bOwnCap);
 }
 
 void AFFPeople::Undress(FPerson& One, uint32 Look, bool bHeadwear)
 {
 	USkeletalMeshComponent* Body = Bodies[One.Body];
-	if (USkeletalMesh* Bare = Bares.IsValidIndex(One.Level) ? Bares[One.Level].Get() : nullptr)
+	const int32 Face = FFLook::Of(Look).Face - 1;
+	if (USkeletalMesh* Other = OtherFaces.IsValidIndex(Face) ? OtherFaces[Face].Get() : nullptr)
 	{
-		// No cap under a helmet or a hood, nor on who chose to go without.
-		USkeletalMesh* Under = bHeadwear || (Look >> 8 & 0xff) ? Bare : Meshes[One.Level].Get();
+		// Close by and far off the same: Unreal has simpler ones of it.
+		if (Body->GetSkeletalMeshAsset() != Other)
+		{
+			Body->SetSkeletalMeshAsset(Other);
+		}
+	}
+	else if (USkeletalMesh* Bare = Bares.IsValidIndex(One.Level) ? Bares[One.Level].Get() : nullptr)
+	{
+		// No cap under a helmet, a hood or hair.
+		USkeletalMesh* Under = bHeadwear ? Bare : Meshes[One.Level].Get();
 		if (Body->GetSkeletalMeshAsset() != Under)
 		{
 			Body->SetSkeletalMeshAsset(Under);
@@ -563,8 +592,10 @@ void AFFPeople::Tone(USkeletalMeshComponent* Body, uint32 Look)
 		const FLinearColor A(Chosen), B(Painted);
 		return FLinearColor(A.R / B.R, A.G / B.G, A.B / B.B);
 	};
-	const FLinearColor OnSkin = Times(Skin[FMath::Min<uint32>(Look & 0xff, UE_ARRAY_COUNT(Skin) - 1)], Skin[0]);
-	const FLinearColor OnCloth = Times(Dye[FMath::Min<uint32>(Look >> 16 & 0xff, UE_ARRAY_COUNT(Dye) - 1)], Dye[0]);
+	const FFLook::Choices Chose = FFLook::Of(Look);
+	const FLinearColor OnSkin = Times(Skin[FMath::Min<int32>(Chose.Skin, UE_ARRAY_COUNT(Skin) - 1)], Skin[0]);
+	// The cloth is painted without a hue, so a dye goes over grey.
+	const FLinearColor OnCloth = Chose.Dye ? Times(Dye[FMath::Min<int32>(Chose.Dye, UE_ARRAY_COUNT(Dye) - 1)], FColor(0x7B, 0x7B, 0x7B)) : FLinearColor::White;
 	const TArray<FName> Slots = Body->GetMaterialSlotNames();
 	for (int32 Slot = 0; Slot < Slots.Num(); ++Slot)
 	{
@@ -764,6 +795,45 @@ void AFFPeople::Tick(float DeltaTime)
 	}
 }
 
+/// Only with -FFLineup, for films: ten players in a row before the place where one began, each with another look.
+void AFFPeople::AddLineup(const UFFLinkSubsystem& Link, const FfFrame& Frame, TArray<FfBody>& To)
+{
+	static const bool bWanted = FParse::Param(FCommandLine::Get(), TEXT("FFLineup"));
+	if (!bWanted || Frame.me.player < 0)
+	{
+		return;
+	}
+	if (!Lineup.IsSet())
+	{
+		Lineup = FVector2D(Frame.me.feet.x, Frame.me.feet.z);
+	}
+	// Skin, dye, face, build, hair, its colour, beard, bare head.
+	static constexpr FFLook::Choices Looks[] = {
+		{0, 0, 0, 0, 0, 0, 0, false}, {1, 2, 1, 1, 4, 2, 0, true}, {3, 3, 0, 2, 1, 1, 2, true}, {0, 5, 4, 0, 3, 4, 0, true}, {2, 1, 2, 0, 0, 4, 3, true},
+		{4, 4, 1, 0, 2, 1, 0, true}, {1, 1, 3, 2, 1, 3, 1, true}, {2, 3, 4, 2, 2, 0, 0, false}, {0, 2, 3, 1, 3, 2, 2, false}, {3, 0, 1, 1, 0, 3, 0, false}};
+	static constexpr uint32 Doings[] = {FF_IDLE, FF_IDLE, FF_BUILDING, FF_IDLE, FF_WORKING, FF_IDLE, FF_CRAFTING, FF_IDLE, FF_GATHERING, FF_IDLE};
+	static_assert(UE_ARRAY_COUNT(Looks) == UE_ARRAY_COUNT(Doings));
+	for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Looks)); ++I)
+	{
+		const double X = Lineup->X + (I - 4.5) * 1.1, Z = Lineup->Y + 5.0;
+		FfBody Body = {};
+		Body.player = Villagers - 1 - uint32(I);
+		Body.team = uint32(I / 5);
+		Body.feet.x = float(X);
+		Body.feet.z = float(Z);
+		Body.feet.y = float(Link.Library().height(Link.Client(), FMath::RoundToInt32(X * 1000.0), FMath::RoundToInt32(Z * 1000.0)) / 1000.0);
+		Body.turn = 32768; // to the south, where the eyes are
+		Body.doing = Doings[I];
+		Body.in_hand = -1;
+		for (int32& Piece : Body.worn)
+		{
+			Piece = -1;
+		}
+		Body.look = FFLook::Packed(Looks[I]);
+		To.Add(Body);
+	}
+}
+
 /// The people of the villages and the town near the eyes. Nobody else knows them.
 void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& From, TArray<FfBody>& To) const
 {
@@ -848,6 +918,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 	}
 	TArray<FfBody> Everybody(Frame.bodies, int32(Frame.body_count));
 	AddVillagers(Link, Frame, From, Everybody);
+	AddLineup(Link, Frame, Everybody);
 	double GleamAway = SeenTo;
 	bool bGleams = false;
 	for (const FfBody& Is : Everybody)
@@ -889,6 +960,16 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			Bodies[One.Body]->SetWorldScale3D(FVector(One.Wide, One.Wide, One.Tall));
 		}
 		USkeletalMeshComponent* Body = Bodies[One.Body];
+		if (!One.Wears && Is.player < Villagers)
+		{
+			// Slim or broad, as chosen. In a fight as wide as all others: the rules say where the weapon is.
+			const double Built = Sword ? 1.0 : FFLook::Wide[FMath::Min(FFLook::Of(Is.look).Build, FFLook::Builds - 1)];
+			if (One.Wide != Built)
+			{
+				One.Wide = bNew ? Built : FMath::FInterpConstantTo(One.Wide, Built, double(Time), 0.15);
+				Body->SetWorldScale3D(FVector(One.Wide, One.Wide, One.Tall));
+			}
+		}
 		UStaticMeshComponent* Tool = Tools[One.Body];
 		const double Yaw = FFPlace::Yaw(Ride ? (*Ride)->heading : Is.turn);
 
@@ -954,6 +1035,8 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			What.Yaw = Wrap(float(FMath::DegreesToRadians(90.0 - Yaw)));
 			What.Seconds = One.Waited;
 			What.bOnGround = !(Is.moving & FF_IN_AIR);
+			What.bCrouches = Is.moving & FF_CROUCHES;
+			What.bSwims = !Ride && Is.moving & FF_SWIMS;
 			What.LookUp = Now.LookUp;
 			What.What = Sword ? Does::Nothing : Now.What;
 			What.Fight = Fight;
@@ -980,7 +1063,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 				return float(Link.Library().height(Link.Client(), FMath::RoundToInt32(East * Mm), FMath::RoundToInt32(North * Mm)) / High);
 			};
 			// On a floor or stairs the land says nothing about where the feet stand.
-			const bool bOnLand = Away < SimplerFrom[1] && FMath::Abs(Land(What.X, What.Z) - What.Y) < 0.06;
+			const bool bOnLand = What.bSwims || (Away < SimplerFrom[1] && FMath::Abs(Land(What.X, What.Z) - What.Y) < 0.06);
 			One.Pose->Step(What, bOnLand ? PersonPose::Ground(Land) : PersonPose::Ground());
 			One.Shown.Next(What.X, What.Y, What.Z, What.Yaw, One.Pose->Now, Until);
 			// Not everybody in the same picture.
@@ -1044,6 +1127,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		}
 	}
 	Gleam->SetVisibility(bGleams);
+	DrawRipples(Frame, From, Time);
 	for (auto One = In->People.CreateIterator(); One; ++One)
 	{
 		if (!One.Value().bStillThere)

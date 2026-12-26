@@ -103,9 +103,9 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         Event::Struck { by: PlayerId(0), who, part: 1, .. } if Some(*who) == client.player() => {
             json!({"what": "drowning"})
         }
-        // Nobody's blow is a trap: a spike bed hurts, and a snare only holds.
-        Event::Struck { by: PlayerId(0), who, damage, .. } if Some(*who) == client.player() => {
-            json!({"what": if *damage > 0 { "spiked" } else { "snared" }})
+        // Nobody's blow on the right leg is a fall, on the left one a trap: a spike bed hurts, and a snare only holds.
+        Event::Struck { by: PlayerId(0), who, part, damage, .. } if Some(*who) == client.player() => {
+            json!({"what": if *part == 6 { "fell_hard" } else if *damage > 0 { "spiked" } else { "snared" }})
         }
         Event::Noticed { by, who, .. } if Some(*who) == client.player() && (STRAYS..BASE_GUARDS).contains(&by.0) => {
             json!({"what": "stray"})

@@ -18,6 +18,7 @@ commands (`crates/api`), in fixed steps.
 | Gear: weapons made by hand (`forge`), owned pieces, wear, loot, mending; crossing to other worlds | `crates/world/src/gear.rs`, `carried.rs`; lists for the ledger in `crates/server/src/rounds.rs` |
 | Market prices and automatic Hall belt sales | `crates/economy` (numbers: `market.json`), `crates/world/src/market.rs` |
 | Working a vein by hand: fire and water, the heart of a vein | `crates/world/src/veins.rs`, numbers `crack_*`, `fire_*`, `pocket_*` in `content/source/players.json` |
+| Felling trees and breaking rocks | `crates/world/src/woods.rs`, pieces per tree in `FELLED` and `WOODS` of `content/source/build.py`, numbers `felled_*` in `content/source/players.json`; how they fall: `unreal/Source/FFWorld/Public/FFFall.h`, drawn by `FFFelled.cpp` |
 | Bandages and other treatments | `crates/world/src/tend.rs`, `content/source/treatments.json` |
 | What guild clocks, raids and hot neighbours give machines | `crates/world/src/aid.rs`, `crates/progress/src/clocks.rs` |
 | Contract chains, regional freight and call honours | `crates/world/src/wharf.rs`, `crates/economy/market.json`, two clients in `crates/server/tests/wharf.rs` |
@@ -69,6 +70,7 @@ commands (`crates/api`), in fixed steps.
 | Up-time, force graph; achievements | `crates/menus/src/record.rs`, `crates/screens/src/awards.rs`, both shown in the notebook |
 | Photo mode | `SetPhoto` in `unreal/Source/FFPlayer/Private/FFPlayerController.cpp` |
 | Pictures in the menus, and the player's figure | `assets/source/models/fine/menu_pictures.py` and `figure_pictures.py`, shown by `crates/menus/src/look.rs` and `figure.rs` |
+| How a player chose to look | `Look` in `crates/api/src/command.rs`; chosen in `crates/menus/src/screens/character.rs`; on the body `unreal/Source/FFPeople/Private/FFLook.h` and `AFFPeople::Dress` |
 | News during play: raids, alarms, comings and goings | picked in `crates/client-lib/src/news.rs`, shown by `crates/menus/src/screens/news.rs`, words in `text/news.json`. Also rare finds, great events and traps |
 | Team page | `crates/menus/src/screens/team.rs`, told by `team_here` in `crates/client-lib/src/real.rs` |
 | Copy, undo, blueprints | `crates/hands` (`section.rs`, `blueprint.rs`), `crates/client-core/src/work.rs`, kept by `crates/client-lib/src/shelf.rs`, screen in `crates/menus` |

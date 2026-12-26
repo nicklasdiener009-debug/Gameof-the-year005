@@ -51,6 +51,8 @@ namespace
 	constexpr double Calm = .3, GustsRound = 512.0;
 	/// The ledges at ore places among the looks of things.
 	const FName OreSort(TEXT("ore"));
+	/// What a rock follows in FFFLandLook: it breaks where a tree falls.
+	constexpr int32 RockColour = 3;
 
 	/// The colour of a tree or a rock: that of its region, and no two quite alike. Metres in the world.
 	FVector3f TintOf(const FFCover::RegionMap& Where, int32 Follows, double North, double East)
@@ -320,6 +322,15 @@ void AFFLand::Tick(float Seconds)
 		{
 		}
 	}
+	const auto Height = [this](const FVector& Place) -> TOptional<double>
+	{
+		const TOptional<float> Up = HeightAt((Place.X - Corner) / 100.0, (Place.Y - Corner) / 100.0);
+		return Up ? TOptional<double>(*Up) : TOptional<double>();
+	};
+	if (!Opening)
+	{
+		Felled.Tick(*this, *Link, *Looks, Eyes, Height, Seconds);
+	}
 	FFReady::Wait(this, Opening ? 1 : 0);
 }
 
@@ -337,6 +348,7 @@ void AFFLand::Clear()
 	Known.Empty();
 	Near.Empty();
 	Grown.Empty();
+	Felled.Clear();
 	Groups.Empty();
 	Order.Empty();
 	Todo.Empty();
@@ -811,6 +823,21 @@ void AFFLand::Draw(FIntPoint At, int32 Step)
 	Tile.Step = Step;
 }
 
+TOptional<float> AFFLand::HeightAt(double North, double East)
+{
+	const FIntPoint At(FMath::FloorToInt32(East / FF_TILE), FMath::FloorToInt32(North / FF_TILE));
+	const FRaw* Raw = Read(At);
+	if (!Raw)
+	{
+		return {};
+	}
+	const float Y = float(North - double(At.Y) * FF_TILE) / FFCover::Cell, X = float(East - double(At.X) * FF_TILE) / FFCover::Cell;
+	const int32 R = FMath::Clamp(FMath::FloorToInt32(Y), 0, FF_HEIGHTS - 2), C = FMath::Clamp(FMath::FloorToInt32(X), 0, FF_HEIGHTS - 2);
+	const float* From = &Raw->Heights[R * FF_HEIGHTS + C];
+	const float V = Y - R, U = X - C, A = From[0], B = From[1], D = From[FF_HEIGHTS], E = From[FF_HEIGHTS + 1];
+	return U >= V ? A + (B - A) * U + (E - B) * V : A + (D - A) * V + (E - D) * U;
+}
+
 bool AFFLand::Mine()
 {
 	const FFFLandLook* Look = Looks->Things.Find(OreSort);
@@ -823,26 +850,11 @@ bool AFFLand::Mine()
 	{
 		return true;
 	}
-	// Metres up, on the two flat triangles of a square.
-	const auto Up = [this](double North, double East) -> TOptional<float>
-	{
-		const FIntPoint At(FMath::FloorToInt32(East / FF_TILE), FMath::FloorToInt32(North / FF_TILE));
-		const FRaw* Raw = Read(At);
-		if (!Raw)
-		{
-			return {};
-		}
-		const float Y = float(North - double(At.Y) * FF_TILE) / FFCover::Cell, X = float(East - double(At.X) * FF_TILE) / FFCover::Cell;
-		const int32 R = FMath::Clamp(FMath::FloorToInt32(Y), 0, FF_HEIGHTS - 2), C = FMath::Clamp(FMath::FloorToInt32(X), 0, FF_HEIGHTS - 2);
-		const float* From = &Raw->Heights[R * FF_HEIGHTS + C];
-		const float V = Y - R, U = X - C, A = From[0], B = From[1], D = From[FF_HEIGHTS], E = From[FF_HEIGHTS + 1];
-		return U >= V ? A + (B - A) * U + (E - B) * V : A + (D - A) * V + (E - D) * U;
-	};
 	for (int32 i = 0; i < FFOre::LedgesOf(Ore.Purity); ++i)
 	{
 		const FFOre::Ledge One = FFOre::LedgeAt(i, Ore.Number);
 		const double North = Ore.North + One.North, East = Ore.East + One.East;
-		const TOptional<float> Here = Up(North, East), Ahead = Up(North + 1, East), Aside = Up(North, East + 1);
+		const TOptional<float> Here = HeightAt(North, East), Ahead = HeightAt(North + 1, East), Aside = HeightAt(North, East + 1);
 		if (!Here || !Ahead || !Aside)
 		{
 			continue;
@@ -919,7 +931,13 @@ bool AFFLand::Plant(const FVector& Eyes, double Within)
 		Copies.Tints = MoveTemp(Group.Tints);
 		Copies.Shade = Looks->Shades.FindRef(Shape).Get();
 		Copies.Sway = Looks->Things[Sort < 0 ? OreSort : Sorts[Sort]].Sway * 100.f * FFFSpare::Now().Wind;
-		Copies.PutUp(this, Shape);
+		UInstancedStaticMeshComponent* Throws = nullptr;
+		UInstancedStaticMeshComponent* Shown = Copies.PutUp(this, Shape, &Throws);
+		if (Sort >= 0)
+		{
+			const FFFLandLook& Look = Looks->Things[Sorts[Sort]];
+			Felled.Stand(Square, Shown, Throws, Look.Follows == RockColour, Look.Size);
+		}
 	}
 	return true;
 }
@@ -937,6 +955,7 @@ void AFFLand::OnFrame(const FfFrame&) {}
 void AFFLand::Regrow(const FBox2D&) {}
 bool AFFLand::IsBuiltOver(const FVector&) const { return false; }
 bool AFFLand::Mine() { return false; }
+TOptional<float> AFFLand::HeightAt(double, double) { return {}; }
 bool AFFLand::Grow(const FVector&) { return false; }
 double AFFLand::ReachOf(int32) const { return 0.0; }
 UMaterialInterface* AFFLand::WaterLook() const { return nullptr; }

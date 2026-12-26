@@ -9,6 +9,17 @@ Animals: `FFBeast` moves the bones (walk, trot, gallop, hop, graze, look up, fal
 what, in the wild and in the yards. `beasts.txt` in `unreal/Make/people_test/` holds the bones of the models for the test;
 renew it when a model's joints move. Without the models the animals are plain shapes.
 
+Swimming: `walk.rs` carries who is in more than 1.4 m of water, `FF_SWIMS` in `FfBody.moving` tells the picture, and
+`PersonPose::Swim` moves them: breaststroke when they go ahead, treading water otherwise. `FFRipples.cpp` lays rings on the
+water around them (`ripple` in `effects_parts`), one with each stroke.
+
+Own arms: `FFOwnArms.cpp` draws them. While nothing else needs the hands, `Ready` (in `FFPersonPose.h`) tells and
+`PersonPose::Wait` shows them before the eyes: hammer in the right hand, swinging with the steps, pulling through the water
+without it. `FfFrame.moving` says how the own player moves. Reins, oars and lying on the ground hide them.
+
+Crouching: `PlayerCommand::Creep` (left Alt, or the right stick pressed), `Input::crouch`, `FF_CROUCHES` in `FfBody.moving`,
+`Seen::bCrouches` for the pose, `CROUCH_M` for the own eyes. A crouched body is as tall as before for walls and blows.
+
 Horses: `horse.py` makes both models. `FFHorses.h` in `FFLink` passes their places from `FFFactory` to `FFAnimals` and the
 height of the saddle on to the rider in `FFPeople`.
 
@@ -20,6 +31,11 @@ and beards, `bodies.py` writes the bodies). Clothes: `folk_*`, made by `gear/fol
 to the clips; order and choice in `FFVillagers.h`, dyes in `AFFPeople::Wear`. A new piece goes at the end of `Folk` and of the
 list in `AFFPeople::Load`. A villager's shirt is cut away under the tunic, so it never goes without one. `armour.py` takes the
 cap off the farther bodies. Not yet seen in Unreal.
+
+How a player chose to look: `FFLook.h` reads the choices, `AFFPeople::Dress` puts them on. Faces are bodies of their own
+(`player_*`, `folk/bodies.py`), hair and beards are `folk_*` in one of the colours of hair, and `folk_workcap` is the cap with
+hair under it. The pictures of the character page come from `figure_pictures.py`, once as it is and once with `FF_BUST=1`:
+make them anew after changing a head. Not yet seen in Unreal.
 
 Villagers walk the villages and the town (`FFVillagers.h`, drawn by `AFFPeople::AddVillagers`, places from
 `ff_settlements`).

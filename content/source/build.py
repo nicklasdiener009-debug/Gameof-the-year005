@@ -27,12 +27,14 @@ RAW = """iron_ore Iron Ore,1,ore,vein;copper_ore Copper Ore,1,ore,vein;limestone
 items, resources = {}, []
 # Picked up off the land, never made or bought from a vein: eaten as it is (fare in trades.json).
 FORAGE = {"wild_mushroom": "Wild Mushrooms", "blackberries": "Blackberries", "hazelnuts": "Hazelnuts", "bird_eggs": "Bird Eggs"}
+# Any such tree or rock on the map gives this, and falls after so many pieces.
+FELLED = {"oak_log": {"oak": 9, "dead_tree": 4}, "limestone": {"boulder": 10, "stone": 4}}
 for i, name in FORAGE.items():
     items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "food", "raw": True, "value": 1, "stack": 20}
 # Felled by hand like any tree, but never bought from a grove: what the smith wants of them is their wood.
-WOODS = {"birch_log": ("Birch Log", ["birch"]), "pine_log": ("Pine Log", ["pine"])}
+WOODS = {"birch_log": ("Birch Log", {"birch": 6}), "pine_log": ("Pine Log", {"pine": 8})}
 for i, (name, trees) in WOODS.items():
-    items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "wood", "raw": True, "value": 1, "stack": 100, "felled": trees}
+    items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "wood", "raw": True, "value": 1, "stack": 100, "falls_after": trees}
 for r in RAW.split(";"):
     head, st, cat, place = r.split(","); i, name = head.split(" ", 1); st = int(st)
     e = {"id": i, "name": name, "form": "liquid" if cat == "liquid" else "solid", "stage": SID[st-1], "category": cat, "raw": True, "value": 1}
@@ -40,7 +42,7 @@ for r in RAW.split(";"):
     else: e["stack"] = 100
     items[i] = e
     resources.append({"id": f"{i}_{place}", "name": f"{name} {place.title()}", "item": i, "basic": st <= 2, "purity_pct": [50, 100, 200]})
-    if i == "oak_log": resources[-1]["felled"] = ["oak", "dead_tree"]  # such trees on the map are chopped; the others are in WOODS
+    if i in FELLED: resources[-1]["falls_after"] = FELLED[i]
 GROUP = {p: [r["id"] for r in resources if r["id"].endswith("_"+p)] for p in ("vein","grove","field","spring","pasture","seep")}
 
 # id: name, stage, kind, size cm, watts, solid in, liquid in, solid out, liquid out, build cost, extra
@@ -415,6 +417,9 @@ balance+=[{"id":"sites_per_team","value":5,"unit":"sites","min":1,"max":20,"note
  {"id":"bedrolls_per_team","value":4,"unit":"bedrolls","min":0,"max":16,"note":"One for each of a full team."},
  {"id":"traps_per_site","value":4,"unit":"traps","min":1,"max":12,"note":"Spike beds and snares together."},
  {"id":"spike_wound_pct","value":20,"unit":"percent_of_life","min":5,"max":40,"note":"It never takes the last of anybody's life."},
+ {"id":"fall_safe_mm_per_s","value":11000,"unit":"mm_per_second","min":7000,"max":50000,"note":"A fall of about 4 metres hurts nobody."},
+ {"id":"fall_wound_pct","value":6,"unit":"percent_of_life","min":0,"max":100,"note":"For each metre per second above that: 10 metres take a good third, 26 metres all."},
+ {"id":"creep_notice_pct","value":55,"unit":"percent","min":10,"max":100,"note":"From so much of the usual distance guards notice somebody who crouches. They hear nothing of them."},
  {"id":"snare_hold_seconds","value":5,"unit":"seconds","min":2,"max":15},
  {"id":"site_lapse_hours","value":24,"unit":"hours","min":1,"max":720,"note":"So long the empty start site of a team stays its own when no machine works there."}]
 

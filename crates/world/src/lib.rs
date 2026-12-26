@@ -62,6 +62,7 @@ mod watch;
 mod ways;
 mod wharf;
 mod wild;
+mod woods;
 
 pub use arrows::Arrow;
 pub use blueprints::Hunt;
@@ -128,6 +129,7 @@ pub struct World {
     parcels: BTreeMap<EntityId, Parcel>,
     /// Chests at places that were taken from.
     emptied: caches::Emptied,
+    woods: woods::Woods,
     /// Fires and stakes at veins, and the hearts that were found.
     veins: veins::Veins,
     /// None for a content that the market's tuning doesn't fit.
@@ -229,6 +231,7 @@ impl World {
             travel: None,
             marks: BTreeMap::new(),
             emptied: BTreeMap::new(),
+            woods: Default::default(),
             veins: Default::default(),
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
@@ -253,7 +256,7 @@ impl World {
             }
         }
         // Trees and rocks belong to the land.
-        let solids = (&*self.map, &self.building);
+        let solids = (&self.woods.cleared(&self.map), &self.building);
         // What a guild member makes faster by hand, in percent of the usual speed.
         let pace = |player, recipe: &ff_content::Recipe| {
             let rules = self.guilds.joined.get(&player).and_then(|g| self.content.guild(*g));
@@ -265,12 +268,14 @@ impl World {
         };
         for done in self.players.step(&self.content, &carried, &*self.map, &solids, &pace) {
             match done {
+                Done::Landed { player, speed } => self.lands(player, speed),
                 Done::Mined { player, item, amount } => {
                     self.count(|b| &mut b.gathered, &[(item, amount)]);
                     self.tell(player, Event::GotItems { item, amount });
                     if self.practise_gathering(player, item) {
                         self.armful(player, item);
                     }
+                    self.chopped(player, item);
                 }
                 Done::Crafted { player, recipe, used, made } => {
                     self.learn_by_hand(player, recipe);
@@ -283,6 +288,7 @@ impl World {
                 }
             }
         }
+        self.tick_woods();
         self.fight();
         self.tend();
         if let Some(before) = before {
@@ -304,7 +310,7 @@ impl World {
         let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();
         for player in going {
             // Who is gone for long no longer keeps a horse from the others.
-            let solids = (&*self.map, &self.building);
+            let solids = (&self.woods.cleared(&self.map), &self.building);
             if let Ok(pos) = self.animals.dismount(player, &*self.map, &solids) {
                 self.players.put(player, pos);
             }

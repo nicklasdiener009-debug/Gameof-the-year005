@@ -10,6 +10,7 @@ class UMaterialInterface;
 class USkeletalMesh;
 class USkeletalMeshComponent;
 class UStaticMesh;
+class UInstancedStaticMeshComponent;
 class UStaticMeshComponent;
 class UPointLightComponent;
 class UFFLinkSubsystem;
@@ -81,7 +82,12 @@ private:
 	void Tone(USkeletalMeshComponent* Body, uint32 Look);
 	void Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 	void AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& From, TArray<FfBody>& To) const;
+	void AddLineup(const UFFLinkSubsystem& Link, const FfFrame& Frame, TArray<FfBody>& To);
+	/// Where it stands, metres east and north.
+	TOptional<FVector2D> Lineup;
 	void DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
+	void MakeRipples();
+	void DrawRipples(const FfFrame& Frame, const FVector& From, float Time);
 
 	/// Near, farther, far.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Meshes;
@@ -100,6 +106,8 @@ private:
 	UPROPERTY() TObjectPtr<USkeletalMesh> HipCloth;
 	/// The bodies without their cap, for those who wear something on the head; or null.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Bares;
+	/// The bodies of players with another face than the worker, without the cap, in the order of `FFLook`; or null.
+	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> OtherFaces;
 	/// The bodies of villagers, a man, a woman and an old man; or null.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> VillageBodies;
 	/// What villagers wear, in the order of `FFVillage::Folk`; null when the pack has none.
@@ -123,6 +131,8 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> ArmsExtra;
 	/// The gleam of a stolen key part: whoever carries one is seen from afar, also in the dark.
 	UPROPERTY() TObjectPtr<UPointLightComponent> Gleam;
+	/// Rings on the water, or null when the effects are not made.
+	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> Ripples;
 	TWeakObjectPtr<UCameraComponent> Eyes;
 	TSharedPtr<FInside> In;
 	TSet<uint32> Hidden;

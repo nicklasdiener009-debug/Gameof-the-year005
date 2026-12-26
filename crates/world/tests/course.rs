@@ -21,7 +21,7 @@ impl Game {
 
     fn go(&self, from: Pos, degrees: u32, steps: u32, sprint: bool, jump: bool) -> Run {
         let (mut p, mut motion, mut stuck) = (from, Motion::default(), 0);
-        let input = Input { right: 0, forward: 127, turn: (degrees * 65536 / 360) as u16, jump, sprint };
+        let input = Input { right: 0, forward: 127, turn: (degrees * 65536 / 360) as u16, jump, sprint, crouch: false };
         let (map, building) = (self.w.map().as_ref(), self.w.building());
         for _ in 0..steps {
             let before = p;
@@ -111,7 +111,7 @@ fn a_ledge_helps_only_a_little() {
     for (high, over) in [(1200, true), (1400, true), (1460, false), (2000, false)] {
         for sprint in [false, true] {
             let (mut p, mut motion) = (Pos::new(0, 0, 0), Motion::default());
-            let input = Input { right: 0, forward: 127, turn: 0, jump: true, sprint };
+            let input = Input { right: 0, forward: 127, turn: 0, jump: true, sprint, crouch: false };
             for _ in 0..400 {
                 walk(&mut p, &mut motion, &input, 100, &Flat, &Step(high));
             }

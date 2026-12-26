@@ -76,6 +76,14 @@ struct AFFPeople::FInside
 	/// How far the arms are up in the picture, 0 to 1, and how far they are lifted into view, in degrees.
 	float ArmsUp = 0.f;
 	float ArmsLift = 0.f;
+	/// Everybody who swims in sight: where, how fast in metres a second, and how far the stroke is, 0 to 1.
+	struct FSwimmer { FVector At = FVector::ZeroVector; float Speed = 0.f, Stroke = 0.f; bool bStillThere = true; };
+	TMap<int64, FSwimmer> Swimmers;
+	/// The ring on the water that is laid next, and the seconds since the last one.
+	int32 NextRing = 0;
+	float LastRing = 1000.f;
+	/// The hands while nothing keeps them busy.
+	FFPerson::Ready ArmsReady;
 	/// How far below the eyes the hands are in each kind of work, in degrees.
 	float Below[int32(FFPerson::Does::Many)] = {};
 	/// The view that the arms follow a little late.

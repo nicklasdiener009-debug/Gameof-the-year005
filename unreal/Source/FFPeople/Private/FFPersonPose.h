@@ -33,6 +33,26 @@ namespace FFPerson
 	/// Gestures, as somebody chose them: the numbers of the library from `FF_WAVES` on.
 	enum class Shows : uint32_t { Nothing, Waves = 16, Beckons, Cheers, Claps, Nods, ShakesHead, Bows, Dances, Points, End };
 
+	/// The own hands, seen from the own eyes while nothing else keeps them busy: the hammer waits in the right one.
+	struct Ready
+	{
+		float Much = 0;                  // how far the hands are up, 0 to 1
+		float Steps = 0;                 // 0 the left foot lands, 0.5 the right one
+		float Walks = 0, Runs = 0;       // how much of each
+		float Swims = 0, Ahead = 0;      // in the water, and there going ahead instead of staying
+		float Stroke = 0;                // where the stroke is, 0 to 1
+		float Sinks = 0;                 // behind a jump or a landing, metres
+
+		/// One picture on. `bFree`: no work, load or weapon needs the hands. Metres a second.
+		void Go(float Time, bool bFree, float Speed, float Rising, bool bOnGround, bool bSwimming);
+
+	private:
+		float Sinking = 0, Fell = 0;
+
+	public:
+		bool Hammers() const { return Much > 0.35f && Swims < 0.35f; }
+	};
+
 	/// What is known about a person in this picture. The world here: metres, y up, a turn of 0 looks along z.
 	struct Seen
 	{
@@ -45,6 +65,8 @@ namespace FFPerson
 		double For = 0;               // seconds since that began; the same for everybody who watches
 		bool bCarries = false;        // a load in both arms
 		float Seat = 0;               // height of the saddle, 0 on foot
+		bool bCrouches = false;       // bent low, also while walking
+		bool bSwims = false;          // the feet hang in deep water, head and neck are out
 		bool bRows = false;           // on the bench of a rowing boat, whose keel is where the feet would stand
 		bool bHasThing = false;       // what the hands are at stands in this box
 		double Low[3] = {}, High[3] = {};
@@ -55,6 +77,7 @@ namespace FFPerson
 		Fighting Fight;
 		Shows Gesture = Shows::Nothing;
 		double GestureFor = 0;        // seconds since it began
+		Ready Own;
 	};
 
 	class PersonPose
@@ -75,7 +98,7 @@ namespace FFPerson
 		/// Where the thing in the right hand is: handle along x, striking face along y.
 		Place Tool() const { return M.Held(Now); }
 		/// Whether that hand holds the hammer.
-		bool HasHammer() const { return Mode.What == Does::Building || Mode.What == Does::Repairing; }
+		bool HasHammer() const { return Mode.What == Does::Building || Mode.What == Does::Repairing || W.Own.Hammers(); }
 		/// The blow of the clip landed in this step, or the grip closed.
 		bool bStruck = false;
 		/// 0 the left foot lands, 0.5 the right one.
@@ -88,7 +111,7 @@ namespace FFPerson
 		/// What decides which clips are shown. A change of it starts a new movement.
 		struct Doing
 		{
-			bool bFlying = false, bMoving = false, bCarries = false, bRides = false, bRows = false, bClimbs = false;
+			bool bFlying = false, bMoving = false, bCarries = false, bRides = false, bRows = false, bClimbs = false, bSwims = false;
 			Does What = Does::Nothing;
 			bool operator==(const Doing&) const = default;
 		};
@@ -121,9 +144,15 @@ namespace FFPerson
 		bool HandShows(Shows What, int Side, Vec& To, Vec& Beat) const;
 		void Climb();
 		void Wield();
+		void Wait();
+		void CloseHand(int Side);
 		void HoldHand(int Side, Vec At, Vec Along);
 		void Sit();
 		void Row();
+		void Swum(const Ground& Floor, float Time);
+		void Swim();
+		void SwingArms();
+		void PullArm(int Side, Vec To);
 		void Aprons();
 		float Behind(Vec Hip, Vec Ball) const;
 		float Way() const;
@@ -149,6 +178,11 @@ namespace FFPerson
 		Vec Beats[2]; // what a gesture adds to each hand
 		float Waves = -60, Raised[2] = {}, Waving = 0, Met = 0, Nods = 0; // seconds since they last waved; how far each hand has left the clip
 		Follow<float> Base, YawLag, Dip, Gaze, GazeUp, Bowed, Danced, Shaken;
+		float Afloat = 0, Prone = 0, Stroke = 0, Tipped = 0; // how far the strokes have taken over, how flat the body lies, where the stroke is
+		Vec Lies, Held[2];                           // where lying in the water has the hips, beside where standing has them; the wrists
+		bool bLands = false;                         // out of the water in this very picture
+		float Crouched = 0, Hang = 0;                     // how far somebody has gone down who crouches, and their free arms with them
+		float Loose = 0, Hurry = 0;                  // how freely chest and arms swing with the steps, and how far it is a run
 		float HipsWay = 0, Level = 1, Short = 0, Life = 0, Sway = 0;
 		std::array<Quat, Keys> Extra;
 		std::array<std::array<Place, 2>, 2> ClipFeet;  // left, right: foot and ball

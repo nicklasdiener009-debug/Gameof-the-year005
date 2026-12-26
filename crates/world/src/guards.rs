@@ -213,6 +213,8 @@ struct Inside {
     /// How far they are heard.
     noise: u64,
     danger: u64,
+    /// From so many percent of the usual distance they are noticed.
+    seen: u64,
 }
 
 impl World {
@@ -287,7 +289,7 @@ impl World {
             let at = Pos::new(part(from.x, to.x, n), part(from.y, to.y, n) + 1500, part(from.z, to.z, n));
             let eye = Box3 { low: at, high: Pos::new(at.x + 1, at.y + 1, at.z + 1) };
             let mut free = true;
-            self.map.solids(&eye, &mut |b| free &= !eye.overlaps(b));
+            self.cleared().solids(&eye, &mut |b| free &= !eye.overlaps(b));
             free
         })
     }
@@ -327,6 +329,7 @@ impl World {
             self.number("expedition_guard_hears_walk_mm", 4000),
             self.number("expedition_guard_hears_fight_mm", 18_000),
         );
+        let creeps = self.number("creep_notice_pct", 55);
         let there = self.players.all().filter(|(id, p)| !p.put_away && e.round.pocket(*id).is_some());
         there
             .map(|(id, p)| {
@@ -337,11 +340,13 @@ impl World {
                 let fast = p.input.right.unsigned_abs().max(p.input.forward.unsigned_abs()) > 64;
                 let noise = match () {
                     () if strikes => fights,
+                    () if p.input.crouch => 0,
                     () if fast && p.input.sprint => runs,
                     () if fast => walks,
                     () => 0,
                 };
-                Inside { id, pos: p.pos, noise, danger: self.danger(id).into() }
+                let seen = if p.input.crouch { creeps } else { 100 };
+                Inside { id, pos: p.pos, noise, seen, danger: self.danger(id).into() }
             })
             .collect()
     }
@@ -409,12 +414,12 @@ impl World {
         let enough = |p: &Inside| rests && flat(g.pos, p.pos) > FEEL_MM && self.guards_up(p.pos, n.call) >= n.crowd;
         let sees = |p: &&Inside| {
             let (away, mine) = (flat(g.pos, p.pos), g.after == Some(p.id));
-            let far = n.notice * (100 + n.more * p.danger) / 100 * if mine { 2 } else { 1 };
+            let far = n.notice * (100 + n.more * p.danger) / 100 * if mine { 200 } else { p.seen } / 100;
             let ahead = between(towards(g.pos, p.pos), g.turn).unsigned_abs() < 14_000;
             leashed(p.pos)
                 && p.pos.y.abs_diff(g.pos.y) <= UP_MM
                 && away <= far
-                && (mine || ahead || away <= FEEL_MM)
+                && (mine || ahead || away <= FEEL_MM * p.seen / 100)
                 && !enough(p)
                 && self.sees(g.pos, p.pos)
         };

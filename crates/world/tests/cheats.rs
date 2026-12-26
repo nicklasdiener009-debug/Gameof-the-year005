@@ -193,9 +193,14 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         61 => C::KeepDrawing { clock, unlock: UnlockId(any(rng, c.unlocks.len())) },
         62 => C::Mend { item },
         63 | 64 => C::RobStore { store: entity },
-        65 => C::SetLook { look: Look { skin: small, bare: rng.below(3) as u8, dye: small } },
+        65 => C::SetLook { look: Look::from_bytes([small, rng.below(256) as u8, small]).unwrap_or_default() },
         66 => C::CallHorse {},
-        67 => C::Chop { at: pos },
+        67 => {
+            let (mut feet, reach) = (vec![], Pos::new(4000, 4000, 4000));
+            let low = me.pos.plus(Pos::new(-4000, -4000, -4000));
+            w.map().land().standing(&Box3 { low, high: me.pos.plus(reach) }, &mut |_, foot, _| feet.push(foot));
+            C::Chop { at: pick(rng, &feet).unwrap_or(pos) }
+        }
         68 => C::Forge { what: small, parts: u32::from(small) << rng.below(12), work: [small; 6] },
         69 => C::Quench { fire: entity },
         70 => C::WakeAt { bed: yes.then_some(entity) },
@@ -204,6 +209,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
             1 => C::DeliverOrder { market: entity, item, amount },
             2 => C::AskVillage { store: entity, item: yes.then_some(item) },
             3 if rng.below(4) == 0 => C::Draw {},
+            3 if yes => C::Creep { right: Axis::new(127), forward: Axis::new(-127), turn: amount as u16 },
             4 => match rng.below(4) {
                 0 => C::UseSkill {},
                 1 => C::SetSkill { skill: rng.below(50) as u8, on: yes },

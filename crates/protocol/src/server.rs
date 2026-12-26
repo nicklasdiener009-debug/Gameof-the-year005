@@ -39,6 +39,10 @@ pub const MOST_TEAMS_TOLD: usize = 64;
 pub const MOST_PARTY: usize = 16;
 /// Chests told at once.
 pub const MOST_CHESTS: usize = 64;
+/// So far off a player is told which trees and rocks are down, over the ground.
+pub const FALLEN_MM: i32 = 600_000;
+/// So many at most in one `Fallen`.
+pub const MOST_FALLEN: usize = 4000;
 /// The safe pocket of an expedition holds no more kinds.
 pub const MOST_IN_POCKET: usize = 8;
 
@@ -173,9 +177,21 @@ messages! {
         /// The bedrolls of the own team, and the one this player wakes beside when struck down: `None` for
         /// where the team began. Whenever that changes, and after `Welcome` unless there are none.
         58 Waking { bed: Option<EntityId>, beds: Vec<(EntityId, Pos)> } Reliable 512;
+        /// Trees and rocks within `FALLEN_MM` that are down: those that fell or came into that reach, and those that
+        /// stand again or are out of it. One that is near when it is told for the first time falls just now.
+        59 Fallen { list: Vec<Fallen>, up: Vec<Pos> } Reliable LIST_BYTES;
         /// What somebody says, as in `ClientMessage::Voice`. `here`: on the same map, so `player` is one of
         /// the bodies there; else it is only a number to tell them apart by. `name` comes with the first ones and then now and again, else it is empty.
         60 Voice { player: PlayerId, here: bool, mate: bool, number: u16, name: String, sound: Vec<u8> } Lossy 320;
+    }
+}
+
+wire_struct! {
+    /// A felled tree or broken rock by its foot, and where it fell to: 0 north, 64 east.
+    #[derive(Copy)]
+    pub struct Fallen {
+        pub at: Pos,
+        pub turn: u8,
     }
 }
 
@@ -722,6 +738,7 @@ impl Moving {
     pub const WALKS: Self = Self(1);
     pub const SPRINTS: Self = Self(2);
     pub const IN_AIR: Self = Self(4);
+    pub const CROUCHES: Self = Self(8);
 
     pub fn and(self, other: Self) -> Self {
         Self(self.0 | other.0)
@@ -738,7 +755,7 @@ impl Wire for Moving {
     }
     fn get(r: &mut Reader) -> Result<Self, Bad> {
         let flags = r.byte()?;
-        if flags < 8 {
+        if flags < 16 {
             Ok(Self(flags))
         } else {
             Err(Bad::Value)
@@ -941,6 +958,7 @@ impl ServerMessage {
             Self::Party { ready, open, .. } => ready.len() <= MOST_PARTY && crate::kinds::rising(open.iter()),
             Self::Round { chests, pocket, .. } => chests.len() <= MOST_CHESTS && pocket.len() <= MOST_IN_POCKET,
             Self::EmptyChests { at } => at.len() <= MOST_CHESTS,
+            Self::Fallen { list, up } => list.len() + up.len() <= MOST_FALLEN,
             Self::WallStores { list } => {
                 let lists = |s: &WallStoreSeen| s.walls.len().max(s.eats.len()).max(s.parts.len()).max(s.tools.len());
                 list.len() <= MOST_STORES && list.iter().all(|s| s.health_pct <= 100 && lists(s) <= MOST_WANTED)

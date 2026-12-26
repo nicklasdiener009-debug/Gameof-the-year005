@@ -991,7 +991,10 @@ fn standing(world: &ff_world::World, player: PlayerId) -> Option<PlayerCommand> 
 }
 
 fn same_input(now: &ff_players::Input, new: &PlayerCommand) -> bool {
-    let ff_players::Input { right, forward, turn, jump, sprint } = *now;
+    let ff_players::Input { right, forward, turn, jump, sprint, crouch } = *now;
+    if crouch {
+        return *new == PlayerCommand::Creep { right: Axis::new(right), forward: Axis::new(forward), turn };
+    }
     *new == PlayerCommand::Move { right: Axis::new(right), forward: Axis::new(forward), turn, jump, sprint }
 }
 

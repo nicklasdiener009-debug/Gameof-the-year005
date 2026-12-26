@@ -7,6 +7,7 @@ use std::f64::consts::TAU;
 
 const WALK_MM_S: f64 = ff_players::WALK_MM_S as f64;
 const SPRINT_MM_S: f64 = ff_players::SPRINT_MM_S as f64;
+const CREEP_MM_S: f64 = ff_players::CREEP_MM_S as f64;
 
 /// Millimetres a second, gained in a second: full walking speed in 0.09 s, and to a stand a little sooner.
 const START: f64 = 45_000.0;
@@ -98,6 +99,8 @@ impl Feel {
                 self.aside.press(buttons & ASIDE != 0, BLOW_EARLY);
                 self.jump = Early::default();
             }
+            // Nobody jumps or strikes bent low.
+            PlayerCommand::Creep { .. } => (self.jump, self.strike, self.aside) = Default::default(),
             _ => return false,
         }
         self.wish = Some(wish.clone());
@@ -135,6 +138,10 @@ impl Feel {
                     let axis = |speed: f64| Axis::new((speed * part).round().clamp(-127.0, 127.0) as i8);
                     (*right, *forward) = (axis(east * cos - north * sin), axis(east * sin + north * cos));
                 }
+            }
+            // So slow that nobody has to get going.
+            PlayerCommand::Creep { right, forward, turn } => {
+                self.speed = full_speed(*right, *forward, *turn, CREEP_MM_S);
             }
             _ => {}
         }
@@ -190,6 +197,20 @@ mod tests {
 
     fn strikes(wish: Option<PlayerCommand>) -> bool {
         matches!(wish, Some(PlayerCommand::Fight { buttons, .. }) if buttons & STRIKE != 0)
+    }
+
+    /// The keys to crouch win over those held before, and go out as they are.
+    #[test]
+    fn who_crouches_walks_no_more() {
+        let mut feel = Feel::default();
+        assert!(feel.take(&keys(0, 127, 0, true, true)));
+        feel.shape(GROUND, 0.01);
+        let low = PlayerCommand::Creep { right: Axis::new(0), forward: Axis::new(127), turn: 0 };
+        assert!(feel.take(&low));
+        assert_eq!(feel.shape(GROUND, 0.01), Some(low.clone()));
+        assert_eq!(feel.shape(GROUND, 0.01), Some(low));
+        feel.take(&keys(0, 127, 0, false, false));
+        assert!(matches!(feel.shape(GROUND, 0.01), Some(PlayerCommand::Move { jump: false, .. })));
     }
 
     #[test]

@@ -49,6 +49,17 @@ fn practice(g: &Game, branch: usize) -> u32 {
 }
 
 #[test]
+fn smithing_teaches_like_other_work_by_hand() {
+    let mut g = Game::new(easy_content(true));
+    let forge = PlayerCommand::Forge { what: 0, parts: 1, work: [0; 6] };
+    g.conjure(&["oak_log", "plank"]);
+    let before = practice(&g, BUILDING);
+    g.run(MINUTE); // no more than so much counts in a minute
+    g.act(forge);
+    assert_eq!(practice(&g, BUILDING), before + 1);
+}
+
+#[test]
 fn work_by_hand_gives_a_rank_and_a_skill_that_is_kept_and_given_back() {
     let mut g = Game::new(quick());
     let bo = g.join("Bo", 0);

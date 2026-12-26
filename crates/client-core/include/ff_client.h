@@ -71,7 +71,7 @@ enum {
 
 /* What a player can wish. In brackets: the fields of FfWish that count. */
 enum {
-    FF_MOVE = 1,         /* right, forward, turn, jump, sprint; holds until the next one */
+    FF_MOVE = 1,         /* right, forward, turn, jump, sprint, on (1: crouched); holds until the next one */
     FF_PLACE = 2,        /* list (machine, transport or structure), id, pos, turn in quarters;
                           * a horse or hand cart is a transport and appears in FfFrame.vehicles */
     FF_PLACE_LINE = 3,   /* id (transport), from, to, via, via_count */
@@ -194,7 +194,7 @@ enum {
     FF_END_STRANGER = 22 /* another computer answers at this address */
 };
 /* FfBody.moving is a sum of these. */
-enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4 };
+enum { FF_WALKS = 1, FF_SPRINTS = 2, FF_IN_AIR = 4, FF_CROUCHES = 8, FF_SWIMS = 16 };
 
 /* FfBody.doing and FfMe.doing. A single act, such as building something, shows for a second,
  * and as long as the same is done again within that time. The others last as long as they last.
@@ -234,7 +234,7 @@ typedef struct FfMe {
     uint32_t at;
     int32_t in_hand;
     int32_t worn[7];
-    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
+    uint32_t look;        /* as chosen, several choices in it: PLACES in crates/api/src/command.rs; 0: never chose */
 } FfMe;
 
 /* Somebody else. */
@@ -251,7 +251,7 @@ typedef struct FfBody {
                            * taken away has been in FfFrame.gone already */
     int32_t in_hand;      /* an item, or -1 */
     int32_t worn[7];      /* items, or -1: head, chest, stomach, left arm, right arm, left leg, right leg */
-    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
+    uint32_t look;        /* as chosen, several choices in it: PLACES in crates/api/src/command.rs; 0: never chose */
 } FfBody;
 
 /* A deer, boar or hare in the wild. An arrow hunts it. */
@@ -586,7 +586,7 @@ typedef struct FfFrame {
     const FfVehicle *vehicles; /* all in sight */
     size_t vehicle_count;
     uint32_t riding; /* the vehicle the player is on, or 0 */
-    uint32_t reserved2;
+    uint32_t moving; /* the player: a sum of FF_WALKS and so on, as in FfBody */
     const FfCart *carts; /* all of the own team, others in sight */
     size_t cart_count;
     const FfRoute *routes; /* of the own team */

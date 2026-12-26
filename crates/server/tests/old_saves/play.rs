@@ -574,7 +574,7 @@ fn doors(s: &mut Script, who: PlayerId, at: Near) {
     s.structure(who, "stone_wall", at(20, 50), 1);
     s.structure(who, "timber_stairs", at(100, 60), 0);
     s.act(who, PlayerCommand::SetDoor { entity: door, shut: true });
-    s.act(who, PlayerCommand::SetLook { look: ff_api::Look { skin: 2, bare: 1, dye: 4 } });
+    s.act(who, PlayerCommand::SetLook { look: ff_api::Look::of([2, 1, 4, 0, 0, 0, 0, 0]).unwrap() });
     s.structure(who, "timber_door", at(60, 90), 0);
     let wall = s.structure(who, "timber_wall", at(140, 50), 0);
     s.structure(who, "bedroll", at(200, 90), 0);
@@ -814,6 +814,31 @@ pub fn wagons(content: Content) -> Script {
     let mut s = round(s);
     s.run(200 * STEPS_PER_SECOND);
     assert_eq!(s.game.world.wagons().len(), 3);
+    s
+}
+
+/// One tree is down and somebody is at another. The land of the tests has none, so these are planted for this only:
+/// a world remembers them by their place, whatever stands there.
+pub fn woods(content: Content) -> Script {
+    let mut s = Script::new(content.clone());
+    s.go_on_with(content);
+    s.server(ServerCommand::Started { epoch: 1 });
+    let ada = s.join("Ada", 0);
+    s.join("Bea", 1);
+    let mut map = land(&s.content);
+    let here = s.pos(ada);
+    let feet = [-2000, 2000].map(|x| map.land().on_ground(here.x + x, here.z));
+    feet.iter().for_each(|foot| map.plant("dead_tree", foot.x, foot.z));
+    s.map = Arc::new(map);
+    s.game = Game::from_sections(s.content.clone(), s.map.clone(), s.game.sections()).unwrap();
+    s.act(ada, PlayerCommand::Chop { at: feet[0] });
+    s.run(5 * STEPS_PER_SECOND);
+    let recipe = s.recipe("plank");
+    s.act(ada, PlayerCommand::CraftByHand { recipe, times: 1 });
+    s.run(20 * STEPS_PER_SECOND);
+    s.act(ada, PlayerCommand::Chop { at: feet[1] });
+    s.run(100);
+    assert_eq!(s.game.world.felled_around(here, 5000).count(), 1);
     s
 }
 

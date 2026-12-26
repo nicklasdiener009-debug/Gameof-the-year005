@@ -235,8 +235,12 @@ mod tests {
             ),
             (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
             (PlayerCommand::RobStore { store: EntityId(7) }, &[61, 7]),
-            (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
+            (PlayerCommand::SetLook { look: crate::Look::of([1, 1, 3, 0, 0, 0, 0, 0]).unwrap() }, &[58, 1, 1, 3]),
             (PlayerCommand::CallHorse {}, &[77]),
+            (
+                PlayerCommand::Creep { right: Axis::new(-1), forward: Axis::new(127), turn: 300 },
+                &[90, 1, 254, 1, 172, 2],
+            ),
             (PlayerCommand::Pocket { item: ItemId(3), amount: 300, out: true }, &[81, 3, 172, 2, 1]),
             (PlayerCommand::DropItems { item: ItemId(3), amount: 300 }, &[82, 3, 172, 2]),
             (PlayerCommand::ChooseTrades { first: Some(Trade::Porter {}), second: None }, &[56, 1, 1, 0]),
@@ -245,7 +249,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (79, 86)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (79, 86), (90, 90)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -404,6 +408,7 @@ mod tests {
                 Event::SkillUsed { by: PlayerId(1), skill: 2, pos: Pos::new(1, 0, -1), rest: 3 },
                 &[107, 1, 2, 2, 0, 1, 3],
             ),
+            (Event::Felled { by, pos: Pos::new(1, 0, -1), turn: 64 }, &[103, 4, 2, 0, 1, 64]),
             (Event::FindForetold { kind: 1, pos: Pos::new(1, -1, 2) }, &[64, 1, 2, 1, 4]),
             (Event::FindFell { kind: 1, pos: Pos::new(1, -1, 2) }, &[65, 1, 2, 1, 4]),
             (Event::FindOpened { kind: 1, pos: Pos::new(1, -1, 2), team: TeamId(3) }, &[66, 1, 2, 1, 4, 3]),
@@ -417,7 +422,7 @@ mod tests {
             (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
             (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
-        let more = [(20, 31), (40, 45), (50, 55), (59, 87), (101, 102), (104, 105), (107, 107), (109, 109)];
+        let more = [(20, 31), (40, 45), (50, 55), (59, 87), (101, 102), (103, 105), (107, 107), (109, 109)];
         tags_with::<Event>(10, &more);
         tags::<VeinSign>(7);
         golden(vec![
@@ -563,6 +568,26 @@ mod tests {
             assert_eq!(event.to_bytes(), bytes, "{event:?}");
             assert_eq!(Event::from_bytes(bytes), Ok(event));
         }
+    }
+
+    #[test]
+    fn a_look_holds_every_choice() {
+        use crate::Look;
+        for (place, many) in Look::CHOICES.into_iter().enumerate() {
+            for n in 0..many {
+                let mut choices = Look::CHOICES.map(|of| of - 1);
+                choices[place] = n;
+                let look = Look::of(choices).unwrap();
+                assert_eq!((look.choices(), Look::from_packed(look.packed())), (choices, Some(look)));
+            }
+            let mut wrong = [0; 8];
+            wrong[place] = many;
+            assert_eq!(Look::of(wrong), None);
+        }
+        // The same number is in unreal/Source/FFPeople/Private/FFLook.h.
+        assert_eq!(Look::of([4, 1, 2, 3, 2, 4, 1, 3]).unwrap().packed(), 2_243_868);
+        // What was chosen before there were faces stays the same.
+        assert_eq!(Look::from_bytes([2, 1, 5]).unwrap().choices(), [2, 1, 5, 0, 0, 0, 0, 0]);
     }
 
     #[test]

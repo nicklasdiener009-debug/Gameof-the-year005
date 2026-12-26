@@ -1,5 +1,6 @@
 //! How a world is written and read, and where every item went.
 
+use crate::woods::Woods;
 use crate::{Fights, LoadError, World};
 use ff_animals::{Animals, Carts, Rules};
 use ff_api::{Box3, BuildKind, Look, PlayerId, Refusal, SiteChange, SiteId, Solids};
@@ -95,6 +96,8 @@ const SKILLS: u32 = 44;
 const ALARM: u32 = 35;
 /// What the villages make for small teams. Only there once a team has asked for something.
 const VILLAGES: u32 = 41;
+/// Felled trees and broken rocks. Only there when there are some.
+const WOODS: u32 = 48;
 /// The chests of a round and how far its teams are. Rounds from before that have goods in the round itself.
 const SPOILS: u32 = 43;
 /// Wolves and angry boar. Only there while some are.
@@ -110,7 +113,7 @@ const HOUNDS: u32 = 54;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 45] = [
+const LAYOUTS: [(u32, u16); 46] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -152,6 +155,7 @@ const LAYOUTS: [(u32, u16); 45] = [
     (WANTS, 1),
     (WAGONS, 1),
     (SKILLS, 1),
+    (WOODS, 1),
     (VEINS, 1),
     (WAKING, 1),
     (BEASTS, 1),
@@ -243,6 +247,7 @@ impl World {
             self.expedition.as_ref().is_some_and(|e| !e.wants.is_empty()),
             self.expedition.as_ref().is_some_and(|e| !e.wagons.is_empty()),
             !self.learners.is_empty(),
+            !self.woods.is_empty(),
             !self.veins.is_quiet(),
             !self.waking.is_empty(),
             !self.beasts.is_empty(),
@@ -293,6 +298,7 @@ impl World {
             MARKET => out.extend(self.market_state().expect("market section")),
             CRESTS => self.crests.put(out),
             CACHES => self.emptied.put(out),
+            WOODS => self.woods.write(out),
             LOOKS => self.looks.iter().map(|(p, look)| (*p, look.bytes())).collect::<BTreeMap<_, _>>().put(out),
             FINDS => self.finds.put(out),
             BLUEPRINTS => self.hunts.put(out),
@@ -342,6 +348,7 @@ impl World {
         let market = parts.remove(&(MARKET, 0));
         let crests = parts.remove(&(CRESTS, 0));
         let emptied = parts.remove(&(CACHES, 0));
+        let woods = parts.remove(&(WOODS, 0));
         let looks = parts.remove(&(LOOKS, 0));
         let finds = parts.remove(&(FINDS, 0));
         let hunts = parts.remove(&(BLUEPRINTS, 0));
@@ -483,6 +490,12 @@ impl World {
         }
         if let Some(bytes) = emptied {
             world.emptied = read("caches", bytes, None, Wire::get)?;
+        }
+        if let Some(bytes) = woods {
+            world.woods = Woods::new(read("woods", bytes, None, Wire::get)?);
+            if !world.woods_fit() {
+                return Err("woods: not possible".into());
+            }
         }
         if let Some(bytes) = finds {
             world.finds = read("finds", bytes, names, Wire::get)?;

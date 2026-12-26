@@ -24,6 +24,8 @@ const ORE_MM: u64 = 12_000;
 const MOUNT_MM: f64 = 4000.0;
 /// From the saddle one looks this much higher than on foot, in metres.
 const SADDLE_M: f64 = 0.55;
+/// Who crouches has the eyes so much lower.
+const CROUCH_M: f64 = 0.5;
 /// Farther out there is no land, and whole numbers would overflow.
 const FARTHEST_MM: f64 = 100_000_000.0;
 /// Half the width of a parcel when looking at it.
@@ -554,7 +556,8 @@ impl Client {
         let speed = [me.speed.x, me.speed.y, me.speed.z].map(|v| f64::from(v) / 1000.0);
         let (sin, cos) = (f64::from(turn) / 65536.0 * TAU).sin_cos();
         let feet = me.feet[1] / 1000.0 + if in_saddle { SADDLE_M } else { 0.0 };
-        let step = Step { feet, speed, on_ground: me.on_ground, aside: speed[0] * cos - speed[2] * sin };
+        let low = if self.view.walker.input.crouch && me.riding.is_none() { CROUCH_M } else { 0.0 };
+        let step = Step { feet, speed, on_ground: me.on_ground, aside: speed[0] * cos - speed[2] * sin, low };
         let eyes = &mut self.view.hands.eyes;
         eyes.motion = if motion.is_finite() { motion.clamp(0.0, 1.0) } else { 1.0 };
         eyes.follow(step, if seconds.is_finite() { seconds.clamp(0.0, 1.0) } else { 0.0 });
@@ -983,7 +986,7 @@ fn gathered(view: &View, command: Option<&PlayerCommand>) -> Option<ItemId> {
         PlayerCommand::Chop { at } => {
             let mut item = None;
             view.land.land().standing(&Box3 { low: *at, high: *at }, &mut |kind, _, _| {
-                item = item.or(view.content.felled(&kind.name));
+                item = item.or(view.content.felled(&kind.name).map(|f| f.0));
             });
             item
         }
@@ -1001,7 +1004,7 @@ fn tree_at(view: &View, eye: [f64; 3], direction: [f64; 3], look: &Look) -> Opti
     let way = unit(direction);
     let mut first: Option<(f64, Pos)> = None;
     view.land.land().standing(&area, &mut |kind, foot, solid| {
-        if view.content.felled(&kind.name).is_none() {
+        if view.content.felled(&kind.name).is_none() || view.felled.contains(&(foot.x, foot.y, foot.z)) {
             return;
         }
         let (low, high) = ([solid.low.x, solid.low.y, solid.low.z], [solid.high.x, solid.high.y, solid.high.z]);

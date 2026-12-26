@@ -30,6 +30,11 @@ AIR = {
     "leaves": {"leaves": 240, "specks": 160, "box": 1900.0},
 }
 
+# Rings on the water around who swims. AFFPeople puts them there. reach: metres to each side, of the widest.
+WATER = {
+    "ripple": {"seconds": 2.6, "reach": 3.2},
+}
+
 
 def lives(seconds):
     """How often a puff is born before the clock starts anew: a whole number, or all of them would jump then."""

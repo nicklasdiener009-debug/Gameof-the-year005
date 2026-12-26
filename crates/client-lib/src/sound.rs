@@ -792,9 +792,26 @@ fn tool(client: &Client, at: Place) -> usize {
     };
     let nearest = client.land().deposits().min_by(|a, b| near(&a.1.pos).total_cmp(&near(&b.1.pos)));
     let is = nearest.and_then(|(_, ore)| client.content().resources.get(usize::from(ore.resource.0)));
-    // Away from every patch, what is gathered is a tree.
     let on = nearest.is_some_and(|(_, ore)| f64::from(near(&ore.pos)) <= (GATHER_REACH_MM as f64 / 1000.0).powi(2));
-    is.filter(|_| on).map_or(1, |r| tool_for(&r.id))
+    // Away from every patch, what is gathered is a tree or a rock.
+    is.filter(|_| on).map(|r| tool_for(&r.id)).or_else(|| standing_at(client, at)).unwrap_or(1)
+}
+
+/// The tool for the tree or rock nearest to this place, within arm's reach.
+fn standing_at(client: &Client, at: Place) -> Option<usize> {
+    let [x, y, z] = at.map(|m| (m * 1000.0) as i32);
+    let far = |d: i32| Pos::new(x + d, y + d, z + d);
+    let mut nearest: Option<(u64, usize)> = None;
+    client.land().land().standing(&Box3 { low: far(-3000), high: far(3000) }, &mut |kind, foot, _| {
+        let away = foot.distance(Pos::new(x, y, z));
+        let gives = client.content().felled(&kind.name).map(|(item, _)| item);
+        if let Some(item) = gives.filter(|_| nearest.is_none_or(|(n, _)| away < n)) {
+            // What is only ever felled comes from no grove or vein, and is wood.
+            let from = client.content().resources.iter().find(|r| r.item == item);
+            nearest = Some((away, from.map_or(1, |r| tool_for(&r.id))));
+        }
+    });
+    nearest.map(|(_, tool)| tool)
 }
 
 fn tool_for(resource: &str) -> usize {
@@ -903,6 +920,10 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 Event::Loosed { by, pos, .. } | Event::ArrowStopped { by, pos } => {
                     let own = matches!(e, Event::Loosed { .. }) && Some(by) == client.player();
                     return Some((format!("Event.{}", variant(e)), 0, (!own).then(|| metres(&pos))));
+                }
+                Event::Felled { pos, .. } => {
+                    let tree = standing_at(client, metres(&pos)).is_none_or(|tool| tool == 1);
+                    return Some(("Event.Felled".into(), usize::from(!tree), Some(metres(&pos))));
                 }
                 Event::CartRobbed { pos, .. } => return Some(("Event.CartRobbed".into(), 0, Some(far(&pos)))),
                 Event::CallForetold { kind, .. } => {
@@ -1150,7 +1171,8 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         })
     };
     let rides = |player: PlayerId| client.vehicles().iter().any(|v| v.rider == Some(player));
-    let on_foot = client.others().iter().filter(|o| !rides(o.player) && !sits(o.feet));
+    let on_foot =
+        client.others().iter().filter(|o| !rides(o.player) && !sits(o.feet) && !o.moving.has(Moving::CROUCHES));
     // Only strangers turn the factory down, or it would swell with every step of the own team.
     let others = on_foot.map(|o| {
         walker(
@@ -1175,10 +1197,11 @@ fn ground(client: &Client, feet: [f64; 3]) -> usize {
     let [x, y, z] = feet.map(|mm| mm as i32);
     let land = client.land().land();
     let height = land.height(x, z);
-    if y > height + 60 {
-        WOOD
-    } else if client.water(x, z).is_some_and(|w| w > y + 30) {
+    // Before the wood: who swims is far above the bed, too.
+    if client.water(x, z).is_some_and(|w| w > y + 30) {
         WATER
+    } else if y > height + 60 {
+        WOOD
     } else {
         let kind = land.ground(x, z) as usize;
         let snowed = client.content().season_look(client.moment().0)[2] >= SNOWED;
