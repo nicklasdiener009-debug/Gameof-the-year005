@@ -79,6 +79,7 @@ struct Mirrored {
 
 /// What this client knows of a horse or hand cart.
 struct Told {
+    young: bool,
     place: MountPlace,
     luggage: Option<Vec<(ItemId, u32)>>,
 }
@@ -922,11 +923,14 @@ impl Guest {
                 health_pct: world.animals().health_pct(world.content(), entity),
                 down: m.down > 0,
             };
-            let told = Told { place, luggage: open.then(|| m.luggage.items().collect()) };
+            let young = world.animals().is_young(entity);
+            let told = Told { place, young, luggage: open.then(|| m.luggage.items().collect()) };
             let again = (tick + u64::from(entity.0)).is_multiple_of(PLACE_AGAIN_TICKS);
-            let state = |t: &Told| (t.place.rider, t.place.rider_away, t.place.down);
+            let state = |t: &Told| (t.place.rider, t.place.rider_away, t.place.down, t.young);
             if old.as_ref().is_none_or(|o| o.luggage != told.luggage || state(o) != state(&told)) {
-                new.push(Mount { kind: m.kind, team: m.team, place, luggage: told.luggage.clone() });
+                let t = world.animals().traits(entity);
+                let traits = (t.pace, t.hardy, t.load);
+                new.push(Mount { kind: m.kind, team: m.team, place, luggage: told.luggage.clone(), traits, young });
             } else if again || old.is_some_and(|o| o.place != place) {
                 places.push(place);
             }

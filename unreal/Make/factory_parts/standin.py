@@ -20,7 +20,7 @@ ROOFS = {"extractor": "clay_tile", "generator": "green_shingle"}
 # Two piers with a way through.
 GATES = ("raid_gate", "portal")
 # Open ground with a fence, so that the animals in it are seen.
-YARDS = ("pasture", "goose_pen", "kennel")
+YARDS = ("pasture", "goose_pen", "kennel", "stud_fold")
 # Horses and carts, which crates/drawing/src/moving.rs moves about.
 MOVERS = ("cart", "hand_cart", "mount", "rail", "boat", "skiff")
 WHEEL = 0.55

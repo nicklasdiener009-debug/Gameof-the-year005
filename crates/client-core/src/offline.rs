@@ -304,7 +304,7 @@ impl Offline {
                 let done = animals.mount(entity, who, &|_| true, &*land, &(&*land, &view.building));
                 if let (Ok(_), Some(m)) = (&done, animals.get(entity)) {
                     view.walker.put(m.pos);
-                    let limits = animals.limits(&c, m.kind);
+                    let limits = animals.limits(&c, m.kind).paced(animals.traits(entity).pace);
                     view.walker.riding = Some(Riding { entity, gait: m.gait, limits, seat: None });
                 }
                 done.map(|_| ())
@@ -344,6 +344,8 @@ impl Offline {
                 rider_away: false,
                 health_pct: animals.health_pct(&view.content, entity),
                 down: m.down > 0,
+                traits: animals.traits(entity),
+                young: animals.is_young(entity),
                 luggage: Some(m.luggage.items().map(|(item, amount)| Stack { item, amount }).collect()),
             });
         }

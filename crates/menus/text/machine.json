@@ -1,5 +1,7 @@
 {
 	"machine.gone.title": "Not there",
+	"machine.horse": "Pace {pace}  ·  hardiness {hardy}  ·  bags {load}",
+	"machine.foal": "A foal, not grown yet. Pace {pace}  ·  hardiness {hardy}  ·  bags {load}",
 	"machine.gone": "This machine is not there any more.",
 	"machine.percent": "{n}%",
 	"machine.comma": ", ",

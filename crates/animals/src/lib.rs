@@ -4,6 +4,7 @@
 //! where each animal and cart is, who holds it, what it carries and how it is doing. The
 //! numbers are in the content (`horse_...` and `hand_cart_...` in its balance).
 
+mod blood;
 pub mod carts;
 mod gait;
 mod luggage;
@@ -11,6 +12,7 @@ mod rules;
 pub mod way;
 pub mod wild;
 
+pub use blood::{Blood, Breeding, Traits};
 pub use carts::Carts;
 pub use gait::{body, free_way, ride, Gait, Limits, Reins};
 pub use luggage::Luggage;
@@ -97,6 +99,8 @@ pub struct Animals {
     calls: BTreeMap<EntityId, Call>,
     /// Who rides along on which cart, wagon or barge of a round.
     aboard: BTreeMap<PlayerId, EntityId>,
+    /// What sets a horse apart from a bought one that never bred. Most have no entry.
+    blood: BTreeMap<EntityId, Blood>,
 }
 
 /// Can a new one be put here? Others of its kind don't count.
@@ -134,7 +138,14 @@ pub fn is_mount(content: &Content, kind: TransportId) -> bool {
 
 impl Animals {
     pub fn new(rules: Rules) -> Self {
-        Self { rules, all: BTreeMap::new(), waits: BTreeMap::new(), calls: BTreeMap::new(), aboard: BTreeMap::new() }
+        Self {
+            rules,
+            all: BTreeMap::new(),
+            waits: BTreeMap::new(),
+            calls: BTreeMap::new(),
+            aboard: BTreeMap::new(),
+            blood: BTreeMap::new(),
+        }
     }
 
     /// For a client, which works out the steps of its own one ahead of the server.
@@ -150,10 +161,16 @@ impl Animals {
         self.all.iter().map(|(id, m)| (*id, m))
     }
 
+    /// The rules of this one, as its blood changes them.
+    fn kind_of(&self, content: &Content, entity: EntityId, kind: TransportId) -> rules::Kind {
+        let rules = self.rules.of(content, kind);
+        self.blood.get(&entity).map_or(rules, |b| rules.with(b.traits))
+    }
+
     /// 100 for a hand cart, which can't be hurt.
     pub fn health_pct(&self, content: &Content, entity: EntityId) -> u8 {
         let Some(mount) = self.all.get(&entity) else { return 0 };
-        match self.rules.of(content, mount.kind).health {
+        match self.kind_of(content, entity, mount.kind).health {
             0 => 100,
             // Rounded up: 0 only when nothing is left.
             most => (u64::from(mount.health) * 100).div_ceil(u64::from(most)).min(100) as u8,
@@ -217,7 +234,7 @@ impl Animals {
     ) -> Result<EntityId, Refusal> {
         let horse = |m: &Mount| content.transport(m.kind).is_some_and(|t| t.kind == TransportKind::Mount);
         let own = self.all.iter().filter(|(_, m)| m.team == team && horse(m));
-        let near = own.filter(|(_, m)| m.rider.is_none() && m.down == 0);
+        let near = own.filter(|(id, m)| m.rider.is_none() && m.down == 0 && !self.is_young(**id));
         let nearest = near.map(|(id, m)| (m.pos.distance(to), *id, m.pos)).min_by_key(|m| (m.0, m.1));
         let (far, id, pos) = nearest.ok_or(Refusal::NoSuchThing {})?;
         if far > reach_mm {
@@ -305,7 +322,7 @@ impl Animals {
         if mount.team != team {
             return Err(Refusal::NotYours {});
         }
-        let full = self.rules.of(content, mount.kind).health;
+        let full = self.kind_of(content, entity, mount.kind).health;
         // A hurt one has to heal first, or giving it back would be the quickest cure.
         if mount.rider.is_some() || mount.down > 0 || mount.health < full {
             return Err(Refusal::Busy {});
@@ -315,6 +332,7 @@ impl Animals {
 
     pub fn remove(&mut self, entity: EntityId) -> Option<Mount> {
         self.calls.remove(&entity);
+        self.blood.remove(&entity);
         self.all.remove(&entity)
     }
 
@@ -327,6 +345,7 @@ impl Animals {
     /// The caller changes a copy, checks the other side, and then puts it back here.
     /// Room for more: what a carter's has.
     pub fn widen(&mut self, entity: EntityId, slots: u16) {
+        let slots = self.traits(entity).slots(slots);
         if let Some(mount) = self.all.get_mut(&entity) {
             mount.luggage.set_slots(slots);
         }
@@ -348,7 +367,7 @@ impl Animals {
         ground: &dyn Ground,
         solids: &dyn Solids,
     ) -> Result<Option<(PlayerId, Pos)>, Refusal> {
-        if self.carries(player) || self.waits.contains_key(&player) {
+        if self.carries(player) || self.waits.contains_key(&player) || self.is_young(entity) {
             return Err(Refusal::Busy {});
         }
         let mount = self.all.get_mut(&entity).ok_or(Refusal::NoSuchThing {})?;
@@ -387,8 +406,8 @@ impl Animals {
         ground: &dyn Ground,
         solids: &dyn Solids,
     ) -> Option<Outcome> {
+        let kind = self.kind_of(content, entity, self.all.get(&entity)?.kind);
         let mount = self.all.get_mut(&entity)?;
-        let kind = self.rules.of(content, mount.kind);
         if kind.health == 0 || mount.down > 0 {
             return None;
         }
@@ -418,10 +437,12 @@ impl Animals {
             *steps -= 1;
             *steps > 0
         });
+        self.age();
         let mut outcomes = Vec::new();
         let mut falls = Vec::new();
         for (&entity, mount) in &mut self.all {
-            let kind = self.rules.of(content, mount.kind);
+            let rules = self.rules.of(content, mount.kind);
+            let kind = self.blood.get(&entity).map_or(rules, |b| rules.with(b.traits));
             if mount.down > 0 {
                 mount.down -= 1;
                 if mount.down == 0 {
@@ -474,6 +495,7 @@ impl Animals {
         self.waits.put(out);
         self.calls.put(out);
         self.aboard.put(out);
+        self.blood.put(out);
     }
 
     /// Bytes may come from a damaged file: they are checked and never cause a panic. `next`
@@ -487,8 +509,9 @@ impl Animals {
             let luggage = Luggage::read(content, slots, r)?;
             let (health, down) = <(u32, u32)>::get(r)?;
             let k = new.rules.of(content, kind);
-            // The content may have changed since: numbers that are too high come down.
-            let (health, down) = (health.min(k.health), down.min(k.down_steps));
+            // The content may have changed since: numbers that are too high come down. Health
+            // waits until the blood is read.
+            let down = down.min(k.down_steps);
             let rising = new.all.last_key_value().is_none_or(|(before, _)| *before < id) && id.0 < next;
             let lonely = down == 0 || rider.is_none();
             let once = rider.is_none_or(|p| new.held_by(p).is_none());
@@ -504,6 +527,7 @@ impl Animals {
         }
         new.waits.values_mut().for_each(|steps| *steps = (*steps).min(most));
         (new.calls, new.aboard) = Wire::get(r)?;
+        new.read_blood(content, r)?;
         let comes = |(id, c): (&EntityId, &Call)| {
             let free = new.all.get(id).is_some_and(|m| m.rider.is_none() && m.down == 0);
             free && c.left > 0 && c.left <= CALL_STEPS && !c.way.is_empty()

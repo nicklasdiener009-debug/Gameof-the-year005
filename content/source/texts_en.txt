@@ -176,6 +176,7 @@ machine.chest.description | A box for whatever you can't carry. Belts can fill i
 machine.storehouse.description | Room for a whole line's goods, with two belts in and two out.
 machine.cistern.description | A tank that keeps a pipe calm when supply and demand don't agree.
 machine.market_hall.description | Buys what you have too much of. Useful for surplus, and for left-overs nobody wants.
+machine.stud_fold.description | Put 30 bales of fodder in it and leave two grown horses beside it: they have a foal, a little like both.
 machine.wall_store.description | Bricks and iron go in, and the walls near it stay strong. When it's empty, they crumble.
 machine.expedition_gate.description | Stand at it and choose Ready to set off into the guild's ruins. What you carry back is yours. What you lose out there is gone.
 machine.cart_stop.description | Horse carts load and unload here. Build two, join them with a road, and stop carrying.

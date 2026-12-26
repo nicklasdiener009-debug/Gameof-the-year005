@@ -346,6 +346,7 @@ mod tests {
             (Event::DoorMoved { entity, shut: true, by }, &[10, 172, 2, 1, 4]),
             (Event::HorseDown { entity, thrown: Some(by) }, &[40, 172, 2, 1, 4]),
             (Event::HorseUp { entity }, &[41, 172, 2]),
+            (Event::Foaled { entity }, &[106, 172, 2]),
             (Event::RouteSet { route: entity, by }, &[42, 172, 2, 4]),
             (Event::RouteGone { route: entity, by }, &[43, 172, 2, 4]),
             (Event::WallStands { structure: entity }, &[44, 172, 2]),
@@ -372,7 +373,7 @@ mod tests {
             (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
             (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87), (106, 106)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),

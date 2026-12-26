@@ -99,7 +99,7 @@ const LAYOUTS: [(u32, u16); 36] = [
     (PLAYERS, 1),
     (PROGRESS, 1),
     (BUILDING, 1),
-    (ANIMALS, 2),
+    (ANIMALS, 3),
     (CARTS, 3),
     (RAIDS, 3),
     (FIGHTS, 1),

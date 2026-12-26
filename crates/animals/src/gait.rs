@@ -60,6 +60,14 @@ pub struct Limits {
     pub turn_fast: i32,
 }
 
+impl Limits {
+    /// The same for a horse with this much of a bought one's speed, on land and in water.
+    pub fn paced(self, pct: u8) -> Self {
+        let paced = |v: i32| (i64::from(v) * i64::from(pct) / 100).min(i64::from(i32::MAX)) as i32;
+        Self { fastest: paced(self.fastest), afloat: paced(self.afloat), ..self }
+    }
+}
+
 wire_struct! {
     /// What a body remembers between steps besides its place.
     #[derive(Copy, Default)]

@@ -365,6 +365,10 @@ wire_struct! {
         pub place: MountPlace,
         /// Item and amount, in rising order. Only for those who may open it.
         pub luggage: Option<Vec<(ItemId, u32)>>,
+        /// Pace, hardiness and room of a horse, in percent of a bought one.
+        pub traits: (u8, u8, u8),
+        /// A foal: nobody rides or loads it yet.
+        pub young: bool,
     }
 }
 

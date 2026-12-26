@@ -34,6 +34,7 @@
     "AlarmRang": ["alarm_wire", "alarm_geese", "alarm_bell", "alarm_mirror", "alarm_dogs", "portcullis_falls", "alarm_clockwork", "hit_spikes", "hit_snare"],
     "HorseDown": "body_falls",
     "HorseUp": "horse_snorts",
+    "Foaled": "horse_snorts",
     "RouteSet": "menu_done",
     "RouteGone": "menu_close",
     "WallStands": "build",

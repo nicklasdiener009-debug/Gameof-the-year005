@@ -265,7 +265,7 @@ typedef struct FfVehicle {
     int64_t rider;       /* the player, or -1 */
     FfPoint feet;        /* where to draw it now; its rider is drawn at the same place */
     FfPos pos;
-    uint32_t reserved;
+    uint32_t young;      /* 1: a foal, drawn small */
 } FfVehicle;
 
 /* A horse cart that drives a route by itself. ff_machine gives its load. */
