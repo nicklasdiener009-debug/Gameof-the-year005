@@ -148,6 +148,14 @@ impl Door for Real<'_> {
         if let (Some("chest"), Some(here)) = (question["ask"].as_str(), entity(question)) {
             answer["village"] = json!(village::open_here(self.client, here));
         }
+        if question["ask"] == "gear" {
+            let one = |asked: &Value| {
+                let (what, parts) = (asked[0].as_u64()? as u8, asked[1].as_u64()? as u32);
+                like(self.client.shown(what, parts))
+            };
+            answer["shown"] = question["show"].as_array().into_iter().flatten().map(one).collect();
+            answer["held"] = json!(like(self.client.shown_held()));
+        }
         if question["ask"] == "factory" {
             answer["roots"] = glance::roots(self.client);
         }
@@ -815,6 +823,13 @@ fn clocks(client: &Client) -> Vec<ff_screens::ClockState> {
     content.clocks.iter().enumerate().map(one).collect()
 }
 
+/// What a weapon or armour is like, for the gear screen.
+fn like(shown: Option<ff_client_core::Shown>) -> Option<Value> {
+    let ff_client_core::Shown { class, tier, facts } = shown?;
+    let facts: serde_json::Map<_, _> = facts.into_iter().map(|(name, n)| (name.to_owned(), json!(n))).collect();
+    Some(json!({"class": class, "tier": tier, "facts": facts}))
+}
+
 /// The parts of the body as the fights count them, by the names of the screens.
 const BODY: [&str; ff_protocol::PARTS] = ["head", "chest", "stomach", "left_arm", "right_arm", "left_leg", "right_leg"];
 /// The first arm.
@@ -1082,7 +1097,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         game.clocks = clocks(client);
     }
     game.deeds = deeds(client);
-    game.gear = client.gear();
+    game.gear = client.gear().0;
     let armed = |a: ff_client_core::Armed| {
         let ff_client_core::Armed { sets, choice, bag, own, left, mark, item } = a;
         let cost = client.mend_cost(item).unwrap_or_default();
@@ -1093,7 +1108,9 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     game.armory = client.armory().into_iter().map(armed).collect();
     let whole = |w: ff_client_core::OwnWeapon| {
         let ff_client_core::OwnWeapon { weapon, parts, left, full, mark, held } = w;
-        ff_screens::OwnWeapon { weapon, parts, left, full, mark, held }
+        let like = client.shown(weapon, parts).unwrap_or_default();
+        let (class, tier) = (like.class as u8, like.tier as u8);
+        ff_screens::OwnWeapon { weapon, parts, class, tier, left, full, mark, held }
     };
     game.weapons = client.own_weapons().into_iter().map(whole).collect();
     let good = |g: Option<(ItemId, u32)>| {
@@ -1754,12 +1771,15 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         // A horse, a cart and a round go the way a building goes.
         "give_back" => PlayerCommand::Remove { entity: entity()? },
         "end_round" => PlayerCommand::Remove { entity: route(wish)? },
-        "equip" => PlayerCommand::Equip { gear: serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")? },
+        "equip" => PlayerCommand::Equip {
+            gear: ff_api::GearCode(serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")?),
+        },
         "mend" => PlayerCommand::Mend { item: item()? },
         "forge" => {
             let number = |key: &str| wish[key].as_u64().and_then(|n| u8::try_from(n).ok()).ok_or("invalid");
             let work = serde_json::from_value(wish["work"].clone()).map_err(|_| "invalid")?;
-            PlayerCommand::Forge { what: number("weapon")?, parts: number("parts")?, work }
+            let parts = wish["parts"].as_u64().and_then(|n| u32::try_from(n).ok()).ok_or("invalid")?;
+            PlayerCommand::Forge { what: number("weapon")?, parts, work }
         }
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {

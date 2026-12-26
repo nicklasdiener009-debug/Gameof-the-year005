@@ -122,8 +122,8 @@ fn goes_out_and_home(name: &str, kill: bool) {
     // Each takes a piece of their own along.
     t.s.conjure(ada, &["fine_axe"]);
     t.s.conjure(bob, &["padded_jack"]);
-    t.s.act(ada, PlayerCommand::Equip { gear: [1, 0, 0, 0] });
-    t.s.act(bob, PlayerCommand::Equip { gear: [0, 0, 1, 0] });
+    t.s.act(ada, PlayerCommand::Equip { gear: [1, 0, 0, 0].into() });
+    t.s.act(bob, PlayerCommand::Equip { gear: [0, 0, 1, 0].into() });
     let pieces = |t: &Trip, id| t.s.server().game().world.pieces(PlayerId(id)).to_vec();
     t.s.until(20, "both wear theirs", |s| {
         let w = &s.server().game().world;
@@ -158,7 +158,7 @@ fn goes_out_and_home(name: &str, kill: bool) {
     assert!(t.away(ada) && t.away(bob));
     // Their pieces are with them over there, and on.
     t.s.until(20, "the axe over there", |s| {
-        s.players[ada].client.gear()[0] != 0 && s.players[bob].client.gear()[2] == 1
+        s.players[ada].client.gear().0[0] != 0 && s.players[bob].client.gear().0[2] == 1
     });
     for (_, game) in t.s.server().rounds() {
         let mut there: Vec<_> = game.world.players().all().flat_map(|(id, _)| game.world.pieces(id)).collect();

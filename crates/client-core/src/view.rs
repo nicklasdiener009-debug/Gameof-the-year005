@@ -345,7 +345,7 @@ pub struct View {
     pub swords: Vec<Sword>,
     pub health: Health,
     /// What the own player fights with and wears: weapon, head, body, limbs, as `ff_combat` counts them.
-    pub gear: [u8; 4],
+    pub gear: ff_api::GearCode,
     /// The pieces of gear the own player owns.
     pub pieces: Vec<ff_api::Piece>,
     /// In steps of 3 degrees, as in `ff_protocol::Move`.
@@ -438,7 +438,7 @@ impl View {
             armed: false,
             swords: vec![],
             health: Health::default(),
-            gear: [0; 4],
+            gear: <_>::default(),
             pieces: vec![],
             look_up: 0,
             does: BodyNews::nothing(PlayerId(0)),

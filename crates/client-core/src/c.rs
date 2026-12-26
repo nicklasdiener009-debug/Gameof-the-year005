@@ -30,7 +30,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 const BAD_CALL: i32 = -1;
 /// `FF_TURNS_BACK` and `FF_REMOVER`.
 pub(crate) const TURNS_BACK: i32 = 100;
@@ -1003,8 +1003,10 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
             // SAFETY: the caller has `item_count` numbers at `items`.
             let worn = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
             let byte = |n: i64| u8::try_from(n).ok();
-            let worn = |i: usize| byte(worn[i].into());
-            PlayerCommand::Equip { gear: [byte(w.id.into())?, worn(0)?, worn(1)?, worn(2)?] }
+            let worn = |i: usize| byte(worn[i].into()).map(u32::from);
+            PlayerCommand::Equip {
+                gear: ff_api::GearCode([byte(w.id.into())?.into(), worn(0)?, worn(1)?, worn(2)?, 0]),
+            }
         }
         39 if !w.items.is_null() && w.item_count <= Marked::MOST => {
             // SAFETY: the caller has `item_count` numbers at `items`.
