@@ -253,6 +253,7 @@ fn busy(c: &Content, save_at: Option<u32>) -> Vec<u8> {
         }
         for done in p.step(c, &BTreeMap::new(), &Slope(0), &(), &|_, _| 100) {
             match done {
+                ff_players::Done::Landed { .. } => {}
                 Done::Mined { item, amount, .. } => *sum.entry(item).or_default() += i64::from(amount),
                 Done::Crafted { used, made: new, .. } => {
                     new.iter().for_each(|s| *sum.entry(s.item).or_default() += i64::from(s.amount));

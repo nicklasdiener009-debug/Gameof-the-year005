@@ -60,7 +60,9 @@ pub struct News {
 fn mood(what: &str) -> Mood {
     match what {
         "raiders" | "wall_attacked" | "part_stolen" | "part_lost" | "alarm" | "alarm_seen" | "was_false"
-        | "alarm_by" | "spiked" | "snared" | "cart_robbed" | "trip_lost" | "hunted" | "danger_high" => Mood::Bad,
+        | "alarm_by" | "spiked" | "fell_hard" | "snared" | "cart_robbed" | "trip_lost" | "hunted" | "danger_high" => {
+            Mood::Bad
+        }
         "unlocked" | "stage" | "finished" | "raid_on" | "raiding" | "part_back" | "wall_stands" | "trip_home"
         | "find_foretold" | "find_fell" | "find_ours" | "call_foretold" | "call_began" | "call_ours" | "vein_glows"
         | "vein_cracked" | "vein_heart" => Mood::Good,

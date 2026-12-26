@@ -13,7 +13,8 @@ use crate::watch::is_watch;
 use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
-use ff_combat::{Field, Fight, Fighter, Gear, Input, Rules, What, FISTS, MOST_FIGHTERS, PARTS_OF_BODY};
+use ff_combat::maths::{self, MM};
+use ff_combat::{wound, Field, Fight, Fighter, Gear, Input, Rules, What, FISTS, MOST_FIGHTERS, PARTS_OF_BODY};
 use ff_content::{Content, ItemId, Treatment};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +25,8 @@ const NEAR_MM: u32 = 12_000;
 const LOOK_STEPS: u64 = 10;
 /// Where the spikes of a trap go: the left leg.
 const LEG: usize = 5;
+/// The other leg stands for a fall, so that nobody takes one for a trap.
+const FALLEN_ON: usize = 6;
 /// A fight reaches this far from its middle when it begins, and goes on until somebody is `FAR_MM` away from there.
 const WIDE_MM: u32 = 120_000;
 const FAR_MM: u32 = 130_000;
@@ -86,6 +89,8 @@ pub struct Group {
 struct Blows {
     wounds: Vec<(PlayerId, PlayerId, usize)>,
     deaths: Vec<(PlayerId, PlayerId)>,
+    /// Who came down with a weapon in the hand, and how fast, in millimetres a second.
+    landed: Vec<(PlayerId, u32)>,
 }
 
 /// Where a player is in the list of groups, and there in the list of fighters.
@@ -576,7 +581,8 @@ impl World {
         if self.fights.is_armed(who.id) {
             return Err(Refusal::Busy {});
         }
-        if self.animals.carries(who.id) {
+        let wet = self.players.get(who.id).is_some_and(|p| ff_players::swims(p.pos, &*self.map));
+        if wet || self.animals.carries(who.id) {
             return Err(Refusal::NotPossibleHere {});
         }
         self.take_off_missing(who.id);
@@ -690,6 +696,8 @@ impl World {
                 self.raider_fell(who);
             }
         }
+        blows.landed.into_iter().for_each(|(who, speed)| self.lands(who, speed));
+        self.put_away_in_water();
         self.fly();
         self.burst_spells();
         self.hear_chants(chanting);
@@ -701,6 +709,18 @@ impl World {
                 raiders.chain(self.fights.hurt.keys().copied().filter(|id| is_watch(*id))).collect();
             let pcts = self.heal_pcts();
             self.fights.heal(self.step, after, whole, &raiders, &pcts);
+        }
+    }
+
+    /// Nobody swims with a weapon in the hand: it goes away as soon as the fight lets it.
+    fn put_away_in_water(&mut self) {
+        for g in &mut self.fights.groups {
+            for (i, id) in g.who.iter().enumerate() {
+                let f = &g.fight.fighters[i];
+                if !f.bare && ff_players::swims(g.field.stands(f).0, &*self.map) && g.fight.sheathe(i) {
+                    self.fights.wishes.remove(id);
+                }
+            }
         }
     }
 
@@ -741,7 +761,14 @@ impl World {
         let who = &g.who;
         let wounds = |a: usize, b: usize| self.takes_life(who[a], who[b]);
         let solids = (&*self.map, &self.building);
-        let events = g.field.step(&mut g.fight, &self.fights.rules, &*self.map, &solids, &wounds, &input);
+        let water = ff_players::Afloat(&*self.map);
+        let falls: Vec<i64> = g.fight.fighters.iter().map(|f| f.fall).collect();
+        let events = g.field.step(&mut g.fight, &self.fights.rules, &water, &solids, &wounds, &input);
+        for ((id, f), fall) in g.who.iter().zip(&g.fight.fighters).zip(falls).filter(|((_, f), _)| !f.bare) {
+            if fall > 0 && f.fall == 0 && !ff_players::swims(g.field.stands(f).0, &*self.map) {
+                blows.landed.push((*id, u32::try_from(fall / MM).unwrap_or(0)));
+            }
+        }
         for (id, f) in g.who.iter().zip(&g.fight.fighters).filter(|(_, f)| !f.bare) {
             let (pos, turn) = g.field.stands(f);
             if is_guard(*id) {
@@ -829,6 +856,21 @@ impl World {
         self.fights.note(who, &struck, self.step);
         self.hit_in_raid(who);
         self.stung(who, u32::try_from(damage).unwrap_or(0));
+    }
+
+    /// Somebody came down on something hard. From high up that takes life, and also the last of it.
+    pub(crate) fn lands(&mut self, who: PlayerId, speed: u32) {
+        let hard = u64::from(speed).saturating_sub(self.number("fall_safe_mm_per_s", 11_000));
+        let pct = (hard * self.number("fall_wound_pct", 6)).div_ceil(1000).min(100) as i64;
+        if pct == 0 || self.fights.fallen.contains_key(&who) {
+            return;
+        }
+        let Some((place, mut struck)) = self.meet(who) else { return };
+        let Some(at) = self.players.get(who).map(|p| p.pos) else { return };
+        // a blow takes ten times its damage from a life of a thousand times the number
+        let damage = self.fights.rules.life * pct;
+        let died = wound(&self.fights.rules, &mut struck, FALLEN_ON, damage, maths::v(0, 0, 0));
+        self.blow_done((PlayerId(0), who, at), (place, struck), (FALLEN_ON, damage, died), None);
     }
 
     /// Tells those near that a trap has hurt or caught somebody: a blow by nobody.

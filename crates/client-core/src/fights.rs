@@ -253,7 +253,8 @@ impl Own {
         self.before = self.now;
         let solids = Around { land, building, body: ff_players::body(me) };
         let input = Self::input(swing);
-        let met = self.field.foresee(&mut self.now, &mut self.pairs, rules, land, &solids, &ghosts, &input);
+        let water = ff_players::Afloat(land);
+        let met = self.field.foresee(&mut self.now, &mut self.pairs, rules, &water, &solids, &ghosts, &input);
         // the own fighter is the first of the list
         let other = |c: &Contact| names.get(c.by.max(c.on).checked_sub(1)?).copied();
         let mut met: Vec<_> = met.into_iter().filter_map(|c| Some((other(&c)?, c))).collect();

@@ -352,7 +352,7 @@ impl World {
     /// Whoever strikes somebody down takes the pieces they had on.
     pub(crate) fn looted(&mut self, by: PlayerId, who: PlayerId) {
         // A guard owns nothing. What a visitor from another world took would be nobody's once they are home.
-        if by == who || is_guard(by) || self.is_guest(by) {
+        if by == who || by == PlayerId(0) || is_guard(by) || self.is_guest(by) {
             return;
         }
         for (item, parts) in self.has_on(who) {

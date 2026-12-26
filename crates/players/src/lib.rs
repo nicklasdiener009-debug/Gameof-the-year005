@@ -4,7 +4,7 @@ mod bag;
 mod walk;
 
 pub use bag::Bag;
-pub use walk::{step as walk, Motion, SPRINT_MM_S, WALK_MM_S};
+pub use walk::{step as walk, swims, Afloat, Motion, SPRINT_MM_S, WALK_MM_S};
 
 use ff_api::{Box3, Ground, PlayerId, Refusal, Solids, Stack, TeamId, LONGEST_NAME};
 use ff_base::{Bad, Pos, Reader, Wire, STEPS_PER_SECOND, STEPS_PER_TICK};
@@ -17,6 +17,8 @@ pub const BAG_SLOTS: u16 = 40;
 const MINE_STEPS: u8 = STEPS_PER_SECOND as u8;
 const MOST_TIMES: u16 = 100;
 const MOST_QUEUED: usize = 10;
+/// Whoever comes down slower has only jumped.
+const HARD_MM_S: u32 = 7000;
 /// No recipe in the content takes longer than a day.
 const LONGEST_RUN: u32 = 24 * 3600 * STEPS_PER_SECOND as u32;
 
@@ -58,6 +60,11 @@ pub enum Done {
         recipe: RecipeId,
         used: Vec<Stack>,
         made: Vec<Stack>,
+    },
+    /// Came down on something hard from higher than a jump, this fast, in millimetres a second.
+    Landed {
+        player: PlayerId,
+        speed: u32,
     },
 }
 
@@ -408,7 +415,10 @@ impl Players {
         for (&player, who) in self.all.iter_mut().filter(|(_, w)| !w.player.put_away) {
             if !carried.contains_key(&player) {
                 let (pace, input) = (who.pace.0, &who.player.input);
-                walk::step(&mut who.player.pos, &mut who.motion, input, pace, ground, solids);
+                let speed = walk::step(&mut who.player.pos, &mut who.motion, input, pace, ground, solids);
+                if speed > HARD_MM_S {
+                    done.push(Done::Landed { player, speed });
+                }
             }
             if !who.player.here {
                 continue;

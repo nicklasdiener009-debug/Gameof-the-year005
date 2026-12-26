@@ -318,7 +318,9 @@ fn up_and_down_a_ladder() {
     let input = |forward| Input { right: 0, forward, turn: 0, jump: false, sprint: false };
     let (mut pos, mut motion) = (Pos::new(0, 0, 0), Motion::default());
     let mut go = |built: &Ladders, forward, steps| {
-        (0..steps).for_each(|_| walk(&mut pos, &mut motion, &input(forward), 100, &Slope(0), built));
+        (0..steps).for_each(|_| {
+            walk(&mut pos, &mut motion, &input(forward), 100, &Slope(0), built);
+        });
         pos
     };
     // To the ladder, then two seconds up it at 1.2 m a second.
@@ -337,10 +339,14 @@ fn up_and_down_a_ladder() {
     assert!(top.y == 4200 && top.z > 1500, "{top:?}");
     // A ladder that is taken away under somebody lets them fall.
     let (mut pos, mut motion) = (Pos::new(0, 0, 700), Motion::default());
-    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(127), 100, &Slope(0), &built));
+    (0..90).for_each(|_| {
+        walk(&mut pos, &mut motion, &input(127), 100, &Slope(0), &built);
+    });
     assert!(pos.y > 1500);
     (built.all, built.ladders) = (List(vec![floor]), vec![]);
-    (0..90).for_each(|_| walk(&mut pos, &mut motion, &input(0), 100, &Slope(0), &built));
+    (0..90).for_each(|_| {
+        walk(&mut pos, &mut motion, &input(0), 100, &Slope(0), &built);
+    });
     assert_eq!(pos.y, 0);
 }
 
@@ -375,7 +381,9 @@ fn past_a_ladder() {
     let built = Ladders { all: List(vec![ladder]), ladders: vec![ladder] };
     let input = Input { right: 127, forward: 0, turn: 0, jump: false, sprint: false };
     let (mut pos, mut motion) = (Pos::new(-2000, 0, 700), Motion::default());
-    (0..120).for_each(|_| walk(&mut pos, &mut motion, &input, 100, &Slope(0), &built));
+    (0..120).for_each(|_| {
+        walk(&mut pos, &mut motion, &input, 100, &Slope(0), &built);
+    });
     assert!(pos.y == 0 && pos.x > 1000, "{pos:?}");
 }
 
