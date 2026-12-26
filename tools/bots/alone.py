@@ -173,7 +173,12 @@ class Player:
             self.kept -= Counter(needs)
             begin, want = self.w.step, self.look()["bag"].get(item, 0) + times * amounts(recipe["outputs"])[item]
             self.do("CraftByHand", recipe=recipe["id"], times=times)
-            if not self.w.wait(times * recipe["duration_ms"] * 0.2 + 10 * SECOND, bag=[self.me, item, want]):
+            end = self.w.step + times * recipe["duration_ms"] * 0.2 + 120 * SECOND
+            while not self.w.wait(10 * SECOND, bag=[self.me, item, want]):
+                if self.w.step < end:
+                    if kind:
+                        self.to_bench(kind)          # work at a bench waits for whoever was taken away from it
+                    continue
                 raise Broken(f"making {times} times {recipe['id']} by hand takes too long: {self.look()['bag']}")
             self.time["making by hand"] += self.w.step - begin
 
