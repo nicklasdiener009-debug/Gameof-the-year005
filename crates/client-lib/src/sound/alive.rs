@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 /// Percent of life below which the own heart is heard.
 /// The hounds of a kennel, as the server counts the kinds of animals.
 const HOUND: u8 = 4;
+const WOLF: u8 = 3;
 const SCARED: [&str; 3] = ["deer_snort", "boar_squeal", "scurry"];
 const WEAK: u8 = 35;
 /// Seconds between two rummages of somebody who searches an old machine.
@@ -155,6 +156,8 @@ impl Listening {
             let rest = 20.0 + (chance(u64::from(id) ^ (now as u64) << 16) % 50) as f64;
             // A hound that is out barks as it runs.
             let rest = if kind == HOUND { rest / 14.0 } else { rest };
+            // A wolf that is about keeps growling.
+            let rest = if kind == WOLF { rest / 8.0 } else { rest };
             let Some(old) = before.remove(&id) else {
                 if kind == HOUND && !fleeing {
                     self.play("hound_bark", Some(at), 1.0);
@@ -181,6 +184,7 @@ impl Listening {
                 let call = match kind {
                     0 => Some(("deer_snort", 0.6)),
                     1 => Some(("boar_grunt", 0.6)),
+                    WOLF => Some(("wolf_growl", 0.8)),
                     HOUND => Some(("hound_bark", 0.9)),
                     _ => None,
                 };
