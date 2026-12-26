@@ -153,6 +153,9 @@ def recipe(i, name, st, mach, t, ins, outs, **k):
     e = {"id":i,"name":name,"stage":SID[st-1],"machines":mach,"inputs":ins,"outputs":[dict(o, **({"by_product":True} if n else {})) for n,o in enumerate(outs)],"duration_ms":t*1000}
     e.update(k); recipes.append(e)
 HAND = "seed_tray iron_bar plank timber_beam peg nail iron_strap flax_fibre linen_thread rope copper_bar charcoal wet_brick cut_stone linen_cloth cog_wheel linen_bandage splint".split()
+# Basics are made anywhere; these by hand only near their bench.
+AT = {i: "shaping_bench" for i in "peg nail iron_strap linen_thread rope linen_cloth linen_bandage".split()}
+AT.update(cog_wheel="joiner_bench", splint="joiner_bench")
 GEAR = ("padded_", "riveted_", "plate_helm", "plate_breast", "plate_legs", "fine_longsword", "fine_axe", "fine_mace", "fine_dagger", "fine_bow", "fine_shield", "gale_staff", "frost_staff", "ember_staff")
 CAT = {"hearth":"metal","crucible":"metal","blast_works":"metal","shaping_bench":"part","joiner_bench":"part","mill":"material","kiln":"material","weaving_shed":"textile","boiling_vat":"material","still":"alchemy","fractionating_tower":"alchemy","pattern_loom":"textile","clockwork_assembler":"assembly","grand_workshop":"assembly","masters_hall":"masterwork","printing_house":"material","carving_shop":"part","ore_washer":"material","rendering_vat":"material","stock_pen":"material","seed_field":"crop","kitchen":"material","charcoal_clamp":"material","tunnel_oven":"material","waste_heat_forge":"part","glasshouse":"crop"}
 for sec, c, n in rows("recipes.txt"):
@@ -173,6 +176,7 @@ for sec, c, n in rows("recipes.txt"):
         if i.startswith(GEAR): items[i].update(category="gear", stack=10)   # a player's own piece once it is put on
         if i in PARTS: items[i].update(category="machine_part", stack=20)
     k = {"by_hand":True} if i in HAND else {}
+    if i in AT: k["hand_at"] = AT[i]
     recipe(i,name,st,[m],int(t),parts(a),outs,**k)
 # The loom weaves what the shed weaves, up to three kinds in turn.
 for r in recipes:

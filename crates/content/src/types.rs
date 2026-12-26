@@ -38,6 +38,8 @@ pub struct Recipe {
     pub outputs: Amounts,
     pub ticks: u32,
     pub by_hand: bool,
+    /// Hands make it only near a machine of this kind. None: anywhere.
+    pub hand_at: Option<MachineId>,
     pub power_w: Option<u32>,
 }
 

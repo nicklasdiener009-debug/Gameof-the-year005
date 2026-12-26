@@ -125,6 +125,8 @@ class Player:
         while (times := self.runs(recipe, item, n)) > 0:
             times = min(times, MOST_BY_HAND)
             needs = self.with_inputs(recipe, times)
+            if kind := recipe.get("hand_at"):
+                self.to_bench(kind)
             self.kept -= Counter(needs)
             begin, want = self.w.step, self.look()["bag"].get(item, 0) + times * amounts(recipe["outputs"])[item]
             self.do("CraftByHand", recipe=recipe["id"], times=times)
@@ -142,20 +144,46 @@ class Player:
         x, y, z = self.home
         return [x - 21_000 + 26_000 * (k % 2), y, z - 18_000 + 17_000 * (k // 2)]
 
-    def set_up(self, kind):
-        machine, mill = self.d["machines"][kind], self.d["machines"]["horse_mill"]
-        cost = Counter(amounts(machine["build_cost"])) + Counter(amounts(mill["build_cost"])) + Counter({"plank": 10, "peg": 10})
-        for item, n in cost.items():
+    def standing(self, kind, spot=None):
+        """(number, thing) of a machine of this kind that already stands, at `spot` if given. Or None."""
+        for e, t in self.look()["things"].items():
+            if t["kind"] == kind and (spot is None or (t["pos"][0], t["pos"][2]) == (spot[0], spot[2])):
+                return int(e), t
+
+    def place(self, kind, costs):
+        """Pays for and places a machine at its spot, unless it stands there already, with whatever else `costs`
+        names. Gives the numbers of the new things by their kind, the machine's among them."""
+        for item, n in costs.items():
             self.obtain(item, n)
             self.kept[item] += n
-        self.kept -= cost
+        self.kept -= costs
         x, y, z = self.spot(kind)
-        mill_x = x + 10 * (machine["size_cm"][0] // 2 + 200 + mill["size_cm"][0] // 2)
         self.go(x + 2000, z - 8500)
         before = set(self.look()["things"])
+        if there := self.standing(kind, (x, y, z)):     # also put up by whoever plays alongside
+            return {kind: there[0]}
         self.do("Place", machine=kind, pos=[x, y, z], turn=0)
+        return {t["kind"]: int(e) for e, t in self.look()["things"].items() if e not in before}
+
+    def to_bench(self, kind):
+        """Some things are made by hand only at their bench: puts one up if none stands, and goes to stand beside it."""
+        if not self.standing(kind):
+            self.place(kind, Counter(amounts(self.d["machines"][kind]["build_cost"])))
+        x, _, z = self.standing(kind)[1]["pos"]
+        half = self.d["machines"][kind]["size_cm"][2] * 5
+        self.go(x + 2000, z - half - 1500, 700)
+
+    def set_up(self, kind):
+        machine, mill = self.d["machines"][kind], self.d["machines"]["horse_mill"]
+        cost = Counter(amounts(mill["build_cost"])) + Counter({"plank": 10, "peg": 10})
+        x, y, z = self.spot(kind)
+        if not self.standing(kind, (x, y, z)):
+            cost += Counter(amounts(machine["build_cost"]))
+        mill_x = x + 10 * (machine["size_cm"][0] // 2 + 200 + mill["size_cm"][0] // 2)
+        new = self.place(kind, cost)
+        before = set(self.look()["things"])
         self.do("Place", machine="horse_mill", pos=[mill_x, y, z], turn=0)
-        new = {t["kind"]: int(e) for e, t in self.look()["things"].items() if e not in before}
+        new.update({t["kind"]: int(e) for e, t in self.look()["things"].items() if e not in before})
         port = {k: next(i for i, p in enumerate(self.d["machines"][k]["ports"]) if p["id"] == name)
                 for k, name in ((kind, "drive_2"), ("horse_mill", "drive"))}
         self.do("PlaceLine", transport="shaft_1", **{"from": [new["horse_mill"], port["horse_mill"]]}, to=[new[kind], port[kind]])

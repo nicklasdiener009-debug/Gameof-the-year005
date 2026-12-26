@@ -46,6 +46,7 @@ fn content() -> Content {
             outputs: vec![(ItemId(n as u16), 200)],
             ticks: 5,
             by_hand: false,
+            hand_at: None,
             power_w: None,
         });
         c.unlocks[0].recipes.push(id);

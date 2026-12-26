@@ -1,8 +1,16 @@
 //! Reaching for a chest or a heap: walls and spots belong to the pack.
-use crate::{commands::HAND_REACH_MM, World};
+use crate::{
+    commands::{Who, HAND_REACH_MM},
+    World,
+};
 use ff_api::{Box3, Refusal, Solids};
 use ff_base::Pos;
+use ff_building::{Kind, Shape};
+use ff_content::RecipeId;
 use ff_terrain::Spot;
+
+/// From where one stands to the middle of a bench, which is 5 m wide.
+const BENCH_REACH_MM: u64 = 8000;
 
 impl World {
     pub fn guard_spots(&self) -> impl Iterator<Item = &Spot> {
@@ -29,5 +37,22 @@ impl World {
             return Err(Refusal::Blocked {});
         }
         Ok(())
+    }
+
+    /// Some things are made by hand only near their bench: one of the player's own team, within a few steps.
+    pub(crate) fn at_its_bench(&self, who: &Who, recipe: RecipeId) -> Result<(), Refusal> {
+        let Some(bench) = self.content.recipe(recipe).and_then(|r| r.hand_at) else { return Ok(()) };
+        if self.content.balance.get("craft_at_bench").is_none_or(|v| *v == 0) {
+            return Ok(());
+        }
+        let near = self.building.of_team(who.team, Kind::Machine(bench)).any(|e| {
+            matches!(self.building.get(e).map(|b| &b.shape),
+                Some(Shape::Block { pos, .. }) if pos.distance(who.pos) <= BENCH_REACH_MM)
+        });
+        if near {
+            Ok(())
+        } else {
+            Err(Refusal::TooFar {})
+        }
     }
 }

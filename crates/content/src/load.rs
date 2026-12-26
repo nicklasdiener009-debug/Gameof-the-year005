@@ -607,6 +607,10 @@ impl Content {
                 outputs: amounts(&mut e, "outputs")?,
                 ticks: ticks(e.need("duration_ms")?, &e.at)?,
                 by_hand: e.or("by_hand")?,
+                hand_at: match e.maybe::<String>("hand_at")? {
+                    Some(name) => Some(MachineId(n.find(&e.at, "machines", &name)?)),
+                    None => None,
+                },
                 power_w: e.maybe("power_w")?,
             };
             if recipe.inputs.is_empty() || recipe.outputs.is_empty() || recipe.machines.is_empty() {

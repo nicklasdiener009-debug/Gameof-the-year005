@@ -57,6 +57,9 @@ pub struct Recipe {
     pub by_hand: bool,
     #[serde(default)]
     pub alternate: bool,
+    /// Made by hand only near this machine.
+    #[serde(default)]
+    pub hand_at: Option<String>,
 }
 
 impl Recipe {

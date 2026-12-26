@@ -126,6 +126,7 @@ fn an_extraction_and_a_death() {
         outputs: vec![(item, 2)],
         ticks: 1,
         by_hand: true,
+        hand_at: None,
         power_w: None,
     });
     for u in &mut c.unlocks {

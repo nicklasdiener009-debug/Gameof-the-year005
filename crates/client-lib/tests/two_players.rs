@@ -681,9 +681,10 @@ fn the_build_menu_counts_the_real_bag() {
 #[test]
 fn things_made_by_hand_in_the_bag() {
     let mut g = Game::new("menus-bag");
-    g.stage.conjure(0, &["plank"]);
+    g.stage.conjure(0, &GOODS);
+    let bench = g.put_up("shaping_bench", 0);
     g.run(30);
-    g.open(0, Screen::Bag);
+    g.open(0, Screen::Machine(u64::from(bench.0)));
     let (planks, pegs) = (g.stage.players[0].has("plank"), g.stage.players[0].has("peg"));
     let name = g.desks[0].known.name("recipe", "peg");
     g.click(0, &name);

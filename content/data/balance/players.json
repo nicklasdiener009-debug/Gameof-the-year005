@@ -25,5 +25,6 @@
   {"id": "pocket_pct", "value": 250, "unit": "percent", "min": 50, "max": 2000, "note": "What the heart of a vein holds, compared with one good fire."},
   {"id": "pocket_every", "value": 3, "unit": "count", "min": 1, "max": 100, "note": "In every so many hearts of a vein lies something more."},
   {"id": "pocket_with_rough_garnet", "value": 2, "unit": "items", "min": 0, "max": 100, "note": "What lies in them, by the name of the item."},
-  {"id": "pocket_rests_minutes", "value": 20, "unit": "minutes", "min": 0, "max": 1440, "note": "So long after a find there is no new heart in that vein."}
+  {"id": "pocket_rests_minutes", "value": 20, "unit": "minutes", "min": 0, "max": 1440, "note": "So long after a find there is no new heart in that vein."},
+  {"id": "craft_at_bench", "value": 1, "unit": "switch", "min": 0, "max": 1, "note": "1: what a recipe puts at a bench is made by hand only near one."}
 ]

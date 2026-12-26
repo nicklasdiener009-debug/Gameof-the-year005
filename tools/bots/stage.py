@@ -98,6 +98,8 @@ class Stubborn(Partner):
         while (times := self.runs(recipe, item, n)) > 0:
             times = min(times, 90)
             needs = self.with_inputs(recipe, times)
+            if kind := recipe.get("hand_at"):
+                self.to_bench(kind)
             self.kept.subtract(needs)
             begun, begin = [], self.w.step
 

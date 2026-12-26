@@ -284,9 +284,10 @@ impl Player {
 }
 
 #[test]
-fn the_bag_makes_things_by_hand() {
+fn a_bench_and_the_bag_make_things_by_hand() {
     let mut p = Player::new();
-    p.open(Screen::Bag);
+    // Pegs are made at their bench; charcoal anywhere.
+    p.open(Screen::Machine(127));
     let (planks, pegs) = (p.carries("plank"), p.carries("peg"));
     p.click("Oak Peg");
     for _ in 0..4 {
@@ -294,6 +295,8 @@ fn the_bag_makes_things_by_hand() {
     }
     p.click("Make 5");
     assert_eq!((p.carries("plank"), p.carries("peg")), (planks - 10.0, pegs + 40.0));
+    p.open(Screen::Bag);
+    assert!(p.menus.place_of("Oak Peg").is_none(), "not without its bench");
     p.scroll(pos2(680.0, 500.0), -500.0);
     p.click("Charcoal");
     assert!(p.menus.place_of("Make once").is_none(), "its wood is missing");

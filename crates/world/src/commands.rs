@@ -359,6 +359,9 @@ impl World {
             PlayerCommand::CraftByHand { recipe, times } => {
                 self.may_make(who, recipe)?;
                 let skilled = self.skills_of(id).any(|s| s.by_hand.binary_search(&recipe).is_ok());
+                if !skilled {
+                    self.at_its_bench(&who, recipe)?;
+                }
                 self.players.craft(&self.content, id, recipe, times, skilled)
             }
             // Says nothing about what the hands do now, so gathering goes on.
