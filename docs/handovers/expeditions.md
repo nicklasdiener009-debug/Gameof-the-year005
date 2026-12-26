@@ -16,7 +16,8 @@
 - `to_settle` goes out only after the state is on disk, again and again until it is settled.
 
 **Open**
-- `Round::take` and `HandOver` (handing brought goods to others through the ledger) are not sent by the server.
+- `Round::take` and `HandOver` (handing brought goods to others through the ledger) are not sent by the server. So a mate can pick up what somebody found and laid down, but not what they brought from home; the bag screen says so.
+- The news of a trip is told once and not acknowledged: when the line or the server goes down in that very moment, the leaf does not show. The goods are there all the same.
 - Wagons on the king's road and rising water in the salt mine are designed, not built.
 - The ledger reads its whole journal at the start and never forgets a line; before many people play it needs a checkpoint.
 - No person has judged how a trip feels.

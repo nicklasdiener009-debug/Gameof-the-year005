@@ -406,7 +406,8 @@ impl Server {
                 // A client may say anything.
                 let kinds = self.rounds.content.expedition_loot().map_or(0, |l| l.kinds().len());
                 let wants = members.iter().map(|m| m.2).filter(|w| (1..=kinds).contains(&usize::from(*w)));
-                self.rounds.wants.insert((host, team), wants.collect());
+                // Mates of theirs may still be on the way there.
+                self.rounds.wants.entry((host, team)).or_default().extend(wants);
                 for (player, ..) in members {
                     let command = ServerCommand::Depart { player, home, host };
                     if let Err(why) = self.home.carry_out(&Entry::Server { command })? {
