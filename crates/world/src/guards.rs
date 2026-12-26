@@ -8,6 +8,7 @@
 //! sword, a guard and a wound work against it as they do between players. Its kind is what it holds and wears.
 
 use crate::fights::{Body, Wish};
+use crate::strays::is_stray;
 use crate::watch::is_watch;
 use crate::ways::MOST_CORNERS;
 use crate::World;
@@ -190,7 +191,7 @@ fn stick(way: u16, looks: u16) -> (Axis, Axis) {
 }
 
 /// Numbers that look drawn, but are the same for the same guard at the same time.
-fn draw(id: PlayerId, n: u64) -> u64 {
+pub(crate) fn draw(id: PlayerId, n: u64) -> u64 {
     let x = (u64::from(id.0) << 32 ^ n).wrapping_mul(0x9e37_79b9_7f4a_7c15);
     (x ^ x >> 29).wrapping_mul(0xbf58_476d_1ce4_e5b9) >> 40
 }
@@ -218,7 +219,7 @@ impl World {
     /// The guards that still stand: where each is and where it looks.
     pub fn guards(&self) -> impl Iterator<Item = (PlayerId, Pos, u16)> + '_ {
         let posted = self.expedition.iter().flat_map(|e| &e.guards).map(|(id, g)| (*id, g.pos, g.turn));
-        posted.chain(self.sparring_guards()).chain(self.watch_guards())
+        posted.chain(self.sparring_guards()).chain(self.watch_guards()).chain(self.stray_guards())
     }
 
     /// What kind of guard this is.
@@ -254,6 +255,9 @@ impl World {
     pub(crate) fn body_of(&self, id: PlayerId) -> Option<Body> {
         if is_watch(id) {
             return self.watch_body(id);
+        }
+        if is_stray(id) && self.expedition.is_none() {
+            return self.stray_body(id);
         }
         if is_guard(id) {
             let (pos, turn) = match &self.expedition {
@@ -343,7 +347,8 @@ impl World {
     pub(crate) fn guards_think(&mut self) {
         let Some(e) = &self.expedition else {
             self.sparring_think();
-            return self.watch_think();
+            self.watch_think();
+            return self.strays_think();
         };
         if e.guards.is_empty() {
             return;

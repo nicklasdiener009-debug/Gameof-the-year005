@@ -229,7 +229,7 @@ impl World {
     }
 
     /// What a hunter gets goes into the bag; what has no room there waits at their feet.
-    fn bring_home(&mut self, who: Who, got: Vec<Stack>) {
+    pub(crate) fn bring_home(&mut self, who: Who, got: Vec<Stack>) {
         let mut kept = vec![];
         let mut left = vec![];
         for stack in got {
