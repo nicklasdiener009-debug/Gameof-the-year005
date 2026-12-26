@@ -3,7 +3,7 @@
 mod common;
 use common::*;
 use ff_api::*;
-use ff_content::{Content, How, ItemId, DRAWING};
+use ff_content::{Content, How, ItemId, DRAWING, SURVEY_MAP};
 use ff_terrain::{Blocks, Map, Pack, Place, Spot};
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet};
@@ -190,4 +190,142 @@ fn a_chest_far_away_keeps_its_secret() {
             assert_eq!(take(&mut w, ada, id, s), Err(Refusal::TooFar {}));
         }
     }
+}
+
+fn act_in(w: &mut World, player: PlayerId, command: PlayerCommand) -> Result<(), Refusal> {
+    w.apply(&Command::Player { player, command }).map(|_| ())
+}
+
+#[test]
+fn the_pocket_and_the_ground_keep_what_is_put_there() {
+    let (mut w, [ada, bo]) = round(7, ["walls", "walls"], |_, _| true);
+    let key: BTreeSet<ItemId> = w.content().parts.iter().map(|p| p.item).collect();
+    let (chest, s) = seen(&w, ada)
+        .into_iter()
+        .find_map(|(id, all)| all.into_iter().find(|s| s.amount > 1 && !key.contains(&s.item)).map(|s| (id, s)))
+        .unwrap();
+    take(&mut w, ada, chest, s).unwrap();
+    let Stack { item, amount } = s;
+    let bag = |w: &World, id| w.players().get(id).unwrap().bag.count(item);
+    let pocket = |w: &World| w.round().unwrap().pocket(ada).unwrap().get(&item).copied().unwrap_or(0);
+    let into = |amount, out| PlayerCommand::Pocket { item, amount, out };
+
+    assert_eq!(act_in(&mut w, ada, into(amount + 1, false)), Err(Refusal::NotEnoughItems {}));
+    act_in(&mut w, ada, into(amount, false)).unwrap();
+    assert_eq!((bag(&w, ada), pocket(&w)), (0, amount));
+    w = checked(&w);
+    assert_eq!(act_in(&mut w, ada, into(amount + 1, true)), Err(Refusal::NotEnoughItems {}));
+    act_in(&mut w, ada, into(amount, true)).unwrap();
+    assert_eq!((bag(&w, ada), pocket(&w)), (amount, 0));
+
+    // in two goes at one place, it is one heap, and what was found is for anybody
+    act_in(&mut w, ada, PlayerCommand::DropItems { item, amount: 1 }).unwrap();
+    act_in(&mut w, ada, PlayerCommand::DropItems { item, amount: amount - 1 }).unwrap();
+    assert_eq!(act_in(&mut w, ada, PlayerCommand::DropItems { item, amount: 1 }), Err(Refusal::NotEnoughItems {}));
+    w = checked(&w);
+    let heaps: Vec<_> = w.heaps(bo).collect();
+    assert_eq!((heaps.len(), &heaps[0].2), (1, &BTreeMap::from([(item, amount)])));
+    // both reach for it, and only one gets it
+    let entity = heaps[0].0;
+    take(&mut w, bo, entity, s).unwrap();
+    assert_eq!(take(&mut w, ada, entity, s), Err(Refusal::NoSuchThing {}));
+    assert_eq!((bag(&w, ada), bag(&w, bo)), (0, amount));
+    checked(&w);
+}
+
+#[test]
+fn a_trip_that_found_something_is_told_once_after_coming_home() {
+    let mut w = world(real_content());
+    w.apply(&started(1)).unwrap();
+    let ada = w.apply(&join("Ada", 0)).unwrap().unwrap();
+    let nail = w.content().find_item("nail").unwrap();
+    for n in [3u64, 0] {
+        server(&mut w, ServerCommand::Depart { player: ada, home: 1, host: 2 });
+        let trip = w.trips().unwrap().away(ada).unwrap().trip;
+        server(&mut w, ServerCommand::TripOpened { trip });
+        let mut goods: BTreeMap<ItemId, u64> = w.trips().unwrap().away(ada).unwrap().goods.clone();
+        if n > 0 {
+            *goods.entry(nail).or_default() += n;
+        }
+        w.take_events_with_audience();
+        server(&mut w, ServerCommand::TripEnded { trip, goods });
+        w = checked(&w);
+        let told = |w: &mut World| {
+            let all = w.take_events_with_audience().into_iter().map(|e| e.1);
+            all.filter(|e| matches!(e, Event::BroughtHome { .. })).collect::<Vec<_>>()
+        };
+        assert_eq!(told(&mut w), []);
+        w.apply(&join("Ada", 0)).unwrap();
+        let all = told(&mut w);
+        let gain = Event::BroughtHome { goods: vec![(nail, 3)], learnt: vec![], places: 0 };
+        assert_eq!(all, if n > 0 { vec![gain] } else { vec![] });
+        w.apply(&leave(ada)).unwrap();
+        w.apply(&join("Ada", 0)).unwrap();
+        assert_eq!(told(&mut w), []);
+    }
+}
+
+/// What a team asks for at the gate lies in more of its chests, and nothing else changes for the other team.
+#[test]
+fn a_commission_makes_its_kind_likelier() {
+    let content = real_content();
+    let loot = content.expedition_loot().unwrap();
+    let paper = 1 + loot.kinds().iter().position(|k| k == "paper").unwrap() as u8;
+    let map = content.find_item(SURVEY_MAP).unwrap();
+    let maps = |w: &World, id| seen(w, id).values().flatten().filter(|s| s.item == map).count();
+    let mut found = [0; 3];
+    for seed in 0..20 {
+        let (mut w, [ada, bo]) = round(seed, ["walls", "walls"], |_, _| true);
+        found[0] += maps(&w, ada);
+        let others = seen(&w, bo);
+        let wants = |kinds| ServerCommand::TeamWants { team: TeamId(0), kinds };
+        assert!(w.apply(&Command::Server { command: wants(vec![9]) }).is_err());
+        server(&mut w, wants(vec![paper]));
+        w = checked(&w);
+        found[1] += maps(&w, ada);
+        found[2] += 1;
+        assert_eq!(seen(&w, bo), others);
+    }
+    // 30% of the best chests, and half as much again
+    let all = found[2] * CHESTS;
+    assert!((all / 4..all * 35 / 100).contains(&found[0]) && found[1] > found[0] * 13 / 10, "{found:?}");
+}
+
+#[test]
+fn a_survey_map_shows_places_nobody_has_been_to() {
+    let content = Arc::new(real_content());
+    let map = Map::test_map(&content);
+    let home = map.start(TeamId(0));
+    let mut pack = Pack::read(&map.to_pack()).unwrap();
+    pack.places.retain(|p| !["ruin", "village"].contains(&p.kind.as_str()));
+    let ruins = (1..=6).map(|n| Place { kind: "ruin".into(), x: home.x, z: home.z + 1000 * n });
+    pack.places.extend(ruins);
+    let map = Arc::new(Map::from_pack(&content, &pack.write()).unwrap());
+    let survey = content.find_item(SURVEY_MAP).unwrap();
+    let mut w = World::new(content.clone(), map, 5).unwrap();
+    w.apply(&started(1)).unwrap();
+    let ada = w.apply(&join("Ada", 0)).unwrap().unwrap();
+    let all = w.map().places().iter().filter(|p| !["town", "visitor_gate", "raid_camp"].contains(&p.kind.as_str()));
+    let all = all.map(|p| (p.x, p.z)).collect::<BTreeSet<_>>().len();
+    let mut shown = 0;
+    let mut learnt = 0;
+    while learnt == 0 {
+        server(&mut w, ServerCommand::Depart { player: ada, home: 1, host: 2 });
+        let trip = w.trips().unwrap().away(ada).unwrap().trip;
+        server(&mut w, ServerCommand::TripOpened { trip });
+        server(&mut w, ServerCommand::TripEnded { trip, goods: [(survey, 1)].into() });
+        w = checked(&w);
+        w.take_events_with_audience();
+        w.apply(&join("Ada", 0)).unwrap();
+        let home = w.take_events_with_audience().into_iter().find_map(|(_, e)| match e {
+            Event::BroughtHome { goods, learnt, places } => Some((goods, learnt, places)),
+            _ => None,
+        });
+        let (goods, new, places) = home.unwrap();
+        assert_eq!(goods, []);
+        assert!(places <= 4 && (places == 0) != new.is_empty());
+        (shown, learnt) = (shown + usize::from(places), new.len());
+    }
+    assert_eq!(shown, all);
+    assert_eq!(w.team_marks(TeamId(0)).unwrap().found.len(), all);
 }

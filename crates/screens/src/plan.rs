@@ -452,6 +452,11 @@ fn missing(all: &Catalogue, list: &[Process], wish: &Wish) -> Vec<Missing> {
         }
         let makers: Vec<_> = list.iter().filter(|p| p.outputs.iter().any(|o| o.item == item)).collect();
         if makers.is_empty() {
+            // no machine ever digs what is only gathered by hand, and there is another way to make the rest
+            let by_hand = all.items.get(&item).is_some_and(|i| i.raw) && all.resources.values().all(|r| r.item != item);
+            if by_hand && item != wish.product {
+                continue;
+            }
             let steps = all
                 .recipes
                 .values()

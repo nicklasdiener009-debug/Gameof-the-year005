@@ -70,7 +70,7 @@ pub(super) struct Looks {
 pub(super) struct Smithing {
     /// What is being made, as the core counts it.
     pub what: u64,
-    pub parts: u8,
+    pub parts: u32,
     began: Option<f64>,
     /// The fire, then each blow, as the core takes them.
     work: Vec<u8>,
@@ -131,7 +131,7 @@ fn light_of(colour: Color32) -> Color32 {
 }
 
 impl Smithing {
-    pub fn new(what: u64, parts: u8, sewn: bool) -> Self {
+    pub fn new(what: u64, parts: u32, sewn: bool) -> Self {
         Self { what, parts, sewn, ..Self::default() }
     }
 

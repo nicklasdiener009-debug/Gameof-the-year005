@@ -30,7 +30,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::ptr::{null, null_mut};
 use std::sync::Arc;
 
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 const BAD_CALL: i32 = -1;
 /// `FF_TURNS_BACK` and `FF_REMOVER`.
 pub(crate) const TURNS_BACK: i32 = 100;
@@ -921,6 +921,8 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
         30 => PlayerCommand::Mount { entity },
         31 => PlayerCommand::Dismount {},
         77 => PlayerCommand::CallHorse {},
+        81 => PlayerCommand::Pocket { item: item(w.id)?, amount: w.amount, out: w.on != 0 },
+        82 => PlayerCommand::DropItems { item: item(w.id)?, amount: w.amount },
         86 => PlayerCommand::UseSkill {},
         32 => {
             if w.stop_count > carts::MOST_STOPS || (w.stops.is_null() && w.stop_count > 0) {
@@ -1001,8 +1003,10 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
             // SAFETY: the caller has `item_count` numbers at `items`.
             let worn = unsafe { std::slice::from_raw_parts(w.items, w.item_count) };
             let byte = |n: i64| u8::try_from(n).ok();
-            let worn = |i: usize| byte(worn[i].into());
-            PlayerCommand::Equip { gear: [byte(w.id.into())?, worn(0)?, worn(1)?, worn(2)?] }
+            let worn = |i: usize| byte(worn[i].into()).map(u32::from);
+            PlayerCommand::Equip {
+                gear: ff_api::GearCode([byte(w.id.into())?.into(), worn(0)?, worn(1)?, worn(2)?, 0]),
+            }
         }
         39 if !w.items.is_null() && w.item_count <= Marked::MOST => {
             // SAFETY: the caller has `item_count` numbers at `items`.
@@ -1401,6 +1405,8 @@ impl FfClient {
                 // It is heard.
                 Event::Noticed { .. } => return,
                 Event::Danger { level, hunted } => (new.what, new.amount, new.item) = (87, level.into(), hunted.into()),
+                // The screens show it.
+                Event::BroughtHome { .. } | Event::WagonsSetOut {} | Event::FloodRises { .. } => return,
                 Event::Ranked { branch, rank } => (new.what, new.amount, new.item) = (101, rank.into(), branch.into()),
                 Event::SkillUsed { by, skill, rest, .. } => {
                     (new.what, new.player, new.item, new.amount) = (107, by.0, skill.into(), rest.into())

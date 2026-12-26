@@ -76,6 +76,8 @@ pub(crate) struct Rounds {
     rules: Option<Rules>,
     /// Connection grace for incomplete groups, always bounded by the saved round's join window.
     waiting_since: BTreeMap<(u64, TeamId), u64>,
+    /// What the players of a team on its way have asked for. A server that dies before they arrive forgets it.
+    wants: BTreeMap<(u64, TeamId), BTreeSet<u8>>,
     /// By the number of their world.
     pub places: BTreeMap<u64, Place>,
     /// Rounds that were given up.
@@ -160,6 +162,7 @@ impl Rounds {
             rules: if options.round_maps.is_empty() { None } else { Some(Rules::read(&content)?) },
             content,
             waiting_since: BTreeMap::new(),
+            wants: BTreeMap::new(),
             maps,
             places: BTreeMap::new(),
             voided: Default::default(),
@@ -499,11 +502,11 @@ impl Server {
 
     /// At home: a team whose members who are online all want to, sets off together.
     pub(crate) fn set_off(&mut self) -> Result<(), String> {
-        let mut teams: BTreeMap<TeamId, Vec<(PlayerId, Option<StateHash>)>> = BTreeMap::new();
+        let mut teams: BTreeMap<TeamId, Vec<(PlayerId, Option<StateHash>, u8)>> = BTreeMap::new();
         for client in self.clients.values() {
             if let Client::Playing(g) = client {
                 if g.at.is_none() {
-                    teams.entry(g.team).or_default().push((g.player, g.ready));
+                    teams.entry(g.team).or_default().push((g.player, g.ready, g.wants));
                 }
             }
         }
@@ -535,7 +538,12 @@ impl Server {
                 if let Some(&host) = open.get(&hash) {
                     self.rounds.unused.remove(&host);
                     let home = self.home.world;
-                    for (player, _) in members {
+                    // A client may say anything.
+                    let kinds = self.rounds.content.expedition_loot().map_or(0, |l| l.kinds().len());
+                    let wants = members.iter().map(|m| m.2).filter(|w| (1..=kinds).contains(&usize::from(*w)));
+                    // Mates of theirs may still be on the way there.
+                    self.rounds.wants.entry((host, team)).or_default().extend(wants);
+                    for (player, ..) in members {
                         let command = ServerCommand::Depart { player, home, host };
                         if let Err(why) = self.home.carry_out(&Entry::Server { command })? {
                             say(&format!("could not set off: {why:?}"));
@@ -717,6 +725,7 @@ impl Server {
             }
         }
         self.rounds.waiting_since.retain(|key, _| groups.contains_key(key));
+        self.rounds.wants.retain(|key, _| groups.contains_key(key));
         for ((id, team), (expired, group)) in groups {
             if expired {
                 for (_, trip) in &group {
@@ -754,6 +763,10 @@ impl Server {
             let Some(place) = self.rounds.places.get_mut(&id) else { continue };
             if let Some(command) = ahead {
                 place.carry_out(&Entry::Server { command })?.map_err(|why| format!("a team's stage: {why:?}"))?;
+            }
+            if let Some(kinds) = self.rounds.wants.get(&(id, team)).filter(|k| !k.is_empty()) {
+                let command = ServerCommand::TeamWants { team, kinds: kinds.iter().copied().collect() };
+                place.carry_out(&Entry::Server { command })?.map_err(|why| format!("a team's wishes: {why:?}"))?;
             }
             for (_, trip, _, pieces) in ready.iter().filter(|r| !r.3.is_empty()) {
                 let command = ServerCommand::CarryPieces { trip: *trip, pieces: pieces.clone() };

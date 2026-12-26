@@ -22,6 +22,8 @@ pub struct Item {
     pub color: u32,
     pub stage: StageId,
     pub raw: bool,
+    /// The trees of the map that give it when they are felled.
+    pub felled: Vec<String>,
     /// What the market pays for one piece; 0 = it doesn't take this.
     pub value: u32,
 }
@@ -591,7 +593,9 @@ macro_rules! lookup {
 impl Content {
     /// What a tree of this sort on the map gives by hand, if it is one that is felled.
     pub fn felled(&self, sort: &str) -> Option<ItemId> {
-        self.resources.iter().find(|r| r.felled.iter().any(|f| f == sort)).map(|r| r.item)
+        let gives = |felled: &[String]| felled.iter().any(|f| f == sort);
+        let logs = self.items.iter().position(|i| gives(&i.felled)).map(|n| ItemId(n as u16));
+        logs.or_else(|| self.resources.iter().find(|r| gives(&r.felled)).map(|r| r.item))
     }
 
     pub fn trade(&self, trade: Trade) -> Option<&Knack> {

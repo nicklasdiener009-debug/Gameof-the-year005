@@ -17,6 +17,8 @@
 	"map.mark.meet": "Meet",
 	"map.mark.danger": "Danger",
 	"map.mark.dig": "Dig",
+	"map.mark.exit": "Way out",
+	"map.mark.up": "Way up",
 	"map.mark.raid_land": "To raid",
 	"map.mark.raid_part": "Key part",
 	"map.mark.raid_wall": "Wall attacked",

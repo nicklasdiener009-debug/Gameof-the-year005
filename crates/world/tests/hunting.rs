@@ -114,7 +114,7 @@ fn hunt(track: bool) {
     let arrows = w.content().find_recipe("~arrow").unwrap();
     go(&mut w, a, PlayerCommand::CraftByHand { recipe: arrows, times: 1 });
     (0..10).for_each(|_| w.advance());
-    go(&mut w, a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] });
+    go(&mut w, a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0].into() });
     let deer = nearest(&w, pos(&w, a)).id;
     assert!(approach(&mut w, a, deer, 8000));
     go(&mut w, a, PlayerCommand::Draw {});

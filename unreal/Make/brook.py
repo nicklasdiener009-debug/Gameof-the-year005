@@ -32,17 +32,26 @@ float4 far = lerp(float4(0, 0, 1, 1), float4(More, Warm), Full);
 float mask[5] = {Mask.r, Mask.g, Mask.b, far.x, far.y};
 float3 colour[6] = {C0, C1, C2, C3, C4, C5}, relief[6] = {B0, B1, B2, B3, B4, B5};
 float dull[6] = {ROUGH};
+// Bands in the rock, which rise and fall a little along the slope.
+float2 r = P.xy / 100;
+float tier = P.z / 100 + 4 * sin(r.x * .013 + 1.3 * sin(r.y * .017)) + 1.5 * sin(r.y * .051 + r.x * .023) + 9 * Rise.y;
+// And streaks down it, where water runs.
+float band = 1 + BANDS + .10 * sin(r.x * .19 + 2.1 * sin(r.y * .083)) * sin(r.y * .23 + 1.7 * sin(r.x * .061));
+colour[ROCKY] *= band;
 float3 c = colour[0], now = relief[0];
 Rough = dull[0];
 float green = 1;
+float tall = 0;
 for (int i = 0; i < 5; i++)
 {
 	float s = saturate((mask[i] + (relief[i + 1].z - now.z) * .45 - .38) * 4.5 + (mask[i] - .5));
 	c = lerp(c, colour[i + 1], s);
 	now = lerp(now, relief[i + 1], s);
 	Rough = lerp(Rough, dull[i + 1], s);
+	tall = lerp(tall, i + 1 == ROCKY ? Rise.x : 0, s);
 	green *= 1 - s;
 }
+Tall = tall;
 float damp = Mask.a;
 Rough = saturate(Rough - damp * .30);
 // Dry earth hardly mirrors: with more, a low sun turns the whole plain white. Only mud and wet stones shine.
@@ -402,6 +411,22 @@ def soil(names):
         colour, relief = picture(at + "_a.jpg", TO + "/Pictures"), picture(at + "_b.jpg", TO + "/Pictures", "data")
         relief.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
         # Laid flat from above, each layer turned another way. The relief turns back with it.
+        if k == numbers.ROCK:
+            # From above, a picture on a steep face is drawn out into long stripes. Rock takes it from the side it faces.
+            tint = g.node("Constant3Vector", constant=unreal.LinearColor(*tint, 1))
+            faces = g.code("float2 a = pow(abs(N.xy) + .001, 4); return float3(a.x / (a.x + a.y), 0, 0);", {"N": g.node("VertexNormalWS")}, name="faces")
+            sides = [g.mask(g.code(f"return float3(P.{axis} / {size * 100}, -P.z / {size * 100}, 0);", {"P": place}, name="side"), "rg") for axis in "yx"]
+            seen = [(sample(g, f"colour{k}", colour, KINDS.SAMPLERTYPE_COLOR, side), "RGB") for side in sides]
+            bumps = [(sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, side), "RGB") for side in sides]
+            wide = [(sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, g.of("Multiply", side, g.node("Constant", r=1 / numbers.ROCK_WIDE))), "RGB") for side in sides]
+            far = "float far = smoothstep({}, {}, Far); ".format(*(100 * one for one in numbers.ROCK_FAR))
+            felt = {"A": bumps[0], "B": bumps[1], "G": wide[0], "H": wide[1], "W": faces, "Far": sources["Far"]}
+            sources[f"C{k}"] = g.code(far + f"return lerp(lerp(B, A, W.x), float3{numbers.ROCK_MEAN} * (.35 + 1.3 * lerp(H.z, G.z, W.x)), far) * T;",
+                                      {"A": seen[0], "B": seen[1], "G": wide[0], "H": wide[1], "W": faces, "T": tint, "Far": sources["Far"]}, name="rock")
+            both = far + "float3 a = lerp(A, G, far), b = lerp(B, H, far); float much = 2 + 2 * far; "
+            sources[f"B{k}"] = g.code(both + "return float3((b.x - .5) * much * (1 - W.x), (a.x - .5) * much * W.x, lerp(b.z, a.z, W.x));", felt, name="relief")
+            sources["Rise"] = g.code(both + "return float3((.5 - lerp(b.y, a.y, W.x)) * much, lerp(H.z, G.z, W.x) - .5, 0);", felt, name="rise")
+            continue
         at = g.code(f"float2 q = P.xy / {size * 100}; float s, c; sincos({turn}, s, c); return float3(c * q.x - s * q.y, s * q.x + c * q.y, 0);", {"P": place}, name="place")
         at = g.mask(at, "rg")
         sources[f"C{k}"] = g.of("Multiply", (sample(g, f"colour{k}", colour, KINDS.SAMPLERTYPE_COLOR, at), "RGB"), g.node("Constant3Vector", constant=unreal.LinearColor(*tint, 1)))
@@ -409,14 +434,17 @@ def soil(names):
                                   {"N": (sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, at), "RGB")}, name="relief")
     text = BLEND.replace("ROUGH", ", ".join(str(one[3]) for one in numbers.SOIL)).replace("DAMP", ", ".join(map(str, numbers.DAMP))).replace("MEADOW", ", ".join(map(str, numbers.MEADOW)))
     text = text.replace("GUST", breeze.GUST).replace("SHEEN", str(breeze.SHEEN))
+    bands = " + ".join(f"{much} * sin(tier * {round(6.2832 / long, 4)} + {k} * sin(tier * .11))" for k, (long, much) in enumerate(numbers.BANDS))
+    for word, value in (("BANDS", bands), ("ROCKY", numbers.ROCK)):
+        text = text.replace(word, str(value))
     for word, value in (("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
         text = text.replace(f"float3({word})", f"float3{value}")
-    look = g.code(text, sources, outs=("Rough", "Side", "Up", "Gloss"), name="soil")
+    look = g.code(text, sources, outs=("Rough", "Side", "Up", "Tall", "Gloss"), name="soil")
     g.end(look, "BASE_COLOR")
     g.end((look, "Rough"), "ROUGHNESS")
     g.end((look, "Gloss"), "SPECULAR")
     g.owner.set_editor_property("tangent_space_normal", False)
-    g.end(g.code("return normalize(N + float3(S, U, 0) * .8);", {"N": g.node("VertexNormalWS"), "S": (look, "Side"), "U": (look, "Up")}, name="relief on the slope"), "NORMAL")
+    g.end(g.code("return normalize(N + float3(S, U, T) * .8);", {"N": g.node("VertexNormalWS"), "S": (look, "Side"), "U": (look, "Up"), "T": (look, "Tall")}, name="relief on the slope"), "NORMAL")
     return g.done()
 
 
