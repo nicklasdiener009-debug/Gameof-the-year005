@@ -11,7 +11,7 @@ from graph import Graph
 
 FOLDER = "/Game/Made/People"
 FROM = os.path.join(MODELS, "people")
-BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "worker_1_bare", "worker_2_bare", "worker_soft_bare", "guard")
+BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "worker_1_bare", "worker_2_bare", "worker_soft_bare", "guard", "villager", "villager_soft", "villager_old")
 # What is worn over a body hangs on its bones, too, and every animal has bones of its own.
 WORN = ("armour_", "sash", "folk_", "beast_")
 # Of one colour each: (colour, roughness, metal). The names are those of the clothes models and the weapons.
@@ -75,7 +75,7 @@ class Look:
 
 def skin(name, tex):
     """Light goes a little way through it. Without a profile of our own Unreal takes the one it has, which is skin."""
-    look = Look(name, tex, "head" if name == "head_soft" else None)
+    look = Look(name, tex, "head" if name.startswith("head_") else None)
     look.set(shading_model=unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
     look.surface((0.45, 0.28, 0.20), 0.5, toned=True)
     look.number(0.38, "SPECULAR")
@@ -234,11 +234,11 @@ def feather():
     return look.g.done()
 
 
-KINDS = {**{name: plain for name in PLAIN}, **{name: shine for name in SHINE}, "steel": steel, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
+KINDS = {**{name: plain for name in PLAIN}, **{name: shine for name in SHINE}, "steel": steel, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "head_old": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
 
 
 def farther(name, mesh):
-    """An animal has up to 50,000 triangles close by; from afar Unreal takes one of these, made of the same skin."""
+    """Animals and clothes have up to 50,000 triangles close by; from afar Unreal takes one of these, made of the same skin."""
     if not unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem).regenerate_lod(mesh, 4, True, False):
         unreal.log_warning(f"People: {name} is drawn whole from afar")
 
@@ -282,7 +282,7 @@ def make():
         for slot in slots:
             slot.set_editor_property("material_interface", look(slot))
         mesh.set_editor_property("materials", slots)
-        if name.startswith("beast_"):
+        if name.startswith(("beast_", "folk_", "villager")):
             farther(name, mesh)
         unreal.log(f"People: {name}, {len(slots)} materials")
     for name in (n for n in things if n not in worn):
