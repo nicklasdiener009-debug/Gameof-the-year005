@@ -7,6 +7,7 @@ use common::*;
 use ff_api::*;
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_combat::{maths, Field, BRACE, POWER, SWING, WIND};
+use ff_content::Content;
 use ff_terrain::{Blocks, Map, Pack, Place, Spot};
 use ff_world::World;
 use std::sync::Arc;
@@ -62,7 +63,7 @@ fn open(content: &Arc<ff_content::Content>, kind: &str) -> (Arc<Map>, Pos) {
 
 #[test]
 fn a_guard_fights_and_what_the_fallen_leave_is_picked_up() {
-    let content = Arc::new(real_content());
+    let content = Arc::new(plain_weapons());
     let (map, spot) = open(&content, "guard");
     let mut w = World::new(content.clone(), map.clone(), 7).unwrap();
     let server = |command| Command::Server { command };
@@ -177,7 +178,18 @@ fn a_guard_fights_and_what_the_fallen_leave_is_picked_up() {
 /// without taking life, and goes back to its spot.
 #[test]
 fn a_sparring_guard_answers_a_drawn_sword_and_hurts_nobody() {
-    let content = Arc::new(real_content());
+    spar(plain_weapons());
+}
+
+/// Players make their weapons, but a guard has its longsword.
+#[test]
+fn a_sparring_guard_has_a_sword_where_players_have_bare_hands() {
+    spar(real_content());
+}
+
+fn spar(content: Content) {
+    let content = Arc::new(content);
+    let bare = content.balance.get("fight_weapons_are_made") == Some(&1);
     let (map, spot) = open(&content, "sparring");
     let mut w = World::new(content.clone(), map.clone(), 7).unwrap();
     w.apply(&started(1)).unwrap();
@@ -235,7 +247,10 @@ fn a_sparring_guard_answers_a_drawn_sword_and_hurts_nobody() {
             assert_eq!(loaded.take().unwrap().sections(), w.sections(), "a loaded world goes on in the same way");
         }
     }
-    assert!(struck > 0 && hits > 0, "it struck her {struck} times and she it {hits}");
+    assert_eq!(w.fights().gear(guard(&w).0), ff_combat::Gear::default());
+    assert_eq!(w.fights().gear(ada).weapon == ff_combat::FISTS, bare);
+    // bare hands don't reach a guard that keeps its distance
+    assert!(struck > 0 && (hits > 0 || bare), "it struck her {struck} times and she it {hits}");
     assert!(w.fights().fighter(bo).is_none_or(|f| f.bare), "Bo has nothing to do with it");
 
     put_away(&mut w, ada);

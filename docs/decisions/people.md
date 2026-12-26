@@ -96,3 +96,9 @@ the two poses of each kind, and getting up is the same way back. Up again, sheep
 forms in the style of the rest of the game: long hair is carved locks, wool is round knots, colours lie in broad zones on the
 points. Strips with hair pictures were tried and dropped: neither real nor ours. One model has 17,000 to 51,000 triangles close
 by; Unreal makes three simpler ones of it for afar.
+
+2026-12-26: People have the same style as the animals. Heads are shaped from the CC0 base mesh of MakeHuman (a man, a woman,
+an old man), with eyes a little larger, skin in broad clean zones, and brows, hair and beards as carved locks. All three share
+one skull above the brow, so every hat and every head of hair fits. Villagers have bodies of their own (`villager*`) without
+the worker's leather apron, and wear a tunic or a long dress; bodies and clothes of villagers have their simpler models made
+by Unreal, the worker keeps `worker_1` and `worker_2`. The long beard belongs to the old face and only the old are grey.

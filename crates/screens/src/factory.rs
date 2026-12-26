@@ -21,6 +21,7 @@ struct Flow {
 struct Group {
     count: u32,
     working: u32,
+    ids: Vec<u64>,
     /// What they are run for, and how much of it the running ones make a minute.
     main: String,
     made: f64,
@@ -46,6 +47,8 @@ impl Screens {
         let mut troubles = BTreeMap::<_, Trouble>::new();
         let mut groups = BTreeMap::<(&str, &str), Group>::new();
         let (mut all, mut working) = (0u32, 0u32);
+        // Each machine that is switched on, and whether it works: the menus keep count of it.
+        let mut each = vec![];
         let (mut force_used, mut force_given) = (0.0, 0.0);
         let me = (self.game.around.me.x, self.game.around.me.z);
         for at in &self.game.machines {
@@ -57,6 +60,10 @@ impl Screens {
             let runs = at.state == "working";
             let group = groups.entry((&at.machine, &at.work)).or_default();
             group.count += 1;
+            group.ids.push(at.entity);
+            if at.state != "off" {
+                each.push(json!([at.entity, runs]));
+            }
             if runs {
                 working += 1;
                 group.working += 1;
@@ -128,11 +135,11 @@ impl Screens {
             .into_iter()
             .map(|((machine, work), g)| {
                 json!({"machine": machine, "work": work, "count": g.count, "working": g.working,
-                "item": g.main, "made": g.made})
+                "item": g.main, "made": g.made, "ids": g.ids})
             })
             .collect();
         json!({"machines": all, "working": working, "items": items, "troubles": troubles, "groups": groups,
-            "force_used_kw": force_used, "force_given_kw": force_given})
+            "force_used_kw": force_used, "force_given_kw": force_given, "each": each})
     }
 }
 
