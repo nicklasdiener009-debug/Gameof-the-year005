@@ -870,7 +870,7 @@
  "machine.horse_mill.name": "Horse Mill",
  "machine.joiner_bench.description": "Puts two parts together. If one side runs out, the other side waits.",
  "machine.joiner_bench.name": "Joiner's Bench",
- "machine.kennel.description": "Dogs that follow whoever carries a key part. Until then, they have excellent manners.",
+ "machine.kennel.description": "Two hounds that run out at raiders and hold them by the leg, without a scratch, and smell a stolen key part from afar. Feed them, or they stay in bed.",
  "machine.kennel.name": "Guard Kennel",
  "machine.kiln.description": "Burns bricks, lime and charcoal. Fuel comes in next to the goods, so feed both sides.",
  "machine.kiln.name": "Draught Kiln",
