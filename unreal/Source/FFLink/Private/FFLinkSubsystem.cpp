@@ -71,7 +71,6 @@ void UFFLinkSubsystem::Begin()
 	{
 		// The main menu gave this game.
 		Running = Entering;
-		UE_LOG(LogFFLink, Warning, TEXT("TEMP crash3 enter: close %p running %p subsystem %p"), (void*)Lib.close, (void*)Running, (void*)this);
 		Entering = nullptr;
 		bFromMenu = true;
 		return;
@@ -137,7 +136,6 @@ void UFFLinkSubsystem::Begin()
 	How.round_maps = Rounds.GetData();
 	How.round_map_count = Rounds.Num();
 	Running = Lib.open(FF_CLIENT_VERSION, &How, Why, sizeof(Why));
-	UE_LOG(LogFFLink, Warning, TEXT("TEMP crash3 open: close %p running %p subsystem %p"), (void*)Lib.close, (void*)Running, (void*)this);
 	if (!Running)
 	{
 		Wrong = UTF8_TO_TCHAR(Why);
@@ -174,7 +172,6 @@ void UFFLinkSubsystem::Begin()
 
 void UFFLinkSubsystem::Close()
 {
-	UE_LOG(LogFFLink, Warning, TEXT("TEMP crash3 close: close %p running %p subsystem %p"), (void*)Lib.close, (void*)Running, (void*)this);
 	if (Running)
 	{
 		Lib.close(Running);
