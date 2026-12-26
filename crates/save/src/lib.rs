@@ -33,7 +33,8 @@ pub use file::{decode, encode, MAX_FILE, MAX_UNPACKED, SAVE_VERSION};
 pub use log::{read_log, Ending, Log, LogHead, LogWriter, Record, LOG_VERSION, MAX_COMMAND, MAX_LOG};
 pub use replay::{replay, Difference};
 pub use store::{
-    has_world, moments, recover, Dropped, LogReport, Moment, Recovered, Recovery, Report, Saved, Store, KEPT_SAVES,
+    has_world, hold, moments, recover, Dropped, LogReport, Moment, Recovered, Recovery, Report, Saved, Store,
+    KEPT_SAVES,
 };
 pub use upgrade::section_version;
 

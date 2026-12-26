@@ -200,4 +200,16 @@ fn a_kept_server_comes_back() {
     std::fs::write(own("settings.txt"), "port = many").unwrap();
     let ended = Command::new(env!("CARGO_BIN_EXE_ff-server")).arg("keep").arg(&folder.0).output().unwrap();
     assert_eq!(ended.status.code(), Some(4), "{}", text(&ended.stderr));
+    assert!(std::fs::read_to_string(own("problem.txt")).unwrap().contains("port can't be many"));
+    // A name that nobody knows yet, as after a power cut, is no reason to give up.
+    let lobby = format!("lobby = nowhere.invalid:1#{}\n", line.split_once('#').unwrap().1);
+    std::fs::write(own("settings.txt"), lobby).unwrap();
+    let mut waits = Running(Command::new(env!("CARGO_BIN_EXE_ff-server")).arg("keep").arg(&folder.0).spawn().unwrap());
+    let told = || std::fs::read_to_string(own("problem.txt")).unwrap_or_default().contains("starts again");
+    let start = std::time::Instant::now();
+    while !told() {
+        assert!(start.elapsed().as_secs() < 30, "it doesn't say that it waits");
+        std::thread::sleep(FAST);
+    }
+    assert!(waits.0.try_wait().unwrap().is_none());
 }

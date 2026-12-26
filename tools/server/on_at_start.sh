@@ -20,6 +20,9 @@ if [ "$owner" = root ]; then
 	echo "The folder belongs to root. Give it to an ordinary user first: chown -R NAME '$folder'" >&2
 	exit 1
 fi
+# A % has a meaning of its own there.
+in_unit=$(printf %s "$folder" | sed 's/%/%%/g')
+rm -f "$folder/invitation.txt" "$folder/problem.txt"
 cat > "$unit" <<UNIT
 [Unit]
 Description=Factory fighter server
@@ -28,8 +31,8 @@ Wants=network-online.target
 
 [Service]
 User=$owner
-WorkingDirectory=$folder
-ExecStart="$folder/ff-server" keep "$folder"
+WorkingDirectory=$in_unit
+ExecStart="$in_unit/ff-server" keep .
 Restart=always
 RestartSec=5
 # It needs its owner; starting it again would not help.
@@ -45,5 +48,21 @@ PrivateTmp=true
 WantedBy=multi-user.target
 UNIT
 systemctl daemon-reload
-systemctl enable --now factory-fighter
-echo "It runs, and will start with this computer. What it says: journalctl -u factory-fighter"
+systemctl enable factory-fighter
+systemctl restart factory-fighter
+n=0
+while [ $n -lt 60 ]; do
+	sleep 1
+	n=$((n + 1))
+	if [ -e "$folder/problem.txt" ]; then
+		echo "It will start with this computer, but nobody can play yet:"
+		cat "$folder/problem.txt"
+		exit 1
+	fi
+	if [ -e "$folder/invitation.txt" ]; then
+		echo "It runs, and will start with this computer. The line for friends is in invitation.txt."
+		exit 0
+	fi
+done
+echo "The world is not open after a minute. What it says: journalctl -u factory-fighter" >&2
+exit 1

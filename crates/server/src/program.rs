@@ -19,7 +19,7 @@ ff-server run --world DIR [--new SEED] [--listen ADDR] [--content DIR] [--map FI
               [--round-map FILE]... [--lobby ADDR#FP] [--found-at HOST:PORT[,HOST:PORT]...] [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
               [--save-every TICKS] [--name NAME] [--open-teams] [--one-team] [--accept-difference]
               [--accept-other-build] [--recover-to STEP|damage]
-ff-server keep FOLDER [--mend]
+ff-server keep FOLDER [--mend] [--stay]
 ff-server replay SAVE LOG [--until STEP] [--content DIR] [--map FILE]
 ff-server hash SAVE
 ff-server check SAVE [--content DIR] [--map FILE]
@@ -116,8 +116,12 @@ pub fn main(words: &[String]) -> Done {
     match command.as_str() {
         "run" => serve(words),
         "keep" => {
-            let words = Words::read(words, &[], &["mend"], 1)?;
-            crate::keep::keep(Path::new(&words.rest[0]), words.options.contains_key("mend"))
+            let words = Words::read(words, &[], &["mend", "stay"], 1)?;
+            crate::keep::keep(
+                Path::new(&words.rest[0]),
+                words.options.contains_key("mend"),
+                words.options.contains_key("stay"),
+            )
         }
         "replay" => check_log(words),
         "hash" => print_hash(words),

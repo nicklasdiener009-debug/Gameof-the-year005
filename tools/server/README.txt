@@ -13,9 +13,11 @@ Stop it with Ctrl+C. Change settings.txt only while it is stopped.
 
 START BY ITSELF WITH THE COMPUTER
   Windows: right-click on_at_start.cmd, "Run as administrator".
-           To undo that: on_at_start.cmd off
+           To undo that, the same with not_at_start.cmd.
+           The network of this computer must be marked as private in the settings of Windows.
   Linux:   sudo ./on_at_start.sh         To undo that: sudo ./on_at_start.sh off
            What it says: journalctl -u factory-fighter
+To stop the server then, undo it; to start it again, do it again.
 Also switch off that the computer goes to sleep.
 
 FRIENDS FROM OUTSIDE
@@ -33,15 +35,17 @@ Only people with the line can come in. Send it to nobody else.
 
 COPIES
 Once a day, when nobody plays, the world is copied to the folder copies. The newest 7 are kept.
-To go back to one: stop the server, move the folder world away, copy the one you want in its
+To go back to one: stop the server (never while it runs), move the folder world away, copy the one you want in its
 place and call it world. Copies hold the key of the server: give them to nobody.
 A second copy on another disk is up to you.
 
 A NEW VERSION OF THE GAME
-Stop the server, put the program, content and maps of the new version over the old ones, and
-start it. Players need the same version. If the world doesn't open as it was, a copy is made
-first (copies/before-...).
+Stop the server, delete the folders content and maps and the program, put those of the new
+version in their place, and start it. Players need the same version. If the world doesn't open
+as it was, a copy is made first (copies/before-..., the newest 5 are kept). An expedition that
+was going on may then end, and its players are back at home.
 
 IF IT STOPS
-It comes back by itself after a mistake. If it needs you it says why and ends. For a damaged
-world:  ff-server keep . --mend  gives up only what can't be read, after making a copy.
+It comes back by itself after a mistake. As long as nobody can play, problem.txt says why.
+For a damaged world: stop the server, and start it once with  server.cmd --mend  or
+./server.sh --mend . That gives up only what can't be read, after making a copy.

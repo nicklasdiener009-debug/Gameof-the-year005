@@ -68,7 +68,7 @@ def main():
         (folder / program).chmod(0o755)
         shutil.copytree(CORE / "content/data", folder / "content/data")
         maps(words.maps, folder / "maps")
-        scripts = ("server.cmd", "on_at_start.cmd", "on_at_start.ps1") if windows else ("server.sh", "on_at_start.sh")
+        scripts = ("server.cmd", "on_at_start.cmd", "not_at_start.cmd", "on_at_start.ps1") if windows else ("server.sh", "on_at_start.sh")
         for script in (*scripts, "README.txt"):
             # Windows wants its own ends of lines, above all in a .cmd.
             (folder / script).write_text((HERE / script).read_text("utf-8"), "utf-8", newline="\r\n" if windows else "\n")

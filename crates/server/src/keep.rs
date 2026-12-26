@@ -47,6 +47,12 @@ const LONGEST_WAIT: Duration = Duration::from_secs(60);
 const WELL: Duration = Duration::from_secs(600);
 const DAY: Duration = Duration::from_secs(24 * 3600);
 const COPY: &str = ".copy";
+/// A copy that is not whole yet.
+const PART: &str = "part";
+/// So many copies are kept that were made before a world was changed on opening.
+const BEFORE: usize = 5;
+/// Here stands why nobody can play. Gone as soon as the world is open.
+const PROBLEM: &str = "problem.txt";
 
 struct Settings(BTreeMap<String, String>);
 
@@ -89,6 +95,9 @@ impl Settings {
         if let Some(bad) = places.iter().find(|p| !ff_protocol::is_place(p)) {
             return Err(format!("found-at needs a name or address and a port, such as my.example.org:4020, not {bad}"));
         }
+        if places.len() > ff_protocol::MOST_PLACES {
+            return Err(format!("found-at can't have more than {} places", ff_protocol::MOST_PLACES));
+        }
         let one_team = match self.get("one-team") {
             "yes" => true,
             "no" | "" => false,
@@ -108,13 +117,32 @@ impl Settings {
 }
 
 /// `mend`: give up what can't be read of a damaged world. Only when the owner says so.
-pub fn keep(folder: &Path, mend: bool) -> Result<(), Failed> {
-    let ended = keep_on(folder, mend);
+/// `stay`: when it needs its owner it does nothing until it is stopped, instead of ending. For whatever would start it
+/// again and again, as the tasks of Windows do.
+pub fn keep(folder: &Path, mend: bool, stay: bool) -> Result<(), Failed> {
+    let stop = Stop::default();
+    stop.on_signals();
+    let ended = keep_on(folder, mend, &stop);
+    if let Err(why) = &ended {
+        tell(folder, why);
+        if stay {
+            say(why);
+        }
+        while stay && !stop.asked() {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
     said();
     ended.map_err(|why| Failed(NEEDS_YOU, why))
 }
 
-fn keep_on(folder: &Path, mend: bool) -> Result<(), String> {
+/// For an owner who doesn't see what this program says.
+fn tell(folder: &Path, why: &str) {
+    let file = folder.join(PROBLEM);
+    fs::write(&file, format!("{why}\n")).unwrap_or_else(|e| say(&format!("{}: {e}", file.display())));
+}
+
+fn keep_on(folder: &Path, mend: bool, stop: &Stop) -> Result<(), String> {
     let with = |what: &Path, e: std::io::Error| format!("{}: {e}", what.display());
     fs::create_dir_all(folder).map_err(|e| with(folder, e))?;
     let file = folder.join("settings.txt");
@@ -134,17 +162,18 @@ fn keep_on(folder: &Path, mend: bool) -> Result<(), String> {
     let options = settings.options(&rounds).map_err(|e| format!("{}: {e}", file.display()))?;
 
     let (world, kept) = (folder.join("world"), folder.join("copies"));
-    let stop = Stop::default();
-    stop.on_signals();
-    let (mut wait, mut mend) = (Duration::from_secs(1), mend);
+    let (mut wait, mut mend, mut copied) = (Duration::from_secs(1), mend, false);
     while !stop.asked() {
         if copies > 0 && is_due(&kept) && ff_save::has_world(&world) {
-            // Nobody plays and nothing is written now, so it is whole.
-            copy(&world, &kept, copies).unwrap_or_else(|e| say(&format!("no copy of the world: {e}")));
+            copy(&world, &kept, &format!("{}{COPY}", now()), copies)
+                .unwrap_or_else(|e| say(&format!("no copy of the world: {e}")));
         }
         let since = Instant::now();
-        let server = open(&world, &kept, &content, &land, &options, mend);
-        let why = match server {
+        // On threads of their own, so that a mistake there doesn't end this one.
+        let server = std::thread::scope(|s| {
+            s.spawn(|| open(&world, &kept, &content, &land, &options, mend, &mut copied)).join()
+        });
+        let why = match server.unwrap_or_else(|_| Err(Trouble::Later("a mistake in this program".into()))) {
             Err(Trouble::NeedsYou(why)) => return Err(why),
             Err(Trouble::Later(why)) => why,
             Ok(server) => {
@@ -152,9 +181,9 @@ fn keep_on(folder: &Path, mend: bool) -> Result<(), String> {
                 let lines = invitation(&server, &options);
                 let note = folder.join("invitation.txt");
                 write_private(&note, lines.as_bytes()).unwrap_or_else(|e| say(&with(&note, e)));
+                let _ = fs::remove_file(folder.join(PROBLEM));
                 println!("{lines}");
                 let rest = if copies > 0 { stop.but_rest_at(Instant::now() + DAY) } else { stop.clone() };
-                // On its own thread, so that a mistake there doesn't end this one.
                 let ran = std::thread::spawn(move || run(server, Speed::Real, None, &rest, None)).join();
                 match ran {
                     Ok(Ok(())) if stop.asked() => {
@@ -170,7 +199,9 @@ fn keep_on(folder: &Path, mend: bool) -> Result<(), String> {
         if since.elapsed() > WELL {
             wait = Duration::from_secs(1);
         }
-        say(&format!("the world stopped: {why}. It starts again in {} s", wait.as_secs()));
+        let why = format!("the world stopped: {why}. It starts again in {} s", wait.as_secs());
+        say(&why);
+        tell(folder, &why);
         let until = Instant::now() + wait;
         while Instant::now() < until && !stop.asked() {
             std::thread::sleep(Duration::from_millis(100));
@@ -194,6 +225,7 @@ fn open(
     land: &Arc<Map>,
     options: &Options,
     mend: bool,
+    copied: &mut bool,
 ) -> Result<Server, Trouble> {
     let new = !ff_save::has_world(world);
     let how = Options { new: new.then(random), ..options.clone() };
@@ -201,15 +233,17 @@ fn open(
         Ok(server) => return Ok(server),
         Err(why) => why,
     };
-    let passes = ["can't listen", "another server", "the disk is full"].iter().any(|w| why.contains(w));
-    if passes {
+    if passes(&why) {
         return Err(Trouble::Later(why));
     }
     if new || why.contains("newer build") {
         return Err(Trouble::NeedsYou(why));
     }
-    let before = copy_to(world, &kept.join(format!("before-{}", now()))).map_err(|e| Trouble::Later(e.to_string()))?;
-    say(&format!("the world doesn't open as it was ({why}). A copy of it is in {}", before.display()));
+    if !*copied {
+        copy(world, kept, &format!("before-{}", now()), BEFORE).map_err(|e| Trouble::Later(format!("no copy: {e}")))?;
+        *copied = true;
+    }
+    say(&format!("the world doesn't open as it was ({why}). A copy of it is in {}", kept.display()));
     let how = Options {
         accept_other_build: true,
         accept_difference: true,
@@ -217,6 +251,9 @@ fn open(
         ..options.clone()
     };
     Server::open(world, content.clone(), land.clone(), how).map_err(|e| {
+        if passes(&e) {
+            return Trouble::Later(e);
+        }
         let next = if mend {
             "Take one of the copies: put it in the place of the folder world."
         } else {
@@ -224,6 +261,14 @@ fn open(
         };
         Trouble::NeedsYou(format!("The world doesn't open: {e}\n{next}"))
     })
+}
+
+/// Not a fault of the world: another program, a full disk, a network that isn't there yet after a power cut.
+fn passes(why: &str) -> bool {
+    // The last one is in every refusal of the operating system.
+    ["can't listen", "another server", "the disk is full", "can't find the lobby", "(os error "]
+        .iter()
+        .any(|w| why.contains(w))
 }
 
 /// What friends type in, for a person.
@@ -276,29 +321,50 @@ fn is_due(kept: &Path) -> bool {
     age.is_none_or(|age| age + Duration::from_secs(600) > DAY)
 }
 
-fn copy(world: &Path, kept: &Path, most: usize) -> std::io::Result<()> {
-    let new = copy_to(world, &kept.join(now()))?;
-    fs::rename(&new, new.with_extension(&COPY[1..]))?;
-    let all = files(kept, COPY);
-    for old in &all[..all.len().saturating_sub(most)] {
-        fs::remove_dir_all(old)?;
+/// Under this name if it became whole, and not at all otherwise. Of those with the same kind of name the newest `most`
+/// are kept.
+fn copy(world: &Path, kept: &Path, name: &str, most: usize) -> Result<(), String> {
+    // Another server may be writing in it.
+    let held = ff_save::hold(world).map_err(|e| e.to_string())?;
+    let part = kept.join(PART);
+    let away = || if part.exists() { fs::remove_dir_all(&part) } else { Ok(()) };
+    let made = away().and_then(|()| copy_to(world, &part)).and_then(|()| fs::rename(&part, kept.join(name)));
+    drop(held);
+    if let Err(e) = made {
+        // It would take the room that the world needs.
+        let _ = away();
+        return Err(e.to_string());
     }
-    Ok(())
+    let daily = name.ends_with(COPY);
+    let mut all = files(kept, "");
+    all.retain(|f| {
+        let name = f.file_name().unwrap_or_default().to_string_lossy();
+        if daily {
+            name.ends_with(COPY)
+        } else {
+            name.starts_with("before-")
+        }
+    });
+    all[..all.len().saturating_sub(most)].iter().try_for_each(fs::remove_dir_all).map_err(|e| e.to_string())
 }
 
-/// With the folders in it. The key of the server is in there, so nobody else may read it.
-fn copy_to(from: &Path, to: &Path) -> std::io::Result<PathBuf> {
+/// With the folders in it, and safe from a power cut. The key of the server is in there, so nobody else may read it.
+fn copy_to(from: &Path, to: &Path) -> std::io::Result<()> {
     make_private(to).map_err(std::io::Error::other)?;
     for file in fs::read_dir(from)? {
         let file = file?;
         let there = to.join(file.file_name());
         match file.file_type()? {
-            kind if kind.is_dir() => drop(copy_to(&file.path(), &there)?),
-            kind if kind.is_file() => drop(fs::copy(file.path(), there)?),
+            kind if kind.is_dir() => copy_to(&file.path(), &there)?,
+            // The lock is empty, and Windows lets nobody read it.
+            kind if kind.is_file() && file.file_name() != "lock" => {
+                fs::copy(file.path(), &there)?;
+                fs::OpenOptions::new().write(true).open(there)?.sync_all()?;
+            }
             _ => {}
         }
     }
-    Ok(to.to_owned())
+    Ok(())
 }
 
 /// The day and the time in Greenwich, so that the names sort: `2026-12-26_0417`.
@@ -338,6 +404,29 @@ mod tests {
         assert_eq!(date(20_813), (2026, 12, 26));
         assert_eq!(date(20_818), (2026, 12, 31));
         assert_eq!(date(20_819), (2027, 1, 1));
+    }
+
+    #[test]
+    fn copies_are_whole_and_not_too_many() {
+        let folder = std::env::temp_dir().join(format!("ff-copies-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&folder);
+        let (world, kept) = (folder.join("world"), folder.join("copies"));
+        fs::create_dir_all(world.join("rounds")).unwrap();
+        fs::write(world.join("rounds/1.save"), "a").unwrap();
+        // What a power cut left of one.
+        fs::create_dir_all(kept.join(PART).join("old")).unwrap();
+        for n in 1..=4 {
+            copy(&world, &kept, &format!("{n}{COPY}"), 2).unwrap();
+        }
+        copy(&world, &kept, "before-1", BEFORE).unwrap();
+        let names: Vec<_> = files(&kept, "").iter().map(|f| f.file_name().unwrap().to_owned()).collect();
+        assert_eq!(names, ["3.copy", "4.copy", "before-1"]);
+        assert!(kept.join("4.copy/rounds/1.save").exists() && !kept.join("4.copy/old").exists());
+        // Somebody plays in it.
+        let held = ff_save::hold(&world).unwrap();
+        assert!(copy(&world, &kept, "5.copy", 2).is_err());
+        drop(held);
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
