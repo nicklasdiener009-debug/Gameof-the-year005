@@ -1469,6 +1469,8 @@
  "structure.bastion_wall.name": "Bastion Wall",
  "structure.battlement.description": "A chest-high wall with gaps in it. Put it on a floor high up and shoot down from behind it.",
  "structure.battlement.name": "Battlement",
+ "structure.bedroll.description": "Whoever is struck down can wake beside it, instead of where the team began. Lay it where you work.",
+ "structure.bedroll.name": "Bedroll",
  "structure.bench.description": "Sit down and watch it all work.",
  "structure.bench.name": "Bench",
  "structure.boardwalk.description": "Dry boards over the mud.",

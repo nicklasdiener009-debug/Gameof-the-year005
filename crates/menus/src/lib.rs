@@ -24,6 +24,7 @@ use screens::{
     chat::Chat,
     clocks::Clocks,
     contract::Contract,
+    fallen::Fallen,
     friends::Friends,
     gear::Gear,
     guild::Guild,
@@ -180,6 +181,8 @@ pub enum Screen {
     Raid,
     RaidReport,
     Clocks,
+    /// Struck down. Opens by itself, and goes when the player stands again.
+    Fallen,
     WallStore(u64),
     /// Who is in the team, its mark and the code that lets others in.
     Team,
@@ -214,6 +217,7 @@ impl Screen {
             Self::Raid => "Screen.Raid",
             Self::RaidReport => "Screen.RaidReport",
             Self::Clocks => "Screen.Clocks",
+            Self::Fallen => "Screen.Fallen",
             Self::WallStore(_) => "Screen.WallStore",
             Self::Chat => "Screen.Chat",
             Self::Start => "Screen.Start",
@@ -303,6 +307,9 @@ pub struct Menus {
     blueprints: Blueprints,
     raid: Raid,
     clocks: Clocks,
+    fallen: Fallen,
+    /// Whether the player lay on the ground in the last picture.
+    lay: bool,
     report: Report,
     wall_store: WallStore,
     start: Start,
@@ -376,6 +383,8 @@ impl Menus {
             blueprints: Blueprints::default(),
             raid: Raid::default(),
             clocks: Clocks::default(),
+            fallen: Fallen::default(),
+            lay: false,
             report: Report::default(),
             wall_store: WallStore::default(),
             start: Start::default(),
@@ -421,6 +430,7 @@ impl Menus {
             Screen::Friends => self.friends = Friends::default(),
             Screen::Raid => self.raid = Raid::default(),
             Screen::Clocks => self.clocks = Clocks::default(),
+            Screen::Fallen => self.fallen = Fallen::default(),
             Screen::RaidReport => self.report = Report::default(),
             Screen::WallStore(entity) => self.wall_store = WallStore::about(entity),
             Screen::Bag => self.bag = Bag::about(None),
@@ -585,6 +595,7 @@ impl Menus {
         }
         self.hud.fight.calm = self.settings.get("camera").and_then(Value::as_f64) == Some(0.0);
         self.hud.fight.update(door.fight(), now);
+        self.lie_down(door);
         // Every picture, or the signs would lag behind the look.
         if self.open.is_none() {
             self.hud.sights = door.ask(&json!({"ask": "sights"}));
@@ -620,6 +631,20 @@ impl Menus {
         }
     }
 
+    /// Whoever is struck down chooses where to wake; whatever screen was open is out of reach now anyway.
+    fn lie_down(&mut self, door: &dyn Door) {
+        let lies = self.hud.fight.lies() && !self.before;
+        if lies && !self.lay {
+            if door.ask(&json!({"ask": "fallen"})).is_null() {
+                return; // not known yet, or nobody wakes here
+            }
+            self.open(Screen::Fallen);
+        } else if !lies && self.open == Some(Screen::Fallen) {
+            self.close();
+        }
+        self.lay = lies;
+    }
+
     fn ask(&mut self, door: &dyn Door) {
         self.asked = self.now;
         if !self.before {
@@ -646,6 +671,7 @@ impl Menus {
             Some(Screen::Friends) => self.friends.refresh(door),
             Some(Screen::Raid) => self.raid.refresh(door),
             Some(Screen::Clocks) => self.clocks.refresh(door),
+            Some(Screen::Fallen) => self.fallen.refresh(door),
             Some(Screen::RaidReport) => self.report.refresh(door),
             Some(Screen::WallStore(_)) => self.wall_store.refresh(door),
             Some(Screen::Start) => self.start.refresh(door),
@@ -680,6 +706,7 @@ impl Menus {
             Some(Screen::Blueprints) => self.blueprints.show(ui, &self.kit, &self.play.keys),
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
             Some(Screen::Clocks) => self.clocks.show(ui, &self.kit),
+            Some(Screen::Fallen) => self.fallen.show(ui, &self.kit, self.hud.fight.gets_up_in()),
             Some(Screen::RaidReport) => self.report.show(ui, &self.kit),
             Some(Screen::WallStore(_)) => self.wall_store.show(ui, &self.kit),
             Some(Screen::Settings) => screens::settings::show(

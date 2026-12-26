@@ -655,6 +655,11 @@ impl Online {
             ServerMessage::Answers { list } => list.into_iter().for_each(|a| self.answer(view, a)),
             ServerMessage::Events { list } => {
                 for event in &list {
+                    if let ff_api::Event::Fell { who, by } = event {
+                        if Some(*who) == view.player {
+                            view.fell_by = Some(*by);
+                        }
+                    }
                     if let Some((kind, thing)) = alarm(event) {
                         // Raiders hear of the walls they break, too.
                         let own = view.building.get(thing).is_some_and(|b| b.team == view.team);
@@ -767,6 +772,7 @@ impl Online {
             ServerMessage::WallStores { list } => view.wall_stores = list,
             ServerMessage::RaidReport { report } => view.raid_report = Some(report),
             ServerMessage::RaidSight { sight } => view.raid_sight = sight,
+            ServerMessage::Waking { bed, beds } => view.waking = (bed, beds),
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -947,6 +953,7 @@ impl Online {
         view.empty_chests.clear();
         view.wall_stores.clear();
         (view.raid_report, view.raid_sight) = (None, None);
+        (view.waking, view.fell_by) = Default::default();
         self.times.start(step);
         self.heard_us = self.now_us;
         self.lost_abroad_us = None;

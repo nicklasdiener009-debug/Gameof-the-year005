@@ -331,6 +331,7 @@ structure.stone_door.description | A brick wall with a door in it, on proper iro
 structure.name_board.description | Say what this corner of the factory is, before anybody has to ask.
 structure.fingerpost.description | Points the way. Useful the day your factory outgrows your memory.
 structure.lamp_post.description | Two lanterns on an iron post. Strays stay out of its light at night.
+structure.bedroll.description | Whoever is struck down can wake beside it, instead of where the team began. Lay it where you work.
 structure.brazier.description | A basket of embers to stand around. Strays stay out of its light at night.
 structure.banner.description | Your colours, where visitors can see them.
 structure.pennant_line.description | Small flags on a rope. Nobody needs it, and everybody likes it.

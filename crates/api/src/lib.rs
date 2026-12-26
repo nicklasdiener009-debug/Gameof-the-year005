@@ -140,6 +140,7 @@ mod tests {
             (PlayerCommand::AskVillage { store: EntityId(1), item: Some(ItemId(2)) }, &[76, 1, 1, 2]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
+            (PlayerCommand::WakeAt { bed: Some(EntityId(5)) }, &[84, 1, 5]),
             (PlayerCommand::Mark { x: 1, z: -1, kind: 2 }, &[47, 2, 1, 2]),
             (PlayerCommand::Unmark { mark: EntityId(5) }, &[48, 5]),
             (PlayerCommand::SetCrest { crest: 7 }, &[54, 7]),
@@ -222,7 +223,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (84, 84)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },

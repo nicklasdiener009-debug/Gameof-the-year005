@@ -15,6 +15,8 @@ const LIST_BYTES: usize = 64 * 1024;
 /// Three of every kind of piece there is.
 const MOST_PIECES: usize = 48;
 const MOST_ENTRIES: usize = 4096;
+/// More bedrolls than any content lets a team have.
+const MOST_BEDS: usize = 32;
 const MOST_BODIES: usize = 128;
 /// A road has at most 16 points between two yards.
 const MOST_WAY: usize = 18;
@@ -165,6 +167,9 @@ messages! {
         55 RaidReport { report: RaidReport } Reliable 16 * 1024;
         /// The raid of the own team as this player sees it, whenever that changes, and `None` once it is over.
         56 RaidSight { sight: Option<RaidSight> } Reliable 2048;
+        /// The bedrolls of the own team, and the one this player wakes beside when struck down: `None` for
+        /// where the team began. Whenever that changes, and after `Welcome` unless there are none.
+        58 Waking { bed: Option<EntityId>, beds: Vec<(EntityId, Pos)> } Reliable 512;
     }
 }
 
@@ -941,6 +946,7 @@ impl ServerMessage {
                 let lists = |s: &WallStoreSeen| s.walls.len().max(s.eats.len()).max(s.parts.len()).max(s.tools.len());
                 list.len() <= MOST_STORES && list.iter().all(|s| s.health_pct <= 100 && lists(s) <= MOST_WANTED)
             }
+            Self::Waking { beds, .. } => beds.len() <= MOST_BEDS,
             Self::RaidReport { report: r } => {
                 let names = |n: &Vec<String>| n.len() <= MOST_FOES && n.iter().all(|n| n.len() <= LONGEST_NAME_BYTES);
                 [&r.lost, &r.won, &r.dropped].iter().all(|l| l.len() <= MOST_LOOT)

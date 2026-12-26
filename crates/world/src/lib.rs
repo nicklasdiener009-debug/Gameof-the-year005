@@ -48,6 +48,7 @@ mod strays;
 mod tend;
 mod travel;
 mod village;
+mod waking;
 mod walls;
 mod watch;
 mod ways;
@@ -125,6 +126,8 @@ pub struct World {
     calls: Calls,
     /// How the last raid hour went for each team.
     reports: BTreeMap<TeamId, RaidReport>,
+    /// The bedroll each player wakes beside who has one.
+    waking: BTreeMap<PlayerId, ff_api::EntityId>,
     /// What the wall stores feed and guard. Worked out anew after loading.
     store_looks: Vec<StoreLook>,
     sites: Sites,
@@ -193,6 +196,7 @@ impl World {
             guilds: guilds::Guilds::default(),
             calls: Calls::default(),
             reports: BTreeMap::new(),
+            waking: BTreeMap::new(),
             store_looks: Vec::new(),
             sites,
             hours,

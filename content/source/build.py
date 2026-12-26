@@ -251,6 +251,7 @@ STRUCT = {  # kind, stage, health, pieces a day from the Wall Store. Building pi
  # Decoration: what makes a factory one's own. Nothing depends on it.
  "name_board": ("Name Board","decoration",1,(200,250,20),100,"2 plank, 2 nail",{},""),
  "fingerpost": ("Fingerpost","decoration",1,(100,250,100),100,"1 timber_beam, 2 plank",{},""),
+ "bedroll": ("Bedroll","decoration",1,(90,20,200),80,"6 linen_thread, 10 flax_fibre",{},"Whoever is struck down can wake beside it."),
  "lamp_post": ("Lamp Post","decoration",1,(80,270,80),150,"1 iron_bar, 2 plank",{},""),
  "brazier": ("Brazier","decoration",1,(80,130,80),150,"2 iron_strap",{},""),
  "banner": ("Banner","decoration",1,(100,360,40),100,"1 timber_beam, 1 linen_cloth",{},""),
@@ -393,6 +394,7 @@ balance+=[{"id":"blueprint_search_seconds","value":30,"unit":"seconds","min":5,"
           {"id":"blueprint_reach_m","value":8,"unit":"metres","min":2,"max":30,"note":"So near the old machine one has to be."},
           {"id":"blueprint_most_helpers","value":4,"unit":"players","min":1,"max":8,"note":"More than this don't search faster."}]
 balance+=[{"id":"sites_per_team","value":5,"unit":"sites","min":1,"max":20,"note":"The one where the team begins counts."},
+ {"id":"bedrolls_per_team","value":4,"unit":"bedrolls","min":0,"max":16,"note":"One for each of a full team."},
  {"id":"traps_per_site","value":4,"unit":"traps","min":1,"max":12,"note":"Spike beds and snares together."},
  {"id":"spike_wound_pct","value":20,"unit":"percent_of_life","min":5,"max":40,"note":"It never takes the last of anybody's life."},
  {"id":"snare_hold_seconds","value":5,"unit":"seconds","min":2,"max":15},

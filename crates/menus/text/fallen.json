@@ -1,0 +1,13 @@
+{
+	"fallen.title": "Struck down",
+	"fallen.by.stray": "By a stray that came out of the dark. Lamps and braziers keep them away.",
+	"fallen.by.guard": "By a clockwork guard.",
+	"fallen.by.player": "By another player.",
+	"fallen.up": "You stand again in {n} s",
+	"fallen.where": "Where do you want to wake?",
+	"fallen.start": "Where your team began",
+	"fallen.bed": "Bedroll",
+	"fallen.here": "You wake here",
+	"fallen.away": "{m} m {way}",
+	"fallen.no_beds": "Lay a bedroll where you work, and you can wake there."
+}

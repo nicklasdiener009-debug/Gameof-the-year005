@@ -830,7 +830,7 @@ impl World {
         let _ = self.players.set_input(who, ff_players::Input { turn, ..ff_players::Input::default() });
     }
 
-    /// Whoever has lain there long enough stands at the start of their team again, whole.
+    /// Whoever has lain there long enough stands where they wake, whole, see `waking.rs`.
     fn get_up(&mut self) {
         let ready = |(id, until): (&PlayerId, &u64)| (*until <= self.step).then_some(*id);
         let ready: Vec<PlayerId> = self.fights.fallen.iter().filter_map(ready).collect();
@@ -843,8 +843,7 @@ impl World {
                 self.fights.forget(id);
             }
             let Some(team) = self.players.get(id).map(|p| p.team) else { continue };
-            self.players.carry_to(id, self.map.start(team));
-            self.stand_free(id);
+            self.wake_up(id, team);
             let pos = self.players.get(id).map_or_else(Pos::default, |p| p.pos);
             self.events.push((Audience::Place { pos }, Event::GotUp { who: id }));
         }

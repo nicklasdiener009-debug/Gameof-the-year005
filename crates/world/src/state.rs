@@ -67,6 +67,8 @@ const LOOKS: u32 = 26;
 const BLUEPRINTS: u32 = 24;
 /// Trade contracts. Only there once an order was posted.
 const ORDERS: u32 = 21;
+/// Which bedroll each player wakes beside. Only there when somebody has chosen one.
+const WAKING: u32 = 47;
 /// Import lots, settled receipts and honours. Absent in older worlds.
 const WHARF: u32 = 40;
 /// Trades, meals and drinks. Only there when somebody has some.
@@ -93,7 +95,7 @@ const VILLAGES: u32 = 41;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 36] = [
+const LAYOUTS: [(u32, u16); 37] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -130,6 +132,7 @@ const LAYOUTS: [(u32, u16); 36] = [
     (VILLAGES, 1),
     (REPORTS, 1),
     (WHARF, 1),
+    (WAKING, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -212,6 +215,7 @@ impl World {
             !self.villages.is_empty(),
             !self.reports.is_empty(),
             !self.contracts.books.is_empty() || self.market.as_ref().is_some_and(|m| !m.spot_rows().is_empty()),
+            !self.waking.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -270,6 +274,7 @@ impl World {
             }
             VILLAGES => self.villages.put(out),
             REPORTS => self.reports.put(out),
+            WAKING => self.waking.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -315,6 +320,7 @@ impl World {
         let wharf = parts.remove(&(WHARF, 0));
         let villages = parts.remove(&(VILLAGES, 0));
         let reports = parts.remove(&(REPORTS, 0));
+        let waking = parts.remove(&(WAKING, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -451,6 +457,12 @@ impl World {
             world.forget_old_village_goods();
             if !world.villages_fit() {
                 return Err("villages: not possible".into());
+            }
+        }
+        if let Some(bytes) = waking {
+            world.waking = read("waking", bytes, names, Wire::get)?;
+            if world.waking.is_empty() || !world.waking_fits() {
+                return Err("waking: a player or bedroll is unknown".into());
             }
         }
         if let Some(bytes) = reports {

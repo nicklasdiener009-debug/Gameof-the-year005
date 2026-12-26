@@ -1694,3 +1694,45 @@ fn both_see_a_stray_in_the_night_and_it_is_told_to_whom_it_comes_for() {
     // It wanders from up to 55 m away before it notices them.
     g.stage.until(90, "a blow", |s| s.players.iter().any(|p| p.client.health().life < 100));
 }
+
+#[test]
+fn who_is_struck_down_wakes_beside_a_bedroll_that_the_other_sees() {
+    let mut c = soon(0);
+    c.finds.clear();
+    for (id, value) in [("stray_dark_permille", 0), ("stray_first_played_minutes", 0), ("stray_every_seconds", 1)] {
+        c.balance.insert(id.into(), value);
+    }
+    let mut g = Game::on(Stage::with("menus-fallen", FAST, c));
+    for who in 0..2 {
+        while g.stage.players[who].has("flax_fibre") < 10 {
+            g.stage.conjure(who, &["flax_fibre", "linen_thread"]);
+        }
+        let at = g.stage.players[who].client.me().pos;
+        let kind = ff_api::BuildKind::Structure { id: g.stage.content.find_structure("bedroll").unwrap() };
+        let pos = ff_base::Pos::new(at.x + 3000, at.y, at.z + 3000 * who as i32);
+        g.stage.build(who, PlayerCommand::Place { kind, pos, turn: ff_api::QuarterTurn::new(0) });
+    }
+    assert!(g.ask(0, json!({"ask": "fallen"})).is_null(), "nobody lies there");
+    let mut down = None;
+    for _ in 0..180 {
+        g.run(60);
+        down = (0..2).find(|who| !g.ask(*who, json!({"ask": "fallen"})).is_null());
+        if down.is_some() {
+            break;
+        }
+    }
+    let who = down.expect("somebody is struck down");
+    let told = g.ask(who, json!({"ask": "fallen"}));
+    let beds = told["beds"].as_array().unwrap();
+    assert_eq!((&told["by"], beds.len()), (&json!("stray"), 2), "both bedrolls: {told}");
+    let other = beds.iter().find(|b| b["entity"] != told["chosen"]).unwrap()["entity"].clone();
+    assert!(told["lies_s"].as_f64().unwrap() <= 8.0 && told["start"]["m"].is_number(), "{told}");
+    g.open(who, Screen::Fallen);
+    // The bedroll of the other one will do as well.
+    g.send(who, json!({"do": "wake_at", "entity": other}));
+    g.until("the other bedroll", |g| g.ask(who, json!({"ask": "fallen"}))["chosen"] == other);
+    g.until("standing again", |g| g.ask(who, json!({"ask": "fallen"})).is_null());
+    let bed = ff_api::EntityId(other.as_u64().unwrap() as u32);
+    let bed = g.stage.players[who].client.waking().1.iter().find(|b| b.0 == bed).unwrap().1;
+    g.until("beside it", |g| g.stage.players[who].client.me().pos.within(bed, 4000));
+}

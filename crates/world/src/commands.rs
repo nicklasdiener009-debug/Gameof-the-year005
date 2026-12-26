@@ -252,6 +252,7 @@ impl World {
             | StopCrafting {}
             | SignUp { .. }
             | CancelSignUp {}
+            | PlayerCommand::WakeAt { .. }
             | SetCrest { .. }
             | SetLook { .. } => false,
             PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => false,
@@ -364,6 +365,7 @@ impl World {
             PlayerCommand::Unmark { mark } => return self.unmark(who.team, mark),
             PlayerCommand::SignUp { hour } => return self.sign_up(who, hour),
             PlayerCommand::CancelSignUp {} => return self.cancel_sign_up(who),
+            PlayerCommand::WakeAt { bed } => return self.wake_at(who, bed),
             PlayerCommand::Damage { structure } => self.strike_wall(who, structure),
             PlayerCommand::UseHomingStone {} => self.use_homing_stone(who),
             PlayerCommand::BeatTool { structure, item } => self.beat_tool(who, structure, item),
@@ -413,6 +415,9 @@ impl World {
         let content = Arc::clone(&self.content);
         if self.is_trap(kind) && !self.room_for_trap(who.team, self.map.site_at(pos.x, pos.z)) {
             return Err(Refusal::NotPossibleHere {});
+        }
+        if self.is_bedroll(kind) && !self.room_for_bedroll(who.team) {
+            return Err(Refusal::NoRoom {});
         }
         // Nobody walls in what everybody may come for.
         if self.find_in_the_way(pos) {
@@ -483,6 +488,9 @@ impl World {
         self.sites.add(entity, &plan.built);
         self.building.commit(entity, plan);
         self.animals.make_way(&(&*self.map, &self.building));
+        if self.is_bedroll(kind) {
+            self.bedroll_laid(who, entity);
+        }
         if let Some(change) = change {
             self.change(site, change);
         }
@@ -824,6 +832,7 @@ impl World {
             self.building.remove(&content, entity);
             self.hours.raiders.broken.remove(&entity);
             self.watch_gone(entity);
+            self.bedroll_gone(entity);
             self.carts.set_offer(entity, None);
             self.hours.decoys.remove(&entity);
             self.sites.remove(entity, site);

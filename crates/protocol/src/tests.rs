@@ -478,6 +478,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 7, 80,
             ],
         ),
+        (
+            Waking { bed: Some(EntityId(7)), beds: vec![(EntityId(7), Pos::new(1, -1, 2))] },
+            Reliable,
+            vec![58, 1, 7, 1, 7, 2, 1, 4],
+        ),
     ]
 }
 
