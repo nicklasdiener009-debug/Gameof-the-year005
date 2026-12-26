@@ -847,7 +847,9 @@ fn aimed(view: &View, eye: [f64; 3], direction: [f64; 3]) -> Option<Look> {
         return None;
     }
     let way = direction.map(|d| d / long);
-    Some(Look { eye, way, hit: view.hands.scene.aim(&*view.land, eye, way, REACH) })
+    // Whoever builds from further away points further, too.
+    let far = REACH.max(view.build_reach() as f64 + 5000.0);
+    Some(Look { eye, way, hit: view.hands.scene.aim(&*view.land, eye, way, far) })
 }
 
 /// What setting or laying anew many things costs, and why the first of them would be refused.

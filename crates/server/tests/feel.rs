@@ -171,6 +171,37 @@ fn others_stay_through_a_gap() {
     }
 }
 
+/// Bob hears Ada over a bad line while both play on: hardly anything is missing beyond what the line loses, nothing comes
+/// twice, and no hole is longer than what the ear bridges.
+#[test]
+fn voices() {
+    for line in [HOME, MOBILE, AWFUL] {
+        let (mut s, _relay, ada, bob) = pair(&format!("feel-voice-{}", line.name), line, 5);
+        s.run(120);
+        s.players[bob].client.send(walk(0, 60));
+        let (mut said, mut came) = (0, vec![]);
+        for frame in 0..60 * 20 {
+            // 25 pieces a second.
+            if frame * 25 / 60 > said {
+                said += 1;
+                assert!(s.players[ada].client.speak(said, vec![7; 90]));
+            }
+            s.frame();
+            came.extend(s.players[bob].client.voices().iter().map(|v| (frame, v.number)));
+        }
+        let mut numbers: Vec<u16> = came.iter().map(|c| c.1).collect();
+        numbers.sort_unstable();
+        let all = numbers.len();
+        numbers.dedup();
+        let hole = numbers.windows(2).map(|w| w[1] - w[0] - 1).max().unwrap();
+        let wait = came.windows(2).map(|w| w[1].0 - w[0].0).max().unwrap();
+        println!("voice {}: {all} of {said} came, {hole} missing in a row, {wait} frames without", line.name);
+        assert_eq!(all, numbers.len(), "nothing twice");
+        assert!(all * 100 >= usize::from(said) * if line.name == AWFUL.name { 80 } else { 93 });
+        assert!(hole <= 5, "{hole}");
+    }
+}
+
 /// The test map with two entrances, an exit 12 m from the first, a chest at it, and guards further off.
 fn round_map(s: &Stage, guards: i32, change: impl Fn(&mut Pack, Pos)) -> Arc<Map> {
     let at = s.map.start(TeamId(0));

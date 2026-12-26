@@ -248,6 +248,29 @@ class People(unittest.TestCase):
             self.assertLess(got["fast"], 4.5, "a hand jumps (metres a second)")
             self.assertLess(got["limbs"], 0.001)
 
+    def test_gestures(self):
+        # As in ff_client.h: what each has to show, all without a jump, with feet that stand and hands that come back.
+        shows = {"FF_WAVES": lambda g: g["high"][1] > 1.5 > 1.3 > g["high"][0],
+                 "FF_BECKONS": lambda g: g["ahead"][1] > 0.35 > g["ahead"][0],
+                 "FF_CHEERS": lambda g: min(g["high"]) > 1.75,
+                 "FF_CLAPS": lambda g: 0.05 < g["near"] < 0.16 and min(g["ahead"]) > 0.28,
+                 "FF_NODS": lambda g: g["low"] < -0.15 and max(g["high"]) < 1.2,
+                 "FF_SHAKES_HEAD": lambda g: g["turns"] > 0.25 and max(g["high"]) < 1.2,
+                 "FF_BOWS": lambda g: g["low"] < -0.7,
+                 "FF_DANCES": lambda g: min(g["high"]) > 1.65,
+                 "FF_POINTS": lambda g: g["ahead"][1] > 0.45 and 1.3 < g["high"][1] < 1.5}
+        header = (UNREAL.parent / "crates/client-core/include/ff_client.h").read_text()
+        for name, right in shows.items():
+            number = re.search(rf"\b{name} = (\d+)", header).group(1)
+            for rate in (30, 144):
+                with self.subTest(name=name, rate=rate):
+                    got = self.measured(f"gesture_{number}", rate)
+                    self.assertTrue(right(got), got)
+                    self.assertLess(got["fast"], 7, got)
+                    self.assertLess(got["back"], 0.05, got)
+                    self.assertLess(got["slide"], 0.03, got)
+                    self.assertLess(got["limbs"], 0.001, got)
+
     def test_hands_go_to_the_machine(self):
         got = self.measured("reach")
         self.assertAlmostEqual(got["ahead"], 0.5, delta=0.15)

@@ -698,6 +698,9 @@ pub fn play(content: impl Fn() -> Content) -> (Script, Things) {
     s.until(400, "body put away", |s| s.game.world.players().get(cleo).unwrap().put_away);
     s.until(60, "broken pin", |s| s.state(broken.crucible) == "PinBroken");
 
+    // Building all this has taught her something.
+    s.act(ada, PlayerCommand::SetSkill { skill: 21, on: true });
+
     let war = war::begin(&mut s, &blue, &[ada, dora]);
 
     // Everybody goes to their place, with what they need.

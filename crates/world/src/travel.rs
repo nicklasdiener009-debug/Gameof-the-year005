@@ -128,6 +128,7 @@ impl World {
         self.left.remove(&player);
         self.players.put_away(player);
         *self.players.bag_mut(player).expect("known player") = empty;
+        self.learners.entry(player).or_default().left = self.step;
         Ok(())
     }
 
@@ -177,6 +178,7 @@ impl World {
         if self.players.get(id).is_some_and(|p| p.here) {
             self.tell_homecoming(id);
         }
+        self.practise_trip(id);
         self.collect_returns();
         Ok(())
     }

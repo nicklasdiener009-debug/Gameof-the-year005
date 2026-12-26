@@ -25,6 +25,76 @@ enum All {
     Stored,
 }
 
+/// The list of what can be made by hand, with the chosen thing beside it: in the bag, and at a station.
+#[derive(Default)]
+pub struct Crafting {
+    recipe: String,
+    /// How often the chosen thing is to be made.
+    times: u64,
+}
+
+impl Crafting {
+    /// Making by hand: the things by their kind in a list, and beside it the chosen one large,
+    /// with all it takes.
+    pub fn show(&mut self, ui: &mut Ui, kit: &Kit, all: &[Value], mut room: Rect) -> Option<Next> {
+        let p = ui.painter().clone();
+        // By kind, and in each what can be made now stands first.
+        let mut shown: Vec<&Value> = all.iter().collect();
+        let ready: Vec<usize> = all.iter().filter(|r| num(&r["times"]) >= 1.0).map(kind_of).collect();
+        shown.sort_by_key(|r| (!ready.contains(&kind_of(r)), kind_of(r), num(&r["times"]) < 1.0));
+        if !shown.iter().any(|r| r["recipe"] == self.recipe.as_str()) {
+            let first = shown.iter().find(|r| num(&r["times"]) >= 1.0).or(shown.first());
+            self.recipe = first.map_or("", |r| text_of(&r["recipe"])).to_owned();
+            self.times = 1;
+        }
+        let mut column = cut_left(&mut room, LIST_WIDE);
+        column.min += vec2(24.0, 20.0);
+        column.max.y -= 16.0;
+        let head = cut_top(&mut column, 34.0);
+        heading(&p, kit, head, "bag.by_hand");
+        let stop = Rect::from_min_size(head.right_top() + vec2(-94.0, 3.0), vec2(92.0, 28.0));
+        let stopped = kit.button_at(ui, stop, &kit.say("bag.stop"), Kind::Plain, true).clicked();
+        column.min.y += 6.0;
+
+        let mut chosen = None;
+        scrolled(ui, column, "crafts", |ui| {
+            if all.is_empty() {
+                kit.text(ui, kit.say("bag.no_recipes"), BODY, TEXT, Weight::Regular);
+                return;
+            }
+            ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
+            let wide = ui.available_width() - 8.0;
+            let mut last = None;
+            for r in &shown {
+                let kind = kind_of(r);
+                if last.replace(kind) != Some(kind) {
+                    let (on, _) = ui.allocate_exact_size(vec2(wide, 26.0), Sense::hover());
+                    let words = kit.say(KINDS[kind].0).to_uppercase();
+                    let at = on.left_bottom() + vec2(8.0, -4.0);
+                    kit.write(ui.painter(), at, Align2::LEFT_BOTTOM, &words, 13.0, SOFT, Weight::Bold);
+                }
+                let id = text_of(&r["recipe"]);
+                if craft_row(ui, kit, r, wide, id == self.recipe).clicked() {
+                    chosen = Some(id.to_owned());
+                }
+            }
+        });
+        let of = all.iter().find(|r| r["recipe"] == self.recipe.as_str());
+        let next = of.and_then(|r| {
+            let on = Rect::from_min_max(room.min + vec2(2.0, 12.0), room.max - vec2(18.0, 18.0));
+            craft_detail(ui, kit, r, on, &mut self.times)
+        });
+        if let Some(recipe) = chosen {
+            self.recipe = recipe;
+            self.times = 1;
+        }
+        if stopped {
+            return Some(Next::Wish(json!({"do": "stop_crafting"})));
+        }
+        next
+    }
+}
+
 #[derive(Default)]
 pub struct Bag {
     /// The chest that is open, or none for the bag alone.
@@ -34,9 +104,7 @@ pub struct Bag {
     /// The clock and the safe pocket of an expedition, or null at home.
     trip: Value,
     item: String,
-    recipe: String,
-    /// How often the chosen thing is to be made.
-    times: u64,
+    crafting: Crafting,
     all: Option<All>,
     /// The cart rounds are shown instead of the yard's load.
     rounds: bool,
@@ -174,7 +242,7 @@ impl Bag {
         }
         if !self.trip["pocket"].is_null() {
             next = self.on_a_trip(ui, kit, room).unwrap_or(next);
-        } else if let Some(recipe) = self.crafts(ui, kit, room) {
+        } else if let Some(recipe) = self.crafting.show(ui, kit, list(&self.bag["by_hand"]), room) {
             next = recipe;
         }
         next
@@ -234,69 +302,6 @@ impl Bag {
         inside(ui, room, "drop_about", |ui| {
             kit.text(ui, kit.say("bag.drop.about"), SMALL, SOFT, Weight::Regular);
         });
-        next
-    }
-
-    // Making by hand
-
-    /// Making by hand: the things by their kind in a list, and beside it the chosen one large,
-    /// with all it takes.
-    fn crafts(&mut self, ui: &mut Ui, kit: &Kit, mut room: Rect) -> Option<Next> {
-        let p = ui.painter().clone();
-        let all = list(&self.bag["by_hand"]);
-        // By kind, and in each what can be made now stands first.
-        let mut shown: Vec<&Value> = all.iter().collect();
-        let ready: Vec<usize> = all.iter().filter(|r| num(&r["times"]) >= 1.0).map(kind_of).collect();
-        shown.sort_by_key(|r| (!ready.contains(&kind_of(r)), kind_of(r), num(&r["times"]) < 1.0));
-        if !shown.iter().any(|r| r["recipe"] == self.recipe.as_str()) {
-            let first = shown.iter().find(|r| num(&r["times"]) >= 1.0).or(shown.first());
-            self.recipe = first.map_or("", |r| text_of(&r["recipe"])).to_owned();
-            self.times = 1;
-        }
-        let mut column = cut_left(&mut room, LIST_WIDE);
-        column.min += vec2(24.0, 20.0);
-        column.max.y -= 16.0;
-        let head = cut_top(&mut column, 34.0);
-        heading(&p, kit, head, "bag.by_hand");
-        let stop = Rect::from_min_size(head.right_top() + vec2(-94.0, 3.0), vec2(92.0, 28.0));
-        let stopped = kit.button_at(ui, stop, &kit.say("bag.stop"), Kind::Plain, true).clicked();
-        column.min.y += 6.0;
-
-        let mut chosen = None;
-        scrolled(ui, column, "crafts", |ui| {
-            if all.is_empty() {
-                kit.text(ui, kit.say("bag.no_recipes"), BODY, TEXT, Weight::Regular);
-                return;
-            }
-            ui.spacing_mut().item_spacing = vec2(0.0, 2.0);
-            let wide = ui.available_width() - 8.0;
-            let mut last = None;
-            for r in &shown {
-                let kind = kind_of(r);
-                if last.replace(kind) != Some(kind) {
-                    let (on, _) = ui.allocate_exact_size(vec2(wide, 26.0), Sense::hover());
-                    let words = kit.say(KINDS[kind].0).to_uppercase();
-                    let at = on.left_bottom() + vec2(8.0, -4.0);
-                    kit.write(ui.painter(), at, Align2::LEFT_BOTTOM, &words, 13.0, SOFT, Weight::Bold);
-                }
-                let id = text_of(&r["recipe"]);
-                if craft_row(ui, kit, r, wide, id == self.recipe).clicked() {
-                    chosen = Some(id.to_owned());
-                }
-            }
-        });
-        let of = all.iter().find(|r| r["recipe"] == self.recipe.as_str());
-        let next = of.and_then(|r| {
-            let on = Rect::from_min_max(room.min + vec2(2.0, 12.0), room.max - vec2(18.0, 18.0));
-            craft_detail(ui, kit, r, on, &mut self.times)
-        });
-        if let Some(recipe) = chosen {
-            self.recipe = recipe;
-            self.times = 1;
-        }
-        if stopped {
-            return Some(Next::Wish(json!({"do": "stop_crafting"})));
-        }
         next
     }
 

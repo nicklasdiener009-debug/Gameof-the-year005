@@ -162,7 +162,14 @@ def leafy(k, colour, much):
     glow, both = k.add("BsdfTranslucent"), k.add("MixShader")
     k.join(k.mix("MULTIPLY", 1.0, colour, (1.6, 1.7, .8, 1)), glow.inputs[0])
     both.inputs[0].default_value = much
-    k.join(k.b.outputs[0], both.inputs[1]), k.join(glow.outputs[0], both.inputs[2]), k.join(both.outputs[0], k.o.inputs[0])
+    k.join(k.b.outputs[0], both.inputs[1]), k.join(glow.outputs[0], both.inputs[2])
+    cut = k.b.inputs["Alpha"].links
+    if cut:
+        # What is cut out lets everything pass, also the light that shines through leaves.
+        whole = k.add("MixShader")
+        k.join(cut[0].from_socket, whole.inputs[0]), k.join(k.add("BsdfTransparent").outputs[0], whole.inputs[1]), k.join(both.outputs[0], whole.inputs[2])
+        both = whole
+    k.join(both.outputs[0], k.o.inputs[0])
 
 
 def bark(part):
@@ -197,7 +204,8 @@ def ore(shape):
 
 
 def tones(name):
-    stops, leaf, much = looks.TONES[name]
+    base, spray = looks.SPRAYS.get(name, (name, None))
+    stops, leaf, much = looks.TONES[base]
     k = Nodes(name)
     ramp = k.add("ValToRGB")
     while len(ramp.color_ramp.elements) < len(stops):
@@ -207,10 +215,14 @@ def tones(name):
     paint = k.paint()
     k.join(paint[0], ramp.inputs[0])
     c = ramp.outputs[0]
-    if leaf:
+    if spray:
+        shown = k.picture(f"spray_{spray}.png")
+        c = k.mix("MULTIPLY", 1.0, c, k.mix("MULTIPLY", 1.0, shown.outputs[0], (looks.SPRAY_LIGHT,) * 3 + (1,)))
+        k.join(k.maths("GREATER_THAN", shown.outputs[1], .4), k.b.inputs["Alpha"])
+    elif leaf:
         c = k.mix("MULTIPLY", 1.0, c, k.mix("ADD", 1.0, k.picture("leaf.png").outputs[0], (.35, .35, .35, 1)))
     c = k.mix("MULTIPLY", 1.0, c, k.own())
-    low = looks.LOW.get(name, .75)
+    low = looks.SPRAY_LOW if spray else looks.LOW.get(base, .75)
     light = k.maths("ADD", low, k.maths("MULTIPLY", paint[1], 1 - low))
     c = k.mix("MULTIPLY", 1.0, c, grey(k, light))
     k.join(c, k.b.inputs["Base Color"])
@@ -288,7 +300,14 @@ def card(name):
     k = Nodes(f"card {name}")
     colour = k.picture(f"card_{name}_colour.png")
     c = k.mix("MULTIPLY", 1.0, colour.outputs[0], k.own())
-    k.join(c, k.b.inputs["Base Color"]), k.join(colour.outputs[1], k.b.inputs["Alpha"])
+    # Only the quad that faces the eye, as brook.far_tree has it.
+    face, flat, turn, along = k.add("NewGeometry"), k.add("VectorMath"), k.add("VectorMath"), k.add("VectorMath")
+    flat.operation, turn.operation, along.operation = "MULTIPLY", "NORMALIZE", "DOT_PRODUCT"
+    flat.inputs[1].default_value = (1, 1, 0)
+    k.join(face.outputs["Incoming"], flat.inputs[0]), k.join(flat.outputs[0], turn.inputs[0])
+    k.join(turn.outputs[0], along.inputs[0]), k.join(face.outputs["True Normal"], along.inputs[1])
+    faces = k.maths("GREATER_THAN", k.maths("ABSOLUTE", along.outputs["Value"]), .9236)
+    k.join(c, k.b.inputs["Base Color"]), k.join(k.maths("MULTIPLY", faces, k.maths("GREATER_THAN", colour.outputs[1], .4)), k.b.inputs["Alpha"])
     leafy(k, c, .30)
     return k.m
 
@@ -404,6 +423,12 @@ for kind, (names, size, sunk, follows) in looks.LAND.items():
         tint = sum(w * land.looks[r][follows] for r, w in enumerate(where)) if follows else np.ones(3)
         put(name + (f"_far{k}" if k else ""), (row[0], row[1], float(land.height(row[0], row[1])) - sunk * own / 100), (row[3], 0, 0), own, tint * (.88 + .24 * ((row[0] * 3.7) % 1)))
 
+# Eyes get used to the dark under leaves, as FFLand::LeavesOver and FFSky have it.
+trees_ = [(land.things[kind], dark) for kind, dark in (("oak", .8), ("birch", .8), ("pine", 1.0))]
+under = min(1.0, sum(float(np.maximum(0, 1 - np.hypot(a[:, 0] - n0, a[:, 1] - e0) / 14).sum()) * dark for a, dark in trees_) / 2.4)
+under *= json.loads((HERE.parents[1] / "unreal/Data/light.json").read_text("utf-8"))["under_leaves"]
+print("under leaves", round(under, 2))
+
 buildings = MADE.parent / "world/buildings.ffblocks"
 if buildings.exists():
     def box_look(name, metres):
@@ -441,13 +466,13 @@ world = bpy.data.worlds.new("sky")
 scene.world = world
 world.use_nodes = True
 sky = world.node_tree.nodes.new("ShaderNodeTexSky")
-sky.sun_elevation, sky.sun_rotation, sky.sun_disc = math.radians(20), math.radians(-68), False
+sky.sun_elevation, sky.sun_rotation, sky.sun_disc = math.radians(34), math.radians(-68), False
 back = world.node_tree.nodes["Background"]
 world.node_tree.links.new(sky.outputs[0], back.inputs[0])
-back.inputs[1].default_value = .115
+back.inputs[1].default_value = .17
 sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-sun.data.energy, sun.data.angle, sun.data.color = 4.2, .03, (1.0, .70, .42)
-sun.rotation_euler = Euler((math.radians(70), 0, math.radians(248)))
+sun.data.energy, sun.data.angle, sun.data.color = 4.2, .03, (1.0, .80, .58)
+sun.rotation_euler = Euler((math.radians(56), 0, math.radians(248)))
 scene.collection.objects.link(sun)
 cam = bpy.data.objects.new("eye", bpy.data.cameras.new("eye"))
 scene.collection.objects.link(cam)
@@ -457,10 +482,10 @@ cam.location, cam.rotation_euler = a, (b - a).to_track_quat("-Z", "Y").to_euler(
 cam.data.lens, cam.data.clip_end, cam.data.clip_start = lens, 5000, .05
 r, c = scene.render, scene.cycles
 r.engine = "CYCLES"
-c.device, c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = "CPU", samples, True, 5, 16
+c.device, c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = "CPU", samples, True, 8, 96
 c.use_adaptive_sampling, c.adaptive_threshold, c.caustics_reflective, c.caustics_refractive = True, .04, False, False
 r.resolution_x, r.resolution_y = width, width * 9 // 16
-scene.view_settings.view_transform, scene.view_settings.look, scene.view_settings.exposure = "AgX", "AgX - Medium High Contrast", 1.05
+scene.view_settings.view_transform, scene.view_settings.look, scene.view_settings.exposure = "AgX", "AgX - Medium High Contrast", 1.05 + under
 # How far everything is comes with the same picture, for the haze.
 scene.view_layers[0].use_pass_z = True
 r.image_settings.file_format, r.image_settings.color_mode = "PNG", "RGB"
@@ -468,14 +493,26 @@ scene.use_nodes = True
 r.filepath = out
 print("ready", round(time.time() - BEGUN), "s,", count, "copies")
 
-k = Nodes("Mist")
-glow = k.add("Emission")
-k.join(k.maths("SUBTRACT", 1.0, k.maths("EXPONENT", k.maths("DIVIDE", k.maths("MULTIPLY", k.add("CameraData").outputs["View Distance"], -1.0), looks.HAZE))), glow.inputs["Strength"])
-k.join(glow.outputs[0], k.o.inputs[0])
 START = time.time()
 bpy.ops.render.render(write_still=True)
 print("drawn", round(time.time() - START), "s")
-scene.view_layers[0].material_override = k.m
+for m in bpy.data.materials:
+    # The haze keeps every cut, or far trees would be boxes in it.
+    t = m.node_tree
+    if not t:
+        continue
+    end = next((n for n in t.nodes if n.type == "OUTPUT_MATERIAL"), None)
+    b = next((n for n in t.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    holes = b and b.inputs["Alpha"].links and b.inputs["Alpha"].links[0].from_socket
+    link, add = t.links.new, t.nodes.new
+    far_, over, power, less, shine = add("ShaderNodeCameraData"), add("ShaderNodeMath"), add("ShaderNodeMath"), add("ShaderNodeMath"), add("ShaderNodeEmission")
+    over.operation, power.operation, less.operation = "DIVIDE", "EXPONENT", "SUBTRACT"
+    over.inputs[1].default_value, less.inputs[0].default_value = -looks.HAZE, 1
+    link(far_.outputs["View Distance"], over.inputs[0]), link(over.outputs[0], power.inputs[0]), link(power.outputs[0], less.inputs[1]), link(less.outputs[0], shine.inputs["Strength"])
+    if holes:
+        clear, both = add("ShaderNodeBsdfTransparent"), add("ShaderNodeMixShader")
+        link(holes, both.inputs[0]), link(clear.outputs[0], both.inputs[1]), link(shine.outputs[0], both.inputs[2])
+    link((both if holes else shine).outputs[0], end.inputs[0])
 c.samples, c.use_denoising, back.inputs[1].default_value, sun.hide_render = 16, False, 1, True
 world.node_tree.links.remove(back.inputs[0].links[0])
 back.inputs[0].default_value = (.42, .42, .42, 1)          # as much haze as stands before the sky
