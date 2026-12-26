@@ -80,7 +80,7 @@ namespace
 		return !GIsEditor && !FApp::IsUnattended() && !FApp::IsBenchmarking();
 	}
 
-	FString Written(const FIntPoint& Size)
+	FString SizeText(const FIntPoint& Size)
 	{
 		return FString::Printf(TEXT("%d x %d"), Size.X, Size.Y);
 	}
@@ -121,7 +121,7 @@ namespace
 		TArray<TSharedPtr<FJsonValue>> Texts;
 		for (const FIntPoint& One : Sizes)
 		{
-			Texts.Add(MakeShared<FJsonValueString>(Written(One)));
+			Texts.Add(MakeShared<FJsonValueString>(SizeText(One)));
 		}
 		return Texts;
 	}
@@ -343,7 +343,7 @@ void AFFMenus::SetSettings(const FFFMenusSettings& New)
 		if (!bFull)
 		{
 			const FIntPoint Now = WindowSize();
-			Values->SetStringField(TEXT("window"), Written(Now));
+			Values->SetStringField(TEXT("window"), SizeText(Now));
 			Values->SetArrayField(TEXT("windows"), WindowSizes(Now));
 		}
 	}
@@ -449,7 +449,7 @@ void AFFMenus::Hear(const FString& News)
 		if (bYes)
 		{
 			// So that the window has its size again afterwards.
-			GConfig->SetString(Kept, TEXT("window"), *Written(WindowSize()), GGameUserSettingsIni);
+			GConfig->SetString(Kept, TEXT("window"), *SizeText(WindowSize()), GGameUserSettingsIni);
 		}
 		GConfig->SetBool(Kept, TEXT("fullscreen"), bYes, GGameUserSettingsIni);
 		SetScreen(bYes);
@@ -461,7 +461,7 @@ void AFFMenus::Hear(const FString& News)
 	{
 		if (FIntPoint Read; ReadSize(Size, Read))
 		{
-			GConfig->SetString(Kept, TEXT("window"), *Written(Read), GGameUserSettingsIni);
+			GConfig->SetString(Kept, TEXT("window"), *SizeText(Read), GGameUserSettingsIni);
 			SetScreen(false);
 			GConfig->Flush(false, GGameUserSettingsIni);
 			SetSettings(Settings);

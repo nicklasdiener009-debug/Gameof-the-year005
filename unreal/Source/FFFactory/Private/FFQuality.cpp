@@ -20,11 +20,10 @@ DEFINE_LOG_CATEGORY_STATIC(LogFFQuality, Log, All);
 
 namespace
 {
-	constexpr int32 High = 2;
 	/// The parts of a level that a player can set to another one, by their names in Data/quality.json.
-	const TCHAR* const Parts[] = {TEXT("shadows"), TEXT("light"), TEXT("reflections"), TEXT("textures"), TEXT("effects"), TEXT("plants"), TEXT("distance"), TEXT("edges")};
+	const TCHAR* const QualityParts[] = {TEXT("shadows"), TEXT("light"), TEXT("reflections"), TEXT("textures"), TEXT("effects"), TEXT("plants"), TEXT("distance"), TEXT("edges")};
 	/// What the player chose for one part stays, however slow it gets.
-	TSet<FString> Chose;
+	TSet<FString> PlayerChose;
 	/// Something was set and is carried out with the next picture, all of it at once.
 	bool bAgain = false;
 	bool bWatching = false;
@@ -55,13 +54,13 @@ static int32 Usual()
 #else
 	FTextureMemoryStats Memory;
 	RHIGetTextureMemoryStats(Memory);
-	return Memory.DedicatedVideoMemory >= int64(7) << 30 ? High : 1;
+	return Memory.DedicatedVideoMemory >= int64(7) << 30 ? 2 : 1;
 #endif
 }
 
-static void Changed(IConsoleVariable*);
+static void QualityChanged(IConsoleVariable*);
 
-static FString Named(const TCHAR* Part)
+static FString PartVariable(const TCHAR* Part)
 {
 	return FString(TEXT("ff.Quality.")) + Part;
 }
@@ -94,13 +93,13 @@ static void Apply(int32 Level)
 	const TSharedPtr<FJsonObject> One = (*Levels)[Level]->AsObject();
 	const TSharedPtr<FJsonObject> Set = MakeShared<FJsonObject>();
 	Set->Values = One->GetObjectField(TEXT("set"))->Values;
-	Chose.Reset();
+	PlayerChose.Reset();
 	const TSharedPtr<FJsonObject>* Of = nullptr;
 	if (All->TryGetObjectField(TEXT("parts"), Of))
 	{
-		for (const TCHAR* Part : Parts)
+		for (const TCHAR* Part : QualityParts)
 		{
-			const IConsoleVariable* Own = IConsoleManager::Get().FindConsoleVariable(*Named(Part));
+			const IConsoleVariable* Own = IConsoleManager::Get().FindConsoleVariable(*PartVariable(Part));
 			const int32 To = Own ? Own->GetInt() : -1;
 			const TArray<TSharedPtr<FJsonValue>>* Names = nullptr;
 			if (!Levels->IsValidIndex(To) || !(*Of)->TryGetArrayField(Part, Names))
@@ -112,7 +111,7 @@ static void Apply(int32 Level)
 			{
 				const FString Key = Name->AsString();
 				Set->SetField(Key, From->TryGetField(Key));
-				Chose.Add(Key);
+				PlayerChose.Add(Key);
 			}
 		}
 	}
@@ -171,7 +170,7 @@ static void Ease()
 		for (const auto& [Key, Unused] : Lighter[0]->Values)
 		{
 			const FString Name(Key);
-			if (Name.StartsWith(TEXT("sg.")) == bGroups && !Chose.Contains(Name))
+			if (Name.StartsWith(TEXT("sg.")) == bGroups && !PlayerChose.Contains(Name))
 			{
 				Put(Name, From->GetStringField(Name));
 			}
@@ -181,10 +180,10 @@ static void Ease()
 
 
 static TAutoConsoleVariable<int32> Quality(TEXT("ff.Quality"), -1,
-	TEXT("0 low, 1 middle, 2 high; -1 the usual one in play, and in films and measurements the settings as they are."), FConsoleVariableDelegate::CreateStatic(&Changed));
+	TEXT("0 low, 1 middle, 2 high; -1 the usual one in play, and in films and measurements the settings as they are."), FConsoleVariableDelegate::CreateStatic(&QualityChanged));
 
-static TAutoConsoleVariable<float> Drawn(TEXT("ff.Drawn"), 0.f,
-	TEXT("Per cent of the width of the window that is really drawn; 0: what the level says."), FConsoleVariableDelegate::CreateStatic(&Changed));
+static TAutoConsoleVariable<float> DrawnPercent(TEXT("ff.Drawn"), 0.f,
+	TEXT("Per cent of the width of the window that is really drawn; 0: what the level says."), FConsoleVariableDelegate::CreateStatic(&QualityChanged));
 
 static void Settle()
 {
@@ -199,7 +198,7 @@ static void Settle()
 	}
 }
 
-static void Changed(IConsoleVariable*)
+static void QualityChanged(IConsoleVariable*)
 {
 	bAgain = true;
 	if (!bWatching)
@@ -212,15 +211,15 @@ static struct FOwnParts
 {
 	FOwnParts()
 	{
-		for (const TCHAR* Part : Parts)
+		for (const TCHAR* Part : QualityParts)
 		{
-			IConsoleManager::Get().RegisterConsoleVariable(*Named(Part), -1, TEXT("This part of the picture at another level than ff.Quality; -1: at the same."))
-				->SetOnChangedCallback(FConsoleVariableDelegate::CreateStatic(&Changed));
+			IConsoleManager::Get().RegisterConsoleVariable(*PartVariable(Part), -1, TEXT("This part of the picture at another level than ff.Quality; -1: at the same."))
+				->SetOnChangedCallback(FConsoleVariableDelegate::CreateStatic(&QualityChanged));
 		}
 	}
 } OwnParts;
 
-static TAutoConsoleVariable<int32> Adapt(TEXT("ff.Adapt"), 1, TEXT("1: draws less detail far away and then fewer pixels while the graphics chip is too slow for 60 pictures a second."), FConsoleVariableDelegate::CreateStatic(&Changed));
+static TAutoConsoleVariable<int32> Adapt(TEXT("ff.Adapt"), 1, TEXT("1: draws less detail far away and then fewer pixels while the graphics chip is too slow for 60 pictures a second."), FConsoleVariableDelegate::CreateStatic(&QualityChanged));
 
 static bool Watch(float Took)
 {
