@@ -1,11 +1,13 @@
 //! Height map, ore places, sites. Read from a map pack; nothing here changes during play.
 
 mod blocks;
+mod flood;
 mod land;
 mod pack;
 mod test_map;
 
 pub use blocks::{Block, Blocks, Spot};
+pub use flood::{Flood, FloodRules};
 pub use land::{Kind, Land, Thing, ThingKind, CELL_MM, TILE_CELLS, TILE_MM, WATER_CELLS, WATER_MM};
 pub use pack::{Pack, PackDeposit, Place, Site};
 

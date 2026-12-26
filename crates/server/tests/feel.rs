@@ -442,3 +442,40 @@ fn coming_in() {
         );
     }
 }
+
+/// The water comes up around both: they are told, see it as high as the other, and drown in it unless they leave.
+#[test]
+fn flood() {
+    let mut content = easy_content();
+    // the land slopes here, so it is deeper than in a hall
+    for (number, value) in [("first_seconds", 40), ("rises_seconds", 40), ("deep_mm", 4000)] {
+        content.balance.insert(format!("expedition_flood_{number}"), value);
+    }
+    let Trip { mut s, home, relays: _relays, .. } = trip_with("feel-flood", content, HOME, 1, 0, |pack, at| {
+        for (kind, by) in [("flood_from", -6_000), ("flood_to", 6_000)] {
+            pack.places.push(Place { kind: kind.into(), x: at.x + by, z: at.z + by });
+        }
+    });
+    (0..2).for_each(|p| s.players[p].client.ready(true));
+    s.until(60, "a round", |s| (0..2).all(|p| plays(s, p) && s.players[p].client.world_id() != Some(home)));
+    let heard = |p: &Player, now: u16| {
+        p.notes.iter().any(|n| matches!(n, Note::Event(Event::FloodRises { part: 0, seconds }) if *seconds == now))
+    };
+    let deep = |s: &Stage, p: usize| {
+        let c = &s.players[p].client;
+        let feet = c.me().pos;
+        c.water(feet.x, feet.z).map_or(0, |w| w - feet.y)
+    };
+    assert_eq!(deep(&s, 0), 0);
+    s.until(60, "water", |s| (0..2).all(|p| deep(s, p) > 300));
+    assert!(s.players.iter().all(|p| heard(p, 0)));
+    assert!((deep(&s, 0) - deep(&s, 1)).abs() < 100, "{} {}", deep(&s, 0), deep(&s, 1));
+    let life = |s: &Stage, p: usize| s.players[p].client.health().life;
+    let whole = life(&s, 0);
+    // over the mouth it takes life, on both screens
+    s.until(60, "drowning", |s| (0..2).all(|p| life(s, p) < whole));
+    assert!(deep(&s, 0) > 1500, "{}", deep(&s, 0));
+    // neither leaves
+    s.until(60, "both home", |s| (0..2).all(|p| s.players[p].client.world_id() == Some(home)));
+    assert!(s.players.iter().all(|p| p.notes.iter().any(|n| matches!(n, Note::Event(Event::TripOver { out: false })))));
+}

@@ -56,6 +56,12 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
             json!({"what": "brought_home", "goods": goods, "learnt": learnt, "places": places})
         }
         Event::WagonsSetOut {} => json!({"what": "wagons"}),
+        Event::FloodRises { part, seconds } => json!({"what": match (*part, *seconds) {
+            (0, 0) => "flood",
+            (0, _) => "flood_soon",
+            (_, 0) => "flood_higher",
+            (_, _) => "flood_higher_soon",
+        }}),
         Event::Danger { hunted: true, .. } => json!({"what": "hunted"}),
         Event::Danger { level, .. } => json!({"what": if *level > 1 { "danger_high" } else { "danger" }}),
         _ => return None,

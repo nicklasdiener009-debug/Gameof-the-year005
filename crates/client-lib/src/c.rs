@@ -711,6 +711,27 @@ pub unsafe extern "C" fn ff_empty_chests(client: *mut FfClient, at: *mut FfPos, 
 /// # Safety
 /// See the header.
 #[no_mangle]
+pub unsafe extern "C" fn ff_floods(client: *mut FfClient, at: *mut FfPos, room: usize) -> usize {
+    if at.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes a handle that is open, or null.
+    unsafe {
+        with(client, 0, |c| {
+            let floods = c.client.floods();
+            for (i, (flood, level)) in floods.iter().take(room / 2).enumerate() {
+                for (k, corner) in [flood.low, flood.high].into_iter().enumerate() {
+                    at.add(2 * i + k).write(FfPos::from(&ff_base::Pos { y: *level, ..corner }));
+                }
+            }
+            floods.len().min(room / 2)
+        })
+    }
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
 pub unsafe extern "C" fn ff_cover(client: *mut FfClient, about: *mut FfCover, heights: *mut f32) -> i32 {
     // SAFETY: the caller passes a place with its size filled in, or null.
     let Some(about) = (unsafe { about.as_mut() }) else { return BAD_CALL };

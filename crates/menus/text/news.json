@@ -32,5 +32,9 @@
 	"news.danger": "The guards look out for you now",
 	"news.danger_high": "What you carry draws the guards. Some will come",
 	"news.wagons": "The king's wagons set out along the road. They can be robbed where they stand.",
+	"news.flood_soon": "In a minute the water comes up in the deepest level. Get out in time.",
+	"news.flood": "The deepest level fills with water!",
+	"news.flood_higher_soon": "In a minute the water reaches the middle level, too. Get out in time.",
+	"news.flood_higher": "The middle level fills with water!",
 	"news.hunted": "Guards are coming for what you found!"
 }

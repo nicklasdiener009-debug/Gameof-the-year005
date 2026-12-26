@@ -354,6 +354,7 @@ impl World {
             return;
         }
         self.wagons_drive();
+        self.flood_rises();
         let Some(e) = &mut self.expedition else { return };
         let at = |id| self.players.get(id).expect("admitted").pos;
         let outcomes = e.round.tick(&e.rules, now, &Carried(&self.players, &self.content), &at);

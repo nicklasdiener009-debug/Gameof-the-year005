@@ -290,6 +290,7 @@ void AFFLand::Clear()
 	Tiles = NextTile = NextOre = 0;
 	Around = OrderedFor = FIntPoint(MIN_int32, MIN_int32);
 	Drawn.Empty();
+	Floods.Empty();
 	Known.Empty();
 	Near.Empty();
 	Grown.Empty();
@@ -304,6 +305,38 @@ void AFFLand::Clear()
 	Opening = true;
 }
 
+void AFFLand::ShowFloods()
+{
+	FfPos Corners[16];
+	const int32 Count = int32(Link->Library().floods(Link->Client(), Corners, UE_ARRAY_COUNT(Corners)));
+	for (int32 i = 0; Looks && i < Count; ++i)
+	{
+		if (!Floods.IsValidIndex(i))
+		{
+			UStaticMeshComponent* Pool = NewObject<UStaticMeshComponent>(this);
+			Pool->SetMobility(EComponentMobility::Movable);
+			Pool->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")));
+			Pool->SetMaterial(0, WaterLook());
+			Pool->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Pool->SetCastShadow(false);
+			Pool->SetupAttachment(RootComponent);
+			Pool->RegisterComponent();
+			Floods.Add(Pool);
+		}
+		UStaticMeshComponent* Pool = Floods[i].Get();
+		if (!Pool)
+		{
+			continue;
+		}
+		// Unreal's X is north, and the plane is 1 m wide.
+		const FfPos& Low = Corners[2 * i];
+		const FfPos& High = Corners[2 * i + 1];
+		const FVector Middle((double(Low.z) + High.z) / 20.0, (double(Low.x) + High.x) / 20.0, Low.y / 10.0);
+		Pool->SetWorldLocationAndRotation(Middle, FRotator::ZeroRotator);
+		Pool->SetWorldScale3D(FVector((double(High.z) - Low.z) / 1000.0, (double(High.x) - Low.x) / 1000.0, 1.0));
+	}
+}
+
 void AFFLand::OnFrame(const FfFrame& Frame)
 {
 	if (Frame.land != Stood)
@@ -311,6 +344,7 @@ void AFFLand::OnFrame(const FfFrame& Frame)
 		Stood = Frame.land;
 		Clear();
 	}
+	ShowFloods();
 	const FfCatalogue* All = Link->Library().catalogue(Link->Client());
 	const auto Each = [](const FBox2D& Area, auto&& Do)
 	{
@@ -686,6 +720,13 @@ void AFFLand::Spare()
 	for (const auto& [At, Tile] : Drawn)
 	{
 		if (UStaticMeshComponent* Pool = Tile.Water.Get())
+		{
+			Pool->SetMaterial(0, WaterLook());
+		}
+	}
+	for (const TWeakObjectPtr<UStaticMeshComponent>& Pool : Floods)
+	{
+		if (Pool.IsValid())
 		{
 			Pool->SetMaterial(0, WaterLook());
 		}

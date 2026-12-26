@@ -117,6 +117,8 @@ wire_enum! {
         102 BroughtHome { goods: Vec<(ItemId, u32)>, learnt: Vec<UnlockId>, places: u8 },
         /// The king's wagons drive in on this expedition.
         105 WagonsSetOut {},
+        /// A part of this expedition fills with water in so many seconds, 0: now. Part 0 floods first.
+        109 FloodRises { part: u8, seconds: u16 },
         /// Something rare will come down at this place soon. `kind` is its place in the content.
         64 FindForetold { kind: u16, pos: Pos },
         65 FindFell { kind: u16, pos: Pos },

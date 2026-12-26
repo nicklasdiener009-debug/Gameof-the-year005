@@ -153,6 +153,10 @@ int32_t ff_weather(FfClient *client, const char *held, FfWeather *out);
  * at most `room`, and returns how many it put there. */
 size_t ff_empty_chests(FfClient *client, FfPos *at, size_t room);
 
+/* The halls of an expedition that fill with water at the moment that is drawn: puts two opposite corners of each into
+ * `at`, both as high as the water stands there now, and returns how many halls it put there. `room` counts corners. */
+size_t ff_floods(FfClient *client, FfPos *at, size_t room);
+
 /* What keeps the rain off around a place: `cells` by `cells` squares of `cell` millimetres, at most 128, from the
  * south-west corner on. `heights` gets the highest roof or land in the middle of each, in metres above nought: first
  * the southernmost row, each from west to east. For the eye only; the game's rules don't know it. */

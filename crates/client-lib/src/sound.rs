@@ -1074,7 +1074,7 @@ fn ground(client: &Client, feet: [f64; 3]) -> usize {
     let height = land.height(x, z);
     if y > height + 60 {
         WOOD
-    } else if land.water(x, z).is_some_and(|w| w > y + 30) {
+    } else if client.water(x, z).is_some_and(|w| w > y + 30) {
         WATER
     } else {
         let kind = land.ground(x, z) as usize;
@@ -1101,7 +1101,7 @@ fn land(client: &Client, head: Place) -> Land {
             let (x, z) = ((at[0] * 1000.0) as i32, (at[2] * 1000.0) as i32);
             looked += 1.0;
             trees += f32::from(u8::from(land.ground(x, z) as usize == FOREST));
-            let level = land.water(x, z).filter(|&w| w > land.height(x, z));
+            let level = client.water(x, z).filter(|&w| w > land.height(x, z));
             // Rings go outwards, so the first is the nearest.
             water = water.or(level.map(|w| [at[0], w as f32 / 1000.0, at[2]]));
         }

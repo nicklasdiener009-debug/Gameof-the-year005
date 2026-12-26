@@ -62,7 +62,7 @@ use ff_factory::Factory;
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
-use ff_terrain::Map;
+use ff_terrain::{Flood, FloodRules, Map};
 use offline::Offline;
 use online::{Address, Online};
 use std::any::Any;
@@ -259,6 +259,27 @@ impl Client {
         let (Some(round), Source::Online(s)) = (&self.view.round, &self.source) else { return None };
         let left = |step: u64| (step as f64 - s.shown_steps()).max(0.0) / ff_base::STEPS_PER_SECOND as f64;
         Some((left(round.ends), left(round.exits_open), round.leaves.map(left)))
+    }
+
+    /// The step of the round that is drawn, 0 anywhere else.
+    fn round_step(&self) -> u64 {
+        let (Some(round), Source::Online(s)) = (&self.view.round, &self.source) else { return 0 };
+        let long = self.content().balance.get("expedition_length_seconds").map_or(0, |v| (*v).max(0) as u64);
+        let began = round.ends.saturating_sub(long * ff_base::STEPS_PER_SECOND);
+        (s.shown_steps().max(0.0) as u64).saturating_sub(began)
+    }
+
+    /// The halls of an expedition that fill with water now, and how high it stands there.
+    pub fn floods(&self) -> Vec<(Flood, i32)> {
+        let rules = FloodRules::of(self.content());
+        let step = self.round_step();
+        let floods = self.land().floods(&rules).into_iter();
+        floods.filter_map(|f| f.level(step, &rules).map(|level| (f, level))).collect()
+    }
+
+    /// The water at this place, a flood too.
+    pub fn water(&self, x: i32, z: i32) -> Option<i32> {
+        self.land().water_at(x, z, self.round_step(), &FloodRules::of(self.content()))
     }
 
     /// In a round: how much the guards are after this player's group, 0 to 3.

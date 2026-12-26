@@ -54,6 +54,7 @@
     "TripOver": {"silent": "the music tells how it went"},
     "BroughtHome": ["unlock", "menu_done"],
     "WagonsSetOut": "wagon_far",
+    "FloodRises": "flood_gulp",
     "FindForetold": "sign_up",
     "FindFell": ["find_lands", "star_falls", "wagon_far"],
     "FindOpened": ["unlock", "menu_done"],

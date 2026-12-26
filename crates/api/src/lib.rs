@@ -379,6 +379,7 @@ mod tests {
                 &[102, 1, 5, 200, 1, 1, 7, 4],
             ),
             (Event::WagonsSetOut {}, &[105]),
+            (Event::FloodRises { part: 1, seconds: 60 }, &[109, 1, 60]),
             (Event::Danger { level: 2, hunted: true }, &[87, 2, 1]),
             (Event::FindForetold { kind: 1, pos: Pos::new(1, -1, 2) }, &[64, 1, 2, 1, 4]),
             (Event::FindFell { kind: 1, pos: Pos::new(1, -1, 2) }, &[65, 1, 2, 1, 4]),
@@ -393,7 +394,7 @@ mod tests {
             (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
             (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87), (102, 102), (105, 105)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87), (102, 102), (105, 105), (109, 109)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
