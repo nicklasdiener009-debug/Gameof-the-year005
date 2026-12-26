@@ -6,7 +6,7 @@
 
 use crate::guards::towards;
 use crate::{stacks, World};
-use ff_api::{Audience, Box3, EntityId, Event, PlayerId, Solids as _};
+use ff_api::{Audience, Box3, EntityId, Event, PlayerId, Solids as _, HAND_REACH_MM};
 use ff_base::{wire_struct, Pos, Wire as _, STEPS_PER_SECOND};
 use ff_building::Shape;
 use ff_content::ItemId;
@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 type Foot = (i32, i32, i32);
 
-/// Nobody may be this near when a tree comes back.
+/// Nobody and no horse may be this near when a tree comes back.
 const COMES_BACK_MM: u64 = 30_000;
 /// Where it can't come back it is tried again after so long.
 const LATER: u64 = 60 * STEPS_PER_SECOND;
@@ -118,13 +118,14 @@ impl World {
     pub(crate) fn chopped(&mut self, player: PlayerId, item: ItemId) {
         let Some(&foot) = self.woods.at.get(&player) else { return };
         let at = Pos::new(foot.0, foot.1, foot.2);
-        let Some((_, pieces)) = self.to_fell(at).filter(|(gives, _)| *gives == item) else {
-            // Somebody else had the last piece in the same step.
+        let near = self.players.get(player).is_some_and(|p| p.pos.within(at, HAND_REACH_MM + 1000));
+        let Some((_, pieces)) = self.to_fell(at).filter(|(gives, _)| near && *gives == item) else {
+            // Somebody else had the last piece in the same step, or something carried them off.
             self.players.stop_mining(player);
             return;
         };
         let back = self.back_at();
-        let taken = self.woods.hurt.get(&foot).map_or(0, |h| h.taken) + 1;
+        let taken = self.woods.hurt.get(&foot).map_or(0, |h| h.taken).saturating_add(1);
         let from = self.players.get(player).map_or(at, |p| p.pos);
         let turn = (towards(from, at) >> 8) as u8;
         self.woods.set(foot, Some(Hurt { taken, down: taken >= pieces, turn, back }));
@@ -192,8 +193,9 @@ impl World {
         let whole: Vec<Foot> = self.woods.hurt.iter().filter(|(_, h)| h.back <= step).map(|(foot, _)| *foot).collect();
         for foot in whole {
             let at = Pos::new(foot.0, foot.1, foot.2);
-            let mut free =
-                !self.woods.felled.contains(&foot) || !self.bodies().any(|(_, p)| p.pos.within(at, COMES_BACK_MM));
+            let mut free = !self.woods.felled.contains(&foot)
+                || !(self.bodies().any(|(_, p)| p.pos.within(at, COMES_BACK_MM))
+                    || self.animals.all().any(|(_, m)| m.pos.within(at, COMES_BACK_MM)));
             if free {
                 self.map.land().standing(&Box3 { low: at, high: at }, &mut |_, _, solid| {
                     self.building.solids(solid, &mut |b| free &= !b.overlaps(solid));

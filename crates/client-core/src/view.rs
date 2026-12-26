@@ -987,7 +987,7 @@ impl View {
                 stops.iter().try_for_each(|s| self.yard(s.yard).map(|_| ()))?;
                 let own: Vec<RouteStop> = stops.iter().filter(|s| !self.foreign(s.yard)).cloned().collect();
                 near(&own)?;
-                carts::plan(stops, self, &*self.land, &(&self.cleared(), &self.building)).map(|_| vec![])
+                carts::plan(stops, self, &*self.land, &(&*self.land, &self.building)).map(|_| vec![])
             })(),
             PlayerCommand::AssignCart { route, kind } => (|| {
                 let known = self.content.transport(*kind).ok_or(Refusal::NoSuchThing {})?;

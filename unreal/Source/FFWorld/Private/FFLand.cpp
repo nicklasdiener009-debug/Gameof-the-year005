@@ -861,11 +861,11 @@ bool AFFLand::Plant(const FVector& Eyes, double Within)
 		Copies.Shade = Looks->Shades.FindRef(Shape).Get();
 		Copies.Sway = Looks->Things[Sort < 0 ? OreSort : Sorts[Sort]].Sway * 100.f * FFFSpare::Now().Wind;
 		UInstancedStaticMeshComponent* Throws = nullptr;
-		UInstancedStaticMeshComponent* Seen = Copies.PutUp(this, Shape, &Throws);
+		UInstancedStaticMeshComponent* Shown = Copies.PutUp(this, Shape, &Throws);
 		if (Sort >= 0)
 		{
 			const FFFLandLook& Look = Looks->Things[Sorts[Sort]];
-			Felled.Stand(Square, Seen, Throws, Look.Follows == RockColour, Look.Size);
+			Felled.Stand(Square, Shown, Throws, Look.Follows == RockColour, Look.Size);
 		}
 	}
 	return true;

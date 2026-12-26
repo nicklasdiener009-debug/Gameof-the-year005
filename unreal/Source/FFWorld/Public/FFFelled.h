@@ -18,7 +18,7 @@ public:
 	using FHeight = TFunction<TOptional<double>(const FVector&)>;
 
 	/// AFFLand has put up all things of one shape in a square: what is seen, and what throws the shadow, if anything.
-	void Stand(FIntPoint Square, UInstancedStaticMeshComponent* Seen, UInstancedStaticMeshComponent* Shade, bool Rock, float Size);
+	void Stand(FIntPoint Square, UInstancedStaticMeshComponent* Shown, UInstancedStaticMeshComponent* Shade, bool Rock, float Size);
 	void Tick(AActor& Land, const UFFLinkSubsystem& Link, const UFFLandLooks& Looks, const FVector& Eyes, const FHeight& Height, float Seconds);
 	/// Other land: all that stood on it is gone already.
 	void Clear();

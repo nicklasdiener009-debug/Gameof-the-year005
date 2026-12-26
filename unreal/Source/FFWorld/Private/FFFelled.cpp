@@ -14,7 +14,7 @@
 namespace
 {
 	/// Seconds between two looks at the list, and up to how many cm away something is seen to fall.
-	constexpr double Every = .15, SeenWithin = 12000.0;
+	constexpr double LookEvery = .15, SeenWithin = 12000.0;
 	/// After a jump of so many cm between two looks, as after a crossing, nothing falls for so many seconds: what was
 	/// down there already is only told now.
 	constexpr double Jump = 5000.0, Quiet = 3.0;
@@ -27,7 +27,7 @@ namespace
 	constexpr int32 Clouds = 4;
 	constexpr double CloudsApart = 230.0, CloudSize = 3.6, RockCloud = 2.4, DustRises = .7, DustGone = 4.0;
 	/// The slope under a tree is taken so far ahead.
-	constexpr double Ahead = 700.0;
+	constexpr double SlopeOver = 700.0;
 
 	FVector WayOf(float Turn)
 	{
@@ -68,9 +68,9 @@ void FFFFelled::Clear()
 	First = true;
 }
 
-void FFFFelled::Stand(FIntPoint Square, UInstancedStaticMeshComponent* Seen, UInstancedStaticMeshComponent* Shade, bool Rock, float Size)
+void FFFFelled::Stand(FIntPoint Square, UInstancedStaticMeshComponent* Shown, UInstancedStaticMeshComponent* Shade, bool Rock, float Size)
 {
-	Standing.FindOrAdd(Square).Add({Seen, Shade, Rock, Size});
+	Standing.FindOrAdd(Square).Add({Shown, Shade, Rock, Size});
 	NewOnes = true;
 }
 
@@ -81,15 +81,15 @@ bool FFFFelled::Look(FDown& One) const
 	const TArray<FStanding>* Here = Standing.Find(Square);
 	for (int32 i = 0; Here && i < Here->Num(); ++i)
 	{
-		const UInstancedStaticMeshComponent* Seen = (*Here)[i].Seen.Get();
-		for (int32 k = 0; Seen && k < Seen->PerInstanceSMData.Num(); ++k)
+		const UInstancedStaticMeshComponent* Shown = (*Here)[i].Seen.Get();
+		for (int32 k = 0; Shown && k < Shown->PerInstanceSMData.Num(); ++k)
 		{
-			const FVector At = Seen->PerInstanceSMData[k].Transform.GetOrigin();
+			const FVector At = Shown->PerInstanceSMData[k].Transform.GetOrigin();
 			if (FVector2D::DistSquared(FVector2D(At), FVector2D(One.Foot)) < Same * Same)
 			{
 				One.Of = (*Here)[i];
 				One.Index = k;
-				Seen->GetInstanceTransform(k, One.Stood, true);
+				Shown->GetInstanceTransform(k, One.Stood, true);
 				return true;
 			}
 		}
@@ -134,20 +134,20 @@ void FFFFelled::Begin(AActor& Land, const UFFLandLooks& Looks, FDown& One, const
 		Copies.Places.Emplace(One.Stood.GetRotation(), One.Foot - FVector(0, 0, 6.0 * Large), FVector(StumpSize * Large));
 		One.Stump = Copies.PutUp(&Land, Shape);
 	}
-	const UInstancedStaticMeshComponent* Seen = One.Of.Seen.Get();
-	if (!One.Falls || !Seen)
+	const UInstancedStaticMeshComponent* Shown = One.Of.Seen.Get();
+	if (!One.Falls || !Shown)
 	{
 		return;
 	}
-	const TArray<float>& Numbers = Seen->PerInstanceSMCustomData;
+	const TArray<float>& Numbers = Shown->PerInstanceSMCustomData;
 	const int32 From = One.Index * 3;
 	const FVector3f Tint = Numbers.IsValidIndex(From + 2) ? FVector3f(Numbers[From], Numbers[From + 1], Numbers[From + 2]) : FVector3f::OneVector;
 	for (int32 i = 0; i < (One.Of.Rock ? FFFall::Bits : 1); ++i)
 	{
-		One.Parts.Add(Single(Land, Seen->GetStaticMesh(), Tint, One.Stood));
+		One.Parts.Add(Single(Land, Shown->GetStaticMesh(), Tint, One.Stood));
 	}
-	const TOptional<double> Here = Height(One.Foot), There = Height(One.Foot + WayOf(One.Turn) * Ahead);
-	One.Rest = Here && There ? FFFall::RestOn((*There - *Here) * 100.0, Ahead) : 90.0;
+	const TOptional<double> Here = Height(One.Foot), There = Height(One.Foot + WayOf(One.Turn) * SlopeOver);
+	One.Rest = Here && There ? FFFall::RestOn((*There - *Here) * 100.0, SlopeOver) : 90.0;
 }
 
 /// Dust where the trunk came down, or around the rock. The clouds and their clock are Make/effects.py's.
@@ -267,7 +267,7 @@ void FFFFelled::Tick(AActor& Land, const UFFLinkSubsystem& Link, const UFFLandLo
 	{
 		return;
 	}
-	Next = Now + Every;
+	Next = Now + LookEvery;
 	if (First || FVector::DistSquared(Eyes, Before) > Jump * Jump)
 	{
 		First = false;
@@ -281,6 +281,11 @@ void FFFFelled::Tick(AActor& Land, const UFFLinkSubsystem& Link, const UFFLandLo
 	{
 		List.SetNumUninitialized(int32(Count));
 		Count = FMath::Min(Count, Link.Library().fallen(Link.Client(), List.GetData(), List.Num()));
+	}
+	if (!Count && Down.Num())
+	{
+		// After the connection was lost the list comes anew.
+		QuietUntil = Now + Quiet;
 	}
 	TSet<FIntVector> Told;
 	for (size_t i = 0; i < Count; ++i)

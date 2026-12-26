@@ -339,13 +339,13 @@ impl Client {
         self.view.party.as_ref()
     }
 
-    /// Where the chests of the big map stand that are empty, near the player.
     /// Trees and rocks near by that are down: the foot of each, by x, y and z, and where it fell to: 0 north, 64 east.
     /// One that is near when it comes in falls just now.
     pub fn fallen(&self) -> &BTreeMap<(i32, i32, i32), u8> {
         &self.view.fallen
     }
 
+    /// Where the chests of the big map stand that are empty, near the player.
     pub fn empty_chests(&self) -> &[Pos] {
         &self.view.empty_chests
     }

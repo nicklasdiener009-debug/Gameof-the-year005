@@ -103,7 +103,8 @@ impl World {
         // What others have built is left out: the answer would tell where they are, however
         // far away. A cart finds out when it leaves.
         let own = self.building.of(who.team);
-        let (stops, roads) = plan(stops, &Of(self, who.team), &*self.map, &(&self.woods.cleared(&self.map), &own))?;
+        // A road doesn't go through a felled tree either: it stands again one day.
+        let (stops, roads) = plan(stops, &Of(self, who.team), &*self.map, &(&*self.map, &own))?;
         let id = match old {
             Some(id) => id,
             None => {
