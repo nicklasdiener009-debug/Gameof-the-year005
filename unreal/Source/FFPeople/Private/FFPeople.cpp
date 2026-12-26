@@ -155,6 +155,7 @@ bool AFFPeople::Load()
 		Guard = nullptr;
 	}
 	Hammer = Asset<UStaticMesh>(TEXT("hammer"));
+	MakeRipples();
 	// The longsword comes with the fighters' pack, if not with ours.
 	UStaticMesh* Long = Asset<UStaticMesh>(TEXT("longsword"));
 	Long = Long ? Long : LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Made/Fighters/longsword.longsword"), nullptr, LOAD_NoWarn | LOAD_Quiet);
@@ -954,6 +955,8 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			What.Yaw = Wrap(float(FMath::DegreesToRadians(90.0 - Yaw)));
 			What.Seconds = One.Waited;
 			What.bOnGround = !(Is.moving & FF_IN_AIR);
+			What.bCrouches = Is.moving & FF_CROUCHES;
+			What.bSwims = !Ride && Is.moving & FF_SWIMS;
 			What.LookUp = Now.LookUp;
 			What.What = Sword ? Does::Nothing : Now.What;
 			What.Fight = Fight;
@@ -980,7 +983,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 				return float(Link.Library().height(Link.Client(), FMath::RoundToInt32(East * Mm), FMath::RoundToInt32(North * Mm)) / High);
 			};
 			// On a floor or stairs the land says nothing about where the feet stand.
-			const bool bOnLand = Away < SimplerFrom[1] && FMath::Abs(Land(What.X, What.Z) - What.Y) < 0.06;
+			const bool bOnLand = What.bSwims || (Away < SimplerFrom[1] && FMath::Abs(Land(What.X, What.Z) - What.Y) < 0.06);
 			One.Pose->Step(What, bOnLand ? PersonPose::Ground(Land) : PersonPose::Ground());
 			One.Shown.Next(What.X, What.Y, What.Z, What.Yaw, One.Pose->Now, Until);
 			// Not everybody in the same picture.
@@ -1044,6 +1047,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		}
 	}
 	Gleam->SetVisibility(bGleams);
+	DrawRipples(Frame, From, Time);
 	for (auto One = In->People.CreateIterator(); One; ++One)
 	{
 		if (!One.Value().bStillThere)

@@ -97,6 +97,7 @@
     "AskVillage": "part_set",
     "Unmark": "menu_close",
     "Move": {"silent": "steps, jumps and wading come from the bodies the ear is given"},
+    "Creep": {"silent": "steps come from the bodies the ear is given"},
     "Place": {"silent": "heard as Event.Placed"},
     "Repair": "tool_hammer",
     "PlaceLine": {"silent": "heard as Event.Placed"},

@@ -290,6 +290,8 @@ wire_enum! {
         58 SetLook { look: Look },
         /// The nearest free horse of the team comes here, if it hears it: within `horse_call_mm`.
         77 CallHorse {},
+        /// Walks bent low, until the next `Move`: slow, quiet and seen later. As there, relative to the view.
+        90 Creep { right: Axis, forward: Axis, turn: u16 },
         /// On an expedition: from the bag into the safe pocket, whose content comes home also after a death, or back
         /// `out` of it. Not in with a key part, and not within 10 s of a hit.
         81 Pocket { item: ItemId, amount: u32, out: bool },

@@ -85,6 +85,12 @@ impl Doings {
                 }
                 return;
             }
+            PlayerCommand::Creep { right, forward, .. } => {
+                if right.get() != 0 || forward.get() != 0 {
+                    one.gathers = None;
+                }
+                return;
+            }
             PlayerCommand::StopCrafting {} => return,
             _ => one.gathers = None,
         }

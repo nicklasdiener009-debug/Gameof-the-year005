@@ -289,7 +289,7 @@ c_structs! {
         pub vehicles: *const FfVehicle,
         pub vehicle_count: usize,
         pub riding: u32,
-        pub reserved2: u32,
+        pub moving: u32,
         pub carts: *const FfCart,
         pub cart_count: usize,
         pub routes: *const FfRoute,
@@ -867,6 +867,9 @@ unsafe fn command(client: &Client, wish: *const FfWish) -> Option<PlayerCommand>
     let port = |p: &FfPort| Some(PortRef { entity: EntityId(p.entity), port: p.port.try_into().ok()? });
     let axis = |v: i32| Axis::new(v.clamp(-127, 127) as i8);
     Some(match w.what {
+        1 if w.on != 0 && w.jump == 0 => {
+            PlayerCommand::Creep { right: axis(w.right), forward: axis(w.forward), turn: w.turn as u16 }
+        }
         1 => PlayerCommand::Move {
             right: axis(w.right),
             forward: axis(w.forward),
@@ -1096,7 +1099,7 @@ impl FfClient {
             animals: null(),
             animal_count: 0,
             riding: 0,
-            reserved2: 0,
+            moving: 0,
             carts: null(),
             cart_count: 0,
             routes: null(),
@@ -1192,10 +1195,13 @@ impl FfClient {
             }
             self.note(note);
         }
+        let map: &Map = self.client.land();
+        let swims = |[x, y, z]: [f64; 3]| ff_players::swims(Pos::new(x as i32, y as i32 - 30, z as i32), map);
         let other = |o: &crate::Other| FfBody {
             player: o.player.0,
             turn: o.turn.into(),
-            moving: o.moving.to_bytes().first().copied().unwrap_or(0).into(),
+            // the header has the numbers
+            moving: u32::from(o.moving.to_bytes().first().copied().unwrap_or(0)) | if swims(o.feet) { 16 } else { 0 },
             team: o.team.0.into(),
             feet: metres(o.feet),
             look_up: o.look_up,
@@ -1342,6 +1348,14 @@ impl FfClient {
         (f.finds, f.find_count) = (self.finds.as_ptr(), self.finds.len());
         (f.calls, f.call_count) = (self.calls.as_ptr(), self.calls.len());
         f.riding = now.riding.map_or(0, |e| e.0);
+        let keys = &self.client.view.walker.input;
+        let goes = now.riding.is_none() && (now.speed.x != 0 || now.speed.z != 0);
+        let swims = now.riding.is_none() && ff_players::swims(now.pos, &**self.client.land());
+        f.moving = [goes, goes && keys.sprint, !now.on_ground, keys.crouch, swims]
+            .iter()
+            .enumerate()
+            .map(|(bit, is)| u32::from(*is) << bit)
+            .sum();
     }
 
     fn note(&mut self, note: Note) {

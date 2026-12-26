@@ -31,7 +31,7 @@ messages! {
         /// repeats everything that was not answered, with the same numbers, if
         /// `Welcome::same_run`. A number that was carried out before gets its old answer
         /// and is not carried out again.
-        /// `PlayerCommand::Move` and `Fight` are refused here: they go through `Moves` and `Swings`.
+        /// `PlayerCommand::Move`, `Creep` and `Fight` are refused here: they go through `Moves` and `Swings`.
         2 Commands { list: Vec<Numbered> } Reliable 32 * 1024;
         /// The last few movement inputs, oldest first. See `MoveInbox`. The largest one has
         /// 92 bytes.
@@ -92,6 +92,7 @@ wire_struct! {
         pub turn: u16,
         pub jump: bool,
         pub sprint: bool,
+        pub crouch: bool,
         /// How far up the player looks, in steps of 3 degrees, -30 to 30. Only for others to
         /// see: it is no part of the command, so it is in no log and no save.
         pub look_up: i8,
@@ -101,7 +102,10 @@ wire_struct! {
 impl Move {
     /// What the simulation gets.
     pub fn command(&self) -> PlayerCommand {
-        let Self { right, forward, turn, jump, sprint, .. } = *self;
+        let Self { right, forward, turn, jump, sprint, crouch, .. } = *self;
+        if crouch {
+            return PlayerCommand::Creep { right: Axis::new(right), forward: Axis::new(forward), turn };
+        }
         PlayerCommand::Move { right: Axis::new(right), forward: Axis::new(forward), turn, jump, sprint }
     }
 }
@@ -140,7 +144,7 @@ impl ClientMessage {
                 list.len() <= MOST_COMMANDS
                     && rising(list.iter().map(|c| c.number))
                     && list.iter().all(|c| match &c.command {
-                        PlayerCommand::Move { .. } | PlayerCommand::Fight { .. } => false,
+                        PlayerCommand::Move { .. } | PlayerCommand::Creep { .. } | PlayerCommand::Fight { .. } => false,
                         // Its two ends come on top of `via`.
                         PlayerCommand::PlaceLine { via, .. } => via.len() + 2 <= MOST_POINTS,
                         _ => true,
