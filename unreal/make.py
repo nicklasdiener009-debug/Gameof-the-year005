@@ -382,7 +382,7 @@ def act():
     prepared = [f"-FFPrepare={script}"] if "yard" in about else []
     # With `watch`, nobody plays: the eyes circle a place, see FFWatch.h.
     plays = [f"-FFWatch={script}", f"-FFWatchFor={about['seconds']}"] if "watch" in about else [f"-FFAct={script}"]
-    film(script, *plays, *prepared, *([f"-FFMap={said('map')}"] if "--map" in given else []), *sky)
+    film(script, *plays, *prepared, *([f"-FFMap={said('map')}"] if "--map" in given else []), *sky, *about.get("with", []))
 
 
 def duel():

@@ -82,6 +82,9 @@ private:
 	void Tone(USkeletalMeshComponent* Body, uint32 Look);
 	void Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 	void AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& From, TArray<FfBody>& To) const;
+	void AddLineup(const UFFLinkSubsystem& Link, const FfFrame& Frame, TArray<FfBody>& To);
+	/// Where it stands, metres east and north.
+	TOptional<FVector2D> Lineup;
 	void DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
 	void MakeRipples();
 	void DrawRipples(const FfFrame& Frame, const FVector& From, float Time);

@@ -21,6 +21,11 @@ namespace FFLook
 		return {int(Look & 7), int(Look >> 16 & 7), int(Look >> 3 & 7), int(Look >> 9 & 3), int(Look >> 19 & 7), int(Look >> 13 & 7), int(Look >> 11 & 3), (Look >> 8 & 1) != 0};
 	}
 
+	constexpr uint32_t Packed(const Choices& Is)
+	{
+		return uint32_t(Is.Skin | Is.Face << 3 | int(Is.bBare) << 8 | Is.Build << 9 | Is.Beard << 11 | Is.Tint << 13 | Is.Dye << 16 | Is.Hair << 19);
+	}
+
 	constexpr int Faces = 5, Builds = 3, Hairs = 5, Beards = 3;
 	/// Against the usual build. No more than this, or what the rules can hit is not what is seen.
 	constexpr double Wide[Builds] = {1.0, 0.95, 1.06};
@@ -29,4 +34,5 @@ namespace FFLook
 	// The same number is in the test `a_look_holds_every_choice` of crates/api/src/lib.rs.
 	constexpr Choices Example = Of(2243868);
 	static_assert(Example.Skin == 4 && Example.bBare && Example.Dye == 2 && Example.Face == 3 && Example.Build == 2 && Example.Hair == 4 && Example.Tint == 1 && Example.Beard == 3);
+	static_assert(Packed(Example) == 2243868);
 }

@@ -15,7 +15,9 @@
 #include "FFVillagers.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Modules/ModuleManager.h"
 
@@ -793,6 +795,45 @@ void AFFPeople::Tick(float DeltaTime)
 	}
 }
 
+/// Only with -FFLineup, for films: ten players in a row before the place where one began, each with another look.
+void AFFPeople::AddLineup(const UFFLinkSubsystem& Link, const FfFrame& Frame, TArray<FfBody>& To)
+{
+	static const bool bWanted = FParse::Param(FCommandLine::Get(), TEXT("FFLineup"));
+	if (!bWanted || Frame.me.player < 0)
+	{
+		return;
+	}
+	if (!Lineup.IsSet())
+	{
+		Lineup = FVector2D(Frame.me.feet.x, Frame.me.feet.z);
+	}
+	// Skin, dye, face, build, hair, its colour, beard, bare head.
+	static constexpr FFLook::Choices Looks[] = {
+		{0, 0, 0, 0, 0, 0, 0, false}, {1, 2, 1, 1, 4, 2, 0, true}, {3, 3, 0, 2, 1, 1, 2, true}, {0, 5, 4, 0, 3, 4, 0, true}, {2, 1, 2, 0, 0, 4, 3, true},
+		{4, 4, 1, 0, 2, 1, 0, true}, {1, 1, 3, 2, 1, 3, 1, true}, {2, 3, 4, 2, 2, 0, 0, false}, {0, 2, 3, 1, 3, 2, 2, false}, {3, 0, 1, 1, 0, 3, 0, false}};
+	static constexpr uint32 Doings[] = {FF_IDLE, FF_IDLE, FF_BUILDING, FF_IDLE, FF_WORKING, FF_IDLE, FF_CRAFTING, FF_IDLE, FF_GATHERING, FF_IDLE};
+	static_assert(UE_ARRAY_COUNT(Looks) == UE_ARRAY_COUNT(Doings));
+	for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Looks)); ++I)
+	{
+		const double X = Lineup->X + (I - 4.5) * 1.1, Z = Lineup->Y + 5.0;
+		FfBody Body = {};
+		Body.player = Villagers - 1 - uint32(I);
+		Body.team = uint32(I / 5);
+		Body.feet.x = float(X);
+		Body.feet.z = float(Z);
+		Body.feet.y = float(Link.Library().height(Link.Client(), FMath::RoundToInt32(X * 1000.0), FMath::RoundToInt32(Z * 1000.0)) / 1000.0);
+		Body.turn = 32768; // to the south, where the eyes are
+		Body.doing = Doings[I];
+		Body.in_hand = -1;
+		for (int32& Piece : Body.worn)
+		{
+			Piece = -1;
+		}
+		Body.look = FFLook::Packed(Looks[I]);
+		To.Add(Body);
+	}
+}
+
 /// The people of the villages and the town near the eyes. Nobody else knows them.
 void AFFPeople::AddVillagers(const UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& From, TArray<FfBody>& To) const
 {
@@ -877,6 +918,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 	}
 	TArray<FfBody> Everybody(Frame.bodies, int32(Frame.body_count));
 	AddVillagers(Link, Frame, From, Everybody);
+	AddLineup(Link, Frame, Everybody);
 	double GleamAway = SeenTo;
 	bool bGleams = false;
 	for (const FfBody& Is : Everybody)
