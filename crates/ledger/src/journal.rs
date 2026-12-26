@@ -221,7 +221,18 @@ fn put(folder: &Path, from: &mut dyn Read) -> Result<(), OpenError> {
     io::copy(from, &mut file)?;
     file.sync_all()?;
     fs::rename(&new, folder.join(NAME))?;
-    Ok(File::open(folder)?.sync_all()?)
+    Ok(sync_names(folder)?)
+}
+
+#[cfg(unix)]
+fn sync_names(folder: &Path) -> io::Result<()> {
+    File::open(folder)?.sync_all()
+}
+
+/// Windows has no way to flush a folder; NTFS writes names through its journal (as in `ff-save`).
+#[cfg(not(unix))]
+fn sync_names(_folder: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 fn take(folder: &Path) -> Result<File, OpenError> {
