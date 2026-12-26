@@ -118,5 +118,22 @@ fn ore_is_seen_where_it_lies() {
     let at = [ore.pos.x, ore.pos.y, ore.pos.z].map(f64::from);
     let sight = c.look([at[0], at[1] + 5000.0, at[2] - 5000.0], [0.0, -1.0, 1.0]);
     assert_eq!(sight.ore, Some(id));
-    assert_eq!(c.look([at[0], at[1] + 5000.0, at[2] - 15_000.0], [0.0, -1.0, 1.0]).ore, None);
+    // All over the patch, not only its middle.
+    assert_eq!(c.look([at[0], at[1] + 5000.0, at[2] - 15_000.0], [0.0, -1.0, 1.0]).ore, Some(id));
+    assert_eq!(c.look([at[0], at[1] + 5000.0, at[2] - 25_000.0], [0.0, -1.0, 1.0]).ore, None);
+}
+
+#[test]
+fn a_tree_is_chopped_where_it_stands() {
+    let content = Arc::new(content().unwrap());
+    let mut map = ff_terrain::Map::test_map(&content);
+    let [x, _, z] = Client::offline(content.clone()).me().feet;
+    map.plant("oak", x as i32, z as i32 + 4000);
+    map.plant("boulder", x as i32 + 4000, z as i32);
+    let log = content.find_item("oak_log").unwrap();
+    let mut c = Client::offline_on(content, Arc::new(map));
+    let sight = look(&mut c, 0.0, 1500.0, 4000.0);
+    assert_eq!((sight.use_would, sight.gathers), (Use::Gather, Some(log)));
+    assert_eq!(look(&mut c, 4000.0, 1500.0, 0.0).gathers, None, "a rock is no tree");
+    assert_eq!(look(&mut c, 0.0, 1500.0, -4000.0).gathers, None);
 }

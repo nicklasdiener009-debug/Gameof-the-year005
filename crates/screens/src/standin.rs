@@ -2,7 +2,7 @@
 //! wishes in the simplest way. Its rules are only good enough to try the screens.
 
 use crate::start::Link;
-use crate::{Amount, Screens, Stack};
+use crate::{Amount, OwnWeapon, Screens, Stack};
 use serde_json::{json, Value};
 
 /// The name of a refusal, the same words as `Refusal` in `ff-api`.
@@ -236,6 +236,39 @@ impl Screens {
                 *self.game.delivered.entry(item).or_default() += part;
             }
             "equip" => self.game.gear = serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")?,
+            // whatever it takes, the sample has it
+            "forge" => {
+                let number = |key: &str| wish[key].as_u64().map(|n| n as u8).ok_or("invalid");
+                let (weapon, parts) = (number("weapon")?, number("parts")?);
+                if wish["work"].as_array().is_none_or(|work| work.len() != 6) {
+                    return Err("invalid");
+                }
+                // armour stands above the weapons: 16, four for each place, and its make
+                if weapon >= 16 {
+                    let worn = self.game.gear.get_mut(usize::from(weapon >> 2 & 3) + 1).ok_or("invalid")?;
+                    *worn = *worn & !15 | parts << 2 | weapon & 3;
+                } else {
+                    let of = [parts & 7, parts >> 3 & 3, parts >> 5];
+                    self.game.gear[0] = weapon | 0x80;
+                    self.game.gear.iter_mut().skip(1).zip(of).for_each(|(make, part)| *make = *make & 15 | part << 4);
+                }
+                let alike = |w: &OwnWeapon| if weapon < 16 { w.weapon < 16 } else { w.weapon >> 2 == weapon >> 2 };
+                self.game.weapons.iter_mut().filter(|w| alike(w)).for_each(|w| w.held = false);
+                if let Some(a) = self.game.armory.iter_mut().find(|a| match weapon {
+                    16.. => (a.sets, a.choice) == ((weapon >> 2 & 3) + 1, weapon & 3),
+                    _ => (a.sets, a.choice) == (0, weapon),
+                }) {
+                    a.own += 1;
+                }
+                self.game.weapons.push(OwnWeapon {
+                    weapon,
+                    parts,
+                    left: 60,
+                    full: 60,
+                    held: true,
+                    ..OwnWeapon::default()
+                });
+            }
             "mark" => self.game.mark = serde_json::from_value(wish["mark"].clone()).map_err(|_| "invalid")?,
             "look" => self.game.look = serde_json::from_value(wish["look"].clone()).map_err(|_| "invalid")?,
             "treat" => {

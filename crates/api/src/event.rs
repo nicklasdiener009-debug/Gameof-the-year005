@@ -135,5 +135,26 @@ wire_enum! {
         /// Somebody used a skill, or it worked by itself. It rests for so many seconds. `pos`: where they are, or what
         /// they found; then only they are told.
         107 SkillUsed { by: PlayerId, skill: u8, pos: Pos, rest: u16 },
+        /// To a team: what happens where it works a vein with fire, or looks for its heart.
+        104 Vein { entity: EntityId, sign: VeinSign },
+    }
+}
+
+wire_enum! {
+    #[derive(Copy)]
+    pub enum VeinSign {
+        /// A Fire Stack burns against the rock.
+        1 Lit {},
+        /// Now is the time for water.
+        2 Glows {},
+        3 Cools {},
+        /// The rock has burst, and this lies there.
+        4 Cracked { item: ItemId, amount: u32 },
+        /// A Sounding Stake: so far off lies the heart of the vein.
+        5 Rings { metres: u8 },
+        /// Found, and this lies there.
+        6 Heart { item: ItemId, amount: u32 },
+        /// The heart was found not long ago, and there is no new one yet.
+        7 Silent {},
     }
 }

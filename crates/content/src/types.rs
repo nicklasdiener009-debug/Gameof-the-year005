@@ -338,6 +338,8 @@ pub struct Resource {
     /// Every region has it. The others lie in some regions only.
     pub basic: bool,
     pub purity_pct: Vec<u16>,
+    /// Sorts of trees on the map that give this item by hand, wherever they stand.
+    pub felled: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -587,6 +589,11 @@ macro_rules! lookup {
     };
 }
 impl Content {
+    /// What a tree of this sort on the map gives by hand, if it is one that is felled.
+    pub fn felled(&self, sort: &str) -> Option<ItemId> {
+        self.resources.iter().find(|r| r.felled.iter().any(|f| f == sort)).map(|r| r.item)
+    }
+
     pub fn trade(&self, trade: Trade) -> Option<&Knack> {
         self.trades.iter().find(|(t, _)| *t == trade).map(|(_, k)| k)
     }

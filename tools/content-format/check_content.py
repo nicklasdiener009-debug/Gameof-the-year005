@@ -235,7 +235,7 @@ FIELDS = {
          "lift_cm": integer(1), "rules_per_exit": integer(1, 100), "priority": boolean}),
     "resources": record(
         {"id": identifier, "name": text, "item": identifier, "basic": boolean,
-         "purity_pct": list_of(integer(1, 1000), 1)}, COMMON_OPT),
+         "purity_pct": list_of(integer(1, 1000), 1)}, {**COMMON_OPT, "felled": list_of(identifier, 1)}),
     "regions": record(
         {"id": identifier, "name": text,
          "resources": list_of(record({"resource": identifier,

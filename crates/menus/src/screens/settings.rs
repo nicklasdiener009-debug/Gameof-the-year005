@@ -50,12 +50,18 @@ const KNOBS: [(&str, &[Knob]); 4] = [
             range("around", 0.0, 100.0, 5.0, "settings.percent"),
             range("interface", 0.0, 100.0, 5.0, "settings.percent"),
             range("music", 0.0, 100.0, 5.0, "settings.percent"),
+            range("subtitles", 0.0, 1.0, 1.0, "settings.on_off"),
         ],
     ),
     (
         "settings.picture",
         // -1 is what the game came with.
-        &[range("quality", -1.0, 2.0, 1.0, QUALITY), Knob { name: "fullscreen", range: None }],
+        &[
+            range("quality", -1.0, 2.0, 1.0, QUALITY),
+            Knob { name: "fullscreen", range: None },
+            range("brightness", 50.0, 150.0, 5.0, "settings.percent"),
+            range("colour_blind", 0.0, 3.0, 1.0, "settings.colours"),
+        ],
     ),
     (
         "settings.calm",
@@ -127,6 +133,7 @@ const KEYS: [(&str, &[&str]); 3] = [
             "go_home",
             "call_horse",
             "use_skill",
+            "photo",
             "bag",
             "map",
             "chat",
@@ -300,8 +307,10 @@ fn turn(ui: &mut Ui, kit: &Kit, knob: &Knob, now: &mut Value) -> bool {
     let p = ui.painter();
     let near = r.hovered() || r.has_focus() || r.is_pointer_button_down_on();
     kit.write(p, on.min + vec2(0.0, 12.0), Align2::LEFT_CENTER, &words, BODY, TEXT, Weight::Regular);
-    let number = if range.unit == QUALITY {
-        kit.say(&format!("{QUALITY}.{}", new as i64))
+    // Numbers with a name of their own, such as the kinds of quality.
+    let named = format!("{}.{}", range.unit, new as i64);
+    let number = if kit.words.knows(&named) {
+        kit.say(&named)
     } else {
         kit.words.with(range.unit, &[("n", &kit.words.number(new, 0))])
     };

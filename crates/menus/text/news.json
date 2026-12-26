@@ -41,6 +41,13 @@
 	"news.ranked_exploring": "Rank {n} in exploring: choose a skill",
 	"news.trip_home": "You made it home with what you carried",
 	"news.trip_lost": "Lost out there. What you carried is gone",
+	"news.vein_lit": "The fire is lit. Wait until the rock glows, then throw cold water on it",
+	"news.vein_glows": "The rock glows: throw the water now!",
+	"news.vein_cools": "The rock is cooling. It cracks less with every moment",
+	"news.vein_cracked": "The rock has burst: {n} × {name} lie there",
+	"news.vein_rings": "The stake rings: the heart of the vein lies {n} m from it",
+	"news.vein_heart": "You hit the heart of the vein: {n} × {name} and whatever else lies there",
+	"news.vein_silent": "The stake stays silent. This vein has no new heart yet",
 	"news.danger": "The guards look out for you now",
 	"news.danger_high": "What you carry draws the guards. Some will come",
 	"news.hunted": "Guards are coming for what you found!",
@@ -53,5 +60,11 @@
 	"news.call_began": "It has begun: {name}",
 	"news.call_ours": "The prize is yours: {name}",
 	"news.call_theirs": "{name}: another team has its prize. Yours still waits",
-	"news.call_over": "It is over: {name}"
+	"news.call_over": "It is over: {name}",
+	"news.caption_noticed": "[Somebody has seen you]",
+	"news.caption_arrow": "[An arrow is loosed]",
+	"news.caption_spell": "[A spell is being aimed]",
+	"news.caption_horse": "[A horse goes down]",
+	"news.caption_call": "[A horn calls, far off]",
+	"news.caption_find": "[Something heavy comes down, far off]"
 }

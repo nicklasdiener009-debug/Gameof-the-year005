@@ -895,6 +895,7 @@ impl Content {
                 item: ItemId(n.find(&e.at, "items", &item)?),
                 basic: e.need("basic")?,
                 purity_pct,
+                felled: e.or("felled")?,
             });
             e.skip(&["name"]);
             e.done()?;

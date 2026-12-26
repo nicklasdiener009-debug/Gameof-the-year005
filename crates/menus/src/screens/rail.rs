@@ -1,35 +1,24 @@
-//! The bar beside every page: which pages there are, their keys, and the tabs of pages that belong together.
-//! A page that stands here gets one place and one size from [`Kit::window`], so nothing jumps between two of them.
+//! Which pages have a key of their own, and the tabs of pages that belong together. Every page
+//! opens alone, without a bar to the others, at one place and size from [`Kit::window`].
 
-use crate::fine;
 use crate::kit::*;
-use crate::look::*;
 use crate::Screen;
-use egui::{pos2, vec2, Align2, Color32, Rect, Sense, Ui, Vec2};
-use std::collections::BTreeMap;
-
-/// How wide the bar is, and the space between it and the page.
-pub const WIDE: f32 = 86.0;
-pub const BESIDE: f32 = 8.0;
-const MOST_TALL: f32 = 62.0;
+use egui::{vec2, Rect, Ui};
 
 pub struct Entry {
-    /// Its sign in `fine.rs`; its name is `rail.<sign>`.
-    sign: &'static str,
-    /// The action whose key opens it, as in `FFKeys.cpp`. "": none has.
+    /// The action whose key opens it, as in `FFKeys.cpp`.
     action: &'static str,
     /// The first one opens. More than one are tabs, with these names.
     pages: &'static [(Screen, &'static str)],
 }
 
-const fn one(sign: &'static str, action: &'static str, pages: &'static [(Screen, &'static str)]) -> Entry {
-    Entry { sign, action, pages }
+const fn one(action: &'static str, pages: &'static [(Screen, &'static str)]) -> Entry {
+    Entry { action, pages }
 }
 
 pub const RAIL: [Entry; 11] = [
-    one("bag", "bag", &[(Screen::Bag, "")]),
+    one("bag", &[(Screen::Bag, "")]),
     one(
-        "player",
         "health",
         &[
             (Screen::Health, "rail.health"),
@@ -39,12 +28,11 @@ pub const RAIL: [Entry; 11] = [
             (Screen::Character, "rail.look"),
         ],
     ),
-    one("hammer", "build_menu", &[(Screen::Build, "")]),
-    one("planner", "planner", &[(Screen::Planner, "")]),
-    one("scroll", "blueprints", &[(Screen::Blueprints, "")]),
-    one("map", "map", &[(Screen::Map, "")]),
+    one("build_menu", &[(Screen::Build, "")]),
+    one("planner", &[(Screen::Planner, "")]),
+    one("blueprints", &[(Screen::Blueprints, "")]),
+    one("map", &[(Screen::Map, "")]),
     one(
-        "path",
         "stage",
         &[
             (Screen::Stage, "rail.unlocks"),
@@ -53,12 +41,18 @@ pub const RAIL: [Entry; 11] = [
             (Screen::Contract, "rail.contract"),
         ],
     ),
-    one("team", "team", &[(Screen::Team, "rail.here"), (Screen::Friends, "rail.friends")]),
+    one("team", &[(Screen::Team, "rail.here"), (Screen::Friends, "rail.friends")]),
     // The report is the other side of the same page.
-    one("raid", "raid", &[(Screen::Raid, ""), (Screen::RaidReport, "")]),
-    one("book", "help", &[(Screen::Notebook, "")]),
-    one("power", "menu", &[(Screen::Settings, "")]),
+    one("raid", &[(Screen::Raid, ""), (Screen::RaidReport, "")]),
+    one("help", &[(Screen::Notebook, "")]),
+    one("menu", &[(Screen::Settings, "")]),
 ];
+
+/// Where a page with a key of its own stands: every one opens alone, at one size.
+pub fn place(screen: Rect) -> Rect {
+    let all = vec2(1216.0, 672.0).min(screen.size() - vec2(20.0, 26.0));
+    Rect::from_center_size(screen.center() + vec2(0.0, 4.0), all)
+}
 
 /// The entry that a page belongs to. None: it is about one thing in the world and has no bar.
 pub fn entry(of: Screen) -> Option<&'static Entry> {
@@ -75,59 +69,16 @@ pub fn by_key(action: &str, open: Screen) -> Option<Option<Screen>> {
     Some((to.action != here.action).then_some(to.pages[0].0))
 }
 
-/// Where the bar and the page stand.
-pub fn places(screen: Rect) -> (Rect, Rect) {
-    let all = vec2(1264.0, 692.0).min(screen.size() - vec2(16.0, 26.0));
-    let all = Rect::from_center_size(screen.center() + vec2(0.0, 4.0), all);
-    let bar = Rect::from_min_size(all.min, vec2(WIDE, all.height()));
-    (bar, Rect::from_min_max(pos2(bar.right() + BESIDE, all.top()), all.max))
-}
-
-/// Draws the bar, and the tabs into `top`. Says which other page was pressed.
-pub fn show(ui: &mut Ui, kit: &Kit, open: Screen, top: Rect, keys: &BTreeMap<String, String>) -> Option<Screen> {
+/// Draws the tabs of pages that belong together into `top`. Says which other one was pressed.
+pub fn show(ui: &mut Ui, kit: &Kit, open: Screen, top: Rect) -> Option<Screen> {
     let here = entry(open)?;
-    let (bar, _) = places(ui.ctx().content_rect());
-    let p = ui.painter().clone();
-    fine::panel(&p, bar);
-    let inner = bar.shrink(6.0);
-    let tall = (inner.height() / RAIL.len() as f32).min(MOST_TALL + 6.0);
-    let mut to = None;
-    for (i, e) in RAIL.iter().enumerate() {
-        // The settings stand apart, at the foot.
-        let y = if i + 1 == RAIL.len() { inner.bottom() - tall } else { inner.top() + i as f32 * tall };
-        let on = Rect::from_min_size(pos2(inner.left(), y), vec2(inner.width(), tall)).shrink2(vec2(0.0, 1.5));
-        let r = ui.interact(on, egui::Id::unique(("rail", e.sign)), Sense::click());
-        let chosen = e.action == here.action;
-        let near = r.hovered() || r.has_focus();
-        if chosen {
-            kit.look.plate(&p, "slot_hot", on.expand(4.0));
-        } else if near {
-            kit.look.plate(&p, "card_over", on.expand(3.0));
-        }
-        let ink = if chosen || near { fine::OPEN } else { SOFT };
-        let tint = if chosen || near { Color32::WHITE } else { Color32::from_white_alpha(170) };
-        let sign = Rect::from_center_size(pos2(on.center().x, on.top() + tall * 0.38), Vec2::splat(tall * 0.42));
-        kit.look.icon(&p, &format!("ui.{}", e.sign), sign, tint);
-        let name = kit.say(&format!("rail.{}", e.sign));
-        let foot = pos2(on.center().x, on.bottom() - 4.0);
-        kit.write(&p, foot, Align2::CENTER_BOTTOM, &name, 14.0, ink, Weight::Medium);
-        // The key is in the tip, so that the bar stays quiet.
-        let key = keys.get(e.action).map_or("", String::as_str);
-        kit.speak(&r, &name, true);
-        if r.clicked() && !chosen {
-            to = Some(e.pages[0].0);
-        }
-        if !key.is_empty() {
-            kit.tip(r, &kit.words.with("rail.key", &[("name", &name), ("key", key)]));
-        }
+    if here.pages.iter().all(|(_, name)| name.is_empty()) {
+        return None;
     }
-    if here.pages.iter().any(|(_, name)| !name.is_empty()) {
-        let names: Vec<String> = here.pages.iter().map(|(_, name)| kit.say(name)).collect();
-        let now = here.pages.iter().position(|(page, _)| *page == open);
-        let pressed = kit.tabs(ui, top, &names, now).filter(|n| Some(*n) != now);
-        to = pressed.map(|n| here.pages[n].0).or(to);
-    }
-    to
+    let names: Vec<String> = here.pages.iter().map(|(_, name)| kit.say(name)).collect();
+    let now = here.pages.iter().position(|(page, _)| *page == open);
+    let pressed = kit.tabs(ui, top, &names, now).filter(|n| Some(*n) != now);
+    pressed.map(|n| here.pages[n].0)
 }
 
 #[cfg(test)]

@@ -596,16 +596,7 @@ void AFFHands::Follow(UFFLinkSubsystem& Game, const FVector& Eyes, const FVector
 	Tell(Game, *Hands, bAway);
 	if (Hands->use_would == FF_USE_GATHER)
 	{
-		if (const FfLand* Land = Game.Library().land(Game.Client()))
-		{
-			for (const FfOre& Ore : MakeArrayView(Land->ores, Land->ore_count))
-			{
-				if (Ore.number == Hands->look->ore)
-				{
-					Dug = Ore.item;
-				}
-			}
-		}
+		Dug = Hands->gathers;
 	}
 	Help(Game, *Frame, *Hands);
 	Draw(*Hands, Seconds);
@@ -839,6 +830,7 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 			: Hands.use_would == FF_USE_PICK_UP ? TEXT("take up the key part")
 			: Hands.use_would == FF_USE_BEAT ? TEXT("work on it with your raid tool")
 			: Hands.use_would == FF_USE_CLIMB ? TEXT("climb over with your hook  ·  look level to strike")
+			: Hands.use_would == FF_USE_QUENCH ? TEXT("throw cold water  ·  best while the rock glows")
 			: Hands.use_would == FF_USE_ROB ? TEXT("rob the cart")
 			: Hands.use_would == FF_USE_REPAIR ? TEXT("mend")
 			: Hands.use_would == FF_USE_DECOY ? TEXT("put in the false key part")

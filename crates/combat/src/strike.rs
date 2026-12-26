@@ -570,7 +570,7 @@ pub fn damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
     let open = if struck.is_open() { k.open_pct } else { 100 };
     let stab = if by.stab { k.stab_pct } else { 100 };
     let plain = r.weapon(by).full_damage * r.part_pct[part] / 100 * open / 100 * stab * r.lets(by, struck, part) / 100;
-    let mut more = if by.gear.fine { r.fine_pct } else { 100 };
+    let mut more = r.harm_pct(by);
     if r.grabs(by, by.stab) {
         more = more * r.grab.harm_pct / 100;
     }

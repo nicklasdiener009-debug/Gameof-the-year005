@@ -1073,6 +1073,46 @@ mod here {
         g.assert_balanced();
     }
 
+    /// Raiders break a burning stack at a vein: it stays broken, and every save loads, until the raid is over.
+    #[test]
+    fn a_fire_that_raiders_broke_waits_for_the_end_of_the_raid() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["oak_log", "plank"]);
+        let map = g.w.map();
+        let mine = |p: &Pos| map.site_at(p.x, p.z) == map.site_at(home(&g, 0).x, home(&g, 0).z);
+        let works = |p: &Pos| map.vein_to_work(g.w.content(), *p).is_some();
+        let vein = map.deposits().map(|(_, d)| d.pos).find(|p| mine(p) && works(p)).unwrap();
+        g.walk(vein.x, vein.z - 6000);
+        hour_ahead(&mut g);
+        let fire = g.place("fire_stack", vein.x, vein.z - 3000, 0);
+        // As `begin`, but the hour is already near.
+        all.iter().for_each(|p| sign_up(&mut g, *p).unwrap());
+        seconds(&mut g, 20);
+        server(&mut g.w, ServerCommand::MatchHere { hour: HOUR }).unwrap();
+        go(&mut g, all[1], vein.x, vein.z - 6000);
+        for _ in 0..100 {
+            if g.w.raids().is_broken(fire) {
+                break;
+            }
+            g.try_as(all[1], PlayerCommand::Damage { structure: fire }).unwrap();
+            seconds(&mut g, 1);
+        }
+        assert!(g.w.raids().is_broken(fire));
+        for _ in 0..15 {
+            seconds(&mut g, 10);
+            loaded(&g.w, &g.w.sections()).unwrap();
+        }
+        assert!(g.w.parcels().is_empty(), "nothing is put where raiders can't get at it");
+        raid_is_over(&mut g);
+        for _ in 0..10 {
+            seconds(&mut g, 60);
+            loaded(&g.w, &g.w.sections()).unwrap();
+        }
+        assert!(g.w.building().get(fire).is_none());
+        assert_eq!(g.w.parcels().len(), 1);
+        g.assert_balanced();
+    }
+
     /// The wall stands again, so no belt may lead through where it was.
     #[test]
     fn no_belt_through_a_breach() {
