@@ -237,6 +237,7 @@
     "Round": {"silent": "state; no sound yet"},
     "EmptyChests": {"silent": "state; whoever takes from a chest hears Event.GotItems"},
     "WallStores": {"silent": "state for a screen"},
+    "RaidSight": {"silent": "state for the screen; what happens in a raid is heard as its own Event"},
     "RaidReport": {"silent": "state for a screen; the end is heard as Event.RaidEnded"}
   },
   "End": {
