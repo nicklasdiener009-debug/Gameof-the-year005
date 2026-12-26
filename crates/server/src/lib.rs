@@ -4,7 +4,7 @@
 //! guesses join codes, `hours.rs` tells the
 //! full hour, `clerk.rs` the ledger on its own thread, `abroad.rs` and `matchmaking.rs` raids with other
 //! worlds and the talk with the lobby, `owner.rs` what the owner may do, `game.rs` what is
-//! saved, `run.rs` the clock, `say.rs` what the
+//! saved, `run.rs` the clock, `keep.rs` a server that stays on by itself, `say.rs` what the
 //! person who runs it reads, `program.rs` the command line.
 
 mod abroad;
@@ -17,6 +17,7 @@ mod game;
 mod guesses;
 mod guest;
 mod hours;
+mod keep;
 mod matchmaking;
 mod owner;
 mod place;
@@ -26,6 +27,7 @@ mod run;
 mod say;
 mod server;
 mod talk;
+mod voice;
 
 pub use game::{Entry, Game};
 pub use owner::{Owner, Person, Wish};

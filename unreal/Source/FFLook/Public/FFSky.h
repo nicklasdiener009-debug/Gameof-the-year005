@@ -62,10 +62,14 @@ private:
 	float Seen = 1.f;
 	float Rays = 0.f;
 	float UnderRoof = 0.f;
+	float UnderLeaves = 0.f;
 	/// Seconds until the next look at hour and roofs.
 	float Next = 0.f;
 	float Roof = 0.f;
 	float RoofHere = 0.f;
+	/// The same under trees, and how much lighter the picture is for the darker of the two.
+	float Leaves = 0.f;
+	float Dark = 0.f;
 	/// Seconds since the world was uncovered, when to look next, how many looks were good, and what was tried.
 	float Open = 0.f;
 	float LookAt = 0.f;

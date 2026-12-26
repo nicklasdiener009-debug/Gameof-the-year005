@@ -1,6 +1,7 @@
 //! Tells `ff-sound` what stands, runs and walks around the player. It decides what is heard.
 
 mod alive;
+mod voices;
 
 use crate::draw::{state, Drawing, SHAFT};
 use alive::{toward, Alive};
@@ -71,6 +72,9 @@ pub struct Hears {
     pub volumes: Volumes,
     /// Volume of the music, 0 to 1.
     pub music: f32,
+    /// Volume of what other players say, and whether people of other teams are let in.
+    pub voices: f32,
+    pub others: bool,
     /// The main menu is shown: it has a piece of its own.
     pub menu: bool,
 }
@@ -137,6 +141,7 @@ pub struct Listening {
     /// The player carries something out of another team's stores.
     haul: bool,
     alive: Alive,
+    voices: voices::Voices,
 }
 
 impl Listening {
@@ -168,6 +173,7 @@ impl Listening {
             went: None,
             haul: false,
             alive: Alive::default(),
+            voices: Default::default(),
         };
         Ok((new, speaker))
     }
