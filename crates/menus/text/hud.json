@@ -1,4 +1,12 @@
 {
+	"hud.compass.0": "N",
+	"hud.compass.1": "NE",
+	"hud.compass.2": "E",
+	"hud.compass.3": "SE",
+	"hud.compass.4": "S",
+	"hud.compass.5": "SW",
+	"hud.compass.6": "W",
+	"hud.compass.7": "NW",
 	"hud.lesson": "{n} of {of}",
 	"hud.old.old_workshop": "An old workshop",
 	"hud.old.wreck": "A wreck",
