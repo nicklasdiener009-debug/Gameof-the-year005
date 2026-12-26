@@ -696,22 +696,19 @@ fn a_machine_says_what_it_waits_for() {
     let mut g = Game::new("menus-states");
     g.stage.conjure(0, &GOODS);
     let bench = g.put_up("shaping_bench", 0);
-    g.run(30);
     let see = |g: &mut Game, who| g.ask(who, json!({"ask": "machine", "entity": bench.0}));
-    assert_eq!(see(&mut g, 1)["state"], "no_recipe");
+    g.until("bench without a recipe", |g| see(g, 1)["state"] == "no_recipe");
     let recipe = g.stage.content.find_recipe("peg");
     g.stage.act(0, PlayerCommand::SetRecipe { entity: bench, recipe });
-    g.run(30);
+    g.until("recipe that the other sees", |g| see(g, 1)["state"] != "no_recipe");
     let waits = see(&mut g, 1);
     assert_eq!((waits["state"].as_str(), waits["about"].as_str()), (Some("waiting"), Some("plank")));
 
     let put = g.stage.players[0].put(bench, "plank", 20);
     g.stage.act(0, put);
-    g.run(30);
-    assert_eq!(see(&mut g, 1)["state"], "working");
+    g.until("bench at work", |g| see(g, 1)["state"] == "working");
     g.stage.act(1, PlayerCommand::SetSwitch { entity: bench, on: false });
-    g.run(30);
-    assert_eq!(see(&mut g, 0)["state"], "off");
+    g.until("bench switched off", |g| see(g, 0)["state"] == "off");
 
     // Far away nothing is made up.
     assert_eq!(g.ask(0, json!({"ask": "machine", "entity": 99999})).get("state"), None);
