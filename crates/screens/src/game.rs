@@ -273,6 +273,8 @@ pub struct Raid {
     pub abroad: u64,
     /// Why the team can't sign up: `stage`, `hours`, `absent`, `suffered` or `busy`. Empty when it can.
     pub refused: String,
+    /// The great event that lets nobody raid at that hour, by its kind. Empty when there is none.
+    pub paused: String,
     /// Faster machines for going out, and for how many played days that still holds.
     pub bonus_pct: f64,
     pub bonus_days: f64,
@@ -433,6 +435,8 @@ pub struct Game {
     pub market_full_left: u64,
     pub market_next_s: f64,
     pub machines: Vec<Standing>,
+    /// Where stores stand that `machines` leaves out, metres east and north.
+    pub stores_at: Vec<[f64; 2]>,
     pub lines: Vec<Line>,
     pub body: Vec<BodyPart>,
     /// Of 100; who loses all of it falls. None: not known.

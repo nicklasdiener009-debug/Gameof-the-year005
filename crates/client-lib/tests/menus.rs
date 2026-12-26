@@ -89,6 +89,19 @@ fn a_machine_says_what_it_waits_for() {
     assert_eq!(see(&mut g)["speed"], 60.0);
 }
 
+/// A bed tells what its crop does to the ground, and which one would like it.
+#[test]
+fn a_bed_tells_about_its_ground() {
+    let mut g = Game::new();
+    let bed = g.put_up("seed_field", 12_000);
+    let see = |g: &mut Game| g.ask(json!({"ask": "machine", "entity": bed.0}))["field"].clone();
+    assert_eq!(see(&mut g)["soil"], json!([50.0, 50.0, 50.0]));
+    assert_eq!(g.send(json!({"do": "set_recipe", "entity": bed.0, "recipe": "pea"})), json!({"ok": true}));
+    let field = see(&mut g);
+    assert_eq!((&field["draws"], &field["gives"]), (&json!("bloom"), &json!("leaf")), "{field}");
+    assert_eq!((&field["crop"], &field["best"]), (&json!("pea"), &json!("squash")), "{field}");
+}
+
 /// Engines say which of the two they lack, and a mill that nobody uses isn't waiting.
 #[test]
 fn an_engine_says_what_it_waits_for() {
@@ -167,6 +180,25 @@ fn the_map_shows_the_running_game() {
     let (x, z) = (me.pos.x as f32 / 1000.0, me.pos.z as f32 / 1000.0);
     let high = map.height(me.pos.x, me.pos.z) as f32 / 1000.0;
     assert!(((shape.at)(x, z).height - high).abs() < 0.05);
+}
+
+/// The stores are counted all at once, because there may be thousands of them.
+#[test]
+fn what_lies_in_all_stores_is_counted_together() {
+    let mut g = Game::new();
+    let (a, b) = (g.put_up("chest", 3000), g.put_up("chest", -3000));
+    let name = g.ask(json!({"ask": "stage"}))["delivery"][0]["item"].as_str().unwrap().to_owned();
+    let item = g.client.content().find_item(&name).unwrap();
+    for (chest, amount) in [(a, 3), (b, 4)] {
+        assert_eq!(
+            g.send(json!({"do": "put", "entity": chest.0, "item": name, "amount": amount})),
+            json!({"ok": true})
+        );
+    }
+    assert_eq!(g.client.inside([a, b, a, EntityId(9999)]), [(item, 7)].into());
+    let told = g.ask(json!({"ask": "stage"}));
+    let one = told["delivery"].as_array().unwrap().iter().find(|d| d["item"] == name.as_str()).unwrap();
+    assert_eq!(one["stock"].as_f64().unwrap() - one["carried"].as_f64().unwrap(), 7.0, "{one}");
 }
 
 /// The hint of the lesson follows what the player does in the running game.

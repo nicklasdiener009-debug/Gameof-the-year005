@@ -1,4 +1,12 @@
 {
+	"hud.compass.0": "N",
+	"hud.compass.1": "NE",
+	"hud.compass.2": "E",
+	"hud.compass.3": "SE",
+	"hud.compass.4": "S",
+	"hud.compass.5": "SW",
+	"hud.compass.6": "W",
+	"hud.compass.7": "NW",
 	"hud.lesson": "{n} of {of}",
 	"hud.old.old_workshop": "An old workshop",
 	"hud.old.wreck": "A wreck",
@@ -105,7 +113,8 @@
 	"call.fresh": "Made since the warning: {n} of {amount}",
 	"call.coming": "Begins in {time}",
 	"call.ends": "Over in {time}",
-	"call.bring": "Bring {item}: {given} of {amount}",
+	"call.bring": "Bring {item} and stand there: {given} of {amount}",
 	"call.won": "The prize is yours.",
+	"call.no_raids": "Nobody raids until it is over.",
 	"call.yours": "Yours. Waiting there: {n}. Stand by it."
 }

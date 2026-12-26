@@ -26,20 +26,31 @@ WELL = ((.020, .028, .022), .06, .30)
 # how much of its own hue is left. Then how light each picture is on the whole.
 GRASS = ((.062, .078, .020), (.150, .185, .040), 38, .45, .25)
 MIDDLE = {"grass_medium_01": .107, "grass_medium_02": .297}
-# The scans were lit by another sun than ours; these bring them together.
-TINT = {"fern_02": (.75, .85, .50), "rock_moss_set_02": (.62, .62, .60), "rock_moss_set_01": (.58, .58, .56),
-        "dead_tree_trunk_02": (.60, .55, .50), "tree_stump_01": (.60, .56, .50), "nettle_plant": (.60, .66, .45), "celandine_01": (.65, .70, .50), "shrub_02": (.70, .78, .48)}
+# The scans were lit by another sun than ours; these bring them together. Stone ends at 12 to 15 of a hundred, dead wood at 10
+# to 15: darker, and their shaded side is black on a sunny day.
+TINT = {"fern_02": (.75, .85, .50), "rock_moss_set_02": (1.20, 1.25, 1.55), "rock_moss_set_01": (1.10, 1.45, 2.40),
+        "dead_tree_trunk_02": (1.05, 1.15, 1.45), "tree_stump_01": (1.10, 1.15, 1.40), "bark_debris_01": (1.0, 1.05, 1.15), "dry_branches_medium_01": (1.35, 1.35, 1.30), "nettle_plant": (.60, .66, .45), "celandine_01": (.65, .70, .50), "shrub_02": (.70, .78, .48)}
 # Leaves of our own: colours by the tone of the corner (place, colour), whether leaf.png lies on them,
 # and how much light comes through.
 HERBS = [(.030, .050, .016), (.085, .120, .032), (.300, .235, .095), (.075, .036, .016), (.200, .060, .135), (.420, .270, .020), (.070, .095, .260), (.300, .035, .025), (.560, .520, .420), (.460, .330, .110), (.012, .010, .009), (.150, .140, .125)]
 TONES = {
     "Leaf": ([(0, (.075, .10, .022)), (.72, (.16, .18, .035)), (.93, (.36, .24, .04)), (1, (.40, .16, .03))], True, .45),
     "Gold": ([(0, (.14, .13, .020)), (.45, (.36, .24, .025)), (1, (.52, .33, .035))], True, .50),
-    "Needle": ([(0, (.012, .028, .014)), (1, (.045, .075, .030))], False, .25),
+    "Needle": ([(0, (.022, .044, .020)), (1, (.068, .110, .040))], False, .25),
     "Beard": ([(0, (.07, .085, .06)), (1, (.17, .19, .13))], False, .30),
     "Dead": ([(0, (.10, .045, .015)), (1, (.34, .17, .05))], True, .20),
     "Herb": ([(k / 11, colour) for k, colour in enumerate(HERBS)], False, .40),
 }
+# The wind before the game says anything, see Blow in breeze.py: a light breeze to the east-north-east.
+BLOW = (.18, .30, 0, 0)
+# How much stalks give way: by the material.
+STIFF = {"M_Grass": .55, "M_Blade": .35, "M_Plant": .16, "M_Herb": .30}
+# Up to how many metres things and plants are seen to move; what isn't named stands still and costs nothing more.
+SWAY = {"oak": 45, "birch": 45, "pine": 45, "sapling": 40, "hazel": 40, "bramble": 26, "young_tree": 45, "turf": 26, "turf_high": 32, "tuft": 22, "weed": 26, "fern": 26, "nettle": 26, "celandine": 16,
+        "blossom": 26, "heather": 22, "reed": 45, "spring_reed": 45, "shrub": 32, "barley": 45, "flax": 40, "herbs": 26, "poppy": 32, "woad": 32,
+        "madder": 32, "daisy": 16, "butterfly": 40, "dragonfly": 40, "firefly": 40}
+# Plants of FFGrowth.h that are animals in the air, and their materials.
+FLIES = {"butterfly": "Butterfly", "dragonfly": "Dragonfly", "firefly": "Firefly"}
 # How light the shaded corners of a leaf are.
 LOW = {"Herb": .25}
 # What stands for each sort of thing in the map, wherever the game draws its own land: shapes, the size

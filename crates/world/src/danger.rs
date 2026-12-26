@@ -36,7 +36,7 @@ wire_struct! {
     pub struct Alarm {
         pub minds: Minds,
         pub groups: BTreeMap<u32, Danger>,
-        /// The captains that have left something already.
+        /// The guards that have fallen once and left what they had.
         pub paid: BTreeSet<PlayerId>,
         /// What a chest of this round was worth on average when it began.
         pub chest: u64,
@@ -85,7 +85,7 @@ impl World {
         let late = left < self.number("expedition_danger_late_seconds", 480) * STEPS_PER_SECOND;
         let from =
             [("expedition_danger_1_chests", 2), ("expedition_danger_2_chests", 4), ("expedition_danger_3_chests", 7)]
-                .map(|(id, else_)| self.number(id, else_) * e.alarm.chest);
+                .map(|(id, else_)| self.number(id, else_));
         let pause = |level: u8| {
             let every = self.number("expedition_danger_hunt_seconds", 150) * STEPS_PER_SECOND;
             if level >= MOST_DANGER {
@@ -99,7 +99,9 @@ impl World {
         let (mut told, mut hunts) = (vec![], vec![]);
         for (group, (found, _, who)) in groups {
             let was = old.get(&group).copied().unwrap_or_default();
-            let mut level = from.iter().filter(|least| found >= **least && found > 0).count() as u8;
+            // a rich team finds richer things: what counts is how many chests of its own time they fill
+            let chest = self.chest_worth_for(who[0], e.alarm.chest);
+            let mut level = from.iter().filter(|least| found >= **least * chest && found > 0).count() as u8;
             if late && level > 0 {
                 level = (level + 1).min(MOST_DANGER);
             }
@@ -172,11 +174,6 @@ impl World {
             }
         }
         some
-    }
-
-    pub(crate) fn chest_worth(&self, chests: &crate::abbey::Chests) -> u64 {
-        let one = |s: &ff_api::Stack| u64::from(self.content.item(s.item).map_or(0, |i| i.value)) * u64::from(s.amount);
-        chests.values().map(one).sum::<u64>().div_ceil(chests.len().max(1) as u64)
     }
 
     /// Whether this can be the alarm of the round that the world holds.

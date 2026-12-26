@@ -185,7 +185,7 @@ fn a_full_bag_brings_hunters() {
     w.advance();
     assert_eq!(w.danger(ada), 0);
     walk(&mut w, ada, y.at(0, 200), false);
-    let chests: Vec<(EntityId, Stack)> = w.chests().map(|(id, _, s)| (id, s)).collect();
+    let chests: Vec<(EntityId, Stack)> = w.chests(ada, u64::MAX).map(|(id, _, s)| (id, s)).collect();
     for (entity, s) in chests.iter().take(8) {
         act_as(&mut w, ada, PlayerCommand::Take { entity: *entity, item: s.item, amount: s.amount });
     }

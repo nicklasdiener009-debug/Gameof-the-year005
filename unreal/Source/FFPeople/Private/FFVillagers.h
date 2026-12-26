@@ -97,6 +97,13 @@ namespace FFVillage
 		{5, 2, {{-8, -20.5}, {-4, -10}, {-2.51, -1.45}, {-10, -12}, {-13, -23.9}}},
 		{3, 1, {{14, 24}, {2.51, -1.45}, {12, 28.4}}},
 	};
+	/// In the evening one speaks for some breaths, then another: 2 for who speaks now, 1 for who listens.
+	inline int Talks(uint32_t Place, int Count, int Who, double Time)
+	{
+		const double Turn = std::floor(Time / 4.3);
+		return int(FFAnimal::Chance(Place, uint32_t(int64_t(Turn)), 50) * Count) == Who ? 2 : 1;
+	}
+
 	/// Not for the last of a place.
 	inline const Evening& EveningOf(Kinds Is, int Index) { return Is == Kinds::Town ? TownEvenings[Index] : VillageEvenings[Index]; }
 	static_assert(sizeof(VillageEvenings) / sizeof(Evening) + 1 == sizeof(VillageRounds) / sizeof(Round));
@@ -122,6 +129,7 @@ namespace FFVillage
 		double Since;   // the clock when that began
 		bool bWalks;
 		bool bGone = false; // no way there: not to be seen on this leg
+		bool bTalks = false; // stands with the others in the evening
 	};
 
 	/// Nothing built: straight there.
@@ -167,6 +175,44 @@ namespace FFVillage
 
 	/// Seconds to get up to speed, and to turn to where one goes next.
 	constexpr double Ramp = 0.5, Turns = 1.2;
+
+	/// What they wear over the worker's clothes, in the order of the models that AFFPeople loads.
+	enum class Folk : int { Hat, Straw, Headcloth, Coif, Hood, Cape, Shawl, Skirt, Basket, Bundle, Hair, Bun, Beard, LongBeard, Many };
+	/// Dyes of wool and linen; after them come the colours of hair.
+	constexpr int Dyes = 8, Hairs = 5;
+	struct Clothes
+	{
+		int Head, Back, Hips; // a `Folk`, or -1: the worker's cap, nothing, nothing
+		int Chin;             // a beard, or -1
+		bool bSoft;           // the other face, narrower and without the shadow of a beard
+		int Dye[4];           // of each of them
+		double Tall, Wide;    // against the worker
+	};
+
+	inline Clothes ClothesOf(uint32_t Place, uint32_t Who)
+	{
+		constexpr int Heads[] = {int(Folk::Hat), int(Folk::Headcloth), int(Folk::Hair), int(Folk::Hood), int(Folk::Bun), int(Folk::Straw), int(Folk::Coif), -1};
+		constexpr int Backs[] = {-1, int(Folk::Cape), int(Folk::Basket), int(Folk::Shawl), int(Folk::Bundle)};
+		Clothes Is;
+		// Eight and five have no common part, so nobody of one place is like another before the forty-first.
+		Is.Head = Heads[(Place + Who) % 8];
+		Is.Back = Backs[(Place * 3 + Who) % 5];
+		if (Is.Head == int(Folk::Hood) && Is.Back != int(Folk::Bundle)) { Is.Back = -1; }
+		const bool bSkirt = Is.Head == int(Folk::Headcloth) || Is.Head == int(Folk::Coif) || Is.Head == int(Folk::Bun) || (Is.Head == int(Folk::Hood) && Who % 2);
+		Is.Hips = bSkirt ? int(Folk::Skirt) : -1;
+		const bool bHair = Is.Head == int(Folk::Hair) || Is.Head == int(Folk::Bun);
+		Is.Dye[0] = bHair ? Dyes + int((Place + Who / 3) % Hairs) : int((Place + Who + Who / 8 * 3) % Dyes);
+		Is.Dye[1] = int((Place + Who * 3 + 2) % Dyes);
+		Is.Dye[2] = int((Place * 5 + Who * 5 + 5) % Dyes);
+		Is.bSoft = Is.Head == int(Folk::Headcloth) || Is.Head == int(Folk::Coif) || Is.Head == int(Folk::Bun);
+		constexpr int Chins[] = {int(Folk::Beard), -1, int(Folk::LongBeard)};
+		Is.Chin = Is.bSoft ? -1 : Chins[(Place + Who + Who / 3) % 3];
+		// The same colour as the hair, where that is seen.
+		Is.Dye[3] = bHair ? Is.Dye[0] : Dyes + int((Place * 2 + Who) % Hairs);
+		Is.Tall = (Is.bSoft ? 0.91 : 0.95) + 0.09 * FFAnimal::Chance(Place, Who, 40);
+		Is.Wide = (Is.bSoft ? 0.89 : 0.95) + 0.11 * FFAnimal::Chance(Place, Who, 41);
+		return Is;
+	}
 
 	inline double SpeedOf(uint32_t Place, uint32_t Who) { return 0.9 + 0.4 * FFAnimal::Chance(Place, Who, 1); }
 
@@ -360,7 +406,7 @@ namespace FFVillage
 			// Looking now at this one, now at that one.
 			const double Calm = FFAnimal::Smooth(Comes, Comes + 4.0, Time) * (1.0 - FFAnimal::Smooth(Goes - 4.0, Goes, Time));
 			const double Look = 0.5 * std::sin(Time * 0.37 + Who * 2.1) * std::sin(Time * 0.11 + Who) * Calm;
-			return {There.back().East, There.back().North, Middle + Look, Busy::Nothing, Comes, false};
+			return {There.back().East, There.back().North, Middle + Look, Busy::Nothing, Comes, false, false, true};
 		}
 		if (Time < Goes + Lasts(Home))
 		{

@@ -5,6 +5,7 @@
 use crate::{Client, MachineState, Shape};
 use ff_api::{BuildKind, EntityId};
 use ff_content::{ItemId, Machine, MachineKind, TransportKind};
+use ff_factory::MachineLook;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// So many things are looked at to find one maker or taker, and so many steps are followed.
@@ -70,7 +71,19 @@ fn stopped(state: MachineState) -> bool {
     !matches!(state, MachineState::Rests | MachineState::Runs | MachineState::Slowed)
 }
 
+/// Whether any of these lies in it.
+fn holds(look: &MachineLook, items: &[ItemId]) -> bool {
+    let mut found = false;
+    look.inside(|item, amount| found |= amount > 0 && items.contains(&item));
+    found
+}
+
 impl Client {
+    /// What a machine does, without all that [`Self::machine`] tells besides.
+    fn glimpse(&self, entity: EntityId) -> Option<MachineLook<'_>> {
+        self.factory(entity)?.0.glimpse(&self.view.content, entity)
+    }
+
     /// Why this stands still. `None` when it doesn't, or can't be seen.
     pub fn why(&self, entity: EntityId, known: &mut Traces) -> Option<Why> {
         let mut chain = vec![self.stands(entity)?];
@@ -113,7 +126,7 @@ impl Client {
     }
 
     fn stands(&self, entity: EntityId) -> Option<Stands> {
-        let view = self.machine(entity).filter(|v| stopped(v.state))?;
+        let view = self.glimpse(entity).filter(|v| stopped(v.state))?;
         Some(Stands { entity, state: view.state, about: view.about })
     }
 
@@ -130,9 +143,7 @@ impl Client {
             return vec![item];
         }
         let Some(machine) = self.kind_of(s.entity) else { return vec![] };
-        let has = |item: ItemId| {
-            self.machine(s.entity).is_some_and(|v| v.inside.iter().any(|i| i.item == item && i.amount > 0))
-        };
+        let has = |item: ItemId| self.glimpse(s.entity).is_some_and(|look| holds(&look, &[item]));
         // With fuel inside it is the second supply that is missing, such as water.
         if machine.fuels.iter().any(|f| has(f.item)) {
             machine.needs.iter().map(|n| n.0).filter(|i| !has(*i)).collect()
@@ -143,7 +154,7 @@ impl Client {
 
     /// What lies at the end of a belt to this machine and will never go in.
     fn wrong_goods(&self, entity: EntityId) -> Option<ItemId> {
-        let (machine, recipe) = (self.kind_of(entity)?, self.machine(entity)?.recipe);
+        let (machine, recipe) = (self.kind_of(entity)?, self.glimpse(entity)?.recipe);
         let (factory, _) = self.factory(entity)?;
         let lines = self.building().removal(entity).into_iter().skip(1);
         let mut arrived = lines.filter_map(|line| {
@@ -169,7 +180,7 @@ impl Client {
                 if seen.len() >= MOST_SEEN || !seen.insert(next) {
                     continue;
                 }
-                let Some(view) = self.machine(next) else { continue };
+                let Some(view) = self.glimpse(next) else { continue };
                 let Some(machine) = self.kind_of(next) else {
                     // A clutch that is open lets no force through, a pump that stands no liquid, and
                     // what no exit of a sorter is for holds up all that comes behind it.
@@ -198,7 +209,7 @@ impl Client {
                     }
                     Way::Makers => {
                         if machine.kind == MachineKind::Storage {
-                            if view.inside.iter().any(|s| s.amount > 0 && items.contains(&s.item)) {
+                            if holds(&view, items) {
                                 return Found::End(Beginning::TooLittle(next));
                             }
                             open.push_back(next);

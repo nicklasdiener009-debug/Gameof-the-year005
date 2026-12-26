@@ -5,6 +5,7 @@
 #include "FFPeople.h"
 #include "FFPersonBody.h"
 #include "FFPersonPose.h"
+#include "FFVillagers.h"
 
 DECLARE_LOG_CATEGORY_EXTERN(LogFFPeople, Log, All);
 
@@ -33,6 +34,10 @@ struct AFFPeople::FPerson
 	float Waited = 0.f;
 	float Here = 0.f;
 	bool bStillThere = true;
+	/// Somebody of a village: what they wear, how tall they are, and whether they look at somebody who came near.
+	TOptional<FFVillage::Clothes> Wears;
+	double Tall = 1.0, Wide = 1.0;
+	bool bMeets = false;
 };
 
 /// What the pieces of this module share and Unreal need not know. The poses keep pointing at Moves, so it never moves.
@@ -59,6 +64,9 @@ struct AFFPeople::FInside
 	bool bMountsKnown = false;
 	/// The villages and the town, where villagers walk.
 	TArray<FfSettlement> Places;
+	/// Where each villager is shown beside their way, when that was worked out, and whether they talk (`FFVillage::Talks`).
+	struct FBeside { FFAnimal::Aside Way; double Then = 0.0; int32 Talks = 0; };
+	TMap<uint32, FBeside> Beside;
 	bool bPlacesKnown = false;
 
 	FFFPersonSuit ArmsSuit;
