@@ -179,7 +179,11 @@ impl Drawing {
             (metres(&p.pos), holds)
         });
         let fitted = client.fitted().map(|(at, item, n)| (metres(&at), vec![(u32::from(item.0), n)]));
-        self.scene.loose(heaps.chain(fitted));
+        // Logs in a river, as far as anyone makes out a log.
+        let near = |at: &[f32; 3]| (at[0] - x).hypot(at[2] - z) < 250.0;
+        let floating = client.floating().filter(|(at, _)| near(at));
+        let floating = floating.map(|([x, y, z], item)| (Vec3::new(x, y, z), vec![(u32::from(item.0), 1)]));
+        self.scene.loose(heaps.chain(fitted).chain(floating));
         self.table.fill(&mut self.scene, self.now);
         self.table.clock = wrapped(self.now) as f32;
         &self.table

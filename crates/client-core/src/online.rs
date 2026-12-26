@@ -3,6 +3,7 @@
 
 use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
+use crate::floating::Drift;
 use crate::mirror::Mirror;
 use crate::times::Times;
 use crate::view::{
@@ -878,6 +879,16 @@ impl Online {
                     self.impossible(view);
                 }
             }
+            ServerMessage::Drifts { list } => {
+                let known = |d: &ff_protocol::DriftSeen| {
+                    view.content.item(d.item).is_some() && view.in_the_world(d.from) && view.in_the_world(d.to)
+                };
+                if !list.iter().all(known) {
+                    return self.impossible(view);
+                }
+                let before = std::mem::take(&mut view.drifts);
+                view.drifts = Drift::all(list, &before, &view.land);
+            }
             ServerMessage::Game { step, list } => {
                 // It doesn't wait for the others and can be here before `Welcome`.
                 if self.phase != Phase::Playing || step.abs_diff(self.times.last()) > MOST_JUMP {
@@ -1008,6 +1019,7 @@ impl Online {
         view.offers.clear();
         view.parcels.clear();
         view.outlines.clear();
+        view.drifts.clear();
         view.finds.clear();
         view.searched.clear();
         view.searching = None;

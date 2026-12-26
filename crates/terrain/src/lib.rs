@@ -14,6 +14,7 @@ pub use pack::{Pack, PackDeposit, Place, Site};
 use ff_api::{Box3, BuildKind, DepositId, Ground, SiteId, Solids, TeamId};
 use ff_base::{Bad, Pos, StateHash};
 use ff_content::{Content, ResourceId};
+use std::collections::{BTreeMap, VecDeque};
 
 /// The foundations of the great clock: half the width east and north, the height over the
 /// ground at their middle, and how far they reach down, so that no hollow shows under them.
@@ -31,6 +32,11 @@ pub struct OrePlace {
 
 /// Rivers are looked at on points this far apart.
 pub const RIVER_GRID_MM: i32 = 4000;
+
+/// So many points of a river are looked at.
+const MOST_LOOKED: usize = 12_000;
+/// The level of a river is only told in steps, so this much above the lowest point so far is still not up.
+const LEVEL_MM: i32 = 60;
 
 /// The point of the river grid at a place.
 pub fn river_point(at: Pos) -> (i32, i32) {
@@ -189,6 +195,37 @@ impl Map {
     /// How high the water stands at a point of the river grid.
     pub fn river_level(&self, (x, z): (i32, i32)) -> Option<i32> {
         self.pack.land.water(x.checked_mul(RIVER_GRID_MM)?, z.checked_mul(RIVER_GRID_MM)?)
+    }
+
+    /// The way of the water from the river beside this place to the first point that `ends` it, over neighbouring
+    /// points of the grid. Water runs level or down, never up. Always the same for the same land.
+    pub fn down_river(&self, from: Pos, ends: impl Fn((i32, i32)) -> bool) -> Option<Vec<(i32, i32)>> {
+        // The nearest water, so that a place between two streams always means the same one.
+        let (x, z) = river_point(from);
+        let start = river_points(from).filter(|s| self.river_level(*s).is_some());
+        let start = start.min_by_key(|s| ((s.0 - x).abs() + (s.1 - z).abs(), *s))?;
+        // Each known point with the one before it.
+        let mut known = BTreeMap::from([(start, start)]);
+        let mut open = VecDeque::from([(start, i32::MAX)]);
+        while let Some((here, lowest)) = open.pop_front() {
+            if ends(here) {
+                let before = |p: &(i32, i32)| known.get(p).copied().filter(|b| b != p);
+                let mut way: Vec<_> = std::iter::successors(Some(here), before).collect();
+                way.reverse();
+                return Some(way);
+            }
+            let Some(now) = self.river_level(here).filter(|_| known.len() < MOST_LOOKED) else { continue };
+            let lowest = lowest.min(now);
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let next = (here.0 + dx, here.1 + dz);
+                let down = self.river_level(next).is_some_and(|l| l <= lowest.saturating_add(LEVEL_MM));
+                if down && !known.contains_key(&next) {
+                    known.insert(next, here);
+                    open.push_back((next, lowest));
+                }
+            }
+        }
+        None
     }
 
     pub fn deposits(&self) -> impl Iterator<Item = (DepositId, &OrePlace)> {

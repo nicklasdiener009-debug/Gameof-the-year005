@@ -90,8 +90,20 @@ fn water_works_for_two() {
     let logs = s.players[ada].has("oak_log");
     assert!(logs > 0);
     s.act(ada, PlayerCommand::Release { entity: slide });
+    // Both see them come down the river, on the water.
+    s.until(10, "floating logs", |s| [ada, bob].iter().all(|p| s.players[*p].client.floating().count() > 1));
+    let ([x, y, z], item) = s.players[bob].client.floating().next().unwrap();
+    assert_eq!(item, s.players[bob].item("oak_log"));
+    assert!((y - start.y as f32 / 1000.0 - 0.4).abs() < 0.4 && river((x * 1000.0) as i32, (z * 1000.0) as i32));
+    // Without the slide they float on where they are.
+    let before = s.players[bob].client.floating().next().unwrap().0;
+    s.act(ada, PlayerCommand::Remove { entity: slide });
+    s.until(10, "no slide", |s| s.players[bob].client.building().get(slide).is_none());
+    let after = s.players[bob].client.floating().next().unwrap().0;
+    assert!((after[0] - before[0]).hypot(after[2] - before[2]) < 5.0, "{before:?} {after:?}");
     s.until(60, "the logs at the boom", |s| s.players[bob].client.parcels().len() == 1);
     assert_eq!(s.players[bob].client.parcels().values().next().unwrap().items[0].1, logs);
+    s.until(5, "an empty river", |s| [ada, bob].iter().all(|p| s.players[*p].client.floating().count() == 0));
     let landed = |s: &Stage, who| heard(s, who).iter().any(|v| matches!(v, VeinSign::Landed { .. }));
     s.until(10, "word of it", |s| landed(s, ada) && landed(s, bob));
 

@@ -11,11 +11,11 @@ use ff_building::Built;
 use ff_content::ItemId;
 use ff_players::Player;
 use ff_protocol::{
-    Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
+    Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, DriftSeen, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
     OfferSeen, OrderNews, OutlineSeen, OwnBody, ParcelSeen, Placed, RaidAttack, RaidLoot, RaidNews, RaidReport,
     RaidSight, Ride, RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen,
-    BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_IN_POCKET, MOST_STORES,
+    BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_DRIFTS, MOST_GAME, MOST_IN_POCKET, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -206,6 +206,8 @@ pub struct Guest {
     parcels: BTreeMap<EntityId, ParcelSeen>,
     /// What its team is raising, as it was told.
     outlines: BTreeMap<EntityId, OutlineSeen>,
+    /// The logs of its team in the rivers, as it was told.
+    drifts: Vec<DriftSeen>,
     /// Its team's carts and routes have been told, so from now on only what is new.
     knows_carts: bool,
     /// The barter offers last told.
@@ -491,6 +493,7 @@ impl Guest {
             bodies: BTreeMap::new(),
             parcels: BTreeMap::new(),
             outlines: BTreeMap::new(),
+            drifts: Vec::new(),
             knows_carts: false,
             offers: Vec::new(),
             carts: BTreeMap::new(),
@@ -687,6 +690,7 @@ impl Guest {
         self.look_at_mounts(game, me, tick, &mut out);
         self.look_at_parcels(game, me, &mut out);
         self.look_at_outlines(game, me, &mut out);
+        self.look_at_drifts(game, &mut out);
         self.look_at_carts(game, me, news, tick, &mut out);
         self.look_at_offers(game, &mut out);
         if tick.is_multiple_of(GAME_EVERY_TICKS) {
@@ -1029,6 +1033,30 @@ impl Guest {
             self.outlines.insert(entity, seen);
         }
         out.extend(ServerMessage::outlines(new, before.into_keys().collect()));
+    }
+
+    /// The own team's logs in the rivers, each load once with its whole way.
+    fn look_at_drifts(&mut self, game: &Game, out: &mut Vec<ServerMessage>) {
+        let all = game.world.drifts();
+        if all.is_empty() && self.drifts.is_empty() {
+            return;
+        }
+        let own = all.iter().filter(|d| d.team == self.team).map(|d| {
+            let slide = match game.world.building().get(d.slide).map(|b| &b.shape) {
+                Some(ff_building::Shape::Block { pos, .. }) => *pos,
+                // Taken down since: they still float where they were seen.
+                _ => {
+                    let told = |t: &&DriftSeen| (t.to, t.item, t.there) == (d.to, d.item, d.there);
+                    self.drifts.iter().find(told).map_or(d.to, |t| t.from)
+                }
+            };
+            DriftSeen { from: slide, to: d.to, item: d.item, amount: d.amount, there: d.there }
+        });
+        let own: Vec<DriftSeen> = own.take(MOST_DRIFTS).collect();
+        if own != self.drifts {
+            out.push(ServerMessage::Drifts { list: own.clone() });
+            self.drifts = own;
+        }
     }
 
     /// Horse carts on routes. A cart on the road is told once, with the whole trip; others

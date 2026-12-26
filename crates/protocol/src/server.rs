@@ -15,6 +15,8 @@ const LIST_BYTES: usize = 64 * 1024;
 /// Three of every kind of piece there is.
 const MOST_PIECES: usize = 48;
 const MOST_ENTRIES: usize = 4096;
+/// Loads of logs of one team in the rivers: a hundred, and all sorts of the last one.
+pub const MOST_DRIFTS: usize = 256;
 const MOST_BODIES: usize = 128;
 /// A road has at most 16 points between two yards.
 const MOST_WAY: usize = 18;
@@ -171,6 +173,8 @@ messages! {
         /// What the own team is raising, in sight: what is new or had something fitted, and what stands now or was
         /// taken away.
         62 Outlines { list: Vec<OutlineSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// All logs of the own team in the rivers, whenever that changes.
+        63 Drifts { list: Vec<DriftSeen> } Reliable 16 * 1024;
         /// What somebody says, as in `ClientMessage::Voice`. `here`: on the same map, so `player` is one of
         /// the bodies there; else it is only a number to tell them apart by. `name` comes with the first ones and then now and again, else it is empty.
         60 Voice { player: PlayerId, here: bool, mate: bool, number: u16, name: String, sound: Vec<u8> } Lossy 320;
@@ -420,6 +424,20 @@ wire_struct! {
         pub place: MountPlace,
         /// Item and amount, in rising order. Only for those who may open it.
         pub luggage: Option<Vec<(ItemId, u32)>>,
+    }
+}
+
+wire_struct! {
+    /// Logs on their way down a river.
+    pub struct DriftSeen {
+        /// The slide where they were let go, or the boom if that slide is gone.
+        pub from: Pos,
+        /// The boom that catches them.
+        pub to: Pos,
+        pub item: ItemId,
+        pub amount: u32,
+        /// The step in which they get there. After it they wait at the boom.
+        pub there: u64,
     }
 }
 
@@ -903,6 +921,7 @@ impl ServerMessage {
             Self::Outlines { list, gone } => {
                 list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(|o| o.fitted.len() <= MOST_ENTRIES)
             }
+            Self::Drifts { list } => list.len() <= MOST_DRIFTS,
             Self::TradeOffers { list } => list.len() <= MOST_ENTRIES,
             Self::Rides { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|m| m.health_pct <= 100),
             Self::Events { list } => {

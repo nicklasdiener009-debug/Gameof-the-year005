@@ -8,13 +8,8 @@ use ff_api::{BuildKind, EntityId, Refusal, TeamId, VeinSign};
 use ff_base::{wire_struct, Pos, STEPS_PER_SECOND};
 use ff_building::Shape;
 use ff_content::{Amounts, Form, ItemId};
-use ff_terrain::{river_point, river_points, RIVER_GRID_MM};
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
-
-/// So many points of the river are looked at.
-const MOST_LOOKED: usize = 12_000;
-/// The level of a river is only told in steps, so this much above the lowest point so far is still not up.
-const LEVEL_MM: i32 = 60;
+use ff_terrain::{river_points, RIVER_GRID_MM};
+use std::collections::{BTreeMap, BTreeSet};
 
 wire_struct! {
     /// Logs on their way.
@@ -121,27 +116,8 @@ impl World {
         if booms.is_empty() {
             return None;
         }
-        // The nearest water, so that a slide between two streams always means the same one.
-        let (x, z) = river_point(from);
-        let start = river_points(from).filter(|s| self.map.river_level(*s).is_some());
-        let start = start.min_by_key(|s| ((s.0 - x).abs() + (s.1 - z).abs(), *s))?;
-        let mut known = BTreeSet::from([start]);
-        let mut open = VecDeque::from([(start, 0u64, i32::MAX)]);
-        while let Some((here, steps, lowest)) = open.pop_front() {
-            if let Some((boom, pos)) = booms.get(&here) {
-                return Some((*boom, *pos, steps * RIVER_GRID_MM as u64));
-            }
-            let Some(now) = self.map.river_level(here).filter(|_| known.len() < MOST_LOOKED) else { continue };
-            let lowest = lowest.min(now);
-            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let next = (here.0 + dx, here.1 + dz);
-                if self.map.river_level(next).is_some_and(|l| l <= lowest.saturating_add(LEVEL_MM))
-                    && known.insert(next)
-                {
-                    open.push_back((next, steps + 1, lowest));
-                }
-            }
-        }
-        None
+        let way = self.map.down_river(from, |here| booms.contains_key(&here))?;
+        let (boom, pos) = booms.get(way.last()?)?;
+        Some((*boom, *pos, (way.len() as u64 - 1) * RIVER_GRID_MM as u64))
     }
 }

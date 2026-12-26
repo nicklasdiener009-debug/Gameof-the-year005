@@ -15,6 +15,7 @@ mod catalogue;
 mod doings;
 mod feel;
 mod fights;
+mod floating;
 mod grip;
 mod hands;
 mod land;
@@ -821,6 +822,14 @@ impl Client {
                 Some((Pos { x: space.low.x + (space.high.x - space.low.x) / many * i, ..o.pos }, item, n))
             })
         })
+    }
+
+    /// The own team's logs in the rivers: where each piece of a load floats now, in metres, and what it is.
+    pub fn floating(&self) -> impl Iterator<Item = ([f32; 3], ItemId)> + '_ {
+        let (tick, part) = self.moment();
+        let step = (tick as f64 + f64::from(part)) * ff_base::STEPS_PER_TICK as f64;
+        let speed = self.content().balance.get("drift_mm_s").copied().unwrap_or(2500);
+        self.view.drifts.iter().flat_map(move |d| d.pieces(step, speed as f64))
     }
 
     /// The own team's parcels in sight. `PlayerCommand::Take` empties them.

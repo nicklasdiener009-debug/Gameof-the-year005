@@ -505,6 +505,19 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![62, 1, 7, 1, 4, 2, 1, 4, 3, 1, 3, 50, 1, 6],
         ),
         (
+            Drifts {
+                list: vec![DriftSeen {
+                    from: Pos::new(1, -1, 2),
+                    to: Pos::new(1, 0, 0),
+                    item: ItemId(3),
+                    amount: 50,
+                    there: 200,
+                }],
+            },
+            Reliable,
+            vec![63, 1, 2, 1, 4, 2, 0, 0, 3, 50, 200, 1],
+        ),
+        (
             Voice { player: PlayerId(4), here: true, mate: false, number: 2, name: "a".into(), sound: vec![9] },
             Lossy,
             vec![60, 4, 1, 0, 2, 1, 97, 1, 9],

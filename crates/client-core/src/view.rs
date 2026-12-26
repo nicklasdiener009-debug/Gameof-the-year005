@@ -1,6 +1,7 @@
 //! What the engine reads: filled by a server connection or by the made-up land.
 
 use crate::fights::{Health, Sword};
+use crate::floating::Drift;
 use crate::hands::Hands;
 use crate::near::{around, Index};
 use crate::walker::Walker;
@@ -378,6 +379,7 @@ pub struct View {
     /// Those of the own team in sight.
     pub parcels: BTreeMap<EntityId, Parcel>,
     pub outlines: BTreeMap<EntityId, Outline>,
+    pub drifts: Vec<Drift>,
     /// On the made-up land without a server, where everything is set up at once.
     pub alone: bool,
     /// The old machines the team has learned from, by x and z.
@@ -462,6 +464,7 @@ impl View {
             offers: BTreeMap::new(),
             parcels: BTreeMap::new(),
             outlines: BTreeMap::new(),
+            drifts: vec![],
             alone: false,
             searched: BTreeSet::new(),
             searching: None,
@@ -511,6 +514,7 @@ impl View {
         self.treating = None;
         self.parcels = fresh.parcels;
         self.outlines = fresh.outlines;
+        self.drifts = fresh.drifts;
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
         self.empty_chests.clear();
