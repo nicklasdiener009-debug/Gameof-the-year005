@@ -10,6 +10,7 @@ Only sums, products and square roots, so that every computer makes the same land
 """
 import numpy as np
 from scipy.ndimage import distance_transform_edt
+from scipy.spatial import cKDTree
 
 import pack
 
@@ -17,6 +18,7 @@ FROM = 2560             # metres from the middle where the mountains begin, more
 FOOT, WALL = .70, 1.0  # how steep a slope is below, and how much more it is where the rock is bare
 BARE = 125, 290         # heights between which grass slopes turn into rock
 RAIN = 6000             # square metres from which on water cuts the slope down
+BLOCKS = (26, 3.8), (10, 1.6), (5, .6)     # how large the blocks of broken rock are, and how far they stand out
 SHELF = {"place": 30, "vein": 18}
 
 
@@ -130,4 +132,25 @@ def layers(h, where, noise, cell):
         at = h / tall + (.5 * lean + .2 * noise(80) + .1 * noise(20)) * min(1, tall / 16)
         whole = np.floor(at)
         h = h + (smooth(.45, .95, at - whole) - (at - whole)) * tall * rock * part * smooth(-.8, .4, noise(140))
-    return h + where * (.25 * noise(28) + .10 * noise(10))
+    h = h + where * (.25 * noise(28) + .10 * noise(10))
+    gz, gx = np.gradient(pack.gaussian_filter(h, 2), cell)
+    rock = smooth(.7, 1.05, pack.hypot(gx, gz)) * where
+    for size, out in BLOCKS:
+        h = broken(h, size, out, rock, noise.rng, cell)
+    return h
+
+
+def broken(h, size, out, rock, rng, cell):
+    """Rock splits along cracks: each block stands a little higher or lower than the next, and leans its own way."""
+    many = len(h) * cell // size + 2
+    middle = (np.stack(np.meshgrid(np.arange(many), np.arange(many), indexing="ij"), -1) + rng.uniform(.05, .95, (many, many, 2))).reshape(-1, 2) * size
+    up, lean = rng.uniform(-out, out, len(middle)), rng.uniform(-.35, .35, (len(middle), 2))
+    squares = np.flatnonzero(rock > .02)
+    at = np.stack(np.divmod(squares, len(h)), 1) * float(cell)
+    far, near = cKDTree(middle).query(at, k=2)
+    own = near[:, 0]
+    crack = 1 - np.clip((far[:, 1] - far[:, 0]) / (size * .12), 0, 1)
+    off = at - middle[own]
+    h = h.ravel().copy()
+    h[squares] += (up[own] + off[:, 0] * lean[own, 0] + off[:, 1] * lean[own, 1] - .35 * out * crack) * rock.ravel()[squares]
+    return h.reshape(rock.shape)

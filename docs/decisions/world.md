@@ -126,8 +126,11 @@ already when somebody comes near doesn't fall again. Not seen in the running gam
 **2026-12-26, mountains are cut by water.** The rim was one smooth rise with noise on it: from the first yard a grey
 bulge, and no picture on it could help. `world/mountains.py` now works out the land that rain would leave: each
 square drains to its lowest neighbour, more water means a flatter bed, and bare rock holds steeper than grass. That
-gives branching valleys, ridges, peaks up to 538 m and walls that break in layers. Roads, rivers and building land
-keep their height; caves, camps and ore get a shelf where they come to lie. Every place is still reached on foot.
+gives branching valleys, ridges, peaks up to 540 m and walls that break in layers. Roads, rivers and building land
+keep their height; caves, camps and ore get a shelf where they come to lie. Walls split into blocks of 26, 10 and
+5 m, in the land itself, so it costs nothing to draw. Every place is still reached on foot; on such broken ground the
+builder now tells getting in (a little too easily) from getting out (a little too hard), and also takes away trees
+that close the only way to a place.
 Rock has stronger bands and two colours of stone, snow lies on the ledges from about 225 m (in the material, by height
 and slope), and trees end between 225 and 285 m. Only sums, products and square roots, so that the land is the same
 on every computer. Not taken: more noise on the old rise, and large single rocks to hide it.
