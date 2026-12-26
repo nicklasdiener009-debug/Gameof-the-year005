@@ -766,12 +766,14 @@ impl Client {
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
         use PlayerCommand::{
             AssignCart, CallHorse, Draw, Equip, Fight, Forge, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe,
+            UseSkill,
         };
         let needs_server = matches!(
             command,
             SetRoute { .. }
                 | AssignCart { .. }
                 | CallHorse {}
+                | UseSkill {}
                 | OfferTrade { .. }
                 | RobCart { .. }
                 | RobStore { .. }
@@ -934,6 +936,11 @@ impl Client {
     /// The places the own team points at right now.
     pub fn points(&self) -> &[Point] {
         &self.view.talk.points
+    }
+
+    /// The own skills that rest, by number, with the microseconds left.
+    pub fn rests(&self) -> &BTreeMap<u8, u64> {
+        &self.view.talk.rests
     }
 
     /// The maker's mark on what a team makes, 1 to `ff_api::CRESTS`.

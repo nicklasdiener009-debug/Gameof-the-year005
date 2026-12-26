@@ -318,10 +318,27 @@ impl Raids {
         Ok(damage)
     }
 
+    /// Walls that bear the marks of blows but still stand, in rising order for each raid.
+    pub fn damaged(&self) -> impl Iterator<Item = EntityId> + '_ {
+        let hurt = |r: &'_ Raid| -> Vec<EntityId> {
+            r.walls.iter().filter(|(w, d)| **d > 0 && !r.broken.contains(w)).map(|(w, _)| *w).collect()
+        };
+        self.raids.values().flat_map(hurt)
+    }
+
     /// The wall is whole again. The entry stays, so that the next blow is not told as a new
     /// attack.
     pub fn mended(&mut self, wall: EntityId) {
         self.raids.values_mut().filter_map(|r| r.walls.get_mut(&wall)).for_each(|damage| *damage = 0);
+    }
+
+    /// A broken wall was raised again while the raid goes on. It can be broken anew.
+    pub fn raised(&mut self, wall: EntityId) {
+        for raid in self.raids.values_mut() {
+            if raid.broken.remove(&wall) {
+                raid.walls.insert(wall, 0);
+            }
+        }
     }
 
     /// True while a wall lies open. Raiders and defenders can walk through.

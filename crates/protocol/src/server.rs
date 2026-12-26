@@ -588,6 +588,10 @@ wire_struct! {
         /// What was eaten, and the minutes it still lasts.
         pub meal: Option<(ItemId, u16)>,
         pub drink: Option<(ItemId, u16)>,
+        /// The numbers of the skills they have, rising.
+        pub skills: Vec<u8>,
+        /// For each branch the rank, and the tenths of the way to the next one. Empty: no practice yet.
+        pub ranks: Vec<(u8, u8)>,
     }
 }
 
@@ -917,7 +921,7 @@ impl ServerMessage {
                         .all(|c| c.bonus <= 4 && c.missing.len() <= MOST_WANTED && c.drawings.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.clocks.iter().map(|c| c.clock))
                     && news.folk.len() <= MOST_WANTED
-                    && news.folk.iter().all(|f| f.trades.len() <= 2)
+                    && (news.folk.iter()).all(|f| f.trades.len() <= 2 && f.skills.len() <= 250 && f.ranks.len() <= 5)
                     && crate::kinds::rising(news.folk.iter().map(|f| f.player))
                     && news.guilds.len() <= MOST_WANTED
                     && crate::kinds::rising(news.guilds.iter().map(|g| g.0))

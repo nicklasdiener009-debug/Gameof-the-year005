@@ -33,6 +33,7 @@ mod round_plan;
 mod rounds;
 pub mod settings;
 pub mod sheet;
+pub mod skills;
 mod smith;
 pub mod stage;
 pub mod start;

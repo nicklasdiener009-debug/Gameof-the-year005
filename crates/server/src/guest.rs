@@ -428,8 +428,14 @@ fn folk_news(world: &ff_world::World, team: TeamId) -> Vec<FolkNews> {
     };
     (world.players().all().filter(|(_, p)| p.team == team))
         .filter_map(|(player, _)| {
-            let f = world.folk(player)?;
-            Some(FolkNews { player, trades: f.trades.clone(), meal: minutes(f.meal), drink: minutes(f.drink) })
+            let (folk, learner) = (world.folk(player), world.learner(player));
+            if folk.is_none() && learner.is_none() {
+                return None;
+            }
+            let f = folk.cloned().unwrap_or_default();
+            let (skills, practice) = learner.map(|l| (l.skills.clone(), &l.practice[..])).unwrap_or_default();
+            let ranks = practice.iter().map(|p| world.content().skill_rank(*p)).collect();
+            Some(FolkNews { player, trades: f.trades, meal: minutes(f.meal), drink: minutes(f.drink), skills, ranks })
         })
         .collect()
 }
@@ -584,8 +590,8 @@ impl Guest {
         if !(tick + u64::from(self.player.0)).is_multiple_of(MATES_EVERY_TICKS) {
             return;
         }
-        if let Some((kind, pos)) = world.tracks(self.player) {
-            out.push(ServerMessage::Pointed { player: self.player, name: format!("{kind} tracks"), pos });
+        if let Some((name, pos)) = world.senses(self.player) {
+            out.push(ServerMessage::Pointed { player: self.player, name, pos });
         }
         let others = world.players().all().filter(|(id, p)| *id != self.player && p.team == self.team && p.here);
         let list: Vec<Mate> = others

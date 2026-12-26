@@ -107,6 +107,7 @@ impl Doing {
             | StopCrafting {}
             | SetCrest { .. }
             | ChooseTrades { .. }
+            | SetSkill { .. }
             | Eat { .. }
             | Treat { .. }
             | GiveForUnlock { .. }
@@ -120,6 +121,7 @@ impl Doing {
             | Mount { .. }
             | Dismount {}
             | CallHorse {}
+            | UseSkill {}
             | ChooseGuild { .. }
             // Fighters are told apart, with their swords.
             | Draw {}
