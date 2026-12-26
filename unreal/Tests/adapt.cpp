@@ -72,6 +72,12 @@ int main()
 	A.Begin(65);
 	CHECK(!A.Fit(3200));
 	A.Width = FFAdapt::Usual;
+	// The number of pixels that a player chose stays, on every window.
+	A.Begin(80, 2, 0, true);
+	CHECK(!A.Fit(3200));
+	for (int i = 0; i < 40; ++i) A.Second(40.f);
+	CHECK(A.Eased == 2 && A.Now == 80);
+	A.Width = FFAdapt::Usual;
 	// Without a measurement nothing happens.
 	for (int i = 0; i < 60; ++i) CHECK(!A.Second(0.f));
 	return 0;

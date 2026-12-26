@@ -25,8 +25,10 @@ struct FFAdapt
 	int Eased = 0;
 
 	/// OnFine: how many pixels wide the picture is drawn for a fine screen before it is scaled up; 0: Percent there too.
-	void Begin(float Percent, int Steps = 0, float OnFine = 0.f)
+	/// bFixed: the player chose the number of pixels, so only detail may go.
+	void Begin(float Percent, int Steps = 0, float OnFine = 0.f, bool bFixed = false)
 	{
+		bKept = bFixed;
 		Whole = Percent;
 		Drawn = OnFine;
 		Wanted = Now = Share();
@@ -67,7 +69,7 @@ struct FFAdapt
 			--Start;
 			return false;
 		}
-		const float Low = std::min(Wanted, Whole * Least * std::min(1.f, Usual / std::max(Width, 1.f)));
+		const float Low = bKept ? Wanted : std::min(Wanted, Whole * Least * std::min(1.f, Usual / std::max(Width, 1.f)));
 		SlowFor = Chip > Slow ? SlowFor + 1 : 0;
 		if (SlowFor >= Sure && (Eased < Most || Now > Low))
 		{
@@ -121,5 +123,5 @@ private:
 
 	float Whole = 100.f, Drawn = 0.f;
 	int Most = 0, Quiet = 0, Wait = Calm, Failed = Patience, Start = 0, SlowFor = 0;
-	bool bRaised = false;
+	bool bRaised = false, bKept = false;
 };

@@ -975,3 +975,32 @@ fn the_team_page_shows_who_is_here_and_lets_a_friend_in() {
     let members = p.door.ask(&json!({"ask": "team"}))["members"].clone();
     assert_eq!(members[1]["trades"], json!(["Porter", "Rider"]), "by their names");
 }
+
+#[test]
+fn the_graphics_page_turns_one_thing_at_a_time() {
+    let mut p = Player::new();
+    for (what, to) in [("fullscreen", json!(false)), ("window", json!("1600 x 900")), ("vsync", json!(true))] {
+        p.menus.settings.insert(what.into(), to);
+    }
+    p.menus.settings.insert("windows".into(), json!(["1280 x 720", "1600 x 900", "1920 x 1080"]));
+    for (what, to) in [("quality", -1), ("shadows", -1), ("drawn", 0), ("cap", 60)] {
+        p.menus.settings.insert(what.into(), json!(to));
+    }
+    p.open(Screen::Settings);
+    p.click("Graphics");
+    assert!(p.menus.place_of("Plants").is_none(), "nobody passed it in");
+    let mut set = |words: &str, what: &str, to: serde_json::Value| {
+        p.click(words);
+        assert_eq!(p.wants(), vec![Want::Set { what: what.into(), to }]);
+    };
+    set("Window size: on", "window", json!("1920 x 1080"));
+    set("Shadows: on", "shadows", json!(0));
+    set("Shadows: on", "shadows", json!(1));
+    set("Render scale: on", "drawn", json!(30));
+    set("Render scale: back", "drawn", json!(0));
+    set("Frame limit: on", "cap", json!(75));
+    set("VSync", "vsync", json!(false));
+    set("Usual picture", "usual_picture", json!(true));
+    p.click("Back");
+    assert!(p.menus.place_of("Leave the game").is_some());
+}

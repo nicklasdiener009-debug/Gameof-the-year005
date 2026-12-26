@@ -270,12 +270,14 @@ pub struct Menus {
     pub play: Play,
     /// What the player can set, with its value now: "view" (degrees from left to right), "mouse",
     /// "camera", "sound", "machines", "people", "around", "interface", "music" (percent), "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
-    /// of all menus in percent, which is carried out here. The page shows only what is here.
+    /// of all menus in percent, which is carried out here. `screens/picture.rs` lists those of the graphics page, with
+    /// "windows" for the sizes that "window" can have; "counter" is carried out here too. The page shows only what is here.
     pub settings: serde_json::Map<String, Value>,
     names: BTreeMap<String, String>,
     taken: Vec<String>,
     /// The action that gets the next key.
     waiting: Option<String>,
+    counter: screens::picture::Counter,
     /// A key that was just chosen turns no page yet: it may still be held down.
     chosen_at: f64,
     /// The size of everything, once the player lets go of its knob.
@@ -351,6 +353,7 @@ impl Menus {
             names: BTreeMap::new(),
             taken: vec![],
             waiting: None,
+            counter: Default::default(),
             chosen_at: f64::MIN,
             scale: 1.0,
             ctx,
@@ -575,6 +578,7 @@ impl Menus {
         }
         let pixels = (size[0] as f32 / 1280.0).min(size[1] as f32 / 720.0).max(0.5) * self.scale;
         self.now = now;
+        self.counter.picture(now);
         if std::mem::take(&mut self.pointing) {
             if let Some(why) = door.send(&json!({"do": "point"}))["refused"].as_str() {
                 self.refuse(why);
@@ -705,6 +709,9 @@ impl Menus {
             next = self.link.show(ui, &self.kit, self.now).unwrap_or(next);
         }
         self.show_notice(ui);
+        if self.settings.get("counter").is_some_and(kit::yes) {
+            self.counter.show(ui, &self.kit);
+        }
         if self.open.is_some() && next == Next::Stay && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             // The first one only keeps the old key.
             if self.open == Some(Screen::Start) {

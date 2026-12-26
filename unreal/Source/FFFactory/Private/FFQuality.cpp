@@ -20,8 +20,14 @@ DEFINE_LOG_CATEGORY_STATIC(LogFFQuality, Log, All);
 
 namespace
 {
-	/// What a player has who never chose: middle.
-	constexpr int32 Usual = 1;
+	constexpr int32 High = 2;
+	/// The parts of a level that a player can set to another one, by their names in Data/quality.json.
+	const TCHAR* const Parts[] = {TEXT("shadows"), TEXT("light"), TEXT("reflections"), TEXT("textures"), TEXT("effects"), TEXT("plants"), TEXT("distance"), TEXT("edges")};
+	/// What the player chose for one part stays, however slow it gets.
+	TSet<FString> Chose;
+	/// Something was set and is carried out with the next picture, all of it at once.
+	bool bAgain = false;
+	bool bWatching = false;
 	FFAdapt Pixels;
 	/// The level that is on, and its steps to lighter detail for where the chip is too slow; each names all it changes.
 	TSharedPtr<FJsonObject> Whole;
@@ -39,6 +45,25 @@ namespace
 	{
 		return !GIsEditor && !IsRunningCommandlet() && !FApp::IsBenchmarking() && !FApp::IsUnattended();
 	}
+}
+
+/// What a player has who never chose: a graphics card with much memory of its own draws the high level, all others the middle one.
+static int32 Usual()
+{
+#if PLATFORM_MAC
+	return 1;
+#else
+	FTextureMemoryStats Memory;
+	RHIGetTextureMemoryStats(Memory);
+	return Memory.DedicatedVideoMemory >= int64(7) << 30 ? High : 1;
+#endif
+}
+
+static void Changed(IConsoleVariable*);
+
+static FString Named(const TCHAR* Part)
+{
+	return FString(TEXT("ff.Quality.")) + Part;
 }
 
 static void Put(const FString& Name, const FString& To)
@@ -67,7 +92,30 @@ static void Apply(int32 Level)
 		return;
 	}
 	const TSharedPtr<FJsonObject> One = (*Levels)[Level]->AsObject();
-	const TSharedPtr<FJsonObject> Set = One->GetObjectField(TEXT("set"));
+	const TSharedPtr<FJsonObject> Set = MakeShared<FJsonObject>();
+	Set->Values = One->GetObjectField(TEXT("set"))->Values;
+	Chose.Reset();
+	const TSharedPtr<FJsonObject>* Of = nullptr;
+	if (All->TryGetObjectField(TEXT("parts"), Of))
+	{
+		for (const TCHAR* Part : Parts)
+		{
+			const IConsoleVariable* Own = IConsoleManager::Get().FindConsoleVariable(*Named(Part));
+			const int32 To = Own ? Own->GetInt() : -1;
+			const TArray<TSharedPtr<FJsonValue>>* Names = nullptr;
+			if (!Levels->IsValidIndex(To) || !(*Of)->TryGetArrayField(Part, Names))
+			{
+				continue;
+			}
+			const TSharedPtr<FJsonObject> From = (*Levels)[To]->AsObject()->GetObjectField(TEXT("set"));
+			for (const TSharedPtr<FJsonValue>& Name : *Names)
+			{
+				const FString Key = Name->AsString();
+				Set->SetField(Key, From->TryGetField(Key));
+				Chose.Add(Key);
+			}
+		}
+	}
 	// The groups first: each sets many single settings, and those below stand above them.
 	for (const bool bGroups : {true, false})
 	{
@@ -96,7 +144,15 @@ static void Apply(int32 Level)
 	}
 	double OnFine = 0.0;
 	One->TryGetNumberField(TEXT("fine_screen_wide"), OnFine);
-	Pixels.Begin(float(Set->GetNumberField(TEXT("r.ScreenPercentage"))), Lighter.Num(), float(OnFine));
+	const IConsoleVariable* Drawn = IConsoleManager::Get().FindConsoleVariable(TEXT("ff.Drawn"));
+	if (const float Fixed = Drawn ? Drawn->GetFloat() : 0.f; Fixed > 0.f)
+	{
+		Pixels.Begin(FMath::Clamp(Fixed, 25.f, 100.f), Lighter.Num(), 0.f, true);
+	}
+	else
+	{
+		Pixels.Begin(float(Set->GetNumberField(TEXT("r.ScreenPercentage"))), Lighter.Num(), float(OnFine));
+	}
 	Put(TEXT("r.ScreenPercentage"), FString::SanitizeFloat(Pixels.Now));
 	Chip.Reset();
 }
@@ -115,7 +171,7 @@ static void Ease()
 		for (const auto& [Key, Unused] : Lighter[0]->Values)
 		{
 			const FString Name(Key);
-			if (Name.StartsWith(TEXT("sg.")) == bGroups)
+			if (Name.StartsWith(TEXT("sg.")) == bGroups && !Chose.Contains(Name))
 			{
 				Put(Name, From->GetStringField(Name));
 			}
@@ -123,28 +179,54 @@ static void Ease()
 	}
 }
 
-static void SetLevel(IConsoleVariable* Variable)
+
+static TAutoConsoleVariable<int32> Quality(TEXT("ff.Quality"), -1,
+	TEXT("0 low, 1 middle, 2 high; -1 the usual one in play, and in films and measurements the settings as they are."), FConsoleVariableDelegate::CreateStatic(&Changed));
+
+static TAutoConsoleVariable<float> Drawn(TEXT("ff.Drawn"), 0.f,
+	TEXT("Per cent of the width of the window that is really drawn; 0: what the level says."), FConsoleVariableDelegate::CreateStatic(&Changed));
+
+static void Settle()
 {
-	if (const int32 Level = Variable->GetInt(); Level >= 0)
+	bAgain = false;
+	if (const int32 Level = Quality.GetValueOnGameThread(); Level >= 0)
 	{
 		Apply(Level);
 	}
 	else if (IsPlayed())
 	{
-		Apply(Usual);
+		Apply(Usual());
 	}
 }
 
-static TAutoConsoleVariable<int32> Quality(TEXT("ff.Quality"), -1,
-	TEXT("0 low, 1 middle, 2 high; -1 the usual one in play, and in films and measurements the settings as they are."), FConsoleVariableDelegate::CreateStatic(&SetLevel));
+static void Changed(IConsoleVariable*)
+{
+	bAgain = true;
+	if (!bWatching)
+	{
+		Settle();
+	}
+}
 
-static TAutoConsoleVariable<int32> Adapt(TEXT("ff.Adapt"), 1, TEXT("1: draws less detail far away and then fewer pixels while the graphics chip is too slow for 60 pictures a second."));
+static struct FOwnParts
+{
+	FOwnParts()
+	{
+		for (const TCHAR* Part : Parts)
+		{
+			IConsoleManager::Get().RegisterConsoleVariable(*Named(Part), -1, TEXT("This part of the picture at another level than ff.Quality; -1: at the same."))
+				->SetOnChangedCallback(FConsoleVariableDelegate::CreateStatic(&Changed));
+		}
+	}
+} OwnParts;
+
+static TAutoConsoleVariable<int32> Adapt(TEXT("ff.Adapt"), 1, TEXT("1: draws less detail far away and then fewer pixels while the graphics chip is too slow for 60 pictures a second."), FConsoleVariableDelegate::CreateStatic(&Changed));
 
 static bool Watch(float Took)
 {
-	if (!bChosen && Quality.GetValueOnGameThread() < 0)
+	if (bAgain || !bChosen)
 	{
-		Apply(Usual);
+		Settle();
 	}
 	const double Now = FPlatformTime::Seconds();
 	Longest = FMath::Max(Longest, Took);
@@ -156,7 +238,13 @@ static bool Watch(float Took)
 	Since = Now;
 	// The middle one, so that a single hitch while land is loading changes nothing.
 	Chip.Sort();
-	const float Middle = Longest < Hitch ? Chip[Chip.Num() / 2] : 0.f;
+	float Middle = Longest < Hitch ? Chip[Chip.Num() / 2] : 0.f;
+	// Whoever wants fewer than 60 pictures a second leaves more time for each.
+	static const IConsoleVariable* const Cap = IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
+	if (const float Most = Cap ? Cap->GetFloat() : 0.f; Most > 0.f && Most < 60.f)
+	{
+		Middle *= Most / 60.f;
+	}
 	Chip.Reset();
 	Longest = 0.f;
 	if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)
@@ -181,6 +269,7 @@ static FDelayedAutoRegisterHelper Watching(EDelayedRegisterRunPhase::EndOfEngine
 {
 	if (IsPlayed())
 	{
+		bWatching = true;
 		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateStatic(&Watch));
 	}
 });

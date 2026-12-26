@@ -5,6 +5,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
+use crate::screens::picture;
 use crate::{Next, Play, Screen, Want, ESCAPE};
 use egui::{pos2, vec2, Align2, Key, Rect, Sense, Ui};
 use serde_json::{json, Map, Value};
@@ -158,6 +159,10 @@ pub fn show(
     if ui.data(|d| d.get_temp(open)) == Some(true) {
         return credits(ui, kit, open);
     }
+    let graphics = egui::Id::unique("graphics");
+    if ui.data(|d| d.get_temp(graphics)) == Some(true) {
+        return picture::show(ui, kit, values, graphics);
+    }
     let w = kit.window(ui, &kit.say("settings.title"), vec2(1040.0, 690.0));
     let mut room = w.room;
     let mut left = cut_left(&mut room, 430.0);
@@ -168,6 +173,12 @@ pub fn show(
     foot.max.x = foot.min.x + 190.0;
     let mut next = if w.closed { Next::Close } else { Next::Stay };
     scrolled(ui, left, "knobs", |ui| {
+        if picture::has(values) {
+            if kit.button(ui, &kit.say("settings.graphics"), Kind::Plain, true, vec2(190.0, 34.0)).clicked() {
+                ui.data_mut(|d| d.insert_temp(graphics, true));
+            }
+            ui.add_space(6.0);
+        }
         for (headline, knobs) in KNOBS {
             if !knobs.iter().any(|k| values.contains_key(k.name)) {
                 continue;
