@@ -50,6 +50,8 @@ const KNOBS: [(&str, &[Knob]); 4] = [
             range("around", 0.0, 100.0, 5.0, "settings.percent"),
             range("interface", 0.0, 100.0, 5.0, "settings.percent"),
             range("music", 0.0, 100.0, 5.0, "settings.percent"),
+            range("voices", 0.0, 100.0, 5.0, "settings.percent"),
+            Knob { name: "voice_others", range: None },
             range("subtitles", 0.0, 1.0, 1.0, "settings.on_off"),
         ],
     ),
@@ -73,8 +75,9 @@ const KNOBS: [(&str, &[Knob]); 4] = [
 ];
 
 /// Whose work is in the game, with the words their licences ask for.
-const CREDITS: [(&str, &str); 3] = [
+const CREDITS: [(&str, &str); 4] = [
     ("settings.credits.music", include_str!("../../../sound/data/instruments/NOTICE.txt")),
+    ("settings.credits.voices", include_str!("../../../voice/NOTICE.txt")),
     ("settings.credits.text", include_str!("../../art/AlegreyaSans-OFL.txt")),
     ("settings.credits.title", include_str!("../../art/GrenzeGotisch-OFL.txt")),
 ];
@@ -136,7 +139,9 @@ const KEYS: [(&str, &[&str]); 3] = [
             "bag",
             "map",
             "chat",
+            "talk",
             "ping",
+            "gestures",
             "planner",
             "blueprints",
             "contract",

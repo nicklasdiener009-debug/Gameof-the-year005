@@ -51,6 +51,9 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Ready { yes: true, map: StateHash([7; 16]) }, Reliable, [vec![9, 1], vec![7; 16]].concat()),
         (Say { text: "hi".into() }, Reliable, vec![10, 2, 104, 105]),
         (Point { pos: Pos::new(1, -1, 2) }, Reliable, vec![11, 2, 1, 4]),
+        (Emote { kind: 8 }, Reliable, vec![12, 8]),
+        (Voice { number: 300, sound: vec![9, 8] }, Lossy, vec![13, 172, 2, 2, 9, 8]),
+        (Hears { team: true, others: false }, Reliable, vec![14, 1, 0]),
     ]
 }
 
@@ -477,6 +480,11 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                 56, 1, 172, 2, 1, 1, 97, 1, 1, 2, 1, 4, 1, 0, 0, 5, 6, 7, 1, 172, 2, 1, 3, 1, 1, 4, 1, 2, 1, 4, 9, 1,
                 7, 80,
             ],
+        ),
+        (
+            Voice { player: PlayerId(4), here: true, mate: false, number: 2, name: "a".into(), sound: vec![9] },
+            Lossy,
+            vec![60, 4, 1, 0, 2, 1, 97, 1, 9],
         ),
     ]
 }

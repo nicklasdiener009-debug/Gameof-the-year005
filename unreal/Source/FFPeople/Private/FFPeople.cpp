@@ -898,6 +898,8 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			What.Fight = Fight;
 			// This pose is reached so much later, and then the blow has to be there.
 			What.For = Now.For + Until;
+			What.Gesture = Now.Gesture;
+			What.GestureFor = What.For;
 			What.bRows = Ride && In->Skiffs.Contains((*Ride)->id);
 			What.bCarries = Now.bCarries || (Ride && !What.bRows && !In->Mounts.Contains((*Ride)->id)); // hands on the cart
 			const float* Seat = Ride ? Link.Horses.Seats.Find((*Ride)->entity) : nullptr;

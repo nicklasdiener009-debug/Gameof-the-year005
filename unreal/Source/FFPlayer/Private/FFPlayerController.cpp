@@ -422,6 +422,12 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 			}
 		}
 	}
+	const bool bTalksNow = bInControl && !bActing && IsInputKeyDown(FFKeys::Of(TEXT("talk")));
+	if (bTalksNow != bTalks)
+	{
+		bTalks = bTalksNow;
+		OnTalk.Broadcast(bTalks);
+	}
 	UFFLinkSubsystem* Game = Link();
 	if (Game && Tool && bInControl && !Held && !bWalking && !bWatching && !bActing)
 	{

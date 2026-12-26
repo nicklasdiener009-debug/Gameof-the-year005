@@ -210,6 +210,7 @@
     "TooManySites": "menu_no"
   },
   "ServerMessage": {
+    "Voice": {"silent": "It is heard itself."},
     "Gear": {"silent": "only says what was chosen"},
     "Pieces": {"silent": "what a player owns; shown on the gear screen"},
     "Welcome": {"silent": "the own arrival is Event.Joined"},
@@ -339,6 +340,7 @@
     "Notebook": "book_opens",
     "Map": "map_unfolds",
     "Chat": "quill_word",
+    "Gestures": "menu_open",
     "Planner": "map_unfolds",
     "Friends": "menu_open",
     "Team": "menu_open",
@@ -356,6 +358,7 @@
     "Wishes": {"silent": "what becomes of the wishes is heard"},
     "Say": "menu_over",
     "Then": {"silent": "what becomes of the wish is heard"},
+    "Done": {"silent": "what becomes of the wish is heard"},
     "Ask": {"silent": "the screen only fetches news"},
     "Open": "menu_open",
     "Refused": "menu_no",

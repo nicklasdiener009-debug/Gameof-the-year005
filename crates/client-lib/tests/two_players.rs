@@ -1487,6 +1487,26 @@ fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
     assert!(gone[1] * 100 > gone[0] * 108, "{gone:?}");
 }
 
+/// Chosen with the number of its card. The page is gone at once, and everybody sees it, she too.
+#[test]
+fn a_gesture_is_chosen_with_its_number() {
+    let mut g = Game::new("menus-gesture");
+    g.run(30);
+    g.open(0, Screen::Gestures);
+    let four = |pressed| Event::Key {
+        key: egui::Key::Num4,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: Default::default(),
+    };
+    g.draw(0, vec![four(true), four(false)]);
+    g.run(30);
+    let claps = |does: ff_client_core::BodyNews| does.doing == ff_client_core::Doing::Claps {};
+    assert!(claps(g.stage.players[0].client.me().does));
+    assert!(g.stage.players[1].client.others().iter().any(|o| claps(o.does)));
+}
+
 #[test]
 fn what_one_says_and_points_at_reaches_the_team_and_no_strangers() {
     let mut g = Game::new("menus-chat");
@@ -1682,4 +1702,56 @@ fn both_learn_of_the_plague_and_that_nobody_raids() {
         assert_eq!(raid["paused"], "plague", "{raid}");
         g.open(who, Screen::Raid);
     }
+}
+
+/// From one microphone to the other sound card, with who speaks on the screen, and mute.
+#[test]
+fn what_one_says_is_heard_by_the_other() {
+    let mut g = Game::new("menus-voice");
+    let (mut ada, _hers) = ff_game::Listening::new().unwrap();
+    let (mut bob, mut card) = ff_game::Listening::new().unwrap();
+    let hears = ff_game::Hears { seconds: 0.016, voices: 1.0, ..Default::default() };
+    g.run(60);
+    // A hum of 0.4 s, and as long a pause.
+    let mut spoken = 0;
+    let mut second = |g: &mut Game, talks: bool| {
+        let (mut loud, mut seen) = (0.0f32, false);
+        for frame in 0..60 {
+            let hum = |n: usize| {
+                let t = (spoken + n) as f32 / 48_000.0;
+                (1..8).map(|h| (t * 140.0 * h as f32 * std::f32::consts::TAU).sin() * 0.05).sum::<f32>()
+            };
+            let sound: Vec<f32> = (0..800).map(hum).collect();
+            spoken += 800;
+            let says = talks && frame < 24;
+            assert!(ada.speak(&mut g.stage.players[0].client, &sound, 1, 48_000, says));
+            g.run(1);
+            bob.voices(&mut g.stage.players[1].client, &hears);
+            // Nothing else makes a sound: this card was never told of anything but voices.
+            let mut out = [0.0; 1600];
+            card.fill(&mut out);
+            loud = out.iter().fold(loud, |most, x| most.max(x.abs()));
+            seen |= g.ask(1, json!({"ask": "voices"}))["who"][0]["name"] == "Ada";
+            if says && frame > 5 {
+                assert_eq!(g.ask(0, json!({"ask": "voices"}))["own"], "yes");
+            }
+        }
+        (loud, seen)
+    };
+    let (quiet, seen) = second(&mut g, false);
+    assert!(!seen);
+    let (loud, seen) = second(&mut g, true);
+    assert!(seen && loud > quiet + 0.1, "{quiet} and then {loud}");
+    assert_eq!(g.ask(0, json!({"ask": "voices"}))["own"], Value::Null, "the key is up");
+
+    // Bob has enough of it.
+    let who = g.ask(1, json!({"ask": "talk"}))["speakers"][0].clone();
+    assert_eq!((&who["name"], &who["muted"]), (&json!("Ada"), &json!(false)));
+    let desk = &mut g.desks[1];
+    let wish = json!({"do": "mute", "name": who["name"], "yes": true});
+    desk.known.door(&mut g.stage.players[1].client).send(&wish);
+    second(&mut g, false);
+    let (still, seen) = second(&mut g, true);
+    assert!(!seen && still < quiet + 0.1, "{still}");
+    assert_eq!(g.ask(1, json!({"ask": "talk"}))["speakers"][0]["muted"], true);
 }

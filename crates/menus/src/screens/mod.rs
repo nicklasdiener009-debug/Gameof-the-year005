@@ -14,6 +14,7 @@ pub mod forge;
 pub mod friends;
 mod gate;
 pub mod gear;
+pub mod gestures;
 mod glance;
 pub mod guild;
 pub mod health;
