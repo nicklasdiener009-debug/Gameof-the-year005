@@ -118,6 +118,7 @@ namespace FFPerson
 		void Row();
 		void Swum(const Ground& Floor, float Time);
 		void Swim();
+		void SwingArms();
 		void PullArm(int Side, Vec To);
 		void Aprons();
 		float Behind(Vec Hip, Vec Ball) const;
@@ -146,6 +147,7 @@ namespace FFPerson
 		float Afloat = 0, Prone = 0, Stroke = 0, Tipped = 0; // how far the strokes have taken over, how flat the body lies, where the stroke is
 		Vec Lies, Held[2];                           // where lying in the water has the hips, beside where standing has them; the wrists
 		bool bLands = false;                         // out of the water in this very picture
+		float Loose = 0, Hurry = 0;                  // how freely chest and arms swing with the steps, and how far it is a run
 		float HipsWay = 0, Level = 1, Short = 0, Life = 0, Sway = 0;
 		std::array<Quat, Keys> Extra;
 		std::array<std::array<Place, 2>, 2> ClipFeet;  // left, right: foot and ball

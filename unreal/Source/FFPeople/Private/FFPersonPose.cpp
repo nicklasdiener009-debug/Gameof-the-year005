@@ -66,6 +66,7 @@ namespace FFPerson
 			Waves = 60;
 			Afloat = Prone = Stroke = Tipped = 0;
 			Lies = {};
+			Loose = Hurry = 0;
 			Raised[0] = Raised[1] = Waving = Nods = 0;
 			Met = Offset;
 			Told[0] = Told[1] = {};
@@ -119,6 +120,7 @@ namespace FFPerson
 		else { FeetOnGround(Floor, Time); }
 		for (const int B : M.OnLegs) { Now[B] = Now[M.Bones[B].Parent] * Place{Pose[B], M.Bones[B].Rest.P}; }
 		if (!Mode.bSwims && Afloat > 0.001f) { for (int Side = 0; Side < 2; ++Side) { PullArm(Side, Held[Side]); } }
+		SwingArms();
 		ReachOut(Time);
 		Gesture(Time);
 		Wield();
@@ -328,6 +330,15 @@ namespace FFPerson
 		Extra[Spine1] = Tilt(Over * 0.20f) * Extra[Spine1];
 		Extra[Spine3] = Tilt(Over * 0.15f) * Extra[Spine3];
 		Extra[Head] = Tilt(Over * -0.45f) * Extra[Head];
+
+		// Walking, the chest turns against the hips and the arms swing with it, more so in a run. Full hands stay quiet.
+		const bool bLoose = Mode.bMoving && Mode.What == Does::Nothing && !Mode.bCarries && !W.Fight.bHeld;
+		Loose += ((bLoose ? Smooth(0.3f, 1.3f, Pace) : 0.f) - Loose) * Ease(6, Time);
+		Hurry += (Smooth(2.2f, 4.5f, Pace) - Hurry) * Ease(5, Time);
+		const float Against = Loose * Mix(0.075f, 0.085f, Hurry) * std::cos(2 * Pi * Phase);
+		for (const int Bone : {Spine1, Spine2, Spine3}) { Extra[Bone] = Yawed(Against / 3) * Extra[Bone]; }
+		Extra[Neck] = Yawed(-Against * 0.5f) * Extra[Neck];
+		Extra[Head] = Yawed(-Against * 0.5f) * Extra[Head];
 
 		// Knees and back take up a landing.
 		Dip.Go(0, 9, Time);
@@ -652,6 +663,27 @@ namespace FFPerson
 	}
 
 	// ---- hands
+
+	/// The arms swing wider than in the clips, and a runner's elbows open a little.
+	void PersonPose::SwingArms()
+	{
+		if (Loose < 0.004f) { return; }
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const auto& A = M.Arm[Side];
+			// The left arm is ahead when the right foot lands. Ahead is a turn back round the axis to the left.
+			const float Ahead = -std::cos(2 * Pi * Phase) * (Side == 0 ? 1.f : -1.f);
+			const Quat Swing = Quat::Round({1, 0, 0}, -Loose * (Ahead * Mix(0.10f, 0.20f, Hurry) + 0.10f * Hurry));
+			const Quat Open = Quat::Round({1, 0, 0}, Loose * Hurry * (0.20f - 0.10f * Ahead));
+			const Vec Joint = Now[A[UpperArm]].P, Elbow = Now[A[LowerArm]].P, Moved = Joint + Swing * (Elbow - Joint);
+			for (const int B : M.OnArm[Side])
+			{
+				if (B == A[UpperArm]) { Now[B].R = (Swing * Now[B].R).Unit(); continue; }
+				const Quat Both = Open * Swing;
+				Now[B] = {(Both * Now[B].R).Unit(), Moved + Both * (Now[B].P - Elbow)};
+			}
+		}
+	}
 
 	/// Shoulder and elbow so that the wrist is there, or as near as the arm reaches. The hand keeps its turn.
 	void PersonPose::BendArm(int Side, Vec To)
