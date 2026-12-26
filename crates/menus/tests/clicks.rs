@@ -265,6 +265,9 @@ fn the_bag_makes_things_by_hand() {
     p.open(Screen::Bag);
     let (planks, pegs) = (p.carries("plank"), p.carries("peg"));
     p.click("Oak Peg");
+    for _ in 0..4 {
+        p.click("+");
+    }
     p.click("Make 5");
     assert_eq!((p.carries("plank"), p.carries("peg")), (planks - 10.0, pegs + 40.0));
     p.click("Charcoal");
@@ -310,8 +313,8 @@ fn a_wound_is_treated_by_pressing_the_figure() {
     let bleeds = |p: &Player| p.door.ask(&json!({"ask": "body"}))["parts"][1]["wounds"].to_string();
     assert!(bleeds(&p).contains("bleeding"));
     // The chest of the figure, away from its card.
-    p.mouse(pos2(431.0, 336.0), true);
-    p.mouse(pos2(431.0, 336.0), false);
+    p.mouse(pos2(388.0, 320.0), true);
+    p.mouse(pos2(388.0, 320.0), false);
     p.rest();
     p.click("Use");
     assert!(!bleeds(&p).contains("bleeding"));
@@ -1018,16 +1021,19 @@ fn full_screen_and_picture_quality_stand_in_the_settings() {
 }
 
 #[test]
-fn the_bar_and_the_keys_turn_from_page_to_page() {
+fn tabs_and_keys_turn_from_page_to_page() {
     let mut p = Player::new();
     let names = [("bag", "I"), ("map", "M")].map(|(a, k)| (a.to_owned(), k.to_owned())).into();
     p.menus.set(Default::default(), Keys { names, ..some_keys() });
     p.open(Screen::Bag);
-    let close = p.menus.place_of("Close").unwrap();
-    p.click("Planner");
+    assert!(p.menus.place_of("Planner").is_none(), "no bar leads to other pages");
+    p.open(Screen::Planner);
+    p.rest();
     assert!(p.menus.place_of("Check a line").is_some());
+    let close = p.menus.place_of("Close").unwrap();
+    p.open(Screen::Health);
+    p.rest();
     assert_eq!(p.menus.place_of("Close").unwrap(), close, "nothing jumps");
-    p.click("You");
     p.click("Trades and meals");
     assert!(p.menus.place_of("Eat").is_some() || p.menus.place_of("Looks").is_some());
     assert!(p.menus.pressed("M"));

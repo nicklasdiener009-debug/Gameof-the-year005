@@ -95,6 +95,11 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
             json!({"what": if ours(team) { "call_ours" } else { "call_theirs" }, "call": call(*kind)?})
         }
         Event::CallOver { kind } => json!({"what": "call_over", "call": call(*kind)?}),
+        // What is otherwise only heard. The menus show these to whoever asked for subtitles.
+        Event::Noticed { who, .. } if Some(*who) == client.player() => json!({"what": "caption_noticed"}),
+        Event::Loosed { by, .. } if Some(*by) != client.player() => json!({"what": "caption_arrow"}),
+        Event::SpellAimed { by, .. } if Some(*by) != client.player() => json!({"what": "caption_spell"}),
+        Event::HorseDown { .. } => json!({"what": "caption_horse"}),
         _ => return None,
     })
 }

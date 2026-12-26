@@ -684,6 +684,9 @@ fn things_made_by_hand_in_the_bag() {
     let (planks, pegs) = (g.stage.players[0].has("plank"), g.stage.players[0].has("peg"));
     let name = g.desks[0].known.name("recipe", "peg");
     g.click(0, &name);
+    for _ in 0..4 {
+        g.click(0, "+");
+    }
     g.click(0, "Make 5");
     g.stage.until(60, "pegs", |s| s.players[0].has("peg") >= pegs + 40);
     g.run(60);
