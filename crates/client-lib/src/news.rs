@@ -55,6 +55,7 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
             let learnt: Vec<&str> = learnt.iter().filter_map(|u| content.unlock(*u)).map(|u| &*u.id).collect();
             json!({"what": "brought_home", "goods": goods, "learnt": learnt, "places": places})
         }
+        Event::WagonsSetOut {} => json!({"what": "wagons"}),
         Event::Danger { hunted: true, .. } => json!({"what": "hunted"}),
         Event::Danger { level, .. } => json!({"what": if *level > 1 { "danger_high" } else { "danger" }}),
         _ => return None,

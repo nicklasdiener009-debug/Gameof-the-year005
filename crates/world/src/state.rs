@@ -99,7 +99,9 @@ const SPOILS: u32 = 43;
 const HOMECOMINGS: u32 = 45;
 /// What the teams of a round hope to find there. Only there while one has asked for something.
 const WANTS: u32 = 46;
-const LAYOUTS: [(u32, u16); 39] = [
+/// The wagons on the road of a round. Only there while there are some.
+const WAGONS: u32 = 50;
+const LAYOUTS: [(u32, u16); 40] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -139,6 +141,7 @@ const LAYOUTS: [(u32, u16); 39] = [
     (SPOILS, 1),
     (HOMECOMINGS, 1),
     (WANTS, 1),
+    (WAGONS, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -224,6 +227,7 @@ impl World {
             self.expedition.is_some(),
             !self.homecomings.is_empty(),
             self.expedition.as_ref().is_some_and(|e| !e.wants.is_empty()),
+            self.expedition.as_ref().is_some_and(|e| !e.wagons.is_empty()),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -277,6 +281,7 @@ impl World {
             MARKS => self.marks.put(out),
             CARRIED => self.carried.put(out),
             WANTS => self.expedition.as_ref().expect("round section").wants.put(out),
+            WAGONS => self.expedition.as_ref().expect("round section").wagons.put(out),
             HOMECOMINGS => self.homecomings.put(out),
             CALLS => self.calls.put(out),
             WHARF => {
@@ -327,6 +332,7 @@ impl World {
         let carried = parts.remove(&(CARRIED, 0));
         let homecomings = parts.remove(&(HOMECOMINGS, 0));
         let wants = parts.remove(&(WANTS, 0));
+        let wagons = parts.remove(&(WAGONS, 0));
         let wild = parts.remove(&(WILD, 0));
         let tending = parts.remove(&(TENDING, 0));
         let calls = parts.remove(&(CALLS, 0));
@@ -415,6 +421,13 @@ impl World {
         }
         if let Some(bytes) = carried {
             world.carried = read("carried", bytes, names, Wire::get)?;
+        }
+        if let Some(bytes) = wagons {
+            let wagons = read("wagons", bytes, None, Wire::get)?;
+            if !world.wagons_fit(&wagons) {
+                return Err("wagons: they don't fit to the round".into());
+            }
+            world.expedition.as_mut().expect("checked").wagons = wagons;
         }
         if let Some(bytes) = wants {
             let wants = read("commissions", bytes, names, Wire::get)?;

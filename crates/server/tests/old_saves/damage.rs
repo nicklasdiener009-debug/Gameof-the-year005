@@ -4,7 +4,6 @@ use crate::{keep, MOST};
 use ff_base::{Rng, Section, Wire};
 use ff_save::{Head, State};
 use ff_server::Game;
-use ff_terrain::Map;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
@@ -65,11 +64,11 @@ fn forge(rng: &mut Rng, sections: &mut Vec<Section>) -> String {
 #[test]
 fn a_forged_save_is_refused_or_plays() {
     let content = Arc::new(keep::today());
-    // Drawing the land would take most of the time.
-    let map = Arc::new(Map::test_map(&content));
     let mut rng = Rng::new(7, "forged saves");
     for kept in keep::all() {
         let (head, good) = kept.decode();
+        // Drawing the land would take most of the time.
+        let map = Arc::new(keep::map(&content, &good));
         let (mut refused, mut played) = (0, 0);
         for _ in 0..FORGED {
             let mut sections = good.clone();

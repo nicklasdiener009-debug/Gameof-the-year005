@@ -842,8 +842,16 @@ impl View {
     /// each stands.
     pub(crate) fn chests_near(&self) -> impl Iterator<Item = &(EntityId, ItemId, u32)> {
         self.round.iter().flat_map(|r| &r.chests).filter(|(chest, ..)| {
-            let spot = (chest.0 as usize).checked_sub(1).and_then(|n| self.land.blocks().spots.get(n));
-            spot.is_some_and(|s| s.pos.distance(self.walker.pos) <= HAND_REACH_MM)
+            let spot =
+                || (chest.0 as usize).checked_sub(1).and_then(|n| self.land.blocks().spots.get(n)).map(|s| s.pos);
+            let at = match ff_api::wagon_of(*chest) {
+                Some(wagon) => {
+                    let feet = self.carts.iter().find(|c| c.entity == wagon).map(|c| c.feet);
+                    feet.map(|f| Pos::new(f[0] as i32, f[1] as i32, f[2] as i32))
+                }
+                None => spot(),
+            };
+            at.is_some_and(|at| at.distance(self.walker.pos) <= HAND_REACH_MM)
         })
     }
 

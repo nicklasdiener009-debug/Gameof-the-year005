@@ -6,9 +6,10 @@ mod clocked;
 mod common;
 
 use common::*;
-use ff_api::{PlayerCommand, TeamId};
-use ff_client_core::{key, Fingers, State, Use};
-use ff_content::{ItemId, DRAWING, SURVEY_MAP};
+use ff_api::{Event, PlayerCommand, TeamId};
+use ff_base::Pos;
+use ff_client_core::{key, Fingers, Note, State, Use};
+use ff_content::{Content, ItemId, DRAWING, SURVEY_MAP};
 use ff_net::clockwork::Relay;
 use ff_net::relay::{Profile, AWFUL, HOME, MOBILE};
 use ff_server::Options;
@@ -171,7 +172,7 @@ fn others_stay_through_a_gap() {
 }
 
 /// The test map with two entrances, an exit 12 m from the first, a chest at it, and guards further off.
-fn round_map(s: &Stage, guards: i32) -> Arc<Map> {
+fn round_map(s: &Stage, guards: i32, change: impl Fn(&mut Pack, Pos)) -> Arc<Map> {
     let at = s.map.start(TeamId(0));
     let mut pack = Pack::read(&s.map.to_pack()).unwrap();
     let place = |kind: &str, x| Place { kind: kind.into(), x: at.x + x, z: at.z };
@@ -185,6 +186,7 @@ fn round_map(s: &Stage, guards: i32) -> Arc<Map> {
     let mut spots = vec![spot("chest", 0, 0)];
     spots.extend((0..guards).map(|n| spot("guard", -10_000 + n % 8 * 2500, 9_000 + n / 8 * 2500)));
     pack.blocks = Blocks::new(vec![], vec![], spots).unwrap();
+    change(&mut pack, at);
     Arc::new(Map::from_pack(&s.content, &pack.write()).unwrap())
 }
 
@@ -196,12 +198,22 @@ struct Trip {
 }
 
 fn trip(name: &str, line: Profile, seed: u64, guards: i32) -> Trip {
-    let mut content = easy_content();
+    trip_with(name, easy_content(), line, seed, guards, |_, _| {})
+}
+
+fn trip_with(
+    name: &str,
+    mut content: Content,
+    line: Profile,
+    seed: u64,
+    guards: i32,
+    change: impl Fn(&mut Pack, Pos),
+) -> Trip {
     for (number, value) in [("first_exit", 2), ("exit", 2)] {
         content.balance.insert(format!("expedition_{number}_seconds"), value);
     }
     let mut s = Stage::with(name, REAL, content).on_the_clock();
-    let map = round_map(&s, guards);
+    let map = round_map(&s, guards, change);
     s.server.take().unwrap().stop().unwrap();
     s.start(Options { round_maps: vec![map.clone()], ..open() });
     let secret = s.server().invitation().split_once('#').unwrap().1.to_string();
@@ -314,6 +326,58 @@ fn trips() {
             assert_eq!(after[p], want, "seed {seed}, player {p}, loot {looted:?}");
         }
     }
+}
+
+/// Both see the king's wagons drive by, and rob one where it halts. The guards look away.
+#[test]
+fn wagons() {
+    let mut content = easy_content();
+    for number in ["guard_notice_mm", "guard_hears_run_mm", "guard_hears_walk_mm", "guard_hears_fight_mm"] {
+        content.balance.insert(format!("expedition_{number}"), 0);
+    }
+    content.balance.insert("expedition_wagons_leave_seconds".into(), 20);
+    let Trip { mut s, home, relays: _relays, .. } = trip_with("feel-wagons", content, HOME, 1, 0, |pack, at| {
+        pack.places.push(Place { kind: "wagon_halt".into(), x: at.x, z: at.z + 1500 });
+        pack.roads = vec![(0..=12).map(|n| (at.x + (n - 6) * 10_000, at.z + 1500)).collect()];
+    });
+    (0..2).for_each(|p| s.players[p].client.ready(true));
+    s.until(60, "a round", |s| (0..2).all(|p| plays(s, p) && s.players[p].client.world_id() != Some(home)));
+    s.until(60, "wagons", |s| s.players.iter().all(|p| p.client.carts().len() == 3));
+    let heard = |p: &Player| p.notes.iter().any(|n| matches!(n, Note::Event(Event::WagonsSetOut {})));
+    assert!(s.players.iter().all(heard));
+    // as they are drawn: never a jump, and never back
+    let mut last = s.players[0].client.carts().iter().map(|c| c.feet[0]).collect::<Vec<_>>();
+    let mut most: f64 = 0.0;
+    for _ in 0..60 * 60 {
+        s.frame();
+        let now = s.players[0].client.carts().iter().map(|c| c.feet[0]).collect::<Vec<_>>();
+        for (a, b) in last.iter().zip(&now) {
+            assert!(b - a > -1.0, "it goes back by {}", a - b);
+            most = most.max(b - a);
+        }
+        last = now;
+        if s.players[0].client.round().is_some_and(|r| r.chests.iter().any(|c| c.0 .0 > ff_api::WAGONS)) {
+            break;
+        }
+    }
+    println!("farthest in a picture: {most:.0} mm");
+    assert!(most < 120.0);
+    s.run(60);
+    let crates = |s: &Stage, p: usize| {
+        let all = s.players[p].client.round().map_or(vec![], |r| r.chests.clone());
+        all.into_iter().filter(|c| c.0 .0 > ff_api::WAGONS).collect::<Vec<_>>()
+    };
+    let there = crates(&s, 0);
+    assert_eq!(there, crates(&s, 1));
+    // the chest of the land that stands there too comes first
+    for _ in 0..10 {
+        if crates(&s, 1) == there {
+            assert_eq!(press(&mut s, 1), Use::Loot);
+            s.run(30);
+        }
+    }
+    s.until(10, "both see it", |s| crates(s, 0).len() < there.len() && crates(s, 0) == crates(s, 1));
+    assert!(s.server().rounds().all(|(_, g)| g.world.imbalance().is_empty()));
 }
 
 /// Bytes in the worst second to each of two players among many guards who fight them.

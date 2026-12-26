@@ -79,6 +79,11 @@ impl Map {
         &self.pack.regions
     }
 
+    /// The roads of the land, the main one first, as points by x and z.
+    pub fn roads(&self) -> &[Vec<(i32, i32)>] {
+        &self.pack.roads
+    }
+
     /// Town, visitor gates, raid camps and things to discover.
     pub fn places(&self) -> &[Place] {
         &self.pack.places

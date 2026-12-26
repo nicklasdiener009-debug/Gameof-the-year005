@@ -1,5 +1,5 @@
 //! One short-lived world. Round owns admission and settlement, Players owns bags.
-use crate::{commands::HAND_REACH_MM, guards, spoils::Spoils, World};
+use crate::{commands::HAND_REACH_MM, guards, spoils::Spoils, wagons::Road, World};
 use ff_api::{Arrival, EntityId, Event, Ground, PlayerId, Refusal, Stack, TeamId, TripId};
 use ff_base::{Bad, Pos, Reader, Wire};
 use ff_content::{Content, ItemId, Loot};
@@ -28,6 +28,10 @@ pub(crate) struct Expedition {
     pub wants: BTreeMap<TeamId, BTreeSet<u8>>,
     /// Those that still stand.
     pub guards: guards::Guards,
+    /// Those that are on the road. Saved in a section of its own.
+    pub wagons: crate::wagons::Wagons,
+    /// The way of the wagons, worked out once.
+    pub road: Option<Arc<Road>>,
     /// What they have in mind, and the danger. Saved in a section of its own.
     pub alarm: crate::danger::Alarm,
     // Goods received on admission or found here, less confirmed exports.
@@ -68,7 +72,13 @@ impl Expedition {
             let n = id.0.checked_sub(guards::GUARDS)?;
             w.map.blocks().spots.get(n as usize).filter(|s| s.kind == "guard")
         };
-        if guards.iter().any(|(id, g)| spot(*id).is_none_or(|s| s.pos != g.home) || !w.map.inside(g.pos.x, g.pos.z)) {
+        let inside = |p: Pos| w.map.inside(p.x, p.z);
+        // the place of a wagon's guard goes with the wagon
+        let post = |id: PlayerId, home: Pos| match crate::wagons::crew_kind(id) {
+            Some(_) => inside(home),
+            None => spot(id).is_some_and(|s| s.pos == home),
+        };
+        if guards.iter().any(|(id, g)| !post(*id, g.home) || !inside(g.pos)) {
             return Err(Bad::Value);
         }
         let open = chests.into_iter().map(|(id, s)| (id, vec![s])).collect();
@@ -84,7 +94,9 @@ impl Expedition {
         {
             return Err(Bad::Value);
         }
-        Ok(Self { round, rules, stock, loot, spoils, wants: BTreeMap::new(), guards, alarm: Default::default() })
+        let road = Road::of(&w.map).map(Arc::new);
+        let (wants, wagons, alarm) = Default::default();
+        Ok(Self { round, rules, stock, loot, spoils, wants, guards, wagons, road, alarm })
     }
     pub fn count(&self, mut add: impl FnMut(ItemId, u64, &[u64], &[u64])) {
         for s in self.spoils.open.values().flatten() {
@@ -112,6 +124,11 @@ impl Expedition {
     /// Something of the place itself is there from now on.
     pub fn found(&mut self, item: ItemId, amount: u32) {
         *self.stock.entry(item).or_default() += u64::from(amount);
+    }
+    /// And this is not any more.
+    pub fn taken_away(&mut self, item: ItemId, amount: u32) {
+        let n = self.stock.entry(item).or_default();
+        *n = n.saturating_sub(amount.into());
     }
     pub fn settled(&mut self, trip: TripId) {
         for (t, s) in self.round.to_settle() {
@@ -152,6 +169,8 @@ impl World {
             spoils,
             wants: BTreeMap::new(),
             guards,
+            wagons: BTreeMap::new(),
+            road: Road::of(&self.map).map(Arc::new),
             alarm,
         });
         ids.into_iter().for_each(|id| self.arm_guard(id));
@@ -334,6 +353,8 @@ impl World {
         if !self.step.is_multiple_of(ff_base::STEPS_PER_TICK) {
             return;
         }
+        self.wagons_drive();
+        let Some(e) = &mut self.expedition else { return };
         let at = |id| self.players.get(id).expect("admitted").pos;
         let outcomes = e.round.tick(&e.rules, now, &Carried(&self.players, &self.content), &at);
         for outcome in outcomes {

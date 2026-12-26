@@ -4,7 +4,7 @@
 
 **Where it is**
 - `crates/expeditions`: the rules of a round, without a world. `crates/trips`: the home side. `crates/ledger`: who is away with what.
-- `crates/world`: `round.rs` (chests' books, heaps, pocket, end), `spoils.rs` (what lies in chests and guards), `danger.rs`, `guards.rs`, `ways.rs`, `travel.rs` (departure and homecoming).
+- `crates/world`: `round.rs` (chests' books, heaps, pocket, end), `spoils.rs` (what lies in chests and guards), `danger.rs`, `guards.rs`, `wagons.rs`, `ways.rs`, `travel.rs` (departure and homecoming).
 - `crates/server/src/rounds.rs`: rounds on the server of the home world, and what is sent between the two.
 - Client: `client-core/src/view.rs` (`RoundNews`, chests in reach), `client-lib/src/real.rs` (`pocket`, `way_out`), `menus/src/screens/bag.rs` (`on_a_trip`) and `hud.rs` (`expedition`, `home`).
 - Numbers and tables: `content/source/loot.json`, `content/source/expeditions.json`.
@@ -18,6 +18,6 @@
 **Open**
 - `Round::take` and `HandOver` (handing brought goods to others through the ledger) are not sent by the server. So a mate can pick up what somebody found and laid down, but not what they brought from home; the bag screen says so.
 - The news of a trip is told once and not acknowledged: when the line or the server goes down in that very moment, the leaf does not show. The goods are there all the same.
-- Wagons on the king's road and rising water in the salt mine are designed, not built.
+- Rising water in the salt mine is designed, not built.
 - The ledger reads its whole journal at the start and never forgets a line; before many people play it needs a checkpoint.
 - No person has judged how a trip feels.

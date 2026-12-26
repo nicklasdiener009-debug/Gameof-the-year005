@@ -992,6 +992,22 @@ impl Guest {
                 self.carts.insert(entity, seen);
             }
         }
+        // The wagons of an expedition.
+        let kind = game.world.wagon_kind();
+        let mut wagons = game.world.wagons();
+        wagons.retain(|w| {
+            self.sees(me, GUARD_TEAM, w.pos, if self.carts.contains_key(&w.entity) { MARGIN_MM } else { 0 })
+        });
+        let there = |id: &EntityId| id.0 < ff_api::WAGONS || wagons.iter().any(|w| w.entity == *id);
+        gone.extend(self.carts.keys().filter(|id| !there(id)));
+        self.carts.retain(|id, _| there(id));
+        for (w, kind) in wagons.into_iter().filter_map(|w| Some((w, kind?))) {
+            let seen = CartSeen { entity: w.entity, kind, team: GUARD_TEAM, way: w.way, waits: false, trip: None };
+            if self.carts.get(&w.entity) != Some(&seen) {
+                new.push(seen.clone());
+                self.carts.insert(w.entity, seen);
+            }
+        }
         out.extend(ServerMessage::carts(new, gone));
     }
 

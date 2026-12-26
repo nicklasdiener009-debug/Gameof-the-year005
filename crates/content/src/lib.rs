@@ -11,7 +11,7 @@ mod loot;
 mod season;
 mod types;
 
-pub use loot::{Crate, Loot, Rare, DRAWING, SURVEY_MAP};
+pub use loot::{Crate, Loot, Rare, Wagon, DRAWING, SURVEY_MAP};
 pub use season::{Season, Yield};
 pub use types::*;
 

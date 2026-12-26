@@ -24,7 +24,7 @@ fn record() {
     everything_is_there(&s, &things);
     // Allocate the next numbers in sequence, even with parallel tests.
     save(s, &files);
-    save(crate::play::expedition(keep::today()), &files);
+    save(crate::play::wagons(keep::today()), &files);
     let open = keep::with_open_raids(files);
     save(crate::play::guests(Content::from_files(&open).unwrap()), &open);
 }

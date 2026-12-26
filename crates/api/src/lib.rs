@@ -21,6 +21,15 @@ pub use trip::{Arrival, Size, TripId};
 pub const LONGEST_NAME: usize = 24;
 /// The clockwork guard of a base that has stepped off is told of as a player with this number plus that of its post.
 pub const BASE_GUARDS: u32 = 3 << 30;
+/// On an expedition wagons are numbered from here on, 16 apart. The numbers after a wagon's own are its crates.
+pub const WAGONS: u32 = 1 << 20;
+pub const MOST_WAGONS: u32 = 16;
+
+/// The wagon that a crate is on. `None` for a chest of the land.
+pub fn wagon_of(chest: EntityId) -> Option<EntityId> {
+    let n = chest.0.checked_sub(WAGONS)?;
+    (n / 16 < MOST_WAGONS && n % 16 > 0).then_some(EntityId(WAGONS + n / 16 * 16))
+}
 
 ff_base::id! {
     /// A player of this world. Given out by the world, never by a client. 0 is never given
@@ -369,6 +378,7 @@ mod tests {
                 Event::BroughtHome { goods: vec![(ItemId(5), 200)], learnt: vec![UnlockId(7)], places: 4 },
                 &[102, 1, 5, 200, 1, 1, 7, 4],
             ),
+            (Event::WagonsSetOut {}, &[105]),
             (Event::Danger { level: 2, hunted: true }, &[87, 2, 1]),
             (Event::FindForetold { kind: 1, pos: Pos::new(1, -1, 2) }, &[64, 1, 2, 1, 4]),
             (Event::FindFell { kind: 1, pos: Pos::new(1, -1, 2) }, &[65, 1, 2, 1, 4]),
@@ -383,7 +393,7 @@ mod tests {
             (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
             (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87), (102, 102)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87), (102, 102), (105, 105)]);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),

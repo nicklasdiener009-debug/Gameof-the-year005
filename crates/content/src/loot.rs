@@ -15,6 +15,19 @@ struct Tables {
     maps: BTreeMap<String, serde_json::Value>,
     weapon_kinds_pct: BTreeMap<String, u32>,
     commission: Commission,
+    wagons: Vec<Wagon>,
+}
+
+/// What is on one of the wagons that drive through an expedition map with halts for them.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Wagon {
+    pub tier: u8,
+    pub crates: u8,
+    /// The kind of rare thing that is in every crate of it.
+    pub sure: String,
+    /// Also on a map whose chests have none.
+    #[serde(default)]
+    pub key_part_chance_pct: u32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -94,6 +107,7 @@ pub struct Loot {
     /// How strong each map is in each kind, in percent.
     maps: BTreeMap<String, BTreeMap<String, u32>>,
     commission: Commission,
+    pub wagons: Vec<Wagon>,
 }
 
 impl Loot {
@@ -175,7 +189,7 @@ impl Content {
         }
         let kinds = |v: serde_json::Value| serde_json::from_value(v).ok();
         let maps = tables.maps.into_iter().filter_map(|(name, v)| Some((name, kinds(v)?))).collect();
-        Some(Loot { crates, maps, commission: tables.commission })
+        Some(Loot { crates, maps, commission: tables.commission, wagons: tables.wagons })
     }
 }
 

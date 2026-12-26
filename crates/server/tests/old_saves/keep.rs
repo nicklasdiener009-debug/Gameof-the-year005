@@ -18,7 +18,7 @@ const FILES: u32 = 3000;
 const DESTINATION: u32 = 31;
 
 /// How people call the sections of the real world.
-pub const SECTIONS: [(u32, &str); 35] = [
+pub const SECTIONS: [(u32, &str); 36] = [
     (1, "core"),
     (2, "names"),
     (3, "players"),
@@ -53,6 +53,7 @@ pub const SECTIONS: [(u32, &str); 35] = [
     (43, "chests"),
     (45, "homecomings"),
     (46, "commissions"),
+    (50, "wagons"),
     (100, "people"),
 ];
 
@@ -155,10 +156,14 @@ impl Kept {
     }
 }
 
+/// A round names the map it is on: the scripts play on the test land with an old machine, or with a road.
+pub fn map(content: &Content, sections: &[Section]) -> Map {
+    let named = |map: &Map| sections.iter().any(|s| s.id == DESTINATION && s.bytes == StateHash::of(&map.to_pack()).0);
+    let known = [crate::play::land(content), crate::play::road(content)].into_iter().find(named);
+    known.unwrap_or_else(|| Map::test_map(content))
+}
+
 pub fn load(content: &Arc<Content>, sections: Vec<Section>) -> Result<Game, String> {
-    // A round names the map it is on: the script plays on the test land with an old machine.
-    let land = crate::play::land(content);
-    let named = sections.iter().any(|s| s.id == DESTINATION && s.bytes == StateHash::of(&land.to_pack()).0);
-    let map = if named { land } else { Map::test_map(content) };
+    let map = map(content, &sections);
     Game::from_sections(content.clone(), Arc::new(map), sections)
 }

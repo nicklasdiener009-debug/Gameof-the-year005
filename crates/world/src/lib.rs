@@ -47,6 +47,7 @@ mod state;
 mod tend;
 mod travel;
 mod village;
+mod wagons;
 mod walls;
 mod watch;
 mod ways;

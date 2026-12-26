@@ -1401,7 +1401,7 @@ impl FfClient {
                 Event::Noticed { .. } => return,
                 Event::Danger { level, hunted } => (new.what, new.amount, new.item) = (87, level.into(), hunted.into()),
                 // The screens show it.
-                Event::BroughtHome { .. } => return,
+                Event::BroughtHome { .. } | Event::WagonsSetOut {} => return,
                 Event::TripOver { out } => (new.what, new.amount) = (70, out.into()),
                 // Raid news, numbered as the events are.
                 Event::SignedUp { hour, agreed, needed } => {
