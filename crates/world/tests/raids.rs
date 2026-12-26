@@ -494,7 +494,7 @@ mod here {
         let rob = PlayerCommand::RobStore { store: chest };
         assert_eq!(g.try_as(zed, rob.clone()), Err(Refusal::NotPossibleHere {}), "not on the land yet");
         // A bow, which nobody but the raided world remembers.
-        g.try_as(zed, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+        g.try_as(zed, PlayerCommand::Equip { gear: [BOW, 0, 0, 0].into() }).unwrap();
         go(&mut g, zed, a.x, a.z);
         seconds(&mut g, 1);
         g.try_as(zed, rob.clone()).unwrap();
@@ -544,7 +544,7 @@ mod here {
             let (mut g, all) = at_war(&[("Eve", 1)]);
             let ada = all[0];
             g.conjure(&["padded_jack"]);
-            g.act(PlayerCommand::Equip { gear: [0, 0, 1, 0] });
+            g.act(PlayerCommand::Equip { gear: [0, 0, 1, 0].into() });
             assert_eq!(g.w.pieces(ada).len(), 1);
             from_outside(&mut g, &all, 700);
             let zed = visits(&mut g, 700, 1, 5);

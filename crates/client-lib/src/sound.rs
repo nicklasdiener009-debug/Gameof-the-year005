@@ -4,7 +4,7 @@ mod alive;
 
 use crate::draw::{state, Drawing, SHAFT};
 use alive::{toward, Alive};
-use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids};
+use ff_api::{Box3, BuildKind, EntityId, Event, GearCode, PlayerCommand, PlayerId, RaidSide, Solids};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
 use ff_client_core::{Client, Happened, Moving, NearMachine, Shape, SwordDoing};
@@ -907,29 +907,29 @@ const FISTS: u8 = 4;
 const TOUCHED: u32 = 12;
 const BOW: u8 = 5;
 
-fn weapon(gear: [u8; 4]) -> u8 {
-    gear[0] & !ff_client_core::FINE
+fn weapon(gear: GearCode) -> u8 {
+    gear.0[0] as u8 & !ff_client_core::FINE
 }
 
 /// Which sound of `Event.Struck` a blow has: what it was given with, else what the struck part wears.
-fn struck(by: Option<[u8; 4]>, who: Option<[u8; 4]>, part: i32) -> usize {
+fn struck(by: Option<GearCode>, who: Option<GearCode>, part: i32) -> usize {
     match by.map(weapon) {
         Some(FISTS) => return 3,
         Some(BOW) => return 4,
         _ => {}
     }
     let worn = who.map_or(0, |g| match part {
-        0 => g[1],
-        1 | 2 => g[2],
-        _ => g[3],
+        0 => g.0[1],
+        1 | 2 => g.0[2],
+        _ => g.0[3],
     });
-    // its lining and what the weapon is made of stand above the make
+    // what it is of stands above the make
     let worn = worn & 3;
-    usize::from(worn.saturating_sub(1).min(2))
+    worn.saturating_sub(1).min(2) as usize
 }
 
 /// Which sound of `Event.Blocked`: blades, bare hands, or an arrow that a shield stops.
-fn blocked(by: Option<[u8; 4]>, who: Option<[u8; 4]>) -> usize {
+fn blocked(by: Option<GearCode>, who: Option<GearCode>) -> usize {
     match (by.map(weapon), who.map(weapon)) {
         (Some(BOW), _) => 2,
         (Some(FISTS), _) | (_, Some(FISTS)) => 1,
@@ -1038,7 +1038,7 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         let at = feet.map(|mm| (mm / 1000.0) as f32);
         // Armour is only known of those who have a weapon in the hand; the others wear cloth.
         let sword = client.swords().iter().find(|s| Some(s.player) == player);
-        let armour = sword.map_or(0.0, |s| f32::from((s.gear[2] & 3).max(s.gear[3] & 3)) / 3.0);
+        let armour = sword.map_or(0.0, |s| f32::from(((s.gear.0[2] & 3) as u8).max((s.gear.0[3] & 3) as u8)) / 3.0);
         Walker { key, at, ground: ground(client, feet), in_air, armour, own, friend }
     };
     // Nobody walks as high above the road as those who sit on a cart.
@@ -1113,16 +1113,17 @@ fn land(client: &Client, head: Place) -> Land {
 
 #[cfg(test)]
 mod tests {
-    use super::{blocked, expedition, struck};
+    use super::{blocked, expedition, struck, GearCode};
     use ff_terrain::Place;
 
     #[test]
     fn a_blow_sounds_like_what_met() {
-        let plate_legs = Some([0, 1, 2, 3]);
-        assert_eq!([0, 1, 2, 3, 6].map(|part| struck(Some([0; 4]), plate_legs, part)), [0, 1, 1, 2, 2]);
-        assert_eq!([4, 5].map(|with| struck(Some([with, 0, 0, 0]), plate_legs, 6)), [3, 4]);
+        let of = |gear: [u8; 4]| Some(GearCode::from(gear));
+        let plate_legs = of([0, 1, 2, 3]);
+        assert_eq!([0, 1, 2, 3, 6].map(|part| struck(of([0; 4]), plate_legs, part)), [0, 1, 1, 2, 2]);
+        assert_eq!([4, 5].map(|with| struck(of([with, 0, 0, 0]), plate_legs, 6)), [3, 4]);
         assert_eq!(struck(None, None, -1), 0);
-        assert_eq!([0, 4, 5].map(|with| blocked(Some([with, 0, 0, 0]), Some([6, 0, 0, 0]))), [0, 1, 2]);
+        assert_eq!([0, 4, 5].map(|with| blocked(of([with, 0, 0, 0]), of([6, 0, 0, 0]))), [0, 1, 2]);
     }
 
     #[test]

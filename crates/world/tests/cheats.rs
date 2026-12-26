@@ -179,7 +179,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         49 => C::Eat { item },
         50 => C::ChooseTrades { first: pick(rng, &trades), second: pick(rng, &trades).filter(|_| yes) },
         51 => C::ChooseGuild { guild: pick(rng, &guilds).unwrap() },
-        52 => C::Equip { gear: [small, rng.below(4) as u8, rng.below(4) as u8, rng.below(4) as u8] },
+        52 => C::Equip { gear: [small, rng.below(4) as u8, rng.below(4) as u8, rng.below(4) as u8].into() },
         53 => C::Mark { x: pos.x, z: pos.z, kind: small },
         54 => C::Unmark { mark: pick(rng, &marks).unwrap_or(entity) },
         _ => match small {

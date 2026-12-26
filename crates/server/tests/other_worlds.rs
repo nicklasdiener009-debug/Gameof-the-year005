@@ -134,7 +134,7 @@ fn a_raider_crosses_to_another_server_and_comes_home() {
     let conjure = w.at[0].players[0].conjuring("fine_axe");
     w.send(0, conjure);
     w.until("an axe", |w| w.at[0].players[0].has("fine_axe") > 0);
-    w.send(0, PlayerCommand::Equip { gear: [1, 0, 0, 0] });
+    w.send(0, PlayerCommand::Equip { gear: [1, 0, 0, 0].into() });
     let pieces = |s: &Stage| {
         let world = &s.server().game().world;
         world.players().all().flat_map(|(id, _)| world.pieces(id)).map(|p| (p.item, p.left)).collect::<Vec<_>>()

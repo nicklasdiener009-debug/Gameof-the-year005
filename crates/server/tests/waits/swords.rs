@@ -228,11 +228,14 @@ fn two_fight_with_what_they_have_made() {
         })
     };
     // a long oak sword against a bronze axe with a counterweight
-    let made = [(0, Parts { head: 1, grip: 2, fitting: 0 }), (1, Parts { head: 3, grip: 1, fitting: 1 })];
+    let made = [
+        (0, Parts { head: 1, grip: 2, fitting: 0, ..Parts::default() }),
+        (1, Parts { head: 3, grip: 1, fitting: 1, ..Parts::default() }),
+    ];
     // and one smiths better than the other
     let works = [[85, 128, 128, 128, 128, 128], [0; 6]];
     for ((one, (weapon, parts)), work) in [&mut a, &mut b].into_iter().zip(made).zip(works) {
-        one.raw.command(1, PlayerCommand::Equip { gear: [0; 4] });
+        one.raw.command(1, PlayerCommand::Equip { gear: [0; 4].into() });
         let cost = ff_combat::forge_cost(s.server().game().world.content(), weapon, parts).unwrap();
         let after = 2 + cost.len() as u32;
         for (n, (item, _)) in (2..).zip(cost) {
@@ -242,17 +245,17 @@ fn two_fight_with_what_they_have_made() {
         }
         one.raw.until(&mut s, "bare hands", |r| r.answer(1).is_some());
         assert_eq!(one.raw.answer(1), Some(Answer::Refused { why: Refusal::NotEnoughItems {} }));
-        assert_eq!(gear(one), Some([FISTS, 0, 0, 0]));
+        assert_eq!(gear(one), Some([FISTS, 0, 0, 0].into()));
         for _ in 0..30 {
             s.frame();
         }
         one.raw.command(after, PlayerCommand::Forge { what: weapon, parts: parts.packed(), work });
         one.raw.until(&mut s, "a weapon", |r| r.answer(after).is_some());
         assert_eq!(one.raw.answer(after), Some(Answer::Done {}));
-        assert_eq!(gear(one), Some([weapon | FINE, parts.head << 4, parts.grip << 4, parts.fitting << 4]));
+        assert_eq!(gear(one), Some(ff_api::GearCode([(weapon | FINE).into(), 0, 0, 0, parts.packed()])));
         let world = &s.server().game().world;
         let [piece] = world.pieces(one.id) else { panic!() };
-        let plain = ff_combat::full_wear(world.content(), piece.item, parts);
+        let plain = ff_combat::full_wear(world.content(), piece.item, parts.packed());
         assert_eq!(piece.left, if work[0] == 0 { plain } else { plain * 14 / 10 });
     }
     a.raw.command(5, PlayerCommand::Draw {});
@@ -277,7 +280,7 @@ fn two_fight_with_what_they_have_made() {
         let [piece] = world.pieces(one.id) else { panic!() };
         assert!(piece.parts == parts.packed());
         let good = ff_combat::good_work(world.content(), work);
-        assert!(piece.left < ff_combat::most_wear(world.content(), piece.item, parts, good));
+        assert!(piece.left < ff_combat::most_wear(world.content(), piece.item, parts.packed(), good));
     }
 }
 
@@ -285,7 +288,7 @@ fn two_fight_with_what_they_have_made() {
 fn what_each_chose_reaches_both_and_stays() {
     let mut s = Stage::with("gear", FAST, easy_content()).on_the_clock();
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
-    let axe_in_plate = [1, 3, 3, 3];
+    let axe_in_plate = ff_api::GearCode::from([1, 3, 3, 3]);
     // Ada makes three pieces of plate
     for (n, piece) in ["~plate_helm", "~plate_breast", "~plate_legs"].into_iter().enumerate() {
         let recipe = s.server().game().world.content().find_recipe(piece).unwrap();
@@ -296,7 +299,7 @@ fn what_each_chose_reaches_both_and_stays() {
     }
     a.raw.command(4, PlayerCommand::Equip { gear: axe_in_plate });
     a.raw.command(5, PlayerCommand::Draw {});
-    a.raw.command(6, PlayerCommand::Equip { gear: [2, 0, 0, 0] });
+    a.raw.command(6, PlayerCommand::Equip { gear: [2, 0, 0, 0].into() });
     a.raw.until(&mut s, "answers", |r| r.answer(6).is_some());
     assert_eq!(a.raw.answer(4), Some(Answer::Done {}));
     // not with a sword drawn
@@ -324,7 +327,7 @@ fn what_each_chose_reaches_both_and_stays() {
     }
     assert_eq!(b.told().unwrap().3[0].gear, axe_in_plate);
     let fighter = *s.server().game().world.fights().fighter(a.id).unwrap();
-    assert_eq!(fighter.gear.bytes(), axe_in_plate);
+    assert_eq!(fighter.gear.code(), axe_in_plate);
 
     // a server that starts again knows it, also the fighter in the middle of the fight
     while !s.server().game().world.step().is_multiple_of(ff_base::STEPS_PER_TICK) {
@@ -333,8 +336,8 @@ fn what_each_chose_reaches_both_and_stays() {
     drop(s.server.take());
     s.start(Options { new: None, ..open() });
     let world = &s.server().game().world;
-    assert_eq!(world.fights().gear(a.id).bytes(), axe_in_plate);
-    assert_eq!(world.fights().fighter(a.id).unwrap().gear.bytes(), axe_in_plate);
+    assert_eq!(world.fights().gear(a.id).code(), axe_in_plate);
+    assert_eq!(world.fights().fighter(a.id).unwrap().gear.code(), axe_in_plate);
     assert_eq!(world.pieces(a.id).len(), 3);
 }
 
@@ -350,7 +353,7 @@ fn an_arrow_is_told_to_both() {
     for _ in 0..30 {
         s.frame();
     }
-    a.raw.command(2, PlayerCommand::Equip { gear: [ff_combat::BOW, 0, 0, 0] });
+    a.raw.command(2, PlayerCommand::Equip { gear: [ff_combat::BOW, 0, 0, 0].into() });
     a.raw.command(3, PlayerCommand::Draw {});
     b.raw.command(1, PlayerCommand::Draw {});
     // both walk towards each other, then Ada draws the bow and lets go
@@ -379,7 +382,7 @@ fn a_spell_is_seen_coming_by_both() {
     content.balance.insert("fight_gale_salt".into(), 0);
     let mut s = Stage::with("sorcery", FAST, content).on_the_clock();
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
-    a.raw.command(1, PlayerCommand::Equip { gear: [ff_combat::GALE, 0, 0, 0] });
+    a.raw.command(1, PlayerCommand::Equip { gear: [ff_combat::GALE, 0, 0, 0].into() });
     a.raw.command(2, PlayerCommand::Draw {});
     b.raw.command(1, PlayerCommand::Draw {});
     // both walk towards each other, then Ada calls a spell onto the ground before Eve
@@ -409,7 +412,7 @@ fn a_grab_throws_a_guard_and_both_see_it() {
     content.balance.insert("fight_weapons_are_made".into(), 0);
     let mut s = Stage::with("grab", FAST, content).on_the_clock();
     let (mut a, mut b) = (Sword::join(&mut s, "Ada", 0), Sword::join(&mut s, "Eve", 2));
-    a.raw.command(1, PlayerCommand::Equip { gear: [ff_combat::FISTS, 0, 0, 0] });
+    a.raw.command(1, PlayerCommand::Equip { gear: [ff_combat::FISTS, 0, 0, 0].into() });
     a.raw.command(2, PlayerCommand::Draw {});
     b.raw.command(1, PlayerCommand::Draw {});
     let mut thrown = false;

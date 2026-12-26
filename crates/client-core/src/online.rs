@@ -928,7 +928,7 @@ impl Online {
         self.then = None;
         self.fights.forget();
         view.health = Health::default();
-        view.gear = [0; 4];
+        view.gear = <_>::default();
         view.pieces.clear();
         // The server broke it off, and its word was lost with the line.
         view.treating = None;

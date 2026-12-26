@@ -47,7 +47,10 @@ impl Screens {
             "factory" => Some(self.factory()),
             "body" => Some(self.body()),
             "gear" => Some(json!({"gear": self.game.gear, "armory": self.game.armory, "numbers": self.all.fights,
-                "weapons": self.game.weapons, "goods": self.game.weapon_goods})),
+                "weapons": self.game.weapons, "goods": self.game.weapon_goods, "held": self.like(0, 0),
+                "shown": question["show"].as_array().into_iter().flatten().map(|asked| {
+                    self.like(asked[0].as_u64().unwrap_or(0), asked[1].as_u64().unwrap_or(0))
+                }).collect::<Vec<_>>()})),
             "team" => Some(json!({"members": self.members(), "mark": self.game.mark,
                 "marks_taken": self.game.marks_taken, "join_code": self.game.join_code})),
             "character" => Some(json!({"look": self.game.look})),
@@ -481,6 +484,28 @@ impl Screens {
             })
             .collect();
         json!({"mine": self.game.guild, "open": order >= GUILDS_FROM, "from": GUILDS_FROM, "guilds": guilds})
+    }
+
+    /// What a weapon or armour of these parts is like, roughly: the game answers this from its own rules.
+    fn like(&self, what: u64, parts: u64) -> Value {
+        const WEAPONS: [&str; 7] = ["weapon", "axe", "mace", "dagger", "fists", "bow", "shield"];
+        let number = |id: String| self.all.fights.get(&format!("fight_{id}")).copied().unwrap_or(100.0);
+        if what >= 16 {
+            let make = ["work", "padded", "riveted", "plate"][(what & 3) as usize];
+            let of = |id: &str| 100.0 - number(format!("armour_{make}_{id}_pct"));
+            let slows = number(format!("armour_{make}_weight_pct"));
+            let facts =
+                json!({"cut": of("cut"), "stab": of("stab"), "blunt": of("blunt"), "slows": slows, "lasts": 30});
+            return json!({"class": 1, "tier": 3, "facts": facts});
+        }
+        let name = WEAPONS[what as usize % 7];
+        let of = |id: &str| number(format!("{name}_{id}"));
+        let class = [1, 1, 2, 0][(parts >> 3 & 3) as usize];
+        let lasts = self.all.fights.get("gear_wear_weapon").copied().unwrap_or(60.0);
+        let facts = json!({"damage": of("full_damage"), "reach": of("length"), "fast": 10_000.0 / of("pace_pct"),
+            "tires": of("cost_pct"), "walking": of("step_pct"), "back": of("back_pct"), "crush": of("crush_pct"),
+            "cover": of("cover_pct"), "lasts": lasts});
+        json!({"class": class, "tier": 3, "facts": facts})
     }
 
     fn body(&self) -> Value {

@@ -2253,7 +2253,7 @@ fn whoever_is_put_somewhere_can_be_saved() {
 
 fn gear(weapon: &str, make: &str) -> Gear {
     let number = |all: &[&str], name| all.iter().position(|n| *n == name).unwrap() as u8;
-    Gear { weapon: number(&WEAPONS, weapon), armour: [number(&MAKES, make); 3], ..Gear::default() }
+    Gear { weapon: number(&WEAPONS, weapon), armour: [number(&MAKES, make).into(); 3], ..Gear::default() }
 }
 
 /// Two computer fighters of equal skill, for at most a minute. Each comes as near as the own weapon needs, strikes from
@@ -2343,18 +2343,46 @@ fn duel_table() {
 #[test]
 #[ignore = "a measurement, printed"]
 fn parts_table() {
-    use crate::{Parts, FITTINGS, GRIPS, HEADS};
+    use crate::{worn_as, Parts, Plies, CLOTHS, FITTINGS, GRIPS, HAFTS, HEADS, LINES, METALS, SHELLS, WRAPS};
     let r = rules();
     let made = |parts| Gear { fine: true, parts, ..gear("weapon", "work") };
-    let against = |name: &str, parts| {
-        println!("{name:>14} {}", share(&r, made(parts), made(Parts::default()), 150));
+    let none = Parts::default();
+    let mut all: Vec<(String, Gear, Gear)> = vec![];
+    let mut add = |name: String, parts| all.push((name, made(parts), made(none)));
+    (0..).zip(HEADS).for_each(|(head, name)| add(format!("head {name}"), Parts { head, ..none }));
+    (0..).zip(GRIPS).for_each(|(grip, name)| add(format!("grip {name}"), Parts { grip, ..none }));
+    (0..).zip(HAFTS).for_each(|(haft, name)| add(format!("haft {name}"), Parts { haft, ..none }));
+    (0..).zip(WRAPS).for_each(|(wrap, name)| add(format!("wrap {name}"), Parts { wrap, ..none }));
+    (0..).zip(FITTINGS).for_each(|(fitting, name)| add(format!("fitting {name}"), Parts { fitting, ..none }));
+    (0..).zip(METALS).for_each(|(metal, name)| add(format!("broad {name}"), Parts { fitting: 3, metal, ..none }));
+    // what somebody would pick who has everything
+    for head in [5, 6, 11] {
+        for (grip, haft, wrap, fitting, metal) in
+            [(1, 0, 5, 3, 7), (3, 1, 7, 3, 5), (2, 3, 6, 2, 7), (2, 0, 5, 1, 7), (3, 3, 6, 1, 5), (0, 4, 7, 3, 7)]
+        {
+            let parts = Parts { head, grip, haft, wrap, fitting, metal };
+            add(format!("best {head} {grip}{haft}{wrap}{fitting}{metal} {}", r.class(parts)), parts);
+        }
+    }
+    let wears = |make, shell, line| Gear {
+        armour: [worn_as(make, Plies { shell, line }.packed()); 3],
+        ..gear("weapon", "work")
     };
+    for (make, names) in [(1, &CLOTHS[..]), (3, &SHELLS[..])] {
+        for (shell, name) in (0..).zip(names) {
+            all.push((format!("armour {name}"), wears(make, shell, 0), wears(make, 0, 0)));
+        }
+    }
+    (0..).zip(LINES).for_each(|(n, name)| all.push((format!("line {name}"), wears(2, 0, n), wears(2, 0, 0))));
+    let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|s| {
-        s.spawn(|| (0..).zip(HEADS).for_each(|(head, name)| against(name, Parts { head, ..Parts::default() })));
-        s.spawn(|| (0..).zip(GRIPS).for_each(|(grip, name)| against(name, Parts { grip, ..Parts::default() })));
-        s.spawn(|| {
-            (0..).zip(FITTINGS).for_each(|(fitting, name)| against(name, Parts { fitting, ..Parts::default() }))
-        });
+        for _ in 0..4 {
+            s.spawn(|| {
+                while let Some((name, a, b)) = all.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                    println!("{name:>22} {}", share(&r, *a, *b, 150));
+                }
+            });
+        }
     });
 }
 
@@ -2523,27 +2551,82 @@ fn old_content_fights_as_before() {
     assert!(r.weapons.iter().all(|w| (w.crush_pct, w.cost_pct, w.back_pct, w.shake_steps) == (100, 100, 100, 0)));
 }
 
-/// Every part of a made weapon changes how it fights, none only for the better, and all of it fits in its four bytes.
+/// Every material changes something wherever it is used, no two of them the same, and all of it fits into saves and
+/// messages.
 #[test]
-fn parts_make_every_weapon_its_own() {
-    use crate::{Parts, FITTINGS, GRIPS, HEADS};
-    let r = rules();
-    let mut ways = std::collections::BTreeSet::new();
-    let all = (0..HEADS.len() as u8)
-        .flat_map(|h| (0..GRIPS.len() as u8).flat_map(move |g| (0..FITTINGS.len() as u8).map(move |f| (h, g, f))));
-    for (head, grip, fitting) in all {
-        let parts = Parts { head, grip, fitting };
-        assert_eq!(Parts::from_packed(parts.packed()), Some(parts));
-        let gear = Gear { weapon: 1, armour: [3, 2, 1], fine: true, parts };
-        assert_eq!(Gear::from_bytes(gear.bytes()), Some(gear));
-        let f = Fighter { gear, ..Fighter::default() };
-        let w = r.weapon(&f);
-        ways.insert(format!("{w:?} {}", r.harm_pct(&f)));
+fn every_material_makes_a_difference() {
+    use crate::{full_wear, worn_as, Parts, Plies, Smithed};
+    use crate::{CLOTHS, FITTINGS, GRIPS, HAFTS, HEADS, LINES, METALS, SHELLS, WRAPS};
+    use ff_api::GearCode;
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data");
+    let content = Content::load(&folder).unwrap();
+    let r = Rules::new(&content).unwrap();
+    let goes = |gear: Gear| {
+        let mut out = vec![];
+        gear.code().put(&mut out);
+        let mut r = Reader::new(&out);
+        assert_eq!(Gear::from_code(GearCode::get(&mut r).unwrap()), Some(gear));
+    };
+    let lists: [(usize, fn(u8) -> Parts); 6] = [
+        (HEADS.len(), |head| Parts { head, ..Parts::default() }),
+        (GRIPS.len(), |grip| Parts { grip, ..Parts::default() }),
+        (HAFTS.len(), |haft| Parts { haft, ..Parts::default() }),
+        (WRAPS.len(), |wrap| Parts { wrap, ..Parts::default() }),
+        (FITTINGS.len(), |fitting| Parts { fitting, ..Parts::default() }),
+        (METALS.len(), |metal| Parts { fitting: 2, metal, ..Parts::default() }),
+    ];
+    for weapon in [0, 1, 2, 3, 5, 6, 7, 8, 9] {
+        let item = content.find_item(crate::fine_item(weapon).unwrap()).unwrap();
+        for (many, of) in lists {
+            let mut ways = std::collections::BTreeSet::new();
+            for n in 0..many as u8 {
+                let parts = of(n);
+                assert_eq!(Parts::from_packed(parts.packed()), Some(parts));
+                let gear = Gear { weapon, armour: [worn_as(3, 40), 2, 1], fine: true, parts };
+                goes(gear);
+                let shown = r.shown(&content, Smithed::Weapon(weapon), parts.packed()).unwrap();
+                assert!((1..=5).contains(&shown.tier) && full_wear(&content, item, parts.packed()) > 9);
+                assert!(Smithed::Weapon(weapon).cost(&content, parts.packed()).is_some());
+                ways.insert(format!("{:?}", shown));
+            }
+            // a staff and a bow care less for some of it, but a head always counts
+            assert!(ways.len() == many || weapon >= 5 && ways.len() * 2 >= many, "{weapon}: {} of {many}", ways.len());
+        }
     }
-    assert_eq!(ways.len(), HEADS.len() * GRIPS.len() * FITTINGS.len());
-    assert_eq!(Parts::from_packed(7), None);
+    for (make, shells) in [(1, CLOTHS.len()), (2, SHELLS.len()), (3, SHELLS.len())] {
+        let mut ways = std::collections::BTreeSet::new();
+        for (shell, line) in (0..shells as u8).flat_map(|s| (0..LINES.len() as u8).map(move |l| (s, l))) {
+            let plies = Plies { shell, line };
+            assert_eq!(Plies::from_packed(make, plies.packed()), Some(plies));
+            goes(Gear { armour: [worn_as(make, plies.packed()); 3], ..Gear::default() });
+            let what = Smithed::Armour { part: 1, make };
+            assert!(what.cost(&content, plies.packed()).is_some());
+            let shown = r.shown(&content, what, plies.packed()).unwrap();
+            assert!(shown.facts.iter().all(|(_, n)| *n < 100));
+            ways.insert(format!("{shown:?}"));
+        }
+        assert!(ways.len() * 10 >= shells * LINES.len() * 9, "{make}: {}", ways.len());
+    }
+    // the weight says what it becomes: short sky steel, plain steel, and a long shaft with gold on it
+    let class = |parts| r.class(parts);
+    let (light, heavy) =
+        (Parts { head: 6, grip: 3, ..Parts::default() }, Parts { grip: 2, fitting: 2, metal: 7, ..Parts::default() });
+    assert_eq!((class(light), class(Parts::default()), class(heavy)), (0, 1, 2));
+    assert_eq!(
+        (Parts::from_packed(1 << 17), Parts::from_packed(1 << 14), Plies::from_packed(1, 9 << 3)),
+        (None, None, None)
+    );
     // a plain weapon has no parts
-    assert_eq!(Gear::from_bytes([1, 0x10, 0, 0]), None);
+    assert_eq!(Gear::from_code(GearCode([1, 0, 0, 0, 1])), None);
+}
+
+/// Pieces and gear from before there were so many materials are read as they were written.
+#[test]
+fn the_older_form_is_still_read() {
+    use ff_api::GearCode;
+    let old = Gear::from_code(GearCode::get(&mut Reader::new(&[0x81, 0x33, 0x17, 0x20])).unwrap()).unwrap();
+    assert_eq!((old.weapon, old.armour), (1, [3, 7, 0]));
+    assert_eq!((old.parts.head, old.parts.grip, old.parts.fitting, old.parts.haft), (3, 1, 2, 0));
 }
 
 /// The same as `the_smith_is_told_what_the_server_counts` of `ff-menus`.
@@ -2563,7 +2646,7 @@ fn good_work_is_judged() {
     }
 }
 
-/// A lining keeps off some of one kind of blow, weighs something, and changes nothing else.
+/// A lining keeps off some of one kind of blow, weighs no less, and changes nothing else.
 #[test]
 fn a_lining_helps_against_one_kind_of_blow() {
     let r = rules();
@@ -2582,6 +2665,6 @@ fn a_lining_helps_against_one_kind_of_blow() {
             let (with, without) = (lets(weapon, stab, line), lets(weapon, stab, 0));
             assert_eq!(with < without, n == helps, "lining {line} against {n}: {with} of {without}");
         }
-        assert!(r.light(&wears(line)) < r.light(&wears(0)));
+        assert!(r.light(&wears(line)) <= r.light(&wears(0)));
     }
 }

@@ -8,7 +8,7 @@ mod space;
 mod trip;
 
 pub use command::{
-    crest_of, Axis, BuildKind, Command, Look, Marked, Piece, PlayerCommand, QuarterTurn, RaidSide, Refusal,
+    crest_of, Axis, BuildKind, Command, GearCode, Look, Marked, Piece, PlayerCommand, QuarterTurn, RaidSide, Refusal,
     ServerCommand, CRESTS, MARK_KINDS, MOST_MARKS, OWN_MAKER,
 };
 pub use event::{Audience, Event};
@@ -181,7 +181,7 @@ mod tests {
             (PlayerCommand::SetDoor { entity: EntityId(200), shut: true }, &[34, 200, 1, 1]),
             (PlayerCommand::Draw {}, &[36]),
             (PlayerCommand::Sheathe {}, &[37]),
-            (PlayerCommand::Equip { gear: [1, 2, 3, 0] }, &[44, 1, 2, 3, 0]),
+            (PlayerCommand::Equip { gear: GearCode([1, 2, 3, 0, 0]) }, &[44, 1, 2, 3, 0]),
             (PlayerCommand::Mend { item: ItemId(4) }, &[62, 4]),
             (PlayerCommand::Forge { what: 1, parts: 9, work: [85, 128, 1, 2, 3, 4] }, &[80, 1, 9, 85, 128, 1, 2, 3, 4]),
             (

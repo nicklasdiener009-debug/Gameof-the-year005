@@ -234,7 +234,7 @@ pub struct Guest {
     /// The last `Health`; none yet is a whole one.
     health: Option<ServerMessage>,
     /// What was last said in `Gear`.
-    gear: [u8; 4],
+    gear: ff_api::GearCode,
     /// What was last said in `Pieces`.
     pieces: Vec<ff_api::Piece>,
 }
@@ -480,7 +480,7 @@ impl Guest {
             finds: vec![],
             mates_told: false,
             map_told: None,
-            gear: [0; 4],
+            gear: <_>::default(),
             pieces: vec![],
             calls: vec![],
         }
@@ -661,7 +661,7 @@ impl Guest {
         (self.fights_over, self.swords_told) = (still, told);
         out.extend(self.bodies(game, me, news, tick, &armed));
         out.extend(swords);
-        let gear = world.fights().gear(self.player).bytes();
+        let gear = world.fights().gear(self.player).code();
         if gear != self.gear {
             self.gear = gear;
             out.push(ServerMessage::Gear { gear });
