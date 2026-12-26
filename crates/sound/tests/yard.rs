@@ -484,6 +484,22 @@ fn winter_is_quieter_than_summer() {
 }
 
 #[test]
+fn snow_falls_without_a_sound() {
+    let hear = |rain: f32, snow: f32, room: Room| {
+        let mut y = Yard::new();
+        y.ear.air(Air { wind: 0.0, trees: 0.0, night: 0.0, room, water: None });
+        y.ear.rain(rain);
+        y.ear.snow(snow);
+        y.seconds(6.0);
+        loudness(&y.mono()[RATE..])
+    };
+    for room in [Room::Open, Room::Hall] {
+        let (rain, snow, dry) = (hear(1.0, 0.0, room), hear(1.0, 1.0, room), hear(0.0, 1.0, room));
+        assert!(rain > dry + 6.0 && (snow - dry).abs() < 1.0, "{room:?}: {rain} {snow} {dry}");
+    }
+}
+
+#[test]
 fn rain_falls_outside_and_on_the_roof() {
     // Loudness, and how much of it changes from one sample to the next: the share of the high tones.
     let hear = |rain: f32, room: Room| {

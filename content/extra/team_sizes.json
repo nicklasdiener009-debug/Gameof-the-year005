@@ -15,7 +15,7 @@
    "players": 1,
    "delivery_pct": 30,
    "village_goods_start": 5,
-   "village_goods_pct": 120,
+   "village_goods_pct": 140,
    "build_time_pct": 50,
    "plan_price_pct": 25
   },
@@ -23,7 +23,7 @@
    "players": 2,
    "delivery_pct": 55,
    "village_goods_start": 2,
-   "village_goods_pct": 60,
+   "village_goods_pct": 70,
    "build_time_pct": 75,
    "plan_price_pct": 50
   },

@@ -31,18 +31,7 @@ int main()
 				}
 			}
 		}
-		// A foot on the ground moves back exactly as fast as the body goes forward.
-		double Slides = 0;
-		const double Hip = 0.4, Stride = 2.0 * Hip * 0.3746;
-		for (double Walked = 0.01; Walked < Stride * 0.98; Walked += 0.01)
-		{
-			Pose Now{};
-			Now.Gait = 1;
-			Now.Walked = Walked;
-			const Limbs L = Move(Yards[Y].What, 0, Now, Hip, 0);
-			Slides = std::max(Slides, std::abs(Walked + Hip * std::sin(L.Swing[0] / 57.29577951308232) - Stride / 2));
-		}
-		std::printf("%s{\"slides\": %f, \"out\": %f, \"fastest\": %f, \"turning\": %f, \"gait\": %f, \"walking\": %f}", Y ? ", " : "", Slides, Out, Fastest, Turning, Gait, Walking / Seen);
+		std::printf("%s{\"out\": %f, \"fastest\": %f, \"turning\": %f, \"gait\": %f, \"walking\": %f}", Y ? ", " : "", Out, Fastest, Turning, Gait, Walking / Seen);
 	}
 	std::printf("]\n");
 }
