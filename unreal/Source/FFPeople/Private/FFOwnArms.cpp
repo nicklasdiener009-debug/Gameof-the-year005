@@ -40,6 +40,7 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	if (!bFights && In->ArmsUp <= 0.f)
 	{
 		ArmsTool->SetVisibility(false);
+		ArmsExtra->SetVisibility(false);
 		return;
 	}
 	const FRotator View = Camera->GetComponentRotation();
@@ -63,13 +64,7 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 		{
 			In->ArmsSuit.Fill(In->ArmsPose->Now, Shown->Bones);
 		}
-		UStaticMesh* Mesh = Weapon(Fighter.Fight.Weapon);
-		if (Mesh && ArmsTool->GetStaticMesh() != Mesh)
-		{
-			ArmsTool->SetStaticMesh(Mesh);
-		}
-		ArmsTool->SetRelativeTransform(FFPersonSpace::To(In->Moves.Wielded(In->ArmsPose->Now)));
-		ArmsTool->SetVisibility(Mesh != nullptr);
+		Arm(ArmsTool, ArmsExtra, Fighter.Fight, In->ArmsPose->Now);
 		Arms->SetWorldLocationAndRotation(FFPlace::Vector(Sword->feet), FFPersonSpace::Facing(Sword->turn));
 		return;
 	}
@@ -102,6 +97,8 @@ void AFFPeople::DrawArms(const UFFLinkSubsystem& Link, const FfFrame& Frame, flo
 	{
 		ArmsTool->SetStaticMesh(Mesh);
 	}
+	Paint(ArmsTool, 0);
+	ArmsExtra->SetVisibility(false);
 	ArmsTool->SetRelativeTransform(FFPersonSpace::To(bInBoth ? In->Moves.HeldInBoth(In->ArmsPose->Now) : In->ArmsPose->Tool()));
 	ArmsTool->SetVisibility(Mesh != nullptr);
 

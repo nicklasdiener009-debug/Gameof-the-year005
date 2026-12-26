@@ -745,15 +745,8 @@ namespace FFPerson
 	{
 		const auto& A = M.Arm[Side];
 		// The grip of the right hand beside its bone; the left one is its mirror image.
-		Vec X = M.Grip.R * Vec{1, 0, 0}, Y = M.Grip.R * Vec{0, 1, 0}, Off = M.Grip.P;
-		if (Side == 0)
-		{
-			const Quat Right = M.Rest[M.Arm[1][Wrist]].R, Left = M.Rest[A[Wrist]].R.Back();
-			const auto Mirrored = [&](Vec V) { const Vec In = Right * V; return Left * Vec{-In.X, In.Y, In.Z}; };
-			X = Mirrored(X);
-			Y = Mirrored(Y);
-			Off = Mirrored(Off);
-		}
+		const Place Grip = M.GripOf(Side);
+		const Vec X = Grip.R * Vec{1, 0, 0}, Y = Grip.R * Vec{0, 1, 0}, Off = Grip.P;
 		const Vec Ahead = Vec{0, -0.45f, 0.9f}.Beside(Along);
 		const Vec Fingers = (Ahead.Length() > 0.1f ? Ahead : Vec{0, -0.9f, -0.45f}.Beside(Along)).Unit();
 		const Quat Turn = (Quat::Of(Along, Fingers, Along.Cross(Fingers)) * Quat::Of(X, Y, X.Cross(Y)).Back()).Unit();
@@ -790,7 +783,23 @@ namespace FFPerson
 			HoldHand(0, F.Hand + Vec{0.2f, 0.02f, -0.08f}, Way_);
 			return;
 		}
+		if (F.Weapon == 5 || F.Weapon >= 7)
+		{
+			// A bow and a staff stand upright across the way they point.
+			const Vec High = std::abs(Way_.Y) < 0.98f ? Up.Beside(Way_).Unit() : Vec{0, 0, -1}.Beside(Way_).Unit();
+			HoldHand(1, F.Hand - High * RightGrip, High);
+			// The other hand is at the string and pulls it to the chest, or below on the staff.
+			if (F.Weapon == 5) { HoldHand(0, F.Hand - Way_ * (StringAt + Pull * Smooth(0, 1, F.Drawn)), High); }
+			else { HoldHand(0, F.Hand - High * 0.35f, High); }
+			return;
+		}
 		HoldHand(1, F.Hand - Way_ * RightGrip, Way_);
+		if (F.Weapon == 6)
+		{
+			// The shield hangs beside the body, and comes before it to guard.
+			HoldHand(0, F.bGuards ? Vec{0.06f, 1.26f, 0.46f} : Vec{0.30f, 1.06f, 0.24f}, Up);
+			return;
+		}
 		if (F.Weapon != 3) { HoldHand(0, F.Hand - Way_ * LeftGrip, Way_); }
 	}
 

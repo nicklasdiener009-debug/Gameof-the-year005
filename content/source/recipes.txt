@@ -46,6 +46,9 @@ fine_cutter | Fine Cutter | joiner_bench 16 | 9 iron_bar, 3 cut_stone | 1 fine_c
 linen_bandage | Linen Bandage | shaping_bench 6 | 2 linen_cloth | 5 linen_bandage
 splint | Wooden Splint | joiner_bench 8 | 2 plank, 1 linen_cloth | 2 splint
 casting_salt | Casting Salt | joiner_bench 6 | 2 charcoal, 2 quicklime | 4 casting_salt
+gale_staff | Gale Staff | joiner_bench 24 | 2 timber_beam, 6 casting_salt | 1 gale_staff
+frost_staff | Frost Staff | joiner_bench 24 | 3 copper_bar, 6 casting_salt | 1 frost_staff
+ember_staff | Ember Staff | joiner_bench 24 | 3 iron_bar, 6 casting_salt | 1 ember_staff
 tourniquet | Tourniquet | joiner_bench 10 | 1 woven_belting, 2 peg | 2 tourniquet
 barley_bread | Barley Bread | kiln 8 | 4 barley, 1 charcoal | 3 barley_bread
 barley_pottage | Barley Pottage | kiln 10 | 6 barley, 1 charcoal | 3 barley_pottage

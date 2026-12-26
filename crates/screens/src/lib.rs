@@ -9,6 +9,7 @@
 //! Decimals are fine here, because nothing flows back into the simulation.
 
 mod answers;
+mod awards;
 mod catalogue;
 mod factory;
 mod game;

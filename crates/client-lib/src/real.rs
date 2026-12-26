@@ -1011,6 +1011,16 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
         ff_screens::Armed { sets, choice, bag, own, left, mark, item, cost }
     };
     game.armory = client.armory().into_iter().map(armed).collect();
+    let whole = |w: ff_client_core::OwnWeapon| {
+        let ff_client_core::OwnWeapon { weapon, parts, left, full, mark, held } = w;
+        ff_screens::OwnWeapon { weapon, parts, left, full, mark, held }
+    };
+    game.weapons = client.own_weapons().into_iter().map(whole).collect();
+    let good = |g: Option<(ItemId, u32)>| {
+        let (item, amount) = g?;
+        stack(&Stack { item, amount })
+    };
+    game.weapon_goods = client.weapon_goods().map(|list| list.into_iter().map(good).collect()).into();
     game.look = client.me().does.look.bytes();
     let parcel = |(entity, p): (&EntityId, &ff_client_core::Parcel)| {
         let holds = p.items.iter().filter_map(|&(item, amount)| stack(&Stack { item, amount })).collect();
@@ -1662,6 +1672,11 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
         "end_round" => PlayerCommand::Remove { entity: route(wish)? },
         "equip" => PlayerCommand::Equip { gear: serde_json::from_value(wish["gear"].clone()).map_err(|_| "invalid")? },
         "mend" => PlayerCommand::Mend { item: item()? },
+        "forge" => {
+            let number = |key: &str| wish[key].as_u64().and_then(|n| u8::try_from(n).ok()).ok_or("invalid");
+            let work = serde_json::from_value(wish["work"].clone()).map_err(|_| "invalid")?;
+            PlayerCommand::Forge { what: number("weapon")?, parts: number("parts")?, work }
+        }
         "upgrade" => PlayerCommand::Upgrade { entity: entity()? },
         "place_key_part" => {
             let machine = entity()?;

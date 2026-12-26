@@ -28,6 +28,8 @@ pub const REAL: Duration = Duration::from_micros(STEP_US);
 /// out of nothing in one tick, by the recipe `~item`. Machines run without power.
 pub fn easy_content() -> Content {
     let mut c = ff_client_core::content().unwrap();
+    // Making weapons has tests of its own.
+    c.balance.insert("fight_weapons_are_made".into(), 0);
     let first = c.recipes.len();
     let solid = c.items.iter().enumerate().filter(|(_, i)| i.form == Form::Solid);
     let free = solid.map(|(n, i)| Recipe {
@@ -99,16 +101,17 @@ impl Player {
     /// Something of 3 m or less on the ground, seen from the place where the team starts.
     pub fn placing(&self, id: &str, x: i32, z: i32) -> PlayerCommand {
         let c = self.client.content();
-        let machine = c.find_machine(id).unwrap();
-        let space = Box3::standing(Pos::new(x, 0, z), c.machine(machine).unwrap().size, 0);
+        let structure =
+            || c.structures.iter().position(|s| s.id == id).map(|n| ff_content::StructureId(n as u16)).unwrap();
+        let (kind, size) = match c.find_machine(id) {
+            Some(id) => (BuildKind::Machine { id }, c.machine(id).unwrap().size),
+            None => (BuildKind::Structure { id: structure() }, c.structure(structure()).unwrap().size),
+        };
+        let space = Box3::standing(Pos::new(x, 0, z), size, 0);
         let (xs, zs) = ([space.low.x, x, space.high.x], [space.low.z, z, space.high.z]);
         let land = self.client.land();
         let y = xs.iter().flat_map(|x| zs.map(|z| land.height(*x, z))).max().unwrap();
-        PlayerCommand::Place {
-            kind: BuildKind::Machine { id: machine },
-            pos: Pos::new(x, y, z),
-            turn: QuarterTurn::default(),
-        }
+        PlayerCommand::Place { kind, pos: Pos::new(x, y, z), turn: QuarterTurn::default() }
     }
     pub fn belt(&self, from: EntityId, to: EntityId) -> PlayerCommand {
         let kind = self.client.content().find_transport("belt_1").unwrap();
