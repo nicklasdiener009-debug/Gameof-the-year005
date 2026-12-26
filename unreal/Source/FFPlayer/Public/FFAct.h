@@ -14,6 +14,8 @@ struct FFPLAYER_API FFFAct
 
 	/// The body goes to the nearest tree and looks at its trunk.
 	bool ToTree(double Time) const;
+	/// The body walks up to the nearest wild animal and keeps looking at it.
+	bool ToBeast(double Time) const;
 	/// The screen to open between two moments; empty text closes it, null leaves all as it is.
 	const FString* Screen(double From, double To) const;
 
@@ -39,6 +41,7 @@ private:
 		bool bThrust = false;
 		bool bWeapon = false;
 		bool bFace = false;
+		bool bToBeast = false;
 		bool bToTree = false;
 		TOptional<FString> Screen;
 	};
