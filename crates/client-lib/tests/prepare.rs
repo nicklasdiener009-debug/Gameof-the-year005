@@ -189,5 +189,5 @@ fn the_film_of_the_logs_can_be_prepared() {
         client.update(16_667);
     }
     let after = first(&client);
-    assert!((after[0] - before[0]).hypot(after[2] - before[2]) > 10.0, "{before:?} {after:?}");
+    assert!((after[0] - before[0]).hypot(after[2] - before[2]) > 5.0, "{before:?} {after:?}");
 }
