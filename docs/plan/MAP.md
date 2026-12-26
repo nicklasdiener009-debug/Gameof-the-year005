@@ -23,6 +23,7 @@ commands (`crates/api`), in fixed steps.
 | Contract chains, regional freight and call honours | `crates/world/src/wharf.rs`, `crates/economy/market.json`, two clients in `crates/server/tests/wharf.rs` |
 | Trade contracts | `crates/economy/src/orders.rs` (numbers: `content/source/orders.json`), `crates/world/src/orders.rs`, screen `menus/src/screens/contract.rs` |
 | Trades, meals and drinks | `crates/world/src/folk.rs`, `content/source/trades.json` |
+| Skills learned by doing: practice, ranks, abilities, the skill key and page | `crates/world/src/skills.rs`, `crates/world/src/abilities.rs`, `content/source/skills.json`, `crates/menus/src/screens/skills.rs` |
 | Home trips | `crates/world/src/travel.rs`, `crates/trips` |
 | Expedition rounds | `crates/world/src/round.rs`, `crates/expeditions` |
 | Setting off from the game | `crates/menus/src/screens/gate.rs`, the use key in `crates/client-core/src/hands.rs`, two teams in `crates/server/tests/expedition.rs` and `crates/server/tests/destinations.rs` |
@@ -33,6 +34,8 @@ commands (`crates/api`), in fixed steps.
 | Chests on expeditions, what guards leave, old drawings | `crates/world/src/spoils.rs`, tables `crates/content/src/loot.rs`, numbers `content/source/loot.json`; spots `world/build_abbey.py` |
 | The sparring guard at home | `crates/world/src/sparring.rs`, numbers in `content/source/expeditions.json` |
 | Raiding and defence in the world: raids `crates/world/src/raids.rs`, sacks and key parts `raiders.rs`, tools `defences.rs`, wall stores `walls.rs`, the clockwork guard `watch.rs`, the report `reports.rs`, what each player is told while it goes on `raid_sight.rs` (screen: `crates/client-lib/src/raid.rs`, `crates/menus/src/screens/raid_hud.rs`) | rules in `crates/raids`, numbers in `content/source/raids.json` |
+| The rising water of the salt mine | `crates/world/src/floods.rs`, how high it stands `crates/terrain/src/flood.rs`, its places `salt_mine` in `world/abbey/export.py` |
+| The king's wagons on the king's road | `crates/world/src/wagons.rs`, what is on them `content/source/loot.json`, their way `wagon_way` in `world/build_extraction.py` |
 | Expedition guards (kinds, senses, calling, falling back) | `crates/world/src/guards.rs`, how they walk round things `ways.rs`, numbers in `content/source/expeditions.json` |
 | Danger that rises with what a group has found, and the hunters it sends | `crates/world/src/danger.rs`, shown by `crates/menus/src/screens/hud.rs` |
 | Old machines that give plans (blueprint hunting) | `crates/world/src/blueprints.rs`, `Map::old_machines`, HUD in `crates/menus/src/screens/hud.rs` |
@@ -49,8 +52,11 @@ commands (`crates/api`), in fixed steps.
 | Factory simulation | `crates/factory/src/` (slow reference for tests: `tests/common/slow.rs`) |
 | Own world, invitations, joining from the menu | `crates/client-lib/src/lobby.rs`, `crates/screens/src/start.rs` (the invitation), `crates/client-core/src/online.rs` (`Address`) |
 | Friends while the world runs: who may come in, sending out, the router | `crates/server/src/owner.rs`, `crates/client-lib/src/host.rs`, `router.rs`, page `crates/menus/src/screens/friends.rs`; tests `crates/server/tests/owner.rs`, `crates/client-lib/tests/lobby.rs` |
+| Voices of players and gestures | `crates/voice` (sound to pieces and back), `crates/server/src/voice.rs` (who hears whom), `crates/client-lib/src/sound/voices.rs`, `crates/sound/src/lanes.rs`, `unreal/Source/FFSound/Private/FFMicrophone.cpp`, `crates/protocol/src/doing.rs` (gestures) |
 | Lobby: matching across worlds, `ff-lobby` program | `crates/lobby/src/` (messages `crates/protocol/src/lobby.rs`) |
 | Raids between two servers, the server's side | `crates/server/src/abroad.rs`, `matchmaking.rs`; test `crates/server/tests/other_worlds.rs` |
+| A server that stays on by itself, ready to hand out | `crates/server/src/keep.rs` (`ff-server keep FOLDER`), `tools/server/` (`pack.py` makes the package, `README.txt` is for whoever runs it); test `a_kept_server_comes_back` in `crates/server/tests/program.rs` |
+| Two houses behind real router software, does a friend get in | `tools/netsim/two_houses.py` (Linux, root), with `one_of_two_houses` in `crates/client-lib/tests/lobby.rs`; the asking is `crates/client-lib/src/router.rs` |
 | Messages and their version | `crates/protocol/src/` |
 | Team chat and pointing | `crates/server/src/talk.rs`, `crates/menus/src/screens/chat.rs`, signs over the world in `screens/hud.rs` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |

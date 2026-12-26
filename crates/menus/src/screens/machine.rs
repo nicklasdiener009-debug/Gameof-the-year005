@@ -31,6 +31,9 @@ pub struct Machine {
     seen: bool,
     /// Kind, recipe and speed of the machine whose settings were copied last.
     copied: Option<(String, String, f64)>,
+    /// The side of a station that was chosen. None: by hand, unless the machine has work of its own.
+    hand: Option<bool>,
+    crafting: super::bag::Crafting,
 }
 
 /// The sign and the colour of a state; the words are in machine.json.
@@ -121,6 +124,22 @@ impl Machine {
                 next = n;
             }
         };
+        // A station one can work at has two sides: one's own hands, and the machine that goes by itself.
+        let hand = list(&a["by_hand"]);
+        if !hand.is_empty() {
+            let tabs = cut_top(&mut room, 44.0);
+            let names = [kit.say("machine.by_hand"), kit.say("machine.by_itself")];
+            let by_hand = self.hand.unwrap_or(text_of(&a["work"]).is_empty());
+            if let Some(n) = kit.tabs(ui, tabs, &names, Some(usize::from(!by_hand))) {
+                self.hand = Some(n == 0);
+            }
+            if self.hand.unwrap_or(by_hand) {
+                if let Some(n) = self.crafting.show(ui, kit, hand, room) {
+                    say(n);
+                }
+                return next;
+            }
+        }
         say(self.state(ui, kit, &a, cut_top(&mut room, 74.0)));
         if let Some(slot) = self.picking.clone() {
             say(self.picker(ui, kit, &a, &slot, room));

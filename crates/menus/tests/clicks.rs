@@ -294,6 +294,7 @@ fn the_bag_makes_things_by_hand() {
     }
     p.click("Make 5");
     assert_eq!((p.carries("plank"), p.carries("peg")), (planks - 10.0, pegs + 40.0));
+    p.scroll(pos2(680.0, 500.0), -500.0);
     p.click("Charcoal");
     assert!(p.menus.place_of("Make once").is_none(), "its wood is missing");
 }
@@ -352,29 +353,30 @@ fn weapon_and_armour_are_chosen() {
     // nobody is given a mace: it is made, of whatever there is enough of
     p.click("Mace");
     p.click("Bronze");
-    p.click("Bound Grip");
+    p.click("Shaped");
     p.click("Crucible");
     let made = |p: &Player| p.door.ask(&json!({"ask": "gear"}))["gear"].to_string();
     assert!(p.menus.place_of("Make it").is_none(), "there is no crucible steel");
-    p.click("Heavy Fitting");
     p.click("Bronze");
+    p.click("Heavy");
     let before = made(&p);
     p.click("Make it");
     p.click("Leave it");
     assert_eq!(made(&p), before, "nothing is taken before the last blow");
     p.click("Make it");
     p.smith(0.85, 0.0);
-    assert_eq!(made(&p), "[130,48,17,32]");
+    assert_eq!(made(&p), "[130,48,17,0,75]");
     assert!(p.menus.place_of("Mace").is_some(), "it goes on by itself");
     p.click("Head");
     p.click("Plate");
-    assert_eq!(made(&p), "[130,51,17,32]", "the mace stays in the hand");
+    assert_eq!(made(&p), "[130,3,17,0,75]", "the mace stays in the hand");
     p.click("Body");
     p.click("Plate");
-    p.click("Leather Lining");
+    p.click("Iron");
+    p.click("Leather");
     p.click("Make it");
     p.smith(0.5, 0.2);
-    assert_eq!(made(&p), "[130,51,23,32]", "the chosen parts of the mace stay as they were");
+    assert_eq!(made(&p), "[130,3,39,0,75]", "the chosen parts of the mace stay as they were");
 }
 
 #[test]
@@ -1052,17 +1054,16 @@ fn a_trade_contract_is_taken_and_handed_over() {
 }
 
 #[test]
-fn full_screen_and_picture_quality_stand_in_the_settings() {
+fn full_screen_and_picture_quality_stand_on_the_graphics_page() {
     let mut p = Player::new();
     p.menus.settings.insert("quality".into(), json!(-1));
     p.menus.settings.insert("fullscreen".into(), json!(true));
     p.open(Screen::Settings);
+    p.click("Graphics");
     p.click("Full screen");
     assert_eq!(p.wants(), vec![Want::Set { what: "fullscreen".into(), to: json!(false) }]);
-    let bar = p.menus.place_of("Quality").unwrap();
-    p.mouse(bar.left_bottom() + egui::vec2(300.0, 2.0), true);
-    p.mouse(bar.left_bottom() + egui::vec2(300.0, 2.0), false);
-    p.rest();
+    p.click("Quality: on");
+    assert_eq!(p.wants(), vec![Want::Set { what: "quality".into(), to: json!(0) }]);
 }
 
 #[test]
@@ -1098,4 +1099,33 @@ fn the_team_page_shows_who_is_here_and_lets_a_friend_in() {
     assert!(p.menus.place_of("Copy an invitation").is_none(), "nobody can come in yet");
     let members = p.door.ask(&json!({"ask": "team"}))["members"].clone();
     assert_eq!(members[1]["trades"], json!(["Porter", "Rider"]), "by their names");
+}
+
+#[test]
+fn the_graphics_page_turns_one_thing_at_a_time() {
+    let mut p = Player::new();
+    for (what, to) in [("fullscreen", json!(false)), ("window", json!("1600 x 900")), ("vsync", json!(true))] {
+        p.menus.settings.insert(what.into(), to);
+    }
+    p.menus.settings.insert("windows".into(), json!(["1280 x 720", "1600 x 900", "1920 x 1080"]));
+    for (what, to) in [("quality", -1), ("shadows", -1), ("drawn", 0), ("cap", 60)] {
+        p.menus.settings.insert(what.into(), json!(to));
+    }
+    p.open(Screen::Settings);
+    p.click("Graphics");
+    assert!(p.menus.place_of("Plants").is_none(), "nobody passed it in");
+    let mut set = |words: &str, what: &str, to: serde_json::Value| {
+        p.click(words);
+        assert_eq!(p.wants(), vec![Want::Set { what: what.into(), to }]);
+    };
+    set("Window size: on", "window", json!("1920 x 1080"));
+    set("Shadows: on", "shadows", json!(0));
+    set("Shadows: on", "shadows", json!(1));
+    set("Render scale: on", "drawn", json!(30));
+    set("Render scale: back", "drawn", json!(0));
+    set("Frame limit: on", "cap", json!(75));
+    set("VSync", "vsync", json!(false));
+    set("Usual picture", "usual_picture", json!(true));
+    p.click("Back");
+    assert!(p.menus.place_of("Leave the game").is_some());
 }

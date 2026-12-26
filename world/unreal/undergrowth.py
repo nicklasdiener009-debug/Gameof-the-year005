@@ -1,25 +1,30 @@
 """What stands between the trees and fills the open land: bushes, brambles, young trees. Made here, no scans.
 
-Many of them are seen at once, so each is one material, and comes in three steps: from 0, 25 and 60 m, like the trees'
-(trees.FROM). A step further off has the same outline with fewer, larger leaves. Written like trees.py: x north, y up,
+Many of them are seen at once, so each has few materials, and comes in three steps: from 0, 25 and 60 m, like the trees'
+(trees.FROM). Their leaves, but for those of a bush close by, are strips with a picture of a leafy branch (sprays.py); a step further off has the same
+outline with fewer, larger ones. Their shadow is made of single leaves, which have no holes to look up. Written like trees.py: x north, y up,
 z east, in metres; red at a corner is the leaf's tone, green how much light reaches it.
 """
 import numpy as np
 
-from trees import UP, comb, unit
+import sprays
+from trees import SPRAYS, UP, boughs, unit
 
-# Triangles of the three steps.
-STEPS = (8800, 960, 220)
-# Name: seed, how it grows, which leaves, height, half its width, stems. bow: how far the stems hang over.
+# Triangles of the three steps, and of the shadow.
+STEPS = (3000, 800, 300)
+SHADE = 220
+# A bush close by has single leaves, and so many triangles.
+NEAR = 6000
+# Name: seed, which leaves (land_numbers.SPRAYS), height, half its width, stems. bow: how far the stems hang over; long: a spray.
 KINDS = {
-    "hazel_1": dict(seed=1, part="Leaf", tall=2.5, wide=1.35, stems=13, bow=.55, leaf=.07),
-    "hazel_2": dict(seed=2, part="Leaf", tall=1.9, wide=1.45, stems=15, bow=.70, leaf=.095),
-    "bramble_1": dict(seed=3, part="Leaf", tall=.75, wide=1.25, stems=17, bow=1.7, leaf=.075),
-    "bramble_2": dict(seed=4, part="Leaf", tall=.60, wide=.95, stems=14, bow=1.9, leaf=.07),
-    "young_oak": dict(seed=5, part="Leaf", tall=3.9, wide=1.05, stems=1, bow=.12, leaf=.105, from_=.28),
-    "young_birch": dict(seed=6, part="Gold", tall=4.4, wide=.80, stems=1, bow=.10, leaf=.07, from_=.22),
-    "young_fir_1": dict(seed=7, part="Needle", tall=2.8, wide=.95),
-    "young_fir_2": dict(seed=8, part="Needle", tall=1.7, wide=.75),
+    "hazel_1": dict(seed=1, part="Bush", tall=2.5, wide=1.35, stems=13, bow=.55, long=0.56),
+    "hazel_2": dict(seed=2, part="Bush", tall=1.9, wide=1.45, stems=15, bow=.70, long=0.6),
+    "bramble_1": dict(seed=3, part="Bush", tall=.75, wide=1.25, stems=17, bow=1.7, long=0.44),
+    "bramble_2": dict(seed=4, part="Bush", tall=.60, wide=.95, stems=14, bow=1.9, long=0.4),
+    "young_oak": dict(seed=5, part="Twig", tall=3.9, wide=1.05, stems=1, bow=.12, long=0.62, from_=.28),
+    "young_birch": dict(seed=6, part="Sprig", tall=4.4, wide=.80, stems=1, bow=.10, long=0.46, from_=.22),
+    "young_fir_1": dict(seed=7, part="Bough", tall=2.8, wide=.95),
+    "young_fir_2": dict(seed=8, part="Bough", tall=1.7, wide=.75),
 }
 
 
@@ -75,98 +80,104 @@ def bush(one, step):
         way.append(unit(side))
     at, way = np.concatenate(at), np.concatenate(way)
     at[:, 1] = np.maximum(at[:, 1], .05)
-    # Bunches of leaves at the twigs' ends.
-    most = STEPS[0] // 4 - 130
-    who = rng.integers(0, len(at), most)
-    base = at[who] + rng.normal(size=(most, 3)) * .05 * min(1.0, tall)
+    if step == 0 and one["part"] == "Bush":
+        return single(one, rng, stems, at, way)
+    share, more, parts = SPRAYS[step or 0]
+    more = min(more, 1.4)
+    p, n, i = wood(stems, step or 0, 300)
+    many = min(len(at), 380 if one["stems"] > 1 else 300)
+    left = int(many * share) if step is not None else SHADE - 20
+    pick = rng.permutation(len(at))[:many][:left]
+    at, way = at[pick], way[pick]
+    middle = np.array([0, tall * .42, 0])
+    out = unit((at - middle) / [wide, tall * .6, wide])
+    go = unit(way * .6 + out * .5 + rng.normal(size=at.shape) * .35 + UP * .12)
+    up = unit(UP * .8 + out * .5 + rng.normal(size=at.shape) * .5)
+    size = one["long"] * rng.uniform(.75, 1.25, len(at)) * more
+    if one["stems"] == 1:
+        size *= np.clip((tall * 1.06 - at[:, 1]) / (tall * .5), .38, 1)          # a young tree ends in a point
+    tone = rng.random(len(at)) * .72
+    deep = np.clip(np.linalg.norm((at - middle) / [wide, tall * .6, wide], axis=1), .05, 1)
+    # Half inside the bush, so that its outline stays where its twigs end.
+    foot = at - go * (size * (1 - (.05 if one["part"] == "Bush" else .45) / more))[:, None]
+    foot[:, 1] = np.maximum(foot[:, 1], .02)
+    if step is None:
+        return {"Leaf": shade(foot, go, np.cross(up, go), size, .34)}
+    leaves = sprays.strips(rng, foot, go, up, size, .95, unit(out * .8 + UP * .5), tone, deep, parts, .15)
+    leaves["p"][:, 1] = np.clip(leaves["p"][:, 1], .02, tall)
+    return joined(one["part"], (p, n, i), leaves)
+
+
+def single(one, rng, stems, at, way):
+    """A bush close by, where one stands with the face in it: every leaf a shape of its own, rounded, its tip hanging."""
+    tall, wide = one["tall"], one["wide"]
+    p, n, i = wood(stems, 0, 300)
+    many = (NEAR - len(i)) // 4
+    who = rng.integers(0, len(at), many)
+    base = at[who] + rng.normal(size=(many, 3)) * .05 * min(1.0, tall)
     middle = np.array([0, tall * .42, 0])
     out = unit((base - middle) / [wide, tall * .6, wide])
-    face = unit(way[who] * .7 + out * .5 + rng.normal(size=(most, 3)) * .6 - UP * .12)
-    size = one["leaf"] * rng.uniform(.8, 1.25, most)
-    tone, deep = rng.random(most) * .72, np.clip(np.linalg.norm((base - middle) / [wide, tall * .6, wide], axis=1), .05, 1)
-    p, n, i = wood(stems, step, 300)
-    left = (STEPS[step] - len(i)) // (4, 2, 1)[step]
-    pick = np.arange(most) if step == 0 else rng.permutation(most)[:left]
-    more = (most / len(pick)) ** (0, .43, .40)[step]
-    x = unit(np.cross(unit(UP + out * .6 + rng.normal(size=(most, 3)) * .3), face))[pick]
-    # Close by a rounded leaf whose tip hangs; then foot, right, tip, left; at the last step a triangle.
-    long, broad = (face[pick] * (size[pick] * more)[:, None]), x * (size[pick] * more * (.29 if step < 2 else .60))[:, None]
-    foot = base[pick] - long * (0, 0, .35)[step]
-    corner = np.stack([foot, foot + long * .5 + broad, foot + long, foot + long * .5 - broad], 1)
-    uv = np.array([[.5, 1.], [.76, .4], [.5, 0], [.24, .4]])
-    tri = np.array([(0, 3, 1), (3, 2, 1)])
-    if step == 0:
-        hang = np.cross(long, x) * rng.uniform(.05, .22, (len(pick), 1))
-        hang *= np.where(hang[:, 1:2] > 0, -1, 1)
-        low, high = foot + long * .30, foot + long * .68 + hang * .4
-        corner = np.stack([foot, low + broad, high + broad * .82, foot + long + hang, high - broad * .82, low - broad], 1)
-        uv = np.array([[.5, 1.], [.76, .68], [.71, .32], [.5, 0], [.29, .32], [.24, .68]])
-        tri = np.array([(0, 5, 1), (5, 4, 1), (4, 2, 1), (4, 3, 2)])
-    if step == 2:
-        corner, uv, tri = np.stack([foot - broad * .8, foot + broad * .8, foot + long * 1.2], 1), np.array([[.3, .7], [.7, .7], [.5, .1]]), np.array([(0, 2, 1)])
-    corner[..., 1] = np.minimum(corner[..., 1], tall * 1.15)
-    c = corner.shape[1]
-    normal = np.repeat(unit(out[pick] * .8 + UP * .5), c, 0)
-    leaf_tri = (tri[None] + np.arange(len(pick))[:, None, None] * c).reshape(-1, 3)
-    shades = np.stack([np.repeat(tone[pick], c), np.repeat(deep[pick], c)], 1)
-    return joined(one["part"], (p, n, np.tile([.5, .5], (len(p), 1)), i, np.tile([0., .0], (len(p), 1))), (corner.reshape(-1, 3), normal, np.tile(uv, (len(pick), 1)), leaf_tri, shades))
+    face = unit(way[who] * .7 + out * .5 + rng.normal(size=(many, 3)) * .6 - UP * .12)
+    x = unit(np.cross(unit(UP + out * .6 + rng.normal(size=(many, 3)) * .3), face))
+    size = one["long"] * .155 * rng.uniform(.8, 1.25, many)
+    deep = np.clip(np.linalg.norm((base - middle) / [wide, tall * .6, wide], axis=1), .05, 1)
+    long, broad = face * size[:, None], x * (size * .29)[:, None]
+    hang = np.cross(long, x) * rng.uniform(.05, .22, (many, 1))
+    hang *= np.where(hang[:, 1:2] > 0, -1, 1)
+    low, high = base + long * .30, base + long * .68 + hang * .4
+    corner = np.stack([base, low + broad, high + broad * .82, base + long + hang, high - broad * .82, low - broad], 1)
+    corner[..., 1] = np.clip(corner[..., 1], .02, tall * 1.15)
+    tri = np.array([(0, 5, 1), (5, 4, 1), (4, 2, 1), (4, 3, 2)])
+    shades = np.column_stack([np.repeat(rng.random(many) * .72, 6), np.repeat(deep, 6), np.zeros(many * 6), np.ones(many * 6)])
+    leaves = dict(p=corner.reshape(-1, 3), n=np.repeat(unit(out * .8 + UP * .5), 6, 0), uv=np.tile([[.5, 1.], [.76, .68], [.71, .32], [.5, 0], [.29, .32], [.24, .68]], (many, 1)),
+                  i=(tri[None] + np.arange(many)[:, None, None] * 6).reshape(-1, 3), c=shades)
+    return joined("Leaf", (p, n, i), leaves, (.5, .5))
+
+
+def shade(foot, way, side, long, broad):
+    """What throws the shadow: a triangle in the place of each strip."""
+    side, long = unit(side), long[:, None]
+    p = np.stack([foot, foot + way * long + side * long * broad, foot + way * long - side * long * broad], 1)
+    many = len(p)
+    return dict(p=p.reshape(-1, 3), n=np.tile(UP, (many * 3, 1)), uv=np.tile([.5, .5], (many * 3, 1)), i=np.arange(many * 3).reshape(-1, 3), c=np.ones((many * 3, 4)))
 
 
 def young_fir(one, step):
-    """Whorls of drooping boughs, each a few long pointed fans of needles."""
+    """Whorls of boughs on a thin trunk, the lowest nearly on the ground."""
     rng = np.random.default_rng(one["seed"])
     tall, wide = one["tall"], one["wide"]
-    foot, way, size, y, turn = [], [], [], .06, 0.0
-    while y < tall * .97:
+    paths, y, turn, t = [], .10, 0.0, np.linspace(0, 1, 5)
+    while y < tall * .95:
         left = 1 - y / tall
-        for _ in range(7):
+        for _ in range(6):
             turn += 2.399 + rng.normal() * .2
-            out = np.array([np.cos(turn), .16 - .42 * left, np.sin(turn)])
-            reach = wide * (left ** .8 + .05) * rng.uniform(.6, 1.15)
-            high = max(.03, y + rng.normal() * tall * .035 * left)
-            for k in range(6):
-                s = k / 6
-                for sign in (-1, 1):
-                    side = np.cross(UP, unit(out)) * sign
-                    foot.append(np.array([0, high, 0]) + out * reach * s)
-                    way.append(unit(unit(out) + side * rng.uniform(.6, .95) * (k < 5) - UP * rng.uniform(.0, .22)))
-                    size.append(reach * (.46 - .26 * s) + .05)
-        y += tall * (.028 + .040 * left)
-    foot, way, size = np.array(foot), np.array(way), np.array(size)
-    p, n, i = wood([(np.stack([0 * (h := np.linspace(-.1, tall, 13)), h, 0 * h], 1), .035 * tall / 2.8 * (1.05 - np.linspace(0, 1, 13)))], step, 300)
-    if step == 0:
-        pairs = np.clip((size * (STEPS[0] - 200) / size.sum() / 2).astype(int), 2, 9)
-        corner, who, t = comb(foot, way, size * 1.12, pairs, .07 + .15 * size, rng)
-        normal = np.repeat(unit(UP * .8 + unit(corner.mean(1) * [1, 0, 1]) * .7), 3, 0)
-        deep = np.stack([.3 + .4 * t, .3 + .4 * t, np.ones(len(who))], 1).ravel()
-        return joined(one["part"], (p, n, np.tile([.5, .5], (len(p), 1)), i, np.tile([0., .3], (len(p), 1))),
-                      (corner.reshape(-1, 3), normal, np.tile([.5, .5], (len(who) * 3, 1)), np.arange(len(who) * 3).reshape(-1, 3),
-                       np.stack([np.repeat(rng.random(len(foot))[who], 3), deep], 1)))
-    each = 2 if step < 2 else 1
-    many = min(len(foot), (STEPS[step] - len(i)) // each)
-    pick = np.sort(rng.permutation(len(foot))[:many])
-    more = (len(foot) / many) ** .5
-    foot, way, size = foot[pick], way[pick], size[pick] * more ** (.6 if step < 2 else .2)
-    side = unit(np.cross(UP, way) + rng.normal(size=(many, 3)) * .25)
-    long, broad = way * size[:, None], side * (size * .17 * more ** (.8 if step < 2 else 1.1))[:, None]
-    corner = np.stack([foot, foot + long * .4 + broad, foot + long - UP * size[:, None] * .1, foot + long * .4 - broad], 1)
-    tri, c = np.array([(0, 3, 1), (3, 2, 1)]), 4
-    if step == 2:
-        corner, tri, c = np.stack([foot - broad, foot + broad, foot + long * 1.1], 1), np.array([(0, 2, 1)]), 3
-    normal = np.repeat(unit(UP * .8 + unit(corner.mean(1) * [1, 0, 1]) * .7), c, 0)
-    deep = np.tile([.3, .7, 1., .7] if c == 4 else [.4, .4, 1.], many)
-    return joined(one["part"], (p, n, np.tile([.5, .5], (len(p), 1)), i, np.tile([0., .3], (len(p), 1))),
-                  (corner.reshape(-1, 3), normal, np.tile([.5, .5], (many * c, 1)), (tri[None] + np.arange(many)[:, None, None] * c).reshape(-1, 3),
-                   np.stack([np.repeat(rng.random(many), c), deep], 1)))
+            reach = wide * (left ** .85 + .06) * rng.uniform(.7, 1.12)
+            out = np.array([np.cos(turn), 0, np.sin(turn)])
+            foot = np.array([0, max(.05, y + rng.normal() * tall * .02), 0])
+            paths.append((foot + out * (t * reach)[:, None] + UP * (reach * (t * (.55 - .75 * left) + .10 * t ** 3))[:, None], reach))
+        y += tall * (.045 + .055 * left)
+    top = np.stack([0 * t, tall * (.80 + .21 * t), 0 * t], 1)
+    leaves = boughs(one, [*paths, (top, tall * .2)], step or 0, STEPS[step or 0] - 60, .50 * (tall / 2.8) ** .5)
+    leaves["p"][:, 1] = np.maximum(leaves["p"][:, 1], .02)
+    if step is None:
+        # The first and the last two corners of each strip.
+        a = leaves["p"].reshape(-1, 6, 3)[:SHADE]
+        foot, way = a[:, :2].mean(1), a[:, 4:].mean(1) - a[:, :2].mean(1)
+        long = np.linalg.norm(way, axis=1)
+        return {"Leaf": shade(foot, unit(way), a[:, 1] - a[:, 0], long * 1.5, .5)}
+    high = np.linspace(-.1, tall * .97, 13)
+    p, n, i = wood([(np.stack([0 * high, high, 0 * high], 1), .035 * tall / 2.8 * (1.05 - np.linspace(0, 1, 13)))], step, 300)
+    return joined(one["part"], (p, n, i), leaves)
 
 
-def joined(part, *pieces):
-    first = np.cumsum([0] + [len(one[0]) for one in pieces[:-1]])
-    p, n, uv, shades = (np.concatenate([one[k] for one in pieces]) for k in (0, 1, 2, 4))
-    return {part: dict(p=p, n=unit(n), uv=uv, i=np.concatenate([one[3] + f for one, f in zip(pieces, first)]).astype(int),
-                       c=np.column_stack([shades, np.zeros(len(p)), np.ones(len(p))]))}
+def joined(part, stems, leaves, spot=sprays.FULL):
+    """Stems and leaves as one part: the stems show one `spot` of the leaves' picture."""
+    p, n, i = stems
+    bare = dict(p=p, n=unit(n), uv=np.tile(spot, (len(p), 1)), i=i, c=np.tile([0., 0, 0, .3], (len(p), 1)))
+    return {part: {key: np.concatenate([bare[key], leaves[key] + (len(p) if key == "i" else 0)]) for key in bare}}
 
 
 def make(name, step=0):
+    """`step` 0 to 2, or None for what throws the shadow."""
     one = KINDS[name]
-    return young_fir(one, step) if one["part"] == "Needle" else bush(one, step)
+    return young_fir(one, step) if one["part"] == "Bough" else bush(one, step)

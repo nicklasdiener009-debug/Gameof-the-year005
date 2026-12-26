@@ -347,6 +347,11 @@ fn lock(disk: &dyn Disk) -> Result<Box<dyn Send>, Error> {
     doing(disk.lock(), "locking", "the world folder")?.ok_or(Error::Locked)
 }
 
+/// Nobody else opens the world in this folder until the result is dropped.
+pub fn hold(folder: &Path) -> Result<Box<dyn Send>, Error> {
+    lock(&Folder::new(folder))
+}
+
 /// Is there a world in this folder, or what is left of one? Then nobody may begin a new one here.
 /// A start that was cut off before the first save leaves nothing that counts.
 pub fn has_world(folder: &Path) -> bool {
