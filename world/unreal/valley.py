@@ -512,7 +512,7 @@ sky = world.node_tree.nodes.new("ShaderNodeTexSky")
 sky.sun_elevation, sky.sun_rotation, sky.sun_disc = math.radians(34), math.radians(-68), False
 back = world.node_tree.nodes["Background"]
 world.node_tree.links.new(sky.outputs[0], back.inputs[0])
-back.inputs[1].default_value = .17
+back.inputs[1].default_value = .36
 sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
 sun.data.energy, sun.data.angle, sun.data.color = 4.2, .03, (1.0, .80, .58)
 sun.rotation_euler = Euler((math.radians(56), 0, math.radians(248)))
@@ -528,7 +528,7 @@ r.engine = "CYCLES"
 c.device, c.samples, c.use_denoising, c.max_bounces, c.transparent_max_bounces = "CPU", samples, True, 8, 96
 c.use_adaptive_sampling, c.adaptive_threshold, c.caustics_reflective, c.caustics_refractive = True, .04, False, False
 r.resolution_x, r.resolution_y = width, width * 9 // 16
-scene.view_settings.view_transform, scene.view_settings.look, scene.view_settings.exposure = "AgX", "AgX - Medium High Contrast", 1.05 + under
+scene.view_settings.view_transform, scene.view_settings.look, scene.view_settings.exposure = "AgX", "AgX - Medium High Contrast", .95 + under
 # How far everything is comes with the same picture, for the haze.
 scene.view_layers[0].use_pass_z = True
 r.image_settings.file_format, r.image_settings.color_mode = "PNG", "RGB"
