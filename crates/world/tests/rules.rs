@@ -944,6 +944,18 @@ fn some_things_are_made_only_at_their_bench() {
     let (x, z) = (g.pos().x, g.pos().z);
     g.place("shaping_bench", x + 5000, z, 0);
     g.act(peg.clone());
+    g.run(60 * 8);
+    let made = g.has("peg");
+    assert!(made > 0);
+    // Orders wait while their maker is away, and go on beside the bench.
+    g.act(PlayerCommand::CraftByHand { recipe: g.recipe("peg"), times: 2 });
+    g.walk(x - 20_000, z);
+    let away = g.has("peg");
+    g.run(60 * 30);
+    assert_eq!(g.has("peg"), away);
+    g.walk(x, z);
+    g.run(60 * 20);
+    assert!(g.has("peg") > away);
     g.walk(x - 20_000, z);
     assert_eq!(g.attempt(peg), Err(Refusal::TooFar {}));
 }
