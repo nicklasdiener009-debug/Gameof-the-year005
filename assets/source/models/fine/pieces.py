@@ -129,6 +129,10 @@ def _decor(module, name):
     return make
 
 
+def _defence(name):
+    return lambda: importlib.import_module("defence." + name).make()
+
+
 def _keepsake(name):
     return lambda: getattr(importlib.import_module("decor.keepsakes"), name)()
 
@@ -364,6 +368,7 @@ def raising_crane():
 
 
 PIECES = {
+    **{name: _defence(name) for name in ("battlement", "snare", "spike_bed")},
     "raising_crane": raising_crane,
     "flood_gate": flood_gate, "log_slide": log_slide, "log_boom": log_boom,
     **{name: _clock(name.removeprefix("great_clock_")) for name in CLOCK},
@@ -383,6 +388,8 @@ PIECES = {
     "sorter": _junction("sorter"), "programmable_sorter": _junction("programmable_sorter"), "priority_merger": _junction("priority_merger"),
     "clutch": clutch, "goods_post": goods_post,
 }
+# How far the surface of a part may move near by, as a share of what auto_far allows.
+FINER = {"banner": .3, "battlement": .08, "snare": .15, "spike_bed": .3}
 # The content lays the boardwalk along x.
 TURNED = {"boardwalk": pi / 2}
 
@@ -457,8 +464,14 @@ def one(work, to, name, coarse):
         from parts import far_shapes
         setattr(shapes, name.upper(), far_shapes.SPLITTER if "sorter" in name else far_shapes.MERGER)
     else:
-        shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path", "stock_pen", "keepsake_house", "great_orrery", "fountain", "founders_statue", *CLOCK) else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=auto_far.near,
+        near = auto_far.near
+        if name in FINER:       # small things seen from a step away: thinned less, they are far below the limit
+            near = lambda *a: (error := auto_far.near(*a)) and error * FINER[name]
+        shapes.__dict__.update(SIZE=1024 if name in ("bound_wall", "gravel_path", "stock_pen", "keepsake_house", "great_orrery", "fountain", "founders_statue", *CLOCK) else 512, GRID=.5, OWN={}, INSIDE={}, POINTS={}, MARKS=Marks(), near=near,
                                LEVELS=auto_far.levels())
+        if name == "battlement":        # thinned, its single stones leave holes: from far off it is its four blocks
+            blocks = auto_far.levels(((-2, -.19, 0), (2, .19, 1.1)), *(((x - .5, -.17, 1.1), (x + .5, .17, 1.68)) for x in (-1.5, 0, 1.5)))
+            shapes.LEVELS = {**blocks, 2: blocks[3]}
     sys.modules["pieces.far_shapes"] = shapes
 
     fetch = far.make.fetch
