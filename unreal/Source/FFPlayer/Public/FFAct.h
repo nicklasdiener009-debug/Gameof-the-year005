@@ -12,6 +12,11 @@ struct FFPLAYER_API FFFAct
 	/// The eyes stay on whoever is armed and nearest.
 	bool Faces(double Time) const;
 
+	/// The body goes to the nearest tree and looks at its trunk.
+	bool ToTree(double Time) const;
+	/// The screen to open between two moments; empty text closes it, null leaves all as it is.
+	const FString* Screen(double From, double To) const;
+
 	double Seconds = 0.0;
 
 private:
@@ -34,6 +39,8 @@ private:
 		bool bThrust = false;
 		bool bWeapon = false;
 		bool bFace = false;
+		bool bToTree = false;
+		TOptional<FString> Screen;
 	};
 	TArray<FDeed> Deeds;
 };
