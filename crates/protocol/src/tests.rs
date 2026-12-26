@@ -318,9 +318,9 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         ),
         (Gear { gear: [1, 2, 3, 0] }, Reliable, vec![33, 1, 2, 3, 0]),
         (
-            Pieces { list: vec![PieceSeen { item: ItemId(3), maker: TeamId(2), left: 30 }] },
+            Pieces { list: vec![Piece { item: ItemId(3), maker: TeamId(2), left: 30, parts: 9 }] },
             Reliable,
-            vec![43, 1, 3, 2, 30],
+            vec![43, 1, 3, 2, 158, 36],
         ),
         (
             Mates { list: vec![crate::Mate { player: PlayerId(1), name: "a".into(), x: 1, z: -1, turn: 2 }] },

@@ -50,6 +50,7 @@ namespace
 			{TEXT("go_home"), EKeys::T},
 			{TEXT("weapon"), EKeys::F},
 			{TEXT("call_horse"), EKeys::N},
+			{TEXT("photo"), EKeys::F9},
 		};
 	}
 

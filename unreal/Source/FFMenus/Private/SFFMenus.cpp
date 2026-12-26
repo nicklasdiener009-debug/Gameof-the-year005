@@ -60,6 +60,15 @@ SFFMenus::~SFFMenus()
 void SFFMenus::Tick(const FGeometry& Geometry, const double Now, const float DeltaTime)
 {
 	Seconds += DeltaTime;
+	// A little play in a resting stick is not meant.
+	if (bOpen && Stick.SizeSquared() > 0.04f)
+	{
+		FSlateApplication& Slate = FSlateApplication::Get();
+		const FVector2f Moved = FVector2f(Slate.GetCursorPos()) + Stick * Stick.Size() * 1100.f * DeltaTime;
+		Slate.SetCursorPos(FVector2D(Moved));
+		const FVector2f At = FVector2f(Geometry.AbsoluteToLocal(FVector2D(Moved))) * Geometry.Scale;
+		Library->mouse(Running, At.X, At.Y);
+	}
 	const FVector2f Size = FVector2f(Geometry.GetLocalSize()) * Geometry.Scale;
 	const FfmPicture* Picture = Library->frame(
 		Running, uint32(FMath::Max(0, FMath::RoundToInt32(Size.X))), uint32(FMath::Max(0, FMath::RoundToInt32(Size.Y))), Seconds);
@@ -281,8 +290,31 @@ FReply SFFMenus::Key(const FKeyEvent& Event, bool bDown)
 	return bOpen ? FReply::Handled() : FReply::Unhandled();
 }
 
+FReply SFFMenus::OnAnalogValueChanged(const FGeometry& Geometry, const FAnalogInputEvent& Event)
+{
+	if (Event.GetKey() == EKeys::Gamepad_LeftX)
+	{
+		Stick.X = Event.GetAnalogValue();
+	}
+	else if (Event.GetKey() == EKeys::Gamepad_LeftY)
+	{
+		Stick.Y = -Event.GetAnalogValue();
+	}
+	return bOpen ? FReply::Handled() : FReply::Unhandled();
+}
+
 FReply SFFMenus::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 {
+	// On a controller, A presses what the pointer is on and B goes back.
+	if (bOpen && Event.GetKey() == EKeys::Gamepad_FaceButton_Bottom)
+	{
+		Library->button(Running, ButtonOf(EKeys::LeftMouseButton), 1);
+		return FReply::Handled();
+	}
+	if (bOpen && Event.GetKey() == EKeys::Gamepad_FaceButton_Right)
+	{
+		return Key(FKeyEvent(EKeys::Escape, FModifierKeysState(), Event.GetUserIndex(), false, 0, 0), true);
+	}
 	if (!Event.IsRepeat() && Catch(Event.GetKey()))
 	{
 		return FReply::Handled();
@@ -292,6 +324,15 @@ FReply SFFMenus::OnKeyDown(const FGeometry& Geometry, const FKeyEvent& Event)
 
 FReply SFFMenus::OnKeyUp(const FGeometry& Geometry, const FKeyEvent& Event)
 {
+	if (bOpen && Event.GetKey() == EKeys::Gamepad_FaceButton_Bottom)
+	{
+		Library->button(Running, ButtonOf(EKeys::LeftMouseButton), 0);
+		return FReply::Handled();
+	}
+	if (bOpen && Event.GetKey() == EKeys::Gamepad_FaceButton_Right)
+	{
+		return Key(FKeyEvent(EKeys::Escape, FModifierKeysState(), Event.GetUserIndex(), false, 0, 0), false);
+	}
 	return Key(Event, false);
 }
 

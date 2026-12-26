@@ -212,6 +212,30 @@ namespace FFPerson
 		return Sum * (1.f / Is.Pictures);
 	}
 
+	Place Moves::GripOf(int Side) const
+	{
+		if (Side == 1) { return Grip; }
+		const Quat Right = Rest[Arm[1][Wrist]].R, Left = Rest[Arm[0][Wrist]].R.Back();
+		const auto Mirrored = [&](Vec V) { const Vec In = Right * V; return Left * Vec{-In.X, In.Y, In.Z}; };
+		const Vec X = Mirrored(Grip.R * Vec{1, 0, 0}), Y = Mirrored(Grip.R * Vec{0, 1, 0});
+		return {Quat::Of(X, Y, X.Cross(Y)), Mirrored(Grip.P)};
+	}
+
+	Place Moves::Strapped(const std::vector<Place>& Now) const
+	{
+		const Place Is = Now[KeyBone[HandL]] * GripOf(0);
+		const Vec Along = Is.R * Vec{1, 0, 0}, Out = Is.R * Vec{0, 1, 0};
+		return {Quat::Of(Along.Cross(Out), Along, Out), Is.P};
+	}
+
+	Place Moves::Nocked(const std::vector<Place>& Now) const
+	{
+		const Vec From = (Now[KeyBone[HandL]] * GripOf(0)).P, Ahead = Held(Now).P - From;
+		const Vec Along = Ahead.Length() > 0.01f ? Ahead.Unit() : Vec{0, 0, 1};
+		const Vec Level = std::abs(Along.Y) < 0.95f ? Up.Beside(Along).Unit() : Vec{1, 0, 0}.Beside(Along).Unit();
+		return {Quat::Of(Along.Cross(Level), Along, Level), From};
+	}
+
 	Place Moves::HeldInBoth(const std::vector<Place>& Now) const
 	{
 		const Place &Left = Now[KeyBone[HandL]], &Right = Now[KeyBone[HandR]];

@@ -5,7 +5,7 @@ mod voices;
 
 use crate::draw::{state, Drawing, SHAFT};
 use alive::{toward, Alive};
-use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids};
+use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids, VeinSign, GATHER_REACH_MM};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
 use ff_client_core::{Client, Happened, Moving, NearMachine, RaidReport, Shape, SwordDoing};
@@ -787,7 +787,9 @@ fn tool(client: &Client, at: Place) -> usize {
     };
     let nearest = client.land().deposits().min_by(|a, b| near(&a.1.pos).total_cmp(&near(&b.1.pos)));
     let is = nearest.and_then(|(_, ore)| client.content().resources.get(usize::from(ore.resource.0)));
-    is.map_or(0, |r| tool_for(&r.id))
+    // Away from every patch, what is gathered is a tree.
+    let on = nearest.is_some_and(|(_, ore)| f64::from(near(&ore.pos)) <= (GATHER_REACH_MM as f64 / 1000.0).powi(2));
+    is.filter(|_| on).map_or(1, |r| tool_for(&r.id))
 }
 
 fn tool_for(resource: &str) -> usize {
@@ -919,6 +921,18 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 Event::OrderNews { news, .. } => {
                     return Some(("Event.OrderNews".into(), usize::from(news.saturating_sub(1)), None));
                 }
+                Event::Vein { entity, sign } => {
+                    let sign = match sign {
+                        VeinSign::Lit {} => "Lit",
+                        VeinSign::Glows {} => "Glows",
+                        VeinSign::Cools {} => "Cools",
+                        VeinSign::Cracked { .. } => "Cracked",
+                        VeinSign::Rings { .. } => "Rings",
+                        VeinSign::Heart { .. } => "Heart",
+                        VeinSign::Silent {} => "Silent",
+                    };
+                    return Some((format!("VeinSign.{sign}"), 0, place(client, entity)));
+                }
                 Event::WasFalse { .. } => return Some(("Outcome.WasFalse".into(), 0, None)),
                 Event::WasReal { .. } => return Some(("Outcome.WasReal".into(), 0, None)),
                 Event::PartDropped { pos } => {
@@ -951,6 +965,7 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 // Heard from those at work, from the swords, from what the blows and walls tell,
                 // and from the menus.
                 PlayerCommand::Mine { .. }
+                | PlayerCommand::Chop { .. }
                 | PlayerCommand::CraftByHand { .. }
                 | PlayerCommand::Draw {}
                 | PlayerCommand::Sheathe {}
@@ -1002,6 +1017,8 @@ fn struck(by: Option<[u8; 4]>, who: Option<[u8; 4]>, part: i32) -> usize {
         1 | 2 => g[2],
         _ => g[3],
     });
+    // its lining and what the weapon is made of stand above the make
+    let worn = worn & 3;
     usize::from(worn.saturating_sub(1).min(2))
 }
 
@@ -1115,7 +1132,7 @@ pub fn walkers(client: &Client) -> Vec<Walker> {
         let at = feet.map(|mm| (mm / 1000.0) as f32);
         // Armour is only known of those who have a weapon in the hand; the others wear cloth.
         let sword = client.swords().iter().find(|s| Some(s.player) == player);
-        let armour = sword.map_or(0.0, |s| f32::from(s.gear[2].max(s.gear[3])) / 3.0);
+        let armour = sword.map_or(0.0, |s| f32::from((s.gear[2] & 3).max(s.gear[3] & 3)) / 3.0);
         Walker { key, at, ground: ground(client, feet), in_air, armour, own, friend }
     };
     // Nobody walks as high above the road as those who sit on a cart.

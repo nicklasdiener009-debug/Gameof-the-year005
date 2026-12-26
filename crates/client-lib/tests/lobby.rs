@@ -740,3 +740,52 @@ fn one_of_two_houses() {
         until(&mut [&mut bob], "Ada's world is gone", |h| *h[0].game().state() == State::Connecting);
     }
 }
+
+/// Deleted, brought back, and gone for good with all that belongs to it. The other world stays.
+#[test]
+fn a_world_is_deleted_brought_back_and_removed() {
+    let _ports = shared_ports();
+    let folder = Folder::new("lobby-delete");
+    let mut ada = Home::new(&folder, "Ada");
+    for name in ["Mill", "Brook"] {
+        ada.send(new_world(name, false));
+        until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+        ada.leave();
+    }
+    let place = |name: &str| folder.0.join("Ada/worlds").join(name);
+    std::fs::create_dir(place("1.before")).unwrap();
+    std::fs::write(place("1.before").join("why.txt"), "test").unwrap();
+    let about = |home: &Home| home.lobby.ask(&json!({"ask": "start"}))["worlds"].clone();
+
+    ada.send(json!({"do": "rename_world", "world": 1, "name": "Old mill"}));
+    ada.send(json!({"do": "delete_world", "world": 1}));
+    assert_eq!(ada.lobby.send(&json!({"do": "play_world", "world": 1})), json!({"refused": "no_such_thing"}));
+    drop(ada);
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    assert_eq!((&about(&ada)[1]["name"], &about(&ada)[1]["deleted"]), (&json!("Old mill"), &json!(7)));
+    ada.send(json!({"do": "restore_world", "world": 1}));
+    ada.send(json!({"do": "play_world", "world": 1}));
+    until(&mut [&mut ada], "Ada plays again", |h| h[0].game.is_some());
+    assert_eq!(ada.game().world().unwrap().0, "Old mill");
+
+    // What can't be written has not happened.
+    let in_the_way = folder.0.join("Ada/worlds.tmp");
+    std::fs::create_dir(&in_the_way).unwrap();
+    assert_eq!(ada.lobby.send(&json!({"do": "delete_world", "world": 2})), json!({"refused": "not_kept"}));
+    assert!(about(&ada)[0]["deleted"].is_null() && about(&ada)[1]["deleted"].is_null());
+    std::fs::remove_dir(&in_the_way).unwrap();
+
+    // Straight from the game: it is still being saved.
+    ada.leave();
+    ada.send(json!({"do": "delete_world", "world": 1}));
+    ada.send(json!({"do": "delete_world", "world": 1, "for_good": true}));
+    assert_eq!(about(&ada).as_array().unwrap().len(), 1);
+    until(&mut [&mut ada], "it is removed", |_| !place("1").exists());
+    assert!(!place("1.before").exists() && ff_save::has_world(&place("2")));
+    drop(ada);
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    assert_eq!(about(&ada).as_array().unwrap().len(), 1);
+    ada.send(new_world("Third", false));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    assert!(place("3").exists() && !place("1").exists());
+}
