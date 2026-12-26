@@ -120,3 +120,10 @@ never changes: what is down is kept by its foot (save section 48) and told to pl
 Unreal the copy is made nothing in its place, so no square is put up anew; near the eyes a tree tips over in 2.35 s,
 the time its sound takes, leaves a stump and dust, and sinks in after 7 s; a rock bursts into six bits. What was down
 already when somebody comes near doesn't fall again. Not seen in the running game yet.
+**2026-12-26. Soft veins are washed out with a flood, and rivers carry logs home.** Clay, sand, tin, gold and amber don't crack, so they get their own way: a Flood Gate within 24 m of the vein fills by itself in four minutes. Opened, it gives with the square of how full it is (120 clay when full, a quarter of that half full, nothing below a quarter), so the choice is to wait or to take what is there. It is never used up and a team has at most four, which makes them a round to walk, not a machine. Its fill is kept with the fires in save section 49. Logs: at a Log Slide on a bank all logs in the bag go into the water and lie at the nearest own Log Boom downstream when the river has carried them there (2.5 m/s). Water never carries them up, told by the levels of the water in the land itself, on a grid of 4 m; on the real map a river carries them 0.5 to 3.8 km. They are in no bag and no parcel while they float, so they have their own save section (53) and count in the balance of goods. A raid hour or a full place lets them wait in the water. Both are opened with one command (89 `Release`). The floating logs can't be seen yet: the team is told when they go and when they land.
+
+**2026-12-26. Driven logs are seen on the water.** The server tells a team each load of logs once, with the slide, the boom
+and the step of arrival (`Drifts`, message 63). Every client works out the same way of the water on its own land and lets
+up to eight pieces of a load float along it, so nothing is sent while they are under way. Late joiners see them too. They
+are drawn as goods lying in the world, so no engine code was needed. Other teams are not told, as they would learn where a
+team has its booms.

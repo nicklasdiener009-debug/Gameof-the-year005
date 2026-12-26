@@ -80,6 +80,8 @@ impl World {
     pub(crate) fn mark_craft(&mut self, player: PlayerId, command: &PlayerCommand, built: EntityId) {
         let entity = match *command {
             PlayerCommand::Place { kind: BuildKind::Machine { .. }, .. } => built,
+            // Whoever strikes the last blow has built it.
+            PlayerCommand::Raise { outline } => outline,
             PlayerCommand::SetRecipe { entity, .. }
             | PlayerCommand::SetSpeed { entity, .. }
             | PlayerCommand::Upgrade { entity } => entity,

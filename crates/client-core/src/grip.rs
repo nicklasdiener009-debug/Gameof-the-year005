@@ -103,7 +103,16 @@ impl Hands {
     pub fn fill(&mut self, client: &Client, felt: &[Felt], look: *const FfLook, sight: &Sight) -> *const FfHands {
         self.felt = felt.iter().map(one).collect();
         let (grip, left) = (client.grip(), client.left());
-        self.left = Pieces::new(client.content(), &left.parts, &left.runs);
+        // What is being raised is drawn like what is still to come.
+        let outline = |o: &crate::Outline| ff_hands::Part {
+            kind: o.kind.clone(),
+            pos: o.pos,
+            turn: o.turn,
+            set: Default::default(),
+            was: None,
+        };
+        let parts: Vec<_> = left.parts.iter().cloned().chain(client.outlines().values().map(outline)).collect();
+        self.left = Pieces::new(client.content(), &parts, &left.runs);
         self.going = left.going.iter().map(|e| e.0).collect();
         let (list, id) = match grip.choice() {
             None => (0, -1),

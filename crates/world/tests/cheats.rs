@@ -68,6 +68,9 @@ fn belongings(w: &World, team: TeamId) -> String {
     for (id, p) in w.parcels().iter().filter(|(_, p)| p.team == team) {
         add(&(id, &p.items, p.pos));
     }
+    for (id, o) in w.outlines().iter().filter(|(_, o)| o.team == team) {
+        add(&(id, o));
+    }
     let t = w.progress().team(team).unwrap();
     add(&(t.coins(), t.unlocked(), t.begun(c), t.delivery(c), w.trade_offers().filter(|o| o.1.team == team).count()));
     add(&w.crests().find(|(t, _)| *t == team));
@@ -85,7 +88,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
     let (c, me) = (w.content(), w.players().get(player).unwrap());
     let things = w.building().all().map(|(e, _)| e).chain(w.animals().all().map(|(e, _)| e));
     let things = things.chain(w.carts().routes().map(|(e, _)| e)).chain(w.carts().all().map(|(e, _)| e));
-    let things: Vec<EntityId> = things.chain(w.parcels().keys().copied()).collect();
+    let things: Vec<EntityId> = things.chain(w.parcels().keys().copied()).chain(w.outlines().keys().copied()).collect();
     let mut entity = || match rng.below(30) {
         0 => EntityId(rng.below(u64::from(u32::MAX) + 1) as u32),
         _ => pick(rng, &things).unwrap_or_default(),
@@ -114,7 +117,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
     // Now and then the hour that is really coming.
     let hour = w.raids().next_hour().filter(|_| yes).map_or(amount, |h| h.0);
     let clock = ClockId(rng.below(4) as u16);
-    match rng.below(72) {
+    match rng.below(74) {
         0 => C::Place {
             kind: BuildKind::Machine { id: MachineId(any(rng, c.machines.len())) },
             pos,
@@ -203,7 +206,9 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         }
         68 => C::Forge { what: small, parts: u32::from(small) << rng.below(12), work: [small; 6] },
         69 => C::Quench { fire: entity },
-        70 => C::WakeAt { bed: yes.then_some(entity) },
+        70 => C::Raise { outline: entity },
+        71 => C::Release { entity },
+        72 => C::WakeAt { bed: yes.then_some(entity) },
         _ => match small {
             0 => C::AcceptOrder { market: entity, item },
             1 => C::DeliverOrder { market: entity, item, amount },
@@ -274,6 +279,15 @@ fn a_stranger_changes_nothing_that_is_not_theirs() {
         g.act(PlayerCommand::SetRoute { route: None, stops: vec![stop(built[2], true), stop(built[5], false)] });
         let route = g.w.carts().routes().next().unwrap().0;
         g.act(PlayerCommand::AssignCart { route, kind: g.line("cart") });
+        // And one that Ada has only begun to raise, as from now on.
+        let mut c = g.w.content().as_ref().clone();
+        c.balance.insert("raise_by_hand".into(), 1);
+        g.w = World::from_sections(c.into(), g.w.map().clone(), &g.w.sections()).unwrap();
+        let bench = kind(g.w.content(), "shaping_bench");
+        let pos = floor(&g.w, size(g.w.content(), &bench).unwrap(), home.x + 6000, home.z - 4000, 0);
+        g.act(PlayerCommand::Place { kind: bench, pos, turn: QuarterTurn::new(0) });
+        let outline = *g.w.outlines().keys().next().unwrap();
+        g.act(PlayerCommand::Raise { outline });
         let mut rng = Rng::new(seed, "cheats");
         if !peace {
             let ahead = ServerCommand::HourAhead { hour: 500_000, in_ticks: 400 };

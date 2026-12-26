@@ -1053,6 +1053,7 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     let team = client.progress();
     game.stage = content.stage(team.stage).map(|s| s.id.clone()).unwrap_or_default();
     game.finished = team.finished;
+    game.raises = client.raises();
     game.great_clock = team.great_clock;
     let own = team.great_shares.iter().find(|s| s.team == client.team());
     game.great_share = own.map_or(0, |s| s.pct);

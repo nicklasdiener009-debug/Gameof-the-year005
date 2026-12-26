@@ -228,6 +228,7 @@ Silver comes out of lead ore, and most of what you get is still lead. That's luc
 
 - **Costs:** 240 Azure Cloth, 600 Clear Glass, 480 Lead Sheet
 - **To pay in 20 minutes:** 3 Draught Kiln, 2 Boiling Vat, 1 Trip Mill, 1 Smelting Hearth, 1 Joiner's Bench, 1 Weaving Shed, 1 Shaping Bench, 1 Alchemist's Still (166 kW)
+- **To build, Street Clock:** 60 Keepsake, 6 Steel-Bound Frame, 2 Gear Case; 600 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -550,6 +551,7 @@ Every cut in marble makes dust. Burn the dust and you have quicklime, and quickl
 
 - **Costs:** 400 Fire-Gilt Brass, 400 Gilded Panel, 400 Hanging Lantern
 - **To pay in 20 minutes:** 6 Grand Workshop, 5 Draught Kiln, 4 Alchemist's Still, 3 Boiling Vat, 3 Shaping Bench, 3 Trip Mill, 2 Smelting Hearth, 2 Carving Shop, 1 Joiner's Bench, 1 Crucible Furnace, 1 Weaving Shed (727 kW)
+- **To build, Founder's Statue:** 100 Keepsake, 1 Marble Statue, 24 Dressed Stone; 1,500 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
@@ -571,6 +573,7 @@ A clock movement is small, but its list of parts is long. Few of them take much 
 
 - **Costs:** 200 Gilded Panel, 1,000 Crucible Steel, 2,000 Bronze Bar
 - **To pay in 20 minutes:** 7 Crucible Furnace, 4 Smelting Hearth, 4 Draught Kiln, 2 Great Blast Works, 2 Grand Workshop, 2 Boiling Vat, 1 Carving Shop, 1 Shaping Bench, 1 Trip Mill, 1 Alchemist's Still, 1 Joiner's Bench (1,051 kW)
+- **To build, Great Orrery:** 250 Keepsake, 20 Crucible Steel, 4 Clock Movement; 1,500 health
 
 | Recipe | Machine | Uses a minute | Makes a minute |
 |---|---|---|---|
