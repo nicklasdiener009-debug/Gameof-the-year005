@@ -8,7 +8,7 @@ mod common;
 use common::*;
 use ff_api::{PlayerCommand, TeamId};
 use ff_client_core::{key, Fingers, State, Use};
-use ff_content::{ItemId, DRAWING};
+use ff_content::{ItemId, DRAWING, SURVEY_MAP};
 use ff_net::clockwork::Relay;
 use ff_net::relay::{Profile, AWFUL, HOME, MOBILE};
 use ff_server::Options;
@@ -294,14 +294,14 @@ fn trips() {
         );
         let content = s.server().game().world.content().clone();
         let parts: Vec<_> = content.parts.iter().map(|p| p.item).collect();
-        // At home it is read, and where there is nothing left to learn it is a key part.
-        let drawing = content.find_item(DRAWING).unwrap();
+        // At home these are read, and where there is nothing left to learn or to show each is a key part.
+        let papers = [DRAWING, SURVEY_MAP].map(|id| content.find_item(id).unwrap());
         let more = |a: &BTreeMap<ItemId, u32>, b: &BTreeMap<ItemId, u32>, item: ItemId| a.get(&item) > b.get(&item);
         for p in 0..2 {
             let mut want = before[p].clone();
             // Each thing in the chest came home whole or, when the line broke before, not at all.
             for &(_, item, n) in looted.iter().filter(|_| p == 0) {
-                if item == drawing {
+                if papers.contains(&item) {
                     for _ in 0..n {
                         if let Some(part) = parts.iter().find(|i| more(&after[p], &want, **i)) {
                             *want.entry(*part).or_default() += 1;
