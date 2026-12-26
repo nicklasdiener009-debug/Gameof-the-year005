@@ -65,7 +65,17 @@ void AFFGameMode::Connect(AFFMenus& Menus, AFFPlayerController& Player)
 {
 	// While a screen is open the mouse is its own, and the body stands still.
 	Menus.OnOpen.AddWeakLambda(&Player, [&Player](bool bOpen) { Player.SetInControl(!bOpen); });
-	Player.OnScreenWanted.AddWeakLambda(&Menus, [&Menus](const TCHAR* Screen) { Menus.Show(Screen); });
+	Player.OnScreenWanted.AddWeakLambda(&Menus, [&Menus](const TCHAR* Screen)
+	{
+		if (*Screen)
+		{
+			Menus.Show(Screen);
+		}
+		else
+		{
+			Menus.Hide();
+		}
+	});
 	Player.OnPhoto.AddWeakLambda(&Menus, [&Menus](bool bOn) { Menus.SetHidden(bOn); });
 
 	Menus.OnHold.AddWeakLambda(&Player, [&Player](const FString& Kind, const FString& Id) { Player.Take(Kind, Id); });
