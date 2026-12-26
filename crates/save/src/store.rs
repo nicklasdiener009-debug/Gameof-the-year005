@@ -6,6 +6,7 @@
 //! 0000000007.save      a save
 //! 0000000007.log       everything that happened after it
 //! 0000000008.save.tmp  a save that is still being written
+//! 0000000003.000000648000.older  an older save and its step, only for going back
 //! *.dropped            set aside when an operator went back; never read or deleted here
 //! ```
 //!
@@ -30,6 +31,12 @@
 //! the oldest of them on. A server that is restarted again and again without getting
 //! anywhere so never pushes out the older saves.
 //!
+//! **Older saves:** one that is no longer among those is renamed to `.older`, and thinned out
+//! by how much was played since: the oldest from the last half hour, one from up to an hour
+//! ago, up to two, four, eight and so on. So a world of any age has a few, and a mistake that
+//! nobody noticed for hours can still be undone. They have no logs. Only going back uses
+//! them, when no save above will do. When the disk is full they are the first to go.
+//!
 //! **Recovery** takes the newest save it can read, say 7, and replays *all* logs from 7
 //! on, in order. So it makes no difference how far step 3 came: without save 8, logs 7
 //! and 8 are replayed; with it, only log 8. The same rule serves when save 8 turns out to
@@ -51,7 +58,8 @@
 //!
 //! **Going back** (`Recovery::up_to`) is for an operator, when a log is damaged or something
 //! went badly wrong. `start` writes the new save first and then sets all older files aside,
-//! because replaying them would bring back what was dropped.
+//! because replaying them would bring back what was dropped. If that is cut short, the next save
+//! finishes it for the saves: they have a lower number and a higher step.
 //!
 //! **What waits for what:** `command` only writes into memory. `flush(step)` returns when
 //! everything is on disk. A message that the world sent out at step S may leave the server
@@ -67,21 +75,26 @@
 //!   left behind; the replay passes over it, because log 7 has the same hash inside.
 
 use crate::disk::{doing, Disk, Folder};
-use crate::file::{check, check_writable};
+use crate::file::{check, check_writable, step_of, HEADER};
 use crate::log::{read_parts, Batch, LogWriter, Parts, MAX_LOG};
 use crate::replay::{advance_to, belongs_to, is_before, Replay};
 use crate::writer::{Next, Work, Writer};
 use crate::{decode, encode, epoch, hash_sections, Difference, Ending, Error, Head, LogHead, Record, State, MAX_FILE};
-use ff_base::{Section, StateHash, STEPS_PER_TICK};
-use std::collections::{BTreeSet, VecDeque};
+use ff_base::{Section, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::{self, Display};
+use std::io::{ErrorKind, Read};
 use std::path::Path;
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// How many saves with different steps are kept, with all logs back to the oldest of them.
 pub const KEPT_SAVES: usize = 5;
+
+/// Of older saves, one is kept from the last so many steps, one from up to twice as many ago,
+/// and so on. Tests play only a few steps.
+const FIRST_SPAN: u64 = if cfg!(test) { 10 } else { 30 * 60 * STEPS_PER_SECOND };
 
 fn save_name(number: u64) -> String {
     format!("{number:010}.save")
@@ -93,6 +106,51 @@ fn log_name(number: u64) -> String {
 
 fn new_name(number: u64) -> String {
     format!("{number:010}.save.tmp")
+}
+
+fn older_name(number: u64, step: u64) -> String {
+    format!("{number:010}.{step:012}.older")
+}
+
+/// The older saves, by step and number.
+fn older_saves(files: &[String]) -> BTreeSet<(u64, u64)> {
+    let read = |f: &String| {
+        let mut parts = f.split('.').map(|part| part.parse().ok());
+        let (number, step) = (parts.next()??, parts.next()??);
+        (older_name(number, step) == *f).then_some((step, number))
+    };
+    files.iter().filter_map(read).collect()
+}
+
+/// Which of them stay when the world is at step `now`: the oldest one of each span.
+fn thinned(older: &BTreeSet<(u64, u64)>, now: u64) -> BTreeSet<(u64, u64)> {
+    let mut spans = BTreeMap::new();
+    for save in older {
+        let spans_ago = now.saturating_sub(save.0) / FIRST_SPAN;
+        spans.entry(spans_ago.checked_ilog2().map_or(0, |n| n + 1)).or_insert(*save);
+    }
+    spans.into_values().collect()
+}
+
+/// Saves that somebody went back behind, when setting them aside was cut short: numbers only
+/// rise, and so do the steps of one history. Given and told by number.
+fn undone(steps: &BTreeMap<u64, u64>) -> BTreeSet<u64> {
+    let mut lowest = u64::MAX;
+    let mut is_undone = |step| {
+        lowest = lowest.min(step);
+        step > lowest
+    };
+    steps.iter().rev().filter(|(_, &step)| is_undone(step)).map(|(&number, _)| number).collect()
+}
+
+/// Deletes the oldest of the older saves, for the space. Says whether there was one.
+fn give_up_oldest(disk: &dyn Disk) -> bool {
+    let oldest = disk.list().ok().and_then(|files| older_saves(&files).pop_first());
+    oldest.is_some_and(|(step, number)| disk.remove(&older_name(number, step)).is_ok())
+}
+
+fn is_full(result: &Result<(), Error>) -> bool {
+    matches!(result, Err(Error::File { error, .. }) if error.kind() == ErrorKind::StorageFull)
 }
 
 /// The numbers of all files that are named by `name`.
@@ -130,10 +188,16 @@ fn write_save(disk: &dyn Disk, number: u64, head: &Head, sections: &[Section]) -
         drop(file);
         doing(disk.rename(&new, &name), "renaming", &new)
     };
-    if let Err(e) = write() {
+    loop {
+        let result = write();
+        if result.is_ok() {
+            break;
+        }
         // The log needs the space.
         let _ = disk.remove(&new);
-        return Err(e);
+        if !is_full(&result) || !give_up_oldest(disk) {
+            result?;
+        }
     }
     doing(disk.sync_folder(), "flushing the folder of", &name)?;
     Ok(Saved { number, step: head.step, bytes, cleaning: None })
@@ -145,31 +209,49 @@ fn sweep(disk: &dyn Disk, files: &[String]) -> Result<(), Error> {
     numbers(files, new_name).iter().map(remove).fold(Ok(()), Result::and)
 }
 
-/// Deletes saves that aren't needed, then the logs that no kept save needs. `unusable` are
-/// saves with good checksums that could not be loaded.
+/// Deletes saves that aren't needed or makes them older ones, then deletes the logs that no kept
+/// save needs. `unusable` are saves with good checksums that could not be loaded.
 fn clean(disk: &dyn Disk, unusable: &BTreeSet<u64>) -> Result<(), Error> {
     let files = doing(disk.list(), "listing", "the world folder")?;
     let swept = sweep(disk, &files);
-    let (mut steps, mut oldest, mut old_saves) = (BTreeSet::new(), 0, Vec::new());
-    for &number in numbers(&files, save_name).iter().rev() {
-        if steps.len() == KEPT_SAVES {
-            old_saves.push(save_name(number));
-        } else if let (false, Some(head)) = (unusable.contains(&number), readable(disk, number)) {
-            if steps.insert(head.step) {
-                oldest = number;
-            } else {
-                old_saves.push(save_name(number));
+    let mut there = older_saves(&files);
+    let mut good: BTreeMap<u64, u64> = there.iter().map(|&(step, number)| (number, step)).collect();
+    for &number in numbers(&files, save_name).iter().filter(|n| !unusable.contains(n)) {
+        good.extend(readable(disk, number).map(|head| (number, head.step)));
+    }
+    let undone = undone(&good);
+    let left: Vec<String> = numbers(&files, save_name).intersection(&undone).map(|&n| save_name(n)).collect();
+    let older = there.iter().filter(|(_, number)| undone.contains(number)).map(|&(step, n)| older_name(n, step));
+    let left: Vec<String> = left.into_iter().chain(older).collect();
+    if !left.is_empty() {
+        set_aside(disk, &left)?;
+        there.retain(|(_, number)| !undone.contains(number));
+    }
+    let (mut steps, mut oldest, mut old_saves, mut leaving) = (BTreeSet::new(), 0, Vec::new(), BTreeSet::new());
+    for number in (&numbers(&files, save_name) - &undone).into_iter().rev() {
+        match good.get(&number) {
+            Some(step) if steps.len() == KEPT_SAVES && !steps.contains(step) => {
+                leaving.insert((*step, number));
             }
+            Some(step) if steps.insert(*step) => oldest = number,
+            None if steps.len() < KEPT_SAVES => {}
+            _ => old_saves.push(save_name(number)),
         }
     }
     let all = steps.len() == KEPT_SAVES;
+    let stay = thinned(&(&there | &leaving), steps.last().copied().unwrap_or(0));
+    old_saves.extend(leaving.difference(&stay).map(|&(_, number)| save_name(number)));
+    old_saves.extend(there.difference(&stay).map(|&(step, number)| older_name(number, step)));
+    for &(step, number) in leaving.intersection(&stay) {
+        doing(disk.rename(&save_name(number), &older_name(number, step)), "renaming", &save_name(number))?;
+    }
     let old_logs = numbers(&files, log_name).range(..oldest).filter(|_| all).map(|&n| log_name(n)).collect();
     // Saves first, for good, so that no save is ever left without its log.
-    for group in [old_saves, old_logs] {
+    for (group, renamed) in [(old_saves, !leaving.is_empty()), (old_logs, false)] {
         for name in &group {
             doing(disk.remove(name), "deleting", name)?;
         }
-        if !group.is_empty() {
+        if renamed || !group.is_empty() {
             doing(disk.sync_folder(), "flushing", "the world folder")?;
         }
     }
@@ -273,10 +355,38 @@ pub fn has_world(folder: &Path) -> bool {
         Ok(files) => files.flatten().any(|file| {
             let name = file.file_name().to_string_lossy().into_owned();
             let whole = name.strip_suffix(".dropped").unwrap_or(&name).to_owned();
-            !numbers(std::slice::from_ref(&whole), save_name).is_empty()
-                || !numbers(std::slice::from_ref(&whole), log_name).is_empty()
+            let file = std::slice::from_ref(&whole);
+            !numbers(file, save_name).is_empty() || !numbers(file, log_name).is_empty() || !older_saves(file).is_empty()
         }),
     }
+}
+
+/// A save that a world can go back to, with `Recovery::up_to` its step.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Moment {
+    pub step: u64,
+    pub written: SystemTime,
+}
+
+/// All of them, the newest first. Reads only the start of each file, so one may still turn out
+/// to be damaged; then the best one before it serves.
+pub fn moments(folder: &Path) -> Vec<Moment> {
+    let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    let read = |file: std::fs::DirEntry| {
+        let name = [file.file_name().into_string().ok()?];
+        if numbers(&name, save_name).is_empty() && older_saves(&name).is_empty() {
+            return None;
+        }
+        let mut start = [0; HEADER];
+        std::fs::File::open(file.path()).ok()?.read_exact(&mut start).ok()?;
+        Some((step_of(&start)?, file.metadata().ok()?.modified().ok()?))
+    };
+    let mut all = BTreeMap::new();
+    for (step, written) in files.filter_map(read) {
+        // The first one of a step tells when the world was there; a start writes it again.
+        all.entry(step).and_modify(|w: &mut SystemTime| *w = written.min(*w)).or_insert(written);
+    }
+    all.into_iter().rev().map(|(step, written)| Moment { step, written }).collect()
 }
 
 impl Store {
@@ -295,7 +405,8 @@ impl Store {
     ) -> Result<Self, Error> {
         let lock = lock(&*disk)?;
         let files = doing(disk.list(), "listing", "the world folder")?;
-        if !numbers(&files, save_name).is_empty() || !numbers(&files, log_name).is_empty() {
+        let older = older_saves(&files);
+        if !numbers(&files, save_name).is_empty() || !numbers(&files, log_name).is_empty() || !older.is_empty() {
             return Err(Error::NotEmpty);
         }
         check_writable(head, sections)?;
@@ -447,6 +558,9 @@ impl Store {
         // A running save may give its space back.
         if work.is_full && std::mem::take(&mut self.save_beside) {
             collect(&mut self.saving, &mut self.finished, true);
+            work = work.run();
+        }
+        while work.is_full && give_up_oldest(&*self.disk) {
             work = work.run();
         }
         self.last_flush = work.took;
@@ -616,13 +730,17 @@ pub struct Recovery {
     pub accept_difference: bool,
     /// An operator goes back to the start of this step, rounded down to a whole tick, or to
     /// the last batch before the first damage if that is earlier. `u64::MAX` asks only for
-    /// the second. Everything later is dropped and listed in the report.
+    /// the second. Everything later is dropped and listed in the report. When no save with a
+    /// log will do, the world goes back to the best older one.
     pub up_to: Option<u64>,
+    /// Only a save that was made at exactly the step of `up_to` will do, as `moments` lists them,
+    /// and nothing is replayed. Fails without one, before anything is changed.
+    pub only_that_save: bool,
 }
 
 impl Recovery {
     pub fn new(build: [u8; 20], content: [u8; 32]) -> Self {
-        Self { build, content, accept_other_build: false, accept_difference: false, up_to: None }
+        Self { build, content, accept_other_build: false, accept_difference: false, up_to: None, only_that_save: false }
     }
 }
 
@@ -632,6 +750,8 @@ pub struct Report {
     /// Number and step of the save that was loaded.
     pub save: u64,
     pub save_step: u64,
+    /// It is one of the older ones, which have no log.
+    pub is_older: bool,
     /// Saves that were refused or are too new: file name and reason.
     pub refused: Vec<(String, String)>,
     pub logs: Vec<LogReport>,
@@ -714,12 +834,12 @@ pub(crate) fn recover_on<S: State, E: Display>(
 ) -> Result<Recovered<S>, Error> {
     let lock = lock(&*disk)?;
     let files = doing(disk.list(), "listing", "the world folder")?;
-    let (saves, logs) = (numbers(&files, save_name), numbers(&files, log_name));
-    if saves.is_empty() {
+    let (saves, logs, older) = (numbers(&files, save_name), numbers(&files, log_name), older_saves(&files));
+    if saves.is_empty() && (how.up_to.is_none() || older.is_empty()) {
         return Err(Error::NoSave);
     }
     // A `.tmp` counts, too: perhaps it can't be deleted.
-    let used = [&saves, &logs, &numbers(&files, new_name)];
+    let used = [&saves, &logs, &numbers(&files, new_name), &older.iter().map(|o| o.1).collect()];
     let next = used.iter().filter_map(|n| n.last()).max().map_or(1, |n| n + 1);
     let epoch = epoch::raise(&*disk, false)?;
     let up_to = how.up_to.map(|step| step - step % STEPS_PER_TICK);
@@ -727,11 +847,15 @@ pub(crate) fn recover_on<S: State, E: Display>(
     let (mut refused, mut unusable) = (Vec::new(), BTreeSet::new());
     let (order, later_saves) = match up_to {
         None => (saves.iter().rev().copied().collect(), false),
-        Some(step) => saves_up_to(&*disk, &saves, step, &mut refused)?,
+        Some(step) => saves_up_to(&*disk, &saves, step, how.only_that_save, &mut refused)?,
     };
+    let order = order.into_iter().map(|number| (number, save_name(number), false));
+    // Their steps are in their names.
+    let fits = |step: u64| up_to.is_some_and(|to| if how.only_that_save { step == to } else { step <= to });
+    let back = older.iter().rev().filter(|(step, _)| fits(*step));
+    let back = back.map(|&(step, number)| (number, older_name(number, step), true));
     let mut loaded = None;
-    for number in order {
-        let name = save_name(number);
+    for (number, name, is_older) in order.chain(back) {
         let result = match disk.read(&name, MAX_FILE) {
             Ok(bytes) => decode(&bytes),
             Err(e) => {
@@ -742,7 +866,7 @@ pub(crate) fn recover_on<S: State, E: Display>(
         let why = match result {
             Ok((head, sections)) => match make(head.clone(), sections) {
                 Ok(state) => {
-                    loaded = Some((number, head, state));
+                    loaded = Some((number, head, state, is_older));
                     break;
                 }
                 Err(e) => e.to_string(),
@@ -754,12 +878,13 @@ pub(crate) fn recover_on<S: State, E: Display>(
         unusable.insert(number);
         refused.push((name, why));
     }
-    let Some((save, head, mut state)) = loaded else { return Err(Error::NoGoodSave { refused }) };
+    let Some((save, head, mut state, is_older)) = loaded else { return Err(Error::NoGoodSave { refused }) };
 
     let mut run = Replay::new(&head);
     let (mut reports, mut dropped) = (Vec::new(), Vec::new());
-    // When going back: nothing after this is carried out.
-    let mut stopped = false;
+    // When going back: nothing after this is carried out. The logs that followed an older save
+    // are gone, so the ones that are left don't fit to it.
+    let mut stopped = is_older || how.only_that_save;
     for &number in logs.range(save..) {
         let name = log_name(number);
         let damaged =
@@ -835,25 +960,28 @@ pub(crate) fn recover_on<S: State, E: Display>(
     // Saves are made between two ticks. The log is at its end, so no command is missed.
     let tick = state.step().next_multiple_of(STEPS_PER_TICK);
     advance_to(&mut state, tick)?;
-    let aside = saves.iter().map(|&n| save_name(n)).chain(logs.iter().map(|&n| log_name(n)));
+    let later = older.iter().filter(|(step, _)| *step > state.step()).map(|&(step, n)| older_name(n, step));
+    let aside = saves.iter().map(|&n| save_name(n)).chain(logs.iter().map(|&n| log_name(n))).chain(later);
     let old = Leftover { unusable, dropped: aside.filter(|_| went_back).collect() };
-    let report = Report { save, save_step: head.step, refused, logs: reports, differs: run.differs, dropped };
+    let report = Report { save, save_step: head.step, is_older, refused, logs: reports, differs: run.differs, dropped };
     Ok(Recovered { disk, lock, epoch, how: how.clone(), state, world: head.world, next, report, old })
 }
 
 /// The saves that hold nothing given at `step` or later, best first, and whether there are
 /// later ones. A save made at `step` itself may hold some of that, so these come last,
-/// oldest first.
+/// oldest first. With `only_at` they are the only ones.
 fn saves_up_to(
     disk: &dyn Disk,
     saves: &BTreeSet<u64>,
     step: u64,
+    only_at: bool,
     refused: &mut Vec<(String, String)>,
 ) -> Result<(Vec<u64>, bool), Error> {
     let (mut before, mut at, mut later) = (Vec::new(), VecDeque::new(), false);
     for &number in saves.iter().rev() {
         let name = save_name(number);
         match doing(disk.read(&name, MAX_FILE), "reading", &name).and_then(|bytes| check(&bytes)) {
+            Ok(head) if head.step < step && only_at => {}
             Ok(head) if head.step < step => before.push(number),
             Ok(head) if head.step == step => at.push_front(number),
             Ok(head) => {

@@ -14,6 +14,23 @@ mod summary;
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
+/// Does all of them, as many side by side as there are cores. There is one more kept save
+/// after every new version, so one after the other would take longer each time. A panic in
+/// one of them fails the test.
+fn side_by_side<T: Sync>(all: &[T], one: impl Fn(&T) + Sync) {
+    let next = AtomicUsize::new(0);
+    let cores = std::thread::available_parallelism().map_or(1, usize::from);
+    std::thread::scope(|scope| {
+        for _ in 0..cores {
+            scope.spawn(|| {
+                while let Some(item) = all.get(next.fetch_add(1, Relaxed)) {
+                    one(item);
+                }
+            });
+        }
+    });
+}
+
 /// Remembers the most bytes that were ever asked for at once.
 struct Watched;
 static MOST: AtomicUsize = AtomicUsize::new(0);

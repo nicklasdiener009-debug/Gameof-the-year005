@@ -156,11 +156,25 @@ pub struct Link {
     pub friend: bool,
 }
 
+/// A moment that a world of our own can go back to.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Older {
+    /// For `play_world`, as `back_to`.
+    pub step: u64,
+    /// Minutes of play since then, which are lost.
+    pub minutes: u64,
+    /// Whole days since then.
+    pub days: u64,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct Start {
     pub book: Book,
     pub link: Link,
+    /// For samples. The game reads them from the folder of a world.
+    pub older: Vec<Older>,
     /// Seconds since 1970.
     pub now: u64,
 }
@@ -194,7 +208,7 @@ impl Book {
 }
 
 impl Start {
-    /// Answers `start`, `invitation` and `link`.
+    /// Answers `start`, `invitation`, `older` and `link`.
     pub fn ask(&self, question: &Value) -> Option<Value> {
         match question["ask"].as_str()? {
             "start" => {
@@ -216,6 +230,7 @@ impl Start {
                     Err(()) => json!({"ok": false}),
                 })
             }
+            "older" => Some(json!(self.older)),
             "link" => Some(json!(self.link)),
             _ => None,
         }

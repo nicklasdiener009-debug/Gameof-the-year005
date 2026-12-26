@@ -31,10 +31,13 @@ public:
 
 private:
 	/// Passes the season on to the land's materials, see Make/brook.py.
-	void TellSeason();
+	void TellSeason(float Seconds);
 
 	UPROPERTY()
 	TObjectPtr<UMaterialParameterCollection> Year;
+
+	/// How far the gusts have come, in metres north and east.
+	FVector2D Gusts = FVector2D::ZeroVector;
 
 	struct FTile
 	{

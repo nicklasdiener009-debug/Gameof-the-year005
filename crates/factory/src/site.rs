@@ -1,6 +1,7 @@
 //! One site: what is built on it, and how it changes.
 
 use crate::belt::{Belt, LONGEST_TRAVEL};
+use crate::fields;
 use crate::look::rules;
 use crate::node::{
     boosts, craft, effects, fastest, fits, needed, Aid, Clutch, Engine, Feed, Floor, Grade, Job, Junction, Kind,
@@ -97,6 +98,7 @@ pub enum Plan {
         heights: (i32, i32),
     },
     Remove(EntityId),
+    Beside(EntityId, Vec<EntityId>),
     /// Old id, new id, kind, travel, gap.
     Relay(EntityId, EntityId, TransportId, u32, u32),
     /// The old belt, the junction, the two belts in its place, and their travel times.
@@ -440,6 +442,7 @@ impl Site {
     pub fn tick(&mut self, content: &Content) {
         self.finished.clear();
         self.turn_season(content);
+        self.field_day(content);
         self.settle(content);
         let list = self.floor.clock.begin();
         for &n in &list {
@@ -447,6 +450,7 @@ impl Site {
                 let next = self.nodes[n].act(content, &mut self.floor);
                 if let (Some(recipe), Kind::Machine(machine)) = (self.floor.finished.take(), self.nodes[n].kind) {
                     *self.finished.entry((machine, recipe)).or_default() += 1;
+                    self.harvested(content, n, recipe);
                 }
                 self.floor.clock.call(n, next);
             }
@@ -708,6 +712,7 @@ impl Site {
                                     &node.parts,
                                     node.guild,
                                     node.aid,
+                                    node.bed.as_deref(),
                                     self.floor.clock.now,
                                 );
                             }
@@ -922,6 +927,10 @@ impl Site {
                     return Err(Refusal::NoRoom {});
                 }
                 Ok(Plan::Put(n, Stack { item: *item, amount: *amount }))
+            }
+            SiteChange::Beside { entity, others } => {
+                self.may_stand_beside(content, *entity, others)?;
+                Ok(Plan::Beside(*entity, others.clone()))
             }
             SiteChange::Pour { entity, item, litres, out } => {
                 let n = self.node(*entity)?;
@@ -1226,6 +1235,10 @@ impl Site {
                 self.floor.clock.call(n, next);
                 vec![]
             }
+            Plan::Beside(entity, others) => {
+                self.stand_beside(entity, &others);
+                vec![]
+            }
             Plan::Pour(n, s, out) => {
                 if let Some(t) = self.nodes[n].what.tank_mut() {
                     t.item = s.item;
@@ -1260,7 +1273,8 @@ impl Site {
         match self.built.remove(&entity) {
             None => {}
             Some(Built::Node(n)) => {
-                self.nodes.remove(n);
+                let old = self.nodes.remove(n);
+                self.leave_beside(entity, &old.beside);
                 self.nodes[n].net = NONE;
             }
             Some(Built::Belt { at, from, to, .. }) => {
@@ -1320,6 +1334,8 @@ pub fn new_node(content: &Content, entity: EntityId, kind: Kind, team: TeamId, w
     let count = |flow| ports_of(content, kind).iter().filter(|p| p.kind == PortKind::Belt && p.flow == flow).count();
     Node {
         aid: Aid::default(),
+        bed: fields::is_bed(content, kind).then(Box::default),
+        beside: vec![],
         grade: Grade::default(),
         parts: Slots::default(),
         guild: None,

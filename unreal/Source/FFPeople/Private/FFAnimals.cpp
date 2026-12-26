@@ -29,11 +29,18 @@ namespace
 	constexpr double Shot = 6500.0;
 	/// Seconds that it lies there, and of these the last ones in which it sinks away.
 	constexpr float Lies = 9.f, Sinks = 2.f;
+	/// Nearer to the eyes than this, in centimetres, horses are drawn here. Further off a copy will do.
+	constexpr double HorsesWithin = 12000.0;
+	/// The hips of a rider above the ground when the horse stands, in metres.
+	constexpr float Saddle = 1.67f;
+	/// So far from the land, in metres, somebody stands on something built or swims.
+	constexpr float OffLand = 0.4f;
 	/// Without the pack: length, width and height in centimetres, and colour, as FFBeast counts the kinds.
 	struct FPlain { FVector Size; FLinearColor Colour; };
 	const FPlain Plain[] = {
 		{{150.0, 45.0, 130.0}, {.32f, .17f, .06f}}, {{150.0, 45.0, 120.0}, {.32f, .17f, .06f}}, {{120.0, 45.0, 80.0}, {.08f, .05f, .035f}}, {{45.0, 18.0, 28.0}, {.45f, .36f, .24f}},
-		{{110.0, 50.0, 80.0}, {.62f, .58f, .48f}}, {{100.0, 32.0, 65.0}, {.30f, .18f, .08f}}, {{55.0, 26.0, 50.0}, {.40f, .37f, .33f}}};
+		{{110.0, 50.0, 80.0}, {.62f, .58f, .48f}}, {{100.0, 32.0, 65.0}, {.30f, .18f, .08f}}, {{55.0, 26.0, 50.0}, {.40f, .37f, .33f}},
+		{{230.0, 65.0, 160.0}, {.13f, .05f, .02f}}, {{230.0, 70.0, 160.0}, {.05f, .025f, .015f}}};
 	static_assert(UE_ARRAY_COUNT(Plain) == int32(FFBeast::Kind::Many));
 
 	int32 InYard(Kind What) { return int32(What == Kind::Sheep ? FFBeast::Kind::Sheep : What == Kind::Goose ? FFBeast::Kind::Goose : FFBeast::Kind::Dog); }
@@ -55,6 +62,7 @@ struct AFFAnimals::FWild
 	FVector At = FVector::ZeroVector;
 	FVector2D Speed = FVector2D::ZeroVector; // cm a second
 	double Yaw = 0.0;
+	FFAnimal::Aside Beside;
 	bool bAlert = false;
 	/// Seconds since it was shot, or below 0.
 	float Gone = -1.f;
@@ -81,6 +89,7 @@ struct AFFAnimals::FInside
 	TMap<uint32, FYard> Yards;              // by entity
 	TMap<uint32, FWild> Wild;               // by the number of the animal
 	TArray<FWild> Shot;
+	TMap<uint32, FBeast> Horses;            // by entity, of the horse or its cart
 	/// Of each kind; the animals keep pointing at the frames, so these never move.
 	FFBeast::Frame Frames[int32(FFBeast::Kind::Many)];
 	FFFPersonSuit Suits[int32(FFBeast::Kind::Many)];
@@ -101,6 +110,10 @@ void AFFAnimals::BeginPlay()
 	Load();
 	if (UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>())
 	{
+		// Without the models FFFactory goes on drawing them.
+		const bool bHorses = Meshes[int32(FFBeast::Kind::RidingHorse)] && Meshes[int32(FFBeast::Kind::CartHorse)];
+		Link->Horses = {};
+		Link->Horses.Within = bHorses ? HorsesWithin : 0.0;
 		Listening = Link->OnFrame.AddUObject(this, &AFFAnimals::OnFrame);
 	}
 }
@@ -110,6 +123,7 @@ void AFFAnimals::EndPlay(const EEndPlayReason::Type Why)
 	if (UFFLinkSubsystem* Link = GetGameInstance() ? GetGameInstance()->GetSubsystem<UFFLinkSubsystem>() : nullptr)
 	{
 		Link->OnFrame.Remove(Listening);
+		Link->Horses = {};
 	}
 	Super::EndPlay(Why);
 }
@@ -135,6 +149,11 @@ void AFFAnimals::OnFrame(const FfFrame& Frame)
 			Remove(One.Beast);
 		}
 		In->Shot.Reset();
+		for (TPair<uint32, FBeast>& One : In->Horses)
+		{
+			Remove(One.Value);
+		}
+		In->Horses.Reset();
 		In->Kinds.Reset();
 		In->bLearned = false;
 		In->bSettled = false;
@@ -319,7 +338,7 @@ void AFFAnimals::Remove(FBeast& Beast)
 	}
 }
 
-void AFFAnimals::Move(FBeast& Beast, const FVector& At, double Yaw, float Time, float Graze, bool bAlert, double LookAt, bool bFalls, bool bOnLand)
+void AFFAnimals::Move(FBeast& Beast, const FVector& At, double Yaw, float Time, float Graze, bool bAlert, double LookAt, bool bFalls, bool bOnLand, float Rest)
 {
 	if (!Beast.Moves)
 	{
@@ -346,13 +365,15 @@ void AFFAnimals::Move(FBeast& Beast, const FVector& At, double Yaw, float Time, 
 	Now.bAlert = bAlert;
 	Now.LookAt = FFPerson::Wrap(float(FMath::DegreesToRadians(Yaw - LookAt)));
 	Now.bFalls = bFalls;
+	Now.Rest = Rest;
 	Beast.Waited = 0.f;
 	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
 	const auto Land = [Link, Size](double North, double East)
 	{
 		return float(Link->Library().height(Link->Client(), FMath::RoundToInt32(East * Size * 1000.0), FMath::RoundToInt32(North * Size * 1000.0)) / 1000.0 / Size);
 	};
-	Beast.Moves->Step(Now, bOnLand ? FFBeast::Ground(Land) : FFBeast::Ground());
+	const bool bLand = bOnLand && FMath::Abs(Land(Now.X, Now.Z) - Now.Y) < OffLand;
+	Beast.Moves->Step(Now, bLand ? FFBeast::Ground(Land) : FFBeast::Ground());
 	if (UFFPersonBody* Drawn = Cast<UFFPersonBody>(CastChecked<USkeletalMeshComponent>(Beast.Body)->GetAnimInstance()))
 	{
 		In->Suits[Beast.Kind].Fill(Beast.Moves->Now, Drawn->Bones);
@@ -389,7 +410,8 @@ void AFFAnimals::DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time)
 		There.Add(Is.id);
 		FWild& One = In->Wild.FindOrAdd(Is.id);
 		const FFPlace::Cm Cm = FFPlace::FromMetres(Is.feet.x, Is.feet.y, Is.feet.z);
-		const FVector At(Cm.X, Cm.Y, Cm.Z);
+		One.Beside.Step(Cm.Y / 100.0, Cm.X / 100.0, Is.fleeing ? 18.0 : 5.0, Time);
+		const FVector At(Cm.X + One.Beside.North * 100.0, Cm.Y + One.Beside.East * 100.0, Cm.Z);
 		if (!One.Beast.Body)
 		{
 			// Of fifteen in a row six deer are a herd and three boar a family (crates/world/src/wild.rs): one stag, and young ones.
@@ -444,10 +466,53 @@ void AFFAnimals::DrawWild(const FfFrame& Frame, const FVector& Eyes, float Time)
 	}
 }
 
+/// Horses that are ridden, that wait, and that pull a cart. FFFactory says where, together with their carts.
+void AFFAnimals::DrawHorses(UFFLinkSubsystem& Link, const FfFrame& Frame, const FVector& Eyes, float Time)
+{
+	TMap<uint32, const FfVehicle*> Known;
+	for (size_t I = 0; I < Frame.vehicle_count; ++I)
+	{
+		Known.Add(Frame.vehicles[I].entity, &Frame.vehicles[I]);
+	}
+	TSet<uint32> There;
+	for (const FFFHorses::FHorse& Is : Link.Horses.Near)
+	{
+		There.Add(Is.Entity);
+		FBeast& Beast = In->Horses.FindOrAdd(Is.Entity);
+		const FFBeast::Kind What = Is.bCart ? FFBeast::Kind::CartHorse : FFBeast::Kind::RidingHorse;
+		if (!Beast.Body)
+		{
+			Make(Beast, int32(What), Is.Entity, 1.0);
+		}
+		const FfVehicle* const* Of = Known.Find(Is.Entity);
+		const bool bDown = Of && (*Of)->down, bRidden = Of && (*Of)->rider >= 0;
+		// Whoever waits alone feeds now and then, and looks up at who comes.
+		const FVector Way = Eyes - Is.At;
+		const bool bAlone = !Is.bCart && !bRidden && !bDown;
+		const bool bAlert = bAlone && Way.Size() < 600.0;
+		const uint32 Moment = uint32((Frame.tick / 20 + Is.Entity * 7) / 15);
+		const float Graze = bAlone && FFAnimal::Chance(Is.Entity, Moment, 7) < 0.6 ? 1.f : 0.f;
+		Move(Beast, Is.At, Is.Yaw, Time, Graze, bAlert, FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), bDown, true);
+		const FFBeast::Frame& Bones = In->Frames[Beast.Kind];
+		const int32 Trunk = Bones.Is[FFBeast::Body];
+		const FFPerson::Vec Sits = Beast.Moves->Now[Trunk] * (FFPerson::Vec{0.f, Saddle, 0.f} - Bones.Bones[Trunk].At);
+		Link.Horses.Seats.Add(Is.Entity, Sits.Y);
+	}
+	for (auto One = In->Horses.CreateIterator(); One; ++One)
+	{
+		if (!There.Contains(One.Key()))
+		{
+			Link.Horses.Seats.Remove(One.Key());
+			Remove(One.Value());
+			One.RemoveCurrent();
+		}
+	}
+}
+
 void AFFAnimals::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	const UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
+	UFFLinkSubsystem* Link = GetGameInstance()->GetSubsystem<UFFLinkSubsystem>();
 	const FfFrame* Frame = Link ? Link->Frame() : nullptr;
 	const APlayerCameraManager* Camera = UGameplayStatics::GetPlayerCameraManager(this, 0);
 	if (!Frame)
@@ -456,6 +521,7 @@ void AFFAnimals::Tick(float DeltaTime)
 	}
 	const FVector Eyes = Camera ? Camera->GetCameraLocation() : FVector::ZeroVector;
 	DrawWild(*Frame, Eyes, DeltaTime);
+	DrawHorses(*Link, *Frame, Eyes, DeltaTime);
 	const double Time = (double(Frame->tick) + Frame->tick_part) * 0.05;
 	for (TPair<uint32, FYard>& One : In->Yards)
 	{
@@ -490,8 +556,8 @@ void AFFAnimals::Tick(float DeltaTime)
 			// Dogs and geese mind who comes; sheep go on feeding.
 			const FVector Way = Eyes - Stands;
 			const bool bAlert = Yard.What != Kind::Sheep && Is.Gait < 0.05 && Way.Size() < 700.0;
-			Move(Yard.All[Index], Stands, FMath::RadiansToDegrees(Is.Heading), DeltaTime, float(Yard.What == Kind::Dog ? 0.0 : Is.Head), bAlert,
-				FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), false, Yard.bOpen);
+			Move(Yard.All[Index], Stands, FMath::RadiansToDegrees(Is.Heading), DeltaTime, float(Is.Head), bAlert,
+				FMath::RadiansToDegrees(FMath::Atan2(Way.Y, Way.X)), false, Yard.bOpen, float(bAlert && Yard.What == Kind::Dog ? FMath::Min(Is.Rest, 0.5) : Is.Rest));
 		}
 	}
 }

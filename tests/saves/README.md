@@ -34,4 +34,4 @@ Also needed when the newest `.content` can't be read any more, because the forma
 
 ## A test says that something is gone
 
-An item that a save holds is no longer in the content. Old worlds would not open. Put it back, or say in `content/renames.json` what it becomes. **The game does not read that file yet**: whoever needs it first adds it to `Content::renumber` in `crates/content`. Machines, belts, buildings, stages and unlocks that a save uses can't be removed either.
+An item that a save holds is no longer in the content. Old worlds would not open. Put it back, or say in `content/renames.json` what it becomes. **The game does not read that file yet**: whoever needs it first adds it to `Content::renumber` in `crates/content`. Machines, belts, buildings, recipes, stages and unlocks can't be removed either, and the openings of a machine keep their order, because belts lead to them by number. `tools/ci/old_worlds.py` compares the content with main, so it also knows what no save here holds.
