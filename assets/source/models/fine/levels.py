@@ -98,6 +98,15 @@ def lighter(thing, error, target=0, hidden=.97, smallest=0.0, keep=()):
         v, w = (d22 * p1 - d12 * p2) / under, (d11 * p2 - d12 * p1) / under
         share[:, q] = np.stack([1 - v - w, v, w], -1)
     new_places = np.einsum("nqk,nkd->nqd", share, places[source])
+    # A sliver of the old surface, carried on over a larger new face, gives places metres off in the scan, seen as
+    # white or coloured blots. Such a face keeps to the places of the old triangle.
+    reach = lambda t: np.linalg.norm(t - np.roll(t, 1, axis=1), axis=2).max(1)
+    dense = np.percentile(reach(places)[pick] / np.maximum(reach(old)[pick], 1e-9), 99)
+    wild = reach(new_places) > 2 * dense * reach(corners) + .02
+    if wild.any():
+        held = np.clip(share[wild], 0, 1)
+        held /= held.sum(-1, keepdims=True)
+        new_places[wild] = np.einsum("nqk,nkd->nqd", held, places[source[wild]])
     made.from_pydata([], [], [])
     made.vertices.add(len(small))
     made.vertices.foreach_set("co", small.ravel())

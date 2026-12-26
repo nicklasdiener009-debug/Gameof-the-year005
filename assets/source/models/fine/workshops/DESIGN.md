@@ -52,11 +52,13 @@ One guild built them, but no two look alike. Style and workmanship: `docs/plan/w
 
 ## 7. Cooper's Filling House (`cooperage`), 7 wide, 11 deep, 6 high, green shingle
 
-**The great tun.** The house itself is half a barrel: a vaulted roof of bent oak staves under shingle, held by five iron hoops as thick as an arm, the round front in the south open and framed like the head of a cask. On the west side lies a real tun of 2.4 m, the store for the liquid, with a brass gauge. Barrels go straight through on the middle line under three stations, all worked by one cam shaft overhead: a crown of twelve driving irons that comes down and presses the hoops, a brass measuring glass with a spout that dips and fills, a mallet that drives the bung.
+**The great tun.** The store for the liquid is a tun raised on a stand under a shingled spire, with a brass gauge. The work hall is an open nave of pointed oak ribs, closed to the south by a shingled gable over a brass great wheel, so the stations stay in sight from above. Barrels go straight through on the middle line under three stations, all worked by one cam shaft overhead: a crown of twelve driving irons that comes down and presses the hoops, a brass measuring glass with a spout that dips and fills, a mallet that drives the bung.
 - In and out at x 0 along one belt; change: inside the crown of driving irons, whose skirt hides it. Pipes at x -2, in and out, through the tun.
 - The belt crosses y 0, so the shaft is lifted.
 
 ## 8. Grand Workshop (`grand_workshop`), 22 wide, 16 deep, 10 high, clay tile
+
+Redesigned 2026-12-26: a master's tower (tiled pointed gable, great gear window, four pinnacles) over the middle, four open benches under small gear gablets in front, tiled arcades at north and ends; no large roof over the work. This replaces the three equal roofs described below.
 
 **The clock hall.** Three steep gables side by side, the middle one higher. In the middle gable, over the way out and seen from both sides, stands a wheel window of 4 m that is a real gear: 72 teeth, twelve pointed lights, slowly turning, the great wheel of the whole hall. One line shaft runs through all bays at z 5 and drives, by flat leather belts and gears, one large tool in each: a frame saw, a double trip hammer, a wheel lathe, an upright drill with a crown wheel. Four belts bring goods to these four; an inner belt along x carries the parts to the middle, where a travelling crane with a geared drum hangs over a round table that turns, and the finished piece leaves to the north.
 - In at x -8.5, -3, 3, 8.5, pipe at x -5.5. Change: under the bonnet of the middle table. Out at x 0.

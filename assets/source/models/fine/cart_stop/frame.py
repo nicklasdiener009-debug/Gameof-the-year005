@@ -7,7 +7,6 @@ west and the east, whose floor lies .6 m lower. A bin fills up behind its board,
 """
 from cart_stop.roof import *
 
-DECK = .935                         # top of the platforms; the rollers stand out .065 and lie as high as the belts
 IN_Y, OUT_Y = -7.64, 5.80           # outer edges of the platforms
 INNER = 1.90                        # x of the posts at the drive, and half the width of the southern platform
 BINS = ((1, -6.75), (1, -4.65), (-1, -6.75))        # side, middle of the bay
@@ -117,7 +116,7 @@ def platforms():
                 rivet((x, s * (EDGE_Y - .064), .55), towards((0, -s, 0)), radius=.020)
 
 
-NICHE = -1.02                       # x of the water trough in the face of the northern platform
+NICHE = -2.05                       # x of the water trough in the face of the northern platform
 HOOD_S, HOOD_N = -5.55, 4.72        # y of the hoods in which goods change their place
 
 
@@ -158,36 +157,31 @@ def posts():
     side = EAVES - UNDER
     for s in (-1, 1):
         for y in FRAMES:
-            at_drive = abs(y) == POST_Y
+            at_drive = abs(y) == POST_Y                     # these carry the gates, see roof.py
             if y < 0:
-                post(s * POST_X, y, 0, top if at_drive else side - .20, .20, stone=.32)
+                post(s * POST_X, y, 0, GATE + .02 if at_drive else side - .20, .24 if at_drive else .20, stone=.32)
             else:
-                post(s * NORTH_X, y + (.06 if at_drive else 0), DECK, top if at_drive else side - .20, .20, stone=.10)
-        # plates: along the eaves of the hall, along the drive with an end that hangs out over the way in
+                post(s * NORTH_X, y + (.06 if at_drive else 0), DECK, GATE + .02 if at_drive else side - .20, .24 if at_drive else .20, stone=.10)
+        # plates: along the sides of the platforms
         for a, b in ((SOUTH - .36, -POST_Y + .06), (POST_Y - .06, NORTH + .36)):
             x = s * (POST_X if a < 0 else NORTH_X)
             timber("oak", (x, a, side - .10), (x, b, side - .10), .18, .20, .014, .20)
+        # along the drive; in the south it reaches out to the west and holds the mast of the loading arm
         y = s * (POST_Y + (.06 if s > 0 else 0))
-        timber("oak", (-OUT_ - .30, y, top + .10), (OUT_ + .30, y, top + .10), .18, .20, .016, .20)
+        timber("oak", (-5.34 if s < 0 else -4.34, y, top + .10), (4.34, y, top + .10), .18, .20, .016, .20)
         for x in (-INNER, INNER):
             post(x, s * (POST_Y + .06), DECK if s > 0 else DECK - .12, top, .17, stone=.10 if s > 0 else .20)
         for t in (-1, 1):
-            hanging(t * OUT_, y, top)
             foot_x = NORTH_X if s > 0 else POST_X
-            brace((t * (foot_x + .10), y, top), (t, 0), .72, .78, .12, .085)          # carries the end
-            brace((t * (foot_x - .10), y, top), (-t, 0), .85, .80, .11, .075)
+            if s < 0 and t < 0:
+                brace((t * (foot_x + .12), y, top), (t, 0), .80, .80, .12, .085)
+            brace((t * (foot_x - .12), y, top), (-t, 0), .85, .80, .11, .075)
             brace((t * (INNER + .085), y, top), (t, 0), .85, .80, .11, .075)
             brace((t * (INNER - .085), y, top), (-t, 0), 1.25, .95, .12, .075)
-    for s in (-1, 1):                                       # braces under the eaves of the hall
+    for s in (-1, 1):                                       # braces under the side plates
         for a, b in ((SOUTH, 1), (-5.70, -1), (-5.70, 1), (-POST_Y, -1), (POST_Y + .06, 1), (NORTH, -1)):
             x = s * (POST_X if a < 0 else NORTH_X)
             brace((x, a + b * .10, side - .20), (0, b), .60, .52, .09, .065)
-
-
-def hanging(x, y, top):
-    """A carved post that hangs from the plate over the way in and takes the foot of the arch."""
-    timber("oak", (x, y, top + .20), (x, y, top - .24), .17, .17, .016, .10)
-    lathe("oak_dark", [(0, -.17), (.018, -.165), (.040, -.13), (.030, -.10), (.058, -.07), (.070, -.035), (.060, -.012), (.085, 0), (0, .002)], (x, y, top - .24), sides=16, edge=0)
 
 
 def bins():
