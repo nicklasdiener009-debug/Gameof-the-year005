@@ -100,12 +100,50 @@ class Nodes:
         self.join(a, n.inputs[0])
         return n.outputs
 
+    def apart(self, a):
+        n = self.add("SeparateXYZ")
+        self.join(a, n.inputs[0])
+        return n.outputs
+
     def paint(self):
         return self.split(self.add("VertexColor").outputs[0])
 
     def own(self):
         """The tint of a copy, kept in its object's colour."""
         return self.add("ObjectInfo").outputs["Color"]
+
+
+def rock(k, name, size, tint):
+    """The picture from the side that the rock faces, and its bands, as brook.soil has them. x is east here, y north."""
+    at = k.add("NewGeometry")
+    x, y, z = k.apart(at.outputs["Position"])
+    nx, ny, _ = k.apart(at.outputs["Normal"])
+    ax, ay = (k.maths("POWER", k.maths("ADD", k.maths("ABSOLUTE", n), .001), 4.0) for n in (nx, ny))
+    north = k.maths("DIVIDE", ay, k.maths("ADD", ax, ay))
+    begin, whole = looks.ROCK_FAR
+    away = k.held(k.maths("DIVIDE", k.maths("SUBTRACT", k.add("CameraData").outputs["View Z Depth"], float(begin)), float(whole - begin)))
+
+    def sides(one, size):
+        seen = []
+        for along in (x, y):
+            flat = k.add("CombineXYZ")
+            k.join(k.maths("DIVIDE", along, size), flat.inputs[0]), k.join(k.maths("DIVIDE", z, size), flat.inputs[1])
+            seen.append(k.picture(f"soil_{name}_{one}.jpg", one == "b", flat.outputs[0]).outputs[0])
+        return k.mix("MIX", north, seen[1], seen[0])
+
+    wide = k.split(sides("b", size * looks.ROCK_WIDE))
+    sine = lambda a: k.maths("SINE", a)
+    n, e = k.maths("ADD", y, n0), k.maths("ADD", x, e0)
+    times = lambda a, much: k.maths("MULTIPLY", a, much)
+    plus = lambda *a: a[0] if len(a) == 1 else k.maths("ADD", a[0], plus(*a[1:]))
+    tier = plus(z, ground0, times(sine(plus(times(n, .013), times(sine(times(e, .017)), 1.3))), 4.0), times(sine(plus(times(e, .051), times(n, .023))), 1.5), times(plus(wide[2], -.5), 9.0))
+    down = times(times(sine(plus(times(n, .19), times(sine(times(e, .083)), 2.1))), sine(plus(times(e, .23), times(sine(times(n, .061)), 1.7)))), .10)
+    band = plus(1.0, down, *(times(sine(plus(times(tier, 6.2832 / long), times(sine(times(tier, .11)), float(j)))), much) for j, (long, much) in enumerate(looks.BANDS)))
+    far = k.mix("MULTIPLY", 1.0, (*looks.ROCK_MEAN, 1), grey(k, plus(.35, times(wide[2], 1.3))))
+    c = k.mix("MULTIPLY", 1.0, k.mix("MIX", away, sides("a", size), far), (*tint, 1))
+    b = k.split(sides("b", size))
+    # The one bump at the end is ten centimetres deep; stone that many times larger is that much deeper.
+    return k.mix("MULTIPLY", 1.0, c, grey(k, band)), [b[0], b[1], k.blend(away, b[2], wide[2])], times(times(wide[2], away), float(looks.ROCK_WIDE))
 
 
 def soil():
@@ -121,8 +159,11 @@ def soil():
         turned = k.add("Mapping")
         turned.inputs["Scale"].default_value, turned.inputs["Rotation"].default_value = (1 / size,) * 3, (0, 0, turn)
         k.join(place, turned.inputs[0])
-        c = k.mix("MULTIPLY", 1.0, k.picture(f"soil_{name}_a.jpg", False, turned.outputs[0]).outputs[0], (*tint, 1))
-        b = k.split(k.picture(f"soil_{name}_b.jpg", True, turned.outputs[0]).outputs[0])
+        if i == looks.ROCK:
+            c, b, deep = rock(k, name, size, tint)
+        else:
+            c = k.mix("MULTIPLY", 1.0, k.picture(f"soil_{name}_a.jpg", False, turned.outputs[0]).outputs[0], (*tint, 1))
+            b = k.split(k.picture(f"soil_{name}_b.jpg", True, turned.outputs[0]).outputs[0])
         if colour is None:
             colour, east, north, high, rough = c, b[0], b[1], b[2], dull
             continue
@@ -130,6 +171,8 @@ def soil():
                            k.maths("SUBTRACT", lies[i - 1], .5)))
         colour, east, north, high, rough = k.mix("MIX", s, colour, c), k.blend(s, east, b[0]), k.blend(s, north, b[1]), k.blend(s, high, b[2]), k.blend(s, rough, dull)
         green = k.maths("MULTIPLY", green, k.maths("SUBTRACT", 1.0, s))
+        if i == looks.ROCK:
+            deep = k.maths("MULTIPLY", deep, s)
     colour = k.mix("MULTIPLY", 1.0, colour, k.add("VertexColor", layer_name="tint").outputs[0])
     far = k.held(k.maths("DIVIDE", k.maths("SUBTRACT", k.add("CameraData").outputs["View Z Depth"], 30.0), 80.0))
     colour = k.mix("MULTIPLY", k.maths("MULTIPLY", green, far), colour, (*looks.MEADOW, 1))
@@ -139,7 +182,7 @@ def soil():
     bump = k.add("Bump")
     bump.inputs["Distance"].default_value = .10
     k.b.inputs["Specular IOR Level"].default_value = .3
-    k.join(high, bump.inputs["Height"]), k.join(bump.outputs[0], k.b.inputs["Normal"])
+    k.join(k.maths("ADD", high, deep), bump.inputs["Height"]), k.join(bump.outputs[0], k.b.inputs["Normal"])
     return k.m
 
 
