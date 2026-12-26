@@ -7,12 +7,12 @@ use alive::{toward, Alive};
 use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids, GATHER_REACH_MM};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
-use ff_client_core::{Client, Happened, Moving, NearMachine, Shape, SwordDoing};
+use ff_client_core::{Client, Happened, Moving, NearMachine, RaidReport, Shape, SwordDoing};
 use ff_content::{ItemId, StructureId};
 use ff_drawing::wrapped;
 use ff_protocol::{BodyNews, Doing};
 use ff_sound::{desk, Air, Band, Book, Ear, Head, Machine, Mood, Place, Post, Room, Speaker, State, Volumes, Walker};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 // What is heard belongs to what is seen.
@@ -25,6 +25,8 @@ const FAR: f64 = 220.0;
 /// Seconds between two looks at what is near, and at everything else.
 const LOOKS: f64 = 0.1;
 const FAR_LOOKS: f64 = 1.0;
+/// The far machines are told within so many near looks, before the next far one.
+const LATER_LOOKS: usize = 8;
 /// Seconds in a simulation step.
 const TICK: f64 = 0.05;
 /// Metres between two places where the land is looked at.
@@ -111,6 +113,7 @@ pub struct Listening {
     now: f64,
     next: f64,
     next_far: f64,
+    later: Later,
     /// When the sound of the fair, plague or siege is over.
     next_bed: f64,
     land: Land,
@@ -129,6 +132,8 @@ pub struct Listening {
     /// Machines of the own team whose key part raiders pulled in the raid that is on.
     robbed: Vec<EntityId>,
     defends: bool,
+    /// The own team went raiding, and this was the last report then.
+    went: Option<Option<RaidReport>>,
     /// The player carries something out of another team's stores.
     haul: bool,
     alive: Alive,
@@ -148,6 +153,7 @@ impl Listening {
             now: 0.0,
             next: 0.0,
             next_far: 0.0,
+            later: Later::default(),
             next_bed: 0.0,
             land: Land::default(),
             room: Room::Open,
@@ -159,6 +165,7 @@ impl Listening {
             rolling: BTreeMap::new(),
             robbed: vec![],
             defends: false,
+            went: None,
             haul: false,
             alive: Alive::default(),
         };
@@ -338,6 +345,9 @@ impl Listening {
             Happened::Did(_) => return,
         };
         self.raid(e);
+        if matches!(e, Event::RaidStarted { side: RaidSide::Raiding {}, .. }) {
+            self.went = Some(client.raid_report().cloned());
+        }
         match *e {
             Event::StageReached { .. } => self.ask(1),
             Event::Finished {} => self.ask(6),
@@ -355,6 +365,18 @@ impl Listening {
     /// The music plays this cue.
     fn ask(&mut self, cue: u8) {
         self.cue = (cue, self.now + CUE);
+    }
+
+    /// Who went raiding hears how it went as soon as the report of it is in.
+    fn raided(&mut self, report: Option<&RaidReport>) {
+        let Some((before, now)) = self.went.as_ref().zip(report) else { return };
+        if before.as_ref() == Some(now) {
+            return;
+        }
+        if let Some(cue) = raid_cue(now) {
+            self.ask(cue);
+        }
+        self.went = None;
     }
 
     /// Who was raided hears at the end whether something is gone.
@@ -382,7 +404,11 @@ impl Listening {
     fn riding(&mut self, client: &Client) {
         use ff_content::TransportKind::{Boat, Cart, HandCart, Mount, Rail, Skiff};
         let own = client.vehicles().iter().map(|v| (v.entity.0, v.feet, f64::from(v.speed), v.kind));
-        let carts = client.carts().iter().map(|c| (c.entity.0, c.feet, c.speed, c.kind));
+        // Carts, trains and barges are heard where and while they are seen to go.
+        let carts = client.carts().iter().map(|c| {
+            let (feet, speed) = client.cart_as_drawn(c);
+            (c.entity.0, feet, speed, c.kind)
+        });
         let mut rolling = BTreeMap::new();
         for (key, feet, speed, kind) in own.chain(carts) {
             let speed = speed.abs() / 1000.0;
@@ -510,7 +536,13 @@ impl Listening {
             self.next = self.now + LOOKS;
             let near = client.near(client.me().feet, if far { FAR } else { NEAR } * 1000.0);
             self.room = room(client);
-            near.machines.iter().for_each(|m| self.machine(client, drawing, m));
+            let here = client.me().feet.map(|mm| (mm / 1000.0) as f32);
+            let close = |m: &NearMachine| {
+                let at = place(client, EntityId(m.entity));
+                at.is_none_or(|at| (0..3).map(|n| (at[n] - here[n]).powi(2)).sum::<f32>() < (NEAR * NEAR) as f32)
+            };
+            let told = if far { self.later.far_look(&near.machines, close) } else { self.later.look(&near.machines) };
+            told.iter().for_each(|m| self.machine(client, drawing, m));
             if far {
                 self.next_far = self.now + FAR_LOOKS;
                 self.belts(client, &near);
@@ -528,6 +560,7 @@ impl Listening {
         }
 
         self.happened(client, client.happened());
+        self.raided(client.raid_report());
         self.workers(client);
         self.swords(client);
         self.riding(client);
@@ -676,11 +709,51 @@ impl Listening {
     }
 }
 
+/// The cue for who went raiding: won with something brought home, else lost. A team that was raided
+/// too has had its cue when the raid ended.
+fn raid_cue(report: &RaidReport) -> Option<u8> {
+    (report.at.is_some() && report.by.is_none()).then_some(if report.won.is_empty() { 3 } else { 2 })
+}
+
 /// Places in the lists of `Event.Placed` and `Event.Removed`: wood, stone, iron, a machine, a line.
 const STONE: usize = 1;
 const IRON: usize = 2;
 const MACHINE: usize = 3;
 const LINE: usize = 4;
+
+/// Machines farther than [`NEAR`] that the ear is still to be told of, some at each look: thousands at once are felt.
+#[derive(Default)]
+struct Later {
+    machines: Vec<NearMachine>,
+    /// How many of them at each look.
+    at_once: usize,
+}
+
+impl Later {
+    /// What to tell now of all that is in earshot. The rest is left for the next looks. With few pictures a second
+    /// some may still be left from last time: those don't wait again.
+    fn far_look(&mut self, all: &[NearMachine], close: impl Fn(&NearMachine) -> bool) -> Vec<NearMachine> {
+        let waited: BTreeSet<u32> = self.machines.iter().map(|m| m.entity).collect();
+        let (mut told, later): (Vec<_>, Vec<_>) = all.iter().partition(|m| waited.contains(&m.entity) || close(m));
+        self.at_once = later.len().div_ceil(LATER_LOOKS);
+        self.machines = later;
+        told.extend(self.some());
+        told
+    }
+
+    /// What is near now, and some of the others. Of what came near since, only the news counts.
+    fn look(&mut self, near: &[NearMachine]) -> Vec<NearMachine> {
+        let mut told = self.some();
+        let here: BTreeSet<u32> = near.iter().map(|m| m.entity).collect();
+        told.retain(|m| !here.contains(&m.entity));
+        told.extend(near);
+        told
+    }
+
+    fn some(&mut self) -> Vec<NearMachine> {
+        self.machines.split_off(self.machines.len().saturating_sub(self.at_once))
+    }
+}
 
 fn made_of(client: &Client, entity: EntityId) -> usize {
     match client.building().get(entity).map(|b| &b.shape) {
@@ -1114,8 +1187,35 @@ fn land(client: &Client, head: Place) -> Land {
 
 #[cfg(test)]
 mod tests {
-    use super::{blocked, expedition, struck};
+    use super::{blocked, expedition, struck, Later, LATER_LOOKS};
+    use ff_client_core::NearMachine;
     use ff_terrain::Place;
+    use std::collections::BTreeSet;
+
+    fn machine(entity: u32, state: u32) -> NearMachine {
+        NearMachine { entity, state, progress: -1, power: 100, recipe: -1, first_store: 0, store_count: 0 }
+    }
+
+    /// With few pictures a second there are fewer looks than parts before the next far look.
+    #[test]
+    fn far_machines_are_told_however_few_looks_there_are() {
+        let all: Vec<_> = (0..100).map(|e| machine(e, 0)).collect();
+        for looks in 0..=LATER_LOOKS {
+            let (mut later, mut told) = (Later::default(), BTreeSet::new());
+            for _ in 0..2 {
+                told.extend(later.far_look(&all, |m| m.entity < 5).iter().map(|m| m.entity));
+                (0..looks).for_each(|_| told.extend(later.look(&[]).iter().map(|m| m.entity)));
+            }
+            assert_eq!(told.len(), all.len(), "{looks} looks");
+        }
+    }
+
+    #[test]
+    fn of_a_machine_that_came_near_only_the_news_is_told() {
+        let mut later = Later::default();
+        later.far_look(&[machine(1, 0), machine(2, 0)], |_| false);
+        assert_eq!(later.look(&[machine(1, 3)]), [machine(1, 3)]);
+    }
 
     #[test]
     fn a_blow_sounds_like_what_met() {
@@ -1142,6 +1242,17 @@ mod tests {
         assert_eq!(tools.map(super::alarm_of), [0, 1, 4, 6, 7, 8]);
         // A machine that is being robbed rings the bell in its hub.
         assert_eq!(super::alarm_of("hearth"), 2);
+    }
+
+    #[test]
+    fn a_raid_of_the_own_team_ends_with_its_cue() {
+        use ff_client_core::{RaidLoot, RaidReport};
+        let went = |won: usize, by: Option<Vec<String>>| {
+            let loot = RaidLoot { item: ff_content::ItemId(1), amount: 1, part: false, from: None };
+            super::raid_cue(&RaidReport { at: Some(vec![]), by, won: vec![loot; won], ..RaidReport::default() })
+        };
+        assert_eq!([went(1, None), went(0, None), went(1, Some(vec![]))], [Some(2), Some(3), None]);
+        assert_eq!(super::raid_cue(&RaidReport::default()), None);
     }
 
     #[test]

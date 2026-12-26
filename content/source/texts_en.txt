@@ -109,6 +109,8 @@ item.glass_jar.description | A small jar with a wide mouth. Keeps salve and wine
 item.paper_pulp.description | Old linen beaten to porridge. It will be a page one day.
 item.paper.description | Made from rags. The guild kept it under lock and key, because anyone can read it.
 item.axle_grease.description | Pitch and lime, stirred until slippery. Greased gears run faster for the same force.
+# ---- finds
+item.old_drawing.description | A sheet from a chest far from home. Bring it back, and your team learns something from it that nobody can research.
 # ---- wounds
 item.linen_bandage.description | A clean strip of linen. Wrap it tight. Pack a few before you leave home.
 item.splint.description | Two boards and some cloth. Keeps a broken arm or leg straight.

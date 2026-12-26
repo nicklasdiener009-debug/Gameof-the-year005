@@ -185,6 +185,8 @@ for l in FILL:
     recipe("fill_"+l,"Fill "+nm,st,["cooperage"],4,[{"item":"barrel","amount":2},{"item":l,"amount":40}],[{"item":"barrel_of_"+l,"amount":2}])
     recipe("empty_"+l,"Empty "+nm,st,["cooperage"],3,[{"item":"barrel_of_"+l,"amount":2}],[{"item":l,"amount":40},{"item":"barrel","amount":2}])
 for i in RAID: items[i].update(category="raid_tool", stack=20)
+# Only ever found in a chest of an expedition. At home it teaches the team one found recipe or plan, and is gone.
+items["old_drawing"] = {"id":"old_drawing","name":"Old Drawing","form":"solid","stage":SID[0],"category":"find","stack":5}
 found = []
 for sec, c, n in rows("alternates.txt"):
     name, mt, a, b = c; m, t = mt.split(); m, _, kw = m.partition("@"); ins, outs = parts(a), parts(b)
@@ -368,7 +370,7 @@ for i, v in REG["regions"].items():
 stages=[{"id":r[0],"name":r[1],"order":n,"planned_hours":int(r[2]),"delivery":scaled(parts(r[3]),SCALE["delivery"][n-1])} for n,r in enumerate(STAGES,1)]
 
 # Sale value: raw and machine time put into a product, from its standard recipe.
-val={i:1000 if items[i].get("raw") else 200 for i in items if items[i].get("raw") or items[i]["category"]=="by_product"}
+val={i:1000 if items[i].get("raw") else 200 for i in items if items[i].get("raw") or items[i]["category"] in ("by_product", "find")}
 for _ in range(60):
     for r in recipes:
         o=r["outputs"][0]

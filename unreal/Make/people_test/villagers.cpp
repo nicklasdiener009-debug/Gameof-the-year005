@@ -72,6 +72,23 @@ int main()
 			Talk += !Late.bGone && !Late.bWalks && std::hypot(Late.East, Late.North) < 3.0;
 		}
 		std::printf("], \"day\": {\"fastest\": %f, \"turning\": %f, \"noon\": %d, \"talk\": %d, \"night\": %d}", DayFastest, DayTurning, Noon, Talk, Night);
+		int Alike = 0;
+		for (uint32_t Place = 1; Place < 40; ++Place)
+		{
+			for (int A = 0; A < Count(Kind); ++A)
+			{
+				const Clothes One = ClothesOf(Place, uint32_t(A));
+				// Nothing under a hood's cape, and no beard on the soft face.
+				Alike += One.bSoft && One.Chin >= 0;
+				Alike += One.Head == int(Folk::Hood) && One.Back >= 0 && One.Back != int(Folk::Bundle);
+				for (int B = 0; B < A; ++B)
+				{
+					const Clothes Two = ClothesOf(Place, uint32_t(B));
+					Alike += One.Head == Two.Head && One.Back == Two.Back && One.Hips == Two.Hips && One.Dye[0] == Two.Dye[0] && One.Dye[1] == Two.Dye[1];
+				}
+			}
+		}
+		std::printf(", \"alike\": %d", Alike);
 		std::printf(", \"fastest\": %f, \"turning\": %f, \"walking\": %f}", Fastest, Turning, Walking / Seen);
 	}
 	std::printf("]\n");
@@ -93,6 +110,26 @@ int main()
 				return 1;
 			}
 			Was = Now;
+		}
+	}
+	// The same wall comes while they are on their way: they go over there and don't jump, and are on the way again soon.
+	const Straight Before;
+	for (int Index = 0; Index < Count(Kinds::Village); ++Index)
+	{
+		for (double Wall = 5000.0; Wall < 5100.0; Wall += 7.0)
+		{
+			FFAnimal::Aside Beside;
+			Point Was{};
+			for (double T = Wall - 1.0; T < Wall + 14.0; T += Step)
+			{
+				const Pose Now = T < Wall ? At(Kinds::Village, 1, Index, T, -1.0, Before) : At(Kinds::Village, 1, Index, T, -1.0, Round);
+				Beside.Step(Now.East, Now.North, 3.2, Step);
+				const Point Shown{Now.East + Beside.East, Now.North + Beside.North};
+				if (T > Wall - 0.9 && std::hypot(Shown.East - Was.East, Shown.North - Was.North) / Step > 4.5) { return 3; }
+				Was = Shown;
+			}
+			// Who has a long way round to go in the time of a short leg may run a little behind.
+			if (std::hypot(Beside.East, Beside.North) > 0.6) { return 4; }
 		}
 	}
 	// No way: not to be seen.

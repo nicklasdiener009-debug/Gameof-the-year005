@@ -74,6 +74,8 @@ pub struct Find {
     pub holder: String,
     /// Who has it: "", "us" or "them".
     pub opened: String,
+    /// Another team stands there with us, and so nobody gets on with it.
+    pub contested: bool,
     /// For us: how many things still wait in it.
     pub left: u32,
 }
@@ -115,6 +117,8 @@ pub struct Call {
     pub left: u32,
     /// Of the wanted goods, made since it was foretold.
     pub fresh: u32,
+    /// Nobody raids until it is over.
+    pub no_raids: bool,
 }
 
 /// What changes. Nobody of another team is ever in here.

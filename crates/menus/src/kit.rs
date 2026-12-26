@@ -90,10 +90,15 @@ pub fn inside<R>(ui: &mut Ui, on: Rect, name: &str, add: impl FnOnce(&mut Ui) ->
     ui.scope_builder(builder, add).inner
 }
 
-/// The same with a bar at the side when there is more than fits.
+/// The same with a bar at the side when there is more than fits. What goes on past an edge fades
+/// into the plate there, so that a line cut in half doesn't look like the end of the page.
 pub fn scrolled<R>(ui: &mut Ui, on: Rect, name: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     inside(ui, on, name, |ui| {
-        egui::ScrollArea::vertical().id_salt(name).auto_shrink([false, false]).show(ui, add).inner
+        // The plates are painted by hand, so the fade is told their colour here. Nothing is filled with it.
+        let plate = egui::Frame::NONE.fill(fine::PLATE);
+        let under = UiBuilder::new().ui_stack_info(egui::UiStackInfo::default().with_frame(plate));
+        let area = egui::ScrollArea::vertical().id_salt(name).auto_shrink([false, false]);
+        ui.scope_builder(under, |ui| area.show(ui, add).inner).inner
     })
 }
 

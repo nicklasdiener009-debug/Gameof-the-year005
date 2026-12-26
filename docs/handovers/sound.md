@@ -23,7 +23,6 @@ Under a roof or an upper floor it sounds like a hall: rain on the roof, the land
 **Winter:** `warm` in `lands.json` marks what is gone under snow.
 
 **Still missing**
-- A raiding team hears the cue of a haul when the player leaves with something in the sack; whether the whole raid paid is not told.
 - Crossbow and alchemy of fighters: the sounds are made, the fights are not in the game.
 - Pipes are heard when they hold something, because the client is not told whether it flows.
 - Thunder has no lightning to go with it.
