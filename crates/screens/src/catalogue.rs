@@ -213,6 +213,9 @@ pub struct Knack {
     pub hand_pct: f64,
     pub ride_pct: f64,
     pub wall_pct: f64,
+    pub gather_pct: f64,
+    pub fare_pct: f64,
+    pub game_pct: f64,
 }
 
 impl Knack {
@@ -228,9 +231,30 @@ impl Knack {
             ("hand", self.hand_pct),
             ("ride", self.ride_pct),
             ("wall", self.wall_pct),
+            ("gather", self.gather_pct),
+            ("fare", self.fare_pct),
+            ("game", self.game_pct),
         ];
         all.into_iter().filter(|(_, pct)| *pct > 0.0 && *pct != 100.0).map(|(k, pct)| (k, pct - 100.0)).collect()
     }
+}
+
+/// The branches of skills, in the order in which the game tells of them.
+pub const BRANCHES: [&str; 5] = ["fighting", "farming", "building", "defending", "exploring"];
+
+/// Something a player learns by doing, and the skill that comes before it.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct Skill {
+    pub number: u32,
+    pub branch: String,
+    pub stage: String,
+    pub needs: String,
+    /// Something new to do, and what such hands can make.
+    pub ability: String,
+    pub by_hand: Vec<String>,
+    #[serde(flatten)]
+    pub knack: Knack,
 }
 
 /// One guild: what it gives, to whom and at what price.
@@ -411,6 +435,7 @@ pub struct Catalogue {
     pub guilds: BTreeMap<String, Guild>,
     pub unlocks: BTreeMap<String, Unlock>,
     pub trades: BTreeMap<String, Knack>,
+    pub skills: BTreeMap<String, Skill>,
     pub fare: BTreeMap<String, Knack>,
     pub parts: BTreeMap<String, Part>,
     pub slots: Vec<Slot>,
@@ -492,8 +517,9 @@ impl Catalogue {
             // A folder without guilds is a game without them.
             guilds: list(files, "guilds").unwrap_or_default(),
             unlocks: list(files, "unlocks")?,
-            // A folder without them is a game without trades and meals.
+            // A folder without them is a game without trades, skills and meals.
             trades: list(files, "trades").unwrap_or_default(),
+            skills: list(files, "skills").unwrap_or_default(),
             fare: list(files, "fare").unwrap_or_default(),
             fights: list::<Number>(files, "balance")
                 .unwrap_or_default()
@@ -541,6 +567,7 @@ impl Catalogue {
             "region" => self.regions.get(id).map(|e| e.name.as_str()),
             "stage" => self.stages.get(id).map(|e| e.name.as_str()),
             "guild" => self.guilds.get(id).map(|e| e.name.as_str()),
+            "skill" => self.skills.get(id).map(|e| e.knack.name.as_str()),
             "unlock" => self.unlocks.get(id).map(|e| e.name.as_str()),
             "resource" => self.resources.get(id).map(|e| e.name.as_str()),
             _ => None,

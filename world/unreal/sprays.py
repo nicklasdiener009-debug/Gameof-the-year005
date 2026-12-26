@@ -131,6 +131,7 @@ def encoded(a):
 
 
 def sheet(kind):
+    from PIL import Image  # only to draw the picture; the shapes need no Pillow
     from brook_files import raster
     from scipy.ndimage import distance_transform_edt, gaussian_filter
     cell = SIZE // 2

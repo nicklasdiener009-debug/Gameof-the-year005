@@ -101,6 +101,7 @@ impl World {
         self.fights.set_hurt(id, healed);
         self.count(|b| &mut b.used, &used);
         self.tending.remove(&id);
+        self.practise(id, crate::skills::DEFENDING, "skill_for_treating");
         self.tell(id, Event::Treated { item: now.item, part: now.part });
     }
 

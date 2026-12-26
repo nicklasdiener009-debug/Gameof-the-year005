@@ -54,6 +54,10 @@ void AFFGameMode::StartPlay()
 	{
 		// Also the opening and closing of screens: each has a sound of its own.
 		Menus->OnSound.AddWeakLambda(Sound, [Sound](const FString& Name) { Sound->Play(TCHAR_TO_ANSI(*Name)); });
+		if (Player)
+		{
+			Player->OnTalk.AddWeakLambda(Sound, [Sound](bool bNow) { Sound->Talk(bNow); });
+		}
 	}
 }
 
