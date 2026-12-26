@@ -64,6 +64,9 @@ def compare(folder, program, stage_id, power):
             break
     pids = [p.id for p in content.processes.values() if p.machine and not p.optional and p.needs <= done
             and (power or not p.id.startswith("power from"))]
+    # A machine that gives something for the worth of any goods has no recipe, so neither can plan it.
+    for_worth = {f"{m['gives_for_worth']} from {m['id']}" for m in data["machines"].values() if "gives_for_worth" in m}
+    pids = [p for p in pids if p not in for_worth]
     if not power:
         for p in pids:
             content.processes[p].power_kw = 0.0
