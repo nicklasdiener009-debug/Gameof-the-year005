@@ -172,7 +172,10 @@ pub struct Game {
 
 impl Game {
     pub fn new(c: Content) -> Self {
-        let mut w = world(c);
+        Self::on(world(c))
+    }
+
+    pub fn on(mut w: World) -> Self {
         w.apply(&started(1)).unwrap();
         let me = w.apply(&join("Ada", 0)).unwrap().unwrap();
         Self { w, me }

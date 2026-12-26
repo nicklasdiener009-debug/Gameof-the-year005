@@ -1040,6 +1040,7 @@ typedef struct FfHands {
     size_t going_count;
     int32_t left_why; /* what most of it waits for, or FF_OK */
     uint32_t use_would; /* with empty hands, what FF_KEY_USE would do: FF_USE_... */
+    int32_t gathers; /* the item FF_USE_GATHER gathers, or -1 */
 } FfHands;
 
 /* Where the eyes are: in one flowing line over steps and slopes. */

@@ -4,7 +4,7 @@ mod alive;
 
 use crate::draw::{state, Drawing, SHAFT};
 use alive::{toward, Alive};
-use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids};
+use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids, GATHER_REACH_MM};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
 use ff_client_core::{Client, Happened, Moving, NearMachine, RaidReport, Shape, SwordDoing};
@@ -781,7 +781,9 @@ fn tool(client: &Client, at: Place) -> usize {
     };
     let nearest = client.land().deposits().min_by(|a, b| near(&a.1.pos).total_cmp(&near(&b.1.pos)));
     let is = nearest.and_then(|(_, ore)| client.content().resources.get(usize::from(ore.resource.0)));
-    is.map_or(0, |r| tool_for(&r.id))
+    // Away from every patch, what is gathered is a tree.
+    let on = nearest.is_some_and(|(_, ore)| f64::from(near(&ore.pos)) <= (GATHER_REACH_MM as f64 / 1000.0).powi(2));
+    is.filter(|_| on).map_or(1, |r| tool_for(&r.id))
 }
 
 fn tool_for(resource: &str) -> usize {
@@ -945,6 +947,7 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 // Heard from those at work, from the swords, from what the blows and walls tell,
                 // and from the menus.
                 PlayerCommand::Mine { .. }
+                | PlayerCommand::Chop { .. }
                 | PlayerCommand::CraftByHand { .. }
                 | PlayerCommand::Draw {}
                 | PlayerCommand::Sheathe {}

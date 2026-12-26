@@ -66,6 +66,8 @@ wire_enum! {
         7 Take { entity: EntityId, item: ItemId, amount: u32 },
         8 Put { entity: EntityId, item: ItemId, amount: u32 },
         9 Mine { deposit: DepositId },
+        /// Gathers wood at the tree that stands at `at`, like `Mine` until the player walks.
+        83 Chop { at: Pos },
         10 CraftByHand { recipe: RecipeId, times: u16 },
         /// Brings a part of what an unlock costs. It is reached with the last missing piece,
         /// and more than is missing is refused. `amount` 0 only when nothing is missing any

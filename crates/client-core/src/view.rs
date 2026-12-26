@@ -7,7 +7,7 @@ use crate::walker::Walker;
 use ff_animals::carts::{self, Built as _};
 use ff_api::{
     Box3, BuildKind, Deposit, EntityId, Event, Guild, PlayerCommand, PlayerId, PortRef, Refusal, RouteStop, SiteId,
-    Solids as _, Stack, TeamId,
+    Solids as _, Stack, TeamId, GATHER_REACH_MM,
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
@@ -1341,7 +1341,12 @@ impl View {
             PlayerCommand::KeepDrawing { .. } => {}
             PlayerCommand::Mine { deposit } => {
                 let ore = self.land.deposit(*deposit).ok_or(Refusal::NoSuchThing {})?;
-                if !self.walker.pos.within(ore.pos, HAND_REACH_MM) {
+                if !self.walker.pos.within(ore.pos, GATHER_REACH_MM) {
+                    return Err(Refusal::TooFar {});
+                }
+            }
+            PlayerCommand::Chop { at } => {
+                if !self.walker.pos.within(*at, HAND_REACH_MM) {
                     return Err(Refusal::TooFar {});
                 }
             }

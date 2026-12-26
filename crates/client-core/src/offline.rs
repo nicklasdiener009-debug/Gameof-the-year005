@@ -199,6 +199,7 @@ impl Offline {
             }
             // The bag already holds everything, and nothing is locked.
             PlayerCommand::Mine { .. }
+            | PlayerCommand::Chop { .. }
             | PlayerCommand::ChooseTrades { .. }
             | PlayerCommand::Eat { .. }
             | PlayerCommand::Treat { .. }
