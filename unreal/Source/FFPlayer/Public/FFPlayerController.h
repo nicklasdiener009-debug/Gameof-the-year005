@@ -86,6 +86,8 @@ public:
 private:
 	FFFWish FromKeys() const;
 	FFFFingers FingersFromKeys() const;
+	/// The quick slot last chosen on a controller, whose pad goes from one to the next.
+	mutable int32 PadSlot = 0;
 	/// Eyes and hands, where the library says they are now.
 	void FollowBody(UFFLinkSubsystem& Game, const FFFFingers& Fingers, double Seconds);
 	/// Blows that concern the own player move the view.

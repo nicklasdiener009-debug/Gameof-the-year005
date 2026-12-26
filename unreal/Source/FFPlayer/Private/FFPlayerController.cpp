@@ -168,16 +168,31 @@ FFFWish AFFPlayerController::FromKeys() const
 	const double Speed = MouseSpeed * Looking.Mouse / 100.0 * (1.0 - Narrower * Drawn);
 	Wish.TurnRight = X * Speed;
 	Wish.TurnUp = Y * (Looking.bUpsideDown ? -Speed : Speed);
-	Wish.bWeapon = WasInputKeyJustPressed(FFKeys::Of(TEXT("weapon")));
+	// A controller does the same beside the keys: the left stick walks, the right one looks.
+	const auto Stick = [this](const FKey& Of)
+	{
+		const float Value = GetInputAnalogKeyState(Of);
+		return FMath::Abs(Value) > 0.15f ? double(Value) : 0.0;
+	};
+	Wish.Right = FMath::Clamp(Wish.Right + Stick(EKeys::Gamepad_LeftX), -1.0, 1.0);
+	Wish.Forward = FMath::Clamp(Wish.Forward + Stick(EKeys::Gamepad_LeftY), -1.0, 1.0);
+	const double Turn = 160.0 * GetWorld()->GetDeltaSeconds() * Looking.Mouse / 100.0 * (1.0 - Narrower * Drawn);
+	Wish.TurnRight += Stick(EKeys::Gamepad_RightX) * Turn;
+	Wish.TurnUp += Stick(EKeys::Gamepad_RightY) * (Looking.bUpsideDown ? -Turn : Turn);
+	const auto Pad = [this](const FKey& Of) { return IsInputKeyDown(Of) || WasInputKeyJustPressed(Of); };
+	Wish.bJump |= Pad(EKeys::Gamepad_FaceButton_Bottom);
+	Wish.bSprint |= IsInputKeyDown(EKeys::Gamepad_LeftThumbstick);
+	Wish.bWeapon = WasInputKeyJustPressed(FFKeys::Of(TEXT("weapon"))) || WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top);
 	const UFFLinkSubsystem* Game = Link();
 	const FfFrame* Frame = Game ? Game->Frame() : nullptr;
 	if (Frame && Frame->fights && Frame->fights->armed)
 	{
 		// The same buttons as for building, which has nothing to do while a weapon is out.
-		const bool bThrust = Hit(TEXT("build_pick"));
+		const bool bThrust = Hit(TEXT("build_pick")) || Pad(EKeys::Gamepad_RightThumbstick);
 		// A thrust is a strike with a button of its own.
-		Wish.Blows = (Hit(TEXT("build_place")) || bThrust ? FF_STRIKE : 0)
-			| (Hit(TEXT("build_cancel")) ? FF_GUARD : 0) | (Hit(TEXT("jump")) ? FF_STEP_ASIDE : 0);
+		Wish.Blows = (Hit(TEXT("build_place")) || bThrust || Pad(EKeys::Gamepad_RightTrigger) ? FF_STRIKE : 0)
+			| (Hit(TEXT("build_cancel")) || Pad(EKeys::Gamepad_LeftTrigger) ? FF_GUARD : 0)
+			| (Hit(TEXT("jump")) || Pad(EKeys::Gamepad_FaceButton_Right) ? FF_STEP_ASIDE : 0);
 		Wish.Thrust = bThrust ? 1 : 0;
 		Wish.bJump = false;
 	}
@@ -208,6 +223,11 @@ FFFFingers AFFPlayerController::FingersFromKeys() const
 	Key(FFKeys::Of(TEXT("build_undo")), FF_KEY_UNDO);
 	Key(FFKeys::Of(TEXT("build_redo")), FF_KEY_REDO);
 	Key(FFKeys::Of(TEXT("interact")), FF_KEY_USE);
+	Key(EKeys::Gamepad_RightTrigger, FF_KEY_PLACE);
+	Key(EKeys::Gamepad_LeftTrigger, FF_KEY_BACK);
+	Key(EKeys::Gamepad_RightShoulder, FF_KEY_TURN);
+	Key(EKeys::Gamepad_LeftShoulder, FF_KEY_REMOVE);
+	Key(EKeys::Gamepad_FaceButton_Left, FF_KEY_USE);
 	Key(EKeys::Right, FF_KEY_RIGHT);
 	Key(EKeys::Left, FF_KEY_LEFT);
 	Key(EKeys::Up, FF_KEY_AWAY);
@@ -231,6 +251,14 @@ FFFFingers AFFPlayerController::FingersFromKeys() const
 			Fingers.Slot = I;
 		}
 		Fingers.SlotsHeld |= IsInputKeyDown(Numbers[I]) ? 1u << I : 0u;
+	}
+	const int32 Step = int32(WasInputKeyJustPressed(EKeys::Gamepad_DPad_Right))
+		- int32(WasInputKeyJustPressed(EKeys::Gamepad_DPad_Left));
+	if (Step != 0)
+	{
+		constexpr int32 Slots = int32(UE_ARRAY_COUNT(Numbers));
+		PadSlot = (PadSlot + Step + Slots) % Slots;
+		Fingers.Slot = PadSlot;
 	}
 	return Fingers;
 }
@@ -308,9 +336,18 @@ void AFFPlayerController::PlayerTick(float DeltaTime)
 	}
 	if (bInControl && !Held && !bWalking && !bWatching && !bActing)
 	{
+		// A controller has fewer buttons than there are pages: these four have one.
+		const TPair<FKey, const TCHAR*> Pads[] = {{EKeys::Gamepad_Special_Left, TEXT("bag")},
+			{EKeys::Gamepad_Special_Right, TEXT("menu")}, {EKeys::Gamepad_DPad_Up, TEXT("build_menu")},
+			{EKeys::Gamepad_DPad_Down, TEXT("map")}};
 		for (const FFFAction& Action : FFKeys::All())
 		{
-			if (Action.Screen && WasInputKeyJustPressed(Action.Key))
+			bool bPad = false;
+			for (const TPair<FKey, const TCHAR*>& One : Pads)
+			{
+				bPad |= FCString::Strcmp(Action.Name, One.Value) == 0 && WasInputKeyJustPressed(One.Key);
+			}
+			if (Action.Screen && (WasInputKeyJustPressed(Action.Key) || bPad))
 			{
 				OnScreenWanted.Broadcast(Action.Screen);
 				break;
