@@ -30,18 +30,6 @@ jobs:
         run: python -c "import hashlib,json,sys; got=hashlib.sha256(open('client/world/maps/world.ffmap','rb').read()).hexdigest(); want=json.load(open('world/map.json'))['sha256']; print(got); sys.exit(got != want)"
       - run: test -s unreal/Library/Win64/ff_game.dll
         shell: bash
-  probe:   # temporary
-    strategy:
-      matrix:
-        os: [windows-latest, ubuntu-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: python -m pip install --quiet --disable-pip-version-check -r tools/unreal/requirements.txt
-      - run: python world/probe.py
   tests:
     runs-on: windows-latest
     timeout-minutes: 60
