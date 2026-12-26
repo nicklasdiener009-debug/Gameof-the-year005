@@ -127,25 +127,26 @@ def rock(k, name, size, tint):
     times = lambda a, much: k.maths("MULTIPLY", a, much)
     plus = lambda *a: a[0] if len(a) == 1 else k.maths("ADD", a[0], plus(*a[1:]))
 
-    def sides(one, size):
+    def sides(one, wider=1):
+        long = size * wider
         seen = []
         for along in (x, y):
             flat = k.add("CombineXYZ")
             a, up = k.maths("ADD", along, n0 if along is y else e0), k.maths("ADD", z, ground0)
-            wave = lambda one, f, other, g, much: times(sine(plus(times(one, f), times(sine(times(other, g)), much))), looks.ROCK_BEND)
-            k.join(plus(k.maths("DIVIDE", a, size), wave(up, .41, a, .23, 1.7)), flat.inputs[0])
-            k.join(plus(k.maths("DIVIDE", up, size), wave(a, .37, up, .19, 1.3)), flat.inputs[1])
+            wave = lambda one, f, other, g, much: times(sine(plus(times(one, f), times(sine(times(other, g)), much))), looks.ROCK_BEND / wider)
+            k.join(plus(k.maths("DIVIDE", a, long), wave(up, .41, a, .23, 1.7)), flat.inputs[0])
+            k.join(plus(k.maths("DIVIDE", up, long), wave(a, .37, up, .19, 1.3)), flat.inputs[1])
             seen.append(k.picture(f"soil_{name}_{one}.jpg", one == "b", flat.outputs[0]).outputs[0])
         return k.mix("MIX", north, seen[1], seen[0])
 
-    wide = k.split(sides("b", size * looks.ROCK_WIDE))
+    wide = k.split(sides("b", looks.ROCK_WIDE))
     n, e = k.maths("ADD", y, n0), k.maths("ADD", x, e0)
     tier = plus(z, ground0, times(sine(plus(times(n, .013), times(sine(times(e, .017)), 1.3))), 4.0), times(sine(plus(times(e, .051), times(n, .023))), 1.5), times(plus(wide[2], -.5), 9.0))
     down = times(times(sine(plus(times(n, .19), times(sine(times(e, .083)), 2.1))), sine(plus(times(e, .23), times(sine(times(n, .061)), 1.7)))), .10)
     band = plus(1.0, down, *(times(sine(plus(times(tier, 6.2832 / long), times(sine(times(tier, .11)), float(j)))), much) for j, (long, much) in enumerate(looks.BANDS)))
     far = k.mix("MULTIPLY", 1.0, (*looks.ROCK_MEAN, 1), grey(k, plus(looks.ROCK_DEPTH[0], times(wide[2], looks.ROCK_DEPTH[1]))))
-    b = k.split(sides("b", size))
-    near = k.mix("MULTIPLY", 1.0, sides("a", size), grey(k, plus(looks.ROCK_CRACKS[0], times(b[2], looks.ROCK_CRACKS[1]))))
+    b = k.split(sides("b"))
+    near = k.mix("MULTIPLY", 1.0, sides("a"), grey(k, plus(looks.ROCK_CRACKS[0], times(b[2], looks.ROCK_CRACKS[1]))))
     c = k.mix("MULTIPLY", 1.0, k.mix("MIX", away, near, far), (*tint, 1))
     # The one bump at the end is ten centimetres deep; stone that many times larger is that much deeper.
     turn = plus(.5, times(sine(plus(times(tier, 6.2832 / looks.STONE_TURN), times(sine(times(tier, .043)), 1.6))), .5))
