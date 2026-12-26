@@ -392,8 +392,10 @@ trail_tea | Tracker's Tea | kitchen 8 | 2 wild_herb, 1 honey, 4 ~water | 3 trail
 marsh_pie | Millpond Pie | kitchen 16 | 2 trout, 1 egg, 2 barley | 3 marsh_pie
 field_bowl | Harvest Bowl | kitchen 12 | 2 squash, 2 pea, 1 curd, 3 ~water | 3 field_bowl
 game_pasties | Huntsman's Pasties | kitchen 14 | 2 smoked_meat, 1 turnip, 1 egg | 4 game_pasties
+## stage 4
 road_hamper | Road Hamper | kitchen 18 | 2 marsh_pie, 2 trail_tea, 1 plank | 1 road_hamper
 ward_hamper | Infirmary Hamper | kitchen 18 | 2 field_bowl, 2 whey_cup, 1 linen_cloth | 1 ward_hamper
+## stage 2
 rain_pea | Dryland Peas | seed_field 60 | 1 seed_tray, 2 compost | 4 pea
 pea_feed | Pea Vine Bales | seed_field 8 | 3 pea, 2 chaff | 4 fodder
 snare_lure | Sweet Root Bait | kitchen 8 | 2 squash, 1 honey | 4 snare_lure

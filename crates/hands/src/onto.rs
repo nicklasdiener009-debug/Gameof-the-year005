@@ -111,7 +111,7 @@ pub(crate) fn chain(scene: &Scene, first: EntityId) -> Vec<EntityId> {
 }
 
 /// The one looked at, and those of its kind beside it, each at most a few steps from the next.
-fn row(scene: &Scene, first: EntityId) -> Vec<EntityId> {
+pub(crate) fn row(scene: &Scene, first: EntityId) -> Vec<EntityId> {
     let Some(What::Block { kind, .. }) = scene.get(first).map(|t| &t.what) else { return vec![] };
     let mut all = vec![first];
     let mut next = 0;

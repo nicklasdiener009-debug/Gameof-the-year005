@@ -24,21 +24,21 @@
   {
    "stage": 3,
    "name": "Hall Clock",
-   "goods": "1000 steel_spring, 250 bronze_valve, 170 stained_panel, 170 gearbox",
+   "goods": "700 steel_spring, 180 bronze_valve, 120 stained_panel, 120 gearbox",
    "strength_pct": 20,
    "reach_m": 450
   },
   {
    "stage": 4,
    "name": "Tower Clock",
-   "goods": "200 clock_movement, 60 hung_bell, 300 gilt_brass, 800 crucible_steel",
+   "goods": "140 clock_movement, 40 hung_bell, 200 gilt_brass, 500 crucible_steel",
    "strength_pct": 25,
    "reach_m": 550
   },
   {
    "stage": 5,
    "name": "Star Clock",
-   "goods": "1000 jewel_bearing, 250 astrolabe, 500 sky_steel, 100 sun_lamp",
+   "goods": "700 jewel_bearing, 170 astrolabe, 350 sky_steel, 70 sun_lamp",
    "strength_pct": 30,
    "reach_m": 700
   }

@@ -14,7 +14,7 @@ mod place;
 mod strike;
 mod walls;
 
-pub use contact::{step, Contact, Ghost, Kind, Pairs};
+pub use contact::{reached, step, Contact, Ghost, Kind, Pairs};
 pub use feet::Around;
 pub use fight::{Event, Fight, What, MOST_FIGHTERS};
 pub use fighter::{blend, side_of, Fighter, Gear, Input, Pose, BRACE, DODGE, FREE, OPEN, POWER, RECOVER, SWING, WIND};

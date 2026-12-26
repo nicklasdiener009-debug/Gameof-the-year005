@@ -107,6 +107,8 @@ public:
 	int32 MostLights = 16;
 
 private:
+	/// Gives the models by name to everyone who draws, such as the hands for what they are about to build.
+	void TellShapes() const;
 	void OnFrame(const FfFrame& Frame);
 	FVector Eye() const;
 	/** The text id behind the number of an item. */

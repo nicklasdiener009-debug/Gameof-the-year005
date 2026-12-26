@@ -1,4 +1,4 @@
-"""The better belts, lifts, shafts, gearboxes, pipes and pump: the first one's game files in the materials of its tier
+"""The better belts, lifts, shafts, gearboxes, pipes and pump, with their ends, corners, feet, heads and joints: the first one's game files in the materials of its tier
 (iron, bronze, brass, steel, blue enamel and gold). Same shape, same movement, so it fits everywhere the first one does.
 
     python tiers.py SET TO          SET holds the first ones' game files; TO gets the new ones and their lines of layers.json
@@ -19,12 +19,22 @@ TIERS = {
     5: ({"oak": "oak_green", "oak_dark": "oak_green", "iron_forged": "steel", "bronze": "brass"}, (.85, 1.12, .98)),
     6: ({"oak": "enamel_blue", "oak_dark": "enamel_blue", "iron_forged": "gold", "steel": "gold", "bronze": "gold"}, (.65, .78, 1.45)),
 }
-BETTER = {"belt_1": range(2, 7), "lift_1": range(2, 7), "shaft_1": (2, 3), "gearbox_1": (2, 3), "pipe_1": (2,), "pump_1": (2,)}
+BETTER = {"belt_1": range(2, 7), "lift_1": range(2, 7), "shaft_1": (2, 3), "gearbox_1": (2, 3), "pipe_1": (2,), "pump_1": (2,),
+          "belt_end": range(2, 7), "belt_start": range(2, 7), "belt_corner_left": range(2, 7), "belt_corner_right": range(2, 7),
+          "lift_1_foot": range(2, 7), "lift_1_head": range(2, 7), "pipe_1_joint": (2,)}
+
+
+def named(first, tier):
+    """`lift_1_foot` becomes `lift_2_foot`, and `belt_end`, which has no number, `belt_2_end`."""
+    if "_1" in first:
+        return first.replace("_1", f"_{tier}", 1)
+    kind, what = first.split("_", 1)
+    return f"{kind}_{tier}_{what}"
 
 
 def derive(source, to, first, tier):
     swap, tint = TIERS[tier]
-    name = first[:-1] + str(tier)
+    name = named(first, tier)
     data = (source / f"{first}.glb").read_bytes()
     long = struct.unpack_from("<I", data, 12)[0]
     head, rest = json.loads(data[20:20 + long]), data[20 + long:]
