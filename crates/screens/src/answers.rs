@@ -301,6 +301,8 @@ impl Screens {
             "speed": at.setup.speed, "speed_pct": now.as_ref().map(|p| p.speed_pct), "speeds": speeds,
             "now": now, "holds": at.holds.iter().map(|s| json!({"item": s.item, "amount": s.amount})).collect::<Vec<_>>(),
             "choices": choices, "slots": slots,
+            // What can be made here with one's own hands.
+            "by_hand": self.hand(Some(&m.id)),
             "market": (m.id == MARKET).then(|| self.market()),
         }))
     }
@@ -310,13 +312,14 @@ impl Screens {
         stacks.iter().map(|s| json!({"item": s.item, "amount": s.amount, "stack": most(&s.item)})).collect()
     }
 
-    fn bag(&self) -> Value {
-        let by_hand: Vec<Value> = self
+    /// What can be made by hand, with how often what is carried reaches. With `at`, only what belongs to that station.
+    fn hand(&self, at: Option<&str>) -> Vec<Value> {
+        self
             .open("now")
             .recipes
             .iter()
             .filter_map(|r| self.all.recipes.get(r))
-            .filter(|r| r.by_hand)
+            .filter(|r| r.by_hand && at.is_none_or(|m| r.machines.iter().any(|i| i == m)))
             .map(|r| {
                 let (inputs, _) = self.price(&r.inputs);
                 let times = r.inputs.iter().map(|i| (f64::from(self.game.carries(&i.item)) / i.amount).floor());
@@ -324,8 +327,11 @@ impl Screens {
                 json!({"recipe": r.id, "category": category, "inputs": inputs, "outputs": r.outputs, "seconds": r.duration_ms / 1000.0,
                     "times": times.fold(f64::INFINITY, f64::min)})
             })
-            .collect();
-        json!({"slots": self.game.bag_slots, "stacks": self.stacks(&self.game.bag), "by_hand": by_hand})
+            .collect()
+    }
+
+    fn bag(&self) -> Value {
+        json!({"slots": self.game.bag_slots, "stacks": self.stacks(&self.game.bag), "by_hand": self.hand(None)})
     }
 
     fn chest(&self, entity: u64) -> Option<Value> {

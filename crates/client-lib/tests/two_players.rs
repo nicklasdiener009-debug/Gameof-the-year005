@@ -269,6 +269,9 @@ fn two_players_look_at_the_same_machine() {
     let name = |g: &Game, r: &str| g.desks[0].known.name("recipe", r);
     let (plank, beam) = (name(&g, "plank"), name(&g, "timber_beam"));
 
+    // A bench opens on making by hand; its own running is the other side.
+    (0..2).for_each(|who| g.click(who, "Let it run by itself"));
+
     // Ada chooses in her window, and Bob's shows it.
     g.click(0, &plank);
     g.run(120);
