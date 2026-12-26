@@ -15,12 +15,19 @@ pub fn real_content() -> Content {
     Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/data")).unwrap()
 }
 
+/// The real content where plain weapons are free, for tests about something else than making them.
+pub fn plain_weapons() -> Content {
+    let mut c = real_content();
+    c.balance.insert("fight_weapons_are_made".into(), 0);
+    c
+}
+
 /// The real content, but hands make a stack of anything solid out of nothing in one tick,
 /// by the recipe `~item`. Unlocks and deliveries cost a hundredth, and every second kind
 /// of machine works without power. The conservation of
 /// items is checked as strictly as ever: what hands make is counted. Swords wound everywhere.
 pub fn easy_content(all_unlocked: bool) -> Content {
-    let mut c = real_content();
+    let mut c = plain_weapons();
     c.balance.insert("fight_wounds_at_home".into(), 1);
     let first = c.recipes.len() as u16;
     let solid = |(_, i): &(usize, &Item)| i.form == Form::Solid;
@@ -165,7 +172,10 @@ pub struct Game {
 
 impl Game {
     pub fn new(c: Content) -> Self {
-        let mut w = world(c);
+        Self::on(world(c))
+    }
+
+    pub fn on(mut w: World) -> Self {
         w.apply(&started(1)).unwrap();
         let me = w.apply(&join("Ada", 0)).unwrap().unwrap();
         Self { w, me }
@@ -319,5 +329,21 @@ pub fn machine_of(w: &World, entity: EntityId) -> Option<MachineId> {
     match &w.building().get(entity)?.shape {
         Shape::Block { kind: BuildKind::Machine { id }, .. } => Some(*id),
         _ => None,
+    }
+}
+
+/// Every skill can be learned at once, after having made one thing.
+pub fn skilled(c: &mut Content) {
+    (1..=5).for_each(|n| _ = c.balance.insert(format!("skill_rank_{n}"), 0));
+    c.skills.iter_mut().for_each(|s| (s.stage, s.needs) = (1, None));
+}
+/// Somebody at home makes a thing and learns these skills.
+pub fn learns(w: &mut World, player: PlayerId, skills: &[&str]) {
+    let recipe = w.content().find_recipe("~peg").unwrap();
+    act(w, &Command::Player { player, command: PlayerCommand::CraftByHand { recipe, times: 1 } }).unwrap();
+    (0..STEPS_PER_TICK).for_each(|_| w.advance());
+    for id in skills {
+        let skill = w.content().skills.iter().find(|s| s.id == *id).unwrap_or_else(|| panic!("{id}")).number;
+        act(w, &Command::Player { player, command: PlayerCommand::SetSkill { skill, on: true } }).unwrap();
     }
 }

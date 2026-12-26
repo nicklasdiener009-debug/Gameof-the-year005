@@ -304,9 +304,28 @@ fn damaged_files_are_told_and_kept() {
     drop(ada);
     #[cfg(unix)]
     assert_eq!(std::os::unix::fs::PermissionsExt::mode(&book.metadata().unwrap().permissions()) & 0o777, 0o600);
+    let second = folder.0.join("Ada/worlds.second.json");
+    let good = std::fs::read(&book).unwrap();
+    #[cfg(unix)]
+    assert_eq!(std::os::unix::fs::PermissionsExt::mode(&second.metadata().unwrap().permissions()) & 0o777, 0o600);
     std::fs::write(&book, b"{").unwrap();
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    assert_eq!(ada.worlds()[0]["name"], "Mill", "the second book serves");
+    assert_eq!(std::fs::read(folder.0.join("Ada/worlds.damaged.json")).unwrap(), b"{");
+    assert_eq!(ada.send(json!({"do": "rename_player", "name": "Ada"}))["ok"], true);
+    drop(ada);
+    assert_eq!(std::fs::read(&book).unwrap(), good, "both are whole again");
+
+    // One that only can't be read now is left alone.
     let content = Arc::new(ff_client_core::content().unwrap());
     let land = Arc::new(Map::test_map(&content));
+    std::fs::remove_file(&book).unwrap();
+    std::fs::create_dir(&book).unwrap();
+    assert!(Lobby::new(folder.0.join("Ada"), content.clone(), land.clone()).is_err());
+    std::fs::remove_dir(&book).unwrap();
+
+    std::fs::write(&book, b"{").unwrap();
+    std::fs::write(&second, b"{").unwrap();
     assert!(Lobby::new(folder.0.join("Ada"), content, land).is_err());
     assert_eq!(std::fs::read(&book).unwrap(), b"{", "nobody wrote over it");
 }
@@ -381,7 +400,12 @@ fn a_lost_book_never_mixes_two_worlds() {
     until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
     ada.leave();
     drop(ada);
+    // There are two, and one is enough.
     std::fs::remove_file(folder.0.join("Ada/worlds.json")).unwrap();
+    let ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    assert_eq!(ada.worlds()[0]["name"], "Mill");
+    drop(ada);
+    std::fs::remove_file(folder.0.join("Ada/worlds.second.json")).unwrap();
     let mut ada = Home::new(&folder, "Ada");
     ada.send(new_world("Second", false));
     until(&mut [&mut ada], "Ada plays in a new one", |h| h[0].game.is_some());
@@ -557,6 +581,85 @@ fn a_damaged_world_goes_back_to_its_last_good_moment() {
     assert_eq!(std::fs::read(folder.0.join("Ada/worlds/1.before").join(&newest)).unwrap(), bytes);
 }
 
+/// The world is as it was at the end of the first evening, and nothing of the second is thrown away.
+#[test]
+fn a_healthy_world_goes_back_when_the_player_chooses() {
+    let _ports = shared_ports();
+    let folder = Folder::new("lobby-back");
+    let mut ada = Home::new(&folder, "Ada");
+    ada.send(new_world("Mill", false));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    let world = folder.0.join("Ada/worlds/1");
+    let begin = ada.game().me().pos.z;
+    ada.leave();
+    drop(ada);
+    let evening = ff_save::moments(&world)[0].step;
+
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    ada.send(json!({"do": "play_world", "world": 1}));
+    until(&mut [&mut ada], "Ada plays again", |h| h[0].game.is_some());
+    let (right, forward) = (Axis::new(0), Axis::new(127));
+    ada.game.as_mut().unwrap().send(PlayerCommand::Move { right, forward, turn: 0, jump: false, sprint: false });
+    until(&mut [&mut ada], "Ada walks", |h| (h[0].game().me().pos.z - begin).abs() > 2000);
+    ada.leave();
+    drop(ada);
+    let later = ff_save::moments(&world)[0].step;
+    assert!(later > evening);
+
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    assert_eq!(
+        ada.lobby.ask(&json!({"ask": "older", "world": 1})),
+        json!([]),
+        "less than a minute is not worth a line"
+    );
+    // A moment that isn't there: the world stays, and is not called damaged.
+    ada.send(json!({"do": "play_world", "world": 1, "back_to": evening + 3}));
+    until(&mut [&mut ada], "it is told", |h| h[0].link()["state"] == "ended");
+    assert_eq!(ada.link()["mend"], false);
+    assert!(ada.link()["text"].as_str().unwrap().starts_with("Your world is as it was."), "{}", ada.link());
+    assert!(!folder.0.join("Ada/worlds/1.new").exists() && ff_save::moments(&world)[0].step == later);
+    ada.send(json!({"do": "play_world", "world": 1, "back_to": evening}));
+    until(&mut [&mut ada], "Ada plays as before", |h| h[0].game.is_some());
+    assert_eq!(ada.game.as_mut().unwrap().take_remark(), Some("went_back"));
+    assert!((ada.game().me().pos.z - begin).abs() < 1000);
+    assert_eq!(ff_save::moments(&folder.0.join("Ada/worlds/1.before"))[0].step, later);
+    // Only once: afterwards it is a world like all others.
+    ada.leave();
+    ada.send(json!({"do": "play_world", "world": 1}));
+    until(&mut [&mut ada], "Ada plays on", |h| h[0].game.is_some());
+    assert_eq!(ada.game.as_mut().unwrap().take_remark(), None);
+}
+
+/// None of the newest saves can be read any more: an older one still brings the world back.
+#[test]
+fn a_world_comes_back_from_an_older_save() {
+    let _ports = shared_ports();
+    let folder = Folder::new("lobby-older");
+    let mut ada = Home::new(&folder, "Ada");
+    ada.send(new_world("Mill", false));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    ada.leave();
+    drop(ada);
+    let world = folder.0.join("Ada/worlds/1");
+    let all = || std::fs::read_dir(&world).unwrap().map(|f| f.unwrap().path());
+    let mut saves: Vec<_> = all().filter(|f| f.extension().is_some_and(|e| e == "save")).collect();
+    saves.sort();
+    // As the store names one after half an hour of play.
+    let bytes = std::fs::read(saves.last().unwrap()).unwrap();
+    let step = u64::from_le_bytes(bytes[8..16].try_into().unwrap());
+    let number = saves.last().unwrap().file_stem().unwrap().to_str().unwrap().to_owned();
+    std::fs::write(world.join(format!("{number}.{step:012}.older")), bytes).unwrap();
+    saves.iter().for_each(|save| std::fs::write(save, b"nothing").unwrap());
+
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    ada.send(json!({"do": "play_world", "world": 1}));
+    until(&mut [&mut ada], "it is told", |h| h[0].link()["state"] == "ended");
+    assert_eq!(ada.link()["mend"], true, "nothing happens by itself");
+    ada.send(json!({"do": "play_world", "world": 1, "mend": true}));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    assert_eq!(ada.game.as_mut().unwrap().take_remark(), Some("mended"));
+}
+
 /// Where nothing is left to go back to, it says so and doesn't offer it again.
 #[test]
 fn a_world_beyond_help_is_not_offered_twice() {
@@ -578,4 +681,111 @@ fn a_world_beyond_help_is_not_offered_twice() {
         assert_eq!(ada.link()["mend"], offered);
     }
     assert!(!folder.0.join("Ada/worlds/1.before").exists() && !folder.0.join("Ada/worlds/1.new").exists());
+}
+
+/// One of two houses with a router each, which `tools/netsim/two_houses.py` builds: nothing stands in for the router
+/// or the way between the houses. The two know of each other only what one friend would send the other.
+#[test]
+#[ignore = "started by tools/netsim/two_houses.py"]
+fn one_of_two_houses() {
+    let told = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set"));
+    let (between, door) = (PathBuf::from(told("FF_BETWEEN")), told("FF_DOOR"));
+    let folder = Folder::new(&format!("houses-{}", told("FF_HOUSE")));
+    let exists = |name: &str| between.join(name).exists();
+    let say = |name: &str, text: &str| {
+        std::fs::write(between.join("new"), text).unwrap();
+        std::fs::rename(between.join("new"), between.join(name)).unwrap();
+    };
+    if told("FF_HOUSE") == "ada" {
+        let mut ada = Home::new(&folder, "Ada");
+        ada.send(json!({"do": "start_world", "name": "Mill valley", "friends": true, "far": true, "open": false}));
+        until(&mut [&mut ada], "a code", |h| h[0].game.as_ref().is_some_and(|g| g.join_code().is_some()));
+        let of_the_door = |home: &mut Home| {
+            let mut known = Known::new("en").unwrap();
+            known.door(home.game.as_mut().unwrap()).ask(&json!({"ask": "invite"}))["door"].clone()
+        };
+        let start = Instant::now();
+        while of_the_door(&mut ada) == "asking" {
+            assert!(start.elapsed() < Duration::from_secs(30), "the router never answers");
+            ada.picture();
+            std::thread::sleep(Duration::from_micros(PICTURE_US));
+        }
+        assert_eq!(of_the_door(&mut ada), door);
+        if door != "open" {
+            return;
+        }
+        // The address outside comes with the next message of the server.
+        let start = Instant::now();
+        while !ada.invitation().contains(&told("FF_OUTSIDE")) {
+            assert!(start.elapsed() < Duration::from_secs(5), "{}", ada.invitation());
+            ada.picture();
+            std::thread::sleep(Duration::from_micros(PICTURE_US));
+        }
+        say("invitation", &ada.invitation());
+        until(&mut [&mut ada], "Bob is in", |h| h[0].game().others().len() == 1);
+        until(&mut [&mut ada], "Bob has seen Ada", |_| exists("bob-is-in"));
+        ada.leave();
+        assert!(ada.lobby.problem().is_none());
+        // The way in is closed by a thread of its own.
+        std::thread::sleep(Duration::from_secs(4));
+    } else {
+        let mut bob = Home::new(&folder, "Bob");
+        until(&mut [&mut bob], "an invitation", |_| exists("invitation"));
+        let line = std::fs::read_to_string(between.join("invitation")).unwrap();
+        let start = Instant::now();
+        assert_eq!(bob.send(json!({"do": "join_world", "invitation": line})), json!({"ok": true}));
+        until(&mut [&mut bob], "Bob sees Ada", |h| h[0].game.as_ref().is_some_and(|g| g.others().len() == 1));
+        println!("Bob was in after {} ms", start.elapsed().as_millis());
+        say("bob-is-in", "");
+        until(&mut [&mut bob], "Ada's world is gone", |h| *h[0].game().state() == State::Connecting);
+    }
+}
+
+/// Deleted, brought back, and gone for good with all that belongs to it. The other world stays.
+#[test]
+fn a_world_is_deleted_brought_back_and_removed() {
+    let _ports = shared_ports();
+    let folder = Folder::new("lobby-delete");
+    let mut ada = Home::new(&folder, "Ada");
+    for name in ["Mill", "Brook"] {
+        ada.send(new_world(name, false));
+        until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+        ada.leave();
+    }
+    let place = |name: &str| folder.0.join("Ada/worlds").join(name);
+    std::fs::create_dir(place("1.before")).unwrap();
+    std::fs::write(place("1.before").join("why.txt"), "test").unwrap();
+    let about = |home: &Home| home.lobby.ask(&json!({"ask": "start"}))["worlds"].clone();
+
+    ada.send(json!({"do": "rename_world", "world": 1, "name": "Old mill"}));
+    ada.send(json!({"do": "delete_world", "world": 1}));
+    assert_eq!(ada.lobby.send(&json!({"do": "play_world", "world": 1})), json!({"refused": "no_such_thing"}));
+    drop(ada);
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    assert_eq!((&about(&ada)[1]["name"], &about(&ada)[1]["deleted"]), (&json!("Old mill"), &json!(7)));
+    ada.send(json!({"do": "restore_world", "world": 1}));
+    ada.send(json!({"do": "play_world", "world": 1}));
+    until(&mut [&mut ada], "Ada plays again", |h| h[0].game.is_some());
+    assert_eq!(ada.game().world().unwrap().0, "Old mill");
+
+    // What can't be written has not happened.
+    let in_the_way = folder.0.join("Ada/worlds.tmp");
+    std::fs::create_dir(&in_the_way).unwrap();
+    assert_eq!(ada.lobby.send(&json!({"do": "delete_world", "world": 2})), json!({"refused": "not_kept"}));
+    assert!(about(&ada)[0]["deleted"].is_null() && about(&ada)[1]["deleted"].is_null());
+    std::fs::remove_dir(&in_the_way).unwrap();
+
+    // Straight from the game: it is still being saved.
+    ada.leave();
+    ada.send(json!({"do": "delete_world", "world": 1}));
+    ada.send(json!({"do": "delete_world", "world": 1, "for_good": true}));
+    assert_eq!(about(&ada).as_array().unwrap().len(), 1);
+    until(&mut [&mut ada], "it is removed", |_| !place("1").exists());
+    assert!(!place("1.before").exists() && ff_save::has_world(&place("2")));
+    drop(ada);
+    let mut ada = Home { lobby: lobby(folder.0.join("Ada")), game: None };
+    assert_eq!(about(&ada).as_array().unwrap().len(), 1);
+    ada.send(new_world("Third", false));
+    until(&mut [&mut ada], "Ada plays", |h| h[0].game.is_some());
+    assert!(place("3").exists() && !place("1").exists());
 }

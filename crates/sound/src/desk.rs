@@ -1,6 +1,7 @@
 //! Between the game's thread, which decides, and the sound card's, which must never wait.
 
 use crate::book::Book;
+use crate::lanes::{Lane, Playing, LANES};
 use crate::mixer::{Bed, Head, Mixer, Room, Strike, Volumes, BEDS};
 use crate::music::{Band, Mood};
 use crate::Ear;
@@ -27,6 +28,7 @@ struct Tray {
 struct Shared {
     tray: Mutex<Tray>,
     played: AtomicU64,
+    voices: [Lane; LANES],
 }
 
 /// The side of the game.
@@ -38,12 +40,13 @@ pub struct Speaker {
     mixer: Mixer,
     strikes: Vec<Strike>,
     beds: Vec<Bed>,
+    voices: Playing,
 }
 
 pub fn desk(book: Arc<Book>) -> (Post, Speaker) {
     let shared = Arc::new(Shared::default());
     let (strikes, beds) = (Vec::with_capacity(KEPT), Vec::with_capacity(BEDS * 2));
-    (Post(Arc::clone(&shared)), Speaker { shared, mixer: Mixer::new(book), strikes, beds })
+    (Post(Arc::clone(&shared)), Speaker { shared, mixer: Mixer::new(book), strikes, beds, voices: Playing::default() })
 }
 
 impl Post {
@@ -55,6 +58,11 @@ impl Post {
     /// What the music goes by, and its volume. Until the first time it plays as in the wild.
     pub fn music(&self, mood: Mood, volume: f32) {
         self.0.tray.lock().unwrap_or_else(|broken| broken.into_inner()).music = Some((mood, volume));
+    }
+
+    /// The way of one voice to the sound card, 0 to `LANES` - 1.
+    pub fn lane(&self, number: usize) -> &Lane {
+        &self.0.voices[number]
     }
 
     /// Hands over what the ear has decided, and empties its strikes.
@@ -95,6 +103,7 @@ impl Speaker {
             }
         }
         self.mixer.fill(out);
+        self.voices.add(&self.shared.voices, out);
         self.shared.played.store(self.mixer.played(), Ordering::Release);
     }
 

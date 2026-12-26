@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 import check
+import old_worlds
 
 RULES = '[internal]\nbase = []\nfactory = ["base"]\ncombat = ["base"]\n[outside]\nzstd = ["base"]\n'
 
@@ -185,6 +186,17 @@ class Checks(unittest.TestCase):
         self.assertEqual(sorted(p[1] for p in programs if p[0] == "--test"), sorted(files))
         for other in (["--lib"], ["--bins"]):
             self.assertIn(other, programs)
+
+    def test_what_old_worlds_hold_stays(self):
+        def content(ports, *names):
+            entries = [{"id": n, "ports": [{"kind": k, "flow": f} for k, f in ports]} for n in names]
+            return old_worlds.held([("machines/a.json", json.dumps(entries)), ("balance/b.json", "[]")])
+        belt, shaft = ("belt", "in"), ("shaft", "in")
+        old = content([belt, shaft], "mill", "press")
+        self.assertEqual(old_worlds.lost(old, content([belt, shaft, belt], "mill", "new", "press")), [])
+        self.assertIn("machines/press is gone", old_worlds.lost(old, content([belt, shaft], "mill"))[0])
+        for ports in ([belt], [shaft, belt], []):
+            self.assertEqual(len(old_worlds.lost(old, content(ports, "mill", "press"))), 2, ports)
 
     def test_failing_command_is_red(self):
         self.assertEqual(check.run("git", "--version"), [])

@@ -459,6 +459,33 @@ fn coming_and_going() {
 }
 
 #[test]
+fn any_tree_gives_wood_and_a_grove_does_so_all_over() {
+    let content = std::sync::Arc::new(easy_content(true));
+    let mut map = ff_terrain::Map::test_map(&content);
+    map.plant("pine", 20_000, 20_000);
+    map.plant("boulder", 30_000, 20_000);
+    let map = std::sync::Arc::new(map);
+    let w = ff_world::World::new(content, map.clone(), 7).unwrap();
+    let mut g = Game::on(w);
+    let foot = map.land().on_ground(20_000, 20_000);
+    g.walk(foot.x, foot.z - 9000);
+    assert_eq!(g.attempt(PlayerCommand::Chop { at: foot }), Err(Refusal::TooFar {}));
+    g.walk(foot.x, foot.z - 2000);
+    for at in [map.land().on_ground(30_000, 20_000), foot.plus(ff_base::Pos::new(10, 0, 0))] {
+        assert_eq!(g.attempt(PlayerCommand::Chop { at }), Err(Refusal::NoSuchThing {}));
+    }
+    g.act(PlayerCommand::Chop { at: foot });
+    g.run(60 * 3);
+    assert_eq!(g.has("oak_log"), 3);
+    let (deposit, at) = g.deposit(g.item("oak_log")).unwrap();
+    g.walk(at.x, at.z - 11_000);
+    g.act(PlayerCommand::Mine { deposit });
+    g.run(60 * 2);
+    assert_eq!(g.has("oak_log"), 5);
+    g.assert_balanced();
+}
+
+#[test]
 fn hands_that_do_something_else_stop_mining() {
     let mut g = Game::new(easy_content(true));
     g.conjure(&["plank", "peg"]);
@@ -640,9 +667,9 @@ fn damaged_saves_never_panic() {
     for i in 0..good.len() {
         let mut bad = good.clone();
         let one = bad.remove(i);
-        // worlds from before there were swords have no section 10, before finds 17, before calls 32, and 29 is only
+        // worlds from before there were swords have no section 10, before finds 17, before calls 32, before skills 44, and 29 is only
         // there while the game is disturbed
-        assert_eq!(loaded(&g.w, &bad).is_err(), ![10, 17, 29, 32].contains(&one.id));
+        assert_eq!(loaded(&g.w, &bad).is_err(), ![10, 17, 29, 32, 44].contains(&one.id));
         bad.extend([one.clone(), one.clone()]);
         assert!(loaded(&g.w, &bad).is_err());
         bad.pop();

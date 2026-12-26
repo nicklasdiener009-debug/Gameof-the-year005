@@ -61,3 +61,11 @@ Made by the UI area. None of these is a decision of the person.
 **2026-12-23, one page for the team.** Who is in the team, where they are, what they wear, their guild and trades, the maker's mark and the code to join stand on one page (key U, `crates/menus/src/screens/team.rs`). The mark and the code left the page of the stages, where nobody looked for them.
 
 **2026-12-23, news stand in one list.** What happens (raids, alarms, walls, stolen parts, discoveries, who comes and goes) stands with the team's chat in one list low on the left, each line for 12 s, bad news for 20 s and with where it is. Before, the engine said it in the one line under the crosshair, where the next word wiped it out. What can't wait also shows over an open page. The words are in `text/news.json`; `crates/client-lib/src/news.rs` picks the events, so no engine passes anything. The line under the crosshair keeps what the hands do and why something failed.
+
+**2026-12-25, the number keys start empty.** A thing chosen in a menu takes the first free key by itself; holding a key down still puts what is in hand there. Keys a player has filled stay as they were. Other way: a filled starting bar, which shows things a new player can't build yet.
+
+2026-12-26: The recipe book is a third tab of the planner, not a page of its own, so the bar beside every page gets no new entry. It lists every item, also those not unlocked yet, and marks their recipes.
+
+2026-12-26: Menus have one look: a rounded brass-rimmed plate with a gear quarter in each corner, arched slots, warm gradients. There is no bar leading from page to page; each page opens alone with its own key. The bag is two plates, what one carries and what one can make. The pictures of models are trimmed, warmed and given a shadow when loaded, so new renders match without being redrawn.
+
+2026-12-26: Achievements are counted from what never goes back down, so nothing is saved for them. Up-time and the force graph are kept by the menus while the game runs, of what is in sight. Photo mode flies at most 30 m from the body, so it is no way to spy.

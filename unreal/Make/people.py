@@ -11,16 +11,19 @@ from graph import Graph
 
 FOLDER = "/Game/Made/People"
 FROM = os.path.join(MODELS, "people")
-BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "guard")
+BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "worker_1_bare", "worker_2_bare", "worker_soft_bare", "guard", "villager", "villager_soft", "villager_old")
 # What is worn over a body hangs on its bones, too, and every animal has bones of its own.
-WORN = ("armour_", "sash", "beast_")
+WORN = ("armour_", "sash", "folk_", "beast_")
 # Of one colour each: (colour, roughness, metal). The names are those of the clothes models and the weapons.
 PLAIN = {"linen": ((0.36, 0.30, 0.21), 0.9, 0.0), "quilt": ((0.30, 0.23, 0.14), 0.9, 0.0), "trouser": ((0.10, 0.08, 0.06), 0.9, 0.0),
          "leather": ((0.11, 0.055, 0.025), 0.6, 0.0), "hide": ((0.16, 0.09, 0.045), 0.7, 0.0), "hide_dark": ((0.07, 0.04, 0.022), 0.7, 0.0),
          "wood": ((0.22, 0.12, 0.05), 0.7, 0.0), "steel": ((0.45, 0.45, 0.46), 0.42, 1.0), "mail": ((0.22, 0.22, 0.23), 0.55, 1.0),
          "plate": ((0.30, 0.30, 0.32), 0.4, 1.0), "black": ((0.035, 0.035, 0.04), 0.35, 1.0), "iron_cast": ((0.07, 0.07, 0.075), 0.6, 1.0),
          "brass": ((0.65, 0.45, 0.17), 0.35, 1.0), "void": ((0.002, 0.002, 0.002), 1.0, 0.0),
-         "beast_eye": ((0.02, 0.012, 0.008), 0.08, 0.0)}
+         "stone_gale": ((0.55, 0.75, 0.78), 0.15, 0.0), "stone_frost": ((0.30, 0.58, 0.90), 0.12, 0.0), "stone_ember": ((0.75, 0.16, 0.02), 0.5, 0.0)}
+# The stones of the staves shine a little by themselves.
+SHINES = {"stone_gale": (0.25, 0.5, 0.55), "stone_frost": (0.1, 0.5, 1.3), "stone_ember": (3.0, 0.55, 0.04)}
+SHINE = {"beast_eye": 0.06, "beast_horn": 0.45}  # how rough, the colours are on the points
 SAMPLES = {"colour": "COLOR", "normal": "NORMAL", "orm": "MASKS"}
 
 
@@ -72,7 +75,7 @@ class Look:
 
 def skin(name, tex):
     """Light goes a little way through it. Without a profile of our own Unreal takes the one it has, which is skin."""
-    look = Look(name, tex)
+    look = Look(name, tex, "head" if name.startswith("head_") else None)
     look.set(shading_model=unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
     look.surface((0.45, 0.28, 0.20), 0.5, toned=True)
     look.number(0.38, "SPECULAR")
@@ -130,6 +133,19 @@ def plain(name, tex):
     look.g.end(look.g.node("Constant3Vector", constant=unreal.LinearColor(*colour, 0.0)), "BASE_COLOR")
     look.number(rough, "ROUGHNESS")
     look.number(metal, "METALLIC")
+    if name in SHINES:
+        look.g.end(look.g.node("Constant3Vector", constant=unreal.LinearColor(*SHINES[name], 0.0)), "EMISSIVE_COLOR")
+    return look.g.done()
+
+
+def steel(name, tex):
+    """Armour and weapons. The game sets what else a weapon is made of: "Metal", "Rough" and "Shine"."""
+    colour, rough, metal = PLAIN[name]
+    look = Look(name, tex)
+    look.set(two_sided=True)
+    look.g.end(look.g.vector("Metal", colour), "BASE_COLOR")
+    look.g.end(look.g.scalar("Rough", rough), "ROUGHNESS")
+    look.g.end(look.g.scalar("Shine", metal), "METALLIC")
     return look.g.done()
 
 
@@ -142,13 +158,71 @@ def team(name, tex):
     return look.g.done()
 
 
+# How high the threads or the hairs stand at `P`, from 0 to 1, and how the colour changes over a hand's width. Worked out from
+# where a point lies on the body at rest (centimetres), so it needs no picture and moves with the skin.
+WEAVE = """float3 a = abs(N);
+float2 q = a.z > max(a.x, a.y) ? P.xy : a.x > a.y ? P.yz : P.xz;
+float2 t = q / .32 + .12 * sin(q.yx * 1.7 + float2(0, 1)) + .1 * sin(q.yx * .53 + float2(2, 0));
+float2 f = frac(t) - .5, r = 1 - 4 * f * f;
+float over = frac(dot(floor(t), .5)) * 2;
+float high = over > .5 ? r.x * (.6 + .4 * r.y) : r.y * (.6 + .4 * r.x);
+float wide = .5 + .25 * sin(q.x * .9 + 2 * sin(q.y * .21)) + .25 * sin(q.y * 1.1 + 2 * sin(q.x * .17));
+float fine = .32;"""
+HAIRS = """float3 q = P.{0};
+float w = 1.6 * sin(q.x * .35 + q.y * .22) + 1.1 * sin(q.x * .8 - q.z * .5 + 1.3);
+float a = sin(q.y * 9 + q.z * 2.3 + w * 1.7 + 1.1 * sin(q.x * 2.1)) * sin(q.z * 8 - q.y * 3.1 + w * 1.3 + 1.2 * sin(q.x * 1.7 + 2));
+float b = sin(q.y * 21 + w * 3.1 + 1.6 * sin(q.x * 3.3)) * sin(q.z * 19 + w * 2.3);
+float high = .5 + .32 * a + .18 * b;
+float wide = .5 + .5 * sin(q.x * 1.1 + q.y * 1.9 + 1.4 * sin(q.y * .7)) * sin(q.x * .6 - q.y * 1.3 + q.z);
+float fine = .45;"""
+
+
+STROKES = """float3 q = P.yxz;
+float w = 1.4 * sin(q.x * .11 + q.y * .13) + .9 * sin(q.x * .23 - q.z * .17 + 1.3);
+float a = sin(q.y * 1.3 + q.z * .5 + w * 1.4) * sin(q.z * 1.1 - q.y * .6 + w + 1.1 * sin(q.x * .3 + 2));
+float b = sin(q.y * 2.9 + w * 2.1) * sin(q.z * 2.5 + w * 1.7 + 1);
+float high = .5 + .32 * a + .18 * b;
+float wide = .5 + .5 * sin(q.x * .16 + q.y * .21 + 1.4 * sin(q.y * .11)) * sin(q.x * .09 - q.y * .17 + q.z * .13);
+float fine = 2.2;"""
+
+
+def grained(name, tex, colour, pattern, dark, deep):
+    """`colour` with threads or hairs in it that catch the light, and fade before they get finer than a pixel."""
+    look = Look(name, tex)
+    look.set(tangent_space_normal=False)
+    g = look.g
+    rest = g.of("VertexInterpolator", g.node("PreSkinnedPosition"))
+    out = g.of("VertexInterpolator", g.node("PreSkinnedNormal"))
+    normal = g.node("VertexNormalWS")
+    seen = "float seen = saturate(1.6 - 2.2 * length(fwidth(P)) / fine);\n"
+    g.end(g.code(pattern + seen + f"return C * lerp(1, {1 - dark} + {dark * 1.4} * high, seen) * (.88 + .24 * wide);",
+                 {"C": colour(g), "P": rest, "N": out}, name="colour"), "BASE_COLOR")
+    g.end(g.code(pattern + seen + f"""high *= {deep} * seen;
+float3 x = ddx(W), y = ddy(W), u = cross(y, V), v = cross(V, x);
+float much = dot(x, u);
+return normalize(abs(much) * V - sign(much) * (ddx(high) * u + ddy(high) * v));""",
+                 {"P": rest, "N": out, "V": normal, "W": g.node("WorldPosition")}, name="relief"), "NORMAL")
+    look.number(0.88, "ROUGHNESS")
+    look.number(0.25, "SPECULAR")
+    return g.done()
+
+
 def coat(name, tex):
-    """Animals: the colours are on the points."""
+    """Animals: the colours are on the points, in broad strokes of a brush along the body. Long hair is sculpted."""
+    return grained(name, tex, lambda g: g.node("VertexColor"), STROKES, 0.16, 0.0)
+
+
+def shine(name, tex):
     look = Look(name, tex)
     look.g.end(look.g.node("VertexColor"), "BASE_COLOR")
-    look.number(0.85, "ROUGHNESS")
-    look.number(0.25, "SPECULAR")
+    look.number(SHINE[name], "ROUGHNESS")
     return look.g.done()
+
+
+def folk(name, tex):
+    """What villagers wear: folds and seams are on the points, the game sets "Colour" to the dye."""
+    dyed = lambda g: g.of("Multiply", g.node("VertexColor"), g.vector("Colour", (0.3, 0.28, 0.25)))  # noqa: E731
+    return grained(name, tex, dyed, HAIRS.replace("{0}", "zxy") if name == "folk_hair" else WEAVE, 0.28, 0.045)
 
 
 def feather():
@@ -160,7 +234,13 @@ def feather():
     return look.g.done()
 
 
-KINDS = {**{name: plain for name in PLAIN}, "team": team, "coat": coat, "head": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
+KINDS = {**{name: plain for name in PLAIN}, **{name: shine for name in SHINE}, "steel": steel, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "head_old": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
+
+
+def farther(name, mesh):
+    """Animals and clothes have up to 50,000 triangles close by; from afar Unreal takes one of these, made of the same skin."""
+    if not unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem).regenerate_lod(mesh, 4, True, False):
+        unreal.log_warning(f"People: {name} is drawn whole from afar")
 
 
 def imported(name, kind):
@@ -202,6 +282,8 @@ def make():
         for slot in slots:
             slot.set_editor_property("material_interface", look(slot))
         mesh.set_editor_property("materials", slots)
+        if name.startswith(("beast_", "folk_", "villager")):
+            farther(name, mesh)
         unreal.log(f"People: {name}, {len(slots)} materials")
     for name in (n for n in things if n not in worn):
         mesh = imported(name, unreal.StaticMesh)

@@ -51,6 +51,9 @@ fn client_messages() -> Vec<(ClientMessage, Channel, Vec<u8>)> {
         (Ready { yes: true, map: StateHash([7; 16]) }, Reliable, [vec![9, 1], vec![7; 16]].concat()),
         (Say { text: "hi".into() }, Reliable, vec![10, 2, 104, 105]),
         (Point { pos: Pos::new(1, -1, 2) }, Reliable, vec![11, 2, 1, 4]),
+        (Emote { kind: 8 }, Reliable, vec![12, 8]),
+        (Voice { number: 300, sound: vec![9, 8] }, Lossy, vec![13, 172, 2, 2, 9, 8]),
+        (Hears { team: true, others: false }, Reliable, vec![14, 1, 0]),
     ]
 }
 
@@ -192,6 +195,8 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
                         trades: vec![Trade::Porter {}],
                         meal: Some((ItemId(5), 30)),
                         drink: None,
+                        skills: vec![1, 12],
+                        ranks: vec![(1, 4)],
                     }],
                     stage: StageId(2),
                     finished: false,
@@ -240,7 +245,7 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             vec![
                 14, 2, 0, 172, 2, 1, 4, 200, 1, 5, 1, 6, 1, 7, 8, 1, 9, 10, 11, 5, 6, 1, 7, 110, 8, 1, 3, 2, 2, 5, 0,
                 3, 200, 1, 1, 1, 4, 2, 1, 0, 1, 0, 0, 1, 2, 1, 1, 1, 4, 5, 1, 6, 1, 2, 9, 3, 1, 2, 60, 1, 4, 1, 1, 1,
-                5, 30, 0, 1, 4, 4, 1, 8, 6, 5, 9, 1, 7,
+                5, 30, 0, 2, 1, 12, 1, 1, 4, 1, 4, 4, 1, 8, 6, 5, 9, 1, 7,
             ],
         ),
         (Doors { list: vec![(EntityId(200), true), (EntityId(3), false)] }, Reliable, vec![15, 2, 200, 1, 1, 3, 0]),
@@ -315,9 +320,9 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         ),
         (Gear { gear: [1, 2, 3, 0] }, Reliable, vec![33, 1, 2, 3, 0]),
         (
-            Pieces { list: vec![PieceSeen { item: ItemId(3), maker: TeamId(2), left: 30 }] },
+            Pieces { list: vec![Piece { item: ItemId(3), maker: TeamId(2), left: 30, parts: 9 }] },
             Reliable,
-            vec![43, 1, 3, 2, 30],
+            vec![43, 1, 3, 2, 158, 36],
         ),
         (
             Mates { list: vec![crate::Mate { player: PlayerId(1), name: "a".into(), x: 1, z: -1, turn: 2 }] },
@@ -449,6 +454,39 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             },
             Reliable,
             vec![55, 1, 1, 1, 97, 1, 0, 1, 1, 1, 1, 1, 2, 3, 1, 4, 172, 2, 0, 0, 0, 2, 10, 7],
+        ),
+        (
+            RaidSight {
+                sight: Some(crate::RaidSight {
+                    ends: 300,
+                    foes: vec!["a".into()],
+                    attack: Some(RaidAttack {
+                        land: Some(Pos::new(1, -1, 2)),
+                        inside: true,
+                        fell: false,
+                        full: false,
+                        from: 5,
+                        sack: 6,
+                        most: 7,
+                        pulled: Some(300),
+                        carries: Some(ItemId(3)),
+                    }),
+                    raided: true,
+                    stolen: Some(ItemId(4)),
+                    lying: vec![(Pos::new(1, -1, 2), 9)],
+                    walls: vec![(EntityId(7), 80)],
+                }),
+            },
+            Reliable,
+            vec![
+                56, 1, 172, 2, 1, 1, 97, 1, 1, 2, 1, 4, 1, 0, 0, 5, 6, 7, 1, 172, 2, 1, 3, 1, 1, 4, 1, 2, 1, 4, 9, 1,
+                7, 80,
+            ],
+        ),
+        (
+            Voice { player: PlayerId(4), here: true, mate: false, number: 2, name: "a".into(), sound: vec![9] },
+            Lossy,
+            vec![60, 4, 1, 0, 2, 1, 97, 1, 9],
         ),
     ]
 }

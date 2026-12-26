@@ -1,7 +1,7 @@
 //! One fighter: what is known about it, and where its blade and body are.
 use crate::maths::*;
 use crate::numbers::Rules;
-use crate::numbers::{MAKES, WEAPONS};
+use crate::numbers::{make_of, FITTINGS, GRIPS, HEADS, WEAPONS};
 use crate::{fine_item, FINE};
 use ff_base::{Bad, Reader, Wire};
 
@@ -38,28 +38,62 @@ impl Input {
 }
 
 /// A weapon and a piece of armour for head, body and limbs, numbered as `WEAPONS` and `MAKES` are. Nothing is a
-/// longsword and work clothes.
+/// longsword and work clothes. The lining of a piece of armour stands above its make, see `worn_as`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Gear {
     pub weapon: u8,
     pub armour: [u8; 3],
-    /// The weapon is one made in the factory, which strikes harder until it is worn out.
+    /// The weapon is a made one, a piece that the player owns, and not a plain one.
     pub fine: bool,
+    /// What it is made of. Only of a made one.
+    pub parts: Parts,
+}
+
+/// What a made weapon is put together from: places in `HEADS`, `GRIPS` and `FITTINGS`. All zero is what the factory makes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Parts {
+    pub head: u8,
+    pub grip: u8,
+    pub fitting: u8,
+}
+
+impl Parts {
+    /// In 7 bits, as pieces of gear have it.
+    pub fn packed(self) -> u8 {
+        self.head | self.grip << 3 | self.fitting << 5
+    }
+
+    pub fn from_packed(n: u8) -> Option<Self> {
+        let parts = Self { head: n & 7, grip: n >> 3 & 3, fitting: n >> 5 };
+        parts.exist().then_some(parts)
+    }
+
+    fn exist(self) -> bool {
+        let lists = [(self.head, HEADS.len()), (self.grip, GRIPS.len()), (self.fitting, FITTINGS.len())];
+        lists.into_iter().all(|(n, of)| usize::from(n) < of)
+    }
 }
 
 impl Gear {
     /// The weapon, then head, body and limbs: how it goes into messages and saves. Nothing when there is no such thing.
-    /// The highest bit of the weapon says that it is a fine one.
+    /// The highest bit of the weapon says that it is a made one. What it is made of stands above the makes of armour: the
+    /// head with the head, the grip with the body and the fitting with the limbs.
     pub fn from_bytes([weapon, head, body, limbs]: [u8; 4]) -> Option<Self> {
         let (weapon, fine) = (weapon & !FINE, weapon & FINE != 0);
-        let armour = [head, body, limbs];
-        let known = usize::from(weapon) < WEAPONS.len() && armour.iter().all(|a| usize::from(*a) < MAKES.len());
-        (known && (!fine || fine_item(weapon).is_some())).then_some(Self { weapon, armour, fine })
+        let parts = Parts { head: head >> 4, grip: body >> 4, fitting: limbs >> 4 };
+        let armour = [head & 15, body & 15, limbs & 15];
+        if !parts.exist() || !fine && parts != Parts::default() {
+            return None;
+        }
+        // work clothes have no lining
+        let known = usize::from(weapon) < WEAPONS.len() && armour.iter().all(|a| *a == 0 || make_of(*a) > 0);
+        (known && (!fine || fine_item(weapon).is_some())).then_some(Self { weapon, armour, fine, parts })
     }
 
     pub fn bytes(self) -> [u8; 4] {
         let [head, body, limbs] = self.armour;
-        [self.weapon | if self.fine { FINE } else { 0 }, head, body, limbs]
+        let Parts { head: metal, grip, fitting } = if self.fine { self.parts } else { Parts::default() };
+        [self.weapon | if self.fine { FINE } else { 0 }, head | metal << 4, body | grip << 4, limbs | fitting << 4]
     }
 }
 
@@ -78,6 +112,8 @@ macro_rules! fighter {
             /// the usual. Like the gear it is not in the bytes.
             pub breath_more: i64,
             pub knock_more: i64,
+            /// The next deadly blow leaves them a little life instead, and takes this away. Not in the bytes either.
+            pub spare: bool,
         }
         impl Fighter {
             /// The bytes of one whose numbers are all as long as they can be, for the limits of messages.

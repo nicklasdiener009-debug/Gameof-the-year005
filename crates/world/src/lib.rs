@@ -11,6 +11,7 @@
 //! that no item appears or vanishes.
 
 mod abbey;
+mod abilities;
 mod aid;
 mod arrows;
 mod blueprints;
@@ -35,16 +36,20 @@ mod marks;
 mod mounts;
 mod orders;
 mod parcels;
+mod raid_sight;
 mod raiders;
 mod raids;
 mod reports;
 mod round;
 mod sites;
+mod skills;
 mod sparring;
 mod spells;
+mod spoils;
 mod state;
 mod tend;
 mod travel;
+mod veins;
 mod village;
 mod walls;
 mod watch;
@@ -64,6 +69,7 @@ pub use guards::Kind as GuardKind;
 pub use guests::{Guest, Guests};
 pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
+pub use raid_sight::{RaidAttack, RaidSight, MOST_WALLS as MOST_DAMAGED_WALLS};
 pub use raiders::{Match, Raiders};
 pub use raids::{Bound, RaidNews};
 pub use reports::{RaidReport, Taken, MOST_LINES as MOST_REPORT_LINES, MOST_NAMES as MOST_REPORT_NAMES};
@@ -109,10 +115,13 @@ pub struct World {
     carts: Carts,
     fights: Fights,
     folk: folk::AllFolk,
+    learners: skills::AllLearners,
     tending: tend::AllTending,
     parcels: BTreeMap<EntityId, Parcel>,
     /// Chests at places that were taken from.
     emptied: caches::Emptied,
+    /// Fires and stakes at veins, and the hearts that were found.
+    veins: veins::Veins,
     /// None for a content that the market's tuning doesn't fit.
     market: Option<ff_economy::Market>,
     crests: BTreeMap<TeamId, u8>,
@@ -178,6 +187,7 @@ impl World {
             carts,
             fights,
             folk: Default::default(),
+            learners: Default::default(),
             tending: Default::default(),
             aided: Default::default(),
             parcels: BTreeMap::new(),
@@ -201,6 +211,7 @@ impl World {
             travel: None,
             marks: BTreeMap::new(),
             emptied: BTreeMap::new(),
+            veins: Default::default(),
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -239,9 +250,13 @@ impl World {
                 Done::Mined { player, item, amount } => {
                     self.count(|b| &mut b.gathered, &[(item, amount)]);
                     self.tell(player, Event::GotItems { item, amount });
+                    if self.practise_gathering(player, item) {
+                        self.armful(player, item);
+                    }
                 }
                 Done::Crafted { player, recipe, used, made } => {
                     self.learn_by_hand(player, recipe);
+                    self.practise(player, skills::BUILDING, "skill_for_making");
                     used.iter().for_each(|s| self.count(|b| &mut b.used, &[(s.item, s.amount)]));
                     for Stack { item, amount } in made {
                         self.count(|b| &mut b.crafted, &[(item, amount)]);
@@ -265,6 +280,7 @@ impl World {
         self.step += 1;
         self.find_places();
         self.open_caches();
+        self.work_veins();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
         let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();

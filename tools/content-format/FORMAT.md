@@ -13,7 +13,7 @@ Everything in the game that is a thing or a number lives here, not in code.
     <folder>/format.json          {"format": 1}
     <folder>/<kind>/<any>.json    a list of entries
 
-Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts finds trades fare treatments guilds calls`.
+Kinds: `items recipes machines transports structures resources regions stages unlocks clocks rarities balance parts finds trades fare skills treatments guilds calls`.
 Split a kind over as many files as you like (one per stage works well), so that people can work side by side.
 
 ## Rules for every entry
@@ -69,7 +69,7 @@ Optional: `cost_per_cm` (one `build_cost` per this many centimetres of length), 
 - `boxes_cm`: `[{"from": [x,y,z], "to": [x,y,z]}]`, the parts that stop a body, at most 32, inside `size_cm` and measured like ports. So one can climb stairs and walk through a doorway. Without it the whole size is one solid box. A step that is climbed without jumping is at most 50 cm high. A person is 60 cm wide and 180 cm tall.
 - `leaf_cm`: `{"from": [x,y,z], "to": [x,y,z]}`, what fills the opening in `boxes_cm` while the door or gate is shut. Whatever has it can be opened and shut, and is built open.
 
-**resources**: `id* name* item* basic* purity_pct*` (the richness levels that occur). Every region must have every basic resource.
+**resources**: `id* name* item* basic* purity_pct*` (the richness levels that occur), `felled` (sorts of trees on the map that give the item by hand). Every region must have every basic resource.
 
 **regions**: `id* name* resources*` as `[{"resource", "share_pct"}]` (its share of the whole world's supply), `special*` (its rich one).
 
@@ -86,9 +86,11 @@ Optional `tasks`: the tasks of its lesson, at most 32, each a list of conditions
 
 **rarities**: `id* name* order* color*` such as `#3a7bd5`. The colour tiers of weapons and loot, from common to rarest. Show the name as well as the colour, because not everyone sees colours the same.
 
-**trades**: `id* name* description` and at least one gain and one drawback of `bag_pct walk_pct breath_pct knock_pct heal_pct tend_pct hand_pct ride_pct wall_pct`, each 50 to 300 percent of the same thing without (`bag_pct` 100 to 250). `knock_pct` below 100 is the gain. A player has at most two trades.
+**trades**: `id* name* description` and at least one gain and one drawback of `bag_pct walk_pct breath_pct knock_pct heal_pct tend_pct hand_pct ride_pct wall_pct gather_pct fare_pct game_pct`, each 50 to 300 percent of the same thing without (`bag_pct` 100 to 250). `knock_pct` below 100 is the gain. A player has at most two trades.
 
 **fare**: meals and drinks. `id*` is the item, `drink` and the same percentages as a trade. A player has one meal and one drink at a time, for the balance number `fare_minutes`.
+
+**skills**: `id* number* name* description branch* stage*`, `needs` (an earlier skill of the same branch) and at least one of: `ability` (something new to do, one of `Ability` in `crates/content/src/types.rs`; its rules are code, its numbers balance), `by_hand` (recipes that such hands can make without a machine; nothing liquid) or a gain of the percentages of a trade, and no drawback. `branch` is `fighting farming building defending exploring`. `number` stands in saves and messages: never change or reuse one. How practice is counted and what a rank takes are the balance numbers `skill_*`.
 
 **treatments**: `id* seconds* life_pct* part_pct* most_pct* limbs all_parts`. `id*` is the item. After its seconds it gives back so much of a whole life and of the chosen part of the body, neither above `most_pct`. `limbs`: only for arms and legs; `all_parts`: for the whole body at once, not both.
 

@@ -102,7 +102,7 @@ def convert(data, gather_seconds=2.0):
     findings = []
     items = {i["id"]: Item(i["id"], i["form"], i.get("disposable", False), "value" in i,
                              i.get("category") in USED_BY_PLAYER, i.get("stack", 0))
-             for i in data["items"].values()}
+             for i in data["items"].values() if i.get("category") != "find"}  # nobody makes a find
     parts = {f"machines/{m['id']}": Part(m["id"], _amounts(m["build_cost"]), m["kind"] in ("storage", "special", "power_storage"))
              for m in data["machines"].values()}
     parts |= {f"transports/{t['id']}": Part(t["id"], _amounts(t["build_cost"]), True)
@@ -150,6 +150,11 @@ def convert(data, gather_seconds=2.0):
     for res in data["resources"].values():
         if res["basic"] and items[res["item"]].form == "solid":
             add(f"{res['id']} by hand", None, gather_seconds, outputs={res["item"]: 1}, resource=res["id"])
+    # A raw solid that no resource gives lies about on the land and is picked up, one find in a walk of a while.
+    dug = {res["item"] for res in data["resources"].values()}
+    for item in data["items"].values():
+        if item.get("raw") and item["form"] == "solid" and item["id"] not in dug:
+            add(f"{item['id']} off the land", None, gather_seconds * 10, outputs={item["id"]: 1})
 
     balance = {b["id"]: b["value"] for b in data.get("balance", {}).values()}
     brought = {}
@@ -170,7 +175,9 @@ def convert(data, gather_seconds=2.0):
     mounts = [(f"transports/{t['id']}", t["speed_cm_per_s"] / 100, t["slots"])
               for t in data["transports"].values() if t["kind"] == "mount"]
     carts = frozenset(f"transports/{t['id']}" for t in data["transports"].values() if t["kind"] == "cart")
-    fare = {kind: [f["id"] for f in data.get("fare", {}).values() if f.get("drink", False) == (kind == "drink")]
+    # What is only picked up is eaten in passing: nobody plans their meals around it.
+    lying = {i for i, item in data["items"].items() if item.get("raw") and i not in dug}
+    fare = {kind: [f["id"] for f in data.get("fare", {}).values() if f.get("drink", False) == (kind == "drink") and f["id"] not in lying]
             for kind in ("meal", "drink")}
     stage_of = {r["id"]: n for n, r in enumerate(rows)}
     walls = [(f"structures/{s['id']}", {u["item"]: u["per_day"] for u in s["upkeep"]})

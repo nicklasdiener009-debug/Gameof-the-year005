@@ -5,6 +5,7 @@ use super::{gate, glance};
 use crate::fine::{self, BRASS, NAME};
 use crate::kit::*;
 use crate::look::*;
+use crate::record::Record;
 use crate::{Door, Next};
 use egui::{pos2, vec2, Align2, Color32, Rect, Response, Sense, Ui, Vec2};
 use serde_json::{json, Value};
@@ -30,6 +31,9 @@ pub struct Machine {
     seen: bool,
     /// Kind, recipe and speed of the machine whose settings were copied last.
     copied: Option<(String, String, f64)>,
+    /// The side of a station that was chosen. None: by hand, unless the machine has work of its own.
+    hand: Option<bool>,
+    crafting: super::bag::Crafting,
 }
 
 /// The sign and the colour of a state; the words are in machine.json.
@@ -69,7 +73,7 @@ impl Machine {
         Next::Wish(what)
     }
 
-    pub fn show(&mut self, ui: &mut Ui, kit: &Kit) -> Next {
+    pub fn show(&mut self, ui: &mut Ui, kit: &Kit, record: &Record) -> Next {
         let a = self.about.clone();
         if a["error"].is_string() {
             let w = kit.window(ui, &kit.say("machine.gone.title"), vec2(560.0, 230.0));
@@ -109,6 +113,9 @@ impl Machine {
                 title = kit.words.with(words, &[("machine", &title), ("n", &kit.words.number(num(&a[key]), 0))]);
             }
         }
+        if let Some(share) = record.uptime([self.entity]) {
+            title = kit.words.with("machine.uptime", &[("machine", &title), ("n", &share.to_string())]);
+        }
         let w = kit.window(ui, &title, size);
         let mut next = if w.closed { Next::Close } else { Next::Stay };
         let mut room = w.room;
@@ -117,6 +124,22 @@ impl Machine {
                 next = n;
             }
         };
+        // A station one can work at has two sides: one's own hands, and the machine that goes by itself.
+        let hand = list(&a["by_hand"]);
+        if !hand.is_empty() {
+            let tabs = cut_top(&mut room, 44.0);
+            let names = [kit.say("machine.by_hand"), kit.say("machine.by_itself")];
+            let by_hand = self.hand.unwrap_or(text_of(&a["work"]).is_empty());
+            if let Some(n) = kit.tabs(ui, tabs, &names, Some(usize::from(!by_hand))) {
+                self.hand = Some(n == 0);
+            }
+            if self.hand.unwrap_or(by_hand) {
+                if let Some(n) = self.crafting.show(ui, kit, hand, room) {
+                    say(n);
+                }
+                return next;
+            }
+        }
         say(self.state(ui, kit, &a, cut_top(&mut room, 74.0)));
         if let Some(slot) = self.picking.clone() {
             say(self.picker(ui, kit, &a, &slot, room));
@@ -825,6 +848,9 @@ impl Machine {
                 next = self.tier(ui, kit, a);
                 ui.spacing_mut().item_spacing.y = GAP;
             }
+            if !a["field"].is_null() {
+                ground(ui, kit, &a["field"]);
+            }
             let slots = list(&a["slots"]);
             if !slots.is_empty() {
                 kit.heading(ui, &kit.say("machine.parts"));
@@ -1241,6 +1267,54 @@ fn eats(a: &Value) -> impl Iterator<Item = &Value> {
 /// `boost1` to `boost3` are three slots of one kind.
 fn kind_of(slot: &str) -> &str {
     slot.trim_end_matches(|c: char| c.is_ascii_digit())
+}
+
+/// The ground of a bed: how strong it is, what the crop takes from it and leaves, and what stands beside it.
+fn ground(ui: &mut Ui, kit: &Kit, f: &Value) {
+    let w = &kit.words;
+    kit.heading(ui, &kit.say("field.ground"));
+    ui.add_space(4.0);
+    for (strength, part) in ["leaf", "root", "bloom"].iter().zip(list(&f["soil"])) {
+        let (place, _) = ui.allocate_exact_size(vec2(ui.available_width() - 12.0, 40.0), Sense::hover());
+        let (p, part) = (ui.painter(), num(part));
+        let (sign, tint) = match () {
+            () if f["draws"] == *strength => ("field.draws", BRASS),
+            () if f["gives"] == *strength => ("field.gives", GOOD),
+            () => ("", SOFT),
+        };
+        kit.write(p, place.min, Align2::LEFT_TOP, &kit.say(&format!("field.{strength}")), BODY, TEXT, Weight::Bold);
+        let right = place.right_top();
+        let mut words = percent(kit, part);
+        if !sign.is_empty() {
+            words = format!("{}  ·  {words}", kit.say(sign));
+        }
+        kit.write(p, right, Align2::RIGHT_TOP, &words, SMALL, tint, Weight::Regular);
+        let track = Rect::from_min_max(pos2(place.left(), place.top() + 24.0), pos2(right.x, place.top() + 34.0));
+        kit.bar(p, track, part as f32 / 100.0, if part < 35.0 { BAD } else { GOOD });
+    }
+    let crop = text_of(&f["crop"]);
+    let mut lines = vec![];
+    if !crop.is_empty() {
+        let pace = percent(kit, num(&f["pace_pct"]));
+        lines.push(w.with("field.pace", &[("crop", &w.name("item", crop)), ("pct", &pace)]));
+    }
+    let best = text_of(&f["best"]);
+    if best != crop && !best.is_empty() {
+        lines.push(w.with("field.best", &[("crop", &w.name("item", best))]));
+    }
+    // Two percent less loss for each step of hardiness.
+    for (trait_, times) in [("bounty", 1.0), ("hardy", 2.0)] {
+        if num(&f[trait_]) > 0.0 {
+            let n = percent(kit, num(&f[trait_]) * times);
+            lines.push(w.with(&format!("field.{trait_}"), &[("n", &n)]));
+        }
+    }
+    let [beds, pens] = ["beds", "pens"].map(|k| w.number(num(&f[k]), 0));
+    let alone = num(&f["beds"]) + num(&f["pens"]) == 0.0;
+    lines.push(w.with(if alone { "field.alone" } else { "field.beside" }, &[("beds", &beds), ("pens", &pens)]));
+    for line in lines {
+        kit.text(ui, line, SMALL, SOFT, Weight::Regular);
+    }
 }
 
 fn effects(kit: &Kit, effects: &Value) -> (Vec<String>, Vec<String>) {

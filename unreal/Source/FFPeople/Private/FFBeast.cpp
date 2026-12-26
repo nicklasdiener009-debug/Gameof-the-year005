@@ -4,7 +4,7 @@ namespace FFBeast
 {
 	using namespace FFPerson;
 
-	const char* const Names[int(Kind::Many)] = {"stag", "hind", "boar", "hare", "sheep", "dog", "goose"};
+	const char* const Names[int(Kind::Many)] = {"stag", "hind", "boar", "hare", "sheep", "dog", "goose", "ride_horse", "cart_horse"};
 
 	namespace
 	{
@@ -24,12 +24,26 @@ namespace FFBeast
 		{
 			switch (What)
 			{
-			case Kind::Stag: case Kind::Hind: return {1.f, 0.10f, 0.10f, {1.50f, 0.25f, -1.05f}, 0.20f, 0.17f, false};
-			case Kind::Boar: return {0.95f, 0.07f, 0.09f, {0.25f, 0.25f, 0.25f}, 0.10f, 0.30f, false};
-			case Kind::Hare: return {1.35f, 0.32f, 0.30f, {1.15f, 0.35f, -0.70f}, 0.45f, 0.32f, true};
-			case Kind::Sheep: return {0.95f, 0.06f, 0.08f, {1.20f, 0.30f, -0.80f}, 0.15f, 0.40f, false};
-			case Kind::Dog: return {1.05f, 0.18f, 0.12f, {1.15f, 0.35f, -0.80f}, 0.15f, 0.24f, false};
-			default: return {0.95f, 0.f, 0.16f, {1.15f, 1.05f, -0.35f}, 0.12f, 0.42f, false};
+			case Kind::Stag: case Kind::Hind: return {1.f, 0.10f, 0.10f, {1.78f, 0.42f, -1.10f}, 0.20f, 0.17f, false};
+			case Kind::Boar: return {0.95f, 0.07f, 0.09f, {0.62f, 0.45f, -0.25f}, 0.10f, 0.30f, false};
+			case Kind::Hare: return {1.35f, 0.32f, 0.30f, {1.50f, 0.60f, -0.70f}, 0.45f, 0.32f, true};
+			case Kind::Sheep: return {0.95f, 0.06f, 0.08f, {1.55f, 0.45f, -0.85f}, 0.15f, 0.40f, false};
+			case Kind::Dog: return {1.05f, 0.18f, 0.12f, {1.35f, 0.50f, -0.80f}, 0.15f, 0.24f, false};
+			case Kind::RidingHorse: case Kind::CartHorse: return {What == Kind::CartHorse ? 0.92f : 1.f, 0.05f, 0.11f, {1.30f, 0.30f, -0.75f}, 0.14f, 0.27f, false};
+			default: return {0.95f, 0.f, 0.16f, {1.20f, 1.10f, -0.35f}, 0.12f, 0.42f, false};
+			}
+		}
+		/// How it lies down and gets up again: a sheep on its knees first, a dog sits first. Metres in the model.
+		struct Limb { float Ahead, Up, Lower, Hoof; }; // the foot from where it stands, the way of the lowest long bone (0 down, positive forward), the hoof's own turn
+		struct Lying { float Fore, Hind; Limb Front, Back; float Tail; }; // how far the tops of the legs come down
+		struct Lies { Lying Half, Low; float Takes; };
+		Lies LiesOf(Kind What)
+		{
+			switch (What)
+			{
+			case Kind::Dog: return {{0.0f, 0.36f, {0.075f, 0, 0.10f, 0}, {0.24f, 0, 1.45f, 0}, 1.45f}, {0.30f, 0.33f, {0.235f, -0.02f, 1.50f, 0}, {0.13f, 0, 1.50f, 0}, 0.95f}, 1.8f};
+			case Kind::Goose: return {{0.08f, 0.08f, {}, {0.01f, 0, 0.7f, 0}, 0}, {0.178f, 0.178f, {}, {0.02f, 0, 1.45f, 0}, 0}, 1.3f};
+			default: return {{0.26f, 0.05f, {-0.065f, -0.015f, -1.50f, 1.4f}, {0, 0, 0.1f, 0}, 0}, {0.27f, 0.27f, {-0.065f, -0.015f, -1.50f, 1.4f}, {0.155f, 0, 1.45f, 0}, 0.2f}, 2.4f};
 			}
 		}
 		constexpr float Gravity = 9.8f;
@@ -98,6 +112,11 @@ namespace FFBeast
 		return Mix(Goal(int(Floor_)), Goal(int(Floor_) + 1), Smooth(0.75f, 1, T - Floor_));
 	}
 
+	float Beast::Rested(float Up, float Half, float Lowest) const
+	{
+		return Rest <= 0.5f ? Mix(Up, Half, Smooth(0, 0.5f, Rest)) : Mix(Half, Lowest, Smooth(0.5f, 1, Rest));
+	}
+
 	/// The toe under its own leg at rest, in the space of the body.
 	Vec Beast::Home(int L) const
 	{
@@ -146,6 +165,8 @@ namespace FFBeast
 			bMoves = false;
 			Down = W.bFalls ? 1.f : 0.f;
 			Grazes = {W.Graze, 0};
+			Rest = W.Rest;
+			Shake = 0;
 			Wakes = Looks = {};
 		}
 		Here = {float(W.X - AnchorX), float(W.Y), float(W.Z - AnchorZ)};
@@ -161,18 +182,25 @@ namespace FFBeast
 			{
 				if (F.Leg[L][0] < 0) { continue; }
 				Feet[L] = {};
-				Feet[L].At = Here + Facing * Home(L);
+				Feet[L].At = Feet[L].Stood = Here + Facing * Home(L);
 				Feet[L].Yaw = W.Yaw;
 			}
 		}
 		const bool bWas = bMoves;
 		bMoves = Speed > (bMoves ? MoveOff : MoveOn) && !W.bFalls;
-		const Pace Is = Choose(Velocity.Length());
+		Pace Is = Choose(Velocity.Length());
+		// Whoever turns takes shorter steps, or the feet would be left behind to the side.
+		if (F.Leg[0][0] >= 0) { Is.Long *= Clamp(0.45f * Velocity.Length() / (std::max(std::abs(Turning), 0.01f) * Is.Duty * Is.Long), 0.4f, 1); }
 		Trot = Mix(Trot, Is.Trot, Ease(bWas ? 6.f : 60.f, Time));
 		Gallop = Mix(Gallop, Is.Gallop, Ease(bWas ? 5.f : 60.f, Time));
 		Go += ((bMoves ? 1.f : 0.f) - Go) * Ease(7, Time);
 		if (bMoves) { Phase = Part(Phase + Time * std::max(Velocity.Length(), 0.15f * F.Hip) / Is.Long); }
 		Down = Clamp(Down + (W.bFalls ? Time / 0.7f : -Time / 1.6f), 0, 1);
+		// Who has to go gets up faster. Up again, it shakes itself.
+		const float Rests = bMoves || W.bFalls ? 0 : W.Rest, Takes = Time / LiesOf(K).Takes, WasDown = Rest;
+		Rest = Rests > Rest ? std::min(Rests, Rest + Takes) : std::max(Rests, Rest - Takes * (bMoves || W.bFalls ? 3 : 1));
+		Shake = WasDown > 0 && Rest <= 0 && !bMoves && K != Kind::Goose ? 1 : std::max(0.f, Shake - Time / 0.9f);
+		if (WasDown > 0 && Rest <= 0) { for (FootState& Foot : Feet) { Foot.bStands = true; } }
 		for (int L = 0; L < 4; ++L) { if (F.Leg[L][0] >= 0) { MoveFoot(L, Is, Time); } }
 		Trunks_(Is, Time);
 		for (int L = 0; L < 4; ++L) { if (F.Leg[L][0] >= 0) { Bend(L); } }
@@ -194,6 +222,17 @@ namespace FFBeast
 			return Here + Velocity * Seconds + Yawed(W.Yaw + Turn) * Home(L) + (Yawed(Turn) * Ahead) * Half;
 		};
 		if (Down > 0.05f) { Foot.At = Aim; Foot.Yaw = W.Yaw; Foot.bStands = false; Foot.Step = -1; Foot.Up = 0; }
+		else if (Rest > 0 && !bMoves)
+		{
+			const Lies To = LiesOf(K);
+			const auto Ahead_ = [&](const Lying& One) { return Aim + Facing * Vec{0, 0, (L < 2 ? One.Front : One.Back).Ahead}; };
+			Foot.At = Rest <= 0.5f ? Foot.Stood.To(Ahead_(To.Half), Smooth(0, 0.5f, Rest)) : Ahead_(To.Half).To(Ahead_(To.Low), Smooth(0.5f, 1, Rest));
+			Foot.Yaw += Wrap(W.Yaw - Foot.Yaw) * Ease(4, Time);
+			Foot.Step = -1;
+			Foot.Up = Mix(Foot.Up, 0, Ease(12, Time));
+			Foot.Heel = Mix(Foot.Heel, 0, Ease(12, Time));
+			Foot.bStands = false;
+		}
 		else if (bMoves)
 		{
 			const float Off = (Foot.At - Aim).Length();
@@ -254,6 +293,7 @@ namespace FFBeast
 			}
 			Foot.Heel = Mix(Foot.Heel, 0, Ease(12, Time));
 		}
+		if (Rest <= 0) { Foot.Stood = Foot.At; }
 		const float Under = *Floor ? (*Floor)(AnchorX + Foot.At.X, AnchorZ + Foot.At.Z) : Here.Y;
 		High[L] = bStarted && !Foot.bStands ? std::max(Mix(High[L], Under, Ease(25, Time)), Under) : Under;
 		Stands[L] = Foot.bStands;
@@ -286,13 +326,26 @@ namespace FFBeast
 		const float Crouch = N.bHops ? (1 - Go) * 0.02f * F.Hip : 0;
 
 		// How far short the legs that stand would be; the body sinks by that, or they would slide.
-		const Quat Turned = Facing * Nod(-Slope.At - Rock + Arch * 0.5f + (bTwo ? 0.f : 0.11f * Grazes.At)) * Quat::Round({0, 0, 1}, Waddle - Bank);
+		const Lies Rests = LiesOf(K);
+		const float Fore_ = Rested(0, Rests.Half.Fore, Rests.Low.Fore), Hind_ = Rested(0, Rests.Half.Hind, Rests.Low.Hind);
+		const Vec Front = bTwo ? At(Trunk::Body) : F.Bones[F.Leg[0][0]].At * 0.5f + F.Bones[F.Leg[1][0]].At * 0.5f;
+		const float Tips = bTwo ? 0 : std::asin(Clamp((Fore_ - Hind_) / (Front.Z - F.Bones[F.Leg[2][0]].At.Z), -0.95f, 0.95f));
+		const float Shakes = 0.16f * std::sin(Pi * Shake) * std::sin(Clock * 44);
+		const Quat Turned = Facing * Nod(-Slope.At - Rock + Arch * 0.5f + (bTwo ? 0.f : 0.11f * Grazes.At)) * Quat::Round({0, 0, 1}, Waddle - Bank + Shakes);
 		const Vec Middle = At(Trunk::Body);
 		const auto Put = [&](float Sinks)
 		{
 			// About the middle between the legs at the height of the body.
 			const Vec Pivot{0, Middle.Y, 0};
 			Place Is_{Turned, Here + Vec{0, Level.At - Here.Y + Pivot.Y + Bob - Sinks - Crouch, 0} + Turned * (Middle - Pivot)};
+			if (Rest > 0)
+			{
+				// The tops of the front legs stay over their feet, and the rest turns about them.
+				const Vec Away = Front - Middle;
+				const Quat Tipped = Is_.R * Nod(Tips);
+				Is_.P = Is_.P + Is_.R * Away - Tipped * Away - Vec{0, Fore_, 0};
+				Is_.R = Tipped;
+			}
 			if (Down > 0)
 			{
 				// Over onto its side, legs giving way first.
@@ -313,9 +366,9 @@ namespace FFBeast
 			{
 				FootState& Foot = Feet[L];
 				const float Is_ = F.Leg[L][0] >= 0 && Foot.bStands ? Reach(L) : 0;
-				if (Is_ > 0 && Gallop > 0.5f && Go > 0.5f)
+				if (Is_ > 0 && Go > 0.5f && (Gallop > 0.5f || Low + Is_ > 0.14f * F.Hip))
 				{
-					// Whoever gallops pushes off and does not crouch.
+					// Whoever gallops pushes off and does not crouch, and nobody kneels for a foot that was left behind.
 					Foot.bStands = Stands[L] = false;
 					Foot.From = Foot.At;
 					Foot.FromYaw = Foot.Yaw;
@@ -330,18 +383,18 @@ namespace FFBeast
 
 		// Neck and head. In a gallop they reach forward, and they hold still while the body rocks.
 		const float Nods = Go * (0.045f * Walks * Wave(2 * Phase, 0.3f) + (bTwo ? 0.10f * Wave(2 * Phase, 0.1f) : 0));
-		const float Limp = Smooth(0.3f, 1, Down), Chews = Grazes.At * (0.035f * std::sin(Clock * 6) * Smooth(-0.2f, 0.4f, Wander(5, 1.7f)));
+		const float Limp = Smooth(0.3f, 1, Down), Chews = std::max(Grazes.At, K == Kind::Sheep ? Rest : 0.f) * (0.035f * std::sin(Clock * 6) * Smooth(-0.2f, 0.4f, Wander(5, 1.7f)));
 		const float Steady = (Rock + Slope.At * 0.7f + Arch * 0.5f) * (1 - Limp);
 		const float Pitch[3] = {
-			N.Feed[0] * Grazes.At - N.Wake * Wakes.At * (1 - Gallop) + 0.45f * Gallop * (N.bHops ? 0.4f : 1.f) + 0.012f * Breath + Nods + Steady * 0.6f + 0.25f * Limp,
+			N.Feed[0] * Grazes.At - N.Wake * Wakes.At * (1 - Gallop) + 0.45f * Gallop * (N.bHops ? 0.4f : 1.f) + 0.012f * Breath + Nods + Steady * 0.6f + 0.25f * Limp - 0.45f * Tips,
 			N.Feed[1] * Grazes.At + 0.06f * Wander(2, 4.3f) * (1 - Go) + Steady * 0.4f + 0.15f * Limp,
-			N.Feed[2] * Grazes.At + N.Wake * 0.8f * Wakes.At * (1 - Gallop) - 0.40f * Gallop * (N.bHops ? 0.4f : 1.f) - Nods * 0.6f + Chews + 0.2f * Limp};
+			N.Feed[2] * Grazes.At + N.Wake * 0.8f * Wakes.At * (1 - Gallop) - 0.40f * Gallop * (N.bHops ? 0.4f : 1.f) - Nods * 0.6f + Chews + 0.2f * Limp - 0.45f * Tips - (K == Kind::Dog ? 0.75f * Rest * Grazes.At : 0.f)}; // chin on its paws
 		const float Turns[3] = {0.30f, 0.30f, 0.40f};
 		int Above = F.Is[Trunk::Chest];
 		for (int I = 0; I < 3; ++I)
 		{
 			const int B = F.Is[Trunk::Neck1 + I];
-			const float Side = Looks.At * Turns[I] + 0.10f * Grazes.At * Wander(6, 2.4f);
+			const float Side = Looks.At * Turns[I] - Shakes * 1.6f + 0.10f * Grazes.At * Wander(6, 2.4f);
 			Now[B] = Now[Above] * Place{Yawed(Side) * Nod(Pitch[I]), F.Bones[B].At - F.Bones[Above].At};
 			Above = B;
 		}
@@ -359,8 +412,8 @@ namespace FFBeast
 		{
 			const bool bDog = K == Kind::Dog, bDeer = K == Kind::Stag || K == Kind::Hind;
 			const float Wag = bDog ? (W.bAlert ? 0.55f : 0.16f) * std::sin(Clock * 13) : 0.45f * std::pow(std::max(0.f, Wander(20, 1.6f)), 3.f) * std::sin(Clock * 17);
-			const float Lifts = bDeer ? 1.2f * std::max(Gallop, Wakes.At * 0.6f) : bDog ? 0.55f * std::max(Go, Wakes.At) : K == Kind::Boar ? 1.3f * Gallop : 0.15f * Gallop;
-			const Quat Swings = Yawed(Wag * (1 - Limp)) * Nod(Lifts * (1 - Limp));
+			const float Lifts = bDeer ? 1.2f * std::max(Gallop, Wakes.At * 0.6f) : bDog ? 0.55f * std::max(Go, Wakes.At) : K == Kind::Boar ? 1.3f * Gallop : K == Kind::RidingHorse || K == Kind::CartHorse ? 0.10f * Go + 0.55f * Gallop : 0.15f * Gallop;
+			const Quat Swings = Yawed(Wag * (1 - Limp)) * Nod(Lifts * (1 - Limp) * (1 - 0.6f * std::min(1.f, Rest * 2)) + Rested(0, Rests.Half.Tail, Rests.Low.Tail));
 			const int P = F.Bones[B].Parent;
 			Now[B] = Now[P] * Place{Swings, F.Bones[B].At - F.Bones[P].At};
 			if (const int C = F.Is[Trunk::Tail2]; C >= 0) { Now[C] = Now[B] * Place{Yawed(Wag * 0.8f * (1 - Limp)) * Nod(0.5f * Lifts * (1 - Limp)), F.Bones[C].At - F.Bones[B].At}; }
@@ -387,9 +440,9 @@ namespace FFBeast
 		const Place Joint{Now[Above].R, Now[Above] * (At(0) - F.Bones[Above].At)};
 		const bool bFore = L < 2;
 		const Vec Toe = Home(L), Foot = Soles[L] + Yawed(Feet[L].Yaw) * (Nod(Feet[L].Heel) * (At(3) - Toe));
-		Vec To = Joint.Back() * Foot;
-		const Vec Rest = At(3) - At(0);
-		const float Out = std::atan2(To.X, -To.Y) - std::atan2(Rest.X, -Rest.Y);
+		Vec To = Joint.Back() * (Foot + Vec{0, Rested(0, (bFore ? LiesOf(K).Half.Front : LiesOf(K).Half.Back).Up, (bFore ? LiesOf(K).Low.Front : LiesOf(K).Low.Back).Up), 0});
+		const Vec Still = At(3) - At(0);
+		const float Out = std::atan2(To.X, -To.Y) - std::atan2(Still.X, -Still.Y);
 		const Quat Sideways = Quat::Round({0, 0, 1}, Clamp(Out, -0.6f, 0.6f));
 		To = Sideways.Back() * To;
 
@@ -399,10 +452,12 @@ namespace FFBeast
 		float Long[3], Hung[3];
 		for (int I = 0; I < 3; ++I) { Long[I] = std::hypot(Bone[I].Z, Bone[I].Y); Hung[I] = Hangs(Bone[I].Z, Bone[I].Y); }
 		const float Line = Hangs(To.Z, To.Y);
-		const float Swings = Line - Hangs(Rest.Z, Rest.Y);
+		const float Swings = Line - Hangs(Still.Z, Still.Y);
 		// In the air a front foot folds back under the knee, a hind one trails a little.
 		const float Folds = Clamp(Feet[L].Up / (0.24f * F.Hip), 0, 1.2f) * (bFore ? 1.25f : 0.35f);
-		const float Wanted = Hung[2] + Swings * (bFore ? 0.8f : 0.95f) - Folds;
+		const Lies Lying_ = LiesOf(K);
+		const Limb Half_ = bFore ? Lying_.Half.Front : Lying_.Half.Back, Low_ = bFore ? Lying_.Low.Front : Lying_.Low.Back;
+		const float Wanted = Rested(Hung[2] + Swings * (bFore ? 0.8f : 0.95f) - Folds, Half_.Lower, Low_.Lower);
 		const auto Upper = [&](float Lower) { return Flat{To.Z - Long[2] * std::sin(Lower), To.Y + Long[2] * std::cos(Lower)}; };
 		const auto Far = [&](float Lower) { const Flat C = Upper(Lower); return std::hypot(C.Z, C.Y); };
 		const float Most = (Long[0] + Long[1]) * 0.995f, Least = std::abs(Long[0] - Long[1]) + 0.12f * (Long[0] + Long[1]);
@@ -433,7 +488,7 @@ namespace FFBeast
 			// A limp leg hangs as it is, a little bent.
 			const float Limp = Smooth(0, 0.5f, Down), Slack = (bFore ? (I == 0 ? 0.25f : -0.35f) : (I == 0 ? 0.30f : -0.25f)) * (L % 2 ? 1.f : 0.6f);
 			if (I < 3) { Is.R = Joint.R * Quat{}.To(Sideways * Nod(-Turn[I]), 1 - Limp) * Nod(-Slack * Limp); }
-			else { Is.R = Yawed(Feet[L].Yaw) * Nod(Feet[L].Heel); if (Limp > 0) { Is.R = Is.R.To(Now[B[2]].R * Nod(0.4f), Limp); } }
+			else { Is.R = Yawed(Feet[L].Yaw) * Nod(Feet[L].Heel + Rested(0, Half_.Hoof, Low_.Hoof)); if (Limp > 0) { Is.R = Is.R.To(Now[B[2]].R * Nod(0.4f), Limp); } }
 			Now[B[I]] = Is;
 		}
 		if (L == 0 || F.Leg[0][0] < 0) { Slipped = L == 3 ? Slipped : 0; }

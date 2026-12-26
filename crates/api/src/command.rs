@@ -1,19 +1,42 @@
 use crate::{Arrival, Barter, DepositId, EntityId, Filter, PlayerId, PortRef, RouteStop, Size, TeamId, TripId};
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, Wire};
-use ff_content::{ClockId, Guild, ItemId, MachineId, RecipeId, StructureId, Trade, TransportId, UnlockId};
+use ff_content::{ClockId, Guild, ItemId, MachineId, RecipeId, StageId, StructureId, Trade, TransportId, UnlockId};
 use std::collections::{BTreeMap, BTreeSet};
 
-wire_struct! {
-    /// One piece of gear that a player owns.
-    #[derive(Copy)]
-    pub struct Piece {
-        /// The goods it was made from.
-        pub item: ItemId,
-        /// Whose maker's mark it carries: the team of whoever first put it on. Between worlds `OWN_MAKER` stands for
-        /// the team of whoever carries it, for team numbers differ from world to world.
-        pub maker: TeamId,
-        /// The blows it can still take or give.
-        pub left: u16,
+/// One piece of gear that a player owns.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Piece {
+    /// The goods it was made from, or that a weapon made by hand counts as.
+    pub item: ItemId,
+    /// Whose maker's mark it carries: the team of whoever first put it on. Between worlds `OWN_MAKER` stands for
+    /// the team of whoever carries it, for team numbers differ from world to world.
+    pub maker: TeamId,
+    /// The blows it can still take or give, less than 512.
+    pub left: u16,
+    /// What a weapon is put together from, in 7 bits as `ff_combat::Parts` packs them. 0 is what the factory makes.
+    pub parts: u8,
+}
+
+impl Piece {
+    /// What is left of it and its parts in one number, as saves, messages and the lists of the ledger have it. For
+    /// pieces from before there were parts it is what is left.
+    pub fn packed(&self) -> u16 {
+        self.left & 511 | u16::from(self.parts) << 9
+    }
+
+    pub fn unpacked(item: ItemId, maker: TeamId, packed: u16) -> Self {
+        Self { item, maker, left: packed & 511, parts: (packed >> 9) as u8 }
+    }
+}
+
+impl Wire for Piece {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.item.put(out);
+        self.maker.put(out);
+        self.packed().put(out);
+    }
+    fn get(r: &mut Reader) -> Result<Self, Bad> {
+        Ok(Self::unpacked(Wire::get(r)?, Wire::get(r)?, Wire::get(r)?))
     }
 }
 
@@ -43,6 +66,10 @@ wire_enum! {
         7 Take { entity: EntityId, item: ItemId, amount: u32 },
         8 Put { entity: EntityId, item: ItemId, amount: u32 },
         9 Mine { deposit: DepositId },
+        /// Gathers wood at the tree that stands at `at`, like `Mine` until the player walks.
+        83 Chop { at: Pos },
+        /// Cold water on the hot rock behind an own Fire Stack.
+        85 Quench { fire: EntityId },
         10 CraftByHand { recipe: RecipeId, times: u16 },
         /// Brings a part of what an unlock costs. It is reached with the last missing piece,
         /// and more than is missing is refused. `amount` 0 only when nothing is missing any
@@ -133,6 +160,12 @@ wire_enum! {
         /// Takes up one or two trades, or lays them down. Only on the own team's land.
         /// Refused when the bag holds more than would fit afterwards.
         56 ChooseTrades { first: Option<Trade>, second: Option<Trade> },
+        /// Learns a skill, by its number in the content, or gives it back. Only on the own team's land.
+        79 SetSkill { skill: u8, on: bool },
+        /// Uses a skill that needs a word: which one follows from what the player is doing. With a weapon in the hand it
+        /// is thrown at whom they aim at, or else a war cry; else walls hold fast during a
+        /// raid, a broken wall stands again, or the player looks around. `Busy` while it rests.
+        86 UseSkill {},
         /// Eats a meal or drinks a drink out of the bag.
         57 Eat { item: ItemId },
         /// Treats an own wound with something out of the bag. It takes some seconds of standing still with empty
@@ -152,6 +185,10 @@ wire_enum! {
         44 Equip { gear: [u8; 4] },
         /// Makes the own piece of this kind that is in use whole again, for goods from the bag.
         62 Mend { item: ItemId },
+        /// Smiths a weapon or a piece of armour by hand from goods in the bag and takes it in use. `what` and `work` are
+        /// as `ff_combat::Smithed` and `ff_combat::good_work` have them, `parts` as `Piece::parts`. Refused where `Equip` is, and on an expedition. Whoever has three of a kind already gives
+        /// up the most worn one.
+        80 Forge { what: u8, parts: u8, work: [u8; 6] },
         /// A mark on the team's map, at a place on the land in millimetres. `kind` is one of
         /// `MARK_KINDS`.
         47 Mark { x: i32, z: i32, kind: u8 },
@@ -227,6 +264,9 @@ wire_enum! {
         /// before `TripEnded`, with those that come back; on the host before `Admit` or `VisitRaid`, with those that
         /// arrive.
         32 CarryPieces { trip: TripId, pieces: Vec<Piece> },
+        /// Told to a round before a group of this team is admitted: how far the team is at home, and which of the goods
+        /// that lie in chests it can make. Chests hold things for the team that opens them.
+        33 TeamAhead { team: TeamId, stage: StageId, makes: Vec<ItemId> },
     }
 }
 

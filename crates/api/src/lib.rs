@@ -11,10 +11,13 @@ pub use command::{
     crest_of, Axis, BuildKind, Command, Look, Marked, Piece, PlayerCommand, QuarterTurn, RaidSide, Refusal,
     ServerCommand, CRESTS, MARK_KINDS, MOST_MARKS, OWN_MAKER,
 };
-pub use event::{Audience, Event};
+pub use event::{Audience, Event, VeinSign};
 pub use ff_content::{Guild, Trade};
 pub use site::{Barter, Deposit, Filter, PortRef, RouteStop, SiteChange, Stack, LONGEST_WAIT, TILL_FULL};
 pub use space::{Box3, Ground, Solids};
+
+/// How near to the middle of an ore patch or grove a player gathers from it: all over it.
+pub const GATHER_REACH_MM: u64 = 14_000;
 pub use trip::{Arrival, Size, TripId};
 
 /// No name of a player has more characters. One takes at most 4 bytes.
@@ -111,6 +114,8 @@ mod tests {
             (PlayerCommand::Take { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[7, 1, 2, 3]),
             (PlayerCommand::Put { entity: EntityId(1), item: ItemId(2), amount: 3 }, &[8, 1, 2, 3]),
             (PlayerCommand::Mine { deposit: DepositId(4) }, &[9, 4]),
+            (PlayerCommand::Quench { fire: EntityId(5) }, &[85, 5]),
+            (PlayerCommand::Chop { at: Pos::new(1, 0, -1) }, &[83, 2, 0, 1]),
             (PlayerCommand::CraftByHand { recipe: RecipeId(4), times: 5 }, &[10, 4, 5]),
             (PlayerCommand::GiveForUnlock { unlock: UnlockId(7), item: ItemId(2), amount: 200 }, &[11, 7, 2, 200, 1]),
             (PlayerCommand::GiveForStage { item: ItemId(2), amount: 3 }, &[12, 2, 3]),
@@ -136,6 +141,8 @@ mod tests {
             (PlayerCommand::AcceptOrder { market: EntityId(1), item: ItemId(2) }, &[52, 1, 2]),
             (PlayerCommand::DeliverOrder { market: EntityId(1), item: ItemId(2), amount: 3 }, &[53, 1, 2, 3]),
             (PlayerCommand::AskVillage { store: EntityId(1), item: Some(ItemId(2)) }, &[76, 1, 1, 2]),
+            (PlayerCommand::SetSkill { skill: 12, on: true }, &[79, 12, 1]),
+            (PlayerCommand::UseSkill {}, &[86]),
             (PlayerCommand::SignUp { hour: 300 }, &[20, 172, 2]),
             (PlayerCommand::CancelSignUp {}, &[21]),
             (PlayerCommand::Mark { x: 1, z: -1, kind: 2 }, &[47, 2, 1, 2]),
@@ -183,6 +190,7 @@ mod tests {
             (PlayerCommand::Sheathe {}, &[37]),
             (PlayerCommand::Equip { gear: [1, 2, 3, 0] }, &[44, 1, 2, 3, 0]),
             (PlayerCommand::Mend { item: ItemId(4) }, &[62, 4]),
+            (PlayerCommand::Forge { what: 1, parts: 9, work: [85, 128, 1, 2, 3, 4] }, &[80, 1, 9, 85, 128, 1, 2, 3, 4]),
             (
                 PlayerCommand::Fight {
                     seen: 300,
@@ -220,7 +228,7 @@ mod tests {
             (PlayerCommand::ChooseGuild { guild: Guild::Alchemists {} }, &[46, 5]),
         ];
         golden(cases);
-        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77)]);
+        tags_with::<PlayerCommand>(18, &[(19, 58), (60, 62), (76, 77), (79, 80), (83, 83), (85, 86)]);
         golden(vec![
             (
                 Command::Player { player: PlayerId(300), command: PlayerCommand::Mine { deposit: DepositId(4) } },
@@ -252,11 +260,18 @@ mod tests {
             ),
             (ServerCommand::VisitSettled { trip }, &[31, 1, 2, 3]),
             (
-                ServerCommand::CarryPieces { trip, pieces: vec![Piece { item: ItemId(4), maker: OWN_MAKER, left: 5 }] },
-                &[32, 1, 2, 3, 1, 4, 255, 255, 3, 5],
+                ServerCommand::CarryPieces {
+                    trip,
+                    pieces: vec![Piece { item: ItemId(4), maker: OWN_MAKER, left: 5, parts: 9 }],
+                },
+                &[32, 1, 2, 3, 1, 4, 255, 255, 3, 133, 36],
+            ),
+            (
+                ServerCommand::TeamAhead { team: TeamId(1), stage: StageId(2), makes: vec![ItemId(3)] },
+                &[33, 1, 2, 1, 3],
             ),
         ]);
-        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 32)]);
+        tags_with::<ServerCommand>(3, &[(10, 14), (20, 26), (30, 33)]);
         golden(vec![
             (BuildKind::Machine { id: MachineId(3) }, &[1, 3]),
             (BuildKind::Junction { id: TransportId(200) }, &[2, 200, 1]),
@@ -358,7 +373,13 @@ mod tests {
             (Event::NewBreath { who, life: 300 }, &[55, 5, 172, 2]),
             (Event::CartRobbed { cart: EntityId(7), pos }, &[73, 7, 2, 1, 4]),
             (Event::TripOver { out: true }, &[74, 1]),
+            (Event::Vein { entity, sign: VeinSign::Rings { metres: 7 } }, &[104, 172, 2, 5, 7]),
             (Event::Danger { level: 2, hunted: true }, &[87, 2, 1]),
+            (Event::Ranked { branch: 1, rank: 2 }, &[101, 1, 2]),
+            (
+                Event::SkillUsed { by: PlayerId(1), skill: 2, pos: Pos::new(1, 0, -1), rest: 3 },
+                &[107, 1, 2, 2, 0, 1, 3],
+            ),
             (Event::FindForetold { kind: 1, pos: Pos::new(1, -1, 2) }, &[64, 1, 2, 1, 4]),
             (Event::FindFell { kind: 1, pos: Pos::new(1, -1, 2) }, &[65, 1, 2, 1, 4]),
             (Event::FindOpened { kind: 1, pos: Pos::new(1, -1, 2), team: TeamId(3) }, &[66, 1, 2, 1, 4, 3]),
@@ -372,7 +393,8 @@ mod tests {
             (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
             (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
-        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87)]);
+        tags_with::<Event>(10, &[(20, 31), (40, 45), (50, 55), (59, 87), (101, 101), (104, 104), (107, 107)]);
+        tags::<VeinSign>(7);
         golden(vec![
             (Audience::Player { player: by }, &[1, 4]),
             (Audience::Team { team: TeamId(200) }, &[2, 200, 1]),
@@ -419,6 +441,7 @@ mod tests {
             (SiteChange::SetRank { entity, rank: 2 }, &[22, 172, 2, 2]),
             (SiteChange::Take { entity, item: ItemId(2), amount: 3 }, &[8, 172, 2, 2, 3]),
             (SiteChange::Put { entity, item: ItemId(2), amount: 3 }, &[9, 172, 2, 2, 3]),
+            (SiteChange::Beside { entity, others: vec![EntityId(1), EntityId(2)] }, &[29, 172, 2, 2, 1, 2]),
             (SiteChange::Pour { entity, item: ItemId(2), litres: 3, out: true }, &[28, 172, 2, 2, 3, 1]),
             (
                 SiteChange::AddPipe {
@@ -466,7 +489,7 @@ mod tests {
                 &[21, 172, 2, 4, 5, 0, 1, 6, 7, 8, 9],
             ),
         ]);
-        tags_with::<SiteChange>(23, &[(28, 28)]);
+        tags_with::<SiteChange>(23, &[(28, 29)]);
         tags::<Filter>(6);
     }
 

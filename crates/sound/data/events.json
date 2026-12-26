@@ -1,4 +1,13 @@
 {
+  "VeinSign": {
+    "Lit": "bellows",
+    "Glows": "bell_cracked",
+    "Cools": "tick",
+    "Cracked": "rocks_far",
+    "Rings": "tool_hammer",
+    "Heart": "unlock",
+    "Silent": "menu_no"
+  },
   "Event": {
     "Joined": "player_joins",
     "Left": "player_leaves",
@@ -58,7 +67,10 @@
     "FindGone": "menu_close",
     "OrderNews": ["paper_stamp", "part_set", "market_coins", "bad_news"],
     "Noticed": "guard_call",
+    "Vein": {"silent": "heard as the sign: VeinSign.*"},
     "Danger": "ruin_bell",
+    "Ranked": "unlock",
+    "SkillUsed": "whistle",
     "CallForetold": ["event_fair", "event_plague", "event_siege"],
     "CallBegan": ["event_fair", "event_plague", "event_siege"],
     "CallAnswered": ["unlock", "menu_done"],
@@ -80,6 +92,8 @@
     "Take": {"silent": "heard as SiteChange.Take"},
     "Put": {"silent": "heard as SiteChange.Put"},
     "Mine": ["tool_pick", "tool_axe", "tool_shovel", "tool_sickle", "tool_shears", "water_scoop"],
+    "Quench": "splash",
+    "Chop": {"silent": "heard as PlayerCommand.Mine, from whoever gathers"},
     "CraftByHand": "tool_hammer",
     "GiveForUnlock": "part_set",
     "GiveForStage": "part_set",
@@ -114,6 +128,8 @@
     "Upgrade": {"silent": "heard as SiteChange.Upgrade"},
     "SetPart": {"silent": "heard as SiteChange.SetPart"},
     "ChooseTrades": {"silent": "the press in the menu is heard"},
+    "UseSkill": {"silent": "heard as Event.SkillUsed"},
+    "SetSkill": {"silent": "the press in the menu is heard"},
     "Eat": ["eat", "drink"],
     "Treat": {"silent": "heard as Event.Treating"},
     "ChooseGuild": {"silent": "heard as Event.GuildChosen"},
@@ -121,6 +137,7 @@
     "Sheathe": "sword_sheathe",
     "Equip": "gear_on",
     "Mend": "tool_hammer",
+    "Forge": "tool_hammer",
     "Fight": {"silent": "swings come from the bodies, what a blow does is Event.Struck, Blocked or Clashed"},
     "RemoveMany": {"silent": "heard as each removal in the site changes"},
     "Replace": {"silent": "heard as SiteChange.Relay"},
@@ -147,9 +164,11 @@
     "RaidOpens": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "NoRaid": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "RaidCloses": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TeamAhead": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "MatchHere": {"silent": "never reaches a player as it is; what they hear of it is an Event"}
   },
   "SiteChange": {
+    "Beside": {"silent": "fields next to each other only share their ground"},
     "Pour": {"silent": "a pump of the yard is heard as its machine"},
     "AddMachine": {"silent": "heard as Event.Placed"},
     "AddJunction": {"silent": "heard as Event.Placed"},
@@ -195,6 +214,7 @@
     "TooManySites": "menu_no"
   },
   "ServerMessage": {
+    "Voice": {"silent": "It is heard itself."},
     "Gear": {"silent": "only says what was chosen"},
     "Pieces": {"silent": "what a player owns; shown on the gear screen"},
     "Welcome": {"silent": "the own arrival is Event.Joined"},
@@ -237,7 +257,8 @@
     "Round": {"silent": "state; no sound yet"},
     "EmptyChests": {"silent": "state; whoever takes from a chest hears Event.GotItems"},
     "WallStores": {"silent": "state for a screen"},
-    "RaidReport": {"silent": "state for a screen; the end is heard as Event.RaidEnded"}
+    "RaidReport": {"silent": "state for a screen; the end is heard as Event.RaidEnded"},
+    "RaidSight": {"silent": "state for a screen; what is heard of a raid are its events"}
   },
   "End": {
     "Other": "link_lost",
@@ -320,9 +341,11 @@
     "Character": "menu_open",
     "Blueprints": "map_unfolds",
     "Trades": "book_opens",
+    "Skills": "book_opens",
     "Notebook": "book_opens",
     "Map": "map_unfolds",
     "Chat": "quill_word",
+    "Gestures": "menu_open",
     "Planner": "map_unfolds",
     "Friends": "menu_open",
     "Team": "menu_open",
@@ -340,6 +363,7 @@
     "Wishes": {"silent": "what becomes of the wishes is heard"},
     "Say": "menu_over",
     "Then": {"silent": "what becomes of the wish is heard"},
+    "Done": {"silent": "what becomes of the wish is heard"},
     "Ask": {"silent": "the screen only fetches news"},
     "Open": "menu_open",
     "Refused": "menu_no",

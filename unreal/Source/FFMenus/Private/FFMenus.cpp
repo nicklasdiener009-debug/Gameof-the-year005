@@ -5,6 +5,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Dom/JsonObject.h"
 #include "GenericPlatform/GenericApplication.h"
 #include "HAL/IConsoleManager.h"
@@ -54,6 +55,8 @@ namespace
 		{TEXT("around"), 0.0, 100.0, TEXT("ff.VolumeAround")},
 		{TEXT("interface"), 0.0, 100.0, TEXT("ff.VolumeInterface")},
 		{TEXT("music"), 0.0, 100.0, TEXT("ff.VolumeMusic")},
+		{TEXT("voices"), 0.0, 100.0, TEXT("ff.VolumeVoices")},
+		{TEXT("voice_others"), 0.0, 1.0, TEXT("ff.VoiceOthers"), 0.0, 1.0, true},
 		// The library draws all menus in this size.
 		{TEXT("text"), 80.0, 115.0, nullptr},
 		// -1 leaves the picture as the game came.
@@ -71,6 +74,11 @@ namespace
 		{TEXT("ease"), 0.0, 1.0, TEXT("ff.Adapt"), 1.0, 1.0, true, true},
 		{TEXT("vsync"), 0.0, 1.0, TEXT("r.VSync"), 1.0, 1.0, true, true, true},
 		{TEXT("cap"), 0.0, 240.0, TEXT("t.MaxFPS"), 0.0, 1.0, false, true, true},
+		{TEXT("brightness"), 50.0, 150.0, TEXT("ff.Brightness"), 100.0, 0.01, false, true},
+		// Off, then weak green, red and blue.
+		{TEXT("colour_blind"), 0.0, 3.0, TEXT("ff.ColourBlind"), 0.0, 1.0, false, true},
+		// The library shows them itself.
+		{TEXT("subtitles"), 0.0, 1.0, nullptr, 0.0, 1.0},
 		// The library counts and shows it.
 		{TEXT("counter"), 0.0, 1.0, nullptr, 0.0, 1.0, true, true},
 	};
@@ -126,6 +134,18 @@ namespace
 		return Texts;
 	}
 
+	/// The settings file of a new player says full screen whatever the game was started with, so the window itself is asked.
+	bool IsFullScreen()
+	{
+		bool bFull = false;
+		if (!GConfig->GetBool(Kept, TEXT("fullscreen"), bFull, GGameUserSettingsIni))
+		{
+			const FViewport* Shown = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+			bFull = Shown && Shown->IsFullscreen();
+		}
+		return bFull;
+	}
+
 	void SetScreen(bool bFull)
 	{
 		if (UGameUserSettings* Screen = UGameUserSettings::GetGameUserSettings())
@@ -153,6 +173,25 @@ namespace
 		{
 			SetScreen(bFull);
 		}
+	}
+
+	TAutoConsoleVariable<float> Brightness(TEXT("ff.Brightness"), 1.0f, TEXT("How bright the picture is; 1 is as made."));
+	TAutoConsoleVariable<int32> ColourBlind(TEXT("ff.ColourBlind"), 0, TEXT("Shifts colours: 0 off, 1 green, 2 red, 3 blue."));
+
+	void Brighten(IConsoleVariable* Variable)
+	{
+		if (GEngine)
+		{
+			GEngine->DisplayGamma = 2.2f * FMath::Clamp(Variable->GetFloat(), 0.5f, 1.5f);
+		}
+	}
+
+	void Recolour(IConsoleVariable* Variable)
+	{
+		const EColorVisionDeficiency Types[] = {EColorVisionDeficiency::NormalVision, EColorVisionDeficiency::Deuteranope,
+			EColorVisionDeficiency::Protanope, EColorVisionDeficiency::Tritanope};
+		const int32 Which = FMath::Clamp(Variable->GetInt(), 0, 3);
+		UWidgetBlueprintLibrary::SetColorVisionDeficiencyType(Types[Which], 1.0f, Which != 0, false);
 	}
 
 	void CarryOut(const FOwn& One, double Number)
@@ -229,6 +268,8 @@ void AFFMenus::BeginPlay()
 	Widget->OnNews = [this](const FString& News) { Hear(News); };
 	Window->AddViewportWidgetContent(Widget.ToSharedRef(), 10);
 
+	Brightness->SetOnChangedCallback(FConsoleVariableDelegate::CreateStatic(&Brighten));
+	ColourBlind->SetOnChangedCallback(FConsoleVariableDelegate::CreateStatic(&Recolour));
 	for (const FOwn& One : Owns)
 	{
 		// What nothing carries out isn't offered.
@@ -293,6 +334,14 @@ bool AFFMenus::IsOpen() const
 	return Widget && Widget->IsOpen();
 }
 
+void AFFMenus::SetHidden(bool bHidden)
+{
+	if (Widget)
+	{
+		Widget->SetVisibility(bHidden ? EVisibility::Hidden : EVisibility::Visible);
+	}
+}
+
 void AFFMenus::Refuse(const FString& Why)
 {
 	if (Widget)
@@ -323,22 +372,22 @@ void AFFMenus::SetSettings(const FFFMenusSettings& New)
 	{
 		Values->SetBoolField(TEXT("upside_down"), *Settings.UpsideDown);
 	}
-	for (const TPair<FString, double>& One : Own)
+	for (const FOwn& One : Owns)
 	{
-		const FOwn* Which = Algo::FindByPredicate(Owns, [&One](const FOwn& Its) { return One.Key == Its.Name; });
-		if (Which && Which->bOnOff)
+		const double* Value = Own.Find(One.Name);
+		if (Value && One.bOnOff)
 		{
-			Values->SetBoolField(One.Key, One.Value != 0.0);
+			Values->SetBoolField(One.Name, *Value != 0.0);
 		}
-		else
+		else if (Value)
 		{
-			Values->SetNumberField(One.Key, One.Value);
+			Values->SetNumberField(One.Name, *Value);
 		}
 	}
 	// The editor's window is not the game's to change.
-	if (const UGameUserSettings* Screen = GIsEditor ? nullptr : UGameUserSettings::GetGameUserSettings())
+	if (!GIsEditor)
 	{
-		const bool bFull = Screen->GetFullscreenMode() != EWindowMode::Windowed;
+		const bool bFull = IsFullScreen();
 		Values->SetBoolField(TEXT("fullscreen"), bFull);
 		if (!bFull)
 		{

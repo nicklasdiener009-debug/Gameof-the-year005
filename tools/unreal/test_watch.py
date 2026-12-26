@@ -4,6 +4,8 @@ import json
 import os
 import subprocess
 import sys
+import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -29,6 +31,9 @@ def place(tmp_path, monkeypatch):
     (source / "unreal").mkdir(parents=True)
     (source / "world").mkdir()
     (source / "unreal/make.py").write_text(MAKE)
+    (source / "world/unreal").mkdir()
+    for name in ("scans.py", "brook_files.py"):
+        (source / "world/unreal" / name).write_text("")
     (source / "world/build_map.py").write_text("import sys; open(sys.argv[1], 'wb').write(b'land')")
     (source / "world/map.json").write_text(json.dumps({"sha256": hashlib.sha256(b"land").hexdigest()}))
     subprocess.run(["git", "init", "-q", "-b", "main"], cwd=source, check=True)
@@ -152,3 +157,34 @@ def test_play_ends_the_round_and_starts_the_game(tmp_path):
     (work / "code/unreal/Content/Made/Maps/Yard.umap").write_bytes(b"x")
     assert play.play(work) == 0 and (work / "stop").exists()
     assert (work / "ran").read_text().split("\n")[:2] == ["library compile engine", "play engine"]
+
+
+def test_packaging_keeps_the_newest_two_builds(tmp_path, monkeypatch):
+    make = watch.unreal_make()
+    monkeypatch.setenv("FF_HOME", str(tmp_path))
+    monkeypatch.setattr(make, "SYSTEM", "Linux")
+    monkeypatch.setattr(make, "engine", lambda: tmp_path)
+    monkeypatch.setattr(make, "run", lambda *command: next(
+        Path(c.split("=", 1)[1]) for c in map(str, command) if c.startswith("-archivedirectory=")).mkdir(parents=True))
+    for name in ("20000101-000000-a", "20000102-000000-b"):
+        (tmp_path / "game" / name).mkdir(parents=True)
+    make.package()
+    left = sorted(f.name for f in (tmp_path / "game").iterdir())
+    assert len(left) == 2 and left[0] == "20000102-000000-b"
+
+
+def test_the_art_branch_fills_the_packs(place, tmp_path):
+    packed = tmp_path / "one.zip"
+    with zipfile.ZipFile(packed, "w") as inside:
+        inside.writestr("a.glb", "model")
+    data = packed.read_bytes()
+    source = place.source
+    for words in (["checkout", "-q", "--orphan", "art"], ["rm", "-rqf", "."]):
+        subprocess.run(["git", *words], cwd=source, check=True)
+    (source / "p0").write_bytes(data[:10])
+    (source / "p1").write_bytes(data[10:])
+    (source / "manifest").write_text(f"models-3 {hashlib.sha256(data).hexdigest()} p0 p1\n")
+    place.commit()
+    subprocess.run(["git", "checkout", "-q", "main"], cwd=source, check=True)
+    assert place.once() == 0
+    assert (place.work / "packs/art/models-3/a.glb").read_text() == "model"

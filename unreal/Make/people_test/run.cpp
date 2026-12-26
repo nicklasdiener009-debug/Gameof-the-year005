@@ -1,5 +1,5 @@
 // Lets the bodies of Source/FFPeople walk and work without the engine, and says how well they do. See test_people.py.
-//     run motion.bin read|walk|works|doings|steady|speeds|apron|idle|reach|climb|between|cost|fight PICTURES_A_SECOND
+//     run motion.bin read|walk|works|doings|steady|speeds|apron|idle|meets|talks|reach|climb|between|cost|fight PICTURES_A_SECOND
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -281,6 +281,113 @@ static int Stood(const Moves& M, float Rate)
 	return 0;
 }
 
+/// Somebody stands two metres off, a quarter turn less a little to the left, then behind; and once more while they walk past.
+static int Met(const Moves& M, float Rate)
+{
+	const auto Try = [&](float From, float Pace, float& At, float& Most, float& Fast)
+	{
+		Watch One(M, 7, Rate);
+		One.S.bMeets = true;
+		float Was = 0;
+		for (float T = 0; T < 60; T += One.S.Seconds)
+		{
+			One.S.EyesX = One.S.X + 2 * std::sin(From);
+			One.S.EyesZ = One.S.Z + 2 * std::cos(From);
+			One.S.EyesY = 1.4;
+			One.Go(Pace);
+			const Quat Is = One.Body.Now[M.KeyBone[Head]].R * M.Rest[M.KeyBone[Head]].R.Back();
+			const float Looks = YawOf(Is);
+			At += (std::abs(Looks - From) < 0.2f) * One.S.Seconds / 60;
+			Most = std::max(Most, std::abs(Looks));
+			Fast = T > 0 ? std::max(Fast, std::abs(Looks - Was) / One.S.Seconds) : 0;
+			Was = Looks;
+		}
+	};
+	float At = 0, Most = 0, Fast = 0, Walks = 0, WalksMost = 0, Never = 0, Behind = 0;
+	Try(1.0f, 0, At, Most, Fast);
+	Try(0.8f, 1.2f, Walks, WalksMost, Fast);
+	Try(3.0f, 0, Never, Behind, Fast);
+	std::printf("{\"at\": %f, \"most\": %f, \"fast\": %f, \"walks\": %f, \"behind\": %f}\n", At, Most, Fast, Walks, Behind);
+	return 0;
+}
+
+/// Speaks for ten seconds, listens for ten, then somebody comes. How far the hands go, how fast, and where they end up.
+static int Talked(const Moves& M, float Rate)
+{
+	Watch One(M, 7, Rate);
+	float Fast = 0, Speaks = 0, Rests = 9, High = 0, Nods = 0;
+	Vec Was[2];
+	for (float T = 0; T < 40; T += One.S.Seconds)
+	{
+		One.S.Talks = T < 10 ? 2 : T < 20 ? 1 : 0;
+		One.S.bMeets = T > 25;
+		One.S.EyesX = 0.5;
+		One.S.EyesZ = 3;
+		One.S.EyesY = 1.65;
+		One.Go(0);
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const Vec Is = One.Body.Now[M.Arm[Side][Wrist]].P;
+			if (T > 0) { Fast = std::max(Fast, (Is - Was[Side]).Length() / One.S.Seconds); }
+			Was[Side] = Is;
+			if (T > 2 && T < 10) { Speaks = std::max(Speaks, Is.Z); }
+			if (T > 12 && T < 20) { Rests = std::min(Rests, 1.2f - Is.Y); }
+			High = std::max(High, Is.Y);
+		}
+		const Vec Nose = One.Body.Now[M.KeyBone[Head]].R * M.Rest[M.KeyBone[Head]].R.Back() * Vec{0, 0, 1};
+		if (T > 10 && T < 20) { Nods = std::max(Nods, -Nose.Y); }
+	}
+	std::printf("{\"fast\": %f, \"speaks\": %f, \"rests\": %f, \"high\": %f, \"nods\": %f, \"limbs\": %f}\n", Fast, Speaks, Rests, High, Nods, One.Limbs);
+	return 0;
+}
+
+/// One gesture from its second second on, for three seconds. Where the hands and the head go; `FF_DRAW` in the environment writes
+/// every joint of every picture there.
+static int Gestured(const Moves& M, float Rate, uint32_t What)
+{
+	Watch One(M, 7, Rate);
+	std::FILE* Draw = std::getenv("FF_DRAW") ? std::fopen(std::getenv("FF_DRAW"), "w") : nullptr;
+	float Fast = 0, High[2] = {}, Ahead[2] = {}, Near = 9, Low = 9, Turns = 0, Back = 9;
+	Vec Was[2], Rest;
+	for (float T = 0; T < 8; T += One.S.Seconds)
+	{
+		const bool bOn = T >= 2 && T < 5;
+		One.S.Gesture = bOn ? Shows(What) : Shows::Nothing;
+		One.S.GestureFor = bOn ? T - 2 : 0;
+		One.Go(0);
+		const auto& Now = One.Body.Now;
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const Vec Is = Now[M.Arm[Side][Wrist]].P;
+			if (T > 0) { Fast = std::max(Fast, (Is - Was[Side]).Length() / One.S.Seconds); }
+			Was[Side] = Is;
+			if (bOn)
+			{
+				High[Side] = std::max(High[Side], Is.Y);
+				Ahead[Side] = std::max(Ahead[Side], Is.Z);
+			}
+		}
+		if (T < 1.9f) { Rest = Was[1]; }
+		if (bOn) { Near = std::min(Near, (Was[0] - Was[1]).Length()); }
+		const Quat Looks = Now[M.KeyBone[Head]].R * M.Rest[M.KeyBone[Head]].R.Back();
+		if (bOn)
+		{
+			Low = std::min(Low, (Looks * Vec{0, 0, 1}).Y);
+			Turns = std::max(Turns, std::abs(YawOf(Looks)));
+		}
+		if (T > 7.5f) { Back = (Was[1] - Rest).Length(); }
+		if (Draw)
+		{
+			for (size_t B = 1; B < Now.size(); ++B) { std::fprintf(Draw, "%f %d %f %f %f ", T, M.Bones[B].Parent, Now[B].P.X, Now[B].P.Y, Now[B].P.Z); }
+			std::fprintf(Draw, "\n");
+		}
+	}
+	if (Draw) { std::fclose(Draw); }
+	std::printf("{\"fast\": %f, \"high\": [%f, %f], \"ahead\": [%f, %f], \"near\": %f, \"low\": %f, \"turns\": %f, \"back\": %f, \"slide\": %f, \"limbs\": %f}\n",
+		Fast, High[0], High[1], Ahead[0], Ahead[1], Near, Low, Turns, Back, Watch::At(One.Slides, 1), One.Limbs);
+	return 0;
+}
+
 /// Hands at a machine 0.6 m ahead, 1.4 m wide and as high as the hips, then without one, then with one that is too far.
 static int Reached(const Moves& M, float Rate)
 {
@@ -532,6 +639,9 @@ int main(int Count, char** Args)
 	if (!std::strcmp(Args[2], "speeds")) { return Sped(M, Rate); }
 	if (!std::strcmp(Args[2], "apron")) { return Aproned(M, Rate); }
 	if (!std::strcmp(Args[2], "idle")) { return Stood(M, Rate); }
+	if (!std::strcmp(Args[2], "meets")) { return Met(M, Rate); }
+	if (!std::strcmp(Args[2], "talks")) { return Talked(M, Rate); }
+	if (!std::strncmp(Args[2], "gesture_", 8)) { return Gestured(M, Rate, uint32_t(std::atoi(Args[2] + 8))); }
 	if (!std::strcmp(Args[2], "reach")) { return Reached(M, Rate); }
 	if (!std::strcmp(Args[2], "climb")) { return Climbed(M, Rate); }
 	if (!std::strcmp(Args[2], "row")) { return Rowed(M, Rate); }

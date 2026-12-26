@@ -29,11 +29,8 @@ const fn range(name: &'static str, low: f64, high: f64, step: f64, unit: &'stati
     Knob { name, range: Some(Range { low, high, step, unit }) }
 }
 
-/// A range whose numbers have names: the word for 2 is this and ".2".
-const QUALITY: &str = "settings.quality";
-
 /// The headlines on the left with what stands under them.
-const KNOBS: [(&str, &[Knob]); 4] = [
+const KNOBS: [(&str, &[Knob]); 3] = [
     (
         "settings.look",
         &[
@@ -51,12 +48,10 @@ const KNOBS: [(&str, &[Knob]); 4] = [
             range("around", 0.0, 100.0, 5.0, "settings.percent"),
             range("interface", 0.0, 100.0, 5.0, "settings.percent"),
             range("music", 0.0, 100.0, 5.0, "settings.percent"),
+            range("voices", 0.0, 100.0, 5.0, "settings.percent"),
+            Knob { name: "voice_others", range: None },
+            range("subtitles", 0.0, 1.0, 1.0, "settings.on_off"),
         ],
-    ),
-    (
-        "settings.picture",
-        // -1 is what the game came with.
-        &[range("quality", -1.0, 2.0, 1.0, QUALITY), Knob { name: "fullscreen", range: None }],
     ),
     (
         "settings.calm",
@@ -68,8 +63,9 @@ const KNOBS: [(&str, &[Knob]); 4] = [
 ];
 
 /// Whose work is in the game, with the words their licences ask for.
-const CREDITS: [(&str, &str); 3] = [
+const CREDITS: [(&str, &str); 4] = [
     ("settings.credits.music", include_str!("../../../sound/data/instruments/NOTICE.txt")),
+    ("settings.credits.voices", include_str!("../../../voice/NOTICE.txt")),
     ("settings.credits.text", include_str!("../../art/AlegreyaSans-OFL.txt")),
     ("settings.credits.title", include_str!("../../art/GrenzeGotisch-OFL.txt")),
 ];
@@ -127,10 +123,14 @@ const KEYS: [(&str, &[&str]); 3] = [
             "weapon",
             "go_home",
             "call_horse",
+            "use_skill",
+            "photo",
             "bag",
             "map",
             "chat",
+            "talk",
             "ping",
+            "gestures",
             "planner",
             "blueprints",
             "contract",
@@ -165,34 +165,29 @@ pub fn show(
     }
     let w = kit.window(ui, &kit.say("settings.title"), vec2(1040.0, 690.0));
     let mut room = w.room;
-    let mut left = cut_left(&mut room, 430.0);
-    left.max.x -= 14.0;
-    room.min.x += 14.0;
+    // Three columns, so that nothing to set is below the edge: looks and picture, sound, keys.
+    let part = (room.width() - 2.0 * 24.0) / 3.0;
+    let mut left = cut_left(&mut room, 2.0 * part + 24.0);
+    room.min.x += 24.0;
     let mut foot = cut_bottom(&mut left, 38.0);
     let row = if online { cut_bottom(&mut left, 38.0) } else { Rect::NOTHING };
-    foot.max.x = foot.min.x + 190.0;
+    foot.max.x = foot.min.x + part;
+    let first = cut_left(&mut left, part);
+    left.min.x += 24.0;
     let mut next = if w.closed { Next::Close } else { Next::Stay };
-    scrolled(ui, left, "knobs", |ui| {
+    scrolled(ui, first, "knobs", |ui| {
         if picture::has(values) {
             if kit.button(ui, &kit.say("settings.graphics"), Kind::Plain, true, vec2(190.0, 34.0)).clicked() {
                 ui.data_mut(|d| d.insert_temp(graphics, true));
             }
             ui.add_space(6.0);
         }
-        for (headline, knobs) in KNOBS {
-            if !knobs.iter().any(|k| values.contains_key(k.name)) {
-                continue;
-            }
-            kit.heading(ui, &kit.say(headline));
-            ui.spacing_mut().item_spacing.y = 2.0;
-            for knob in knobs {
-                let Some(now) = values.get_mut(knob.name) else { continue };
-                if turn(ui, kit, knob, now) {
-                    next = Next::Want(Want::Set { what: knob.name.into(), to: now.clone() });
-                }
-            }
-            ui.add_space(10.0);
+        for group in [0, 2] {
+            knob_group(ui, kit, &KNOBS[group], values, &mut next);
         }
+    });
+    scrolled(ui, left, "sound", |ui| {
+        knob_group(ui, kit, &KNOBS[1], values, &mut next);
         if kit.button(ui, &kit.say("settings.credits"), Kind::Plain, true, vec2(190.0, 34.0)).clicked() {
             ui.data_mut(|d| d.insert_temp(open, true));
         }
@@ -201,7 +196,7 @@ pub fn show(
         next = Next::Want(Want::Leave);
     }
     if online {
-        let home = Rect::from_min_max(pos2(foot.right() + 14.0, foot.top()), pos2(row.right(), foot.bottom()));
+        let home = Rect::from_min_max(pos2(foot.right() + 24.0, foot.top()), pos2(row.right(), foot.bottom()));
         if kit.button_at(ui, home, &kit.say("settings.home"), Kind::Plain, true).clicked() {
             next = Next::Want(Want::Home);
         }
@@ -210,14 +205,13 @@ pub fn show(
         }
     }
     if !names.is_empty() {
-        let foot = cut_bottom(&mut room, 38.0);
-        let usual = Rect::from_min_size(foot.min, vec2(190.0, 38.0));
+        let usual = cut_bottom(&mut room, 38.0);
+        let hint = kit.say(if waiting.is_some() { "settings.keep_key" } else { "settings.change_key" });
+        let under = cut_bottom(&mut room, 28.0);
+        kit.write_in(ui.painter(), under.min + vec2(0.0, 6.0), under.width(), &hint, SMALL, SOFT, Weight::Regular);
         if kit.button_at(ui, usual, &kit.say("settings.usual_keys"), Kind::Plain, true).clicked() {
             next = Next::Want(Want::UsualKeys);
         }
-        let hint = kit.say(if waiting.is_some() { "settings.keep_key" } else { "settings.change_key" });
-        let at = usual.right_center() + vec2(16.0, 0.0);
-        kit.write(ui.painter(), at, Align2::LEFT_CENTER, &hint, SMALL, SOFT, Weight::Regular);
     }
     scrolled(ui, room, "keys", |ui| {
         for (headline, actions) in KEYS {
@@ -237,6 +231,23 @@ pub fn show(
         }
     });
     next
+}
+
+/// A headline with its knobs, or nothing if none of them is passed in.
+fn knob_group(ui: &mut Ui, kit: &Kit, group: &(&str, &[Knob]), values: &mut Map<String, Value>, next: &mut Next) {
+    let (headline, knobs) = group;
+    if !knobs.iter().any(|k| values.contains_key(k.name)) {
+        return;
+    }
+    kit.heading(ui, &kit.say(headline));
+    ui.spacing_mut().item_spacing.y = 2.0;
+    for knob in *knobs {
+        let Some(now) = values.get_mut(knob.name) else { continue };
+        if turn(ui, kit, knob, now) {
+            *next = Next::Want(Want::Set { what: knob.name.into(), to: now.clone() });
+        }
+    }
+    ui.add_space(10.0);
 }
 
 /// One action with what is written on its key. Says whether the player wants another key for it.
@@ -299,8 +310,10 @@ fn turn(ui: &mut Ui, kit: &Kit, knob: &Knob, now: &mut Value) -> bool {
     let p = ui.painter();
     let near = r.hovered() || r.has_focus() || r.is_pointer_button_down_on();
     kit.write(p, on.min + vec2(0.0, 12.0), Align2::LEFT_CENTER, &words, BODY, TEXT, Weight::Regular);
-    let number = if range.unit == QUALITY {
-        kit.say(&format!("{QUALITY}.{}", new as i64))
+    // Numbers with a name of their own, such as the kinds of quality.
+    let named = format!("{}.{}", range.unit, new as i64);
+    let number = if kit.words.knows(&named) {
+        kit.say(&named)
     } else {
         kit.words.with(range.unit, &[("n", &kit.words.number(new, 0))])
     };

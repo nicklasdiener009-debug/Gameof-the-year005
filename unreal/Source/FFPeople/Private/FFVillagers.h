@@ -97,6 +97,13 @@ namespace FFVillage
 		{5, 2, {{-8, -20.5}, {-4, -10}, {-2.51, -1.45}, {-10, -12}, {-13, -23.9}}},
 		{3, 1, {{14, 24}, {2.51, -1.45}, {12, 28.4}}},
 	};
+	/// In the evening one speaks for some breaths, then another: 2 for who speaks now, 1 for who listens.
+	inline int Talks(uint32_t Place, int Count, int Who, double Time)
+	{
+		const double Turn = std::floor(Time / 4.3);
+		return int(FFAnimal::Chance(Place, uint32_t(int64_t(Turn)), 50) * Count) == Who ? 2 : 1;
+	}
+
 	/// Not for the last of a place.
 	inline const Evening& EveningOf(Kinds Is, int Index) { return Is == Kinds::Town ? TownEvenings[Index] : VillageEvenings[Index]; }
 	static_assert(sizeof(VillageEvenings) / sizeof(Evening) + 1 == sizeof(VillageRounds) / sizeof(Round));
@@ -122,6 +129,7 @@ namespace FFVillage
 		double Since;   // the clock when that began
 		bool bWalks;
 		bool bGone = false; // no way there: not to be seen on this leg
+		bool bTalks = false; // stands with the others in the evening
 	};
 
 	/// Nothing built: straight there.
@@ -167,6 +175,52 @@ namespace FFVillage
 
 	/// Seconds to get up to speed, and to turn to where one goes next.
 	constexpr double Ramp = 0.5, Turns = 1.2;
+
+	/// What they wear over their shirts, in the order of the models that AFFPeople loads.
+	enum class Folk : int { Hat, Straw, Headcloth, Coif, Hood, Cape, Shawl, Kirtle, Basket, Bundle, Hair, Bun, Beard, LongBeard, Tunic, Many };
+	enum class Face : int { Man, Woman, Old, Many };
+	/// Dyes of wool and linen; after them come the colours of hair.
+	constexpr int Dyes = 8, Hairs = 5;
+	struct Clothes
+	{
+		int Head, Back, Hips; // a `Folk`; the back may have nothing, -1
+		int Chin;             // a beard, or -1
+		Face Looks;           // whose head and body
+		int Dye[4];           // of each of them
+		double Tall, Wide;    // against the worker
+		uint32_t Skin;        // as in `FfBody.look`
+	};
+
+	inline Clothes ClothesOf(uint32_t Place, uint32_t Who)
+	{
+		constexpr int Heads[] = {int(Folk::Hat), int(Folk::Headcloth), int(Folk::Hair), int(Folk::Hood), int(Folk::Bun), int(Folk::Straw), int(Folk::Coif), int(Folk::Hair)};
+		constexpr int Backs[] = {-1, int(Folk::Cape), int(Folk::Basket), int(Folk::Shawl), int(Folk::Bundle)};
+		Clothes Is;
+		// Eight and five have no common part, so nobody of one place is like another before the forty-first.
+		Is.Head = Heads[(Place + Who) % 8];
+		Is.Back = Backs[(Place * 3 + Who) % 5];
+		if (Is.Head == int(Folk::Hood) && Is.Back != int(Folk::Bundle)) { Is.Back = -1; }
+		const bool bWoman = Is.Head == int(Folk::Headcloth) || Is.Head == int(Folk::Coif) || Is.Head == int(Folk::Bun) || (Is.Head == int(Folk::Hood) && Who % 2);
+		Is.Hips = int(bWoman ? Folk::Kirtle : Folk::Tunic);
+		constexpr int Chins[] = {int(Folk::Beard), -1, int(Folk::LongBeard)};
+		Is.Chin = bWoman ? -1 : Chins[(Place + Who + Who / 3) % 3];
+		// The long beard is made for the old man; hats have the hair of a young one.
+		const bool bHair = Is.Head == int(Folk::Hair), bHat = Is.Head == int(Folk::Hat) || Is.Head == int(Folk::Straw);
+		Is.Chin = Is.Chin == int(Folk::LongBeard) && bHat ? int(Folk::Beard) : Is.Chin;
+		Is.Looks = bWoman ? Face::Woman : Is.Chin == int(Folk::LongBeard) ? Face::Old : Face::Man;
+		// Only the old are grey, and hair and beard are of one colour.
+		constexpr int Grey = Hairs - 1;
+		const int Hair = Dyes + (Is.Looks == Face::Old ? Grey : bHat ? 0 : int((Place + Who / 3) % Grey));
+		Is.Dye[0] = bHair || Is.Head == int(Folk::Bun) ? Hair : int((Place + Who + Who / 8 * 3) % Dyes);
+		Is.Dye[1] = int((Place + Who * 3 + 2) % Dyes);
+		Is.Dye[2] = int((Place * 5 + Who * 5 + 5) % Dyes);
+		Is.Dye[3] = Hair;
+		Is.Tall = (bWoman ? 0.91 : 0.95) + 0.09 * FFAnimal::Chance(Place, Who, 40);
+		Is.Wide = (bWoman ? 0.93 : 0.95) + 0.10 * FFAnimal::Chance(Place, Who, 41);
+		constexpr uint32_t Skins[] = {0, 1, 0, 2, 0, 0, 3};
+		Is.Skin = Skins[(Place * 2 + Who) % 7];
+		return Is;
+	}
 
 	inline double SpeedOf(uint32_t Place, uint32_t Who) { return 0.9 + 0.4 * FFAnimal::Chance(Place, Who, 1); }
 
@@ -360,7 +414,7 @@ namespace FFVillage
 			// Looking now at this one, now at that one.
 			const double Calm = FFAnimal::Smooth(Comes, Comes + 4.0, Time) * (1.0 - FFAnimal::Smooth(Goes - 4.0, Goes, Time));
 			const double Look = 0.5 * std::sin(Time * 0.37 + Who * 2.1) * std::sin(Time * 0.11 + Who) * Calm;
-			return {There.back().East, There.back().North, Middle + Look, Busy::Nothing, Comes, false};
+			return {There.back().East, There.back().North, Middle + Look, Busy::Nothing, Comes, false, false, true};
 		}
 		if (Time < Goes + Lasts(Home))
 		{

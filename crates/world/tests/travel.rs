@@ -1,6 +1,6 @@
 mod common;
 use common::*;
-use ff_api::{Command, PlayerCommand, PlayerId, Refusal, ServerCommand::*};
+use ff_api::{Command, PlayerCommand, PlayerId, Refusal, ServerCommand::*, Stack};
 use ff_base::{Wire, STEPS_PER_TICK};
 use ff_world::World;
 
@@ -87,7 +87,7 @@ fn round_admission_exit_and_disconnect() {
     let group = vec![arrival(a, 1), arrival(b, 2)];
     replay(w, server(Admit { group })).unwrap();
     // what lies in the pocket can be worn, and is no piece: it stays goods
-    replay(w, player(a, PlayerCommand::Equip { gear: [0, 3, 0, 0] })).unwrap();
+    replay(w, player(a, PlayerCommand::Equip { gear: [ff_combat::FISTS, 3, 0, 0] })).unwrap();
     assert_eq!((w.fights().gear(a).armour, w.pieces(a).len()), ([3, 0, 0], 0));
     assert_eq!(w.players().get(a).unwrap().bag.count(helm), 1);
     assert!(replay(w, player(a, PlayerCommand::StopCrafting {})).is_err());
@@ -157,11 +157,15 @@ fn the_pack_places_players_and_loot() {
     replay(w, server(Admit { group: vec![Arrival { player, trip, goods: Default::default() }] })).unwrap();
     assert_eq!(w.players().get(player).unwrap().pos, pos);
     assert_eq!(w.guard_spots().count(), 1);
-    let (entity, _, stack) = w.chests().next().unwrap();
+    let inside: Vec<_> = w.chests(player, u64::MAX).map(|(id, _, stack)| (id, stack)).collect();
+    let (entity, stack) = inside[0];
     let take =
         Command::Player { player, command: PlayerCommand::Take { entity, item: stack.item, amount: stack.amount } };
     replay(w, take.clone()).unwrap();
     assert!(replay(w, take).is_err());
-    assert_eq!(w.chests().count(), 0);
+    for &(entity, Stack { item, amount }) in &inside[1..] {
+        replay(w, Command::Player { player, command: PlayerCommand::Take { entity, item, amount } }).unwrap();
+    }
+    assert_eq!(w.chests(player, u64::MAX).count(), 0);
     assert_eq!(w.players().get(player).unwrap().bag.count(stack.item), stack.amount);
 }

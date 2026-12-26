@@ -9,6 +9,7 @@ import os
 
 import unreal
 
+import breeze
 import land_numbers as numbers
 from common import ASSETS, PROJECT, bring, create, fail, fresh, picture, save, variant
 from graph import Graph
@@ -24,7 +25,7 @@ REACH = {"grass_medium_01": 60, "grass_medium_02": 110, "fern_02": 90, "celandin
 FILLED = ("grass", "celandine", "nettle")
 SHADOWLESS = ("grass", "celandine", "fallen_leaf", "bark_debris")
 # The same for the plants of FFGrowth.h.
-UNSHADED = ("turf", "turf_high", "celandine", "blossom", "pebble", "wool", "spring", "seep", "tuft", "grit", "straw", "chips", "mushroom", "daisy", "molehill", "feathers", "nest", "roots", "rope", "scrap", "hoofprints", "litter", "weed", "rut")
+UNSHADED = ("turf", "turf_high", "celandine", "blossom", "pebble", "wool", "spring", "seep", "tuft", "grit", "straw", "chips", "mushroom", "daisy", "molehill", "feathers", "nest", "roots", "rope", "scrap", "hoofprints", "litter", "weed", "rut", *numbers.FLIES)
 # Which layer shows: the higher one wins, so that stones stand out of mud instead of fading.
 BLEND = """
 float4 far = lerp(float4(0, 0, 1, 1), float4(More, Warm), Full);
@@ -55,6 +56,8 @@ float wide = .5 + .25 * sin(q.x * .37 + 2 * sin(q.y * .23)) + .25 * sin(q.y * .4
 c *= lerp(lerp(float3(.74, .76, .72), float3(1.18, 1.13, 1.04), wide), float3(1, 1, 1), Full * .6);
 // Where the blades end, the ground takes over the colour that they gave the meadow.
 c *= lerp(float3(1, 1, 1), float3(MEADOW), Full * green * smoothstep(3000, 11000, Far));
+// Gusts roll over it as light and shade, as far as one sees (breeze.py).
+GUSTc *= 1 + SHEEN * Full * green * blows * (gust - .4);
 // The seasons: the meadow dries and turns, then snow lies where it is flat enough, patchy while it comes and goes.
 float grey = dot(c, float3(.3, .6, .1));
 c = lerp(c, grey * float3(DRY), Dry * green * (.55 + .45 * wide));
@@ -90,20 +93,39 @@ return normalize(float3(-slope * saturate(1.2 - Far / 6000), 1));
 """
 
 
-def year(g):
-    """The season and the rain on the land: dried, turned, snow, wet, 0 to 1. FFLand sets them as the game goes."""
+SCALARS = ("Dry", "Turned", "Snow", "Wet", "Night", "Rain")
+
+
+def year(g, *names):
+    """The season, the weather and the night on the land, 0 to 1, and the wind (Blow, see breeze.py). FFLand sets them as the
+    game goes. Without names: the season and how wet the ground is."""
     path = TO + "/Year"
     made = ASSETS.load_asset(path) if ASSETS.does_asset_exist(path) else None
     if not made:
         made = create("Year", TO, unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
-        all_four = []
-        for name in ("Dry", "Turned", "Snow", "Wet"):
+        every = []
+        for name in SCALARS:
             one = unreal.CollectionScalarParameter()
             one.set_editor_property("parameter_name", name)
             one.set_editor_property("default_value", 0.0)
-            all_four.append(one)
-        made.set_editor_property("scalar_parameters", all_four)
-    return {name: g.node("CollectionParameter", collection=made, parameter_name=name) for name in ("Dry", "Turned", "Snow", "Wet")}
+            every.append(one)
+        made.set_editor_property("scalar_parameters", every)
+        blow = unreal.CollectionVectorParameter()
+        blow.set_editor_property("parameter_name", "Blow")
+        blow.set_editor_property("default_value", unreal.LinearColor(*numbers.BLOW))
+        made.set_editor_property("vector_parameters", [blow])
+    return {name: g.node("CollectionParameter", collection=made, parameter_name=name) for name in names or SCALARS[:4]}
+
+
+def moved(g, text, most, **sources):
+    """Lets the wind or its own wings move what the material is on: `text` of breeze.py. `most`: cm it can get away."""
+    g.owner.set_editor_property("max_world_position_offset_displacement", float(most))
+    place = g.node("LocalPosition", included_offsets=unreal.PositionIncludedOffsets.EXCLUDE_OFFSETS, local_origin=unreal.LocalPositionOrigin.INSTANCE)
+    return g.code(text, {"L": place, "Time": g.node("Time"), **sources}, name="moved")
+
+
+def windy(g, text, most):
+    g.end(moved(g, text, most + breeze.PART, P=g.node("WorldPosition"), Eye=g.node("CameraPositionWS"), **year(g, "Blow")), "WORLD_POSITION_OFFSET")
 
 
 def turning(g, colour, kind):
@@ -124,15 +146,20 @@ def snowed(g, colour, kind, low=.45, high=.85):
                   {"C": colour, "Snow": year(g)["Snow"], "N": g.node("VertexNormalWS")}, name="snow")
 
 
+def kept(picture_):
+    """Keeps thin leaves from vanishing at a distance."""
+    picture_.set_editor_property("do_scale_mips_for_alpha_coverage", True)
+    picture_.set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, .4))
+    return picture_
+
+
 def pictures(name, cut=False):
     at, to = os.path.join(FROM, "pictures"), TO + "/Pictures"
     colour = next(os.path.join(at, f"{name}_colour.{end}") for end in ("png", "jpg") if os.path.exists(os.path.join(at, f"{name}_colour.{end}")))
     got = {"colour": picture(colour, to), "normal": picture(os.path.join(at, f"{name}_normal.jpg"), to, "normal"),
            "arm": picture(os.path.join(at, f"{name}_arm.jpg"), to, "data")}
     if cut:
-        # Keeps thin leaves from vanishing at a distance.
-        got["colour"].set_editor_property("do_scale_mips_for_alpha_coverage", True)
-        got["colour"].set_editor_property("alpha_coverage_thresholds", unreal.Vector4(0, 0, 0, .4))
+        kept(got["colour"])
     return got
 
 
@@ -174,6 +201,7 @@ def scan(name, start, plant, cut):
         g.end((colour, "A"), "OPACITY_MASK")
     if plant:
         leafy(g, c, .5)
+        windy(g, breeze.bend(numbers.STIFF[name]), 40)
     return g.done()
 
 
@@ -190,14 +218,17 @@ def grass(start):
     root, tip, high, much, hue = numbers.GRASS
     c = g.code(f"""float grey = dot(C, float3(.3, .6, .1)) / Middle;
 float3 own = lerp(float3(1, 1, 1), C / max(dot(C, float3(.3, .6, .1)), .01), {hue});
-return lerp(float3{root}, float3{tip}, smoothstep(0, {high}, P.z)) * own * lerp(1, min(grey, 2), {much}) * Own;""",
-               {"C": (sample(g, "colour", start["colour"], KINDS.SAMPLERTYPE_COLOR), "RGB"), "P": place, "Own": own, "Middle": g.scalar("Middle", .11)}, name="grass")
+float up = smoothstep(0, {high}, L.z);
+{breeze.GUST}// Where a gust lays it down, a meadow shows the pale side of its blades.
+return lerp(float3{root}, float3{tip}, up) * own * lerp(1, min(grey, 2), {much}) * Own * (1 + {breeze.SHEEN} * (.3 + .7 * up) * blows * (gust - .4));""",
+               {"P": g.node("WorldPosition"), **year(g, "Blow"), "C": (sample(g, "colour", start["colour"], KINDS.SAMPLERTYPE_COLOR), "RGB"), "L": place, "Own": own, "Middle": g.scalar("Middle", .11)}, name="grass")
     c = turning(g, c, "turf")
     g.end(snowed(g, c, "turf", -.5, .8), "BASE_COLOR")
     g.end(g.code("return normalize(N * .35 + float3(0, 0, 1));", {"N": g.node("VertexNormalWS")}, name="as the meadow"), "NORMAL")
     g.end(g.node("Constant", r=.8), "ROUGHNESS")
     g.end(g.node("Constant", r=.03), "SPECULAR")
     leafy(g, c, .4)
+    windy(g, breeze.bend(numbers.STIFF["M_Grass"]), 40)
     return g.done()
 
 
@@ -207,8 +238,10 @@ def leafy(g, colour, much):
     g.end(g.of("Multiply", colour, g.node("Constant3Vector", constant=unreal.LinearColor(1.6 * much, 1.7 * much, .8 * much, 1))), "SUBSURFACE_COLOR")
 
 
-def tones(name, part, leaf):
-    """Leaves of our own: each corner has a tone between the colours of `part`, each copy a tint."""
+def tones(name, part, leaf, cut=False):
+    """Leaves of our own: each corner has a tone between the colours of `part`, each copy a tint. Those of trees tremble,
+    herbs bend; how far away that ends says land_numbers.SWAY. `cut`: `leaf` is a picture of leafy branches
+    (sprays.py), its colour how light they are."""
     stops, pictured, much = numbers.TONES[part]
     g = Graph(name, TO)
     g.owner.set_editor_property("used_with_instanced_static_meshes", True)
@@ -217,16 +250,51 @@ def tones(name, part, leaf):
     for (a, _), (b, colour) in zip(stops, stops[1:]):
         text += f"c = lerp(c, float3{colour}, smoothstep({a}, {b}, Paint.r));\n"
     sources = {"Paint": paint(g), "Own": g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))}
-    if pictured:
+    if cut:
+        g.owner.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        g.owner.set_editor_property("opacity_mask_clip_value", .4)
+        shown = sample(g, "leaf", leaf, KINDS.SAMPLERTYPE_COLOR)
+        g.end((shown, "A"), "OPACITY_MASK")
+        sources["Leaf"] = (shown, "RGB")
+        text += f"c *= Leaf * {numbers.SPRAY_LIGHT};\n"
+    elif pictured:
         sources["Leaf"] = (sample(g, "leaf", leaf, KINDS.SAMPLERTYPE_COLOR), "RGB")
         text += "c *= Leaf + .35;\n"
-    low = numbers.LOW.get(part, .75)
+    low = numbers.SPRAY_LOW if cut else numbers.LOW.get(part, .75)
     c = g.code(text + f"return c * Own * lerp({low}, 1, Paint.g);", sources, name=name)
     c = turning(g, c, part)
     g.end(snowed(g, c, part, -.5, .8), "BASE_COLOR")
     g.end(g.node("Constant", r=.55), "ROUGHNESS")
     g.end(g.node("Constant", r=.25), "SPECULAR")
     leafy(g, c, much)
+    if cut:
+        # A strip is lit as the round crown it is part of, from both its sides; the engine would turn its back the other way.
+        g.end(g.code("return float3(0, 0, Side);", {"Side": g.node("TwoSidedSign")}, name="both sides"), "NORMAL")
+    if part != "Dead":
+        windy(g, breeze.bend(numbers.STIFF[name]) if part == "Herb" else breeze.LEAF, 40 if part == "Herb" else 9)
+    return g.done()
+
+
+def flyer(kind):
+    """A small animal in the air. Its way, its wings and when it is out are in breeze.py; its colours are those of the herbs."""
+    g = Graph("M_" + kind, TO)
+    g.owner.set_editor_property("used_with_instanced_static_meshes", True)
+    g.owner.set_editor_property("two_sided", True)
+    corner, own = paint(g), g.node("PerInstanceCustomData3Vector", data_index=0, const_default_value=unreal.LinearColor(1, 1, 1, 1))
+    more = {"P": g.node("WorldPosition"), "Eye": g.node("CameraPositionWS")} if kind == "Firefly" else {}
+    offset = moved(g, breeze.fly(kind), 300, Paint=corner, Own=own, **year(g, "Night", "Rain", "Snow"), **more)
+    g.end(g.of("Transform", offset, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE,
+               transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD), "WORLD_POSITION_OFFSET")
+    if kind == "Firefly":
+        g.owner.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+        g.end(g.node("Constant3Vector", constant=unreal.LinearColor(*breeze.GLOW, 1)), "EMISSIVE_COLOR")
+        return g.done()
+    text = f"float3 c = float3{numbers.HERBS[0]};\n" + "".join(
+        f"c = lerp(c, float3{colour}, smoothstep({k / 11}, {(k + 1) / 11}, Paint.r));\n" for k, colour in enumerate(numbers.HERBS[1:]))
+    c = g.code(text + "return c * Paint.g * 1.5;", {"Paint": corner}, name=kind)
+    g.end(c, "BASE_COLOR")
+    g.end(g.node("Constant", r=.6), "ROUGHNESS")
+    leafy(g, c, .5)
     return g.done()
 
 
@@ -328,7 +396,7 @@ def soil(names):
     g.owner.set_editor_property("used_with_nanite", True)
     place = g.node("WorldPosition")
     sources = {"P": place, "Mask": paint(g), "More": g.coordinate(1), "Warm": g.coordinate(2), "Blue": g.coordinate(3), "Full": g.scalar("Full", 1.0),
-               "Far": g.node("PixelDepth"), "Level": g.node("VertexNormalWS"), **year(g)}
+               "Far": g.node("PixelDepth"), "Level": g.node("VertexNormalWS"), **year(g), **year(g, "Blow")}
     for k, (name, (size, tint, turn, _)) in enumerate(zip(names, numbers.SOIL)):
         at = os.path.join(FROM, f"pictures/soil_{name}")
         colour, relief = picture(at + "_a.jpg", TO + "/Pictures"), picture(at + "_b.jpg", TO + "/Pictures", "data")
@@ -340,6 +408,7 @@ def soil(names):
         sources[f"B{k}"] = g.code(f"float s, c; sincos({turn}, s, c); float2 n = N.xy * 2 - 1; return float3(c * n.x + s * n.y, -s * n.x + c * n.y, N.z);",
                                   {"N": (sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, at), "RGB")}, name="relief")
     text = BLEND.replace("ROUGH", ", ".join(str(one[3]) for one in numbers.SOIL)).replace("DAMP", ", ".join(map(str, numbers.DAMP))).replace("MEADOW", ", ".join(map(str, numbers.MEADOW)))
+    text = text.replace("GUST", breeze.GUST).replace("SHEEN", str(breeze.SHEEN))
     for word, value in (("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
         text = text.replace(f"float3({word})", f"float3{value}")
     look = g.code(text, sources, outs=("Rough", "Side", "Up", "Gloss"), name="soil")
@@ -462,9 +531,10 @@ def land_looks(shapes, growth, ground, water_, plain, shades, stone_, timber):
     factory.set_editor_property("data_asset_class", unreal.FFLandLooks)
     looks = create("Looks", TO, unreal.FFLandLooks, factory)
     follows = [None, "leaf", "needle", "rock"]
-    things = {sort: filled(unreal.FFLandLook, shapes=[shapes[name] for name in names], size=size, sunk=sunk, follows=follows.index(what))
+    things = {sort: filled(unreal.FFLandLook, shapes=[shapes[name] for name in names], size=size, sunk=sunk, follows=follows.index(what), sway=numbers.SWAY.get(sort, 0))
               for sort, (names, size, sunk, what) in numbers.LAND.items()}
-    plants = {plant: filled(unreal.FFGrowthLook, shapes=[shapes[name] for name in names], shadow=plant not in UNSHADED) for plant, names in growth.items()}
+    plants = {plant: filled(unreal.FFGrowthLook, shapes=[shapes[name] for name in names], shadow=plant not in UNSHADED, sway=numbers.SWAY.get(plant, 0), flies=plant in numbers.FLIES)
+              for plant, names in growth.items()}
     for key, value in {"ground": ground, "water": water_, "plain_water": plain, "shades": shades, "stone": stone_, "timber": timber, "things": things, "growth": plants}.items():
         looks.set_editor_property(key, value)
 
@@ -498,6 +568,10 @@ def make():
     leaf = picture(FROM + "/pictures/leaf.png", TO + "/Pictures")
     for part, name in {"Leaf": "M_OakLeaf", "Gold": "M_BirchLeaf", "Needle": "M_Needle", "Beard": "M_Beard", "Dead": "M_DeadLeaf", "Herb": "M_Herb"}.items():
         looks[part] = tones(name, part, leaf)
+    for part, (base, kind) in numbers.SPRAYS.items():
+        looks[part] = tones("M_" + part, base, kept(picture(f"{FROM}/pictures/spray_{kind}.png", TO + "/Pictures")), True)
+    for kind in numbers.FLIES.values():
+        looks[kind] = flyer(kind)
     looks["Guild"] = stone(taken.setdefault(about["stone"], pictures(about["stone"])), picture(f"{FROM}/pictures/{about['stone']}_height.png", TO + "/Pictures", "data"))
     cards, parent = {}, None
     for name in about["cards"]:
@@ -510,7 +584,7 @@ def make():
     def dressed(name, mesh):
         for i, slot in enumerate(mesh.get_editor_property("static_materials")):
             called = f"{slot.get_editor_property('material_slot_name')} {slot.get_editor_property('imported_material_slot_name')}"
-            part = next((p for p in ("Card", "Scan", "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water") if p in called), None) or fail(f"{name}: unknown part {called}")
+            part = next((p for p in ("Card", "Scan", *numbers.SPRAYS, "Bark", "Pine", "Birch", "Gold", "Tar", "Well", "Ore", "Leaf", "Needle", "Beard", "Herb", "Guild", "Dead", "Soil", "Water", *numbers.FLIES.values()) if p in called), None) or fail(f"{name}: unknown part {called}")
             tree = name.rsplit("_far", 1)[0]
             mesh.set_material(i, cards[tree] if part == "Card" else looks[about["scans"][name] if part == "Scan" else part])
         return mesh
@@ -520,13 +594,14 @@ def make():
     cut_out = lambda name: about["scans"].get(name) in about["cut"] and not about["scans"][name].startswith(FILLED)
     lighter = [f"{name}_far{k}" for name, many in about["steps"].items() for k in range(1, len(many))]
     for name in [*about["shapes"], *lighter, "ground", "far", "water"]:
+        # Nanite leaves out what it thinks is out of sight, and an insect is far from the foot of its shape.
         # Loose leaves are what Nanite simplifies worst, so trees with steps of their own go without it.
-        mesh = shapes[name] = dressed(name, shape(name, name not in ("water", *about["steps"], *lighter) and not cut_out(name)))
+        mesh = shapes[name] = dressed(name, shape(name, name not in ("water", *(one for kind in numbers.FLIES for one in about["growth"][kind]), *about["steps"], *lighter) and not cut_out(name)))
         unreal.log(f"Brook: {name}, {mesh.get_num_triangles(0)} triangles")
     for name, many in about["steps"].items():
-        steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"], name in about["cards"])
+        steps(shapes[name], [shapes[f"{name}_far{k}"] for k in range(1, len(many))], about["from"][:len(many)], name in about["cards"])
     # Nobody sees how a shadow is simplified, and shadows of shapes without Nanite are the dearest.
-    shades = {shapes[name]: dressed(name, shape(f"{name}_far2", True, "Shades")) for name in about["steps"]}
+    shades = {shapes[name]: dressed(name, shape(f"{name}_shade", True, "Shades")) for name in about["steps"]}
     plain = plain_water(numbers.POOL)
     land_looks(shapes, about["growth"], ground, looks["Water"], plain, shades,
                box_look("M_BoxStone", taken[about["stone"]], 2.4), box_look("M_BoxTimber", taken[about["bark"]["Bark"]], 1.6))

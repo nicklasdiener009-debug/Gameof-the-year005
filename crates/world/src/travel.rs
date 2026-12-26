@@ -108,6 +108,7 @@ impl World {
         self.left.remove(&player);
         self.players.put_away(player);
         *self.players.bag_mut(player).expect("known player") = empty;
+        self.learners.entry(player).or_default().left = self.step;
         Ok(())
     }
 
@@ -117,7 +118,10 @@ impl World {
         }
         let Some(t) = &mut self.travel else { return Ok(()) };
         let Some((id, away)) = t.trips.travellers().find(|(_, a)| a.trip == trip) else { return Ok(()) };
-        let sent = away.goods.clone();
+        let (sent, mut goods) = (away.goods.clone(), goods.clone());
+        self.read_drawings(id, &mut goods);
+        let goods = &goods;
+        let Some(t) = &mut self.travel else { return Ok(()) };
         let fits = |total: &Goods, extra: &Goods| {
             extra.iter().all(|(i, n)| total.get(i).copied().unwrap_or_default().checked_add(*n).is_some())
         };
@@ -146,6 +150,7 @@ impl World {
         if let Some(team) = raid.and_then(|_| self.players.get(id)).map(|p| p.team) {
             self.report_gain(team, gain);
         }
+        self.practise_trip(id);
         self.collect_returns();
         Ok(())
     }

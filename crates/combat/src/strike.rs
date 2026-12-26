@@ -570,7 +570,7 @@ pub fn damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
     let open = if struck.is_open() { k.open_pct } else { 100 };
     let stab = if by.stab { k.stab_pct } else { 100 };
     let plain = r.weapon(by).full_damage * r.part_pct[part] / 100 * open / 100 * stab * r.lets(by, struck, part) / 100;
-    let mut more = if by.gear.fine { r.fine_pct } else { 100 };
+    let mut more = r.harm_pct(by);
     if r.grabs(by, by.stab) {
         more = more * r.grab.harm_pct / 100;
     }
@@ -581,6 +581,8 @@ pub fn damage(r: &Rules, by: &Fighter, struck: &Fighter, part: usize) -> i64 {
     // never turns a blow into one that takes more than 45 percent of a life
     (plain * more / 100).min(plain.max(r.life * 45))
 }
+/// What is left of the life of one who is spared: the last point.
+const SPARED: i64 = 1000;
 /// Server only: takes life, wears down the part that was hit, pushes the body. Returns true if this killed.
 /// Death comes only from the whole life running out, so no single place on the body is deadly by itself.
 pub fn wound(r: &Rules, f: &mut Fighter, part: usize, damage: i64, d: V3) -> bool {
@@ -589,6 +591,9 @@ pub fn wound(r: &Rules, f: &mut Fighter, part: usize, damage: i64, d: V3) -> boo
     }
     f.health[part] = (f.health[part] - damage).max(0);
     f.life = (f.life - damage * 10).max(0);
+    if f.life == 0 && f.spare {
+        (f.life, f.spare) = (SPARED, false);
+    }
     let k = r.mv.knock_mm_s * MM * damage / (r.weapons[0].full_damage * 100) * (100 + f.knock_more) / 100;
     let h = hyp(d.x, d.z).max(1);
     f.push(r, d.x * k / h, d.z * k / h);

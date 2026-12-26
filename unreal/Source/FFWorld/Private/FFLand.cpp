@@ -29,6 +29,9 @@ namespace
 	constexpr double Budget = 0.004;
 	/// And while the game opens, until all that is near stands: a player waits a moment, but never sees bare land.
 	constexpr double OpeningBudget = 0.4;
+	/// Trees within so many metres shade the eyes; together they count so much when no more light comes through. Looked at so often (s).
+	constexpr double LeavesWide = 14.0;
+	constexpr float LeavesFull = 2.4f, LeavesEvery = 0.3f;
 	/// Tiles this near come before plants and trees, and trees this near (cm) before the tiles beyond.
 	constexpr int32 NearTiles = 5;
 	constexpr double NearTrees = 150000.0;
@@ -42,6 +45,10 @@ namespace
 	constexpr int32 Kept = 400;
 	/// Shadows of the ground itself matter only near by.
 	constexpr int32 ShadowStep = 2;
+	/// Metres a second that gusts travel in still weather, and what a storm adds; how strong they are in still weather,
+	/// where a storm is 1; and the metres after which their pattern begins anew, as in Make/breeze.py.
+	constexpr float Breeze = 2.5f, Storm = 9.f;
+	constexpr double Calm = .3, GustsRound = 512.0;
 	/// The ledges at ore places among the looks of things.
 	const FName OreSort(TEXT("ore"));
 
@@ -152,7 +159,7 @@ void AFFLand::AddMapFloors()
 	}
 }
 
-void AFFLand::TellSeason()
+void AFFLand::TellSeason(float Seconds)
 {
 	const FfWeather* Weather = Link ? Link->Weather() : nullptr;
 	if (Year && Weather)
@@ -161,7 +168,37 @@ void AFFLand::TellSeason()
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Turned"), Weather->turned);
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Snow"), Weather->snow);
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Wet"), Weather->wet);
+		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Night"), Weather->night);
+		UKismetMaterialLibrary::SetScalarParameterValue(this, Year, TEXT("Rain"), Weather->rain);
+		// Gusts travel with the wind. How far they have come is added up, or they would jump whenever the wind changes.
+		const float To = FMath::DegreesToRadians(Weather->wind_to);
+		const FVector2D Way(FMath::Cos(To), FMath::Sin(To));
+		Gusts += Way * double((Breeze + Storm * Weather->wind) * Seconds);
+		Gusts = FVector2D(FMath::Fmod(Gusts.X, GustsRound), FMath::Fmod(Gusts.Y, GustsRound));
+		const double Strong = Calm + (1.0 - Calm) * Weather->wind;
+		UKismetMaterialLibrary::SetVectorParameterValue(this, Year, TEXT("Blow"), FLinearColor(float(Way.X * Strong), float(Way.Y * Strong), float(Gusts.X), float(Gusts.Y)));
 	}
+}
+
+float AFFLand::LeavesOver(const FVector& Eyes)
+{
+	const double North = (Eyes.X - Corner) / 100.0, East = (Eyes.Y - Corner) / 100.0;
+	float Sum = 0.f;
+	for (int32 Row = FMath::FloorToInt32((North - LeavesWide) / FF_TILE); Row <= FMath::FloorToInt32((North + LeavesWide) / FF_TILE); ++Row)
+	{
+		for (int32 Column = FMath::FloorToInt32((East - LeavesWide) / FF_TILE); Column <= FMath::FloorToInt32((East + LeavesWide) / FF_TILE); ++Column)
+		{
+			if (const FRaw* Raw = Read(FIntPoint(Column, Row)))
+			{
+				for (const FFCover::Tree& Tree : Raw->Trees)
+				{
+					const double Away = FMath::Sqrt(FMath::Square(Tree.North + double(Row) * FF_TILE - North) + FMath::Square(Tree.East + double(Column) * FF_TILE - East));
+					Sum += float(FMath::Max(0.0, 1.0 - Away / LeavesWide)) * Tree.Dark;
+				}
+			}
+		}
+	}
+	return FMath::Clamp(Sum / LeavesFull, 0.f, 1.f);
 }
 
 void AFFLand::EndPlay(const EEndPlayReason::Type Reason)
@@ -224,7 +261,7 @@ bool AFFLand::Find()
 void AFFLand::Tick(float Seconds)
 {
 	Super::Tick(Seconds);
-	TellSeason();
+	TellSeason(Seconds);
 	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	if (!Player || !Find())
 	{
@@ -239,6 +276,12 @@ void AFFLand::Tick(float Seconds)
 	if (Middle != Around)
 	{
 		Plan(Middle);
+	}
+	LeavesIn -= Seconds;
+	if (LeavesIn <= 0.f)
+	{
+		LeavesIn = LeavesEvery;
+		Link->Leaves = LeavesOver(Eyes);
 	}
 	const double Until = FPlatformTime::Seconds() + (Opening ? OpeningBudget : Budget);
 	const auto InTime = [Until] { return FPlatformTime::Seconds() < Until; };
@@ -637,7 +680,7 @@ bool AFFLand::Grow(const FVector& Eyes)
 	{
 		const FFFGrowthLook* Look = Looks->Growth.Find(FName(UTF8_TO_TCHAR(Plants[One.Plant].Name)));
 		UStaticMesh* Shape = Look && Look->Shapes.Num() ? Look->Shapes[One.Pick % Look->Shapes.Num()].Get() : nullptr;
-		if (!Shape || (Plants[One.Plant].Clutter && !Less.Clutter))
+		if (!Shape || (Plants[One.Plant].Clutter && !Less.Clutter) || (Look->Flies && Less.Wind <= 0.f))
 		{
 			continue;
 		}
@@ -649,6 +692,8 @@ bool AFFLand::Grow(const FVector& Eyes)
 		FFFCopies& Copies = Shapes.FindOrAdd(Shape);
 		Copies.Reach = float(ReachOf(Next.Z) * 100.0);
 		Copies.Shadow = Look->Shadow && Less.Shadows;
+		// Animals fly as far as they are drawn, or they would drop to the ground.
+		Copies.Sway = Look->Sway * 100.f * (Look->Flies ? 1.f : Less.Wind);
 		Copies.Places.Emplace(FRotator(One.Pitch, One.Yaw, One.Roll), Place, FVector(One.Size * Less.Size()));
 		Copies.Tints.Emplace(One.Tint[0], One.Tint[1], One.Tint[2]);
 	}
@@ -832,6 +877,7 @@ bool AFFLand::Plant(const FVector& Eyes, double Within)
 		Copies.Places = MoveTemp(Group.Places);
 		Copies.Tints = MoveTemp(Group.Tints);
 		Copies.Shade = Looks->Shades.FindRef(Shape).Get();
+		Copies.Sway = Looks->Things[Sort < 0 ? OreSort : Sorts[Sort]].Sway * 100.f * FFFSpare::Now().Wind;
 		Copies.PutUp(this, Shape);
 	}
 	return true;
@@ -841,7 +887,7 @@ bool AFFLand::Plant(const FVector& Eyes, double Within)
 
 // The library in use has no land yet.
 bool AFFLand::Find() { return false; }
-void AFFLand::Tick(float Seconds) { Super::Tick(Seconds); TellSeason(); }
+void AFFLand::Tick(float Seconds) { Super::Tick(Seconds); TellSeason(Seconds); }
 void AFFLand::Plan(FIntPoint) {}
 void AFFLand::Draw(FIntPoint, int32) {}
 const AFFLand::FRaw* AFFLand::Read(FIntPoint) { return nullptr; }

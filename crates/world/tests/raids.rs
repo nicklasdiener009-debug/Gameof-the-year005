@@ -944,6 +944,73 @@ mod here {
         }
         (g, all, wall, a)
     }
+    /// Ada knows these skills, and Eve breaks her wall.
+    fn breach_of(skills: &[&str]) -> (Game, Vec<PlayerId>, EntityId, Pos) {
+        let (mut g, all) = at_war_with(&[("Eve", 1)], skilled);
+        learns(&mut g.w, all[0], skills);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let a = home(&g, 0);
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x, a.z + 8000);
+        (g, all, wall, a)
+    }
+
+    #[test]
+    fn walls_that_are_braced_take_no_harm_and_a_broken_one_is_raised_again() {
+        let (mut g, all, wall, a) = breach_of(&["hold_fast", "raise_the_wall", "keen_ear"]);
+        let strike = PlayerCommand::Damage { structure: wall };
+        go(&mut g, all[0], a.x, a.z);
+        let heard: Vec<_> = (0..12)
+            .filter_map(|_| {
+                seconds(&mut g, 1);
+                g.w.senses(all[0])
+            })
+            .collect();
+        assert!(heard.iter().all(|(what, _)| what == "a raider") && !heard.is_empty(), "{heard:?}");
+        assert_eq!(g.w.senses(all[1]), None);
+        g.act(PlayerCommand::UseSkill {});
+        assert_eq!(g.try_as(all[1], strike.clone()), Err(Refusal::Blocked {}));
+        seconds(&mut g, 11);
+        while !g.w.raids().is_broken(wall) {
+            g.try_as(all[1], strike.clone()).unwrap();
+            seconds(&mut g, 1);
+        }
+        let had = g.has("plank") + g.has("timber_beam");
+        g.act(PlayerCommand::UseSkill {});
+        assert!(!g.w.raids().is_broken(wall) && !g.w.building().is_broken(wall));
+        assert!(g.has("plank") + g.has("timber_beam") < had, "it is paid for");
+        let again = loaded(&g.w, &g.w.sections()).unwrap();
+        assert!(again.sections() == g.w.sections());
+        assert!(g.attempt(PlayerCommand::UseSkill {}).is_err(), "both rest");
+        g.try_as(all[1], strike).unwrap();
+        raid_is_over(&mut g);
+        seconds(&mut g, 70);
+        assert!(!g.w.building().is_broken(wall));
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_menders_round_mends_the_walls_around_too() {
+        let (mut g, all) = at_war_with(&[("Eve", 1)], skilled);
+        learns(&mut g.w, all[0], &["menders_round"]);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let a = home(&g, 0);
+        let walls = [0, 4000].map(|x| g.place("timber_wall", a.x + x, a.z + 5000, 0));
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x + 2000, a.z + 8000);
+        for structure in walls {
+            g.try_as(all[1], PlayerCommand::Damage { structure }).unwrap();
+            seconds(&mut g, 2);
+        }
+        go(&mut g, all[0], a.x, a.z);
+        seconds(&mut g, 60);
+        assert_eq!(g.w.raids().damaged().count(), 2);
+        g.act(PlayerCommand::Repair { structure: walls[0] });
+        assert_eq!(g.w.raids().damaged().count(), 0);
+        g.assert_balanced();
+    }
+
     fn raid_is_over(g: &mut Game) {
         while g.w.raids().is_raided(TeamId(0)) {
             g.run(1);
@@ -1006,6 +1073,46 @@ mod here {
         g.assert_balanced();
     }
 
+    /// Raiders break a burning stack at a vein: it stays broken, and every save loads, until the raid is over.
+    #[test]
+    fn a_fire_that_raiders_broke_waits_for_the_end_of_the_raid() {
+        let (mut g, all) = at_war(&[("Eve", 1)]);
+        g.conjure(&["oak_log", "plank"]);
+        let map = g.w.map();
+        let mine = |p: &Pos| map.site_at(p.x, p.z) == map.site_at(home(&g, 0).x, home(&g, 0).z);
+        let works = |p: &Pos| map.vein_to_work(g.w.content(), *p).is_some();
+        let vein = map.deposits().map(|(_, d)| d.pos).find(|p| mine(p) && works(p)).unwrap();
+        g.walk(vein.x, vein.z - 6000);
+        hour_ahead(&mut g);
+        let fire = g.place("fire_stack", vein.x, vein.z - 3000, 0);
+        // As `begin`, but the hour is already near.
+        all.iter().for_each(|p| sign_up(&mut g, *p).unwrap());
+        seconds(&mut g, 20);
+        server(&mut g.w, ServerCommand::MatchHere { hour: HOUR }).unwrap();
+        go(&mut g, all[1], vein.x, vein.z - 6000);
+        for _ in 0..100 {
+            if g.w.raids().is_broken(fire) {
+                break;
+            }
+            g.try_as(all[1], PlayerCommand::Damage { structure: fire }).unwrap();
+            seconds(&mut g, 1);
+        }
+        assert!(g.w.raids().is_broken(fire));
+        for _ in 0..15 {
+            seconds(&mut g, 10);
+            loaded(&g.w, &g.w.sections()).unwrap();
+        }
+        assert!(g.w.parcels().is_empty(), "nothing is put where raiders can't get at it");
+        raid_is_over(&mut g);
+        for _ in 0..10 {
+            seconds(&mut g, 60);
+            loaded(&g.w, &g.w.sections()).unwrap();
+        }
+        assert!(g.w.building().get(fire).is_none());
+        assert_eq!(g.w.parcels().len(), 1);
+        g.assert_balanced();
+    }
+
     /// The wall stands again, so no belt may lead through where it was.
     #[test]
     fn no_belt_through_a_breach() {
@@ -1051,8 +1158,11 @@ mod here {
         go(&mut g, eve, a.x + 1000, a.z);
         go(&mut g, fay, a.x - 1000, a.z);
         assert_eq!(raiders(&g), [eve]);
+        let full = |g: &Game, who| g.w.raid_sight(who).unwrap().attack.unwrap().full;
+        assert_eq!((full(&g, eve), full(&g, fay)), (false, true));
         g.join("Bea", 0);
         seconds(&mut g, 2);
+        assert!(!full(&g, fay));
         assert_eq!(raiders(&g), [eve, fay]);
         g.w.apply(&leave(bea)).unwrap();
         seconds(&mut g, 2);
@@ -1190,6 +1300,68 @@ mod here {
         assert_eq!(g.w.raid_report(TeamId(0)).unwrap().lost, taken(Some((machine, 1))));
         assert_eq!(g.w.raid_report(TeamId(1)).unwrap().won, taken(None));
         g.assert_balanced();
+    }
+
+    /// Each sees on the screen what is theirs to know: the raider the way there, the pull and the sack,
+    /// the owner what was taken, and both where the part lies. Nobody else sees anything.
+    #[test]
+    fn a_raid_is_seen_by_both_sides() {
+        let (mut g, all) = at_war(&[("Eve", 1), ("Cid", 2)]);
+        assert!(all.iter().all(|p| g.w.raid_sight(*p).is_none()), "no raid, nothing to see");
+        begin(&mut g, &all[..2]);
+        assert_eq!(g.w.raid_sight(all[2]), None);
+        let (a, sight) = (home(&g, 0), g.w.raid_sight(all[1]).unwrap());
+        let attack = sight.attack.unwrap();
+        assert_eq!((sight.foes, attack.land), (vec!["Ada".to_string()], Some(Pos::new(a.x, 0, a.z))));
+        assert!(!attack.inside && attack.from <= g.w.tick() && sight.ends > g.w.tick());
+
+        let (mut g, all, bench, item, a) = with_a_part();
+        let (ada, eve) = (all[0], all[1]);
+        let attack = |g: &Game| g.w.raid_sight(eve).unwrap().attack.unwrap();
+        g.try_as(eve, PlayerCommand::Steal { machine: bench }).unwrap();
+        assert!(attack(&g).inside && attack(&g).pulled.is_some_and(|at| at > g.w.tick()));
+        let seen = g.w.raid_sight(ada).unwrap();
+        assert!(seen.raided && seen.stolen.is_none(), "only an alarm tells the owner before it is out");
+        seconds(&mut g, 5);
+        assert_eq!((attack(&g).pulled, attack(&g).carries), (None, Some(item)));
+        assert_eq!(g.w.raid_sight(ada).unwrap().stolen, Some(item));
+        assert!(g.w.raid_sight(ada).unwrap().lying.is_empty(), "nobody is told where the thief is");
+        g.try_as(eve, PlayerCommand::DropPart {}).unwrap();
+        let lying = g.w.raid_sight(ada).unwrap().lying;
+        assert!(lying.len() == 1 && lying[0].0.within(a, 3000) && lying[0].1 > g.w.tick());
+        assert_eq!(g.w.raid_sight(eve).unwrap().lying, lying);
+        strike_down(&mut g, ada, eve);
+        assert!(attack(&g).fell && !attack(&g).inside);
+        raid_is_over(&mut g);
+        seconds(&mut g, 1);
+        assert!(all.iter().all(|p| g.w.raid_sight(*p).is_none()));
+    }
+
+    /// Whoever is near sees how much of a wall is left, and it only gets less until it breaks.
+    #[test]
+    fn a_wall_shows_how_much_is_left() {
+        let (mut g, all) = at_war_with(&[("Eve", 1)], |c| {
+            c.balance.insert("raid_ram_health_1".into(), 40);
+        });
+        g.conjure(&["plank", "peg", "iron_bar"]);
+        let a = home(&g, 0);
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x, a.z + 8000);
+        let mut last = 101;
+        while !g.w.raids().is_broken(wall) {
+            g.try_as(all[1], PlayerCommand::Damage { structure: wall }).unwrap();
+            let walls = |who: usize| g.w.raid_sight(all[who]).unwrap().walls;
+            assert_eq!(walls(0), walls(1));
+            if let [(seen, left)] = walls(0)[..] {
+                assert!(seen == wall && (1..last).contains(&left), "{left} after {last}");
+                last = left;
+            }
+            seconds(&mut g, 1);
+        }
+        assert!(last < 101, "it took more than one blow");
+        assert!(g.w.raid_sight(all[0]).unwrap().walls.is_empty(), "what is broken is seen anyway");
+        assert_eq!(g.w.raid_sight(all[1]).unwrap().attack.unwrap().sack, 0);
     }
 
     #[test]

@@ -15,6 +15,7 @@ namespace FFPerson
 		bool bCarries = false;
 		float LookUp = 0;     // radians
 		int32_t InHand = -1;  // the item, -1 for none
+		Shows Gesture = Shows::Nothing;
 		uint32_t At = 0;      // the entity that the hands are at, 0 for none
 	};
 
@@ -29,6 +30,7 @@ namespace FFPerson
 	{
 		Work Now;
 		Now.What = uint32_t(Is.doing) < uint32_t(Does::Many) ? Does(uint32_t(Is.doing)) : Does::Nothing;
+		if (uint32_t(Is.doing) >= uint32_t(Shows::Waves) && uint32_t(Is.doing) < uint32_t(Shows::End)) { Now.Gesture = Shows(uint32_t(Is.doing)); }
 		Now.For = std::max(0.0, Time - double(Is.doing_since) * 0.05);
 		Now.bCarries = Now.What == Does::Carrying;
 		if constexpr (requires { Is.look_up; }) { Now.LookUp = LooksUp(Is.look_up); } // the own eyes are the camera
@@ -57,10 +59,16 @@ namespace FFPerson
 		F.Turn = LooksUp(Is.yaw);
 		F.bLies = Is.doing == FF_LIES;
 		F.bReels = Is.doing == FF_REELS;
+		F.bGuards = Is.doing == FF_GUARDS;
 		if constexpr (requires { Is.weapon; })
 		{
 			F.Weapon = uint32_t(Is.weapon);
 			for (int I = 0; I < 3; ++I) { F.Armour[I] = uint32_t(Is.armour[I]); }
+			F.Drawn = F.Weapon == 5 && Is.doing == FF_WINDS_UP ? Clamp(Is.since / std::max(Is.length, 0.05f), 0, 1) : 0;
+		}
+		if constexpr (requires { Is.made; })
+		{
+			for (int I = 0; I < 3; ++I) { F.Made[I] = uint32_t(Is.made[I]); }
 		}
 		return F;
 	}

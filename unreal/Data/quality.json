@@ -7,7 +7,7 @@
 		"reflections": ["sg.ReflectionQuality", "ff.Land.PlainWater"],
 		"textures": ["sg.TextureQuality", "sg.ShadingQuality"],
 		"effects": ["sg.EffectsQuality", "sg.PostProcessQuality"],
-		"plants": ["sg.FoliageQuality", "foliage.LODDistanceScale", "ff.Land.Plants", "ff.Land.Reach"],
+		"plants": ["sg.FoliageQuality", "foliage.LODDistanceScale", "ff.Land.Plants", "ff.Land.Reach", "ff.Land.Wind"],
 		"distance": ["sg.ViewDistanceQuality", "r.StaticMeshLODDistanceScale", "r.Nanite.MaxPixelsPerEdge"],
 		"edges": ["sg.AntiAliasingQuality", "r.AntiAliasingMethod", "r.TemporalAA.Upsampling"]
 	},
@@ -21,7 +21,7 @@
 				"sg.EffectsQuality": 1, "sg.FoliageQuality": 1, "sg.ShadingQuality": 1, "sg.ViewDistanceQuality": 1, "sg.TextureQuality": 1,
 				"r.ScreenPercentage": 55, "r.Tonemapper.Sharpen": 0.5, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Nanite.MaxPixelsPerEdge": 2,
 				"r.DistanceFieldShadowing": 0, "r.StaticMeshLODDistanceScale": 1.8,
-				"r.Shadow.Virtual.MarkCoarsePagesDirectional": 0, "foliage.LODDistanceScale": 0.45, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.55, "ff.Land.Reach": 0.6, "ff.Land.PlantShadows": 0, "ff.Land.PlainWater": 1, "ff.Factory.MovingShadows": 20, "ff.Factory.GoodsShadows": 10
+				"r.Shadow.Virtual.MarkCoarsePagesDirectional": 0, "foliage.LODDistanceScale": 0.45, "ff.Land.SimpleShades": 1, "ff.Land.Plants": 0.55, "ff.Land.Reach": 0.6, "ff.Land.PlantShadows": 0, "ff.Land.PlainWater": 1, "ff.Land.Wind": 0.5, "ff.Factory.MovingShadows": 20, "ff.Factory.GoodsShadows": 10
 			}
 		},
 		{
@@ -33,7 +33,7 @@
 				"sg.EffectsQuality": 2, "sg.FoliageQuality": 3, "sg.ShadingQuality": 3, "sg.ViewDistanceQuality": 3, "sg.TextureQuality": 2,
 				"r.ScreenPercentage": 65, "r.Tonemapper.Sharpen": 0.5, "r.AntiAliasingMethod": 2, "r.TemporalAA.Upsampling": 1, "r.Nanite.MaxPixelsPerEdge": 1,
 				"r.DistanceFieldShadowing": 0, "r.StaticMeshLODDistanceScale": 1,
-				"r.Shadow.Virtual.MarkCoarsePagesDirectional": 0, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.PlainWater": 0, "ff.Factory.MovingShadows": 40, "ff.Factory.GoodsShadows": 20
+				"r.Shadow.Virtual.MarkCoarsePagesDirectional": 0, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.PlainWater": 0, "ff.Land.Wind": 1, "ff.Factory.MovingShadows": 40, "ff.Factory.GoodsShadows": 20
 			},
 			"ease": [
 				{ "r.StaticMeshLODDistanceScale": 1.4, "r.Nanite.MaxPixelsPerEdge": 1.5, "sg.ShadowQuality": 2 },
@@ -48,7 +48,7 @@
 				"sg.EffectsQuality": 2, "sg.FoliageQuality": 3, "sg.ShadingQuality": 3, "sg.ViewDistanceQuality": 3, "sg.TextureQuality": 3,
 				"r.ScreenPercentage": 75, "r.Tonemapper.Sharpen": 0, "r.AntiAliasingMethod": 4, "r.TemporalAA.Upsampling": 0, "r.Nanite.MaxPixelsPerEdge": 1,
 				"r.DistanceFieldShadowing": 1, "r.StaticMeshLODDistanceScale": 0.8,
-				"r.Shadow.Virtual.MarkCoarsePagesDirectional": 0, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.PlainWater": 0, "ff.Factory.MovingShadows": 80, "ff.Factory.GoodsShadows": 40
+				"r.Shadow.Virtual.MarkCoarsePagesDirectional": 0, "foliage.LODDistanceScale": 1, "ff.Land.SimpleShades": 0, "ff.Land.Plants": 1, "ff.Land.Reach": 1, "ff.Land.PlantShadows": 1, "ff.Land.PlainWater": 0, "ff.Land.Wind": 1, "ff.Factory.MovingShadows": 80, "ff.Factory.GoodsShadows": 40
 			},
 			"ease": [
 				{ "r.StaticMeshLODDistanceScale": 1, "r.Nanite.MaxPixelsPerEdge": 1, "sg.ShadowQuality": 2 },

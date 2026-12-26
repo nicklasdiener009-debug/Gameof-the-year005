@@ -150,6 +150,7 @@ bool AFFSky::Read(const TSharedPtr<FJsonObject>& Light)
 	Dense = F->GetNumberField(TEXT("density"));
 	Rays = Light->GetNumberField(TEXT("rays"));
 	UnderRoof = Light->GetNumberField(TEXT("under_roof"));
+	UnderLeaves = Light->GetNumberField(TEXT("under_leaves"));
 	for (const TSharedPtr<FJsonValue>& Each : Light->GetArrayField(TEXT("hours")))
 	{
 		FFDay::FHour One;
@@ -257,7 +258,7 @@ void AFFSky::Wear(const FFMood& Mood, float Share)
 	P.ColorSaturation = FVector4(1.0, 1.0, 1.0, Mood.Colour);
 	P.ColorGainShadows = Gain(Mood.Shadows);
 	P.ColorGainHighlights = Gain(Mood.Lights);
-	P.AutoExposureBias = Mood.Exposure + UnderRoof * Roof;
+	P.AutoExposureBias = Mood.Exposure + Dark;
 	if (Paint)
 	{
 		Paint->SetVectorParameterValue(TEXT("SunLux"), Linear(Mood.Sun) * (Mood.Lux * Share));
@@ -465,5 +466,8 @@ void AFFSky::Tick(float Seconds)
 	}
 	// Eyes take a moment to get used to a dark room.
 	Roof = FMath::FInterpTo(Roof, RoofHere, Seconds, 1.5f);
-	Picture->Settings.AutoExposureBias = Worn.Exposure + UnderRoof * Roof;
+	// By night the wood is as dark as the meadow. A house in the wood is a dark room, not twice as dark.
+	Leaves = FMath::FInterpTo(Leaves, Link->Leaves * (1.f - Weather->night), Seconds, 1.f);
+	Dark = FMath::Max(UnderRoof * Roof, UnderLeaves * Leaves);
+	Picture->Settings.AutoExposureBias = Worn.Exposure + Dark;
 }

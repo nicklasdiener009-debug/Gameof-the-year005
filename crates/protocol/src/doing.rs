@@ -33,8 +33,32 @@ wire_enum! {
         4 Carrying {},
         5 Gathering {},
         6 Crafting {},
+        /// From here on gestures, as somebody chose them. Hands that work go first.
+        16 Waves {},
+        17 Beckons {},
+        18 Cheers {},
+        19 Claps {},
+        20 Nods {},
+        21 ShakesHead {},
+        22 Bows {},
+        /// Until they walk or do something else.
+        23 Dances {},
+        /// Ahead of them. Comes with `ClientMessage::Point` and can't be chosen by itself.
+        24 Points {},
     }
 }
+
+/// The gestures that can be chosen, in the order of the page: `ClientMessage::Emote` counts them from 1.
+pub const EMOTES: [Doing; 8] = [
+    Doing::Waves {},
+    Doing::Beckons {},
+    Doing::Cheers {},
+    Doing::Claps {},
+    Doing::Nods {},
+    Doing::ShakesHead {},
+    Doing::Bows {},
+    Doing::Dances {},
+];
 
 impl Default for Doing {
     fn default() -> Self {
@@ -74,14 +98,16 @@ impl Doing {
             | SetPart { machine: entity, .. }
             | OfferTrade { yard: entity, .. }
             | RobCart { cart: entity }
+            | Quench { fire: entity }
             | RobStore { store: entity } => (Self::Working {}, Some(entity)),
-            Mine { .. } => (Self::Gathering {}, None),
+            Mine { .. } | Chop { .. } => (Self::Gathering {}, None),
             CraftByHand { .. } => (Self::Crafting {}, None),
             // Made with a word or on paper, or seen by itself, as walking and riding are.
             Move { .. }
             | StopCrafting {}
             | SetCrest { .. }
             | ChooseTrades { .. }
+            | SetSkill { .. }
             | Eat { .. }
             | Treat { .. }
             | GiveForUnlock { .. }
@@ -95,6 +121,7 @@ impl Doing {
             | Mount { .. }
             | Dismount {}
             | CallHorse {}
+            | UseSkill {}
             | ChooseGuild { .. }
             // Fighters are told apart, with their swords.
             | Draw {}
@@ -102,6 +129,7 @@ impl Doing {
             | Sheathe {}
             | Equip { .. }
             | Mend { .. }
+            | Forge { .. }
             | Fight { .. } => return None,
             // No world carries these out yet. What they look like comes with the raids.
             SignUp { .. }
@@ -115,6 +143,23 @@ impl Doing {
             | BeatTool { .. }
             | UseHomingStone {} => return None,
         })
+    }
+
+    /// For how many ticks a gesture shows. `None`: it is none, or lasts until something ends it.
+    pub fn lasts(self) -> Option<u64> {
+        let tenths = match self {
+            Self::Waves {} | Self::Beckons {} | Self::Points {} => 26,
+            Self::Cheers {} | Self::Claps {} => 34,
+            Self::Nods {} | Self::ShakesHead {} => 18,
+            Self::Bows {} => 24,
+            _ => return None,
+        };
+        Some(tenths * 2)
+    }
+
+    /// Done with the whole body, so whoever walks off ends it.
+    pub fn stands(self) -> bool {
+        matches!(self, Self::Bows {} | Self::Dances {})
     }
 
     /// The number that the C interface gives it, too.

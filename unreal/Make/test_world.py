@@ -124,6 +124,7 @@ class World(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             folder = Path(folder)
             trees.make_leaf(folder / "leaf.png")
+            brook_files.sprays.sheet("fir").save(folder / "spray_fir.png")
             Image.new("RGB", (8, 8), (112, 100, 86)).save(folder / f"{brook_files.PINE}_colour.jpg")
             parts = brook_files.grown_tree("fir", 1, 0)
             triangles = brook_files.write_card("fir", 1, "fir_2", folder / "fir_2_far3.glb", folder)
@@ -136,7 +137,7 @@ class World(unittest.TestCase):
         self.assertEqual(triangles, 4 * brook_files.VIEWS_OF_CARD)
         self.assertTrue(((shape["uv"] >= 0) & (shape["uv"] <= 1)).all())
         high = parts["Pine"]["p"][:, 1].max()
-        self.assertAlmostEqual(shape["p"][:, 1].max(), max(high, parts["Needle"]["p"][:, 1].max()))
+        self.assertAlmostEqual(shape["p"][:, 1].max(), max(high, parts["Bough"]["p"][:, 1].max()))
         # Cut out around the tree, and about as much of it stands as the tree covers: a fir is neither a slab nor gone.
         cell = brook_files.CELL
         for row, col in ((0, 0), (0, 1), (1, 0), (1, 1)):
@@ -177,6 +178,33 @@ class World(unittest.TestCase):
             self.assertTrue(np.isfinite(part["p"]).all() and np.isfinite(part["n"]).all())
             self.assertLess(part["i"].max(), len(part["p"]))
             self.assertTrue(((part["c"] >= 0) & (part["c"] <= 1)).all())
+
+    def test_undergrowth_gets_simpler_with_distance_and_keeps_its_outline(self):
+        sys.path.insert(0, str(UNREAL.parent / "world/unreal"))
+        import undergrowth
+        for name in undergrowth.KINDS:
+            whole = None
+            for step, most in enumerate(undergrowth.STEPS):
+                (part,) = undergrowth.make(name, step).values()
+                self.assertLessEqual(len(part["i"]), most * 1.05, name)
+                self.assertTrue(np.isfinite(part["p"]).all() and np.isfinite(part["n"]).all())
+                self.assertLess(part["i"].max(), len(part["p"]))
+                self.assertTrue(((part["c"] >= 0) & (part["c"] <= 1)).all())
+                size = np.ptp(np.percentile(part["p"], (3, 97), axis=0), axis=0)
+                whole = size if whole is None else whole
+                self.assertTrue((abs(size / whole - 1) < .25).all(), f"{name} changes its size at step {step}: {size / whole}")
+
+    def test_gusts_begin_anew_where_they_fit_onto_themselves(self):
+        import breeze
+        import land_numbers
+        code = (UNREAL / "Source/FFWorld/Private/FFLand.cpp").read_text("utf-8")
+        self.assertEqual(float(re.search(r"GustsRound = ([\d.]+)", code).group(1)), breeze.ROUND)
+        self.assertEqual(set(land_numbers.FLIES.values()), set(breeze.FLYERS))
+        for name in land_numbers.FLIES:
+            self.assertGreater(land_numbers.SWAY[name], 30, "an animal that no longer moves lies on the ground")
+        for text in (breeze.bend(.3), breeze.LEAF, *map(breeze.fly, breeze.FLYERS)):
+            self.assertEqual(text.count("{"), text.count("}"))
+            self.assertNotRegex(text, r"STIFF|PACE|PATH|FLAP|AWAKE")
 
     def test_every_ore_has_its_look(self):
         looks = set(re.findall(r'^\t\t\{"(\w+)", \{\{', (UNREAL / "Source/FFWorld/Public/FFOre.h").read_text("utf-8"), re.M))

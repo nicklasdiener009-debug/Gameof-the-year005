@@ -130,6 +130,21 @@ pub struct Armed {
     pub cost: Vec<Stack>,
 }
 
+/// A weapon that the player owns, counted as `ff-combat` does.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct OwnWeapon {
+    pub weapon: u8,
+    /// Its places in the lists of heads, grips and fittings, in 7 bits.
+    pub parts: u8,
+    /// The blows it has left, and those of a new one.
+    pub left: u16,
+    pub full: u16,
+    /// The number, from 1, of the team whose mark it carries, when it is not the own.
+    pub mark: u16,
+    pub held: bool,
+}
+
 /// A treatment that is going on.
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -258,6 +273,8 @@ pub struct Raid {
     pub abroad: u64,
     /// Why the team can't sign up: `stage`, `hours`, `absent`, `suffered` or `busy`. Empty when it can.
     pub refused: String,
+    /// The great event that lets nobody raid at that hour, by its kind. Empty when there is none.
+    pub paused: String,
     /// Faster machines for going out, and for how many played days that still holds.
     pub bonus_pct: f64,
     pub bonus_days: f64,
@@ -418,6 +435,8 @@ pub struct Game {
     pub market_full_left: u64,
     pub market_next_s: f64,
     pub machines: Vec<Standing>,
+    /// Where stores stand that `machines` leaves out, metres east and north.
+    pub stores_at: Vec<[f64; 2]>,
     pub lines: Vec<Line>,
     pub body: Vec<BodyPart>,
     /// Of 100; who loses all of it falls. None: not known.
@@ -427,6 +446,13 @@ pub struct Game {
     pub look: [u8; 3],
     /// The trades of the player, by id; at most two.
     pub trades: Vec<String>,
+    /// The skills of the player, by id, and how many they can have.
+    pub skills: Vec<String>,
+    pub skills_most: u32,
+    /// Those that rest after use, with the seconds left.
+    pub rests: BTreeMap<String, u64>,
+    /// Of each branch the rank, and the tenths of the way to the next.
+    pub ranks: Vec<(u8, u8)>,
     /// What the player has eaten or drunk, with the minutes it still lasts.
     pub fed: Vec<(String, u32)>,
     pub treatments: Vec<Treatment>,
@@ -434,6 +460,10 @@ pub struct Game {
     pub gear: [u8; 4],
     /// What there is of every good that gear is put on from.
     pub armory: Vec<Armed>,
+    pub weapons: Vec<OwnWeapon>,
+    /// The goods that weapons are put together from, with what is in the bag: for each head, grip and fitting in their
+    /// order, and last what a staff takes besides. None: this one takes nothing.
+    pub weapon_goods: Vec<Vec<Option<Stack>>>,
     pub deeds: Deeds,
     pub raid: Raid,
     /// The villages would make goods for this small team, and it has asked for none yet.

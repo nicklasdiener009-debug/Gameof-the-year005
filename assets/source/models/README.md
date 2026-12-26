@@ -118,9 +118,9 @@ They hold for machines of 40 m too. A moving part costs no more than a still one
 
 **9. Handover.** `far.py ... --to FOLDER --surfaces` writes the `.glb`, its table of movements, the pictures and `layers.json`. That folder, named by the id, goes to the shared store, since the repository holds no model files. Then tell the owner of the drawing which ids are new. The scripts come by pull request.
 
-**All in one go.** `game.py WORK TO ID...` does steps 7 to 9 for finished scripts: builds the areas, merges surfaces down to eight, makes the four levels (from the machine's size where it has no `far_shapes.py`), coarser near by until level 0 has at most 100,000 triangles or eight times the first error, and writes `TO/<id>/`. The largest halls need 8 GB and half an hour, so run those one at a time. Before delivering, shrink the far pictures to 512 wide: `make.py` pictures of all machines together are otherwise about 1 GB.
+**All in one go.** `game.py WORK TO ID...` does steps 7 to 9 for finished scripts: builds the areas, merges surfaces down to eight, makes the four levels (from the machine's size where it has no `far_shapes.py`), coarser near by until level 0 has at most 150,000 triangles or eight times the first error, and writes `TO/<id>/`. The largest halls need 8 GB and half an hour, so run those one at a time. Before delivering, shrink the far pictures to 512 wide: `make.py` pictures of all machines together are otherwise about 1 GB.
 
-**Small pieces** (decorations, belt walls and floors, sorting gates, clutch, belt post): `pieces.py WORK TO ID...`, one function each. **Better belts, lifts, shafts, gearboxes, pipes and pump:** `tiers.py SET TO` makes them from the first one's game files in other materials.
+**Small pieces** (decorations, belt walls and floors, sorting gates, clutch, belt post, and also the rail track, the stock pen and the seven parts of the great clock house): `pieces.py WORK TO ID...`, one function each. **Better belts, lifts, shafts, gearboxes, pipes and pump:** `tiers.py SET TO` makes them from the first one's game files in other materials.
 
 ## The first way (`defs/`, `kit/`)
 

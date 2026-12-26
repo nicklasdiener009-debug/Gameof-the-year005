@@ -1,8 +1,10 @@
-//! The command line. Exit codes: 0 good, 1 the check failed, 2 wrong use, 3 unreadable file.
+//! The command line. Exit codes: 0 good, 1 the check failed, 2 wrong use, 3 unreadable file, 4 a kept server
+//! that needs its owner.
 
 use crate::game::Game;
 use crate::run::{run, Speed, Stop};
-use crate::server::{say, Options, Server};
+use crate::say::{said, say};
+use crate::server::{Options, Server};
 use ff_base::STEPS_PER_TICK;
 use ff_content::Content;
 use ff_save::{decode, hash_sections, read_log, replay, State};
@@ -14,12 +16,15 @@ use std::sync::Arc;
 
 const USE: &str = "\
 ff-server run --world DIR [--new SEED] [--listen ADDR] [--content DIR] [--map FILE]
-              [--round-map FILE]... [--lobby ADDR#FP] [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
+              [--round-map FILE]... [--lobby ADDR#FP] [--found-at HOST:PORT[,HOST:PORT]...] [--ticks N] [--speed real|max] [--metrics FILE] [--hash-every TICKS]
               [--save-every TICKS] [--name NAME] [--open-teams] [--one-team] [--accept-difference]
               [--accept-other-build] [--recover-to STEP|damage]
+ff-server keep FOLDER [--mend] [--stay]
 ff-server replay SAVE LOG [--until STEP] [--content DIR] [--map FILE]
 ff-server hash SAVE
 ff-server check SAVE [--content DIR] [--map FILE]
+
+`keep` runs a server that stays on by itself, as FOLDER/settings.txt says: see tools/server/README.txt.
 
 `run` listens on 127.0.0.1 unless --listen names another address. Its first line on the
 standard output is `ready ADDRESS#FINGERPRINT`, which is what a client needs.
@@ -29,7 +34,8 @@ Give --round-map FILE once per destination. Players need the same packs.
 The world folder holds the rounds and the ledger of the trips.
 With --lobby ADDRESS#FINGERPRINT (an ff-lobby) the raid hour matches teams of different
 worlds, and raiders cross to the other server. The second line this prints is the world's
-line for the `worlds` file of the lobby.
+line for the `worlds` file of the lobby. Raiders of other worlds come to --found-at: the address of
+this server as seen from outside, if it is not the one it listens on.
 With --one-team nobody can found a second one.
 With --open-teams everybody may join every team: for tests, bots and playing at home.
 
@@ -109,6 +115,14 @@ pub fn main(words: &[String]) -> Done {
     let Some((command, words)) = words.split_first() else { return Err(wrong_use("nothing to do")) };
     match command.as_str() {
         "run" => serve(words),
+        "keep" => {
+            let words = Words::read(words, &[], &["mend", "stay"], 1)?;
+            crate::keep::keep(
+                Path::new(&words.rest[0]),
+                words.options.contains_key("mend"),
+                words.options.contains_key("stay"),
+            )
+        }
         "replay" => check_log(words),
         "hash" => print_hash(words),
         "check" => check_save(words),
@@ -126,6 +140,7 @@ fn serve(words: &[String]) -> Done {
         "map",
         "round-map",
         "lobby",
+        "found-at",
         "ticks",
         "speed",
         "metrics",
@@ -147,6 +162,18 @@ fn serve(words: &[String]) -> Done {
     options.save_every_steps = ticks("save-every")?.unwrap_or(options.save_every_steps).max(1);
     options.name = words.get("name")?.unwrap_or_default();
     options.lobby = words.options.get("lobby").cloned();
+    if let Some(places) = words.options.get("found-at") {
+        options.found_at = places.split(',').map(str::to_owned).collect();
+        let good = options.found_at.iter().all(|place| ff_protocol::is_place(place));
+        if !good || options.found_at.len() > ff_protocol::MOST_PLACES || places.len() > 180 {
+            return Err(wrong_use("--found-at needs up to 8 HOST:PORT without spaces, together at most 180 letters"));
+        }
+    }
+    let own = [options.listen.to_string()];
+    let places = if options.found_at.is_empty() { &own[..] } else { &options.found_at };
+    if options.lobby.is_some() && !places.iter().any(|place| is_reachable(place)) {
+        say("raiders of other worlds can't find this server: --found-at must say where it is reached from outside");
+    }
     options.open_teams = words.options.contains_key("open-teams");
     options.one_team = words.options.contains_key("one-team");
     options.accept_difference = words.options.contains_key("accept-difference");
@@ -165,18 +192,29 @@ fn serve(words: &[String]) -> Done {
 
     let stop = Stop::default();
     stop.on_signals();
-    let server = Server::open(&folder, content, map, options).map_err(|e| Failed(1, e))?;
+    let server = Server::open(&folder, content, map, options).map_err(|e| {
+        said();
+        Failed(1, e)
+    })?;
     println!("ready {}", server.invitation());
     if let Some(line) = server.lobby_line() {
         println!("{line}");
     }
-    run(server, speed, ticks("ticks")?, &stop, metrics).map_err(|e| Failed(1, e))?;
-    say("stopped in good order");
-    Ok(())
+    let ran = run(server, speed, ticks("ticks")?, &stop, metrics).map_err(|e| Failed(1, e));
+    if ran.is_ok() {
+        say("stopped in good order");
+    }
+    said();
+    ran
+}
+
+/// Can other computers use this `host:port` as it is?
+fn is_reachable(place: &str) -> bool {
+    place.parse::<std::net::SocketAddr>().map_or(true, |a| !a.ip().is_unspecified() && !a.ip().is_loopback())
 }
 
 /// The commit, if whoever built this program gave it in FF_BUILD.
-fn build() -> [u8; 20] {
+pub(crate) fn build() -> [u8; 20] {
     let mut bytes = [0; 20];
     let text = option_env!("FF_BUILD").unwrap_or("").as_bytes();
     for (byte, two) in bytes.iter_mut().zip(text.chunks_exact(2)) {

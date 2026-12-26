@@ -229,6 +229,48 @@ class People(unittest.TestCase):
         self.assertGreater(got["unlike"], 0.05, "two people look the same way all the time")
         self.assertLess(got["slide"], 0.02)
 
+    def test_they_look_at_who_comes_near(self):
+        for rate in (30, 144):
+            got = self.measured("meets", rate)
+            self.assertTrue(0.4 < got["at"] < 0.95, f"looks at them {got['at']:.0%} of the time")
+            self.assertGreater(got["walks"], 0.3, "not while walking")
+            self.assertLess(got["most"], 1.3)
+            self.assertLess(got["fast"], 6, "the head jerks round (radians a second)")
+            self.assertLess(got["behind"], 0.5, "an owl")
+
+    def test_they_talk_with_their_hands_and_wave(self):
+        for rate in (30, 144):
+            got = self.measured("talks", rate)
+            self.assertGreater(got["speaks"], 0.25, "the hands stay down")
+            self.assertGreater(got["rests"], 0.1, "the hands stay up")
+            self.assertGreater(got["high"], 1.45, "nobody waves")
+            self.assertGreater(got["nods"], 0.05)
+            self.assertLess(got["fast"], 4.5, "a hand jumps (metres a second)")
+            self.assertLess(got["limbs"], 0.001)
+
+    def test_gestures(self):
+        # As in ff_client.h: what each has to show, all without a jump, with feet that stand and hands that come back.
+        shows = {"FF_WAVES": lambda g: g["high"][1] > 1.5 > 1.3 > g["high"][0],
+                 "FF_BECKONS": lambda g: g["ahead"][1] > 0.35 > g["ahead"][0],
+                 "FF_CHEERS": lambda g: min(g["high"]) > 1.75,
+                 "FF_CLAPS": lambda g: 0.05 < g["near"] < 0.16 and min(g["ahead"]) > 0.28,
+                 "FF_NODS": lambda g: g["low"] < -0.15 and max(g["high"]) < 1.2,
+                 "FF_SHAKES_HEAD": lambda g: g["turns"] > 0.25 and max(g["high"]) < 1.2,
+                 "FF_BOWS": lambda g: g["low"] < -0.7,
+                 "FF_DANCES": lambda g: min(g["high"]) > 1.65,
+                 "FF_POINTS": lambda g: g["ahead"][1] > 0.45 and 1.3 < g["high"][1] < 1.5}
+        header = (UNREAL.parent / "crates/client-core/include/ff_client.h").read_text()
+        for name, right in shows.items():
+            number = re.search(rf"\b{name} = (\d+)", header).group(1)
+            for rate in (30, 144):
+                with self.subTest(name=name, rate=rate):
+                    got = self.measured(f"gesture_{number}", rate)
+                    self.assertTrue(right(got), got)
+                    self.assertLess(got["fast"], 7, got)
+                    self.assertLess(got["back"], 0.05, got)
+                    self.assertLess(got["slide"], 0.03, got)
+                    self.assertLess(got["limbs"], 0.001, got)
+
     def test_hands_go_to_the_machine(self):
         got = self.measured("reach")
         self.assertAlmostEqual(got["ahead"], 0.5, delta=0.15)
@@ -317,6 +359,8 @@ class Animals(unittest.TestCase):
             self.assertLess(got["turning"], 5, "turns at once (radians a second)")
             self.assertLess(got["gait"], 1.01)
             self.assertTrue(0.1 < got["walking"] < 0.8, f"walks {got['walking']:.0%} of the time")
+            self.assertTrue(0.1 < got["rests"] < 0.5, f"lies {got['rests']:.0%} of the time")
+            self.assertGreater(got["early"], 3, "goes before it has got up (seconds)")
 
 
 class Beasts(unittest.TestCase):
@@ -326,10 +370,11 @@ class Beasts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             program = Path(folder) / "beasts"
             subprocess.run(["c++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow", "-Werror", f"-I{SOURCE}", HERE / "people_test/beasts.cpp", SOURCE / "FFBeast.cpp", "-o", program], check=True)
+            rests = json.loads(subprocess.run([program, HERE / "people_test/beasts.txt", "rest"], capture_output=True, text=True, check=True).stdout)
             ran = [subprocess.run([program, HERE / "people_test/beasts.txt"], capture_output=True, text=True, check=True).stdout for _ in range(2)]
         self.assertEqual(*ran, "not the same every time")
         kinds = json.loads(ran[0])
-        self.assertEqual(len(kinds), 7)
+        self.assertEqual(len(kinds), 9)
         for got in kinds:
             with self.subTest(got["name"]):
                 self.assertLess(got["slides"], 0.001, "a standing foot slides (metres a picture)")
@@ -340,6 +385,15 @@ class Beasts(unittest.TestCase):
                 self.assertGreater(got["stands"], 0.2, "standing still, a foot hangs in the air")
                 self.assertLess(got["head"], 0.8, "grazes without lowering its head")
                 self.assertLess(got["lies"], 0.45, "doesn't lie down")
+        self.assertEqual([got["name"] for got in rests], ["sheep", "dog", "goose"])
+        for got in rests:
+            with self.subTest(got["name"], resting=True):
+                self.assertLess(got["off"], 0.05, "a leg doesn't reach its foot (of the height of the hip)")
+                self.assertLess(got["sinks"], 0.06, "something is under the ground (of the height of the hip)")
+                self.assertGreater(got["mouth"], -0.02, "the mouth is under the ground (of the height of the hip)")
+                self.assertLess(got["jumps"], 16, "something jumps (heights of the hip a second)")
+                self.assertLess(got["lies"], 0.6, "doesn't lie down")
+                self.assertAlmostEqual(got["after"], 1, delta=0.03, msg="doesn't stand again as before")
 
 
 def to_wall(a, b, box):
@@ -382,6 +436,7 @@ class Villagers(unittest.TestCase):
             for part in (got, got["day"]):
                 self.assertLess(part["fastest"], 1.31, "faster than a walk, or a jump")
                 self.assertLess(part["turning"], 4.5, "turns at once (radians a second)")
+            self.assertEqual(got["alike"], 0, f"{kind}: two wear the same")
             many = len(got["rounds"])
             self.assertEqual((got["day"]["noon"], got["day"]["night"]), (many, 1), "out by day, and only the watch by night")
             self.assertGreaterEqual(got["day"]["talk"], (many - 1) * 2 // 3, "together in the evening")

@@ -225,6 +225,8 @@ pub struct Machine {
     /// How many recipes it works through in turn; 0 or 1: one recipe. A machine that saves
     /// already hold must keep having it or not: the save says more for one that has it.
     pub pattern: u8,
+    /// Placing it and gathering what it brings is practice in farming.
+    pub farm: bool,
     pub tiers: Vec<Tier>,
 }
 
@@ -321,6 +323,8 @@ pub struct Structure {
     pub leaf: Option<(Pos, Pos)>,
     /// A ladder: who walks against it climbs it.
     pub climb: bool,
+    /// A wall, gate, trap or alarm: placing one is practice in defending.
+    pub defends: bool,
     pub build_cost: Amounts,
     pub health: u32,
     /// Pieces a day from the wall store, before the raid rules make them more or fewer.
@@ -334,6 +338,8 @@ pub struct Resource {
     /// Every region has it. The others lie in some regions only.
     pub basic: bool,
     pub purity_pct: Vec<u16>,
+    /// Sorts of trees on the map that give this item by hand, wherever they stand.
+    pub felled: Vec<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -558,6 +564,8 @@ pub struct Content {
     pub trades: Vec<(Trade, Knack)>,
     /// What can be eaten and drunk, by item.
     pub fare: Vec<Fare>,
+    /// What players learn by doing, by number.
+    pub skills: Vec<Skill>,
     /// What heals wounds, by item.
     pub treatments: Vec<Treatment>,
     /// What each guild gives, in the order of [`Guild`].
@@ -581,8 +589,31 @@ macro_rules! lookup {
     };
 }
 impl Content {
+    /// What a tree of this sort on the map gives by hand, if it is one that is felled.
+    pub fn felled(&self, sort: &str) -> Option<ItemId> {
+        self.resources.iter().find(|r| r.felled.iter().any(|f| f == sort)).map(|r| r.item)
+    }
+
     pub fn trade(&self, trade: Trade) -> Option<&Knack> {
         self.trades.iter().find(|(t, _)| *t == trade).map(|(_, k)| k)
+    }
+
+    pub fn skill(&self, number: u8) -> Option<&Skill> {
+        self.skills.binary_search_by_key(&number, |s| s.number).ok().map(|i| &self.skills[i])
+    }
+
+    /// The rank that so much practice in a branch gives, and how far the next one is, in tenths.
+    pub fn skill_rank(&self, practice: u32) -> (u8, u8) {
+        let mut below = 0;
+        for rank in 1..=RANKS {
+            let need = self.balance.get(&format!("skill_rank_{rank}")).copied().unwrap_or(i64::MAX);
+            let done = i64::from(practice);
+            if done < need {
+                return (rank - 1, ((done - below).max(0) * 10 / (need - below).max(1)).min(9) as u8);
+            }
+            below = need;
+        }
+        (RANKS, 0)
     }
 
     pub fn fare(&self, item: ItemId) -> Option<&Fare> {
@@ -737,6 +768,12 @@ pub struct Knack {
     pub ride_pct: u32,
     /// What the walls of the own team bear while they stand by.
     pub wall_pct: u32,
+    /// Speed of gathering by hand.
+    pub gather_pct: u32,
+    /// How long a meal or a drink lasts.
+    pub fare_pct: u32,
+    /// Meat and hides of an animal they bring down.
+    pub game_pct: u32,
 }
 
 impl Default for Knack {
@@ -751,17 +788,36 @@ impl Default for Knack {
             hand_pct: 100,
             ride_pct: 100,
             wall_pct: 100,
+            gather_pct: 100,
+            fare_pct: 100,
+            game_pct: 100,
         }
     }
 }
 
 impl Knack {
-    pub const NAMES: [&'static str; 9] =
-        ["bag_pct", "walk_pct", "breath_pct", "knock_pct", "heal_pct", "tend_pct", "hand_pct", "ride_pct", "wall_pct"];
+    pub const NAMES: [&'static str; 12] = [
+        "bag_pct",
+        "walk_pct",
+        "breath_pct",
+        "knock_pct",
+        "heal_pct",
+        "tend_pct",
+        "hand_pct",
+        "ride_pct",
+        "wall_pct",
+        "gather_pct",
+        "fare_pct",
+        "game_pct",
+    ];
 
-    pub fn numbers_mut(&mut self) -> [&mut u32; 9] {
-        let Self { bag_pct, walk_pct, breath_pct, knock_pct, heal_pct, tend_pct, hand_pct, ride_pct, wall_pct } = self;
-        [bag_pct, walk_pct, breath_pct, knock_pct, heal_pct, tend_pct, hand_pct, ride_pct, wall_pct]
+    pub fn numbers_mut(&mut self) -> [&mut u32; 12] {
+        let Self { bag_pct, walk_pct, breath_pct, knock_pct, heal_pct, tend_pct, hand_pct, .. } = self;
+        let Self { ride_pct, wall_pct, gather_pct, fare_pct, game_pct, .. } = self;
+        [
+            bag_pct, walk_pct, breath_pct, knock_pct, heal_pct, tend_pct, hand_pct, ride_pct, wall_pct, gather_pct,
+            fare_pct, game_pct,
+        ]
     }
 
     /// Both together.
@@ -782,6 +838,109 @@ impl Knack {
             (gives || good, takes || !good)
         })
     }
+}
+
+/// The branches of the skills, in the order in which practice in them is counted.
+pub const BRANCHES: [&str; 5] = ["fighting", "farming", "building", "defending", "exploring"];
+/// So many ranks a branch has, each worth one of its skills.
+pub const RANKS: u8 = 5;
+
+/// Something new that a skill lets a player do. The rules are in `crates/world/src/abilities.rs`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Ability {
+    /// A parry gives breath back.
+    Answer,
+    /// On the skill key: mates near by have their full breath again.
+    Cry,
+    /// On the skill key, with a weapon in the hand: it flies like an arrow.
+    Hurl,
+    /// A deadly blow leaves a little life, once in a long while.
+    LastChance,
+    /// Lies for a shorter time after a fall.
+    UpAgain,
+    /// Now and then gathering a crop brings much more.
+    Armful,
+    /// Mates near by have the same meal or drink.
+    ShareFare,
+    /// Sees the tracks of game without trail tea.
+    Tracks,
+    /// Game flees later.
+    SoftStep,
+    /// Builds and takes down from further away.
+    LongArm,
+    /// On the skill key, during a raid: the broken walls near by stand again, each at its price.
+    RaiseWall,
+    /// Resetting one pin resets all broken ones of the site.
+    AllPins,
+    /// Counts for more than one at an old machine.
+    QuickStudy,
+    /// The nearest raider on the own land is pointed out.
+    SenseRaiders,
+    /// More traps on a site.
+    MoreTraps,
+    /// Mending one wall mends those around it.
+    MendRound,
+    /// On the skill key: no blow harms the walls near by for a while.
+    HoldWalls,
+    /// Walking doesn't break off a treatment.
+    SteadyTreating,
+    /// The nearest full chest is pointed out.
+    SenseChests,
+    /// The horse hears the call from much further away.
+    LongWhistle,
+    /// On the skill key: the nearest old machine not yet searched is pointed out.
+    Scan,
+    /// The homing stone takes less time.
+    Homing,
+    /// More out of every chest.
+    Thorough,
+}
+
+impl Ability {
+    /// How the content calls them.
+    pub const ALL: [(&'static str, Self); 23] = [
+        ("answer", Self::Answer),
+        ("cry", Self::Cry),
+        ("hurl", Self::Hurl),
+        ("last_chance", Self::LastChance),
+        ("up_again", Self::UpAgain),
+        ("armful", Self::Armful),
+        ("share_fare", Self::ShareFare),
+        ("tracks", Self::Tracks),
+        ("soft_step", Self::SoftStep),
+        ("long_arm", Self::LongArm),
+        ("raise_wall", Self::RaiseWall),
+        ("all_pins", Self::AllPins),
+        ("quick_study", Self::QuickStudy),
+        ("sense_raiders", Self::SenseRaiders),
+        ("more_traps", Self::MoreTraps),
+        ("mend_round", Self::MendRound),
+        ("hold_walls", Self::HoldWalls),
+        ("steady_treating", Self::SteadyTreating),
+        ("sense_chests", Self::SenseChests),
+        ("long_whistle", Self::LongWhistle),
+        ("scan", Self::Scan),
+        ("homing", Self::Homing),
+        ("thorough", Self::Thorough),
+    ];
+}
+
+/// Something that players learn by doing. It only gives.
+#[derive(Clone, Debug)]
+pub struct Skill {
+    /// How saves and messages call it.
+    pub number: u8,
+    pub id: String,
+    /// Its place in [`BRANCHES`].
+    pub branch: u8,
+    /// The number of the skill of the same branch that comes before it.
+    pub needs: Option<u8>,
+    /// From which stage of the team it can be learned, counted from 1.
+    pub stage: u32,
+    pub knack: Knack,
+    pub ability: Option<Ability>,
+    /// What such hands can make besides what everybody can. Rising.
+    pub by_hand: Vec<RecipeId>,
 }
 
 /// Something that heals. Percentages are of a whole life and of a whole part of the body.

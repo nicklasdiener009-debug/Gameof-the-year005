@@ -8,10 +8,12 @@ mod common;
 use common::*;
 use ff_api::{PlayerCommand, TeamId};
 use ff_client_core::{key, Fingers, State, Use};
+use ff_content::{ItemId, DRAWING};
 use ff_net::clockwork::Relay;
 use ff_net::relay::{Profile, AWFUL, HOME, MOBILE};
 use ff_server::Options;
 use ff_terrain::{Blocks, Map, Pack, Place, Spot};
+use std::collections::BTreeMap;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
@@ -168,6 +170,37 @@ fn others_stay_through_a_gap() {
     }
 }
 
+/// Bob hears Ada over a bad line while both play on: hardly anything is missing beyond what the line loses, nothing comes
+/// twice, and no hole is longer than what the ear bridges.
+#[test]
+fn voices() {
+    for line in [HOME, MOBILE, AWFUL] {
+        let (mut s, _relay, ada, bob) = pair(&format!("feel-voice-{}", line.name), line, 5);
+        s.run(120);
+        s.players[bob].client.send(walk(0, 60));
+        let (mut said, mut came) = (0, vec![]);
+        for frame in 0..60 * 20 {
+            // 25 pieces a second.
+            if frame * 25 / 60 > said {
+                said += 1;
+                assert!(s.players[ada].client.speak(said, vec![7; 90]));
+            }
+            s.frame();
+            came.extend(s.players[bob].client.voices().iter().map(|v| (frame, v.number)));
+        }
+        let mut numbers: Vec<u16> = came.iter().map(|c| c.1).collect();
+        numbers.sort_unstable();
+        let all = numbers.len();
+        numbers.dedup();
+        let hole = numbers.windows(2).map(|w| w[1] - w[0] - 1).max().unwrap();
+        let wait = came.windows(2).map(|w| w[1].0 - w[0].0).max().unwrap();
+        println!("voice {}: {all} of {said} came, {hole} missing in a row, {wait} frames without", line.name);
+        assert_eq!(all, numbers.len(), "nothing twice");
+        assert!(all * 100 >= usize::from(said) * if line.name == AWFUL.name { 80 } else { 93 });
+        assert!(hole <= 5, "{hole}");
+    }
+}
+
 /// The test map with two entrances, an exit 12 m from the first, a chest at it, and guards further off.
 fn round_map(s: &Stage, guards: i32) -> Arc<Map> {
     let at = s.map.start(TeamId(0));
@@ -238,7 +271,7 @@ fn trips() {
         let exit = map.places().iter().find(|p| p.kind == "exit").unwrap().x;
         let mut until = [0; 2];
         let mut next = [0, 1].map(|_| 60 + rng.below(600));
-        let (mut out, mut frames, mut looted) = ([false; 2], 0, None);
+        let (mut out, mut frames, mut looted) = ([false; 2], 0, vec![]);
         let (mut longest, mut stuck) = ([0; 2], [0; 2]);
         while !(0..2).all(|p| out[p] && plays(&s, p) && s.players[p].client.world_id() == Some(home)) {
             frames += 1;
@@ -260,8 +293,10 @@ fn trips() {
                     s.players[p].client.ready(true);
                 } else if away {
                     out[p] = true;
-                    let chest = s.players[p].client.round().and_then(|r| r.chests.first().cloned());
-                    if looted.is_none() && p == 0 && chest.is_some() {
+                    let mut chest = s.players[p].client.round().map_or(vec![], |r| r.chests.clone());
+                    let first = chest.first().map(|c| c.0);
+                    chest.retain(|c| Some(c.0) == first);
+                    if looted.is_empty() && p == 0 && !chest.is_empty() {
                         if press(&mut s, p) == Use::Loot {
                             looted = chest;
                         }
@@ -288,10 +323,22 @@ fn trips() {
             frames as f64 / 60.0,
             f64::from(longest[0].max(longest[1])) / 60.0
         );
+        let content = s.server().game().world.content().clone();
+        let parts: Vec<_> = content.parts.iter().map(|p| p.item).collect();
+        // At home it is read, and where there is nothing left to learn it is a key part.
+        let drawing = content.find_item(DRAWING).unwrap();
+        let more = |a: &BTreeMap<ItemId, u32>, b: &BTreeMap<ItemId, u32>, item: ItemId| a.get(&item) > b.get(&item);
         for p in 0..2 {
             let mut want = before[p].clone();
-            if let Some((_, item, n)) = looted.filter(|_| p == 0) {
-                if after[p] != want {
+            // Each thing in the chest came home whole or, when the line broke before, not at all.
+            for &(_, item, n) in looted.iter().filter(|_| p == 0) {
+                if item == drawing {
+                    for _ in 0..n {
+                        if let Some(part) = parts.iter().find(|i| more(&after[p], &want, **i)) {
+                            *want.entry(*part).or_default() += 1;
+                        }
+                    }
+                } else if more(&after[p], &want, item) {
                     *want.entry(item).or_default() += n;
                 }
             }

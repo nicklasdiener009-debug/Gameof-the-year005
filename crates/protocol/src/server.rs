@@ -4,7 +4,7 @@ use crate::packed::{self, Packed};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{
-    Barter, BuildKind, EntityId, Event, Guild, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack,
+    Barter, BuildKind, EntityId, Event, Guild, Piece, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack,
     TeamId, Trade,
 };
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
@@ -116,7 +116,7 @@ messages! {
         /// `Welcome` unless it is the plain sword and clothes.
         33 Gear { gear: [u8; 4] } Reliable 8;
         /// All the pieces of gear this player owns. Whenever that changes, and after `Welcome` unless there are none.
-        43 Pieces { list: Vec<PieceSeen> } Reliable 512;
+        43 Pieces { list: Vec<Piece> } Reliable 512;
         /// Where the others of the own team are, wherever that is, once a second. Never
         /// anybody of another team. Reliable, so that the last one is never lost.
         35 Mates { list: Vec<Mate> } Reliable 8 * 1024;
@@ -163,6 +163,11 @@ messages! {
         54 WallStores { list: Vec<WallStoreSeen> } Reliable 32 * 1024;
         /// How the last raid hour went for the own team, once it is over.
         55 RaidReport { report: RaidReport } Reliable 16 * 1024;
+        /// The raid of the own team as this player sees it, whenever that changes, and `None` once it is over.
+        56 RaidSight { sight: Option<RaidSight> } Reliable 2048;
+        /// What somebody says, as in `ClientMessage::Voice`. `here`: on the same map, so `player` is one of
+        /// the bodies there; else it is only a number to tell them apart by. `name` comes with the first ones and then now and again, else it is empty.
+        60 Voice { player: PlayerId, here: bool, mate: bool, number: u16, name: String, sound: Vec<u8> } Lossy 320;
     }
 }
 
@@ -211,6 +216,50 @@ wire_struct! {
 }
 
 wire_struct! {
+    /// The own team's raid on another. Times are ticks.
+    #[derive(Copy, Default)]
+    pub struct RaidAttack {
+        /// The middle of the raided team's nearest site, at height 0; `None` while it is in another world.
+        pub land: Option<Pos>,
+        /// This player is a raider there now.
+        pub inside: bool,
+        /// They fell in this raid and can't go back.
+        pub fell: bool,
+        /// As many raiders are there as there are defenders, so nobody else gets in now.
+        pub full: bool,
+        /// From when they may go in, or while inside, may leave.
+        pub from: u64,
+        /// The value of what they have taken, and the most they can take in this raid.
+        pub sack: u64,
+        pub most: u64,
+        /// When the key part they pull at comes out.
+        pub pulled: Option<u64>,
+        /// The key part in their hands.
+        pub carries: Option<ItemId>,
+    }
+}
+
+wire_struct! {
+    #[derive(Default)]
+    pub struct RaidSight {
+        pub ends: u64,
+        /// The people of the raided team, empty when they are of another world.
+        pub foes: Vec<String>,
+        pub attack: Option<RaidAttack>,
+        /// The own team is raided, and its key part that is out of its machine.
+        pub raided: bool,
+        pub stolen: Option<ItemId>,
+        /// Where a key part lies, and when it goes back by itself.
+        pub lying: Vec<(Pos, u64)>,
+        /// Damaged walls close by, and what is left of each in percent.
+        pub walls: Vec<(EntityId, u8)>,
+    }
+}
+
+/// So many damaged walls are told at once.
+pub const MOST_WALLS: usize = 16;
+
+wire_struct! {
     /// A deer, boar or hare (`kind` 0, 1, 2). `pos` is between its feet, `heading` in 1/65536 of a turn.
     #[derive(Copy)]
     pub struct GameSeen { pub id: u16, pub kind: u8, pub pos: Pos, pub heading: u16, pub fleeing: bool }
@@ -221,7 +270,7 @@ pub const MOST_PLACES: usize = 8;
 const LONGEST_PLACE: usize = 200;
 
 /// `host:port`, with nothing in it that could change an invitation it is copied into.
-fn is_place(text: &str) -> bool {
+pub fn is_place(text: &str) -> bool {
     let host = |h: &str| !h.is_empty() && h.bytes().all(|c| c.is_ascii_alphanumeric() || b".-:[]".contains(&c));
     text.len() <= LONGEST_PLACE
         && text.rsplit_once(':').is_some_and(|(h, port)| host(h) && port.parse::<u16>().is_ok_and(|p| p > 0))
@@ -365,17 +414,6 @@ wire_struct! {
         pub place: MountPlace,
         /// Item and amount, in rising order. Only for those who may open it.
         pub luggage: Option<Vec<(ItemId, u32)>>,
-    }
-}
-
-wire_struct! {
-    #[derive(Copy)]
-    pub struct PieceSeen {
-        pub item: ItemId,
-        /// The team whose maker's mark it carries.
-        pub maker: TeamId,
-        /// The blows it can still take or give.
-        pub left: u16,
     }
 }
 
@@ -550,6 +588,10 @@ wire_struct! {
         /// What was eaten, and the minutes it still lasts.
         pub meal: Option<(ItemId, u16)>,
         pub drink: Option<(ItemId, u16)>,
+        /// The numbers of the skills they have, rising.
+        pub skills: Vec<u8>,
+        /// For each branch the rank, and the tenths of the way to the next one. Empty: no practice yet.
+        pub ranks: Vec<(u8, u8)>,
     }
 }
 
@@ -879,7 +921,7 @@ impl ServerMessage {
                         .all(|c| c.bonus <= 4 && c.missing.len() <= MOST_WANTED && c.drawings.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.clocks.iter().map(|c| c.clock))
                     && news.folk.len() <= MOST_WANTED
-                    && news.folk.iter().all(|f| f.trades.len() <= 2)
+                    && (news.folk.iter()).all(|f| f.trades.len() <= 2 && f.skills.len() <= 250 && f.ranks.len() <= 5)
                     && crate::kinds::rising(news.folk.iter().map(|f| f.player))
                     && news.guilds.len() <= MOST_WANTED
                     && crate::kinds::rising(news.guilds.iter().map(|g| g.0))
@@ -899,6 +941,16 @@ impl ServerMessage {
                 let names = |n: &Vec<String>| n.len() <= MOST_FOES && n.iter().all(|n| n.len() <= LONGEST_NAME_BYTES);
                 [&r.lost, &r.won, &r.dropped].iter().all(|l| l.len() <= MOST_LOOT)
                     && r.by.iter().chain(&r.at).all(names)
+            }
+            Self::RaidSight { sight } => sight.as_ref().is_none_or(|s| {
+                s.foes.len() <= MOST_FOES
+                    && s.foes.iter().all(|n| n.len() <= LONGEST_NAME_BYTES)
+                    && s.lying.len() <= 2
+                    && s.walls.len() <= MOST_WALLS
+                    && s.walls.iter().all(|w| w.1 <= 100)
+            }),
+            Self::Voice { name, sound, .. } => {
+                name.len() <= LONGEST_NAME_BYTES && sound.len() <= crate::MOST_VOICE_BYTES
             }
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }

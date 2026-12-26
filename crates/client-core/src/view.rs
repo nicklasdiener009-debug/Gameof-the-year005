@@ -7,17 +7,17 @@ use crate::walker::Walker;
 use ff_animals::carts::{self, Built as _};
 use ff_api::{
     Box3, BuildKind, Deposit, EntityId, Event, Guild, PlayerCommand, PlayerId, PortRef, Refusal, RouteStop, SiteId,
-    Solids as _, Stack, TeamId,
+    Solids as _, Stack, TeamId, GATHER_REACH_MM,
 };
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::{Building, Built, Plan, Shape};
-use ff_content::Knack;
+use ff_content::{Ability, Knack};
 use ff_content::{
     Amounts, Content, ItemId, MachineId, MachineKind, Source, TransportId, TransportKind, Unlock, UnlockId,
 };
 use ff_hands::{Section, What};
 use ff_protocol::{
-    BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, PieceSeen, RaidReport,
+    BodyNews, CallSeen, CartTrip, End, FindSeen, JoinCode, MarkSeen, Mate, Moving, OfferSeen, RaidReport, RaidSight,
     Swing, TeamCount, TeamNews, WallStoreSeen, LOOK_UP_DEGREES,
 };
 use ff_terrain::Map;
@@ -225,12 +225,38 @@ const MOST_LINES: usize = 50;
 /// A place pointed at shows for so long.
 pub const POINT_US: u64 = 12_000_000;
 
-/// What the own team said and pointed at.
+/// Something happened at an own thing that can't wait. In millimetres.
+#[derive(Clone, Copy, Debug)]
+pub struct Alarm {
+    pub kind: AlarmKind,
+    pub thing: EntityId,
+    pub pos: Pos,
+    pub age_us: u64,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AlarmKind {
+    /// A wall is struck or broken.
+    Wall,
+    /// A defence tool rang.
+    Rang,
+    /// The key part was pulled out of this machine.
+    Stolen,
+}
+
+/// An alarm shows in the world for so long.
+const ALARM_US: u64 = 25_000_000;
+const MOST_ALARMS: usize = 8;
+
+/// What the own team said and pointed at, and the alarms at its base.
 #[derive(Default)]
 pub struct Talk {
+    pub alarms: Vec<Alarm>,
     pub lines: Vec<Said>,
-    /// At most one for each player: the newest.
+    /// At most one for each player and name: the newest.
     pub points: Vec<Point>,
+    /// The own skills that rest, with the time left.
+    pub rests: BTreeMap<u8, u64>,
     heard: u32,
 }
 
@@ -244,7 +270,8 @@ impl Talk {
     }
 
     pub fn pointed(&mut self, player: PlayerId, name: String, pos: Pos) {
-        self.points.retain(|p| p.player != player);
+        // What the own senses find has names of its own, so that one doesn't wipe out the other.
+        self.points.retain(|p| p.player != player || p.name != name);
         // A server can name any number of players.
         if self.points.len() >= MOST_POINTED {
             self.points.remove(0);
@@ -252,7 +279,19 @@ impl Talk {
         self.points.push(Point { player, name, pos, age_us: 0 });
     }
 
+    pub fn alarm(&mut self, kind: AlarmKind, thing: EntityId, pos: Pos) {
+        self.alarms.retain(|a| (a.kind, a.thing) != (kind, thing));
+        if self.alarms.len() >= MOST_ALARMS {
+            self.alarms.remove(0);
+        }
+        self.alarms.push(Alarm { kind, thing, pos, age_us: 0 });
+    }
+
     pub fn pass(&mut self, us: u64) {
+        for alarm in &mut self.alarms {
+            alarm.age_us = alarm.age_us.saturating_add(us);
+        }
+        self.alarms.retain(|a| a.age_us < ALARM_US);
         for line in &mut self.lines {
             line.age_us = line.age_us.saturating_add(us);
         }
@@ -260,6 +299,8 @@ impl Talk {
             point.age_us = point.age_us.saturating_add(us);
         }
         self.points.retain(|p| p.age_us < POINT_US);
+        self.rests.values_mut().for_each(|left| *left = left.saturating_sub(us));
+        self.rests.retain(|_, left| *left > 0);
     }
 }
 
@@ -304,7 +345,7 @@ pub struct View {
     /// What the own player fights with and wears: weapon, head, body, limbs, as `ff_combat` counts them.
     pub gear: [u8; 4],
     /// The pieces of gear the own player owns.
-    pub pieces: Vec<PieceSeen>,
+    pub pieces: Vec<ff_api::Piece>,
     /// In steps of 3 degrees, as in `ff_protocol::Move`.
     pub look_up: i8,
     /// Of the own player.
@@ -313,6 +354,9 @@ pub struct View {
     /// All in sight, the own one included.
     pub vehicles: Vec<Vehicle>,
     pub carts: Vec<Cart>,
+    /// Where the pictures have the carts, trains and barges: feet in millimetres and heading. They are
+    /// drawn a little behind their news, and who rides along is shown with what is seen.
+    pub drawn_carts: BTreeMap<EntityId, DrawnCart>,
     /// The game in the wild that is near.
     pub animals: Vec<Animal>,
     /// Of the own team.
@@ -345,6 +389,7 @@ pub struct View {
     pub mates: Vec<Mate>,
     pub team_map: TeamMap,
     pub talk: Talk,
+    pub voices: crate::voices::Voices,
     /// What the player heals a wound with now, on which part, and the step at which it works.
     pub treating: Option<(ItemId, u8, u64)>,
     /// Lets others into the team. Empty before the server has let us in, and without one.
@@ -365,6 +410,8 @@ pub struct View {
     pub wall_stores: Vec<WallStoreSeen>,
     /// How the last raid hour went, once there has been one.
     pub raid_report: Option<RaidReport>,
+    /// The raid that goes on now, as this player sees it.
+    pub raid_sight: Option<RaidSight>,
     pub notes: Vec<Note>,
     /// Wishes not yet answered, by their numbers.
     pub asked: BTreeMap<u32, PlayerCommand>,
@@ -395,6 +442,7 @@ impl View {
             does: BodyNews::nothing(PlayerId(0)),
             others: vec![],
             carts: vec![],
+            drawn_carts: BTreeMap::new(),
             routes: BTreeMap::new(),
             offers: BTreeMap::new(),
             parcels: BTreeMap::new(),
@@ -414,6 +462,7 @@ impl View {
             mates: vec![],
             team_map: TeamMap::default(),
             talk: Talk::default(),
+            voices: Default::default(),
             treating: None,
             join_code: JoinCode::default(),
             places: vec![],
@@ -424,6 +473,7 @@ impl View {
             empty_chests: Vec::new(),
             wall_stores: Vec::new(),
             raid_report: None,
+            raid_sight: None,
             notes: vec![],
             asked: BTreeMap::new(),
             happened: vec![],
@@ -447,7 +497,8 @@ impl View {
         (self.party, self.round) = (None, None);
         self.empty_chests.clear();
         self.wall_stores.clear();
-        self.raid_report = None;
+        (self.raid_report, self.raid_sight) = (None, None);
+        self.talk.alarms.clear();
         self.learned += 1;
     }
 
@@ -470,11 +521,30 @@ impl View {
     /// Where the own seat on a cart is drawn: with the cart, not where the last news put us.
     fn seat(&self) -> Option<[f64; 3]> {
         let ride = self.walker.riding?;
-        let back = f64::from(ff_animals::SEAT_MM) * f64::from(ride.seat?);
-        let cart = self.carts.iter().find(|c| c.entity == ride.entity)?;
-        let (sin, cos) = (f64::from(cart.heading) / 65536.0 * std::f64::consts::TAU).sin_cos();
-        let [x, y, z] = cart.feet;
-        Some([x - sin * back, y + f64::from(ff_animals::DECK_MM), z - cos * back])
+        let (feet, heading) = self.cart_drawn(self.carts.iter().find(|c| c.entity == ride.entity)?);
+        Some(on_deck(feet, heading, ride.seat?.into()))
+    }
+
+    pub(crate) fn cart_drawn(&self, cart: &Cart) -> ([f64; 3], u16) {
+        self.drawn_carts.get(&cart.entity).map_or((cart.feet, cart.heading), |d| (d.feet, d.heading))
+    }
+
+    /// The server puts who rides along on the seats its cart has by the news. They are moved to the
+    /// same seat of the cart as it is drawn. Deck height tells them from who stands beside it.
+    pub(crate) fn seat_others(&mut self) {
+        let own = self.carts.iter().filter(|c| c.team == self.team);
+        let carts: Vec<_> = own.map(|c| (c.feet, c.heading, self.cart_drawn(c))).collect();
+        for other in self.others.iter_mut().filter(|o| o.team == self.team) {
+            let at = other.feet;
+            let seat = carts.iter().find_map(|&(feet, heading, drawn)| {
+                let near = |seat: &u16| {
+                    let s = on_deck(feet, heading, (*seat).into());
+                    (s[0] - at[0]).hypot(s[2] - at[2]) < 400.0 && (s[1] - at[1]).abs() < 400.0
+                };
+                (0..ff_animals::SEATS as u16).find(near).map(|seat| on_deck(drawn.0, drawn.1, seat.into()))
+            });
+            other.feet = seat.unwrap_or(at);
+        }
     }
 
     pub fn me(&self) -> Me {
@@ -580,7 +650,8 @@ impl View {
         let trades = folk.trades.iter().filter_map(|t| self.content.trade(*t));
         let fare = [folk.meal, folk.drink].into_iter().flatten();
         let fare = fare.filter_map(|(item, _)| Some(&self.content.fare(item)?.knack));
-        trades.chain(fare).fold(Knack::default(), |all, one| all.and(one))
+        let skills = folk.skills.iter().filter_map(|n| Some(&self.content.skill(*n)?.knack));
+        trades.chain(fare).chain(skills).fold(Knack::default(), |all, one| all.and(one))
     }
 
     pub fn team_news(&mut self, news: TeamNews) {
@@ -638,10 +709,13 @@ impl View {
         match command {
             PlayerCommand::Place { kind, pos, turn } => {
                 let space = Box3::standing(*pos, self.size(kind)?, turn.get());
-                if space.distance(self.walker.pos) > BUILD_REACH_MM {
+                if space.distance(self.walker.pos) > self.build_reach() {
                     return Err(Refusal::TooFar {});
                 }
                 self.may_have(kind)?;
+                if ff_terrain::VeinWork::of(content, kind).is_some() {
+                    land.vein_to_work(content, *pos).ok_or(Refusal::NotPossibleHere {})?;
+                }
                 let bodies = self.bodies();
                 let site = land.site_at(pos.x, pos.z);
                 let plan = self.building.plan_block(content, land, &bodies, self.team, site, kind, *pos, turn.get());
@@ -668,7 +742,7 @@ impl View {
                 let plan = self.building.plan_line(content, land, self.team, *kind, *from, *to, via)?;
                 let near = |end: &PortRef| {
                     let port = self.building.port(content, *end);
-                    port.is_some_and(|p| p.pos.within(self.walker.pos, BUILD_REACH_MM))
+                    port.is_some_and(|p| p.pos.within(self.walker.pos, self.build_reach()))
                 };
                 if !near(from) && !near(to) {
                     return Err(Refusal::TooFar {});
@@ -729,7 +803,7 @@ impl View {
     fn use_vehicle(&self, command: &PlayerCommand) -> Option<Result<(), Refusal>> {
         let (entity, reach) = match *command {
             PlayerCommand::Mount { entity } => (entity, 0),
-            PlayerCommand::Remove { entity } => (entity, BUILD_REACH_MM),
+            PlayerCommand::Remove { entity } => (entity, self.build_reach()),
             PlayerCommand::Take { entity, .. } | PlayerCommand::Put { entity, .. } => (entity, HAND_REACH_MM),
             _ => return None,
         };
@@ -778,6 +852,33 @@ impl View {
         self.walker.riding.is_none().then_some(()).ok_or(Refusal::Busy {})
     }
 
+    /// The own player used a skill. What it found is pointed out.
+    pub fn skill_used(&mut self, skill: u8, pos: Pos, rest: u16) {
+        self.talk.rests.insert(skill, u64::from(rest) * 1_000_000);
+        let finds = self.content.skill(skill).is_some_and(|s| s.ability == Some(Ability::Scan));
+        if let Some(player) = self.player.filter(|_| finds && self.in_the_world(pos)) {
+            self.talk.pointed(player, "an old machine".into(), pos);
+        }
+    }
+
+    /// Whether the own player has a skill that gives this.
+    pub fn able(&self, ability: Ability) -> bool {
+        let folk = self.player.and_then(|p| self.progress.folk.iter().find(|f| f.player == p));
+        let skills = folk.into_iter().flat_map(|f| &f.skills);
+        skills.filter_map(|n| self.content.skill(*n)).any(|s| s.ability == Some(ability))
+    }
+
+    /// A balance number that is a length, or the usual one.
+    fn far(&self, number: &str, usual: u64) -> u64 {
+        self.content.balance.get(number).map_or(usual, |n| *n as u64)
+    }
+
+    /// How far off the own player builds, as in the world.
+    pub fn build_reach(&self) -> u64 {
+        let more = if self.able(Ability::LongArm) { self.far("skill_reach_mm", 0) } else { 0 };
+        more.max(BUILD_REACH_MM)
+    }
+
     /// Whether one of our horses would hear a call.
     fn call_horse(&self) -> Result<(), Refusal> {
         if self.walker.riding.is_some() {
@@ -786,7 +887,8 @@ impl View {
         let horse = |v: &&Vehicle| self.content.transport(v.kind).is_some_and(|t| t.kind == TransportKind::Mount);
         let own = self.vehicles.iter().filter(horse).filter(|v| v.team == self.team && v.rider.is_none() && !v.down);
         let near = own.map(|v| v.pos.distance(self.walker.pos)).min().ok_or(Refusal::NoSuchThing {})?;
-        let reach = self.content.balance.get("horse_call_mm").map_or(ff_animals::CALL_MM, |n| *n as u64);
+        let more = if self.able(Ability::LongWhistle) { self.far("skill_whistle_mm", 0) } else { 0 };
+        let reach = self.far("horse_call_mm", ff_animals::CALL_MM).max(more);
         (near <= reach).then_some(()).ok_or(Refusal::TooFar {})
     }
 
@@ -834,6 +936,34 @@ impl View {
     /// Whether all of this fits into the bag. Costs nothing.
     fn room(&self, items: &[Stack]) -> Result<Amounts, Refusal> {
         ff_players::Bag::with_slots(self.slots.clone()).add(&self.content, items).map(|_| vec![])
+    }
+
+    /// What lies in the chests of an expedition within reach. The server tells of the chests around; the land says where
+    /// each stands.
+    pub(crate) fn chests_near(&self) -> impl Iterator<Item = &(EntityId, ItemId, u32)> {
+        self.round.iter().flat_map(|r| &r.chests).filter(|(chest, ..)| {
+            let spot = (chest.0 as usize).checked_sub(1).and_then(|n| self.land.blocks().spots.get(n));
+            spot.is_some_and(|s| s.pos.distance(self.walker.pos) <= HAND_REACH_MM)
+        })
+    }
+
+    /// The wishes that empty the first of them that holds something for the bag, as far as it has room.
+    pub(crate) fn loot_near(&self) -> Vec<PlayerCommand> {
+        let mut bag = ff_players::Bag::with_slots(self.slots.clone());
+        let mut all = vec![];
+        let mut from = None;
+        for &(entity, item, amount) in self.chests_near() {
+            if from.is_some_and(|f| f != entity) {
+                continue;
+            }
+            let rest = bag.fill(&self.content, &[Stack { item, amount }]);
+            let left = rest.map_or(amount, |r| r.iter().map(|s| s.amount).sum());
+            if left < amount {
+                from = Some(entity);
+                all.push(PlayerCommand::Take { entity, item, amount: amount - left });
+            }
+        }
+        all
     }
 
     /// A limit from the balance.
@@ -1001,7 +1131,7 @@ impl View {
         for run in &section.runs {
             self.may(|u| u.transports.contains(&run.kind))?;
         }
-        let near = |i| section.space(content, i).is_some_and(|b: Box3| b.distance(me) <= BUILD_REACH_MM);
+        let near = |i| section.space(content, i).is_some_and(|b: Box3| b.distance(me) <= self.build_reach());
         if !section.parts.is_empty() && !(0..section.parts.len()).any(near) {
             return Err(Refusal::TooFar {});
         }
@@ -1151,6 +1281,8 @@ impl View {
                 return Ok(cost);
             }
             PlayerCommand::CallHorse {} => return self.call_horse().map(|()| vec![]),
+            // Which skill it is, and whether it rests, the server knows.
+            PlayerCommand::UseSkill {} => return Ok(vec![]),
             PlayerCommand::Dismount {} => {
                 return self.walker.riding.map(|_| vec![]).ok_or(Refusal::NotPossibleHere {});
             }
@@ -1168,7 +1300,7 @@ impl View {
                 return answer.map(|()| cost.unwrap_or_default());
             }
             PlayerCommand::Remove { entity } => {
-                self.touch(*entity, BUILD_REACH_MM)?;
+                self.touch(*entity, self.build_reach())?;
             }
             PlayerCommand::RemoveMany { entities } => {
                 for entity in entities.iter() {
@@ -1179,7 +1311,7 @@ impl View {
                 }
             }
             PlayerCommand::SetRecipe { entity, recipe } => {
-                self.touch(*entity, BUILD_REACH_MM)?;
+                self.touch(*entity, self.build_reach())?;
                 if let Some(recipe) = recipe {
                     self.may(|u| u.recipes.contains(recipe))?;
                 }
@@ -1197,7 +1329,7 @@ impl View {
                 }
             }
             PlayerCommand::SetSpeed { entity, .. } | PlayerCommand::SetFilter { entity, .. } => {
-                self.touch(*entity, BUILD_REACH_MM)?;
+                self.touch(*entity, self.build_reach())?;
             }
             PlayerCommand::SetSwitch { entity, .. }
             | PlayerCommand::ResetPin { entity }
@@ -1207,14 +1339,14 @@ impl View {
                 self.touch(*entity, HAND_REACH_MM)?;
             }
             PlayerCommand::Replace { entity, kind } => {
-                self.touch(*entity, BUILD_REACH_MM)?;
+                self.touch(*entity, self.build_reach())?;
                 self.may(|u| u.transports.contains(kind))?;
                 let (due, _) = self.swap_price(*entity, *kind)?;
                 due.iter().try_for_each(|(item, n)| self.hold(*item, *n))?;
             }
             // Whether the bigger one has room, only the server's check of the ground tells.
             PlayerCommand::Refit { entity, kind } => {
-                self.touch(*entity, BUILD_REACH_MM)?;
+                self.touch(*entity, self.build_reach())?;
                 self.may(|u| u.machines.contains(kind))?;
             }
             PlayerCommand::PlacePart { machine, item } => {
@@ -1251,14 +1383,19 @@ impl View {
             PlayerCommand::KeepDrawing { .. } => {}
             PlayerCommand::Mine { deposit } => {
                 let ore = self.land.deposit(*deposit).ok_or(Refusal::NoSuchThing {})?;
-                if !self.walker.pos.within(ore.pos, HAND_REACH_MM) {
+                if !self.walker.pos.within(ore.pos, GATHER_REACH_MM) {
+                    return Err(Refusal::TooFar {});
+                }
+            }
+            PlayerCommand::Chop { at } => {
+                if !self.walker.pos.within(*at, HAND_REACH_MM) {
                     return Err(Refusal::TooFar {});
                 }
             }
             PlayerCommand::CraftByHand { recipe, .. } => self.may(|u| u.recipes.contains(recipe))?,
             PlayerCommand::Draw {} if self.walker.riding.is_some() => return Err(Refusal::NotPossibleHere {}),
             PlayerCommand::Draw {} | PlayerCommand::Sheathe {} | PlayerCommand::Fight { .. } => {}
-            PlayerCommand::Equip { .. } | PlayerCommand::Mend { .. } => {}
+            PlayerCommand::Equip { .. } | PlayerCommand::Mend { .. } | PlayerCommand::Forge { .. } => {}
             PlayerCommand::Move { .. } | PlayerCommand::StopCrafting {} | PlayerCommand::SetCrest { .. } => {}
             PlayerCommand::Mark { .. } | PlayerCommand::Unmark { .. } => {}
             PlayerCommand::SetLook { look } => {
@@ -1271,11 +1408,12 @@ impl View {
             | PlayerCommand::Steal { .. }
             | PlayerCommand::DropPart {}
             | PlayerCommand::Repair { .. }
+            | PlayerCommand::Quench { .. }
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::UseHomingStone {}
             | PlayerCommand::Cross { .. } => {}
             // Only the server knows whose land this is.
-            PlayerCommand::ChooseTrades { .. } => {}
+            PlayerCommand::ChooseTrades { .. } | PlayerCommand::SetSkill { .. } => {}
             PlayerCommand::Eat { item } => {
                 self.content.fare(*item).ok_or(Refusal::NotPossibleHere {})?;
                 self.hold(*item, 1)?;
@@ -1344,6 +1482,21 @@ fn standing(end: ff_hands::End) -> Option<EntityId> {
         ff_hands::End::Thing(port) => Some(port.entity),
         ff_hands::End::Part(..) => None,
     }
+}
+
+/// A cart as the last picture has it: feet in millimetres, heading, and millimetres a second.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct DrawnCart {
+    pub feet: [f64; 3],
+    pub heading: u16,
+    pub speed: f64,
+}
+
+/// A seat of a cart that stands at `feet`, one behind the other.
+fn on_deck([x, y, z]: [f64; 3], heading: u16, seat: u32) -> [f64; 3] {
+    let back = f64::from(ff_animals::SEAT_MM) * f64::from(seat);
+    let (sin, cos) = (f64::from(heading) / 65536.0 * std::f64::consts::TAU).sin_cos();
+    [x - sin * back, y + f64::from(ff_animals::DECK_MM), z - cos * back]
 }
 
 #[cfg(test)]

@@ -29,36 +29,40 @@ mod swords;
 mod texts;
 mod times;
 mod view;
+mod voices;
 mod walker;
 mod why;
 mod work;
 
 pub use ff_animals::DECK_MM;
 pub use ff_api::Guild;
-pub use ff_building::{Building, Built, Shape};
+pub use ff_building::{Building, Built, Kind as BuiltKind, Shape};
 pub use ff_combat::FINE;
-pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
+pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView, STRENGTHS};
 pub use ff_hands::{
     key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Setting, Unread,
 };
 pub use ff_protocol::{
-    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, RaidLoot,
-    RaidReport, SwordDoing, TeamNews, TeamShare, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
+    BodyNews, CallSeen, Delivery, Doing, FindSeen, MarkSeen, MarketGood, MarketNews, Mate, Moving, Offer, RaidAttack,
+    RaidLoot, RaidReport, RaidSight, SwordDoing, TeamNews, TeamShare, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
 };
 pub use ff_protocol::{End as Parting, TeamCount};
 pub use fights::{Health, Sword, Touch};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{
-    Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
+    Alarm, AlarmKind, Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap,
+    Vehicle, POINT_US,
 };
+pub use voices::{Speaker, VoicePiece};
 
+use crate::view::DrawnCart;
 use ff_animals::way::{self, Land, Spot, Ways};
-use ff_api::{EntityId, Filter, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
+use ff_api::{EntityId, Filter, Piece, PlayerCommand, Refusal, RouteStop, SiteId, Stack, TeamId};
 use ff_base::{Pos, StateHash};
-use ff_combat::DEEP;
+use ff_combat::{Gear, Parts, DEEP};
 use ff_content::{Amounts, Content, ItemId};
-use ff_factory::Factory;
+use ff_factory::{Factory, Seen};
 pub use ff_hands::{name_of, named, tidy_name, LONGEST_NAME};
 use ff_protocol::ClientMessage;
 use ff_protocol::Swing;
@@ -124,6 +128,21 @@ pub struct Armed {
     pub mark: u16,
     pub item: ItemId,
 }
+
+/// A weapon that the player owns, counted as `ff_combat` does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnWeapon {
+    pub weapon: u8,
+    /// As `Parts` packs them.
+    pub parts: u8,
+    /// The blows it has left, and those of a new one.
+    pub left: u16,
+    pub full: u16,
+    /// See `Armed`.
+    pub mark: u16,
+    pub held: bool,
+}
+
 /// The item that looks like any key part in a machine and is none.
 pub(crate) const HOLLOW_HEART: &str = "hollow_heart";
 
@@ -332,6 +351,11 @@ impl Client {
         &self.view.wall_stores
     }
 
+    /// The raid that goes on now, as this player sees it.
+    pub fn raid_sight(&self) -> Option<&RaidSight> {
+        self.view.raid_sight.as_ref()
+    }
+
     /// How the last raid hour went, once there has been one.
     pub fn raid_report(&self) -> Option<&RaidReport> {
         self.view.raid_report.as_ref()
@@ -474,6 +498,7 @@ impl Client {
     pub fn update(&mut self, microseconds: u64) -> u32 {
         let before = self.view.notes.len();
         self.view.talk.pass(microseconds);
+        self.view.voices.pass(microseconds);
         match &mut self.source {
             Source::Offline(s) => s.update(&mut self.view, microseconds),
             Source::Online(s) => s.update(&mut self.view, microseconds),
@@ -556,10 +581,56 @@ impl Client {
         armour.chain(weapons).filter_map(has).collect()
     }
 
+    /// The weapons and the armour that the player owns, those of one kind beside each other.
+    pub fn own_weapons(&self) -> Vec<OwnWeapon> {
+        let (content, own) = (&self.view.content, self.view.team);
+        let gear = Gear::from_bytes(self.view.gear).unwrap_or_default();
+        let whole = |p: &Piece| {
+            let armour = || ff_combat::armour_of(content, p.item);
+            let armour = || armour().map(|(part, make)| ff_combat::Smithed::Armour { part, make }.number());
+            let weapon = ff_combat::weapon_of(content, p.item).or_else(armour)?;
+            let full = ff_combat::full_wear(content, p.item, Parts::from_packed(p.parts)?);
+            let mark = if p.maker == own { 0 } else { p.maker.0 + 1 };
+            Some(OwnWeapon { weapon, parts: p.parts, left: p.left, full, mark, held: false })
+        };
+        let mut all: Vec<OwnWeapon> = self.view.pieces.iter().filter_map(whole).collect();
+        all.sort_by_key(|w| (w.weapon, w.parts, w.left));
+        // the most worn one of those that are alike is in use
+        let armour = gear.armour.iter().enumerate().map(|(part, worn)| {
+            let make = ff_combat::make_of(*worn);
+            (ff_combat::Smithed::Armour { part, make }.number(), ff_combat::line_of(*worn))
+        });
+        for used in armour.chain(gear.fine.then_some((gear.weapon, gear.parts.packed()))) {
+            if let Some(w) = all.iter_mut().find(|w| (w.weapon, w.parts) == used) {
+                w.held = true;
+            }
+        }
+        all
+    }
+
+    /// The goods that weapons are put together from, with what is in the bag: for each head, grip and fitting, what a
+    /// staff takes besides, and armour for each make and lining. `None`: this one takes nothing, or this content doesn't know it.
+    pub fn weapon_goods(&self) -> [Vec<Option<(ItemId, u32)>>; 6] {
+        let bag = |item| self.slots().iter().flatten().filter(|s| s.item == item).map(|s| s.amount).sum();
+        ff_combat::part_goods().map(|list| {
+            let find = |id: &&str| self.view.content.find_item(id).map(|item| (item, bag(item)));
+            list.iter().map(find).collect()
+        })
+    }
+
     /// What mending the own piece of these goods costs that is in use. `None` when there is nothing to mend.
     pub fn mend_cost(&self, item: ItemId) -> Option<Vec<(ItemId, u32)>> {
-        let used = self.view.pieces.iter().filter(|p| p.item == item).map(|p| p.left).min()?;
-        ff_combat::mend_cost(&self.view.content, item, used)
+        let gear = Gear::from_bytes(self.view.gear).unwrap_or_default();
+        let armour = ff_combat::armour_of(&self.view.content, item).map(|(part, make)| (gear.armour[part], make));
+        let armour = armour.filter(|(worn, make)| ff_combat::make_of(*worn) == *make);
+        let armour = armour.map(|(worn, _)| ff_combat::line_of(worn));
+        let weapon = gear.fine && ff_combat::weapon_of(&self.view.content, item) == Some(gear.weapon);
+        let used = armour.or(weapon.then_some(gear.parts.packed()));
+        let held = |p: &&Piece| Some(p.parts) == used;
+        let kind = || self.view.pieces.iter().filter(|p| p.item == item);
+        let worst = kind().min_by_key(|p| p.left)?;
+        let used = kind().filter(held).min_by_key(|p| p.left).unwrap_or(worst);
+        ff_combat::mend_cost(&self.view.content, item, Parts::from_packed(used.parts)?, used.left)
     }
 
     /// How fast an arrow sinks.
@@ -631,6 +702,21 @@ impl Client {
         &self.view.carts
     }
 
+    /// Where the last picture has them, the horse before its cart: feet in metres, heading in radians and
+    /// metres a second.
+    pub fn set_drawn_carts(&mut self, drawn: impl Iterator<Item = (EntityId, [f32; 3], f32, f32)>) {
+        let turns = |turn: f32| (f64::from(turn) / std::f64::consts::TAU * 65536.0) as i32 as u16;
+        let mm = |m: f32| f64::from(m) * 1000.0;
+        let cart = |at: [f32; 3], turn, speed| DrawnCart { feet: at.map(mm), heading: turns(turn), speed: mm(speed) };
+        self.view.drawn_carts = drawn.map(|(entity, at, turn, speed)| (entity, cart(at, turn, speed))).collect();
+    }
+
+    /// A cart, train or barge where it is seen and as fast, which is a little behind its news. One that no
+    /// picture has yet is where the news has it.
+    pub fn cart_as_drawn(&self, cart: &Cart) -> ([f64; 3], f64) {
+        self.view.drawn_carts.get(&cart.entity).map_or((cart.feet, cart.speed), |d| (d.feet, d.speed))
+    }
+
     /// Where one of them drives, with the tick it is at each point; nothing in a game without them.
     pub fn cart_way(&self, cart: EntityId) -> &[(u64, Pos)] {
         match &self.source {
@@ -679,13 +765,15 @@ impl Client {
     /// Would this succeed right now, and what would it cost? The server has the last word.
     pub fn can(&self, command: &PlayerCommand) -> Result<Amounts, Refusal> {
         use PlayerCommand::{
-            AssignCart, CallHorse, Draw, Equip, Fight, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe,
+            AssignCart, CallHorse, Draw, Equip, Fight, Forge, Mend, OfferTrade, RobCart, RobStore, SetRoute, Sheathe,
+            UseSkill,
         };
         let needs_server = matches!(
             command,
             SetRoute { .. }
                 | AssignCart { .. }
                 | CallHorse {}
+                | UseSkill {}
                 | OfferTrade { .. }
                 | RobCart { .. }
                 | RobStore { .. }
@@ -694,6 +782,7 @@ impl Client {
                 | Fight { .. }
                 | Equip { .. }
                 | Mend { .. }
+                | Forge { .. }
         );
         if needs_server && matches!(self.source, Source::Offline(_)) {
             return Err(Refusal::NotPossibleHere {});
@@ -772,6 +861,59 @@ impl Client {
         self.tell(&ClientMessage::Point { pos })
     }
 
+    /// Shows a gesture to all around: one of `EMOTES`, counted from 1, or 0 to end it.
+    pub fn emote(&mut self, kind: u8) -> bool {
+        self.tell(&ClientMessage::Emote { kind })
+    }
+
+    /// Sends 40 ms of the own voice, or that it ended if `sound` is empty. Lost while the line is down.
+    pub fn speak(&mut self, number: u16, sound: Vec<u8>) -> bool {
+        let ends = sound.is_empty();
+        let told = self.state() == &State::Playing && self.tell(&ClientMessage::Voice { number, sound });
+        self.view.voices.own_us = (told && !ends).then_some(0);
+        told
+    }
+
+    /// Whether the own voice goes out right now.
+    pub fn speaks(&self) -> bool {
+        self.view.voices.own_us.is_some()
+    }
+
+    /// Whether the player talks into a microphone that gives nothing.
+    pub fn microphone_deaf(&mut self, deaf: bool) {
+        self.view.voices.deaf = deaf;
+    }
+
+    pub fn is_microphone_deaf(&self) -> bool {
+        self.view.voices.deaf
+    }
+
+    /// Whose voices are wanted: of the own team, and of others nearby. Those who are not let in don't hear
+    /// this player either. It holds for every server from then on.
+    pub fn hears(&mut self, team: bool, others: bool) {
+        if let Source::Online(online) = &mut self.source {
+            online.hears = (team, others);
+        }
+    }
+
+    /// What was said since the last call, in the order in which it came.
+    pub fn voices(&mut self) -> Vec<VoicePiece> {
+        std::mem::take(&mut self.view.voices.pieces)
+    }
+
+    /// Who spoke lately, the latest first, also those who are muted.
+    pub fn speakers(&self) -> &[Speaker] {
+        &self.view.voices.speakers
+    }
+
+    pub fn mute(&mut self, name: &str, yes: bool) {
+        self.view.voices.mute(name, yes);
+    }
+
+    pub fn is_muted(&self, name: &str) -> bool {
+        self.view.voices.muted.contains(name)
+    }
+
     fn tell(&mut self, message: &ClientMessage) -> bool {
         let Source::Online(online) = &mut self.source else { return false };
         let fits = message.encode().is_ok();
@@ -786,9 +928,19 @@ impl Client {
         &self.view.talk.lines
     }
 
+    /// What rang, was struck or robbed at the own base a moment ago.
+    pub fn alarms(&self) -> &[Alarm] {
+        &self.view.talk.alarms
+    }
+
     /// The places the own team points at right now.
     pub fn points(&self) -> &[Point] {
         &self.view.talk.points
+    }
+
+    /// The own skills that rest, by number, with the microseconds left.
+    pub fn rests(&self) -> &BTreeMap<u8, u64> {
+        &self.view.talk.rests
     }
 
     /// The maker's mark on what a team makes, 1 to `ff_api::CRESTS`.
@@ -886,6 +1038,26 @@ impl Client {
     /// belongs to another team.
     pub fn machine(&self, entity: EntityId) -> Option<MachineView> {
         self.factory(entity)?.0.view(&self.view.content, entity)
+    }
+
+    /// What lies in all of these together. In a large factory that is much faster than to ask
+    /// [`Self::machine`] for each of them.
+    pub fn inside(&self, machines: impl IntoIterator<Item = EntityId>) -> BTreeMap<ItemId, u64> {
+        let mut all: Vec<(SiteId, EntityId)> =
+            machines.into_iter().filter_map(|e| Some((self.view.site_of(e)?, e))).collect();
+        all.sort_unstable();
+        all.dedup();
+        let mut sum = BTreeMap::new();
+        for wanted in all.chunk_by(|a, b| a.0 == b.0) {
+            let (site, first) = wanted[0];
+            let Some((factory, _)) = self.factory(first) else { continue };
+            factory.look(&self.view.content, site, wanted.iter().map(|w| w.1), |_, seen| {
+                if let Seen::Machine(m) = seen {
+                    m.inside(|item, n| *sum.entry(item).or_default() += u64::from(n));
+                }
+            });
+        }
+        sum
     }
 
     /// How much of the last minute a crafter or extractor has worked, in percent. It counts

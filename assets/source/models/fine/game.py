@@ -16,7 +16,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
 NOT_AREAS = ("tier2", "tier3", "raised", "stand_in")
-SURFACES_NEAR, TRIANGLES_NEAR = 8, 100_000
+SURFACES_NEAR, TRIANGLES_NEAR = 8, 150_000
 # Surfaces so alike that one can stand for the other, the usual one of each kind first.
 KIN = (("oak", "oak_dark", "oak_grey", "oak_green", "bark"), ("iron_forged", "iron_cast", "steel"),
        ("bronze", "brass", "copper_old", "copper"), ("stone_cut", "lime", "cobble", "slate"),

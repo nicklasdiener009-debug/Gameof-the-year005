@@ -7,6 +7,7 @@ mod figure;
 mod fine;
 pub mod kit;
 pub mod look;
+mod record;
 pub mod relief;
 pub mod screens;
 pub mod words;
@@ -36,6 +37,7 @@ use screens::{
     planner::Planner,
     raid::{Raid, Report},
     rail,
+    skills::Skills,
     stage::Stage,
     start::Start,
     team::Team,
@@ -119,6 +121,8 @@ pub enum Next {
     Wishes(Vec<Value>),
     /// A wish that, when it is carried out, closes the screen and says these words.
     Then(Value, String),
+    /// The same without words.
+    Done(Value),
     /// A line that stays for a moment, by the key of its text.
     Say(&'static str),
     /// The screen needs another answer at once.
@@ -170,6 +174,8 @@ pub enum Screen {
     /// How one looks and how strong one is.
     Character,
     Trades,
+    /// What the player has learned by doing.
+    Skills,
     Notebook,
     Map,
     Planner,
@@ -185,6 +191,8 @@ pub enum Screen {
     Team,
     /// The chat of the team.
     Chat,
+    /// What one can show with the body.
+    Gestures,
     /// The main menu, before any world.
     Start,
 }
@@ -204,6 +212,7 @@ impl Screen {
             Self::Gear => "Screen.Gear",
             Self::Character => "Screen.Character",
             Self::Trades => "Screen.Trades",
+            Self::Skills => "Screen.Skills",
             Self::Notebook => "Screen.Notebook",
             Self::Map => "Screen.Map",
             Self::Planner => "Screen.Planner",
@@ -216,6 +225,7 @@ impl Screen {
             Self::Clocks => "Screen.Clocks",
             Self::WallStore(_) => "Screen.WallStore",
             Self::Chat => "Screen.Chat",
+            Self::Gestures => "Screen.Gestures",
             Self::Start => "Screen.Start",
         }
     }
@@ -233,9 +243,11 @@ impl Screen {
             "gear" => Some(Self::Gear),
             "character" => Some(Self::Character),
             "trades" => Some(Self::Trades),
+            "skills" => Some(Self::Skills),
             "notebook" => Some(Self::Notebook),
             "map" => Some(Self::Map),
             "chat" => Some(Self::Chat),
+            "gestures" => Some(Self::Gestures),
             "planner" => Some(Self::Planner),
             "blueprints" => Some(Self::Blueprints),
             "settings" => Some(Self::Settings),
@@ -265,11 +277,14 @@ impl Screen {
 const PACE: f64 = 0.25;
 /// Seconds that a refusal stays.
 const NOTICE: f64 = 2.6;
+/// Seconds in which a page comes up over the game. Turning from page to page is at once.
+const COMES_UP: f64 = 0.14;
 
 pub struct Menus {
     pub play: Play,
     /// What the player can set, with its value now: "view" (degrees from left to right), "mouse",
-    /// "camera", "sound", "machines", "people", "around", "interface", "music" (percent), "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
+    /// "camera", "sound", "machines", "people", "around", "interface", "music", "voices" (percent), "voice_others",
+    /// "upside_down" and "fullscreen" (true or false), "quality" (-1 as delivered, 0 to 2), and "text": the size
     /// of all menus in percent, which is carried out here. `screens/picture.rs` lists those of the graphics page, with
     /// "windows" for the sizes that "window" can have; "counter" is carried out here too. The page shows only what is here.
     pub settings: serde_json::Map<String, Value>,
@@ -280,6 +295,8 @@ pub struct Menus {
     counter: screens::picture::Counter,
     /// A key that was just chosen turns no page yet: it may still be held down.
     chosen_at: f64,
+    /// When a page last came up over the game.
+    opened_at: f64,
     /// The size of everything, once the player lets go of its knob.
     scale: f32,
     ctx: egui::Context,
@@ -296,9 +313,13 @@ pub struct Menus {
     gear: Gear,
     character: Character,
     trades: Trades,
+    skills: Skills,
     notebook: Notebook,
+    record: record::Record,
     map: Map,
     chat: Chat,
+    /// Who spoke lately.
+    near: Value,
     /// The player pointed; told with the next frame.
     pointing: bool,
     planner: Planner,
@@ -355,6 +376,8 @@ impl Menus {
             waiting: None,
             counter: Default::default(),
             chosen_at: f64::MIN,
+            opened_at: f64::MIN,
+            record: Default::default(),
             scale: 1.0,
             ctx,
             kit,
@@ -370,9 +393,11 @@ impl Menus {
             gear: Gear::default(),
             character: Character::default(),
             trades: Trades::default(),
+            skills: Skills::default(),
             notebook: Notebook::default(),
             map: Map::default(),
             chat: Chat::default(),
+            near: Value::Null,
             pointing: false,
             later: vec![],
             planner: Planner::default(),
@@ -399,6 +424,9 @@ impl Menus {
         if self.open != Some(screen) {
             self.wants.push(Want::Sound(screen.sound()));
         }
+        if self.open.is_none() {
+            self.opened_at = self.now;
+        }
         self.open = Some(screen);
         self.asked = f64::NEG_INFINITY;
         self.waiting = None;
@@ -415,19 +443,20 @@ impl Menus {
             Screen::Gear => self.gear = Gear::default(),
             Screen::Character => self.character = Character::default(),
             Screen::Trades => self.trades = Trades::default(),
+            Screen::Skills => self.skills = Skills::default(),
             Screen::Notebook => self.notebook = Notebook::default(),
             Screen::Map => self.map.opened(),
             Screen::Chat => self.chat = Chat::default(),
             Screen::Planner => self.planner.opened(),
             Screen::Blueprints => self.blueprints.opened(),
-            Screen::Settings => {}
+            Screen::Settings | Screen::Gestures => {}
             Screen::Friends => self.friends = Friends::default(),
             Screen::Raid => self.raid = Raid::default(),
             Screen::Clocks => self.clocks = Clocks::default(),
             Screen::RaidReport => self.report = Report::default(),
             Screen::WallStore(entity) => self.wall_store = WallStore::about(entity),
-            Screen::Bag => self.bag = Bag::about(None),
-            Screen::Chest(entity) => self.bag = Bag::about(Some(entity)),
+            Screen::Bag => self.bag.turn_to(None),
+            Screen::Chest(entity) => self.bag.turn_to(Some(entity)),
         }
     }
 
@@ -441,7 +470,7 @@ impl Menus {
             // Closing it changes nothing.
             None | Some(Screen::Start) => {}
             Some(Screen::Chest(_)) => self.wants.push(Want::Sound("chest_shuts")),
-            Some(Screen::Notebook | Screen::Guild | Screen::Clocks | Screen::Trades) => {
+            Some(Screen::Notebook | Screen::Guild | Screen::Clocks | Screen::Trades | Screen::Skills) => {
                 self.wants.push(Want::Sound("book_shuts"));
             }
             Some(_) => self.wants.push(Want::Sound("menu_close")),
@@ -477,6 +506,10 @@ impl Menus {
 
     /// Something happened. It stands in the list during play, and what can't wait also shows over an open page.
     pub fn hear(&mut self, news: &Value) {
+        let subtitles = self.settings.get("subtitles").and_then(Value::as_f64) == Some(1.0);
+        if !subtitles && news["what"].as_str().is_some_and(|w| w.starts_with("caption_")) {
+            return;
+        }
         let Some(line) = self.hud.news.hear(&self.kit.words, news, self.now) else { return };
         if self.open.is_some() && line.mood == screens::news::Mood::Bad {
             self.notice = (line.words, self.now + NOTICE * 2.0);
@@ -592,6 +625,7 @@ impl Menus {
         // Every picture, or the signs would lag behind the look.
         if self.open.is_none() {
             self.hud.sights = door.ask(&json!({"ask": "sights"}));
+            self.hud.voices = door.ask(&json!({"ask": "voices"}));
         }
         let mut input = egui::RawInput {
             screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(size[0] as f32, size[1] as f32) / pixels)),
@@ -629,6 +663,18 @@ impl Menus {
         if !self.before {
             self.link.refresh(door, self.now);
         }
+        if self.before {
+            self.record = Default::default();
+        } else if self.now - self.record.at >= record::PACE {
+            self.record.at = self.now;
+            self.record.take(&door.ask(&serde_json::json!({"ask": "factory"})));
+            let notebook = door.ask(&serde_json::json!({"ask": "notebook"}));
+            if let Some(id) = self.record.earn(&notebook["awards"]) {
+                let name = self.kit.say(&format!("award.{id}"));
+                let words = self.kit.words.with("notebook.award_new", &[("name", &name)]);
+                self.notice = (words, self.now + NOTICE * 2.0);
+            }
+        }
         match self.open {
             Some(Screen::Build) => self.build.refresh(door),
             Some(Screen::Machine(_)) => self.machine.refresh(door),
@@ -641,6 +687,7 @@ impl Menus {
             Some(Screen::Gear) => self.gear.refresh(door),
             Some(Screen::Character) => self.character.refresh(door),
             Some(Screen::Trades) => self.trades.refresh(door),
+            Some(Screen::Skills) => self.skills.refresh(door),
             Some(Screen::Notebook) => self.notebook.refresh(door),
             Some(Screen::Map) => self.map.refresh(door),
             Some(Screen::Chat) => self.chat.refresh(door),
@@ -653,6 +700,7 @@ impl Menus {
             Some(Screen::RaidReport) => self.report.refresh(door),
             Some(Screen::WallStore(_)) => self.wall_store.refresh(door),
             Some(Screen::Start) => self.start.refresh(door),
+            Some(Screen::Gestures) => self.near = door.ask(&json!({"ask": "talk"})),
             None => self.hud.refresh(door, &self.planner.followed, self.now),
         }
     }
@@ -662,12 +710,17 @@ impl Menus {
         let page = self.open.filter(|s| !self.before && rail::entry(*s).is_some());
         self.kit.rail.set(page.is_some());
         self.kit.top.set(None);
+        if self.open.is_some() {
+            // Never from nothing: the first picture already shows where the page is.
+            let come = ((self.now - self.opened_at) / COMES_UP).clamp(0.0, 1.0) as f32;
+            ui.multiply_opacity(0.3 + 0.7 * come * (2.0 - come));
+        }
         let mut next = match self.open {
             // Nothing else can be done any more.
             _ if self.link.ended() => Next::Stay,
             Some(Screen::Start) => self.start.show(ui, &self.kit),
             Some(Screen::Build) => self.build.show(ui, &self.kit),
-            Some(Screen::Machine(_)) => self.machine.show(ui, &self.kit),
+            Some(Screen::Machine(_)) => self.machine.show(ui, &self.kit, &self.record),
             Some(Screen::Bag | Screen::Chest(_)) => self.bag.show(ui, &self.kit),
             Some(Screen::Stage) => self.stage.show(ui, &self.kit),
             Some(Screen::Contract) => self.contract.show(ui, &self.kit),
@@ -677,9 +730,14 @@ impl Menus {
             Some(Screen::Gear) => self.gear.show(ui, &self.kit),
             Some(Screen::Character) => self.character.show(ui, &self.kit),
             Some(Screen::Trades) => self.trades.show(ui, &self.kit),
-            Some(Screen::Notebook) => self.notebook.show(ui, &self.kit),
+            Some(Screen::Skills) => {
+                let key = self.names.get("use_skill").map_or("I", |k| k);
+                self.skills.show(ui, &self.kit, key)
+            }
+            Some(Screen::Notebook) => self.notebook.show(ui, &self.kit, &self.record),
             Some(Screen::Map) => self.map.show(ui, &self.kit),
             Some(Screen::Chat) => self.chat.show(ui, &self.kit),
+            Some(Screen::Gestures) => screens::gestures::show(ui, &self.kit, &self.near),
             Some(Screen::Planner) => self.planner.show(ui, &self.kit),
             Some(Screen::Blueprints) => self.blueprints.show(ui, &self.kit, &self.play.keys),
             Some(Screen::Raid) => self.raid.show(ui, &self.kit),
@@ -703,14 +761,14 @@ impl Menus {
             }
         };
         if let (Some(page), Some(top), Next::Stay) = (page, self.kit.top.get(), &next) {
-            next = rail::show(ui, &self.kit, page, top, &self.play.keys).map_or(Next::Stay, Next::Open);
+            next = rail::show(ui, &self.kit, page, top).map_or(Next::Stay, Next::Open);
         }
         if !self.before {
             next = self.link.show(ui, &self.kit, self.now).unwrap_or(next);
         }
         self.show_notice(ui);
         if self.settings.get("counter").is_some_and(kit::yes) {
-            self.counter.show(ui, &self.kit);
+            self.counter.show(ui, &self.kit, self.open.is_some());
         }
         if self.open.is_some() && next == Next::Stay && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             // The first one only keeps the old key.
@@ -724,6 +782,10 @@ impl Menus {
     }
 
     fn show_notice(&self, ui: &Ui) {
+        let moment = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("moment"));
+        let key = self.play.keys.get("stage").map(String::as_str);
+        let screen = ui.ctx().content_rect();
+        self.hud.news.show_moment(&ui.ctx().layer_painter(moment), &self.kit, key, screen, self.now);
         let left = (self.notice.1 - self.now) as f32;
         if left <= 0.0 {
             return;
@@ -757,6 +819,10 @@ impl Menus {
                     self.close();
                     self.notice = (words, self.now + NOTICE * 2.0);
                 }
+            },
+            Next::Done(wish) => match door.send(&wish)["refused"].as_str() {
+                Some(why) => self.refuse(why),
+                None => self.close(),
             },
             Next::Wishes(wishes) => {
                 for wish in wishes {
@@ -799,6 +865,7 @@ fn style(s: &mut egui::Style) {
     s.spacing.scroll = egui::style::ScrollStyle::solid();
     s.spacing.scroll.bar_width = 3.0;
     s.spacing.scroll.bar_inner_margin = 5.0;
+    s.spacing.scroll.fade = egui::style::ScrollFadeStyle { strength: 1.0, size: 30.0 };
     s.spacing.tooltip_width = 320.0;
     let v = &mut s.visuals;
     *v = egui::Visuals::dark();
