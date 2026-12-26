@@ -4,18 +4,21 @@
 //!
 //! Everything here follows from what is saved: `pump` reads the home world, the rounds and
 //! the ledger, and takes the next step of each trip. So after a crash, at any moment, it
-//! goes on from where the disks are. Nothing is read out of a world before it is flushed.
+//! goes on from where the disks are. Nothing is told to the ledger before the world it was
+//! read from is flushed (`on_disk`), and no step waits for that, for the ledger (`Clerk`) or
+//! for a new round (`Making`): `pump` looks again in the next tick.
 
+use crate::clerk::Clerk;
 use crate::files;
 use crate::game::{is_visitor, Entry, Game};
 use crate::guest::Guest;
 use crate::place::Place;
 use crate::server::{say, Client, Options, Server};
 use ff_api::{Arrival, Piece, PlayerId, ServerCommand, Size, TeamId, TripId};
-use ff_base::{StateHash, TICKS_PER_SECOND};
+use ff_base::{StateHash, STEPS_PER_SECOND, TICKS_PER_SECOND};
 use ff_content::{Content, ItemId};
 use ff_expeditions::{Rules, Settle};
-use ff_ledger::{Asker, Ledger};
+use ff_ledger::{Asker, Book, Ledger};
 use ff_protocol::{End, LedgerAnswer, LedgerNo, LedgerRequest, Line, LineState, NamedGoods, ServerMessage};
 use ff_save::{Head, LogReport, Recovery, Report, State, Store};
 use ff_terrain::Map;
@@ -23,9 +26,46 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread::JoinHandle;
+use std::time::Duration;
 
 /// Whoever isn't there by then, or whose group isn't whole, doesn't come in.
 const TURN_AWAY_TICKS: u64 = 30 * TICKS_PER_SECOND;
+
+/// What nobody has asked `on_disk` about for so long is forgotten.
+const FORGET_STEPS: u64 = 60 * STEPS_PER_SECOND;
+
+/// Something about a trip that the ledger hears only once it is on disk.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Fact {
+    Left,
+    Ended,
+    NeverCame,
+}
+
+/// When each world has it on disk, and the step of the home world in which somebody last asked.
+pub(crate) struct Noted {
+    steps: Vec<(Option<u64>, u64)>,
+    asked: u64,
+}
+
+/// A round that another thread puts on disk.
+struct Making(Option<JoinHandle<Result<Place, String>>>);
+
+impl Making {
+    fn is_done(&self) -> bool {
+        self.0.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+}
+
+impl Drop for Making {
+    /// Nobody writes into the folder of a server that is gone.
+    fn drop(&mut self) {
+        if let Some(thread) = self.0.take() {
+            let _ = thread.join();
+        }
+    }
+}
 
 /// The rounds of this server and what they need.
 pub(crate) struct Rounds {
@@ -42,7 +82,18 @@ pub(crate) struct Rounds {
     pub places: BTreeMap<u64, Place>,
     /// Rounds that were given up.
     voided: BTreeSet<u64>,
-    pub ledger: Option<Ledger>,
+    /// Only until the start is over.
+    ledger: Option<Ledger>,
+    clerk: Option<Clerk>,
+    /// By destination.
+    making: BTreeMap<StateHash, Making>,
+    /// New rounds that no team has set off to yet.
+    unused: BTreeSet<u64>,
+    /// Rounds that are being shut in the ledger: nobody sets off to them any more.
+    closing: BTreeSet<u64>,
+    noted: BTreeMap<(Fact, TripId), Noted>,
+    /// How much longer each flush takes, for tests.
+    slow: Duration,
     build: [u8; 20],
 }
 
@@ -115,6 +166,12 @@ impl Rounds {
             places: BTreeMap::new(),
             voided: Default::default(),
             ledger: None,
+            clerk: None,
+            making: BTreeMap::new(),
+            unused: BTreeSet::new(),
+            closing: BTreeSet::new(),
+            noted: BTreeMap::new(),
+            slow: Duration::ZERO,
             build: options.build,
         };
         let away: Vec<(u64, TripId)> = home
@@ -155,6 +212,7 @@ impl Rounds {
                 new.void_in_ledger(host)?;
             }
         }
+        new.clerk = new.ledger.take().map(Clerk::start).transpose()?;
         Ok(new)
     }
 
@@ -301,30 +359,107 @@ impl Rounds {
         Ok(())
     }
 
-    /// A new round, on disk before anybody sets off to it.
-    fn create(&mut self, size: Size, hash: StateHash) -> Result<u64, String> {
-        let Some(map) = self.maps.get(&hash) else { return Err("there is no map for rounds".into()) };
+    /// Starts to make a new round. It is on disk before anybody sets off to it.
+    fn begin(&mut self, size: Size, hash: StateHash) -> Result<(), String> {
+        let map = self.maps.get(&hash).ok_or("there is no map for rounds")?.clone();
         let id = files::new_world_id(files::random());
-        let path = self.path(id);
-        files::make_private(&path)?;
-        let mut game = Game::new(self.content.clone(), map.clone(), files::random())?;
-        game.carry_out(&Entry::Server { command: ServerCommand::OpenRound { size } })
-            .map_err(|w| format!("no round: {w:?}"))?;
-        let sections = game.sections();
-        let head = Head::new(game.step(), id, self.content.hash, &sections);
-        let store = Store::create(&path, self.build, &head, &sections).map_err(|e| fail(&path, e))?;
-        let mut place = Place::new(id, game, store);
-        let epoch = place.store.epoch();
-        place
-            .carry_out(&Entry::Server { command: ServerCommand::Started { epoch } })?
-            .map_err(|w| fail(&path, format!("{w:?}")))?;
-        place.flush()?;
-        self.places.insert(id, place);
-        Ok(id)
+        let (path, content, build, slow) = (self.path(id), self.content.clone(), self.build, self.slow);
+        let make = move || create(id, &path, content, map, build, size, slow);
+        let thread = std::thread::Builder::new().name("ff-round".into()).spawn(make).map_err(|e| e.to_string())?;
+        self.making.insert(hash, Making(Some(thread)));
+        Ok(())
+    }
+
+    /// Takes in the rounds that are ready. The next team that they fit sets off to them.
+    fn made(&mut self) -> Result<(), String> {
+        let ready: Vec<StateHash> = self.making.iter().filter(|(_, m)| m.is_done()).map(|(hash, _)| *hash).collect();
+        for hash in ready {
+            let Some(thread) = self.making.remove(&hash).and_then(|mut m| m.0.take()) else { continue };
+            let place = thread.join().map_err(|_| "a new round could not be made")??;
+            self.unused.insert(place.world);
+            self.places.insert(place.world, place);
+        }
+        Ok(())
+    }
+
+    /// Waits until the ledger and new rounds are on disk.
+    pub fn wait(&mut self) -> Result<(), String> {
+        while !self.making.values().all(Making::is_done) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        self.clerk.as_mut().map_or(Ok(()), Clerk::wait)
+    }
+
+    /// The same before the end, so that a new round is closed like the others.
+    pub fn finish(&mut self) -> Result<(), String> {
+        self.wait()?;
+        self.made()
+    }
+
+    /// For tests.
+    pub fn slow_down(&mut self, by: Duration, ledger: bool) {
+        self.slow = by;
+        self.places.values_mut().for_each(|p| p.store.slow_down(by));
+        if let Some(clerk) = self.clerk.as_mut().filter(|_| ledger) {
+            clerk.slow_down(by);
+        }
     }
 }
 
+fn create(
+    id: u64,
+    path: &Path,
+    content: Arc<Content>,
+    map: Arc<Map>,
+    build: [u8; 20],
+    size: Size,
+    slow: Duration,
+) -> Result<Place, String> {
+    files::make_private(path)?;
+    let hash = content.hash;
+    let mut game = Game::new(content, map, files::random())?;
+    game.carry_out(&Entry::Server { command: ServerCommand::OpenRound { size } })
+        .map_err(|w| format!("no round: {w:?}"))?;
+    let sections = game.sections();
+    let head = Head::new(game.step(), id, hash, &sections);
+    let mut store = Store::create(path, build, &head, &sections).map_err(|e| fail(path, e))?;
+    store.slow_down(slow);
+    let mut place = Place::new(id, game, store);
+    let epoch = place.store.epoch();
+    place
+        .carry_out(&Entry::Server { command: ServerCommand::Started { epoch } })?
+        .map_err(|w| fail(path, format!("{w:?}")))?;
+    place.flush()?;
+    Ok(place)
+}
+
 impl Server {
+    /// Whether this about a trip is on disk in every world. Whoever hears no asks again in a
+    /// later tick, and by then it is flushed. What is asked about must not change any more.
+    pub(crate) fn on_disk(&mut self, fact: Fact, trip: TripId) -> bool {
+        let now = self.home.game.step();
+        if let Some(noted) = self.rounds.noted.get_mut(&(fact, trip)) {
+            noted.asked = now;
+            return noted.steps.iter().all(|(at, step)| {
+                at.map_or(Some(&self.home), |id| self.rounds.places.get(&id)).is_none_or(|p| p.safe >= *step)
+            });
+        }
+        let mut steps = vec![];
+        let rounds = self.rounds.places.iter_mut().map(|(id, p)| (Some(*id), p));
+        for (at, place) in std::iter::once((None, &mut self.home)).chain(rounds) {
+            // Not the step of now: its flush may be under way already, without what came after.
+            steps.push((at, place.game.step() + 1));
+            place.hurry = true;
+        }
+        self.rounds.noted.insert((fact, trip), Noted { steps, asked: now });
+        false
+    }
+
+    pub(crate) fn forget_noted(&mut self) {
+        let now = self.home.game.step();
+        self.rounds.noted.retain(|_, n| n.asked + FORGET_STEPS > now);
+    }
+
     /// Home trips reserve places immediately, even before the clients reconnect or the ledger answers.
     fn open_rounds(&self, team: TeamId, members: usize) -> BTreeMap<StateHash, u64> {
         let mut open = BTreeMap::new();
@@ -333,7 +468,7 @@ impl Server {
         for (&id, place) in &self.rounds.places {
             let world = &place.game.world;
             let Some(round) = world.round() else { continue };
-            if place.game.members(team) != 0 {
+            if place.game.members(team) != 0 || self.rounds.closing.contains(&id) {
                 continue;
             }
             let mut pending = 0;
@@ -374,6 +509,7 @@ impl Server {
                 }
             }
         }
+        self.rounds.made()?;
         for (team, members) in teams {
             let open = self.open_rounds(team, members.len());
             let ready: Vec<PlayerId> = members.iter().filter(|m| m.1.is_some()).map(|m| m.0).collect();
@@ -398,23 +534,26 @@ impl Server {
             };
             if let Some((size, hash)) = size.zip(destination).filter(|_| ready.len() == members.len() && why.is_none())
             {
-                let host = match open.get(&hash) {
-                    Some(&id) => id,
-                    None => self.rounds.create(size, hash)?,
-                };
-                let home = self.home.world;
-                // A client may say anything.
-                let kinds = self.rounds.content.expedition_loot().map_or(0, |l| l.kinds().len());
-                let wants = members.iter().map(|m| m.2).filter(|w| (1..=kinds).contains(&usize::from(*w)));
-                // Mates of theirs may still be on the way there.
-                self.rounds.wants.entry((host, team)).or_default().extend(wants);
-                for (player, ..) in members {
-                    let command = ServerCommand::Depart { player, home, host };
-                    if let Err(why) = self.home.carry_out(&Entry::Server { command })? {
-                        say(&format!("could not set off: {why:?}"));
+                if let Some(&host) = open.get(&hash) {
+                    self.rounds.unused.remove(&host);
+                    let home = self.home.world;
+                    // A client may say anything.
+                    let kinds = self.rounds.content.expedition_loot().map_or(0, |l| l.kinds().len());
+                    let wants = members.iter().map(|m| m.2).filter(|w| (1..=kinds).contains(&usize::from(*w)));
+                    // Mates of theirs may still be on the way there.
+                    self.rounds.wants.entry((host, team)).or_default().extend(wants);
+                    for (player, ..) in members {
+                        let command = ServerCommand::Depart { player, home, host };
+                        if let Err(why) = self.home.carry_out(&Entry::Server { command })? {
+                            say(&format!("could not set off: {why:?}"));
+                        }
                     }
+                    continue;
                 }
-                continue;
+                // Another team may join the one that is being made.
+                if !self.rounds.making.contains_key(&hash) {
+                    self.rounds.begin(size, hash)?;
+                }
             }
             let told = !ready.is_empty() || !open.is_empty();
             let party = ServerMessage::Party { ready, why, open: open.into_keys().collect() };
@@ -432,30 +571,19 @@ impl Server {
     /// Takes the next step of every trip. Called after the clients' messages of this
     /// tick were made, so they hear of what happens here only with the next ones.
     pub(crate) fn pump(&mut self) -> Result<(), String> {
-        if self.rounds.ledger.is_none() {
-            return Ok(());
-        }
-        let opens = self.home.game.world.trips().is_some_and(|t| t.to_open().next().is_some());
-        let settles =
-            self.rounds.places.values().any(|p| p.game.world.round().is_some_and(|r| r.to_settle().next().is_some()));
-        if opens || settles {
-            self.home.flush()?;
-            for place in self.rounds.places.values_mut() {
-                place.flush()?;
-            }
-        }
-        if opens {
-            self.open_trips()?;
-        }
+        let Some(clerk) = &mut self.rounds.clerk else { return Ok(()) };
+        clerk.collect()?;
+        self.open_trips()?;
         self.follow_lines()?;
         self.settle_trips()?;
         self.admit()?;
         self.delete_done()
     }
 
-    fn ask(&mut self, asker: u64, request: &LedgerRequest) -> Result<LedgerAnswer, String> {
-        let ledger = self.rounds.ledger.as_mut().ok_or("there is no ledger")?;
-        ledger.handle(Asker::World { id: asker }, request).map_err(|e| format!("the ledger: {e}"))
+    /// `None`: ask again in a later tick.
+    fn ask(&mut self, asker: u64, request: &LedgerRequest) -> Result<Option<LedgerAnswer>, String> {
+        let clerk = self.rounds.clerk.as_mut().ok_or("there is no ledger")?;
+        clerk.ask(Asker::World { id: asker }, request)
     }
 
     pub(crate) fn at_home(&mut self, command: ServerCommand) -> Result<(), String> {
@@ -480,11 +608,15 @@ impl Server {
             .collect();
         let home = self.home.world;
         for (player, away, pieces) in opens {
+            if !self.on_disk(Fact::Left, away.trip) {
+                continue;
+            }
             let mut goods = named(&content, away.goods.iter().map(|(i, n)| (*i, *n)));
             add_pieces(&mut goods, &content, &pieces);
             let request =
                 LedgerRequest::Open { trip: away.trip, player, host: away.host, content: content.hash, goods };
-            match self.ask(home, &request)? {
+            let Some(answer) = self.ask(home, &request)? else { continue };
+            match answer {
                 LedgerAnswer::Now { .. } => {}
                 // It was never opened and never will be.
                 LedgerAnswer::No { why: LedgerNo::HostGone {} } => {
@@ -498,7 +630,7 @@ impl Server {
 
     /// What the ledger says of those who are away, taken home.
     fn follow_lines(&mut self) -> Result<(), String> {
-        let Some(ledger) = &self.rounds.ledger else { return Ok(()) };
+        let Some(ledger) = &self.rounds.clerk else { return Ok(()) };
         let content = self.home.game.world.content();
         let mut commands = vec![];
         for (_, away) in self.home.game.world.trips().into_iter().flat_map(|t| t.travellers()) {
@@ -533,6 +665,9 @@ impl Server {
             .flat_map(|(id, r)| r.to_settle().map(move |(t, s)| (id, t, s.clone())))
             .collect();
         for (host, trip, settle) in settles {
+            if !self.on_disk(Fact::Ended, trip) {
+                continue;
+            }
             let request = match settle {
                 Settle::Close { home } => {
                     let mut goods = named(&content, home.into_iter().map(|(i, n)| (i, u64::from(n))));
@@ -543,7 +678,8 @@ impl Server {
                 }
                 Settle::Cancel {} => LedgerRequest::Cancel { trip },
             };
-            let done = match self.ask(host, &request)? {
+            let Some(answer) = self.ask(host, &request)? else { continue };
+            let done = match answer {
                 LedgerAnswer::Now { line } => line.state != (LineState::Open {}),
                 // It ended in another way, and the line says how.
                 LedgerAnswer::No { why: LedgerNo::Different {} } => true,
@@ -602,7 +738,7 @@ impl Server {
                     _ => None,
                 })
             };
-            let line = |trip| self.rounds.ledger.as_ref().and_then(|l| l.book().line(trip));
+            let line = |trip| self.rounds.clerk.as_ref().and_then(|l| l.book().line(trip));
             let ready: Option<Vec<_>> = group
                 .iter()
                 .map(|(name, trip)| {
@@ -661,34 +797,36 @@ impl Server {
     /// A round that nobody is in, comes to or waits for is shut in the ledger and deleted.
     fn delete_done(&mut self) -> Result<(), String> {
         let trips = self.home.game.world.trips();
+        // One that nobody has set off to stays while it lets teams in, or whoever says ready and not ready all the
+        // time would have a new one made each time.
+        let is_new = |id, r: &ff_expeditions::Round, now| {
+            self.rounds.unused.contains(id) && self.rounds.rules.as_ref().is_some_and(|rules| r.open(rules, now))
+        };
         let done: Vec<u64> = self
             .rounds
             .places
             .iter()
             .filter(|(id, p)| {
-                p.game
-                    .world
-                    .round()
-                    .is_none_or(|r| r.inside_players().next().is_none() && r.to_settle().next().is_none())
-                    && !trips.is_some_and(|t| t.travellers().any(|(_, a)| a.host == **id))
+                p.game.world.round().is_none_or(|r| {
+                    let empty = r.inside_players().next().is_none() && r.to_settle().next().is_none();
+                    empty && !is_new(id, r, p.game.world.tick())
+                }) && !trips.is_some_and(|t| t.travellers().any(|(_, a)| a.host == **id))
             })
             .map(|(id, _)| *id)
             .collect();
         for id in done {
-            if self.ask(id, &LedgerRequest::Shut {})? != (LedgerAnswer::Shut { open: 0 }) {
+            self.rounds.closing.insert(id);
+            if self.ask(id, &LedgerRequest::Shut {})? != Some(LedgerAnswer::Shut { open: 0 }) {
                 continue;
             }
             let there = |c: &Client| matches!(c, Client::Playing(g) if g.at == Some(id));
             let guests: Vec<_> = self.clients.iter().filter(|(_, c)| there(c)).map(|(c, _)| *c).collect();
             guests.into_iter().for_each(|c| self.part(c, "The round is over.", true, End::Crossing {}));
-            if let Some(mut place) = self.rounds.places.remove(&id) {
-                while place.store.wait_save().is_some() {}
-            }
             let path = self.rounds.path(id);
-            // In one step out of the way: half a folder would stop the next start.
-            let gone = path.with_extension("gone");
-            if let Err(e) = fs::rename(&path, &gone).and_then(|()| fs::remove_dir_all(&gone)) {
-                say(&format!("a round that is over is still there: {}: {e}", path.display()));
+            self.rounds.closing.remove(&id);
+            self.rounds.unused.remove(&id);
+            if let (Some(place), Some(clerk)) = (self.rounds.places.remove(&id), &mut self.rounds.clerk) {
+                clerk.bury(place, path)?;
             }
         }
         Ok(())
@@ -700,8 +838,8 @@ impl Server {
     }
 
     /// The ledger of the trips, on a server with rounds.
-    pub fn ledger(&self) -> Option<&Ledger> {
-        self.rounds.ledger.as_ref()
+    pub fn ledger(&self) -> Option<&Book> {
+        self.rounds.clerk.as_ref().map(Clerk::book)
     }
 
     /// Guests who are no longer in the world they play in have crossed over: home into a

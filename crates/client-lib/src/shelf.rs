@@ -1,13 +1,12 @@
 //! The player's blueprints: kept in one file in their own folder, the same in every world.
-//! What one is, is `ff_hands`' text; here they are listed, read, saved and handed to the menus.
+//! That file is there twice, see `twice.rs`. What one is, is `ff_hands`' text; here they are listed, read, saved and handed to the menus.
 
+use crate::twice;
 use ff_api::BuildKind;
 use ff_client_core::{name_of, named, tidy_name, Client, Fittings, Section};
 use ff_content::{Content, ItemId, TransportId, TransportKind, UnlockId};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const FILE: &str = "blueprints.json";
@@ -41,7 +40,7 @@ impl Shelf {
         }
         *self = Self { file: file.map(Path::to_owned), ..Self::default() };
         let Some(file) = file else { return };
-        match read(file) {
+        match twice::read(file, LARGEST_FILE, read) {
             Ok(Some((next, list))) => {
                 self.next = next;
                 self.list = list
@@ -54,7 +53,7 @@ impl Shelf {
             }
             Ok(None) => {}
             Err(why) => {
-                eprintln!("{}: {why}", file.display());
+                eprintln!("{why}");
                 self.damaged = true;
             }
         }
@@ -190,23 +189,14 @@ fn row(client: &mut Client, wish: &Value) -> Result<Value, &'static str> {
 
 type Entries = (u64, Vec<(u64, String, String)>);
 
-fn read(file: &Path) -> Result<Option<Entries>, String> {
-    let length = match fs::metadata(file) {
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        found => found.map_err(|e| e.to_string())?.len(),
-    };
-    if length > LARGEST_FILE {
-        return Err("too large".into());
-    }
-    let bytes = fs::read(file).map_err(|e| e.to_string())?;
-    let book: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+fn read(bytes: &[u8]) -> Result<Entries, String> {
+    let book: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     let next = book["next"].as_u64().ok_or("no next number")?;
     let entry = |e: &Value| Some((e["id"].as_u64()?, tidy_name(e["name"].as_str()?), e["text"].as_str()?.to_owned()));
     let list = book["blueprints"].as_array().ok_or("no list")?.iter().map(entry).collect::<Option<_>>();
-    Ok(Some((next, list.ok_or("a broken entry")?)))
+    Ok((next, list.ok_or("a broken entry")?))
 }
 
-/// A crash never leaves half of it.
 fn write(file: &Path, next: u64, list: &[Kept]) -> std::io::Result<()> {
     let entries: Vec<Value> = list.iter().map(|k| json!({"id": k.id, "name": k.name, "text": k.text})).collect();
     let bytes = serde_json::to_vec_pretty(&json!({"next": next, "blueprints": entries}))?;
@@ -214,12 +204,7 @@ fn write(file: &Path, next: u64, list: &[Kept]) -> std::io::Result<()> {
     if bytes.len() as u64 > LARGEST_FILE {
         return Err(std::io::Error::other("too large"));
     }
-    let half = file.with_extension("tmp");
-    let mut out = fs::File::create(&half)?;
-    out.write_all(&bytes)?;
-    out.sync_all()?;
-    drop(out);
-    fs::rename(&half, file)
+    twice::write(file, &bytes)
 }
 
 /// What a section is made of, for the screen.
@@ -295,6 +280,7 @@ fn locked<'a>(client: &Client, content: &'a Content, section: &Section) -> Vec<&
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("ff-shelf-{name}-{}", std::process::id()));
@@ -350,6 +336,23 @@ mod tests {
         assert_eq!(shelf.answer(&me, None)["damaged"], true);
         assert_eq!(shelf.send(&mut me, &json!({"do": "blueprint_take", "text": ROW})).unwrap(), Err("not_kept"));
         assert_eq!(fs::read_to_string(&file).unwrap(), "{ not this");
+        _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_second_file_serves_when_the_first_is_damaged() {
+        let dir = folder("second");
+        let file = dir.join(FILE);
+        let mut me = client(file.clone());
+        let take = json!({"do": "blueprint_take", "text": ROW});
+        assert!(Shelf::default().send(&mut me, &take).unwrap().is_ok());
+        fs::write(&file, "{ not this").unwrap();
+        let mut shelf = Shelf::default();
+        assert_eq!(shelf.answer(&me, None)["entries"].as_array().unwrap().len(), 1);
+        assert_eq!(fs::read(file.with_extension("damaged.json")).unwrap(), b"{ not this");
+        assert!(shelf.send(&mut me, &take).unwrap().is_ok());
+        assert_eq!(Shelf::default().answer(&me, None)["entries"].as_array().unwrap().len(), 2);
+        assert!(file.exists());
         _ = fs::remove_dir_all(&dir);
     }
 }

@@ -120,6 +120,8 @@ wire_enum! {
         23 Aid { entity: EntityId, speed: u8, force: u8 },
         /// Liquid out of the tank of a yard into a wagon or barge (`out`), or the other way.
         28 Pour { entity: EntityId, item: ItemId, litres: u32, out: bool },
+        /// Beds and animal pens that stand beside `entity`, itself a bed or pen: their ground mixes from now on.
+        29 Beside { entity: EntityId, others: Vec<EntityId> },
         /// A junction goes onto the belt `entity`: the belt `first` ends at its port `inlet`
         /// and `second` starts at its port `outlet`. The goods stay where they are.
         21 Split { entity: EntityId, junction: EntityId, kind: TransportId, inlet: u8, outlet: u8,

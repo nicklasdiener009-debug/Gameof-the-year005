@@ -61,7 +61,8 @@ as a function of its two ends and the solids near them, so it is the same everyw
 straight line is free it costs one look along it. Wild game takes its wander, flight and way home from it; where its home is
 built over it lives beside that, or is gone while there is no room within 12 m. With 48 animals in a test factory of 5800
 solid boxes, one look at all of them took 0.08 ms on average and 0.8 ms at worst (release build, one core). A wall put up
-across a walk in progress can move an animal aside at once; who builds there has usually frightened it off before.
+across a walk in progress can move an animal aside at once; who builds there has usually frightened it off before. (Since
+2026-12-25 the picture lets it walk over there: `FFAnimal::Aside`.)
 
 **2026-12-23, wild game lives in herds.** Of fifteen animals in a row six deer are a herd, three boar a family and the
 hares three pairs, each within 9 m of the middle of its herd, on ground that its kind likes, around every start and not
@@ -73,3 +74,5 @@ nothing new is saved; 150 animals instead of 48. What a hunt brings is unchanged
 **2026-12-23, travel for players.** What is ridden can float: `gait.rs` lifts the ground to the water less the draught, so horses swim (slowly) and a River Skiff is rowed, with the same code on server and client. A skiff can only be set down on water, and is caught hold of from the bed below, because people walk there. A called horse gets its way once, from `ff_animals::way` with room for its body, and gives up after 90 s; the way is saved. Players ride along on carts, wagons and barges of their own team as passengers: they have a seat, not a place of their own, so nothing about the round changes. They get off by themselves before the road leads onto a site of another team, are never put down behind a wall or on such a site, and can't board through a wall; otherwise a cart yard against a wall would be a door into every base. Rounds that trade with other teams carry nobody. Own horses, skiffs and hand carts are sent at any distance, so that the map shows where they stand.
 
 **2026-12-23, who rows sits.** The pose of a rower is made by rules, like that of a rider: hips on the bench, soles on the boards, hands on the two oars. The places are those of the skiff's own model (`skiff` in `unreal/Make/factory_parts/standin.py`), so a new model needs new ones in `PersonPose::Row`. The oars themselves don't move yet; they are one piece with the boat.
+
+**2026-12-25, trains and barges are drawn like something heavy, and riders sit on what is drawn.** They ease off and come to rest, round the corners of their road, turn gradually and back out instead of spinning round, as horse carts already did. That puts the picture a little behind the news, so the engine tells the client where it drew each cart (`Client::set_drawn_carts`), and the own seat and teammates who ride along are shown there. The server still counts the seat by the news.

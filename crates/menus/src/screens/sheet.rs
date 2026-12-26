@@ -8,11 +8,11 @@ use egui::{pos2, vec2, Color32, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, V
 use serde_json::Value;
 
 /// The room of one step: its dial, and three lines below it.
-const CARD: Vec2 = vec2(136.0, 142.0);
+const CARD: Vec2 = vec2(166.0, 142.0);
 /// From one step to the next, in columns and rows.
-const PITCH: Vec2 = vec2(140.0, 172.0);
+const PITCH: Vec2 = vec2(170.0, 172.0);
 /// The middle of the dial inside of the room of a step.
-const HUB: Vec2 = vec2(68.0, 44.0);
+const HUB: Vec2 = vec2(83.0, 44.0);
 const RING: f32 = 33.0;
 /// Where belts begin and end beside a dial.
 const EDGE: f32 = 44.0;
