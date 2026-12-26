@@ -24,12 +24,16 @@ pub(crate) struct Place {
     pub world: u64,
     pub game: Game,
     pub store: Store,
+    /// Everything up to this step was on disk when this step of the server began.
+    pub safe: u64,
+    /// Something waits for the disk, so the next tick is flushed also when nobody plays here.
+    pub hurry: bool,
     pub news: News,
 }
 
 impl Place {
     pub fn new(world: u64, game: Game, store: Store) -> Self {
-        Self { world, game, store, news: News::default() }
+        Self { world, game, store, safe: 0, hurry: false, news: News::default() }
     }
 
     /// Notes an entry, then carries it out. The outer error means that nothing is safe any
@@ -88,7 +92,7 @@ impl Place {
         }
         if !self.is_safe(step.saturating_sub(MOST_AHEAD)) {
             self.flush()?;
-        } else if players > 0 || step.is_multiple_of(STEPS_PER_SECOND) {
+        } else if std::mem::take(&mut self.hurry) || players > 0 || step.is_multiple_of(STEPS_PER_SECOND) {
             self.store.flush_soon(step).map_err(|e| e.to_string())?;
         }
         if let Some((head, sections)) = state.filter(|_| save_due) {

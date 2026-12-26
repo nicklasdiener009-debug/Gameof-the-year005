@@ -35,10 +35,10 @@ pub use lobby::{Entrant, LobbyAnswer, LobbyNo, LobbyRequest, Matched, Visitor, L
 pub use opening::{NotOurs, Opening, Reply};
 pub use packed::Packed;
 pub use server::{
-    Answer, Answered, Blob, Body, CallSeen, CartSeen, CartTrip, ClockNews, Delivery, End, FindSeen, FolkNews, GameSeen,
-    LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, Moving, Offer, OfferSeen, OrderNews,
-    OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride, RouteSeen, ServerMessage, Shape,
-    TeamCount, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M, LONGEST_WORLD_NAME,
+    is_place, Answer, Answered, Blob, Body, CallSeen, CartSeen, CartTrip, ClockNews, Delivery, End, FindSeen, FolkNews,
+    GameSeen, LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, Moving, Offer, OfferSeen,
+    OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride, RouteSeen, ServerMessage,
+    Shape, TeamCount, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M, LONGEST_WORLD_NAME,
     MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_PARTY, MOST_PLACES, MOST_SLOTS, MOST_STORES, MOST_TEAMS_TOLD,
 };
 pub use snapshot::{SnapshotError, SnapshotParts, LARGEST_SNAPSHOT, MOST_PARTS, PART_BYTES};
