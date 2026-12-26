@@ -76,12 +76,14 @@ impl Host {
         }
     }
 
-    /// Why friends can't come in although the player wished it, by the words of `refused.*`. Once.
+    /// What the player must know about their own world, by the words of `refused.*`. Once each:
+    /// friends can't come in although the player wished it, or the world can't be saved.
     pub fn trouble(&self) -> Option<&'static str> {
-        self.owner.failed().then(|| {
+        if self.owner.failed() {
             self.state().open.friends = false;
-            "port_taken"
-        })
+            return Some("port_taken");
+        }
+        self.owner.unsaved().then_some("not_saved")
     }
 
     /// For the page about friends.

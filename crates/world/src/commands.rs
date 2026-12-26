@@ -71,6 +71,7 @@ impl World {
                     | TurnAway { .. }
                     | Settled { .. }
                     | CarryPieces { .. }
+                    | TeamAhead { .. }
             )
         {
             return Err(Refusal::NotPossibleHere {});
@@ -119,6 +120,7 @@ impl World {
                 self.carry_pieces(*trip, pieces);
                 Ok(None)
             }
+            ServerCommand::TeamAhead { team, stage, makes } => self.team_ahead(*team, *stage, makes).map(|()| None),
             ServerCommand::VisitSettled { trip } => self.visit_settled(*trip).map(|()| None),
             ServerCommand::MatchHere { hour } => self.match_here(*hour).map(|()| None),
         }

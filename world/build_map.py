@@ -692,6 +692,22 @@ def build(plan_dir):
     ok = free[iz, ix]
     tree = ok & (u < chance[iz, ix])
     rock = ok & ~tree & (u > 1 - np.where(slope < 1.1, stony, 0)[iz, ix])
+    # Open land is no lawn: groves with a ragged edge, boulders in heaps, and a lone tree here and there. The building
+    # land of a team stays clear, and right behind its edge the trees begin: nobody starts in an empty field.
+    room, rim = np.zeros((N, N), bool), np.zeros((N, N))
+    for s_ in plan["sites"]:
+        beyond = np.hypot(x - s_["x"], z - s_["z"]) - s_["pad_m"] * .5
+        room |= beyond < 14
+        rim = np.maximum(rim, smooth(14, 40, beyond) * (1 - smooth(120, 200, beyond)))
+    grove, heap, more = noise(46), noise(38), np.random.default_rng(plan["seed"] + 2200)
+    grove_at, heap_at = (np.quantile(a[::16, ::16], q) for a, q in ((grove, .86), (heap, .93)))
+    open_ = ~room & (trees < .3) & (slope < .75)
+    groves = np.where(open_, tree_line * (.028 + .5 * smooth(grove_at - .15, grove_at + .45, grove)), 0)
+    heaps = np.where(~room & (slope < .9), .34 * smooth(heap_at - .05, heap_at + .5, heap) + .03 * rim, 0)
+    groves = np.where(open_, np.maximum(groves, tree_line * rim * (.07 + .45 * smooth(-.1, .5, grove))), groves)
+    u2, u3 = more.random(m * m), more.random(m * m)
+    tree |= ok & ~rock & (u2 < groves[iz, ix])
+    rock |= ok & ~tree & (u3 < heaps[iz, ix])
     wild = up[iz, ix] == 0
     kind = np.where(v < pines[iz, ix], PROP["pine"], np.where(rng.random(m * m) < .2, PROP["birch"], PROP["oak"]))
     kind = np.where(wild & (rng.random(m * m) < .16) & (h[iz, ix] < 150), PROP["dead_tree"], kind)
@@ -711,6 +727,16 @@ def build(plan_dir):
     # The great wood is great: half as tall again.
     great = (looks == 1 + regions.index("greatwood"))[iz[use], ix[use]][~in_level] & (props[:, 0] <= PROP["dead_tree"])
     props[:, 4] = np.where(great & (far > 110), props[:, 4] * 1.6, props[:, 4])
+    # A second, younger tree between those of a wood, where there is room for it and a body still gets through.
+    young = np.random.default_rng(plan["seed"] + 2300)
+    az, ax = (np.clip((v + young.uniform(-.5, .5, m * m) * grid + grid / 2) % N, 0, N - 1) for v in (tz, tx))
+    jz, jx = az.astype(int), ax.astype(int)
+    second = np.flatnonzero(free[jz, jx] & ~room[jz, jx] & (young.random(m * m) < .75 * np.maximum(chance, groves)[jz, jx]))
+    gap = cKDTree(props[:, 1:3] / 100).query(np.stack([ax, az], 1)[second] * CELL)[0] > 3.2
+    second = second[gap]
+    a_kind = np.where(young.random(len(second)) < pines[jz, jx][second], PROP["pine"], np.where(young.random(len(second)) < .35, PROP["birch"], PROP["oak"]))
+    props = np.concatenate([props, np.stack([a_kind, np.round(ax[second] * CELL * 100), np.round(az[second] * CELL * 100),
+                                             young.integers(0, 256, len(second)), young.integers(45, 90, len(second))], 1).astype(np.int64)])
     oaks = [[PROP["oak"], round((yard["x"] + a + SIZE / 2) * 100), round((yard["z"] - b + SIZE / 2) * 100), 40 + 90 * i, 165]
             for i, (a, b) in enumerate(yard["oaks"])]
     props = np.concatenate([props, np.array(oaks, np.int64)])

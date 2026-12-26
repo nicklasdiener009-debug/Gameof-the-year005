@@ -171,6 +171,8 @@ fn two_players_bring_loot_home_from_each_destination() {
                 .chests
                 .iter()
                 .copied()
+                // an old drawing is read at home
+                .filter(|(_, item, _)| s.content.item(*item).is_some_and(|i| i.id != ff_content::DRAWING))
                 .min_by_key(|(id, ..)| map.blocks().spots[id.0 as usize - 1].pos.distance(p.me().pos))
                 .unwrap();
             loot.push((item, p.bag().get(&item).copied().unwrap_or(0) + amount));

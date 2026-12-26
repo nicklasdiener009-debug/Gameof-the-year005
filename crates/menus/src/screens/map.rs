@@ -19,8 +19,8 @@ const SIDE: f32 = 266.0;
 /// Metres to a point: the closest look, and the first one.
 const CLOSEST: f32 = 0.35;
 const FIRST: f32 = 2.6;
-/// From here on every ore has its picture; farther away it is a dot.
-const PICTURES: f32 = 3.4;
+/// Only this close has every ore its picture; farther away it is a quiet dot, so that the map can be read.
+const PICTURES: f32 = 1.4;
 /// The kinds of marks, as `ff-screens` calls them.
 const MARKS: [&str; 3] = ["meet", "danger", "dig"];
 /// A team has no more marks than this, as `ff-api` has it.
@@ -422,7 +422,7 @@ impl Map {
                     kit.speak(&r, &kit.words.with("map.at", &gaps), true);
                 }
             } else {
-                let strength = if faint { 0.35 } else { 0.9 };
+                let strength = if faint { 0.25 } else { 0.55 };
                 p.circle(at, size / 2.0, HEAD.gamma_multiply(strength), Stroke::new(fine::hair(p), fine::DEEP));
             }
             if !faint && over.is_some_and(|m| m.distance(at) < size / 2.0 + 3.0) {

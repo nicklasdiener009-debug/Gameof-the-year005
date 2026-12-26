@@ -227,10 +227,10 @@ fn two_fight_with_what_they_have_made() {
             _ => None,
         })
     };
-    // a long oak sword against a bronze axe with a counterweight
+    // a long oak sword against an axe of gold on iron, with sky wire and a silver counterweight
     let made = [
         (0, Parts { head: 1, grip: 2, fitting: 0, ..Parts::default() }),
-        (1, Parts { head: 3, grip: 1, fitting: 1, ..Parts::default() }),
+        (1, Parts { head: 11, grip: 1, haft: 2, wrap: 7, fitting: 1, metal: 6 }),
     ];
     // and one smiths better than the other
     let works = [[85, 128, 128, 128, 128, 128], [0; 6]];
@@ -259,7 +259,7 @@ fn two_fight_with_what_they_have_made() {
         assert_eq!(piece.left, if work[0] == 0 { plain } else { plain * 14 / 10 });
     }
     a.raw.command(5, PlayerCommand::Draw {});
-    b.raw.command(6, PlayerCommand::Draw {});
+    b.raw.command(7, PlayerCommand::Draw {}); // her axe is of two goods more
     // each strikes in turn until both have been hit
     let mut struck = [false; 2];
     for n in 0..60 * 60 {
