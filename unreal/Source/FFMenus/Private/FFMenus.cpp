@@ -126,6 +126,18 @@ namespace
 		return Texts;
 	}
 
+	/// The settings file of a new player says full screen whatever the game was started with, so the window itself is asked.
+	bool IsFullScreen()
+	{
+		bool bFull = false;
+		if (!GConfig->GetBool(Kept, TEXT("fullscreen"), bFull, GGameUserSettingsIni))
+		{
+			const FViewport* Shown = GEngine && GEngine->GameViewport ? GEngine->GameViewport->Viewport : nullptr;
+			bFull = Shown && Shown->IsFullscreen();
+		}
+		return bFull;
+	}
+
 	void SetScreen(bool bFull)
 	{
 		if (UGameUserSettings* Screen = UGameUserSettings::GetGameUserSettings())
@@ -336,9 +348,9 @@ void AFFMenus::SetSettings(const FFFMenusSettings& New)
 		}
 	}
 	// The editor's window is not the game's to change.
-	if (const UGameUserSettings* Screen = GIsEditor ? nullptr : UGameUserSettings::GetGameUserSettings())
+	if (!GIsEditor)
 	{
-		const bool bFull = Screen->GetFullscreenMode() != EWindowMode::Windowed;
+		const bool bFull = IsFullScreen();
 		Values->SetBoolField(TEXT("fullscreen"), bFull);
 		if (!bFull)
 		{

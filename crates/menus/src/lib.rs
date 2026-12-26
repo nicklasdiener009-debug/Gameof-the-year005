@@ -710,7 +710,7 @@ impl Menus {
         }
         self.show_notice(ui);
         if self.settings.get("counter").is_some_and(kit::yes) {
-            self.counter.show(ui, &self.kit);
+            self.counter.show(ui, &self.kit, self.open.is_some());
         }
         if self.open.is_some() && next == Next::Stay && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             // The first one only keeps the old key.

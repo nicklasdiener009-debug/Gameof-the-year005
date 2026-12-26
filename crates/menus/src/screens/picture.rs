@@ -205,7 +205,8 @@ impl Counter {
         }
     }
 
-    pub fn show(&self, ui: &Ui, kit: &Kit) {
+    /// In the corner during play, and above a page in the middle, where it covers nothing.
+    pub fn show(&self, ui: &Ui, kit: &Kit, over_page: bool) {
         let Some((pictures, longest)) = self.shown else { return };
         let words = kit.words.with(
             "settings.counted",
@@ -213,7 +214,12 @@ impl Counter {
         );
         let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("counter")));
         let galley = p.layout_no_wrap(words, Weight::Medium.font(SMALL), TEXT);
-        let at = ui.ctx().content_rect().left_top() + vec2(8.0, 6.0);
+        let screen = ui.ctx().content_rect();
+        let at = if over_page {
+            screen.center_top() + vec2(-galley.size().x / 2.0 - 6.0, 2.0)
+        } else {
+            screen.left_top() + vec2(8.0, 6.0)
+        };
         p.rect_filled(
             Rect::from_min_size(at, galley.size() + vec2(12.0, 4.0)),
             4.0,
