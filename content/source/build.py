@@ -25,6 +25,10 @@ STAGES = [r[1] for r in rows("stages.txt")]; SID = [r[0] for r in STAGES]
 
 RAW = """iron_ore Iron Ore,1,ore,vein;copper_ore Copper Ore,1,ore,vein;limestone Limestone,1,ore,vein;clay Clay,1,ore,vein;sand Sand,1,ore,vein;oak_log Oak Log,1,wood,grove;flax Flax,1,crop,field;barley Barley,1,crop,field;wild_herb Wild Herbs,2,crop,field;poppy Poppy Heads,2,crop,field;coal Coal,2,ore,vein;water Water,2,liquid,spring;tin_ore Tin Ore,2,ore,vein;lead_ore Lead Ore,2,ore,vein;hide Raw Hide,2,crop,pasture;rock_oil Rock Oil,3,liquid,seep;brimstone Brimstone,3,ore,vein;wool Wool,3,crop,pasture;madder Madder Root,3,crop,field;woad Woad Leaf,3,crop,field;silk_cocoon Silk Cocoon,3,crop,pasture;gold_ore Gold Ore,4,ore,vein;calamine Calamine,4,ore,vein;cinnabar Cinnabar,4,ore,vein;marble Marble,4,ore,vein;rough_garnet Rough Garnet,5,ore,vein;amber Raw Amber,5,ore,vein;sky_iron Sky Iron,5,ore,vein;rock_salt Rock Salt,5,ore,vein"""
 items, resources = {}, []
+# Picked up off the land, never made or bought from a vein: eaten as it is (fare in trades.json).
+FORAGE = {"wild_mushroom": "Wild Mushrooms", "blackberries": "Blackberries", "hazelnuts": "Hazelnuts", "bird_eggs": "Bird Eggs"}
+for i, name in FORAGE.items():
+    items[i] = {"id": i, "name": name, "form": "solid", "stage": SID[0], "category": "food", "raw": True, "value": 1, "stack": 20}
 for r in RAW.split(";"):
     head, st, cat, place = r.split(","); i, name = head.split(" ", 1); st = int(st)
     e = {"id": i, "name": name, "form": "liquid" if cat == "liquid" else "solid", "stage": SID[st-1], "category": cat, "raw": True, "value": 1}

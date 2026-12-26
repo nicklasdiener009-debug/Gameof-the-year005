@@ -51,6 +51,9 @@ for u in order:
         for p in ST[t]["build_cost"]+ST[t].get("upkeep", []): need(p["item"] in have, f"unlock {u['id']}: structure {t} needs {p['item']}")
     for r in u["gives"].get("recipes", []):
         for p in R[r]["outputs"]: need(p["item"] in have, f"unlock {u['id']}: recipe {r} cannot run yet, inputs {[q['item'] for q in R[r]['inputs'] if q['item'] not in have]}, machines {R[r]['machines']}")
+# What lies on the land to be picked up (content/source/caches.json) is there from the start.
+lies = json.loads((pathlib.Path(__file__).resolve().parent / "source/caches.json").read_text())
+have |= {item for kind, goods in lies["kinds"].items() if kind in lies["refill_minutes_of"] for item, _ in goods}
 deliver(last_stage)
 def makeable_at(i): return S[I[i]["stage"]]["order"]
 for m in M.values():
