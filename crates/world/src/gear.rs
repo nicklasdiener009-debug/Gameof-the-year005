@@ -72,6 +72,7 @@ impl World {
         for piece in fitted.new {
             self.count(|b| &mut b.used, &[(piece.item, 1)]);
             self.fights.pieces.entry(who.id).or_default().push(piece);
+            self.leave_the_best(who.id, piece.item, true);
         }
         self.set_bag(who, fitted.bag);
         self.set_gear(who.id, fitted.gear);
@@ -101,14 +102,14 @@ impl World {
         Ok(())
     }
 
-    /// Of one kind nobody keeps more than three: the most worn one goes, but not one that was `just_made`.
+    /// Of one kind nobody keeps more than three: the most worn go, but not one that was `just_made`.
     fn leave_the_best(&mut self, id: PlayerId, item: ItemId, just_made: bool) {
         let Some(pieces) = self.fights.pieces.get_mut(&id) else { return };
-        let old = pieces.len() - usize::from(just_made);
-        let same = |pieces: &[Piece]| pieces.iter().filter(|q| q.item == item).count();
-        if same(pieces) > MOST_OF_A_KIND {
+        while pieces.iter().filter(|q| q.item == item).count() > MOST_OF_A_KIND {
+            let old = pieces.len() - usize::from(just_made);
             let worst = (0..old).filter(|n| pieces[*n].item == item).min_by_key(|n| pieces[*n].left);
-            worst.map(|n| pieces.remove(n));
+            let Some(worst) = worst else { return };
+            pieces.remove(worst);
         }
     }
 
@@ -295,7 +296,7 @@ impl World {
     }
 
     fn set_gear(&mut self, id: PlayerId, gear: Gear) {
-        if gear == self.fights.nothing_on() {
+        if gear == self.fights.nothing_on(id) {
             self.fights.gear.remove(&id);
         } else {
             self.fights.gear.insert(id, gear);

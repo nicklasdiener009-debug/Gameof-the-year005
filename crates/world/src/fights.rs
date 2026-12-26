@@ -167,11 +167,12 @@ impl Fights {
     }
     /// What this player fights with and wears.
     pub fn gear(&self, player: PlayerId) -> Gear {
-        self.gear.get(&player).copied().unwrap_or(self.nothing_on())
+        self.gear.get(&player).copied().unwrap_or(self.nothing_on(player))
     }
     /// What somebody has who has put nothing on: bare hands, or in a world where plain weapons are free a longsword.
-    pub(crate) fn nothing_on(&self) -> Gear {
-        Gear { weapon: if self.rules.weapons_are_made { FISTS } else { 0 }, ..Gear::default() }
+    /// Guards are given theirs and always have the longsword.
+    pub(crate) fn nothing_on(&self, id: PlayerId) -> Gear {
+        Gear { weapon: if self.rules.weapons_are_made && !is_guard(id) { FISTS } else { 0 }, ..Gear::default() }
     }
     /// Has this player a sword in the hand?
     pub fn is_armed(&self, player: PlayerId) -> bool {
@@ -469,20 +470,22 @@ impl Fights {
                 return Err(Bad::Value);
             }
         }
-        let nothing = self.nothing_on();
-        self.gear.retain(|_, gear| *gear != nothing);
+        let mut all = std::mem::take(&mut self.gear);
+        all.retain(|id, gear| *gear != self.nothing_on(*id));
+        self.gear = all;
         self.arm_all();
         Ok(())
     }
 
     /// Puts into every hand in a fight what its owner has.
     fn arm_all(&mut self) {
-        let nothing = self.nothing_on();
-        for g in &mut self.groups {
+        let mut groups = std::mem::take(&mut self.groups);
+        for g in &mut groups {
             for (i, id) in g.who.iter().enumerate() {
-                g.fight.arm(i, self.gear.get(id).copied().unwrap_or(nothing));
+                g.fight.arm(i, self.gear(*id));
             }
         }
+        self.groups = groups;
     }
 
     /// Bytes may come from a damaged file: they are checked and never cause a panic. `step` is the world's.

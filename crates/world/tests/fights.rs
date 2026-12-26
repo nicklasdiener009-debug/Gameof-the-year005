@@ -771,6 +771,29 @@ fn gear_is_made_owned_worn_out_and_taken() {
     assert_eq!(again.fights().gear(d.a), d.w.fights().gear(d.a));
 }
 
+/// Of one kind nobody has more than three pieces, however they come, or the save could not be read again.
+#[test]
+fn nobody_keeps_more_than_three_weapons_of_a_kind() {
+    use ff_combat::{Gear, FINE};
+    let mut c = easy_content(true);
+    c.balance.insert("fight_weapons_are_made".into(), 1);
+    let mut d = Duel::with(c);
+    let a = d.a;
+    for goods in ["oak_log", "plank", "fine_longsword"] {
+        craft(&mut d, a, &format!("~{goods}"));
+    }
+    for _ in 0..3 {
+        d.act(a, PlayerCommand::Forge { weapon: 0, parts: 1 }).unwrap();
+    }
+    // the one from the factory is another sword, so it is made of the goods in the bag
+    d.act(a, PlayerCommand::Equip { gear: [FINE, 0, 0, 0] }).unwrap();
+    assert_eq!(d.w.fights().gear(a), Gear { fine: true, ..Gear::default() });
+    assert_eq!(d.w.pieces(a).iter().map(|p| p.parts).collect::<Vec<_>>(), [1, 1, 0]);
+    assert!(d.w.imbalance().is_empty());
+    let again = loaded(&d.w, &d.w.sections()).unwrap();
+    assert_eq!(again.sections(), d.w.sections());
+}
+
 /// Nobody is given a weapon: it is put together by hand from parts, each of which makes it fight in its own way. It
 /// wears out, goes to whoever wins it and is chosen among the others that one has.
 #[test]
