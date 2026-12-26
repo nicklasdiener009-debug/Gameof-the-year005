@@ -11,7 +11,9 @@ use crate::shelf::Shelf;
 use crate::village;
 use ff_api::{Barter, BuildKind, EntityId, Filter, PlayerCommand, PlayerId, Refusal, RouteStop, SiteId, Stack};
 use ff_client_core::carts::{yard_kind, YARDS};
-use ff_client_core::{BuiltKind, Client, MachineState, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M};
+use ff_client_core::{
+    BuiltKind, Client, MachineState, MachineView, MarkSeen, Parting as End, Said, Shape, State, BUILT_SQUARE_M, STRENGTHS,
+};
 use ff_content::{
     Condition, Content, Form, ItemId, Machine, MachineId, MachineKind, SlotPart, Source, StructureId, TransportKind,
     Yield, BOOST_SLOTS, PART_SLOTS,
@@ -246,6 +248,7 @@ fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<Entity
     if let Some(view) = entity.and_then(|e| client.machine(e)) {
         machine["warm_pct"] = json!(view.warm_pct);
         machine["hungry"] = json!(view.hungry.and_then(|i| content.item(i)).map(|i| &i.id));
+        machine["field"] = field(content, &view);
     }
     let known = |c: &Value| c["part"].as_str().is_some_and(|p| part(content, p).is_some());
     let Some(slots) = machine["slots"].as_array_mut() else { return };
@@ -256,6 +259,26 @@ fn fit_to_this_world(machine: &mut Value, client: &Client, entity: Option<Entity
     }
     slots.retain(|s| s["choices"].as_array().is_some_and(|c| !c.is_empty()));
     slots.extend(entity.into_iter().flat_map(|e| boost_slots(client, e)));
+}
+
+/// The ground of a bed, its neighbours, what its crop does to the ground and which crop would like it best.
+/// Null for all else.
+fn field(content: &Content, view: &MachineView) -> Value {
+    let Some(bed) = &view.bed else { return Value::Null };
+    let strength = |at: Option<u8>| at.map(|i| STRENGTHS[usize::from(i)]);
+    let crop = view.recipe.and_then(|r| content.item(content.recipe(r)?.outputs.first()?.0));
+    let richest = (0..STRENGTHS.len()).max_by_key(|i| (bed.soil[*i], std::cmp::Reverse(*i))).unwrap_or(0);
+    let draws = |id: &str| content.balance.get(&format!("soil_{id}_{}", STRENGTHS[richest])).is_some_and(|n| *n < 0);
+    json!({
+        "soil": bed.soil.map(|s| f64::from(s) / 10.0),
+        "pace_pct": bed.pace,
+        "draws": strength(bed.draws),
+        "gives": strength(bed.gives),
+        "crop": crop.filter(|_| bed.draws.is_some()).map(|i| &i.id),
+        "best": content.items.iter().find(|i| draws(&i.id)).map(|i| &i.id),
+        "bounty": bed.line.bounty, "hardy": bed.line.hardy,
+        "beds": bed.beds, "pens": bed.pens,
+    })
 }
 
 /// The season of now, with what it does to fields, water and wind. Null without seasons.

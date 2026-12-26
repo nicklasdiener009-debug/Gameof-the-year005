@@ -37,7 +37,7 @@ pub use ff_animals::DECK_MM;
 pub use ff_api::Guild;
 pub use ff_building::{Building, Built, Kind as BuiltKind, Shape};
 pub use ff_combat::FINE;
-pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView};
+pub use ff_factory::{BeltView, Power, State as MachineState, View as MachineView, STRENGTHS};
 pub use ff_hands::{
     key, Choice, End, Eyes, Felt, Fingers, Fittings, Ghost, Grip, Hit, Part, Run, Section, Setting, Unread,
 };

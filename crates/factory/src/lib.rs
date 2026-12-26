@@ -36,6 +36,7 @@
 
 mod belt;
 mod clock;
+mod fields;
 mod flow;
 mod look;
 mod node;
@@ -47,6 +48,7 @@ mod site;
 mod slab;
 mod state;
 
+pub use fields::{BedView, Line, STRENGTHS};
 pub use look::{Goods, MachineLook, Seen, State, Store, NO_PORT};
 
 pub use site::takes;
@@ -82,6 +84,8 @@ pub struct View {
     pub warm_pct: Option<u8>,
     /// What a part of it uses up and lacks for the next run: the part only takes until then.
     pub hungry: Option<ItemId>,
+    /// Of a bed in which crops grow.
+    pub bed: Option<BedView>,
     /// Whose craft it carries.
     pub guild: Option<Guild>,
     /// What guild clocks and a raid give it.
