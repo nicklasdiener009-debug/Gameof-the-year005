@@ -108,6 +108,7 @@ impl World {
         self.left.remove(&player);
         self.players.put_away(player);
         *self.players.bag_mut(player).expect("known player") = empty;
+        self.learners.entry(player).or_default().left = self.step;
         Ok(())
     }
 
@@ -146,6 +147,7 @@ impl World {
         if let Some(team) = raid.and_then(|_| self.players.get(id)).map(|p| p.team) {
             self.report_gain(team, gain);
         }
+        self.practise_trip(id);
         self.collect_returns();
         Ok(())
     }

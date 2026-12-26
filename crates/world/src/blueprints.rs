@@ -110,6 +110,10 @@ impl World {
             let hunt = self.hunts.entry(team).or_default();
             hunt.under.remove(&at);
             hunt.searched.insert(at);
+            let there = self.players.all().filter(|(_, p)| p.team == team && p.here && self.by(p.pos, at));
+            for player in there.map(|(id, _)| id).collect::<Vec<_>>() {
+                self.practise(player, crate::skills::EXPLORING, "skill_for_old_machine");
+            }
             self.events.push((Audience::Team { team }, Event::Unlocked { unlock }));
         }
     }

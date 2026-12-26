@@ -130,5 +130,7 @@ wire_enum! {
         /// To a group on an expedition: what they have found draws the guards, from level 1 to 3. `hunted`: some have
         /// just set off after them.
         87 Danger { level: u8, hunted: bool },
+        /// To the player alone: practice has brought this rank in a branch of skills, by its place in the content.
+        101 Ranked { branch: u8, rank: u8 },
     }
 }

@@ -88,6 +88,11 @@ fn likes(kind: u64, ground: Kind) -> bool {
     }
 }
 
+/// So many percent of it, a half rounded up.
+fn more(n: u32, pct: u32) -> u32 {
+    ((u64::from(n) * u64::from(pct) + 50) / 100) as u32
+}
+
 /// Land an animal walks on.
 fn fit(map: &Map, x: i32, z: i32) -> bool {
     map.inside(x, z) && map.land().water(x, z).is_none() && map.land().slope(x, z) < 600
@@ -217,6 +222,9 @@ impl World {
                 } else {
                     meat
                 };
+                let pct = self.knack(by).game_pct;
+                let (meat, hide) = (more(meat, pct), more(hide, pct));
+                self.practise(by, crate::skills::FARMING, "skill_for_hunting");
                 let found = |name, amount| Some(Stack { item: self.content.find_item(name)?, amount });
                 let got: Vec<Stack> = [found("raw_meat", meat), found("hide", hide)]
                     .into_iter()

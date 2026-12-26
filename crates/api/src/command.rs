@@ -133,6 +133,8 @@ wire_enum! {
         /// Takes up one or two trades, or lays them down. Only on the own team's land.
         /// Refused when the bag holds more than would fit afterwards.
         56 ChooseTrades { first: Option<Trade>, second: Option<Trade> },
+        /// Learns a skill, by its number in the content, or gives it back. Only on the own team's land.
+        79 SetSkill { skill: u8, on: bool },
         /// Eats a meal or drinks a drink out of the bag.
         57 Eat { item: ItemId },
         /// Treats an own wound with something out of the bag. It takes some seconds of standing still with empty

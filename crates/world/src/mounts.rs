@@ -240,7 +240,7 @@ impl World {
     /// One step of all horses, skiffs and hand carts. Gives who is on one, and where; also those
     /// who ride along on a cart.
     pub(crate) fn ride(&mut self) -> BTreeMap<PlayerId, Pos> {
-        let pcts: BTreeMap<PlayerId, u32> = self.folk.keys().map(|p| (*p, self.knack(*p).ride_pct)).collect();
+        let pcts: BTreeMap<PlayerId, u32> = self.knacked().into_iter().map(|p| (p, self.knack(p).ride_pct)).collect();
         let reins = |player: PlayerId| {
             let i = self.players.get(player).filter(|p| p.here)?.input;
             let pct = pcts.get(&player).copied().unwrap_or(100);

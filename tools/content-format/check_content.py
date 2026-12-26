@@ -18,7 +18,7 @@ TICK_MS = 50          # one simulation tick
 TICKS_PER_MIN = 1200
 MOST_BOXES = 32       # solid boxes of one structure
 KINDS = ("items", "recipes", "machines", "transports", "structures", "resources",
-         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "finds", "trades", "fare", "treatments", "guilds", "calls")
+         "regions", "stages", "unlocks", "clocks", "rarities", "balance", "parts", "finds", "trades", "fare", "skills", "treatments", "guilds", "calls")
 ID = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)*\Z")
 FORMS = ("solid", "liquid", "gas")
 FACINGS = ("north", "east", "south", "west", "up", "down")
@@ -152,7 +152,7 @@ leftovers = list_of(record({"item": identifier, "amount": integer(1), "per_fuel"
                     unique=lambda x: x["item"])
 COMMON_OPT = {"note": text}
 # What a trade, a meal or a drink changes, in percent of the same thing without.
-KNACK = {f"{n}_pct": integer(50, 300) for n in ("walk", "breath", "knock", "heal", "tend", "hand", "ride", "wall")}
+KNACK = {f"{n}_pct": integer(50, 300) for n in ("walk", "breath", "knock", "heal", "tend", "hand", "ride", "wall", "gather", "fare", "game")}
 KNACK["bag_pct"] = integer(100, 250)
 
 
@@ -206,7 +206,7 @@ FIELDS = {
          "tiers": list_of(record({"name": text, "stage": identifier,
                                   "speed_pct": integer(1, 10000), "power_pct": integer(1, 10000),
                                   "build_cost": stacks}, {"key_part": identifier}), 1),
-         "slots": integer(1, 1000), "tank_l": integer(1), "pattern": integer(2, 3),
+         "slots": integer(1, 1000), "tank_l": integer(1), "pattern": integer(2, 3), "farm": boolean,
          "upkeep_range_cm": integer(1)}),
     "structures": record(
         {"id": identifier, "name": text, "stage": identifier,
@@ -278,6 +278,10 @@ FIELDS = {
         {"id": one_of("porter", "scout", "surgeon", "mason", "smith", "rider", "duellist", "warden"), "name": text},
         {"description": text, **KNACK}),
     "fare": record({"id": identifier}, {"drink": boolean, **KNACK}),
+    "skills": record(
+        {"id": identifier, "number": integer(1, 250), "name": text, "stage": identifier,
+         "branch": one_of("fighting", "farming", "building", "defending", "exploring")},
+        {"description": text, "needs": identifier, **KNACK}),
     "treatments": record(
         {"id": identifier, "seconds": integer(1, 60), "life_pct": integer(0, 100), "part_pct": integer(0, 100),
          "most_pct": integer(1, 100)}, {"limbs": boolean, "all_parts": boolean}),
@@ -394,6 +398,19 @@ def check_links(data, problems):
                     item = ref(f"{where}.{field}", "items", s["item"])
                     if item and item["form"] != "solid" and field in ("build_cost", "cost", "delivery", "goods", "change_cost"):
                         problems.append(f"{where}.{field}: {s['item']} must be solid")
+
+    numbers, stage_order = {}, lambda e: data["stages"].get(e["stage"], {"order": 0})["order"]
+    for s in data["skills"].values():
+        where = f"skills/{s['id']}"
+        if s["number"] in numbers:
+            problems.append(f"{where}: same number as {numbers[s['number']]}")
+        numbers[s["number"]] = s["id"]
+        pcts = {k: s[k] for k in KNACK if k in s}
+        if not pcts or any((v <= 100) != (k == "knock_pct") or v == 100 for k, v in pcts.items()):
+            problems.append(f"{where}: a skill gives something and takes nothing")
+        if "needs" in s and (other := ref(f"{where}.needs", "skills", s["needs"])):
+            if other["branch"] != s["branch"] or other["number"] >= s["number"] or stage_order(other) > stage_order(s):
+                problems.append(f"{where}: needs an earlier skill of its own branch")
 
     for g in data["guilds"].values():
         for m in g.get("machines", ()):

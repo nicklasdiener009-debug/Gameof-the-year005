@@ -40,6 +40,7 @@ mod raids;
 mod reports;
 mod round;
 mod sites;
+mod skills;
 mod sparring;
 mod spells;
 mod state;
@@ -109,6 +110,7 @@ pub struct World {
     carts: Carts,
     fights: Fights,
     folk: folk::AllFolk,
+    learners: skills::AllLearners,
     tending: tend::AllTending,
     parcels: BTreeMap<EntityId, Parcel>,
     /// Chests at places that were taken from.
@@ -178,6 +180,7 @@ impl World {
             carts,
             fights,
             folk: Default::default(),
+            learners: Default::default(),
             tending: Default::default(),
             aided: Default::default(),
             parcels: BTreeMap::new(),
@@ -238,10 +241,12 @@ impl World {
             match done {
                 Done::Mined { player, item, amount } => {
                     self.count(|b| &mut b.gathered, &[(item, amount)]);
+                    self.practise_gathering(player, item);
                     self.tell(player, Event::GotItems { item, amount });
                 }
                 Done::Crafted { player, recipe, used, made } => {
                     self.learn_by_hand(player, recipe);
+                    self.practise(player, skills::BUILDING, "skill_for_making");
                     used.iter().for_each(|s| self.count(|b| &mut b.used, &[(s.item, s.amount)]));
                     for Stack { item, amount } in made {
                         self.count(|b| &mut b.crafted, &[(item, amount)]);

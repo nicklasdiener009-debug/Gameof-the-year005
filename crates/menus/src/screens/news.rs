@@ -49,6 +49,7 @@ fn mood(what: &str) -> Mood {
         "unlocked" | "stage" | "finished" | "raid_on" | "raiding" | "part_back" | "wall_stands" | "trip_home" => {
             Mood::Good
         }
+        _ if what.starts_with("ranked_") => Mood::Good,
         _ => Mood::Plain,
     }
 }

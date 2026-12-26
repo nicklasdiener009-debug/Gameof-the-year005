@@ -34,6 +34,7 @@ pub const RAIL: [Entry; 11] = [
         &[
             (Screen::Health, "rail.health"),
             (Screen::Gear, "rail.gear"),
+            (Screen::Skills, "rail.skills"),
             (Screen::Trades, "rail.trades"),
             (Screen::Character, "rail.look"),
         ],

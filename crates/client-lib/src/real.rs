@@ -910,6 +910,10 @@ fn look(game: &mut Game, client: &Client, question: &Value, asked: &BTreeSet<Str
     let folk = client.player().and_then(|p| team.folk.iter().find(|f| f.player == p));
     let trades = folk.into_iter().flat_map(|f| &f.trades);
     game.trades = trades.map(|t| t.id().to_owned()).collect();
+    let known = folk.into_iter().flat_map(|f| &f.skills).filter_map(|n| content.skill(*n));
+    game.skills = known.map(|s| s.id.clone()).collect();
+    game.ranks = folk.map(|f| f.ranks.clone()).unwrap_or_default();
+    game.skills_most = content.balance.get("skill_most").map_or(10, |n| *n as u32);
     let fed = folk.into_iter().flat_map(|f| [f.meal, f.drink]).flatten();
     game.fed = fed.filter_map(|(item, left)| Some((content.item(item)?.id.clone(), u32::from(left)))).collect();
     let (mine, mates) = client.guilds();
@@ -1444,6 +1448,10 @@ fn commands(client: &Client, wish: &Value) -> Result<Vec<PlayerCommand>, &'stati
             let chosen: Option<Vec<_>> = chosen.iter().map(trade).collect();
             let chosen = chosen.filter(|c| c.len() <= 2).ok_or("invalid")?;
             PlayerCommand::ChooseTrades { first: chosen.first().copied(), second: chosen.get(1).copied() }
+        }
+        "set_skill" => {
+            let skill = content.skills.iter().find(|s| s.id == text("skill")).ok_or("invalid")?;
+            PlayerCommand::SetSkill { skill: skill.number, on: wish["on"] == true }
         }
         "eat" => PlayerCommand::Eat { item: item()? },
         "treat" => {

@@ -6,6 +6,8 @@
     {"name": "Ash", "guild": "carters", "trades": ["porter", "rider"], "to": [38, 22], "seen": true, "look": [3, 0, 2], "worn": [2, 2, 1]},
     {"name": "Linden", "to": [-640, 410]}
   ],
+  "skills": ["steady_breath", "sure_hands", "hod_carrier", "light_step"], "skills_most": 10,
+  "ranks": [[1, 4], [0, 7], [3, 2], [1, 0], [2, 8]],
   "gear": [0, 0, 1, 0],
   "armory": [
     {"sets": 0, "choice": 0, "item": "fine_longsword"},

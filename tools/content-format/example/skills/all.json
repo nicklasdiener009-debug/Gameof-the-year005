@@ -1,0 +1,5 @@
+[
+  {"id": "sure_hands", "number": 1, "name": "Sure hands", "branch": "building", "stage": "settlement", "hand_pct": 110},
+  {"id": "busy_bench", "number": 2, "name": "Busy bench", "branch": "building", "stage": "settlement", "needs": "sure_hands", "hand_pct": 112},
+  {"id": "light_step", "number": 3, "name": "Light step", "branch": "exploring", "stage": "settlement", "walk_pct": 103}
+]

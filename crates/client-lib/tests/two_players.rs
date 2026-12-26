@@ -1438,6 +1438,31 @@ fn a_splitter_one_sets_into_a_belt_shows_for_the_other() {
 }
 
 #[test]
+fn each_of_two_players_learns_skills_by_what_they_do() {
+    let mut content = easy_content();
+    content.balance.insert("skill_rank_1".into(), 1);
+    let mut g = Game::on(Stage::with("menus-skills", FAST, content));
+    let branch = |g: &mut Game, who, n: usize| g.ask(who, json!({"ask": "skills"}))["branches"][n].clone();
+    assert_eq!(branch(&mut g, 0, 2)["rank"], 0);
+    g.stage.conjure(0, &["plank"]);
+    g.until("the first rank", |g| branch(g, 0, 2)["rank"] == 1);
+    let heard = |g: &mut Game, who: usize, what: &str| {
+        g.draw(who, vec![]);
+        g.desks[who].told.iter().rfind(|n| n["what"] == what).cloned()
+    };
+    assert!(heard(&mut g, 0, "ranked_building").is_some());
+    assert!(heard(&mut g, 1, "ranked_building").is_none(), "the other has done nothing");
+    g.open(0, Screen::Skills);
+    g.click(0, "Sure Hands");
+    g.until("the skill", |g| branch(g, 0, 2)["skills"][0]["mine"] == true);
+    assert_eq!(branch(&mut g, 1, 2)["skills"][0]["mine"], false);
+    // The page asks anew when it is opened.
+    g.open(0, Screen::Skills);
+    g.click(0, "Sure Hands");
+    g.until("given back", |g| branch(g, 0, 2)["skills"][0]["mine"] == false);
+}
+
+#[test]
 fn each_of_two_players_takes_up_trades_and_eats_for_themselves() {
     let mut g = Game::new("menus-trades");
     g.stage.conjure(0, &["barley_bread"]);

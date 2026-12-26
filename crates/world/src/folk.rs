@@ -6,8 +6,8 @@ use crate::World;
 use ff_api::{PlayerId, Refusal, Trade};
 use ff_base::{wire_struct, STEPS_PER_SECOND};
 use ff_content::{ItemId, Knack};
-use ff_players::BAG_SLOTS;
-use std::collections::BTreeMap;
+use ff_players::{Pace, BAG_SLOTS};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How close a surgeon or a mason has to stand to what they help.
 const NEAR_MM: i64 = 4000;
@@ -38,11 +38,28 @@ impl World {
 
     /// What a player's trades, meal and drink change, all together.
     pub fn knack(&self, player: PlayerId) -> Knack {
-        let Some(folk) = self.folk.get(&player) else { return Knack::default() };
-        let trades = folk.trades.iter().filter_map(|t| self.content.trade(*t));
-        let fare = [folk.meal, folk.drink].into_iter().filter(|f| self.fare_left(*f) > 0).flatten();
+        let folk = self.folk.get(&player);
+        let trades = folk.into_iter().flat_map(|f| &f.trades).filter_map(|t| self.content.trade(*t));
+        let fare = folk.into_iter().flat_map(|f| [f.meal, f.drink]).filter(|f| self.fare_left(*f) > 0).flatten();
         let fare = fare.filter_map(|(item, _)| Some(&self.content.fare(item)?.knack));
-        trades.chain(fare).fold(Knack::default(), |all, one| all.and(one))
+        let skills = self.skills_of(player).map(|s| &s.knack);
+        trades.chain(fare).chain(skills).fold(Knack::default(), |all, one| all.and(one))
+    }
+
+    /// Everybody whose knack may differ from the usual.
+    pub(crate) fn knacked(&self) -> BTreeSet<PlayerId> {
+        self.folk.keys().chain(self.learners.keys()).copied().collect()
+    }
+
+    /// Makes the bag as large as these trades and skills say.
+    pub(crate) fn refit_bag(&mut self, who: Who, trades: &[Trade], skills: &[u8]) -> Result<(), Refusal> {
+        let trades = trades.iter().filter_map(|t| self.content.trade(*t));
+        let skills = skills.iter().filter_map(|n| self.content.skill(*n)).map(|s| &s.knack);
+        let bag_pct = trades.chain(skills).fold(100, |all, k| all * k.bag_pct / 100);
+        let mut bag = self.players.get(who.id).ok_or(Refusal::NotInGame {})?.bag.clone();
+        bag.resize((u32::from(BAG_SLOTS) * bag_pct / 100) as u16)?;
+        self.set_bag(who, bag);
+        Ok(())
     }
 
     pub(crate) fn choose_trades(&mut self, who: Who, chosen: [Option<Trade>; 2]) -> Result<(), Refusal> {
@@ -58,10 +75,8 @@ impl World {
         if !self.stands_on_land_of(who.id, who.team) {
             return Err(Refusal::NotPossibleHere {});
         }
-        let bag_pct = trades.iter().filter_map(|t| self.content.trade(*t)).fold(100, |all, k| all * k.bag_pct / 100);
-        let mut bag = self.players.get(who.id).ok_or(Refusal::NotInGame {})?.bag.clone();
-        bag.resize((u32::from(BAG_SLOTS) * bag_pct / 100) as u16)?;
-        self.set_bag(who, bag);
+        let skills = self.learners.get(&who.id).map(|l| l.skills.clone()).unwrap_or_default();
+        self.refit_bag(who, &trades, &skills)?;
         self.folk.entry(who.id).or_default().trades = trades;
         Ok(())
     }
@@ -70,7 +85,8 @@ impl World {
         let drink = self.content.fare(item).ok_or(Refusal::NotPossibleHere {})?.drink;
         let mut bag = self.players.get(who.id).ok_or(Refusal::NotInGame {})?.bag.clone();
         bag.take(&vec![(item, 1)])?;
-        let lasts = self.number("fare_minutes", 30) * 60 * STEPS_PER_SECOND;
+        let lasts =
+            self.number("fare_minutes", 30) * 60 * STEPS_PER_SECOND * u64::from(self.knack(who.id).fare_pct) / 100;
         self.set_bag(who, bag);
         self.count(|b| &mut b.used, &[(item, 1)]);
         let until = self.step + lasts;
@@ -82,16 +98,16 @@ impl World {
     /// Before the players move: everybody who has a trade or has eaten walks and works at
     /// their own pace.
     pub(crate) fn set_paces(&mut self) {
-        let paces: Vec<_> = self.folk.keys().map(|p| (*p, self.knack(*p))).collect();
+        let paces: Vec<_> = self.knacked().into_iter().map(|p| (p, self.knack(p))).collect();
         for (player, k) in paces {
-            self.players.set_pace(player, k.walk_pct, k.hand_pct);
+            self.players.set_pace(player, Pace { walk: k.walk_pct, hand: k.hand_pct, gather: k.gather_pct });
         }
     }
 
     /// The players here who tend others faster than usual, by how much.
     fn helpers(&self) -> Vec<(PlayerId, &ff_players::Player, u32)> {
-        (self.folk.keys())
-            .filter_map(|id| Some((*id, self.players.get(*id).filter(|p| p.here)?, self.knack(*id).tend_pct)))
+        (self.knacked().into_iter())
+            .filter_map(|id| Some((id, self.players.get(id).filter(|p| p.here)?, self.knack(id).tend_pct)))
             .filter(|(.., tend)| *tend > 100)
             .collect()
     }
@@ -99,7 +115,7 @@ impl World {
     /// How fast the wounds of a resting player close, in percent: their own meal, and a
     /// surgeon of the team who stands close by.
     pub(crate) fn heal_pcts(&self) -> BTreeMap<PlayerId, u32> {
-        if self.folk.is_empty() {
+        if self.folk.is_empty() && self.learners.is_empty() {
             return BTreeMap::new();
         }
         let helpers = self.helpers();

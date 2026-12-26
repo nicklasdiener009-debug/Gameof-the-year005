@@ -50,6 +50,9 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         Event::WasReal { .. } => json!({"what": "was_real"}),
         Event::CartRobbed { .. } => json!({"what": "cart_robbed"}),
         Event::TripOver { out } => json!({"what": if *out { "trip_home" } else { "trip_lost" }}),
+        Event::Ranked { branch, rank } => {
+            json!({"what": format!("ranked_{}", ff_content::BRANCHES.get(usize::from(*branch))?), "n": rank})
+        }
         Event::Danger { hunted: true, .. } => json!({"what": "hunted"}),
         Event::Danger { level, .. } => json!({"what": if *level > 1 { "danger_high" } else { "danger" }}),
         _ => return None,

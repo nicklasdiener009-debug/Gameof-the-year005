@@ -226,6 +226,7 @@ impl World {
         ));
         if damage > 0 {
             self.worn(by, who, part, weapon);
+            self.practise_blow(by, who);
             self.fights.note(who, &struck, self.step);
             let now = self.tick();
             match &mut self.expedition {

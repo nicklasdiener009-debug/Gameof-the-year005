@@ -82,6 +82,7 @@ impl Doing {
             | StopCrafting {}
             | SetCrest { .. }
             | ChooseTrades { .. }
+            | SetSkill { .. }
             | Eat { .. }
             | Treat { .. }
             | GiveForUnlock { .. }

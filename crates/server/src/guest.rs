@@ -412,8 +412,14 @@ fn folk_news(world: &ff_world::World, team: TeamId) -> Vec<FolkNews> {
     };
     (world.players().all().filter(|(_, p)| p.team == team))
         .filter_map(|(player, _)| {
-            let f = world.folk(player)?;
-            Some(FolkNews { player, trades: f.trades.clone(), meal: minutes(f.meal), drink: minutes(f.drink) })
+            let (folk, learner) = (world.folk(player), world.learner(player));
+            if folk.is_none() && learner.is_none() {
+                return None;
+            }
+            let f = folk.cloned().unwrap_or_default();
+            let (skills, practice) = learner.map(|l| (l.skills.clone(), &l.practice[..])).unwrap_or_default();
+            let ranks = practice.iter().map(|p| world.content().skill_rank(*p)).collect();
+            Some(FolkNews { player, trades: f.trades, meal: minutes(f.meal), drink: minutes(f.drink), skills, ranks })
         })
         .collect()
 }

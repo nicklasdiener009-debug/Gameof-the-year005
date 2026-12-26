@@ -580,7 +580,8 @@ impl View {
         let trades = folk.trades.iter().filter_map(|t| self.content.trade(*t));
         let fare = [folk.meal, folk.drink].into_iter().flatten();
         let fare = fare.filter_map(|(item, _)| Some(&self.content.fare(item)?.knack));
-        trades.chain(fare).fold(Knack::default(), |all, one| all.and(one))
+        let skills = folk.skills.iter().filter_map(|n| Some(&self.content.skill(*n)?.knack));
+        trades.chain(fare).chain(skills).fold(Knack::default(), |all, one| all.and(one))
     }
 
     pub fn team_news(&mut self, news: TeamNews) {
@@ -1259,7 +1260,7 @@ impl View {
             | PlayerCommand::UseHomingStone {}
             | PlayerCommand::Cross { .. } => {}
             // Only the server knows whose land this is.
-            PlayerCommand::ChooseTrades { .. } => {}
+            PlayerCommand::ChooseTrades { .. } | PlayerCommand::SetSkill { .. } => {}
             PlayerCommand::Eat { item } => {
                 self.content.fare(*item).ok_or(Refusal::NotPossibleHere {})?;
                 self.hold(*item, 1)?;

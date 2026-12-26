@@ -305,6 +305,7 @@ impl World {
             PlayerCommand::Mine { deposit } => return self.mine(who, deposit),
             PlayerCommand::ChooseTrades { first, second } => self.choose_trades(who, [first, second]),
             PlayerCommand::Eat { item } => self.eat(who, item),
+            PlayerCommand::SetSkill { skill, on } => self.set_skill(who, skill, on),
             PlayerCommand::Treat { item, part } => self.treat(who, item, part),
             // Nor builds.
             // Nor rides, or nobody could catch them.
@@ -388,6 +389,7 @@ impl World {
             PlayerCommand::RobStore { store } => self.rob_store(who, store),
         }?;
         self.mark_craft(id, command, built);
+        self.practise_by(id, command);
         self.players.stop_mining(id);
         if !matches!(command, PlayerCommand::Treat { .. }) {
             self.stop_tending(id); // the hands do something else now

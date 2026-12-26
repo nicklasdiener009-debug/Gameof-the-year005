@@ -68,6 +68,7 @@ impl World {
         }
         self.emptied.insert((at.x, at.y, at.z), self.step + refill);
         self.count(|b| &mut b.gathered, &[(item, amount)]);
+        self.practise(player, crate::skills::EXPLORING, "skill_for_chest");
         self.tell(player, Event::GotItems { item, amount });
     }
 }

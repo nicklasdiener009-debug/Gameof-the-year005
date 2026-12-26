@@ -650,6 +650,9 @@ impl World {
             }
         }
         self.fights.groups = fights;
+        for (by, who, _) in &blows.wounds {
+            self.practise_blow(*by, *who);
+        }
         for (by, who, part) in blows.wounds {
             let weapon = self.fights.gear(by).weapon;
             self.worn(by, who, part, Some(weapon));
@@ -750,8 +753,17 @@ impl World {
                     }
                     Event::Struck { by, who, part: e.part.unwrap_or(1) as u8, damage, pos }
                 }
-                (What::Block, Some(who)) => Event::Blocked { by, who, parry: false, pos },
-                (What::Parry, Some(who)) => Event::Blocked { by, who, parry: true, pos },
+                (What::Block, Some(who)) => {
+                    // Against a harmless guard only a parry in time is practice, not a shield that is held up.
+                    if self.takes_life(by, who) {
+                        self.practise(who, crate::skills::FIGHTING, "skill_for_block");
+                    }
+                    Event::Blocked { by, who, parry: false, pos }
+                }
+                (What::Parry, Some(who)) => {
+                    self.practise(who, crate::skills::FIGHTING, "skill_for_block");
+                    Event::Blocked { by, who, parry: true, pos }
+                }
                 (What::Clash | What::Wall, _) => Event::Clashed { by, pos },
                 (What::Death, Some(who)) => {
                     if self.expedition.is_none() {

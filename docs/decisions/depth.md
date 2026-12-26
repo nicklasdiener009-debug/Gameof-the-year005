@@ -189,3 +189,8 @@ No rebuild needed. Flying things (arrows, flasks, spells) and fighting from hors
 
 ## 2026-12-23: the three late-stage machines
 The Fractionating Tower has one recipe for each product of rock oil that it favours, so choosing the product is choosing the recipe. The Clockwork Assembler makes four of a fine work at once from four inputs, more slowly than the Grand Workshop. The Pattern Loom holds up to three of the weaving recipes (`pattern` in its data) and takes them in turn: choosing a recipe adds it, choosing it again takes it out, so no new command or screen was needed. It waits on the recipe whose turn it is. Only a machine with `pattern` writes the further recipes into the save, so older saves load unchanged.
+
+## 2026-12-25: skills learned by doing
+There are now skills, which replaces "no levels" above. Whoever does a thing gets practice in one of five branches: fighting, farming, building, defending, exploring. Enough practice gives a rank (up to five in each branch), and each rank one skill of that branch, from a small tree of five. Nobody is locked out: everybody can learn all 25, but keeps at most ten at a time, so players end up different, and one is given back at home for nothing. Skills only give, and little: all skills of a kind together are worth about one trade, and a test in `crates/world/tests/skills.rs` keeps it so.
+
+Practice comes only from what the server itself sees happen, and a minute gives at most ten points in a branch, so building and removing the same wall leads nowhere faster. In other worlds nobody practises; a trip counts once, when it ends, and in full only after 15 minutes, so going in and out leads nowhere. All numbers are in `content/source/skills.json`. Command 79, event 101, save section 44, protocol 110.

@@ -68,5 +68,11 @@
   {"mistake": "more heat from neighbours than counts", "file": "machines/basics.json", "at": [2, "neighbours"], "to": {"kinds": ["smelter"], "speed_pct": 50, "most": 2, "reach_cm": 100}, "names": "smelter"},
   {"mistake": "a part that eats what is not there", "file": "parts/all.json", "at": [0, "supply"], "to": {"item": "moonlight", "per_min": 3}, "names": "moonlight"},
   {"mistake": "a tool that gives force", "file": "parts/all.json", "at": [0, "output_pct"], "to": 120, "names": "slag_block"},
-  {"mistake": "a part that drinks", "file": "parts/all.json", "at": [0, "supply"], "to": {"item": "water", "per_min": 3}, "names": "slag_block"}
+  {"mistake": "a part that drinks", "file": "parts/all.json", "at": [0, "supply"], "to": {"item": "water", "per_min": 3}, "names": "slag_block"},
+  {"mistake": "a skill that takes something", "file": "skills/all.json", "at": [0, "walk_pct"], "to": 90, "names": "sure_hands"},
+  {"mistake": "a skill that gives nothing", "file": "skills/all.json", "at": [2, "walk_pct"], "to": 100, "names": "light_step"},
+  {"mistake": "two skills with one number", "file": "skills/all.json", "at": [1, "number"], "to": 1, "names": "busy_bench"},
+  {"mistake": "a skill that needs one of another branch", "file": "skills/all.json", "at": [2, "needs"], "to": "sure_hands", "names": "light_step"},
+  {"mistake": "a skill that needs a later one", "file": "skills/all.json", "at": [0, "needs"], "to": "busy_bench", "names": "sure_hands"},
+  {"mistake": "a skill of no branch", "file": "skills/all.json", "at": [0, "branch"], "to": "sorcery", "names": "sure_hands"}
 ]
