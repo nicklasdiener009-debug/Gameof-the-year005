@@ -11,7 +11,7 @@ from graph import Graph
 
 FOLDER = "/Game/Made/People"
 FROM = os.path.join(MODELS, "people")
-BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "worker_1_bare", "worker_2_bare", "guard")
+BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "worker_1_bare", "worker_2_bare", "worker_soft_bare", "guard")
 # What is worn over a body hangs on its bones, too, and every animal has bones of its own.
 WORN = ("armour_", "sash", "folk_", "beast_")
 # Of one colour each: (colour, roughness, metal). The names are those of the clothes models and the weapons.
@@ -72,7 +72,7 @@ class Look:
 
 def skin(name, tex):
     """Light goes a little way through it. Without a profile of our own Unreal takes the one it has, which is skin."""
-    look = Look(name, tex)
+    look = Look(name, tex, "head" if name == "head_soft" else None)
     look.set(shading_model=unreal.MaterialShadingModel.MSM_SUBSURFACE_PROFILE)
     look.surface((0.45, 0.28, 0.20), 0.5, toned=True)
     look.number(0.38, "SPECULAR")
@@ -202,7 +202,7 @@ def feather():
     return look.g.done()
 
 
-KINDS = {**{name: plain for name in PLAIN}, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
+KINDS = {**{name: plain for name in PLAIN}, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
 
 
 def imported(name, kind):

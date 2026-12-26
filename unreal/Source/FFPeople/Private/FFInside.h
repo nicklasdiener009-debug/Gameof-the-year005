@@ -36,7 +36,7 @@ struct AFFPeople::FPerson
 	bool bStillThere = true;
 	/// Somebody of a village: what they wear, how tall they are, and whether they look at somebody who came near.
 	TOptional<FFVillage::Clothes> Wears;
-	double Tall = 1.0;
+	double Tall = 1.0, Wide = 1.0;
 	bool bMeets = false;
 };
 

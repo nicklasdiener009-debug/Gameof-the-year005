@@ -177,14 +177,16 @@ namespace FFVillage
 	constexpr double Ramp = 0.5, Turns = 1.2;
 
 	/// What they wear over the worker's clothes, in the order of the models that AFFPeople loads.
-	enum class Folk : int { Hat, Straw, Headcloth, Coif, Hood, Cape, Shawl, Skirt, Basket, Bundle, Hair, Bun, Many };
+	enum class Folk : int { Hat, Straw, Headcloth, Coif, Hood, Cape, Shawl, Skirt, Basket, Bundle, Hair, Bun, Beard, LongBeard, Many };
 	/// Dyes of wool and linen; after them come the colours of hair.
 	constexpr int Dyes = 8, Hairs = 5;
 	struct Clothes
 	{
 		int Head, Back, Hips; // a `Folk`, or -1: the worker's cap, nothing, nothing
-		int Dye[3];           // of each of them
-		double Tall;          // against the worker
+		int Chin;             // a beard, or -1
+		bool bSoft;           // the other face, narrower and without the shadow of a beard
+		int Dye[4];           // of each of them
+		double Tall, Wide;    // against the worker
 	};
 
 	inline Clothes ClothesOf(uint32_t Place, uint32_t Who)
@@ -202,7 +204,13 @@ namespace FFVillage
 		Is.Dye[0] = bHair ? Dyes + int((Place + Who / 3) % Hairs) : int((Place + Who + Who / 8 * 3) % Dyes);
 		Is.Dye[1] = int((Place + Who * 3 + 2) % Dyes);
 		Is.Dye[2] = int((Place * 5 + Who * 5 + 5) % Dyes);
-		Is.Tall = 0.94 + 0.09 * FFAnimal::Chance(Place, Who, 40);
+		Is.bSoft = Is.Head == int(Folk::Headcloth) || Is.Head == int(Folk::Coif) || Is.Head == int(Folk::Bun);
+		constexpr int Chins[] = {int(Folk::Beard), -1, int(Folk::LongBeard)};
+		Is.Chin = Is.bSoft ? -1 : Chins[(Place + Who + Who / 3) % 3];
+		// The same colour as the hair, where that is seen.
+		Is.Dye[3] = bHair ? Is.Dye[0] : Dyes + int((Place * 2 + Who) % Hairs);
+		Is.Tall = (Is.bSoft ? 0.91 : 0.95) + 0.09 * FFAnimal::Chance(Place, Who, 40);
+		Is.Wide = (Is.bSoft ? 0.89 : 0.95) + 0.11 * FFAnimal::Chance(Place, Who, 41);
 		return Is;
 	}
 

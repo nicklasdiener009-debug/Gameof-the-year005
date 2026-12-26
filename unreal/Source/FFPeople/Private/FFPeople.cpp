@@ -138,10 +138,11 @@ bool AFFPeople::Load()
 	{
 		Bares.Add(Asset<USkeletalMesh>(Name));
 	}
-	for (const TCHAR* Name : {TEXT("hat"), TEXT("straw"), TEXT("headcloth"), TEXT("coif"), TEXT("hood"), TEXT("cape"), TEXT("shawl"), TEXT("skirt"), TEXT("basket"), TEXT("bundle"), TEXT("hair"), TEXT("bun")})
+	for (const TCHAR* Name : {TEXT("hat"), TEXT("straw"), TEXT("headcloth"), TEXT("coif"), TEXT("hood"), TEXT("cape"), TEXT("shawl"), TEXT("skirt"), TEXT("basket"), TEXT("bundle"), TEXT("hair"), TEXT("bun"), TEXT("beard"), TEXT("longbeard")})
 	{
 		Folk.Add(Asset<USkeletalMesh>(*FString::Printf(TEXT("SK_folk_%s"), Name)));
 	}
+	Soft = Asset<USkeletalMesh>(TEXT("SK_worker_soft_bare"));
 	check(Folk.Num() == int32(FFVillage::Folk::Many));
 	Guard = Asset<USkeletalMesh>(TEXT("SK_guard"));
 	if (Guard && !New->GuardSuit.Load(New->Moves, *Guard))
@@ -243,6 +244,7 @@ int32 AFFPeople::TakeBody()
 	Tool->AttachToComponent(Body, FAttachmentTransformRules::KeepRelativeTransform);
 	Tools.Add(Tool);
 	Sashes.Add(NewWorn(Body));
+	Beards.Add(NewWorn(Body));
 	for (int32 Part = 0; Part < 3; ++Part)
 	{
 		Worn.Add(NewWorn(Body));
@@ -271,6 +273,7 @@ void AFFPeople::Leave(FPerson& One)
 		Bodies[One.Body]->SetVisibility(false);
 		Tools[One.Body]->SetVisibility(false);
 		Sashes[One.Body]->SetVisibility(false);
+		Beards[One.Body]->SetVisibility(false);
 		for (int32 Part = 0; Part < 3; ++Part)
 		{
 			Worn[One.Body * 3 + Part]->SetVisibility(false);
@@ -323,13 +326,13 @@ void AFFPeople::Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], 
 	Undress(One, Is.look, Tier(0) != 0);
 }
 
-void AFFPeople::Undress(FPerson& One, uint32 Look, bool bHeadwear)
+void AFFPeople::Undress(FPerson& One, uint32 Look, bool bHeadwear, bool bSoft)
 {
 	USkeletalMeshComponent* Body = Bodies[One.Body];
 	if (USkeletalMesh* Bare = Bares.IsValidIndex(One.Level) ? Bares[One.Level].Get() : nullptr)
 	{
 		// No cap under a helmet or a hood, nor on who chose to go without.
-		USkeletalMesh* Under = bHeadwear || (Look >> 8 & 0xff) ? Bare : Meshes[One.Level].Get();
+		USkeletalMesh* Under = bHeadwear || (Look >> 8 & 0xff) ? (bSoft && One.Level == 0 && Soft ? Soft.Get() : Bare) : Meshes[One.Level].Get();
 		if (Body->GetSkeletalMeshAsset() != Under)
 		{
 			Body->SetSkeletalMeshAsset(Under);
@@ -381,7 +384,8 @@ void AFFPeople::DressVillager(FPerson& One, const FfBody& Is)
 	Wear(Worn[One.Body * 3], Has.Head, Has.Dye[0]);
 	Wear(Worn[One.Body * 3 + 1], Has.Back, Has.Dye[1]);
 	Wear(Worn[One.Body * 3 + 2], Has.Hips, Has.Dye[2]);
-	Undress(One, Is.look, Folk.IsValidIndex(Has.Head) && Folk[Has.Head]);
+	Wear(Beards[One.Body], Has.Chin, Has.Dye[3]);
+	Undress(One, Is.look, Folk.IsValidIndex(Has.Head) && Folk[Has.Head], Has.bSoft);
 }
 
 void AFFPeople::Tone(USkeletalMeshComponent* Body, uint32 Look)
@@ -726,7 +730,8 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 				One.Wears = FFVillage::ClothesOf((Is.player - Villagers) / 32 + 1, (Is.player - Villagers) % 32);
 			}
 			One.Tall = One.Wears ? One.Wears->Tall : 1.0;
-			Bodies[One.Body]->SetWorldScale3D(FVector(One.Tall));
+			One.Wide = One.Wears ? One.Tall * One.Wears->Wide : 1.0;
+			Bodies[One.Body]->SetWorldScale3D(FVector(One.Wide, One.Wide, One.Tall));
 		}
 		USkeletalMeshComponent* Body = Bodies[One.Body];
 		UStaticMeshComponent* Tool = Tools[One.Body];
@@ -771,9 +776,9 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			Seen What;
 			// Unreal's X, Z and Y are x, y and z of the poses.
 			// Who is smaller takes smaller steps: the pose is worked out in a world as much larger.
-			const double Metre = 100.0 * One.Tall;
+			const double Metre = 100.0 * One.Wide, High = 100.0 * One.Tall;
 			What.X = At.X / Metre;
-			What.Y = At.Z / Metre;
+			What.Y = At.Z / High;
 			What.Z = At.Y / Metre;
 			if (One.Wears)
 			{
@@ -788,7 +793,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 				One.bMeets = FVector::Dist2D(Eyes, At) < (One.bMeets ? 650.0 : 500.0) && FMath::Abs(Eyes.Z - At.Z) < 400.0;
 				What.bMeets = One.bMeets;
 				What.EyesX = Eyes.X / Metre;
-				What.EyesY = Eyes.Z / Metre;
+				What.EyesY = Eyes.Z / High;
 				What.EyesZ = Eyes.Y / Metre;
 			}
 			What.Yaw = Wrap(float(FMath::DegreesToRadians(90.0 - Yaw)));
@@ -813,9 +818,9 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 				}
 				What.RungsFrom = Thing->Low[1];
 			}
-			const auto Land = [&Link, Mm = One.Tall * 1000.0](double North, double East)
+			const auto Land = [&Link, Mm = One.Wide * 1000.0, High = One.Tall * 1000.0](double North, double East)
 			{
-				return float(Link.Library().height(Link.Client(), FMath::RoundToInt32(East * Mm), FMath::RoundToInt32(North * Mm)) / Mm);
+				return float(Link.Library().height(Link.Client(), FMath::RoundToInt32(East * Mm), FMath::RoundToInt32(North * Mm)) / High);
 			};
 			// On a floor or stairs the land says nothing about where the feet stand.
 			const bool bOnLand = Away < SimplerFrom[1] && FMath::Abs(Land(What.X, What.Z) - What.Y) < 0.06;
@@ -838,7 +843,7 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 		One.Down = FMath::FInterpConstantTo(One.Down, Sword && Sword->doing == FF_LIES ? 1.f : 0.f, Time, 1.8f);
 		One.Back = FMath::FInterpTo(One.Back, Sword && Sword->doing == FF_REELS ? 1.f : 0.f, Time, 8.f);
 		// The horse is drawn where it is now, so its rider is, too.
-		FVector Where = Ride ? At : FVector(Shows.X, Shows.Z, Shows.Y) * (100.0 * One.Tall);
+		FVector Where = Ride ? At : FVector(Shows.X * One.Wide, Shows.Z * One.Wide, Shows.Y * One.Tall) * 100.0;
 		const double Faces = Ride ? Yaw : 90.0 - FMath::RadiansToDegrees(double(Shows.Yaw));
 		const double Tip = 88.0 * FMath::InterpEaseIn(0.f, 1.f, One.Down, 2.f) + 12.0 * One.Back * (1.f - One.Down);
 		Where.Z += 14.0 * One.Down;
