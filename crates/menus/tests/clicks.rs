@@ -294,6 +294,7 @@ fn the_bag_makes_things_by_hand() {
     }
     p.click("Make 5");
     assert_eq!((p.carries("plank"), p.carries("peg")), (planks - 10.0, pegs + 40.0));
+    p.scroll(pos2(680.0, 500.0), -500.0);
     p.click("Charcoal");
     assert!(p.menus.place_of("Make once").is_none(), "its wood is missing");
 }
