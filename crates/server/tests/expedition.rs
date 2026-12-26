@@ -509,8 +509,9 @@ fn two_duos_share_the_ruins_and_return_independently() {
     for other in [eve, kit] {
         assert!(t.client(other).said().is_empty() && t.client(other).points().is_empty());
     }
-    let (entity, item, amount) = t.client(eve).round().unwrap().chests[0];
-    t.s.act(ada, PlayerCommand::Take { entity, item, amount });
+    for (entity, item, amount) in t.client(eve).round().unwrap().chests.clone() {
+        t.s.act(ada, PlayerCommand::Take { entity, item, amount });
+    }
     t.s.until(10, "empty chest for both", |s| s.players.iter().all(|p| p.client.round().unwrap().chests.is_empty()));
 
     t.kill();

@@ -147,6 +147,7 @@
     "RaidOpens": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "NoRaid": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "RaidCloses": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TeamAhead": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "MatchHere": {"silent": "never reaches a player as it is; what they hear of it is an Event"}
   },
   "SiteChange": {

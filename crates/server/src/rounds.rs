@@ -748,8 +748,12 @@ impl Server {
                 }
             }
             let whole = arrivals.len() == ready.len();
+            let ahead = self.home.game.world.ahead(team);
             let group = arrivals.iter().map(|a| a.2.clone()).collect();
             let Some(place) = self.rounds.places.get_mut(&id) else { continue };
+            if let Some(command) = ahead {
+                place.carry_out(&Entry::Server { command })?.map_err(|why| format!("a team's stage: {why:?}"))?;
+            }
             for (_, trip, _, pieces) in ready.iter().filter(|r| !r.3.is_empty()) {
                 let command = ServerCommand::CarryPieces { trip: *trip, pieces: pieces.clone() };
                 place.carry_out(&Entry::Server { command })?.map_err(|why| format!("pieces: {why:?}"))?;
