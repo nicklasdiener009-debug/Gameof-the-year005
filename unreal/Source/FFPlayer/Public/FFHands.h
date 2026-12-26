@@ -4,7 +4,6 @@
 #include "GameFramework/Actor.h"
 #include "FFHands.generated.h"
 
-class UFFFactoryModels;
 class UFFLinkSubsystem;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
@@ -102,6 +101,8 @@ private:
 		{
 			UStaticMesh* Mesh;
 			FTransform Where;
+			/// How its two ends are cut, for pieces that meet in a bend.
+			float Slants[2] = {0.f, 0.f};
 		};
 		TArray<FModel> Models;
 		TArray<FTransform> Rods;
@@ -134,6 +135,7 @@ private:
 	void PutModels(const FSketch& Sketch, const FLinearColor& Colour);
 	/// The model of a kind of thing, or null: then it is drawn as lines.
 	UStaticMesh* Shape(const FfBuildable* Kind) const;
+	UStaticMesh* Shape(const FString& Name) const;
 	/// The number bar as the player set it, or the usual one.
 	void ReadBar(UFFLinkSubsystem& Game);
 	/// Puts what was in hand on the number whose key stays down.
@@ -145,6 +147,7 @@ private:
 	void FadeFlash();
 	/// Things that are planned, seen from `Place`.
 	void DrawPieces(FSketch& Sketch, TConstArrayView<FfPiece> Pieces, const FTransform& Place, bool bAsLines) const;
+	void DrawLine(FSketch& Sketch, TConstArrayView<FVector> Points, const FfBuildable* Kind, bool bAsLines) const;
 	void DrawPorts(FSketch& Sketch, const FfBuildable& Kind) const;
 	void DrawStanding(FSketch& Sketch, const FStanding& One) const;
 	const FfBuildable* Buildable(uint32 List, int32 Id) const;
@@ -162,11 +165,8 @@ private:
 	TMap<TObjectPtr<UStaticMesh>, TObjectPtr<UInstancedStaticMeshComponent>> Ghosts;
 	UPROPERTY()
 	TObjectPtr<UMaterialInstanceDynamic> Ghost;
-	/// Holds on to the models.
-	UPROPERTY()
-	TObjectPtr<UFFFactoryModels> Shapes;
-	/// By the id in the content.
-	TMap<FString, TObjectPtr<UStaticMesh>> ShapeOf;
+	/// Those of the game, which lives longer than this.
+	const TMap<FString, TObjectPtr<UStaticMesh>>* Shapes = nullptr;
 	FLinearColor GhostColour = FLinearColor::Transparent;
 
 	/// By list and number. Its texts and tables live as long as the game.
