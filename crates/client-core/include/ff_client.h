@@ -234,7 +234,7 @@ typedef struct FfMe {
     uint32_t at;
     int32_t in_hand;
     int32_t worn[7];
-    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
+    uint32_t look;        /* as chosen, several choices in it: PLACES in crates/api/src/command.rs; 0: never chose */
 } FfMe;
 
 /* Somebody else. */
@@ -251,16 +251,16 @@ typedef struct FfBody {
                            * taken away has been in FfFrame.gone already */
     int32_t in_hand;      /* an item, or -1 */
     int32_t worn[7];      /* items, or -1: head, chest, stomach, left arm, right arm, left leg, right leg */
-    uint32_t look;        /* as chosen: skin | without the cap << 8 | clothes dye << 16; 0: never chose */
+    uint32_t look;        /* as chosen, several choices in it: PLACES in crates/api/src/command.rs; 0: never chose */
 } FfBody;
 
 /* A deer, boar or hare in the wild. An arrow hunts it. */
 typedef struct FfAnimal {
     uint32_t id;      /* stays for as long as the animal lives */
-    uint32_t kind;    /* 0 a deer, 1 a boar, 2 a hare */
+    uint32_t kind;    /* 0 a deer, 1 a boar, 2 a hare, 3 a wolf, 4 a hound out of its kennel */
     FfPoint feet;
     uint32_t heading; /* 1/65536 of a turn */
-    uint32_t fleeing; /* 1: it runs */
+    uint32_t fleeing; /* 1: it runs; a hound: it is on its way home */
 } FfAnimal;
 
 /* A horse or a hand cart. FF_TAKE, FF_PUT, FF_REMOVE and ff_machine work with it, too. */
@@ -276,7 +276,7 @@ typedef struct FfVehicle {
     int64_t rider;       /* the player, or -1 */
     FfPoint feet;        /* where to draw it now; its rider is drawn at the same place */
     FfPos pos;
-    uint32_t reserved;
+    uint32_t young;      /* 1: a foal, drawn small */
 } FfVehicle;
 
 /* A horse cart that drives a route by itself. ff_machine gives its load. */

@@ -26,6 +26,9 @@ pub const LONGEST_NAME: usize = 24;
 pub const BASE_GUARDS: u32 = 3 << 30;
 /// From here up to `BASE_GUARDS` are the strays: clockwork guards that walk the home world at night.
 pub const STRAYS: u32 = 5 << 29;
+/// Who struck or came, when it was a wild beast: this plus its kind (1 a boar, 3 a wolf).
+pub const BEASTS: u32 = 1 << 30;
+
 /// On an expedition wagons are numbered from here on, 16 apart. The numbers after a wagon's own are its crates.
 pub const WAGONS: u32 = 1 << 20;
 pub const MOST_WAGONS: u32 = 16;
@@ -233,7 +236,7 @@ mod tests {
             ),
             (PlayerCommand::RobCart { cart: EntityId(7) }, &[51, 7]),
             (PlayerCommand::RobStore { store: EntityId(7) }, &[61, 7]),
-            (PlayerCommand::SetLook { look: crate::Look { skin: 1, bare: 1, dye: 3 } }, &[58, 1, 1, 3]),
+            (PlayerCommand::SetLook { look: crate::Look::of([1, 1, 3, 0, 0, 0, 0, 0]).unwrap() }, &[58, 1, 1, 3]),
             (PlayerCommand::CallHorse {}, &[77]),
             (
                 PlayerCommand::Creep { right: Axis::new(-1), forward: Axis::new(127), turn: 300 },
@@ -381,6 +384,7 @@ mod tests {
             (Event::DoorMoved { entity, shut: true, by }, &[10, 172, 2, 1, 4]),
             (Event::HorseDown { entity, thrown: Some(by) }, &[40, 172, 2, 1, 4]),
             (Event::HorseUp { entity }, &[41, 172, 2]),
+            (Event::Foaled { entity }, &[106, 172, 2]),
             (Event::RouteSet { route: entity, by }, &[42, 172, 2, 4]),
             (Event::RouteGone { route: entity, by }, &[43, 172, 2, 4]),
             (Event::WallStands { structure: entity }, &[44, 172, 2]),
@@ -424,7 +428,7 @@ mod tests {
             (Event::CallAnswered { kind: 1, team: TeamId(3) }, &[82, 1, 3]),
             (Event::CallOver { kind: 1 }, &[83, 1]),
         ]);
-        let more = [(20, 31), (40, 45), (50, 55), (59, 87), (101, 105), (107, 109)];
+        let more = [(20, 31), (40, 45), (50, 55), (59, 87), (101, 109)];
         tags_with::<Event>(10, &more);
         tags::<VeinSign>(11);
         tags::<RaiseSign>(4);
@@ -571,6 +575,26 @@ mod tests {
             assert_eq!(event.to_bytes(), bytes, "{event:?}");
             assert_eq!(Event::from_bytes(bytes), Ok(event));
         }
+    }
+
+    #[test]
+    fn a_look_holds_every_choice() {
+        use crate::Look;
+        for (place, many) in Look::CHOICES.into_iter().enumerate() {
+            for n in 0..many {
+                let mut choices = Look::CHOICES.map(|of| of - 1);
+                choices[place] = n;
+                let look = Look::of(choices).unwrap();
+                assert_eq!((look.choices(), Look::from_packed(look.packed())), (choices, Some(look)));
+            }
+            let mut wrong = [0; 8];
+            wrong[place] = many;
+            assert_eq!(Look::of(wrong), None);
+        }
+        // The same number is in unreal/Source/FFPeople/Private/FFLook.h.
+        assert_eq!(Look::of([4, 1, 2, 3, 2, 4, 1, 3]).unwrap().packed(), 2_243_868);
+        // What was chosen before there were faces stays the same.
+        assert_eq!(Look::from_bytes([2, 1, 5]).unwrap().choices(), [2, 1, 5, 0, 0, 0, 0, 0]);
     }
 
     #[test]

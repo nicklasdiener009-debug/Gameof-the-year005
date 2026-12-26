@@ -681,9 +681,10 @@ fn the_build_menu_counts_the_real_bag() {
 #[test]
 fn things_made_by_hand_in_the_bag() {
     let mut g = Game::new("menus-bag");
-    g.stage.conjure(0, &["plank"]);
+    g.stage.conjure(0, &GOODS);
+    let bench = g.put_up("shaping_bench", 0);
     g.run(30);
-    g.open(0, Screen::Bag);
+    g.open(0, Screen::Machine(u64::from(bench.0)));
     let (planks, pegs) = (g.stage.players[0].has("plank"), g.stage.players[0].has("peg"));
     let name = g.desks[0].known.name("recipe", "peg");
     g.click(0, &name);
@@ -1197,7 +1198,7 @@ fn news_and_own_deeds_are_heard() {
 fn the_look_one_chooses_is_the_one_the_other_sees() {
     let mut g = Game::new("menus-look");
     g.open(0, Screen::Character);
-    for words in ["Skin 3", "Clothes 2", "Bare head"] {
+    for words in ["Skin 3", "Clothes 2", "Face 2", "Broad", "Hair 3", "Hair colour 3"] {
         g.click(0, words);
         g.run(20);
     }
@@ -1205,9 +1206,13 @@ fn the_look_one_chooses_is_the_one_the_other_sees() {
     g.run(20);
     let ada = g.stage.players[0].client.player().expect("in the game");
     g.until("look of Ada's choice in Bob's sight", |g| {
-        g.stage.players[1].client.others().iter().any(|o| o.player == ada && o.does.look.bytes() == [2, 1, 1])
+        g.stage.players[1]
+            .client
+            .others()
+            .iter()
+            .any(|o| o.player == ada && o.does.look.choices() == [2, 1, 1, 1, 2, 2, 2, 0])
     });
-    assert_eq!(g.ask(0, json!({"ask": "character"}))["look"], json!([2, 1, 1]));
+    assert_eq!(g.ask(0, json!({"ask": "character"}))["look"], json!([2, 1, 1, 1, 2, 2, 2, 0]));
 }
 
 /// Ada copies a sorting gate with its rule and a slow bench, saves them, and Bob builds them

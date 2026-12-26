@@ -19,6 +19,8 @@ pub fn real_content() -> Content {
 pub fn plain_weapons() -> Content {
     let mut c = real_content();
     c.balance.insert("fight_weapons_are_made".into(), 0);
+    // Benches have their own test.
+    c.balance.insert("craft_at_bench".into(), 0);
     c
 }
 
@@ -41,6 +43,7 @@ pub fn easy_content(all_unlocked: bool) -> Content {
         outputs: vec![(ItemId(n as u16), i.stack)],
         ticks: 1,
         by_hand: true,
+        hand_at: None,
         power_w: None,
     });
     let free: Vec<Recipe> = free.collect();
@@ -49,7 +52,7 @@ pub fn easy_content(all_unlocked: bool) -> Content {
     c.machines
         .iter_mut()
         .filter(|m| {
-            !["millpond_wheel", "deep_shaft", "fractionating_tower", "pattern_loom", "clockwork_assembler"]
+            !["millpond_wheel", "deep_shaft", "fractionating_tower", "pattern_loom", "clockwork_assembler", "stud_fold"]
                 .contains(&m.id.as_str())
         })
         .step_by(2)

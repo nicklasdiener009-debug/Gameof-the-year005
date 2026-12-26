@@ -348,4 +348,19 @@ mod tests {
             assert!(words.contains(&format!("\"settings.key.{action}\"")), "no words for {action}");
         }
     }
+
+    /// Two actions on one key would both happen.
+    #[test]
+    fn no_key_does_two_things() {
+        let engine = include_str!("../../../../unreal/Source/FFPlayer/Private/FFKeys.cpp");
+        let mut keys: Vec<&str> = engine
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("{TEXT(\"")?.split_once("\"), EKeys::"))
+            .map(|(_, rest)| rest.split([',', '}']).next().unwrap())
+            .collect();
+        assert!(keys.len() > 20, "the list in FFKeys.cpp isn't read any more: {keys:?}");
+        keys.sort_unstable();
+        let twice: Vec<_> = keys.windows(2).filter(|two| two[0] == two[1]).map(|two| two[0]).collect();
+        assert!(twice.is_empty(), "keys with two actions: {twice:?}");
+    }
 }

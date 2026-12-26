@@ -13,9 +13,8 @@ from graph import Graph
 
 FOLDER = "/Game/Made/People"
 FROM = os.path.join(MODELS, "people")
-BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "worker_1_bare", "worker_2_bare", "worker_soft_bare", "guard", "villager", "villager_soft", "villager_old")
-# What is worn over a body hangs on its bones, too, and every animal has bones of its own.
-WORN = ("armour_", "sash", "folk_", "beast_")
+# Bodies, clothes and animals with a list of simpler ones made by Unreal, see `farther`.
+FARTHER = ("beast_", "folk_", "villager", "player_")
 # Of one colour each: (colour, roughness, metal). The names are those of the clothes models and the weapons.
 PLAIN = {"linen": ((0.36, 0.30, 0.21), 0.9, 0.0), "quilt": ((0.30, 0.23, 0.14), 0.9, 0.0), "trouser": ((0.10, 0.08, 0.06), 0.9, 0.0),
          "leather": ((0.11, 0.055, 0.025), 0.6, 0.0), "hide": ((0.16, 0.09, 0.045), 0.7, 0.0), "hide_dark": ((0.07, 0.04, 0.022), 0.7, 0.0),
@@ -236,7 +235,7 @@ def feather():
     return look.g.done()
 
 
-KINDS = {**{name: plain for name in PLAIN}, **{name: shine for name in SHINE}, "steel": steel, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "head_old": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
+KINDS = {**{name: plain for name in PLAIN}, **{name: shine for name in SHINE}, "steel": steel, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "head_old": skin, "head_round": skin, "head_matron": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
 
 
 def farther(name, mesh):
@@ -291,7 +290,7 @@ def make():
         for slot in slots:
             slot.set_editor_property("material_interface", look(slot))
         mesh.set_editor_property("materials", slots)
-        if name.startswith(("beast_", "folk_", "villager")):
+        if name.startswith(FARTHER):
             farther(name, mesh)
         unreal.log(f"People: {name}, {len(slots)} materials")
     for name in (n for n in things if n not in worn):

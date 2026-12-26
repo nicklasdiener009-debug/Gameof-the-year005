@@ -192,7 +192,7 @@ FIELDS = {
         {"id": identifier, "name": text, "stage": identifier,
          "machines": list_of(identifier, 1, unique=str),
          "inputs": stacks, "outputs": products, "duration_ms": duration},
-        {**COMMON_OPT, "by_hand": boolean, "alternate": boolean,
+        {**COMMON_OPT, "by_hand": boolean, "hand_at": identifier, "alternate": boolean,
          "power_w": integer()}),
     "machines": record(
         {"id": identifier, "name": text, "stage": identifier,
@@ -455,6 +455,8 @@ def check_links(data, problems):
                 item = data["items"].get(s["item"])
                 if item:
                     need["belt" if item["form"] == "solid" else "pipe"] += 1
+            if "hand_at" in r:
+                ref(f"recipes/{r['id']}.hand_at", "machines", r["hand_at"])
             for m_id in r["machines"]:
                 m = data["machines"].get(m_id)
                 if not m:

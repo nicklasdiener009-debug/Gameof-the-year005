@@ -1182,7 +1182,7 @@ def wagon_way(h, water, solid, road):
         way.append(int(before[way[-1]]))
     # corners of a grid look like stairs; no further from the free way than there is room
     way = points[way[::-1]]
-    soft = gaussian_filter1d(way, 2, axis=0, mode="nearest")
+    soft = pack.gaussian_filter1d(way, 2, axis=0, mode="nearest")
     return soft[np.unique(np.r_[0:len(soft):3, len(soft) - 1])]
 
 

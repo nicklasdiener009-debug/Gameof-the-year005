@@ -4,7 +4,7 @@ import kit
 from hearth.drive import YZ, box, hull, lathe, nail, nut, plate, rivet, tube
 from joiner_bench import motion as m
 from joiner_bench.slim import slim
-from joiner_bench.house import BEAM, PX, ROWS, under
+from joiner_bench.house import PX, ROWS, TY
 from parts.shared import flat
 from workshops.shared import *
 
@@ -75,8 +75,9 @@ def bow_saw(p, q):
             line = [(t * (.245 + .030 * math.sin(pi * i / 8)), .055 - .36 * i / 8, 0) for i in range(9)]
             forged(line, (0, 0, 1), .022, lambda u: .024 + .012 * math.sin(pi * u), surface="oak")
         box("oak", (.52, .022, .016), (0, -.125, 0), edge=.003)
-        plate("steel", [(-.25, -.312), (.25, -.312)] + [(.25 - .5 * i / 40, -.284 - (.006 if i % 2 else 0)) for i in range(41)], .0016, edge=0) if False else \
-            plate("steel", [(.25 - .5 * i / 40, -.318 - (.007 if i % 2 else 0)) for i in range(41)] + [(-.25, -.290), (.25, -.290)], .0016, edge=0)
+        for i in range(20):
+            x = -.25 + .025 * i
+            plate("steel", [(x, -.318), (x + .012, -.325), (x + .025, -.318), (x + .025, -.290), (x, -.290)], .0016, edge=0)
         for off in (-1, 1):
             sweep("rope", [(-.245 + .49 * i / 24, .036 + .0035 * math.cos(2 * pi * i / 5 + off * pi / 2), .0035 * math.sin(2 * pi * i / 5 + off * pi / 2)) for i in range(25)], .0028, round_=0)
         box("oak_dark", (.012, .150, .006), (0, -.030, .008), edge=.001)
@@ -154,9 +155,9 @@ def shavings():
 
 
 def lantern(x, y, number):
-    """An iron lantern with horn panes on a chain from the hammer beam's nose."""
-    top = BEAM[0]
-    z = 2.42
+    """An iron lantern with horn panes on a chain from a forged arm. number: of its lamp, 0 none."""
+    top = m.LAMP_TOP
+    z = 2.40
     rod("iron_forged", (x, y, top - .05), (x, y, top), .006, 8, edge=0)
     chain("iron_forged", (x, y, z + .285), (x, y, top - .045), .046, .0040)
     with placed((x, y, z)):
@@ -170,7 +171,8 @@ def lantern(x, y, number):
                 plate("iron_forged", [(-.038, .150), (-.038, .196), (.038, .196), (.038, .150)] + pointed(.066, .130, 5)[::-1], .004, (.0695, 0, 0), turned(0, 0, pi / 2) @ X90, edge=0)
         lathe("hot", [(0, .034), (.010, .040), (.013, .058), (.007, .086), (0, .104)], sides=10)
         lathe("iron_cast", [(0, .012), (.022, .012), (.018, .032), (0, .034)], sides=12)
-        mark(f"light_{number}", (0, 0, .07))
+        if number:                                       # the game takes two lamps: the key part has the first
+            mark(f"light_{number}", (0, 0, .07))
 
 
 def sawing():
@@ -187,8 +189,14 @@ def sawing():
     # the saw, leaning to the east, its teeth in the wood
     with placed((.66, y - .02, 1.03), turned(0, -.42)):
         n = 22
-        teeth = [(-.52 + .90 * (i + f) / n, z) for i in range(n) for f, z in ((0, .0), (.75, -.042))]
-        plate("steel", teeth + [(.38, 0), (.40, .25), (-.52, .12)], .008, turn=X90, edge=0)
+        for i in range(n):                                        # every tooth a piece of its own: one long outline gives slivers
+            x = -.52 + .90 * i / n
+            plate("steel", [(x, .0), (x + .90 / n, .0), (x + .675 / n, -.042)], .008, turn=X90, edge=0)
+        for i in range(6):
+            x0, x1 = -.52 + .90 * i / 6, -.52 + .90 * (i + 1) / 6
+            z0, z1 = .12 + .13 * i / 6 * .9 / .92, .12 + .13 * (i + 1) / 6 * .9 / .92
+            plate("steel", [(x0, .0), (x1, .0), (x1, z1), (x0, z0)], .008, turn=X90, edge=0)
+        plate("steel", [(.38, 0), (.40, .25), (.38, .247)], .008, turn=X90, edge=0)
         grip = [(.37, -.02), (.50, -.05), (.60, .03), (.62, .24), (.54, .33), (.38, .27)]
         hole = [(.45, .06), (.53, .07), (.55, .19), (.46, .21)]
         plate("oak", grip, .045, turn=X90, holes=[hole], edge=.008)
@@ -255,7 +263,7 @@ def make():
     boards()
     basket()
     shavings()
-    lantern(-2.02, -1.45, 1)
-    lantern(2.02, -1.45, 2)
-    heart((-PX, ROWS[0] - OUT, 1.95), pi / 2)
+    lantern(-m.LAMP_X, TY[0], 2)
+    lantern(m.LAMP_X, TY[0], 0)
+    heart((-.10, m.HEART_Y, m.WHEEL_AXIS), pi / 2)
     slim()

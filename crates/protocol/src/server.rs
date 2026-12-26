@@ -445,6 +445,10 @@ wire_struct! {
         pub place: MountPlace,
         /// Item and amount, in rising order. Only for those who may open it.
         pub luggage: Option<Vec<(ItemId, u32)>>,
+        /// Pace, hardiness and room of a horse, in percent of a bought one.
+        pub traits: (u8, u8, u8),
+        /// A foal: nobody rides or loads it yet.
+        pub young: bool,
     }
 }
 
@@ -968,7 +972,7 @@ impl ServerMessage {
                     && found.len() <= MOST_FOUND
                     && built.len() <= MOST_BUILT_SQUARES
             }
-            Self::Game { list, .. } => list.len() <= MOST_GAME && list.iter().all(|a| a.kind < 3),
+            Self::Game { list, .. } => list.len() <= MOST_GAME && list.iter().all(|a| a.kind < 4),
             Self::Unlocks { list } => list.len() <= MOST_ENTRIES && crate::kinds::rising(list.iter()),
             Self::Team { news } => {
                 let n = &news;

@@ -21,6 +21,8 @@ use std::sync::Arc;
 
 /// The content with one more recipe for each item that can be carried.
 fn with_free_hands(mut c: Content) -> Content {
+    // These are about saves; benches have their own test.
+    c.balance.insert("craft_at_bench".into(), 0);
     let first = c.recipes.len();
     let solid = c.items.iter().enumerate().filter(|(_, i)| i.form == Form::Solid);
     let free = solid.map(|(n, i)| Recipe {
@@ -31,6 +33,7 @@ fn with_free_hands(mut c: Content) -> Content {
         outputs: vec![(ItemId(n as u16), 1)],
         ticks: 0,
         by_hand: true,
+        hand_at: None,
         power_w: None,
     });
     let free: Vec<Recipe> = free.collect();
@@ -86,7 +89,8 @@ impl Script {
     }
 
     /// From here on nobody makes anything out of nothing.
-    fn go_on_with(&mut self, content: Content) {
+    fn go_on_with(&mut self, mut content: Content) {
+        content.balance.insert("craft_at_bench".into(), 0);
         self.content = Arc::new(at_once(content));
         self.map = Arc::new(land(&self.content));
         self.game = Game::from_sections(self.content.clone(), self.map.clone(), self.game.sections()).unwrap();
@@ -580,7 +584,7 @@ fn doors(s: &mut Script, who: PlayerId, at: Near) {
     s.structure(who, "stone_wall", at(20, 50), 1);
     s.structure(who, "timber_stairs", at(100, 60), 0);
     s.act(who, PlayerCommand::SetDoor { entity: door, shut: true });
-    s.act(who, PlayerCommand::SetLook { look: ff_api::Look { skin: 2, bare: 1, dye: 4 } });
+    s.act(who, PlayerCommand::SetLook { look: ff_api::Look::of([2, 1, 4, 0, 0, 0, 0, 0]).unwrap() });
     s.structure(who, "timber_door", at(60, 90), 0);
     let wall = s.structure(who, "timber_wall", at(140, 50), 0);
     s.structure(who, "bedroll", at(200, 90), 0);

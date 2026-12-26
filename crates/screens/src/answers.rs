@@ -324,7 +324,8 @@ impl Screens {
         stacks.iter().map(|s| json!({"item": s.item, "amount": s.amount, "stack": most(&s.item)})).collect()
     }
 
-    /// What can be made by hand, with how often what is carried reaches. With `at`, only what belongs to that station.
+    /// What can be made by hand, with how often what is carried reaches. Without `at`: what needs no
+    /// bench. With it: what one makes standing at that machine.
     fn hand(&self, at: Option<&str>) -> Vec<Value> {
         let mine = self.game.skills.iter().filter_map(|s| self.all.skills.get(s));
         let skilled: Vec<&String> = mine.flat_map(|s| &s.by_hand).collect();
@@ -333,7 +334,16 @@ impl Screens {
             .recipes
             .iter()
             .filter_map(|r| self.all.recipes.get(r))
-.filter(|r| (r.by_hand || skilled.contains(&&r.id)) && at.is_none_or(|m| r.machines.iter().any(|i| i == m)))
+.filter(|r| {
+                let skill = skilled.contains(&&r.id);
+                // A skill frees the hands of the bench.
+                (r.by_hand || skill)
+                    && match (at, &r.hand_at) {
+                        (None, bench) => skill || bench.is_none(),
+                        (Some(m), Some(bench)) => m == bench,
+                        (Some(m), None) => r.machines.iter().any(|i| i == m),
+                    }
+            })
             .map(|r| {
                 let (inputs, _) = self.price(&r.inputs);
                 let times = r.inputs.iter().map(|i| (f64::from(self.game.carries(&i.item)) / i.amount).floor());
@@ -650,7 +660,7 @@ impl Screens {
                 .iter()
                 .map(|r| {
                     json!({"recipe": r.id, "machines": r.machines, "inputs": r.inputs, "outputs": r.outputs,
-                        "seconds": r.duration_ms / 1000.0, "by_hand": r.by_hand, "locked": !open.recipes.contains(&r.id)})
+                        "seconds": r.duration_ms / 1000.0, "by_hand": r.by_hand, "hand_at": r.hand_at, "locked": !open.recipes.contains(&r.id)})
                 })
                 .collect::<Vec<_>>()
         };
