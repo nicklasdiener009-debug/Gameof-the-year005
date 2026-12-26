@@ -36,6 +36,10 @@ impl<S: Solids> Solids for Roomy<S> {
     }
 }
 
+/// A horse that is called from further away looks for its way in legs of this length.
+const LEG_MM: i64 = 150_000;
+const MOST_LEGS: i64 = 8;
+
 impl World {
     pub(crate) fn place_mount(&mut self, who: Who, kind: TransportId, pos: Pos, turn: u8) -> Result<(), Refusal> {
         let content = Arc::clone(&self.content);
@@ -84,7 +88,7 @@ impl World {
     /// What was paid for it and what is in it, if this player may give it back.
     pub(crate) fn mount_back(&self, who: Who, entity: EntityId) -> Result<(Amounts, Vec<Stack>), Refusal> {
         let mount = self.animals.check_remove(&self.content, entity, who.team)?;
-        if ff_animals::body(mount.pos).distance(who.pos) > BUILD_REACH_MM {
+        if ff_animals::body(mount.pos).distance(who.pos) > self.build_reach(who.id) {
             return Err(Refusal::TooFar {});
         }
         let cost = self.content.transport(mount.kind).map_or(Amounts::new(), |t| t.build_cost.clone());
@@ -204,7 +208,20 @@ impl World {
         let land = Land { ground: &*self.map, solids: &solids };
         let to = (who.pos.x, who.pos.z);
         // Where no way around is found it goes straight on, as far as it gets.
-        let way = |from: Pos| Ways::default().find(land, (from.x, from.z), to).unwrap_or_else(|| vec![to]);
+        let leg = |from, to| Ways::default().find(land, from, to).unwrap_or_else(|| vec![to]);
+        let way = |from: Pos| {
+            // From far off it comes in legs, each as long as a way can be looked for.
+            let (x, z) = (i64::from(to.0) - i64::from(from.x), i64::from(to.1) - i64::from(from.z));
+            let legs = (x.abs().max(z.abs()) / LEG_MM + 1).min(MOST_LEGS);
+            let mut all = vec![];
+            let mut at = (from.x, from.z);
+            for n in 1..=legs {
+                let next = ((i64::from(from.x) + x * n / legs) as i32, (i64::from(from.z) + z * n / legs) as i32);
+                all.extend(leg(at, next));
+                at = next;
+            }
+            all
+        };
         self.animals.call(&self.content, who.team, who.pos, reach, &way).map(|_| ())
     }
 

@@ -1127,6 +1127,24 @@ fn a_weapon_is_thrown_at_whom_it_is_aimed_at_and_a_cry_gives_breath() {
     assert!(events.iter().any(|e| matches!(e, Event::Struck { who, .. } if *who == d.b)), "{events:?}");
     let life = d.life(d.b);
     assert!(life < 100_000 && life > 50_000, "{life}");
+    // to the side of where the body faces, on either side
+    let ready = d.w.sections();
+    for side in [-1500, 1500] {
+        let mut d = Duel {
+            w: World::from_sections(d.w.content().clone(), d.w.map().clone(), &ready).unwrap(),
+            a: d.a,
+            b: d.b,
+            events: vec![],
+        };
+        d.run(30 * 60);
+        d.act(d.b, PlayerCommand::Sheathe {}).unwrap();
+        d.run(60);
+        let at = pos(&d.w, d.a);
+        walk(&mut d.w, d.b, at.x + side, at.z + 5000);
+        let (done, events) = used(&mut d, side.signum() * 16_700);
+        done.unwrap();
+        assert!(events.iter().any(|e| matches!(e, Event::Struck { who, .. } if *who == d.b)), "{side}: {events:?}");
+    }
     // the throw rests: the same key is a cry
     d.strike(Some((LEFT, 0)));
     let tired = breath(&d, d.a);

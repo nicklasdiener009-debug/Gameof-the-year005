@@ -165,6 +165,14 @@ impl World {
         if !self.may_have(who.id, &skills) {
             return Err(Refusal::NotPossibleHere {});
         }
+        // What only these hands can make is finished or given up first.
+        let can = |r| {
+            content.recipe(r).is_some_and(|r| r.by_hand)
+                || skills.iter().filter_map(|n| content.skill(*n)).any(|s| s.by_hand.contains(&r))
+        };
+        if self.players.crafting(who.id).any(|(recipe, _)| !can(recipe)) {
+            return Err(Refusal::Busy {});
+        }
         let trades = self.folk.get(&who.id).map(|f| f.trades.clone()).unwrap_or_default();
         self.refit_bag(who, &trades, &skills)?;
         self.learners.entry(who.id).or_default().skills = skills;

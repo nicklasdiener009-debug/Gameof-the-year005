@@ -58,7 +58,7 @@ wire_struct! {
 
 impl Wish {
     /// The world counts to the right, a fight to the left.
-    fn input(&self, began: u64) -> Input {
+    pub(crate) fn input(&self, began: u64) -> Input {
         let axis = |a: Axis| (i32::from(a.get()) * 100 / 127) as i8;
         Input {
             seen: u32::try_from(self.seen.saturating_sub(began)).unwrap_or(u32::MAX),
@@ -723,8 +723,8 @@ impl World {
         let events = g.field.step(&mut g.fight, &self.fights.rules, &*self.map, &solids, &wounds, &input);
         for (id, f) in g.who.iter().zip(&g.fight.fighters) {
             // it was there before the step
-            if f.alive && !f.spare && self.ready(*id, Ability::LastChance) {
-                self.spared(*id);
+            if !f.spare && self.ready(*id, Ability::LastChance) {
+                self.spared(*id, f.alive);
             }
         }
         for (id, f) in g.who.iter().zip(&g.fight.fighters).filter(|(_, f)| !f.bare) {

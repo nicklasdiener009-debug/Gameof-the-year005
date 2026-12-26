@@ -87,6 +87,7 @@
   {"id": "skill_raise_mm", "value": 10000, "unit": "mm", "min": 1000, "max": 100000, "note": "How near broken walls lie that are raised again."},
   {"id": "skill_raise_most", "value": 3, "unit": "count", "min": 1, "max": 20, "note": "Broken walls that are raised at once."},
   {"id": "skill_raise_rest_s", "value": 180, "unit": "seconds", "min": 1, "max": 3600, "note": "Pause after raising walls."},
+  {"id": "skill_hurl_breath", "value": 20, "unit": "count", "min": 0, "max": 100, "note": "Breath, of 100, that a hurled weapon costs."},
   {"id": "weapon_dealt_pct_worn", "value": 100, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},
   {"id": "weapon_taken_pct_worn", "value": 100, "unit": "percent", "min": 60, "max": 100, "note": "Damage that its owner takes."},
   {"id": "weapon_dealt_pct_forged", "value": 104, "unit": "percent", "min": 100, "max": 150, "note": "Damage that a weapon of this colour deals."},

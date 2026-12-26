@@ -88,6 +88,7 @@
   {"id": "skill_study", "value": 2, "unit": "count", "min": 1, "max": 10, "note": "How many searchers of an old machine a quick student counts for."},
   {"id": "skill_raise_mm", "value": 10000, "unit": "mm", "min": 1000, "max": 100000, "note": "How near broken walls lie that are raised again."},
   {"id": "skill_raise_most", "value": 3, "unit": "count", "min": 1, "max": 20, "note": "Broken walls that are raised at once."},
-  {"id": "skill_raise_rest_s", "value": 180, "unit": "seconds", "min": 1, "max": 3600, "note": "Pause after raising walls."}
+  {"id": "skill_raise_rest_s", "value": 180, "unit": "seconds", "min": 1, "max": 3600, "note": "Pause after raising walls."},
+  {"id": "skill_hurl_breath", "value": 20, "unit": "count", "min": 0, "max": 100, "note": "Breath, of 100, that a hurled weapon costs."}
  ]
 }

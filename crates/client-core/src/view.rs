@@ -229,7 +229,7 @@ pub const POINT_US: u64 = 12_000_000;
 #[derive(Default)]
 pub struct Talk {
     pub lines: Vec<Said>,
-    /// At most one for each player: the newest.
+    /// At most one for each player and name: the newest.
     pub points: Vec<Point>,
     /// The own skills that rest, with the time left.
     pub rests: BTreeMap<u8, u64>,
@@ -246,7 +246,8 @@ impl Talk {
     }
 
     pub fn pointed(&mut self, player: PlayerId, name: String, pos: Pos) {
-        self.points.retain(|p| p.player != player);
+        // What the own senses find has names of its own, so that one doesn't wipe out the other.
+        self.points.retain(|p| p.player != player || p.name != name);
         // A server can name any number of players.
         if self.points.len() >= MOST_POINTED {
             self.points.remove(0);

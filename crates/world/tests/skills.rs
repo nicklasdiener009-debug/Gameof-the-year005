@@ -219,6 +219,7 @@ fn skilled_hands_make_what_others_need_a_bench_for() {
     assert_eq!(g.try_as(bo, make.clone()), Err(Refusal::NotPossibleHere {}));
     let before = g.has("pulley");
     g.act(make);
+    assert_eq!(g.attempt(give_back(&g, "pocket_bench")), Err(Refusal::Busy {}), "it is still at work");
     g.run(MINUTE);
     assert!(g.has("pulley") > before);
     g.assert_balanced();

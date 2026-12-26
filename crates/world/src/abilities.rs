@@ -9,7 +9,7 @@ use crate::World;
 use ff_api::{Audience, BuildKind, EntityId, Event, Ground, PlayerId, Refusal, SiteChange, Stack, TeamId};
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_building::Shape;
-use ff_combat::{maths, BOW, GALE};
+use ff_combat::{maths, BOW, FREE, GALE};
 use ff_content::{Ability, ItemId};
 use std::sync::Arc;
 
@@ -105,7 +105,7 @@ impl World {
     fn aim(&self, player: PlayerId, speed: i64) -> Option<(Pos, Pos)> {
         let (g, i) = self.fights.place(player)?;
         let group = &self.fights.groups[g];
-        let wish = self.fights.wishes.get(&player)?;
+        let wish = self.fights.wishes.get(&player)?.input(0);
         let from = group.field.stands(&group.fight.fighters[i]).0.plus(Pos::new(0, UP_MM, 0));
         Some((from, self.sent(&group.fight.fighters[i], wish.yaw.into(), wish.pitch.into(), speed)))
     }
@@ -135,11 +135,14 @@ impl World {
         if weapon == ff_combat::FISTS || weapon == BOW || weapon >= GALE {
             return Err(Refusal::NotPossibleHere {});
         }
-        if thrower.bare || !thrower.alive {
+        let breath = self.number("skill_hurl_breath", 0) as i64 * 1000;
+        // only when they could strike, too
+        if thrower.bare || !thrower.alive || thrower.phase != FREE || thrower.locked > 0 || thrower.stamina < breath {
             return Err(Refusal::Busy {});
         }
         let speed = self.fights.rules.bow.speed_mm_s * 2 / 3;
         let (_, way) = self.aim(who.id, speed).ok_or(Refusal::Busy {})?;
+        self.fights.groups[g].fight.fighters[i].stamina -= breath;
         self.used(who.id, Ability::Hurl, "skill_hurl_rest_s");
         if let Some(l) = self.learners.get_mut(&who.id) {
             l.hurled = self.step;
@@ -285,11 +288,19 @@ impl World {
             return;
         }
         let far = self.number("skill_mend_mm", 0);
-        let near = |w: &EntityId| self.building.distance(&self.content, *w, who.pos).is_some_and(|d| d <= far);
-        let walls: Vec<_> = self.hours.raids.damaged().filter(near).take(MOST_MENDED).collect();
-        for wall in walls {
+        let near = |w: EntityId| {
+            self.building.get(w).filter(|b| b.team == who.team)?;
+            Some((self.building.distance(&self.content, w, who.pos).filter(|d| *d <= far)?, w))
+        };
+        let mut walls: Vec<_> = self.hours.raids.damaged().filter_map(near).collect();
+        walls.sort();
+        let mut left = MOST_MENDED;
+        for (_, wall) in walls {
+            if left == 0 {
+                break;
+            }
             // one that a raider is at, or that is too dear, stays as it is
-            let _ = self.mend_wall(who, wall, false);
+            left -= usize::from(self.mend_wall(who, wall, false).is_ok());
         }
     }
 
@@ -309,9 +320,14 @@ impl World {
         self.rest(player, Ability::Armful, "skill_armful_rest_s");
     }
 
-    /// A deadly blow left this player standing.
-    pub(crate) fn spared(&mut self, player: PlayerId) {
-        self.used(player, Ability::LastChance, "skill_spared_rest_s");
+    /// A deadly blow left this player standing, unless another one of the same step did not.
+    pub(crate) fn spared(&mut self, player: PlayerId, stands: bool) {
+        let (ability, pause) = (Ability::LastChance, "skill_spared_rest_s");
+        if stands {
+            self.used(player, ability, pause);
+        } else {
+            self.rest(player, ability, pause);
+        }
     }
 
     /// Where a sense of this player points now: raiders before tracks, and those before chests. Asked for once a second.

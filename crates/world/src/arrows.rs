@@ -231,8 +231,8 @@ impl World {
         if let Some((g, i)) = place {
             self.fights.groups[g].fight.fighters[i] = struck;
         }
-        if !died && !struck.spare && self.ready(who, Ability::LastChance) {
-            self.spared(who);
+        if !struck.spare && self.ready(who, Ability::LastChance) {
+            self.spared(who, !died);
         }
         let damage_u32 = u32::try_from(damage).unwrap_or(0);
         self.events.push((
