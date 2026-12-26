@@ -20,8 +20,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CORE = HERE.parents[1]
-# As FFLinkSubsystem.cpp looks for them.
-EXPEDITIONS = ("abbey.ffmap", "kings_road.ffmap", "salt_mine.ffmap")
+# Where FFLinkSubsystem.cpp looks for them in unreal/Data/Made. The two abbeys are different maps.
+MAPS = ("world.ffmap", "abbey.ffmap", "expeditions/abbey.ffmap", "expeditions/kings_road.ffmap", "expeditions/salt_mine.ffmap")
 
 
 def run(*words, **more):
@@ -30,23 +30,19 @@ def run(*words, **more):
 
 def maps(given, into):
     """World and expeditions, taken from a finished game or made anew."""
-    places = [given, given / "expeditions"] if given else [CORE / "client/world/maps", CORE / "unreal/Data/Made", CORE / "unreal/Data/Made/expeditions"]
-
-    def found(name):
-        return next((p / name for p in places if (p / name).exists()), None)
-
+    places = [given] if given else [CORE / "unreal/Data/Made", CORE / "client/world/maps"]
     (into / "expeditions").mkdir(parents=True)
-    if world := found("world.ffmap"):
-        shutil.copyfile(world, into / "world.ffmap")
-    else:
-        run(sys.executable, "world/build_map.py", into / "world.ffmap")
-    if not any(map(found, EXPEDITIONS)):
-        run(sys.executable, "world/build_abbey.py", into / "expeditions/abbey.ffmap")
+    for name in MAPS:
+        if file := next((p / name for p in places if (p / name).exists()), None):
+            shutil.copyfile(file, into / name)
+    if not (into / MAPS[0]).exists():
+        run(sys.executable, "world/build_map.py", into / MAPS[0])
+    if not (into / MAPS[1]).exists():
+        run(sys.executable, "world/build_abbey.py", into / MAPS[1])
+    if not all((into / name).exists() for name in MAPS[2:]):
         run(sys.executable, "world/build_extraction.py", into / "expeditions", "--packs-only")
-    for name in EXPEDITIONS:
-        if file := found(name):
-            shutil.copyfile(file, into / "expeditions" / name)
     for file in into.rglob("*"):
+        # What only the pictures need.
         if file.is_file() and file.suffix != ".ffmap":
             file.unlink()
 
@@ -72,7 +68,7 @@ def main():
         (folder / program).chmod(0o755)
         shutil.copytree(CORE / "content/data", folder / "content/data")
         maps(words.maps, folder / "maps")
-        scripts = ("start.cmd", "on_at_start.cmd", "on_at_start.ps1") if windows else ("start.sh", "on_at_start.sh")
+        scripts = ("server.cmd", "on_at_start.cmd", "on_at_start.ps1") if windows else ("server.sh", "on_at_start.sh")
         for script in (*scripts, "README.txt"):
             # Windows wants its own ends of lines, above all in a .cmd.
             (folder / script).write_text((HERE / script).read_text("utf-8"), "utf-8", newline="\r\n" if windows else "\n")

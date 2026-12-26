@@ -127,7 +127,9 @@ fn keep_on(folder: &Path, mend: bool) -> Result<(), String> {
     let copies: usize = settings.number("copies", 7).map_err(|e| format!("{}: {e}", file.display()))?;
     let content = Arc::new(Content::load(&folder.join("content/data"))?);
     let land = Arc::new(map(&content, &folder.join("maps/world.ffmap"))?);
-    let rounds = files(&folder.join("maps/expeditions"), ".ffmap");
+    // The same places and the same order as in the game.
+    let mut rounds = files(&folder.join("maps"), "abbey.ffmap");
+    rounds.extend(files(&folder.join("maps/expeditions"), ".ffmap"));
     let rounds = rounds.iter().map(|f| map(&content, f).map(Arc::new)).collect::<Result<Vec<_>, _>>()?;
     let options = settings.options(&rounds).map_err(|e| format!("{}: {e}", file.display()))?;
 

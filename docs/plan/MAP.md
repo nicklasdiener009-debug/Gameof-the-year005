@@ -50,6 +50,7 @@ commands (`crates/api`), in fixed steps.
 | Voices of players and gestures | `crates/voice` (sound to pieces and back), `crates/server/src/voice.rs` (who hears whom), `crates/client-lib/src/sound/voices.rs`, `crates/sound/src/lanes.rs`, `unreal/Source/FFSound/Private/FFMicrophone.cpp`, `crates/protocol/src/doing.rs` (gestures) |
 | Lobby: matching across worlds, `ff-lobby` program | `crates/lobby/src/` (messages `crates/protocol/src/lobby.rs`) |
 | Raids between two servers, the server's side | `crates/server/src/abroad.rs`, `matchmaking.rs`; test `crates/server/tests/other_worlds.rs` |
+| A server that stays on by itself, ready to hand out | `crates/server/src/keep.rs` (`ff-server keep FOLDER`), `tools/server/` (`pack.py` makes the package, `README.txt` is for whoever runs it); test `a_kept_server_comes_back` in `crates/server/tests/program.rs` |
 | Messages and their version | `crates/protocol/src/` |
 | Team chat and pointing | `crates/server/src/talk.rs`, `crates/menus/src/screens/chat.rs`, signs over the world in `screens/hud.rs` |
 | Server program | `crates/server/src/program.rs`, `server.rs` |

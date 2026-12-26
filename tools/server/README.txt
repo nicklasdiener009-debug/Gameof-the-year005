@@ -3,9 +3,9 @@ A SERVER OF YOUR OWN THAT STAYS ON
 One folder, one program. Nothing has to be installed. The world runs on while nobody plays.
 
 START
-  Windows: double-click start.cmd. Windows asks once whether the program may be reached:
+  Windows: double-click server.cmd. Windows asks once whether the program may be reached:
            say yes for private networks.
-  Linux:   ./start.sh
+  Linux:   ./server.sh
 The first start makes settings.txt (name, port, ...), the folder world, and invitation.txt.
 invitation.txt has the line that friends type in at "Join a friend". Whoever comes first
 founds a team; the page "Playing together" then has a line for the others of the team.
