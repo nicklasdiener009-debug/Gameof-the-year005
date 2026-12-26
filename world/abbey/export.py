@@ -231,6 +231,10 @@ def salt_mine(models=True, surface=False):
         upper, lower = c["levels"]
         out.place("stairs", c["x"] + ASIDE[upper], c["y"])
         out.place("stairs_down", c["x2"] + ASIDE[lower], c["y2"])
+    for level in (3, 2):                                  # the deep level fills with water first
+        rooms = [r for r in mine["rooms"].values() if r["level"] == level]
+        for kind, end, more in (("flood_from", min, -27), ("flood_to", max, 27)):
+            out.place(kind, end(r["x"] for r in rooms) + more + ASIDE[level], end(r["z"] for r in rooms) + more)
     for r in mine["rooms"].values():
         out.place(slug(r["name"]), r["x"] + ASIDE[r["level"]], r["z"])
     return out, []

@@ -5,7 +5,7 @@
 //! An outline is nothing built: it holds goods like a parcel. All rules of placing are asked twice, when it is set out
 //! and with the last blow, so whatever changed in between is seen. Numbers: `raise_*` in the balance data.
 
-use crate::commands::{Going, Who, BUILD_REACH_MM, HAND_REACH_MM};
+use crate::commands::{Going, Who, HAND_REACH_MM};
 use crate::{LoadError, World};
 use ff_api::{Audience, BuildKind, EntityId, Event, QuarterTurn, RaiseSign, Refusal, Stack, TeamId};
 use ff_base::{wire_struct, Pos};
@@ -143,7 +143,7 @@ impl World {
     /// Whether this player may take the outline away, and what is in it. `None` if it is no outline.
     pub(crate) fn outline_goes(&self, who: Who, entity: EntityId, going: &mut Going) -> Option<Result<(), Refusal>> {
         self.outlines.contains_key(&entity).then(|| {
-            self.near_outline(who, entity, BUILD_REACH_MM)?;
+            self.near_outline(who, entity, self.build_reach(who.id))?;
             going.outlines.insert(entity);
             Ok(())
         })

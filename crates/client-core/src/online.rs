@@ -8,6 +8,7 @@ use crate::times::Times;
 use crate::view::{
     AlarmKind, Animal, Cart, Note, Other, Outline, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View,
 };
+use crate::voices::VoicePiece;
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
 use ff_api::{Box3, EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
@@ -264,6 +265,9 @@ pub struct Online {
     /// What is tried now, in the order in which the line knows it.
     tried: Vec<String>,
     hello: ClientMessage,
+    /// Whose voices are wanted, and what this server knows of it.
+    pub hears: (bool, bool),
+    hears_told: Option<(bool, bool)>,
     /// Where the next crossing leads, when the home server said so: a raid in another world.
     next_world: Option<(Address, Token)>,
     /// The home server and the token there, while we are with another one.
@@ -274,6 +278,8 @@ pub struct Online {
     home: (Arc<Map>, StateHash),
     pub rounds: Vec<(Arc<Map>, StateHash)>,
     pub selected: usize,
+    /// The kind of thing asked for at the gate, see `ClientMessage::Ready`.
+    pub wants: u8,
     /// Of the last `Welcome`.
     world: Option<u64>,
     /// The server has sent us to another of its worlds.
@@ -358,10 +364,13 @@ impl Online {
             home: (view.land.clone(), StateHash::of(&view.land.to_pack())),
             rounds: vec![],
             selected: 0,
+            wants: 0,
             world: None,
             crossing: false,
             line: None,
             phase: Phase::Opening,
+            hears: (true, false),
+            hears_told: None,
             now_us: 0,
             heard_us: 0,
             greeted_us: None,
@@ -400,7 +409,7 @@ impl Online {
     pub fn ready(&mut self, yes: bool) {
         let map = self.rounds.get(self.selected).map_or(StateHash([0; 16]), |r| r.1);
         if self.phase == Phase::Playing {
-            self.put(&ClientMessage::Ready { yes, map });
+            self.put(&ClientMessage::Ready { yes, map, wants: self.wants });
         }
     }
 
@@ -528,6 +537,11 @@ impl Online {
         self.walk(view, microseconds);
         if self.phase == Phase::Playing && self.line.is_some() {
             self.send_wishes();
+            if self.hears_told != Some(self.hears) {
+                let (team, others) = self.hears;
+                self.put(&ClientMessage::Hears { team, others });
+                self.hears_told = Some(self.hears);
+            }
         }
         self.show(view, microseconds);
     }
@@ -679,6 +693,9 @@ impl Online {
                             view.treating = (until > 0).then_some((item, part, until));
                         }
                         ff_api::Event::Treated { .. } => view.treating = None,
+                        ff_api::Event::SkillUsed { by, skill, pos, rest } if view.player == Some(by) => {
+                            view.skill_used(skill, pos, rest);
+                        }
                         _ => {}
                     }
                 }
@@ -708,6 +725,9 @@ impl Online {
             }
             ServerMessage::Mates { list } => view.mates = list,
             ServerMessage::Said { player, name, text } => view.talk.said(player, name, text),
+            ServerMessage::Voice { player, here, mate, number, name, sound } => {
+                view.voices.came(name, VoicePiece { player, here, mate, number, sound });
+            }
             ServerMessage::Pointed { player, name, pos } => view.talk.pointed(player, name, pos),
             ServerMessage::TeamMap { marks, found, built } => view.team_map = TeamMap { marks, found, built },
             ServerMessage::Calls { mut list } => {
@@ -767,8 +787,8 @@ impl Online {
             }
             ServerMessage::Pieces { list } => view.pieces = list,
             ServerMessage::Party { ready, why, open } => view.party = Some(Party { ready, why, open }),
-            ServerMessage::Round { exits_open, ends, leaves, danger, chests } => {
-                view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests });
+            ServerMessage::Round { exits_open, ends, leaves, danger, chests, pocket } => {
+                view.round = Some(RoundNews { exits_open, ends, leaves, danger, chests, pocket });
             }
             ServerMessage::EmptyChests { at } => view.empty_chests = at,
             ServerMessage::WallStores { list } => view.wall_stores = list,
@@ -945,6 +965,7 @@ impl Online {
     fn come_in(&mut self, view: &mut View, step: u64, done: u32, same_run: bool) {
         self.phase = Phase::Playing;
         self.bag_came = false;
+        self.hears_told = None;
         // The other one has not used our numbers if the first is still free.
         if !same_run && self.wishes.front().is_some_and(|w| w.number.is_some_and(|n| n <= done)) {
             // Those with a number are always the first ones.
@@ -963,7 +984,7 @@ impl Online {
         self.then = None;
         self.fights.forget();
         view.health = Health::default();
-        view.gear = [0; 4];
+        view.gear = <_>::default();
         view.pieces.clear();
         // The server broke it off, and its word was lost with the line.
         view.treating = None;

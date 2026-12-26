@@ -11,6 +11,7 @@ import shutil
 import struct
 import sys
 from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +20,7 @@ from PIL import Image
 import guild
 import patch
 import plants
+import sprays
 import trees
 import undergrowth
 
@@ -174,16 +176,16 @@ def places(data, file):
 KINDS = {"oak": (trees.oak, trees.OAKS), "fir": (trees.fir, trees.FIRS), "birch": (trees.oak, trees.BIRCHES), "dead_oak": (trees.oak, trees.DEAD)}
 
 
-def grown_tree(kind, which, step):
+def grown_tree(kind, which, step, single=False):
     make, many = KINDS[kind]
-    parts = make(many[which], step=step)
+    parts = make(many[which], step=step, single=single)
     if kind == "dead_oak":                  # its bark and lichen only
         parts = {part: parts[part] for part in ("Bark", "Beard") if part in parts}
     return parts
 
 
-def tree(kind, which, step, to):
-    return trees.write(grown_tree(kind, which, step), to)
+def tree(kind, which, step, to, single=False):
+    return trees.write(grown_tree(kind, which, step, single), to)
 
 
 def linear(picture):
@@ -196,38 +198,51 @@ def smooth(low, high, x):
     return t * t * (3 - 2 * t)
 
 
+@lru_cache
+def spray(kind, pictures):
+    """The picture of leafy branches: its light and its cut."""
+    picture = Image.open(pictures / f"spray_{kind}.png")
+    return linear(picture)[..., 0], np.asarray(picture)[..., 3] >= .4 * 255
+
+
 def looks(parts, pictures):
     """For every triangle of a tree: its corners, its colour as brook.py's materials give it in summer without a
-    copy's tint, and four numbers for the season: how much it dries, turns and takes snow (land_numbers.YEAR,
-    with how upright it faces), and how much light comes through."""
-    corners, colours, seasons, leafy = [], [], [], []
+    copy's tint, four numbers for the season: how much it dries, turns and takes snow (land_numbers.YEAR,
+    with how upright it faces), and how much light comes through; then where its corners lie on a picture that cuts
+    it, and that picture or None."""
+    corners, colours, seasons, leafy, on, cut = [], [], [], [], [], None
     for name, part in parts.items():
         i = part["i"]
         p, c, n = part["p"][i], part["c"][i].mean(1), trees.unit(part["n"][i].mean(1))
-        if name in numbers.TONES:
-            stops, pictured, through = numbers.TONES[name]
+        base, sheet_ = numbers.SPRAYS.get(name, (name, None))
+        if base in numbers.TONES:
+            stops, pictured, through = numbers.TONES[base]
             colour = np.tile(np.asarray(stops[0][1], float), (len(i), 1))
             for (a, _), (b, next_) in zip(stops, stops[1:]):
                 t = smooth(a, b, c[:, 0])[:, None]
                 colour = colour * (1 - t) + np.asarray(next_) * t
-            if pictured:
+            if sheet_:
+                light, cut = spray(sheet_, pictures)
+                colour *= light[cut].mean() * numbers.SPRAY_LIGHT
+            elif pictured:
                 leaf = linear(Image.open(pictures / "leaf.png"))
                 colour *= leaf[:, leaf.shape[1] // 4:leaf.shape[1] * 3 // 4].mean((0, 1)) + .35
-            low = numbers.LOW.get(name, .75)
+            low = numbers.SPRAY_LOW if sheet_ else numbers.LOW.get(base, .75)
             colour *= (low + (1 - low) * c[:, 1])[:, None]
-            kind, up = name, smooth(-.5, .8, n[:, 1])
+            kind, up = base, smooth(-.5, .8, n[:, 1])
         else:
             file = next(f for f in (pictures / f"{BARKS[name]}_colour.{end}" for end in ("jpg", "png")) if f.exists())
             colour = np.tile(linear(Image.open(file)).mean((0, 1)) * numbers.BARK[name], (len(i), 1))
             through, kind, up = 0, "solid", smooth(.45, .85, n[:, 1])
         dry, turned, snow = numbers.YEAR[kind]
         corners.append(p)
+        on.append(part["uv"][i] if sheet_ else np.full((len(i), 3, 2), np.nan))
         colours.append(colour)
         seasons.append(np.stack([np.full(len(i), dry), np.full(len(i), turned), snow * up, np.full(len(i), through)], 1))
-        leafy.append(np.full(len(i), name in numbers.TONES and name != "Beard"))
+        leafy.append(np.full(len(i), base in numbers.TONES and name != "Beard"))
     corners, colours, seasons, leafy = (np.concatenate(a) for a in (corners, colours, seasons, leafy))
     colours *= shading(corners, leafy)[:, None]
-    return corners, colours, seasons
+    return corners, colours, seasons, np.concatenate(on), cut
 
 
 def shading(corners, leafy, wide=.6):
@@ -241,9 +256,10 @@ def shading(corners, leafy, wide=.6):
     return SHADED + (1 - SHADED) * np.exp(-.5 * above[tuple(cell.T)] / wide ** 2)
 
 
-def raster(at, depth, size):
+def raster(at, depth, size, on=None, cut=None):
     """Which triangle each of `size` x `size` pixels shows, -1 for none. `at`: corners in pixels, n x 3 x 2;
-    the larger `depth` is in front."""
+    the larger `depth` is in front. With `cut`, a picture of what stays, `on` says where each corner lies on it;
+    without a number there the triangle is whole."""
     front, shown = np.full(size * size, -np.inf), np.full(size * size, -1)
     low = np.clip(np.ceil(at.min(1) - .5).astype(int), 0, size)
     span = (np.clip(np.floor(at.max(1) - .5).astype(int) + 1, 0, size) - low).max(1)
@@ -261,6 +277,12 @@ def raster(at, depth, size):
                 v, w = cross(point, c - a) / twice, cross(b - a, point) / twice
             inside = (v >= 0) & (w >= 0) & (v + w <= 1) & (pixel < size).all(-1)
             t, s = np.nonzero(inside)
+            if cut is not None:
+                a, b, c = (on[some[t], j] for j in range(3))
+                x, y = (a + v[t, s][:, None] * (b - a) + w[t, s][:, None] * (c - a)).T
+                spot = lambda q, most: np.clip(np.nan_to_num(q) * most, 0, most - 1).astype(int)
+                stays = np.isnan(x) | cut[spot(y, cut.shape[0]), spot(x, cut.shape[1])]
+                t, s = t[stays], s[stays]
             z = depth[some]
             deep = z[t, 0] + v[t, s] * (z[t, 1] - z[t, 0]) + w[t, s] * (z[t, 2] - z[t, 0])
             index = pixel[t, s, 1] * size + pixel[t, s, 0]
@@ -277,7 +299,7 @@ def card(parts, pictures):
     at every point, and the shape that shows them: crossed quads, a view each, with a face to either side. Only the
     quad that faces the eye is meant to be seen (brook.far_tree), or the trunk shows several times."""
     from scipy.ndimage import distance_transform_edt
-    corners, colours, seasons = looks(parts, Path(pictures))
+    corners, colours, seasons, on, holes = looks(parts, Path(pictures))
     points = corners.reshape(-1, 3)
     middle = (points.min(0) + points.max(0)) / 2 * [1, 0, 1]
     bottom, top = max(points[:, 1].min(), 0.0), points[:, 1].max()
@@ -290,7 +312,7 @@ def card(parts, pictures):
         u = (corners - middle) @ along
         half = np.abs(u).max()
         at = np.stack([(u + half) / (2 * half), (top - corners[..., 1]) / (top - bottom)], -1)
-        shown = raster((at * inner + FREE) * FINE, (corners - middle) @ out, size)
+        shown = raster((at * inner + FREE) * FINE, (corners - middle) @ out, size, on, holes)
         # Every pixel of the picture from the fine ones that it covers.
         blocks = lambda a: a.reshape(CELL, FINE, CELL, FINE, -1).sum((1, 3))
         hit = (shown >= 0)[..., None]
@@ -347,6 +369,8 @@ def main():
         soil_pictures(name, OUT / "pictures")
     trees.make_leaf(OUT / "pictures/leaf.png")
     trees.make_birch(OUT / "pictures")
+    for _, kind in numbers.SPRAYS.values():
+        sprays.sheet(kind).save(OUT / f"pictures/spray_{kind}.png")
     grown = plants.main(OUT / "shapes", scanned)
     for name, (many, scan) in grown.items():
         about["shapes"][name] = many
@@ -375,9 +399,10 @@ def main():
     for name in undergrowth.KINDS:
         about["steps"][name] = [trees.write(undergrowth.make(name, step), OUT / f"shapes/{name}{f'_far{step}' if step else ''}.glb") for step in range(3)]
         about["shapes"][name] = about["steps"][name][0]
+        trees.write(undergrowth.make(name, None), OUT / f"shapes/{name}_shade.glb")
     # Growing trees takes most of the time, so all cores do it at once.
     with ProcessPoolExecutor() as pool:
-        jobs = {}
+        jobs, shades = {}, []
         for kind, many in ((kind, one[1]) for kind, one in KINDS.items()):
             for k in range(len(many)):
                 name = f"{kind}_{k + 1}"
@@ -387,8 +412,11 @@ def main():
                 shapes = [OUT / f"shapes/{name}{f'_far{step}' if step else ''}.glb" for step in range(len(trees.FROM))]
                 jobs[name] = [pool.submit(tree, kind, k, step, to) for step, to in zip(every, shapes)]
                 if name != "oak_1":
+                    shades.append(pool.submit(tree, kind, k, len(trees.TREE) - 1, OUT / f"shapes/{name}_shade.glb", True))
                     jobs[name].append(pool.submit(write_card, kind, k, name, shapes[-1], OUT / "pictures"))
                     about["cards"].append(name)
+        for job in shades:
+            job.result()
         for name, many in jobs.items():
             many = [job.result() for job in many]
             about["shapes"][name] = many[0]

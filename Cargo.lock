@@ -435,6 +435,7 @@ dependencies = [
  "ff-server",
  "ff-sound",
  "ff-terrain",
+ "ff-voice",
  "ff-weather",
  "if-addrs",
  "igd-next",
@@ -662,6 +663,13 @@ dependencies = [
  "ff-api",
  "ff-base",
  "ff-content",
+]
+
+[[package]]
+name = "ff-voice"
+version = "0.1.0"
+dependencies = [
+ "unsafe-libopus",
 ]
 
 [[package]]
@@ -1767,6 +1775,12 @@ name = "unicode-segmentation"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
+
+[[package]]
+name = "unsafe-libopus"
+version = "0.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6fb35e7378283bedf293ae94ec89dea4e2cf4c513be303a77ee93a5a3cba23c4"
 
 [[package]]
 name = "untrusted"

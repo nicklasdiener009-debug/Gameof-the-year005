@@ -9,6 +9,7 @@ the first stage, and what that costs in hours when nothing is automated.
 """
 import argparse
 import json
+import math
 import subprocess
 from collections import Counter
 
@@ -58,6 +59,7 @@ class Player:
         self.kept, self.shop, self.time = Counter(), {}, Counter()
         mine = [r for r in data["recipes"].values() if r["stage"] == "settlement" and not r["id"].startswith("alt_")
                 and (r.get("by_hand") or set(r["machines"]) & set(KINDS))]        # only machines this player has a place for
+        mine.sort(key=lambda r: r["id"] == r["outputs"][0]["item"])               # the usual way last, so it is the one kept
         self.by_hand = {r["outputs"][0]["item"]: r for r in mine if r.get("by_hand")}
         # The main product of one recipe wins over the by-product of another.
         self.recipes = {o["item"]: r for main in (False, True) for r in mine for k, o in enumerate(r["outputs"]) if main == (k == 0)}
@@ -75,6 +77,28 @@ class Player:
             self.w.wait(10 * SECOND)        # another player may stand there; what was built twice stays in the way
         if why:
             raise Broken(f"{what} {body} was refused: {why}, standing at {self.look()['pos']}")
+        if what == "Place":
+            size = (self.d["machines"].get(body.get("machine")) or self.d["structures"][body["structure"]])["size_cm"]
+            self.raise_outlines(5 * math.hypot(size[0], size[2]))
+
+    def raise_outlines(self, half):
+        """Walks to what was set out, fits the goods and hammers until it stands, and comes back."""
+        came, begin = self.look()["pos"], self.w.step
+        for outline, (x, _, z) in self.look().get("outlines", {}).items():
+            for near in (None, half + 5000, half + 3500, half + 2000):          # beside it, not in the way of it
+                if near:
+                    self.go(x, z, near)
+                while not (why := self.wish("Raise", outline=int(outline))):
+                    self.w.wait(SECOND // 2)
+                    if outline not in self.look()["outlines"]:
+                        break
+                if why not in ("TooFar", "Blocked"):
+                    break
+            if outline in self.look()["outlines"]:
+                raise Broken(f"what was set out at {x}, {z} can't be raised: {why}, standing at {self.look()['pos']}")
+            if self.look()["pos"] != came:
+                self.go(came[0], came[2], 500)
+            self.time["raising"] += self.w.step - begin
 
     def go(self, x, z, near=1500):
         begin = self.w.step

@@ -8,6 +8,8 @@ item.sand.description | Goes into mortar now, and into glass later.
 item.oak_log.description | Heavy, straight and patient. Half your village starts here.
 item.flax.description | A blue-flowered plant with a tough stem. Thread, rope and cloth begin with it.
 item.barley.description | Horses love it. So do brewers, but the horses were first.
+item.birch_log.description | Pale, light and quick to work. Smiths like it for handles that must be fast.
+item.pine_log.description | The lightest wood there is, and the softest. It is easy on the arms and soon worn.
 item.wild_mushroom.description | Brown caps from under the trees. Eat one and wounds close a little faster.
 item.blackberries.description | Sweet and full of thorns. A handful gives you wind for a longer run.
 item.hazelnuts.description | Crack them as you go. They keep your legs moving.
@@ -112,6 +114,7 @@ item.axle_grease.description | Pitch and lime, stirred until slippery. Greased g
 # ---- finds
 item.old_drawing.description | A sheet from a chest far from home. Bring it back, and your team learns something from it that nobody can research.
 item.keepsake.description | A small brass wheel with your mark on it. No machine needs it, but the finest things for your yard are paid with it.
+item.survey_map.description | Somebody walked your part of the land long ago and wrote down what they saw. Bring it back, and places you have not been to appear on your team's map.
 # ---- wounds
 item.linen_bandage.description | A clean strip of linen. Wrap it tight. Pack a few before you leave home.
 item.splint.description | Two boards and some cloth. Keeps a broken arm or leg straight.

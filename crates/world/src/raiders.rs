@@ -492,6 +492,10 @@ impl World {
         if self.building.is_broken(wall) {
             return Err(Refusal::NotPossibleHere {});
         }
+        let within = |pos, mm| self.building.distance(&self.content, wall, pos).is_some_and(|far| far <= mm);
+        if self.held_fast(owner, &within) {
+            return Err(Refusal::Blocked {});
+        }
         let state = self.wall_state(wall, owner, id).ok_or(Refusal::NoSuchThing {})?;
         let now = self.tick();
         let hours = &mut self.hours;
@@ -515,6 +519,13 @@ impl World {
     /// The owner mends the whole wall with one blow and pays the share of its price that the
     /// damage is of its health, rounded up: never more than building it anew.
     pub(crate) fn repair(&mut self, who: Who, wall: EntityId) -> Result<(), Refusal> {
+        self.mend_wall(who, wall, true)?;
+        self.mend_round(who);
+        Ok(())
+    }
+
+    /// `at_hand`: only one within reach.
+    pub(crate) fn mend_wall(&mut self, who: Who, wall: EntityId, at_hand: bool) -> Result<(), Refusal> {
         let built = self.building.get(wall).ok_or(Refusal::NoSuchThing {})?;
         if built.team != who.team {
             return Err(Refusal::NotYours {});
@@ -522,7 +533,9 @@ impl World {
         let Shape::Block { kind: BuildKind::Structure { id }, .. } = built.shape else {
             return Err(Refusal::NotPossibleHere {});
         };
-        self.within_reach(who, wall)?;
+        if at_hand {
+            self.within_reach(who, wall)?;
+        }
         let content = Arc::clone(&self.content);
         let structure = content.structure(id).ok_or(Refusal::NoSuchThing {})?;
         let full = (u64::from(structure.health) * 100).max(1);

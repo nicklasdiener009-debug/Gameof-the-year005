@@ -406,7 +406,7 @@ fn key_of(key: u32) -> Option<Key> {
     ];
     match key {
         1..=14 => Some(NAMED[key as usize - 1]),
-        65..=90 => Key::from_name(&char::from(key as u8).to_string()),
+        48..=57 | 65..=90 => Key::from_name(&char::from(key as u8).to_string()),
         _ => None,
     }
 }

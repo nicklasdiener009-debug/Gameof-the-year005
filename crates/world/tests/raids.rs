@@ -498,7 +498,7 @@ mod here {
         let rob = PlayerCommand::RobStore { store: chest };
         assert_eq!(g.try_as(zed, rob.clone()), Err(Refusal::NotPossibleHere {}), "not on the land yet");
         // A bow, which nobody but the raided world remembers.
-        g.try_as(zed, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+        g.try_as(zed, PlayerCommand::Equip { gear: [BOW, 0, 0, 0].into() }).unwrap();
         go(&mut g, zed, a.x, a.z);
         seconds(&mut g, 1);
         g.try_as(zed, rob.clone()).unwrap();
@@ -548,7 +548,7 @@ mod here {
             let (mut g, all) = at_war(&[("Eve", 1)]);
             let ada = all[0];
             g.conjure(&["padded_jack"]);
-            g.act(PlayerCommand::Equip { gear: [0, 0, 1, 0] });
+            g.act(PlayerCommand::Equip { gear: [0, 0, 1, 0].into() });
             assert_eq!(g.w.pieces(ada).len(), 1);
             from_outside(&mut g, &all, 700);
             let zed = visits(&mut g, 700, 1, 5);
@@ -948,6 +948,73 @@ mod here {
         }
         (g, all, wall, a)
     }
+    /// Ada knows these skills, and Eve breaks her wall.
+    fn breach_of(skills: &[&str]) -> (Game, Vec<PlayerId>, EntityId, Pos) {
+        let (mut g, all) = at_war_with(&[("Eve", 1)], skilled);
+        learns(&mut g.w, all[0], skills);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let a = home(&g, 0);
+        let wall = g.place("timber_wall", a.x, a.z + 5000, 0);
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x, a.z + 8000);
+        (g, all, wall, a)
+    }
+
+    #[test]
+    fn walls_that_are_braced_take_no_harm_and_a_broken_one_is_raised_again() {
+        let (mut g, all, wall, a) = breach_of(&["hold_fast", "raise_the_wall", "keen_ear"]);
+        let strike = PlayerCommand::Damage { structure: wall };
+        go(&mut g, all[0], a.x, a.z);
+        let heard: Vec<_> = (0..12)
+            .filter_map(|_| {
+                seconds(&mut g, 1);
+                g.w.senses(all[0])
+            })
+            .collect();
+        assert!(heard.iter().all(|(what, _)| what == "a raider") && !heard.is_empty(), "{heard:?}");
+        assert_eq!(g.w.senses(all[1]), None);
+        g.act(PlayerCommand::UseSkill {});
+        assert_eq!(g.try_as(all[1], strike.clone()), Err(Refusal::Blocked {}));
+        seconds(&mut g, 11);
+        while !g.w.raids().is_broken(wall) {
+            g.try_as(all[1], strike.clone()).unwrap();
+            seconds(&mut g, 1);
+        }
+        let had = g.has("plank") + g.has("timber_beam");
+        g.act(PlayerCommand::UseSkill {});
+        assert!(!g.w.raids().is_broken(wall) && !g.w.building().is_broken(wall));
+        assert!(g.has("plank") + g.has("timber_beam") < had, "it is paid for");
+        let again = loaded(&g.w, &g.w.sections()).unwrap();
+        assert!(again.sections() == g.w.sections());
+        assert!(g.attempt(PlayerCommand::UseSkill {}).is_err(), "both rest");
+        g.try_as(all[1], strike).unwrap();
+        raid_is_over(&mut g);
+        seconds(&mut g, 70);
+        assert!(!g.w.building().is_broken(wall));
+        g.assert_balanced();
+    }
+
+    #[test]
+    fn a_menders_round_mends_the_walls_around_too() {
+        let (mut g, all) = at_war_with(&[("Eve", 1)], skilled);
+        learns(&mut g.w, all[0], &["menders_round"]);
+        g.conjure(&["plank", "peg", "rope", "iron_bar", "nail", "timber_beam", "iron_strap"]);
+        let a = home(&g, 0);
+        let walls = [0, 4000].map(|x| g.place("timber_wall", a.x + x, a.z + 5000, 0));
+        begin(&mut g, &all);
+        go(&mut g, all[1], a.x + 2000, a.z + 8000);
+        for structure in walls {
+            g.try_as(all[1], PlayerCommand::Damage { structure }).unwrap();
+            seconds(&mut g, 2);
+        }
+        go(&mut g, all[0], a.x, a.z);
+        seconds(&mut g, 60);
+        assert_eq!(g.w.raids().damaged().count(), 2);
+        g.act(PlayerCommand::Repair { structure: walls[0] });
+        assert_eq!(g.w.raids().damaged().count(), 0);
+        g.assert_balanced();
+    }
+
     fn raid_is_over(g: &mut Game) {
         while g.w.raids().is_raided(TeamId(0)) {
             g.run(1);

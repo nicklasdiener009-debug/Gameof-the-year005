@@ -158,10 +158,17 @@ impl Fight {
     }
 
     /// What their trades and meal change, see `Fighter::breath_more`.
-    pub fn set_knack(&mut self, who: usize, breath_more: i64, knock_more: i64) {
+    pub fn set_knack(&mut self, who: usize, breath_more: i64, knock_more: i64, spare: bool) {
         let remembered = self.past.iter_mut().filter_map(|then| then.get_mut(who));
         for f in self.fighters.get_mut(who).into_iter().chain(remembered) {
-            (f.breath_more, f.knock_more) = (breath_more, knock_more);
+            (f.breath_more, f.knock_more, f.spare) = (breath_more, knock_more, spare);
+        }
+    }
+
+    /// Gives back so much of a whole breath, in percent.
+    pub fn breathe_in(&mut self, who: usize, pct: i64) {
+        if let Some(f) = self.fighters.get_mut(who).filter(|f| f.alive) {
+            f.stamina = (f.stamina + 1000 * pct).min(100_000);
         }
     }
 

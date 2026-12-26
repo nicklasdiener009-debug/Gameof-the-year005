@@ -58,13 +58,13 @@ pub fn begin(s: &mut Script, blue: Near, callers: &[PlayerId]) -> War {
     for id in ["padded_cap", "padded_jack"] {
         s.get(jo, s.item(id), 1);
     }
-    arm(s, jo, 0, Parts { head: 3, grip: 1, fitting: 2 });
+    arm(s, jo, 0, Parts { head: 3, grip: 1, fitting: 2, ..Parts::default() });
     let sword = s.game.world.fights().gear(jo);
-    s.act(jo, PlayerCommand::Equip { gear: Gear { armour: [1, 1, 0], ..sword }.bytes() });
+    s.act(jo, PlayerCommand::Equip { gear: Gear { armour: [1, 1, 0], ..sword }.code() });
     arm(s, hal, 0, Parts::default());
     arm(s, ivo, 0, Parts { head: 1, ..Parts::default() });
     let lou = s.join("Quin", 1);
-    arm(s, lou, 5, Parts { head: 1, grip: 2, fitting: 3 });
+    arm(s, lou, 5, Parts { head: 1, grip: 2, fitting: 3, ..Parts::default() });
     for _ in 0..8 {
         s.get(lou, s.item("arrow"), 1);
     }

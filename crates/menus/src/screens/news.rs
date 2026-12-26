@@ -60,10 +60,12 @@ pub struct News {
 fn mood(what: &str) -> Mood {
     match what {
         "raiders" | "wall_attacked" | "part_stolen" | "part_lost" | "alarm" | "alarm_seen" | "was_false"
-        | "alarm_by" | "spiked" | "snared" | "cart_robbed" | "trip_lost" | "hunted" | "danger_high" => Mood::Bad,
+        | "alarm_by" | "spiked" | "snared" | "cart_robbed" | "trip_lost" | "hunted" | "danger_high" | "flood"
+        | "flood_higher" | "drowning" => Mood::Bad,
         "unlocked" | "stage" | "finished" | "raid_on" | "raiding" | "part_back" | "wall_stands" | "trip_home"
         | "find_foretold" | "find_fell" | "find_ours" | "call_foretold" | "call_began" | "call_ours" | "vein_glows"
-        | "vein_cracked" | "vein_heart" | "flood_full" | "flood_done" | "logs_landed" => Mood::Good,
+        | "vein_cracked" | "vein_heart" | "flood_full" | "flood_done" | "logs_landed" | "skill" => Mood::Good,
+        _ if what.starts_with("ranked_") => Mood::Good,
         _ => Mood::Plain,
     }
 }
@@ -84,7 +86,11 @@ impl News {
             // Whoever isn't known is of another team.
             news["name"] = json!(self.names.remove(&player)?);
         }
-        let about = ["item", "unlock", "stage", "name", "find", "call"].map(|k| text_of(&news[k])).concat();
+        if what == "skill" && !yes(&news["me"]) {
+            // What strangers can do is not announced.
+            news["name"] = json!(self.names.get(&player)?);
+        }
+        let about = ["item", "unlock", "stage", "skill", "name", "find", "call"].map(|k| text_of(&news[k])).concat();
         // Each alarm that rings is told, so that one can see which way they go.
         let about = if what == "alarm_by" { format!("{about}{}", news["at"]["entity"]) } else { about };
         // Goods made or taken one after another are one line that counts, and so are the voices for a raid.
@@ -201,6 +207,10 @@ fn said(w: &Words, what: &str, news: &Value, n: f64) -> String {
         name = w.name(text_of(&news["at"]["kind"]), text_of(&news["at"]["id"]));
     }
     let hour = format!("{:02}:00", num(&news["hour"]) as u64);
+    if what == "skill" {
+        let skill = w.name("skill", text_of(&news["skill"]));
+        return if name.is_empty() { format!("{skill}!") } else { format!("{name}: {skill}!") };
+    }
     let gaps = [("name", &*name), ("n", &w.number(n, 0)), ("of", &w.number(num(&news["of"]), 0)), ("hour", &hour)];
     let words = w.with(&format!("news.{what}"), &gaps);
     let at = &news["at"];

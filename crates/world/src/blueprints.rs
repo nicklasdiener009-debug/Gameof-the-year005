@@ -72,8 +72,10 @@ impl World {
             if !p.here || p.put_away || self.fights.has_fallen(id) {
                 continue;
             }
+            let study = self.able(id, ff_content::Ability::QuickStudy);
+            let counts = if study { self.number("skill_study", 1).clamp(1, 10) as u32 } else { 1 };
             if let Some(at) = map.old_machines().find(|m| self.by(p.pos, (m.x, m.z))) {
-                there.entry((p.team, (at.x, at.z))).or_insert((0, at.kind.as_str())).0 += 1;
+                there.entry((p.team, (at.x, at.z))).or_insert((0, at.kind.as_str())).0 += counts;
             }
         }
         let need = self.search_seconds() as u32;
@@ -110,6 +112,10 @@ impl World {
             let hunt = self.hunts.entry(team).or_default();
             hunt.under.remove(&at);
             hunt.searched.insert(at);
+            let there = self.players.all().filter(|(_, p)| p.team == team && p.here && self.by(p.pos, at));
+            for player in there.map(|(id, _)| id).collect::<Vec<_>>() {
+                self.practise(player, crate::skills::EXPLORING, "skill_for_old_machine");
+            }
             self.events.push((Audience::Team { team }, Event::Unlocked { unlock }));
         }
     }

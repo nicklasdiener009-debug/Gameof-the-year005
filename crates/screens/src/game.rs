@@ -135,8 +135,11 @@ pub struct Armed {
 #[serde(default)]
 pub struct OwnWeapon {
     pub weapon: u8,
-    /// Its places in the lists of heads, grips and fittings, in 7 bits.
-    pub parts: u8,
+    /// What it is put together from, as `Piece::parts` of `ff-api` has it.
+    pub parts: u32,
+    /// Light, middling or heavy, which says what it is called, and how good it is, from 1 to 5.
+    pub class: u8,
+    pub tier: u8,
     /// The blows it has left, and those of a new one.
     pub left: u16,
     pub full: u16,
@@ -448,16 +451,23 @@ pub struct Game {
     pub look: [u8; 3],
     /// The trades of the player, by id; at most two.
     pub trades: Vec<String>,
+    /// The skills of the player, by id, and how many they can have.
+    pub skills: Vec<String>,
+    pub skills_most: u32,
+    /// Those that rest after use, with the seconds left.
+    pub rests: BTreeMap<String, u64>,
+    /// Of each branch the rank, and the tenths of the way to the next.
+    pub ranks: Vec<(u8, u8)>,
     /// What the player has eaten or drunk, with the minutes it still lasts.
     pub fed: Vec<(String, u32)>,
     pub treatments: Vec<Treatment>,
-    /// What the player fights with and wears: weapon, head, body, limbs, as `ff-combat` counts them.
-    pub gear: [u8; 4],
+    /// What the player fights with and wears: as `ff_api::GearCode` has it.
+    pub gear: [u32; 5],
     /// What there is of every good that gear is put on from.
     pub armory: Vec<Armed>,
     pub weapons: Vec<OwnWeapon>,
-    /// The goods that weapons are put together from, with what is in the bag: for each head, grip and fitting in their
-    /// order, and last what a staff takes besides. None: this one takes nothing.
+    /// The goods that weapons are put together from, with what is in the bag: in the order of
+    /// `ff_combat::part_goods`. None: this one takes nothing.
     pub weapon_goods: Vec<Vec<Option<Stack>>>,
     pub deeds: Deeds,
     pub raid: Raid,

@@ -47,7 +47,7 @@ for k, r in enumerate(C["routes"]):
     if not C["target_pct_of_factory_time"][0] <= typ <= C["target_pct_of_factory_time"][1]: bad.append(f"{r['name']} pays {typ:.0f}% of factory time")
     if sk > C["skilled_max_pct"]: bad.append(f"{r['name']} pays a skilled group {sk:.0f}%")
     if len(r["crates"]) > C["bag_crates"]: bad.append(f"{r['name']} does not fit the bag")
-put("loot.json", {"note": C["note"], **{k: C[k] for k in ("bag_crates", "crates_per_place", "maps", "wagons", "commission", "weapon_kinds_pct")}, "rules": ["Only products whose recipe the team has unlocked.", "Never a product that a stage delivery asks for.", "A recipe or plan lies in the crate as an old drawing. At home it teaches the team one it does not have yet, up to its stage; when none is left it is a key part instead.", "Each kind is drawn on its own: first the chance in the crate, times the map, times the commission, at most 100%.", "A weapon is only given from fine up; worn and forged ones are no better than what everybody has. Survey maps, master drawings, commissions and the wagons are not in the game yet.", "Goods are always in the crate. What does not fit the bag stays behind.", "A crate belongs to the stage of the team whose player opens it, so a new team never carries home late goods."], "crates": loot})
+put("loot.json", {"note": C["note"], **{k: C[k] for k in ("bag_crates", "crates_per_place", "maps", "wagons", "commission", "weapon_kinds_pct")}, "rules": ["Only products whose recipe the team has unlocked.", "Never a product that a stage delivery asks for.", "A recipe or plan lies in the crate as an old drawing. At home it teaches the team one it does not have yet, up to its stage; when none is left it is a key part instead.", "Each kind is drawn on its own: first the chance in the crate, times the map, times the commission, at most 100%.", "A weapon is only given from fine up; worn and forged ones are no better than what everybody has. The wagons are not in the game yet.", "A paper is a survey map. At home it puts the nearest places that the team has not been to on its map; when it knows them all, it is an old drawing instead.", "Every player may name one kind before leaving: it is more likely in all chests that their team opens.", "Goods are always in the crate. What does not fit the bag stays behind.", "A crate belongs to the stage of the team whose player opens it, so a new team never carries home late goods."], "crates": loot})
 # --- parts for machine slots -------------------------------------------------------------------------------
 import parts as machine_parts
 PARTS, SLOTS = machine_parts.load(I, M, order); slots = []
@@ -82,7 +82,7 @@ ask = {}; owned = {"recipes": set(), "machines": set(), "transports": set(), "st
 if {u["id"] for u in steps} != F: bad.append("lessons: every unlock of the path has tasks, and no other one")
 steps = [u for u in steps if u["id"] in F]
 UPKEEP = {p["item"] for e in ST.values() for p in e.get("upkeep", [])}
-RAW = {r["item"] for r in RES.values()}; seen_raw = set()
+RAW = {r["item"] for r in RES.values()} | {i for i, e in I.items() if e.get("felled")}; seen_raw = set()
 for u in steps:
     for k in owned: owned[k] |= set(u["gives"].get(k, []))
     can = {p["item"] for r in owned["recipes"] for p in R[r]["outputs"]} | RAW

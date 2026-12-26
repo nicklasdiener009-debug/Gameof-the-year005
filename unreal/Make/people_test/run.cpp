@@ -341,6 +341,53 @@ static int Talked(const Moves& M, float Rate)
 	return 0;
 }
 
+/// One gesture from its second second on, for three seconds. Where the hands and the head go; `FF_DRAW` in the environment writes
+/// every joint of every picture there.
+static int Gestured(const Moves& M, float Rate, uint32_t What)
+{
+	Watch One(M, 7, Rate);
+	std::FILE* Draw = std::getenv("FF_DRAW") ? std::fopen(std::getenv("FF_DRAW"), "w") : nullptr;
+	float Fast = 0, High[2] = {}, Ahead[2] = {}, Near = 9, Low = 9, Turns = 0, Back = 9;
+	Vec Was[2], Rest;
+	for (float T = 0; T < 8; T += One.S.Seconds)
+	{
+		const bool bOn = T >= 2 && T < 5;
+		One.S.Gesture = bOn ? Shows(What) : Shows::Nothing;
+		One.S.GestureFor = bOn ? T - 2 : 0;
+		One.Go(0);
+		const auto& Now = One.Body.Now;
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const Vec Is = Now[M.Arm[Side][Wrist]].P;
+			if (T > 0) { Fast = std::max(Fast, (Is - Was[Side]).Length() / One.S.Seconds); }
+			Was[Side] = Is;
+			if (bOn)
+			{
+				High[Side] = std::max(High[Side], Is.Y);
+				Ahead[Side] = std::max(Ahead[Side], Is.Z);
+			}
+		}
+		if (T < 1.9f) { Rest = Was[1]; }
+		if (bOn) { Near = std::min(Near, (Was[0] - Was[1]).Length()); }
+		const Quat Looks = Now[M.KeyBone[Head]].R * M.Rest[M.KeyBone[Head]].R.Back();
+		if (bOn)
+		{
+			Low = std::min(Low, (Looks * Vec{0, 0, 1}).Y);
+			Turns = std::max(Turns, std::abs(YawOf(Looks)));
+		}
+		if (T > 7.5f) { Back = (Was[1] - Rest).Length(); }
+		if (Draw)
+		{
+			for (size_t B = 1; B < Now.size(); ++B) { std::fprintf(Draw, "%f %d %f %f %f ", T, M.Bones[B].Parent, Now[B].P.X, Now[B].P.Y, Now[B].P.Z); }
+			std::fprintf(Draw, "\n");
+		}
+	}
+	if (Draw) { std::fclose(Draw); }
+	std::printf("{\"fast\": %f, \"high\": [%f, %f], \"ahead\": [%f, %f], \"near\": %f, \"low\": %f, \"turns\": %f, \"back\": %f, \"slide\": %f, \"limbs\": %f}\n",
+		Fast, High[0], High[1], Ahead[0], Ahead[1], Near, Low, Turns, Back, Watch::At(One.Slides, 1), One.Limbs);
+	return 0;
+}
+
 /// Hands at a machine 0.6 m ahead, 1.4 m wide and as high as the hips, then without one, then with one that is too far.
 static int Reached(const Moves& M, float Rate)
 {
@@ -594,6 +641,7 @@ int main(int Count, char** Args)
 	if (!std::strcmp(Args[2], "idle")) { return Stood(M, Rate); }
 	if (!std::strcmp(Args[2], "meets")) { return Met(M, Rate); }
 	if (!std::strcmp(Args[2], "talks")) { return Talked(M, Rate); }
+	if (!std::strncmp(Args[2], "gesture_", 8)) { return Gestured(M, Rate, uint32_t(std::atoi(Args[2] + 8))); }
 	if (!std::strcmp(Args[2], "reach")) { return Reached(M, Rate); }
 	if (!std::strcmp(Args[2], "climb")) { return Climbed(M, Rate); }
 	if (!std::strcmp(Args[2], "row")) { return Rowed(M, Rate); }

@@ -303,6 +303,95 @@ def grappling_hook():
             lathe("steel", [(0, 0), (.0125, 0), (0, .04)], (c * .130, d * .130, -.032), sides=12)
 
 
+def broad(at, turn, long, wide, colour):
+    """A broad leaf with a toothed edge, folded along its rib and curling up at the edge."""
+    out, side, up = V((math.cos(turn), math.sin(turn), 0)), V((-math.sin(turn), math.cos(turn), 0)), V((0, 0, 1))
+    at, rib, edges = V(at), [], ([], [])
+    for i in range(7):
+        t = i / 6
+        half = wide * .5 * math.sin(pi * min(1, t * .92 + .06) ** .8) * (1.12 if i % 2 else .92)
+        rib.append(at + out * long * t + up * (.03 * math.sin(pi * t)))
+        for k, s in enumerate((1, -1)):
+            edges[k].append(rib[-1] + side * s * half + up * (.35 * half * (1 + .4 * math.sin(3 * t + k))))
+    points, faces = rib + edges[0] + edges[1], []
+    for i in range(6):
+        faces += [(i, i + 1, 8 + i, 7 + i), (i + 1, i, 14 + i, 15 + i)]
+    finish(raw(points, faces + [f[::-1] for f in faces]), tint(colour), edge=0)
+
+
+def cap(at, r, lean, colour, under="e2d2b2"):
+    """A mushroom: a stout stem, a domed cap that hangs over it, and pale gills below."""
+    with placed(at, turned(lean, lean * .6, 0)):
+        lathe(tint("e6dcc4"), [(0, 0), (r * .42, 0), (r * .46, r * .25), (r * .30, r * .8), (r * .28, r * 1.35), (0, r * 1.4)], sides=20)
+        lathe(tint(under), [(0, r * 1.30), (r * .9, r * 1.22), (r * .93, r * 1.27), (0, r * 1.45)], sides=28)
+        lathe(tint(colour), [(r * .90, r * 1.20), (r * 1.0, r * 1.25), (r * .96, r * 1.55), (r * .72, r * 1.88), (r * .36, r * 2.05), (0, r * 2.1)], sides=28)
+
+
+def mushrooms():
+    for x, y, r, lean, colour in ((-.06, .03, .085, -.10, "4e2c14"), (.09, .05, .066, .16, "5e3618"), (.02, -.10, .058, .10, "42230f"), (-.13, -.08, .040, -.22, "6a4220")):
+        cap((x, y, 0), r, lean, colour)
+    for k in range(3):
+        broad((.12 - .1 * k, -.13 + .02 * k, .004), 2.2 * k + .4, .12, .07, "5a3612")
+
+
+def berry(at, r, colour, seed):
+    """Many small beads around a core."""
+    x, y, z = at
+    lathe(tint(colour), [(0, -r * .95), (r * .75, -r * .5), (r * .8, r * .3), (0, r)], at, sides=10)
+    for i in range(18):
+        up = 1 - 2 * (i + .5) / 18
+        a, out = i * 2.4 + seed, math.sqrt(1 - up * up)
+        bead = r * .40
+        lathe(tint(colour), [(0, -bead), (bead * .87, -bead * .5), (bead * .87, bead * .5), (0, bead)],
+              (x + math.cos(a) * out * r * .82, y + math.sin(a) * out * r * .82, z + up * r), sides=7)
+
+
+def blackberries():
+    for i, (x, y, z, ripe) in enumerate(((-.10, .03, .06, 1), (.02, .09, .06, 1), (.10, -.01, .06, 1), (-.02, -.08, .06, 1), (.0, .01, .145, 1), (-.13, -.09, .052, 0))):
+        berry((x, y, z), .055 if ripe else .045, "2a1230" if i % 2 else "1c0f26" if ripe else "8a1c2c", i)
+        if ripe:
+            for k in range(4):
+                leaf((x, y, z + .052), k * pi / 2 + i, .035, .016, .012, "6c8a34")
+    for turn in (.6, 2.7, 4.6):
+        broad((.06 * math.cos(turn), .06 * math.sin(turn), .02), turn, .18, .12, "3f6a22")
+
+
+def nut(at, lean, turn, husk):
+    with placed(at, turned(lean, 0, turn)):
+        lathe(tint("6e3c16"), [(0, -.042), (.030, -.036), (.047, -.008), (.043, .018), (.022, .040), (.006, .052), (0, .054)], sides=22)
+        lathe(tint("d2b48a"), [(0, -.046), (.024, -.042), (.031, -.034)], sides=18)
+        if husk:
+            for k in range(7):
+                leaf((.020 * math.cos(k * .9), .020 * math.sin(k * .9), -.044), k * .9, .068, .036, .050, "7f9a3a")
+
+
+def hazelnuts():
+    for i, (x, y, z, lean, husk) in enumerate(((-.09, .03, .045, 1.2, False), (.03, .08, .050, .4, True), (.10, -.02, .045, 1.4, False), (.0, -.07, .050, -.5, True), (-.11, -.09, .045, 1.3, False), (.02, .01, .118, 1.0, False), (.13, .10, .045, -1.2, False))):
+        nut((x, y, z), lean, i * 1.7, husk)
+    broad((-.03, .09, .015), 2.0, .18, .14, "6f8a2c")
+    broad((.05, -.09, .015), 5.2, .16, .12, "6a5a1c")
+
+
+def bird_eggs():
+    """A small nest of twigs and moss with four speckled eggs."""
+    lathe("straw", [(0, 0), (.13, 0), (.19, .05), (.20, .10), (.165, .105), (.13, .06), (.06, .035), (0, .03)], sides=28)
+    for i in range(54):
+        a, r, z = i * 2.4, .165 + .028 * math.sin(i * 1.7), .035 + .075 * ((i * 7) % 11) / 10
+        b = a + .75 + .2 * math.sin(i)
+        rod(("oak_dark", "straw", "oak")[i % 3], (r * math.cos(a), r * math.sin(a), z), (r * math.cos(b), r * math.sin(b), z + .012 * math.cos(i * 3)), .0045, 5)
+    for i in range(6):
+        leaf((.15 * math.cos(i * 1.1), .15 * math.sin(i * 1.1), .09), i * 1.1 + 1.2, .06, .03, .015, "66802e")
+    for i, (x, y, lean) in enumerate(((-.05, .035, 1.1), (.05, .04, -1.0), (.045, -.05, 1.3), (-.045, -.045, -1.2))):
+        with placed((x, y, .078), turned(lean, 0, i * 1.4)):
+            shape = [(0, -.048), (.022, -.042), (.036, -.016), (.035, .012), (.023, .037), (0, .050)]
+            lathe(tint("a9c4bc" if i % 2 else "b8ccc0"), shape, sides=22)
+            for k in range(9):
+                up = -.03 + .0075 * k
+                wide = .036 * math.sqrt(max(0, 1 - (up / .049) ** 2))
+                a = k * 2.4 + i
+                lathe(tint("4c3a2a"), [(0, -.0035), (.0035, 0), (0, .0035)], (wide * math.cos(a), wide * math.sin(a), up), sides=5)
+
+
 def plain(build, *more):
     return partial(build, *more), 0, False
 
@@ -322,5 +411,6 @@ GOODS = {
     "keepsake": (keepsake, 0, True),"washed_iron_ore": plain(ore, "6e3020", 3), "washed_copper_ore": plain(ore, "2c6a58", 4), "ore_mud": plain(mud), "casting_salt": plain(salt),
          "barley_bread": plain(bread), "barley_pottage": plain(bowl), "small_beer": plain(tankard, "c98a2c", .22), "strong_ale": plain(tankard, "5a2c12", .28),
          "raw_meat": plain(ham, "701a20", "e8c9b4", False), "smoked_meat": plain(ham, "42180e", "a8643a", True), "speed_spring": plain(spring),
+         "wild_mushroom": plain(mushrooms), "blackberries": plain(blackberries), "hazelnuts": plain(hazelnuts), "bird_eggs": plain(bird_eggs),
          "seed_tray": plain(seed_tray), "compost": plain(compost), "pea": plain(pea), "squash": plain(squash), "turnip": plain(turnip), "egg": plain(egg), "honey": plain(honey), "trout": plain(trout), "curd": plain(curd), "whey": plain(whey), "whey_cup": plain(whey_cup), "trail_tea": plain(trail_tea), "marsh_pie": plain(marsh_pie), "field_bowl": plain(field_bowl), "game_pasties": plain(game_pasties), "snare_lure": plain(snare_lure), "grappling_hook": plain(grappling_hook), "linen_cloth": plain(folded_cloth, "linen"),
          "milk": plain(jug, "f8f4e8"), "road_hamper": plain(hamper, "c8b896", "bread"), "ward_hamper": plain(hamper, "e8e4da", "herbs")}

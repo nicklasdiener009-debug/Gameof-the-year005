@@ -1,9 +1,9 @@
 //! Home keeps the original goods in its count until the ledger ends the trip.
 //! The two cumulative flows live here so the core section keeps its old layout.
 use crate::World;
-use ff_api::{PlayerId, Refusal, Stack, TripId};
-use ff_base::{Bad, Reader, Wire};
-use ff_content::{Form, ItemId};
+use ff_api::{Event, PlayerId, Refusal, Stack, TripId};
+use ff_base::{wire_struct, Bad, Reader, Wire};
+use ff_content::{Form, ItemId, UnlockId};
 use ff_players::Bag;
 use ff_trips::{Goods, Trips};
 
@@ -13,6 +13,14 @@ pub(crate) struct Travel {
     pub brought: Goods,
     pub left: Goods,
 }
+
+wire_struct! {
+    /// What a trip to an expedition has brought, for a player who is not back yet to hear of it.
+    pub struct Homecoming { pub goods: Goods, pub learnt: Vec<UnlockId>, pub places: u8 }
+}
+
+/// Nobody is told of more kinds; the dearest come first.
+const MOST_TOLD: usize = 16;
 
 fn valid(w: &World, goods: &Goods) -> bool {
     goods.iter().all(|(item, n)| *n > 0 && w.content.item(*item).is_some_and(|i| i.form == Form::Solid))
@@ -43,6 +51,18 @@ impl Travel {
 }
 
 impl World {
+    /// Once, as soon as they are there to hear it.
+    pub(crate) fn tell_homecoming(&mut self, player: PlayerId) {
+        let Some(home) = self.homecomings.remove(&player) else { return };
+        let worth = |item: ItemId, n: u64| self.content.item(item).map_or(0, |i| u64::from(i.value).saturating_mul(n));
+        let mut goods: Vec<_> = home.goods.into_iter().collect();
+        goods.sort_by_key(|&(item, n)| (std::cmp::Reverse(worth(item, n)), item));
+        let goods = goods.into_iter().map(|(item, n)| (item, u32::try_from(n).unwrap_or(u32::MAX)));
+        let goods = goods.take(MOST_TOLD).collect();
+        let learnt = home.learnt.into_iter().take(MOST_TOLD).collect();
+        self.tell(player, Event::BroughtHome { goods, learnt, places: home.places });
+    }
+
     /// Send pending opens only after flushing the command log.
     pub fn trips(&self) -> Option<&Trips> {
         self.travel.as_ref().map(|t| &t.trips)
@@ -108,6 +128,7 @@ impl World {
         self.left.remove(&player);
         self.players.put_away(player);
         *self.players.bag_mut(player).expect("known player") = empty;
+        self.learners.entry(player).or_default().left = self.step;
         Ok(())
     }
 
@@ -118,7 +139,8 @@ impl World {
         let Some(t) = &mut self.travel else { return Ok(()) };
         let Some((id, away)) = t.trips.travellers().find(|(_, a)| a.trip == trip) else { return Ok(()) };
         let (sent, mut goods) = (away.goods.clone(), goods.clone());
-        self.read_drawings(id, &mut goods);
+        let places = self.read_maps(id, &mut goods);
+        let learnt = self.read_drawings(id, &mut goods);
         let goods = &goods;
         let Some(t) = &mut self.travel else { return Ok(()) };
         let fits = |total: &Goods, extra: &Goods| {
@@ -133,7 +155,11 @@ impl World {
         // counts as an attack like it does between teams of one world.
         let more = |(i, n): (&ItemId, &u64)| Some((*i, n.saturating_sub(sent.get(i).copied().unwrap_or(0))));
         let gain: Goods = goods.iter().filter_map(more).filter(|(_, n)| *n > 0).collect();
-        let raid = self.hours.raids.away_in(id).filter(|_| !gain.is_empty());
+        let raid = self.hours.raids.away_in(id);
+        if raid.is_none() && !(gain.is_empty() && learnt.is_empty() && places == 0) {
+            self.homecomings.insert(id, Homecoming { goods: gain.clone(), learnt, places });
+        }
+        let raid = raid.filter(|_| !gain.is_empty());
         if let Some(raid) = raid {
             self.hours.raids.attacked_there(raid, id);
         }
@@ -149,6 +175,10 @@ impl World {
         if let Some(team) = raid.and_then(|_| self.players.get(id)).map(|p| p.team) {
             self.report_gain(team, gain);
         }
+        if self.players.get(id).is_some_and(|p| p.here) {
+            self.tell_homecoming(id);
+        }
+        self.practise_trip(id);
         self.collect_returns();
         Ok(())
     }

@@ -4,8 +4,8 @@ use crate::packed::{self, Packed};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{
-    Barter, BuildKind, EntityId, Event, Guild, Piece, PlayerId, PortRef, QuarterTurn, Refusal, RouteStop, SiteChange,
-    SiteId, Stack, TeamId, Trade,
+    Barter, BuildKind, EntityId, Event, GearCode, Guild, Piece, PlayerId, PortRef, QuarterTurn, Refusal, RouteStop,
+    SiteChange, SiteId, Stack, TeamId, Trade,
 };
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ClockId, ItemId, MachineId, StageId, StructureId, TransportId, UnlockId};
@@ -37,6 +37,8 @@ pub const MOST_TEAMS_TOLD: usize = 64;
 pub const MOST_PARTY: usize = 16;
 /// Chests told at once.
 pub const MOST_CHESTS: usize = 64;
+/// The safe pocket of an expedition holds no more kinds.
+pub const MOST_IN_POCKET: usize = 8;
 
 messages! {
     /// From server to client.
@@ -114,7 +116,7 @@ messages! {
         32 Parcels { list: Vec<ParcelSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
         /// What this player fights with and wears, see `PlayerCommand::Equip`. Whenever it changes, and after
         /// `Welcome` unless it is the plain sword and clothes.
-        33 Gear { gear: [u8; 4] } Reliable 8;
+        33 Gear { gear: GearCode } Reliable 24;
         /// All the pieces of gear this player owns. Whenever that changes, and after `Welcome` unless there are none.
         43 Pieces { list: Vec<Piece> } Reliable 512;
         /// Where the others of the own team are, wherever that is, once a second. Never
@@ -131,7 +133,8 @@ messages! {
         /// In a round, whenever it changes. `exits_open` and `ends` are steps of this world,
         /// `leaves` the step at which the exit lets this player out. `chests` are those
         /// within reach of the eye, 10 m: number, item and how many. `danger` is that of the player's group, 0 to 3.
-        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, danger: u8, chests: Vec<(EntityId, ItemId, u32)> } Reliable 1024;
+        /// `pocket` is what this player has in the safe pocket.
+        39 Round { exits_open: u64, ends: u64, leaves: Option<u64>, danger: u8, chests: Vec<(EntityId, ItemId, u32)>, pocket: Vec<(ItemId, u32)> } Reliable 1024;
         /// All the very rare finds there are just now, whenever anything about them changes.
         /// Everybody learns of them, wherever they are.
         34 Finds { list: Vec<FindSeen> } Reliable 512;
@@ -168,6 +171,9 @@ messages! {
         /// What the own team is raising, in sight: what is new or had something fitted, and what stands now or was
         /// taken away.
         62 Outlines { list: Vec<OutlineSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
+        /// What somebody says, as in `ClientMessage::Voice`. `here`: on the same map, so `player` is one of
+        /// the bodies there; else it is only a number to tell them apart by. `name` comes with the first ones and then now and again, else it is empty.
+        60 Voice { player: PlayerId, here: bool, mate: bool, number: u16, name: String, sound: Vec<u8> } Lossy 320;
     }
 }
 
@@ -599,6 +605,10 @@ wire_struct! {
         /// What was eaten, and the minutes it still lasts.
         pub meal: Option<(ItemId, u16)>,
         pub drink: Option<(ItemId, u16)>,
+        /// The numbers of the skills they have, rising.
+        pub skills: Vec<u8>,
+        /// For each branch the rank, and the tenths of the way to the next one. Empty: no practice yet.
+        pub ranks: Vec<(u8, u8)>,
     }
 }
 
@@ -903,7 +913,7 @@ impl ServerMessage {
             Self::Health { life, parts, .. } => {
                 parts.len() == crate::PARTS && parts.iter().chain([life]).all(|p| *p <= 100)
             }
-            Self::Gear { gear } => ff_combat::Gear::from_bytes(*gear).is_some(),
+            Self::Gear { gear } => ff_combat::Gear::from_code(*gear).is_some(),
             Self::Doors { list } => list.len() <= MOST_ENTRIES,
             Self::Calls { list } => list.len() <= MOST_CALLS,
             Self::Finds { list } => list.len() <= MOST_FINDS && list.iter().all(|f| f.percent <= 100),
@@ -938,7 +948,7 @@ impl ServerMessage {
                         .all(|c| c.bonus <= 4 && c.missing.len() <= MOST_WANTED && c.drawings.len() <= MOST_WANTED)
                     && crate::kinds::rising(news.clocks.iter().map(|c| c.clock))
                     && news.folk.len() <= MOST_WANTED
-                    && news.folk.iter().all(|f| f.trades.len() <= 2)
+                    && (news.folk.iter()).all(|f| f.trades.len() <= 2 && f.skills.len() <= 250 && f.ranks.len() <= 5)
                     && crate::kinds::rising(news.folk.iter().map(|f| f.player))
                     && news.guilds.len() <= MOST_WANTED
                     && crate::kinds::rising(news.guilds.iter().map(|g| g.0))
@@ -948,7 +958,7 @@ impl ServerMessage {
             Self::World { name, teams } => name.len() <= LONGEST_WORLD_NAME && teams.len() <= MOST_TEAMS_TOLD,
             Self::Welcome { code, .. } => code.fits(),
             Self::Party { ready, open, .. } => ready.len() <= MOST_PARTY && crate::kinds::rising(open.iter()),
-            Self::Round { chests, .. } => chests.len() <= MOST_CHESTS,
+            Self::Round { chests, pocket, .. } => chests.len() <= MOST_CHESTS && pocket.len() <= MOST_IN_POCKET,
             Self::EmptyChests { at } => at.len() <= MOST_CHESTS,
             Self::WallStores { list } => {
                 let lists = |s: &WallStoreSeen| s.walls.len().max(s.eats.len()).max(s.parts.len()).max(s.tools.len());
@@ -966,6 +976,9 @@ impl ServerMessage {
                     && s.walls.len() <= MOST_WALLS
                     && s.walls.iter().all(|w| w.1 <= 100)
             }),
+            Self::Voice { name, sound, .. } => {
+                name.len() <= LONGEST_NAME_BYTES && sound.len() <= crate::MOST_VOICE_BYTES
+            }
             Self::SiteHash { .. } | Self::Pong { .. } | Self::SiteLeft { .. } => true,
         }
     }
