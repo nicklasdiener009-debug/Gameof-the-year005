@@ -359,6 +359,9 @@ impl World {
     pub(crate) fn hound_struck(&mut self, id: u16, by: PlayerId) -> bool {
         let Some(mut h) = self.hounds.all.get(&id).cloned() else { return false };
         if !self.is_spared(id, by) {
+            if let Some(seen) = self.hound_seen(id, self.step) {
+                self.tell_beast_hit(seen, by);
+            }
             let struck = self.hounds.struck.entry(h.home).or_default();
             *struck = struck.saturating_add(1);
             self.hound_turns(&mut h);

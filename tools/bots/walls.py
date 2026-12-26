@@ -50,6 +50,7 @@ class Waller(Partner):
         # What the Tunnel Oven bakes is made in the kiln first: the oven opens later.
         ok = lambda r: not r["id"].startswith(("alt_", "empty_", "fill_", "oven_")) and r["id"] not in NOT_ASKED
         both = [r for stage in ("walls", "settlement") for r in self.d["recipes"].values() if r["stage"] == stage and ok(r)]
+        both.sort(key=lambda r: r["id"] == r["outputs"][0]["item"])          # the usual way last, as in the workshop
         self.recipes = {o["item"]: r for main in (False, True) for r in both for k, o in enumerate(r["outputs"]) if main == (k == 0)}
         self.raw, self.rows_z = {**RAW, **MORE_RAW, "water": "water_intake"}, ROWS + SOUTH
         self.delivery = self.plan_.goal

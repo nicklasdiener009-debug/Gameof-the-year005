@@ -1,10 +1,11 @@
 //! Game in the wild: where it lives, what scares it, and what an arrow in it brings.
 
+use crate::beasts::attacker;
 use crate::commands::{Who, HAND_REACH_MM};
 use crate::{Parcel, World};
 use ff_animals::way::Land;
 use ff_animals::wild::{mix, Seen, Shot, Wild, WildRules};
-use ff_api::{Event, Ground, PlayerId, Stack};
+use ff_api::{Audience, Event, Ground, PlayerId, Stack};
 use ff_base::{Pos, STEPS_PER_SECOND};
 use ff_content::{Ability, Content};
 use ff_terrain::{Kind, Map};
@@ -20,6 +21,11 @@ const ANYWHERE_MM: i64 = 1_800_000;
 const HERD_MM: i64 = 9000;
 /// When one of a herd flees, those of it within this go too.
 const ALARM_MM: u64 = 25_000;
+/// Where a blade or an arrow meets an animal, above the ground, and how hard that is felt, in percent of a life.
+const BEAST_MIDDLE_MM: i32 = 600;
+const BEAST_HIT_PCT: i64 = 25;
+/// The part of a body that a hit on an animal is told as.
+const CHEST: u8 = 1;
 
 /// The game of a new or a loaded world. The homes follow from the seed and the land.
 pub(crate) fn wild(content: &Content, map: &Map, seed: u64) -> Wild {
@@ -224,17 +230,38 @@ impl World {
         Some((kind, Pos::new(sign.x, self.map.height(sign.x, sign.z), sign.z)))
     }
 
+    /// The same word as for a blow on a person, so that screen and ears answer the one who struck.
+    pub(crate) fn tell_beast_hit(&mut self, seen: Seen, by: PlayerId) {
+        let pos = Pos::new(seen.x, self.map.height(seen.x, seen.z) + BEAST_MIDDLE_MM, seen.z);
+        let damage = u32::try_from(self.fights.rules.life * BEAST_HIT_PCT).unwrap_or(0);
+        let who = attacker(seen.kind);
+        self.events.push((Audience::Place { pos }, Event::Struck { by, who, part: CHEST, damage, pos }));
+    }
+
     /// An arrow of `by` is in an animal.
     pub(crate) fn hit_game(&mut self, id: u16, by: PlayerId) {
         let Some(player) = self.players.get(by) else { return };
         let who = Who { id: by, team: player.team, pos: player.pos };
-        if self.hound_struck(id, by) || self.arrow_in_beast(id, by) {
+        let step = self.step;
+        if self.hound_struck(id, by) {
             return;
         }
-        let step = self.step;
+        // Where it stood, before the hit sends it off or takes it away.
+        let seen = self.beast_seen(id, step);
+        if self.arrow_in_beast(id, by) {
+            if let Some(seen) = seen {
+                self.tell_beast_hit(seen, by);
+            }
+            return;
+        }
         let solids = (&self.woods.cleared(&self.map), &self.building);
         let land = Land { ground: &*self.map, solids: &solids };
-        match self.wild.hit(land, id, step) {
+        let seen = seen.or_else(|| self.wild.look(land, id, step));
+        let hit = self.wild.hit(land, id, step);
+        if let (Some(seen), true) = (seen, hit.is_some()) {
+            self.tell_beast_hit(seen, by);
+        }
+        match hit {
             None => {}
             // A boar may turn on the archer; all other game runs.
             Some(Shot::Hit) => {
