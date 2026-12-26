@@ -1,10 +1,10 @@
 """The figure of the weapons and looks pages, in layers: the worker, what is dyed of it, the cap, and each piece of armour.
 
-    python figure_pictures.py OUT
+    python figure_pictures.py OUT [layer...]
 
-FF_PEOPLE is the pack of people (worker.glb, armour_*.glb). The menus lay the layers over each other: `whole` first, `skin` and
-`cloth` over it in the chosen colours, then `cap` or the armour. A layer leaves out what the body hides of it. Put what comes out
-into crates/menus/art/figure.
+FF_PEOPLE is the pack of people (worker.glb, armour_*.glb). The menus lay the layers over each other: `whole` first, `skin` (the hands) and
+`cloth` over it in the chosen colours, the chosen `face` with its `tone`, then hair and beard, `cap` or the armour. A layer leaves out what the body hides of it. Put what comes out
+into crates/menus/art/figure. With FF_BUST=1 it makes the larger one of the character page, without armour, for crates/menus/art/bust.
 """
 import json
 import math
@@ -17,14 +17,21 @@ from mathutils import Matrix, Vector
 from PIL import Image
 
 PACK = Path(os.environ.get("FF_PEOPLE", "people"))
-WIDE, TALL = 460, 860
+BUST = bool(os.environ.get("FF_BUST"))
+WIDE, TALL = (480, 600) if BUST else (460, 860)
 # As unreal/Make/people.py paints them: colour, metal, roughness.
 PLAIN = {"linen": ((.36, .30, .21), 0, .9), "quilt": ((.30, .23, .14), 0, .9), "trouser": ((.10, .08, .06), 0, .9),
          "leather": ((.11, .055, .025), 0, .6), "hide": ((.16, .09, .045), 0, .7), "hide_dark": ((.07, .04, .022), 0, .7),
          "steel": ((.45, .45, .46), 1, .42), "mail": ((.22, .22, .23), 1, .55), "plate": ((.30, .30, .32), 1, .4),
          "black": ((.035, .035, .04), 1, .35), "brass": ((.65, .45, .17), 1, .35),
          "iron_cast": ((.07, .07, .075), 1, .6), "wood": ((.22, .12, .05), 0, .7), "void": ((.002, .002, .002), 0, 1)}
-OF = {"skin": ("head", "hand"), "cloth": ("cloth",)}
+OF = {"skin": ("hand",), "cloth": ("cloth",)}
+HEADS = ("head", "eye")
+# In the order of ff_api::Look: whose body has the face, and which piece the hair and the beard are.
+FACES = ("worker_bare", "player_woman", "player_old", "player_round", "player_matron")
+HAIR = ("hair", "cropped", "bob", "bun", "braid")
+BEARDS = ("moustache", "beard", "longbeard")
+PALE = (.25, .25, .25)
 
 
 def fetch(name):
@@ -63,6 +70,21 @@ def painted(name):
         shade.inputs["Metallic"].default_value, shade.inputs["Roughness"].default_value = metal, rough
 
 
+def pale(things):
+    """Hair lighter than all its colours, as PALE in crates/menus/src/figure.rs: how light each lock is stands on the points."""
+    for thing in things:
+        for slot in thing.material_slots:
+            if slot.material.name.startswith("folk_hair"):
+                tree = slot.material.node_tree
+                points, times = tree.nodes.new("ShaderNodeVertexColor"), tree.nodes.new("ShaderNodeVectorMath")
+                points.layer_name, times.operation = thing.data.color_attributes[0].name, "MULTIPLY"
+                times.inputs[1].default_value = PALE
+                shade = next(n for n in tree.nodes if n.type == "BSDF_PRINCIPLED")
+                tree.links.new(points.outputs["Color"], times.inputs[0])
+                tree.links.new(times.outputs[0], shade.inputs["Base Color"])
+                shade.inputs["Roughness"].default_value = .6
+
+
 def nothing():
     material = bpy.data.materials.new("nothing")
     material.use_nodes = True
@@ -80,6 +102,11 @@ def studio():
     eye.location = Vector((-1.35, -6.1, 1.25))
     eye.rotation_euler = (Vector((.0, 0, .925)) - eye.location).to_track_quat("-Z", "Y").to_euler()
     camera.lens = 24 * math.dist(eye.location, (0, 0, .925)) / 1.98
+    if BUST:
+        middle = Vector((.0, 0, 1.60))
+        eye.location = Vector((-2.6, -3.6, 1.72))
+        eye.rotation_euler = (middle - eye.location).to_track_quat("-Z", "Y").to_euler()
+        camera.lens = 24 * math.dist(eye.location, middle) / .60
     scene.collection.objects.link(eye)
     scene.camera = eye
 
@@ -131,12 +158,8 @@ def layer(out, name, things, seen):
     for slot, material in kept:
         slot.material = material
     picture = Image.open(file).convert("RGBA")
-    if name == "cap":           # tools and straps are made of the same stuff
-        keep = Image.new("RGBA", picture.size)
-        keep.paste(picture.crop((0, 0, WIDE, int(TALL * .135))))
-        picture = keep
     tone = None
-    if name in OF:
+    if name in OF or name.startswith(("tone_", "hair_", "beard_")):
         # As light as it goes, so that a lighter colour than the painted one can be laid over it, too.
         bands, tone = list(picture.split()), []
         for i in range(3):
@@ -158,8 +181,13 @@ def main():
     out = Path(sys.argv[1]).resolve()
     out.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bare, capped = fetch("worker_bare"), fetch("worker")
-    pieces = {f"{make}_{part}": fetch(f"armour_{make}_{part}") for make in ("padded", "riveted", "plate") for part in ("head", "body", "limbs")}
+    wanted = sys.argv[2:]
+    faces = [fetch(name) for name in FACES]
+    bare, capped = faces[0], fetch("folk_workcap")
+    grown = {**{f"hair_{i}": fetch(f"folk_{name}") for i, name in enumerate(HAIR)}, **{f"beard_{i + 1}": fetch(f"folk_{name}") for i, name in enumerate(BEARDS)}}
+    for things in (capped, *grown.values()):
+        pale(things)
+    pieces = {f"{make}_{part}": fetch(f"armour_{make}_{part}") for make in (() if BUST else ("padded", "riveted", "plate")) for part in ("head", "body", "limbs")}
     nothing()
     for name in [m.name for m in bpy.data.materials]:
         painted(name)
@@ -169,13 +197,24 @@ def main():
             if first in PLAIN:
                 slot.material = bpy.data.materials[first]
     studio()
-    places = {"whole": layer(out, "whole", bare, lambda t, m: True)}
+    def head(m):
+        return m.startswith(HEADS)
+    todo = {"whole": (bare, lambda t, m: not head(m))}
     for name, of in OF.items():
-        places[name] = layer(out, name, bare, lambda t, m, of=of: m in of)
-    places["cap"] = layer(out, "cap", capped, lambda t, m: m == "kit")
+        todo[name] = (bare, lambda t, m, of=of: m in of)
+    for i, body in enumerate(faces):
+        todo[f"face_{i}"] = (body, lambda t, m: head(m))
+        todo[f"tone_{i}"] = (body, lambda t, m: m.startswith("head"))
+    for name, things in grown.items():
+        todo[name] = (bare + things, lambda t, m, things=things: t in things)
+    todo["hair_cap"] = (bare + capped, lambda t, m: t in capped and m == "folk_hair")
+    todo["cap"] = (bare + capped, lambda t, m: t in capped and m != "folk_hair")
     for name, things in pieces.items():
-        places[name] = layer(out, name, bare + things, lambda t, m, things=things: t in things)
-    (out / "figure.json").write_text(json.dumps({"size": [WIDE, TALL], "layers": places}) + "\n", "utf-8")
+        todo[name] = (bare + things, lambda t, m, things=things: t in things)
+    places = {name: layer(out, name, *what) for name, what in todo.items() if not wanted or name in wanted}
+    told = out / "figure.json"
+    before = json.loads(told.read_text("utf-8"))["layers"] if wanted and told.exists() else {}
+    told.write_text(json.dumps({"size": [WIDE, TALL], "layers": {**before, **places}}) + "\n", "utf-8")
 
 
 if __name__ == "__main__":

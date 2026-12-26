@@ -177,7 +177,7 @@ namespace FFVillage
 	constexpr double Ramp = 0.5, Turns = 1.2;
 
 	/// What they wear over their shirts, in the order of the models that AFFPeople loads.
-	enum class Folk : int { Hat, Straw, Headcloth, Coif, Hood, Cape, Shawl, Kirtle, Basket, Bundle, Hair, Bun, Beard, LongBeard, Tunic, Many };
+	enum class Folk : int { Hat, Straw, Headcloth, Coif, Hood, Cape, Shawl, Kirtle, Basket, Bundle, Hair, Bun, Beard, LongBeard, Tunic, /* only players */ Cropped, Bob, Braid, Moustache, WorkCap, Many };
 	enum class Face : int { Man, Woman, Old, Many };
 	/// Dyes of wool and linen; after them come the colours of hair.
 	constexpr int Dyes = 8, Hairs = 5;

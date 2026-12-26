@@ -1,0 +1,16 @@
+{
+	"about": "Into the river and across, to see the own arms swim and the rings on the water: make.py act --script=unreal/Data/swim.json --map=the big map. `yard` and `do` are explained in factory.json and act.json.",
+	"seconds": 18,
+	"yard": {
+		"ahead": 4,
+		"steps": [
+			{ "stand": "map", "east": 503, "north": -2940 }
+		]
+	},
+	"do": [
+		{ "at": 0, "for": 14, "forward": 1 },
+		{ "at": 5, "for": 3, "up": -25 },
+		{ "at": 9, "for": 2, "up": 25 },
+		{ "at": 11, "for": 4, "turn": 120 }
+	]
+}

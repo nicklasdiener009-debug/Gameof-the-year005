@@ -1,0 +1,14 @@
+{
+	"about": "Ten players in a row, each with another look, to film: make.py act --script=unreal/Data/people.json. `do` is explained in act.json; `with` are more words for the game: -FFLineup is in FFPeople.cpp.",
+	"seconds": 20,
+	"with": ["-FFLineup"],
+	"do": [
+		{ "at": 0, "for": 2, "turn": -45, "up": -4 },
+		{ "at": 2, "for": 6, "turn": 90 },
+		{ "at": 8, "for": 2, "turn": -45 },
+		{ "at": 9, "for": 1.2, "forward": 1 },
+		{ "at": 11, "for": 2, "turn": -30 },
+		{ "at": 13, "for": 4, "turn": 60 },
+		{ "at": 17, "for": 3, "crouch": true, "right": 1 }
+	]
+}

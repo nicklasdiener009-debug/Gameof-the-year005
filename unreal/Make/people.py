@@ -2,7 +2,9 @@
 
 Runs in the editor. The files come from people_files.py; the module FFPeople draws with the result.
 """
+import json
 import os
+import struct
 
 import unreal
 
@@ -12,8 +14,10 @@ from graph import Graph
 FOLDER = "/Game/Made/People"
 FROM = os.path.join(MODELS, "people")
 BODIES = ("worker", "worker_1", "worker_2", "arms", "worker_bare", "worker_1_bare", "worker_2_bare", "worker_soft_bare", "guard", "villager", "villager_soft", "villager_old")
+# Of BODIES and WORN: those with a list of simpler ones made by Unreal, see `farther`.
+FARTHER = ("beast_", "folk_", "villager", "player_")
 # What is worn over a body hangs on its bones, too, and every animal has bones of its own.
-WORN = ("armour_", "sash", "folk_", "beast_")
+WORN = ("armour_", "sash", "folk_", "beast_", "player_")
 # Of one colour each: (colour, roughness, metal). The names are those of the clothes models and the weapons.
 PLAIN = {"linen": ((0.36, 0.30, 0.21), 0.9, 0.0), "quilt": ((0.30, 0.23, 0.14), 0.9, 0.0), "trouser": ((0.10, 0.08, 0.06), 0.9, 0.0),
          "leather": ((0.11, 0.055, 0.025), 0.6, 0.0), "hide": ((0.16, 0.09, 0.045), 0.7, 0.0), "hide_dark": ((0.07, 0.04, 0.022), 0.7, 0.0),
@@ -234,13 +238,20 @@ def feather():
     return look.g.done()
 
 
-KINDS = {**{name: plain for name in PLAIN}, **{name: shine for name in SHINE}, "steel": steel, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "head_old": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
+KINDS = {**{name: plain for name in PLAIN}, **{name: shine for name in SHINE}, "steel": steel, "team": team, "coat": coat, "folk": folk, "folk_hair": folk, "head": skin, "head_soft": skin, "head_old": skin, "head_round": skin, "head_matron": skin, "hand": skin, "eye": eye, "hair": hair, "lash": hair, "cloth": cloth, "glass": glass}
 
 
 def farther(name, mesh):
     """Animals and clothes have up to 50,000 triangles close by; from afar Unreal takes one of these, made of the same skin."""
     if not unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem).regenerate_lod(mesh, 4, True, False):
         unreal.log_warning(f"People: {name} is drawn whole from afar")
+
+
+def on_bones(name):
+    """Whether a file has a skin. The file says it, not a list here: a pack may be newer than this script."""
+    with open(os.path.join(FROM, name + ".glb"), "rb") as file:
+        size, = struct.unpack("<12xI4x", file.read(20))
+        return bool(json.loads(file.read(size)).get("skins"))
 
 
 def imported(name, kind):
@@ -272,7 +283,7 @@ def make():
         return looks[name]
 
     things = sorted(os.path.splitext(f)[0] for f in os.listdir(FROM) if f.endswith(".glb"))
-    worn = [n for n in things if n in BODIES or n.startswith(WORN)]
+    worn = [n for n in things if on_bones(n)]
     for name in worn:
         mesh = imported(name, unreal.SkeletalMesh)
         fine = mesh.get_editor_property("nanite_settings")
@@ -282,7 +293,7 @@ def make():
         for slot in slots:
             slot.set_editor_property("material_interface", look(slot))
         mesh.set_editor_property("materials", slots)
-        if name.startswith(("beast_", "folk_", "villager")):
+        if name.startswith(FARTHER):
             farther(name, mesh)
         unreal.log(f"People: {name}, {len(slots)} materials")
     for name in (n for n in things if n not in worn):

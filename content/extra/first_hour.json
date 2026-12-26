@@ -759,6 +759,9 @@
     }
    ],
    "gives": {
+    "machines": [
+     "stud_fold"
+    ],
     "transports": [
      "riding_horse",
      "skiff"
@@ -5142,6 +5145,7 @@
    "mine_head_1",
    "shaping_bench",
    "storehouse",
+   "stud_fold",
    "wall_store",
    "water_wheel",
    "weaving_shed"

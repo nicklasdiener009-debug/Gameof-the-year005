@@ -100,6 +100,7 @@ MACH = {
 "cart_stop": ("Cart Yard",2,"storage",(1100,600,1700),0,1,0,1,0,"10 braced_frame, 20 cut_stone, 4 gear_shaft",G(slots=80,note="Two full carts. Horses do the work, so it needs no shaft.")),
 "rail_station": ("Rail Yard",3,"storage",(1600,1500,3400),30000,2,1,2,1,"20 steel_frame, 20 gearbox, 20 brick_panel",G(slots=88,tank_l=32000,note="Two full wagons, goods and liquid. It loads by force, so it needs a shaft.")),
 "river_dock": ("River Dock",4,"storage",(2400,1000,3000),30000,2,1,2,1,"40 steel_frame, 100 tarred_rope, 20 piston_pump",G(slots=240,tank_l=120000,note="Two full barges, goods and liquid. It stands at the water, and its cranes need a shaft.")),
+"stud_fold": ("Stud Fold",1,"storage",(600,200,600),0,1,0,0,0,"20 plank, 10 rope, 10 fodder",G(slots=1,note="Two grown horses beside it and fodder in it give a foal.")),
 "wall_store": ("Wall Store",1,"storage",(400,400,400),0,2,0,0,0,"8 brick_panel, 10 iron_fitting, 20 cut_stone",G(slots=24,upkeep_range_cm=6000,note="Belts or players fill it. Walls in its range use it up; when it is empty they crumble.")),
 "keepsake_house": ("Keepsake House",1,"storage",(600,700,600),0,2,0,0,0,"6 braced_frame, 20 brick, 4 linen_cloth",G(slots=30,gives_for_worth="keepsake",note="Belts or players bring any goods. Every minute it turns what they are worth into keepsakes.")),
 "expedition_gate": ("Expedition Gate",1,"special",(600,600,300),0,0,0,0,0,"10 braced_frame, 20 cut_stone, 10 rope",G(note="Suggestion: start of expeditions, at about 10 hours.")),

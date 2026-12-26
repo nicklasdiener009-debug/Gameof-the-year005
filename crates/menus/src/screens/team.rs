@@ -136,12 +136,12 @@ fn member(p: &Painter, kit: &Kit, on: Rect, m: &Value) {
     let name = if me { &you } else { text_of(&m["name"]) };
     kit.write_in(p, head.min, head.width(), name, BIG, if me { GOLD } else { HEAD }, Weight::Bold);
     let foot = cut_bottom(&mut room, 66.0);
-    let bytes = |key: &str| std::array::from_fn(|i| num(&m[key][i]) as u8);
     let seen = yes(&m["seen"]);
     let figure = kit.look.figure.place(room);
     crate::fine::glow(p, figure.center(), figure.size() * 0.6, GOLD.gamma_multiply(if seen { 0.14 } else { 0.05 }));
-    let worn: [u8; 3] = bytes("worn");
-    kit.look.figure.paint(p, figure, bytes("look"), worn.map(u64::from), if seen { 1.0 } else { 0.28 });
+    let worn = std::array::from_fn(|i| num(&m["worn"][i]) as u64);
+    let look = std::array::from_fn(|i| num(&m["look"][i]) as u8);
+    kit.look.figure.paint(p, figure, look, worn, if seen { 1.0 } else { 0.28 });
     // Where they are, their guild, and their trades.
     let to = vec2(num(&m["to"][0]) as f32, num(&m["to"][1]) as f32);
     let place = match (me, to.length() < 15.0) {

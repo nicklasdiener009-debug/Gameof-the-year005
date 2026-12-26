@@ -235,10 +235,11 @@ def hooked(z):
 
 
 def goods():
-    """What lies in the bins, as if a cart had just been: crates below, barrels and small crates on them. The boards hide it."""
+    """What lies in the bins: crates below, barrels and small crates on them. They come up out of the floor of the bin as the
+    boards rise, so that from above, too, one sees how full the yard is."""
     d = random.Random(11)
-    for s, y in BINS:
-        with placed((s * 3.35, y, .357), None if s > 0 else turned(0, 0, pi)):
+    for n, (s, y) in enumerate(BINS):
+        with moving(f"store_{n + 1}", (s * 3.35, y, .357 - BOARD_HIGH), None if s > 0 else turned(0, 0, pi), motion="level", axis=(0.0, 1.0, 0.0), rise=BOARD_HIGH):
             kind = (int(abs(y) * 10) + (s > 0)) % 2
             for i in range(3):                              # the row at the board: 1.05 m deep, all that anybody sees
                 yy = -.60 + .60 * i
@@ -254,6 +255,7 @@ def goods():
                     crate((.13, yy, .545), (.56, .54, .50), d.uniform(-.05, .05))
                 else:
                     barrel((.15, yy, .545), .26, .62)
+
     # on the northern platform: a load that waits, and one that has come
     crate((-3.25, 5.08, DECK), (.72, .56, .50), .03)
     crate((-2.45, 5.10, DECK), (.72, .56, .50), -.05)

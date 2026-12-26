@@ -37,6 +37,9 @@ namespace
 	/// In a script: from so many metres on it faces an enemy, turning at most so many degrees a second.
 	constexpr double FaceWithin = 20.0;
 	constexpr double FaceSpeed = 45.0;
+	/// In a script: how close it goes to the bark of a tree, and how high on the trunk it looks (m).
+	constexpr double TreeWithin = 0.9;
+	constexpr double TreeLook = 1.2;
 
 	const FfSword* SwordOf(const FfFights& Fights, uint32 Player)
 	{
@@ -652,6 +655,14 @@ FFFWish AFFPlayerController::FromAct(double Seconds)
 	const double From = ActTime;
 	ActTime += Seconds;
 	FFFWish Wish = Script.Between(From, ActTime);
+	if (const FString* Screen = Script.Screen(From, ActTime))
+	{
+		OnScreenWanted.Broadcast(**Screen);
+	}
+	if (Script.ToTree(From))
+	{
+		GoToTree(*Game, *Frame, Seconds, Wish);
+	}
 	const FfSword* Own = OwnSword(Frame);
 	if (!Own || !Script.Faces(From))
 	{
@@ -676,6 +687,52 @@ FFFWish AFFPlayerController::FromAct(double Seconds)
 		Wish.TurnRight += FMath::Clamp(FRotator::NormalizeAxis(Yaw - ViewYaw), -Most, Most);
 	}
 	return Wish;
+}
+
+void AFFPlayerController::GoToTree(const UFFLinkSubsystem& Game, const FfFrame& Frame, double Seconds, FFFWish& Wish)
+{
+	const FfPoint& Feet = Frame.me.feet;
+	if (!Tree)
+	{
+		const FfLand* Ground = Game.Library().land(Game.Client());
+		if (!Ground)
+		{
+			return;
+		}
+		double Best = TNumericLimits<double>::Max();
+		const int32 Column = FMath::FloorToInt32((Feet.x - Ground->corner) / FF_TILE), Row = FMath::FloorToInt32((Feet.z - Ground->corner) / FF_TILE);
+		for (int32 X = FMath::Max(Column - 1, 0); X <= FMath::Min(Column + 1, int32(Ground->tiles) - 1); ++X)
+		{
+			for (int32 Y = FMath::Max(Row - 1, 0); Y <= FMath::Min(Row + 1, int32(Ground->tiles) - 1); ++Y)
+			{
+				const FfTile* Tile = Game.Library().tile(Game.Client(), uint32(X), uint32(Y));
+				for (size_t i = 0; Tile && i < Tile->thing_count; ++i)
+				{
+					const FfThing& Thing = Tile->things[i];
+					const FfThingKind& Kind = Ground->thing_kinds[Thing.kind];
+					const FString Name = UTF8_TO_TCHAR(Kind.id);
+					const double Away = FMath::Square(Thing.x - Feet.x) + FMath::Square(Thing.z - Feet.z);
+					if (Away < Best && (Name == TEXT("oak") || Name == TEXT("birch") || Name == TEXT("pine")))
+					{
+						Best = Away;
+						Tree = FVector(Thing.x, Thing.y, Thing.z);
+						TreeWide = Kind.half_width * Thing.scale;
+					}
+				}
+			}
+		}
+		if (!Tree)
+		{
+			return;
+		}
+		UE_LOG(LogFFLink, Display, TEXT("The nearest tree is %.1f m away."), FMath::Sqrt(Best));
+	}
+	const double East = Tree->X - Feet.x, North = Tree->Z - Feet.z, Away = FMath::Sqrt(East * East + North * North);
+	const double Up = FMath::RadiansToDegrees(FMath::Atan2(Tree->Y + TreeLook - Feet.y - EyesUp / 100.0, Away));
+	const double Off = FRotator::NormalizeAxis(FMath::RadiansToDegrees(FMath::Atan2(East, North)) - ViewYaw), Most = FaceSpeed * Seconds;
+	Wish.TurnRight += FMath::Clamp(Off, -Most, Most);
+	Wish.TurnUp += FMath::Clamp(Up - ViewPitch, -Most, Most);
+	Wish.Forward = FMath::Abs(Off) < 30.0 && Away > TreeWide + TreeWithin ? 1.0 : 0.0;
 }
 
 void AFFPlayerController::TakePicture()

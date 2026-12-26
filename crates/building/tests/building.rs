@@ -624,7 +624,9 @@ fn random_kind(c: &Content, rng: &mut Rng) -> BuildKind {
     match rng.below(4) {
         0 => {
             // Newer machines are left out: one more would change this draw.
-            let machines: Vec<usize> = (0..c.machines.len()).filter(|i| c.machines[*i].id != "stock_pen").collect();
+            let machines: Vec<usize> = (0..c.machines.len())
+                .filter(|i| !["stock_pen", "stud_fold"].contains(&c.machines[*i].id.as_str()))
+                .collect();
             BuildKind::Machine { id: ff_content::MachineId(machines[rng.below(machines.len() as u64) as usize] as u16) }
         }
         1 => junction(c, all[rng.below(4) as usize]),

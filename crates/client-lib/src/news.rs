@@ -34,6 +34,7 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         }
         Event::StageReached { stage } => json!({"what": "stage", "stage": content.stage(*stage)?.id}),
         Event::Finished {} => json!({"what": "finished"}),
+        Event::Foaled { .. } => json!({"what": "foal"}),
         Event::SignedUp { hour, agreed, needed } => {
             json!({"what": "signed_up", "hour": hour, "n": agreed, "of": needed})
         }

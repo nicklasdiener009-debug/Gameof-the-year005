@@ -98,7 +98,9 @@ impl World {
         if ff_animals::body(mount.pos).distance(who.pos) > self.build_reach(who.id) {
             return Err(Refusal::TooFar {});
         }
-        let cost = self.content.transport(mount.kind).map_or(Amounts::new(), |t| t.build_cost.clone());
+        // One born in a fold was never paid for.
+        let paid = self.content.transport(mount.kind).filter(|_| !self.animals.is_bred(entity));
+        let cost = paid.map_or(Amounts::new(), |t| t.build_cost.clone());
         Ok((cost, inside(mount).collect()))
     }
 
@@ -138,6 +140,9 @@ impl World {
         let mut luggage = self.luggage(who, entity)?;
         if stack.amount == 0 {
             return Err(Refusal::Invalid {});
+        }
+        if self.animals.is_young(entity) {
+            return Err(Refusal::NotPossibleHere {});
         }
         let items = vec![(stack.item, stack.amount)];
         luggage.put(&self.content, &items)?;

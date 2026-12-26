@@ -1114,7 +1114,8 @@ impl Online {
         again.motion = motion;
         again.knack = view.walker.knack;
         again.riding = you.ride.zip(ride).map(|(r, (entity, gait))| {
-            let limits = self.rules.limits(&view.content, r.kind);
+            let pace = self.vehicles.get(&entity).map_or(100, |v| v.what.traits.0);
+            let limits = self.rules.limits(&view.content, r.kind).paced(pace);
             let seat = ff_animals::carts::is_cart(&view.content, r.kind).then_some(r.rest.0);
             Riding { entity, gait, limits, seat }
         });
@@ -1325,6 +1326,11 @@ impl Online {
                 rider_away: d.is.rider_away,
                 health_pct: d.is.health_pct,
                 down: d.is.down,
+                traits: {
+                    let (pace, hardy, load) = what.traits;
+                    ff_animals::Traits { pace, hardy, load }
+                },
+                young: what.young,
                 luggage: what.luggage.is_some().then(|| luggage.collect()),
             });
         }
