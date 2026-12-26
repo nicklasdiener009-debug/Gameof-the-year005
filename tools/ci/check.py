@@ -23,6 +23,8 @@ import venv
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import old_worlds
+
 ROOT = Path(__file__).resolve().parents[2]
 LIMIT_BYTES = 1_000_000
 LIMIT_SECONDS = 600
@@ -88,7 +90,7 @@ def server_programs(root=ROOT):
 # The server's tests take longest and mostly wait for a clock, so GitHub divides them over three machines. These
 # are the long ones of the second and third; the first runs every program that is not named here, a new one too.
 SERVER_PARTS = (("old_saves", "raid_hour", "yards", "cheats"),
-                ("killed", "farms", "power_grid", "late_machines"))
+                ("killed", "farms", "power_grid", "late_machines", "other_worlds"))
 
 
 def in_part(program, part):
@@ -321,7 +323,9 @@ def check_unreal(root=ROOT):
 
 
 def check_content(root=ROOT):
-    """Every product can be made, nothing leads nowhere, the hours per stage hold, and content/data is what content/source gives."""
+    """Every product can be made, nothing leads nowhere, the hours per stage hold, content/data is what content/source gives,
+    and it still has all that worlds made with main may hold."""
+    base = speed_base(root)
     tools = root / "tools"
     with tempfile.TemporaryDirectory() as folder:   # built in a copy, so that a check changes no file
         copy = Path(folder) / "content"
@@ -333,6 +337,7 @@ def check_content(root=ROOT):
         design += ["content/ is not what content/source gives; run sh content/check_all.sh and commit what it writes\n" + s for s in stale]
     return (run(python(), "-m", "unittest", "-q", "test_check_content", folder=tools / "content-format")
             + design
+            + (old_worlds.check(root, base) if base else ["content: no commit of main to compare with; fetch more history"])
             + run(python(), "-m", "pytest", "-q", "tests", folder=tools / "content-checker"))
 
 
@@ -405,6 +410,9 @@ def check_speed(root=ROOT):
                 return problems
             served += [f"--{side}", f"{shlex.quote(str(target / 'release/ff-endure'))} {SERVED}"]
         budget = root / "tools/budget"
+        # The server waits for its log to be on disk in every step measured. What the cache and the builds left
+        # unwritten must be there first, or a tick waits for gigabytes that have nothing to do with it.
+        os.sync()
         return run(python(), str(budget / "budget.py"), "--limits", str(budget / "limits.json"),
                    "--rounds", "3", "--again", "0", *served, folder=root)
     finally:

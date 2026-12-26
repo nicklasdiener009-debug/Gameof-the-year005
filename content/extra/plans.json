@@ -1212,6 +1212,114 @@
   ]
  },
  {
+  "id": "plan_gale_staff",
+  "name": "Plan: Gale Staff",
+  "stage": "settlement",
+  "makes": "gale_staff",
+  "per_min": 20.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "gale_staff",
+    "count": 8
+   },
+   {
+    "recipe": "timber_beam",
+    "count": 2
+   },
+   {
+    "recipe": "casting_salt",
+    "count": 3
+   }
+  ],
+  "needs": [
+   {
+    "item": "oak_log",
+    "per_min": 60.0
+   },
+   {
+    "item": "charcoal",
+    "per_min": 60.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 60.0
+   }
+  ]
+ },
+ {
+  "id": "plan_frost_staff",
+  "name": "Plan: Frost Staff",
+  "stage": "settlement",
+  "makes": "frost_staff",
+  "per_min": 20.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "frost_staff",
+    "count": 8
+   },
+   {
+    "recipe": "copper_bar",
+    "count": 2
+   },
+   {
+    "recipe": "casting_salt",
+    "count": 3
+   }
+  ],
+  "needs": [
+   {
+    "item": "copper_ore",
+    "per_min": 90.0
+   },
+   {
+    "item": "charcoal",
+    "per_min": 60.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 60.0
+   }
+  ]
+ },
+ {
+  "id": "plan_ember_staff",
+  "name": "Plan: Ember Staff",
+  "stage": "settlement",
+  "makes": "ember_staff",
+  "per_min": 20.0,
+  "slowest_supply_busy_pct": 100,
+  "machines": [
+   {
+    "recipe": "ember_staff",
+    "count": 8
+   },
+   {
+    "recipe": "iron_bar",
+    "count": 2
+   },
+   {
+    "recipe": "casting_salt",
+    "count": 3
+   }
+  ],
+  "needs": [
+   {
+    "item": "iron_ore",
+    "per_min": 90.0
+   },
+   {
+    "item": "charcoal",
+    "per_min": 60.0
+   },
+   {
+    "item": "quicklime",
+    "per_min": 60.0
+   }
+  ]
+ },
+ {
   "id": "plan_tourniquet",
   "name": "Plan: Tourniquet",
   "stage": "settlement",

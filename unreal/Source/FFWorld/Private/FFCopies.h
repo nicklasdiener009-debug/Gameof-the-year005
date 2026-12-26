@@ -19,8 +19,10 @@ struct FFFSpare
 	bool PlainWater = false;
 	/// The small things that only make the land look lived in.
 	bool Clutter = true;
+	/// How far off things are seen to move in the wind, 1 as made; at 0 nothing moves.
+	float Wind = 1.f;
 
-	/// By ff.Land.Clutter, ff.Land.Plants, ff.Land.Reach, ff.Land.PlantShadows, ff.Land.SimpleShades and
+	/// By ff.Land.Wind, ff.Land.Clutter, ff.Land.Plants, ff.Land.Reach, ff.Land.PlantShadows, ff.Land.SimpleShades and
 	/// ff.Land.PlainWater.
 	static FFFSpare Now();
 	/// Calls once after any setting changed.
@@ -45,6 +47,8 @@ struct FFFCopies
 	/// In cm; 0 is as far as it is seen.
 	float Reach = 0.f;
 	bool Shadow = true;
+	/// Up to so many cm it moves in the wind; 0 never.
+	float Sway = 0.f;
 	/// Single copies may be moved later.
 	bool Moves = false;
 	/// A simpler shape that is never seen, but may throw the shadow instead.

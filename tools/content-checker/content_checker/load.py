@@ -102,7 +102,7 @@ def convert(data, gather_seconds=2.0):
     findings = []
     items = {i["id"]: Item(i["id"], i["form"], i.get("disposable", False), "value" in i,
                              i.get("category") in USED_BY_PLAYER, i.get("stack", 0))
-             for i in data["items"].values()}
+             for i in data["items"].values() if i.get("category") != "find"}  # nobody makes a find
     parts = {f"machines/{m['id']}": Part(m["id"], _amounts(m["build_cost"]), m["kind"] in ("storage", "special", "power_storage"))
              for m in data["machines"].values()}
     parts |= {f"transports/{t['id']}": Part(t["id"], _amounts(t["build_cost"]), True)

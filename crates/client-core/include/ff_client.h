@@ -29,7 +29,7 @@
 extern "C" {
 #endif
 
-#define FF_CLIENT_VERSION 2
+#define FF_CLIENT_VERSION 3
 
 typedef struct FfClient FfClient;
 
@@ -447,6 +447,9 @@ typedef struct FfSword {
     uint32_t weapon;    /* 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 sword and shield,
                          * 7 gale, 8 frost, 9 ember staff */
     uint32_t armour[3]; /* head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate */
+    uint32_t made[3];   /* what the weapon is put together from. The metal of its head, or of a bow its limbs: 0 steel, 1 oak,
+                         * 2 iron, 3 bronze, 4 crucible steel, 5 damask, 6 sky steel. The grip: 0 plain, 1 bound with
+                         * leather, 2 long, 3 short. The fitting: 0 none, 1 counterweight, 2 heavy collar, 3 broad guard */
 } FfSword;
 
 enum {

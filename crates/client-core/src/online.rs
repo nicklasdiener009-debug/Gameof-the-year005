@@ -5,10 +5,12 @@ use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Animal, Cart, Note, Other, Outline, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View};
+use crate::view::{
+    AlarmKind, Animal, Cart, Note, Other, Outline, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View,
+};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
-use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
+use ff_api::{Box3, EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
 use ff_base::{Pos, StateHash, STEPS_PER_SECOND, STEPS_PER_TICK, TICKS_PER_SECOND};
 use ff_building::{Built, Shape};
 use ff_combat::Fighter;
@@ -312,6 +314,8 @@ pub struct Online {
     carts: BTreeMap<EntityId, CartSeen>,
     /// Each animal as last heard of, and as heard of before that.
     game: BTreeMap<u16, [(u64, GameSeen); 2]>,
+    /// The step of the newest list of them: who isn't in it is gone.
+    game_told: u64,
     rules: Rules,
     pub mirrors: BTreeMap<SiteId, Mirror>,
     asked: BTreeMap<SiteId, u64>,
@@ -382,6 +386,7 @@ impl Online {
             vehicles: BTreeMap::new(),
             carts: BTreeMap::new(),
             game: BTreeMap::new(),
+            game_told: 0,
             rules: Rules::new(&view.content)?,
             mirrors: BTreeMap::new(),
             asked: BTreeMap::new(),
@@ -657,6 +662,16 @@ impl Online {
             ServerMessage::Answers { list } => list.into_iter().for_each(|a| self.answer(view, a)),
             ServerMessage::Events { list } => {
                 for event in &list {
+                    if let Some((kind, thing)) = alarm(event) {
+                        // Raiders hear of the walls they break, too.
+                        let own = view.building.get(thing).is_some_and(|b| b.team == view.team);
+                        let middle = |b: Box3| {
+                            Pos::new(b.low.x.midpoint(b.high.x), b.low.y.midpoint(b.high.y), b.low.z.midpoint(b.high.z))
+                        };
+                        if let Some(space) = view.building.solid(thing).filter(|_| own) {
+                            view.talk.alarm(kind, thing, middle(space));
+                        }
+                    }
                     match *event {
                         ff_api::Event::PartDropped { pos } => view.part_lies = Some(pos),
                         ff_api::Event::PartBack { .. } | ff_api::Event::PartLost { .. } => view.part_lies = None,
@@ -758,6 +773,7 @@ impl Online {
             ServerMessage::EmptyChests { at } => view.empty_chests = at,
             ServerMessage::WallStores { list } => view.wall_stores = list,
             ServerMessage::RaidReport { report } => view.raid_report = Some(report),
+            ServerMessage::RaidSight { sight } => view.raid_sight = sight,
             ServerMessage::Doors { list } => list.into_iter().for_each(|(e, shut)| view.set_door(e, shut)),
             ServerMessage::Bodies { step, your_move, you, list } => {
                 if self.phase != Phase::Playing {
@@ -843,9 +859,11 @@ impl Online {
                 }
             }
             ServerMessage::Game { step, list } => {
-                if step.saturating_sub(self.times.last()) > MOST_JUMP {
-                    return self.impossible(view);
+                // It doesn't wait for the others and can be here before `Welcome`.
+                if self.phase != Phase::Playing || step.abs_diff(self.times.last()) > MOST_JUMP {
+                    return;
                 }
+                self.game_told = self.game_told.max(step);
                 for a in list {
                     let known = self.game.entry(a.id).or_insert([(step, a); 2]);
                     if step > known[1].0 {
@@ -952,7 +970,7 @@ impl Online {
         (view.party, view.round) = (None, None);
         view.empty_chests.clear();
         view.wall_stores.clear();
-        view.raid_report = None;
+        (view.raid_report, view.raid_sight) = (None, None);
         self.times.start(step);
         self.heard_us = self.now_us;
         self.lost_abroad_us = None;
@@ -961,9 +979,11 @@ impl Online {
         self.vehicles.clear();
         self.carts.clear();
         self.game.clear();
+        self.game_told = 0;
         view.routes.clear();
         view.mates.clear();
         view.talk.points.clear();
+        view.talk.alarms.clear();
         view.offers.clear();
         view.parcels.clear();
         view.outlines.clear();
@@ -1223,7 +1243,8 @@ impl Online {
         self.fights.show(now, me, &view.walker, &mut view.swords);
         view.armed = self.fights.is_armed();
         view.carts = self.carts.values().map(|c| drive(c, now / STEPS_PER_TICK as f64, &view.land)).collect();
-        self.game.retain(|_, [_, last]| now <= last.0 as f64 + GAME_KEPT_STEPS);
+        let told = self.game_told;
+        self.game.retain(|_, [_, last]| still_there(last.0, told, now));
         view.animals = self.game.values().map(|[from, to]| animal(from, to, now)).collect();
         // A barge floats on the water, and a train crosses it on trestles.
         for c in &mut view.carts {
@@ -1234,6 +1255,7 @@ impl Online {
                 }
             }
         }
+        view.seat_others();
         view.vehicles.clear();
         for Known { what, seen } in self.vehicles.values_mut() {
             let Some(d) = seen.show(now, microseconds) else { continue };
@@ -1258,6 +1280,12 @@ impl Online {
 
 /// So long an animal of which nothing more is heard is still shown.
 const GAME_KEPT_STEPS: f64 = 30.0;
+
+/// Whether an animal is drawn: who isn't in the newest list goes when the picture gets there, and
+/// without any news everything goes after a while.
+fn still_there(last: u64, told: u64, now: f64) -> bool {
+    now <= last as f64 + GAME_KEPT_STEPS && (last >= told || now < told as f64)
+}
 
 /// Where an animal is drawn at `now`, between the last two things heard of it.
 fn animal(from: &(u64, GameSeen), to: &(u64, GameSeen), now: f64) -> Animal {
@@ -1345,4 +1373,27 @@ fn between<T: Moves + Copy>(places: &VecDeque<(u64, T)>, now: f64) -> Option<Dra
         look_up,
         is: if part < 0.5 { *a } else { *b },
     })
+}
+/// What of the news is an alarm at a thing.
+fn alarm(event: &ff_api::Event) -> Option<(AlarmKind, EntityId)> {
+    use ff_api::Event::{AlarmRang, PartStolen, WallAttacked, WallBroken};
+    Some(match *event {
+        WallAttacked { structure } | WallBroken { structure } => (AlarmKind::Wall, structure),
+        AlarmRang { tool, .. } => (AlarmKind::Rang, tool),
+        PartStolen { machine, .. } => (AlarmKind::Stolen, machine),
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shot_animal_goes_with_the_first_list_without_it() {
+        assert!(still_there(100, 100, 120.0));
+        assert!(still_there(100, 106, 105.9), "the picture is not there yet");
+        assert!(!still_there(100, 106, 106.0));
+        assert!(!still_there(100, 100, 131.0), "no news at all");
+    }
 }

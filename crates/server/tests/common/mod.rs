@@ -30,6 +30,8 @@ pub fn easy_content() -> Content {
     let mut c = ff_client_core::content().unwrap();
     // Only the tests of raising raise by hand.
     c.balance.insert("raise_by_hand".into(), 0);
+    // Making weapons has tests of its own.
+    c.balance.insert("fight_weapons_are_made".into(), 0);
     let first = c.recipes.len();
     let solid = c.items.iter().enumerate().filter(|(_, i)| i.form == Form::Solid);
     let free = solid.map(|(n, i)| Recipe {

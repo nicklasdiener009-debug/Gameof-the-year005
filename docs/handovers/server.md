@@ -6,7 +6,7 @@
 
 **Open, in this order:**
 1. Server tick at full scale is within budget (2026-12-23, `docs/decisions/factory.md`).
-2. `say` that never blocks, and a real error type for `Server::open` that says where a replay differs. A slow disk no longer stalls the step (`crates/save/src/writer.rs`, `Held` in `server.rs`), except when a trip opens or ends.
+2. A real error type for `Server::open` that says where a replay differs. A slow disk no longer stalls the step (`crates/save/src/writer.rs`, `Held` in `server.rs`, `clerk.rs` and `on_disk` in `rounds.rs` for trips).
 3. Gear and guild commands and saves (`docs/decisions/depth.md`, task 5).
 4. Whole-factory summaries of far sites for the menus overview; tell that area the message format.
 5. Raid sign-up news and fights: review what the raid and sword areas send.

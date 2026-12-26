@@ -351,6 +351,9 @@ Your cloth line can look after people too. Wounds need different things, so carr
 | Wooden Splint (also by hand) | Joiner's Bench | 15 Plank, 7.5 Linen Cloth | 15 Wooden Splint |
 | Tourniquet | Joiner's Bench | 6 Woven Belting, 12 Oak Peg | 12 Tourniquet |
 | Casting Salt | Joiner's Bench | 20 Charcoal, 20 Quicklime | 40 Casting Salt |
+| Gale Staff | Joiner's Bench | 5 Timber Beam, 15 Casting Salt | 2.5 Gale Staff |
+| Frost Staff | Joiner's Bench | 7.5 Copper Bar, 15 Casting Salt | 2.5 Frost Staff |
+| Ember Staff | Joiner's Bench | 7.5 Iron Bar, 15 Casting Salt | 2.5 Ember Staff |
 
 ### 1.17 Great Foundations
 

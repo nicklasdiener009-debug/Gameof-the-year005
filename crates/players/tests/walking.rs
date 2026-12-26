@@ -439,3 +439,29 @@ fn a_steep_belt_keeps_hold_and_lifts_nobody_through_a_floor() {
         assert!(p.y + 1800 <= 3200, "{p:?}");
     }
 }
+
+/// A gully as it lies on the real land: steep to the west, and the way down is slantwise,
+/// so that a step east or north alone rises a few millimetres beside a steep drop.
+struct Gully;
+impl Ground for Gully {
+    fn height(&self, x: i32, z: i32) -> i32 {
+        let (x, z) = (i64::from(x), i64::from(z));
+        let west = (-x).max(0) * 3;
+        let across = if z >= 0 { z * 3 / 2 } else { -z * 5 / 4 };
+        let fold = if x > 0 && z > 0 { -(x.min(z) * 14 / 5) } else { 0 };
+        (west + across + fold + x.max(0) / 12) as i32
+    }
+    fn inside(&self, _: i32, _: i32) -> bool {
+        true
+    }
+}
+
+#[test]
+fn nobody_is_caught_for_good_in_the_fold_of_a_gully() {
+    let farthest = (0..8u16).map(|i| {
+        let mut one = One::at(0, 0, 0);
+        let p = one.go(Input { turn: i * 8192, sprint: true, ..NORTH }, 120, &Gully, &());
+        p.distance(Pos::new(0, p.y, 0))
+    });
+    assert!(farthest.max().unwrap() > 3000);
+}

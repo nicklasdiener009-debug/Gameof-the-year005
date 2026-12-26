@@ -147,7 +147,7 @@ def recipe(i, name, st, mach, t, ins, outs, **k):
     e = {"id":i,"name":name,"stage":SID[st-1],"machines":mach,"inputs":ins,"outputs":[dict(o, **({"by_product":True} if n else {})) for n,o in enumerate(outs)],"duration_ms":t*1000}
     e.update(k); recipes.append(e)
 HAND = "seed_tray iron_bar plank timber_beam peg nail iron_strap flax_fibre linen_thread rope copper_bar charcoal wet_brick cut_stone linen_cloth cog_wheel linen_bandage splint".split()
-GEAR = ("padded_", "riveted_", "plate_helm", "plate_breast", "plate_legs", "fine_longsword", "fine_axe", "fine_mace", "fine_dagger", "fine_bow", "fine_shield")
+GEAR = ("padded_", "riveted_", "plate_helm", "plate_breast", "plate_legs", "fine_longsword", "fine_axe", "fine_mace", "fine_dagger", "fine_bow", "fine_shield", "gale_staff", "frost_staff", "ember_staff")
 CAT = {"hearth":"metal","crucible":"metal","blast_works":"metal","shaping_bench":"part","joiner_bench":"part","mill":"material","kiln":"material","weaving_shed":"textile","boiling_vat":"material","still":"alchemy","fractionating_tower":"alchemy","pattern_loom":"textile","clockwork_assembler":"assembly","grand_workshop":"assembly","masters_hall":"masterwork","printing_house":"material","carving_shop":"part","ore_washer":"material","rendering_vat":"material","stock_pen":"material","seed_field":"crop","kitchen":"material","charcoal_clamp":"material","tunnel_oven":"material","waste_heat_forge":"part","glasshouse":"crop"}
 for sec, c, n in rows("recipes.txt"):
     st = int(sec.split()[1])
@@ -185,6 +185,8 @@ for l in FILL:
     recipe("fill_"+l,"Fill "+nm,st,["cooperage"],4,[{"item":"barrel","amount":2},{"item":l,"amount":40}],[{"item":"barrel_of_"+l,"amount":2}])
     recipe("empty_"+l,"Empty "+nm,st,["cooperage"],3,[{"item":"barrel_of_"+l,"amount":2}],[{"item":l,"amount":40},{"item":"barrel","amount":2}])
 for i in RAID: items[i].update(category="raid_tool", stack=20)
+# Only ever found in a chest of an expedition. At home it teaches the team one found recipe or plan, and is gone.
+items["old_drawing"] = {"id":"old_drawing","name":"Old Drawing","form":"solid","stage":SID[0],"category":"find","stack":5}
 found = []
 for sec, c, n in rows("alternates.txt"):
     name, mt, a, b = c; m, t = mt.split(); m, _, kw = m.partition("@"); ins, outs = parts(a), parts(b)
@@ -373,7 +375,7 @@ for i, v in REG["regions"].items():
 stages=[{"id":r[0],"name":r[1],"order":n,"planned_hours":int(r[2]),"delivery":scaled(parts(r[3]),SCALE["delivery"][n-1])} for n,r in enumerate(STAGES,1)]
 
 # Sale value: raw and machine time put into a product, from its standard recipe.
-val={i:1000 if items[i].get("raw") else 200 for i in items if items[i].get("raw") or items[i]["category"]=="by_product"}
+val={i:1000 if items[i].get("raw") else 200 for i in items if items[i].get("raw") or items[i]["category"] in ("by_product", "find")}
 for _ in range(60):
     for r in recipes:
         o=r["outputs"][0]

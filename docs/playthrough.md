@@ -4,12 +4,14 @@ Both a solo player and a pair finished all five stages on the generated home map
 
 ## What was blocked
 
-The connected-client tests then stopped at the first workshop and a mine feeding a hearth, which left a gap in our evidence. Two connected players now go on to the joiner's bench: they share every payment, lay a belt from the mine and fire the bricks for it in a kiln. **No mandatory gameplay dead end turned up on this route.** The fixes were to the playthrough itself. No balance, save, protocol or release behaviour changed.
+The connected-client tests then stopped at the first workshop and a mine feeding a hearth, which left a gap in our evidence. Two connected players now finish the whole first stage: they share every payment, run their own workshops and build the Expedition Gate after about 13 hours of game time. **No mandatory gameplay dead end turned up on this route.** The fixes were to the playthrough itself. No balance, save, protocol or release behaviour changed.
 
 - The first tools need hand-made goods. The player gathers solids, crafts prerequisites in dependency order and builds machines as the materials become available. Every hand-in uses goods already obtained on that run.
 - A straight walk can end against a cliff. The walker now previews short detours with player collision rules and sends movement commands. A deposit can have room for a mine but no level space beside it for the mill. The test checks both footprints and tries another deposit if necessary. After the ending, a separate tour extracts all 29 raw materials with working machines.
 - A generator can open well before a recipe needs its capacity. The oil engine now drives a bench in stage 3. Both water wheels run a bench where the map actually turns a wheel. The portal gets a great engine and an oil engine to meet its listed power rating.
 - Some runs outlast a tank of water or a stack of fuel. The player replaces empty supply tanks, refuels engines and takes out clinker. A recipe counts only after the factory records production and the fresh machine contains every output. The player takes solids and pipes liquids into empty cisterns.
+
+Run again on 2026-12-26, after the content grew, both teams still finish and every unlock and recipe is reached. Two things had to be put right. The test expected an engine at every workshop, which a charcoal clamp has not. A player could be caught for good in the fold of a gully, which the walking rules now allow a way out of.
 
 ## Stage results
 

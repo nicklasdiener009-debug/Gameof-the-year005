@@ -73,6 +73,7 @@ impl World {
                     | TurnAway { .. }
                     | Settled { .. }
                     | CarryPieces { .. }
+                    | TeamAhead { .. }
             )
         {
             return Err(Refusal::NotPossibleHere {});
@@ -121,6 +122,7 @@ impl World {
                 self.carry_pieces(*trip, pieces);
                 Ok(None)
             }
+            ServerCommand::TeamAhead { team, stage, makes } => self.team_ahead(*team, *stage, makes).map(|()| None),
             ServerCommand::VisitSettled { trip } => self.visit_settled(*trip).map(|()| None),
             ServerCommand::MatchHere { hour } => self.match_here(*hour).map(|()| None),
         }
@@ -236,7 +238,8 @@ impl World {
                 | Draw {}
                 | Sheathe {}
                 | PlayerCommand::Equip { .. }
-                | PlayerCommand::Mend { .. } => {}
+                | PlayerCommand::Mend { .. }
+                | PlayerCommand::Forge { .. } => {}
                 PlayerCommand::Exit {} => return self.exit(id, who.pos),
                 PlayerCommand::Take { entity, item, amount } if !self.fights.is_armed(id) => {
                     let stack = Stack { item: *item, amount: *amount };
@@ -280,6 +283,7 @@ impl World {
             }
             PlayerCommand::Equip { gear } => self.equip(who, gear),
             PlayerCommand::Mend { item } => self.mend(who, item),
+            PlayerCommand::Forge { what, parts, work } => self.forge(who, what, parts, work),
             PlayerCommand::Sheathe {} => self.sheathe(who),
             PlayerCommand::Fight { seen, yaw, pitch, turn, reach, buttons, right, forward } => {
                 let (right, forward) = if self.is_snared(id) {

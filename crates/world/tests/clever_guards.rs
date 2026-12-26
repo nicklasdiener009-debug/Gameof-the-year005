@@ -19,7 +19,7 @@ struct Yard {
 }
 
 fn yard(guards: &[(u8, i32, i32)], walls: &[Box3], chests: usize) -> Yard {
-    let content = Arc::new(real_content());
+    let content = Arc::new(plain_weapons());
     let map = Map::test_map(&content);
     let from = map.start(TeamId(1));
     let mut pack = Pack::read(&map.to_pack()).unwrap();
@@ -185,7 +185,7 @@ fn a_full_bag_brings_hunters() {
     w.advance();
     assert_eq!(w.danger(ada), 0);
     walk(&mut w, ada, y.at(0, 200), false);
-    let chests: Vec<(EntityId, Stack)> = w.chests().map(|(id, _, s)| (id, s)).collect();
+    let chests: Vec<(EntityId, Stack)> = w.chests(ada, u64::MAX).map(|(id, _, s)| (id, s)).collect();
     for (entity, s) in chests.iter().take(8) {
         act_as(&mut w, ada, PlayerCommand::Take { entity: *entity, item: s.item, amount: s.amount });
     }

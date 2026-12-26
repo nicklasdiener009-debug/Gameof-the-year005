@@ -4,7 +4,7 @@ mod common;
 
 use common::*;
 use ff_api::*;
-use ff_base::{Pos, Rng, STEPS_PER_TICK};
+use ff_base::{Bad, Pos, Rng, Wire, STEPS_PER_TICK};
 use ff_content::*;
 use ff_world::World;
 use std::collections::BTreeSet;
@@ -68,6 +68,9 @@ fn belongings(w: &World, team: TeamId) -> String {
     for (id, p) in w.parcels().iter().filter(|(_, p)| p.team == team) {
         add(&(id, &p.items, p.pos));
     }
+    for (id, o) in w.outlines().iter().filter(|(_, o)| o.team == team) {
+        add(&(id, o));
+    }
     let t = w.progress().team(team).unwrap();
     add(&(t.coins(), t.unlocked(), t.begun(c), t.delivery(c), w.trade_offers().filter(|o| o.1.team == team).count()));
     add(&w.crests().find(|(t, _)| *t == team));
@@ -85,7 +88,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
     let (c, me) = (w.content(), w.players().get(player).unwrap());
     let things = w.building().all().map(|(e, _)| e).chain(w.animals().all().map(|(e, _)| e));
     let things = things.chain(w.carts().routes().map(|(e, _)| e)).chain(w.carts().all().map(|(e, _)| e));
-    let things: Vec<EntityId> = things.chain(w.parcels().keys().copied()).collect();
+    let things: Vec<EntityId> = things.chain(w.parcels().keys().copied()).chain(w.outlines().keys().copied()).collect();
     let mut entity = || match rng.below(30) {
         0 => EntityId(rng.below(u64::from(u32::MAX) + 1) as u32),
         _ => pick(rng, &things).unwrap_or_default(),
@@ -111,7 +114,10 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
     let guilds: Vec<Guild> = c.guilds.iter().map(|g| g.guild).collect();
     let marks = [0, 1].into_iter().filter_map(|t| w.team_marks(TeamId(t))).flat_map(|t| &t.marks);
     let marks: Vec<EntityId> = marks.map(|m| m.id).collect();
-    match rng.below(57) {
+    // Now and then the hour that is really coming.
+    let hour = w.raids().next_hour().filter(|_| yes).map_or(amount, |h| h.0);
+    let clock = ClockId(rng.below(4) as u16);
+    match rng.below(72) {
         0 => C::Place {
             kind: BuildKind::Machine { id: MachineId(any(rng, c.machines.len())) },
             pos,
@@ -182,6 +188,20 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
         52 => C::Equip { gear: [small, rng.below(4) as u8, rng.below(4) as u8, rng.below(4) as u8] },
         53 => C::Mark { x: pos.x, z: pos.z, kind: small },
         54 => C::Unmark { mark: pick(rng, &marks).unwrap_or(entity) },
+        55 => C::Mine { deposit: DepositId(any(rng, w.map().deposits().count())) },
+        56 => C::SignUp { hour },
+        57 => C::CancelSignUp {},
+        58 => C::Treat { item, part: small },
+        59 | 60 => C::GiveForClock { clock, bonus: small, item, amount },
+        61 => C::KeepDrawing { clock, unlock: UnlockId(any(rng, c.unlocks.len())) },
+        62 => C::Mend { item },
+        63 | 64 => C::RobStore { store: entity },
+        65 => C::SetLook { look: Look { skin: small, bare: rng.below(3) as u8, dye: small } },
+        66 => C::CallHorse {},
+        67 => C::Chop { at: pos },
+        68 => C::Forge { what: small, parts: small, work: [small; 6] },
+        69 => C::Quench { fire: entity },
+        70 => C::Raise { outline: entity },
         _ => match small {
             0 => C::AcceptOrder { market: entity, item },
             1 => C::DeliverOrder { market: entity, item, amount },
@@ -196,7 +216,7 @@ fn aimed(w: &World, player: PlayerId, rng: &mut Rng) -> PlayerCommand {
 /// is ever made out of nothing, and what is Ada's changes only by what a raider may do.
 #[test]
 fn a_stranger_changes_nothing_that_is_not_theirs() {
-    let (mut tried, mut raids) = (BTreeSet::new(), 0);
+    let (mut tried, mut sent, mut raids) = (BTreeSet::new(), BTreeSet::new(), 0);
     for seed in 0..6 {
         let mut c = easy_content(true);
         let first = c.stages.iter().position(|s| s.order == 1).unwrap();
@@ -245,6 +265,15 @@ fn a_stranger_changes_nothing_that_is_not_theirs() {
         g.act(PlayerCommand::SetRoute { route: None, stops: vec![stop(built[2], true), stop(built[5], false)] });
         let route = g.w.carts().routes().next().unwrap().0;
         g.act(PlayerCommand::AssignCart { route, kind: g.line("cart") });
+        // And one that Ada has only begun to raise, as from now on.
+        let mut c = g.w.content().as_ref().clone();
+        c.balance.insert("raise_by_hand".into(), 1);
+        g.w = World::from_sections(c.into(), g.w.map().clone(), &g.w.sections()).unwrap();
+        let bench = kind(g.w.content(), "shaping_bench");
+        let pos = floor(&g.w, size(g.w.content(), &bench).unwrap(), home.x + 6000, home.z - 4000, 0);
+        g.act(PlayerCommand::Place { kind: bench, pos, turn: QuarterTurn::new(0) });
+        let outline = *g.w.outlines().keys().next().unwrap();
+        g.act(PlayerCommand::Raise { outline });
         let mut rng = Rng::new(seed, "cheats");
         if !peace {
             let ahead = ServerCommand::HourAhead { hour: 500_000, in_ticks: 400 };
@@ -308,12 +337,13 @@ fn a_stranger_changes_nothing_that_is_not_theirs() {
                 raids += u32::from(g.w.raids().visitors().any(|(p, ..)| p == eve));
             }
             let command = aimed(&g.w, eve, &mut rng);
+            sent.insert(command.to_bytes()[0]);
             let before = belongings(&g.w, TeamId(0));
             let raider = g.w.raids().visitors().any(|(p, ..)| p == eve);
             let text = format!("{command:?}");
             let name = text.split([' ', '{']).next().unwrap().to_string();
             let done = g.w.apply(&Command::Player { player: eve, command });
-            let loot = raider && ["Take", "Damage", "RobCart"].contains(&name.as_str());
+            let loot = raider && ["Take", "Damage", "RobCart", "RobStore"].contains(&name.as_str());
             if !loot || done.is_err() {
                 let after = belongings(&g.w, TeamId(0));
                 assert!(before == after, "seed {seed}: {text} gave {done:?}\n{before}\n{after}");
@@ -331,5 +361,11 @@ fn a_stranger_changes_nothing_that_is_not_theirs() {
         assert!(loaded(&g.w, &saved).unwrap().sections() == saved);
     }
     println!("{raids} looks as a raider, done: {tried:?}");
+    // Whoever adds a command adds it to `aimed`. Movements are sent all along, and those of a fight are tried in
+    // `crates/combat`.
+    let known = |tag: &u8| PlayerCommand::from_bytes(&[*tag]) != Err(Bad::Value);
+    let not_aimed = [1, 38];
+    let missing: Vec<u8> = (0..=255).filter(known).filter(|t| !sent.contains(t) && !not_aimed.contains(t)).collect();
+    assert!(missing.is_empty(), "no stranger tries the commands with these numbers: {missing:?}");
     assert!(raids > 20 && tried.contains("Damage") && tried.contains("Steal"), "{raids} {tried:?}");
 }

@@ -14,6 +14,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Rails are laid in straight pieces about this long, so that they follow the land.
 const TRACK_PIECE_MM: f64 = 4000.0;
+/// Trains are drawn round a corner over this much on both sides, and so is their track.
+const TRACK_BEND_MM: f64 = 1500.0;
 
 /// Goods are drawn within this many metres of the player, every tick.
 const GOODS_WITHIN: f64 = 80.0;
@@ -353,6 +355,7 @@ impl Drawing {
             Vec3::new(x as f32, y as f32, z as f32) * 0.001
         };
         for (route, points) in &now {
+            let points = bent(points);
             let mut laid: Vec<Vec3> = points.first().map(|&(x, z)| ground(x, z)).into_iter().collect();
             for pair in points.windows(2) {
                 let ((ax, az), (bx, bz)) = (pair[0], pair[1]);
@@ -693,6 +696,32 @@ impl Drawing {
             gives: side(Flow::Out),
         })
     }
+}
+
+/// The points of a track with its corners rounded. Where it turns back on itself it stays as it is.
+fn bent(points: &[(i32, i32)]) -> Vec<(i32, i32)> {
+    let mut out: Vec<_> = points.first().copied().into_iter().collect();
+    for three in points.windows(3) {
+        let [a, at, b] = [three[0], three[1], three[2]].map(|(x, z)| [f64::from(x), f64::from(z)]);
+        // So far along the way to another point, at most half of it.
+        let toward = |to: [f64; 2]| {
+            let long = (to[0] - at[0]).hypot(to[1] - at[1]);
+            let part = if long > 0.0 { (TRACK_BEND_MM / long).min(0.5) } else { 0.0 };
+            [at[0] + (to[0] - at[0]) * part, at[1] + (to[1] - at[1]) * part]
+        };
+        let (from, to) = (toward(a), toward(b));
+        if (a[0] - at[0]) * (b[0] - at[0]) + (a[1] - at[1]) * (b[1] - at[1]) > 0.0 {
+            out.push(three[1]);
+            continue;
+        }
+        out.extend((0..=4).map(|n| {
+            let t = f64::from(n) / 4.0;
+            let along = |i: usize| (1.0 - t).powi(2) * from[i] + 2.0 * t * (1.0 - t) * at[i] + t * t * to[i];
+            (along(0) as i32, along(1) as i32)
+        }));
+    }
+    out.extend(points.get(1..).and_then(<[_]>::last).copied());
+    out
 }
 
 /// At work, at full speed or slowed by too little power.

@@ -34,7 +34,7 @@ TO = "/Game/Made/Factory"
 FROM = os.path.join(MODELS, "factory")
 # How much of the picture's height a thing fills when the next level takes over. A belt has to reach its
 # last level within 260 m, because from there on it is drawn in longer pieces made of that level.
-SCREEN_SIZES = {"machine": [1.0, 0.28, 0.10, 0.03], "mover": [1.0, 0.20, 0.07, 0.025], "belt": [1.0, 0.06, 0.02, 0.008], "good": [1.0, 0.03, 0.012, 0.005]}
+SCREEN_SIZES = {"machine": [1.0, 0.28, 0.10, 0.03], "mover": [1.0, 0.20, 0.07, 0.025], "belt": [1.0, 0.06, 0.02, 0.008], "good": [1.0, 0.09, 0.03, 0.01]}
 WHAT = {"machine": 0.0, "belt": 1.0, "good": 2.0, "mover": 3.0}
 
 meshes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)

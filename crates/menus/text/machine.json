@@ -86,6 +86,18 @@
 	"machine.season": "{season}: works at {pct} of its usual pace.",
 	"machine.hungry": "No {item} left: the part that uses it up only slows the machine until more comes.",
 	"machine.warm": "The fire is {n} hot. Kept fed it works faster and faster; idle it cools.",
+	"field.ground": "The ground",
+	"field.leaf": "Leaf strength",
+	"field.root": "Root strength",
+	"field.bloom": "Bloom strength",
+	"field.draws": "the crop feeds on it",
+	"field.gives": "the crop restores it",
+	"field.pace": "{crop}: growing at {pct} of the usual pace, from season, ground and seed.",
+	"field.best": "This ground would now suit {crop}.",
+	"field.bounty": "Its seed has learnt good ground: {n} faster.",
+	"field.hardy": "Its seed has learnt hard times: a bad season takes {n} less.",
+	"field.beside": "Beds beside it: {beds}, pens: {pens}. Beds share their ground, animals dung it, bees help the seed learn.",
+	"field.alone": "Nothing beside it. Beds and pens up to 3 m apart help each other: beds share their ground, animals dung it, bees help the seed learn.",
 	"machine.also_inside": "Also inside:",
 	"machine.missing": "Missing",
 	"machine.full": "Full",
@@ -172,5 +184,6 @@
 	"machine.part_unknown": "Comes at a later stage",
 	"machine.put_in": "Put it in",
 	"machine.swap_in": "Swap it in",
-	"machine.take_out": "Take it out"
+	"machine.take_out": "Take it out",
+	"machine.uptime": "{machine} · up-time {n}%"
 }

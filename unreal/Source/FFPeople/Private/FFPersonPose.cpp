@@ -62,7 +62,11 @@ namespace FFPerson
 			std::fill(Rest.begin(), Rest.end(), Vec{});
 			std::fill(RestSpeed.begin(), RestSpeed.end(), Vec{});
 			Leaning = Lead = {};
-			YawLag = Dip = {};
+			YawLag = Dip = Gaze = GazeUp = {};
+			Waves = 60;
+			Raised[0] = Raised[1] = Waving = Nods = 0;
+			Met = Offset;
+			Told[0] = Told[1] = {};
 			Base = {float(W.Y), 0};
 			Mode = {};
 			Clock = Offset;
@@ -111,6 +115,7 @@ namespace FFPerson
 		else { FeetOnGround(Floor, Time); }
 		for (const int B : M.OnLegs) { Now[B] = Now[M.Bones[B].Parent] * Place{Pose[B], M.Bones[B].Rest.P}; }
 		ReachOut(Time);
+		Gesture(Time);
 		Wield();
 		Aprons();
 		bStarted = true;
@@ -325,14 +330,33 @@ namespace FFPerson
 		const bool bIdle = !Mode.bMoving && !Mode.bFlying && !Mode.bRides && !Mode.bClimbs && Mode.What == Does::Nothing;
 		Life += ((bIdle ? 1.f : 0.f) - Life) * Ease(bIdle ? 1.5f : 8.f, Time);
 		Sway = Life * 0.022f * Wander(Bits + 1, Clock / 3.7f);
-		const float Glance = Wander(Bits + 2, Clock / 2.3f), Turn = Life * 0.45f * Glance * std::abs(Glance);
+		const float Glance = Wander(Bits + 2, Clock / 2.3f), Turn = Life * 0.45f * Glance * std::abs(Glance) * (W.bMeets ? 0.3f : 1.f);
 		Extra[Spine2] = Tilt({-Sway * 1.2f, 0, 0}) * Extra[Spine2];
 		Extra[Neck] = Yawed(Turn * 0.4f) * Extra[Neck];
 		Extra[Head] = Yawed(Turn * 0.6f) * Quat::Round({1, 0, 0}, Life * 0.05f * Wander(Bits + 3, Clock / 3.1f)) * Extra[Head];
 
+		// Who comes near is looked at for a while, then the eyes go back to what they were at. Work lets go of them less often.
+		float Meets = 0, MeetsUp = 0;
+		if (W.bMeets && !Mode.bFlying && !Mode.bRides && !Mode.bClimbs)
+		{
+			const float East = float(W.EyesX - W.X), North = float(W.EyesZ - W.Z), Off = std::hypot(East, North);
+			const float There = Wrap(std::atan2(East, North) - W.Yaw), Most = Mode.bMoving ? 0.9f : 1.2f;
+			// Nobody turns the head to who is behind them.
+			if (Off > 0.3f && std::abs(There) < Most + 0.6f && Wander(Bits + 4, Clock / 3.3f) > (Mode.What == Does::Nothing ? -0.45f : 0.35f))
+			{
+				Meets = Clamp(There, -Most, Most);
+				MeetsUp = Clamp(std::atan2(float(W.EyesY - W.Y) - 1.66f, Off), -0.5f, 0.5f);
+			}
+		}
+		Gaze.Go(Meets, 5, Time);
+		GazeUp.Go(MeetsUp, 5, Time);
+		Extra[Spine3] = Yawed(Gaze.At * 0.2f) * Extra[Spine3];
+		Extra[Neck] = Yawed(Gaze.At * 0.3f) * Quat::Round({1, 0, 0}, Nods * 0.2f * (1 + std::sin(Clock * 9))) * Extra[Neck];
+		Extra[Head] = Yawed(Gaze.At * 0.5f) * Extra[Head];
+
 		// Looking up and down: mostly the head, a little the chest.
 		const Vec Side = Yawed(Hips * 0.1f) * Vec{1, 0, 0};
-		const float Look = Clamp(W.LookUp, -1.2f, 1.2f);
+		const float Look = Clamp(W.LookUp + GazeUp.At, -1.2f, 1.2f);
 		Extra[Spine3] = Quat::Round(Side, -Look * 0.15f) * Extra[Spine3];
 		Extra[Neck] = Quat::Round(Side, -Look * 0.35f) * Extra[Neck];
 		Extra[Head] = Quat::Round(Side, -Look * 0.50f) * Extra[Head];
@@ -360,7 +384,7 @@ namespace FFPerson
 			if (K == Head)
 			{
 				// Eyes stay level: about half of the head's nod and roll is taken out.
-				const Quat Look = Now[B].R * M.Rest[B].R.Back(), Even = Yawed(YawOf(Look)) * Quat::Round({1, 0, 0}, -Clamp(W.LookUp, -1.2f, 1.2f));
+				const Quat Look = Now[B].R * M.Rest[B].R.Back(), Even = Yawed(YawOf(Look)) * Quat::Round({1, 0, 0}, -Clamp(W.LookUp + GazeUp.At, -1.2f, 1.2f));
 				Now[B].R = Quat{}.To(Even * Look.Back(), Level) * Now[B].R;
 			}
 		}
@@ -655,20 +679,74 @@ namespace FFPerson
 		for (int Side = 0; Side < 2; ++Side) { BendArm(Side, Now[M.Arm[Side][Wrist]].P + Lead.At); }
 	}
 
+	/// Who speaks shows it with the hands, and who sees somebody come waves to them, once in a while.
+	void PersonPose::Gesture(float Time)
+	{
+		const bool bFree = !Mode.bFlying && !Mode.bRides && !Mode.bClimbs && !Mode.bCarries && Mode.What == Does::Nothing && !W.Fight.bHeld;
+		Waves += Time;
+		if (!W.bMeets && !W.Talks && Raised[0] + Raised[1] < 0.004f && Nods < 0.001f)
+		{
+			Met = Clock;
+			return;
+		}
+		constexpr float Long = 2.2f;
+		// The head has found them already.
+		if (bFree && W.bMeets && Waves > 45 && std::abs(Gaze.At) < 1.0f && Clock - Met > 0.7f) { Waves = Bits % 3 ? 0.f : 20.f; }
+		if (!W.bMeets) { Met = Clock; }
+		const bool bWaves = bFree && Waves < Long;
+		const bool bSpeaks = bFree && W.Talks == 2 && !Mode.bMoving;
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const float Out = Side ? -1.f : 1.f; // x is to the left
+			const bool bUp = (bWaves && Side == 1) || bSpeaks;
+			const Vec Clip = Now[M.Arm[Side][Wrist]].P;
+			Vec To = Clip;
+			if (bWaves && Side == 1) { To = {Out * 0.36f, 1.60f, 0.22f}; }
+			else if (bSpeaks)
+			{
+				const uint32_t Seed = Bits + 5 + 3 * uint32_t(Side);
+				const float T = Clock * 1.5f;
+				To = {Out * (0.24f + 0.07f * Wander(Seed, T)), 1.13f + 0.11f * Wander(Seed + 1, T), 0.34f + 0.07f * Wander(Seed + 2, T)};
+			}
+			Raised[Side] += ((bUp ? 1.f : 0.f) - Raised[Side]) * Ease(bUp ? 7.f : 5.f, Time);
+			if (Raised[Side] < 0.004f)
+			{
+				Told[Side] = {Clip, {}};
+				continue;
+			}
+			if (bUp) { Told[Side].Go(To, 12, Time); }
+			const auto& A = M.Arm[Side];
+			const Quat Bent = Now[A[LowerArm]].R.Back() * Now[A[Wrist]].R;
+			const float There = Side ? Waving : 0.f, Swings = There * There * std::sin(Waves * 10);
+			BendArm(Side, Clip.To(Told[Side].At, Raised[Side]) + Vec{0.055f * Swings, 0, 0});
+			// The hand goes on as the arm points.
+			const Vec Along = (Now[A[Wrist]].P - Now[A[LowerArm]].P).Unit();
+			Now[A[Wrist]].R = (Quat::Round(Along, Out * Raised[Side] * -0.6f * (1 - There)) * Now[A[LowerArm]].R * Bent).Unit();
+			if (Side == 1)
+			{
+				// Who waves shows the palm and turns the fingers up.
+				Waving += ((bWaves ? 1.f : 0.f) - Waving) * Ease(9, Time);
+				const Vec Tip = M.Grip.R * Vec{0, 1, 0}, Inner = M.Grip.R * Vec{0, 0, 1};
+				const Vec Points = Vec{0.28f * Swings - 0.08f, 1, -0.05f}.Unit(), Shows = Vec{0, 0, 1}.Beside(Points).Unit();
+				const Quat Open = Quat::Of(Points, Shows, Points.Cross(Shows)) * Quat::Of(Tip, Inner, Tip.Cross(Inner)).Back();
+				Now[A[Wrist]].R = Now[A[Wrist]].R.To(Open.Unit(), There);
+			}
+			for (const int B : M.OnArm[Side])
+			{
+				if (B != A[UpperArm] && B != A[LowerArm] && B != A[Wrist]) { Now[B] = Now[M.Bones[B].Parent] * Place{Pose[B], M.Bones[B].Rest.P}; }
+			}
+		}
+		// Who listens nods now and then.
+		Nods += ((bFree && W.Talks == 1 && Wander(Bits + 12, Clock / 2.1f) > 0.25f ? 1.f : 0.f) - Nods) * Ease(5, Time);
+	}
+
 	/// One hand closed round a grip at a place, the thumb's end towards `Along`, the fingers pointing on and a bit down.
 	void PersonPose::HoldHand(int Side, Vec At, Vec Along)
 	{
 		const auto& A = M.Arm[Side];
 		// The grip of the right hand beside its bone; the left one is its mirror image.
-		Vec X = M.Grip.R * Vec{1, 0, 0}, Y = M.Grip.R * Vec{0, 1, 0}, Off = M.Grip.P;
-		if (Side == 0)
-		{
-			const Quat Right = M.Rest[M.Arm[1][Wrist]].R, Left = M.Rest[A[Wrist]].R.Back();
-			const auto Mirrored = [&](Vec V) { const Vec In = Right * V; return Left * Vec{-In.X, In.Y, In.Z}; };
-			X = Mirrored(X);
-			Y = Mirrored(Y);
-			Off = Mirrored(Off);
-		}
+		const Place Grip = M.GripOf(Side);
+		const Vec X = Grip.R * Vec{1, 0, 0}, Y = Grip.R * Vec{0, 1, 0}, Off = Grip.P;
 		const Vec Ahead = Vec{0, -0.45f, 0.9f}.Beside(Along);
 		const Vec Fingers = (Ahead.Length() > 0.1f ? Ahead : Vec{0, -0.9f, -0.45f}.Beside(Along)).Unit();
 		const Quat Turn = (Quat::Of(Along, Fingers, Along.Cross(Fingers)) * Quat::Of(X, Y, X.Cross(Y)).Back()).Unit();
@@ -705,7 +783,23 @@ namespace FFPerson
 			HoldHand(0, F.Hand + Vec{0.2f, 0.02f, -0.08f}, Way_);
 			return;
 		}
+		if (F.Weapon == 5 || F.Weapon >= 7)
+		{
+			// A bow and a staff stand upright across the way they point.
+			const Vec High = std::abs(Way_.Y) < 0.98f ? Up.Beside(Way_).Unit() : Vec{0, 0, -1}.Beside(Way_).Unit();
+			HoldHand(1, F.Hand - High * RightGrip, High);
+			// The other hand is at the string and pulls it to the chest, or below on the staff.
+			if (F.Weapon == 5) { HoldHand(0, F.Hand - Way_ * (StringAt + Pull * Smooth(0, 1, F.Drawn)), High); }
+			else { HoldHand(0, F.Hand - High * 0.35f, High); }
+			return;
+		}
 		HoldHand(1, F.Hand - Way_ * RightGrip, Way_);
+		if (F.Weapon == 6)
+		{
+			// The shield hangs beside the body, and comes before it to guard.
+			HoldHand(0, F.bGuards ? Vec{0.06f, 1.26f, 0.46f} : Vec{0.30f, 1.06f, 0.24f}, Up);
+			return;
+		}
 		if (F.Weapon != 3) { HoldHand(0, F.Hand - Way_ * LeftGrip, Way_); }
 	}
 
@@ -744,7 +838,7 @@ namespace FFPerson
 		{
 			const Place &FlatFoot = M.Rest[M.Leg[Side][Foot]], &FlatBall = M.Rest[M.Leg[Side][Ball]];
 			Goal G;
-			G.Ankle = Here * Vec{Side == 0 ? 0.33f : -0.33f, W.Seat - 0.66f, 0.12f};
+			G.Ankle = Here * Vec{Side == 0 ? 0.42f : -0.42f, W.Seat - 0.68f, 0.12f};
 			G.Foot = Here.R * FlatFoot.R;
 			G.Toe = Here.R * FlatBall.R;
 			G.Ball = G.Ankle + Here.R * (FlatBall.P - FlatFoot.P);

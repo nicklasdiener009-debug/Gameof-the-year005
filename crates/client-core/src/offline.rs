@@ -242,6 +242,7 @@ impl Offline {
             | PlayerCommand::Sheathe {}
             | PlayerCommand::Equip { .. }
             | PlayerCommand::Mend { .. }
+            | PlayerCommand::Forge { .. }
             | PlayerCommand::Fight { .. } => return Err(Refusal::NotPossibleHere {}),
             // Done above.
             PlayerCommand::Mount { .. }

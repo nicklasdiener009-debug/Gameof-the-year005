@@ -3,12 +3,14 @@
 
 pub mod bag;
 pub mod blueprints;
+pub mod book;
 pub mod build;
 pub mod character;
 pub mod chat;
 pub mod clocks;
 pub mod contract;
 pub mod fight;
+pub mod forge;
 pub mod friends;
 mod gate;
 pub mod gear;
@@ -23,11 +25,13 @@ pub mod news;
 pub mod notebook;
 pub mod planner;
 pub mod raid;
+pub mod raid_hud;
 pub mod rail;
 mod round_plan;
 mod rounds;
 pub mod settings;
 pub mod sheet;
+mod smith;
 pub mod stage;
 pub mod start;
 pub mod team;

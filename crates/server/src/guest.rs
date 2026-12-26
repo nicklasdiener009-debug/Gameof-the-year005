@@ -13,9 +13,9 @@ use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
-    OfferSeen, OrderNews, OutlineSeen, OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride,
-    RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
-    MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
+    OfferSeen, OrderNews, OutlineSeen, OwnBody, ParcelSeen, Placed, RaidAttack, RaidLoot, RaidNews, RaidReport,
+    RaidSight, Ride, RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen,
+    BUILT_SQUARE_M, MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
 };
 use ff_world::World;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -218,6 +218,8 @@ pub struct Guest {
     /// The wall stores of the team and its last raid hour, as last told.
     wall_stores: Vec<WallStoreSeen>,
     raid_report: Option<RaidReport>,
+    /// The raid that goes on, as last told.
+    raid_sight: Option<RaidSight>,
     unlocks: usize,
     told: Option<TeamNews>,
     /// The finds, as it was told.
@@ -233,12 +235,14 @@ pub struct Guest {
     /// See `fights::fighters`.
     fights_over: u32,
     swords_told: fights::Told,
+    /// Who was in the last list of game.
+    game_told: Vec<u16>,
     /// The last `Health`; none yet is a whole one.
     health: Option<ServerMessage>,
     /// What was last said in `Gear`.
     gear: [u8; 4],
     /// What was last said in `Pieces`.
-    pieces: Vec<PieceSeen>,
+    pieces: Vec<ff_api::Piece>,
 }
 
 /// The finds as a member of `team` learns of them.
@@ -318,6 +322,17 @@ fn raid_report(world: &World, team: TeamId) -> Option<RaidReport> {
         bonus_pct,
         bonus_days,
     })
+}
+
+/// The raid that goes on, as this player sees it.
+fn raid_sight(world: &World, player: PlayerId) -> Option<RaidSight> {
+    let s = world.raid_sight(player)?;
+    let attack = s.attack.map(|a| {
+        let ff_world::RaidAttack { land, inside, fell, full, from, sack, most, pulled, carries } = a;
+        RaidAttack { land, inside, fell, full, from, sack, most, pulled, carries }
+    });
+    let ff_world::RaidSight { ends, foes, raided, stolen, lying, walls, .. } = s;
+    Some(RaidSight { ends, foes, attack, raided, stolen, lying, walls })
 }
 
 fn old_machines(hunt: Option<&ff_world::Hunt>, at: Option<((i32, i32), u8)>) -> ServerMessage {
@@ -474,11 +489,13 @@ impl Guest {
             empty_chests: Vec::new(),
             wall_stores: Vec::new(),
             raid_report: None,
+            raid_sight: None,
             unlocks: 0,
             told: None,
             old_machines: old_machines(None, None),
             fights_over: 0,
             swords_told: Default::default(),
+            game_told: vec![],
             health: None,
             finds: vec![],
             mates_told: false,
@@ -632,6 +649,12 @@ impl Guest {
             self.raid_report = Some(report.clone());
             out.push(ServerMessage::RaidReport { report });
         }
+        // Before the events, so that both tell of the same moment.
+        let sight = raid_sight(world, self.player);
+        if self.raid_sight != sight {
+            self.raid_sight.clone_from(&sight);
+            out.push(ServerMessage::RaidSight { sight });
+        }
         out.extend(ServerMessage::answers(std::mem::take(&mut self.answers)));
         let events = news.events.iter().filter(|(to, event)| self.may_know(game, me, to, event));
         out.extend(ServerMessage::events(events.map(|(_, e)| fights::as_told(e, self.player)).collect()));
@@ -655,7 +678,12 @@ impl Guest {
         self.look_at_carts(game, me, news, tick, &mut out);
         self.look_at_offers(game, &mut out);
         if tick.is_multiple_of(GAME_EVERY_TICKS) {
-            out.extend(self.look_at_game(game, me));
+            let near = self.look_at_game(game, me);
+            // One empty list after the last of them went, so that a shot animal is gone at once.
+            if !near.is_empty() || !self.game_told.is_empty() {
+                self.game_told = near.iter().map(|a| a.id).collect();
+                out.push(ServerMessage::Game { step: world.step(), list: near });
+            }
         }
         self.look_at_doings(game, me, news, &known, &mut out);
         let mut still = self.fights_over;
@@ -670,8 +698,7 @@ impl Guest {
             self.gear = gear;
             out.push(ServerMessage::Gear { gear });
         }
-        let seen = |p: &ff_world::Piece| PieceSeen { item: p.item, maker: p.maker, left: p.left };
-        let pieces: Vec<PieceSeen> = world.pieces(self.player).iter().map(seen).collect();
+        let pieces = world.pieces(self.player).to_vec();
         if pieces != self.pieces {
             self.pieces.clone_from(&pieces);
             out.push(ServerMessage::Pieces { list: pieces });
@@ -694,7 +721,7 @@ impl Guest {
             self.empty_chests.clone_from(&empty);
             out.push(ServerMessage::EmptyChests { at: empty });
         }
-        let round = round_news(game, me, self.player);
+        let round = round_news(game, self.player);
         if round != self.round_told {
             out.extend(round.clone());
             self.round_told = round;
@@ -878,19 +905,22 @@ impl Guest {
         }
     }
 
-    /// Horses and hand carts: new ones, their luggage, where they are, and which are gone.
-    /// The deer, boar and hares near a player, the nearest first. Nothing when there are none.
-    fn look_at_game(&self, game: &Game, me: &Player) -> Option<ServerMessage> {
+    /// The deer, boar and hares near a player, the nearest first. Who is told of already may go a
+    /// little farther, or it would come and go at the edge.
+    fn look_at_game(&self, game: &Game, me: &Player) -> Vec<GameSeen> {
         let world = &game.world;
         if world.round().is_some() {
-            return None;
+            return vec![];
         }
         let (step, map) = (world.step(), world.map());
         let here = Pos::new(me.pos.x, 0, me.pos.z);
         let mut near: Vec<_> = world
-            .game_near(step, &[(here.x, here.z)], SIGHT_MM)
+            .game_near(step, &[(here.x, here.z)], SIGHT_MM + MARGIN_MM)
             .into_iter()
-            .filter(|a| Pos::new(a.x, 0, a.z).within(here, SIGHT_MM))
+            .filter(|a| {
+                let more = if self.game_told.contains(&a.id) { MARGIN_MM } else { 0 };
+                Pos::new(a.x, 0, a.z).within(here, SIGHT_MM + more)
+            })
             .collect();
         near.sort_by_key(|a| (Pos::new(a.x, 0, a.z).distance2(here), a.id));
         near.truncate(MOST_GAME);
@@ -900,9 +930,10 @@ impl Guest {
             let pos = Pos::new(a.x, map.height(a.x, a.z), a.z);
             GameSeen { id: a.id, kind: a.kind, pos, heading: heading(next.x - a.x, next.z - a.z), fleeing: a.fleeing }
         };
-        (!near.is_empty()).then(|| ServerMessage::Game { step, list: near.iter().map(seen).collect() })
+        near.iter().map(seen).collect()
     }
 
+    /// Horses and hand carts: new ones, their luggage, where they are, and which are gone.
     fn look_at_mounts(&mut self, game: &Game, me: &Player, tick: u64, out: &mut Vec<ServerMessage>) {
         let world = &game.world;
         let (mut new, mut places) = (Vec::new(), Vec::new());
@@ -1136,11 +1167,11 @@ impl Guest {
 }
 
 /// Only in a round, and only for somebody who is inside.
-fn round_news(game: &Game, me: &Player, player: PlayerId) -> Option<ServerMessage> {
+fn round_news(game: &Game, player: PlayerId) -> Option<ServerMessage> {
     let world = &game.world;
     let round = world.round().filter(|r| r.pocket(player).is_some())?;
     let steps = |tick: u64| tick.saturating_mul(STEPS_PER_TICK);
-    let near = world.chests().filter(|(_, spot, _)| spot.pos.within(me.pos, CHESTS_MM));
+    let near = world.chests(player, CHESTS_MM);
     Some(ServerMessage::Round {
         exits_open: steps(world.exits_open()?),
         ends: steps(round.ends()),
@@ -1222,6 +1253,7 @@ mod tests {
         c.unlocks.iter_mut().for_each(|u| u.how = ff_content::How::Start);
         c.machines.iter_mut().for_each(|m| m.build_cost.clear());
         c.structures.iter_mut().for_each(|s| s.build_cost.clear());
+        c.balance.insert("raise_by_hand".into(), 0);
         let kinds = [
             BuildKind::Machine { id: c.find_machine("chest").unwrap() },
             BuildKind::Structure { id: c.find_structure("timber_wall").unwrap() },
@@ -1421,6 +1453,7 @@ mod tests {
         c.transports.iter_mut().for_each(|t| t.build_cost.clear());
         let yard = c.find_machine(ff_animals::carts::YARD).unwrap();
         let cart = c.find_transport("cart").unwrap();
+        c.balance.insert("raise_by_hand".into(), 0);
         let c = Arc::new(c);
         let mut game = Game::new(c.clone(), Arc::new(ff_terrain::Map::test_map(&c)), 1).unwrap();
         let mut ids = vec![];

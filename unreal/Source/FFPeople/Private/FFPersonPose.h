@@ -16,13 +16,18 @@ namespace FFPerson
 		Vec Hand;               // the guard of the weapon
 		Vec Way{0, 1, 0};       // along the blade
 		float Turn = 0;         // how far the blade is turned to the right of ahead, radians
-		uint32_t Weapon = 0;    // as the rules count: 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists
+		uint32_t Weapon = 0;    // as the rules count: 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 shield, 7 to 9 staves
 		uint32_t Armour[3] = {}; // head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate
+		uint32_t Made[3] = {};   // head, grip and fitting of a made one, FfSword.made
+		float Drawn = 0;         // how far a bow is drawn, 0 to 1
+		bool bGuards = false;
 		bool bLies = false, bReels = false;
 	};
 
 	/// The hands on the grip, so far below the guard along the blade, in metres: the right one, and the left of the longer weapons.
 	constexpr float RightGrip = 0.052f, LeftGrip = 0.2f;
+	/// From the grip of a bow to its string, and how much further that is drawn, in metres.
+	constexpr float StringAt = 0.16f, Pull = 0.36f;
 
 	/// What is known about a person in this picture. The world here: metres, y up, a turn of 0 looks along z.
 	struct Seen
@@ -40,6 +45,9 @@ namespace FFPerson
 		bool bHasThing = false;       // what the hands are at stands in this box
 		double Low[3] = {}, High[3] = {};
 		double RungsFrom = 0;         // height of the ladder's foot
+		bool bMeets = false;          // somebody is near whom they look at now and then, with the eyes here
+		double EyesX = 0, EyesY = 0, EyesZ = 0;
+		int Talks = 0;                // 1 listens to others, 2 speaks to them
 		Fighting Fight;
 	};
 
@@ -101,6 +109,7 @@ namespace FFPerson
 		void BendLeg(int Side, const Goal& To, float Time);
 		void BendArm(int Side, Vec To);
 		void ReachOut(float Time);
+		void Gesture(float Time);
 		void Climb();
 		void Wield();
 		void HoldHand(int Side, Vec At, Vec Along);
@@ -127,8 +136,9 @@ namespace FFPerson
 		std::vector<Vec> Rest, RestSpeed;
 		Vec HipRest, HipRestSpeed;
 		float Settle = 14;
-		Follow<Vec> Leaning, Lead;
-		Follow<float> Base, YawLag, Dip;
+		Follow<Vec> Leaning, Lead, Told[2];
+		float Waves = -60, Raised[2] = {}, Waving = 0, Met = 0, Nods = 0; // seconds since they last waved; how far each hand has left the clip
+		Follow<float> Base, YawLag, Dip, Gaze, GazeUp;
 		float HipsWay = 0, Level = 1, Short = 0, Life = 0, Sway = 0;
 		std::array<Quat, Keys> Extra;
 		std::array<std::array<Place, 2>, 2> ClipFeet;  // left, right: foot and ball

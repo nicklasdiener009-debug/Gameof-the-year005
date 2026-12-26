@@ -315,9 +315,9 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
         ),
         (Gear { gear: [1, 2, 3, 0] }, Reliable, vec![33, 1, 2, 3, 0]),
         (
-            Pieces { list: vec![PieceSeen { item: ItemId(3), maker: TeamId(2), left: 30 }] },
+            Pieces { list: vec![Piece { item: ItemId(3), maker: TeamId(2), left: 30, parts: 9 }] },
             Reliable,
-            vec![43, 1, 3, 2, 30],
+            vec![43, 1, 3, 2, 158, 36],
         ),
         (
             Mates { list: vec![crate::Mate { player: PlayerId(1), name: "a".into(), x: 1, z: -1, turn: 2 }] },
@@ -449,6 +449,34 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             },
             Reliable,
             vec![55, 1, 1, 1, 97, 1, 0, 1, 1, 1, 1, 1, 2, 3, 1, 4, 172, 2, 0, 0, 0, 2, 10, 7],
+        ),
+        (
+            RaidSight {
+                sight: Some(crate::RaidSight {
+                    ends: 300,
+                    foes: vec!["a".into()],
+                    attack: Some(RaidAttack {
+                        land: Some(Pos::new(1, -1, 2)),
+                        inside: true,
+                        fell: false,
+                        full: false,
+                        from: 5,
+                        sack: 6,
+                        most: 7,
+                        pulled: Some(300),
+                        carries: Some(ItemId(3)),
+                    }),
+                    raided: true,
+                    stolen: Some(ItemId(4)),
+                    lying: vec![(Pos::new(1, -1, 2), 9)],
+                    walls: vec![(EntityId(7), 80)],
+                }),
+            },
+            Reliable,
+            vec![
+                56, 1, 172, 2, 1, 1, 97, 1, 1, 2, 1, 4, 1, 0, 0, 5, 6, 7, 1, 172, 2, 1, 3, 1, 1, 4, 1, 2, 1, 4, 9, 1,
+                7, 80,
+            ],
         ),
         (
             Outlines {

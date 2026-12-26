@@ -135,7 +135,7 @@ fn two_players_loot_the_extraction_map_and_get_out() {
     }
 
     // Each to the chest that is nearest on foot and still free.
-    let chests: Vec<_> = w.chests().map(|(id, spot, stack)| (id, spot.pos, stack)).collect();
+    let chests: Vec<_> = w.chests(players[0], u64::MAX).map(|(id, spot, stack)| (id, spot.pos, stack)).collect();
     let (mut ways, mut mine) = (vec![], vec![]);
     for &player in &players {
         let free =

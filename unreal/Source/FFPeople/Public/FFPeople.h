@@ -1,9 +1,12 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include <vector>
+
 #include "FFPeople.generated.h"
 
 class UCameraComponent;
+class UMaterialInterface;
 class USkeletalMesh;
 class USkeletalMeshComponent;
 class UStaticMesh;
@@ -12,6 +15,11 @@ class UPointLightComponent;
 class UFFLinkSubsystem;
 struct FfBody;
 struct FfFrame;
+namespace FFPerson
+{
+	struct Fighting;
+	struct Place;
+}
 
 /// Everybody who isn't fighting, and the own player's arms. Make/people.py makes what it draws with.
 /// It decides nothing: where people are and what they do comes from the library.
@@ -55,8 +63,19 @@ private:
 	void Leave(FPerson& One);
 	/// The mesh of a weapon as the fight rules count them, or null for fists.
 	UStaticMesh* Weapon(uint32 Which) const;
+	/// Puts the weapon of somebody who fights into the hand, of what it is made: its metal, its length, and in `Extra` the
+	/// shield, the arrow on the string or the fitting. `Bones` are those of the body.
+	void Arm(UStaticMeshComponent* Tool, UStaticMeshComponent* Extra, const FFPerson::Fighting& Is, const std::vector<FFPerson::Place>& Bones);
+	/// What the metal of a weapon looks like, FfSword.made; 0 is as the mesh has it.
+	void Paint(UStaticMeshComponent* Tool, uint32 Metal);
 	/// The team's cloth, and the armour that somebody who fights wears.
 	void Dress(FPerson& One, const FfBody& Is, const uint32 (*Wears)[3], bool bNear);
+	/// The body with its cap or without it, and the colours of skin and clothes.
+	void Undress(FPerson& One, uint32 Look, bool bHeadwear, bool bSoft = false);
+	/// A piece of `Folk`, or none, in a dye.
+	void Wear(USkeletalMeshComponent* Piece, int32 Which, uint32 Dye);
+	/// Hat, cape, skirt and so on, in their dyes.
+	void DressVillager(FPerson& One, const FfBody& Is);
 	/// Skin and clothes as somebody chose them, `FfBody.look`.
 	void Tone(USkeletalMeshComponent* Body, uint32 Look);
 	void Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float Time);
@@ -66,26 +85,41 @@ private:
 	/// Near, farther, far.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Meshes;
 	UPROPERTY() TObjectPtr<UStaticMesh> Hammer;
-	/// Longsword, axe, mace, dagger.
+	/// Longsword, axe, mace, dagger, none for fists, bow, the sword beside a shield, gale, frost and ember staff.
 	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Weapons;
+	/// Counterweight, heavy, broad.
+	UPROPERTY() TArray<TObjectPtr<UStaticMesh>> Fittings;
+	UPROPERTY() TObjectPtr<UStaticMesh> Shield;
+	UPROPERTY() TObjectPtr<UStaticMesh> Arrow;
+	/// Takes the colour of a metal. Null when the pack is older.
+	UPROPERTY() TObjectPtr<UMaterialInterface> Metals;
 	/// The team's cloth: the kerchief of work clothes, and on the left hip over armour.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Sashes;
 	UPROPERTY() TObjectPtr<USkeletalMesh> Kerchief;
 	UPROPERTY() TObjectPtr<USkeletalMesh> HipCloth;
-	/// The near body without its cap, for those who wear something on the head; or null.
-	UPROPERTY() TObjectPtr<USkeletalMesh> Bare;
+	/// The bodies without their cap, for those who wear something on the head; or null.
+	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Bares;
+	/// The near body of villagers with the other face; or null.
+	UPROPERTY() TObjectPtr<USkeletalMesh> Soft;
+	/// What villagers wear, in the order of `FFVillage::Folk`; null when the pack has none.
+	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Folk;
 	/// The clockwork guard of a ruin, one body at every distance; or null.
 	UPROPERTY() TObjectPtr<USkeletalMesh> Guard;
 	/// Padded, riveted and plate, each for head, body and limbs; and what each body has on, three a body.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMesh>> Armour;
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Worn;
+	/// The beard of each body, hidden for most.
+	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Beards;
 	/// By item, as far as somebody held it. Null when the pack has none.
 	UPROPERTY() TMap<int32, TObjectPtr<UStaticMesh>> Held;
 	/// Bodies with what they hold in the right hand; those that nobody uses are hidden.
 	UPROPERTY() TArray<TObjectPtr<USkeletalMeshComponent>> Bodies;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Tools;
+	/// One a body, see Arm.
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Extras;
 	UPROPERTY() TObjectPtr<USkeletalMeshComponent> Arms;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> ArmsTool;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> ArmsExtra;
 	/// The gleam of a stolen key part: whoever carries one is seen from afar, also in the dark.
 	UPROPERTY() TObjectPtr<UPointLightComponent> Gleam;
 	TWeakObjectPtr<UCameraComponent> Eyes;
