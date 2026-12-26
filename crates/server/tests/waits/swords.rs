@@ -251,7 +251,7 @@ fn two_fight_with_what_they_have_made() {
         assert_eq!(one.raw.answer(after), Some(Answer::Done {}));
         assert_eq!(gear(one), Some([weapon | FINE, parts.head << 4, parts.grip << 4, parts.fitting << 4]));
         let world = &s.server().game().world;
-        let [piece] = world.pieces(one.raw.id) else { panic!() };
+        let [piece] = world.pieces(one.id) else { panic!() };
         let plain = ff_combat::full_wear(world.content(), piece.item, parts);
         assert_eq!(piece.left, if work[0] == 0 { plain } else { plain * 14 / 10 });
     }

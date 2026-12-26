@@ -611,8 +611,9 @@ impl Client {
     /// What mending the own piece of these goods costs that is in use. `None` when there is nothing to mend.
     pub fn mend_cost(&self, item: ItemId) -> Option<Vec<(ItemId, u32)>> {
         let gear = Gear::from_bytes(self.view.gear).unwrap_or_default();
-        let armour =
-            ff_combat::armour_of(&self.view.content, item).map(|(part, _)| ff_combat::line_of(gear.armour[part]));
+        let armour = ff_combat::armour_of(&self.view.content, item).map(|(part, make)| (gear.armour[part], make));
+        let armour = armour.filter(|(worn, make)| ff_combat::make_of(*worn) == *make);
+        let armour = armour.map(|(worn, _)| ff_combat::line_of(worn));
         let weapon = gear.fine && ff_combat::weapon_of(&self.view.content, item) == Some(gear.weapon);
         let used = armour.or(weapon.then_some(gear.parts.packed()));
         let held = |p: &&Piece| Some(p.parts) == used;

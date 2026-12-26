@@ -110,7 +110,11 @@ impl Player {
                 p.frame(vec![Event::Key { key: Key::Space, physical_key: None, pressed, repeat: false, modifiers }]);
             }
         };
-        let wait = |p: &mut Self, seconds: f64| (0..(seconds * 60.0) as usize).for_each(|_| drop(p.frame(vec![])));
+        let wait = |p: &mut Self, seconds: f64| {
+            for _ in 0..(seconds * 60.0) as usize {
+                p.frame(vec![]);
+            }
+        };
         wait(self, heat * 2.5 - 0.1);
         press(self);
         wait(self, 1.05 + late);

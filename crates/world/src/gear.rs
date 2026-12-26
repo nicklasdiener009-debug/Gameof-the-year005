@@ -132,7 +132,9 @@ impl World {
         let pieces = self.pieces(who.id);
         // the one that is worn or held, else the most worn of its kind
         let gear = self.fights.gear(who.id);
-        let armour = armour_of(&self.content, item).map(|(part, _)| line_of(gear.armour[part]));
+        let armour = armour_of(&self.content, item)
+            .filter(|(part, make)| make_of(gear.armour[*part]) == *make)
+            .map(|(part, _)| line_of(gear.armour[part]));
         let weapon = gear.fine && weapon_of(&self.content, item) == Some(gear.weapon);
         let held = armour.or(weapon.then_some(gear.parts.packed())).and_then(|parts| in_use(pieces, item, parts));
         let worst = (0..pieces.len()).filter(|n| pieces[*n].item == item).min_by_key(|n| pieces[*n].left);
@@ -278,7 +280,9 @@ impl World {
                 if make {
                     return Err(Refusal::NotEnoughItems {});
                 }
-                gear.armour[part] = 0;
+                // out on an expedition goods from the bag do too, and those have no lining
+                let plain = item.is_some_and(|item| have(item, 0));
+                gear.armour[part] = if plain { worn_as(make_of(gear.armour[part]), 0) } else { 0 };
             }
         }
         let made = fine_item(gear.weapon).and_then(|name| self.content.find_item(name));
