@@ -38,4 +38,6 @@
 
 **2026-12-23. Dark until the land is there.** At the start and after a crossing the view stays dark until the land and what stands on it have their real shapes and pictures, at most 20 s, and then gets light in 0.8 s; menus and the bar stay visible on top. Before, white hills and checkered ground were seen for about a second. Whoever films with a camera of its own is left alone. The engine's messages in the corner are off in the game.
 
+2026-12-26: A bot playing the whole game was caught for good in the fold of a gully on the real land: each step along one axis rose a few millimetres beside a steep drop, so the slope rule refused every way out. A body already standing on steep ground may now leave by ground that is gentle on one side. Walking is unchanged everywhere else. Animals use the same old rule in `crates/animals/src/gait.rs`, not changed here.
+
 2026-12-26. Gathering by hand works where the player looks: any tree of a sort that a resource names (`felled`) gives its item, without using the tree up, and an ore patch or grove is dug from anywhere on it (aim within 12 m of its middle, stand within 14 m). Before, only a 3 m spot worked and trees gave nothing.

@@ -29,7 +29,7 @@
 extern "C" {
 #endif
 
-#define FF_CLIENT_VERSION 2
+#define FF_CLIENT_VERSION 3
 
 typedef struct FfClient FfClient;
 
@@ -447,6 +447,9 @@ typedef struct FfSword {
     uint32_t weapon;    /* 0 longsword, 1 axe, 2 mace, 3 dagger, 4 fists, 5 bow, 6 sword and shield,
                          * 7 gale, 8 frost, 9 ember staff */
     uint32_t armour[3]; /* head, body, limbs: 0 work clothes, 1 padded, 2 riveted, 3 plate */
+    uint32_t made[3];   /* what the weapon is put together from. The metal of its head, or of a bow its limbs: 0 steel, 1 oak,
+                         * 2 iron, 3 bronze, 4 crucible steel, 5 damask, 6 sky steel. The grip: 0 plain, 1 bound with
+                         * leather, 2 long, 3 short. The fitting: 0 none, 1 counterweight, 2 heavy collar, 3 broad guard */
 } FfSword;
 
 enum {
@@ -1016,7 +1019,8 @@ enum { FF_USE_NOTHING = 0, FF_USE_OPEN = 1, FF_USE_GATHER = 2, FF_USE_GET_ON = 3
        FF_USE_BEAT = 9, FF_USE_ROB = 10, FF_USE_REPAIR = 11, FF_USE_DECOY = 12, FF_USE_LEAVE = 13,
        FF_USE_LOOT = 14, FF_USE_TAKE = 15,
        FF_USE_FETCH = 16, /* with something in hand: take what it still needs out of this chest */
-       FF_USE_CLIMB = 17 /* over another team's wall, with the hook in the bag */ };
+       FF_USE_CLIMB = 17, /* over another team's wall, with the hook in the bag */
+       FF_USE_QUENCH = 18 /* cold water on the hot rock behind a Fire Stack */ };
 
 typedef struct FfHands {
     uint32_t size;

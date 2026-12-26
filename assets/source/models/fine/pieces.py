@@ -228,9 +228,45 @@ def _clock(part):
 CLOCK = [f"great_clock_{p}" for p in ("ruin", "dials", "foundations", "hall", "windows", "bells", "heavens")]
 
 
+def fire_stack():
+    """Logs laid crosswise and burning, with a drystone back towards the rock and two buckets of water beside it."""
+    import math
+    import random
+    from kit import box, lathe, rod, turned
+    d = random.Random(11)
+    for layer in range(4):          # crossed logs, charred on top
+        for k in range(4 - layer // 2):
+            off, z = (k - 1.5 + layer // 2 * .5) * .24, .10 + layer * .17
+            wood = "oak_dark" if layer > 1 else "oak"
+            ends = ((-.52, off, z), (.52, off, z)) if layer % 2 else ((off, -.46, z), (off, .46, z))
+            rod(wood, *ends, .085, 9)
+    for k in range(22):             # embers between them and flames over them
+        a, r = d.uniform(0, 2 * math.pi), d.uniform(0, .34)
+        lathe("fire", [(0, -.05), (.05, 0), (.03, .09), (0, .16)], (r * math.cos(a), r * math.sin(a), .45 + d.uniform(0, .35)),
+              turned(d.random() * .5, d.random() * .5), sides=6)
+    for k in range(6):
+        box("stone_cut", (.30, .14, .20 + d.uniform(0, .16)), (-.75 + k * .30, .52, .14), edge=.02)
+    for x in (-.82, .82):           # the buckets
+        lathe("oak", [(.10, 0), (.14, .30), (.125, .30), (.09, .03), (0, .03)], (x, -.40, 0), sides=14)
+        lathe("iron_forged", [(.118, .07), (.128, .07), (.132, .10), (.122, .10), (.118, .07)], (x, -.40, 0), sides=14)
+        lathe("iron_forged", [(.138, .23), (.148, .23), (.150, .26), (.140, .26), (.138, .23)], (x, -.40, 0), sides=14)
+        lathe("liquid", [(0, .26), (.13, .26), (0, .265)], (x, -.40, 0), sides=14)
+
+
+def sounding_stake():
+    """An iron-shod stake with a small bell on a bent spring, which rings when the stake is struck."""
+    from kit import lathe, rod, sweep
+    rod("oak", (0, 0, 0), (0, 0, 1.25), .045, 8)
+    lathe("iron_forged", [(.050, 1.18), (.062, 1.20), (.062, 1.30), (.045, 1.32), (0, 1.32)], (0, 0, 0), sides=10)
+    lathe("iron_forged", [(.050, 0), (.056, .02), (.056, .16), (.046, .18)], (0, 0, 0), sides=10)
+    sweep("steel", [(0, 0, 1.20), (.05, 0, 1.40), (.10, 0, 1.44), (.13, 0, 1.38)], .007)
+    lathe("brass", [(.055, 0), (.045, .012), (.034, .06), (.012, .08), (0, .082)], (.13, 0, 1.29), sides=16)
+
+
 PIECES = {
     **{name: _clock(name.removeprefix("great_clock_")) for name in CLOCK},
     "rail_track": rail_track, "stock_pen": lambda: importlib.import_module("stock_pen.body").make(),
+    "fire_stack": fire_stack, "sounding_stake": sounding_stake,
     "stone_belt_wall": _wall_belt_stone, "timber_belt_wall": _wall_belt_timber,
     "stone_belt_floor": lambda: _floor(True), "plank_belt_floor": lambda: _floor(False),
     "bound_wall": bound_wall, "gravel_path": gravel_path,

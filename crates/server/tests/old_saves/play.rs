@@ -793,6 +793,9 @@ pub fn woods(content: Content) -> Script {
     s.game = Game::from_sections(s.content.clone(), s.map.clone(), s.game.sections()).unwrap();
     s.act(ada, PlayerCommand::Chop { at: feet[0] });
     s.run(5 * STEPS_PER_SECOND);
+    let recipe = s.recipe("plank");
+    s.act(ada, PlayerCommand::CraftByHand { recipe, times: 1 });
+    s.run(20 * STEPS_PER_SECOND);
     s.act(ada, PlayerCommand::Chop { at: feet[1] });
     s.run(100);
     assert_eq!(s.game.world.felled_around(here, 5000).count(), 1);

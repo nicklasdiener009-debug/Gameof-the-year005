@@ -9,12 +9,11 @@ use crate::commands::Who;
 use crate::gear::Piece;
 use crate::guards::is_guard;
 use crate::spells::{Cast, MOST_SPELLS};
-use crate::strays::is_stray;
 use crate::watch::is_watch;
 use crate::{LoadError, World};
 use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
-use ff_combat::{Field, Fight, Fighter, Gear, Input, Rules, What, MOST_FIGHTERS, PARTS_OF_BODY};
+use ff_combat::{Field, Fight, Fighter, Gear, Input, Rules, What, FISTS, MOST_FIGHTERS, PARTS_OF_BODY};
 use ff_content::{Content, ItemId, Treatment};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -168,7 +167,12 @@ impl Fights {
     }
     /// What this player fights with and wears.
     pub fn gear(&self, player: PlayerId) -> Gear {
-        self.gear.get(&player).copied().unwrap_or_default()
+        self.gear.get(&player).copied().unwrap_or(self.nothing_on(player))
+    }
+    /// What somebody has who has put nothing on: bare hands, or in a world where plain weapons are free a longsword.
+    /// Guards are given theirs and always have the longsword.
+    pub(crate) fn nothing_on(&self, id: PlayerId) -> Gear {
+        Gear { weapon: if self.rules.weapons_are_made && !is_guard(id) { FISTS } else { 0 }, ..Gear::default() }
     }
     /// Has this player a sword in the hand?
     pub fn is_armed(&self, player: PlayerId) -> bool {
@@ -445,7 +449,10 @@ impl Fights {
         let kinds: BTreeSet<ItemId> = crate::gear::kinds(content).collect();
         let few = |list: &[Piece], item| list.iter().filter(|p| p.item == item).count() <= crate::gear::MOST_OF_A_KIND;
         let good = |list: &Vec<Piece>| {
-            !list.is_empty() && list.iter().all(|p| kinds.contains(&p.item) && p.left > 0 && few(list, p.item))
+            !list.is_empty()
+                && list.iter().all(|p| {
+                    kinds.contains(&p.item) && p.left > 0 && crate::gear::has_parts(content, p) && few(list, p.item)
+                })
         };
         (!self.pieces.is_empty() && self.pieces.values().all(good)).then_some(()).ok_or(Bad::Value)
     }
@@ -454,17 +461,31 @@ impl Fights {
     pub(crate) fn read_gear(&mut self, r: &mut Reader) -> Result<(), Bad> {
         let list: Vec<(PlayerId, [u8; 4])> = Wire::get(r)?;
         for (id, bytes) in list {
-            let gear = Gear::from_bytes(bytes).filter(|g| *g != Gear::default()).ok_or(Bad::Value)?;
+            let mut gear = Gear::from_bytes(bytes).ok_or(Bad::Value)?;
+            // in a save from when plain weapons were free somebody may have one
+            if self.rules.weapons_are_made && !gear.fine && !is_guard(id) && !is_watch(id) {
+                gear.weapon = FISTS;
+            }
             if self.gear.insert(id, gear).is_some() {
                 return Err(Bad::Value);
             }
         }
-        for g in &mut self.groups {
+        let mut all = std::mem::take(&mut self.gear);
+        all.retain(|id, gear| *gear != self.nothing_on(*id));
+        self.gear = all;
+        self.arm_all();
+        Ok(())
+    }
+
+    /// Puts into every hand in a fight what its owner has.
+    fn arm_all(&mut self) {
+        let mut groups = std::mem::take(&mut self.groups);
+        for g in &mut groups {
             for (i, id) in g.who.iter().enumerate() {
-                g.fight.arm(i, self.gear.get(id).copied().unwrap_or_default());
+                g.fight.arm(i, self.gear(*id));
             }
         }
-        Ok(())
+        self.groups = groups;
     }
 
     /// Bytes may come from a damaged file: they are checked and never cause a panic. `step` is the world's.
@@ -505,6 +526,8 @@ impl Fights {
         };
         let longest = step.saturating_add(3600 * STEPS_PER_SECOND);
         let good = new.hurt.values().all(possible) && new.fallen.values().all(|until| *until <= longest);
+        // what they have comes with another section, which is left out when it is empty
+        new.arm_all();
         good.then_some(new).ok_or(Bad::Value)
     }
 
@@ -547,7 +570,6 @@ impl World {
         let ids = players.map(|(id, _)| id).chain(self.guards().map(|(id, ..)| id)).chain(draws);
         let bodies: BTreeMap<PlayerId, Body> = ids.filter_map(|id| Some((id, self.body_of(id)?))).collect();
         self.fights.look_around(self.step, &bodies, draws);
-        self.sweep_strays();
     }
 
     pub(crate) fn draw(&mut self, who: Who) -> Result<(), Refusal> {
@@ -773,8 +795,8 @@ impl World {
         }
     }
 
-    /// Does a blade of `by` take life from `who`? Outside of raids and expeditions no player takes any
-    /// from another at home, except where the content says so. The strays of the night do.
+    /// Does a blade of `by` take life from `who`? Outside of raids and expeditions nobody loses any, so nobody is killed
+    /// at the factory, except where the content says so.
     pub(crate) fn takes_life(&self, by: PlayerId, who: PlayerId) -> bool {
         if let Some(r) = self.round() {
             // whoever is out of the round harms nobody in it, also with an arrow still in the air
@@ -783,9 +805,6 @@ impl World {
         }
         if is_watch(by) || is_watch(who) {
             return self.watch_against(by, who) || self.watch_against(who, by);
-        }
-        if is_stray(by) || is_stray(who) {
-            return !(is_guard(by) && is_guard(who));
         }
         let sparring = is_guard(by) || is_guard(who);
         by != who && !sparring && (self.number("fight_wounds_at_home", 0) > 0 || self.may_hurt(by, who))
@@ -839,9 +858,6 @@ impl World {
             self.fights.hurt.remove(&id);
             self.fights.wishes.remove(&id);
             self.fights.take_out(id);
-            if is_stray(id) {
-                self.fights.forget(id);
-            }
             let Some(team) = self.players.get(id).map(|p| p.team) else { continue };
             self.players.carry_to(id, self.map.start(team));
             self.stand_free(id);
@@ -880,14 +896,6 @@ impl Fights {
         } else {
             self.hurt.insert(id, new);
         }
-    }
-
-    /// Somebody who has just drawn a sword has only so much of their life.
-    pub(crate) fn wear_down(&mut self, id: PlayerId, pct: u64, step: u64) {
-        let Some(f) = self.fighter(id) else { return };
-        let life = (f.life * pct.clamp(1, 100) as i64 / 100).max(1);
-        let worn = Hurt { life, parts: f.health.to_vec(), since: step };
-        self.set_hurt(id, worn);
     }
 
     /// Remembers how somebody is after a blow.

@@ -29,6 +29,9 @@ namespace
 	/// From the guard to the tip, in cm, as content/source/fights.json has the weapons: longsword, axe, mace, dagger, fists, bow, shield.
 	constexpr double Lengths[] = {95.0, 80.0, 70.0, 42.0, 15.0, 0.0, 75.0};
 
+	/// The same for one that is made with a long shaft or a short grip.
+	double Length(const FfSword& Is) { return Lengths[Is.weapon] * (Is.made[1] == 2 ? 1.12 : Is.made[1] == 3 ? 0.88 : 1.0); }
+
 	bool Swings(const FfSword& Is) { return Is.weapon < UE_ARRAY_COUNT(Lengths) && Lengths[Is.weapon] > 0.0; }
 
 	/// The guard of the weapon and its way, as the fight rules have the arms: see ff-combat, and FFDoings.h of FFPeople.
@@ -260,7 +263,7 @@ void AFFBlows::Follow(const FfFights& Fights, float Time)
 		}
 		FVector Guard, Way;
 		Hold(Is, Guard, Way);
-		const FVector Tip = Guard + Way * Lengths[Is.weapon];
+		const FVector Tip = Guard + Way * Length(Is);
 		if (Is.doing == FF_STRIKES && Before == FF_WINDS_UP && !Is.own && Bits.Num() + 6 < Most)
 		{
 			for (const FVector& Out : {FVector::UpVector, FVector::RightVector, FVector::ForwardVector})
@@ -284,7 +287,7 @@ void AFFBlows::Follow(const FfFights& Fights, float Time)
 			{
 				Blade.Past.RemoveAt(0);
 			}
-			Blade.Past.Add({Tip, Guard + Way * Lengths[Is.weapon] * 0.62});
+			Blade.Past.Add({Tip, Guard + Way * Length(Is) * 0.62});
 		}
 		// Slow parts of a strike leave nothing behind: only what really cuts through the air.
 		for (int32 I = 1; I < Blade.Past.Num(); ++I)

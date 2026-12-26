@@ -45,9 +45,9 @@ mod sparring;
 mod spells;
 mod spoils;
 mod state;
-mod strays;
 mod tend;
 mod travel;
+mod veins;
 mod village;
 mod walls;
 mod watch;
@@ -119,6 +119,8 @@ pub struct World {
     /// Chests at places that were taken from.
     emptied: caches::Emptied,
     woods: woods::Woods,
+    /// Fires and stakes at veins, and the hearts that were found.
+    veins: veins::Veins,
     /// None for a content that the market's tuning doesn't fit.
     market: Option<ff_economy::Market>,
     crests: BTreeMap<TeamId, u8>,
@@ -139,8 +141,6 @@ pub struct World {
     expedition: Option<round::Expedition>,
     /// Guards to practise with, where the map has a spot for one.
     sparring: BTreeMap<PlayerId, ff_base::Pos>,
-    /// The stray that comes just now, while it draws its sword. Not part of the state.
-    stray_comes: Option<(PlayerId, ff_base::Pos, u16)>,
     /// Only those that are not how everybody starts.
     looks: BTreeMap<PlayerId, Look>,
     travel: Option<travel::Travel>,
@@ -205,12 +205,12 @@ impl World {
             villages: Default::default(),
             expedition: None,
             sparring,
-            stray_comes: None,
             looks: BTreeMap::new(),
             travel: None,
             marks: BTreeMap::new(),
             emptied: BTreeMap::new(),
             woods: Default::default(),
+            veins: Default::default(),
             balance: BTreeMap::new(),
             left: BTreeMap::new(),
             events: vec![],
@@ -277,6 +277,7 @@ impl World {
         self.step += 1;
         self.find_places();
         self.open_caches();
+        self.work_veins();
         let stays = self.number("away_body_seconds", 300) * STEPS_PER_SECOND;
         let long_gone = self.left.iter().filter(|(_, left)| self.step >= **left + stays).map(|(player, _)| *player);
         let going: Vec<PlayerId> = long_gone.filter(|player| !self.body_has_to_stay(*player)).collect();

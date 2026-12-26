@@ -74,6 +74,7 @@ impl Doing {
             | SetPart { machine: entity, .. }
             | OfferTrade { yard: entity, .. }
             | RobCart { cart: entity }
+            | Quench { fire: entity }
             | RobStore { store: entity } => (Self::Working {}, Some(entity)),
             Mine { .. } | Chop { .. } => (Self::Gathering {}, None),
             CraftByHand { .. } => (Self::Crafting {}, None),
@@ -102,6 +103,7 @@ impl Doing {
             | Sheathe {}
             | Equip { .. }
             | Mend { .. }
+            | Forge { .. }
             | Fight { .. } => return None,
             // No world carries these out yet. What they look like comes with the raids.
             SignUp { .. }
