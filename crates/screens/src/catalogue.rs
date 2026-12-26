@@ -57,6 +57,9 @@ pub struct Recipe {
     pub by_hand: bool,
     #[serde(default)]
     pub alternate: bool,
+    /// Made by hand only near this machine.
+    #[serde(default)]
+    pub hand_at: Option<String>,
 }
 
 impl Recipe {
@@ -533,6 +536,11 @@ impl Catalogue {
                 .collect(),
             ..Self::default()
         };
+        // Where benches are switched off, everything made by hand is made anywhere.
+        let numbers = list::<Number>(files, "balance").unwrap_or_default();
+        if !numbers.iter().any(|(id, n)| id == "craft_at_bench" && n.value != 0.0) {
+            all.recipes.values_mut().for_each(|r| r.hand_at = None);
+        }
         let extra = |name: &str| files.get(name).map(|bytes| read(name, bytes)).transpose();
         let parts = "extra/machine_parts.json";
         if let Some(mut file) = extra(parts)? {

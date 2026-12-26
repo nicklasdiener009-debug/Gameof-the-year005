@@ -132,3 +132,5 @@ The server refuses what no choice gives. The page shows head and shoulders large
 head with it. Beards are for the three male faces; hair is free for all. The build changes only the width, by 5 or 6 %, and
 goes back to the usual one in a fight, because the rules say where a weapon is. A braid becomes a knot under body armour, and
 an iron helmet hides hair and beard. Dyes are now laid over grey instead of beige: blue was far brighter than its button.
+
+**2026-12-26, a wolf of its own.** The wolf is made like the other animals (`beast_wolf.glb` in the pack `people-1`): longer in the leg than the dog, with a ruff of carved locks, pale cheeks and legs, a dark back and yellow eyes. It carries its tail low, never wags it, and does not graze while it stands. Hounds are the dog of the kennel.

@@ -11,6 +11,7 @@
 //! The pieces a player has on cross to other worlds with them (`carried.rs`). On an expedition nothing new is made
 //! into a piece: what lies in the pocket can be worn, and comes home or is lost like all other goods.
 
+use crate::beasts::is_beast;
 use crate::commands::Who;
 use crate::guards::is_guard;
 use crate::strays::is_stray;
@@ -355,8 +356,8 @@ impl World {
         if is_stray(who) {
             return self.stray_leaves(by);
         }
-        // A guard owns nothing. What a visitor from another world took would be nobody's once they are home.
-        if by == who || by == PlayerId(0) || is_guard(by) || self.is_guest(by) {
+        // A guard owns nothing, nor does a beast. What a visitor from another world took would be nobody's once they are home.
+        if by == who || by == PlayerId(0) || is_guard(by) || is_beast(by) || self.is_guest(by) {
             return;
         }
         for (item, parts) in self.has_on(who) {

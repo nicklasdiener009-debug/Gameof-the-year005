@@ -26,6 +26,9 @@ pub const LONGEST_NAME: usize = 24;
 pub const BASE_GUARDS: u32 = 3 << 30;
 /// From here up to `BASE_GUARDS` are the strays: clockwork guards that walk the home world at night.
 pub const STRAYS: u32 = 5 << 29;
+/// Who struck or came, when it was a wild beast: this plus its kind (1 a boar, 3 a wolf).
+pub const BEASTS: u32 = 1 << 30;
+
 /// On an expedition wagons are numbered from here on, 16 apart. The numbers after a wagon's own are its crates.
 pub const WAGONS: u32 = 1 << 20;
 pub const MOST_WAGONS: u32 = 16;

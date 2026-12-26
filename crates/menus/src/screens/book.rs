@@ -150,7 +150,10 @@ fn way(ui: &mut Ui, kit: &Kit, r: &Value) -> Option<String> {
 
     let mut places: Vec<String> = list(&r["machines"]).iter().map(|m| kit.words.name("machine", text_of(m))).collect();
     if yes(&r["by_hand"]) {
-        places.push(kit.say("book.hand"));
+        places.push(match r["hand_at"].as_str() {
+            Some(bench) => kit.words.with("book.hand_at", &[("bench", &kit.words.name("machine", bench))]),
+            None => kit.say("book.hand"),
+        });
     }
     let seconds = kit.words.with("bag.seconds", &[("n", &kit.words.number(num(&r["seconds"]), 1))]);
     let under = if yes(&r["locked"]) { kit.say("book.locked") } else { seconds };

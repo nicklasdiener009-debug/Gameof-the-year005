@@ -207,6 +207,11 @@ impl Raids {
         }
     }
 
+    /// The tool that this raider is at work on.
+    pub fn beating(&self, player: PlayerId) -> Option<EntityId> {
+        self.raids.values().find_map(|r| r.visitors.get(&player)?.beating.as_ref().map(|w| w.on))
+    }
+
     /// False while raiders have beaten this tool. After the raid all work again.
     pub fn works(&self, now: u64, tool: EntityId) -> bool {
         self.raids.values().all(|r| r.works(now, tool))

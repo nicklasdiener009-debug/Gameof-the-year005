@@ -74,6 +74,7 @@ fn content() -> Done<Content> {
         outputs,
         ticks: 1,
         by_hand: true,
+        hand_at: None,
         power_w: None,
     };
     let mut more: Vec<Recipe> = vec![];
