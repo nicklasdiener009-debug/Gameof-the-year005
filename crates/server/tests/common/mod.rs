@@ -240,6 +240,11 @@ impl Stage {
             // In real time as the program does it: a slow disk must not hold up the bodies. On the game's clock
             // everything of a step leaves in it.
             if self.near.is_none() { server.step_ahead() } else { server.step() }.unwrap();
+            // The players hear of nothing that is not on disk yet, and the server may run 2 seconds ahead of it. Here
+            // it is never more than a tenth, or tests would see a slow disk and not the game.
+            if server.game().world.step().is_multiple_of(6) {
+                while !server.rest(Duration::from_secs(1)).unwrap() {}
+            }
             let world = &server.game().world;
             if world.step().is_multiple_of(ff_base::STEPS_PER_TICK) {
                 for site in (0..self.map.sites()).map(SiteId) {
