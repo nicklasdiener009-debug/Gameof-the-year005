@@ -5,6 +5,7 @@
 use crate::fine;
 use crate::kit::*;
 use crate::look::*;
+use crate::screens::picture;
 use crate::{Next, Play, Screen, Want, ESCAPE};
 use egui::{pos2, vec2, Align2, Key, Rect, Sense, Ui};
 use serde_json::{json, Map, Value};
@@ -28,11 +29,8 @@ const fn range(name: &'static str, low: f64, high: f64, step: f64, unit: &'stati
     Knob { name, range: Some(Range { low, high, step, unit }) }
 }
 
-/// A range whose numbers have names: the word for 2 is this and ".2".
-const QUALITY: &str = "settings.quality";
-
 /// The headlines on the left with what stands under them.
-const KNOBS: [(&str, &[Knob]); 4] = [
+const KNOBS: [(&str, &[Knob]); 3] = [
     (
         "settings.look",
         &[
@@ -53,16 +51,6 @@ const KNOBS: [(&str, &[Knob]); 4] = [
             range("voices", 0.0, 100.0, 5.0, "settings.percent"),
             Knob { name: "voice_others", range: None },
             range("subtitles", 0.0, 1.0, 1.0, "settings.on_off"),
-        ],
-    ),
-    (
-        "settings.picture",
-        // -1 is what the game came with.
-        &[
-            range("quality", -1.0, 2.0, 1.0, QUALITY),
-            Knob { name: "fullscreen", range: None },
-            range("brightness", 50.0, 150.0, 5.0, "settings.percent"),
-            range("colour_blind", 0.0, 3.0, 1.0, "settings.colours"),
         ],
     ),
     (
@@ -170,6 +158,10 @@ pub fn show(
     if ui.data(|d| d.get_temp(open)) == Some(true) {
         return credits(ui, kit, open);
     }
+    let graphics = egui::Id::unique("graphics");
+    if ui.data(|d| d.get_temp(graphics)) == Some(true) {
+        return picture::show(ui, kit, values, graphics);
+    }
     let w = kit.window(ui, &kit.say("settings.title"), vec2(1040.0, 690.0));
     let mut room = w.room;
     // Three columns, so that nothing to set is below the edge: looks and picture, sound, keys.
@@ -183,7 +175,13 @@ pub fn show(
     left.min.x += 24.0;
     let mut next = if w.closed { Next::Close } else { Next::Stay };
     scrolled(ui, first, "knobs", |ui| {
-        for group in [0, 2, 3] {
+        if picture::has(values) {
+            if kit.button(ui, &kit.say("settings.graphics"), Kind::Plain, true, vec2(190.0, 34.0)).clicked() {
+                ui.data_mut(|d| d.insert_temp(graphics, true));
+            }
+            ui.add_space(6.0);
+        }
+        for group in [0, 2] {
             knob_group(ui, kit, &KNOBS[group], values, &mut next);
         }
     });

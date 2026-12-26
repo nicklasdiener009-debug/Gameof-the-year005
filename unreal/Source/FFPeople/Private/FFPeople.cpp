@@ -877,18 +877,18 @@ void AFFPeople::Draw(const UFFLinkSubsystem& Link, const FfFrame& Frame, float T
 			if (One.Wears)
 			{
 				What.Talks = In->Beside.FindOrAdd(Is.player).Talks;
-				FVector Eyes = From;
+				FVector Watcher = From;
 				for (size_t I = 0; I < Frame.body_count; ++I)
 				{
 					const FVector Theirs = FFPlace::Vector(Frame.bodies[I].feet) + FVector(0.0, 0.0, 165.0);
-					Eyes = FVector::Dist(Theirs, At) < FVector::Dist(Eyes, At) ? Theirs : Eyes;
+					Watcher = FVector::Dist(Theirs, At) < FVector::Dist(Watcher, At) ? Theirs : Watcher;
 				}
 				// A little farther on the way out, or they would look away and back at the border.
-				One.bMeets = FVector::Dist2D(Eyes, At) < (One.bMeets ? 650.0 : 500.0) && FMath::Abs(Eyes.Z - At.Z) < 400.0;
+				One.bMeets = FVector::Dist2D(Watcher, At) < (One.bMeets ? 650.0 : 500.0) && FMath::Abs(Watcher.Z - At.Z) < 400.0;
 				What.bMeets = One.bMeets;
-				What.EyesX = Eyes.X / Metre;
-				What.EyesY = Eyes.Z / High;
-				What.EyesZ = Eyes.Y / Metre;
+				What.EyesX = Watcher.X / Metre;
+				What.EyesY = Watcher.Z / High;
+				What.EyesZ = Watcher.Y / Metre;
 			}
 			What.Yaw = Wrap(float(FMath::DegreesToRadians(90.0 - Yaw)));
 			What.Seconds = One.Waited;
