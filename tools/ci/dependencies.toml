@@ -16,7 +16,7 @@ terrain = ["base", "content", "api"]
 progress = ["base", "content", "api"]
 economy = ["base", "content", "api"]
 trips = ["base", "content", "api"]
-world = ["base", "content", "api", "factory", "building", "players", "combat", "raids", "expeditions", "animals", "terrain", "progress", "trips", "economy"]
+world = ["base", "content", "api", "factory", "building", "players", "combat", "raids", "expeditions", "animals", "terrain", "progress", "trips", "economy", "weather"]
 save = ["base"]
 # The own fighter travels whole, as the fight counts it.
 protocol = ["base", "content", "api", "combat"]
