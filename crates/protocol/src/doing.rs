@@ -136,6 +136,7 @@ impl Doing {
             // No world carries these out yet. What they look like comes with the raids.
             SignUp { .. }
             | CancelSignUp {}
+            | WakeAt { .. }
             | Damage { .. }
             | Steal { .. }
             | DropPart {}

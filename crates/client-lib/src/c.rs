@@ -750,6 +750,30 @@ pub unsafe extern "C" fn ff_empty_chests(client: *mut FfClient, at: *mut FfPos, 
     }
 }
 
+/// A tree or rock that is down, as in the header.
+#[repr(C)]
+pub struct FfFallen {
+    at: FfPos,
+    turn: f32,
+}
+
+/// # Safety
+/// See the header.
+#[no_mangle]
+pub unsafe extern "C" fn ff_fallen(client: *mut FfClient, list: *mut FfFallen, room: usize) -> usize {
+    // SAFETY: the caller passes a handle that is open, or null, and room for so many.
+    unsafe {
+        with(client, 0, |c| {
+            let fallen = c.client.fallen();
+            for (i, ((x, y, z), turn)) in fallen.iter().take(if list.is_null() { 0 } else { room }).enumerate() {
+                let at = FfPos::from(&ff_base::Pos::new(*x, *y, *z));
+                list.add(i).write(FfFallen { at, turn: f32::from(*turn) / 256.0 });
+            }
+            fallen.len()
+        })
+    }
+}
+
 /// # Safety
 /// See the header.
 #[no_mangle]

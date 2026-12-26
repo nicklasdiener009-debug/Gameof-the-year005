@@ -1101,6 +1101,68 @@ fn the_team_page_shows_who_is_here_and_lets_a_friend_in() {
     assert_eq!(members[1]["trades"], json!(["Porter", "Rider"]), "by their names");
 }
 
+/// Somebody on the ground, with two bedrolls to choose from.
+struct Down {
+    lies: bool,
+    chosen: Value,
+}
+
+impl Door for Down {
+    fn ask(&self, q: &Value) -> Value {
+        if q["ask"] != "fallen" || !self.lies {
+            return Value::Null;
+        }
+        let bed = |entity: u64, m: f64| json!({"entity": entity, "m": m, "eighth": 2});
+        json!({"lies_s": 8.0, "by": "stray", "chosen": self.chosen, "start": {"m": 210.0, "eighth": 0},
+            "beds": [bed(7, 12.0), bed(9, 80.0)]})
+    }
+    fn send(&mut self, w: &Value) -> Value {
+        assert_eq!(w["do"], "wake_at");
+        self.chosen = w["entity"].clone();
+        json!({})
+    }
+    fn fight(&mut self) -> Option<ff_menus::Fight> {
+        Some(ff_menus::Fight { lies: self.lies, gets_up_in: 7.2, ..Default::default() })
+    }
+}
+
+#[test]
+fn who_is_struck_down_chooses_where_to_wake() {
+    let mut door = Down { lies: false, chosen: json!(7) };
+    let mut menus = Menus::new(&Player::new().door);
+    let mut now = 0.0;
+    let mut frames = |menus: &mut Menus, door: &mut Down, events: Vec<Event>| {
+        for events in std::iter::once(events).chain((0..40).map(|_| vec![])) {
+            now += 1.0 / 60.0;
+            menus.frame(door, [1280, 720], now, events).textures.clear();
+        }
+    };
+    menus.open(Screen::Bag);
+    frames(&mut menus, &mut door, vec![]);
+    door.lies = true;
+    frames(&mut menus, &mut door, vec![]);
+    assert!(menus.is_open());
+    let mut click = |menus: &mut Menus, door: &mut Down, words: &str| {
+        let at = menus.place_of(words).unwrap_or_else(|| panic!("no {words}")).center();
+        for pressed in [true, false] {
+            let button = Event::PointerButton {
+                pos: at,
+                button: PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            frames(menus, door, vec![Event::PointerMoved(at), button]);
+        }
+    };
+    click(&mut menus, &mut door, "Where your team began");
+    assert_eq!(door.chosen, Value::Null);
+    click(&mut menus, &mut door, "Bedroll");
+    assert_eq!(door.chosen, 7);
+    door.lies = false;
+    click(&mut menus, &mut door, "Bedroll");
+    assert!(!menus.is_open(), "it goes when they stand again");
+}
+
 #[test]
 fn the_graphics_page_turns_one_thing_at_a_time() {
     let mut p = Player::new();
