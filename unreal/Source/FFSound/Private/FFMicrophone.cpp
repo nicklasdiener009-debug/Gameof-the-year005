@@ -1,6 +1,7 @@
 #include "FFMicrophone.h"
 
 #include "Async/Async.h"
+#include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 
 namespace
@@ -53,6 +54,10 @@ void FFFMicrophone::Want(bool bTalking)
 	}
 	Working = Async(EAsyncExecution::ThreadPool, [this, bWanted]
 	{
+#if PLATFORM_WINDOWS
+		// Its sound devices need this on every thread that touches them.
+		FPlatformMisc::CoInitialize(ECOMModel::Multithreaded);
+#endif
 		if (!bWanted)
 		{
 			Capture.StopStream();

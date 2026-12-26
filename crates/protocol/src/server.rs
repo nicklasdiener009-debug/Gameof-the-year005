@@ -166,7 +166,7 @@ messages! {
         /// The raid of the own team as this player sees it, whenever that changes, and `None` once it is over.
         56 RaidSight { sight: Option<RaidSight> } Reliable 2048;
         /// What somebody says, as in `ClientMessage::Voice`. `here`: on the same map, so `player` is one of
-        /// the bodies there. `name` comes with the first ones and then now and again, else it is empty.
+        /// the bodies there; else it is only a number to tell them apart by. `name` comes with the first ones and then now and again, else it is empty.
         60 Voice { player: PlayerId, here: bool, mate: bool, number: u16, name: String, sound: Vec<u8> } Lossy 320;
     }
 }

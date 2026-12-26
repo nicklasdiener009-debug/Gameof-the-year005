@@ -33,12 +33,13 @@ impl Throat {
 
     /// Whether they are in the middle of saying something.
     pub fn talks(&self) -> bool {
-        self.next.is_some()
+        self.next.is_some() || !self.waiting.is_empty()
     }
 
     pub fn came(&mut self, number: u16, sound: Vec<u8>) {
-        // Far behind or ahead of what is awaited: somebody who began anew.
-        if self.next.is_some_and(|next| ahead(next, number).unsigned_abs() > 64) {
+        // Far behind or ahead of the others: somebody who began anew. So all that wait lie close together,
+        // and it is clear which comes first.
+        if self.next.or_else(|| self.first()).is_some_and(|next| ahead(next, number).unsigned_abs() > 64) {
             self.waiting.clear();
             self.next = None;
         }

@@ -94,7 +94,10 @@ impl Decoder {
         // SAFETY: `at` has `long` bytes, or is null for a lost piece, and `out` has room for a piece.
         let made = unsafe { opus_decode_float(self.0, at, long, out.as_mut_ptr(), PIECE as i32, before) };
         let good = made == PIECE as i32 && out.iter().all(|x| x.is_finite());
-        if !good {
+        if good {
+            // Whoever wants to hurt ears could make it any size.
+            out.iter_mut().for_each(|x| *x = x.clamp(-1.0, 1.0));
+        } else {
             out.fill(0.0);
         }
         good

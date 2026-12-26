@@ -72,7 +72,9 @@ impl Voices {
             self.speakers.retain(|s| s.name != name && !s.is(player, here, mate));
             who.name = name;
         }
-        let muted = self.muted.contains(&who.name);
+        // Somebody unknown may be one of those who are muted, until the name is told.
+        let unsure = who.name.is_empty() && !self.muted.is_empty();
+        let muted = unsure || self.muted.contains(&who.name);
         // Silence is no news of somebody who speaks.
         who.age_us = if piece.sound.is_empty() || muted { SPOKE_US } else { 0 };
         self.speakers.insert(0, who);
@@ -121,6 +123,9 @@ mod tests {
         // In a round she has another number, and is still muted.
         v.came("Ada".into(), says(7, false, 4));
         assert_eq!((v.pieces.len(), v.speakers.len()), (2, 1));
+        // Nobody knows yet who this is, so it could be her.
+        v.came(String::new(), says(9, true, 1));
+        assert_eq!(v.pieces.len(), 2);
         // Somebody else gets her old number.
         v.came("Bo".into(), says(7, false, 5));
         assert_eq!((v.pieces.len(), v.speakers[0].name.as_str()), (3, "Bo"));

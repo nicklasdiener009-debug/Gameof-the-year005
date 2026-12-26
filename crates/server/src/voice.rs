@@ -3,6 +3,7 @@
 //! both sides have let other people in.
 
 use crate::server::{Client, Server};
+use ff_api::PlayerId;
 use ff_base::STEPS_PER_SECOND;
 use ff_net::ConnectionId;
 use ff_protocol::ServerMessage;
@@ -18,9 +19,19 @@ const SPOKE_STEPS: u64 = STEPS_PER_SECOND / 2;
 /// It bounds what voices cost on the line of somebody who listens.
 const AT_ONCE: usize = 5;
 const OTHERS_AT_ONCE: usize = 3;
-/// The name comes with the first pieces, because one can get lost, and then once in so many.
+/// The name comes with the first pieces that somebody hears, because one can get lost, and then once in so many.
 const NAMED_FIRST: u32 = 3;
 const NAMED_EVERY: u32 = 25;
+
+/// Somebody who is heard.
+struct Heard {
+    from: ConnectionId,
+    /// On the same map as the listener.
+    here: bool,
+    /// The step of their last piece, and how many came.
+    last: u64,
+    count: u32,
+}
 
 /// One connection's part in it.
 pub struct Voice {
@@ -28,16 +39,13 @@ pub struct Voice {
     paid_to: u64,
     team: bool,
     others: bool,
-    /// Whom this one hears, and the step of their last piece.
-    heard: Vec<(ConnectionId, u64)>,
-    /// Pieces since the last silence, and the step of the last one.
-    said: u32,
-    last: u64,
+    /// Whom this one hears.
+    heard: Vec<Heard>,
 }
 
 impl Default for Voice {
     fn default() -> Self {
-        Self { paid_to: 0, team: true, others: false, heard: vec![], said: 0, last: 0 }
+        Self { paid_to: 0, team: true, others: false, heard: vec![] }
     }
 }
 
@@ -55,18 +63,26 @@ impl Voice {
         may
     }
 
-    /// Whether there is room for this voice beside those that are heard already.
-    fn room(&mut self, from: ConnectionId, mate: bool, now: u64) -> bool {
-        self.heard.retain(|(_, last)| last + SPOKE_STEPS > now);
-        if let Some(known) = self.heard.iter_mut().find(|(id, _)| *id == from) {
-            known.1 = now;
-            return true;
+    /// Whether there is room for this voice beside those that are heard already, and then whether the
+    /// name belongs with it.
+    fn room(&mut self, from: ConnectionId, mate: bool, here: bool, now: u64) -> Option<bool> {
+        self.heard.retain(|h| h.last + SPOKE_STEPS > now);
+        let known = self.heard.iter().position(|h| h.from == from);
+        if known.is_none() && self.heard.len() >= if mate { AT_ONCE } else { OTHERS_AT_ONCE } {
+            return None;
         }
-        let room = self.heard.len() < if mate { AT_ONCE } else { OTHERS_AT_ONCE };
-        if room {
-            self.heard.push((from, now));
+        let n = known.unwrap_or_else(|| {
+            self.heard.push(Heard { from, here, last: now, count: 0 });
+            self.heard.len() - 1
+        });
+        let h = &mut self.heard[n];
+        if h.here != here {
+            // For the listener they are somebody else from now on.
+            (h.here, h.count) = (here, 0);
         }
-        room
+        let named = h.count < NAMED_FIRST || h.count.is_multiple_of(NAMED_EVERY);
+        (h.last, h.count) = (now, h.count + 1);
+        Some(named)
     }
 }
 
@@ -77,13 +93,7 @@ impl Server {
         if !guest.voice.may(now) {
             return;
         }
-        let voice = &mut guest.voice;
-        // The first after a silence tell the name again.
-        voice.said = if voice.last + SPOKE_STEPS < now { 0 } else { voice.said + 1 };
-        voice.last = now;
-        let said = voice.said;
-        let named = said < NAMED_FIRST || said.is_multiple_of(NAMED_EVERY);
-        let name = if named { guest.name.clone() } else { String::new() };
+        let name = guest.name.clone();
         let (player, team, at, open) = (guest.player, guest.team, guest.at, guest.voice.others);
         let place = match at {
             None => Some(&self.home),
@@ -104,12 +114,15 @@ impl Server {
                 true => listener.voice.team,
                 false => open && listener.voice.others && here && near(),
             };
-            if wanted && listener.voice.room(id, mate, now) {
-                to.push((*other, mate, here));
+            if let Some(named) = wanted.then(|| listener.voice.room(id, mate, here, now)).flatten() {
+                to.push((*other, mate, here, named));
             }
         }
-        for (other, mate, here) in to {
-            let voice = ServerMessage::Voice { player, here, mate, number, name: name.clone(), sound: sound.to_vec() };
+        for (other, mate, here, named) in to {
+            // Each map counts its players for itself. Elsewhere they go by their connection.
+            let player = if here { player } else { PlayerId(id.0 as u32) };
+            let name = if named { name.clone() } else { String::new() };
+            let voice = ServerMessage::Voice { player, here, mate, number, name, sound: sound.to_vec() };
             self.send(other, &voice);
         }
     }

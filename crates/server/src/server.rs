@@ -738,7 +738,7 @@ impl Server {
                 let pointed = talk.pointed(now, &place.game, guest.player, &guest.name, pos);
                 let (team, at) = (guest.team, guest.at);
                 if let Some(pointed) = pointed {
-                    place.news.doings.gestures(guest.player, Some(Doing::Points {}), now);
+                    place.news.doings.gestures(guest.player, Some(Doing::Points {}), place.game.step());
                     // A place means something only to those on the same map.
                     self.tell_team(team, Some(at), &pointed);
                 }
@@ -746,10 +746,9 @@ impl Server {
             ClientMessage::Voice { number, sound } => self.speaks(id, number, &sound, now),
             ClientMessage::Hears { team, others } => guest.voice.hears(team, others),
             ClientMessage::Emote { kind } => {
-                let now = place.game.step();
                 let gesture = kind.checked_sub(1).and_then(|n| EMOTES.get(usize::from(n))).copied();
                 if gesture.is_none() || self.talk.entry(guest.name.clone()).or_default().may(now) {
-                    place.news.doings.gestures(guest.player, gesture, now);
+                    place.news.doings.gestures(guest.player, gesture, place.game.step());
                 }
             }
         }

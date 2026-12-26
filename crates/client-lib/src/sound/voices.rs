@@ -11,7 +11,7 @@ const CLOSE: f32 = 4.0;
 /// How far a voice leaves the middle, 0 to 1. Not all the way, or it is tiring with headphones.
 const ASIDE: f32 = 0.6;
 /// Talking for so long without a single sound: the microphone is off or not allowed.
-const DEAF: f32 = 1.0;
+const DEAF: f32 = 1.5;
 
 /// Who speaks: the number of a player on this map, or of one of the team elsewhere.
 type Who = (u32, bool, bool);
@@ -38,8 +38,6 @@ impl Listening {
         let Some(mouth) = &mut v.mouth else { return false };
         if !talking || sound.iter().any(|x| *x != 0.0) {
             v.deaf = 0.0;
-        } else {
-            v.deaf += sound.len() as f32 / (channels.max(1) as f32 * rate.max(1) as f32);
         }
         let deaf = v.deaf > DEAF;
         for (number, bytes) in mouth.speak(sound, channels, rate, talking) {
@@ -48,7 +46,6 @@ impl Listening {
                 client.speak(number, bytes);
             }
         }
-        client.microphone_deaf(deaf);
         !deaf
     }
 
@@ -59,6 +56,11 @@ impl Listening {
             self.said(piece);
         }
         let v = &mut self.voices;
+        // By the clock: a microphone that is not there gives nothing at all.
+        if v.mouth.as_ref().is_some_and(Mouth::talks) {
+            v.deaf += now.seconds;
+        }
+        client.microphone_deaf(v.deaf > DEAF);
         for (n, held) in v.lanes.iter_mut().enumerate() {
             let Some((who, throat)) = held else { continue };
             let lane = self.post.lane(n);

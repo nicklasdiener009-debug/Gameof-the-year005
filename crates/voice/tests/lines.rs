@@ -119,6 +119,21 @@ fn the_end_may_get_lost_and_numbers_start_again() {
     assert!((1.9..2.4).contains(&(h.sound.len() as f32 / RATE as f32)));
 }
 
+/// Pieces that lie so far apart that each seems to come before another.
+#[test]
+fn it_never_goes_round_in_circles() {
+    let mut throat = Throat::new().unwrap();
+    let good = pieces(&speech(RATE, 0.5), 1, RATE);
+    let mut out = vec![];
+    for turn in 0..50 {
+        for (n, number) in [0, 1, 20_000, 20_001, 40_000, 40_001, 40_002].into_iter().enumerate() {
+            throat.came(number + turn, good[n].1.clone());
+        }
+        throat.sound(0, &mut out);
+    }
+    assert!(out.len() < RATE * 60);
+}
+
 #[test]
 fn nonsense_does_no_harm() {
     let mut throat = Throat::new().unwrap();
@@ -149,7 +164,7 @@ fn nonsense_does_no_harm() {
         let number = if roll(20) == 0 { roll(65_536) as u16 } else { n as u16 };
         throat.came(number, bytes);
         throat.sound(roll(PIECE as u64 * 20) as usize, &mut out);
-        assert!(out.len() < RATE * 10 && out.iter().all(|x| x.is_finite()));
+        assert!(out.len() < RATE * 10 && out.iter().all(|x| x.abs() <= 1.0));
         out.clear();
     }
 }
