@@ -21,6 +21,8 @@ pub use trip::{Arrival, Size, TripId};
 pub const LONGEST_NAME: usize = 24;
 /// The clockwork guard of a base that has stepped off is told of as a player with this number plus that of its post.
 pub const BASE_GUARDS: u32 = 3 << 30;
+/// From here up to `BASE_GUARDS` are the strays: clockwork guards that walk the home world at night.
+pub const STRAYS: u32 = 5 << 29;
 
 ff_base::id! {
     /// A player of this world. Given out by the world, never by a client. 0 is never given

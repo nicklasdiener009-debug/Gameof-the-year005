@@ -330,8 +330,8 @@ structure.stone_belt_wall.description | A workshop wall with a hole at belt heig
 structure.stone_door.description | A brick wall with a door in it, on proper iron hinges.
 structure.name_board.description | Say what this corner of the factory is, before anybody has to ask.
 structure.fingerpost.description | Points the way. Useful the day your factory outgrows your memory.
-structure.lamp_post.description | Two lanterns on an iron post. The night shift is grateful.
-structure.brazier.description | A basket of embers to stand around.
+structure.lamp_post.description | Two lanterns on an iron post. Strays stay out of its light at night.
+structure.brazier.description | A basket of embers to stand around. Strays stay out of its light at night.
 structure.banner.description | Your colours, where visitors can see them.
 structure.pennant_line.description | Small flags on a rope. Nobody needs it, and everybody likes it.
 structure.rail_fence.description | Keeps paths apart from places where things swing.

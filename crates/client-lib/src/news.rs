@@ -3,7 +3,7 @@
 
 use crate::glance::{place_at, place_of_any as place};
 use crate::real::no_raids;
-use ff_api::{Event, PlayerId, RaidSide, TeamId};
+use ff_api::{Event, PlayerId, RaidSide, TeamId, BASE_GUARDS, STRAYS};
 use ff_client_core::Client;
 use ff_content::ItemId;
 use serde_json::{json, Value};
@@ -65,6 +65,9 @@ pub fn news(client: &Client, event: &Event) -> Option<Value> {
         // Nobody's blow is a trap: a spike bed hurts, and a snare only holds.
         Event::Struck { by: PlayerId(0), who, damage, .. } if Some(*who) == client.player() => {
             json!({"what": if *damage > 0 { "spiked" } else { "snared" }})
+        }
+        Event::Noticed { by, who, .. } if Some(*who) == client.player() && (STRAYS..BASE_GUARDS).contains(&by.0) => {
+            json!({"what": "stray"})
         }
         Event::FindForetold { kind, pos } => {
             json!({"what": "find_foretold", "find": find(*kind)?, "at": place_at(client, *pos)})

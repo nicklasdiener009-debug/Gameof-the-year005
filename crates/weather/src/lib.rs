@@ -42,6 +42,11 @@ pub struct Weather {
     pub wet: i32,
 }
 
+/// How far it is night: 0 by day, [`ALL`] in the night.
+pub fn night(tick: u64) -> i32 {
+    day::light(day::clock(tick).1).night
+}
+
 /// `seed` tells worlds apart that begin at the same moment, such as rounds on an extraction map.
 pub fn at(seed: u64, tick: u64) -> Weather {
     let (day, clock) = day::clock(tick);
