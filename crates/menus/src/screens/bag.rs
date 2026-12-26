@@ -101,6 +101,8 @@ pub struct Bag {
     chest_id: Option<u64>,
     bag: Value,
     chest: Value,
+    /// The clock and the safe pocket of an expedition, or null at home.
+    trip: Value,
     item: String,
     crafting: Crafting,
     all: Option<All>,
@@ -147,6 +149,7 @@ impl Bag {
 
     pub fn refresh(&mut self, door: &dyn Door) {
         self.bag = door.ask(&json!({"ask": "bag"}));
+        self.trip = door.ask(&json!({"ask": "expedition"}));
         self.arrange();
         if let Some(entity) = self.chest_id {
             self.chest = door.ask(&json!({"ask": "chest", "entity": entity}));
@@ -237,9 +240,68 @@ impl Bag {
         if let Some((Some(item), to)) = moved {
             self.move_item(&item, to.as_deref());
         }
-        if let Some(recipe) = self.crafting.show(ui, kit, list(&self.bag["by_hand"]), room) {
+        if !self.trip["pocket"].is_null() {
+            next = self.on_a_trip(ui, kit, room).unwrap_or(next);
+        } else if let Some(recipe) = self.crafting.show(ui, kit, list(&self.bag["by_hand"]), room) {
             next = recipe;
         }
+        next
+    }
+
+    // On an expedition
+
+    /// The safe pocket, and what can be done with the chosen things: nobody makes anything by hand out there.
+    fn on_a_trip(&self, ui: &mut Ui, kit: &Kit, mut room: Rect) -> Option<Next> {
+        let pocket = &self.trip["pocket"];
+        let wish = |what: &str, item: &str, amount: f64| {
+            Some(Next::Wish(json!({"do": what, "item": item, "amount": amount as u64})))
+        };
+        let mut next = None;
+        room = Rect::from_min_max(room.min + vec2(24.0, 20.0), room.max - vec2(24.0, 18.0));
+        let grid = cut_top(&mut room, HEAD_ROOM + STEP + 6.0);
+        let touched = slots(ui, kit, grid, "bag.pocket", pocket, BAG_COLUMNS, None, false);
+        if let Some((i, half)) = touched.pressed {
+            let stack = &pocket["stacks"][i];
+            let amount = num(&stack["amount"]);
+            next = wish("unpocket", text_of(&stack["item"]), if half { (amount / 2.0).ceil() } else { amount });
+        }
+        let about = cut_top(&mut room, 76.0);
+        inside(ui, about, "pocket_about", |ui| {
+            kit.text(ui, kit.say("bag.pocket.about"), BODY, TEXT, Weight::Regular);
+        });
+        if self.item.is_empty() {
+            return next;
+        }
+        let have = total(list(&self.bag["stacks"]), &self.item);
+        let stack = list(&self.bag["stacks"]).iter().find(|s| s["item"] == self.item.as_str());
+        let one = stack.map_or(1.0, |s| num(&s["amount"]));
+        let head = cut_top(&mut room, 40.0);
+        inside(ui, head, "chosen", |ui| kit.heading(ui, &kit.words.name("item", &self.item)));
+        let wide = (room.width() - 12.0) / 2.0;
+        for (what, words) in [("pocket", "bag.pocket.in"), ("drop", "bag.drop")] {
+            let mut row = cut_top(&mut room, 44.0);
+            let left = Rect::from_min_size(row.min, vec2(wide, 34.0));
+            row.min.x += wide + 12.0;
+            let right = Rect::from_min_size(row.min, vec2(wide, 34.0));
+            let amount = |n: f64| [("amount", kit.words.amount(&self.item, n))];
+            for (place, n) in [(left, one), (right, have)] {
+                // when the first stack is all there is, one button does
+                if place == right && have <= one {
+                    continue;
+                }
+                let gaps = amount(n);
+                let words = kit.words.with(words, &[(gaps[0].0, &gaps[0].1)]);
+                if kit
+                    .button_at(ui, place, &words, if what == "pocket" { Kind::Main } else { Kind::Plain }, true)
+                    .clicked()
+                {
+                    next = wish(what, &self.item, n);
+                }
+            }
+        }
+        inside(ui, room, "drop_about", |ui| {
+            kit.text(ui, kit.say("bag.drop.about"), SMALL, SOFT, Weight::Regular);
+        });
         next
     }
 

@@ -1,7 +1,7 @@
 """What stands between the trees and fills the open land: bushes, brambles, young trees. Made here, no scans.
 
-Many of them are seen at once, so each is one material, and comes in three steps: from 0, 25 and 60 m, like the trees'
-(trees.FROM). Their leaves are strips with a picture of a leafy branch (sprays.py); a step further off has the same
+Many of them are seen at once, so each has few materials, and comes in three steps: from 0, 25 and 60 m, like the trees'
+(trees.FROM). Their leaves, but for those of a bush close by, are strips with a picture of a leafy branch (sprays.py); a step further off has the same
 outline with fewer, larger ones. Their shadow is made of single leaves, which have no holes to look up. Written like trees.py: x north, y up,
 z east, in metres; red at a corner is the leaf's tone, green how much light reaches it.
 """
@@ -13,6 +13,8 @@ from trees import SPRAYS, UP, boughs, unit
 # Triangles of the three steps, and of the shadow.
 STEPS = (3000, 800, 300)
 SHADE = 220
+# A bush close by has single leaves, and so many triangles.
+NEAR = 6000
 # Name: seed, which leaves (land_numbers.SPRAYS), height, half its width, stems. bow: how far the stems hang over; long: a spray.
 KINDS = {
     "hazel_1": dict(seed=1, part="Bush", tall=2.5, wide=1.35, stems=13, bow=.55, long=0.56),
@@ -78,8 +80,10 @@ def bush(one, step):
         way.append(unit(side))
     at, way = np.concatenate(at), np.concatenate(way)
     at[:, 1] = np.maximum(at[:, 1], .05)
+    if step == 0 and one["part"] == "Bush":
+        return single(one, rng, stems, at, way)
     share, more, parts = SPRAYS[step or 0]
-    more = min(more, 1.6 if one["stems"] > 1 else 1.4)
+    more = min(more, 1.4)
     p, n, i = wood(stems, step or 0, 300)
     many = min(len(at), 380 if one["stems"] > 1 else 300)
     left = int(many * share) if step is not None else SHADE - 20
@@ -95,13 +99,39 @@ def bush(one, step):
     tone = rng.random(len(at)) * .72
     deep = np.clip(np.linalg.norm((at - middle) / [wide, tall * .6, wide], axis=1), .05, 1)
     # Half inside the bush, so that its outline stays where its twigs end.
-    foot = at - go * (size * (1 - .45 / more))[:, None]
+    foot = at - go * (size * (1 - (.05 if one["part"] == "Bush" else .45) / more))[:, None]
     foot[:, 1] = np.maximum(foot[:, 1], .02)
     if step is None:
         return {"Leaf": shade(foot, go, np.cross(up, go), size, .34)}
     leaves = sprays.strips(rng, foot, go, up, size, .95, unit(out * .8 + UP * .5), tone, deep, parts, .15)
-    leaves["p"][:, 1] = np.maximum(leaves["p"][:, 1], .02)
+    leaves["p"][:, 1] = np.clip(leaves["p"][:, 1], .02, tall)
     return joined(one["part"], (p, n, i), leaves)
+
+
+def single(one, rng, stems, at, way):
+    """A bush close by, where one stands with the face in it: every leaf a shape of its own, rounded, its tip hanging."""
+    tall, wide = one["tall"], one["wide"]
+    p, n, i = wood(stems, 0, 300)
+    many = (NEAR - len(i)) // 4
+    who = rng.integers(0, len(at), many)
+    base = at[who] + rng.normal(size=(many, 3)) * .05 * min(1.0, tall)
+    middle = np.array([0, tall * .42, 0])
+    out = unit((base - middle) / [wide, tall * .6, wide])
+    face = unit(way[who] * .7 + out * .5 + rng.normal(size=(many, 3)) * .6 - UP * .12)
+    x = unit(np.cross(unit(UP + out * .6 + rng.normal(size=(many, 3)) * .3), face))
+    size = one["long"] * .155 * rng.uniform(.8, 1.25, many)
+    deep = np.clip(np.linalg.norm((base - middle) / [wide, tall * .6, wide], axis=1), .05, 1)
+    long, broad = face * size[:, None], x * (size * .29)[:, None]
+    hang = np.cross(long, x) * rng.uniform(.05, .22, (many, 1))
+    hang *= np.where(hang[:, 1:2] > 0, -1, 1)
+    low, high = base + long * .30, base + long * .68 + hang * .4
+    corner = np.stack([base, low + broad, high + broad * .82, base + long + hang, high - broad * .82, low - broad], 1)
+    corner[..., 1] = np.clip(corner[..., 1], .02, tall * 1.15)
+    tri = np.array([(0, 5, 1), (5, 4, 1), (4, 2, 1), (4, 3, 2)])
+    shades = np.column_stack([np.repeat(rng.random(many) * .72, 6), np.repeat(deep, 6), np.zeros(many * 6), np.ones(many * 6)])
+    leaves = dict(p=corner.reshape(-1, 3), n=np.repeat(unit(out * .8 + UP * .5), 6, 0), uv=np.tile([[.5, 1.], [.76, .68], [.71, .32], [.5, 0], [.29, .32], [.24, .68]], (many, 1)),
+                  i=(tri[None] + np.arange(many)[:, None, None] * 6).reshape(-1, 3), c=shades)
+    return joined("Leaf", (p, n, i), leaves, (.5, .5))
 
 
 def shade(foot, way, side, long, broad):
@@ -140,10 +170,10 @@ def young_fir(one, step):
     return joined(one["part"], (p, n, i), leaves)
 
 
-def joined(part, stems, leaves):
-    """Stems and leaves as one part: the stems show the filled corner of the leaves' picture."""
+def joined(part, stems, leaves, spot=sprays.FULL):
+    """Stems and leaves as one part: the stems show one `spot` of the leaves' picture."""
     p, n, i = stems
-    bare = dict(p=p, n=unit(n), uv=np.tile(sprays.FULL, (len(p), 1)), i=i, c=np.tile([0., 0, 0, .3], (len(p), 1)))
+    bare = dict(p=p, n=unit(n), uv=np.tile(spot, (len(p), 1)), i=i, c=np.tile([0., 0, 0, .3], (len(p), 1)))
     return {part: {key: np.concatenate([bare[key], leaves[key] + (len(p) if key == "i" else 0)]) for key in bare}}
 
 

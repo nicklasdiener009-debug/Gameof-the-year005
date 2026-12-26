@@ -31,7 +31,7 @@ fn both_see_the_game_and_the_archer_gets_the_meat() {
     let arrows = s.server().game().world.content().find_recipe("~arrow").unwrap();
     s.act(ada, PlayerCommand::CraftByHand { recipe: arrows, times: 1 });
     s.until(10, "arrows in the bag", |s| s.players[ada].has("arrow") > 0);
-    s.act(ada, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] });
+    s.act(ada, PlayerCommand::Equip { gear: [BOW, 0, 0, 0].into() });
     for _ in 0..60 * 120 {
         let (a, me) = (there(&s).expect("it stays in sight"), feet(&s, ada));
         if far(a.feet, me) < 8000.0 {

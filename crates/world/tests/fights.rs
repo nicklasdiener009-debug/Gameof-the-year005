@@ -446,7 +446,7 @@ fn a_horse_is_no_way_out() {
     d.act(d.b, PlayerCommand::Mount { entity }).unwrap();
     // nor for a change of armour: a rider is in no fight, and could get down next to the blade again
     d.run(20);
-    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: [0, 3, 3, 3] }), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: [0, 3, 3, 3].into() }), Err(Refusal::NotPossibleHere {}));
 }
 
 /// Putting the sword away and taking it again gives no second step aside, and standing by without one says nothing
@@ -527,8 +527,8 @@ fn an_arrow_flies_and_a_shield_stops_it() {
     let mut d = Duel::new(true);
     let at = pos(&d.w, d.a);
     walk(&mut d.w, d.b, at.x, at.z + 6000);
-    d.act(d.a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
-    d.act(d.b, PlayerCommand::Equip { gear: [SHIELD, 0, 0, 0] }).unwrap();
+    d.act(d.a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0].into() }).unwrap();
+    d.act(d.b, PlayerCommand::Equip { gear: [SHIELD, 0, 0, 0].into() }).unwrap();
     d.act(d.a, PlayerCommand::Draw {}).unwrap();
     d.run(150);
     // without an arrow in the bag nothing flies
@@ -574,7 +574,7 @@ fn sorcery(stave: u8, salt: u32, north: i32) -> Duel {
 fn sorcery_in(mut d: Duel, stave: u8, salt: u32, north: i32) -> Duel {
     let at = pos(&d.w, d.a);
     walk(&mut d.w, d.b, at.x, at.z + north);
-    d.act(d.a, PlayerCommand::Equip { gear: [stave, 0, 0, 0] }).unwrap();
+    d.act(d.a, PlayerCommand::Equip { gear: [stave, 0, 0, 0].into() }).unwrap();
     if salt > 0 {
         let c = d.w.content();
         let recipe = c.find_recipe("~casting_salt").unwrap();
@@ -684,8 +684,8 @@ fn a_stagger_never_cuts_a_reload_short() {
     let mut d = Duel::new(true);
     let at = pos(&d.w, d.a);
     walk(&mut d.w, d.b, at.x, at.z + 6000);
-    d.act(d.a, PlayerCommand::Equip { gear: [GALE, 0, 0, 0] }).unwrap();
-    d.act(d.b, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+    d.act(d.a, PlayerCommand::Equip { gear: [GALE, 0, 0, 0].into() }).unwrap();
+    d.act(d.b, PlayerCommand::Equip { gear: [BOW, 0, 0, 0].into() }).unwrap();
     let recipe = d.w.content().find_recipe("~casting_salt").unwrap();
     d.act(d.a, PlayerCommand::CraftByHand { recipe, times: 1 }).unwrap();
     d.run(60);
@@ -725,23 +725,23 @@ fn held(d: &Duel, who: PlayerId, item: &str) -> u32 {
 fn gear_is_made_owned_worn_out_and_taken() {
     let mut d = Duel::new(true);
     let want = [0, 0, 2, 0];
-    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: want }), Err(Refusal::NotEnoughItems {}));
+    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: want.into() }), Err(Refusal::NotEnoughItems {}));
     let who = d.b;
     craft(&mut d, who, "~riveted_shirt");
     let who = d.a;
     craft(&mut d, who, "~fine_longsword");
     let had = held(&d, d.b, "riveted_shirt");
-    d.act(d.b, PlayerCommand::Equip { gear: want }).unwrap();
+    d.act(d.b, PlayerCommand::Equip { gear: want.into() }).unwrap();
     // one of them has become a piece, with the mark of the team
     assert_eq!(held(&d, d.b, "riveted_shirt"), had - 1);
     let team = d.w.players().get(d.b).unwrap().team;
     let [shirt] = d.w.pieces(d.b) else { panic!() };
     assert_eq!((shirt.maker, shirt.left), (team, 30));
     // choosing the sword takes up the fine one in the bag
-    d.act(d.a, PlayerCommand::Equip { gear: [0; 4] }).unwrap();
+    d.act(d.a, PlayerCommand::Equip { gear: [0; 4].into() }).unwrap();
     assert!(d.w.fights().gear(d.a).fine);
     // not a wish: nobody has a fine one by asking
-    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: [0x80, 0, 2, 0] }), Ok(()));
+    assert_eq!(d.act(d.b, PlayerCommand::Equip { gear: [0x80, 0, 2, 0].into() }), Ok(()));
     assert!(!d.w.fights().gear(d.b).fine);
     assert!(d.w.imbalance().is_empty());
 
@@ -786,7 +786,7 @@ fn nobody_keeps_more_than_three_weapons_of_a_kind() {
         d.act(a, PlayerCommand::Forge { what: 0, parts: 1, work: [0; 6] }).unwrap();
     }
     // the one from the factory is another sword, so it is made of the goods in the bag
-    d.act(a, PlayerCommand::Equip { gear: [FINE, 0, 0, 0] }).unwrap();
+    d.act(a, PlayerCommand::Equip { gear: [FINE, 0, 0, 0].into() }).unwrap();
     assert_eq!(d.w.fights().gear(a), Gear { fine: true, ..Gear::default() });
     assert_eq!(d.w.pieces(a).iter().map(|p| p.parts).collect::<Vec<_>>(), [1, 1, 0]);
     assert!(d.w.imbalance().is_empty());
@@ -800,24 +800,25 @@ fn armour_is_smithed_and_good_work_lasts_longer() {
     use ff_combat::{worn_as, Smithed};
     let mut d = Duel::with(easy_content(true));
     let a = d.a;
-    for goods in ["iron_strap", "leather", "riveted_shirt"] {
+    for goods in ["steel_bar", "iron_bar", "leather", "iron_strap", "riveted_shirt"] {
         craft(&mut d, a, &format!("~{goods}"));
     }
     let shirt = Smithed::Armour { part: 1, make: 2 }.number();
     let forge = |what, parts, work| PlayerCommand::Forge { what, parts, work };
     let (perfect, poor) = ([85, 128, 128, 128, 128, 128], [0, 0, 255, 0, 255, 0]);
-    assert_eq!(d.act(a, forge(shirt, 4, perfect)), Err(Refusal::NotPossibleHere {}), "no such lining");
+    assert_eq!(d.act(a, forge(shirt, 7, perfect)), Err(Refusal::NotPossibleHere {}), "no such lining");
     assert_eq!(d.act(a, forge(16, 0, perfect)), Err(Refusal::NotPossibleHere {}), "work clothes are nobody's work");
     assert_eq!(d.act(a, forge(28, 0, perfect)), Err(Refusal::NotPossibleHere {}));
-    let straps = held(&d, a, "iron_strap");
+    assert_eq!(d.act(a, forge(shirt, 15 << 3, perfect)), Err(Refusal::NotPossibleHere {}), "no such metal");
+    let bars = held(&d, a, "steel_bar");
     d.act(a, forge(shirt, 1, perfect)).unwrap();
-    assert_eq!(held(&d, a, "iron_strap"), straps - 12);
+    assert_eq!(held(&d, a, "steel_bar"), bars - 5);
     assert_eq!(d.w.fights().gear(a).armour, [0, worn_as(2, 1), 0]);
     d.act(a, forge(shirt, 3, poor)).unwrap();
     let all: Vec<_> = d.w.pieces(a).iter().map(|p| (p.parts, p.left)).collect();
     assert_eq!(all, [(1, 42), (3, 30)]);
     // one is chosen by its lining, any by none, and one that isn't there not at all
-    let wear = |line| PlayerCommand::Equip { gear: [0, 0, worn_as(2, line), 0] };
+    let wear = |line| PlayerCommand::Equip { gear: ff_api::GearCode([0, 0, worn_as(2, line).into(), 0, 0]) };
     d.act(a, wear(1)).unwrap();
     assert_eq!(d.act(a, wear(2)), Err(Refusal::NotEnoughItems {}));
     let again = loaded(&d.w, &d.w.sections()).unwrap();
@@ -837,8 +838,8 @@ fn weapons_are_put_together_by_hand() {
     c.balance.insert("fight_weapons_are_made".into(), 1);
     c.balance.insert("gear_wear_weapon".into(), 5);
     let mut d = Duel::with(c);
-    let oak = Parts { head: 1, grip: 2, fitting: 0 };
-    let bronze = Parts { head: 3, grip: 1, fitting: 2 };
+    let oak = Parts { head: 1, grip: 2, fitting: 0, ..Parts::default() };
+    let bronze = Parts { head: 3, grip: 1, haft: 0, wrap: 5, fitting: 2, metal: 7 };
     let forge = |parts: Parts| PlayerCommand::Forge { what: 0, parts: parts.packed(), work: [0; 6] };
     let (a, b) = (d.a, d.b);
     assert_eq!(d.w.fights().gear(a).weapon, FISTS);
@@ -853,14 +854,17 @@ fn weapons_are_put_together_by_hand() {
     (0..600).for_each(|_| again.advance());
     assert_eq!(again.sections(), d.w.sections());
     // a sword is neither had for the asking nor from nothing, and there are only parts that there are
-    assert_eq!(d.act(a, PlayerCommand::Equip { gear: [0; 4] }), Err(Refusal::NotEnoughItems {}));
+    assert_eq!(d.act(a, PlayerCommand::Equip { gear: [0; 4].into() }), Err(Refusal::NotEnoughItems {}));
     assert_eq!(d.act(a, forge(oak)), Err(Refusal::NotEnoughItems {}));
-    assert_eq!(d.act(a, PlayerCommand::Forge { what: 0, parts: 7, work: [0; 6] }), Err(Refusal::NotPossibleHere {}));
+    assert_eq!(
+        d.act(a, PlayerCommand::Forge { what: 0, parts: 1 << 17, work: [0; 6] }),
+        Err(Refusal::NotPossibleHere {})
+    );
     assert_eq!(
         d.act(a, PlayerCommand::Forge { what: FISTS, parts: 0, work: [0; 6] }),
         Err(Refusal::NotPossibleHere {})
     );
-    for goods in ["oak_log", "timber_beam", "bronze_bar", "leather", "iron_axle"] {
+    for goods in ["oak_log", "plank", "bronze_bar", "silk_cloth", "gold_bar"] {
         craft(&mut d, a, &format!("~{goods}"));
     }
     let logs = held(&d, a, "oak_log");
@@ -871,10 +875,10 @@ fn weapons_are_put_together_by_hand() {
     assert!(d.w.imbalance().is_empty());
     let sword = d.w.content().find_item("fine_longsword").unwrap();
     let all: Vec<_> = d.w.pieces(a).iter().map(|p| (p.item, p.parts, p.left)).collect();
-    assert_eq!(all, [(sword, oak.packed(), 2), (sword, bronze.packed(), 5)]);
+    assert_eq!(all, [(sword, oak.packed(), 1), (sword, bronze.packed(), 4)]);
 
     // one of the own is chosen by its parts, and one that somebody doesn't have is not to be chosen
-    let choose = |parts: Parts| Gear { weapon: 0, fine: true, parts, ..Gear::default() }.bytes();
+    let choose = |parts: Parts| Gear { weapon: 0, fine: true, parts, ..Gear::default() }.code();
     d.act(a, PlayerCommand::Equip { gear: choose(oak) }).unwrap();
     let sky = Parts { head: 6, ..oak };
     assert_eq!(d.act(a, PlayerCommand::Equip { gear: choose(sky) }), Err(Refusal::NotEnoughItems {}));
@@ -893,29 +897,29 @@ fn weapons_are_put_together_by_hand() {
     server(&mut d, ServerCommand::CarryPieces { trip, pieces }).unwrap();
     server(&mut d, ServerCommand::TripEnded { trip, goods }).unwrap();
     server(&mut d, ServerCommand::Join { name: "Ada".into(), team: TeamId(0) }).unwrap();
-    assert_eq!(d.w.fights().gear(a).bytes(), choose(oak));
+    assert_eq!(d.w.fights().gear(a).code(), choose(oak));
 
     // the soft one is worn out first, then the other comes to hand, and then there are bare hands
     d.act(a, PlayerCommand::Draw {}).unwrap();
     assert_eq!(d.act(a, forge(oak)), Err(Refusal::Busy {}));
     d.run(60);
-    let mut had = vec![d.w.fights().gear(a).bytes()];
+    let mut had = vec![d.w.fights().gear(a).code()];
     let mut fell = false;
     for _ in 0..30 {
         d.near();
         let hit = d.strike(None);
         fell |= hit.iter().any(|e| matches!(e, Event::Fell { who, .. } if *who == b));
-        let now = d.w.fights().gear(a).bytes();
+        let now = d.w.fights().gear(a).code();
         if had.last() != Some(&now) {
             had.push(now);
         }
-        assert_eq!(d.w.fights().fighter(a).unwrap().gear.bytes(), now);
-        if fell || now[0] == FISTS {
+        assert_eq!(d.w.fights().fighter(a).unwrap().gear.code(), now);
+        if fell || now.0[0] == u32::from(FISTS) {
             break;
         }
     }
     assert_eq!(had[..2], [choose(oak), choose(bronze)], "{had:?}");
-    assert!(had.iter().all(|g| g[0] == FISTS || g[0] == FINE));
+    assert!(had.iter().all(|g| g.0[0] == u32::from(FISTS) || g.0[0] == u32::from(FINE)));
 }
 
 /// A piece that has given its last blow is gone, and so is what it did.
@@ -927,7 +931,7 @@ fn a_worn_out_piece_is_gone() {
     let mut d = Duel::with(c);
     let who = d.a;
     craft(&mut d, who, "~fine_longsword");
-    d.act(d.a, PlayerCommand::Equip { gear: [0; 4] }).unwrap();
+    d.act(d.a, PlayerCommand::Equip { gear: [0; 4].into() }).unwrap();
     d.act(d.a, PlayerCommand::Draw {}).unwrap();
     d.run(60);
     let hit = d.strike(None);
@@ -943,7 +947,7 @@ fn gear_is_mended_and_travels() {
     let mut d = Duel::new(true);
     let who = d.a;
     craft(&mut d, who, "~fine_longsword");
-    d.act(d.a, PlayerCommand::Equip { gear: [0; 4] }).unwrap();
+    d.act(d.a, PlayerCommand::Equip { gear: [0; 4].into() }).unwrap();
     let sword = d.w.content().find_item("fine_longsword").unwrap();
     // nothing to mend on a new one, and no piece of what was never made
     assert_eq!(d.act(d.a, PlayerCommand::Mend { item: sword }), Err(Refusal::NotPossibleHere {}));
@@ -956,7 +960,7 @@ fn gear_is_mended_and_travels() {
     assert_eq!(d.act(d.a, PlayerCommand::Mend { item: sword }), Err(Refusal::Busy {}));
     d.act(d.a, PlayerCommand::Sheathe {}).unwrap();
     d.run(600);
-    let cost = ff_combat::mend_cost(d.w.content(), sword, ff_combat::Parts::default(), 59).unwrap();
+    let cost = ff_combat::mend_cost(d.w.content(), sword, 0, 59).unwrap();
     for &(item, n) in &cost {
         assert_eq!(n, 1);
         let name = d.w.content().item(item).unwrap().id.clone();
@@ -1090,7 +1094,7 @@ fn shot_after(held: u32) -> (i64, i64) {
     let mut d = Duel::new(true);
     let at = pos(&d.w, d.a);
     walk(&mut d.w, d.b, at.x, at.z + 6000);
-    d.act(d.a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+    d.act(d.a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0].into() }).unwrap();
     let who = d.a;
     craft(&mut d, who, "~arrow");
     d.act(d.a, PlayerCommand::Draw {}).unwrap();
@@ -1152,8 +1156,8 @@ fn stirred(stave: u8, stirs: bool) -> Vec<Event> {
     let friend = d.w.apply(&join("Cy", 0)).unwrap().unwrap();
     walk(&mut d.w, d.b, at.x, at.z + 6000);
     walk(&mut d.w, friend, at.x + 1500, at.z);
-    d.act(d.a, PlayerCommand::Equip { gear: [GALE + 2, 0, 0, 0] }).unwrap();
-    d.act(friend, PlayerCommand::Equip { gear: [stave, 0, 0, 0] }).unwrap();
+    d.act(d.a, PlayerCommand::Equip { gear: [GALE + 2, 0, 0, 0].into() }).unwrap();
+    d.act(friend, PlayerCommand::Equip { gear: [stave, 0, 0, 0].into() }).unwrap();
     d.act(d.a, PlayerCommand::Draw {}).unwrap();
     d.act(friend, PlayerCommand::Draw {}).unwrap();
     d.run(150);
@@ -1191,7 +1195,7 @@ fn a_gale_fans_an_ember_and_frost_puts_it_out() {
 #[test]
 fn a_bow_goes_down_when_its_archer_leaves() {
     let mut d = Duel::new(true);
-    d.act(d.a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0] }).unwrap();
+    d.act(d.a, PlayerCommand::Equip { gear: [BOW, 0, 0, 0].into() }).unwrap();
     let who = d.a;
     craft(&mut d, who, "~arrow");
     d.act(d.a, PlayerCommand::Draw {}).unwrap();

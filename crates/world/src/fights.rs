@@ -11,7 +11,7 @@ use crate::guards::is_guard;
 use crate::spells::{Cast, MOST_SPELLS};
 use crate::watch::is_watch;
 use crate::{LoadError, World};
-use ff_api::{Audience, Axis, Event, PlayerId, Refusal};
+use ff_api::{Audience, Axis, Event, GearCode, PlayerId, Refusal};
 use ff_base::{wire_struct, Bad, Pos, Reader, Wire, STEPS_PER_SECOND};
 use ff_combat::{Field, Fight, Fighter, Gear, Input, Rules, What, FISTS, MOST_FIGHTERS, PARTS_OF_BODY};
 use ff_content::{Ability, Content, ItemId, Treatment};
@@ -400,7 +400,7 @@ impl Fights {
     }
 
     pub(crate) fn write_gear(&self, out: &mut Vec<u8>) {
-        let list: Vec<(PlayerId, [u8; 4])> = self.gear.iter().map(|(id, g)| (*id, g.bytes())).collect();
+        let list: Vec<(PlayerId, GearCode)> = self.gear.iter().map(|(id, g)| (*id, g.code())).collect();
         list.put(out);
     }
 
@@ -459,9 +459,9 @@ impl Fights {
 
     /// Comes after `read`: the fights learn again what everybody in them holds and wears.
     pub(crate) fn read_gear(&mut self, r: &mut Reader) -> Result<(), Bad> {
-        let list: Vec<(PlayerId, [u8; 4])> = Wire::get(r)?;
+        let list: Vec<(PlayerId, GearCode)> = Wire::get(r)?;
         for (id, bytes) in list {
-            let mut gear = Gear::from_bytes(bytes).ok_or(Bad::Value)?;
+            let mut gear = Gear::from_code(bytes).ok_or(Bad::Value)?;
             // in a save from when plain weapons were free somebody may have one
             if self.rules.weapons_are_made && !gear.fine && !is_guard(id) && !is_watch(id) {
                 gear.weapon = FISTS;

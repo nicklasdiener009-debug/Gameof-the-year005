@@ -1,8 +1,9 @@
 //! One fighter: what is known about it, and where its blade and body are.
 use crate::maths::*;
 use crate::numbers::Rules;
-use crate::numbers::{make_of, FITTINGS, GRIPS, HEADS, WEAPONS};
+use crate::numbers::{make_of, CLOTHS, FITTINGS, GRIPS, HAFTS, HEADS, LINES, MAKES, METALS, SHELLS, WEAPONS, WRAPS};
 use crate::{fine_item, FINE};
+use ff_api::GearCode;
 use ff_base::{Bad, Reader, Wire};
 
 pub const HZ: i64 = 60;
@@ -38,62 +39,110 @@ impl Input {
 }
 
 /// A weapon and a piece of armour for head, body and limbs, numbered as `WEAPONS` and `MAKES` are. Nothing is a
-/// longsword and work clothes. The lining of a piece of armour stands above its make, see `worn_as`.
+/// longsword and work clothes. What a piece of armour is of stands above its make, see `worn_as`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Gear {
     pub weapon: u8,
-    pub armour: [u8; 3],
+    pub armour: [u16; 3],
     /// The weapon is a made one, a piece that the player owns, and not a plain one.
     pub fine: bool,
     /// What it is made of. Only of a made one.
     pub parts: Parts,
 }
 
-/// What a made weapon is put together from: places in `HEADS`, `GRIPS` and `FITTINGS`. All zero is what the factory makes.
+/// What a made weapon is put together from: places in `HEADS`, `GRIPS`, `HAFTS`, `WRAPS`, `FITTINGS` and `METALS`. All
+/// zero is what the factory makes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Parts {
     pub head: u8,
+    /// The shape of the handle, what it is of, and what is wound around it.
     pub grip: u8,
+    pub haft: u8,
+    pub wrap: u8,
+    /// What is fitted to it, and of which metal.
     pub fitting: u8,
+    pub metal: u8,
 }
 
 impl Parts {
-    /// In 7 bits, as pieces of gear have it.
-    pub fn packed(self) -> u8 {
-        self.head | self.grip << 3 | self.fitting << 5
+    /// In 17 bits, as pieces of gear have it. The lowest 7 are from before every part could be of many materials.
+    pub fn packed(self) -> u32 {
+        let [head, grip, haft, wrap, fitting, metal] =
+            [self.head, self.grip, self.haft, self.wrap, self.fitting, self.metal].map(u32::from);
+        head & 7 | grip << 3 | fitting << 5 | (head >> 3) << 7 | haft << 8 | wrap << 11 | metal << 14
     }
 
-    pub fn from_packed(n: u8) -> Option<Self> {
-        let parts = Self { head: n & 7, grip: n >> 3 & 3, fitting: n >> 5 };
-        parts.exist().then_some(parts)
+    pub fn from_packed(n: u32) -> Option<Self> {
+        let bits = |from: u32, many: u32| (n >> from & ((1 << many) - 1)) as u8;
+        let parts = Self {
+            head: bits(0, 3) | bits(7, 1) << 3,
+            grip: bits(3, 2),
+            fitting: bits(5, 2),
+            haft: bits(8, 3),
+            wrap: bits(11, 3),
+            metal: bits(14, 3),
+        };
+        (n >> 17 == 0 && parts.exist()).then_some(parts)
     }
 
     fn exist(self) -> bool {
-        let lists = [(self.head, HEADS.len()), (self.grip, GRIPS.len()), (self.fitting, FITTINGS.len())];
-        lists.into_iter().all(|(n, of)| usize::from(n) < of)
+        let lists = [
+            (self.head, HEADS.len()),
+            (self.grip, GRIPS.len()),
+            (self.haft, HAFTS.len()),
+            (self.wrap, WRAPS.len()),
+            (self.fitting, FITTINGS.len()),
+            (self.metal, METALS.len()),
+        ];
+        // nothing fitted is of no metal
+        lists.into_iter().all(|(n, of)| usize::from(n) < of) && (self.fitting > 0 || self.metal == 0)
+    }
+}
+
+/// What a piece of armour is of: a place in `SHELLS`, or in `CLOTHS` for padded armour, and its lining in `LINES`. All
+/// zero is what the factory makes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Plies {
+    pub shell: u8,
+    pub line: u8,
+}
+
+impl Plies {
+    /// In 7 bits, as pieces of gear have it.
+    pub fn packed(self) -> u32 {
+        u32::from(self.line) | u32::from(self.shell) << 3
+    }
+
+    /// `None` when armour of this make can't be of that.
+    pub fn from_packed(make: u8, n: u32) -> Option<Self> {
+        let plies = Self { shell: (n >> 3 & 15) as u8, line: (n & 7) as u8 };
+        let shells = if make == 1 { CLOTHS.len() } else { SHELLS.len() };
+        let good = usize::from(plies.shell) < shells && usize::from(plies.line) < LINES.len();
+        ((1..MAKES.len() as u8).contains(&make) && good && n >> 7 == 0).then_some(plies)
     }
 }
 
 impl Gear {
-    /// The weapon, then head, body and limbs: how it goes into messages and saves. Nothing when there is no such thing.
-    /// The highest bit of the weapon says that it is a made one. What it is made of stands above the makes of armour: the
-    /// head with the head, the grip with the body and the fitting with the limbs.
-    pub fn from_bytes([weapon, head, body, limbs]: [u8; 4]) -> Option<Self> {
-        let (weapon, fine) = (weapon & !FINE, weapon & FINE != 0);
-        let parts = Parts { head: head >> 4, grip: body >> 4, fitting: limbs >> 4 };
-        let armour = [head & 15, body & 15, limbs & 15];
-        if !parts.exist() || !fine && parts != Parts::default() {
+    /// How it goes into messages and saves. Nothing when there is no such thing. The highest bit of the weapon says that
+    /// it is a made one.
+    pub fn from_code(GearCode([weapon, head, body, limbs, parts]): GearCode) -> Option<Self> {
+        let (weapon, fine) = (u8::try_from(weapon).ok()? & !FINE, weapon & u32::from(FINE) != 0);
+        let parts = Parts::from_packed(parts)?;
+        if !fine && parts != Parts::default() {
             return None;
         }
-        // work clothes have no lining
-        let known = usize::from(weapon) < WEAPONS.len() && armour.iter().all(|a| *a == 0 || make_of(*a) > 0);
+        // work clothes are of nothing else
+        let good =
+            |worn: u32| worn == 0 || worn < 1 << 9 && Plies::from_packed(make_of(worn as u16), worn >> 2).is_some();
+        let known = usize::from(weapon) < WEAPONS.len() && [head, body, limbs].into_iter().all(good);
+        let armour = [head, body, limbs].map(|n| n as u16);
         (known && (!fine || fine_item(weapon).is_some())).then_some(Self { weapon, armour, fine, parts })
     }
 
-    pub fn bytes(self) -> [u8; 4] {
-        let [head, body, limbs] = self.armour;
-        let Parts { head: metal, grip, fitting } = if self.fine { self.parts } else { Parts::default() };
-        [self.weapon | if self.fine { FINE } else { 0 }, head | metal << 4, body | grip << 4, limbs | fitting << 4]
+    pub fn code(self) -> GearCode {
+        let [head, body, limbs] = self.armour.map(u32::from);
+        let (fine, parts) = if self.fine { (FINE, self.parts) } else { (0, Parts::default()) };
+        GearCode([(self.weapon | fine).into(), head, body, limbs, parts.packed()])
     }
 }
 

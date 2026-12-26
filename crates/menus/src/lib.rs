@@ -506,6 +506,11 @@ impl Menus {
 
     /// Something happened. It stands in the list during play, and what can't wait also shows over an open page.
     pub fn hear(&mut self, news: &Value) {
+        // More than a line can say: it has a leaf of its own.
+        if news["what"] == "brought_home" {
+            self.hud.home = Some((news.clone(), None));
+            return;
+        }
         let subtitles = self.settings.get("subtitles").and_then(Value::as_f64) == Some(1.0);
         if !subtitles && news["what"].as_str().is_some_and(|w| w.starts_with("caption_")) {
             return;
