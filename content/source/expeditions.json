@@ -23,7 +23,7 @@
   {"id": "expedition_breaker_strike_every_steps", "value": 190, "unit": "steps", "min": 30, "max": 600, "note": "Slow, with an axe and padded."},
   {"id": "expedition_breaker_blocks_of_ten", "value": 1, "unit": "count", "min": 0, "max": 10},
   {"id": "expedition_archer_strike_every_steps", "value": 210, "unit": "steps", "min": 60, "max": 900, "note": "From one shot of an archer to the next."},
-  {"id": "expedition_captain_strike_every_steps", "value": 120, "unit": "steps", "min": 30, "max": 600, "note": "In mail, one in each of the best buildings. Leaves a chest's worth when it falls for the first time."},
+  {"id": "expedition_captain_strike_every_steps", "value": 120, "unit": "steps", "min": 30, "max": 600, "note": "In mail, one in each of the best buildings. Leaves a chest's worth, and more likely than a chest something rare, when it falls for the first time."},
   {"id": "expedition_captain_blocks_of_ten", "value": 6, "unit": "count", "min": 0, "max": 10},
   {"id": "expedition_exit_heard_mm", "value": 45000, "unit": "mm", "min": 0, "max": 150000, "note": "Two guards from this near come when somebody begins to leave."},
   {"id": "expedition_danger_1_chests", "value": 2, "unit": "count", "min": 1, "max": 50, "note": "Danger 1 for a group that has found as much as this many average chests: guards see further."},
@@ -31,5 +31,7 @@
   {"id": "expedition_danger_3_chests", "value": 6, "unit": "count", "min": 1, "max": 50, "note": "Danger 3: three guards, and more often."},
   {"id": "expedition_danger_notice_pct", "value": 20, "unit": "percent", "min": 0, "max": 100, "note": "So much further do guards see for each level of danger."},
   {"id": "expedition_danger_hunt_seconds", "value": 150, "unit": "seconds", "min": 30, "max": 900, "note": "From one hunt to the next at danger 2; two thirds of it at danger 3."},
-  {"id": "expedition_danger_late_seconds", "value": 480, "unit": "seconds", "min": 0, "max": 1800, "note": "So long before the end every danger is one level higher."}
+  {"id": "expedition_danger_late_seconds", "value": 480, "unit": "seconds", "min": 0, "max": 1800, "note": "So long before the end every danger is one level higher."},
+  {"id": "expedition_captain_rare_pct", "value": 300, "unit": "percent", "min": 100, "max": 1000, "note": "Each rare kind of find is this much more likely in what a captain leaves than in a chest beside it."},
+  {"id": "expedition_guard_leaves_pct", "value": 30, "unit": "percent", "min": 0, "max": 100, "note": "How often another guard leaves something small when it falls for the first time: arrows from an archer, a treatment from the rest."}
 ]

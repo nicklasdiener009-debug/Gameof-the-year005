@@ -117,6 +117,10 @@ impl fmt::Display for Error {
             Self::SaveThread => write!(f, "the thread that writes the save stopped unexpectedly"),
             Self::LogThread => write!(f, "the thread that writes the log stopped unexpectedly"),
             Self::Broken => write!(f, "an earlier write failed; the server must stop and recover"),
+            // A player reads this, too.
+            Self::File { doing, name, error } if error.kind() == std::io::ErrorKind::StorageFull => {
+                write!(f, "the disk is full: {doing} {name}")
+            }
             Self::File { doing, name, error } => write!(f, "{doing} {name}: {error}"),
             Self::In { file, error } => write!(f, "{file}: {error}"),
         }

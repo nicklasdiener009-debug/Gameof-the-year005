@@ -1,5 +1,6 @@
 // Animals at every gait, on level land and slopes, turning, stopping, falling: do feet stand, do legs reach, does nothing jump?
 //   beasts BONES           one line of numbers for each animal, as json
+//   beasts BONES rest [KIND] lying down and getting up: numbers, or the poses of one kind
 //   beasts BONES film KIND the poses of a short scene, for pictures: per picture and bone turn and place in the world
 // BONES: for each kind "name count" and lines "bone parent x y z".
 #include <cstdio>
@@ -33,6 +34,55 @@ namespace
 	};
 }
 
+namespace
+{
+	/// Stands, lies down, gets up halfway, lies down, gets up and walks off. As film: the poses. Else one line of numbers.
+	void Rest(const Frame& F, Kind What, bool bFilm, bool bFirst)
+	{
+		Beast B(F, What, 5);
+		const auto Land = [](double, double) { return 0.f; };
+		const float Time = 1 / (bFilm ? 30.f : 60.f);
+		float Off = 0, Sinks = 0, Jumps = 0, Lowest = 9, After = 0, Mouth = 9;
+		double Z = 0;
+		std::vector<Place> Before;
+		for (float Clock = 0; Clock < 15; Clock += Time)
+		{
+			Seen S;
+			Z += Clock > 13.5f ? 0.5 * Time : 0;
+			S.Z = Z;
+			S.Seconds = Time;
+			S.Rest = Clock < 1 ? 0.f : Clock < 6 ? 1.f : Clock < 8 ? 0.5f : Clock < 10 ? 1.f : 0.f;
+			S.bAlert = Clock > 6 && Clock < 8;
+			S.LookAt = 0.7f;
+			S.Graze = What == Kind::Dog && Clock > 3 && Clock < 6 ? 0.75f : 0.f; // it sleeps with its head down
+			B.Step(S, Land);
+			if (bFilm)
+			{
+				for (const Place& O : B.Now) { std::printf("%.4f %.4f %.4f %.4f %.4f %.4f %.4f ", O.R.X, O.R.Y, O.R.Z, O.R.W, O.P.X, O.P.Y, O.P.Z + Z); }
+				std::printf("\n");
+				continue;
+			}
+			for (size_t K = 0; K < B.Now.size(); ++K)
+			{
+				Sinks = std::max(Sinks, -B.Now[K].P.Y / F.Hip);
+				if (!Before.empty()) { Jumps = std::max(Jumps, (B.Now[K].P - Before[K].P).Length() / Time / F.Hip); }
+			}
+			for (size_t L = 0; L < 4; ++L)
+			{
+				if (F.Leg[L][0] < 0 || Clock > 13) { continue; }
+				const Vec At = F.Bones[size_t(F.Leg[L][3])].At, Is = B.Now[size_t(F.Leg[L][3])].P;
+				Off = std::max(Off, (Is - (B.Soles[L] + Vec{0, At.Y, -0.35f * At.Y})).Length() / F.Hip);
+			}
+			const float High = B.Now[size_t(F.Is[Body])].P.Y / F.Bones[size_t(F.Is[Body])].At.Y;
+			Mouth = std::min(Mouth, (B.Now[size_t(F.Is[Head])] * Vec{0, -0.06f, 0.20f}).Y / F.Hip);
+			if (Clock > 9.8f && Clock < 10) { Lowest = High; }
+			if (Clock > 13 && Clock < 13.4f) { After = High; }
+			Before = B.Now;
+		}
+		if (!bFilm) { std::printf("%s{\"name\": \"%s\", \"off\": %.4f, \"sinks\": %.4f, \"jumps\": %.2f, \"lies\": %.3f, \"after\": %.3f, \"mouth\": %.3f}", bFirst ? "" : ", ", Names[int(What)], Off, Sinks, Jumps, Lowest, After, Mouth); }
+	}
+}
+
 int main(int Count, char** Args)
 {
 	std::ifstream File(Args[1]);
@@ -45,6 +95,16 @@ int main(int Count, char** Args)
 		std::vector<Bone> Bones(static_cast<size_t>(Many));
 		for (Bone& One : Bones) { File >> One.Name >> One.Parent >> One.At.X >> One.At.Y >> One.At.Z; }
 		if (Name != Names[I] || !Frames[I].Read(Bones)) { std::fprintf(stderr, "%s: no skeleton of ours\n", Name.c_str()); return 2; }
+	}
+	if (Count > 2 && !std::strcmp(Args[2], "rest"))
+	{
+		if (Count < 4) { std::printf("["); }
+		for (const Kind One : {Kind::Sheep, Kind::Dog, Kind::Goose})
+		{
+			if (Count < 4 || !std::strcmp(Args[3], Names[int(One)])) { Rest(Frames[int(One)], One, Count > 3, One == Kind::Sheep); }
+		}
+		if (Count < 4) { std::printf("]\n"); }
+		return 0;
 	}
 	const bool bFilm = Count > 3 && !std::strcmp(Args[2], "film");
 	if (!bFilm) { std::printf("["); }

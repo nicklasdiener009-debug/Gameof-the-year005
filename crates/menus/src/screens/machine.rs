@@ -825,6 +825,9 @@ impl Machine {
                 next = self.tier(ui, kit, a);
                 ui.spacing_mut().item_spacing.y = GAP;
             }
+            if !a["field"].is_null() {
+                ground(ui, kit, &a["field"]);
+            }
             let slots = list(&a["slots"]);
             if !slots.is_empty() {
                 kit.heading(ui, &kit.say("machine.parts"));
@@ -1241,6 +1244,54 @@ fn eats(a: &Value) -> impl Iterator<Item = &Value> {
 /// `boost1` to `boost3` are three slots of one kind.
 fn kind_of(slot: &str) -> &str {
     slot.trim_end_matches(|c: char| c.is_ascii_digit())
+}
+
+/// The ground of a bed: how strong it is, what the crop takes from it and leaves, and what stands beside it.
+fn ground(ui: &mut Ui, kit: &Kit, f: &Value) {
+    let w = &kit.words;
+    kit.heading(ui, &kit.say("field.ground"));
+    ui.add_space(4.0);
+    for (strength, part) in ["leaf", "root", "bloom"].iter().zip(list(&f["soil"])) {
+        let (place, _) = ui.allocate_exact_size(vec2(ui.available_width() - 12.0, 40.0), Sense::hover());
+        let (p, part) = (ui.painter(), num(part));
+        let (sign, tint) = match () {
+            () if f["draws"] == *strength => ("field.draws", BRASS),
+            () if f["gives"] == *strength => ("field.gives", GOOD),
+            () => ("", SOFT),
+        };
+        kit.write(p, place.min, Align2::LEFT_TOP, &kit.say(&format!("field.{strength}")), BODY, TEXT, Weight::Bold);
+        let right = place.right_top();
+        let mut words = percent(kit, part);
+        if !sign.is_empty() {
+            words = format!("{}  ·  {words}", kit.say(sign));
+        }
+        kit.write(p, right, Align2::RIGHT_TOP, &words, SMALL, tint, Weight::Regular);
+        let track = Rect::from_min_max(pos2(place.left(), place.top() + 24.0), pos2(right.x, place.top() + 34.0));
+        kit.bar(p, track, part as f32 / 100.0, if part < 35.0 { BAD } else { GOOD });
+    }
+    let crop = text_of(&f["crop"]);
+    let mut lines = vec![];
+    if !crop.is_empty() {
+        let pace = percent(kit, num(&f["pace_pct"]));
+        lines.push(w.with("field.pace", &[("crop", &w.name("item", crop)), ("pct", &pace)]));
+    }
+    let best = text_of(&f["best"]);
+    if best != crop && !best.is_empty() {
+        lines.push(w.with("field.best", &[("crop", &w.name("item", best))]));
+    }
+    // Two percent less loss for each step of hardiness.
+    for (trait_, times) in [("bounty", 1.0), ("hardy", 2.0)] {
+        if num(&f[trait_]) > 0.0 {
+            let n = percent(kit, num(&f[trait_]) * times);
+            lines.push(w.with(&format!("field.{trait_}"), &[("n", &n)]));
+        }
+    }
+    let [beds, pens] = ["beds", "pens"].map(|k| w.number(num(&f[k]), 0));
+    let alone = num(&f["beds"]) + num(&f["pens"]) == 0.0;
+    lines.push(w.with(if alone { "field.alone" } else { "field.beside" }, &[("beds", &beds), ("pens", &pens)]));
+    for line in lines {
+        kit.text(ui, line, SMALL, SOFT, Weight::Regular);
+    }
 }
 
 fn effects(kit: &Kit, effects: &Value) -> (Vec<String>, Vec<String>) {

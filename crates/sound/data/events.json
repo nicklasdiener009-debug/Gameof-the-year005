@@ -147,9 +147,11 @@
     "RaidOpens": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "NoRaid": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "RaidCloses": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
+    "TeamAhead": {"silent": "never reaches a player as it is; what they hear of it is an Event"},
     "MatchHere": {"silent": "never reaches a player as it is; what they hear of it is an Event"}
   },
   "SiteChange": {
+    "Beside": {"silent": "fields next to each other only share their ground"},
     "Pour": {"silent": "a pump of the yard is heard as its machine"},
     "AddMachine": {"silent": "heard as Event.Placed"},
     "AddJunction": {"silent": "heard as Event.Placed"},
@@ -237,7 +239,8 @@
     "Round": {"silent": "state; no sound yet"},
     "EmptyChests": {"silent": "state; whoever takes from a chest hears Event.GotItems"},
     "WallStores": {"silent": "state for a screen"},
-    "RaidReport": {"silent": "state for a screen; the end is heard as Event.RaidEnded"}
+    "RaidReport": {"silent": "state for a screen; the end is heard as Event.RaidEnded"},
+    "RaidSight": {"silent": "state for a screen; what is heard of a raid are its events"}
   },
   "End": {
     "Other": "link_lost",

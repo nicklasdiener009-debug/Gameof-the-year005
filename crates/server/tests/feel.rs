@@ -8,10 +8,12 @@ mod common;
 use common::*;
 use ff_api::{PlayerCommand, TeamId};
 use ff_client_core::{key, Fingers, State, Use};
+use ff_content::{ItemId, DRAWING};
 use ff_net::clockwork::Relay;
 use ff_net::relay::{Profile, AWFUL, HOME, MOBILE};
 use ff_server::Options;
 use ff_terrain::{Blocks, Map, Pack, Place, Spot};
+use std::collections::BTreeMap;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::Arc;
 
@@ -238,7 +240,7 @@ fn trips() {
         let exit = map.places().iter().find(|p| p.kind == "exit").unwrap().x;
         let mut until = [0; 2];
         let mut next = [0, 1].map(|_| 60 + rng.below(600));
-        let (mut out, mut frames, mut looted) = ([false; 2], 0, None);
+        let (mut out, mut frames, mut looted) = ([false; 2], 0, vec![]);
         let (mut longest, mut stuck) = ([0; 2], [0; 2]);
         while !(0..2).all(|p| out[p] && plays(&s, p) && s.players[p].client.world_id() == Some(home)) {
             frames += 1;
@@ -260,8 +262,10 @@ fn trips() {
                     s.players[p].client.ready(true);
                 } else if away {
                     out[p] = true;
-                    let chest = s.players[p].client.round().and_then(|r| r.chests.first().cloned());
-                    if looted.is_none() && p == 0 && chest.is_some() {
+                    let mut chest = s.players[p].client.round().map_or(vec![], |r| r.chests.clone());
+                    let first = chest.first().map(|c| c.0);
+                    chest.retain(|c| Some(c.0) == first);
+                    if looted.is_empty() && p == 0 && !chest.is_empty() {
                         if press(&mut s, p) == Use::Loot {
                             looted = chest;
                         }
@@ -288,10 +292,22 @@ fn trips() {
             frames as f64 / 60.0,
             f64::from(longest[0].max(longest[1])) / 60.0
         );
+        let content = s.server().game().world.content().clone();
+        let parts: Vec<_> = content.parts.iter().map(|p| p.item).collect();
+        // At home it is read, and where there is nothing left to learn it is a key part.
+        let drawing = content.find_item(DRAWING).unwrap();
+        let more = |a: &BTreeMap<ItemId, u32>, b: &BTreeMap<ItemId, u32>, item: ItemId| a.get(&item) > b.get(&item);
         for p in 0..2 {
             let mut want = before[p].clone();
-            if let Some((_, item, n)) = looted.filter(|_| p == 0) {
-                if after[p] != want {
+            // Each thing in the chest came home whole or, when the line broke before, not at all.
+            for &(_, item, n) in looted.iter().filter(|_| p == 0) {
+                if item == drawing {
+                    for _ in 0..n {
+                        if let Some(part) = parts.iter().find(|i| more(&after[p], &want, **i)) {
+                            *want.entry(*part).or_default() += 1;
+                        }
+                    }
+                } else if more(&after[p], &want, item) {
                     *want.entry(item).or_default() += n;
                 }
             }

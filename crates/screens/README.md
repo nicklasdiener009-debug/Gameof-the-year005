@@ -25,6 +25,7 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 | `line` | `id`, `per_min` (0 = twice what it makes) | `makes`, `wanted`, `steps` [{process, have, worth, need, add, keeps_up_with, idle, why}], `narrow` [{kind: machines/belt/power, about, keeps_up_with}] tightest first, `raw`, `power_need_kw`, `power_have_kw` |
 | `raid` | | the raid hour of now or the next: `phase` (open, signed, nobody, running or ""), `starts_s`, `closes_s`, `ends_s`, `members` [{name, me, online, active, agrees, abroad}], `agree_need`, `refused` (stage, hours, absent, suffered, busy or ""), `bonus_pct`, `bonus_days`, `report` (is there one) |
 | `raid_report` | | the last raid hour: `raided_by` and `raided` (names of teams, or ""), `lost`, `won`, `dropped` [{item, amount, how: part/sack/mine, machine, tier}], `walls_broken`, `bonus_pct`, `bonus_days` |
+| `raid_sight` | | the raid that goes on, answered by the game itself, null without one: `ends_s`, `foes` (names, "" from another world), `raided`, `stolen` (the own key part that is out, or ""), `lies_s` (until a key part on the ground goes back, or null), `wall` {id, pct} looked at or null, `attack` {`to` {dx, dz} or null, inside, fell, full, from_s, sack_pct, pull_s or null, carries} or null, `defence` {kind, id, helps, have}: the defence that a raider looks at, the item that helps against it and whether they have it, or null |
 | `wall_store` | `entity` | `walls` [{structure, count, weakest_pct}], `eats` [{item, per_day, inside, carried}], `lasts_h` (null when nothing eats), `pct`, `parts` [{tier, count, points}], `joined`, `tools` [{text, id, on}], `tools_most` |
 | `land` | | what never moves, for the map: `side`, `ore` [{item, purity, x, z}], `places` [{kind, x, z}] that everybody knows, `regions` [{id, x, z}]. Metres, x east, z north, 0 in the middle |
 | `map` | | what changes on it: `me` and `team` [{name, x, z, turn: part of a full turn from north}], `built` [[x, z]] squares of 8 m with buildings of the own team, `marks` [{id, kind: meet, danger or dig, x, z}], `found` [{kind, x, z}] places that the team has found |
@@ -32,6 +33,7 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 | `invitation` | `text` | `ok`, and then `team` (it holds the code of one), `known` (we have been there) |
 | `invite` | | `online`: there is a server; `line`: the invitation into the own team for friends, or "" when they may not come |
 | `blueprints` | `chosen` (an id or 0) | answered by the game, not by `ff-screens`: `keeps`, `damaged`, `full`, `entries` [{id, name, pieces}], `chosen` and `hand` (the copy in the hand): {pieces, made_of [{kind, id, count}], cost [{item, need, have}], size [wide, deep, high] in metres, locked [unlock]} (`chosen` also id, name, text; `unreadable` instead of the rest) |
+| `older` | `world` | the moments that a world of our own can go back to, the newest first: [{step, minutes of play since, days since}] |
 | `link` | | how the line to the world is doing: `state` (connecting, playing, ended; "" before), `before` (we were in already), `wait_s` until the next try, `why` it ended (words of `link.why.*` in the menus) or `text` for a person, `name` of the world |
 
 `reach` is `now` (what the team has unlocked) or `stage:<id>` (everything up to the end of that stage).
@@ -44,7 +46,7 @@ Ids are the text ids of the content. Amounts of liquids are in litres. `per_min`
 ## Wishes: `{"do": ...}`
 
 `set_recipe` {entity, recipe}, `set_speed` {entity, speed}, `set_switch` {entity, on}, `place_part` {entity, slot, part; "" takes it out}, `upgrade` {entity}, `place_key_part` {entity} after a theft, `take` and `put` {entity, item, amount}, `craft_by_hand` {recipe, times}, `buy_unlock` {unlock}, `deliver` {item}, `treat` {part, item}, `raid_agree` {yes}.
-Before the game (`src/start.rs`): `rename_player` {name}, `start_world` {name, friends, open}, `let_friends_in` {world, friends; only our own}, `join_world` {invitation}, `play_world` {world, mend: go back to its last good moment if it is damaged}, `forget_world` {world; only one of friends}, `stop_joining`. An invitation is one line, `host:port#fingerprint/CODE`, or without the code to begin a team of one's own.
+Before the game (`src/start.rs`): `rename_player` {name}, `start_world` {name, friends, open}, `let_friends_in` {world, friends; only our own}, `join_world` {invitation}, `play_world` {world, mend: go back to its last good moment if it is damaged; or back_to: a step of `older`}, `forget_world` {world; only one of friends}, `stop_joining`. An invitation is one line, `host:port#fingerprint/CODE`, or without the code to begin a team of one's own.
 Of the blueprints: `blueprint_save` {name; the copy in hand}, `blueprint_take` {text, name}, `blueprint_hold` {id}, `blueprint_rename` {id, name}, `blueprint_delete` {id}.
 Answer: `{"ok": true}` or `{"refused": "not_enough_items"}`, with the words of `Refusal` in `ff-api`.
 
