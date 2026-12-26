@@ -83,13 +83,8 @@ impl Game {
     }
 
     /// Lets both play on for so many steps, with their menus open.
-    /// The players hear of nothing that is not on disk yet. So that a slow one changes nothing here, the server waits
-    /// for it shortly before the end, and what it holds back still arrives.
     fn run(&mut self, steps: usize) {
-        for left in (0..steps).rev() {
-            if left == steps.min(20) / 2 {
-                self.stage.server.iter_mut().for_each(|s| while !s.rest(std::time::Duration::from_secs(1)).unwrap() {});
-            }
+        for _ in 0..steps {
             self.stage.frame();
             (0..2).for_each(|who| self.draw(who, vec![]));
         }
