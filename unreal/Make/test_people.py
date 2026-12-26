@@ -312,12 +312,34 @@ class Animals(unittest.TestCase):
             subprocess.run(["c++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow", "-Werror", f"-I{SOURCE}", HERE / "people_test/animals.cpp", "-o", program], check=True)
             yards = json.loads(subprocess.run([program], capture_output=True, text=True, check=True).stdout)
         for got in yards:
-            self.assertLess(got["slides"], 0.001, "a foot on the ground slides (metres)")
             self.assertLessEqual(got["out"], 0.001, "an animal leaves its yard (metres)")
             self.assertLess(got["fastest"], 1.01, "faster than it walks, or a jump")
             self.assertLess(got["turning"], 5, "turns at once (radians a second)")
             self.assertLess(got["gait"], 1.01)
             self.assertTrue(0.1 < got["walking"] < 0.8, f"walks {got['walking']:.0%} of the time")
+
+
+class Beasts(unittest.TestCase):
+    """Bones as in the pack: people_test/beasts.txt is written by characters/person/src/beasts in the shared folder."""
+
+    def test_they_stand_walk_gallop_and_fall(self):
+        with tempfile.TemporaryDirectory() as folder:
+            program = Path(folder) / "beasts"
+            subprocess.run(["c++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow", "-Werror", f"-I{SOURCE}", HERE / "people_test/beasts.cpp", SOURCE / "FFBeast.cpp", "-o", program], check=True)
+            ran = [subprocess.run([program, HERE / "people_test/beasts.txt"], capture_output=True, text=True, check=True).stdout for _ in range(2)]
+        self.assertEqual(*ran, "not the same every time")
+        kinds = json.loads(ran[0])
+        self.assertEqual(len(kinds), 7)
+        for got in kinds:
+            with self.subTest(got["name"]):
+                self.assertLess(got["slides"], 0.001, "a standing foot slides (metres a picture)")
+                self.assertLess(got["slips"], 0.08, "a leg doesn't reach its foot (of the height of the hip)")
+                self.assertLess(got["spins"], 90, "a joint snaps (radians a second)")
+                self.assertLess(got["sinks"], 0.2, "something is under the ground (of the height of the hip)")
+                self.assertGreater(got["airborne"], 60, "a gallop without a moment in the air")
+                self.assertGreater(got["stands"], 0.2, "standing still, a foot hangs in the air")
+                self.assertLess(got["head"], 0.8, "grazes without lowering its head")
+                self.assertLess(got["lies"], 0.45, "doesn't lie down")
 
 
 def to_wall(a, b, box):

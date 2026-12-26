@@ -153,6 +153,31 @@ impl Two {
         println!("unlocked {unlock}, tick {}", self.s.server().game().world.tick());
     }
 
+    /// As `pay`, but each of the two brings half.
+    fn pay_both(&mut self, unlock: &str) {
+        let c = self.s.content.clone();
+        let id = c.find_unlock(unlock).unwrap();
+        let cost = &c.unlock(id).unwrap().cost;
+        for who in 0..2 {
+            // Bricks come out of a machine, so whoever took them out brings them all.
+            let brick = c.find_item("brick").unwrap();
+            let part: Vec<_> = cost
+                .iter()
+                .map(|(item, n)| match *item == brick {
+                    true => (*item, if who == 1 { *n } else { 0 }),
+                    false => (*item, (n + 1 - who as u32) / 2),
+                })
+                .filter(|(_, n)| *n > 0)
+                .collect();
+            self.hold(who, part.iter().copied());
+            for (item, amount) in part {
+                self.s.act(who, PlayerCommand::GiveForUnlock { unlock: id, item, amount });
+            }
+        }
+        self.s.until(20, unlock, |s| s.players.iter().all(|p| p.client.unlocks().contains(&id)));
+        println!("unlocked {unlock}, tick {}", self.s.server().game().world.tick());
+    }
+
     fn pay_for(&mut self, who: usize, machine: &str) {
         let c = self.s.content.clone();
         self.hold(who, c.machine(c.find_machine(machine).unwrap()).unwrap().build_cost.iter().copied());
@@ -160,6 +185,10 @@ impl Two {
 
     /// Puts something down with a click, a few metres before the feet, wherever it may stand.
     fn put(&mut self, who: usize, id: &str) -> EntityId {
+        self.put_where(who, id, |_| true)
+    }
+
+    fn put_where(&mut self, who: usize, id: &str, fits: impl Fn(Pos) -> bool) -> EntityId {
         let c = self.s.content.clone();
         let kind = BuildKind::Machine { id: c.find_machine(id).unwrap() };
         let before = self.s.server().game().world.building().all().count();
@@ -172,6 +201,9 @@ impl Two {
                 let (x, z) =
                     (feet.x + (angle.sin() * f64::from(far)) as i32, feet.z + (angle.cos() * f64::from(far)) as i32);
                 let at = Pos::new(x, self.s.map.height(x, z), z);
+                if !fits(at) {
+                    continue;
+                }
                 let (sight, _) = self.press(who, at, 0);
                 let Some(ghost) = sight.ghost else { continue };
                 if let Err(why) = ghost.allowed {
@@ -234,7 +266,10 @@ impl Two {
         let kind = self.s.content.find_transport(id).unwrap();
         let before = self.s.server().game().world.building().all().count();
         for (start, before_start) in self.openings(from, sort) {
-            for (end, before_end) in self.openings(to, sort) {
+            // The nearest opening first: the far one may have to be walked round to.
+            let mut ends = self.openings(to, sort);
+            ends.sort_by_key(|(end, _)| end.distance(start));
+            for (end, before_end) in ends {
                 self.s.players[who].client.hold(Some(Choice::Line(kind)));
                 let mut said = None;
                 for (at, stand) in [(start, before_start), (end, before_end)] {
@@ -277,12 +312,22 @@ impl Two {
         self.hold(who, all);
         self.go(who, near, 4000);
         let new = self.put(who, id);
-        let mill = self.put(who, "horse_mill");
+        let mill = self.mill_for(who, new);
         self.shaft(who, mill, new);
         self.go(who, self.stands(mill), 9000);
         self.put_in(who, mill, "barley", 20);
         println!("{id} stands and is driven, tick {}", self.s.server().game().world.tick());
         new
+    }
+
+    /// A horse mill gives its force out to the west, so it goes east of what it
+    /// drives: a shaft cannot run back through the mill itself.
+    fn mill_for(&mut self, who: usize, machine: EntityId) -> EntityId {
+        let at = self.stands(machine);
+        self.go(who, at.plus(Pos::new(12_000, 0, 0)), 3000);
+        // Nor may it stand where a belt has yet to come in or go out.
+        let belts: Vec<_> = self.openings(machine, PortKind::Belt).into_iter().map(|(_, stand)| stand).collect();
+        self.put_where(who, "horse_mill", |p| p.x >= at.x + 10_000 && belts.iter().all(|b| b.distance(p) >= 9000))
     }
 
     fn feed_and_run(&mut self, who: usize, at: EntityId, recipe: &str, puts: &[(&str, u32)], out: &str, n: u32) {
@@ -320,7 +365,7 @@ fn one_player_alone_gets_to_a_mine_that_feeds_a_hearth() {
     let mine = t.driven(0, "mine_head_1", vein);
     t.s.until(200, "ore from the mine", |s| s.players[0].inside(mine, "iron_ore") >= 5);
     t.pay(0, "moving_goods");
-    let hearth = t.driven(0, "hearth", vein.plus(Pos::new(20_000, 0, 0)));
+    let hearth = t.driven(0, "hearth", vein.plus(Pos::new(0, 0, 24_000)));
     let c = t.s.content.clone();
     t.s.act(0, PlayerCommand::SetRecipe { entity: hearth, recipe: c.find_recipe("iron_bar") });
     t.hold(0, ["plank", "rope"].map(|i| (c.find_item(i).unwrap(), 40)));
@@ -329,33 +374,57 @@ fn one_player_alone_gets_to_a_mine_that_feeds_a_hearth() {
     println!("one player has a mine feeding a hearth after {} s", t.s.server().game().world.tick() / 20);
 }
 
+/// Two who share the lessons: each brings half of every payment, and they take
+/// turns at building. Ends with a kiln's bricks paying for the joiner's bench.
 #[test]
 #[ignore = "needs the map that world/build_map.py makes; see above"]
-fn from_the_first_ore_to_a_running_machine() {
+fn two_players_get_from_the_first_ore_past_the_first_mine() {
     let mut t = Two::new("whole-game", ff_client_core::content().unwrap(), &["Ada", "Bob"]);
-    t.pay(0, "first_tools");
-    t.pay_for(0, "horse_mill");
-    let mill = t.put(0, "horse_mill");
-    // Bob puts his bench beside it.
+    let home = t.feet(0);
+    t.pay_both("first_tools");
+    // Bob's bench and Ada's mill.
     t.pay_for(1, "shaping_bench");
-    t.go(1, t.stands(mill), 16_000);
     let bench = t.put(1, "shaping_bench");
-    // Bob joins the two with a shaft, Ada feeds the horses, and the bench saws what Bob brings.
+    t.pay_for(0, "horse_mill");
+    let mill = t.mill_for(0, bench);
     t.hold(1, [(t.s.content.find_item("plank").unwrap(), 30), (t.s.content.find_item("peg").unwrap(), 15)]);
     t.shaft(1, mill, bench);
     t.obtain(0, "barley", 20);
     t.go(0, t.stands(mill), 9000);
     t.put_in(0, mill, "barley", 20);
-    t.obtain(1, "oak_log", 10);
-    t.go(1, t.stands(bench), 5000);
-    let recipe = t.s.content.find_recipe("plank");
-    t.s.act(1, PlayerCommand::SetRecipe { entity: bench, recipe });
-    t.put_in(1, bench, "oak_log", 10);
-    t.s.until(120, "sawn planks", |s| s.players[1].inside(bench, "plank") >= 6);
+    t.feed_and_run(1, bench, "plank", &[("oak_log", 10)], "plank", 6);
     let had = t.s.players[1].has("plank");
     let item = t.s.content.find_item("plank").unwrap();
     t.s.act(1, PlayerCommand::Take { entity: bench, item, amount: 6 });
     t.s.until(20, "the planks", |s| s.players[1].has("plank") >= had + 6);
+
+    t.pay_both("the_first_field");
+    let field = t.ground(home, "barley_field");
+    let farm = t.driven(1, "farmstead", field);
+    t.s.until(200, "harvest", |s| s.players[1].inside(farm, "barley") >= 5);
+    t.pay_both("fire_and_iron");
+    let hearth = t.driven(0, "hearth", home.plus(Pos::new(0, 0, -25_000)));
+    t.feed_and_run(0, hearth, "iron_bar", &[("iron_ore", 20)], "iron_bar", 5);
+    t.pay_both("first_mine");
+    let vein = t.ground(home, "iron_ore_vein");
+    let mine = t.driven(1, "mine_head_1", vein);
+    t.s.until(200, "ore from the mine", |s| s.players[1].inside(mine, "iron_ore") >= 5);
+    t.pay_both("moving_goods");
+    let smelter = t.driven(0, "hearth", vein.plus(Pos::new(0, 0, 24_000)));
+    let c = t.s.content.clone();
+    t.s.act(0, PlayerCommand::SetRecipe { entity: smelter, recipe: c.find_recipe("iron_bar") });
+    t.hold(1, ["plank", "rope"].map(|i| (c.find_item(i).unwrap(), 40)));
+    t.line(1, "belt_1", PortKind::Belt, mine, smelter);
+    t.s.until(300, "iron from the belt", |s| s.players[0].inside(smelter, "iron_bar") >= 3);
+    t.pay_both("flax_and_copper");
+    t.pay_both("stone_and_lime");
+    // The first thing that only a machine makes: the next payment waits for it.
+    let kiln = t.driven(1, "kiln", home.plus(Pos::new(0, 0, 30_000)));
+    t.feed_and_run(1, kiln, "brick", &[("wet_brick", 72), ("charcoal", 9)], "brick", 60);
+    let item = c.find_item("brick").unwrap();
+    t.s.act(1, PlayerCommand::Take { entity: kiln, item, amount: 60 });
+    t.s.until(20, "the bricks", |s| s.players[1].has("brick") >= 60);
+    t.pay_both("joinery");
     assert!(t.s.players.iter().all(|p| *p.client.state() == State::Playing));
-    println!("two players have a running workshop after {} s", t.s.server().game().world.tick() / 20);
+    println!("two players have paid for joinery after {} s", t.s.server().game().world.tick() / 20);
 }

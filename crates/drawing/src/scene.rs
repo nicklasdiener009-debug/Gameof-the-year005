@@ -233,10 +233,10 @@ pub struct Scene {
     eye: Option<Vec3>,
     /// Machines that forget soon that they switched.
     settling: BTreeSet<u32>,
-    /// The models that close a belt where it begins and where it ends free, for each model of a belt: `belt_start`
-    /// and `belt_end` for `belt_1`. Without the first, the end is turned round and runs backwards.
+    /// The models that close a belt where it begins and where it ends free, for each model of a belt: `belt_2_start`
+    /// and `belt_2_end` for `belt_2`, or else `belt_start` and `belt_end`. Without the first, the end is turned round and runs backwards.
     ends_of: Vec<Option<[u32; 2]>>,
-    /// Those for its corners to the left and to the right: `belt_corner_left` and `belt_corner_right`.
+    /// Those for its corners to the left and to the right: `belt_2_corner_left` or else `belt_corner_left`, and so on.
     corners_of: Vec<Option<[u32; 2]>>,
     /// What covers the bends of a pipe: `pipe_1_joint`, or `pipe_joint` for all.
     joint_of: Vec<Option<u32>>,
@@ -345,22 +345,19 @@ impl Scene {
         let named = |name: String| models.iter().position(|m| m.name == name).map(|i| i as u32);
         let others = |m: &Model| (2..).map_while(|n| named(format!("{}_{n}", m.name))).collect::<Vec<_>>();
         let versions = (0..).zip(&models).map(|(i, m)| [vec![i], others(m)].concat()).collect();
-        let ends = |m: &Model| {
+        // A better belt's own piece, such as `belt_2_end`, or the one that all of them share.
+        let part = |m: &Model, what: &str| {
             let kind = m.name.rsplit_once('_')?.0;
-            let end = named(format!("{kind}_end"))?;
-            Some([named(format!("{kind}_start")).unwrap_or(end), end])
+            named(format!("{}_{what}", m.name)).or_else(|| named(format!("{kind}_{what}")))
+        };
+        let ends = |m: &Model| {
+            let end = part(m, "end")?;
+            Some([part(m, "start").unwrap_or(end), end])
         };
         let ends_of = models.iter().map(ends).collect();
-        let corners = |m: &Model| {
-            let kind = m.name.rsplit_once('_')?.0;
-            Some([named(format!("{kind}_corner_left"))?, named(format!("{kind}_corner_right"))?])
-        };
+        let corners = |m: &Model| Some([part(m, "corner_left")?, part(m, "corner_right")?]);
         let corners_of = models.iter().map(corners).collect();
-        let joint = |m: &Model| {
-            let kind = m.name.rsplit_once('_')?.0;
-            named(format!("{}_joint", m.name)).or_else(|| named(format!("{kind}_joint")))
-        };
-        let joint_of = models.iter().map(joint).collect();
+        let joint_of = models.iter().map(|m| part(m, "joint")).collect();
         let gauge = named("gauge".into());
         Self { models, long, versions, ends_of, corners_of, joint_of, gauge, ..Default::default() }
     }
@@ -1561,6 +1558,13 @@ model belt
         };
         // Wide enough; a little shorter or longer ends; no room for them.
         assert_eq!([12.0, 4.0, 3.0, 2.3, 2.0, 1.2].map(laid), [2, 2, 2, 2, 2, 0]);
+    }
+
+    #[test]
+    fn a_better_belt_is_closed_by_its_own_pieces() {
+        let models = "model belt_1\nmodel belt_2\nmodel belt_3\nmodel belt_end\nmodel belt_2_end\nmodel belt_2_start\n";
+        let s = Scene::new(crate::marks::read(models).unwrap());
+        assert_eq!(s.ends_of[..3], [Some([3, 3]), Some([5, 4]), Some([3, 3])]);
     }
 
     /// Goods from two belts ride through a merger onto the third, and one through a splitter. No picture misses

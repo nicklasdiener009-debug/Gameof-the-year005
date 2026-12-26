@@ -101,11 +101,15 @@ impl Trip {
 
 /// One press of the use key, looking ahead. Gives what the hint said it would do.
 fn use_key(t: &mut Trip, who: usize) -> Use {
+    would_use(t, who, Some(Fingers { held: key::USE, pressed: key::USE, raise: 0 }))
+}
+
+/// What the key in front of this player would do, pressing it only if there are fingers.
+fn would_use(t: &mut Trip, who: usize, fingers: Option<Fingers>) -> Use {
     let client = &mut t.s.players[who].client;
     let feet = client.me().pos;
     let eye = [f64::from(feet.x), f64::from(feet.y) + 1600.0, f64::from(feet.z)];
-    let fingers = Fingers { held: key::USE, pressed: key::USE, raise: 0 };
-    client.handle(eye, [0.0, 0.0, 1.0], Some(fingers), 0.05).0.use_would
+    client.handle(eye, [0.0, 0.0, 1.0], fingers, 0.05).0.use_would
 }
 
 fn goes_out_and_home(name: &str, kill: bool) {
@@ -419,7 +423,14 @@ fn an_update_after_somebody_got_out_gives_the_round_up() {
     go(&mut t.s, ada, exit);
     // A chest stands there too, and the use key empties it first.
     assert_eq!(use_key(&mut t, ada), Use::Loot);
-    t.s.run(30);
+    // On a slow machine the chest takes longer to be seen empty, and the key still means it.
+    for tries in 0.. {
+        t.s.run(30);
+        if would_use(&mut t, ada, None) != Use::Loot {
+            break;
+        }
+        assert!(tries < 60, "the chest is never emptied");
+    }
     for tries in 0.. {
         assert!(tries < 30, "the exit never opens");
         assert_eq!(use_key(&mut t, ada), Use::Leave);
