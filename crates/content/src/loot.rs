@@ -113,8 +113,11 @@ impl Content {
         let mut crates = BTreeMap::new();
         for row in &tables.crates {
             let Some(stage) = self.find_stage(&row.stage) else { continue };
-            let goods: Option<Amounts> = row.one_of.iter().map(|c| Some((solid(&c.item)?, c.amount))).collect();
-            let goods = goods.filter(|g| !g.is_empty() && g.iter().all(|(_, n)| *n > 0))?;
+            let goods = row.one_of.iter().filter(|c| c.amount > 0).filter_map(|c| Some((solid(&c.item)?, c.amount)));
+            let goods: Amounts = goods.collect();
+            if goods.is_empty() {
+                return None;
+            }
             let mut rare: Vec<Rare> = vec![];
             let mut add = |kind, chance, one_of: Vec<(&str, u32, u32)>| {
                 let one_of: Vec<_> = one_of.into_iter().filter_map(|(i, n, w)| Some((solid(i)?, n, w))).collect();
