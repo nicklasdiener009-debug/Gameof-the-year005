@@ -1,4 +1,4 @@
-//! Before the game: the stopped clock at dawn, the name large at the left, a few words under it
+//! Before the game: a great machine standing still, the name large at the left, a few words under it
 //! with one stroke of chalk beside the chosen one, and next to them the worlds the player knows, a
 //! new one, or the invitation of a friend.
 
@@ -482,11 +482,11 @@ impl Start {
     }
 }
 
-/// The painted dawn over the whole screen, dark at the left for the words, and darker all over
+/// The picture over the whole screen, dark at the left for the words, and darker all over
 /// when a page stands on it.
 fn backdrop(ui: &Ui, kit: &Kit, screen: Rect, page: bool) {
     let p = ui.painter();
-    let texture = kit.look.dawn(ui.ctx());
+    let texture = kit.look.backdrop(ui.ctx());
     let size = texture.resolution_vec2();
     let scale = (screen.width() / size.x).max(screen.height() / size.y);
     let part = screen.size() / (size * scale);

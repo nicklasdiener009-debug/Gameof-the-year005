@@ -81,7 +81,7 @@ pub struct Look {
     pub chalk: TextureHandle,
     pub soft: TextureHandle,
     bench: OnceCell<TextureHandle>,
-    dawn: OnceCell<TextureHandle>,
+    backdrop: OnceCell<TextureHandle>,
 }
 
 /// Pictures of models on one sheet, read when the first of them is seen.
@@ -107,7 +107,7 @@ impl Look {
             chalk: ctx.load_texture("chalk", read_png(include_bytes!("../art/chalk.png")), TextureOptions::LINEAR),
             soft: ctx.load_texture("soft shade", soft(), TextureOptions::LINEAR),
             bench: OnceCell::new(),
-            dawn: OnceCell::new(),
+            backdrop: OnceCell::new(),
         }
     }
 
@@ -118,10 +118,10 @@ impl Look {
         })
     }
 
-    /// The stopped clock at dawn behind the start screen, painted by `art/make_dawn.py`.
-    pub fn dawn(&self, ctx: &Context) -> &TextureHandle {
-        self.dawn.get_or_init(|| {
-            ctx.load_texture("dawn", read_png(include_bytes!("../art/dawn.png")), TextureOptions::LINEAR)
+    /// The picture behind the start screen: one of the great machines, rendered from the game's own models.
+    pub fn backdrop(&self, ctx: &Context) -> &TextureHandle {
+        self.backdrop.get_or_init(|| {
+            ctx.load_texture("backdrop", read_png(include_bytes!("../art/backdrop.png")), TextureOptions::LINEAR)
         })
     }
 
