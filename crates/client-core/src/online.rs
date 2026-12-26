@@ -1223,6 +1223,7 @@ impl Online {
                 }
             }
         }
+        view.seat_others();
         view.vehicles.clear();
         for Known { what, seen } in self.vehicles.values_mut() {
             let Some(d) = seen.show(now, microseconds) else { continue };

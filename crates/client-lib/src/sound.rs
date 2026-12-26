@@ -400,7 +400,11 @@ impl Listening {
     fn riding(&mut self, client: &Client) {
         use ff_content::TransportKind::{Boat, Cart, HandCart, Mount, Rail, Skiff};
         let own = client.vehicles().iter().map(|v| (v.entity.0, v.feet, f64::from(v.speed), v.kind));
-        let carts = client.carts().iter().map(|c| (c.entity.0, c.feet, c.speed, c.kind));
+        // Carts, trains and barges are heard where and while they are seen to go.
+        let carts = client.carts().iter().map(|c| {
+            let (feet, speed) = client.cart_as_drawn(c);
+            (c.entity.0, feet, speed, c.kind)
+        });
         let mut rolling = BTreeMap::new();
         for (key, feet, speed, kind) in own.chain(carts) {
             let speed = speed.abs() / 1000.0;
