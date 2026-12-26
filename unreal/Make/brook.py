@@ -37,7 +37,7 @@ float2 r = P.xy / 100;
 float tier = P.z / 100 + 4 * sin(r.x * .013 + 1.3 * sin(r.y * .017)) + 1.5 * sin(r.y * .051 + r.x * .023) + 9 * Rise.y;
 // And streaks down it, where water runs.
 float band = 1 + BANDS + .10 * sin(r.x * .19 + 2.1 * sin(r.y * .083)) * sin(r.y * .23 + 1.7 * sin(r.x * .061));
-colour[ROCKY] *= band;
+colour[ROCKY] *= band * lerp(float3(STONE_COLD), float3(STONE_WARM), .5 + .5 * sin(tier * STONE_TURN + 1.6 * sin(tier * .043)));
 float3 c = colour[0], now = relief[0];
 Rough = dull[0];
 float green = 1;
@@ -71,6 +71,10 @@ GUSTc *= 1 + SHEEN * Full * green * blows * (gust - .4);
 float grey = dot(c, float3(.3, .6, .1));
 c = lerp(c, grey * float3(DRY), Dry * green * (.55 + .45 * wide));
 c = lerp(c, grey * float3(TURNED), Turned * green * .55);
+// The snow of the high mountains, which never melts: on ledges and in gullies, not on the walls.
+float cap = Full * smoothstep(0, 1, (P.z / 100 - SNOWLINE + 34 * (wide - .5) + 60 * Rise.y) / SNOWFULL) * smoothstep(SNOWLOW, SNOWHIGH, Level.z + .22 * Rise.y);
+c = lerp(c, float3(SNOW), cap);
+Rough = lerp(Rough, .62, cap);
 float lying = saturate(Snow * 1.6 - (1 - wide) * .6) * smoothstep(.55, .85, Level.z) * (1 - damp * .7);
 c = lerp(c, float3(SNOW), lying);
 now = lerp(now, float3(.5, .5, 1), lying * .6);
@@ -421,7 +425,7 @@ def soil(names):
             wide = [(sample(g, f"relief{k}", relief, KINDS.SAMPLERTYPE_LINEAR_COLOR, g.of("Multiply", side, g.node("Constant", r=1 / numbers.ROCK_WIDE))), "RGB") for side in sides]
             far = "float far = smoothstep({}, {}, Far); ".format(*(100 * one for one in numbers.ROCK_FAR))
             felt = {"A": bumps[0], "B": bumps[1], "G": wide[0], "H": wide[1], "W": faces, "Far": sources["Far"]}
-            sources[f"C{k}"] = g.code(far + f"return lerp(lerp(B, A, W.x), float3{numbers.ROCK_MEAN} * (.35 + 1.3 * lerp(H.z, G.z, W.x)), far) * T;",
+            sources[f"C{k}"] = g.code(far + f"return lerp(lerp(B, A, W.x), float3{numbers.ROCK_MEAN} * ({numbers.ROCK_DEPTH[0]} + {numbers.ROCK_DEPTH[1]} * lerp(H.z, G.z, W.x)), far) * T;",
                                       {"A": seen[0], "B": seen[1], "G": wide[0], "H": wide[1], "W": faces, "T": tint, "Far": sources["Far"]}, name="rock")
             both = far + "float3 a = lerp(A, G, far), b = lerp(B, H, far); float much = 2 + 2 * far; "
             sources[f"B{k}"] = g.code(both + "return float3((b.x - .5) * much * (1 - W.x), (a.x - .5) * much * W.x, lerp(b.z, a.z, W.x));", felt, name="relief")
@@ -437,7 +441,10 @@ def soil(names):
     bands = " + ".join(f"{much} * sin(tier * {round(6.2832 / long, 4)} + {k} * sin(tier * .11))" for k, (long, much) in enumerate(numbers.BANDS))
     for word, value in (("BANDS", bands), ("ROCKY", numbers.ROCK)):
         text = text.replace(word, str(value))
-    for word, value in (("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
+    low, high = numbers.SNOWHOLDS
+    for word, value in (("STONE_TURN", round(6.2832 / numbers.STONE_TURN, 4)), ("SNOWLINE", numbers.SNOWLINE), ("SNOWFULL", numbers.SNOWFULL), ("SNOWLOW", low), ("SNOWHIGH", high)):
+        text = text.replace(word, str(value))
+    for word, value in (("STONE_COLD", numbers.STONE_COLD), ("STONE_WARM", numbers.STONE_WARM), ("TURNED", numbers.TURNED), ("SNOW", numbers.SNOW), ("DRY", numbers.DRY)):
         text = text.replace(f"float3({word})", f"float3{value}")
     look = g.code(text, sources, outs=("Rough", "Side", "Up", "Tall", "Gloss"), name="soil")
     g.end(look, "BASE_COLOR")

@@ -122,3 +122,12 @@ the time its sound takes, leaves a stump and dust, and sinks in after 7 s; a roc
 already when somebody comes near doesn't fall again. Not seen in the running game yet.
 
 **2026-12-26, caves to explore.** The small mound at each cave on the planning map is now a hill of great rocks with passages, a chamber, side nooks with things to pick up, two chests and a richer one at the far end (`deepcave` in `content/source/caches.json`: silver, gold ore, garnets). There are twenty, from two plans and their mirror images (`world/caves.py`). The land has one height at a place, so a cave stands on level ground and its hill is built round it: no new rule in the simulation, no change to the map pack or to saves, no new engine code. Rock is a box of the kind `crag`, which `FFBlocks` already draws as one of the land's rocks; a plain stone box inside each closes the gaps between them, and a floor slab just under the ground keeps plants out. Roads stay 34 m away and trees 28 m. Rejected: holes in the land's surface, which would need a rule in `crates/terrain` and `FFLand` and a new map pack. Not seen in Unreal yet: how dark it is inside and what the many rocks cost are unmeasured.
+
+**2026-12-26, mountains are cut by water.** The rim was one smooth rise with noise on it: from the first yard a grey
+bulge, and no picture on it could help. `world/mountains.py` now works out the land that rain would leave: each
+square drains to its lowest neighbour, more water means a flatter bed, and bare rock holds steeper than grass. That
+gives branching valleys, ridges, peaks up to 538 m and walls that break in layers. Roads, rivers and building land
+keep their height; caves, camps and ore get a shelf where they come to lie. Every place is still reached on foot.
+Rock has stronger bands and two colours of stone, snow lies on the ledges from about 225 m (in the material, by height
+and slope), and trees end between 225 and 285 m. Only sums, products and square roots, so that the land is the same
+on every computer. Not taken: more noise on the old rise, and large single rocks to hide it.

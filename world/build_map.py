@@ -26,6 +26,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "world"))
 import pack
 import caves  # noqa: E402
+import mountains  # noqa: E402
 import places_blocks  # noqa: E402
 import small_places  # noqa: E402
 import yard_blocks  # noqa: E402
@@ -521,6 +522,19 @@ def build(plan_dir):
     h += rough * (1.5 * medium + .55 * noise(26) + .16 * noise(9))
     h += high * (1 - calm) * (9 * (1 - 1.6 * np.abs(noise(120))) + 3.5 * (1 - 1.6 * np.abs(noise(48))))
 
+    # The rim is mountains. What has its place there gets a shelf at the height where it comes to lie.
+    keep = np.concatenate([resampled_line(route["points"], 4, 22) for route in plan["routes"] if route["possible"]]
+                          + [resampled_line(river, 4, 30) for river in plan["rivers"]])
+    still = nearest(keep, np.zeros(len(keep)), 60)[0] - 24
+    for s in plan["sites"]:
+        still = np.minimum(still, pack.hypot(x - s["x"], z - s["z"]) - s["pad_m"] * 1.02)
+    shelf = np.full((N, N), FAR, np.float32)
+    for p, wide in ([(p, caves.REACH if p.get("kind") == "cave" else mountains.SHELF["place"]) for p in plan["places"] + plan["raid_camps"]]
+                    + [(v, mountains.SHELF["vein"]) for v in plan["veins"]]):
+        near_it = tuple(slice(max(0, int((p[k] + SIZE / 2 - 200) / CELL)), int((p[k] + SIZE / 2 + 200) / CELL)) for k in ("z", "x"))
+        shelf[near_it] = np.minimum(shelf[near_it], pack.hypot(axis[near_it[1]][None, :] - p["x"], axis[near_it[0]][:, None] - p["z"]) - wide)
+    h, peaks = mountains.raise_up(h, r, still, shelf, Noise(plan["seed"] + 9000), resample)
+
     # Crags: hillsides break into steep steps with ledges between them. Where the rock is
     # softer the slope stays whole, so there is always a way up.
     own = Noise(plan["seed"] + 4000)
@@ -534,7 +548,7 @@ def build(plan_dir):
         step = h / tall + .45 * own(140) * min(1, tall / 30) + .12 * own(30) + .05 * own(9)
         whole = np.floor(step)
         cut = (whole + smooth(.62, .93, step - whole) - step) * tall
-        h += cut * hill * hard * (1 - calm) * part
+        h += cut * hill * hard * (1 - calm) * (1 - peaks) * part
 
     # Rivers. The level runs down with the water; the banks always stand above it.
     points, levels, outlet = [], [], len(plan["rivers"]) - 1
@@ -650,7 +664,7 @@ def build(plan_dir):
         pines = np.where(here, look["pine"], pines)
     pines = np.maximum(pines, smooth(110, 220, h))
     steep = slope + .08 * fine
-    ground[(h > 330 + 25 * fine) & (steep < .8)] = GROUND["snow"]
+    ground[(h > 290 + 25 * fine) & (steep < .8)] = GROUND["snow"]
     ground[steep > .62] = GROUND["rock"]
     ground[(looks == 1 + regions.index("iron_hills")) & (steep > .5)] = GROUND["red_rock"]
     ground[(looks == 1 + regions.index("stonevale")) & (steep > .45)] = GROUND["pale_rock"]
@@ -675,6 +689,7 @@ def build(plan_dir):
     behind = s_ < -24
     wood = np.where(behind, wood, wood * (.8 - .68 * smooth(-8, 8, e_) * smooth(-18, -2, s_)) * smooth(-.5, .2, noise(30)))
     trees = np.where(about < 135, .85 * wood, trees)
+    trees *= 1 - smooth(225, 285, h + 12 * medium)       # above that nothing taller than grass grows
     pines = np.where(about < 135, np.where(behind, .9, .35), pines)
     ground[(about < 135) & (wood > .45) & (slope < .6)] = GROUND["forest"]
     ground[outside(yard["level"], e, s) < 3 + 5 * np.clip(ragged(14), -.6, 2)] = GROUND["grass"]

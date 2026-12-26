@@ -139,10 +139,12 @@ def rock(k, name, size, tint):
     tier = plus(z, ground0, times(sine(plus(times(n, .013), times(sine(times(e, .017)), 1.3))), 4.0), times(sine(plus(times(e, .051), times(n, .023))), 1.5), times(plus(wide[2], -.5), 9.0))
     down = times(times(sine(plus(times(n, .19), times(sine(times(e, .083)), 2.1))), sine(plus(times(e, .23), times(sine(times(n, .061)), 1.7)))), .10)
     band = plus(1.0, down, *(times(sine(plus(times(tier, 6.2832 / long), times(sine(times(tier, .11)), float(j)))), much) for j, (long, much) in enumerate(looks.BANDS)))
-    far = k.mix("MULTIPLY", 1.0, (*looks.ROCK_MEAN, 1), grey(k, plus(.35, times(wide[2], 1.3))))
+    far = k.mix("MULTIPLY", 1.0, (*looks.ROCK_MEAN, 1), grey(k, plus(looks.ROCK_DEPTH[0], times(wide[2], looks.ROCK_DEPTH[1]))))
     c = k.mix("MULTIPLY", 1.0, k.mix("MIX", away, sides("a", size), far), (*tint, 1))
     b = k.split(sides("b", size))
     # The one bump at the end is ten centimetres deep; stone that many times larger is that much deeper.
+    turn = plus(.5, times(sine(plus(times(tier, 6.2832 / looks.STONE_TURN), times(sine(times(tier, .043)), 1.6))), .5))
+    c = k.mix("MULTIPLY", 1.0, c, k.mix("MIX", turn, (*looks.STONE_COLD, 1), (*looks.STONE_WARM, 1)))
     return k.mix("MULTIPLY", 1.0, c, grey(k, band)), [b[0], b[1], k.blend(away, b[2], wide[2])], times(times(wide[2], away), float(looks.ROCK_WIDE))
 
 
@@ -177,6 +179,18 @@ def soil():
     far = k.held(k.maths("DIVIDE", k.maths("SUBTRACT", k.add("CameraData").outputs["View Z Depth"], 30.0), 80.0))
     colour = k.mix("MULTIPLY", k.maths("MULTIPLY", green, far), colour, (*looks.MEADOW, 1))
     colour = k.mix("MULTIPLY", damp, colour, (*looks.DAMP, 1))
+    # The snow of the high mountains, as brook.py lays it.
+    x, y, z = k.apart(place)
+    level = k.apart(k.add("NewGeometry").outputs["Normal"])[2]
+    q, e = k.maths("ADD", y, n0), k.maths("ADD", x, e0)
+    sine, times = lambda a: k.maths("SINE", a), lambda a, much: k.maths("MULTIPLY", a, much)
+    wide = k.maths("ADD", times(sine(k.maths("ADD", times(q, .37), times(sine(times(e, .23)), 2.0))), .25), times(sine(k.maths("ADD", times(e, .41), times(sine(times(q, .19)), 1.7))), .25))
+    rise = k.maths("SUBTRACT", k.maths("DIVIDE", deep, float(looks.ROCK_WIDE)), .5)
+    soft = lambda a: k.maths("MULTIPLY", k.maths("MULTIPLY", k.held(a), k.held(a)), k.maths("SUBTRACT", 3.0, times(k.held(a), 2.0)))
+    low, high_ = looks.SNOWHOLDS
+    up = soft(k.maths("DIVIDE", k.maths("ADD", k.maths("ADD", z, ground0 - looks.SNOWLINE), k.maths("ADD", times(wide, 34.0), times(rise, 60.0))), float(looks.SNOWFULL)))
+    cap = k.maths("MULTIPLY", up, soft(k.maths("DIVIDE", k.maths("SUBTRACT", k.maths("ADD", level, times(rise, .22)), low), high_ - low)))
+    colour = k.mix("MIX", cap, colour, (*looks.SNOW, 1))
     k.join(colour, k.b.inputs["Base Color"])
     k.join(k.maths("SUBTRACT", rough, k.maths("MULTIPLY", damp, .18)), k.b.inputs["Roughness"])
     bump = k.add("Bump")
