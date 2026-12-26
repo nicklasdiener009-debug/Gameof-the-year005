@@ -641,6 +641,12 @@ impl Menus {
         } else if self.now - self.record.at >= record::PACE {
             self.record.at = self.now;
             self.record.take(&door.ask(&serde_json::json!({"ask": "factory"})));
+            let notebook = door.ask(&serde_json::json!({"ask": "notebook"}));
+            if let Some(id) = self.record.earn(&notebook["awards"]) {
+                let name = self.kit.say(&format!("award.{id}"));
+                let words = self.kit.words.with("notebook.award_new", &[("name", &name)]);
+                self.notice = (words, self.now + NOTICE * 2.0);
+            }
         }
         match self.open {
             Some(Screen::Build) => self.build.refresh(door),

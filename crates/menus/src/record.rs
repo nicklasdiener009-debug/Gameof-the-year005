@@ -2,9 +2,9 @@
 //! the force it took and was given, and how often each machine was at work. Only what is in
 //! sight is counted, and nothing of it is saved.
 
-use crate::kit::{list, num};
+use crate::kit::{list, num, text_of};
 use serde_json::Value;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 /// Seconds between two looks.
 pub const PACE: f64 = 5.0;
@@ -18,6 +18,8 @@ pub struct Record {
     pub force: VecDeque<(f32, f32)>,
     /// Of each machine that is switched on: whether it was at work, the newest last.
     machines: BTreeMap<u64, VecDeque<bool>>,
+    /// What was earned at the last look; none before the first, so that an old game is quiet.
+    earned: Option<BTreeSet<String>>,
 }
 
 impl Record {
@@ -44,6 +46,18 @@ impl Record {
         self.machines = now;
     }
 
+    /// Takes in the awards, as `{"ask":"notebook"}` gives them. Says which one is new.
+    pub fn earn(&mut self, awards: &Value) -> Option<String> {
+        if awards.is_null() {
+            return None;
+        }
+        let done: BTreeSet<String> =
+            list(awards).iter().filter(|a| a["have"] == a["need"]).map(|a| text_of(&a["id"]).to_owned()).collect();
+        let new = self.earned.as_ref().and_then(|old| done.difference(old).next().cloned());
+        self.earned = Some(done);
+        new
+    }
+
     /// The share of the looks at which these machines were at work, of 100.
     pub fn uptime(&self, entities: impl IntoIterator<Item = u64>) -> Option<u32> {
         let (mut working, mut all) = (0, 0);
@@ -59,6 +73,15 @@ impl Record {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn an_award_is_told_once_and_not_for_an_old_game() {
+        let mut record = Record::default();
+        let one = |have| json!([{"id": "a", "have": 1, "need": 1}, {"id": "b", "have": have, "need": 2}]);
+        assert_eq!(record.earn(&one(1)), None, "what was there before is no news");
+        assert_eq!(record.earn(&one(2)).as_deref(), Some("b"));
+        assert_eq!(record.earn(&one(2)), None);
+    }
 
     #[test]
     fn up_time_is_the_share_of_looks_at_work() {

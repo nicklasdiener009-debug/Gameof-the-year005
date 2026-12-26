@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 const STAGE: &str = "stage:";
 /// The page that the builder of today writes: the factory as it stands.
 const FACTORY: &str = "factory";
+const AWARDS: &str = "awards";
 
 #[derive(Default)]
 pub struct Notebook {
@@ -19,6 +20,7 @@ pub struct Notebook {
     factory: Value,
     stage: String,
     chosen: String,
+    awards: Value,
     seen: bool,
 }
 
@@ -27,6 +29,7 @@ impl Notebook {
         let mut answer = door.ask(&json!({"ask": "notebook"}));
         self.stage = text_of(&answer["stage"]).to_owned();
         self.pages = answer["pages"].take();
+        self.awards = answer["awards"].take();
         if self.chosen.is_empty() {
             // The page of the lesson that runs, else the newest.
             let lesson = door.ask(&json!({"ask": "lesson"}));
@@ -62,6 +65,8 @@ impl Notebook {
         // Stays in sight however far the pages are turned.
         let mut head = ui.new_child(egui::UiBuilder::new().max_rect(cut_top(&mut place, 37.0)));
         self.row(&mut head, kit, FACTORY, &kit.say("notebook.factory"), &mut chosen);
+        let mut head = ui.new_child(egui::UiBuilder::new().max_rect(cut_top(&mut place, 37.0)));
+        self.row(&mut head, kit, AWARDS, &kit.say("notebook.awards"), &mut chosen);
         scrolled(ui, place, "pages", |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
             let mut stage = "";
@@ -97,7 +102,7 @@ impl Notebook {
         let weight = if hot { Weight::Bold } else { Weight::Regular };
         kit.write_in(p, on.min + vec2(13.0, 5.0), on.width() - 18.0, words, BODY, TEXT, weight);
         kit.speak(&r, words, true);
-        if hot && !self.seen && id != FACTORY {
+        if hot && !self.seen && id != FACTORY && id != AWARDS {
             r.scroll_to_me(Some(egui::Align::Center));
         }
         if r.clicked() {
@@ -110,6 +115,10 @@ impl Notebook {
         scrolled(ui, place, &format!("page {}", self.chosen), |ui| {
             if self.chosen == FACTORY {
                 self.factory(ui, kit, record);
+                return;
+            }
+            if self.chosen == AWARDS {
+                self.awards(ui, kit);
                 return;
             }
             if self.chosen.is_empty() {
@@ -146,6 +155,37 @@ impl Notebook {
             ui.add_space(12.0);
             story(ui, kit.words.text("unlock", &self.chosen, "story"));
         });
+    }
+
+    fn awards(&self, ui: &mut Ui, kit: &Kit) {
+        let all = list(&self.awards);
+        kit.heading(ui, &kit.say("notebook.awards"));
+        let earned = all.iter().filter(|a| a["have"] == a["need"]).count();
+        let count = [("n", earned.to_string()), ("all", all.len().to_string())];
+        let count: Vec<(&str, &str)> = count.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        kit.text(ui, kit.words.with("notebook.awards_count", &count), BODY, TEXT, Weight::Bold);
+        ui.add_space(8.0);
+        for a in all {
+            let id = text_of(&a["id"]);
+            let done = a["have"] == a["need"];
+            let (on, r) = ui.allocate_exact_size(vec2(ui.available_width() - 8.0, 58.0), Sense::hover());
+            let p = ui.painter();
+            kit.look.plate(p, if done { "card_hot" } else { "card_off" }, on.shrink(2.0));
+            let under = if done { GOLD } else { SOFT.gamma_multiply(0.5) };
+            crate::fine::gear(p, on.left_center() + vec2(30.0, 0.0), 15.0, under, crate::fine::PLATE);
+            let name = kit.say(&format!("award.{id}"));
+            let x = on.left() + 62.0;
+            let colour = if done { HEAD } else { SOFT };
+            kit.write_in(p, pos2(x, on.top() + 8.0), on.width() - 160.0, &name, BODY, colour, Weight::Bold);
+            let about = kit.say(&format!("award.{id}.about"));
+            kit.write_in(p, pos2(x, on.top() + 32.0), on.width() - 160.0, &about, SMALL, SOFT, Weight::Regular);
+            if !done {
+                let n = kit.words.have_of_need(num(&a["have"]), num(&a["need"]));
+                let at = on.right_center() - vec2(16.0, 0.0);
+                kit.write(p, at, Align2::RIGHT_CENTER, &n, BODY, SOFT, Weight::Medium);
+            }
+            kit.speak(&r, &name, true);
+        }
     }
 
     fn factory(&self, ui: &mut Ui, kit: &Kit, record: &Record) {
@@ -258,7 +298,8 @@ fn force_graph(ui: &mut Ui, kit: &Kit, record: &Record) {
     // The newest stands at the right; an empty left is time not seen yet.
     let line = |of: fn(&(f32, f32)) -> f32, colour| {
         let way = record.force.iter().rev().enumerate().map(|(back, look)| {
-            let x = inner.right() - inner.width() * back as f32 / (KEPT - 1) as f32;
+            let shown = record.force.len().clamp(12, KEPT);
+            let x = inner.right() - inner.width() * back as f32 / (shown - 1) as f32;
             egui::pos2(x, inner.bottom() - inner.height() * of(look) / top)
         });
         ui.painter().add(egui::Shape::line(way.collect(), Stroke::new(2.0, colour)));
