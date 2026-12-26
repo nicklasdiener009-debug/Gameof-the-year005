@@ -1,7 +1,7 @@
 //! For whoever lies on the ground: who struck them down, how long it takes, and the places where they can wake.
 
 use crate::glance::place_at;
-use ff_api::{BASE_GUARDS, STRAYS};
+use ff_api::{BASE_GUARDS, BEASTS, STRAYS};
 use ff_base::TICKS_PER_SECOND;
 use ff_client_core::Client;
 use serde_json::{json, Value};
@@ -13,6 +13,8 @@ pub fn answer(client: &Client) -> Value {
     let by = match client.fell_by() {
         Some(by) if by.0 >= BASE_GUARDS => "guard",
         Some(by) if by.0 >= STRAYS => "stray",
+        Some(by) if by.0 == BEASTS + 1 => "boar",
+        Some(by) if by.0 == BEASTS + 3 => "wolf",
         Some(by) if by.0 > 0 && Some(by) != client.player() => "player",
         _ => "",
     };

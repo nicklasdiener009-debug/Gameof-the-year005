@@ -1,6 +1,8 @@
 {
 	"fallen.title": "Struck down",
 	"fallen.by.stray": "By a stray that came out of the dark. Lamps and braziers keep them away.",
+	"fallen.by.wolf": "By wolves. Lamps and braziers keep them away.",
+	"fallen.by.boar": "By a boar. They warn before they charge.",
 	"fallen.by.guard": "By a clockwork guard.",
 	"fallen.by.player": "By another player.",
 	"fallen.up": "You stand again in {n} s",

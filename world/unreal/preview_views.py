@@ -35,6 +35,8 @@ LANDS = {
     "forest": ((2176.8, -278.3, 1.7), (2157.8, -256.3, 1.7), 20),
     # Over the wide land to the mountains at its end.
     "far": ((740, 2100, 1.8), (552, 2168, 9), 24),
+    # A young oak at arm's length, others behind it.
+    "young": ((2043.5, 1768.6, 1.7), (2039.7, 1766.5, 1.2), 30),
     "start": ((2024, 1778, 1.7), (1990, 1800, 2.5), 20),
     "edge": ((2169, -304.1, 1.7), (2141, -271.1, 1.7), 20),
     # Fields, pastures and a spring.

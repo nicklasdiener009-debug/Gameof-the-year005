@@ -9,6 +9,9 @@ use ff_weather::Kind;
 use std::collections::BTreeMap;
 
 /// Percent of life below which the own heart is heard.
+/// The hounds of a kennel, as the server counts the kinds of animals.
+const HOUND: u8 = 4;
+const SCARED: [&str; 3] = ["deer_snort", "boar_squeal", "scurry"];
 const WEAK: u8 = 35;
 /// Seconds between two rummages of somebody who searches an old machine.
 const RUMMAGE_EVERY: f64 = 1.1;
@@ -150,7 +153,12 @@ impl Listening {
             let Animal { id, kind, fleeing, .. } = *a;
             let at = a.feet.map(|mm| (mm / 1000.0) as f32);
             let rest = 20.0 + (chance(u64::from(id) ^ (now as u64) << 16) % 50) as f64;
+            // A hound that is out barks as it runs.
+            let rest = if kind == HOUND { rest / 14.0 } else { rest };
             let Some(old) = before.remove(&id) else {
+                if kind == HOUND && !fleeing {
+                    self.play("hound_bark", Some(at), 1.0);
+                }
                 seen.insert(id, Game { kind, at, went: 0.0, fleeing, calls: now + rest });
                 continue;
             };
@@ -164,18 +172,26 @@ impl Listening {
                 new.went = 0.0;
             }
             if fleeing && !old.fleeing {
-                self.play(["deer_snort", "boar_squeal", "scurry"][usize::from(kind.min(2))], Some(at), 1.0);
+                // One that runs home yelps.
+                let name = if kind == HOUND { "hound_yelp" } else { SCARED[usize::from(kind.min(2))] };
+                self.play(name, Some(at), 1.0);
             } else if !fleeing && now >= old.calls {
                 new.calls = now + rest;
                 // Hares are silent.
-                if let Some(name) = ["deer_snort", "boar_grunt"].get(usize::from(kind)) {
-                    self.play(name, Some(at), 0.6);
+                let call = match kind {
+                    0 => Some(("deer_snort", 0.6)),
+                    1 => Some(("boar_grunt", 0.6)),
+                    HOUND => Some(("hound_bark", 0.9)),
+                    _ => None,
+                };
+                if let Some((name, loud)) = call {
+                    self.play(name, Some(at), loud);
                 }
             }
             seen.insert(id, new);
         }
         for old in before.into_values() {
-            if self.alive.ends.iter().any(|e| apart(e.1, old.at) < HIT_M) {
+            if old.kind != HOUND && self.alive.ends.iter().any(|e| apart(e.1, old.at) < HIT_M) {
                 self.play("game_falls", Some(old.at), if old.kind > 1 { 0.4 } else { 1.0 });
             }
         }

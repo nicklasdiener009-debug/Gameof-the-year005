@@ -189,6 +189,10 @@ impl Who {
         let (id, times) = self.queue.front_mut()?;
         let id = *id;
         let recipe = content.recipe(id)?;
+        // No speed at all: the work waits, as when its bench is out of reach.
+        if pace(recipe) == 0 {
+            return None;
+        }
         let stacks = |list: &Amounts| list.iter().map(|&(item, amount)| Stack { item, amount }).collect::<Vec<_>>();
         if self.working.is_none() {
             self.player.bag.take(&recipe.inputs).ok()?;

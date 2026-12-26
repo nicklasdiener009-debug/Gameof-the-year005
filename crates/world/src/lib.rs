@@ -14,6 +14,7 @@ mod abbey;
 mod abilities;
 mod aid;
 mod arrows;
+mod beasts;
 mod blueprints;
 mod breeding;
 mod caches;
@@ -32,6 +33,7 @@ mod gear;
 mod guards;
 mod guests;
 mod guilds;
+mod hounds;
 mod keepsakes;
 mod lessons;
 mod market;
@@ -99,7 +101,7 @@ pub use marks::{Mark, TeamMarks};
 pub use orders::OrderView;
 use raids::RaidHours;
 use sites::Sites;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 pub use village::{VillageGood, VillageView, Villages};
 pub use wharf::Book;
@@ -122,6 +124,8 @@ pub struct World {
     factory: Factory,
     animals: Animals,
     wild: ff_animals::Wild,
+    beasts: beasts::Beasts,
+    hounds: hounds::Hounds,
     carts: Carts,
     fights: Fights,
     folk: folk::AllFolk,
@@ -230,6 +234,8 @@ impl World {
             expedition: None,
             sparring,
             stray_comes: None,
+            beasts: Default::default(),
+            hounds: Default::default(),
             looks: BTreeMap::new(),
             travel: None,
             marks: BTreeMap::new(),
@@ -261,8 +267,22 @@ impl World {
         }
         // Trees and rocks belong to the land.
         let solids = (&self.woods.cleared(&self.map), &self.building);
-        // What a guild member makes faster by hand, in percent of the usual speed.
+        // Work that belongs to a bench waits while its maker is away from it.
+        let away: BTreeSet<PlayerId> = self
+            .bodies()
+            .filter(|(id, p)| {
+                let Some((recipe, _)) = self.players.crafting(*id).next() else { return false };
+                let skilled = self.skills_of(*id).any(|s| s.by_hand.binary_search(&recipe).is_ok());
+                let who = commands::Who { id: *id, team: p.team, pos: p.pos };
+                !skilled && self.at_its_bench(&who, recipe).is_err()
+            })
+            .map(|(id, _)| id)
+            .collect();
+        // What a guild member makes faster by hand, in percent of the usual speed. 0: it waits.
         let pace = |player, recipe: &ff_content::Recipe| {
+            if away.contains(&player) {
+                return 0;
+            }
             let rules = self.guilds.joined.get(&player).and_then(|g| self.content.guild(*g));
             let item = recipe.outputs.first().map(|o| o.0);
             match rules {
@@ -337,6 +357,9 @@ impl World {
         }
         self.hunt_blueprints();
         self.tick_wild();
+        self.beasts_step();
+        self.blades_meet_hounds();
+        self.hounds_step();
         self.breed();
     }
 

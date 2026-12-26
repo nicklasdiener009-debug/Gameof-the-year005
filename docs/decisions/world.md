@@ -157,3 +157,7 @@ third picture (`card_*_facing.png`) says how each point of the crown faces, what
 upright quads on the axis, which only the light sees, throw the shadow. Its edge then falls where a round crown turns away
 from the sun. 32 triangles instead of 16. Not taken: moving each point to its depth in the shader (`Pixel Depth Offset`),
 which costs more for every pixel of a wood.
+
+**2026-12-26, young trees have branches.** A young oak or birch was a trunk with sprays of leaves all around it, a solid
+column with a black core. Now it has 21 or 24 branches with leaves on their outer part and sky between them
+(`undergrowth.limbs`), a broader crown and smaller leaves, for at most 2600 triangles close by.

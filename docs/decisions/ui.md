@@ -69,3 +69,5 @@ Made by the UI area. None of these is a decision of the person.
 2026-12-26: Menus have one look: a rounded brass-rimmed plate with a gear quarter in each corner, arched slots, warm gradients. There is no bar leading from page to page; each page opens alone with its own key. The bag is two plates, what one carries and what one can make. The pictures of models are trimmed, warmed and given a shadow when loaded, so new renders match without being redrawn.
 
 2026-12-26: Achievements are counted from what never goes back down, so nothing is saved for them. Up-time and the force graph are kept by the menus while the game runs, of what is in sight. Photo mode flies at most 30 m from the body, so it is no way to spy.
+
+2026-12-26: Basics are made by hand anywhere; pegs, nails, straps, thread, rope, cloth and bandages only near a shaping bench, cogs and splints near a joiner bench (`hand_at` in the recipe, `craft_at_bench` switches it off). The person chose this, to split the one big crafting list. A skill that frees the hands frees them of the bench too.
