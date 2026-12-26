@@ -272,6 +272,16 @@ pub struct TeamMap {
     pub built: Vec<(i16, i16)>,
 }
 
+/// Something of the own team that is being raised by hand.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Outline {
+    pub kind: BuildKind,
+    /// The middle of its floor.
+    pub pos: Pos,
+    pub turn: u8,
+    pub fitted: BTreeMap<ItemId, u32>,
+}
+
 /// Goods on the ground that wait to be taken.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Parcel {
@@ -321,6 +331,7 @@ pub struct View {
     pub offers: BTreeMap<EntityId, OfferSeen>,
     /// Those of the own team in sight.
     pub parcels: BTreeMap<EntityId, Parcel>,
+    pub outlines: BTreeMap<EntityId, Outline>,
     /// The old machines the team has learned from, by x and z.
     pub searched: BTreeSet<(i32, i32)>,
     /// The one the player stands at, and how far the search is in percent.
@@ -398,6 +409,7 @@ impl View {
             routes: BTreeMap::new(),
             offers: BTreeMap::new(),
             parcels: BTreeMap::new(),
+            outlines: BTreeMap::new(),
             searched: BTreeSet::new(),
             searching: None,
             vehicles: vec![],
@@ -443,6 +455,7 @@ impl View {
         (self.health, self.does, self.part_lies) = (fresh.health, fresh.does, None);
         self.treating = None;
         self.parcels = fresh.parcels;
+        self.outlines = fresh.outlines;
         (self.unlocks, self.progress) = (fresh.unlocks, fresh.progress);
         (self.party, self.round) = (None, None);
         self.empty_chests.clear();
@@ -793,6 +806,31 @@ impl View {
         (near <= reach).then_some(()).ok_or(Refusal::TooFar {})
     }
 
+    /// Whether placing this may only set out an outline, for which nothing is paid yet.
+    pub fn raises(&self, kind: &BuildKind) -> bool {
+        self.content.balance.get("raise_by_hand").is_some_and(|n| *n > 0) && ff_building::is_raised(&self.content, kind)
+    }
+
+    /// Working on an outline or taking it away. `None` if it is none.
+    fn use_outline(&self, command: &PlayerCommand) -> Option<Result<(), Refusal>> {
+        let (entity, reach) = match *command {
+            PlayerCommand::Raise { outline } => (outline, HAND_REACH_MM),
+            PlayerCommand::Remove { entity } => (entity, BUILD_REACH_MM),
+            _ => return None,
+        };
+        let Some(o) = self.outlines.get(&entity) else {
+            return matches!(command, PlayerCommand::Raise { .. }).then_some(Err(Refusal::NoSuchThing {}));
+        };
+        let space = ff_building::outline_space(&self.content, &o.kind, o.pos, o.turn);
+        if space.is_none_or(|s| s.distance(self.walker.pos) > reach) {
+            return Some(Err(Refusal::TooFar {}));
+        }
+        let missing = ff_building::still_missing(&self.content, &o.kind, &o.fitted);
+        let helps = missing.is_empty() || missing.iter().any(|(item, _)| self.count(*item) > 0);
+        let raises = matches!(command, PlayerCommand::Raise { .. });
+        Some(if raises && !helps { Err(Refusal::NotEnoughItems {}) } else { Ok(()) })
+    }
+
     /// Taking out of a parcel. `None` if it is no parcel.
     fn use_parcel(&self, command: &PlayerCommand) -> Option<Result<(), Refusal>> {
         let PlayerCommand::Take { entity, item, amount } = *command else { return None };
@@ -1106,7 +1144,9 @@ impl View {
         match (self.plan(command), command) {
             (Ok(plan), _) => {
                 let paid = plan.cost.iter().try_for_each(|(item, n)| self.hold(*item, *n));
-                (paid, Some(plan.cost))
+                // What isn't paid at once is an outline first, and its goods are fitted later.
+                let raised = matches!(command, PlayerCommand::Place { kind, .. } if self.raises(kind));
+                (if raised { Ok(()) } else { paid }, Some(plan.cost))
             }
             (Err(why), PlayerCommand::Place { kind, .. }) => (Err(why), self.block_price(kind)),
             (Err(why), _) => (Err(why), None),
@@ -1142,6 +1182,9 @@ impl View {
             return answer;
         }
         if let Some(answer) = self.use_vehicle(command) {
+            return answer.map(|()| vec![]);
+        }
+        if let Some(answer) = self.use_outline(command) {
             return answer.map(|()| vec![]);
         }
         if let Some(answer) = self.use_parcel(command) {
@@ -1280,6 +1323,8 @@ impl View {
             | PlayerCommand::DropPart {}
             | PlayerCommand::Repair { .. }
             | PlayerCommand::Quench { .. }
+            // Answered above.
+            | PlayerCommand::Raise { .. }
             | PlayerCommand::PickUpPart {}
             | PlayerCommand::UseHomingStone {}
             | PlayerCommand::Cross { .. } => {}

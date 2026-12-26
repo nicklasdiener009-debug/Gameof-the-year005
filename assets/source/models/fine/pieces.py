@@ -223,7 +223,39 @@ def sounding_stake():
     lathe("brass", [(.055, 0), (.045, .012), (.034, .06), (.012, .08), (0, .082)], (.13, 0, 1.29), sides=16)
 
 
+def raising_crane():
+    """A mast on crossed sills with a treadwheel at its foot, a jib with a stay, and a rope with a hook."""
+    import math
+    from kit import box, lathe, rod, sweep
+    for turn in (0, 1):
+        size = (2.8, .22, .20) if turn else (.22, 2.8, .20)
+        box("oak_dark", size, (0, 0, .10 + .02 * turn), edge=.02)
+    box("oak", (.26, .26, 5.4), (0, 0, 2.85), edge=.03)
+    for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1)):         # struts from the sills to the mast
+        rod("oak", (x * 1.25, y * 1.25, .2), (x * .10, y * .10, 1.9), .07, 8)
+    rod("oak", (-.55, 0, 5.05), (1.42, 0, 5.75), .085, 8)     # the jib, its strut and its stay
+    rod("oak", (.08, 0, 3.7), (.95, 0, 5.55), .06, 8)
+    sweep("rope", [(0, 0, 5.60), (.7, 0, 5.72), (1.36, 0, 5.80)], .014)
+    lathe("iron_forged", [(.16, 5.50), (.17, 5.50), (.17, 5.62), (.16, 5.62)], (0, 0, 0), sides=12)
+    # The treadwheel, on an axle that runs through the mast.
+    wheel, wide = .95, .5
+    rod("iron_forged", (0, -1.0, 1.25), (0, .3, 1.25), .035, 10)
+    for y in (-.92, -.92 + wide):
+        ring = [(wheel * math.cos(a / 24 * 2 * math.pi), y, 1.25 + wheel * math.sin(a / 24 * 2 * math.pi)) for a in range(25)]
+        sweep("oak", ring, .035)
+        for k in range(3):
+            a = k * math.pi / 3
+            rod("oak", (-wheel * math.cos(a), y, 1.25 - wheel * math.sin(a)), (wheel * math.cos(a), y, 1.25 + wheel * math.sin(a)), .03, 8)
+    for k in range(20):                                       # the treads
+        a = k / 20 * 2 * math.pi
+        rod("oak", (wheel * math.cos(a), -.94, 1.25 + wheel * math.sin(a)), (wheel * math.cos(a), -.90 + wide, 1.25 + wheel * math.sin(a)), .028, 6)
+    sweep("rope", [(0, -.2, 1.30), (.12, -.05, 3.4), (.2, 0, 5.36), (1.38, 0, 5.80), (1.42, 0, 5.70), (1.42, 0, 2.6)], .014)
+    lathe("iron_forged", [(0, 2.46), (.05, 2.48), (.06, 2.56), (.03, 2.62), (0, 2.62)], (1.42, 0, 0), sides=12)
+    sweep("iron_forged", [(1.42, 0, 2.48), (1.42, 0, 2.34), (1.47, 0, 2.26), (1.43, 0, 2.20), (1.36, 0, 2.25)], .016)
+
+
 PIECES = {
+    "raising_crane": raising_crane,
     "fire_stack": fire_stack, "sounding_stake": sounding_stake,
     "stone_belt_wall": _wall_belt_stone, "timber_belt_wall": _wall_belt_timber,
     "stone_belt_floor": lambda: _floor(True), "plank_belt_floor": lambda: _floor(False),

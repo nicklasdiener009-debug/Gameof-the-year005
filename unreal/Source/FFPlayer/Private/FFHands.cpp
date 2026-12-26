@@ -792,6 +792,13 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 			Now.Hint = DigLine;
 			return;
 		}
+		// An outline tells what it still needs.
+		if (Hands.use_would == FF_USE_FIT && Look.why == FF_NOT_ENOUGH_ITEMS)
+		{
+			Now.Hint = Lacking(Game, Frame, Look);
+			Now.bHintIsBad = true;
+			return;
+		}
 		const TCHAR* Use = Hands.use_would == FF_USE_OPEN ? TEXT("open")
 			: Hands.use_would == FF_USE_GATHER ? TEXT("gather by hand  ·  stand still")
 			: Hands.use_would == FF_USE_GET_ON ? TEXT("get on  ·  click: what it carries")
@@ -802,6 +809,8 @@ void AFFHands::Help(UFFLinkSubsystem& Game, const FfFrame& Frame, const FfHands&
 			: Hands.use_would == FF_USE_PICK_UP ? TEXT("take up the key part")
 			: Hands.use_would == FF_USE_BEAT ? TEXT("work on it with your raid tool")
 			: Hands.use_would == FF_USE_CLIMB ? TEXT("climb over with your hook  ·  look level to strike")
+			: Hands.use_would == FF_USE_FIT ? TEXT("fit the parts  ·  hold to go on")
+			: Hands.use_would == FF_USE_HAMMER ? TEXT("hammer it together")
 			: Hands.use_would == FF_USE_QUENCH ? TEXT("throw cold water  ·  best while the rock glows")
 			: Hands.use_would == FF_USE_ROB ? TEXT("rob the cart")
 			: Hands.use_would == FF_USE_REPAIR ? TEXT("mend")

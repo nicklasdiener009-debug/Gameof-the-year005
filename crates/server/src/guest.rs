@@ -13,8 +13,8 @@ use ff_players::Player;
 use ff_protocol::{
     Answer, Answered, Body, BodyNews, CallSeen, CartSeen, ClockNews, Delivery, FindSeen, FolkNews, GameSeen,
     LessonNews, MarkSeen, MarketGood, MarketNews, Mate, Mount, MountPlace, MoveInbox, Moving, Numbered, Offer,
-    OfferSeen, OrderNews, OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride, RouteSeen,
-    ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
+    OfferSeen, OrderNews, OutlineSeen, OwnBody, ParcelSeen, PieceSeen, Placed, RaidLoot, RaidNews, RaidReport, Ride,
+    RouteSeen, ServerMessage, Shape, TeamNews, TeamShare, VillageGood, VillageNews, WallStoreSeen, BUILT_SQUARE_M,
     MOST_BUILT_SQUARES, MOST_CHESTS, MOST_GAME, MOST_STORES,
 };
 use ff_world::World;
@@ -201,6 +201,8 @@ pub struct Guest {
     bodies: BTreeMap<PlayerId, (Body, u8)>,
     /// Parcels of its team, and heaps of the fallen, that it sees, as it was told.
     parcels: BTreeMap<EntityId, ParcelSeen>,
+    /// What its team is raising, as it was told.
+    outlines: BTreeMap<EntityId, OutlineSeen>,
     /// Its team's carts and routes have been told, so from now on only what is new.
     knows_carts: bool,
     /// The barter offers last told.
@@ -462,6 +464,7 @@ impl Guest {
             mounts: BTreeMap::new(),
             bodies: BTreeMap::new(),
             parcels: BTreeMap::new(),
+            outlines: BTreeMap::new(),
             knows_carts: false,
             offers: Vec::new(),
             carts: BTreeMap::new(),
@@ -648,6 +651,7 @@ impl Guest {
         }
         self.look_at_mounts(game, me, tick, &mut out);
         self.look_at_parcels(game, me, &mut out);
+        self.look_at_outlines(game, me, &mut out);
         self.look_at_carts(game, me, news, tick, &mut out);
         self.look_at_offers(game, &mut out);
         if tick.is_multiple_of(GAME_EVERY_TICKS) {
@@ -958,6 +962,30 @@ impl Guest {
             self.parcels.insert(entity, seen);
         }
         out.extend(ServerMessage::parcels(new, before.into_keys().collect()));
+    }
+
+    /// What the own team is raising, seen as parcels are. Nobody else learns of it.
+    fn look_at_outlines(&mut self, game: &Game, me: &Player, out: &mut Vec<ServerMessage>) {
+        let outlines = game.world.outlines();
+        if outlines.is_empty() && self.outlines.is_empty() {
+            return;
+        }
+        let mut new = Vec::new();
+        let mut before = std::mem::take(&mut self.outlines);
+        for (&entity, o) in outlines.iter().filter(|(_, o)| o.team == self.team) {
+            let old = before.remove(&entity);
+            if !self.sees(me, o.team, o.pos, if old.is_some() { MARGIN_MM } else { 0 }) {
+                before.extend(old.map(|o| (entity, o)));
+                continue;
+            }
+            let fitted = o.fitted.iter().map(|(&item, &n)| (item, n)).collect();
+            let seen = OutlineSeen { entity, kind: o.kind.clone(), pos: o.pos, turn: o.turn, fitted };
+            if old.as_ref() != Some(&seen) {
+                new.push(seen.clone());
+            }
+            self.outlines.insert(entity, seen);
+        }
+        out.extend(ServerMessage::outlines(new, before.into_keys().collect()));
     }
 
     /// Horse carts on routes. A cart on the road is told once, with the whole trip; others

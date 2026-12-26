@@ -31,3 +31,10 @@ None of these is a decision of the person.
 **2026-12-25, one belt for the whole row.** Holding the many key while a belt is about to be connected lays the same belt for every pair of the two rows that its ends stand in.
 
 **2026-12-25, a step back is what one click did.** Also when that click changed settings or took several steps.
+
+**2026-12-26. Machines and houses are raised by hand.** One click no longer sets up a machine. It sets out an outline, which costs nothing and stands in nobody's way; every member of the team can fit the goods it is made of (each press puts in the next sort, in any order, as much as the bag has) and with three blows of the hammer it stands. Walls, floors, stairs, roofs and doors need one blow. Holding the key goes on by itself, so a wall takes about a second. Nothing can be done wrong: it is meant to be work with the hands, not a puzzle. Belts, shafts, pipes, posts and decorations are still set at once.
+
+- **The Raising Crane** (wood and nails, from the first charter) sets up at once, within 60 m, what the team has standing already and has the goods for. So each kind is raised by hand once, and a factory still grows by copies and blueprints. Without the goods it becomes an outline, so a plan can be laid before it can be paid.
+- An outline is nothing built: it is kept like a parcel (save section 51, only while there are any), and the machine keeps its id. All rules of placing are asked when it is set out and again with the last blow. Its goods come back when it is taken away. From signing up for a raid on, nothing more can be put in, as with parcels.
+- A copied piece of factory waits at its outlines: belts and settings follow by themselves as soon as a machine stands.
+- `raise_by_hand` 0 brings back building with one click.

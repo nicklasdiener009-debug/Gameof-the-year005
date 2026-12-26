@@ -854,6 +854,7 @@ impl Content {
 
         let mut structures = Vec::new();
         for (id, mut e) in each("structures") {
+            let kind = e.or::<String>("kind")?;
             let size = size(e.need("size_cm")?, &e.at)?;
             let upkeep: Vec<raw::Upkeep> = e.or("upkeep")?;
             let upkeep = upkeep.into_iter().map(|u| raw::Amount::of(u.item, u.per_day)).collect();
@@ -866,7 +867,8 @@ impl Content {
                 build_cost: price(&mut e, "build_cost")?,
                 health: e.or("health")?,
                 upkeep: all_solid(&e.at, n.amounts(&e.at, upkeep)?)?,
-                climb: e.or::<String>("kind")? == "ladder",
+                climb: kind == "ladder",
+                raised: matches!(kind.as_str(), "floor" | "stairs" | "wall" | "gate" | "roof"),
             });
             e.skip(&["name", "description"]);
             e.done()?;

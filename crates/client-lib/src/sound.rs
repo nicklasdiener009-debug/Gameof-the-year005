@@ -4,7 +4,9 @@ mod alive;
 
 use crate::draw::{state, Drawing, SHAFT};
 use alive::{toward, Alive};
-use ff_api::{Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, Solids, VeinSign, GATHER_REACH_MM};
+use ff_api::{
+    Box3, BuildKind, EntityId, Event, PlayerCommand, PlayerId, RaidSide, RaiseSign, Solids, VeinSign, GATHER_REACH_MM,
+};
 use ff_base::Pos;
 use ff_client_core::c::{FfBlow, FfDoor, FfNote};
 use ff_client_core::{Client, Happened, Moving, NearMachine, Shape, SwordDoing};
@@ -841,6 +843,15 @@ fn heard(client: &Client, h: &Happened) -> Option<(String, usize, Option<Place>)
                 }
                 Event::OrderNews { news, .. } => {
                     return Some(("Event.OrderNews".into(), usize::from(news.saturating_sub(1)), None));
+                }
+                Event::Raised { pos, sign, .. } => {
+                    let sign = match sign {
+                        RaiseSign::SetOut {} => "SetOut",
+                        RaiseSign::Fitted { .. } => "Fitted",
+                        RaiseSign::Hammered { .. } => "Hammered",
+                        RaiseSign::Stands {} => "Stands",
+                    };
+                    return Some((format!("RaiseSign.{sign}"), 0, Some(metres(&pos))));
                 }
                 Event::Vein { entity, sign } => {
                     let sign = match sign {

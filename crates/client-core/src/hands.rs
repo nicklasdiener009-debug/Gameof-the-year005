@@ -1,7 +1,7 @@
 //! What the player looks at, holds and would build with a click. `ff-hands` finds out what
 //! is meant; whether it is allowed says the same code as for every other wish.
 
-use crate::view::{View, HAND_REACH_MM};
+use crate::view::{Outline, View, HAND_REACH_MM};
 use crate::work::Game;
 use crate::work::{section_of, Left, Work};
 use crate::{Client, Shape, Source};
@@ -26,6 +26,8 @@ const MOUNT_MM: f64 = 4000.0;
 const SADDLE_M: f64 = 0.55;
 /// Farther out there is no land, and whole numbers would overflow.
 const FARTHEST_MM: f64 = 100_000_000.0;
+/// While the key is held, each step of raising something comes so many seconds after the last.
+const NEXT_STEP: f64 = 0.3;
 /// Half the width of a parcel when looking at it.
 const PARCEL_MM: i32 = 500;
 /// The use key at a chest fetches enough for so many of the thing in hand, or for such a line.
@@ -45,6 +47,8 @@ pub struct Hands {
     pub work: Work,
     /// The eye and the look of the last frame, millimetres and a unit way.
     looking: Option<([f64; 3], [f64; 3])>,
+    /// Seconds until the next step at an outline, while the key is held.
+    rests: f64,
 }
 
 /// What a look shows.
@@ -95,6 +99,10 @@ pub enum Use {
     Climb,
     /// Throw cold water on the hot rock behind a Fire Stack.
     Quench,
+    /// Fit the next goods into the outline of something that is being raised.
+    Fit,
+    /// Everything is in it: a blow of the hammer.
+    Hammer,
 }
 
 /// What a click would do.
@@ -219,9 +227,12 @@ impl Client {
         view.hands.proposal = proposal;
         let ore = look.hit.and_then(|h| ore_at(view, &h));
         let parcel = parcel_at(view, eye, direction, look.hit.map(|h| h.distance));
-        let (would, command) = match parcel {
-            Some(_) => (Use::Open, None),
-            None => self.used(&look, eye, direction, ore),
+        let outline = outline_at(view, eye, direction, look.hit).filter(|_| parcel.is_none() && ghost.is_none());
+        let ghost = outline.and_then(|e| shown_outline(view, e)).or(ghost);
+        let (would, command) = match (parcel, outline) {
+            (Some(_), _) => (Use::Open, None),
+            (None, Some(entity)) => (raises(view, entity), None),
+            (None, None) => self.used(&look, eye, direction, ore),
         };
         let use_would = if self.view.hands.grip.choice().is_none() { would } else { Use::Nothing };
         let gathers = gathered(&self.view, command.as_ref()).filter(|_| use_would == Use::Gather);
@@ -279,10 +290,34 @@ impl Client {
         self.view.hands.grip = grip;
         // A parcel is nothing built, so the grip doesn't know it. Nearer than what it met, it opens.
         let parcel = parcel_at(&self.view, eye, direction, look.hit.map(|h| h.distance));
-        let (would, command) = match parcel {
-            Some(_) => (Use::Open, None),
-            None => self.used(&look, eye, direction, ore),
+        let removes = matches!(self.view.hands.grip.choice(), Some(Choice::Remove));
+        let outline = outline_at(&self.view, eye, direction, look.hit);
+        let outline = outline.filter(|_| parcel.is_none() && (empty || removes));
+        let (would, command) = match (parcel, outline) {
+            (Some(_), _) => (Use::Open, None),
+            (None, Some(entity)) if empty => (raises(&self.view, entity), None),
+            (None, _) => self.used(&look, eye, direction, ore),
         };
+        if let Some(entity) = outline {
+            shown.felt.retain(|f| !matches!(f, Felt::Uses(_)));
+            if removes && fingers.pressed & key::PLACE != 0 {
+                shown.commands.clear();
+                self.send(PlayerCommand::Remove { entity });
+            }
+        }
+        let held = outline.filter(|_| empty && (fingers.held | fingers.pressed) & key::USE != 0);
+        self.view.hands.rests = if held.is_some() { self.view.hands.rests - seconds } else { 0.0 };
+        if let Some(outline) = held.filter(|_| self.view.hands.rests <= 0.0) {
+            let raise = PlayerCommand::Raise { outline };
+            match self.view.can(&raise) {
+                Ok(_) => {
+                    self.send(raise);
+                    self.view.hands.rests = NEXT_STEP;
+                }
+                Err(why) if fingers.pressed & key::USE != 0 => shown.felt.push(Felt::Refuses(Some(why))),
+                Err(_) => {}
+            }
+        }
         if let Some(entity) = parcel.filter(|_| empty && fingers.pressed & key::USE != 0) {
             shown.felt.retain(|f| !matches!(f, Felt::Uses(_)));
             shown.felt.push(Felt::Uses(entity));
@@ -355,6 +390,7 @@ impl Client {
         felt.extend(bags.map(Felt::Uses));
         let gathers = gathers.filter(|_| use_would == Use::Gather);
         let ghost = plan.filter(|_| shown.proposal.is_some());
+        let ghost = outline.filter(|_| empty).and_then(|e| shown_outline(&self.view, e)).or(ghost);
         (Sight { hit: look.hit, ore, ghost, use_would, gathers }, felt)
     }
 
@@ -581,6 +617,41 @@ fn enters(low: Pos, high: Pos, eye: [f64; 3], way: [f64; 3], far: f64) -> Option
 fn unit(direction: [f64; 3]) -> [f64; 3] {
     let long = direction.iter().map(|d| d * d).sum::<f64>().sqrt();
     direction.map(|d| d / long)
+}
+
+/// The outline within reach that is looked at. What stands before it is meant first, and from inside a large one also
+/// what stands behind it.
+fn outline_at(view: &View, eye: [f64; 3], direction: [f64; 3], met: Option<Hit>) -> Option<EntityId> {
+    let way = unit(direction);
+    let far = met.map_or(REACH, |m| m.distance + 100.0);
+    let thing = met.is_some_and(|m| m.entity.is_some() && m.distance <= HAND_REACH_MM as f64);
+    let near = view.outlines.iter().filter_map(|(&entity, o)| {
+        let space = ff_building::outline_space(&view.content, &o.kind, o.pos, o.turn)?;
+        let at = enters(space.low, space.high, eye, way, far)?;
+        let reach = space.distance(view.walker.pos) <= HAND_REACH_MM;
+        (reach && !(at <= 0.0 && thing)).then_some((at, entity))
+    });
+    near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, entity)| entity)
+}
+
+/// What the use key does at an outline.
+fn raises(view: &View, outline: EntityId) -> Use {
+    let whole = |o: &Outline| ff_building::still_missing(&view.content, &o.kind, &o.fitted).is_empty();
+    if view.outlines.get(&outline).is_some_and(whole) {
+        Use::Hammer
+    } else {
+        Use::Fit
+    }
+}
+
+/// An outline that is looked at shows what it will be, and what is still missing in it.
+fn shown_outline(view: &View, outline: EntityId) -> Option<Planned> {
+    let o = view.outlines.get(&outline)?;
+    let cost = ff_building::still_missing(&view.content, &o.kind, &o.fitted);
+    let size = ff_hands::size_of(&view.content, &o.kind)?;
+    let ghost = Ghost::Block { kind: o.kind.clone(), places: vec![o.pos], turn: o.turn, size };
+    let allowed = view.can(&PlayerCommand::Raise { outline }).map(|_| ());
+    Some(Planned { ghost, ready: false, turns_back: false, allowed, cost, goes: vec![] })
 }
 
 /// The parcel looked at, unless what the look met (`met`, its distance) is well in front of it.
@@ -851,6 +922,11 @@ fn changed(view: &View, p: &Proposal) -> Planned {
     Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost, goes: vec![] }
 }
 
+/// Whether this can be set out without having paid for it.
+fn raised(view: &View, section: &Section) -> bool {
+    section.parts.iter().any(|p| view.raises(&p.kind))
+}
+
 fn planned(view: &View, p: &Proposal, moving: Option<&Arc<Moving>>) -> Planned {
     let takes = |c: &PlayerCommand| matches!(c, PlayerCommand::Remove { .. });
     if matches!(p.ghost, Ghost::Mark { .. }) && p.commands.first().is_some_and(|c| !takes(c)) {
@@ -876,7 +952,7 @@ fn planned(view: &View, p: &Proposal, moving: Option<&Arc<Moving>>) -> Planned {
         let mut parts = Section::clone(section);
         parts.runs.clear();
         // The lines may wait for materials, what they hang on may not.
-        let paid = view.ask_section(&parts).1.iter().all(|(item, n)| view.count(*item) >= *n);
+        let paid = raised(view, &parts) || view.ask_section(&parts).1.iter().all(|(item, n)| view.count(*item) >= *n);
         let allowed = allowed.and(paid.then_some(()).ok_or(Refusal::NotEnoughItems {}));
         // Lines without anything new to stand on: the one that was drawn has to be right.
         let allowed = match p.commands.first().filter(|_| section.parts.is_empty()) {
@@ -892,7 +968,7 @@ fn planned(view: &View, p: &Proposal, moving: Option<&Arc<Moving>>) -> Planned {
     let many = Some(&p.commands).filter(|c| c.len() > 1).and_then(|c| section_of(view, c, &Setting::default()));
     if let Some(section) = many {
         let (allowed, cost) = view.ask_section(&section);
-        let paid = cost.iter().all(|(item, n)| view.count(*item) >= *n);
+        let paid = raised(view, &section) || cost.iter().all(|(item, n)| view.count(*item) >= *n);
         let allowed = allowed.and(paid.then_some(()).ok_or(Refusal::NotEnoughItems {}));
         return Planned { ghost: p.ghost.clone(), ready: true, turns_back: false, allowed, cost, goes: vec![] };
     }
@@ -945,7 +1021,7 @@ fn moved(view: &View, p: &Proposal, section: &Section, moving: &Moving) -> Plann
         cost.iter_mut().filter(|(i, _)| *i == item).for_each(|(_, due)| *due = due.saturating_sub(n));
     }
     cost.retain(|(_, n)| *n > 0);
-    let paid = cost.iter().all(|(item, n)| view.count(*item) >= *n);
+    let paid = raised(view, section) || cost.iter().all(|(item, n)| view.count(*item) >= *n);
     let allowed = moving.from.iter().try_for_each(ours).and(allowed);
     let allowed = allowed.and(paid.then_some(()).ok_or(Refusal::NotEnoughItems {}));
     let goes = moving.gone.iter().copied().collect();

@@ -176,7 +176,8 @@ impl Drawing {
             let holds = p.items.iter().map(|&(item, n)| (u32::from(item.0), n)).collect();
             (metres(&p.pos), holds)
         });
-        self.scene.loose(heaps);
+        let fitted = client.fitted().map(|(at, item, n)| (metres(&at), vec![(u32::from(item.0), n)]));
+        self.scene.loose(heaps.chain(fitted));
         self.table.fill(&mut self.scene, self.now);
         self.table.clock = wrapped(self.now) as f32;
         &self.table

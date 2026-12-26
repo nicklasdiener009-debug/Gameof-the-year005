@@ -36,7 +36,7 @@ A machine works for you as long as it has turning force. A horse mill gives that
 
 *"On my first day they let me turn a wheel. On my second day too. I learned that everything the guild ever made began with something that goes round."*
 
-1. Build a Horse Mill and put barley in its feed box.
+1. Set out a Horse Mill, hold E at it to fit its parts and hammer it together, then put barley in its feed box.
 2. Build a Shaping Bench and join it to the mill with a shaft.
 3. Choose the plank recipe and add oak logs.
 
@@ -59,6 +59,7 @@ A machine works for you as long as it has turning force. A horse mill gives that
 - **To build, Boarded Half Gable:** 3 Plank, 2 Oak Peg; 300 health
 - **To build, Name Board:** 2 Plank, 2 Forged Nail; 100 health
 - **To build, Fingerpost:** 1 Timber Beam, 2 Plank; 100 health
+- **To build, Raising Crane:** 12 Oak Log, 20 Plank, 20 Forged Nail; 500 health
 - **To build, Fire Stack:** 6 Oak Log, 2 Plank; 100 health
 - **To build, Sounding Stake:** 1 Plank, 1 Oak Peg; 50 health
 - **To build, Lamp Post:** 1 Iron Bar, 2 Plank; 150 health

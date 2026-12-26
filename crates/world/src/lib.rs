@@ -37,6 +37,7 @@ mod orders;
 mod parcels;
 mod raiders;
 mod raids;
+mod raising;
 mod reports;
 mod round;
 mod sites;
@@ -67,6 +68,7 @@ pub use market::{MarketGood, MarketView};
 pub use parcels::Parcel;
 pub use raiders::{Match, Raiders};
 pub use raids::{Bound, RaidNews};
+pub use raising::Outline;
 pub use reports::{RaidReport, Taken, MOST_LINES as MOST_REPORT_LINES, MOST_NAMES as MOST_REPORT_NAMES};
 pub use state::{Balance, SITE};
 pub use walls::StoreLook;
@@ -112,6 +114,7 @@ pub struct World {
     folk: folk::AllFolk,
     tending: tend::AllTending,
     parcels: BTreeMap<EntityId, Parcel>,
+    outlines: BTreeMap<EntityId, Outline>,
     /// Chests at places that were taken from.
     emptied: caches::Emptied,
     /// Fires and stakes at veins, and the hearts that were found.
@@ -184,6 +187,7 @@ impl World {
             tending: Default::default(),
             aided: Default::default(),
             parcels: BTreeMap::new(),
+            outlines: BTreeMap::new(),
             market,
             crests: BTreeMap::new(),
             finds: Finds::default(),

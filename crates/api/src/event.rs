@@ -132,6 +132,22 @@ wire_enum! {
         87 Danger { level: u8, hunted: bool },
         /// To a team: what happens where it works a vein with fire, or looks for its heart.
         104 Vein { entity: EntityId, sign: VeinSign },
+        /// To a team: how the raising of something goes on. `pos` is the middle of its floor.
+        108 Raised { entity: EntityId, pos: Pos, sign: RaiseSign },
+    }
+}
+
+wire_enum! {
+    #[derive(Copy)]
+    pub enum RaiseSign {
+        /// Its outline is there.
+        1 SetOut {},
+        /// These goods went in.
+        2 Fitted { item: ItemId, amount: u32 },
+        /// Everything is in, and so many blows are left.
+        3 Hammered { left: u8 },
+        /// It stands, with the same id.
+        4 Stands {},
     }
 }
 

@@ -7,6 +7,7 @@
 mod grid;
 mod line;
 mod marks;
+mod outline;
 mod patch;
 mod record;
 mod ways;
@@ -16,6 +17,7 @@ use ff_base::{Bad, Pos, Reader, Wire};
 use ff_content::{Amounts, Content, Flow, MachineId, Port, PortKind, Transport, TransportId, TransportKind};
 use grid::Grid;
 pub use marks::MARK_M;
+pub use outline::{is_raised, outline_space, still_missing};
 pub use patch::Patch;
 use patch::Patches;
 use record::Record;

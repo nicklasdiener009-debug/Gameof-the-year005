@@ -319,6 +319,8 @@ pub struct Structure {
     pub boxes: Vec<(Pos, Pos)>,
     /// What fills the opening of a door or gate while it is shut, measured like `boxes`.
     pub leaf: Option<(Pos, Pos)>,
+    /// Set up by hand piece by piece, as walls, floors, stairs, roofs and doors are.
+    pub raised: bool,
     /// A ladder: who walks against it climbs it.
     pub climb: bool,
     pub build_cost: Amounts,

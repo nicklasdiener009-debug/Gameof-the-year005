@@ -50,7 +50,8 @@ pub use fights::{Health, Sword, Touch};
 pub use hands::{Planned, Sight, Use};
 pub use near::{Near, NearBelt, NearGood, NearMachine, NearPipe, NearStore};
 pub use view::{
-    Animal, Cart, Happened, Me, Note, Other, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle, POINT_US,
+    Animal, Cart, Happened, Me, Note, Other, Outline, Parcel, Party, Point, RoundNews, Said, State, TeamMap, Vehicle,
+    POINT_US,
 };
 
 use ff_animals::way::{self, Land, Spot, Ways};
@@ -657,6 +658,23 @@ impl Client {
     /// The old machine the player stands at, and how far the search is in percent.
     pub fn searching(&self) -> Option<((i32, i32), u8)> {
         self.view.searching
+    }
+
+    /// What the own team is raising, in sight. `PlayerCommand::Raise` goes on with it.
+    pub fn outlines(&self) -> &BTreeMap<EntityId, Outline> {
+        &self.view.outlines
+    }
+    /// What has been fitted into the outlines: it lies side by side in them, each sort in its place.
+    pub fn fitted(&self) -> impl Iterator<Item = (Pos, ItemId, u32)> + '_ {
+        self.view.outlines.values().flat_map(|o| {
+            let price = ff_building::still_missing(&self.view.content, &o.kind, &BTreeMap::new());
+            let space = ff_building::outline_space(&self.view.content, &o.kind, o.pos, o.turn);
+            let many = price.len() as i32 + 1;
+            price.into_iter().zip(1..).filter_map(move |((item, _), i)| {
+                let (n, space) = (*o.fitted.get(&item)?, space?);
+                Some((Pos { x: space.low.x + (space.high.x - space.low.x) / many * i, ..o.pos }, item, n))
+            })
+        })
     }
 
     /// The own team's parcels in sight. `PlayerCommand::Take` empties them.

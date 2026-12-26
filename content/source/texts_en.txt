@@ -214,7 +214,7 @@ unlock.first_camp.lesson | Welcome. Pick up ore and wood near the camp and make 
 unlock.first_camp.task_1 | Gather oak logs and iron ore.
 unlock.first_camp.task_2 | Make planks and iron bars by hand.
 unlock.first_tools.lesson | A machine works for you as long as it has turning force. A horse mill gives that force, and a shaft carries it to the machine.
-unlock.first_tools.task_1 | Build a Horse Mill and put barley in its feed box.
+unlock.first_tools.task_1 | Set out a Horse Mill, hold E at it to fit its parts and hammer it together, then put barley in its feed box.
 unlock.first_tools.task_2 | Build a Shaping Bench and join it to the mill with a shaft.
 unlock.first_tools.task_3 | Choose the plank recipe and add oak logs.
 unlock.the_first_field.lesson | Picking barley by hand gets old. A farmstead grows it for you, and a chest keeps what you don't need yet.
@@ -335,6 +335,7 @@ structure.stone_door.description | A brick wall with a door in it, on proper iro
 structure.name_board.description | Say what this corner of the factory is, before anybody has to ask.
 structure.fingerpost.description | Points the way. Useful the day your factory outgrows your memory.
 structure.lamp_post.description | Two lanterns on an iron post. The night shift is grateful.
+structure.raising_crane.description | A treadwheel, a jib and a good rope. What your team has raised by hand once, it sets up near here in one go.
 structure.fire_stack.description | Logs stacked against bare rock, and two buckets of cold water beside them. Light it, wait for the glow, and stand back.
 structure.sounding_stake.description | Drive it in near a vein and listen. It rings back how far the richest rock lies.
 structure.brazier.description | A basket of embers to stand around.

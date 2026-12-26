@@ -51,6 +51,8 @@ const CALLS: u32 = 32;
 const REPORTS: u32 = 42;
 /// Fires and stakes at veins. Only there when there are some, or a heart was found.
 const VEINS: u32 = 49;
+/// What is being raised by hand. Only there when there is something.
+const OUTLINES: u32 = 51;
 const TRIPS: u32 = 12;
 const ROUND: u32 = 14;
 const GUESTS: u32 = 30;
@@ -95,7 +97,7 @@ const VILLAGES: u32 = 41;
 /// for each site where `SITE` stands, then optional sections. To change a layout raise only
 /// its own version here, and tell `ff-save` how the old bytes become the new ones: see
 /// `tests/saves/README.md`.
-const LAYOUTS: [(u32, u16); 37] = [
+const LAYOUTS: [(u32, u16); 38] = [
     (CORE, 1),
     (NAMES, 1),
     (PLAYERS, 1),
@@ -133,6 +135,7 @@ const LAYOUTS: [(u32, u16); 37] = [
     (REPORTS, 1),
     (WHARF, 1),
     (VEINS, 1),
+    (OUTLINES, 1),
 ];
 /// The place of `SITE` in `LAYOUTS`.
 const SITES_FROM: usize = 9;
@@ -216,6 +219,7 @@ impl World {
             !self.reports.is_empty(),
             !self.contracts.books.is_empty() || self.market.as_ref().is_some_and(|m| !m.spot_rows().is_empty()),
             !self.veins.is_quiet(),
+            !self.outlines.is_empty(),
         ];
         (SITES_FROM + 1..).zip(there).filter_map(|(entry, there)| there.then_some(entry)).collect()
     }
@@ -275,6 +279,7 @@ impl World {
             VILLAGES => self.villages.put(out),
             REPORTS => self.reports.put(out),
             VEINS => self.veins.put(out),
+            OUTLINES => self.outlines.put(out),
             _ => self.factory.write_site(SiteId(site), out),
         }
         Section { id, instance: site.into(), version, bytes }
@@ -321,6 +326,7 @@ impl World {
         let villages = parts.remove(&(VILLAGES, 0));
         let reports = parts.remove(&(REPORTS, 0));
         let veins = parts.remove(&(VEINS, 0));
+        let outlines = parts.remove(&(OUTLINES, 0));
         let mut part =
             |id: u32, instance: u32| parts.remove(&(id, instance)).ok_or(format!("section {id}/{instance} is missing"));
 
@@ -463,6 +469,9 @@ impl World {
             world.reports = read("reports", bytes, names, Wire::get)?;
             world.forget_unknown_reports();
         }
+        if let Some(bytes) = outlines {
+            world.outlines = read("outlines", bytes, names, Wire::get)?;
+        }
         if let Some(bytes) = veins {
             world.veins = read("veins", bytes, None, Wire::get)?;
             if !world.veins_fit() {
@@ -549,6 +558,7 @@ impl World {
             return Err(format!("cart {}: its number is taken", id.0));
         }
         self.parcels_fit()?;
+        self.outlines_fit()?;
         if !self.marks_fit() {
             return Err("marks: they don't fit to the rest".into());
         }
@@ -596,6 +606,7 @@ impl World {
         self.animals.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.carts.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.parcels.values().flat_map(|p| &p.items).for_each(|(item, n)| add(*item, (*n).into(), &[], &[]));
+        self.outlines.values().flat_map(|o| &o.fitted).for_each(|(item, n)| add(*item, (*n).into(), &[], &[]));
         self.factory.inside().into_iter().for_each(|(item, n)| add(item, n, &[], &[]));
         self.loot().for_each(|(item, n)| add(item, n, &[], &[]));
         for (item, f) in self.factory.flows() {

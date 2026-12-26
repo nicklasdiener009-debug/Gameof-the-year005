@@ -5,7 +5,7 @@ use crate::doings::Doings;
 use crate::fights::{at_rest, Fights, Health};
 use crate::mirror::Mirror;
 use crate::times::Times;
-use crate::view::{Animal, Cart, Note, Other, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View};
+use crate::view::{Animal, Cart, Note, Other, Outline, Parcel, Party, RoundNews, State, TeamMap, Vehicle, View};
 use crate::walker::{fade, offset, Riding, Walker};
 use ff_animals::{Gait, Rules};
 use ff_api::{EntityId, Ground, PlayerCommand, PlayerId, SiteId, Stack, TeamId};
@@ -28,6 +28,8 @@ use std::sync::{Arc, PoisonError};
 
 /// A team has at most 20 around; more than this is a lie.
 const MOST_PARCELS: usize = 64;
+/// More than a team may set out.
+const MOST_OUTLINES: usize = 4096;
 /// The server keeps the answers to the last 128 commands. With fewer under way, none that
 /// has to be asked for again can be missing.
 const MOST_UNDER_WAY: u32 = 64;
@@ -825,6 +827,21 @@ impl Online {
                     self.impossible(view);
                 }
             }
+            ServerMessage::Outlines { list, gone } => {
+                gone.iter().for_each(|e| drop(view.outlines.remove(e)));
+                for o in list {
+                    let known = ff_building::is_raised(&view.content, &o.kind);
+                    if !known || !view.in_the_world(o.pos) {
+                        return self.impossible(view);
+                    }
+                    let fitted = o.fitted.into_iter().filter(|(item, _)| view.content.item(*item).is_some()).collect();
+                    let new = Outline { kind: o.kind, pos: o.pos, turn: o.turn.get(), fitted };
+                    view.outlines.insert(o.entity, new);
+                }
+                if view.outlines.len() > MOST_OUTLINES {
+                    self.impossible(view);
+                }
+            }
             ServerMessage::Game { step, list } => {
                 if step.saturating_sub(self.times.last()) > MOST_JUMP {
                     return self.impossible(view);
@@ -949,6 +966,7 @@ impl Online {
         view.talk.points.clear();
         view.offers.clear();
         view.parcels.clear();
+        view.outlines.clear();
         view.finds.clear();
         view.searched.clear();
         view.searching = None;

@@ -4,8 +4,8 @@ use crate::packed::{self, Packed};
 use crate::snapshot::{MOST_PARTS, PART_BYTES};
 use crate::{Blade, BodyNews, JoinCode, OwnFighter, LARGEST_LOSSY, LONGEST_NAME_BYTES, MOST_COMMANDS, MOST_POINTS};
 use ff_api::{
-    Barter, BuildKind, EntityId, Event, Guild, PlayerId, PortRef, Refusal, RouteStop, SiteChange, SiteId, Stack,
-    TeamId, Trade,
+    Barter, BuildKind, EntityId, Event, Guild, PlayerId, PortRef, QuarterTurn, Refusal, RouteStop, SiteChange, SiteId,
+    Stack, TeamId, Trade,
 };
 use ff_base::{wire_enum, wire_struct, Bad, Pos, Reader, StateHash, Wire};
 use ff_content::{ClockId, ItemId, MachineId, StageId, StructureId, TransportId, UnlockId};
@@ -163,6 +163,9 @@ messages! {
         54 WallStores { list: Vec<WallStoreSeen> } Reliable 32 * 1024;
         /// How the last raid hour went for the own team, once it is over.
         55 RaidReport { report: RaidReport } Reliable 16 * 1024;
+        /// What the own team is raising, in sight: what is new or had something fitted, and what stands now or was
+        /// taken away.
+        62 Outlines { list: Vec<OutlineSeen>, gone: Vec<EntityId> } Reliable LIST_BYTES;
     }
 }
 
@@ -376,6 +379,17 @@ wire_struct! {
         pub maker: TeamId,
         /// The blows it can still take or give.
         pub left: u16,
+    }
+}
+
+wire_struct! {
+    pub struct OutlineSeen {
+        pub entity: EntityId,
+        pub kind: BuildKind,
+        /// The middle of its floor.
+        pub pos: Pos,
+        pub turn: QuarterTurn,
+        pub fitted: Vec<(ItemId, u32)>,
     }
 }
 
@@ -784,6 +798,13 @@ impl ServerMessage {
             .chain(new.map(|list| Self::Parcels { list, gone: Vec::new() }))
     }
 
+    pub fn outlines(list: Vec<OutlineSeen>, gone: Vec<EntityId>) -> impl Iterator<Item = Self> {
+        let gone = split(gone, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        let new = split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter();
+        gone.map(|gone| Self::Outlines { list: Vec::new(), gone })
+            .chain(new.map(|list| Self::Outlines { list, gone: Vec::new() }))
+    }
+
     pub fn events(list: Vec<Event>) -> impl Iterator<Item = Self> {
         split(list, MOST_ENTRIES, LIST_BYTES - HEAD).into_iter().map(|list| Self::Events { list })
     }
@@ -833,6 +854,9 @@ impl ServerMessage {
             }
             Self::Parcels { list, gone } => {
                 list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(|p| p.items.len() <= MOST_ENTRIES)
+            }
+            Self::Outlines { list, gone } => {
+                list.len() + gone.len() <= MOST_ENTRIES && list.iter().all(|o| o.fitted.len() <= MOST_ENTRIES)
             }
             Self::TradeOffers { list } => list.len() <= MOST_ENTRIES,
             Self::Rides { list, .. } => list.len() <= MOST_BODIES && list.iter().all(|m| m.health_pct <= 100),

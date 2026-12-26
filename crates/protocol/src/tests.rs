@@ -450,6 +450,20 @@ fn server_messages() -> Vec<(ServerMessage, Channel, Vec<u8>)> {
             Reliable,
             vec![55, 1, 1, 1, 97, 1, 0, 1, 1, 1, 1, 1, 2, 3, 1, 4, 172, 2, 0, 0, 0, 2, 10, 7],
         ),
+        (
+            Outlines {
+                list: vec![OutlineSeen {
+                    entity: EntityId(7),
+                    kind: BuildKind::Machine { id: MachineId(4) },
+                    pos: Pos::new(1, -1, 2),
+                    turn: QuarterTurn::new(3),
+                    fitted: vec![(ItemId(3), 50)],
+                }],
+                gone: vec![EntityId(6)],
+            },
+            Reliable,
+            vec![62, 1, 7, 1, 4, 2, 1, 4, 3, 1, 3, 50, 1, 6],
+        ),
     ]
 }
 

@@ -25,5 +25,10 @@
   {"id": "pocket_pct", "value": 250, "unit": "percent", "min": 50, "max": 2000, "note": "What the heart of a vein holds, compared with one good fire."},
   {"id": "pocket_every", "value": 3, "unit": "count", "min": 1, "max": 100, "note": "In every so many hearts of a vein lies something more."},
   {"id": "pocket_with_rough_garnet", "value": 2, "unit": "items", "min": 0, "max": 100, "note": "What lies in them, by the name of the item."},
-  {"id": "pocket_rests_minutes", "value": 20, "unit": "minutes", "min": 0, "max": 1440, "note": "So long after a find there is no new heart in that vein."}
+  {"id": "pocket_rests_minutes", "value": 20, "unit": "minutes", "min": 0, "max": 1440, "note": "So long after a find there is no new heart in that vein."},
+  {"id": "raise_by_hand", "value": 1, "unit": "yes_no", "min": 0, "max": 1, "note": "1: machines and houses are raised by hand from an outline. 0: placing sets them up at once."},
+  {"id": "raise_blows_machine", "value": 3, "unit": "count", "min": 0, "max": 50, "note": "Blows of the hammer after a machine has all its goods."},
+  {"id": "raise_blows_piece", "value": 1, "unit": "count", "min": 0, "max": 50, "note": "The same for a wall, floor, stair, roof or door."},
+  {"id": "raise_crane_metres", "value": 60, "unit": "metres", "min": 0, "max": 1000, "note": "So far around a Raising Crane, what stands already is copied at once."},
+  {"id": "raise_most", "value": 100, "unit": "count", "min": 1, "max": 1000, "note": "So many outlines of one team stand at once."}
 ]
